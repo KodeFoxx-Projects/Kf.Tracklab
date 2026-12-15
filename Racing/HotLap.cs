@@ -108,6 +108,7 @@ public sealed partial class HotLap
         if (HasPit && _state is State.Running or State.Departing)
         {
             PitRequested = true;
+            FinishRequested = false;
             InvalidateSplits();
         }
     }
@@ -139,6 +140,8 @@ public sealed partial class HotLap
         _state = State.Box;
         _wait = 2;
         _reverseHold = _velocity = Steering = Brake = Throttle = TargetSpeed = Slip = 0;
+        ResetDynamics();
+        ResetSignals();
         Gear = 1;
         Rpm = .14f;
         PitRequested = false;
@@ -185,12 +188,17 @@ public sealed partial class HotLap
         }
         float progress = Progress;
         V previous = Position;
+        var previousVelocity = CarVelocity();
         if (AutoDrive) (steer, throttle, brake) = Drive();
         else TargetSpeed = 0;
         Integrate(dt, steer, throttle, brake);
         RefreshContacts();
+        // The meter measures sustained driving loads. A one-tick barrier
+        // correction is not a physical impact-duration or injury model.
+        MeasureDynamics(previousVelocity, dt);
         ResolveImpact(previous);
         if (HasPit) UpdatePit();
+        UpdateSignals(dt);
         if (_state != State.Running) return;
         if (Math.Abs(_road.Offset) > _halfWidth + _car.HalfWidth || Surface is Surface.Grass or Surface.Gravel)
             LapValid = false;
@@ -233,6 +241,8 @@ public sealed partial class HotLap
         if (Math.Abs(_pit.Distance - _boxDistance) > (AutoDrive ? .8f : 5f) ||
             Math.Abs(_pit.Offset) > 2.5f || Speed > (AutoDrive ? 2 : 1)) return;
         _state = State.Service;
+        ResetDynamics();
+        ResetSignals();
         ClearSplits();
         _wait = 4;
         Position = _boxPosition;
@@ -282,5 +292,10 @@ public sealed partial class HotLap
         Sector = 1;
         _clock = residual;
         _sectorStart = 0;
+        if(FinishRequested && !PitRequested)
+        {
+            Hazard(TrackFlag.Chequered,5);
+            RequestPit();
+        }
     }
 }

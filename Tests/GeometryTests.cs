@@ -35,6 +35,22 @@ foreach (var circuit in examples)
     CheckSamples(layout.Road, circuit);
     CheckSamples(layout.Pit, circuit);
     Check(!layout.Intersects, "Overlap on " + circuit.Name);
+    var boards = TrackEquipment.Markers(circuit, layout);
+    Console.WriteLine($"Boards 300/200/100 m: {boards.Count(b => b.Metres == 300)}/" +
+        $"{boards.Count(b => b.Metres == 200)}/{boards.Count(b => b.Metres == 100)}");
+    Check(boards.Length > 0, "No distance boards for " + circuit.Name);
+    Check(boards.SequenceEqual(TrackEquipment.Markers(circuit, layout)), "Placement must be deterministic");
+    var gantry = TrackEquipment.Gantry(layout);
+    Check(Vector2.Dot(gantry.Tangent, layout.Pit[0].Tangent) > .9999f &&
+        Math.Abs(gantry.Height - Geometry.HeightAt(layout,gantry.Distance)) < .001f, "Gantry alignment");
+    foreach (var b in boards)
+    {
+        Check(b.Metres is 100 or 200 or 300 && b.Side is -1 or 1, "Invalid marker");
+        Check(b.Distance >= 0 && b.Distance < layout.Length, "Unwrapped board distance");
+        Check(layout.Pit.All(p => Vector2.Distance(p.Position, b.Position) > 8), "Marker intrudes on pit lane");
+        Check(layout.Road.All(p => Vector2.Distance(p.Position, b.Position) > circuit.Width/2 + 3.5f),
+            "Marker intrudes on another road");
+    }
     Check(layout.Corners == (circuit.Name == "Circuit Zolder" ? 16 : circuit.Points.Count), "Unexpected number of bends");
     float relief = layout.Road.Max(p => p.Height) - layout.Road.Min(p => p.Height);
     float steepest = layout.Road.Max(p => MathF.Abs(p.Grade));
@@ -93,6 +109,27 @@ Check(MathF.Abs(lap.Length - (1600 - 8 * 40 + MathF.Tau * 40)) < .001f, "Incorre
 Check(lap.Road[0].RightKerb && !lap.Road[0].LeftKerb, "Clockwise apex kerb");
 Check(lap.PitSegment == 0 && lap.Pit[lap.Pit.Length / 2].Position.Y == 28f, "Incorrect automatic pit");
 Check(!lap.Intersects, "False intersection along seam");
+var signs = TrackEquipment.Markers(box,lap);
+var braking = signs.Where(s => s.Corner == 1).ToArray();
+Check(braking.Select(b => b.Metres).SequenceEqual(new[] {300, 200, 100}), "Full braking sequence");
+foreach (var sign in braking)
+    Check(sign.Side == -1 && Math.Abs(sign.Position.X - (460 - sign.Metres)) < .001f,
+        "Sign not measured from fitted corner entry");
+Check(signs.Where(s => s.Corner == 0).All(s => s.Distance > lap.Length - 260),
+    "Braking approach through road seam");
+var resized = box.Copy();
+resized.Points[1] = resized.Points[1] with { Radius = 70 };
+var moved = TrackEquipment.Markers(resized, Geometry.Build(resized)).Single(s => s.Corner == 1 && s.Metres == 100);
+Check(Math.Abs(moved.Position.X - 330) < .001f, "Recalculate sign after editing corner radius");
+var target = braking[0];
+var near = target.Position - target.Forward*6;
+var far = target.Position + target.Forward*6;
+Check(target.Struck(near,far,Vector2.UnitX,1,2.4f), "Missed high-speed board impact");
+Check(target.Struck(far,near,-Vector2.UnitX,1,2.4f), "Missed reverse board impact");
+Check(!target.Struck(near+Vector2.UnitY*2.5f,far+Vector2.UnitY*2.5f,Vector2.UnitX,1,2.4f),
+    "Off-track near miss triggered an impact");
+Check(target.Struck(near+Vector2.UnitY*2.5f,far+Vector2.UnitY*2.5f,Vector2.UnitY,1,2.4f),
+    "Sideways car missed the board");
 box.PitSide = -1;
 box.PitSegment = 1;
 lap = Geometry.Build(box);
@@ -119,6 +156,7 @@ Check(fitted.Pit.Length > 0 && !fitted.Intersects && tight.Points.All(k => k.Rad
 var tiny = new Circuit { Closed = true, Points = new()
     { new(0,0,15), new(42,0,15), new(42,42,15), new(0,42,15) } };
 Check(Geometry.Build(tiny).Pit.Length == 0, "Infeasible pit created");
+Check(TrackEquipment.Markers(tiny,Geometry.Build(tiny)).Length == 0, "No signs on very short straights");
 var corridor = new Circuit { Closed = true, Points = new()
     { new(0, 0, 12), new(500, 0, 12), new(500, 30, 12), new(0, 30, 12) } };
 Check(Geometry.Build(corridor) is { Intersects: false, PitSide: -1 }, "Automatic side fallback");
@@ -153,6 +191,7 @@ Check(Geometry.Build(draft).Intersects, "Reversed straight");
 var crossing = new Circuit { Closed = true, Points = new()
     { new(0, 0, 25), new(400, 400, 25), new(400, 0, 25), new(0, 400, 25) } };
 Check(Geometry.Build(crossing).Intersects, "Crossing went undetected");
+Check(TrackEquipment.Markers(crossing,Geometry.Build(crossing)).Length == 0, "Skip intersecting circuits");
 
 var random = new Random(7331);
 for (int i = 0; i < 250; ++i)
@@ -162,6 +201,8 @@ for (int i = 0; i < 250; ++i)
     edit.Points[knot] = new Knot(random.Next(-500, 500), random.Next(-300, 300), random.Next(0, 300));
     edit.Closed = i % 2 == 0;
     var layout = Geometry.Build(edit);
+    var boards = TrackEquipment.Markers(edit, layout);
+    Check(edit.Closed && !layout.Intersects || boards.Length == 0, "Marker on unfinished layout");
     CheckSamples(layout.Road, edit);
     CheckSamples(layout.Pit, edit);
 }

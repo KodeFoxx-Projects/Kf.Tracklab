@@ -48,15 +48,17 @@ public partial class Studio : Control
     static V Data(Vector2 v) => new(v.X, v.Y);
     public override void _Ready()
     {
+        GetTree().AutoAcceptQuit=false;
         GetWindow().MinSize = new Vector2I(960, 600);
         AddChild(world);
         AddChild(details);
         AddChild(camera);
         var args = OS.GetCmdlineUserArgs();
         isolated = args.Contains("--smoke") || args.Contains("--gallery");
-        recordRace=args.Contains("--record-broadcast");
+        recordIncident=args.Contains("--record-incident");
+        recordRace=recordIncident || args.Contains("--record-broadcast");
         bool record=args.Contains("--record-intro") || recordRace;
-        if(record) captureLeft=recordRace?15.96f:Sting+1.05f;
+        if(record) captureLeft=recordIncident?11.9f:recordRace?15.96f:Sting+1.05f;
         string path = isolated || record ? System.IO.Path.Combine(System.IO.Path.GetTempPath(), "TrackLab-test-" + Guid.NewGuid().ToString("N"))
             : ProjectSettings.GlobalizePath("user://");
         StartLog(path);
@@ -103,6 +105,7 @@ public partial class Studio : Control
     }
     public override void _Notification(int what)
     {
+        if(what==NotificationWMCloseRequest && IsInsideTree()) BeginShutdown();
         if (what == NotificationApplicationFocusIn) focused=true;
         if (what == NotificationApplicationFocusOut && track != null)
         {
@@ -114,8 +117,21 @@ public partial class Studio : Control
         }
     }
 
+    bool closing;
+    void BeginShutdown()
+    {
+        if(closing) return;
+        closing=true;
+        // Give the mixer a final block to retire active playbacks before freeing
+        // the scene. The normal window close still goes through _ExitTree.
+        sound.Stop(); venue.Stop(); menuTrack.Stop(); music.Stop();
+        GetTree().CreateTimer(.12).Timeout+=()=>GetTree().Quit();
+    }
+
     public override void _Process(double delta)
     {
+        if(closing) return;
+        PollDesk((float)delta);
         ObserveFrames();
         if(captureLeft>0) TickCapture((float)delta);
         MixAmbience((float)delta);

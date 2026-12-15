@@ -28,7 +28,7 @@ public partial class Studio
         diagnostics = new EngineDiagnostics(playtest.Write);
     }
 
-    string DrivingContext() => Invariant($"driver={(race.AutoDrive ? "AI" : "manual")} phase={race.Phase} lap={race.Lap} S{race.Sector} m={race.Progress:F0} km/h={race.Speed*3.6f:F0} gear={race.Gear} surface={race.Surface} tyreC={race.TyreTemp:F0} wear={race.Wear*100:F1}% fuel={race.Fuel*100:F0}% camera={angle} filter={BroadcastNames[broadcast]} speed={multiplier}x paused={racePaused} planKmh={race.TargetSpeed*3.6f:F0} paceAdjust={race.LearnedPace*100:F1}% brake={race.Brake:F2} slip={race.Slip:F2}");
+    string DrivingContext() => Invariant($"driver={(race.AutoDrive ? "AI" : "manual")} phase={race.Phase} lap={race.Lap} S{race.Sector} m={race.Progress:F0} km/h={race.Speed*3.6f:F0} gear={race.Gear} surface={race.Surface} tyreC={race.TyreTemp:F0} wear={race.Wear*100:F1}% fuel={race.Fuel*100:F0}% camera={angle} filter={BroadcastNames[broadcast]} speed={multiplier}x paused={racePaused} planKmh={race.TargetSpeed*3.6f:F0} paceAdjust={race.LearnedPace*100:F1}% brake={race.Brake:F2} slip={race.Slip:F2} latG={race.LateralG:F2} longG={race.LongitudinalG:F2} peakG={race.PeakG:F2} flag={race.Flag} damage={race.Damage} misses={race.DriverMistakes}");
 
     string RunContext() => view == View.Race ? DrivingContext() :
         $"{(home ? (opening < Reveal ? "intro" : "menu") : view.ToString())} · {dialog} · {track.Name} · points={track.Points.Count} · tool={mode} · selected={selected+1}";

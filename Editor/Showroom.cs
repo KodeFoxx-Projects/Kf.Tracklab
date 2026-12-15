@@ -32,7 +32,12 @@ public partial class Studio
     {
         if(!garage.Save()) Notify("Could not save your garage");
     }
-    void ApplyPaint(RaceCar car) => car.SetLivery(Pattern,PaintAt(0),PaintAt(1),PaintAt(2));
+    bool inspectDriver;
+    void ApplyPaint(RaceCar car)
+    {
+        car.SetLivery(Pattern,PaintAt(0),PaintAt(1),PaintAt(2));
+        car.SetDriver(femaleDriver);
+    }
     void AimShowroom()
     {
         var lens=showroom.GetCamera3D();
@@ -42,6 +47,11 @@ public partial class Studio
             -MathF.Cos(showroomYaw)*MathF.Cos(showroomPitch));
         float longitudinal=Math.Abs(MathF.Cos(showroomYaw))*MathF.Sin(showroomPitch);
         float fit=truck?5.85f+.85f*longitudinal:3.85f+2.55f*longitudinal*longitudinal;
+        if (inspectDriver && previewCar!=null)
+        {
+            center=previewCar.DriverHead-Vector3.Up*.1f;
+            fit=truck?1.72f:1.28f;
+        }
         lens.SetOrthogonal(fit,.1f,70);
         lens.LookAtFromPosition(center+position*11,center);
         showroom.RenderTargetUpdateMode=SubViewport.UpdateMode.Once;
@@ -144,20 +154,37 @@ public partial class Studio
         FloatBox(body,14); Box(body,Panel,14);
         float x=body.Position.X+30,y=body.Position.Y,r=body.End.X-30;
         Label("Hotlap",x,y+42,27,Text,bold);
-        Label(track.Name+"    /    "+Number(layout.Length/1000,"0.000")+" km",x+123,y+45,16,Dim,medium,0,660);
+        Label(track.Name+"    /    "+Number(layout.Length/1000,"0.000")+" km",x+123,y+45,16,Dim,medium,0,455);
+        Label("Driver",r-353,y+40,14,Dim,bold);
+        Choice(new(r-290,y+21,232,38),["Male","Female"],femaleDriver?1:0,i=>{
+            femaleDriver=i==1;
+            previewCar!.SetDriver(femaleDriver);
+            SavePreferences();
+            inspectDriver=true; showroomYaw=.34f; showroomPitch=carClass==CarClass.Formula?.42f:.11f; AimShowroom();
+        });
         IconButton(new(r-28,y+23,36,36),"close",()=>Open(Dialog.None),"Close  ·  Esc");
         Line(x,y+73,r,y+73,Divider);
         const float left=548;
         Choice(new Rect2(x,y+96,left,42),CarNames,ClassId,i=>ShowCar((CarClass)i));
         var stage=new Rect2(x,y+151,left,311);
         Box(stage,Ink,10);
+        DrawTextureRect(showroom.GetTexture(),new Rect2(x,y+174,left,281),false);
+        if(inspectDriver)
+        {
+            Box(new(x,y+160,left,49),new Color(Ink,.89f));
+            Box(new(x+4,y+420,128,34),new Color(Ink,.86f),6);
+        }
         Box(new Rect2(x,y+173,5,30),Accent,2);
         Label(CurrentModel.ToUpperInvariant(),x+19,y+186,32,Text,display);
         Label(Bodies[ClassId][Variant],stage.End.X-16,y+188,14,Dim,medium,1);
-        DrawTextureRect(showroom.GetTexture(),new Rect2(x,y+174,left,281),false);
         Register(stage,()=>drag=Drag.Turntable);
         Label("Drag to rotate",x+17,y+439,13,Dim);
-        IconButton(new(stage.End.X-46,y+421,36,34),"fit",()=>{showroomYaw=.85f;showroomPitch=.40f;AimShowroom();},"Reset camera");
+        Button(new(stage.End.X-173,y+421,120,33),inspectDriver?"Show car":"See driver",()=>{
+            inspectDriver=!inspectDriver;
+            showroomYaw=inspectDriver?.34f:.85f;
+            showroomPitch=inspectDriver?(carClass==CarClass.Formula?.42f:.11f):.40f; AimShowroom();
+        },"eye");
+        IconButton(new(stage.End.X-46,y+421,36,34),"fit",()=>{inspectDriver=false;showroomYaw=.85f;showroomPitch=.40f;AimShowroom();},"Reset camera");
         Label("Model",x,y+490,16,Text,bold);
         Label("Same performance within class",x+left,y+490,13,Dim,medium,1);
         Choice(new Rect2(x,y+511,left,42),ModelNames[ClassId],Variant,i=>

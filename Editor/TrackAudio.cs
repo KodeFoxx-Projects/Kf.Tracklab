@@ -61,10 +61,12 @@ public partial class TrackAudio : Node
         overrun.Stream=Wave(MotorSynth.Overrun());
         skid.Stream=LoadClip("drift_skid_long");
         shift.Stream=LoadClip("gear_shift_clunk",false);
+        PrepareCues();
     }
 
     public override void _ExitTree()
     {
+        Stop();
         int tyres=AudioServer.GetBusIndex(TyreBus);
         if(tyres>0) AudioServer.RemoveBus(tyres);
         int bus=AudioServer.GetBusIndex(RaceBus);
@@ -151,7 +153,7 @@ public partial class TrackAudio : Node
         {
             player.StreamPaused=false;
             player.VolumeDb=-80;
-            if(player!=shift && player!=bark && player!=kerb) player.Play();
+            if(player!=shift && player!=bark && player!=kerb && player!=impact && player!=comms) player.Play();
         }
     }
 

@@ -39,7 +39,8 @@ internal readonly record struct Vehicle(float Mass, float FuelMass, float Wheelb
 public sealed partial class HotLap
 {
     private float _velocity, _reverseHold;
-    private float TyreGrip => Math.Clamp(1 - .0032f * Math.Abs(TyreTemp - 89) - .19f * Wear, .58f, 1f);
+    private float TyreGrip => Math.Clamp(1 - .0032f * Math.Abs(TyreTemp - 89) - .19f * Wear, .58f, 1f)
+        * (1-.025f*Damage);
     private const float Gravity = 9.80665f;
 
     // Grade is measured along the track. Steering across the slope reduces
@@ -123,6 +124,7 @@ public sealed partial class HotLap
         V penetration = _map.Collision(previous, Position, _road, _car.HalfWidth);
         if (penetration.LengthSquared() < 1e-10f) return;
         V normal = V.Normalize(penetration);
+        BarrierHit(normal);
         Position -= penetration + normal * .03f;
         float hit = V.Dot(Forward, normal);
         Forward = V.Normalize(Forward - 1.28f * hit * normal);

@@ -83,6 +83,7 @@ try
     Check(!history.CanUndo && !history.CanRedo && history.Undo(draft) == draft, "Clear");
     TestGarage(Path.Combine(root, "paint"));
     TestRunLog(Path.Combine(root, "playtest"));
+    TestRunFeed(Path.Combine(root, "feed"));
     Console.WriteLine("Project storage, recovery, logging, history, garage and playtest log tests passed.");
 }
 finally { temp.Delete(recursive: true); }
@@ -126,17 +127,22 @@ static void TestRunLog(string profile)
         if (kind == "event") seen.Add(message);
     }
     Check(seen.Count == 120, "Concurrent events remain independent JSON records");
+    Check(log.Revision == 122 && log.Snapshot().SequenceEqual(RunLog.ReadRecent(path)),
+        "Concurrent in-memory feed matches flushed records, including redaction");
     log.Dispose();
     log.Dispose();
     log.Write("ignored", "Late event after disposal");
     var complete = File.ReadAllLines(path);
     Check(complete.Length == incomplete.Length + 1 && complete.Take(incomplete.Length).SequenceEqual(incomplete),
         "Closing appends exactly one record");
+    Check(log.Revision == 123 && log.Snapshot()[^1].Kind == "exit", "No late feed writes after disposal");
     using var exit = JsonDocument.Parse(complete[^1]);
     Check(exit.RootElement.GetProperty("kind").GetString() == "exit", "Clean shutdown marker");
     using var blocked = new RunLog(path);
     blocked.Write("startup", "No storage available");
     Check(blocked.FilePath is null, "Unavailable profiles do not prevent launch");
+    Check(blocked.Revision == 1 && blocked.Snapshot().Single().Message == "No storage available" &&
+        blocked.PreviousRuns().Length == 0, "In-memory events survive an unusable profile");
 
     var unrelated = new[] { "notes.jsonl", "tracklab-notes.jsonl", "tracklab-19990101T000000.0000000Z-not-a-guid.jsonl" };
     foreach (string name in unrelated) File.WriteAllText(Path.Combine(directory, name), "preserve");
@@ -152,6 +158,8 @@ static void TestRunLog(string profile)
     string manyBytes = new string('界', 1024);
     for (int i = 0; i < 750; i++) large.Write("sample", manyBytes);
     long ordinary = new FileInfo(large.FilePath!).Length;
+    Check(large.Revision == 750 && large.Snapshot().Length == 500,
+        "A capped on-disk log keeps accepting live events");
     const int cap = 4 * 1024 * 1024;
     Check(ordinary > cap - 80 * 1024 && ordinary <= cap - 64 * 1024, "Ordinary events respect the reserve");
     large.Write("error", "Storage failure");
@@ -161,6 +169,40 @@ static void TestRunLog(string profile)
     var lines = File.ReadAllLines(large.FilePath!);
     Check(lines.Any(x => x.Contains("Storage failure")) && lines[^1].Contains("\"kind\":\"exit\""),
         "Errors and clean exit survive a full log");
+}
+
+static void TestRunFeed(string profile)
+{
+    using var log = new RunLog(profile);
+    Check(log.Revision == 0 && log.Snapshot().Length == 0 && log.PreviousRuns().Length == 0, "Empty feed");
+    string path = log.FilePath ?? throw new Exception("Missing run log");
+    for (int i = 0; i < 605; ++i) log.Write("sample", $"sample {i}");
+    var events = log.Snapshot();
+    Check(events.Length == 500 && events[0].Message == "sample 105" && events[^1].Message == "sample 604",
+        "Ring retains the latest 500 in chronological order");
+    Check(events.SequenceEqual(RunLog.ReadRecent(path)), "Disk history reads the same tail");
+    events[0] = default;
+    Check(log.Snapshot()[0].Message == "sample 105" && log.Revision == 605, "Snapshot isolates mutations");
+    log.Dispose();
+
+    string directory = Path.GetDirectoryName(path)!;
+    string Historical(string year) => Path.Combine(directory, $"tracklab-{year}0101T000000.0000000Z-{Guid.NewGuid():N}.jsonl");
+    var first = Historical("2000");
+    var second = Historical("2001");
+    var big = Historical("2002");
+    using (var file = File.Create(big)) file.SetLength(4 * 1024 * 1024 + 1);
+    string sample = File.ReadLines(path).First();
+    File.WriteAllText(second, sample + "\n" + new string('{', 11000) + "\n" +
+        new string('x', 64) + "\n" + sample.Replace("sample 0", "after corruption") + "\n{\"ms\":");
+    File.WriteAllText(first, sample); // Deliberately modified more recently than the second launch.
+    string unrelated = Path.Combine(directory, "notes.jsonl");
+    File.WriteAllText(unrelated, sample);
+    Check(log.PreviousRuns().SequenceEqual(new[] { second, first }), "Prior launches ordered by filename only");
+    Check(RunLog.ReadRecent(second).Select(x => x.Message).SequenceEqual(new[] { "sample 0", "after corruption" }),
+        "Ignore oversized, malformed and unfinished lines without hiding good records");
+    Check(RunLog.ReadRecent(first).Length == 1, "Complete record without final newline");
+    Check(RunLog.ReadRecent(unrelated).Length == 0 && RunLog.ReadRecent(big).Length == 0 &&
+        RunLog.ReadRecent(Historical("1999")).Length == 0, "Ignore unrelated, oversized or missing files");
 }
 
 static void TestGarage(string directory)

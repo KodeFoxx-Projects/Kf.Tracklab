@@ -52,7 +52,7 @@ function parse(line) {
         const { utc, ms, kind, message } = JSON.parse(line);
         if (typeof utc !== 'string' || !Number.isFinite(Date.parse(utc)) ||
             !Number.isSafeInteger(ms) || ms < 0 || typeof kind !== 'string' ||
-            !/^[a-z]{1,48}$/.test(kind) || typeof message !== 'string') return;
+            !/^[a-z][a-z-]{0,47}$/.test(kind) || typeof message !== 'string') return;
         return { utc, ms, kind, message };
     } catch { /* A crash or concurrent append may leave an incomplete line. */ }
 }
@@ -97,7 +97,8 @@ function tyrePeaks(peaks, event) {
 async function report(file) {
     const counts = Object.create(null);
     const stints = [], markers = [], recent = [];
-    const sectors = [], heat = [], peaks = new Map();
+    const sectors = [], heat = [], peaks = new Map(), control = [], impacts = [];
+    let peakG;
     let hottest;
     const issues = new Map([['error', []], ['warning', []], ['stall', []]]);
     let first, startup, last, design, sample, action, skipped = 0, brokenTail = false;
@@ -123,6 +124,10 @@ async function report(file) {
         if (kind === 'sector') keep(sectors, e, 3);
         if (kind === 'heat') keep(heat, e, 3);
         if (kind === 'tyres') tyrePeaks(peaks, e);
+        if (['flag', 'radio', 'board'].includes(kind)) keep(control, e, 6);
+        if (kind === 'impact') keep(impacts, e, 4);
+        const g = reading(e.message.match(/(?:^|\s)peakG=(\S+)/)?.[1]);
+        if (g !== undefined && (peakG === undefined || g > peakG)) peakG = g;
         if (['sample', 'driver', 'heat', 'tyres'].includes(kind)) {
             const temperature = reading(e.message.match(/(?:^|\s)tyreC=(\S+)/)?.[1]);
             if (temperature !== undefined && (!hottest || temperature > hottest.temperature))
@@ -165,6 +170,11 @@ async function report(file) {
     if (Number.isFinite(slowest))
         output.push('Lowest sampled FPS  ' + slowest + '  ·  longest sampled frame  ' + longest + ' ms');
     if (skipped) output.push('Skipped ' + skipped + ' malformed or incomplete line(s).');
+    if (peakG !== undefined)
+        output.push('Peak driving load  ' + peakG.toFixed(2) + ' g  ·  ' +
+            [count('driver-error','AI correction'),count('board','board hit'),count('impact')].join('  ·  '));
+    if (impacts.length) output.push('Recent impacts', ...impacts.map(row));
+    if (control.length) output.push('Race control and pit radio', ...control.map(row));
     const byTime = (a, b) => a.ms - b.ms;
     if (design) output.push('Latest design', row(design));
     if (stints.length) output.push('Recent stints', ...stints.flatMap(s =>

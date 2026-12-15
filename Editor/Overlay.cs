@@ -44,6 +44,30 @@ public partial class Studio
             Dot(flag,14,Ink);
             Icon("flag",flag,Text,18);
             DrawPolyline(new Vector2[]{a+dir*23+up*4,a+dir*29,a+dir*23-up*4},Accent,2.2f,true);
+            if (layout.Pit.Length>1 && drag==Drag.None)
+            {
+                var gantry=Project(TrackEquipment.Gantry(layout).Position);
+                var panel=flag+up*29;
+                DrawLine(gantry,flag,new Color(Ink,.6f),1,true);
+                Box(new(panel.X-23,panel.Y-7,46,15),Shade,3);
+                for(int i=0;i<5;i++) Dot(panel+new Vector2(8*(i-2),0),2.8f,SignalRed);
+                foreach(var post in details.Boards)
+                {
+                    var p=Project(post.Position);
+                    if(!Canvas.HasPoint(p)) continue;
+                    var side=Screen(SurfaceMap.Right(post.Forward))*post.Side;
+                    if(zoom<.51f && mode!=Mode.Pit && !showGuide && pointer.DistanceSquaredTo(p)>4800)
+                    {
+                        Dot(p,3.8f,Shade); Dot(p,2.6f,White); continue;
+                    }
+                    var location=p+side*25;
+                    DrawLine(p,location,Shade,1.4f,true);
+                    Dot(p,3,Shade);
+                    Box(new(location.X-16,location.Y-10,32,20),Shade,3);
+                    Box(new(location.X-15,location.Y-9,30,18),White,2);
+                    Label(post.Metres.ToString(),location.X,location.Y,12,Shade,bold,.5f);
+                }
+            }
         }
         if (onMap && mode is Mode.Draw or Mode.Pit or Mode.Kerbs)
         {

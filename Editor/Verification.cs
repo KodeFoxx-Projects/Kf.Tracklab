@@ -6,12 +6,25 @@ using System.Threading.Tasks;
 namespace TrackLab;
 public partial class Studio
 {
-    bool recordRace;
+    bool recordRace,recordIncident;
+    bool showingLineup;
     float captureLeft;
     // Prime the real AI with two laps. Capture a timed Eau Rouge climb and the
     // tracking cameras on Kemmel. This never writes to the player's profile.
     void StartRecording()
     {
+        if(recordIncident)
+        {
+            Switch(examples[0].Copy());
+            garage.SelectPattern(0,1);
+            carClass=CarClass.Formula;
+            femaleDriver=true;
+            StartSession();
+            SetBroadcast(1);
+            for(int i=0;i<120*380 && race.Lap<2;i++) race.Step(StepTime,0,0,0);
+            SyncCapture();
+            return;
+        }
         Switch(examples.Single(c=>c.Name=="Spa-Francorchamps").Copy());
         garage.SelectVariant(1,1);
         garage.SelectPattern(1,3);
@@ -25,8 +38,58 @@ public partial class Studio
             if(race.Lap>=3 && race.Progress>=target && race.Progress<layout.Length*.5f) break;
         }
         WriteRecords();
+        SyncCapture();
+    }
+
+    void SyncCapture()
+    {
+        recordedGates=race.SplitCount;
+        mistakes=race.DriverMistakes;
+        phaseBefore=race.Phase;
+        radioTime=0;
         UpdateVehicle(0); FollowCar(0);
         controlsTime=0;
+    }
+
+    // Generate the README grid from nine actual in-world renders. Show the
+    // current bodywork, glass, helmets and garage palettes on every refresh.
+    async Task CaptureLineup()
+    {
+        showingLineup=true;
+        using var grid=Image.CreateEmpty(1536,960,false,Image.Format.Rgba8);
+        float d=layout.StartDistance-35;
+        var spot=OnLap(d);
+        var forward=System.Numerics.Vector2.Normalize(OnLap(d+2)-OnLap(d-2));
+        var car=new RaceCar();
+        AddChild(car);
+        PlaceCar(car,spot,forward);
+        int[] paints=[0,5,4,3,2,1,0,2,4];
+        for(int i=0;i<9;i++)
+        {
+            int kind=i/3,variant=i%3,paint=paints[i];
+            car.SetDriver(i%2==1);
+            car.Setup((CarClass)kind,variant);
+            Color Paint(int c)=>new(garage.Colour(kind,variant,paint,c));
+            car.SetLivery(paint,Paint(0),Paint(1),Paint(2));
+            var aim=car.Position+Vector3.Up*(kind==2?1.27f:.57f);
+            var arm=forward*.78f+SurfaceMap.Right(forward)*.65f;
+            camera.SetPerspective(29,.08f,3000);
+            camera.LookAtFromPosition(aim+World(arm,kind==2?.38f:.44f)*(kind==2?11.2f:8.7f),aim);
+            QueueRedraw();
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            RenderingServer.ForceDraw(false);
+            using var picture=GetViewport().GetTexture().GetImage();
+            picture.Convert(Image.Format.Rgba8);
+            picture.Resize(512,320,Image.Interpolation.Lanczos);
+            grid.BlitRect(picture,new Rect2I(0,0,512,320),new Vector2I(variant*512,kind*320));
+        }
+        car.Hide();car.QueueFree();
+        showingLineup=false;
+        UpdateCamera();
+        QueueRedraw();
+        if(grid.SavePng(ProjectSettings.GlobalizePath("res://Builds/Lineup.png"))!=Error.Ok)
+            throw new InvalidOperationException("Garage lineup capture failed");
     }
 
     void TickCapture(float dt)
@@ -35,7 +98,12 @@ public partial class Studio
         if(recordRace)
         {
             controlsTime=0;
-            if (captureLeft<11.96f && angle!=Chase.Director)
+            if(recordIncident)
+            {
+                if(race.LapTime>=5 && race.LapTime<5.5f && race.AutoDrive) SwitchDriver();
+                if(race.LapTime>=8.25f && !race.AutoDrive) SwitchDriver();
+            }
+            else if (captureLeft<11.96f && angle!=Chase.Director)
             {
                 SetBroadcast(1);
                 CameraMode(Chase.Director);
@@ -78,6 +146,15 @@ public partial class Studio
             void Click(Vector2 pos,bool twice=false) { Mouse(pos,true,twice); Mouse(pos,false); }
             void Move(Vector2 pos) => _GuiInput(new InputEventMouseMotion { Position=pos });
             await Frame();
+            if (OS.GetCmdlineUserArgs().Contains("--close-probe"))
+            {
+                StartSession();
+                for(int i=0;i<75;i++) TickSession(.1);
+                await ToSignal(GetTree().CreateTimer(.28),SceneTreeTimer.SignalName.Timeout);
+                GD.Print("TRACKLAB_RUN_LOG="+playtest?.FilePath);
+                GetWindow().PropagateNotification((int)NotificationWMCloseRequest);
+                return;
+            }
             if (OS.GetCmdlineUserArgs().Contains("--gallery"))
             {
                 Welcome(true);
@@ -97,6 +174,7 @@ public partial class Studio
                 while(opening<Sting || orbitTime<.8f) await Frame();
                 await Capture("Start"); EnterStudio();
                 await Capture("Designer");
+                await CaptureLineup();
                 Open(Dialog.Library); await Capture("Library");
                 Open(Dialog.Themes); await Capture("Themes");
                 Open(Dialog.None);
@@ -109,23 +187,34 @@ public partial class Studio
                 lapDistance=440; UpdateCamera(); await Capture("Lap");
                 SetView(View.Plan);
                 PrepareRace(); await Capture("Setup");
+                inspectDriver=true; showroomYaw=.34f; showroomPitch=.42f;
+                femaleDriver=true; previewCar!.SetDriver(true); AimShowroom();
+                await Capture("Driver");
+                inspectDriver=false; showroomYaw=.85f; showroomPitch=.4f;
                 garage.SelectVariant(2,1); garage.SelectPattern(2,2);
                 ShowCar(CarClass.Truck);await Capture("Truck");
                 garage.SelectVariant(1,1); garage.SelectPattern(1,3);
                 ShowCar(CarClass.GT);await Capture("GT");
+                inspectDriver=true; showroomYaw=.34f; showroomPitch=.11f; AimShowroom();
+                await Capture("Driver-GT");
+                femaleDriver=false; inspectDriver=false; showroomYaw=.85f; showroomPitch=.4f; AimShowroom();
                 mixing=true; channel=2; SyncPaint(); QueueRedraw(); await Capture("Mix");
                 mixing=false;
                 ShowCar(CarClass.Formula); StartSession();
                 await Capture("Box");
+                Desk(1); await Capture("Flags"); Desk(1);
                 void Simulate(int limit,Func<bool> done)
                 {
                     for(int i=0;i<limit && !done();i++)
                     {
+                        var oldPosition=race.Position;
                         race.Step(StepTime,0,0,0);
+                        ControlStep(oldPosition);
+                        if(race.SplitCount!=recordedGates) RecordSplit();
                         LeaveMarks();
                     }
                     WriteRecords();
-                    UpdateVehicle(0); FollowCar(0);
+                    SyncCapture();
                 }
                 Simulate(120*275,()=>race.Lap==1 && race.Sector==2 && race.SectorTime>3);
                 Check(race.BestLap==0 && race.LatestSectors[0]>0 && race.SectorTime>0,"practice splits before a timed lap");
@@ -146,6 +235,8 @@ public partial class Studio
                 PauseRace(true); await Frame(); PauseRace(false);
                 controlsTime=0;
                 await Capture("Hotlap");
+                playtest?.Write("marker","Live G and timing check · "+DrivingContext());
+                Desk(0); await Capture("Session-log"); Desk(0);
                 CameraMode(Chase.Aerial); await Capture("Aerial");
                 CameraMode(Chase.Circuit); await Capture("Circuit");
                 CameraMode(Chase.Director); await Capture("TV");
@@ -189,6 +280,11 @@ public partial class Studio
             EnterStudio();
             PrepareRace(); await Frame();
             Vector2 origin=(Size-new Vector2(1030,690))/2+new Vector2(30,0);
+            Click(origin+new Vector2(850,39)); await Frame();
+            Check(femaleDriver && inspectDriver && previewCar!.DriverHead.IsFinite(),"driver selection");
+            Click(origin+new Vector2(724,39)); await Frame();
+            Check(!femaleDriver,"switch driver appearance");
+            Click(origin+new Vector2(431,438)); await Frame();
             Click(origin+new Vector2(266,116)); await Frame();
             Click(origin+new Vector2(478,527)); await Frame();
             Click(origin+new Vector2(775,400)); await Frame();
@@ -220,6 +316,9 @@ public partial class Studio
             }
             Check(angle==Chase.Chase && broadcast==filter,"camera and broadcast cycle");
             Check(!menuTrack.Playing,"menu music stops during lap");
+            Desk(0); await Frame();
+            Check(deskOpen && filtered.Any(e=>e.Kind=="radio"),"radio in live session log");
+            Desk(0);
             if(OS.GetCmdlineUserArgs().Contains("--tyre-probe")) await VerifyTyreAudio();
             _Input(new InputEventKey { Keycode=Key.F8, Pressed=true });
             multiplier=8;
@@ -228,6 +327,26 @@ public partial class Studio
             Box();
             for (int i=0;i<300 && race.Phase!="SERVICE";i++) TickSession(.1);
             Check(race.Phase=="SERVICE","pit service through the gameplay loop");
+            Check(details.Boards.Length>0,"braking boards placed");
+            var board=details.Boards[0];
+            Check(details.StrikeBoard(board.Position-board.Forward*3,board.Position,board.Forward,1,2,31)==board.Metres
+                && details.BoardDown(0),"board collision");
+            details.UpdateEquipment(.1f,0,false,"striped");
+            details.ResetEquipment();
+            Check(!details.BoardDown(0),"board restoration");
+            RecoverCar();
+            SwitchDriver();
+            for(int i=0;i<400 && race.Damage==0;i++)
+            {
+                var previous=race.Position;
+                race.Step(StepTime,-layout.PitSide*.5f,1,0);
+                ControlStep(previous);
+                UpdateVehicle(StepTime);
+            }
+            Check(race.Damage>0 && model.DetachedPartCount>0 && race.Flag==TrackFlag.DoubleYellow,"panels detach on impact");
+            model.TickDebris(.1f);
+            RecoverCar();
+            Check(model.DetachedPartCount==0 && race.Damage==0,"restored panels");
             EndSession();
             await Frame();
             var point=track.Points[2];
@@ -308,6 +427,9 @@ public partial class Studio
             Check(Logged("driver","driver=manual"),"logged driver takeover");
             Check(Logged("marker","camera=Chase"),"logged F8 marker in driving context");
             Check(Logged("sector","S2") && Logged("tyres","scrub="),"live splits and tyre feedback logged");
+            Check(Logged("impact","parts=") && Logged("driver-error","offsetM="),"logged impact and driver corrections");
+            Check(Logged("radio","Box this lap") && Logged("radio","Coming in") && Logged("flag","Green")
+                && Logged("marker","peakG="),"radio, flags and G readings");
             Check(Logged("lap","Lap 2 · valid") && Logged("lap","splits ") && Logged("pit","phase=SERVICE"),
                 "playtest log includes timed crossing, sector times and service");
             if (probe)

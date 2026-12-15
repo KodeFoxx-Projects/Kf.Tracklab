@@ -13,7 +13,8 @@ public partial class Studio
     {
         if (layout == null) return;
         targets.Clear();
-        if(view==View.Race) { RaceHud(); if (toastTime>0) Banner(toast,Text); return; }
+        if(showingLineup) return;
+        if(view==View.Race) { RaceHud(); DrawDesk(); if (toastTime>0) Banner(toast,Text); return; }
         if (home) DrawWelcome();
         else
         {
@@ -31,6 +32,7 @@ public partial class Studio
             DrawDialog();
             drawingDialog = false;
         }
+        DrawDesk();
         var hover = Hit(pointer);
         MouseDefaultCursorShape = drag is Drag.Graph or Drag.Elevation ? CursorShape.Move :
             hover?.Click != null ? CursorShape.PointingHand :
@@ -143,6 +145,7 @@ public partial class Studio
             Tip("Scroll","Zoom");
             if (Plan && mode!=Mode.Edit) Tip("Esc","Select tool");
         }
+        Button(new(Size.X-374,y+3,104,32),"Log   F9",()=>Desk(0),"log",bare:true);
         Button(new(Size.X-266,y+3,101,32),"Theme",()=>Open(Dialog.Themes),"palette",bare:true);
         if (saveFailed) Label("Autosave failed",Size.X-66,y+19,13,Warning,bold,1);
         else

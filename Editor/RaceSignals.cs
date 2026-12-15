@@ -1,0 +1,217 @@
+using Godot;
+using System;
+using V = System.Numerics.Vector2;
+
+namespace TrackLab;
+public partial class Studio
+{
+    static readonly (string Title,string Instruction,string Colour)[] Signals = [
+        ("", "", "000000"),
+        ("Track clear","Resume at racing speed","48ee94"),
+        ("Yellow","Slow down and hold position","ffcf25"),
+        ("Double yellow","Slow right down and prepare to stop","ffcf25"),
+        ("Red flag","Session stopped. Return to the pits","ff3145"),
+        ("Surface hazard","Debris or reduced grip ahead","ffcf25"),
+        ("Blue","Let the faster car through","4dabff"),
+        ("White","Slow vehicle ahead","f8fafc"),
+        ("Warning","Respect the track limits","f8fafc"),
+        ("Mechanical","Damage detected. Box for repairs","ff791e"),
+        ("Black","Disqualified. Return to the pits","f8fafc"),
+        ("Chequered","Run complete. Cool down and box","f8fafc")
+    ];
+    int impacts, damage, mistakes, lamps;
+    bool pitCalled;
+    TrackFlag lastFlag, sampleFlag;
+    float previewTime, radioTime, replyTime, latG, longG;
+    string transmission="", speaker="";
+    string phaseBefore="";
+    float carHalfWidth, carHalfLength;
+
+    void StartControl()
+    {
+        impacts=damage=mistakes=lamps=0;
+        pitCalled=false;
+        phaseBefore=race.Phase;
+        radioTime=replyTime=previewTime=latG=longG=0;
+        sampleFlag=lastFlag=TrackFlag.None;
+        details.ResetEquipment();
+        carHalfWidth=Vehicle.For(carClass).HalfWidth;
+        carHalfLength=carClass switch { CarClass.Truck=>3.16f,CarClass.GT=>2.45f,_=>2.63f };
+        Radio("Radio check. Loud and clear.");
+    }
+    void Radio(string text,bool fromDriver=false)
+    {
+        speaker=fromDriver?"DRIVER":"PIT WALL";
+        transmission=text;
+        radioTime=2.9f;
+        playtest?.Write("radio",speaker+" · "+text);
+        if (!muted && !racePaused) sound.Radio(fromDriver);
+    }
+
+    void FinishThisLap()
+    {
+        if (race.PitRequested || race.FinishRequested) return;
+        race.FinishLap();
+        if (race.FinishRequested) Radio("Final lap. Box after the flag.");
+        else Radio("Finish available on track.");
+    }
+    void CallPit()
+    {
+        if(pitCalled || !race.PitRequested) return;
+        pitCalled=true;
+        if(race.Damage>0) Radio("Damage. Box for repairs.");
+        else Radio("Box this lap. Confirm pit entry.");
+        replyTime=1.6f;
+    }
+
+    void ControlStep(V previous)
+    {
+        int board=details.StrikeBoard(previous,race.Position,race.Forward,carHalfWidth,carHalfLength,race.Speed);
+        if (board>0)
+        {
+            race.BoardHit();
+            playtest?.Write("board",board+" m board struck · "+DrivingContext());
+            if(!muted) sound.Impact(false);
+        }
+        if(race.ImpactCount!=impacts)
+        {
+            impacts=race.ImpactCount;
+            if(!muted) sound.Impact(true);
+            if(race.Damage>damage)
+            {
+                damage=race.Damage;
+                // Bring the chassis to the collision tick even at 8x playback.
+                UpdateVehicle(0);
+                model.BreakParts(race.ImpactSide,race.ImpactSpeed);
+            }
+            playtest?.Write("impact",FormattableString.Invariant($"normalMps={race.ImpactSpeed:F1} side={race.ImpactSide:F2} damage={damage} parts={model.DetachedPartCount} · {DrivingContext()}"));
+        }
+        if(race.DriverMistakes!=mistakes)
+        {
+            mistakes=race.DriverMistakes;
+            if(mistakes>0) playtest?.Write("driver-error",FormattableString.Invariant($"offsetM={race.DriverError:F2} count={mistakes} · {DrivingContext()}"));
+        }
+        if(!race.PitRequested) pitCalled=false;
+        else CallPit();
+        if(race.Phase!=phaseBefore)
+        {
+            phaseBefore=race.Phase;
+            if(phaseBefore=="SERVICE")
+            {
+                replyTime=0;
+                model.Repair();
+                Radio(damage>0?"Repairs and tyres. Hold position.":"New tyres. Hold position.");
+                damage=0;
+            }
+            else if(phaseBefore=="OUT LAP" && race.Lap==0 && race.Speed<1) Radio("Pit lane open. Go.");
+        }
+        if(lastFlag!=race.Flag)
+        {
+            lastFlag=race.Flag;
+            playtest?.Write("flag",lastFlag+" · "+DrivingContext());
+        }
+    }
+
+    void ControlFrame(float dt)
+    {
+        radioTime=Math.Max(0,radioTime-dt);
+        if(replyTime>0 && (replyTime-=dt)<=0) Radio("Copy. Coming in.",true);
+        int red=race.RedLights;
+        if(red!=lamps)
+        {
+            lamps=red;
+            playtest?.Write("lights",red>0?$"Red {red}/5":"Lights out");
+        }
+        float blend=1-MathF.Exp(-17*dt);
+        latG=Mathf.Lerp(latG,Math.Clamp(race.LateralG,-6,6),blend);
+        longG=Mathf.Lerp(longG,Math.Clamp(race.LongitudinalG,-6,6),blend);
+        model.PoseDriver(race.Steering,latG,longG,dt);
+        model.TickDebris(dt*multiplier);
+        var flag=previewTime>0?sampleFlag:race.Flag;
+        string colour=flag switch
+        {
+            TrackFlag.Yellow=>"yellow", TrackFlag.Striped=>"striped", TrackFlag.DoubleYellow=>"double yellow",
+            TrackFlag.Warning=>"warning",TrackFlag.Mechanical=>"mechanical",TrackFlag.White=>"white",TrackFlag.Black=>"black",
+            TrackFlag.Red=>"red", TrackFlag.Green=>"green", TrackFlag.Blue=>"blue",
+            TrackFlag.Chequered=>"chequered", _=>""
+        };
+        details.UpdateEquipment(dt*multiplier,red,race.GreenLight,colour);
+    }
+
+    void FlagTile(float x,float y,TrackFlag flag)
+    {
+        Color color=new(Signals[(int)flag].Colour);
+        Color black=new("0a0c12");
+        Box(new(x-1,y-1,38,26),new Color("ffffff70"));
+        Box(new(x,y,36,24),flag==TrackFlag.Black || flag==TrackFlag.Mechanical?black:color);
+        switch (flag)
+        {
+            case TrackFlag.DoubleYellow:
+                Box(new(x+16,y,4,24),black); break;
+            case TrackFlag.Mechanical: Dot(new(x+18,y+12),8,color); break;
+            case TrackFlag.Warning:
+                DrawColoredPolygon(new Vector2[]{new(x,y),new(x+36,y),new(x,y+24)},black); break;
+            case TrackFlag.Striped:
+                for(int i=0;i<3;i++) Box(new(x+i*12,y,6,24),new Color("db1423"));
+                break;
+            case TrackFlag.Chequered:
+                for(int i=0;i<24;i++) if((i+i/6)%2==0) Box(new(x+i%6*6,y+i/6*6,6,6),black);
+                break;
+        }
+    }
+
+    void SignalHud()
+    {
+        float x=24,y=388;
+        var flag=previewTime>0?sampleFlag:race.Flag;
+        if(flag!=TrackFlag.None)
+        {
+            var data=Signals[(int)flag];
+            Glass(x,y,304,58,.92f,.77f);
+            FlagTile(x+12,y+16,flag);
+            Label((previewTime>0?"TEST    /    ":"")+data.Title.ToUpperInvariant(),x+61,y+16,13,new Color(data.Colour),bold);
+            Label(data.Instruction,x+61,y+38,12,White,medium,0,234);
+        }
+        if(race.RedLights>0)
+        {
+            float a=Size.X/2-104;
+            Glass(a,76,208,46,.92f,.8f);
+            for(int i=0;i<5;i++)
+            {
+                var point=new Vector2(a+28+i*38,99);
+                Dot(point,14,Shade); Dot(point,10,i<race.RedLights?SignalRed:new("422329"));
+                if(i<race.RedLights) Dot(point,6,new("ff4a50"));
+            }
+        }
+        if(radioTime>0)
+        {
+            y=Size.Y-230;
+            Glass(x,y,296,58,.92f,.65f);
+            Icon("sound",new(x+20,y+18),High,16);
+            Label(speaker,x+37,y+18,11,White,bold);
+            for(int i=0;i<19;i++)
+            {
+                float dy=1.2f+4*Math.Abs(MathF.Sin(i*2.7f+radioTime*13));
+                Line(x+205+i*4,y+18-dy,x+205+i*4,y+18+dy,High,2);
+            }
+            Label(transmission,x+13,y+40,14,White,bold);
+        }
+        float right=Size.X-24;
+        x=right-208; y=Size.Y-253;
+        Glass(x,y,208,80,.51f,.78f);
+        var center=new Vector2(x+42,y+40);
+        for(int i=1;i<=3;i++) DrawCircle(center,i*10,new Color(Soft,.35f),false,1,true);
+        Line(x+8,y+40,x+76,y+40,GlassEdge);
+        Line(x+42,y+6,x+42,y+74,GlassEdge);
+        var pos=center+new Vector2(latG,-longG).LimitLength(3.2f)*10;
+        DrawLine(center,pos,White,1,true); Dot(pos,5.5f,Shade); Dot(pos,4,Accent);
+        Label("G-FORCE",x+84,y+15,11,White,bold);
+        Label("LAT",x+84,y+37,11,Soft,bold);
+        Label("LONG",x+84,y+59,11,Soft,bold);
+        string Signed(float g)=>Number(g,"+0.00;-0.00;0.00")+" g";
+        Label(Signed(latG),right-13,y+37,13,White,bold,1);
+        Label(Signed(longG),right-13,y+59,13,White,bold,1);
+        Label(Number(race.PeakG,"0.0")+" peak",right-13,y+15,10,Soft,bold,1);
+        Register(new(x,y,208,80),null,"Right and acceleration are positive. Peak is the highest combined G this stint.");
+    }
+}

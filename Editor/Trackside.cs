@@ -89,6 +89,7 @@ public partial class Trackside : Node3D
             clear.Build(layout,c.Width*.5f,c.Forest);
             Arrange(c,layout);
         }
+        BuildEquipment(c,layout);
         foreach(var g in groups.Values) g.Flush();
     }
     void Arrange(Circuit c,Layout l)

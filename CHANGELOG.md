@@ -2,7 +2,15 @@
 
 ## Beta 0.1 · 15 December 2026
 
-Build `0.1-20261215.192929` on [release/0.1](https://github.com/KodeFoxx-Projects/Kf.Tracklab/tree/release/0.1).
+Build `0.1-20261215.195040` on [release/0.1](https://github.com/KodeFoxx-Projects/Kf.Tracklab/tree/release/0.1).
+
+### Changes since build `0.1-20261215.192929`
+
+- Choose a male or female driver in Hotlap. Inspect the helmet and cockpit, then watch the driver's hands, head and torso move with steering and G load. The HUD shows lateral, longitudinal and peak G.
+- The AI can miss an unfamiliar apex. It makes smaller mistakes as it learns the bend.
+- The designer places a starting gantry and breakaway braking boards. Race control operates the lights and flag panels. Press **F7** for the guide to all 11 flags.
+- Press **X** to finish the lap before returning to the pits or **P** to request a stop immediately. Radio tones and messages confirm the call. A hard barrier hit can detach panels and reduce grip until service.
+- Press **F9** for live logs, filters, previous runs and a pinnable feed. Follow the [logging guide](logging.md) to review a test. Closing the window mid-lap now lets active sounds stop before shutdown.
 
 ### Changes since build `0.1-20261215.190654`
 
@@ -36,6 +44,6 @@ Build `0.1-20261215.192929` on [release/0.1](https://github.com/KodeFoxx-Project
 
 ### Beta scope
 
-Sessions feature one car. The AI learns a pace adjustment for each section, and each class shares one handling model. Elevation changes the road and affects acceleration, braking and grip. The physics model omits suspension travel, damage and collisions with scenery beyond the mapped barriers. The real-world circuits use approximate plans and heights. Very steep neighbouring sections may create cliffs.
+Sessions feature one car. The AI learns a pace adjustment for each section, and each class shares one handling model. Elevation changes the road and affects acceleration, braking and grip. Damage is a simplified grip penalty with detachable bodywork. Debris tumbles on the local impact plane. The physics model omits suspension travel and collisions with most scenery. The real-world circuits use approximate plans and heights. Very steep neighbouring sections may create cliffs.
 
 The macOS package is ad hoc signed. The Windows package is unsigned. Native Windows and Intel Mac playtests are tracked in [issue #4](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/4).

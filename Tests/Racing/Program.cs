@@ -136,6 +136,8 @@ Console.WriteLine($"Manual inputs, recovery, surfaces and stint passed. First la
 
 DriverChecks.Run();
 TyreChecks.Run();
+DynamicsChecks.Run();
+SignalChecks.Run();
 
 static void Check(bool success, string scenario)
 {

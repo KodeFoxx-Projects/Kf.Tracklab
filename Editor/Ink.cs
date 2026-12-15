@@ -156,6 +156,7 @@ public partial class Studio
             case "trash": Path(3,6,21,6);Path(9,6,9,3,15,3,15,6);Path(6,6,7,21,17,21,18,6);Path(10,10,10,17);Path(14,10,14,17);break;
             case "help": Ring(12,12,10); Path(9,9,10,7,14,7,15,9,15,11,12,13,12,14);Dot(At(12,17),1.2f*s,c);break;
             case "bend": Path(4,20,4,13,5,10,7,8,10,7,20,7);Path(15,2,20,7,15,12);break;
+            case "log": Path(3,3,21,3,21,21,3,21,3,3);Path(7,8,17,8);Path(7,12,17,12);Path(7,16,13,16);break;
             case "flag":
                 Path(4,22,4,3);
                 for (int j=0;j<3;j++) for(int i=0;i<4;i++) if ((i+j)%2==0)

@@ -127,6 +127,7 @@ public partial class Studio
         Button(new(x-9,Size.Y-85,106,42),"Theme",()=>Open(Dialog.Themes),"palette",bare:true);
         IconButton(new(x+111,Size.Y-84,40,40),muted?"mute":"sound",()=>{muted=!muted;SavePreferences();},"Sound");
         IconButton(new(x+169,Size.Y-84,40,40),"help",()=>Open(Dialog.Help),"Controls and credits");
+        Button(new(x+219,Size.Y-84,110,40),"Log   F9",()=>Desk(0),"log",bare:true);
         Label(BuildInfo.Version+"    /    "+BuildInfo.Id,x,Size.Y-23,12,Dim);
         DrawSetTransform(Vector2.Zero);
     }

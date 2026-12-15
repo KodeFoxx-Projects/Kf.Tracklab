@@ -10,12 +10,13 @@ struct CaptureError: LocalizedError {
 }
 
 enum Recording: String {
-    case intro, broadcast
+    case intro, broadcast, incident
     // GIF frame delays have centisecond precision.
     var excerpt: (start: Int, duration: Int, width: Int) {
         switch self {
         case .intro: return (25, 180, 640)
         case .broadcast: return (410, 290, 720)
+        case .incident: return (570, 305, 640)
         }
     }
 }
@@ -28,7 +29,7 @@ enum Recording: String {
             let args = CommandLine.arguments
             guard args.count == 5, let mode = Recording(rawValue: args[2]),
                   let count = Int(args[3]), count > 0, let fps = Int32(args[4]), fps > 0 else {
-                throw CaptureError("Usage: encode <frames-directory> <intro|broadcast> <frame-count> <fps>")
+                throw CaptureError("Usage: encode <frames-directory> <intro|broadcast|incident> <frame-count> <fps>")
             }
             let directory = URL(fileURLWithPath: args[1], isDirectory: true)
             let images = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)

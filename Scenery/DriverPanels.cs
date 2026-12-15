@@ -1,0 +1,144 @@
+using Godot;
+using System;
+using System.Collections.Generic;
+
+namespace TrackLab;
+
+public partial class RaceCar
+{
+    // Each removable part retains its original model-space coordinates. Painted
+    // patterns therefore meet at the seams and survive separation unchanged.
+    private sealed class Panel(MeshInstance3D mesh, int side, bool rear)
+    {
+        public readonly MeshInstance3D Mesh = mesh;
+        public readonly Vector3 Centre = mesh.GetAabb().GetCenter();
+        public readonly Vector3 Extent = mesh.GetAabb().Size * .5f;
+        public readonly int Side = side;
+        public readonly bool Rear = rear;
+        public bool Detached;
+        public float Time;
+        public Transform3D Origin;
+        public Vector3 Offset, Velocity, Spin;
+        public Basis Rotation;
+    }
+
+    private readonly List<Panel> _parts = new(4);
+    public int DetachedPartCount { get; private set; }
+
+    private MeshInstance3D Install(Node3D owner, string name, Coachwork data, Material? material=null)
+    {
+        var item = new MeshInstance3D { Name=name, Mesh=data.Mesh(), MaterialOverride=material ?? _paint };
+        owner.AddChild(item);
+        return item;
+    }
+
+    private void FitPanels(Coachwork data)
+    {
+        DetachedPartCount=0;
+        Install(this,"Chassis",data);
+        void Fit(string name,Coachwork part,int side=0,bool rear=false)
+        {
+            _parts.Add(new Panel(Install(this,name,part),side,rear));
+        }
+        Fit("Front",data.Front);
+        Fit("Rear",data.Rear,rear:true);
+        Fit("LeftMirror",data.Mirror(-1),-1);
+        Fit("RightMirror",data.Mirror(1),1);
+        if(data.Windows.Empty) return;
+
+        // Glazing is a separate transparent surface. Opaque paint, side mirrors
+        // and the driver all write depth before it, including in the garage.
+        var glass = new ShaderMaterial { Shader = new Shader { Code = """
+            shader_type spatial;
+            render_mode unshaded, cull_disabled, depth_draw_never, blend_mix;
+            void fragment() {
+                vec3 n = normalize(mat3(INV_VIEW_MATRIX) * NORMAL);
+                vec3 v = normalize(mat3(INV_VIEW_MATRIX) * VIEW);
+                float grazing = pow(clamp(1.0-abs(dot(v,n)),0.0,1.0),2.0);
+                float sky = smoothstep(-0.15,0.65,reflect(-v,n).y);
+                vec3 tint = mix(vec3(0.06,0.13,0.20), vec3(0.29,0.56,0.70),sky);
+                ALBEDO = OUTPUT_IS_SRGB ? tint : pow(tint,vec3(2.2));
+                ALPHA = 0.19 + 0.31*grazing + 0.07*sky;
+            }
+            """ }};
+        var panes=Install(this,"Windows",data.Windows,glass);
+        panes.CastShadow=GeometryInstance3D.ShadowCastingSetting.Off;
+    }
+
+    /// <summary>Separate panels on impact. Side is negative left, positive right. Speed is m/s.</summary>
+    public void BreakParts(float side,float speed)
+    {
+        int hit = Math.Abs(side)<.16f ? 0 : Math.Sign(side);
+        var origin = IsInsideTree() ? GlobalTransform : Transform;
+        float energy = Math.Clamp(Math.Abs(speed)/60f,.18f,1.3f);
+        foreach (var part in _parts)
+        {
+            if(part.Detached || (part.Side!=0 && hit!=0 && part.Side!=hit)) continue;
+            // Keep the rear wing on a glancing strike that costs a splitter.
+            if(part.Rear && speed<27 && !(_model==CarClass.Formula && _variant==1)) continue;
+            part.Detached=true;
+            DetachedPartCount++;
+            part.Time=0;
+            part.Origin=origin;
+            part.Offset=part.Centre;
+            part.Rotation=Basis.Identity;
+            int sign=part.Side!=0 ? part.Side : (part.Rear ? -1 : 1)*(hit==0?1:hit);
+            float light=part.Side!=0 ? 1.32f : 1;
+            part.Velocity=new Vector3(sign*(1.9f+3.1f*energy)*light,
+                (1.55f+3.36f*energy)*light,-(part.Rear?8:16)*energy);
+            part.Spin=new Vector3(part.Rear?4.71f:-6.13f,sign*4.44f,sign*3.1f)*light;
+            part.Mesh.TopLevel=true;
+            part.Mesh.Transform=origin;
+        }
+    }
+
+    /// <summary>Advance only while driving. Debris tumbles about its centre in the impact road plane.</summary>
+    public void TickDebris(float delta)
+    {
+        if(DetachedPartCount==0 || delta<=0) return;
+        foreach(var part in _parts)
+        {
+            if(!part.Detached || !part.Mesh.Visible) continue;
+            part.Time+=delta;
+            if(part.Time>=3.5f)
+            {
+                part.Mesh.Hide();
+                continue;
+            }
+            int steps = Math.Max(1,(int)MathF.Ceiling(delta*90));
+            float dt = delta/steps;
+            for(int i=0;i<steps;i++)
+            {
+                part.Velocity.Y-=9.81f*dt;
+                part.Offset+=part.Velocity*dt;
+                part.Rotation=Basis.FromEuler(part.Spin*dt)*part.Rotation;
+                // Support the lowest rotated corner on the tarmac as the piece settles.
+                var rot = part.Rotation;
+                float floor = .015f + part.Extent.Dot(new Vector3(rot.X.Y,rot.Y.Y,rot.Z.Y).Abs());
+                if(part.Offset.Y>=floor) continue;
+                part.Offset.Y=floor;
+                if(part.Velocity.Y<0)
+                {
+                    part.Velocity.Y = part.Velocity.Y<-.72f ? -part.Velocity.Y*.32f : 0;
+                    part.Velocity*=.79f;
+                    part.Spin*=.74f;
+                }
+            }
+            var tumble = new Transform3D(part.Rotation,part.Offset-part.Rotation*part.Centre);
+            part.Mesh.Transform=part.Origin*tumble;
+        }
+    }
+
+    public void Repair()
+    {
+        foreach(var part in _parts)
+        {
+            if(!part.Detached) continue;
+            part.Detached=false;
+            part.Mesh.TopLevel=false;
+            part.Mesh.Transform=Transform3D.Identity;
+            part.Mesh.Show();
+        }
+        DetachedPartCount=0;
+    }
+}

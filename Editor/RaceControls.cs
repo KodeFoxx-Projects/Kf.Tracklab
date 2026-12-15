@@ -13,6 +13,7 @@ public partial class Studio
             Locator();
             Dash(cx,h-77);
             Instruments(w,h-119);
+            SignalHud();
             if(!race.LapValid && race.Lap>=2 && !race.PitRequested)
             {
                 Glass(cx-109,85,218,32);
@@ -26,16 +27,18 @@ public partial class Studio
         {
             targets.Clear();
             Box(new Rect2(Vector2.Zero,Size),new Color("080b11b5"));
-            var b=new Rect2(Size/2-new Vector2(247,188),new(494,376));
+            var b=new Rect2(Size/2-new Vector2(247,221),new(494,442));
             FloatBox(b,16); Box(b,Panel,16);
             Center("Hotlap paused",new Rect2(b.Position,new(494,71)),23,Text,bold);
             Label("Arrows or WASD to drive     ·     Down or Space to brake",cx,b.Position.Y+80,14,Dim,medium,.5f);
             Label("Tab   Driver       C   Camera       V   Filter       H   HUD",cx,b.Position.Y+106,14,Dim,medium,.5f);
             Label("P   Box this lap       F   Speed       B   Line       M   Sound",cx,b.Position.Y+132,14,Dim,medium,.5f);
-            Label("F8   Mark a moment       Shift + F8   Show log",cx,b.Position.Y+356,13,Dim,medium,.5f);
+            Label("F8   Mark a moment       Shift + F8   Show file",cx,b.Position.Y+416,13,Dim,medium,.5f);
             Button(new Rect2(cx-210,b.Position.Y+166,420,50),"Resume",()=>PauseRace(false),"play",true);
             Button(new Rect2(cx-210,b.Position.Y+230,420,48),"Return to pit box",()=>{RecoverCar();PauseRace(false);});
             Button(new Rect2(cx-210,b.Position.Y+292,420,48),"Exit to editor",EndSession);
+            Button(new(cx-210,b.Position.Y+354,205,40),"Flag guide   F7",()=>Desk(1),"flag");
+            Button(new(cx+5,b.Position.Y+354,205,40),"Session log   F9",()=>Desk(0),"log");
         }
         var hovered=Hit(pointer);
         if (!racePaused && hovered is { Hint.Length: >0 } tip && still>=.48 && controlsTime>.38f)
@@ -83,10 +86,15 @@ public partial class Studio
         ControlPlate(new(w-148,y,37,35),"",SoundToggle,"Toggle sound  ·  M",muted?"mute":"sound");
         ControlPlate(new(w-105,y,37,35),"",()=>PauseRace(true),"Pause  ·  Esc","pause");
         ControlPlate(new(w-62,y,38,35),"",EndSession,"Exit hotlap","close");
+        ControlPlate(new(w-276,y,37,35),"",()=>Desk(1),"Marshal flags  ·  F7","flag");
+        ControlPlate(new(w-234,y,37,35),"",()=>Desk(0),"Session log  ·  F9","log");
         float top=h-163;
         ControlPlate(new(24,top,116,34),race.AutoDrive?"Take over":"AI drive",SwitchDriver,"Switch driver  ·  Tab");
         if(race.AutoDrive) ControlPlate(new(146,top,96,34),multiplier+"×",FastForward,"Simulation speed  ·  F","next");
         ControlPlate(new(w-232,top,104,34),race.PitRequested?"Pit call":"Box this lap",race.PitRequested?null:Box,"Pit service  ·  P",active:race.PitRequested);
         ControlPlate(new(w-122,top,98,34),CurrentGuide?"Hide line":"Show line",ToggleGuide,"Racing line  ·  B");
+        if (!race.PitRequested && race.SectorStatus!=SplitStatus.Empty)
+            ControlPlate(new(252,top,115,34),race.FinishRequested?"Final lap":"Finish lap",
+                race.FinishRequested?null:FinishThisLap,"Finish at the next crossing  ·  X","flag",race.FinishRequested);
     }
 }

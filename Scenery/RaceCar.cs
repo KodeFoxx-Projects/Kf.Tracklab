@@ -48,6 +48,8 @@ public partial class RaceCar : Node3D
             child.QueueFree();
         }
         _wheels.Clear();
+        _parts.Clear();
+        _pilot=null;
         _spin = 0;
         _braking = false;
         _paint.Shader ??= new Shader { Code = """
@@ -173,7 +175,9 @@ public partial class RaceCar : Node3D
                 Shadow(2.4f,5.9f);
                 break;
         }
-        AddChild(new MeshInstance3D { Name = "Chassis", Mesh = body.Mesh(), MaterialOverride = _paint });
+        Cabin(body);
+        FitPanels(body);
+        BuildDriver();
     }
 
     public void Animate(float travelMetres, float steerRadians, bool braking)
@@ -269,6 +273,13 @@ public partial class RaceCar : Node3D
     /// <summary>Flat-shaded 3D sections, tubes and panels. One mesh for all fixed parts.</summary>
     private sealed class Coachwork
     {
+        private Coachwork? _front, _rear, _left, _right, _windows;
+        public Coachwork Front => _front ??= new();
+        public Coachwork Rear => _rear ??= new();
+        public Coachwork Mirror(int side) => side < 0 ? _left ??= new() : _right ??= new();
+        public Coachwork Windows => _windows ??= new();
+        public bool Empty => _xyz.Count == 0;
+
         private readonly List<Vector3> _xyz = new();
         private readonly List<Vector3> _normal = new();
         private readonly List<Color> _color = new();

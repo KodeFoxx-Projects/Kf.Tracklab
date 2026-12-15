@@ -41,6 +41,8 @@ public partial class Studio
     }
     public override void _GuiInput(InputEvent e)
     {
+        if(closing) return;
+        if (deskOpen && DeskInput(e)) return;
         if (e is InputEventMouseMotion m)
         {
             if (view==View.Race && pointer.DistanceSquaredTo(m.Position)>.1f) controlsTime=3.6f;
@@ -68,7 +70,7 @@ public partial class Studio
             return;
         }
         if (drag != Drag.None) return;
-        if (view==View.Race && !racePaused && controlsTime<=0)
+        if (view==View.Race && !racePaused && controlsTime<=0 && !deskOpen)
         {
             controlsTime=3.6f;
             return;
@@ -236,7 +238,12 @@ public partial class Studio
 
     public override void _Input(InputEvent e)
     {
-        if (e is not InputEventKey k || !k.Pressed || k.Echo) return;
+        if (closing || e is not InputEventKey k || !k.Pressed || k.Echo) return;
+        if(k.Keycode is Key.F7 or Key.F9 || (deskOpen && k.Keycode==Key.Escape))
+        {
+            Desk(k.Keycode==Key.Escape?deskTab:k.Keycode==Key.F7?1:0);
+            GetViewport().SetInputAsHandled(); return;
+        }
         if (k.Keycode == Key.F8)
         {
             Bookmark(k.ShiftPressed);

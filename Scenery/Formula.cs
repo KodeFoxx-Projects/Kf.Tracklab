@@ -19,14 +19,6 @@ public partial class RaceCar
         m.Quad(Point(.51f,-.32f),Point(.71f,-.32f),Point(.38f,.5f),Point(.15f,.5f),tint);
     }
 
-    private static void Helmet(Coachwork m)
-    {
-        m.Loft(0,Gold,new(-.096f,.16f,.699f,.853f),new(.025f,.29f,.678f,.966f),
-            new(.19f,.29f,.671f,.953f),new(.266f,.18f,.69f,.86f));
-        m.Loft(0,Glass,new(-.111f,.195f,.77f,.845f),new(.046f,.302f,.764f,.85f));
-        m.Box(0,.964f,.087f,.059f,.018f,.15f,White);
-    }
-
     private static void Wishbones(Coachwork m,int s)
     {
         // Double wishbone links and pushrods.
@@ -59,7 +51,6 @@ public partial class RaceCar
         // Cockpit, driver, visor and protective halo.
         m.Loft(0,Black,new(-.55f,.15f,.58f,.68f),new(-.29f,.46f,.58f,.7f),
             new(.25f,.5f,.6f,.71f),new(.43f,.29f,.64f,.74f));
-        Helmet(m);
         m.Beam(new(0,.665f,-.49f),new(0,.948f,-.28f),.024f,Carbon);
         for (int i=0; i<12; ++i)
         {
@@ -68,11 +59,11 @@ public partial class RaceCar
         }
 
         // Front and rear wing planes.
-        m.Box(0,.089f,-2.477f,1.955f,.054f,.392f,Carbon);
-        m.Box(0,.925f,2.284f,1.067f,.065f,.306f,Carbon);
-        m.Box(0,1.01f,2.469f,1.075f,.101f,.154f,Red);
-        m.Box(0,.946f,2.555f,1.063f,.115f,.028f,Ink);
-        m.Box(0,.93f,2.58f,.67f,.037f,.021f,Detail);
+        m.Front.Box(0,.089f,-2.477f,1.955f,.054f,.392f,Carbon);
+        m.Rear.Box(0,.925f,2.284f,1.067f,.065f,.306f,Carbon);
+        m.Rear.Box(0,1.01f,2.469f,1.075f,.101f,.154f,Red);
+        m.Rear.Box(0,.946f,2.555f,1.063f,.115f,.028f,Ink);
+        m.Rear.Box(0,.93f,2.58f,.67f,.037f,.021f,Detail);
         m.Box(0,.328f,2.247f,.128f,.15f,.12f,Brake);
         m.Beam(new(0,.46f,1.974f),new(0,.477f,2.332f),.085f,Alloy,12);
         m.Beam(new(0,.477f,2.328f),new(0,.477f,2.339f),.066f,Black,12);
@@ -80,9 +71,9 @@ public partial class RaceCar
         for (int s=-1; s<=1; s+=2)
         {
             m.Beam(new(s*.29f,.947f,-.02f),new(s*.245f,.74f,.416f),.032f,Carbon);
-            m.Beam(new(s*.25f,.651f,-.465f),new(s*.522f,.739f,-.485f),.024f,Carbon);
-            m.Box(s*.52f,.744f,-.478f,.154f,.079f,.095f,Wine);
-            m.Box(s*.52f,.745f,-.427f,.118f,.054f,.016f,Glass);
+            m.Mirror(s).Beam(new(s*.25f,.651f,-.465f),new(s*.522f,.739f,-.485f),.024f,Carbon);
+            m.Mirror(s).Box(s*.52f,.744f,-.478f,.154f,.079f,.095f,Wine);
+            m.Mirror(s).Box(s*.52f,.745f,-.427f,.118f,.054f,.016f,Glass);
 
             m.Loft(s*.465f,Red,new(-.615f,.43f,.34f,.557f),new(-.29f,.625f,.17f,.602f),
                 new(.335f,.56f,.126f,.541f),new(1.21f,.31f,.12f,.29f));
@@ -95,14 +86,14 @@ public partial class RaceCar
                 m.Box(s*.43f,.545f-.028f*k,z,.234f,.017f,.045f,Carbon);
             }
             Wishbones(m,s);
-            m.Box(s*.962f,.225f,-2.401f,.048f,.292f,.561f,Red);
-            m.Box(s*.962f,.365f,-2.402f,.057f,.032f,.53f,Detail);
+            m.Front.Box(s*.962f,.225f,-2.401f,.048f,.292f,.561f,Red);
+            m.Front.Box(s*.962f,.365f,-2.402f,.057f,.032f,.53f,Detail);
             for (int j=0; j<3; ++j)
-                m.Beam(new(s*.099f,.151f+j*.059f,-2.48f+j*.07f),
+                m.Front.Beam(new(s*.099f,.151f+j*.059f,-2.48f+j*.07f),
                     new(s*.942f,.142f+j*.095f,-2.422f+j*.105f),.148f,.038f,j==1 ? Secondary : Wine);
-            m.Beam(new(s*.107f,.339f,2.084f),new(s*.134f,.924f,2.286f),.042f,Black);
-            m.Loft(s*.535f,Red,new(2.058f,.047f,.72f,.948f),new(2.272f,.049f,.559f,1.103f),new(2.59f,.049f,.645f,1.11f));
-            m.Box(s*.537f,.872f,2.322f,.058f,.094f,.39f,Detail);
+            m.Rear.Beam(new(s*.107f,.339f,2.084f),new(s*.134f,.924f,2.286f),.042f,Black);
+            m.Rear.Loft(s*.535f,Red,new(2.058f,.047f,.72f,.948f),new(2.272f,.049f,.559f,1.103f),new(2.59f,.049f,.645f,1.11f));
+            m.Rear.Box(s*.537f,.872f,2.322f,.058f,.094f,.39f,Detail);
         }
         for (int k=-3; k<=3; ++k) m.Box(k*.163f,.157f,2.104f,.021f,.194f,.536f,Black);
     }

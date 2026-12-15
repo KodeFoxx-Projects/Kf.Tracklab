@@ -173,3 +173,17 @@ test('malformed telemetry and zero inputs do not invent contact or expose contro
     assert.match(stdout, /kerb +0\.20.*gain unavailable/);
     assert.doesNotMatch(stdout, /gravel|grass|scrub|oops|\x1b/);
 });
+
+test('separates real incidents and G readings from signal previews', t => {
+    const { run, save } = fixture(t);
+    const log = save('stint.jsonl', [event(0, 'driver-error', 'offsetM=0.25 peakG=1.30'),
+        event(6, 'board', '100 m board struck'), event(7, 'flag-test', 'Blue'),
+        event(8, 'impact', 'damage=2 parts=3 peakG=2.53'), event(9, 'flag', 'DoubleYellow'),
+        event(10, 'radio', 'Box for repairs.'), event(11, 'sample', 'peakG=0.00'),
+        event(12, 'exit', 'Clean shutdown')]);
+    const result = run(log);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /2\.53 g.*1 AI correction.*1 board hit.*1 impact/);
+    assert.match(result.stdout, /damage=2 parts=3.*100 m board struck.*DoubleYellow.*Box for repairs/s);
+    assert.doesNotMatch(result.stdout, /Blue/);
+});

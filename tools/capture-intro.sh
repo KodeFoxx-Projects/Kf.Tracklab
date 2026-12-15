@@ -1,16 +1,20 @@
 #!/usr/bin/env bash
-# On macOS, run bash tools/capture-intro.sh [intro|broadcast].
+# On macOS, run bash tools/capture-intro.sh [intro|broadcast|incident].
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source tools/env.sh
 
 mode=${1:-intro}
 fps=30
-if [[ $# -gt 1 || ( $mode != intro && $mode != broadcast ) ]]; then
-    echo "Usage: bash tools/capture-intro.sh [intro|broadcast]" >&2
+if [[ $# -gt 1 || ( $mode != intro && $mode != broadcast && $mode != incident ) ]]; then
+    echo "Usage: bash tools/capture-intro.sh [intro|broadcast|incident]" >&2
     exit 64
 fi
-if [[ $mode == broadcast ]]; then
+if [[ $mode == incident ]]; then
+    frames=360
+    movie=Builds/TrackLab-Incident.mp4
+    gif=docs/media/incident.gif
+elif [[ $mode == broadcast ]]; then
     # Four seconds in chase view followed by twelve seconds in TV mode.
     frames=480
     movie=Builds/TrackLab-Broadcast.mp4

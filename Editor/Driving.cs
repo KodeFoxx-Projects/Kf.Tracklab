@@ -61,6 +61,7 @@ public partial class Studio
         if (layout.Pit.Length<2) { Notify("Give the pit lane a straight of at least 72 m"); return; }
         autopilot=true;
         Open(Dialog.Setup);
+        inspectDriver=false;
         showroomYaw=.85f; showroomPitch=.40f;
         ShowCar(carClass);
     }
@@ -92,6 +93,7 @@ public partial class Studio
         UpdateVehicle(0);
         FollowCar(0);
         LogStint();
+        StartControl();
         store.Log($"Started {carClass} / {program} / {(autopilot?"AI":"manual")} / {track.Name}");
     }
     void EndSession()
@@ -100,6 +102,8 @@ public partial class Studio
         WriteRecords();
         model.QueueFree();
         sound.Stop();
+        details.ResetEquipment();
+        deskOpen=false;
         StopBroadcast();
         rubber.Multimesh.VisibleInstanceCount=0;
         route.Visible=showGuide;
@@ -139,6 +143,7 @@ public partial class Studio
     void Box()
     {
         if (!race.PitRequested) race.RequestPit();
+        CallPit();
         QueueRedraw();
     }
     void SoundToggle()
@@ -152,6 +157,13 @@ public partial class Studio
     {
         playtest?.Write("pit", "Reset to box · "+DrivingContext());
         race.ResetCar(); stamping=false; ResetDirector();
+        model.Repair();
+        damage=mistakes=lamps=0;
+        lastFlag=TrackFlag.None;
+        pitCalled=false;
+        latG=longG=replyTime=previewTime=0;
+        phaseBefore=race.Phase;
+        Radio("Back in the box. Car ready.");
         facing=race.Forward;
         UpdateVehicle(0); FollowCar(0);
         QueueRedraw();
@@ -175,6 +187,7 @@ public partial class Studio
             case Key.B: ToggleGuide(); break;
             case Key.M: SoundToggle(); break;
             case Key.P: Box(); break;
+            case Key.X: if(!racePaused) FinishThisLap(); break;
             case Key.R: RecoverCar(); break;
             case Key.F: FastForward(); break;
             case Key.Tab: SwitchDriver(); break;
@@ -192,13 +205,22 @@ public partial class Studio
         if (Math.Abs(stick)>.12f) steer=MathF.CopySign((Math.Abs(stick)-.12f)/.88f,stick);
         throttle=Math.Max(throttle,Input.GetJoyAxis(0,JoyAxis.TriggerRight));
         brake=Math.Max(brake,Input.GetJoyAxis(0,JoyAxis.TriggerLeft));
+        if (recordIncident && !race.AutoDrive)
+        {
+            // Repeatable braking and run-off demonstration, only in the isolated movie profile.
+            steer=0;
+            throttle=race.LapTime<6.57f?1:0;
+            brake=throttle==0?.93f:0;
+        }
         accumulator+=dt*multiplier;
         int previous=race.Lap;
         TyreContact peaks=default;
         bool stepped=false;
         while(accumulator>=StepTime)
         {
+            var oldPosition=race.Position;
             race.Step(StepTime,steer,throttle,brake);
+            ControlStep(oldPosition);
             var contact=race.Tyres;
             peaks=peaks.Peak(contact);
             stepped=true;
@@ -209,6 +231,7 @@ public partial class Studio
         if (race.Lap!=previous) WriteRecords();
         ObserveStint(previous);
         UpdateVehicle(dt*multiplier);
+        ControlFrame(dt);
         FollowCar(dt*multiplier);
         if (!stepped) peaks=race.Tyres;
         if (!muted) sound.Follow(race,dt,details.CrowdGain(race.Position),peaks);

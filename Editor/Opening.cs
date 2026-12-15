@@ -29,6 +29,7 @@ public partial class Studio
             var car=new RaceCar{ Visible=false };
             AddChild(car);
             Color Paint(int channel) => new(garage.Colour((int)spec.Class,spec.Variant,spec.Pattern,channel));
+            car.SetDriver(spec.Lane>0?!femaleDriver:femaleDriver);
             car.Setup(spec.Class,spec.Variant);
             car.SetLivery(spec.Pattern,Paint(0),Paint(1),Paint(2));
             return car;
@@ -219,12 +220,14 @@ public partial class Studio
             PlaceCar(car,position,forward);
             float steer=V.Dot(OnTrack(shot,distance+6)-OnTrack(shot,distance),SurfaceMap.Right(forward))/6;
             car.Animate(dt*(cue.Speed+spec.ExtraSpeed),steer,false);
+            car.PoseDriver(steer*6,Math.Clamp(steer*23,-2,2),.24f,dt);
         }
         d+=cue.Cars[0].Lead+age*cue.Cars[0].ExtraSpeed;
         V f=V.Normalize(OnTrack(shot,d+2)-OnTrack(shot,d-2)), side=SurfaceMap.Right(f);
         var carCenter=cars[0].Position;
         if (cue.Camera==FilmCamera.Livery)
         {
+            details.UpdateEquipment(dt,Math.Min(5,1+(int)(age/.39f)),false,"");
             // Track one rolling car from rear quarter to nose. Animate all the
             // wheels together so the paint changes without jumping the wheels.
             float u=age/(next-cue.At);
@@ -238,6 +241,7 @@ public partial class Studio
         }
         if (cue.Camera==FilmCamera.LowFront)
         {
+            details.UpdateEquipment(dt,0,true,"green");
             float u=Mathf.SmoothStep(0,1.66f,age);
             var viewPoint=carCenter+World(f*(6.6f+1.5f*u)-side*(4.4f-u*3.1f),.86f+u*.37f);
             camera.SetPerspective(39+3*u,.08f,3000);

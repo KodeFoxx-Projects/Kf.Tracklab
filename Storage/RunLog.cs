@@ -1,16 +1,21 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Threading;
 
 namespace TrackLab;
+
+public readonly record struct LogEntry(long Ms, string Kind, string Message);
 
 /// <summary>One local, append-only playtest log per launch. Logging is best effort.</summary>
 public sealed class RunLog : IDisposable
 {
+    private const int Capacity = 500;
     private const int MaxBytes = 4 * 1024 * 1024;
     private const int ErrorReserve = 64 * 1024, ExitReserve = 512;
     private static readonly Regex OwnName = new(
@@ -18,15 +23,26 @@ public sealed class RunLog : IDisposable
     private static readonly string Home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
     private readonly object _gate = new();
     private readonly Stopwatch _elapsed = Stopwatch.StartNew();
+    private readonly Queue<LogEntry> _entries = new(Capacity);
+    private readonly string? _directory;
+    private long _revision;
+    private bool _disposed;
     private FileStream? _file;
 
     public string? FilePath { get; }
+    public long Revision => Interlocked.Read(ref _revision);
+
+    /// <summary>Most recent events, oldest first. Poll Revision before taking another copy.</summary>
+    public LogEntry[] Snapshot()
+    {
+        lock (_gate) return _entries.ToArray();
+    }
 
     public RunLog(string profile)
     {
         try
         {
-            string directory = Path.Combine(profile, "runs");
+            string directory = _directory = Path.Combine(profile, "runs");
             Directory.CreateDirectory(directory);
             string utc = DateTime.UtcNow.ToString("yyyyMMdd'T'HHmmss.fffffff'Z'", CultureInfo.InvariantCulture);
             string path = Path.Combine(directory, $"tracklab-{utc}-{Guid.NewGuid():N}.jsonl");
@@ -51,6 +67,72 @@ public sealed class RunLog : IDisposable
         catch (Exception ex) when (FileError(ex)) { }
     }
 
+    /// <summary>Run filenames carry UTC launch timestamps. Modification time can change during play.</summary>
+    public string[] PreviousRuns()
+    {
+        if (_directory == null) return [];
+        try
+        {
+            return Directory.EnumerateFiles(_directory, "tracklab-*.jsonl")
+                .Where(path => path != FilePath && IsRun(path))
+                .OrderDescending(StringComparer.Ordinal).ToArray();
+        }
+        catch (Exception ex) when (FileError(ex)) { return []; }
+    }
+
+    private static bool IsRun(string path)
+    {
+        try
+        {
+            var file = new FileInfo(path);
+            return OwnName.IsMatch(file.Name) && file.Exists &&
+                (file.Attributes & FileAttributes.ReparsePoint) == 0 && file.Length <= MaxBytes;
+        }
+        catch (Exception ex) when (FileError(ex)) { return false; }
+    }
+
+    /// <summary>Scan a bounded snapshot backwards to parse at most the last 500 valid records.</summary>
+    public static LogEntry[] ReadRecent(string path)
+    {
+        if (!IsRun(path)) return [];
+        try
+        {
+            using var file = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            long length = file.Length;
+            if (length is <= 0 or > MaxBytes) return [];
+            var bytes = new byte[(int)length];
+            int count = file.ReadAtLeast(bytes, bytes.Length, throwOnEndOfStream: false);
+            ReadOnlyMemory<byte> data = bytes.AsMemory(0, count);
+            var result = new List<LogEntry>(Capacity);
+            while (!data.IsEmpty && result.Count < Capacity)
+            {
+                int split = data.Span.LastIndexOf((byte)'\n');
+                var line = data[(split+1)..];
+                data = split < 0 ? default : data[..split];
+                if (line.Length is < 40 or > 8192) continue;
+                try
+                {
+                    using var document = JsonDocument.Parse(line);
+                    var item = document.RootElement;
+                    if (item.ValueKind != JsonValueKind.Object ||
+                        !item.TryGetProperty("utc", out var utc) || utc.ValueKind != JsonValueKind.String ||
+                        !utc.TryGetDateTime(out _) ||
+                        !item.TryGetProperty("ms", out var time) || time.ValueKind != JsonValueKind.Number ||
+                        !time.TryGetInt64(out long ms) || ms < 0 ||
+                        !item.TryGetProperty("kind", out var kind) || kind.ValueKind != JsonValueKind.String ||
+                        !item.TryGetProperty("message", out var text) || text.ValueKind != JsonValueKind.String)
+                        continue;
+                    result.Add(new(ms, Clean(kind.GetString()!, 48), Clean(text.GetString()!, 1024)));
+                }
+                catch (Exception ex) when (ex is JsonException or InvalidOperationException)
+                { /* Skip individual malformed or incomplete lines, preserving earlier events. */ }
+            }
+            result.Reverse();
+            return result.ToArray();
+        }
+        catch (Exception ex) when (FileError(ex)) { return []; }
+    }
+
     public void Write(string kind, string message)
     {
         lock (_gate) Append(kind, message);
@@ -58,16 +140,22 @@ public sealed class RunLog : IDisposable
 
     private void Append(string kind, string message, bool closing = false)
     {
+        if (_disposed) return;
+        long ms = _elapsed.ElapsedMilliseconds;
+        kind = Clean(kind, 48);
+        message = Clean(message, 1024);
+        if (_entries.Count == Capacity) _entries.Dequeue();
+        _entries.Enqueue(new LogEntry(ms, kind, message));
+        Interlocked.Increment(ref _revision);
         if (_file is null) return;
         try
         {
-            kind = Clean(kind, 48);
             bool error = kind.ToLowerInvariant() is "error" or "exception" or "fatal" or "crash";
             int limit = MaxBytes - (closing ? 0 : error ? ExitReserve : ErrorReserve);
             if (_file.Position >= limit) return;
             var line = JsonSerializer.SerializeToUtf8Bytes(new
             {
-                utc = DateTime.UtcNow, ms = _elapsed.ElapsedMilliseconds, kind, message = Clean(message, 1024)
+                utc = DateTime.UtcNow, ms, kind, message
             });
             if (_file.Position + line.Length + 1 > limit) return;
             _file.Write(line);
@@ -107,6 +195,7 @@ public sealed class RunLog : IDisposable
         lock (_gate)
         {
             Append("exit", "Clean shutdown", closing: true);
+            _disposed = true;
             Close();
         }
     }

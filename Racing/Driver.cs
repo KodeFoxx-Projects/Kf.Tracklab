@@ -14,6 +14,7 @@ public sealed partial class HotLap
     private readonly Section[] _memory;
     private V[]? _attackLine;
     private float[]? _attackSpeeds;
+    private float[]? _apexMiss;
     private bool Attacking => Lap >= 2 && _plan != RunPlan.LongRun;
     public float Learned { get; private set; }
     /// <summary>Mean signed correction across the lap, as a fraction of reference speed.</summary>
@@ -101,25 +102,31 @@ public sealed partial class HotLap
 
     // At a painted inside apex put the inner tyres over the edge. Smooth the approach and
     // departure over tens of metres, and keep the car's centre on the asphalt.
-    private V[] FlyingLine()
+    private void PlanApexes()
     {
         var road = _layout.Road;
         int n = road.Length - 1;
         float limit = _halfWidth - .32f;
         var depth = new V[n];
         var offset = new float[n];
+        _apexMiss = new float[road.Length];
         for (int i = 0; i < n; ++i)
             offset[i] = V.Dot(_line.Positions[i] - road[i].Position, SurfaceMap.Right(road[i].Tangent));
         for (int i = 0; i < n; ++i)
         {
             int sign = Math.Sign(offset[i]);
-            if (Math.Abs(offset[i]) < _halfWidth - 3.5f || !(sign > 0 ? road[i].RightKerb : road[i].LeftKerb))
-                continue;
+            if (Math.Abs(offset[i]) < 1) continue;
             int prev = (i+n-1)%n, next = (i+1)%n;
             if (offset[prev]*sign > offset[i]*sign || offset[next]*sign >= offset[i]*sign) continue;
             float turn = V.Dot(road[next].Tangent-road[prev].Tangent, SurfaceMap.Right(road[i].Tangent));
             if (turn*sign <= .001f) continue;
-            float move = limit - Math.Abs(offset[i]);
+            bool painted = sign > 0 ? road[i].RightKerb : road[i].LeftKerb;
+            float move = painted && Math.Abs(offset[i]) >= _halfWidth - 3.5f ? limit - Math.Abs(offset[i]) : 0;
+            // Some apexes are harder to judge on a first visit. A fixed per-bend
+            // seed gives repeatable mistakes independent of frame rate or replay speed.
+            uint key = unchecked((uint)(i + road[i].Segment * 31) * 2654435761u);
+            float miss = Math.Max(0, (key >> 24) / 255f * 1.3f - .4f);
+            if (move == 0 && miss == 0) continue;
             float reach = Math.Clamp(_line.Speeds[i]*1.95f, 26, 95);
             for (int side = -1; side <= 1; side += 2)
             for (int k = 0; k < n/2; ++k)
@@ -132,6 +139,9 @@ public sealed partial class HotLap
                 // Taper both sides independently so linked apexes blend across a chicane.
                 if (sign > 0) depth[j].X = Math.Max(depth[j].X, shift);
                 else depth[j].Y = Math.Max(depth[j].Y, shift);
+                // Miss towards the centre of the road, never further onto the kerb.
+                float wide = Math.Min(sign*offset[j]*.5f, miss*(1-u*u)*(1-u*u));
+                if (wide > Math.Abs(_apexMiss[j])) _apexMiss[j] = -sign*wide;
             }
         }
         var line = new V[road.Length];
@@ -139,7 +149,28 @@ public sealed partial class HotLap
             line[i] = road[i].Position + SurfaceMap.Right(road[i].Tangent)*
                 Math.Clamp(offset[i]+depth[i].X-depth[i].Y, -limit, limit);
         line[n] = line[0];
-        return line;
+        _apexMiss[n] = _apexMiss[0];
+        _attackLine = line;
+        _attackSpeeds = AttackSpeeds(line);
+    }
+
+    private V AimAt(float look)
+    {
+        var road = _layout.Road;
+        int i = SurfaceMap.Interval(road, look);
+        float u = Math.Clamp((look - road[i].Distance) / Math.Max(.0001f, road[i+1].Distance-road[i].Distance), 0, 1);
+        var line = Attacking ? _attackLine! : _line.Positions;
+        V target = V.Lerp(line[i], line[i+1], u);
+        if (PitRequested || !LapValid || Math.Abs(_road.Offset) > _halfWidth || _apexMiss == null)
+            return target;
+        float miss = _apexMiss[i] + u*(_apexMiss[i+1]-_apexMiss[i]);
+        if (miss == 0) return target;
+        int cell = Cell(look);
+        float fraction = look * _memory.Length / _layout.Length - cell;
+        float confidence = _memory[cell].Confidence;
+        confidence += fraction * (_memory[(cell+1)%_memory.Length].Confidence-confidence);
+        DriverError = miss * (1-confidence) * (1-confidence);
+        return target + SurfaceMap.Right(V.Lerp(road[i].Tangent, road[i+1].Tangent, u)) * DriverError;
     }
 
     // Solve v² / radius = mechanical grip + downforce * (v / top speed)²,
@@ -210,6 +241,8 @@ public sealed partial class HotLap
 
     private (float steer, float throttle, float brake) Drive()
     {
+        DriverError = 0;
+        if (_apexMiss == null) PlanApexes();
         V target;
         float steeringDistance = 3.2f + Speed * .32f;
         if (_state is State.Arriving or State.Departing)
@@ -224,12 +257,7 @@ public sealed partial class HotLap
         {
             float d = _road.Distance;
             float look = Wrap(d + steeringDistance);
-            if (Attacking && _attackLine == null)
-            {
-                _attackLine = FlyingLine();
-                _attackSpeeds = AttackSpeeds(_attackLine);
-            }
-            target = SurfaceMap.AtDistance(_layout.Road, look, Attacking ? _attackLine : _line.Positions);
+            target = AimAt(look);
             float ahead = Math.Max(2, Speed * .16f);
             TargetSpeed = SpeedAt(d + ahead);
             // Descents lengthen the braking zone. Use the same slope force
@@ -273,6 +301,8 @@ public sealed partial class HotLap
         // in as steering unwinds. Pedals share the same tyre budget as steering.
         float turn = Math.Abs(curvature) * Speed * Speed / (_car.GripAt(Speed) * TyreGrip);
         float reserve = MathF.Sqrt(Math.Max(.05f, 1 - turn * turn));
+        if (_stoppage!=TrackFlag.None) TargetSpeed=Math.Min(TargetSpeed,22);
+        else if (Damage>0) TargetSpeed=Math.Min(TargetSpeed,38);
         float error = TargetSpeed - _velocity;
         float throttle = Math.Clamp(error * .46f + .035f, 0, Math.Min(1, reserve * 1.65f));
         float brake = Math.Clamp(-error * .31f, 0, Math.Min(1, reserve + .12f));

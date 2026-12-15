@@ -56,23 +56,23 @@ public partial class CircuitWorld
 
     private void DrawLights(Circuit c, Layout layout)
     {
-        var start = SampleAt(layout.Road,layout.StartDistance);
-        var frame = SampleAt(layout.Road, (layout.StartDistance + 24) % layout.Length);
-        if (V.Dot(frame.Tangent,start.Tangent) < .99f) return;
+        var frame = TrackEquipment.Gantry(layout);
         _batch.Align(frame);
         var p = frame.Position;
         var f = frame.Tangent;
         var r = Right(f);
         float span = c.Width+6;
-        if (!_clearance.Fits(p+r*span*.5f,f,1.65f,1.5f)
-            || !_clearance.Fits(p-r*span*.5f,f,1.65f,1.5f)) return;
         Box(p,f,1.3f,span+1,5.7f,7.1f,0x29343b);
         Box(p,f,1.5f,span+1,7.1f,7.3f,0xd3dbda);
         for (int side = -1; side <= 1; side+=2)
         {
             var support = p + r*side*span*.5f;
-            Box(support,f,1.25f,1.1f,-.5f,5.7f,0x5e7274);
-            Box(support,f,1.65f,1.5f,-.5f,1.25f,0x244444);
+            // A cantilever keeps the merge clear on short pit straights.
+            if (_clearance.Fits(support,f,1.65f,1.5f))
+            {
+                Box(support,f,1.25f,1.1f,-.5f,5.7f,0x5e7274);
+                Box(support,f,1.65f,1.5f,-.5f,1.25f,0x244444);
+            }
             Box(support-r*side*2.7f-f*.67f,f,.14f,3.8f,6.25f,6.62f,Teal);
             Box(support-r*side*5.2f-f*.67f,f,.14f,.5f,6.25f,6.62f,Edge);
         }
@@ -80,8 +80,9 @@ public partial class CircuitWorld
         {
             var lamp = p+r*i*.91f-f*.7f;
             Box(lamp,f,.35f,.83f,5.37f,6.97f,0x152124);
-            Box(lamp-f*.17f,f,.18f,.61f,5.54f,6.14f,0x4af39a);
-            Box(lamp-f*.17f,f,.18f,.61f,6.25f,6.85f,0x4d272b);
+            // The live LED lenses are drawn by Trackside, just ahead of these hoods.
+            Box(lamp-f*.20f,f,.24f,.82f,6.16f,6.23f,0x0b141a);
+            Box(lamp-f*.20f,f,.24f,.82f,6.87f,6.96f,0x0b141a);
         }
     }
 
