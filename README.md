@@ -1,16 +1,50 @@
 [![TrackLab 0.1 — on the grid, over the circuit, down to the brakes and into a GT hotlap](docs/media/tracklab.gif)](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.1)
 
-# TrackLab 0.1 · Design a circuit. Set the lap record.
+# TrackLab · Design a circuit. Chase the last tenth.
 
-Turn the last corner into a hairpin. Put a crest just before the braking zone. Then take a Formula car out of the pits and find out what you’ve built.
+Bank a turn. Add a chicane. Put a crest just before the braking zone. Take a Formula car out of the pits and find out what you’ve built.
 
-**TrackLab puts a circuit editor, a garage and a pit wall in the same game.** Start from a blank map or pull apart one of six circuits. Drive every change yourself, or give your AI driver a qualifying lap and watch the sector times come in.
+**Drive it yourself or run the pit wall.** Send your driver out on softs, call for a qualifying attempt and watch the sectors from trackside. Then pull up the data and see where you could have gone quicker.
 
-**[Download for Windows x64](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.1/TrackLab-0.1-20261215.223221-Windows.zip)　·　[Download for macOS](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.1/TrackLab-0.1-20261215.223221-macOS.zip)**
+**[Download 0.1 for Windows x64](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.1/TrackLab-0.1-20261215.223221-Windows.zip)　·　[Download 0.1 for macOS](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.1/TrackLab-0.1-20261215.223221-macOS.zip)**
 
 [Installation and controls](#first-drive)　/　[Watch the opening film](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.1/TrackLab-Intro.mp4)　/　[Release notes](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.1)　/　[Build from source](#run-from-source)
 
 Single-player · Offline · Apple Silicon, Intel Mac and Windows x64 · No separate engine or runtime install
+
+## Inside the 0.2 development build
+
+The downloads above are the published **0.1** game. This preview is in [release/0.2](https://github.com/KodeFoxx-Projects/Kf.Tracklab/tree/release/0.2). [Build the preview](#run-from-source) or follow [the playtest fixes](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/57).
+
+| Carry speed through 14° of banking | Find another tenth at the pit wall |
+| --- | --- |
+| ![Formula car climbing the banked turn at Highbank Oval](docs/media/highbank.png) | ![Pit wall with live tyre temperatures, target fuel and a timed stint order](docs/media/pit-strategy.png) |
+
+**Start small or go flat out.** Meadow Club is a short six-corner circuit. Highbank Oval has sweeping banked turns and a level pit lane. Open any of the eight examples, make a copy, then change the camber, height or radius and see what it does to your line. Press **C** in Design to draw a chicane on a straight.
+
+**Try the same corner four ways.** Select a bend and choose **Practise**. Compare a reference run with a late apex, a wider entry or a compromised first turn. A slower first apex can buy more speed all the way down the straight. Repeat a quicker attempt to teach it to the AI. Press **R** to retry or **Tab** to drive.
+
+![Speed traces for two timed laps at Zolder, with sector splits, a track map and the last engineering note](docs/media/run-history.png)
+
+Open **Run history** on the start screen. Move the pointer across the trace to follow the car on the map. Compare speed, pedals, tyre temperatures and G loads with the quickest other timed lap in the run. The local database records at 10 Hz and keeps the last 60 runs. Turn recording off from the same screen. Lap records keep manual, assisted and AI times separate.
+
+**Choose your weather.** Open **Tyres & weather** in the garage. Formula slicks have red, yellow or white sidewalls for soft, medium or hard. Use green intermediates in drizzle and blue wets in heavy rain. GT offers soft, hard and wet. Trucks have standard tyres and wets. Qualifying starts on softs where available, so check the recommendation before leaving a wet garage.
+
+| A GT in the spray | A Formula car in its service bay |
+| --- | --- |
+| ![A wet chase camera at Spa](docs/media/wet-chase.png) | ![A car stopped in its own box off the fast lane](docs/media/service-bay.png) |
+
+**Press E to run the pit wall.** Queue a stint, set its lap count, choose the next tyres and fuel load, then listen for the readback. A pit call sends the car off the through lane into its marked garage bay. A clean stop takes four seconds. Damage costs extra time. Enable mechanical trouble in **F10 → Race & captions** to add the risk of tyre and suspension faults.
+
+![A trackside marshal waves two yellow flags beside an illuminated caution panel](docs/media/marshals.gif)
+
+**Watch the flags.** Foam distance boards break on contact. When debris lands on the road, listen for the sector number and wait for the all-clear. Heavy crashes bring out a flatbed. The engineer checks on the driver, and the recovery crew lowers the car into its bay. Try **Force crash** from the Hotlap HUD to watch the sequence. Some crash radio reactions include strong language.
+
+**Pick your broadcast.** Switch cameras with **C** and TV treatments with **V**. Adjust 80s tracking, focus, flares, shadows and captions under **F10**. Try the moving TV benchmark from the start screen. Press **F8** to mark a moment and **F9** to review the log or preview a private report.
+
+## Play TrackLab 0.1
+
+The following tour and films show the published version. The build instructions use the current development branch.
 
 ## What if that corner went uphill?
 
@@ -304,10 +338,11 @@ The editor autosaves a single working copy. **Save** creates a separate named de
 | `timing/*.json` | Best lap, best sectors and learned pace adjustments by car class and layout |
 | `garage.json` | Selected model and pattern per class plus custom colours for all 54 combinations |
 | `preferences.cfg` | Theme, vehicle class, driver, camera filter and mute setting |
+| `telemetry.sqlite3` | Local 0.2 run history, traces and corner evidence |
 | `runs/tracklab-*.jsonl` | Per-launch diagnostics, F8 markers and performance samples |
 | `tracklab.log` and `tracklab.log.1` | Current and previous event logs |
 
-Renaming a circuit keeps its records. Changing geometry, elevation, scenery, kerbs or pit configuration can create a separate timing file. AI and manual times share a record. Grass, gravel, exceeding track limits or a barrier impact can invalidate a flying lap.
+Renaming a circuit keeps its records. Changing geometry, elevation, scenery, kerbs or pit configuration can create a separate timing file. In 0.2, manual, assisted and AI times have separate records. Older times without an owner stay unclassified. Grass, gravel, exceeding track limits or a barrier impact can invalidate a flying lap.
 
 </details>
 
@@ -321,7 +356,7 @@ Install [Godot 4.8 .NET](https://godotengine.org/download/archive/4.8-stable/), 
 Put `dotnet` and `godot` on your PATH or set `GODOT` to the full path of the executable inside the app. The scripts also recognise a local toolchain under `.tools/`.
 
 ```bash
-git clone --branch release/0.1 https://github.com/KodeFoxx-Projects/Kf.Tracklab.git
+git clone --branch release/0.2 https://github.com/KodeFoxx-Projects/Kf.Tracklab.git
 cd Kf.Tracklab
 bash tools/preview.sh
 ```
@@ -340,7 +375,7 @@ Install [Godot 4.8 .NET](https://godotengine.org/download/archive/4.8-stable/), 
 Open PowerShell with `dotnet` and `godot` on your PATH. If the editor has a versioned filename, set `$env:GODOT` to its full executable path.
 
 ```powershell
-git clone --branch release/0.1 https://github.com/KodeFoxx-Projects/Kf.Tracklab.git
+git clone --branch release/0.2 https://github.com/KodeFoxx-Projects/Kf.Tracklab.git
 cd Kf.Tracklab
 .\tools\preview.ps1
 ```
@@ -362,7 +397,7 @@ dotnet run -c Release --project Tests/Storage/StorageTests.csproj
 dotnet run -c Release --project Tests/Racing/RacingTests.csproj
 ```
 
-The racing suite exercises all three classes and all three plans on the six examples and a compact circuit. It checks out laps, warm-ups, flying laps, sector totals, service, manual recovery, grades, surfaces, barriers and learned pace. A useful manual check is to edit a hill, undo once, reopen a named save, drive through the pit exit and switch between AI and manual in a braking zone.
+The racing suite exercises all three classes and all three plans on the eight examples and a compact circuit. It checks out laps, warm-ups, flying laps, sector totals, service, manual recovery, grades, surfaces, barriers and learned pace. A useful manual check is to edit a hill, undo once, reopen a named save, drive through the pit exit and switch between AI and manual in a braking zone.
 
 ```bash
 bash tools/preview.sh --headless -- --smoke
@@ -413,6 +448,8 @@ Designed by Yves Schelpe and Codex · KodeFoxx
 The opening and About screen use the [KodeFoxx Projects](https://github.com/KodeFoxx-Projects) studio logo. See the [studio artwork and sound credits](Assets/Studio-LICENSE.txt).
 
 TrackLab source is available under the [MIT licence](LICENSE). Third-party media, fonts and runtimes retain the licences listed below.
+
+The development build includes [SQLite and .NET provider notices](Assets/SQLite-LICENSE.txt).
 
 The real-world examples use approximate shapes, heights and turn radii. The pit lanes, sectors and scenery are generated. These are editable interpretations for play, with no homologation or engineering validation.
 

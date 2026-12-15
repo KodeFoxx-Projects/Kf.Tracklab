@@ -1,6 +1,19 @@
 using TrackLab;
 using V = System.Numerics.Vector2;
 
+if (args.Contains("--weather-matrix")) { WeatherChecks.Matrix(); return; }
+if (args.Contains("--pit-bays")) { PitChecks.Run(); return; }
+if (args.Contains("--banks")) { BankChecks.Run(); return; }
+if (args.Contains("--practice")) { PracticeChecks.Run(); return; }
+if (args.Contains("--aero-matrix")) { AeroChecks.Run(); return; }
+if (args.Contains("--corner-matrix")) { PracticeChecks.Matrix(); return; }
+
+if (args.Contains("--thermal-matrix"))
+{
+    ThermalMatrix.Run();
+    return;
+}
+
 const float dt = 1f / 120f;
 int failures = 0;
 var compact = new Circuit
@@ -168,7 +181,7 @@ for (int i = 0; i < 120 * 850 && stint.Lap < 8; ++i)
     Check(stint.LapValid, "No invalid laps in a full stint");
 }
 Check(first > 0 && stint.Lap == 8 && stint.BestLap <= first && stint.Learned > .99f, "Full stint progress");
-Check(longestCooling > 0 && longestCooling * dt < 60, "Formula driver releases thermal management under load");
+Check(longestCooling == 0, "Formula driver completes clean qualifying stint without overheating");
 // Cooling and tyre wear can cost more than the learned gain. Repeat the first
 // flying lap on fresh tyres, carrying over only the eight laps of experience.
 var returning = new HotLap(example, course, reference, CarClass.Formula, RunPlan.Qualifying);
@@ -185,6 +198,12 @@ DynamicsChecks.Run();
 SignalChecks.Run();
 LearningChecks.Run();
 FeedbackChecks.Run();
+PracticeChecks.Run();
+MechanicalChecks.Run();
+GhostChecks.Run();
+WeatherChecks.Run();
+PitChecks.Run();
+BankChecks.Run();
 
 static void Check(bool success, string scenario)
 {

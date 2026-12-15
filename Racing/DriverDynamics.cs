@@ -34,6 +34,12 @@ public sealed partial class HotLap
         var acceleration = (nose * _velocity - previousVelocity) / (dt * Gravity);
         LongitudinalG = Vector3.Dot(acceleration, nose);
         LateralG = Vector3.Dot(acceleration, right);
+        float roll = CarRoll;
+        if (roll != 0)
+        {
+            var (sin,cos) = MathF.SinCos(roll);
+            LateralG = LateralG * cos - (1 + acceleration.Z) * sin;
+        }
         PeakG = Math.Max(PeakG, MathF.Sqrt(LongitudinalG * LongitudinalG + LateralG * LateralG));
 
         // A single correction spans many physics steps. Count the onset only.

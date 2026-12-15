@@ -19,11 +19,12 @@ public partial class RaceCar
         m.Quad(Point(.51f,-.32f),Point(.71f,-.32f),Point(.38f,.5f),Point(.15f,.5f),tint);
     }
 
-    private static void Wishbones(Coachwork m,int s)
+    private static void Wishbones(Coachwork body,int s)
     {
         // Double wishbone links and pushrods.
         foreach (float z in new [] { -1.59f, 1.77f })
         {
+            var m=body.Linkage((z<0?0:2)+(s<0?0:1));
             for (int j=-1; j<=1; j+=2)
             {
                 m.Beam(new(s*.14f,.44f,z+j*.32f),new(s*.783f,.413f,z),.023f,Black);

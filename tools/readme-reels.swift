@@ -100,6 +100,10 @@ func hero(_ still:CGImage,_ frame:Int,_ total:Int) -> CGImage {
         bar(0,0,960*CGFloat(frame+1)/CGFloat(total),4,red)
     }
 }
+if CommandLine.arguments.contains("--marshals") {
+    try loop("marshals",pngSeries("Marshals"),760,20)
+    exit(0)
+}
 let intro=movie("Intro")
 let incident=movie("Incident")
 let tv=movie("Broadcast")

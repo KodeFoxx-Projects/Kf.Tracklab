@@ -7,6 +7,7 @@ public partial class Studio
 {
     static readonly string[] QualityNames=["Performance","Balanced","Native"];
     int quality=1;
+    int settingsPage;
     bool useFocus=true, useFlares=true, useShadows=true;
     float resultFps, resultP95;
     int resultSlow;
@@ -18,6 +19,7 @@ public partial class Studio
         if(dialog!=Dialog.None || home && opening<Sting || mixOpen || deskOpen || inRecovery && !racePaused) return;
         if(view==View.Race && !racePaused) PauseRace(true);
         FinishDrag();
+        settingsPage=0;
         Open(Dialog.Graphics);
     }
 
@@ -64,8 +66,14 @@ public partial class Studio
         Register(panel);
         FloatBox(panel,15); Box(panel,Panel,15);
         float x=panel.Position.X+30,y=panel.Position.Y,r=panel.End.X-30;
-        Label("Graphics",x,y+40,26,Text,bold);
+        Label("Settings",x,y+40,26,Text,bold);
+        Choice(new(x+159,y+20,358,40),["Graphics","Race & captions"],settingsPage,i=>{
+            settingsPage=i;
+            targets.Clear();
+            QueueRedraw();
+        });
         IconButton(new(r-30,y+22,36,36),"close",GraphicsOptions,"Back  ·  Esc");
+        if(settingsPage==1) { RaceOptions(x,y,r); return; }
         Label("3D QUALITY",x,y+88,12,High,bold);
         var window=GetWindow();
         var size=window.Size;
@@ -81,11 +89,12 @@ public partial class Studio
         Toggle(x+310,y+216,270,"Track shadows",useShadows,()=>{useShadows=!useShadows;ChangeGraphics();});
         Toggle(x,y+263,270,"Cinematic focus",useFocus,()=>{useFocus=!useFocus;ChangeGraphics();});
         Toggle(x+310,y+263,270,"Lens flares",useFlares,()=>{useFlares=!useFlares;ChangeGraphics();});
-        Line(x,y+301,r,y+301,Divider);
-        Label("3D BENCHMARK",x,y+333,12,High,bold);
+        Label("80s TV tracking",x,y+302,14,Text,bold);
+        Choice(new(x+170,y+284,410,34),["Subtle","Classic","Worn"],tapeStrength,i=>{SetTapeStrength(i);SavePreferences();});
+        Label("3D BENCHMARK",x,y+342,12,High,bold);
         if(resultFps>0)
         {
-            Label(resultLabel,r,y+333,13,Dim,medium,1,404);
+            Label(resultLabel,r,y+342,13,Dim,medium,1,404);
             void Stat(float left,string title,string value)
             {
                 Label(value,left,y+377,34,Text,display);
@@ -102,11 +111,48 @@ public partial class Studio
         else
         {
             Label("How smoothly will this circuit run?",x,y+379,21,Text,bold);
-            Label("Test a camera sequence on your current track. Compare frame times",x,y+418,15,Dim);
-            Label("across settings. Your race times and AI progress stay untouched.",x,y+443,15,Dim);
+            Label("Choose a short showroom sequence or a moving TV lap.",x,y+418,15,Dim);
+            Label("Both use this circuit. Your lap records and AI progress stay untouched.",x,y+443,15,Dim);
         }
-        if(home) Button(new(x,y+484,223,46),resultFps>0?"Run again":"Run benchmark",RunBenchmark,"play",true);
-        else Label("Run the benchmark from the start screen.",x,y+507,14,Dim);
+        if(home)
+        {
+            Button(new(x,y+484,190,46),"Showroom test",RunBenchmark,"play",true);
+            Button(new(x+202,y+484,212,46),"TV test   ·   30 s",StartTVPass,"play");
+        }
+        else Label("Benchmark on start screen.",x,y+507,14,Dim);
+        if(!home) Button(new(x+236,y+484,190,46),"Controller setup",ControllerOptions);
         Button(new(r-124,y+484,124,46),"Done",GraphicsOptions);
+    }
+
+    void RaceOptions(float x,float y,float right)
+    {
+        Label("TEAM RADIO",x,y+88,12,High,bold);
+        Label("Captions",x,y+123,15,Text);
+        Choice(new(x+170,y+103,410,40),["Off","With HUD","Always"],captionMode,
+            i=>{captionMode=i;SavePreferences();});
+        Label("Text size",x,y+169,15,Text);
+        Choice(new(x+170,y+149,410,40),["Normal","Large","Extra large"],captionSize,
+            i=>{captionSize=i;SavePreferences();});
+        Toggle(x,y+212,580,"High contrast",captionContrast,()=>{captionContrast=!captionContrast;SavePreferences();});
+        if(captionMode>0)
+        {
+            Glass(x,y+241,580,80,captionContrast?1:.92f,captionContrast?1:.7f);
+            Label("PIT WALL     /     SECTOR 3",x+17,y+262,CaptionPixels/2+5,White,bold);
+            Label("Fastest lap so far  ·  1:18.568",x+17,y+293,CaptionPixels,White,bold);
+        }
+        Label(captionMode switch {
+            0=>"Radio messages stay in your session log.",
+            1=>"Press H to hide the dashboard and captions together.",
+            _=>"Press H for a clean picture with radio captions and flag instructions."
+        },x,y+343,14,Dim);
+        Line(x,y+366,right,y+366,Divider);
+        Toggle(x,y+400,580,"Mechanical trouble",mechanicalTrouble,()=>{
+            mechanicalTrouble=!mechanicalTrouble;
+            SavePreferences();
+        },true);
+        Label("Hard kerb use and impacts can damage the suspension or tyres.",x,y+432,14,Text);
+        Label("Applies from your next Hotlap. Collision damage is always active.",x,y+454,14,Dim);
+        Button(new(x,y+484,190,46),"Controller setup",ControllerOptions);
+        Button(new(right-124,y+484,124,46),"Done",GraphicsOptions);
     }
 }

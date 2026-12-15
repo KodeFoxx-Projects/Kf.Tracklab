@@ -1,0 +1,224 @@
+using Godot;
+using System;
+
+namespace TrackLab;
+public partial class Studio
+{
+    bool pitPanel;
+    int planLaps=2,remainingLaps, planType=1,scheduled, damageEvent;
+    int startStintLap;
+    bool interruptedLap,preparingLap,wallTyres;
+    PaceOrder? resumePace;
+    int notedStops,serviceStartTick;
+    TyreCompound[] choicesForStop=[];
+    string[] stopLabels=[],loadLabels=[];
+    static readonly string[] StintChoices=["Prep + qualify","Push","Conserve","Push + cool"];
+    void StopStrategy()
+    {
+        remainingLaps=0;
+        interruptedLap=preparingLap=false;
+        resumePace=null;
+        challenge=null;
+        race.CancelCoaching();
+        bend=-1;
+    }
+    bool OfferPreparation=>OrderAvailable && resumePace==null && (race.TyreReadiness=="Cool down" ||
+        race.TyreReadiness=="Preparing tyres" && race.Lap==0 && race.QualifyingQueued);
+
+    void AddPreparation()
+    {
+        if(!OfferPreparation) return;
+        PauseRace(false);
+        bool hot=race.TyreReadiness=="Cool down";
+        resumePace=race.Order;
+        // On the out-lap, withdrawing the immediate qualifying request
+        // restores the full untimed warm-up before the next flying lap.
+        GiveOrder(hot?PaceOrder.Conserve:PaceOrder.Plan,true);
+        Brief(hot?"Cool down to recover grip. Resume the requested pace at a clear crossing.":
+            "One more warm-up lap before qualifying.");
+    }
+    void ResetStrategy()
+    {
+        pitPanel=false;
+        choicesForStop=TyreOptions.For(carClass);
+        stopLabels=Array.ConvertAll(choicesForStop,t=>t.ToString());
+        loadLabels=Array.ConvertAll(Enum.GetValues<RunPlan>(),plan=>
+            (plan switch { RunPlan.LongRun=>"Long", RunPlan.Push=>"Push", _=>"Quali" })+
+            $"  {HotLap.FuelFor(layout,plan)*100:F0}%");
+        notedStops=race.CompletedStops;
+        wallTyres=false;
+        StopStrategy();
+        damageEvent=race.DamageEvent;
+        ResetCoaching();
+    }
+    void PickStopFuel(RunPlan plan)
+    {
+        if(!race.QueueFuel(plan))
+        {
+            Notify("The car cannot leave the box with this fuel load.");
+            return;
+        }
+        Brief($"Next stop · {race.FuelTarget*100:F0}% fuel · {race.NextCompound}");
+        QueueRedraw();
+    }
+    void RecordService()
+    {
+        serviceStartTick=runTick;
+        var job=race.LastService;
+        Brief(FormattableString.Invariant($"Stop · {job.Reason} · {job.Duration:F1} s · {job.OldSet} → {job.NewSet} · fuel {job.FuelBefore:P0} → {job.FuelAfter:P0}"));
+        playtest?.Write("pit",FormattableString.Invariant($"service start · reason={job.Reason} damage={job.Damage} seconds={job.Duration:F1} · {DrivingContext()}"));
+    }
+    void PickStopTyres(TyreCompound compound,bool manual=true)
+    {
+        bool box=race.Phase=="PIT BOX";
+        if(!(box?race.ConfigureTyres(compound,race.Wetness):race.QueueTyres(compound)))
+        {
+            if(manual) Notify("Insufficient grip to leave the box on this compound.");
+            return;
+        }
+        wallTyres|=manual;
+        Brief((box?"Fitted ":"Next stop · ")+compound+(manual?"":" · qualifying selection"));
+        QueueRedraw();
+    }
+    void QualifyingTyres()
+    {
+        if(!explicitTyres && !wallTyres && carClass!=CarClass.Truck &&
+            race.NextCompound is TyreCompound.Hard or TyreCompound.Medium)
+            PickStopTyres(TyreCompound.Soft,false);
+    }
+    void TogglePitPanel()
+    {
+        if(practice!=null || inRecovery || race.StagingCrash || race.NeedsRecovery) return;
+        if(pitPanel) { PauseRace(false); return; }
+        PauseRace(true); pitPanel=true;
+        targets.Clear();
+        QueueRedraw();
+    }
+    void ScheduleStint()
+    {
+        PauseRace(false);
+        if(!CanGiveOrder) return;
+        StopStrategy();
+        scheduled=planType;
+        remainingLaps=planLaps;
+        startStintLap=race.Lap+1;
+        // A qualifying order in the pits prepares tyres automatically. If
+        // the clock is already running, prepare for the rest of this lap.
+        preparingLap=scheduled==0 && race.FlyingLap;
+        if(preparingLap) QualifyingTyres();
+        var pace=scheduled switch {
+            0 when !preparingLap=>PaceOrder.Qualifying, 1 or 3=>PaceOrder.Push, _=>PaceOrder.Conserve
+        };
+        GiveOrder(pace,true);
+        Brief($"{StintChoices[scheduled]} · {planLaps} full timed laps from lap {startStintLap}, then box");
+        if(messagePriority<2)
+        {
+            Radio(planLaps.ToString(),"stintlaps",reading:planLaps.ToString());
+            Radio("","stintreply",true);
+        }
+    }
+    void ObserveStrategy()
+    {
+        if(notedStops!=race.CompletedStops)
+        {
+            notedStops=race.CompletedStops;
+            float seconds=(runTick-serviceStartTick)/120f;
+            Brief(FormattableString.Invariant($"Release · {race.LastService.Reason} · {seconds:F2} s · {race.Compound} · fuel {race.Fuel:P0}"));
+            playtest?.Write("pit",FormattableString.Invariant($"service complete · reason={race.LastService.Reason} seconds={seconds:F3} · {DrivingContext()}"));
+        }
+        if(remainingLaps==0 && resumePace==null) return;
+        if(!race.AutoDrive || race.NeedsRecovery || race.FinishRequested || race.StagingCrash || race.Damage>0)
+            StopStrategy();
+        else if(race.Flag is TrackFlag.Yellow or TrackFlag.DoubleYellow or TrackFlag.Striped)
+            interruptedLap=true;
+    }
+    void AdvanceStrategy()
+    {
+        if(resumePace is PaceOrder resume)
+        {
+            if(!CanGiveOrder || race.Flag is not (TrackFlag.None or TrackFlag.Green) || race.TyreReadiness=="Cool down") return;
+            resumePace=null;
+            interruptedLap=false;
+            GiveOrder(resume,true);
+            return;
+        }
+        if(remainingLaps==0) return;
+        bool clean=!interruptedLap && race.LastCrossingTimed;
+        interruptedLap=false;
+        if(!CanGiveOrder || race.Flag is not (TrackFlag.None or TrackFlag.Green)) return;
+        if(preparingLap)
+        {
+            if(race.TyreReadiness=="Cool down") return;
+            preparingLap=false;
+            GiveOrder(PaceOrder.Qualifying,true);
+            return;
+        }
+        if(!clean || race.Lap<=startStintLap) return;
+        if(--remainingLaps>0)
+        {
+            Brief($"{StintChoices[scheduled]} · {remainingLaps} timed laps left");
+            return;
+        }
+        if(scheduled==3) GiveOrder(PaceOrder.Conserve,true);
+        Box();
+    }
+    void ParkCar()
+    {
+        if(!race.ParkForRecovery()) return;
+        PauseRace(false); ResetRadio();
+        multiplier=1;
+        Radio("","park",priority:3);
+        Radio("","parkreply",true,3);
+        Brief("Engineer requested a stop and recovery.");
+    }
+    void PitWallPanel()
+    {
+        targets.Clear();
+        Box(new Rect2(Vector2.Zero,Size),new Color("080b11b5"));
+        var b=new Rect2((Size-new Vector2(632,580))/2,new(632,580));
+        FloatBox(b,16); Box(b,Panel,16);
+        float x=b.Position.X+26,y=b.Position.Y,r=b.End.X-26;
+        Label("Pit wall",x,y+38,25,Text,bold);
+        Label(PlanNames[(int)program]+"    /    "+race.Order+"    /    "+race.Phase,r,y+38,14,High,bold,1);
+        Label($"{race.TyreReadiness}    ·    Front {race.FrontTyreTemp:F0}°   Rear {race.RearTyreTemp:F0}°   Wear {race.Wear:P0}   Fuel {race.Fuel:P0}",x,y+78,15,Text,bold);
+        bool hot=race.TyreReadiness=="Cool down";
+        string hint=race.PitRequested?"Returning to the pits for service.":resumePace!=null?"Preparing tyres. Resume "+resumePace+" at a clear crossing.":
+            hot?"A slower lap restores grip and reduces wear.":race.TyreReadiness=="Preparing tyres"?
+            "Another warm-up lap can improve grip.":"Ready for a timed run.";
+        Label(hint,x,y+105,14,Dim);
+        if(OfferPreparation) Button(new(r-162,y+90,162,30),hot?"Cool down":"Add warm-up lap",AddPreparation);
+        bool service=race.Phase=="SERVICE";
+        Label(service?$"{race.LastService.Reason.ToString().ToUpperInvariant()}   ·   {race.ServiceRemaining:F1} s":race.Phase=="PIT BOX"?"FIT NOW":"NEXT STOP",x,y+137,12,High,bold);
+        Label("On car    /    "+race.Compound,r,y+137,14,Dim,medium,1);
+        if(!service) Choice(new(x,y+151,580,36),stopLabels,Array.IndexOf(choicesForStop,race.NextCompound),i=>PickStopTyres(choicesForStop[i]));
+        else Label($"Fitting {race.NextCompound} tyres and setting fuel to {race.FuelTarget*100:F0}%",x,y+169,15,Text,bold);
+        y+=70;
+        Line(x,y+128,r,y+128,Divider);
+        bool enabled=OrderAvailable;
+        Label("STINT ORDER",x,y+156,12,High,bold);
+        Label(remainingLaps>0?$"{StintChoices[scheduled]}   ·   {remainingLaps} timed laps left":"No order queued",r,y+156,14,Dim,medium,1);
+        Choice(new(x,y+176,580,40),StintChoices,planType,i=>planType=i);
+        Label("Timed laps before boxing",x,y+250,16,Text,medium);
+        Button(new(r-162,y+230,46,38),"−",planLaps>1?()=>planLaps--:null);
+        Label(planLaps.ToString(),r-81,y+250,18,Text,bold,.5f);
+        Button(new(r-46,y+230,46,38),"+",planLaps<20?()=>planLaps++:null);
+        string help=!race.AutoDrive?"Return control to the AI to issue a pace order.":!enabled?"Pace orders unavailable during damage, service or a pit call.":
+            planType==0?"Prepare now. Qualify at the next clear crossing.":
+            planType==3?"Push for the selected laps, then cool the tyres on the way in.":
+            "Pace changes now. Count full clean laps from the next crossing.";
+        Label(help,x,y+293,14,Dim);
+        Button(new(x,y+320,188,42),remainingLaps>0?"Revise order":"Issue order",enabled?ScheduleStint:null,primary:enabled);
+        Button(new(x+198,y+320,182,42),"Cancel order",remainingLaps>0?()=>{PauseRace(false); GiveOrder(PaceOrder.Plan);}:null);
+        Button(new(x+390,y+320,190,42),"Box this lap",race.PitRequested || race.Phase is "PIT BOX" or "SERVICE"?null:()=>{PauseRace(false); Box();});
+        if(service) Label("Service in progress. Resume to continue.",x,y+391,14,Dim);
+        else
+        {
+            Label("FUEL AT NEXT STOP",x,y+391,12,High,bold);
+            Choice(new(x+159,y+374,421,36),loadLabels,(int)race.NextFuelPlan,i=>PickStopFuel((RunPlan)i));
+        }
+        Button(new(x,y+426,185,43),"Park & recover",race.Damage>0&&!race.NeedsRecovery?ParkCar:null);
+        Button(new(x+194,y+426,186,43),ghostEnabled?"Ghost on   G":"Ghost off   G",ToggleGhost);
+        Button(new(r-187,y+426,187,43),"Resume   E",TogglePitPanel,"play");
+        Label(radioTime>0 && transmission.Length>0?speaker+"    /    "+transmission:"A clean stop takes four seconds. Repairs take longer.",x,y+489,13,Dim,medium,0,580);
+    }
+}

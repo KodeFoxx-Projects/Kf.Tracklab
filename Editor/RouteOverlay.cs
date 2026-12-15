@@ -15,6 +15,7 @@ public partial class Studio
     bool showGuide, raceGuide=true, tvGuide;
     bool CurrentGuide=>angle==Chase.Director?tvGuide:raceGuide;
     RaceLine? guide;
+    float[] brakeSpeeds=[];
     static StandardMaterial3D Paint(bool translucent=false) => new()
     {
         ShadingMode=BaseMaterial3D.ShadingModeEnum.Unshaded,
@@ -53,7 +54,13 @@ public partial class Studio
     void BuildLine()
     {
         guide = new RaceLine(track,layout);
-        var p=guide.Positions;
+        DrawRoute(guide.Positions);
+    }
+    void DrawRoute(V[] p)
+    {
+        if(guide==null) return;
+        var car=Vehicle.For(carClass);
+        brakeSpeeds=HotLap.BrakingFor(car).Estimate(layout,p,car.Power,car.DriveForce,car.Mass+.5f*car.FuelMass);
         trace.ClearSurfaces();
         trace.SurfaceBegin(Mesh.PrimitiveType.Triangles);
         void Point(V pos,Color c,float height)
@@ -61,19 +68,22 @@ public partial class Studio
             trace.SurfaceSetColor(c);
             trace.SurfaceAddVertex(World(pos,height+.065f));
         }
-        void Quad(V a,V b,V c,V d,Color color,float start,float end)
+        void Quad(V a,V b,V c,V d,Color color,float start,float end,float left=0,float right=0)
         {
-            Point(a,color,start); Point(b,color,start); Point(c,color,end);
-            Point(a,color,start); Point(c,color,end); Point(d,color,end);
+            Point(a,color,start-left); Point(b,color,start+left); Point(c,color,end+right);
+            Point(a,color,start-left); Point(c,color,end+right); Point(d,color,end-right);
         }
         for (int i=0;i<p.Length-1;i++)
         {
             var a=layout.Road[i]; var b=layout.Road[i+1];
             if (i%5==4) continue;
-            float acc=(guide.Speeds[i+1]-guide.Speeds[i])*guide.Speeds[i]/Math.Max(.1f,b.Distance-a.Distance);
-            Color tint=acc< -2? SlowColor : acc<1 && guide.Speeds[i]<50 ? CoastColor : GoColor;
+            float acc=(brakeSpeeds[i+1]-brakeSpeeds[i])*brakeSpeeds[i]/Math.Max(.1f,b.Distance-a.Distance);
+            Color tint=acc< -2? SlowColor : acc<1 && brakeSpeeds[i]<50 ? CoastColor : GoColor;
             V r1=SurfaceMap.Right(a.Tangent)*.54f, r2=SurfaceMap.Right(b.Tangent)*.54f;
-            Quad(p[i]-r1,p[i]+r1,p[i+1]+r2,p[i+1]-r2,tint,a.Height,b.Height);
+            float da=CircuitWorld.BankGrade(a),db=CircuitWorld.BankGrade(b);
+            Quad(p[i]-r1,p[i]+r1,p[i+1]+r2,p[i+1]-r2,tint,
+                a.Height+V.Dot(p[i]-a.Position,SurfaceMap.Right(a.Tangent))*da,
+                b.Height+V.Dot(p[i+1]-b.Position,SurfaceMap.Right(b.Tangent))*db,da*.54f,db*.54f);
         }
         for(int i=0;i<guide.Sectors.Length;i++)
         {
@@ -82,7 +92,9 @@ public partial class Studio
             var b=OnLap(layout.StartDistance+d+1);
             V r=SurfaceMap.Right(b-a)*(track.Width*.5f+1);
             Quad(a-r,a+r,b+r,b-r,SectorColours[i+1],Geometry.HeightAt(layout,layout.StartDistance+d),
-                Geometry.HeightAt(layout,layout.StartDistance+d+1));
+                Geometry.HeightAt(layout,layout.StartDistance+d+1),
+                -r.Length()*MathF.Tan(Mathf.DegToRad(Geometry.BankingAt(layout,layout.StartDistance+d))),
+                -r.Length()*MathF.Tan(Mathf.DegToRad(Geometry.BankingAt(layout,layout.StartDistance+d+1))));
         }
         trace.SurfaceEnd();
         route.Visible=true;
@@ -123,7 +135,7 @@ public partial class Studio
                 if (delta.LengthSquared()<.0001f) continue;
                 V x=V.Normalize(SurfaceMap.Right(delta))*(carClass==CarClass.Truck?.43f:.31f);
                 float h1=world.HeightAt(a), h2=world.HeightAt(b);
-                var basis=new Basis(World(x),Vector3.Up,World(-delta,h1-h2)*1.06f);
+                var basis=new Basis(World(x,world.HeightAt(a+x)-h1),Vector3.Up,World(-delta,h1-h2)*1.06f);
                 mm.SetInstanceTransform(mark,new Transform3D(basis,World((a+b)*.5f,.108f+(h1+h2)*.5f)));
                 mm.SetInstanceColor(mark,new Color(.035f,.04f,.05f,Math.Clamp(.25f+race.Slip*.5f+race.Brake*.22f,.2f,.85f)));
                 mm.VisibleInstanceCount=Math.Max(mm.VisibleInstanceCount,mark+1);

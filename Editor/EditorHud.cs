@@ -11,17 +11,31 @@ public partial class Studio
     static string Number(float v,string format = "0.#") => v.ToString(format,CultureInfo.InvariantCulture);
     public override void _Draw()
     {
+        if(!measureLogDraw) { DrawInterface(); return; }
+        var start=Time.GetTicksUsec();
+        long bytes=GC.GetAllocatedBytesForCurrentThread();
+        DrawInterface();
+        logDrawBytes=GC.GetAllocatedBytesForCurrentThread()-bytes;
+        logDrawUs=(long)(Time.GetTicksUsec()-start);
+    }
+
+    void DrawInterface()
+    {
         if (layout == null) return;
         targets.Clear();
         if(confirmExit) { DrawExitPrompt(); return; }
         if(showingLineup) return;
+        if(tvInteractive) { DrawTVPass(); return; }
         if(benchmarking) { DrawBenchmark(); return; }
         if(dialog==Dialog.Graphics)
         {
             Box(new Rect2(Vector2.Zero,Size),new Color("080b11b5"));
-            Register(new Rect2(Vector2.Zero,Size),GraphicsOptions);
+            Register(new Rect2(Vector2.Zero,Size),controllerOpen?ControllerOptions:GraphicsOptions);
             drawingDialog=true;
-            GraphicsPanel();
+            if (controllerOpen) ControllerPanel();
+            else GraphicsPanel();
+            MenuNavigation();
+            if (toastTime>0) Banner(toast,Text);
             drawingDialog=false;
             MouseDefaultCursorShape=Hit(pointer)?.Click!=null?CursorShape.PointingHand:CursorShape.Arrow;
             return;
@@ -30,7 +44,7 @@ public partial class Studio
         if (home) DrawWelcome();
         else
         {
-            if (Plan) { DrawMap(); SectorPins(); if(profile) DrawElevation(); }
+            if (Plan) { DrawMap(); SectorPins(); DrawDesignGuides(); if(profile) DrawElevation(); }
             if (view == View.Lap) DrawPlayback();
             else DrawTools();
             if (Plan) Inspector();
@@ -41,7 +55,7 @@ public partial class Studio
         {
             targets.Clear();
             drawingDialog = true;
-            DrawDialog();
+            DrawDialog(); if(dialog!=Dialog.Setup) MenuNavigation();
             drawingDialog = false;
         }
         DrawDesk();
@@ -61,9 +75,9 @@ public partial class Studio
         if (toastTime > 0) Banner(toast,Text);
         else if (!home && dialog==Dialog.None && Plan)
         {
-            if (layout.Intersects) Banner("Road overlap  ·  Adjust the bends or track width",Warning);
-            else if (track.Closed && track.PitEnabled && layout.Pit.Length==0)
-                Banner("Lengthen a straight to make room for the pit lane",Warning);
+            if (drag == Drag.Chicane) ChicaneReadout();
+            else if (layout.Conflict is { } problem) ConflictBanner(problem);
+            else if (mode == Mode.Chicane) Banner("Drag sideways from a straight to shape a chicane",High);
             else if (mode == Mode.Draw && !track.Closed)
                 Banner(track.Points.Count < 3 ? "Click to place each point" : "Click the first point or press Enter to close",High);
             else if (mode == Mode.Pit) Banner("Choose the start and pit straight",High);
@@ -125,6 +139,7 @@ public partial class Studio
         void Tip(string key,string action)
         {
             float w=Measure(key,12,bold)+14;
+            if (x+w+Measure(action,13)+12>Size.X-648) return;
             Box(new Rect2(x,y+8,w,22),Hover,5);
             Label(key,x+w/2,y+19,12,Text,bold,.5f);
             x+=w+8;
@@ -136,8 +151,9 @@ public partial class Studio
         {
             Tip("Shift","Fine control");
             Tip("Esc","Cancel");
-            if (Selected) Label(PointReadout(selected),x,y+19,13,Text,medium);
+            if (Selected && x<Size.X-685) Label(PointReadout(selected),x,y+19,13,Text,medium,0,Size.X-x-660);
         }
+        else if (Plan && mode==Mode.Chicane) { Tip("Drag","Add chicane"); Tip("Esc","Cancel"); }
         else if (Plan && profile && track.Points.Count>0)
         {
             Tip("Drag dot","Change height");
@@ -158,6 +174,7 @@ public partial class Studio
             Tip("Scroll","Zoom");
             if (Plan && mode!=Mode.Edit) Tip("Esc","Select tool");
         }
+        DrawNavigation();
         IconButton(new(Size.X-454,y+3,34,32),DisplayIcon,ToggleFullScreen,DisplayHint);
         IconButton(new(Size.X-414,y+3,34,32),"sound",ToggleMix,"Mix desk  ·  F6");
         Button(new(Size.X-374,y+3,104,32),"Log   F9",()=>Desk(0),"log",bare:true);
@@ -175,25 +192,27 @@ public partial class Studio
     {
         if (Plan)
         {
-            FloatBox(new Rect2(20,Header+20,54,457));
+            const int stride=40;
+            FloatBox(new Rect2(20,Header+20,54,461));
             void Tool(int i,Mode m,string icon,string hint)
             {
-                IconButton(new(27,Header+27+i*44,40,40),icon,()=>SetMode(m),hint,m==mode,true);
+                IconButton(new(27,Header+27+i*stride,40,38),icon,()=>SetMode(m),hint,m==mode,true);
             }
             Tool(0,Mode.Edit,"select","Select and move  ·  V");
             Tool(1,Mode.Draw,"draw","Draw or insert points  ·  D");
             Tool(2,Mode.Pan,"pan","Pan  ·  H");
             Tool(3,Mode.Kerbs,"kerb","Paint corner kerbs  ·  K");
             Tool(4,Mode.Pit,"pit","Set start and pit straight  ·  P");
-            Line(31,Header+248,63,Header+248,Divider);
-            IconButton(new(27,Header+256,40,40),"grid",()=>grid=!grid,"Snap to 10 m grid  ·  G",grid);
-            IconButton(new(27,Header+299,40,40),"eye",()=>hidePoints=!hidePoints,
+            Tool(5,Mode.Chicane,"bend","Drag a chicane out of a straight  ·  C");
+            Line(31,Header+270,63,Header+270,Divider);
+            IconButton(new(27,Header+276,40,38),"grid",()=>grid=!grid,"Snap to 10 m grid  ·  G",grid);
+            IconButton(new(27,Header+316,40,38),"eye",()=>hidePoints=!hidePoints,
                 hidePoints?"Show control points  ·  I":"Hide control points  ·  I",hidePoints);
         }
         if (!Plan) FloatBox(new Rect2(20,Header+20,54,54));
-        IconButton(new(27,Header+(Plan?343:27),40,40),"line",ToggleGuide,"Racing line and sectors  ·  B",showGuide,true);
-        if (Plan) IconButton(new(27,Header+387,40,40),"forest",()=>Change(()=>track.Forest=!track.Forest),"Forest scenery and guardrails",track.Forest,true);
-        if (Plan) IconButton(new(27,Header+431,40,40),"height",ToggleElevation,"Edit elevation profile  ·  E",profile,true);
+        IconButton(new(27,Header+(Plan?356:27),40,38),"line",ToggleGuide,"Racing line, braking estimates and sectors  ·  B",showGuide,true);
+        if (Plan) IconButton(new(27,Header+396,40,38),"forest",()=>Change(()=>track.Forest=!track.Forest),"Forest scenery and guardrails",track.Forest,true);
+        if (Plan) IconButton(new(27,Header+436,40,38),"height",ToggleElevation,"Edit elevation profile  ·  E",profile,true);
         float y=Size.Y-Footer-64;
         FloatBox(new Rect2(20,y,198,44));
         IconButton(new(24,y+4,36,36),"minus",()=>ZoomAt(.8f,MapCentre),"Zoom out");
@@ -236,10 +255,10 @@ public partial class Studio
         Icon("flag",new(l+10,y+35),Accent,22);
         Label("Circuit",l+31,y+35,20,Text,bold);
         bool closed=track.Closed;
-        string badge=layout.Intersects?"Overlap":closed?"Closed":"Open";
+        string badge=layout.Conflict!=null?"Check":closed?"Closed":"Open";
         var pill=new Rect2(r-80,y+22,80,26);
-        Box(pill,layout.Intersects?new Color("432e21"):closed?Active:Hover,13);
-        Color state=layout.Intersects?Warning:closed?High:Text;
+        Box(pill,layout.Conflict!=null?new Color("432e21"):closed?Active:Hover,13);
+        Color state=layout.Conflict!=null?Warning:closed?High:Text;
         Dot(pill.Position+new Vector2(14,13),3.3f,state);
         Label(badge,r-56,y+35,12,state,bold);
         Box(new Rect2(l,y+68,w,90),Ink,9);
@@ -269,25 +288,30 @@ public partial class Studio
             Icon(track.PitSegment<0?"draw":"close",new(r-9,cy+56),Dim,16);
             Register(select,()=>{ if(track.PitSegment<0) SetMode(Mode.Pit); else Change(()=>track.PitSegment=-1); },
                 track.PitSegment<0?"Choose a start straight":"Reset to longest straight");
-            cy+=88;
+            cy+=83;
         }
         Rule(cy);
-        cy+=27;
+        cy+=25;
         Icon("bend",new(l+10,cy),Selected?High:Dim,22);
-        Label(Selected?$"Corner {selected+1:00}":"Corner",l+31,cy,18,Text,bold);
+        Label(Selected?$"Corner {selected+1:00}":"Corner",l+31,cy,17,Text,bold);
         if (!Selected)
         {
             Label("Select a point on the circuit to",l,cy+42,14,Dim);
-            Label("edit elevation, radius and kerbs.",l,cy+56,14,Dim);
+            Label("edit radius, height, bank and kerbs.",l,cy+61,14,Dim);
             return;
         }
+        if (closed && layout.Conflict==null && layout.Pit.Length>1)
+            Button(new(r-126,cy-16,88,32),"Practise",StartCornerPractice,hint:"Practise the selected corner");
         IconButton(new(r-30,cy-16,32,32),"trash",()=>Delete(selected),"Delete point  ·  Backspace");
         var k=track.Points[selected];
         float actual=layout.Radii[selected];
-        Slider(l,cy+46,w,"Radius",k.Radius,12,300,Drag.Radius,actual+.1f<k.Radius && actual>0 ? actual : null);
-        Slider(l,cy+107,w,"Elevation",k.Elevation,MinElevation,MaxElevation,Drag.Elevation);
-        Label("Kerbs",l,cy+169,14,Text);
-        Choice(new Rect2(l,cy+187,w,36),new[]{"Auto","Off","Left","Right","Both"},(int)k.Kerb,
+        Slider(l,cy+40,w,"Radius",k.Radius,12,300,Drag.Radius,actual+.1f<k.Radius && actual>0 ? actual : null);
+        Slider(l,cy+94,w,"Elevation",k.Elevation,MinElevation,MaxElevation,Drag.Elevation);
+        float bank=Geometry.BankingAt(layout,knotDistance[selected]);
+        Slider(l,cy+148,w,"Banking",k.Banking,-Geometry.MaxBanking,Geometry.MaxBanking,Drag.Banking,
+            Math.Abs(bank-k.Banking)>.06f?bank:null);
+        Label("Kerbs",l,cy+204,14,Text);
+        Choice(new Rect2(l,cy+216,w,32),new[]{"Auto","Off","Left","Right","Both"},(int)k.Kerb,
             n=>SetKerb(selected,(KerbMode)n));
     }
 
@@ -303,8 +327,10 @@ public partial class Studio
     {
         Label(title,x,y,15,Text);
         bool elevation=kind==Drag.Elevation;
-        string number=Number(value,elevation?"0.0":"0.#")+" m";
-        if (actual.HasValue) number+="  ·  fitted "+Number(actual.Value)+" m";
+        bool banking=kind==Drag.Banking;
+        string unit=banking?"°":" m";
+        string number=Number(value,elevation?"0.0":"0.#")+unit;
+        if (actual.HasValue) number+="  ·  fitted "+Number(actual.Value,"0.#")+unit;
         var label=new Rect2(x+width-Measure(number,13,bold)-20,y-14,Measure(number,13,bold)+20,28);
         if (elevation)
         {
@@ -316,15 +342,27 @@ public partial class Studio
         }
         Box(label,Hover,6);
         Center(number,label,13,actual.HasValue?Warning:Text,bold);
+        if(banking)
+        {
+            Register(label,()=>{ if(value!=0) Change(()=>track.Points[selected]=track.Points[selected] with { Banking=0 }); },
+                "Reset banking to level");
+            if(!actual.HasValue) Label(value==0?"Level":value<0?"Left":"Right",label.Position.X-8,y,13,Dim,medium,1);
+        }
         float t=Math.Clamp((value-min)/(max-min),0,1);
         var rail=new Rect2(x,y+30,width,4);
         var hit=new Rect2(x-5,y+18,width+10,28);
         Box(rail,Divider,2);
-        if (t>0) Box(new Rect2(x,y+30,width*t,4),Accent,2);
+        if(banking)
+        {
+            if(t!=.5f) Box(new Rect2(x+width*Math.Min(t,.5f),y+30,width*Math.Abs(t-.5f),4),Accent,2);
+            Line(x+width*.5f,y+26,x+width*.5f,y+38,Text);
+        }
+        else if (t>0) Box(new Rect2(x,y+30,width*t,4),Accent,2);
         var thumb = new Vector2(x+width*t,y+32);
         Dot(thumb,9,Ink);
         Dot(thumb,drag==kind||Hot(hit)?8:7,Accent);
-        Register(hit,()=>{ slider=rail; BeginDrag(kind); },elevation?"Drag to adjust elevation   ·   Hold Shift for fine control":"");
+        Register(hit,()=>{ slider=rail; BeginDrag(kind); },banking?"Drag toward the inside of the turn   ·   Click degrees to reset":
+            elevation?"Drag to adjust elevation   ·   Hold Shift for fine control":"");
     }
     void Choice(Rect2 area,string[] choices,int current,Action<int> change)
     {

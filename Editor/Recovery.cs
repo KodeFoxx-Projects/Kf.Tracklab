@@ -13,13 +13,17 @@ public partial class Studio
     readonly Pose[] afterContact=new Pose[84];
     int historyNext,historyCount,coastCount,shotNumber;
     int recoveryShot=-1, recoveryFleet=-1;
+    const int RecoveryShots=7;
     bool inRecovery,backInPit,replayedHit;
     RaceCar? doubleCar;
-    RecoveryRig? rig;
+    RecoveryRig? rig, stagedRig, carrierPreview;
+    ulong previewStarted;
     Transform3D wreckAt;
+    PitBay recoveryBay;
     V incidentPoint,approach,inward;
     float reel,previousTravel;
-    const float ContactCut=1.77f,TruckCut=2.58f,LiftCut=4.43f,DriveCut=7.85f,PitCut=9.36f,GarageCut=11.42f;
+    const float ContactCut=1.77f,TruckCut=2.58f,LiftCut=4.43f,DriveCut=7.85f,PitCut=9.36f,
+        UnloadCut=11.42f,GarageCut=13.42f;
 
     Pose LivePose()=>new(race.Position,race.Forward,race.Gear<0?-race.Speed:race.Speed,race.Steering,race.Brake,
         race.LateralG,race.LongitudinalG,altitude);
@@ -51,12 +55,23 @@ public partial class Studio
         // Vary the very first call-out too. Use reproducible cuts in captures.
         int seed=(int)layout.Length+7*(int)carClass+layout.Road[road.Index].Segment;
         if(!isolated && !recordIncident) seed+=Random.Shared.Next(65536);
-        recoveryShot=recoveryShot<0?seed%4:(recoveryShot+1+seed%3)%4;
-        recoveryFleet=recoveryFleet<0?seed%3:(recoveryFleet+1+seed%2)%3;
+        static int Next(int previous,int seed,int choices) => previous<0 ?
+            seed%choices : (previous+1+seed%(choices-1))%choices;
+        recoveryShot=Next(recoveryShot,seed,RecoveryShots);
+        recoveryFleet=Next(recoveryFleet,seed/RecoveryShots,RecoveryRig.FleetCount);
         shotNumber++;
+        if(race.ParkedByEngineer)
+        {
+            // A voluntary retirement has no contact to reenact.
+            reel=TruckCut;
+            playtest?.Write("recovery","Parked on instruction · "+DrivingContext());
+            TowShot(0);
+            return;
+        }
         doubleCar=new RaceCar { DebrisHeight=world.HeightAt };
         AddChild(doubleCar);
         doubleCar.Setup(carClass,Variant);
+        doubleCar.SetCompound(model.Compound);
         ApplyPaint(doubleCar);
         playtest?.Write("recovery",$"Replay · camera={recoveryShot} fleet={recoveryFleet} frames={historyCount}+{coastCount} · "+DrivingContext());
         ReplayShot(0);
@@ -104,7 +119,7 @@ public partial class Studio
             PlaceCar(car,hit.Point,hit.Heading,hit.Height);
             car.Animate(approachTravel,hit.Steering*.39f,hit.Brake>.1f);
             DamageBody(car);
-            if(!muted) sound.Impact(true,race.ImpactSpeed,HitWheel);
+            if(!muted && !race.KerbFailure) sound.Impact(true,race.ImpactSpeed,HitWheel);
         }
         PlaceCar(car,p,f,Mathf.Lerp(a.Height,b.Height,amount));
         car.Animate(replayedHit?coastTravel:approachTravel,steering*.39f,brake>.1f);
@@ -119,6 +134,9 @@ public partial class Studio
             1=>(11f,-6+arc*14,9-arc*5,33f),               // crane descending
             2=>(5+arc*6,-12+arc*6,3.8f+arc*3,35f),       // trailing dolly
             3=>(8-arc*4,7-arc*11,15-arc*5,30f),          // high crossing
+            4=>(6+arc*2,16-arc*5,4.6f-arc*2,29f),        // low long lens
+            5=>(8-arc*5,-3-arc*8,23-arc*7,25f),          // overhead pullback
+            6=>(9-arc*3,-9+arc*11,2.6f+arc*4,43f),       // swing past the broken corner
             _=>(7.4f,8-arc*12,2.45f+arc,37f)             // trackside pass
         };
         V eye=p+side*across+tangent.Forward*along;
@@ -142,14 +160,48 @@ public partial class Studio
         camera.RotateObjectLocal(Vector3.Right,.00054f*MathF.Sin(clock*4.3f));
     }
     static float ProgressAt(float t,float from,float to)=>Math.Clamp((t-from)/(to-from),0,1);
+    // Building the mesh does not compile the driver's light variants. Put
+    // the real lamps in view during one covered frame of the intro.
+    // The standalone tow benchmark skips that intro, so primes the same pass.
+    void WarmCarrier(Transform3D transform)
+    {
+        previewStarted=Time.GetTicksUsec();
+        carrierPreview=new RecoveryRig{Transform=transform};
+        AddChild(carrierPreview);
+    }
+    void EndCarrierWarmup()
+    {
+        if(carrierPreview==null) return;
+        carrierPreview.Hide();
+        carrierPreview.QueueFree();
+        carrierPreview=null;
+        float ms=(Time.GetTicksUsec()-previewStarted)/1000f;
+        playtest?.Write("warmup",FormattableString.Invariant($"First draw including flatbed · elapsedMs={ms:F1}"));
+        if(tvTest) GD.Print(FormattableString.Invariant($"TOW_WARMUP firstDrawMs={ms:F1}"));
+    }
+
+    void PrepareCarrier()
+    {
+        ulong start=Time.GetTicksUsec();
+        stagedRig=new RecoveryRig{Fleet=Math.Max(0,recoveryFleet),Visible=false};
+        AddChild(stagedRig);
+        playtest?.Write("recovery",FormattableString.Invariant(
+            $"Flatbed prepared · fleet={stagedRig.Fleet} replayS={reel:F2} cpuMs={(Time.GetTicksUsec()-start)/1000f:F2}"));
+    }
+
     void SetupRig()
     {
+        ulong start=Time.GetTicksUsec();
+        recoveryBay=PitBay.For(layout);
         sound.ShutDownWreck();
         doubleCar?.QueueFree(); doubleCar=null;
         model.ClearDebris(); model.Visible=true;
-        rig=new RecoveryRig{Fleet=Math.Max(0,recoveryFleet)};
-        AddChild(rig);
-        playtest?.Write("recovery","Flatbed dispatched · fleet="+rig.Fleet);
+        if(stagedRig==null) PrepareCarrier(); // parked by the engineer, or replay skipped
+        rig=stagedRig!;
+        stagedRig=null;
+        rig.Show();
+        playtest?.Write("recovery",FormattableString.Invariant(
+            $"Flatbed dispatched · fleet={rig.Fleet} cpuMs={(Time.GetTicksUsec()-start)/1000f:F2}"));
     }
     void TruckPose(V p,V f,float offset=0)
     {
@@ -163,17 +215,17 @@ public partial class Studio
     {
         if(rig==null) SetupRig();
         bool truck=carClass==CarClass.Truck;
-        bool high=recoveryShot is 1 or 3;
+        bool high=recoveryShot is 1 or 3 or 5;
         float approachT=ProgressAt(reel,TruckCut,LiftCut);
         float lift=ProgressAt(reel,LiftCut,DriveCut);
         float exit=ProgressAt(reel,DriveCut,PitCut);
-        float distance=14+recoveryFleet*2;
+        float distance=14+recoveryFleet*1.45f;
         float travel=distance*(1-MathF.Pow(1-approachT,2))+10*exit*exit;
         float step=travel-previousTravel;
         previousTravel=travel;
         var park=incidentPoint+inward*(truck?5.5f:4.85f)+approach*1.25f;
         float curve=(1-approachT)*(1-approachT);
-        float bend=recoveryFleet switch { 1=>1.35f, 2=>2.45f, _=>0f };
+        float bend=recoveryFleet switch { 1=>1.35f, 2=>2.45f, 3=>-.93f, 4=>1.78f, _=>0f };
         TruckPose(park+approach*(travel-distance)+inward*(bend*curve*curve),
             V.Normalize(approach-inward*(2*bend*curve/distance)));
         var deck=OnDeck();
@@ -198,16 +250,17 @@ public partial class Studio
         var centre=World(incidentPoint+inward*2.6f,point.Y);
         if(reel<LiftCut)
         {
-            float along=recoveryShot==2?-16+approachT*6:high?9:10;
-            var lens=centre+World(approach*along+inward*(8-approachT*3),high?9.5f:4.15f);
+            float along=recoveryShot switch { 2=>-16+approachT*6,4=>15,5=>-12+approachT*9,6=>-13,_=>high?9:10 };
+            var lens=centre+World(approach*along+inward*(8-approachT*3),recoveryShot==5?17:high?9.5f:4.15f);
             Shot(lens,centre+World(-approach*(1-approachT)*7,1.27f),48);
         }
         else if(reel<DriveCut)
         {
             // The camera is on the roadway and above the cabin roof, with
             // the suspended shell, amber lamps and slings all in frame.
-            float along=recoveryShot==3?-8+lift*10:-10.6f+lift*3;
-            var lens=centre+World(approach*along+inward*(5.6f+lift*3),recoveryShot==3?11:high?6.35f:8.25f-lift*2);
+            float along=recoveryShot switch { 3=>-8+lift*10,4=>-12+lift*2,5=>-4-lift*5,6=>-7-lift*4,_=>-10.6f+lift*3 };
+            float elevation=recoveryShot switch {3=>11,4=>4.35f+lift*1.55f,5=>16-lift*4,6=>7.8f+lift*3,_=>high?6.35f:8.25f-lift*2};
+            var lens=centre+World(approach*along+inward*(5.6f+lift*3),elevation);
             Shot(lens,centre+World(approach*.8f,1.58f),truck?50:43);
         }
         else
@@ -218,21 +271,51 @@ public partial class Studio
     }
     void PitShot(float dt)
     {
-        float t=ProgressAt(reel,PitCut,GarageCut);
-        float end=layout.Pit[^1].Distance*.5f;
-        float length=Math.Min(end-1,18);
-        float d=end-length*(1-t)*(1-t);
-        var p=SurfaceMap.AtDistance(layout.Pit,d);
-        var f=V.Normalize(SurfaceMap.AtDistance(layout.Pit,d+.5f)-SurfaceMap.AtDistance(layout.Pit,d-.5f));
-        TruckPose(p,f,-.1f);
-        model.Transform=OnDeck();
+        float t=ProgressAt(reel,PitCut,UnloadCut);
+        float unload=ProgressAt(reel,UnloadCut,GarageCut);
+        float length=Math.Min(recoveryBay.Distance-1,22);
+        float d=recoveryBay.Distance-length*(1-t)*(1-t)*(1+.5f*t);
+        // Stop on the apron beside the service square. The crane must be
+        // able to lower even a Truck without passing through the flatbed.
+        const float reach=3.12f;
+        var side=-layout.PitSide*SurfaceMap.Right(recoveryBay.Forward);
+        V CarrierPoint(float at) => recoveryBay.Point(layout.Pit,at)+side*reach*
+            (1-Mathf.SmoothStep(2,Math.Max(12,recoveryBay.Reach),Math.Abs(recoveryBay.Distance-at)));
+        var p=CarrierPoint(d);
+        var f=t==1?recoveryBay.Forward:V.Normalize(CarrierPoint(d+.5f)-CarrierPoint(d-.5f));
+        float leave=ProgressAt(unload,.76f,1);
+        p+=f*(1.2f*leave*leave);
+        TruckPose(p+f*1.25f,f,-.1f);
+        var correction=World(p)-OnDeck().Origin;
+        rig!.Position+=new Vector3(correction.X,0,correction.Z);
+        var deck=OnDeck();
+        float lift=ProgressAt(unload,0,.76f);
+        if(lift==0) model.Transform=deck;
+        else
+        {
+            PlaceCar(model,recoveryBay.Position,recoveryBay.Forward);
+            if(lift<1)
+            {
+                var drop=model.Transform;
+                var load=deck.InterpolateWith(drop,Mathf.SmoothStep(.18f,.72f,lift));
+                float raised=Math.Max(deck.Origin.Y,drop.Origin.Y)+.68f;
+                float rise=Mathf.Lerp(deck.Origin.Y,raised,Mathf.SmoothStep(0,.27f,lift));
+                load.Origin.Y=Mathf.Lerp(rise,drop.Origin.Y,Mathf.SmoothStep(.68f,1,lift));
+                model.Transform=load;
+            }
+        }
         model.BrakeHeat(dt,0,0);
-        float velocity=length*2*(1-t)/(GarageCut-PitCut);
-        rig!.Animate(dt,velocity*dt,Vector3.Zero,1,1);
+        float velocity=length*1.5f*(1-t*t)/(UnloadCut-PitCut)+5*leave;
+        float sling=carClass==CarClass.Truck?3.58f:2.4f;
+        var hook=lift>0 && lift<1 ? rig.ToLocal(model.Position+Vector3.Up*(sling+.31f)):Vector3.Zero;
+        rig.Animate(dt,velocity*dt,hook,carHalfWidth*.93f,carHalfLength*.60f,sling,rig.Transform.AffineInverse()*model.Transform);
+        sound.CraneMotion(lift,muted);
         if(!muted) sound.TowEngine(velocity,!backInPit);
-        V side=-layout.PitSide*SurfaceMap.Right(f);
-        var lens=rig.Position+World(side*(6+3*t)+f*(recoveryShot%2==0?10:-10),recoveryShot>=2?9-3*t:6+2*t);
-        Shot(lens,rig.Position+Vector3.Up*1.22f,42);
+        // Behind and above the truck, with a clear view of both the deck
+        // and the garage-side landing square through the whole swing.
+        var lens=deck.Origin+World(side*(6-4*t-2*unload)-f*(11+2*unload),recoveryShot>=2?8-1.6f*t:5+2*t);
+        var focus=deck.Origin+World(-side*(.4f+t+unload)-f*leave,1.02f-1.08f*unload);
+        Shot(lens,focus,carClass==CarClass.Truck?55:49);
     }
     void TickRecovery(float dt)
     {
@@ -241,11 +324,16 @@ public partial class Studio
         {
             float prev=reel;
             reel+=dt;
+            // Choose a short frame early in the approach. Never construct
+            // the lorry on the replay's impact or camera-cut frame.
+            if(stagedRig==null && reel is >.22f and <1.52f && (dt<.025f || reel>1.18f))
+                PrepareCarrier();
             details.UpdateEquipment(dt,0,false,"red");
             if(reel<TruckCut) ReplayShot(dt);
             else if(reel<PitCut) TowShot(dt);
             else PitShot(dt);
-            if(prev<DriveCut && reel>=DriveCut) Radio("Car secured. Heading for the pits.","loaded",priority:3);
+            if(prev<DriveCut && reel>=DriveCut && radioQueue.Count==0)
+                Radio("","secured",priority:3);
             if(reel>=GarageCut) FinishTow(false);
         }
         else rig?.Animate(dt,0,Vector3.Zero,1,1);
@@ -262,15 +350,19 @@ public partial class Studio
         PitShot(0);
         sound.Stop();
         WriteRecords();
+        bool voluntary=race.ParkedByEngineer;
+        lastRacingLap=race.Lap;
+        playtest?.Write("recovery","Before garage reset · "+DrivingContext());
         race.ResetCar();
         playtest?.Write("recovery",skip?"Skipped to garage":"Back in garage");
-        Radio("Back in the garage. Ready?","pitready",priority:3);
+        Radio("",skip || voluntary?"pitready":"garagecheck",priority:3);
+        if(!skip) Radio("","carecopy",true,3);
         QueueRedraw();
     }
     void ClearRecovery()
     {
-        rig?.QueueFree(); doubleCar?.QueueFree();
-        rig=null; doubleCar=null;
+        rig?.QueueFree(); stagedRig?.QueueFree(); doubleCar?.QueueFree();
+        rig=stagedRig=null; doubleCar=null;
         inRecovery=backInPit=false;
         historyNext=historyCount=coastCount=0;
         reel=0;
@@ -293,7 +385,8 @@ public partial class Studio
         Box(new(0,0,w,54),FilmBlack);
         Box(new(0,h-51,w,51),FilmBlack);
         Icon("mark",new(42,27),SignalRed,34);
-        string title=backInPit?"PIT LANE":reel<TruckCut?"IMPACT REPLAY":reel<LiftCut?"RECOVERY":reel<DriveCut?"VEHICLE LIFT":"RETURN TO PITS";
+        string title=backInPit?"PIT LANE":reel<TruckCut?(race.KerbFailure?"MECHANICAL REPLAY":"IMPACT REPLAY"):
+            reel<LiftCut?"RECOVERY":reel<DriveCut?"VEHICLE LIFT":reel<UnloadCut?"RETURN TO PITS":"PIT BOX UNLOAD";
         Label(title,77,27,23,White,display);
         Label(track.Name.ToUpperInvariant(),w-28,27,14,White,bold,1);
         Box(new(0,h-53,w*reel/GarageCut,3),SignalRed);

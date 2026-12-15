@@ -8,17 +8,21 @@ public partial class Studio
     readonly record struct RadioCall(string Text,string Cue,bool Driver,int Priority,
         string Reading,PaceOrder? Order);
     readonly Queue<RadioCall> radioQueue=new();
-    float flagCooldown,tyreCheckDelay,reportedBest;
+    float flagCooldown,tyreCheckDelay,reportedBest,voiceDeadline;
     int messagePriority;
     bool timingCall, lineAdvicePending, wasCorrecting, heatAdvicePending;
     float heatAdviceCooldown;
     float adviceCooldown;
+    string activeCue="",pendingMarshal="";
+    bool underCaution;
 
     void ResetRadio()
     {
         radioQueue.Clear();
         sound.StopVoice();
-        flagCooldown=radioTime=messagePriority=0;
+        flagCooldown=radioTime=voiceDeadline=messagePriority=0;
+        activeCue=pendingMarshal="";
+        underCaution=false;
         timingCall=false;
     }
 
@@ -39,22 +43,27 @@ public partial class Studio
         if(priority<messagePriority || (priority==0 && (radioTime>0 || radioQueue.Count>0))) return;
         // A crash supersedes pace notes. Pit and safety calls also displace
         // a record announcement, but never interrupt their own driver's reply.
-        if(priority>messagePriority || priority==2 && timingCall && reading.Length==0 && !fromDriver)
+        if(priority>messagePriority || priority==2 && timingCall && reading.Length==0 &&
+            (!fromDriver || keys is "tyreask" or "fuelask" or "boxdamage"))
         {
             radioQueue.Clear();
             if(radioTime>0) { sound.StopVoice(); radioTime=0; }
         }
-        if(radioQueue.Count>=4) return;
+        if(radioQueue.Count>=(priority==3?6:4)) return;
         radioQueue.Enqueue(new(text,keys,fromDriver,priority,reading,order));
         if(radioTime<=0) NextCall();
     }
 
     void NextCall()
     {
-        while(radioQueue.TryDequeue(out var call))
+        while(TakeRadioCall(out var call))
         {
             if(call.Order is PaceOrder order && (!CanGiveOrder || race.Order!=order ||
                 call.Cue=="building" && !race.QualifyingQueued)) continue;
+            if(call.Cue is "stintlaps" or "stintreply" && remainingLaps==0) continue;
+            if(call.Cue is "softpush" or "pushing" or "pacepush" or "pacequali" or "onit" or "startlap" &&
+                (race.Order==PaceOrder.Conserve || race.ManagingHeat || race.PitRequested || race.NeedsRecovery)) continue;
+            activeCue=call.Cue;
             speaker=call.Driver?"DRIVER":"PIT WALL";
             transmission=call.Text;
             string keys="";
@@ -73,19 +82,65 @@ public partial class Studio
             playtest?.Write("radio",speaker+" · "+transmission+" · "+keys);
             messagePriority=call.Priority;
             radioTime=1.94f;
+            voiceDeadline=0;
             if(!muted && !racePaused && teamVoice && keys.Length>0)
-                radioTime=Math.Max(radioTime,sound.Transmit(keys,call.Driver?femaleDriver:femaleEngineer,call.Driver)+.08f);
+            {
+                radioTime=Math.Max(radioTime,sound.Transmit(keys,call.Driver?femaleDriver:femaleEngineer,call.Driver,
+                    call.Driver?alternateDriverVoice:alternateEngineerVoice)+.08f);
+                // Recovery has a fixed garage cut. Even the longest three
+                // welfare takes must leave time for dispatch before the cut.
+                voiceDeadline=radioTime+(call.Priority==3?.45f:.65f);
+            }
             return;
         }
         messagePriority=0;
+        activeCue="";
         timingCall=false;
     }
 
-    bool ClearRadio => radioTime<=0 && radioQueue.Count==0;
+    // Keep a single live marshal notice ahead of the normal queue. A
+    // released yellow must never play after a longer pit exchange, and
+    // a red-flag welfare check must always finish uninterrupted.
+    bool TakeRadioCall(out RadioCall call)
+    {
+        if(pendingMarshal.Length>0 && messagePriority<3)
+        {
+            string cue=pendingMarshal;
+            pendingMarshal="";
+            if(cue=="clearagain" ? race.Flag is TrackFlag.Green or TrackFlag.None :
+                race.Flag is TrackFlag.Yellow or TrackFlag.DoubleYellow)
+            {
+                call=new("",cue,false,2,"",null);
+                return true;
+            }
+        }
+        return radioQueue.TryDequeue(out call);
+    }
+
+    void MarshalCall(string cue)
+    {
+        pendingMarshal=cue;
+        if(messagePriority>=3) return;
+        bool superseded=cue!="clearagain" && (activeCue=="clearagain" ||
+            activeCue.StartsWith("double",StringComparison.Ordinal) || activeCue.StartsWith("yellow",StringComparison.Ordinal));
+        if(messagePriority==2 && !timingCall && radioTime>0 && !superseded) return;
+        if(messagePriority<2 || timingCall) radioQueue.Clear();
+        if(radioTime>0) sound.StopVoice();
+        radioTime=0;
+        NextCall();
+    }
+
+    bool ClearRadio => radioTime<=0 && radioQueue.Count==0 && pendingMarshal.Length==0;
     void RadioFrame(float dt)
     {
         flagCooldown=Math.Max(0,flagCooldown-dt);
         radioTime=Math.Max(0,radioTime-dt);
+        // The mixer can lag the frame clock. Let the final consonant and
+        // squelch finish before a routine reply. The deadline bounds a stalled
+        // audio driver. Urgent calls still preempt through Radio / MarshalCall.
+        voiceDeadline=Math.Max(0,voiceDeadline-dt);
+        if(radioTime<=0 && voiceDeadline>0 && !muted && teamVoice && sound.SpeechPlaying)
+            radioTime=Math.Min(.04f,voiceDeadline);
         if(radioTime<=0) NextCall();
         sound.MixVoice(dt);
         adviceCooldown=Math.Max(0,adviceCooldown-dt);
@@ -94,7 +149,7 @@ public partial class Studio
         if(!race.CorrectingLine) lineAdvicePending=false;
         else if(!wasCorrecting && adviceCooldown==0) lineAdvicePending=true;
         wasCorrecting=race.CorrectingLine;
-        if(multiplier!=1 || inRecovery || race.NeedsRecovery || race.StagingCrash || race.PitRequested ||
+        if(practice!=null || multiplier!=1 || inRecovery || race.NeedsRecovery || race.StagingCrash || race.PitRequested ||
             race.FinishRequested || race.Speed<12 || race.Flag!=TrackFlag.None) return;
         // A flag or a lap call may own the channel when the warning first
         // appears. Speak only if the advice is still relevant at handover.
@@ -115,10 +170,10 @@ public partial class Studio
             return;
         }
         tyreCheckDelay-=dt;
-        if(tyreCheckDelay>0 || !ClearRadio || race.TyreTemp>105) return;
+        if(tyreCheckDelay>0 || !ClearRadio || race.WindowTemp>105) return;
         tyreCheckDelay=95;
         Radio("","asktyres",true);
-        Radio("",race.TyreTemp<78?"cold":"window");
+        Radio("",race.WindowTemp<78?"cold":"window");
     }
 
     void TyreReport(bool hot)
@@ -127,15 +182,18 @@ public partial class Studio
         tyreCheckDelay=65;
         bool warned=!heatAdvicePending && heatAdviceCooldown>0;
         heatAdvicePending=hot;
-        if(!hot && warned && ClearRadio && multiplier==1 && race.TyreTemp>70) Radio("","tempsdown");
+        if(!hot && warned && ClearRadio && multiplier==1 && race.WindowTemp>70) Radio("","tempsdown");
     }
 
-    bool CanGiveOrder=>race.AutoDrive && !racePaused && !inRecovery && !race.NeedsRecovery &&
+    bool CanGiveOrder=>OrderAvailable && !racePaused;
+    bool OrderAvailable=>practice==null && race.AutoDrive && !inRecovery && !race.NeedsRecovery &&
         !race.PitRequested && !race.FinishRequested && race.Phase!="SERVICE" && race.Damage==0 && !race.StagingCrash;
 
-    void GiveOrder(PaceOrder command)
+    void GiveOrder(PaceOrder command,bool fromPlan=false)
     {
         if(!CanGiveOrder || !race.SetPaceOrder(command)) return;
+        if(!fromPlan) StopStrategy();
+        if(command==PaceOrder.Qualifying) QualifyingTyres();
         controlsTime=4;
         QueueRedraw();
         playtest?.Write("pace",command+" · "+DrivingContext());
@@ -143,6 +201,13 @@ public partial class Studio
         // message. Otherwise a superseded instruction could air seconds later.
         if(messagePriority>=2 || race.Flag is TrackFlag.Yellow or TrackFlag.DoubleYellow) return;
         ResetRadio();
+        if((race.ManagingHeat || race.WindowTemp>=115) && command is PaceOrder.Push or PaceOrder.Qualifying)
+        {
+            heatAdvicePending=false;
+            Radio("","tyrehold",order:command);
+            Radio("","holdreply",true,order:command);
+            return;
+        }
         var (cue,answer)=command switch
         {
             PaceOrder.Conserve=>("pacecare","manage"),
@@ -157,25 +222,59 @@ public partial class Studio
 
     void FlagCall(TrackFlag flag)
     {
+        if(flag is TrackFlag.Red or TrackFlag.Black or TrackFlag.Chequered || race.Phase is "PIT BOX" or "SERVICE")
+        {
+            underCaution=false;
+            pendingMarshal="";
+        }
         if(flag==TrackFlag.Red)
         {
+            if(race.ParkedByEngineer)
+            {
+                // A deliberate retirement already has a park order and readback.
+                Radio("","flatbed",priority:3);
+                return;
+            }
+            ResetRadio();
+            multiplier=1;
+            // Leave room for the hit itself. Ask once, even if several
+            // components broke in the same physics step.
+            messagePriority=3;
+            radioTime=.48f;
+            transmission=speaker="";
+            bool heavy=race.ImpactSpeed>=18 && !race.KerbFailure;
             Radio("","red",priority:3);
-            Radio("","recovery",priority:3);
+            Radio("",heavy?"impactcheck":"checkdriver",priority:3);
+            Radio("",heavy?"impactreply":"okay",true,3);
+            // Confirm help is on its way as soon as the driver responds.
+            // Keep the optional damage report after that essential exchange.
+            Radio("","flatbed",priority:3);
+            if(race.HasLostWheel || race.SuspensionBroken)
+                Radio("",race.HasLostWheel?"wheelgone":"suspension",true,3);
+            Radio("","takecare",priority:3);
+            return;
+        }
+        if(flag is TrackFlag.Yellow or TrackFlag.DoubleYellow)
+        {
+            if(!race.ParkedByEngineer && (!underCaution || flag==TrackFlag.DoubleYellow))
+            {
+                underCaution=true;
+                MarshalCall((flag==TrackFlag.DoubleYellow?"double":"yellow")+race.YellowSector);
+            }
             return;
         }
         if(race.NeedsRecovery) return;
+        if(underCaution && flag is TrackFlag.Green or TrackFlag.None)
+        {
+            underCaution=false;
+            MarshalCall("clearagain");
+            return;
+        }
         if(flag==TrackFlag.Chequered) Radio("","finish",priority:2);
         else if(flag==TrackFlag.Black) Radio("","black",priority:3);
-        else if(!race.PitRequested && (flagCooldown<=0 || flag==TrackFlag.DoubleYellow))
+        else if(!race.PitRequested && flagCooldown<=0 && flag==TrackFlag.Warning && race.FlyingLap && !race.LapValid)
         {
-            switch(flag)
-            {
-                case TrackFlag.Yellow: Radio("","yellow",priority:2); break;
-                case TrackFlag.DoubleYellow: Radio("","double",priority:2); break;
-                case TrackFlag.Green when race.Lap>0 && ClearRadio: Radio("","green"); break;
-                case TrackFlag.Warning when race.FlyingLap && !race.LapValid: Radio("","limits",priority:2); break;
-                default: return;
-            }
+            Radio("","limits",priority:2);
             flagCooldown=9;
         }
     }
@@ -208,7 +307,7 @@ public partial class Studio
         if(finish) reportedBest=race.BestLap;
         if(race.PitRequested || race.NeedsRecovery || race.StagingCrash || messagePriority>=3) return;
 
-        float time=race.LatestSectors[i], reference=times.Best[i+1];
+        float time=race.LatestSectors[i], reference=OwnerBest[i+1];
         bool practice=status==SplitStatus.Practice;
         long splitDelta=ClockMs(time)-ClockMs(reference);
         string split=practice?"training":reference<=0 || Math.Abs(splitDelta)<60?"sector":splitDelta<0?"strong":"slow";
@@ -217,7 +316,7 @@ public partial class Studio
         {
             // Records are written after the split callback, so times.Best
             // still contains the previous personal best for this car.
-            float record=times.Best[0];
+            float record=OwnerBest[0];
             long delta=ClockMs(race.LastLap)-ClockMs(record);
             bool best=record>0 && delta<0;
             string title=first ? (best?"firstrecord":"firsttime") : best?"lapbest":fastest?"sessionbest":
@@ -231,7 +330,7 @@ public partial class Studio
             if(multiplier==1) ReadClock(cue,time,false,priority);
             if(dialogue)
             {
-                string answer=best || fastest?"thanks":first?"banked":delta>600?"onit":"heard";
+                string answer=best || fastest?"thanks":first?"banked":delta>600 && race.Order!=PaceOrder.Conserve?"onit":"heard";
                 Radio("",answer,true,priority);
             }
             return;
@@ -249,18 +348,61 @@ public partial class Studio
         else if(!practice && split=="slow" && race.Lap%3==i) Radio("","onit",true);
     }
 
+    int captionMode=2, captionSize;
+    bool captionContrast;
+    int CaptionPixels => captionSize switch { 1=>18, 2=>22, _=>14 };
+
+    // Keep marshal instructions legible independently of the radio channel.
+    // Timing stays textual on a clean feed, without restoring the tower.
+    void DrawCleanCaptions()
+    {
+        if(captionMode!=2) return;
+        var flag=previewTime>0 ? sampleFlag : race.Flag;
+        int px=CaptionPixels;
+        if(flag!=TrackFlag.None)
+        {
+            var data=Signals[(int)flag];
+            string title=FlagTitle(flag);
+            float width=Math.Max(Measure(title,px,bold),Measure(data.Instruction,px,medium))+82;
+            float y=controlsTime>0?72:22;
+            Glass(24,y,width,px*2+32,1,captionContrast?1:.81f);
+            FlagTile(36,y+px+4,flag);
+            Label(title,86,y+px*.5f+11,px,new Color(data.Colour),bold);
+            Label(data.Instruction,86,y+px*1.5f+20,px,White,medium);
+        }
+        DrawRadio(24,Size.Y-(controlsTime>0?248:90));
+    }
+
     void DrawRadio(float x,float y)
     {
-        if (radioTime<=0 || transmission.Length==0) return;
-        float width=Math.Max(296,Measure(transmission,14,bold)+28);
-        Glass(x,y,width,58,.92f,.65f);
-        Icon("sound",new(x+20,y+18),High,16);
-        Label(speaker,x+37,y+18,11,White,bold);
+        if(captionMode==0 || radioTime<=0 || transmission.Length==0) return;
+        bool clean=hudHidden && !inRecovery;
+        int px=CaptionPixels;
+        float room=Size.X-(clean || inRecovery?76:304);
+        float width=Math.Clamp(Measure(transmission,px,bold)+28,296,room+28);
+        // Wrap whole words so the time at the end of a lap call never truncates.
+        string first=transmission, second="";
+        if(Measure(first,px,bold)>room)
+        {
+            int cut=first.LastIndexOf(' ');
+            while(cut>0 && Measure(first[..cut],px,bold)>room)
+                cut=first.LastIndexOf(' ',cut-1);
+            if(cut>0) { second=first[(cut+1)..]; first=first[..cut]; }
+        }
+        float height=44+px+(second.Length==0?0:px+5);
+        y-=height-58;
+        if(clean) x=(Size.X-width)/2;
+        Glass(x,y,width,height,captionContrast?1:.92f,captionContrast?1:.7f);
+        Icon("sound",new(x+20,y+18),captionContrast?White:High,16);
+        Label(speaker,x+37,y+18,px/2+5,White,bold);
+        if(clean && race.SectorStatus!=SplitStatus.Empty)
+            Label($"SECTOR {race.Sector}",x+width-103,y+18,px/2+5,White,bold,1);
         for(int i=0;i<19;i++)
         {
             float dy=1.2f+4*Math.Abs(MathF.Sin(i*2.7f+radioTime*13));
             Line(x+width-91+i*4,y+18-dy,x+width-91+i*4,y+18+dy,High,2);
         }
-        Label(transmission,x+13,y+40,14,White,bold);
+        Label(first,x+13,y+33+px*.5f,px,White,bold);
+        if(second.Length>0) Label(second,x+13,y+38+px*1.5f,px,White,bold);
     }
 }

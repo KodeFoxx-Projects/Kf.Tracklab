@@ -1,6 +1,9 @@
-// TrackLab • acceleration in F# minor. Run with node tools/intro.mjs.
-// All voices, percussion and effects are synthesised here from scratch.
+// TrackLab • acceleration in F# minor. Fetch the pinned CC0 recordings once
+// with node tools/orchestra.mjs --download, then run node tools/intro.mjs.
+// Race sounds and electronics are synthesised here. The orchestra is rendered
+// offline and joins both picture reels in one continuous studio performance.
 import { writeFileSync } from 'node:fs';
+import { orchestra } from './orchestra.mjs';
 
 const hz = 48000, originalDuration = 11.5, extension = 6, seconds = originalDuration + extension;
 const frames = hz * originalDuration;
@@ -543,9 +546,10 @@ function masterScore(count,inserted) {
         for (let i = 0; i < count; ++i) {
             const t = i/hz;
             const pulse = duck[i];
-            const rhythm = drums[ch][i]*1.11 + bass[ch][i]*pulse*1.04;
-            const theme = chords[ch][i]*(.37+.63*pulse) + lead[ch][i]*(.78+.22*pulse)
-                + air[ch][i] + room[ch][i]*.53;
+            const collision = inserted ? gate(t-4.994,.68,.03,.26) : 0;
+            const rhythm = drums[ch][i]*(.36+.7*collision) + bass[ch][i]*pulse*.49;
+            const theme = chords[ch][i]*(.09+.13*pulse) + lead[ch][i]*(.08+.04*pulse)
+                + air[ch][i]*(.59+.42*collision) + room[ch][i]*.18;
             const dry = rhythm + theme*(1-.23*passLevel[i]) + engines[ch][i]*(.74+.26*pulse);
             const opening = inserted ? 1 : ease(t/livery);
             filtered += (.093+.907*opening**2)*(dry-filtered);
@@ -554,7 +558,7 @@ function masterScore(count,inserted) {
             mix[2*i+ch] = (filtered-dc) * (.73+.27*opening) * breath * (inserted ? gate(t,extension,.001,.018) : ease((originalDuration-t)/.67));
         }
     }
-    const gain = (inserted ? .25 : .224)/rms(mix);
+    const gain = (inserted ? .136 : .111)/rms(mix);
     let peak = 0;
     for (let i = 0; i < mix.length; ++i) {
         mix[i] = tanh(mix[i]*gain);
@@ -580,6 +584,29 @@ const mix = new Float64Array(2*hz*seconds);
 mix.set(original.subarray(0,cut));
 mix.set(middle,cut);
 mix.set(original.subarray(cut),cut+middle.length);
+const strings = orchestra(seconds);
+const orchestralGain = .19/rms(strings);
+// The logo's resolved chord crosses the first half-second of the film.
+// The orchestra steps back
+// for fly-bys but retains its hall tail through the mid-film picture edit.
+for (let channel=0; channel<2; ++channel) {
+    let dc=0, smooth=0;
+    const balance=channel ? .96 : 1.04; // compensate for the low strings on the right
+    for (let i=channel; i<mix.length; i+=2) {
+        const time = i/(2*hz);
+        const airSpace = 1-.19*gate(time-5.31,2.95,.45,.28)
+            -.4*gate(time-11.78,1.98,.41,.29)-.13*ease((time-16.36)/.12);
+        const dry = strings[i]*orchestralGain*airSpace*balance;
+        dc += .0031*(dry-dc);
+        smooth += .59*(dry-dc-smooth);
+        const build = .44 + .23*ease(time/2.2) + .17*ease((time-2.2)/4.3)
+            + .12*ease((time-6.5)/4.65) + .11*ease((time-12.72)/1.67);
+        // Leave the downbeat at the reveal intact, then make room for the
+        // player's actual arrangement as the strings decay over the menu.
+        const handoff = 1 - .65*ease((time-16.56)/.89);
+        mix[i] = .89*tanh(1.13*build*(smooth+mix[i]))*handoff*gate(time,seconds,.43,.34);
+    }
+}
 const peak = mix.reduce((p,x) => max(p,Math.abs(x)),0);
 const wav = Buffer.alloc(44+mix.length*2);
 wav.write('RIFF',0);
@@ -596,5 +623,6 @@ wav.write('data',36);
 wav.writeUInt32LE(mix.length*2,40);
 for (let i = 0; i < mix.length; ++i)
     wav.writeInt16LE(Math.round(32767*mix[i]),44+2*i);
-writeFileSync(new URL('../Assets/Intro.wav',import.meta.url),wav);
+const path = process.argv.includes('--preview') ? '../.tools/orchestra/preview.wav' : '../Assets/Intro.wav';
+writeFileSync(new URL(path,import.meta.url),wav);
 console.log(`Intro.wav  ${seconds}s  peak ${db(peak)} dBFS  RMS ${db(rms(mix))} dBFS`);

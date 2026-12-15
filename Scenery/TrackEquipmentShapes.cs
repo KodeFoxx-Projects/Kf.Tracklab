@@ -55,6 +55,7 @@ public partial class Trackside
     private sealed class SignMesh
     {
         private readonly ImmediateMesh _mesh = new();
+        public bool Reverse;
         public SignMesh(Material material) => _mesh.SurfaceBegin(Mesh.PrimitiveType.Triangles,material);
         public Mesh Finish() { _mesh.SurfaceEnd(); return _mesh; }
 
@@ -63,6 +64,7 @@ public partial class Trackside
             _mesh.SurfaceSetColor(new Color((tint<<8)|255u));
             void Vertex(Vector3 p,float x,float y)
             {
+                if(Reverse) p=new Vector3(-p.X,p.Y,-p.Z);
                 _mesh.SurfaceSetUV(new Vector2(2*kind+x,y));
                 _mesh.SurfaceAddVertex(p);
             }
@@ -85,6 +87,27 @@ public partial class Trackside
                 Quad(new(side,c,e),new(side,c,f),new(side,d,f),new(side,d,e),0x63717b);
             foreach (float level in new[]{c,d})
                 Quad(new(a,level,e),new(b,level,e),new(b,level,f),new(a,level,f),0x889399);
+        }
+
+        public void Cone()
+        {
+            Box(0,-.331f,0,.49f,.068f,.49f,0x151b21);
+            Vector3 Ring(int k,float y)
+            {
+                var (s,c)=MathF.SinCos(k*MathF.Tau/12);
+                float radius=.198f-(y+.30f)*.24f;
+                return new Vector3(c*radius,y,s*radius);
+            }
+            void Band(float bottom,float top,uint tint)
+            {
+                for(int k=0;k<12;k++)
+                    Quad(Ring(k,bottom),Ring(k+1,bottom),Ring(k+1,top),Ring(k,top),tint);
+            }
+            Band(-.30f,-.08f,0xff5609);
+            Band(-.08f,.062f,0xfff9df);
+            Band(.062f,.164f,0xf84a09);
+            Band(.164f,.263f,0xfff9df);
+            Band(.263f,.365f,0xff5d0c);
         }
 
         // Build heavy, condensed numerals directly as geometry so there is no
@@ -110,6 +133,14 @@ public partial class Trackside
                 Face(x,-.436f,.112f,.52f,.14f,black);
                 Quad(P(-.24f,.37f),P(-.035f,.535f),P(.025f,.36f),P(-.24f,.19f),black);
             }
+            else if (digit==5)
+            {
+                Face(x,.493f,.112f,.60f,.16f,black);
+                Face(x-.213f,.265f,.112f,.18f,.49f,black);
+                Face(x,.035f,.112f,.60f,.155f,black);
+                Face(x+.214f,-.193f,.112f,.185f,.51f,black);
+                Face(x,-.423f,.112f,.60f,.16f,black);
+            }
             else
             {
                 Face(x,.493f,.112f,.59f,.16f,black);
@@ -126,21 +157,26 @@ public partial class Trackside
         }
     }
 
-    private Mesh BoardPiece(int number)
+    private Mesh BoardPiece(int number,bool first)
     {
         var m = new SignMesh(_signPaint);
-        bool first=number!=0;
-        float width=first?.96f:1.76f;
-        float post=first?0:.4f;
-        m.Box(post,-.82f,-.065f,.105f,.98f,.078f,0x939fa1);
-        m.Box(post,-1.16f,-.065f,.19f,.20f,.14f,0x334149);
-        m.Box(0,0,0,width,1.38f,.17f,0x26343e);
-        m.Face(first?.03f:-.03f,0,.098f,width-.06f,1.26f,0xfffdf1);
-        m.Face(first?.03f:-.03f,-.574f,.105f,width-.06f,.085f,0xf33b28);
-        m.Box(0,.27f,-.11f,width,.09f,.055f,0x98a6aa);
-        m.Box(0,-.27f,-.11f,width,.09f,.055f,0x98a6aa);
-        if(first) m.Digit(.053f,number);
-        else { m.Digit(-.48f,0); m.Digit(.347f,0); }
+        bool fifty=number==0;
+        float width=fifty?1.36f:first?.96f:1.76f;
+        m.Box(fifty||first?0:.4f,-.97f,0,.12f,.84f,.13f,0xe6e5d9);
+        m.Box(0,0,0,width,1.46f,.17f,0x1e272e);
+        // The rear gets its own correctly ordered print. A trackside TV
+        // camera may face the car and see only this side of the panel.
+        for(int face=0;face<2;face++)
+        {
+            bool back=m.Reverse=face==1;
+            float edge=first!=back?.03f:-.03f;
+            m.Face(edge,0,.098f,width-.06f,1.34f,0xfffdf1);
+            m.Face(edge,-.601f,.105f,width-.06f,.111f,0xea281b);
+            if(fifty) m.Digit(2*edge,first!=back?5:0);
+            else if(first) m.Digit(back?-.053f:.053f,back?0:number);
+            else if(back) { m.Digit(-.347f,number); m.Digit(.48f,0); }
+            else { m.Digit(-.48f,0); m.Digit(.347f,0); }
+        }
         return m.Finish();
     }
 
@@ -183,6 +219,7 @@ public partial class Trackside
         m.Box(0,2.79f,0,1.97f,1.36f,.25f,0x121e22);
         m.Box(0,3.47f,.12f,2.06f,.075f,.46f,0x26373e);
         FlagFace(m,0);
+        MarshalFigure(m);
         return m.Finish();
     }
 }

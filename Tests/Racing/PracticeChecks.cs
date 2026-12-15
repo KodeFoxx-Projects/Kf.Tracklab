@@ -1,0 +1,136 @@
+using TrackLab;
+
+static class PracticeChecks
+{
+    const float Step = 1f / 120;
+
+    static void Check(bool success, string scenario)
+    {
+        if (!success) throw new Exception($"Practice: {scenario}");
+    }
+
+    static void Complete(CornerPractice drill, LineChoice choice)
+    {
+        drill.Retry(choice, false);
+        for (int tick = 0; tick < 120 * 121 && !drill.Finished; tick++) drill.Step(Step, 0, 0, 0);
+        Check(drill.Finished && drill.Valid && !drill.Running && drill.Time > drill.ApexTime &&
+            drill.ApexTime > 0 && drill.ExitSpeed >= drill.MinSpeed && drill.MinSpeed > 0 &&
+            drill.Race.Lap == 0 && drill.Race.BestLap == 0 && drill.Race.Learned == 0 &&
+            drill.Race.SplitCount == 0, $"knot {drill.Knot} {choice} finish without lap records or pace learning");
+    }
+
+    public static void Matrix()
+    {
+        foreach (var track in Examples.All())
+        {
+            var layout = Geometry.Build(track);
+            var line = new RaceLine(track, layout);
+            int count = 0;
+            for (int i = 0; i < track.Points.Count; i++)
+            {
+                if (!CornerPractice.CanStart(layout, i)) continue;
+                foreach (var car in Enum.GetValues<CarClass>())
+                {
+                    var d = new CornerPractice(track, layout, line, car, i);
+                    Complete(d, LineChoice.Reference);
+                    ++count;
+                    float speed = d.EntrySpeed;
+                    foreach (var choice in new[] { LineChoice.WideEntry, LineChoice.LateApex, LineChoice.Compromise })
+                    {
+                        Complete(d, choice);
+                        ++count;
+                        Check(d.EntrySpeed == speed, $"{track.Name} {i} {car} {choice} matched approach");
+                    }
+                }
+            }
+            Console.WriteLine($"{track.Name}: {count} completed corner trials on all classes.");
+        }
+    }
+
+    public static void Run()
+    {
+        var track = Examples.All().Single(t => t.Name == "Circuit Zolder");
+        var layout = Geometry.Build(track);
+        var line = new RaceLine(track, layout);
+        var race = new HotLap(track, layout, line, CarClass.Formula, RunPlan.Push);
+        var original = line.Positions.ToArray();
+        // Kleine Chicane. The second apex and following acceleration change the verdict.
+        var drill = new CornerPractice(track, layout, line, CarClass.Formula, 5);
+        Complete(drill, LineChoice.Reference);
+        float entry = drill.EntrySpeed, apex = drill.ApexSpeed, first = drill.ApexTime, exit = drill.ExitSpeed;
+        Complete(drill, LineChoice.Compromise);
+        Check(drill.EntrySpeed == entry && drill.ApexSpeed < apex && drill.ApexTime > first &&
+            drill.ExitSpeed > exit && drill.Delta < -.04f, "slower first turn, quicker by the next braking zone");
+        Check(drill.LearnedLine == LineChoice.Reference, "one improvement is not enough");
+        Complete(drill, LineChoice.Compromise);
+        Check(drill.LearnedLine == LineChoice.Compromise, "repeatably better exit");
+        Console.WriteLine($"Zolder, Kleine Chicane, Formula, apex {apex * 3.6f:F1} → {drill.ApexSpeed * 3.6f:F1} km/h, " +
+            $"exit {exit * 3.6f:F1} → {drill.ExitSpeed * 3.6f:F1} km/h, delta {drill.Delta:F3}s.");
+        var copy = new CornerPractice(track, layout, line, CarClass.Formula, 5);
+        copy.LoadEvidence(drill.ExportEvidence());
+        Check(copy.LearnedLine == LineChoice.Compromise && race.UseLine(5, copy.LearnedLine) &&
+            race.PlannedTrajectory().Line.SequenceEqual(drill.Path), "carry the proven line to a normal race");
+        Check(race.UseLine(5, LineChoice.Reference) && !race.UseLine(5, (LineChoice)99) &&
+            !race.PlannedTrajectory().Line.SequenceEqual(drill.Path) && original.SequenceEqual(line.Positions),
+            "revert without changing the layout or the editor line");
+        var loser = new CornerPractice(track, layout, line, CarClass.Formula, 9);
+        loser.LoadEvidence(drill.ExportEvidence());
+        Check(!loser.HasReference, "ignore evidence from another sequence");
+        Complete(loser, LineChoice.Reference);
+        foreach (var choice in new[] { LineChoice.WideEntry, LineChoice.LateApex, LineChoice.Compromise })
+        {
+            Complete(loser, choice);
+            Complete(loser, choice);
+            Check(loser.Delta > 0 && loser.LearnedLine == LineChoice.Reference, "reference wins at Villeneuve");
+        }
+        var records = drill.ExportEvidence();
+        Check(CornerPractice.Winner(5, [records[0], records[1] with { EntrySpeed = entry + 5 }]) == LineChoice.Reference &&
+              CornerPractice.Winner(5, [records[0], records[1] with { BestTime = float.NaN }]) == LineChoice.Reference,
+              "mismatched and non-finite times cannot be learned");
+        drill.Retry(LineChoice.WideEntry, true);
+        Check(drill.Race.AutoDrive && !drill.Running, "AI rolls the car into position");
+        for (int tick = 0; tick < 120 * 15 && !drill.Running; ++tick) drill.Step(Step, 1, 0, 1);
+        Check(drill.Running && !drill.Race.AutoDrive && drill.EntrySpeed == entry, "manual handoff at entry");
+        for (int tick = 0; tick < 120 * 20 && !drill.Finished; ++tick) drill.Step(Step, 1, 1, 0);
+        Check(drill.Finished && !drill.Valid && records.SequenceEqual(drill.ExportEvidence()), "off-track attempt rejected");
+        drill.Retry(LineChoice.Compromise, false);
+        drill.Race.AutoDrive = false;
+        drill.Step(Step, 0, 0, 0);
+        Check(!drill.Valid && drill.Finished && records.SequenceEqual(drill.ExportEvidence()), "interrupted run rejected");
+
+        // Roll through the final and first knots of a short loop. Put the
+        // stripe between the apexes and require an actual wrapped gate crossing.
+        var shortTrack = new Circuit
+        {
+            Closed = true, Width = 12,
+            Points = [new(0, 0, 18), new(130, 0, 22), new(130, 110, 22), new(-70, 110, 22), new(-70, -35, 18)]
+        };
+        var shape = Geometry.Build(shortTrack);
+        var seam = new Layout { Road = shape.Road, Radii = shape.Radii, StartDistance = shape.Length - 12 };
+        var test = new CornerPractice(shortTrack, seam, new RaceLine(shortTrack, seam), CarClass.GT, 4);
+        float begin = test.Race.Progress;
+        Complete(test, LineChoice.Compromise);
+        Check(test.Race.Progress < begin && test.Race.LastLap == 0, "wrapped approach across the lap seam");
+
+        // Confirm that repeated coaching affects only the selected approach.
+        var learner = new HotLap(track, layout, line, CarClass.GT, RunPlan.Push);
+        Check(learner.SetPaceOrder(PaceOrder.Push), "push order");
+        learner.CoachCorner(5);
+        bool active = false;
+        for (int i = 0; i < 120 * 200; ++i)
+        {
+            learner.Step(Step, 0, 0, 0);
+            if (learner.CoachingActive) active = true;
+            else if (active) break;
+        }
+        Check(active && !learner.CoachingActive && learner.Order == PaceOrder.Push, "local coaching preserves pace order");
+        float confidence = learner.Learned;
+        learner.ReportCoaching(5, true);
+        float raised = learner.Learned;
+        learner.ReportCoaching(5, true);
+        Check(raised > confidence && learner.Learned == raised, "credit an improvement only once");
+        learner.CoachCorner(5);
+        learner.ReportCoaching(5, false);
+        Check(learner.CoachedKnot == -1 && learner.Learned < raised, "revert after a regression");
+    }
+}

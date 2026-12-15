@@ -5,7 +5,7 @@ namespace TrackLab;
 public partial class Studio
 {
     bool confirmCrash;
-    bool CanStageCrash => racePaused && !inRecovery && !race.NeedsRecovery && !race.StagingCrash;
+    bool CanStageCrash => practice==null && racePaused && !inRecovery && !race.NeedsRecovery && !race.StagingCrash;
 
     void AskCrash()
     {
@@ -53,6 +53,7 @@ public partial class Studio
 
         // Begin a fresh replay buffer at the new launch point, with no
         // trail of rubber or bodywork connecting it to the previous pose.
+        ResetTelemetryLap();
         ClearRecovery();
         ResetRadio();
         model.Repair();

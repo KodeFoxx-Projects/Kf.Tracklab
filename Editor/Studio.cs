@@ -9,10 +9,10 @@ namespace TrackLab;
 /// <summary>Editor state and edit transactions. Domain and storage use metres independent of screen scale.</summary>
 public partial class Studio : Control
 {
-    enum Mode { Edit, Draw, Pan, Kerbs, Pit }
+    enum Mode { Edit, Draw, Pan, Kerbs, Pit, Chicane }
     enum View { Plan, Orbit, Lap, Race }
-    enum Drag { None, Knot, Pan, Orbit, Width, Radius, Seek, Elevation, Graph, Turntable, PaintHue, PaintTone }
-    enum Dialog { None, Library, Save, Help, Themes, Setup, Graphics, About }
+    enum Drag { None, Knot, Pan, Orbit, Width, Radius, Seek, Elevation, Graph, Turntable, PaintHue, PaintTone, Chicane, Banking }
+    enum Dialog { None, Library, Save, Help, Themes, Setup, Graphics, About, Telemetry, Tyres }
     const float Header = 68, Footer = 38, Dock = 292;
     readonly CircuitWorld world = new();
     readonly Trackside details = new();
@@ -57,7 +57,8 @@ public partial class Studio : Control
         AddChild(camera);
         PrepareTrackLighting();
         var args = OS.GetCmdlineUserArgs();
-        isolated = args.Contains("--smoke") || args.Contains("--gallery");
+        tvTest=args.Contains("--tv-test");
+        isolated = tvTest || args.Contains("--smoke") || args.Contains("--gallery");
         recordIncident=args.Contains("--record-incident");
         recordRace=recordIncident || args.Contains("--record-broadcast");
         bool record=args.Contains("--record-intro") || recordRace;
@@ -68,6 +69,8 @@ public partial class Studio : Control
         store = new ProjectStore(path,playtest);
         garage=new Garage(path);
         Preferences(path);
+        InitTelemetry(path);
+        InitController();
         InitDisplay();
         InitUi();
         InitSession();
@@ -87,14 +90,16 @@ public partial class Studio : Control
         Rebuild();
         playtest?.Write("design", RunContext());
         Fit();
-        Resized += () => { if (IsInsideTree()) { UpdateCamera(); QueueRedraw(); } };
-        if (recordRace) StartRecording();
+        Resized += QueueDisplayResize;
+        if(tvTest) BeginTVTest(args);
+        else if (recordRace) StartRecording();
         else if (isolated) CallDeferred(nameof(Verify));
         else Welcome(true);
     }
 
     public override void _ExitTree()
     {
+        Input.JoyConnectionChanged-=PadConnection;
         try
         {
             if (store == null || track == null) return;
@@ -102,13 +107,16 @@ public partial class Studio : Control
             if (saveDelay >= 0 || draggingChanged || saveFailed) FlushSession();
             if (view==View.Race)
             {
-                WriteRecords();
+                if(practice==null) WriteRecords();
                 playtest?.Write("end", $"Quit session · best {TimeLabel(race.BestLap)} · {DrivingContext()}");
             }
             store.Log("Closed editor");
         }
         finally
         {
+            recordWriter.Finish();
+            EndTelemetry();
+            telemetry?.Dispose();
             diagnostics?.Dispose();
             playtest?.Dispose();
         }
@@ -157,12 +165,14 @@ public partial class Studio : Control
             if(Time.GetTicksMsec()>=quitAt) GetTree().Quit();
             return;
         }
+        if(tvTest) { TickTVTest(); if(closing) return; }
+        FlushDisplayResize();
         PollDesk((float)delta);
         ObserveFrames();
         if(captureLeft>0) TickCapture((float)delta);
         MixAmbience((float)delta);
         if (home) UpdateWelcome((float)delta);
-        if (view==View.Race) TickSession(delta);
+        if (view==View.Race) { TickSession(delta); UpdateWeather((float)delta); }
         if (pendingScene)
         {
             world.Rebuild(track, layout, true);
@@ -197,6 +207,17 @@ public partial class Studio : Control
     void Rebuild(bool fast = false)
     {
         track.PitEnabled=true;
+        // X and Z do not move in a height drag. Reusing the orthographic
+        // surface keeps the full-quality map visible while the profile updates.
+        // Commit and cancel both rebuild terrain, sights and the guide in full.
+        if (fast && Plan && drag is Drag.Graph or Drag.Elevation && !baselineHeightDrag &&
+            Geometry.PreviewHeight(track,layout,knotDistance,selected))
+        {
+            RefreshLine(true);
+            ProfileBounds();
+            QueueRedraw();
+            return;
+        }
         layout = Geometry.Build(track);
         RefreshLine(fast);
         apex = track.Points.Select(k => k.Position).ToArray();
@@ -305,7 +326,10 @@ public partial class Studio : Control
 
     void Open(Dialog panel)
     {
-        if (dialog==Dialog.Setup) { FinishDrag(); mixing=false; }
+        controllerOpen=false;
+        if (dialog==Dialog.Setup) { FinishDrag(); sound.StopVoice(); mixing=false; }
+        revisions=null;
+        importPreview=null;
         copySource = null;
         copyLibraryPage = -1;
         dialog = panel;
@@ -334,6 +358,14 @@ public partial class Studio : Control
     }
     void CancelDialog()
     {
+        if(dialog==Dialog.Tyres) { Open(Dialog.Setup); return; }
+        if (dialog==Dialog.Library && (importPreview!=null || revisions!=null))
+        {
+            if (importPreview!=null) importPreview=null;
+            else revisions=null;
+            QueueRedraw();
+            return;
+        }
         int previous = copyLibraryPage;
         if (previous < 0) { Open(Dialog.None); return; }
         Open(Dialog.Library);

@@ -61,30 +61,64 @@ public static class TrackEquipment
             if (Math.Abs(angle) < .35f || layout.Radii[i] <= 0) continue;
             float entry = road[j].Distance - .5f * Math.Abs(angle) * layout.Radii[i];
             var turn = At(road, entry);
+            // A continuous bank across consecutive same-direction arcs
+            // (the two halves of an oval) has no second braking approach.
+            if (Math.Abs(turn.Banking)>.5f) continue;
             int side = -Math.Sign(angle);
             bool pitStraight = layout.Pit.Length > 1 && V.Dot(layout.Pit[0].Tangent, forward) > .9999f &&
                 Math.Abs(V.Dot(layout.Pit[0].Position - turn.Position,right)) < .1f &&
                 V.Dot(turn.Position - layout.Pit[^1].Position,forward) is >= 0 and < 500;
             if (pitStraight) side = -layout.PitSide;
-            for (int metres = 300; metres >= 100; metres -= 100)
+            bool generalBend = layout.Radii[i] > 170 && Math.Abs(angle)<.8f;
+            // Count back from turn-in along the fitted road, including kinks,
+            // while stopping before the previous corner's braking zone.
+            ReadOnlySpan<int> sequence = [300,200,100,50];
+            foreach (int metres in sequence)
             {
-                // Require a straight approach with 36 m to spare behind the sign.
-                // Testing arc length against the chord also handles a split straight
-                // across knot zero and does not rely on the number of samples.
-                float span = metres + 36;
-                if (span >= layout.Length) continue;
-                var start = At(road, entry - span);
-                if (V.DistanceSquared(start.Position, turn.Position - forward*span) > .05f ||
-                    V.Dot(start.Tangent, forward) < .9999f) continue;
+                if (metres+32 >= layout.Length || generalBend && metres>100) continue;
                 var sample = At(road, entry - metres);
-                if (sample.LeftKerb || sample.RightKerb || Math.Abs(sample.Grade) > .25f) continue;
-                V position = sample.Position + right * (side * (half + Verge));
-                if (V.DistanceSquared(gantry.Position, sample.Position) < 64 ||
-                    Nearby(layout.Pit, position, 9) || Nearby(road, position, half + 3.9f)) continue;
-                result.Add(new DistanceBoard(position, forward, side, metres, sample.Distance, i));
+                if (Math.Abs(sample.Grade) > .25f || !Approach(road,entry,metres,sample) ||
+                    V.DistanceSquared(gantry.Position,sample.Position)<100) continue;
+                V normal=new(-sample.Tangent.Y,sample.Tangent.X);
+                for(int attempt=0;attempt<(pitStraight?1:2);attempt++)
+                {
+                    int facing=attempt==0?side:-side;
+                    V position=sample.Position+normal*(facing*(half+Verge));
+                    if (Nearby(layout.Pit,position,9) || Nearby(road,position,half+3.9f)) continue;
+                    bool crowded=false;
+                    foreach(var existing in result)
+                        if(V.DistanceSquared(existing.Position,position)<22*22) { crowded=true; break; }
+                    if (crowded) break;
+                    result.Add(new DistanceBoard(position,sample.Tangent,facing,metres,sample.Distance,i));
+                    break;
+                }
             }
         }
         return result.ToArray();
+    }
+
+    static bool Approach(Sample[] road,float entry,int metres,Sample board)
+    {
+        // Absolute heading change catches a chicane even if its exit is
+        // parallel to its entry. Never count down through a previous bend.
+        var previous=At(road,entry);
+        float heading=0;
+        for(int d=5;d<=metres+30;d+=5)
+        {
+            var s=At(road,entry-d);
+            heading+=V.Distance(previous.Tangent,s.Tangent);
+            if(heading>.41f) return false;
+            previous=s;
+        }
+        // Reject blind crests. This conservative sightline uses a low
+        // cockpit eye and the centre of the printed number.
+        var eye=At(road,board.Distance-32);
+        for(int d=4;d<32;d+=4)
+        {
+            var crest=At(road,eye.Distance+d);
+            if(crest.Height>float.Lerp(eye.Height+.91f,board.Height+.9f,d/32f)-.15f) return false;
+        }
+        return true;
     }
 
     private static bool Nearby(Sample[] samples, V p, float clearance)
@@ -120,6 +154,7 @@ public static class TrackEquipment
         var b = road[hi];
         float t = (d - a.Distance) / Math.Max(.001f, b.Distance - a.Distance);
         return a with { Position = V.Lerp(a.Position,b.Position,t), Tangent = V.Normalize(V.Lerp(a.Tangent,b.Tangent,t)),
-            Height = float.Lerp(a.Height,b.Height,t), Grade = float.Lerp(a.Grade,b.Grade,t), Distance = d };
+            Height = float.Lerp(a.Height,b.Height,t), Grade = float.Lerp(a.Grade,b.Grade,t),
+            Banking = float.Lerp(a.Banking,b.Banking,t), Distance = d };
     }
 }

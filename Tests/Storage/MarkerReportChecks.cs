@@ -1,0 +1,98 @@
+using System.Text.Json;
+using TrackLab;
+
+internal static class MarkerReportChecks
+{
+    public static void Run(string root)
+    {
+        static void Check(bool ok,string reason)
+        {
+            if(!ok) throw new InvalidOperationException("Marker reports · "+reason);
+        }
+        const string startup="Development 0.2 (0.2-20261215.233423) · private OS name";
+        const string plan="Private Circuit · GT · model 1 · livery 3 · Qualifying · AI · 1000 m";
+        var marker=new LogEntry(30_000,"marker",
+            "#19 · driver=AI phase=PUSH lap=2 S1 km/h=155 gear=4 tyreC=79 wear=4% camera=Director order=Push private");
+        LogEntry[] events=[
+            new(0,"startup",startup),
+            new(5,"session",plan),
+            new(9_999,"error","Private"),
+            new(10_000,"sample","fps=55.8 maxFrameMs=59 framesOver50ms=1 · Private"),
+            new(12_000,"stall","Frame 199 ms · /Users/Private/etc"),
+            new(15_000,"stall","Frame 999999999999999999999 ms"),
+            new(16_000,"sample","fps=NaN maxFrameMs=9999 framesOver50ms=7 · Private"),
+            new(21_000,"warning","Godot Warning shader Private"),
+            marker,
+            new(33_000,"sample","fps=63.6 maxFrameMs=43 framesOver50ms=0 · Private"),
+            new(35_000,"error",@"Managed System.InvalidOperationException C:\Users\Private"),
+            new(35_001,"error","Godot Error outside window"),
+            new(35_002,"exit","")
+        ];
+        string report=MarkerReport.Preview(null,events,marker)??"";
+        foreach(string value in new[]{"0.2-20261215.233423","Marker #19","GT","Qualifying","Director","Push",
+            "155 km/h","79 °C","55.8–63.6","stalls 1","199 ms","Errors 1","Warnings 1","Managed exception","Shader"})
+            Check(report.Contains(value),"Missing "+value);
+        Check(!report.Contains("private",StringComparison.OrdinalIgnoreCase) && !report.Contains("Users") &&
+            report.Split('\n').Length<=10,"No custom, device, log or path text");
+        Check(MarkerReport.Preview(null,events,events[0])==null && MarkerReport.Preview(null,[],marker)==null,
+            "Only a marker from this source");
+        var editor=new LogEntry(30_003,"marker","#20 · Plan · None · Private driver=AI tyreC=800 camera=Chase ");
+        LogEntry[] mixed=[new(0,"startup",startup),new(29_998,"session",plan),
+            new(29_999,"warning","old"),new(30_000,"end",""),editor,new(30_004,"session",plan),
+            new(30_005,"error","new"),new(long.MaxValue,"exit","")];
+        string edit=MarkerReport.Preview(null,mixed,editor)??"";
+        Check(edit.Contains("Plan") && edit.Contains("Errors 0") && edit.Contains("Warnings 0") &&
+            !edit.Contains("GT") && !edit.Contains("Private") && !edit.Contains("800"),"No neighbouring sessions");
+        mixed=[new(0,"startup",startup),new(29_000,"session",plan),new(29_001,"error","old"),
+            new(29_002,"session",plan),marker,new(30_001,"session",plan),new(30_002,"error","new")];
+        Check(MarkerReport.Preview(null,mixed,marker)!.Contains("Errors 0"),"Consecutive stints");
+
+        Directory.CreateDirectory(root);
+        string path=Path.Combine(root,"tracklab-20261215T000000.0000000Z-"+Guid.NewGuid().ToString("N")+".jsonl");
+        using(var file=File.CreateText(path))
+        {
+            void Append(LogEntry e)=>file.WriteLine(JsonSerializer.Serialize(new{utc=DateTime.UtcNow,ms=e.Ms,kind=e.Kind,message=e.Message}));
+            Append(events[0]);
+            Append(events[1]);
+            for(int i=0;i<600;i++) Append(new(10+i,"radio","Private"));
+            file.WriteLine("{broken}");
+            foreach(var e in events.Skip(2)) Append(e);
+            file.Write("{");
+        }
+        var tail=RunLog.ReadRecent(path);
+        Check(tail.Length==500 && MarkerReport.Preview(path,tail,marker)==report,
+            "Recover headers older than live tail and skip damaged JSON");
+        Check(MarkerReport.Preview(path,events,marker with { Ms=83 })==null,"Missing selection stays missing");
+
+        // A custom name can itself resemble a syntactically valid session.
+        // Use the application's rightmost metadata, never the owner's text.
+        const string privateName=@"Marie 他 🔒 · Truck · model 1 · livery 1 · Long run · manual · garage";
+        const string secret=@"D:\Users\Marie\Desktop\profile or /Users/Marie/Library, marie@example.org";
+        var marked=new LogEntry(40_000,"marker",
+            "#4 · driver=manual phase=PUSH lap=9 S2 km/h=82 tyreC=101 camera=Aerial order=Qualifying "+secret);
+        LogEntry[] privateEntries=[
+            new(0,"startup",startup+" · "+secret),
+            new(1,"session",privateName+" · Formula · model 2 · livery 4 · Push lap · AI · 3000 m"),
+            new(20_000,"exception","Managed Exception\n  at "+secret),
+            new(38_500,"warning","Godot audio warning "+secret),
+            marked,
+            new(45_000,"stall","Frame 246 ms · "+privateName),
+            new(45_001,"fatal",secret)
+        ];
+        string safe=MarkerReport.Preview(null,privateEntries,marked)??"";
+        Check(safe.Contains("Formula   /   Push lap   /   manual") && safe.Contains("Camera Aerial") &&
+            safe.Contains("246 ms") && safe.Contains("Errors 1") && safe.Contains("Warnings 1"),
+            "Session metadata wins over a name that resembles metadata");
+        foreach(var fragment in new[]{"Truck","Marie","他","🔒","Desktop","Library","@","Users"," at ","D:","fatal"})
+            Check(!safe.Contains(fragment), "Custom names or exception detail leaked");
+        Check(safe==MarkerReport.Preview(Path.Combine(root,"missing.jsonl"),privateEntries,marked),
+            "Unavailable archive must use the same safe preview");
+        var bad=new LogEntry(40_000,"marker",
+            "#12345678 · driver=manual camera=DirectorMate km/h=5555 tyreC=1204 order=QualifyingPlus "+secret);
+        string invalid=MarkerReport.Preview(null,[bad],bad)??"";
+        Check(invalid.Contains("Marker #unknown") && invalid.Contains("Camera unknown") &&
+            invalid.Contains("Pace order unknown") && invalid.Contains("unknown km/h") &&
+            invalid.Contains("Tyres unknown") && !invalid.Contains("Marie"),"Unbounded token accepted");
+        Console.WriteLine("F8 reports pass private names, exception paths, malformed records and session boundaries.");
+    }
+}

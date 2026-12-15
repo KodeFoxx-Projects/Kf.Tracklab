@@ -1,7 +1,7 @@
-// KodeFoxx ident. Rebuild with node tools/studio-sound.mjs. Original synthesis.
+// KodeFoxx ident. Instrumental stem used by tools/radio/ident.py. Original synthesis.
 import { writeFileSync } from 'node:fs';
 
-const rate = 48000, frames = 2.4 * rate;
+const rate = 48000, frames = 2.95 * rate;
 const { sin, exp, sqrt, min, max, PI } = Math;
 const mix = new Float64Array(frames * 2);
 const smooth = x => (x = max(0, min(1, x)), x*x*(3-2*x));
@@ -18,24 +18,24 @@ function voice(note, at, end, attack, release, pan, gain, timbre) {
 
 // A major opening, then a falling bass resolves the shared A, C# and E into F#m7.
 const velvet = (t,p) => sin(p)+.21*sin(2*p+.4)+.085*sin(3*p+.23*sin(4*t));
-voice(45,0,1.14,.33,.41,0,.32,velvet);
-voice(42,.79,2.4,.24,.99,0,.46,velvet);
+voice(45,0,1.52,.41,.61,0,.18,velvet);
+voice(42,1.13,2.95,1.18,.59,0,.49,velvet);
 for (const [note,pan] of [[57,-.39],[61,.44],[64,-.22]]) {
-    voice(note,.02,2.38,.47,1.12,pan,.145,velvet);
-    voice(note-.044,.09,2.4,.51,1.1,-pan,.087,velvet);
+    voice(note,.02,2.89,1.98,.65,pan,.145,velvet);
+    voice(note-.044,.09,2.95,2.13,.68,-pan,.087,velvet);
 }
 // A stereo swell of softly detuned harmonics with no broadband noise.
 for (const side of [-1,1])
     for (const note of [69,76,85,88])
-        voice(note+side*.083,0,1.62,.83,.79,side*.84,.034,
+        voice(note+side*.083,1.04,2.95,1.34,.57,side*.84,.053,
             (t,p) => sin(p+.7*sin(4.5*t+note)));
 
 // Two rounded, felt-like attacks, C#5 to F#5. The harmonics decay first.
 const felt = (t,p) => .87*exp(-2.7*t)*sin(p+.28*exp(-9*t)*sin(2*p))
     +.31*exp(-6*t)*sin(2*p)+.13*exp(-10*t)*sin(3*p);
-for (const [note,at,pan] of [[73,.29,-.23],[78,.91,.23]]) {
-    voice(note,at,2.38,.042,.51,pan,.42,felt);
-    voice(note-12,at+.008,2.39,.071,.66,-pan,.26,felt);
+for (const [note,at,pan] of [[73,.14,-.23],[78,1.44,.23]]) {
+    voice(note,at,2.38,.042,.51,pan,.24,felt);
+    voice(note-12,at+.008,2.39,.071,.66,-pan,.17,felt);
     voice(note,at+.147,2.4,.104,.64,-pan*3,.091,felt);
 }
 
@@ -55,4 +55,4 @@ wav.writeUInt16LE(16,34);
 wav.write('data',36);
 wav.writeUInt32LE(mix.length*2,40);
 for (let i=0; i<mix.length; i++) wav.writeInt16LE(Math.round(32767*gain*mix[i]),44+2*i);
-writeFileSync(new URL('../Assets/Studio.wav',import.meta.url),wav);
+writeFileSync(process.argv[2] ?? new URL('../Assets/Studio.wav', import.meta.url),wav);

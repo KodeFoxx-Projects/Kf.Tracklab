@@ -13,6 +13,12 @@ Use one branch per release series, such as `release/0.1`. Build IDs use Brussels
 
 ```bash
 bash tools/preview.sh --headless -- --smoke --tyre-probe
+bash tools/preview.sh --headless -- --smoke --intro-controls-probe
+bash tools/preview.sh --headless -- --smoke --logbook-probe
+bash tools/preview.sh --resolution 1280x800 --audio-driver Dummy -- --smoke --development-probe
+bash tools/preview.sh --resolution 1280x800 --audio-driver Dummy -- --smoke --weather-probe
+bash tools/preview.sh --resolution 1280x800 --audio-driver Dummy -- --smoke --circuit-probe --marshal-reel
+swift -module-cache-path .tools/swift-cache tools/readme-reels.swift --marshals
 bash tools/preview.sh --resolution 1280x800 --audio-driver Dummy -- --gallery --brake-view
 bash tools/capture-intro.sh intro
 bash tools/capture-intro.sh broadcast
@@ -39,7 +45,7 @@ This changes display mode in a temporary profile, benchmarks the current scene, 
 
 ## Render each track and car class
 
-Run `bash tools/preview.sh --resolution 960x600 --audio-driver Dummy -- --smoke --grid-probe`. This uses a temporary profile, rotating through all nine car models and the three graphics presets. It asks for qualifying on the out lap, checks each first timed lap, tests TV camera framing and saves 18 captures to `Builds/Grid-*.png`. The probe stages six recoveries across Porto Mare and Circuit Zolder. Compare the four replay angles, three truck designs and load clearances in the Lift screenshots. Check the final log for resource warnings as well as the reported lap results. The fixed-clock Spa recording runs for 32 seconds, including four seconds of chase and 28 seconds of TV.
+Run `bash tools/preview.sh --resolution 960x600 --audio-driver Dummy -- --smoke --grid-probe`. This uses a temporary profile, rotating through all nine car models and the three graphics presets. It asks for qualifying on the out lap, checks each first timed lap, tests TV camera framing and saves 24 captures to `Builds/Grid-*.png`. The probe stages six recoveries across Porto Mare and Circuit Zolder. Compare the four replay angles, three truck designs and load clearances in the Lift screenshots. Check the final log for resource warnings as well as the reported lap results. The fixed-clock Spa recording runs for 32 seconds, including four seconds of chase and 28 seconds of TV.
 
 ## Real-time intro check
 
@@ -61,3 +67,11 @@ id=$(node tools/version.mjs check)
 ```
 
 Retain the licences and build manifests inside the archives. Do not describe the build as notarized or publisher-signed.
+
+### Check the exact release candidates
+
+The **C# checks** workflow runs on a release branch push or manual dispatch. The staging job exports both platforms once on a Mac. Three clean runners receive the same artifact by ID. They check both manifests, checksums, packs and runtimes before launching the native build from a new path containing spaces and an accented character. The isolated test saves and reopens a circuit, renders all four radio voices, reads back SQLite telemetry samples and checks for a clean shutdown. Separate jobs return an exported Mac circuit through a Windows import and re-export to another Mac.
+
+Only promote the two versioned ZIPs and checksum file from that successful workflow run. The review artifact expires after 14 days. A failed check blocks promotion. The workflow has read-only repository access and does not publish releases.
+
+To test a local pair, generate the checksum file above. Run `python3 tools/check_archives.py Builds` on macOS and `python tools/check_archives.py Builds` on Windows. The source checkout must match the candidate stamp. Append `--inspect-only` for structural checks without launching. Run `python3 -B tools/check_archives_test.py` to exercise bad manifests, altered bytes, missing packs and incomplete runtimes with small fixtures.

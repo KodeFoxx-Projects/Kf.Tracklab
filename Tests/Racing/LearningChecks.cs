@@ -80,6 +80,7 @@ static class LearningChecks
     {
         HotLap Start() => new(track, layout, line, CarClass.GT, RunPlan.Push);
         var race = Start();
+        Check(race.TyreReadiness == "Preparing tyres", "cold pit exit");
         Check(race.SetPaceOrder(PaceOrder.Qualifying) && race.SetPaceOrder(PaceOrder.Plan) &&
             !race.QualifyingQueued && !race.SetPaceOrder((PaceOrder)99), "cancel order before crossing");
         float minG = 0, maxG = 0, cold = 0, hot = 0;
@@ -92,6 +93,8 @@ static class LearningChecks
             if (race.WarmingTyres)
             {
                 Check(race.Lap == 0 && race.Surface == Surface.Asphalt, "warm only on the out lap on asphalt");
+                Check(race.Brake <= .05f && race.Progress < layout.Length - race.Speed * .4f,
+                    "settle before braking and before the timing line");
                 if (warming++ == 0) cold = race.TyreTemp;
                 hot = race.TyreTemp;
                 minG = Math.Min(minG, race.LateralG);
@@ -113,6 +116,8 @@ static class LearningChecks
                     $"confidence {race.Learned:P1}, pace {race.LearnedPace:P2}, timed {race.LastLap:F2}s.");
         }
         Check(warming > 120 && minG < -.05f && maxG > .05f && hot > cold && !race.WarmingTyres, "working both sides of cold tyres");
+        Check(Math.Abs(race.WeaveSeconds - warming * Step) < .02f && race.PeakWeaveMetres is > 1 and < 2,
+            "record actual lateral displacement and preparation duration");
         Check(race.Lap == 3 && race.LastLap > 0 && race.LastLap < 100, "first timed GT Push lap");
         Console.WriteLine($"Zolder out lap warming {warming*Step:F2}s, {cold:F1} to {hot:F1} C, lateral G {minG:F2} to {maxG:F2}.");
 
@@ -147,5 +152,14 @@ static class LearningChecks
         for (int tick = 0; tick < 120 * 220 && race.Phase != "SERVICE"; ++tick) Tick(race);
         Check(race.Phase == "SERVICE" && race.Order == PaceOrder.Plan && !race.FlyingLap &&
             !race.SetPaceOrder(PaceOrder.Push) && race.ExportLearning().SequenceEqual(knowledge), "service clears orders only");
+        Check(race.WeaveSeconds == 0 && race.PeakWeaveMetres == 0, "clear old preparation on service");
+
+        var flagged = Start();
+        for (int tick = 0; tick < 120 * 150 && !flagged.WarmingTyres; ++tick) Tick(flagged);
+        Check(flagged.WarmingTyres, "weave on a clear straight");
+        flagged.BoardHit();
+        float duration = flagged.WeaveSeconds;
+        for (int tick = 0; tick < 120; ++tick) Tick(flagged);
+        Check(!flagged.WarmingTyres && flagged.WeaveSeconds == duration, "no weaving under caution");
     }
 }

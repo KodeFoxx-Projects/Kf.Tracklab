@@ -14,9 +14,9 @@ internal readonly record struct Vehicle(float Mass, float FuelMass, float Wheelb
 {
     public static Vehicle For(CarClass car) => car switch
     {
-        CarClass.Formula => new(798, 100, 3.45f, 1, 745000, 13500, 96, 17.8f, 23, 8, 1.15f, 1),
+        CarClass.Formula => new(798, 100, 3.45f, 1, 745000, 13500, 96, 17.8f, 36, 8, 1.15f, 1),
         CarClass.Truck => new(5300, 200, 3.7f, 1.2f, 810000, 24000, 46, 9.1f, 0, 10, .775f, 1.16f),
-        _ => new(1320, 85, 2.8f, .98f, 455000, 11100, 80, 14.8f, 4, 6, 1, 1.08f)
+        _ => new(1320, 85, 2.8f, .98f, 455000, 11100, 80, 14.8f, 6, 6, 1, 1.08f)
     };
 
     internal const float Gravity = 9.80665f;
@@ -24,7 +24,8 @@ internal readonly record struct Vehicle(float Mass, float FuelMass, float Wheelb
         Math.Clamp(1 - .0032f * Math.Abs(temperature - 89) - .19f * wear, .58f, 1f);
 
     /// <summary>Can full throttle overcome gravity at the pit box on fresh tyres?</summary>
-    public static bool CanLaunch(Layout layout, CarClass type, RunPlan plan)
+    public static bool CanLaunch(Layout layout, CarClass type, RunPlan plan,
+        TyreCompound? compound = null, float wetness = 0)
     {
         var pit = layout.Pit;
         if (pit.Length < 2 || pit[^1].Distance <= 0) return false;
@@ -36,16 +37,12 @@ internal readonly record struct Vehicle(float Mass, float FuelMass, float Wheelb
 
         // Match ResetCar's fuel and tyre temperature. At rest there is no
         // aerodynamic or rolling drag, and steering uses no lateral grip.
-        float fuel = plan switch
-        {
-            RunPlan.LongRun => 1,
-            RunPlan.Push => .56f,
-            _ => Math.Clamp(.22f + layout.Length * .000013f, .31f, .55f)
-        };
+        float fuel = HotLap.FuelFor(layout, plan);
         var car = For(type);
         float cosine = 1 / MathF.Sqrt(1 + grade * grade);
         float drive = Math.Min(car.DriveForce, car.Power) / (car.Mass + car.FuelMass * fuel);
-        float grip = car.Grip * cosine * TyreFactor(52, 0) * ContactPatch(Surface.Pit).grip;
+        var rubber = TyreSetup.Select(type, compound ?? TyreOptions.Default(type), Math.Clamp(wetness, 0, 1));
+        float grip = car.Grip * cosine * TyreFactor(52 + (89 - rubber.Optimum), 0) * ContactPatch(Surface.Pit).grip * rubber.Grip;
         return Math.Min(drive, grip) > Gravity * grade * cosine;
     }
 
@@ -85,9 +82,24 @@ internal readonly record struct Vehicle(float Mass, float FuelMass, float Wheelb
 public sealed partial class HotLap
 {
     private float _velocity, _reverseHold;
-    private float TyreGrip => Vehicle.TyreFactor(TyreTemp, Wear)
+    private float TyreGrip => TyreGripFactor
         * (1-.025f*Damage) * (HasLostWheel ? .8f : HasTornTyre ? .72f : 1f);
     private const float Gravity = Vehicle.Gravity;
+    private const float DegreesToRadians = MathF.PI / 180;
+
+    // Positive roll lowers the right edge in the forward track direction.
+    // The effect reverses if the driver turns around and vanishes in the pits.
+    public float Banking
+    {
+        get
+        {
+            if (Surface == Surface.Pit || Math.Abs(_road.Offset) > _halfWidth + 2.25f) return 0;
+            var road = _layout.Road;
+            return float.Lerp(road[_road.Index].Banking, road[_road.Index+1].Banking, _road.Fraction);
+        }
+    }
+
+    private float CarRoll => Banking * DegreesToRadians * V.Dot(Forward, _road.Forward);
 
     // Grade is measured along the track. Steering across the slope reduces
     // its longitudinal component, and driving the other way reverses its sign.
@@ -100,7 +112,11 @@ public sealed partial class HotLap
             var samples = pit ? _layout.Pit : _layout.Road;
             float start = samples[contact.Index].Grade;
             float slope = start + (samples[contact.Index + 1].Grade - start) * contact.Fraction;
-            return slope * V.Dot(Forward, contact.Forward);
+            float grade = slope * V.Dot(Forward, contact.Forward);
+            float bank = Banking;
+            if (bank != 0)
+                grade -= MathF.Tan(bank * DegreesToRadians) * V.Dot(Forward, SurfaceMap.Right(contact.Forward));
+            return grade;
         }
     }
 
@@ -126,8 +142,6 @@ public sealed partial class HotLap
         float grade = Grade;
         float cosine = 1 / MathF.Sqrt(1 + grade * grade);
         float gravity = -Gravity * grade * cosine;
-        float normalGrip = _car.GripAt(Speed) - _car.Grip * (1 - cosine);
-        float grip = normalGrip * TyreGrip * .5f * (left + right);
         float mass = _car.Mass + _car.FuelMass * Fuel;
         float drive = Math.Min(_car.DriveForce, _car.Power / Math.Max(Speed, 1)) / mass;
         float drag = _car.Power / (_car.TopSpeed * _car.TopSpeed * _car.TopSpeed) * Speed * Speed / mass
@@ -140,11 +154,31 @@ public sealed partial class HotLap
             drag += rolling * (HasLostWheel ? 4 : 1.05f + Speed * .055f);
             if (!RedStop) steer += rolling * _wheelPull;
         }
+        if (SuspensionWheel >= 0 && !RedStop)
+        {
+            steer += SuspensionPull;
+            drag += .45f * Math.Min(1, Speed / 8);
+        }
         Throttle = Math.Clamp(throttle, 0, 1);
         Brake = Math.Clamp(brake, 0, 1);
         Steering += (Math.Clamp(steer, -1, 1) - Steering) * Math.Min(1f, dt * (AutoDrive ? 25 : 8));
         float curvature = Steering * _car.MaxCurvature(Speed);
         float turn = Speed * Speed * curvature;
+        float normalGrip = _car.GripAt(Speed) - _car.Grip * (1 - cosine);
+        float roll = CarRoll, downhill = 0, roadCos = 1;
+        if (roll != 0)
+        {
+            // Project the requested horizontal acceleration onto the road.
+            // A correctly banked turn adds normal load and lets gravity
+            // supply part of the lateral acceleration. Bound load transfer
+            // so excess steering cannot manufacture limitless traction.
+            var (sin, cos) = MathF.SinCos(roll);
+            roadCos = cos;
+            downhill = Gravity * cosine * sin;
+            normalGrip += _car.Grip * (cosine * (cos - 1) + Math.Clamp(turn * sin / Gravity, -.35f, .35f));
+            turn = turn * cos - downhill;
+        }
+        float grip = normalGrip * TyreGrip * .5f * (left + right);
 
         if (!AutoDrive && !RedStop && Brake > .5f && Throttle == 0 && _velocity < .2f) _reverseHold += dt;
         else _reverseHold = 0;
@@ -170,23 +204,55 @@ public sealed partial class HotLap
 
         float horizontal = _velocity * cosine;
         float yaw = horizontal * curvature * available * dt;
+        // Only a saturated tyre lets the car slide down the bank. Static
+        // friction holds it in place at rest, including on an adverse camber.
+        if (downhill != 0 && available < 1)
+            yaw += horizontal * dt * downhill * (1 - available) / (roadCos * Math.Max(4, Speed * Speed));
         var (s, c) = MathF.SinCos(yaw);
         V forward = Forward * c + SurfaceMap.Right(Forward) * s;
         Position += (horizontal * dt * .5f) * (Forward + forward);
         Forward = V.Normalize(forward);
         float load = Math.Min(1, demand);
-        float heating = Speed * (.014f + load * .058f + Slip * .1f);
-        // Prolonged keyboard lock-ups used to feed heat back into ever lower grip.
-        // Leave the normal operating range alone and increase heat loss during a slide.
-        float excess = Math.Max(0, TyreTemp - 125);
-        float cooling = (TyreTemp - 26f) * (.009f + Speed * .00035f) + excess * (.05f + .001f * Speed);
-        TyreTemp += (heating - cooling) * dt;
-        Wear = Math.Min(1, Wear + dt * Speed * (.000003f + .000009f * load * load + Slip * .00002f));
+        HeatTyres(dt, load, acceleration * available / grip);
+        Wear = Math.Min(1, Wear + _rubber.Wear * dt * Speed * (.000003f + .000009f * load * load + Slip * .00002f));
         Fuel = Math.Max(0, Fuel - dt * (.000012f + Speed * (.0000016f + .0000032f * Throttle)));
 
         float upshift = _car.TopSpeed / (_car.Gears + 1);
         Gear = _velocity < -.1f ? -1 : Math.Clamp((int)(Speed / upshift), 1, _car.Gears);
         Rpm = Math.Clamp(Speed / (upshift * (Math.Abs(Gear) + 1)) + Throttle * .045f, .14f, 1);
+    }
+
+    // The bicycle model represents each axle as a pair. Keep the existing
+    // average for the dashboard, but let each end lose grip independently.
+    private float _frontBias;
+    public float FrontTyreTemp => TyreTemp + _frontBias;
+    public float RearTyreTemp => TyreTemp - _frontBias;
+    internal float ConditionGrip => .5f * (Vehicle.TyreFactor(WindowTemp + _frontBias, Wear) +
+                                          Vehicle.TyreFactor(WindowTemp - _frontBias, Wear));
+    public float TyreGripFactor => _rubber.Grip * ConditionGrip;
+
+    private void HeatTyres(float dt, float load, float longitudinal)
+    {
+        // Slip is also an audio cue which starts before the tyre reaches
+        // its limit. Separate that mild scrub from a sustained locked wheel.
+        float tread = Speed * (.058f * load + Slip * (.04f + .085f * Slip));
+        float heating = _rubber.Heating * (Speed * .014f + tread);
+        // Positive bias works the front tyres harder under braking. Reverse
+        // the sign on traction, leaving lateral work common to both axles.
+        float bias = -longitudinal * (longitudinal < 0 ? .22f : .30f);
+        float Cooling(float temperature)
+        {
+            // Increase heat loss with both airflow and temperature above the
+            // working window. Retain the stronger loss on prolonged slides.
+            float ambient = (temperature - 26) * (.009f + Speed * (.00035f + .00021f * Wetness));
+            temperature += 89 - _rubber.Optimum;
+            float excess = Math.Max(0, temperature - 85);
+            float slide = Math.Max(0, temperature - 125);
+            return ambient + excess * (.015f + Speed * .0007f) + slide * (.035f + Speed * .0003f);
+        }
+        float front = Cooling(FrontTyreTemp), rear = Cooling(RearTyreTemp);
+        TyreTemp += dt * (heating - .5f * (front + rear));
+        _frontBias += dt * (tread * bias - .5f * (front - rear));
     }
 
     private void ResolveImpact(V previous)

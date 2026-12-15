@@ -78,9 +78,12 @@ public partial class Studio
             gain=.13f*(1-Mathf.SmoothStep(25,150,d));
         }
         bool racing=view==View.Race;
-        bool menus=home?opening>=Reveal:!racing && view!=View.Lap;
+        // Start the chosen loop one beat before the title clears. The last
+        // orchestral chord and the default theme share F-sharp minor.
+        float menuIn=home?Mathf.SmoothStep(Reveal-(song==0?60f/96:60f/165),Sting-.21f,opening):0;
+        bool menus=!home && !racing && view!=View.Lap;
         bool garage=home && opening>=Reveal || dialog==Dialog.Setup;
-        float musicLevel=(mixOpen?.147f:menus?home?.147f:.092f:racing && raceMusic?.073f:0)*MusicGain;
+        float musicLevel=(mixOpen?.147f:home?.147f*menuIn:menus?.092f:racing && raceMusic?.073f:0)*MusicGain;
         bool cut=racing && !raceMusic && !mixOpen;
         for(int i=0;i<layers.Length;i++)
         {
@@ -93,7 +96,14 @@ public partial class Studio
         {
             if(player.Stream==null) return;
             if(muted || instant) target=0;
-            if(target>0 && !player.Playing) player.Play();
+            if(target>0 && !player.Playing)
+            {
+                // Stop() retains the last gain. A restarted theme must fade
+                // up from silence even after skipping, lowering the mixer or
+                // backing out of a different song.
+                player.VolumeDb=-80;
+                player.Play();
+            }
             if(!player.Playing) return;
             float next=muted || instant?0:Mathf.Lerp(player.VolumeLinear,target,1-MathF.Exp((mixOpen?-15:-6)*dt));
             if(target==0 && next<.0005f)
@@ -105,8 +115,11 @@ public partial class Studio
         }
         Set(menuTrack,song==0?musicLevel:0,cut);
         Set(fullSong,song==1?musicLevel*1.16f:0,cut);
-        Set(venue,(garage?.068f:gain)*levels[2]);
-        Set(workshop,(garage?.13f:gain*.70f)*levels[2]);
+        // Let the theme settle before the garage tools and pit engines enter.
+        // Both loops still start at the reveal so the mix opens on their beds.
+        float room=home?.025f+.975f*Mathf.SmoothStep(1.05f,4.2f,orbitTime):1;
+        Set(venue,(garage?.068f*room:gain)*levels[2]);
+        Set(workshop,(garage?.13f*room:gain*.70f)*levels[2]);
         if(mixOpen) QueueRedraw();
     }
 

@@ -8,13 +8,14 @@ public partial class RaceCar
 {
     // Each removable part retains its original model-space coordinates. Painted
     // patterns therefore meet at the seams and survive separation unchanged.
-    private sealed class Panel(MeshInstance3D mesh, int side, bool rear)
+    private sealed class Panel(MeshInstance3D mesh, int side, bool rear, int corner=-1)
     {
         public readonly MeshInstance3D Mesh = mesh;
         public readonly Vector3 Centre = mesh.GetAabb().GetCenter();
         public readonly Vector3 Extent = mesh.GetAabb().Size * .5f;
         public readonly int Side = side;
         public readonly bool Rear = rear;
+        public readonly int Corner = corner;
         public bool Detached;
         public float Time;
         public Transform3D Origin;
@@ -22,7 +23,7 @@ public partial class RaceCar
         public Basis Rotation;
     }
 
-    private readonly List<Panel> _parts = new(4);
+    private readonly List<Panel> _parts = new(8);
     public int DetachedPartCount { get; private set; }
 
     private MeshInstance3D Install(Node3D owner, string name, Coachwork data, Material? material=null)
@@ -45,6 +46,22 @@ public partial class RaceCar
         Fit("Rear",data.Rear,rear:true);
         Fit("LeftMirror",data.Mirror(-1),-1);
         Fit("RightMirror",data.Mirror(1),1);
+        for(int i=0;i<4;i++)
+        {
+            var links=data.Linkage(i);
+            int side=(i&1)==0?-1:1;
+            if(links.Empty)
+            {
+                // In the covered cars the control arms sit behind the arch.
+                // Keep both mounts inside the wheel well on the narrower GTs.
+                var hub=_wheelStates[i].Seat;
+                var joint=hub+new Vector3(-side*.108f,-.09f,0);
+                for(int s=-1;s<=1;s+=2)
+                    links.Beam(hub+new Vector3(-side*.52f,-.14f,s*.24f),joint,.036f,Carbon);
+                links.Beam(joint,hub+new Vector3(-side*.32f,.19f,.04f),.042f,Alloy);
+            }
+            _parts.Add(new Panel(Install(this,"Suspension"+i,links),side,i>=2,i));
+        }
         if(data.Windows.Empty) return;
 
         // Glazing is a separate transparent surface. Opaque paint, side mirrors
@@ -71,27 +88,31 @@ public partial class RaceCar
     public void BreakParts(float side,float speed)
     {
         int hit = Math.Abs(side)<.16f ? 0 : Math.Sign(side);
-        var origin = IsInsideTree() ? GlobalTransform : Transform;
-        float energy = Math.Clamp(Math.Abs(speed)/60f,.18f,1.3f);
         foreach (var part in _parts)
         {
-            if(part.Detached || (part.Side!=0 && hit!=0 && part.Side!=hit)) continue;
+            if(part.Corner>=0 || part.Detached || (part.Side!=0 && hit!=0 && part.Side!=hit)) continue;
             // Keep the rear wing on a glancing strike that costs a splitter.
             if(part.Rear && speed<27 && !(_model==CarClass.Formula && _variant==1)) continue;
-            part.Detached=true;
-            DetachedPartCount++;
-            part.Time=0;
-            part.Origin=origin;
-            part.Offset=part.Centre;
-            part.Rotation=Basis.Identity;
-            int sign=part.Side!=0 ? part.Side : (part.Rear ? -1 : 1)*(hit==0?1:hit);
-            float light=part.Side!=0 ? 1.32f : 1;
-            part.Velocity=new Vector3(sign*(1.9f+3.1f*energy)*light,
-                (1.55f+3.36f*energy)*light,-(part.Rear?8:16)*energy);
-            part.Spin=new Vector3(part.Rear?4.71f:-6.13f,sign*4.44f,sign*3.1f)*light;
-            part.Mesh.TopLevel=true;
-            part.Mesh.Transform=origin;
+            Detach(part,hit,speed);
         }
+    }
+
+    private void Detach(Panel part,int hit,float speed)
+    {
+        float energy=Math.Clamp(Math.Abs(speed)/60f,.18f,1.3f);
+        part.Detached=true;
+        DetachedPartCount++;
+        part.Time=0;
+        part.Origin=IsInsideTree() ? part.Mesh.GlobalTransform : Transform*part.Mesh.Transform;
+        part.Offset=part.Centre;
+        part.Rotation=Basis.Identity;
+        int sign=part.Side!=0 ? part.Side : (part.Rear ? -1 : 1)*(hit==0?1:hit);
+        float light=part.Corner>=0 ? .71f : part.Side!=0 ? 1.32f : 1;
+        part.Velocity=new Vector3(sign*(1.9f+3.1f*energy)*light,
+            (1.55f+3.36f*energy)*light,-(part.Rear?8:16)*energy);
+        part.Spin=new Vector3(part.Rear?4.71f:-6.13f,sign*4.44f,sign*3.1f)*light;
+        part.Mesh.TopLevel=true;
+        part.Mesh.Transform=part.Origin;
     }
 
     /// <summary>Advance only while driving. Debris tumbles about its centre in the impact road plane.</summary>
@@ -102,13 +123,8 @@ public partial class RaceCar
         if(DetachedPartCount==0) return;
         foreach(var part in _parts)
         {
-            if(!part.Detached || !part.Mesh.Visible) continue;
+            if(!part.Detached || part.Time>=3.5f || !part.Mesh.Visible) continue;
             part.Time+=delta;
-            if(part.Time>=3.5f)
-            {
-                part.Mesh.Hide();
-                continue;
-            }
             int steps = Math.Max(1,(int)MathF.Ceiling(delta*90));
             float dt = delta/steps;
             for(int i=0;i<steps;i++)
@@ -116,9 +132,16 @@ public partial class RaceCar
                 part.Velocity.Y-=9.81f*dt;
                 part.Offset+=part.Velocity*dt;
                 part.Rotation=Basis.FromEuler(part.Spin*dt)*part.Rotation;
-                // Support the lowest rotated corner on the tarmac as the piece settles.
-                var rot = part.Rotation;
-                float floor = .015f + part.Extent.Dot(new Vector3(rot.X.Y,rot.Y.Y,rot.Z.Y).Abs());
+                // Support the lowest rotated corner on the actual terrain.
+                // Hold settled parts until the track is cleared or repaired.
+                var rot=part.Origin.Basis*part.Rotation;
+                float floor=.015f+part.Extent.Dot(new Vector3(rot.X.Y,rot.Y.Y,rot.Z.Y).Abs());
+                if(DebrisHeight!=null)
+                {
+                    var position=part.Origin*part.Offset;
+                    float difference=DebrisHeight(new(position.X,position.Z))+floor-position.Y;
+                    floor=part.Offset.Y+difference/Math.Max(.25f,part.Origin.Basis.Y.Y);
+                }
                 if(part.Offset.Y>=floor) continue;
                 part.Offset.Y=floor;
                 if(part.Velocity.Y<0)

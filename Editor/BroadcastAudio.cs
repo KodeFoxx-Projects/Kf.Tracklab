@@ -9,6 +9,14 @@ public partial class TrackAudio
     readonly AudioEffectAmplify micLevel=new();
     readonly AudioEffectLowPassFilter airLoss=new() { CutoffHz=19000 };
     readonly AudioEffectPanner stereoMic=new();
+    readonly AudioEffectPanner standStereo=new();
+    readonly AudioEffectAmplify standDuck=new();
+    Vector3 standRight, standAnchor;
+    float onboardCrowd;
+    public float CrowdPan => standStereo.Pan;
+    public float CrowdLevel => crowd.VolumeLinear;
+    internal bool CrowdPaused => crowd.StreamPaused;
+    internal float CrowdDuckDb => standDuck.VolumeDb;
     readonly AudioEffectDelay reflection=new()
     {
         Dry=1, Tap1Active=true, Tap1DelayMs=53, Tap1LevelDb=-80, Tap1Pan=-.62f,
@@ -35,7 +43,7 @@ public partial class TrackAudio
     {
         micBus=AudioServer.GetBusIndex(RaceBus);
         // Keep the existing safety limiter last and leave the user's individual
-        // engine, effects, tyre, and crowd faders upstream of the microphone.
+        // engine, effects and tyre faders upstream of the microphone.
         firstEffect=Math.Max(0,AudioServer.GetBusEffectCount(micBus)-1);
         foreach(var effect in new AudioEffect[]{airLoss,micLevel,stereoMic,reflection,environment})
         {
@@ -71,6 +79,8 @@ public partial class TrackAudio
         pitch=BroadcastPitch=BroadcastGain=1;
         BroadcastPan=BroadcastWet=0;
         relativeVelocity=Vector3.Zero;
+        standStereo.Pan=0;
+        standRight=Vector3.Zero;
         cutPending=true;
         if(micBus<0) return;
         brakeAir.VolumeDb=brakeTone.VolumeDb=-80;
@@ -114,6 +124,8 @@ public partial class TrackAudio
             // A shot change teleports the listener. Treat the first sample as
             // stationary so it cannot produce a spurious supersonic pitch bend.
             relativeVelocity=Vector3.Zero;
+            standRight=camera.GlobalBasis.X;
+            standAnchor=camera.GlobalPosition;
         }
         else relativeVelocity=relativeVelocity.Lerp((motion/dt).LimitLength(112),1-MathF.Exp(-34*dt));
         float radial=relativeVelocity.Dot(line);
@@ -160,6 +172,23 @@ public partial class TrackAudio
         skid.VolumeLinear*=1+.18f*micBlend*contact;
         brakeAir.VolumeLinear*=1+.18f*proximity*micBlend;
         brakeTone.VolumeLinear*=1+.27f*proximity*micBlend;
+    }
+
+    public void FollowStands(Trackside track,Camera3D camera,bool tv,float seconds)
+    {
+        float level=onboardCrowd, direction=0;
+        if(tv)
+        {
+            // Keep the stereo pair on the tripod while the operator pans.
+            // A travelling rig carries its own local right axis.
+            var listener=camera.GlobalPosition;
+            if(listener.DistanceSquaredTo(standAnchor)>1 || standRight==Vector3.Zero)
+                standRight=camera.GlobalBasis.X;
+            (level,direction)=track.StandMix(listener,standRight);
+        }
+        float response=1-MathF.Exp(-13*seconds);
+        standStereo.Pan=Mathf.Lerp(standStereo.Pan,direction,response);
+        crowd.VolumeLinear=Mathf.Lerp(crowd.VolumeLinear,.012f+.128f*level,response);
     }
 
     // Pad friction is an on-car source in every camera. TV adds its pass-by

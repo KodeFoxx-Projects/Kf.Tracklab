@@ -15,7 +15,7 @@ public partial class RaceCar
         public MeshInstance3D? Hub, Shadow;
         public Mesh? Shredded;
         public bool Torn, Detached, Resting;
-        public float Phase, Age, Yaw, Lean, RollSpeed;
+        public float Phase, Age, Yaw, Lean, RollSpeed, Camber;
         public Vector3 Velocity, FloorPoint, Normal;
     }
 
@@ -30,6 +30,7 @@ public partial class RaceCar
     public Func<V,float>? DebrisHeight { get; set; }
     public int DetachedWheelCount { get; private set; }
     public int TornTyreCount { get; private set; }
+    public int DetachedLinkCount { get; private set; }
     public float CrushAmount { get; private set; }
 
     private void InitDamage()
@@ -37,8 +38,30 @@ public partial class RaceCar
         _originalBody=_chassis.Mesh;
         _seatedDriver=_pilot;
         _seatHome=_pilot!.Transform;
-        DetachedWheelCount=TornTyreCount=0;
+        DetachedWheelCount=TornTyreCount=DetachedLinkCount=0;
         CrushAmount=0;
+    }
+
+    /// <summary>A bent arm leaves the wheel attached. A fracture sheds the wishbones.</summary>
+    public void DamageSuspension(int index,bool broken,float speed)
+    {
+        if((uint)index>=_wheelStates.Count || !float.IsFinite(speed)) return;
+        var state=_wheelStates[index];
+        var links=_parts.Find(p=>p.Corner==index);
+        if(links==null || links.Detached) return;
+        int side=Math.Sign(state.Seat.X);
+        if(broken)
+        {
+            Detach(links,side,speed);
+            DetachedLinkCount++;
+        }
+        if(!state.Detached)
+        {
+            state.Camber=side*(broken?.71f:.21f);
+            _wheels[index].Position=state.Seat+new Vector3(side*(broken?.106f:.024f),
+                state.Torn?-.287f*_radius:0,broken?.157f:.026f);
+        }
+        SetStance();
     }
 
     /// <summary>Wheel indices are front left, front right, rear left, rear right. Speed is m/s.</summary>
@@ -60,6 +83,7 @@ public partial class RaceCar
         {
             if(state.Torn) TornTyreCount--;
             state.Detached=true;
+            DamageSuspension(index,true,speed);
             _discs[index].Hide();
             state.Resting=false;
             state.Age=0;
@@ -133,7 +157,8 @@ public partial class RaceCar
     // contact retain their own road height while body, cockpit and hubs lean.
     private void SetStance()
     {
-        float Loss(int i) => _wheelStates[i].Detached?1:_wheelStates[i].Torn?.58f:0;
+        float Loss(int i) => _wheelStates[i].Detached?1:
+            Math.Max(_wheelStates[i].Torn?.58f:0,Math.Abs(_wheelStates[i].Camber));
         float fl=Loss(0),fr=Loss(1),rl=Loss(2),rr=Loss(3);
         float pitch=(rl+rr-fl-fr)*.036f;
         float roll=(fl+rl-fr-rr)*.079f;
@@ -238,7 +263,8 @@ public partial class RaceCar
         for(int i=0;i<_wheelStates.Count;i++)
         {
             var state=_wheelStates[i];
-            if(!state.Detached && !state.Torn) continue;
+            if(!state.Detached && !state.Torn && state.Camber==0) continue;
+            state.Camber=0;
             state.Torn=state.Detached=false;
             state.Hub?.Hide();
             state.Shadow?.Hide();
@@ -251,7 +277,7 @@ public partial class RaceCar
         _chassis.Mesh=_originalBody;
         foreach(var (lens,_) in _lamps) lens.Restore();
         CrushAmount=0;
-        TornTyreCount=DetachedWheelCount=0;
+        TornTyreCount=DetachedWheelCount=DetachedLinkCount=0;
         SetStance();
     }
 }

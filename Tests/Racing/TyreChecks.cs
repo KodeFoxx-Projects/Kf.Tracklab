@@ -75,22 +75,45 @@ static class TyreChecks
         Console.WriteLine("Individual tyre contacts, frame peaks, stationary scrub and cooling passed.");
     }
 
+    // Hold full lock in alternate directions along a skid pad. A clean AI
+    // lap should no longer trigger a warning just to exercise this test.
+    public static HotLap SlidingCar()
+    {
+        var track = new Circuit
+        {
+            Width = 96, Closed = true,
+            Points = [new(0, 0, 150), new(5000, 0, 150), new(5000, 600, 150), new(0, 600, 150)]
+        };
+        var layout = new Layout { Road = Geometry.Build(track).Road, StartDistance = 250 };
+        var race = new HotLap(track, layout, new RaceLine(track, layout), CarClass.Formula, RunPlan.Qualifying)
+            { AutoDrive = false };
+        float steer = 1;
+        for (int i = 0; i < 120 * 35 && race.TyreTemp < 133; ++i)
+        {
+            float ahead = race.Position.Y + race.Forward.Y * race.Speed * .65f;
+            if (Math.Abs(ahead) > 10) steer = -Math.Sign(ahead);
+            bool wasHot = race.ManagingHeat;
+            race.Step(Step, i > 240 ? steer : 0, 1, 0);
+            Check(race.Surface == Surface.Asphalt, $"skid pad, position {race.Position}");
+            if (!wasHot) Check(race.ManagingHeat == (race.TyreTemp >= 125), "heat onset during abuse");
+            else if (!race.ManagingHeat) Check(race.TyreTemp < 120, "release after a slide");
+            if (i == 240) Check(race.RearTyreTemp > race.FrontTyreTemp, "traction works the rear axle");
+        }
+        Check(race.TyreTemp >= 133 && race.TyreReadiness == "Cool down", "sustained slide overheats tyres");
+        return race;
+    }
+
     static void CheckScrubAndCooling()
     {
-        var track = Examples.All()[0];
-        var layout = Geometry.Build(track);
-        var race = new HotLap(track, layout, new RaceLine(track, layout), CarClass.Formula, RunPlan.Qualifying);
-        // Heat tyres through the real driver and physics. Take over and brake to a
-        // standstill on asphalt, where the pit-lane mute cannot hide scrub errors.
-        for (int i = 0; i < 120 * 700 && !race.ManagingHeat; ++i) race.Step(Step, 0, 0, 0);
-        Check(race.TyreTemp >= 125, "reach the extra cooling range");
-        race.AutoDrive = false;
+        var race = SlidingCar();
+        float bias = race.FrontTyreTemp - race.RearTyreTemp;
         race.Step(Step, 0, 0, 1);
         Check(race.Speed > 3 && race.Tyres.Scrub > .8f, "moving lock-up produces scrub");
         for (int i = 0; i < 120 * 10 && race.Speed > 0; ++i) race.Step(Step, 0, 0, 1);
         Check(race.Speed == 0 && race.Surface == Surface.Asphalt && race.Brake == 1 && race.Tyres.Scrub == 0,
             $"hard stop mutes scrub on asphalt ({race.Surface} at {race.Speed:F1} m/s)");
         float hot = race.TyreTemp;
+        Check(race.FrontTyreTemp - race.RearTyreTemp > bias, "braking works the front axle");
         Check(hot > 126 && race.ManagingHeat, $"hot stop ({hot:F1}°C)");
         for (int i = 0; i < 120; ++i) race.Step(Step, 0, 0, .4f);
         float normalLoss = (hot - 26) * .009f;
@@ -99,5 +122,9 @@ static class TyreChecks
         Check(race.Speed == 0 && race.Tyres.Scrub == 0 && race.TyreTemp < 125, "return to normal temperature");
         for (int i = 0; i < 120 * 20 && race.ManagingHeat; ++i) race.Step(Step, 0, 0, .4f);
         Check(!race.ManagingHeat && race.TyreTemp < 120 && race.Brake == .4f, "manual advisory clears with no pedal override");
+        race=SlidingCar();
+        race.ResetCar();
+        Check(!race.ManagingHeat && race.Wear==0 && race.FrontTyreTemp==52 && race.RearTyreTemp==52 &&
+            race.TyreReadiness=="Preparing tyres" && !race.FlyingLap,"hot return clears cooling latch and starts fresh");
     }
 }

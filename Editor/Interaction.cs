@@ -41,7 +41,7 @@ public partial class Studio
     }
     public override void _GuiInput(InputEvent e)
     {
-        if(closing || benchmarking) return;
+        if(closing || benchmarking || tvTest && !tvInteractive) return;
         if (!confirmExit && MixInput(e)) return;
         if (!confirmExit && deskOpen && DeskInput(e)) return;
         if (e is InputEventMouseMotion m)
@@ -71,7 +71,7 @@ public partial class Studio
             return;
         }
         if (drag != Drag.None) return;
-        if (!confirmExit && view==View.Race && !racePaused && controlsTime<=0 && !deskOpen && !inRecovery)
+        if (!confirmExit && view==View.Race && !racePaused && controlsTime<=0 && !deskOpen && !inRecovery && Hit(pointer)==null)
         {
             controlsTime=3.6f;
             return;
@@ -97,6 +97,12 @@ public partial class Studio
         if (view == View.Orbit) { drag = Drag.Orbit; return; }
         int handle = Handle(pointer), sample = PickRoad(pointer);
         int segment = sample >= 0 ? layout.Road[sample].Segment : -1;
+        if (mode == Mode.Chicane)
+        {
+            if (!Chicane.TryStart(track,layout,sample,out chicane,out string reason)) Notify(reason);
+            else { toastTime = 0; BeginDrag(Drag.Chicane); }
+            return;
+        }
         if (mode == Mode.Pit)
         {
             if (segment < 0 || !track.Closed) { Notify("Select a straight on a closed circuit"); return; }
@@ -168,7 +174,7 @@ public partial class Studio
         draggingChanged = false;
         beforeDrag = track.Copy();
         if (kind is Drag.Elevation or Drag.Graph) StartHeightDrag();
-        else if (kind is Drag.Width or Drag.Radius or Drag.Seek) UpdateDrag(false);
+        else if (kind is Drag.Width or Drag.Radius or Drag.Seek or Drag.Banking) UpdateDrag(false);
     }
     Rect2 slider;
     void UpdateDrag(bool shift)
@@ -177,6 +183,7 @@ public partial class Studio
         Vector2 delta = pointer-lastPointer;
         switch (drag)
         {
+            case Drag.Chicane: PreviewChicane(); return;
             case Drag.Turntable:
                 showroomYaw+=delta.X*.011f; showroomPitch=Math.Clamp(showroomPitch+delta.Y*.009f,.06f,1.53f);
                 AimShowroom(); return;
@@ -209,6 +216,11 @@ public partial class Studio
                 if (radius == track.Points[selected].Radius) return;
                 track.Points[selected] = track.Points[selected] with { Radius = radius };
                 break;
+            case Drag.Banking:
+                float roll=MathF.Round((fraction*2-1)*Geometry.MaxBanking*2)*.5f;
+                if(roll==track.Points[selected].Banking) return;
+                track.Points[selected]=track.Points[selected] with { Banking=roll };
+                break;
             case Drag.Seek: lapDistance = fraction * layout.Length; UpdateCamera(); return;
             default: return;
         }
@@ -217,6 +229,7 @@ public partial class Studio
     }
     void FinishDrag(bool cancel = false)
     {
+        if (drag == Drag.Chicane) FinishChicane(cancel);
         if(drag is Drag.PaintHue or Drag.PaintTone) SaveGarage();
         bool heightEdit=drag is Drag.Elevation or Drag.Graph;
         drag = Drag.None;
@@ -239,6 +252,15 @@ public partial class Studio
 
     public override void _Input(InputEvent e)
     {
+        if(tvTest)
+        {
+            if(e is InputEventKey {Keycode:Key.Escape,Pressed:true}) StopTVPass(true);
+            return;
+        }
+        if (!closing && !isolated && e is (InputEventJoypadButton or InputEventJoypadMotion) && HandlePad(e))
+        {
+            GetViewport().SetInputAsHandled(); return;
+        }
         if (closing || e is not InputEventKey k || !k.Pressed || k.Echo) return;
         if (benchmarking)
         {
@@ -258,12 +280,13 @@ public partial class Studio
         if (confirmExit)
         {
             if(k.Keycode==Key.Escape) CancelExit();
-            if(k.Keycode is Key.Enter or Key.KpEnter) BeginShutdown();
+            if(k.Keycode is Key.Enter or Key.KpEnter) { if(returnToStart) CompleteHome(); else BeginShutdown(); }
             GetViewport().SetInputAsHandled(); return;
         }
         if(dialog==Dialog.Graphics || k.Keycode==Key.F10 && !mixOpen && !deskOpen)
         {
-            if(k.Keycode is Key.Escape or Key.F10) GraphicsOptions();
+            if(k.Keycode==Key.Escape && controllerOpen) ControllerOptions();
+            else if(k.Keycode is Key.Escape or Key.F10) GraphicsOptions();
             GetViewport().SetInputAsHandled(); return;
         }
         if (MixKey(k)) { GetViewport().SetInputAsHandled(); return; }
@@ -340,6 +363,7 @@ public partial class Studio
                 case Key.H: SetMode(Mode.Pan); break;
                 case Key.K: SetMode(Mode.Kerbs); break;
                 case Key.P: SetMode(Mode.Pit); break;
+                case Key.C: SetMode(Mode.Chicane); break;
                 case Key.E: ToggleElevation(); break;
                 case Key.Up when profile && Selected: NudgeHeight(1,k.ShiftPressed); break;
                 case Key.Down when profile && Selected: NudgeHeight(-1,k.ShiftPressed); break;

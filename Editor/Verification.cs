@@ -130,6 +130,7 @@ public partial class Studio
             {
                 QueueRedraw();
                 await Frame();
+                if(DisplayServer.GetName()=="headless") return;
                 // FramePostDraw can be suspended indefinitely when a window is covered.
                 RenderingServer.ForceDraw(false);
                 using Image image=GetViewport().GetTexture().GetImage();
@@ -146,6 +147,105 @@ public partial class Studio
             void Click(Vector2 pos,bool twice=false) { Mouse(pos,true,twice); Mouse(pos,false); }
             void Move(Vector2 pos) => _GuiInput(new InputEventMouseMotion { Position=pos });
             await Frame();
+            if(OS.GetCmdlineUserArgs().Contains("--logbook-probe"))
+            {
+                await VerifyLogbook();
+                GD.Print("Logbook probe passed");
+                BeginShutdown();
+                return;
+            }
+            if(OS.GetCmdlineUserArgs().Contains("--navigation-probe"))
+            {
+                await VerifyNavigation(Frame,Capture);
+                return;
+            }
+            if(OS.GetCmdlineUserArgs().Contains("--circuit-probe"))
+            {
+                await VerifyCircuitFeatures(Capture);
+                return;
+            }
+            if(OS.GetCmdlineUserArgs().Contains("--board-probe"))
+            {
+                await VerifyBoards(Capture);
+                GD.Print("Distance board probe passed");
+                BeginShutdown();
+                return;
+            }
+            if(OS.GetCmdlineUserArgs().Contains("--session-probe"))
+            {
+                await VerifySessions(Frame);
+                return;
+            }
+            if(OS.GetCmdlineUserArgs().Contains("--radio-stint-probe"))
+            {
+                await VerifyRadioStints();
+                GD.Print("Radio stint probe passed");
+                BeginShutdown();
+                return;
+            }
+            if(OS.GetCmdlineUserArgs().Contains("--engineer-probe"))
+            {
+                VerifyEngineer();
+                return;
+            }
+            if(OS.GetCmdlineUserArgs().Contains("--development-probe"))
+            {
+                await VerifyDevelopment(Frame,Capture);
+                return;
+            }
+            if(OS.GetCmdlineUserArgs().Contains("--intro-controls-probe"))
+            {
+                await VerifyIntroControls(Frame);
+                GD.Print("Intro controls probe passed");
+                BeginShutdown();
+                return;
+            }
+            if(OS.GetCmdlineUserArgs().Contains("--intro-probe"))
+            {
+                await VerifyLiveIntro(OS.GetCmdlineUserArgs().Contains("--hold-size"));
+                GD.Print("Live intro probe passed");
+                BeginShutdown();
+                return;
+            }
+            if(OS.GetCmdlineUserArgs().Contains("--camera-probe"))
+            {
+                await VerifyCameraGrid(OS.GetCmdlineUserArgs().Contains("--camera-capture") ? Capture : null);
+                GD.Print("Camera grid passed");
+                BeginShutdown();
+                return;
+            }
+            if(OS.GetCmdlineUserArgs().Contains("--weather-probe"))
+            {
+                if(DisplayServer.GetName()=="headless") throw new InvalidOperationException("Weather probe requires a graphical window");
+                await VerifyWeather(Capture);
+                GD.Print("Weather probe passed");
+                BeginShutdown();
+                return;
+            }
+            if(OS.GetCmdlineUserArgs().Contains("--broadcast-probe"))
+            {
+                if(DisplayServer.GetName()=="headless") throw new InvalidOperationException("Broadcast probe requires a graphical window");
+                await VerifyFocus();
+                await VerifyBroadcast(Capture);
+                GD.Print("Broadcast probe passed");
+                BeginShutdown();
+                return;
+            }
+            if (OS.GetCmdlineUserArgs().Contains("--elevation-probe"))
+            {
+                await VerifyElevation(Frame);
+                GD.Print("Elevation probe passed");
+                BeginShutdown();
+                return;
+            }
+            if (OS.GetCmdlineUserArgs().Contains("--design-probe"))
+            {
+                await VerifyDesign(Frame,Capture);
+                GD.Print("TRACKLAB_RUN_LOG="+playtest?.FilePath);
+                GD.Print("Design probe passed");
+                BeginShutdown();
+                return;
+            }
             if (OS.GetCmdlineUserArgs().Contains("--workshop") || OS.GetCmdlineUserArgs().Contains("--garage-reel"))
             {
                 if(DisplayServer.GetName()=="headless") throw new InvalidOperationException("Capture requires a graphical window");
@@ -244,7 +344,7 @@ public partial class Studio
                 await Capture("Designer");
                 await CaptureLineup();
                 Open(Dialog.Library); await Capture("Library");
-                Click((Size-new Vector2(740,662))/2+new Vector2(211,241));
+                Click(targets.Single(t=>t.Hint=="Copy track  ·  "+examples[0].Name).Area.GetCenter());
                 Check(dialog==Dialog.Save && copySource?.Name==examples[0].Name,"example copy");
                 await Capture("Copy"); CancelDialog();
                 Check(dialog==Dialog.Library,"cancel copy returns to library");
@@ -383,7 +483,7 @@ public partial class Studio
             }
             Check(track.Closed && !layout.Intersects && layout.Pit.Length>0,"initial layout");
             Welcome(true);
-            Check(studioLogo.GetWidth()>0 && titleLogo.GetWidth()==124 && Math.Abs(studioChime.Stream.GetLength()-StudioDuration)<.05,"studio assets");
+            Check(studioLogo.GetWidth()>0 && titleLogo.GetWidth()==124 && Math.Abs(studioChime.Stream.GetLength()-StudioDuration-StudioTail)<.05,"studio assets");
             Check((studioAge<StudioDuration ? studioChime.Playing : music.Playing) && music.Stream!=null && Math.Abs(music.Stream.GetLength()-Sting)<.05,"intro and soundtrack");
             Skip();
             Check(!music.Playing && !studioChime.Playing,"skip stops both scores");
@@ -440,14 +540,23 @@ public partial class Studio
             EnterStudio();
             PrepareRace(); await Frame();
             Vector2 origin=(Size-new Vector2(1030,690))/2+new Vector2(30,0);
-            Click(origin+new Vector2(615,39)); await Frame();
-            Check(femaleDriver && inspectDriver && previewCar!.DriverHead.IsFinite(),"driver selection");
-            Click(origin+new Vector2(530,39)); await Frame();
-            Check(!femaleDriver,"switch driver appearance");
-            Click(origin+new Vector2(797,39)); await Frame();
-            Check(!femaleEngineer,"male engineer");
-            Click(origin+new Vector2(885,39)); await Frame();
-            Check(femaleEngineer,"female engineer");
+            foreach(int i in new[]{2,0,3,1})
+            {
+                int engineerBefore=EngineerSpeaker;
+                Click(origin+new Vector2(451+59*i,47)); await Frame();
+                Check(DriverSpeaker==i && EngineerSpeaker==engineerBefore && femaleDriver==(i>=2)
+                    && inspectDriver && previewCar!.DriverHead.IsFinite(),"driver voice "+RadioNames[i]);
+            }
+            foreach(int i in new[]{0,2,1,3})
+            {
+                Click(origin+new Vector2(711+60*i,47)); await Frame();
+                Check(EngineerSpeaker==i && DriverSpeaker==1 && femaleEngineer==(i>=2),"engineer voice "+RadioNames[i]);
+            }
+            using(var voicesSaved=new ConfigFile())
+            {
+                Check(voicesSaved.Load(configPath)==Error.Ok && voicesSaved.GetValue("app","alternate_driver",false).AsBool()
+                    && voicesSaved.GetValue("app","alternate_engineer",false).AsBool(),"persist alternate radio speakers");
+            }
             ToggleMix(); await Frame(); Check(mixOpen,"open mix desk");
             if(OS.GetCmdlineUserArgs().Contains("--gallery")) await Capture("Mix-desk");
             var mixOrigin=(Size-new Vector2(882,548))*.5f;
@@ -484,10 +593,20 @@ public partial class Studio
             StartSession();
             Check(race.AutoDrive && race.Phase=="PIT BOX","automatic pit launch");
             Check(sound.SpeechPlaying,"opening radio playing");
+            int stands=AudioServer.GetBusIndex("TrackLab crowd");
+            Check(stands>=0 && AudioServer.GetBusSend(stands)=="Master","independent stand microphones");
+            AdjustMix(3,.5f);
+            sound.MixVoice(.1f);
+            Check(Math.Abs(AudioServer.GetBusVolumeDb(stands)-Mathf.LinearToDb(.5f))<.01f &&
+                sound.CrowdDuckDb < -5,"crowd fader and radio ducking");
+            AdjustMix(3,1);
             var caption=transmission;
             PauseRace(true); PauseRace(false);
             Check(sound.SpeechPlaying && transmission==caption,"paused call can resume");
-            SoundToggle(); SoundToggle();
+            SoundToggle();
+            Check(sound.CrowdPaused && sound.CrowdDuckDb==0,"muted stands and cleared radio duck");
+            SoundToggle();
+            Check(!sound.CrowdPaused,"stands resume after mute");
             Check(!muted && !sound.SpeechPlaying && transmission==caption,"mute dismisses stale voice only");
             TickSession(.1); RaceInput(new InputEventKey{Keycode=Key.Space});
             Check(!race.AutoDrive,"brake takeover");
@@ -531,21 +650,37 @@ public partial class Studio
                 }
             }
             foreach(bool voice in new[]{true,false})
+            foreach(bool alt in new[]{true,false})
             {
-                using var orders=sound.RenderSpeech("paceplan pacecare pacepush pacequali pacenext understood pushing building",voice);
+                using var orders=sound.RenderSpeech("paceplan pacecare pacepush pacequali pacenext understood pushing building stintlaps 3",voice,alt);
                 Check(orders.GetLength()>5,"spoken order bank");
             }
             _Input(new InputEventKey { Keycode=Key.F8, Pressed=true });
+            Desk(0); await Frame();
+            Click(DeskArea.Position+new Vector2(409,126)); await Frame();
+            Check(logFilter==4 && filtered.Length>0,"F9 marker list");
+            Click(DeskArea.End-new Vector2(200,34));
+            if(pendingReport!=null) await pendingReport;
+            PollDesk(0); await Frame();
+            Check(report!=null && report.Contains(BuildInfo.Id) && report.Contains("Formula") &&
+                report.Contains("Camera Chase") && !copiedReport,"private marker preview");
+            if(OS.GetCmdlineUserArgs().Contains("--gallery")) await Capture("Marker-report");
+            CloseReport(); logFilter=0; Desk(0);
             multiplier=8;
             for (int i=0;i<600 && race.Lap<3;i++) TickSession(.1);
             Check(race.Lap>=3 && race.BestLap>0,"timed lap through the gameplay loop");
             multiplier=1;
             CameraMode(Chase.Director);
             float minPitch=1,maxPitch=1,panLeft=0,panRight=0,wet=0,braking=0;
+            float previousCrowdPan=0;
             for(int i=0;i<600;i++)
             {
                 TickSession(1.0/30);
                 SampleFocusMotion(i);
+                Check(float.IsFinite(sound.CrowdPan) && sound.CrowdLevel>0 &&
+                    (!OnTripod(tvShot) || tvAge<1 || Math.Abs(sound.CrowdPan-previousCrowdPan)<.006f),
+                    "grandstand sound stays with the fixed camera");
+                previousCrowdPan=sound.CrowdPan;
                 Check(camera.GlobalTransform.IsFinite() && float.IsFinite(sound.BroadcastGain),"finite TV camera and microphone");
                 minPitch=Math.Min(minPitch,sound.BroadcastPitch); maxPitch=Math.Max(maxPitch,sound.BroadcastPitch);
                 panLeft=Math.Min(panLeft,sound.BroadcastPan); panRight=Math.Max(panRight,sound.BroadcastPan);
@@ -567,6 +702,7 @@ public partial class Studio
             details.UpdateEquipment(.1f,0,false,"striped");
             details.ResetEquipment();
             Check(!details.BoardDown(0),"board restoration");
+            VerifySuspensionAndCones();
             RecoverCar();
             SwitchDriver();
             for(int i=0;i<400 && race.Damage==0;i++)
@@ -583,10 +719,11 @@ public partial class Studio
             EndSession();
             Check(SpokenTime(78.5681f,true)=="1 18 point 5 6 8" && SpokenTime(65.0042f,true)=="1 0 5 point 0 0 4","spoken lap clocks");
             foreach(bool isFemale in new[]{false,true})
+            foreach(bool alt in new[]{false,true})
             {
-                using var clip=sound.RenderSpeech("lapbest 1 18 point 5 6 8",isFemale);
+                using var clip=sound.RenderSpeech("lapbest 1 18 point 5 6 8",isFemale,alt);
                 Check(clip.GetLength()>2 && clip.Data.Length>64000,"radio samples");
-                if(isFemale && OS.GetCmdlineUserArgs().Contains("--gallery"))
+                if(isFemale && !alt && OS.GetCmdlineUserArgs().Contains("--gallery"))
                     clip.SaveToWav(ProjectSettings.GlobalizePath("res://Builds/TrackLab-Radio.wav"));
             }
             // Drive the same run-off as the demonstration film, from a cold
@@ -620,8 +757,17 @@ public partial class Studio
             while(reel<10.35f) TickSession(.05);
             Check(model.Position.DistanceTo(OnDeck().Origin)<.02f,"loaded chassis remains on bed");
             if(OS.GetCmdlineUserArgs().Contains("--gallery")) await Capture("Tow-pits");
+            while(reel<UnloadCut+.65f) TickSession(.05);
+            Check(model.Position.Y>OnDeck().Origin.Y+.4f,"crane lifts chassis clear of deck at pit bay");
+            if(OS.GetCmdlineUserArgs().Contains("--gallery")) await Capture("Tow-unload");
+            var stoppedCarrier=rig!.Position;
             for(int i=0;i<30 && !backInPit;i++) TickSession(.1);
             Check(backInPit && race.Phase=="PIT BOX","garage prompt");
+            var bay=PitBay.For(layout);
+            Check(World(bay.Position,world.HeightAt(bay.Position)).DistanceTo(model.Position)<.01f &&
+                rig.Position.DistanceTo(stoppedCarrier)>1 && model.Position.DistanceTo(OnDeck().Origin)>3 &&
+                System.Numerics.Vector2.Distance(race.Position,bay.Position)<.01f,
+                "crane unloads chassis into service square and flatbed rolls clear");
             if(OS.GetCmdlineUserArgs().Contains("--gallery")) await Capture("Garage-return");
             recordIncident=false;
             RaceInput(new InputEventKey{Keycode=Key.Enter});
@@ -703,6 +849,17 @@ public partial class Studio
             Delete(selected); Check(track.Points.Count==4,"remove point");
             Open(Dialog.Save); nameBox.Text="Editor test"; Save();
             Check(store.Load("Editor test")?.Points.Count==4 && store.LoadSession()?.Closed==true,"save and reopen");
+            if (OS.GetCmdlineUserArgs().Contains("--archive-probe"))
+            {
+                Check(telemetry is { Available:true },"packaged SQLite provider is unavailable");
+                var sessions=await telemetry!.Runs();
+                Check(sessions.Any(s=>s.Build==BuildInfo.Id),"packaged SQLite run not saved");
+                bool sawData=false;
+                foreach(var run in sessions)
+                    if((await telemetry.Load(run)).Samples.Length>0) { sawData=true; break; }
+                Check(sawData,"packaged SQLite samples not readable");
+                GD.Print("TRACKLAB_PACKAGED_CHECKS=radio-4,sqlite,save-reopen");
+            }
             _Input(new InputEventKey{Pressed=true,CtrlPressed=true,Keycode=Key.D});
             Check(dialog==Dialog.Save && nameBox.Text=="Editor test copy","suggest copy name");
             nameBox.Text="Editor test"; Save();
@@ -760,7 +917,8 @@ public partial class Studio
             Check(Logged("marker","camera=Chase"),"logged F8 marker in driving context");
             Check(Logged("sector","S2") && Logged("tyres","scrub="),"live splits and tyre feedback logged");
             Check(Logged("impact","parts=") && Logged("driver-error","offsetM="),"logged impact and driver corrections");
-            Check(Logged("recovery","Back in garage") && Logged("radio","checkdriver") && Logged("radio","okay"),"recovery radio logged");
+            Check(Logged("recovery","Back in garage") && Logged("radio","impactcheck") && Logged("radio","impactreply") &&
+                Logged("radio","flatbed") && Logged("radio","garagecheck"),"recovery radio logged");
             Check(Logged("radio","· box") && Logged("radio","· copy") && Logged("flag","Green")
                 && Logged("marker","peakG="),"radio, flags and G readings");
             Check(Logged("lap","Lap 2 · valid") && Logged("lap","splits ") && Logged("pit","phase=SERVICE"),

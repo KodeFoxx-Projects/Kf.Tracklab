@@ -10,7 +10,9 @@ public partial class TrackAudio
     const string MotorBus="TrackLab motor", CrowdBus="TrackLab crowd", VoiceBus="TrackLab voice", EffectsBus="TrackLab effects";
     const int RadioRate=16000;
     AudioStreamPlayer voice=null!, diesel=null!;
-    Dictionary<string,ReadOnlyMemory<byte>>? male,female;
+    static readonly string[] RadioBanks=["Engineer","EngineerB","EngineerF","EngineerK"];
+    const string RadioFolder="res://Assets/Radio/";
+    readonly Dictionary<string,ReadOnlyMemory<byte>>?[] speech=new Dictionary<string,ReadOnlyMemory<byte>>?[RadioBanks.Length];
     Dictionary<string,string[]>? dialogue;
     readonly Dictionary<string,int> lastTake = new();
     float duck;
@@ -21,7 +23,13 @@ public partial class TrackAudio
             int bus=AudioServer.BusCount;
             AudioServer.AddBus();
             AudioServer.SetBusName(bus,name);
-            AudioServer.SetBusSend(bus,name==VoiceBus?"Master":RaceBus);
+            // The stands bypass car pan, distance loss, Doppler and reflections.
+            AudioServer.SetBusSend(bus,name is VoiceBus or CrowdBus?"Master":RaceBus);
+            if(name==CrowdBus)
+            {
+                AudioServer.AddBusEffect(bus,standStereo);
+                AudioServer.AddBusEffect(bus,standDuck);
+            }
         }
         foreach(var player in new[]{low,high,exhaust,bark,overrun,shift}) player.Bus=MotorBus;
         impact.Bus=texture.Bus=wind.Bus=EffectsBus;
@@ -57,11 +65,13 @@ public partial class TrackAudio
         duck=Mathf.Lerp(duck,target,1-MathF.Exp(-dt*(target<duck?27:4)));
         if(Math.Abs(duck-target)<.01f) duck=target;
         AudioServer.SetBusVolumeDb(AudioServer.GetBusIndex(RaceBus),duck);
+        standDuck.VolumeDb=duck;
     }
     public void StopVoice()
     {
         voice?.Stop(); comms?.Stop();
         duck=0;
+        standDuck.VolumeDb=0;
         int bus=AudioServer.GetBusIndex(RaceBus);
         if(bus>0) AudioServer.SetBusVolumeDb(bus,0);
     }
@@ -90,39 +100,52 @@ public partial class TrackAudio
 
     void PrepareRadio()
     {
-        if(dialogue!=null) return;
-        const string folder="res://Assets/Radio/";
-        static Dictionary<string,ReadOnlyMemory<byte>> Load(string name)
+        dialogue??=JsonSerializer.Deserialize<Dictionary<string,string[]>>(Godot.FileAccess.GetFileAsString(RadioFolder+"Dialogue.json"))!;
+    }
+
+    public static int VoiceIndex(bool useFemale,bool alternate)=>(useFemale?2:0)+(alternate?1:0);
+
+    // Load both selected speakers before the race. Keep just those two
+    // sets of PCM when the player auditions several voices in the garage.
+    public void PrepareVoices(int driver,int engineer)
+    {
+        for(int i=0;i<speech.Length;i++)
+            if(i!=driver && i!=engineer) speech[i]=null;
+        LoadVoice(driver);
+        LoadVoice(engineer);
+    }
+
+    Dictionary<string,ReadOnlyMemory<byte>> LoadVoice(int speaker)
+    {
+        if(speech[speaker] is {} loaded) return loaded;
+        PrepareRadio();
+        string name=RadioBanks[speaker];
+        var clips=new Dictionary<string,ReadOnlyMemory<byte>>();
+        foreach(string part in new[]{name,name+"Extra",name+"Pit",name+"Coach",name+"Impact",name+"Flags"})
         {
-            var clips=new Dictionary<string,ReadOnlyMemory<byte>>();
-            foreach(string part in new[]{name,name+"Extra"})
+            string path=RadioFolder+part;
+            using var stream=GD.Load<AudioStreamWav>(path+".wav");
+            var index=JsonSerializer.Deserialize<Dictionary<string,int[]>>(Godot.FileAccess.GetFileAsString(path+".json"))!;
+            var pcm=stream.Data;
+            if(stream.Format!=AudioStreamWav.FormatEnum.Format16Bits || stream.MixRate!=RadioRate || stream.Stereo)
+                throw new InvalidOperationException("Radio bank "+part+" needs mono PCM16 at 16 kHz");
+            foreach(var (key,range) in index)
             {
-                string path=folder+part;
-                var stream=GD.Load<AudioStreamWav>(path+".wav");
-                var index=JsonSerializer.Deserialize<Dictionary<string,int[]>>(Godot.FileAccess.GetFileAsString(path+".json"))!;
-                var pcm=stream.Data;
-                if(stream.Format!=AudioStreamWav.FormatEnum.Format16Bits || stream.MixRate!=RadioRate || stream.Stereo)
-                    throw new InvalidOperationException("Radio bank needs mono PCM16 at 16 kHz");
-                foreach(var (key,range) in index)
-                {
-                    if(range is not [>=0,>0] || range[0]>pcm.Length/2-range[1])
-                        throw new InvalidOperationException("Bad radio cue "+key);
-                    clips.Add(key,pcm.AsMemory(range[0]*2,range[1]*2));
-                }
+                if(range is not [>=0,>0] || range[0]>pcm.Length/2-range[1])
+                    throw new InvalidOperationException("Bad radio cue "+key);
+                clips.Add(key,pcm.AsMemory(range[0]*2,range[1]*2));
             }
-            return clips;
         }
-        male=Load("Engineer"); female=Load("EngineerF");
-        dialogue=JsonSerializer.Deserialize<Dictionary<string,string[]>>(Godot.FileAccess.GetFileAsString(folder+"Dialogue.json"))!;
-        foreach(var (cue,takes) in dialogue)
+        foreach(var (cue,takes) in dialogue!)
         {
             if(takes.Length<3) throw new InvalidOperationException("Missing alternate radio takes for "+cue);
             for(int i=0;i<takes.Length;i++)
             {
                 string id=TakeId(cue,i);
-                if(!male.ContainsKey(id) || !female.ContainsKey(id)) throw new InvalidOperationException("Missing radio take "+id);
+                if(!clips.ContainsKey(id)) throw new InvalidOperationException("Missing radio take "+name+" "+id);
             }
         }
+        return speech[speaker]=clips;
     }
 
     static string TakeId(string cue,int index)=>index==0?cue:cue+"_"+(index+1);
@@ -140,10 +163,10 @@ public partial class TrackAudio
     }
 
     // One contiguous PCM buffer keeps number groups sample-accurate even during
-    // frame stalls. Both banks include short handles around every word.
-    public AudioStreamWav RenderSpeech(string keys,bool useFemale)
+    // frame stalls. All banks include short handles around every word.
+    public AudioStreamWav RenderSpeech(string keys,bool useFemale,bool alternate=false)
     {
-        var bank=(useFemale?female:male)!;
+        var bank=LoadVoice(VoiceIndex(useFemale,alternate));
         var tokens=keys.Split(' ',StringSplitOptions.RemoveEmptyEntries);
         // The banks include 40 ms of padding at each end. Tighten the
         // internal pauses of spoken clocks without clipping any consonants.
@@ -185,9 +208,9 @@ public partial class TrackAudio
         }
         return new(){MixRate=RadioRate,Data=pcm,Format=AudioStreamWav.FormatEnum.Format16Bits};
     }
-    public float Transmit(string keys,bool useFemale,bool driver)
+    public float Transmit(string keys,bool useFemale,bool driver,bool alternate=false)
     {
-        voice.Stream=RenderSpeech(keys,useFemale);
+        voice.Stream=RenderSpeech(keys,useFemale,alternate);
         voice.VolumeLinear=.63f;
         Radio(driver);
         voice.Play();

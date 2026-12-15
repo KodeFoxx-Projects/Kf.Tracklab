@@ -17,6 +17,7 @@ public sealed partial class HotLap
     private readonly SurfaceMap _map;
     private readonly float _halfWidth, _boxDistance, _pitEntry, _pitLimit;
     private readonly V _boxPosition, _boxHeading;
+    public PitBay Bay => _map.Bay;
     private readonly float[] _splits = new float[3];
     private Contact _road, _pit;
     private State _state;
@@ -66,6 +67,7 @@ public sealed partial class HotLap
     public bool PitRequested { get; private set; }
     public string Phase => _state switch
     {
+        _ when IsPractice => "PRACTICE",
         State.Box => "PIT BOX",
         _ when RedStop => Speed >= .15f ? "STOPPING" : "STOPPED",
         _ when StagingCrash => "STUNT",
@@ -89,21 +91,23 @@ public sealed partial class HotLap
         _layout = layout;
         _line = line;
         _car = Vehicle.For(car);
+        _class = car;
+        NextCompound = TyreOptions.Default(car);
         _plan = plan;
+        NextFuelPlan = plan;
         _map = new SurfaceMap(track, layout);
         _halfWidth = track.Width * .5f;
         _memory = new Section[Math.Max(1, (int)Math.Ceiling(layout.Length / 24))];
         var pit = layout.Pit;
-        var path = HasPit ? pit : layout.Road;
-        _boxDistance = HasPit ? pit[^1].Distance / 2 : layout.StartDistance;
-        _boxPosition = SurfaceMap.AtDistance(path, _boxDistance);
-        _boxHeading = SurfaceMap.Project(path, _boxPosition).Forward;
+        _boxDistance = HasPit ? Bay.Distance : layout.StartDistance;
+        _boxPosition = HasPit ? Bay.Position : SurfaceMap.AtDistance(layout.Road, _boxDistance);
+        _boxHeading = HasPit ? Bay.Forward : SurfaceMap.Project(layout.Road, _boxPosition).Forward;
         if (HasPit)
         {
             _pitEntry = SurfaceMap.Project(layout.Road, pit[0].Position).Distance;
             // Tight merge ramps on short straights require a slower pit approach.
             float ramp = Math.Min(95, V.Distance(pit[0].Position, pit[^1].Position) / 3.6f);
-            float side = V.Distance(_boxPosition, (pit[0].Position + pit[^1].Position) / 2);
+            float side = V.Distance(SurfaceMap.AtDistance(pit,_boxDistance), (pit[0].Position + pit[^1].Position) / 2);
             _pitLimit = Math.Min(16.5f, ramp * MathF.Sqrt(.64f * _car.Grip / Math.Max(1, 6 * side)));
         }
         ResetCar();
@@ -111,7 +115,7 @@ public sealed partial class HotLap
 
     public void RequestPit()
     {
-        if (HasPit && _state is State.Running or State.Departing)
+        if (!IsPractice && HasPit && _state is State.Running or State.Departing)
         {
             PitRequested = true;
             FinishRequested = false;
@@ -138,6 +142,7 @@ public sealed partial class HotLap
     // Reset this stint only. The session's best lap and driver memory survive a stop.
     public void ResetCar()
     {
+        bool serviced = _state == State.Service;
         _crashTicks=0;
         Position = _boxPosition;
         Forward = _boxHeading;
@@ -158,14 +163,8 @@ public sealed partial class HotLap
         Sector = 1;
         LapValid = true;
         ClearSplits();
-        TyreTemp = 52;
-        Wear = 0;
-        Fuel = _plan switch
-        {
-            RunPlan.LongRun => 1,
-            RunPlan.Push => .56f,
-            _ => Math.Clamp(.22f + _layout.Length * .000013f, .31f, .55f)
-        };
+        FitTyres();
+        Fuel = serviced ? LastService.FuelAfter : FuelFor(_layout,_plan);
         _observing = -1;
     }
 
@@ -186,6 +185,7 @@ public sealed partial class HotLap
         if (_state == State.Service)
         {
             if ((_wait -= dt) > 0) return;
+            ++CompletedStops;
             ResetCar();
             _wait = 0;
         }
@@ -210,7 +210,15 @@ public sealed partial class HotLap
         // correction is not a physical impact-duration or injury model.
         MeasureDynamics(previousVelocity, dt);
         ResolveImpact(previous);
+        CheckKerbLoad(dt);
         CheckFeedback(dt);
+        // A drill has its own entry/exit gates. Keep lap, pit, service and
+        // driver-learning state out of the trial, even across the start line.
+        if (IsPractice)
+        {
+            UpdateSignals(dt);
+            return;
+        }
         if (RedStop)
         {
             // Hold the invalid lap and prevent pit entry or a timing gate from
@@ -265,19 +273,20 @@ public sealed partial class HotLap
             LapValid = false;
             return;
         }
-        if (Math.Abs(_pit.Distance - _boxDistance) > (AutoDrive ? .8f : 5f) ||
-            Math.Abs(_pit.Offset) > 2.5f || Speed > (AutoDrive ? 2 : 1)) return;
+        if (Math.Abs(_pit.Distance - _boxDistance) > (AutoDrive ? .10f : 5f) ||
+            Math.Abs(_pit.Offset * Bay.Side - Bay.Offset) > (AutoDrive ? .5f : 2f) || Speed > (AutoDrive ? .7f : 1)) return;
         BeginService();
     }
 
     private void BeginService()
     {
+        LastService = PrepareService();
         _state = State.Service;
         ResetOrders();
         ResetDynamics();
         ResetSignals();
         ClearSplits();
-        _wait = 4;
+        _wait = LastService.Duration;
         Position = _boxPosition;
         Forward = _boxHeading;
         _velocity = Brake = Throttle = Steering = TargetSpeed = Slip = 0;

@@ -8,10 +8,13 @@ public partial class Studio
     {
         Box(new Rect2(Vector2.Zero,Size),new Color("080b11b5"));
         Register(new Rect2(Vector2.Zero,Size),CancelDialog);
+        if (dialog==Dialog.Telemetry) { HistoryPanel(); return; }
         if (dialog==Dialog.About) { AboutPanel(); return; }
         if (dialog==Dialog.Themes) { ThemePicker(); return; }
+        if (dialog==Dialog.Tyres) { TyrePanel(); return; }
         if (dialog==Dialog.Setup) { SessionSetup(); return; }
-        var size=dialog switch { Dialog.Save=>new Vector2(462,252), Dialog.Library=>new(740,662), _=>new(565,544) };
+        if (dialog==Dialog.Library && (importPreview!=null || revisions!=null)) { DrawExchange(); return; }
+        var size=dialog switch { Dialog.Save=>new Vector2(462,252), Dialog.Library=>new(972,Math.Min(662,Size.Y-20)), _=>new(565,544) };
         Rect2 body=new((Size-size)/2,size);
         Register(body);
         FloatBox(body,15);
@@ -45,17 +48,19 @@ public partial class Studio
             {
                 Label(key,x,row,14,High,bold);
                 Label(action,x+178,row,14,Text);
-                row+=27;
+                row+=24;
             }
             Help("V   /   Drag","Select or move a control point");
             Help("D   /   Click","Draw a new circuit or insert a point");
+            Help("C   /   Drag sideways","Add a chicane on a straight of 90 m or more");
             Help("Enter","Join the last point to the first");
             Help("Delete","Remove the selected point");
             Help("K   /   Click an edge","Set kerbs on the nearest corner");
             Help("E   /   Drag a dot","Change height on the elevation profile");
             Help("P   /   Click a straight","Place the pit lane and starting grid");
             Help("Shift   /   G","Snap to 10 m while dragging or toggle grid");
-            Help("F   /   B   /   I","Fit circuit, racing line or hide handles");
+            Help("F   /   I","Fit circuit or hide handles");
+            Help("B   /   Select a bend","Compare braking and apex speed by car");
             Help("Tab   /   L   /   F5","Switch view, preview a lap or drive");
             Help("Ctrl / Cmd + Z","Undo an edit, add Shift to redo");
             Help("Ctrl / Cmd + S / O","Save to library or open a circuit");
@@ -66,22 +71,26 @@ public partial class Studio
             Label("vinish.dev/free-sound-effects    /    Trackside models by Kenney",x,y+519,13,Dim);
             return;
         }
-        Button(new(r-222,y+23,176,36),"Copy current track",()=>CopyTrack(track),
+        Button(new(r-483,y+23,108,36),"Autosaves",ViewRevisions,hint:"Recover a previous design as a copy");
+        Button(new(r-368,y+23,85,36),"Import",()=>ChooseCircuitFile(false),hint:"Preview a .tracklab file");
+        Button(new(r-276,y+23,85,36),"Export",()=>ChooseCircuitFile(true),hint:"Save only the current circuit to a .tracklab file");
+        Button(new(r-184,y+23,142,36),"Copy current",()=>CopyTrack(track),
             hint:"Copy the current design, including unsaved edits  ·  Ctrl / Cmd + D");
         Label("EXAMPLE CIRCUITS",x,y+91,12,Dim,bold);
+        float trim=(662-size.Y)*.5f;
         for (int i=0;i<examples.Length;i++)
         {
             Circuit c=examples[i];
             Layout l=miniatures[c.Name];
-            Rect2 card=new(x+(i%3)*232,y+114+(i/3)*162,220,150);
+            Rect2 card=new(x+(i%4)*232,y+114+(i/4)*(162-trim),220,150-trim);
             Box(card,Hot(card)?Hover:Ink,10);
-            MiniMap(l,new Rect2(card.Position+new Vector2(32,15),new(156,69)));
-            Label(c.Name,card.Position.X+17,card.Position.Y+105,16,Text,bold);
-            Label(Number(l.Length/1000,"0.000")+" km   ·   "+l.Corners+" turns",card.Position.X+17,card.Position.Y+130,13,Dim);
-            Register(card,()=>Switch(c.Copy()));
+            MiniMap(l,new Rect2(card.Position+new Vector2(32,12),new(156,69-trim)));
+            Label(c.Name,card.Position.X+17,card.End.Y-45,16,Text,bold);
+            Label(Number(l.Length/1000,"0.000")+" km   ·   "+l.Corners+" turns",card.Position.X+17,card.End.Y-20,13,Dim);
+            Register(card,()=>Switch(c.Copy()),"Open example  ·  "+c.Name);
             Button(new(card.End.X-64,card.End.Y-38,54,30),"Copy",()=>CopyTrack(c),hint:"Copy track  ·  "+c.Name);
         }
-        y+=126;
+        y+=126-2*trim;
         Label("SAVED CIRCUITS",x,y+327,12,Dim,bold);
         int pages=(saved.Length+2)/3;
         if (pages>1)

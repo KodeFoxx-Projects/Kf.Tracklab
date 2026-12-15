@@ -1,8 +1,10 @@
-"""Rebuild the two prerecorded radio banks from the repository root.
+"""Rebuild the four prerecorded radio voices from the repository root.
 
     python3 -m venv .tools/radio-venv
     .tools/radio-venv/bin/python -m pip install piper-tts==1.4.1 onnxruntime==1.19.2 numpy==2.0.2 scipy==1.13.1
     .tools/radio-venv/bin/python tools/radio/generate.py --download
+
+Use --voice EngineerB --voice EngineerK to rebuild just the new speakers.
 
 Tested with Python 3.9.6 on Apple silicon. Omit --download to work offline
 with cached models. Synthesis is local. Regenerate the audio and its matching
@@ -37,6 +39,16 @@ MODELS = {
         "en_GB-cori-high",
         "470b4dd634c98f8a4850d7626ffc3dfc90774628eeef6605a6dd8f88f30a5903",
         "9e7fb5b5671612c22f3c81cbe46c1ae87b031a4632bcb509e499dad6f1e2adec",
+    ),
+    "EngineerB": (
+        "en_US-bryce-medium",
+        "dc9caa6c313199ffb5ac698b6e542fa6cba388aeaf2731e25262e33b9810aef1",
+        "7ceb1bc4af6d4e41b6d1edbb86c67e91e01eaa71f66db4cd0ae92ac704d415be",
+    ),
+    "EngineerK": (
+        "en_US-kristin-medium",
+        "5849957f929cbf720c258f8458692d6103fff2f0e3d3b19c8259474bb06a18d4",
+        "5681426d4aead22195de70531eeeeddb46493cfaffc5764b2ea3db73428b651c",
     ),
 }
 
@@ -140,6 +152,63 @@ DIALOGUE = {
     "tempsdown": ["Temperatures coming down. That's better.", "Tyres are cooling off.", "That's better. Temperatures are down."],
 }
 
+# Separate bank so the shipped timing readings and their offsets stay intact.
+EXCHANGES = {
+    "prepare": ["Let's put a little heat in the tyres.", "Build the temperatures on the way round.", "Work the tyres on the straights.", "Gently now. Bring the tyres in."],
+    "prepdriver": ["Okay, working on it.", "Copy. Warming them up.", "They're coming in now.", "Yeah, building temperature."],
+    "tyrehold": ["Hold that push. Cool the tyres first.", "We've got time. Let the tyres cool.", "Too hot for a push. Back it off.", "Take a breather. We'll go again when they cool."],
+    "holdreply": ["Okay, I'll back out.", "Copy. Cooling them down.", "Right, taking it easy.", "Understood. I'll wait for the call."],
+    "reference": ["Let's get a baseline through here.", "Stay on the usual line this time.", "Give me a clean run for comparison.", "Take your normal line through here."],
+    "lateapex": ["Turn a touch later. Aim for a late apex.", "Hold it out a bit longer before you turn.", "Try a later apex this time.", "Be patient on the way in. Late apex."],
+    "wideentry": ["Use a little more road on entry.", "Take a wider approach here.", "Open up the entry a bit.", "Stay wide before you turn in."],
+    "compromise": ["Give up the first apex for a better exit.", "Sacrifice the first one. Set up the second.", "Think about the exit. Easy through the first part.", "Leave room for the second apex."],
+    "tryline": ["Yep, I'll give that a go.", "Got it. Let's try that.", "Okay, I'll try your line.", "Copy. Let's see how it feels."],
+    "linewin": ["That's better on the exit. Keep that line.", "Good gain there. Let's use that one.", "That's quicker again. Stick with it.", "We're gaining time there. Keep doing that."],
+    "lineback": ["The old line was quicker.", "That cost us time. Go back to the original.", "No gain on that run. Use the usual line.", "We lost a little there. Back to the old line."],
+    "boxdamage": ["I've got damage. Can we box?", "Can you get me in? Something feels wrong.", "I'm bringing it in. Can you have a look?", "The car's not right. I need to pit."],
+    "park": ["Find a safe place and stop the car.", "Pull off when it's safe. We'll send the truck.", "Park it up safely. We're done.", "Stop the car somewhere safe. We'll come and get you."],
+    "parkreply": ["Copy. I'm pulling over.", "Okay, I'll park it.", "Understood. Send the truck.", "Right. Stopping now."],
+    "suspension": ["Suspension's gone. I can't carry on.", "I think the suspension's broken. I need the truck.", "Something's snapped. I can't drive it back.", "Suspension damage. I'll need recovery."],
+    "wheelgone": ["I've lost a wheel. I'm okay.", "Wheel's come off. Send the truck.", "I'm okay, but there's a wheel missing.", "Lost a wheel. I can't drive it back."],
+    "stintplan": ["Run plan updated. We'll count you down.", "That's the new plan. I'll call you in.", "We've changed the programme. Stand by for the box call.", "Stay out for now. I'll tell you when to box."],
+    "stintreply": ["Okay, let me know when.", "Copy. Waiting for your call.", "Got it. Staying out.", "Understood. Keep me posted."],
+    "finishlater": ["Wait until we're on track.", "We'll finish once we're out there.", "Let's get out on track first.", "We need to be on circuit for that."],
+}
+COACHING = {
+    "slipcorner": ["Watch the rear on exit at turn", "You're sliding on the way out of turn", "Let's clean up the exit of turn", "We're losing traction out of turn"],
+    "hotcorner": ["We're heating the tyres in turn", "Mind the surface temperature in turn", "You're asking too much of the fronts in turn", "We're building too much heat in turn"],
+    "softpush": ["Stay on the push. Feed the power in gently.", "Keep pushing. Squeeze the throttle on exit.", "Still pushing. Straighten the wheel before you go.", "Keep the pace up. A little less throttle until you're straight."],
+    "unsure": ["I'm trying. I can't get the grip.", "I'm struggling there. What else can I do?", "I don't know how to keep it tidy there.", "It's still sliding. Any ideas?"],
+    "rephrase": ["Try braking a touch earlier. Let it roll.", "Ease it in, then unwind the lock.", "Go in a little slower. Focus on the exit.", "Try less steering. Give the front tyres a break."],
+    "better": ["That's better. You've kept the speed.", "Nice job. Less sliding there.", "That's smoother. Keep doing that.", "Good work. More grip this time."],
+    "tyreask": ["These tyres are gone. Can I box?", "Can we stop for fresh tyres?", "I've got no grip. Can I come in?", "Can we change tyres this lap?"],
+    "tyrebox": ["Box this lap for fresh tyres.", "Come in. We'll change the tyres.", "Box now. New tyres are ready.", "Bring it in for another set."],
+    "fuelask": ["Can I come in for fuel?", "I'm running low. Can we box?", "How about a fuel stop?", "Can we put some more fuel in?"],
+    "fuelbox": ["Box this lap for fuel.", "Come in. We'll top you up.", "Fuel's getting low. Bring it in.", "Pit this lap. Time to refuel."],
+    "stintlaps": ["Timed lap count,", "Number of flying laps,", "Timed laps to run,", "Target lap count,"],
+}
+IMPACT = {
+    "impactcheck": ["That was a big hit. Can you confirm you're okay?", "Talk to me. Are you all right?", "We're here. Can you hear me?", "Are you okay? That looked heavy.", "Can you give me a radio check?", "Let me know you're all right."],
+    "impactreply": ["Yeah, I'm okay. Sorry about that.", "Damn, that was a heavy one. I'm fine.", "Fuck, that was a heavy one. I'm okay.", "Yeah, I'm here. I'm all right.", "I'm okay. Just give me a second.", "I'm fine. Sorry, everyone."],
+    "flatbed": ["We've called the flatbed. It's on the way.", "We're sending a truck for the car.", "Copy. Recovery's coming to you.", "The truck is on its way.", "We've got a flatbed coming."],
+    "takecare": ["Take your time. The car can wait.", "Glad you're okay. That's what matters.", "Don't worry about the car. We'll sort it.", "Good to hear your voice. Take it easy.", "No rush. Look after yourself."],
+    "carecopy": ["Thanks. Appreciate it.", "Yeah. Thanks for checking.", "Okay, thanks. See you back there.", "Copy. Thanks, everyone.", "Understood. See you in the garage."],
+    "secured": ["Car's strapped down. Back to the pits.", "That's the car loaded. We're heading back.", "All secure. We'll see you in the garage.", "Car's on the flatbed now. We're rolling."],
+    "garagecheck": ["We're back. Take a moment.", "Back in the garage. How do you feel?", "We're home. The crew will take it from here.", "Car's back. We'll have a look."],
+}
+FLAGS = {
+    "yellow1": ["Yellow flag in sector one. Ease off.", "Sector one, yellow. Slow down.", "We've got a yellow in the first sector.", "Yellow in sector one. Watch your speed."],
+    "yellow2": ["Yellow flag in sector two. Back off.", "Sector two, yellow. Take it easy.", "Watch out. Yellow in the middle sector.", "Slow down. Sector two is yellow."],
+    "yellow3": ["Yellow in the final sector. Slow down.", "Sector three, yellow flag. Ease off.", "Careful. Yellow in sector three.", "Back off. We've got a yellow in sector three."],
+    "double1": ["Double yellow, sector one. Be ready to stop.", "Sector one, double yellows. Slow right down.", "Double yellows in the first sector. Watch out.", "Slow down now. Double yellow in sector one."],
+    "double2": ["Double yellow, sector two. Slow right down.", "Sector two, double yellows. Prepare to stop.", "Watch it. Double yellows in the middle sector.", "Slow down now. Sector two, double yellow."],
+    "double3": ["Double yellows in sector three. Be ready to stop.", "Sector three, double yellow. Slow down now.", "Slow right down. Double yellow in the final sector.", "Double yellow, sector three. Prepare to stop."],
+    "clearagain": ["Green flag, green flag. All clear.", "Track clear. Green, green.", "Green flag. Back to racing speed.", "Green, green. The track is clear.", "All clear now. Green flag."],
+}
+DIALOGUE.update(FLAGS)
+DIALOGUE.update(IMPACT)
+DIALOGUE.update(EXCHANGES)
+DIALOGUE.update(COACHING)
 for key, takes in DIALOGUE.items():
     if len(set(takes)) < 3:
         raise ValueError(f"{key} needs at least three distinct takes")
@@ -216,10 +285,19 @@ def generate(bank, download):
     voice = load_voice(bank, download)
     clips = {}
     for key, text in LINES.items():
+        if any(key.split("_")[0] in group for group in (EXCHANGES, COACHING, IMPACT, FLAGS)):
+            continue
         if bank == "EngineerF":
             # The isolated digits need a longer vowel in this voice.
             text = {"5": "[[fˈɑːɪv]].", "9": "[[nˈɑːɪn]]."}.get(key, text)
         clips[key] = calls[key] if key in calls else render(voice, key, text)
+    if bank == "EngineerK":
+        # A hard stop after these isolated numbers produces a drawn-out
+        # fricative. Render them with mid-sentence intonation in a separate
+        # session so their timing cannot disturb any other take.
+        voice = load_voice(bank, download)
+        for key in ("15", "50", "52", "58"):
+            clips[key] = render(voice, key, LINES[key].replace(".", ","))
     # Split on a cue boundary near the midpoint for compact, separately
     # importable audio files. All offsets are local to the paired WAV.
     half = sum(map(len, clips.values())) // 2
@@ -252,8 +330,34 @@ def write_bank(bank, clips):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--coaching-only", action="store_true")
+    parser.add_argument("--impact-only", action="store_true")
+    parser.add_argument("--flags-only", action="store_true")
+    parser.add_argument("--voice", action="append", choices=MODELS, help="Render one speaker (repeat to select several)")
+    parser.add_argument("--exchanges-only", action="store_true")
     parser.add_argument("--download", action="store_true", help="Download missing voice models")
     args = parser.parse_args()
-    for name in MODELS:
-        generate(name, args.download)
+    for name in args.voice or MODELS:
+        if args.flags_only or not (args.impact_only or args.coaching_only or args.exchanges_only):
+            voice = load_voice(name, args.download)
+            write_bank(name + "Flags", {key: render(voice, key, text) for key, text in LINES.items()
+                                        if key.split("_")[0] in FLAGS})
+        if args.flags_only:
+            continue
+        if args.impact_only or not (args.coaching_only or args.exchanges_only):
+            voice = load_voice(name, args.download)
+            write_bank(name + "Impact", {key: render(voice, key, text) for key, text in LINES.items()
+                                         if key.split("_")[0] in IMPACT})
+        if args.impact_only:
+            continue
+        if not args.exchanges_only and not args.coaching_only:
+            generate(name, args.download)
+        if not args.coaching_only:
+            voice = load_voice(name, args.download)
+            write_bank(name + "Pit", {key: render(voice, key, text) for key, text in LINES.items()
+                                  if key.split("_")[0] in EXCHANGES})
+        # Reset the seed for reproducibility in both full and coach-only builds.
+        voice = load_voice(name, args.download)
+        write_bank(name + "Coach", {key: render(voice, key, text) for key, text in LINES.items()
+                                    if key.split("_")[0] in COACHING})
     (OUTPUT / "Dialogue.json").write_text(json.dumps(DIALOGUE, indent=2) + "\n", encoding="utf-8")

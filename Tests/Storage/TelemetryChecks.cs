@@ -1,0 +1,88 @@
+using Microsoft.Data.Sqlite;
+using TrackLab;
+
+static class TelemetryChecks
+{
+    public static void Run(string root)
+    {
+        string path=Path.Combine(root,"Telemetry é");
+        var warnings=new List<string>();
+        if(TelemetryStore.OpenExisting(path,warnings.Add)!=null || Directory.Exists(path))
+            throw new Exception("Opted-out history created a profile");
+        var run=new RunInfo("a","hash","Spa","GT","Push","2026-12-15","0.2");
+        using(var db=new TelemetryStore(path,warnings.Add))
+        {
+            db.Start(run);
+            db.Sample(run.Id,[new TracePoint{Tick=12,Speed=27},new TracePoint{Tick=24,Speed=30}]);
+            db.Sample(run.Id,[new TracePoint{Tick=36,Speed=35}]);
+            db.Lap(run.Id,new(2,"Manual",63,true,20,21,22));
+            db.Brief(run.Id,"Take a wider entry.");
+            db.SaveLine(run.Layout,7,"wide");
+        }
+        using(var db=TelemetryStore.OpenExisting(path,warnings.Add) ?? throw new Exception("Missing existing history"))
+        {
+            var details=db.Load(db.Runs().Result.Single()).Result;
+            if(details.Info!=run || !details.Samples.Select(s=>s.Tick).SequenceEqual([12,24,36]) ||
+                details.Laps.Single().Seconds!=63 || details.Briefings.Single()!="Take a wider entry." ||
+                db.Lines(run.Layout).Result[7]!="wide" || db.Lines("edited").Result.Count!=0)
+                throw new Exception("History does not match the saved run");
+            for(int i=0;i<62;i++) db.Start(run with{Id=i.ToString()});
+            if(db.Runs().Result.Length!=60 || db.Load(run).Result.Samples.Length!=0 || warnings.Count>0)
+                throw new Exception("Run retention failed");
+        }
+        LockedWriter(Path.Combine(root,"Locked"),run);
+        FullQueue(Path.Combine(root,"Overflow"),run);
+        File.WriteAllText(Path.Combine(path,TelemetryStore.FileName),"bad data");
+        using(var bad=new TelemetryStore(path,warnings.Add))
+            if(bad.Runs().Result.Length!=0 || bad.Available) throw new Exception("Malformed DB");
+        Console.WriteLine("Telemetry persistence, opt-out, chronology, retention, layout isolation, overflow and locked writer checks passed");
+    }
+
+    static void LockedWriter(string path,RunInfo run)
+    {
+        var warnings=new List<string>();
+        using(var db=new TelemetryStore(path,warnings.Add))
+        {
+            db.Start(run);
+            db.Sample(run.Id,[new TracePoint{Tick=12,Speed=30}]);
+            if(db.Runs().Result.Single()!=run) throw new Exception("Initial telemetry unavailable");
+            using var blocker=new SqliteConnection(new SqliteConnectionStringBuilder{
+                DataSource=Path.Combine(path,TelemetryStore.FileName),Pooling=false}.ToString());
+            blocker.Open();
+            using var held=blocker.BeginTransaction(deferred:false);
+            db.Start(run with {Id="blocked"});
+            for(int i=0;i<32;i++) db.Brief("blocked","Stalled batch");
+            var pending=db.Runs();
+            if(!pending.Wait(TimeSpan.FromSeconds(4)) || pending.Result.Length!=0 || db.Available)
+                throw new Exception("Locked writer kept accepting data or stranded a read");
+            db.SaveLine(run.Layout,7,"must not be written");
+            if(!Task.Run(db.Dispose).Wait(TimeSpan.FromSeconds(4)) || warnings.Count!=1)
+                throw new Exception("Shutdown retried a failed writer");
+        }
+        using var reopen=new TelemetryStore(path,warnings.Add);
+        var interrupted=reopen.Load(reopen.Runs().Result.Single()).Result;
+        if(interrupted.Info!=run || interrupted.Samples.Single().Tick!=12 || interrupted.Laps.Length!=0 ||
+            reopen.Lines(run.Layout).Result.Count!=0 || warnings.Count!=1)
+            throw new Exception("Interrupted session changed or lost after a failed write");
+    }
+
+    static void FullQueue(string path,RunInfo run)
+    {
+        var warnings=new List<string>();
+        using(var db=new TelemetryStore(path,warnings.Add))
+        {
+            db.Start(run);
+            if(db.Runs().Result.Single()!=run) throw new Exception("Initial telemetry unavailable");
+            using var blocker=new SqliteConnection(new SqliteConnectionStringBuilder{
+                DataSource=Path.Combine(path,TelemetryStore.FileName),Pooling=false}.ToString());
+            blocker.Open();
+            using var held=blocker.BeginTransaction(deferred:false);
+            for(int i=0;i<300;i++) db.Brief(run.Id,i.ToString());
+            if(db.Available || db.Runs().Result.Length!=0) throw new Exception("Full queue still accepting work");
+        }
+        using var reopen=new TelemetryStore(path,warnings.Add);
+        var notes=reopen.Load(run).Result.Briefings;
+        if(warnings.Count!=1 || notes.Length is <256 or >257 || !notes.SequenceEqual(Enumerable.Range(0,notes.Length).Select(i=>i.ToString())))
+            throw new Exception("Overflow discarded or reordered accepted batches");
+    }
+}

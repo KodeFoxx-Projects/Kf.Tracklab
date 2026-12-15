@@ -6,6 +6,16 @@ Press **F9** in the start screen, designer or Hotlap. Choose **Pin live log** to
 
 Press **F8** when something feels wrong. **Shift + F8** reveals the current launch in Finder or Explorer. Where the operating system reserves function keys, hold **Fn** as well.
 
+## Reviewing a 0.2 run
+
+On the start screen, **Run history** shows speed, pedals, front and rear temperatures, G loads, split times, path and engineering notes. Hover over the graph to identify the matching position. The local `telemetry.sqlite3` database holds up to 60 runs. The recording switch applies to the next run. Do not copy the database, sidecar files or the full log into an issue.
+
+The F9 desk lets you preview a redacted report around an F8 marker. Review the text and copy it only on request. The game makes no automatic network submission.
+
+- Check `sample`, `stall`, `display` and `tv-benchmark` together. Compare the same camera, output size and 3D scale. Unsupported GPU measurements are labelled unavailable.
+- Use `telemetry`, `personal-best`, `preparation` and `briefing` to trace a stint. Match condition, class and layout before comparing laps.
+- Match `board`, `flag` and `radio` to check caution timing, sector and clearance. For a recovery, read the final racing lap before the garage reset.
+
 ## Rules for changes
 
 1. Keep all diagnostics local. Never commit a profile, log, private path or a player's saved learning data. Share a small redacted excerpt only when authorised. Avoid personal details, free-form inputs, raw keys, microphone audio and video.

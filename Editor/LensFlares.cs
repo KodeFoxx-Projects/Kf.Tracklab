@@ -71,7 +71,8 @@ public partial class Studio
         }
         // Negative radius identifies the solar disc. Its depth is the sky
         // plane, independent of how far the current shot can see.
-        SubmitLight(camera.GlobalPosition+CircuitWorld.SunDirection*1000,Vector3.Zero,new(1,.79f,.51f),1,-11.8f);
+        if(rainLevel<.12f)
+            SubmitLight(camera.GlobalPosition+CircuitWorld.SunDirection*1000,Vector3.Zero,new(1,.79f,.51f),1,-11.8f);
         details.CollectLensLights(emitLight);
         if(home)
         {

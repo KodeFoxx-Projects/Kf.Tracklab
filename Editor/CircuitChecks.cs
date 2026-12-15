@@ -1,0 +1,123 @@
+using Godot;
+using System;
+using System.Linq;
+using System.Threading.Tasks;
+using V=System.Numerics.Vector2;
+
+namespace TrackLab;
+public partial class Studio
+{
+    async Task VerifyCircuitFeatures(Func<string,Task> capture)
+    {
+        if(!isolated) throw new InvalidOperationException("Isolated profile required.");
+        void Check(bool success,string label)
+        {
+            if(!success) throw new InvalidOperationException(track.Name+" · "+label);
+        }
+        void Look(Vector3 target,Vector3 direction,float distance,float height,float lens)
+        {
+            camera.SetPerspective(lens,.1f,3600);
+            camera.LookAtFromPosition(target+direction*distance+Vector3.Up*height,target);
+        }
+        SetProcess(false);
+        muted=autopilot=true;
+        SetBroadcast(0);
+        foreach(var circuit in examples)
+        {
+            Switch(circuit.Copy());
+            Check(details.PostCount>0,"marshal posts");
+            Check(details.Boards.Length>0,"no marker boards");
+            details.UpdateEquipment(0,0,false,"yellow");
+            Check(details.WavingCount==details.PostCount,"single yellow");
+            details.UpdateEquipment(0,0,false,"double yellow");
+            Check(details.WavingCount==2*details.PostCount,"double yellow");
+            details.ResetEquipment();
+            Check(details.WavingCount==0,"flags stowed");
+            var bay=PitBay.For(layout);
+            Check(bay.Offset>5 && layout.Pit.Length>1,"bay too close to the fast lane");
+            GD.Print($"{track.Name} · {details.PostCount} marshal posts · {details.Boards.Length} boards · bay offset {bay.Offset:F2} m");
+        }
+        Switch(examples.Single(t=>t.Name=="Circuit Zolder").Copy());
+        carClass=CarClass.Formula;
+        StartSession();
+        controlsTime=0; hudHidden=true;
+        SetBroadcast(0);
+        route.Visible=false;
+        var box=race.Bay;
+        Look(model.Position,World(V.Normalize(box.Forward*.52f-SurfaceMap.Right(box.Forward)*box.Side)),19,9,38);
+        await capture("Pit-Bay");
+        for(int i=0;i<120*380 && race.Lap==0;i++) race.Step(StepTime,0,0,0);
+        SyncCapture(); ControlFrame(.1f);
+        Check(race.Lap>0 && details.GreenGantry,"green after launch");
+        var gate=TrackEquipment.Gantry(layout);
+        Look(World(gate.Position,gate.Height+4.4f),World(-gate.Tangent),41,-1.7f,30);
+        await capture("Gantry-Green");
+        details.UpdateEquipment(.1f,0,true,"red");
+        Check(!details.GreenGantry && details.GantryReds==5,"stop overrides green");
+        await capture("Gantry-Red");
+        var board=details.Boards[0];
+        var dir=V.Normalize(board.Forward-SurfaceMap.Right(board.Forward)*board.Side*.78f);
+        int before=race.Damage;
+        Check(details.StrikeBoard(board.Position-dir*4,board.Position+dir*4,dir,1,2.1f,61)>0,"foam strike");
+        race.BoardHit();
+        ControlFrame(1.7f); ControlFrame(.01f);
+        Check(details.DebrisOnRoad && race.Flag==TrackFlag.Yellow && race.Damage==before && details.WavingCount>0,"yellow for debris");
+        var post=details.FirstPost;
+        Look(post*new Vector3(1.76f,2,0),post.Basis.Z,13,.4f,30);
+        details.UpdateEquipment(.36f,0,false,"yellow");
+        var firstGrip=details.FirstWrist;
+        await capture("Marshal-Yellow");
+        details.UpdateEquipment(.36f,0,false,"double yellow");
+        await capture("Marshal-Double");
+        Check(firstGrip.DistanceTo(details.FirstWrist)>.055f,"wrist must swing with the pole");
+        if(DisplayServer.GetName()!="headless") Check(details.GripAligned,"pole slipped from hand");
+        firstGrip=details.FirstWrist;
+        details.UpdateEquipment(0,0,false,"double yellow");
+        Check(firstGrip==details.FirstWrist,"paused marshal");
+        details.UpdateEquipment(.22f,0,false,"double yellow");
+        await capture("Marshal-Swing");
+        if(OS.GetCmdlineUserArgs().Contains("--marshal-reel") && DisplayServer.GetName()!="headless")
+        {
+            System.IO.Directory.CreateDirectory(ProjectSettings.GlobalizePath("res://Builds/Marshals"));
+            captionMode=0;
+            for(int i=0;i<60;i++)
+            {
+                details.UpdateEquipment(.05f,0,false,"double yellow");
+                await capture($"Marshals/{i:000}");
+            }
+        }
+        for(int i=0;i<120;i++) TickSession(.1);
+        Check(!details.DebrisOnRoad && details.BoardDown(0) && details.FoamPieces==0 &&
+            race.DebrisSeconds==0 && details.WavingCount==0 && details.GreenGantry,"cleanup and return to green");
+        EndSession();
+        Switch(examples.Single(t=>t.Name=="Highbank Oval").Copy());
+        StartSession();
+        SetBroadcast(0);
+        controlsTime=0; hudHidden=true;
+        bool banked=false;
+        for(int i=0;i<120*300;i++)
+        {
+            race.Step(StepTime,0,0,0);
+            if(i%6!=0 || race.Surface==Surface.Pit || race.Speed<30) continue;
+            var at=SurfaceMap.Project(layout.Road,race.Position);
+            if(Math.Abs(Geometry.BankingAt(layout,at.Distance))<13) continue;
+            SyncCapture();
+            V cross=SurfaceMap.Right(race.Forward)*3;
+            float diff=world.HeightAt(race.Position+cross)-world.HeightAt(race.Position-cross);
+            Check(Math.Abs(diff)>1.24f && Math.Abs(model.Rotation.Z)>.20f,"banked tyre contact");
+            await capture("Highbank-Chase");
+            route.Visible=false;
+            Look(model.Position,World(V.Normalize(race.Forward+SurfaceMap.Right(race.Forward)*.54f)),29,4.2f,38);
+            await capture("Highbank-Trackside");
+            banked=true; break;
+        }
+        Check(banked,"car never reached a bank");
+        EndSession();
+        Switch(examples.Single(t=>t.Name=="Meadow Club").Copy());
+        Open(Dialog.Library);
+        await capture("Club-Library");
+        GD.Print("Circuit equipment, bay, debris clearance and banking checks passed");
+        SetProcess(true);
+        BeginShutdown();
+    }
+}

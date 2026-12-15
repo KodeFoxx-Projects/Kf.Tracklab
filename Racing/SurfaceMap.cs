@@ -15,6 +15,7 @@ public sealed class SurfaceMap
     private readonly float _half;
     private readonly V _pitCenter, _pitNormal, _pitAxis;
     private readonly float _pitWallHalfLength;
+    internal PitBay Bay { get; }
 
     public SurfaceMap(Circuit track, Layout layout)
     {
@@ -22,6 +23,7 @@ public sealed class SurfaceMap
         _half = track.Width / 2;
         _clearance.Build(layout, _half, track.Forest);
         if (layout.Pit.Length < 2) return;
+        Bay = PitBay.For(layout);
         float length = layout.Pit[^1].Distance;
         _pitCenter = AtDistance(layout.Pit, length * .5f);
         _pitAxis = layout.Pit[0].Tangent;
@@ -111,7 +113,9 @@ public sealed class SurfaceMap
         float signed = road.Offset + wheel, offset = Math.Abs(signed);
         if (offset <= _half)
             return offset >= _half - .71f && offset <= _half - .05f ? Surface.WhiteLine : Surface.Asphalt;
-        if (Math.Abs(pit.Offset + wheel) <= 4) return Surface.Pit;
+        float pitOffset = pit.Offset + wheel;
+        if (Math.Abs(pitOffset) <= 4 || (Math.Abs(pit.Distance - Bay.Distance) <= Bay.Reach + 8 &&
+            pitOffset * Bay.Side > 4 && pitOffset * Bay.Side <= Bay.Offset + 2.8f)) return Surface.Pit;
         var segment = _layout.Road[road.Index];
         bool kerb = signed < 0 ? segment.LeftKerb : segment.RightKerb;
         if (kerb && offset <= _half + 2.25f) return Surface.Kerb;

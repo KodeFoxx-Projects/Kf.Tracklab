@@ -16,10 +16,22 @@ public partial class CircuitWorld : Node3D
     private readonly Godot.Environment _air = new();
     private DirectionalLight3D? _sun;
     private bool _perspective;
+    private float _rain;
     private V _pitAxis;
 
     /// <summary>Track datum at a world X,Z position. Add the material's own surface offset.</summary>
     public float HeightAt(V point) => _terrain.HeightAt(point);
+
+    public void WetSurface(float rain)
+    {
+        _rain=rain;
+        _finish.SetShaderParameter("wetness",rain);
+        if(_air.Sky.SkyMaterial is ShaderMaterial sky) sky.SetShaderParameter("overcast",Mathf.SmoothStep(0,.42f,rain));
+        _air.FogLightColor=new Color("abc2d3").Lerp(new Color("94a4b4"),rain);
+        _air.FogDensity=.94f+.06f*rain;
+        GetNode<MultiMeshInstance3D>("CanopyLight").Visible=rain<.12f;
+        if(_sun!=null && _perspective) _sun.LightEnergy=1.62f-.61f*rain;
+    }
 
     public void SetTrackSun(DirectionalLight3D sun)
     {
@@ -57,7 +69,7 @@ public partial class CircuitWorld : Node3D
         _perspective = perspective;
         _sun.ShadowEnabled = perspective && _shadows;
         _air.FogEnabled = perspective;
-        _sun.LightEnergy = perspective ? 1.62f : 1.15f;
+        _sun.LightEnergy = perspective ? 1.62f-.61f*_rain : 1.15f;
         _sun.LightColor = new Color(perspective ? "ffdead" : "fff5df");
         // The visible disk and woodland shafts share this direction.
         _sun.RotationDegrees = perspective ? new Vector3(-17.28f,-141.52f,0) : new Vector3(-52,-38,0);
@@ -74,6 +86,7 @@ public partial class CircuitWorld : Node3D
             varying vec2 xz;
             varying float elevation;
             uniform bool forest;
+            uniform float wetness;
 
             float rand2(vec2 p) {
                 vec3 a = fract(p.xyx * vec3(0.1031, 0.1030, 0.0973));
@@ -145,7 +158,15 @@ public partial class CircuitWorld : Node3D
                     if (UV.x > 3.5 && UV.x < 4.5) {
                         vec3 up = normalize(mat3(INV_VIEW_MATRIX) * cross(dFdx(VERTEX),dFdy(VERTEX)));
                         float glow = max(0.,dot(reflect(-eye,up),sun));
-                        rgb += vec3(.11,.077,.045)*pow(glow,12.);
+                        rgb += vec3(.11,.077,.045)*pow(glow,12.)*(1.-wetness);
+                        if(wetness>0.) {
+                            // Patchy standing water outside the swept wheel paths.
+                            float pool=smoothstep(-.19,.25,noise(xz*.24)+.17*abs(UV.y));
+                            float fresnel=pow(clamp(1.-abs(dot(eye,up)),0.,1.),4.);
+                            float water=wetness*(.63+.37*pool);
+                            rgb*=1.-.49*water;
+                            rgb+=vec3(.39,.46,.54)*water*fresnel*(.66+.34*pool);
+                        }
                     }
                     // Mix haze once here. Otherwise Compatibility applies fog to
                     // a separate lighting pass and bleaches distant tree crowns.
@@ -153,6 +174,10 @@ public partial class CircuitWorld : Node3D
                     float mist = 1.-exp(-distance_m*(forest ? .0034 : .0026));
                     float forward = pow(max(0.,dot(-eye,sun)),7.);
                     vec3 veil = vec3(.655,.76,.86)+vec3(.29,.105,-.038)*forward;
+                    if(wetness>0.) {
+                        veil=mix(veil,vec3(.56,.64,.71),min(1.,wetness*2.));
+                        mist=1.-(1.-mist)*exp(-distance_m*wetness*.003);
+                    }
                     rgb = mix(rgb,veil,mist);
                 }
                 vec3 tint = OUTPUT_IS_SRGB ? rgb : pow(max(rgb, vec3(0.0)), vec3(2.2));
@@ -162,7 +187,8 @@ public partial class CircuitWorld : Node3D
             void light() {
                 if (LIGHT_IS_DIRECTIONAL) {
                     // Cool open-sky fill between warm pools of direct sunlight.
-                    DIFFUSE_LIGHT += mix(vec3(.39,.48,.62),vec3(1.16,1.035,.85),ATTENUATION);
+                    vec3 light=mix(vec3(.39,.48,.62),vec3(1.16,1.035,.85),ATTENUATION);
+                    DIFFUSE_LIGHT += mix(light,vec3(.73,.83,.94),wetness*.88);
                 }
             }
             """ };
@@ -230,11 +256,20 @@ public partial class CircuitWorld : Node3D
             Ribbon(a,b,-4,4,-.14f,0x4c5156,1,true);
             for (int side = -1; side <= 1; side += 2)
                 Ribbon(a,b,side*3.55f,side*3.92f,-.1f,Edge,pit:true);
-            bool nearBox = Math.Abs(a.Distance-pit[^1].Distance/2) < 11;
-            if (!nearBox && away > half + 4 && (int)(a.Distance / 5) % 2 == 0)
+            if (away > half + 4 && (int)(a.Distance / 5) % 2 == 0)
                 Ribbon(a,b,-.14f,.14f,-.1f,0xe3cd73,pit:true);
         }
-        if (hasPit) DrawPitBox(SampleAt(pit,pit[^1].Distance*.5f));
+        if (hasPit)
+        {
+            var bay=PitBay.For(layout);
+            var centre=SampleAt(pit,bay.Distance);
+            _batch.Align(centre,pit);
+            // Custom pits without room for a building still need an apron.
+            if(bay.Offset>0)
+                _batch.Flat(centre.Position+offset*(bay.Offset*.5f+2.9f),axis,
+                    Math.Max(16,bay.Reach*1.52f),bay.Offset+.6f,-.175f,0x939b95,1);
+            DrawPitBox(centre with {Position=bay.Position,Tangent=bay.Forward});
+        }
 
         for (int i = 0; i + 1 < road.Length;)
         {
@@ -299,14 +334,17 @@ public partial class CircuitWorld : Node3D
         _batch.Flat(p+f*2.7f,f,1.3f,.26f,-.055f,Edge);
     }
 
+    internal static float BankGrade(Sample sample)=>sample.Banking==0?0:-MathF.Tan(Mathf.DegToRad(sample.Banking));
+    static float EdgeHeight(Sample sample,float offset)=>sample.Height+BankGrade(sample)*offset;
+
     private void Ribbon(Sample a, Sample b, float from, float to, float y, uint color, float texture = 0, bool pit=false)
     {
         V r = Right(a.Tangent), s = Right(b.Tangent);
         float ay=a.Height+y, by=b.Height+y;
         // The ramps turn across the grade of the main straight. Retain its longitudinal
         // slope at both edges so the pit surface joins the road without a step.
-        float da=pit ? a.Grade*V.Dot(r,_pitAxis)/Math.Max(.1f,V.Dot(a.Tangent,_pitAxis)) : 0;
-        float db=pit ? b.Grade*V.Dot(s,_pitAxis)/Math.Max(.1f,V.Dot(b.Tangent,_pitAxis)) : 0;
+        float da=pit ? a.Grade*V.Dot(r,_pitAxis)/Math.Max(.1f,V.Dot(a.Tangent,_pitAxis)) : BankGrade(a);
+        float db=pit ? b.Grade*V.Dot(s,_pitAxis)/Math.Max(.1f,V.Dot(b.Tangent,_pitAxis)) : BankGrade(b);
         float shade=Math.Clamp(1+a.Grade*(a.Tangent.X*.51f+a.Tangent.Y*.42f),.7f,1.3f);
         _batch.Quad(At(a.Position+r*from,ay+from*da),At(a.Position+r*to,ay+to*da),
             At(b.Position+s*to,by+to*db),At(b.Position+s*from,by+from*db),color,texture,shade,
@@ -326,7 +364,7 @@ public partial class CircuitWorld : Node3D
         var b = road[hi];
         float t = Mathf.Clamp((distance - a.Distance) / Math.Max(.001f, b.Distance - a.Distance),0,1);
         return a with { Position = V.Lerp(a.Position,b.Position,t), Tangent = V.Lerp(a.Tangent,b.Tangent,t),
-            Height=Mathf.Lerp(a.Height,b.Height,t), Grade=Mathf.Lerp(a.Grade,b.Grade,t), Distance=distance };
+            Height=Mathf.Lerp(a.Height,b.Height,t), Grade=Mathf.Lerp(a.Grade,b.Grade,t), Banking=Mathf.Lerp(a.Banking,b.Banking,t), Distance=distance };
     }
 
     private void DrawGrid(Circuit c, Layout layout)
@@ -378,7 +416,7 @@ public partial class CircuitWorld : Node3D
             float d=V.Dot(p-_anchor.Position,_anchor.Tangent);
             float ground=_profile == null ? _anchor.Height+d*_anchor.Grade
                 : SampleAt(_profile,_anchor.Distance+d).Height;
-            return At(p,ground+y);
+            return At(p,ground+y+BankGrade(_anchor)*V.Dot(p-_anchor.Position,Right(_anchor.Tangent)));
         }
 
         public void Reserve(int quads)

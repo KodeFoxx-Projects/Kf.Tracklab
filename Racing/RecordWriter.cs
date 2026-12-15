@@ -1,0 +1,109 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System.Threading.Tasks;
+
+namespace TrackLab;
+
+// One producer (the studio thread). Each queued write owns its arrays, and
+// only reads the previous file after acquiring the cross-process lock.
+internal sealed class RecordWriter
+{
+    Task pending = Task.CompletedTask;
+
+    public void Queue(string file, LapRecords source, Action<string,string> log)
+    {
+        var snapshot = new LapRecords
+        {
+            Best = (float[])source.Best.Clone(),
+            Learned = (float[])source.Learned.Clone(),
+            ByOwner = source.ByOwner?.Select(row => (float[])row.Clone()).ToArray(),
+            Ghost = (byte[]?)source.Ghost?.Clone()
+        };
+        var previous = pending;
+        pending = Task.Run(async () =>
+        {
+            await previous.ConfigureAwait(false);
+            try
+            {
+                for (int attempt = 0; ; ++attempt)
+                {
+                    try { Save(file, snapshot); break; }
+                    // Release every handle before sleeping. At most 465 ms
+                    // total delay on a persistently locked record.
+                    catch (IOException) when (attempt < 5)
+                    {
+                        await Task.Delay(15 << attempt).ConfigureAwait(false);
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException)
+            {
+                log("Could not save lap records. " + ex.Message, "error");
+            }
+        });
+    }
+
+    public void Finish() => pending.GetAwaiter().GetResult();
+
+    public static LapRecords? Read(string file)
+    {
+        try
+        {
+            using var stream = File.Open(file, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+            if (stream.Length > 1_000_000) throw new JsonException("Lap record is too large.");
+            var record = JsonSerializer.Deserialize<LapRecords>(stream);
+            if (record == null || !record.Prepare()) throw new JsonException("Invalid lap record.");
+            return record;
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { return null; }
+    }
+
+    static void Save(string file, LapRecords snapshot)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        // Keep this empty lock file. Deleting it would let another writer
+        // open a different inode while an earlier process still holds it.
+        using var guard = File.Open(file + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        if (!snapshot.Prepare()) throw new JsonException("Invalid lap record.");
+        if (Read(file) is { } previous) Merge(snapshot, previous);
+        string temporary = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            using (var output = File.Open(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                JsonSerializer.Serialize(output, snapshot);
+            File.Move(temporary, file, overwrite: true);
+        }
+        finally { File.Delete(temporary); }
+    }
+
+    static void Merge(LapRecords snapshot, LapRecords previous)
+    {
+        static void Best(float[] target, float[] old)
+        {
+            for (int i = 0; i < target.Length; ++i)
+                if (old[i] > 0 && (target[i] == 0 || old[i] < target[i])) target[i] = old[i];
+        }
+
+        // A missing replay on a faster lap invalidates the slower one. In
+        // a tie, prefer a complete replay to an empty recording.
+        float manual = snapshot.ByOwner![2][0], savedManual = previous.ByOwner![2][0];
+        if (savedManual > 0 && (manual == 0 || savedManual < manual ||
+            savedManual == manual && previous.Ghost != null))
+            snapshot.Ghost = previous.Ghost;
+        Best(snapshot.Best, previous.Best);
+        for (int i = 0; i < snapshot.ByOwner.Length; ++i)
+            Best(snapshot.ByOwner[i], previous.ByOwner[i]);
+
+        // Confidence only grows. Keep the corresponding pace adjustment
+        // with each section, allowing fresh evidence to win equal confidence.
+        if (snapshot.Learned.Length == previous.Learned.Length)
+            for (int i = 1; i < snapshot.Learned.Length; i += 2)
+                if (previous.Learned[i] > snapshot.Learned[i])
+                {
+                    snapshot.Learned[i-1] = previous.Learned[i-1];
+                    snapshot.Learned[i] = previous.Learned[i];
+                }
+    }
+}

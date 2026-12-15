@@ -7,9 +7,11 @@ namespace TrackLab;
 public partial class CircuitWorld
 {
     private readonly ClearanceMap _clearance = new();
+    internal readonly System.Collections.Generic.List<V> MainStands = new(4);
 
     private void DrawFacilities(Circuit c, Layout layout)
     {
+        MainStands.Clear();
         if (layout.Road.Length < 2) return;
         var road = layout.Road;
         float half = c.Width / 2;
@@ -26,7 +28,8 @@ public partial class CircuitWorld
                 {
                     var p = a.Position+Right(a.Tangent)*side*(half+8);
                     var q = b.Position+Right(b.Tangent)*side*(half+8);
-                    _batch.Quad(At(p,a.Height-.4f),At(p,a.Height+.83f),At(q,b.Height+.83f),At(q,b.Height-.4f),0xa7adb0,6,
+                    float pa=EdgeHeight(a,side*(half+8)),pb=EdgeHeight(b,side*(half+8));
+                    _batch.Quad(At(p,pa-.4f),At(p,pa+.83f),At(q,pb+.83f),At(q,pb-.4f),0xa7adb0,6,
                         from:a.Distance,to:b.Distance);
                     Strip(a,b,side*(half+8),side*(half+8),side*(half+8.3f),side*(half+8.3f),.83f,0xd4dbdd);
                 }
@@ -42,8 +45,9 @@ public partial class CircuitWorld
                     var p = a.Position + Right(a.Tangent)*side*(wa+2);
                     var q = b.Position + Right(b.Tangent)*side*(wb+2);
                     var color = ((int)(a.Distance/10) % 2 == 0) ? (c.Forest ? 0xc13e36u : 0x33746au) : 0xe9e9d8u;
-                    _batch.Quad(At(p,a.Height-.4f), At(p,a.Height+1.2f),
-                        At(q,b.Height+1.2f), At(q,b.Height-.4f), color, 0,.72f);
+                    float pa=EdgeHeight(a,side*(wa+2)),pb=EdgeHeight(b,side*(wb+2));
+                    _batch.Quad(At(p,pa-.4f), At(p,pa+1.2f),
+                        At(q,pb+1.2f), At(q,pb-.4f), color, 0,.72f);
                     Strip(a,b,side*(wa+2),side*(wb+2),side*(wa+3),side*(wb+3),1.2f,color);
                     Strip(a,b,side*(wa+2),side*(wb+2),side*(wa+5),side*(wb+5),-.38f,0x3e6047);
                 }
@@ -89,8 +93,8 @@ public partial class CircuitWorld
     private void Strip(Sample a, Sample b, float ia, float ib, float oa, float ob, float y, uint color, float texture = 0)
     {
         V r = Right(a.Tangent), s = Right(b.Tangent);
-        _batch.Quad(At(a.Position + r*ia,a.Height+y),At(a.Position + r*oa,a.Height+y),
-            At(b.Position + s*ob,b.Height+y),At(b.Position + s*ib,b.Height+y),color,texture);
+        _batch.Quad(At(a.Position + r*ia,EdgeHeight(a,ia)+y),At(a.Position + r*oa,EdgeHeight(a,oa)+y),
+            At(b.Position + s*ob,EdgeHeight(b,ob)+y),At(b.Position + s*ib,EdgeHeight(b,ib)+y),color,texture);
     }
 
     private void DrawPaddock(Circuit c, Layout layout)
@@ -101,13 +105,14 @@ public partial class CircuitWorld
         _batch.Align(center,pit);
         V f = center.Tangent, r = Right(f)*layout.PitSide;
         int bays = Math.Min(18,(int)(pitLength * .46f / 12));
-        if (bays < 2) return;
+        if (bays < 1) return;
         float length = bays * 12;
         var wall = center.Position-r*6.5f;
         if (_clearance.Fits(wall,f,length+16,.7f))
             Box(wall,f,length+16,.7f,-.5f,1.4f,0xecede1);
-        while (bays >= 2 && !_clearance.Fits(center.Position+r*22,f,bays*12+4,28)) --bays;
-        if (bays >= 2) DrawGarages(center,r,bays);
+        while (bays >= 1 && !_clearance.Fits(center.Position+r*22,f,bays*12+4,28)) --bays;
+        // An odd count puts an open door directly behind the service marks.
+        if (bays > 0) DrawGarages(center,r,bays%2==0?bays-1:bays);
         V straight = center.Position - r*V.Dot(center.Position - pit[0].Position,r);
         DrawStands(straight,f,r,c.Width,length);
     }
@@ -128,7 +133,17 @@ public partial class CircuitWorld
         for (int i = 0; i < bays; ++i)
         {
             var p = garage + f*((i - (bays-1)*.5f)*12);
-            Box(p-r*8.6f,f,10,.4f,-.16f,3.8f,0x3b4142);
+            bool active=i==bays/2;
+            Box(p-r*8.6f,f,10,.4f,-.16f,3.8f,active?0x18202au:0x3b4142u);
+            if(active)
+            {
+                for(int side=-1;side<=1;side+=2)
+                {
+                    Box(p-r*8.9f+f*side*4.85f,f,.24f,.32f,-.16f,4,Teal);
+                    Box(p-r*8.9f+f*side*4.85f,f,.25f,.33f,2.1f,3.5f,0x81ffb3);
+                }
+                Box(p-r*8.9f,f,9.8f,.3f,3.64f,3.8f,0xfff9d1);
+            }
             Box(p-r*9.15f,f,11,.5f,4.2f,4.85f,(i/3)%2 == 0 ? Red : Teal);
             Box(p + r*4,f,7,3,5,5.45f,0x7e8e91);
             Box(p - r*3,f,1.2f,10,8.75f,8.95f,0xb0bec1);
@@ -151,6 +166,7 @@ public partial class CircuitWorld
         {
             V p = straight - r*(width/2 + 17) + f*((i-(blocks-1)*.5f)*52);
             if (!_clearance.Fits(p,f,50,21)) continue;
+            MainStands.Add(p);
             _batch.Flat(p + new V(4,4),f,50,21,-.26f,0x415944);
             Box(p+r*10,f,50,.6f,-.4f,1.5f,0xcdcec5);
             for (int row = 0; row < 9; ++row)

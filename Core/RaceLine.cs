@@ -190,3 +190,101 @@ public sealed class RaceLine
         return result;
     }
 }
+
+/// <summary>Shared grade-aware attack limits for the driver and editor. Speeds are m/s.</summary>
+internal readonly record struct BrakeModel(float TopSpeed, float Grip, float Downforce, float Gravity)
+{
+    // Solve v² / radius = mechanical grip + downforce * (v / top speed)²,
+    // then work backwards from each apex to find the latest safe braking point.
+    // On exit, let the actual powertrain determine how quickly the car can accelerate.
+    public float[] AttackSpeeds(Layout layout, Vector2[] line)
+    {
+        int n = line.Length - 1;
+        var v2 = new float[n+1];
+        var bend = new float[n];
+        float top2 = TopSpeed * TopSpeed;
+        for (int i = 0; i < n; ++i)
+        {
+            Vector2 a = line[i] - line[(i+n-4)%n], b = line[(i+4)%n] - line[i];
+            float denominator = a.Length()*b.Length()*(a+b).Length();
+            float cross = Vector2.Dot(new(-a.Y,a.X),b);
+            bend[i] = 2*Math.Abs(cross)/Math.Max(.0001f,denominator);
+            // Apply the powertrain speed limit only after tyre and driver margins.
+            // Otherwise a cautious apex target also throttles the car on every straight.
+            v2[i] = Math.Min(top2*1.6f, Grip / Math.Max(.0001f, bend[i] - Downforce/top2));
+            float bank = layout.Road[i].Banking;
+            if (bank != 0)
+            {
+                // In the plane of the road, lateral tyre effort is
+                // a cos(bank) - g sin(bank). The normal load increases by
+                // a sin(bank). Carry the result back through the braking zone.
+                var (sin,cos) = MathF.SinCos(bank * Math.Sign(cross) * (MathF.PI / 180));
+                bend[i] *= cos - Grip / Gravity * sin;
+                float supported = (Grip * cos + Gravity * sin) / Math.Max(.0001f, bend[i] - Downforce / top2);
+                v2[i] = Math.Min(Math.Min(top2*1.6f, v2[i]*1.24f), supported);
+            }
+        }
+        for (int pass = 0; pass < 2; ++pass)
+        for (int i = n-1; i >= 0; --i)
+        {
+            int j = (i+1)%n;
+            float grip = Grip + Downforce*Math.Min(1,v2[j]/top2);
+            float turn = bend[j]*v2[j]/grip;
+            float slope = layout.Road[i].Grade;
+            float decel = grip*.85f*MathF.Sqrt(Math.Max(.05f,1-turn*turn))
+                        + Gravity*slope/MathF.Sqrt(1+slope*slope);
+            v2[i] = Math.Min(v2[i], v2[j] + 2*Math.Max(1,decel)*Vector2.Distance(line[i],line[j]));
+        }
+        for (int i = 0; i < n; ++i) v2[i] = MathF.Sqrt(v2[i]);
+        v2[n] = v2[0];
+        return v2;
+    }
+
+    // The AI accelerates using the live powertrain. For the editor, approximate
+    // the same acceleration on warm tyres with half a tank and no wind.
+    public float[] Estimate(Layout layout, Vector2[] line, float power, float maxForce, float mass)
+    {
+        float[] speed = AttackSpeeds(layout, line);
+        int n = line.Length - 1;
+        for (int pass = 0; pass < 2; ++pass)
+        for (int i = 0; i < n; ++i)
+        {
+            int j = (i+1)%n;
+            float v = Math.Min(TopSpeed, speed[i]);
+            float drive = Math.Min(maxForce, power / Math.Max(1f, v)) / mass;
+            float drag = power * v * v / (mass * TopSpeed * TopSpeed * TopSpeed) + .16f;
+            float slope = layout.Road[i].Grade;
+            float acceleration = Math.Min(drive,Grip+Downforce*v*v/(TopSpeed*TopSpeed)) - drag
+                - Gravity*slope/MathF.Sqrt(1+slope*slope);
+            float v2 = v*v + 2*acceleration*Vector2.Distance(line[i],line[j]);
+            speed[j] = Math.Min(speed[j], Math.Min(TopSpeed, MathF.Sqrt(Math.Max(1,v2))));
+        }
+        speed[n] = speed[0];
+        return speed;
+    }
+
+    /// <summary>Locate the onset of the braking zone feeding a selected apex.
+    /// Ignore small speed changes from coasting on slopes and sampling noise.</summary>
+    public static int BrakePoint(Layout layout, float[] speed, int apex)
+    {
+        int n = speed.Length-1;
+        int peak = apex % n;
+        float gain = 0, distance = 0, gap = 0;
+        for (int k = 1; k < n; ++k)
+        {
+            int i = (apex+n-k)%n;
+            float ds = layout.Road[i+1].Distance-layout.Road[i].Distance;
+            distance += ds;
+            if (distance > 450 || distance > layout.Length*.5f) break;
+            float decel = (speed[i]*speed[i] - speed[i+1]*speed[i+1]) / Math.Max(.001f, 2*ds);
+            if (decel > 2)
+            {
+                gap = 0;
+                peak = i;
+                gain = speed[peak] - speed[apex];
+            }
+            else if ((gap += ds) > (gain > 2 ? 10 : 55)) break;
+        }
+        return gain > 2 ? peak : -1;
+    }
+}

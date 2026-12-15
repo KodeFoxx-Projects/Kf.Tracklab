@@ -66,7 +66,7 @@ public partial class Studio
         }
         Row(y+15,"Last",race.LastLap,White);
         Row(y+40,"Session best",race.BestLap,White);
-        Row(y+65,"Car record",times.Best[0],Violet);
+        Row(y+65,RecordLabel,OwnerBest[0],Violet);
         y+=82;
         int shown=race.Sector-1;
         bool ticking=race.SectorStatus!=SplitStatus.Empty;
@@ -102,7 +102,7 @@ public partial class Studio
                 SplitStatus.Provisional=>"LAP", SplitStatus.Invalid=>"INV", _=>"" };
             var ink=status==SplitStatus.Invalid?CoastColor:White;
             Label(tag,x+49,by,10,status==SplitStatus.Invalid?CoastColor:Soft,bold);
-            float last=race.LatestSectors[i], best=times.Best[i+1];
+            float last=race.LatestSectors[i], best=OwnerBest[i+1];
             Label(last>0?Number(last,"0.000"):"–",splitX,by,15,ink,bold,1);
             Label(best>0?Number(best,"0.000"):"–",r,by,15,best>0?Violet:Soft,bold,1);
         }
@@ -223,7 +223,7 @@ public partial class Studio
             Label(label,x,y+46,10,Soft,bold,.5f);
             Label(value,x,y+66,15,warn?CoastColor:White,bold,.5f);
         }
-        Detail(right-169,"TYRES",Number(race.TyreTemp,"0")+" °C",race.TyreTemp>112);
+        Detail(right-169,"TYRES",Number(race.TyreTemp,"0")+" °C",race.WindowTemp>112);
         Detail(right-100,"WEAR",Number(race.Wear*100,"0.0")+"%",race.Wear>.7f);
         Detail(right-39,"FUEL",Number(race.Fuel*100,"0")+"%",race.Fuel<.12f);
     }

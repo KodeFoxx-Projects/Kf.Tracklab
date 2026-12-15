@@ -12,6 +12,14 @@ public partial class Studio
     EngineDiagnostics? diagnostics;
     ulong previousFrame, windowStart, longestFrame, lastStall, nextDriverCheck;
     int windowFrames, slowFrames, markerCount;
+    readonly int[] intervalHistogram=new int[501];
+    int PercentileMs(int n)
+    {
+        int wanted=(n*windowFrames+99)/100;
+        for(int ms=0;ms<intervalHistogram.Length;ms++)
+            if((wanted-=intervalHistogram[ms])<=0) return ms;
+        return intervalHistogram.Length-1;
+    }
     int recordedGates;
     bool tyresHot, correcting;
     int previousContact;
@@ -28,7 +36,7 @@ public partial class Studio
         diagnostics = new EngineDiagnostics(playtest.Write);
     }
 
-    string DrivingContext() => Invariant($"driver={(race.AutoDrive ? "AI" : "manual")} phase={race.Phase} lap={race.Lap} S{race.Sector} m={race.Progress:F0} km/h={race.Speed*3.6f:F0} gear={race.Gear} surface={race.Surface} tyreC={race.TyreTemp:F0} wear={race.Wear*100:F1}% fuel={race.Fuel*100:F0}% camera={angle} filter={BroadcastNames[broadcast]} speed={multiplier}x paused={racePaused} planKmh={race.TargetSpeed*3.6f:F0} paceAdjust={race.LearnedPace*100:F1}% brake={race.Brake:F2} slip={race.Slip:F2} latG={race.LateralG:F2} longG={race.LongitudinalG:F2} peakG={race.PeakG:F2} tvPan={sound.BroadcastPan:F2} tvPitch={sound.BroadcastPitch:F2} tvGain={sound.BroadcastGain:F2} tvWet={sound.BroadcastWet:F2} tvBrake={sound.BroadcastBrake:F2} flag={race.Flag} damage={race.Damage} misses={race.DriverMistakes} confidence={race.Learned*100:F1}% order={race.Order} warming={race.WarmingTyres}") +
+    string DrivingContext() => Invariant($"driver={(race.AutoDrive ? "AI" : "manual")} phase={race.Phase} lap={race.Lap} S{race.Sector} m={race.Progress:F0} km/h={race.Speed*3.6f:F0} gear={race.Gear} surface={race.Surface} tyreC={race.TyreTemp:F0} compound={race.Compound} water={race.Wetness:F2} wear={race.Wear*100:F1}% fuel={race.Fuel*100:F0}% camera={angle} filter={BroadcastNames[broadcast]} speed={multiplier}x paused={racePaused} planKmh={race.TargetSpeed*3.6f:F0} paceAdjust={race.LearnedPace*100:F1}% brake={race.Brake:F2} slip={race.Slip:F2} latG={race.LateralG:F2} longG={race.LongitudinalG:F2} peakG={race.PeakG:F2} tvPan={sound.BroadcastPan:F2} tvPitch={sound.BroadcastPitch:F2} tvGain={sound.BroadcastGain:F2} tvWet={sound.BroadcastWet:F2} tvBrake={sound.BroadcastBrake:F2} flag={race.Flag} damage={race.Damage} misses={race.DriverMistakes} confidence={race.Learned*100:F1}% order={race.Order} warming={race.WarmingTyres} frontC={race.FrontTyreTemp:F1} rearC={race.RearTyreTemp:F1} grip={race.TyreGripFactor:F3}") +
         (angle==Chase.Director ? Invariant($" shot={tvShot} shotAge={tvAge:F1}") : "");
 
     string RunContext() => view == View.Race ? DrivingContext() :
@@ -64,6 +72,7 @@ public partial class Studio
         previousFrame = now;
         longestFrame = Math.Max(longestFrame,elapsed);
         ++windowFrames;
+        ++intervalHistogram[(int)Math.Min(500UL,elapsed)];
         if (elapsed >= 50) ++slowFrames;
         // A cut can follow another in under a second. Report both frames
         // during real-time playback, retaining the usual throttle elsewhere.
@@ -74,12 +83,13 @@ public partial class Studio
             playtest.Write("stall", $"Frame {elapsed} ms · {RunContext()}");
         }
         if (now-windowStart < 10000) return;
-        playtest.Write("sample", Invariant($"fps={1000.0*windowFrames/(now-windowStart):F1} maxFrameMs={longestFrame} framesOver50ms={slowFrames} · {RunContext()}"));
+        playtest.Write("sample", Invariant($"fps={1000.0*windowFrames/(now-windowStart):F1} p95Ms={PercentileMs(95)} p99Ms={PercentileMs(99)} maxFrameMs={longestFrame} framesOver50ms={slowFrames} · {RunContext()}"));
         ResetFrameWindow();
     }
 
     void ResetFrameWindow()
     {
+        if(windowFrames>0) Array.Clear(intervalHistogram);
         previousFrame = longestFrame = 0;
         windowFrames = slowFrames = 0;
     }
@@ -94,7 +104,7 @@ public partial class Studio
         nextDriverCheck = Time.GetTicksMsec()+15000;
         ResetFrameWindow();
         string id = Path.GetFileNameWithoutExtension(timingFile);
-        playtest?.Write("session", Invariant($"{track.Name} · {carClass} · model {Variant+1} · livery {Pattern+1} · {PlanNames[(int)program]} · {(race.AutoDrive?"AI":"manual")} · {layout.Length:F0} m · width={track.Width:F1} m · layout={id} · {BroadcastNames[broadcast]} · driverVoice={(femaleDriver?"F":"M")} engineerVoice={(femaleEngineer?"F":"M")} teamVoice={teamVoice} raceMusic={raceMusic}"));
+        playtest?.Write("session", Invariant($"{track.Name} · {carClass} · model {Variant+1} · livery {Pattern+1} · {PlanNames[(int)program]} · {(race.AutoDrive?"AI":"manual")} · {layout.Length:F0} m · width={track.Width:F1} m · layout={id} · {BroadcastNames[broadcast]} · driverVoice={RadioNames[DriverSpeaker]} engineerVoice={RadioNames[EngineerSpeaker]} tyres={race.Compound} water={race.Wetness:F2} teamVoice={teamVoice} raceMusic={raceMusic}"));
     }
 
     void RecordSplit()
@@ -103,6 +113,7 @@ public partial class Studio
         int i=(race.Sector+1)%3;
         int lap=i==2?race.Lap-1:race.Lap;
         ReportTime(i);
+        if(i==2) playtest?.Write("preparation",Invariant($"line lap={lap} tyreC={race.TyreTemp:F1} weaveS={race.WeaveSeconds:F2} peakM={race.PeakWeaveMetres:F2} status={race.TyreReadiness}"));
         playtest?.Write("sector", $"Lap {lap} · S{i+1} · {TimeLabel(race.LatestSectors[i])} · {race.LatestStatus[i]} · driver={(race.AutoDrive?"AI":"manual")}");
     }
 

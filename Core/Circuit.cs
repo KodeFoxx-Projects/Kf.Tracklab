@@ -8,7 +8,8 @@ namespace TrackLab;
 public enum KerbMode { Auto, None, Left, Right, Both }
 
 /// <summary>Intersection of two straights, with the requested fillet radius in metres.</summary>
-public record struct Knot(float X, float Y, float Radius, KerbMode Kerb = KerbMode.Auto, float Elevation = 0)
+public record struct Knot(float X, float Y, float Radius, KerbMode Kerb = KerbMode.Auto, float Elevation = 0,
+    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)] float Banking = 0)
 {
     [JsonIgnore]
     public readonly Vector2 Position => new(X, Y);
@@ -45,18 +46,27 @@ public readonly record struct Sample(
     public float Height { get; init; }
     /// <summary>Height change per metre of horizontal centreline travel.</summary>
     public float Grade { get; init; }
+    /// <summary>Road roll in degrees. Positive raises the left edge for a right turn.</summary>
+    public float Banking { get; init; }
 }
+
+public enum ConflictKind { Overlap, FoldedCorner, PitLane, ShortPit }
+
+/// <summary>First detected obstruction, with the two affected handles and map positions.</summary>
+public readonly record struct TrackConflict(ConflictKind Kind, int First, Vector2 A, int Second, Vector2 B);
 
 public class Layout
 {
     public Sample[] Road { get; internal init; } = Array.Empty<Sample>();
     public Sample[] Pit { get; internal init; } = Array.Empty<Sample>();
+    internal (Vector2 Start, Vector2 Tangent, float Distance) PitReference { get; init; }
     public float Length => Road.Length == 0 ? 0f : Road[^1].Distance;
     public int Corners { get; internal init; }
     public int PitSegment { get; internal init; } = -1;
     public int PitSide { get; internal init; } = 1;
     public float StartDistance { get; internal init; }
-    public bool Intersects { get; internal init; }
+    public TrackConflict? Conflict { get; internal init; }
+    public bool Intersects => Conflict is { Kind: not ConflictKind.ShortPit };
     /// <summary>Actual radius at each knot, after fitting to available space.</summary>
     public float[] Radii { get; internal init; } = Array.Empty<float>();
 }

@@ -1,0 +1,323 @@
+using System;
+using System.Collections.Generic;
+using V = System.Numerics.Vector2;
+
+namespace TrackLab;
+
+public enum LineChoice { Reference, LateApex, WideEntry, Compromise }
+
+/// <summary>Consecutive comparable AI runs for one layout, vehicle class and knot.</summary>
+public readonly record struct LineEvidence(int Knot, LineChoice Choice, int Runs, float BestTime,
+    float ExitSpeed, float EntrySpeed);
+
+/// <summary>An isolated rolling drill. Speeds are m/s. Positive delta means slower than the AI reference.</summary>
+public sealed class CornerPractice
+{
+    readonly Layout _layout;
+    readonly float _launch, _speed, _entry, _apex, _exit, _finish;
+    readonly LineEvidence[] _evidence = new LineEvidence[4];
+    readonly HotLap.Trajectory _reference;
+    HotLap.Trajectory _trial;
+    float _travel, _clock;
+
+    public HotLap Race { get; }
+    public int Knot { get; }
+    public LineChoice Choice { get; private set; }
+    public bool Manual { get; private set; }
+    public bool Running { get; private set; }
+    public bool Finished { get; private set; }
+    public bool Valid { get; private set; }
+    public float EntrySpeed { get; private set; }
+    public float MinSpeed { get; private set; }
+    public float ApexSpeed { get; private set; }
+    public float ApexTime { get; private set; }
+    public float ExitSpeed { get; private set; }
+    public float Time { get; private set; }
+    public bool HasReference => _evidence[0].Runs > 0;
+    public float Delta => HasReference && Finished && Valid ? Time - _evidence[0].BestTime : 0;
+    public V[] Path => _trial.Line;
+
+    public static bool CanStart(Layout layout, int knot) => !layout.Intersects && layout.Length >= 10 &&
+        (uint)knot < (uint)layout.Radii.Length && layout.Radii[knot] > 0 &&
+        Array.Exists(layout.Road, s => s.Segment == knot);
+
+    public CornerPractice(Circuit track, Layout layout, RaceLine line, CarClass car, int knot)
+    {
+        if (!CanStart(layout, knot)) throw new ArgumentOutOfRangeException(nameof(knot));
+        Race = new HotLap(track, layout, line, car, RunPlan.Push);
+        Knot = knot;
+        _layout = layout;
+        _reference = Race.PlannedTrajectory();
+        var model = Vehicle.For(car);
+        var speeds = HotLap.BrakingFor(model).Estimate(layout, _reference.Line, model.Power, model.DriveForce,
+            model.Mass + .56f * model.FuelMass);
+        var road = layout.Road;
+        int apex = Array.FindIndex(road, s => s.Segment == knot);
+        int brake = BrakeModel.BrakePoint(layout, speeds, apex);
+        float before = brake < 0 ? 0 : (road[apex].Distance - road[brake].Distance + layout.Length) % layout.Length;
+        // Hand the car over before braking starts. Scale both distances down
+        // on short loops to avoid the approach overlapping the exit gate.
+        float approach = Math.Min(layout.Length * .32f, Math.Max(95, before + 50));
+        _entry = Math.Min(layout.Length * .15f, 110);
+        _apex = _entry + approach;
+        _finish = _apex + ExitDistance(layout, speeds, apex, out float straight);
+        // Measure the initial drive out, before top speed masks a good
+        // launch. Keep the clock running up to the next braking zone.
+        _exit = _finish - straight + Math.Min(55, straight * .5f);
+        _launch = (road[apex].Distance - _apex + layout.Length) % layout.Length;
+        _speed = .84f * speeds[SurfaceMap.Interval(road, _launch)];
+        Retry(LineChoice.Reference, false);
+    }
+
+    // Follow linked bends through to the next sustained straight. A short
+    // burst of acceleration between the two halves of a chicane is not an exit.
+    static float ExitDistance(Layout layout, float[] speed, int apex, out float straight)
+    {
+        var road = layout.Road;
+        float limit = layout.Length * .48f;
+        float distance = 0;
+        straight = 0;
+        for (int i = apex; distance < limit; i = (i + 1) % (road.Length - 1))
+        {
+            float step = road[i + 1].Distance - road[i].Distance;
+            float deceleration = speed[i] * speed[i] - speed[i + 1] * speed[i + 1];
+            if (deceleration > 4 * step)
+            {
+                if (straight >= 80) return distance;
+                straight = 0;
+            }
+            else straight += step;
+            distance += step;
+        }
+        straight = Math.Max(0, straight - (distance - limit));
+        return limit;
+    }
+
+    public void Retry(LineChoice choice, bool manual)
+    {
+        if (!Enum.IsDefined(choice)) throw new ArgumentOutOfRangeException(nameof(choice));
+        Manual = manual;
+        Choice = choice;
+        Running = Finished = false;
+        Valid = true;
+        EntrySpeed = MinSpeed = ApexSpeed = ApexTime = ExitSpeed = Time = _travel = _clock = 0;
+        _trial = choice == LineChoice.Reference ? _reference : Race.Variant(_reference, Knot, choice);
+        Race.RollingStart(_reference, _launch, _speed);
+    }
+
+    public void Step(float dt, float steer, float throttle, float brake)
+    {
+        if (Finished || dt <= 0) return;
+        bool ai = !Running || !Manual;
+        float progress = Race.Progress, speed = Race.Speed;
+        Race.Step(dt, steer, throttle, brake);
+        _clock += dt;
+        float step = Race.Progress - progress;
+        if (step < -_layout.Length / 2) step += _layout.Length;
+        if (step > _layout.Length / 2) step -= _layout.Length;
+        var tyres = Race.Tyres;
+        if (Race.AutoDrive != ai || !Race.IsPractice || Race.PitRequested || Race.Damage > 0 ||
+            Race.Flag is not (TrackFlag.None or TrackFlag.Green) || Race.Surface is Surface.Pit or Surface.Grass or Surface.Gravel ||
+            tyres.Grass > 0 || tyres.Gravel > 0 || Race.ManagingHeat ||
+            Math.Abs(step) > Math.Max(5, Race.Speed * dt * 3) || _clock > 120 || step < -.05f)
+        {
+            Finished = true;
+            Valid = Running = false;
+            return;
+        }
+
+        // Interpolate gate times inside the fixed step, including across lap zero.
+        float previous = _travel;
+        _travel += step;
+        float Fraction(float gate) => Math.Clamp((gate - previous) / step, 0, 1);
+        float AtGate(float gate) => speed + Fraction(gate) * (Race.Speed - speed);
+        if (!Running)
+        {
+            if (_travel < _entry) return;
+            Running = true;
+            Race.Follow(_trial);
+            Race.AutoDrive = !Manual;
+            EntrySpeed = MinSpeed = AtGate(_entry);
+            Time = (1 - Fraction(_entry)) * dt;
+            return;
+        }
+
+        MinSpeed = Math.Min(MinSpeed, Race.Speed);
+        if (previous < _apex && _travel >= _apex)
+        {
+            ApexSpeed = AtGate(_apex);
+            ApexTime = Time + Fraction(_apex) * dt;
+        }
+        if (previous < _exit && _travel >= _exit) ExitSpeed = AtGate(_exit);
+        if (_travel < _finish) { Time += dt; return; }
+        Time += Fraction(_finish) * dt;
+        Running = false;
+        Finished = true;
+        if (!Manual) Remember();
+    }
+
+    // A faster run must be repeatable from the same approach. Discard a
+    // stale streak if a later attempt regresses or the approach has changed.
+    void Remember()
+    {
+        ref var record = ref _evidence[(int)Choice];
+        float target = _evidence[0].BestTime - .02f;
+        if (record.Runs == 0 || Math.Abs(EntrySpeed - record.EntrySpeed) > .25f ||
+            Math.Abs(Time - record.BestTime) > .025f ||
+            (Choice != LineChoice.Reference && (record.BestTime < target) != (Time < target)))
+            record = new(Knot, Choice, 1, Time, ExitSpeed, EntrySpeed);
+        else
+            record = new(Knot, Choice, Math.Min(record.Runs + 1, 1000000), Math.Min(record.BestTime, Time),
+                Time < record.BestTime ? ExitSpeed : record.ExitSpeed, EntrySpeed);
+    }
+
+    public LineChoice LearnedLine => Winner(Knot, _evidence);
+
+    static bool Comparable(int knot, LineEvidence e) => e.Knot == knot && Enum.IsDefined(e.Choice) &&
+        e.Runs is > 0 and <= 1000000 && e.BestTime is > 0 and <= 120 &&
+        e.EntrySpeed is > 0 and < 150 && e.ExitSpeed is > 0 and < 150;
+
+    public static LineChoice Winner(int knot, LineEvidence[] records)
+    {
+        var reference = Array.Find(records, e => e.Choice == LineChoice.Reference && Comparable(knot, e));
+        var best = reference;
+        foreach (var e in records)
+            if (Comparable(knot, e) && e.Choice != LineChoice.Reference && e.Runs >= 2 &&
+                e.BestTime < reference.BestTime - .02f && e.BestTime < best.BestTime &&
+                Math.Abs(e.EntrySpeed - reference.EntrySpeed) <= .25f)
+                best = e;
+        return best.Choice;
+    }
+
+    public LineEvidence[] ExportEvidence() => Array.FindAll(_evidence, e => e.Runs > 0);
+
+    public void LoadEvidence(LineEvidence[] evidence)
+    {
+        Array.Clear(_evidence);
+        foreach (var e in evidence)
+            if (Comparable(Knot, e))
+                _evidence[(int)e.Choice] = e;
+    }
+}
+
+public sealed partial class HotLap
+{
+    public bool IsPractice { get; private set; }
+    internal readonly record struct Trajectory(V[] Line, float[] Speeds);
+    readonly SortedDictionary<int, LineChoice> _lines = new();
+    Trajectory? _baseTrajectory;
+    bool _linesChanged;
+
+    internal Trajectory PlannedTrajectory()
+    {
+        if (_attackLine == null) PlanApexes();
+        // A saved layout can restore many decisions in one frame. Recompute
+        // the braking envelope once, after all line changes have arrived.
+        if (_linesChanged)
+        {
+            _baseTrajectory ??= new(_attackLine!, _attackSpeeds!);
+            if (_lines.Count == 0) Follow(_baseTrajectory.Value);
+            else
+            {
+                var line = (V[])_baseTrajectory.Value.Line.Clone();
+                foreach (var item in _lines) ShapeCorner(line, item.Key, item.Value);
+                Follow(new(line, BrakingFor(_car).AttackSpeeds(_layout, line)));
+            }
+            _linesChanged = false;
+        }
+        return new(_attackLine!, _attackSpeeds!);
+    }
+
+    internal void Follow(Trajectory trajectory)
+    {
+        _attackLine = trajectory.Line;
+        _attackSpeeds = trajectory.Speeds;
+    }
+
+    internal void RollingStart(Trajectory trajectory, float distance, float speed)
+    {
+        ResetCar();
+        IsPractice = AutoDrive = FlyingLap = true;
+        _state = State.Running;
+        Follow(trajectory);
+        V At(float d) => SurfaceMap.AtDistance(_layout.Road, Wrap(d), trajectory.Line);
+        Position = At(distance);
+        Forward = V.Normalize(At(distance + 1) - At(distance - 1));
+        _road = SurfaceMap.Project(_layout.Road, Position);
+        RefreshContacts();
+        _velocity = speed;
+        TyreTemp = 89;
+    }
+
+    /// <summary>Apply a stored corner decision to the attacking line of this car.</summary>
+    public bool UseLine(int knot, LineChoice choice)
+    {
+        if (IsPractice || !CornerPractice.CanStart(_layout, knot) || !Enum.IsDefined(choice)) return false;
+        if (choice == LineChoice.Reference) _linesChanged |= _lines.Remove(knot);
+        else if (!_lines.TryGetValue(knot, out var current) || current != choice)
+        {
+            _lines[knot] = choice;
+            _linesChanged = true;
+        }
+        return true;
+    }
+
+    internal Trajectory Variant(Trajectory baseline, int knot, LineChoice choice)
+    {
+        var line = (V[])baseline.Line.Clone();
+        ShapeCorner(line, knot, choice);
+        return new(line, BrakingFor(_car).AttackSpeeds(_layout, line));
+    }
+
+    void ShapeCorner(V[] line, int knot, LineChoice choice)
+    {
+        var road = _layout.Road;
+        int apex = Array.FindIndex(road, s => s.Segment == knot);
+        float centre = road[apex].Distance;
+        float reach = Math.Min(_layout.Length * .18f, Math.Clamp(_layout.Radii[knot] * .7f + 32, 45, 115));
+        int before = SurfaceMap.Interval(road, Wrap(centre - reach * .35f));
+        int after = SurfaceMap.Interval(road, Wrap(centre + reach * .35f));
+        int inside = Math.Sign(V.Dot(SurfaceMap.Right(road[before].Tangent), road[after].Tangent));
+        int next = (knot + 1) % _layout.Radii.Length;
+        int nextApex = Array.FindIndex(road, s => s.Segment == next);
+        float gap = nextApex < 0 ? float.PositiveInfinity :
+            (road[nextApex].Distance - centre + _layout.Length) % _layout.Length;
+        float nextReach = Math.Min(_layout.Length * .18f, Math.Clamp(_layout.Radii[next] * .7f + 32, 45, 115));
+        bool linked = choice == LineChoice.Compromise && gap < 155 && _layout.Radii[next] > 0;
+        if (linked)
+        {
+            int entry = SurfaceMap.Interval(road, Wrap(centre + gap - nextReach * .35f));
+            int exit = SurfaceMap.Interval(road, Wrap(centre + gap + nextReach * .35f));
+            linked = V.Dot(SurfaceMap.Right(road[entry].Tangent), road[exit].Tangent) * inside < 0;
+        }
+        float limit = Math.Max(0, _halfWidth - .32f);
+        for (int i = 0; i < road.Length - 1; ++i)
+        {
+            float d = road[i].Distance - centre;
+            if (d < -_layout.Length / 2) d += _layout.Length;
+            if (d > _layout.Length / 2) d -= _layout.Length;
+            if (d < -2 * reach || d > (linked ? gap + 2 * nextReach : 2 * reach)) continue;
+            float x = d / reach;
+            static float Blend(float u)
+            {
+                float v = Math.Max(0, 1 - u * u);
+                return v * v;
+            }
+            static float Late(float u) => .95f * Blend(u - .38f) - 1.65f * Blend(u + .38f);
+            float adjustment = choice switch
+            {
+                LineChoice.LateApex => Late(x),
+                LineChoice.WideEntry => -1.6f * Blend(x + .82f),
+                // Give up the first inside kerb. If the second apex turns
+                // the other way, delay it in order to straighten the exit.
+                LineChoice.Compromise => -2.35f * Blend(x) - (linked ? Late((d - gap) / nextReach) : 0),
+                _ => 0
+            };
+            if (adjustment == 0) continue;
+            var right = SurfaceMap.Right(road[i].Tangent);
+            float offset = V.Dot(line[i] - road[i].Position, right);
+            line[i] = road[i].Position + right * Math.Clamp(offset + inside * adjustment, -limit, limit);
+        }
+        line[^1] = line[0];
+    }
+}

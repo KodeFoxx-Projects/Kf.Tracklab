@@ -21,7 +21,7 @@ public partial class Studio
     Chase angle;
     View returnView;
     bool autopilot=true, racePaused, muted;
-    int multiplier=1;
+    int multiplier=1, lastRacingLap;
     float accumulator;
     V facing;
     float altitude;
@@ -44,11 +44,12 @@ public partial class Studio
     void ShowCar(CarClass type)
     {
         sound.Prepare(type);
-        if(carClass!=type) { carClass=type; SavePreferences(); }
+        if(carClass!=type) SelectEstimateCar(type);
         previewCar?.QueueFree();
         previewCar=new RaceCar();
         showroom.AddChild(previewCar);
         previewCar.Setup(type,Variant);
+        previewCar.SetCompound(SelectedCompound);
         ApplyPaint(previewCar);
         AimShowroom();
         SyncPaint();
@@ -67,16 +68,22 @@ public partial class Studio
     }
     void StartSession()
     {
-        if(!Vehicle.CanLaunch(layout,carClass,program))
+        if(practice==null && !Vehicle.CanLaunch(layout,carClass,program,SelectedCompound,wetness))
         {
             Notify("Pit lane too steep. Flatten the pit straight or choose another car.");
             return;
         }
         if (guide==null) BuildLine();
+        lastRacingLap=0;
         returnView=view==View.Lap?beforeLap:view;
         Open(Dialog.None);
-        race=new HotLap(track,layout,guide!,carClass,program){AutoDrive=autopilot, ExternalRecovery=true};
+        race=practice?.Race??new HotLap(track,layout,guide!,carClass,program){AutoDrive=autopilot, ExternalRecovery=true,MechanicalTrouble=mechanicalTrouble};
+        if(practice==null && !race.ConfigureTyres(SelectedCompound,wetness))
+            throw new InvalidOperationException("Cannot fit selected tyres at session start");
+        SetWeather(race.Wetness);
+        ResetStrategy();
         ReadRecords();
+        BeginTelemetry();
         view=View.Race;
         MixAmbience(0);
         SetBroadcast(broadcast);
@@ -88,10 +95,12 @@ public partial class Studio
         model=new RaceCar();
         AddChild(model);
         model.Setup(carClass,Variant);
+        model.SetCompound(race.Compound);
         model.DebrisHeight=world.HeightAt;
         ApplyPaint(model);
         multiplier=1; accumulator=0; stamping=false; mark=0;
         rubber.Multimesh.VisibleInstanceCount=0;
+        WarmRadio();
         sound.Start(carClass);
         facing=race.Forward;
         altitude=-.1f;
@@ -105,10 +114,18 @@ public partial class Studio
     void EndSession()
     {
         confirmCrash=false;
-        store.Log($"Finished {carClass} / lap {race.Lap} / fastest {TimeLabel(race.BestLap)}", "end");
-        WriteRecords();
+        store.Log($"Finished {carClass} / lap {(backInPit?lastRacingLap:race.Lap)} / fastest {TimeLabel(race.BestLap)}", "end");
+        if(practice==null) WriteRecords();
+        CloseGhost();
+        EndTelemetry();
+        if(practice!=null)
+        {
+            practice=null;
+            if(guide!=null) DrawRoute(guide.Positions);
+        }
         ClearRecovery();
         ResetRadio();
+        SetWeather(0);
         model.QueueFree();
         sound.Stop();
         details.ResetEquipment();
@@ -127,7 +144,7 @@ public partial class Studio
             playtest?.Write("event", value ? "Paused" : "Resumed");
             nextDriverCheck = Time.GetTicksMsec()+15000;
         }
-        if(!value) confirmCrash=false;
+        if(!value) confirmCrash=pitPanel=false;
         racePaused=value;
         if(!value) controlsTime=Math.Max(controlsTime,3.5f);
         sound.Silence(value||muted);
@@ -135,6 +152,7 @@ public partial class Studio
     }
     void SwitchDriver()
     {
+        StopStrategy();
         if(race.AutoDrive && race.Order!=PaceOrder.Plan) race.SetPaceOrder(PaceOrder.Plan);
         race.AutoDrive=autopilot=!race.AutoDrive;
         multiplier=1;
@@ -164,6 +182,7 @@ public partial class Studio
         // A paused lap can resume a call. A muted lap continues on the clock.
         if(muted) sound.CancelOneShots();
         sound.Silence(muted||racePaused);
+        if(practice is {Finished:true}) sound.PauseDriving();
         SavePreferences();
         QueueRedraw();
     }
@@ -173,7 +192,7 @@ public partial class Studio
         ResetRadio();
         ClearRecovery();
         playtest?.Write("pit", "Reset to box · "+DrivingContext());
-        race.ResetCar(); stamping=false; ResetDirector();
+        ResetTelemetryLap(); race.ResetCar(); stamping=false; ResetDirector();
         model.Repair();
         damage=mistakes=lamps=0;
         lastFlag=TrackFlag.None;
@@ -191,6 +210,12 @@ public partial class Studio
     }
     void RaceInput(InputEventKey key)
     {
+        if(practice!=null)
+        {
+            if(racePaused) { if(key.Keycode==Key.Escape) PauseRace(false); return; }
+            PracticeInput(key.Keycode);
+            return;
+        }
         if (confirmCrash) { if(key.Keycode==Key.Escape) CancelCrash(); return; }
         if (race.StagingCrash && key.Keycode is not (Key.Escape or Key.C or Key.V or Key.H or Key.M)) return;
         if (!racePaused && (inRecovery || race.NeedsRecovery)) { RecoveryInput(key.Keycode); return; }
@@ -214,22 +239,28 @@ public partial class Studio
             case Key.X: if(!racePaused) FinishThisLap(); break;
             case Key.R: RecoverCar(); break;
             case Key.F: FastForward(); break;
+            case Key.G: ToggleGhost(); break;
+            case Key.E: TogglePitPanel(); break;
             case Key.Tab: SwitchDriver(); break;
         }
     }
     static float KeyAxis(Key key, Key alternate) => Input.IsKeyPressed(key)||Input.IsKeyPressed(alternate)?1:0;
     void TickSession(double delta)
     {
-        if (racePaused) return;
+        if(racePaused) return;
+        if(practice is {Finished:true})
+        {
+            RadioFrame((float)delta);
+            QueueRedraw();
+            return;
+        }
         controlsTime=Math.Max(0,controlsTime-(float)delta);
         float dt=(float)Math.Min(delta,.1);
         if (inRecovery) { TickRecovery(dt); return; }
         float steer=KeyAxis(Key.D,Key.Right)-KeyAxis(Key.A,Key.Left);
         float throttle=KeyAxis(Key.W,Key.Up), brake=Math.Max(KeyAxis(Key.S,Key.Down),Input.IsKeyPressed(Key.Space)?1:0);
-        float stick=Input.GetJoyAxis(0,JoyAxis.LeftX);
-        if (Math.Abs(stick)>.12f) steer=MathF.CopySign((Math.Abs(stick)-.12f)/.88f,stick);
-        throttle=Math.Max(throttle,Input.GetJoyAxis(0,JoyAxis.TriggerRight));
-        brake=Math.Max(brake,Input.GetJoyAxis(0,JoyAxis.TriggerLeft));
+        if (selectedPad>=0 && !tvTest && !isolated && !recordRace && !race.StagingCrash && !race.NeedsRecovery && !deskOpen && !mixOpen)
+            DriveWithPad(PadValues(Input.GetJoyAxis(selectedPad,JoyAxis.LeftX),RawTriggers()),ref steer,ref throttle,ref brake);
         if (recordIncident && !race.AutoDrive)
         {
             // Repeatable high-speed run-off demonstration, only in the isolated movie profile.
@@ -244,22 +275,42 @@ public partial class Studio
         while(accumulator>=StepTime)
         {
             var oldPosition=race.Position;
-            if(!race.NeedsRecovery) SampleReplay();
-            if (race.StagingCrash) race.StepCrash(StepTime);
+            if(practice==null && !race.NeedsRecovery) SampleReplay();
+            int lapBeforeStep=race.Lap;
+            if(practice!=null) practice.Step(StepTime,steer,throttle,brake);
+            else if (race.StagingCrash) race.StepCrash(StepTime);
             else race.Step(StepTime,steer,throttle,brake);
-            ControlStep(oldPosition);
+            TickTelemetry();
+            if(practice==null)
+            {
+                GhostStep();
+                ControlStep(oldPosition);
+            }
             if(race.NeedsRecovery) CaptureCoast();
             var contact=race.Tyres;
             peaks=peaks.Peak(contact);
             stepped=true;
             LeaveMarks(contact);
             if (race.SplitCount!=recordedGates) RecordSplit();
+            if(race.Lap>lapBeforeStep)
+            {
+                FinishTraceLap();
+                AdvanceStrategy();
+            }
+            if(race.Lap<lapBeforeStep) ResetTelemetryLap();
             accumulator-=StepTime;
+            if(practice is {Finished:true}) { FinishDrill(); break; }
         }
-        if (race.Lap!=previous) WriteRecords();
+        if (practice==null && race.Lap!=previous) WriteRecords();
         ObserveStint(previous);
+        if(model.Compound!=race.Compound)
+        {
+            model.SetCompound(race.Compound);
+            Brief($"Tyre change · {race.Compound}");
+        }
         UpdateVehicle(dt*multiplier);
         ControlFrame(dt);
+        if(practice==null) RenderGhost();
         FollowCar(dt*multiplier);
         if (!stepped) peaks=race.Tyres;
         if (!muted)
@@ -269,9 +320,10 @@ public partial class Studio
             bool tv=angle==Chase.Director;
             float enclosure=tv ? Surroundings(crowd) : 0;
             sound.BroadcastSound(race,camera,model.Position,dt*multiplier,tv,enclosure);
+            sound.FollowStands(details,camera,tv,dt);
         }
         ObserveTyres(peaks);
-        if (race.NeedsRecovery && race.Flag==TrackFlag.Red && race.Speed<.15f) BeginRecovery();
+        if (practice==null && race.NeedsRecovery && race.Flag==TrackFlag.Red && race.Speed<.15f) BeginRecovery();
         QueueRedraw();
     }
     // Estimate how much sound comes back to the microphone. Grandstands,
@@ -300,8 +352,11 @@ public partial class Studio
     {
         float rise=world.HeightAt(position+direction*1.6f)-world.HeightAt(position-direction*1.6f);
         body.Position=World(position,world.HeightAt(position)+offset);
-        body.Rotation=new Vector3(MathF.Atan2(rise,3.2f),MathF.Atan2(-direction.X,-direction.Y),0);
+        V right=SurfaceMap.Right(direction);
+        float crossfall=world.HeightAt(position+right)-world.HeightAt(position-right);
+        body.Rotation=new Vector3(MathF.Atan2(rise,3.2f),MathF.Atan2(-direction.X,-direction.Y),MathF.Atan2(crossfall,2));
     }
+    float chaseSpeed;
     void FollowCar(float dt)
     {
         if (angle==Chase.Director) { DirectCar(dt); return; }
@@ -316,20 +371,25 @@ public partial class Studio
         }
         V f=V.Lerp(facing,race.Forward,dt<=0?1:1-MathF.Exp(-10*dt));
         facing=f.LengthSquared()<.0001f ? race.Forward : V.Normalize(f);
+        // Widen the lens over each car's own useful speed range. Damping keeps
+        // downshifts, kerbs and hard braking from jolting the horizon.
+        float speed=Mathf.SmoothStep(4,Vehicle.For(carClass).TopSpeed*.89f,race.Speed);
+        chaseSpeed=Mathf.Lerp(chaseSpeed,speed,dt<=0?1:1-MathF.Exp(-5*dt));
         if (angle==Chase.Aerial)
         {
-            camera.SetOrthogonal(84+race.Speed*.53f,.8f,1800);
-            var focus=World(race.Position+facing*12,model.Position.Y);
+            camera.SetOrthogonal(72+chaseSpeed*26,.8f,1800);
+            var focus=World(race.Position+facing*(8+chaseSpeed*7),model.Position.Y);
             camera.LookAtFromPosition(focus+Vector3.Up*160,focus,World(facing));
         }
         else
         {
             bool truck=carClass==CarClass.Truck;
-            camera.SetPerspective(61+Math.Min(race.Speed*.115f,9),.24f,4000);
-            var eye=race.Position-facing*(truck?10.7f:8.6f);
-            var look=race.Position+facing*6+race.Forward*3;
-            camera.LookAtFromPosition(World(eye,world.HeightAt(eye)+(truck?4.65f:3.55f)),
-                World(look,world.HeightAt(look)+(truck?-.15f:-.68f)));
+            camera.SetPerspective(59+chaseSpeed*17,.24f,4000);
+            var eye=race.Position-facing*((truck?10.5f:8.4f)-.74f*chaseSpeed);
+            var look=race.Position+facing*(6+3*chaseSpeed)+race.Forward*3;
+            float height=(truck?4.48f:3.26f)-.64f*chaseSpeed;
+            camera.LookAtFromPosition(World(eye,world.HeightAt(eye)+height),
+                World(look,world.HeightAt(look)+(truck?-.15f:-.51f)));
         }
     }
 }

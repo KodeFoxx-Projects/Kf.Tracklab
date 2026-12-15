@@ -92,7 +92,13 @@ public sealed class RunLog : IDisposable
     }
 
     /// <summary>Scan a bounded snapshot backwards to parse at most the last 500 valid records.</summary>
-    public static LogEntry[] ReadRecent(string path)
+    public static LogEntry[] ReadRecent(string path) => Read(path,Capacity);
+
+    // On explicit preview only. The session header can be much older than
+    // the 500-event live tail. Reuse the same 4 MiB limit and record checks.
+    internal static LogEntry[] ReadForReport(string path) => Read(path,int.MaxValue);
+
+    private static LogEntry[] Read(string path,int limit)
     {
         if (!IsRun(path)) return [];
         try
@@ -104,7 +110,7 @@ public sealed class RunLog : IDisposable
             int count = file.ReadAtLeast(bytes, bytes.Length, throwOnEndOfStream: false);
             ReadOnlyMemory<byte> data = bytes.AsMemory(0, count);
             var result = new List<LogEntry>(Capacity);
-            while (!data.IsEmpty && result.Count < Capacity)
+            while (!data.IsEmpty && result.Count < limit)
             {
                 int split = data.Span.LastIndexOf((byte)'\n');
                 var line = data[(split+1)..];

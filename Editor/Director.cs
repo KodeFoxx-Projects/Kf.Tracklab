@@ -73,13 +73,15 @@ public partial class Studio
             // a fast pass. The actual pan and perspective still use true range.
             float cushion=.22f*tvEntrySpeed;
             float range=MathF.Sqrt(eye.DistanceSquaredTo(target)+cushion*cushion);
+            // Hold a wider piece of the road on approach. Let the car grow in
+            // the frame and move past the tripod instead of chasing its size.
             float opening=tvShot switch
             {
-                TvShot.Kerb=>6.5f+.052f*range,
-                TvShot.LongLens=>7.8f+.035f*range,
-                _=>12.5f+.078f*range
+                TvShot.Kerb=>8.7f+.082f*range,
+                TvShot.LongLens=>10.4f+.074f*range,
+                _=>16.2f+.098f*range
             };
-            frame=(opening*(1.055f-.135f*tvFocusPhase)+1.85f*widen)*size;
+            frame=(opening*(1.025f-.058f*tvFocusPhase)+1.5f*widen)*size;
         }
         else if(tvShot is TvShot.Establishing or TvShot.Aerial)
         {
@@ -96,10 +98,10 @@ public partial class Studio
             }
             float along=aerial ? -18-12*u : 26-54*u;
             float across=aerial ? 15-26*u : 51-18*u;
-            float height=aerial ? 54-22*u : 63-17*u;
+            float height=aerial ? 65-20*u : 78-14*u;
             eye=target+World(tvFlight*along+SurfaceMap.Right(tvFlight)*(across*tvSide),height);
             tvFocusPhase=Mathf.SmoothStep(0,.52f,u)*(1-Mathf.SmoothStep(.71f,1,u));
-            frame=aerial ? 32-10*u-3*tvFocusPhase : 46-13*u-5*tvFocusPhase;
+            frame=aerial ? 44-10*u-2*tvFocusPhase : 56-10*u-3*tvFocusPhase;
         }
         else
         {
@@ -123,7 +125,7 @@ public partial class Studio
             {
                 // The rail either pulls away in front or catches up behind.
                 // Keep both ends inside the gantry uprights on the exit kerb.
-                float lead=(rear ? -17+5*u : 9.5f+4*u)*size;
+                float lead=(rear ? -21+5*u : 12.5f+4*u)*size;
                 spot=race.Position+tvHeading*lead+right*(rear ? 3.2f+3*u : 6-2*u)*tvSide;
                 float d=Mathf.PosMod(distance+lead,layout.Length);
                 int i=SurfaceMap.Interval(layout.Road,d);
@@ -139,11 +141,11 @@ public partial class Studio
             // pulls ahead. The pit camera settles once, even during service.
             float travel=tvAge/tvDuration;
             tvFocusPhase=Mathf.SmoothStep(0,.37f,travel)*(1-Mathf.SmoothStep(.57f,1,travel));
-            frame=((box?7.2f:rear?11.8f-3*u:8.6f+2*u)-.8f*tvFocusPhase)*size;
+            frame=((box?8.2f:rear?14.8f-2*u:11.2f+1.5f*u)-.55f*tvFocusPhase)*size;
         }
         // Frame in world metres so close-ups keep the same composition at every focal length.
         float rangeToCar=Math.Max(1,eye.DistanceTo(target));
-        float leadRoom=Mathf.SmoothStep(1,14,race.Speed)*frame*.095f;
+        float leadRoom=Mathf.SmoothStep(1,14,race.Speed)*frame*(.075f+.06f*Mathf.SmoothStep(12,65,race.Speed));
         var aim=target+World(tvHeading*leadRoom,frame*.035f);
         frame*=Math.Max(1,1.35f*Size.Y/Math.Max(1,Size.X));
         float fov=Mathf.RadToDeg(2*MathF.Atan(frame*.5f/rangeToCar));
@@ -164,9 +166,9 @@ public partial class Studio
     // Alternate a fixed camera with a moving view. Offset both sequences
     // on each lap and advance them only when we can use the shot.
     static readonly TvShot[] Tripods =
-        [TvShot.LongLens,TvShot.Kerb,TvShot.Terrace,TvShot.LongLens,TvShot.Terrace,TvShot.Kerb];
+        [TvShot.LongLens,TvShot.Terrace,TvShot.Kerb,TvShot.Terrace,TvShot.LongLens];
     static readonly TvShot[] Moving =
-        [TvShot.Establishing,TvShot.Rear,TvShot.Aerial,TvShot.Tracking,TvShot.Establishing,TvShot.Aerial,TvShot.Rear];
+        [TvShot.Establishing,TvShot.Rear,TvShot.Aerial,TvShot.Establishing,TvShot.Tracking,TvShot.Aerial,TvShot.Establishing];
 
     void SelectTvShot(float distance,float toBridge,bool nearBridge,bool pit)
     {
@@ -198,7 +200,7 @@ public partial class Studio
                 tvEntrySpeed=race.Speed;
                 tvTightenTime=Math.Clamp(.6f*tvPass/tvEntrySpeed,1.05f,2.4f);
                 tvExit=Math.Clamp(tvEntrySpeed*(tvShot==TvShot.Kerb?1.85f:2.4f),38,156);
-                tvDuration=9.6f;
+                tvDuration=10.4f;
                 return;
             }
         }
@@ -215,8 +217,8 @@ public partial class Studio
         }
         tvDuration=tvShot switch
         {
-            TvShot.Aerial=>8.7f, TvShot.Establishing=>9.3f,
-            TvShot.Rear=>6.8f, _=>5.9f
+            TvShot.Aerial=>10.2f, TvShot.Establishing=>10.9f,
+            TvShot.Rear=>7.4f, _=>6.8f
         };
         if(tvShot is TvShot.Establishing or TvShot.Aerial)
         {
@@ -253,7 +255,7 @@ public partial class Studio
         bool low=tvShot==TvShot.Kerb, high=tvShot==TvShot.Terrace;
         float half=track.Width*.5f;
         float maximum=Math.Min(layout.Length*.29f,toBridge-27);
-        float desired=Math.Min(maximum,Math.Clamp(race.Speed*(low?3.5f:4.4f),46,low?174:286));
+        float desired=Math.Min(maximum,Math.Clamp(race.Speed*(low?3.8f:4.8f),46,low?182:302));
         float lead=desired;
         // Prefer a bend within the natural shot length. Sample a fixed number
         // of candidates per cut, keeping the longest look down the approach.

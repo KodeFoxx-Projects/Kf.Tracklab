@@ -11,14 +11,16 @@ public partial class RecoveryRig : Node3D
     public const float Deck=1.22f, SlingDrop=2.4f;
     private const float Radius=.527f;
     public int Fleet { get; init; }
-    private uint Paint=>Fleet switch { 1=>0xe84226u, 2=>0x0d73b6u, _=>0xffb511u };
-    private uint Stripe=>Fleet switch { 1=>0xffdb29u, 2=>0xa7fb38u, _=>0xf03c26u };
+    public const int FleetCount=5;
+    private uint Paint=>Fleet switch { 1=>0xe84226u, 2=>0x0d73b6u, 3=>0xf0f6efu, 4=>0x13346cu, _=>0xffb511u };
+    private uint Stripe=>Fleet switch { 1=>0xffdb29u, 2=>0xa7fb38u, 3=>0x07ad93u, 4=>0xffcf33u, _=>0xf03c26u };
     private const uint Amber=0xff7319, Cream=0xfffae7;
     private const uint Ink=0x17202b, Iron=0x343e48, Silver=0xc4cfd3, Glass=0x15344a;
     private const uint Light=0xe9fcff, Tail=0xff2816, Black=0x0b121d;
     private readonly List<Node3D> wheels=new(6);
     private readonly List<Node3D> rotors=new(2);
-    private readonly List<OmniLight3D> strobes=new(2);
+    private readonly float[] beaconPower=new float[2];
+    private static readonly Color BeaconColour=new("ff790b");
     private readonly List<ShaderMaterial> flashes=new(2);
     private readonly MeshInstance3D[] slings=new MeshInstance3D[4], ends=new MeshInstance3D[4];
     private readonly MeshInstance3D[] spreader=new MeshInstance3D[4];
@@ -29,7 +31,7 @@ public partial class RecoveryRig : Node3D
 
     public override void _Ready()
     {
-        finish.Shader=new Shader { Code="""
+        finish.Shader=RaceCar.SharedShader(this,"_tracklab_carrier_paint","""
             shader_type spatial;
             render_mode unshaded, cull_disabled;
             void fragment() {
@@ -46,7 +48,7 @@ public partial class RecoveryRig : Node3D
                 if(UV.x>3.5) rgb=vec3(1.,.98,.85);
                 ALBEDO=OUTPUT_IS_SRGB?rgb:pow(rgb,vec3(2.2));
             }
-            """ };
+            """);
         var body=new Coachwork();
         Cab(body);
         Flatbed(body);
@@ -131,7 +133,36 @@ public partial class RecoveryRig : Node3D
 
     private void FleetEquipment(Coachwork m)
     {
-        if(Fleet==1)
+        if(Fleet==3)
+        {
+            // Circuit service cab with a swept roof fairing and deep skirts.
+            m.Loft(0,Paint,new(-4.29f,2.29f,3.14f,3.34f),new(-3.85f,2.43f,3.17f,3.73f),
+                new(-3.28f,2.46f,3.14f,3.91f));
+            for(int s=-1;s<=1;s+=2)
+            {
+                m.Box(s*1.398f,.67f,-.79f,.081f,.77f,3.58f,Paint);
+                m.Box(s*1.442f,.51f,-.78f,.029f,.19f,3.54f,Stripe);
+                for(int i=0;i<5;i++)
+                    m.Box(s*1.453f,.78f,-.2f+i*.119f,.035f,.19f,.048f,Iron);
+                m.Box(s*1.35f,1.42f,-4.26f,.041f,.15f,1.88f,Stripe);
+            }
+        }
+        else if(Fleet==4)
+        {
+            // Night recovery truck with a raised light bar and a front winch.
+            m.Box(0,3.62f,-3.84f,2.47f,.27f,.32f,Iron);
+            for(int j=-3;j<=3;j++)
+                m.Box(j*.325f,3.62f,-4.018f,.28f,.18f,.049f,j%2==0?Light:Amber);
+            m.Box(0,.62f,-5.78f,1.07f,.56f,.44f,Iron);
+            m.Beam(new(-.39f,.64f,-6f),new(.39f,.64f,-6f),.117f,Silver,12);
+            for(int s=-1;s<=1;s+=2)
+            {
+                m.Beam(new(s*1.1f,3.2f,-3.84f),new(s*1.1f,3.73f,-3.84f),.056f,Iron);
+                m.Beam(new(s*1.26f,.42f,-5.64f),new(s*.55f,.42f,-5.95f),.085f,Stripe);
+                m.Beam(new(s*1.33f,.98f,-2.93f),new(s*1.33f,3.72f,-2.93f),.102f,Iron);
+            }
+        }
+        else if(Fleet==1)
         {
             // Heavy rescue. Raised air intake, paired exhaust stacks, grille
             // protection and four inset work lamps across the cab brow.
@@ -283,10 +314,12 @@ public partial class RecoveryRig : Node3D
     }
 
     // Soft translucent volumes keep the beams visible on the GL renderer.
-    // The soft pools also reach hand-shaded asphalt that does not use Light3D.
+    // The road and car shaders only consume directional light. Draw the
+    // visible beams, pools and halos here without forcing new spot and omni
+    // light shader variants on the entire circuit when the truck appears.
     private void Lights()
     {
-        var shader=new Shader { Code="""
+        var shader=RaceCar.SharedShader(this,"_tracklab_carrier_lighting","""
             shader_type spatial;
             render_mode unshaded, cull_disabled, depth_draw_never, blend_mix;
             uniform vec3 tint;
@@ -305,7 +338,7 @@ public partial class RecoveryRig : Node3D
                 ALBEDO=OUTPUT_IS_SRGB?tint:pow(tint,vec3(2.2));
                 ALPHA=clamp(power*coverage,0.,1.);
             }
-            """ };
+            """);
         ShaderMaterial Glow(Vector3 colour,float strength,int mode)
         {
             var mat=new ShaderMaterial { Shader=shader };
@@ -340,14 +373,7 @@ public partial class RecoveryRig : Node3D
             Sprite(this,new PlaneMesh { Size=new Vector2(3.43f,9.52f) },new(s*1.076f,.059f,-10.137f),
                 Glow(white,.33f,0));
             Sprite(this,new SphereMesh {Radius=.32f, Height=.64f},light,Glow(white,.34f,2));
-            AddChild(new SpotLight3D
-            {
-                Position=light,LightColor=new Color("ffecb7"),LightEnergy=3.77f,SpotAngle=21,
-                SpotRange=14,Rotation=new(-.153f,0,0)
-            });
             var post=new Vector3(s*.911f,3.588f,-4.491f);
-            var lamp=new OmniLight3D {Position=post,LightColor=new Color("ff790b"),OmniRange=4.5f};
-            AddChild(lamp);strobes.Add(lamp);
             var rotor=new Node3D {Position=post};
             AddChild(rotor);rotors.Add(rotor);
             var lens=new Coachwork();
@@ -369,15 +395,13 @@ public partial class RecoveryRig : Node3D
         if(!IsVisibleInTree()) return;
         var pose=GlobalTransform;
         var forward=-pose.Basis.Z.Normalized();
-        for(int i=0;i<strobes.Count;i++)
+        for(int i=0;i<rotors.Count;i++)
         {
             int s=i==0?-1:1;
             // Front and rear lens boxes in Cab and Flatbed, just outside the glass.
             emit(pose*new Vector3(s*1.052f,.939f,-5.647f),forward,new(1,.98f,.85f),1,.126f);
             emit(pose*new Vector3(s*1.069f,.914f,5.2605f),-forward,new(1,.157f,.086f),.32f,.108f);
-            var beacon=strobes[i];
-            if(beacon.Visible && beacon.LightEnergy>0)
-                emit(beacon.GlobalPosition,Vector3.Zero,beacon.LightColor,beacon.LightEnergy/6.86f,.153f);
+            emit(rotors[i].GlobalPosition,Vector3.Zero,BeaconColour,beaconPower[i],.153f);
         }
     }
 
@@ -389,10 +413,10 @@ public partial class RecoveryRig : Node3D
         foreach(var wheel in wheels) wheel.Rotation=new(spin,0,0);
         for(int i=0;i<rotors.Count;i++)
         {
-            float phase=time*MathF.Tau*(1.95f+.22f*Fleet)+i*MathF.PI;
+            float phase=time*MathF.Tau*(1.95f+.22f*(Fleet%3))+i*MathF.PI;
             rotors[i].Rotation=new(0,phase,0);
             float flash=MathF.Pow(Math.Max(0,MathF.Cos(phase)),5);
-            strobes[i].LightEnergy=.46f+flash*6.4f;
+            beaconPower[i]=(.46f+flash*6.4f)/6.86f;
             flashes[i].SetShaderParameter("power",.17f+flash*.77f);
         }
         bool active=hookLocal!=Vector3.Zero;

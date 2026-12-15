@@ -134,6 +134,7 @@ public partial class Studio
         IconButton(new(x+138,Size.Y-84,40,40),"settings",ToggleMix,"Mix desk  ·  F6");
         IconButton(new(x+181,Size.Y-84,40,40),"help",()=>Open(Dialog.Help),"Controls and credits");
         Button(new(x+219,Size.Y-84,110,40),"Log   F9",()=>Desk(0),"log",bare:true);
+        Button(new(Size.X-796,23,132,42),"Run history",OpenHistory,"log");
         var aboutButton=new Rect2(Size.X-654,23,118,42);
         FloatBox(aboutButton);
         Button(aboutButton,"About",()=>Open(Dialog.About),hint:"About TrackLab  ·  A");

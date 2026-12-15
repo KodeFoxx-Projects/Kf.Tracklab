@@ -1,13 +1,14 @@
 TrackLab team radio
 
-Engineer.wav, EngineerF.wav and their Extra banks contain speech rendered locally for
+The Engineer, EngineerF, EngineerB and EngineerK recordings, including each
+voice's Extra, Pit, Coach, Impact and Flags banks, contain speech rendered locally for
 TrackLab from original dialogue, number words and timing cues. Their matching
 JSON files give the start and length of each clip in mono samples at 16 kHz.
 Dialogue.json lists the alternate readings and captions for each cue.
 The recordings were trimmed, levelled, faded at the boundaries, resampled
 from 22,050 Hz and assembled as 16-bit PCM.
 
-Bryce Beattie identifies both voice models as public domain.
+Bryce Beattie identifies all four voice models as public domain.
 https://brycebeattie.com/files/tts/
 
 Engineer.wav uses John, US English, male, medium.
@@ -16,8 +17,15 @@ https://huggingface.co/rhasspy/piper-voices/blob/58a8b9408e89ae616f72cdef2df05eb
 EngineerF.wav uses Cori, UK English, female, high.
 https://huggingface.co/rhasspy/piper-voices/blob/58a8b9408e89ae616f72cdef2df05ebce43aa58d/en/en_GB/cori/high/MODEL_CARD
 
-Both model cards identify their training recordings as public domain LibriVox
-material. John was fine-tuned from Bryce Beattie's public domain Kristin model.
+EngineerB.wav uses Bryce, US English, male, medium.
+https://huggingface.co/rhasspy/piper-voices/blob/58a8b9408e89ae616f72cdef2df05ebce43aa58d/en/en_US/bryce/medium/MODEL_CARD
+
+EngineerK.wav uses Kristin, US English, female, medium.
+https://huggingface.co/rhasspy/piper-voices/blob/58a8b9408e89ae616f72cdef2df05ebce43aa58d/en/en_US/kristin/medium/MODEL_CARD
+
+John, Cori and Kristin use public domain LibriVox material. John was
+fine-tuned from Bryce Beattie's public domain Kristin model. For the Bryce
+model, Beattie recorded his own voice.
 https://librivox.org/
 
 The local renderer used Piper 1.4.1 and ONNX Runtime. The model weights,

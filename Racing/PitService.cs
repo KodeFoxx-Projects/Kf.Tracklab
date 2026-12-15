@@ -1,0 +1,45 @@
+using System;
+
+namespace TrackLab;
+
+public enum PitWork { Routine, Fuel, Wear, Grip, Repair, Puncture, Suspension, Recovery }
+
+public readonly record struct PitService(PitWork Reason, float Duration, int Damage, float FuelBefore,
+    float FuelAfter, TyreCompound OldSet, TyreCompound NewSet);
+
+public sealed partial class HotLap
+{
+    /// <summary>The selected garage load for the next stop. Independent of driving pace.</summary>
+    public RunPlan NextFuelPlan { get; private set; }
+    public float FuelTarget => FuelFor(_layout,NextFuelPlan);
+    public PitService LastService { get; private set; }
+    public int CompletedStops { get; private set; }
+    public float ServiceRemaining => _state == State.Service ? _wait : 0;
+
+    internal static float FuelFor(Layout layout, RunPlan plan) => plan switch
+    {
+        RunPlan.LongRun => 1,
+        RunPlan.Push => .56f,
+        _ => Math.Clamp(.22f + layout.Length * .000013f, .31f, .55f)
+    };
+
+    public bool QueueFuel(RunPlan plan)
+    {
+        if (!HasPit || IsPractice || _state == State.Service || !Enum.IsDefined(plan) ||
+            !Vehicle.CanLaunch(_layout,_class,plan,NextCompound,Wetness)) return false;
+        NextFuelPlan=plan;
+        return true;
+    }
+
+    private PitService PrepareService()
+    {
+        PitWork reason = RedStop ? PitWork.Recovery :
+            SuspensionWheel>=0 ? PitWork.Suspension : HasTornTyre ? PitWork.Puncture :
+            Damage>0 ? PitWork.Repair : Fuel<=.115f ? PitWork.Fuel : Wear>=.74f ? PitWork.Wear :
+            Wear>=.55f && ConditionGrip<.84f ? PitWork.Grip : PitWork.Routine;
+        // A normal set change runs concurrently with the fuel top-up.
+        // Wheels, suspension and damaged panels add work to that stop.
+        int extra = 2*Damage + (HasTornTyre?1:0) + (SuspensionWheel>=0?2:0);
+        return new(reason,4+Math.Min(8,extra),Damage,Fuel,FuelTarget,Compound,NextCompound);
+    }
+}

@@ -56,7 +56,15 @@ public partial class Studio
                         throw new InvalidOperationException("Bad recovery at "+track.Name);
                     await capture($"Lift-{i}-{kind}");
                     GD.Print($"Lift {kind} · {track.Name} · shot {recoveryShot} · fleet {recoveryFleet}");
-                    RecoveryInput(Key.Space);
+                    while(reel<UnloadCut+.7f) TickSession(.05);
+                    await capture($"Unload-{i}-{kind}");
+                    if(i==1) RecoveryInput(Key.Space);
+                    else for(int step=0;step<40 && !backInPit;step++) TickSession(.05);
+                    var bay=PitBay.For(layout);
+                    var stop=World(bay.Position,world.HeightAt(bay.Position));
+                    if(!backInPit || model.Position.DistanceTo(stop)>.01f || System.Numerics.Vector2.Distance(race.Position,bay.Position)>.01f ||
+                        model.Position.DistanceTo(OnDeck().Origin)<3)
+                        throw new InvalidOperationException($"Bad delivery of {kind} at {track.Name}");
                 }
                 EndSession();
                 await ToSignal(GetTree(),SceneTree.SignalName.ProcessFrame);

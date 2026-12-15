@@ -80,6 +80,20 @@ static class SignalChecks
         Until(race, () => race.Flag == TrackFlag.Green, 3);
         Until(race, () => race.Flag == TrackFlag.None, 2);
 
+        float target=race.TargetSpeed;
+        float board=(layout.StartDistance+.5f*(line.Sectors[1]+layout.Length))%layout.Length;
+        race.ReportDebris(4,board);
+        race.ReportDebris(2,layout.StartDistance);
+        race.Step(Step,0,0,0);
+        Check(race.DebrisSeconds>3.9f && race.Flag==TrackFlag.Yellow && race.YellowSector==3 && race.Sector==1 && race.TargetSpeed<.8f*target &&
+            !race.PitRequested,"debris calls caution, lowers target and preserves driver choice");
+        Until(race, () => race.Flag == TrackFlag.Green, 5);
+        Check(race.DebrisSeconds==0 && race.YellowSector==0 && race.Damage==0 && race.LapValid,"removal clears yellow");
+        race.ReportDebris(12);
+        race.ReportDebris(0);
+        race.Step(Step,0,0,0);
+        Check(race.DebrisSeconds==0 && race.Flag==TrackFlag.Green,"early clean-up");
+
         // A finish request must preserve the timed lap and its already completed sectors.
         Until(race, () => race.Lap == 2 && race.Sector == 2, 300);
         race.FinishLap();
@@ -100,7 +114,7 @@ static class SignalChecks
         slow.AutoDrive = false;
         Until(slow, () => slow.Flag == TrackFlag.White, 8, brake: .45f);
         Until(slow, () => slow.Flag == TrackFlag.DoubleYellow, 3, brake: .45f);
-        Check(slow.Speed == 0 && slow.Damage == 0, "stopped on track");
+        Check(slow.Speed == 0 && slow.Damage == 0 && slow.YellowSector==slow.Sector, "stopped on track");
         Until(slow, () => slow.Flag == TrackFlag.Yellow, 5, brake: 1);
         Check(slow.Gear == -1, "wrong direction caution");
         Until(slow, () => slow.Flag == TrackFlag.Black, 7, brake: 1);
@@ -139,7 +153,8 @@ static class SignalChecks
         Until(repair, () => repair.Flag == TrackFlag.Mechanical, 5);
         Until(repair, () => repair.Phase == "SERVICE", 180);
         Check(repair.Damage == 0 && repair.ImpactSpeed == 0 && repair.Flag == TrackFlag.None, "pit repair");
-        Until(repair, () => repair.Phase == "OUT LAP", 5);
+        Check(repair.LastService is { Reason:PitWork.Repair, Duration:>4 },"damage adds workshop time");
+        Until(repair, () => repair.Phase == "OUT LAP", (int)repair.LastService.Duration+1);
         Check(!repair.PitRequested && repair.Damage == 0 && repair.GreenLight, "rejoin after repair");
 
         // Drive straight through the first braking zone and hit the outside barrier.
@@ -190,7 +205,8 @@ static class SignalChecks
         Until(gallery, () => gallery.NeedsRecovery, 4, throttle: 1);
         Check(gallery.HasLostWheel && gallery.HasTornTyre, $"gallery damage at {gallery.ImpactSpeed:F1} m/s");
 
-        // Recreate the movie controls at 30 Hz over the same fixed-step physics.
+        // Two fixed takeover points exercise different strike angles.
+        // The extra aerodynamic grip also shortens the braking distance.
         HotLap Incident(int ticks)
         {
             var car = Start();
@@ -200,16 +216,17 @@ static class SignalChecks
             car.ExternalRecovery = true;
             for (int n = 0; n < 180 && car.ImpactCount == 0; ++n)
             {
-                bool gas = car.LapTime < 6.57f;
+                bool gas = car.LapTime < 6.25f;
                 for (int i = 0; i < 4 && car.ImpactCount == 0; ++i)
                     car.Step(Step, 0, gas ? 1 : 0, gas ? 0 : .93f);
             }
             Check(car.ImpactCount == 1 && car.ImpactSide > 0 && car.ImpactWheel == 1 &&
                 car.Wheel(0) == WheelDamage.Intact && car.Wheel(2) == WheelDamage.Intact &&
-                car.Wheel(3) == WheelDamage.Intact, "isolated front-right hit");
+                car.Wheel(3) == WheelDamage.Intact, $"isolated front-right hit ({ticks} ticks, " +
+                $"speed {car.ImpactSpeed:F1}, side {car.ImpactSide:F2}, wheel {car.ImpactWheel}, secondary {car.Wheel(3)})");
             return car;
         }
-        var tear = Incident(390);
+        var tear = Incident(465);
         float tearSpeed = tear.ImpactSpeed;
         Check(tear.Wheel(1) == WheelDamage.Torn && tear.HasTornTyre && !tear.HasLostWheel &&
             !tear.NeedsRecovery && tear.PitRequested, "tyre stripped from rim");

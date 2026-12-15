@@ -7,6 +7,7 @@ public partial class Studio
 {
     const string StudioCredit="Designed by Yves Schelpe and Codex · KodeFoxx";
     const float StudioDuration=2.4f;
+    const float StudioTail=.55f;
     Texture2D studioLogo=null!;
     Texture2D titleLogo=null!;
     readonly AudioStreamPlayer studioChime=new();
@@ -31,6 +32,9 @@ public partial class Studio
     void StartStudioIntro()
     {
         studioAge=0;
+        // The studio splash is opaque. Once warmed, leave the full-screen
+        // capture pass idle until the very first frame of the film.
+        grade.Hide();
         studioStart=Time.GetTicksUsec();
         if (!muted)
         {
@@ -46,7 +50,9 @@ public partial class Studio
         studioAge=fixedFilmClock ? studioAge+delta : (Time.GetTicksUsec()-studioStart)/1000000f;
         if(studioAge<StudioDuration-.00001f) return;
         studioAge=StudioDuration;
-        studioChime.Stop();
+        // The pad rings through the first chord of the film. Skip and exit
+        // still stop both players immediately.
+        grade.Show();
         ResetFrameWindow();
         previousFrame=windowStart=Time.GetTicksMsec();
         filmStart=Time.GetTicksUsec();
@@ -57,6 +63,18 @@ public partial class Studio
     void DrawStudioSplash()
     {
         var screen=new Rect2(Vector2.Zero,Size);
+        // Prime the large glyphs and logo underneath one opaque frame. These
+        // font sizes are otherwise first used on a timed music cue.
+        if(warmupFrames==2)
+        {
+            foreach(var cue in OpeningShots)
+            {
+                bool title=cue.Camera==FilmCamera.TitleBoom;
+                Label(cue.Heading,24,90,title?132:15,Colors.White,title?display:bold);
+                Label(cue.Caption,24,190,title?22:68,Colors.White,title?medium:display);
+            }
+            DrawTextureRect(titleLogo,new Rect2(24,240,124,124),false);
+        }
         float enter=Mathf.SmoothStep(0,.52f,studioAge);
         float leave=Mathf.SmoothStep(1.95f,StudioDuration,studioAge);
         float opacity=enter*(1-leave);

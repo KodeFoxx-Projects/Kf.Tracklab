@@ -26,6 +26,12 @@ else
     gif=docs/media/design.gif
 fi
 
+# Preview recordings should not overwrite the published README loops.
+if [[ -n "${TRACKLAB_CAPTURE_DIR:-}" ]]; then
+    mkdir -p "$TRACKLAB_CAPTURE_DIR"
+    movie="$TRACKLAB_CAPTURE_DIR/${movie##*/}"
+    gif="$TRACKLAB_CAPTURE_DIR/${gif##*/}"
+fi
 mkdir -p .tools Builds docs/media
 stage=$(mktemp -d "$PWD/.tools/$mode.XXXXXX")
 trap 'rm -rf -- "$stage"' EXIT

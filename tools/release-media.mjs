@@ -8,6 +8,8 @@ const mode=process.argv[2] ?? 'check';
 if(!['check','refresh'].includes(mode)) throw new Error('Use check or refresh');
 const shots={about:'About','intro-brakes':'Intro-Brakes',brakes:'Brakes',library:'Library',graphics:'Graphics','pit-wall':'Pit-wall',overhead:'Intro-Overhead',approach:'Intro-Approach',sun:'Intro-Pass',grid:'Intro-Grid',livery:'Intro-Livery',elevation:'Elevation',garage:'Setup',hotlap:'Hotlap',
     flags:'Flags',driver:'Driver',lineup:'Lineup','session-log':'Session-log',
+    highbank:'Highbank-Chase','run-history':'Dev-History','pit-strategy':'Dev-PitWall',
+    'service-bay':'Pit-Bay','wet-chase':'Weather-Wet',
     recovery:'Recovery',pits:'Tow-pits',mix:'Mix-desk'};
 if(mode==='refresh'){
     for(const [name,source] of Object.entries(shots))
@@ -21,11 +23,13 @@ for(const doc of ['README.md','CHANGELOG.md','docs/Release.md','logging.md']){
             throw new Error('Missing link in '+doc+' to '+target);
     }
 }
-const loops=['tracklab','design','racing','incident','workshop','garage','tow'].map(x=>x+'.gif');
+const loops=['tracklab','design','racing','incident','workshop','garage','tow','marshals'].map(x=>x+'.gif');
 const readme=readFileSync(resolve(root,'README.md'),'utf8');
 const id=readFileSync(resolve(root,'project.godot'),'utf8').match(/^config\/build_id="([^"]+)"$/m)?.[1];
-for(const suffix of [id+'-Windows.zip',id+'-macOS.zip','Intro.mp4','Broadcast.mp4','Incident.mp4'])
-    if(!readme.includes('/releases/download/v'+id.split('-')[0]+'/TrackLab-'+suffix+')'))
+// During development the README continues to point to the last published downloads.
+const downloadId=readFileSync(resolve(root,'Editor/BuildInfo.cs'),'utf8').includes('Development ') ? '0.1-20261215.223221' : id;
+for(const suffix of [downloadId+'-Windows.zip',downloadId+'-macOS.zip','Intro.mp4','Broadcast.mp4','Incident.mp4'])
+    if(!readme.includes('/releases/download/v'+downloadId.split('-')[0]+'/TrackLab-'+suffix+')'))
         throw new Error('Missing or outdated README download '+suffix);
 for (const name of loops) if(!readme.includes('docs/media/'+name)) throw new Error('Missing README animation '+name);
 for(const name of [...loops,...Object.keys(shots).map(name=>name+'.png')]){

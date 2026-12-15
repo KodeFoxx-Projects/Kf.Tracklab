@@ -1,0 +1,132 @@
+using Godot;
+using System;
+using System.Linq;
+
+namespace TrackLab;
+public partial class Studio
+{
+    void VerifyEngineer()
+    {
+        if(!isolated) throw new InvalidOperationException("Use an isolated test profile");
+        void Check(bool success,string label)
+        {
+            if(!success) throw new InvalidOperationException("Pit wall · "+label+" · "+DrivingContext());
+        }
+        void DriveUntil(Func<bool> done,int frames=3600)
+        {
+            for(int i=0;i<frames && !done();i++) TickSession(.1);
+            Check(done(),"timed out");
+        }
+        void CheckCoaching()
+        {
+            DriveUntil(()=>race.Lap>=8,24000);
+            GD.Print($"{track.Name} {carClass} {race.Compound} · coach attempts={coachingAttempts} comparisons={coachingReviews} kept={coachingWins}");
+            Check(coachingAttempts>0 && coachingReviews>0 && race.Order==PaceOrder.Push,"natural corner coaching");
+        }
+        Switch(examples.Single(t=>t.Name=="Circuit Zolder").Copy());
+        carClass=CarClass.Formula; autopilot=true; program=RunPlan.Push;
+        mechanicalTrouble=true; muted=true;
+        StartSession();
+        float startFuel=race.Fuel;
+        planType=0; planLaps=2; ScheduleStint();
+        Check(race.Order==PaceOrder.Qualifying && race.QualifyingQueued && remainingLaps==2,"preparation");
+        Check(race.Compound==TyreCompound.Soft,"qualifying set in the box");
+        Check(radioQueue.Any(c=>c.Cue=="stintlaps" && c.Reading=="2"),"spoken count");
+        planType=1; planLaps=3; ScheduleStint();
+        Check(remainingLaps==3 && race.Order==PaceOrder.Push && race.Fuel==startFuel,"live revision preserves fuel");
+        SwitchDriver(); TickSession(.1);
+        Check(remainingLaps==0 && !race.AutoDrive && race.Order==PaceOrder.Plan,"manual cancels schedule");
+        SwitchDriver(); GiveOrder(PaceOrder.Push);
+        CheckCoaching();
+        GiveOrder(PaceOrder.Conserve);
+        Check(challenge==null && race.CoachedKnot<0 && !radioQueue.Any(c=>c.Cue=="softpush"),"release advice");
+        multiplier=8;
+        DriveUntil(()=>race.Progress>layout.Length-80);
+        float currentFuel=race.Fuel;
+        PickStopFuel(RunPlan.LongRun);
+        Check(race.FuelTarget==1 && race.Fuel==currentFuel,"fuel changed only for next stop");
+        PickStopTyres(TyreCompound.Hard);
+        Check(race.NextCompound==TyreCompound.Hard && race.Compound!=TyreCompound.Hard,"no hot-swap");
+        planType=0; planLaps=1; ScheduleStint();
+        int lap=race.Lap;
+        Check(preparingLap && race.Order==PaceOrder.Conserve,"prepare from mid lap");
+        DriveUntil(()=>race.Lap>lap);
+        Check(remainingLaps==1 && race.Order==PaceOrder.Qualifying,"partial lap excluded");
+        float board=(layout.StartDistance+(guide!.Sectors[1]+layout.Length)*.5f)%layout.Length;
+        ResetRadio(); ReadClock("firsttime",90,true,2);
+        race.ReportDebris(4,board); TickSession(.1);
+        Check(interruptedLap && race.Sector==1 && race.YellowSector==3 && activeCue=="yellow3",
+            "sector of marker preempts time, independent of the current driver sector");
+        DriveUntil(()=>race.DebrisSeconds==0,10);
+        Check(pendingMarshal=="clearagain" && !underCaution,"release survives a busy channel");
+        DriveUntil(()=>activeCue=="clearagain",30);
+        DriveUntil(()=>activeCue!="clearagain",30);
+        Check(pendingMarshal=="" && !radioQueue.Any(call=>call.Cue=="clearagain"),"single all-clear");
+        DriveUntil(()=>race.Lap>lap+1);
+        Check(remainingLaps==1,"interrupted lap excluded");
+        DriveUntil(()=>race.Phase=="SERVICE");
+        Check(remainingLaps==0 && race.BestLap>0 && race.LastService is { Duration:4, FuelAfter:1 },"full attempt then box");
+        DriveUntil(()=>race.Phase!="SERVICE");
+        Check(race.Order==PaceOrder.Plan && race.Wear<.01f && race.Fuel>=.995f && notedStops==1,"pit service");
+        Check(race.Compound==TyreCompound.Hard,"explicit choice respected at service");
+        Check(ServiceReason(.1f,.9f,.75f)=="fuel" && ServiceReason(.5f,.8f,.8f)=="wear" &&
+            ServiceReason(.5f,.6f,.81f)=="grip" && ServiceReason(.5f,.05f,.82f)==null,"fuel, wear and grip priorities");
+        ResetRadio(); ReadClock("firsttime",90,true,2); Radio("","fuelask",true,2); Radio("","fuelbox",priority:2);
+        Check(speaker=="DRIVER" && radioQueue.Single().Cue=="fuelbox","service request preempts time");
+        Radio("","red",priority:3);
+        Check(speaker=="PIT WALL" && radioQueue.Count==0 && messagePriority==3,"red preempts service");
+        multiplier=1;
+        DriveUntil(()=>race.LapTime>1 && race.Speed<50 && Math.Abs(race.LateralG)<1 && race.Slip<.4f);
+        race.AddKerbStress(2,1);
+        TickSession(.1);
+        Check(race.KerbFailure && !race.NeedsRecovery && race.SuspensionWheel==1 && race.PitRequested,"driveable fault");
+        ParkCar();
+        Check(race.ParkedByEngineer && race.NeedsRecovery && messagePriority==3,"park request");
+        DriveUntil(()=>inRecovery,100);
+        DriveUntil(()=>backInPit,160);
+        RaceInput(new InputEventKey{Keycode=Key.Enter});
+        Check(!inRecovery && race.Damage==0 && !race.KerbFailure && race.SuspensionWheel<0,"recovery restart");
+        EndSession();
+        foreach(var type in new[]{CarClass.GT,CarClass.Truck})
+        {
+            carClass=type; autopilot=true;
+            StartSession();
+            GiveOrder(PaceOrder.Push);
+            CheckCoaching();
+            if(type==CarClass.GT)
+            {
+                SwitchDriver();
+                ResetRadio(); Radio("","fuelask",true,2);
+                race.ReportDebris(30,board);
+                TickSession(.1);
+                Check(pendingMarshal=="yellow3","preserve service exchange");
+                // Force a real double yellow by stopping on the racing surface.
+                for(int i=0;i<120*15 && race.Flag!=TrackFlag.DoubleYellow;i++)
+                {
+                    var previous=race.Position;
+                    race.Step(StepTime,0,0,.62f);
+                    ControlStep(previous);
+                    RadioFrame(StepTime);
+                }
+                Check(race.Flag==TrackFlag.DoubleYellow && race.YellowSector==3 && activeCue=="double3",
+                    "escalation retains incident sector");
+                FlagCall(TrackFlag.Red);
+                Check(!underCaution && pendingMarshal=="" && messagePriority==3 && radioQueue.Peek().Cue=="red",
+                    "red cancels all caution chatter");
+            }
+            else
+            {
+                ResetRadio();
+                race.ReportDebris(2,layout.StartDistance); TickSession(.1);
+                Check(activeCue=="yellow1","first sector");
+                DriveUntil(()=>activeCue=="clearagain",45);
+                race.ReportDebris(3,(layout.StartDistance+guide.Sectors[0]+10)%layout.Length); TickSession(.1);
+                Check(activeCue=="yellow2" && pendingMarshal=="","second sector preempts previous all-clear");
+            }
+            EndSession();
+        }
+        GD.Print("Engineer checks passed");
+        GD.Print("TRACKLAB_RUN_LOG="+playtest?.FilePath);
+        BeginShutdown();
+    }
+}

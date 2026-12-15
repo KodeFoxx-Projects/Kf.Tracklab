@@ -7,37 +7,56 @@ public partial class Studio
     void RaceHud()
     {
         float w=Size.X,h=Size.Y,cx=w/2;
-        if (inRecovery && !racePaused) { RecoveryHud(); return; }
+        if(practice!=null && !racePaused) { PracticeHud(); return; }
+        if (inRecovery && !racePaused) { RecoveryHud(); if(backInPit) MenuNavigation(); return; }
         if(!hudHidden)
         {
             Tower(24,22);
             Locator();
             Dash(cx,h-77);
             Instruments(w,h-119);
-            SignalHud();
+            SignalHud(); GhostHud();
             if(!race.LapValid && race.FlyingLap && !race.PitRequested)
             {
-                Glass(cx-109,85,218,32);
-                Label("Lap invalid  ·  Track limits",cx,101,14,CoastColor,bold,.5f);
+                Glass(cx-109,108,218,32);
+                Label("Lap invalid  ·  Track limits",cx,124,14,CoastColor,bold,.5f);
             }
         }
+        else if(!racePaused) DrawCleanCaptions();
         // Controls fade with inactivity. Relying on opacity instead of moving the
         // controls keeps the hit targets steady when a spectator moves the mouse.
         if(!racePaused && controlsTime>0 && !race.NeedsRecovery && !race.StagingCrash) RaceControls();
+        if(!racePaused && !hudHidden && !race.NeedsRecovery && !race.StagingCrash)
+        {
+            float start=w/2-186;
+            void ActionPlate(float left,float width,string text,Action action)
+            {
+                var rect=new Rect2(left,66,width,32);
+                Glass(left,66,width,32,.89f,.69f);
+                Center(text,rect,13,Hot(rect)?High:White,bold);
+                Register(rect,action);
+            }
+            ActionPlate(start,112,"Pause   Esc",()=>PauseRace(true));
+            ActionPlate(start+117,124,"Pit wall   E",TogglePitPanel);
+            ActionPlate(start+246,125,"Force crash",()=>{PauseRace(true);AskCrash();});
+        }
         if (racePaused)
         {
+            if(pitPanel) { PitWallPanel(); return; }
             targets.Clear();
             if(confirmCrash) { CrashPrompt(); return; }
             Box(new Rect2(Vector2.Zero,Size),new Color("080b11b5"));
             var b=new Rect2(Size/2-new Vector2(247,221),new(494,442));
             FloatBox(b,16); Box(b,Panel,16);
+            MenuNavigation();
             Center("Hotlap paused",new Rect2(b.Position,new(494,71)),23,Text,bold);
             Label("Arrows or WASD to drive     ·     Down or Space to brake",cx,b.Position.Y+80,14,Dim,medium,.5f);
             Label("Tab   Driver       C   Camera       V   Filter       H   HUD",cx,b.Position.Y+106,14,Dim,medium,.5f);
             Label("P   Box this lap       F   Speed       B   Line       M   Sound",cx,b.Position.Y+132,14,Dim,medium,.5f);
             Label("1–4   AI pace        F11   Full screen        F8   Mark",cx,b.Position.Y+416,13,Dim,medium,.5f);
-            Button(new Rect2(cx-210,b.Position.Y+166,420,50),"Resume",()=>PauseRace(false),"play",true);
-            Button(new Rect2(cx-210,b.Position.Y+230,204,48),"Return to pit box",()=>{RecoverCar();PauseRace(false);});
+            Button(new Rect2(cx-210,b.Position.Y+166,204,50),"Resume",()=>PauseRace(false),"play",true);
+            Button(new Rect2(cx+6,b.Position.Y+166,204,50),"Pit wall    E",practice==null?TogglePitPanel:null);
+            Button(new Rect2(cx-210,b.Position.Y+230,204,48),"Return to pit box",practice==null?()=>{RecoverCar();PauseRace(false);}:null);
             Button(new Rect2(cx+6,b.Position.Y+230,204,48),"Force crash",CanStageCrash?AskCrash:null);
             Button(new Rect2(cx-210,b.Position.Y+292,204,48),"Exit to editor",EndSession);
             Button(new Rect2(cx+6,b.Position.Y+292,204,48),"Exit game",RequestExit,"power");
@@ -92,7 +111,7 @@ public partial class Studio
         ControlPlate(new(w-191,y,37,35),"",ToggleHud,"Toggle timing and dash  ·  H","eye",hudHidden);
         ControlPlate(new(w-148,y,37,35),"",SoundToggle,"Toggle sound  ·  M",muted?"mute":"sound");
         ControlPlate(new(w-105,y,37,35),"",()=>PauseRace(true),"Pause  ·  Esc","pause");
-        ControlPlate(new(w-62,y,38,35),"",EndSession,"Exit hotlap","close");
+        ControlPlate(new(w-62,y,38,35),"",GoHome,"Return to start screen","close");
         ControlPlate(new(w-276,y,37,35),"",()=>Desk(1),"Marshal flags  ·  F7","flag");
         ControlPlate(new(w-234,y,37,35),"",()=>Desk(0),"Session log  ·  F9","log");
         float top=h-163;

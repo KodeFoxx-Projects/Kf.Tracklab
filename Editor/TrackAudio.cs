@@ -168,7 +168,16 @@ public partial class TrackAudio : Node
         impact.Stop();
         shift.Stop();
         bark.Stop();
-        kerb.Stop();
+        // The mixer is available during the intro, before the first race
+        // creates the surface players.
+        kerb?.Stop();
+    }
+
+    public void PauseDriving()
+    {
+        ResetBroadcastSound();
+        foreach(var player in channels)
+            if(player!=voice && player!=comms) player.StreamPaused=true;
     }
 
     public void Silence(bool pause)
@@ -286,7 +295,7 @@ public partial class TrackAudio : Node
             gravelLevel.Update(Weight(tyres.Gravel),delta,stopped),
             scrubLevel.Update(slide,delta,stopped));
 
-        crowd.VolumeLinear=Mathf.Lerp(crowd.VolumeLinear,.012f+.128f*audience,t);
+        onboardCrowd=audience;
         // The grass and gravel field recordings average -61 and -43 dBFS.
         // Give each a steady contact layer so their quiet sections still read.
         grass.VolumeLinear=12*Gains.Grass;

@@ -14,7 +14,7 @@ static class FeedbackChecks
         var track = Examples.All().Single(c => c.Name == "Circuit Zolder");
         var layout = Geometry.Build(track);
         var race = new HotLap(track, layout, new RaceLine(track, layout), CarClass.GT, RunPlan.Push);
-        int corrections = 0, recovery = 0, hot = 0, cooling = 0, limited = 0;
+        int corrections = 0, recovery = 0, hot = 0;
         float peak = 0, first = 0;
         for (int tick = 0; tick < 120 * 1000 && race.Lap < 8; ++tick)
         {
@@ -43,21 +43,14 @@ static class FeedbackChecks
             if (managing && !race.ManagingHeat) Check(race.TyreTemp < 120, "release temperature");
             peak = Math.Max(peak, race.TyreTemp);
             if (race.TyreTemp > 125) ++hot;
-            if (!race.ManagingHeat) { cooling = 0; continue; }
-            // On a clear straight the driver normally uses full throttle for
-            // this speed deficit. Only inspect it once the response has ramped in.
-            if (++cooling > 240 && race.TyreTemp > 120 && race.TargetSpeed - race.Speed > 4 &&
-                Math.Abs(race.LateralG) < .20f && race.Surface == Surface.Asphalt)
-            {
-                Check(race.Throttle is > .50f and < .99f, $"gentle lift on hot tyres ({race.Throttle:F2})");
-                ++limited;
-            }
         }
         Check(race.Lap == 8 && first is > 0 and < 100 && race.Learned > .99f && race.LearnedPace > .07f,
             "clean pace and continued learning");
-        Check(corrections > 0 && limited > 0 && hot > 0 && hot < 120 * 120 && peak < 129, "managed heat exposure");
+        Check(corrections > 0 && hot == 0 && peak < 120, "no heat warnings on clean GT laps");
         Console.WriteLine($"Zolder GT Push, six timed laps, {corrections} novice corrections, " +
             $"{hot * Step:F2}s above 125°C, peak {peak:F1}°C, best lap {race.BestLap:F2}s.");
+        race = TyreChecks.SlidingCar();
+        race.AutoDrive = true;
         Check(race.SetPaceOrder(PaceOrder.Conserve), "allow a cooling lap");
         for (int tick = 0; tick < 120 * 200 && race.TyreTemp >= 110; ++tick) race.Step(Step, 0, 0, 0);
         Check(!race.ManagingHeat && race.TyreTemp < 110 && race.Order == PaceOrder.Conserve,

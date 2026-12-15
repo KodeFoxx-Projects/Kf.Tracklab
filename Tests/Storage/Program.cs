@@ -5,6 +5,20 @@ var temp = Directory.CreateTempSubdirectory("tracklab-storage-");
 try
 {
     var root = temp.FullName;
+    if (args.Length != 0)
+    {
+        if (args is not ["--circuit-exchange", "create" or "relay" or "verify", var directory] ||
+            string.IsNullOrWhiteSpace(directory))
+            throw new ArgumentException("Expected --circuit-exchange create|relay|verify <directory>");
+        try { CircuitTransferChecks.Exchange(args[1], Path.GetFullPath(directory), root); }
+        catch (InvalidDataException ex)
+        {
+            Console.Error.WriteLine($"Circuit exchange {args[1]} failed · {ex.Message}");
+            Environment.ExitCode=1;
+        }
+        return;
+    }
+    TelemetryChecks.Run(root);
     var store = new ProjectStore(root);
     Check(store.ListNames().Length == 0 && store.LoadSession() is null, "First launch");
 
@@ -81,11 +95,13 @@ try
     Check(!history.CanUndo, "History capacity");
     history.Clear();
     Check(!history.CanUndo && !history.CanRedo && history.Undo(draft) == draft, "Clear");
+    CircuitTransferChecks.Run(Path.Combine(root,"portable"));
     TestCopy(Path.Combine(root, "copies"));
     TestMissingPrimary(Path.Combine(root, "recovery"));
     TestGarage(Path.Combine(root, "paint"));
     TestRunLog(Path.Combine(root, "playtest"));
     TestRunFeed(Path.Combine(root, "feed"));
+    MarkerReportChecks.Run(Path.Combine(root,"reports"));
     Console.WriteLine("Project storage, copying, recovery, logging, history, garage and playtest log tests passed.");
 }
 finally { temp.Delete(recursive: true); }

@@ -1,4 +1,4 @@
-// Validate the exported sample indexes against both sets of recorded voices.
+// Validate the exported sample indexes against every recorded voice.
 // The offline generator writes mono 16-bit WAVs with one canonical data chunk.
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -8,15 +8,22 @@ const read = file => readFileSync(new URL('../Assets/Radio/' + file, import.meta
 const json = file => JSON.parse(read(file + '.json'));
 const dialogue = Object.entries(json('Dialogue'));
 const words = ['point', 'seconds', 'minus', ...Array.from({ length: 60 }, (_, i) => String(i))];
-for (const cue of ['lapbest', 'firsttime', 'sector1', 'sector2', 'sector3', 'check', 'checkdriver',
-    'okay', 'assist', 'paceplan', 'pacepush', 'pacenext', 'pacecare', 'pacequali', 'thanks'])
+for (const cue of ['lapbest', 'firsttime', 'sector1', 'sector2', 'sector3', 'check', 'checkdriver', 'stintlaps',
+    'okay', 'assist', 'paceplan', 'pacepush', 'pacenext', 'pacecare', 'pacequali', 'thanks','prepare','prepdriver','lateapex','wideentry','compromise','reference','linewin','lineback','tryline','boxdamage','park','parkreply','suspension','wheelgone','stintplan','stintreply','tyrehold','holdreply','finishlater','slipcorner','hotcorner','softpush','unsure','rephrase','better','tyreask','tyrebox','fuelask','fuelbox'])
     assert(dialogue.some(([key]) => key === cue), 'Missing dialogue ' + cue);
 
-for (const voice of ['Engineer', 'EngineerF']) {
+const spoken = new Set();
+for (const cue of ['impactcheck','impactreply','flatbed','takecare','carecopy','secured','garagecheck',
+    'yellow1','yellow2','yellow3','double1','double2','double3','clearagain']) {
+    const takes = dialogue.find(([key]) => key === cue)?.[1];
+    assert(takes?.length >= 4 && takes.length <= 6, 'Need 4–6 incident variants for ' + cue);
+}
+for (const voice of ['Engineer', 'EngineerF', 'EngineerB', 'EngineerK']) {
     const clips = new Map();
-    for (const bank of [voice, voice + 'Extra']) {
+    for (const bank of [voice, voice + 'Extra', voice + 'Pit', voice + 'Coach', voice + 'Impact', voice + 'Flags']) {
         assert.match(read(bank + '.wav.import').toString(), /^compress\/mode=0\s*$/m, bank + ' must stay PCM in Godot');
         const wav = read(bank + '.wav');
+        assert(wav.length <= 8_000_000, bank + ' too large for export');
         assert.equal(wav.toString('ascii', 0, 4), 'RIFF');
         assert.equal(wav.toString('ascii', 8, 16), 'WAVEfmt ');
         assert.equal(wav.readUInt16LE(20), 1);
@@ -31,10 +38,21 @@ for (const voice of ['Engineer', 'EngineerF']) {
             assert.equal(start, cursor, bank + ' offset ' + key);
             assert(Number.isInteger(count) && count > 0 && 44 + 2 * (start + count) <= wav.length);
             const pcm = wav.subarray(44 + 2 * start, 44 + 2 * (start + count));
+            if (words.includes(key)) {
+                // RenderSpeech trims 32 ms at both ends of spoken clock tokens.
+                // A missing pad clips the next consonant or the previous digit.
+                const trim = 2 * 16000 * 0.032;
+                assert(pcm.subarray(0, trim).every(x => x === 0) && pcm.subarray(-trim).every(x => x === 0),
+                    bank + ' insufficient trim margin for ' + key);
+                assert(count < 1.4 * 16000, bank + ' long pause in clock token ' + key);
+            }
             let peak = 0;
             for (let i = 0; i < pcm.length; i += 2) peak = Math.max(peak, Math.abs(pcm.readInt16LE(i)));
             assert(peak > 1000, bank + ' silent phrase ' + key);
-            clips.set(key, createHash('sha256').update(pcm).digest('hex'));
+            const hash = createHash('sha256').update(pcm).digest('hex');
+            assert(!spoken.has(hash), voice + ' reused recording for ' + key);
+            spoken.add(hash);
+            clips.set(key, hash);
             cursor += count;
         }
         assert.equal(44 + 2 * cursor, wav.length);

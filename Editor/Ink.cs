@@ -1,6 +1,7 @@
 using Godot;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 
 namespace TrackLab;
 
@@ -63,15 +64,41 @@ public partial class Studio
         DrawLine(new(x1,y1),new(x2,y2),color,width,true);
     void Dot(Vector2 p,float radius,Color color) => DrawCircle(p,radius,color,true,-1,true);
     float Measure(string s,int px=14,Font? font=null) => (font ?? medium).GetStringSize(s,fontSize:px).X;
+    // Keep only visible prefixes. The underlying log and marker text stay intact.
+    // Font variations, size and available width all affect the fitted result.
+    readonly record struct LabelKey(string Text, Font Face, int Px, float Width);
+    readonly Dictionary<LabelKey,string> fittedLabels=new();
+    readonly Queue<LabelKey> fittedOrder=new();
+    const int FitCapacity=512;
+    string FitLabel(string s, Font face, int px, float width)
+    {
+        var key=new LabelKey(s,face,px,width);
+        if(fittedLabels.TryGetValue(key,out string? result)) return result;
+        result=s;
+        if(Measure(s,px,face)>width)
+        {
+            // Search grapheme boundaries, so an ellipsis cannot split an accent,
+            // a surrogate pair or a sequence such as a country flag.
+            int[] starts=StringInfo.ParseCombiningCharacters(s);
+            int lo=0, hi=starts.Length;
+            result=Measure("…",px,face)<=width?"…":"";
+            while(lo+1<hi)
+            {
+                int mid=(lo+hi)/2;
+                string candidate=s[..starts[mid]]+"…";
+                if(Measure(candidate,px,face)<=width) { result=candidate; lo=mid; }
+                else hi=mid;
+            }
+        }
+        if(fittedOrder.Count==FitCapacity) fittedLabels.Remove(fittedOrder.Dequeue());
+        fittedOrder.Enqueue(key);
+        fittedLabels.Add(key,result);
+        return result;
+    }
     void Label(string s,float x,float y,int px,Color color,Font? font=null,float align=0, float limit=0)
     {
         font ??= medium;
-        if (limit > 0 && Measure(s,px,font)>limit)
-        {
-            int n = s.Length;
-            while (n > 1 && Measure(s[..n]+"…",px,font)>limit) n--;
-            s = s[..n]+"…";
-        }
+        if(limit>0) s=FitLabel(s,font,px,limit);
         if (align != 0) x -= Measure(s,px,font)*align;
         float baseline = y + (font.GetAscent(px)-font.GetDescent(px))/2;
         DrawString(font,new(MathF.Round(x),MathF.Round(baseline)),s,HorizontalAlignment.Left,-1,px,color);

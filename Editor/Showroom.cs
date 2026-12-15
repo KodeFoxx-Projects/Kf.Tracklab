@@ -33,6 +33,33 @@ public partial class Studio
         if(!garage.Save()) Notify("Could not save your garage");
     }
     bool inspectDriver;
+    bool alternateDriverVoice, alternateEngineerVoice;
+    static readonly string[] RadioNames=["John","Bryce","Cori","Kristin"];
+    int DriverSpeaker=>TrackAudio.VoiceIndex(femaleDriver,alternateDriverVoice);
+    int EngineerSpeaker=>TrackAudio.VoiceIndex(femaleEngineer,alternateEngineerVoice);
+    void WarmRadio()=>sound.PrepareVoices(DriverSpeaker,EngineerSpeaker);
+
+    void PickSpeaker(int index,bool driver)
+    {
+        bool female=index>=2, alternate=index%2==1;
+        if(driver)
+        {
+            femaleDriver=female;
+            alternateDriverVoice=alternate;
+            previewCar!.SetDriver(femaleDriver);
+            inspectDriver=true; showroomYaw=.34f; showroomPitch=carClass==CarClass.Formula?.42f:.11f; AimShowroom();
+        }
+        else
+        {
+            femaleEngineer=female;
+            alternateEngineerVoice=alternate;
+        }
+        SavePreferences();
+        if(muted || !teamVoice) return;
+        WarmRadio();
+        sound.Transmit(driver?"readback":"check",female,driver,alternate);
+    }
+
     void ApplyPaint(RaceCar car)
     {
         car.SetLivery(Pattern,PaintAt(0),PaintAt(1),PaintAt(2));
@@ -155,15 +182,10 @@ public partial class Studio
         float x=body.Position.X+30,y=body.Position.Y,r=body.End.X-30;
         Label("Hotlap",x,y+42,27,Text,bold);
         Label(track.Name+"    /    "+Number(layout.Length/1000,"0.000")+" km",x+123,y+45,16,Dim,medium,0,281);
-        Label("Driver",x+425,y+40,14,Dim,bold);
-        Choice(new(x+485,y+21,172,38),["Male","Female"],femaleDriver?1:0,i=>{
-            femaleDriver=i==1;
-            previewCar!.SetDriver(femaleDriver);
-            SavePreferences();
-            inspectDriver=true; showroomYaw=.34f; showroomPitch=carClass==CarClass.Formula?.42f:.11f; AimShowroom();
-        });
-        Label("Engineer",x+672,y+40,14,Dim,bold);
-        Choice(new(x+754,y+21,166,38),["Male","Female"],femaleEngineer?1:0,i=>{femaleEngineer=i==1;SavePreferences();});
+        Label(femaleDriver?"Driver  /  Female":"Driver  /  Male",x+420,y+17,13,Dim,bold);
+        Choice(new(x+418,y+29,244,36),RadioNames,DriverSpeaker,i=>PickSpeaker(i,true));
+        Label(femaleEngineer?"Engineer  /  Female":"Engineer  /  Male",x+680,y+17,13,Dim,bold);
+        Choice(new(x+678,y+29,248,36),RadioNames,EngineerSpeaker,i=>PickSpeaker(i,false));
         IconButton(new(r-28,y+23,36,36),"close",()=>Open(Dialog.None),"Close  ·  Esc");
         Line(x,y+73,r,y+73,Divider);
         const float left=548;
@@ -197,27 +219,34 @@ public partial class Studio
         if(mixing) PaintMixer(col,y+90,width);
         else
         {
-            Label("Run plan",col,y+107,17,Text,bold);
-            Choice(new Rect2(col,y+130,width,42),PlanNames,(int)program,i=>program=(RunPlan)i);
+            Label("Run plan",col,y+102,17,Text,bold);
+            Choice(new Rect2(col,y+121,width,42),PlanNames,(int)program,i=>SelectRunPlan((RunPlan)i));
             Label(program switch
             {
                 RunPlan.LongRun=>"More fuel and gentler tyre use.",
                 RunPlan.Push=>"Fast laps with a medium fuel load.",
                 _=>"Light fuel and the most aggressive pace."
-            },col,y+193,14,Dim);
-            Toggle(col,y+230,width,"AI driver",autopilot,()=>autopilot=!autopilot);
-            Toggle(col,y+269,width,"Racing line and sectors",raceGuide,()=>raceGuide=!raceGuide);
-            Toggle(col+180,y+308,width-225,"Radio voice",teamVoice,()=>{teamVoice=!teamVoice; SavePreferences();});
+            },col,y+181,14,Dim);
+            Button(new(col,y+201,151,36),"Tyres & weather",OpenTyreSetup);
+            Label(TyreSetupLabel,col+171,y+219,14,Text,bold,0,width-171);
+            Toggle(col,y+266,151,"AI driver",autopilot,()=>autopilot=!autopilot);
+            Toggle(col+180,y+266,width-180,"Line and sectors",raceGuide,()=>raceGuide=!raceGuide);
+            Toggle(col+180,y+308,width-225,"Radio voice",teamVoice,()=>{teamVoice=!teamVoice; if(!teamVoice) sound.StopVoice(); SavePreferences();});
             IconButton(new(r-35,y+290,35,35),"sound",ToggleMix,"Mix desk  ·  F6");
-            Toggle(col,y+308,151,"Sound",!muted,()=>{muted=!muted; SavePreferences();});
+            Toggle(col,y+308,151,"Sound",!muted,()=>{muted=!muted; if(muted) sound.StopVoice(); SavePreferences();});
         }
         Line(col,y+332,r,y+332,Divider);
         LiveryEditor(col,y+341,width);
         Line(x,y+583,r,y+583,Divider);
-        bool canLaunch=Vehicle.CanLaunch(layout,carClass,program);
-        if(canLaunch) Label("Pit exit    /    Out lap    /    Warm-up    /    "+PlanNames[(int)program],x,y+619,16,Text,bold);
-        else Label("Too steep for this car. Flatten the pit straight or choose another vehicle.",x,y+619,16,Warning,bold);
-        Label("Arrows to drive     ·     Down or Space to brake     ·     Tab for AI     ·     C camera     ·     V filter     ·     H HUD",x,y+652,14,Dim);
+        bool canLaunch=Vehicle.CanLaunch(layout,carClass,program,SelectedCompound,wetness);
+        float fuel=program switch {RunPlan.LongRun=>1,RunPlan.Push=>.56f,_=>Math.Clamp(.22f+layout.Length*.000013f,.31f,.55f)};
+        if(canLaunch && wetness>0 && SelectedCompound!=SuggestedCompound)
+            Label($"Reduced grip   /   Consider {SuggestedCompound} tyres for {Conditions[conditions].ToLowerInvariant()}.",x,y+619,15,Warning,bold);
+        else if(canLaunch) Label($"{fuel*100:F0}% fuel   /   Out lap + warm-up   /   Timed lap next   ·   E for pit wall",x,y+619,15,Text,bold);
+        else Label("Pit too steep. Flatten the straight or choose another vehicle.",x,y+619,15,Warning,bold);
+        Label("Arrows drive  ·  ↓ or Space brake  ·  Tab AI  ·  C camera  ·  V filter  ·  H HUD",x,y+652,14,Dim);
+        Button(new(r-430,y+614,107,44),"Start screen",GoHome);
+        Button(new(r-316,y+614,96,44),"Exit game",RequestExit);
         Button(new Rect2(r-211,y+610,211,52),"Start hotlap",canLaunch?StartSession:null,"play",canLaunch);
     }
 }

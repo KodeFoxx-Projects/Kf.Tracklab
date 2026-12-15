@@ -1,11 +1,181 @@
 using Godot;
 using System;
+using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 
 namespace TrackLab;
 
 public partial class Studio
 {
+    // --smoke --intro-controls-probe runs in a temporary profile, including
+    // with the dummy audio driver. Use actual input and both channel players.
+    async Task VerifyIntroControls(Func<Task> frame)
+    {
+        void Check(bool ok,string reason)
+        {
+            if(!ok) throw new InvalidOperationException($"Intro controls · ident {studioAge:F3} · film {opening:F3} · {reason}");
+        }
+        bool Silent()=>!studioChime.Playing && !music.Playing;
+        void Press(Key key)=>_Input(new InputEventKey { Pressed=true, Keycode=key });
+        async Task ExpectMenu(string action)
+        {
+            Check(home && opening==Sting && studioAge==StudioDuration && warmupFrames==0 &&
+                film==null && cast.Count==0 && displayCar is { Visible:true } && Silent(),action);
+            await frame();
+            Check(home && Silent(),action+" restarted audio");
+        }
+        void Restart()
+        {
+            EnterStudio();
+            StopAtmosphere();
+            Welcome(true);
+            Check(fixedFilmClock && film!=null && opening==0 && studioAge==0,"restart");
+        }
+        void Handoff(bool audible)
+        {
+            UpdateWelcome(StudioDuration-.015f);
+            Check(opening==0 && studioChime.Playing==audible && !music.Playing && !grade.Visible,
+                "score began before end of ident");
+            UpdateWelcome(.016f);
+            Check(opening==0 && studioAge==StudioDuration && studioChime.Playing==audible &&
+                music.Playing==audible && grade.Visible,"handoff");
+        }
+
+        Check(isolated && !home && !muted && MusicGain>0,"expected fresh isolated profile");
+        Welcome(true);
+        Check(studioChime.Playing && !music.Playing &&
+            Math.Abs(studioChime.Stream.GetLength()-StudioDuration-StudioTail)<.01,"ident length or startup");
+        Check(music.Stream is AudioStreamWav { MixRate:48000,Stereo:true,LoopMode:AudioStreamWav.LoopModeEnum.Disabled }
+            && Math.Abs(music.Stream.GetLength()-Sting)<.01,"imported score format or duration");
+        await frame();
+        Check(studioAge<StudioDuration && studioChime.Playing && !music.Playing,"ident not active for click");
+        foreach(bool down in new[]{true,false})
+            _GuiInput(new InputEventMouseButton { Pressed=down,ButtonIndex=MouseButton.Left,Position=Size*.5f });
+        await ExpectMenu("pointer skip on ident");
+
+        AdjustMix(1,.34f);
+        Restart();
+        Handoff(true);
+        Check(Math.Abs(studioChime.VolumeLinear-.5623f*.34f)<.001f &&
+            Math.Abs(music.VolumeLinear-studioChime.VolumeLinear)<.001f,"inconsistent music level");
+        await frame();
+        Check(opening>0 && music.Playing && studioChime.Playing,"score did not overlap ident");
+        Press(Key.Escape);
+        await ExpectMenu("escape during score");
+
+        for(song=0;song<2;song++)
+        {
+            Restart();
+            Handoff(true);
+            UpdateWelcome(Reveal-.1f);
+            MixAmbience(.05f);
+            var chosen=song==0?menuTrack:fullSong;
+            var other=song==0?fullSong:menuTrack;
+            float initial=chosen.VolumeLinear;
+            Check(chosen.Playing && initial>0 && !other.Playing && music.Playing,"menu lead-in");
+            UpdateWelcome(.85f);
+            MixAmbience(.1f);
+            Check(chosen.VolumeLinear>initial && !other.Playing && music.Playing,
+                $"menu crossfade {song} · {initial} to {chosen.VolumeLinear} · score={music.Playing}");
+            Press(Key.Space);
+            await ExpectMenu("skip during handoff");
+            Check(chosen.Playing && !other.Playing,"selected theme interrupted");
+        }
+        song=0;
+        AdjustMix(1,0);
+        Restart();
+        Check(studioChime.VolumeLinear<.0001f,"zero music level audible on ident");
+        Handoff(true);
+        Check(music.VolumeLinear<.0001f,"zero music level audible on score");
+        Press(Key.F6);
+        await ExpectMenu("opening mixer during score");
+        Check(mixOpen,"mixer unavailable");
+        AdjustMix(1,.76f);
+        Press(Key.M);
+        Press(Key.Escape);
+        Check(muted && !mixOpen,"mixer mute toggle");
+        muted=false;
+        Preferences(System.IO.Path.GetDirectoryName(configPath)!);
+        Check(muted && MusicGain>0,"mute preference was not saved");
+        Restart();
+        Check(Silent(),"muted ident");
+        Handoff(false);
+        // Check the final orchestral accents against the title and reveal,
+        // including the menu's last second while the music would ring out.
+        UpdateWelcome(14.39f);
+        Check(Silent() && OpeningShots[filmIndex].Camera==FilmCamera.TitleBoom,"title at 14.39 s");
+        UpdateWelcome(16.49f-opening);
+        Check(film!=null && Silent(),"early menu");
+        UpdateWelcome(16.50f-opening);
+        Check(film==null && opening<Sting && Silent(),"menu at 16.50 s");
+        Press(Key.Space);
+        await ExpectMenu("space during muted reveal");
+        Check(uiVoices.All(voice=>!voice.Playing) && !menuTrack.Playing && !fullSong.Playing &&
+            !venue.Playing && !workshop.Playing,"muted skip leaked UI or menu ambience");
+        GD.Print(FormattableString.Invariant($"INTRO controls · ident {studioChime.Stream.GetLength():F3}s · score {music.Stream.GetLength():F3}s · pointer, Escape, F6, Space, music gain and persisted mute passed"));
+    }
+
+    // --smoke --intro-probe runs the player clock in a throwaway profile.
+    // Add --hold-size for an otherwise identical fixed-window comparison.
+    async Task VerifyLiveIntro(bool holdSize)
+    {
+        var window=GetWindow();
+        if(DisplayServer.GetName()=="headless" || !isolated || !holdSize && window.Mode!=Window.ModeEnum.Windowed)
+            throw new InvalidOperationException("Run the intro probe in a graphical window with --windowed");
+        GD.Print("TRACKLAB_RUN_LOG="+playtest?.FilePath);
+        introProbe=true;
+        ulong start=Time.GetTicksUsec(),previous=start;
+        Welcome(true);
+        if(fixedFilmClock) throw new InvalidOperationException("Live intro needs the real clock");
+        bool maximized=false,full=false,switched=false,chime=false,score=false;
+        int nextShot=0;
+        var times=new List<float>(1800);
+        float maxLag=0,maximizePeak=0,fullscreenPeak=0;
+        while(opening<Sting)
+        {
+            await ToSignal(GetTree(),SceneTree.SignalName.ProcessFrame);
+            ulong now=Time.GetTicksUsec();
+            float ms=(now-previous)/1000f;
+            previous=now;
+            if(now-start>40_000_000) throw new InvalidOperationException("Intro timeout");
+            if(warmupFrames>0) continue;
+            chime|=studioChime.Playing && !music.Playing;
+            if(studioAge<StudioDuration) continue;
+            score|=music.Playing && !studioChime.Playing;
+            times.Add(ms);
+            if(nextShot<OpeningShots.Length && filmIndex==nextShot)
+                maxLag=Math.Max(maxLag,(opening-OpeningShots[nextShot++].At)*1000);
+            if(holdSize) continue;
+            if(!maximized && opening>=2.86f)
+            {
+                ulong before=Time.GetTicksUsec();
+                window.Mode=Window.ModeEnum.Maximized;
+                maximized=true;
+                GD.Print(FormattableString.Invariant($"Maximize during livery shot · native call {(Time.GetTicksUsec()-before)/1000f:F2} ms"));
+            }
+            else if(maximized && opening<4.4f)
+            {
+                switched|=window.Mode==Window.ModeEnum.Maximized;
+                maximizePeak=Math.Max(maximizePeak,ms);
+            }
+            if(!full && opening>=5.01f)
+            {
+                ulong before=Time.GetTicksUsec();
+                ToggleFullScreen();
+                full=true;
+                GD.Print(FormattableString.Invariant($"Full screen during grid shot · mode call {(Time.GetTicksUsec()-before)/1000f:F2} ms"));
+            }
+            else if(full && opening<6.45f) fullscreenPeak=Math.Max(fullscreenPeak,ms);
+        }
+        times.Sort();
+        float Quantile(float fraction)=>times[(int)((times.Count-1)*fraction)];
+        GD.Print(FormattableString.Invariant($"INTRO startToSplashMs={(studioStart-start)/1000f:F1} splashMs={(filmStart-studioStart)/1000f:F1} frames={times.Count} p95Ms={Quantile(.95f):F2} p99Ms={Quantile(.99f):F2} maxMs={times[^1]:F2} over50={times.Count(t=>t>=50)} over150={times.Count(t=>t>=150)} worstCueMs={maxLag:F2} maximizePeakMs={maximizePeak:F2} fullscreenPeakMs={fullscreenPeak:F2} maximized={switched} fullscreen={IsFullScreen} size={window.Size}"));
+        if(nextShot!=OpeningShots.Length || !chime || !score || film!=null || !home ||
+            !holdSize && (!switched || !IsFullScreen) || Math.Abs(SceneScale(window.Size)-window.Scaling3DScale)>.001f)
+            throw new InvalidOperationException("Incomplete intro, resize, audio handoff or menu reveal");
+    }
+
     // The smoke test has already called Welcome(true) on its isolated profile.
     // Advance the same shots as playback, leaving the title active for Skip().
     void VerifyOpening()

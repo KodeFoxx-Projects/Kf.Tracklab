@@ -12,6 +12,7 @@ public partial class RaceCar : Node3D
     private const uint Carbon = 0x2c303a, Alloy = 0xbac8cb, Gold = 0xffbc2c, Ink = 0x18202b;
     private const uint Glass = 0x183a50, Rubber = 0x17181c, Brake = 0xc6110c, Light = 0xe9fcff;
     private const uint Secondary = 0xfff0f1, Detail = 0xfff0f2;
+    private const uint TyreInk = 0xfff0f3, Tread = 0xfff0f4;
     private readonly List<MeshInstance3D> _wheels = new();
     private readonly ShaderMaterial _paint = new();
     private float _radius, _spin;
@@ -24,9 +25,10 @@ public partial class RaceCar : Node3D
     // Keep compiled programs alive between the film, garage and race, even
     // when no cars are present. The scene tree releases the resource refs
     // on shutdown. Each car keeps its own materials and uniform values.
-    private Shader SharedShader(StringName key, string code)
+    private Shader SharedShader(StringName key, string code) => SharedShader(this,key,code);
+    internal static Shader SharedShader(Node owner,StringName key,string code)
     {
-        var tree = IsInsideTree() ? GetTree() : null;
+        var tree = owner.IsInsideTree() ? owner.GetTree() : null;
         if (tree != null && tree.HasMeta(key))
         {
             using var cached = tree.GetMeta(key);
@@ -39,6 +41,23 @@ public partial class RaceCar : Node3D
 
     /// <summary>Recolour the painted panels without rebuilding geometry or tinting the trim.</summary>
     public void SetLivery(Color color) => SetLivery(_pattern,color,_secondary,_detail);
+
+    public TyreCompound Compound { get; private set; }
+
+    public void SetCompound(TyreCompound compound)
+    {
+        Compound=compound;
+        var ink=new Color(compound switch
+        {
+            TyreCompound.Soft=>"ff2636", TyreCompound.Medium=>"ffdf20", TyreCompound.Hard=>"fffef5",
+            TyreCompound.Intermediate=>"36ef65", TyreCompound.Wet=>"278bff", _=>"c7c7bb"
+        });
+        _paint.SetShaderParameter("sidewall",new Vector3(ink.R,ink.G,ink.B));
+        _paint.SetShaderParameter("rain_tread",compound switch
+        {
+            TyreCompound.Wet=>1f, TyreCompound.Intermediate=>.72f, TyreCompound.Standard=>.52f, _=>0f
+        });
+    }
 
     public void SetLivery(int pattern, Color primary, Color secondary, Color detail)
     {
@@ -78,6 +97,8 @@ public partial class RaceCar : Node3D
             uniform vec3 primary;
             uniform vec3 secondary;
             uniform vec3 detail;
+            uniform vec3 sidewall;
+            uniform float rain_tread;
             uniform vec3 dimensions;
             uniform int scheme;
             varying vec3 panel;
@@ -144,7 +165,19 @@ public partial class RaceCar : Node3D
                 float shine = pow(max(0.,dot(r,sun)),30.);
                 float sky = smoothstep(-.05,.16,r.y);
                 vec3 base=COLOR.rgb;
-                if (UV.y > 2.5) base=secondary;
+                if (UV.y > 4.5) {
+                    if (rain_tread>0.) {
+                        vec3 local=panel*dimensions;
+                        float arc=atan(local.z,local.y);
+                        float belt=abs(local.x);
+                        float groove=abs(fract(belt*19.)-.5);
+                        float notch=abs(fract(arc*6.3662+belt*4.)-.5);
+                        float cut=max(1.-smoothstep(.055,.105,groove),1.-smoothstep(.06,.13,notch));
+                        base*=1.-rain_tread*cut*.8*(1.-smoothstep(.003,.016,fwidth(local.x)));
+                    }
+                }
+                else if (UV.y > 3.5) base=sidewall;
+                else if (UV.y > 2.5) base=secondary;
                 else if (UV.y > 1.5) base=detail;
                 else if (UV.y > .1) base=paint(panel)*UV.y;
                 vec3 rgb = base * (.62 + .25*diff + .18*n.y);
@@ -173,6 +206,7 @@ public partial class RaceCar : Node3D
             """);
         _paint.SetShaderParameter("showroom",IsInsideTree() && GetViewport() is SubViewport);
         _paint.SetShaderParameter("braking",false);
+        SetCompound(TyreOptions.Default(car));
         SetLivery(_pattern,_primary,_secondary,_detail);
         _paint.SetShaderParameter("dimensions",car switch {
             CarClass.Formula => new Vector3(.69f,1.04f,2.65f),
@@ -230,6 +264,7 @@ public partial class RaceCar : Node3D
                 _wheels[i].Basis=yaw*new Basis(Vector3.Back,.042f*MathF.Sin(state.Phase))*rim;
             }
             else _wheels[i].Basis = i < 2 ? steer : spin;
+            if(state.Camber!=0) _wheels[i].Basis=new Basis(Vector3.Back,state.Camber)*_wheels[i].Basis;
         }
         if (_braking == braking) return;
         _braking = braking;
@@ -316,7 +351,7 @@ public partial class RaceCar : Node3D
         foreach (bool isFront in new [] { true, false })
         {
             float w = isFront ? frontWidth : rearWidth;
-            var tire = Tire(radius,w);
+            var tire = Tire(radius,w,branded:true);
             for (int side=-1; side<=1; side+=2)
             {
                 var wheel = new MeshInstance3D
@@ -333,7 +368,7 @@ public partial class RaceCar : Node3D
         }
     }
 
-    internal static ArrayMesh Tire(float r,float w,bool torn=false)
+    internal static ArrayMesh Tire(float r,float w,bool torn=false,bool branded=false)
     {
         var m = new Coachwork();
         const int steps = 32;
@@ -353,7 +388,7 @@ public partial class RaceCar : Node3D
                 Ring(-edge,r*.681f,edge,r*.681f,Alloy);
                 Ring(-edge*.68f,r*.686f,edge*.68f,r*.686f,Carbon);
             }
-            else Ring(-edge+.024f,r,edge-.024f,r,Rubber);
+            else Ring(-edge+.024f,r,edge-.024f,r,branded?Tread:Rubber);
             foreach (int side in new [] { -1,1 })
             {
                 float x = side*edge;
@@ -377,9 +412,9 @@ public partial class RaceCar : Node3D
                 else
                 {
                     Ring(x-side*.024f,r,x,r*.935f,Rubber);
-                    Ring(x,r*.935f,x,r*.86f,Rubber);
-                    Ring(x,r*.86f,x,r*.826f,i%16 < 5 ? Detail : Rubber);
-                    Ring(x,r*.83f,x,r*.69f,Rubber);
+                    Ring(x,r*.935f,x,r*.916f,Rubber);
+                    Ring(x,r*.916f,x,r*.888f,branded?TyreInk:Rubber);
+                    Ring(x,r*.888f,x,r*.69f,Rubber);
                 }
                 Ring(x,r*.69f,x,r*.635f,Carbon);
                 Ring(x,r*.635f,x-side*.05f,r*.61f,Alloy);
@@ -388,6 +423,7 @@ public partial class RaceCar : Node3D
                 Ring(x,r*.21f,x,0,Detail);
             }
         }
+        if(branded) StampSidewalls(m,r,edge);
         for (int side=-1; side<=1; side+=2)
         for (int spoke=0; spoke<9; ++spoke)
         {
@@ -397,10 +433,43 @@ public partial class RaceCar : Node3D
         return m.Mesh();
     }
 
+    // Original VEXOR stencil on both faces. Keep the letters in the wheel
+    // mesh so they rotate with the tread and leave with a detached tyre.
+    static void StampSidewalls(Coachwork m,float radius,float edge)
+    {
+        foreach(int side in new[]{-1,1})
+        foreach(float phase in new[]{0f,MathF.PI})
+        {
+            Vector3 Arc(float x,float y)
+            {
+                float t=phase-side*x*.151f,h=radius*(.732f+y*.128f);
+                return new Vector3(side*(edge+.0012f),h*MathF.Cos(t),h*MathF.Sin(t));
+            }
+            void Stroke(float x,float y,float end,float top,float weight=.105f)
+            {
+                var axis=new Vector2(top-y,x-end).Normalized()*weight;
+                m.Quad(Arc(x+axis.X,y+axis.Y),Arc(end+axis.X,top+axis.Y),
+                    Arc(end-axis.X,top-axis.Y),Arc(x-axis.X,y-axis.Y),TyreInk);
+            }
+            Stroke(-2.74f,1,-2.36f,0); Stroke(-2.36f,0,-1.96f,1);
+            Stroke(-1.69f,0,-1.69f,1); Stroke(-1.77f,1,-1.01f,1);
+            Stroke(-1.69f,.5f,-1.1f,.5f); Stroke(-1.77f,0,-1.01f,0);
+            Stroke(-.68f,1,.05f,0); Stroke(-.68f,0,.05f,1);
+            Stroke(.36f,.1f,.36f,.9f); Stroke(.41f,1,1.04f,1);
+            Stroke(1.09f,.9f,1.09f,.1f); Stroke(.41f,0,1.04f,0);
+            Stroke(1.48f,0,1.48f,1); Stroke(1.39f,1,2.1f,1);
+            Stroke(2.16f,.91f,2.16f,.54f); Stroke(2.1f,.46f,1.5f,.46f);
+            Stroke(1.87f,.46f,2.24f,0);
+            for(int i=0;i<3;i++) Stroke(2.68f+i*.29f,.08f,2.88f+i*.29f,.97f,.11f-i*.018f);
+        }
+    }
+
     /// <summary>Flat-shaded 3D sections, tubes and panels. One mesh for all fixed parts.</summary>
     internal sealed class Coachwork
     {
         private Coachwork? _front, _rear, _left, _right, _windows;
+        private Coachwork?[]? _links;
+        public Coachwork Linkage(int index) => (_links ??= new Coachwork?[4])[index] ??= new();
         public Coachwork Front => _front ??= new();
         public Coachwork Rear => _rear ??= new();
         public Coachwork Mirror(int side) => side < 0 ? _left ??= new() : _right ??= new();
@@ -442,9 +511,9 @@ public partial class RaceCar : Node3D
         public void Quad(Vector3 a,Vector3 b,Vector3 c,Vector3 d,uint tint)
         {
             var n = (c-a).Cross(d-b).Normalized();
-            var color = new Color((tint<<8)|255u);
-            var style = new Vector2(tint switch { Glass=>1, Rubber=>2, Brake=>3, Light=>4, _=>0 },
-                tint switch { Red=>1, Wine=>.68f, Detail=>2, Secondary=>3, _=>0 });
+            var color = new Color(((tint==Tread?Rubber:tint)<<8)|255u);
+            var style = new Vector2(tint switch { Glass=>1, Rubber or TyreInk or Tread=>2, Brake=>3, Light=>4, _=>0 },
+                tint switch { Red=>1, Wine=>.68f, Detail=>2, Secondary=>3, TyreInk=>4, Tread=>5, _=>0 });
             void Point(Vector3 p)
             {
                 _xyz.Add(p); _normal.Add(n); _color.Add(color); _style.Add(style);

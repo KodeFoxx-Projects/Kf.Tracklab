@@ -7,80 +7,185 @@ namespace TrackLab;
 
 public partial class CircuitWorld
 {
-    // One instanced draw per species. Only the transforms change between edits.
+    // Keep a single draw per species. Ground each tile once per terrain build
+    // and repack visible transforms only when the camera crosses a tile edge.
     private readonly List<Grove> _trees = new();
     private readonly Shafts _shafts = new();
     private bool[] _cleared = [];
     private bool[] _nearTrack = [];
     private V? _viewCentre;
     private bool _distant;
+    private Vector3 _eye3D, _direction;
+    private float _halfAngle;
     private int _left, _top, _columns, _rows, _stride;
     private const float Cell = 9;
+    private const float TileWidth = 144;
+    // Keep the same minimum coverage after moving 90m. The full view,
+    // sun shadow and light shaft buffers use separate distance limits.
+    private const float MoveThreshold = 90, ConeGuard = .55f;
+    private const float ViewReach = 790 + MoveThreshold;
+    private const float ShadowReach = 252 + MoveThreshold;
+    private const float ShaftReach = 200 + MoveThreshold;
+    private V? _nearCentre;
     private record struct Seed(float X, float Z, float Size, float Height, int Index);
-    private sealed class Grove(MultiMesh mesh, MultiMesh casters, Mesh detailed, Mesh distant)
+
+    public long TreeUploads { get; private set; }
+    public long TreeUploadBytes { get; private set; }
+    public long TreeGroundings { get; private set; }
+    public int TreeInstances { get; private set; }
+
+    private void UploadTrees(MultiMesh mesh, float[] buffer)
+    {
+        mesh.Buffer=buffer;
+        TreeUploads++;
+        TreeUploadBytes+=buffer.Length*sizeof(float);
+    }
+
+    private sealed class Tile(V corner)
     {
         public readonly List<Seed> Seeds = new();
-        private float[] _buffer = [];
-        private float[] _shadows = [];
-        private bool _lowDetail;
-        public void Update(bool[] cleared, V? viewCentre, bool lowDetail,TerrainHeightField terrain, Shafts? shafts)
+        public float[] Transforms = [];
+        public int Count;
+        public bool Ready;
+        private Vector3 _centre;
+        private float _radius;
+
+        public float DistanceSquared(V? eye) => eye is V p ?
+            V.DistanceSquared(p,V.Clamp(p,corner,corner+new V(TileWidth))) : 0;
+
+        public void Ground(CircuitWorld world)
         {
-            if (_lowDetail != lowDetail)
-            {
-                mesh.Mesh = lowDetail ? distant : detailed;
-                _lowDetail = lowDetail;
-            }
-            if (mesh.InstanceCount != Seeds.Count)
-            {
-                mesh.VisibleInstanceCount = -1;
-                mesh.InstanceCount = Seeds.Count;
-                _buffer = new float[Seeds.Count*12];
-            }
-            int n = 0;
-            int nearby = 0;
-            bool changed = false;
+            if (Ready) return;
+            Ready=true;
+            Count=0;
+            if (Transforms.Length<Seeds.Count*12) Transforms=new float[Seeds.Count*12];
+            Vector3 min=new(float.MaxValue,float.MaxValue,float.MaxValue), max=-min;
             foreach (var t in Seeds)
             {
-                if (cleared[t.Index]) continue;
-                float dist2 = viewCentre is V eye ? V.DistanceSquared(eye,new V(t.X,t.Z)) : 0;
-                if (dist2 > 850*850) continue;
-                // Shear the contact shadow along the terrain while keeping the trunk upright.
-                float y=terrain.Ground(new V(t.X,t.Z),out var slope)+.45f*(t.Height-1);
-                float dx=t.Size*Math.Clamp(slope.X,-.28f,.28f);
-                float dz=t.Size*Math.Clamp(slope.Y,-.28f,.28f);
-                if (_buffer[n+3] != t.X || _buffer[n+11] != t.Z || _buffer[n] != t.Size ||
-                    _buffer[n+7] != y || _buffer[n+4] != dx || _buffer[n+6] != dz)
-                {
-                    _buffer[n] = _buffer[n+10] = t.Size;
-                    _buffer[n+3] = t.X;
-                    _buffer[n+5] = t.Height;
-                    _buffer[n+4] = dx;
-                    _buffer[n+6] = dz;
-                    _buffer[n+7] = y;
-                    _buffer[n+11] = t.Z;
-                    changed = true;
-                }
-                // Only trees within reach of the two shadow cascades are rendered
-                // into the maps. Leave a margin for the crown height and camera motion.
-                if (shafts != null && dist2 < 312*312)
-                {
-                    if (nearby == _shadows.Length)
-                        Array.Resize(ref _shadows, Math.Max(12*64, nearby*2));
-                    Array.Copy(_buffer,n,_shadows,nearby,12);
-                    nearby += 12;
-                    if (dist2 < 260*260 && t.Index%7 == 0) shafts.Add(t,y);
-                }
-                n += 12;
+                if (world._cleared[t.Index]) continue;
+                float y=world._terrain.Ground(new V(t.X,t.Z),out var slope)+.45f*(t.Height-1);
+                int n=Count*12;
+                Transforms[n]=Transforms[n+10]=t.Size;
+                Transforms[n+3]=t.X;
+                Transforms[n+5]=t.Height;
+                // The sheared contact patch follows the ground in the plan view.
+                Transforms[n+4]=t.Size*Math.Clamp(slope.X,-.28f,.28f);
+                Transforms[n+6]=t.Size*Math.Clamp(slope.Y,-.28f,.28f);
+                Transforms[n+7]=y;
+                Transforms[n+11]=t.Z;
+                var origin=new Vector3(t.X,y,t.Z);
+                min=min.Min(origin);
+                max=max.Max(origin);
+                Count++;
             }
-            if (changed) mesh.Buffer = _buffer;
-            mesh.VisibleInstanceCount = n/12;
-            if (nearby != 0)
+            if(Count==0) return;
+            world.TreeGroundings+=Count;
+            _centre=(max+min)*.5f;
+            // Crown reach includes the tallest poplar, slope and large outfield canopies.
+            _radius=(max-min).Length()*.5f+62+MoveThreshold;
+        }
+
+        public bool InView(Vector3 eye, Vector3 forward, float cosine)
+        {
+            // A sphere that misses the expanded viewing cone cannot enter the
+            // picture before the next refresh. Shadows use their own range.
+            var delta=_centre-eye;
+            float axial=forward.Dot(delta);
+            return axial+_radius>=cosine*delta.Length() || delta.LengthSquared()<=_radius*_radius;
+        }
+    }
+
+    private sealed class TreeBuffer(MultiMesh mesh)
+    {
+        private float[] _data=[];
+        private int _used;
+        private bool _changed;
+
+        public void Append(ReadOnlySpan<float> transforms)
+        {
+            if(_used+transforms.Length>_data.Length)
             {
-                if (casters.InstanceCount != _shadows.Length/12)
-                    casters.InstanceCount = _shadows.Length/12;
-                casters.Buffer = _shadows;
+                int count=Math.Max(_used+transforms.Length,Math.Max(12*64,_data.Length*2));
+                Array.Resize(ref _data,count);
+                _changed=true;
             }
-            casters.VisibleInstanceCount = nearby/12;
+            var part=_data.AsSpan(_used,transforms.Length);
+            if(!transforms.SequenceEqual(part))
+            {
+                transforms.CopyTo(part);
+                _changed=true;
+            }
+            _used+=transforms.Length;
+        }
+
+        public int Flush(CircuitWorld world, bool trim)
+        {
+            // Do not keep uploading a full plan's capacity on narrow TV cuts.
+            if(trim && _data.Length>Math.Max(12*128,_used*3))
+            {
+                Array.Resize(ref _data,Math.Max(12*64,_used*2));
+                _changed=true;
+            }
+            int count=_used/12;
+            if(_changed)
+            {
+                if(mesh.InstanceCount!=_data.Length/12)
+                {
+                    mesh.VisibleInstanceCount=-1;
+                    mesh.InstanceCount=_data.Length/12;
+                }
+                world.UploadTrees(mesh,_data);
+            }
+            if(mesh.VisibleInstanceCount!=count) mesh.VisibleInstanceCount=count;
+            _changed=false;
+            _used=0;
+            return count;
+        }
+    }
+
+    private sealed class Grove(MultiMesh mesh, MultiMesh casters, Mesh detailed, Mesh plan, Mesh distant)
+    {
+        private readonly Dictionary<(int,int),Tile> _tiles = new();
+        private readonly TreeBuffer _visible=new(mesh), _shadows=new(casters);
+        private Mesh? _current;
+
+        public void Clear() => _tiles.Clear();
+        public void Plant(Seed t)
+        {
+            int x=(int)MathF.Floor(t.X/TileWidth), z=(int)MathF.Floor(t.Z/TileWidth);
+            if(!_tiles.TryGetValue((x,z),out var tile))
+                _tiles[(x,z)]=tile=new Tile(new V(x*TileWidth,z*TileWidth));
+            tile.Seeds.Add(t);
+        }
+
+        public void Update(CircuitWorld world,bool rebuild,bool trim,float cosine,bool nearby)
+        {
+            Mesh next=world._perspective ? detailed : world._distant ? distant : plan;
+            if (_current!=next) mesh.Mesh=_current=next;
+            foreach(var tile in _tiles.Values)
+            {
+                if(rebuild) tile.Ready=false;
+                float nearest=tile.DistanceSquared(world._viewCentre);
+                if(nearest>ViewReach*ViewReach) continue;
+                tile.Ground(world);
+                if(tile.Count==0) continue;
+                if(!world._perspective || tile.InView(world._eye3D,world._direction,cosine))
+                    _visible.Append(tile.Transforms.AsSpan(0,tile.Count*12));
+                if(!nearby || !world._perspective || nearest>=ShadowReach*ShadowReach) continue;
+                int n=0;
+                foreach(var seed in tile.Seeds)
+                {
+                    if(world._cleared[seed.Index]) continue;
+                    float dist2=V.DistanceSquared(world._viewCentre!.Value,new V(seed.X,seed.Z));
+                    if(world._shadows && dist2<ShadowReach*ShadowReach)
+                        _shadows.Append(tile.Transforms.AsSpan(n,12));
+                    if(dist2<ShaftReach*ShaftReach && seed.Index%7==0)
+                        world._shafts.Add(seed,tile.Transforms[n+7]);
+                    n+=12;
+                }
+            }
+            world.TreeInstances+=_visible.Flush(world,trim);
+            if(nearby) _shadows.Flush(world,false);
         }
     }
 
@@ -140,12 +245,12 @@ public partial class CircuitWorld
             _count+=12;
         }
 
-        public void Flush()
+        public void Flush(CircuitWorld world)
         {
             if (_count>0)
             {
                 if (_mesh.InstanceCount!=_buffer.Length/12) _mesh.InstanceCount=_buffer.Length/12;
-                _mesh.Buffer=_buffer;
+                world.UploadTrees(_mesh,_buffer);
             }
             _mesh.VisibleInstanceCount=_count/12;
             _count=0;
@@ -167,39 +272,48 @@ public partial class CircuitWorld
             bool pine = i is >= 4 and < 8, poplar = i is >= 8 and < 11;
             float radius = pine ? 4.2f : poplar ? 3.35f : 5.6f;
             float height = pine ? 18 : poplar ? 20 : 13;
-            // Orthographic plan view uses inexpensive contact patches.
-            Crown(new V(3.9f,4.7f),-.45f,-.45f,0,radius*1.35f,0x385d47,0,1,true);
-            Crown(new V(.9f,1.3f),-.435f,-.435f,0,radius*.98f,0x2c4f3d,0,1,true);
-            Crown(default,-.5f,height*.6f,.63f,.41f,0x795b43,0,.7f);
             float rotation = i * .76f;
-            if (pine)
+            Mesh BuildTree(bool contact)
             {
-                Crown(default,1.4f,11,radius,.65f,Leaves[i],rotation,.81f);
-                Crown(default,5.5f,14,radius*.88f,.55f,Leaves[i],rotation+.3f,1);
-                Crown(default,9,height,radius*.69f,0,Leaves[i],rotation+.8f,1.15f);
+                // In perspective the flat plan patches were discarded per pixel.
+                // Exclude them from the mesh and the solar shadow pass entirely.
+                if (contact)
+                {
+                    Crown(new V(3.9f,4.7f),-.45f,-.45f,0,radius*1.35f,0x385d47,0,1,true);
+                    Crown(new V(.9f,1.3f),-.435f,-.435f,0,radius*.98f,0x2c4f3d,0,1,true);
+                }
+                Crown(default,-.5f,height*.6f,.63f,.41f,0x795b43,0,.7f);
+                if (pine)
+                {
+                    Crown(default,1.4f,11,radius,.65f,Leaves[i],rotation,.81f);
+                    Crown(default,5.5f,14,radius*.88f,.55f,Leaves[i],rotation+.3f,1);
+                    Crown(default,9,height,radius*.69f,0,Leaves[i],rotation+.8f,1.15f);
+                }
+                else if (poplar)
+                {
+                    Crown(default,2.4f,7,1.1f,radius,Leaves[i],rotation,.68f);
+                    Crown(default,7,15,radius,radius*.81f,Leaves[i],rotation,.95f);
+                    Crown(default,15,height,radius*.81f,0,Leaves[i],rotation,1.12f);
+                }
+                else
+                {
+                    Crown(default,2.4f,6,1.2f,radius,Leaves[i],rotation,.65f);
+                    Crown(default,6,10,radius,radius*.76f,Leaves[i],rotation,.92f);
+                    Crown(default,10,height,radius*.76f,0,Leaves[i],rotation,1.16f);
+                }
+                return _batch.Flush()!;
             }
-            else if (poplar)
-            {
-                Crown(default,2.4f,7,1.1f,radius,Leaves[i],rotation,.68f);
-                Crown(default,7,15,radius,radius*.81f,Leaves[i],rotation,.95f);
-                Crown(default,15,height,radius*.81f,0,Leaves[i],rotation,1.12f);
-            }
-            else
-            {
-                Crown(default,2.4f,6,1.2f,radius,Leaves[i],rotation,.65f);
-                Crown(default,6,10,radius,radius*.76f,Leaves[i],rotation,.92f);
-                Crown(default,10,height,radius*.76f,0,Leaves[i],rotation,1.16f);
-            }
-            var detailed = _batch.Flush()!;
+            var plan=BuildTree(true);
+            var detailed=BuildTree(false);
             Crown(default,1,height,1.18f*radius,0,Leaves[i],rotation,.9f,distant:true);
             var distant = _batch.Flush()!;
             var multi = new MultiMesh
             {
                 TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
-                Mesh = detailed
+                Mesh = plan
             };
             var casters = new MultiMesh { TransformFormat=MultiMesh.TransformFormatEnum.Transform3D, Mesh=detailed };
-            _trees.Add(new Grove(multi,casters,detailed,distant));
+            _trees.Add(new Grove(multi,casters,detailed,plan,distant));
             AddChild(new MultiMeshInstance3D
             {
                 Multimesh = multi, Name = $"Grove{i}", MaterialOverride = _finish,
@@ -257,21 +371,50 @@ public partial class CircuitWorld
     public override void _Process(double delta) => RefreshTrees(false);
 
     // Clip distant forest beyond the atmospheric haze. Avoid a buffer upload on every frame.
-    private void RefreshTrees(bool force)
+    private bool _castingTrees;
+    private void RefreshTrees(bool rebuild)
     {
-        var camera = GetViewport().GetCamera3D();
-        bool perspective = camera?.Projection == Camera3D.ProjectionType.Perspective;
-        if (perspective != _perspective) force = true;
+        var camera=GetViewport().GetCamera3D();
+        bool perspective=camera?.Projection==Camera3D.ProjectionType.Perspective;
+        bool modeChanged=perspective!=_perspective;
         Sunlight(perspective);
-        bool aerial = camera != null && camera.Size < 410 && camera.GlobalBasis.Z.Y > .999f;
-        V? eye = perspective || aerial ? new V(camera!.GlobalPosition.X,camera.GlobalPosition.Z) : null;
-        bool distant = !perspective && camera?.Size > 1800;
-        if (!force && distant == _distant && _viewCentre.HasValue == eye.HasValue
-            && (eye == null || V.DistanceSquared(eye.Value,_viewCentre!.Value) < 60*60)) return;
-        _viewCentre = eye;
-        _distant = distant;
-        foreach (var grove in _trees) grove.Update(_cleared,eye,distant,_terrain,perspective ? _shafts : null);
-        _shafts.Flush();
+        bool aerial=camera!=null && camera.Size<410 && camera.GlobalBasis.Z.Y>.999f;
+        Vector3 position=camera?.GlobalPosition ?? default;
+        V? eye=perspective || aerial ? new V(position.X,position.Z) : null;
+        bool distant=!perspective && camera?.Size>1800;
+        bool shadows=perspective && _shadows;
+        Vector3 direction=default;
+        float halfAngle=0;
+        if(perspective)
+        {
+            direction=-camera!.GlobalBasis.Z;
+            var projection=camera.GetCameraProjection();
+            float x=1/projection.X.X, y=1/projection.Y.Y;
+            halfAngle=MathF.Atan(MathF.Sqrt(x*x+y*y));
+        }
+        bool trim=eye.HasValue && !_viewCentre.HasValue;
+        bool reset=rebuild || modeChanged || shadows!=_castingTrees || distant!=_distant ||
+            eye.HasValue!=_viewCentre.HasValue;
+        // Shadow casters and shafts are radial sets. A lens change or pan
+        // does not move them. Keep their last upload centre independent.
+        bool nearby=reset || perspective && (!_nearCentre.HasValue ||
+            V.DistanceSquared(_nearCentre.Value,eye!.Value)>=MoveThreshold*MoveThreshold);
+        // Keep the old cone whenever the new frustum fits its safety margin.
+        // Narrowing the field of view can only increase the allowed pan.
+        float margin=Math.Min(MathF.PI/2,_halfAngle+ConeGuard)-halfAngle;
+        if(!nearby && (!eye.HasValue || position.DistanceSquaredTo(_eye3D)<MoveThreshold*MoveThreshold) &&
+            (!perspective || margin>0 && direction.Dot(_direction)>MathF.Cos(margin))) return;
+        if(nearby) _nearCentre=eye;
+        _eye3D=position;
+        _viewCentre=eye;
+        _direction=direction;
+        _halfAngle=halfAngle;
+        _distant=distant;
+        _castingTrees=shadows;
+        TreeInstances=0;
+        float cosine=MathF.Cos(Math.Min(MathF.PI/2,halfAngle+ConeGuard));
+        foreach (var grove in _trees) grove.Update(this,rebuild,trim,cosine,nearby);
+        if(nearby) _shafts.Flush(this);
     }
 
     private void SeedTrees(Circuit c, Layout layout)
@@ -286,7 +429,7 @@ public partial class CircuitWorld
                 max = V.Max(max,k.Position);
             }
         }
-        foreach (var grove in _trees) grove.Seeds.Clear();
+        foreach (var grove in _trees) grove.Clear();
 
         // Bound total draw cost even when an imported circuit spans kilometres.
         int margin = Math.Clamp((int)(V.Distance(min,max)*.16f/Cell),48,160);
@@ -344,7 +487,7 @@ public partial class CircuitWorld
                     : type < .815f ? 4 + (int)(Jitter()*4)
                     : type < .972f ? 8 + (int)(Jitter()*3)
                     : 11 + (int)(Jitter()*2);
-                _trees[species].Seeds.Add(new Seed(px,pz,size*spread,height,index));
+                _trees[species].Plant(new Seed(px,pz,size*spread,height,index));
             }
         }
     }

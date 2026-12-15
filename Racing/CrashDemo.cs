@@ -17,7 +17,7 @@ public sealed partial class HotLap
     // It never writes to the shared wheels, driver memory or timing arrays.
     public bool TryStageCrash()
     {
-        if (RedStop || StagingCrash) return false;
+        if (IsPractice || RedStop || StagingCrash) return false;
         var probe = (HotLap)MemberwiseClone();
         int best = 0, ticks = 0, launch = 0;
         V heading = default, impact = default;
@@ -76,6 +76,7 @@ public sealed partial class HotLap
 
     private void LaunchDemo(int index, V heading, float speed)
     {
+        RepairMechanics();
         Position = _layout.Road[index].Position;
         Forward = heading;
         _road = _road with { Index = index };

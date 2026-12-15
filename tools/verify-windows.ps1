@@ -50,8 +50,12 @@ $game = Join-Path $folder 'TrackLab.exe'
 if ($LASTEXITCODE -or !(Test-Path "$folder/TrackLab.pck") -or !(Test-Path "$folder/data_*_x86_64/coreclr.dll")) {
     throw 'The Windows export failed or is missing its pack or .NET runtime.'
 }
+$data = Join-Path $folder 'data_Kf.TrackLab_windows_x86_64'
+foreach ($file in 'Microsoft.Data.Sqlite.dll','SQLitePCLRaw.batteries_v2.dll','SQLitePCLRaw.core.dll','SQLitePCLRaw.provider.e_sqlite3.dll','e_sqlite3.dll') {
+    if ((Get-Item -LiteralPath (Join-Path $data $file)).Length -eq 0) { throw "Empty package dependency $file" }
+}
 $gameLog = Join-Path $folder 'smoke.log'
-$gameArgs = '--headless --log-file "{0}" -- --smoke --tyre-probe' -f $gameLog
+$gameArgs = '--headless --log-file "{0}" -- --smoke --tyre-probe --archive-probe' -f $gameLog
 $process = Start-Process -FilePath $game -WorkingDirectory $folder -PassThru -ArgumentList $gameArgs
 if (!$process.WaitForExit(90000)) {
     $process.Kill()
@@ -59,6 +63,7 @@ if (!$process.WaitForExit(90000)) {
 }
 $log = Get-Content -Raw $gameLog
 Write-Host $log
-if ($process.ExitCode -ne 0 -or $log -notmatch 'TrackLab editor smoke test passed') {
+if ($process.ExitCode -ne 0 -or $log -notmatch 'TrackLab editor smoke test passed' -or
+    $log -notmatch 'TRACKLAB_PACKAGED_CHECKS=radio-4,sqlite,save-reopen') {
     throw 'The exported Windows game failed its smoke test.'
 }

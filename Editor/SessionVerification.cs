@@ -1,0 +1,207 @@
+using Godot;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
+using System.Threading.Tasks;
+using V=System.Numerics.Vector2;
+
+namespace TrackLab;
+public partial class Studio
+{
+    // --headless -- --smoke --session-probe. No changes to player records,
+    // settings, audio output or the garage used by the normal executable.
+    async Task VerifySessions(Func<Task> frame)
+    {
+        if(!isolated) throw new InvalidOperationException("Run the session probe in a test profile");
+        muted=true;
+        mechanicalTrouble=true;
+        program=RunPlan.Push;
+        carClass=CarClass.Formula;
+        autopilot=true;
+        Switch(examples.Single(t=>t.Name=="Circuit Zolder").Copy());
+        StartSession();
+        void Check(bool success,string label)
+        {
+            if(!success) throw new InvalidOperationException("Session · "+label+" · "+DrivingContext());
+        }
+        void DriveUntil(Func<bool> done,int frames)
+        {
+            for(int i=0;i<frames && !done();i++) TickSession(.1);
+            Check(done(),"timed out");
+        }
+        Check(race.TyreReadiness=="Preparing tyres" && race.FrontTyreTemp==52 && race.RearTyreTemp==52,"cold start");
+        GiveOrder(PaceOrder.Push);
+        Check(activeCue=="pacepush" && !race.FlyingLap && !race.QualifyingQueued,"pace change does not start clock");
+        GiveOrder(PaceOrder.Qualifying);
+        Check(activeCue=="pacenext" && race.QualifyingQueued && OfferPreparation,"offer extra prep");
+        AddPreparation();
+        multiplier=8;
+        DriveUntil(()=>race.Lap==1,500);
+        Check(!race.FlyingLap && race.QualifyingQueued && race.WeaveSeconds>0 && race.PeakWeaveMetres>0,
+            "extra untimed preparation, ready to try at next line");
+        GD.Print($"Out lap · {race.TyreTemp:F1}°C · {race.WeaveSeconds:F1} s of preparation · {race.PeakWeaveMetres:F2} m lateral");
+        DriveUntil(()=>race.Lap==2,500);
+        Check(race.FlyingLap && race.BestLap==0 && !race.LastCrossingTimed && race.TyreReadiness=="Ready",
+            "flying lap follows warm-up");
+        multiplier=1;
+        CheckClocks(Check);
+        CheckReadiness(Check);
+        EndSession();
+        await frame();
+
+        var stock=examples.Single(t=>t.Name=="Circuit Zolder").Copy();
+        var edited=examples.Single(t=>t.Name=="Ardenne Park").Copy();
+        edited.Name="Session probe · altered geometry";
+        var k=edited.Points[2];
+        edited.Points[2]=k with { X=k.X+12, Radius=k.Radius+4, Elevation=k.Elevation+1 };
+        int tests=0;
+        var shots=new HashSet<int>();
+        var trucks=new HashSet<int>();
+        foreach(var circuit in new[]{stock,edited})
+        {
+            Switch(circuit);
+            Check(!layout.Intersects,"valid circuit");
+            string design=JsonSerializer.Serialize(track);
+            foreach(var type in Enum.GetValues<CarClass>())
+            foreach(bool manual in new[]{false,true})
+            {
+                carClass=type;
+                autopilot=!manual;
+                StartSession();
+                if(!manual)
+                {
+                    multiplier=8;
+                    DriveUntil(()=>race.BestLap>0,1600);
+                }
+                else
+                {
+                    // Start a distinct manual session with the existing records.
+                    for(int i=0;i<180;i++) race.Step(StepTime,0,1,0);
+                    Check(race.Speed>0 && !race.AutoDrive && race.Phase=="OUT LAP","manual launch");
+                }
+                WriteRecords();
+                var memory=race.ExportLearning();
+                var records=JsonSerializer.Serialize(times);
+                Check(race.Learned>0 && times.Best[0]>0 && times.ByOwner![1][0]>0,"real timing and learning to protect");
+                RaceInput(new InputEventKey{Keycode=Key.Escape});
+                AskCrash();
+                Check(confirmCrash && racePaused,"stunt confirmation");
+                var position=race.Position;
+                RaceInput(new InputEventKey{Keycode=Key.Escape});
+                Check(racePaused && !confirmCrash && !race.StagingCrash && race.Position==position,"cancel stunt");
+                int shot=recoveryShot, truck=recoveryFleet;
+                AskCrash(); ConfirmCrash();
+                Check(!racePaused && race.StagingCrash && race.AutoDrive!=manual && !race.LapValid,"explicit staged crash");
+                DriveUntil(()=>inRecovery,180);
+                Check(race.NeedsRecovery && race.ImpactCount>0 && historyCount>0 && doubleCar!=null,"real impact and replay");
+                Check(shot!=recoveryShot && truck!=recoveryFleet,"vary camera and flatbed");
+                shots.Add(recoveryShot); trucks.Add(recoveryFleet);
+                Check(memory.SequenceEqual(race.ExportLearning()) && JsonSerializer.Serialize(times)==records,"impact cannot teach or score");
+                DriveUntil(()=>backInPit,170);
+                Check(race.Damage==0 && !race.NeedsRecovery && race.Position==race.Bay.Position && rig!=null,
+                    "tow, repair and garage placement");
+                RecoveryInput(Key.Enter);
+                Check(!inRecovery && rig==null && race.Phase=="PIT BOX" && race.AutoDrive!=manual,"restart and ownership");
+                Check(JsonSerializer.Serialize(track)==design && memory.SequenceEqual(race.ExportLearning()) &&
+                    JsonSerializer.Serialize(times)==records,"preserved design, driver memory and records after reload");
+                GD.Print($"Force crash {++tests} · {circuit.Name} · {type} · {(manual?"manual":"AI")} · camera {recoveryShot} · fleet {recoveryFleet}");
+                EndSession();
+                await frame();
+            }
+        }
+        Check(tests==12 && shots.Count>1 && trucks.Count>1,"complete crash coverage");
+        GD.Print($"Session checks passed · {tests} crashes · {shots.Count} replay angles · {trucks.Count} flatbeds");
+        GD.Print("TRACKLAB_RUN_LOG="+playtest?.FilePath);
+        BeginShutdown();
+    }
+
+    void CheckClocks(Action<bool,string> check)
+    {
+        var clocks=new (string Cue,float Seconds,string Label,string Spoken,bool Lap)[]{
+            ("lapbest",65.0042f,"1:05.004","1 0 5 point 0 0 4",true),
+            ("sector1",24.9203f,"0:24.920","24 point 9 2 0",false),
+            ("strong2",60.0001f,"1:00.000","1 0 0 point 0 0 0",false),
+            ("slow3",9.0061f,"0:09.006","9 point 0 0 6",false)
+        };
+        var voices=new HashSet<string>();
+        for(int engineer=0;engineer<4;engineer++)
+        for(int driver=0;driver<4;driver++)
+        {
+            femaleDriver=driver>=2; alternateDriverVoice=driver%2!=0;
+            femaleEngineer=engineer>=2; alternateEngineerVoice=engineer%2!=0;
+            WarmRadio();
+            check(EngineerSpeaker==engineer && DriverSpeaker==driver,"independent voices");
+            using var reply=sound.RenderSpeech("heard",femaleDriver,alternateDriverVoice);
+            check(reply.GetLength()>.25,"driver reply PCM");
+            foreach(var item in clocks)
+            {
+                ResetRadio();
+                Radio("","asktime",true);
+                ReadClock(item.Cue,item.Seconds,item.Lap);
+                var queued=radioQueue.Single();
+                check(queued.Reading==item.Spoken && queued.Text==item.Label && !queued.Driver,"exact spoken clock");
+                RadioFrame(2);
+                check(activeCue==item.Cue && speaker=="PIT WALL" && transmission.EndsWith(item.Label,StringComparison.Ordinal),
+                    "clock matches caption");
+                using var audio=sound.RenderSpeech(item.Cue+" "+queued.Reading,femaleEngineer,alternateEngineerVoice);
+                check(audio.GetLength()>1.5 && audio.Data.Length>48000,"complete engineer clock PCM");
+                if(item.Lap) voices.Add(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(audio.Data)));
+            }
+        }
+        check(voices.Count==4,"four distinct engineer recordings");
+        ResetRadio();
+        GD.Print("Radio clocks · 16 voice pairings · 64 lap and sector readings match captions and render to PCM");
+    }
+
+    void CheckReadiness(Action<bool,string> check)
+    {
+        // Wide isolated asphalt pad. Bring real rubber over temperature
+        // using opposite steering locks, then hand it to the AI.
+        var session=race;
+        var pad=new Circuit {Width=96,Closed=true,
+            Points=[new(0,0,150),new(5000,0,150),new(5000,600,150),new(0,600,150)]};
+        var straight=new Layout {Road=Geometry.Build(pad).Road,StartDistance=250};
+        race=new HotLap(pad,straight,new RaceLine(pad,straight),CarClass.Formula,RunPlan.Push){AutoDrive=false};
+        float steer=1;
+        for(int i=0;i<120*35 && race.TyreTemp<133;i++)
+        {
+            float ahead=race.Position.Y+race.Forward.Y*race.Speed*.65f;
+            if(Math.Abs(ahead)>10) steer=-Math.Sign(ahead);
+            race.Step(StepTime,i>240?steer:0,1,0);
+            if(i==240) check(race.RearTyreTemp>race.FrontTyreTemp,"rear heating on traction");
+        }
+        check(race.ManagingHeat && race.TyreReadiness=="Cool down","hot return");
+        float bias=race.FrontTyreTemp-race.RearTyreTemp;
+        race.Step(StepTime,0,0,1);
+        check(race.FrontTyreTemp-race.RearTyreTemp>bias,"braking transfers heat to front");
+        race.AutoDrive=true;
+        TyreReport(true); RadioFrame(.01f);
+        check(activeCue=="heat","hot tyre warning");
+        RadioFrame(1);
+        GiveOrder(PaceOrder.Qualifying);
+        check(OfferPreparation && activeCue=="tyrehold" && radioQueue.Single().Cue=="holdreply","hot qualification is held");
+        AddPreparation();
+        check(race.Order==PaceOrder.Conserve && resumePace==PaceOrder.Qualifying,"cooling preserves desired pace");
+        Radio("","red",priority:3);
+        GiveOrder(PaceOrder.Qualifying);
+        check(messagePriority==3 && activeCue=="red" && radioQueue.Count==0,"urgent call wins");
+        float hot=race.TyreTemp;
+        race.AutoDrive=false;
+        for(int i=0;i<120*40 && race.TyreReadiness=="Cool down";i++) race.Step(StepTime,0,0,.4f);
+        check(race.TyreReadiness=="Ready" && race.TyreTemp<hot,"hot car recovers grip");
+        GD.Print($"Tyres · {hot:F1} → {race.TyreTemp:F1}°C · hot qualifying held · urgent call retained");
+
+        // A straight with no barriers exercises the rejection path without
+        // depending on a random collision angle on a normal circuit.
+        var open=new Layout { Road=[
+            new Sample(V.Zero,V.UnitX,0,0,false,false),
+            new Sample(new V(500,0),V.UnitX,500,0,false,false),
+            new Sample(new V(1000,0),V.UnitX,1000,0,false,false)] };
+        race=new HotLap(pad,open,new RaceLine(pad,open),CarClass.Formula,RunPlan.Push);
+        PauseRace(true); AskCrash(); ConfirmCrash();
+        check(!race.StagingCrash && racePaused && toastTime>0 && toast.Contains("barrier",StringComparison.Ordinal),
+            "impossible stunt keeps session paused and explains why");
+        race=session; ResetRadio(); PauseRace(false);
+    }
+}

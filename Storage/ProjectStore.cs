@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Numerics;
@@ -16,15 +17,22 @@ namespace TrackLab;
 public sealed class ProjectStore(string directory, RunLog? runs = null)
 {
     public const int EditorNameLimit = 62;
+    public const int RevisionLimit = 24;
     private const int Version = 1;
     private const int MaxFileBytes = 1024 * 1024;
     private const int MaxLogBytes = 256 * 1024;
     private static readonly object LogLock = new();
     private static readonly JsonSerializerOptions Json = CreateOptions();
+    private static readonly JsonSerializerOptions PortableJson = new(Json)
+    {
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        AllowDuplicateProperties = false
+    };
     private sealed record Project(int Version, Circuit Circuit);
 
     private string Circuits => Path.Combine(directory, "circuits");
     private string Session => Path.Combine(directory, "session.json");
+    private string Revisions => Path.Combine(directory, "revisions");
 
     public Circuit? LoadSession() => Read(Session, session: true);
 
@@ -33,6 +41,11 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
         try
         {
             Write(Session, c, session: true);
+            try { KeepRevision(c); }
+            catch (Exception ex) when (IsFileError(ex))
+            {
+                Log("Autosaved, but could not keep a revision.", "warning");
+            }
             return true;
         }
         catch (Exception ex) when (IsFileError(ex))
@@ -40,6 +53,90 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
             Log($"Autosave failed: {ex.Message}", "error");
             return false;
         }
+    }
+
+    /// <summary>A portable file contains one circuit, in the same versioned
+    /// format as a named save. Never copy a profile or resolve a backup.</summary>
+    public static void ExportCircuit(Circuit source, string destination)
+    {
+        if (!Path.GetExtension(destination).Equals(".tracklab", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Use a .tracklab filename.");
+        var copy = source.Copy();
+        if (copy.Name == "") copy.Name = "Untitled";
+        Write(Path.GetFullPath(destination), copy, replace:false);
+    }
+
+    public static Circuit PreviewImport(string source)
+    {
+        try { return ReadDocument(source, session:false, portable:true); }
+        catch (Exception ex) when (IsFileError(ex))
+        {
+            throw new InvalidDataException("Choose a valid TrackLab circuit of at most 1 MiB.", ex);
+        }
+    }
+
+    public sealed record Revision(DateTime SavedUtc, Circuit Circuit);
+
+    // Recent edits stay granular. Reserve eight slots for the newest save
+    // from each preceding day so a busy evening cannot erase yesterday's work.
+    private IEnumerable<(string path, DateTime utc, bool named)> RevisionFiles()
+    {
+        if (!Directory.Exists(Revisions)) yield break;
+        foreach (var path in Directory.EnumerateFiles(Revisions, "*.json").OrderDescending(StringComparer.Ordinal))
+        {
+            string id = Path.GetFileNameWithoutExtension(path);
+            if (id.Length != 21 || id[19] != '-' || id[20] is not ('n' or 'd') ||
+                !long.TryParse(id.AsSpan(0,19), NumberStyles.None, CultureInfo.InvariantCulture, out long ticks) ||
+                ticks >= DateTime.MaxValue.Ticks) continue;
+            yield return (path, new DateTime(ticks, DateTimeKind.Utc), id[20] == 'n');
+        }
+    }
+
+    private void KeepRevision(Circuit c)
+    {
+        if (c.Points.Count == 0) return;
+        Directory.CreateDirectory(Revisions);
+        var files = RevisionFiles().ToArray();
+        bool named = c.Name.Length != 0 && File.Exists(Path.Combine(Circuits, FileName(c.Name)));
+        if (files.Length != 0 && files[0].named == named && new FileInfo(files[0].path).Length <= MaxFileBytes &&
+            File.ReadAllBytes(Session).AsSpan().SequenceEqual(File.ReadAllBytes(files[0].path))) return;
+        long ticks = Math.Max(DateTime.UtcNow.Ticks, files.Length == 0 ? 0 : files[0].utc.Ticks+1);
+        string id = ticks.ToString("D19", CultureInfo.InvariantCulture) + (named ? "-n.json" : "-d.json");
+        File.Copy(Session, Path.Combine(Revisions,id));
+        if (files.Length < RevisionLimit) return;
+        var days = new HashSet<DateTime> { DateTime.UtcNow.Date };
+        int kept=1;
+        foreach (var file in files)
+        {
+            if (kept < RevisionLimit-8 || kept < RevisionLimit && days.Add(file.utc.Date))
+            {
+                days.Add(file.utc.Date);
+                ++kept;
+            }
+            else File.Delete(file.path);
+        }
+    }
+
+    /// <summary>Newest first. Never recreate the primary file of a removed
+    /// library circuit. A damaged snapshot does not hide the preceding ones.</summary>
+    public Revision[] ListRevisions()
+    {
+        var result = new List<Revision>();
+        try
+        {
+            foreach (var file in RevisionFiles().Take(RevisionLimit))
+            {
+                try
+                {
+                    var c = ReadDocument(file.path, session:true);
+                    if (file.named && !File.Exists(Path.Combine(Circuits, FileName(c.Name)))) continue;
+                    result.Add(new Revision(file.utc, c));
+                }
+                catch (Exception ex) when (IsFileError(ex)) { Log("Skipped an unreadable autosave.", "warning"); }
+            }
+        }
+        catch (Exception ex) when (IsFileError(ex)) { Log("Could not read autosave history.", "warning"); }
+        return result.ToArray();
     }
 
     public string[] ListNames()
@@ -161,6 +258,16 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
         }
     }
 
+    private static Circuit ReadDocument(string path, bool session, bool portable = false)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        if (stream.Length > MaxFileBytes) throw new InvalidDataException("File exceeds 1 MiB.");
+        var project = JsonSerializer.Deserialize<Project>(stream, portable ? PortableJson : Json);
+        if (project?.Version != Version) throw new InvalidDataException("Unsupported project version.");
+        Validate(project.Circuit, session);
+        return project.Circuit;
+    }
+
     private Circuit? Read(string path, bool session = false)
     {
         // A missing working copy or explicit name lookup may use the previous
@@ -170,12 +277,7 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
             if (!File.Exists(candidate)) continue;
             try
             {
-                using var stream = new FileStream(candidate, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
-                if (stream.Length > MaxFileBytes) throw new InvalidDataException("File exceeds 1 MiB.");
-                var project = JsonSerializer.Deserialize<Project>(stream, Json);
-                if (project?.Version != Version) throw new InvalidDataException("Unsupported project version.");
-                var c = project.Circuit;
-                Validate(c, session);
+                var c = ReadDocument(candidate, session);
                 if (!session && FileName(c.Name) != Path.GetFileName(path))
                     throw new InvalidDataException("Project name does not match the file.");
                 if (candidate != path) Log($"Recovered {c.Name} from backup", "warning");
@@ -205,8 +307,9 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
             var knot = c.Points[i];
             if (knot.X is not (>= -100_000 and <= 100_000) || knot.Y is not (>= -100_000 and <= 100_000)
                 || knot.Elevation is not (>= -10_000 and <= 10_000)
+                || knot.Banking is not (>= -Geometry.MaxBanking and <= Geometry.MaxBanking)
                 || knot.Radius is not (>= 0 and <= 10_000) || !Enum.IsDefined(knot.Kerb))
-                throw new InvalidDataException("Invalid corner coordinates, elevation, radius or kerb.");
+                throw new InvalidDataException("Invalid corner coordinates, elevation, banking, radius or kerb.");
             if (i > 0 || c.Closed)
                 length += Vector2.Distance(c.Points[i > 0 ? i - 1 : c.Points.Count - 1].Position, knot.Position);
         }
@@ -222,9 +325,9 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
             if (type.Type != typeof(Project) && type.Type != typeof(Circuit) && type.Type != typeof(Knot)) return;
             foreach (var property in type.Properties)
             {
-                // Older v1 tracks predate the forest and elevation settings.
+                // Older v1 tracks predate the forest, elevation and banking settings.
                 if (type.Type == typeof(Circuit) && property.Name == "forest") continue;
-                if (type.Type == typeof(Knot) && property.Name == "elevation") continue;
+                if (type.Type == typeof(Knot) && property.Name is "elevation" or "banking") continue;
                 if (property.Get is not null) property.IsRequired = true;
             }
         });

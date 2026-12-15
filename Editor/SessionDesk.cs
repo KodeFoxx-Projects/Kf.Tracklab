@@ -13,6 +13,9 @@ public partial class Studio
     string[] archives=[];
     LogEntry[] entries=[], filtered=[];
     Task<LogEntry[]>? loadingRun;
+    Task<string?>? pendingReport;
+    string? report;
+    bool copiedReport;
     static readonly string[] Filters=["All","On track","Radio","Issues","Marks"];
     Rect2 DeskArea => new(Size.X-500,71,478,Math.Min(604,Size.Y-176));
     Rect2 PinnedArea => new(Size.X-401,228,377,141);
@@ -33,6 +36,7 @@ public partial class Studio
     }
     void SelectLog(int index)
     {
+        CloseReport();
         logSource=index;
         logOffset=0;
         logRevision=-1;
@@ -45,20 +49,35 @@ public partial class Studio
     void ApplyFilter(bool reset)
     {
         if(reset) {logOffset=0;selectedLog=-1;}
-        int old=filtered.Length;
+        LogEntry? selected=selectedLog>=0 && selectedLog<filtered.Length?filtered[selectedLog]:null;
+        // A live ring buffer stays at 500 entries even as new rows arrive.
+        // Follow the visible event, not the change in buffer length.
+        LogEntry? anchor=logOffset>0 && logOffset<filtered.Length?filtered[logOffset]:null;
         filtered=entries.Where(e=>logFilter switch {
             1=>e.Kind is "session" or "sector" or "lap" or "pit" or "flag" or "driver" or "driver-error" or "tyres" or "impact" or "recovery" or "heat" or "board" or "lights" or "pace" or "stunt" or "coaching",
             2=>e.Kind=="radio", 3=>e.Kind is "warning" or "error" or "exception" or "fatal" or "stall" or "crash",
             4=>e.Kind=="marker", _=>true
         }).Reverse().ToArray();
-        if(!reset && logOffset>0) logOffset+=Math.Max(0,filtered.Length-old);
-        logOffset=Math.Clamp(logOffset,0,Math.Max(0,filtered.Length-1));
+        if(selected is LogEntry item) selectedLog=Array.IndexOf(filtered,item);
+        if(anchor is LogEntry top)
+        {
+            int found=Array.IndexOf(filtered,top);
+            logOffset=found<0?filtered.Length:found;
+        }
+        logOffset=Math.Clamp(logOffset,0,Math.Max(0,filtered.Length-Math.Max(1,rowCount)));
         QueueRedraw();
     }
     void PollDesk(float dt)
     {
         if(previewTime>0 && !racePaused) previewTime=Math.Max(0,previewTime-dt);
         if(playtest==null || !(deskOpen && deskTab==0 || logPinned)) return;
+        if(pendingReport is { IsCompleted:true } preview)
+        {
+            report=preview.IsCompletedSuccessfully?preview.Result:null;
+            pendingReport=null;
+            if(report==null) Notify("Marker unavailable");
+            QueueRedraw();
+        }
         if(loadingRun is { IsCompleted:true } task)
         {
             loadingRun=null;
@@ -72,7 +91,7 @@ public partial class Studio
     }
     bool DeskInput(InputEvent e)
     {
-        if(deskTab!=0) return false;
+        if(deskTab!=0 || report!=null || pendingReport!=null) return false;
         int direction=e switch {
             InputEventMouseButton m when m.Pressed && m.ButtonIndex==MouseButton.WheelDown=>1,
             InputEventMouseButton m when m.Pressed && m.ButtonIndex==MouseButton.WheelUp=>-1,
@@ -89,7 +108,7 @@ public partial class Studio
         QueueRedraw();
     }
 
-    static string When(LogEntry entry)=>TimeSpan.FromMilliseconds(entry.Ms).ToString(@"hh\:mm\:ss",CultureInfo.InvariantCulture);
+    static string When(LogEntry entry)=>TimeSpan.FromMilliseconds(entry.Ms%86_400_000).ToString(@"hh\:mm\:ss",CultureInfo.InvariantCulture);
     static string Kind(LogEntry entry)=>entry.Kind.ToUpperInvariant();
     void DrawDesk()
     {
@@ -143,6 +162,7 @@ public partial class Studio
                 });
             }
         }
+        else if(pendingReport!=null || report!=null) DrawReport(x,y,r,body.End.Y);
         else
         {
             string source=logSource==0?"This run  ·  Live":ArchiveName(archives[logSource-1]);
@@ -170,9 +190,11 @@ public partial class Studio
                 Register(slot,()=>{selectedLog=row; QueueRedraw();});
             }
             float bottom=body.End.Y;
+            LogEntry? marker=null;
             if(end>0)
             {
                 int idx=selectedLog>=logOffset && selectedLog<end?selectedLog:logOffset;
+                if(filtered[idx].Kind=="marker") marker=filtered[idx];
                 string detail=filtered[idx].Message;
                 for(int line=0;line<3 && detail.Length>0;line++)
                 {
@@ -185,11 +207,58 @@ public partial class Studio
             Button(new(x,bottom-51,45,34),"↑",logOffset>0?()=>ScrollLog(-rowCount):null);
             Button(new(x+50,bottom-51,45,34),"↓",end<filtered.Length?()=>ScrollLog(rowCount):null);
             Label($"{(end>0?logOffset+1:0)}–{end} / {filtered.Length}",x+105,bottom-34,12,Dim);
-            Button(new(r-225,bottom-51,88,34),"Latest",()=>ScrollLog(-500));
-            Button(new(r-128,bottom-51,128,34),"Show file",()=>{if(logSource==0) Bookmark(true); else OS.ShellShowInFileManager(archives[logSource-1]);},"open");
+            if(marker is LogEntry moment)
+                Button(new(r-265,bottom-51,150,34),"Preview report",()=>PreviewReport(moment),primary:true);
+            else Button(new(r-225,bottom-51,88,34),"Latest",()=>ScrollLog(-500));
+            Button(new(r-107,bottom-51,107,34),"Show file",()=>{if(logSource==0) Bookmark(true); else OS.ShellShowInFileManager(archives[logSource-1]);});
         }
         drawingDialog=false;
         if(body.HasPoint(pointer)) MouseDefaultCursorShape=Hit(pointer)?.Click!=null?CursorShape.PointingHand:CursorShape.Arrow;
+    }
+
+    void PreviewReport(LogEntry marker)
+    {
+        var snapshot=entries;
+        var path=logSource==0?playtest?.FilePath:archives[logSource-1];
+        pendingReport=Task.Run(()=>MarkerReport.Preview(path,snapshot,marker));
+        QueueRedraw();
+    }
+
+    void CloseReport()
+    {
+        pendingReport=null;
+        report=null;
+        copiedReport=false;
+        QueueRedraw();
+    }
+
+    void DrawReport(float x,float y,float right,float bottom)
+    {
+        Label("Private report",x,y+83,20,Text,bold);
+        Label("Names, paths and raw messages are excluded.",x,y+111,14,Dim);
+        Button(new(x,bottom-51,112,34),"Back to log",CloseReport);
+        if(report is not string text)
+        {
+            Label("Reading events…",x,y+166,14,Dim);
+            return;
+        }
+        bool available=DisplayServer.HasFeature(DisplayServer.Feature.Clipboard);
+        Label(!available?"Clipboard unavailable":copiedReport?"Copied to clipboard":"Only the text below will be copied.",
+            x,y+132,14,copiedReport?High:Dim);
+        var lines=text.Split('\n');
+        float step=Math.Min(29,(bottom-y-255)/Math.Max(1,lines.Length-1));
+        Box(new Rect2(x,y+152,right-x,bottom-y-216),Ink,6);
+        for(int i=0;i<lines.Length;i++)
+        {
+            int px=14;
+            while(px>10 && Measure(lines[i],px,medium)>right-x-24) --px;
+            Label(lines[i],x+12,y+171+i*step,px,i==0?High:Text,medium);
+        }
+        Button(new(right-155,bottom-51,155,34),"Copy report",available?()=>{
+            DisplayServer.ClipboardSet(text);
+            copiedReport=true;
+            QueueRedraw();
+        }:null,primary:true);
     }
 
     static string ArchiveName(string path)

@@ -20,7 +20,7 @@ public partial class Studio
         ("Chequered","Run complete. Cool down and box","f8fafc")
     ];
     int impacts, damage, mistakes, lamps;
-    bool pitCalled;
+    bool pitCalled,cleaningDebris;
     TrackFlag lastFlag, sampleFlag;
     float previewTime, radioTime, latG, longG;
     string transmission="", speaker="";
@@ -30,6 +30,7 @@ public partial class Studio
     void StartControl()
     {
         impacts=damage=mistakes=lamps=0;
+        cleaningDebris=false;
         pitCalled=false;
         phaseBefore=race.Phase;
         ResetRadio();
@@ -45,13 +46,26 @@ public partial class Studio
         if (race.PitRequested || race.FinishRequested) return;
         race.FinishLap();
         if (race.FinishRequested) Radio("Final lap. Box after the flag.","final");
-        else Radio("Finish available on track.");
+        else Radio("","finishlater");
     }
+    // Grip lost to cold rubber or a momentary slide is recoverable on
+    // track. Ask for a replacement set only with significant degradation.
+    static string? ServiceReason(float fuel,float wear,float grip)=>
+        fuel<=.115f?"fuel":wear>=.74f?"wear":wear>=.55f && grip<.84f?"grip":null;
     void CallPit()
     {
         if(pitCalled || !race.PitRequested) return;
+        StopStrategy();
         pitCalled=true;
         if(race.NeedsRecovery) return;
+        if(race.Damage==0 && ServiceReason(race.Fuel,race.Wear,race.ConditionGrip) is string reason)
+        {
+            bool fuel=reason=="fuel";
+            Brief(FormattableString.Invariant($"Box for {reason} · fuel {race.Fuel:P0} · wear {race.Wear:P0} · grip {race.TyreGripFactor:P0}"));
+            Radio("",fuel?"fuelask":"tyreask",true,2);
+            Radio("",fuel?"fuelbox":"tyrebox",priority:2);
+            return;
+        }
         if(race.HasTornTyre) Radio("Puncture. Take it easy and box.","puncture",priority:2);
         else if(race.Damage>0) Radio("Damage. Box for repairs.","damage",priority:2);
         else Radio("Box this lap. Confirm pit entry.","box",priority:2);
@@ -61,8 +75,12 @@ public partial class Studio
     WheelDamage HitWheel=>race.ImpactWheel<0 ? WheelDamage.Intact : race.Wheel(race.ImpactWheel);
     void DamageBody(RaceCar body)
     {
-        body.BreakParts(carClass==CarClass.Formula && race.ImpactSpeed>=40?0:race.ImpactSide,race.ImpactSpeed);
-        body.Crush(race.ImpactSide,race.ImpactSpeed,race.ImpactWheel);
+        if(!race.KerbFailure)
+        {
+            body.BreakParts(carClass==CarClass.Formula && race.ImpactSpeed>=40?0:race.ImpactSide,race.ImpactSpeed);
+            body.Crush(race.ImpactSide,race.ImpactSpeed,race.ImpactWheel);
+        }
+        body.DamageSuspension(race.SuspensionWheel,race.SuspensionBroken,Math.Max(race.ImpactSpeed,race.Speed));
         for(int i=0;i<4;i++)
             if(race.Wheel(i)!=WheelDamage.Intact)
                 body.DamageWheel(i,race.Wheel(i)==WheelDamage.Detached,race.ImpactSpeed);
@@ -70,12 +88,27 @@ public partial class Studio
 
     void ControlStep(V previous)
     {
+        ObserveStrategy();
         int board=details.StrikeBoard(previous,race.Position,race.Forward,carHalfWidth,carHalfLength,race.Speed);
-        if (board>0)
+        if (board!=0)
         {
             race.BoardHit();
-            playtest?.Write("board",board+" m board struck · "+DrivingContext());
+            playtest?.Write("board",(board<0?"Verge cone":board+" m board")+" struck · "+DrivingContext());
             if(!muted) sound.Impact(false,race.Speed);
+            if(board>0 && cleaningDebris) race.ReportDebris(9);
+        }
+        if(damageEvent!=race.DamageEvent)
+        {
+            damageEvent=race.DamageEvent;
+            Brief($"Damage · wheel {race.ImpactWheel} · suspension {race.SuspensionWheel} · kerb {race.KerbFailure} · assistance {race.DriverRequestsHelp}");
+            if(!race.NeedsRecovery && race.DriverRequestsHelp) Radio("","boxdamage",true,2);
+            if(race.NeedsRecovery) multiplier=1;
+        }
+        if(race.KerbFailure && race.Damage>damage)
+        {
+            damage=race.Damage;
+            UpdateVehicle(0);
+            DamageBody(model);
         }
         if(race.ImpactCount!=impacts)
         {
@@ -87,19 +120,7 @@ public partial class Studio
                 // Bring the chassis to the collision tick even at 8x playback.
                 UpdateVehicle(0);
                 DamageBody(model);
-                if (race.NeedsRecovery)
-                {
-                    multiplier=1;
-                    ResetRadio();
-                    // Leave the initial suspension crack and chassis hit clear.
-                    messagePriority=3;
-                    radioTime=.56f;
-                    transmission=speaker="";
-                    Radio("Are you okay? Let us know.","checkdriver",priority:3);
-                    if (race.HasLostWheel) Radio("I’m okay. The car is finished.","okay",true,3);
-                    else Radio("I need recovery. Can’t drive it back.","assist",true,3);
-                }
-                else if(pitCalled && HitWheel==WheelDamage.Torn) Radio("Puncture. Take it easy and box.","puncture",priority:2);
+                if(!race.NeedsRecovery && pitCalled && HitWheel==WheelDamage.Torn) Radio("Puncture. Take it easy and box.","puncture",priority:2);
             }
             playtest?.Write("impact",FormattableString.Invariant($"normalMps={race.ImpactSpeed:F1} side={race.ImpactSide:F2} damage={damage} parts={model.DetachedPartCount} wheel={race.ImpactWheel} rims={model.TornTyreCount} lost={model.DetachedWheelCount} crush={model.CrushAmount:F2} tow={race.NeedsRecovery} · {DrivingContext()}"));
         }
@@ -115,6 +136,7 @@ public partial class Studio
             phaseBefore=race.Phase;
             if(phaseBefore=="SERVICE")
             {
+                RecordService();
                 ResetRadio();
                 model.Repair();
                 Radio(damage>0?"Repairs and tyres. Hold position.":"New tyres. Hold position.",damage>0?"repair":"service");
@@ -126,7 +148,7 @@ public partial class Studio
         {
             lastFlag=race.Flag;
             FlagCall(lastFlag);
-            playtest?.Write("flag",lastFlag+" · "+DrivingContext());
+            playtest?.Write("flag",lastFlag+(race.YellowSector>0?" sector="+race.YellowSector:"")+" · "+DrivingContext());
         }
     }
 
@@ -152,7 +174,20 @@ public partial class Studio
             TrackFlag.Red=>"red", TrackFlag.Green=>"green", TrackFlag.Blue=>"blue",
             TrackFlag.Chequered=>"chequered", _=>""
         };
-        details.UpdateEquipment(dt*multiplier,red,race.GreenLight,colour);
+        bool clear=red==0 && flag is TrackFlag.None or TrackFlag.Green;
+        details.UpdateEquipment(dt*multiplier,red,clear,colour);
+        if(!cleaningDebris && details.DebrisOnRoad)
+        {
+            race.ReportDebris(9,details.DebrisDistance);
+            cleaningDebris=race.DebrisSeconds>0;
+            if(cleaningDebris) playtest?.Write("board","Foam on track · local yellow · marshals clearing");
+        }
+        else if(cleaningDebris && race.DebrisSeconds<=0)
+        {
+            details.ClearBoardDebris();
+            cleaningDebris=false;
+            playtest?.Write("board","Road clear · foam collected");
+        }
     }
 
     void FlagTile(float x,float y,TrackFlag flag)
@@ -177,6 +212,13 @@ public partial class Studio
         }
     }
 
+    string FlagTitle(TrackFlag flag)
+    {
+        string title=Signals[(int)flag].Title.ToUpperInvariant();
+        if(previewTime>0) return "TEST    /    "+title;
+        return flag is TrackFlag.Yellow or TrackFlag.DoubleYellow && race.YellowSector>0
+            ? title+"   /   SECTOR "+race.YellowSector : title;
+    }
     void SignalHud()
     {
         float x=24,y=388;
@@ -186,16 +228,16 @@ public partial class Studio
             var data=Signals[(int)flag];
             Glass(x,y,304,58,.92f,.77f);
             FlagTile(x+12,y+16,flag);
-            Label((previewTime>0?"TEST    /    ":"")+data.Title.ToUpperInvariant(),x+61,y+16,13,new Color(data.Colour),bold);
+            Label(FlagTitle(flag),x+61,y+16,13,new Color(data.Colour),bold);
             Label(data.Instruction,x+61,y+38,12,White,medium,0,234);
         }
         if(race.RedLights>0)
         {
             float a=Size.X/2-104;
-            Glass(a,76,208,46,.92f,.8f);
+            Glass(a,106,208,46,.92f,.8f);
             for(int i=0;i<5;i++)
             {
-                var point=new Vector2(a+28+i*38,99);
+                var point=new Vector2(a+28+i*38,129);
                 Dot(point,14,Shade); Dot(point,10,i<race.RedLights?SignalRed:new("422329"));
                 if(i<race.RedLights) Dot(point,6,new("ff4a50"));
             }

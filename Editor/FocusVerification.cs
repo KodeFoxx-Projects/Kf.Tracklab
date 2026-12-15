@@ -6,6 +6,144 @@ namespace TrackLab;
 
 public partial class Studio
 {
+    async Task VerifyWeather(Func<string,Task> capture)
+    {
+        StartRecording();
+        SetProcess(false);
+        muted=hudHidden=true;
+        sound.Silence(true);
+        controlsTime=0;
+        captionMode=0;
+        SetBroadcast(0);
+        CameraMode(Chase.Chase);
+        UpdateLensFlares();
+        SetWeather(0);
+        await capture("Weather-Dry");
+        SetWeather(.2f);
+        UpdateWeather(1f/30);
+        await capture("Weather-Drizzle");
+        SetWeather(1);
+        for(int i=0;i<24;i++)
+        {
+            TickSession(1f/30);
+            UpdateWeather(1f/30);
+        }
+        model.SetCompound(TyreCompound.Wet);
+        if(drops?.Visible!=true || !spray.Visible) throw new InvalidOperationException("No rain or tyre spray");
+        await capture("Weather-Wet");
+        CameraMode(Chase.Director);
+        UpdateLensFlares();
+        await capture("Weather-TV");
+        SetWeather(0);
+        if(drops.Visible || spray.Visible) throw new InvalidOperationException("Rain persisted on dry track");
+        SetCinematicFocus(0,0,0);
+        model.Hide();
+        foreach(var type in Enum.GetValues<CarClass>())
+        {
+            var car=new RaceCar{Transform=model.Transform};
+            AddChild(car);
+            car.Setup(type);
+            var wheel=car.GetNode<MeshInstance3D>("FrontRightWheel");
+            var seat=wheel.GlobalPosition;
+            var axis=car.GlobalBasis;
+            camera.SetPerspective(34,.075f,3000);
+            camera.LookAtFromPosition(seat+axis.X*(type==CarClass.Truck?2.45f:1.88f)+axis.Y*.12f,seat);
+            foreach(var rubber in TyreOptions.For(type))
+            {
+                car.SetCompound(rubber);
+                await capture($"Rubber-{type}-{rubber}");
+            }
+            car.Hide();
+            car.QueueFree();
+        }
+        SetProcess(true);
+    }
+
+    void VerifySuspensionAndCones()
+    {
+        if(details.ConePositions.Count==0) throw new InvalidOperationException("No verge cones");
+        var spot=details.ConePositions[0];
+        var forward=System.Numerics.Vector2.UnitX;
+        if(details.StrikeBoard(spot-forward,spot,forward,.6f,1,25)!=-1 || !details.ConeDown(0) ||
+            details.StrikeBoard(spot-forward,spot,forward,.6f,1,25)==-1)
+            throw new InvalidOperationException("Verge cone collision");
+        details.UpdateEquipment(2,0,false,"");
+        details.ResetEquipment();
+        if(details.ConeDown(0)) throw new InvalidOperationException("Verge cone reset");
+        foreach(var type in Enum.GetValues<CarClass>())
+        {
+            var car=new RaceCar {Visible=false};
+            AddChild(car);
+            car.Setup(type);
+            var wheel=car.GetNode<MeshInstance3D>("RearLeftWheel");
+            var links=car.GetNode<MeshInstance3D>("Suspension2");
+            car.DamageSuspension(2,false,31);
+            car.Animate(1,0,false);
+            if(car.DetachedLinkCount!=0 || Math.Abs(wheel.Basis.X.Y)<.1f)
+                throw new InvalidOperationException($"Bent arm on {type}");
+            car.DamageSuspension(2,true,32);
+            car.DamageSuspension(2,true,32);
+            if(car.DetachedLinkCount!=1 || !links.TopLevel || !links.Transform.IsFinite())
+                throw new InvalidOperationException($"Detached suspension on {type}");
+            car.Repair();
+            if(car.DetachedLinkCount!=0 || links.TopLevel || Math.Abs(wheel.Basis.X.Y)>.001f)
+                throw new InvalidOperationException($"Suspension repair on {type}");
+            car.QueueFree();
+        }
+    }
+
+    // Lock just the tape clock at the first tracking sweep. The material and
+    // camera are identical between captures. HUD text remains outside the pass.
+    async Task VerifyBroadcast(Func<string,Task> capture)
+    {
+        StartRecording();
+        CameraMode(Chase.Director);
+        SetProcess(false);
+        muted=hudHidden=true;
+        sound.Silence(true);
+        controlsTime=0;
+        UpdateLensFlares();
+        var previous=broadcastMaterial.Shader;
+        try
+        {
+            broadcastMaterial.Shader=new Shader { Code=BroadcastShader.Replace("TIME","probe_clock")
+                .Replace("uniform int era;","uniform int era; uniform float probe_clock;") };
+            broadcastMaterial.SetShaderParameter("probe_clock",1.87746f);
+            SetBroadcast(1);
+            SetTapeStrength(0);
+            await capture("Probe-Tape-Subtle");
+            using var subtle=GetViewport().GetTexture().GetImage();
+            SetTapeStrength(2);
+            await capture("Probe-Tape-Worn");
+            using var worn=GetViewport().GetTexture().GetImage();
+            double Difference(float row)
+            {
+                int height=worn.GetHeight(),width=worn.GetWidth(),n=0;
+                double total=0;
+                for(int y=(int)((row-.013f)*height);y<(int)((row+.013f)*height);y++)
+                    for(int x=width/8;x<7*width/8;x+=3)
+                    {
+                        total+=Math.Abs(subtle.GetPixel(x,y).G-worn.GetPixel(x,y).G);
+                        n++;
+                    }
+                return total/n;
+            }
+            double band=Difference(.15362f),centre=Difference(.5f);
+            GD.Print(FormattableString.Invariant($"Tracking probe · band {band:F4} · centre {centre:F4}"));
+            if(!(band>.03 && centre<.01)) throw new InvalidOperationException("80s tracking band missing or obscuring centre");
+            SetBroadcast(0);
+            if(broadcastScreen.Visible) throw new InvalidOperationException("Clean feed still runs tape");
+            captionMode=captionSize=2;
+            captionContrast=true;
+            previewTime=3;
+            sampleFlag=TrackFlag.DoubleYellow;
+            ResetRadio();
+            Radio("1:18.568","lapbest",reading:SpokenTime(78.568f,true));
+            await capture("Probe-Captions");
+        }
+        finally { broadcastMaterial.Shader=previous; SetProcess(true); }
+    }
+
     float minAperture, maxAperture, maxApertureStep, maxFocusStep;
     float lastAperture, lastFocus;
 
@@ -70,7 +208,8 @@ public partial class Studio
         }
         var near=Board(-1,8);
         var far=Board(1,24);
-        bool previous=showingLineup;
+        bool previous=showingLineup, previousReference=focusReference;
+        int previousQuality=quality;
         showingLineup=true;
         try
         {
@@ -110,17 +249,26 @@ public partial class Studio
             }
 
             var off=await Measure(0);
-            var front=await Measure(8);
-            var rear=await Measure(24);
-            GD.Print(FormattableString.Invariant($"Focus probe · near/far contrast · off {off.Near:F3}/{off.Far:F3} · 8 m {front.Near:F3}/{front.Far:F3} · 24 m {rear.Near:F3}/{rear.Far:F3}"));
-            if(!(off.Near>.15f && off.Far>.15f &&
-                 front.Near>.9f*off.Near && rear.Far>.9f*off.Far &&
-                 front.Far<.8f*off.Far && rear.Near<.8f*off.Near))
-                throw new InvalidOperationException("Focus probe failed near/far depth separation");
+            // Hold the window scale, camera pose and targets fixed while
+            // switching the two kernels used in live director shots.
+            quality=1;
+            foreach(bool reference in new[]{false,true})
+            {
+                focusReference=reference;
+                var front=await Measure(8);
+                var rear=await Measure(24);
+                GD.Print(FormattableString.Invariant($"Focus probe · {FocusTaps} taps · near/far contrast · off {off.Near:F3}/{off.Far:F3} · 8 m {front.Near:F3}/{front.Far:F3} · 24 m {rear.Near:F3}/{rear.Far:F3}"));
+                if(currentFocusTaps!=(reference?18:8) || !(off.Near>.15f && off.Far>.15f &&
+                     front.Near>.9f*off.Near && rear.Far>.9f*off.Far &&
+                     front.Far<.8f*off.Far && rear.Near<.8f*off.Near))
+                    throw new InvalidOperationException("Focus probe failed near/far depth separation");
+            }
         }
         finally
         {
             SetCinematicFocus(0,1.5f,1);
+            quality=previousQuality;
+            focusReference=previousReference;
             near.Hide(); near.QueueFree();
             far.Hide(); far.QueueFree();
             showingLineup=previous;

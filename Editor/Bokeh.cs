@@ -8,13 +8,16 @@ public partial class Studio
     readonly ShaderMaterial focusGlass=new(),focusTracks=new();
     static readonly StringName FocusParam="focus";
     Vector3 focusSettings;
+    bool focusReference = false; // Compare the original lens at the same render scale.
+    int currentFocusTaps;
+    int FocusTaps => quality == 2 || focusReference ? 18 : 8;
+    Shader? fullLens, compactLens;
 
     void InitBokeh()
     {
         // Compatibility copies the opaque image before transparency. Process
         // it first so glass, smoke, shadows and the lens glints still draw.
         focusTracks.Shader=new Shader { Code=MarkShader };
-        focusGlass.Shader=new Shader { Code=BokehShader };
         focusGlass.RenderPriority=-120;
         focusScreen.Name="CinematicFocus";
         focusScreen.Position=Vector3.Forward*5;
@@ -43,7 +46,22 @@ public partial class Studio
             focusScreen.Show();
             rubber.MaterialOverride=focusTracks;
         }
-        focusSettings=new(metres,band,aperture);
+        if(currentFocusTaps!=FocusTaps)
+        {
+            currentFocusTaps=FocusTaps;
+            // A uniform loop count prevents some GL drivers from unrolling
+            // the aperture spiral. Compile each constant variant only once.
+            if(currentFocusTaps==18)
+                focusGlass.Shader=fullLens ??= new Shader { Code=BokehShader };
+            else
+                focusGlass.Shader=compactLens ??= new Shader {
+                    Code=BokehShader.Replace("tap_count = 18","tap_count = 8")
+                };
+            focusSettings=default;
+        }
+        var settings=new Vector3(metres,band,aperture);
+        if(settings==focusSettings) return;
+        focusSettings=settings;
         focusGlass.SetShaderParameter(FocusParam,focusSettings);
         focusTracks.SetShaderParameter(FocusParam,focusSettings);
     }
@@ -75,6 +93,7 @@ public partial class Studio
         uniform sampler2D frame : hint_screen_texture, filter_linear_mipmap, repeat_disable;
         uniform sampler2D scene_depth : hint_depth_texture, filter_nearest, repeat_disable;
         uniform vec3 focus;
+        const int tap_count = 18;
 
         void vertex() {
             POSITION=vec4(VERTEX.xy,1.,1.);
@@ -101,7 +120,9 @@ public partial class Studio
 
             // Interleave the aperture samples across adjacent pixels. A fixed
             // phase at each pixel avoids trailing copies of rails and fences.
-            float lod=max(0.,log2(radius*.36));
+            // Sample the whole aperture at either quality. The slightly
+            // broader mip footprint softens gaps in the eight-point spiral.
+            float lod=max(0.,log2(radius*(tap_count==18 ? .36 : .41)));
             vec2 scale=radius/VIEWPORT_SIZE;
             float phase=6.2831853*fract(52.982*fract(dot(FRAGCOORD.xy,vec2(.06711056,.00583715))));
             vec2 arm=vec2(cos(phase),sin(phase));
@@ -109,14 +130,17 @@ public partial class Studio
             vec3 centre=textureLod(frame,uv,0.).rgb;
             vec3 sum=centre*.35;
             float weight=.35;
-            for(int i=0;i<18;i++) {
-                vec2 tap=uv+scale*arm*sqrt((float(i)+.5)/18.);
+            float layer=sign(depth-focus.x);
+            float blend=max(.08,min(gap,.12*focus.x));
+            float area=1./float(tap_count);
+            for(int i=0;i<tap_count;i++) {
+                vec2 tap=uv+scale*arm*sqrt((float(i)+.5)*area);
                 arm=turn*arm;
                 float sample_z=view_distance(tap,INV_PROJECTION_MATRIX);
                 // Reject the car silhouette when gathering the background.
                 // Keep the near verge separate from the far scenery, too.
-                float separation=(sample_z-focus.x)*sign(depth-focus.x)-focus.y;
-                float side=smoothstep(-.02,max(.08,min(gap,.12*focus.x)),separation);
+                float separation=(sample_z-focus.x)*layer-focus.y;
+                float side=smoothstep(-.02,blend,separation);
                 vec3 rgb=textureLod(frame,tap,lod).rgb;
                 float bright=smoothstep(.70,1.,dot(rgb,vec3(.27,.60,.13)));
                 float w=side*(1.+bright*2.);

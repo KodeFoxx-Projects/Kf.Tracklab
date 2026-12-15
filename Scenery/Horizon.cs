@@ -16,6 +16,7 @@ public partial class CircuitWorld
                 Code = """
                     shader_type sky;
                     uniform vec3 sun_direction;
+                    uniform float overcast;
 
                     float hash(vec2 p) {
                         vec3 a = fract(p.xyx * vec3(0.1031, 0.1030, 0.0973));
@@ -51,7 +52,10 @@ public partial class CircuitWorld
                         rgb = mix(vec3(.55,.65,.74)+west*vec3(.26,.14,.04),rgb,smoothstep(high-.001,high+.001,y));
                         rgb = mix(vec3(.38,.53,.59)+west*vec3(.2,.08,.04),rgb,smoothstep(low-.001,low+.001,y));
                         rgb = mix(vec3(.67,.76,.83)+west*vec3(.22,.1,.02),rgb,smoothstep(.0,.13,y));
-                        COLOR = rgb;
+                        vec3 storm=mix(vec3(.61,.67,.73),vec3(.26,.32,.4),smoothstep(.0,.48,y));
+                        storm+=vec3(.115,.12,.125)*cloud*smoothstep(.04,.21,y);
+                        storm*=.75+.25*smoothstep(low-.002,low+.002,y);
+                        COLOR = mix(rgb,storm,overcast);
                     }
                     """
             }

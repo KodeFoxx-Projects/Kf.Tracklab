@@ -8,6 +8,7 @@ namespace TrackLab;
 public static class Geometry
 {
     public const float MinPitStraight = 72f;
+    public const float MaxBanking = 18f;
     const float Epsilon = 0.01f;
     const float BendThreshold = MathF.PI / 24f; // 7.5 degrees
     const float Step = 2f;
@@ -18,6 +19,7 @@ public static class Geometry
         public Knot Knot;
         public Vector2 In, Out;
         public float Angle, HalfTan, Requested, Trim, Radius, ExitDistance, ApexDistance;
+        public float Bank, EntryBank, ExitBank;
         public readonly Vector2 Entry => Knot.Position - Trim * In;
         public readonly Vector2 Exit => Knot.Position + Trim * Out;
     }
@@ -92,15 +94,30 @@ public static class Geometry
 
         var runs = closed ? PitRuns(corners, count, c.PitSegment) : Array.Empty<Run>();
         ReservePitStraight(corners, runs, c.PitSegment, minRadius);
-        bool folded = false;
+        int folded = -1;
         for (int i = 0; i < count; ++i)
         {
             ref Corner k = ref corners[i];
             if (k.HalfTan == 0f) continue;
             k.Radius = k.Trim / k.HalfTan;
-            if (k.Radius <= width * .5f) folded = true;
+            if (k.Radius <= width * .5f && folded < 0) folded = i;
             if (k.Radius * MathF.Abs(k.Angle) < 2f * Epsilon) k.Trim = k.Radius = 0f;
             radii[k.Index] = k.Radius;
+            // Limit the roll rate on a short fillet. It cannot safely carry
+            // the same transition as an oval's long sweep.
+            float maxRoll=MathF.Min(MaxBanking,.30f*k.Radius*MathF.Abs(k.Angle));
+            if(float.IsFinite(k.Knot.Banking)) k.Bank=Math.Clamp(k.Knot.Banking,-maxRoll,maxRoll);
+        }
+        for(int i=0;i<spans;i++)
+        {
+            ref var a=ref corners[i];
+            ref var b=ref corners[(i+1)%count];
+            if(a.Bank*b.Bank<=0) continue;
+            // Hold the camber through a compound bend. The pit straight
+            // always has at least 72 m of tangent, so both merges stay flat.
+            float gap=Vector2.Distance(a.Exit,b.Entry);
+            float weight=1-Math.Clamp((gap-4)/24,0,1);
+            a.ExitBank=b.EntryBank=MathF.CopySign(Math.Min(Math.Abs(a.Bank),Math.Abs(b.Bank))*weight,a.Bank);
         }
 
         // Keep interactive edits bounded even when a handle is dragged far off the map.
@@ -128,16 +145,11 @@ public static class Geometry
 
         var samples = road.ToArray();
         Elevate(samples, corners, count, closed);
-        bool overlap = folded || Overlaps(samples, width, closed);
-        var (selected, side, pit, conflict) = PlanPit(c, corners, runs, samples, width, step, overlap);
-        for (int i = 0; i < pit.Length; ++i)
-        {
-            var p = pit[i];
-            float s = selected.Distance + Vector2.Dot(p.Position - selected.Start, selected.Tangent);
-            var (h, grade) = ProfileAt(samples, s);
-            pit[i] = p with { Height = h, Grade = grade * Vector2.Dot(p.Tangent, selected.Tangent) };
-        }
-        return new Layout
+        TrackConflict? roadConflict = folded < 0 ? Overlap(samples, width, closed)
+            : new TrackConflict(ConflictKind.FoldedCorner, corners[folded].Index, corners[folded].Entry,
+                corners[folded].Index, corners[folded].Exit);
+        var (selected, side, pit, pitConflict) = PlanPit(c, corners, runs, samples, width, step, roadConflict.HasValue);
+        var result = new Layout
         {
             Road = samples,
             Radii = radii,
@@ -146,12 +158,68 @@ public static class Geometry
             PitSide = side,
             StartDistance = closed && distance > 0 ? (selected.Distance + .6f * selected.Length) % distance : 0f,
             Pit = pit,
-            Intersects = overlap || conflict
+            PitReference = (selected.Start, selected.Tangent, selected.Distance),
+            Conflict = roadConflict ?? pitConflict
         };
+        ElevatePit(result);
+        return result;
+    }
+
+    static void ElevatePit(Layout layout)
+    {
+        var reference = layout.PitReference;
+        var pit = layout.Pit;
+        for (int i = 0; i < pit.Length; ++i)
+        {
+            var p = pit[i];
+            float s = reference.Distance + Vector2.Dot(p.Position - reference.Start, reference.Tangent);
+            var (h, grade) = ProfileAt(layout.Road, s);
+            pit[i] = p with { Height = h, Grade = grade * Vector2.Dot(p.Tangent, reference.Tangent) };
+        }
+    }
+
+    // The top-down editor can change a height without touching the 2D
+    // tessellation. If Build discarded a duplicate or the distance map is
+    // missing, use a full rebuild rather than inferring a correspondence.
+    internal static bool PreviewHeight(Circuit c, Layout layout, ReadOnlySpan<float> distance, int edited)
+    {
+        int n = c.Points.Count;
+        if (n is <2 or >256 || distance.Length != n || edited < 0 || edited >= n ||
+            layout.Length <= 0 || distance[0] != 0 || c.Closed && n < 3) return false;
+        Span<Corner> corners = stackalloc Corner[n];
+        for (int i = 0; i < n; ++i)
+        {
+            if (i > 0 && distance[i] <= distance[i-1]) return false;
+            corners[i].ApexDistance = distance[i];
+            corners[i].Knot = c.Points[i];
+        }
+        Elevate(layout.Road,corners,n,c.Closed,edited);
+        ElevatePit(layout);
+        return true;
     }
 
     /// <summary>Height relative to the circuit datum, using wrapped plan distance from sample zero.</summary>
     public static float HeightAt(Layout layout, float roadDistance) => ProfileAt(layout.Road, roadDistance).height;
+
+    public static float BankingAt(Layout layout,float roadDistance)
+    {
+        var road=layout.Road;
+        if(road.Length<2 || layout.Length<=0) return 0;
+        if(road[0].Position==road[^1].Position)
+        {
+            roadDistance%=layout.Length;
+            if(roadDistance<0) roadDistance+=layout.Length;
+        }
+        else roadDistance=Math.Clamp(roadDistance,0,layout.Length);
+        int lo=0,hi=road.Length-1;
+        while(hi>lo+1)
+        {
+            int m=(lo+hi)/2;
+            if(road[m].Distance<=roadDistance)lo=m; else hi=m;
+        }
+        float u=(roadDistance-road[lo].Distance)/Math.Max(.00001f,road[hi].Distance-road[lo].Distance);
+        return float.Lerp(road[lo].Banking,road[hi].Banking,u);
+    }
 
     static (float height, float grade) ProfileAt(Sample[] samples, float distance)
     {
@@ -176,14 +244,15 @@ public static class Geometry
 
     // PCHIP shares a slope on either side of every apex, including knot zero.
     // A crest or trough has zero slope so a segment cannot exceed its edited range.
-    static void Elevate(Sample[] road, Corner[] corners, int count, bool closed)
+    static void Elevate(Sample[] road, Span<Corner> corners, int count, bool closed, int edited = -1)
     {
         int spans = closed ? count : count - 1;
         float length = road[^1].Distance;
         if (!closed) corners[count-1].ApexDistance = length;
-        var rise = new float[count];
-        var slope = new float[count];
-        var span = new float[count];
+        Span<float> rise = count<=1024 ? stackalloc float[count] : new float[count];
+        Span<float> slope = count<=1024 ? stackalloc float[count] : new float[count];
+        Span<float> span = count<=1024 ? stackalloc float[count] : new float[count];
+        slope.Clear();
         for (int i = 0; i < spans; ++i)
         {
             int j = (i+1)%count;
@@ -203,6 +272,14 @@ public static class Geometry
         {
             var s = road[i];
             while (k+1 < spans && s.Distance >= corners[k+1].ApexDistance) ++k;
+            // A moved knot only changes its own height and the derivatives
+            // at itself and its two neighbours. At most four spans change.
+            if (edited >= 0)
+            {
+                int offset = k-edited+2;
+                if (closed) offset = (offset+count)%count;
+                if (offset is < 0 or > 3) continue;
+            }
             int j = (k+1)%count;
             var (h, grade) = Hermite(corners[k].Knot.Elevation, corners[j].Knot.Elevation, slope[k], slope[j],
                 span[k], s.Distance-corners[k].ApexDistance);
@@ -267,10 +344,10 @@ public static class Geometry
         last.Trim = minB + (last.Trim-minB)*factor;
     }
 
-    static (Straight, int, Sample[], bool) PlanPit(Circuit c, Corner[] corners, Run[] runs,
+    static (Straight, int, Sample[], TrackConflict?) PlanPit(Circuit c, Corner[] corners, Run[] runs,
         Sample[] road, float width, float step, bool invalidRoad)
     {
-        if (runs.Length == 0) return (default, c.PitSide, Array.Empty<Sample>(), false);
+        if (runs.Length == 0) return (default, c.PitSide, Array.Empty<Sample>(), null);
         var lines = new Straight[runs.Length];
         for (int i = 0; i < runs.Length; ++i)
         {
@@ -283,9 +360,15 @@ public static class Geometry
             ? b.Length.CompareTo(a.Length) : a.Index.CompareTo(b.Index));
         int manual = Array.FindIndex(lines, line => line.Index == c.PitSegment);
         var preferred = lines[Math.Max(0, manual)];
-        if (preferred.Length < MinPitStraight) return (preferred, c.PitSide, Array.Empty<Sample>(), false);
+        if (preferred.Length < MinPitStraight)
+        {
+            var run = Array.Find(runs, r => r.Index == preferred.Index);
+            return (preferred, c.PitSide, [], new TrackConflict(ConflictKind.ShortPit,
+                corners[run.First].Index, preferred.Start, corners[run.Last].Index, corners[run.Last].Entry));
+        }
         var pit = BuildPit(preferred, c.PitSide, width, step);
-        if (invalidRoad || !PitOverlaps(road, pit, preferred, width)) return (preferred, c.PitSide, pit, false);
+        var conflict = invalidRoad ? null : PitConflict(road, pit, preferred, width);
+        if (conflict == null) return (preferred, c.PitSide, pit, null);
         // A manually pinned pit stays where it was placed and reports the conflict.
         if (manual < 0)
         {
@@ -295,10 +378,10 @@ public static class Geometry
                 if (line.Length < MinPitStraight) break;
                 int side = i%2 == 0 ? c.PitSide : -c.PitSide;
                 var candidate = BuildPit(line, side, width, step);
-                if (!PitOverlaps(road, candidate, line, width)) return (line, side, candidate, false);
+                if (PitConflict(road, candidate, line, width) == null) return (line, side, candidate, null);
             }
         }
-        return (preferred, c.PitSide, pit, true);
+        return (preferred, c.PitSide, pit, conflict);
     }
 
     static Vector2 Right(Vector2 t) => new(-t.Y, t.X);
@@ -328,7 +411,11 @@ public static class Geometry
                 else if (t >= .85f && MathF.Abs(k.Angle) > .5f)
                     mode = k.Angle > 0 ? KerbMode.Left : KerbMode.Right;
             }
-            road.Add(MakeSample(pos, tangent, distance + length * u, segment, mode));
+            float edge=firstHalf?k.EntryBank:k.ExitBank;
+            float ramp=Math.Min(length,Math.Max(24,Math.Abs(k.Bank-edge)*4));
+            float blend=Math.Clamp(length*(firstHalf?u:1-u)/ramp,0,1);
+            float bank=float.Lerp(edge,k.Bank,blend*blend*(3-2*blend));
+            road.Add(MakeSample(pos, tangent, distance + length * u, segment, mode) with { Banking=bank });
         }
         distance += length;
     }
@@ -347,7 +434,8 @@ public static class Geometry
                 mode = b.Knot.Kerb;
             else if (a.Knot.Kerb == KerbMode.Auto && auto && MathF.Abs(a.Angle) > .5f && mid < 18f)
                 mode = a.Angle > 0 ? KerbMode.Left : KerbMode.Right;
-            road.Add(MakeSample(line.Start + d * line.Tangent, line.Tangent, line.Distance + d, line.Index, mode));
+            road.Add(MakeSample(line.Start + d * line.Tangent, line.Tangent, line.Distance + d, line.Index, mode)
+                with { Banking=a.ExitBank });
         }
     }
 
@@ -380,9 +468,9 @@ public static class Geometry
         return pit;
     }
 
-    static bool PitOverlaps(Sample[] road, Sample[] pit, Straight line, float width)
+    static TrackConflict? PitConflict(Sample[] road, Sample[] pit, Straight line, float width)
     {
-        if (pit.Length == 0) return false;
+        if (pit.Length == 0) return null;
         var start = pit[0];
         float length = Vector2.Distance(start.Position, pit[^1].Position);
         float scale = (pit.Length - 1) / length;
@@ -399,15 +487,16 @@ public static class Geometry
             int first = Math.Max(0, (int)((along - clearance) * scale));
             int last = Math.Min(pit.Length - 1, (int)MathF.Ceiling((along + clearance) * scale));
             for (int i = first; i <= last; ++i)
-                if (Vector2.DistanceSquared(s.Position, pit[i].Position) < clearance * clearance) return true;
+                if (Vector2.DistanceSquared(s.Position, pit[i].Position) < clearance * clearance)
+                    return new(ConflictKind.PitLane, line.Index, pit[i].Position, s.Segment, s.Position);
         }
-        return false;
+        return null;
     }
 
     readonly record struct Block(int Start, int End, Vector2 Min, Vector2 Max);
 
     // Sweep bounds of short runs of samples. Only nearby blocks need clearance checks.
-    static bool Overlaps(Sample[] road, float width, bool closed)
+    static TrackConflict? Overlap(Sample[] road, float width, bool closed)
     {
         const int run = 16;
         var blocks = new Block[(road.Length + run - 1) / run];
@@ -438,10 +527,11 @@ public static class Geometry
                 {
                     float separation = MathF.Abs(road[u].Distance - road[v].Distance);
                     if (separation <= local || closed && road[^1].Distance - separation <= local) continue;
-                    if (Vector2.DistanceSquared(road[u].Position, road[v].Position) < width * width) return true;
+                    if (Vector2.DistanceSquared(road[u].Position, road[v].Position) < width * width)
+                        return new(ConflictKind.Overlap, road[u].Segment, road[u].Position, road[v].Segment, road[v].Position);
                 }
             }
         }
-        return false;
+        return null;
     }
 }

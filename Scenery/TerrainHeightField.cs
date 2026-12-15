@@ -46,8 +46,9 @@ internal sealed class TerrainHeightField
             {
                 lo = V.Min(lo,sample.Position);
                 hi = V.Max(hi,sample.Position);
-                min = Math.Min(min,sample.Height);
-                max = Math.Max(max,sample.Height);
+                float rise=Math.Abs(CircuitWorld.BankGrade(sample))*_half;
+                min = Math.Min(min,sample.Height-rise);
+                max = Math.Max(max,sample.Height+rise);
             }
         }
         else if (c.Points.Count > 0) min = max = c.Points[0].Elevation;
@@ -149,7 +150,7 @@ internal sealed class TerrainHeightField
             var s=path[k];
             V rel=s.Position-_origin;
             int column=(int)MathF.Round(rel.X/_step), row=(int)MathF.Round(rel.Y/_step);
-            V slope = pit ? axis*(s.Grade/Math.Max(.1f,V.Dot(axis,s.Tangent))) : s.Tangent*s.Grade;
+            V slope = pit ? axis*(s.Grade/Math.Max(.1f,V.Dot(axis,s.Tangent))) : s.Tangent*s.Grade+SurfaceMap.Right(s.Tangent)*CircuitWorld.BankGrade(s);
             int x0=Math.Max(0,column-r), x1=Math.Min(_cols-1,column+r);
             int y0=Math.Max(0,row-r), y1=Math.Min(_rows-1,row+r);
             for (int y=y0; y<=y1; ++y)
@@ -191,7 +192,7 @@ internal sealed class TerrainHeightField
             var normal=new V(-sample.Tangent.Y,sample.Tangent.X);
             float left=pit ? 5 : Math.Max(_half+4.5f,clearance.Gravel(i,-1).stop+2);
             float right=pit ? 5 : Math.Max(_half+4.5f,clearance.Gravel(i,1).stop+2);
-            float grade=pit ? sample.Grade*V.Dot(normal,axis)/Math.Max(.1f,V.Dot(sample.Tangent,axis)) : 0;
+            float grade=pit ? sample.Grade*V.Dot(normal,axis)/Math.Max(.1f,V.Dot(sample.Tangent,axis)) : CircuitWorld.BankGrade(sample);
             int count=(int)MathF.Ceiling((left+right)/spacing);
             for (int k=0;k<=count;++k)
             {
@@ -317,13 +318,16 @@ internal sealed class TerrainHeightField
             if (distance>=nearest) continue;
             nearest=distance;
             exact=Mathf.Lerp(a.Height,b.Height,t);
+            if(!pit && (a.Banking!=0 || b.Banking!=0))
+                exact+=V.Dot(delta-axis*t,SurfaceMap.Right(V.Lerp(a.Tangent,b.Tangent,t)))*
+                    Mathf.Lerp(CircuitWorld.BankGrade(a),CircuitWorld.BankGrade(b),t);
             if (pit)
             {
                 V f=path[0].Tangent;
                 exact+=V.Dot(delta-axis*t,f)*Mathf.Lerp(a.Grade,b.Grade,t)/Math.Max(.1f,V.Dot(a.Tangent,f));
             }
         }
-        float edge=pit ? 5 : _half+3;
+        float edge=pit ? 10 : _half+3;
         return Mathf.Lerp(exact,h,Mathf.SmoothStep(edge,edge+8,MathF.Sqrt(nearest)));
     }
 }

@@ -6,12 +6,14 @@ public partial class Studio
 {
     static readonly string[] BroadcastNames = ["Clean", "80s TV", "90s TV", "2000s TV"];
     int broadcast = 2;
+    int tapeStrength = 1;
     ColorRect broadcastScreen = null!;
     ShaderMaterial broadcastMaterial = null!;
 
     void InitBroadcast()
     {
         broadcastMaterial = new ShaderMaterial { Shader = new Shader { Code = BroadcastShader } };
+        SetTapeStrength(tapeStrength);
         // Composite only the 3D scene. The timing overlays and menus stay sharp.
         broadcastScreen = new ColorRect
         {
@@ -20,6 +22,15 @@ public partial class Studio
         };
         AddChild(broadcastScreen);
         broadcastScreen.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+    }
+
+    void SetTapeStrength(int strength)
+    {
+        tapeStrength = System.Math.Clamp(strength,0,2);
+        broadcastMaterial?.SetShaderParameter("tape_wear", tapeStrength switch
+        {
+            0 => .33f, 1 => 1f, _ => 1.65f
+        });
     }
 
     void SetBroadcast(int index)
@@ -42,9 +53,27 @@ public partial class Studio
         render_mode unshaded, blend_disabled;
         uniform sampler2D capture : hint_screen_texture, filter_linear, repeat_disable;
         uniform int era;
+        uniform float tape_wear = 1.;
+        varying vec4 tear;
+        varying vec3 fields;
+        varying vec3 seeds;
 
         float noise_at(vec2 p) {
             return fract(52.982 * fract(dot(p, vec2(.06711056, .00583715)))) - .5;
+        }
+
+        // Evaluate timing on the four corners, not millions of pixels.
+        void vertex() {
+            float cycle = TIME / 4.6;
+            float seed = noise_at(vec2(floor(cycle),17.));
+            float age = fract(cycle) - .51 - seed*.42;
+            float burst = 1. - smoothstep(.022,.067,abs(age));
+            float height = .19 + .15*seed + age*1.35;
+            tear = vec4(seed < 0. ? height : 1.-height,.026+.012*seed,burst*tape_wear,tape_wear*.30);
+            float tick = TIME * 8.;
+            fields = vec3(mod(floor(tick) + vec2(0., 1.), 64.)*47., smoothstep(0.,1.,fract(tick)));
+            tick = TIME * 12.;
+            seeds = vec3(mod(floor(tick) + vec2(0., 1.), 128.), smoothstep(0.,1.,fract(tick)));
         }
 
         void fragment() {
@@ -61,28 +90,26 @@ public partial class Studio
             vec2 sample_uv = uv;
             float tracking = 0.;
             float line_noise = 0.;
+            float dropout = 0.;
             if (era == 1) {
-                // A faint head-switch line at the foot of the picture. A short
-                // tracking error passes through the overscan every few seconds.
-                float phase = fract(.12 * TIME + .39);
-                float burst = smoothstep(.78, .87, phase) * (1. - smoothstep(.88, 1., phase));
-                float band = abs(uv.y - .963 + (phase - .88) * .31);
+                // A tracking tear rolls through the top or bottom third for
+                // about half a second. Vary the start, rate and stripe width
+                // each pass, keeping displacement clear of the car and apex.
+                float band = abs(uv.y - tear.x);
                 float seam = abs(uv.y - .989 - .0017 * sweep);
-                tracking = .30 * (1. - smoothstep(.0008, .004, seam))
-                         + burst * (1. - smoothstep(.002, .018, band));
+                tracking = tear.w * (1. - smoothstep(.0008, .004, seam))
+                         + tear.z * (1. - smoothstep(.003,tear.y,band));
+                dropout = tear.z * (1. - smoothstep(.004,.058,band));
                 float row = floor(uv.y * rows * 2.);
-                float line_tick = TIME * 8.;
-                vec2 fields = mod(floor(line_tick) + vec2(0., 1.), 64.);
-                line_noise = mix(noise_at(vec2(row, fields.x * 47.)),
-                                 noise_at(vec2(row, fields.y * 47.)), smoothstep(0., 1., fract(line_tick)));
+                line_noise = mix(noise_at(vec2(row,fields.x)),noise_at(vec2(row,fields.y)),fields.z);
                 float weave = .27 * sin(uv.y * 29. + TIME * 1.35) + .43 * line_noise;
-                // Keep all geometric movement away from the driving area.
-                sample_uv.x += pitch * edge * (weave + tracking * (1.4 + 3. * line_noise));
+                sample_uv.x += pitch * (edge * weave + tracking * (4.4 + 9. * line_noise));
             }
 
             // Preserve a sharp luma channel. The colour difference signal arrives
             // slightly later on tape, so saturated details trail to the right.
             vec2 dx = vec2(pitch * (era == 1 ? 1.42 : (era == 2 ? 1.03 : .72)), 0.);
+            dx.x *= 1. + 1.4 * tracking;
             vec3 centre = texture(capture, sample_uv).rgb;
             vec3 earlier = texture(capture, sample_uv - dx).rgb;
             vec3 later = texture(capture, sample_uv + dx).rgb;
@@ -119,15 +146,9 @@ public partial class Studio
                 rgb *= 1. + raster * (.031 + .015 * edge + .004 * sweep);
                 rgb += line_noise * (.008 + edge * .013) + tracking * (.019 + .068 * line_noise);
                 falloff = .17;
-                // Short washes of tape noise drift through one part of the
-                // picture. Keep the centre readable and never flash the luma.
-                float cycle = TIME / 6.7;
-                float seed = noise_at(vec2(floor(cycle),17.));
-                float age = fract(cycle) - .46 - seed*.43;
-                float wash = 1. - smoothstep(.015,.065,abs(age));
-                float stripe = 1. - smoothstep(.012,.115,abs(uv.y-(.56+.73*seed+age*2.7)));
-                grain = .047 + .128 * tracking + wash * (.026 + stripe*.122) * (.60+.40*edge);
-                rgb += line_noise * stripe * wash * .028;
+                // Snow and a short loss of chroma within the damaged band.
+                grain = .047 + .16 * tracking + .36 * dropout;
+                rgb += dropout * (.09 * line_noise - .28 * chroma);
             } else if (era == 2) {
                 // Rich midtones, blue-black tarmac and warm rolled-off highlights.
                 float signal = y + .32 * curve - .095 * mid + .025 * shadows - .072 * lights;
@@ -153,11 +174,10 @@ public partial class Studio
 
             rgb *= 1. - falloff * smoothstep(.032, .51, dot(v,v));
             // Crossfade grain fields so noise never flashes at the refresh rate.
-            float tick = TIME * 12.;
-            vec2 pixel = floor(FRAGCOORD.xy);
-            vec2 seeds = mod(floor(tick) + vec2(0., 1.), 128.);
+            // Keep the apparent grain size on a high-density display.
+            vec2 pixel = floor(era==1 ? uv * vec2(1./pitch,rows*2.) : FRAGCOORD.xy);
             float fleck = mix(noise_at(pixel + seeds.x * vec2(19., 7.)),
-                              noise_at(pixel + seeds.y * vec2(19., 7.)), smoothstep(0., 1., fract(tick)));
+                              noise_at(pixel + seeds.y * vec2(19., 7.)), seeds.z);
             rgb += fleck * grain * (.62 + 1.52 * mid);
             COLOR = vec4(clamp(rgb, 0., 1.), 1.);
         }

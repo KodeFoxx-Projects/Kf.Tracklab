@@ -1,0 +1,206 @@
+using Microsoft.Data.Sqlite;
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Threading;
+using System.Threading.Channels;
+using System.Threading.Tasks;
+using System.Text.Json;
+
+namespace TrackLab;
+
+// SI units. Ticks are relative to the run, including out laps and pit stops.
+public readonly record struct TracePoint(int Tick, int Lap, float Metres, float X, float Y,
+    float Speed, float Gas, float Brake, float Steering, float FrontC, float RearC,
+    float Fuel, float Wear, float Grip, float Slip, float LateralG, float LongitudinalG, bool AI);
+public readonly record struct RunInfo(string Id, string Layout, string Track, string Car,
+    string Plan, string Started, string Build);
+public readonly record struct LapResult(int Number, string Driver, float Seconds, bool Valid,
+    float S1, float S2, float S3);
+public sealed record RunDetails(RunInfo Info, TracePoint[] Samples, LapResult[] Laps, string[] Briefings);
+
+// One serialized writer. Store immutable batches, not a transaction per physics step.
+// Reads are enqueued after prior writes for a consistent view without locking the game.
+public sealed class TelemetryStore : IDisposable
+{
+    readonly Channel<Action<SqliteConnection>> queue=Channel.CreateBounded<Action<SqliteConnection>>(
+        new BoundedChannelOptions(256){SingleReader=true, AllowSynchronousContinuations=false});
+    readonly Task writer;
+    readonly Action<string> warn;
+    readonly TaskCompletionSource stopped=new(TaskCreationOptions.RunContinuationsAsynchronously);
+    int closing,overflow;
+    public const int Limit=60;
+    public const string FileName="telemetry.sqlite3";
+    public bool Available=>Volatile.Read(ref closing)==0 && Volatile.Read(ref overflow)==0 && !stopped.Task.IsCompleted;
+    public TelemetryStore(string folder,Action<string> warning) : this(folder,warning,true) { }
+    TelemetryStore(string folder,Action<string> warning,bool create)
+    {
+        warn=warning;
+        writer=Task.Run(()=>Run(folder,create));
+    }
+
+    // History stays readable with recording off. Never recreate a removed
+    // database, even if it disappears between the existence check and Open.
+    public static TelemetryStore? OpenExisting(string folder,Action<string> warning) =>
+        File.Exists(Path.Combine(folder,FileName)) ? new TelemetryStore(folder,warning,false) : null;
+
+    async Task Run(string folder,bool create)
+    {
+        try
+        {
+            if(create) Directory.CreateDirectory(folder);
+            using var db=new SqliteConnection(new SqliteConnectionStringBuilder{
+                Mode=create ? SqliteOpenMode.ReadWriteCreate : SqliteOpenMode.ReadWrite,
+                DataSource=Path.Combine(folder,FileName),Pooling=false,DefaultTimeout=1}.ToString());
+            db.Open();
+            using(var schema=db.CreateCommand())
+            {
+                schema.CommandText="""
+                    PRAGMA foreign_keys=ON;
+                    PRAGMA journal_mode=WAL;
+                    PRAGMA synchronous=NORMAL;
+                    CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY,layout TEXT NOT NULL,info TEXT NOT NULL);
+                    CREATE TABLE IF NOT EXISTS data(run TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+                         kind TEXT NOT NULL, payload TEXT NOT NULL);
+                    CREATE INDEX IF NOT EXISTS run_data ON data(run,kind);
+                    CREATE TABLE IF NOT EXISTS lines(layout TEXT NOT NULL, knot INTEGER NOT NULL,
+                         evidence TEXT NOT NULL, PRIMARY KEY(layout,knot));
+                    """;
+                schema.ExecuteNonQuery();
+            }
+            await foreach(var work in queue.Reader.ReadAllAsync().ConfigureAwait(false))
+            {
+                if(stopped.Task.IsCompleted) break;
+                work(db);
+            }
+        }
+        catch(Exception e)
+        {
+            // A missing run header would leave all its queued samples orphaned.
+            // Stop once instead of paying a busy timeout for every pending write.
+            Stop("Telemetry unavailable · "+e.GetType().Name);
+        }
+        finally { while(queue.Reader.TryRead(out _)) { } }
+    }
+
+    void Stop(string reason)
+    {
+        if(!stopped.TrySetResult()) return;
+        queue.Writer.TryComplete();
+        warn(reason);
+    }
+
+    static void Write(SqliteConnection db,string sql,params (string Name,object Value)[] fields)
+    {
+        using var c=db.CreateCommand();
+        c.CommandText=sql;
+        foreach(var f in fields) c.Parameters.AddWithValue(f.Name,f.Value);
+        c.ExecuteNonQuery();
+    }
+    bool Submit(Action<SqliteConnection> work)
+    {
+        if(!Available) return false;
+        if(queue.Writer.TryWrite(work)) return true;
+        // Backpressure closes admission, but the worker can still save every
+        // complete batch it already accepted unless the disk itself failed.
+        if(Available && Interlocked.Exchange(ref overflow,1)==0)
+        {
+            queue.Writer.TryComplete();
+            warn("Telemetry queue full. Some data could not be saved.");
+        }
+        return false;
+    }
+    async Task<T> Read<T>(Func<SqliteConnection,T> query,T fallback)
+    {
+        var result=new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+        if(!Submit(db=>{
+            try { result.TrySetResult(query(db)); }
+            catch(Exception e) { warn("Could not read telemetry · "+e.GetType().Name); result.TrySetResult(fallback); }
+        })) return fallback;
+        // A failed writer or an expired shutdown budget also releases an
+        // in-flight read, without disposing a connection from another thread.
+        var finished=await Task.WhenAny(result.Task,stopped.Task).ConfigureAwait(false);
+        return finished==result.Task ? result.Task.Result : fallback;
+    }
+    public void Start(RunInfo info)=>Submit(db=>Write(db,"""
+        BEGIN IMMEDIATE;
+        INSERT INTO runs(id,layout,info) VALUES ($id,$layout,$value);
+        DELETE FROM runs WHERE rowid NOT IN (SELECT rowid FROM runs ORDER BY rowid DESC LIMIT $limit);
+        COMMIT;
+        """,("$id",info.Id),("$layout",info.Layout),("$value",JsonSerializer.Serialize(info)),("$limit",Limit)));
+    void Append<T>(string id,string kind,T payload)=>Submit(db=>Write(db,
+        "INSERT INTO data(run,kind,payload) VALUES ($id,$kind,$value)",
+        ("$id",id),("$kind",kind),("$value",JsonSerializer.Serialize(payload))));
+    public void Sample(string id,TracePoint[] points)
+    {
+        if(points.Length>0) Append(id,"samples",points);
+    }
+    public void Lap(string id,LapResult lap)=>Append(id,"lap",lap);
+    public void Brief(string id,string text)=>Append(id,"brief",text);
+    public void SaveLine(string layout,int knot,string evidence)=>Submit(db=>Write(db,
+        "INSERT OR REPLACE INTO lines VALUES ($layout,$knot,$evidence)",
+        ("$layout",layout),("$knot",knot),("$evidence",evidence)));
+    public Task<Dictionary<int,string>> Lines(string layout)=>Read(db=>{
+        var result=new Dictionary<int,string>();
+        using var c=db.CreateCommand();
+        c.CommandText="SELECT knot,evidence FROM lines WHERE layout=$layout AND length(evidence)<8192 LIMIT 256";
+        c.Parameters.AddWithValue("$layout",layout);
+        using var r=c.ExecuteReader();
+        while(r.Read()) result[r.GetInt32(0)]=r.GetString(1);
+        return result;
+    },new());
+
+    public Task<RunInfo[]> Runs()=>Read(db=>{
+        var runs=new List<RunInfo>();
+        using var c=db.CreateCommand();
+        c.CommandText="SELECT info FROM runs ORDER BY rowid DESC LIMIT $limit";
+        c.Parameters.AddWithValue("$limit",Limit);
+        using var r=c.ExecuteReader();
+        while(r.Read())
+        {
+            try { var info=JsonSerializer.Deserialize<RunInfo>(r.GetString(0)); if(!string.IsNullOrEmpty(info.Id)) runs.Add(info); }
+            catch(JsonException) { }
+        }
+        return runs.ToArray();
+    },Array.Empty<RunInfo>());
+    public Task<RunDetails> Load(RunInfo run)=>Read(db=>{
+        var points=new List<TracePoint>();
+        var laps=new List<LapResult>();
+        var notes=new List<string>();
+        using var c=db.CreateCommand();
+        c.CommandText="""
+            SELECT kind,payload FROM data WHERE run=$id AND length(payload)<262144
+            ORDER BY rowid DESC LIMIT 6000
+            """;
+        c.Parameters.AddWithValue("$id",run.Id);
+        using var r=c.ExecuteReader();
+        while(r.Read())
+        {
+            string json=r.GetString(1);
+            try
+            {
+                switch(r.GetString(0))
+                {
+                    case "samples" when points.Count<72000:
+                        var chunk=JsonSerializer.Deserialize<TracePoint[]>(json);
+                        if(chunk!=null) for(int i=chunk.Length-1;i>=0;i--) points.Add(chunk[i]);
+                        break;
+                    case "lap": laps.Add(JsonSerializer.Deserialize<LapResult>(json)); break;
+                    case "brief": notes.Add(JsonSerializer.Deserialize<string>(json)??""); break;
+                }
+            }
+            catch(JsonException) { }
+        }
+        points.Reverse(); laps.Reverse(); notes.Reverse();
+        return new RunDetails(run,points.ToArray(),laps.ToArray(),notes.ToArray());
+    },new RunDetails(run,[],[],[]));
+    public void Dispose()
+    {
+        if(Interlocked.Exchange(ref closing,1)!=0) return;
+        queue.Writer.TryComplete();
+        // Drain ordinary batches on exit. If the disk is unavailable, the
+        // worker owns its last command and closes its connection when it returns.
+        if(!writer.Wait(TimeSpan.FromSeconds(3)))
+            Stop("Telemetry shutdown timed out. Some data could not be saved.");
+    }
+}

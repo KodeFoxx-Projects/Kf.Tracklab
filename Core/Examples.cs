@@ -179,6 +179,24 @@ public static class Examples
                 new(557, -1, 82, Elevation: 1.2f),
                 new(153, 4, 24, Elevation: 3)
             }
+        },
+        new Circuit
+        {
+            Name="Highbank Oval", Closed=true, Width=15, PitSegment=0, PitSide=-1,
+            Points=new()
+            {
+                new(-532,196,195,Banking:-14), new(532,196,195,Banking:-14),
+                new(532,-196,195,Banking:-14), new(-532,-196,195,Banking:-14)
+            }
+        },
+        new Circuit
+        {
+            Name="Meadow Club", Closed=true, Width=15, PitSegment=0, PitSide=-1,
+            Points=new()
+            {
+                new(-249,126,56), new(249,126,48), new(249,-95,64),
+                new(78,-133,65), new(-58,-42,54), new(-249,-92,71)
+            }
         }
     };
 }

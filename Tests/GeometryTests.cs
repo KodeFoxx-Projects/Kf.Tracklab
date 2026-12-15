@@ -26,6 +26,21 @@ Check(examples.Length >= 6, "Missing presets");
 Check(examples.Any(c => c.Forest && Geometry.Build(c).Length is > 5000 and < 5300), "Missing GP layout");
 Check(examples.Any(c => c.Name == "Spa-Francorchamps"), "Missing Spa");
 Check(examples.Any(c => c.Name == "Circuit Zolder"), "Missing Zolder");
+Check(examples[6].Name=="Highbank Oval" && examples[7].Name=="Meadow Club","Missing oval or club");
+var oval=Geometry.Build(examples[6]);
+Check(oval.Road.Min(s=>s.Banking)==-14 && oval.Road.Max(s=>s.Banking)==0 &&
+      oval.Pit.All(s=>s.Banking==0) && Geometry.BankingAt(oval,oval.StartDistance)==0,
+    "Oval banking must leave the pit straight level");
+Check(Geometry.BankingAt(oval,-1)==Geometry.BankingAt(oval,oval.Length-1) &&
+      Math.Abs(Geometry.BankingAt(oval,0)+14)<.001f,"Banking seam");
+Check(oval.Road.Count(s=>s.Banking<-13)>400,"Compound corner lost its banking");
+var ovalSigns=TrackEquipment.Markers(examples[6],oval);
+Check(ovalSigns.Length==8 && ovalSigns.All(s=>s.Corner is 1 or 3),
+    "A continuous banked turn should have one countdown from the straight");
+var reverseBank=examples[6].Copy();
+reverseBank.Points[0]=reverseBank.Points[0] with { Banking=18 };
+Check(Geometry.Build(reverseBank).Road[0].Banking==18 && examples[6].Points[0].Banking==-14,
+    "Independent banking edit");
 foreach (var circuit in examples)
 {
     var layout = Geometry.Build(circuit);
@@ -36,8 +51,8 @@ foreach (var circuit in examples)
     CheckSamples(layout.Pit, circuit);
     Check(!layout.Intersects, "Overlap on " + circuit.Name);
     var boards = TrackEquipment.Markers(circuit, layout);
-    Console.WriteLine($"Boards 300/200/100 m: {boards.Count(b => b.Metres == 300)}/" +
-        $"{boards.Count(b => b.Metres == 200)}/{boards.Count(b => b.Metres == 100)}");
+    Console.WriteLine($"Boards 300/200/100/50 m: {boards.Count(b => b.Metres == 300)}/" +
+        $"{boards.Count(b => b.Metres == 200)}/{boards.Count(b => b.Metres == 100)}/{boards.Count(b => b.Metres == 50)}");
     Check(boards.Length > 0, "No distance boards for " + circuit.Name);
     Check(boards.SequenceEqual(TrackEquipment.Markers(circuit, layout)), "Placement must be deterministic");
     var gantry = TrackEquipment.Gantry(layout);
@@ -45,7 +60,7 @@ foreach (var circuit in examples)
         Math.Abs(gantry.Height - Geometry.HeightAt(layout,gantry.Distance)) < .001f, "Gantry alignment");
     foreach (var b in boards)
     {
-        Check(b.Metres is 100 or 200 or 300 && b.Side is -1 or 1, "Invalid marker");
+        Check(b.Metres is 50 or 100 or 200 or 300 && b.Side is -1 or 1, "Invalid marker");
         Check(b.Distance >= 0 && b.Distance < layout.Length, "Unwrapped board distance");
         Check(layout.Pit.All(p => Vector2.Distance(p.Position, b.Position) > 8), "Marker intrudes on pit lane");
         Check(layout.Road.All(p => Vector2.Distance(p.Position, b.Position) > circuit.Width/2 + 3.5f),
@@ -84,6 +99,7 @@ foreach (var circuit in examples)
         Check(Vector2.Distance(a.Position, b.Position) <= 2.01f, "Sampling gap");
         Check(Vector2.Dot(a.Tangent, b.Tangent) > .995f, "Abrupt tangent change");
         Check(Math.Abs(b.Grade-a.Grade) < .03f, "Discontinuous grade");
+        Check(Math.Abs(b.Banking-a.Banking)<1.9f && float.IsFinite(b.Banking),"Discontinuous roll");
         var shift = route.Positions[i] - b.Position;
         Check(shift.Length() < circuit.Width*.5f - 1.4f, "Race line outside safe margin");
         float offset = Vector2.Dot(shift, new Vector2(-b.Tangent.Y, b.Tangent.X));
@@ -111,12 +127,22 @@ Check(lap.PitSegment == 0 && lap.Pit[lap.Pit.Length / 2].Position.Y == 28f, "Inc
 Check(!lap.Intersects, "False intersection along seam");
 var signs = TrackEquipment.Markers(box,lap);
 var braking = signs.Where(s => s.Corner == 1).ToArray();
-Check(braking.Select(b => b.Metres).SequenceEqual(new[] {300, 200, 100}), "Full braking sequence");
+Check(braking.Select(b => b.Metres).SequenceEqual(new[] {300, 200, 100, 50}), "Full braking sequence");
 foreach (var sign in braking)
     Check(sign.Side == -1 && Math.Abs(sign.Position.X - (460 - sign.Metres)) < .001f,
         "Sign not measured from fitted corner entry");
 Check(signs.Where(s => s.Corner == 0).All(s => s.Distance > lap.Length - 260),
     "Braking approach through road seam");
+var kink=box.Copy();
+kink.Points.Insert(1,new(250,10,40,Elevation:18));
+kink.PitSegment=3;
+var kinkLayout=Geometry.Build(kink);
+var lead=TrackEquipment.Markers(kink,kinkLayout).Single(b=>b.Corner==2 && b.Metres==300);
+Check(lead.Forward.Y>0 && lead.Distance<kinkLayout.Road.First(s=>s.Segment==1).Distance,
+    "Marker must follow the local approach before a gentle kink");
+kink.Points[1]=new(250,145,35);
+Check(!TrackEquipment.Markers(kink,Geometry.Build(kink)).Any(b=>b.Corner==2 && b.Metres==300),
+    "Counted back through a preceding corner");
 var resized = box.Copy();
 resized.Points[1] = resized.Points[1] with { Radius = 70 };
 var moved = TrackEquipment.Markers(resized, Geometry.Build(resized)).Single(s => s.Corner == 1 && s.Metres == 100);
@@ -155,13 +181,13 @@ Check(fitted.Radii[0] == fitted.Radii[1] && MathF.Abs(fitted.Radii[2]-49.75f) < 
 Check(fitted.Pit.Length > 0 && !fitted.Intersects && tight.Points.All(k => k.Radius == 200), "Compact pit fit");
 var tiny = new Circuit { Closed = true, Points = new()
     { new(0,0,15), new(42,0,15), new(42,42,15), new(0,42,15) } };
-Check(Geometry.Build(tiny).Pit.Length == 0, "Infeasible pit created");
+Check(Geometry.Build(tiny) is { Pit.Length: 0, Conflict.Kind: ConflictKind.ShortPit, Intersects:false }, "Infeasible pit must identify the short straight");
 Check(TrackEquipment.Markers(tiny,Geometry.Build(tiny)).Length == 0, "No signs on very short straights");
 var corridor = new Circuit { Closed = true, Points = new()
     { new(0, 0, 12), new(500, 0, 12), new(500, 30, 12), new(0, 30, 12) } };
 Check(Geometry.Build(corridor) is { Intersects: false, PitSide: -1 }, "Automatic side fallback");
 corridor.PitSegment = 0;
-Check(Geometry.Build(corridor).Intersects, "Manual pit overlap missed");
+Check(Geometry.Build(corridor).Conflict is { Kind: ConflictKind.PitLane, First:0, Second:2 }, "Manual pit overlap missed");
 corridor.PitSide = -1;
 Check(!Geometry.Build(corridor).Intersects, "Clear pit flagged as overlapping");
 var split = new Circuit { Closed = true, PitSegment = 1, Points = new()
@@ -190,8 +216,84 @@ Check(Geometry.Build(draft).Intersects, "Reversed straight");
 
 var crossing = new Circuit { Closed = true, Points = new()
     { new(0, 0, 25), new(400, 400, 25), new(400, 0, 25), new(0, 400, 25) } };
-Check(Geometry.Build(crossing).Intersects, "Crossing went undetected");
+Check(Geometry.Build(crossing).Conflict is { Kind:ConflictKind.Overlap } cross &&
+    cross.First!=cross.Second && Vector2.Distance(cross.A,cross.B)<crossing.Width, "Both crossing points required");
+var folded=new Circuit { Points=[new(0,0,20),new(100,0,20),new(0,8,20)] };
+Check(Geometry.Build(folded).Conflict is { Kind:ConflictKind.FoldedCorner, First:1 }, "Missed folded hairpin");
 Check(TrackEquipment.Markers(crossing,Geometry.Build(crossing)).Length == 0, "Skip intersecting circuits");
+
+// A chicane remains a regular editable road. The start straight and all
+// existing handles retain their identity after the four extra control points.
+var incline=new Circuit { Closed=true, PitSegment=2, Points=[
+    new(0,0,40), new(500,0,40,Elevation:25), new(500,300,40,Elevation:25), new(0,300,40)] };
+var original=Geometry.Build(incline);
+int Near(Layout l,float x,float y) => Array.FindIndex(l.Road,p=>Vector2.Distance(p.Position,new(x,y))<1.1f);
+Check(Chicane.TryStart(incline,original,Near(original,250,0),out var tool,out _),"Missing chicane straight");
+Check(!Chicane.TryStart(incline,original,Near(original,250,300),out _,out var reason) &&
+    reason.Contains("Pinned"),"Chicane overwrites pinned pit");
+Check(!Chicane.TryStart(tiny,Geometry.Build(tiny),0,out _,out _),"Chicane on short span");
+Check(tool.Preview(incline,original,0)==null,"Simple click inserts chicane");
+foreach (int sign in new[] {-1,1})
+{
+    var proposal=tool.Preview(incline,original,sign*36)!;
+    var l=Geometry.Build(proposal);
+    Check(l.Conflict==null && proposal.Points.Count==8 && incline.Points.Count==4,"Bad chicane proposal");
+    Check(l.PitSegment==6 && l.Pit[0].Position==original.Pit[0].Position,"Lost pit identity");
+    Check(proposal.Points[2].Y==36*sign && proposal.Points[3].Y==-36*sign,"Wrong chicane direction");
+    Check(l.Radii[2]>8 && l.Radii[3]>8 && l.Road.Any(p=>p.Segment==2 && (p.LeftKerb||p.RightKerb)),
+        "Missing fitted radius or kerb");
+    for(int k=1;k<=4;k++)
+    {
+        float s=tool.Centre.Distance+proposal.Points[k].X-tool.Centre.Position.X;
+        Check(Math.Abs(proposal.Points[k].Elevation-Geometry.HeightAt(original,s))<.001f,"Chicane lost source elevation");
+    }
+    CheckSamples(l.Road,proposal);
+}
+Check(Chicane.TryStart(incline,original,Near(original,0,150),out var seam,out _) &&
+    Geometry.Build(seam.Preview(incline,original,20)!) is { Conflict:null, PitSegment:2 }, "Chicane across seam");
+// Wrapped braking, class and slope on an identical layout. A steady approach
+// velocity isolates downhill braking from the power lost climbing the hill.
+foreach (var car in new[] {
+    (Model:new BrakeModel(96,17.8f,36,9.80665f),Power:745000,Force:13500,Mass:848),
+    (Model:new BrakeModel(80,14.8f,6,9.80665f),Power:455000,Force:11100,Mass:1362),
+    (Model:new BrakeModel(46,9.1f,0,9.80665f),Power:810000,Force:24000,Mass:5400) })
+{
+    var linePlan=new RaceLine(incline,original);
+    float[] estimate=car.Model.Estimate(original,linePlan.Positions,car.Power,car.Force,car.Mass);
+    Check(estimate[0]==estimate[^1] && estimate.All(v=>v>0 && v<=car.Model.TopSpeed),"Unbounded preview speeds");
+    Check(BrakeModel.BrakePoint(original,estimate,0)>original.Road.Length/2,"Braking zone lost at seam");
+    int apex=Array.FindIndex(original.Road,s=>s.Segment==1);
+    var descent=incline.Copy();
+    for(int k=0;k<descent.Points.Count;k++) descent.Points[k]=descent.Points[k] with {Elevation=-incline.Points[k].Elevation};
+    var downhill=Geometry.Build(descent);
+    var up=car.Model.AttackSpeeds(original,linePlan.Positions);
+    var down=car.Model.AttackSpeeds(downhill,linePlan.Positions);
+    Check(up[apex-25] > down[apex-25],"Downhill should require earlier braking");
+    Check(new RaceLine(incline,original).Sectors.SequenceEqual(linePlan.Sectors),"Estimate changed sector gates");
+    Console.WriteLine($"Apex preview, top {car.Model.TopSpeed} m/s · {estimate[apex]*3.6f:F1} km/h");
+}
+
+// The local profile update must produce precisely the same heights, tangents,
+// pit grades and kerbs as a fresh build, including both sides of the lap seam.
+foreach (var source in examples.Append(hill).Append(split))
+foreach (bool closed in new[]{true,false})
+{
+    if (source.Points.Count<3 && closed) continue;
+    var c=source.Copy();
+    c.Closed=closed;
+    var live=Geometry.Build(c);
+    var distances=new float[c.Points.Count];
+    foreach(var group in live.Road.GroupBy(p=>p.Segment)) distances[group.Key]=group.First().Distance;
+    if (!closed) distances[^1]=live.Length;
+    for(int k=0;k<c.Points.Count;k++)
+    {
+        c.Points[k]=c.Points[k] with { Elevation=c.Points[k].Elevation+(k%2==0?4.3f:-2.7f) };
+        Check(Geometry.PreviewHeight(c,live,distances,k),"Missing incremental preview");
+        var fresh=Geometry.Build(c);
+        Check(live.Road.SequenceEqual(fresh.Road) && live.Pit.SequenceEqual(fresh.Pit),
+            $"Height preview drift at {source.Name} point {k} closed={closed}");
+    }
+}
 
 var random = new Random(7331);
 for (int i = 0; i < 250; ++i)

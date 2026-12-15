@@ -117,7 +117,7 @@ async function report(file) {
         if (kind === 'startup') startup ??= e;
         if (kind === 'design') design = e;
         if (kind === 'display') keep(display, e, 1);
-        if (kind === 'benchmark') keep(benchmarks, e, 3);
+        if (kind === 'benchmark' || kind === 'tv-benchmark') keep(benchmarks, e, 3);
         if (kind === 'pace' || kind === 'coaching') keep(pace, e, 4);
         if (kind === 'stunt') keep(impacts, e, 4);
         if (kind === 'session') keep(stints, { start: e, laps: [], events: [] }, 3);

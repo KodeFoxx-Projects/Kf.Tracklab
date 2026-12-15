@@ -17,6 +17,7 @@ public partial class Studio
     Color Ink, Panel, Dark, Hover, Divider, Text, Dim, Accent, OnAccent, Active, High, Warning;
     int paletteIndex;
     bool femaleDriver, femaleEngineer=true, teamVoice=true;
+    bool mechanicalTrouble;
     string configPath = "";
     void Preferences(string directory)
     {
@@ -24,15 +25,24 @@ public partial class Studio
         var cfg = new ConfigFile();
         cfg.Load(configPath);
         ApplyPalette(Math.Clamp(cfg.GetValue("app","palette",0).AsInt32(),0,Palettes.Length-1));
+        tapeStrength=Math.Clamp(cfg.GetValue("graphics","tape",1).AsInt32(),0,2);
+        captionMode=Math.Clamp(cfg.GetValue("captions","visibility",2).AsInt32(),0,2);
+        captionSize=Math.Clamp(cfg.GetValue("captions","size",0).AsInt32(),0,2);
+        captionContrast=cfg.GetValue("captions","contrast",false).AsBool();
+        mechanicalTrouble=cfg.GetValue("hotlap","mechanical_trouble",false).AsBool();
         quality=Math.Clamp(cfg.GetValue("graphics","quality",1).AsInt32(),0,2);
         useFocus=cfg.GetValue("graphics","focus",true).AsBool();
         useFlares=cfg.GetValue("graphics","flares",true).AsBool();
         useShadows=cfg.GetValue("graphics","shadows",true).AsBool();
         fullScreenPreference=cfg.GetValue("app","fullscreen",false).AsBool();
+        recordTelemetry=cfg.GetValue("history","record",true).AsBool();
+        ghostEnabled=cfg.GetValue("history","ghost",false).AsBool();
         ReadMix(cfg);
         femaleEngineer=cfg.GetValue("app","female_engineer",true).AsBool();
         teamVoice=cfg.GetValue("app","team_voice",true).AsBool();
         muted=cfg.GetValue("app","muted",false).AsBool();
+        alternateDriverVoice=cfg.GetValue("app","alternate_driver",false).AsBool();
+        alternateEngineerVoice=cfg.GetValue("app","alternate_engineer",false).AsBool();
         femaleDriver=cfg.GetValue("app","female_driver",false).AsBool();
         broadcast=Math.Clamp(cfg.GetValue("app","broadcast",2).AsInt32(),0,BroadcastNames.Length-1);
         carClass=(CarClass)Math.Clamp(cfg.GetValue("app","class",0).AsInt32(),0,2);
@@ -43,13 +53,22 @@ public partial class Studio
         config.SetValue("app","palette",paletteIndex);
         config.SetValue("app","muted",muted);
         config.SetValue("app","female_driver",femaleDriver);
+        config.SetValue("app","alternate_driver",alternateDriverVoice);
+        config.SetValue("app","alternate_engineer",alternateEngineerVoice);
         config.SetValue("app","broadcast",broadcast);
         config.SetValue("app","class",(int)carClass);
         config.SetValue("app","fullscreen",fullScreenPreference);
         config.SetValue("graphics","quality",quality);
+        config.SetValue("graphics","tape",tapeStrength);
+        config.SetValue("captions","visibility",captionMode);
+        config.SetValue("captions","size",captionSize);
+        config.SetValue("captions","contrast",captionContrast);
+        config.SetValue("hotlap","mechanical_trouble",mechanicalTrouble);
         config.SetValue("graphics","focus",useFocus);
         config.SetValue("graphics","flares",useFlares);
         config.SetValue("graphics","shadows",useShadows);
+        config.SetValue("history","record",recordTelemetry);
+        config.SetValue("history","ghost",ghostEnabled);
         WriteMix(config);
         config.SetValue("app","female_engineer",femaleEngineer);
         config.SetValue("app","team_voice",teamVoice);

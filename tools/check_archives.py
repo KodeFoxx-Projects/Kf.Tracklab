@@ -1,0 +1,177 @@
+"""Verify the frozen TrackLab ZIPs before promoting the exact same bytes."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path, PurePosixPath
+import plistlib
+import re
+import stat
+import subprocess
+import sys
+import tempfile
+import zipfile
+
+
+TARGETS = ("macOS", "Windows")
+MAC_APP = "TrackLab.app/Contents/"
+MAC_EXE = MAC_APP + "MacOS/Kf.TrackLab"
+WIN_EXE = "TrackLab/TrackLab.exe"
+SQLITE_MANAGED = ("Microsoft.Data.Sqlite.dll", "SQLitePCLRaw.core.dll",
+                  "SQLitePCLRaw.batteries_v2.dll", "SQLitePCLRaw.provider.e_sqlite3.dll")
+
+
+def require(condition, detail):
+    if not condition:
+        raise ValueError(detail)
+
+
+def sha256(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def inspect_archive(path, target, manifest):
+    mac = target == "macOS"
+    prefix = "" if mac else "TrackLab/"
+    with zipfile.ZipFile(path) as archive:
+        names = set()
+        for item in archive.infolist():
+            parts = PurePosixPath(item.filename).parts
+            require(parts and not item.filename.startswith("/") and "\\" not in item.filename
+                    and ":" not in item.filename and ".." not in parts
+                    and not stat.S_ISLNK(item.external_attr >> 16),
+                    "Unexpected ZIP path " + item.filename)
+            key = item.filename.casefold()
+            require(key not in names, "Duplicate entry " + item.filename)
+            names.add(key)
+        require(archive.testzip() is None, "Invalid ZIP checksum in " + path.name)
+
+        def needed(name):
+            require(name in archive.namelist() and archive.getinfo(name).file_size > 0,
+                    "Missing or empty " + name)
+            return name
+
+        def verify_runtime(data):
+            needed(data+"Kf.TrackLab.dll")
+            needed(data+("libcoreclr.dylib" if mac else "coreclr.dll"))
+            # Frozen 0.1 predates the telemetry database. New builds need
+            # both the managed provider and the matching native library.
+            if not manifest["buildId"].startswith("0.1-"):
+                for dependency in SQLITE_MANAGED:
+                    needed(data+dependency)
+                needed(data+("libe_sqlite3.dylib" if mac else "e_sqlite3.dll"))
+
+        stamp = json.loads(archive.read(needed(prefix+"manifest.json")))
+        require(stamp == manifest, "Wrong manifest in " + path.name)
+        needed(prefix+"Licenses/TrackLab-LICENSE.txt")
+        if not manifest["buildId"].startswith("0.1-"):
+            needed(prefix+"Licenses/SQLite-LICENSE.txt")
+            needed(prefix+"Licenses/Radio-LICENSE.txt")
+        if mac:
+            needed(MAC_EXE)
+            needed(MAC_APP+"Resources/Kf.TrackLab.pck")
+            info = plistlib.loads(archive.read(needed(MAC_APP+"Info.plist")))
+            require(info.get("TrackLabBuildID") == manifest["buildId"] and
+                    info.get("CFBundleExecutable") == "Kf.TrackLab" and
+                    info.get("CFBundleVersion") == manifest["macOS"]["bundleVersion"] and
+                    info.get("CFBundleShortVersionString") == manifest["macOS"]["shortVersion"],
+                    "Mac bundle version does not match the manifest")
+            for arch in ["arm64", "x86_64"]:
+                verify_runtime(MAC_APP+"Resources/data_Kf.TrackLab_macos_"+arch+"/")
+        else:
+            needed(WIN_EXE)
+            needed(prefix+"TrackLab.pck")
+            verify_runtime(prefix+"data_Kf.TrackLab_windows_x86_64/")
+
+
+def verify_pair(folder, manifest):
+    build = manifest["buildId"]
+    require(re.fullmatch(r"[0-9]+\.[0-9]+-[0-9]{8}\.[0-9]{6}", build), "Invalid build ID")
+    prefix = "TrackLab-"+build+"-"
+    files = {target: folder/(prefix+target+".zip") for target in TARGETS}
+    checksums = {}
+    for entry in (folder/(prefix+"SHA256SUMS.txt")).read_text(encoding="utf-8").splitlines():
+        match = re.fullmatch(r"([a-fA-F0-9]{64})  (\S+)", entry)
+        require(match and match[2] not in checksums, "Invalid or duplicate checksum")
+        checksums[match[2]] = match[1].lower()
+    require(set(checksums) == {path.name for path in files.values()}, "Expected exactly two candidate checksums")
+    for target, path in files.items():
+        require(sha256(path) == checksums[path.name], "Wrong SHA-256 for "+path.name)
+        inspect_archive(path, target, manifest)
+        print("Verified", path.name, checksums[path.name], flush=True)
+    return files
+
+
+def smoke_native(files, manifest):
+    require(sys.platform in ("darwin","win32"), "Native smoke requires a Mac or Windows runner")
+    mac = sys.platform == "darwin"
+    archive = files["macOS" if mac else "Windows"]
+    with tempfile.TemporaryDirectory(prefix="TrackLab démo ") as directory:
+        root = Path(directory).resolve()
+        game = root/(MAC_EXE if mac else WIN_EXE)
+        if mac:
+            subprocess.run(["ditto","-x","-k",archive,root], check=True)
+            subprocess.run(["codesign","--verify","--deep","--strict",root/"TrackLab.app"], check=True)
+            subprocess.run(["lipo",game,"-verify_arch","arm64","x86_64"], check=True)
+            if not manifest["buildId"].startswith("0.1-"):
+                for arch in ("arm64","x86_64"):
+                    native = root/MAC_APP/("Resources/data_Kf.TrackLab_macos_"+arch)/"libe_sqlite3.dylib"
+                    subprocess.run(["lipo",native,"-verify_arch",arch],check=True)
+        else:
+            with zipfile.ZipFile(archive) as z:
+                z.extractall(root)
+        # A fresh profile and cwd prevent local imports, prior saves or the
+        # checkout's .godot directory from hiding a broken export.
+        temporary = str(root)+os.sep
+        env = dict(os.environ, TMPDIR=temporary, TEMP=temporary, TMP=temporary)
+        log = root/"archive-smoke.log"
+        process = subprocess.run([game, "--headless", "--log-file", log, "--",
+                                  "--smoke", "--tyre-probe", "--archive-probe"],
+                                 cwd=game.parent, env=env, timeout=150,
+                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        output = log.read_text(encoding="utf-8") if log.is_file() else ""
+        if process.returncode or "TrackLab editor smoke test passed" not in output:
+            print(process.stdout.decode("utf-8", errors="replace")[-2400:])
+            raise ValueError("Packaged game smoke failed\n"+output[-2400:])
+        # The original 0.1 smoke suite already asserts both voices and reopens
+        # the named circuit. Later builds also emit an explicit checkpoint.
+        if not manifest["buildId"].startswith("0.1-"):
+            require("TRACKLAB_PACKAGED_CHECKS=radio-4,sqlite,save-reopen" in output,
+                    "Missing packaged SQLite, save or speech checks")
+            databases = list(root.glob("TrackLab-test-*/telemetry.sqlite3"))
+            require(len(databases)==1 and databases[0].stat().st_size>0,
+                    "The exported game did not create its isolated telemetry database")
+        runs = list(root.glob("TrackLab-test-*/runs/tracklab-*.jsonl"))
+        require(len(runs) == 1, "Missing or unexpected number of smoke run logs")
+        events = [json.loads(line) for line in runs[0].read_text(encoding="utf-8").splitlines()]
+        require(any(e["kind"] == "startup" and manifest["buildId"] in e["message"] for e in events),
+                "Runtime build ID differs from ZIP")
+        require(events[-1]["kind"] == "exit" and events[-1]["message"] == "Clean shutdown",
+                "No clean exit")
+        faults = [e for e in events if e["kind"] in ("error","exception","warning","fatal")]
+        require(not faults, "Runtime reported errors or warnings: "+str(faults[:2]))
+        print("Passed packaged save, reopen, radio and clean exit on", sys.platform, flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("folder", type=Path, help="directory with the two versioned ZIPs and SHA256SUMS.txt")
+    parser.add_argument("--inspect-only", action="store_true", help="verify ZIP contents without launching")
+    parser.add_argument("--manifest", type=Path, help="trusted reference manifest for a previous release")
+    options = parser.parse_args()
+    if options.manifest:
+        manifest = json.loads(options.manifest.read_text(encoding="utf-8"))
+    else:
+        script = Path(__file__).with_name("version.mjs").resolve()
+        manifest = json.loads(subprocess.check_output(["node",script,"manifest"]))
+    files = verify_pair(options.folder.resolve(),manifest)
+    if not options.inspect_only:
+        smoke_native(files,manifest)
+
+
+if __name__ == "__main__":
+    main()

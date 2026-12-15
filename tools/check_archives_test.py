@@ -1,0 +1,100 @@
+"""Small fixture checks for the release gate. No executable is launched."""
+import json
+from pathlib import Path
+import plistlib
+import tempfile
+import unittest
+import zipfile
+
+from check_archives import MAC_APP, MAC_EXE, WIN_EXE, sha256, verify_pair
+
+
+class ArchiveChecks(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(prefix="TrackLab élève ")
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.manifest = {
+            "buildId": "0.2-20261215.223221",
+            "macOS": {"shortVersion": "0.2.0", "bundleVersion": "17"}
+        }
+
+    def candidates(self, omit=None, mismatch=False):
+        stamp = json.dumps(self.manifest)
+        prefix = "TrackLab-" + self.manifest["buildId"] + "-"
+        metadata = {"TrackLabBuildID": self.manifest["buildId"], "CFBundleExecutable": "Kf.TrackLab",
+                    "CFBundleVersion": "17", "CFBundleShortVersionString": "0.2.0"}
+        mac = {
+            MAC_EXE: "exe", MAC_APP+"Resources/Kf.TrackLab.pck": "pack",
+            MAC_APP+"Info.plist": plistlib.dumps(metadata),
+            "manifest.json": stamp, "Licenses/TrackLab-LICENSE.txt": "licence",
+        }
+        for arch in ("arm64","x86_64"):
+            data = MAC_APP+"Resources/data_Kf.TrackLab_macos_"+arch+"/"
+            mac[data+"libcoreclr.dylib"] = "runtime"
+            mac[data+"Kf.TrackLab.dll"] = "managed"
+            mac[data+"libe_sqlite3.dylib"] = "native"
+        win = {
+            WIN_EXE: "exe", "TrackLab/TrackLab.pck": "pack",
+            "TrackLab/data_Kf.TrackLab_windows_x86_64/coreclr.dll": "runtime",
+            "TrackLab/data_Kf.TrackLab_windows_x86_64/Kf.TrackLab.dll": "managed",
+            "TrackLab/data_Kf.TrackLab_windows_x86_64/e_sqlite3.dll": "native",
+            "TrackLab/manifest.json": "{}" if mismatch else stamp,
+            "TrackLab/Licenses/TrackLab-LICENSE.txt": "licence"
+        }
+        for data, entries in [(MAC_APP+"Resources/data_Kf.TrackLab_macos_arm64/",mac),
+                              (MAC_APP+"Resources/data_Kf.TrackLab_macos_x86_64/",mac),
+                              ("TrackLab/data_Kf.TrackLab_windows_x86_64/",win)]:
+            for name in ("Microsoft.Data.Sqlite.dll", "SQLitePCLRaw.batteries_v2.dll",
+                         "SQLitePCLRaw.core.dll", "SQLitePCLRaw.provider.e_sqlite3.dll"):
+                entries[data+name] = "managed"
+        hashes = []
+        for target, entries in [("macOS",mac),("Windows",win)]:
+            licences=("TrackLab/" if target=="Windows" else "")+"Licenses/"
+            entries[licences+"SQLite-LICENSE.txt"]="licence"
+            entries[licences+"Radio-LICENSE.txt"]="licence"
+            file = self.root/(prefix+target+".zip")
+            with zipfile.ZipFile(file,"w") as archive:
+                for name, value in entries.items():
+                    if name != omit:
+                        archive.writestr(name,value)
+            hashes.append(sha256(file)+"  "+file.name)
+        (self.root/(prefix+"SHA256SUMS.txt")).write_text("\n".join(hashes)+"\n",encoding="utf-8")
+
+    def test_digest(self):
+        self.candidates()
+        files = verify_pair(self.root,self.manifest)
+        with files["macOS"].open("ab") as archive:
+            archive.write(b"changed")
+        with self.assertRaisesRegex(ValueError,"SHA-256"):
+            verify_pair(self.root,self.manifest)
+
+    def test_payload(self):
+        for missing in [MAC_APP+"Resources/data_Kf.TrackLab_macos_arm64/libcoreclr.dylib",
+                        MAC_APP+"Resources/data_Kf.TrackLab_macos_x86_64/Kf.TrackLab.dll",
+                        "TrackLab/data_Kf.TrackLab_windows_x86_64/coreclr.dll",
+                        "TrackLab/Licenses/SQLite-LICENSE.txt","Licenses/Radio-LICENSE.txt",
+                        MAC_APP+"Resources/Kf.TrackLab.pck","TrackLab/TrackLab.pck"]:
+            self.candidates(omit=missing)
+            with self.subTest(missing=missing), self.assertRaisesRegex(ValueError,"Missing or empty"):
+                verify_pair(self.root,self.manifest)
+
+    def test_manifest(self):
+        self.candidates(mismatch=True)
+        with self.assertRaisesRegex(ValueError,"Wrong manifest"):
+            verify_pair(self.root,self.manifest)
+
+    def test_sqlite_required_per_runtime(self):
+        for data, native in [(MAC_APP+"Resources/data_Kf.TrackLab_macos_arm64/","libe_sqlite3.dylib"),
+                             (MAC_APP+"Resources/data_Kf.TrackLab_macos_x86_64/","libe_sqlite3.dylib"),
+                             ("TrackLab/data_Kf.TrackLab_windows_x86_64/","e_sqlite3.dll")]:
+            for dependency in [native,"Microsoft.Data.Sqlite.dll","SQLitePCLRaw.batteries_v2.dll",
+                               "SQLitePCLRaw.core.dll","SQLitePCLRaw.provider.e_sqlite3.dll"]:
+                missing = data+dependency
+                self.candidates(omit=missing)
+                with self.subTest(missing=missing), self.assertRaisesRegex(ValueError,"Missing or empty"):
+                    verify_pair(self.root,self.manifest)
+
+
+if __name__ == "__main__":
+    unittest.main()

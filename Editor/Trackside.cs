@@ -21,7 +21,7 @@ public partial class Trackside : Node3D
     readonly Dictionary<string,Group> groups = new();
     CircuitWorld terrain=null!;
     readonly ClearanceMap clear = new();
-    readonly List<V> crowds = new();
+    readonly List<Vector3> crowds = new();
     sealed class Group
     {
         public readonly List<(MultiMesh mesh,Transform3D local)> Parts=new();
@@ -74,9 +74,27 @@ public partial class Trackside : Node3D
     }
     public float CrowdGain(V position)
     {
-        float nearest=100000;
-        foreach(var c in crowds) nearest=Math.Min(nearest,V.DistanceSquared(position,c));
+        float nearest=float.PositiveInfinity;
+        foreach(var c in crowds) nearest=Math.Min(nearest,V.DistanceSquared(position,new V(c.X,c.Z)));
         return 1/(1+nearest/2900);
+    }
+
+    // The microphone hears all stands. Blend their bearings by intensity so
+    // the stereo field cannot flip when two blocks are equally close.
+    public (float Gain,float Pan) StandMix(Vector3 listener,Vector3 right)
+    {
+        float total=0,bearing=0,peak=0;
+        foreach(var c in crowds)
+        {
+            var delta=c-listener;
+            float distance2=delta.LengthSquared();
+            float level=1/(1+distance2/2900);
+            float power=level*level;
+            peak=Math.Max(peak,level);
+            total+=power;
+            bearing+=power*delta.Dot(right)/MathF.Sqrt(distance2+16*16);
+        }
+        return (peak,.74f*bearing/Math.Max(.0001f,total));
     }
     public void Build(Circuit c,Layout layout,CircuitWorld terrain)
     {
@@ -101,7 +119,7 @@ public partial class Trackside : Node3D
         var side=SurfaceMap.Right(forward)*l.PitSide;
         int bays=Math.Min(18,(int)(len*.46f/12));
         float half=bays*6;
-        crowds.Add(center);
+        foreach(var p in terrain.MainStands) crowds.Add(Point(p,terrain.HeightAt(p)+4));
         // Keep a gap beside the active service bay and its approach.
         if (len>145)
         {
@@ -141,9 +159,12 @@ public partial class Trackside : Node3D
                 bool stand=number%3!=1;
                 if (stand)
                 {
-                    crowds.Add(p);
                     for(int k=-1;k<=1;k++)
-                        Place(number%2==0?"grandstandcovered":"grandstand",p+s.Tangent*20*k,-outwards,20,number%2==0?13:9,14);
+                    {
+                        V seats=p+s.Tangent*20*k;
+                        crowds.Add(Point(seats,terrain.HeightAt(seats)+5));
+                        Place(number%2==0?"grandstandcovered":"grandstand",seats,-outwards,20,number%2==0?13:9,14);
+                    }
                 }
                 else
                 {

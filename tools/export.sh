@@ -25,7 +25,7 @@ if [[ "$GODOT" = "$PWD/.tools/"* && -f .tools/_sc_ && ! -e "$templates" ]]; then
     fi
 fi
 
-out="$PWD/Builds"
+out="${TRACKLAB_BUILD_DIR:-$PWD/Builds}"
 mkdir -p "$out"
 stage=$(mktemp -d "$out/.export.XXXXXX")
 trap 'rm -rf -- "$stage"' EXIT
@@ -40,10 +40,21 @@ verify_archive() {
     cp -p "$zip_file" "$stage/TrackLab-$build_id-$platform.zip"
 }
 
+verify_data() {
+    local directory=$1 runtime=$2 sqlite=$3 assembly
+    for assembly in Kf.TrackLab.dll "$runtime" "$sqlite" Microsoft.Data.Sqlite.dll \
+            SQLitePCLRaw.core.dll SQLitePCLRaw.batteries_v2.dll SQLitePCLRaw.provider.e_sqlite3.dll; do
+        [[ -s "$directory/$assembly" ]] || {
+            echo "Missing runtime file $directory/$assembly" >&2
+            return 1
+        }
+    done
+}
+
 publish_archive() {
     local platform=$1
     mv "$stage/TrackLab-$build_id-$platform.zip" "$stage/TrackLab-$platform.zip" "$out/"
-    echo "Created Builds/TrackLab-$build_id-$platform.zip"
+    echo "Created $out/TrackLab-$build_id-$platform.zip"
 }
 
 dotnet build Kf.TrackLab.csproj --nologo
@@ -61,8 +72,9 @@ if [[ "$target" != windows ]]; then
     binary=$(plutil -extract CFBundleExecutable raw -o - "$app/Contents/Info.plist")
     lipo "$app/Contents/MacOS/$binary" -verify_arch arm64 x86_64
     for arch in arm64 x86_64; do
-        test -s "$app"/Contents/Resources/data_*_"$arch"/Kf.TrackLab.dll
-        test -s "$app"/Contents/Resources/data_*_"$arch"/libcoreclr.dylib
+        data="$app/Contents/Resources/data_Kf.TrackLab_macos_$arch"
+        verify_data "$data" libcoreclr.dylib libe_sqlite3.dylib
+        lipo "$data/libe_sqlite3.dylib" -verify_arch "$arch"
     done
     codesign --verify --deep --strict "$app"
     cp "$stage/manifest.json" "$stage/macOS/"
@@ -78,8 +90,7 @@ if [[ "$target" != macos ]]; then
     "$GODOT" --headless --path "$PWD" --export-release "Windows Desktop" "$win/TrackLab.exe"
     test -s "$win/TrackLab.exe"
     test -s "$win/TrackLab.pck"
-    test -s "$win"/data_*_x86_64/Kf.TrackLab.dll
-    test -s "$win"/data_*_x86_64/coreclr.dll
+    verify_data "$win/data_Kf.TrackLab_windows_x86_64" coreclr.dll e_sqlite3.dll
     cp "$stage/manifest.json" "$win/"
     (cd "$stage" && zip -qr TrackLab-Windows.zip TrackLab)
     verify_archive Windows TrackLab/manifest.json

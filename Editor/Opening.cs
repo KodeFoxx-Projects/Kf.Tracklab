@@ -21,9 +21,22 @@ public partial class Studio
     ulong filmStart;
     int lastWarmupDraw;
     bool fixedFilmClock;
+    bool introProbe;
+    bool primingScaler;
+
+    void EndScaleWarmup()
+    {
+        EndCarrierWarmup();
+        if(!primingScaler) return;
+        var window=GetWindow();
+        window.Scaling3DScale=SceneScale(window.Size);
+        primingScaler=false;
+    }
 
     void StartFilm()
     {
+        fixedFilmClock = isolated && !introProbe || OS.GetCmdlineUserArgs().Contains("--frame-clock");
+        ulong started=Time.GetTicksUsec();
         displayCar!.Visible=false;
         filmIndex=-1;
         // A camera cut can follow the same car. Share that car and its
@@ -58,13 +71,15 @@ public partial class Studio
             Color Paint(int channel) => new(garage.Colour((int)spec.Class,spec.Variant,spec.Pattern,channel));
             car.SetDriver(spec.Lane>0?!femaleDriver:femaleDriver);
             car.Setup(spec.Class,spec.Variant);
+            if(spec.Class==CarClass.Formula)
+                car.SetCompound(spec.Lane<0 ? TyreCompound.Hard : spec.Variant==0?TyreCompound.Soft:TyreCompound.Medium);
             car.SetLivery(spec.Pattern,Paint(0),Paint(1),Paint(2));
             return car;
         }
         filmCars=OpeningShots.Select(Prepare).ToArray();
         lensEffect=new ShaderMaterial { Shader=new Shader { Code="""
             shader_type canvas_item;
-            render_mode unshaded;
+            render_mode unshaded, blend_disabled;
             uniform sampler2D capture : hint_screen_texture, filter_linear, repeat_disable;
             uniform float clock;
             uniform float impact;
@@ -102,7 +117,6 @@ public partial class Studio
         AddChild(grade);
         grade.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         RunFilm(0);
-        fixedFilmClock = isolated || OS.GetCmdlineUserArgs().Contains("--frame-clock");
         warmupFrames = fixedFilmClock ? 0 : 3;
         filmStart = 0;
         lastWarmupDraw=Engine.GetFramesDrawn();
@@ -110,6 +124,12 @@ public partial class Studio
         // Render every livery behind the opaque opening logo before the first beat.
         if (warmupFrames>0)
         {
+            // A small window at Balanced uses a direct render target. Warm
+            // the scaled resolve path too before a Retina maximize needs it.
+            // The cover is fully opaque. Native always stays at 100%.
+            var window=GetWindow();
+            primingScaler=quality==1 && window.Scaling3DScale==1;
+            if(primingScaler) window.Scaling3DScale=.9f;
             // Keep every car inside the frustum, including the last row
             // when the shot list grows or a player uses a narrow window.
             float aspect=Math.Max(.25f,Size.X/Math.Max(Size.Y,1));
@@ -119,6 +139,7 @@ public partial class Studio
             camera.SetPerspective(45,.1f,4000);
             displayCar.GlobalPosition=camera.ToGlobal(new Vector3(0,0,-12));
             displayCar.Show();
+            WarmCarrier(displayCar.Transform);
             for(int i=0;i<cast.Count;i++)
             {
                 float x=(i%columns-(columns-1)*.5f)*4;
@@ -134,6 +155,8 @@ public partial class Studio
         }
         studioAge=0;
         if(fixedFilmClock) StartStudioIntro();
+        else playtest?.Write("warmup",FormattableString.Invariant(
+            $"Prepared {cast.Count} cars and first shot in {(Time.GetTicksUsec()-started)/1000f:F1} ms"));
     }
 
     float FilmTime(float delta)
@@ -147,10 +170,16 @@ public partial class Studio
             int drawn=Engine.GetFramesDrawn();
             if(DisplayServer.GetName()!="headless" && (drawn==lastWarmupDraw || !DisplayServer.WindowCanDraw())) return 0;
             lastWarmupDraw=drawn;
-            if (--warmupFrames==1)
+            if (--warmupFrames==2)
+            {
+                EndScaleWarmup();
+                WarmLiveryFrame();
+            }
+            if (warmupFrames==1)
             {
                 displayCar!.Hide();
                 foreach(var car in cast) car.Hide();
+                lensEffect.SetShaderParameter("blueprint",OpeningShots[filmIndex].Camera==FilmCamera.Blueprint);
                 RunFilm(0);
             }
             if (warmupFrames>0) return 0;
@@ -164,11 +193,19 @@ public partial class Studio
 
     void FinishFilm()
     {
+        EndScaleWarmup();
+        // A stock circuit can be both the film location and the player's
+        // circuit. Compare the actual design before reusing its terrain.
+        bool reuse=film!=null && editTime==1 && film.Closed==track.Closed &&
+            film.Forest==track.Forest && film.Width==track.Width && film.AutoKerbs==track.AutoKerbs &&
+            film.PitEnabled==track.PitEnabled && film.PitSide==track.PitSide &&
+            film.PitSegment==track.PitSegment && film.Points.SequenceEqual(track.Points);
         film=null;
         foreach (var car in cast) { car.Hide(); car.QueueFree(); }
         cast.Clear();
         filmCars=Array.Empty<RaceCar[]>();
         grade.Hide(); grade.QueueFree();
+        if(reuse) { details.ResetEquipment(); return; }
         world.Rebuild(track,layout);
         details.Build(track,layout,world);
     }
@@ -218,6 +255,34 @@ public partial class Studio
     // Two changes on the syncopated keys in the five-beat garage phrase.
     static int PaintBeat(float age) => age < .675f ? 0 : age < 1.35f ? 1 : 2;
 
+    // Prime the first ground-level camera and its unscaled scene resolve
+    // before music playback. Never seek the film or advance a vehicle.
+    void WarmLiveryFrame()
+    {
+        int i=Array.FindIndex(OpeningShots,s=>s.Camera==FilmCamera.Livery);
+        if(i<0) return;
+        var cue=OpeningShots[i];
+        var car=filmCars[i][0];
+        float d=shot.StartDistance+cue.Offset+cue.Cars[0].Lead;
+        V f=V.Normalize(OnTrack(shot,d+2)-OnTrack(shot,d-2));
+        displayCar!.Hide();
+        foreach(var other in cast) other.Hide();
+        PlaceCar(car,OnTrack(shot,d)+SurfaceMap.Right(f)*cue.Cars[0].Lane,f);
+        car.Show();
+        lensEffect.SetShaderParameter("blueprint",false);
+        LiveryCamera(car.Position,f,0);
+    }
+
+    void LiveryCamera(Vector3 centre,V f,float u)
+    {
+        float azimuth=-.98f+u*2.05f;
+        var arm=f*MathF.Sin(azimuth)+SurfaceMap.Right(f)*MathF.Cos(azimuth);
+        var lens=centre+World(arm*(6.55f-1.1f*u),3.7f-2.7f*u);
+        camera.SetPerspective(35+u*6,.08f,3000);
+        camera.LookAtFromPosition(lens,centre+World(f*.24f,.38f));
+        camera.RotateObjectLocal(Vector3.Back,-.065f+.11f*u);
+    }
+
     void RunFilm(float dt)
     {
         int index=0;
@@ -254,7 +319,7 @@ public partial class Studio
                 var point=originalBend;
                 film!.Points[editIndex]=point with { X=point.X-101*(1-a),Y=point.Y+57*(1-a),
                     Radius=Mathf.Lerp(24,point.Radius,a) };
-                shot=Geometry.Build(film);
+                shot=a==1?miniatures[film.Name]:Geometry.Build(film);
                 world.Rebuild(film,shot,editTime>=0 && a<1);
                 if (editTime<0 || a==1) details.Build(film,shot,world);
                 editTime=a;
@@ -293,13 +358,7 @@ public partial class Studio
             details.UpdateEquipment(dt,Math.Min(5,1+(int)(age/.39f)),false,"");
             // Track one rolling car from rear quarter to nose. Animate all the
             // wheels together so the paint changes without jumping the wheels.
-            float u=age/(next-cue.At);
-            float azimuth=-.98f+u*2.05f;
-            var arm=f*MathF.Sin(azimuth)+side*MathF.Cos(azimuth);
-            var lens=carCenter+World(arm*(6.55f-1.1f*u),3.7f-2.7f*u);
-            camera.SetPerspective(35+u*6,.08f,3000);
-            camera.LookAtFromPosition(lens,carCenter+World(f*.24f,.38f));
-            camera.RotateObjectLocal(Vector3.Back,-.065f+.11f*u);
+            LiveryCamera(carCenter,f,age/(next-cue.At));
             return;
         }
         if (cue.Camera==FilmCamera.LowFront)
