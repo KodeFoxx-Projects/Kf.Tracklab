@@ -40,3 +40,7 @@ jobs:
         run: dotnet run -c Release --project Tests/Storage/StorageTests.csproj
       - name: Racing
         run: dotnet run -c Release --project Tests/Racing/RacingTests.csproj
+      - name: Smoke-test the Windows editor and exported game
+        if: runner.os == 'Windows' && github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/')
+        shell: pwsh
+        run: ./tools/verify-windows.ps1
