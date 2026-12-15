@@ -75,7 +75,6 @@ jobs:
   stage:
     name: Stage both packages once
     if: (github.event_name == 'workflow_dispatch' || github.event_name == 'push') && startsWith(github.ref, 'refs/heads/release/')
-    needs: tests
     runs-on: macos-26-intel
     timeout-minutes: 35
     outputs:
@@ -87,7 +86,9 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         env:
-          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+          # Godot on macOS prefers the system dotnet host over PATH. Both
+          # hosts must resolve the SDK from the first path in global.json.
+          DOTNET_INSTALL_DIR: ${{ github.workspace }}/.tools/dotnet
         with:
           dotnet-version: '11.0.101'
           skip-lts-prepass: true
@@ -95,6 +96,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          if [[ -x /usr/local/share/dotnet/dotnet ]]; then
+            /usr/local/share/dotnet/dotnet --list-sdks
+            test "$(/usr/local/share/dotnet/dotnet --version)" = "$(dotnet --version)"
+          fi
           mkdir -p .tools/templates "$RUNNER_TEMP/candidate"
           touch .tools/_sc_
           base="https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_mono"
@@ -108,7 +113,12 @@ jobs:
           unzip -jq "$tpz" templates/macos.zip templates/windows_release_x86_64.exe templates/windows_release_x86_64_console.exe -d .tools/templates
           id=$(node tools/version.mjs check)
           test "release/${id%%-*}" = "$GITHUB_REF_NAME"
-          bash tools/export.sh all
+          if ! bash tools/export.sh all; then
+            for issues in .tools/editor_data/mono/build_logs/*/msbuild_issues.csv; do
+              if [[ -s "$issues" ]]; then tail -30 "$issues"; fi
+            done
+            exit 1
+          fi
           cp "Builds/TrackLab-$id-macOS.zip" "Builds/TrackLab-$id-Windows.zip" "$RUNNER_TEMP/candidate/"
           (cd "$RUNNER_TEMP/candidate" && shasum -a 256 "TrackLab-$id-macOS.zip" "TrackLab-$id-Windows.zip" > "TrackLab-$id-SHA256SUMS.txt")
           python3 tools/check_archives.py "$RUNNER_TEMP/candidate" --inspect-only
@@ -132,7 +142,7 @@ jobs:
 
   packages:
     name: Smoke-test staged ZIP on ${{ matrix.os }}
-    needs: stage
+    needs: [tests, stage]
     strategy:
       fail-fast: false
       matrix:
@@ -160,7 +170,7 @@ jobs:
   # receives only a portable circuit, never the temporary player profile.
   exchange:
     name: Import the Mac circuit on Windows
-    needs: stage
+    needs: [tests, stage]
     runs-on: windows-latest
     timeout-minutes: 10
     outputs:
