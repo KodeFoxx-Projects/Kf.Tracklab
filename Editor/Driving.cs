@@ -67,6 +67,11 @@ public partial class Studio
     }
     void StartSession()
     {
+        if(!Vehicle.CanLaunch(layout,carClass,program))
+        {
+            Notify("Pit lane too steep. Flatten the pit straight or choose another car.");
+            return;
+        }
         if (guide==null) BuildLine();
         returnView=view==View.Lap?beforeLap:view;
         Open(Dialog.None);
@@ -153,6 +158,8 @@ public partial class Studio
     void SoundToggle()
     {
         muted=!muted;
+        // A paused lap can resume a call. A muted lap continues on the clock.
+        if(muted) sound.CancelOneShots();
         sound.Silence(muted||racePaused);
         SavePreferences();
         QueueRedraw();

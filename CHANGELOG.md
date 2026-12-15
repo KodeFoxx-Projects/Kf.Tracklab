@@ -2,7 +2,13 @@
 
 ## Beta 0.1 · 15 December 2026
 
-Build `0.1-20261215.201309` on [release/0.1](https://github.com/KodeFoxx-Projects/Kf.Tracklab/tree/release/0.1).
+Build `0.1-20261215.203708` on [release/0.1](https://github.com/KodeFoxx-Projects/Kf.Tracklab/tree/release/0.1).
+
+### Changes since build `0.1-20261215.201309`
+
+- Hotlap checks whether the selected car can leave a steep pit box with its current fuel load. The garage explains how to adjust the track or switch vehicles.
+- Muting stops speech and short effects immediately. A normal pause still resumes the conversation in sync with its caption.
+- A missing working session now falls back to its valid backup. A named project removed from disk stays out of the library.
 
 ### Changes since build `0.1-20261215.195040`
 

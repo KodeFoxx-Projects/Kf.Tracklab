@@ -26,7 +26,7 @@ Leave the capture window visible. The encoder checks for repeated frames before 
 
 ## Archives
 
-The versioned files in `Builds/` have names like `TrackLab-0.1-20261215.201309-macOS.zip` and `TrackLab-0.1-20261215.201309-Windows.zip`. For checksums run the following command after export.
+The versioned files in `Builds/` have names like `TrackLab-0.1-20261215.203708-macOS.zip` and `TrackLab-0.1-20261215.203708-Windows.zip`. For checksums run the following command after export.
 
 ```bash
 id=$(node tools/version.mjs check)

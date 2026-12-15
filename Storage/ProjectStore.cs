@@ -46,6 +46,8 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
         var names = new List<string>();
         try
         {
+            // Removing a named save outside the editor must keep it out of the
+            // library even if a backup survives. Only list primary files.
             foreach (var path in Directory.EnumerateFiles(Circuits, "*.json"))
                 if (Read(path) is { } c) names.Add(c.Name);
         }
@@ -102,7 +104,8 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
 
     private Circuit? Read(string path, bool session = false)
     {
-        if (!File.Exists(path)) return null;
+        // A missing working copy or explicit name lookup may use the previous
+        // version. Recovery never recreates files or changes the library.
         foreach (string candidate in new[] { path, path + ".bak" })
         {
             if (!File.Exists(candidate)) continue;

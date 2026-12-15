@@ -49,9 +49,10 @@ public partial class TrackAudio
         voiceAudible=radio>.01f;
     }
     bool voiceAudible=true;
+    public bool SpeechPlaying => voice?.Playing==true;
     public void MixVoice(float dt)
     {
-        float target=voiceAudible && voice.Playing?-6.5f:0;
+        float target=voiceAudible && SpeechPlaying?-6.5f:0;
         duck=Mathf.Lerp(duck,target,1-MathF.Exp(-dt*(target<duck?27:4)));
         if(Math.Abs(duck-target)<.01f) duck=target;
         AudioServer.SetBusVolumeDb(AudioServer.GetBusIndex(RaceBus),duck);

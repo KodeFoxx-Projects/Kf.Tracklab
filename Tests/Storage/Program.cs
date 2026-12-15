@@ -81,12 +81,51 @@ try
     Check(!history.CanUndo, "History capacity");
     history.Clear();
     Check(!history.CanUndo && !history.CanRedo && history.Undo(draft) == draft, "Clear");
+    TestMissingPrimary(Path.Combine(root, "recovery"));
     TestGarage(Path.Combine(root, "paint"));
     TestRunLog(Path.Combine(root, "playtest"));
     TestRunFeed(Path.Combine(root, "feed"));
     Console.WriteLine("Project storage, recovery, logging, history, garage and playtest log tests passed.");
 }
 finally { temp.Delete(recursive: true); }
+
+static void TestMissingPrimary(string profile)
+{
+    var store = new ProjectStore(profile);
+    var track = Examples.All()[0];
+    track.Width = 14;
+    store.Save(track);
+    Check(store.SaveSession(track), "Save original working copy");
+    track.Width = 18;
+    store.Save(track);
+    Check(store.SaveSession(track), "Replace working copy");
+    var path = Directory.GetFiles(Path.Combine(profile, "circuits"), "*.json").Single();
+    var session = Path.Combine(profile, "session.json");
+    File.Delete(path);
+    File.Delete(session);
+
+    store = new ProjectStore(profile);
+    Check(store.LoadSession()?.Width == 14, "Missing session falls back to the last backup");
+    Check(store.ListNames().Length == 0 && store.Load(track.Name)?.Width == 14,
+        "An orphaned named backup requires an explicit lookup");
+    Check(!File.Exists(path) && !File.Exists(session) && store.ListNames().Length == 0,
+        "Reading backups never reinstates deleted files or library entries");
+    string log = File.ReadAllText(Path.Combine(profile, "tracklab.log"));
+    Check(log.Contains("Recovered") && log.Contains("from backup"), "Log backup recovery");
+
+    var other = new Circuit { Name = "Another layout" };
+    Check(store.SaveSession(other), "Save a different session after recovery");
+    File.Copy(session, path + ".bak", overwrite: true);
+    Check(store.Load(track.Name) is null && store.ListNames().Length == 0,
+        "Reject mismatched backup names when the primary is missing");
+    File.Delete(session);
+    File.WriteAllText(session + ".bak", "{");
+    Check(store.LoadSession() is null, "Ignore a corrupt orphaned session backup");
+    File.Delete(path + ".bak");
+    File.Delete(session + ".bak");
+    Check(store.Load(track.Name) is null && store.LoadSession() is null,
+        "Removing both copies leaves the project deleted");
+}
 
 static void TestRunLog(string profile)
 {

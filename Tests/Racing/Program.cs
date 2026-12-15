@@ -17,6 +17,7 @@ foreach (var track in Examples.All().Append(compact))
     foreach (var car in Enum.GetValues<CarClass>())
     foreach (var plan in Enum.GetValues<RunPlan>())
     {
+        Check(Vehicle.CanLaunch(layout, car, plan), $"{track.Name} permits {car} {plan} launch");
         var lap = new HotLap(track, layout, line, car, plan);
         Check(lap.Phase == "PIT BOX" && lap.Surface == Surface.Pit && lap.Speed == 0, "Start in box");
         int off = 0;
@@ -44,6 +45,39 @@ foreach (var track in Examples.All().Append(compact))
     }
 }
 Check(failures == 0, $"{failures} session(s) failed");
+
+// Check the setup verdict against the actual first physics step at full
+// throttle, including a slope where only the heavier fuel load stalls.
+void CheckLaunch(float rise, CarClass car, RunPlan plan, bool expected)
+{
+    var track = new Circuit
+    {
+        Closed = true, Width = 16, PitSegment = 0,
+        Points = [new(0, 0, 20), new(140, 0, 20, Elevation: rise),
+            new(140, 75, 20, Elevation: rise), new(0, 75, 20)]
+    };
+    var layout = Geometry.Build(track);
+    Check(!layout.Intersects && layout.Pit.Length > 1, "Valid uphill box");
+    bool launch = Vehicle.CanLaunch(layout, car, plan);
+    var line = new RaceLine(track, layout);
+    foreach (bool auto in new[] { false, true })
+    {
+        var lap = new HotLap(track, layout, line, car, plan) { AutoDrive = auto };
+        for (int tick = 0; tick < 250 && lap.Phase == "PIT BOX"; ++tick)
+            lap.Step(dt, 0, 1, 0);
+        Check(lap.Phase == "OUT LAP" && launch == expected && launch == (lap.Speed > 0),
+            $"Launch {car} {plan} AI={auto}, rise={rise}, grade={lap.Grade:P2}, speed={lap.Speed}, allowed={launch}");
+    }
+}
+CheckLaunch(50, CarClass.Truck, RunPlan.Push, false);
+CheckLaunch(50, CarClass.GT, RunPlan.Push, true);
+CheckLaunch(44, CarClass.Truck, RunPlan.LongRun, false);
+CheckLaunch(44, CarClass.Truck, RunPlan.Push, true);
+CheckLaunch(44, CarClass.Truck, RunPlan.Qualifying, true);
+CheckLaunch(125, CarClass.Formula, RunPlan.Qualifying, false);
+CheckLaunch(-50, CarClass.Truck, RunPlan.LongRun, true);
+Check(!Vehicle.CanLaunch(new Layout(), CarClass.GT, RunPlan.Push), "No pit box");
+Console.WriteLine("Pit launch checks matched manual and automatic starts across grades and fuel loads.");
 
 var example = Examples.All()[0];
 var course = Geometry.Build(example);

@@ -19,6 +19,36 @@ internal readonly record struct Vehicle(float Mass, float FuelMass, float Wheelb
         _ => new(1320, 85, 2.8f, .98f, 455000, 11100, 80, 14.8f, 4, 6, 1, 1.08f)
     };
 
+    internal const float Gravity = 9.80665f;
+    internal static float TyreFactor(float temperature, float wear) =>
+        Math.Clamp(1 - .0032f * Math.Abs(temperature - 89) - .19f * wear, .58f, 1f);
+
+    /// <summary>Can full throttle overcome gravity at the pit box on fresh tyres?</summary>
+    public static bool CanLaunch(Layout layout, CarClass type, RunPlan plan)
+    {
+        var pit = layout.Pit;
+        if (pit.Length < 2 || pit[^1].Distance <= 0) return false;
+        float distance = pit[^1].Distance * .5f;
+        int i = SurfaceMap.Interval(pit, distance);
+        float fraction = (distance - pit[i].Distance) / Math.Max(.0001f, pit[i+1].Distance - pit[i].Distance);
+        float grade = pit[i].Grade + fraction * (pit[i+1].Grade - pit[i].Grade);
+        if (grade <= 0) return true;
+
+        // Match ResetCar's fuel and tyre temperature. At rest there is no
+        // aerodynamic or rolling drag, and steering uses no lateral grip.
+        float fuel = plan switch
+        {
+            RunPlan.LongRun => 1,
+            RunPlan.Push => .56f,
+            _ => Math.Clamp(.22f + layout.Length * .000013f, .31f, .55f)
+        };
+        var car = For(type);
+        float cosine = 1 / MathF.Sqrt(1 + grade * grade);
+        float drive = Math.Min(car.DriveForce, car.Power) / (car.Mass + car.FuelMass * fuel);
+        float grip = car.Grip * cosine * TyreFactor(52, 0) * ContactPatch(Surface.Pit).grip;
+        return Math.Min(drive, grip) > Gravity * grade * cosine;
+    }
+
     // Tuned game thresholds in equivalent m/s. The nose absorbs part of a head-on
     // blow, whereas oblique hits load an exposed wheel and its suspension more directly.
     public (int damage, WheelDamage wheel, WheelDamage secondary, bool severe) Impact(float normalSpeed, float side)
@@ -55,9 +85,9 @@ internal readonly record struct Vehicle(float Mass, float FuelMass, float Wheelb
 public sealed partial class HotLap
 {
     private float _velocity, _reverseHold;
-    private float TyreGrip => Math.Clamp(1 - .0032f * Math.Abs(TyreTemp - 89) - .19f * Wear, .58f, 1f)
+    private float TyreGrip => Vehicle.TyreFactor(TyreTemp, Wear)
         * (1-.025f*Damage) * (HasLostWheel ? .8f : HasTornTyre ? .72f : 1f);
-    private const float Gravity = 9.80665f;
+    private const float Gravity = Vehicle.Gravity;
 
     // Grade is measured along the track. Steering across the slope reduces
     // its longitudinal component, and driving the other way reverses its sign.

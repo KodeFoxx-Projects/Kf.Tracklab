@@ -323,6 +323,12 @@ public partial class Studio
             ShowCar(CarClass.Formula);
             StartSession();
             Check(race.AutoDrive && race.Phase=="PIT BOX","automatic pit launch");
+            Check(sound.SpeechPlaying,"opening radio playing");
+            var caption=transmission;
+            PauseRace(true); PauseRace(false);
+            Check(sound.SpeechPlaying && transmission==caption,"paused call can resume");
+            SoundToggle(); SoundToggle();
+            Check(!muted && !sound.SpeechPlaying && transmission==caption,"mute dismisses stale voice only");
             TickSession(.1); RaceInput(new InputEventKey{Keycode=Key.Space});
             Check(!race.AutoDrive,"brake takeover");
             SwitchDriver(); for (int i=0;i<60;i++) TickSession(.1);
@@ -466,6 +472,16 @@ public partial class Studio
             Check(!track.AutoKerbs,"toggle kerbs");
             SetKerb(2,KerbMode.Both);
             Check(layout.Road.Any(s => s.LeftKerb && s.RightKerb),"manual kerbs");
+            Switch(new Circuit {Closed=true,Points=[
+                new Knot(0,0,20),new Knot(140,0,20,Elevation:50),
+                new Knot(140,75,20,Elevation:50),new Knot(0,75,20)]});
+            PrepareRace(); ShowCar(CarClass.Truck); await Frame();
+            var startButton=Hit(origin+new Vector2(854,635));
+            if(OS.GetCmdlineUserArgs().Contains("--gallery")) await Capture("Pitch-check");
+            Check(dialog==Dialog.Setup && startButton is { Click:null } && !Vehicle.CanLaunch(layout,CarClass.Truck,program),"impossible pit launch is explained");
+            ShowCar(CarClass.Formula); await Frame();
+            Check(Hit(origin+new Vector2(854,635))?.Click!=null,"switching to a viable class restores launch");
+            Open(Dialog.None);
             Switch(new Circuit());
             await Frame();
             foreach (var p in new Vector2[]{new(250,220),new(720,235),new(730,525),new(275,533),new(250,220)}) Click(p);

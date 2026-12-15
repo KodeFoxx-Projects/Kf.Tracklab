@@ -214,8 +214,10 @@ public partial class Studio
         Line(col,y+332,r,y+332,Divider);
         LiveryEditor(col,y+341,width);
         Line(x,y+583,r,y+583,Divider);
-        Label("Pit exit    /    Out lap    /    Warm-up    /    "+PlanNames[(int)program],x,y+619,16,Text,bold);
+        bool canLaunch=Vehicle.CanLaunch(layout,carClass,program);
+        if(canLaunch) Label("Pit exit    /    Out lap    /    Warm-up    /    "+PlanNames[(int)program],x,y+619,16,Text,bold);
+        else Label("Too steep for this car. Flatten the pit straight or choose another vehicle.",x,y+619,16,Warning,bold);
         Label("Arrows to drive     ·     Down or Space to brake     ·     Tab for AI     ·     C camera     ·     V filter     ·     H HUD",x,y+652,14,Dim);
-        Button(new Rect2(r-211,y+610,211,52),"Start hotlap",StartSession,"play",true);
+        Button(new Rect2(r-211,y+610,211,52),"Start hotlap",canLaunch?StartSession:null,"play",canLaunch);
     }
 }

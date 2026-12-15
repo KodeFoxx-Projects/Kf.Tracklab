@@ -162,6 +162,15 @@ public partial class TrackAudio : Node
         }
     }
 
+    public void CancelOneShots()
+    {
+        StopVoice();
+        impact.Stop();
+        shift.Stop();
+        bark.Stop();
+        kerb.Stop();
+    }
+
     public void Silence(bool pause)
     {
         if(pause) ResetBroadcastSound();

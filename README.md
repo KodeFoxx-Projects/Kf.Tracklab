@@ -171,6 +171,8 @@ Choose **Open designer** or press **Enter** on the start screen. Try the editabl
 
 The editor fits 300, 200 and 100 m boards on the approach to a corner where there is room. Zoom in or enable the guide with **B** to read the labels. Short straights can have fewer boards. The lights mark the starting gantry. Broken boards return at the next session.
 
+**If the car can’t climb away from the pit box**, flatten the pit straight in the elevation editor or change the class or fuel plan in Hotlap. The garage checks the initial climb with the selected fuel load. You can still build steep sections elsewhere.
+
 **If Hotlap won't start**, close the loop, resolve road or pit overlaps and leave at least 72 m of usable straight between bends. Shorten neighbouring radii or move the pit lane to another straight. Overlap checks use the plan view, so raising a crossing will not produce a working bridge.
 
 | In the designer | Action |
@@ -224,7 +226,7 @@ The editor autosaves a single working copy. **Save** creates a separate named de
 | --- | --- |
 | `session.json` | Autosaved working copy |
 | `circuits/*.json` | Named circuits. Keep hashed filenames intact when copying between machines |
-| `*.json.bak` | Previous circuit or session on overwrite. The loader tries this if the current file is unreadable |
+| `*.json.bak` | Previous circuit or session on overwrite. If a working copy is missing or unreadable, the loader checks this backup. A removed named project stays out of the library |
 | `timing/*.json` | Best lap, best sectors and learned pace adjustments by car class and layout |
 | `garage.json` | Selected model and pattern per class plus custom colours for all 54 combinations |
 | `preferences.cfg` | Theme, vehicle class, driver, camera filter and mute setting |
