@@ -34,8 +34,13 @@ try {
 } finally { $zip.Dispose() }
 
 $env:GODOT = $editor.FullName
-& ./tools/preview.ps1 --headless -- --smoke
-if ($LASTEXITCODE) { throw 'The Windows editor smoke test failed.' }
+# PowerShell consumes an unquoted -- when invoking another script. Godot
+# needs the separator to pass --smoke through to OS.GetCmdlineUserArgs().
+$editorLog = Join-Path $root 'editor-smoke.log'
+& ./tools/preview.ps1 --headless --log-file $editorLog --quit-after 600 '--' '--smoke'
+if ($LASTEXITCODE -or !(Select-String -Quiet -Path $editorLog -SimpleMatch 'TrackLab editor smoke test passed')) {
+    throw 'The Windows editor smoke test failed.'
+}
 
 # Test the exported runtime independently of the editor and its .godot directory.
 $folder = Join-Path $root 'TrackLab Beta'
@@ -45,12 +50,14 @@ $game = Join-Path $folder 'TrackLab.exe'
 if ($LASTEXITCODE -or !(Test-Path "$folder/TrackLab.pck") -or !(Test-Path "$folder/data_*_x86_64/coreclr.dll")) {
     throw 'The Windows export failed or is missing its pack or .NET runtime.'
 }
-$process = Start-Process -FilePath $game -WorkingDirectory $folder -PassThru -ArgumentList '--headless --log-file smoke.log -- --smoke'
+$gameLog = Join-Path $folder 'smoke.log'
+$gameArgs = '--headless --log-file "{0}" -- --smoke' -f $gameLog
+$process = Start-Process -FilePath $game -WorkingDirectory $folder -PassThru -ArgumentList $gameArgs
 if (!$process.WaitForExit(90000)) {
     $process.Kill()
     throw 'Timed out waiting for the exported game.'
 }
-$log = Get-Content -Raw (Join-Path $folder 'smoke.log')
+$log = Get-Content -Raw $gameLog
 Write-Host $log
 if ($process.ExitCode -ne 0 -or $log -notmatch 'TrackLab editor smoke test passed') {
     throw 'The exported Windows game failed its smoke test.'
