@@ -68,9 +68,37 @@ function keep(list, item, max) {
     if (list.length > max) list.shift();
 }
 
+// ObserveTyres writes the four TyreGains channels in this order.
+const channels = ['kerb', 'grass', 'gravel', 'scrub'];
+function reading(value, max = Infinity) {
+    if (!/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(value)) return;
+    const number = Number(value);
+    if (Number.isFinite(number) && number <= max) return number;
+}
+
+function tyrePeaks(peaks, event) {
+    const fields = new Map(event.message.split(/\s+/).map(item => item.split('=')));
+    const gains = fields.get('mix')?.split('/') ?? [];
+    const muted = fields.get('muted')?.toLowerCase();
+    const speed = reading(fields.get('km/h')), distance = reading(fields.get('m'));
+    const lap = reading(fields.get('lap')), driver = fields.get('driver');
+    const details = [Number.isSafeInteger(lap) ? 'Lap ' + lap : '', ['AI', 'manual'].includes(driver) ? driver : '',
+        distance === undefined ? '' : distance + ' m', speed === undefined ? '' : speed + ' km/h',
+        muted === 'true' ? 'muted' : muted === 'false' ? 'unmuted' : ''].filter(Boolean);
+    for (const [i, channel] of channels.entries()) {
+        const input = reading(fields.get(channel), 1);
+        if (input === undefined || input === 0 || input < (peaks.get(channel)?.input ?? 0)) continue;
+        // Pair each peak with its own mix setting. A later release tail is a different observation.
+        const gain = gains.length === channels.length ? reading(gains[i], 1) : undefined;
+        peaks.set(channel, { input, gain, ms: event.ms, details });
+    }
+}
+
 async function report(file) {
     const counts = Object.create(null);
     const stints = [], markers = [], recent = [];
+    const sectors = [], heat = [], peaks = new Map();
+    let hottest;
     const issues = new Map([['error', []], ['warning', []], ['stall', []]]);
     let first, startup, last, design, sample, action, skipped = 0, brokenTail = false;
     let slowest = Infinity, longest = 0;
@@ -92,6 +120,14 @@ async function report(file) {
             keep(kind === 'lap' ? stints.at(-1).laps : stints.at(-1).events, e, 3);
         }
         if (kind === 'marker') keep(markers, e, 5);
+        if (kind === 'sector') keep(sectors, e, 3);
+        if (kind === 'heat') keep(heat, e, 3);
+        if (kind === 'tyres') tyrePeaks(peaks, e);
+        if (['sample', 'driver', 'heat', 'tyres'].includes(kind)) {
+            const temperature = reading(e.message.match(/(?:^|\s)tyreC=(\S+)/)?.[1]);
+            if (temperature !== undefined && (!hottest || temperature > hottest.temperature))
+                hottest = { temperature, ms: e.ms, kind };
+        }
 
         // Keep separate limits so a burst of repeated warnings never hides a crash.
         const list = issues.get(kind);
@@ -133,6 +169,20 @@ async function report(file) {
     if (design) output.push('Latest design', row(design));
     if (stints.length) output.push('Recent stints', ...stints.flatMap(s =>
         [s.start, ...s.laps, ...s.events].filter(Boolean).sort(byTime).map(row)));
+    if (sectors.length) output.push('Recent sector crossings  ·  ' + count('sector', 'split'), ...sectors.map(row));
+    if (hottest) output.push('Highest logged tyre temperature  ' + hottest.temperature + ' °C  ·  ' +
+        time(hottest.ms) + '  ·  ' + hottest.kind);
+    if (heat.length) output.push('Recent tyre heat events  ·  ' + count('heat', 'event'), ...heat.map(row));
+    if (peaks.size) {
+        output.push('Peak tyre inputs and simultaneous normalized mix gains (0–1)');
+        for (const channel of channels) {
+            const peak = peaks.get(channel);
+            if (!peak) continue;
+            output.push([time(peak.ms).padStart(10) + '  ' + channel.padEnd(7) + peak.input.toFixed(2),
+                'gain ' + (peak.gain?.toFixed(2) ?? 'unavailable'), ...peak.details].join('  ·  '));
+        }
+    } else if (counts.tyres) output.push('Tyre readings  No positive contact or scrub values recorded.');
+    else output.push('Tyre readings  No tyre events recorded. Older builds may omit these readings.');
     if (markers.length) output.push('Recent F8 markers', ...markers.map(row));
     const context = new Map();
     for (const item of [...issues.values()].flat()) {

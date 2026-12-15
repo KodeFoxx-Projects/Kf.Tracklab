@@ -105,7 +105,11 @@ public sealed partial class HotLap
         Forward = V.Normalize(forward);
         float load = Math.Min(1, demand);
         float heating = Speed * (.014f + load * .058f + Slip * .1f);
-        TyreTemp += (heating - (TyreTemp - 26f) * (.009f + Speed * .00035f)) * dt;
+        // Prolonged keyboard lock-ups used to feed heat back into ever lower grip.
+        // Leave the normal operating range alone and increase heat loss during a slide.
+        float excess = Math.Max(0, TyreTemp - 125);
+        float cooling = (TyreTemp - 26f) * (.009f + Speed * .00035f) + excess * (.05f + .001f * Speed);
+        TyreTemp += (heating - cooling) * dt;
         Wear = Math.Min(1, Wear + dt * Speed * (.000003f + .000009f * load * load + Slip * .00002f));
         Fuel = Math.Max(0, Fuel - dt * (.000012f + Speed * (.0000016f + .0000032f * Throttle)));
 

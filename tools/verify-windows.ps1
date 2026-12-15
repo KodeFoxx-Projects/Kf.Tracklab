@@ -51,7 +51,7 @@ if ($LASTEXITCODE -or !(Test-Path "$folder/TrackLab.pck") -or !(Test-Path "$fold
     throw 'The Windows export failed or is missing its pack or .NET runtime.'
 }
 $gameLog = Join-Path $folder 'smoke.log'
-$gameArgs = '--headless --log-file "{0}" -- --smoke' -f $gameLog
+$gameArgs = '--headless --log-file "{0}" -- --smoke --tyre-probe' -f $gameLog
 $process = Start-Process -FilePath $game -WorkingDirectory $folder -PassThru -ArgumentList $gameArgs
 if (!$process.WaitForExit(90000)) {
     $process.Kill()

@@ -39,7 +39,7 @@ public partial class Studio
 
     void Tower(float x,float y)
     {
-        const float width=221;
+        float width=Math.Min(257,Size.X*.5f-246);
         float r=x+width-14;
         Glass(x,y,width,36,.88f,.66f,0);
         Icon("mark",new(x+19,y+18),Accent,25);
@@ -68,27 +68,49 @@ public partial class Studio
         Row(y+40,"Session best",race.BestLap,White);
         Row(y+65,"Car record",times.Best[0],Violet);
         y+=82;
-        Glass(x,y,width,116,.71f,.54f);
-        Label("SECTOR",x+13,y+15,10,Soft,bold);
-        Label("LAST",x+129,y+15,10,Soft,bold,1);
-        Label("BEST",r,y+15,10,Soft,bold,1);
+        int shown=race.Sector-1;
+        bool ticking=race.SectorStatus!=SplitStatus.Empty;
+        var tint=SectorColours[shown];
+        Glass(x,y,width,37,.9f,.79f,0);
+        if(ticking)
+        {
+            float start=shown==0?0:guide!.Sectors[shown-1];
+            float stop=shown==2?layout.Length:guide!.Sectors[shown];
+            float pct=Math.Clamp((race.Progress-start)/Math.Max(stop-start,1),0,1);
+            Box(new(x,y+34,width*pct,3),tint);
+            string state=race.SectorStatus switch { SplitStatus.Partial=>"PARTIAL", SplitStatus.Invalid=>"UNTIMED", _=>"LIVE" };
+            Dot(new(x+14,y+17),3.5f,tint);
+            Label($"S{shown+1}   {state}",x+24,y+17,13,tint,bold);
+            Label(TimeLabel(race.SectorTime),r,y+16,24,White,display,1);
+        }
+        else Label(race.Phase=="SERVICE"?"TYRE SERVICE":"TIMING FROM PIT EXIT",x+13,y+17,12,Soft,bold);
+        y+=39;
+        Glass(x,y,width,126,.86f,.69f);
+        float splitX=r-80;
+        Label("SECTOR",x+13,y+14,11,Soft,bold);
+        Label("LATEST",splitX,y+14,11,Soft,bold,1);
+        Label("BEST",r,y+14,11,Soft,bold,1);
         for(int i=0;i<3;i++)
         {
-            float by=y+40+27*i;
-            bool now=race.Sector==i+1;
-            if(now)
-            {
-                Box(new(x,by-12,width,24),new Color(White,.09f));
-                Box(new(x,by-12,3,24),Accent);
-            }
-            Label("S"+(i+1),x+13,by,13,White,bold);
-            float last=race.LastSectors[i], best=times.Best[i+1];
-            Label(last>0?Number(last,"0.000"):"–",x+129,by,13,White,bold,1);
-            Label(best>0?Number(best,"0.000"):"–",r,by,13,best>0?Violet:Soft,bold,1);
+            float by=y+40+31*i;
+            if(ticking && i==shown) Box(new(x,by-14,width,28),new Color(SectorColours[i],.14f));
+            var status=race.LatestStatus[i];
+            Box(new(x+11,by-10,32,20),SectorColours[i],3);
+            Label("S"+(i+1),x+27,by,13,Shade,bold,.5f);
+            string tag=status switch {
+                SplitStatus.Partial=>"PIT", SplitStatus.Practice=>"PRAC",
+                SplitStatus.Provisional=>"LAP", SplitStatus.Invalid=>"INV", _=>"" };
+            var ink=status==SplitStatus.Invalid?CoastColor:White;
+            Label(tag,x+49,by,10,status==SplitStatus.Invalid?CoastColor:Soft,bold);
+            float last=race.LatestSectors[i], best=times.Best[i+1];
+            Label(last>0?Number(last,"0.000"):"–",splitX,by,15,ink,bold,1);
+            Label(best>0?Number(best,"0.000"):"–",r,by,15,best>0?Violet:Soft,bold,1);
         }
+        Register(new(x,y-39,width,165),null,"PIT  partial   ·   PRAC  practice   ·   LAP  provisional   ·   INV  invalid");
     }
 
-    Vector2[] outline=Array.Empty<Vector2>();
+    static readonly Color[] SectorColours = [new("58d8ff"),new("ffbc50"),new("d996ff")];
+    readonly Vector2[][] sectorPaths = new Vector2[3][];
     V raceMapOrigin;
     float raceMapScale;
     Vector2 MapPoint(V p) => Screen(p-raceMapOrigin)*raceMapScale;
@@ -96,29 +118,37 @@ public partial class Studio
     {
         var (lo,hi)=Bounds(layout);
         raceMapOrigin=(hi+lo)/2;
-        raceMapScale=Math.Min(173/Math.Max(hi.X-lo.X,1),118/Math.Max(hi.Y-lo.Y,1));
-        int count=Math.Min(540,layout.Road.Length);
-        outline=new Vector2[count];
-        for(int i=0;i<count;i++) outline[i]=MapPoint(layout.Road[(int)((long)i*(layout.Road.Length-1)/(count-1))].Position);
+        raceMapScale=Math.Min(181/Math.Max(hi.X-lo.X,1),123/Math.Max(hi.Y-lo.Y,1));
+        for (int i=0;i<3;i++)
+        {
+            float start=i==0?0:guide!.Sectors[i-1];
+            float end=i==2?layout.Length:guide!.Sectors[i];
+            int count=Math.Clamp((int)Math.Ceiling((end-start)/4),24,270);
+            var positions=sectorPaths[i]=new Vector2[count+1];
+            for(int j=0;j<=count;j++)
+                positions[j]=MapPoint(OnLap(layout.StartDistance+Mathf.Lerp(start,end,(float)j/count)));
+        }
     }
+
     void Locator()
     {
-        bool map=angle!=Chase.Circuit;
-        if(map)
+        // Both orthogonal maps use the same gate-anchored cached geometry.
+        bool small=angle!=Chase.Circuit;
+        float scale=small?1:Size.Y/camera.Size/raceMapScale;
+        var origin=small?new Vector2(Size.X-128,150):camera.UnprojectPosition(World(raceMapOrigin));
+        DrawSetTransform(origin,0,Vector2.One*scale);
+        foreach (var line in sectorPaths) DrawPolyline(line,new Color(Shade,.72f),(small?7:5.7f)/scale,true);
+        for (int i=0;i<3;i++)
+            DrawPolyline(sectorPaths[i],SectorColours[i],(small?3.5f:3f)/scale,true);
+        DrawSetTransform(Vector2.Zero);
+        for(int i=0;i<3;i++)
         {
-            DrawSetTransform(new Vector2(Size.X-128,150));
-            DrawPolyline(outline,new Color(Shade,.69f),6.2f,true);
-            DrawPolyline(outline,new Color(White,.94f),2.6f,true);
-            for(int i=0;i<3;i++)
-            {
-                var pos=MapPoint(OnLap(layout.StartDistance+(i==0?0:guide!.Sectors[i-1])));
-                Dot(pos,4.3f,Shade); Dot(pos,2.7f,i==0?White:CoastColor);
-            }
+            var pos=origin+sectorPaths[i][0]*scale;
+            Dot(pos,4.7f,Shade); Dot(pos,2.7f,White);
         }
-        var p=map?MapPoint(race.Position):camera.UnprojectPosition(model.Position);
-        Dot(p,9,new Color(Shade,.64f));
+        var p=origin+MapPoint(race.Position)*scale;
+        Dot(p,9,new Color(Shade,.78f));
         Dot(p,7.3f,White); Dot(p,5.4f,Accent);
-        if(map) DrawSetTransform(Vector2.Zero);
     }
     void Dash(float cx,float y)
     {
@@ -165,10 +195,15 @@ public partial class Studio
         Label(race.AutoDrive?"AI DRIVER":"MANUAL",left+13,y+15,12,White,bold);
         Label(race.DriverStatus,left+204,y+15,11,White,bold,1);
         Line(left+12,y+30,left+204,y+30,GlassEdge);
-        Label(race.AutoDrive?"Track learned":"Grip surface",left+13,y+46,13,Soft);
-        Label(race.AutoDrive?Number(race.Learned*100,"0")+"%":surface,left+204,y+46,13,White,bold,1);
-        Label(race.AutoDrive?"Target":"Run plan",left+13,y+69,13,Soft);
+        Label(race.AutoDrive?"Learned pace":"Grip surface",left+13,y+46,13,Soft);
+        Label(race.AutoDrive?Number(race.LearnedPace*100,"+0.0;-0.0;0.0")+"%":surface,left+204,y+46,13,White,bold,1);
+        Label(race.AutoDrive?"Planned speed":"Run plan",left+13,y+69,13,Soft);
         Label(race.AutoDrive?Number(race.TargetSpeed*3.6f,"0")+" km/h":PlanNames[(int)program],left+204,y+69,13,White,bold,1);
+        if (race.AutoDrive)
+        {
+            Register(new(left,y+31,218,26),null,"Average speed adjustment from earlier laps. Slip and line errors reduce it.");
+            Register(new(left,y+57,218,28),null,"Speed the AI aims for here, including braking for the next turn.");
+        }
         Glass(right-208,y,208,87,.47f,.77f);
         Label(CurrentModel.ToUpperInvariant(),right-195,y+14,16,White,display);
         Label(surface.ToUpperInvariant(),right-14,y+15,11,White,bold,1);

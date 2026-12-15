@@ -75,12 +75,13 @@ public partial class Studio
             V r1=SurfaceMap.Right(a.Tangent)*.54f, r2=SurfaceMap.Right(b.Tangent)*.54f;
             Quad(p[i]-r1,p[i]+r1,p[i+1]+r2,p[i+1]-r2,tint,a.Height,b.Height);
         }
-        foreach(float d in guide.Sectors)
+        for(int i=0;i<guide.Sectors.Length;i++)
         {
+            float d=guide.Sectors[i];
             var a=OnLap(layout.StartDistance+d);
             var b=OnLap(layout.StartDistance+d+1);
             V r=SurfaceMap.Right(b-a)*(track.Width*.5f+1);
-            Quad(a-r,a+r,b+r,b-r,new Color("6dcfff"),Geometry.HeightAt(layout,layout.StartDistance+d),
+            Quad(a-r,a+r,b+r,b-r,SectorColours[i+1],Geometry.HeightAt(layout,layout.StartDistance+d),
                 Geometry.HeightAt(layout,layout.StartDistance+d+1));
         }
         trace.SurfaceEnd();
@@ -97,15 +98,16 @@ public partial class Studio
             Vector2 p=a+dir.Orthogonal()*39;
             DrawLine(a,p,Ink,1.8f,true);
             Rect2 sign=new(p-new Vector2(18,12),new(36,24));
-            Box(sign,Ink,6); Center("S"+(i+2),sign,12,Text,bold);
+            Box(sign,SectorColours[i+1],6); Center("S"+(i+2),sign,12,Shade,bold);
         }
-        Label("S1",Project(OnLap(layout.StartDistance)).X,Project(OnLap(layout.StartDistance)).Y-32,12,Text,bold,.5f);
+        var first=new Rect2(Project(OnLap(layout.StartDistance))-new Vector2(18,44),new(36,24));
+        Box(first,SectorColours[0],6); Center("S1",first,12,Shade,bold);
     }
 
-    void LeaveMarks()
+    void LeaveMarks() => LeaveMarks(race.Tyres);
+    void LeaveMarks(TyreContact contact)
     {
-        if (race.Speed<3 || race.Surface is Surface.Grass or Surface.Gravel or Surface.Pit ||
-            (race.Slip<.25f && race.Brake<.52f && !(Math.Abs(race.Steering)>.25f && race.Speed>18)))
+        if (contact.Scrub<.24f || race.Surface is Surface.Grass or Surface.Gravel or Surface.Pit)
         { stamping=false; return; }
         var dir=race.Forward;
         V right=SurfaceMap.Right(dir)*(carClass==CarClass.Truck?1f:.82f);

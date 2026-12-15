@@ -2,7 +2,16 @@
 
 ## Beta 0.1 · 15 December 2026
 
-Build `0.1-20261215.190654` on [release/0.1](https://github.com/KodeFoxx-Projects/Kf.Tracklab/tree/release/0.1).
+Build `0.1-20261215.192929` on [release/0.1](https://github.com/KodeFoxx-Projects/Kf.Tracklab/tree/release/0.1).
+
+### Changes since build `0.1-20261215.190654`
+
+- See the current sector clock from pit exit. Each split appears as you cross the gate. The map and tower use cyan, amber and purple for S1, S2 and S3. Only valid flying laps set records.
+- Hear a single tyre hit a kerb, gravel bounce under the car and rubber scrub under load. Short contacts survive fast-forward. Very hot tyres cool more quickly.
+- Watch the AI take a tighter line on push and qualifying laps. Hover over **Learned pace** and **Planned speed** to see how to read them.
+- Press **V** for the updated TV presets. The ’80s picture has tape tracking at the edges, colour trails and drifting scanlines. The dashboard stays sharp.
+- See a GT switch liveries in the 11.5-second opening film, with a new bassline and percussion.
+- Review sector crossings, tyre heat, wheel contacts and sound levels requested by the game in the local playtest report.
 
 ### Changes since build `0.1-20261215.190020`
 

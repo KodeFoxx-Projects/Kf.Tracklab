@@ -3,6 +3,9 @@ using V = System.Numerics.Vector2;
 
 namespace TrackLab;
 
+/// <summary>Partial begins at pit exit. Provisional becomes Valid only at a clean flying-lap finish.</summary>
+public enum SplitStatus { Empty, Partial, Practice, Provisional, Valid, Invalid }
+
 /// <summary>One fixed-step track session. Distances use metres and all clocks use seconds.</summary>
 public sealed partial class HotLap
 {
@@ -17,6 +20,7 @@ public sealed partial class HotLap
     private readonly float[] _splits = new float[3];
     private Contact _road, _pit;
     private State _state;
+    private int _partialSector;
     private float _wait, _sectorStart;
     private double _clock;
     private bool HasPit => _layout.Pit.Length > 1;
@@ -40,8 +44,21 @@ public sealed partial class HotLap
     public bool LastCrossingTimed { get; private set; }
     public float LastLap { get; private set; }
     public float BestLap { get; private set; }
+    // Last and best remain the official flying-lap results, including across pit stops.
     public float[] LastSectors { get; } = new float[3];
     public float[] BestSectors { get; } = new float[3];
+    /// <summary>Elapsed seconds in the current sector, excluding time on the pit lane.</summary>
+    public float SectorTime => _state == State.Running ? Math.Max(0, LapTime - _sectorStart) : 0;
+    public SplitStatus SectorStatus =>
+        _state != State.Running ? SplitStatus.Empty :
+        !LapValid || PitRequested ? SplitStatus.Invalid :
+        Lap == 0 && Sector == _partialSector ? SplitStatus.Partial :
+        Lap < 2 ? SplitStatus.Practice : SplitStatus.Provisional;
+    /// <summary>Latest individual gate times this stint. Check LatestStatus before comparing them.</summary>
+    public float[] LatestSectors { get; } = new float[3];
+    public SplitStatus[] LatestStatus { get; } = new SplitStatus[3];
+    /// <summary>Completed sector crossings this session. Reset and service do not count as crossings.</summary>
+    public int SplitCount { get; private set; }
     public int Lap { get; private set; }
     public int Sector { get; private set; }
     public bool LapValid { get; private set; }
@@ -88,7 +105,27 @@ public sealed partial class HotLap
 
     public void RequestPit()
     {
-        if (HasPit && _state is State.Running or State.Departing) PitRequested = true;
+        if (HasPit && _state is State.Running or State.Departing)
+        {
+            PitRequested = true;
+            InvalidateSplits();
+        }
+    }
+
+    private void InvalidateSplits()
+    {
+        // The rows beyond the active sector still refer to the preceding lap.
+        for (int i = 0; i < Sector - 1; ++i)
+            if (LatestStatus[i] != SplitStatus.Empty) LatestStatus[i] = SplitStatus.Invalid;
+    }
+
+    private void ClearSplits()
+    {
+        _partialSector = 0;
+        _clock = _sectorStart = 0;
+        Array.Clear(_splits);
+        Array.Clear(LatestSectors);
+        Array.Clear(LatestStatus);
     }
 
     // Reset this stint only. The session's best lap and driver memory survive a stop.
@@ -109,7 +146,7 @@ public sealed partial class HotLap
         Lap = 0;
         Sector = 1;
         LapValid = true;
-        _clock = _sectorStart = 0;
+        ClearSplits();
         TyreTemp = 52;
         Wear = 0;
         Fuel = _plan switch
@@ -168,7 +205,13 @@ public sealed partial class HotLap
         if (_state == State.Departing)
         {
             if (_pit.Distance > pitLength - 1.5f || Math.Abs(_pit.Offset) > 8)
+            {
                 _state = State.Running;
+                // Long pit lanes can bypass a gate. Start a partial clock at the merge
+                // and leave any skipped sectors empty until the next complete lap.
+                Sector = Progress < _line.Sectors[0] ? 1 : Progress < _line.Sectors[1] ? 2 : 3;
+                _partialSector = Sector;
+            }
             return;
         }
         if (_state == State.Running)
@@ -178,6 +221,7 @@ public sealed partial class HotLap
             if (!approaching && !(Surface == Surface.Pit && _pit.Distance < _boxDistance + 4)) return;
             _state = State.Arriving;
             PitRequested = true;
+            InvalidateSplits();
         }
         if (_state != State.Arriving) return;
         if (Math.Abs(_pit.Offset) > 8 || _pit.Distance > _boxDistance + 7)
@@ -189,6 +233,7 @@ public sealed partial class HotLap
         if (Math.Abs(_pit.Distance - _boxDistance) > (AutoDrive ? .8f : 5f) ||
             Math.Abs(_pit.Offset) > 2.5f || Speed > (AutoDrive ? 2 : 1)) return;
         _state = State.Service;
+        ClearSplits();
         _wait = 4;
         Position = _boxPosition;
         Forward = _boxHeading;
@@ -206,13 +251,17 @@ public sealed partial class HotLap
         float step = Progress - previous;
         if (step < -_layout.Length / 2) step += _layout.Length;
         if (step > _layout.Length / 2) step -= _layout.Length;
-        if (step <= 0) return;
         if (step > Math.Max(5, Speed * dt * 3)) LapValid = false;
+        if (!LapValid) InvalidateSplits();
+        if (step <= 0) return;
         float gate = Sector < 3 ? _line.Sectors[Sector - 1] : _layout.Length;
         if (previous >= gate || previous + step < gate) return;
         float residual = dt * Math.Clamp((previous + step - gate) / step, 0, 1);
         float elapsed = LapTime - residual;
         _splits[Sector - 1] = elapsed - _sectorStart;
+        LatestSectors[Sector - 1] = _splits[Sector - 1];
+        LatestStatus[Sector - 1] = SectorStatus;
+        ++SplitCount;
         _sectorStart = elapsed;
         if (Sector < 3) { ++Sector; return; }
         LastCrossingTimed = Lap >= 2 && LapValid && !PitRequested;
@@ -222,6 +271,7 @@ public sealed partial class HotLap
             if (BestLap == 0 || elapsed < BestLap) BestLap = elapsed;
             for (int i = 0; i < 3; ++i)
             {
+                LatestStatus[i] = SplitStatus.Valid;
                 LastSectors[i] = _splits[i];
                 if (BestSectors[i] == 0 || _splits[i] < BestSectors[i]) BestSectors[i] = _splits[i];
             }

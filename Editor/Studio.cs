@@ -56,7 +56,7 @@ public partial class Studio : Control
         isolated = args.Contains("--smoke") || args.Contains("--gallery");
         recordRace=args.Contains("--record-broadcast");
         bool record=args.Contains("--record-intro") || recordRace;
-        if(record) captureLeft=recordRace?15.96f:10.35f;
+        if(record) captureLeft=recordRace?15.96f:Sting+1.05f;
         string path = isolated || record ? System.IO.Path.Combine(System.IO.Path.GetTempPath(), "TrackLab-test-" + Guid.NewGuid().ToString("N"))
             : ProjectSettings.GlobalizePath("user://");
         StartLog(path);

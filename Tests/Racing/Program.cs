@@ -131,7 +131,11 @@ for (int i = 0; i < 120 * 850 && stint.Lap < 8; ++i)
     Check(stint.LapValid, "No invalid laps in a full stint");
 }
 Check(first > 0 && stint.Lap == 8 && stint.BestLap < first && stint.Learned > .99f, "Driver learns across laps");
+SectorChecks.Run();
 Console.WriteLine($"Manual inputs, recovery, surfaces and stint passed. First lap {first:F2}s, best {stint.BestLap:F2}s.");
+
+DriverChecks.Run();
+TyreChecks.Run();
 
 static void Check(bool success, string scenario)
 {

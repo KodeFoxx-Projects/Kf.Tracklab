@@ -12,7 +12,12 @@ public sealed partial class HotLap
     }
 
     private readonly Section[] _memory;
+    private V[]? _attackLine;
+    private float[]? _attackSpeeds;
+    private bool Attacking => Lap >= 2 && _plan != RunPlan.LongRun;
     public float Learned { get; private set; }
+    /// <summary>Mean signed correction across the lap, as a fraction of reference speed.</summary>
+    public float LearnedPace { get; private set; }
     public float TargetSpeed { get; private set; }
 
     public string DriverStatus => _state switch
@@ -42,14 +47,16 @@ public sealed partial class HotLap
     public void LoadLearning(float[] values)
     {
         if (values.Length != _memory.Length * 2 || Array.Exists(values, v => !float.IsFinite(v))) return;
-        float confidence = 0;
+        float confidence = 0, correction = 0;
         for (int i = 0; i < _memory.Length; ++i)
         {
             _memory[i].Adjustment = Math.Clamp(values[i * 2], -.18f, .09f);
             _memory[i].Confidence = Math.Clamp(values[i * 2 + 1], 0, 1);
             confidence += _memory[i].Confidence;
+            correction += _memory[i].Adjustment;
         }
         Learned = confidence / _memory.Length;
+        LearnedPace = correction / _memory.Length;
     }
 
     private int Cell(float distance) => Math.Min(_memory.Length - 1, (int)(distance * _memory.Length / _layout.Length));
@@ -57,7 +64,8 @@ public sealed partial class HotLap
     private void Observe()
     {
         ref var section = ref _memory[Cell(_road.Distance)];
-        var point = V.Lerp(_line.Positions[_road.Index], _line.Positions[_road.Index + 1], _road.Fraction);
+        V[] line = Attacking && _attackLine != null ? _attackLine : _line.Positions;
+        var point = V.Lerp(line[_road.Index], line[_road.Index + 1], _road.Fraction);
         float error = V.Distance(point, Position);
         if (Surface is Surface.Grass or Surface.Gravel) error += _halfWidth;
         section.Error = section.Observed ? Math.Max(section.Error, error) : error;
@@ -70,20 +78,102 @@ public sealed partial class HotLap
     // after a slide, and feed the change into the preceding braking zone.
     private void Learn()
     {
-        float confidence = 0;
+        float confidence = 0, correction = 0;
+        // A slow out lap says little about grip at the limit. Allow a larger
+        // upward step only once we've observed the actual flying line at speed.
+        float step = _plan == RunPlan.LongRun ? .021f : Lap < 2 ? .0075f : .026f;
         foreach (ref var section in _memory.AsSpan())
         {
             if (section.Observed)
             {
-                float risk = Math.Max(section.PeakSlip, section.Error / Math.Max(1f, _halfWidth * .4f));
-                float change = Math.Clamp((.46f - risk) * .052f, -.07f, .021f);
+                float risk = Math.Max(section.PeakSlip, section.Error / Math.Max(1f, _halfWidth * .32f));
+                float change = Math.Clamp((.42f - risk) * .09f, -.07f, step);
                 section.Adjustment = Math.Clamp(section.Adjustment + change, -.18f, .09f);
                 section.Confidence = Math.Min(1, section.Confidence + .2f);
                 section.Observed = false;
             }
             confidence += section.Confidence;
+            correction += section.Adjustment;
         }
         Learned = confidence / _memory.Length;
+        LearnedPace = correction / _memory.Length;
+    }
+
+    // At a painted inside apex put the inner tyres over the edge. Smooth the approach and
+    // departure over tens of metres, and keep the car's centre on the asphalt.
+    private V[] FlyingLine()
+    {
+        var road = _layout.Road;
+        int n = road.Length - 1;
+        float limit = _halfWidth - .32f;
+        var depth = new V[n];
+        var offset = new float[n];
+        for (int i = 0; i < n; ++i)
+            offset[i] = V.Dot(_line.Positions[i] - road[i].Position, SurfaceMap.Right(road[i].Tangent));
+        for (int i = 0; i < n; ++i)
+        {
+            int sign = Math.Sign(offset[i]);
+            if (Math.Abs(offset[i]) < _halfWidth - 3.5f || !(sign > 0 ? road[i].RightKerb : road[i].LeftKerb))
+                continue;
+            int prev = (i+n-1)%n, next = (i+1)%n;
+            if (offset[prev]*sign > offset[i]*sign || offset[next]*sign >= offset[i]*sign) continue;
+            float turn = V.Dot(road[next].Tangent-road[prev].Tangent, SurfaceMap.Right(road[i].Tangent));
+            if (turn*sign <= .001f) continue;
+            float move = limit - Math.Abs(offset[i]);
+            float reach = Math.Clamp(_line.Speeds[i]*1.95f, 26, 95);
+            for (int side = -1; side <= 1; side += 2)
+            for (int k = 0; k < n/2; ++k)
+            {
+                int j = (i+n+k*side)%n;
+                float d = Math.Abs(road[j].Distance-road[i].Distance);
+                float u = Math.Min(d,_layout.Length-d) / reach;
+                if (u >= 1) break;
+                float shift = move*(1-u*u*(3-2*u));
+                // Taper both sides independently so linked apexes blend across a chicane.
+                if (sign > 0) depth[j].X = Math.Max(depth[j].X, shift);
+                else depth[j].Y = Math.Max(depth[j].Y, shift);
+            }
+        }
+        var line = new V[road.Length];
+        for (int i = 0; i < n; ++i)
+            line[i] = road[i].Position + SurfaceMap.Right(road[i].Tangent)*
+                Math.Clamp(offset[i]+depth[i].X-depth[i].Y, -limit, limit);
+        line[n] = line[0];
+        return line;
+    }
+
+    // Solve v² / radius = mechanical grip + downforce * (v / top speed)²,
+    // then work backwards from each apex to find the latest safe braking point.
+    // On exit, let the actual powertrain determine how quickly the car can accelerate.
+    private float[] AttackSpeeds(V[] line)
+    {
+        int n = line.Length - 1;
+        var v2 = new float[n+1];
+        var bend = new float[n];
+        float top2 = _car.TopSpeed * _car.TopSpeed;
+        for (int i = 0; i < n; ++i)
+        {
+            V a = line[i] - line[(i+n-4)%n], b = line[(i+4)%n] - line[i];
+            float denominator = a.Length()*b.Length()*(a+b).Length();
+            bend[i] = 2*Math.Abs(V.Dot(SurfaceMap.Right(a),b))/Math.Max(.0001f,denominator);
+            // Apply the powertrain speed limit only after tyre and driver margins.
+            // Otherwise a cautious apex target also throttles the car on every straight.
+            v2[i] = Math.Min(top2*1.6f, _car.Grip / Math.Max(.0001f, bend[i] - _car.Downforce/top2));
+        }
+        for (int pass = 0; pass < 2; ++pass)
+        for (int i = n-1; i >= 0; --i)
+        {
+            int j = (i+1)%n;
+            float grip = _car.Grip + _car.Downforce*Math.Min(1,v2[j]/top2);
+            float turn = bend[j]*v2[j]/grip;
+            float slope = _layout.Road[i].Grade;
+            float decel = grip*.85f*MathF.Sqrt(Math.Max(.05f,1-turn*turn))
+                        + Gravity*slope/MathF.Sqrt(1+slope*slope);
+            v2[i] = Math.Min(v2[i], v2[j] + 2*Math.Max(1,decel)*V.Distance(line[i],line[j]));
+        }
+        for (int i = 0; i < n; ++i) v2[i] = MathF.Sqrt(v2[i]);
+        v2[n] = v2[0];
+        return v2;
     }
 
     private float SpeedAt(float d)
@@ -92,20 +182,30 @@ public sealed partial class HotLap
         int i = SurfaceMap.Interval(_layout.Road, d);
         float span = _layout.Road[i + 1].Distance - _layout.Road[i].Distance;
         float t = (d - _layout.Road[i].Distance) / Math.Max(.0001f, span);
-        float speed = _line.Speeds[i] + t * (_line.Speeds[i + 1] - _line.Speeds[i]);
+        float[] speeds = Attacking ? _attackSpeeds! : _line.Speeds;
+        float speed = speeds[i] + t * (speeds[i + 1] - speeds[i]);
         float pace = Lap switch
         {
             0 => .72f,
             1 => .82f,
-            _ when _plan == RunPlan.Qualifying => .936f,
-            _ when _plan == RunPlan.Push => .903f,
+            _ when _plan == RunPlan.Qualifying => .90f,
+            _ when _plan == RunPlan.Push => .88f,
             _ => .86f
         };
         int cell = Cell(d);
         float adjust = _memory[cell].Adjustment;
         float next = _memory[(cell + 1) % _memory.Length].Adjustment;
-        pace += adjust * .6f + next * .4f;
-        return Math.Clamp(speed * _car.Pace * pace * MathF.Sqrt(TyreGrip), 5, _car.TopSpeed);
+        float fraction = d * _memory.Length / _layout.Length - cell;
+        pace += adjust + (next-adjust)*fraction;
+        float grip = TyreGrip;
+        if (Attacking)
+        {
+            // A worn tyre slows a high-downforce car twice: it also loses aero load
+            // as it slows. Re-solve the lateral limit at the current grip level.
+            float aero = _car.Downforce * Math.Min(1, speed*speed/(_car.TopSpeed*_car.TopSpeed));
+            grip /= 1 + (1-grip)*aero/_car.Grip;
+        }
+        return Math.Clamp(speed * (Attacking ? 1 : _car.Pace) * pace * MathF.Sqrt(grip), 5, _car.TopSpeed);
     }
 
     private (float steer, float throttle, float brake) Drive()
@@ -124,13 +224,19 @@ public sealed partial class HotLap
         {
             float d = _road.Distance;
             float look = Wrap(d + steeringDistance);
-            target = SurfaceMap.AtDistance(_layout.Road, look, _line.Positions);
+            if (Attacking && _attackLine == null)
+            {
+                _attackLine = FlyingLine();
+                _attackSpeeds = AttackSpeeds(_attackLine);
+            }
+            target = SurfaceMap.AtDistance(_layout.Road, look, Attacking ? _attackLine : _line.Positions);
             float ahead = Math.Max(2, Speed * .16f);
             TargetSpeed = SpeedAt(d + ahead);
             // Descents lengthen the braking zone. Use the same slope force
             // as the vehicle, leaving some grip for turning into the corner.
             float slope = Grade;
-            float safeBrake = Math.Max(2, _car.Grip * TyreGrip * .78f
+            float braking = Attacking ? _car.GripAt(Speed*.7f)*.92f : _car.Grip*.78f;
+            float safeBrake = Math.Max(2, braking * TyreGrip
                 + Gravity * slope / MathF.Sqrt(1 + slope * slope));
             // Look beyond the immediate target for slower entries, especially
             // when a past lap identified a poor grip section.
@@ -170,6 +276,13 @@ public sealed partial class HotLap
         float error = TargetSpeed - _velocity;
         float throttle = Math.Clamp(error * .46f + .035f, 0, Math.Min(1, reserve * 1.65f));
         float brake = Math.Clamp(-error * .31f, 0, Math.Min(1, reserve + .12f));
+        if (Attacking && _state == State.Running && !PitRequested)
+        {
+            float drive = Math.Min(_car.DriveForce, _car.Power / Math.Max(Speed, 1)) / (_car.Mass + _car.FuelMass * Fuel);
+            float available = _car.GripAt(Speed) * TyreGrip * reserve;
+            throttle = Math.Min(throttle, available*.87f/drive);
+            brake = Math.Min(brake, available*.93f/(_car.GripAt(Speed)*1.04f));
+        }
         return (steer, throttle, brake);
     }
 }

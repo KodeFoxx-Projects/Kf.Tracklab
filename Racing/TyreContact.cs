@@ -1,0 +1,53 @@
+using System;
+using V = System.Numerics.Vector2;
+
+namespace TrackLab;
+
+/// <summary>Fraction of the four tyre patches on each material, plus the friction sound demand.</summary>
+public readonly record struct TyreContact(float Kerb, float Grass, float Gravel, float Scrub, float Speed)
+{
+    // One video frame can cover many physics steps at 8x. Do not lose brief impacts.
+    public TyreContact Peak(TyreContact other) => new(Math.Max(Kerb,other.Kerb),
+        Math.Max(Grass,other.Grass),Math.Max(Gravel,other.Gravel),
+        Math.Max(Scrub,other.Scrub),Math.Max(Speed,other.Speed));
+
+    internal static TyreContact Sample(SurfaceMap map, Layout layout, Vehicle car, float halfWidth,
+        Contact road, V position, V forward, float speed, float scrub)
+    {
+        float kerb=0, grass=0, gravel=0;
+        // Don't run four projections in the middle of a wide straight.
+        if (Math.Abs(road.Offset) >= halfWidth - car.Wheelbase*.5f - car.HalfWidth)
+        {
+            V axle=forward*(car.Wheelbase*.5f);
+            V shoulder=SurfaceMap.Right(forward)*car.HalfWidth;
+            for (int i=0;i<4;i++)
+            {
+                var point=position+((i&1)==0?axle:-axle)+((i&2)==0?shoulder:-shoulder);
+                var contact=SurfaceMap.Project(layout.Road,point,road.Index);
+                if (Math.Abs(contact.Offset)<=halfWidth) continue;
+                switch (map.At(contact,map.PitContact(point)))
+                {
+                    case Surface.Kerb: kerb+=.25f; break;
+                    case Surface.Grass: grass+=.25f; break;
+                    case Surface.Gravel: gravel+=.25f; break;
+                }
+            }
+        }
+        return new(kerb,grass,gravel,scrub*(1-grass-gravel),speed);
+    }
+}
+
+public sealed partial class HotLap
+{
+    public TyreContact Tyres
+    {
+        get
+        {
+            // Use the same tyre load for visible rubber and audible scrub.
+            float corner=Math.Abs(Steering)*Math.Clamp((Speed-10)/15,0,1);
+            float scrub=Math.Clamp(Math.Max(Slip,Math.Max(Brake*.84f,corner*.76f)),0,1);
+            if (Surface==Surface.Pit || Speed<3) scrub=0;
+            return TyreContact.Sample(_map,_layout,_car,_halfWidth,_road,Position,Forward,Speed,scrub);
+        }
+    }
+}

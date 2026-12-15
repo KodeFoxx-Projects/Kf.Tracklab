@@ -16,8 +16,8 @@ if [[ $mode == broadcast ]]; then
     movie=Builds/TrackLab-Broadcast.mp4
     gif=docs/media/racing.gif
 else
-    # 9.25 seconds of intro plus 1.15 seconds of the revealed menu.
-    frames=312
+    # 11.5 seconds of intro plus 1.1 seconds of the revealed menu.
+    frames=378
     movie=Builds/TrackLab-Intro.mp4
     gif=docs/media/design.gif
 fi

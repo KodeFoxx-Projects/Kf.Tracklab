@@ -12,7 +12,8 @@ Use one branch per release series, such as `release/0.1`. Build IDs use Brussels
 ## Updating the gallery
 
 ```bash
-bash tools/preview.sh --resolution 1440x900 --audio-driver Dummy -- --gallery
+bash tools/preview.sh --headless -- --smoke --tyre-probe
+bash tools/preview.sh --resolution 1280x800 --audio-driver Dummy -- --gallery
 bash tools/capture-intro.sh intro
 bash tools/capture-intro.sh broadcast
 node tools/release-media.mjs refresh
@@ -23,7 +24,7 @@ Leave the capture window visible. The encoder checks for repeated frames before 
 
 ## Archives
 
-The versioned files in `Builds/` have names like `TrackLab-0.1-20261215.190654-macOS.zip` and `TrackLab-0.1-20261215.190654-Windows.zip`. For checksums run the following command after export.
+The versioned files in `Builds/` have names like `TrackLab-0.1-20261215.192929-macOS.zip` and `TrackLab-0.1-20261215.192929-Windows.zip`. For checksums run the following command after export.
 
 ```bash
 id=$(node tools/version.mjs check)

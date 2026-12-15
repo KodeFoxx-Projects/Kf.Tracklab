@@ -43,6 +43,7 @@ public partial class Studio
     }
     void ShowCar(CarClass type)
     {
+        sound.Prepare(type);
         if(carClass!=type) { carClass=type; SavePreferences(); }
         previewCar?.QueueFree();
         previewCar=new RaceCar();
@@ -193,17 +194,25 @@ public partial class Studio
         brake=Math.Max(brake,Input.GetJoyAxis(0,JoyAxis.TriggerLeft));
         accumulator+=dt*multiplier;
         int previous=race.Lap;
+        TyreContact peaks=default;
+        bool stepped=false;
         while(accumulator>=StepTime)
         {
             race.Step(StepTime,steer,throttle,brake);
-            LeaveMarks();
+            var contact=race.Tyres;
+            peaks=peaks.Peak(contact);
+            stepped=true;
+            LeaveMarks(contact);
+            if (race.SplitCount!=recordedGates) RecordSplit();
             accumulator-=StepTime;
         }
         if (race.Lap!=previous) WriteRecords();
         ObserveStint(previous);
         UpdateVehicle(dt*multiplier);
         FollowCar(dt*multiplier);
-        if (!muted) sound.Follow(race,dt,details.CrowdGain(race.Position));
+        if (!stepped) peaks=race.Tyres;
+        if (!muted) sound.Follow(race,dt,details.CrowdGain(race.Position),peaks);
+        ObserveTyres(peaks);
         QueueRedraw();
     }
     void UpdateVehicle(float dt)

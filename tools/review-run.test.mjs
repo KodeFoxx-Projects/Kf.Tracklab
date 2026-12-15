@@ -106,3 +106,70 @@ test('empty logs, missing logs and invalid counts have useful diagnostics', t =>
     assert.equal(run('--last', '1.5').status, 2);
     assert.match(run(save('empty.jsonl', [])).stdout, /unknown.*interrupted or still running/);
 });
+
+test('last three crossings retain provisional status and heat events show recovery', t => {
+    const { run, save } = fixture(t);
+    const path = save('sectors.jsonl', [
+        event(100, 'sector', 'Lap 0 · S1 · 0:18.000 · Partial · driver=AI'),
+        event(200, 'sector', 'Lap 1 · S3 · 0:32.000 · Practice · driver=AI'),
+        event(300, 'sector', 'Lap 2 · S1 · 0:27.810 · Provisional · driver=AI'),
+        event(400, 'sample', 'fps=60 maxFrameMs=20 framesOver50ms=0 · driver=AI tyreC=109 wear=30%'),
+        event(500, 'heat', 'Overheating · tyreC=114'),
+        event(600, 'driver', 'driver=manual tyreC=118.5 wear=31%'),
+        event(700, 'heat', 'Recovered · tyreC=104'),
+        event(800, 'sector', 'Lap 2 · S2 · 0:28.006 · Invalid · driver=manual'),
+        event(900, 'exit', 'Clean shutdown')
+    ]);
+    const { status, stdout, stderr } = run(path);
+    assert.equal(status, 0, stderr);
+    assert.match(stdout, /4 splits.*Practice.*0:27\.810 · Provisional.*0:28\.006 · Invalid/s);
+    assert.doesNotMatch(stdout, /Partial/);
+    assert.match(stdout, /118\.5 °C.*0:00\.600.*driver/);
+    assert.match(stdout, /2 events.*Overheating.*Recovered/s);
+});
+
+test('tyre peaks use the matching gain channel, time and mute state even when peaks overlap', t => {
+    const { run, save } = fixture(t);
+    const path = save('tyres.jsonl', [
+        event(1000, 'tyres', 'km/h=140 m=480 kerb=0.50 grass=0.00 gravel=0.00 scrub=0.44 mix=0.72/0.00/0.00/0.64 muted=False lap=2 driver=AI'),
+        event(2000, 'tyres', 'grass=0.75 gravel=0.25 kerb=0.00 scrub=0.33 mix=0.91/0.87/0.52/0.71 muted=True'),
+        event(3000, 'tyres', 'kerb=0.25 grass=0.00 gravel=0.25 scrub=0.00 mix=0.60/0.20/0.66/0.00 muted=False'),
+        event(4000, 'exit', 'Clean shutdown')
+    ]);
+    const { status, stdout, stderr } = run(path);
+    assert.equal(status, 0, stderr);
+    assert.match(stdout, /normalized mix gains/);
+    assert.match(stdout, /0:01\.000 +kerb +0\.50.*gain 0\.72.*Lap 2.*AI.*480 m.*140 km\/h.*unmuted/);
+    assert.match(stdout, /0:02\.000 +grass +0\.75.*gain 0\.87.*· +muted/);
+    assert.match(stdout, /0:03\.000 +gravel +0\.25.*gain 0\.66/);
+    assert.match(stdout, /0:01\.000 +scrub +0\.44.*gain 0\.64/);
+    assert.doesNotMatch(stdout, /0\.91|0\.71|0\.52|dB/);
+});
+
+test('older runs retain temperature samples without inventing tyre readings', t => {
+    const { run, save } = fixture(t);
+    const path = save('old.jsonl', [
+        event(0, 'startup', 'Older build'),
+        event(100, 'sample', 'fps=80.9 maxFrameMs=18 framesOver50ms=0 · driver=AI tyreC=112'),
+        event(200, 'driver', 'driver=manual tyreC=90'),
+        event(300, 'sample', 'tyreC=NaN'),
+        event(400, 'exit', 'Clean shutdown')
+    ]);
+    const { stdout } = run(path);
+    assert.match(stdout, /112 °C.*sample/);
+    assert.match(stdout, /No tyre events recorded.*Older builds/);
+    assert.doesNotMatch(stdout, /gain 0|sector crossings|heat events/);
+});
+
+test('malformed telemetry and zero inputs do not invent contact or expose controls', t => {
+    const { run, save } = fixture(t);
+    const path = save('bad-mix.jsonl', [
+        event(1, 'tyres', 'kerb=0.20 grass=0 gravel=1.2 scrub=NaN mix=3/0/0/0 m=oops muted=\x1b[2J'),
+        event(2, 'tyres', 'kerb=0 grass=0 gravel=0 scrub=0 mix=0.5/0.5/0.5/0.5 muted=False'),
+        event(3, 'exit', 'Clean shutdown')
+    ]);
+    const { status, stdout } = run(path);
+    assert.equal(status, 0);
+    assert.match(stdout, /kerb +0\.20.*gain unavailable/);
+    assert.doesNotMatch(stdout, /gravel|grass|scrub|oops|\x1b/);
+});

@@ -2,18 +2,23 @@
 // All voices, percussion and effects are synthesised here from scratch.
 import { writeFileSync } from 'node:fs';
 
-const hz = 48000, seconds = 9.25, frames = hz * seconds;
+const hz = 48000, seconds = 11.5, frames = hz * seconds;
 // Five beats per phrase. Each of the last two races has an extra cut
 // on beat four. Fit both halves to the camera cues in OpeningShots.cs.
-const formula = 2.2, punch = 3.55, gt = 4.25, truck = 5.42, logo = 6.14, reveal = 8.25;
+const livery = 2.20, formula = 4.45, punch = 5.80, gt = 6.50, truck = 7.67, logo = 8.39, reveal = 10.50;
 const shots = [
-    { start: 0,       cut: 1.32,  end: formula, root: 26, melody: [69,73,76,78] },
-    { start: formula, cut: punch, end: gt,      root: 28, melody: [71,73,80,78] },
-    { start: gt,      cut: truck, end: logo,    root: 25, melody: [68,73,78,77] }
+    { start: 0,       cut: 1.32,  end: livery,  root: 26, third: 4, melody: [69,73,76,78] },
+    { start: livery,  cut: 3.55,  end: formula, root: 35, third: 3, melody: [78,81,73,76] },
+    { start: formula, cut: punch, end: gt,      root: 28, third: 4, melody: [71,73,80,78] },
+    { start: gt,      cut: truck, end: logo,    root: 25, third: 4, melody: [68,73,78,77] }
 ];
 for (const shot of shots) {
     const { start, cut, end } = shot;
-    shot.at = n => n < 3 ? start+(cut-start)*n/3 : cut+(end-cut)*(n-3)/2;
+    shot.at = n => {
+        // Swing the inner sixteenths, keeping every eighth and camera cut exact.
+        const beat = n + .034*sin(2*Math.PI*n)**2;
+        return beat < 3 ? start+(cut-start)*beat/3 : cut+(end-cut)*(beat-3)/2;
+    };
 }
 const tau = 2 * Math.PI, { sin, exp, tanh, sqrt, min, max } = Math;
 const pitch = note => 440 * 2 ** ((note - 69) / 12);
@@ -75,37 +80,55 @@ function hat(at, level, decay, pan) {
         return level*metal(noise()+partials)*exp(-t/decay)*gate(t,5*decay,.0008,decay);
     });
 }
+function clap(at, level) {
+    // Three staggered palms around the dry snare, followed by a short room slap.
+    for (const side of [-.65,.65]) {
+        const slap = band(580,5100);
+        voice(drums,at+.009+side*.004,.23,side,t => {
+            const body = t < .026 ? exp(-240*(t%.009)) : .54*exp(-21*(t-.026));
+            return level*slap(noise())*body*gate(t,.23,.0006,.045);
+        });
+    }
+}
 for (const {start,at} of shots) {
     const opening = start === 0;
+    const showroom = start === livery;
     kick(start,opening ? .86 : 1.12);
-    kick(at(1),.87);
+    kick(at(.75),.66);
+    kick(at(1.5),.88);
+    snare(at(1),opening ? .59 : .91);
+    clap(at(1),opening ? .24 : .47);
+    snare(at(1.75),.22);
     kick(at(2),1);
-    snare(at(2),opening ? .73 : 1.03);
+    if (showroom) snare(at(2.5),.32);
     kick(at(2.75),.57);
+    snare(at(3),start===gt ? .74 : 1.02);
+    clap(at(3),.45);
     if (!opening) {
-        kick(at(3),start===gt ? 1.25 : 1.09);
-        snare(at(3),start===gt ? .66 : .45);
+        if (!showroom) kick(at(3),start===gt ? 1.25 : 1.09);
         hat(at(3),.4,.09,.16);
     }
     kick(at(3.5),.74);
     if (start<gt) {
-        snare(at(3.25),.24);
+        snare(at(3.25),.27);
         kick(at(4),.84);
-        snare(at(4),.61);
+        snare(at(4.5),.61);
+        if (showroom) snare(at(4.75),.42);
     } else {
         for (let j = 0; j < 4; ++j) snare(at(4+j*.125),.62-j*.09);
     }
     for (let i = 0; i < (start===gt ? 18 : 20); ++i) {
         if (opening && i%2) continue;
         const open = i%4 === 2;
-        hat(at(i/4) + (i%2)*.007, open ? .23 : i%2 ? .085 : .15,
-            open ? .049 : .017, i%2 ? -.52 : .32);
+        hat(at(i/4), open ? .28 : i%2 ? .112 : .15,
+            open ? .053 : .017, i%2 ? -.52 : .32);
     }
 }
 kick(logo,1.22);
 kick(logo+.422,.62);
 kick(logo+.844,.74);
 snare(logo+.844,.75);
+clap(logo+.844,.31);
 kick(reveal,1.08);
 
 // Additive wavetable keeps the higher partials of the unison synth band-limited.
@@ -132,28 +155,42 @@ function pad(at, duration, notes, level) {
     }
 }
 pad(0,2.34,[45,50,54,57,61,64],1);
+pad(livery,2.35,[47,50,54,57,61,66],.88);
 pad(formula,2.18,[47,52,56,59,61,66],1.04);
 pad(gt,1.81,[44,49,56,59,61],1.06);
 pad(gt,.89,[66],1.32);
 pad(gt+.78,1.02,[65],1.46);
 pad(logo,1.24,[42,49,54,57,61,68],1.25);
-pad(7.05,1.27,[44,49,56,59,66],.7);
+pad(logo+.91,1.27,[44,49,56,59,66],.7);
 pad(reveal,1.08,[42,49,54,57,61,68,73],1.45);
 
-function low(at, duration, note, level) {
+function low(at, duration, note, level, glide=0) {
     const f = pitch(note);
+    const bend = 2**(glide/12)-1;
     voice(bass, at, duration, 0, t => {
-        const p = tau*f*(t + .0007*(1-exp(-55*t)));
-        const core = .39*sin(p) + .23*sin(2*p) + .085*sin(3*p);
-        const growl = wave(f*t*2 + .08*sin(p)) * (.056 + .12*exp(-16*t));
-        return level * tanh(core+growl) * gate(t,duration,.008,min(.08,duration*.3)) * (.7+.3*exp(-6*t));
+        const cycles = f*(t + .0007*(1-exp(-55*t)) + bend*(1-exp(-33*t))/33);
+        const p = tau*cycles;
+        const core = .41*sin(p) + .26*sin(2*p) + .12*sin(3*p);
+        const growl = wave(cycles*2 + .08*sin(p)) * (.061 + .16*exp(-19*t));
+        const pluck = wave(cycles*4+.16*sin(2*p))*.235*exp(-44*t);
+        return level * tanh(core+growl+pluck) * gate(t,duration,.003,min(.052,duration*.29)) * (.78+.22*exp(-6*t));
     });
 }
-for (const {at,root} of shots) {
-    for (const [t,d,n,v] of [[0,.72,0,.94],[.75,.23,12,.51],[1,.46,0,.79],[1.5,.46,0,.87],
-                              [2,.7,0,.97],[2.75,.24,12,.57],[3,.46,0,.8],[3.5,.45,0,.76],
-                              [4,.44,0,.94],[4.5,.42,12,.5]]) {
-        if (at(t)<logo-.23) low(at(t),at(t+d)-at(t),root+n,v);
+// The bass answers the kick with octave pops, fifths and pickups into the
+// next chord. In the livery shot a quick ascending fill hands off to Formula.
+for (const [i,{at,start,root,third}] of shots.entries()) {
+    const next = shots[i+1]?.root ?? 30;
+    const seventh = start===0 || start===formula ? 11 : 10;
+    const line = [
+        [0,.48,0,1.02,-2], [.5,.2,12,.65], [.75,.37,0,.87], [1.25,.18,7,.66],
+        [1.5,.46,third,.86,-2], [2,.68,0,1.02], [2.75,.22,12,.7],
+        [3,.21,7,.8], [3.25,.19,seventh,.64], [3.5,.46,12,.84,-3],
+        [4,.42,0,.98], [4.5,.2,next-root-2,.66], [4.75,.21,next-root-1,.72]
+    ];
+    if (start===livery) line.splice(10,3,[4,.21,7,.82],[4.25,.2,third,.73],
+        [4.5,.2,0,.81],[4.75,.22,-5,.9]);
+    for (const [t,d,n,v,glide] of line) {
+        if (at(t)<logo-.23) low(at(t),at(t+d)-at(t),root+n,v,glide);
     }
 }
 low(logo,.41,30,.97);
@@ -161,8 +198,32 @@ low(logo+.422,.4,30,.65);
 low(logo+.844,.32,30,.79);
 low(reveal,.91,30,1.05);
 
+// Short muted electric keys played just behind the hats. Pan the replies
+// across the livery turntable, then leave some space for the engines.
+function chop(at, notes, pan, level, length) {
+    for (const [j,n] of notes.entries()) {
+        const f = pitch(n), pickup = band(360,5200);
+        voice(chords,at+.003*j,length,pan,t => {
+            const phase = f*(t+.00046*(1-exp(-125*t)));
+            const pick = .18*noise()*exp(-147*t);
+            const strings = wave(phase)+.58*wave(phase*1.005+.12)+.26*wave(phase*2);
+            const dry = tanh(.87*strings+pick);
+            return level*.124*pickup(dry)*gate(t,length,.001,.027)*(.31+.69*exp(-19*t));
+        });
+    }
+}
+const voicings = [[54,61,64,69],[54,57,61,66],[56,59,61,66],[53,59,61,68]];
+for (const [i,{at,start}] of shots.entries()) {
+    const active = start===livery;
+    for (const [n,len,level,side] of [[.5,.117,.86,-1],[1.25,.079,.77,1],[1.75,.083,.9,-1],
+                                      [2.5,.153,1,1],[3.25,.079,.7,-1],[3.75,.097,.94,1],[4.5,.113,.84,-1]]) {
+        if (at(n)>logo-.22) continue;
+        chop(at(n)+.011,voicings[i],side*.49,level*(active ? 1.53 : i===0 ? .7 : .89),len);
+    }
+}
+
 // Glassy FM pluck supported by a warm octave below. The 3+3+2 motif
-// climbs through Dmaj9, E6/9 and C#7 before landing on F#.
+// climbs through Dmaj9, Bm9, E6/9 and C#7 before landing on F#.
 function hook(at, note, duration, level) {
     const f = pitch(note);
     voice(lead, at, duration, 0, t => {
@@ -179,6 +240,16 @@ function hook(at, note, duration, level) {
     }
 }
 for (const {start,at,melody} of shots) {
+    if (start===livery) {
+        hook(at(0),78,.29,1.05);
+        hook(at(.75),81,.19,.91);
+        hook(at(1.5),78,.21,.88);
+        hook(at(2),73,.37,.99);
+        hook(at(3),76,.19,.82);
+        hook(at(3.5),73,.18,.81);
+        hook(at(4),71,.31,1.03);
+        continue;
+    }
     hook(start,melody[0],at(.75)-start,.86);
     hook(at(.75),melody[1],at(1.45)-at(.75),.88);
     hook(at(1.5),melody[2],at(1.99)-at(1.5),.86);
@@ -188,24 +259,24 @@ for (const {start,at,melody} of shots) {
 }
 hook(logo,78,1.14,1.16);
 hook(logo,73,1.04,.64);
-hook(7.125,68,.29,.58);
-hook(7.4625,73,.28,.66);
-hook(7.8,77,.36,.83);
+hook(reveal-1.125,68,.29,.58);
+hook(reveal-.7875,73,.28,.66);
+hook(reveal-.45,77,.36,.83);
 hook(reveal,78,.97,1.16);
 hook(reveal,66,.96,.78);
 
 // Wide noise swells and a rising, harmonically locked turbine lead into the logo hit.
 for (const side of [-.82,.82]) {
     const sweep = band(1100,7200);
-    for (const [at,duration,level] of [[0,.87,.11],[formula,.82,.12],[gt,.74,.13],[truck,.55,.13],[logo,1.4,.16],[reveal,.99,.14]]) {
+    for (const [at,duration,level] of [[0,.87,.11],[livery,.69,.15],[formula,.82,.12],[gt,.74,.13],[truck,.55,.13],[logo,1.4,.16],[reveal,.99,.14]]) {
         voice(air,at,duration,side,t =>
             level*sweep(noise())*gate(t,duration,.007,.13)*exp(-4*t/duration));
     }
-    for (const [at,duration,level] of [[1.14,1.06,.15],[3.7,.55,.12],[4.39,1.58,.15],[logo-.16,.16,.15],[7.12,1.13,.19]]) {
+    for (const [at,duration,level] of [[1.14,1.06,.15],[formula-.72,.72,.15],[gt-.55,.55,.12],[gt+.14,1.58,.15],[logo-.16,.16,.15],[reveal-1.13,1.13,.19]]) {
         voice(air,at,duration,side,t => level*sweep(noise())*(t/duration)**2*gate(t,duration,.1,.036));
     }
     let cycles = 0;
-    voice(air,2.27,3.57,side,t => {
+    voice(air,formula+.07,3.57,side,t => {
         const x = t/3.57;
         cycles += pitch(37+24*x*x+.06*side)/hz;
         return (.026*wave(cycles)+.019*wave(cycles*2+.06*sin(cycles*1.1)))
@@ -259,7 +330,7 @@ pass(gt+.19,truck-.25,truck+.13,8,3700,6730,49,6,-.69,.13);
 pass(truck-.23,truck+.31,logo-.054,6,1690,2940,41,7,.81,.39);
 
 // A short impact marks each camera cut, with a deeper descending hit under the truck.
-for (const at of [formula,punch,gt,truck,logo]) {
+for (const at of [livery,formula,punch,gt,truck,logo]) {
     const diesel = at===truck;
     const clack = band(590,5300);
     const length = diesel ? .56 : .33;
@@ -274,7 +345,7 @@ for (const at of [formula,punch,gt,truck,logo]) {
 // Crescendo into the menu. A low pedal and staggered string-like unison
 // voices open from a dark C# dominant to a bright F# minor resolution.
 for (const [j,note] of [25,37,44,49,56,61,65,68,73].entries()) {
-    const at = 6.82 + .052*j;
+    const at = logo+.68 + .052*j;
     const duration = reveal-at;
     for (const side of [-.78,.78]) {
         const freq = pitch(note+.07*side);
@@ -321,12 +392,12 @@ for (let ch = 0; ch < 2; ++ch) {
     for (let i = 0; i < frames; ++i) {
         const t = i/hz;
         const pulse = duck[i];
-        const rhythm = drums[ch][i]*1.08 + bass[ch][i]*pulse;
+        const rhythm = drums[ch][i]*1.11 + bass[ch][i]*pulse*1.04;
         const theme = chords[ch][i]*(.37+.63*pulse) + lead[ch][i]*(.78+.22*pulse)
             + air[ch][i] + room[ch][i]*.53;
         const dry = rhythm + theme*(1-.23*passLevel[i]) + engines[ch][i]*(.74+.26*pulse);
-        const opening = ease(t/2.2);
-        filtered += (.055+.945*opening**3)*(dry-filtered);
+        const opening = ease(t/livery);
+        filtered += (.093+.907*opening**2)*(dry-filtered);
         dc += .00235*(filtered-dc);
         const breath = 1-.77*ease((t-logo+.19)/.08)*(1-ease((t-logo+.031)/.031));
         mix[2*i+ch] = (filtered-dc) * (.73+.27*opening) * breath * ease((seconds-t)/.67);

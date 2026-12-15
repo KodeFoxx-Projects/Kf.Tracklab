@@ -1,0 +1,88 @@
+using TrackLab;
+using V = System.Numerics.Vector2;
+
+static class TyreChecks
+{
+    const float Step = 1f / 120;
+    static void Check(bool success, string scenario)
+    {
+        if (!success) throw new Exception("Tyre contact: " + scenario);
+    }
+
+    public static void Run()
+    {
+        var track = new Circuit
+        {
+            Width = 16,
+            Points = [new(0, 0, 50), new(300, 0, 50, KerbMode.Both), new(300, 300, 50)]
+        };
+        var layout = Geometry.Build(track);
+        var map = new SurfaceMap(track, layout);
+        var car = Vehicle.For(CarClass.Formula);
+        var apex = layout.Road.First(s => s.Tangent.Y >= .7f);
+        V right = SurfaceMap.Right(apex.Tangent);
+        TyreContact At(V position, V forward)
+        {
+            var contact = SurfaceMap.Project(layout.Road, position);
+            return TyreContact.Sample(map, layout, car, track.Width / 2, contact, position, forward, 32, .8f);
+        }
+
+        Check(At(apex.Position, apex.Tangent) == new TyreContact(0, 0, 0, .8f, 32), "clear centreline");
+        foreach (int side in new[] { -1, 1 })
+        {
+            V edge = apex.Position + right * (side * 7.6f);
+            Check(map.At(edge) == Surface.WhiteLine && At(edge, apex.Tangent).Kerb == .5f,
+                "two tyres on kerb with centre on line");
+            // Angling towards or away from the edge picks out one front or rear tyre.
+            foreach (int yaw in new[] { -1, 1 })
+            {
+                V point = apex.Position + right * (side * 7);
+                V heading = apex.Tangent * .8f + right * (.6f * yaw);
+                Check(map.At(point) == Surface.Asphalt && At(point, heading).Kerb == .25f,
+                    $"single tyre on kerb, side {side}, yaw {yaw}");
+            }
+        }
+
+        // The unkerbed straight has a 1.5 m shoulder. At a yaw angle one corner of
+        // the car can reach grass before its centre crosses the white line.
+        V shoulder = new(100, 7.85f);
+        var grass = At(shoulder, new V(.6f, .8f));
+        Check(map.At(shoulder) == Surface.WhiteLine && grass.Grass == .25f &&
+            Math.Abs(grass.Scrub - .6f) < .001f, "grass under a single tyre reduces scrub");
+        Check(At(new V(100, 15), V.UnitX) is { Grass: 1, Scrub: 0 }, "fully on grass");
+        var gravel = At(apex.Position - right * 15.25f, apex.Tangent);
+        Check(gravel is { Gravel: .5f, Scrub: .4f }, "two tyres over the gravel boundary");
+        Check(At(apex.Position - right * 21, apex.Tangent) is { Gravel: 1, Scrub: 0 }, "fully in gravel");
+
+        var impact = new TyreContact(.5f, 0, 0, .95f, 25);
+        var peak = grass.Peak(impact).Peak(gravel).Peak(default);
+        Check(peak == new TyreContact(.5f, .25f, .5f, .95f, 32) &&
+            peak == gravel.Peak(impact.Peak(grass)), "brief impacts survive a full video frame");
+        CheckScrubAndCooling();
+        Console.WriteLine("Individual tyre contacts, frame peaks, stationary scrub and cooling passed.");
+    }
+
+    static void CheckScrubAndCooling()
+    {
+        var track = Examples.All()[0];
+        var layout = Geometry.Build(track);
+        var race = new HotLap(track, layout, new RaceLine(track, layout), CarClass.Formula, RunPlan.Qualifying);
+        // Heat tyres through the real driver and physics. Take over and brake to a
+        // standstill on asphalt, where the pit-lane mute cannot hide scrub errors.
+        for (int i = 0; i < 120 * 700 && race.TyreTemp < 129; ++i) race.Step(Step, 0, 0, 0);
+        Check(race.TyreTemp >= 129, "reach the extra cooling range");
+        race.AutoDrive = false;
+        race.Step(Step, 0, 0, 1);
+        Check(race.Speed > 3 && race.Tyres.Scrub > .8f, "moving lock-up produces scrub");
+        for (int i = 0; i < 120 * 10 && race.Speed > 0; ++i) race.Step(Step, 0, 0, 1);
+        Check(race.Speed == 0 && race.Surface == Surface.Asphalt && race.Brake == 1 && race.Tyres.Scrub == 0,
+            $"hard stop mutes scrub on asphalt ({race.Surface} at {race.Speed:F1} m/s)");
+        float hot = race.TyreTemp;
+        Check(hot > 126, $"hot stop ({hot:F1}°C)");
+        for (int i = 0; i < 120; ++i) race.Step(Step, 0, 0, .4f);
+        float normalLoss = (hot - 26) * .009f;
+        Check(hot - race.TyreTemp > normalLoss + .01f, "extra cooling above 125°C");
+        for (int i = 0; i < 120 * 12; ++i) race.Step(Step, 0, 0, .4f);
+        Check(race.Speed == 0 && race.Tyres.Scrub == 0 && race.TyreTemp < 125, "return to normal temperature");
+    }
+}

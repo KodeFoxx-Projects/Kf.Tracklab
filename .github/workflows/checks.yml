@@ -52,7 +52,7 @@ jobs:
           echo "f3f4ef15a630ca09ab8fb10d33aa962e157e7a0db3b4ee4ed3131322905ea635  $zipfile" | shasum -a 256 -c -
           ditto -x -k "$zipfile" "$RUNNER_TEMP/editor"
           export GODOT="$RUNNER_TEMP/editor/Godot_mono.app/Contents/MacOS/Godot"
-          bash tools/preview.sh --headless --quit-after 600 -- --smoke | tee "$RUNNER_TEMP/smoke.log"
+          bash tools/preview.sh --headless --quit-after 3000 -- --smoke --tyre-probe | tee "$RUNNER_TEMP/smoke.log"
           grep -F 'TrackLab editor smoke test passed' "$RUNNER_TEMP/smoke.log"
       - name: Smoke-test the Windows editor and exported game
         if: runner.os == 'Windows' && github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/')

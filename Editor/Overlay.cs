@@ -105,11 +105,16 @@ public partial class Studio
         if (live)
         {
             if (guide!=null)
-                foreach(float d in guide.Sectors)
+            {
+                var portion=new Vector2[121];
+                for(int i=0;i<3;i++)
                 {
-                    var q=At(OnLap(layout.StartDistance+d));
-                    Dot(q,4.4f,Ink); Dot(q,3,High);
+                    float start=i==0?0:guide.Sectors[i-1], end=i==2?layout.Length:guide.Sectors[i];
+                    for(int j=0;j<portion.Length;j++)
+                        portion[j]=At(OnLap(layout.StartDistance+Mathf.Lerp(start,end,j/120f)));
+                    DrawPolyline(portion,SectorColours[i],3,true);
                 }
+            }
             var p=At(racing ? race.Position : OnLap(layout.StartDistance+lapDistance));
             Dot(p,7,Ink); Dot(p,5,Accent);
         }

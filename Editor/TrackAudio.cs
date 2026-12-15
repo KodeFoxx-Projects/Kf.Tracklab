@@ -1,18 +1,28 @@
 using Godot;
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 
 namespace TrackLab;
+
+/// <summary>Linear gains of the four contact layers after attack, hold and release.</summary>
+public readonly record struct TyreGains(float Kerb,float Grass,float Gravel,float Scrub);
 
 /// <summary>Mix recorded engine loops with a crank-synchronous exhaust layer and shift transients.</summary>
 public partial class TrackAudio : Node
 {
     const string RaceBus = "TrackLab engines";
+    public const string TyreBus = "TrackLab tyres";
+    public TyreGains Gains { get; private set; }
     readonly List<AudioStreamPlayer> channels = new();
     readonly AudioStreamWav?[] motors = new AudioStreamWav?[3];
     readonly AudioStreamWav?[] bursts = new AudioStreamWav?[3];
+    Task<(byte[] Kerb,byte[] Gravel,byte[] Grass,byte[] Scrub)>? tyreLoops;
+    readonly Task<(byte[] Motor,byte[] Shift)>?[] voices = new Task<(byte[],byte[])>?[3];
     AudioStreamPlayer low=null!, high=null!, skid=null!, shift=null!, texture=null!, exhaust=null!, bark=null!;
     AudioStreamPlayer crowd=null!, grass=null!, gravel=null!, kerb=null!, wind=null!, overrun=null!;
+    AudioStreamPlayer ridges=null!, stones=null!, brush=null!, rubber=null!;
+    Envelope kerbLevel, grassLevel, gravelLevel, scrubLevel;
     float rev, load, shiftAge;
     bool upshift;
     int gear;
@@ -20,6 +30,9 @@ public partial class TrackAudio : Node
 
     public override void _Ready()
     {
+        // Generate only PCM in the background. All Godot resource and node
+        // operations stay on the main thread, including first playback.
+        tyreLoops=Task.Run(()=>(TyreSynth.Kerb(),TyreSynth.Gravel(),TyreSynth.Friction(true),TyreSynth.Friction(false)));
         // Leave the menu/music path untouched. Limit the sum, including
         // short peaks where the clunk, exhaust bark and tyres coincide.
         int bus=AudioServer.BusCount;
@@ -34,8 +47,15 @@ public partial class TrackAudio : Node
         AudioServer.AddBusEffect(bus,eq);
         AudioServer.AddBusEffect(bus,new AudioEffectHardLimiter {CeilingDb=-1.5f,Release=.095f});
 
+        // Tame isolated stone strikes before they reach the engine mix.
+        int tyres=AudioServer.BusCount;
+        AudioServer.AddBus();
+        AudioServer.SetBusName(tyres,TyreBus);
+        AudioServer.SetBusSend(tyres,RaceBus);
+        AudioServer.AddBusEffect(tyres,new AudioEffectHardLimiter {CeilingDb=-3.8f,Release=.055f});
+
         low=Channel(); high=Channel(); exhaust=Channel(); bark=Channel();
-        skid=Channel(); shift=Channel(); texture=Channel(); wind=Channel(); overrun=Channel();
+        skid=Channel(TyreBus); shift=Channel(); texture=Channel(); wind=Channel(); overrun=Channel();
         texture.Stream=Wave(MotorSynth.Road());
         wind.Stream=Wave(MotorSynth.Wind());
         overrun.Stream=Wave(MotorSynth.Overrun());
@@ -45,13 +65,15 @@ public partial class TrackAudio : Node
 
     public override void _ExitTree()
     {
+        int tyres=AudioServer.GetBusIndex(TyreBus);
+        if(tyres>0) AudioServer.RemoveBus(tyres);
         int bus=AudioServer.GetBusIndex(RaceBus);
         if(bus>0) AudioServer.RemoveBus(bus);
     }
 
-    AudioStreamPlayer Channel()
+    AudioStreamPlayer Channel(string bus=RaceBus)
     {
-        var channel=new AudioStreamPlayer {VolumeDb=-80,Bus=RaceBus};
+        var channel=new AudioStreamPlayer {VolumeDb=-80,Bus=bus};
         AddChild(channel);
         channels.Add(channel);
         return channel;
@@ -59,10 +81,17 @@ public partial class TrackAudio : Node
 
     AudioStreamPlayer Ambience(string name,bool loop=true)
     {
-        var player=Channel();
+        var player=Channel(name=="crowd" ? RaceBus : TyreBus);
         var stream=GD.Load<AudioStreamMP3>("res://Assets/SurfaceAudio/"+name+".mp3");
         stream.Loop=loop;
         player.Stream=stream;
+        return player;
+    }
+
+    AudioStreamPlayer Detail(byte[] pcm)
+    {
+        var player=Channel(TyreBus);
+        player.Stream=Wave(pcm);
         return player;
     }
 
@@ -80,20 +109,43 @@ public partial class TrackAudio : Node
         return sound;
     }
 
+    public void Prepare(CarClass car)
+    {
+        if(motors[(int)car]==null)
+            voices[(int)car] ??= Task.Run(()=>(MotorSynth.Engine(car),MotorSynth.Shift(car)));
+    }
+
     public void Start(CarClass car)
     {
         Stop();
+        Prepare(car);
         model=car;
         crowd ??= Ambience("crowd"); gravel ??= Ambience("gravel");
         grass ??= Ambience("grass"); kerb ??= Ambience("kerb",false);
+        if(tyreLoops!=null)
+        {
+            var clips=tyreLoops.GetAwaiter().GetResult();
+            ridges=Detail(clips.Kerb);
+            stones=Detail(clips.Gravel);
+            brush=Detail(clips.Grass);
+            rubber=Detail(clips.Scrub);
+            tyreLoops=null;
+        }
         var (idle,drive)=car switch {
             CarClass.Formula=>("v6_sport_loop","v12_supercar_loop"),
             CarClass.GT=>("v8_idle_loop","v8_rev_loop"),
             _=>("diesel_truck_idle_loop","diesel_truck_drive_loop")
         };
         low.Stream=LoadClip(idle); high.Stream=LoadClip(drive);
-        exhaust.Stream=motors[(int)car] ??= Wave(MotorSynth.Engine(car));
-        bark.Stream=bursts[(int)car] ??= Wave(MotorSynth.Shift(car),false);
+        if(voices[(int)car] is { } pending)
+        {
+            var clips=pending.GetAwaiter().GetResult();
+            motors[(int)car]=Wave(clips.Motor);
+            bursts[(int)car]=Wave(clips.Shift,false);
+            voices[(int)car]=null;
+        }
+        exhaust.Stream=motors[(int)car];
+        bark.Stream=bursts[(int)car];
         gear=0; rev=.14f; load=0; shiftAge=1;
         foreach(var player in channels)
         {
@@ -111,12 +163,14 @@ public partial class TrackAudio : Node
     public void Stop()
     {
         foreach(var player in channels) player.Stop();
+        kerbLevel=grassLevel=gravelLevel=scrubLevel=default;
+        Gains=default;
     }
 
-    public void Follow(HotLap car,float delta,float audience)
+    public void Follow(HotLap car,float delta,float audience,TyreContact tyres=default)
     {
         float t=1-MathF.Exp(-15*delta);
-        Surfaces(car,t,audience);
+        Surfaces(car,tyres==default ? car.Tyres : tyres,delta,t,audience);
         shiftAge+=delta;
         if(gear!=0 && car.Gear!=gear)
         {
@@ -170,38 +224,73 @@ public partial class TrackAudio : Node
         overrun.VolumeLinear=coast*(.20f+.26f*rpm+.08f*car.Brake)*cut;
     }
 
-    void Surfaces(HotLap car,float t,float audience)
+    // The cockpit may cross a kerb in a single video frame. Retain the peak
+    // long enough to hear two or three ridges, even under fast-forward.
+    struct Envelope
     {
-        float rolling=Mathf.SmoothStep(0,16,car.Speed);
+        float level, hold;
+
+        public float Update(float target,float delta,bool stopped)
+        {
+            if(stopped) hold=0;
+            if(target>level)
+            {
+                hold=.042f;
+                level=Mathf.Lerp(level,target,1-MathF.Exp(-delta/.005f));
+            }
+            else if(hold>0) hold-=delta;
+            else level=Mathf.Lerp(level,target,1-MathF.Exp(-delta/(stopped?.016f:.069f)));
+            if(level<.001f) level=0;
+            return level;
+        }
+    }
+
+    void Surfaces(HotLap car,TyreContact tyres,float delta,float t,float audience)
+    {
+        float speed=tyres.Speed;
+        bool stopped=speed<.45f;
+        float rolling=Mathf.SmoothStep(.45f,7,speed)*(.66f+.34f*Mathf.SmoothStep(6,48,speed));
+        // A single tyre should be audible against the engine. Four tyres add
+        // weight without quadrupling the amplitude when the whole car runs wide.
+        float Weight(float fraction) => rolling*MathF.Pow(Math.Clamp(fraction,0,1),.3f);
+        float slide=Mathf.SmoothStep(.12f,.8f,tyres.Scrub)*rolling;
+        Gains=new(kerbLevel.Update(Weight(tyres.Kerb),delta,stopped),
+            grassLevel.Update(Weight(tyres.Grass),delta,stopped),
+            gravelLevel.Update(Weight(tyres.Gravel),delta,stopped),
+            scrubLevel.Update(slide,delta,stopped));
+
         crowd.VolumeLinear=Mathf.Lerp(crowd.VolumeLinear,.115f*audience,t);
-        gravel.VolumeLinear=Mathf.Lerp(gravel.VolumeLinear,car.Surface==Surface.Gravel?3.5f*rolling:0,t);
-        grass.VolumeLinear=Mathf.Lerp(grass.VolumeLinear,car.Surface==Surface.Grass?18f*rolling:0,t);
-        grass.PitchScale=1.35f;
-        gravel.PitchScale=.75f+Math.Min(.7f,car.Speed/50);
-        if(car.Surface==Surface.Kerb && rolling>.05f)
+        // The grass and gravel field recordings average -61 and -43 dBFS.
+        // Give each a steady contact layer so their quiet sections still read.
+        grass.VolumeLinear=12*Gains.Grass;
+        grass.PitchScale=1.03f+Math.Min(.65f,speed/85);
+        brush.VolumeLinear=.63f*Gains.Grass;
+        brush.PitchScale=.57f+Math.Min(1.05f,speed/54);
+        gravel.VolumeLinear=2.3f*Gains.Gravel;
+        gravel.PitchScale=.75f+Math.Min(.7f,speed/50);
+        stones.VolumeLinear=.74f*Gains.Gravel;
+        stones.PitchScale=.57f+Math.Min(1.03f,speed/63);
+        ridges.VolumeLinear=.74f*Gains.Kerb;
+        ridges.PitchScale=Math.Clamp(speed/36,.36f,2.38f);
+        if(Gains.Kerb>.007f)
         {
-            // The audible rumble strip occupies the centre of a longer pass-by.
-            if(!kerb.Playing || kerb.GetPlaybackPosition()>8.6f) kerb.Play(7.05f);
-            kerb.VolumeLinear=.29f*rolling;
-            kerb.PitchScale=.72f+Math.Min(.85f,car.Speed/67);
+            kerb.VolumeLinear=.38f*Gains.Kerb;
+            kerb.PitchScale=.72f+Math.Min(.85f,speed/67);
+            if(!kerb.Playing || kerb.GetPlaybackPosition()>8.32f) kerb.Play(7.26f);
         }
-        else if(kerb.Playing)
-        {
-            kerb.VolumeLinear=Mathf.Lerp(kerb.VolumeLinear,0,t);
-            if(kerb.VolumeLinear<.01f) kerb.Stop();
-        }
-        bool loose=car.Surface is Surface.Grass or Surface.Gravel;
-        float corner=Math.Abs(car.Steering)*Mathf.SmoothStep(14,32,car.Speed);
-        float scrub=Math.Max(car.Slip,Math.Max(car.Brake*.78f,corner*.56f));
-        float slide=Mathf.SmoothStep(.13f,.87f,scrub)*rolling;
-        skid.VolumeLinear=Mathf.Lerp(skid.VolumeLinear,loose?0:.36f*slide,t);
-        skid.PitchScale=.62f+.27f*slide+.12f*rolling;
+        else if(kerb.Playing) kerb.Stop();
+
+        skid.VolumeLinear=.55f*Gains.Scrub;
+        skid.PitchScale=.65f+.23f*Gains.Scrub+.12f*rolling;
+        rubber.VolumeLinear=.59f*Gains.Scrub;
+        rubber.PitchScale=(model==CarClass.Truck?.58f:.73f)+.21f*Gains.Scrub+.11f*rolling;
+
         float airspeed=Math.Clamp(car.Speed/85,0,1.2f);
-        wind.VolumeLinear=Mathf.Lerp(wind.VolumeLinear,.37f*airspeed*airspeed+(loose?.22f*rolling:0),t);
+        wind.VolumeLinear=Mathf.Lerp(wind.VolumeLinear,.37f*airspeed*airspeed,t);
         wind.PitchScale=.65f+.6f*airspeed;
-        float gain=car.Surface switch {Surface.Gravel=>.78f,Surface.Grass=>.56f,Surface.Kerb=>.72f,Surface.WhiteLine=>.29f,_=>.11f+.19f*slide};
+        float gain=car.Surface==Surface.WhiteLine?.29f:.11f;
         texture.VolumeLinear=Mathf.Lerp(texture.VolumeLinear,gain*Mathf.SmoothStep(0,29,car.Speed),t);
-        texture.PitchScale=.43f+Math.Min(2f,car.Speed/52f)+(car.Surface==Surface.Gravel?.68f:0);
+        texture.PitchScale=.43f+Math.Min(2f,car.Speed/52f);
     }
 }
 

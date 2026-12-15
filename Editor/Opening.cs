@@ -170,6 +170,9 @@ public partial class Studio
         shotOrigin+=cue.Offset;
     }
 
+    // Two changes on the syncopated keys in the five-beat garage phrase.
+    static int PaintBeat(float age) => age < .675f ? 0 : age < 1.35f ? 1 : 2;
+
     void RunFilm(float dt)
     {
         int index=0;
@@ -180,6 +183,8 @@ public partial class Studio
         lensEffect.SetShaderParameter("clock",opening);
         float next = index+1<OpeningShots.Length ? OpeningShots[index+1].At : Reveal;
         float hit = 1-Mathf.SmoothStep(0,.19f,age) + Mathf.SmoothStep(next-.1f,next,opening);
+        if (cue.Camera==FilmCamera.Livery)
+            hit+=.55f*(1-Mathf.SmoothStep(0,.105f,Math.Min(Math.Abs(age-.675f),Math.Abs(age-1.35f))));
         lensEffect.SetShaderParameter("impact",hit);
         if (cue.Camera==FilmCamera.Blueprint)
         {
@@ -207,6 +212,7 @@ public partial class Studio
         {
             var spec=cue.Cars[i];
             var car=cars[i];
+            if (cue.Camera==FilmCamera.Livery) car.Visible=i==PaintBeat(age);
             float distance=d+spec.Lead+age*spec.ExtraSpeed;
             V forward=V.Normalize(OnTrack(shot,distance+1.6f)-OnTrack(shot,distance-1.6f));
             var position=OnTrack(shot,distance)+SurfaceMap.Right(forward)*spec.Lane;
@@ -217,6 +223,19 @@ public partial class Studio
         d+=cue.Cars[0].Lead+age*cue.Cars[0].ExtraSpeed;
         V f=V.Normalize(OnTrack(shot,d+2)-OnTrack(shot,d-2)), side=SurfaceMap.Right(f);
         var carCenter=cars[0].Position;
+        if (cue.Camera==FilmCamera.Livery)
+        {
+            // Track one rolling car from rear quarter to nose. Animate all the
+            // wheels together so the paint changes without jumping the wheels.
+            float u=age/(next-cue.At);
+            float azimuth=-.98f+u*2.05f;
+            var arm=f*MathF.Sin(azimuth)+side*MathF.Cos(azimuth);
+            var lens=carCenter+World(arm*(6.55f-1.1f*u),3.7f-2.7f*u);
+            camera.SetPerspective(35+u*6,.08f,3000);
+            camera.LookAtFromPosition(lens,carCenter+World(f*.24f,.38f));
+            camera.RotateObjectLocal(Vector3.Back,-.065f+.11f*u);
+            return;
+        }
         if (cue.Camera==FilmCamera.LowFront)
         {
             float u=Mathf.SmoothStep(0,1.66f,age);
@@ -357,6 +376,18 @@ public partial class Studio
             Label(cue.Heading,x+5,y-48,15,Colors.White,bold);
             Box(new Rect2(x+5,y-30,44,4),SignalRed);
             Label(cue.Caption,x,y+14,68,Colors.White,display);
+            if (cue.Camera==FilmCamera.Livery)
+            {
+                int beat=PaintBeat(t-cue.At);
+                var spec=cue.Cars[beat];
+                for(int i=0;i<3;i++)
+                {
+                    float u=Ease(cue.At+beat*.675f+i*.035f,cue.At+beat*.675f+.16f+i*.035f);
+                    float a=x+5+65*i-20*(1-u),b=y+58;
+                    var paint=new Color(garage.Colour((int)spec.Class,spec.Variant,spec.Pattern,i));
+                    DrawColoredPolygon(new Vector2[]{new(a+5,b),new(a+66,b),new(a+61,b+11),new(a,b+11)},new Color(paint,u));
+                }
+            }
         }
         else
         {

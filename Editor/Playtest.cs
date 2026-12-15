@@ -12,6 +12,10 @@ public partial class Studio
     EngineDiagnostics? diagnostics;
     ulong previousFrame, windowStart, longestFrame, lastStall, nextDriverCheck;
     int windowFrames, slowFrames, markerCount;
+    int recordedGates;
+    bool tyresHot;
+    int previousContact;
+    readonly ulong[] nextContactLog = new ulong[4];
     string lastPhase = "";
     bool wasValid, focused = true;
 
@@ -24,7 +28,7 @@ public partial class Studio
         diagnostics = new EngineDiagnostics(playtest.Write);
     }
 
-    string DrivingContext() => Invariant($"driver={(race.AutoDrive ? "AI" : "manual")} phase={race.Phase} lap={race.Lap} S{race.Sector} m={race.Progress:F0} km/h={race.Speed*3.6f:F0} gear={race.Gear} surface={race.Surface} tyreC={race.TyreTemp:F0} wear={race.Wear*100:F1}% fuel={race.Fuel*100:F0}% camera={angle} filter={BroadcastNames[broadcast]} speed={multiplier}x paused={racePaused}");
+    string DrivingContext() => Invariant($"driver={(race.AutoDrive ? "AI" : "manual")} phase={race.Phase} lap={race.Lap} S{race.Sector} m={race.Progress:F0} km/h={race.Speed*3.6f:F0} gear={race.Gear} surface={race.Surface} tyreC={race.TyreTemp:F0} wear={race.Wear*100:F1}% fuel={race.Fuel*100:F0}% camera={angle} filter={BroadcastNames[broadcast]} speed={multiplier}x paused={racePaused} planKmh={race.TargetSpeed*3.6f:F0} paceAdjust={race.LearnedPace*100:F1}% brake={race.Brake:F2} slip={race.Slip:F2}");
 
     string RunContext() => view == View.Race ? DrivingContext() :
         $"{(home ? (opening < Reveal ? "intro" : "menu") : view.ToString())} · {dialog} · {track.Name} · points={track.Points.Count} · tool={mode} · selected={selected+1}";
@@ -38,7 +42,8 @@ public partial class Studio
         }
         else
         {
-            playtest.Write("marker", $"#{++markerCount} · {RunContext()}");
+            string contact=view==View.Race ? " · "+ContactContext(race.Tyres) : "";
+            playtest.Write("marker", $"#{++markerCount} · {RunContext()}{contact}");
             Notify($"Moment {markerCount} marked in this playtest");
         }
     }
@@ -77,12 +82,51 @@ public partial class Studio
 
     void LogStint()
     {
+        previousContact=recordedGates=0;
+        tyresHot=false;
+        Array.Clear(nextContactLog);
         lastPhase = race.Phase;
         wasValid = race.LapValid;
         nextDriverCheck = Time.GetTicksMsec()+15000;
         ResetFrameWindow();
         string id = Path.GetFileNameWithoutExtension(timingFile);
         playtest?.Write("session", Invariant($"{track.Name} · {carClass} · model {Variant+1} · livery {Pattern+1} · {PlanNames[(int)program]} · {(race.AutoDrive?"AI":"manual")} · {layout.Length:F0} m · width={track.Width:F1} m · layout={id} · {BroadcastNames[broadcast]}"));
+    }
+
+    void RecordSplit()
+    {
+        recordedGates=race.SplitCount;
+        int i=(race.Sector+1)%3;
+        int lap=i==2?race.Lap-1:race.Lap;
+        playtest?.Write("sector", $"Lap {lap} · S{i+1} · {TimeLabel(race.LatestSectors[i])} · {race.LatestStatus[i]} · driver={(race.AutoDrive?"AI":"manual")}");
+    }
+
+    void ObserveTyres(TyreContact tyres)
+    {
+        if (tyresHot ? race.TyreTemp<110 : race.TyreTemp>125)
+        {
+            tyresHot=!tyresHot;
+            playtest?.Write("heat",(tyresHot?"Hot tyres · ":"Tyres cooled · ")+DrivingContext());
+        }
+        // Capture brief wheel strikes between the 10-second samples. Debounce each
+        // material independently so sustained slip cannot hide a gravel transition.
+        int mask=tyres.Speed<.45f?0:(tyres.Kerb>0?1:0)|(tyres.Grass>0?2:0)|
+            (tyres.Gravel>0?4:0)|(tyres.Scrub>=.24f?8:0);
+        int rising=mask & ~previousContact;
+        previousContact=mask;
+        if (rising==0) return;
+        ulong now=Time.GetTicksMsec();
+        bool record=false;
+        for(int i=0;i<4;i++)
+            if((rising & (1<<i))!=0 && now>=nextContactLog[i]) { nextContactLog[i]=now+650; record=true; }
+        if(!record) return;
+        playtest?.Write("tyres",Invariant($"km/h={tyres.Speed*3.6f:F0} m={race.Progress:F0} {ContactContext(tyres)} lap={race.Lap} driver={(race.AutoDrive?"AI":"manual")}"));
+    }
+
+    string ContactContext(TyreContact tyres)
+    {
+        var gain=muted||racePaused?default:sound.Gains;
+        return Invariant($"kerb={tyres.Kerb:F2} grass={tyres.Grass:F2} gravel={tyres.Gravel:F2} scrub={tyres.Scrub:F2} mix={gain.Kerb:F2}/{gain.Grass:F2}/{gain.Gravel:F2}/{gain.Scrub:F2} muted={muted}");
     }
 
     void ObserveStint(int previous)
@@ -92,7 +136,7 @@ public partial class Studio
             string result = previous == 0 ? "out lap" : previous == 1 ? "warm-up" :
                 !race.LastCrossingTimed ? "untimed" :
                 $"valid · {TimeLabel(race.LastLap)} · splits {TimeLabel(race.LastSectors[0])} / {TimeLabel(race.LastSectors[1])} / {TimeLabel(race.LastSectors[2])}";
-            store.Log($"Lap {previous} · {result} · best {TimeLabel(race.BestLap)} · learned {race.Learned*100:F0}%", "lap");
+            store.Log($"Lap {previous} · {result} · best {TimeLabel(race.BestLap)} · coverage {race.Learned*100:F0}% · average pace adjustment {race.LearnedPace*100:+0.0;-0.0;0.0}%", "lap");
         }
         if (race.Phase != lastPhase)
         {

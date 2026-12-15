@@ -35,7 +35,11 @@ public partial class Studio
         if(recordRace)
         {
             controlsTime=0;
-            if (captureLeft<11.96f && angle!=Chase.Director) CameraMode(Chase.Director);
+            if (captureLeft<11.96f && angle!=Chase.Director)
+            {
+                SetBroadcast(1);
+                CameraMode(Chase.Director);
+            }
         }
         if(captureLeft<=0)
         {
@@ -84,11 +88,12 @@ public partial class Studio
                     await Capture(name);
                 }
                 await Scene(1.37f,"Intro-Design");
-                await Scene(3.18f,"Intro-Grid");
-                await Scene(3.86f,"Intro-Pass");
-                await Scene(4.93f,"Intro-Chase");
-                await Scene(5.78f,"Intro-Truck");
-                await Scene(7.34f,"Intro");
+                await Scene(3.30f,"Intro-Livery");
+                await Scene(5.43f,"Intro-Grid");
+                await Scene(6.11f,"Intro-Pass");
+                await Scene(7.18f,"Intro-Chase");
+                await Scene(8.03f,"Intro-Truck");
+                await Scene(9.59f,"Intro");
                 while(opening<Sting || orbitTime<.8f) await Frame();
                 await Capture("Start"); EnterStudio();
                 await Capture("Designer");
@@ -122,6 +127,10 @@ public partial class Studio
                     WriteRecords();
                     UpdateVehicle(0); FollowCar(0);
                 }
+                Simulate(120*275,()=>race.Lap==1 && race.Sector==2 && race.SectorTime>3);
+                Check(race.BestLap==0 && race.LatestSectors[0]>0 && race.SectorTime>0,"practice splits before a timed lap");
+                controlsTime=0;
+                await Capture("Live-split");
                 Simulate(120*405,()=>race.Lap>=3);
                 Check(race.BestLap>0 && times.Best[0]>0 && race.Learned>0,"timed hotlap, splits and adaptive driver");
                 Simulate(120*8,()=>false);
@@ -167,8 +176,16 @@ public partial class Studio
                 Switch(examples[0].Copy()); ApplyPalette(0); await Frame();
             }
             Check(track.Closed && !layout.Intersects && layout.Pit.Length>0,"initial layout");
-            Welcome(true); Skip();
+            Welcome(true);
+            Check(music.Playing && music.Stream!=null && Math.Abs(music.Stream.GetLength()-Sting)<.05,"intro and soundtrack");
+            Skip();
             Check(opening==Sting && film==null && !music.Playing,"skip intro and restore original scene");
+            EnterStudio();
+            muted=true;
+            Welcome(true);
+            Check(!music.Playing,"intro respects mute");
+            Skip();
+            muted=false;
             EnterStudio();
             PrepareRace(); await Frame();
             Vector2 origin=(Size-new Vector2(1030,690))/2+new Vector2(30,0);
@@ -203,6 +220,7 @@ public partial class Studio
             }
             Check(angle==Chase.Chase && broadcast==filter,"camera and broadcast cycle");
             Check(!menuTrack.Playing,"menu music stops during lap");
+            if(OS.GetCmdlineUserArgs().Contains("--tyre-probe")) await VerifyTyreAudio();
             _Input(new InputEventKey { Keycode=Key.F8, Pressed=true });
             multiplier=8;
             for (int i=0;i<600 && race.Lap<3;i++) TickSession(.1);
@@ -289,6 +307,7 @@ public partial class Studio
             Check(Logged("camera","camera=Aerial"),"logged camera selection");
             Check(Logged("driver","driver=manual"),"logged driver takeover");
             Check(Logged("marker","camera=Chase"),"logged F8 marker in driving context");
+            Check(Logged("sector","S2") && Logged("tyres","scrub="),"live splits and tyre feedback logged");
             Check(Logged("lap","Lap 2 · valid") && Logged("lap","splits ") && Logged("pit","phase=SERVICE"),
                 "playtest log includes timed crossing, sector times and service");
             if (probe)
