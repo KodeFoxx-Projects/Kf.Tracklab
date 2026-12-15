@@ -12,9 +12,10 @@ struct CaptureError: LocalizedError {
 enum Recording: String {
     case intro, broadcast, incident
     // GIF frame delays have centisecond precision.
+    static let studioTicks = 240
     var excerpt: (start: Int, duration: Int, width: Int) {
         switch self {
-        case .intro: return (25, 180, 640)
+        case .intro: return (Self.studioTicks + 25, 180, 640)
         case .broadcast: return (410, 290, 720)
         case .incident: return (570, 305, 640)
         }
@@ -41,16 +42,37 @@ enum Recording: String {
             // An occluded macOS window can keep writing the last rendered frame.
             // Reject a frozen camera before replacing either the movie or its GIF.
             let stride = max(1, Int(fps)/4)
-            for i in Swift.stride(from: stride, to: count, by: stride) {
-                if FileManager.default.contentsEqual(atPath: images[i-stride].path, andPath: images[i].path) {
+            let lead = mode == .intro ? Recording.studioTicks * Int(fps) / 100 : 0
+            func identical(_ a: Int, _ b: Int) -> Bool {
+                FileManager.default.contentsEqual(atPath: images[a].path, andPath: images[b].path)
+            }
+            // The studio mark may hold between fades. Require motion across
+            // the ident as a whole, then check every moving shot as before.
+            if lead > 0 {
+                guard lead < count, (0..<lead).contains(where: { !identical(0, $0) }) else {
+                    throw CaptureError("The studio ident is missing or frozen.")
+                }
+            }
+            for i in Swift.stride(from: lead + stride, to: count, by: stride) {
+                if identical(i-stride, i) {
                     throw CaptureError("Repeated frames at \(i). Keep the recording window visible and retry.")
                 }
             }
-            var sound = directory.appendingPathComponent("frame.wav")
-            if !audible(sound) {
-                guard mode == .intro else { throw CaptureError("Godot broadcast audio is missing or silent.") }
-                sound = URL(fileURLWithPath: "Assets/Intro.wav")
-                guard audible(sound) else { throw CaptureError("No audible intro recording or soundtrack found.") }
+            let sound = directory.appendingPathComponent("frame.wav")
+            let duration = Double(count)/Double(fps)
+            // Intro.wav alone would start the score 72 frames too soon.
+            // Verify that both cues reached the captured Godot mix.
+            if mode == .intro {
+                let cut = Double(Recording.studioTicks)/100
+                // Sample well inside each cue so a small mixer delay or the
+                // menu music at the end cannot conceal a missing track.
+                guard duration >= cut + 17.5,
+                      audible(sound, during: 0.1..<(cut - 0.1)),
+                      audible(sound, during: (cut + 0.1)..<(cut + 17.4)) else {
+                    throw CaptureError("The recorded studio ident or intro audio is missing or silent.")
+                }
+            } else if !audible(sound, during: 0..<duration) {
+                throw CaptureError("Godot \(mode.rawValue) audio is missing or silent.")
             }
             print("Encoding \(count) frames with \(sound.lastPathComponent)")
             let output = directory.appendingPathComponent("movie.mp4")
@@ -63,8 +85,8 @@ enum Recording: String {
             guard tracks.count == 1, audio.count == 1, abs(length - Double(count)/Double(fps)) < 0.04 else {
                 throw CaptureError("Unexpected video duration or missing media track.")
             }
-            if mode == .broadcast, try await audio[0].load(.timeRange).duration.seconds < length - 0.08 {
-                throw CaptureError("Broadcast audio ends before the recording.")
+            if mode != .incident, try await audio[0].load(.timeRange).duration.seconds < length - 0.08 {
+                throw CaptureError("The audio ends before the recording.")
             }
             print("Verified \(width)×\(height), \(fps) fps, \(length) seconds, H.264 and AAC")
             try makeLoop(frames, fps, mode, directory.appendingPathComponent("loop.gif"))
@@ -74,15 +96,21 @@ enum Recording: String {
         }
     }
 
-    // Keep recorded engine ambience when available. Godot can also produce a
-    // valid WAV full of zeros if the audio server was unavailable or muted.
-    static func audible(_ url: URL) -> Bool {
+    // Godot can produce a valid WAV full of zeros when muted.
+    static func audible(_ url: URL, during span: Range<Double>) -> Bool {
         guard FileManager.default.fileExists(atPath: url.path),
               let file = try? AVAudioFile(forReading: url),
               let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 8192) else { return false }
         do {
-            while file.framePosition < file.length {
-                try file.read(into: buffer)
+            let rate = file.processingFormat.sampleRate
+            let start = AVAudioFramePosition(span.lowerBound * rate)
+            let end = min(file.length, AVAudioFramePosition(span.upperBound * rate))
+            guard start < end else { return false }
+            file.framePosition = start
+            while file.framePosition < end {
+                let remaining = end - file.framePosition
+                let count = min(AVAudioFramePosition(buffer.frameCapacity), remaining)
+                try file.read(into: buffer, frameCount: AVAudioFrameCount(count))
                 guard buffer.frameLength > 0, let channels = buffer.floatChannelData else { return false }
                 for c in 0..<Int(buffer.format.channelCount) {
                     for i in 0..<Int(buffer.frameLength) where abs(channels[c][i]) > 0.005 { return true }

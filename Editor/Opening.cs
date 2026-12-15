@@ -131,15 +131,15 @@ public partial class Studio
         {
             music.Stream=GD.Load<AudioStream>("res://Assets/Intro.wav");
             music.VolumeLinear=.5623f*MusicGain;
-            if(fixedFilmClock) music.Play();
         }
+        studioAge=0;
+        if(fixedFilmClock) StartStudioIntro();
     }
 
     float FilmTime(float delta)
     {
         // A movie export and a gallery advance by rendered frames. On a player's
         // machine a capped simulation delta would leave cuts behind the audio.
-        if (fixedFilmClock) return Math.Min(Sting,opening+delta);
         if (warmupFrames>0)
         {
             // On macOS the native full-screen transition can tick the game
@@ -154,13 +154,11 @@ public partial class Studio
                 RunFilm(0);
             }
             if (warmupFrames>0) return 0;
-            // Keep first-draw compilation out of the film's playback sample.
-            ResetFrameWindow();
-            previousFrame=windowStart=Time.GetTicksMsec();
-            filmStart=Time.GetTicksUsec();
-            if(!muted) music.Play();
-            playtest?.Write("event","Intro started");
+            StartStudioIntro();
+            return 0;
         }
+        if(studioAge<StudioDuration) { TickStudio(delta); return 0; }
+        if (fixedFilmClock) return Math.Min(Sting,opening+delta);
         return Math.Min(Sting,(Time.GetTicksUsec()-filmStart)/1000000f);
     }
 
@@ -468,7 +466,7 @@ public partial class Studio
             }
             float enter=Ease(title,title+.33f),open=Ease(title+.23f,title+.68f),glide=Ease(Reveal-.82f,Reveal);
             float width=Measure(cue.Heading,132,display);
-            var p=center+new Vector2(0,-29);
+            var p=center+new Vector2(0,-82);
             if (open>0 && open<1)
             {
                 for (int i=1;i<=3;i++)
@@ -486,7 +484,8 @@ public partial class Studio
                 }
             Line(p.X-298*line,p.Y+92,p.X+298*line,p.Y+92,SignalRed,3);
             float text=Ease(title+.44f,title+.93f);
-            Label(cue.Caption,p.X,p.Y+141+18*(1-text),22,new Color(Colors.White,text),medium,.5f);
+            DrawTextureRect(titleLogo,new Rect2(p.X-62,p.Y+102+12*(1-text),124,124),false,new Color(Colors.White,text));
+            Label(cue.Caption,p.X,p.Y+251+18*(1-text),22,new Color(Colors.White,text),medium,.5f);
         }
         float letterbox=h*.054f;
         Box(new Rect2(0,0,w,letterbox),FilmBlack);

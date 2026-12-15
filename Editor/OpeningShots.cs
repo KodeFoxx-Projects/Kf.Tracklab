@@ -73,7 +73,7 @@ public partial class Studio
             new FilmCar(CarClass.Formula, 0, 0, 0)),
 
         new(14.39f, .33f, "Ardenne Park", 1, 19.32f, 31, FilmCamera.TitleBoom,
-            "TRACKLAB", "Created by Codex and Yves Schelpe · KodeFoxx",
+            "TRACKLAB", StudioCredit,
             new FilmCar(CarClass.Truck, 1, 0, -1.65f)) { BoomLeadIn = 1.75f }
     };
     const float Reveal = 16.50f;

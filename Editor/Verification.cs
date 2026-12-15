@@ -146,6 +146,15 @@ public partial class Studio
             void Click(Vector2 pos,bool twice=false) { Mouse(pos,true,twice); Mouse(pos,false); }
             void Move(Vector2 pos) => _GuiInput(new InputEventMouseMotion { Position=pos });
             await Frame();
+            if (OS.GetCmdlineUserArgs().Contains("--workshop") || OS.GetCmdlineUserArgs().Contains("--garage-reel"))
+            {
+                if(DisplayServer.GetName()=="headless") throw new InvalidOperationException("Capture requires a graphical window");
+                if(OS.GetCmdlineUserArgs().Contains("--workshop")) await CaptureWorkshop();
+                else await CaptureGarage();
+                GD.Print("Captured README sequence");
+                BeginShutdown();
+                return;
+            }
             if (OS.GetCmdlineUserArgs().Contains("--display-probe"))
             {
                 if(DisplayServer.GetName()=="headless") throw new InvalidOperationException("Display probe needs a native window");
@@ -206,6 +215,8 @@ public partial class Studio
                 await VerifyFocus();
                 Welcome(true);
                 Check(music.Stream!=null && Math.Abs(music.Stream.GetLength()-Sting)<.05,"theme duration");
+                while(studioAge<1f) await Frame();
+                await Capture("KodeFoxx");
                 async Task Scene(float t,string name)
                 {
                     while (opening<t) await Frame();
@@ -227,6 +238,7 @@ public partial class Studio
                 await Scene(15.59f,"Intro");
                 while(opening<Sting || orbitTime<.8f) await Frame();
                 await Capture("Start");
+                Open(Dialog.About); await Capture("About"); CancelDialog();
                 GraphicsOptions(); await Capture("Graphics"); GraphicsOptions();
                 EnterStudio();
                 await Capture("Designer");
@@ -371,8 +383,14 @@ public partial class Studio
             }
             Check(track.Closed && !layout.Intersects && layout.Pit.Length>0,"initial layout");
             Welcome(true);
-            Check(music.Playing && music.Stream!=null && Math.Abs(music.Stream.GetLength()-Sting)<.05,"intro and soundtrack");
+            Check(studioLogo.GetWidth()>0 && titleLogo.GetWidth()==124 && Math.Abs(studioChime.Stream.GetLength()-StudioDuration)<.05,"studio assets");
+            Check((studioAge<StudioDuration ? studioChime.Playing : music.Playing) && music.Stream!=null && Math.Abs(music.Stream.GetLength()-Sting)<.05,"intro and soundtrack");
             Skip();
+            Check(!music.Playing && !studioChime.Playing,"skip stops both scores");
+            _Input(new InputEventKey{Pressed=true,Keycode=Key.A});
+            Check(dialog==Dialog.About,"About shortcut");
+            _Input(new InputEventKey{Pressed=true,Keycode=Key.Escape});
+            Check(dialog==Dialog.None && home,"About returns to menu");
             GraphicsOptions(); SetQuality(0);
             Check(!useFocus && !useShadows && !useFlares && GetWindow().Scaling3DScale<1,"lighter graphics preset");
             SetQuality(2);
@@ -413,7 +431,9 @@ public partial class Studio
             EnterStudio();
             muted=true;
             Welcome(true);
-            Check(!music.Playing,"intro respects mute");
+            Check(!studioChime.Playing && !music.Playing,"studio splash respects mute");
+            UpdateWelcome(StudioDuration);
+            Check(!music.Playing && studioAge==StudioDuration,"intro respects mute");
             VerifyOpening();
             Skip();
             muted=false;

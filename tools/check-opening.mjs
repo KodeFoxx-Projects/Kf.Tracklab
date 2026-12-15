@@ -15,7 +15,7 @@ const usage = 'Usage: node tools/check-opening.mjs <tracklab-run.jsonl>';
 function check(file) {
     const stat = statSync(file);
     if (!stat.isFile() || stat.size > 4 * 1024 * 1024) throw Error('Expected a TrackLab run log up to 4 MiB.');
-    let start, previous, index = 0, worst = 0, shot = 'Blueprint';
+    let splash, start, previous, index = 0, worst = 0, shot = 'Blueprint';
     const failures = [];
     for (const [i, line] of readFileSync(file, 'utf8').split(/\r?\n/).entries()) {
         if (!line.trim()) continue;
@@ -24,7 +24,9 @@ function check(file) {
         if (!Number.isSafeInteger(row?.ms) || typeof row.message !== 'string')
             throw Error(`Invalid run entry on line ${i+1}.`);
         const { kind, message, ms } = row;
+        if (kind === 'event' && message === 'KodeFoxx splash') splash = ms;
         if (kind === 'event' && message === 'Intro started') {
+            if (splash === undefined || Math.abs(ms - splash - 2400) > 50) failures.push('Missing or mistimed studio splash');
             if (start !== undefined) throw Error('Intro restarted before menu reveal.');
             start = previous = ms;
             continue;

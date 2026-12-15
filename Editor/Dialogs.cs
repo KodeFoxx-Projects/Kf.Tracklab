@@ -8,6 +8,7 @@ public partial class Studio
     {
         Box(new Rect2(Vector2.Zero,Size),new Color("080b11b5"));
         Register(new Rect2(Vector2.Zero,Size),CancelDialog);
+        if (dialog==Dialog.About) { AboutPanel(); return; }
         if (dialog==Dialog.Themes) { ThemePicker(); return; }
         if (dialog==Dialog.Setup) { SessionSetup(); return; }
         var size=dialog switch { Dialog.Save=>new Vector2(462,252), Dialog.Library=>new(740,662), _=>new(565,544) };

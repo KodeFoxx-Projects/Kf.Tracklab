@@ -12,7 +12,7 @@ public partial class Studio : Control
     enum Mode { Edit, Draw, Pan, Kerbs, Pit }
     enum View { Plan, Orbit, Lap, Race }
     enum Drag { None, Knot, Pan, Orbit, Width, Radius, Seek, Elevation, Graph, Turntable, PaintHue, PaintTone }
-    enum Dialog { None, Library, Save, Help, Themes, Setup, Graphics }
+    enum Dialog { None, Library, Save, Help, Themes, Setup, Graphics, About }
     const float Header = 68, Footer = 38, Dock = 292;
     readonly CircuitWorld world = new();
     readonly Trackside details = new();
@@ -61,7 +61,7 @@ public partial class Studio : Control
         recordIncident=args.Contains("--record-incident");
         recordRace=recordIncident || args.Contains("--record-broadcast");
         bool record=args.Contains("--record-intro") || recordRace;
-        if(record) captureLeft=recordIncident?24.96f:recordRace?32f:Sting+1.05f;
+        if(record) captureLeft=recordIncident?24.96f:recordRace?32f:StudioDuration+Sting+1.05f;
         string path = isolated || record ? System.IO.Path.Combine(System.IO.Path.GetTempPath(), "TrackLab-test-" + Guid.NewGuid().ToString("N"))
             : ProjectSettings.GlobalizePath("user://");
         StartLog(path);
@@ -75,6 +75,10 @@ public partial class Studio : Control
         InitLensFlares();
         InitBokeh();
         AddChild(music);
+        AddChild(studioChime);
+        studioLogo=GD.Load<Texture2D>("res://Assets/KodeFoxx.jpg");
+        titleLogo=TitleMark();
+        studioChime.Stream=GD.Load<AudioStream>("res://Assets/Studio.wav");
         InitAtmosphere();
         store.Log($"Started {BuildInfo.Version} ({BuildInfo.Id}) on {OS.GetName()}");
         track = store.LoadSession() ?? examples[0].Copy();
@@ -94,7 +98,7 @@ public partial class Studio : Control
         try
         {
             if (store == null || track == null) return;
-            StopAtmosphere(); music.Stop();
+            StopAtmosphere(); music.Stop(); studioChime.Stop();
             if (saveDelay >= 0 || draggingChanged || saveFailed) FlushSession();
             if (view==View.Race)
             {
@@ -140,7 +144,7 @@ public partial class Studio : Control
         closing=true;
         // Give the mixer a final block to retire active playbacks before freeing
         // the scene. The normal window close still goes through _ExitTree.
-        sound.Stop(); StopAtmosphere(); music.Stop();
+        sound.Stop(); StopAtmosphere(); music.Stop(); studioChime.Stop();
         // An accelerated diagnostic can consume a whole timer on the
         // preceding long frame. Allow the audio thread actual wall time.
         quitAt=Time.GetTicksMsec()+180;

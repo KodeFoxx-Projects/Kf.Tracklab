@@ -1,4 +1,4 @@
-# Preparing a TrackLab beta
+# Preparing a TrackLab release
 
 Use one branch per release series, such as `release/0.1`. Build IDs use Brussels time in the form `0.X-YYYYMMDD.HHMMSS`. Rebuilding from a stamped checkout keeps the ID. Both platform archives contain a matching manifest.
 
@@ -18,11 +18,14 @@ bash tools/capture-intro.sh intro
 bash tools/capture-intro.sh broadcast
 swift -module-cache-path .tools/swift-cache tools/verify-broadcast.swift --strict
 bash tools/capture-intro.sh incident
+bash tools/preview.sh --resolution 1280x800 --audio-driver Dummy -- --smoke --workshop
+bash tools/preview.sh --resolution 1280x800 --audio-driver Dummy -- --smoke --garage-reel
+swift -module-cache-path .tools/swift-cache tools/readme-reels.swift
 node tools/release-media.mjs refresh
 node tools/release-media.mjs check
 ```
 
-Leave the capture window visible. The encoder checks for repeated frames before it replaces a recording. The gallery uses a throwaway profile and refreshes the nine-car lineup. The three recordings regenerate the GIFs from gameplay. Check the camera cut at 9.195 s and the two downshifts. Compare the narrow red band in the Intro-Brakes close-up with the Braking-zone frame from an AI lap. Ordinary braking should leave the disc dark. Listen for the pass at 12.22 s and contact at 13.42 s, then check the title at 14.39 s and the menu at 16.50 s. Review the sun over the grandstand in `Intro-Pass`, the GT in `TV-Headlights` and the beacons in `Recovery-lights` and `Tow-pits`. Check the contrast readings at 8 m and 24 m. The selected subject should retain detail at each distance and the other should soften. Confirm the lens probe reads dark when blocked or facing away and lights again when restored. Check for dropped frames, readable timing, panel loss on impact and audible engine sound without music on track. Check the two voice selectors, F6 mix controls, impact replay, crane clearance and pit return. Compare the three decimal digits in `Builds/TrackLab-Radio.wav` against the gallery’s 1:18.568 test cue. Use the isolated 960 × 600 gallery before generating the final screenshots at 1280 × 800. Keep each GIF below 6 MiB. Check the README in the release branch before review.
+Leave the capture window visible. The encoder checks for repeated frames before it replaces a recording. The gallery uses a throwaway profile and refreshes the nine-car lineup. The recordings produce three loops. The Swift script combines the movies with the two 60-frame editor captures to produce the cover, workshop, garage and tow loops. Check the KodeFoxx logo, its 2.4-second music cue and the About panel. Count all shot times from the first blueprint frame. Check the camera cut at 9.195 s and the two downshifts. Compare the narrow red band in the Intro-Brakes close-up with the Braking-zone frame from an AI lap. Ordinary braking should leave the disc dark. Listen for the pass at 12.22 s and contact at 13.42 s, then check the title at 14.39 s and the menu at 16.50 s. Review the sun over the grandstand in `Intro-Pass`, the GT in `TV-Headlights` and the beacons in `Recovery-lights` and `Tow-pits`. Check the contrast readings at 8 m and 24 m. The selected subject should retain detail at each distance and the other should soften. Confirm the lens probe reads dark when blocked or facing away and lights again when restored. Check for dropped frames, readable timing, panel loss on impact and audible engine sound without music on track. Check the two voice selectors, F6 mix controls, impact replay, crane clearance and pit return. Compare the three decimal digits in `Builds/TrackLab-Radio.wav` against the gallery’s 1:18.568 test cue. Use the isolated 960 × 600 gallery before generating the final screenshots at 1280 × 800. Keep each GIF below 6 MiB. Check the README in the release branch before review.
 
 ## Graphics and pit wall checks
 
@@ -44,17 +47,17 @@ Play the complete film outside Movie Maker on the exported Mac build. The follow
 
 ```bash
 folder=$(mktemp -d)
-TMPDIR="$folder/" Builds/TrackLab.app/Contents/MacOS/Kf.TrackLab --resolution 1440x900 --quit-after 2370 -- --record-intro
+TMPDIR="$folder/" Builds/TrackLab.app/Contents/MacOS/Kf.TrackLab --resolution 1440x900 --quit-after 2900 -- --record-intro
 node tools/check-opening.mjs "$folder"/TrackLab-test-*/runs/*.jsonl
 ```
 
 ## Archives
 
-The versioned files in `Builds/` have names like `TrackLab-0.1-20261215.221005-macOS.zip` and `TrackLab-0.1-20261215.221005-Windows.zip`. For checksums run the following command after export.
+The versioned files in `Builds/` have names like `TrackLab-0.1-20261215.223221-macOS.zip` and `TrackLab-0.1-20261215.223221-Windows.zip`. For checksums run the following command after export.
 
 ```bash
 id=$(node tools/version.mjs check)
 (cd Builds && shasum -a 256 "TrackLab-$id-macOS.zip" "TrackLab-$id-Windows.zip" > "TrackLab-$id-SHA256SUMS.txt")
 ```
 
-Retain the licences and build manifests inside the archives. Do not describe the beta as notarized or publisher-signed.
+Retain the licences and build manifests inside the archives. Do not describe the build as notarized or publisher-signed.

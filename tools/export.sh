@@ -53,6 +53,7 @@ if [[ "$target" != windows ]]; then
     app="$stage/macOS/TrackLab.app"
     mkdir -p "$stage/macOS/Licenses"
     cp Assets/*-LICENSE.txt "$stage/macOS/Licenses/"
+    cp LICENSE "$stage/macOS/Licenses/TrackLab-LICENSE.txt"
     "$GODOT" --headless --path "$PWD" --export-release "macOS" "$app"
 
     [[ "$(plutil -extract TrackLabBuildID raw -o - "$app/Contents/Info.plist")" = "$build_id" ]] ||
@@ -73,6 +74,7 @@ if [[ "$target" != macos ]]; then
     win="$stage/TrackLab"
     mkdir -p "$win/Licenses"
     cp Assets/*-LICENSE.txt "$win/Licenses/"
+    cp LICENSE "$win/Licenses/TrackLab-LICENSE.txt"
     "$GODOT" --headless --path "$PWD" --export-release "Windows Desktop" "$win/TrackLab.exe"
     test -s "$win/TrackLab.exe"
     test -s "$win/TrackLab.pck"

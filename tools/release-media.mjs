@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 const root=resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const mode=process.argv[2] ?? 'check';
 if(!['check','refresh'].includes(mode)) throw new Error('Use check or refresh');
-const shots={'intro-brakes':'Intro-Brakes',brakes:'Brakes',library:'Library',graphics:'Graphics','pit-wall':'Pit-wall',overhead:'Intro-Overhead',approach:'Intro-Approach',sun:'Intro-Pass',grid:'Intro-Grid',livery:'Intro-Livery',elevation:'Elevation',garage:'Setup',hotlap:'Hotlap',
+const shots={about:'About','intro-brakes':'Intro-Brakes',brakes:'Brakes',library:'Library',graphics:'Graphics','pit-wall':'Pit-wall',overhead:'Intro-Overhead',approach:'Intro-Approach',sun:'Intro-Pass',grid:'Intro-Grid',livery:'Intro-Livery',elevation:'Elevation',garage:'Setup',hotlap:'Hotlap',
     flags:'Flags',driver:'Driver',lineup:'Lineup','session-log':'Session-log',
     recovery:'Recovery',pits:'Tow-pits',mix:'Mix-desk'};
 if(mode==='refresh'){
@@ -21,7 +21,14 @@ for(const doc of ['README.md','CHANGELOG.md','docs/Release.md','logging.md']){
             throw new Error('Missing link in '+doc+' to '+target);
     }
 }
-for(const name of ['design.gif','racing.gif','incident.gif',...Object.keys(shots).map(name=>name+'.png')]){
+const loops=['tracklab','design','racing','incident','workshop','garage','tow'].map(x=>x+'.gif');
+const readme=readFileSync(resolve(root,'README.md'),'utf8');
+const id=readFileSync(resolve(root,'project.godot'),'utf8').match(/^config\/build_id="([^"]+)"$/m)?.[1];
+for(const suffix of [id+'-Windows.zip',id+'-macOS.zip','Intro.mp4','Broadcast.mp4','Incident.mp4'])
+    if(!readme.includes('/releases/download/v'+id.split('-')[0]+'/TrackLab-'+suffix+')'))
+        throw new Error('Missing or outdated README download '+suffix);
+for (const name of loops) if(!readme.includes('docs/media/'+name)) throw new Error('Missing README animation '+name);
+for(const name of [...loops,...Object.keys(shots).map(name=>name+'.png')]){
     const path=resolve(root,'docs/media',name);
     const size=statSync(path).size;
     if(size<10000 || size>6*1024*1024) throw new Error('Check size of '+name);
@@ -29,4 +36,4 @@ for(const name of ['design.gif','racing.gif','incident.gif',...Object.keys(shots
     if(name.endsWith('.gif') ? !data.includes('NETSCAPE2.0') : data.readUInt32BE(0)!==0x89504e47)
         throw new Error('Invalid PNG or non-looping GIF '+name);
 }
-console.log('Verified local player guide links, '+Object.keys(shots).length+' screenshots and three looping GIFs.');
+console.log('Verified local player guide links, '+Object.keys(shots).length+' screenshots and '+loops.length+' looping GIFs.');

@@ -283,6 +283,7 @@ public partial class Studio
             if (opening<Sting) Skip();
             else if (k.Keycode is Key.Enter or Key.Escape or Key.Space) EnterStudio();
             else if (k.Keycode is Key.F5) { EnterStudio(); PrepareRace(); }
+            else if (k.Keycode==Key.A) Open(Dialog.About);
             else if (k.Keycode==Key.T) Open(Dialog.Themes);
             GetViewport().SetInputAsHandled(); return;
         }

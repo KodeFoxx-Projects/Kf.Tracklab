@@ -1,11 +1,14 @@
 # TrackLab release notes
 
-## Beta 0.1 · 15 December 2026
+## TrackLab 0.1 · 15 December 2026
 
-Build `0.1-20261215.221005` on [release/0.1](https://github.com/KodeFoxx-Projects/Kf.Tracklab/tree/release/0.1).
+Build `0.1-20261215.223221` on [release/0.1](https://github.com/KodeFoxx-Projects/Kf.Tracklab/tree/release/0.1).
+
+[Download 0.1](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.1) for macOS or Windows x64. The first public release includes the circuit designer, six editable circuits, a nine-vehicle garage, single-car hotlaps, AI pit wall commands, TV coverage and crash recovery. The [player guide](README.md) includes seven gameplay loops.
 
 ### Changes since build `0.1-20261215.211200`
 
+- The KodeFoxx logo and a new 2.4-second music cue open the game. Choose About on the start screen for a short guide, credits and build information.
 - Copy an example, a saved circuit or an unfinished design. Use Ctrl/Cmd + D to name a separate copy. Undo returns you to the original.
 - The AI learns as it drives. Watch the confidence gauge rise on the out lap while the driver warms the tyres. Call for qualifying before the line to time the next complete lap.
 - Press 1–4 to return to plan, conserve, push harder or qualify. Listen for driver replies, varied time calls and radio crackle. The engine has more low-end sound and a softer shift.
@@ -13,7 +16,7 @@ Build `0.1-20261215.221005` on [release/0.1](https://github.com/KodeFoxx-Project
 - Open Graphics with F10, change full-screen mode with F11 and try the three-camera benchmark from the start screen. The intro waits for the car shaders to draw before the music starts.
 - Choose Force crash in the pause menu for a staged incident with the usual damage, replay and tow. Choose Exit game to close the application from the start screen or a paused Hotlap.
 - The engineer warns about overheated tyres and missed lines. The AI backs off and adapts its braking. Manual drivers keep control.
-- Hard braking brings up a narrow red band on the discs. It fades as the car accelerates. The intro cuts to a tracking shot of the front wheel at 9.195 seconds. Listen for the pads biting in chase or TV view and the air release on the trucks.
+- Hard braking brings up a narrow red band on the discs. It fades as the car accelerates. The intro cuts to a tracking shot of the front wheel at 11.595 seconds, including the studio logo. Listen for the pads biting in chase or TV view and the air release on the trucks.
 - Three recovery trucks and four replay angles vary the trip back to the pits. Fixed an audio leak when closing after rapid vehicle changes.
 - If the last autosave failed, TrackLab retries on exit and offers to keep the design open if the disk is still unavailable.
 - The playtest log includes coaching, display changes, benchmark results, camera angles, pit wall orders and crash demonstrations.

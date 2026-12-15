@@ -1,0 +1,71 @@
+using Godot;
+using System;
+
+namespace TrackLab;
+
+public partial class Studio
+{
+    const string StudioCredit="Designed by Yves Schelpe and Codex · KodeFoxx";
+    const float StudioDuration=2.4f;
+    Texture2D studioLogo=null!;
+    Texture2D titleLogo=null!;
+    readonly AudioStreamPlayer studioChime=new();
+
+    // Key out the JPEG's charcoal backing only for the moving title shot.
+    // Generate the small texture once, before the first camera cut.
+    Texture2D TitleMark()
+    {
+        using var mark=studioLogo.GetImage();
+        mark.Convert(Image.Format.Rgba8);
+        var rgba=mark.GetData();
+        for(int i=0;i<rgba.Length;i+=4)
+            rgba[i+3]=(byte)(255*Mathf.SmoothStep(36,126,rgba[i]));
+        mark.SetData(mark.GetWidth(),mark.GetHeight(),false,Image.Format.Rgba8,rgba);
+        mark.FixAlphaEdges();
+        mark.Resize(124,124,Image.Interpolation.Lanczos);
+        return ImageTexture.CreateFromImage(mark);
+    }
+    float studioAge=StudioDuration;
+    ulong studioStart;
+
+    void StartStudioIntro()
+    {
+        studioAge=0;
+        studioStart=Time.GetTicksUsec();
+        if (!muted)
+        {
+            studioChime.VolumeLinear=.5623f*MusicGain;
+            studioChime.Play();
+        }
+        playtest?.Write("event","KodeFoxx splash");
+    }
+
+    // Keep the film clock and cue sheet relative to the first note of the main score.
+    void TickStudio(float delta)
+    {
+        studioAge=fixedFilmClock ? studioAge+delta : (Time.GetTicksUsec()-studioStart)/1000000f;
+        if(studioAge<StudioDuration-.00001f) return;
+        studioAge=StudioDuration;
+        studioChime.Stop();
+        ResetFrameWindow();
+        previousFrame=windowStart=Time.GetTicksMsec();
+        filmStart=Time.GetTicksUsec();
+        if(!muted) music.Play();
+        playtest?.Write("event","Intro started");
+    }
+
+    void DrawStudioSplash()
+    {
+        var screen=new Rect2(Vector2.Zero,Size);
+        float enter=Mathf.SmoothStep(0,.52f,studioAge);
+        float leave=Mathf.SmoothStep(1.95f,StudioDuration,studioAge);
+        float opacity=enter*(1-leave);
+        var charcoal=new Color("191919");
+        Box(screen,FilmBlack.Lerp(charcoal,opacity));
+        float side=Math.Min(400,Size.Y*.43f)*(.93f+.054f*enter+.016f*studioAge/StudioDuration);
+        var region=new Rect2((Size-Vector2.One*side)*.5f+new Vector2(0,-side*.065f+14*(1-enter)),Vector2.One*side);
+        DrawTextureRect(studioLogo,region,false,new Color(Colors.White,opacity));
+        Label(StudioCredit,Size.X*.5f,region.End.Y+36,16,new Color(new Color("e4dbd3"),opacity),medium,.5f);
+        Register(screen,Skip);
+    }
+}

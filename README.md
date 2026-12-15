@@ -1,102 +1,125 @@
-# TrackLab
+[![TrackLab 0.1 — on the grid, over the circuit, down to the brakes and into a GT hotlap](docs/media/tracklab.gif)](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.1)
 
-**Build the corner you wish existed. Then try to take it flat out.**
+# TrackLab 0.1 · Design a circuit. Set the lap record.
 
-TrackLab is a circuit designer you can drive. Sketch a track from above, lift a bend over a crest, and head straight out of the pits. Watch the AI find its braking point. When you think you can brake later, press an arrow key and take the wheel.
+Turn the last corner into a hairpin. Put a crest just before the braking zone. Then take a Formula car out of the pits and find out what you’ve built.
 
-[Beta 0.1](CHANGELOG.md) · macOS and Windows · [First drive](#first-drive) · [Build from source](#run-from-source) · [Report a problem](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/new/choose)
+**TrackLab puts a circuit editor, a garage and a pit wall in the same game.** Start from a blank map or pull apart one of six circuits. Drive every change yourself, or give your AI driver a qualifying lap and watch the sector times come in.
 
-![Two Formula cars race past the sunlit grandstand at Ardenne Park in TrackLab](docs/media/sun.png)
+**[Download for Windows x64](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.1/TrackLab-0.1-20261215.223221-Windows.zip)　·　[Download for macOS](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.1/TrackLab-0.1-20261215.223221-macOS.zip)**
 
-## From the drawing board to a flying lap
+[Installation and controls](#first-drive)　/　[Watch the opening film](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.1/TrackLab-Intro.mp4)　/　[Release notes](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.1)　/　[Build from source](#run-from-source)
 
-Start with a blank map or reshape one of **six circuits**, including Spa-Francorchamps, Circuit Zolder and Eifel GP. Drag a bend tighter and the kerbs, braking boards, run-off and suggested racing line move with it. Pick the pit straight, place your own kerbs and check the result in 3D.
+Single-player · Offline · Apple Silicon, Intel Mac and Windows x64 · No separate engine or runtime install
 
-| Shape a corner | See it at speed |
-| --- | --- |
-| ![A bend opens up as the radius grows in the editor](docs/media/design.gif) | ![A GT accelerates through the climb at Spa in the TV camera](docs/media/racing.gif) |
-| Move a point and see the new radius on the map. | Watch the AI or take control with the arrow keys. |
+## What if that corner went uphill?
 
-### What would you change at Spa?
+Drag a turn and watch the kerbs, run-off, braking boards and suggested line move with it. Pull the road up on the elevation graph, then swing the camera down to see how much of the exit a driver can still see.
 
-Open the **Circuit library** and choose **Copy** on Spa-Francorchamps. Give the copy a name and experiment with a tighter chicane. The original stays in the library.
+![Moving corner nine at Ardenne Park, lifting it by 15 metres and inspecting the new crest in 3D](docs/media/workshop.gif)
 
-![Circuit library showing six example circuits and the copy controls](docs/media/library.png)
+**Try it at Spa.** Copy Spa-Francorchamps from the circuit library. Make the climb steeper and run both versions in a GT. Keep an eye on how soon the throttle bar fills as you come over the crest.
 
-Try the climb in a GT. Then open the elevation profile with **E**, raise the fifth point, save a copy and press **F5** to drive it again. Watch the throttle bar as the car comes over the crest. How much time did that hill cost you?
-
-![The Spa circuit and its editable elevation profile, with point five selected](docs/media/elevation.png)
-
-## Your garage
-
-Carry speed through a sweeping bend in a Formula car. Try the same line in a GT, then find out how early a racing truck needs to brake.
-
-Choose from **nine original vehicles**. Give each one a signature look with six livery designs and three paint colours you can mix yourself. Pick your driver and hit **See driver** to inspect the helmet and cockpit. The garage remembers your choices. Watch for your paint on the cars in the opening film.
-
-![The nine cars and trucks rendered in the game engine](docs/media/lineup.png)
+Start from scratch and you can choose the pit straight, adjust the width of the road and put a kerb exactly where you want it. TrackLab builds the pit lane and boxes, places the starting lights and divides the lap into three sectors.
 
 <details>
-<summary>Inside the garage</summary>
+<summary>Explore all six circuits and the elevation editor</summary>
 
-![Hotlap setup with the run plan, model, livery, and paint controls](docs/media/garage.png)
+Choose Ardenne Park, Porto Mare, Silver Basin, Eifel GP, Spa-Francorchamps or Circuit Zolder. Each is an editable starting point. The real-world layouts and elevations are approximations.
 
-![A driver with a turquoise helmet behind the wheel of a Formula car](docs/media/driver.png)
+![The circuit library with the six starting layouts](docs/media/library.png)
 
-![A GT changes paint on the beat during the opening film](docs/media/livery.png)
+Press **E** to edit the profile. Raise a point, undo a change or save the new layout under another name. Your original stays in the library.
 
-![Two original Formula cars on the Ardenne Park grid](docs/media/grid.png)
+![An editable elevation profile at Spa](docs/media/elevation.png)
+
+![A bend taking shape in the opening blueprint sequence](docs/media/design.gif)
 
 </details>
 
-## Watch your circuit on race day
+## One chicane. Three different braking points.
 
-Send the AI out on a push lap. Listen for the inside tyres rattling over the kerb, then watch the sector clock as the car heads for the next braking zone. Press **Tab** to swap drivers mid-lap. Can you beat the AI through that chicane?
+A Formula car can carry speed through the fast left. A GT rewards a clean exit. In a racing truck, you might need to start braking a whole marker board earlier.
 
-### Take the pit wall
-
-Watch the AI work heat into its tyres on the out lap. Press **3** to call for a push, **2** to conserve the tyres or **4** to go for a qualifying time. Listen for the driver's reply and watch the sector splits. More pace means a greater chance of missing an apex. Press **1** to return to the run plan.
-
-The engineer calls out overheating tyres and missed lines. Watch the AI ease off, brake earlier and pick up the pace again once the tyres cool or the car settles. When you drive, the same warnings come through on the radio and the HUD. You decide how to respond.
-
-![A pit wall order to push harder and the live driver confidence display](docs/media/pit-wall.png)
-
-Put on headphones and press **C** until you reach **TV**. Follow a driver from high above a bend, then watch the car rush past a low camera on the kerb. The director holds the wider views and changes the sequence between laps. Hear the pitch climb as a car approaches the microphone, fall as it shoots past and echo off the pit wall. Listen for brake pressure and the squeal of loaded tyres. Switch back to chase view for the direct mix.
-
-Watch the sun break past the grandstand in the opening film. In **TV**, a GT’s headlights flare as it turns towards the lens. The operator zooms in on the approach and eases back as the car passes. The camera holds focus on the driver and car as the kerbs soften in the foreground. Catch the red glint when the driver brakes and the amber flash as the recovery truck comes into view.
-
-| Above the bend | Down the straight |
+| Pick a silhouette | Put your colours on it |
 | --- | --- |
-| ![Three Formula cars turning into the bend from above](docs/media/overhead.png) | ![The long lens picks out two Formula cars approaching the camera](docs/media/approach.png) |
+| ![All nine original cars and trucks in the game](docs/media/lineup.png) | ![Formula, GT and truck on the garage turntable with six different liveries](docs/media/garage.gif) |
 
-For a Sunday afternoon in the ’80s, switch to **TV** and tap **V** until you see **80s TV**. Hide the instruments with **H** and let the director cut between trackside cameras. Look for a brief sweep of static across the picture and an occasional twitch of tape tracking at the foot of the screen. Prefer a different decade? Try the richer ’90s picture, the cooler 2000s feed or a clean view.
+**Nine vehicles, six livery designs per vehicle and three paint colours you can mix.** Pick the long nose, wing or cab you like. Give it a signature look and choose your driver and engineer. Customise a model and livery featured in the opening film and you’ll see your colours there too. Models in the same class share their handling.
 
-![A Formula car in a push lap at Ardenne Park with the translucent timing tower and gear display](docs/media/hotlap.png)
+<details>
+<summary>Step inside the garage</summary>
 
-### Late on the brakes
+![Choose your car, livery, driver and run plan](docs/media/garage.png)
 
-Hear the pads bite as you stand on the pedal. Brake hard at the end of a straight and a dark red band gradually appears behind the spokes. Watch it fade as you accelerate away. A light tap leaves the discs dark. Try the same corner in a racing truck and listen for the rush of air as you come off the brakes.
-
-| Front disc at maximum heat | Wheel camera in the opening film |
+| Under the visor | Out on the grid |
 | --- | --- |
-| ![A Formula car with a hot front disc behind the spokes](docs/media/brakes.png) | ![The wheel camera tracks the front brake as the car slows](docs/media/intro-brakes.png) |
+| ![A helmeted Formula driver](docs/media/driver.png) | ![Two Formula cars on the grid in the opening film](docs/media/grid.png) |
 
-### Miss your braking point?
+![GT livery from the opening sequence](docs/media/livery.png)
 
-Clip the 100 m board and it comes down. Run wide and hear gravel hit the floor. Brush the barrier and you might get away with a missing mirror. Hit it squarely and the pit wall will be asking if you’re okay.
+</details>
 
-A tyre can tear away and leave you nursing a bare rim back to the garage. A harder impact can fold a corner of the car and rip a wheel off completely. Formula cars are the most fragile. Even the trucks have their limits.
+## Beat the driver you’ve been coaching
 
-![A Formula car runs wide, hits the barrier and loses a wheel at Ardenne Park](docs/media/incident.gif)
+Leave the AI in charge for the out lap. Watch it warm the tyres, learn the bends and make small corrections. Call **Push harder** and listen for the reply. Once the AI sets a time, take the wheel and try to beat its best sector.
 
-Want to see a recovery? Pause with **Esc**, choose **Force crash** and confirm. This ends the current run with a staged trip into a barrier on your circuit. Your circuit, lap records and learned pace stay intact. If the car cannot reach a suitable barrier, your lap stays paused.
+![The pit wall calling for a push lap with tyre feedback, split times and a live G meter](docs/media/pit-wall.png)
 
-When the car can’t make it home, watch the impact from another angle. One of three recovery trucks rolls up, lifts the wreck and takes it back to the pit lane. The camera angles, approach and lift vary with each call. Press **Space** to skip the film or **Enter** at the garage to start a fresh session.
+**Take the wheel with the arrow keys.** Feel the car give up grip when a tyre catches the grass. Hear the kerbs under one side of the car and gravel rattling under the floor. Press **Tab** to hand the car back, even in the middle of a lap.
+
+**Stay on the pit wall.** Choose a long run, a push lap or qualifying. The engineer reads times to the millisecond, flags a missed line and asks for cooler tyres. The AI changes its braking and throttle to respond. Call the car in for service and send it back out to chase its own best.
+
+## Put your circuit on television
+
+| In the chase camera | From the trackside lens |
+| --- | --- |
+| ![Following a Formula car at Ardenne Park with the sector tower visible](docs/media/hotlap.png) | ![A GT climbing through Spa in a trackside TV shot](docs/media/racing.gif) |
+
+Follow the car in chase view, look straight down at the racing line, or pull back to see the whole circuit. Switch to **TV** and let the director take over. The camera holds the bend as the car approaches, pans past the apex and picks it up again down the road.
+
+**[Watch and hear a 32-second GT run at Spa](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.1/TrackLab-Broadcast.mp4)** · Headphones bring out the engine crossing the stereo field and the echo off the pit wall.
+
+Press **V** for ’80s tape static, ’90s colour, the cooler 2000s feed or a clean picture. Press **H** to leave just the racing.
+
+<details>
+<summary>See the wheel camera, the aerial shot and the long lens</summary>
+
+Stand on the brakes at the end of a straight. A narrow band of red builds behind the spokes and fades as you accelerate away. A light tap leaves the discs dark. Catch the wheel close-up at 0:11.6 in the opening film.
+
+| Under braking | On the approach |
+| --- | --- |
+| ![Front disc at maximum heat](docs/media/brakes.png) | ![Close-up of the front wheel in the opening film](docs/media/intro-brakes.png) |
+| ![Three Formula cars from overhead](docs/media/overhead.png) | ![Two cars coming down the straight](docs/media/approach.png) |
+
+![A trackside pass at Ardenne Park](docs/media/sun.png)
+
+</details>
+
+## Miss the braking point?
+
+Clip a marker board and it comes down. Hit a barrier and you might limp home with a bare rim. Hit it hard enough and the engineer asks if you’re okay.
+
+| The impact | The ride home |
+| --- | --- |
+| ![A Formula car leaves the road and loses a wheel](docs/media/incident.gif) | ![The recovery crew lifting the damaged car and loading the flatbed](docs/media/tow.gif) |
+
+Watch the replay from another angle as the flags come out. One of three recovery trucks lifts the wreck and takes it back to the pits. Press **Space** to skip the film or **Enter** at the garage for another go.
+
+[See the full crash and recovery with team radio](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.1/TrackLab-Incident.mp4)
+
+<details>
+<summary>Try a staged crash on your own circuit</summary>
+
+Pause with **Esc**, choose **Force crash** and confirm. This ends the current run. Your design, records and learned pace stay intact. If there’s no suitable barrier, your lap stays paused.
 
 | From the gravel | Back to the box |
 | --- | --- |
-| ![A crane lifts a damaged Formula car onto the flatbed](docs/media/recovery.png) | ![The flatbed carrying the actual wreck past the pit garages](docs/media/pits.png) |
+| ![The crane picking up a Formula car](docs/media/recovery.png) | ![The flatbed carrying the wreck past the garages](docs/media/pits.png) |
 
-### Make it sound like your garage
+</details>
+
+## Mix your own soundtrack
 
 Press **F6** to bring up the Mix desk. Start with the keys in *After Hours*, bring in a bass line and add the beat and lead as you go. Switch to *Racing Game Menu* for a faster 165 BPM track. Dial up the tyre noise, turn down the crowd or give the engineer more room. Your settings follow you between the menu, circuit designer and hotlap. Music stays off on track until you switch on **Music while racing**.
 
@@ -109,20 +132,20 @@ Drag a fader or use ↑ and ↓ to choose a channel. Adjust it with ← and →.
 
 </details>
 
-Beta 0.1 runs offline on macOS and Windows. Each hotlap session features a single car. The two-car grid above is from the in-engine intro.
+TrackLab 0.1 is a single-car hotlap game. The multi-car shots in the trailer come from the in-engine opening film.
 
 ## First drive
 
-Have a beta ZIP? Match the build ID in its filename to the one on the start screen. If you have the [source](https://github.com/KodeFoxx-Projects/Kf.Tracklab/tree/release/0.1), use the [build guides](#run-from-source) below.
+[Download TrackLab 0.1](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.1) and choose the ZIP for your computer. Match its build ID to the one on the start screen. If you have the [source](https://github.com/KodeFoxx-Projects/Kf.Tracklab/tree/release/0.1), use the [build guides](#run-from-source) below.
 
 - **macOS** — Extract the archive ending in `-macOS.zip` and open `TrackLab.app`. The universal build supports Apple Silicon and Intel. It is ad hoc signed and has no Apple notarization.
 - **Windows x64** — Extract the entire archive ending in `-Windows.zip` and run `TrackLab\TrackLab.exe`. Keep the `.pck` and `data_…` folder beside it. The executable is unsigned.
 
 Both builds include the .NET runtime. The operating system may ask you to confirm the publisher. Use a build from a source you trust.
 
-Click or press a key to skip the 17.5-second intro. Choose **Hotlap** or press **F5**. Pick a vehicle and a run plan. For a first look, leave **AI driver** and **Racing line and sectors** on, then choose **Start hotlap**.
+Click or press a key to skip the KodeFoxx logo and opening film. Choose **About** or press **A** on the start screen for a quick guide and the build number. Choose **Hotlap** or press **F5**. Pick a vehicle and a run plan. For a first look, leave **AI driver** and **Racing line and sectors** on, then choose **Start hotlap**.
 
-Choose your driver and engineer independently. Watch the five red lights come on. The AI leaves its pit box after two seconds. Press **F** to speed through the out lap and warm-up. Press a driving key at any point to take over. When you want to finish a lap and keep its time, press **X** on track. The chequered flag comes out at the next crossing and the AI heads for service.
+Choose your driver and engineer independently. Watch the five red lights come on. The AI leaves its pit box after two seconds. Press **F** to speed through the out lap and warm-up. Press a driving key at any point to take over. Press **X** during a valid flying lap to finish it before pitting. The chequered flag comes out at the next crossing. The AI heads for service. In manual mode, drive into your box or press **Tab** to hand over.
 
 The clock starts at pit exit. Match **S1 in cyan**, **S2 in amber** and **S3 in purple** on the map and timing tower. Each crossing updates **Latest**. A valid flying lap sets records in **Best**. Normally the first timed lap is Lap 2. Call for qualifying on the out lap to start timing at the next crossing. The first complete lap can then count. A change of pace during a lap never grants time for a partial lap.
 
@@ -163,7 +186,7 @@ The AI can miss the apex slightly on unfamiliar corners. Its mistakes shrink as 
 | B · M | Toggle the guide or mute sound |
 | F | Cycle 1×, 2×, 4× and 8× with the AI driving |
 | P | Request a pit stop now, giving up the current lap |
-| X | Finish the lap, take the chequered flag and return to the pits |
+| X | Request the chequered flag and a pit stop after this lap |
 | F6 | Open the Mix desk, pausing a live lap |
 | F7 | Open the flag guide and preview a signal |
 | R | Reset to the box and start a fresh stint |
@@ -370,7 +393,7 @@ See the [release checklist](docs/Release.md) for branch naming, build stamps, me
 
 Edit the ordered [OpeningShots](Editor/OpeningShots.cs) list to change the cuts, camera, captions or cars. Use a circuit name from [Examples](Core/Examples.cs). Each section is a zero-based control point or `null` for the start line. Distances are in metres and times in seconds. Put the camera car first in every driving shot. Each car reads the garage colours for its class, model (0–2) and pattern (0–5) without changing the saved selection.
 
-Keep the blueprint first and the title last. The livery shot starts at 2.20 seconds and cycles three paints on the same GT. The grid appears at 4.45, the Formula pass at 5.80, the GT chase at 6.50, and the truck at 7.67. The sequence goes overhead at 8.39 and cuts to the front brake at 9.195. Two downshifts lead into the long-lens approach at 10.00 and the trackside view at 11.54. The car passes the lens at 12.22. The crash shot starts at 12.72 and the wheel comes off at 13.42. Check the title at 14.39 and menu reveal at 16.50 against the 17.5-second soundtrack. The gallery captures thirteen intro frames from twelve shots.
+The 2.4-second [KodeFoxx cue](tools/studio-sound.mjs) plays before the film. Count these shots from the first blueprint frame, at 0:02.4 in the recording. The livery shot starts at 2.20 seconds and cycles three paints on the same GT. The grid appears at 4.45, the Formula pass at 5.80, the GT chase at 6.50, and the truck at 7.67. The sequence goes overhead at 8.39 and cuts to the front brake at 9.195. Two downshifts lead into the long-lens approach at 10.00 and the trackside view at 11.54. The car passes the lens at 12.22. The crash shot starts at 12.72 and the wheel comes off at 13.42. Check the title at 14.39 and menu reveal at 16.50 against the 17.5-second soundtrack. The gallery captures thirteen intro frames from twelve shots.
 
 On macOS, run `bash tools/capture-intro.sh` to capture a new 1280 × 800 preview at 30 fps. Godot renders the actual shots and audio into temporary files. The script encodes them as `Builds/TrackLab-Intro.mp4` including the opening seconds of the menu. The game always renders the intro live. Use `bash tools/capture-intro.sh broadcast` to capture a 32-second GT run at Spa, with four seconds in chase view followed by 28 seconds of TV coverage. Use `bash tools/capture-intro.sh incident` for the scripted run-off at Ardenne Park. Each recording also updates its corresponding README GIF. The incident film includes the radio exchange, replay and return to the garage.
 
@@ -378,7 +401,16 @@ On macOS, run `bash tools/capture-intro.sh` to capture a new 1280 × 800 preview
 
 ## References and credits
 
-Created by Codex and Yves Schelpe · KodeFoxx
+Designed by Yves Schelpe and Codex · KodeFoxx
+
+<details>
+<summary>Inside the game · About TrackLab</summary>
+
+![The KodeFoxx logo, quick guide and build details](docs/media/about.png)
+
+</details>
+
+The opening and About screen use the [KodeFoxx Projects](https://github.com/KodeFoxx-Projects) studio logo. See the [studio artwork and sound credits](Assets/Studio-LICENSE.txt).
 
 TrackLab source is available under the [MIT licence](LICENSE). Third-party media, fonts and runtimes retain the licences listed below.
 

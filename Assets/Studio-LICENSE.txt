@@ -1,0 +1,10 @@
+KodeFoxx studio artwork and music
+
+KodeFoxx.jpg is the studio logo supplied by KodeFoxx Projects through its
+GitHub organisation profile at https://github.com/KodeFoxx-Projects
+Source image https://avatars.githubusercontent.com/u/33200491?v=4&s=1024
+The logo identifies the studio behind TrackLab. The software licence
+does not grant rights to the KodeFoxx name or logo.
+
+Studio.wav is an original TrackLab sound cue. Regenerate it with
+node tools/studio-sound.mjs. See TrackLab-LICENSE.txt for the MIT licence.

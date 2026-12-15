@@ -33,6 +33,7 @@ public partial class Studio
     void Skip()
     {
         SkipCue();
+        studioChime.Stop(); studioAge=StudioDuration;
         opening=Sting; orbitTime=1; StageMenu();
         music.Stop(); QueueRedraw();
     }
@@ -72,7 +73,7 @@ public partial class Studio
         {
             float previous=opening;
             opening=FilmTime(delta);
-            if (warmupFrames>0) { QueueRedraw(); return; }
+            if (warmupFrames>0 || studioAge<StudioDuration) { QueueRedraw(); return; }
             if (opening<Reveal) RunFilm(opening-previous);
             else
             {
@@ -95,6 +96,7 @@ public partial class Studio
         {
             // Compile the actual menu draw paths beneath the opaque first frame.
             if (warmupFrames>1) { DrawMenu(1); targets.Clear(); }
+            if(studioAge<StudioDuration) { DrawStudioSplash(); return; }
             DrawOpening();
             return;
         }
@@ -132,6 +134,9 @@ public partial class Studio
         IconButton(new(x+138,Size.Y-84,40,40),"settings",ToggleMix,"Mix desk  ·  F6");
         IconButton(new(x+181,Size.Y-84,40,40),"help",()=>Open(Dialog.Help),"Controls and credits");
         Button(new(x+219,Size.Y-84,110,40),"Log   F9",()=>Desk(0),"log",bare:true);
+        var aboutButton=new Rect2(Size.X-654,23,118,42);
+        FloatBox(aboutButton);
+        Button(aboutButton,"About",()=>Open(Dialog.About),hint:"About TrackLab  ·  A");
         var graphicsButton=new Rect2(Size.X-526,23,164,42);
         FloatBox(graphicsButton);
         Button(graphicsButton,"Graphics",GraphicsOptions,"settings",hint:"Graphics and benchmark  ·  F10");
