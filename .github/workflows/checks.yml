@@ -1,0 +1,42 @@
+name: C# checks
+
+on:
+  push:
+    branches: [main, 'release/**']
+  pull_request:
+    branches: [main, 'release/**']
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Tests on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+        with:
+          dotnet-version: '11.0.101'
+          skip-lts-prepass: true
+      - name: Check release stamp and README media
+        run: |
+          node tools/version.mjs check
+          node tools/release-media.mjs check
+      - name: Build the Godot project
+        run: dotnet build Kf.TrackLab.csproj --configuration Release
+      - name: Geometry
+        run: dotnet run -c Release --project Tests/GeometryTests.csproj
+      - name: Storage
+        run: dotnet run -c Release --project Tests/Storage/StorageTests.csproj
+      - name: Racing
+        run: dotnet run -c Release --project Tests/Racing/RacingTests.csproj
