@@ -1,0 +1,55 @@
+TrackLab interface, workshop and menu music
+
+The third-party sources below are released under CC0 1.0 Universal.
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Menu
+
+menu.ogg is “Racing Game Menu” by MintoDog, a 165 BPM loop. The original
+Vorbis file was renamed without changing the mix.
+https://opengameart.org/content/racing-game-menu
+https://opengameart.org/sites/default/files/racing_game_menu_bpm165_0.ogg
+
+Interface
+
+Kenney created Interface Sounds 1.0, available from both sources below.
+https://kenney.nl/assets/interface-sounds
+https://opengameart.org/content/interface-sounds
+https://opengameart.org/sites/default/files/kenney_interfaceSounds.zip
+
+These cues were trimmed, pitched down, levelled, faded and encoded as
+32 kHz mono Vorbis. Each line gives the packaged name, the original
+archive member and the playback rate used during conversion.
+
+click.ogg     Audio/switch_004.ogg         92%
+focus.ogg     Audio/click_005.ogg          76%
+back.ogg      Audio/switch_006.ogg         75%
+confirm.ogg   Audio/confirmation_001.ogg   75%
+skip.ogg      Audio/minimize_003.ogg       62%
+
+Garage
+
+garage.ogg combines excerpts from the three CC0 field recordings below.
+The stereo mix uses the high-quality MP3 previews from Freesound, with
+filtering, pitch changes, panning, room reflections and a loop crossfade.
+
+“Garage Ambience Loop” by loganzsound
+https://freesound.org/people/loganzsound/sounds/875938/
+https://cdn.freesound.org/previews/875/875938_16682330-hq.mp3
+
+“Ratchet Wrench Slow Multiple” by Rudmer_Rotteveel
+https://freesound.org/people/Rudmer_Rotteveel/sounds/591528/
+https://cdn.freesound.org/previews/591/591528_4921277-hq.mp3
+
+“Air Tool SFX” by MamickaBeeGames
+https://freesound.org/people/MamickaBeeGames/sounds/801592/
+https://cdn.freesound.org/previews/801/801592_17223245-hq.mp3
+
+Original TrackLab music
+
+keys.ogg, bass.ogg, beat.ogg and lead.ogg form the four synchronized layers
+of “After Hours”. They were synthesized for TrackLab at 96 BPM in F-sharp
+minor. Each layer lasts twelve bars, or 960,000 stereo frames at 32 kHz.
+The keys layer uses the chords and arpeggios in tools/ambience.mjs with
+its percussion removed. The other three layers are original arrangements.
+These tracks contain no third-party recordings.

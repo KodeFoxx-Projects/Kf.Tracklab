@@ -47,7 +47,7 @@ public partial class Studio
         if(reset) {logOffset=0;selectedLog=-1;}
         int old=filtered.Length;
         filtered=entries.Where(e=>logFilter switch {
-            1=>e.Kind is "session" or "sector" or "lap" or "pit" or "flag" or "driver" or "driver-error" or "tyres" or "impact" or "heat" or "board" or "lights",
+            1=>e.Kind is "session" or "sector" or "lap" or "pit" or "flag" or "driver" or "driver-error" or "tyres" or "impact" or "recovery" or "heat" or "board" or "lights",
             2=>e.Kind=="radio", 3=>e.Kind is "warning" or "error" or "exception" or "fatal" or "stall" or "crash",
             4=>e.Kind=="marker", _=>true
         }).Reverse().ToArray();

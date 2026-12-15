@@ -21,10 +21,10 @@ static class TyreChecks
         var car = Vehicle.For(CarClass.Formula);
         var apex = layout.Road.First(s => s.Tangent.Y >= .7f);
         V right = SurfaceMap.Right(apex.Tangent);
-        TyreContact At(V position, V forward)
+        TyreContact At(V position, V forward, WheelDamage[]? wheels = null)
         {
             var contact = SurfaceMap.Project(layout.Road, position);
-            return TyreContact.Sample(map, layout, car, track.Width / 2, contact, position, forward, 32, .8f);
+            return TyreContact.Sample(map, layout, car, track.Width / 2, contact, position, forward, 32, .8f, wheels);
         }
 
         Check(At(apex.Position, apex.Tangent) == new TyreContact(0, 0, 0, .8f, 32), "clear centreline");
@@ -40,6 +40,15 @@ static class TyreChecks
                 V heading = apex.Tangent * .8f + right * (.6f * yaw);
                 Check(map.At(point) == Surface.Asphalt && At(point, heading).Kerb == .25f,
                     $"single tyre on kerb, side {side}, yaw {yaw}");
+                int corner = (side == yaw ? 0 : 2) + (side < 0 ? 0 : 1);
+                var wheels = new WheelDamage[4];
+                wheels[corner] = WheelDamage.Detached;
+                var detached = At(point, heading, wheels);
+                Check(detached.Kerb == 0 && Math.Abs(detached.Scrub - .6f) < .001f,
+                    $"no patch at detached corner {corner}");
+                wheels[corner] = WheelDamage.Torn;
+                var rim = At(point, heading, wheels);
+                Check(rim.Kerb == .25f && rim.Scrub == detached.Scrub, $"rim on kerb {corner}");
             }
         }
 
@@ -53,6 +62,10 @@ static class TyreChecks
         var gravel = At(apex.Position - right * 15.25f, apex.Tangent);
         Check(gravel is { Gravel: .5f, Scrub: .4f }, "two tyres over the gravel boundary");
         Check(At(apex.Position - right * 21, apex.Tangent) is { Gravel: 1, Scrub: 0 }, "fully in gravel");
+        WheelDamage[] missingSide = [WheelDamage.Intact, WheelDamage.Detached, WheelDamage.Intact, WheelDamage.Detached];
+        Check(At(new V(100, 15), V.UnitX, missingSide) is { Grass: .5f, Scrub: 0 } &&
+            At(apex.Position - right * 21, apex.Tangent, missingSide) is { Gravel: .5f, Scrub: 0 } &&
+            At(apex.Position, apex.Tangent, missingSide) is { Scrub: .4f }, "two lost wheels cannot disturb the surface");
 
         var impact = new TyreContact(.5f, 0, 0, .95f, 25);
         var peak = grass.Peak(impact).Peak(gravel).Peak(default);

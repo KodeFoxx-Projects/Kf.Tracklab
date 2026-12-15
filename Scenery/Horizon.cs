@@ -32,18 +32,22 @@ public partial class CircuitWorld
                     void sky() {
                         vec2 side = normalize(EYEDIR.xz);
                         float y = EYEDIR.y;
-                        float glow = max(dot(EYEDIR,normalize(vec3(-.6,.5,-.7))),0.);
-                        vec3 horizon = vec3(.99,.97,.86);
-                        vec3 rgb = mix(horizon,vec3(.30,.64,.85), smoothstep(.005,.4,y));
+                        float glow = clamp(dot(EYEDIR,normalize(vec3(-.62,.31,-.78))),0.,1.);
+                        float west = pow(glow,6.);
+                        vec3 horizon = mix(vec3(.84,.9,.93),vec3(1.,.79,.53),west);
+                        vec3 rgb = mix(horizon,vec3(.26,.53,.76), smoothstep(.005,.55,y));
                         vec2 clouds = EYEDIR.xz / (max(y,.05) + .025);
                         float cloud = smoothstep(.53,.82,ridge(clouds*1.4));
-                        rgb = mix(rgb, vec3(1.,.98,.93), cloud*.75*smoothstep(.04,.21,y));
-                        rgb += vec3(.42,.33,.2)*pow(glow,9.);
+                        vec3 lit = mix(vec3(.97,.97,.99),vec3(1.,.79,.6),west);
+                        rgb = mix(rgb, lit, cloud*.75*smoothstep(.04,.21,y));
+                        rgb += vec3(.26,.14,.045)*west + vec3(.38,.23,.09)*pow(glow,90.);
+                        rgb += vec3(.39,.27,.15)*pow(glow,900.);
+                        rgb = mix(rgb,vec3(1.,1.,.96),smoothstep(.99991,.99995,glow));
                         float high = .075 + .16*ridge(side*7.);
                         float low = .025 + .11*ridge(side*11.+7.);
-                        rgb = mix(vec3(.64,.76,.81),rgb,smoothstep(high-.001,high+.001,y));
-                        rgb = mix(vec3(.47,.65,.69),rgb,smoothstep(low-.001,low+.001,y));
-                        rgb = mix(vec3(.78,.86,.89),rgb,smoothstep(.0,.13,y));
+                        rgb = mix(vec3(.55,.65,.74)+west*vec3(.26,.14,.04),rgb,smoothstep(high-.001,high+.001,y));
+                        rgb = mix(vec3(.38,.53,.59)+west*vec3(.2,.08,.04),rgb,smoothstep(low-.001,low+.001,y));
+                        rgb = mix(vec3(.67,.76,.83)+west*vec3(.22,.1,.02),rgb,smoothstep(.0,.13,y));
                         COLOR = rgb;
                     }
                     """

@@ -9,6 +9,8 @@ public enum TrackFlag
     Warning, Mechanical, Black, Chequered
 }
 
+public enum WheelDamage { Intact, Torn, Detached }
+
 /// <summary>Single-car control. Traffic flags are also available in the marshal guide.</summary>
 public sealed partial class HotLap
 {
@@ -18,6 +20,18 @@ public sealed partial class HotLap
     public int ImpactCount { get; private set; }
     public float ImpactSpeed { get; private set; }
     public float ImpactSide { get; private set; }
+    /// <summary>FL, FR, RL, RR indexed from zero. A torn tyre leaves the rim in place.</summary>
+    public WheelDamage Wheel(int index) => _wheels[index];
+    /// <summary>Newly damaged wheel on the latest barrier strike, or -1.</summary>
+    public int ImpactWheel { get; private set; } = -1;
+    public bool HasTornTyre { get; private set; }
+    public bool HasLostWheel { get; private set; }
+    public bool RedStop => _stoppage == TrackFlag.Red;
+    public bool NeedsRecovery => RedStop;
+    /// <summary>Leave an immobilised car in place until the scene completes its tow and calls ResetCar.</summary>
+    public bool ExternalRecovery { get; set; }
+    readonly WheelDamage[] _wheels = new WheelDamage[4];
+    float _wheelPull, _redTime;
     public int RedLights => _state==State.Box ? Math.Clamp(1+(int)((2-_wait)*2.8f),1,5) : 0;
     public bool GreenLight => Flag==TrackFlag.Green;
     float _hazardTime, _limitsTime, _wrongWay, _clearTime, _slowTime, _impactCooldown;
@@ -34,6 +48,10 @@ public sealed partial class HotLap
         _hazard=_stoppage=Flag=TrackFlag.None;
         _offTrack=FinishRequested=false;
         Damage=0;
+        Array.Clear(_wheels);
+        ImpactWheel=-1;
+        HasLostWheel=HasTornTyre=false;
+        _wheelPull=_redTime=0;
         ImpactSpeed=ImpactSide=0;
     }
 
@@ -52,15 +70,36 @@ public sealed partial class HotLap
         // Use the velocity into the barrier. A fast glancing rub is a different
         // event from hitting squarely at the same speed.
         float normalSpeed=Speed*Math.Abs(V.Dot(normal,Forward));
-        if(normalSpeed<1.6f || _impactCooldown>0) return;
+        if(normalSpeed<1.6f || _impactCooldown>0 || RedStop) return;
         ++ImpactCount;
         _impactCooldown=.45f;
         ImpactSpeed=normalSpeed;
         ImpactSide=V.Dot(normal,SurfaceMap.Right(Forward));
-        if(normalSpeed<9) { Hazard(TrackFlag.Yellow,2); return; }
-        Damage=Math.Min(4,Damage+(normalSpeed>=22?2:1));
+        ImpactWheel=-1;
+        var (damage, wheel, secondary, severe)=_car.Impact(normalSpeed,ImpactSide);
+        if(damage==0) { Hazard(TrackFlag.Yellow,2); return; }
+        Damage=Math.Min(4,Damage+damage);
+        if(wheel!=WheelDamage.Intact)
+        {
+            // In a shallow sideswipe while turning away, the rear swings out.
+            float front=V.Dot(normal,Forward);
+            bool rear=front<0 || (front<.52f && Steering*ImpactSide<-.1f);
+            int index=(rear?2:0)+(ImpactSide<0?0:1);
+            if(wheel>_wheels[index])
+            {
+                ImpactWheel=index;
+                _wheels[index]=wheel;
+                int neighbour=index^(Math.Abs(ImpactSide)>.66f?2:1);
+                if(secondary>_wheels[neighbour]) _wheels[neighbour]=secondary;
+                HasLostWheel=wheel==WheelDamage.Detached;
+                HasTornTyre=Array.IndexOf(_wheels,WheelDamage.Torn)>=0;
+                _wheelPull=0;
+                for(int i=0;i<4;i++)
+                    if(_wheels[i]==WheelDamage.Torn) _wheelPull+=(i%2==0?-1:1)*(i<2?.04f:.018f);
+            }
+        }
         Hazard(TrackFlag.DoubleYellow,3);
-        if(normalSpeed>39 || Damage>=4) _stoppage=TrackFlag.Red;
+        if(severe || Damage>=4) _stoppage=TrackFlag.Red;
         if(HasPit) RequestPit();
     }
 

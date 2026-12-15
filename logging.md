@@ -24,10 +24,14 @@ Press **F8** when something feels wrong. **Shift + F8** reveals the current laun
 | driver-error | One event per AI correction above the 0.15 m threshold, with a signed offset |
 | sector, lap, pit | Gate times, split validity, learning and service |
 | flag, flag-test, lights, radio | Real race signals, previews, launch lights and team messages |
-| impact, board | Normal impact speed in m/s, damage, parts lost or the distance label struck |
+| impact, board | Normal speed in m/s, side, severity, lost panels, wheel index, bare rims, detached wheels, deformation, tow decision or marker distance |
+| recovery | Replay camera and pose counts, flatbed dispatch, garage arrival or skip |
+| audio | Eight channel levels, soundtrack index and race music state when the desk closes |
 | tyres, heat | Four-patch contact fractions, scrub, requested mix gains, mute and temperature transitions |
 
-Driving context includes lateral and longitudinal G and the peak combined driving load since the last reset. Right and forward are positive. The instantaneous barrier correction is excluded. Audio gains describe the game's requests to the mixer. The tyre probe measures the isolated tyre bus after its limiter. Neither measures speaker output.
+Wheel indices run from 0 to 3 in front-left, front-right, rear-left, rear-right order. A value of −1 means the hit caused no new wheel damage. Compare a radio event’s cue sequence to the sector or lap that triggered it. Messages are logged when queued, even if a more urgent call interrupts them. Replay data stays in memory. The log contains no video or saved replay file.
+
+Driving samples include TV pan, pitch ratio, distance gain, reverb level and brake noise. The direct feed has centred pan, unit pitch and gain, and zero wet signal. Driving context includes lateral and longitudinal G and the peak combined driving load since the last reset. Right and forward are positive. The instantaneous barrier correction is excluded. Audio gains describe the game's requests to the mixer. The tyre probe measures the isolated tyre bus after its limiter. Neither measures speaker output.
 
 ## Verification
 

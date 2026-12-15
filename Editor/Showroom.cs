@@ -154,14 +154,16 @@ public partial class Studio
         FloatBox(body,14); Box(body,Panel,14);
         float x=body.Position.X+30,y=body.Position.Y,r=body.End.X-30;
         Label("Hotlap",x,y+42,27,Text,bold);
-        Label(track.Name+"    /    "+Number(layout.Length/1000,"0.000")+" km",x+123,y+45,16,Dim,medium,0,455);
-        Label("Driver",r-353,y+40,14,Dim,bold);
-        Choice(new(r-290,y+21,232,38),["Male","Female"],femaleDriver?1:0,i=>{
+        Label(track.Name+"    /    "+Number(layout.Length/1000,"0.000")+" km",x+123,y+45,16,Dim,medium,0,281);
+        Label("Driver",x+425,y+40,14,Dim,bold);
+        Choice(new(x+485,y+21,172,38),["Male","Female"],femaleDriver?1:0,i=>{
             femaleDriver=i==1;
             previewCar!.SetDriver(femaleDriver);
             SavePreferences();
             inspectDriver=true; showroomYaw=.34f; showroomPitch=carClass==CarClass.Formula?.42f:.11f; AimShowroom();
         });
+        Label("Engineer",x+672,y+40,14,Dim,bold);
+        Choice(new(x+754,y+21,166,38),["Male","Female"],femaleEngineer?1:0,i=>{femaleEngineer=i==1;SavePreferences();});
         IconButton(new(r-28,y+23,36,36),"close",()=>Open(Dialog.None),"Close  ·  Esc");
         Line(x,y+73,r,y+73,Divider);
         const float left=548;
@@ -205,7 +207,9 @@ public partial class Studio
             },col,y+193,14,Dim);
             Toggle(col,y+230,width,"AI driver",autopilot,()=>autopilot=!autopilot);
             Toggle(col,y+269,width,"Racing line and sectors",raceGuide,()=>raceGuide=!raceGuide);
-            Toggle(col,y+308,width,"Sound",!muted,()=>{muted=!muted; SavePreferences();});
+            Toggle(col+180,y+308,width-225,"Radio voice",teamVoice,()=>{teamVoice=!teamVoice; SavePreferences();});
+            IconButton(new(r-35,y+290,35,35),"sound",ToggleMix,"Mix desk  ·  F6");
+            Toggle(col,y+308,151,"Sound",!muted,()=>{muted=!muted; SavePreferences();});
         }
         Line(col,y+332,r,y+332,Divider);
         LiveryEditor(col,y+341,width);

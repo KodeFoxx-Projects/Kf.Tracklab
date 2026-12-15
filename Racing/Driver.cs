@@ -25,6 +25,8 @@ public sealed partial class HotLap
     {
         State.Box => "IN BOX",
         State.Service => "TYRE CHANGE",
+        _ when RedStop => Speed >= .15f ? "STOPPING" : "AWAITING TOW",
+        _ when HasTornTyre => "TORN TYRE",
         _ when Gear < 0 => "REVERSE",
         _ when Surface is Surface.Grass or Surface.Gravel => "RECOVERING",
         _ when Brake > .08f => Math.Abs(Steering) > .25f ? "TRAIL BRAKING" : "BRAKING",
@@ -292,6 +294,7 @@ public sealed partial class HotLap
         float side = V.Dot(SurfaceMap.Right(Forward), delta);
         float curvature = 2 * side / Math.Max(.1f, delta.LengthSquared());
         float steer = curvature / _car.MaxCurvature(Speed);
+        if (HasTornTyre) steer -= _wheelPull * Math.Min(1, Speed / 8);
         if (V.Dot(delta, Forward) < 0)
         {
             steer = MathF.CopySign(1f, side);
@@ -301,7 +304,8 @@ public sealed partial class HotLap
         // in as steering unwinds. Pedals share the same tyre budget as steering.
         float turn = Math.Abs(curvature) * Speed * Speed / (_car.GripAt(Speed) * TyreGrip);
         float reserve = MathF.Sqrt(Math.Max(.05f, 1 - turn * turn));
-        if (_stoppage!=TrackFlag.None) TargetSpeed=Math.Min(TargetSpeed,22);
+        if (HasTornTyre) TargetSpeed=Math.Min(TargetSpeed,16);
+        else if (_stoppage!=TrackFlag.None) TargetSpeed=Math.Min(TargetSpeed,22);
         else if (Damage>0) TargetSpeed=Math.Min(TargetSpeed,38);
         float error = TargetSpeed - _velocity;
         float throttle = Math.Clamp(error * .46f + .035f, 0, Math.Min(1, reserve * 1.65f));

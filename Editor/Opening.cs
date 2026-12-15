@@ -97,7 +97,7 @@ public partial class Studio
         if (!muted)
         {
             music.Stream=GD.Load<AudioStream>("res://Assets/Intro.wav");
-            music.VolumeDb=-5;
+            music.VolumeLinear=.5623f*MusicGain;
             if(fixedFilmClock) music.Play();
         }
     }
@@ -283,9 +283,9 @@ public partial class Studio
         DrawColoredPolygon(new Vector2[]{new(center+d,0),new(center+width+d,0),
             new(center+width-d,Size.Y),new(center-d,Size.Y)},tint);
     }
-    void Wipe(float at,float span)
+    void Wipe(float at,float span,float? clock=null)
     {
-        float t=(opening-at)/span;
+        float t=((clock??opening)-at)/span;
         if(Math.Abs(t)>.5f) return;
         float x=Size.X/2+t*(Size.X*1.72f+Size.Y*.5f);
         float w=Size.X*.22f;

@@ -97,7 +97,7 @@ function tyrePeaks(peaks, event) {
 async function report(file) {
     const counts = Object.create(null);
     const stints = [], markers = [], recent = [];
-    const sectors = [], heat = [], peaks = new Map(), control = [], impacts = [];
+    const sectors = [], heat = [], peaks = new Map(), control = [], impacts = [], recovery = [], audio = [];
     let peakG;
     let hottest;
     const issues = new Map([['error', []], ['warning', []], ['stall', []]]);
@@ -126,6 +126,8 @@ async function report(file) {
         if (kind === 'tyres') tyrePeaks(peaks, e);
         if (['flag', 'radio', 'board'].includes(kind)) keep(control, e, 6);
         if (kind === 'impact') keep(impacts, e, 4);
+        if (kind === 'recovery') keep(recovery, e, 6);
+        if (kind === 'audio') keep(audio, e, 1);
         const g = reading(e.message.match(/(?:^|\s)peakG=(\S+)/)?.[1]);
         if (g !== undefined && (peakG === undefined || g > peakG)) peakG = g;
         if (['sample', 'driver', 'heat', 'tyres'].includes(kind)) {
@@ -174,6 +176,8 @@ async function report(file) {
         output.push('Peak driving load  ' + peakG.toFixed(2) + ' g  ·  ' +
             [count('driver-error','AI correction'),count('board','board hit'),count('impact')].join('  ·  '));
     if (impacts.length) output.push('Recent impacts', ...impacts.map(row));
+    if (recovery.length) output.push('Incident replay and recovery', ...recovery.map(row));
+    if (audio.length) output.push('Last mix adjustment', ...audio.map(row));
     if (control.length) output.push('Race control and pit radio', ...control.map(row));
     const byTime = (a, b) => a.ms - b.ms;
     if (design) output.push('Latest design', row(design));

@@ -35,7 +35,8 @@ public partial class RaceCar
     private void FitPanels(Coachwork data)
     {
         DetachedPartCount=0;
-        Install(this,"Chassis",data);
+        _chassis=Install(this,"Chassis",data);
+        _glazing=null;
         void Fit(string name,Coachwork part,int side=0,bool rear=false)
         {
             _parts.Add(new Panel(Install(this,name,part),side,rear));
@@ -62,6 +63,7 @@ public partial class RaceCar
             }
             """ }};
         var panes=Install(this,"Windows",data.Windows,glass);
+        _glazing=panes;
         panes.CastShadow=GeometryInstance3D.ShadowCastingSetting.Off;
     }
 
@@ -95,7 +97,9 @@ public partial class RaceCar
     /// <summary>Advance only while driving. Debris tumbles about its centre in the impact road plane.</summary>
     public void TickDebris(float delta)
     {
-        if(DetachedPartCount==0 || delta<=0) return;
+        if(delta<=0) return;
+        if(DetachedWheelCount>0) RollWheels(delta);
+        if(DetachedPartCount==0) return;
         foreach(var part in _parts)
         {
             if(!part.Detached || !part.Mesh.Visible) continue;
@@ -140,5 +144,6 @@ public partial class RaceCar
             part.Mesh.Show();
         }
         DetachedPartCount=0;
+        RestoreDamage();
     }
 }

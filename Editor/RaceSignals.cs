@@ -22,7 +22,7 @@ public partial class Studio
     int impacts, damage, mistakes, lamps;
     bool pitCalled;
     TrackFlag lastFlag, sampleFlag;
-    float previewTime, radioTime, replyTime, latG, longG;
+    float previewTime, radioTime, latG, longG;
     string transmission="", speaker="";
     string phaseBefore="";
     float carHalfWidth, carHalfLength;
@@ -32,36 +32,40 @@ public partial class Studio
         impacts=damage=mistakes=lamps=0;
         pitCalled=false;
         phaseBefore=race.Phase;
-        radioTime=replyTime=previewTime=latG=longG=0;
+        ResetRadio();
+        previewTime=latG=longG=0;
         sampleFlag=lastFlag=TrackFlag.None;
         details.ResetEquipment();
         carHalfWidth=Vehicle.For(carClass).HalfWidth;
         carHalfLength=carClass switch { CarClass.Truck=>3.16f,CarClass.GT=>2.45f,_=>2.63f };
-        Radio("Radio check. Loud and clear.");
+        Radio("Radio check. Loud and clear.","check");
     }
-    void Radio(string text,bool fromDriver=false)
-    {
-        speaker=fromDriver?"DRIVER":"PIT WALL";
-        transmission=text;
-        radioTime=2.9f;
-        playtest?.Write("radio",speaker+" · "+text);
-        if (!muted && !racePaused) sound.Radio(fromDriver);
-    }
-
     void FinishThisLap()
     {
         if (race.PitRequested || race.FinishRequested) return;
         race.FinishLap();
-        if (race.FinishRequested) Radio("Final lap. Box after the flag.");
+        if (race.FinishRequested) Radio("Final lap. Box after the flag.","final");
         else Radio("Finish available on track.");
     }
     void CallPit()
     {
         if(pitCalled || !race.PitRequested) return;
         pitCalled=true;
-        if(race.Damage>0) Radio("Damage. Box for repairs.");
-        else Radio("Box this lap. Confirm pit entry.");
-        replyTime=1.6f;
+        if(race.NeedsRecovery) return;
+        if(race.HasTornTyre) Radio("Puncture. Take it easy and box.","puncture",priority:2);
+        else if(race.Damage>0) Radio("Damage. Box for repairs.","damage",priority:2);
+        else Radio("Box this lap. Confirm pit entry.","box",priority:2);
+        Radio("Copy. Coming in.","copy",true,2);
+    }
+
+    WheelDamage HitWheel=>race.ImpactWheel<0 ? WheelDamage.Intact : race.Wheel(race.ImpactWheel);
+    void DamageBody(RaceCar body)
+    {
+        body.BreakParts(carClass==CarClass.Formula && race.ImpactSpeed>=40?0:race.ImpactSide,race.ImpactSpeed);
+        body.Crush(race.ImpactSide,race.ImpactSpeed,race.ImpactWheel);
+        for(int i=0;i<4;i++)
+            if(race.Wheel(i)!=WheelDamage.Intact)
+                body.DamageWheel(i,race.Wheel(i)==WheelDamage.Detached,race.ImpactSpeed);
     }
 
     void ControlStep(V previous)
@@ -71,20 +75,33 @@ public partial class Studio
         {
             race.BoardHit();
             playtest?.Write("board",board+" m board struck · "+DrivingContext());
-            if(!muted) sound.Impact(false);
+            if(!muted) sound.Impact(false,race.Speed);
         }
         if(race.ImpactCount!=impacts)
         {
             impacts=race.ImpactCount;
-            if(!muted) sound.Impact(true);
+            if(!muted) sound.Impact(true,race.ImpactSpeed,HitWheel);
             if(race.Damage>damage)
             {
                 damage=race.Damage;
                 // Bring the chassis to the collision tick even at 8x playback.
                 UpdateVehicle(0);
-                model.BreakParts(race.ImpactSide,race.ImpactSpeed);
+                DamageBody(model);
+                if (race.NeedsRecovery)
+                {
+                    multiplier=1;
+                    ResetRadio();
+                    // Leave the initial suspension crack and chassis hit clear.
+                    messagePriority=3;
+                    radioTime=.56f;
+                    transmission=speaker="";
+                    Radio("Are you okay? Let us know.","checkdriver",priority:3);
+                    if (race.HasLostWheel) Radio("I’m okay. The car is finished.","okay",true,3);
+                    else Radio("I need recovery. Can’t drive it back.","assist",true,3);
+                }
+                else if(pitCalled && HitWheel==WheelDamage.Torn) Radio("Puncture. Take it easy and box.","puncture",priority:2);
             }
-            playtest?.Write("impact",FormattableString.Invariant($"normalMps={race.ImpactSpeed:F1} side={race.ImpactSide:F2} damage={damage} parts={model.DetachedPartCount} · {DrivingContext()}"));
+            playtest?.Write("impact",FormattableString.Invariant($"normalMps={race.ImpactSpeed:F1} side={race.ImpactSide:F2} damage={damage} parts={model.DetachedPartCount} wheel={race.ImpactWheel} rims={model.TornTyreCount} lost={model.DetachedWheelCount} crush={model.CrushAmount:F2} tow={race.NeedsRecovery} · {DrivingContext()}"));
         }
         if(race.DriverMistakes!=mistakes)
         {
@@ -98,24 +115,24 @@ public partial class Studio
             phaseBefore=race.Phase;
             if(phaseBefore=="SERVICE")
             {
-                replyTime=0;
+                ResetRadio();
                 model.Repair();
-                Radio(damage>0?"Repairs and tyres. Hold position.":"New tyres. Hold position.");
+                Radio(damage>0?"Repairs and tyres. Hold position.":"New tyres. Hold position.",damage>0?"repair":"service");
                 damage=0;
             }
-            else if(phaseBefore=="OUT LAP" && race.Lap==0 && race.Speed<1) Radio("Pit lane open. Go.");
+            else if(phaseBefore=="OUT LAP" && race.Lap==0 && race.Speed<1) Radio("Pit lane open. Go.","go");
         }
         if(lastFlag!=race.Flag)
         {
             lastFlag=race.Flag;
+            FlagCall(lastFlag);
             playtest?.Write("flag",lastFlag+" · "+DrivingContext());
         }
     }
 
     void ControlFrame(float dt)
     {
-        radioTime=Math.Max(0,radioTime-dt);
-        if(replyTime>0 && (replyTime-=dt)<=0) Radio("Copy. Coming in.",true);
+        RadioFrame(dt);
         int red=race.RedLights;
         if(red!=lamps)
         {
@@ -183,19 +200,7 @@ public partial class Studio
                 if(i<race.RedLights) Dot(point,6,new("ff4a50"));
             }
         }
-        if(radioTime>0)
-        {
-            y=Size.Y-230;
-            Glass(x,y,296,58,.92f,.65f);
-            Icon("sound",new(x+20,y+18),High,16);
-            Label(speaker,x+37,y+18,11,White,bold);
-            for(int i=0;i<19;i++)
-            {
-                float dy=1.2f+4*Math.Abs(MathF.Sin(i*2.7f+radioTime*13));
-                Line(x+205+i*4,y+18-dy,x+205+i*4,y+18+dy,High,2);
-            }
-            Label(transmission,x+13,y+40,14,White,bold);
-        }
+        DrawRadio(24,Size.Y-230);
         float right=Size.X-24;
         x=right-208; y=Size.Y-253;
         Glass(x,y,208,80,.51f,.78f);

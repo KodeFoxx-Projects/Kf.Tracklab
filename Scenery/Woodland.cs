@@ -9,6 +9,7 @@ public partial class CircuitWorld
 {
     // One instanced draw per species. Only the transforms change between edits.
     private readonly List<Grove> _trees = new();
+    private readonly Shafts _shafts = new();
     private bool[] _cleared = [];
     private bool[] _nearTrack = [];
     private V? _viewCentre;
@@ -16,12 +17,13 @@ public partial class CircuitWorld
     private int _left, _top, _columns, _rows, _stride;
     private const float Cell = 9;
     private record struct Seed(float X, float Z, float Size, float Height, int Index);
-    private sealed class Grove(MultiMesh mesh, Mesh detailed, Mesh distant)
+    private sealed class Grove(MultiMesh mesh, MultiMesh casters, Mesh detailed, Mesh distant)
     {
         public readonly List<Seed> Seeds = new();
         private float[] _buffer = [];
+        private float[] _shadows = [];
         private bool _lowDetail;
-        public void Update(bool[] cleared, V? viewCentre, bool lowDetail,TerrainHeightField terrain)
+        public void Update(bool[] cleared, V? viewCentre, bool lowDetail,TerrainHeightField terrain, Shafts? shafts)
         {
             if (_lowDetail != lowDetail)
             {
@@ -35,11 +37,13 @@ public partial class CircuitWorld
                 _buffer = new float[Seeds.Count*12];
             }
             int n = 0;
+            int nearby = 0;
             bool changed = false;
             foreach (var t in Seeds)
             {
                 if (cleared[t.Index]) continue;
-                if (viewCentre is V eye && V.DistanceSquared(eye,new V(t.X,t.Z)) > 850*850) continue;
+                float dist2 = viewCentre is V eye ? V.DistanceSquared(eye,new V(t.X,t.Z)) : 0;
+                if (dist2 > 850*850) continue;
                 // Shear the contact shadow along the terrain while keeping the trunk upright.
                 float y=terrain.Ground(new V(t.X,t.Z),out var slope)+.45f*(t.Height-1);
                 float dx=t.Size*Math.Clamp(slope.X,-.28f,.28f);
@@ -56,10 +60,95 @@ public partial class CircuitWorld
                     _buffer[n+11] = t.Z;
                     changed = true;
                 }
+                // Only trees within reach of the two shadow cascades are rendered
+                // into the maps. Leave a margin for the crown height and camera motion.
+                if (shafts != null && dist2 < 312*312)
+                {
+                    if (nearby == _shadows.Length)
+                        Array.Resize(ref _shadows, Math.Max(12*64, nearby*2));
+                    Array.Copy(_buffer,n,_shadows,nearby,12);
+                    nearby += 12;
+                    if (dist2 < 260*260 && t.Index%7 == 0) shafts.Add(t,y);
+                }
                 n += 12;
             }
             if (changed) mesh.Buffer = _buffer;
             mesh.VisibleInstanceCount = n/12;
+            if (nearby != 0)
+            {
+                if (casters.InstanceCount != _shadows.Length/12)
+                    casters.InstanceCount = _shadows.Length/12;
+                casters.Buffer = _shadows;
+            }
+            casters.VisibleInstanceCount = nearby/12;
+        }
+    }
+
+    // Depth-tested translucent ribbons alongside selected crowns approximate
+    // scattered light without a full-resolution volumetric pass. They share
+    // one draw and fade out before the camera reaches the instance cutoff.
+    private sealed class Shafts
+    {
+        private readonly MultiMesh _mesh = new() { TransformFormat=MultiMesh.TransformFormatEnum.Transform3D };
+        private float[] _buffer = new float[96*12];
+        private int _count;
+
+        public void Attach(Node parent)
+        {
+            _mesh.Mesh = new QuadMesh();
+            var material = new ShaderMaterial { Shader = new Shader { Code = """
+                shader_type spatial;
+                render_mode unshaded, cull_disabled, world_vertex_coords, blend_add, depth_draw_never, fog_disabled;
+                varying float scatter;
+
+                void vertex() {
+                    vec3 origin = MODEL_MATRIX[3].xyz;
+                    vec3 beam = normalize(vec3(.62,-.31,.78));
+                    vec3 eye = normalize(CAMERA_POSITION_WORLD-origin);
+                    vec3 span = normalize(cross(eye,beam)+vec3(.00001));
+                    float width = length(MODEL_MATRIX[0].xyz);
+                    float reach = length(MODEL_MATRIX[1].xyz);
+                    VERTEX = origin + beam*(UV.y*reach) + span*((UV.x-.5)*width*(1.+.45*UV.y));
+                    scatter = .18+.82*smoothstep(-.26,.94,dot(eye,beam));
+                }
+                void fragment() {
+                    float d = length(VERTEX);
+                    float range_fade = smoothstep(7.,23.,d)*(1.-smoothstep(80.,128.,d));
+                    float width_fade = 1.-smoothstep(.015,.42,abs(UV.x-.48));
+                    float strand = 1.-smoothstep(.007,.08,abs(UV.x-.81));
+                    float falloff = smoothstep(0.,.26,UV.y)*(1.-smoothstep(.43,1.,UV.y));
+                    ALBEDO = vec3(1.,.80,.51);
+                    ALPHA = .12*scatter*range_fade*falloff*(width_fade+.48*strand);
+                }
+                """ }};
+            parent.AddChild(new MultiMeshInstance3D
+            {
+                Name="CanopyLight", Multimesh=_mesh, MaterialOverride=material,
+                ExtraCullMargin=90, CastShadow=GeometryInstance3D.ShadowCastingSetting.Off
+            });
+        }
+
+        public void Add(Seed tree,float ground)
+        {
+            if (_count==_buffer.Length) Array.Resize(ref _buffer,_count*2);
+            float side = (tree.Index%2==0?1:-1)*Math.Min(8,tree.Size*4.8f);
+            _buffer[_count]=_buffer[_count+10]=Math.Min(9,tree.Size*5);
+            _buffer[_count+3]=tree.X+.78f*side;
+            _buffer[_count+5]=tree.Height*39;
+            _buffer[_count+7]=ground+tree.Height*11;
+            _buffer[_count+11]=tree.Z-.62f*side;
+            _count+=12;
+        }
+
+        public void Flush()
+        {
+            if (_count>0)
+            {
+                if (_mesh.InstanceCount!=_buffer.Length/12) _mesh.InstanceCount=_buffer.Length/12;
+                _mesh.Buffer=_buffer;
+            }
+            _mesh.VisibleInstanceCount=_count/12;
+            _count=0;
         }
     }
     private static readonly uint[] Leaves =
@@ -72,12 +161,13 @@ public partial class CircuitWorld
 
     private void CreateTrees()
     {
+        _shafts.Attach(this);
         for (int i = 0; i < Leaves.Length; i++)
         {
             bool pine = i is >= 4 and < 8, poplar = i is >= 8 and < 11;
             float radius = pine ? 4.2f : poplar ? 3.35f : 5.6f;
             float height = pine ? 18 : poplar ? 20 : 13;
-            // Bake the shadow into the tree instance. Sun is from the north-west.
+            // Orthographic plan view uses inexpensive contact patches.
             Crown(new V(3.9f,4.7f),-.45f,-.45f,0,radius*1.35f,0x385d47,0,1,true);
             Crown(new V(.9f,1.3f),-.435f,-.435f,0,radius*.98f,0x2c4f3d,0,1,true);
             Crown(default,-.5f,height*.6f,.63f,.41f,0x795b43,0,.7f);
@@ -108,10 +198,17 @@ public partial class CircuitWorld
                 TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
                 Mesh = detailed
             };
-            _trees.Add(new Grove(multi,detailed,distant));
+            var casters = new MultiMesh { TransformFormat=MultiMesh.TransformFormatEnum.Transform3D, Mesh=detailed };
+            _trees.Add(new Grove(multi,casters,detailed,distant));
             AddChild(new MultiMeshInstance3D
             {
-                Multimesh = multi, Name = $"Grove{i}", MaterialOverride = _finish
+                Multimesh = multi, Name = $"Grove{i}", MaterialOverride = _finish,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+            });
+            AddChild(new MultiMeshInstance3D
+            {
+                Multimesh = casters, Name = $"TreeShadows{i}",
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.ShadowsOnly
             });
         }
     }
@@ -127,7 +224,7 @@ public partial class CircuitWorld
             V a = new(MathF.Cos(angle), MathF.Sin(angle)), b = new(MathF.Cos(next), MathF.Sin(next));
             float sun = shadow ? 1 : .9f - .1f*(a.X+a.Y+b.X+b.Y);
             _batch.Quad(At(center+a*r0,bottom), At(center+b*r0,bottom),
-                At(center+b*r1,top),At(center+a*r1,top),tint,distant ? 7 : 0,shade*sun);
+                At(center+b*r1,top),At(center+a*r1,top),tint,shadow ? -1 : distant ? 7 : 0,shade*sun);
         }
     }
 
@@ -164,6 +261,8 @@ public partial class CircuitWorld
     {
         var camera = GetViewport().GetCamera3D();
         bool perspective = camera?.Projection == Camera3D.ProjectionType.Perspective;
+        if (perspective != _perspective) force = true;
+        Sunlight(perspective);
         bool aerial = camera != null && camera.Size < 410 && camera.GlobalBasis.Z.Y > .999f;
         V? eye = perspective || aerial ? new V(camera!.GlobalPosition.X,camera.GlobalPosition.Z) : null;
         bool distant = !perspective && camera?.Size > 1800;
@@ -171,7 +270,8 @@ public partial class CircuitWorld
             && (eye == null || V.DistanceSquared(eye.Value,_viewCentre!.Value) < 60*60)) return;
         _viewCentre = eye;
         _distant = distant;
-        foreach (var grove in _trees) grove.Update(_cleared,eye,distant,_terrain);
+        foreach (var grove in _trees) grove.Update(_cleared,eye,distant,_terrain,perspective ? _shafts : null);
+        _shafts.Flush();
     }
 
     private void SeedTrees(Circuit c, Layout layout)

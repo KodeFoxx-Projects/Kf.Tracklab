@@ -53,12 +53,13 @@ public partial class Studio : Control
         AddChild(world);
         AddChild(details);
         AddChild(camera);
+        PrepareTrackLighting();
         var args = OS.GetCmdlineUserArgs();
         isolated = args.Contains("--smoke") || args.Contains("--gallery");
         recordIncident=args.Contains("--record-incident");
         recordRace=recordIncident || args.Contains("--record-broadcast");
         bool record=args.Contains("--record-intro") || recordRace;
-        if(record) captureLeft=recordIncident?11.9f:recordRace?15.96f:Sting+1.05f;
+        if(record) captureLeft=recordIncident?24.96f:recordRace?15.96f:Sting+1.05f;
         string path = isolated || record ? System.IO.Path.Combine(System.IO.Path.GetTempPath(), "TrackLab-test-" + Guid.NewGuid().ToString("N"))
             : ProjectSettings.GlobalizePath("user://");
         StartLog(path);
@@ -88,7 +89,7 @@ public partial class Studio : Control
         try
         {
             if (store == null || track == null) return;
-            menuTrack.Stop(); venue.Stop(); music.Stop();
+            StopAtmosphere(); music.Stop();
             if (saveDelay >= 0 || draggingChanged) FlushSession();
             if (view==View.Race)
             {
@@ -124,7 +125,7 @@ public partial class Studio : Control
         closing=true;
         // Give the mixer a final block to retire active playbacks before freeing
         // the scene. The normal window close still goes through _ExitTree.
-        sound.Stop(); venue.Stop(); menuTrack.Stop(); music.Stop();
+        sound.Stop(); StopAtmosphere(); music.Stop();
         GetTree().CreateTimer(.12).Timeout+=()=>GetTree().Quit();
     }
 

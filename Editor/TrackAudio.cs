@@ -62,11 +62,15 @@ public partial class TrackAudio : Node
         skid.Stream=LoadClip("drift_skid_long");
         shift.Stream=LoadClip("gear_shift_clunk",false);
         PrepareCues();
+        InitRadioMix();
+        InitBroadcastAudio();
     }
 
     public override void _ExitTree()
     {
         Stop();
+        RemoveBroadcastAudio();
+        RemoveMix();
         int tyres=AudioServer.GetBusIndex(TyreBus);
         if(tyres>0) AudioServer.RemoveBus(tyres);
         int bus=AudioServer.GetBusIndex(RaceBus);
@@ -83,7 +87,7 @@ public partial class TrackAudio : Node
 
     AudioStreamPlayer Ambience(string name,bool loop=true)
     {
-        var player=Channel(name=="crowd" ? RaceBus : TyreBus);
+        var player=Channel(name=="crowd" ? CrowdBus : TyreBus);
         var stream=GD.Load<AudioStreamMP3>("res://Assets/SurfaceAudio/"+name+".mp3");
         stream.Loop=loop;
         player.Stream=stream;
@@ -113,6 +117,7 @@ public partial class TrackAudio : Node
 
     public void Prepare(CarClass car)
     {
+        PrepareRadio();
         if(motors[(int)car]==null)
             voices[(int)car] ??= Task.Run(()=>(MotorSynth.Engine(car),MotorSynth.Shift(car)));
     }
@@ -153,24 +158,28 @@ public partial class TrackAudio : Node
         {
             player.StreamPaused=false;
             player.VolumeDb=-80;
-            if(player!=shift && player!=bark && player!=kerb && player!=impact && player!=comms) player.Play();
+            if(player!=shift && player!=bark && player!=kerb && player!=impact && player!=comms && player!=voice && player!=diesel && player!=crane) player.Play();
         }
     }
 
     public void Silence(bool pause)
     {
+        if(pause) ResetBroadcastSound();
         foreach(var player in channels) player.StreamPaused=pause;
     }
 
     public void Stop()
     {
+        ResetBroadcastSound();
         foreach(var player in channels) player.Stop();
+        StopVoice();
         kerbLevel=grassLevel=gravelLevel=scrubLevel=default;
         Gains=default;
     }
 
     public void Follow(HotLap car,float delta,float audience,TyreContact tyres=default)
     {
+        FollowRims(car,delta);
         float t=1-MathF.Exp(-15*delta);
         Surfaces(car,tyres==default ? car.Tyres : tyres,delta,t,audience);
         shiftAge+=delta;

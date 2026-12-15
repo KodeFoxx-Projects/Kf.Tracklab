@@ -187,3 +187,15 @@ test('separates real incidents and G readings from signal previews', t => {
     assert.match(result.stdout, /damage=2 parts=3.*100 m board struck.*DoubleYellow.*Box for repairs/s);
     assert.doesNotMatch(result.stdout, /Blue/);
 });
+
+test('reports the tow sequence and only the most recent mix', t => {
+    const { run, save } = fixture(t);
+    const log = save('recovery.jsonl', [event(0, 'audio', 'engine=0.25'),
+        event(6, 'impact', 'lost=1 rims=1'), event(7, 'recovery', 'Replay'),
+        event(8, 'recovery', 'Back in garage'), event(9, 'audio', 'engine=0.70'),
+        event(10, 'exit', 'Clean shutdown')]);
+    const result = run(log);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /lost=1 rims=1.*Replay.*Back in garage.*engine=0.70/s);
+    assert.doesNotMatch(result.stdout, /engine=0.25/);
+});

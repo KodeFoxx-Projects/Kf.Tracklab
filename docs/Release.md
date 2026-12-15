@@ -16,16 +16,17 @@ bash tools/preview.sh --headless -- --smoke --tyre-probe
 bash tools/preview.sh --resolution 1280x800 --audio-driver Dummy -- --gallery
 bash tools/capture-intro.sh intro
 bash tools/capture-intro.sh broadcast
+swift -module-cache-path .tools/swift-cache tools/verify-broadcast.swift --strict
 bash tools/capture-intro.sh incident
 node tools/release-media.mjs refresh
 node tools/release-media.mjs check
 ```
 
-Leave the capture window visible. The encoder checks for repeated frames before it replaces a recording. The gallery uses a throwaway profile and refreshes the nine-car lineup. The three recordings regenerate the GIFs from gameplay. Check for dropped frames, readable timing, panel loss on impact and audible engine sound without music on track. Keep each GIF below 6 MiB. Check the README in the release branch before review.
+Leave the capture window visible. The encoder checks for repeated frames before it replaces a recording. The gallery uses a throwaway profile and refreshes the nine-car lineup. The three recordings regenerate the GIFs from gameplay. Check for dropped frames, readable timing, panel loss on impact and audible engine sound without music on track. Check the two voice selectors, F6 mix controls, impact replay, crane clearance and pit return. Compare the three decimal digits in `Builds/TrackLab-Radio.wav` against the gallery’s 1:18.568 test cue. Use the isolated 960 × 600 gallery before generating the final screenshots at 1280 × 800. Keep each GIF below 6 MiB. Check the README in the release branch before review.
 
 ## Archives
 
-The versioned files in `Builds/` have names like `TrackLab-0.1-20261215.195040-macOS.zip` and `TrackLab-0.1-20261215.195040-Windows.zip`. For checksums run the following command after export.
+The versioned files in `Builds/` have names like `TrackLab-0.1-20261215.201309-macOS.zip` and `TrackLab-0.1-20261215.201309-Windows.zip`. For checksums run the following command after export.
 
 ```bash
 id=$(node tools/version.mjs check)

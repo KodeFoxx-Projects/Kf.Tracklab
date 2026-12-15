@@ -48,13 +48,15 @@ public partial class RaceCar : Node3D
             child.QueueFree();
         }
         _wheels.Clear();
+        _wheelStates.Clear();
         _parts.Clear();
         _pilot=null;
         _spin = 0;
         _braking = false;
         _paint.Shader ??= new Shader { Code = """
             shader_type spatial;
-            render_mode unshaded, cull_disabled;
+            render_mode ambient_light_disabled, cull_disabled;
+            uniform bool showroom = false;
             uniform bool braking = false;
             uniform vec3 primary;
             uniform vec3 secondary;
@@ -118,7 +120,7 @@ public partial class RaceCar : Node3D
                 vec3 n = normalize(mat3(INV_VIEW_MATRIX) * NORMAL);
                 vec3 eye = normalize(mat3(INV_VIEW_MATRIX) * VIEW);
                 if (dot(n,eye) < 0.) n = -n;
-                vec3 sun = normalize(vec3(-.6,.9,-.35));
+                vec3 sun = normalize(vec3(-.62,.31,-.78));
                 vec3 r = reflect(-eye,n);
                 float diff = max(0.,dot(n,sun));
                 float rim = pow(1.-max(0.,dot(n,eye)),3.);
@@ -140,9 +142,19 @@ public partial class RaceCar : Node3D
                 } else {
                     rgb = vec3(.85,.96,1.);
                 }
-                ALBEDO = OUTPUT_IS_SRGB ? rgb : pow(max(rgb,vec3(0.)),vec3(2.2));
+                // Crushed panels have exposed metal and folds. All intact
+                // vertices have full alpha, including lights and mirrors.
+                rgb = mix(vec3(.10,.12,.14) + vec3(.42)*shine, rgb, COLOR.a);
+                vec3 colour = OUTPUT_IS_SRGB ? rgb : pow(max(rgb,vec3(0.)),vec3(2.2));
+                bool display_only = showroom || PROJECTION_MATRIX[3][3]>.5;
+                ALBEDO=display_only?vec3(0.):colour;
+                EMISSION=display_only?colour:vec3(0.);
+            }
+            void light() {
+                if (LIGHT_IS_DIRECTIONAL) DIFFUSE_LIGHT += mix(vec3(.48,.55,.69),vec3(1.11,1.02,.92),ATTENUATION);
             }
             """ };
+        _paint.SetShaderParameter("showroom",IsInsideTree() && GetViewport() is SubViewport);
         _paint.SetShaderParameter("braking",false);
         SetLivery(_pattern,_primary,_secondary,_detail);
         _paint.SetShaderParameter("dimensions",car switch {
@@ -178,6 +190,7 @@ public partial class RaceCar : Node3D
         Cabin(body);
         FitPanels(body);
         BuildDriver();
+        InitDamage();
     }
 
     public void Animate(float travelMetres, float steerRadians, bool braking)
@@ -186,7 +199,19 @@ public partial class RaceCar : Node3D
         _spin = (_spin - travelMetres/_radius) % MathF.Tau;
         var spin = new Basis(Vector3.Right,_spin);
         var steer = new Basis(Vector3.Up,-steerRadians) * spin;
-        for (int i=0; i<_wheels.Count; ++i) _wheels[i].Basis = i < 2 ? steer : spin;
+        for (int i=0; i<_wheels.Count; ++i)
+        {
+            var state=_wheelStates[i];
+            if(state.Detached) continue;
+            if(state.Torn)
+            {
+                state.Phase=(state.Phase-travelMetres/(_radius*.713f))%MathF.Tau;
+                var rim=new Basis(Vector3.Right,state.Phase);
+                var yaw=i<2 ? new Basis(Vector3.Up,-steerRadians) : Basis.Identity;
+                _wheels[i].Basis=yaw*new Basis(Vector3.Back,.042f*MathF.Sin(state.Phase))*rim;
+            }
+            else _wheels[i].Basis = i < 2 ? steer : spin;
+        }
         if (_braking == braking) return;
         _braking = braking;
         _paint.SetShaderParameter("braking",braking);
@@ -224,16 +249,18 @@ public partial class RaceCar : Node3D
             {
                 var wheel = new MeshInstance3D
                 {
+                    Name = (isFront ? "Front" : "Rear") + (side<0 ? "LeftWheel" : "RightWheel"),
                     Position = new Vector3(side*(width-w)*.5f,radius,isFront ? front : rear),
                     Mesh = tire, MaterialOverride = _paint
                 };
                 _wheels.Add(wheel);
+                _wheelStates.Add(new WheelState(wheel.Position,w,tire));
                 AddChild(wheel);
             }
         }
     }
 
-    private static ArrayMesh Tire(float r,float w)
+    internal static ArrayMesh Tire(float r,float w,bool torn=false)
     {
         var m = new Coachwork();
         const int steps = 32;
@@ -246,14 +273,41 @@ public partial class RaceCar : Node3D
             {
                 m.Quad(At(x1,r1,t),At(x1,r1,u),At(x2,r2,u),At(x2,r2,t),tint);
             }
-            Ring(-edge+.024f,r,edge-.024f,r,Rubber);
+            if(torn)
+            {
+                // The original rim and spokes remain in place. Expose the
+                // barrel and leave torn strips on the two bead seats.
+                Ring(-edge,r*.681f,edge,r*.681f,Alloy);
+                Ring(-edge*.68f,r*.686f,edge*.68f,r*.686f,Carbon);
+            }
+            else Ring(-edge+.024f,r,edge-.024f,r,Rubber);
             foreach (int side in new [] { -1,1 })
             {
                 float x = side*edge;
-                Ring(x-side*.024f,r,x,r*.935f,Rubber);
-                Ring(x,r*.935f,x,r*.86f,Rubber);
-                Ring(x,r*.86f,x,r*.826f,i%16 < 5 ? Detail : Rubber);
-                Ring(x,r*.83f,x,r*.69f,Rubber);
+                if(torn)
+                {
+                    float bead=x-side*.011f;
+                    Ring(x,r*.691f,bead,r*.72f,Rubber);
+                    if(i%5!=1 && i%8!=3)
+                    {
+                        float radius=r*(.735f+.088f*MathF.Abs(MathF.Sin(i*2.031f)));
+                        float length=i%7==0?.161f:.042f;
+                        var a=At(bead,r*.707f,t);
+                        var b=At(bead,r*.707f,u);
+                        var c=At(bead+side*.021f,radius,u+.026f);
+                        var d=At(bead-side*.048f,radius,t+.017f);
+                        m.Quad(a,b,c,d,Rubber);
+                        m.Quad(c,d,At(bead-side*.061f,radius,t+length),
+                            At(bead+side*.02f,radius+r*.038f,u+length),i%7==0?Carbon:Rubber);
+                    }
+                }
+                else
+                {
+                    Ring(x-side*.024f,r,x,r*.935f,Rubber);
+                    Ring(x,r*.935f,x,r*.86f,Rubber);
+                    Ring(x,r*.86f,x,r*.826f,i%16 < 5 ? Detail : Rubber);
+                    Ring(x,r*.83f,x,r*.69f,Rubber);
+                }
                 Ring(x,r*.69f,x,r*.635f,Carbon);
                 Ring(x,r*.635f,x-side*.05f,r*.61f,Alloy);
                 Ring(x-side*.05f,r*.61f,x-side*.05f,0,Black);
@@ -271,7 +325,7 @@ public partial class RaceCar : Node3D
     }
 
     /// <summary>Flat-shaded 3D sections, tubes and panels. One mesh for all fixed parts.</summary>
-    private sealed class Coachwork
+    internal sealed class Coachwork
     {
         private Coachwork? _front, _rear, _left, _right, _windows;
         public Coachwork Front => _front ??= new();
@@ -370,5 +424,5 @@ public partial class RaceCar : Node3D
         }
     }
 
-    private readonly record struct Section(float Z,float Width,float Base,float Top,float Taper=.78f);
+    internal readonly record struct Section(float Z,float Width,float Base,float Top,float Taper=.78f);
 }

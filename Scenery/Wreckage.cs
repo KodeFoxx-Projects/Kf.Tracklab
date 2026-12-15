@@ -1,0 +1,251 @@
+using Godot;
+using System;
+using System.Collections.Generic;
+using V = System.Numerics.Vector2;
+
+namespace TrackLab;
+
+public partial class RaceCar
+{
+    private sealed class WheelState(Vector3 seat,float width,Mesh original)
+    {
+        public readonly Vector3 Seat=seat;
+        public readonly float Width=width;
+        public readonly Mesh Original=original;
+        public MeshInstance3D? Hub, Shadow;
+        public Mesh? Shredded;
+        public bool Torn, Detached, Resting;
+        public float Phase, Age, Yaw, Lean, RollSpeed;
+        public Vector3 Velocity, FloorPoint, Normal;
+    }
+
+    private readonly List<WheelState> _wheelStates=new(4);
+    private MeshInstance3D _chassis=null!;
+    private MeshInstance3D? _glazing;
+    private Mesh _originalBody=null!;
+    private Transform3D _seatHome;
+    private Node3D? _seatedDriver;
+
+    /// <summary>Optional surface sampler for wheels leaving the impact plane on a hill.</summary>
+    public Func<V,float>? DebrisHeight { get; set; }
+    public int DetachedWheelCount { get; private set; }
+    public int TornTyreCount { get; private set; }
+    public float CrushAmount { get; private set; }
+
+    private void InitDamage()
+    {
+        _originalBody=_chassis.Mesh;
+        _seatedDriver=_pilot;
+        _seatHome=_pilot!.Transform;
+        DetachedWheelCount=TornTyreCount=0;
+        CrushAmount=0;
+    }
+
+    /// <summary>Wheel indices are front left, front right, rear left, rear right. Speed is m/s.</summary>
+    public void DamageWheel(int index,bool detached,float speed)
+    {
+        if((uint)index>=_wheels.Count || !float.IsFinite(speed)) return;
+        var state=_wheelStates[index];
+        if(state.Detached || state.Torn && !detached) return;
+        var wheel=_wheels[index];
+        if(!detached)
+        {
+            state.Torn=true;
+            TornTyreCount++;
+            state.Phase=_spin;
+            wheel.Mesh=state.Shredded ??= Tire(_radius,state.Width,true);
+            wheel.Position=state.Seat with { Y=_radius*.713f };
+        }
+        else
+        {
+            if(state.Torn) TornTyreCount--;
+            state.Detached=true;
+            state.Resting=false;
+            state.Age=0;
+            DetachedWheelCount++;
+            var frame=IsInsideTree() ? GlobalTransform : Transform;
+            state.FloorPoint=frame.Origin;
+            state.Normal=frame.Basis.Y.Normalized();
+            int side=Math.Sign(state.Seat.X);
+            float impact=Math.Clamp(Math.Abs(speed),4,90);
+            float gain=index<2?1:.73f;
+            state.Velocity=frame.Basis*new Vector3(side*(2.1f+.119f*impact),
+                (1.69f+.084f*impact)*gain,-(1.7f+.54f*impact)*gain);
+            state.Yaw=MathF.Atan2(frame.Basis.Z.X,frame.Basis.Z.Z);
+            state.RollSpeed=-impact/_radius;
+            if(!state.Torn) state.Phase=_spin;
+            state.Lean=0;
+            var at=frame*wheel.Transform;
+            wheel.TopLevel=true;
+            wheel.Transform=at;
+            state.Hub ??= ExposedHub(index,state);
+            state.Hub.Show();
+            state.Shadow ??= LooseWheelShadow(index);
+            state.Shadow.Show();
+            state.Shadow.Position=new Vector3(at.Origin.X,frame.Origin.Y+.053f,at.Origin.Z);
+        }
+        SetStance();
+    }
+
+    // Retain the brake assembly on a bent upright when the wheel departs.
+    private MeshInstance3D ExposedHub(int index,WheelState state)
+    {
+        var m=new Coachwork();
+        float s=Math.Sign(state.Seat.X);
+        var centre=state.Seat-new Vector3(s*.056f,.036f,0);
+        Vector3 Axle(float x) => centre+new Vector3(x*s,-.21f*x,.108f*x);
+        m.Beam(Axle(-.37f),Axle(.088f),.055f,Carbon);
+        m.Beam(Axle(-.043f),Axle(.016f),_radius*.481f,Ink,24);
+        m.Beam(Axle(.016f),Axle(.044f),_radius*.475f,Alloy,24);
+        m.Beam(Axle(.043f),Axle(.075f),_radius*.249f,Carbon,16);
+        m.Beam(Axle(.074f),Axle(.106f),_radius*.103f,Alloy,6);
+        for(int i=0;i<10;i++)
+        {
+            float angle=i*MathF.Tau/10;
+            var offset=new Vector3(0,MathF.Cos(angle),MathF.Sin(angle))*(_radius*.37f);
+            m.Beam(Axle(.044f)+offset,Axle(.048f)+offset,.009f,Black,5);
+        }
+        m.Box(centre.X,centre.Y+.043f,centre.Z+_radius*.432f,.125f,_radius*.54f,.091f,0xb33e23);
+        m.Beam(Axle(-.038f),centre+new Vector3(-s*.302f,.147f,.085f),.032f,Alloy);
+        m.Beam(Axle(-.038f),centre+new Vector3(-s*.265f,-.076f,-.137f),.035f,Ink);
+        return Install(this,"ExposedBrake"+index,m);
+    }
+
+    private MeshInstance3D LooseWheelShadow(int index)
+    {
+        var shade=new MeshInstance3D
+        {
+            Name="LooseShadow"+index,TopLevel=true,
+            Mesh=new PlaneMesh { Size=new Vector2(_radius*3,_radius*3) },
+            CastShadow=GeometryInstance3D.ShadowCastingSetting.Off,
+            MaterialOverride=GetNode<MeshInstance3D>("Contact").MaterialOverride
+        };
+        AddChild(shade);
+        return shade;
+    }
+
+    // Suspension collapses at the damaged corner. Wheels that still have
+    // contact retain their own road height while body, cockpit and hubs lean.
+    private void SetStance()
+    {
+        float Loss(int i) => _wheelStates[i].Detached?1:_wheelStates[i].Torn?.58f:0;
+        float fl=Loss(0),fr=Loss(1),rl=Loss(2),rr=Loss(3);
+        float pitch=(rl+rr-fl-fr)*.036f;
+        float roll=(fl+rl-fr-rr)*.079f;
+        float drop=_radius*.108f*(fl+fr+rl+rr);
+        var pose=new Transform3D(Basis.FromEuler(new Vector3(pitch,0,roll)),Vector3.Down*drop);
+        _chassis.Transform=pose;
+        if(_glazing!=null) _glazing.Transform=pose;
+        if(_pilot!=null)
+        {
+            if(_pilot!=_seatedDriver)
+            {
+                _seatedDriver=_pilot;
+                _seatHome=_pilot.Transform;
+            }
+            _pilot.Transform=pose*_seatHome;
+        }
+        foreach(var part in _parts)
+            if(!part.Detached) part.Mesh.Transform=pose;
+        foreach(var state in _wheelStates)
+            if(state.Hub!=null) state.Hub.Transform=pose;
+    }
+
+    private void RollWheels(float delta)
+    {
+        int substeps=Math.Max(1,(int)MathF.Ceiling(delta*90));
+        float dt=delta/substeps;
+        for(int i=0;i<_wheelStates.Count;i++)
+        {
+            var w=_wheelStates[i];
+            if(!w.Detached || w.Resting) continue;
+            var wheel=_wheels[i];
+            var point=wheel.Position;
+            float radius=w.Torn?_radius*.713f:_radius;
+            float ground=0;
+            for(int j=0;j<substeps;j++)
+            {
+                w.Age+=dt;
+                w.Velocity.Y-=9.81f*dt;
+                point+=w.Velocity*dt;
+                ground=DebrisHeight?.Invoke(new V(point.X,point.Z)) ??
+                    w.FloorPoint.Y-((point.X-w.FloorPoint.X)*w.Normal.X+(point.Z-w.FloorPoint.Z)*w.Normal.Z)/Math.Max(.1f,w.Normal.Y);
+                var planar=new Vector2(w.Velocity.X,w.Velocity.Z);
+                float pace=planar.Length();
+                float turn=MathF.Atan2(-planar.X,-planar.Y);
+                float sign=Math.Sign(w.Seat.X);
+                float fall=Mathf.SmoothStep(1.35f,3.54f,w.Age);
+                float wobble=(.04f+.138f*fall)*MathF.Sin(11*w.Age+i);
+                w.Yaw=Mathf.LerpAngle(w.Yaw,turn,Math.Min(1,dt*6));
+                w.Lean=sign*Mathf.Lerp(.119f+wobble,MathF.PI*.5f,fall);
+                // Lowest point of a tilted cylinder, from upright tread to flat hub.
+                float support=Math.Abs(MathF.Cos(w.Lean))*radius+Math.Abs(MathF.Sin(w.Lean))*.5f*w.Width;
+                float floor=ground+.014f+support;
+                if(point.Y<floor)
+                {
+                    point.Y=floor;
+                    if(w.Velocity.Y<-.88f)
+                    {
+                        w.Velocity.Y*=-.47f;
+                        w.Velocity.X*=.87f;
+                        w.Velocity.Z*=.88f;
+                    }
+                    else w.Velocity.Y=0;
+                    float brake=MathF.Exp(-dt*(.74f+fall*4));
+                    w.Velocity.X*=brake;
+                    w.Velocity.Z*=brake;
+                    w.RollSpeed=Mathf.Lerp(w.RollSpeed,-pace/radius,Math.Min(1,dt*22));
+                }
+                else w.RollSpeed*=MathF.Exp(-.33f*dt);
+                w.Phase=(w.Phase+dt*w.RollSpeed)%MathF.Tau;
+                if(fall>=1 && pace<.18f && point.Y<=floor+.01f)
+                {
+                    w.Resting=true;
+                    break;
+                }
+            }
+            var rotation=new Basis(Vector3.Up,w.Yaw)*new Basis(Vector3.Back,w.Lean)*new Basis(Vector3.Right,w.Phase);
+            wheel.Transform=new Transform3D(rotation,point);
+            w.Shadow!.Position=new Vector3(point.X,ground+.046f,point.Z);
+            float area=.63f+.31f*Math.Abs(MathF.Sin(w.Lean));
+            w.Shadow.Scale=new Vector3(area,1,area);
+        }
+    }
+
+    /// <summary>Clear the crash scene while keeping missing components off the recovered car.</summary>
+    public void ClearDebris()
+    {
+        foreach(var part in _parts)
+            if(part.Detached) part.Mesh.Hide();
+        for(int i=0;i<_wheelStates.Count;i++)
+        {
+            var state=_wheelStates[i];
+            if(!state.Detached) continue;
+            state.Resting=true;
+            _wheels[i].Hide();
+            state.Shadow!.Hide();
+        }
+    }
+
+    private void RestoreDamage()
+    {
+        if(_wheelStates.Count!=4) return;
+        for(int i=0;i<_wheelStates.Count;i++)
+        {
+            var state=_wheelStates[i];
+            if(!state.Detached && !state.Torn) continue;
+            state.Torn=state.Detached=false;
+            state.Hub?.Hide();
+            state.Shadow?.Hide();
+            var wheel=_wheels[i];
+            wheel.TopLevel=false;
+            wheel.Transform=new Transform3D(new Basis(Vector3.Right,_spin),state.Seat);
+            wheel.Mesh=state.Original;
+            wheel.Show();
+        }
+        _chassis.Mesh=_originalBody;
+        CrushAmount=0;
+        TornTyreCount=DetachedWheelCount=0;
+        SetStance();
+    }
+}

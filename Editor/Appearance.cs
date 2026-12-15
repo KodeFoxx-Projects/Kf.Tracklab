@@ -16,7 +16,7 @@ public partial class Studio
     };
     Color Ink, Panel, Dark, Hover, Divider, Text, Dim, Accent, OnAccent, Active, High, Warning;
     int paletteIndex;
-    bool femaleDriver;
+    bool femaleDriver, femaleEngineer=true, teamVoice=true;
     string configPath = "";
     void Preferences(string directory)
     {
@@ -24,6 +24,9 @@ public partial class Studio
         var cfg = new ConfigFile();
         cfg.Load(configPath);
         ApplyPalette(Math.Clamp(cfg.GetValue("app","palette",0).AsInt32(),0,Palettes.Length-1));
+        ReadMix(cfg);
+        femaleEngineer=cfg.GetValue("app","female_engineer",true).AsBool();
+        teamVoice=cfg.GetValue("app","team_voice",true).AsBool();
         muted=cfg.GetValue("app","muted",false).AsBool();
         femaleDriver=cfg.GetValue("app","female_driver",false).AsBool();
         broadcast=Math.Clamp(cfg.GetValue("app","broadcast",2).AsInt32(),0,BroadcastNames.Length-1);
@@ -37,6 +40,9 @@ public partial class Studio
         config.SetValue("app","female_driver",femaleDriver);
         config.SetValue("app","broadcast",broadcast);
         config.SetValue("app","class",(int)carClass);
+        WriteMix(config);
+        config.SetValue("app","female_engineer",femaleEngineer);
+        config.SetValue("app","team_voice",teamVoice);
         if (config.Save(configPath)!=Error.Ok) Notify("Could not save preferences");
     }
     void ApplyPalette(int index)

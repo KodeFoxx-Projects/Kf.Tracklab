@@ -42,6 +42,7 @@ public partial class Studio
     public override void _GuiInput(InputEvent e)
     {
         if(closing) return;
+        if (MixInput(e)) return;
         if (deskOpen && DeskInput(e)) return;
         if (e is InputEventMouseMotion m)
         {
@@ -70,14 +71,14 @@ public partial class Studio
             return;
         }
         if (drag != Drag.None) return;
-        if (view==View.Race && !racePaused && controlsTime<=0 && !deskOpen)
+        if (view==View.Race && !racePaused && controlsTime<=0 && !deskOpen && !inRecovery)
         {
             controlsTime=3.6f;
             return;
         }
         if (Hit(pointer) is { } target)
         {
-            if (click.ButtonIndex == MouseButton.Left) target.Click?.Invoke();
+            if (click.ButtonIndex == MouseButton.Left) Activate(target);
             return;
         }
         if (home || view==View.Race || dialog != Dialog.None || !Canvas.HasPoint(pointer) || view == View.Lap) return;
@@ -239,6 +240,7 @@ public partial class Studio
     public override void _Input(InputEvent e)
     {
         if (closing || e is not InputEventKey k || !k.Pressed || k.Echo) return;
+        if (MixKey(k)) { GetViewport().SetInputAsHandled(); return; }
         if(k.Keycode is Key.F7 or Key.F9 || (deskOpen && k.Keycode==Key.Escape))
         {
             Desk(k.Keycode==Key.Escape?deskTab:k.Keycode==Key.F7?1:0);

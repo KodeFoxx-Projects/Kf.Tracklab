@@ -189,7 +189,9 @@ public partial class Studio
     {
         const float left=24;
         float right=w-left;
-        string surface=race.Surface==Surface.WhiteLine?"White line":race.Surface.ToString();
+        var tyres=race.Tyres;
+        string surface=tyres.Gravel>0?"Gravel":tyres.Grass>0?"Grass":tyres.Kerb>0?"Kerb":
+            race.Surface==Surface.WhiteLine?"White line":race.Surface.ToString();
         Glass(left,y,218,87,.76f,.47f);
         Box(new(left,y,3,25),Accent);
         Label(race.AutoDrive?"AI DRIVER":"MANUAL",left+13,y+15,12,White,bold);

@@ -3,42 +3,167 @@ using System;
 using V=System.Numerics.Vector2;
 
 namespace TrackLab;
+
 public partial class Studio
 {
-    readonly AudioStreamPlayer menuTrack = new(), venue = new();
+    static readonly string[] Songs=["After Hours","Racing Game Menu"];
+    static readonly string[] LayerNames=["Keys","Bass","Beat","Lead"];
+    static readonly float[] LayerLevels=[1,.9f,.795f,.925f];
+    readonly bool[] layers=[true,true,true,true];
+    readonly float[] stemGain=new float[4];
+    readonly AudioStreamSynchronized arrangement=new() { StreamCount=4 };
+    readonly AudioStreamPlayer menuTrack=new(), fullSong=new(), venue=new(), workshop=new();
+    int song;
+    bool quietUi;
+
+    static AudioStreamOggVorbis? InterfaceSample(string name,bool loop=false)
+    {
+        string path="res://Assets/Interface/"+name+".ogg";
+        if(!ResourceLoader.Exists(path)) return null;
+        var stream=GD.Load<AudioStreamOggVorbis>(path);
+        stream.Loop=loop;
+        return stream;
+    }
     void InitAtmosphere()
     {
-        void Loop(AudioStreamPlayer player,string name)
+        static AudioStreamWav Original(string name)
         {
             var stream=GD.Load<AudioStreamWav>("res://Assets/"+name+".wav");
             stream.LoopMode=AudioStreamWav.LoopModeEnum.Forward;
             stream.LoopEnd=30*32000;
+            return stream;
+        }
+        // Every instrument spans the same twelve bars. Running a silent stem
+        // inside the same playback keeps live switches on the same audio frame.
+        for(int i=0;i<layers.Length;i++)
+        {
+            AudioStream? stem=InterfaceSample(LayerNames[i].ToLowerInvariant(),true);
+            if(stem==null && i==0) stem=Original("AfterHours");
+            arrangement.SetSyncStream(i,stem);
+            stemGain[i]=layers[i]?LayerLevels[i]:0;
+            arrangement.SetSyncStreamVolume(i,Mathf.LinearToDb(Math.Max(.00001f,stemGain[i])));
+        }
+        void Channel(AudioStreamPlayer player,AudioStream? stream)
+        {
             player.Stream=stream;
             player.VolumeDb=-80;
             AddChild(player);
         }
-        Loop(menuTrack,"AfterHours"); Loop(venue,"PitLane");
+        Channel(menuTrack,arrangement);
+        Channel(fullSong,InterfaceSample("menu",true));
+        Channel(venue,Original("PitLane"));
+        Channel(workshop,InterfaceSample("garage",true));
+        InitInterfaceAudio();
+        ApplyLevels();
+    }
+    void StopAtmosphere()
+    {
+        if(mixOpen) { SavePreferences(); mixOpen=false; }
+        menuTrack.Stop();
+        fullSong.Stop();
+        venue.Stop();
+        workshop.Stop();
+        foreach(var player in uiVoices) player?.Stop();
     }
     void MixAmbience(float dt)
     {
-        bool inPit=view==View.Race && !racePaused && layout.Pit.Length>1;
+        if(!focused && mixDrag>=0) { mixDrag=-1; SavePreferences(); }
+        bool silence=muted || levels[0]<=0;
+        if(!quietUi && silence) foreach(var player in uiVoices) player.Stop();
+        quietUi=silence;
         float gain=0;
-        if (inPit)
+        if(view==View.Race && !racePaused && layout.Pit.Length>1)
         {
-            var d=V.Distance(race.Position,layout.Pit[layout.Pit.Length/2].Position);
+            float d=V.Distance(race.Position,layout.Pit[layout.Pit.Length/2].Position);
             gain=.13f*(1-Mathf.SmoothStep(25,150,d));
         }
-        bool menus=home?opening>=Reveal:view!=View.Race && view!=View.Lap;
+        bool racing=view==View.Race;
+        bool menus=home?opening>=Reveal:!racing && view!=View.Lap;
         bool garage=home && opening>=Reveal || dialog==Dialog.Setup;
+        float musicLevel=(mixOpen?.147f:menus?home?.147f:.092f:racing && raceMusic?.073f:0)*MusicGain;
+        bool cut=racing && !raceMusic && !mixOpen;
+        for(int i=0;i<layers.Length;i++)
+        {
+            float target=layers[i]?LayerLevels[i]:0;
+            if(stemGain[i]==target) continue;
+            stemGain[i]=Mathf.MoveToward(stemGain[i],target,dt*10);
+            arrangement.SetSyncStreamVolume(i,Mathf.LinearToDb(Math.Max(.00001f,stemGain[i])));
+        }
         void Set(AudioStreamPlayer player,float target,bool instant=false)
         {
-            if (muted || instant) target=0;
-            if (target>0 && !player.Playing) player.Play();
-            if (!player.Playing) return;
-            player.VolumeLinear=muted || instant ? 0 : Mathf.Lerp(player.VolumeLinear,target,1-MathF.Exp(-3*dt));
-            if (target==0 && player.VolumeLinear<.0005f) player.Stop();
+            if(player.Stream==null) return;
+            if(muted || instant) target=0;
+            if(target>0 && !player.Playing) player.Play();
+            if(!player.Playing) return;
+            float next=muted || instant?0:Mathf.Lerp(player.VolumeLinear,target,1-MathF.Exp((mixOpen?-15:-6)*dt));
+            if(target==0 && next<.0005f)
+            {
+                player.VolumeDb=-80;
+                player.Stop();
+            }
+            else player.VolumeLinear=next;
         }
-        Set(menuTrack,menus ? home?.125f:.063f : 0,view==View.Race);
-        Set(venue,garage?.083f:gain);
+        Set(menuTrack,song==0?musicLevel:0,cut);
+        Set(fullSong,song==1?musicLevel*1.16f:0,cut);
+        Set(venue,(garage?.068f:gain)*levels[2]);
+        Set(workshop,(garage?.13f:gain*.70f)*levels[2]);
+        if(mixOpen) QueueRedraw();
+    }
+
+    void DrawScore(float x,float y)
+    {
+        const float width=390;
+        bool loops=song==0;
+        int bpm=loops?96:165;
+        var player=loops?menuTrack:fullSong;
+        bool audible=!muted && MusicGain>0 && player.Playing && (!loops || Array.IndexOf(layers,true)>=0);
+        Label("SOUNDTRACK",x,y+7,13,Dim,bold);
+        Label(bpm+" BPM",x+width,y+7,13,Dim,bold,1);
+        for(int i=0;i<Songs.Length;i++)
+        {
+            int id=i;
+            var slot=new Rect2(x+i*199,y+27,191,42);
+            bool selected=song==i;
+            Box(slot,selected?Accent:Hot(slot)?Divider:Hover,8);
+            Center(Songs[i],slot,14,selected?OnAccent:Text,bold);
+            Register(slot,()=>{song=id;SavePreferences();});
+        }
+        int beat=audible?(int)(player.GetPlaybackPosition()*bpm/60)%16:-1;
+        string artist=loops?"TrackLab":"MintoDog";
+        Label(artist,x,y+92,14,Text,bold);
+        float start=x+width-219;
+        for(int i=0;i<16;i++)
+        {
+            float at=start+13*i+(i/4)*4;
+            int h=i==beat?18:i%4==0?12:7;
+            Box(new(at,y+92-h*.5f,9,h),i==beat?High:i<beat?Dim:Divider,2);
+        }
+        Label("AFTER HOURS",x,y+136,13,Dim,bold);
+        Label(loops?"Live layers":"Select a layer to switch",x+width,y+136,13,Dim,medium,1);
+        for(int i=0;i<layers.Length;i++)
+        {
+            int id=i;
+            var slot=new Rect2(x+i%2*199,y+159+i/2*54,191,46);
+            bool active=loops && layers[i];
+            Box(slot,Hot(slot)?Divider:active?Active:Ink,8);
+            float cy=slot.GetCenter().Y;
+            float lx=slot.Position.X;
+            Icon(active?"sound":"mute",new(lx+23,cy),active?High:Dim,19);
+            Label(LayerNames[i],lx+46,cy,14,active?Text:Dim,bold);
+            if(active) Icon("check",new(slot.End.X-22,cy),High,17);
+            Register(slot,()=>{
+                layers[id]=song!=0 || !layers[id];
+                song=0;
+                SavePreferences();
+            });
+        }
+        var raceSwitch=new Rect2(x,y+278,width,75);
+        Box(raceSwitch,Hot(raceSwitch)?Hover:Ink,10);
+        Label("Music while racing",x+16,y+302,16,Text,bold);
+        Label("Keep this soundtrack on during hotlaps",x+16,y+328,13,Dim);
+        float sx=x+width-63;
+        Box(new(sx,y+302,46,26),raceMusic?Accent:Divider,13);
+        Dot(new(sx+(raceMusic?33:13),y+315),9,raceMusic?OnAccent:Text);
+        Register(raceSwitch,()=>{raceMusic=!raceMusic;SavePreferences();});
     }
 }

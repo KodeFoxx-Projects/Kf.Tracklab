@@ -33,6 +33,10 @@ public partial class Studio
             await Mix(420);
             capture.ClearBuffer();
             await Mix(385);
+            // Virtualised runners can stall the mixer while the main thread continues.
+            ulong cutoff=Time.GetTicksMsec()+3500;
+            while(capture.GetFramesAvailable()<AudioServer.GetMixRate()*.3f && Time.GetTicksMsec()<cutoff)
+                await Mix(50);
             int frames=capture.GetFramesAvailable();
             if(frames<AudioServer.GetMixRate()*.2f)
                 throw new InvalidOperationException("Too few audio frames. Run with an active mixer.");

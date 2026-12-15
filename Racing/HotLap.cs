@@ -66,6 +66,7 @@ public sealed partial class HotLap
     public string Phase => _state switch
     {
         State.Box => "PIT BOX",
+        _ when RedStop => Speed >= .15f ? "STOPPING" : "STOPPED",
         State.Departing => "OUT LAP",
         State.Service => "SERVICE",
         _ when PitRequested || _state == State.Arriving => "IN LAP",
@@ -189,7 +190,12 @@ public sealed partial class HotLap
         float progress = Progress;
         V previous = Position;
         var previousVelocity = CarVelocity();
-        if (AutoDrive) (steer, throttle, brake) = Drive();
+        if (RedStop)
+        {
+            steer = throttle = TargetSpeed = DriverError = 0;
+            brake = 1;
+        }
+        else if (AutoDrive) (steer, throttle, brake) = Drive();
         else TargetSpeed = 0;
         Integrate(dt, steer, throttle, brake);
         RefreshContacts();
@@ -197,6 +203,18 @@ public sealed partial class HotLap
         // correction is not a physical impact-duration or injury model.
         MeasureDynamics(previousVelocity, dt);
         ResolveImpact(previous);
+        if (RedStop)
+        {
+            // Hold the invalid lap and prevent pit entry or a timing gate from
+            // clearing the red. A scene-managed tow owns the car until reset.
+            UpdateSignals(dt);
+            if (Flag == TrackFlag.Red && Speed == 0)
+            {
+                _redTime += dt;
+                if (_redTime >= 5 && AutoDrive && !ExternalRecovery) BeginService();
+            }
+            return;
+        }
         if (HasPit) UpdatePit();
         UpdateSignals(dt);
         if (_state != State.Running) return;
@@ -240,6 +258,11 @@ public sealed partial class HotLap
         }
         if (Math.Abs(_pit.Distance - _boxDistance) > (AutoDrive ? .8f : 5f) ||
             Math.Abs(_pit.Offset) > 2.5f || Speed > (AutoDrive ? 2 : 1)) return;
+        BeginService();
+    }
+
+    private void BeginService()
+    {
         _state = State.Service;
         ResetDynamics();
         ResetSignals();

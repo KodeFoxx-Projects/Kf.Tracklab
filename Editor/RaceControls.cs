@@ -7,6 +7,7 @@ public partial class Studio
     void RaceHud()
     {
         float w=Size.X,h=Size.Y,cx=w/2;
+        if (inRecovery && !racePaused) { RecoveryHud(); return; }
         if(!hudHidden)
         {
             Tower(24,22);
@@ -22,7 +23,7 @@ public partial class Studio
         }
         // Controls fade with inactivity. Relying on opacity instead of moving the
         // controls keeps the hit targets steady when a spectator moves the mouse.
-        if(!racePaused && controlsTime>0) RaceControls();
+        if(!racePaused && controlsTime>0 && !race.NeedsRecovery) RaceControls();
         if (racePaused)
         {
             targets.Clear();
@@ -37,8 +38,9 @@ public partial class Studio
             Button(new Rect2(cx-210,b.Position.Y+166,420,50),"Resume",()=>PauseRace(false),"play",true);
             Button(new Rect2(cx-210,b.Position.Y+230,420,48),"Return to pit box",()=>{RecoverCar();PauseRace(false);});
             Button(new Rect2(cx-210,b.Position.Y+292,420,48),"Exit to editor",EndSession);
-            Button(new(cx-210,b.Position.Y+354,205,40),"Flag guide   F7",()=>Desk(1),"flag");
-            Button(new(cx+5,b.Position.Y+354,205,40),"Session log   F9",()=>Desk(0),"log");
+            Button(new(cx-210,b.Position.Y+354,129,40),"Flag guide   F7",()=>Desk(1),"flag");
+            Button(new(cx-74,b.Position.Y+354,154,40),"Log   F9",()=>Desk(0),"log");
+            Button(new(cx+87,b.Position.Y+354,123,40),"Mix   F6",ToggleMix,"sound");
         }
         var hovered=Hit(pointer);
         if (!racePaused && hovered is { Hint.Length: >0 } tip && still>=.48 && controlsTime>.38f)

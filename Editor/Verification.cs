@@ -19,6 +19,7 @@ public partial class Studio
             garage.SelectPattern(0,1);
             carClass=CarClass.Formula;
             femaleDriver=true;
+            femaleEngineer=false;
             StartSession();
             SetBroadcast(1);
             for(int i=0;i<120*380 && race.Lap<2;i++) race.Step(StepTime,0,0,0);
@@ -46,7 +47,7 @@ public partial class Studio
         recordedGates=race.SplitCount;
         mistakes=race.DriverMistakes;
         phaseBefore=race.Phase;
-        radioTime=0;
+        ResetRadio();
         UpdateVehicle(0); FollowCar(0);
         controlsTime=0;
     }
@@ -101,7 +102,6 @@ public partial class Studio
             if(recordIncident)
             {
                 if(race.LapTime>=5 && race.LapTime<5.5f && race.AutoDrive) SwitchDriver();
-                if(race.LapTime>=8.25f && !race.AutoDrive) SwitchDriver();
             }
             else if (captureLeft<11.96f && angle!=Chase.Director)
             {
@@ -280,10 +280,32 @@ public partial class Studio
             EnterStudio();
             PrepareRace(); await Frame();
             Vector2 origin=(Size-new Vector2(1030,690))/2+new Vector2(30,0);
-            Click(origin+new Vector2(850,39)); await Frame();
+            Click(origin+new Vector2(615,39)); await Frame();
             Check(femaleDriver && inspectDriver && previewCar!.DriverHead.IsFinite(),"driver selection");
-            Click(origin+new Vector2(724,39)); await Frame();
+            Click(origin+new Vector2(530,39)); await Frame();
             Check(!femaleDriver,"switch driver appearance");
+            Click(origin+new Vector2(797,39)); await Frame();
+            Check(!femaleEngineer,"male engineer");
+            Click(origin+new Vector2(885,39)); await Frame();
+            Check(femaleEngineer,"female engineer");
+            ToggleMix(); await Frame(); Check(mixOpen,"open mix desk");
+            if(OS.GetCmdlineUserArgs().Contains("--gallery")) await Capture("Mix-desk");
+            var mixOrigin=(Size-new Vector2(882,548))*.5f;
+            Click(mixOrigin+new Vector2(775,144)); await Frame();
+            Check(song==1 && fullSong.Playing,"menu song playback");
+            Check(workshop.Stream!=null && uiVoices.All(p=>p.Stream!=null),"garage and interface samples");
+            for(int i=0;i<4;i++) Check(Math.Abs(arrangement.GetSyncStream(i).GetLength()-30)<.01,"synchronized layers");
+            Click(mixOrigin+new Vector2(630,414)); await Frame();
+            Check(raceMusic,"optional race playlist");
+            Click(mixOrigin+new Vector2(525,274)); await Frame();
+            Check(song==0,"layered arrangement");
+            AdjustMix(4,.59f); ToggleMix(); await Frame();
+            using(var cfg=new ConfigFile())
+            {
+                cfg.Load(configPath);
+                Check(cfg.GetValue("audio","race_music").AsBool() && Math.Abs(cfg.GetValue("audio",MixKeys[4]).AsDouble()-.59)<.001,"saved mix");
+            }
+            DefaultMix();
             Click(origin+new Vector2(431,438)); await Frame();
             Click(origin+new Vector2(266,116)); await Frame();
             Click(origin+new Vector2(478,527)); await Frame();
@@ -324,6 +346,23 @@ public partial class Studio
             multiplier=8;
             for (int i=0;i<600 && race.Lap<3;i++) TickSession(.1);
             Check(race.Lap>=3 && race.BestLap>0,"timed lap through the gameplay loop");
+            multiplier=1;
+            CameraMode(Chase.Director);
+            float minPitch=1,maxPitch=1,panLeft=0,panRight=0,wet=0,braking=0;
+            for(int i=0;i<600;i++)
+            {
+                TickSession(1.0/30);
+                Check(camera.GlobalTransform.IsFinite() && float.IsFinite(sound.BroadcastGain),"finite TV camera and microphone");
+                minPitch=Math.Min(minPitch,sound.BroadcastPitch); maxPitch=Math.Max(maxPitch,sound.BroadcastPitch);
+                panLeft=Math.Min(panLeft,sound.BroadcastPan); panRight=Math.Max(panRight,sound.BroadcastPan);
+                wet=Math.Max(wet,sound.BroadcastWet); braking=Math.Max(braking,sound.BroadcastBrake);
+            }
+            GD.Print(FormattableString.Invariant($"TV mix · pitch {minPitch:F2} to {maxPitch:F2} · pan {panLeft:F2} to {panRight:F2} · wet {wet:F2} · brake {braking:F2}"));
+            Check(wet>.03f && braking>.01f && minPitch<.98f && maxPitch>1.02f && panLeft<-.25f && panRight>.25f,"TV approach, pass and braking");
+            CameraMode(Chase.Chase);
+            TickSession(.04);
+            Check(sound.BroadcastWet==0 && sound.BroadcastPitch==1 && sound.BroadcastPan==0,"reset listener on return to chase");
+            multiplier=8;
             Box();
             for (int i=0;i<300 && race.Phase!="SERVICE";i++) TickSession(.1);
             Check(race.Phase=="SERVICE","pit service through the gameplay loop");
@@ -347,6 +386,60 @@ public partial class Studio
             model.TickDebris(.1f);
             RecoverCar();
             Check(model.DetachedPartCount==0 && race.Damage==0,"restored panels");
+            EndSession();
+            Check(SpokenTime(78.5681f,true)=="1 18 point 5 6 8" && SpokenTime(65.0042f,true)=="1 0 5 point 0 0 4","spoken lap clocks");
+            foreach(bool isFemale in new[]{false,true})
+            {
+                using var clip=sound.RenderSpeech("lapbest 1 18 point 5 6 8",isFemale);
+                Check(clip.GetLength()>2 && clip.Data.Length>64000,"radio samples");
+                if(isFemale && OS.GetCmdlineUserArgs().Contains("--gallery"))
+                    clip.SaveToWav(ProjectSettings.GlobalizePath("res://Builds/TrackLab-Radio.wav"));
+            }
+            // Drive the same run-off as the demonstration film, from a cold
+            // profile so a prior test's pace corrections cannot move the hit.
+            autopilot=true;
+            recordIncident=true;
+            toastTime=0;
+            StartSession();
+            race.LoadLearning(new float[race.ExportLearning().Length]);
+            for(int i=0;i<120*380 && race.Lap<2;i++) race.Step(StepTime,0,0,0);
+            SyncCapture();
+            for(int i=0;i<600;i++) TickSession(StepTime);
+            SwitchDriver();
+            for(int i=0;i<430 && !race.NeedsRecovery;i++) TickSession(StepTime);
+            Check(race.NeedsRecovery && model.DetachedWheelCount>0 && model.TornTyreCount>0 && model.CrushAmount>.3f,"severe crash, wheel loss and deformation");
+            if(OS.GetCmdlineUserArgs().Contains("--gallery")) await Capture("Wreck");
+            for(int i=0;i<82 && !inRecovery;i++) TickSession(.1);
+            Check(inRecovery && doubleCar!=null && historyCount==historyFrames.Length && coastCount==afterContact.Length,"physics replay");
+            float stopped=race.LapTime;
+            while(reel<1.38f) TickSession(.05);
+            if(OS.GetCmdlineUserArgs().Contains("--gallery")) await Capture("Impact-replay");
+            while(reel<6.12f) TickSession(.05);
+            Check(rig!=null && model.Visible && race.LapTime==stopped && model.Position.Y>wreckAt.Origin.Y+1 && camera.GlobalTransform.IsFinite(),"lift and frozen clock");
+            if(OS.GetCmdlineUserArgs().Contains("--gallery")) await Capture("Recovery");
+            while(reel<10.35f) TickSession(.05);
+            Check(model.Position.DistanceTo(OnDeck().Origin)<.02f,"loaded chassis remains on bed");
+            if(OS.GetCmdlineUserArgs().Contains("--gallery")) await Capture("Tow-pits");
+            for(int i=0;i<30 && !backInPit;i++) TickSession(.1);
+            Check(backInPit && race.Phase=="PIT BOX","garage prompt");
+            if(OS.GetCmdlineUserArgs().Contains("--gallery")) await Capture("Garage-return");
+            recordIncident=false;
+            RaceInput(new InputEventKey{Keycode=Key.Enter});
+            Check(!inRecovery && rig==null && race.Damage==0 && race.Phase=="PIT BOX","post-recovery restart");
+            Check(times.Best[0]>0 && race.Learned>0,"restored timing after incident");
+            // Another incident, this time skipping before the lift.
+            race.LoadLearning(new float[race.ExportLearning().Length]);
+            race.AutoDrive=autopilot=true;
+            for(int i=0;i<120*380 && race.Lap<2;i++) race.Step(StepTime,0,0,0);
+            SyncCapture();
+            recordIncident=true;
+            for(int i=0;i<240;i++) TickSession(StepTime);
+            SwitchDriver();
+            for(int i=0;i<108 && !inRecovery;i++) TickSession(.1);
+            Check(inRecovery && shotNumber==2 && model.DetachedWheelCount==2,"alternate replay and two lost wheels");
+            RecoveryInput(Key.Space);
+            Check(backInPit && race.Damage==0,"skip tow");
+            recordIncident=false;
             EndSession();
             await Frame();
             var point=track.Points[2];
@@ -428,6 +521,7 @@ public partial class Studio
             Check(Logged("marker","camera=Chase"),"logged F8 marker in driving context");
             Check(Logged("sector","S2") && Logged("tyres","scrub="),"live splits and tyre feedback logged");
             Check(Logged("impact","parts=") && Logged("driver-error","offsetM="),"logged impact and driver corrections");
+            Check(Logged("recovery","Back in garage") && Logged("radio","checkdriver") && Logged("radio","okay"),"recovery radio logged");
             Check(Logged("radio","Box this lap") && Logged("radio","Coming in") && Logged("flag","Green")
                 && Logged("marker","peakG="),"radio, flags and G readings");
             Check(Logged("lap","Lap 2 · valid") && Logged("lap","splits ") && Logged("pit","phase=SERVICE"),

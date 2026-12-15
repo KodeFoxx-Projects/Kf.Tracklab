@@ -90,7 +90,7 @@ static class SignalChecks
         }
         var scrape = PitWall(.1f);
         Check(scrape.Flag == TrackFlag.Yellow && scrape.ImpactSpeed is >= 1.6f and < 9 &&
-            scrape.Damage == 0 && !scrape.PitRequested, "glancing scrape");
+            scrape.Damage == 0 && !scrape.PitRequested && scrape.ImpactWheel == -1, "glancing scrape");
         Until(scrape, () => scrape.Flag == TrackFlag.Green, 3);
         var repair = PitWall(.5f);
         Check(repair.Flag == TrackFlag.DoubleYellow && repair.ImpactSpeed is >= 9 and < 22 &&
@@ -114,13 +114,80 @@ static class SignalChecks
         Until(crash, () => crash.ImpactCount > 0, 3, throttle: 1);
         Check(crash.Flag == TrackFlag.DoubleYellow && crash.ImpactSpeed > 39 && crash.Damage == 2 &&
             crash.PitRequested && !crash.FinishRequested, "major impact overrides queued finish");
+        Check(crash.HasLostWheel && !crash.HasTornTyre && crash.Wheel(1) == WheelDamage.Detached &&
+            crash.Wheel(3) == WheelDamage.Detached && crash.Wheel(0) == WheelDamage.Intact &&
+            crash.Wheel(2) == WheelDamage.Intact && crash.ImpactWheel == 1 && crash.NeedsRecovery,
+            "extreme oblique impact separates both right wheels");
         crash.AutoDrive = true;
         for (int i = 0; i < 240; ++i) crash.Step(Step, 0, 0, 0);
         Check(crash.Flag == TrackFlag.DoubleYellow, "local double yellow before red");
         Until(crash, () => crash.Flag == TrackFlag.Red, 2);
-        Console.WriteLine($"Race signals passed, severe impact {crash.ImpactSpeed:F1} m/s, damage {crash.Damage}.");
-        crash.ResetCar();
-        Check(crash.Damage == 0 && crash.ImpactSpeed == 0 && crash.ImpactSide == 0 && !crash.PitRequested &&
-            crash.Flag == TrackFlag.None && crash.RedLights == 1, "reset after red");
+        for (int tick = 0; tick < 4 * 120; ++tick) crash.Step(Step, 0, 1, 0);
+        Check(crash.RedStop && crash.Flag == TrackFlag.Red && crash.Speed == 0, "red held at rest before AI tow");
+        Until(crash, () => crash.Phase == "SERVICE", 4);
+        Check(!crash.NeedsRecovery && !crash.HasLostWheel && crash.Wheel(1) == WheelDamage.Intact &&
+            crash.Wheel(3) == WheelDamage.Intact &&
+            crash.Surface == Surface.Pit && crash.Damage == 0, "AI towed to the box");
+
+        // Compare identical loads across car classes, then change impact angle only.
+        var formula = Vehicle.For(CarClass.Formula);
+        var gt = Vehicle.For(CarClass.GT);
+        var truck = Vehicle.For(CarClass.Truck);
+        Check(formula.Impact(18, .8f).wheel == WheelDamage.Torn && gt.Impact(18, .8f).wheel == WheelDamage.Torn &&
+            truck.Impact(18, .8f).wheel == WheelDamage.Intact, "truck protects its wheel better");
+        Check(formula.Impact(42, .75f).wheel == WheelDamage.Detached && !gt.Impact(42, .75f).severe &&
+            gt.Impact(44, .75f).severe && !truck.Impact(44, .75f).severe &&
+            truck.Impact(46, 0).severe, "class-dependent severe impact");
+        Check(formula.Impact(46, .75f).secondary == WheelDamage.Torn &&
+            gt.Impact(46, .75f).secondary == WheelDamage.Intact, "second rim retained below detachment load");
+        Check(formula.Impact(42, 0).wheel == WheelDamage.Torn && formula.Impact(42, 0).severe,
+            "nose protects the wheel but cannot save a severely damaged car");
+
+        // Recreate the movie controls at 30 Hz over the same fixed-step physics.
+        HotLap Incident(int ticks)
+        {
+            var car = Start();
+            Until(car, () => car.Lap == 2, 300);
+            for (int i = 0; i < ticks; ++i) car.Step(Step, 0, 0, 0);
+            car.AutoDrive = false;
+            car.ExternalRecovery = true;
+            for (int n = 0; n < 180 && car.ImpactCount == 0; ++n)
+            {
+                bool gas = car.LapTime < 6.57f;
+                for (int i = 0; i < 4 && car.ImpactCount == 0; ++i)
+                    car.Step(Step, 0, gas ? 1 : 0, gas ? 0 : .93f);
+            }
+            Check(car.ImpactCount == 1 && car.ImpactSide > 0 && car.ImpactWheel == 1 &&
+                car.Wheel(0) == WheelDamage.Intact && car.Wheel(2) == WheelDamage.Intact &&
+                car.Wheel(3) == WheelDamage.Intact, "isolated front-right hit");
+            return car;
+        }
+        var tear = Incident(390);
+        float tearSpeed = tear.ImpactSpeed;
+        Check(tear.Wheel(1) == WheelDamage.Torn && tear.HasTornTyre && !tear.HasLostWheel &&
+            !tear.NeedsRecovery && tear.PitRequested, "tyre stripped from rim");
+        tear.AutoDrive = true;
+        Until(tear, () => tear.Flag == TrackFlag.Mechanical, 12);
+        Check(tear.TargetSpeed <= 16 && tear.Speed <= 22, "limp home on the rim");
+        Until(tear, () => tear.Phase == "SERVICE", 260);
+        Check(!tear.HasTornTyre && tear.Damage == 0 && tear.ImpactCount == 1 &&
+            tear.Wheel(1) == WheelDamage.Intact, "rim repaired after driving to the pits");
+
+        var tow = Incident(600);
+        Check(tow.NeedsRecovery && tow.HasLostWheel && tow.Phase == "STOPPING", "movie impact separates wheel");
+        Until(tow, () => tow.Flag == TrackFlag.Red && tow.Speed == 0, 10, steer: 1, throttle: 1);
+        var rest = tow.Position;
+        for (int i = 0; i < 12 * 120; ++i)
+        {
+            tow.AutoDrive = i >= 2 * 120;
+            tow.Step(Step, -1, 0, 1);
+        }
+        Check(tow.Flag == TrackFlag.Red && tow.Speed == 0 && tow.Phase == "STOPPED" && tow.Throttle == 0 && tow.Position == rest &&
+            tow.NeedsRecovery && tow.HasLostWheel, "external tow blocks reverse and automatic repair");
+        Console.WriteLine($"Race signals passed, torn {tearSpeed:F1} m/s, detached {tow.ImpactSpeed:F1} m/s, tow and repair.");
+        tow.ResetCar();
+        Check(tow.Damage == 0 && tow.ImpactSpeed == 0 && tow.ImpactSide == 0 && !tow.PitRequested &&
+            tow.Flag == TrackFlag.None && tow.RedLights == 1 && !tow.NeedsRecovery && !tow.HasLostWheel &&
+            !tow.HasTornTyre && tow.ImpactWheel == -1 && tow.ExternalRecovery, "reset after transport");
     }
 }

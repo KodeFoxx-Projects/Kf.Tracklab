@@ -32,6 +32,7 @@ public partial class Studio
     }
     void Skip()
     {
+        SkipCue();
         opening=Sting; orbitTime=1; StageMenu();
         music.Stop(); QueueRedraw();
     }
@@ -125,8 +126,9 @@ public partial class Studio
         Button(new(x,y+117,336,52),"Hotlap",()=>{EnterStudio(); PrepareRace();},"flag");
         Button(new(x,y+183,336,52),"Circuit library",()=>Open(Dialog.Library),"open");
         Button(new(x-9,Size.Y-85,106,42),"Theme",()=>Open(Dialog.Themes),"palette",bare:true);
-        IconButton(new(x+111,Size.Y-84,40,40),muted?"mute":"sound",()=>{muted=!muted;SavePreferences();},"Sound");
-        IconButton(new(x+169,Size.Y-84,40,40),"help",()=>Open(Dialog.Help),"Controls and credits");
+        IconButton(new(x+95,Size.Y-84,40,40),muted?"mute":"sound",()=>{muted=!muted;SavePreferences();},"Sound");
+        IconButton(new(x+138,Size.Y-84,40,40),"settings",ToggleMix,"Mix desk  ·  F6");
+        IconButton(new(x+181,Size.Y-84,40,40),"help",()=>Open(Dialog.Help),"Controls and credits");
         Button(new(x+219,Size.Y-84,110,40),"Log   F9",()=>Desk(0),"log",bare:true);
         Label(BuildInfo.Version+"    /    "+BuildInfo.Id,x,Size.Y-23,12,Dim);
         DrawSetTransform(Vector2.Zero);

@@ -46,15 +46,38 @@ Choose from **nine original vehicles**. Give each one a signature look with six 
 
 Send the AI out on a push lap. Listen for the inside tyres rattling over the kerb, then watch the sector clock as the car heads for the next braking zone. Press **Tab** to swap drivers mid-lap. Can you beat the AI through that chicane?
 
+Put on headphones and press **C** until you reach **TV**. The cameras pan from the grandstand, the edge of a kerb or a long lens down the straight. Hear the pitch climb as a car approaches the microphone, fall as it shoots past and echo off the pit wall. Listen for brake pressure and the squeal of loaded tyres. Switch back to chase view for the direct mix.
+
 For a Sunday afternoon in the ’80s, switch to **TV** and tap **V** until you see **80s TV**. Hide the instruments with **H** and let the director cut between trackside cameras. Look for the occasional twitch of tape tracking at the foot of the screen. Prefer a different decade? Try the richer ’90s picture, the cooler 2000s feed or a clean view.
 
 ![A Formula car in a push lap at Ardenne Park with the translucent timing tower and gear display](docs/media/hotlap.png)
 
 ### Miss your braking point?
 
-Clip the 100 m board and it comes down. Miss the corner altogether and you’ll hear the gravel hit the car. A hard impact can take off a wing, bumper or mirror. Watch for double yellows, check the pit wall message and bring the car home for repairs.
+Clip the 100 m board and it comes down. Run wide and hear gravel hit the floor. Brush the barrier and you might get away with a missing mirror. Hit it squarely and the pit wall will be asking if you’re okay.
 
-![A Formula car runs wide at Ardenne Park, loses bodywork and gets a call to pit](docs/media/incident.gif)
+A tyre can tear away and leave you nursing a bare rim back to the garage. A harder impact can fold a corner of the car and rip a wheel off completely. Formula cars are the most fragile. Even the trucks have their limits.
+
+![A Formula car runs wide, hits the barrier and loses a wheel at Ardenne Park](docs/media/incident.gif)
+
+When the car can’t make it home, watch the impact from another angle. A recovery crew lifts the wreck onto a flatbed and takes it back to the pit lane. Press **Space** to skip the film or **Enter** at the garage to start a fresh session.
+
+| From the gravel | Back to the box |
+| --- | --- |
+| ![A crane lifts a damaged Formula car onto the flatbed](docs/media/recovery.png) | ![The flatbed carrying the actual wreck past the pit garages](docs/media/pits.png) |
+
+### Make it sound like your garage
+
+Press **F6** to bring up the Mix desk. Start with the keys in *After Hours*, bring in a bass line and add the beat and lead as you go. Switch to *Racing Game Menu* for a faster 165 BPM track. Dial up the tyre noise, turn down the crowd or give the engineer more room. Your settings follow you between the menu, circuit designer and hotlap. Music stays off on track until you switch on **Music while racing**.
+
+<details>
+<summary>Explore the Mix desk</summary>
+
+![Eight individual channel levels, soundtrack selector and four synchronized instruments](docs/media/mix.png)
+
+Drag a fader or use ↑ and ↓ to choose a channel. Adjust it with ← and →. Hold Shift to change one percent at a time. **R** switches race music on or off while the desk is open. **M** mutes everything. **Enter** and **Esc** close the desk and keep the mix.
+
+</details>
 
 Beta 0.1 runs offline on macOS and Windows. Each hotlap session features a single car. The two-car grid above is from the in-engine intro.
 
@@ -69,7 +92,7 @@ Both builds include the .NET runtime. The operating system may ask you to confir
 
 Click or press a key to skip the 11.5-second intro. Choose **Hotlap** or press **F5**. Pick a vehicle and a run plan. For a first look, leave **AI driver** and **Racing line and sectors** on, then choose **Start hotlap**.
 
-Choose a male or female driver. Watch the five red lights come on. The AI leaves its pit box after two seconds. Press **F** to speed through the out lap and warm-up. Press a driving key at any point to take over. When you want to finish a lap and keep its time, press **X** on track. The chequered flag comes out at the next crossing and the AI heads for service.
+Choose your driver and engineer independently. Watch the five red lights come on. The AI leaves its pit box after two seconds. Press **F** to speed through the out lap and warm-up. Press a driving key at any point to take over. When you want to finish a lap and keep its time, press **X** on track. The chequered flag comes out at the next crossing and the AI heads for service.
 
 The clock starts at pit exit. Match **S1 in cyan**, **S2 in amber** and **S3 in purple** on the map and timing tower. Each crossing updates **Latest**. Finish a valid flying lap from Lap 2 onward to set records in **Best**.
 
@@ -106,6 +129,7 @@ The AI can miss the apex slightly on unfamiliar corners. Its mistakes shrink as 
 | F | Cycle 1×, 2×, 4× and 8× with the AI driving |
 | P | Request a pit stop now, giving up the current lap |
 | X | Finish the lap, take the chequered flag and return to the pits |
+| F6 | Open the Mix desk, pausing a live lap |
 | F7 | Open the flag guide and preview a signal |
 | R | Reset to the box and start a fresh stint |
 | F8 · Shift + F8 | Mark a moment in the local playtest log or reveal the file |
@@ -118,7 +142,7 @@ To spectate, leave the AI on and choose **TV**. Move the pointer to bring the fl
 
 **Long run** starts with a full tank and a conservative AI pace. **Push lap** uses a medium load. **Qualifying** uses less fuel and a faster pace. On flying laps in the two faster plans, the AI can take a tighter line over an inside kerb. The AI requests service below 9% fuel or above 80% tyre wear. In manual mode, follow the pit entry and stop near the centre of your box. Service takes four seconds, replenishes fuel and tyres, and restarts the out lap. Session records and driver knowledge survive a stop.
 
-The pit wall and driver exchange on-screen radio messages with audible cues. The messages remain visible with sound muted. Use **F7** to see all 11 signals. Select a row during Hotlap for a three-second test. A preview never changes the race result. Blue is available for preview only because there is no passing traffic in a single-car session.
+The engineer reads your personal best to the millisecond and calls out time gained or lost on a sector against the existing record. Listen for radio checks, pit instructions, flags, tyre warnings and the driver’s reply after a heavy hit. Both voices are synthesized offline. Turn off **Radio voice** in Hotlap setup for captions only. The radio shares the screen with the instruments, so hiding the HUD also hides driving captions. Use **F7** to see all 11 signals. Select a row during Hotlap for a three-second test. A preview never changes the race result. Blue is available for preview only because there is no passing traffic in a single-car session.
 
 ![The marshal guide and pit radio beside a Formula car starting from its box](docs/media/flags.png)
 
@@ -270,7 +294,7 @@ bash tools/preview.sh --headless -- --smoke --tyre-probe
 bash tools/preview.sh -- --gallery
 ```
 
-Smoke tests use a temporary profile. The tyre probe measures the audio after the tyre limiter, including stationary and muted checks. Add `--log-probe` after `--smoke` to verify a deliberate warning and a caught managed exception in that profile. Run `node --test tools/review-run.test.mjs` to test the report reader. Gallery mode needs a display, runs additional checks and writes screenshots into `Builds/`.
+Smoke tests use a temporary profile. The game checks both voice banks, a torn tyre, two wheel-loss scenarios, a replay with a frozen lap clock, a tow to the pits, restart and skip. The tyre probe measures the audio after the tyre limiter, including stationary and muted checks. Add `--log-probe` after `--smoke` to verify a deliberate warning and a caught managed exception in that profile. Run `node --test tools/review-run.test.mjs` to test the report reader. Gallery mode needs a display, runs additional checks and writes screenshots into `Builds/`.
 
 See the [release checklist](docs/Release.md) for branch naming, build stamps, media updates and package verification.
 
@@ -282,9 +306,10 @@ See the [release checklist](docs/Release.md) for branch naming, build stamps, me
 - [Geometry](Core/Geometry.cs) fits circular arcs between straights, generates kerbs and pit merges, and smoothly interpolates elevation. [Examples](Core/Examples.cs) stores editable control points in metres.
 - [RaceLine](Core/RaceLine.cs) smooths a path within the road and estimates GT speeds from curvature, acceleration and braking. Green suggests carrying speed, amber easing off, red braking. The braking point changes with vehicle, tyres and gradient.
 - [Vehicle](Racing/Vehicle.cs) sets mass, power, gearing, grip, drag and downforce. The 120 Hz bicycle model shares tyre grip between turning and braking. Grade affects gravity and wheel load. Paint, kerbs and the pit lane reduce grip. Grass and gravel add resistance. [SurfaceMap](Racing/SurfaceMap.cs) handles the pit wall, outer tyre barriers and forest guardrails. Suspension and individual wheel dynamics are outside this model.
-- [RaceControl](Racing/RaceControl.cs) uses speed into the barrier to distinguish a scrape from a damaging hit. Damage reduces grip and triggers a pit request. [TrackEquipment](Core/TrackEquipment.cs) places distance boards and the starting gantry. [DriverDynamics](Racing/DriverDynamics.cs) measures G from changes in velocity before barrier corrections.
+- [RaceControl](Racing/RaceControl.cs) uses speed into the barrier to distinguish a scrape from a damaging hit. [Recovery](Editor/Recovery.cs) records the approach and the first moments after impact at 120 Hz. It plays the car poses back against live scenery and simulates the loose components again. The truck follows a staged approach and a pit-lane shot. The scene uses directional shadows and translucent shafts to approximate sunlight in the trees. [TrackEquipment](Core/TrackEquipment.cs) places distance boards and the starting gantry. [DriverDynamics](Racing/DriverDynamics.cs) measures G from changes in velocity before barrier corrections.
 - [Driver](Racing/Driver.cs) plans the approach to each corner, accounts for class-specific grip and downforce, and adjusts pace from previous laps. Abrupt corners and extreme slopes can still defeat the driver. Use **R** to recover. [HotLap](Racing/HotLap.cs) handles timing, fuel plans and service.
 - [TyreContact](Racing/TyreContact.cs) checks the surface under four tyre positions for audio and skid marks at 120 Hz. [TyreSynth](Editor/TyreSynth.cs) adds speed-dependent kerb strikes, gravel impacts, grass and tyre scrub to the field recordings.
+- [Director](Editor/Director.cs) chooses a camera from the car’s position and the visible road ahead. [BroadcastAudio](Editor/BroadcastAudio.cs) estimates relative velocity, applies Doppler pitch to the moving sources and uses distance, stereo panning, two early reflections and reverb to place the feed. Stand proximity, terrain and the pit lane influence the echo. Radio and music bypass this processing.
 - [TrackAudio](Editor/TrackAudio.cs) mixes the engine loops with generated exhaust pulses, overrun, wind, shift transients and tyre feedback. [Intro](tools/intro.mjs) and [ambience](tools/ambience.mjs) render the bundled music and venue audio. Node.js runs the audio generators, release stamp and packaging checks.
 - When upgrading the engine, keep the .NET SDK package in [Kf.TrackLab.csproj](Kf.TrackLab.csproj), the project feature version and the template version in [export.sh](tools/export.sh) aligned. Run the tests and both exports after a toolchain change.
 
@@ -294,7 +319,7 @@ Edit the ordered [OpeningShots](Editor/OpeningShots.cs) list to change the cuts,
 
 Keep the blueprint first and the title last. The livery shot starts at 2.20 seconds and cycles three paints on the same GT. The grid appears at 4.45, the Formula pass at 5.80, the GT chase at 6.50, the truck at 7.67 and the title at 8.39. Check the menu reveal at 10.50 seconds against the 11.5-second soundtrack. Run the gallery check above to review the seven intro frames.
 
-On macOS, run `bash tools/capture-intro.sh` to capture a new 1280 × 800 preview at 30 fps. Godot renders the actual shots and audio into temporary files. The script encodes them as `Builds/TrackLab-Intro.mp4` including the opening seconds of the menu. The game always renders the intro live. Use `bash tools/capture-intro.sh broadcast` to capture a timed GT run at Spa. Use `bash tools/capture-intro.sh incident` for the scripted run-off at Ardenne Park. Each recording also updates its corresponding README GIF.
+On macOS, run `bash tools/capture-intro.sh` to capture a new 1280 × 800 preview at 30 fps. Godot renders the actual shots and audio into temporary files. The script encodes them as `Builds/TrackLab-Intro.mp4` including the opening seconds of the menu. The game always renders the intro live. Use `bash tools/capture-intro.sh broadcast` to capture a timed GT run at Spa. Use `bash tools/capture-intro.sh incident` for the scripted run-off at Ardenne Park. Each recording also updates its corresponding README GIF. The incident film includes the radio exchange, replay and return to the garage.
 
 </details>
 
@@ -314,6 +339,7 @@ The real-world examples use approximate shapes, heights and turn radii. The pit 
 - Livery research included [Andy Werner on designing in 3D](https://prod.pdg-pcom-contenthub.pdcp.porsche.digital/stories/design/how-to-design-a-porsche-racecar-livery-with-andy-werner/) and [Andy Blackmore on fitting graphics around bodywork](https://www.fcpeuro.com/blog/qa-with-andy-blackmore-the-man-behind-fcp-euros-2019-livery). The fictional vehicles and patterns in TrackLab are original.
 - Circuit references include the [Spa-Francorchamps map](https://www.spa-francorchamps.be/assets/e70cff50-ae5d-4aaa-896b-54c8a953a357/all-plan-acces.pdf#page=3), [Nürburgring GP profile for Eifel GP](https://overcut.gg/tracks/nurburgring), [Zolder elevation profile](https://overcut.gg/tracks/zolder), [Lotus on Track's Zolder guide](https://www.lotus-on-track.com/circuit-guides/zolder/) and [Gridtime's Zolder layout](https://gridtime.aluxzenlabs.com/en/circuits/be/circuit-zolder).
 - For background on exit priority, trajectory planning and repeated-lap learning, see [Driver61](https://driver61.com/uni/different-corner-technique/), [Kapania, Subosits and Gerdes](https://arxiv.org/abs/1902.00606) and [Rosolia and Borrelli](https://arxiv.org/abs/1901.08184). TrackLab uses simpler rules for interactive editing and driving.
+- [Kenney Interface Sounds](https://kenney.nl/assets/interface-sounds), [Racing Game Menu by MintoDog](https://opengameart.org/content/racing-game-menu) and the [garage recordings](Assets/Interface-LICENSE.txt) are CC0. The game also includes four original synchronized stems. See [team radio credits](Assets/Radio-LICENSE.txt) for the voices and [the generator](tools/radio/generate.py) for offline speech assembly.
 - [vinish.dev](https://vinish.dev/free-sound-effects) supplied [engine, skid and shift sounds](Assets/Audio-LICENSE.txt) under CC BY 4.0. TrackLab loops, pitches and layers the clips. [Freesound recordings](Assets/SurfaceAudio-LICENSE.txt) and [Kenney trackside models](Assets/Trackside-LICENSE.txt) are CC0.
 - [Inter](Assets/Inter-LICENSE.txt) and [Barlow](Assets/Barlow-LICENSE.txt) use the SIL Open Font License. Retain the [Godot](Assets/Godot-LICENSE.txt), [Godot third-party](Assets/GodotThirdParty-LICENSE.txt), [.NET](Assets/DotNet-LICENSE.txt) and [.NET third-party](Assets/DotNetThirdParty-LICENSE.txt) notices in redistributed builds.
 

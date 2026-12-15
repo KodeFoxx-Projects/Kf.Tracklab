@@ -123,6 +123,7 @@ public partial class Studio
             case "height": Path(2,20,10,5,14,12,17,9,23,20,2,20); Path(7,11,10,13,12,10);break;
             case "forest": Path(12,2,5,11,8,11,3,18,21,18,16,11,19,11,12,2);Path(12,18,12,23);break;
             case "line": Path(3,19,6,9,10,5,14,6,15,12,18,14,22,4); Path(3,22,22,22); break;
+            case "settings": Path(3,5,21,5); Path(3,12,21,12); Path(3,19,21,19); Path(8,3,8,7); Path(16,10,16,14); Path(10,17,10,21);break;
             case "sound": Path(2,9,7,9,12,4,12,20,7,15,2,15,2,9);Path(15,8,17,12,15,16);Path(18,5,21,12,18,19);break;
             case "mute": Path(2,9,7,9,12,4,12,20,7,15,2,15,2,9);Path(15,9,22,16);Path(15,16,22,9);break;
             case "palette": Ring(12,12,10); Dot(At(8,9),1.9f*s,c); Dot(At(14,7),1.9f*s,c); Dot(At(17,13),1.9f*s,c); Dot(At(8,16),1.9f*s,c);break;

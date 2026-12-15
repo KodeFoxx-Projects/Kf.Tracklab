@@ -6,7 +6,8 @@ const root=resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const mode=process.argv[2] ?? 'check';
 if(!['check','refresh'].includes(mode)) throw new Error('Use check or refresh');
 const shots={grid:'Intro-Grid',livery:'Intro-Livery',elevation:'Elevation',garage:'Setup',hotlap:'Hotlap',
-    flags:'Flags',driver:'Driver',lineup:'Lineup','session-log':'Session-log'};
+    flags:'Flags',driver:'Driver',lineup:'Lineup','session-log':'Session-log',
+    recovery:'Recovery',pits:'Tow-pits',mix:'Mix-desk'};
 if(mode==='refresh'){
     for(const [name,source] of Object.entries(shots))
         copyFileSync(resolve(root,'Builds',source+'.png'),resolve(root,'docs/media',name+'.png'));
@@ -27,4 +28,4 @@ for(const name of ['design.gif','racing.gif','incident.gif',...Object.keys(shots
     if(name.endsWith('.gif') ? !data.includes('NETSCAPE2.0') : data.readUInt32BE(0)!==0x89504e47)
         throw new Error('Invalid PNG or non-looping GIF '+name);
 }
-console.log('Verified local player guide links, nine screenshots and three looping GIFs.');
+console.log('Verified local player guide links, twelve screenshots and three looping GIFs.');

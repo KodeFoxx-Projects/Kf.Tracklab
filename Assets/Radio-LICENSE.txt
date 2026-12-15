@@ -1,0 +1,25 @@
+TrackLab team radio
+
+Engineer.wav and EngineerF.wav contain synthetic speech rendered locally for
+TrackLab from original dialogue, number words and timing cues. Their matching
+JSON files give the start and length of each clip in mono samples at 16 kHz.
+The recordings were trimmed, levelled, faded at the boundaries, resampled
+from 22,050 Hz and assembled as 16-bit PCM.
+
+Bryce Beattie identifies both voice models as public domain.
+https://brycebeattie.com/files/tts/
+
+Engineer.wav uses John, US English, male, medium.
+https://huggingface.co/rhasspy/piper-voices/blob/58a8b9408e89ae616f72cdef2df05ebce43aa58d/en/en_US/john/medium/MODEL_CARD
+
+EngineerF.wav uses Cori, UK English, female, high.
+https://huggingface.co/rhasspy/piper-voices/blob/58a8b9408e89ae616f72cdef2df05ebce43aa58d/en/en_GB/cori/high/MODEL_CARD
+
+Both model cards identify their training recordings as public domain LibriVox
+material. John was fine-tuned from Bryce Beattie's public domain Kristin model.
+https://librivox.org/
+
+The local renderer used Piper 1.4.1 and ONNX Runtime. The model weights,
+training material and speech synthesis software are not bundled in the game.
+tools/radio/generate.py records the pinned input hashes and build instructions.
+https://pypi.org/project/piper-tts/1.4.1/

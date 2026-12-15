@@ -9,14 +9,30 @@ public enum RunPlan { LongRun, Push, Qualifying }
 // SI units. Grip and downforce are expressed as available lateral acceleration
 // at rest and the additional acceleration available at top speed respectively.
 internal readonly record struct Vehicle(float Mass, float FuelMass, float Wheelbase, float HalfWidth,
-    float Power, float DriveForce, float TopSpeed, float Grip, float Downforce, int Gears, float Pace)
+    float Power, float DriveForce, float TopSpeed, float Grip, float Downforce, int Gears, float Pace,
+    float ImpactResistance)
 {
     public static Vehicle For(CarClass car) => car switch
     {
-        CarClass.Formula => new(798, 100, 3.45f, 1, 745000, 13500, 96, 17.8f, 23, 8, 1.15f),
-        CarClass.Truck => new(5300, 200, 3.7f, 1.2f, 810000, 24000, 46, 9.1f, 0, 10, .775f),
-        _ => new(1320, 85, 2.8f, .98f, 455000, 11100, 80, 14.8f, 4, 6, 1)
+        CarClass.Formula => new(798, 100, 3.45f, 1, 745000, 13500, 96, 17.8f, 23, 8, 1.15f, 1),
+        CarClass.Truck => new(5300, 200, 3.7f, 1.2f, 810000, 24000, 46, 9.1f, 0, 10, .775f, 1.16f),
+        _ => new(1320, 85, 2.8f, .98f, 455000, 11100, 80, 14.8f, 4, 6, 1, 1.08f)
     };
+
+    // Tuned game thresholds in equivalent m/s. The nose absorbs part of a head-on
+    // blow, whereas oblique hits load an exposed wheel and its suspension more directly.
+    public (int damage, WheelDamage wheel, WheelDamage secondary, bool severe) Impact(float normalSpeed, float side)
+    {
+        float load = normalSpeed / ImpactResistance;
+        float wheelLoad = load * (.75f + .35f * Math.Abs(side));
+        WheelDamage wheel = wheelLoad >= 40 ? WheelDamage.Detached :
+            wheelLoad >= 16 ? WheelDamage.Torn : WheelDamage.Intact;
+        // A sufficiently hard strike spreads along the side or across the axle.
+        // Retain the second rim until its own suspension threshold is reached.
+        WheelDamage secondary = wheelLoad >= 49 ? WheelDamage.Detached :
+            wheelLoad >= 45 ? WheelDamage.Torn : WheelDamage.Intact;
+        return (load >= 22 ? 2 : load >= 9 ? 1 : 0, wheel, secondary, load > 39 || wheel == WheelDamage.Detached);
+    }
 
     public float GripAt(float speed) => Grip + Downforce * speed * speed / (TopSpeed * TopSpeed);
 
@@ -40,7 +56,7 @@ public sealed partial class HotLap
 {
     private float _velocity, _reverseHold;
     private float TyreGrip => Math.Clamp(1 - .0032f * Math.Abs(TyreTemp - 89) - .19f * Wear, .58f, 1f)
-        * (1-.025f*Damage);
+        * (1-.025f*Damage) * (HasLostWheel ? .8f : HasTornTyre ? .72f : 1f);
     private const float Gravity = 9.80665f;
 
     // Grade is measured along the track. Steering across the slope reduces
@@ -64,6 +80,19 @@ public sealed partial class HotLap
     {
         var (left, dragLeft) = Vehicle.ContactPatch(_map.At(_road, _pit, -.84f * _car.HalfWidth));
         var (right, dragRight) = Vehicle.ContactPatch(_map.At(_road, _pit, .84f * _car.HalfWidth));
+        if (HasLostWheel)
+        {
+            // Each side represents two wheel patches in the bicycle model.
+            float Load(int wheel) => Wheel(wheel) switch
+            {
+                WheelDamage.Detached => 0,
+                WheelDamage.Torn => .1f,
+                _ => .5f
+            };
+            float l = Load(0) + Load(2), r = Load(1) + Load(3);
+            left *= l; dragLeft *= l;
+            right *= r; dragRight *= r;
+        }
         float grade = Grade;
         float cosine = 1 / MathF.Sqrt(1 + grade * grade);
         float gravity = -Gravity * grade * cosine;
@@ -73,13 +102,21 @@ public sealed partial class HotLap
         float drive = Math.Min(_car.DriveForce, _car.Power / Math.Max(Speed, 1)) / mass;
         float drag = _car.Power / (_car.TopSpeed * _car.TopSpeed * _car.TopSpeed) * Speed * Speed / mass
             + (dragLeft + dragRight) * .5f * Math.Min(1, Speed / 10);
+        if (HasTornTyre || HasLostWheel)
+        {
+            // Extra drag grows with road speed. A damaged front pulls more strongly
+            // at the steering rack, even when the driver is trying to go straight.
+            float rolling = Math.Min(1, Speed / 8);
+            drag += rolling * (HasLostWheel ? 4 : 1.05f + Speed * .055f);
+            if (!RedStop) steer += rolling * _wheelPull;
+        }
         Throttle = Math.Clamp(throttle, 0, 1);
         Brake = Math.Clamp(brake, 0, 1);
         Steering += (Math.Clamp(steer, -1, 1) - Steering) * Math.Min(1f, dt * (AutoDrive ? 25 : 8));
         float curvature = Steering * _car.MaxCurvature(Speed);
         float turn = Speed * Speed * curvature;
 
-        if (!AutoDrive && Brake > .5f && Throttle == 0 && _velocity < .2f) _reverseHold += dt;
+        if (!AutoDrive && !RedStop && Brake > .5f && Throttle == 0 && _velocity < .2f) _reverseHold += dt;
         else _reverseHold = 0;
         bool reverse = _reverseHold > .6f;
         float power = Fuel > 0 ? 1f : .23f;
@@ -94,7 +131,10 @@ public sealed partial class HotLap
         // Braking must not turn into reverse until the driver deliberately holds it.
         if (!reverse && _velocity >= 0) next = Math.Max(0, next);
         if (!reverse && _velocity < 0 && Throttle == 0) next = _velocity + Math.Min(-_velocity, Brake * grip * dt);
+        // Even an extreme custom downhill must settle before the tow starts.
+        if (RedStop) next = Math.Clamp(next, 0, Math.Max(0, _velocity - 2*dt));
         float limit = Surface == Surface.Pit ? 16.67f : _car.TopSpeed;
+        if (HasTornTyre) limit = Math.Min(limit, 22);
         if (next > limit) next = Math.Max(limit, _velocity - 6 * dt);
         _velocity = Math.Max(-6f, MathF.CopySign(Math.Max(0, Math.Abs(next) - drag * dt), next));
 

@@ -2,7 +2,17 @@
 
 ## Beta 0.1 · 15 December 2026
 
-Build `0.1-20261215.195040` on [release/0.1](https://github.com/KodeFoxx-Projects/Kf.Tracklab/tree/release/0.1).
+Build `0.1-20261215.201309` on [release/0.1](https://github.com/KodeFoxx-Projects/Kf.Tracklab/tree/release/0.1).
+
+### Changes since build `0.1-20261215.195040`
+
+- Crash damage depends on the class, angle, speed into the barrier and struck corner. A tyre can shred down to the rim or a whole wheel can detach. New sounds distinguish board strikes, impacts and rim contact.
+- Heavy damage brings out double yellow and then red. Watch a replay from a second camera, see a crane load your car and follow the flashing flatbed back to the pits. Skip with Space or start another session with Enter at the garage.
+- Choose the driver and engineer separately. Offline team radio calls personal bests to the millisecond and compares sectors. The crew responds to damage, a red flag and a tow.
+- Set eight channel levels with F6. Play the four synchronized parts of After Hours in any combination or try Racing Game Menu. Race music is optional. Added menu cues and garage sounds.
+- TV cameras pan from fixed trackside positions and capture a stereo pass with Doppler, reflections, brake noise and skid. Returning to chase restores the direct mix.
+- The track, garage approach and intro share low sunlight and moving shadows. Forest light shafts use translucent geometry.
+- The HUD checks tyre contacts for kerb and loose surfaces. The log shows wheel damage, recovery events and mix changes. Audio checks wait for the mixer on busy build machines.
 
 ### Changes since build `0.1-20261215.192929`
 
@@ -40,10 +50,10 @@ Build `0.1-20261215.195040` on [release/0.1](https://github.com/KodeFoxx-Project
 - Pick a Formula car, GT or truck. Each class offers three original models, six livery patterns and three paint channels.
 - Watch the AI leave its box, warm up, run timed laps and return for service. Take over with the arrow keys and hand back with Tab.
 - Follow sector times and tyre wear from four views. Choose clean, 1980s, 1990s or 2000s television colour grading. Press H for a clear view.
-- Hear the engine under acceleration and overrun, tyre scrub, shifts, different surfaces and pit activity. Menu music stops on track.
+- Hear the engine under acceleration and overrun, tyre scrub, shifts, different surfaces and pit activity. Menu music stops on track by default.
 
 ### Beta scope
 
-Sessions feature one car. The AI learns a pace adjustment for each section, and each class shares one handling model. Elevation changes the road and affects acceleration, braking and grip. Damage is a simplified grip penalty with detachable bodywork. Debris tumbles on the local impact plane. The physics model omits suspension travel and collisions with most scenery. The real-world circuits use approximate plans and heights. Very steep neighbouring sections may create cliffs.
+Sessions feature one car. The AI learns a pace adjustment for each section, and each class shares one handling model. Elevation changes the road and affects acceleration, braking and grip. Damage uses class thresholds, local deformation, detachable panels and wheels, steering pull and grip loss. The tow uses a staged route with camera cuts. The physics model omits suspension travel and collisions with most scenery. The real-world circuits use approximate plans and heights. Very steep neighbouring sections may create cliffs.
 
 The macOS package is ad hoc signed. The Windows package is unsigned. Native Windows and Intel Mac playtests are tracked in [issue #4](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/4).

@@ -14,7 +14,7 @@ public partial class Studio
         if (layout == null) return;
         targets.Clear();
         if(showingLineup) return;
-        if(view==View.Race) { RaceHud(); DrawDesk(); if (toastTime>0) Banner(toast,Text); return; }
+        if(view==View.Race) { RaceHud(); DrawDesk(); if (toastTime>0) Banner(toast,Text); DrawMix(); return; }
         if (home) DrawWelcome();
         else
         {
@@ -57,6 +57,7 @@ public partial class Studio
             else if (mode == Mode.Pit) Banner("Choose the start and pit straight",High);
             else if (mode == Mode.Kerbs) Banner("Click a road edge to place kerbs",Accent);
         }
+        DrawMix();
     }
     void Banner(string message,Color color)
     {
@@ -145,6 +146,7 @@ public partial class Studio
             Tip("Scroll","Zoom");
             if (Plan && mode!=Mode.Edit) Tip("Esc","Select tool");
         }
+        IconButton(new(Size.X-414,y+3,34,32),"sound",ToggleMix,"Mix desk  ·  F6");
         Button(new(Size.X-374,y+3,104,32),"Log   F9",()=>Desk(0),"log",bare:true);
         Button(new(Size.X-266,y+3,101,32),"Theme",()=>Open(Dialog.Themes),"palette",bare:true);
         if (saveFailed) Label("Autosave failed",Size.X-66,y+19,13,Warning,bold,1);

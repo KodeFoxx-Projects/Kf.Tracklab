@@ -13,24 +13,56 @@ public partial class CircuitWorld : Node3D
     private Batch _batch => _coarse ? _overview : _full;
     private readonly ShaderMaterial _finish = new();
     private readonly TerrainHeightField _terrain = new();
+    private readonly Godot.Environment _air = new();
+    private DirectionalLight3D? _sun;
+    private bool _perspective;
     private V _pitAxis;
 
     /// <summary>Track datum at a world X,Z position. Add the material's own surface offset.</summary>
     public float HeightAt(V point) => _terrain.HeightAt(point);
 
+    public void SetTrackSun(DirectionalLight3D sun)
+    {
+        _sun = sun;
+        // Close cascade for moving wheels and suspension. Fade the second
+        // before distant foliage, keeping the map independent of circuit size.
+        sun.DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel2Splits;
+        sun.DirectionalShadowMaxDistance = 148;
+        sun.DirectionalShadowSplit1 = .22f;
+        sun.DirectionalShadowFadeStart = .72f;
+        sun.DirectionalShadowBlendSplits = true;
+        sun.ShadowBias = .065f;
+        sun.ShadowNormalBias = 1.25f;
+        sun.ShadowBlur = 1.45f;
+        _air.FogMode = Godot.Environment.FogModeEnum.Depth;
+        _air.FogDepthBegin = 22;
+        _air.FogDepthEnd = 820;
+        _air.FogDepthCurve = .86f;
+        _air.FogDensity = .94f;
+        _air.FogLightColor = new Color("abc2d3");
+        _air.FogSunScatter = .11f;
+        _air.FogSkyAffect = .045f;
+    }
+
+    private void Sunlight(bool perspective)
+    {
+        if (_sun == null || _perspective == perspective) return;
+        _perspective = perspective;
+        _sun.ShadowEnabled = _air.FogEnabled = perspective;
+        _sun.LightEnergy = perspective ? 1.62f : 1.15f;
+        _sun.LightColor = new Color(perspective ? "ffdead" : "fff5df");
+        // The visible disk and woodland shafts share this direction.
+        _sun.RotationDegrees = perspective ? new Vector3(-17.28f,-141.52f,0) : new Vector3(-52,-38,0);
+    }
+
     public override void _Ready()
     {
-        AddChild(new WorldEnvironment
-        {
-            Environment = new Godot.Environment
-            {
-                BackgroundMode = Godot.Environment.BGMode.Sky,
-                Sky = CreateSky()
-            }
-        });
+        _air.BackgroundMode = Godot.Environment.BGMode.Sky;
+        _air.Sky = CreateSky();
+        AddChild(new WorldEnvironment { Environment = _air });
         _finish.Shader = new Shader { Code = """
             shader_type spatial;
-            render_mode unshaded, cull_disabled;
+            render_mode ambient_light_disabled, cull_disabled, fog_disabled;
             varying vec2 xz;
             varying float elevation;
             uniform bool forest;
@@ -54,6 +86,8 @@ public partial class CircuitWorld : Node3D
             void fragment() {
                 vec3 rgb = COLOR.rgb;
                 float px = length(fwidth(xz));
+                bool plan = PROJECTION_MATRIX[3][3] > .5;
+                if (!plan && UV.x < -.5) discard;
                 if (UV.x > 1.5 && UV.x < 2.5) {
                     // Repeating mower passes under a broader, irregular sweep of colour.
                     float swath = dot(xz, vec2(0.139, -0.066));
@@ -95,17 +129,38 @@ public partial class CircuitWorld : Node3D
                     grain += noise(xz*37.)*.077*(1.-smoothstep(.006,.05,px));
                     rgb += grain * (1.-smoothstep(1.,4.,px));
                 }
-                if (PROJECTION_MATRIX[3][3] < .5) {
-                    float d = length(VERTEX);
-                    rgb += vec3(.026,.029,.034) * smoothstep(25.,135.,d);
-                    rgb = mix(rgb, vec3(.78,.86,.89), 1.-exp(-d*(forest ? .0024 : .0017)));
+                if (!plan) {
+                    // Soft sunlight reflected along the racing surface. Keep
+                    // the response broad so asphalt stays dry at grazing angles.
+                    vec3 eye = normalize(mat3(INV_VIEW_MATRIX) * VIEW);
+                    vec3 sun = normalize(vec3(-.62,.31,-.78));
+                    if (UV.x > 3.5 && UV.x < 4.5) {
+                        vec3 up = normalize(mat3(INV_VIEW_MATRIX) * cross(dFdx(VERTEX),dFdy(VERTEX)));
+                        float glow = max(0.,dot(reflect(-eye,up),sun));
+                        rgb += vec3(.11,.077,.045)*pow(glow,12.);
+                    }
+                    // Mix haze once here. Otherwise Compatibility applies fog to
+                    // a separate lighting pass and bleaches distant tree crowns.
+                    float distance_m = max(0.,length(VERTEX)-12.);
+                    float mist = 1.-exp(-distance_m*(forest ? .0034 : .0026));
+                    float forward = pow(max(0.,dot(-eye,sun)),7.);
+                    vec3 veil = vec3(.655,.76,.86)+vec3(.29,.105,-.038)*forward;
+                    rgb = mix(rgb,veil,mist);
                 }
-                // Colours and precomputed directional light are authored in display space.
-                ALBEDO = OUTPUT_IS_SRGB ? rgb : pow(max(rgb, vec3(0.0)), vec3(2.2));
+                vec3 tint = OUTPUT_IS_SRGB ? rgb : pow(max(rgb, vec3(0.0)), vec3(2.2));
+                ALBEDO = plan ? vec3(0.) : tint;
+                EMISSION = plan ? tint : vec3(0.);
+            }
+            void light() {
+                if (LIGHT_IS_DIRECTIONAL) {
+                    // Cool open-sky fill between warm pools of direct sunlight.
+                    DIFFUSE_LIGHT += mix(vec3(.39,.48,.62),vec3(1.16,1.035,.85),ATTENUATION);
+                }
             }
             """ };
         _terrain.Attach(this,_finish);
         _surface.MaterialOverride = _finish;
+        _surface.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
         AddChild(_surface);
         CreateTrees();
     }
@@ -113,6 +168,7 @@ public partial class CircuitWorld : Node3D
     public void Rebuild(Circuit c, Layout layout, bool fast = false)
     {
         _finish.SetShaderParameter("forest",c.Forest);
+        _air.FogDepthEnd = c.Forest ? 680 : 820;
         _coarse = fast && layout.Road.Length > 3000;
         _clearance.Build(layout,c.Width*.5f,c.Forest && !(_coarse && _distant));
         _terrain.Build(c,layout,fast,_clearance);

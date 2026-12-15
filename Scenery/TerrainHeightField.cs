@@ -28,6 +28,7 @@ internal sealed class TerrainHeightField
     public void Attach(Node parent, Material material)
     {
         _lawn.MaterialOverride = material;
+        _lawn.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
         parent.AddChild(_lawn);
     }
 

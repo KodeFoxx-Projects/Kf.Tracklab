@@ -11,7 +11,7 @@ if [[ $# -gt 1 || ( $mode != intro && $mode != broadcast && $mode != incident ) 
     exit 64
 fi
 if [[ $mode == incident ]]; then
-    frames=360
+    frames=750
     movie=Builds/TrackLab-Incident.mp4
     gif=docs/media/incident.gif
 elif [[ $mode == broadcast ]]; then
