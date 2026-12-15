@@ -2,7 +2,10 @@
 // All voices, percussion and effects are synthesised here from scratch.
 import { writeFileSync } from 'node:fs';
 
-const hz = 48000, seconds = 11.5, frames = hz * seconds;
+const hz = 48000, originalDuration = 11.5, extension = 6, seconds = originalDuration + extension;
+const frames = hz * originalDuration;
+// Original timecode. Insert the six-second battle just before the logo,
+// moving the title to 14.39 and the final reveal to 16.50.
 // Five beats per phrase. Each of the last two races has an extra cut
 // on beat four. Fit both halves to the camera cues in OpeningShots.cs.
 const livery = 2.20, formula = 4.45, punch = 5.80, gt = 6.50, truck = 7.67, logo = 8.39, reveal = 10.50;
@@ -361,57 +364,208 @@ for (const [j,note] of [25,37,44,49,56,61,65,68,73].entries()) {
     }
 }
 
-// Dotted-eighth stereo echo and a four-delay feedback reverb. The bass stays dry.
-const echo = bus(), delay = .3*hz;
-for (let ch = 0; ch < 2; ++ch) {
-    for (let i = delay; i < frames; ++i)
-        echo[ch][i] = .21*lead[ch][i-delay] + .29*echo[ch][i-delay];
-}
-const tanks = [1423,1637,1823,2017].map(n => new Float64Array(n));
-const wet = [0,0,0,0];
-for (let i = 0; i < frames; ++i) {
-    for (let ch = 0; ch < 2; ++ch) {
-        const ping = .73*echo[ch][i] + .27*echo[ch][max(0,i-811)];
-        lead[ch][i] += ping * (ch ? 1.3 : .69);
-        room[ch][i] = lead[ch][i]*.23 + chords[ch][i]*.17 + drums[ch][i]*.08 + air[ch][i]*.23;
+// The new race sits between the original build and its resolution. Render
+// both separately so the existing score, echo tails and mastering stay intact.
+function battle() {
+    for (const pair of [drums,bass,chords,lead,air,room,engines])
+        for (const channel of pair) channel.fill(0);
+    passLevel.fill(0);
+    duck.fill(1);
+    seed = 0x43555242;
+
+    const tele = 10.00-logo, trackside = 11.54-logo, closest = 12.22-logo;
+    const slide = 12.72-logo, impact = 13.42-logo;
+    // Accelerate the same syncopated 3+3+2 motif. Shorten the trackside
+    // phrase by one eighth to put the pass and collision on musical accents.
+    const cues = [[0,0],[4,tele],[8,trackside],[10,closest],[11.5,slide],[13.5,impact],[16.5,extension]];
+    function at(beat) {
+        const swung = beat + .028*sin(tau*beat)**2;
+        for (let j = 1; j < cues.length; ++j) {
+            const [b,t] = cues[j], [prev,start] = cues[j-1];
+            if (swung <= b) return start+(t-start)*(swung-prev)/(b-prev);
+        }
+        return extension;
     }
-    let sum = 0;
-    for (let j = 0; j < 4; ++j) {
-        wet[j] += .43*(tanks[j][i%tanks[j].length] - wet[j]);
-        sum += wet[j];
+    const phrases = [
+        [0,4,30,[49,54,57,61,64,68],[78,73,76,81]],
+        [4,4,26,[50,54,57,61,64,69],[78,81,85,83]],
+        [8,3.5,35,[47,50,54,57,61,66],[83,81,78]]
+    ];
+    for (const [start,beats,root,notes,melody] of phrases) {
+        const pos = n => at(start+n);
+        const drive = .83+.055*start;
+        pad(pos(0),pos(beats)-pos(0)+.1,notes,drive);
+        for (const [n,v] of [[0,1.08],[.75,.71],[1.5,.87],[2,1.06],[2.75,.64],[3.5,.78]])
+            if (n<beats) kick(pos(n),v);
+        for (const n of [1,3]) {
+            snare(pos(n),drive*.94);
+            clap(pos(n),.38);
+        }
+        snare(pos(1.75),.26);
+        for (let j = 0; j < 4*beats; ++j) {
+            const open = j%4===2;
+            hat(pos(j/4), drive*(open ? .31 : j%2 ? .11 : .165), open ? .052 : .015, j%2 ? -.52 : .32);
+        }
+        for (const [n,d,interval,v] of [[0,.46,0,.98],[.5,.18,12,.72],[.75,.39,0,.84],[1.25,.18,7,.64],
+            [1.5,.43,root===26 ? 4 : 3,.9],[2,.62,0,1],[2.75,.2,12,.84],[3,.22,7,.76],[3.25,.19,12,.75],
+            [3.5,.24,7,.81],[3.75,.22,5,.78]]) {
+            if (n<beats) low(pos(n),pos(n+d)-pos(n),root+interval,v,n===0 ? -3 : 0);
+        }
+        for (const [n,p] of [[.5,-.51],[1.25,.58],[1.75,-.53],[2.5,.49],[3.25,.51],[3.75,-.55]])
+            if (n<beats) chop(pos(n)+.007,notes.slice(1,5),p,drive,.1);
+        for (const [j,n] of [0,.75,1.5,2].entries())
+            if (j<melody.length) hook(pos(n),melody[j],j===3 ? .39 : .21,drive*.88);
     }
-    for (let j = 0; j < 4; ++j)
-        tanks[j][i%tanks[j].length] = room[j%2][i] + .77*(wet[j] - sum*.5);
-    room[0][i] = wet[0] - .68*wet[2];
-    room[1][i] = wet[1] - .68*wet[3];
+
+    // Suspend the root under the lockup. The C#7 flat ninth hangs in the
+    // air after the impact, with a final sixteenth-note pickup to F# minor.
+    pad(slide,extension-slide,[49,53,56,59,61,68,74],1.22);
+    kick(slide,1.05);
+    low(slide,.61,25,1.04,-3);
+    for (let j = 0; j < 8; ++j) {
+        const t = at(11.5+j*.25);
+        hat(t,.16+.026*j,j===7 ? .049 : .016,j%2 ? -.61 : .58);
+        if (j>=4) snare(t,.23+.05*(j-4));
+    }
+    for (const [j,n] of [73,77,80,83,86].entries()) hook(at(11.5+j*.375),n,.146,.74);
+    low(impact,.78,25,.89,7);
+    for (let j = 0; j < 6; ++j) {
+        snare(at(14.5+j*.25),.25+.086*j);
+        hat(at(14.5+j*.25),.18+.025*j,.021,j%2 ? .53 : -.5);
+    }
+    for (const p of [-.84,.84]) {
+        const wash = band(760,6800);
+        voice(air,0,extension,p,t => {
+            const swell = .095*exp(-5*t)+.112*gate(t-tele+.35,.65,.34,.31)
+                + .12*gate(t-trackside+.55,.85,.53,.32) + .13*gate(t-slide,.72,.68,.04)
+                + .24*gate(t-impact,.91,.85,.06);
+            return wash(noise())*swell*ease(t/.004);
+        });
+        for (const n of [37,44,53,59,68,73,77]) {
+            const f = pitch(n+.075*p), offset = noise();
+            let tone = 0;
+            voice(air,impact,.91,p,t => {
+                tone += (.014+.39*t*t)*(wave(f*t+offset+.024*sin(tau*4.8*t))-tone);
+                return tone*t*t*(n<45 ? .133 : .077)*ease((.91-t)/.048);
+            });
+        }
+    }
+
+    // Paired Formula engines in the wide shots. Only the leading car fills
+    // the stereo field at trackside, crossing the camera plane at 12.220 s.
+    pass(0,.66,tele+.08,8,7700,11600,65,57,.58,.076);
+    pass(.01,1.12,tele+.06,8,8200,11900,71,62,.51,.069);
+    pass(tele-.12,tele+.89,trackside+.11,8,8150,11900,69,32,.43,.127);
+    pass(tele-.06,tele+1.14,trackside+.14,8,7820,11750,68,38,.51,.091);
+    pass(trackside-.13,closest,slide+.048,8,8100,12000,74,6,.94,.46);
+
+    // Scrub rises in two uneven harmonics, then breaks off at contact.
+    for (const p of [-.38,.47]) {
+        const grit = band(610,4700);
+        let phase = noise();
+        voice(engines,slide,impact-slide,p,t => {
+            const u = t/(impact-slide);
+            phase += (974+94*p+136*sin(4.5*t)+27*sin(63*t)+8*noise())/hz;
+            const groan = sin(tau*phase+.54*sin(tau*phase*.5))+.31*sin(tau*phase*2.013);
+            return (.073*groan+.31*grit(noise()))*(.62+.38*u)*gate(t,impact-slide,.235,.014);
+        });
+    }
+
+    // Three time scales of contact: metal snap, crushing panels, scattered chips.
+    const crack = band(950,9200), crunch = band(92,1930);
+    voice(drums,impact,.68,0,t => {
+        const boom = sin(tau*(38*t+1.87*(1-exp(-42*t))));
+        return ease((.68-t)/.08)*(.91*crack(noise())*exp(-33*t)
+            + 1.24*crunch(noise())*exp(-9*t)+.66*boom*exp(-6*t));
+    });
+    for (const [delay,f,p] of [[0,164,-.34],[.027,328,.54],[.088,203,.27],[.155,480,-.63]]) {
+        const grate = band(280,4900);
+        voice(air,impact+delay,.43,p,t => {
+            const phase = tau*f*(t+.004*(1-exp(-37*t)));
+            return gate(t,.43,.0006,.07)*(.67*grate(noise())*exp(-29*t)
+                + .129*(sin(phase)+.46*sin(2.37*phase))*exp(-13*t));
+        });
+    }
+    for (let j=0; j<32; ++j) {
+        const f = 2800+1400*noise(), tick = band(2300,10800);
+        const delay = .04+.57*((j+.5+.44*noise())/32)**1.35;
+        voice(air,impact+delay,.08,.91*noise(),t =>
+            (.39*tick(noise())+.073*sin(tau*f*t))*exp(-55*t-2*delay)*gate(t,.08,.00038,.021));
+    }
 }
 
-const mix = new Float64Array(frames*2);
-for (let ch = 0; ch < 2; ++ch) {
-    let dc = 0, filtered = 0;
-    for (let i = 0; i < frames; ++i) {
-        const t = i/hz;
-        const pulse = duck[i];
-        const rhythm = drums[ch][i]*1.11 + bass[ch][i]*pulse*1.04;
-        const theme = chords[ch][i]*(.37+.63*pulse) + lead[ch][i]*(.78+.22*pulse)
-            + air[ch][i] + room[ch][i]*.53;
-        const dry = rhythm + theme*(1-.23*passLevel[i]) + engines[ch][i]*(.74+.26*pulse);
-        const opening = ease(t/livery);
-        filtered += (.093+.907*opening**2)*(dry-filtered);
-        dc += .00235*(filtered-dc);
-        const breath = 1-.77*ease((t-logo+.19)/.08)*(1-ease((t-logo+.031)/.031));
-        mix[2*i+ch] = (filtered-dc) * (.73+.27*opening) * breath * ease((seconds-t)/.67);
-    }
-}
 const db = x => (20*Math.log10(x)).toFixed(2);
 const rms = data => sqrt(data.reduce((s,x) => s+x*x,0)/data.length);
-const gain = .224/rms(mix);
-let peak = 0;
-for (let i = 0; i < mix.length; ++i) {
-    mix[i] = tanh(mix[i]*gain);
-    peak = max(peak,Math.abs(mix[i]));
+// Dotted-eighth stereo echo and a four-delay feedback reverb. The bass stays dry.
+function masterScore(count,inserted) {
+    const echo = bus(), delay = .3*hz;
+    for (let ch = 0; ch < 2; ++ch) {
+        for (let i = delay; i < count; ++i)
+            echo[ch][i] = .21*lead[ch][i-delay] + .29*echo[ch][i-delay];
+    }
+    const tanks = [1423,1637,1823,2017].map(n => new Float64Array(n));
+    const wet = [0,0,0,0];
+    for (let i = 0; i < count; ++i) {
+        for (let ch = 0; ch < 2; ++ch) {
+            const ping = .73*echo[ch][i] + .27*echo[ch][max(0,i-811)];
+            lead[ch][i] += ping * (ch ? 1.3 : .69);
+            room[ch][i] = lead[ch][i]*.23 + chords[ch][i]*.17 + drums[ch][i]*.08 + air[ch][i]*.23;
+        }
+        let sum = 0;
+        for (let j = 0; j < 4; ++j) {
+            wet[j] += .43*(tanks[j][i%tanks[j].length] - wet[j]);
+            sum += wet[j];
+        }
+        for (let j = 0; j < 4; ++j)
+            tanks[j][i%tanks[j].length] = room[j%2][i] + .77*(wet[j] - sum*.5);
+        room[0][i] = wet[0] - .68*wet[2];
+        room[1][i] = wet[1] - .68*wet[3];
+    }
+
+    const mix = new Float64Array(count*2);
+    for (let ch = 0; ch < 2; ++ch) {
+        let dc = 0, filtered = 0;
+        for (let i = 0; i < count; ++i) {
+            const t = i/hz;
+            const pulse = duck[i];
+            const rhythm = drums[ch][i]*1.11 + bass[ch][i]*pulse*1.04;
+            const theme = chords[ch][i]*(.37+.63*pulse) + lead[ch][i]*(.78+.22*pulse)
+                + air[ch][i] + room[ch][i]*.53;
+            const dry = rhythm + theme*(1-.23*passLevel[i]) + engines[ch][i]*(.74+.26*pulse);
+            const opening = inserted ? 1 : ease(t/livery);
+            filtered += (.093+.907*opening**2)*(dry-filtered);
+            dc += .00235*(filtered-dc);
+            const breath = inserted ? 1-.73*ease((t-extension+.18)/.12) : 1-.77*ease((t-logo+.19)/.08)*(1-ease((t-logo+.031)/.031));
+            mix[2*i+ch] = (filtered-dc) * (.73+.27*opening) * breath * (inserted ? gate(t,extension,.001,.018) : ease((originalDuration-t)/.67));
+        }
+    }
+    const gain = (inserted ? .25 : .224)/rms(mix);
+    let peak = 0;
+    for (let i = 0; i < mix.length; ++i) {
+        mix[i] = tanh(mix[i]*gain);
+        peak = max(peak,Math.abs(mix[i]));
+    }
+    const master = min(1.14, .85/peak);
+    return mix.map(x => master*x);
 }
-const master = min(1.14, .85/peak);
+
+const original = masterScore(frames,false);
+battle();
+const middle = masterScore(hz*extension,true);
+const cut = Math.round(logo*hz)*2;
+// Continue the low-level reverb across each edit to avoid a waveform step.
+for (let ch = 0; ch < 2; ++ch) {
+    for (let j = 0; j < 240; ++j) {
+        const gain = 1-ease(j/240);
+        middle[2*j+ch] += original[cut-2+ch]*gain;
+        middle[middle.length-2-2*j+ch] += original[cut+ch]*gain;
+    }
+}
+const mix = new Float64Array(2*hz*seconds);
+mix.set(original.subarray(0,cut));
+mix.set(middle,cut);
+mix.set(original.subarray(cut),cut+middle.length);
+const peak = mix.reduce((p,x) => max(p,Math.abs(x)),0);
 const wav = Buffer.alloc(44+mix.length*2);
 wav.write('RIFF',0);
 wav.writeUInt32LE(wav.length-8,4);
@@ -426,6 +580,6 @@ wav.writeUInt16LE(16,34);
 wav.write('data',36);
 wav.writeUInt32LE(mix.length*2,40);
 for (let i = 0; i < mix.length; ++i)
-    wav.writeInt16LE(Math.round(32767*master*mix[i]),44+2*i);
+    wav.writeInt16LE(Math.round(32767*mix[i]),44+2*i);
 writeFileSync(new URL('../Assets/Intro.wav',import.meta.url),wav);
-console.log(`Intro.wav  ${seconds}s  peak ${db(peak*master)} dBFS  RMS ${db(rms(mix)*master)} dBFS`);
+console.log(`Intro.wav  ${seconds}s  peak ${db(peak)} dBFS  RMS ${db(rms(mix))} dBFS`);

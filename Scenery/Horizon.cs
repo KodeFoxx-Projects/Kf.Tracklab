@@ -4,15 +4,18 @@ namespace TrackLab;
 
 public partial class CircuitWorld
 {
+    public static readonly Vector3 SunDirection=new Vector3(-.62f,.31f,-.78f).Normalized();
+
     // Distant ridges are drawn into the sky, independent of track location or viewing angle.
-    private static Sky CreateSky() => new()
+    private static Sky CreateSky()
     {
-        SkyMaterial = new ShaderMaterial
+        var sky = new ShaderMaterial
         {
             Shader = new Shader
             {
                 Code = """
                     shader_type sky;
+                    uniform vec3 sun_direction;
 
                     float hash(vec2 p) {
                         vec3 a = fract(p.xyx * vec3(0.1031, 0.1030, 0.0973));
@@ -32,7 +35,7 @@ public partial class CircuitWorld
                     void sky() {
                         vec2 side = normalize(EYEDIR.xz);
                         float y = EYEDIR.y;
-                        float glow = clamp(dot(EYEDIR,normalize(vec3(-.62,.31,-.78))),0.,1.);
+                        float glow = clamp(dot(EYEDIR,sun_direction),0.,1.);
                         float west = pow(glow,6.);
                         vec3 horizon = mix(vec3(.84,.9,.93),vec3(1.,.79,.53),west);
                         vec3 rgb = mix(horizon,vec3(.26,.53,.76), smoothstep(.005,.55,y));
@@ -52,6 +55,8 @@ public partial class CircuitWorld
                     }
                     """
             }
-        }
-    };
+        };
+        sky.SetShaderParameter("sun_direction",SunDirection);
+        return new Sky { SkyMaterial=sky };
+    }
 }

@@ -2,7 +2,17 @@
 
 ## Beta 0.1 · 15 December 2026
 
-Build `0.1-20261215.203708` on [release/0.1](https://github.com/KodeFoxx-Projects/Kf.Tracklab/tree/release/0.1).
+Build `0.1-20261215.211200` on [release/0.1](https://github.com/KodeFoxx-Projects/Kf.Tracklab/tree/release/0.1).
+
+### Changes since build `0.1-20261215.203708`
+
+- The opening keeps its original start and finish. Six new seconds follow three Formula cars from above, cut to a telephoto view, catch a close pass and show an impact with a loose wheel. The score builds through the pass and crash into the title.
+- The TV operator zooms in on approach and opens the frame as the car passes. Small corrections follow the driver and the depth of field changes throughout each shot.
+- Cinematic cameras keep the featured car sharp against a soft foreground and background. The recovery camera follows the cab on approach, the wreck on the crane and the loaded truck on its return.
+- The opening film, TV cameras, lap preview and recovery shots catch sunlight and glints from active lamps. Light streaks and lens reflections fade as the source turns or leaves the frame. Opaque scenery blocks them.
+- Brake lamps follow the pedal. Detached panels lose their glints and the flatbed’s amber flashes follow the rotating beacons. The driving camera, top-down view and design tools stay clear.
+- The intro prepares every car before the music starts. A real-time playback check identifies late cuts and frame stalls.
+- The gallery measures flare visibility and near and far focus on the GPU and tests the switch back to chase. The smoke test checks all nine vehicles, panel damage, repairs, start signals and marshal lights.
 
 ### Changes since build `0.1-20261215.201309`
 

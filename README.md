@@ -6,7 +6,7 @@ TrackLab is a circuit designer you can drive. Sketch a track from above, lift a 
 
 [Beta 0.1](CHANGELOG.md) · macOS and Windows · [First drive](#first-drive) · [Build from source](#run-from-source) · [Report a problem](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/new/choose)
 
-![Two original Formula cars on the Ardenne Park grid in TrackLab](docs/media/grid.png)
+![Two Formula cars race past the sunlit grandstand at Ardenne Park in TrackLab](docs/media/sun.png)
 
 ## From the drawing board to a flying lap
 
@@ -40,6 +40,8 @@ Choose from **nine original vehicles**. Give each one a signature look with six 
 
 ![A GT changes paint on the beat during the opening film](docs/media/livery.png)
 
+![Two original Formula cars on the Ardenne Park grid](docs/media/grid.png)
+
 </details>
 
 ## Watch your circuit on race day
@@ -47,6 +49,12 @@ Choose from **nine original vehicles**. Give each one a signature look with six 
 Send the AI out on a push lap. Listen for the inside tyres rattling over the kerb, then watch the sector clock as the car heads for the next braking zone. Press **Tab** to swap drivers mid-lap. Can you beat the AI through that chicane?
 
 Put on headphones and press **C** until you reach **TV**. The cameras pan from the grandstand, the edge of a kerb or a long lens down the straight. Hear the pitch climb as a car approaches the microphone, fall as it shoots past and echo off the pit wall. Listen for brake pressure and the squeal of loaded tyres. Switch back to chase view for the direct mix.
+
+Watch the sun break past the grandstand in the opening film. In **TV**, a GT’s headlights flare as it turns towards the lens. The operator zooms in on the approach and eases back as the car passes. The camera holds focus on the driver and car as the kerbs soften in the foreground. Catch the red glint when the driver brakes and the amber flash as the recovery truck comes into view.
+
+| Above the bend | Down the straight |
+| --- | --- |
+| ![Three Formula cars turning into the bend from above](docs/media/overhead.png) | ![The long lens picks out two Formula cars approaching the camera](docs/media/approach.png) |
 
 For a Sunday afternoon in the ’80s, switch to **TV** and tap **V** until you see **80s TV**. Hide the instruments with **H** and let the director cut between trackside cameras. Look for the occasional twitch of tape tracking at the foot of the screen. Prefer a different decade? Try the richer ’90s picture, the cooler 2000s feed or a clean view.
 
@@ -90,7 +98,7 @@ Have a beta ZIP? Match the build ID in its filename to the one on the start scre
 
 Both builds include the .NET runtime. The operating system may ask you to confirm the publisher. Use a build from a source you trust.
 
-Click or press a key to skip the 11.5-second intro. Choose **Hotlap** or press **F5**. Pick a vehicle and a run plan. For a first look, leave **AI driver** and **Racing line and sectors** on, then choose **Start hotlap**.
+Click or press a key to skip the 17.5-second intro. Choose **Hotlap** or press **F5**. Pick a vehicle and a run plan. For a first look, leave **AI driver** and **Racing line and sectors** on, then choose **Start hotlap**.
 
 Choose your driver and engineer independently. Watch the five red lights come on. The AI leaves its pit box after two seconds. Press **F** to speed through the out lap and warm-up. Press a driving key at any point to take over. When you want to finish a lap and keep its time, press **X** on track. The chequered flag comes out at the next crossing and the AI heads for service.
 
@@ -296,7 +304,7 @@ bash tools/preview.sh --headless -- --smoke --tyre-probe
 bash tools/preview.sh -- --gallery
 ```
 
-Smoke tests use a temporary profile. The game checks both voice banks, a torn tyre, two wheel-loss scenarios, a replay with a frozen lap clock, a tow to the pits, restart and skip. The tyre probe measures the audio after the tyre limiter, including stationary and muted checks. Add `--log-probe` after `--smoke` to verify a deliberate warning and a caught managed exception in that profile. Run `node --test tools/review-run.test.mjs` to test the report reader. Gallery mode needs a display, runs additional checks and writes screenshots into `Builds/`.
+Smoke tests use a temporary profile. The game checks both voice banks, a torn tyre, two wheel-loss scenarios, a replay with a frozen lap clock, a tow to the pits, restart and skip. The tyre probe measures the audio after the tyre limiter, including stationary and muted checks. Add `--log-probe` after `--smoke` to verify a deliberate warning and a caught managed exception in that profile. Run `node --test tools/review-run.test.mjs` to test the report reader. Gallery mode needs a display. It checks flare occlusion against a panel in front of the light, switches focus between targets at 8 m and 24 m, measures chase and TV frame rates and writes screenshots into `Builds/`.
 
 See the [release checklist](docs/Release.md) for branch naming, build stamps, media updates and package verification.
 
@@ -308,7 +316,7 @@ See the [release checklist](docs/Release.md) for branch naming, build stamps, me
 - [Geometry](Core/Geometry.cs) fits circular arcs between straights, generates kerbs and pit merges, and smoothly interpolates elevation. [Examples](Core/Examples.cs) stores editable control points in metres.
 - [RaceLine](Core/RaceLine.cs) smooths a path within the road and estimates GT speeds from curvature, acceleration and braking. Green suggests carrying speed, amber easing off, red braking. The braking point changes with vehicle, tyres and gradient.
 - [Vehicle](Racing/Vehicle.cs) sets mass, power, gearing, grip, drag and downforce. The 120 Hz bicycle model shares tyre grip between turning and braking. Grade affects gravity and wheel load. Paint, kerbs and the pit lane reduce grip. Grass and gravel add resistance. [SurfaceMap](Racing/SurfaceMap.cs) handles the pit wall, outer tyre barriers and forest guardrails. Suspension and individual wheel dynamics are outside this model.
-- [RaceControl](Racing/RaceControl.cs) uses speed into the barrier to distinguish a scrape from a damaging hit. [Recovery](Editor/Recovery.cs) records the approach and the first moments after impact at 120 Hz. It plays the car poses back against live scenery and simulates the loose components again. The truck follows a staged approach and a pit-lane shot. The scene uses directional shadows and translucent shafts to approximate sunlight in the trees. [TrackEquipment](Core/TrackEquipment.cs) places distance boards and the starting gantry. [DriverDynamics](Racing/DriverDynamics.cs) measures G from changes in velocity before barrier corrections.
+- [RaceControl](Racing/RaceControl.cs) uses speed into the barrier to distinguish a scrape from a damaging hit. [Recovery](Editor/Recovery.cs) records the approach and the first moments after impact at 120 Hz. It plays the car poses back against live scenery and simulates the loose components again. The truck follows a staged approach and a pit-lane shot. The scene uses directional shadows and translucent shafts to approximate sunlight in the trees. [Lens flares](Editor/LensFlares.cs) follow the sun, vehicle lamps, start lights and marshal panels. The camera checks opaque depth before drawing reflections under the broadcast filter and HUD. [Cinematic focus](Editor/CinematicFocus.cs) measures the subject along the camera axis. The [bokeh shader](Editor/Bokeh.cs) softens scenery beyond that range and feathers tyre marks to match. [TrackEquipment](Core/TrackEquipment.cs) places distance boards and the starting gantry. [DriverDynamics](Racing/DriverDynamics.cs) measures G from changes in velocity before barrier corrections.
 - [Driver](Racing/Driver.cs) plans the approach to each corner, accounts for class-specific grip and downforce, and adjusts pace from previous laps. Abrupt corners and extreme slopes can still defeat the driver. Use **R** to recover. [HotLap](Racing/HotLap.cs) handles timing, fuel plans and service.
 - [TyreContact](Racing/TyreContact.cs) checks the surface under four tyre positions for audio and skid marks at 120 Hz. [TyreSynth](Editor/TyreSynth.cs) adds speed-dependent kerb strikes, gravel impacts, grass and tyre scrub to the field recordings.
 - [Director](Editor/Director.cs) chooses a camera from the car’s position and the visible road ahead. [BroadcastAudio](Editor/BroadcastAudio.cs) estimates relative velocity, applies Doppler pitch to the moving sources and uses distance, stereo panning, two early reflections and reverb to place the feed. Stand proximity, terrain and the pit lane influence the echo. Radio and music bypass this processing.
@@ -319,7 +327,7 @@ See the [release checklist](docs/Release.md) for branch naming, build stamps, me
 
 Edit the ordered [OpeningShots](Editor/OpeningShots.cs) list to change the cuts, camera, captions or cars. Use a circuit name from [Examples](Core/Examples.cs). Each section is a zero-based control point or `null` for the start line. Distances are in metres and times in seconds. Put the camera car first in every driving shot. Each car reads the garage colours for its class, model (0–2) and pattern (0–5) without changing the saved selection.
 
-Keep the blueprint first and the title last. The livery shot starts at 2.20 seconds and cycles three paints on the same GT. The grid appears at 4.45, the Formula pass at 5.80, the GT chase at 6.50, the truck at 7.67 and the title at 8.39. Check the menu reveal at 10.50 seconds against the 11.5-second soundtrack. Run the gallery check above to review the seven intro frames.
+Keep the blueprint first and the title last. The livery shot starts at 2.20 seconds and cycles three paints on the same GT. The grid appears at 4.45, the Formula pass at 5.80, the GT chase at 6.50, and the truck at 7.67. The new sequence starts overhead at 8.39, cuts to the approach at 10.00 and moves trackside at 11.54. The car passes the lens at 12.22. The crash shot starts at 12.72 and the wheel comes off at 13.42. Check the title at 14.39 and menu reveal at 16.50 against the 17.5-second soundtrack. The gallery captures twelve intro frames from eleven shots.
 
 On macOS, run `bash tools/capture-intro.sh` to capture a new 1280 × 800 preview at 30 fps. Godot renders the actual shots and audio into temporary files. The script encodes them as `Builds/TrackLab-Intro.mp4` including the opening seconds of the menu. The game always renders the intro live. Use `bash tools/capture-intro.sh broadcast` to capture a timed GT run at Spa. Use `bash tools/capture-intro.sh incident` for the scripted run-off at Ardenne Park. Each recording also updates its corresponding README GIF. The incident film includes the radio exchange, replay and return to the garage.
 

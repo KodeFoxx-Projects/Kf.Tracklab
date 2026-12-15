@@ -155,8 +155,11 @@ public partial class Studio
                 GetWindow().PropagateNotification((int)NotificationWMCloseRequest);
                 return;
             }
+            VerifyLamps();
             if (OS.GetCmdlineUserArgs().Contains("--gallery"))
             {
+                await VerifyLensOcclusion();
+                await VerifyFocus();
                 Welcome(true);
                 Check(music.Stream!=null && Math.Abs(music.Stream.GetLength()-Sting)<.05,"theme duration");
                 async Task Scene(float t,string name)
@@ -166,11 +169,17 @@ public partial class Studio
                 }
                 await Scene(1.37f,"Intro-Design");
                 await Scene(3.30f,"Intro-Livery");
+                await Scene(4.21f,"Intro-Lamps");
                 await Scene(5.43f,"Intro-Grid");
-                await Scene(6.11f,"Intro-Pass");
+                await Scene(5.90f,"Intro-Pass");
                 await Scene(7.18f,"Intro-Chase");
                 await Scene(8.03f,"Intro-Truck");
-                await Scene(9.59f,"Intro");
+                await Scene(9.08f,"Intro-Overhead");
+                await Scene(10.68f,"Intro-Approach");
+                await Scene(12.13f,"Intro-Trackside");
+                await Scene(13.71f,"Intro-Impact");
+                Check(filmCars[filmIndex][0].DetachedWheelCount==1,"film incident staged");
+                await Scene(15.59f,"Intro");
                 while(opening<Sting || orbitTime<.8f) await Frame();
                 await Capture("Start"); EnterStudio();
                 await Capture("Designer");
@@ -253,7 +262,20 @@ public partial class Studio
                 Switch(examples[4].Copy()); ApplyPalette(3); await Capture("Spa");
                 selected=4;
                 ToggleElevation(); await Capture("Elevation"); ToggleElevation();
-                PrepareRace(); ShowCar(CarClass.GT); StartSession(); CameraMode(Chase.Chase);
+                PrepareRace(); ShowCar(CarClass.GT); StartSession(); CameraMode(Chase.Director);
+                controlsTime=0;
+                await Capture("TV-Headlights");
+                Check(shown>=2 && focusScreen.Visible,"TV headlamps and focus");
+                var tvStart=Time.GetTicksUsec();
+                for(int i=0;i<120;i++)
+                {
+                    if(!DisplayServer.WindowCanDraw()) RenderingServer.ForceDraw(false);
+                    await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                }
+                GD.Print($"TV scene with lamps over 120 frames {120000000.0/(Time.GetTicksUsec()-tvStart):F1} FPS");
+                CameraMode(Chase.Chase);
+                await Frame();
+                Check(shown==0 && !focusScreen.Visible,"no TV effects after switching to chase");
                 Simulate(120*60,()=>race.Progress>=knotDistance[3]-layout.StartDistance-37 && race.Phase=="OUT LAP" && race.Progress<layout.Length*.5f);
                 controlsTime=0;
                 await Capture("Spa-drive");
@@ -270,11 +292,12 @@ public partial class Studio
             Welcome(true);
             Check(music.Playing && music.Stream!=null && Math.Abs(music.Stream.GetLength()-Sting)<.05,"intro and soundtrack");
             Skip();
-            Check(opening==Sting && film==null && !music.Playing,"skip intro and restore original scene");
+            Check(opening==Sting && film==null && cast.Count==0 && !music.Playing,"skip intro and restore original scene");
             EnterStudio();
             muted=true;
             Welcome(true);
             Check(!music.Playing,"intro respects mute");
+            VerifyOpening();
             Skip();
             muted=false;
             EnterStudio();
@@ -358,6 +381,7 @@ public partial class Studio
             for(int i=0;i<600;i++)
             {
                 TickSession(1.0/30);
+                SampleFocusMotion(i);
                 Check(camera.GlobalTransform.IsFinite() && float.IsFinite(sound.BroadcastGain),"finite TV camera and microphone");
                 minPitch=Math.Min(minPitch,sound.BroadcastPitch); maxPitch=Math.Max(maxPitch,sound.BroadcastPitch);
                 panLeft=Math.Min(panLeft,sound.BroadcastPan); panRight=Math.Max(panRight,sound.BroadcastPan);
@@ -420,6 +444,11 @@ public partial class Studio
             float stopped=race.LapTime;
             while(reel<1.38f) TickSession(.05);
             if(OS.GetCmdlineUserArgs().Contains("--gallery")) await Capture("Impact-replay");
+            if(OS.GetCmdlineUserArgs().Contains("--gallery"))
+            {
+                while(reel<3.51f) TickSession(.05);
+                await Capture("Recovery-lights");
+            }
             while(reel<6.12f) TickSession(.05);
             Check(rig!=null && model.Visible && race.LapTime==stopped && model.Position.Y>wreckAt.Origin.Y+1 && camera.GlobalTransform.IsFinite(),"lift and frozen clock");
             if(OS.GetCmdlineUserArgs().Contains("--gallery")) await Capture("Recovery");

@@ -1,6 +1,7 @@
 using Godot;
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using V = System.Numerics.Vector2;
 
 namespace TrackLab;
@@ -10,6 +11,7 @@ public partial class Studio
     Circuit? film;
     Layout shot=null!;
     RaceCar[][] filmCars=Array.Empty<RaceCar[]>();
+    readonly List<RaceCar> cast=new();
     int filmIndex, editIndex;
     Knot originalBend;
     ColorRect grade=null!;
@@ -23,18 +25,42 @@ public partial class Studio
     {
         displayCar!.Visible=false;
         filmIndex=-1;
-        // Prepare the cars before the music starts to avoid building meshes at a cut.
+        // A camera cut can follow the same car. Share that car and its
+        // wheel phase across cuts, but never share within a shot or with
+        // the breakaway vehicle in the crash sequence.
+        var pool=new Dictionary<(CarClass,int,int,bool,int),RaceCar>();
+        RaceCar[] Prepare(FilmShot cue)
+        {
+            var cars=new RaceCar[cue.Cars.Length];
+            for(int i=0;i<cars.Length;i++)
+            {
+                var spec=cue.Cars[i];
+                int copy=0;
+                for(int j=0;j<i;j++)
+                {
+                    var other=cue.Cars[j];
+                    if(spec.Class==other.Class && spec.Variant==other.Variant && spec.Pattern==other.Pattern &&
+                       (spec.Lane>0)==(other.Lane>0)) copy++;
+                }
+                var key=(spec.Class,spec.Variant,spec.Pattern,spec.Lane>0,copy);
+                if(cue.Camera==FilmCamera.Contact) cars[i]=Painted(spec);
+                else if(pool.TryGetValue(key,out var existing)) cars[i]=existing;
+                else pool[key]=cars[i]=Painted(spec);
+            }
+            return cars;
+        }
         RaceCar Painted(FilmCar spec)
         {
             var car=new RaceCar{ Visible=false };
             AddChild(car);
+            cast.Add(car);
             Color Paint(int channel) => new(garage.Colour((int)spec.Class,spec.Variant,spec.Pattern,channel));
             car.SetDriver(spec.Lane>0?!femaleDriver:femaleDriver);
             car.Setup(spec.Class,spec.Variant);
             car.SetLivery(spec.Pattern,Paint(0),Paint(1),Paint(2));
             return car;
         }
-        filmCars=OpeningShots.Select(cue=>cue.Cars.Select(Painted).ToArray()).ToArray();
+        filmCars=OpeningShots.Select(Prepare).ToArray();
         lensEffect=new ShaderMaterial { Shader=new Shader { Code="""
             shader_type canvas_item;
             render_mode unshaded;
@@ -82,16 +108,21 @@ public partial class Studio
         // Render every livery behind the opaque opening logo before the first beat.
         if (warmupFrames>0)
         {
-            int slot=0;
+            // Keep every car inside the frustum, including the last row
+            // when the shot list grows or a player uses a narrow window.
+            float aspect=Math.Max(.25f,Size.X/Math.Max(Size.Y,1));
+            int columns=Math.Max(1,Mathf.CeilToInt(MathF.Sqrt(cast.Count*aspect)));
+            int rows=(cast.Count+columns-1)/columns;
+            float depth=Math.Max(20,Math.Max(rows*7,columns*4/aspect)*1.32f);
             camera.SetPerspective(45,.1f,4000);
             displayCar.GlobalPosition=camera.ToGlobal(new Vector3(0,0,-12));
             displayCar.Show();
-            foreach(var group in filmCars)
-            foreach(var car in group)
+            for(int i=0;i<cast.Count;i++)
             {
-                car.GlobalPosition=camera.ToGlobal(new Vector3((slot%4-1.5f)*4.5f,(slot/4-.5f)*6,-19));
-                car.Show();
-                ++slot;
+                float x=(i%columns-(columns-1)*.5f)*4;
+                float y=(i/columns-(rows-1)*.5f)*7;
+                cast[i].GlobalPosition=camera.ToGlobal(new Vector3(x,y,-depth));
+                cast[i].Show();
             }
         }
         if (!muted)
@@ -112,11 +143,13 @@ public partial class Studio
             if (--warmupFrames==1)
             {
                 displayCar!.Hide();
-                foreach(var group in filmCars)
-                foreach(var car in group) car.Hide();
+                foreach(var car in cast) car.Hide();
                 RunFilm(0);
             }
             if (warmupFrames>0) return 0;
+            // Keep first-draw compilation out of the film's playback sample.
+            ResetFrameWindow();
+            previousFrame=windowStart=Time.GetTicksMsec();
             filmStart=Time.GetTicksUsec();
             if(!muted) music.Play();
             playtest?.Write("event","Intro started");
@@ -127,8 +160,8 @@ public partial class Studio
     void FinishFilm()
     {
         film=null;
-        foreach (var group in filmCars)
-        foreach (var car in group) { car.Hide(); car.QueueFree(); }
+        foreach (var car in cast) { car.Hide(); car.QueueFree(); }
+        cast.Clear();
         filmCars=Array.Empty<RaceCar[]>();
         grade.Hide(); grade.QueueFree();
         world.Rebuild(track,layout);
@@ -137,7 +170,11 @@ public partial class Studio
 
     void BeginShot(int index)
     {
-        if (filmIndex>=0) foreach(var car in filmCars[filmIndex]) car.Hide();
+        if (filmIndex>=0) foreach(var car in filmCars[filmIndex])
+        {
+            if(OpeningShots[filmIndex].Camera==FilmCamera.Contact) car.ClearDebris();
+            car.Hide();
+        }
         filmIndex=index;
         var cue=OpeningShots[index];
         if (index>0 && !fixedFilmClock)
@@ -164,11 +201,13 @@ public partial class Studio
             world.Rebuild(film,shot);
             details.Build(film,shot,world);
         }
+        if(cue.Camera==FilmCamera.TitleBoom) details.ResetEquipment();
         shotOrigin=shot.StartDistance;
         if (cue.Section is int section)
             foreach (var sample in shot.Road)
                 if (sample.Segment==section) { shotOrigin=sample.Distance; break; }
         shotOrigin+=cue.Offset;
+        if(cue.Camera==FilmCamera.Contact) StageContact();
     }
 
     // Two changes on the syncopated keys in the five-beat garage phrase.
@@ -186,6 +225,14 @@ public partial class Studio
         float hit = 1-Mathf.SmoothStep(0,.19f,age) + Mathf.SmoothStep(next-.1f,next,opening);
         if (cue.Camera==FilmCamera.Livery)
             hit+=.55f*(1-Mathf.SmoothStep(0,.105f,Math.Min(Math.Abs(age-.675f),Math.Abs(age-1.35f))));
+        if(cue.Camera==FilmCamera.Contact)
+        {
+            float since=age-FilmHit;
+            hit+=.75f*(1-Mathf.SmoothStep(0,.14f,Math.Abs(since)));
+            lensEffect.SetShaderParameter("impact",hit);
+            FilmContact(age,dt);
+            return;
+        }
         lensEffect.SetShaderParameter("impact",hit);
         if (cue.Camera==FilmCamera.Blueprint)
         {
@@ -225,6 +272,11 @@ public partial class Studio
         d+=cue.Cars[0].Lead+age*cue.Cars[0].ExtraSpeed;
         V f=V.Normalize(OnTrack(shot,d+2)-OnTrack(shot,d-2)), side=SurfaceMap.Right(f);
         var carCenter=cars[0].Position;
+        if(cue.Camera is FilmCamera.Overhead or FilmCamera.Approach or FilmCamera.TracksidePass)
+        {
+            RaceMontage(cue,age,next-cue.At,carCenter,f);
+            return;
+        }
         if (cue.Camera==FilmCamera.Livery)
         {
             details.UpdateEquipment(dt,Math.Min(5,1+(int)(age/.39f)),false,"");
@@ -244,7 +296,7 @@ public partial class Studio
             details.UpdateEquipment(dt,0,true,"green");
             float u=Mathf.SmoothStep(0,1.66f,age);
             var viewPoint=carCenter+World(f*(6.6f+1.5f*u)-side*(4.4f-u*3.1f),.86f+u*.37f);
-            camera.SetPerspective(39+3*u,.08f,3000);
+            camera.SetPerspective(39+3*u-1.25f*Mathf.SmoothStep(.25f,1.22f,age),.08f,3000);
             camera.LookAtFromPosition(viewPoint,carCenter+World(side*(.4f+u),.52f));
             camera.RotateObjectLocal(Vector3.Back,-.045f);
         }
@@ -361,7 +413,7 @@ public partial class Studio
                 Label("R   "+Number(shot.Radii[editIndex],"0.0")+" m",tab.X+17,tab.Y-17,16,Colors.White,bold);
             }
         }
-        if(cue.Camera==FilmCamera.FlyBy)
+        if(cue.Caption.Length==0)
         {
             // No lower third in the close-up. The tick marks pass like the pit wall.
             for(int i=0;i<44;i++)

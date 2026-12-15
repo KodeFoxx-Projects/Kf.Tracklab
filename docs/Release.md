@@ -22,11 +22,21 @@ node tools/release-media.mjs refresh
 node tools/release-media.mjs check
 ```
 
-Leave the capture window visible. The encoder checks for repeated frames before it replaces a recording. The gallery uses a throwaway profile and refreshes the nine-car lineup. The three recordings regenerate the GIFs from gameplay. Check for dropped frames, readable timing, panel loss on impact and audible engine sound without music on track. Check the two voice selectors, F6 mix controls, impact replay, crane clearance and pit return. Compare the three decimal digits in `Builds/TrackLab-Radio.wav` against the gallery’s 1:18.568 test cue. Use the isolated 960 × 600 gallery before generating the final screenshots at 1280 × 800. Keep each GIF below 6 MiB. Check the README in the release branch before review.
+Leave the capture window visible. The encoder checks for repeated frames before it replaces a recording. The gallery uses a throwaway profile and refreshes the nine-car lineup. The three recordings regenerate the GIFs from gameplay. Check the added six seconds between the truck and the title. Listen for the pass at 12.22 s and contact at 13.42 s, then check the title at 14.39 s and the menu at 16.50 s. Review the sun over the grandstand in `Intro-Pass`, the GT in `TV-Headlights` and the beacons in `Recovery-lights` and `Tow-pits`. Check the contrast readings at 8 m and 24 m. The selected subject should retain detail at each distance and the other should soften. Confirm the lens probe reads dark when blocked or facing away and lights again when restored. Check for dropped frames, readable timing, panel loss on impact and audible engine sound without music on track. Check the two voice selectors, F6 mix controls, impact replay, crane clearance and pit return. Compare the three decimal digits in `Builds/TrackLab-Radio.wav` against the gallery’s 1:18.568 test cue. Use the isolated 960 × 600 gallery before generating the final screenshots at 1280 × 800. Keep each GIF below 6 MiB. Check the README in the release branch before review.
+
+## Real-time intro check
+
+Play the complete film outside Movie Maker on the exported Mac build. The following commands create an isolated run log, check the timing of the 11 shots and check for stalls between music start and menu reveal. Keep the game in the foreground.
+
+```bash
+folder=$(mktemp -d)
+TMPDIR="$folder/" Builds/TrackLab.app/Contents/MacOS/Kf.TrackLab --resolution 1440x900 --quit-after 2370 -- --record-intro
+node tools/check-opening.mjs "$folder"/TrackLab-test-*/runs/*.jsonl
+```
 
 ## Archives
 
-The versioned files in `Builds/` have names like `TrackLab-0.1-20261215.203708-macOS.zip` and `TrackLab-0.1-20261215.203708-Windows.zip`. For checksums run the following command after export.
+The versioned files in `Builds/` have names like `TrackLab-0.1-20261215.211200-macOS.zip` and `TrackLab-0.1-20261215.211200-Windows.zip`. For checksums run the following command after export.
 
 ```bash
 id=$(node tools/version.mjs check)

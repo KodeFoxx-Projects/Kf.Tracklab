@@ -1,0 +1,228 @@
+using Godot;
+using System;
+
+namespace TrackLab;
+
+public partial class Studio
+{
+    // One draw per visible emitter, including the small internal reflections.
+    // Allocate once. A cut replaces the entire set before the next draw.
+    const int LensLimit=12;
+    readonly MeshInstance3D[] lensSprites=new MeshInstance3D[LensLimit];
+    readonly ShaderMaterial[] lensMaterials=new ShaderMaterial[LensLimit];
+    readonly record struct Glint(Vector4 Position,Vector4 Light);
+    readonly Glint[] glints=new Glint[LensLimit];
+    static readonly StringName SourceParam="source_view", LightParam="light_rgba";
+    Action<Vector3,Vector3,Color,float,float> emitLight=null!;
+    Transform3D lensView;
+    Projection lensProjection;
+    int submitted,shown;
+    float lensNear;
+
+    void InitLensFlares()
+    {
+        emitLight=SubmitLight;
+        var shader=new Shader { Code=FlareShader };
+        // Z selects the optical element. Clip-space quads keep the reflections
+        // small even when a long lens projects the source near a screen edge.
+        using var surface=new SurfaceTool();
+        surface.Begin(Mesh.PrimitiveType.Triangles);
+        for(int i=0;i<4;i++)
+        {
+            surface.AddVertex(new(-1,-1,i)); surface.AddVertex(new(-1,1,i)); surface.AddVertex(new(1,1,i));
+            surface.AddVertex(new(-1,-1,i)); surface.AddVertex(new(1,1,i)); surface.AddVertex(new(1,-1,i));
+        }
+        var mesh=surface.Commit();
+        for(int i=0;i<LensLimit;i++)
+        {
+            lensMaterials[i]=new ShaderMaterial { Shader=shader, RenderPriority=120 };
+            lensSprites[i]=new MeshInstance3D {
+                Name="Lens"+i, Mesh=mesh, MaterialOverride=lensMaterials[i],
+                Visible=false, Position=Vector3.Forward*5,
+                CastShadow=GeometryInstance3D.ShadowCastingSetting.Off, IgnoreOcclusionCulling=true
+            };
+            camera.AddChild(lensSprites[i]);
+        }
+    }
+
+    void UpdateLensFlares()
+    {
+        if(showingLineup) return;
+        if(home && warmupFrames>1) SetCinematicFocus(10,2,1);
+        else if(TryCinematicFocus(out var distance,out var band,out var aperture))
+            SetCinematicFocus(distance,band,aperture);
+        else SetCinematicFocus(0,0,0);
+        bool cinematic=home || (view==View.Lap && dialog==Dialog.None) ||
+            (view==View.Race && !backInPit && (inRecovery || angle==Chase.Director));
+        if(!cinematic || camera.Projection!=Camera3D.ProjectionType.Perspective)
+        {
+            submitted=0;
+            EndLensFrame();
+            return;
+        }
+        BeginLensFrame();
+        if(home && warmupFrames>1)
+        {
+            // Compile the pipeline underneath the opening logo with zero gain.
+            glints[submitted++]=new(new(0,0,-8,.1f),Vector4.Zero);
+            EndLensFrame();
+            return;
+        }
+        // Negative radius identifies the solar disc. Its depth is the sky
+        // plane, independent of how far the current shot can see.
+        SubmitLight(camera.GlobalPosition+CircuitWorld.SunDirection*1000,Vector3.Zero,new(1,.79f,.51f),1,-11.8f);
+        details.CollectLensLights(emitLight);
+        if(home)
+        {
+            if(film!=null && filmIndex>=0)
+                foreach(var car in filmCars[filmIndex]) car.CollectLensLights(emitLight);
+            else displayCar?.CollectLensLights(emitLight);
+        }
+        else if(view==View.Race)
+        {
+            model.CollectLensLights(emitLight);
+            doubleCar?.CollectLensLights(emitLight);
+            rig?.CollectLensLights(emitLight);
+        }
+        EndLensFrame();
+    }
+
+    void BeginLensFrame()
+    {
+        submitted=0;
+        lensView=camera.GlobalTransform.AffineInverse();
+        lensProjection=camera.GetCameraProjection();
+        lensNear=camera.Near;
+    }
+
+    void SubmitLight(Vector3 worldPosition,Vector3 direction,Color colour,float power,float radius)
+    {
+        var p=lensView*worldPosition;
+        if(p.Z>=-lensNear) return;
+        var clip=lensProjection*new Vector4(p.X,p.Y,p.Z,1);
+        float edge=1-Math.Max(Math.Abs(clip.X),Math.Abs(clip.Y))/clip.W;
+        if(edge<=0) return;
+        power*=Mathf.SmoothStep(0,.085f,edge);
+        if(radius>0)
+        {
+            if(direction!=Vector3.Zero)
+                power*=Mathf.SmoothStep(.08f,.91f,(lensView.Basis*direction).Dot(-p.Normalized()));
+            // The same lamp reads brighter through a telephoto lens. Let
+            // subpixel points and distant marshals dissolve into the haze.
+            float size=radius*lensProjection.Y.Y/-p.Z;
+            power*=Mathf.SmoothStep(.00065f,.012f,size)*(1-Mathf.SmoothStep(85,310,-p.Z));
+        }
+        if(!(power>.015f)) return;
+        int slot=submitted;
+        if(slot<LensLimit) submitted++;
+        else
+        {
+            slot=0;
+            for(int i=1;i<LensLimit;i++) if(glints[i].Light.W<glints[slot].Light.W) slot=i;
+            if(glints[slot].Light.W>=power) return;
+        }
+        glints[slot]=new(new(p.X,p.Y,p.Z,radius),new(colour.R,colour.G,colour.B,power));
+    }
+
+    void EndLensFrame()
+    {
+        for(int i=0;i<submitted;i++)
+        {
+            lensMaterials[i].SetShaderParameter(FocusParam,focusSettings);
+            lensMaterials[i].SetShaderParameter(SourceParam,glints[i].Position);
+            lensMaterials[i].SetShaderParameter(LightParam,glints[i].Light);
+            if(i>=shown) lensSprites[i].Show();
+        }
+        for(int i=submitted;i<shown;i++) lensSprites[i].Hide();
+        shown=submitted;
+    }
+
+    const string FlareShader="""
+        shader_type spatial;
+        render_mode unshaded, blend_add, depth_draw_never, depth_test_disabled, cull_disabled, fog_disabled, shadows_disabled;
+        uniform sampler2D scene_depth : hint_depth_texture, filter_nearest, repeat_disable;
+        uniform vec4 source_view;
+        uniform vec4 light_rgba;
+        uniform vec3 focus;
+        varying flat float blur;
+        varying vec2 local;
+        varying flat float element;
+        varying flat vec2 light_uv;
+        varying flat vec2 sample_step;
+        varying flat float depth_limit;
+        varying flat float axis;
+
+        void vertex() {
+            vec4 clip=PROJECTION_MATRIX*vec4(source_view.xyz,1.);
+            vec2 ndc=clip.xy/clip.w;
+            vec2 aspect=vec2(VIEWPORT_SIZE.y/VIEWPORT_SIZE.x,1.);
+            light_uv=ndc*.5+.5;
+            bool sun=source_view.w<0.;
+            float r=abs(source_view.w*PROJECTION_MATRIX[1][1])/clip.w;
+            sample_step=aspect*max(.35/VIEWPORT_SIZE.y,.225*r);
+            // Compare against the near surface of the lens in reversed Z.
+            vec4 face=PROJECTION_MATRIX*vec4(0.,0.,min(-.001,source_view.z+max(.028,source_view.w*1.14)),1.);
+            depth_limit=face.z/face.w;
+            #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+                depth_limit=depth_limit*.5+.5;
+            #endif
+            if(sun) depth_limit=0.;
+            axis=smoothstep(.04,.65,length(ndc));
+            float gap=abs(clip.w-focus.x)-focus.y;
+            blur=(sun || focus.x<=0.)?0.:smoothstep(.0,.6,gap/clip.w)*focus.z;
+            element=VERTEX.z;
+            local=VERTEX.xy;
+            float size=sun?.60:clamp(.105+4.4*r,.11,.31);
+            vec2 offset=vec2(size*1.97,size)*aspect;
+            float origin=1.;
+            if(element>.5) {
+                origin=element<1.5?.52:(element<2.5?-.37:-.81);
+                float iris=element<1.5?.042:(element<2.5?.126:.067);
+                offset=aspect*iris*(sun?1.:size*2.35);
+                if(axis==0. || (!sun && light_rgba.w<.25)) offset=vec2(0.);
+            }
+            POSITION=vec4(ndc*origin+local*offset,1.,1.);
+        }
+
+        void fragment() {
+            // All elements sample the same disc, even the ghosts on the
+            // far side of the picture. No previous-frame visibility lag.
+            float visible=0.;
+            for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++) {
+                vec2 tap=light_uv+vec2(float(x),float(y))*sample_step;
+                float z=textureLod(scene_depth,tap,0.).r;
+                visible+=step(z,depth_limit+.0000001);
+            }
+            if(visible<.5) discard;
+            bool sun=source_view.w<0.;
+            vec3 tint=light_rgba.rgb;
+            vec3 rgb;
+            if(element<.5) {
+                vec2 p=local*vec2(1.97,1.);
+                float r=length(p);
+                float falloff=1.-smoothstep(.51,1.,r);
+                float halo=exp(-4.3*r)*.32+exp(-11.*r)*.96;
+                float streak=exp(-abs(p.y)*65.-abs(p.x)*1.95)*(1.-smoothstep(1.,1.95,abs(p.x)));
+                vec2 rays=abs(vec2(p.x+p.y,p.x-p.y));
+                float star=exp(-min(rays.x,rays.y)*54.-r*4.6);
+                vec3 glass=mix(tint,vec3(.50,.73,1.),sun?.20:.12);
+                rgb=tint*halo*falloff+glass*(.62*streak+.39*star*falloff);
+                // Out-of-focus LEDs resolve into coloured aperture discs.
+                float iris=max(abs(p.y),dot(abs(p),vec2(.866025,.5)));
+                float bokeh=1.-smoothstep(.18,.22,iris);
+                rgb+=vec3(.62)*exp(-r*36.);
+                rgb=mix(rgb,tint*(.51*bokeh+.25*halo*falloff),clamp(blur,0.,1.));
+            } else {
+                // A faint hexagonal iris, with a warmer outer reflection.
+                vec2 a=abs(local);
+                float r=max(a.y,dot(a,vec2(.866025,.5)));
+                float rim=exp(-abs(r-.76)*16.);
+                float core=1.-smoothstep(.46,.93,r);
+                vec3 coat=element<1.5?vec3(.53,1.,.85):(element<2.5?vec3(.41,.70,1.):vec3(1.,.55,.29));
+                rgb=coat*(.076*core+.094*rim)*axis*(sun?1.12:.64*smoothstep(.25,.86,light_rgba.w));
+            }
+            ALBEDO=rgb*light_rgba.w*(visible/9.);
+            ALPHA=1.;
+        }
+        """;
+}

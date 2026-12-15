@@ -2,7 +2,7 @@ namespace TrackLab;
 
 public partial class Studio
 {
-    enum FilmCamera { Blueprint, Livery, LowFront, FlyBy, Chase, Truck, TitleBoom }
+    enum FilmCamera { Blueprint, Livery, LowFront, FlyBy, Chase, Truck, Overhead, Approach, TracksidePass, Contact, TitleBoom }
 
     // Positive lane offsets move right, positive leads move ahead of the camera car.
     readonly record struct FilmCar(CarClass Class, int Variant, int Pattern, float Lane,
@@ -50,9 +50,27 @@ public partial class Studio
             "05     /     TRUCK", "FULL TORQUE",
             new FilmCar(CarClass.Truck, 1, 0, -1.65f)),
 
-        new(8.39f, .33f, "Ardenne Park", 1, 19.32f, 31, FilmCamera.TitleBoom,
+        // A six-second bridge into the original end title. The two trackside
+        // cameras cover the same pass, with uninterrupted wheel and lane motion.
+        new(8.39f, .26f, "Ardenne Park", 1, -28, 46, FilmCamera.Overhead, "", "",
+            new FilmCar(CarClass.Formula, 2, 1, 1.65f),
+            new FilmCar(CarClass.Formula, 1, 2, -1.65f, -5, 2.4f),
+            new FilmCar(CarClass.Formula, 0, 3, 1.25f, -16, 2.3f)),
+
+        new(10f, 0, "Ardenne Park", null, -219, 75, FilmCamera.Approach, "", "",
+            new FilmCar(CarClass.Formula, 2, 1, 1.65f),
+            new FilmCar(CarClass.Formula, 1, 2, -1.65f, -6.2f, 1.6f)),
+
+        new(11.54f, 0, "Ardenne Park", null, -103.5f, 75, FilmCamera.TracksidePass, "", "",
+            new FilmCar(CarClass.Formula, 2, 1, 1.65f),
+            new FilmCar(CarClass.Formula, 1, 2, -1.65f, -3.736f, 1.6f)),
+
+        new(12.72f, .17f, "Ardenne Park", 1, 0, 0, FilmCamera.Contact, "", "",
+            new FilmCar(CarClass.Formula, 0, 0, 0)),
+
+        new(14.39f, .33f, "Ardenne Park", 1, 19.32f, 31, FilmCamera.TitleBoom,
             "TRACKLAB", "Created by Codex and Yves Schelpe · KodeFoxx",
             new FilmCar(CarClass.Truck, 1, 0, -1.65f)) { BoomLeadIn = 1.75f }
     };
-    const float Reveal = 10.50f;
+    const float Reveal = 16.50f;
 }

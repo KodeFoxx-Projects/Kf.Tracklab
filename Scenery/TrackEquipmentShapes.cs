@@ -144,19 +144,33 @@ public partial class Trackside
         return m.Finish();
     }
 
+    // Both the mesh and the optical pass use the actual planes of the LED glass.
+    private const float LensSize = .615f;
+    private static Vector3 StartGlass(int i,bool green) => new((i-2)*.91f,green?5.84f:6.55f,.90f);
+    private static Vector3 FlagGlass(int side) => side==0 ? new(0,2.79f,.14f) : new(3.82f*side,6.35f,.953f);
+    private static Vector2 FlagSize(int side) => side==0 ? new(1.79f,1.15f) : new(2.04f,1.185f);
+
+    private static void FlagFace(SignMesh mesh,int side)
+    {
+        var face=FlagGlass(side);
+        var size=FlagSize(side);
+        mesh.Face(face.X,face.Y,face.Z,size.X,size.Y,0,1);
+    }
+
     private Mesh StartSignals()
     {
         var m=new SignMesh(_signPaint);
         for(int i=0;i<5;i++)
         {
-            float x=(i-2)*.91f;
-            m.Face(x,5.84f,.90f,.615f,.615f,0,2);
-            m.Face(x,6.55f,.90f,.615f,.615f,0,3+i);
+            var green=StartGlass(i,true);
+            var red=StartGlass(i,false);
+            m.Face(green.X,green.Y,green.Z,LensSize,LensSize,0,2);
+            m.Face(red.X,red.Y,red.Z,LensSize,LensSize,0,3+i);
         }
         foreach (int side in new[]{-1,1})
         {
             m.Box(3.82f*side,6.35f,.83f,2.25f,1.39f,.21f,0x0d151c);
-            m.Face(3.82f*side,6.35f,.953f,2.04f,1.185f,0,1);
+            FlagFace(m,side);
         }
         return m.Finish();
     }
@@ -168,7 +182,7 @@ public partial class Trackside
         m.Box(0,.49f,0,.31f,1.02f,.29f,0x26373e);
         m.Box(0,2.79f,0,1.97f,1.36f,.25f,0x121e22);
         m.Box(0,3.47f,.12f,2.06f,.075f,.46f,0x26373e);
-        m.Face(0,2.79f,.14f,1.79f,1.15f,0,1);
+        FlagFace(m,0);
         return m.Finish();
     }
 }

@@ -312,6 +312,24 @@ public partial class RecoveryRig : Node3D
         }
     }
 
+    /// <summary>The two cab lamps, deck tails and alternating amber beacons.</summary>
+    public void CollectLensLights(Action<Vector3,Vector3,Color,float,float> emit)
+    {
+        if(!IsVisibleInTree()) return;
+        var pose=GlobalTransform;
+        var forward=-pose.Basis.Z.Normalized();
+        for(int i=0;i<strobes.Count;i++)
+        {
+            int s=i==0?-1:1;
+            // Front and rear lens boxes in Cab and Flatbed, just outside the glass.
+            emit(pose*new Vector3(s*1.052f,.939f,-5.647f),forward,new(1,.98f,.85f),1,.126f);
+            emit(pose*new Vector3(s*1.069f,.914f,5.2605f),-forward,new(1,.157f,.086f),.32f,.108f);
+            var beacon=strobes[i];
+            if(beacon.Visible && beacon.LightEnergy>0)
+                emit(beacon.GlobalPosition,Vector3.Zero,beacon.LightColor,beacon.LightEnergy/6.86f,.153f);
+        }
+    }
+
     public void Animate(float dt,float metres,Vector3 hookLocal,float halfWidth,float halfLength,float slingDrop=SlingDrop)
     {
         if(jib==null) return;

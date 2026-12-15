@@ -5,7 +5,7 @@ using V = System.Numerics.Vector2;
 namespace TrackLab;
 public partial class Studio
 {
-    const float Sting=11.50f;
+    const float Sting=17.50f;
     bool home;
     float opening, orbitTime;
     readonly AudioStreamPlayer music=new();

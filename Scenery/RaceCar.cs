@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 
 namespace TrackLab;
@@ -189,6 +190,7 @@ public partial class RaceCar : Node3D
         }
         Cabin(body);
         FitPanels(body);
+        FitLamps(body);
         BuildDriver();
         InitDamage();
     }
@@ -215,6 +217,58 @@ public partial class RaceCar : Node3D
         if (_braking == braking) return;
         _braking = braking;
         _paint.SetShaderParameter("braking",braking);
+    }
+
+    // A lens references a face in the original triangle stream. Crush keeps
+    // those indices intact, so the lamp follows the folded metal on a hit.
+    private sealed class Lamp(int vertex,bool disc,bool brake,float radius)
+    {
+        public readonly bool BrakeLight=brake;
+        public readonly float Radius=radius;
+        public Vector3 Centre, Direction;
+        public float Power;
+        private Vector3 intactCentre,intactDirection;
+
+        public void Restore() => (Centre,Direction,Power)=(intactCentre,intactDirection,1);
+
+        public void Locate(IReadOnlyList<Vector3> vertices,Color[]? damage=null)
+        {
+            var a=vertices[vertex];
+            var b=vertices[vertex+1];
+            var c=vertices[vertex+2];
+            Centre=disc?a:(a+c)*.5f;
+            Direction=(b-a).Cross(c-a).Normalized();
+            if((Direction.Z>0)!=BrakeLight) Direction=-Direction;
+            if(damage==null) (intactCentre,intactDirection)=(Centre,Direction);
+            Power=damage==null?1:(damage[vertex].A+damage[vertex+2].A)*.5f;
+        }
+    }
+
+    private readonly List<(Lamp Lens,Panel? Mount)> _lamps=new(8);
+    private void FitLamps(Coachwork body)
+    {
+        _lamps.Clear();
+        body.FitLamps(this);
+        body.Front.FitLamps(this,rearPanel:false);
+        body.Rear.FitLamps(this,rearPanel:true);
+    }
+
+    /// <summary>World lens position, optical axis, colour, power and aperture radius in metres.</summary>
+    public void CollectLensLights(Action<Vector3,Vector3,Color,float,float> emit)
+    {
+        if(_lamps.Count==0 || !IsVisibleInTree()) return;
+        foreach(var (lens,mount) in _lamps)
+        {
+            if(lens.BrakeLight && !_braking || mount is { Detached:true } || lens.Power<.2f) continue;
+            var owner=mount?.Mesh??_chassis;
+            if(!owner.Visible) continue;
+            var pose=owner.GlobalTransform;
+            var direction=(pose.Basis*lens.Direction).Normalized();
+            if(direction.IsZeroApprox()) continue;
+            Color colour=lens.BrakeLight?new(1,.26f,.084f):new(.85f,.96f,1);
+            emit(pose*lens.Centre+direction*.004f,direction,colour,
+                (lens.BrakeLight?.4f:1)*lens.Power,lens.Radius);
+        }
     }
 
     private void Shadow(float width, float length)
@@ -338,6 +392,33 @@ public partial class RaceCar : Node3D
         private readonly List<Vector3> _normal = new();
         private readonly List<Color> _color = new();
         private readonly List<Vector2> _style = new();
+        private List<Lamp>? _lenses;
+
+        private void Lens(int vertex,bool brake,float radius=0)
+        {
+            bool disc=radius>0;
+            if(!disc)
+            {
+                var a=_xyz[vertex]; var b=_xyz[vertex+1]; var c=_xyz[vertex+2];
+                radius=MathF.Sqrt((b-a).Cross(c-b).Length()/MathF.PI);
+            }
+            var lamp=new Lamp(vertex,disc,brake,radius);
+            lamp.Locate(_xyz);
+            (_lenses??=new()).Add(lamp);
+        }
+
+        public void FitLamps(RaceCar car,bool? rearPanel=null)
+        {
+            if(_lenses==null) return;
+            var panel=rearPanel==null?null:car._parts.Find(p=>p.Side==0 && p.Rear==rearPanel);
+            // A strip or bank of LEDs acts as one source per housing. Keep
+            // the anchor on a real piece of glass nearest the group centre.
+            foreach(var bank in _lenses.GroupBy(lamp=>(lamp.BrakeLight,Math.Sign(lamp.Centre.X))))
+            {
+                var centre=bank.Aggregate(Vector3.Zero,(sum,lamp)=>sum+lamp.Centre)/bank.Count();
+                car._lamps.Add((bank.MinBy(lamp=>lamp.Centre.DistanceSquaredTo(centre))!,panel));
+            }
+        }
 
         public void Quad(Vector3 a,Vector3 b,Vector3 c,Vector3 d,uint tint)
         {
@@ -368,6 +449,16 @@ public partial class RaceCar : Node3D
             Quad(a+u-r,a+u+r,b+u+r,b+u-r,tint);
             Quad(a-u-r,a+u-r,b+u-r,b-u-r,tint);
             Quad(a-u+r,a+u+r,b+u+r,b-u+r,tint);
+            if(tint is Light or Brake)
+            {
+                // Quad pairs are the end caps, lower/upper, and side faces.
+                // Select the outward face even when the strip is inclined.
+                int start=_xyz.Count-36, face=start;
+                for(int i=start+12;i<_xyz.Count;i+=12)
+                    if(Math.Abs(_normal[i].Z)>Math.Abs(_normal[face].Z)) face=i;
+                if((_xyz[face+6].Z>_xyz[face].Z)==(tint==Brake)) face+=6;
+                Lens(face,tint==Brake);
+            }
         }
 
         public void Beam(Vector3 a, Vector3 b, float radius,uint tint,int sides=8)
@@ -384,6 +475,8 @@ public partial class RaceCar : Node3D
                 Quad(a,a+p,a+q,a,tint);
                 Quad(b,b+p,b+q,b,tint);
             }
+            if(tint is Light or Brake)
+                Lens(_xyz.Count-sides*18+((b.Z>a.Z)==(tint==Brake)?12:6),tint==Brake,radius);
         }
 
         public void Loft(float x,uint tint,params Section[] slices)

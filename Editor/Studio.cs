@@ -69,6 +69,8 @@ public partial class Studio : Control
         InitUi();
         InitSession();
         InitBroadcast();
+        InitLensFlares();
+        InitBokeh();
         AddChild(music);
         InitAtmosphere();
         store.Log($"Started {BuildInfo.Version} ({BuildInfo.Id}) on {OS.GetName()}");
@@ -149,6 +151,7 @@ public partial class Studio : Control
             UpdateCamera();
             QueueRedraw();
         }
+        UpdateLensFlares();
         if (saveDelay >= 0 && drag == Drag.None && (saveDelay -= delta) <= 0) FlushSession();
         if (toastTime > 0 && (toastTime -= delta) <= 0) QueueRedraw();
         if (still < .48 && (still += delta) >= .48) QueueRedraw();

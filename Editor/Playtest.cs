@@ -64,7 +64,10 @@ public partial class Studio
         longestFrame = Math.Max(longestFrame,elapsed);
         ++windowFrames;
         if (elapsed >= 50) ++slowFrames;
-        if (elapsed >= 150 && (lastStall == 0 || now - lastStall >= 3000))
+        // A cut can follow another in under a second. Report both frames
+        // during real-time playback, retaining the usual throttle elsewhere.
+        bool liveFilm=home && opening<Reveal && warmupFrames==0 && !fixedFilmClock;
+        if (elapsed >= 150 && (liveFilm || lastStall == 0 || now - lastStall >= 3000))
         {
             lastStall=now;
             playtest.Write("stall", $"Frame {elapsed} ms · {RunContext()}");

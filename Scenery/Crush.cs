@@ -56,5 +56,7 @@ public partial class RaceCar
         var body=new ArrayMesh();
         body.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles,arrays);
         _chassis.Mesh=body;
+        foreach(var (lens,mount) in _lamps)
+            if(mount==null) lens.Locate(vertices,colors);
     }
 }

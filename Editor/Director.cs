@@ -12,12 +12,14 @@ public partial class Studio
     Vector3 tvStand;
     V tvHeading;
     float tvAge, tvDuration, tvPass, tvLast, tvSide, tvHeight;
+    float tvFocusPhase, tvEntrySpeed, tvTightenTime, tvOperatorTime;
     int tvSequence;
 
     void ResetDirector()
     {
         tvShot=TvShot.None;
         tvSequence=0;
+        tvFocusPhase=0;
     }
 
     void DirectCar(float dt)
@@ -26,6 +28,7 @@ public partial class Studio
         float advance=Mathf.PosMod(distance-tvLast+layout.Length*.5f,layout.Length)-layout.Length*.5f;
         tvLast=distance;
         tvAge+=dt;
+        tvOperatorTime+=dt/multiplier;
         bool pit=race.Surface==Surface.Pit || race.Phase is "PIT BOX" or "SERVICE";
         bool mounted=tvShot is TvShot.LongLens or TvShot.Kerb or TvShot.Terrace;
         if (mounted) tvPass-=advance;
@@ -51,22 +54,27 @@ public partial class Studio
         tvHeight=Mathf.Lerp(tvHeight,model.Position.Y,damping);
         tvHeight=Math.Clamp(tvHeight,model.Position.Y-.22f,model.Position.Y+.22f);
         var target=model.Position+Vector3.Up*(tvHeight-model.Position.Y+(truck?1.35f:carClass==CarClass.GT?.67f:.55f));
-        float u=Mathf.SmoothStep(0,1,tvAge/(pit?3.7f:tvDuration));
+        float u=Mathf.SmoothStep(0,tvDuration,tvAge);
         Vector3 eye;
         float frame;
         if (tvShot is TvShot.LongLens or TvShot.Kerb or TvShot.Terrace)
         {
             eye=tvStand;
-            // Pull back as the car passes, allowing it to grow in frame.
-            // A slower zoom on exit shows the car receding into the bend.
-            float range=eye.DistanceTo(target);
+            // Tighten on approach, hold the car, then start opening the lens
+            // just before it passes. Keep the timing independent of braking.
+            float widen=Mathf.SmoothStep(-.145f*tvEntrySpeed,Math.Clamp(tvEntrySpeed,34,78),-tvPass);
+            tvFocusPhase=Mathf.SmoothStep(0,tvTightenTime,tvAge)*(1-widen);
+            // Round off the change in subject size at the closest point of
+            // a fast pass. The actual pan and perspective still use true range.
+            float cushion=.22f*tvEntrySpeed;
+            float range=MathF.Sqrt(eye.DistanceSquaredTo(target)+cushion*cushion);
             float opening=tvShot switch
             {
                 TvShot.Kerb=>3.95f+.043f*range,
                 TvShot.LongLens=>4.65f+.035f*range,
                 _=>6.65f+.054f*range
             };
-            frame=(opening+Mathf.SmoothStep(0,42,-tvPass)*1.6f)*size;
+            frame=(opening*(1.055f-.135f*tvFocusPhase)+.55f*widen)*size;
         }
         else
         {
@@ -101,7 +109,11 @@ public partial class Studio
                 spot+=normal*(Math.Clamp(side,-limit,limit)-side);
             }
             eye=World(spot,world.HeightAt(spot)+(pit?2.45f:1.75f)+u*.8f+(truck?.85f:0));
-            frame=(4.8f+u*1.1f)*size;
+            // A short push towards the driver, then ease out as the rail
+            // pulls ahead. The pit camera settles once, even during service.
+            float travel=tvAge/tvDuration;
+            tvFocusPhase=Mathf.SmoothStep(0,.37f,travel)*(1-Mathf.SmoothStep(.57f,1,travel));
+            frame=((pit?4.96f:5.03f)+u*1.1f-(pit?.55f:.76f)*tvFocusPhase)*size;
         }
         // Frame in world metres so close-ups keep the same composition at every focal length.
         float rangeToCar=Math.Max(1,eye.DistanceTo(target));
@@ -110,14 +122,23 @@ public partial class Studio
         var aim=target+World(tvHeading*leadRoom,frame*.035f);
         camera.SetPerspective(Math.Clamp(fov,2.1f,80),.24f,4500);
         camera.LookAtFromPosition(eye,aim);
+
+        // Small deliberate corrections in the operator's own time. Use a
+        // fraction of the frame so a long lens never amplifies the motion.
+        float gain=Math.Min(.00135f,.0033f*frame/rangeToCar)*(pit?.58f:tvShot==TvShot.Tracking?.77f:1);
+        float clock=tvOperatorTime, phase=(tvSequence%13)*1.71f;
+        float pan=.72f*MathF.Sin(1.86f*clock+phase)+.28f*MathF.Sin(4.72f*clock-phase);
+        float tilt=.56f*MathF.Sin(2.34f*clock-phase)+.19f*MathF.Sin(5.41f*clock+phase);
+        camera.RotateObjectLocal(Vector3.Up,gain*pan);
+        camera.RotateObjectLocal(Vector3.Right,gain*tilt);
     }
 
     void SelectTvShot(float distance,float toBridge,bool nearBridge,bool pit)
     {
         sound.BroadcastCut();
-        tvAge=0;
+        tvAge=tvOperatorTime=0;
         tvHeading=race.Forward;
-        if (pit) { tvShot=TvShot.Pit; return; }
+        if (pit) { tvShot=TvShot.Pit; tvDuration=3.7f; return; }
         tvSide=tvSequence%2==0?1:-1;
         tvShot=(tvSequence++%5) switch
         {
@@ -134,6 +155,11 @@ public partial class Studio
             // Pick the side with room for a three-quarter view on corner exits.
             float lateral=V.Dot(race.Position+tvHeading*7-OnLap(distance+7),SurfaceMap.Right(tvHeading));
             if (Math.Abs(lateral)>1.5f) tvSide=-Math.Sign(lateral);
+        }
+        else
+        {
+            tvEntrySpeed=Math.Max(5,race.Speed);
+            tvTightenTime=Math.Clamp(.6f*tvPass/tvEntrySpeed,.7f,1.6f);
         }
         tvDuration=tvShot==TvShot.Tracking ? 2.45f : 6.5f;
         tvDuration*=Math.Max(1,multiplier*.6f);

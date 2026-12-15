@@ -33,6 +33,12 @@ Wheel indices run from 0 to 3 in front-left, front-right, rear-left, rear-right 
 
 Driving samples include TV pan, pitch ratio, distance gain, reverb level and brake noise. The direct feed has centred pan, unit pitch and gain, and zero wet signal. Driving context includes lateral and longitudinal G and the peak combined driving load since the last reset. Right and forward are positive. The instantaneous barrier correction is excluded. Audio gains describe the game's requests to the mixer. The tyre probe measures the isolated tyre bus after its limiter. Neither measures speaker output.
 
+## Opening film
+
+Real-time playback records the soundtrack start, each cut with its intended and actual timestamp, and the menu reveal. The opening gets a fresh frame sample when the music starts. During playback every frame of 150 ms or longer gets a stall entry. Preloading before the music can generate a separate startup entry.
+
+Use `node tools/check-opening.mjs <path-to-run.jsonl>` after a full real-time launch with the intro left running. It compares all ten cuts and the reveal with the score. The fixed-clock movie capture and skipped intros omit timing events. The [release checklist](docs/Release.md) includes an isolated playback command.
+
 ## Verification
 
 Run the following from the checkout on macOS. The [build guide](README.md#run-from-source) includes Windows commands. Substitute the isolated path printed after `TRACKLAB_RUN_LOG=` to inspect a test. Running the reviewer without a filename reads the most recent normal launch.

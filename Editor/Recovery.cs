@@ -96,8 +96,18 @@ public partial class Studio
     }
     void Shot(Vector3 eye,Vector3 target,float fov)
     {
+        // A small push through the middle of each shot. The pass and the
+        // overhead opening views have their own lens movement.
+        if(inRecovery)
+        {
+            float tighten=Mathf.SmoothStep(.68f,1.3f,RecoveryAperture());
+            fov*=1.02f-.067f*tighten;
+        }
         camera.SetPerspective(fov,.17f,4100);
         camera.LookAtFromPosition(eye,target);
+        float clock=home?opening:reel;
+        camera.RotateObjectLocal(Vector3.Up,.00072f*MathF.Sin(clock*3.1f));
+        camera.RotateObjectLocal(Vector3.Right,.00054f*MathF.Sin(clock*4.3f));
     }
     static float ProgressAt(float t,float from,float to)=>Math.Clamp((t-from)/(to-from),0,1);
     void SetupRig()

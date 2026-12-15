@@ -1,5 +1,6 @@
 using Godot;
 using System;
+using System.Collections.Generic;
 using V = System.Numerics.Vector2;
 
 namespace TrackLab;
@@ -22,6 +23,8 @@ public partial class Trackside
     private readonly ShaderMaterial _signPaint = new();
     private readonly MultiMesh[] _panels = new MultiMesh[4];
     private MultiMesh _bridge = null!, _marshals = null!;
+    private Transform3D _bridgeFrame;
+    private readonly List<Transform3D> _postFrames = new();
     private int _redCount = -1, _flagMode = -1;
     private bool _go;
 
@@ -64,13 +67,13 @@ public partial class Trackside
         if (bridge)
         {
             var s = TrackEquipment.Gantry(layout);
-            _bridge.SetInstanceTransform(0,new Transform3D(SignBasis(s.Tangent),
-                Point(s.Position,s.Height-s.Grade*.9f)));
+            _bridgeFrame=new Transform3D(SignBasis(s.Tangent),Point(s.Position,s.Height-s.Grade*.9f));
+            _bridge.SetInstanceTransform(0,_bridgeFrame);
         }
         // The bridge always carries two flag displays. Repeat them on the
         // braking approach, 43 m beyond the last distance board.
         Reserve(_marshals, Boards.Length);
-        int stations = 0;
+        _postFrames.Clear();
         if (layout.Pit.Length>1)
         {
             foreach (var b in Boards)
@@ -80,12 +83,69 @@ public partial class Trackside
                 V p = b.Position + b.Forward*43 + right*.88f;
                 if (!clear.Fits(p,b.Forward,1,2.1f)) continue;
                 var heading = V.Normalize(b.Forward+right*.13f);
-                _marshals.SetInstanceTransform(stations++,new Transform3D(SignBasis(heading),
-                    Point(p,terrain.HeightAt(p)-.48f)));
+                var frame = new Transform3D(SignBasis(heading),Point(p,terrain.HeightAt(p)-.48f));
+                _marshals.SetInstanceTransform(_postFrames.Count,frame);
+                _postFrames.Add(frame);
             }
         }
-        _marshals.VisibleInstanceCount = stations;
+        _marshals.VisibleInstanceCount = _postFrames.Count;
         ResetEquipment();
+    }
+
+    /// <summary>Active LED glass in world space. Local +Z faces the approaching driver.</summary>
+    public void CollectLensLights(Action<Vector3,Vector3,Color,float,float> emit)
+    {
+        bool panelsLit=_flagMode is >=1 and <=10;
+        if (_bridge==null || (!_go && _redCount<=0 && !panelsLit) || !IsVisibleInTree()) return;
+        var world=GlobalTransform;
+        if (_bridge.VisibleInstanceCount>0)
+        {
+            var bridge=world*_bridgeFrame;
+            var facing=bridge.Basis.Z.Normalized();
+            var tint=_go ? new Color(.10f,1,.33f) : new Color(1,.067f,.023f);
+            int count=_go ? 5 : _redCount;
+            for (int i=0;i<count;i++)
+                emit(bridge*StartGlass(i,_go),facing,tint,.50f,LensSize*.49f);
+            if (panelsLit)
+            {
+                Panel(bridge,-1);
+                Panel(bridge,1);
+            }
+        }
+        if (panelsLit)
+            foreach (var post in _postFrames) Panel(world*post,0);
+
+        void Panel(Transform3D frame,int side)
+        {
+            var face=FlagGlass(side);
+            var size=FlagSize(side);
+            var normal=frame.Basis.Z.Normalized();
+            // Sample illuminated regions of the shader pattern. The black
+            // warning's thin border alone doesn't light up the whole panel.
+            void Light(float u,float v,Color tint,float intensity,float radius)
+            {
+                var centre=face+new Vector3((u-.5f)*size.X,(v-.5f)*size.Y,0);
+                emit(frame*centre,normal,tint,intensity,radius);
+            }
+            float r=size.Y*.5f;
+            var yellow=new Color(1,.81f,.01f);
+            switch (_flagMode)
+            {
+                case 1: Light(.5f,.5f,new(.04f,1,.34f),.36f,r); break;
+                case 2: Light(.5f,.5f,yellow,.40f,r); break;
+                case 3:
+                    Light(.225f,.5f,yellow,.25f,size.X*.22f);
+                    Light(.775f,.5f,yellow,.25f,size.X*.22f);
+                    break;
+                case 4: Light(.5f,.5f,new(1,.045f,.012f),.42f,r); break;
+                case 5: Light(.5f,.5f,new(.045f,.54f,1),.36f,r); break;
+                case 6: Light(3.5f/6,.625f,Colors.White,.18f,size.Y/8); break;
+                case 7: Light(4.5f/7,.5f,new(1,.80f,.02f),.26f,size.X/14); break;
+                case 8: Light(.5f,.5f,Colors.White,.36f,r); break;
+                case 9: Light(.34f,.66f,Colors.White,.22f,size.Y*.23f); break;
+                case 10: Light(.5f,.5f,new(1,.32f,.014f),.28f,size.Y*.32f); break;
+            }
+        }
     }
 
     public void ResetEquipment()

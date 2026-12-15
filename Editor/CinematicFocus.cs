@@ -1,0 +1,134 @@
+using Godot;
+using System;
+
+namespace TrackLab;
+
+public partial class Studio
+{
+    // Approach, hold and release are timed to each camera move. Keep a little
+    // separation at the widest point and use real shot time when replaying.
+    static float FocusBeat(float t,float start=.38f,float release=.62f) =>
+        Mathf.SmoothStep(0,start,t)*(1-Mathf.SmoothStep(release,1,t));
+
+    float FilmAperture(FilmShot cue)
+    {
+        float end=filmIndex+1<OpeningShots.Length?OpeningShots[filmIndex+1].At:Reveal;
+        float t=(opening-cue.At)/(end-cue.At);
+        return cue.Camera switch
+        {
+            FilmCamera.Livery=>.87f+.53f*FocusBeat(t,.45f,.77f),
+            FilmCamera.LowFront=>.88f+.40f*FocusBeat(t),
+            FilmCamera.FlyBy=>1.01f+.37f*FocusBeat(t,.26f,.57f),
+            FilmCamera.Chase=>.73f+.38f*FocusBeat(t),
+            FilmCamera.Overhead=>.57f+.38f*FocusBeat(t,.56f,.71f),
+            FilmCamera.Approach=>.62f+.79f*FocusBeat(t,.65f,.84f),
+            FilmCamera.TracksidePass=>.82f+.56f*FocusBeat(t,.48f,.64f),
+            FilmCamera.Contact=>.78f+.59f*FocusBeat(t,.45f,.59f),
+            FilmCamera.TitleBoom=>.93f-.38f*Mathf.SmoothStep(0,.86f,t),
+            _=>.89f+.39f*FocusBeat(t)
+        };
+    }
+
+    float RecoveryAperture()
+    {
+        if(reel<TruckCut) return .79f+.51f*FocusBeat(reel/TruckCut,.55f,.73f);
+        if(reel<LiftCut) return .71f+.43f*FocusBeat(ProgressAt(reel,TruckCut,LiftCut));
+        if(reel<DriveCut) return .68f+.42f*FocusBeat(ProgressAt(reel,LiftCut,DriveCut),.53f,.72f);
+        if(reel<PitCut) return .86f+.30f*FocusBeat(ProgressAt(reel,DriveCut,PitCut));
+        return .69f+.30f*FocusBeat(ProgressAt(reel,PitCut,GarageCut));
+    }
+
+    bool TryCinematicFocus(out float metres,out float band,out float aperture)
+    {
+        metres=band=0;
+        aperture=1;
+        if(showingLineup || dialog!=Dialog.None || deskOpen || mixOpen ||
+           camera.Projection!=Camera3D.ProjectionType.Perspective) return false;
+
+        RaceCar? hero;
+        var type=carClass;
+        if(home)
+        {
+            if(film==null)
+            {
+                hero=displayCar;
+                aperture=1.05f+.17f*MathF.Sin(orbitTime*.46f);
+            }
+            else
+            {
+                if(warmupFrames>0 || (uint)filmIndex>=(uint)filmCars.Length) return false;
+                var cue=OpeningShots[filmIndex];
+                if(cue.Camera==FilmCamera.Blueprint) return false;
+                int i=cue.Camera==FilmCamera.Livery ? PaintBeat(opening-cue.At) : 0;
+                hero=filmCars[filmIndex][i];
+                type=cue.Cars[i].Class;
+                aperture=FilmAperture(cue);
+            }
+        }
+        else
+        {
+            if(view!=View.Race || racePaused || backInPit) return false;
+            if(inRecovery)
+            {
+                hero=reel<TruckCut ? doubleCar : model;
+                aperture=RecoveryAperture();
+            }
+            else
+            {
+                if(angle!=Chase.Director || tvShot==TvShot.None) return false;
+                hero=model;
+                float maximum=tvShot switch
+                {
+                    TvShot.LongLens=>1.35f,
+                    TvShot.Kerb=>1.23f,
+                    TvShot.Terrace=>.88f,
+                    TvShot.Pit=>.98f,
+                    _=>1.1f
+                };
+                aperture=maximum*(.60f+.40f*tvFocusPhase);
+            }
+        }
+        if(hero==null || !hero.IsVisibleInTree()) return false;
+
+        // Project the whole oriented car onto the optical axis. This tracks the
+        // actual exposure on each cut, even with an off-centre or tilted camera.
+        var lens=camera.GetCameraTransform();
+        var axis=-lens.Basis.Z;
+        (float depth,float radius) Span(Transform3D pose,Vector3 centre,Vector3 half)
+        {
+            var local=pose.Basis.Transposed()*axis;
+            return (axis.Dot(pose.Origin-lens.Origin)+local.Dot(centre),local.Abs().Dot(half));
+        }
+        var size=type switch
+        {
+            CarClass.Truck=>new Vector3(1.2f,1.45f,3.16f),
+            CarClass.GT=>new Vector3(.98f,.7f,2.45f),
+            _=>new Vector3(1,.6f,2.63f)
+        };
+        (metres,band)=Span(hero.GlobalTransform,Vector3.Up*size.Y,size);
+        if(!home && inRecovery && reel>=TruckCut && rig!=null)
+        {
+            var cab=Span(rig.GlobalTransform,new(0,1.75f,-4.35f),new(1.34f,1.75f,1.2f));
+            if(reel<LiftCut)
+            {
+                // Hold the arriving cab until the camera cuts to the crane.
+                // Gradually include more of the bed as the driver stops.
+                float bed=1.6f*Mathf.SmoothStep(.2f,.96f,ProgressAt(reel,TruckCut,LiftCut));
+                metres=cab.depth+bed;
+                band=cab.radius+bed;
+            }
+            else if(reel>=PitCut)
+            {
+                // The pit camera frames the loaded truck. Extend the cargo's
+                // sharp interval towards the cab without including the whole rig.
+                float extra=Math.Clamp(Math.Abs(cab.depth-metres)-band,0,2.6f)*.5f;
+                metres+=MathF.CopySign(extra,cab.depth-metres);
+                band+=extra;
+            }
+        }
+        // A smaller aperture leaves more of the track in focus. Follow the
+        // actual chassis depth without time lag, including on a camera cut.
+        band+=.12f+Math.Clamp(1.2f-aperture,0,.7f)*Math.Min(3,metres*.14f);
+        return float.IsFinite(metres) && metres>camera.Near && metres<camera.Far && float.IsFinite(band);
+    }
+}

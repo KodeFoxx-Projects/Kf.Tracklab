@@ -42,7 +42,7 @@ public partial class RaceCar
     }
 
     /// <summary>Wheel indices are front left, front right, rear left, rear right. Speed is m/s.</summary>
-    public void DamageWheel(int index,bool detached,float speed)
+    public void DamageWheel(int index,bool detached,float speed,Vector3 wallNormal=default)
     {
         if((uint)index>=_wheels.Count || !float.IsFinite(speed)) return;
         var state=_wheelStates[index];
@@ -71,6 +71,10 @@ public partial class RaceCar
             float gain=index<2?1:.73f;
             state.Velocity=frame.Basis*new Vector3(side*(2.1f+.119f*impact),
                 (1.69f+.084f*impact)*gain,-(1.7f+.54f*impact)*gain);
+            // A staged barrier strike can supply the wall plane explicitly.
+            // Send the separating wheel back towards the gravel.
+            if(wallNormal.IsNormalized())
+                state.Velocity-=wallNormal*(1.38f*Math.Max(0,state.Velocity.Dot(wallNormal)));
             state.Yaw=MathF.Atan2(frame.Basis.Z.X,frame.Basis.Z.Z);
             state.RollSpeed=-impact/_radius;
             if(!state.Torn) state.Phase=_spin;
@@ -244,6 +248,7 @@ public partial class RaceCar
             wheel.Show();
         }
         _chassis.Mesh=_originalBody;
+        foreach(var (lens,_) in _lamps) lens.Restore();
         CrushAmount=0;
         TornTyreCount=DetachedWheelCount=0;
         SetStance();
