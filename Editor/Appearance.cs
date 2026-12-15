@@ -24,6 +24,11 @@ public partial class Studio
         var cfg = new ConfigFile();
         cfg.Load(configPath);
         ApplyPalette(Math.Clamp(cfg.GetValue("app","palette",0).AsInt32(),0,Palettes.Length-1));
+        quality=Math.Clamp(cfg.GetValue("graphics","quality",1).AsInt32(),0,2);
+        useFocus=cfg.GetValue("graphics","focus",true).AsBool();
+        useFlares=cfg.GetValue("graphics","flares",true).AsBool();
+        useShadows=cfg.GetValue("graphics","shadows",true).AsBool();
+        fullScreenPreference=cfg.GetValue("app","fullscreen",false).AsBool();
         ReadMix(cfg);
         femaleEngineer=cfg.GetValue("app","female_engineer",true).AsBool();
         teamVoice=cfg.GetValue("app","team_voice",true).AsBool();
@@ -40,6 +45,11 @@ public partial class Studio
         config.SetValue("app","female_driver",femaleDriver);
         config.SetValue("app","broadcast",broadcast);
         config.SetValue("app","class",(int)carClass);
+        config.SetValue("app","fullscreen",fullScreenPreference);
+        config.SetValue("graphics","quality",quality);
+        config.SetValue("graphics","focus",useFocus);
+        config.SetValue("graphics","flares",useFlares);
+        config.SetValue("graphics","shadows",useShadows);
         WriteMix(config);
         config.SetValue("app","female_engineer",femaleEngineer);
         config.SetValue("app","team_voice",teamVoice);

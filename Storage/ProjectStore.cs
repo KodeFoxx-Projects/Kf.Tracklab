@@ -8,12 +8,14 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
+using System.Text.RegularExpressions;
 
 namespace TrackLab;
 
 /// <summary>Portable, versioned circuit files and a separate working copy.</summary>
 public sealed class ProjectStore(string directory, RunLog? runs = null)
 {
+    public const int EditorNameLimit = 62;
     private const int Version = 1;
     private const int MaxFileBytes = 1024 * 1024;
     private const int MaxLogBytes = 256 * 1024;
@@ -58,6 +60,55 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
 
     public Circuit? Load(string name) => ValidName(name) ? Read(Path.Combine(Circuits, FileName(name))) : null;
 
+    // The editor reserves the built-in names and its current working title.
+    // Check filenames too, so unreadable projects and backups are protected.
+    private bool CopyNameTaken(string name, string source, string[] reserved)
+    {
+        string key = FileName(name);
+        string path = Path.Combine(Circuits, key);
+        return key == FileName(source) || reserved.Any(other => FileName(other) == key) ||
+            File.Exists(path) || File.Exists(path + ".bak");
+    }
+
+    public string SuggestCopyName(string source, params string[] reserved)
+    {
+        string stem = Regex.Replace(source.Trim().Normalize(), @" copy(?: [0-9]+)?$", "",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        if (stem.Length == 0) stem = "Untitled";
+        for (int i = 1; ; i++)
+        {
+            string suffix = i == 1 ? " copy" : $" copy {i}";
+            int length = Math.Min(stem.Length, EditorNameLimit - suffix.Length);
+            if (char.IsHighSurrogate(stem[length - 1])) length--;
+            string candidate = stem[..length].TrimEnd() + suffix;
+            if (!CopyNameTaken(candidate, source, reserved)) return candidate;
+        }
+    }
+
+    /// <summary>Save an independent design. A name conflict returns null, never a replacement.</summary>
+    public Circuit? SaveCopy(Circuit source, string name, params string[] reserved)
+    {
+        try
+        {
+            name = name.Trim().Normalize();
+            if (!ValidName(name)) throw new InvalidDataException("Enter a name of 1–128 characters.");
+            if (CopyNameTaken(name, source.Name, reserved)) return null;
+            var copy = source.Copy();
+            copy.Name = name;
+            string path = Path.Combine(Circuits, FileName(name));
+            // A second instance can claim the suggestion after the dialog opens.
+            try { Write(path, copy, replace: false); }
+            catch (IOException) when (File.Exists(path)) { return null; }
+            Log($"Copied {source.Name} to {copy.Name}", "design");
+            return copy;
+        }
+        catch (Exception ex) when (IsFileError(ex))
+        {
+            Log($"Copy failed: {ex.Message}", "error");
+            throw new IOException(ex.Message, ex);
+        }
+    }
+
     /// <summary>Throws IOException on failure so the editor can keep the document dirty.</summary>
     public void Save(Circuit c)
     {
@@ -84,22 +135,30 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key))) + ".json";
     }
 
-    private static void Write(string path, Circuit c, bool session = false)
+    private static void Write(string path, Circuit c, bool session = false, bool replace = true)
     {
         Validate(c, session);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        // CreateNew makes an exclusive claim on a copy's final name. A check
+        // followed by File.Move is not race-free on every target filesystem.
+        string output = replace ? path + "." + Guid.NewGuid().ToString("N") + ".tmp" : path;
+        var stream = new FileStream(output, FileMode.CreateNew, FileAccess.Write, FileShare.None);
         try
         {
-            using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            using (stream)
             {
                 JsonSerializer.Serialize(stream, new Project(Version, c), Json);
                 stream.Flush(flushToDisk: true);
             }
-            if (File.Exists(path)) File.Replace(temp, path, path + ".bak");
-            else File.Move(temp, path);
+            if (!replace) return;
+            if (File.Exists(path)) File.Replace(output, path, path + ".bak");
+            else File.Move(output, path);
         }
-        finally { File.Delete(temp); }
+        catch
+        {
+            File.Delete(output);
+            throw;
+        }
     }
 
     private Circuit? Read(string path, bool session = false)

@@ -41,9 +41,9 @@ public partial class Studio
     }
     public override void _GuiInput(InputEvent e)
     {
-        if(closing) return;
-        if (MixInput(e)) return;
-        if (deskOpen && DeskInput(e)) return;
+        if(closing || benchmarking) return;
+        if (!confirmExit && MixInput(e)) return;
+        if (!confirmExit && deskOpen && DeskInput(e)) return;
         if (e is InputEventMouseMotion m)
         {
             if (view==View.Race && pointer.DistanceSquaredTo(m.Position)>.1f) controlsTime=3.6f;
@@ -71,7 +71,7 @@ public partial class Studio
             return;
         }
         if (drag != Drag.None) return;
-        if (view==View.Race && !racePaused && controlsTime<=0 && !deskOpen && !inRecovery)
+        if (!confirmExit && view==View.Race && !racePaused && controlsTime<=0 && !deskOpen && !inRecovery)
         {
             controlsTime=3.6f;
             return;
@@ -81,7 +81,7 @@ public partial class Studio
             if (click.ButtonIndex == MouseButton.Left) Activate(target);
             return;
         }
-        if (home || view==View.Race || dialog != Dialog.None || !Canvas.HasPoint(pointer) || view == View.Lap) return;
+        if (confirmExit || home || view==View.Race || dialog != Dialog.None || !Canvas.HasPoint(pointer) || view == View.Lap) return;
         switch (click.ButtonIndex)
         {
             case MouseButton.WheelUp:
@@ -240,6 +240,32 @@ public partial class Studio
     public override void _Input(InputEvent e)
     {
         if (closing || e is not InputEventKey k || !k.Pressed || k.Echo) return;
+        if (benchmarking)
+        {
+            if(k.Keycode==Key.Escape) CancelBenchmark();
+            GetViewport().SetInputAsHandled(); return;
+        }
+        if (!confirmExit && confirmCrash)
+        {
+            if(k.Keycode==Key.Escape) CancelCrash();
+            GetViewport().SetInputAsHandled(); return;
+        }
+        if (DisplayKey(k))
+        {
+            ToggleFullScreen();
+            GetViewport().SetInputAsHandled(); return;
+        }
+        if (confirmExit)
+        {
+            if(k.Keycode==Key.Escape) CancelExit();
+            if(k.Keycode is Key.Enter or Key.KpEnter) BeginShutdown();
+            GetViewport().SetInputAsHandled(); return;
+        }
+        if(dialog==Dialog.Graphics || k.Keycode==Key.F10 && !mixOpen && !deskOpen)
+        {
+            if(k.Keycode is Key.Escape or Key.F10) GraphicsOptions();
+            GetViewport().SetInputAsHandled(); return;
+        }
         if (MixKey(k)) { GetViewport().SetInputAsHandled(); return; }
         if(k.Keycode is Key.F7 or Key.F9 || (deskOpen && k.Keycode==Key.Escape))
         {
@@ -269,7 +295,7 @@ public partial class Studio
         if (k.Keycode == Key.Escape)
         {
             if (dialog==Dialog.Setup && mixing) { FinishDrag(); mixing=false; QueueRedraw(); }
-            else if (dialog != Dialog.None) Open(Dialog.None);
+            else if (dialog != Dialog.None) CancelDialog();
             else if (drag != Drag.None) FinishDrag(true);
             else if (view == View.Lap) SetView(beforeLap);
             else if (view == View.Orbit) SetView(View.Plan);
@@ -285,6 +311,7 @@ public partial class Studio
                 case Key.Z: Undo(k.ShiftPressed); break;
                 case Key.Y: Undo(true); break;
                 case Key.S: Open(Dialog.Save); break;
+                case Key.D: CopyTrack(track); break;
                 case Key.O: Open(Dialog.Library); break;
                 case Key.N: Switch(new Circuit()); break;
                 default: return;

@@ -119,7 +119,15 @@ public partial class Studio
                 rgb *= 1. + raster * (.031 + .015 * edge + .004 * sweep);
                 rgb += line_noise * (.008 + edge * .013) + tracking * (.019 + .068 * line_noise);
                 falloff = .17;
-                grain = .038 + .095 * tracking;
+                // Short washes of tape noise drift through one part of the
+                // picture. Keep the centre readable and never flash the luma.
+                float cycle = TIME / 6.7;
+                float seed = noise_at(vec2(floor(cycle),17.));
+                float age = fract(cycle) - .46 - seed*.43;
+                float wash = 1. - smoothstep(.015,.065,abs(age));
+                float stripe = 1. - smoothstep(.012,.115,abs(uv.y-(.56+.73*seed+age*2.7)));
+                grain = .047 + .128 * tracking + wash * (.026 + stripe*.122) * (.60+.40*edge);
+                rgb += line_noise * stripe * wash * .028;
             } else if (era == 2) {
                 // Rich midtones, blue-black tarmac and warm rolled-off highlights.
                 float signal = y + .32 * curve - .095 * mid + .025 * shadows - .072 * lights;

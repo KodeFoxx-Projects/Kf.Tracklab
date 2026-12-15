@@ -44,11 +44,19 @@ public partial class CircuitWorld : Node3D
         _air.FogSkyAffect = .045f;
     }
 
+    private bool _shadows=true;
+    public void Shadows(bool enabled)
+    {
+        _shadows=enabled;
+        if(_sun!=null) _sun.ShadowEnabled=_perspective && enabled;
+    }
+
     private void Sunlight(bool perspective)
     {
         if (_sun == null || _perspective == perspective) return;
         _perspective = perspective;
-        _sun.ShadowEnabled = _air.FogEnabled = perspective;
+        _sun.ShadowEnabled = perspective && _shadows;
+        _air.FogEnabled = perspective;
         _sun.LightEnergy = perspective ? 1.62f : 1.15f;
         _sun.LightColor = new Color(perspective ? "ffdead" : "fff5df");
         // The visible disk and woodland shafts share this direction.

@@ -37,7 +37,7 @@ static class DriverChecks
                 throw new Exception($"{car} pace memory did not persist.");
             // Compare at equal fuel, tyre age and lap number to isolate the stored learning.
             float learned = FlyingLap(restored);
-            if (learned >= timed) throw new Exception($"{car} stored learning did not improve pace.");
+            if (learned >= timed) throw new Exception($"{car} stored learning did not improve pace ({timed:F2}s to {learned:F2}s).");
             Console.WriteLine($"{car} cold profile {timed:F2}s, returning profile {learned:F2}s, same run plan.");
         }
 

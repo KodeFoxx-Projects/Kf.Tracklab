@@ -1,0 +1,67 @@
+using Godot;
+using System;
+using System.Threading.Tasks;
+
+namespace TrackLab;
+
+public partial class Studio
+{
+    // Isolated --smoke --grid-probe. Every combination gets a real in-world
+    // model, an out lap, a timed lap, a TV pass and a rendered camera check.
+    async Task VerifyGrid(Func<string,Task> capture)
+    {
+        int runs=0;
+        for(int i=0;i<examples.Length;i++)
+        {
+            Switch(examples[i].Copy());
+            foreach(var kind in Enum.GetValues<CarClass>())
+            {
+                int variant=(i+(int)kind)%3;
+                garage.SelectVariant((int)kind,variant);
+                garage.SelectPattern((int)kind,(i+2*(int)kind)%6);
+                femaleDriver=(runs&1)==0; femaleEngineer=(runs&2)==0;
+                SetQuality((i/2+(int)kind)%3);
+                PrepareRace(); ShowCar(kind); StartSession();
+                SetBroadcast((i+(int)kind)%4);
+                GiveOrder(PaceOrder.Qualifying);
+                CameraMode(Chase.Director);
+                for(int j=0;j<120*690 && race.BestLap<=0 && !race.NeedsRecovery;j++)
+                {
+                    race.Step(StepTime,0,0,0);
+                    if(race.SplitCount!=recordedGates) RecordSplit();
+                }
+                if(race.BestLap<=0 || race.Lap!=2 || race.Learned<.5f || race.Damage>0)
+                    throw new InvalidOperationException($"Failed qualifying test at {track.Name} in {kind} · {race.Phase} {race.Lap}");
+                SyncCapture();
+                // Offset the grab across the edit to sample both stationary
+                // passes and moving shots as well as different cars.
+                int samples=75+87*(runs%9);
+                for(int j=0;j<samples;j++)
+                {
+                    TickSession(1d/30);
+                    if(!camera.GlobalTransform.IsFinite() || camera.IsPositionBehind(model.Position))
+                        throw new InvalidOperationException($"Lost {CurrentModel} at {track.Name} · {tvShot}");
+                }
+                await capture($"Grid-{i}-{kind}");
+                GD.Print($"Grid {++runs} · {track.Name} · {kind} · {CurrentModel} · {QualityNames[quality]} · {tvShot} · {TimeLabel(race.BestLap)} · confidence {race.Learned:P0}");
+                if(!camera.IsPositionInFrustum(model.Position))
+                    throw new InvalidOperationException($"Camera missed {CurrentModel} at {track.Name} · {tvShot}");
+                if(i==1 || i==5)
+                {
+                    PauseRace(true); AskCrash(); ConfirmCrash();
+                    for(int step=0;step<110 && !inRecovery;step++) TickSession(.1);
+                    if(!inRecovery) throw new InvalidOperationException("No crash replay on "+track.Name);
+                    while(reel<6.12f) TickSession(.05);
+                    if(rig==null || rig.Fleet!=recoveryFleet || !camera.GlobalTransform.IsFinite())
+                        throw new InvalidOperationException("Bad recovery at "+track.Name);
+                    await capture($"Lift-{i}-{kind}");
+                    GD.Print($"Lift {kind} · {track.Name} · shot {recoveryShot} · fleet {recoveryFleet}");
+                    RecoveryInput(Key.Space);
+                }
+                EndSession();
+                await ToSignal(GetTree(),SceneTree.SignalName.ProcessFrame);
+            }
+        }
+        GD.Print($"Grid probe passed · {runs} stints");
+    }
+}

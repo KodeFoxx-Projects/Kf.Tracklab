@@ -13,7 +13,19 @@ public partial class Studio
     {
         if (layout == null) return;
         targets.Clear();
+        if(confirmExit) { DrawExitPrompt(); return; }
         if(showingLineup) return;
+        if(benchmarking) { DrawBenchmark(); return; }
+        if(dialog==Dialog.Graphics)
+        {
+            Box(new Rect2(Vector2.Zero,Size),new Color("080b11b5"));
+            Register(new Rect2(Vector2.Zero,Size),GraphicsOptions);
+            drawingDialog=true;
+            GraphicsPanel();
+            drawingDialog=false;
+            MouseDefaultCursorShape=Hit(pointer)?.Click!=null?CursorShape.PointingHand:CursorShape.Arrow;
+            return;
+        }
         if(view==View.Race) { RaceHud(); DrawDesk(); if (toastTime>0) Banner(toast,Text); DrawMix(); return; }
         if (home) DrawWelcome();
         else
@@ -146,6 +158,7 @@ public partial class Studio
             Tip("Scroll","Zoom");
             if (Plan && mode!=Mode.Edit) Tip("Esc","Select tool");
         }
+        IconButton(new(Size.X-454,y+3,34,32),DisplayIcon,ToggleFullScreen,DisplayHint);
         IconButton(new(Size.X-414,y+3,34,32),"sound",ToggleMix,"Mix desk  ·  F6");
         Button(new(Size.X-374,y+3,104,32),"Log   F9",()=>Desk(0),"log",bare:true);
         Button(new(Size.X-266,y+3,101,32),"Theme",()=>Open(Dialog.Themes),"palette",bare:true);

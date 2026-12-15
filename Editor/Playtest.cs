@@ -13,7 +13,7 @@ public partial class Studio
     ulong previousFrame, windowStart, longestFrame, lastStall, nextDriverCheck;
     int windowFrames, slowFrames, markerCount;
     int recordedGates;
-    bool tyresHot;
+    bool tyresHot, correcting;
     int previousContact;
     readonly ulong[] nextContactLog = new ulong[4];
     string lastPhase = "";
@@ -28,7 +28,8 @@ public partial class Studio
         diagnostics = new EngineDiagnostics(playtest.Write);
     }
 
-    string DrivingContext() => Invariant($"driver={(race.AutoDrive ? "AI" : "manual")} phase={race.Phase} lap={race.Lap} S{race.Sector} m={race.Progress:F0} km/h={race.Speed*3.6f:F0} gear={race.Gear} surface={race.Surface} tyreC={race.TyreTemp:F0} wear={race.Wear*100:F1}% fuel={race.Fuel*100:F0}% camera={angle} filter={BroadcastNames[broadcast]} speed={multiplier}x paused={racePaused} planKmh={race.TargetSpeed*3.6f:F0} paceAdjust={race.LearnedPace*100:F1}% brake={race.Brake:F2} slip={race.Slip:F2} latG={race.LateralG:F2} longG={race.LongitudinalG:F2} peakG={race.PeakG:F2} tvPan={sound.BroadcastPan:F2} tvPitch={sound.BroadcastPitch:F2} tvGain={sound.BroadcastGain:F2} tvWet={sound.BroadcastWet:F2} tvBrake={sound.BroadcastBrake:F2} flag={race.Flag} damage={race.Damage} misses={race.DriverMistakes}");
+    string DrivingContext() => Invariant($"driver={(race.AutoDrive ? "AI" : "manual")} phase={race.Phase} lap={race.Lap} S{race.Sector} m={race.Progress:F0} km/h={race.Speed*3.6f:F0} gear={race.Gear} surface={race.Surface} tyreC={race.TyreTemp:F0} wear={race.Wear*100:F1}% fuel={race.Fuel*100:F0}% camera={angle} filter={BroadcastNames[broadcast]} speed={multiplier}x paused={racePaused} planKmh={race.TargetSpeed*3.6f:F0} paceAdjust={race.LearnedPace*100:F1}% brake={race.Brake:F2} slip={race.Slip:F2} latG={race.LateralG:F2} longG={race.LongitudinalG:F2} peakG={race.PeakG:F2} tvPan={sound.BroadcastPan:F2} tvPitch={sound.BroadcastPitch:F2} tvGain={sound.BroadcastGain:F2} tvWet={sound.BroadcastWet:F2} tvBrake={sound.BroadcastBrake:F2} flag={race.Flag} damage={race.Damage} misses={race.DriverMistakes} confidence={race.Learned*100:F1}% order={race.Order} warming={race.WarmingTyres}") +
+        (angle==Chase.Director ? Invariant($" shot={tvShot} shotAge={tvAge:F1}") : "");
 
     string RunContext() => view == View.Race ? DrivingContext() :
         $"{(home ? (opening < Reveal ? "intro" : "menu") : view.ToString())} · {dialog} · {track.Name} · points={track.Points.Count} · tool={mode} · selected={selected+1}";
@@ -86,7 +87,7 @@ public partial class Studio
     void LogStint()
     {
         previousContact=recordedGates=0;
-        tyresHot=false;
+        tyresHot=correcting=false;
         Array.Clear(nextContactLog);
         lastPhase = race.Phase;
         wasValid = race.LapValid;
@@ -107,10 +108,15 @@ public partial class Studio
 
     void ObserveTyres(TyreContact tyres)
     {
-        if (tyresHot ? race.TyreTemp<110 : race.TyreTemp>125)
+        if(correcting!=race.CorrectingLine)
         {
-            tyresHot=!tyresHot;
-            if(tyresHot && !race.PitRequested) Radio("Tyres are hot. Look after them.","heat",priority:0);
+            correcting=race.CorrectingLine;
+            playtest?.Write("coaching",(correcting?"Earlier braking":"Line settled")+" · "+DrivingContext());
+        }
+        if (tyresHot!=race.ManagingHeat)
+        {
+            tyresHot=race.ManagingHeat;
+            if(!race.PitRequested) TyreReport(tyresHot);
             playtest?.Write("heat",(tyresHot?"Hot tyres · ":"Tyres cooled · ")+DrivingContext());
         }
         // Capture brief wheel strikes between the 10-second samples. Debounce each
@@ -138,7 +144,7 @@ public partial class Studio
     {
         if (race.Lap > previous)
         {
-            string result = previous == 0 ? "out lap" : previous == 1 ? "warm-up" :
+            string result = previous == 0 ? "out lap" : previous == 1 && !race.LastCrossingFlying ? "warm-up" :
                 !race.LastCrossingTimed ? "untimed" :
                 $"valid · {TimeLabel(race.LastLap)} · splits {TimeLabel(race.LastSectors[0])} / {TimeLabel(race.LastSectors[1])} / {TimeLabel(race.LastSectors[2])}";
             store.Log($"Lap {previous} · {result} · best {TimeLabel(race.BestLap)} · coverage {race.Learned*100:F0}% · average pace adjustment {race.LearnedPace*100:+0.0;-0.0;0.0}%", "lap");
@@ -148,7 +154,7 @@ public partial class Studio
             lastPhase = race.Phase;
             playtest?.Write(lastPhase is "OUT LAP" or "IN LAP" or "SERVICE" ? "pit" : "event", DrivingContext());
         }
-        if (wasValid && !race.LapValid && race.Lap >= 2 && !race.PitRequested)
+        if (wasValid && !race.LapValid && race.FlyingLap && !race.PitRequested)
             playtest?.Write("event", "Lap invalidated · " + DrivingContext());
         wasValid = race.LapValid;
         ulong now = Time.GetTicksMsec();

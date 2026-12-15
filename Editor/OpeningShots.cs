@@ -2,7 +2,7 @@ namespace TrackLab;
 
 public partial class Studio
 {
-    enum FilmCamera { Blueprint, Livery, LowFront, FlyBy, Chase, Truck, Overhead, Approach, TracksidePass, Contact, TitleBoom }
+    enum FilmCamera { Blueprint, Livery, LowFront, FlyBy, Chase, Truck, Overhead, Braking, Approach, TracksidePass, Contact, TitleBoom }
 
     // Positive lane offsets move right, positive leads move ahead of the camera car.
     readonly record struct FilmCar(CarClass Class, int Variant, int Pattern, float Lane,
@@ -56,6 +56,10 @@ public partial class Studio
             new FilmCar(CarClass.Formula, 2, 1, 1.65f),
             new FilmCar(CarClass.Formula, 1, 2, -1.65f, -5, 2.4f),
             new FilmCar(CarClass.Formula, 0, 3, 1.25f, -16, 2.3f)),
+
+        // Match the midpoint of the aerial phrase with a wheel-level cut.
+        new(9.195f, 0, "Ardenne Park", 1, -56, 76, FilmCamera.Braking, "", "",
+            new FilmCar(CarClass.Formula, 0, 0, 1.8f)),
 
         new(10f, 0, "Ardenne Park", null, -219, 75, FilmCamera.Approach, "", "",
             new FilmCar(CarClass.Formula, 2, 1, 1.65f),

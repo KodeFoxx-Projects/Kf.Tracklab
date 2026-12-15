@@ -79,7 +79,7 @@ public partial class Studio
     void UpdateCamera()
     {
         if (Size.Y <= 0 || home) return;
-        if (view==View.Race) { FollowCar(0); return; }
+        if (view==View.Race) { if(!inRecovery) FollowCar(0); return; }
         if (view == View.Lap)
         {
             float d = layout.StartDistance + lapDistance;

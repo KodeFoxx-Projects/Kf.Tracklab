@@ -60,6 +60,7 @@ public partial class RaceCar
         {
             if(state.Torn) TornTyreCount--;
             state.Detached=true;
+            _discs[index].Hide();
             state.Resting=false;
             state.Age=0;
             DetachedWheelCount++;

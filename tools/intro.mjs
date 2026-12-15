@@ -459,6 +459,21 @@ function battle() {
     pass(tele-.06,tele+1.14,trackside+.14,8,7820,11750,68,38,.51,.091);
     pass(trackside-.13,closest,slide+.048,8,8100,12000,74,6,.94,.46);
 
+    // The wheel camera picks up pad friction and two downshift blips.
+    // Use independent noise so the pass and crash retain the same texture.
+    const saveSeed = seed;
+    const rotor = band(580,3750), padFriction = band(1200,6500);
+    let crank = 0;
+    voice(engines,at(2),tele-at(2),.24,t => {
+        const blip = (delay) => gate(t-delay,.17,.025,.14);
+        const load = blip(.095) + .89*blip(.45);
+        crank += (151-71*t+46*load)/hz;
+        const exhaust = tanh(1.7*sin(tau*crank)+.73*sin(2*tau*crank)+.34*sin(4*tau*crank));
+        const grit = rotor(noise())*(.17+.045*sin(tau*(31*t-6*t*t)))+.052*padFriction(noise());
+        return gate(t,tele-at(2),.052,.128)*(grit+(.053+.15*load)*exhaust);
+    });
+    seed = saveSeed;
+
     // Scrub rises in two uneven harmonics, then breaks off at contact.
     for (const p of [-.38,.47]) {
         const grit = band(610,4700);

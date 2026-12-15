@@ -15,7 +15,7 @@ public partial class Studio
             Dash(cx,h-77);
             Instruments(w,h-119);
             SignalHud();
-            if(!race.LapValid && race.Lap>=2 && !race.PitRequested)
+            if(!race.LapValid && race.FlyingLap && !race.PitRequested)
             {
                 Glass(cx-109,85,218,32);
                 Label("Lap invalid  ·  Track limits",cx,101,14,CoastColor,bold,.5f);
@@ -23,10 +23,11 @@ public partial class Studio
         }
         // Controls fade with inactivity. Relying on opacity instead of moving the
         // controls keeps the hit targets steady when a spectator moves the mouse.
-        if(!racePaused && controlsTime>0 && !race.NeedsRecovery) RaceControls();
+        if(!racePaused && controlsTime>0 && !race.NeedsRecovery && !race.StagingCrash) RaceControls();
         if (racePaused)
         {
             targets.Clear();
+            if(confirmCrash) { CrashPrompt(); return; }
             Box(new Rect2(Vector2.Zero,Size),new Color("080b11b5"));
             var b=new Rect2(Size/2-new Vector2(247,221),new(494,442));
             FloatBox(b,16); Box(b,Panel,16);
@@ -34,10 +35,14 @@ public partial class Studio
             Label("Arrows or WASD to drive     ·     Down or Space to brake",cx,b.Position.Y+80,14,Dim,medium,.5f);
             Label("Tab   Driver       C   Camera       V   Filter       H   HUD",cx,b.Position.Y+106,14,Dim,medium,.5f);
             Label("P   Box this lap       F   Speed       B   Line       M   Sound",cx,b.Position.Y+132,14,Dim,medium,.5f);
-            Label("F8   Mark a moment       Shift + F8   Show file",cx,b.Position.Y+416,13,Dim,medium,.5f);
+            Label("1–4   AI pace        F11   Full screen        F8   Mark",cx,b.Position.Y+416,13,Dim,medium,.5f);
             Button(new Rect2(cx-210,b.Position.Y+166,420,50),"Resume",()=>PauseRace(false),"play",true);
-            Button(new Rect2(cx-210,b.Position.Y+230,420,48),"Return to pit box",()=>{RecoverCar();PauseRace(false);});
-            Button(new Rect2(cx-210,b.Position.Y+292,420,48),"Exit to editor",EndSession);
+            Button(new Rect2(cx-210,b.Position.Y+230,204,48),"Return to pit box",()=>{RecoverCar();PauseRace(false);});
+            Button(new Rect2(cx+6,b.Position.Y+230,204,48),"Force crash",CanStageCrash?AskCrash:null);
+            Button(new Rect2(cx-210,b.Position.Y+292,204,48),"Exit to editor",EndSession);
+            Button(new Rect2(cx+6,b.Position.Y+292,204,48),"Exit game",RequestExit,"power");
+            IconButton(new(cx-222,b.Position.Y+16,40,40),"settings",GraphicsOptions,"Graphics  ·  F10");
+            IconButton(new(cx+182,b.Position.Y+16,40,40),DisplayIcon,ToggleFullScreen,DisplayHint);
             Button(new(cx-210,b.Position.Y+354,129,40),"Flag guide   F7",()=>Desk(1),"flag");
             Button(new(cx-74,b.Position.Y+354,154,40),"Log   F9",()=>Desk(0),"log");
             Button(new(cx+87,b.Position.Y+354,123,40),"Mix   F6",ToggleMix,"sound");
@@ -95,6 +100,19 @@ public partial class Studio
         if(race.AutoDrive) ControlPlate(new(146,top,96,34),multiplier+"×",FastForward,"Simulation speed  ·  F","next");
         ControlPlate(new(w-232,top,104,34),race.PitRequested?"Pit call":"Box this lap",race.PitRequested?null:Box,"Pit service  ·  P",active:race.PitRequested);
         ControlPlate(new(w-122,top,98,34),CurrentGuide?"Hide line":"Show line",ToggleGuide,"Racing line  ·  B");
+        if (CanGiveOrder)
+        {
+            float px=w/2-242;
+            void OrderButton(float width,PaceOrder command,string title,string hint)
+            {
+                ControlPlate(new(px,h-177,width,34),title,()=>GiveOrder(command),hint,active:race.Order==command);
+                px+=width+4;
+            }
+            OrderButton(102,PaceOrder.Plan,"1   Run plan","Pit wall  ·  Return to the garage run plan");
+            OrderButton(113,PaceOrder.Conserve,"2   Conserve","Ease off and look after the tyres");
+            OrderButton(130,PaceOrder.Push,"3   Push harder","Use more grip now. The driver may miss an apex.");
+            OrderButton(127,PaceOrder.Qualifying,"4   Qualifying","Attack at qualifying pace. The next complete lap counts.");
+        }
         if (!race.PitRequested && race.SectorStatus!=SplitStatus.Empty)
             ControlPlate(new(252,top,115,34),race.FinishRequested?"Final lap":"Finish lap",
                 race.FinishRequested?null:FinishThisLap,"Finish at the next crossing  ·  X","flag",race.FinishRequested);

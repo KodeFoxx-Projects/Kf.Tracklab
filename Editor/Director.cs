@@ -6,19 +6,23 @@ namespace TrackLab;
 
 public partial class Studio
 {
-    enum TvShot { None, Pit, Tracking, LongLens, Kerb, Terrace }
+    enum TvShot { None, Pit, Tracking, LongLens, Kerb, Terrace, Establishing, Aerial, Rear }
 
     TvShot tvShot;
     Vector3 tvStand;
-    V tvHeading;
+    V tvHeading, tvFlight;
     float tvAge, tvDuration, tvPass, tvLast, tvSide, tvHeight;
-    float tvFocusPhase, tvEntrySpeed, tvTightenTime, tvOperatorTime;
-    int tvSequence;
+    float tvFocusPhase, tvEntrySpeed, tvTightenTime, tvExit;
+    int tvSequence, tvStation, tvMoving;
+    bool tvInPit;
+
+    static bool OnTripod(TvShot shot) => shot is TvShot.LongLens or TvShot.Kerb or TvShot.Terrace;
 
     void ResetDirector()
     {
         tvShot=TvShot.None;
-        tvSequence=0;
+        tvSequence=tvStation=tvMoving=0;
+        tvInPit=false;
         tvFocusPhase=0;
     }
 
@@ -27,22 +31,23 @@ public partial class Studio
         float distance=layout.StartDistance+race.Progress;
         float advance=Mathf.PosMod(distance-tvLast+layout.Length*.5f,layout.Length)-layout.Length*.5f;
         tvLast=distance;
-        tvAge+=dt;
-        tvOperatorTime+=dt/multiplier;
+        // Time the edit and lens in viewer seconds, even during fast-forward.
+        float elapsed=dt/multiplier;
+        tvAge+=elapsed;
         bool pit=race.Surface==Surface.Pit || race.Phase is "PIT BOX" or "SERVICE";
-        bool mounted=tvShot is TvShot.LongLens or TvShot.Kerb or TvShot.Terrace;
+        bool mounted=OnTripod(tvShot);
         if (mounted) tvPass-=advance;
-        // Never pan through the starting gantry. The tracking camera runs below its beam.
-        float toBridge=Mathf.PosMod(24-race.Progress,layout.Length);
+        float toBridge=Mathf.PosMod(TrackEquipment.Gantry(layout).Distance-distance,layout.Length);
         bool nearBridge=toBridge<26 || toBridge>layout.Length-18;
         bool jump=Math.Abs(advance)>Math.Max(12,dt*140);
-        float exit=Math.Clamp(race.Speed*(tvShot==TvShot.Kerb?.86f:1.14f),18,68);
-        bool passed=mounted && (tvPass < -exit || advance < -1);
-        bool blocked=mounted && (tvStand.DistanceSquaredTo(model.Position)<25 || CrestInView());
-        bool cut=tvAge>=tvDuration || nearBridge && tvShot!=TvShot.Tracking || passed || blocked;
-        if (race.NeedsRecovery && mounted && !blocked) cut=false;
-        if (tvShot==TvShot.None || jump || pit!=(tvShot==TvShot.Pit) || (!pit && cut))
+        bool passed=mounted && (tvPass < -tvExit || advance < -1 || multiplier>1);
+        bool blocked=mounted && (nearBridge || tvStand.DistanceSquaredTo(model.Position)<25 || CrestInView());
+        bool cut=tvAge>=tvDuration || passed || blocked;
+        if (race.NeedsRecovery && !blocked) cut=false;
+        if (pit && race.Speed<6 && tvShot==TvShot.Pit) cut=false;
+        if (tvShot==TvShot.None || jump || (pit && !tvInPit) || (!pit && tvShot==TvShot.Pit) || cut)
             SelectTvShot(distance,toBridge,nearBridge,pit);
+        tvInPit=pit;
 
         bool truck=carClass==CarClass.Truck;
         float size=truck?1.32f:1;
@@ -57,7 +62,7 @@ public partial class Studio
         float u=Mathf.SmoothStep(0,tvDuration,tvAge);
         Vector3 eye;
         float frame;
-        if (tvShot is TvShot.LongLens or TvShot.Kerb or TvShot.Terrace)
+        if (OnTripod(tvShot))
         {
             eye=tvStand;
             // Tighten on approach, hold the car, then start opening the lens
@@ -70,21 +75,42 @@ public partial class Studio
             float range=MathF.Sqrt(eye.DistanceSquaredTo(target)+cushion*cushion);
             float opening=tvShot switch
             {
-                TvShot.Kerb=>3.95f+.043f*range,
-                TvShot.LongLens=>4.65f+.035f*range,
-                _=>6.65f+.054f*range
+                TvShot.Kerb=>6.5f+.052f*range,
+                TvShot.LongLens=>7.8f+.035f*range,
+                _=>12.5f+.078f*range
             };
-            frame=(opening*(1.055f-.135f*tvFocusPhase)+.55f*widen)*size;
+            frame=(opening*(1.055f-.135f*tvFocusPhase)+1.85f*widen)*size;
+        }
+        else if(tvShot is TvShot.Establishing or TvShot.Aerial)
+        {
+            // Hold a compass bearing across a whole sequence of corners for
+            // the establishing view. The helicopter instead anticipates the
+            // racing line and banks gently across the back of the car.
+            bool aerial=tvShot==TvShot.Aerial;
+            if(aerial)
+            {
+                V ahead=OnLap(distance+43)-OnLap(distance-12);
+                float angle=MathF.Atan2(V.Dot(ahead,SurfaceMap.Right(tvFlight)),V.Dot(ahead,tvFlight));
+                float turn=Math.Clamp(angle*(1-MathF.Exp(-2.3f*elapsed)),-elapsed,elapsed);
+                tvFlight=V.Normalize(tvFlight*MathF.Cos(turn)+SurfaceMap.Right(tvFlight)*MathF.Sin(turn));
+            }
+            float along=aerial ? -18-12*u : 26-54*u;
+            float across=aerial ? 15-26*u : 51-18*u;
+            float height=aerial ? 54-22*u : 63-17*u;
+            eye=target+World(tvFlight*along+SurfaceMap.Right(tvFlight)*(across*tvSide),height);
+            tvFocusPhase=Mathf.SmoothStep(0,.52f,u)*(1-Mathf.SmoothStep(.71f,1,u));
+            frame=aerial ? 32-10*u-3*tvFocusPhase : 46-13*u-5*tvFocusPhase;
         }
         else
         {
             V right=SurfaceMap.Right(tvHeading);
             V spot;
-            if (pit)
+            bool box=tvShot==TvShot.Pit, rear=tvShot==TvShot.Rear;
+            if (box)
             {
                 // Look from the wall towards the service bay. Keep the lens on the pit apron.
                 V axis=layout.Pit[0].Tangent, outwards=SurfaceMap.Right(axis)*layout.PitSide;
-                spot=race.Position+tvHeading*(5.6f+2.6f*u)*size-right*layout.PitSide*(4.6f-1.6f*u);
+                spot=race.Position+tvHeading*(7.8f+3.1f*u)*size-right*layout.PitSide*(4.6f-1.6f*u);
                 // Pit samples are uniform along the straight, including both merge ramps.
                 V origin=layout.Pit[0].Position, span=layout.Pit[^1].Position-origin;
                 float index=Math.Clamp(V.Dot(spot-origin,span)/span.LengthSquared(),0,1)*(layout.Pit.Length-1);
@@ -95,10 +121,10 @@ public partial class Studio
             }
             else
             {
-                // Pace the driver from a low front three-quarter angle. Keep the rig inside
-                // the gantry uprights even when the driver uses all the exit kerb.
-                float lead=(6.8f+3.1f*u)*size;
-                spot=race.Position+tvHeading*lead+right*(5.4f-2*u)*tvSide;
+                // The rail either pulls away in front or catches up behind.
+                // Keep both ends inside the gantry uprights on the exit kerb.
+                float lead=(rear ? -17+5*u : 9.5f+4*u)*size;
+                spot=race.Position+tvHeading*lead+right*(rear ? 3.2f+3*u : 6-2*u)*tvSide;
                 float d=Mathf.PosMod(distance+lead,layout.Length);
                 int i=SurfaceMap.Interval(layout.Road,d);
                 var a=layout.Road[i]; var b=layout.Road[i+1];
@@ -108,82 +134,126 @@ public partial class Studio
                 float limit=track.Width*.5f+1;
                 spot+=normal*(Math.Clamp(side,-limit,limit)-side);
             }
-            eye=World(spot,world.HeightAt(spot)+(pit?2.45f:1.75f)+u*.8f+(truck?.85f:0));
+            eye=World(spot,world.HeightAt(spot)+(box?2.7f:rear?3.7f:1.85f)+u*.7f+(truck?.75f:0));
             // A short push towards the driver, then ease out as the rail
             // pulls ahead. The pit camera settles once, even during service.
             float travel=tvAge/tvDuration;
             tvFocusPhase=Mathf.SmoothStep(0,.37f,travel)*(1-Mathf.SmoothStep(.57f,1,travel));
-            frame=((pit?4.96f:5.03f)+u*1.1f-(pit?.55f:.76f)*tvFocusPhase)*size;
+            frame=((box?7.2f:rear?11.8f-3*u:8.6f+2*u)-.8f*tvFocusPhase)*size;
         }
         // Frame in world metres so close-ups keep the same composition at every focal length.
         float rangeToCar=Math.Max(1,eye.DistanceTo(target));
-        float fov=Mathf.RadToDeg(2*MathF.Atan(frame*.5f/rangeToCar));
         float leadRoom=Mathf.SmoothStep(1,14,race.Speed)*frame*.095f;
         var aim=target+World(tvHeading*leadRoom,frame*.035f);
+        frame*=Math.Max(1,1.35f*Size.Y/Math.Max(1,Size.X));
+        float fov=Mathf.RadToDeg(2*MathF.Atan(frame*.5f/rangeToCar));
         camera.SetPerspective(Math.Clamp(fov,2.1f,80),.24f,4500);
         camera.LookAtFromPosition(eye,aim);
+        if(tvShot==TvShot.Aerial) camera.RotateObjectLocal(Vector3.Back,tvSide*(.043f-.079f*u));
 
         // Small deliberate corrections in the operator's own time. Use a
         // fraction of the frame so a long lens never amplifies the motion.
         float gain=Math.Min(.00135f,.0033f*frame/rangeToCar)*(pit?.58f:tvShot==TvShot.Tracking?.77f:1);
-        float clock=tvOperatorTime, phase=(tvSequence%13)*1.71f;
+        float clock=tvAge, phase=(tvSequence%13)*1.71f;
         float pan=.72f*MathF.Sin(1.86f*clock+phase)+.28f*MathF.Sin(4.72f*clock-phase);
         float tilt=.56f*MathF.Sin(2.34f*clock-phase)+.19f*MathF.Sin(5.41f*clock+phase);
         camera.RotateObjectLocal(Vector3.Up,gain*pan);
         camera.RotateObjectLocal(Vector3.Right,gain*tilt);
     }
 
+    // Alternate a fixed camera with a moving view. Offset both sequences
+    // on each lap and advance them only when we can use the shot.
+    static readonly TvShot[] Tripods =
+        [TvShot.LongLens,TvShot.Kerb,TvShot.Terrace,TvShot.LongLens,TvShot.Terrace,TvShot.Kerb];
+    static readonly TvShot[] Moving =
+        [TvShot.Establishing,TvShot.Rear,TvShot.Aerial,TvShot.Tracking,TvShot.Establishing,TvShot.Aerial,TvShot.Rear];
+
     void SelectTvShot(float distance,float toBridge,bool nearBridge,bool pit)
     {
         sound.BroadcastCut();
-        tvAge=tvOperatorTime=0;
+        tvAge=0;
         tvHeading=race.Forward;
-        if (pit) { tvShot=TvShot.Pit; tvDuration=3.7f; return; }
-        tvSide=tvSequence%2==0?1:-1;
-        tvShot=(tvSequence++%5) switch
+        TvShot previous=tvShot;
+        if (pit && (!tvInPit || race.Speed<6))
         {
-            1 or 4=>TvShot.Kerb,
-            2=>TvShot.Terrace,
-            _=>TvShot.LongLens
+            tvShot=TvShot.Pit;
+            tvDuration=8.6f;
+            return;
+        }
+        int lap=race.Lap;
+        tvSide=(tvSequence++/2+lap)%2==0?1:-1;
+        if (!pit && !OnTripod(previous) && multiplier==1 && !nearBridge && race.Speed>=8)
+        {
+            tvShot=Tripods[(tvStation+lap*2)%Tripods.Length];
+            // A high platform can see over a crest that hides the verge.
+            bool placed=PlaceTvStand(distance,toBridge);
+            if(!placed && tvShot!=TvShot.Terrace)
+            {
+                tvShot=TvShot.Terrace;
+                placed=PlaceTvStand(distance,toBridge);
+            }
+            if (placed)
+            {
+                tvStation++;
+                tvEntrySpeed=race.Speed;
+                tvTightenTime=Math.Clamp(.6f*tvPass/tvEntrySpeed,1.05f,2.4f);
+                tvExit=Math.Clamp(tvEntrySpeed*(tvShot==TvShot.Kerb?1.85f:2.4f),38,156);
+                tvDuration=9.6f;
+                return;
+            }
+        }
+
+        if(pit) tvShot=previous==TvShot.Aerial?TvShot.Establishing:TvShot.Aerial;
+        else if(nearBridge) tvShot=previous==TvShot.Tracking?TvShot.Rear:TvShot.Tracking;
+        else
+        {
+            do
+            {
+                tvShot=Moving[(tvMoving+lap*3)%Moving.Length];
+                tvMoving++;
+            } while(tvShot==previous);
+        }
+        tvDuration=tvShot switch
+        {
+            TvShot.Aerial=>8.7f, TvShot.Establishing=>9.3f,
+            TvShot.Rear=>6.8f, _=>5.9f
         };
-        // A fast-forwarded pass is too short to follow. Use the low rail rig
-        // at high playback speed, at the gantry or when a crest blocks sight.
-        if (multiplier>=4 || nearBridge || race.Speed<5 || !PlaceTvStand(distance,toBridge))
-            tvShot=TvShot.Tracking;
-        if (tvShot==TvShot.Tracking)
+        if(tvShot is TvShot.Establishing or TvShot.Aerial)
         {
-            // Pick the side with room for a three-quarter view on corner exits.
-            float lateral=V.Dot(race.Position+tvHeading*7-OnLap(distance+7),SurfaceMap.Right(tvHeading));
-            if (Math.Abs(lateral)>1.5f) tvSide=-Math.Sign(lateral);
+            V heading=OnLap(distance+68)-OnLap(distance-14);
+            tvFlight=heading.LengthSquared()<1?tvHeading:V.Normalize(heading);
         }
         else
         {
-            tvEntrySpeed=Math.Max(5,race.Speed);
-            tvTightenTime=Math.Clamp(.6f*tvPass/tvEntrySpeed,.7f,1.6f);
+            // Pick the side with room for a three-quarter view on corner exits.
+            float lead=tvShot==TvShot.Rear?-14:11;
+            float lateral=V.Dot(race.Position+tvHeading*lead-OnLap(distance+lead),SurfaceMap.Right(tvHeading));
+            if (Math.Abs(lateral)>1.5f) tvSide=-Math.Sign(lateral);
         }
-        tvDuration=tvShot==TvShot.Tracking ? 2.45f : 6.5f;
-        tvDuration*=Math.Max(1,multiplier*.6f);
     }
 
-    // A low camera can lose sight of a car that leaves the expected line on a crest.
+    // Recheck the sightline during the pan. A corner after the pass can
+    // put trees or grandstands in the way long before the car crests a hill.
     bool CrestInView()
     {
         V stand=new(tvStand.X,tvStand.Z);
         for (int i=1;i<=3;i++)
         {
             float t=i*.25f;
-            if (world.HeightAt(V.Lerp(race.Position,stand,t))+.18f>
-                Mathf.Lerp(model.Position.Y+.5f,tvStand.Y,t)) return true;
+            var ray=V.Lerp(race.Position,stand,t);
+            if (world.HeightAt(ray)+.18f>Mathf.Lerp(model.Position.Y+.5f,tvStand.Y,t)) return true;
+            float verge=track.Width*.5f+(tvShot==TvShot.Terrace?12:8);
+            if(tvPass<0 && V.DistanceSquared(ray,OnLap(tvLast+tvPass*t))>verge*verge) return true;
         }
         return false;
     }
 
     bool PlaceTvStand(float distance,float toBridge)
     {
-        bool low=tvShot==TvShot.Kerb;
+        bool low=tvShot==TvShot.Kerb, high=tvShot==TvShot.Terrace;
         float half=track.Width*.5f;
         float maximum=Math.Min(layout.Length*.29f,toBridge-27);
-        float desired=Math.Min(maximum,Math.Clamp(race.Speed*(low?1.94f:2.65f),32,low?118:184));
+        float desired=Math.Min(maximum,Math.Clamp(race.Speed*(low?3.5f:4.4f),46,low?174:286));
         float lead=desired;
         // Prefer a bend within the natural shot length. Sample a fixed number
         // of candidates per cut, keeping the longest look down the approach.
@@ -199,7 +269,8 @@ public partial class Studio
         }
         // Try both sides, then bring the tripod closer on hairpins. The ray from the
         // car must stay inside the clear verge and above any crests along the way.
-        for (int attempt=0;attempt<4 && lead>=22;attempt++,lead*=.72f)
+        float minimum=Math.Max(30,Math.Min(96,race.Speed*1.95f));
+        for (int attempt=0;attempt<5 && lead>=minimum;attempt++,lead*=.79f)
         {
             float d=Mathf.PosMod(distance+lead,layout.Length);
             int index=SurfaceMap.Interval(layout.Road,d);
@@ -215,16 +286,16 @@ public partial class Studio
             {
                 float sign=side==0?preferred:-preferred;
                 if (sample.Segment==layout.PitSegment && sign==layout.PitSide) continue;
-                V stand=sample.Position+normal*sign*(half+(low?4.55f:6.55f));
+                V stand=sample.Position+normal*sign*(half+(low?5.15f:high?9.8f:6.55f));
                 if (EquipmentInView(stand,sign,lead)) continue;
-                float height=tvShot switch { TvShot.Kerb=>1.5f,TvShot.Terrace=>7.1f,_=>3.55f };
+                float height=tvShot switch { TvShot.Kerb=>1.25f,TvShot.Terrace=>15.2f,_=>4.15f };
                 float h=Math.Max(sample.Height,world.HeightAt(stand))+height;
                 bool clear=true;
                 for (int k=1;k<12;k++)
                 {
                     float t=k/12f;
                     V ray=V.Lerp(race.Position,stand,t);
-                    float limit=half+6.85f;
+                    float limit=half+(high?11.8f:6.85f);
                     if (V.DistanceSquared(ray,OnLap(distance+t*lead))>limit*limit ||
                         world.HeightAt(ray)+.28f>Mathf.Lerp(model.Position.Y+.5f,h,t))
                     {

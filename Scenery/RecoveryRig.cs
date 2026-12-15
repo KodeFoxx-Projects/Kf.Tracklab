@@ -10,7 +10,10 @@ public partial class RecoveryRig : Node3D
 {
     public const float Deck=1.22f, SlingDrop=2.4f;
     private const float Radius=.527f;
-    private const uint Yellow=0xffb511, Amber=0xff7319, Red=0xf03c26, Cream=0xfffae7;
+    public int Fleet { get; init; }
+    private uint Paint=>Fleet switch { 1=>0xe84226u, 2=>0x0d73b6u, _=>0xffb511u };
+    private uint Stripe=>Fleet switch { 1=>0xffdb29u, 2=>0xa7fb38u, _=>0xf03c26u };
+    private const uint Amber=0xff7319, Cream=0xfffae7;
     private const uint Ink=0x17202b, Iron=0x343e48, Silver=0xc4cfd3, Glass=0x15344a;
     private const uint Light=0xe9fcff, Tail=0xff2816, Black=0x0b121d;
     private readonly List<Node3D> wheels=new(6);
@@ -47,6 +50,7 @@ public partial class RecoveryRig : Node3D
         var body=new Coachwork();
         Cab(body);
         Flatbed(body);
+        FleetEquipment(body);
         AddMesh(body,"Recovery");
         var tire=RaceCar.Tire(Radius,.384f);
         foreach(float z in new[] {-4.012f,2.351f,3.862f})
@@ -71,19 +75,19 @@ public partial class RecoveryRig : Node3D
         return node;
     }
 
-    private static void Cab(Coachwork m)
+    private void Cab(Coachwork m)
     {
         m.Box(0,.622f,-.15f,1.67f,.519f,10.297f,Ink);
-        m.Loft(0,Yellow,new(-5.548f,2.424f,.266f,1.46f,.91f),new(-5.31f,2.676f,.241f,1.588f,.932f),
+        m.Loft(0,Paint,new(-5.548f,2.424f,.266f,1.46f,.91f),new(-5.31f,2.676f,.241f,1.588f,.932f),
             new(-4.578f,2.649f,.308f,1.615f,.918f));
-        m.Box(0,.912f,-3.351f,2.586f,1.178f,.203f,Yellow);
-        m.Loft(0,Yellow,new(-5.388f,2.603f,1.16f,1.721f,.939f),new(-4.46f,2.671f,1.103f,1.818f,.921f),
+        m.Box(0,.912f,-3.351f,2.586f,1.178f,.203f,Paint);
+        m.Loft(0,Paint,new(-5.388f,2.603f,1.16f,1.721f,.939f),new(-4.46f,2.671f,1.103f,1.818f,.921f),
             new(-3.177f,2.529f,1.097f,1.836f,.93f));
         m.Loft(0,Glass,new(-5.37f,2.432f,1.659f,1.745f),new(-5.066f,2.534f,1.67f,3.049f,.921f),
             new(-3.559f,2.531f,1.709f,3.08f,.925f),new(-3.29f,2.327f,1.711f,2.933f));
         m.Loft(0,Cream,new(-5.233f,2.412f,2.964f,3.173f,.932f),new(-4.873f,2.548f,3.013f,3.346f,.942f),
             new(-3.342f,2.531f,3.028f,3.367f,.943f),new(-3.159f,2.449f,2.842f,3.221f,.951f));
-        m.Box(0,2.401f,-3.257f,2.364f,1.467f,.196f,Yellow);
+        m.Box(0,2.401f,-3.257f,2.364f,1.467f,.196f,Paint);
         m.Box(0,2.375f,-3.149f,1.358f,.656f,.058f,Glass);
         m.Box(0,3.067f,-5.226f,2.448f,.221f,.104f,Ink);
         m.Box(0,3.393f,-4.491f,2.291f,.11f,.368f,Ink);
@@ -97,8 +101,8 @@ public partial class RecoveryRig : Node3D
         m.Beam(new(0,1.703f,-5.382f),new(0,3.059f,-5.097f),.032f,Ink);
         for(int s=-1;s<=1;s+=2)
         {
-            m.Beam(new(s*1.202f,1.674f,-5.34f),new(s*1.172f,3.086f,-5.057f),.085f,Yellow);
-            m.Beam(new(s*1.24f,1.682f,-3.813f),new(s*1.146f,3.103f,-3.788f),.105f,Yellow);
+            m.Beam(new(s*1.202f,1.674f,-5.34f),new(s*1.172f,3.086f,-5.057f),.085f,Paint);
+            m.Beam(new(s*1.24f,1.682f,-3.813f),new(s*1.146f,3.103f,-3.788f),.105f,Paint);
             m.Beam(new(s*.176f,1.743f,-5.384f),new(s*.921f,1.913f,-5.346f),.023f,Black);
             m.Beam(new(s*.811f,1.689f,-5.377f),new(s*.57f,1.827f,-5.371f),.018f,Iron);
             m.Beam(new(s*1.189f,1.768f,-4.97f),new(s*1.483f,1.947f,-4.952f),.044f,Iron);
@@ -110,7 +114,7 @@ public partial class RecoveryRig : Node3D
             m.Box(s*1.052f,.939f,-5.619f,.307f,.163f,.048f,Light);
             m.Box(s*1.052f,.755f,-5.613f,.306f,.069f,.046f,Amber);
             m.Box(s*1.316f,1.58f,-4.274f,.043f,.117f,1.598f,Cream);
-            m.Box(s*1.327f,1.451f,-4.291f,.044f,.095f,1.585f,Red);
+            m.Box(s*1.327f,1.451f,-4.291f,.044f,.095f,1.585f,Stripe);
             m.Box(s*1.339f,1.725f,-3.878f,.031f,.048f,.255f,Black);
             for(int j=0;j<3;j++)
             {
@@ -125,23 +129,70 @@ public partial class RecoveryRig : Node3D
         }
     }
 
-    private static void Flatbed(Coachwork m)
+    private void FleetEquipment(Coachwork m)
+    {
+        if(Fleet==1)
+        {
+            // Heavy rescue. Raised air intake, paired exhaust stacks, grille
+            // protection and four inset work lamps across the cab brow.
+            m.Loft(0,Paint,new(-5.04f,2.1f,3.21f,3.34f),new(-4.76f,2.29f,3.26f,3.49f),
+                new(-3.39f,2.36f,3.27f,3.84f));
+            m.Box(0,3.53f,-3.39f,2.35f,.48f,.05f,Ink);
+            for(int j=0;j<4;j++) m.Box(0,3.37f+.106f*j,-3.35f,2.22f,.041f,.06f,Iron);
+            for(int s=-1;s<=1;s+=2)
+            {
+                m.Beam(new(s*1.23f,1.14f,-3.08f),new(s*1.23f,3.91f,-3.08f),.104f,Silver,12);
+                m.Beam(new(s*1.23f,3.91f,-3.08f),new(s*1.29f,4.02f,-3.08f),.109f,Ink,12);
+                m.Beam(new(s*.75f,.29f,-5.75f),new(s*.75f,1.57f,-5.75f),.064f,Silver);
+                m.Beam(new(s*.75f,.4f,-5.76f),new(s*1.31f,.4f,-5.54f),.06f,Silver);
+                for(int j=0;j<2;j++)
+                {
+                    m.Box(s*(.29f+j*.52f),3.14f,-5.31f,.39f,.21f,.16f,Ink);
+                    m.Box(s*(.29f+j*.52f),3.14f,-5.405f,.32f,.14f,.041f,Light);
+                }
+            }
+            for(int j=0;j<3;j++)
+                m.Beam(new(-.75f,.52f+j*.48f,-5.75f),new(.75f,.52f+j*.48f,-5.75f),.047f,Silver);
+        }
+        else if(Fleet==2)
+        {
+            // Rapid response carrier with a roof rack, recovery cases,
+            // illuminated visor, side lockers and a front winch fairlead.
+            m.Box(0,3.144f,-5.268f,2.65f,.124f,.49f,Paint);
+            m.Box(0,3.17f,-5.524f,2.43f,.045f,.035f,Stripe);
+            m.Box(0,.39f,-5.71f,1.21f,.34f,.33f,Ink);
+            m.Box(0,.42f,-5.89f,.52f,.18f,.068f,Silver);
+            m.Box(0,.42f,-5.93f,.39f,.075f,.038f,Black);
+            for(int j=0;j<3;j++) m.Box(0,3.39f,-3.38f-j*.34f,2.34f,.069f,.075f,Iron);
+            for(int s=-1;s<=1;s+=2)
+            {
+                m.Box(s*1.13f,3.48f,-3.71f,.074f,.2f,.96f,Ink);
+                m.Box(s*.548f,3.588f,-3.719f,1.02f,.344f,.735f,Paint);
+                m.Box(s*.548f,3.765f,-3.719f,1.038f,.065f,.748f,Ink);
+                for(int j=0;j<2;j++) m.Box(s*(.25f+j*.59f),3.61f,-3.719f,.07f,.4f,.77f,Stripe);
+                m.Box(s*1.403f,.45f,-.48f,.038f,.165f,2.98f,Paint);
+                m.Box(s*1.423f,.48f,-.48f,.022f,.049f,2.98f,Stripe);
+            }
+        }
+    }
+
+    private void Flatbed(Coachwork m)
     {
         m.Box(0,1.102f,1.25f,2.868f,.194f,7.83f,Iron);
         m.Box(0,1.206f,1.25f,2.826f,.024f,7.789f,Ink);
-        m.Box(0,.722f,5.021f,2.596f,.635f,.319f,Yellow);
+        m.Box(0,.722f,5.021f,2.596f,.635f,.319f,Paint);
         m.Box(0,.406f,5.213f,2.719f,.182f,.134f,Silver);
         m.Box(0,.694f,5.194f,.613f,.172f,.036f,Cream);
         for(int i=-5;i<=5;i++)
             m.Box(i*.241f,1.215f,1.257f,.025f,.012f,7.61f,Iron);
         for(int s=-1;s<=1;s+=2)
         {
-            m.Box(s*1.409f,1.171f,1.243f,.083f,.129f,7.817f,Yellow);
+            m.Box(s*1.409f,1.171f,1.243f,.083f,.129f,7.817f,Paint);
             m.Box(s*1.438f,1.043f,1.234f,.027f,.134f,7.816f,Cream);
             for(int j=0;j<18;j++)
             {
                 float x=s*1.455f, z=-2.64f+j*.431f;
-                m.Quad(new(x,.977f,z),new(x,.977f,z+.213f),new(x,1.111f,z+.35f),new(x,1.111f,z+.139f),Red);
+                m.Quad(new(x,.977f,z),new(x,.977f,z+.213f),new(x,1.111f,z+.35f),new(x,1.111f,z+.139f),Stripe);
                 if((j%3)==0) m.Box(s*1.461f,1.164f,z+.141f,.032f,.046f,.154f,Amber);
             }
             m.Box(s*1.079f,.66f,-.48f,.563f,.665f,3.057f,Iron);
@@ -152,7 +203,7 @@ public partial class RecoveryRig : Node3D
                 m.Box(s*1.396f,.79f,z,.038f,.103f,.209f,Black);
                 m.Box(s*1.417f,.793f,z,.022f,.046f,.135f,Silver);
             }
-            m.Box(s*1.13f,.64f,-2.323f,.508f,.828f,.422f,Yellow);
+            m.Box(s*1.13f,.64f,-2.323f,.508f,.828f,.422f,Paint);
             m.Box(s*1.137f,.24f,-2.329f,.561f,.141f,.505f,Ink);
             for(int j=0;j<4;j++) m.Box(s*1.391f,.41f+.16f*j,-2.321f,.029f,.074f,.373f,Ink);
             m.Box(s*1.178f,.565f,4.545f,.447f,.843f,.067f,Black);
@@ -164,7 +215,7 @@ public partial class RecoveryRig : Node3D
             {
                 float x=s*(.038f+j*.302f);
                 m.Quad(new(x,.513f,5.192f),new(x+s*.156f,.513f,5.192f),
-                    new(x+s*.326f,.807f,5.192f),new(x+s*.17f,.807f,5.192f),Red);
+                    new(x+s*.326f,.807f,5.192f),new(x+s*.17f,.807f,5.192f),Stripe);
             }
         }
     }
@@ -193,18 +244,18 @@ public partial class RecoveryRig : Node3D
         var baseFrame=new Coachwork();
         baseFrame.Box(0,1.237f,-2.683f,2.448f,.306f,.79f,Iron);
         baseFrame.Beam(new(0,1.384f,-2.683f),new(0,1.617f,-2.683f),.421f,Ink,18);
-        baseFrame.Beam(new(0,1.614f,-2.683f),Mast,.308f,Yellow,14);
+        baseFrame.Beam(new(0,1.614f,-2.683f),Mast,.308f,Paint,14);
         baseFrame.Beam(Mast-Vector3.Right*.408f,Mast+Vector3.Right*.408f,.226f,Iron,12);
         for(int s=-1;s<=1;s+=2)
         {
-            baseFrame.Box(s*.903f,1.718f,-2.72f,.433f,.667f,.569f,Yellow);
+            baseFrame.Box(s*.903f,1.718f,-2.72f,.433f,.667f,.569f,Paint);
             baseFrame.Box(s*.909f,1.84f,-2.417f,.325f,.221f,.038f,Black);
             for(int j=0;j<3;j++)
                 baseFrame.Box(s*(.818f+j*.094f),1.839f,-2.383f,.051f,.063f,.032f,j==0?Tail:Cream);
         }
         AddMesh(baseFrame,"Turntable");
-        jib=Bar("Boom",.394f,.443f,Yellow);
-        inner=Bar("BoomSleeve",.325f,.36f,Yellow);
+        jib=Bar("Boom",.394f,.443f,Paint);
+        inner=Bar("BoomSleeve",.325f,.36f,Paint);
         outer=Bar("Extension",.238f,.256f,Iron);
         cylinder=Bar("Cylinder",.096f,0,Iron);
         piston=Bar("Piston",.058f,0,Silver);
@@ -219,14 +270,14 @@ public partial class RecoveryRig : Node3D
         hinge=Joint("Hinge",.264f);
         sheave=Joint("Tip",.181f);
         var hook=new Coachwork();
-        hook.Box(0,.077f,0,.303f,.293f,.223f,Yellow);
+        hook.Box(0,.077f,0,.303f,.293f,.223f,Paint);
         hook.Box(0,.127f,0,.313f,.084f,.236f,Black);
         hook.Beam(new(0,-.106f,0),new(0,-.259f,0),.059f,Iron);
         pulley=AddMesh(hook,"Hook");
         for(int i=0;i<4;i++)
         {
             slings[i]=Bar("Sling"+i,.051f,.029f,Amber);
-            spreader[i]=Bar("Spreader"+i,.071f,.082f,Yellow);
+            spreader[i]=Bar("Spreader"+i,.071f,.082f,Paint);
             ends[i]=Bar("Clamp"+i,.128f,.113f,Iron);
         }
     }
@@ -301,7 +352,7 @@ public partial class RecoveryRig : Node3D
             AddChild(rotor);rotors.Add(rotor);
             var lens=new Coachwork();
             lens.Beam(post-Vector3.Up*.124f,post+Vector3.Up*.148f,.153f,Amber,16);
-            lens.Beam(post+Vector3.Up*.143f,post+Vector3.Up*.166f,.139f,Yellow,16);
+            lens.Beam(post+Vector3.Up*.143f,post+Vector3.Up*.166f,.139f,Amber,16);
             AddMesh(lens,"Beacon"+(s+1));
             var halo=Glow(amber,.71f,2);
             flashes.Add(halo);
@@ -330,7 +381,7 @@ public partial class RecoveryRig : Node3D
         }
     }
 
-    public void Animate(float dt,float metres,Vector3 hookLocal,float halfWidth,float halfLength,float slingDrop=SlingDrop)
+    public void Animate(float dt,float metres,Vector3 hookLocal,float halfWidth,float halfLength,float slingDrop=SlingDrop,Transform3D? load=null)
     {
         if(jib==null) return;
         spin=(spin-metres/Radius)%MathF.Tau;
@@ -338,7 +389,7 @@ public partial class RecoveryRig : Node3D
         foreach(var wheel in wheels) wheel.Rotation=new(spin,0,0);
         for(int i=0;i<rotors.Count;i++)
         {
-            float phase=time*MathF.Tau*1.95f+i*MathF.PI;
+            float phase=time*MathF.Tau*(1.95f+.22f*Fleet)+i*MathF.PI;
             rotors[i].Rotation=new(0,phase,0);
             float flash=MathF.Pow(Math.Max(0,MathF.Cos(phase)),5);
             strobes[i].LightEnergy=.46f+flash*6.4f;
@@ -371,11 +422,14 @@ public partial class RecoveryRig : Node3D
                 continue;
             }
             float side=(i%2==0?-1:1), end=(i<2?-1:1);
-            var corner=hook+new Vector3(side*halfWidth,-slingDrop,end*halfLength);
-            var mount=hook+new Vector3(side*halfWidth,-.219f,end*halfLength*.54f);
+            // The damaged chassis can be almost perpendicular to the deck.
+            // Keep each clamp fixed to its sill while the crane turns it.
+            var pose=load ?? new Transform3D(Basis.Identity,hook-Vector3.Up*(slingDrop+.31f));
+            var corner=pose*new Vector3(side*halfWidth,.31f,end*halfLength);
+            var mount=hook+pose.Basis*new Vector3(side*halfWidth,-.219f,end*halfLength*.54f);
             Stretch(spreader[i],hook-Vector3.Up*.186f,mount);
             Stretch(slings[i],mount,corner);
-            Stretch(ends[i],corner,corner-Vector3.Right*side*.293f);
+            Stretch(ends[i],corner,corner-pose.Basis.X*side*.293f);
         }
     }
 }

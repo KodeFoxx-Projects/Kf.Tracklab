@@ -1,8 +1,9 @@
 TrackLab team radio
 
-Engineer.wav and EngineerF.wav contain synthetic speech rendered locally for
+Engineer.wav, EngineerF.wav and their Extra banks contain speech rendered locally for
 TrackLab from original dialogue, number words and timing cues. Their matching
 JSON files give the start and length of each clip in mono samples at 16 kHz.
+Dialogue.json lists the alternate readings and captions for each cue.
 The recordings were trimmed, levelled, faded at the boundaries, resampled
 from 22,050 Hz and assembled as 16-bit PCM.
 

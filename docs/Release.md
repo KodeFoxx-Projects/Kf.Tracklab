@@ -13,7 +13,7 @@ Use one branch per release series, such as `release/0.1`. Build IDs use Brussels
 
 ```bash
 bash tools/preview.sh --headless -- --smoke --tyre-probe
-bash tools/preview.sh --resolution 1280x800 --audio-driver Dummy -- --gallery
+bash tools/preview.sh --resolution 1280x800 --audio-driver Dummy -- --gallery --brake-view
 bash tools/capture-intro.sh intro
 bash tools/capture-intro.sh broadcast
 swift -module-cache-path .tools/swift-cache tools/verify-broadcast.swift --strict
@@ -22,11 +22,25 @@ node tools/release-media.mjs refresh
 node tools/release-media.mjs check
 ```
 
-Leave the capture window visible. The encoder checks for repeated frames before it replaces a recording. The gallery uses a throwaway profile and refreshes the nine-car lineup. The three recordings regenerate the GIFs from gameplay. Check the added six seconds between the truck and the title. Listen for the pass at 12.22 s and contact at 13.42 s, then check the title at 14.39 s and the menu at 16.50 s. Review the sun over the grandstand in `Intro-Pass`, the GT in `TV-Headlights` and the beacons in `Recovery-lights` and `Tow-pits`. Check the contrast readings at 8 m and 24 m. The selected subject should retain detail at each distance and the other should soften. Confirm the lens probe reads dark when blocked or facing away and lights again when restored. Check for dropped frames, readable timing, panel loss on impact and audible engine sound without music on track. Check the two voice selectors, F6 mix controls, impact replay, crane clearance and pit return. Compare the three decimal digits in `Builds/TrackLab-Radio.wav` against the gallery’s 1:18.568 test cue. Use the isolated 960 × 600 gallery before generating the final screenshots at 1280 × 800. Keep each GIF below 6 MiB. Check the README in the release branch before review.
+Leave the capture window visible. The encoder checks for repeated frames before it replaces a recording. The gallery uses a throwaway profile and refreshes the nine-car lineup. The three recordings regenerate the GIFs from gameplay. Check the camera cut at 9.195 s and the two downshifts. Compare the narrow red band in the Intro-Brakes close-up with the Braking-zone frame from an AI lap. Ordinary braking should leave the disc dark. Listen for the pass at 12.22 s and contact at 13.42 s, then check the title at 14.39 s and the menu at 16.50 s. Review the sun over the grandstand in `Intro-Pass`, the GT in `TV-Headlights` and the beacons in `Recovery-lights` and `Tow-pits`. Check the contrast readings at 8 m and 24 m. The selected subject should retain detail at each distance and the other should soften. Confirm the lens probe reads dark when blocked or facing away and lights again when restored. Check for dropped frames, readable timing, panel loss on impact and audible engine sound without music on track. Check the two voice selectors, F6 mix controls, impact replay, crane clearance and pit return. Compare the three decimal digits in `Builds/TrackLab-Radio.wav` against the gallery’s 1:18.568 test cue. Use the isolated 960 × 600 gallery before generating the final screenshots at 1280 × 800. Keep each GIF below 6 MiB. Check the README in the release branch before review.
+
+## Graphics and pit wall checks
+
+Use a native desktop window and keep the game visible for this check.
+
+```bash
+bash tools/preview.sh --windowed --resolution 1280x800 --audio-driver Dummy -- --smoke --display-probe
+```
+
+This changes display mode in a temporary profile, benchmarks the current scene, records a screenshot, checks the saved preference on return to a window and confirms the exit prompt. A run must complete all three views without resizing. Inspect the benchmark, the copy prompt and pit wall controls in the gallery. For a live run compare the AI confidence and planned pace at sector gates, listen to each of the four commands and confirm that the crash demonstration reaches the garage.
+
+## Render each track and car class
+
+Run `bash tools/preview.sh --resolution 960x600 --audio-driver Dummy -- --smoke --grid-probe`. This uses a temporary profile, rotating through all nine car models and the three graphics presets. It asks for qualifying on the out lap, checks each first timed lap, tests TV camera framing and saves 18 captures to `Builds/Grid-*.png`. The probe stages six recoveries across Porto Mare and Circuit Zolder. Compare the four replay angles, three truck designs and load clearances in the Lift screenshots. Check the final log for resource warnings as well as the reported lap results. The fixed-clock Spa recording runs for 32 seconds, including four seconds of chase and 28 seconds of TV.
 
 ## Real-time intro check
 
-Play the complete film outside Movie Maker on the exported Mac build. The following commands create an isolated run log, check the timing of the 11 shots and check for stalls between music start and menu reveal. Keep the game in the foreground.
+Play the complete film outside Movie Maker on the exported Mac build. The following commands create an isolated run log, check the timing of the 12 shots and check for stalls between music start and menu reveal. Keep the game in the foreground.
 
 ```bash
 folder=$(mktemp -d)
@@ -36,7 +50,7 @@ node tools/check-opening.mjs "$folder"/TrackLab-test-*/runs/*.jsonl
 
 ## Archives
 
-The versioned files in `Builds/` have names like `TrackLab-0.1-20261215.211200-macOS.zip` and `TrackLab-0.1-20261215.211200-Windows.zip`. For checksums run the following command after export.
+The versioned files in `Builds/` have names like `TrackLab-0.1-20261215.221005-macOS.zip` and `TrackLab-0.1-20261215.221005-Windows.zip`. For checksums run the following command after export.
 
 ```bash
 id=$(node tools/version.mjs check)

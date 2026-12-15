@@ -17,6 +17,45 @@ static class SignalChecks
             $"{race.Surface}, {race.Progress:F0} m, {race.Speed:F1} m/s");
     }
 
+    static void CheckStunt(Circuit track, Layout layout, RaceLine line, CarClass car)
+    {
+        var race = new HotLap(track, layout, line, car, RunPlan.Push) { ExternalRecovery = true };
+        var box = race.Position;
+        Until(race, () => race.BestLap > 0 && race.LapTime > 3, 900);
+        string name = $"{track.Name} {car}";
+        Check(race.Learned > 0 && race.BestSectors.All(t => t > 0), $"{name} has knowledge and records to preserve");
+        var memory = race.ExportLearning();
+        var sectors = race.BestSectors.ToArray();
+        float best = race.BestLap, last = race.LastLap, elapsed = race.LapTime;
+        int lap = race.Lap, gates = race.SplitCount, impacts = race.ImpactCount;
+
+        Check(race.TryStageCrash() && race.StagingCrash && race.Phase == "STUNT" && !race.LapValid &&
+            !race.TryStageCrash(), $"{name} single staged run");
+        var launch = race.Position;
+        for (int tick = 0; tick < 4 * 120 && race.StagingCrash; ++tick) race.StepCrash(Step);
+        Check(!race.StagingCrash && race.Position != launch && race.ImpactCount == impacts + 1 &&
+            race.ImpactSpeed > 0 && race.Damage > 0 && race.NeedsRecovery && race.Flag == TrackFlag.DoubleYellow,
+            $"{name} staged trajectory hits a real barrier");
+        Until(race, () => race.Flag == TrackFlag.Red && race.Speed == 0, 15);
+        Check(race.Phase == "STOPPED" && !race.TryStageCrash() && race.LapTime == elapsed &&
+            race.Lap == lap && race.SplitCount == gates && !race.LastCrossingTimed, $"{name} stop with frozen timing");
+        race.ResetCar();
+        Check(!race.StagingCrash && !race.NeedsRecovery && race.Damage == 0 && race.Position == box &&
+            race.Phase == "PIT BOX", $"{name} repaired after transport");
+
+        // A reset during the run-up must also discard every pending stunt tick.
+        Check(race.TryStageCrash(), $"{name} stage from the box");
+        race.ResetCar();
+        race.StepCrash(Step);
+        Check(!race.StagingCrash && race.Position == box && race.Speed == 0 && race.ImpactCount == impacts + 1,
+            $"{name} cancel before impact");
+        Check(race.ExportLearning().SequenceEqual(memory) && race.BestLap == best && race.LastLap == last &&
+            race.BestSectors.SequenceEqual(sectors), $"{name} driver memory and records survive stunt and reset");
+        // StagingCrash is also false in the pit, even with ticks left. Check again at the merge.
+        Until(race, () => race.LapTime > 0 || race.StagingCrash, 90);
+        Check(!race.StagingCrash && race.LapValid && race.Phase == "OUT LAP", $"{name} clean restart after cancellation");
+    }
+
     public static void Run()
     {
         var track = Examples.All()[0];
@@ -143,6 +182,14 @@ static class SignalChecks
         Check(formula.Impact(42, 0).wheel == WheelDamage.Torn && formula.Impact(42, 0).severe,
             "nose protects the wheel but cannot save a severely damaged car");
 
+        // The gallery takes over at five seconds on the first timed lap.
+        var gallery = Start();
+        Until(gallery, () => gallery.Lap == 2, 300);
+        for (int tick = 0; tick < 600; ++tick) gallery.Step(Step, 0, 0, 0);
+        gallery.AutoDrive = false;
+        Until(gallery, () => gallery.NeedsRecovery, 4, throttle: 1);
+        Check(gallery.HasLostWheel && gallery.HasTornTyre, $"gallery damage at {gallery.ImpactSpeed:F1} m/s");
+
         // Recreate the movie controls at 30 Hz over the same fixed-step physics.
         HotLap Incident(int ticks)
         {
@@ -189,5 +236,13 @@ static class SignalChecks
         Check(tow.Damage == 0 && tow.ImpactSpeed == 0 && tow.ImpactSide == 0 && !tow.PitRequested &&
             tow.Flag == TrackFlag.None && tow.RedLights == 1 && !tow.NeedsRecovery && !tow.HasLostWheel &&
             !tow.HasTornTyre && tow.ImpactWheel == -1 && tow.ExternalRecovery, "reset after transport");
+
+        foreach (var circuit in Examples.All())
+        {
+            var course = Geometry.Build(circuit);
+            var reference = new RaceLine(circuit, course);
+            foreach (var car in Enum.GetValues<CarClass>()) CheckStunt(circuit, course, reference, car);
+        }
+        Console.WriteLine("Forced crashes, red-flag stops, cancellation and record preservation passed on every preset and class.");
     }
 }

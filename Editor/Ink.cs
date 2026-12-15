@@ -150,6 +150,8 @@ public partial class Studio
             case "pit": Path(5,22,5,2);Path(5,19,16,14,16,5,5,2); Ring(16,11,2);break;
             case "grid": Path(8,2,8,22);Path(16,2,16,22);Path(2,8,22,8);Path(2,16,22,16);break;
             case "eye": Path(1,12,5,7,9,5,15,5,19,7,23,12,19,17,15,19,9,19,5,17,1,12);Ring(12,12,3);break;
+            case "restore": Path(3,9,9,9,9,3);Path(15,3,15,9,21,9);Path(3,15,9,15,9,21);Path(15,21,15,15,21,15);break;
+            case "power": Path(12,2,12,11);Path(7,5,4,8,3,12,4,16,8,20,12,21,16,20,20,16,21,12,20,8,17,5);break;
             case "fit": Path(3,9,3,3,9,3);Path(15,3,21,3,21,9);Path(3,15,3,21,9,21);Path(15,21,21,21,21,15);break;
             case "play": Fill(6,3,21,12,6,21);break;
             case "pause": Fill(5,4,10,4,10,20,5,20); Fill(14,4,19,4,19,20,14,20);break;

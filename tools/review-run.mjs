@@ -98,6 +98,7 @@ async function report(file) {
     const counts = Object.create(null);
     const stints = [], markers = [], recent = [];
     const sectors = [], heat = [], peaks = new Map(), control = [], impacts = [], recovery = [], audio = [];
+    const display = [], pace = [], benchmarks = [];
     let peakG;
     let hottest;
     const issues = new Map([['error', []], ['warning', []], ['stall', []]]);
@@ -115,6 +116,10 @@ async function report(file) {
         counts[kind] = (counts[kind] || 0) + 1;
         if (kind === 'startup') startup ??= e;
         if (kind === 'design') design = e;
+        if (kind === 'display') keep(display, e, 1);
+        if (kind === 'benchmark') keep(benchmarks, e, 3);
+        if (kind === 'pace' || kind === 'coaching') keep(pace, e, 4);
+        if (kind === 'stunt') keep(impacts, e, 4);
         if (kind === 'session') keep(stints, { start: e, laps: [], events: [] }, 3);
         if (['lap', 'pit', 'end'].includes(kind)) {
             if (!stints.length) stints.push({ laps: [], events: [] });
@@ -175,6 +180,9 @@ async function report(file) {
     if (peakG !== undefined)
         output.push('Peak driving load  ' + peakG.toFixed(2) + ' g  ·  ' +
             [count('driver-error','AI correction'),count('board','board hit'),count('impact')].join('  ·  '));
+    if (display.length) output.push('Last display settings', ...display.map(row));
+    if (benchmarks.length) output.push('3D benchmark results', ...benchmarks.map(row));
+    if (pace.length) output.push('Pit wall orders and driving advice', ...pace.map(row));
     if (impacts.length) output.push('Recent impacts', ...impacts.map(row));
     if (recovery.length) output.push('Incident replay and recovery', ...recovery.map(row));
     if (audio.length) output.push('Last mix adjustment', ...audio.map(row));

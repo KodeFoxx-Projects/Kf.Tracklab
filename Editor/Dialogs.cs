@@ -7,7 +7,7 @@ public partial class Studio
     void DrawDialog()
     {
         Box(new Rect2(Vector2.Zero,Size),new Color("080b11b5"));
-        Register(new Rect2(Vector2.Zero,Size),()=>Open(Dialog.None));
+        Register(new Rect2(Vector2.Zero,Size),CancelDialog);
         if (dialog==Dialog.Themes) { ThemePicker(); return; }
         if (dialog==Dialog.Setup) { SessionSetup(); return; }
         var size=dialog switch { Dialog.Save=>new Vector2(462,252), Dialog.Library=>new(740,662), _=>new(565,544) };
@@ -16,17 +16,24 @@ public partial class Studio
         FloatBox(body,15);
         Box(body,Panel,15);
         float x=body.Position.X+28,y=body.Position.Y,r=body.End.X-28;
-        Label(dialog switch {Dialog.Save=>"Save circuit",Dialog.Library=>"Circuit library",_=>"Editor controls"},
+        Label(dialog switch {Dialog.Save=>copySource==null?"Save circuit":"Copy track",Dialog.Library=>"Circuit library",_=>"Editor controls"},
            x,y+41,23,Text,bold);
-        IconButton(new(r-28,y+23,36,36),"close",()=>Open(Dialog.None),"Close  ·  Esc");
+        IconButton(new(r-28,y+23,36,36),"close",CancelDialog,"Close  ·  Esc");
         if (dialog==Dialog.Save)
         {
-            Label("Circuit name",x,y+88,14,Dim,bold);
+            Label(copySource==null?"Circuit name":"New name for a copy of "+copySource.Name,x,y+88,14,Dim,bold,0,r-x);
             nameBox.Position=new Vector2(x,y+105);
             nameBox.Size=new Vector2(r-x,44);
             bool confirm=confirmName.Length>0;
+            Button(new(r-232,y+188,100,40),"Cancel",CancelDialog,bare:true);
+            if (copySource!=null)
+            {
+                Label(confirm?confirmName:"The original stays unchanged.",x,y+168,13,confirm?Warning:Dim);
+                Button(new(r-120,y+188,120,40),"Copy track",Save,primary:true);
+                return;
+            }
             if (confirm) Label("This replaces the circuit with the same name.",x,y+168,13,Warning);
-            Button(new(r-232,y+188,100,40),"Cancel",()=>Open(Dialog.None),bare:true);
+            Button(new(x,y+188,118,40),"Copy track",()=>CopyTrack(track),hint:"Copy current track  ·  Ctrl / Cmd + D");
             Button(new(r-120,y+188,120,40),confirm?"Replace":"Save",Save,"save",true);
             return;
         }
@@ -37,7 +44,7 @@ public partial class Studio
             {
                 Label(key,x,row,14,High,bold);
                 Label(action,x+178,row,14,Text);
-                row+=29;
+                row+=27;
             }
             Help("V   /   Drag","Select or move a control point");
             Help("D   /   Click","Draw a new circuit or insert a point");
@@ -51,12 +58,15 @@ public partial class Studio
             Help("Tab   /   L   /   F5","Switch view, preview a lap or drive");
             Help("Ctrl / Cmd + Z","Undo an edit, add Shift to redo");
             Help("Ctrl / Cmd + S / O","Save to library or open a circuit");
+            Help("Ctrl / Cmd + D","Copy the current track under a new name");
             Help("Esc","Cancel a drag or return to selection");
             Help("F8   /   Shift + F8","Mark a moment or show the playtest log");
             Label("Audio by vinish.dev  ·  CC BY 4.0  ·  pitched and layered in game",x,y+500,13,Dim);
             Label("vinish.dev/free-sound-effects    /    Trackside models by Kenney",x,y+519,13,Dim);
             return;
         }
+        Button(new(r-222,y+23,176,36),"Copy current track",()=>CopyTrack(track),
+            hint:"Copy the current design, including unsaved edits  ·  Ctrl / Cmd + D");
         Label("EXAMPLE CIRCUITS",x,y+91,12,Dim,bold);
         for (int i=0;i<examples.Length;i++)
         {
@@ -68,6 +78,7 @@ public partial class Studio
             Label(c.Name,card.Position.X+17,card.Position.Y+105,16,Text,bold);
             Label(Number(l.Length/1000,"0.000")+" km   ·   "+l.Corners+" turns",card.Position.X+17,card.Position.Y+130,13,Dim);
             Register(card,()=>Switch(c.Copy()));
+            Button(new(card.End.X-64,card.End.Y-38,54,30),"Copy",()=>CopyTrack(c),hint:"Copy track  ·  "+c.Name);
         }
         y+=126;
         Label("SAVED CIRCUITS",x,y+327,12,Dim,bold);
@@ -84,20 +95,23 @@ public partial class Studio
             Rect2 line=new(x,y+350+i*54,r-x,48);
             Box(line,Hot(line)?Hover:Ink,7);
             Icon("flag",line.Position+new Vector2(24,24),Dim,18);
-            Label(entry,x+48,line.GetCenter().Y,15,Text,bold,0,r-x-100);
+            Label(entry,x+48,line.GetCenter().Y,15,Text,bold,0,r-x-218);
             Icon("next",new(r-24,line.GetCenter().Y),Dim,16);
-            Register(line,()=>
+            void LoadEntry(bool copy)
             {
-                if (store.Load(entry) is Circuit c) Switch(c);
-                else Notify("That circuit could not be opened");
-            });
+                if (store.Load(entry) is not Circuit c) { Notify("That circuit could not be opened"); return; }
+                if (copy) CopyTrack(c);
+                else Switch(c);
+            }
+            Register(line,()=>LoadEntry(false));
+            Button(new(r-152,line.Position.Y+7,104,34),"Copy track",()=>LoadEntry(true),hint:"Copy the saved version of "+entry);
         }
         if (saved.Length==0)
         {
             Box(new Rect2(x,y+350,r-x,156),Ink,10);
             Icon("save",new(Size.X/2,y+396),Dim,24);
             Label("Your library is empty",Size.X/2,y+432,16,Text,bold,.5f);
-            Label("Use Save to keep a named copy of a circuit.",Size.X/2,y+461,14,Dim,null,.5f);
+            Label("Copy an example or save your current design.",Size.X/2,y+461,14,Dim,null,.5f);
         }
     }
 }

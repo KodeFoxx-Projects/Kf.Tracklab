@@ -19,6 +19,7 @@ public partial class Studio
     float editTime, shotOrigin;
     int warmupFrames;
     ulong filmStart;
+    int lastWarmupDraw;
     bool fixedFilmClock;
 
     void StartFilm()
@@ -104,6 +105,7 @@ public partial class Studio
         fixedFilmClock = isolated || OS.GetCmdlineUserArgs().Contains("--frame-clock");
         warmupFrames = fixedFilmClock ? 0 : 3;
         filmStart = 0;
+        lastWarmupDraw=Engine.GetFramesDrawn();
         // A first draw can compile pipelines long after the meshes were created.
         // Render every livery behind the opaque opening logo before the first beat.
         if (warmupFrames>0)
@@ -140,6 +142,11 @@ public partial class Studio
         if (fixedFilmClock) return Math.Min(Sting,opening+delta);
         if (warmupFrames>0)
         {
+            // On macOS the native full-screen transition can tick the game
+            // while the window has yet to present any of the prepared cars.
+            int drawn=Engine.GetFramesDrawn();
+            if(DisplayServer.GetName()!="headless" && (drawn==lastWarmupDraw || !DisplayServer.WindowCanDraw())) return 0;
+            lastWarmupDraw=drawn;
             if (--warmupFrames==1)
             {
                 displayCar!.Hide();
@@ -225,6 +232,12 @@ public partial class Studio
         float hit = 1-Mathf.SmoothStep(0,.19f,age) + Mathf.SmoothStep(next-.1f,next,opening);
         if (cue.Camera==FilmCamera.Livery)
             hit+=.55f*(1-Mathf.SmoothStep(0,.105f,Math.Min(Math.Abs(age-.675f),Math.Abs(age-1.35f))));
+        if(cue.Camera==FilmCamera.Braking)
+        {
+            lensEffect.SetShaderParameter("impact",hit*.72f);
+            FilmBraking(cue,age,next-cue.At,Math.Min(age,dt));
+            return;
+        }
         if(cue.Camera==FilmCamera.Contact)
         {
             float since=age-FilmHit;

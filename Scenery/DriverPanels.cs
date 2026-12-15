@@ -49,7 +49,7 @@ public partial class RaceCar
 
         // Glazing is a separate transparent surface. Opaque paint, side mirrors
         // and the driver all write depth before it, including in the garage.
-        var glass = new ShaderMaterial { Shader = new Shader { Code = """
+        var glass = new ShaderMaterial { Shader = SharedShader("_tracklab_car_glass", """
             shader_type spatial;
             render_mode unshaded, cull_disabled, depth_draw_never, blend_mix;
             void fragment() {
@@ -61,7 +61,7 @@ public partial class RaceCar
                 ALBEDO = OUTPUT_IS_SRGB ? tint : pow(tint,vec3(2.2));
                 ALPHA = 0.19 + 0.31*grazing + 0.07*sky;
             }
-            """ }};
+            """) };
         var panes=Install(this,"Windows",data.Windows,glass);
         _glazing=panes;
         panes.CastShadow=GeometryInstance3D.ShadowCastingSetting.Off;
@@ -145,5 +145,6 @@ public partial class RaceCar
         }
         DetachedPartCount=0;
         RestoreDamage();
+        ResetBrakes();
     }
 }

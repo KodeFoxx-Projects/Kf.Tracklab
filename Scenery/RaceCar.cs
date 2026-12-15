@@ -21,6 +21,22 @@ public partial class RaceCar : Node3D
     private CarClass _model;
     private int _variant = -1;
 
+    // Keep compiled programs alive between the film, garage and race, even
+    // when no cars are present. The scene tree releases the resource refs
+    // on shutdown. Each car keeps its own materials and uniform values.
+    private Shader SharedShader(StringName key, string code)
+    {
+        var tree = IsInsideTree() ? GetTree() : null;
+        if (tree != null && tree.HasMeta(key))
+        {
+            using var cached = tree.GetMeta(key);
+            if (cached.AsGodotObject() is Shader existing) return existing;
+        }
+        var shader = new Shader { Code = code };
+        tree?.SetMeta(key,shader);
+        return shader;
+    }
+
     /// <summary>Recolour the painted panels without rebuilding geometry or tinting the trim.</summary>
     public void SetLivery(Color color) => SetLivery(_pattern,color,_secondary,_detail);
 
@@ -54,7 +70,7 @@ public partial class RaceCar : Node3D
         _pilot=null;
         _spin = 0;
         _braking = false;
-        _paint.Shader ??= new Shader { Code = """
+        _paint.Shader ??= SharedShader("_tracklab_car_paint", """
             shader_type spatial;
             render_mode ambient_light_disabled, cull_disabled;
             uniform bool showroom = false;
@@ -154,7 +170,7 @@ public partial class RaceCar : Node3D
             void light() {
                 if (LIGHT_IS_DIRECTIONAL) DIFFUSE_LIGHT += mix(vec3(.48,.55,.69),vec3(1.11,1.02,.92),ATTENUATION);
             }
-            """ };
+            """);
         _paint.SetShaderParameter("showroom",IsInsideTree() && GetViewport() is SubViewport);
         _paint.SetShaderParameter("braking",false);
         SetLivery(_pattern,_primary,_secondary,_detail);
@@ -193,6 +209,7 @@ public partial class RaceCar : Node3D
         FitLamps(body);
         BuildDriver();
         InitDamage();
+        ResetBrakes();
     }
 
     public void Animate(float travelMetres, float steerRadians, bool braking)
@@ -273,7 +290,7 @@ public partial class RaceCar : Node3D
 
     private void Shadow(float width, float length)
     {
-        var material = new ShaderMaterial { Shader = new Shader { Code = """
+        var material = new ShaderMaterial { Shader = SharedShader("_tracklab_car_contact", """
             shader_type spatial;
             render_mode unshaded, cull_disabled, depth_draw_never, blend_mix;
             void fragment() {
@@ -282,7 +299,7 @@ public partial class RaceCar : Node3D
                 ALBEDO = vec3(.018,.021,.028);
                 ALPHA = .8*(1.-smoothstep(.42,.93,footprint));
             }
-            """ }};
+            """) };
         AddChild(new MeshInstance3D
         {
             Name = "Contact",
@@ -295,6 +312,7 @@ public partial class RaceCar : Node3D
     private void Wheels(float radius, float front, float rear, float frontWidth, float rearWidth, float width)
     {
         _radius = radius;
+        var rotor = RotorMesh(radius);
         foreach (bool isFront in new [] { true, false })
         {
             float w = isFront ? frontWidth : rearWidth;
@@ -310,6 +328,7 @@ public partial class RaceCar : Node3D
                 _wheels.Add(wheel);
                 _wheelStates.Add(new WheelState(wheel.Position,w,tire));
                 AddChild(wheel);
+                FitDisc(wheel,rotor,_wheels.Count-1,side,w);
             }
         }
     }

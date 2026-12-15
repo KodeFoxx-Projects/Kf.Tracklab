@@ -15,8 +15,8 @@ if [[ $mode == incident ]]; then
     movie=Builds/TrackLab-Incident.mp4
     gif=docs/media/incident.gif
 elif [[ $mode == broadcast ]]; then
-    # Four seconds in chase view followed by twelve seconds in TV mode.
-    frames=480
+    # Four seconds in chase view followed by 28 seconds in TV mode.
+    frames=$((32*fps))
     movie=Builds/TrackLab-Broadcast.mp4
     gif=docs/media/racing.gif
 else

@@ -5,7 +5,7 @@ import { readFileSync, statSync } from 'node:fs';
 // Keep this independent timing reference in sync with approved soundtrack edits.
 const cues = [
     ['Livery', 2200], ['LowFront', 4450], ['FlyBy', 5800], ['Chase', 6500],
-    ['Truck', 7670], ['Overhead', 8390], ['Approach', 10000], ['TracksidePass', 11540],
+    ['Truck', 7670], ['Overhead', 8390], ['Braking', 9195], ['Approach', 10000], ['TracksidePass', 11540],
     ['Contact', 12720], ['TitleBoom', 14390], ['Menu reveal', 16500],
 ];
 const seconds = ms => (ms / 1000).toFixed(3) + ' s';

@@ -33,6 +33,29 @@ public partial class Studio
         camera.RotateObjectLocal(Vector3.Back,pass?.034f*(1-2*u):.008f);
     }
 
+    // A flush wheel-level tracking shot. Integrate the same deceleration for
+    // both the chassis and wheel phase, then release the pedal near turn-in.
+    void FilmBraking(FilmShot cue,float age,float duration,float dt)
+    {
+        var car=filmCars[filmIndex][0];
+        const float deceleration=36, release=.66f;
+        float phase=Math.Min(release,age);
+        float speed=cue.Speed-deceleration*phase;
+        float distance=shotOrigin+age*speed+.5f*deceleration*phase*phase;
+        var f=V.Normalize(OnTrack(shot,distance+1.6f)-OnTrack(shot,distance-1.6f));
+        var centre=OnTrack(shot,distance)+SurfaceMap.Right(f)*cue.Cars[0].Lane;
+        PlaceCar(car,centre,f);
+        float pressure=1-Mathf.SmoothStep(release-.08f,release+.09f,age);
+        float u=Mathf.SmoothStep(0,duration,age);
+        car.Animate(dt*(speed+.5f*deceleration*dt*pressure),-.02f*u,pressure>.1f);
+        car.PoseDriver(-.07f*u,0,-3.6f*pressure,dt);
+        car.BrakeHeat(dt,pressure,speed);
+        var eye=car.ToGlobal(new(4.85f-1.83f*u,1.04f-.49f*u,-3.82f+1.98f*u));
+        var aim=car.ToGlobal(new(.63f+.33f*u,.51f-.14f*u,-.83f-.74f*u));
+        Shot(eye,aim,30-5*u);
+        camera.RotateObjectLocal(Vector3.Back,-.058f+.085f*u);
+    }
+
     // Stage a strike at an actual outer tyre wall. This shot uses its own
     // vehicle and debris physics, isolated from the player's race and records.
     const float FilmHit=.70f;
@@ -90,6 +113,7 @@ public partial class Studio
         }
         PlaceCar(car,p,heading);
         car.Animate(delta*(t<0?36:14*(1-skid)),.21f*(1-skid),true);
+        car.BrakeHeat(delta,t<0?1:0,t<0?36:0);
         car.PoseDriver(.34f,skid*2,-2.3f*(1-skid),delta);
         if(filmStruck) car.TickDebris(Math.Min(after,delta)*.57f);
 

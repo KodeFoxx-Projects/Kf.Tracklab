@@ -48,6 +48,7 @@ public partial class Studio
     }
     void StageMenu()
     {
+        warmupFrames=0;
         if (film!=null) FinishFilm();
         displayCar!.Visible=true;
         PlaceCar(displayCar,anchor,front,layout.Length>16?0:-.43f);
@@ -66,6 +67,7 @@ public partial class Studio
     }
     void UpdateWelcome(float delta)
     {
+        if(benchmarking) { TickBenchmark(delta); return; }
         if (opening<Sting)
         {
             float previous=opening;
@@ -130,6 +132,14 @@ public partial class Studio
         IconButton(new(x+138,Size.Y-84,40,40),"settings",ToggleMix,"Mix desk  ·  F6");
         IconButton(new(x+181,Size.Y-84,40,40),"help",()=>Open(Dialog.Help),"Controls and credits");
         Button(new(x+219,Size.Y-84,110,40),"Log   F9",()=>Desk(0),"log",bare:true);
+        var graphicsButton=new Rect2(Size.X-526,23,164,42);
+        FloatBox(graphicsButton);
+        Button(graphicsButton,"Graphics",GraphicsOptions,"settings",hint:"Graphics and benchmark  ·  F10");
+        var screenButton=new Rect2(Size.X-352,23,178,42);
+        var exitButton=new Rect2(Size.X-164,23,140,42);
+        FloatBox(screenButton); FloatBox(exitButton);
+        Button(screenButton,IsFullScreen?"Exit full screen":"Full screen",ToggleFullScreen,DisplayIcon,hint:DisplayHint);
+        Button(exitButton,"Exit game",RequestExit,"power");
         Label(BuildInfo.Version+"    /    "+BuildInfo.Id,x,Size.Y-23,12,Dim);
         DrawSetTransform(Vector2.Zero);
     }

@@ -21,6 +21,7 @@ public partial class Studio
             FilmCamera.FlyBy=>1.01f+.37f*FocusBeat(t,.26f,.57f),
             FilmCamera.Chase=>.73f+.38f*FocusBeat(t),
             FilmCamera.Overhead=>.57f+.38f*FocusBeat(t,.56f,.71f),
+            FilmCamera.Braking=>.92f+.44f*FocusBeat(t,.62f,.84f),
             FilmCamera.Approach=>.62f+.79f*FocusBeat(t,.65f,.84f),
             FilmCamera.TracksidePass=>.82f+.56f*FocusBeat(t,.48f,.64f),
             FilmCamera.Contact=>.78f+.59f*FocusBeat(t,.45f,.59f),
@@ -83,6 +84,9 @@ public partial class Studio
                     TvShot.Kerb=>1.23f,
                     TvShot.Terrace=>.88f,
                     TvShot.Pit=>.98f,
+                    TvShot.Establishing=>.38f,
+                    TvShot.Aerial=>.49f,
+                    TvShot.Rear=>.86f,
                     _=>1.1f
                 };
                 aperture=maximum*(.60f+.40f*tvFocusPhase);
@@ -106,6 +110,8 @@ public partial class Studio
             _=>new Vector3(1,.6f,2.63f)
         };
         (metres,band)=Span(hero.GlobalTransform,Vector3.Up*size.Y,size);
+        if(home && film!=null && OpeningShots[filmIndex].Camera==FilmCamera.Braking)
+            (metres,band)=Span(hero.GlobalTransform,new(.94f,.36f,-1.59f),new(.12f,.29f,.30f));
         if(!home && inRecovery && reel>=TruckCut && rig!=null)
         {
             var cab=Span(rig.GlobalTransform,new(0,1.75f,-4.35f),new(1.34f,1.75f,1.2f));

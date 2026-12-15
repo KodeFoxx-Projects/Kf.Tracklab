@@ -34,7 +34,7 @@ public partial class TrackAudio : Node
         // operations stay on the main thread, including first playback.
         tyreLoops=Task.Run(()=>(TyreSynth.Kerb(),TyreSynth.Gravel(),TyreSynth.Friction(true),TyreSynth.Friction(false)));
         // Leave the menu/music path untouched. Limit the sum, including
-        // short peaks where the clunk, exhaust bark and tyres coincide.
+        // short peaks where a shift, exhaust bark and tyres coincide.
         int bus=AudioServer.BusCount;
         AudioServer.AddBus();
         AudioServer.SetBusName(bus,RaceBus);
@@ -60,7 +60,7 @@ public partial class TrackAudio : Node
         wind.Stream=Wave(MotorSynth.Wind());
         overrun.Stream=Wave(MotorSynth.Overrun());
         skid.Stream=LoadClip("drift_skid_long");
-        shift.Stream=LoadClip("gear_shift_clunk",false);
+        shift.Stream=Wave(MotorSynth.Coupling(),false);
         PrepareCues();
         InitRadioMix();
         InitBroadcastAudio();
@@ -191,19 +191,22 @@ public partial class TrackAudio : Node
         FollowRims(car,delta);
         float t=1-MathF.Exp(-15*delta);
         Surfaces(car,tyres==default ? car.Tyres : tyres,delta,t,audience);
+        FollowBrakes(car,delta);
         shiftAge+=delta;
-        if(gear!=0 && car.Gear!=gear)
+        // A speed hovering at a gear threshold can cross it several times
+        // in a few frames. Let the torque transfer finish before retriggering.
+        if(gear!=0 && car.Gear!=gear && shiftAge>=.17f)
         {
             upshift=car.Gear>gear;
             shiftAge=0;
-            float ratio=1+.016f*(Math.Abs(car.Gear)-3);
-            shift.VolumeLinear=.24f;
-            shift.PitchScale=(upshift?1.12f:.91f)*ratio;
+            float ratio=(1+.016f*(Math.Abs(car.Gear)-3))*BroadcastPitch;
+            shift.VolumeLinear=(upshift?.24f:.17f)*(.66f+.34f*load);
+            shift.PitchScale=(model==CarClass.Formula?1.16f:model==CarClass.GT?1:.82f)*ratio;
             shift.Play();
             if(gear>0 && car.Gear>0)
             {
-                bark.VolumeLinear=(upshift?.45f:.37f)*(.77f+.23f*load);
-                bark.PitchScale=(upshift?1:.86f)*ratio;
+                bark.VolumeLinear=(upshift?.29f:.22f)*(.72f+.28f*load);
+                bark.PitchScale=(upshift?1:.9f)*ratio;
                 bark.Play();
             }
         }
@@ -211,8 +214,8 @@ public partial class TrackAudio : Node
 
         float duration=model switch {CarClass.Formula=>.085f,CarClass.GT=>.125f,_=>.185f};
         float recovery=Mathf.SmoothStep(.022f,duration,shiftAge);
-        float cut=.22f+.78f*recovery;
-        float blip=upshift?0:.1f*(1-recovery);
+        float cut=Mathf.Lerp(upshift?.39f:.52f,1,recovery);
+        float blip=upshift?0:.075f*(1-recovery);
         rev=Mathf.Lerp(rev,Math.Clamp(car.Rpm+blip,0,1.04f),1-MathF.Exp(-24*delta));
         load=Mathf.Lerp(load,car.Throttle,t);
         float rpm=Mathf.SmoothStep(.15f,.95f,rev);
@@ -224,8 +227,12 @@ public partial class TrackAudio : Node
             _=>.72f+.55f*rev
         };
         high.PitchScale=model==CarClass.Formula ? .42f+.64f*rev : .34f+.48f*rev;
-        low.VolumeLinear=.37f*(1-.67f*rpm)*drive;
-        high.VolumeLinear=(.01f+.11f*rpm)*drive;
+        // Keep the low intake audible under load. Let the contact layers
+        // through on rough ground without a sudden change in engine note.
+        float contact=Math.Max(Math.Max(Gains.Kerb,Gains.Scrub),Math.Max(Gains.Grass,Gains.Gravel));
+        float space=1-.16f*contact;
+        low.VolumeLinear=.395f*(1-.49f*rpm)*drive*space;
+        high.VolumeLinear=(.01f+(model==CarClass.Truck?.15f:.11f)*rpm)*drive*space;
 
         // The reference loops contain 30, 60 and 12 complete four-stroke
         // cycles. Pitch tracks the crank, including the rev drop on upshifts.
@@ -235,8 +242,8 @@ public partial class TrackAudio : Node
             CarClass.Formula=>.22f+1.12f*rev,
             _=>.38f+1.13f*rev
         };
-        float valve=model switch {CarClass.GT=>.52f,CarClass.Formula=>.40f,_=>.47f};
-        exhaust.VolumeLinear=valve*(.56f+.44f*load)*cut;
+        float valve=model switch {CarClass.GT=>.56f,CarClass.Formula=>.45f,_=>.52f};
+        exhaust.VolumeLinear=valve*(.56f+.44f*load)*cut*space;
         // Closed throttle at speed drives the engine from the wheels. A lower
         // compression growl and irregular exhaust burbles replace the rev loop.
         float coast=(1-Mathf.SmoothStep(.04f,.4f,load))*Mathf.SmoothStep(5,20,car.Speed);
@@ -279,7 +286,7 @@ public partial class TrackAudio : Node
             gravelLevel.Update(Weight(tyres.Gravel),delta,stopped),
             scrubLevel.Update(slide,delta,stopped));
 
-        crowd.VolumeLinear=Mathf.Lerp(crowd.VolumeLinear,.115f*audience,t);
+        crowd.VolumeLinear=Mathf.Lerp(crowd.VolumeLinear,.012f+.128f*audience,t);
         // The grass and gravel field recordings average -61 and -43 dBFS.
         // Give each a steady contact layer so their quiet sections still read.
         grass.VolumeLinear=12*Gains.Grass;
@@ -306,9 +313,9 @@ public partial class TrackAudio : Node
         rubber.PitchScale=(model==CarClass.Truck?.58f:.73f)+.21f*Gains.Scrub+.11f*rolling;
 
         float airspeed=Math.Clamp(car.Speed/85,0,1.2f);
-        wind.VolumeLinear=Mathf.Lerp(wind.VolumeLinear,.37f*airspeed*airspeed,t);
+        wind.VolumeLinear=Mathf.Lerp(wind.VolumeLinear,airspeed*(.07f+.315f*airspeed),t);
         wind.PitchScale=.65f+.6f*airspeed;
-        float gain=car.Surface==Surface.WhiteLine?.29f:.11f;
+        float gain=car.Surface==Surface.WhiteLine?.29f:.125f;
         texture.VolumeLinear=Mathf.Lerp(texture.VolumeLinear,gain*Mathf.SmoothStep(0,29,car.Speed),t);
         texture.PitchScale=.43f+Math.Min(2f,car.Speed/52f);
     }
@@ -361,15 +368,21 @@ internal static class MotorSynth
             for(int j=0;j<samples;j++)
                 wave[(start+j)%Rate]+=strength*pulse[j];
         }
-        // Reinforce the half-order and crank harmonics. At 7,200 rpm the
-        // half-order is 60 Hz, with enough upper harmonics for laptop speakers.
+        // Reinforce the exhaust in the 60–100 Hz range at speed. This takes
+        // half a crank order for Formula, one for GT and two for the diesel.
+        // Vary the pressure slightly over the loop to break up steady tones.
+        float halfOrder=gt?.58f:formula?.61f:.25f;
+        float crank=gt?.58f:formula?.49f:.385f;
+        float second=gt?.252f:formula?.195f:.49f;
         float mean=0;
         for(int i=0;i<Rate;i++)
         {
             float t=(float)i/Rate;
             float phase=Tau*cycles*t+.07f*MathF.Sin(Tau*7*t);
-            float bottom=(gt?.57f:formula?.42f:.25f)*MathF.Sin(phase)
-                +.36f*MathF.Sin(phase*2+.2f)+.17f*MathF.Sin(phase*4+.75f);
+            float bottom=halfOrder*MathF.Sin(phase)+crank*MathF.Sin(phase*2+.2f)
+                +second*MathF.Sin(phase*4+.75f);
+            if(model==CarClass.Truck) bottom+=.18f*MathF.Sin(3*phase+.3f);
+            bottom*=1+.067f*MathF.Sin(Tau*9*t)+.055f*MathF.Sin(Tau*17*t);
             float air=(random.NextSingle()-.5f)*.18f*Math.Abs(wave[i]);
             wave[i]=.87f*wave[i]+bottom+air;
             mean+=wave[i];
@@ -378,27 +391,40 @@ internal static class MotorSynth
         return Pcm(wave);
     }
 
+    // One short, damped load transfer in place of the recorded double
+    // strike, whose second hit arrived after the next gear was engaged.
+    public static byte[] Coupling()
+    {
+        var samples=new float[Rate*14/100];
+        for(int i=0;i<samples.Length;i++)
+        {
+            float t=(float)i/Rate;
+            float phase=Tau*(48*t+1.26f*(1-MathF.Exp(-62*t)));
+            float weight=MathF.Sin(phase)+.32f*MathF.Sin(2*phase+.17f);
+            samples[i]=weight*(1-MathF.Exp(-580*t))*MathF.Exp(-32*t)*Math.Min(1,(.14f-t)*85);
+        }
+        return Pcm(samples);
+    }
+
     public static byte[] Shift(CarClass model)
     {
-        // A fast falling pressure thump, three exhaust pops, then a short
-        // turbine chirp and air release. The diesel valve has a longer tail.
+        // Soft exhaust pulses and a filtered breath of induction air.
+        // Give the diesel valve a slightly longer release.
         bool diesel=model==CarClass.Truck, formula=model==CarClass.Formula;
         var random=new Random(9364+(int)model);
-        var samples=new float[Rate*3/10];
-        float hiss=0;
+        var samples=new float[Rate/5];
+        float body=0, air=0;
+        float note=formula?163:diesel?91:123;
         for(int i=0;i<samples.Length;i++)
         {
             float t=(float)i/Rate;
             float n=random.NextSingle()*2-1;
-            hiss+=.23f*(n-hiss);
-            float punch=MathF.Sin(Tau*(62*t+1.66f*(1-MathF.Exp(-78*t))))*MathF.Exp(-37*t);
-            float p=t-.013f;
-            float pop=Pop(p,n)+.67f*Pop(p-.025f,n)+.41f*Pop(p-.071f,n);
-            float a=Math.Max(0,t-.021f);
-            float f=formula?1610:diesel?750:1060;
-            float chirp=MathF.Sin(Tau*f*(.36f*a+.032f*(1-MathF.Exp(-21*a))));
-            float valve=(.16f*chirp+.56f*(n-hiss))*(1-MathF.Exp(-130*a))*MathF.Exp(-(diesel?17:27)*a);
-            samples[i]=(1.38f*punch+pop+valve)*(1-MathF.Exp(-2200*t))*Math.Min(1,(.3f-t)*100);
+            body+=.083f*(n-body);
+            air+=.39f*(n-air);
+            float pressure=MathF.Sin(Tau*(note*t+.52f*(1-MathF.Exp(-86*t))))*MathF.Exp(-41*t);
+            float exhaust=.62f*Pop(t-.009f,body)+.31f*Pop(t-.038f,body);
+            float valve=.43f*(air-body)*(1-MathF.Exp(-92*t))*MathF.Exp(-(diesel?18:28)*t);
+            samples[i]=(.79f*pressure+exhaust+valve)*(1-MathF.Exp(-690*t))*Math.Min(1,(.2f-t)*75);
         }
         return Pcm(samples);
     }
@@ -421,7 +447,7 @@ internal static class MotorSynth
             {
                 float t=(float)j/Rate;
                 float rumble=MathF.Sin(Tau*pitch*t)*MathF.Exp(-130*t);
-                float crack=pop?.65f*Pop(t,random.NextSingle()*2-1):0;
+                float crack=pop?.49f*Pop(t,random.NextSingle()*2-1):0;
                 samples[(i+j)%samples.Length]+=gain*(rumble+crack);
             }
         }
@@ -430,8 +456,9 @@ internal static class MotorSynth
 
     public static byte[] Wind()
     {
+        const int length=Rate*3, blend=Rate/100;
         var random=new Random(20581);
-        var samples=new float[Rate*3];
+        var samples=new float[length+blend];
         float low=0, mid=0, hiss=0;
         for(int i=0;i<samples.Length;i++)
         {
@@ -439,11 +466,11 @@ internal static class MotorSynth
             low+=.005f*(n-low);
             mid+=.068f*(n-mid);
             hiss+=.42f*(n-hiss);
-            float t=Tau*i/samples.Length;
+            float t=Tau*i/length;
             float gust=.84f+.14f*MathF.Sin(t*5)+.1f*MathF.Sin(t*13);
             samples[i]=(1.28f*(mid-low)+.18f*(hiss-mid))*gust;
         }
-        return Pcm(samples);
+        return Loop(samples,length);
     }
 
     public static byte[] Road()
@@ -458,11 +485,17 @@ internal static class MotorSynth
             slow+=.04f*(n-slow); fast+=.31f*(n-fast);
             samples[i]=(slow*1.35f+fast*.32f)*(.75f+.23f*MathF.Sin(i*Tau*39/Rate));
         }
+        return Loop(samples,Rate);
+    }
+
+    static byte[] Loop(float[] samples,int length)
+    {
+        int blend=samples.Length-length;
         for(int i=0;i<blend;i++)
         {
             float t=(float)i/blend;
-            samples[i]=samples[Rate+i]*(1-t)+samples[i]*t;
+            samples[i]=samples[length+i]*(1-t)+samples[i]*t;
         }
-        return Pcm(samples[..Rate]);
+        return Pcm(samples[..length]);
     }
 }

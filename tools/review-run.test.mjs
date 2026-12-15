@@ -199,3 +199,18 @@ test('reports the tow sequence and only the most recent mix', t => {
     assert.match(result.stdout, /lost=1 rims=1.*Replay.*Back in garage.*engine=0.70/s);
     assert.doesNotMatch(result.stdout, /engine=0.25/);
 });
+
+test('reports graphics results, pace commands and confirmed stunts separately from actual impacts', t => {
+    const {save, run} = fixture(t);
+    const file = save('run.jsonl', [
+        event(0, 'display', 'Fullscreen · 3D scale 0.56 · Balanced'),
+        event(1, 'benchmark', 'fps=100.1 p95Ms=11.6 over50=0'),
+        event(2, 'pace', 'Push · confidence=52.4%'),
+        event(3, 'stunt', 'Force crash confirmed · peakG=1.30'),
+        event(4, 'exit', 'Clean shutdown')
+    ]);
+    const result = run(file);
+    assert.equal(result.status, 0);
+    for(const text of ['3D scale 0.56', 'p95Ms=11.6', 'Push · confidence=52.4%', 'Force crash confirmed', '0 impacts'])
+        assert.ok(result.stdout.includes(text), text);
+});

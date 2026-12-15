@@ -158,20 +158,33 @@ Check(railHit && tyreHit, "Guardrails and gravel barriers have collision");
 
 var stint = new HotLap(example, course, reference, CarClass.Formula, RunPlan.Qualifying);
 float first = 0;
+int coolingTicks = 0, longestCooling = 0;
 for (int i = 0; i < 120 * 850 && stint.Lap < 8; ++i)
 {
     stint.Step(dt, 0, 0, 0);
     if (stint.Lap == 3) first = stint.LastLap;
+    coolingTicks = stint.ManagingHeat ? coolingTicks + 1 : 0;
+    longestCooling = Math.Max(longestCooling, coolingTicks);
     Check(stint.LapValid, "No invalid laps in a full stint");
 }
-Check(first > 0 && stint.Lap == 8 && stint.BestLap < first && stint.Learned > .99f, "Driver learns across laps");
+Check(first > 0 && stint.Lap == 8 && stint.BestLap <= first && stint.Learned > .99f, "Full stint progress");
+Check(longestCooling > 0 && longestCooling * dt < 60, "Formula driver releases thermal management under load");
+// Cooling and tyre wear can cost more than the learned gain. Repeat the first
+// flying lap on fresh tyres, carrying over only the eight laps of experience.
+var returning = new HotLap(example, course, reference, CarClass.Formula, RunPlan.Qualifying);
+returning.LoadLearning(stint.ExportLearning());
+for (int i = 0; i < 120 * 500 && returning.Lap < 3; ++i) returning.Step(dt, 0, 0, 0);
+Check(returning.LastCrossingTimed && returning.LastLap < first, $"Driver learns across laps ({first:F2} to {returning.LastLap:F2})");
 SectorChecks.Run();
-Console.WriteLine($"Manual inputs, recovery, surfaces and stint passed. First lap {first:F2}s, best {stint.BestLap:F2}s.");
+Console.WriteLine($"Manual inputs, recovery, surfaces and stint passed. First lap {first:F2}s, " +
+    $"returning {returning.LastLap:F2}s, longest thermal response {longestCooling * dt:F1}s.");
 
 DriverChecks.Run();
 TyreChecks.Run();
 DynamicsChecks.Run();
 SignalChecks.Run();
+LearningChecks.Run();
+FeedbackChecks.Run();
 
 static void Check(bool success, string scenario)
 {

@@ -1,6 +1,6 @@
 // macOS, from the project root:
 // swift -module-cache-path .tools/swift-cache tools/verify-broadcast.swift [movie.mp4] [--strict]
-// The broadcast capture spends 4 seconds in chase view and 12 with TV cameras.
+// Both the original 16 s and current 32 s captures start with 4 s of chase view.
 import AVFoundation
 import Foundation
 
@@ -94,6 +94,12 @@ func verify(_ path: String, strict: Bool) async throws {
           asbd.mSampleRate == 48_000 else {
         throw VerificationError("Expected one video track and one 48 kHz stereo AAC track.")
     }
+    // Measure against the picture so a short or truncated soundtrack cannot
+    // silently reduce the length of the scene under test.
+    let picture = try await video[0].load(.timeRange).duration.seconds
+    guard let seconds = [16, 32].first(where: { abs(picture - Double($0)) < 0.04 }) else {
+        throw VerificationError("Expected a 16 s or 32 s broadcast, got \(format(picture)) s.")
+    }
     let kbps = Double(try await track.load(.estimatedDataRate)) / 1000
     let duration = try await track.load(.timeRange).duration.seconds
     print("\(path)  AAC 48 kHz stereo  \(format(kbps)) kb/s estimated  \(format(duration)) s")
@@ -107,8 +113,8 @@ func verify(_ path: String, strict: Bool) async throws {
     guard reader.canAdd(output) else { throw VerificationError("Cannot decode AAC to stereo PCM.") }
     reader.add(output)
     guard reader.startReading() else { throw reader.error ?? VerificationError("Cannot read movie.") }
-    let rate = Int(asbd.mSampleRate), frameCount = rate * 16
-    var windows = [Meter](repeating: Meter(), count: 160)
+    let rate = Int(asbd.mSampleRate), frameCount = rate * seconds
+    var windows = [Meter](repeating: Meter(), count: seconds * 10)
     var next = 0
     while let sample = output.copyNextSampleBuffer() {
         let first = Int((sample.presentationTimeStamp.seconds * Double(rate)).rounded())
@@ -132,10 +138,17 @@ func verify(_ path: String, strict: Bool) async throws {
     guard reader.status != .failed else { throw reader.error ?? VerificationError("Audio decode failed.") }
     // Allow one AAC packet of trailing encoder padding.
     guard windows.reduce(0, { $0 + $1.count }) >= frameCount - 1024 else {
-        throw VerificationError("Incomplete audio for the 16 s broadcast.")
+        throw VerificationError("Incomplete audio for the \(seconds) s broadcast.")
     }
     let chase = try Scene("Chase 0–4 s", windows[0..<40])
-    let tv = try Scene("TV 4–16 s", windows[40..<160])
+    let tv = try Scene("TV 4–\(seconds) s", windows[40...])
+    // Movie Maker can keep writing valid AAC packets after a premature mute.
+    for second in 4..<seconds {
+        let block = windows[(second*10)..<((second+1)*10)]
+        if block.reduce(into: Meter(), { $0.merge($1) }).rms <= -55 {
+            throw VerificationError("TV audio is nearly silent at \(second) s.")
+        }
+    }
     var issues = [String]()
     if kbps < 160 { issues.append("AAC average below 160 kb/s") }
     if tv.mix.width < -30 { issues.append("TV side signal below −30 dB relative to mid") }

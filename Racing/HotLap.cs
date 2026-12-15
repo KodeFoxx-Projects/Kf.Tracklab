@@ -41,6 +41,7 @@ public sealed partial class HotLap
 
     public float Progress { get; private set; }
     public float LapTime => (float)_clock;
+    public bool LastCrossingFlying { get; private set; }
     public bool LastCrossingTimed { get; private set; }
     public float LastLap { get; private set; }
     public float BestLap { get; private set; }
@@ -53,7 +54,7 @@ public sealed partial class HotLap
         _state != State.Running ? SplitStatus.Empty :
         !LapValid || PitRequested ? SplitStatus.Invalid :
         Lap == 0 && Sector == _partialSector ? SplitStatus.Partial :
-        Lap < 2 ? SplitStatus.Practice : SplitStatus.Provisional;
+        FlyingLap ? SplitStatus.Provisional : SplitStatus.Practice;
     /// <summary>Latest individual gate times this stint. Check LatestStatus before comparing them.</summary>
     public float[] LatestSectors { get; } = new float[3];
     public SplitStatus[] LatestStatus { get; } = new SplitStatus[3];
@@ -67,11 +68,15 @@ public sealed partial class HotLap
     {
         State.Box => "PIT BOX",
         _ when RedStop => Speed >= .15f ? "STOPPING" : "STOPPED",
+        _ when StagingCrash => "STUNT",
         State.Departing => "OUT LAP",
         State.Service => "SERVICE",
         _ when PitRequested || _state == State.Arriving => "IN LAP",
         _ when Lap == 0 => "OUT LAP",
-        _ when Lap == 1 => "WARM-UP",
+        _ when !FlyingLap => "WARM-UP",
+        _ when Order == PaceOrder.Conserve => "CONSERVE",
+        _ when Order == PaceOrder.Qualifying => "QUALIFYING",
+        _ when Order == PaceOrder.Push => "PUSH",
         _ when _plan == RunPlan.Qualifying => "QUALIFYING",
         _ when _plan == RunPlan.Push => "PUSH",
         _ => "LONG RUN"
@@ -133,6 +138,7 @@ public sealed partial class HotLap
     // Reset this stint only. The session's best lap and driver memory survive a stop.
     public void ResetCar()
     {
+        _crashTicks=0;
         Position = _boxPosition;
         Forward = _boxHeading;
         _road = SurfaceMap.Project(_layout.Road, Position);
@@ -143,10 +149,11 @@ public sealed partial class HotLap
         _reverseHold = _velocity = Steering = Brake = Throttle = TargetSpeed = Slip = 0;
         ResetDynamics();
         ResetSignals();
+        ResetOrders();
         Gear = 1;
         Rpm = .14f;
         PitRequested = false;
-        LastCrossingTimed = false;
+        LastCrossingFlying = LastCrossingTimed = false;
         Lap = 0;
         Sector = 1;
         LapValid = true;
@@ -159,7 +166,7 @@ public sealed partial class HotLap
             RunPlan.Push => .56f,
             _ => Math.Clamp(.22f + _layout.Length * .000013f, .31f, .55f)
         };
-        foreach (ref var cell in _memory.AsSpan()) cell.Observed = false;
+        _observing = -1;
     }
 
     private float Wrap(float d) => d < 0 ? d + _layout.Length : d % _layout.Length;
@@ -195,14 +202,15 @@ public sealed partial class HotLap
             steer = throttle = TargetSpeed = DriverError = 0;
             brake = 1;
         }
-        else if (AutoDrive) (steer, throttle, brake) = Drive();
-        else TargetSpeed = 0;
+        else if (AutoDrive) (steer, throttle, brake) = Drive(dt);
+        else TargetSpeed = _weave = 0;
         Integrate(dt, steer, throttle, brake);
         RefreshContacts();
         // The meter measures sustained driving loads. A one-tick barrier
         // correction is not a physical impact-duration or injury model.
         MeasureDynamics(previousVelocity, dt);
         ResolveImpact(previous);
+        CheckFeedback(dt);
         if (RedStop)
         {
             // Hold the invalid lap and prevent pit entry or a timing gate from
@@ -220,7 +228,8 @@ public sealed partial class HotLap
         if (_state != State.Running) return;
         if (Math.Abs(_road.Offset) > _halfWidth + _car.HalfWidth || Surface is Surface.Grass or Surface.Gravel)
             LapValid = false;
-        if (AutoDrive && !PitRequested) Observe();
+        if (AutoDrive && !PitRequested) Observe(previous);
+        else _observing = -1;
         UpdateClock(progress, dt);
         if (AutoDrive && (Fuel < .09f || Wear > .80f)) RequestPit();
     }
@@ -264,6 +273,7 @@ public sealed partial class HotLap
     private void BeginService()
     {
         _state = State.Service;
+        ResetOrders();
         ResetDynamics();
         ResetSignals();
         ClearSplits();
@@ -297,7 +307,8 @@ public sealed partial class HotLap
         ++SplitCount;
         _sectorStart = elapsed;
         if (Sector < 3) { ++Sector; return; }
-        LastCrossingTimed = Lap >= 2 && LapValid && !PitRequested;
+        LastCrossingFlying = FlyingLap;
+        LastCrossingTimed = LastCrossingFlying && LapValid && !PitRequested;
         if (LastCrossingTimed)
         {
             LastLap = elapsed;
@@ -309,8 +320,8 @@ public sealed partial class HotLap
                 if (BestSectors[i] == 0 || _splits[i] < BestSectors[i]) BestSectors[i] = _splits[i];
             }
         }
-        Learn();
         ++Lap;
+        FlyingLap = Lap >= 2 || QualifyingQueued;
         LapValid = true;
         Sector = 1;
         _clock = residual;

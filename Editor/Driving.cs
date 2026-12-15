@@ -104,6 +104,7 @@ public partial class Studio
     }
     void EndSession()
     {
+        confirmCrash=false;
         store.Log($"Finished {carClass} / lap {race.Lap} / fastest {TimeLabel(race.BestLap)}", "end");
         WriteRecords();
         ClearRecovery();
@@ -126,6 +127,7 @@ public partial class Studio
             playtest?.Write("event", value ? "Paused" : "Resumed");
             nextDriverCheck = Time.GetTicksMsec()+15000;
         }
+        if(!value) confirmCrash=false;
         racePaused=value;
         if(!value) controlsTime=Math.Max(controlsTime,3.5f);
         sound.Silence(value||muted);
@@ -133,6 +135,7 @@ public partial class Studio
     }
     void SwitchDriver()
     {
+        if(race.AutoDrive && race.Order!=PaceOrder.Plan) race.SetPaceOrder(PaceOrder.Plan);
         race.AutoDrive=autopilot=!race.AutoDrive;
         multiplier=1;
         nextDriverCheck = Time.GetTicksMsec()+15000;
@@ -188,6 +191,8 @@ public partial class Studio
     }
     void RaceInput(InputEventKey key)
     {
+        if (confirmCrash) { if(key.Keycode==Key.Escape) CancelCrash(); return; }
+        if (race.StagingCrash && key.Keycode is not (Key.Escape or Key.C or Key.V or Key.H or Key.M)) return;
         if (!racePaused && (inRecovery || race.NeedsRecovery)) { RecoveryInput(key.Keycode); return; }
         switch(key.Keycode)
         {
@@ -195,6 +200,10 @@ public partial class Studio
             case Key.A: case Key.S: case Key.D: case Key.W:
                 if (!racePaused && race.AutoDrive) SwitchDriver();
                 break;
+            case Key.Key1: case Key.Kp1: GiveOrder(PaceOrder.Plan); break;
+            case Key.Key2: case Key.Kp2: GiveOrder(PaceOrder.Conserve); break;
+            case Key.Key3: case Key.Kp3: GiveOrder(PaceOrder.Push); break;
+            case Key.Key4: case Key.Kp4: GiveOrder(PaceOrder.Qualifying); break;
             case Key.Escape: PauseRace(!racePaused); break;
             case Key.C: CameraMode((Chase)(((int)angle+1)%4)); controlsTime=2.2f; break;
             case Key.V: NextBroadcast(); break;
@@ -236,7 +245,8 @@ public partial class Studio
         {
             var oldPosition=race.Position;
             if(!race.NeedsRecovery) SampleReplay();
-            race.Step(StepTime,steer,throttle,brake);
+            if (race.StagingCrash) race.StepCrash(StepTime);
+            else race.Step(StepTime,steer,throttle,brake);
             ControlStep(oldPosition);
             if(race.NeedsRecovery) CaptureCoast();
             var contact=race.Tyres;
@@ -284,6 +294,7 @@ public partial class Studio
         altitude=Mathf.Lerp(altitude,roadHeight,dt==0?1:1-MathF.Exp(-34*dt));
         PlaceCar(model,race.Position,race.Forward,altitude);
         model.Animate(dt*race.Speed*(race.Gear<0?-1:1),race.Steering*.39f,race.Brake>.1f);
+        model.BrakeHeat(dt,race.Gear<0?0:race.Brake,race.Speed);
     }
     void PlaceCar(RaceCar body,V position,V direction,float offset=0)
     {

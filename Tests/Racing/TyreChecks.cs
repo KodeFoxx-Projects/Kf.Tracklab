@@ -82,8 +82,8 @@ static class TyreChecks
         var race = new HotLap(track, layout, new RaceLine(track, layout), CarClass.Formula, RunPlan.Qualifying);
         // Heat tyres through the real driver and physics. Take over and brake to a
         // standstill on asphalt, where the pit-lane mute cannot hide scrub errors.
-        for (int i = 0; i < 120 * 700 && race.TyreTemp < 129; ++i) race.Step(Step, 0, 0, 0);
-        Check(race.TyreTemp >= 129, "reach the extra cooling range");
+        for (int i = 0; i < 120 * 700 && !race.ManagingHeat; ++i) race.Step(Step, 0, 0, 0);
+        Check(race.TyreTemp >= 125, "reach the extra cooling range");
         race.AutoDrive = false;
         race.Step(Step, 0, 0, 1);
         Check(race.Speed > 3 && race.Tyres.Scrub > .8f, "moving lock-up produces scrub");
@@ -91,11 +91,13 @@ static class TyreChecks
         Check(race.Speed == 0 && race.Surface == Surface.Asphalt && race.Brake == 1 && race.Tyres.Scrub == 0,
             $"hard stop mutes scrub on asphalt ({race.Surface} at {race.Speed:F1} m/s)");
         float hot = race.TyreTemp;
-        Check(hot > 126, $"hot stop ({hot:F1}°C)");
+        Check(hot > 126 && race.ManagingHeat, $"hot stop ({hot:F1}°C)");
         for (int i = 0; i < 120; ++i) race.Step(Step, 0, 0, .4f);
         float normalLoss = (hot - 26) * .009f;
         Check(hot - race.TyreTemp > normalLoss + .01f, "extra cooling above 125°C");
         for (int i = 0; i < 120 * 12; ++i) race.Step(Step, 0, 0, .4f);
         Check(race.Speed == 0 && race.Tyres.Scrub == 0 && race.TyreTemp < 125, "return to normal temperature");
+        for (int i = 0; i < 120 * 20 && race.ManagingHeat; ++i) race.Step(Step, 0, 0, .4f);
+        Check(!race.ManagingHeat && race.TyreTemp < 120 && race.Brake == .4f, "manual advisory clears with no pedal override");
     }
 }

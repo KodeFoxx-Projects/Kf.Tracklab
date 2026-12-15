@@ -10,8 +10,9 @@ public partial class TrackAudio
     const string MotorBus="TrackLab motor", CrowdBus="TrackLab crowd", VoiceBus="TrackLab voice", EffectsBus="TrackLab effects";
     const int RadioRate=16000;
     AudioStreamPlayer voice=null!, diesel=null!;
-    sealed record VoiceBank(byte[] Pcm,Dictionary<string,int[]> Index);
-    VoiceBank? male,female;
+    Dictionary<string,ReadOnlyMemory<byte>>? male,female;
+    Dictionary<string,string[]>? dialogue;
+    readonly Dictionary<string,int> lastTake = new();
     float duck;
     void InitRadioMix()
     {
@@ -89,20 +90,53 @@ public partial class TrackAudio
 
     void PrepareRadio()
     {
-        static VoiceBank Load(string name)
+        if(dialogue!=null) return;
+        const string folder="res://Assets/Radio/";
+        static Dictionary<string,ReadOnlyMemory<byte>> Load(string name)
         {
-            string path="res://Assets/Radio/"+name;
-            var stream=GD.Load<AudioStreamWav>(path+".wav");
-            var index=JsonSerializer.Deserialize<Dictionary<string,int[]>>(Godot.FileAccess.GetFileAsString(path+".json"))!;
-            var pcm=stream.Data;
-            if(stream.Format!=AudioStreamWav.FormatEnum.Format16Bits || stream.MixRate!=RadioRate || stream.Stereo)
-                throw new InvalidOperationException("Radio bank needs mono PCM16 at 16 kHz");
-            foreach(var pair in index)
-                if(pair.Value is not [>=0,>0] || pair.Value[0]+pair.Value[1]>pcm.Length/2)
-                    throw new InvalidOperationException("Bad radio cue "+pair.Key);
-            return new(pcm,index);
+            var clips=new Dictionary<string,ReadOnlyMemory<byte>>();
+            foreach(string part in new[]{name,name+"Extra"})
+            {
+                string path=folder+part;
+                var stream=GD.Load<AudioStreamWav>(path+".wav");
+                var index=JsonSerializer.Deserialize<Dictionary<string,int[]>>(Godot.FileAccess.GetFileAsString(path+".json"))!;
+                var pcm=stream.Data;
+                if(stream.Format!=AudioStreamWav.FormatEnum.Format16Bits || stream.MixRate!=RadioRate || stream.Stereo)
+                    throw new InvalidOperationException("Radio bank needs mono PCM16 at 16 kHz");
+                foreach(var (key,range) in index)
+                {
+                    if(range is not [>=0,>0] || range[0]>pcm.Length/2-range[1])
+                        throw new InvalidOperationException("Bad radio cue "+key);
+                    clips.Add(key,pcm.AsMemory(range[0]*2,range[1]*2));
+                }
+            }
+            return clips;
         }
-        male??=Load("Engineer"); female??=Load("EngineerF");
+        male=Load("Engineer"); female=Load("EngineerF");
+        dialogue=JsonSerializer.Deserialize<Dictionary<string,string[]>>(Godot.FileAccess.GetFileAsString(folder+"Dialogue.json"))!;
+        foreach(var (cue,takes) in dialogue)
+        {
+            if(takes.Length<3) throw new InvalidOperationException("Missing alternate radio takes for "+cue);
+            for(int i=0;i<takes.Length;i++)
+            {
+                string id=TakeId(cue,i);
+                if(!male.ContainsKey(id) || !female.ContainsKey(id)) throw new InvalidOperationException("Missing radio take "+id);
+            }
+        }
+    }
+
+    static string TakeId(string cue,int index)=>index==0?cue:cue+"_"+(index+1);
+
+    // Choose only when a call goes on air. Replaced orders must not consume
+    // a take, otherwise two consecutive audible lines could still repeat.
+    public (string Key,string Caption) ChooseDialogue(string cue)
+    {
+        var takes=dialogue![cue];
+        int index=lastTake.TryGetValue(cue,out int previous)
+            ? (previous+Random.Shared.Next(1,takes.Length))%takes.Length
+            : Random.Shared.Next(takes.Length);
+        lastTake[cue]=index;
+        return (TakeId(cue,index),takes[index]);
     }
 
     // One contiguous PCM buffer keeps number groups sample-accurate even during
@@ -111,31 +145,41 @@ public partial class TrackAudio
     {
         var bank=(useFemale?female:male)!;
         var tokens=keys.Split(' ',StringSplitOptions.RemoveEmptyEntries);
+        // The banks include 40 ms of padding at each end. Tighten the
+        // internal pauses of spoken clocks without clipping any consonants.
+        const int trim=RadioRate*32/1000;
+        bool Number(string key)=>char.IsAsciiDigit(key[0]) || key=="point";
         int start=1760, end=1920, length=start+end;
-        foreach(var key in tokens) length+=bank.Index[key][1];
+        foreach(var key in tokens) length+=bank[key].Length/2-(Number(key)?2*trim:0);
         var pcm=new byte[length*2];
         int cursor=start;
         foreach(var key in tokens)
         {
-            var range=bank.Index[key];
-            Buffer.BlockCopy(bank.Pcm,2*range[0],pcm,2*cursor,2*range[1]);
-            cursor+=range[1];
+            var clip=bank[key].Span;
+            if(Number(key)) clip=clip[(2*trim)..^(2*trim)];
+            clip.CopyTo(pcm.AsSpan(2*cursor));
+            cursor+=clip.Length/2;
         }
-        // Filter and compress the handset signal. Add low-level static, a
-        // squelch tail and occasional short interference bursts between words.
-        float bass=0, mid=0, noise=0;
+        // The handset and receiver share a narrow passband. Keep a little
+        // carrier hiss under the voice, with short, irregular crackle bursts
+        // that are quieter under consonants. Release the squelch after speech.
+        float bass=0, mid=0, lowNoise=0, highNoise=0, burst=0, envelope=0;
         var random=new Random(length+tokens.Length);
         for(int i=0;i<length;i++)
         {
             float x=(short)(pcm[i*2]|pcm[i*2+1]<<8)/32768f;
-            bass+=.095f*(x-bass);
-            mid+=.74f*((x-bass)-mid);
+            bass+=.105f*(x-bass);
+            mid+=.72f*((x-bass)-mid);
+            envelope+=(Math.Abs(mid)-envelope)*.014f;
             float gain=Math.Min(1,Math.Min(i,length-i)/145f);
             float hiss=random.NextSingle()*2-1;
-            noise+=.40f*(hiss-noise);
-            float level=i<1000 || i>=cursor?.081f:.014f;
-            if(random.Next(1400)==0) level=.18f;
-            short v=(short)(gain*30000*MathF.Tanh(2.15f*mid+level*(hiss-noise)));
+            lowNoise+=.19f*(hiss-lowNoise);
+            highNoise+=.79f*(hiss-highNoise);
+            burst*=.981f;
+            if(random.Next(2100)==0) burst=.06f+.13f*random.NextSingle();
+            float bed=i<1000 || i>=cursor ? .102f : .042f-.018f*Math.Min(1,envelope*11);
+            float staticMix=(highNoise-lowNoise)*(bed+burst/(1+envelope*12));
+            short v=(short)(gain*30000*MathF.Tanh(2.15f*mid+staticMix));
             pcm[2*i]=(byte)v;
             pcm[2*i+1]=(byte)(v>>8);
         }

@@ -12,7 +12,7 @@ public partial class Studio : Control
     enum Mode { Edit, Draw, Pan, Kerbs, Pit }
     enum View { Plan, Orbit, Lap, Race }
     enum Drag { None, Knot, Pan, Orbit, Width, Radius, Seek, Elevation, Graph, Turntable, PaintHue, PaintTone }
-    enum Dialog { None, Library, Save, Help, Themes, Setup }
+    enum Dialog { None, Library, Save, Help, Themes, Setup, Graphics }
     const float Header = 68, Footer = 38, Dock = 292;
     readonly CircuitWorld world = new();
     readonly Trackside details = new();
@@ -37,8 +37,10 @@ public partial class Studio : Control
     bool saveFailed;
     string[] saved = Array.Empty<string>();
     int page;
-    readonly LineEdit nameBox = new() { Visible = false, MaxLength = 62, PlaceholderText = "Circuit name" };
+    readonly LineEdit nameBox = new() { Visible = false, MaxLength = ProjectStore.EditorNameLimit, PlaceholderText = "Circuit name" };
     string confirmName = "";
+    Circuit? copySource;
+    int copyLibraryPage = -1;
     bool Plan => view == View.Plan;
     bool Selected => selected >= 0 && selected < track.Points.Count;
     float MapWidth => Size.X - (Plan ? Dock : 0f);
@@ -59,13 +61,14 @@ public partial class Studio : Control
         recordIncident=args.Contains("--record-incident");
         recordRace=recordIncident || args.Contains("--record-broadcast");
         bool record=args.Contains("--record-intro") || recordRace;
-        if(record) captureLeft=recordIncident?24.96f:recordRace?15.96f:Sting+1.05f;
+        if(record) captureLeft=recordIncident?24.96f:recordRace?32f:Sting+1.05f;
         string path = isolated || record ? System.IO.Path.Combine(System.IO.Path.GetTempPath(), "TrackLab-test-" + Guid.NewGuid().ToString("N"))
             : ProjectSettings.GlobalizePath("user://");
         StartLog(path);
         store = new ProjectStore(path,playtest);
         garage=new Garage(path);
         Preferences(path);
+        InitDisplay();
         InitUi();
         InitSession();
         InitBroadcast();
@@ -92,7 +95,7 @@ public partial class Studio : Control
         {
             if (store == null || track == null) return;
             StopAtmosphere(); music.Stop();
-            if (saveDelay >= 0 || draggingChanged) FlushSession();
+            if (saveDelay >= 0 || draggingChanged || saveFailed) FlushSession();
             if (view==View.Race)
             {
                 WriteRecords();
@@ -115,25 +118,41 @@ public partial class Studio : Control
             focused=false;
             ResetFrameWindow();
             FinishDrag();
-            if (saveDelay >= 0) FlushSession();
+            if (saveDelay >= 0 || saveFailed) FlushSession();
             if (view==View.Race && !isolated && !recordRace) PauseRace(true);
         }
     }
 
     bool closing;
+    ulong quitAt;
     void BeginShutdown()
     {
         if(closing) return;
+        FinishDrag();
+        if(saveDelay>=0 || saveFailed) FlushSession();
+        if(saveFailed && !discardOnExit)
+        {
+            if(benchmarking) CancelBenchmark();
+            if(view==View.Race) PauseRace(true);
+            RequestExit();
+            return;
+        }
         closing=true;
         // Give the mixer a final block to retire active playbacks before freeing
         // the scene. The normal window close still goes through _ExitTree.
         sound.Stop(); StopAtmosphere(); music.Stop();
-        GetTree().CreateTimer(.12).Timeout+=()=>GetTree().Quit();
+        // An accelerated diagnostic can consume a whole timer on the
+        // preceding long frame. Allow the audio thread actual wall time.
+        quitAt=Time.GetTicksMsec()+180;
     }
 
     public override void _Process(double delta)
     {
-        if(closing) return;
+        if(closing)
+        {
+            if(Time.GetTicksMsec()>=quitAt) GetTree().Quit();
+            return;
+        }
         PollDesk((float)delta);
         ObserveFrames();
         if(captureLeft>0) TickCapture((float)delta);
@@ -283,6 +302,8 @@ public partial class Studio : Control
     void Open(Dialog panel)
     {
         if (dialog==Dialog.Setup) { FinishDrag(); mixing=false; }
+        copySource = null;
+        copyLibraryPage = -1;
         dialog = panel;
         if (panel == Dialog.Save) StyleNameBox();
         page = 0;
@@ -297,9 +318,48 @@ public partial class Studio : Control
         }
         QueueRedraw();
     }
+    string[] ReservedTrackNames() => examples.Select(c=>c.Name).Append(track.Name).ToArray();
+    void CopyTrack(Circuit source)
+    {
+        int fromPage = dialog==Dialog.Library ? page : -1;
+        Open(Dialog.Save);
+        copyLibraryPage = fromPage;
+        copySource = source.Copy();
+        nameBox.Text = store.SuggestCopyName(source.Name,ReservedTrackNames());
+        nameBox.SelectAll();
+    }
+    void CancelDialog()
+    {
+        int previous = copyLibraryPage;
+        if (previous < 0) { Open(Dialog.None); return; }
+        Open(Dialog.Library);
+        page = Math.Min(previous,Math.Max(0,(saved.Length-1)/3));
+    }
+    void SaveTrackCopy(Circuit source,string name)
+    {
+        try
+        {
+            if (name.Length==0) confirmName="Enter a name for your copy.";
+            else if (store.SaveCopy(source,name,ReservedTrackNames()) is Circuit copy)
+            {
+                Open(Dialog.None);
+                Switch(copy);
+                FlushSession();
+                if (!saveFailed) Notify("Copy saved. You’re editing the new track.");
+                return;
+            }
+            else confirmName="Name already in use. Choose another for your copy.";
+        }
+        catch (System.IO.IOException) { confirmName="Could not save this copy. Check the log and retry."; }
+        nameBox.GrabFocus();
+        nameBox.SelectAll();
+        QueueRedraw();
+    }
     void Save()
     {
+        if (dialog!=Dialog.Save) return;
         string name = nameBox.Text.Trim().Normalize();
+        if (copySource!=null) { SaveTrackCopy(copySource,name); return; }
         if (name.Length == 0) { Notify("Enter a circuit name"); return; }
         if (saved.Contains(name, StringComparer.OrdinalIgnoreCase) && confirmName != name)
         {

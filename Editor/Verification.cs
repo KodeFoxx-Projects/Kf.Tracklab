@@ -103,7 +103,7 @@ public partial class Studio
             {
                 if(race.LapTime>=5 && race.LapTime<5.5f && race.AutoDrive) SwitchDriver();
             }
-            else if (captureLeft<11.96f && angle!=Chase.Director)
+            else if (captureLeft<28f && angle!=Chase.Director)
             {
                 SetBroadcast(1);
                 CameraMode(Chase.Director);
@@ -146,6 +146,43 @@ public partial class Studio
             void Click(Vector2 pos,bool twice=false) { Mouse(pos,true,twice); Mouse(pos,false); }
             void Move(Vector2 pos) => _GuiInput(new InputEventMouseMotion { Position=pos });
             await Frame();
+            if (OS.GetCmdlineUserArgs().Contains("--display-probe"))
+            {
+                if(DisplayServer.GetName()=="headless") throw new InvalidOperationException("Display probe needs a native window");
+                Welcome();
+                await Frame();
+                async Task Mode(bool full)
+                {
+                    for(int i=0;i<60 && IsFullScreen!=full;i++) await Frame();
+                    await ToSignal(GetTree().CreateTimer(1.0),SceneTreeTimer.SignalName.Timeout);
+                    Check(IsFullScreen==full && fullScreenPreference==full,"full screen toggle");
+                    using var config=new ConfigFile();
+                    Check(config.Load(configPath)==Error.Ok && config.GetValue("app","fullscreen").AsBool()==full,
+                        "full screen persisted");
+                }
+                Check(!IsFullScreen,"start display probe windowed");
+                _Input(new InputEventKey{Pressed=true,Keycode=Key.F11});
+                await Mode(true);
+                GraphicsOptions();
+                SetQuality(1);
+                await Frame();
+                RunBenchmark();
+                var deadline=Time.GetTicksMsec()+45000;
+                while(benchmarking && Time.GetTicksMsec()<deadline) await Frame();
+                Check(resultFps>0 && resultP95>0 && dialog==Dialog.Graphics,"benchmark completion");
+                GD.Print($"Benchmark · {resultLabel} · {resultFps:F1} fps · P95 {resultP95:F1} ms · {resultSlow} slow frames");
+                await Capture("Benchmark");
+                _Input(new InputEventKey{Pressed=true,AltPressed=true,Keycode=Key.Enter});
+                await Mode(false);
+                Check(dialog==Dialog.Graphics,"mode keeps graphics panel");
+                GraphicsOptions(); RequestExit(); await Frame();
+                Check(confirmExit,"exit prompt");
+                _Input(new InputEventKey{Pressed=true,Keycode=Key.Enter});
+                Check(closing,"confirmed shutdown");
+                GD.Print("TRACKLAB_RUN_LOG="+playtest?.FilePath);
+                GD.Print("Display probe passed");
+                return;
+            }
             if (OS.GetCmdlineUserArgs().Contains("--close-probe"))
             {
                 StartSession();
@@ -156,6 +193,13 @@ public partial class Studio
                 return;
             }
             VerifyLamps();
+            if(OS.GetCmdlineUserArgs().Contains("--grid-probe"))
+            {
+                await VerifyGrid(Capture);
+                GD.Print("TRACKLAB_RUN_LOG="+playtest?.FilePath);
+                BeginShutdown();
+                return;
+            }
             if (OS.GetCmdlineUserArgs().Contains("--gallery"))
             {
                 await VerifyLensOcclusion();
@@ -174,17 +218,24 @@ public partial class Studio
                 await Scene(5.90f,"Intro-Pass");
                 await Scene(7.18f,"Intro-Chase");
                 await Scene(8.03f,"Intro-Truck");
-                await Scene(9.08f,"Intro-Overhead");
+                await Scene(8.92f,"Intro-Overhead");
+                await Scene(9.80f,"Intro-Brakes");
                 await Scene(10.68f,"Intro-Approach");
                 await Scene(12.13f,"Intro-Trackside");
                 await Scene(13.71f,"Intro-Impact");
                 Check(filmCars[filmIndex][0].DetachedWheelCount==1,"film incident staged");
                 await Scene(15.59f,"Intro");
                 while(opening<Sting || orbitTime<.8f) await Frame();
-                await Capture("Start"); EnterStudio();
+                await Capture("Start");
+                GraphicsOptions(); await Capture("Graphics"); GraphicsOptions();
+                EnterStudio();
                 await Capture("Designer");
                 await CaptureLineup();
                 Open(Dialog.Library); await Capture("Library");
+                Click((Size-new Vector2(740,662))/2+new Vector2(211,241));
+                Check(dialog==Dialog.Save && copySource?.Name==examples[0].Name,"example copy");
+                await Capture("Copy"); CancelDialog();
+                Check(dialog==Dialog.Library,"cancel copy returns to library");
                 Open(Dialog.Themes); await Capture("Themes");
                 Open(Dialog.None);
                 ToggleGuide();
@@ -211,6 +262,20 @@ public partial class Studio
                 mixing=false;
                 ShowCar(CarClass.Formula); StartSession();
                 await Capture("Box");
+                if(OS.GetCmdlineUserArgs().Contains("--brake-view"))
+                {
+                    PauseRace(true);
+                    var transform=camera.GlobalTransform;
+                    float angleBefore=camera.Fov;
+                    model.BrakeHeat(1,1,55);
+                    camera.SetPerspective(32,.1f,4000);
+                    camera.LookAtFromPosition(model.ToGlobal(new(4,.7f,-2)),model.ToGlobal(new(0,.4f,-.5f)));
+                    showingLineup=true;
+                    await Capture("Brakes");
+                    showingLineup=false;
+                    camera.GlobalTransform=transform; camera.Fov=angleBefore;
+                    PauseRace(false);
+                }
                 Desk(1); await Capture("Flags"); Desk(1);
                 void Simulate(int limit,Func<bool> done)
                 {
@@ -241,7 +306,7 @@ public partial class Studio
                     await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
                 }
                 GD.Print($"Chase scene over 120 frames {120000000.0/(Time.GetTicksUsec()-begin):F1} FPS");
-                PauseRace(true); await Frame(); PauseRace(false);
+                PauseRace(true); await Capture("Pause"); PauseRace(false);
                 controlsTime=0;
                 await Capture("Hotlap");
                 playtest?.Write("marker","Live G and timing check · "+DrivingContext());
@@ -249,10 +314,26 @@ public partial class Studio
                 CameraMode(Chase.Aerial); await Capture("Aerial");
                 CameraMode(Chase.Circuit); await Capture("Circuit");
                 CameraMode(Chase.Director); await Capture("TV");
-                for(int i=0;i<4;i++)
+                for(int i=0;i<9;i++)
                 {
-                    Simulate(120*3,()=>false);
+                    for(int j=0;j<90;j++) TickSession(1d/30);
+                    GD.Print($"TV angle {i} · {tvShot} held {tvAge:F1} s");
                     await Capture("TV-angle-"+i);
+                }
+                GiveOrder(PaceOrder.Push); await Capture("Pit-wall"); GiveOrder(PaceOrder.Plan);
+                if(OS.GetCmdlineUserArgs().Contains("--brake-view"))
+                {
+                    CameraMode(Chase.Chase);
+                    for(int i=0;i<30*90 && !(race.Brake>.25f && model.DiscGlow(0)>.48f);i++)
+                        TickSession(1d/30);
+                    Check(race.Brake>.25f && model.DiscGlow(0)>.48f,"visible disc under actual braking");
+                    GD.Print($"On-track brake · input {race.Brake:P0} · {race.Speed*3.6f:F0} km/h · heat {model.DiscGlow(0):P0}");
+                    PauseRace(true); showingLineup=true;
+                    SetCinematicFocus(0,0,0);
+                    camera.SetPerspective(29,.1f,4000);
+                    camera.LookAtFromPosition(model.ToGlobal(new(5,.9f,-3)),model.ToGlobal(new(0,.45f,-.2f)));
+                    await Capture("Braking-zone");
+                    showingLineup=false; PauseRace(false);
                 }
                 EndSession();
                 PrepareRace(); StartSession();
@@ -292,6 +373,42 @@ public partial class Studio
             Welcome(true);
             Check(music.Playing && music.Stream!=null && Math.Abs(music.Stream.GetLength()-Sting)<.05,"intro and soundtrack");
             Skip();
+            GraphicsOptions(); SetQuality(0);
+            Check(!useFocus && !useShadows && !useFlares && GetWindow().Scaling3DScale<1,"lighter graphics preset");
+            SetQuality(2);
+            Check(useFocus && useFlares && useShadows && GetWindow().Scaling3DScale==1,"native graphics preset");
+            SetQuality(1); RunBenchmark();
+            Check(benchmarking && dialog==Dialog.None,"start benchmark");
+            _Input(new InputEventKey{Pressed=true,Keycode=Key.Escape});
+            Check(!benchmarking && home && dialog==Dialog.Graphics && resultFps==0,"cancel benchmark restores menu");
+            GraphicsOptions(); RequestExit();
+            _Input(new InputEventKey{Pressed=true,Keycode=Key.Escape});
+            Check(home && !closing && !confirmExit,"cancel exit at home");
+            // A file in place of the profile folder simulates a failed write
+            // without touching the actual profile or requiring permissions.
+            var workingStore=store;
+            var workingLog=playtest!;
+            using(var faultLog=new RunLog(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(configPath)!,"fault-probe")))
+            {
+                try
+                {
+                    store=new ProjectStore(workingLog.FilePath!);
+                    playtest=faultLog;
+                    saveDelay=0;
+                    BeginShutdown();
+                    Check(confirmExit && !closing && saveFailed,"keep unsaved work on failed exit");
+                    _Input(new InputEventKey{Pressed=true,Keycode=Key.Enter});
+                    Check(!closing && saveFailed && faultLog.Snapshot().Count(e=>e.Kind=="error")==2,
+                        "Enter retries instead of discarding work");
+                    CancelExit();
+                    toastTime=0;
+                }
+                finally { store=workingStore; playtest=workingLog; }
+            }
+            playtest.Write("test","Blocked autosave and retry both reported the simulated write failure");
+            _Notification((int)NotificationApplicationFocusOut);
+            _Notification((int)NotificationApplicationFocusIn);
+            Check(!saveFailed && store.LoadSession()?.Name==track.Name,"retry after storage recovers");
             Check(opening==Sting && film==null && cast.Count==0 && !music.Playing,"skip intro and restore original scene");
             EnterStudio();
             muted=true;
@@ -371,6 +488,33 @@ public partial class Studio
             Check(deskOpen && filtered.Any(e=>e.Kind=="radio"),"radio in live session log");
             Desk(0);
             if(OS.GetCmdlineUserArgs().Contains("--tyre-probe")) await VerifyTyreAudio();
+            RaceInput(new InputEventKey{Keycode=Key.Key4});
+            Check(race.Order==PaceOrder.Qualifying && race.QualifyingQueued,"radio qualifying call on out lap");
+            RaceInput(new InputEventKey{Keycode=Key.Key2});
+            Check(race.Order==PaceOrder.Conserve && !race.QualifyingQueued,"radio conserve");
+            RaceInput(new InputEventKey{Keycode=Key.Key3});
+            Check(race.Order==PaceOrder.Push,"radio push");
+            RaceInput(new InputEventKey{Keycode=Key.Key1});
+            Check(race.Order==PaceOrder.Plan,"radio plan");
+            GiveOrder(PaceOrder.Qualifying);
+            SwitchDriver(); GiveOrder(PaceOrder.Push);
+            Check(race.Order==PaceOrder.Plan && !race.QualifyingQueued,"manual takeover clears pending orders");
+            SwitchDriver();
+            foreach(string cue in new[]{"lapbest","offpace","slow2","strong1","checkdriver","thanks","pushing"})
+            {
+                string last="";
+                for(int take=0;take<24;take++)
+                {
+                    var (id,subtitle)=sound.ChooseDialogue(cue);
+                    Check(id!=last && subtitle.Length>0,"no consecutive identical "+cue+" readings");
+                    last=id;
+                }
+            }
+            foreach(bool voice in new[]{true,false})
+            {
+                using var orders=sound.RenderSpeech("paceplan pacecare pacepush pacequali pacenext understood pushing building",voice);
+                Check(orders.GetLength()>5,"spoken order bank");
+            }
             _Input(new InputEventKey { Keycode=Key.F8, Pressed=true });
             multiplier=8;
             for (int i=0;i<600 && race.Lap<3;i++) TickSession(.1);
@@ -441,6 +585,7 @@ public partial class Studio
             if(OS.GetCmdlineUserArgs().Contains("--gallery")) await Capture("Wreck");
             for(int i=0;i<82 && !inRecovery;i++) TickSession(.1);
             Check(inRecovery && doubleCar!=null && historyCount==historyFrames.Length && coastCount==afterContact.Length,"physics replay");
+            int firstShot=recoveryShot,firstFleet=recoveryFleet;
             float stopped=race.LapTime;
             while(reel<1.38f) TickSession(.05);
             if(OS.GetCmdlineUserArgs().Contains("--gallery")) await Capture("Impact-replay");
@@ -462,6 +607,24 @@ public partial class Studio
             RaceInput(new InputEventKey{Keycode=Key.Enter});
             Check(!inRecovery && rig==null && race.Damage==0 && race.Phase=="PIT BOX","post-recovery restart");
             Check(times.Best[0]>0 && race.Learned>0,"restored timing after incident");
+            // The optional demonstration goes through the normal collision
+            // and recovery, preserving the player's current records.
+            var beforeDemo=race.ExportLearning();
+            float bestBefore=times.Best[0];
+            PauseRace(true); AskCrash();
+            Check(confirmCrash,"force crash requires confirmation");
+            RaceInput(new InputEventKey{Keycode=Key.Escape});
+            Check(!confirmCrash && racePaused && !race.StagingCrash,"cancel stunt without changing run");
+            AskCrash(); ConfirmCrash();
+            Check(!racePaused && race.StagingCrash && race.Phase=="STUNT","stage crash");
+            for(int i=0;i<140 && !inRecovery;i++) TickSession(.1);
+            Check(recoveryShot!=firstShot && recoveryFleet!=firstFleet,"replay and recovery variation");
+            Check(inRecovery && race.NeedsRecovery && race.ExportLearning().SequenceEqual(beforeDemo) &&
+                times.Best[0]==bestBefore,"forced incident preserves learning and records");
+            RecoveryInput(Key.Space);
+            RecoveryInput(Key.Enter);
+            Check(!inRecovery && race.Damage==0 && !race.StagingCrash,"resume after crash demo");
+            Check(times.Best[0]==bestBefore,"record preserved after tow");
             // Another incident, this time skipping before the lift.
             race.LoadLearning(new float[race.ExportLearning().Length]);
             race.AutoDrive=autopilot=true;
@@ -471,7 +634,7 @@ public partial class Studio
             for(int i=0;i<240;i++) TickSession(StepTime);
             SwitchDriver();
             for(int i=0;i<108 && !inRecovery;i++) TickSession(.1);
-            Check(inRecovery && shotNumber==2 && model.DetachedWheelCount==2,"alternate replay and two lost wheels");
+            Check(inRecovery && shotNumber==3 && model.DetachedWheelCount==2,"alternate replay and two lost wheels");
             RecoveryInput(Key.Space);
             Check(backInPit && race.Damage==0,"skip tow");
             recordIncident=false;
@@ -520,6 +683,15 @@ public partial class Studio
             Delete(selected); Check(track.Points.Count==4,"remove point");
             Open(Dialog.Save); nameBox.Text="Editor test"; Save();
             Check(store.Load("Editor test")?.Points.Count==4 && store.LoadSession()?.Closed==true,"save and reopen");
+            _Input(new InputEventKey{Pressed=true,CtrlPressed=true,Keycode=Key.D});
+            Check(dialog==Dialog.Save && nameBox.Text=="Editor test copy","suggest copy name");
+            nameBox.Text="Editor test"; Save();
+            Check(dialog==Dialog.Save,"copy cannot overwrite its source");
+            nameBox.Text="Editor test copy"; Save();
+            Check(track.Name=="Editor test copy" && store.Load(track.Name)?.Closed==true &&
+                store.LoadSession()?.Name==track.Name,"save and edit copy");
+            Undo();
+            Check(track.Name=="Editor test" && store.Load("Editor test copy")!=null,"undo to original");
             SetView(View.Orbit); SetView(View.Lap);
             Check(view==View.Lap,"lap");
             await Frame();
@@ -559,6 +731,8 @@ public partial class Studio
                 }
             }
             bool Logged(string kind,string text) => entries.Any(e=>e.Kind==kind && e.Message.Contains(text,StringComparison.Ordinal));
+            Check(Logged("stunt","Force crash") && Logged("pace","Qualifying") && Logged("display","3D scale"),
+                "stunt, pit wall and display log");
             Check(Logged("startup",BuildInfo.Id),"logged launch build");
             Check(Logged("session","layout="),"logged hotlap");
             Check(Logged("camera","camera=Aerial"),"logged camera selection");
@@ -567,7 +741,7 @@ public partial class Studio
             Check(Logged("sector","S2") && Logged("tyres","scrub="),"live splits and tyre feedback logged");
             Check(Logged("impact","parts=") && Logged("driver-error","offsetM="),"logged impact and driver corrections");
             Check(Logged("recovery","Back in garage") && Logged("radio","checkdriver") && Logged("radio","okay"),"recovery radio logged");
-            Check(Logged("radio","Box this lap") && Logged("radio","Coming in") && Logged("flag","Green")
+            Check(Logged("radio","· box") && Logged("radio","· copy") && Logged("flag","Green")
                 && Logged("marker","peakG="),"radio, flags and G readings");
             Check(Logged("lap","Lap 2 · valid") && Logged("lap","splits ") && Logged("pit","phase=SERVICE"),
                 "playtest log includes timed crossing, sector times and service");
@@ -577,7 +751,7 @@ public partial class Studio
                 Check(Logged("error",testError),"logged managed exception probe");
             }
             GD.Print("TrackLab editor smoke test passed");
-            GetTree().Quit();
+            BeginShutdown();
         }
         catch (Exception ex) { GD.PushError(ex.ToString()); GetTree().Quit(1); }
     }

@@ -87,6 +87,7 @@ public partial class TrackAudio
         exhaust.PitchScale*=factor; overrun.PitchScale*=factor;
         texture.PitchScale*=factor; wind.PitchScale*=factor;
         skid.PitchScale*=factor; rubber.PitchScale*=factor;
+        brakeAir.PitchScale*=factor; brakeTone.PitchScale*=factor;
         if(Gains.Kerb>.007f) { kerb.PitchScale*=factor; ridges.PitchScale*=factor; }
         if(Gains.Gravel>0) { gravel.PitchScale*=factor; stones.PitchScale*=factor; }
         if(Gains.Grass>0) { grass.PitchScale*=factor; brush.PitchScale*=factor; }
@@ -150,27 +151,43 @@ public partial class TrackAudio
         reflection.Tap1LevelDb=Mathf.LinearToDb((.059f+.167f*micRoom)*micBlend);
         reflection.Tap2LevelDb=Mathf.LinearToDb((.031f+.091f*micRoom)*micBlend);
 
-        float brake=Math.Clamp(car.Brake,0,1);
-        float rolling=Mathf.SmoothStep(1,9,car.Speed);
-        float contact=Mathf.SmoothStep(.09f,.76f,brake)*rolling;
+        float contact=pressure;
         float proximity=1-Mathf.SmoothStep(10,64,micRange);
         // Follow also restores the raw levels of these two sources. Let the
         // exhaust open as the tail faces the mic and emphasise loaded rubber.
         exhaust.VolumeLinear*=1+micBlend*(tail-1+.10f*car.Throttle);
         rubber.VolumeLinear*=1+micBlend*(.17f*proximity+.19f*contact);
         skid.VolumeLinear*=1+.18f*micBlend*contact;
+        brakeAir.VolumeLinear*=1+.18f*proximity*micBlend;
+        brakeTone.VolumeLinear*=1+.27f*proximity*micBlend;
+    }
 
-        float release=Math.Max(0,pressure-brake);
-        pressure=Mathf.Lerp(pressure,brake,1-MathF.Exp(-9*dt));
-        float air=(model==CarClass.Truck?.32f:.12f)*(contact+.88f*release);
-        float tone=contact*(.041f+.044f*proximity)*(.64f+.36f*(1-Mathf.SmoothStep(9,53,car.Speed)));
-        hiss=Mathf.Lerp(hiss,air,1-MathF.Exp(-dt*(air>hiss?34:9)));
-        squeal=Mathf.Lerp(squeal,tone,1-MathF.Exp(-dt*(tone>squeal?19:13)));
-        brakeAir.VolumeLinear=hiss*micBlend;
-        brakeTone.VolumeLinear=squeal*micBlend;
-        brakeAir.PitchScale=(.73f+.22f*brake)*BroadcastPitch;
-        brakeTone.PitchScale=(model==CarClass.Truck?.68f:model==CarClass.GT?.92f:1.04f)*
-            (1+.051f*brake+.049f*Mathf.SmoothStep(3,62,car.Speed))*BroadcastPitch;
+    // Pad friction is an on-car source in every camera. TV adds its pass-by
+    // processing after this, just as for the engine and contact layers.
+    void FollowBrakes(HotLap car,float dt)
+    {
+        float brake=car.Gear<0?0:Math.Clamp(car.Brake,0,1);
+        float rolling=Mathf.SmoothStep(.6f,6,car.Speed);
+        float speed=Mathf.SmoothStep(3,65,car.Speed);
+        float contact=MathF.Sqrt(brake)*rolling;
+        float bite=Math.Max(0,contact-pressure);
+        float release=Math.Max(0,pressure-contact);
+        bool truck=model==CarClass.Truck;
+        pressure=Mathf.Lerp(pressure,contact,1-MathF.Exp(-dt*(truck?7:11)));
+        // A broad rubbing sound follows load. The brief high note is most
+        // apparent on application, and on a heavy vehicle's last few metres.
+        float air=(truck?.39f:.32f)*contact+.11f*bite+(truck?.48f:.05f)*release;
+        float tone=(.13f-.056f*speed)*contact+.136f*bite+
+            .034f*Mathf.SmoothStep(.45f,.97f,brake)*rolling;
+        hiss=Mathf.Lerp(hiss,air,1-MathF.Exp(-dt*(air>hiss?38:14)));
+        squeal=Mathf.Lerp(squeal,tone,1-MathF.Exp(-dt*(tone>squeal?27:18)));
+        if(hiss<.0005f) hiss=0;
+        if(squeal<.0005f) squeal=0;
+        brakeAir.VolumeLinear=hiss;
+        brakeTone.VolumeLinear=squeal;
+        brakeAir.PitchScale=(truck?.61f:.74f)+.22f*speed+.09f*pressure;
+        brakeTone.PitchScale=(truck?.69f:model==CarClass.GT?.92f:1.05f)*
+            (1+.047f*pressure+.087f*speed);
     }
 
     static byte[] Brakes(bool tone)
@@ -183,19 +200,20 @@ public partial class TrackAudio
         {
             float t=(float)i/rate;
             float noise=random.NextSingle()*2-1;
-            low+=.16f*(noise-low);
-            high+=.73f*(noise-high);
+            low+=.042f*(noise-low);
+            high+=.47f*(noise-high);
             float value=high-low;
             if(tone)
             {
                 float phase=MathF.Tau*t;
-                float wobble=.63f*MathF.Sin(phase*11);
-                float vibration=.52f*MathF.Sin(phase*1944+wobble)+.28f*MathF.Sin(phase*3127+2*wobble);
-                float pulse=.55f+.27f*MathF.Sin(phase*7)+.18f*MathF.Sin(phase*13);
-                value=vibration*pulse+.12f*value;
+                float wobble=.85f*MathF.Sin(phase*13)+.41f*MathF.Sin(phase*31);
+                float vibration=.46f*MathF.Sin(phase*1393+wobble)+.23f*MathF.Sin(phase*2092-2*wobble)
+                    +.21f*MathF.Sin(phase*462+.36f*wobble);
+                float pulse=.44f+.32f*MathF.Sin(phase*3)+.19f*MathF.Sin(phase*7)+.1f*MathF.Sin(phase*19);
+                value=vibration*Math.Max(0,pulse)+.11f*value;
             }
             float seam=Math.Min(1,Math.Min(i,rate-i-1)/100f);
-            short sample=(short)(30000*value*seam);
+            short sample=(short)(31000*MathF.Tanh(value)*seam);
             samples[i*2]=(byte)sample;
             samples[i*2+1]=(byte)(sample>>8);
         }

@@ -21,6 +21,7 @@ public partial class Studio
         var bend=film!.Points[editIndex];
         Check(bend!=originalBend && !ReferenceEquals(film.Points,track.Points),"private animated bend");
 
+        float rotorPeak=0;
         float low=float.MaxValue,high=0,passTime=0,nearest=float.MaxValue,hitTime=0;
         int frames=0,parts=0;
         MeshInstance3D? panel=null;
@@ -66,6 +67,13 @@ public partial class Studio
                         Check(car.DetachedPartCount==0 && car.DetachedWheelCount==0 && car.CrushAmount==0,
                             "premature vehicle damage");
                 }
+                if(cue.Camera==FilmCamera.Braking)
+                {
+                    float warmth=cars[0].DiscGlow(1);
+                    if(opening-cue.At<.09f) Check(warmth<.1f,"brake disc flashes on entry");
+                    rotorPeak=Math.Max(rotorPeak,warmth);
+                    Check(camera.IsPositionInFrustum(cars[0].ToGlobal(new(.94f,.36f,-1.59f))),"lost front brake");
+                }
                 if(cue.Camera==FilmCamera.TracksidePass && metres<nearest)
                 {
                     nearest=metres;
@@ -93,11 +101,12 @@ public partial class Studio
             low=Math.Min(low,shotLow);
             high=Math.Max(high,shotHigh);
         }
+        Check(rotorPeak>.52f,$"missing brake heat ({rotorPeak:P0})");
         Check(Math.Abs(passTime-12.22f)<.09f && nearest<10,"trackside pass cue");
         Check(Math.Abs(hitTime-13.42f)<.06f && moved && panel!=null && !panel.Visible,"impact and debris cleanup");
         Check(ReferenceEquals(saved,track) && points.SequenceEqual(track.Points) && race?.Damage==playerDamage &&
             displayCar is { DetachedPartCount:0, DetachedWheelCount:0, CrushAmount:0 } && !music.Playing,
             "film changed the session, display car or mute state");
-        GD.Print(FormattableString.Invariant($"Intro · {OpeningShots.Length} shots · {frames} frames · aperture {low:F2}–{high:F2} · pass {passTime:F3} s · hit {hitTime:F3} s · {parts} panels and one wheel"));
+        GD.Print(FormattableString.Invariant($"Intro · {OpeningShots.Length} shots · {frames} frames · aperture {low:F2}–{high:F2} · front rotor {rotorPeak:P0} · pass {passTime:F3} s · hit {hitTime:F3} s · {parts} panels and one wheel"));
     }
 }

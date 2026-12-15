@@ -81,13 +81,69 @@ try
     Check(!history.CanUndo, "History capacity");
     history.Clear();
     Check(!history.CanUndo && !history.CanRedo && history.Undo(draft) == draft, "Clear");
+    TestCopy(Path.Combine(root, "copies"));
     TestMissingPrimary(Path.Combine(root, "recovery"));
     TestGarage(Path.Combine(root, "paint"));
     TestRunLog(Path.Combine(root, "playtest"));
     TestRunFeed(Path.Combine(root, "feed"));
-    Console.WriteLine("Project storage, recovery, logging, history, garage and playtest log tests passed.");
+    Console.WriteLine("Project storage, copying, recovery, logging, history, garage and playtest log tests passed.");
 }
 finally { temp.Delete(recursive: true); }
+
+static void TestCopy(string profile)
+{
+    var store = new ProjectStore(profile);
+    var examples = Examples.All();
+    var reserved = examples.Select(c => c.Name).ToArray();
+    var original = examples[4];
+    var name = store.SuggestCopyName(original.Name, reserved);
+    Check(name == original.Name + " copy" && store.SaveCopy(original, reserved[0], reserved) == null,
+        "Suggest a new name and protect other examples");
+    var first = store.SaveCopy(original, name, reserved) ?? throw new Exception("Copy example");
+    Check(first.Name == name && first.Points.SequenceEqual(original.Points) &&
+          !ReferenceEquals(first.Points, original.Points) && original.Name == reserved[4],
+        "Copying preserves the example and its elevation while giving the new design its own knots");
+    Check(store.SuggestCopyName(first.Name, reserved) == name + " 2" &&
+        store.SuggestCopyName(original.Name, reserved) == name + " 2", "Number later copies");
+
+    var path = Directory.GetFiles(Path.Combine(profile, "circuits"), "*.json").Single();
+    var saved = File.ReadAllText(path);
+    first.Forest = true;
+    first.Width = 22;
+    first.PitSide = -1;
+    first.PitSegment = 2;
+    first.AutoKerbs = false;
+    first.Points[0] = first.Points[0] with { Kerb = KerbMode.Both, Elevation = 72.5f, Radius = 9.5f };
+    Check(store.SaveCopy(first, " " + first.Name.ToUpperInvariant(), reserved) == null,
+        "Refuse to replace the source");
+    var custom = store.SaveCopy(first, " Café ", reserved) ?? throw new Exception("Copy unsaved edits");
+    var reopened = new ProjectStore(profile);
+    Check(custom.Name == "Café" && reopened.Load(custom.Name) is
+        { Forest: true, Width: 22, PitSide: -1, PitSegment: 2, AutoKerbs: false } loaded &&
+        loaded.Points.SequenceEqual(first.Points) && loaded.Closed == first.Closed && loaded.PitEnabled == first.PitEnabled,
+        "Persist every edit, including pit and kerb settings");
+    Check(store.SaveCopy(original, "cafe\u0301", reserved) == null && File.ReadAllText(path) == saved &&
+        reopened.Load(name)!.Points.SequenceEqual(original.Points), "Protect normalized names and existing files");
+    var draft = new Circuit { Name = "", Points = [new(4, 5, 6)] };
+    Check(store.SaveCopy(draft, store.SuggestCopyName(draft.Name)) is { Name: "Untitled copy", Closed: false },
+        "Copy an unnamed open draft");
+    string longName = store.SuggestCopyName(new string('A', 56) + "🏁 Grand Prix");
+    Check(longName.Length <= ProjectStore.EditorNameLimit && longName.Normalize().EndsWith(" copy"),
+        "Trim a long title without splitting a surrogate pair");
+
+    int successes = 0;
+    Parallel.For(0, 8, _ =>
+    {
+        if (new ProjectStore(profile).SaveCopy(first, "Shared name") != null) Interlocked.Increment(ref successes);
+    });
+    Check(successes == 1 && reopened.Load("Shared name") != null &&
+        !Directory.EnumerateFiles(profile, "*.tmp", SearchOption.AllDirectories).Any(),
+        "Concurrent copy attempts create one document and leave no scratch files");
+    File.WriteAllText(path, "{");
+    Check(store.SaveCopy(original, name) == null && File.ReadAllText(path) == "{", "Protect unreadable files");
+    File.Move(path, path + ".bak");
+    Check(store.SaveCopy(original, name) == null && !File.Exists(path), "Protect orphaned backups");
+}
 
 static void TestMissingPrimary(string profile)
 {

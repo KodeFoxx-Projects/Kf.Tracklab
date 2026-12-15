@@ -48,13 +48,14 @@ public partial class Studio
     void UpdateLensFlares()
     {
         if(showingLineup) return;
-        if(home && warmupFrames>1) SetCinematicFocus(10,2,1);
+        if(!useFocus) SetCinematicFocus(0,0,0);
+        else if(home && warmupFrames>1) SetCinematicFocus(10,2,1);
         else if(TryCinematicFocus(out var distance,out var band,out var aperture))
             SetCinematicFocus(distance,band,aperture);
         else SetCinematicFocus(0,0,0);
         bool cinematic=home || (view==View.Lap && dialog==Dialog.None) ||
             (view==View.Race && !backInPit && (inRecovery || angle==Chase.Director));
-        if(!cinematic || camera.Projection!=Camera3D.ProjectionType.Perspective)
+        if(!useFlares || !cinematic || camera.Projection!=Camera3D.ProjectionType.Perspective)
         {
             submitted=0;
             EndLensFrame();

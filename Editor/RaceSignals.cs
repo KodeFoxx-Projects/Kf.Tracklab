@@ -38,7 +38,7 @@ public partial class Studio
         details.ResetEquipment();
         carHalfWidth=Vehicle.For(carClass).HalfWidth;
         carHalfLength=carClass switch { CarClass.Truck=>3.16f,CarClass.GT=>2.45f,_=>2.63f };
-        Radio("Radio check. Loud and clear.","check");
+        RadioCheck();
     }
     void FinishThisLap()
     {
@@ -201,6 +201,16 @@ public partial class Studio
             }
         }
         DrawRadio(24,Size.Y-230);
+        if((race.ManagingHeat || race.CorrectingLine) && !race.PitRequested && !race.NeedsRecovery && !race.StagingCrash)
+        {
+            bool heat=race.ManagingHeat;
+            float ax=Size.X-261;
+            Glass(ax,247,237,56,.86f,.72f);
+            Box(new(ax,247,3,56),heat?CoastColor:GoColor);
+            Label(heat?"TYRES HOT":"CORNER ENTRY",ax+13,263,12,heat?CoastColor:GoColor,bold);
+            Label(heat ? race.AutoDrive?"AI easing off to cool tyres":"Ease off to cool the tyres" :
+                race.AutoDrive?"AI braking earlier":"Brake earlier for the apex",ax+13,285,14,White,medium);
+        }
         float right=Size.X-24;
         x=right-208; y=Size.Y-253;
         Glass(x,y,208,80,.51f,.78f);

@@ -49,6 +49,36 @@ public partial class Studio
             for (int variant=0;variant<3;variant++)
             {
                 car.Setup(type,variant);
+                Check(car.DiscGlow(0)==0,"cool brakes on fresh model");
+                car.BrakeHeat(.65f,.2f,32);
+                Check(car.DiscGlow(0)==0,"light braking leaves discs dark");
+                car.BrakeHeat(4,.39f,194/3.6f);
+                Check(car.DiscGlow(0)==0,"sustained moderate braking at speed stays dark");
+                car.BrakeHeat(3,1,17);
+                Check(car.DiscGlow(0)==0,"low-speed full braking stays dark");
+                car.BrakeHeat(16,0,45);
+                car.BrakeHeat(1,type switch {CarClass.Formula=>.48f,CarClass.GT=>.53f,_=>.51f},55);
+                Check(car.DiscGlow(0) is >.55f and <.85f,"sustained hard braking produces red heat");
+                car.BrakeHeat(16,0,45);
+                car.BrakeHeat(.1f,1,55);
+                Check(car.DiscGlow(0)<.1f,"no initial flash at full pressure");
+                car.BrakeHeat(.2f,1,55);
+                Check(car.DiscGlow(0) is >.25f and <.6f,"discs brighten progressively");
+                car.BrakeHeat(.2f,1,55);
+                Check(car.DiscGlow(0) is >.6f and <.9f,"half-second braking ramp");
+                car.BrakeHeat(.5f,1,55);
+                Check(car.DiscGlow(0)>.95f && car.DiscGlow(2)>.60f,"hot front and rear rotors");
+                car.BrakeHeat(.5f,0,45);
+                Check(car.DiscGlow(0) is >.35f and <.7f,"heat lingers after release");
+                car.BrakeHeat(.5f,0,45);
+                Check(car.DiscGlow(0) is >.05f and <.25f,"glow fades on exit");
+                car.BrakeHeat(1,0,45);
+                Check(car.DiscGlow(0)==0,"coasting extinguishes visible heat");
+                car.BrakeHeat(1,1,55);
+                car.DamageWheel(0,true,35);
+                Check(car.DiscGlow(0)==0,"no floating rotor");
+                car.Repair();
+                Check(car.DiscGlow(1)==0,"cold rotors on repair");
                 for (int step=0;step<3;step++)
                 {
                     bool braking=step==1;

@@ -192,9 +192,12 @@ public partial class Studio
         var tyres=race.Tyres;
         string surface=tyres.Gravel>0?"Gravel":tyres.Grass>0?"Grass":tyres.Kerb>0?"Kerb":
             race.Surface==Surface.WhiteLine?"White line":race.Surface.ToString();
-        Glass(left,y,218,87,.76f,.47f);
+        Glass(left,y,218,race.AutoDrive?108:87,.76f,.47f);
         Box(new(left,y,3,25),Accent);
-        Label(race.AutoDrive?"AI DRIVER":"MANUAL",left+13,y+15,12,White,bold);
+        string driverLabel=!race.AutoDrive?"MANUAL":race.Order switch {
+            PaceOrder.Push=>"AI  /  PUSH", PaceOrder.Conserve=>"AI  /  SAVE",
+            PaceOrder.Qualifying=>race.QualifyingQueued?"AI  /  Q NEXT":"AI  /  QUALI", _=>"AI DRIVER" };
+        Label(driverLabel,left+13,y+15,12,White,bold);
         Label(race.DriverStatus,left+204,y+15,11,White,bold,1);
         Line(left+12,y+30,left+204,y+30,GlassEdge);
         Label(race.AutoDrive?"Learned pace":"Grip surface",left+13,y+46,13,Soft);
@@ -203,7 +206,12 @@ public partial class Studio
         Label(race.AutoDrive?Number(race.TargetSpeed*3.6f,"0")+" km/h":PlanNames[(int)program],left+204,y+69,13,White,bold,1);
         if (race.AutoDrive)
         {
-            Register(new(left,y+31,218,26),null,"Average speed adjustment from earlier laps. Slip and line errors reduce it.");
+            Label("Confidence",left+13,y+91,13,Soft);
+            Box(new(left+103,y+89,52,4),GlassEdge,2);
+            if(race.Learned>.01f) Box(new(left+103,y+89,52*race.Learned,4),GoColor,2);
+            Label(Number(race.Learned*100,"0")+"%",left+204,y+91,13,White,bold,1);
+            Register(new(left,y+82,218,26),null,"How well the AI knows this layout. Clean sections build confidence as you drive.");
+            Register(new(left,y+31,218,26),null,"Average speed adjustment across the lap. Slip and line errors reduce it.");
             Register(new(left,y+57,218,28),null,"Speed the AI aims for here, including braking for the next turn.");
         }
         Glass(right-208,y,208,87,.47f,.77f);

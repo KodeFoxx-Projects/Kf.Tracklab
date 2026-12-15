@@ -1,0 +1,367 @@
+{
+  "lapbest": [
+    "Personal best. Great lap!",
+    "New personal best,",
+    "You've beaten your best,"
+  ],
+  "sessionbest": [
+    "Fastest lap this session,",
+    "Quickest lap of the session,",
+    "That's our fastest lap this run,"
+  ],
+  "firsttime": [
+    "First official time,",
+    "First lap on the board,",
+    "That's our first timed lap,"
+  ],
+  "firstrecord": [
+    "First timed lap, personal best!",
+    "Straight to a personal best,",
+    "First lap on the board, new best!"
+  ],
+  "laptime": [
+    "Your lap time was,",
+    "We clocked you at,",
+    "That lap was,"
+  ],
+  "closetime": [
+    "Within a tenth of your best,",
+    "Less than a tenth off,",
+    "Very close to your best,"
+  ],
+  "offpace": [
+    "Off your best that lap,",
+    "A little time to find,",
+    "Slower than your best,"
+  ],
+  "practice": [
+    "Warm-up lap,",
+    "Practice lap time,",
+    "That warm-up lap was,"
+  ],
+  "sector1": [
+    "Sector one,",
+    "First sector,",
+    "Your first split,"
+  ],
+  "sector2": [
+    "Sector two,",
+    "Middle sector,",
+    "Your second split,"
+  ],
+  "sector3": [
+    "Sector three,",
+    "Final sector,",
+    "Your last split,"
+  ],
+  "strong1": [
+    "Good first sector,",
+    "Sector one looks strong,",
+    "Quicker in sector one,"
+  ],
+  "strong2": [
+    "Good middle sector,",
+    "Nice work in sector two,",
+    "Quicker in sector two,"
+  ],
+  "strong3": [
+    "Good final sector,",
+    "Nice work in sector three,",
+    "Quicker in sector three,"
+  ],
+  "slow1": [
+    "Lost time in sector one,",
+    "Slower first sector,",
+    "We gave up time in sector one,"
+  ],
+  "slow2": [
+    "Lost time in sector two,",
+    "Slower middle sector,",
+    "We gave up time in sector two,"
+  ],
+  "slow3": [
+    "Lost time in sector three,",
+    "Slower final sector,",
+    "We gave up time in sector three,"
+  ],
+  "training1": [
+    "Practice, sector one,",
+    "Warm-up, first split,",
+    "First practice split,"
+  ],
+  "training2": [
+    "Practice, sector two,",
+    "Warm-up, second split,",
+    "Middle practice sector,"
+  ],
+  "training3": [
+    "Practice, sector three,",
+    "Warm-up, final split,",
+    "Last practice sector,"
+  ],
+  "lost": [
+    "We lost,",
+    "Slower by,",
+    "We gave up,"
+  ],
+  "gained": [
+    "We gained,",
+    "Faster by,",
+    "We found,"
+  ],
+  "quicker": [
+    "That's quicker.",
+    "Good pace.",
+    "Nicely done."
+  ],
+  "asktime": [
+    "What was that lap?",
+    "Lap time, please.",
+    "What time did I do?"
+  ],
+  "askpace": [
+    "How's the pace?",
+    "Where are we on time?",
+    "Can I get a time check?"
+  ],
+  "thanks": [
+    "Yes! Great work, guys.",
+    "Thanks, everyone!",
+    "Yes! That felt good."
+  ],
+  "banked": [
+    "Copy. One in the bank.",
+    "Okay, that's our reference.",
+    "Got it. Let's keep going."
+  ],
+  "heard": [
+    "Got it, thanks.",
+    "Roger that.",
+    "Okay, understood."
+  ],
+  "onit": [
+    "I'll work on that.",
+    "Copy. There's more in it.",
+    "Okay, I'm on it."
+  ],
+  "startlap": [
+    "This one's timed. Make it count.",
+    "You're on a flying lap now.",
+    "Here we go. The clock's running."
+  ],
+  "check": [
+    "Radio check. How do you read me?",
+    "Can you hear me okay?",
+    "Radio check. Do you copy?"
+  ],
+  "readback": [
+    "Loud and clear.",
+    "Five by five. Radio's good.",
+    "I read you. Let's go."
+  ],
+  "go": [
+    "Pit lane open, go!",
+    "You're clear to go.",
+    "Go ahead. Pit lane is open."
+  ],
+  "box": [
+    "Box, box! Come back in this lap.",
+    "Box this lap. Box this lap.",
+    "Bring it in this lap, please."
+  ],
+  "copy": [
+    "Copy. Coming in.",
+    "Box this lap. Understood.",
+    "Understood. Heading for the pits."
+  ],
+  "checkdriver": [
+    "Are you okay? Let us know you're okay.",
+    "Are you all right? Talk to me.",
+    "Please confirm you're okay."
+  ],
+  "red": [
+    "Red flag! Red flag! Stop the car!",
+    "Session stopped. Red flag.",
+    "Stop the car. We have a red flag."
+  ],
+  "wheel": [
+    "We've lost a wheel.",
+    "One wheel's gone.",
+    "We've got a wheel off the car."
+  ],
+  "puncture": [
+    "Puncture, take it easy and box.",
+    "Flat tyre. Box this lap.",
+    "You've got a puncture. Bring it in."
+  ],
+  "damage": [
+    "We've got damage. Bring it back in.",
+    "Car's damaged. Box this lap.",
+    "Box for repairs. Take it easy."
+  ],
+  "service": [
+    "Hold position. Changing tyres.",
+    "Stay there. New tyres going on.",
+    "Changing tyres. Stand by."
+  ],
+  "repair": [
+    "Repairs under way. Stand by.",
+    "Hold position. We're fixing the car.",
+    "We're working on the damage."
+  ],
+  "ready": [
+    "Car ready.",
+    "You're good to go.",
+    "All set. Car's ready."
+  ],
+  "final": [
+    "Final lap. Box after the flag.",
+    "Last lap. Box after the flag.",
+    "One more lap. Then bring it in."
+  ],
+  "finish": [
+    "Chequered flag, good job, bring it home.",
+    "That's the flag. Bring it back.",
+    "Chequered flag. Box this lap."
+  ],
+  "yellow": [
+    "Yellow flag. Slow down.",
+    "Yellow flag. Ease off.",
+    "Slow down. We've got a yellow."
+  ],
+  "double": [
+    "Double yellow, be ready to stop.",
+    "Double yellows. Slow right down.",
+    "Prepare to stop. Double yellow."
+  ],
+  "green": [
+    "Green flag. Track is clear.",
+    "Track clear. Green flag.",
+    "Back to green. All clear."
+  ],
+  "limits": [
+    "Track limits. This lap will not count.",
+    "Lap deleted. Track limits.",
+    "Track limits. We've lost this lap."
+  ],
+  "heat": [
+    "Tyres are hot. Look after them.",
+    "Tyre temperatures are high. Back off.",
+    "We've got hot tyres. Cool them down."
+  ],
+  "recovery": [
+    "Recovery is on the way.",
+    "We're sending a recovery truck.",
+    "Hold tight. Recovery is coming."
+  ],
+  "tow": [
+    "Press R to return to the pits.",
+    "Press R for recovery.",
+    "Use the R key to return to the garage."
+  ],
+  "black": [
+    "Black flag, return to the pits.",
+    "Black flag. Box now.",
+    "Bring it straight in. Black flag."
+  ],
+  "okay": [
+    "I'm okay, the car is finished.",
+    "I'm all right. Car's done.",
+    "I'm fine, but I've lost a wheel."
+  ],
+  "assist": [
+    "I need recovery. I can't drive it back.",
+    "I'm okay. I'll need a tow.",
+    "All good here. Send the truck."
+  ],
+  "loaded": [
+    "Car secured. We're heading back to the garage.",
+    "Car loaded. Heading for the pits.",
+    "We're on the truck. Back to the garage."
+  ],
+  "pitready": [
+    "Back in the garage. Ready when you are.",
+    "We're back in the pits. All set.",
+    "Back at the garage. Ready to go."
+  ],
+  "paceplan": [
+    "Back to the run plan.",
+    "Resume the original pace.",
+    "Let's get back on plan."
+  ],
+  "pacepush": [
+    "Push now. Use the tyres.",
+    "Let's go. Push this lap.",
+    "Time to push. Pick up the pace."
+  ],
+  "pacequali": [
+    "Qualifying pace. Give it everything.",
+    "Qualifying mode. Maximum attack.",
+    "Go for a time. Qualifying pace."
+  ],
+  "pacenext": [
+    "Get a gap. Qualifying lap next time around.",
+    "Prepare the tyres. Push next lap.",
+    "Next lap is qualifying. Build a gap."
+  ],
+  "pacecare": [
+    "Back off a little. Look after the tyres.",
+    "Ease off. Look after those tyres.",
+    "Let's save the tyres. Back off."
+  ],
+  "understood": [
+    "Copy that.",
+    "Okay. Back on plan.",
+    "Understood. Original pace."
+  ],
+  "pushing": [
+    "Understood. Pushing now.",
+    "Copy. Picking up the pace.",
+    "Okay. Going for a time."
+  ],
+  "building": [
+    "Copy. Getting the tyres ready.",
+    "Understood. Preparing for the next lap.",
+    "Okay. Push next lap."
+  ],
+  "manage": [
+    "Copy. Managing the tyres.",
+    "Understood. I'll save the tyres.",
+    "Okay. Backing off."
+  ],
+  "asktyres": [
+    "How are my tyre temperatures?",
+    "How are the tyres looking?",
+    "Can I get a tyre check?"
+  ],
+  "window": [
+    "Temperatures are in the window.",
+    "All good on tyre temperatures.",
+    "Tyres are up to temperature."
+  ],
+  "cold": [
+    "Still a little cold. Keep building temperature.",
+    "Tyres are cold. Take it steady.",
+    "Let's get more heat in the tyres."
+  ],
+  "cooldown": [
+    "Copy. I'll cool them down.",
+    "Understood. I'll look after them.",
+    "Okay. I'll let them cool."
+  ],
+  "linecoach": [
+    "Brake a little earlier. Bring it back to the apex.",
+    "Ease off on entry. Aim for the apex.",
+    "Try an earlier brake point. Keep the line tidy."
+  ],
+  "linecopy": [
+    "Copy. Braking a bit earlier.",
+    "Okay. I'll tidy that up.",
+    "Understood. Taking a little less in."
+  ],
+  "tempsdown": [
+    "Temperatures coming down. That's better.",
+    "Tyres are cooling off.",
+    "That's better. Temperatures are down."
+  ]
+}
