@@ -1,0 +1,233 @@
+using System;
+using V = System.Numerics.Vector2;
+
+namespace TrackLab;
+
+/// <summary>One fixed-step track session. Distances use metres and all clocks use seconds.</summary>
+public sealed partial class HotLap
+{
+    private enum State { Box, Departing, Running, Arriving, Service }
+    private readonly Layout _layout;
+    private readonly RaceLine _line;
+    private readonly Vehicle _car;
+    private readonly RunPlan _plan;
+    private readonly SurfaceMap _map;
+    private readonly float _halfWidth, _boxDistance, _pitEntry, _pitLimit;
+    private readonly V _boxPosition, _boxHeading;
+    private readonly float[] _splits = new float[3];
+    private Contact _road, _pit;
+    private State _state;
+    private float _wait, _sectorStart;
+    private double _clock;
+    private bool HasPit => _layout.Pit.Length > 1;
+    public bool AutoDrive { get; set; } = true;
+    public V Position { get; private set; }
+    public V Forward { get; private set; }
+    public float Speed => Math.Abs(_velocity);
+    public float Slip { get; private set; }
+    public float Rpm { get; private set; }
+    public float TyreTemp { get; private set; }
+    public float Wear { get; private set; }
+    public float Fuel { get; private set; }
+    public int Gear { get; private set; }
+    public float Steering { get; private set; }
+    public float Throttle { get; private set; }
+    public float Brake { get; private set; }
+    public Surface Surface { get; private set; }
+
+    public float Progress { get; private set; }
+    public float LapTime => (float)_clock;
+    public float LastLap { get; private set; }
+    public float BestLap { get; private set; }
+    public float[] LastSectors { get; } = new float[3];
+    public float[] BestSectors { get; } = new float[3];
+    public int Lap { get; private set; }
+    public int Sector { get; private set; }
+    public bool LapValid { get; private set; }
+    public bool PitRequested { get; private set; }
+    public string Phase => _state switch
+    {
+        State.Box => "PIT BOX",
+        State.Departing => "OUT LAP",
+        State.Service => "SERVICE",
+        _ when PitRequested || _state == State.Arriving => "IN LAP",
+        _ when Lap == 0 => "OUT LAP",
+        _ when Lap == 1 => "WARM-UP",
+        _ when _plan == RunPlan.Qualifying => "QUALIFYING",
+        _ when _plan == RunPlan.Push => "PUSH",
+        _ => "LONG RUN"
+    };
+
+    public HotLap(Circuit track, Layout layout, RaceLine line, CarClass car, RunPlan plan)
+    {
+        if (!track.Closed || layout.Length <= 0 || layout.Road.Length < 3)
+            throw new ArgumentException("Hot laps require a closed circuit.");
+        _layout = layout;
+        _line = line;
+        _car = Vehicle.For(car);
+        _plan = plan;
+        _map = new SurfaceMap(track, layout);
+        _halfWidth = track.Width * .5f;
+        _memory = new Section[Math.Max(1, (int)Math.Ceiling(layout.Length / 24))];
+        var pit = layout.Pit;
+        var path = HasPit ? pit : layout.Road;
+        _boxDistance = HasPit ? pit[^1].Distance / 2 : layout.StartDistance;
+        _boxPosition = SurfaceMap.AtDistance(path, _boxDistance);
+        _boxHeading = SurfaceMap.Project(path, _boxPosition).Forward;
+        if (HasPit)
+        {
+            _pitEntry = SurfaceMap.Project(layout.Road, pit[0].Position).Distance;
+            // Tight merge ramps on short straights require a slower pit approach.
+            float ramp = Math.Min(95, V.Distance(pit[0].Position, pit[^1].Position) / 3.6f);
+            float side = V.Distance(_boxPosition, (pit[0].Position + pit[^1].Position) / 2);
+            _pitLimit = Math.Min(16.5f, ramp * MathF.Sqrt(.64f * _car.Grip / Math.Max(1, 6 * side)));
+        }
+        ResetCar();
+    }
+
+    public void RequestPit()
+    {
+        if (HasPit && _state is State.Running or State.Departing) PitRequested = true;
+    }
+
+    // Reset this stint only. The session's best lap and driver memory survive a stop.
+    public void ResetCar()
+    {
+        Position = _boxPosition;
+        Forward = _boxHeading;
+        _road = SurfaceMap.Project(_layout.Road, Position);
+        _pit = _map.PitContact(Position);
+        RefreshContacts();
+        _state = State.Box;
+        _wait = 2;
+        _reverseHold = _velocity = Steering = Brake = Throttle = TargetSpeed = Slip = 0;
+        Gear = 1;
+        Rpm = .14f;
+        PitRequested = false;
+        Lap = 0;
+        Sector = 1;
+        LapValid = true;
+        _clock = _sectorStart = 0;
+        TyreTemp = 52;
+        Wear = 0;
+        Fuel = _plan switch
+        {
+            RunPlan.LongRun => 1,
+            RunPlan.Push => .56f,
+            _ => Math.Clamp(.22f + _layout.Length * .000013f, .31f, .55f)
+        };
+        foreach (ref var cell in _memory.AsSpan()) cell.Observed = false;
+    }
+
+    private float Wrap(float d) => d < 0 ? d + _layout.Length : d % _layout.Length;
+
+    private void RefreshContacts()
+    {
+        _road = SurfaceMap.Project(_layout.Road, Position, _road.Index);
+        _pit = _map.PitContact(Position, _pit.Index);
+        Surface = _map.At(_road, _pit);
+        Progress = Wrap(_road.Distance - _layout.StartDistance);
+    }
+
+    /// <summary>Advance by 1/120 s. Positive steering turns right. Hold brake at rest to reverse.</summary>
+    public void Step(float dt, float steer, float throttle, float brake)
+    {
+        if (dt <= 0) return;
+        if (_state == State.Service)
+        {
+            if ((_wait -= dt) > 0) return;
+            ResetCar();
+            _wait = 0;
+        }
+        if (_state == State.Box)
+        {
+            if (AutoDrive ? (_wait -= dt) > 0 : throttle <= 0 && brake <= 0) return;
+            _state = HasPit ? State.Departing : State.Running;
+        }
+        float progress = Progress;
+        V previous = Position;
+        if (AutoDrive) (steer, throttle, brake) = Drive();
+        else TargetSpeed = 0;
+        Integrate(dt, steer, throttle, brake);
+        RefreshContacts();
+        ResolveImpact(previous);
+        if (HasPit) UpdatePit();
+        if (_state != State.Running) return;
+        if (Math.Abs(_road.Offset) > _halfWidth + _car.HalfWidth || Surface is Surface.Grass or Surface.Gravel)
+            LapValid = false;
+        if (AutoDrive && !PitRequested) Observe();
+        UpdateClock(progress, dt);
+        if (AutoDrive && (Fuel < .09f || Wear > .80f)) RequestPit();
+    }
+
+    private void UpdatePit()
+    {
+        float pitLength = _layout.Pit[^1].Distance;
+        if (_state == State.Departing)
+        {
+            if (_pit.Distance > pitLength - 1.5f || Math.Abs(_pit.Offset) > 8)
+                _state = State.Running;
+            return;
+        }
+        if (_state == State.Running)
+        {
+            bool approaching = PitRequested && AutoDrive && Math.Abs(_pit.Offset) < 4
+                && _pit.Distance < 8 && V.DistanceSquared(Position, _layout.Pit[0].Position) < 9;
+            if (!approaching && !(Surface == Surface.Pit && _pit.Distance < _boxDistance + 4)) return;
+            _state = State.Arriving;
+            PitRequested = true;
+        }
+        if (_state != State.Arriving) return;
+        if (Math.Abs(_pit.Offset) > 8 || _pit.Distance > _boxDistance + 7)
+        {
+            _state = State.Running;
+            LapValid = false;
+            return;
+        }
+        if (Math.Abs(_pit.Distance - _boxDistance) > (AutoDrive ? .8f : 5f) ||
+            Math.Abs(_pit.Offset) > 2.5f || Speed > (AutoDrive ? 2 : 1)) return;
+        _state = State.Service;
+        _wait = 4;
+        Position = _boxPosition;
+        Forward = _boxHeading;
+        _velocity = Brake = Throttle = Steering = TargetSpeed = Slip = 0;
+        Rpm = .14f;
+        Gear = 1;
+        RefreshContacts();
+    }
+
+    // Gates are crossed in order, forwards, on a continuous path. Interpolate
+    // the crossing instant instead of rounding sector times to a simulation tick.
+    private void UpdateClock(float previous, float dt)
+    {
+        _clock += dt;
+        float step = Progress - previous;
+        if (step < -_layout.Length / 2) step += _layout.Length;
+        if (step > _layout.Length / 2) step -= _layout.Length;
+        if (step <= 0) return;
+        if (step > Math.Max(5, Speed * dt * 3)) LapValid = false;
+        float gate = Sector < 3 ? _line.Sectors[Sector - 1] : _layout.Length;
+        if (previous >= gate || previous + step < gate) return;
+        float residual = dt * Math.Clamp((previous + step - gate) / step, 0, 1);
+        float elapsed = LapTime - residual;
+        _splits[Sector - 1] = elapsed - _sectorStart;
+        _sectorStart = elapsed;
+        if (Sector < 3) { ++Sector; return; }
+        if (Lap >= 2 && LapValid && !PitRequested)
+        {
+            LastLap = elapsed;
+            if (BestLap == 0 || elapsed < BestLap) BestLap = elapsed;
+            for (int i = 0; i < 3; ++i)
+            {
+                LastSectors[i] = _splits[i];
+                if (BestSectors[i] == 0 || _splits[i] < BestSectors[i]) BestSectors[i] = _splits[i];
+            }
+        }
+        Learn();
+        ++Lap;
+        LapValid = true;
+        Sector = 1;
+        _clock = residual;
+        _sectorStart = 0;
+    }
+}

@@ -1,0 +1,251 @@
+using Godot;
+using System;
+using System.Linq;
+using System.Threading.Tasks;
+
+namespace TrackLab;
+public partial class Studio
+{
+    bool recordRace;
+    float captureLeft;
+    // Prime the real AI with two laps. Capture a timed Eau Rouge climb and the
+    // tracking cameras on Kemmel. This never writes to the player's profile.
+    void StartRecording()
+    {
+        Switch(examples.Single(c=>c.Name=="Spa-Francorchamps").Copy());
+        garage.SelectVariant(1,1);
+        garage.SelectPattern(1,3);
+        carClass=CarClass.GT;
+        StartSession();
+        float target=knotDistance[3]-layout.StartDistance-68;
+        for(int i=0;i<120*690;i++)
+        {
+            race.Step(StepTime,0,0,0);
+            LeaveMarks();
+            if(race.Lap>=3 && race.Progress>=target && race.Progress<layout.Length*.5f) break;
+        }
+        WriteRecords();
+        UpdateVehicle(0); FollowCar(0);
+        controlsTime=0;
+    }
+
+    void TickCapture(float dt)
+    {
+        captureLeft-=dt;
+        if(recordRace)
+        {
+            controlsTime=0;
+            if (captureLeft<11.96f && angle!=Chase.Director) CameraMode(Chase.Director);
+        }
+        if(captureLeft<=0)
+        {
+            muted=true;
+            if(recordRace) sound.Stop();
+        }
+    }
+
+    // Only runs on explicit --smoke or --gallery, in a separate throwaway storage directory.
+    async void Verify()
+    {
+        try
+        {
+            async Task Frame()
+            {
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            }
+            async Task Capture(string name)
+            {
+                QueueRedraw();
+                await Frame();
+                // FramePostDraw can be suspended indefinitely when a window is covered.
+                RenderingServer.ForceDraw(false);
+                using Image image=GetViewport().GetTexture().GetImage();
+                var result=image.SavePng(ProjectSettings.GlobalizePath("res://Builds/"+name+".png"));
+                if (result!=Error.Ok) throw new Exception(result.ToString());
+                GD.Print($"Captured {name}");
+            }
+            void Check(bool success,string label)
+            {
+                if (!success) throw new InvalidOperationException(label);
+            }
+            void Mouse(Vector2 pos, bool down, bool twice=false) => _GuiInput(new InputEventMouseButton
+                { Position=pos, ButtonIndex=MouseButton.Left, Pressed=down, DoubleClick=twice });
+            void Click(Vector2 pos,bool twice=false) { Mouse(pos,true,twice); Mouse(pos,false); }
+            void Move(Vector2 pos) => _GuiInput(new InputEventMouseMotion { Position=pos });
+            await Frame();
+            if (OS.GetCmdlineUserArgs().Contains("--gallery"))
+            {
+                Welcome(true);
+                Check(music.Stream!=null && Math.Abs(music.Stream.GetLength()-Sting)<.05,"theme duration");
+                async Task Scene(float t,string name)
+                {
+                    while (opening<t) await Frame();
+                    await Capture(name);
+                }
+                await Scene(1.37f,"Intro-Design");
+                await Scene(3.55f,"Intro-Grid");
+                await Scene(4.93f,"Intro-Chase");
+                await Scene(7.05f,"Intro");
+                while(opening<Sting || orbitTime<.8f) await Frame();
+                await Capture("Start"); EnterStudio();
+                await Capture("Designer");
+                Open(Dialog.Library); await Capture("Library");
+                Open(Dialog.Themes); await Capture("Themes");
+                Open(Dialog.None);
+                ToggleGuide();
+                ApplyPalette(1); await Capture("Papaya");
+                ToggleGuide(); ApplyPalette(0);
+                Open(Dialog.None);
+                SetView(View.Orbit); await Capture("Overview");
+                SetView(View.Lap); paused=true;
+                lapDistance=440; UpdateCamera(); await Capture("Lap");
+                SetView(View.Plan);
+                PrepareRace(); await Capture("Setup");
+                garage.SelectVariant(2,1); garage.SelectPattern(2,2);
+                ShowCar(CarClass.Truck);await Capture("Truck");
+                garage.SelectVariant(1,1); garage.SelectPattern(1,3);
+                ShowCar(CarClass.GT);await Capture("GT");
+                mixing=true; channel=2; SyncPaint(); QueueRedraw(); await Capture("Mix");
+                mixing=false;
+                ShowCar(CarClass.Formula); StartSession();
+                await Capture("Box");
+                void Simulate(int limit,Func<bool> done)
+                {
+                    for(int i=0;i<limit && !done();i++)
+                    {
+                        race.Step(StepTime,0,0,0);
+                        LeaveMarks();
+                    }
+                    WriteRecords();
+                    UpdateVehicle(0); FollowCar(0);
+                }
+                Simulate(120*405,()=>race.Lap>=3);
+                Check(race.BestLap>0 && times.Best[0]>0 && race.Learned>0,"timed hotlap, splits and adaptive driver");
+                Simulate(120*8,()=>false);
+                GD.Print($"Flying lap in {TimeLabel(race.BestLap)}, tyre marks {rubber.Multimesh.VisibleInstanceCount}");
+                for(int j=0;j<22;j++) await Frame();
+                var begin=Time.GetTicksUsec();
+                for(int j=0;j<120;j++)
+                {
+                    if(!DisplayServer.WindowCanDraw()) RenderingServer.ForceDraw(false);
+                    await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                }
+                GD.Print($"Chase scene over 120 frames {120000000.0/(Time.GetTicksUsec()-begin):F1} FPS");
+                PauseRace(true); await Frame(); PauseRace(false);
+                controlsTime=0;
+                await Capture("Hotlap");
+                CameraMode(Chase.Aerial); await Capture("Aerial");
+                CameraMode(Chase.Circuit); await Capture("Circuit");
+                CameraMode(Chase.Director); await Capture("TV");
+                for(int i=0;i<4;i++)
+                {
+                    Simulate(120*3,()=>false);
+                    await Capture("TV-angle-"+i);
+                }
+                EndSession();
+                PrepareRace(); StartSession();
+                Check(times.Best[0]>0 && race.Learned>0,"reload driver learning and record");
+                EndSession();
+                Switch(examples[3].Copy()); ApplyPalette(2); await Capture("Eifel-GP");
+                Switch(examples[4].Copy()); ApplyPalette(3); await Capture("Spa");
+                selected=4;
+                ToggleElevation(); await Capture("Elevation"); ToggleElevation();
+                PrepareRace(); ShowCar(CarClass.GT); StartSession(); CameraMode(Chase.Chase);
+                Simulate(120*60,()=>race.Progress>=knotDistance[3]-layout.StartDistance-37 && race.Phase=="OUT LAP" && race.Progress<layout.Length*.5f);
+                controlsTime=0;
+                await Capture("Spa-drive");
+                for (int i=0;i<4;i++)
+                {
+                    SetBroadcast(i); controlsTime=3;
+                    await Capture("Broadcast-"+i);
+                }
+                SetBroadcast(2); EndSession();
+                Switch(examples[5].Copy()); ApplyPalette(0); await Capture("Zolder");
+                Switch(examples[0].Copy()); ApplyPalette(0); await Frame();
+            }
+            Check(track.Closed && !layout.Intersects && layout.Pit.Length>0,"initial layout");
+            Welcome(true); Skip();
+            Check(opening==Sting && film==null && !music.Playing,"skip intro and restore original scene");
+            EnterStudio();
+            PrepareRace(); await Frame();
+            Vector2 origin=(Size-new Vector2(1030,690))/2+new Vector2(30,0);
+            Click(origin+new Vector2(266,116)); await Frame();
+            Click(origin+new Vector2(478,527)); await Frame();
+            Click(origin+new Vector2(775,400)); await Frame();
+            Check(carClass==CarClass.GT && Variant==2 && Pattern==1,"garage model and pattern");
+            Click(origin+new Vector2(899,495)); await Frame();
+            Click(origin+new Vector2(935,547)); await Frame();
+            Check(channel==2 && mixing,"open paint mixer");
+            var sample=toneArea.GetCenter();
+            Mouse(sample,true); Move(sample+new Vector2(30,20)); Mouse(sample,false);
+            var custom=garage.Colour(1,2);
+            Check(custom==new Garage(System.IO.Path.GetDirectoryName(configPath)!).Colour(1,2),"persist paint");
+            Click(origin+new Vector2(917,358)); await Frame();
+            Check(custom!=garage.Colour(1,2),"reset paint");
+            ShowCar(CarClass.Formula);
+            StartSession();
+            Check(race.AutoDrive && race.Phase=="PIT BOX","automatic pit launch");
+            TickSession(.1); RaceInput(new InputEventKey{Keycode=Key.Space});
+            Check(!race.AutoDrive,"brake takeover");
+            SwitchDriver(); for (int i=0;i<60;i++) TickSession(.1);
+            Check(race.Speed>0,"AI drive");
+            CameraMode(Chase.Chase);
+            int filter=broadcast;
+            for(int i=0;i<4;i++)
+            {
+                RaceInput(new InputEventKey{Keycode=Key.C});
+                RaceInput(new InputEventKey{Keycode=Key.V});
+                TickSession(.1);
+                Check(camera.GlobalTransform.IsFinite(),"finite camera");
+            }
+            Check(angle==Chase.Chase && broadcast==filter,"camera and broadcast cycle");
+            Check(!menuTrack.Playing,"menu music stops during lap");
+            EndSession();
+            await Frame();
+            var point=track.Points[2];
+            selected=2; ToggleElevation(); await Frame();
+            var dot=new Vector2(117+(MapWidth-168)*knotDistance[2]/layout.Length,
+                Size.Y-Footer-98-67*(point.Elevation-graphLow)/(graphHigh-graphLow));
+            Mouse(dot,true); Move(dot-new Vector2(0,14)); Mouse(dot,false);
+            Check(track.Points[2].Elevation>point.Elevation && Math.Abs(world.HeightAt(apex[2])-track.Points[2].Elevation)<.1f,"elevation graph drag");
+            Undo(); Check(track.Points[2].Elevation==point.Elevation,"undo elevation");
+            ToggleElevation();
+            await Frame();
+            Vector2 start=Project(apex[2]);
+            Mouse(start,true);
+            Move(start+new Vector2(18,9));
+            Move(start+new Vector2(24,6));
+            await Frame();
+            Mouse(start+new Vector2(24,6),false);
+            Check(track.Points[2]!=point,"drag");
+            Undo(); Check(track.Points[2]==point,"undo grouped drag");
+            Undo(true); Check(track.Points[2]!=point,"redo");
+            Undo();
+            await Frame();
+            Click(new Vector2(Size.X-34,Header+258));
+            Check(!track.AutoKerbs,"toggle kerbs");
+            SetKerb(2,KerbMode.Both);
+            Check(layout.Road.Any(s => s.LeftKerb && s.RightKerb),"manual kerbs");
+            Switch(new Circuit());
+            await Frame();
+            foreach (var p in new Vector2[]{new(250,220),new(720,235),new(730,525),new(275,533),new(250,220)}) Click(p);
+            Check(track.Closed && !layout.Intersects && layout.Pit.Length>0,"draw and close");
+            Click(Project(OnLap(layout.StartDistance)),true);
+            Check(track.Points.Count==5,"double-click insert");
+            Delete(selected); Check(track.Points.Count==4,"remove point");
+            Open(Dialog.Save); nameBox.Text="Editor test"; Save();
+            Check(store.Load("Editor test")?.Points.Count==4 && store.LoadSession()?.Closed==true,"save and reopen");
+            SetView(View.Orbit); SetView(View.Lap);
+            Check(view==View.Lap,"lap");
+            await Frame();
+            Check(lapDistance>0,"playback");
+            SetView(View.Plan);
+            muted=true;
+            for(int i=0;i<6;i++) await Frame();
+            GD.Print("TrackLab editor smoke test passed");
+            GetTree().Quit();
+        }
+        catch (Exception ex) { GD.PushError(ex.ToString()); GetTree().Quit(1); }
+    }
+}

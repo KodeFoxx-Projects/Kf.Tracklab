@@ -1,0 +1,62 @@
+using System;
+using System.Collections.Generic;
+using System.Numerics;
+using System.Text.Json.Serialization;
+
+namespace TrackLab;
+
+public enum KerbMode { Auto, None, Left, Right, Both }
+
+/// <summary>Intersection of two straights, with the requested fillet radius in metres.</summary>
+public record struct Knot(float X, float Y, float Radius, KerbMode Kerb = KerbMode.Auto, float Elevation = 0)
+{
+    [JsonIgnore]
+    public readonly Vector2 Position => new(X, Y);
+}
+
+public class Circuit
+{
+    public string Name { get; set; } = "Untitled";
+    public List<Knot> Points { get; set; } = new();
+    public bool Closed { get; set; }
+    public bool Forest { get; set; }
+    public float Width { get; set; } = 16f;
+    public bool AutoKerbs { get; set; } = true;
+    public bool PitEnabled { get; set; } = true;
+    public int PitSide { get; set; } = 1;
+    public int PitSegment { get; set; } = -1;
+
+    public Circuit Copy()
+    {
+        var copy = (Circuit)MemberwiseClone();
+        copy.Points = new List<Knot>(Points);
+        return copy;
+    }
+}
+
+/// <summary>
+/// Positions and accumulated distances in metres. +Y points down the plan (+Z in Godot).
+/// Segment is the source knot of the span and kerb flags describe the following interval.
+/// </summary>
+public readonly record struct Sample(
+    Vector2 Position, Vector2 Tangent, float Distance, int Segment, bool LeftKerb, bool RightKerb)
+{
+    /// <summary>Vertical displacement in metres above the circuit datum, positive up.</summary>
+    public float Height { get; init; }
+    /// <summary>Height change per metre of horizontal centreline travel.</summary>
+    public float Grade { get; init; }
+}
+
+public class Layout
+{
+    public Sample[] Road { get; internal init; } = Array.Empty<Sample>();
+    public Sample[] Pit { get; internal init; } = Array.Empty<Sample>();
+    public float Length => Road.Length == 0 ? 0f : Road[^1].Distance;
+    public int Corners { get; internal init; }
+    public int PitSegment { get; internal init; } = -1;
+    public int PitSide { get; internal init; } = 1;
+    public float StartDistance { get; internal init; }
+    public bool Intersects { get; internal init; }
+    /// <summary>Actual radius at each knot, after fitting to available space.</summary>
+    public float[] Radii { get; internal init; } = Array.Empty<float>();
+}

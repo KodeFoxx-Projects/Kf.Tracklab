@@ -1,0 +1,23 @@
+name: Feature idea
+description: Suggest an improvement to designing, driving or sharing a circuit.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: What are you trying to do?
+      description: Describe a specific situation and where the current workflow gets in the way.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What would a good result look like?
+      description: Give one example of how you would use the change and tell whether it worked.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Sketches, examples or workarounds
+      description: Add any context that helps explain your idea.

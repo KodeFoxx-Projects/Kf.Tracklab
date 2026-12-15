@@ -1,0 +1,268 @@
+using Godot;
+using System;
+using System.Linq;
+using V = System.Numerics.Vector2;
+
+namespace TrackLab;
+public partial class Studio
+{
+    static readonly Color SignalRed=new("fa1e32"), FilmBlack=new("0b0c16");
+    Circuit? film;
+    Layout shot=null!;
+    RaceCar[][] filmCars=Array.Empty<RaceCar[]>();
+    int filmIndex, editIndex;
+    Knot originalBend;
+    ColorRect grade=null!;
+    ShaderMaterial lensEffect=null!;
+    float editTime, shotOrigin;
+
+    void StartFilm()
+    {
+        displayCar!.Visible=false;
+        filmIndex=-1;
+        // Prepare the cars before the music starts to avoid building meshes at a cut.
+        RaceCar Painted(FilmCar spec)
+        {
+            var car=new RaceCar{ Visible=false };
+            AddChild(car);
+            Color Paint(int channel) => new(garage.Colour((int)spec.Class,spec.Variant,spec.Pattern,channel));
+            car.Setup(spec.Class,spec.Variant);
+            car.SetLivery(spec.Pattern,Paint(0),Paint(1),Paint(2));
+            return car;
+        }
+        filmCars=OpeningShots.Select(cue=>cue.Cars.Select(Painted).ToArray()).ToArray();
+        lensEffect=new ShaderMaterial { Shader=new Shader { Code="""
+            shader_type canvas_item;
+            render_mode unshaded;
+            uniform sampler2D capture : hint_screen_texture, filter_linear, repeat_disable;
+            uniform float clock;
+            uniform bool blueprint;
+            void fragment() {
+                vec2 uv=SCREEN_UV;
+                vec2 v=uv-.5;
+                vec2 motion=vec2(.00065,.0002)*sin(clock*2.);
+                vec3 rgb=texture(capture,uv).rgb;
+                rgb.r=texture(capture,uv+motion).r;
+                rgb.b=texture(capture,uv-motion).b;
+                float luma=dot(rgb,vec3(.21,.72,.07));
+                float shadow=smoothstep(.04,.40,luma);
+                vec3 blue=mix(vec3(.015,.028,.075),vec3(.23,.41,.53),smoothstep(.06,.68,luma));
+                blue=mix(blue,vec3(.92,.97,.99),smoothstep(.65,.97,luma));
+                vec3 colour=(rgb-.38)*1.24+.35;
+                colour=mix(blue,colour,blueprint ? .14 : .88);
+                colour+=vec3(.021,.036,.079)*(1.-shadow);
+                colour+=vec3(.12,.043,.005)*smoothstep(.62,1.,luma);
+                float vignette=1.-.77*smoothstep(.045,.5,dot(v,v));
+                float flare=pow(max(0.,1.-abs(uv.x+.31*uv.y-fract(clock*.37)*1.6)*2.1),4.);
+                float grain=fract(52.982*fract(dot(FRAGCOORD.xy,vec2(.06711,.005837))+clock*.56));
+                COLOR=vec4(colour*vignette+vec3(.08,.023,.02)*flare+(grain-.5)*.043,1.);
+            }
+            """ }};
+        grade=new ColorRect{Material=lensEffect,MouseFilter=MouseFilterEnum.Ignore,ShowBehindParent=true};
+        AddChild(grade);
+        grade.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        RunFilm(0);
+        if (!muted)
+        {
+            music.Stream=GD.Load<AudioStream>("res://Assets/Intro.wav");
+            music.VolumeDb=-5;
+            music.Play();
+        }
+    }
+
+    void FinishFilm()
+    {
+        film=null;
+        foreach (var group in filmCars)
+        foreach (var car in group) { car.Hide(); car.QueueFree(); }
+        filmCars=Array.Empty<RaceCar[]>();
+        grade.Hide(); grade.QueueFree();
+        world.Rebuild(track,layout);
+        details.Build(track,layout,world);
+    }
+
+    void BeginShot(int index)
+    {
+        if (filmIndex>=0) foreach(var car in filmCars[filmIndex]) car.Hide();
+        filmIndex=index;
+        var cue=OpeningShots[index];
+        foreach(var car in filmCars[index]) car.Show();
+        bool edit=cue.Camera==FilmCamera.Blueprint;
+        lensEffect.SetShaderParameter("blueprint",edit);
+
+        // Work only on private copies of the examples, never on a session or named save.
+        var source=examples.FirstOrDefault(c=>c.Name==cue.Circuit) ?? examples[0];
+        bool rebuild=film?.Name!=source.Name || editTime<1;
+        film=source.Copy();
+        editTime=edit ? -1 : 1;
+        if (edit)
+        {
+            editIndex=Math.Clamp(cue.Section??0,0,film.Points.Count-1);
+            originalBend=film.Points[editIndex];
+            return;
+        }
+        if (rebuild)
+        {
+            // A slow frame can skip the last step of the animated bend.
+            shot=miniatures[source.Name];
+            world.Rebuild(film,shot);
+            details.Build(film,shot,world);
+        }
+        shotOrigin=shot.StartDistance;
+        if (cue.Section is int section)
+            foreach (var sample in shot.Road)
+                if (sample.Segment==section) { shotOrigin=sample.Distance; break; }
+        shotOrigin+=cue.Offset;
+    }
+
+    void RunFilm(float dt)
+    {
+        int index=0;
+        while (index+1<OpeningShots.Length && opening>=OpeningShots[index+1].At) index++;
+        if (filmIndex!=index) BeginShot(index);
+        var cue=OpeningShots[index];
+        float age=opening-cue.At;
+        lensEffect.SetShaderParameter("clock",opening);
+        if (cue.Camera==FilmCamera.Blueprint)
+        {
+            // Drag a real bend and rebuild its fillet, kerbs, run-off and elevation.
+            float a=Mathf.SmoothStep(.35f,1.76f,age);
+            if (editTime!=a && (a==0 || a==1 || a-editTime>.015f))
+            {
+                var point=originalBend;
+                film!.Points[editIndex]=point with { X=point.X-101*(1-a),Y=point.Y+57*(1-a),
+                    Radius=Mathf.Lerp(24,point.Radius,a) };
+                shot=Geometry.Build(film);
+                world.Rebuild(film,shot,editTime>=0 && a<1);
+                if (editTime<0 || a==1) details.Build(film,shot,world);
+                editTime=a;
+            }
+            float z=Mathf.SmoothStep(.04f,2.4f,age);
+            camera.SetOrthogonal(Mathf.Lerp(745,335,z),1,4000);
+            camera.Position=World(V.Lerp(new(5,2),originalBend.Position-new V(133,9),z),1250);
+            camera.Rotation=new Vector3(-Mathf.Pi/2,.055f-age*.04f,0);
+            return;
+        }
+        float d=shotOrigin+age*cue.Speed;
+        var cars=filmCars[index];
+        for (int i=0;i<cars.Length;i++)
+        {
+            var spec=cue.Cars[i];
+            var car=cars[i];
+            float distance=d+spec.Lead+age*spec.ExtraSpeed;
+            V forward=V.Normalize(OnTrack(shot,distance+1.6f)-OnTrack(shot,distance-1.6f));
+            var position=OnTrack(shot,distance)+SurfaceMap.Right(forward)*spec.Lane;
+            PlaceCar(car,position,forward);
+            float steer=V.Dot(OnTrack(shot,distance+6)-OnTrack(shot,distance),SurfaceMap.Right(forward))/6;
+            car.Animate(dt*(cue.Speed+spec.ExtraSpeed),steer,false);
+        }
+        d+=cue.Cars[0].Lead+age*cue.Cars[0].ExtraSpeed;
+        V f=V.Normalize(OnTrack(shot,d+2)-OnTrack(shot,d-2)), side=SurfaceMap.Right(f);
+        var carCenter=cars[0].Position;
+        if (cue.Camera==FilmCamera.LowFront)
+        {
+            float u=Mathf.SmoothStep(0,2.15f,age);
+            var viewPoint=carCenter+World(f*(6.6f+1.5f*u)-side*(4.4f-u*3.1f),.86f+u*.37f);
+            camera.SetPerspective(39+3*u,.08f,3000);
+            camera.LookAtFromPosition(viewPoint,carCenter+World(side*(.4f+u),.52f));
+            camera.RotateObjectLocal(Vector3.Back,-.045f);
+        }
+        else
+        {
+            float boom=Mathf.SmoothStep(.07f,3.8f,age+cue.BoomLeadIn);
+            var eye=carCenter+World(-f*(6.4f+boom*12)+side*(2.7f+boom*3),2.3f+boom*21);
+            camera.SetPerspective(49,.1f,3600);
+            camera.LookAtFromPosition(eye,carCenter+World(f*(1.9f+boom*7)+side*.95f,.6f));
+            camera.RotateObjectLocal(Vector3.Back,.05f-boom*.13f);
+        }
+    }
+
+    void Stripe(float center,float width,Color tint)
+    {
+        float d=Size.Y*.245f;
+        DrawColoredPolygon(new Vector2[]{new(center+d,0),new(center+width+d,0),
+            new(center+width-d,Size.Y),new(center-d,Size.Y)},tint);
+    }
+    void Wipe(float at,float span)
+    {
+        float t=(opening-at)/span;
+        if(Math.Abs(t)>.5f) return;
+        float x=Size.X/2+t*(Size.X*1.72f+Size.Y*.5f);
+        float w=Size.X*.22f;
+        Stripe(x-w*1.43f,6,SignalRed);
+        Stripe(x-w*1.36f,w*.33f,Colors.White);
+        Stripe(x-w,w*1.8f,SignalRed);
+        Stripe(x+w*.8f,w*.22f,FilmBlack);
+        Stripe(x+w*1.02f,6,SignalRed);
+    }
+
+    void DrawOpening()
+    {
+        float t=opening, w=Size.X, h=Size.Y;
+        var center=Size*.5f;
+        float Ease(float a,float b)=>Mathf.SmoothStep(a,b,t);
+        var cue=OpeningShots[filmIndex];
+        bool edit=cue.Camera==FilmCamera.Blueprint;
+        float title=OpeningShots[^1].At;
+        float dark=Ease(title-.3f,title+.21f);
+        Box(new Rect2(Vector2.Zero,Size),new Color(FilmBlack,edit?.22f:.04f+.81f*dark));
+        float step=edit?64+t*6:88;
+        Color gridColor=new(new Color("e6f4ff"),edit?.128f:.036f+dark*.026f);
+        for(float x=t*32%step;x<w;x+=step) Line(x,0,x,h,gridColor);
+        for(float y=t*12%step;y<h;y+=step) Line(0,y,w,y,gridColor);
+        if (edit)
+        {
+            for(int i=0;i<film!.Points.Count;i++)
+            {
+                var point=shot.Road.FirstOrDefault(s=>s.Segment==i);
+                var p=camera.UnprojectPosition(World(point.Position,point.Height));
+                float a=Ease(cue.At+.02f+i*.023f,cue.At+.29f+i*.023f);
+                if (i!=editIndex) {Dot(p,7*a,FilmBlack); Dot(p,4*a,Colors.White);continue;}
+                DrawCircle(p,20+6*MathF.Sin(t*7),new Color(SignalRed,.8f),false,2,true);
+                Dot(p,14,SignalRed); Dot(p,5,Colors.White);
+                var tab=p+new Vector2(54,-60);
+                DrawLine(p,tab,Colors.White,1.5f,true);
+                Box(new Rect2(tab.X,tab.Y-34,126,35),FilmBlack);
+                Box(new Rect2(tab.X,tab.Y-34,4,35),SignalRed);
+                Label("R   "+Number(shot.Radii[editIndex],"0.0")+" m",tab.X+17,tab.Y-17,16,Colors.White,bold);
+            }
+        }
+        if(cue.Camera!=FilmCamera.TitleBoom)
+        {
+            float slide=1-Ease(cue.At+.03f,cue.At+.38f);
+            float x=w*.072f-slide*390,y=h*.782f;
+            DrawPolygon(new Vector2[]{new(0,h*.48f),new(w*.68f,h*.48f),new(w*.68f,h),new(0,h)},
+                new Color[]{new(FilmBlack,0),new(FilmBlack,0),new(FilmBlack,0),new(FilmBlack,.9f)});
+            Label(cue.Heading,x+5,y-48,15,Colors.White,bold);
+            Box(new Rect2(x+5,y-30,44,4),SignalRed);
+            Label(cue.Caption,x,y+14,68,Colors.White,display);
+        }
+        else
+        {
+            for(int i=0;i<10;i++)
+            {
+                float phase=(t*.21f+i*.1f)%1;
+                Stripe(phase*(w+h*.5f)-h*.25f,i%3==0?64:2,new Color(Colors.White,i%3==0?.023f:.1f));
+            }
+            float enter=Ease(title,title+.33f),open=Ease(title+.23f,title+.68f),glide=Ease(Reveal-.82f,Reveal);
+            float width=Measure(cue.Heading,132,display);
+            var p=center+new Vector2(0,-29);
+            if(open>0) Label(cue.Heading,p.X+80+(1-open)*190,p.Y-7,132,new Color(Colors.White,open),display,.5f);
+            Icon("mark",p-new Vector2(open*(width/2+12)+(1-enter)*270,0),SignalRed,140+18*(1-enter)+8*glide);
+            float line=Ease(title+.25f,title+.82f);
+            Line(p.X-298*line,p.Y+92,p.X+298*line,p.Y+92,SignalRed,3);
+            float text=Ease(title+.44f,title+.93f);
+            Label(cue.Caption,p.X,p.Y+141+18*(1-text),22,new Color(Colors.White,text),medium,.5f);
+        }
+        float letterbox=h*.054f;
+        Box(new Rect2(0,0,w,letterbox),FilmBlack);
+        Box(new Rect2(0,h-letterbox,w,letterbox),FilmBlack);
+        Icon("mark",new(39,letterbox*.5f),SignalRed,26);
+        Label("Skip   ›",w-32,h-letterbox*.5f,14,new Color("c9cbd8"),bold,1);
+        Box(new Rect2(0,h-3,w*t/Sting,3),SignalRed);
+        foreach (var cut in OpeningShots) if (cut.Wipe>0) Wipe(cut.At,cut.Wipe);
+        Wipe(Reveal,.68f);
+        Box(new Rect2(Vector2.Zero,Size),new Color(FilmBlack,1-Ease(0,.35f)));
+        Register(new Rect2(Vector2.Zero,Size),Skip);
+    }
+}

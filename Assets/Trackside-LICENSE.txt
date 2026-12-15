@@ -1,0 +1,9 @@
+Trackside props from the Kenney Racing Kit by Kenney
+https://kenney.nl/assets/racing-kit
+CC0 1.0 Universal
+https://creativecommons.org/publicdomain/zero/1.0/
+
+GLB source
+https://github.com/Hidencod/tge-assets/tree/910146fb1a9e598f9eafd3bf0fa6ef8294d5f693/packs/racing-kit
+
+The models are scaled, instanced and shaded in TrackLab.

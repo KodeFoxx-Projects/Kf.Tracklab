@@ -1,0 +1,280 @@
+using Godot;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using V = System.Numerics.Vector2;
+
+namespace TrackLab;
+
+/// <summary>Editor state and edit transactions. Domain and storage use metres independent of screen scale.</summary>
+public partial class Studio : Control
+{
+    enum Mode { Edit, Draw, Pan, Kerbs, Pit }
+    enum View { Plan, Orbit, Lap, Race }
+    enum Drag { None, Knot, Pan, Orbit, Width, Radius, Seek, Elevation, Graph, Turntable, PaintHue, PaintTone }
+    enum Dialog { None, Library, Save, Help, Themes, Setup }
+    const float Header = 68, Footer = 38, Dock = 292;
+    readonly CircuitWorld world = new();
+    readonly Trackside details = new();
+    readonly Camera3D camera = new() { Current = true, Near = 1, Far = 8000 };
+    readonly History history = new();
+    ProjectStore store = null!;
+    Circuit track = null!;
+    Layout layout = null!;
+    readonly Circuit[] examples = Examples.All();
+    V[] apex = Array.Empty<V>();
+    int selected = -1;
+    Mode mode;
+    View view, beforeLap;
+    Drag drag;
+    Dialog dialog;
+    bool grid, hidePoints, pendingScene, draggingChanged, isolated;
+    Circuit? beforeDrag;
+    Vector2 pointer = new(-1,-1), grab, lastPointer;
+    V pivot;
+    double saveDelay = -1, toastTime, still;
+    string toast = "";
+    bool saveFailed;
+    string[] saved = Array.Empty<string>();
+    int page;
+    readonly LineEdit nameBox = new() { Visible = false, MaxLength = 62, PlaceholderText = "Circuit name" };
+    string confirmName = "";
+    bool Plan => view == View.Plan;
+    bool Selected => selected >= 0 && selected < track.Points.Count;
+    float MapWidth => Size.X - (Plan ? Dock : 0f);
+    Rect2 Canvas => new(0, Header, MapWidth, Size.Y - Header - Footer);
+    Vector2 MapCentre => Canvas.GetCenter() + (Plan ? new Vector2(26,profile?-73:-6) : Vector2.Zero);
+    static Vector2 Screen(V v) => new(v.X, v.Y);
+    static V Data(Vector2 v) => new(v.X, v.Y);
+    public override void _Ready()
+    {
+        GetWindow().MinSize = new Vector2I(960, 600);
+        AddChild(world);
+        AddChild(details);
+        AddChild(camera);
+        var args = OS.GetCmdlineUserArgs();
+        isolated = args.Contains("--smoke") || args.Contains("--gallery");
+        recordRace=args.Contains("--record-broadcast");
+        bool record=args.Contains("--record-intro") || recordRace;
+        if(record) captureLeft=recordRace?15.96f:10.35f;
+        string path = isolated || record ? System.IO.Path.Combine(System.IO.Path.GetTempPath(), "TrackLab-test-" + Guid.NewGuid().ToString("N"))
+            : ProjectSettings.GlobalizePath("user://");
+        store = new ProjectStore(path);
+        garage=new Garage(path);
+        Preferences(path);
+        InitUi();
+        InitSession();
+        InitBroadcast();
+        AddChild(music);
+        InitAtmosphere();
+        store.Log($"Started {BuildInfo.Version} ({BuildInfo.Id}) on {OS.GetName()}");
+        track = store.LoadSession() ?? examples[0].Copy();
+        selected = track.Points.Count > 3 ? 2 : -1;
+        if (!track.Closed) mode = Mode.Draw;
+        Rebuild();
+        Fit();
+        Resized += () => { if (IsInsideTree()) { UpdateCamera(); QueueRedraw(); } };
+        if (recordRace) StartRecording();
+        else if (isolated) CallDeferred(nameof(Verify));
+        else Welcome(true);
+    }
+
+    public override void _ExitTree()
+    {
+        if (store == null || track == null) return;
+        menuTrack.Stop(); venue.Stop(); music.Stop();
+        if (saveDelay >= 0 || draggingChanged) FlushSession();
+        if(view==View.Race) WriteRecords();
+        store.Log("Closed editor");
+    }
+    public override void _Notification(int what)
+    {
+        if (what == NotificationApplicationFocusOut && track != null)
+        {
+            FinishDrag();
+            if (saveDelay >= 0) FlushSession();
+            if (view==View.Race && !isolated && !recordRace) PauseRace(true);
+        }
+    }
+
+    public override void _Process(double delta)
+    {
+        if(captureLeft>0) TickCapture((float)delta);
+        MixAmbience((float)delta);
+        if (home) UpdateWelcome((float)delta);
+        if (view==View.Race) TickSession(delta);
+        if (pendingScene)
+        {
+            world.Rebuild(track, layout, true);
+            pendingScene = false;
+        }
+        if (!home && view == View.Lap && !paused && dialog == Dialog.None && drag != Drag.Seek)
+        {
+            lapDistance = (lapDistance + (float)Math.Min(delta, .1) * 44 * speed) % layout.Length;
+            UpdateCamera();
+            QueueRedraw();
+        }
+        if (saveDelay >= 0 && drag == Drag.None && (saveDelay -= delta) <= 0) FlushSession();
+        if (toastTime > 0 && (toastTime -= delta) <= 0) QueueRedraw();
+        if (still < .48 && (still += delta) >= .48) QueueRedraw();
+    }
+
+    void FlushSession()
+    {
+        saveDelay = -1;
+        saveFailed = !store.SaveSession(track);
+        if (saveFailed) Notify("Could not autosave this session");
+        QueueRedraw();
+    }
+    void Notify(string message)
+    {
+        toast = message;
+        toastTime = 2.8;
+        QueueRedraw();
+    }
+    void Rebuild(bool fast = false)
+    {
+        track.PitEnabled=true;
+        layout = Geometry.Build(track);
+        RefreshLine(fast);
+        apex = track.Points.Select(k => k.Position).ToArray();
+        ProfileBounds();
+        knotDistance=new float[apex.Length];
+        if(!track.Closed && apex.Length>0) knotDistance[^1]=layout.Length;
+        int last = -1;
+        foreach (var s in layout.Road)
+        {
+            if (s.Segment != last && s.Distance < layout.Length)
+            { apex[s.Segment] = s.Position; knotDistance[s.Segment]=s.Distance; }
+            last = s.Segment;
+        }
+        // Coalesce a burst of pointer events into a single upload for the next frame.
+        pendingScene = fast;
+        if (!fast) { world.Rebuild(track, layout); details.Build(track,layout,world); }
+        else details.Visible=false;
+        QueueRedraw();
+    }
+    void Commit()
+    {
+        Rebuild();
+        saveDelay = .45;
+        saveFailed = false;
+    }
+    void Change(Action edit)
+    {
+        history.Push(track);
+        edit();
+        Commit();
+    }
+
+    void Switch(Circuit next)
+    {
+        EnterStudio();
+        history.Push(track);
+        track = next;
+        dialog = Dialog.None;
+        view = View.Plan;
+        selected = -1;
+        SetMode(track.Closed ? Mode.Edit : Mode.Draw);
+        Commit();
+        Fit();
+        store.Log($"Opened design ({track.Points.Count} points)");
+    }
+    void Undo(bool redo = false)
+    {
+        if (redo ? !history.CanRedo : !history.CanUndo) return;
+        if (view != View.Plan) SetView(View.Plan);
+        string previous = track.Name;
+        track = redo ? history.Redo(track) : history.Undo(track);
+        if (!Selected || track.Name != previous) selected = -1;
+        if (!track.Closed && mode == Mode.Edit) mode = Mode.Draw;
+        if (track.Closed && mode == Mode.Draw) mode = Mode.Edit;
+        Commit();
+        if (track.Name != previous) Fit();
+    }
+    void SetMode(Mode next)
+    {
+        mode = next;
+        hidePoints = false;
+        QueueRedraw();
+    }
+    void CloseLoop()
+    {
+        if (track.Closed || track.Points.Count < 3) { Notify("Place at least three points to close the circuit"); return; }
+        Change(() => track.Closed = true);
+        SetMode(Mode.Edit);
+        selected = 0;
+    }
+    void Delete(int index)
+    {
+        if (index < 0 || index >= track.Points.Count) return;
+        Change(() =>
+        {
+            if (track.PitSegment == index) track.PitSegment = -1;
+            else if (track.PitSegment > index) track.PitSegment--;
+            track.Points.RemoveAt(index);
+            if (track.Points.Count < 3) track.Closed = false;
+            selected = -1;
+        });
+        if (!track.Closed) SetMode(Mode.Draw);
+    }
+    V Snap(V p, bool shift)
+    {
+        p = V.Clamp(p, new(-6000), new(6000));
+        return grid || shift ? new V(MathF.Round(p.X / 10)*10, MathF.Round(p.Y / 10)*10) : p;
+    }
+    bool AddPoint(int index, V p,float? elevation=null)
+    {
+        if (track.Points.Count >= 256) { Notify("This design has reached 256 control points"); return false; }
+        if (track.Points.Any(k => V.DistanceSquared(k.Position, p) < 36)) { Notify("Leave at least 6 m between control points"); return false; }
+        Change(() =>
+        {
+            if (track.PitSegment >= index) track.PitSegment++;
+            track.Points.Insert(index, new Knot(p.X, p.Y, 45,Elevation:elevation??(index>0?track.Points[index-1].Elevation:0)));
+            selected = index;
+        });
+        return true;
+    }
+    void SetKerb(int i, KerbMode kerb)
+    {
+        if (i < 0 || i >= track.Points.Count || track.Points[i].Kerb == kerb) return;
+        Change(() => track.Points[i] = track.Points[i] with { Kerb = kerb });
+    }
+
+    void Open(Dialog panel)
+    {
+        if (dialog==Dialog.Setup) { FinishDrag(); mixing=false; }
+        dialog = panel;
+        if (panel == Dialog.Save) StyleNameBox();
+        page = 0;
+        confirmName = "";
+        if (panel is Dialog.Library or Dialog.Save) saved = store.ListNames();
+        nameBox.Visible = panel == Dialog.Save;
+        if (nameBox.Visible)
+        {
+            nameBox.Text = track.Name;
+            nameBox.GrabFocus();
+            nameBox.SelectAll();
+        }
+        QueueRedraw();
+    }
+    void Save()
+    {
+        string name = nameBox.Text.Trim().Normalize();
+        if (name.Length == 0) { Notify("Enter a circuit name"); return; }
+        if (saved.Contains(name, StringComparer.OrdinalIgnoreCase) && confirmName != name)
+        {
+            confirmName = name;
+            QueueRedraw();
+            return;
+        }
+        var copy = track.Copy();
+        copy.Name = name;
+        try { store.Save(copy); }
+        catch (System.IO.IOException) { Notify("Could not save this circuit. Check the log."); return; }
+        track.Name = name;
+        FlushSession();
+        Open(Dialog.None);
+        if (!saveFailed) Notify("Circuit saved to library");
+    }
+}

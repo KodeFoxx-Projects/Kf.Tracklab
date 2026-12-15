@@ -1,0 +1,139 @@
+using TrackLab;
+using V = System.Numerics.Vector2;
+
+const float dt = 1f / 120f;
+int failures = 0;
+var compact = new Circuit
+{
+    Name = "Compact loop",
+    Closed = true,
+    Width = 12,
+    Points = [new(0, 0, 22), new(108, 0, 22), new(108, -78, 22), new(0, -78, 22)]
+};
+foreach (var track in Examples.All().Append(compact))
+{
+    var layout = Geometry.Build(track);
+    var line = new RaceLine(track, layout);
+    foreach (var car in Enum.GetValues<CarClass>())
+    foreach (var plan in Enum.GetValues<RunPlan>())
+    {
+        var lap = new HotLap(track, layout, line, car, plan);
+        Check(lap.Phase == "PIT BOX" && lap.Surface == Surface.Pit && lap.Speed == 0, "Start in box");
+        int off = 0;
+        bool service = false;
+        float max = 0;
+        int timeout = 120 * (int)(250 + layout.Length * .20f);
+        for (int tick = 0; tick < timeout; ++tick)
+        {
+            lap.Step(dt, 0, 0, 0);
+            max = Math.Max(max, lap.Speed);
+            if (lap.Surface is Surface.Grass or Surface.Gravel) ++off;
+            if (lap.Lap == 3 && !lap.PitRequested) lap.RequestPit();
+            if (lap.Phase == "SERVICE") service = true;
+            if (service && lap.Phase == "OUT LAP") break;
+            if (lap.Lap > 4) break;
+        }
+        Console.WriteLine($"{track.Name} {car} {plan} top {max*3.6f:F0} km/h  lap {lap.LastLap:F2}s  off {off}  service {service}  phase {lap.Phase}  p {lap.Progress:F0}");
+        if (lap.LastLap <= 0 || !service || off > 0) { ++failures; continue; }
+        Check(lap.LastSectors.All(t => t > 0) && Math.Abs(lap.LastSectors.Sum() - lap.LastLap) < .001f, "Sector sum");
+        Check(lap.BestLap == lap.LastLap && lap.LastSectors.SequenceEqual(lap.BestSectors), "First timed lap");
+        Check(lap.Learned > .45f && lap.Wear < .001f, "Learned through service and changed tyres");
+        var next = new HotLap(track, layout, line, car, plan);
+        next.LoadLearning(lap.ExportLearning());
+        Check(next.Learned == lap.Learned && next.ExportLearning().SequenceEqual(lap.ExportLearning()), "Session memory");
+    }
+}
+Check(failures == 0, $"{failures} session(s) failed");
+
+var example = Examples.All()[0];
+var course = Geometry.Build(example);
+var reference = new RaceLine(example, course);
+
+// Match the exact same car and controls on opposite gradients.
+HotLap OnGradient(float rise)
+{
+    var track = example.Copy();
+    int next = (course.PitSegment + 1) % track.Points.Count;
+    track.Points[next] = track.Points[next] with { Elevation = rise };
+    var layout = Geometry.Build(track);
+    var lap = new HotLap(track, layout, new RaceLine(track, layout), CarClass.GT, RunPlan.Push) { AutoDrive = false };
+    for (int i = 0; i < 120; i++) lap.Step(dt, 0, 1, 0);
+    return lap;
+}
+var uphill = OnGradient(45);
+var downhill = OnGradient(-45);
+Check(uphill.Grade > 0 && downhill.Grade < 0 && downhill.Speed - uphill.Speed > 1, "Gravity changes acceleration");
+for (int i = 0; i < 35; i++)
+{
+    uphill.Step(dt, 0, 0, 1);
+    downhill.Step(dt, 0, 0, 1);
+}
+Check(downhill.Speed - uphill.Speed > 2, "Downhill stopping distance");
+
+var driver = new HotLap(example, course, reference, CarClass.GT, RunPlan.LongRun) { AutoDrive = false };
+var box = driver.Position;
+for (int i = 0; i < 360; i++) driver.Step(dt, 0, 0, 0);
+Check(driver.Position == box, "Manual launch waits in box");
+for (int i = 0; i < 240; i++) driver.Step(dt, 0, 1, 0);
+Check(driver.Speed > 10 && driver.Speed < 16.7f && driver.Gear == 1, "Manual throttle and pit speed limiter");
+for (int i = 0; i < 420; i++) driver.Step(dt, 0, 0, 1);
+Check(driver.Gear == -1 && driver.Speed > 0, "Manual brake and reverse");
+driver.ResetCar();
+Check(driver.Position == box && driver.Speed == 0 && !driver.AutoDrive, "Reset to box");
+driver.AutoDrive = true;
+for (int i = 0; i < 120 * 60 && driver.Surface == Surface.Pit; i++) driver.Step(dt, 0, 0, 0);
+driver.AutoDrive = false;
+var forward = driver.Forward;
+for (int i = 0; i < 480 && driver.Surface != Surface.Grass; i++) driver.Step(dt, 1, .6f, 0);
+Check(driver.Surface == Surface.Grass && forward != driver.Forward && !driver.LapValid, "Manual excursion");
+driver.AutoDrive = true;
+for (int i = 0; i < 120 * 200 && driver.Lap == 0; ++i) driver.Step(dt, 0, 0, 0);
+Check(driver.Lap == 1 && driver.LapValid, "AI recovery after a manual excursion");
+
+var surfaceMap = new SurfaceMap(example, course);
+var surfaces = new HashSet<Surface> { surfaceMap.At(box) };
+for (int i = 0; i < course.Road.Length && surfaces.Count < 6; i += 8)
+{
+    var sample = course.Road[i];
+    foreach (var offset in new[] { 0, example.Width * .5f - .4f, example.Width * .5f + 1, 20, 42 })
+        surfaces.Add(surfaceMap.At(sample.Position + SurfaceMap.Right(sample.Tangent) * offset));
+}
+Check(surfaces.Count == 6, "All six surface types are reachable on the example track");
+
+var forest = example.Copy();
+forest.Forest = true;
+var barriers = new SurfaceMap(forest, course);
+var clearance = new ClearanceMap();
+clearance.Build(course, example.Width / 2, true);
+bool railHit = false, tyreHit = false;
+for (int i = 0; i + 1 < course.Road.Length && !(railHit && tyreHit); ++i)
+{
+    var segment = course.Road[i];
+    bool rail = clearance.Guardrail(i, 1);
+    float stop = clearance.Gravel(i, 1).stop;
+    if (!rail && Math.Min(stop, clearance.Gravel(i + 1, 1).stop) <= example.Width / 2 + 8.5f) continue;
+    float edge = rail ? example.Width / 2 + 8 : stop + 2;
+    V normal = SurfaceMap.Right(segment.Tangent);
+    V next = segment.Position + normal * (edge - .7f);
+    var impact = barriers.Collision(next - normal * .6f, next, new Contact(i, 0, segment.Distance, edge - .7f, segment.Tangent), 1);
+    if (V.Dot(impact, normal) < .29f) continue;
+    if (rail) railHit = true;
+    else tyreHit = true;
+}
+Check(railHit && tyreHit, "Guardrails and gravel barriers have collision");
+
+var stint = new HotLap(example, course, reference, CarClass.Formula, RunPlan.Qualifying);
+float first = 0;
+for (int i = 0; i < 120 * 850 && stint.Lap < 8; ++i)
+{
+    stint.Step(dt, 0, 0, 0);
+    if (stint.Lap == 3) first = stint.LastLap;
+    Check(stint.LapValid, "No invalid laps in a full stint");
+}
+Check(first > 0 && stint.Lap == 8 && stint.BestLap < first && stint.Learned > .99f, "Driver learns across laps");
+Console.WriteLine($"Manual inputs, recovery, surfaces and stint passed. First lap {first:F2}s, best {stint.BestLap:F2}s.");
+
+static void Check(bool success, string scenario)
+{
+    if (!success) throw new Exception(scenario);
+}

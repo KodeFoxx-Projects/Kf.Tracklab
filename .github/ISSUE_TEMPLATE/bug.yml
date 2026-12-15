@@ -1,0 +1,30 @@
+name: Bug report
+description: Report a crash or a problem with the editor, garage, saves or display.
+labels: [bug]
+body:
+  - type: input
+    id: environment
+    attributes:
+      label: TrackLab build and operating system
+      description: Include the release or commit and your macOS or Windows version.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we reproduce it?
+      description: Start with the screen or circuit you opened. Mention how often it happens.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened and what did you expect?
+      description: Include the exact error message if one appeared.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Screenshot or log excerpt
+      description: Share only relevant lines from tracklab.log. Remove personal details and private paths.

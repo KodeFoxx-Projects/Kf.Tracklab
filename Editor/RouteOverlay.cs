@@ -1,0 +1,133 @@
+using Godot;
+using System;
+using V = System.Numerics.Vector2;
+
+namespace TrackLab;
+public partial class Studio
+{
+    readonly MeshInstance3D route = new() { Visible=false, Name="RacingLine" };
+    readonly ImmediateMesh trace = new();
+    readonly MultiMeshInstance3D rubber = new() { Name="TyreMarks" };
+    const int MarkLimit=4096;
+    int mark;
+    V oldTyres, oldRight;
+    bool stamping;
+    bool showGuide, raceGuide=true, tvGuide;
+    bool CurrentGuide=>angle==Chase.Director?tvGuide:raceGuide;
+    RaceLine? guide;
+    static StandardMaterial3D Paint(bool translucent=false) => new()
+    {
+        ShadingMode=BaseMaterial3D.ShadingModeEnum.Unshaded,
+        VertexColorUseAsAlbedo=true,
+        CullMode=BaseMaterial3D.CullModeEnum.Disabled,
+        Transparency=translucent?BaseMaterial3D.TransparencyEnum.Alpha:BaseMaterial3D.TransparencyEnum.Disabled
+    };
+    void InitRoutes()
+    {
+        AddChild(route); route.Mesh=trace; route.MaterialOverride=Paint();
+        AddChild(rubber);
+        rubber.Multimesh=new MultiMesh
+        {
+            TransformFormat=MultiMesh.TransformFormatEnum.Transform3D, UseColors=true,
+            Mesh=new PlaneMesh { Size=Vector2.One, Material=Paint(true) },
+            InstanceCount=MarkLimit, VisibleInstanceCount=0
+        };
+    }
+    void RefreshLine(bool fast)
+    {
+        route.Visible=false;
+        guide=null;
+        if (showGuide && !fast && track.Closed && layout.Length>=10) BuildLine();
+    }
+    void ToggleGuide()
+    {
+        if (!track.Closed || layout.Length<10) { Notify("Close the circuit for a racing line"); return; }
+        if(view==View.Race && angle==Chase.Director) tvGuide=!tvGuide;
+        else if(view==View.Race) raceGuide=!raceGuide;
+        else showGuide=!showGuide;
+        if ((view==View.Race?CurrentGuide:showGuide) && guide==null) BuildLine();
+        route.Visible=view==View.Race?CurrentGuide:showGuide;
+        QueueRedraw();
+    }
+    static readonly Color GoColor=new("55ee8c"), SlowColor=new("ff3749"), CoastColor=new("ffca47");
+    void BuildLine()
+    {
+        guide = new RaceLine(track,layout);
+        var p=guide.Positions;
+        trace.ClearSurfaces();
+        trace.SurfaceBegin(Mesh.PrimitiveType.Triangles);
+        void Point(V pos,Color c,float height)
+        {
+            trace.SurfaceSetColor(c);
+            trace.SurfaceAddVertex(World(pos,height+.065f));
+        }
+        void Quad(V a,V b,V c,V d,Color color,float start,float end)
+        {
+            Point(a,color,start); Point(b,color,start); Point(c,color,end);
+            Point(a,color,start); Point(c,color,end); Point(d,color,end);
+        }
+        for (int i=0;i<p.Length-1;i++)
+        {
+            var a=layout.Road[i]; var b=layout.Road[i+1];
+            if (i%5==4) continue;
+            float acc=(guide.Speeds[i+1]-guide.Speeds[i])*guide.Speeds[i]/Math.Max(.1f,b.Distance-a.Distance);
+            Color tint=acc< -2? SlowColor : acc<1 && guide.Speeds[i]<50 ? CoastColor : GoColor;
+            V r1=SurfaceMap.Right(a.Tangent)*.54f, r2=SurfaceMap.Right(b.Tangent)*.54f;
+            Quad(p[i]-r1,p[i]+r1,p[i+1]+r2,p[i+1]-r2,tint,a.Height,b.Height);
+        }
+        foreach(float d in guide.Sectors)
+        {
+            var a=OnLap(layout.StartDistance+d);
+            var b=OnLap(layout.StartDistance+d+1);
+            V r=SurfaceMap.Right(b-a)*(track.Width*.5f+1);
+            Quad(a-r,a+r,b+r,b-r,new Color("6dcfff"),Geometry.HeightAt(layout,layout.StartDistance+d),
+                Geometry.HeightAt(layout,layout.StartDistance+d+1));
+        }
+        trace.SurfaceEnd();
+        route.Visible=true;
+    }
+    void SectorPins()
+    {
+        if (!showGuide || guide==null || !Plan) return;
+        for(int i=0;i<2;i++)
+        {
+            float d=layout.StartDistance+guide.Sectors[i];
+            Vector2 a=Project(OnLap(d));
+            var dir=(Project(OnLap(d+2))-a).Normalized();
+            Vector2 p=a+dir.Orthogonal()*39;
+            DrawLine(a,p,Ink,1.8f,true);
+            Rect2 sign=new(p-new Vector2(18,12),new(36,24));
+            Box(sign,Ink,6); Center("S"+(i+2),sign,12,Text,bold);
+        }
+        Label("S1",Project(OnLap(layout.StartDistance)).X,Project(OnLap(layout.StartDistance)).Y-32,12,Text,bold,.5f);
+    }
+
+    void LeaveMarks()
+    {
+        if (race.Speed<3 || race.Surface is Surface.Grass or Surface.Gravel or Surface.Pit ||
+            (race.Slip<.25f && race.Brake<.52f && !(Math.Abs(race.Steering)>.25f && race.Speed>18)))
+        { stamping=false; return; }
+        var dir=race.Forward;
+        V right=SurfaceMap.Right(dir)*(carClass==CarClass.Truck?1f:.82f);
+        V tyres=race.Position-dir*(carClass==CarClass.Truck?1.8f:1.38f);
+        if (stamping && V.DistanceSquared(oldTyres,tyres)<.16f) return;
+        if (stamping && V.DistanceSquared(oldTyres,tyres)<64)
+        {
+            var mm=rubber.Multimesh;
+            for (int side=-1;side<=1;side+=2)
+            {
+                V a=oldTyres+oldRight*side,b=tyres+right*side;
+                V delta=b-a;
+                if (delta.LengthSquared()<.0001f) continue;
+                V x=V.Normalize(SurfaceMap.Right(delta))*(carClass==CarClass.Truck?.43f:.31f);
+                float h1=world.HeightAt(a), h2=world.HeightAt(b);
+                var basis=new Basis(World(x),Vector3.Up,World(-delta,h1-h2)*1.06f);
+                mm.SetInstanceTransform(mark,new Transform3D(basis,World((a+b)*.5f,.108f+(h1+h2)*.5f)));
+                mm.SetInstanceColor(mark,new Color(.035f,.04f,.05f,Math.Clamp(.25f+race.Slip*.5f+race.Brake*.22f,.2f,.85f)));
+                mm.VisibleInstanceCount=Math.Max(mm.VisibleInstanceCount,mark+1);
+                mark=(mark+1)%MarkLimit;
+            }
+        }
+        oldTyres=tyres; oldRight=right; stamping=true;
+    }
+}

@@ -1,0 +1,363 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+
+namespace TrackLab;
+
+/// <summary>Original race vehicles in metres. The contact plane is y=0, forward is -Z.</summary>
+public partial class RaceCar : Node3D
+{
+    private const uint Red = 0xff3226, Wine = 0xb3161d, White = 0xfff8ec, Black = 0x141921;
+    private const uint Carbon = 0x2c303a, Alloy = 0xbac8cb, Gold = 0xffbc2c, Ink = 0x18202b;
+    private const uint Glass = 0x183a50, Rubber = 0x17181c, Brake = 0xc6110c, Light = 0xe9fcff;
+    private const uint Secondary = 0xfff0f1, Detail = 0xfff0f2;
+    private readonly List<MeshInstance3D> _wheels = new();
+    private readonly ShaderMaterial _paint = new();
+    private float _radius, _spin;
+    private bool _braking;
+    private Color _primary = new("ff3226"), _secondary = new("fff9e8"), _detail = new("ffbf16");
+    private int _pattern;
+    private CarClass _model;
+    private int _variant = -1;
+
+    /// <summary>Recolour the painted panels without rebuilding geometry or tinting the trim.</summary>
+    public void SetLivery(Color color) => SetLivery(_pattern,color,_secondary,_detail);
+
+    public void SetLivery(int pattern, Color primary, Color secondary, Color detail)
+    {
+        _pattern=Math.Clamp(pattern,0,5);
+        _primary=primary;
+        _secondary=secondary;
+        _detail=detail;
+        if (_paint.Shader == null) return;
+        _paint.SetShaderParameter("scheme",_pattern);
+        _paint.SetShaderParameter("primary",new Vector3(primary.R,primary.G,primary.B));
+        _paint.SetShaderParameter("secondary",new Vector3(secondary.R,secondary.G,secondary.B));
+        _paint.SetShaderParameter("detail",new Vector3(detail.R,detail.G,detail.B));
+    }
+
+    public void Setup(CarClass car, int variant=0)
+    {
+        variant=Math.Clamp(variant,0,2);
+        if (_variant==variant && _model==car) return;
+        _variant=variant;
+        _model=car;
+        foreach (var child in GetChildren())
+        {
+            RemoveChild(child);
+            child.QueueFree();
+        }
+        _wheels.Clear();
+        _spin = 0;
+        _braking = false;
+        _paint.Shader ??= new Shader { Code = """
+            shader_type spatial;
+            render_mode unshaded, cull_disabled;
+            uniform bool braking = false;
+            uniform vec3 primary;
+            uniform vec3 secondary;
+            uniform vec3 detail;
+            uniform vec3 dimensions;
+            uniform int scheme;
+            varying vec3 panel;
+
+            void vertex() {
+                panel = VERTEX/dimensions;
+            }
+
+            float band(float distance_to_line, float width) {
+                float aa = clamp(fwidth(distance_to_line)*.65,.002,.07);
+                return 1.-smoothstep(width-aa,width+aa,abs(distance_to_line));
+            }
+            vec3 paint(vec3 p) {
+                // Project the same artwork across neighbouring pieces of bodywork.
+                float wrap = abs(p.x)+(.76-p.y)*smoothstep(.25,.78,abs(p.x))*.68;
+                if (scheme==0) {
+                    float stripe = abs(p.x)-.17;
+                    float side = p.y-.37-.14*p.z;
+                    float mask = smoothstep(.49,.65,abs(p.x));
+                    vec3 c = mix(primary,secondary,max(band(stripe,.105),mask*band(side,.082)));
+                    return mix(c,detail,max(band(stripe-.145,.018),mask*band(side+.13,.023)));
+                }
+                if (scheme==1) {
+                    float v = mod(p.z-.43*wrap+.27,.68)-.34;
+                    vec3 c = mix(primary,secondary,band(v,.097));
+                    return mix(c,detail,band(v+.157,.029));
+                }
+                if (scheme==2) {
+                    float line=p.z+.45*p.x-.36*p.y+.24;
+                    vec3 c=mix(primary,secondary,smoothstep(.02,.04,line));
+                    return mix(c,detail,max(band(line+.071,.059),band(line+.195,.017)));
+                }
+                if (scheme==3) {
+                    float t = p.z + .2*wrap;
+                    vec3 c=mix(primary,secondary,smoothstep(-.71,.79,t));
+                    vec2 grid=vec2(6.*(p.x-.49*p.y),14.*t);
+                    grid.x += .5*mod(floor(grid.y),2.);
+                    float d = length(fract(grid)-.5);
+                    float dot_size=.32*(1.-smoothstep(.07,.61,abs(t-.28)));
+                    float dots=(1.-smoothstep(dot_size,dot_size+.075,d))*(1.-smoothstep(.34,.8,fwidth(grid.y)));
+                    return mix(c,detail,max(dots,band(t+.69,.022)));
+                }
+                if (scheme==4) {
+                    float cut=p.z+.26*wrap;
+                    vec2 cell=vec2((p.x-.72*p.y)*4.5,p.z*10.);
+                    float tile=mod(floor(cell.x)+floor(cell.y),2.);
+                    vec3 c=mix(primary,secondary,tile*smoothstep(-.29,-.275,cut));
+                    return mix(c,detail,max(band(cut+.32,.049),band(cut+.443,.018)));
+                }
+                float z=p.z+.13;
+                float bolt=.4+.2*z+(.36*fract(z*1.72)-.18);
+                float track=wrap-bolt;
+                vec3 c=mix(primary,secondary,smoothstep(-.01,.01,track));
+                return mix(c,detail,max(band(track,.072),band(track+.184,.022)));
+            }
+            void fragment() {
+                vec3 n = normalize(mat3(INV_VIEW_MATRIX) * NORMAL);
+                vec3 eye = normalize(mat3(INV_VIEW_MATRIX) * VIEW);
+                if (dot(n,eye) < 0.) n = -n;
+                vec3 sun = normalize(vec3(-.6,.9,-.35));
+                vec3 r = reflect(-eye,n);
+                float diff = max(0.,dot(n,sun));
+                float rim = pow(1.-max(0.,dot(n,eye)),3.);
+                float shine = pow(max(0.,dot(r,sun)),30.);
+                float sky = smoothstep(-.05,.16,r.y);
+                vec3 base=COLOR.rgb;
+                if (UV.y > 2.5) base=secondary;
+                else if (UV.y > 1.5) base=detail;
+                else if (UV.y > .1) base=paint(panel)*UV.y;
+                vec3 rgb = base * (.62 + .25*diff + .18*n.y);
+                if (UV.x < .5) {
+                    rgb += vec3(.91,.97,1.)*(shine*.63+rim*.18+sky*.043);
+                } else if (UV.x < 1.5) {
+                    rgb += vec3(.62,.85,1.)*(.25*sky + rim*.39 + .55*shine);
+                } else if (UV.x < 2.5) {
+                    rgb += vec3(.028*diff + .07*shine);
+                } else if (UV.x < 3.5) {
+                    rgb = braking ? vec3(1.,.26,.084) : vec3(.66,.043,.039);
+                } else {
+                    rgb = vec3(.85,.96,1.);
+                }
+                ALBEDO = OUTPUT_IS_SRGB ? rgb : pow(max(rgb,vec3(0.)),vec3(2.2));
+            }
+            """ };
+        _paint.SetShaderParameter("braking",false);
+        SetLivery(_pattern,_primary,_secondary,_detail);
+        _paint.SetShaderParameter("dimensions",car switch {
+            CarClass.Formula => new Vector3(.69f,1.04f,2.65f),
+            CarClass.Truck => new Vector3(1.2f,2.55f,2.95f),
+            _ => new Vector3(.975f,1.28f,2.35f)
+        });
+        var body = new Coachwork();
+        switch (car)
+        {
+            case CarClass.Formula:
+                if (variant == 1) Roadster(body);
+                else if (variant == 2) Delta(body);
+                else Formula(body);
+                Wheels(.36f,-1.59f,1.77f,variant == 1 ? .235f : .34f,.4f,2);
+                Shadow(2,5.3f);
+                break;
+            case CarClass.GT:
+                if (variant == 1) Fastback(body);
+                else if (variant == 2) Prototype(body);
+                else GrandTourer(body);
+                Wheels(.335f,-1.41f,1.38f,.285f,.305f,1.95f);
+                Shadow(1.95f,4.7f);
+                break;
+            case CarClass.Truck:
+                if (variant == 1) Conventional(body);
+                else if (variant == 2) Streamliner(body);
+                else Truck(body);
+                Wheels(.5f,-1.76f,1.82f,.36f,.42f,2.4f);
+                Shadow(2.4f,5.9f);
+                break;
+        }
+        AddChild(new MeshInstance3D { Name = "Chassis", Mesh = body.Mesh(), MaterialOverride = _paint });
+    }
+
+    public void Animate(float travelMetres, float steerRadians, bool braking)
+    {
+        if (_wheels.Count == 0) return;
+        _spin = (_spin - travelMetres/_radius) % MathF.Tau;
+        var spin = new Basis(Vector3.Right,_spin);
+        var steer = new Basis(Vector3.Up,-steerRadians) * spin;
+        for (int i=0; i<_wheels.Count; ++i) _wheels[i].Basis = i < 2 ? steer : spin;
+        if (_braking == braking) return;
+        _braking = braking;
+        _paint.SetShaderParameter("braking",braking);
+    }
+
+    private void Shadow(float width, float length)
+    {
+        var material = new ShaderMaterial { Shader = new Shader { Code = """
+            shader_type spatial;
+            render_mode unshaded, cull_disabled, depth_draw_never, blend_mix;
+            void fragment() {
+                vec2 p = abs(UV*2.-1.);
+                float footprint = pow(pow(p.x,4.)+pow(p.y,6.),.25);
+                ALBEDO = vec3(.018,.021,.028);
+                ALPHA = .8*(1.-smoothstep(.42,.93,footprint));
+            }
+            """ }};
+        AddChild(new MeshInstance3D
+        {
+            Name = "Contact",
+            Mesh = new PlaneMesh { Size = new Vector2(width*1.72f,length*1.44f) },
+            Position = new Vector3(.06f,.057f,.08f),
+            MaterialOverride = material
+        });
+    }
+
+    private void Wheels(float radius, float front, float rear, float frontWidth, float rearWidth, float width)
+    {
+        _radius = radius;
+        foreach (bool isFront in new [] { true, false })
+        {
+            float w = isFront ? frontWidth : rearWidth;
+            var tire = Tire(radius,w);
+            for (int side=-1; side<=1; side+=2)
+            {
+                var wheel = new MeshInstance3D
+                {
+                    Position = new Vector3(side*(width-w)*.5f,radius,isFront ? front : rear),
+                    Mesh = tire, MaterialOverride = _paint
+                };
+                _wheels.Add(wheel);
+                AddChild(wheel);
+            }
+        }
+    }
+
+    private static ArrayMesh Tire(float r,float w)
+    {
+        var m = new Coachwork();
+        const int steps = 32;
+        float edge = w*.5f;
+        Vector3 At(float x,float radius,float t) => new(x,radius*MathF.Cos(t),radius*MathF.Sin(t));
+        for (int i=0; i<steps; ++i)
+        {
+            float t = MathF.Tau*i/steps, u = MathF.Tau*(i+1)/steps;
+            void Ring(float x1,float r1,float x2,float r2,uint tint)
+            {
+                m.Quad(At(x1,r1,t),At(x1,r1,u),At(x2,r2,u),At(x2,r2,t),tint);
+            }
+            Ring(-edge+.024f,r,edge-.024f,r,Rubber);
+            foreach (int side in new [] { -1,1 })
+            {
+                float x = side*edge;
+                Ring(x-side*.024f,r,x,r*.935f,Rubber);
+                Ring(x,r*.935f,x,r*.86f,Rubber);
+                Ring(x,r*.86f,x,r*.826f,i%16 < 5 ? Detail : Rubber);
+                Ring(x,r*.83f,x,r*.69f,Rubber);
+                Ring(x,r*.69f,x,r*.635f,Carbon);
+                Ring(x,r*.635f,x-side*.05f,r*.61f,Alloy);
+                Ring(x-side*.05f,r*.61f,x-side*.05f,0,Black);
+                Ring(x-side*.04f,r*.48f,x-side*.04f,r*.26f,Carbon);
+                Ring(x,r*.21f,x,0,Detail);
+            }
+        }
+        for (int side=-1; side<=1; side+=2)
+        for (int spoke=0; spoke<9; ++spoke)
+        {
+            float a = spoke*MathF.Tau/9;
+            m.Beam(At(side*(edge-.012f),0,a),At(side*(edge-.012f),r*.64f,a+.15f),r*.054f,Alloy,5);
+        }
+        return m.Mesh();
+    }
+
+    /// <summary>Flat-shaded 3D sections, tubes and panels. One mesh for all fixed parts.</summary>
+    private sealed class Coachwork
+    {
+        private readonly List<Vector3> _xyz = new();
+        private readonly List<Vector3> _normal = new();
+        private readonly List<Color> _color = new();
+        private readonly List<Vector2> _style = new();
+
+        public void Quad(Vector3 a,Vector3 b,Vector3 c,Vector3 d,uint tint)
+        {
+            var n = (c-a).Cross(d-b).Normalized();
+            var color = new Color((tint<<8)|255u);
+            var style = new Vector2(tint switch { Glass=>1, Rubber=>2, Brake=>3, Light=>4, _=>0 },
+                tint switch { Red=>1, Wine=>.68f, Detail=>2, Secondary=>3, _=>0 });
+            void Point(Vector3 p)
+            {
+                _xyz.Add(p); _normal.Add(n); _color.Add(color); _style.Add(style);
+            }
+            Point(a); Point(b); Point(c); Point(a); Point(c); Point(d);
+        }
+
+        public void Box(float x,float y,float z,float w,float h,float l,uint tint)
+            => Beam(new(x,y,z-l/2),new(x,y,z+l/2),w,h,tint);
+
+        // A rectangular beam with an optional bevelled/sloping centreline.
+        public void Beam(Vector3 a, Vector3 b,float w,float h,uint tint)
+        {
+            var f = (b-a).Normalized();
+            var r = (Math.Abs(f.Y)>.95f ? Vector3.Forward : Vector3.Up).Cross(f).Normalized();
+            var u = f.Cross(r)*h*.5f;
+            r *= w*.5f;
+            Quad(a-u-r,a-u+r,a+u+r,a+u-r,tint);
+            Quad(b-u-r,b-u+r,b+u+r,b+u-r,tint);
+            Quad(a-u-r,a-u+r,b-u+r,b-u-r,tint);
+            Quad(a+u-r,a+u+r,b+u+r,b+u-r,tint);
+            Quad(a-u-r,a+u-r,b+u-r,b-u-r,tint);
+            Quad(a-u+r,a+u+r,b+u+r,b-u+r,tint);
+        }
+
+        public void Beam(Vector3 a, Vector3 b, float radius,uint tint,int sides=8)
+        {
+            var f = (b-a).Normalized();
+            var r = (Math.Abs(f.Y)>.95f ? Vector3.Forward : Vector3.Up).Cross(f).Normalized()*radius;
+            var u = f.Cross(r);
+            Vector3 At(float t) => r*MathF.Cos(t)+u*MathF.Sin(t);
+            for (int i=0; i<sides; ++i)
+            {
+                var p = At(MathF.Tau*i/sides);
+                var q = At(MathF.Tau*(i+1)/sides);
+                Quad(a+p,a+q,b+q,b+p,tint);
+                Quad(a,a+p,a+q,a,tint);
+                Quad(b,b+p,b+q,b,tint);
+            }
+        }
+
+        public void Loft(float x,uint tint,params Section[] slices)
+        {
+            var ends = new Vector3[8];
+            var prior = new Vector3[8];
+            for (int i=0; i<slices.Length; ++i)
+            {
+                var s = slices[i];
+                float w = s.Width*.5f, h=s.Top-s.Base;
+                for (int j=0; j<4; ++j)
+                {
+                    float y = s.Base + h*(j switch { 0=>0, 1=>.15f, 2=>.72f, _=>1f });
+                    float dx = w*(j switch {0=>.85f, 3=>s.Taper, _=>1f});
+                    ends[j] = new(x-dx,y,s.Z);
+                    ends[7-j] = new(x+dx,y,s.Z);
+                }
+                if (i>0)
+                    for (int j=0; j<8; ++j)
+                        Quad(prior[j],prior[(j+1)%8],ends[(j+1)%8],ends[j],tint);
+                if (i==0 || i==slices.Length-1)
+                    for (int j=0; j<3; ++j) Quad(ends[j],ends[j+1],ends[6-j],ends[7-j],tint);
+                (prior,ends) = (ends,prior);
+            }
+        }
+
+        public ArrayMesh Mesh()
+        {
+            using var arrays = new Godot.Collections.Array();
+            arrays.Resize((int)Godot.Mesh.ArrayType.Max);
+            arrays[(int)Godot.Mesh.ArrayType.Vertex] = _xyz.ToArray();
+            arrays[(int)Godot.Mesh.ArrayType.Normal] = _normal.ToArray();
+            arrays[(int)Godot.Mesh.ArrayType.Color] = _color.ToArray();
+            arrays[(int)Godot.Mesh.ArrayType.TexUV] = _style.ToArray();
+            var mesh = new ArrayMesh();
+            mesh.AddSurfaceFromArrays(Godot.Mesh.PrimitiveType.Triangles,arrays);
+            return mesh;
+        }
+    }
+
+    private readonly record struct Section(float Z,float Width,float Base,float Top,float Taper=.78f);
+}

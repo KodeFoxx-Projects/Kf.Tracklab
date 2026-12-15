@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# On macOS, run bash tools/capture-intro.sh [intro|broadcast].
+set -euo pipefail
+cd "$(dirname "$0")/.."
+source tools/env.sh
+
+mode=${1:-intro}
+fps=30
+if [[ $# -gt 1 || ( $mode != intro && $mode != broadcast ) ]]; then
+    echo "Usage: bash tools/capture-intro.sh [intro|broadcast]" >&2
+    exit 64
+fi
+if [[ $mode == broadcast ]]; then
+    # Four seconds in chase view followed by twelve seconds in TV mode.
+    frames=480
+    movie=Builds/TrackLab-Broadcast.mp4
+    gif=docs/media/racing.gif
+else
+    # 9.25 seconds of intro plus 1.15 seconds of the revealed menu.
+    frames=312
+    movie=Builds/TrackLab-Intro.mp4
+    gif=docs/media/design.gif
+fi
+
+mkdir -p .tools Builds docs/media
+stage=$(mktemp -d "$PWD/.tools/$mode.XXXXXX")
+trap 'rm -rf -- "$stage"' EXIT
+xcrun swiftc -parse-as-library -O -target "$(uname -m)-apple-macosx13.0" \
+    -module-cache-path "$PWD/.tools/swift-cache" tools/encode-intro.swift -o "$stage/encode"
+dotnet build Kf.TrackLab.csproj --disable-build-servers -p:UseSharedCompilation=false
+"$GODOT" --headless --path "$PWD" --import
+
+# Capture the game viewport and its audio mix directly. Leave two frames of
+# headroom for shutdown and trim both streams to the same timestamp below.
+"$GODOT" --path "$PWD" --windowed --resolution 1280x800 --disable-vsync \
+    --fixed-fps "$fps" --write-movie "$stage/frame.png" --quit-after "$((frames+2))" \
+    -- "--record-$mode"
+"$stage/encode" "$stage" "$mode" "$frames" "$fps"
+mv -f "$stage/movie.mp4" "$movie"
+mv -f "$stage/loop.gif" "$gif"
+echo "Saved $movie and $gif"

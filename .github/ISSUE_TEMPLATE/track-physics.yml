@@ -1,0 +1,43 @@
+name: Track or physics issue
+description: Report a circuit, kerb, pit lane, handling, AI or timing problem.
+labels: [bug]
+body:
+  - type: input
+    id: environment
+    attributes:
+      label: TrackLab build and operating system
+      description: Include the release or commit and your macOS or Windows version.
+    validations:
+      required: true
+  - type: input
+    id: location
+    attributes:
+      label: Circuit and location
+      description: Name the example or custom track and identify the corner, point or lap distance.
+    validations:
+      required: true
+  - type: input
+    id: setup
+    attributes:
+      label: Driving setup
+      description: For a driving issue, include the vehicle class, AI or manual control, session and approximate speed.
+      placeholder: GT, manual with gamepad, Push lap, 120 km/h
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we reproduce it?
+      description: List any edits, then the actions or driving inputs that trigger the problem.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happens there and what should happen?
+      description: Mention whether it happens every lap or only under certain conditions.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Track file, screenshot or video
+      description: For custom tracks, attach a copy of the circuit JSON if you can share it. Remove personal details first.

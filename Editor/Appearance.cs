@@ -1,0 +1,75 @@
+using System;
+using Godot;
+
+namespace TrackLab;
+public partial class Studio
+{
+    // Accent is used for controls and branding. Braking and timing colours stay fixed.
+    readonly record struct Palette(string Name,string Base,string Surface,string Well,string Hover,
+        string Divider,string Text,string Muted,string Primary,string OnPrimary,string Active,string Highlight);
+    static readonly Palette[] Palettes =
+    {
+        new("Grand Prix","14141e","1d1d29","101018","2d2d3f","383847","fafafd","abaabc","ed1826","ffffff","49242e","ff5961"),
+        new("Papaya","10151c","19212a","0b1017","253442","354350","f5f7fb","a2afbb","ff8900","151923","412f1c","ff9e38"),
+        new("Midnight","081437","101f4a","060f2d","192e62","294078","f7f9ff","a7b3d9","ffd134","111c42","44274a","ff5875"),
+        new("Heritage","fffefa","f0f0ec","e2e3e3","e2e3e6","c9ccd0","191b20","535b68","ed2534","ffffff","ffd4d6","bd1220")
+    };
+    Color Ink, Panel, Dark, Hover, Divider, Text, Dim, Accent, OnAccent, Active, High, Warning;
+    int paletteIndex;
+    string configPath = "";
+    void Preferences(string directory)
+    {
+        configPath = System.IO.Path.Combine(directory,"preferences.cfg");
+        var cfg = new ConfigFile();
+        cfg.Load(configPath);
+        ApplyPalette(Math.Clamp(cfg.GetValue("app","palette",0).AsInt32(),0,Palettes.Length-1));
+        muted=cfg.GetValue("app","muted",false).AsBool();
+        broadcast=Math.Clamp(cfg.GetValue("app","broadcast",2).AsInt32(),0,BroadcastNames.Length-1);
+        carClass=(CarClass)Math.Clamp(cfg.GetValue("app","class",0).AsInt32(),0,2);
+    }
+    void SavePreferences()
+    {
+        var config=new ConfigFile();
+        config.SetValue("app","palette",paletteIndex);
+        config.SetValue("app","muted",muted);
+        config.SetValue("app","broadcast",broadcast);
+        config.SetValue("app","class",(int)carClass);
+        if (config.Save(configPath)!=Error.Ok) Notify("Could not save preferences");
+    }
+    void ApplyPalette(int index)
+    {
+        paletteIndex=index;
+        var p=Palettes[index];
+        Ink=new(p.Base); Panel=new(p.Surface); Dark=new(p.Well); Hover=new(p.Hover);
+        Divider=new(p.Divider); Text=new(p.Text); Dim=new(p.Muted); Accent=new(p.Primary);
+        High=new(p.Highlight); OnAccent=new(p.OnPrimary); Active=new(p.Active);
+        Warning=new(index==3?"b1490b":"ffb36b");
+        QueueRedraw();
+    }
+    void ThemePicker()
+    {
+        var size=new Vector2(526,390);
+        Rect2 body=new((Size-size)/2,size);
+        Register(body);
+        FloatBox(body,14); Box(body,Panel,14);
+        float x=body.Position.X+26,y=body.Position.Y,r=body.End.X-26;
+        Label("App theme",x,y+40,23,Text,bold);
+        IconButton(new(r-29,y+21,36,36),"close",()=>Open(Dialog.None),"Close");
+        for (int i=0;i<Palettes.Length;i++)
+        {
+            int theme=i;
+            var p=Palettes[i];
+            var slot=new Rect2(x,y+76+i*72,r-x,62);
+            if (i==paletteIndex || Hot(slot)) Box(slot.Grow(2),i==paletteIndex?Accent:Dim,11);
+            Box(slot,new Color(p.Base),9);
+            Box(new Rect2(slot.Position.X+1,slot.Position.Y+12,4,38),new Color(p.Primary),2);
+            float cy=slot.GetCenter().Y;
+            Icon("mark",new(x+32,cy),new Color(p.Primary),26);
+            Label(p.Name,x+59,cy,17,new Color(p.Text),bold);
+            var swatches=new[]{p.Hover,p.Highlight,p.Primary,p.Text};
+            for(int j=0;j<4;j++) Dot(new(r-152+j*27,cy),10,new Color(swatches[j]));
+            if (i==paletteIndex) Icon("check",new(r-26,cy),new Color(p.Primary),22);
+            Register(slot,()=>{ApplyPalette(theme); SavePreferences(); Open(Dialog.None);});
+        }
+    }
+}

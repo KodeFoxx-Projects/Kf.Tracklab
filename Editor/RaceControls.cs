@@ -1,0 +1,91 @@
+using Godot;
+using System;
+
+namespace TrackLab;
+public partial class Studio
+{
+    void RaceHud()
+    {
+        float w=Size.X,h=Size.Y,cx=w/2;
+        if(!hudHidden)
+        {
+            Tower(24,22);
+            Locator();
+            Dash(cx,h-77);
+            Instruments(w,h-119);
+            if(!race.LapValid && race.Lap>=2 && !race.PitRequested)
+            {
+                Glass(cx-109,85,218,32);
+                Label("Lap invalid  ·  Track limits",cx,101,14,CoastColor,bold,.5f);
+            }
+        }
+        // Controls fade with inactivity. Relying on opacity instead of moving the
+        // controls keeps the hit targets steady when a spectator moves the mouse.
+        if(!racePaused && controlsTime>0) RaceControls();
+        if (racePaused)
+        {
+            targets.Clear();
+            Box(new Rect2(Vector2.Zero,Size),new Color("080b11b5"));
+            var b=new Rect2(Size/2-new Vector2(247,188),new(494,376));
+            FloatBox(b,16); Box(b,Panel,16);
+            Center("Hotlap paused",new Rect2(b.Position,new(494,71)),23,Text,bold);
+            Label("Arrows or WASD to drive     ·     Down or Space to brake",cx,b.Position.Y+80,14,Dim,medium,.5f);
+            Label("Tab   Driver       C   Camera       V   Filter       H   HUD",cx,b.Position.Y+106,14,Dim,medium,.5f);
+            Label("P   Box this lap       F   Speed       B   Line       M   Sound",cx,b.Position.Y+132,14,Dim,medium,.5f);
+            Button(new Rect2(cx-210,b.Position.Y+166,420,50),"Resume",()=>PauseRace(false),"play",true);
+            Button(new Rect2(cx-210,b.Position.Y+230,420,48),"Return to pit box",()=>{RecoverCar();PauseRace(false);});
+            Button(new Rect2(cx-210,b.Position.Y+292,420,48),"Exit to editor",EndSession);
+        }
+        var hovered=Hit(pointer);
+        if (!racePaused && hovered is { Hint.Length: >0 } tip && still>=.48 && controlsTime>.38f)
+        {
+            float width=Measure(tip.Hint,13)+24;
+            var bounds=new Rect2(Math.Clamp(pointer.X-width*.5f,6,w-width-6),
+                pointer.Y<80?69:h-208,width,29);
+            Glass(bounds.Position.X,bounds.Position.Y,width,29,.92f,.84f,4);
+            Center(tip.Hint,bounds,13,White);
+        }
+        MouseDefaultCursorShape=hovered?.Click!=null?CursorShape.PointingHand:CursorShape.Arrow;
+    }
+
+    void RaceControls()
+    {
+        float w=Size.X,h=Size.Y;
+        float alpha=Mathf.SmoothStep(0,.42f,controlsTime);
+        Color Fade(Color color,float amount=1)=>new(color,alpha*amount);
+        // Flat quads avoid generating a new StyleBox for every fade step.
+        void ControlPlate(Rect2 area,string title,Action? action,string hint,string icon="",bool active=false)
+        {
+            bool over=Hot(area) && action!=null;
+            var center=area.GetCenter();
+            var a=area.Position; var b=area.End;
+            var fill=Fade(Shade,over?.9f:.62f);
+            DrawColoredPolygon(new Vector2[]{new(a.X+4,a.Y),new(b.X,a.Y),new(b.X,b.Y-4),new(b.X-4,b.Y),
+                new(a.X,b.Y),new(a.X,a.Y+4)},fill);
+            if(active || over) Line(a.X+2,b.Y-1,b.X-3,b.Y-1,Fade(Accent),2);
+            if (icon!="") Icon(icon,title==""?center:new(a.X+19,center.Y),Fade(White),18);
+            if(title!="") Label(title,center.X+(icon==""?0:11),center.Y,13,Fade(White),bold,.5f);
+            Register(area,action,hint);
+        }
+        const float y=22;
+        float x=w/2-214;
+        for(int i=0;i<4;i++)
+        {
+            int n=i;
+            int width=i switch {0=>70,1=>97,2=>72,_=>49};
+            ControlPlate(new(x,y,width,35),CameraNames[i],()=>CameraMode((Chase)n),
+                i==3?"Trackside director  ·  C":"Switch camera  ·  C",active:(int)angle==i);
+            x+=width+3;
+        }
+        ControlPlate(new(x+7,y,119,35),BroadcastNames[broadcast],NextBroadcast,"Cycle camera filters  ·  V","palette");
+        ControlPlate(new(w-191,y,37,35),"",ToggleHud,"Toggle timing and dash  ·  H","eye",hudHidden);
+        ControlPlate(new(w-148,y,37,35),"",SoundToggle,"Toggle sound  ·  M",muted?"mute":"sound");
+        ControlPlate(new(w-105,y,37,35),"",()=>PauseRace(true),"Pause  ·  Esc","pause");
+        ControlPlate(new(w-62,y,38,35),"",EndSession,"Exit hotlap","close");
+        float top=h-163;
+        ControlPlate(new(24,top,116,34),race.AutoDrive?"Take over":"AI drive",SwitchDriver,"Switch driver  ·  Tab");
+        if(race.AutoDrive) ControlPlate(new(146,top,96,34),multiplier+"×",FastForward,"Simulation speed  ·  F","next");
+        ControlPlate(new(w-232,top,104,34),race.PitRequested?"Pit call":"Box this lap",race.PitRequested?null:Box,"Pit service  ·  P",active:race.PitRequested);
+        ControlPlate(new(w-122,top,98,34),CurrentGuide?"Hide line":"Show line",ToggleGuide,"Racing line  ·  B");
+    }
+}

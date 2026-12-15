@@ -1,0 +1,11 @@
+.godot/
+.tools/
+Builds/*
+!Builds/.gdignore
+**/bin/
+**/obj/
+.vs/
+.idea/
+.DS_Store
+*.user
+*.log

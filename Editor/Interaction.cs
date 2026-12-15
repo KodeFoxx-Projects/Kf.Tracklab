@@ -1,0 +1,315 @@
+using Godot;
+using System;
+using System.Collections.Generic;
+using V = System.Numerics.Vector2;
+
+namespace TrackLab;
+public partial class Studio
+{
+    readonly record struct Target(Rect2 Area, Action? Click, string Hint);
+    readonly List<Target> targets = new();
+    Target? Hit(Vector2 p)
+    {
+        for (int i = targets.Count-1; i >= 0; i--)
+            if (targets[i].Area.HasPoint(p)) return targets[i];
+        return null;
+    }
+    int Handle(Vector2 p)
+    {
+        if (hidePoints) return -1;
+        float best = 18*18;
+        int found = -1;
+        for (int i=0; i<apex.Length; i++)
+        {
+            float d = p.DistanceSquaredTo(Project(apex[i]));
+            if (d < best) { found = i; best = d; }
+        }
+        return found;
+    }
+    int PickRoad(Vector2 pos, float range = 15)
+    {
+        float limit = Math.Max(range,zoom * (track.Width / 2 + 3));
+        float best = limit*limit/(zoom*zoom);
+        V p = Ground(pos);
+        int found = -1;
+        for (int i=0; i<layout.Road.Length-1; i++)
+        {
+            float d = V.DistanceSquared(layout.Road[i].Position,p);
+            if (d < best) { best = d; found = i; }
+        }
+        return found;
+    }
+    public override void _GuiInput(InputEvent e)
+    {
+        if (e is InputEventMouseMotion m)
+        {
+            if (view==View.Race && pointer.DistanceSquaredTo(m.Position)>.1f) controlsTime=3.6f;
+            pointer = m.Position;
+            still = 0;
+            if (drag != Drag.None) UpdateDrag(m.ShiftPressed);
+            lastPointer = pointer;
+            QueueRedraw();
+            return;
+        }
+        if ((home || view==View.Race) && e is not InputEventMouseButton) return;
+        if (e is InputEventMagnifyGesture pinch && drag==Drag.None && dialog == Dialog.None &&
+            Canvas.HasPoint(pinch.Position) && Hit(pinch.Position)==null)
+            ZoomAt(pinch.Factor, pinch.Position);
+        if (e is InputEventPanGesture swipe && drag==Drag.None && dialog == Dialog.None &&
+            Canvas.HasPoint(swipe.Position) && Hit(swipe.Position)==null)
+            Pan(-swipe.Delta * 18);
+        if (e is not InputEventMouseButton click) return;
+        pointer = lastPointer = click.Position;
+        still = 0;
+        QueueRedraw();
+        if (!click.Pressed)
+        {
+            if (click.ButtonIndex is MouseButton.Left or MouseButton.Right or MouseButton.Middle) FinishDrag();
+            return;
+        }
+        if (drag != Drag.None) return;
+        if (view==View.Race && !racePaused && controlsTime<=0)
+        {
+            controlsTime=3.6f;
+            return;
+        }
+        if (Hit(pointer) is { } target)
+        {
+            if (click.ButtonIndex == MouseButton.Left) target.Click?.Invoke();
+            return;
+        }
+        if (home || view==View.Race || dialog != Dialog.None || !Canvas.HasPoint(pointer) || view == View.Lap) return;
+        switch (click.ButtonIndex)
+        {
+            case MouseButton.WheelUp:
+            case MouseButton.WheelDown:
+                float sign = click.ButtonIndex == MouseButton.WheelUp ? 1 : -1;
+                ZoomAt(MathF.Pow(1.16f,sign*(click.Factor > 0 ? click.Factor : 1)), pointer);
+                return;
+            case MouseButton.Middle: case MouseButton.Right: drag = Drag.Pan; return;
+            case MouseButton.Left: break;
+            default: return;
+        }
+        if (Input.IsKeyPressed(Key.Space) || (Plan && mode == Mode.Pan)) { drag = Drag.Pan; return; }
+        if (view == View.Orbit) { drag = Drag.Orbit; return; }
+        int handle = Handle(pointer), sample = PickRoad(pointer);
+        int segment = sample >= 0 ? layout.Road[sample].Segment : -1;
+        if (mode == Mode.Pit)
+        {
+            if (segment < 0 || !track.Closed) { Notify("Select a straight on a closed circuit"); return; }
+            Change(() => { track.PitSegment = segment; track.PitEnabled = true; });
+            SetMode(Mode.Edit);
+            if (layout.Pit.Length == 0) Notify("Lengthen the straight for the pit lane");
+            return;
+        }
+        if (mode == Mode.Kerbs)
+        {
+            if (sample < 0 && handle < 0) { Notify("Click a road edge near a corner"); return; }
+            int next = (segment + 1) % apex.Length;
+            V p = Ground(pointer);
+            selected = handle >= 0 ? handle :
+                V.DistanceSquared(p,apex[segment]) <= V.DistanceSquared(p,apex[next]) ? segment : next;
+            if (click.ShiftPressed) SetKerb(selected, KerbMode.Auto);
+            else if (sample >= 0)
+            {
+                Sample s = layout.Road[sample];
+                V offset = p - s.Position;
+                var side = V.Dot(new V(-s.Tangent.Y,s.Tangent.X),offset) > 0 ? KerbMode.Right : KerbMode.Left;
+                SetKerb(selected, track.Points[selected].Kerb == side ? KerbMode.None : side);
+            }
+            return;
+        }
+        if (mode == Mode.Draw && !track.Closed && handle == 0 && track.Points.Count >= 3)
+        {
+            CloseLoop(); return;
+        }
+        if (handle >= 0)
+        {
+            selected = handle;
+            BeginDrag(Drag.Knot);
+            pivot = track.Points[selected].Position;
+            return;
+        }
+        if (mode == Mode.Draw && !track.Closed)
+            AddPoint(track.Points.Count, Snap(Ground(pointer), click.ShiftPressed));
+        else if (sample >= 0 && (click.DoubleClick || mode == Mode.Draw))
+        {
+            hidePoints = false;
+            if (AddPoint(segment+1,Snap(layout.Road[sample].Position, click.ShiftPressed),layout.Road[sample].Height))
+            {
+                BeginDrag(Drag.Knot);
+                pivot = track.Points[selected].Position;
+            }
+        }
+        else if (sample >= 0)
+        {
+            int next = (segment + 1) % apex.Length;
+            var p = Ground(pointer);
+            selected = V.DistanceSquared(p,apex[segment]) < V.DistanceSquared(p,apex[next]) ? segment : next;
+            hidePoints = false;
+        }
+        else if (mode == Mode.Draw) Notify("Click on the road to insert a corner");
+        else selected = -1;
+    }
+    void Pan(Vector2 d)
+    {
+        if (Plan) centre -= Data(d)/zoom;
+        else if (view == View.Orbit) orbitCentre -= OrbitDelta(d);
+        UpdateCamera();
+        QueueRedraw();
+    }
+    void BeginDrag(Drag kind)
+    {
+        drag = kind;
+        grab = pointer;
+        draggingChanged = false;
+        beforeDrag = track.Copy();
+        if (kind is Drag.Elevation or Drag.Graph) StartHeightDrag();
+        else if (kind is Drag.Width or Drag.Radius or Drag.Seek) UpdateDrag(false);
+    }
+    Rect2 slider;
+    void UpdateDrag(bool shift)
+    {
+        float fraction = Math.Clamp((pointer.X-slider.Position.X)/Math.Max(slider.Size.X,1),0,1);
+        Vector2 delta = pointer-lastPointer;
+        switch (drag)
+        {
+            case Drag.Turntable:
+                showroomYaw+=delta.X*.011f; showroomPitch=Math.Clamp(showroomPitch+delta.Y*.009f,.06f,1.53f);
+                AimShowroom(); return;
+            case Drag.PaintHue: case Drag.PaintTone: UpdatePaint(); return;
+            case Drag.Pan: Pan(delta); return;
+            case Drag.Orbit:
+                yaw -= delta.X * .007f;
+                pitch = Math.Clamp(pitch+delta.Y*.006f, .22f, 1.53f);
+                UpdateCamera();
+                return;
+            case Drag.Knot:
+                if ((pointer-grab).LengthSquared() < 4 && !draggingChanged) return;
+                V q = Snap(pivot + Data(pointer-grab)/zoom,shift);
+                for (int i=0; i<track.Points.Count; i++)
+                    if (i != selected && V.DistanceSquared(track.Points[i].Position,q) < 36) return;
+                if (q == track.Points[selected].Position) return;
+                track.Points[selected] = track.Points[selected] with { X=q.X, Y=q.Y };
+                break;
+            case Drag.Elevation:
+                MoveHeight(delta.X,shift); return;
+            case Drag.Graph:
+                MoveHeight(-delta.Y,shift); return;
+            case Drag.Width:
+                float width = 12 + MathF.Round(fraction*20)*.5f;
+                if (width == track.Width) return;
+                track.Width = width;
+                break;
+            case Drag.Radius:
+                float radius = 12 + MathF.Round(288*fraction);
+                if (radius == track.Points[selected].Radius) return;
+                track.Points[selected] = track.Points[selected] with { Radius = radius };
+                break;
+            case Drag.Seek: lapDistance = fraction * layout.Length; UpdateCamera(); return;
+            default: return;
+        }
+        draggingChanged = true;
+        Rebuild(true);
+    }
+    void FinishDrag(bool cancel = false)
+    {
+        if(drag is Drag.PaintHue or Drag.PaintTone) SaveGarage();
+        bool heightEdit=drag is Drag.Elevation or Drag.Graph;
+        drag = Drag.None;
+        if (draggingChanged && beforeDrag != null)
+        {
+            if (cancel || (heightEdit && Selected && track.Points[selected]==beforeDrag.Points[selected]))
+            {
+                track = beforeDrag;
+                Rebuild();
+            }
+            else
+            {
+                history.Push(beforeDrag);
+                Commit();
+            }
+        }
+        beforeDrag = null;
+        draggingChanged = false;
+    }
+
+    public override void _Input(InputEvent e)
+    {
+        if (e is not InputEventKey k || !k.Pressed || k.Echo) return;
+        if (home && dialog==Dialog.None)
+        {
+            if (opening<Sting) Skip();
+            else if (k.Keycode is Key.Enter or Key.Escape or Key.Space) EnterStudio();
+            else if (k.Keycode is Key.F5) { EnterStudio(); PrepareRace(); }
+            else if (k.Keycode==Key.T) Open(Dialog.Themes);
+            GetViewport().SetInputAsHandled(); return;
+        }
+        if (view==View.Race && dialog==Dialog.None)
+        {
+            RaceInput(k);
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+        if (k.Keycode == Key.Escape)
+        {
+            if (dialog==Dialog.Setup && mixing) { FinishDrag(); mixing=false; QueueRedraw(); }
+            else if (dialog != Dialog.None) Open(Dialog.None);
+            else if (drag != Drag.None) FinishDrag(true);
+            else if (view == View.Lap) SetView(beforeLap);
+            else if (view == View.Orbit) SetView(View.Plan);
+            else { selected = -1; SetMode(Mode.Edit); }
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+        if (dialog != Dialog.None || drag != Drag.None) return;
+        if (k.CtrlPressed || k.MetaPressed)
+        {
+            switch (k.Keycode)
+            {
+                case Key.Z: Undo(k.ShiftPressed); break;
+                case Key.Y: Undo(true); break;
+                case Key.S: Open(Dialog.Save); break;
+                case Key.O: Open(Dialog.Library); break;
+                case Key.N: Switch(new Circuit()); break;
+                default: return;
+            }
+        }
+        else if (view == View.Lap)
+        {
+            if (k.Keycode == Key.Space) paused = !paused;
+            else return;
+        }
+        else if (k.Keycode == Key.T) Open(Dialog.Themes);
+        else if (k.Keycode == Key.B) ToggleGuide();
+        else if (k.Keycode == Key.F5) PrepareRace();
+        else if (k.Keycode == Key.Tab) SetView(Plan ? View.Orbit : View.Plan);
+        else if (k.Keycode == Key.F) Fit();
+        else if (k.Keycode == Key.L) SetView(View.Lap);
+        else if (Plan)
+        {
+            switch (k.Keycode)
+            {
+                case Key.Delete: case Key.Backspace: Delete(selected); break;
+                case Key.Enter: case Key.KpEnter: if (!track.Closed) CloseLoop(); break;
+                case Key.V: SetMode(Mode.Edit); break;
+                case Key.D: SetMode(Mode.Draw); break;
+                case Key.H: SetMode(Mode.Pan); break;
+                case Key.K: SetMode(Mode.Kerbs); break;
+                case Key.P: SetMode(Mode.Pit); break;
+                case Key.E: ToggleElevation(); break;
+                case Key.Up when profile && Selected: NudgeHeight(1,k.ShiftPressed); break;
+                case Key.Down when profile && Selected: NudgeHeight(-1,k.ShiftPressed); break;
+                case Key.Left when profile && track.Points.Count>0:
+                    selected=selected<=0?track.Points.Count-1:selected-1; break;
+                case Key.Right when profile && track.Points.Count>0:
+                    selected=(selected+1)%track.Points.Count; break;
+                case Key.G: grid = !grid; break;
+                case Key.I: hidePoints = !hidePoints; break;
+                default: return;
+            }
+        }
+        QueueRedraw();
+        GetViewport().SetInputAsHandled();
+    }
+}

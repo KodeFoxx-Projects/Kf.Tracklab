@@ -1,0 +1,23 @@
+Trackside and surface recordings
+
+These Freesound contributors released their recordings under CC0 1.0.
+https://creativecommons.org/publicdomain/zero/1.0/
+
+crowd.mp3
+RoaringCrowd.wav by benfree
+https://freesound.org/people/benfree/sounds/130568/
+
+gravel.mp3
+bicycle tires on dirt road or gravel by Garuda1982
+https://freesound.org/people/Garuda1982/sounds/524115/
+
+grass.mp3
+Rustling grass by Wigglesworth
+https://freesound.org/people/Wigglesworth/sounds/767220/
+
+kerb.mp3
+TRANSPORTATION CAR PASS BY 01.wav by sengjinn
+https://freesound.org/people/sengjinn/sounds/176215/
+
+The files are the publicly shared high-quality MP3 versions from Freesound.
+TrackLab varies the volume, playback position and pitch in game.

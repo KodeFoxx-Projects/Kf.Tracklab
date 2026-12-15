@@ -1,0 +1,33 @@
+# Preparing a TrackLab beta
+
+Use one branch per release series, such as `release/0.1`. Build IDs use Brussels time in the form `0.X-YYYYMMDD.HHMMSS`. Rebuilding from a stamped checkout keeps the ID. Both platform archives contain a matching manifest.
+
+1. Create the release branch from the reviewed development commit. Keep previous release branches intact. Update the series in [version.mjs](../tools/version.mjs) when the release number changes.
+2. Run `node tools/version.mjs stamp` once for a new build. Commit the generated [BuildInfo.cs](../Editor/BuildInfo.cs), [project.godot](../project.godot) and [export presets](../export_presets.cfg) together. Verify with `node tools/version.mjs check`. Record the ID and user-facing changes in [the changelog](../CHANGELOG.md).
+3. Run the [test suites and isolated game checks](../README.md#check-a-change). Verify the intro credit, pit launch, manual takeover, AI handover, sector timer and reloading the saved circuit.
+4. Review the [intro shot list](../Editor/OpeningShots.cs). If the editor, car models, paint, HUD or cameras changed, refresh the corresponding README media. On a Mac, run the commands below from the repository root.
+5. Export on macOS with `bash tools/export.sh`. Extract each versioned ZIP into an empty directory, launch on the corresponding platform and compare the build ID with the manifest. Record any missing platform coverage as an open issue.
+6. Review the staged files, excluding the SDK, local profiles, logs and export directory. Push the release branch and link checks to the relevant issues. For the initial 0.1 release, fast-forward `main` to the same tested commit and verify both branch heads. For later changes, open a pull request for review. Keep signed distribution and publication separate from branch review.
+
+## Updating the gallery
+
+```bash
+bash tools/preview.sh --resolution 1440x900 --audio-driver Dummy -- --gallery
+bash tools/capture-intro.sh intro
+bash tools/capture-intro.sh broadcast
+node tools/release-media.mjs refresh
+node tools/release-media.mjs check
+```
+
+The gallery uses a throwaway profile. The two recordings regenerate the GIFs from gameplay. Check the clips for dropped frames, readable timing and audible engine sound without music on track. The nine-car overview is a separate contact sheet, so replace `docs/media/lineup.png` whenever the model lineup changes. Keep each GIF below 6 MiB. Check the README in the release branch before review.
+
+## Archives
+
+The versioned files in `Builds/` have names like `TrackLab-0.1-20261215.183840-macOS.zip` and `TrackLab-0.1-20261215.183840-Windows.zip`. For checksums run the following command after export.
+
+```bash
+id=$(node tools/version.mjs check)
+(cd Builds && shasum -a 256 "TrackLab-$id-macOS.zip" "TrackLab-$id-Windows.zip" > "TrackLab-$id-SHA256SUMS.txt")
+```
+
+Retain the licences and build manifests inside the archives. Do not describe the beta as notarized or publisher-signed.

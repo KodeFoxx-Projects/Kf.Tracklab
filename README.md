@@ -1,0 +1,253 @@
+# TrackLab
+
+**Build the corner you wish existed. Then try to take it flat out.**
+
+TrackLab is a circuit designer you can drive. Sketch a track from above, lift a bend over a crest, and head straight out of the pits. Watch the AI find its braking point. When you think you can brake later, press an arrow key and take the wheel.
+
+[Beta 0.1](CHANGELOG.md) · macOS and Windows · [First drive](#first-drive) · [Build from source](#run-from-source) · [Report a problem](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/new/choose)
+
+![Two original Formula cars on the Ardenne Park grid in TrackLab](docs/media/grid.png)
+
+## From the drawing board to a flying lap
+
+Start with a blank map or reshape one of **six circuits**, including Spa-Francorchamps, Circuit Zolder and Eifel GP. Drag a bend tighter and the kerbs, run-off and suggested racing line move with it. Pick the pit straight, place your own kerbs and check the result in 3D.
+
+| Shape a corner | See it at speed |
+| --- | --- |
+| ![A bend opens up as the radius grows in the editor](docs/media/design.gif) | ![A GT accelerates through the climb at Spa in the TV camera](docs/media/racing.gif) |
+| Move a point and see the new radius on the map. | Watch the AI or take control with the arrow keys. |
+
+### What would you change at Spa?
+
+Try the climb in a GT. Then open the elevation profile with **E**, raise the fifth point, save a copy and press **F5** to drive it again. Watch the throttle bar as the car comes over the crest. How much time did that hill cost you?
+
+![The Spa circuit and its editable elevation profile, with point five selected](docs/media/elevation.png)
+
+## Your garage
+
+Carry speed through a sweeping bend in a Formula car. Try the same line in a GT, then find out how early a racing truck needs to brake.
+
+Choose from **nine original vehicles**. Give each one a signature look with six livery designs and three paint colours you can mix yourself. The garage remembers your designs.
+
+![The nine cars and trucks rendered in the game engine](docs/media/lineup.png)
+
+<details>
+<summary>Inside the garage</summary>
+
+![Hotlap setup with the run plan, model, livery, and paint controls](docs/media/garage.png)
+
+</details>
+
+## Watch your circuit on race day
+
+Send the AI out for a long run or a low-fuel qualifying lap. Follow the tyre temperatures and sector times from the chase camera, look down on a chicane from above, or watch the whole circuit. Press **Tab** to swap drivers mid-lap.
+
+For a Sunday afternoon in the ’90s, switch to **TV**, hide the instruments with **H** and let the director cut between trackside cameras. Press **V** to cycle between three decades of broadcast styles and a clean picture.
+
+![A Formula car in a push lap at Ardenne Park with the translucent timing tower and gear display](docs/media/hotlap.png)
+
+Beta 0.1 runs offline on macOS and Windows. Each hotlap session features a single car. The two-car grid above is from the in-engine intro.
+
+## First drive
+
+Have a beta ZIP? Match the build ID in its filename to the one on the start screen. If you have the [source](https://github.com/KodeFoxx-Projects/Kf.Tracklab/tree/release/0.1), use the [build guides](#run-from-source) below.
+
+- **macOS** — Extract the archive ending in `-macOS.zip` and open `TrackLab.app`. The universal build supports Apple Silicon and Intel. It is ad hoc signed and has no Apple notarization.
+- **Windows x64** — Extract the entire archive ending in `-Windows.zip` and run `TrackLab\TrackLab.exe`. Keep the `.pck` and `data_…` folder beside it. The executable is unsigned.
+
+Both builds include the .NET runtime. The operating system may ask you to confirm the publisher. Use a build from a source you trust.
+
+Click or press a key to skip the 9.25-second intro. Choose **Hotlap** or press **F5**. Pick a vehicle and a run plan. For a first look, leave **AI driver** and **Racing line and sectors** on, then choose **Start hotlap**.
+
+The car starts in its pit box. The AI waits two seconds before leaving. Press **F** to accelerate the simulation through the out lap and warm-up. Lap 2 is the first flying lap. Cross the finish line at the end of that lap to see a valid time and three sector splits. Press a driving key at any point to take over.
+
+<details>
+<summary><strong>Driving controls, run plans and pit stops</strong></summary>
+
+| While driving | Action |
+| --- | --- |
+| ↑ or W · ←/→ or A/D | Accelerate and steer |
+| ↓, S or Space | Brake. Hold at rest for about 0.6 seconds to reverse |
+| Tab | Switch between manual and AI, returning to normal speed |
+| C | Cycle chase, overhead, whole circuit and trackside TV cameras |
+| V | Switch between the clean image and 80s, 90s or 2000s TV filters |
+| H | Hide or restore the timing, map and instruments |
+| B · M | Toggle the guide or mute sound |
+| F | Cycle 1×, 2×, 4× and 8× with the AI driving |
+| P | Request a pit stop |
+| R | Reset to the box and start a fresh stint |
+| Esc | Pause, resume or choose **Exit to editor** |
+
+For gamepad control, select manual driving or press **Tab** first. Steer with the left stick, accelerate with the right trigger and brake with the left trigger.
+
+To spectate, leave the AI on and choose **TV**. Move the pointer to bring the floating controls back. The camera and filter are independent, so you can also drive from the chase view with any of the four looks. The game starts with the 90s filter and remembers changes. The filter leaves timing and instruments sharp.
+
+**Long run** starts with a full tank and a conservative AI pace. **Push lap** uses a medium load. **Qualifying** uses less fuel and a faster target. The AI requests service below 9% fuel or above 80% tyre wear. In manual mode, follow the pit entry and stop near the centre of your box. Service takes four seconds, replenishes fuel and tyres, and restarts the out lap. Session records and driver knowledge survive a stop.
+
+</details>
+
+<details>
+<summary><strong>Design and save your own livery</strong></summary>
+
+Choose Formula, GT or Truck, then pick one of three models and six livery patterns. Each class has its own six starting palettes. Change the primary, secondary and detail colours to make a livery your own. The model and paint choices are cosmetic. The vehicle class determines handling and performance.
+
+Drag the car to inspect it from all sides. Choose a paint channel, then pick a swatch or open **Mix** to select a hue, saturation and brightness. The garage remembers the last model and pattern you chose for each class. Each combination keeps its own colours between sessions. Resetting the paint restores the original palette for the current model and pattern only.
+
+</details>
+
+<details>
+<summary><strong>Build your first circuit and learn the editor shortcuts</strong></summary>
+
+Choose **Open designer** or press **Enter** on the start screen. Try the editable Ardenne Park, Porto Mare, Silver Basin, Eifel GP, Spa-Francorchamps or Circuit Zolder examples from **Circuit library**. Click the circuit name in the designer to reopen the library.
+
+1. Choose **New**. Place at least three points with the mouse. Leave a long straight and clear space to one side for the pits. Click the first point or press **Enter** to close the loop.
+2. Drag a corner and adjust its radius in the right panel. A smaller *fitted* value means the requested bend would consume too much of a neighbouring straight. Move points apart to give the bend room.
+3. Press **E** and drag a profile dot vertically, or use the selected point's **Elevation** slider. Check the steepest grade. The curve between points and the pit ramps update automatically.
+4. Try **K** and click a road edge to put a kerb on that side. Click it again to remove it. **Shift-click** restores automatic placement for that corner. The panel also offers both sides.
+5. Press **P** and click a straight to move the pits and grid. The **Pit side** control pins the current straight. Clear **Start straight** to let the editor look for space again.
+6. Press **B** for the suggested line and sectors, **L** for a camera preview or **F5** to drive. Save a named copy before switching projects.
+
+**If Hotlap won't start**, close the loop, resolve road or pit overlaps and leave at least 72 m of usable straight between bends. Shorten neighbouring radii or move the pit lane to another straight. Overlap checks use the plan view, so raising a crossing will not produce a working bridge.
+
+| In the designer | Action |
+| --- | --- |
+| V · D | Select and move points, or draw. Double-click road in Select to insert a point |
+| Backspace or Delete | Remove the selected point |
+| G · Shift | Toggle 10 m snapping or hold Shift while placing or moving a point |
+| I · Forest button | Show or hide handles, or toggle forest scenery and guardrails |
+| H, right-drag, middle-drag or Space-drag | Pan |
+| Scroll or pinch · F | Zoom or fit the circuit |
+| Tab | Switch between Design and 3D view. Drag in 3D to orbit |
+| Space · Esc in preview | Pause playback or return to the previous view |
+| T · Esc | Choose a theme or cancel a drag, dialog or tool |
+| Ctrl/Cmd + N, O, S | New, open, save |
+| Ctrl/Cmd + Z · Ctrl/Cmd + Shift + Z | Undo or redo. One drag is one edit |
+
+The editor allows 256 points with 6 m minimum spacing, a uniform width from 12 to 22 m, requested radii from 12 to 300 m, and heights from −50 to 150 m. With the profile open, use left and right to select a point, then up and down to move it in 0.5 m steps. Hold Shift for 0.1 m precision. Length is measured along the horizontal centreline. Heights are relative to the design's own reference level.
+
+</details>
+
+<details>
+<summary><strong>Find saved circuits, timing records and logs</strong></summary>
+
+The editor autosaves a single working copy. **Save** creates a separate named design or asks before replacing one. Opening a different circuit changes the working copy. Undo history covers up to 128 edits in memory.
+
+[Godot's user data directory](https://docs.godotengine.org/en/stable/tutorials/io/data_paths.html) is usually `~/Library/Application Support/Godot/app_userdata/Kf.TrackLab/` on macOS and `%APPDATA%\Godot\app_userdata\Kf.TrackLab\` on Windows.
+
+| File or directory | Contents |
+| --- | --- |
+| `session.json` | Autosaved working copy |
+| `circuits/*.json` | Named circuits. Keep hashed filenames intact when copying between machines |
+| `*.json.bak` | Previous circuit or session on overwrite. The loader tries this if the current file is unreadable |
+| `timing/*.json` | Best lap, best sectors and learned pace adjustments by car class and layout |
+| `garage.json` | Selected model and pattern per class plus custom colours for all 54 combinations |
+| `preferences.cfg` | Theme, vehicle class, camera filter and mute setting |
+| `tracklab.log` and `tracklab.log.1` | Current and previous event logs |
+
+Renaming a circuit keeps its records. Changing geometry, elevation, scenery, kerbs or pit configuration can create a separate timing file. AI and manual times share a record. Grass, gravel, exceeding track limits or a barrier impact can invalidate a flying lap.
+
+</details>
+
+## Run from source
+
+<details>
+<summary><strong>macOS · Build and run on Apple Silicon or Intel</strong></summary>
+
+Install [Godot 4.8 .NET](https://godotengine.org/download/archive/4.8-stable/), the [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0) and Git with SHA-256 support. The [SDK configuration](global.json) requests 11.0.101 and allows later 11.0 feature bands. The first run needs NuGet access.
+
+Put `dotnet` and `godot` on your PATH or set `GODOT` to the full path of the executable inside the app. The scripts also recognise a local toolchain under `.tools/`.
+
+```bash
+git clone --branch release/0.1 https://github.com/KodeFoxx-Projects/Kf.Tracklab.git
+cd Kf.Tracklab
+bash tools/preview.sh
+```
+
+The script compiles the game, imports assets and launches TrackLab. To edit the project in Godot, open [project.godot](project.godot).
+
+To make a ZIP, install the matching [Godot .NET export templates](https://godotengine.org/download/archive/4.8-stable/), Node.js and the Apple command line tools. Run `bash tools/export.sh macos` for the universal Mac build or `bash tools/export.sh` for both platforms. Find the app and versioned archives in `Builds/`.
+
+</details>
+
+<details>
+<summary><strong>Windows · Build and run on x64</strong></summary>
+
+Install [Godot 4.8 .NET](https://godotengine.org/download/archive/4.8-stable/), the [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0) and Git with SHA-256 support. The [SDK configuration](global.json) requests 11.0.101 and allows later 11.0 feature bands. The first run needs NuGet access.
+
+Open PowerShell with `dotnet` and `godot` on your PATH. If the editor has a versioned filename, set `$env:GODOT` to its full executable path.
+
+```powershell
+git clone --branch release/0.1 https://github.com/KodeFoxx-Projects/Kf.Tracklab.git
+cd Kf.Tracklab
+.\tools\preview.ps1
+```
+
+The script builds C#, imports assets and launches TrackLab. To package it, install the [Godot .NET export templates](https://godotengine.org/download/archive/4.8-stable/), open [project.godot](project.godot), and select **Project → Export → Windows Desktop**. Export into an empty folder. Keep the executable, pack, runtime directory and third-party notices together.
+
+</details>
+
+<details>
+<summary><strong>Run tests and prepare a release</strong></summary>
+
+### Check a change
+
+Run the three console test projects on either platform. If the SDK is installed only under `.tools/`, first run `source tools/env.sh` in Bash.
+
+```sh
+dotnet run -c Release --project Tests/GeometryTests.csproj
+dotnet run -c Release --project Tests/Storage/StorageTests.csproj
+dotnet run -c Release --project Tests/Racing/RacingTests.csproj
+```
+
+The racing suite exercises all three classes and all three plans on the six examples and a compact circuit. It checks out laps, warm-ups, flying laps, sector totals, service, manual recovery, grades, surfaces, barriers and learned pace. A useful manual check is to edit a hill, undo once, reopen a named save, drive through the pit exit and switch between AI and manual in a braking zone.
+
+```bash
+bash tools/preview.sh --headless -- --smoke
+bash tools/preview.sh -- --gallery
+```
+
+Smoke tests use a temporary profile. Gallery mode needs a display, runs additional checks and writes screenshots into `Builds/`.
+
+See the [release checklist](docs/Release.md) for branch naming, build stamps, media updates and package verification.
+
+</details>
+
+<details>
+<summary><strong>How the simulation works and where to tune it</strong></summary>
+
+- [Geometry](Core/Geometry.cs) fits circular arcs between straights, generates kerbs and pit merges, and smoothly interpolates elevation. [Examples](Core/Examples.cs) stores editable control points in metres.
+- [RaceLine](Core/RaceLine.cs) smooths a path within the road and estimates GT speeds from curvature, acceleration and braking. Green suggests carrying speed, amber easing off, red braking. Blue gates divide the lap into three sectors. These are guides, and the braking point changes with vehicle, tyres and gradient.
+- [Vehicle](Racing/Vehicle.cs) sets mass, power, gearing, grip, drag and downforce. The 120 Hz bicycle model shares tyre grip between turning and braking. Grade affects gravity and wheel load. Paint, kerbs and the pit lane reduce grip. Grass and gravel add resistance. [SurfaceMap](Racing/SurfaceMap.cs) handles the pit wall, outer tyre barriers and forest guardrails. Suspension, individual wheel dynamics, collision with every prop and damage are outside this model.
+- [Driver](Racing/Driver.cs) steers towards a point ahead and adjusts speed using slip and line error in roughly 24 m sections. **Track learned** measures repeat coverage. A high percentage does not guarantee a perfect lap. Abrupt corners and extreme slopes can still defeat the driver. Use **R** to recover. [HotLap](Racing/HotLap.cs) handles timing, fuel plans and service.
+- [TrackAudio](Editor/TrackAudio.cs) mixes the engine loops with generated exhaust pulses, overrun, wind, shift transients and tyre feedback. [Intro](tools/intro.mjs) and [ambience](tools/ambience.mjs) render the bundled music and venue audio. Node.js runs the audio generators, release stamp and packaging checks.
+- When upgrading the engine, keep the .NET SDK package in [Kf.TrackLab.csproj](Kf.TrackLab.csproj), the project feature version and the template version in [export.sh](tools/export.sh) aligned. Run the tests and both exports after a toolchain change.
+
+### Edit the opening film
+
+Edit the ordered [OpeningShots](Editor/OpeningShots.cs) list to change the cuts, camera, captions or cars. Use a circuit name from [Examples](Core/Examples.cs). Each section is a zero-based control point or `null` for the start line. Distances are in metres and times in seconds. Put the camera car first in every driving shot. Each car reads the garage colours for its class, model (0–2) and pattern (0–5) without changing the saved selection.
+
+Keep the blueprint first and the title last. Check the music cues and menu reveal at 8.25 seconds against the 9.25-second soundtrack. Run the gallery check above to review the four intro frames.
+
+On macOS, run `bash tools/capture-intro.sh` to capture a new 1280 × 800 preview at 30 fps. Godot renders the actual shots and audio into temporary files. The script encodes them as `Builds/TrackLab-Intro.mp4` including the opening seconds of the menu. The game always renders the intro live. Use `bash tools/capture-intro.sh broadcast` to capture a timed GT run at Spa. Each script also updates its corresponding README GIF.
+
+</details>
+
+## References and credits
+
+Created by Codex and Yves Schelpe · KodeFoxx
+
+TrackLab source is available under the [MIT licence](LICENSE). Third-party media, fonts and runtimes retain the licences listed below.
+
+The real-world examples use approximate shapes, heights and turn radii. The pit lanes, sectors and scenery are generated. These are editable interpretations for play, with no homologation or engineering validation.
+
+<details>
+<summary><strong>Circuit references, design research and asset licences</strong></summary>
+
+- The width controls draw on [FIA Appendix O, §7.3](https://www.fia.com/system/files/documents/appendix_o_2026_published_03112026_3.pdf#page=18). TrackLab applies one width throughout, including the grid.
+- Livery research included [Andy Werner on designing in 3D](https://prod.pdg-pcom-contenthub.pdcp.porsche.digital/stories/design/how-to-design-a-porsche-racecar-livery-with-andy-werner/) and [Andy Blackmore on fitting graphics around bodywork](https://www.fcpeuro.com/blog/qa-with-andy-blackmore-the-man-behind-fcp-euros-2019-livery). The fictional vehicles and patterns in TrackLab are original.
+- Circuit references include the [Spa-Francorchamps map](https://www.spa-francorchamps.be/assets/e70cff50-ae5d-4aaa-896b-54c8a953a357/all-plan-acces.pdf#page=3), [Nürburgring GP profile for Eifel GP](https://overcut.gg/tracks/nurburgring), [Zolder elevation profile](https://overcut.gg/tracks/zolder), [Lotus on Track's Zolder guide](https://www.lotus-on-track.com/circuit-guides/zolder/) and [Gridtime's Zolder layout](https://gridtime.aluxzenlabs.com/en/circuits/be/circuit-zolder).
+- For background on exit priority, trajectory planning and repeated-lap learning, see [Driver61](https://driver61.com/uni/different-corner-technique/), [Kapania, Subosits and Gerdes](https://arxiv.org/abs/1902.00606) and [Rosolia and Borrelli](https://arxiv.org/abs/1901.08184). TrackLab uses simpler rules for interactive editing and driving.
+- [vinish.dev](https://vinish.dev/free-sound-effects) supplied [engine, skid and shift sounds](Assets/Audio-LICENSE.txt) under CC BY 4.0. TrackLab loops, pitches and layers the clips. [Freesound recordings](Assets/SurfaceAudio-LICENSE.txt) and [Kenney trackside models](Assets/Trackside-LICENSE.txt) are CC0.
+- [Inter](Assets/Inter-LICENSE.txt) and [Barlow](Assets/Barlow-LICENSE.txt) use the SIL Open Font License. Retain the [Godot](Assets/Godot-LICENSE.txt), [Godot third-party](Assets/GodotThirdParty-LICENSE.txt), [.NET](Assets/DotNet-LICENSE.txt) and [.NET third-party](Assets/DotNetThirdParty-LICENSE.txt) notices in redistributed builds.
+
+</details>

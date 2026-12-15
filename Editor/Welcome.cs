@@ -1,0 +1,115 @@
+using Godot;
+using System;
+using V = System.Numerics.Vector2;
+
+namespace TrackLab;
+public partial class Studio
+{
+    const float Sting=9.25f;
+    bool home;
+    float opening, orbitTime;
+    readonly AudioStreamPlayer music=new();
+    RaceCar? displayCar;
+    V front, anchor;
+    void Welcome(bool intro=false)
+    {
+        if (home) return;
+        home=true;
+        opening=intro?0:Sting;
+        orbitTime=0;
+        route.Visible=false;
+        float showcase=layout.StartDistance-13;
+        foreach(var s in layout.Road) if(s.RightKerb || s.LeftKerb) { showcase=s.Distance+9; break; }
+        anchor=layout.Length>16?OnLap(showcase):V.Zero;
+        front=layout.Length>16?V.Normalize(OnLap(showcase+1)-anchor):V.UnitX;
+        if (!float.IsFinite(front.X)) front=V.UnitX;
+        displayCar=new RaceCar();
+        AddChild(displayCar);
+        displayCar.Setup(carClass,Variant);
+        ApplyPaint(displayCar);
+        if (intro) StartFilm(); else StageMenu();
+        QueueRedraw();
+    }
+    void Skip()
+    {
+        opening=Sting; orbitTime=1; StageMenu();
+        music.Stop(); QueueRedraw();
+    }
+    void EnterStudio()
+    {
+        if (!home) return;
+        home=false; music.Stop();
+        displayCar?.QueueFree(); displayCar=null;
+        route.Visible=showGuide && guide!=null;
+        view=View.Plan;
+        UpdateCamera();
+        QueueRedraw();
+    }
+    void StageMenu()
+    {
+        if (film!=null) FinishFilm();
+        displayCar!.Visible=true;
+        PlaceCar(displayCar,anchor,front,layout.Length>16?0:-.43f);
+        WelcomeCamera();
+    }
+    void WelcomeCamera()
+    {
+        float a=.69f+MathF.Sin(orbitTime*.23f)*.38f;
+        var normal=SurfaceMap.Right(front);
+        V spot=anchor+(front*MathF.Cos(a)+normal*MathF.Sin(a))*(carClass==CarClass.Truck?13f:10.7f);
+        Vector3 eye=World(spot,Math.Max(world.HeightAt(spot),displayCar!.Position.Y)+2.1f+.48f*MathF.Cos(orbitTime*.33f));
+        Vector3 aim=displayCar.Position+Vector3.Up*(carClass==CarClass.Truck?1.52f:.7f);
+        var right=(aim-eye).Normalized().Cross(Vector3.Up).Normalized();
+        camera.SetPerspective(39,.2f,4100);
+        camera.LookAtFromPosition(eye,aim-right*(carClass==CarClass.Truck?3.04f:2.35f));
+    }
+    void UpdateWelcome(float delta)
+    {
+        if (opening<Sting)
+        {
+            opening=Math.Min(Sting,opening+delta);
+            if (opening<Reveal) RunFilm(delta);
+            else
+            {
+                orbitTime=opening-Reveal;
+                if (film!=null) StageMenu();
+                else WelcomeCamera();
+            }
+        }
+        else { orbitTime+=delta; WelcomeCamera(); }
+        QueueRedraw();
+    }
+    void DrawWelcome()
+    {
+        if (opening<Reveal) { DrawOpening(); return; }
+        float reveal=Mathf.SmoothStep(Reveal,Sting-.14f,opening);
+        DrawSetTransform(new Vector2(-(1-reveal)*Size.X*.61f,0));
+        float x=72,y=Size.Y/2;
+        float edge=Math.Min(Size.X*.44f,585);
+        DrawPolygon(new Vector2[]{new(0,0),new(edge+330,0),new(edge+80,Size.Y),new(0,Size.Y)},
+            new Color[]{Ink,new(Ink,0),new(Ink,0),Ink});
+        DrawColoredPolygon(new Vector2[]{new(0,0),new(edge+60,0),new(edge-112,Size.Y),new(0,Size.Y)},new Color(Ink,.93f));
+        Box(new Rect2(0,0,Size.X,4),Accent);
+        Line(edge+60,4,edge-112,Size.Y,Accent,4);
+        Icon("mark",new(x+41,y-205),Accent,92);
+        Label("TRACKLAB",x+102,y-210,77,Text,display);
+        Label("CURRENT CIRCUIT",x+2,y-96,13,Dim,bold);
+        Label(track.Name,x,y-54,29,Text,bold,0,353);
+        Label(Number(layout.Length/1000,"0.000")+" km   /   "+layout.Corners+" turns",x+1,y-12,16,Dim);
+        Button(new(x,y+47,336,56),"Open designer",EnterStudio,"draw",true);
+        Button(new(x,y+117,336,52),"Hotlap",()=>{EnterStudio(); PrepareRace();},"flag");
+        Button(new(x,y+183,336,52),"Circuit library",()=>Open(Dialog.Library),"open");
+        Button(new(x-9,Size.Y-85,106,42),"Theme",()=>Open(Dialog.Themes),"palette",bare:true);
+        IconButton(new(x+111,Size.Y-84,40,40),muted?"mute":"sound",()=>{muted=!muted;SavePreferences();},"Sound");
+        IconButton(new(x+169,Size.Y-84,40,40),"help",()=>Open(Dialog.Help),"Controls and credits");
+        Label(BuildInfo.Version+"    /    "+BuildInfo.Id,x,Size.Y-23,12,Dim);
+        DrawSetTransform(Vector2.Zero);
+        if(opening<Sting)
+        {
+            Box(new Rect2(Vector2.Zero,Size),new Color(new Color("110f1c"),.93f*(1-reveal)));
+            Wipe(Reveal,.68f);
+            targets.Clear();
+            Register(new Rect2(Vector2.Zero,Size),Skip);
+        }
+    }
+}

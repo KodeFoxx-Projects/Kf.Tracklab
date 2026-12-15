@@ -1,0 +1,328 @@
+using System;
+using Godot;
+using V = System.Numerics.Vector2;
+
+namespace TrackLab;
+
+/// <summary>
+/// A coarse inverse-distance landscape is constrained by a finer projection of the two
+/// road profiles. The same triangulation grounds vegetation and supplies off-track heights.
+/// Heights are relative to the project datum before applying surface thickness.
+/// </summary>
+internal sealed class TerrainHeightField
+{
+    private const int BaseStride = 10;
+    private readonly MeshInstance3D _lawn = new() { Name = "Grass" };
+    private V _origin;
+    private float _step, _datum, _half;
+    private int _cols, _rows;
+    private bool _flat;
+    private Layout _layout = null!;
+    private float[] _base = [], _dist = [], _near = [], _sum = [], _weight = [];
+    private int[] _nearest = [], _indices = [];
+    private Vector3[] _points = [];
+    private Vector2[] _types = [];
+    private Color[] _colors = [];
+    private static readonly Color Green = new("658e61");
+
+    public void Attach(Node parent, Material material)
+    {
+        _lawn.MaterialOverride = material;
+        parent.AddChild(_lawn);
+    }
+
+    public void Build(Circuit c, Layout l, bool fast, ClearanceMap clearance)
+    {
+        _layout = l;
+        _half = c.Width*.5f;
+        V lo = default, hi = default;
+        float min = 0, max = 0;
+        if (l.Road.Length > 0)
+        {
+            lo = hi = l.Road[0].Position;
+            min = max = l.Road[0].Height;
+            foreach (var sample in l.Road)
+            {
+                lo = V.Min(lo,sample.Position);
+                hi = V.Max(hi,sample.Position);
+                min = Math.Min(min,sample.Height);
+                max = Math.Max(max,sample.Height);
+            }
+        }
+        else if (c.Points.Count > 0) min = max = c.Points[0].Elevation;
+
+        float datum = (min+max)*.5f;
+        if (_flat && min==max && datum==_datum) return;
+        _datum = datum;
+        _flat = min == max;
+        if (_flat)
+        {
+            Allocate(2,2);
+            for (int i=0;i<4;i++)
+            {
+                _points[i]=new Vector3((i%2*2-1)*32000,_datum-.5f,(i/2*2-1)*32000);
+                _colors[i]=Green;
+            }
+        }
+        else
+        {
+            V size = hi-lo;
+            float radius = Math.Max(size.X,size.Y);
+            _step = Math.Max(fast ? 10f : 5f, MathF.Ceiling(radius/(fast ? 192 : 400)));
+            // Quantise grid sizes to reuse buffers across adjacent pointer positions.
+            int pad = fast ? 16 : 38;
+            _origin = lo - new V(pad*_step);
+            int Count(float extent) => ((int)MathF.Ceiling(extent/_step) + pad*2 + 15)/16*16 + 1;
+            Allocate(Count(size.X),Count(size.Y));
+            ShapeLandscape(l.Road);
+            Array.Fill(_dist,float.MaxValue);
+            Array.Clear(_sum);
+            Array.Clear(_weight);
+            Project(l.Road,false,fast);
+            Project(l.Pit,true,fast);
+            Conform(pad);
+            CutPavement(l.Road,false,clearance);
+            CutPavement(l.Pit,true,clearance);
+        }
+        Upload();
+    }
+
+    private void Allocate(int columns, int rows)
+    {
+        if (_cols == columns && _rows == rows) return;
+        _cols = columns;
+        _rows = rows;
+        int n = columns*rows;
+        _points = new Vector3[n];
+        _types = new Vector2[n];
+        Array.Fill(_types,new Vector2(2,0));
+        _colors = new Color[n];
+        _dist = new float[n];
+        _near = new float[n];
+        _sum = new float[n];
+        _weight = new float[n];
+        _nearest = new int[n];
+        _base = new float[(columns/BaseStride+2)*(rows/BaseStride+2)];
+        _indices = new int[(columns-1)*(rows-1)*6];
+        int offset=0;
+        for (int y=0;y<rows-1;y++)
+        for (int x=0;x<columns-1;x++)
+        {
+            int k = y*columns+x;
+            _indices[offset++] = k;
+            _indices[offset++] = k+columns;
+            _indices[offset++] = k+1;
+            _indices[offset++] = k+1;
+            _indices[offset++] = k+columns;
+            _indices[offset++] = k+columns+1;
+        }
+    }
+
+    private void ShapeLandscape(Sample[] road)
+    {
+        int columns = _cols/BaseStride+2;
+        int stride = Math.Max(20,road.Length/220);
+        for (int i=0; i<_base.Length; ++i)
+        {
+            var p = _origin + new V(i%columns,i/columns)*(_step*BaseStride);
+            float weights = 0, total = 0;
+            for (int k=0; k<road.Length; k+=stride)
+            {
+                float w = 1000/(V.DistanceSquared(p,road[k].Position)+1200);
+                weights += w*w;
+                total += road[k].Height*w*w;
+            }
+            _base[i] = weights > 0 ? total/weights : _datum;
+        }
+    }
+
+    private void Project(Sample[] path, bool pit, bool fast)
+    {
+        if (path.Length < 2) return;
+        float radius = _half+62;
+        int r = (int)MathF.Ceiling(radius/_step);
+        int stride = fast ? 5 : 3;
+        V axis = path[0].Tangent;
+        for (int k=0;; k=Math.Min(k+stride,path.Length-1))
+        {
+            var s=path[k];
+            V rel=s.Position-_origin;
+            int column=(int)MathF.Round(rel.X/_step), row=(int)MathF.Round(rel.Y/_step);
+            V slope = pit ? axis*(s.Grade/Math.Max(.1f,V.Dot(axis,s.Tangent))) : s.Tangent*s.Grade;
+            int x0=Math.Max(0,column-r), x1=Math.Min(_cols-1,column+r);
+            int y0=Math.Max(0,row-r), y1=Math.Min(_rows-1,row+r);
+            for (int y=y0; y<=y1; ++y)
+            {
+                float dz=y*_step-rel.Y;
+                int id = y*_cols+x0;
+                for (int x=x0; x<=x1; ++x,++id)
+                {
+                    float dx=x*_step-rel.X;
+                    float dist=dx*dx+dz*dz;
+                    if (dist >= radius*radius) continue;
+                    float h = s.Height + dx*slope.X + dz*slope.Y;
+                    if (dist < _dist[id])
+                    {
+                        _dist[id]=dist;
+                        _near[id]=h;
+                        _nearest[id]=pit ? ~k : k;
+                    }
+                    float w=(radius*radius-dist)/(dist+120);
+                    _sum[id] += s.Height*w*w;
+                    _weight[id] += w*w;
+                }
+            }
+            if (k==path.Length-1) break;
+        }
+    }
+
+    // At sharp crests, linear interpolation of a coarse terrain triangle can cross
+    // the much denser road. Lower only those triangles that penetrate the driveable
+    // corridor, preserving the original hillside wherever there is already clearance.
+    private void CutPavement(Sample[] path,bool pit,ClearanceMap clearance)
+    {
+        if (path.Length < 2) return;
+        float spacing=Math.Min(_step*.55f,4);
+        V axis=path[0].Tangent;
+        for (int i=0; i<path.Length; ++i)
+        {
+            var sample=path[i];
+            var normal=new V(-sample.Tangent.Y,sample.Tangent.X);
+            float left=pit ? 5 : Math.Max(_half+4.5f,clearance.Gravel(i,-1).stop+2);
+            float right=pit ? 5 : Math.Max(_half+4.5f,clearance.Gravel(i,1).stop+2);
+            float grade=pit ? sample.Grade*V.Dot(normal,axis)/Math.Max(.1f,V.Dot(sample.Tangent,axis)) : 0;
+            int count=(int)MathF.Ceiling((left+right)/spacing);
+            for (int k=0;k<=count;++k)
+            {
+                float d=(left+right)*k/count-left;
+                V q=(sample.Position+normal*d-_origin)/_step;
+                int x=(int)q.X, y=(int)q.Y, a=y*_cols+x;
+                if (x<1 || y<1 || x>=_cols-2 || y>=_rows-2) continue;
+                float u=q.X-x, v=q.Y-y;
+                int b=a+1, c=a+_cols;
+                if (u+v>1)
+                {
+                    a+=_cols+1;
+                    (u,v)=(1-v,1-u);
+                }
+                float height=_points[a].Y*(1-u-v)+_points[b].Y*u+_points[c].Y*v;
+                float intrusion=height-(sample.Height+d*grade-.43f);
+                if (intrusion<=0) continue;
+                _points[a].Y-=intrusion;
+                _points[b].Y-=intrusion;
+                _points[c].Y-=intrusion;
+            }
+        }
+    }
+
+    private void Conform(int pad)
+    {
+        int columns = _cols/BaseStride+2;
+        for (int y=0; y<_rows; ++y)
+        for (int x=0; x<_cols; ++x)
+        {
+            int i=y*_cols+x;
+            int k=(y/BaseStride)*columns + x/BaseStride;
+            float u=(float)(x%BaseStride)/BaseStride, v=(float)(y%BaseStride)/BaseStride;
+            float high=Mathf.Lerp(_base[k],_base[k+1],u);
+            float low=Mathf.Lerp(_base[k+columns],_base[k+columns+1],u);
+            float h=Mathf.Lerp(high,low,v);
+            if (_weight[i]>0)
+            {
+                float d=MathF.Sqrt(_dist[i])-_half;
+                float blended=Mathf.Lerp(_sum[i]/_weight[i],h,Mathf.SmoothStep(30,60,d));
+                h=Mathf.Lerp(_near[i],blended,Mathf.SmoothStep(13,44,d));
+                // Keep terrain clear of the pavement and the near edge of gravel traps.
+                if (d < Math.Max(26,_step*1.5f)) h=Math.Min(h,_near[i]);
+            }
+            int border=Math.Min(Math.Min(x,_cols-1-x),Math.Min(y,_rows-1-y));
+            h=Mathf.Lerp(_datum,h,Mathf.SmoothStep(1,pad-4,border));
+            float px=_origin.X+x*_step, pz=_origin.Y+y*_step;
+            if (x==0) px-=32000;
+            if (x==_cols-1) px+=32000;
+            if (y==0) pz-=32000;
+            if (y==_rows-1) pz+=32000;
+            _points[i]=new Vector3(px,h-.5f,pz);
+            float dx=x==0 ? 0 : h-.5f-_points[i-1].Y;
+            float dz=y==0 ? 0 : h-.5f-_points[i-_cols].Y;
+            float shade=Math.Clamp(1+(.54f*dx+.39f*dz)/_step,.68f,1.26f);
+            _colors[i]=new Color(Green.R*shade, Green.G*shade, Green.B*shade);
+        }
+    }
+
+    private void Upload()
+    {
+        using var arrays = new Godot.Collections.Array();
+        arrays.Resize((int)Mesh.ArrayType.Max);
+        arrays[(int)Mesh.ArrayType.Vertex] = _points;
+        arrays[(int)Mesh.ArrayType.Color] = _colors;
+        arrays[(int)Mesh.ArrayType.TexUV] = _types;
+        arrays[(int)Mesh.ArrayType.Index] = _indices;
+        var mesh = new ArrayMesh();
+        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles,arrays);
+        var old = _lawn.Mesh;
+        _lawn.Mesh = mesh;
+        old?.Dispose();
+    }
+
+    public float Ground(V p, out V slope)
+    {
+        slope=default;
+        if (_flat || _cols<3) return _datum;
+        V q=(p-_origin)/_step;
+        if (q.X<1 || q.Y<1 || q.X>=_cols-2 || q.Y>=_rows-2) return _datum;
+        int x=(int)q.X, y=(int)q.Y, i=y*_cols+x;
+        float u=q.X-x, v=q.Y-y;
+        float a=_points[i].Y, b=_points[i+1].Y, c=_points[i+_cols].Y, d=_points[i+_cols+1].Y;
+        if (u+v<=1)
+        {
+            slope=new V(b-a,c-a)/_step;
+            return a+(b-a)*u+(c-a)*v+.5f;
+        }
+        slope=new V(d-c,d-b)/_step;
+        return d+(c-d)*(1-u)+(b-d)*(1-v)+.5f;
+    }
+
+    public float HeightAt(V p)
+    {
+        float h=Ground(p,out _);
+        if (_flat || _cols<3) return h;
+        V grid=(p-_origin)/_step;
+        int x=(int)MathF.Round(grid.X), y=(int)MathF.Round(grid.Y);
+        if (x<=0 || x>=_cols-1 || y<=0 || y>=_rows-1) return h;
+        int cell=y*_cols+x;
+        if (_weight[cell]<=0) return h;
+        int index=_nearest[cell];
+        bool pit=index<0;
+        if (pit) index=~index;
+        var path=pit ? _layout.Pit : _layout.Road;
+        float nearest=float.MaxValue, exact=h;
+        bool closed=path[0].Position==path[^1].Position;
+        int intervals=path.Length-1;
+        int range=Math.Min(12,intervals);
+        for (int k=index-range; k<=index+range; ++k)
+        {
+            int i=k;
+            if (i<0 || i>=intervals)
+            {
+                if (!closed) continue;
+                i=(i+intervals)%intervals;
+            }
+            var a=path[i];
+            var b=path[i+1];
+            V axis=b.Position-a.Position, delta=p-a.Position;
+            float t=Math.Clamp(V.Dot(axis,delta)/Math.Max(.000001f,axis.LengthSquared()),0,1);
+            float distance=(delta-axis*t).LengthSquared();
+            if (distance>=nearest) continue;
+            nearest=distance;
+            exact=Mathf.Lerp(a.Height,b.Height,t);
+            if (pit)
+            {
+                V f=path[0].Tangent;
+                exact+=V.Dot(delta-axis*t,f)*Mathf.Lerp(a.Grade,b.Grade,t)/Math.Max(.1f,V.Dot(a.Tangent,f));
+            }
+        }
+        float edge=pit ? 5 : _half+3;
+        return Mathf.Lerp(exact,h,Mathf.SmoothStep(edge,edge+8,MathF.Sqrt(nearest)));
+    }
+}

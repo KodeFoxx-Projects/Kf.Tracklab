@@ -1,0 +1,397 @@
+using System;
+using Godot;
+using V = System.Numerics.Vector2;
+
+namespace TrackLab;
+
+/// <summary>One batch for the circuit, one per species for the nearby woodland.</summary>
+public partial class CircuitWorld : Node3D
+{
+    private readonly MeshInstance3D _surface = new() { Name = "Track" };
+    private readonly Batch _full = new(), _overview = new();
+    private bool _coarse;
+    private Batch _batch => _coarse ? _overview : _full;
+    private readonly ShaderMaterial _finish = new();
+    private readonly TerrainHeightField _terrain = new();
+    private V _pitAxis;
+
+    /// <summary>Track datum at a world X,Z position. Add the material's own surface offset.</summary>
+    public float HeightAt(V point) => _terrain.HeightAt(point);
+
+    public override void _Ready()
+    {
+        AddChild(new WorldEnvironment
+        {
+            Environment = new Godot.Environment
+            {
+                BackgroundMode = Godot.Environment.BGMode.Sky,
+                Sky = CreateSky()
+            }
+        });
+        _finish.Shader = new Shader { Code = """
+            shader_type spatial;
+            render_mode unshaded, cull_disabled;
+            varying vec2 xz;
+            varying float elevation;
+            uniform bool forest;
+
+            float rand2(vec2 p) {
+                vec3 a = fract(p.xyx * vec3(0.1031, 0.1030, 0.0973));
+                a += dot(a, a.yzx + 33.33);
+                return fract((a.x + a.y) * a.z);
+            }
+            float noise(vec2 p) {
+                vec2 i = floor(p);
+                vec2 f = fract(p);
+                f = f*f*(3.0-2.0*f);
+                return mix(mix(rand2(i),rand2(i+vec2(1,0)),f.x),
+                           mix(rand2(i+vec2(0,1)),rand2(i+vec2(1)),f.x), f.y) - 0.5;
+            }
+            void vertex() {
+                xz = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
+                elevation = COLOR.a*1.23-.4;
+            }
+            void fragment() {
+                vec3 rgb = COLOR.rgb;
+                float px = length(fwidth(xz));
+                if (UV.x > 1.5 && UV.x < 2.5) {
+                    // Repeating mower passes under a broader, irregular sweep of colour.
+                    float swath = dot(xz, vec2(0.139, -0.066));
+                    float stripe = smoothstep(-0.15,0.15,sin(swath)) - 0.5;
+                    float meadow = noise(xz * 0.007) + 0.6 * noise(xz * 0.021);
+                    rgb += meadow * vec3(0.119,0.093,0.038);
+                    rgb += (stripe * 0.030 + noise(xz * .19) * 0.032) * (1.-smoothstep(3.,16.,px));
+                    float dry = smoothstep(.18,.48,noise(xz*.012 + 13.));
+                    rgb += dry*vec3(.09,.043,-.004);
+                    if (forest) {
+                        float shadow = smoothstep(-.4,.29,noise(xz*.005 + 31.)+.5*meadow);
+                        rgb *= 1.-shadow*.29;
+                    }
+                } else if (UV.x > 6.5) {
+                    rgb = mix(rgb, vec3(.33,.48,.29),.40);
+                } else if (UV.x > 5.5) {
+                    if (elevation < .10 && fract(UV.y*.25)>.052) discard;
+                    float fold = cos(elevation*25.) * (1.-smoothstep(.01,.22,fwidth(elevation)));
+                    rgb = elevation<.10 ? vec3(.32,.33,.32) : rgb+fold*.13;
+                } else if (UV.x > 4.5) {
+                    float bed = noise(xz*.035)*.12 + noise(xz*.12)*.048;
+                    float pebble = noise(xz*4.8)*.21*(1.-smoothstep(.1,.55,px));
+                    rgb += vec3(bed*.7,bed,bed*.9) + pebble;
+                } else if (UV.x > 3.5) {
+                    // Soft rubber build-up at the edges of the racing line.
+                    float side = abs(UV.y);
+                    rgb += 0.029 * smoothstep(.57,.86,side);
+                    rgb -= 0.020 * (1.-smoothstep(.018,.11,abs(side-.21)));
+                    rgb += 0.009 * noise(xz * 0.13);
+                } else if (UV.x > 2.5) {
+                    // Ridged kerbs, alternating every four metres even on tightly sampled turns.
+                    float width = max(fwidth(UV.y),0.02);
+                    float rib = sin(UV.y*16.) * (1.-smoothstep(.02,.24,width));
+                    float light = smoothstep(-width*.45,width*.45,sin(UV.y*.785398));
+                    rgb = mix(vec3(.94,.19,.16), vec3(.99,.97,.92), light) + rib*.042;
+                }
+                if (UV.x > 0.5) {
+                    float grain = noise(xz*.68) * .028 + noise(xz*9.) * .074 * (1.-smoothstep(.045,.22,px));
+                    grain += noise(xz*37.)*.077*(1.-smoothstep(.006,.05,px));
+                    rgb += grain * (1.-smoothstep(1.,4.,px));
+                }
+                if (PROJECTION_MATRIX[3][3] < .5) {
+                    float d = length(VERTEX);
+                    rgb += vec3(.026,.029,.034) * smoothstep(25.,135.,d);
+                    rgb = mix(rgb, vec3(.78,.86,.89), 1.-exp(-d*(forest ? .0024 : .0017)));
+                }
+                // Colours and precomputed directional light are authored in display space.
+                ALBEDO = OUTPUT_IS_SRGB ? rgb : pow(max(rgb, vec3(0.0)), vec3(2.2));
+            }
+            """ };
+        _terrain.Attach(this,_finish);
+        _surface.MaterialOverride = _finish;
+        AddChild(_surface);
+        CreateTrees();
+    }
+
+    public void Rebuild(Circuit c, Layout layout, bool fast = false)
+    {
+        _finish.SetShaderParameter("forest",c.Forest);
+        _coarse = fast && layout.Road.Length > 3000;
+        _clearance.Build(layout,c.Width*.5f,c.Forest && !(_coarse && _distant));
+        _terrain.Build(c,layout,fast,_clearance);
+        int quads = _coarse ? 2 : c.Forest ? 9 : 7;
+        _batch.Reserve(layout.Road.Length * quads + layout.Pit.Length * 5 + 256);
+        _batch.Align(default);
+        DrawRoad(c, layout);
+        DrawFacilities(c, layout);
+        var old = _surface.Mesh;
+        _surface.Mesh = _batch.Flush();
+        old?.Dispose();
+        if (!fast) SeedTrees(c,layout);
+        CullTrees(c,layout);
+    }
+
+    private static Vector3 At(V p, float y) => new(p.X, y, p.Y);
+    private static V Right(V tangent) => new(-tangent.Y, tangent.X);
+
+    private const uint Edge = 0xfaf8eb, Red = 0xf44438, Teal = 0x218b83;
+
+    private void DrawRoad(Circuit c, Layout layout)
+    {
+        var road = layout.Road;
+        if (road.Length < 2) return;
+        float half = c.Width * .5f;
+        var pit = layout.Pit;
+        bool hasPit = pit.Length > 1;
+        V pitOrigin = hasPit ? pit[0].Position : default;
+        V axis = hasPit ? V.Normalize(pit[^1].Position - pitOrigin) : V.UnitX;
+        _pitAxis = axis;
+        V offset = Right(axis) * layout.PitSide;
+        float openAt = float.PositiveInfinity, closeAt = float.NegativeInfinity;
+        float mergeAt = 0, returnAt = 0;
+        for (int i = 0; i + 1 < pit.Length; ++i)
+        {
+            var a = pit[i];
+            var b = pit[i + 1];
+            float away = V.Dot(a.Position - pitOrigin, offset);
+            float along = V.Dot(a.Position - pitOrigin, axis);
+            if (away >= half - 5)
+            {
+                openAt = Math.Min(openAt, along);
+                closeAt = Math.Max(closeAt, along);
+            }
+            if (away <= half + 4)
+            {
+                if (i < pit.Length / 2) mergeAt = along;
+                else if (returnAt == 0) returnAt = along;
+            }
+            Ribbon(a,b,-5,5,-.17f,0x787c77,1,true);
+            Ribbon(a,b,-4,4,-.14f,0x4c5156,1,true);
+            for (int side = -1; side <= 1; side += 2)
+                Ribbon(a,b,side*3.55f,side*3.92f,-.1f,Edge,pit:true);
+            bool nearBox = Math.Abs(a.Distance-pit[^1].Distance/2) < 11;
+            if (!nearBox && away > half + 4 && (int)(a.Distance / 5) % 2 == 0)
+                Ribbon(a,b,-.14f,.14f,-.1f,0xe3cd73,pit:true);
+        }
+        if (hasPit) DrawPitBox(SampleAt(pit,pit[^1].Distance*.5f));
+
+        for (int i = 0; i + 1 < road.Length;)
+        {
+            var a = road[i];
+            float along = V.Dot(a.Position - pitOrigin, axis);
+            bool nearMerge = hasPit && Math.Abs(V.Dot(a.Position-pitOrigin,offset)) < 1f
+                && along >= openAt-25 && along <= closeAt+25
+                && (along < mergeAt+25 || along > returnAt-25);
+            int j = i+1;
+            // A straight only needs a single strip. In a long-circuit drag preview, also
+            // combine shallow arcs while preserving exact starts and ends of kerbs.
+            if (!nearMerge)
+                while (j+1 < road.Length && j-i < 12 && road[j].Segment == a.Segment
+                    && Math.Abs(road[j+1].Grade-a.Grade)<(_coarse ? .035f : .005f)
+                    && road[j].LeftKerb == a.LeftKerb && road[j].RightKerb == a.RightKerb
+                    && V.DistanceSquared(road[j+1].Tangent,a.Tangent) < (_coarse ? .007f : 1e-10f))
+                    ++j;
+            var b = road[j];
+            Ribbon(a,b,-half,half,0,0x32383d,4);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                bool nearPit = hasPit && side == layout.PitSide && Math.Abs(V.Dot(a.Position-pitOrigin,offset)) < 1f
+                    && along >= openAt && along <= closeAt;
+                bool merge = nearPit && (along < mergeAt || along > returnAt);
+                bool kerb = side == -1 ? a.LeftKerb : a.RightKerb;
+                if (!merge || (i % 3 == 0))
+                    Ribbon(a,b,side*(half-.71f),side*(half-.05f),.045f,Edge);
+                if (merge) continue;
+                Ribbon(a,b,side*half,side*(half+1.5f),-.04f,0x93988a,1);
+                if (kerb)
+                {
+                    Ribbon(a,b,side*half,side*(half+2.25f),.085f,Edge,3);
+                    Ribbon(a,b,side*(half+2.25f),side*(half+4.4f),-.035f,Teal,1);
+                }
+            }
+            i = j;
+        }
+        if (!c.Closed) return;
+        DrawGrid(c,layout);
+    }
+
+    private void DrawPitBox(Sample center)
+    {
+        _batch.Align(center);
+        var p = center.Position;
+        var f = center.Tangent;
+        var r = Right(f);
+        const uint yellow = 0xffdb4d;
+        _batch.Flat(p,f,14,5.2f,-.095f,0x23665f,1);
+        for (int side=-1; side<=1; side+=2)
+        {
+            _batch.Flat(p+r*side*2.52f,f,14,.18f,-.075f,yellow);
+            _batch.Flat(p+f*side*6.92f,f,.18f,5.2f,-.075f,yellow);
+            _batch.Flat(p+r*side*1.94f,f,.26f,1.08f,-.055f,Edge);
+            for (int i=0; i<2; ++i)
+            {
+                var arrow = V.Normalize(f+r*side);
+                _batch.Flat(p-f*(8.4f+2*i)-arrow*1.05f,arrow,2.1f,.32f,-.08f,yellow);
+            }
+        }
+        _batch.Flat(p+f*3.35f,f,.26f,4.4f,-.055f,Edge);
+        _batch.Flat(p+f*2.7f,f,1.3f,.26f,-.055f,Edge);
+    }
+
+    private void Ribbon(Sample a, Sample b, float from, float to, float y, uint color, float texture = 0, bool pit=false)
+    {
+        V r = Right(a.Tangent), s = Right(b.Tangent);
+        float ay=a.Height+y, by=b.Height+y;
+        // The ramps turn across the grade of the main straight. Retain its longitudinal
+        // slope at both edges so the pit surface joins the road without a step.
+        float da=pit ? a.Grade*V.Dot(r,_pitAxis)/Math.Max(.1f,V.Dot(a.Tangent,_pitAxis)) : 0;
+        float db=pit ? b.Grade*V.Dot(s,_pitAxis)/Math.Max(.1f,V.Dot(b.Tangent,_pitAxis)) : 0;
+        float shade=Math.Clamp(1+a.Grade*(a.Tangent.X*.51f+a.Tangent.Y*.42f),.7f,1.3f);
+        _batch.Quad(At(a.Position+r*from,ay+from*da),At(a.Position+r*to,ay+to*da),
+            At(b.Position+s*to,by+to*db),At(b.Position+s*from,by+from*db),color,texture,shade,
+            from: a.Distance, to: b.Distance);
+    }
+
+    private static Sample SampleAt(Sample[] road, float distance)
+    {
+        int lo = 0, hi = road.Length - 1;
+        while (lo + 1 < hi)
+        {
+            int mid = (lo + hi) / 2;
+            if (road[mid].Distance <= distance) lo = mid;
+            else hi = mid;
+        }
+        var a = road[lo];
+        var b = road[hi];
+        float t = Mathf.Clamp((distance - a.Distance) / Math.Max(.001f, b.Distance - a.Distance),0,1);
+        return a with { Position = V.Lerp(a.Position,b.Position,t), Tangent = V.Lerp(a.Tangent,b.Tangent,t),
+            Height=Mathf.Lerp(a.Height,b.Height,t), Grade=Mathf.Lerp(a.Grade,b.Grade,t), Distance=distance };
+    }
+
+    private void DrawGrid(Circuit c, Layout layout)
+    {
+        var start = SampleAt(layout.Road,layout.StartDistance);
+        _batch.Align(start);
+        var right = Right(start.Tangent);
+        int cols = Math.Max(6,(int)c.Width);
+        float tile = c.Width / cols;
+        for (int row = 0; row < 3; ++row)
+            for (int col = 0; col < cols; ++col)
+                _batch.Flat(start.Position + start.Tangent*tile*(row-1) + right*((col+.5f)*tile - c.Width/2),
+                    start.Tangent,tile,tile,.08f,(row + col) % 2 == 0 ? Edge : 0x1d2123);
+        for (int i = 0; i < 20; ++i)
+        {
+            float distance = layout.StartDistance - 10 - 8*i;
+            if (distance < 0) distance += layout.Length;
+            if (distance < 0 || 12 + 8*i > layout.Length * .4f) break;
+            var frame = SampleAt(layout.Road, distance);
+            _batch.Align(frame);
+            if (V.Dot(frame.Tangent, start.Tangent) < .99f) break;
+            var normal = Right(frame.Tangent);
+            var p = frame.Position + normal * ((i % 2 == 0 ? 1 : -1) * c.Width * .21f);
+            _batch.Flat(p,frame.Tangent,.38f,3.2f,.07f,Edge);
+            for (int side = -1; side <= 1; side += 2)
+                _batch.Flat(p - frame.Tangent + normal*side*1.41f,frame.Tangent,2,.38f,.07f,Edge);
+        }
+    }
+
+    /// <summary>Reuse upload buffers while dragging. Index patterns only change on resize.</summary>
+    private sealed class Batch
+    {
+        private Vector3[] _points = [];
+        private Color[] _colors = [];
+        private Vector2[] _types = [];
+        private int[] _indices = [];
+        private int _count;
+        private Sample _anchor;
+        private Sample[]? _profile;
+
+        public void Align(Sample anchor, Sample[]? profile = null)
+        {
+            _anchor=anchor;
+            _profile=profile;
+        }
+
+        public Vector3 Aligned(V p,float y)
+        {
+            float d=V.Dot(p-_anchor.Position,_anchor.Tangent);
+            float ground=_profile == null ? _anchor.Height+d*_anchor.Grade
+                : SampleAt(_profile,_anchor.Distance+d).Height;
+            return At(p,ground+y);
+        }
+
+        public void Reserve(int quads)
+        {
+            if (quads*4 > _points.Length || quads*8 < _points.Length)
+                Resize(quads + quads/12);
+        }
+
+        private void Resize(int quads)
+        {
+            int previous = _indices.Length;
+            Array.Resize(ref _points,quads*4);
+            Array.Resize(ref _types,quads*4);
+            Array.Resize(ref _colors,quads*4);
+            Array.Resize(ref _indices,quads*6);
+            for (int i = previous; i < _indices.Length; i+=6)
+            {
+                int n = i/6 * 4;
+                _indices[i] = n; _indices[i+1] = n+1; _indices[i+2] = n+2;
+                _indices[i+3] = n; _indices[i+4] = n+2; _indices[i+5] = n+3;
+            }
+        }
+
+        public void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, uint tint,
+            float texture = 0, float shade = 1, float from = 0, float to = 0)
+        {
+            int n = _count;
+            if (n == _points.Length) Resize(n/4 + Math.Max(16,n/32));
+            _points[n] = a; _points[n+1] = b; _points[n+2] = c; _points[n+3] = d;
+            Color color = new Color((tint << 8) | 255u) * shade;
+            color.A = 1;
+            _colors[n] = _colors[n+1] = _colors[n+2] = _colors[n+3] = color;
+            if (texture == 6) _colors[n].A = _colors[n+3].A = 0;
+            if (texture == 4)
+            {
+                _types[n] = _types[n+3] = new Vector2(texture,-1);
+                _types[n+1] = _types[n+2] = new Vector2(texture,1);
+            }
+            else
+            {
+                _types[n] = _types[n+1] = new Vector2(texture,from);
+                _types[n+2] = _types[n+3] = new Vector2(texture,to);
+            }
+            _count += 4;
+        }
+
+        public void Flat(V p, V tangent, float length, float width, float y, uint tint, float texture = 0)
+        {
+            if (_profile != null && length>12)
+            {
+                int count=(int)MathF.Ceiling(length/12);
+                float step=length/count;
+                for(int i=0;i<count;++i)
+                    Flat(p+tangent*((i+.5f)*step-length/2),tangent,step,width,y,tint,texture);
+                return;
+            }
+            var f = tangent * length * .5f;
+            var r = Right(tangent) * width * .5f;
+            Quad(Aligned(p-f-r,y),Aligned(p-f+r,y),Aligned(p+f+r,y),Aligned(p+f-r,y),tint,texture);
+        }
+
+        public ArrayMesh? Flush()
+        {
+            if (_count == 0) return null;
+            if (_count < 512 && _count*2 < _points.Length) Resize(_count/4);
+            // Pad unused capacity with zero-area faces, avoiding large arrays per input event.
+            Array.Fill(_points,_points[0],_count,_points.Length-_count);
+            using var arrays = new Godot.Collections.Array();
+            arrays.Resize((int)Mesh.ArrayType.Max);
+            arrays[(int)Mesh.ArrayType.Vertex] = _points;
+            arrays[(int)Mesh.ArrayType.Color] = _colors;
+            arrays[(int)Mesh.ArrayType.TexUV] = _types;
+            arrays[(int)Mesh.ArrayType.Index] = _indices;
+            var mesh = new ArrayMesh();
+            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles,arrays);
+            _count = 0;
+            return mesh;
+        }
+    }
+}

@@ -1,0 +1,165 @@
+using Godot;
+using System;
+using System.Collections.Generic;
+using V = System.Numerics.Vector2;
+
+namespace TrackLab;
+
+/// <summary>Road-relative placement of the CC0 Kenney circuit props. Shares one mesh per model.</summary>
+public partial class Trackside : Node3D
+{
+    public override void _Ready()
+    {
+        // Imported models use standard materials. The procedural landscape and cars
+        // supply their own lighting, so this key light only affects the kit.
+        AddChild(new DirectionalLight3D
+        {
+            RotationDegrees=new Vector3(-52,-38,0), LightEnergy=1.15f,
+            LightColor=new Color("fff5df")
+        });
+    }
+    readonly Dictionary<string,Group> groups = new();
+    CircuitWorld terrain=null!;
+    readonly ClearanceMap clear = new();
+    readonly List<V> crowds = new();
+    sealed class Group
+    {
+        public readonly List<(MultiMesh mesh,Transform3D local)> Parts=new();
+        public readonly List<Transform3D> Instances=new();
+        public Aabb Bounds;
+        public void Flush()
+        {
+            foreach (var (mesh,local) in Parts)
+            {
+                if (mesh.InstanceCount<Instances.Count) mesh.InstanceCount=Instances.Count;
+                mesh.VisibleInstanceCount=Instances.Count;
+                for (int i=0;i<Instances.Count;i++) mesh.SetInstanceTransform(i,Instances[i]*local);
+            }
+            Instances.Clear();
+        }
+    }
+
+    Group Read(string name)
+    {
+        if (groups.TryGetValue(name,out var cached)) return cached;
+        var scene=GD.Load<PackedScene>($"res://Assets/Trackside/{name}.glb").Instantiate<Node3D>();
+        var group=groups[name]=new Group();
+        void Collect(Node3D node,Transform3D parent)
+        {
+            var local=parent*node.Transform;
+            if (node is MeshInstance3D part)
+            {
+                var bounds=local*part.GetAabb();
+                group.Bounds=group.Parts.Count==0 ? bounds : group.Bounds.Merge(bounds);
+                var mesh=new MultiMesh {TransformFormat=MultiMesh.TransformFormatEnum.Transform3D, Mesh=part.Mesh};
+                group.Parts.Add((mesh,local));
+                var instance=new MultiMeshInstance3D{ Multimesh=mesh, Name=name };
+                AddChild(instance);
+            }
+            foreach (var child in node.GetChildren()) if (child is Node3D m) Collect(m,local);
+        }
+        Collect(scene,Transform3D.Identity);
+        scene.Free();
+        return group;
+    }
+    static Vector3 Point(V p,float y=0) => new(p.X,y,p.Y);
+    void Place(string id,V p,V front,float width,float height,float depth,float lift=0)
+    {
+        var group=Read(id);
+        var bounds=group.Bounds;
+        var basis=new Basis(Point(-SurfaceMap.Right(front)),Vector3.Up,Point(front))
+            .ScaledLocal(new Vector3(width,height,depth)/bounds.Size);
+        var origin=Point(p,terrain.HeightAt(p)-.47f+lift) - basis*(bounds.GetCenter()-new Vector3(0,bounds.Size.Y/2,0));
+        group.Instances.Add(new Transform3D(basis,origin));
+    }
+    public float CrowdGain(V position)
+    {
+        float nearest=100000;
+        foreach(var c in crowds) nearest=Math.Min(nearest,V.DistanceSquared(position,c));
+        return 1/(1+nearest/2900);
+    }
+    public void Build(Circuit c,Layout layout,CircuitWorld terrain)
+    {
+        this.terrain=terrain;
+        Visible=true;
+        crowds.Clear();
+        foreach(var g in groups.Values) g.Instances.Clear();
+        if (layout.Pit.Length>1)
+        {
+            clear.Build(layout,c.Width*.5f,c.Forest);
+            Arrange(c,layout);
+        }
+        foreach(var g in groups.Values) g.Flush();
+    }
+    void Arrange(Circuit c,Layout l)
+    {
+        var pit=l.Pit;
+        float len=pit[^1].Distance;
+        var center=SurfaceMap.AtDistance(pit,len*.5f);
+        var forward=pit[0].Tangent;
+        var side=SurfaceMap.Right(forward)*l.PitSide;
+        int bays=Math.Min(18,(int)(len*.46f/12));
+        float half=bays*6;
+        crowds.Add(center);
+        // Keep a gap beside the active service bay and its approach.
+        if (len>145)
+        {
+            for(int i=-1;i<=1;i+=2)
+            {
+                V office=center+forward*((half+21)*i)+side*19;
+                if (!clear.Fits(office,forward,31,20)) continue;
+                Place(i<0?"pitsoffice":"pitsgarage",office,-side,28,i<0?14:10,18);
+                if (i<0) Place("radarequipment",office,-side,6,6,5,14);
+                Place("flagcheckers",office-side*11,-side,2.4f,11,.42f);
+                Place("lightpostlarge",office+forward*11-side*11,-side,5,12,1.3f);
+            }
+            for(int i=-2;i<=2;i++)
+            {
+                V p=center+forward*(i*19)+side*43;
+                if(clear.Fits(p,forward,19,11))
+                    Place(i%2==0?"tentclosedlong":"tent",p,-side,i%2==0?18:9,6,9);
+            }
+        }
+        float spacing=c.Forest && l.Length>8500 ? 1050:260;
+        int number=0;
+        float nextSite=80;
+        var road=l.Road;
+        for(int i=14;i<road.Length-14;i+=6)
+        {
+            var s=road[i];
+            if (s.Distance<nextSite || s.Segment==l.PitSegment) continue;
+            if (V.Dot(road[i-14].Tangent,road[i+14].Tangent)<.992f) continue;
+            if (Math.Abs(V.Dot(center-s.Position,forward))<half+105 && Math.Abs(V.Dot(center-s.Position,side))<120) continue;
+            for (int j=0;j<2;j++)
+            {
+                int sign=(number+j)%2==0?1:-1;
+                V outwards=SurfaceMap.Right(s.Tangent)*sign;
+                V p=s.Position+outwards*(c.Width/2+21);
+                if (!clear.Fits(p,s.Tangent,91,31) || clear.Gravel(i,sign).stop>0 ||
+                    clear.Gravel(i-14,sign).stop>0 || clear.Gravel(i+14,sign).stop>0) continue;
+                bool stand=number%3!=1;
+                if (stand)
+                {
+                    crowds.Add(p);
+                    for(int k=-1;k<=1;k++)
+                        Place(number%2==0?"grandstandcovered":"grandstand",p+s.Tangent*20*k,-outwards,20,number%2==0?13:9,14);
+                }
+                else
+                {
+                    for(int k=-2;k<=2;k++)
+                        Place(k%2==0?"tent":"tentclosedlong",p+s.Tangent*13*k,-outwards,k%2==0?9:16,6.4f,9);
+                    Place("bannertowerred",p-s.Tangent*36,-outwards,4,16,4);
+                }
+                for(int k=-1;k<=1;k++)
+                {
+                    V pos=p-outwards*10+s.Tangent*k*12;
+                    Place(k<0?"flaggreen":k>0?"flagred":"flagcheckers",pos,-outwards,2.1f,9,.45f);
+                }
+                Place("lightpostlarge",p+s.Tangent*34-outwards*6,-outwards,5.6f,13,1.3f);
+                nextSite=s.Distance+spacing;
+                number++;
+                break;
+            }
+        }
+    }
+}
