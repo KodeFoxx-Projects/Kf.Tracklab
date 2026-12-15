@@ -78,7 +78,7 @@ public partial class Studio
         await capture("Marshal-Swing");
         if(OS.GetCmdlineUserArgs().Contains("--marshal-reel") && DisplayServer.GetName()!="headless")
         {
-            System.IO.Directory.CreateDirectory(ProjectSettings.GlobalizePath("res://Builds/Marshals"));
+            System.IO.Directory.CreateDirectory(ProbePath("Builds/Marshals"));
             captionMode=0;
             for(int i=0;i<60;i++)
             {

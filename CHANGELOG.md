@@ -2,7 +2,7 @@
 
 ## 0.2 in development
 
-Preview build `0.2-20261216.003847` on [release/0.2](https://github.com/KodeFoxx-Projects/Kf.Tracklab/tree/release/0.2).
+Preview build `0.2-20261216.004159` on [release/0.2](https://github.com/KodeFoxx-Projects/Kf.Tracklab/tree/release/0.2).
 
 - New Highbank Oval and Meadow Club layouts, adjustable banking, chicanes, layout diagnostics, saved revisions and portable circuits.
 - Corner practice, separate personal records, manual ghosts and local telemetry with saved engineering notes.

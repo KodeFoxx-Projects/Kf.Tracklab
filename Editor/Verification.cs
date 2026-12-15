@@ -9,6 +9,18 @@ public partial class Studio
     bool recordRace,recordIncident;
     bool showingLineup;
     float captureLeft;
+
+    // Exported applications may be read-only and must remain signed. Keep
+    // generated media alongside the disposable test log, never in the app.
+    string ProbePath(string relative)
+    {
+        if(!isolated) throw new InvalidOperationException("Captures require an isolated profile");
+        string file=OS.HasFeature("editor")
+            ? ProjectSettings.GlobalizePath("res://"+relative)
+            : System.IO.Path.Combine(System.IO.Path.GetDirectoryName(configPath)!,relative);
+        System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(file)!);
+        return file;
+    }
     // Prime the real AI with two laps. Capture a timed Eau Rouge climb and the
     // tracking cameras on Kemmel. This never writes to the player's profile.
     void StartRecording()
@@ -89,7 +101,7 @@ public partial class Studio
         showingLineup=false;
         UpdateCamera();
         QueueRedraw();
-        if(grid.SavePng(ProjectSettings.GlobalizePath("res://Builds/Lineup.png"))!=Error.Ok)
+        if(grid.SavePng(ProbePath("Builds/Lineup.png"))!=Error.Ok)
             throw new InvalidOperationException("Garage lineup capture failed");
     }
 
@@ -134,7 +146,7 @@ public partial class Studio
                 // FramePostDraw can be suspended indefinitely when a window is covered.
                 RenderingServer.ForceDraw(false);
                 using Image image=GetViewport().GetTexture().GetImage();
-                var result=image.SavePng(ProjectSettings.GlobalizePath("res://Builds/"+name+".png"));
+                var result=image.SavePng(ProbePath("Builds/"+name+".png"));
                 if (result!=Error.Ok) throw new Exception(result.ToString());
                 GD.Print($"Captured {name}");
             }
@@ -724,7 +736,7 @@ public partial class Studio
                 using var clip=sound.RenderSpeech("lapbest 1 18 point 5 6 8",isFemale,alt);
                 Check(clip.GetLength()>2 && clip.Data.Length>64000,"radio samples");
                 if(isFemale && !alt && OS.GetCmdlineUserArgs().Contains("--gallery"))
-                    clip.SaveToWav(ProjectSettings.GlobalizePath("res://Builds/TrackLab-Radio.wav"));
+                    clip.SaveToWav(ProbePath("Builds/TrackLab-Radio.wav"));
             }
             // Drive the same run-off as the demonstration film, from a cold
             // profile so a prior test's pace corrections cannot move the hit.

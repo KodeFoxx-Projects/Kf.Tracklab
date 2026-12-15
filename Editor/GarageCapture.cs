@@ -13,7 +13,7 @@ public partial class Studio
     {
         if(!isolated || DisplayServer.GetName()=="headless")
             throw new InvalidOperationException("Garage capture requires an isolated graphical window");
-        string folder=ProjectSettings.GlobalizePath("res://Builds/Showroom");
+        string folder=ProbePath("Builds/Showroom");
         Directory.CreateDirectory(folder);
 
         (CarClass type,int model,int paintA,int paintB)[] shots=[

@@ -11,7 +11,7 @@ public partial class Studio
     async Task CaptureWorkshop()
     {
         if(!isolated) throw new InvalidOperationException("Workshop capture requires a test profile.");
-        var folder=ProjectSettings.GlobalizePath("res://Builds/Workshop");
+        var folder=ProbePath("Builds/Workshop");
         System.IO.Directory.CreateDirectory(folder);
         const int knot=8;
         int frame=0;

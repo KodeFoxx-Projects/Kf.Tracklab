@@ -23,7 +23,7 @@ public partial class Studio
         int masterSlot=AudioServer.GetBusEffectCount(0), voiceSlot=AudioServer.GetBusEffectCount(bus);
         using var master=new AudioEffectCapture { BufferLength=6 };
         using var radio=new AudioEffectCapture { BufferLength=6 };
-        string directory=ProjectSettings.GlobalizePath("res://.tools/radio-stint");
+        string directory=ProbePath(".tools/radio-stint");
         Directory.CreateDirectory(directory);
         var spoken=new HashSet<int>();
         var mix=new List<Vector2>();
