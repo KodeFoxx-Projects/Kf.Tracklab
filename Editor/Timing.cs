@@ -17,6 +17,7 @@ public partial class Studio
     void NextBroadcast()
     {
         SetBroadcast((broadcast+1)%BroadcastNames.Length);
+        playtest?.Write("camera",DrivingContext());
         SavePreferences(); controlsTime=2.4f; QueueRedraw();
     }
     void ToggleHud()

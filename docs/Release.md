@@ -4,7 +4,7 @@ Use one branch per release series, such as `release/0.1`. Build IDs use Brussels
 
 1. Create the release branch from the reviewed development commit. Keep previous release branches intact. Update the series in [version.mjs](../tools/version.mjs) when the release number changes.
 2. Run `node tools/version.mjs stamp` once for a new build. Commit the generated [BuildInfo.cs](../Editor/BuildInfo.cs), [project.godot](../project.godot) and [export presets](../export_presets.cfg) together. Verify with `node tools/version.mjs check`. Record the ID and user-facing changes in [the changelog](../CHANGELOG.md).
-3. Run the [test suites and isolated game checks](../README.md#check-a-change). Verify the intro credit, pit launch, manual takeover, AI handover, sector timer and reloading the saved circuit.
+3. Run the [test suites and isolated game checks](../README.md#check-a-change). Inspect the file printed after `TRACKLAB_RUN_LOG=` with `node tools/review-run.mjs <file>`. Confirm that normal smoke tests report a clean exit with no warnings or errors. Keep diagnostic probes separate from regular playtests. Verify the intro credit, pit launch, manual takeover, AI handover, sector timer and reloading the saved circuit.
 4. Review the [intro shot list](../Editor/OpeningShots.cs). If the editor, car models, paint, HUD or cameras changed, refresh the corresponding README media. On a Mac, run the commands below from the repository root.
 5. Export on macOS with `bash tools/export.sh`. Extract each versioned ZIP into an empty directory, launch on the corresponding platform and compare the build ID with the manifest. Record any missing platform coverage as an open issue.
 6. Review the staged files, excluding the SDK, local profiles, logs and export directory. Push the release branch and link checks to the relevant issues. For the initial 0.1 release, fast-forward `main` to the same tested commit and verify both branch heads. For later changes, open a pull request for review. Keep signed distribution and publication separate from branch review.
@@ -23,7 +23,7 @@ The gallery uses a throwaway profile. The two recordings regenerate the GIFs fro
 
 ## Archives
 
-The versioned files in `Builds/` have names like `TrackLab-0.1-20261215.183840-macOS.zip` and `TrackLab-0.1-20261215.183840-Windows.zip`. For checksums run the following command after export.
+The versioned files in `Builds/` have names like `TrackLab-0.1-20261215.190020-macOS.zip` and `TrackLab-0.1-20261215.190020-Windows.zip`. For checksums run the following command after export.
 
 ```bash
 id=$(node tools/version.mjs check)

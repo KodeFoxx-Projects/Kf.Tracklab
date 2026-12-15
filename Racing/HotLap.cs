@@ -37,6 +37,7 @@ public sealed partial class HotLap
 
     public float Progress { get; private set; }
     public float LapTime => (float)_clock;
+    public bool LastCrossingTimed { get; private set; }
     public float LastLap { get; private set; }
     public float BestLap { get; private set; }
     public float[] LastSectors { get; } = new float[3];
@@ -104,6 +105,7 @@ public sealed partial class HotLap
         Gear = 1;
         Rpm = .14f;
         PitRequested = false;
+        LastCrossingTimed = false;
         Lap = 0;
         Sector = 1;
         LapValid = true;
@@ -213,7 +215,8 @@ public sealed partial class HotLap
         _splits[Sector - 1] = elapsed - _sectorStart;
         _sectorStart = elapsed;
         if (Sector < 3) { ++Sector; return; }
-        if (Lap >= 2 && LapValid && !PitRequested)
+        LastCrossingTimed = Lap >= 2 && LapValid && !PitRequested;
+        if (LastCrossingTimed)
         {
             LastLap = elapsed;
             if (BestLap == 0 || elapsed < BestLap) BestLap = elapsed;

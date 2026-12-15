@@ -32,6 +32,7 @@ jobs:
         run: |
           node tools/version.mjs check
           node tools/release-media.mjs check
+          node --test tools/review-run.test.mjs
       - name: Build the Godot project
         run: dotnet build Kf.TrackLab.csproj --configuration Release
       - name: Geometry

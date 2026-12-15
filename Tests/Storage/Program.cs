@@ -1,3 +1,4 @@
+using System.Text.Json;
 using TrackLab;
 
 var temp = Directory.CreateTempSubdirectory("tracklab-storage-");
@@ -81,9 +82,86 @@ try
     history.Clear();
     Check(!history.CanUndo && !history.CanRedo && history.Undo(draft) == draft, "Clear");
     TestGarage(Path.Combine(root, "paint"));
-    Console.WriteLine("Project storage, recovery, logging, history and garage tests passed.");
+    TestRunLog(Path.Combine(root, "playtest"));
+    Console.WriteLine("Project storage, recovery, logging, history, garage and playtest log tests passed.");
 }
 finally { temp.Delete(recursive: true); }
+
+static void TestRunLog(string profile)
+{
+    static string[] ReadLive(string file)
+    {
+        using var reader = new StreamReader(File.Open(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite));
+        return reader.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries);
+    }
+
+    string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+    using var log = new RunLog(profile);
+    var path = log.FilePath ?? throw new Exception("Missing run log");
+    string directory = Path.Combine(profile, "runs");
+    Check(Path.GetDirectoryName(path) == directory && path.EndsWith(".jsonl"), "One JSON Lines file in runs");
+    using (var other = new RunLog(profile))
+        Check(other.FilePath != null && path != other.FilePath, "Separate simultaneous launches");
+
+    log.Write("startup", $"Loaded {home}/sample\nsecond line");
+    Parallel.For(0, 120, i => log.Write("event", $"event {i}"));
+    log.Write(new string('k', 99), new string('x', 5000));
+    // This is all that would be visible to a reader if the process stopped without Dispose.
+    var incomplete = ReadLive(path);
+    Check(incomplete.Length == 122, "Each event is flushed before exit");
+    var seen = new HashSet<string>();
+    long last = 0;
+    foreach (string line in incomplete)
+    {
+        using var doc = JsonDocument.Parse(line);
+        var entry = doc.RootElement;
+        var ms = entry.GetProperty("ms").GetInt64();
+        Check(entry.GetProperty("utc").GetDateTime().Kind == DateTimeKind.Utc && ms >= last, "Run clock and UTC");
+        last = ms;
+        string kind = entry.GetProperty("kind").GetString()!;
+        string message = entry.GetProperty("message").GetString()!;
+        Check(kind != "exit" && kind.Length <= 48 && message.Length <= 1024, "Unfinished run and length limits");
+        if (kind == "startup" && home.Length > 1)
+            Check(message == "Loaded ~/sample second line", "Redact home and normalize line breaks");
+        if (kind == "event") seen.Add(message);
+    }
+    Check(seen.Count == 120, "Concurrent events remain independent JSON records");
+    log.Dispose();
+    log.Dispose();
+    log.Write("ignored", "Late event after disposal");
+    var complete = File.ReadAllLines(path);
+    Check(complete.Length == incomplete.Length + 1 && complete.Take(incomplete.Length).SequenceEqual(incomplete),
+        "Closing appends exactly one record");
+    using var exit = JsonDocument.Parse(complete[^1]);
+    Check(exit.RootElement.GetProperty("kind").GetString() == "exit", "Clean shutdown marker");
+    using var blocked = new RunLog(path);
+    blocked.Write("startup", "No storage available");
+    Check(blocked.FilePath is null, "Unavailable profiles do not prevent launch");
+
+    var unrelated = new[] { "notes.jsonl", "tracklab-notes.jsonl", "tracklab-19990101T000000.0000000Z-not-a-guid.jsonl" };
+    foreach (string name in unrelated) File.WriteAllText(Path.Combine(directory, name), "preserve");
+    string oldest = Path.Combine(directory, $"tracklab-20000101T000000.0000000Z-{Guid.NewGuid():N}.jsonl");
+    File.WriteAllText(oldest, "{}\n");
+    for (int i = 0; i < 21; i++) new RunLog(profile).Dispose();
+    Check(!File.Exists(oldest) && Directory.GetFiles(directory).Length == 20 + unrelated.Length,
+        "Retention keeps twenty recent runs including incomplete ones");
+    Check(unrelated.All(name => File.ReadAllText(Path.Combine(directory, name)) == "preserve"),
+        "Retention leaves unrelated JSON Lines files intact");
+
+    using var large = new RunLog(profile);
+    string manyBytes = new string('界', 1024);
+    for (int i = 0; i < 750; i++) large.Write("sample", manyBytes);
+    long ordinary = new FileInfo(large.FilePath!).Length;
+    const int cap = 4 * 1024 * 1024;
+    Check(ordinary > cap - 80 * 1024 && ordinary <= cap - 64 * 1024, "Ordinary events respect the reserve");
+    large.Write("error", "Storage failure");
+    for (int i = 0; i < 20; i++) large.Write("fatal", manyBytes);
+    large.Dispose();
+    Check(new FileInfo(large.FilePath!).Length <= cap, "All records including errors respect the byte cap");
+    var lines = File.ReadAllLines(large.FilePath!);
+    Check(lines.Any(x => x.Contains("Storage failure")) && lines[^1].Contains("\"kind\":\"exit\""),
+        "Errors and clean exit survive a full log");
+}
 
 static void TestGarage(string directory)
 {

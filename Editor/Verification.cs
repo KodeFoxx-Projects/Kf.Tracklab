@@ -84,9 +84,11 @@ public partial class Studio
                     await Capture(name);
                 }
                 await Scene(1.37f,"Intro-Design");
-                await Scene(3.55f,"Intro-Grid");
+                await Scene(3.18f,"Intro-Grid");
+                await Scene(3.86f,"Intro-Pass");
                 await Scene(4.93f,"Intro-Chase");
-                await Scene(7.05f,"Intro");
+                await Scene(5.78f,"Intro-Truck");
+                await Scene(7.34f,"Intro");
                 while(opening<Sting || orbitTime<.8f) await Frame();
                 await Capture("Start"); EnterStudio();
                 await Capture("Designer");
@@ -201,6 +203,13 @@ public partial class Studio
             }
             Check(angle==Chase.Chase && broadcast==filter,"camera and broadcast cycle");
             Check(!menuTrack.Playing,"menu music stops during lap");
+            _Input(new InputEventKey { Keycode=Key.F8, Pressed=true });
+            multiplier=8;
+            for (int i=0;i<600 && race.Lap<3;i++) TickSession(.1);
+            Check(race.Lap>=3 && race.BestLap>0,"timed lap through the gameplay loop");
+            Box();
+            for (int i=0;i<300 && race.Phase!="SERVICE";i++) TickSession(.1);
+            Check(race.Phase=="SERVICE","pit service through the gameplay loop");
             EndSession();
             await Frame();
             var point=track.Points[2];
@@ -243,6 +252,50 @@ public partial class Studio
             SetView(View.Plan);
             muted=true;
             for(int i=0;i<6;i++) await Frame();
+
+            var logPath=playtest?.FilePath ?? throw new InvalidOperationException("No playtest log");
+            var testProfile=System.IO.Path.GetDirectoryName(configPath)!;
+            Check(isolated && System.IO.Path.GetFileName(testProfile).StartsWith("TrackLab-test-",StringComparison.Ordinal)
+                && System.IO.Path.GetDirectoryName(logPath)==System.IO.Path.Combine(testProfile,"runs")
+                && System.IO.File.Exists(logPath),"isolated playtest log");
+            GD.Print("TRACKLAB_RUN_LOG="+logPath);
+            var args=OS.GetCmdlineUserArgs();
+            bool probe=args.Contains("--smoke") && !args.Contains("--gallery") && args.Contains("--log-probe");
+            const string testWarning="TrackLab diagnostic probe warning";
+            const string testError="TrackLab diagnostic probe managed exception";
+            if (probe)
+            {
+                GD.PushWarning(testWarning);
+                try { throw new InvalidOperationException(testError); }
+                catch (InvalidOperationException error) { diagnostics!.ReportException(error); }
+                await Frame();
+            }
+
+            // Read while the real game logger still owns its open write handle.
+            var entries=new System.Collections.Generic.List<(string Kind,string Message)>();
+            using (var reader=new System.IO.StreamReader(System.IO.File.Open(logPath,System.IO.FileMode.Open,
+                System.IO.FileAccess.Read,System.IO.FileShare.ReadWrite)))
+            {
+                while (reader.ReadLine() is string line)
+                {
+                    using var document=System.Text.Json.JsonDocument.Parse(line);
+                    var entry=document.RootElement;
+                    entries.Add((entry.GetProperty("kind").GetString()!,entry.GetProperty("message").GetString()!));
+                }
+            }
+            bool Logged(string kind,string text) => entries.Any(e=>e.Kind==kind && e.Message.Contains(text,StringComparison.Ordinal));
+            Check(Logged("startup",BuildInfo.Id),"logged launch build");
+            Check(Logged("session","layout="),"logged hotlap");
+            Check(Logged("camera","camera=Aerial"),"logged camera selection");
+            Check(Logged("driver","driver=manual"),"logged driver takeover");
+            Check(Logged("marker","camera=Chase"),"logged F8 marker in driving context");
+            Check(Logged("lap","Lap 2 · valid") && Logged("lap","splits ") && Logged("pit","phase=SERVICE"),
+                "playtest log includes timed crossing, sector times and service");
+            if (probe)
+            {
+                Check(Logged("warning",testWarning),"logged Godot warning probe");
+                Check(Logged("error",testError),"logged managed exception probe");
+            }
             GD.Print("TrackLab editor smoke test passed");
             GetTree().Quit();
         }

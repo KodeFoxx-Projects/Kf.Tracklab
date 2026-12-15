@@ -90,11 +90,12 @@ public partial class Studio
         PauseRace(false);
         UpdateVehicle(0);
         FollowCar(0);
+        LogStint();
         store.Log($"Started {carClass} / {program} / {(autopilot?"AI":"manual")} / {track.Name}");
     }
     void EndSession()
     {
-        store.Log($"Finished {carClass} / lap {race.Lap} / fastest {TimeLabel(race.BestLap)}");
+        store.Log($"Finished {carClass} / lap {race.Lap} / fastest {TimeLabel(race.BestLap)}", "end");
         WriteRecords();
         model.QueueFree();
         sound.Stop();
@@ -107,6 +108,11 @@ public partial class Studio
     }
     void PauseRace(bool value)
     {
+        if (racePaused != value)
+        {
+            playtest?.Write("event", value ? "Paused" : "Resumed");
+            nextDriverCheck = Time.GetTicksMsec()+15000;
+        }
         racePaused=value;
         if(!value) controlsTime=Math.Max(controlsTime,3.5f);
         sound.Silence(value||muted);
@@ -116,11 +122,14 @@ public partial class Studio
     {
         race.AutoDrive=autopilot=!race.AutoDrive;
         multiplier=1;
+        nextDriverCheck = Time.GetTicksMsec()+15000;
+        playtest?.Write("driver",DrivingContext());
         QueueRedraw();
     }
     void CameraMode(Chase mode)
     {
         angle=mode;
+        playtest?.Write("camera",DrivingContext());
         route.Visible=CurrentGuide;
         ResetDirector();
         FollowCar(0);
@@ -140,6 +149,7 @@ public partial class Studio
     }
     void RecoverCar()
     {
+        playtest?.Write("pit", "Reset to box · "+DrivingContext());
         race.ResetCar(); stamping=false; ResetDirector();
         facing=race.Forward;
         UpdateVehicle(0); FollowCar(0);
@@ -190,8 +200,7 @@ public partial class Studio
             accumulator-=StepTime;
         }
         if (race.Lap!=previous) WriteRecords();
-        if (race.Lap!=previous)
-            store.Log($"Lap {previous} / {TimeLabel(race.LastLap)} / {race.Phase} / grip model {race.Learned:P0}");
+        ObserveStint(previous);
         UpdateVehicle(dt*multiplier);
         FollowCar(dt*multiplier);
         if (!muted) sound.Follow(race,dt,details.CrowdGain(race.Position));

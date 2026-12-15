@@ -237,6 +237,12 @@ public partial class Studio
     public override void _Input(InputEvent e)
     {
         if (e is not InputEventKey k || !k.Pressed || k.Echo) return;
+        if (k.Keycode == Key.F8)
+        {
+            Bookmark(k.ShiftPressed);
+            GetViewport().SetInputAsHandled();
+            return;
+        }
         if (home && dialog==Dialog.None)
         {
             if (opening<Sting) Skip();

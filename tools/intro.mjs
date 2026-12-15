@@ -3,21 +3,25 @@
 import { writeFileSync } from 'node:fs';
 
 const hz = 48000, seconds = 9.25, frames = hz * seconds;
-// Five beats per shot. The racing cuts get progressively faster, then the
-// tempo opens up for the title and the orchestra takes over for the reveal.
+// Five beats per phrase. Each of the last two races has an extra cut
+// on beat four. Fit both halves to the camera cues in OpeningShots.cs.
+const formula = 2.2, punch = 3.55, gt = 4.25, truck = 5.42, logo = 6.14, reveal = 8.25;
 const shots = [
-    { start: 0,    beat: .44, root: 26, melody: [69,73,76,78] },
-    { start: 2.20, beat: .41, root: 28, melody: [71,73,80,78] },
-    { start: 4.25, beat: .35, root: 25, melody: [68,73,78,77] }
+    { start: 0,       cut: 1.32,  end: formula, root: 26, melody: [69,73,76,78] },
+    { start: formula, cut: punch, end: gt,      root: 28, melody: [71,73,80,78] },
+    { start: gt,      cut: truck, end: logo,    root: 25, melody: [68,73,78,77] }
 ];
-const logo = 6, reveal = 8.25;
+for (const shot of shots) {
+    const { start, cut, end } = shot;
+    shot.at = n => n < 3 ? start+(cut-start)*n/3 : cut+(end-cut)*(n-3)/2;
+}
 const tau = 2 * Math.PI, { sin, exp, tanh, sqrt, min, max } = Math;
 const pitch = note => 440 * 2 ** ((note - 69) / 12);
 const clamp = x => max(0, min(1, x));
 const ease = x => (x = clamp(x), x * x * (3 - 2 * x));
 const gate = (t, duration, attack, release) => ease(t/attack) * ease((duration-t)/release);
 const bus = () => [new Float64Array(frames), new Float64Array(frames)];
-const drums = bus(), bass = bus(), chords = bus(), lead = bus(), air = bus(), room = bus();
+const drums = bus(), bass = bus(), chords = bus(), lead = bus(), air = bus(), room = bus(), engines = bus();
 const duck = new Float64Array(frames).fill(1);
 let seed = 0x746c6162;
 function noise() {
@@ -71,32 +75,37 @@ function hat(at, level, decay, pan) {
         return level*metal(noise()+partials)*exp(-t/decay)*gate(t,5*decay,.0008,decay);
     });
 }
-for (const {start,beat} of shots) {
+for (const {start,at} of shots) {
     const opening = start === 0;
-    kick(start,opening ? .8 : 1);
-    kick(start+beat,.79);
-    kick(start+2*beat,.92);
-    snare(start+2*beat,opening ? .7 : 1);
-    kick(start+2.75*beat,.61);
-    kick(start+3.5*beat,.74);
-    if (start<4) {
-        snare(start+3.26*beat,.24);
-        kick(start+4*beat,.76);
-        snare(start+4*beat,.52);
-    } else {
-        for (let j = 0; j < 4; ++j) snare(start+(4+j*.125)*beat,.6-j*.09);
+    kick(start,opening ? .86 : 1.12);
+    kick(at(1),.87);
+    kick(at(2),1);
+    snare(at(2),opening ? .73 : 1.03);
+    kick(at(2.75),.57);
+    if (!opening) {
+        kick(at(3),start===gt ? 1.25 : 1.09);
+        snare(at(3),start===gt ? .66 : .45);
+        hat(at(3),.4,.09,.16);
     }
-    for (let i = 0; i < (start>4 ? 18 : 20); ++i) {
+    kick(at(3.5),.74);
+    if (start<gt) {
+        snare(at(3.25),.24);
+        kick(at(4),.84);
+        snare(at(4),.61);
+    } else {
+        for (let j = 0; j < 4; ++j) snare(at(4+j*.125),.62-j*.09);
+    }
+    for (let i = 0; i < (start===gt ? 18 : 20); ++i) {
         if (opening && i%2) continue;
         const open = i%4 === 2;
-        hat(start+i*beat/4 + (i%2)*.007, open ? .23 : i%2 ? .085 : .15,
+        hat(at(i/4) + (i%2)*.007, open ? .23 : i%2 ? .085 : .15,
             open ? .049 : .017, i%2 ? -.52 : .32);
     }
 }
-kick(logo,1.15);
-kick(logo+.45,.62);
-kick(logo+.90,.74);
-snare(logo+.90,.75);
+kick(logo,1.22);
+kick(logo+.422,.62);
+kick(logo+.844,.74);
+snare(logo+.844,.75);
 kick(reveal,1.08);
 
 // Additive wavetable keeps the higher partials of the unison synth band-limited.
@@ -123,10 +132,10 @@ function pad(at, duration, notes, level) {
     }
 }
 pad(0,2.34,[45,50,54,57,61,64],1);
-pad(2.2,2.18,[47,52,56,59,61,66],1.04);
-pad(4.25,1.64,[44,49,56,59,61],1.06);
-pad(4.25,.84,[66],1.32);
-pad(4.95,.91,[65],1.46);
+pad(formula,2.18,[47,52,56,59,61,66],1.04);
+pad(gt,1.81,[44,49,56,59,61],1.06);
+pad(gt,.89,[66],1.32);
+pad(gt+.78,1.02,[65],1.46);
 pad(logo,1.24,[42,49,54,57,61,68],1.25);
 pad(7.05,1.27,[44,49,56,59,66],.7);
 pad(reveal,1.08,[42,49,54,57,61,68,73],1.45);
@@ -140,16 +149,16 @@ function low(at, duration, note, level) {
         return level * tanh(core+growl) * gate(t,duration,.008,min(.08,duration*.3)) * (.7+.3*exp(-6*t));
     });
 }
-for (const {start,beat,root} of shots) {
+for (const {at,root} of shots) {
     for (const [t,d,n,v] of [[0,.72,0,.94],[.75,.23,12,.51],[1,.46,0,.79],[1.5,.46,0,.87],
                               [2,.7,0,.97],[2.75,.24,12,.57],[3,.46,0,.8],[3.5,.45,0,.76],
                               [4,.44,0,.94],[4.5,.42,12,.5]]) {
-        if (start+t*beat<5.8) low(start+t*beat,d*beat,root+n,v);
+        if (at(t)<logo-.23) low(at(t),at(t+d)-at(t),root+n,v);
     }
 }
-low(6,.43,30,.97);
-low(6.45,.42,30,.65);
-low(6.90,.32,30,.79);
+low(logo,.41,30,.97);
+low(logo+.422,.4,30,.65);
+low(logo+.844,.32,30,.79);
 low(reveal,.91,30,1.05);
 
 // Glassy FM pluck supported by a warm octave below. The 3+3+2 motif
@@ -169,13 +178,13 @@ function hook(at, note, duration, level) {
             .034*level*wave(f*t*(1+.005*pan)) * gate(t,duration,.025,.14) * exp(-2.2*t));
     }
 }
-for (const {start,beat,melody} of shots) {
-    hook(start,melody[0],.75*beat,.86);
-    hook(start+.75*beat,melody[1],.70*beat,.88);
-    hook(start+1.5*beat,melody[2],.49*beat,.86);
-    hook(start+2*beat,melody[3],1.33*beat,1.04);
-    hook(start+3.5*beat,melody[1],.45*beat,.64);
-    hook(start+4*beat,start>4 ? 80 : melody[2],.54*beat,.83);
+for (const {start,at,melody} of shots) {
+    hook(start,melody[0],at(.75)-start,.86);
+    hook(at(.75),melody[1],at(1.45)-at(.75),.88);
+    hook(at(1.5),melody[2],at(1.99)-at(1.5),.86);
+    hook(at(2),melody[3],at(3.33)-at(2),1.04);
+    hook(at(3.5),melody[1],at(3.95)-at(3.5),.64);
+    hook(at(4),start===gt ? 80 : melody[2],at(4.54)-at(4),.83);
 }
 hook(logo,78,1.14,1.16);
 hook(logo,73,1.04,.64);
@@ -188,11 +197,11 @@ hook(reveal,66,.96,.78);
 // Wide noise swells and a rising, harmonically locked turbine lead into the logo hit.
 for (const side of [-.82,.82]) {
     const sweep = band(1100,7200);
-    for (const [at,duration,level] of [[0,.87,.11],[2.2,.82,.12],[4.25,.74,.13],[6,1.4,.16],[8.25,.99,.14]]) {
+    for (const [at,duration,level] of [[0,.87,.11],[formula,.82,.12],[gt,.74,.13],[truck,.55,.13],[logo,1.4,.16],[reveal,.99,.14]]) {
         voice(air,at,duration,side,t =>
             level*sweep(noise())*gate(t,duration,.007,.13)*exp(-4*t/duration));
     }
-    for (const [at,duration,level] of [[1.14,1.06,.15],[3.7,.55,.12],[4.39,1.45,.18],[5.84,.16,.15],[7.12,1.13,.19]]) {
+    for (const [at,duration,level] of [[1.14,1.06,.15],[3.7,.55,.12],[4.39,1.58,.15],[logo-.16,.16,.15],[7.12,1.13,.19]]) {
         voice(air,at,duration,side,t => level*sweep(noise())*(t/duration)**2*gate(t,duration,.1,.036));
     }
     let cycles = 0;
@@ -205,6 +214,62 @@ for (const side of [-.82,.82]) {
 }
 for (const hit of [logo,reveal])
     voice(drums,hit,1.04,0,t => .39*sin(tau*(35*t+.87*(1-exp(-40*t))))*exp(-4.2*t)*gate(t,1.04,.002,.1));
+
+// Stereo drive-bys. Track each bank's exhaust pulse train through a gear change,
+// then shift pitch and pan together as the source crosses the camera plane.
+const passLevel = new Float64Array(frames);
+function pass(start, closest, end, cylinders, rpm, redline, speed, distance, direction, level) {
+    const diesel = cylinders === 6;
+    const induction = band(580,3100), buffeting = band(72,650), slipstream = band(1700,7200);
+    const shift = start+(closest-start)*.52;
+    let turns = 0, turbo = 0, exhaust = 0;
+    for (let i = Math.round(start*hz); i < Math.round(end*hz); ++i) {
+        const t = i/hz, elapsed = t-start, progress = elapsed/(end-start);
+        const range = (t-closest)*speed/distance;
+        const radial = range/sqrt(1+range*range);
+        const doppler = 343/(343+speed*radial);
+        const near = 1/(1+range*range)**.39;
+        const clutch = ease((t-shift)/.042);
+        const revs = rpm + (redline-rpm)*min(1,progress*1.72) - rpm*.19*clutch;
+        const throttle = 1-.73*gate(t-shift+.007,.084,.013,.046);
+        turns += revs/60 * doppler * (1+.005*sin(37*t)+.002*noise()) / hz;
+        const pulses = turns*cylinders/2;
+        const uneven = .024*sin(tau*turns) + .015*sin(tau*turns*.5);
+        const leftBank = wave(pulses*.5+uneven);
+        const rightBank = wave(pulses*.5+.5-uneven);
+        const vibration = sin(tau*turns*1.5) * (diesel ? .36 : .12);
+        const rasp = induction(noise())*(.54+.46*sin(tau*pulses));
+        const stack = leftBank+.77*rightBank+.53*wave(pulses)+vibration+.53*rasp;
+        exhaust += (diesel ? .17 : .38)*(tanh(stack*1.65)-exhaust);
+        turbo += (diesel ? 12 : 4.65)*revs*cylinders*doppler/(120*hz);
+        const whine = sin(tau*turbo+.52*sin(tau*turns))*(diesel ? .11 : .062);
+        const airRush = .68*buffeting(noise())+.29*slipstream(noise());
+        const gateGain = gate(elapsed,end-start,diesel ? .16 : .23,.15);
+        const amplitude = gateGain*near*level;
+        const signal = amplitude*(throttle*exhaust+whine+near*airRush);
+        const pan = direction*radial;
+        engines[0][i] += signal*sqrt(1-pan);
+        engines[1][i] += signal*sqrt(1+pan);
+        passLevel[i] = max(passLevel[i],gateGain*near);
+    }
+}
+pass(formula-.08,punch,gt+.04,8,8000,11750,68,9,-.81,.255);
+pass(gt-.09,gt+.42,truck+.08,8,4050,7160,44,8,.6,.198);
+pass(gt+.19,truck-.25,truck+.13,8,3700,6730,49,6,-.69,.13);
+pass(truck-.23,truck+.31,logo-.054,6,1690,2940,41,7,.81,.39);
+
+// A short impact marks each camera cut, with a deeper descending hit under the truck.
+for (const at of [formula,punch,gt,truck,logo]) {
+    const diesel = at===truck;
+    const clack = band(590,5300);
+    const length = diesel ? .56 : .33;
+    voice(drums,at,length,0,t => {
+        const fall = (diesel ? 33 : 68)*t+1.6*(1-exp(-30*t));
+        const body = tanh(1.7*sin(tau*fall)+.55*wave(2*fall));
+        return gate(t,length,.001,.079)*(.46*clack(noise())*exp(-71*t)
+            + (diesel ? .31 : .14)*body*exp(-3*t/length));
+    });
+}
 
 // Crescendo into the menu. A low pedal and staggered string-like unison
 // voices open from a dark C# dominant to a bright F# minor resolution.
@@ -256,24 +321,26 @@ for (let ch = 0; ch < 2; ++ch) {
     for (let i = 0; i < frames; ++i) {
         const t = i/hz;
         const pulse = duck[i];
-        const dry = drums[ch][i] + bass[ch][i]*pulse + chords[ch][i]*(.37+.63*pulse)
-            + lead[ch][i]*(.78+.22*pulse) + air[ch][i] + room[ch][i]*.53;
+        const rhythm = drums[ch][i]*1.08 + bass[ch][i]*pulse;
+        const theme = chords[ch][i]*(.37+.63*pulse) + lead[ch][i]*(.78+.22*pulse)
+            + air[ch][i] + room[ch][i]*.53;
+        const dry = rhythm + theme*(1-.23*passLevel[i]) + engines[ch][i]*(.74+.26*pulse);
         const opening = ease(t/2.2);
         filtered += (.055+.945*opening**3)*(dry-filtered);
         dc += .00235*(filtered-dc);
-        const breath = 1-.66*ease((t-5.77)/.09)*(1-ease((t-5.95)/.05));
+        const breath = 1-.77*ease((t-logo+.19)/.08)*(1-ease((t-logo+.031)/.031));
         mix[2*i+ch] = (filtered-dc) * (.73+.27*opening) * breath * ease((seconds-t)/.67);
     }
 }
 const db = x => (20*Math.log10(x)).toFixed(2);
 const rms = data => sqrt(data.reduce((s,x) => s+x*x,0)/data.length);
-const gain = .20/rms(mix);
+const gain = .224/rms(mix);
 let peak = 0;
 for (let i = 0; i < mix.length; ++i) {
     mix[i] = tanh(mix[i]*gain);
     peak = max(peak,Math.abs(mix[i]));
 }
-const master = min(1.14, .87/peak);
+const master = min(1.14, .85/peak);
 const wav = Buffer.alloc(44+mix.length*2);
 wav.write('RIFF',0);
 wav.writeUInt32LE(wav.length-8,4);

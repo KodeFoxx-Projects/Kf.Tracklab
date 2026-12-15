@@ -32,6 +32,7 @@ public partial class Studio
             Label("Arrows or WASD to drive     ·     Down or Space to brake",cx,b.Position.Y+80,14,Dim,medium,.5f);
             Label("Tab   Driver       C   Camera       V   Filter       H   HUD",cx,b.Position.Y+106,14,Dim,medium,.5f);
             Label("P   Box this lap       F   Speed       B   Line       M   Sound",cx,b.Position.Y+132,14,Dim,medium,.5f);
+            Label("F8   Mark a moment       Shift + F8   Show log",cx,b.Position.Y+356,13,Dim,medium,.5f);
             Button(new Rect2(cx-210,b.Position.Y+166,420,50),"Resume",()=>PauseRace(false),"play",true);
             Button(new Rect2(cx-210,b.Position.Y+230,420,48),"Return to pit box",()=>{RecoverCar();PauseRace(false);});
             Button(new Rect2(cx-210,b.Position.Y+292,420,48),"Exit to editor",EndSession);

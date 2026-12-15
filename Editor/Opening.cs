@@ -36,14 +36,22 @@ public partial class Studio
             render_mode unshaded;
             uniform sampler2D capture : hint_screen_texture, filter_linear, repeat_disable;
             uniform float clock;
+            uniform float impact;
             uniform bool blueprint;
             void fragment() {
                 vec2 uv=SCREEN_UV;
                 vec2 v=uv-.5;
-                vec2 motion=vec2(.00065,.0002)*sin(clock*2.);
+                // Brief lens compression at each cut. Keep the centre crisp.
+                float rim=smoothstep(.04,.31,dot(v,v));
+                uv-=v*impact*.052;
+                vec2 motion=vec2(.00065,.0002)*sin(clock*2.)+impact*v*.016*rim;
                 vec3 rgb=texture(capture,uv).rgb;
                 rgb.r=texture(capture,uv+motion).r;
                 rgb.b=texture(capture,uv-motion).b;
+                if (impact>.001) {
+                    vec2 smear=v*impact*.085*rim;
+                    rgb=rgb*.6+texture(capture,uv-smear*.4).rgb*.25+texture(capture,uv-smear).rgb*.15;
+                }
                 float luma=dot(rgb,vec3(.21,.72,.07));
                 float shadow=smoothstep(.04,.40,luma);
                 vec3 blue=mix(vec3(.015,.028,.075),vec3(.23,.41,.53),smoothstep(.06,.68,luma));
@@ -52,9 +60,10 @@ public partial class Studio
                 colour=mix(blue,colour,blueprint ? .14 : .88);
                 colour+=vec3(.021,.036,.079)*(1.-shadow);
                 colour+=vec3(.12,.043,.005)*smoothstep(.62,1.,luma);
-                float vignette=1.-.77*smoothstep(.045,.5,dot(v,v));
+                float vignette=1.-.64*smoothstep(.045,.5,dot(v,v));
                 float flare=pow(max(0.,1.-abs(uv.x+.31*uv.y-fract(clock*.37)*1.6)*2.1),4.);
                 float grain=fract(52.982*fract(dot(FRAGCOORD.xy,vec2(.06711,.005837))+clock*.56));
+                colour+=vec3(.11,.055,.028)*impact;
                 COLOR=vec4(colour*vignette+vec3(.08,.023,.02)*flare+(grain-.5)*.043,1.);
             }
             """ }};
@@ -123,6 +132,9 @@ public partial class Studio
         var cue=OpeningShots[index];
         float age=opening-cue.At;
         lensEffect.SetShaderParameter("clock",opening);
+        float next = index+1<OpeningShots.Length ? OpeningShots[index+1].At : Reveal;
+        float hit = 1-Mathf.SmoothStep(0,.19f,age) + Mathf.SmoothStep(next-.1f,next,opening);
+        lensEffect.SetShaderParameter("impact",hit);
         if (cue.Camera==FilmCamera.Blueprint)
         {
             // Drag a real bend and rebuild its fillet, kerbs, run-off and elevation.
@@ -161,7 +173,7 @@ public partial class Studio
         var carCenter=cars[0].Position;
         if (cue.Camera==FilmCamera.LowFront)
         {
-            float u=Mathf.SmoothStep(0,2.15f,age);
+            float u=Mathf.SmoothStep(0,1.66f,age);
             var viewPoint=carCenter+World(f*(6.6f+1.5f*u)-side*(4.4f-u*3.1f),.86f+u*.37f);
             camera.SetPerspective(39+3*u,.08f,3000);
             camera.LookAtFromPosition(viewPoint,carCenter+World(side*(.4f+u),.52f));
@@ -169,6 +181,25 @@ public partial class Studio
         }
         else
         {
+            if (cue.Camera==FilmCamera.FlyBy)
+            {
+                float u=Mathf.SmoothStep(0,.77f,age);
+                // Sweep past the near tyre as the second car draws level.
+                var lens=carCenter+World(f*(3.25f-4.9f*u)+side*(3.1f+.7f*u),.58f+.54f*u);
+                camera.SetPerspective(48+6*u,.06f,3000);
+                camera.LookAtFromPosition(lens,carCenter+World(f*(.65f-.7f*u),.56f));
+                camera.RotateObjectLocal(Vector3.Back,.068f-.13f*u);
+                return;
+            }
+            if (cue.Camera==FilmCamera.Truck)
+            {
+                float u=Mathf.SmoothStep(0,.78f,age);
+                var lens=carCenter+World(f*(10.3f-2.6f*u)+side*(6.4f-4.2f*u),1.68f-u*.83f);
+                camera.SetPerspective(37+u*7,.1f,3600);
+                camera.LookAtFromPosition(lens,carCenter+World(f*.55f,1.45f));
+                camera.RotateObjectLocal(Vector3.Back,-.068f+.07f*u);
+                return;
+            }
             float boom=Mathf.SmoothStep(.07f,3.8f,age+cue.BoomLeadIn);
             var eye=carCenter+World(-f*(6.4f+boom*12)+side*(2.7f+boom*3),2.3f+boom*21);
             camera.SetPerspective(49,.1f,3600);
@@ -196,6 +227,39 @@ public partial class Studio
         Stripe(x+w*1.02f,6,SignalRed);
     }
 
+    // Trace the geometry from the current shot, including edits made during the film.
+    void FilmTrace(bool plan,float progress)
+    {
+        const int steps=196;
+        float scale=Math.Min(Size.X/1460f,Size.Y/830f);
+        Vector2 ProjectTrace(float u)
+        {
+            V spot=OnTrack(shot,shot.StartDistance+shot.Length*u);
+            return plan ? camera.UnprojectPosition(World(spot,0))
+                : Size*.5f+Screen(spot).Rotated(-.24f)*scale*1.52f;
+        }
+        var previous=ProjectTrace(0);
+        for (int i=1;i<=steps;i++)
+        {
+            float u=(float)i/steps;
+            var point=ProjectTrace(u);
+            float strength=Mathf.Clamp(1-(progress-u)*3,0,1);
+            if (u>progress) strength=0;
+            if (!plan || strength>0)
+            {
+                var shade=plan ? new Color(SignalRed,strength*.96f) :
+                    new Color(SignalRed,.10f+strength*.38f);
+                DrawLine(previous,point,shade,plan?3:2,true);
+            }
+            previous=point;
+        }
+        if (progress is >0 and <1)
+        {
+            var head=ProjectTrace(progress);
+            Dot(head,10,new Color(SignalRed,.24f)); Dot(head,4,SignalRed); Dot(head,2,Colors.White);
+        }
+    }
+
     void DrawOpening()
     {
         float t=opening, w=Size.X, h=Size.Y;
@@ -212,6 +276,7 @@ public partial class Studio
         for(float y=t*12%step;y<h;y+=step) Line(0,y,w,y,gridColor);
         if (edit)
         {
+            FilmTrace(true,(t-cue.At)*.74f);
             for(int i=0;i<film!.Points.Count;i++)
             {
                 var point=shot.Road.FirstOrDefault(s=>s.Segment==i);
@@ -227,9 +292,19 @@ public partial class Studio
                 Label("R   "+Number(shot.Radii[editIndex],"0.0")+" m",tab.X+17,tab.Y-17,16,Colors.White,bold);
             }
         }
-        if(cue.Camera!=FilmCamera.TitleBoom)
+        if(cue.Camera==FilmCamera.FlyBy)
         {
-            float slide=1-Ease(cue.At+.03f,cue.At+.38f);
+            // No lower third in the close-up. The tick marks pass like the pit wall.
+            for(int i=0;i<44;i++)
+            {
+                float x=(i*41+t*920)%w;
+                float y=h*.898f;
+                Line(x,y,x-5,y+10,new Color(Colors.White,i%5==0?.58f:.21f),2);
+            }
+        }
+        else if(cue.Camera!=FilmCamera.TitleBoom)
+        {
+            float slide=1-Ease(cue.At+.02f,cue.At+(cue.Camera==FilmCamera.Truck?.21f:.33f));
             float x=w*.072f-slide*390,y=h*.782f;
             DrawPolygon(new Vector2[]{new(0,h*.48f),new(w*.68f,h*.48f),new(w*.68f,h),new(0,h)},
                 new Color[]{new(FilmBlack,0),new(FilmBlack,0),new(FilmBlack,0),new(FilmBlack,.9f)});
@@ -239,6 +314,7 @@ public partial class Studio
         }
         else
         {
+            FilmTrace(false,(t-title)*.65f);
             for(int i=0;i<10;i++)
             {
                 float phase=(t*.21f+i*.1f)%1;
@@ -247,9 +323,21 @@ public partial class Studio
             float enter=Ease(title,title+.33f),open=Ease(title+.23f,title+.68f),glide=Ease(Reveal-.82f,Reveal);
             float width=Measure(cue.Heading,132,display);
             var p=center+new Vector2(0,-29);
+            if (open>0 && open<1)
+            {
+                for (int i=1;i<=3;i++)
+                    Label(cue.Heading,p.X+80+(1-open)*(190+i*37),p.Y-7,132,new Color(SignalRed,open*(1-open)*.55f),display,.5f);
+            }
             if(open>0) Label(cue.Heading,p.X+80+(1-open)*190,p.Y-7,132,new Color(Colors.White,open),display,.5f);
             Icon("mark",p-new Vector2(open*(width/2+12)+(1-enter)*270,0),SignalRed,140+18*(1-enter)+8*glide);
             float line=Ease(title+.25f,title+.82f);
+            float rush=Ease(title+.1f,title+.7f);
+            if (rush<1)
+                for(int i=0;i<6;i++)
+                {
+                    float tip=p.X-75-Math.Abs((i-3)*14)-Mathf.Lerp(0,450,rush);
+                    Line(tip-230,p.Y+i*14-39,tip,p.Y+i*14-39,new Color(SignalRed,(1-rush)*enter*.66f),3);
+                }
             Line(p.X-298*line,p.Y+92,p.X+298*line,p.Y+92,SignalRed,3);
             float text=Ease(title+.44f,title+.93f);
             Label(cue.Caption,p.X,p.Y+141+18*(1-text),22,new Color(Colors.White,text),medium,.5f);

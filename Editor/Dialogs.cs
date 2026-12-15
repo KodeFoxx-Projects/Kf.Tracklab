@@ -37,7 +37,7 @@ public partial class Studio
             {
                 Label(key,x,row,14,High,bold);
                 Label(action,x+178,row,14,Text);
-                row+=31;
+                row+=29;
             }
             Help("V   /   Drag","Select or move a control point");
             Help("D   /   Click","Draw a new circuit or insert a point");
@@ -52,6 +52,7 @@ public partial class Studio
             Help("Ctrl / Cmd + Z","Undo an edit, add Shift to redo");
             Help("Ctrl / Cmd + S / O","Save to library or open a circuit");
             Help("Esc","Cancel a drag or return to selection");
+            Help("F8   /   Shift + F8","Mark a moment or show the playtest log");
             Label("Audio by vinish.dev  ·  CC BY 4.0  ·  pitched and layered in game",x,y+500,13,Dim);
             Label("vinish.dev/free-sound-effects    /    Trackside models by Kenney",x,y+519,13,Dim);
             return;

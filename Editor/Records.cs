@@ -32,7 +32,7 @@ public partial class Studio
             times=data;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
-        { store.Log("Could not read lap records. "+ex.Message); }
+        { store.Log("Could not read lap records. "+ex.Message, "error"); }
     }
     void WriteRecords()
     {
@@ -51,6 +51,6 @@ public partial class Studio
             File.Move(tmp,timingFile,true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
-        { store.Log("Could not save lap records. "+ex.Message); }
+        { store.Log("Could not save lap records. "+ex.Message, "error"); }
     }
 }

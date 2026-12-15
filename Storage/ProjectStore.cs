@@ -12,7 +12,7 @@ using System.Text.Json.Serialization.Metadata;
 namespace TrackLab;
 
 /// <summary>Portable, versioned circuit files and a separate working copy.</summary>
-public sealed class ProjectStore(string directory)
+public sealed class ProjectStore(string directory, RunLog? runs = null)
 {
     private const int Version = 1;
     private const int MaxFileBytes = 1024 * 1024;
@@ -35,7 +35,7 @@ public sealed class ProjectStore(string directory)
         }
         catch (Exception ex) when (IsFileError(ex))
         {
-            Log($"Autosave failed: {ex.Message}");
+            Log($"Autosave failed: {ex.Message}", "error");
             return false;
         }
     }
@@ -49,7 +49,7 @@ public sealed class ProjectStore(string directory)
             foreach (var path in Directory.EnumerateFiles(Circuits, "*.json"))
                 if (Read(path) is { } c) names.Add(c.Name);
         }
-        catch (Exception ex) when (IsFileError(ex)) { Log($"Library error: {ex.Message}"); }
+        catch (Exception ex) when (IsFileError(ex)) { Log($"Library error: {ex.Message}", "error"); }
         names.Sort(StringComparer.OrdinalIgnoreCase);
         return names.ToArray();
     }
@@ -67,7 +67,7 @@ public sealed class ProjectStore(string directory)
         }
         catch (Exception ex) when (IsFileError(ex))
         {
-            Log($"Save failed: {ex.Message}");
+            Log($"Save failed: {ex.Message}", "error");
             throw new IOException(ex.Message, ex);
         }
     }
@@ -116,12 +116,12 @@ public sealed class ProjectStore(string directory)
                 Validate(c, session);
                 if (!session && FileName(c.Name) != Path.GetFileName(path))
                     throw new InvalidDataException("Project name does not match the file.");
-                if (candidate != path) Log($"Recovered {c.Name} from backup");
+                if (candidate != path) Log($"Recovered {c.Name} from backup", "warning");
                 return c;
             }
             catch (Exception ex) when (IsFileError(ex))
             {
-                Log($"Read failed for {Path.GetFileName(candidate)}: {ex.Message}");
+                Log($"Read failed for {Path.GetFileName(candidate)}: {ex.Message}", "error");
             }
         }
         return null;
@@ -179,8 +179,9 @@ public sealed class ProjectStore(string directory)
         ex is IOException or InvalidDataException or UnauthorizedAccessException or JsonException or ArgumentException;
 
     /// <summary>Best effort. A read-only profile must still allow drawing and editing.</summary>
-    public void Log(string message)
+    public void Log(string message, string kind = "event")
     {
+        runs?.Write(kind, message);
         try
         {
             lock (LogLock)

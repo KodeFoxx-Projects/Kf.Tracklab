@@ -1,0 +1,177 @@
+// Local, read-only summaries of Storage/RunLog.cs output. No game or SDK required.
+import { createReadStream, readdirSync, statSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { basename, join } from 'node:path';
+
+const usage = 'Usage: node tools/review-run.mjs [--last N] [profile-directory | runs-directory | run.jsonl]';
+const env = process.env;
+const root = process.platform === 'win32' ? join(env.APPDATA || join(homedir(), 'AppData', 'Roaming'), 'Godot')
+    : process.platform === 'darwin' ? join(homedir(), 'Library', 'Application Support', 'Godot')
+    : join(env.XDG_DATA_HOME || join(homedir(), '.local', 'share'), 'godot');
+const defaultRuns = join(root, 'app_userdata', 'Kf.TrackLab', 'runs');
+
+function safe(text, limit = 220) {
+    // Include ANSI escapes, C1 controls, bidi overrides and Unicode line breaks.
+    const value = text.slice(0, limit).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu,
+        c => '\\u' + c.codePointAt(0).toString(16).padStart(4, '0'));
+    return value + (text.length > limit ? '…' : '');
+}
+
+function newest(path, count) {
+    const info = statSync(path, { throwIfNoEntry: false });
+    if (!info) return [];
+    if (info.isFile()) return [path];
+    if (!info.isDirectory()) throw new Error('Expected a regular file or directory.');
+    const runs = join(path, 'runs');
+    const directory = statSync(runs, { throwIfNoEntry: false })?.isDirectory() ? runs : path;
+    return readdirSync(directory, { withFileTypes: true })
+        .filter(entry => entry.isFile() && /\.jsonl$/i.test(entry.name))
+        .map(entry => join(directory, entry.name))
+        .map(file => ({ file, time: statSync(file, { throwIfNoEntry: false })?.mtimeMs }))
+        .filter(entry => entry.time !== undefined)
+        .sort((a, b) => b.time - a.time || b.file.localeCompare(a.file))
+        .slice(0, count).map(entry => entry.file);
+}
+
+// Bound both the input snapshot (the game may still be running) and partial lines.
+async function* lines(file) {
+    const size = statSync(file).size;
+    if (!size) return;
+    let tail = '';
+    for await (const chunk of createReadStream(file, { encoding: 'utf8', end: size - 1 })) {
+        const parts = (tail + chunk).split('\n');
+        tail = parts.pop().slice(0, 16385);
+        for (const part of parts) yield part;
+    }
+    if (tail) yield tail;
+}
+
+function parse(line) {
+    if (line.length > 16384) return;
+    try {
+        const { utc, ms, kind, message } = JSON.parse(line);
+        if (typeof utc !== 'string' || !Number.isFinite(Date.parse(utc)) ||
+            !Number.isSafeInteger(ms) || ms < 0 || typeof kind !== 'string' ||
+            !/^[a-z]{1,48}$/.test(kind) || typeof message !== 'string') return;
+        return { utc, ms, kind, message };
+    } catch { /* A crash or concurrent append may leave an incomplete line. */ }
+}
+
+function time(ms) {
+    const minutes = Math.floor(ms / 60000);
+    return minutes + ':' + ((ms % 60000) / 1000).toFixed(3).padStart(6, '0');
+}
+
+const row = e => time(e.ms).padStart(10) + '  ' + e.kind.padEnd(8) + ' ' + safe(e.message, e.kind === 'error' ? 512 : 260);
+function keep(list, item, max) {
+    list.push(item);
+    if (list.length > max) list.shift();
+}
+
+async function report(file) {
+    const counts = Object.create(null);
+    const stints = [], markers = [], recent = [];
+    const issues = new Map([['error', []], ['warning', []], ['stall', []]]);
+    let first, startup, last, design, sample, action, skipped = 0, brokenTail = false;
+    let slowest = Infinity, longest = 0;
+    for await (const line of lines(file)) {
+        const raw = line.trim();
+        if (!raw) continue;
+        const e = parse(raw);
+        brokenTail = !e;
+        if (!e) { skipped++; continue; }
+        first ??= e;
+        last = e;
+        const kind = ['exception', 'fatal', 'crash'].includes(e.kind) ? 'error' : e.kind;
+        counts[kind] = (counts[kind] || 0) + 1;
+        if (kind === 'startup') startup ??= e;
+        if (kind === 'design') design = e;
+        if (kind === 'session') keep(stints, { start: e, laps: [], events: [] }, 3);
+        if (['lap', 'pit', 'end'].includes(kind)) {
+            if (!stints.length) stints.push({ laps: [], events: [] });
+            keep(kind === 'lap' ? stints.at(-1).laps : stints.at(-1).events, e, 3);
+        }
+        if (kind === 'marker') keep(markers, e, 5);
+
+        // Keep separate limits so a burst of repeated warnings never hides a crash.
+        const list = issues.get(kind);
+        if (list) {
+            const previous = list.at(-1);
+            if (previous?.entry.message === e.message) {
+                previous.count++;
+                previous.entry = e;
+                previous.before = [action, sample];
+                previous.after = undefined;
+            } else keep(list, { entry: e, count: 1, before: [action, sample] }, 2);
+        } else {
+            for (const items of issues.values()) for (const item of items) item.after ??= e;
+            if (kind === 'sample') {
+                sample = e;
+                const match = e.message.match(/^fps=(\d+(?:\.\d+)?) maxFrameMs=(\d+) /);
+                if (match) {
+                    slowest = Math.min(slowest, Number(match[1]));
+                    longest = Math.max(longest, Number(match[2]));
+                }
+            } else if (!['startup', 'exit'].includes(kind)) action = e;
+            keep(recent, e, 3);
+        }
+    }
+    const ended = !brokenTail && last?.kind === 'exit';
+    const count = (key, label = key) => (counts[key] || 0) + ' ' + label + (counts[key] === 1 ? '' : 's');
+    const output = [
+        'Run  ' + safe(basename(file)) + (first ? '  ·  ' + new Date(first.utc).toISOString() : ''),
+        'Build  ' + (startup ? safe(startup.message, 1024) : 'unavailable'),
+        'Elapsed  ' + (last ? time(last.ms) : 'unknown') + '  ·  ' +
+            (ended ? 'exit recorded  ·  ' + safe(last.message) : 'no final exit — interrupted or still running'),
+        [count('session', 'stint'), count('lap', 'lap event'), count('pit', 'pit event'), count('marker')].join('  ·  '),
+        [count('error'), count('warning'), count('stall')].join('  ·  ')
+    ];
+    if (Number.isFinite(slowest))
+        output.push('Lowest sampled FPS  ' + slowest + '  ·  longest sampled frame  ' + longest + ' ms');
+    if (skipped) output.push('Skipped ' + skipped + ' malformed or incomplete line(s).');
+    const byTime = (a, b) => a.ms - b.ms;
+    if (design) output.push('Latest design', row(design));
+    if (stints.length) output.push('Recent stints', ...stints.flatMap(s =>
+        [s.start, ...s.laps, ...s.events].filter(Boolean).sort(byTime).map(row)));
+    if (markers.length) output.push('Recent F8 markers', ...markers.map(row));
+    const context = new Map();
+    for (const item of [...issues.values()].flat()) {
+        for (const e of [...item.before, item.entry, item.after].filter(Boolean))
+            context.set(e, e === item.entry && item.count > 1 ? '  ×' + item.count : '');
+    }
+    if (context.size) output.push('Recent problems and context',
+        ...[...context.keys()].sort(byTime).map(e => row(e) + context.get(e)));
+    const tail = recent.filter(e => !context.has(e));
+    if (!ended && tail.length) output.push('Last activity', ...tail.map(row));
+    return output.join('\n');
+}
+
+async function main(args) {
+    let path, count = 1;
+    for (let i = 0; i < args.length; i++) {
+        const arg = args[i];
+        if (arg === '--help' || arg === '-h') {
+            console.log(usage + '\nReads the newest local run by default in ' + safe(defaultRuns));
+            return;
+        }
+        if (arg === '--last' && /^[1-9]\d*$/.test(args[i + 1]) && Number.isSafeInteger(Number(args[i + 1])))
+            count = Number(args[++i]);
+        else if (!path && !arg.startsWith('-')) path = arg;
+        else { console.error(usage); process.exitCode = 2; return; }
+    }
+    const files = newest(path || defaultRuns, count);
+    if (!files.length) {
+        console.error('No local playtest logs found at ' + safe(path || defaultRuns));
+        process.exitCode = 1;
+    }
+    for (const file of files) {
+        try { console.log(await report(file) + '\n'); }
+        catch (error) { failed(error); }
+    }
+}
+
+function failed(error) {
+    console.error('Cannot review playtest logs. ' + safe(error.message));
+    process.exitCode = 1;
+}
+await main(process.argv.slice(2)).catch(failed);

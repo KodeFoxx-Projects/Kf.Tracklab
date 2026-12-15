@@ -59,7 +59,8 @@ public partial class Studio : Control
         if(record) captureLeft=recordRace?15.96f:10.35f;
         string path = isolated || record ? System.IO.Path.Combine(System.IO.Path.GetTempPath(), "TrackLab-test-" + Guid.NewGuid().ToString("N"))
             : ProjectSettings.GlobalizePath("user://");
-        store = new ProjectStore(path);
+        StartLog(path);
+        store = new ProjectStore(path,playtest);
         garage=new Garage(path);
         Preferences(path);
         InitUi();
@@ -72,6 +73,7 @@ public partial class Studio : Control
         selected = track.Points.Count > 3 ? 2 : -1;
         if (!track.Closed) mode = Mode.Draw;
         Rebuild();
+        playtest?.Write("design", RunContext());
         Fit();
         Resized += () => { if (IsInsideTree()) { UpdateCamera(); QueueRedraw(); } };
         if (recordRace) StartRecording();
@@ -81,16 +83,31 @@ public partial class Studio : Control
 
     public override void _ExitTree()
     {
-        if (store == null || track == null) return;
-        menuTrack.Stop(); venue.Stop(); music.Stop();
-        if (saveDelay >= 0 || draggingChanged) FlushSession();
-        if(view==View.Race) WriteRecords();
-        store.Log("Closed editor");
+        try
+        {
+            if (store == null || track == null) return;
+            menuTrack.Stop(); venue.Stop(); music.Stop();
+            if (saveDelay >= 0 || draggingChanged) FlushSession();
+            if (view==View.Race)
+            {
+                WriteRecords();
+                playtest?.Write("end", $"Quit session · best {TimeLabel(race.BestLap)} · {DrivingContext()}");
+            }
+            store.Log("Closed editor");
+        }
+        finally
+        {
+            diagnostics?.Dispose();
+            playtest?.Dispose();
+        }
     }
     public override void _Notification(int what)
     {
+        if (what == NotificationApplicationFocusIn) focused=true;
         if (what == NotificationApplicationFocusOut && track != null)
         {
+            focused=false;
+            ResetFrameWindow();
             FinishDrag();
             if (saveDelay >= 0) FlushSession();
             if (view==View.Race && !isolated && !recordRace) PauseRace(true);
@@ -99,6 +116,7 @@ public partial class Studio : Control
 
     public override void _Process(double delta)
     {
+        ObserveFrames();
         if(captureLeft>0) TickCapture((float)delta);
         MixAmbience((float)delta);
         if (home) UpdateWelcome((float)delta);
@@ -128,6 +146,7 @@ public partial class Studio : Control
     }
     void Notify(string message)
     {
+        if (message.StartsWith("Could not",StringComparison.Ordinal)) playtest?.Write("error",message);
         toast = message;
         toastTime = 2.8;
         QueueRedraw();
@@ -178,7 +197,7 @@ public partial class Studio : Control
         SetMode(track.Closed ? Mode.Edit : Mode.Draw);
         Commit();
         Fit();
-        store.Log($"Opened design ({track.Points.Count} points)");
+        store.Log($"Opened {track.Name} ({track.Points.Count} points)", "design");
     }
     void Undo(bool redo = false)
     {

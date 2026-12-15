@@ -2,7 +2,14 @@
 
 ## Beta 0.1 · 15 December 2026
 
-Build `0.1-20261215.183840` on [release/0.1](https://github.com/KodeFoxx-Projects/Kf.Tracklab/tree/release/0.1).
+Build `0.1-20261215.190020` on [release/0.1](https://github.com/KodeFoxx-Projects/Kf.Tracklab/tree/release/0.1).
+
+### Changes since build `0.1-20261215.183840`
+
+- Recut the live intro with a Formula overtake, a truck close-up, a moving circuit trace, and a new score with stereo engine passes.
+- Press F8 during a playtest to mark a moment. Shift + F8 reveals the local log. The [player guide](README.md#first-drive) explains how to review a session.
+- Record untimed crossings separately so an invalid lap cannot inherit the last valid time in the log.
+- Verify the exported game on a hosted Windows runner when a release branch changes.
 
 ### Build, watch and drive
 

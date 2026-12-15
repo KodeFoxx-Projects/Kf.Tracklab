@@ -76,6 +76,7 @@ The car starts in its pit box. The AI waits two seconds before leaving. Press **
 | F | Cycle 1×, 2×, 4× and 8× with the AI driving |
 | P | Request a pit stop |
 | R | Reset to the box and start a fresh stint |
+| F8 · Shift + F8 | Mark a moment in the local playtest log or reveal the file |
 | Esc | Pause, resume or choose **Exit to editor** |
 
 For gamepad control, select manual driving or press **Tab** first. Steer with the left stick, accelerate with the right trigger and brake with the left trigger.
@@ -128,6 +129,24 @@ The editor allows 256 points with 6 m minimum spacing, a uniform width from 12 t
 </details>
 
 <details>
+<summary><strong>Review a playtest or report a problem</strong></summary>
+
+If something feels wrong, press **F8**. The game marks that instant without stopping the lap. Press **Shift + F8** to show the current file in Finder or Explorer. On some keyboards, hold **Fn** as well.
+
+Each launch writes a local file under `runs/` in the game's user data folder. It includes build and hardware details, circuit names, car and camera settings, pit and lap events, sampled performance, warnings and errors. On track, markers include the distance from the line, speed, surface and tyre state. The game keeps the latest 20 runs, up to 4 MiB each. It records no video or microphone audio and uploads nothing.
+
+For a quick summary from a checkout with Node.js, run the commands below. The first reads the latest playtest. The second compares the last three.
+
+```sh
+node tools/review-run.mjs
+node tools/review-run.mjs --last 3
+```
+
+A missing exit entry can mean the game is still open or stopped unexpectedly. To [report a problem](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/new/choose), include the build ID, what you noticed and the relevant marker. Check any log excerpts for personal information before posting them publicly.
+
+</details>
+
+<details>
 <summary><strong>Find saved circuits, timing records and logs</strong></summary>
 
 The editor autosaves a single working copy. **Save** creates a separate named design or asks before replacing one. Opening a different circuit changes the working copy. Undo history covers up to 128 edits in memory.
@@ -142,6 +161,7 @@ The editor autosaves a single working copy. **Save** creates a separate named de
 | `timing/*.json` | Best lap, best sectors and learned pace adjustments by car class and layout |
 | `garage.json` | Selected model and pattern per class plus custom colours for all 54 combinations |
 | `preferences.cfg` | Theme, vehicle class, camera filter and mute setting |
+| `runs/tracklab-*.jsonl` | Per-launch diagnostics, F8 markers and performance samples |
 | `tracklab.log` and `tracklab.log.1` | Current and previous event logs |
 
 Renaming a circuit keeps its records. Changing geometry, elevation, scenery, kerbs or pit configuration can create a separate timing file. AI and manual times share a record. Grass, gravel, exceeding track limits or a barrier impact can invalidate a flying lap.
@@ -206,7 +226,7 @@ bash tools/preview.sh --headless -- --smoke
 bash tools/preview.sh -- --gallery
 ```
 
-Smoke tests use a temporary profile. Gallery mode needs a display, runs additional checks and writes screenshots into `Builds/`.
+Smoke tests use a temporary profile. Add `--log-probe` after `--smoke` to verify a deliberate warning and a caught managed exception in that profile. Run `node --test tools/review-run.test.mjs` to test the report reader. Gallery mode needs a display, runs additional checks and writes screenshots into `Builds/`.
 
 See the [release checklist](docs/Release.md) for branch naming, build stamps, media updates and package verification.
 
@@ -226,7 +246,7 @@ See the [release checklist](docs/Release.md) for branch naming, build stamps, me
 
 Edit the ordered [OpeningShots](Editor/OpeningShots.cs) list to change the cuts, camera, captions or cars. Use a circuit name from [Examples](Core/Examples.cs). Each section is a zero-based control point or `null` for the start line. Distances are in metres and times in seconds. Put the camera car first in every driving shot. Each car reads the garage colours for its class, model (0–2) and pattern (0–5) without changing the saved selection.
 
-Keep the blueprint first and the title last. Check the music cues and menu reveal at 8.25 seconds against the 9.25-second soundtrack. Run the gallery check above to review the four intro frames.
+Keep the blueprint first and the title last. The Formula pass starts at 3.55 seconds, the GT chase at 4.25, the truck at 5.42 and the title at 6.14. Check the music cues and menu reveal at 8.25 seconds against the 9.25-second soundtrack. Run the gallery check above to review the six intro frames.
 
 On macOS, run `bash tools/capture-intro.sh` to capture a new 1280 × 800 preview at 30 fps. Godot renders the actual shots and audio into temporary files. The script encodes them as `Builds/TrackLab-Intro.mp4` including the opening seconds of the menu. The game always renders the intro live. Use `bash tools/capture-intro.sh broadcast` to capture a timed GT run at Spa. Each script also updates its corresponding README GIF.
 

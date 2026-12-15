@@ -13,7 +13,7 @@ public partial class Studio
     {
         if (layout == null) return;
         targets.Clear();
-        if(view==View.Race) { RaceHud(); return; }
+        if(view==View.Race) { RaceHud(); if (toastTime>0) Banner(toast,Text); return; }
         if (home) DrawWelcome();
         else
         {
