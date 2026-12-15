@@ -67,12 +67,19 @@ public partial class Studio
     {
         if (opening<Sting)
         {
-            opening=Math.Min(Sting,opening+delta);
-            if (opening<Reveal) RunFilm(delta);
+            float previous=opening;
+            opening=FilmTime(delta);
+            if (warmupFrames>0) { QueueRedraw(); return; }
+            if (opening<Reveal) RunFilm(opening-previous);
             else
             {
                 orbitTime=opening-Reveal;
-                if (film!=null) StageMenu();
+                if (film!=null)
+                {
+                    if (!fixedFilmClock)
+                        playtest?.Write("event",FormattableString.Invariant($"Menu reveal at {opening:F3}s · cue {Reveal:F3}s"));
+                    StageMenu();
+                }
                 else WelcomeCamera();
             }
         }
@@ -81,8 +88,26 @@ public partial class Studio
     }
     void DrawWelcome()
     {
-        if (opening<Reveal) { DrawOpening(); return; }
+        if (opening<Reveal)
+        {
+            // Compile the actual menu draw paths beneath the opaque first frame.
+            if (warmupFrames>1) { DrawMenu(1); targets.Clear(); }
+            DrawOpening();
+            return;
+        }
         float reveal=Mathf.SmoothStep(Reveal,Sting-.14f,opening);
+        DrawMenu(reveal);
+        if(opening<Sting)
+        {
+            Box(new Rect2(Vector2.Zero,Size),new Color(new Color("110f1c"),.93f*(1-reveal)));
+            Wipe(Reveal,.68f);
+            targets.Clear();
+            Register(new Rect2(Vector2.Zero,Size),Skip);
+        }
+    }
+
+    void DrawMenu(float reveal)
+    {
         DrawSetTransform(new Vector2(-(1-reveal)*Size.X*.61f,0));
         float x=72,y=Size.Y/2;
         float edge=Math.Min(Size.X*.44f,585);
@@ -104,12 +129,5 @@ public partial class Studio
         IconButton(new(x+169,Size.Y-84,40,40),"help",()=>Open(Dialog.Help),"Controls and credits");
         Label(BuildInfo.Version+"    /    "+BuildInfo.Id,x,Size.Y-23,12,Dim);
         DrawSetTransform(Vector2.Zero);
-        if(opening<Sting)
-        {
-            Box(new Rect2(Vector2.Zero,Size),new Color(new Color("110f1c"),.93f*(1-reveal)));
-            Wipe(Reveal,.68f);
-            targets.Clear();
-            Register(new Rect2(Vector2.Zero,Size),Skip);
-        }
     }
 }

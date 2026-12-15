@@ -32,9 +32,9 @@ dotnet build Kf.TrackLab.csproj --disable-build-servers -p:UseSharedCompilation=
 
 # Capture the game viewport and its audio mix directly. Leave two frames of
 # headroom for shutdown and trim both streams to the same timestamp below.
-"$GODOT" --path "$PWD" --windowed --resolution 1280x800 --disable-vsync \
+"$GODOT" --path "$PWD" --windowed --always-on-top --resolution 1280x800 --disable-vsync \
     --fixed-fps "$fps" --write-movie "$stage/frame.png" --quit-after "$((frames+2))" \
-    -- "--record-$mode"
+    -- "--record-$mode" --frame-clock
 "$stage/encode" "$stage" "$mode" "$frames" "$fps"
 mv -f "$stage/movie.mp4" "$movie"
 mv -f "$stage/loop.gif" "$gif"

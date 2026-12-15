@@ -15,6 +15,9 @@ public partial class Studio
     ColorRect grade=null!;
     ShaderMaterial lensEffect=null!;
     float editTime, shotOrigin;
+    int warmupFrames;
+    ulong filmStart;
+    bool fixedFilmClock;
 
     void StartFilm()
     {
@@ -71,12 +74,53 @@ public partial class Studio
         AddChild(grade);
         grade.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         RunFilm(0);
+        fixedFilmClock = isolated || OS.GetCmdlineUserArgs().Contains("--frame-clock");
+        warmupFrames = fixedFilmClock ? 0 : 3;
+        filmStart = 0;
+        // A first draw can compile pipelines long after the meshes were created.
+        // Render every livery behind the opaque opening logo before the first beat.
+        if (warmupFrames>0)
+        {
+            int slot=0;
+            camera.SetPerspective(45,.1f,4000);
+            displayCar.GlobalPosition=camera.ToGlobal(new Vector3(0,0,-12));
+            displayCar.Show();
+            foreach(var group in filmCars)
+            foreach(var car in group)
+            {
+                car.GlobalPosition=camera.ToGlobal(new Vector3((slot%4-1.5f)*4.5f,(slot/4-.5f)*6,-19));
+                car.Show();
+                ++slot;
+            }
+        }
         if (!muted)
         {
             music.Stream=GD.Load<AudioStream>("res://Assets/Intro.wav");
             music.VolumeDb=-5;
-            music.Play();
+            if(fixedFilmClock) music.Play();
         }
+    }
+
+    float FilmTime(float delta)
+    {
+        // A movie export and a gallery advance by rendered frames. On a player's
+        // machine a capped simulation delta would leave cuts behind the audio.
+        if (fixedFilmClock) return Math.Min(Sting,opening+delta);
+        if (warmupFrames>0)
+        {
+            if (--warmupFrames==1)
+            {
+                displayCar!.Hide();
+                foreach(var group in filmCars)
+                foreach(var car in group) car.Hide();
+                RunFilm(0);
+            }
+            if (warmupFrames>0) return 0;
+            filmStart=Time.GetTicksUsec();
+            if(!muted) music.Play();
+            playtest?.Write("event","Intro started");
+        }
+        return Math.Min(Sting,(Time.GetTicksUsec()-filmStart)/1000000f);
     }
 
     void FinishFilm()
@@ -95,6 +139,8 @@ public partial class Studio
         if (filmIndex>=0) foreach(var car in filmCars[filmIndex]) car.Hide();
         filmIndex=index;
         var cue=OpeningShots[index];
+        if (index>0 && !fixedFilmClock)
+            playtest?.Write("event",FormattableString.Invariant($"Intro {cue.Camera} at {opening:F3}s · cue {cue.At:F3}s"));
         foreach(var car in filmCars[index]) car.Show();
         bool edit=cue.Camera==FilmCamera.Blueprint;
         lensEffect.SetShaderParameter("blueprint",edit);
@@ -350,7 +396,9 @@ public partial class Studio
         Box(new Rect2(0,h-3,w*t/Sting,3),SignalRed);
         foreach (var cut in OpeningShots) if (cut.Wipe>0) Wipe(cut.At,cut.Wipe);
         Wipe(Reveal,.68f);
-        Box(new Rect2(Vector2.Zero,Size),new Color(FilmBlack,1-Ease(0,.35f)));
+        float cover=1-Ease(0,.35f);
+        Box(new Rect2(Vector2.Zero,Size),new Color(FilmBlack,cover));
+        if(cover>0) Icon("mark",center,new Color(SignalRed,cover),82+92*(1-cover));
         Register(new Rect2(Vector2.Zero,Size),Skip);
     }
 }

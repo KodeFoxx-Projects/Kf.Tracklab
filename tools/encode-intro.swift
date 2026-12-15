@@ -37,6 +37,14 @@ enum Recording: String {
             guard images.count >= count else {
                 throw CaptureError("Only \(images.count) of \(count) Godot frames were recorded.")
             }
+            // An occluded macOS window can keep writing the last rendered frame.
+            // Reject a frozen camera before replacing either the movie or its GIF.
+            let stride = max(1, Int(fps)/4)
+            for i in Swift.stride(from: stride, to: count, by: stride) {
+                if FileManager.default.contentsEqual(atPath: images[i-stride].path, andPath: images[i].path) {
+                    throw CaptureError("Repeated frames at \(i). Keep the recording window visible and retry.")
+                }
+            }
             var sound = directory.appendingPathComponent("frame.wav")
             if !audible(sound) {
                 guard mode == .intro else { throw CaptureError("Godot broadcast audio is missing or silent.") }

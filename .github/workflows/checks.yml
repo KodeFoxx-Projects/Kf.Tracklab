@@ -17,7 +17,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        # Cover the second Mac architecture alongside local Apple Silicon exports.
+        os: [macos-26-intel, windows-latest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -41,6 +42,18 @@ jobs:
         run: dotnet run -c Release --project Tests/Storage/StorageTests.csproj
       - name: Racing
         run: dotnet run -c Release --project Tests/Racing/RacingTests.csproj
+      - name: Run the Intel Mac editor smoke test
+        if: runner.os == 'macOS' && github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/')
+        shell: bash
+        run: |
+          set -euo pipefail
+          zipfile="$RUNNER_TEMP/godot.zip"
+          curl --retry 3 -fsSL https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_mono_macos.x86_64.zip -o "$zipfile"
+          echo "f3f4ef15a630ca09ab8fb10d33aa962e157e7a0db3b4ee4ed3131322905ea635  $zipfile" | shasum -a 256 -c -
+          ditto -x -k "$zipfile" "$RUNNER_TEMP/editor"
+          export GODOT="$RUNNER_TEMP/editor/Godot_mono.app/Contents/MacOS/Godot"
+          bash tools/preview.sh --headless --quit-after 600 -- --smoke | tee "$RUNNER_TEMP/smoke.log"
+          grep -F 'TrackLab editor smoke test passed' "$RUNNER_TEMP/smoke.log"
       - name: Smoke-test the Windows editor and exported game
         if: runner.os == 'Windows' && github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/')
         shell: pwsh

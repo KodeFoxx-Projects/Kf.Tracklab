@@ -19,11 +19,11 @@ node tools/release-media.mjs refresh
 node tools/release-media.mjs check
 ```
 
-The gallery uses a throwaway profile. The two recordings regenerate the GIFs from gameplay. Check the clips for dropped frames, readable timing and audible engine sound without music on track. The nine-car overview is a separate contact sheet, so replace `docs/media/lineup.png` whenever the model lineup changes. Keep each GIF below 6 MiB. Check the README in the release branch before review.
+Leave the capture window visible. The encoder checks for repeated frames before it replaces a recording. The gallery uses a throwaway profile. The two recordings regenerate the GIFs from gameplay. Check the clips for dropped frames, readable timing and audible engine sound without music on track. The nine-car overview is a separate contact sheet, so replace `docs/media/lineup.png` whenever the model lineup changes. Keep each GIF below 6 MiB. Check the README in the release branch before review.
 
 ## Archives
 
-The versioned files in `Builds/` have names like `TrackLab-0.1-20261215.190020-macOS.zip` and `TrackLab-0.1-20261215.190020-Windows.zip`. For checksums run the following command after export.
+The versioned files in `Builds/` have names like `TrackLab-0.1-20261215.190654-macOS.zip` and `TrackLab-0.1-20261215.190654-Windows.zip`. For checksums run the following command after export.
 
 ```bash
 id=$(node tools/version.mjs check)

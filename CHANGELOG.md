@@ -2,7 +2,12 @@
 
 ## Beta 0.1 · 15 December 2026
 
-Build `0.1-20261215.190020` on [release/0.1](https://github.com/KodeFoxx-Projects/Kf.Tracklab/tree/release/0.1).
+Build `0.1-20261215.190654` on [release/0.1](https://github.com/KodeFoxx-Projects/Kf.Tracklab/tree/release/0.1).
+
+### Changes since build `0.1-20261215.190020`
+
+- Prepare the car and menu graphics behind the opening logo. The music starts after this step, and the camera cuts use elapsed time to stay on beat.
+- Check recording frames for freezes before replacing the intro or gameplay clips.
 
 ### Changes since build `0.1-20261215.183840`
 
