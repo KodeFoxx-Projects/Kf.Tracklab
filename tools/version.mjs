@@ -1,8 +1,8 @@
 // Stamp once per release. Checks and exports only read the committed stamp.
 import { readFileSync, writeFileSync } from 'node:fs';
 
-const series = '0.2';
-const version = `Release ${series}`;
+const series = '0.3';
+const version = `Development ${series}`;
 const timeZone = 'Europe/Brussels';
 const command = process.argv[2] ?? 'check';
 if (!['stamp', 'check', 'manifest'].includes(command) || process.argv.length > 3) {

@@ -3,6 +3,6 @@ namespace TrackLab;
 
 public static class BuildInfo
 {
-    public const string Version = "Release 0.2";
-    public const string Id = "0.2-20261216.014400";
+    public const string Version = "Development 0.3";
+    public const string Id = "0.3-20261216.015842";
 }

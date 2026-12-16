@@ -28,7 +28,7 @@ const loops=['tracklab','design','racing','incident','workshop','garage','tow','
 const readme=readFileSync(resolve(root,'README.md'),'utf8');
 const id=readFileSync(resolve(root,'project.godot'),'utf8').match(/^config\/build_id="([^"]+)"$/m)?.[1];
 // During development the README continues to point to the last published downloads.
-const downloadId=readFileSync(resolve(root,'Editor/BuildInfo.cs'),'utf8').includes('Development ') ? '0.1-20261215.223221' : id;
+const downloadId=readFileSync(resolve(root,'Editor/BuildInfo.cs'),'utf8').includes('Development ') ? '0.2-20261216.014400' : id;
 for(const suffix of [downloadId+'-Windows.zip',downloadId+'-macOS.zip','Intro.mp4','Broadcast.mp4','Incident.mp4'])
     if(!readme.includes('/releases/download/v'+downloadId.split('-')[0]+'/TrackLab-'+suffix+')'))
         throw new Error('Missing or outdated README download '+suffix);
