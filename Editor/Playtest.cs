@@ -37,6 +37,7 @@ public partial class Studio
     }
 
     string DrivingContext() => Invariant($"driver={(race.AutoDrive ? "AI" : "manual")} phase={race.Phase} lap={race.Lap} S{race.Sector} m={race.Progress:F0} km/h={race.Speed*3.6f:F0} gear={race.Gear} surface={race.Surface} tyreC={race.TyreTemp:F0} compound={race.Compound} water={race.Wetness:F2} wear={race.Wear*100:F1}% fuel={race.Fuel*100:F0}% camera={angle} filter={BroadcastNames[broadcast]} speed={multiplier}x paused={racePaused} planKmh={race.TargetSpeed*3.6f:F0} paceAdjust={race.LearnedPace*100:F1}% brake={race.Brake:F2} slip={race.Slip:F2} latG={race.LateralG:F2} longG={race.LongitudinalG:F2} peakG={race.PeakG:F2} tvPan={sound.BroadcastPan:F2} tvPitch={sound.BroadcastPitch:F2} tvGain={sound.BroadcastGain:F2} tvWet={sound.BroadcastWet:F2} tvBrake={sound.BroadcastBrake:F2} flag={race.Flag} damage={race.Damage} misses={race.DriverMistakes} confidence={race.Learned*100:F1}% order={race.Order} warming={race.WarmingTyres} frontC={race.FrontTyreTemp:F1} rearC={race.RearTyreTemp:F1} grip={race.TyreGripFactor:F3}") +
+        (race.GamepadDriving && !race.AutoDrive ? Invariant($" padBrake={race.AppliedBrake:F2} padGas={race.AppliedThrottle:F2} abs={race.BrakeLimited} tc={race.TractionLimited}") : "") +
         (angle==Chase.Director ? Invariant($" shot={tvShot} shotAge={tvAge:F1}") : "");
 
     string RunContext() => view == View.Race ? DrivingContext() :

@@ -74,6 +74,7 @@ public partial class Studio
             return;
         }
         if (guide==null) BuildLine();
+        toastTime=0;
         lastRacingLap=0;
         returnView=view==View.Lap?beforeLap:view;
         Open(Dialog.None);
@@ -153,18 +154,22 @@ public partial class Studio
         sound.Silence(value||muted);
         QueueRedraw();
     }
-    void SwitchDriver()
+    void SwitchDriver()=>SwitchDriver("screen");
+
+    void SwitchDriver(string source)
     {
+        int previousSpeed=multiplier;
         padArmed=false;
         StopStrategy();
         if(race.AutoDrive && race.Order!=PaceOrder.Plan) race.SetPaceOrder(PaceOrder.Plan);
         race.AutoDrive=autopilot=!race.AutoDrive;
+        race.GamepadDriving=false;
         if(!race.AutoDrive) SilenceDriver();
         coach?.Break();
         comparison?.Break();
         multiplier=1;
         nextDriverCheck = Time.GetTicksMsec()+15000;
-        playtest?.Write("driver",DrivingContext());
+        playtest?.Write("driver",$"{DrivingContext()} source={source} previousSpeed={previousSpeed}x");
         QueueRedraw();
     }
     void CameraMode(Chase mode)
@@ -216,7 +221,7 @@ public partial class Studio
     {
         if (race.AutoDrive) multiplier=multiplier>=8?1:multiplier*2;
     }
-    void RaceInput(InputEventKey key)
+    void RaceInput(InputEventKey key,bool fromPad=false)
     {
         if(practice!=null)
         {
@@ -231,7 +236,7 @@ public partial class Studio
         {
             case Key.Up: case Key.Left: case Key.Right: case Key.Down: case Key.Space:
             case Key.A: case Key.S: case Key.D: case Key.W:
-                if (!racePaused && race.AutoDrive) SwitchDriver();
+                if (!racePaused && race.AutoDrive) SwitchDriver("keyboard");
                 break;
             case Key.Key1: case Key.Kp1: GiveOrder(PaceOrder.Plan); break;
             case Key.Key2: case Key.Kp2: GiveOrder(PaceOrder.Conserve); break;
@@ -250,7 +255,7 @@ public partial class Studio
             case Key.G: ToggleGhost(); break;
             case Key.J: ToggleComparison(); break;
             case Key.E: TogglePitPanel(); break;
-            case Key.Tab: SwitchDriver(); break;
+            case Key.Tab: SwitchDriver(fromPad?"pad-button":"keyboard"); break;
         }
     }
     static float KeyAxis(Key key, Key alternate) => Input.IsKeyPressed(key)||Input.IsKeyPressed(alternate)?1:0;
@@ -268,6 +273,7 @@ public partial class Studio
         if (inRecovery) { TickRecovery(dt); return; }
         float steer=KeyAxis(Key.D,Key.Right)-KeyAxis(Key.A,Key.Left);
         float throttle=KeyAxis(Key.W,Key.Up), brake=Math.Max(KeyAxis(Key.S,Key.Down),Input.IsKeyPressed(Key.Space)?1:0);
+        race.GamepadDriving=false;
         if (selectedPad>=0 && !tvTest && !isolated && !recordRace && !race.StagingCrash && !race.NeedsRecovery && !mixOpen)
             DriveWithPad(PadValues(Input.GetJoyAxis(selectedPad,JoyAxis.LeftX),RawTriggers()),ref steer,ref throttle,ref brake);
         if (recordIncident && !race.AutoDrive)

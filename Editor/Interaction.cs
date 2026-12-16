@@ -348,6 +348,15 @@ public partial class Studio
             GetViewport().SetInputAsHandled();
             return;
         }
+        if(dialog==Dialog.Telemetry && !loadingHistory && detail!=null)
+        {
+            if(k.Keycode==Key.Tab) SetReview((ReviewTab)(((int)reviewTab+(k.ShiftPressed?2:1))%3));
+            else if(reviewTab==ReviewTab.Corners && k.Keycode is Key.Left or Key.Right)
+                SelectTurn(turnIndex+(k.Keycode==Key.Left?-1:1));
+            else return;
+            GetViewport().SetInputAsHandled();
+            return;
+        }
         if (dialog != Dialog.None || drag != Drag.None) return;
         if (k.CtrlPressed || k.MetaPressed)
         {

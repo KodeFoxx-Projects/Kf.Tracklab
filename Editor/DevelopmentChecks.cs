@@ -82,9 +82,39 @@ public partial class Studio
         lapIndex=detail!.Laps.First(l=>l.Valid).Number;
         await Shot("History");
         VerifyHistoryLines(Check);
-        compareLines=true;
+        HistoryChart.Verify(Check);
+        KeyPress(Key.Tab);
+        Check(reviewTab==ReviewTab.Corners && reviews.Length>1 && reviews.All(t=>t.Gain==null),
+            "single-driver review has no fictional deltas");
+        Check(reviewTurns.Length>0 && ReviewGates(detail.Info with {Turns=null},track).SequenceEqual(reviewTurns),
+            "stored turn gates agree with pre-upgrade Zolder layout");
+        NextSource(true);
+        for(int i=0;i<180 && loadingHistory;i++) await frame();
+        Check(!loadingHistory && aiSource!=runIndex && aiPasses.Length>0,"switch AI trace to matching practice run");
+        NextSource(true);
+        for(int i=0;i<180 && loadingHistory;i++) await frame();
+        Check(!loadingHistory && aiSource==runIndex && aiPasses[aiPass].Timed,"return to fastest same-run AI pass");
+        var source=aiPasses[aiPass];
+        var samples=source.Trace.ToArray();
+        // Make an independent, shorter replay of a timed AI pass for UI
+        // checks. Never write the simulated human data to history.
+        var replay=samples.Select((s,i)=>s with {Tick=(i+1)*12,AI=false,Speed=s.Speed*1.05f}).ToList();
+        int skip=replay.FindIndex(10,s=>s.Speed<40);
+        if(skip>0) replay.RemoveAt(skip);
+        for(int i=0;i<replay.Count;i++) replay[i]=replay[i] with {Tick=(i+1)*12};
+        var human=HistoryPass.Read(detail with { Samples=replay.ToArray(),Laps=[] }).human;
+        SelectPasses(human,aiPasses);
+        Check(reviews.Any(t=>t.Gain>.01f),"faster human passage across shared gates");
+        int selectedTurn=turnIndex;
+        KeyPress(Key.Right);
+        Check(turnIndex!=selectedTurn,"next turn from keyboard");
+        KeyPress(Key.Left);
+        await Shot("Corners");
+        Check(PadMenuButton(JoyButton.RightShoulder) && reviewTab==ReviewTab.Lines,"review by pad");
         await Shot("Comparison");
-        compareLines=false;
+        Check(PadMenuButton(JoyButton.LeftShoulder) && reviewTab==ReviewTab.Corners,"back to turns");
+        SetReview(ReviewTab.Graphs);
+        GD.Print("Corner review, graph alignment, keyboard and gamepad tabs passed");
         int count=runHistory.Length;
         ToggleRecording();
         CancelDialog();
@@ -131,10 +161,24 @@ public partial class Studio
         // Replay the measured approach with a simulated quicker exit. Only
         // the telemetry samples are synthetic. Use the actual handoff,
         // persistence and subsequent session load.
-        KeyPress(Key.Tab);
-        Check(!race.AutoDrive && coach!=null,"manual demonstration armed");
         float reach=LineCoach.Reach(layout,5);
         float apex=Array.Find(layout.Road,s=>s.Segment==5).Distance;
+        float ToEntry()=>(apex-reach-layout.StartDistance-race.Progress+layout.Length*2)%layout.Length;
+        for(int i=0;i<1800 && ToEntry()>30;i++) TickSession(.1);
+        KeyPress(Key.Tab);
+        Check(!race.AutoDrive && coach!=null,"manual demonstration armed");
+        Check(TeachingStatus() is {State:TeachingState.Approach,Knot:5},"upcoming teaching gate");
+        foreach(float height in new float[]{600,616,720,1080})
+            Check(228+TeachingHeight(height)+6+56<=height-253,"teaching, warning and G meter fit");
+        async Task LessonShot(string name)
+        {
+            if(DisplayServer.GetName()=="headless") return;
+            // Hold the isolated simulation steady while the viewport renders.
+            SetProcess(false);
+            try { await Shot(name); }
+            finally { SetProcess(true); }
+        }
+        bool seen=false;
         for(float d=-reach-1;d<=reach+2;)
         {
             float t=Math.Clamp((d/reach+1)*.5f,0,1);
@@ -143,10 +187,25 @@ public partial class Studio
             float speed=float.Lerp(baseline.Speeds[j],baseline.Speeds[j+1],u-j)*(1+.12f*t);
             float offset=float.Lerp(baseline.Offsets[j],baseline.Offsets[j+1],u-j)*.9f;
             coach!.Sample(apex+d,offset,speed,race.AutoDrive,StepTime);
+            if(!seen && t>=.25f)
+            {
+                Check(TeachingStatus() is {State:TeachingState.Showing,Knot:5,Progress:>0 and <1},
+                    "human teaching progress");
+                seen=true;
+                await LessonShot("Teaching");
+            }
             d+=speed*StepTime;
         }
+        coach!.Break();
+        Check(TeachingStatus() is {State:TeachingState.Learned,Knot:5} && coach.Lesson(5) is {Gain:>.02f},
+            "faster exit still credited after continuity breaks");
+        await LessonShot("Learned");
         KeyPress(Key.Tab);
         Check(race.AutoDrive && race.DemonstrationCount>0,"AI accepted faster manual exit");
+        for(float d=-reach-1;d< -reach*.5f;d+=40*StepTime)
+            coach.Sample(apex+d,0,40,true,StepTime);
+        Check(TeachingStatus() is {State:TeachingState.Trying,Knot:5},"AI trying the saved line");
+        GD.Print("Teaching HUD approach, progress, retained gain and AI attempt passed");
         EndSession();
         Check(JsonSerializer.Deserialize<CornerLesson>((await telemetry.Lines(traceKey))[5])!.Active,"saved human line");
         await BeginLesson();

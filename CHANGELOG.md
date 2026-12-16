@@ -2,6 +2,11 @@
 
 ## TrackLab 0.3 · In development
 
+- Gamepad braking now responds progressively and frees grip for steering. The pedal labels show when brake pressure or drive torque is limited.
+- The map and HUD highlight a corner lesson, its time gain and the AI's next attempt. One clean turn can still teach the AI after an unrelated track-limits error.
+- Run history adds turn-by-turn comparisons, independent run selection for each driver, linked graphs and maps, and matching engineer notes.
+- Formula, GT and Truck engines have distinct intake, combustion and lift-off sounds that respond to throttle load.
+
 - Steering gains precision near centre at speed. Braking shifts load forward, throttle uses rear grip and the chassis takes time to rotate and settle. The shared 120 Hz model draws on public descriptions of [Assetto Corsa Competizione](https://assettocorsa.gg/assetto-corsa-competizione/) and [F1 25](https://www.ea.com/sports/news/f1-25-advancements-deep-dive).
 - The AI tests corner alternatives through the exit, checks a clean dry lap and shows the chosen path in the driving guide. Faster human demonstrations can change the line and pace. Run history stores the decision.
 - Manual drivers hear advice from the pit wall. Returning control to the AI restores two-way radio.

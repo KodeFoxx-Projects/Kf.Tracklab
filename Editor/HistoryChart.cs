@@ -10,6 +10,7 @@ namespace TrackLab;
 // across a takeover, a reset, a missing sample batch or a timing line.
 internal sealed record HistoryPass(int Lap,Vector2[] Path,string Status,float Distance,float Seconds)
 {
+    public ReadOnlyMemory<TracePoint> Trace { get; init; }
     public bool Timed=>Seconds>0;
     public static (HistoryPass[] human,HistoryPass[] ai) Read(RunDetails run)
     {
@@ -39,7 +40,8 @@ internal sealed record HistoryPass(int Lap,Vector2[] Path,string Status,float Di
             string status=mixed?"Assisted · partial":timed?$"{result.Seconds:F3} s":"Partial / untimed";
             var path=new Vector2[end-start];
             for(int i=start;i<end;i++) path[i-start]=new(data[i].X,data[i].Y);
-            (first.AI?ai:human).Add(new(first.Lap,path,status,distance,timed?result.Seconds:0));
+            (first.AI?ai:human).Add(new(first.Lap,path,status,distance,timed?result.Seconds:0)
+                { Trace=data.AsMemory(start,end-start) });
         }
         return (human.ToArray(),ai.ToArray());
     }
@@ -59,7 +61,7 @@ internal sealed record HistoryPass(int Lap,Vector2[] Path,string Status,float Di
 // or resizing the window never changes the paths or the selected reference.
 internal sealed class HistoryChart
 {
-    public const int Columns=518;
+    public const int Columns=480,Height=118;
     const int MapLimit=1024;
     readonly RunDetails run;
     readonly int index,mode;
@@ -67,8 +69,16 @@ internal sealed class HistoryChart
     readonly float scale;
     public readonly TracePoint[] Samples;
     public readonly LapResult Lap,Reference;
-    public readonly Vector2[] Map=[],GreyMap=[],Primary=[],Secondary=[],Grey=[];
-    public readonly string Legend="";
+    public readonly record struct Path(Vector2[] Map,Vector2[] Primary,Vector2[] Secondary);
+    public readonly Path[] Parts=[];
+    public Vector2[] Map=>Parts.Length==0?[]:Parts[0].Map;
+    public Vector2[] Primary=>Parts.Length==0?[]:Parts[0].Primary;
+    public Vector2[] Secondary=>Parts.Length==0?[]:Parts[0].Secondary;
+    public readonly Vector2[] GreyMap=[],Grey=[];
+    readonly TracePoint[] comparison=[];
+    public readonly bool ByDistance;
+    public readonly float Span,Top,Bottom;
+    public readonly string Metric="",SecondMetric="",Unit="";
 
     public static Dictionary<int,TracePoint[]> Group(TracePoint[] data)
     {
@@ -90,22 +100,49 @@ internal sealed class HistoryChart
     public bool Matches(RunDetails current,int lap,int plot) =>
         ReferenceEquals(run,current) && index==lap && mode==plot;
 
+    static bool Gap(in TracePoint a,in TracePoint b) =>
+        b.Tick-a.Tick!=12 || a.AI!=b.AI || (a.X-b.X)*(a.X-b.X)+(a.Y-b.Y)*(a.Y-b.Y)>225;
+
+    // TickTelemetry samples before closing the lap. A sample from the
+    // crossing tick can already be just past zero in the next lap.
+    static bool Complete(LapResult lap,ref TracePoint[] data)
+    {
+        if(!lap.Valid || lap.Driver is not ("AI" or "Manual") || data.Length<3 ||
+            data[0].AI!=(lap.Driver=="AI") || data[0].Metres>15 ||
+            Math.Abs(lap.Seconds-data.Length*.1f)>.15f) return false;
+        bool wrapped=data[^1].Metres<15 && data[^2].Metres>30;
+        int end=wrapped?data.Length-1:data.Length;
+        for(int i=1;i<end;i++)
+            if(Gap(data[i-1],data[i]) || data[i].Metres-data[i-1].Metres is <=0 or >20) return false;
+        if(wrapped) data=data[..^1];
+        return true;
+    }
+
     public HistoryChart(RunDetails current,Dictionary<int,TracePoint[]> groups,int lap,int plot)
     {
         run=current; index=lap; mode=plot;
-        Samples=groups.GetValueOrDefault(lap,Array.Empty<TracePoint>());
-        TracePoint[] previous=[];
-        foreach(var result in current.Laps)
-        {
-            if(result.Number==lap) Lap=result;
-            else if(result.Valid && (!Reference.Valid || result.Seconds<Reference.Seconds) &&
-                groups.TryGetValue(result.Number,out var trace) && trace.Length>=2)
-            {
-                Reference=result;
-                previous=trace;
-            }
-        }
+        var selected=groups.GetValueOrDefault(lap,Array.Empty<TracePoint>());
+        Lap=current.Laps.LastOrDefault(l=>l.Number==lap);
+        ByDistance=!current.Info.Plan.StartsWith("Corner ",StringComparison.Ordinal) && Complete(Lap,ref selected);
+        Samples=selected;
         if(Samples.Length<2) return;
+        // Prefer a complete lap by the other driver. Never overlay a
+        // partial trace and stretch it to match a full lap.
+        if(ByDistance) foreach(var result in current.Laps.Where(l=>l.Number!=lap && l.Valid)
+            .OrderBy(l=>l.Driver==Lap.Driver).ThenBy(l=>l.Seconds))
+        {
+            if(!groups.TryGetValue(result.Number,out var trace) || !Complete(result,ref trace) ||
+                Math.Abs(trace[^1].Metres-Samples[^1].Metres)>15) continue;
+            Reference=result;
+            comparison=trace;
+            break;
+        }
+        Span=ByDistance?Math.Max(Samples[^1].Metres,comparison.LastOrDefault().Metres):
+            Math.Max(.1f,(Samples[^1].Tick-Samples[0].Tick)/120f);
+        (Metric,SecondMetric,Unit,Top,Bottom)=mode switch {
+            0=>("Speed","","km/h",400f,0f), 1=>("Throttle","Brake","%",100f,0f),
+            2=>("Front","Rear","°C",160f,0f), _=>("Lateral","Longitudinal","G",6f,-6f)
+        };
         float x0=Samples[0].X,y0=Samples[0].Y,x1=x0,y1=y0;
         void Bounds(TracePoint[] data)
         {
@@ -115,26 +152,92 @@ internal sealed class HistoryChart
                 x1=Math.Max(x1,p.X); y1=Math.Max(y1,p.Y);
             }
         }
-        Bounds(Samples); Bounds(previous);
+        Bounds(Samples); Bounds(comparison);
         centre=new((x0+x1)*.5f,(y0+y1)*.5f);
         scale=Math.Min(249/Math.Max(1,x1-x0),150/Math.Max(1,y1-y0));
-        Map=Route(Samples);
-        Primary=Plot(Samples,false);
-        if(mode>0) Secondary=Plot(Samples,true);
+        List<Path> paths=[];
+        for(int start=0,end;start<Samples.Length;start=end)
+        {
+            end=start+1;
+            while(end<Samples.Length && !Gap(Samples[end-1],Samples[end])) end++;
+            if(end-start<2) continue;
+            var chunk=start==0 && end==Samples.Length?Samples:Samples[start..end];
+            paths.Add(new(Route(chunk),Plot(chunk,false),mode>0?Plot(chunk,true):[]));
+        }
+        Parts=paths.ToArray();
         if(Reference.Valid)
         {
-            GreyMap=Route(previous);
-            Grey=Plot(previous,false);
+            GreyMap=Route(comparison);
+            Grey=Plot(comparison,false);
         }
-        Legend=mode switch {
-            0=>$"Peak {Samples.Max(p=>p.Speed)*3.6f:F0} km/h",
-            1=>"Throttle / brake",
-            2=>$"Front {Samples.Max(p=>p.FrontC):F0}°   /   Rear {Samples.Max(p=>p.RearC):F0}°",
-            _=>$"Lateral {Samples.Max(p=>Math.Abs(p.LateralG)):F1} G   /   Longitudinal {Samples.Max(p=>Math.Abs(p.LongitudinalG)):F1} G"
-        };
     }
 
     public Vector2 Project(in TracePoint p)=>(new Vector2(p.X,p.Y)-centre)*scale;
+    public float Value(in TracePoint p,bool secondary=false)=>mode switch {
+        0=>p.Speed*3.6f, 1=>(secondary?p.Brake:p.Gas)*100, 2=>secondary?p.RearC:p.FrontC,
+        _=>secondary?p.LongitudinalG:p.LateralG
+    };
+    float Axis(in TracePoint p)=>ByDistance?p.Metres:(p.Tick-Samples[0].Tick)/120f;
+    public float X(in TracePoint p)=>Columns*Axis(p)/Span;
+    public float Y(float value)=>-Height*Math.Clamp((value-Bottom)/(Top-Bottom),0,1);
+
+    int Search(TracePoint[] data,float axis)
+    {
+        int lo=0,hi=data.Length-1;
+        while(lo<hi)
+        {
+            int mid=(lo+hi)/2;
+            if(Axis(data[mid])<axis) lo=mid+1; else hi=mid;
+        }
+        return lo;
+    }
+    public TracePoint? AtGraph(float x)
+    {
+        x=Math.Clamp(x,0,Columns);
+        int i=Search(Samples,x/Columns*Span);
+        if(i>0 && Math.Abs(X(Samples[i-1])-x)<Math.Abs(X(Samples[i])-x)) i--;
+        if(!ByDistance && Math.Abs(X(Samples[i])-x)*Span/Columns>.06f) return null;
+        return Samples[i];
+    }
+    public TracePoint AtMap(Vector2 local)
+    {
+        float best=float.MaxValue;
+        TracePoint result=Samples[0];
+        foreach(ref readonly var p in Samples.AsSpan())
+        {
+            float d=local.DistanceSquaredTo(Project(p));
+            if(d<best) { best=d; result=p; }
+        }
+        return result;
+    }
+    public float? ReferenceAt(float metres)
+    {
+        if(!Reference.Valid || metres<comparison[0].Metres || metres>comparison[^1].Metres) return null;
+        int i=Math.Max(1,Search(comparison,metres));
+        var a=comparison[i-1]; var b=comparison[i];
+        return float.Lerp(Value(a),Value(b),(metres-a.Metres)/(b.Metres-a.Metres));
+    }
+
+    internal static void Verify(Action<bool,string> check)
+    {
+        TracePoint Point(int lap,int tick,float d,bool ai)=>new TracePoint{
+            Lap=lap,Tick=tick,AI=ai,Metres=d,X=d,Speed=d
+        };
+        TracePoint[] human=[Point(1,12,1,false),Point(1,24,7,false),Point(1,36,19,false),Point(1,48,31,false),Point(1,60,0,false)];
+        TracePoint[] ai=[Point(2,72,2,true),Point(2,84,12,true),Point(2,96,23,true),Point(2,108,32,true)];
+        RunDetails run=new(new("probe","layout","Track","GT","Push","",""),[..human,..ai],
+            [new(1,"Manual",.5f,true,0,0,0),new(2,"AI",.4f,true,0,0,0)],[]);
+        var chart=new HistoryChart(run,Group(run.Samples),1,0);
+        check(chart.ByDistance && chart.Samples.Length==4 && chart.Reference.Number==2 &&
+            chart.ReferenceAt(1)==null && chart.ReferenceAt(7) is float speed && Math.Abs(speed-25.2f)<.01f,
+            "progress alignment, start-line wrap and no reference extrapolation");
+        check(chart.AtGraph(chart.X(human[1]))==human[1] && chart.AtMap(chart.Project(human[1]))==human[1],
+            "history cursor links graph and map");
+        var broken=run with {Samples=[human[0],human[1],human[2] with {Tick=48},human[3] with {Tick=60},..ai]};
+        var partial=new HistoryChart(broken,Group(broken.Samples),1,0);
+        check(!partial.ByDistance && !partial.Reference.Valid && partial.Parts.Length==2 &&
+            partial.AtGraph(Columns*.5f)==null,"no chart or reference across a missing batch");
+    }
 
     Vector2[] Route(TracePoint[] data)
     {
@@ -164,13 +267,9 @@ internal sealed class HistoryChart
 
     Vector2[] Plot(TracePoint[] data,bool secondary)
     {
-        float Value(in TracePoint p)=>mode switch {
-            0=>p.Speed/105, 1=>secondary?p.Brake:p.Gas, 2=>(secondary?p.RearC:p.FrontC)/155,
-            _=>.5f+(secondary?p.LongitudinalG:p.LateralG)/12
-        };
         int last=data.Length-1,n=0;
         var path=new Vector2[Math.Min(data.Length,Columns*2+2)];
-        void Add(int i)=>path[n++]=new((float)Columns*i/last,-150*Math.Clamp(Value(data[i]),0,1));
+        void Add(int i)=>path[n++]=new(X(data[i]),Y(Value(data[i],secondary)));
         if(path.Length==data.Length)
         {
             for(int i=0;i<data.Length;i++) Add(i);
@@ -184,10 +283,10 @@ internal sealed class HistoryChart
         {
             int end=(column*last+Columns-1)/Columns;
             int low=start,high=start;
-            float min=Value(data[start]),max=min;
+            float min=Value(data[start],secondary),max=min;
             for(int i=start+1;i<end;i++)
             {
-                float v=Value(data[i]);
+                float v=Value(data[i],secondary);
                 if(v<min) { min=v; low=i; }
                 if(v>max) { max=v; high=i; }
             }

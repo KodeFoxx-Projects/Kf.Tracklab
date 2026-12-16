@@ -73,6 +73,79 @@ static class AeroChecks
             }
             float slowGrip = BrakeGrip(10), fastGrip = BrakeGrip(fast);
             Console.WriteLine($"{type} measured braking grip {slowGrip:F2} → {fastGrip:F2} m/s² at 10 → {fast:F1} m/s");
+            void Begin(bool assisted,float speed)
+            {
+                race.RollingStart(new(centre,line.Speeds),180,speed);
+                race.AutoDrive=false;
+                race.GamepadDriving=assisted;
+            }
+            const float dt=1f/120;
+            float Stop(bool assisted)
+            {
+                Begin(assisted,Math.Min(60,fast));
+                float distance=0;
+                for(int i=0;i<1200 && race.Speed>.05f;i++)
+                {
+                    distance+=race.Speed*dt;
+                    race.Step(dt,0,0,1);
+                }
+                if(race.Speed>.05f || race.Gear<0 || race.Surface!=Surface.Asphalt)
+                    throw new Exception($"{type} failed straight stop");
+                return distance;
+            }
+            float original=Stop(false),regulated=Stop(true);
+            Console.WriteLine($"{type} straight stop {original:F2} → {regulated:F2} m");
+            if(regulated>original*1.04f || regulated<original*.98f) throw new Exception("Straight braking changed too much");
+            for(int i=0;i<100;i++) race.Step(dt,0,0,1);
+            if(race.Gear>=0 || race.BrakeLimited) throw new Exception("Reverse after brake hold");
+            float previous=0;
+            for(int i=1;i<=20;i++)
+            {
+                Begin(true,30);
+                float input=i/20f;
+                race.Step(dt,0,0,input);
+                if(race.Brake!=input || race.AppliedBrake<=previous || i==10 && race.AppliedBrake>=.48f)
+                    throw new Exception($"{type} trigger response at {input} = {race.AppliedBrake}");
+                previous=race.AppliedBrake;
+            }
+            race.Step(dt,0,0,0);
+            if(race.AppliedBrake!=0 || race.BrakeLimited) throw new Exception("Stuck brake");
+            (float slip,float lateral,float speed,bool acted) Turn(bool assist,bool brake)
+            {
+                Begin(assist,brake?Math.Min(fast,50):30);
+                for(int i=0;i<60;i++)
+                    race.Step(dt,car.PadSteering(1,race.Speed,race.TyreGripFactor),brake?0:1,brake?1:0);
+                if(race.Surface!=Surface.Asphalt || race.Damage>0) throw new Exception("Test left asphalt");
+                return (race.Slip,Math.Abs(race.LateralG),race.Speed,brake?race.BrakeLimited:race.TractionLimited);
+            }
+            foreach(bool brake in new[]{true,false})
+            {
+                var before=Turn(false,brake);
+                var after=Turn(true,brake);
+                Console.WriteLine($"{type} {(brake?"braking":"exit")} · slip {before.slip:F2} → {after.slip:F2}, lateral {before.lateral:F2} → {after.lateral:F2} g, speed {before.speed*3.6f:F1} → {after.speed*3.6f:F1} km/h");
+                if(before.acted || !after.acted || after.lateral<before.lateral*.98f || after.slip>before.slip ||
+                    brake && after.speed>Math.Min(fast,50)-2 || !brake && after.speed<30)
+                    throw new Exception($"{type} combined inputs");
+                if(type!=CarClass.Truck && (after.slip>=.67f || after.slip>=before.slip-.08f))
+                    throw new Exception($"{type} too much combined scrub");
+            }
+            race.AutoDrive=true;
+            race.Step(dt,0,0,0);
+            if(race.TractionLimited || race.BrakeLimited || race.AppliedBrake!=race.Brake || race.AppliedThrottle!=race.Throttle)
+                throw new Exception("Pad modulation leaked into AI driving");
+            var wet=new HotLap(track,layout,line,type,RunPlan.Push);
+            if(!wet.ConfigureTyres(TyreCompound.Wet,1)) throw new Exception("Wet setup");
+            wet.RollingStart(new(centre,line.Speeds),180,30);
+            wet.AutoDrive=false;
+            wet.GamepadDriving=true;
+            Begin(true,30);
+            for(int i=0;i<30;i++)
+            {
+                race.Step(dt,0,0,1);
+                wet.Step(dt,0,0,1);
+            }
+            if(!wet.BrakeLimited || wet.AppliedBrake>=race.AppliedBrake || wet.Speed<=race.Speed)
+                throw new Exception($"{type} braking did not respect reduced wet grip");
             if(type==CarClass.Truck) continue;
             (float slip,float lateral) HoldTurn(bool pad)
             {

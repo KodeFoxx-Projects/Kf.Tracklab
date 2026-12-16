@@ -106,6 +106,20 @@ public sealed partial class HotLap
 {
     private float _velocity, _reverseHold;
     private float _pitchLoad;
+    internal bool GamepadDriving { get; set; }
+    internal bool BrakeLimited { get; private set; }
+    internal bool TractionLimited { get; private set; }
+    internal float AppliedBrake { get; private set; }
+    internal float AppliedThrottle { get; private set; }
+
+    // Reserve lateral force as the driver turns in. At full steering demand
+    // keep some braking authority, then let the same friction circle as the
+    // unassisted car resolve any remaining overload. Grip is per axle.
+    static float PedalLimit(float grip,float lateral,float reserve,float minimumUse=0)
+    {
+        float use=Math.Clamp(Math.Abs(lateral)/Math.Max(.001f,grip),minimumUse,1);
+        return .985f*grip*MathF.Sqrt(1-reserve*use*use);
+    }
     public float FrontLoadShare { get; private set; }
     public float YawRate { get; private set; }
     public float SideSpeed { get; private set; }
@@ -217,14 +231,24 @@ public sealed partial class HotLap
         bool reverse = _reverseHold > .6f;
         float power = Fuel > 0 ? 1f : .23f;
         float overrun = (1 - Throttle) * Rpm * Math.Clamp(_velocity / 8, 0, 1);
+        bool pad=GamepadDriving && !AutoDrive && !RedStop && !StagingCrash && !reverse && _velocity>0;
+        float assist=pad?Math.Clamp((_velocity-2)/6,0,1):0;
+        BrakeLimited=TractionLimited=false;
+        AppliedBrake=Brake*(1-.28f*assist*(1-Brake));
+        AppliedThrottle=Throttle;
+        float brakeForce=_car.GripAt(Speed)*1.04f;
         float acceleration = reverse ? -Brake * 3.4f :
-            Throttle * drive * power - Brake * _car.GripAt(Speed) * 1.04f - overrun;
+            Throttle * drive * power - AppliedBrake * brakeForce - overrun;
         // Longitudinal weight transfer, expressed as a fraction of normal load.
         // Aero adds vertical load without raising the centre of mass.
         var (front,height,yawTime)=Vehicle.Balance(_class);
         float normal=Gravity*Math.Max(.4f,normalGrip/_car.Grip);
-        float pitch=Math.Clamp(acceleration,-grip,grip)*height/(_car.Wheelbase*normal);
-        _pitchLoad+=(pitch-_pitchLoad)*Math.Min(1,dt/(yawTime*2));
+        void Transfer(float force)
+        {
+            float pitch=Math.Clamp(force,-grip,grip)*height/(_car.Wheelbase*normal);
+            _pitchLoad+=(pitch-_pitchLoad)*Math.Min(1,dt/(yawTime*2));
+        }
+        if (!pad) Transfer(acceleration);
         FrontLoadShare=Math.Clamp(front-_pitchLoad,.18f,.82f);
         float axleGrip=grip/ConditionGrip;
         float frontGrip=axleGrip*FrontLoadShare*Vehicle.TyreFactor(WindowTemp+_frontBias,Wear);
@@ -237,10 +261,38 @@ public sealed partial class HotLap
         float split=acceleration<0 && !reverse ? brakeBias : FrontLoadShare*(1-driven);
         float fx=acceleration*split, rx=acceleration-fx;
         float fy=turn*front, ry=turn-fy;
+        if (assist>0 && acceleration<0 && Brake>0)
+        {
+            // Bound pressure independently as the rear unloads under braking.
+            // Release immediately with the pedal, including a partial trail-off.
+            // Keep the loaded front from taking over the entire brake
+            // demand while the rear is at its cornering limit.
+            float corner=Math.Min(1,Math.Abs(turn)/grip);
+            fx=float.Lerp(fx,Math.Max(fx,-PedalLimit(frontGrip,fy,.80f,corner)),assist);
+            rx=float.Lerp(rx,Math.Max(rx,-PedalLimit(rearGrip,ry,.80f,corner)),assist);
+            float release=fx+rx-acceleration;
+            AppliedBrake=Math.Max(0,AppliedBrake-release/brakeForce);
+            BrakeLimited=release>.01f*brakeForce;
+            acceleration=fx+rx;
+        }
+        else if (assist>0 && acceleration>0 && Throttle>0)
+        {
+            // Only trim driven torque. Restore it as the stick unwinds.
+            // The truck retains full steering lock and needs more torque
+            // to overcome rolling resistance at high lock.
+            float reserve=_class==CarClass.Truck?.80f:.92f;
+            float cut=driven*Math.Max(0,rx-PedalLimit(rearGrip,ry,reserve));
+            rx-=cut;
+            AppliedThrottle=Math.Max(0,Throttle-cut/(drive*power));
+            TractionLimited=cut>.01f*drive*power;
+            acceleration=fx+rx;
+        }
         FrontUtilisation=MathF.Sqrt(fx*fx+fy*fy)/frontGrip;
         RearUtilisation=MathF.Sqrt(rx*rx+ry*ry)/rearGrip;
         float fs=1/Math.Max(1,FrontUtilisation), rs=1/Math.Max(1,RearUtilisation);
         float longitudinal=fx*fs+rx*rs;
+        // The pad regulator works with the previous step's axle loads.
+        if (pad) Transfer(longitudinal);
         float available=front*fs+(1-front)*rs;
         float demand=MathF.Sqrt(turn*turn+acceleration*acceleration)/grip;
         demand=Math.Max(demand,Math.Min(1.35f,Math.Max(FrontUtilisation,RearUtilisation))*.78f);

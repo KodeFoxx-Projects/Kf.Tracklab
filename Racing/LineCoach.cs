@@ -49,6 +49,19 @@ internal sealed class LineCoach
     double clock;
     bool continuity,wasAI;
     internal int Demonstrating { get; private set; }=-1;
+    internal int Trying
+    {
+        get
+        {
+            if (wasAI && continuity && onlyKnot<0)
+                foreach (var w in windows.Values)
+                    if (w.Next>0 && w.Lesson.Active) return w.Knot;
+            return -1;
+        }
+    }
+    internal CornerLesson? Lesson(int knot) => windows.TryGetValue(knot,out var w)?w.Lesson:null;
+    internal float Progress(int knot) => windows.TryGetValue(knot,out var w)
+        ? Math.Clamp((w.Next-1)/(float)CornerPass.Steps,0,1) : 0;
     internal string LastSplit { get; private set; }="";
     internal bool Learned(int knot) => windows.TryGetValue(knot,out var w) && w.Lesson.Active;
     internal event Action<int,CornerLesson,string>? Changed;
@@ -226,7 +239,9 @@ public sealed partial class HotLap
         if (AutoDrive && Attacking && !PitRequested && !StagingCrash &&
             (Damage>0 || Surface is Surface.Grass or Surface.Gravel || Tyres is {Grass:>0} or {Gravel:>0} or {Kerb:>.5f}))
         { coach.Break(failedLine:true); return; }
-        if (_state!=State.Running || !LapValid || PitRequested || Damage>0 || StagingCrash ||
+        // A track-limits mistake breaks the current sample, not the next
+        // clean demonstration. Keep invalid AI laps out of the benchmarks.
+        if (_state!=State.Running || (AutoDrive && !LapValid) || PitRequested || Damage>0 || StagingCrash ||
             Gear<0 || Speed<2 || Math.Abs(_road.Offset)>_halfWidth ||
             Flag is not (TrackFlag.None or TrackFlag.Green) || Surface is Surface.Pit or Surface.Grass or Surface.Gravel ||
             (AutoDrive && (!Attacking || ManagingHeat || _lineRelief>.05f || CoachingActive || Order==PaceOrder.Conserve)))

@@ -146,6 +146,14 @@ public partial class Studio
             var pos=origin+sectorPaths[i][0]*scale;
             Dot(pos,4.7f,Shade); Dot(pos,2.7f,White);
         }
+        var cue=TeachingStatus();
+        if(cue.State!=TeachingState.Hidden && (uint)cue.Knot<(uint)apexDistance.Length)
+        {
+            var turn=origin+MapPoint(OnLap(apexDistance[cue.Knot]))*scale;
+            Color tint=cue.State switch {TeachingState.Learned=>GoColor,TeachingState.Trying=>AiPaint,_=>HumanPaint};
+            DrawArc(turn,11,0,Mathf.Tau,32,Shade,5,true);
+            DrawArc(turn,11,0,Mathf.Tau,32,tint,2.5f,true);
+        }
         var p=origin+MapPoint(race.Position)*scale;
         Dot(p,9,new Color(Shade,.78f));
         Dot(p,7.3f,White); Dot(p,5.4f,Accent);
@@ -182,8 +190,8 @@ public partial class Studio
             Box(new(cx+119,by-4,70,8),new Color(White,.19f));
             if(ratio>.01f) Box(new(cx+119,by-4,70*ratio,8),color);
         }
-        Pedal(y-11,"GAS",race.Throttle,GoColor);
-        Pedal(y+11,"BRAKE",race.Brake,SlowColor);
+        Pedal(y-11,race.TractionLimited?"TC":"GAS",race.Throttle,GoColor);
+        Pedal(y+11,race.BrakeLimited?"ABS":"BRAKE",race.Brake,SlowColor);
     }
     void Instruments(float w,float y)
     {
@@ -216,11 +224,23 @@ public partial class Studio
         }
         else
         {
-            string status=coach==null?"Recording off":!race.LapValid?"Invalid lap":
-                coach.Demonstrating>=0?$"Showing turn {coach.Demonstrating+1}":
-                coach.LastSplit.Length>0?coach.LastSplit:"Ready to learn";
-            Label("AI coach",left+13,y+91,13,Soft);
-            Label(status,left+204,y+91,13,coach?.Demonstrating>=0?GoColor:White,bold,1);
+            // A later track limits error voids lap timing, not a clean corner.
+            if(coach is {Demonstrating:>=0} active)
+            {
+                Label("AI coach",left+13,y+91,13,Soft);
+                Label($"Recording T{active.Demonstrating+1}",left+204,y+91,13,HumanPaint,bold,1);
+            }
+            else if(coach?.Lesson(latestLearned) is {Active:true} lesson)
+            {
+                Label($"T{latestLearned+1} learned",left+13,y+91,13,GoColor,bold);
+                Label("−"+Number(lesson.Gain,"0.000")+" s vs AI",left+204,y+91,13,White,bold,1);
+            }
+            else
+            {
+                string split=coach?.LastSplit??"";
+                Label(split.Length>0?"Last turn":"AI coach",left+13,y+91,13,Soft);
+                Label(coach==null?"Recording off":split.Length>0?split:"Ready to learn",left+204,y+91,13,White,bold,1);
+            }
         }
         Glass(right-208,y,208,87,.47f,.77f);
         Label(CurrentModel.ToUpperInvariant(),right-195,y+14,16,White,display);

@@ -243,15 +243,16 @@ public partial class Studio
             }
         }
         DrawRadio(24,Size.Y-230);
+        float adviceY=Math.Max(247,TeachingHud());
         if((race.ManagingHeat || race.CorrectingLine) && !race.PitRequested && !race.NeedsRecovery && !race.StagingCrash)
         {
             bool heat=race.ManagingHeat;
             float ax=Size.X-261;
-            Glass(ax,247,237,56,.86f,.72f);
-            Box(new(ax,247,3,56),heat?CoastColor:GoColor);
-            Label(heat?"TYRES HOT":"CORNER ENTRY",ax+13,263,12,heat?CoastColor:GoColor,bold);
+            Glass(ax,adviceY,237,56,.86f,.72f);
+            Box(new(ax,adviceY,3,56),heat?CoastColor:GoColor);
+            Label(heat?"TYRES HOT":"CORNER ENTRY",ax+13,adviceY+16,12,heat?CoastColor:GoColor,bold);
             Label(heat ? race.AutoDrive?"AI easing off to cool tyres":"Ease off to cool the tyres" :
-                race.AutoDrive?"AI braking earlier":"Brake earlier for the apex",ax+13,285,14,White,medium);
+                race.AutoDrive?"AI braking earlier":"Brake earlier for the apex",ax+13,adviceY+38,14,White,medium);
         }
         float right=Size.X-24;
         x=right-208; y=Size.Y-253;

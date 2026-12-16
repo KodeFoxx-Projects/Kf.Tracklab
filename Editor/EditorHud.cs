@@ -56,7 +56,8 @@ public partial class Studio
         {
             targets.Clear();
             drawingDialog = true;
-            DrawDialog(); if(dialog!=Dialog.Setup) MenuNavigation();
+            DrawDialog();
+            if(dialog is not (Dialog.Setup or Dialog.Telemetry)) MenuNavigation();
             drawingDialog = false;
         }
         DrawDesk();
@@ -68,10 +69,10 @@ public partial class Studio
             mode == Mode.Edit && drag==Drag.None && Handle(pointer)<0 ? CursorShape.Arrow : CursorShape.Cross;
         if (hover is { Hint.Length: >0 } tip && still>=.48 && drag==Drag.None)
         {
-            float w = Measure(tip.Hint,13)+24;
+            float w = Math.Min(Size.X-8,Measure(tip.Hint,13)+24);
             var r = new Rect2(Math.Clamp(pointer.X+14,4,Size.X-w-4),pointer.Y>Size.Y-70 ? pointer.Y-44:pointer.Y+22,w,32);
             FloatBox(r,6);
-            Center(tip.Hint,r,13,Text);
+            Label(tip.Hint,r.GetCenter().X,r.GetCenter().Y,13,Text,medium,.5f,w-24);
         }
         if (toastTime > 0) Banner(toast,Text);
         else if (!home && dialog==Dialog.None && Plan)

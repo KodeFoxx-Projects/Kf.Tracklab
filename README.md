@@ -18,7 +18,7 @@ The download buttons above point to 0.2. The following features are in the devel
 
 1. Pick **Circuit Zolder → Formula → Push**. Leave **Run history → Recording** on. Let the AI finish a timed lap to establish reference times.
 2. Take over **before braking** with **View** or **Tab**. Use the left stick, **RT** for throttle and **LT** for brake. The engineer can still coach you. Driver replies stop as soon as you take control.
-3. Keep driving until **Showing turn** changes to a split. A negative time means you were quicker between the same two gates. Hand back with **View** or **Tab**. Switching drivers inside a corner cancels that sample. A mixed lap is marked **Assisted**.
+3. Watch the ring on the map and fill the **Show your line** bar through the exit. **Line learned** shows how much you gained. Hand back with **View** or **Tab** and look for **AI trying your line** on its next attack. A track-limits mistake breaks the current sample. Earlier lessons survive and you can demonstrate another clean corner once the caution clears. Handing back inside the corner cancels that sample. A mixed lap is marked **Assisted**.
 4. To demonstrate a full lap, take control before the start line and keep it through the next crossing. A clean lap beating the AI can earn credit for linked corners where your better exit carried more speed into the next turn. Only full manual laps can set a manual best or ghost.
 5. In **Run history**, read **Engineer notes** for the turn, gain and decision. The AI blends your line and speed into its next attack and reverts after two comparable slower or failed attempts. For a repeatable approach, select a rounded bend in Design and choose **Practise**. Run the reference, then press **Tab** to drive the attempt.
 
@@ -26,7 +26,7 @@ Demonstrations stay local and match the circuit geometry, car class, water level
 
 **Compare your line with the AI.** Press **J** in Hotlap to paint the latest recorded sections in orange for you and cyan for the AI. Press **J** again to restore the previous guide. For a saved run, open **Run history → Compare lines**. Select each pass with the arrows and move the pointer over the map to magnify the bend. The fastest timed pass is selected first, or the longest section if that driver has no timed lap. Partial lines are available even when a lap cannot set a ghost.
 
-Formula and GT now gain more grip at speed. The outer part of the controller stick approaches the tyres’ cornering limit progressively. Brake and throttle still compete with steering for grip. Ease off the brake as you turn, then unwind the steering as you accelerate.
+Formula and GT gain more grip at speed. With a gamepad, **LT** gives fine control at light pressure. **ABS** indicates that the game is reducing brake demand as each axle runs out of grip. **TC** indicates a cut in drive torque. The bars still show your trigger inputs. Brake in a straight line for the shortest stop, ease off as you turn and unwind the steering as you accelerate. The assists use estimated tyre forces. TrackLab does not simulate individual wheel speeds.
 
 See [Xbox setup on Mac](docs/mac-gamepad.md), [Windows controller checks](docs/Controller-test.md) and [the comparison with Ember](docs/ember-gamepad.md).
 
@@ -158,7 +158,13 @@ Manual, AI and assisted laps have separate records. Switch drivers during a lap 
 
 ![Run history comparing two Zolder laps with speed traces, a map, sector times and an engineer’s note](docs/media/run-history.png)
 
-Return to the start screen and open **Run history**. Choose a session with **Older** or **Newer**, then a lap with **−** or **+**. The grey trace is the quickest other timed lap in that run.
+Return to the start screen and open **Run history**. Choose a session with **Older** or **Newer**. Switch views with **Tab** or **LB / RB**.
+
+- **Corners** opens on the largest measured difference between the selected passes. Click the map or step through turns with the arrows. Compare time, minimum speed and exit speed, then check the matching engineer note. Use **Run ↻** on either side to cycle sessions for that driver on the same layout, car class and water level. Check the plans and builds before attributing a gain to a line. Tyres, fuel, pace and entry speeds can differ.
+- **Compare lines** keeps both passes and centres the zoom on your chosen turn. Move the pointer across the map to inspect another location.
+- **Graphs** opens on the fastest timed lap when one exists. Select a lap with **−** or **+**. Complete timed laps are aligned by distance. The grey trace favours the fastest available lap by the other driver in the same session. Incomplete laps use elapsed time. On new recordings, hover over **Pedals** to compare raw trigger input with the applied control values.
+
+Corner estimates use the 10 Hz history, including untimed sections. A corner needs both gates within a continuous trace. The 120 Hz coach separately checks the driving line, track limits, comparable entry and exit speeds and ownership before accepting a lesson. Its stored benchmark may be from another session. Older custom layouts need their original geometry loaded for corner labels.
 
 1. Find the biggest gap on **Speed**. Move the pointer across the trace to locate the car on the map.
 2. Switch to **Pedals**. Did you brake earlier, or were you late getting back on the gas?

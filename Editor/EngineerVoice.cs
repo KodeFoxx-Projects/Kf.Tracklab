@@ -31,7 +31,7 @@ public partial class TrackAudio
                 AudioServer.AddBusEffect(bus,standDuck);
             }
         }
-        foreach(var player in new[]{low,high,exhaust,bark,overrun,shift}) player.Bus=MotorBus;
+        foreach(var player in new[]{low,high,exhaust,intake,bark,overrun,shift}) player.Bus=MotorBus;
         impact.Bus=texture.Bus=wind.Bus=EffectsBus;
         comms.Bus=VoiceBus;
         voice=Channel(VoiceBus);
@@ -78,7 +78,7 @@ public partial class TrackAudio
     AudioStreamPlayer crane=null!;
     public void ShutDownWreck()
     {
-        low.Stop(); high.Stop(); exhaust.Stop(); overrun.Stop(); rim.Stop();
+        low.Stop(); high.Stop(); exhaust.Stop(); intake.Stop(); overrun.Stop(); rim.Stop();
         wind.Stop(); texture.Stop(); skid.Stop(); rubber.Stop();
     }
     public void CraneMotion(float lift,bool muted)

@@ -44,6 +44,7 @@ public partial class Studio
     void BeginCoaching()
     {
         race.ClearDemonstrations();
+        latestLearned=-1;
         lessonCompound=race.Compound;
         // The layout key already includes car class and water level. Keep the
         // 0.2 preset evidence separate from sampled offsets and tyre compounds.
@@ -59,10 +60,15 @@ public partial class Studio
         telemetry!.SaveLine(lessonKey,knot,JsonSerializer.Serialize(lesson));
         if (reason.Length==0) return;
         race.UseDemonstration(knot,lesson);
-        if (lesson.Active) taughtThisLap++;
+        if (lesson.Active)
+        {
+            taughtThisLap++;
+            latestLearned=knot;
+            learnedAt=Godot.Time.GetTicksMsec();
+        }
         string note=$"Turn {knot+1} · {reason}";
         Brief(note);
-        if (lesson.Active || lesson.Regressions>=2) Notify(note);
+        if ((lesson.Active && (practice!=null || hudHidden)) || lesson.Regressions>=2) Notify(note);
     }
 
     void TickLineLearning()

@@ -271,7 +271,7 @@ public partial class Studio
         for (int i=0;i<60;i++) Poll(.11f,.016f,.03f);
         Check(race.AutoDrive && multiplier==8,"small drift interrupted the AI");
         Poll(-.6f,0,.8f);
-        Check(!race.AutoDrive && multiplier==1 && steer<-.4f && gas>.7f && brake==0,"deliberate handoff");
+        Check(!race.AutoDrive && race.GamepadDriving && multiplier==1 && steer<-.4f && gas>.7f && brake==0,"deliberate handoff");
         AssignButton(2,JoyButton.X);
         Check(padButtons[1]==JoyButton.Start && padButtons[2]==JoyButton.X,"button collision");
         Send(2,JoyButton.X);
@@ -297,7 +297,7 @@ public partial class Studio
         Poll(.7f,.9f,0);
         Check(!racePaused && steer>.5f && brake>.8f,"resume dropped held manual controls");
         Send(3,JoyButton.Back);
-        Check(!racePaused && race.AutoDrive,"remapped resume and AI handoff");
+        Check(!racePaused && race.AutoDrive && !race.GamepadDriving,"remapped resume and AI handoff");
         Poll(-.6f,0,.8f);
         Check(race.AutoDrive,"held trigger took control back from the AI");
         Poll(0,0,0);

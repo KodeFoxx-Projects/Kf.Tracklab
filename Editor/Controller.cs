@@ -188,10 +188,11 @@ public partial class Studio
             if (practice!=null || deskOpen || confirmExit) { padArmed=false; return; }
             if (pressure<.035f) padArmed=true;
             if (!padArmed || pressure<.16f) return;
-            SwitchDriver();
+            SwitchDriver("pad-axis");
         }
         // The F7/F9 panels leave the clock running. Continue the manual
         // driver's steering and pedal inputs even on the first takeover step.
+        race.GamepadDriving=steer==0 && throttle==0 && brake==0;
         if (steer==0) steer=Vehicle.For(carClass).PadSteering(input.X,race.Speed,race.TyreGripFactor);
         throttle=Math.Max(throttle,input.Z);
         brake=Math.Max(brake,input.Y);
@@ -271,7 +272,7 @@ public partial class Studio
         }
         if (practice!=null && PadKeys[action]==Key.Escape) { PauseRace(!racePaused); return true; }
         using var key=new InputEventKey{Keycode=PadKeys[action],Pressed=true};
-        RaceInput(key);
+        RaceInput(key,fromPad:true);
         return true;
     }
 

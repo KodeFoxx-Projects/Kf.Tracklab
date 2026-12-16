@@ -20,7 +20,8 @@ public partial class Studio
     int runIndex, lapIndex, briefIndex, plotMode;
     Dictionary<int,TracePoint[]> lapTraces=new();
     HistoryChart? historyChart;
-    bool compareLines;
+    enum ReviewTab { Graphs, Corners, Lines }
+    ReviewTab reviewTab;
     HistoryPass[] humanPasses=[],aiPasses=[];
     int humanPass,aiPass;
     bool loadingHistory;
@@ -53,7 +54,7 @@ public partial class Studio
         runId=Guid.NewGuid().ToString("N");
         BeginCoaching();
         telemetry.Start(new(runId,lineKey,track.Name,CarNames[ClassId],practice!=null?$"Corner {practice.Knot+1}":PlanNames[(int)program]+" · "+TyreSetupLabel,
-            DateTimeOffset.UtcNow.ToString("O"),BuildInfo.Id));
+            DateTimeOffset.UtcNow.ToString("O"),BuildInfo.Id){Turns=Gates(layout)});
         playtest?.Write("telemetry","Recording at 10 Hz · "+carClass);
     }
     void FlushTelemetry()
@@ -120,7 +121,11 @@ public partial class Studio
         if(runId.Length==0) return;
         traceBatch.Add(new(runTick,runLap,race.Progress,race.Position.X,race.Position.Y,
             race.Speed,race.Throttle,race.Brake,race.Steering,race.FrontTyreTemp,race.RearTyreTemp,
-            race.Fuel,race.Wear,race.TyreGripFactor,race.Slip,race.LateralG,race.LongitudinalG,race.AutoDrive));
+            race.Fuel,race.Wear,race.TyreGripFactor,race.Slip,race.LateralG,race.LongitudinalG,race.AutoDrive)
+        {
+            PadBrake=race.GamepadDriving && !race.AutoDrive?race.AppliedBrake:null,
+            PadGas=race.GamepadDriving && !race.AutoDrive?race.AppliedThrottle:null
+        });
         if(traceBatch.Count==50) FlushTelemetry();
     }
 
@@ -153,7 +158,8 @@ public partial class Studio
     async void OpenHistory()
     {
         if(loadingHistory) return;
-        compareLines=false;
+        toastTime=0;
+        reviewTab=ReviewTab.Graphs;
         int token=++historyToken;
         loadingHistory=true;
         detail=null;
@@ -182,23 +188,26 @@ public partial class Studio
         loadingHistory=true; detail=null; historyChart=null;
         var loaded=await telemetry.Load(runHistory[runIndex]);
         if(token!=historyToken || !IsInsideTree()) return;
-        int first=loaded.Laps.Length==0 ? loaded.Samples.LastOrDefault().Lap : loaded.Laps[^1].Number;
+        int first=loaded.Laps.Where(l=>l.Valid).OrderBy(l=>l.Seconds).Select(l=>l.Number)
+            .FirstOrDefault(loaded.Samples.LastOrDefault().Lap);
         int mode=plotMode;
+        var currentTrack=track.Copy();
         // Only immutable trace data crosses threads. All canvas work stays with Godot.
         var prepared=await Task.Run(()=>
         {
             var groups=HistoryChart.Group(loaded.Samples);
-            return (groups,chart:new HistoryChart(loaded,groups,first,mode),lines:HistoryPass.Read(loaded));
+            return (groups,chart:new HistoryChart(loaded,groups,first,mode),lines:HistoryPass.Read(loaded),
+                turns:ReviewGates(loaded.Info,currentTrack));
         });
         if(token!=historyToken || !IsInsideTree()) return;
         detail=loaded;
         lapTraces=prepared.groups;
         historyChart=prepared.chart;
-        (humanPasses,aiPasses)=prepared.lines;
-        humanPass=HistoryPass.Initial(humanPasses);
-        aiPass=HistoryPass.Initial(aiPasses);
-        lapIndex=first;
+        reviewTurns=prepared.turns;
+        humanSource=aiSource=runIndex;
         briefIndex=Math.Max(0,loaded.Briefings.Length-1);
+        SelectPasses(prepared.lines.human,prepared.lines.ai);
+        lapIndex=first;
         loadingHistory=false;
         QueueRedraw();
     }
@@ -209,30 +218,38 @@ public partial class Studio
         Register(b); FloatBox(b,16); Box(b,Panel,16);
         float x=b.Position.X+24,y=b.Position.Y,r=b.End.X-24;
         Label("Run history",x,y+34,24,Text,bold);
-        Button(new(r-256,y+15,205,36),recordTelemetry?"Recording on":"Recording off",ToggleRecording,primary:recordTelemetry);
+        Button(new(r-199,y+15,151,36),recordTelemetry?"Recording on":"Recording off",ToggleRecording,
+            hint:"Collect driving data and AI lessons during your next session");
         IconButton(new(r-37,y+15,36,36),"close",CancelDialog,"Close  ·  Esc");
-        Label("LOCAL TELEMETRY    /    LAST 60 RUNS",x,y+66,12,High,bold);
-        Label("Changes apply to your next run",r,y+66,12,Dim,medium,1);
+        Label(detail==null?"LOCAL TELEMETRY":$"LOCAL   /   {detail.Info.Build}   /   10 Hz",x,y+66,12,Dim,bold);
+        Label("Recording changes apply next run",r,y+66,12,Dim,medium,1);
         if(loadingHistory || detail==null)
         {
             Center(loadingHistory?"Loading telemetry…":telemetry?.Available==false?"Local telemetry is unavailable. Check F9.":"Complete a run with recording on to see your telemetry.",b,18,Dim);
             return;
         }
         var info=detail.Info;
-        Button(new(x+174,y+15,168,36),compareLines?"Show graphs":"Compare lines",()=>compareLines=!compareLines,
-            primary:compareLines);
+        Choice(new(x+171,y+14,406,40),["Graphs","Corners","Compare lines"],(int)reviewTab,i=>SetReview((ReviewTab)i));
+        Label(usingPad?"LB / RB   Switch view":"Tab   Switch view",x+374,y+66,12,Dim,medium,.5f);
         string stamp=DateTimeOffset.TryParse(info.Started,out var when)?when.ToLocalTime().ToString("dd MMM  HH:mm"):"";
         Button(new(x,y+88,98,36),"Newer",runIndex==0?null:()=>SelectRun(runIndex-1));
         Button(new(r-98,y+88,98,36),"Older",runIndex+1==runHistory.Length?null:()=>SelectRun(runIndex+1));
         Label($"{runIndex+1}/{runHistory.Length}   ·   {stamp}   /   {info.Track}   /   {info.Car}   /   {info.Plan}",x+416,y+106,16,Text,bold,.5f,612);
-        if(compareLines) DrawHistoryLines(x,y,r);
-        else DrawHistoryGraphs(x,y,r,detail);
+        if(reviewTab==ReviewTab.Graphs) DrawHistoryGraphs(x,y,r,detail);
+        else DrawHistoryLines(x,y,r);
         Line(x,y+444,r,y+444,Divider);
         int count=detail.Briefings.Length;
-        Label(count>0?$"ENGINEER NOTES     {briefIndex+1} / {count}":"ENGINEER NOTES",x,y+470,12,High,bold);
-        Label(count>0?detail.Briefings[briefIndex]:"No notes for this run",x,y+503,15,Text,medium,0,716);
-        Button(new(r-97,y+478,44,36),"‹",briefIndex>0?()=>briefIndex--:null);
-        Button(new(r-45,y+478,44,36),"›",briefIndex+1<count?()=>briefIndex++:null);
+        Label($"RUN {runIndex+1}   /   ENGINEER NOTES"+(count>0?$"     {briefIndex+1} / {count}":""),x,y+463,12,High,bold);
+        if(reviewTab!=ReviewTab.Graphs && (humanSource!=runIndex || aiSource!=runIndex))
+            Label($"You   {runHistory[humanSource].Plan}     /     AI   {runHistory[aiSource].Plan}",r,y+463,12,Dim,medium,1,535);
+        string note=count>0?detail.Briefings[briefIndex]:"No notes for this run";
+        int cut=note.Length;
+        while(cut>0 && Measure(note[..cut],15,medium)>716) cut=Math.Max(0,note.LastIndexOf(' ',cut-1));
+        if(cut==0) cut=note.Length;
+        Label(note[..cut],x,y+487,15,Text,medium,0,716);
+        if(cut<note.Length) Label(note[cut..].TrimStart(),x,y+509,15,Text,medium,0,716);
+        Button(new(r-97,y+478,44,36),"‹",briefIndex>0?()=>briefIndex--:null,hint:"Previous engineer note");
+        Button(new(r-45,y+478,44,36),"›",briefIndex+1<count?()=>briefIndex++:null,hint:"Next engineer note");
     }
 
     void DrawHistoryGraphs(float x,float y,float r,RunDetails detail)
@@ -247,61 +264,110 @@ public partial class Studio
         Label($"Lap {lapIndex}",x+83,y+155,15,Text,bold,.5f);
         Label(lap.Driver==null?"Incomplete":$"{lap.Driver}   /   "+(lap.Valid?TimeLabel(lap.Seconds):"Untimed"),x+184,y+155,15,Text,bold);
         Choice(new(x+459,y+138,375,32),["Speed","Pedals","Tyres","G load"],plotMode,i=>plotMode=i);
-        var samples=chart.Samples;
         var reference=chart.Reference;
         var graph=new Rect2(x,y+187,542,180);
         var map=new Rect2(x+555,y+187,279,180);
-        Box(graph,Ink,10); Box(map,Ink,10);
-        if(samples.Length>=2)
+        Color bg=new("101820"),grid=new("344350"),axis=new("C4D0DC");
+        Color main=new("50EDB0"),second=new("FF9666"),grey=new("9EABBF");
+        Box(graph,bg,10); Box(map,bg,10);
+        if(chart.Parts.Length==0)
         {
-            for(int i=1;i<4;i++) Line(x+12,y+201+37.5f*i,x+530,y+201+37.5f*i,Divider);
-            DrawSetTransform(map.GetCenter());
-            if(reference.Valid) DrawPolyline(chart.GreyMap,Dim,2,true);
-            DrawPolyline(chart.Map,GoColor,2,true);
-            DrawSetTransform(new Vector2(x+12,y+351));
-            if(reference.Valid) DrawPolyline(chart.Grey,Dim,1.8f,true);
-            DrawPolyline(chart.Primary,GoColor,1.8f,true);
-            if(plotMode>0) DrawPolyline(chart.Secondary,SlowColor,1.8f,true);
-            DrawSetTransform(Vector2.Zero);
-            string legend=chart.Legend;
-            if(graph.HasPoint(pointer))
-            {
-                float t=Math.Clamp((pointer.X-x-12)/HistoryChart.Columns,0,1);
-                var p=samples[(int)Math.Round((samples.Length-1)*t)];
-                float mx=x+12+t*HistoryChart.Columns;
-                Line(mx,y+195,mx,y+359,Text);
-                var spot=map.GetCenter()+chart.Project(p);
-                Dot(spot,7,Ink); Dot(spot,5,High);
-                legend=$"{(p.Tick-samples[0].Tick)/120f:0.0} s    ·    {p.Speed*3.6f:F0} km/h    ·    "+(plotMode switch {
-                    1=>$"Gas {p.Gas:P0}    Brake {p.Brake:P0}",
-                    2=>$"Front {p.FrontC:F0}°   Rear {p.RearC:F0}°",
-                    3=>$"Lat {p.LateralG:F2}   Long {p.LongitudinalG:F2} G",
-                    _=>$"Grip {p.Grip:P0}    Wear {p.Wear:P0}"
-                });
-            }
-            Label(legend,x,y+389,14,Text,bold);
-            Label(reference.Valid?$"Grey   /   Lap {reference.Number}   ·   {TimeLabel(reference.Seconds)}":"Green   /   Selected lap",r,y+389,14,Dim,medium,1);
+            Center("No continuous samples for this lap",graph,15,White);
+            Center("Try another lap",map,15,axis);
+            return;
         }
-        else Center("No samples for this lap",graph,15,Dim);
-        Label($"S1   {TimeLabel(lap.S1)}      S2   {TimeLabel(lap.S2)}      S3   {TimeLabel(lap.S3)}",x,y+422,14,Text,medium);
-        Label("10 Hz   /   "+detail.Info.Build,r,y+422,13,Dim,medium,1);
+        var origin=new Vector2(x+46,y+324);
+        for(int i=0;i<=4;i++)
+        {
+            float value=float.Lerp(chart.Bottom,chart.Top,i*.25f);
+            float row=origin.Y+chart.Y(value);
+            Line(origin.X,row,origin.X+HistoryChart.Columns,row,grid);
+            if(i%2==0) Label($"{value:0}",origin.X-8,row,12,axis,medium,1);
+        }
+        Label("0",origin.X,y+349,12,axis);
+        Label(chart.ByDistance?"Distance from start (m)":"Time since first sample (s)",x+286,y+349,13,axis,medium,.5f);
+        Label($"{chart.Span:0.#}",x+526,y+349,12,axis,medium,1);
+        DrawSetTransform(map.GetCenter());
+        if(reference.Valid) DrawPolyline(chart.GreyMap,grey,3.8f,true);
+        foreach(var part in chart.Parts) DrawPolyline(part.Map,main,2,true);
+        DrawSetTransform(origin);
+        if(reference.Valid) DrawPolyline(chart.Grey,grey,1.9f,true);
+        foreach(var part in chart.Parts)
+        {
+            DrawPolyline(part.Primary,main,2,true);
+            if(plotMode>0) DrawPolyline(part.Secondary,second,1.8f,true);
+        }
+        DrawSetTransform(Vector2.Zero);
+        TracePoint? sample=map.HasPoint(pointer)?chart.AtMap(pointer-map.GetCenter()):
+            graph.HasPoint(pointer)?chart.AtGraph(pointer.X-origin.X):null;
+        string info=lap.Valid?$"S1  {TimeLabel(lap.S1)}     S2  {TimeLabel(lap.S2)}     S3  {TimeLabel(lap.S3)}":
+            "Partial or untimed lap   ·   No reference";
+        string hint=graph.HasPoint(pointer)?"Gap in recorded samples":"Hover over the graph or map to inspect a point";
+        if(sample is {} p)
+        {
+            float mx=origin.X+chart.X(p);
+            Line(mx,origin.Y-HistoryChart.Height,mx,origin.Y,axis);
+            var spot=map.GetCenter()+chart.Project(p);
+            Dot(spot,7,bg); Dot(spot,5,main);
+            void Mark(float value,Color color)
+            {
+                var at=new Vector2(mx,origin.Y+chart.Y(value));
+                Dot(at,5,bg); Dot(at,3.5f,color);
+            }
+            info=$"{(p.AI?"AI":"Manual")}   ·   {p.Metres:F0} m   ·   {(p.Tick-chart.Samples[0].Tick)/120f:F1} s from first sample";
+            hint=$"{p.Speed*3.6f:F0} km/h   ·   Grip {p.Grip:P0}   ·   Wear {p.Wear:P0}";
+            if(chart.ReferenceAt(p.Metres) is {} other)
+            {
+                Mark(other,grey);
+                float difference=chart.Value(p)-other;
+                string unit=plotMode==1?"percentage points":chart.Unit;
+                hint=$"{chart.Metric} {difference:+0.00;-0.00;0.00} {unit} vs lap {reference.Number}";
+            }
+            if(plotMode>0) Mark(chart.Value(p,true),second);
+            Mark(chart.Value(p),main);
+        }
+        void KeyLabel(float left,Color color,string text)
+        {
+            Box(new(left,y+384,18,10),bg,3);
+            Line(left+3,y+389,left+15,y+389,color,3);
+            Label(text,left+24,y+389,14,Text,bold);
+        }
+        string Reading(bool secondary)=>sample is {} point?
+            $"{chart.Value(point,secondary):0.##} {chart.Unit}":chart.Unit;
+        KeyLabel(x,main,$"{chart.Metric}  {Reading(false)}");
+        if(plotMode>0) KeyLabel(x+205,second,$"{chart.SecondMetric}  {Reading(true)}");
+        if(reference.Valid)
+            KeyLabel(x+449,grey,$"{chart.Metric}   ·   {reference.Driver} lap {reference.Number}   ·   {TimeLabel(reference.Seconds)}");
+        else Label(chart.ByDistance?"No matching timed lap":"Time view   ·   No lap comparison",r,y+389,14,Dim,medium,1);
+        Label(info,x,y+422,14,Text,medium,0,412);
+        if(plotMode==1 && sample is {PadBrake: {} applied,PadGas: {} power})
+            hint=$"Pad applied   ·   Gas {power:P0}   ·   Brake {applied:P0}";
+        Label(hint,r,y+422,14,Dim,medium,1,410);
     }
 
     void DrawHistoryLines(float x,float y,float r)
     {
         Color orange=new("FF993D"),cyan=new("44DFFF"),background=new("101820");
-        Vector2[] Pick(float left,string driver,Color color,HistoryPass[] passes,int index,Action<int> change)
+        bool moreRuns=Enumerable.Range(0,runHistory.Length).Any(i=>i!=runIndex && CompatibleRun(i));
+        Vector2[] Pick(float left,bool aiDriver,Color color,HistoryPass[] passes,int index,Action<int> change)
         {
-            Button(new(left,y+138,32,32),"‹",index>0?()=>change(index-1):null);
-            Button(new(left+378,y+138,32,32),"›",index+1<passes.Length?()=>change(index+1):null);
+            int source=aiDriver?aiSource:humanSource;
+            string driver=aiDriver?"AI":"You";
+            var run=runHistory[source];
+            Button(new(left,y+138,85,32),$"Run {source+1}  ↻",moreRuns?()=>NextSource(aiDriver):null,
+                hint:$"Cycle matching runs for {driver}   ·   {run.Track}   /   {run.Plan}   /   {run.Build}");
+            Button(new(left+91,y+138,32,32),"‹",index>0?()=>{change(index-1);ReviewPasses();}:null,hint:"Previous trace");
+            Button(new(left+378,y+138,32,32),"›",index+1<passes.Length?()=>{change(index+1);ReviewPasses();}:null,hint:"Next trace");
             var pass=passes.ElementAtOrDefault(index);
-            string title=pass==null?$"{driver} · No trace":$"{driver} {index+1}/{passes.Length}   ·   Lap {pass.Lap}   ·   {pass.Status}";
-            Box(new(left+38,y+138,334,32),background,7);
-            Label(title,left+205,y+154,14,color,bold,.5f,324);
+            string title=pass==null?$"{driver} · No trace":$"{driver}   ·   Lap {pass.Lap}   ·   {pass.Status}";
+            if(pass!=null && passes.Length>1 && !pass.Timed)
+                title=$"{driver} {index+1}/{passes.Length}  ·  Lap {pass.Lap}  ·  {(pass.Status.StartsWith("Assisted",StringComparison.Ordinal)?"Assisted":"Partial")}";
+            Box(new(left+128,y+138,245,32),background,7);
+            Label(title,left+250,y+154,13,color,bold,.5f,239);
             return pass?.Path??[];
         }
-        var human=Pick(x,"Human",orange,humanPasses,humanPass,i=>humanPass=i);
-        var ai=Pick(r-410,"AI",cyan,aiPasses,aiPass,i=>aiPass=i);
+        var human=Pick(x,false,orange,humanPasses,humanPass,i=>humanPass=i);
+        var ai=Pick(r-410,true,cyan,aiPasses,aiPass,i=>aiPass=i);
         var map=new Rect2(x,y+183,366,218);
         var zoom=new Rect2(x+378,y+183,456,218);
         Box(map,background,10); Box(zoom,background,10);
@@ -316,7 +382,21 @@ public partial class Studio
         if(ai.Length>1) DrawPolyline(ai,cyan,4/scale,true);
         if(human.Length>1) DrawPolyline(human,orange,2/scale,true);
         DrawSetTransform(Vector2.Zero);
-        Vector2 focus=main[main.Length/2];
+        if(reviewTab==ReviewTab.Corners)
+        {
+            Register(map,()=>
+            {
+                if(reviews.Length>0) SelectTurn(Enumerable.Range(0,reviews.Length)
+                    .MinBy(i=>(origin+reviews[i].Position*scale).DistanceSquaredTo(pointer)));
+            });
+            DrawTurnReview(zoom,origin,scale);
+            Label(usingPad?"Use ‹ › to select a turn":"Click a turn or use the arrow keys",x,y+422,14,Text,medium);
+            string source=humanSource==aiSource?"Same run":runHistory[humanSource].Build==runHistory[aiSource].Build?
+                "Different runs":"Different builds";
+            Label($"{source}   ·   10 Hz estimates   ·   Includes untimed traces",r,y+422,13,Dim,medium,1);
+            return;
+        }
+        Vector2 focus=reviews.Length>0?reviews[turnIndex].Position:main[main.Length/2];
         if(map.HasPoint(pointer))
         {
             Vector2 target=(pointer-origin)/scale;
@@ -357,7 +437,7 @@ public partial class Studio
             }
         }
         Detail(ai,cyan,4); Detail(human,orange,2);
-        Label("Move over the map to inspect a corner",x,y+422,14,Text,medium);
+        Label(usingPad?"Use Corners to select a turn":"Move over the map to inspect a corner",x,y+422,14,Text,medium);
         Label("Recorded paths   ·   10 Hz",x+389,y+422,14,Dim,medium);
         Label("10 m",r-49,y+422,13,Dim,medium,1);
         Line(r-40,y+422,r,y+422,Text,2);

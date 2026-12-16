@@ -94,7 +94,7 @@ public partial class TrackAudio
     void Doppler(float factor)
     {
         low.PitchScale*=factor; high.PitchScale*=factor;
-        exhaust.PitchScale*=factor; overrun.PitchScale*=factor;
+        exhaust.PitchScale*=factor; intake.PitchScale*=factor; overrun.PitchScale*=factor;
         texture.PitchScale*=factor; wind.PitchScale*=factor;
         skid.PitchScale*=factor; rubber.PitchScale*=factor;
         brakeAir.PitchScale*=factor; brakeTone.PitchScale*=factor;

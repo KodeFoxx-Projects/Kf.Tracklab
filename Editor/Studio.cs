@@ -328,6 +328,11 @@ public partial class Studio : Control
 
     void Open(Dialog panel)
     {
+        if(dialog==Dialog.Telemetry && panel!=dialog)
+        {
+            ++historyToken;
+            loadingHistory=false;
+        }
         controllerOpen=false;
         if (dialog==Dialog.Setup) { FinishDrag(); sound.StopVoice(); mixing=false; }
         revisions=null;

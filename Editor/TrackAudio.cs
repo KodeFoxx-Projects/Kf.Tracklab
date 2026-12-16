@@ -16,9 +16,11 @@ public partial class TrackAudio : Node
     public TyreGains Gains { get; private set; }
     readonly List<AudioStreamPlayer> channels = new();
     readonly AudioStreamWav?[] motors = new AudioStreamWav?[3];
+    readonly AudioStreamWav?[] intakes = new AudioStreamWav?[3];
     readonly AudioStreamWav?[] bursts = new AudioStreamWav?[3];
     Task<(byte[] Kerb,byte[] Gravel,byte[] Grass,byte[] Scrub)>? tyreLoops;
-    readonly Task<(byte[] Motor,byte[] Shift)>?[] voices = new Task<(byte[],byte[])>?[3];
+    readonly Task<(byte[] Motor,byte[] Intake,byte[] Shift)>?[] voices = new Task<(byte[],byte[],byte[])>?[3];
+    AudioStreamPlayer intake=null!;
     AudioStreamPlayer low=null!, high=null!, skid=null!, shift=null!, texture=null!, exhaust=null!, bark=null!;
     AudioStreamPlayer crowd=null!, grass=null!, gravel=null!, kerb=null!, wind=null!, overrun=null!;
     AudioStreamPlayer ridges=null!, stones=null!, brush=null!, rubber=null!;
@@ -54,7 +56,7 @@ public partial class TrackAudio : Node
         AudioServer.SetBusSend(tyres,RaceBus);
         AudioServer.AddBusEffect(tyres,new AudioEffectHardLimiter {CeilingDb=-3.8f,Release=.055f});
 
-        low=Channel(); high=Channel(); exhaust=Channel(); bark=Channel();
+        low=Channel(); high=Channel(); exhaust=Channel(); intake=Channel(); bark=Channel();
         skid=Channel(TyreBus); shift=Channel(); texture=Channel(); wind=Channel(); overrun=Channel();
         texture.Stream=Wave(MotorSynth.Road());
         wind.Stream=Wave(MotorSynth.Wind());
@@ -119,7 +121,7 @@ public partial class TrackAudio : Node
     {
         PrepareRadio();
         if(motors[(int)car]==null)
-            voices[(int)car] ??= Task.Run(()=>(MotorSynth.Engine(car),MotorSynth.Shift(car)));
+            voices[(int)car] ??= Task.Run(()=>MotorSynth.Engine(car));
     }
 
     public void Start(CarClass car)
@@ -148,10 +150,12 @@ public partial class TrackAudio : Node
         {
             var clips=pending.GetAwaiter().GetResult();
             motors[(int)car]=Wave(clips.Motor);
+            intakes[(int)car]=Wave(clips.Intake);
             bursts[(int)car]=Wave(clips.Shift,false);
             voices[(int)car]=null;
         }
         exhaust.Stream=motors[(int)car];
+        intake.Stream=intakes[(int)car];
         bark.Stream=bursts[(int)car];
         gear=0; rev=.14f; load=0; shiftAge=1;
         foreach(var player in channels)
@@ -201,32 +205,37 @@ public partial class TrackAudio : Node
         float t=1-MathF.Exp(-15*delta);
         Surfaces(car,tyres==default ? car.Tyres : tyres,delta,t,audience);
         FollowBrakes(car,delta);
+        FollowMotor(car.Gear,car.Rpm,car.Throttle,car.Brake,car.Speed,delta);
+    }
+
+    void FollowMotor(int nextGear,float targetRev,float throttle,float brake,float speed,float delta)
+    {
         shiftAge+=delta;
         // A speed hovering at a gear threshold can cross it several times
         // in a few frames. Let the torque transfer finish before retriggering.
-        if(gear!=0 && car.Gear!=gear && shiftAge>=.17f)
+        if(gear!=0 && nextGear!=gear && shiftAge>=.17f)
         {
-            upshift=car.Gear>gear;
+            upshift=nextGear>gear;
             shiftAge=0;
-            float ratio=(1+.016f*(Math.Abs(car.Gear)-3))*BroadcastPitch;
+            float ratio=(1+.016f*(Math.Abs(nextGear)-3))*BroadcastPitch;
             shift.VolumeLinear=(upshift?.24f:.17f)*(.66f+.34f*load);
             shift.PitchScale=(model==CarClass.Formula?1.16f:model==CarClass.GT?1:.82f)*ratio;
             shift.Play();
-            if(gear>0 && car.Gear>0)
+            if(gear>0 && nextGear>0)
             {
                 bark.VolumeLinear=(upshift?.29f:.22f)*(.72f+.28f*load);
                 bark.PitchScale=(upshift?1:.9f)*ratio;
                 bark.Play();
             }
         }
-        gear=car.Gear;
+        gear=nextGear;
 
         float duration=model switch {CarClass.Formula=>.085f,CarClass.GT=>.125f,_=>.185f};
         float recovery=Mathf.SmoothStep(.022f,duration,shiftAge);
         float cut=Mathf.Lerp(upshift?.39f:.52f,1,recovery);
         float blip=upshift?0:.075f*(1-recovery);
-        rev=Mathf.Lerp(rev,Math.Clamp(car.Rpm+blip,0,1.04f),1-MathF.Exp(-24*delta));
-        load=Mathf.Lerp(load,car.Throttle,t);
+        rev=Mathf.Lerp(rev,Math.Clamp(targetRev+blip,0,1.04f),1-MathF.Exp(-24*delta));
+        load=Mathf.Lerp(load,throttle,1-MathF.Exp(-15*delta));
         float rpm=Mathf.SmoothStep(.15f,.95f,rev);
         float drive=(.57f+.43f*load)*cut;
         low.PitchScale=model switch
@@ -251,13 +260,19 @@ public partial class TrackAudio : Node
             CarClass.Formula=>.22f+1.12f*rev,
             _=>.38f+1.13f*rev
         };
-        float valve=model switch {CarClass.GT=>.56f,CarClass.Formula=>.45f,_=>.52f};
-        exhaust.VolumeLinear=valve*(.56f+.44f*load)*cut*space;
+        float valve=model switch {CarClass.GT=>.49f,CarClass.Formula=>.41f,_=>.46f};
+        exhaust.VolumeLinear=valve*(.48f+.52f*load)*cut*space;
+        // Opening the throttle brings out the intake before the revs rise.
+        // Cut the rasp harder than the exhaust during a gear change.
+        float opening=Math.Max(0,throttle-load);
+        float induction=.035f+(.18f+.07f*rpm)*load*load+.22f*opening;
+        intake.PitchScale=exhaust.PitchScale;
+        intake.VolumeLinear=induction*cut*cut*space;
         // Closed throttle at speed drives the engine from the wheels. A lower
         // compression growl and irregular exhaust burbles replace the rev loop.
-        float coast=(1-Mathf.SmoothStep(.04f,.4f,load))*Mathf.SmoothStep(5,20,car.Speed);
-        overrun.PitchScale=(model==CarClass.Formula?.66f:.48f)+rev*.62f;
-        overrun.VolumeLinear=coast*(.20f+.26f*rpm+.08f*car.Brake)*cut;
+        float coast=(1-Mathf.SmoothStep(.04f,.4f,load))*Mathf.SmoothStep(5,20,speed);
+        overrun.PitchScale=(model switch {CarClass.Formula=>.61f,CarClass.GT=>.46f,_=>.36f})+rev*.56f;
+        overrun.VolumeLinear=coast*(.20f+.26f*rpm+.08f*brake)*cut;
     }
 
     // The cockpit may cross a kerb in a single video frame. Retain the peak
@@ -348,7 +363,7 @@ internal static class MotorSynth
         return bytes;
     }
 
-    public static byte[] Engine(CarClass model)
+    public static (byte[] Motor,byte[] Intake,byte[] Shift) Engine(CarClass model)
     {
         // An uneven sequence of left and right exhaust pulses gives the
         // cross-plane V8 its offbeat burble. The two banks differ in path length.
@@ -358,6 +373,7 @@ internal static class MotorSynth
         float ring=gt?122:formula?186:82;
         float damp=gt?136:formula?205:93;
         var wave=new float[Rate];
+        var induction=new float[Rate];
         var random=new Random(314+(int)model);
         int events=cycles*banks.Length;
         int samples=(int)(7*Rate/damp);
@@ -376,6 +392,15 @@ internal static class MotorSynth
             float strength=(near?1:gt?.59f:.82f)*(.72f+.48f*random.NextSingle());
             for(int j=0;j<samples;j++)
                 wave[(start+j)%Rate]+=strength*pulse[j];
+            // Stagger the short intake pulses by the same bank timing. The
+            // Formula inlet rings higher, while the diesel knocks more slowly.
+            int width=formula?190:gt?270:470;
+            for(int j=0;j<width;j++)
+            {
+                float t=(float)j/width;
+                float attack=MathF.Sin(Tau*5*t+.81f*MathF.Sin(Tau*2*t));
+                induction[(start+j)%Rate]+=strength*attack*(1-t)*(1-t);
+            }
         }
         // Reinforce the exhaust in the 60–100 Hz range at speed. This takes
         // half a crank order for Formula, one for GT and two for the diesel.
@@ -383,7 +408,7 @@ internal static class MotorSynth
         float halfOrder=gt?.58f:formula?.61f:.25f;
         float crank=gt?.58f:formula?.49f:.385f;
         float second=gt?.252f:formula?.195f:.49f;
-        float mean=0;
+        float mean=0, intakeMean=0;
         for(int i=0;i<Rate;i++)
         {
             float t=(float)i/Rate;
@@ -395,9 +420,21 @@ internal static class MotorSynth
             float air=(random.NextSingle()-.5f)*.18f*Math.Abs(wave[i]);
             wave[i]=.87f*wave[i]+bottom+air;
             mean+=wave[i];
+            // Keep the dominant bass order around 50–90 Hz under load. A
+            // turbulent edge follows the pulses and recedes between firings.
+            float bass=formula?MathF.Sin(phase):gt?.92f*MathF.Sin(2*phase+.2f)+.60f*MathF.Sin(phase):
+                MathF.Sin(4*phase+.75f);
+            float pulseEdge=induction[i];
+            float grain=(random.NextSingle()-.5f)*Math.Abs(pulseEdge);
+            induction[i]=.87f*bass+.25f*bottom+1.86f*pulseEdge+.81f*grain;
+            intakeMean+=induction[i];
         }
-        for(int i=0;i<Rate;i++) wave[i]-=mean/Rate;
-        return Pcm(wave);
+        for(int i=0;i<Rate;i++)
+        {
+            wave[i]-=mean/Rate;
+            induction[i]-=intakeMean/Rate;
+        }
+        return (Pcm(wave),Pcm(induction),Shift(model));
     }
 
     // One short, damped load transfer in place of the recorded double

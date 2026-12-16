@@ -12,9 +12,20 @@ namespace TrackLab;
 // SI units. Ticks are relative to the run, including out laps and pit stops.
 public readonly record struct TracePoint(int Tick, int Lap, float Metres, float X, float Y,
     float Speed, float Gas, float Brake, float Steering, float FrontC, float RearC,
-    float Fuel, float Wear, float Grip, float Slip, float LateralG, float LongitudinalG, bool AI);
+    float Fuel, float Wear, float Grip, float Slip, float LateralG, float LongitudinalG, bool AI)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public float? PadBrake { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public float? PadGas { get; init; }
+}
+public readonly record struct TurnGate(int Number,float Apex,float Reach);
 public readonly record struct RunInfo(string Id, string Layout, string Track, string Car,
-    string Plan, string Started, string Build);
+    string Plan, string Started, string Build)
+{
+    // Keep comparisons available even if a custom circuit is later edited.
+    public TurnGate[]? Turns { get; init; }
+}
 public readonly record struct LapResult(int Number, string Driver, float Seconds, bool Valid,
     float S1, float S2, float S3);
 public sealed record RunDetails(RunInfo Info, TracePoint[] Samples, LapResult[] Laps, string[] Briefings);

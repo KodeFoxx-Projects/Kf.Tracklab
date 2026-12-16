@@ -14,6 +14,7 @@ public partial class Studio
     void Welcome(bool intro=false)
     {
         if (home) return;
+        toastTime=0;
         home=true;
         opening=intro?0:Sting;
         orbitTime=0;

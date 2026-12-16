@@ -42,11 +42,58 @@ static class TeachingChecks
         Console.WriteLine($"Faster verified plans for {accepted} car/circuit pairs.");
     }
 
+    // An invalid lap still has independently measurable corners. Replay
+    // through the production eligibility filter, not just LineCoach.Sample.
+    static void InterruptedLap(Circuit track,Layout layout,RaceLine line,bool mistakeFirst)
+    {
+        var car=new HotLap(track,layout,line,CarClass.Formula,RunPlan.Push);
+        var baseline=car.PlannedTrajectory();
+        var coach=new LineCoach(layout,track.Width);
+        var lessons=new Dictionary<int,CornerLesson>();
+        coach.Changed+=(k,lesson,_)=>{
+            lessons[k]=lesson;
+            car.UseDemonstration(k,lesson);
+        };
+        void Cross(int knot,bool ai=false,bool mistake=false,bool handBack=false)
+        {
+            float reach=LineCoach.Reach(layout,knot);
+            float apex=Array.Find(layout.Road,s=>s.Segment==knot).Distance;
+            for(float d=-reach-1;d<reach+1;)
+            {
+                float bend=Math.Max(0,1-d*d/(reach*reach));
+                float speed=ai?40:40+4*bend;
+                bool automatic=ai || handBack && d>=0;
+                car.ReplayTeachingSample(apex+d,automatic?0:1.9f*bend,speed,automatic,mistake && Math.Abs(d)<2);
+                car.RecordLine(coach,Dt);
+                d+=speed*Dt;
+            }
+        }
+        // Establish comparable AI references on three separate Zolder bends.
+        for(int k=2;k<=4;k++) Cross(k,ai:true);
+        coach.FinishLap(false);
+        Check(Enumerable.Range(2,3).All(k=>lessons.GetValueOrDefault(k)?.Reference!=null),"AI lap references");
+        Cross(2,mistake:mistakeFirst);
+        Cross(3,mistake:!mistakeFirst);
+        Cross(4,handBack:true);
+        coach.FinishLap(false);
+        var (winner,excursion)=mistakeFirst?(3,2):(2,3);
+        Check(!car.LapValid && car.AutoDrive && car.BestLap==0,"handoff did not repair the invalid lap");
+        Check(lessons[winner] is {Active:true,LapWin:false,Gain:>.02f},
+            mistakeFirst?"later clean corner on an invalid lap":"earlier clean corner survived a later mistake");
+        Check(lessons[excursion].Human==null && lessons[4].Human==null,
+            "neither the excursion nor the mixed-driver corner taught a line");
+        Check(car.DemonstrationCount==1 && !baseline.Line.SequenceEqual(car.DrivingLine),
+            "AI uses the one complete human demonstration after handback");
+        Check(lessons[winner].Regressions==0,"handoff was not a failed AI attempt");
+    }
+
     public static void Run()
     {
         var track=Examples.All().Single(c=>c.Name=="Circuit Zolder");
         var layout=Geometry.Build(track);
         var line=new RaceLine(track,layout);
+        InterruptedLap(track,layout,line,false);
+        InterruptedLap(track,layout,line,true);
         var race=new HotLap(track,layout,line,CarClass.Formula,RunPlan.Push);
         var original=race.PlannedTrajectory();
         int knot=5;
@@ -138,5 +185,25 @@ static class TeachingChecks
         Check(test.FrontLoadShare>drive+.10f && test.YawRate>0,"braking transfers load and turns car");
         test.ResetCar();
         Check(test.YawRate==0 && test.FrontLoadShare==Vehicle.Balance(CarClass.GT).front,"neutral on reset");
+    }
+}
+
+namespace TrackLab
+{
+    // Test assembly only. Hold the lap-invalid flag after leaving the road,
+    // just as HotLap.Step does until the next start/finish crossing.
+    public sealed partial class HotLap
+    {
+        internal void ReplayTeachingSample(float distance,float offset,float speed,bool ai,bool off)
+        {
+            _state=State.Running;
+            FlyingLap=true;
+            AutoDrive=ai;
+            _velocity=speed;
+            Forward=_layout.Road[SurfaceMap.Interval(_layout.Road,distance)].Tangent;
+            Position=SurfaceMap.AtDistance(_layout.Road,distance)+SurfaceMap.Right(Forward)*(off?_halfWidth+3:offset);
+            RefreshContacts();
+            if(off) LapValid=false;
+        }
     }
 }
