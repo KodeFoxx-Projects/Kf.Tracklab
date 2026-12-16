@@ -52,10 +52,11 @@ static class PracticeChecks
         var track = Examples.All().Single(t => t.Name == "Circuit Zolder");
         var layout = Geometry.Build(track);
         var line = new RaceLine(track, layout);
-        var race = new HotLap(track, layout, line, CarClass.Formula, RunPlan.Push);
+        const CarClass car = CarClass.GT;
+        var race = new HotLap(track, layout, line, car, RunPlan.Push);
         var original = line.Positions.ToArray();
         // Kleine Chicane. The second apex and following acceleration change the verdict.
-        var drill = new CornerPractice(track, layout, line, CarClass.Formula, 5);
+        var drill = new CornerPractice(track, layout, line, car, 5);
         Complete(drill, LineChoice.Reference);
         float entry = drill.EntrySpeed, apex = drill.ApexSpeed, first = drill.ApexTime, exit = drill.ExitSpeed;
         Complete(drill, LineChoice.Compromise);
@@ -64,16 +65,25 @@ static class PracticeChecks
         Check(drill.LearnedLine == LineChoice.Reference, "one improvement is not enough");
         Complete(drill, LineChoice.Compromise);
         Check(drill.LearnedLine == LineChoice.Compromise, "repeatably better exit");
-        Console.WriteLine($"Zolder, Kleine Chicane, Formula, apex {apex * 3.6f:F1} → {drill.ApexSpeed * 3.6f:F1} km/h, " +
+        // More downforce changes the trade-off at the same chicane.
+        // A better exit alone cannot justify a slower overall section.
+        var formula = new CornerPractice(track, layout, line, CarClass.Formula, 5);
+        Complete(formula, LineChoice.Reference);
+        float referenceExit = formula.ExitSpeed;
+        Complete(formula, LineChoice.Compromise);
+        Complete(formula, LineChoice.Compromise);
+        Check(formula.ExitSpeed > referenceExit && formula.Delta > 0 &&
+            formula.LearnedLine == LineChoice.Reference, "Formula keeps the faster reference through the chicane");
+        Console.WriteLine($"Zolder, Kleine Chicane, {car}, apex {apex * 3.6f:F1} → {drill.ApexSpeed * 3.6f:F1} km/h, " +
             $"exit {exit * 3.6f:F1} → {drill.ExitSpeed * 3.6f:F1} km/h, delta {drill.Delta:F3}s.");
-        var copy = new CornerPractice(track, layout, line, CarClass.Formula, 5);
+        var copy = new CornerPractice(track, layout, line, car, 5);
         copy.LoadEvidence(drill.ExportEvidence());
         Check(copy.LearnedLine == LineChoice.Compromise && race.UseLine(5, copy.LearnedLine) &&
             race.PlannedTrajectory().Line.SequenceEqual(drill.Path), "carry the proven line to a normal race");
         Check(race.UseLine(5, LineChoice.Reference) && !race.UseLine(5, (LineChoice)99) &&
             !race.PlannedTrajectory().Line.SequenceEqual(drill.Path) && original.SequenceEqual(line.Positions),
             "revert without changing the layout or the editor line");
-        var loser = new CornerPractice(track, layout, line, CarClass.Formula, 9);
+        var loser = new CornerPractice(track, layout, line, car, 9);
         loser.LoadEvidence(drill.ExportEvidence());
         Check(!loser.HasReference, "ignore evidence from another sequence");
         Complete(loser, LineChoice.Reference);

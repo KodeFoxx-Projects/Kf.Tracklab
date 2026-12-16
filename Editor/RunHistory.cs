@@ -124,7 +124,9 @@ public partial class Studio
             race.Fuel,race.Wear,race.TyreGripFactor,race.Slip,race.LateralG,race.LongitudinalG,race.AutoDrive)
         {
             PadBrake=race.GamepadDriving && !race.AutoDrive?race.AppliedBrake:null,
-            PadGas=race.GamepadDriving && !race.AutoDrive?race.AppliedThrottle:null
+            PadGas=race.GamepadDriving && !race.AutoDrive?race.AppliedThrottle:null,
+            PadStick=race.GamepadDriving && !race.AutoDrive?race.PadStick:null,
+            Surface=race.Surface.ToString()
         });
         if(traceBatch.Count==50) FlushTelemetry();
     }

@@ -225,7 +225,13 @@ public partial class Studio
         else
         {
             // A later track limits error voids lap timing, not a clean corner.
-            if(coach is {Demonstrating:>=0} active)
+            string blocked=TeachingBlock;
+            if(blocked.Length>0)
+            {
+                Label("AI coach",left+13,y+91,13,Soft);
+                Label(blocked,left+204,y+91,13,race.PitRequested?CoastColor:White,bold,1);
+            }
+            else if(coach is {Demonstrating:>=0} active)
             {
                 Label("AI coach",left+13,y+91,13,Soft);
                 Label($"Recording T{active.Demonstrating+1}",left+204,y+91,13,HumanPaint,bold,1);
@@ -239,7 +245,7 @@ public partial class Studio
             {
                 string split=coach?.LastSplit??"";
                 Label(split.Length>0?"Last turn":"AI coach",left+13,y+91,13,Soft);
-                Label(coach==null?"Recording off":split.Length>0?split:"Ready to learn",left+204,y+91,13,White,bold,1);
+                Label(split.Length>0?split:"Ready to learn",left+204,y+91,13,White,bold,1);
             }
         }
         Glass(right-208,y,208,87,.47f,.77f);

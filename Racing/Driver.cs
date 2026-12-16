@@ -379,7 +379,13 @@ public sealed partial class HotLap
             // Conserve should stop working the rear tyres at full throttle
             // on every straight even when the predicted corner speed is low.
             if (Order == PaceOrder.Conserve)
-                lift = Math.Max(lift, .18f * Math.Clamp((WindowTemp - 80) / 18, 0, 1));
+            {
+                // High downforce keeps the Formula on power through long
+                // bends. Lift earlier as the tyres approach the top of the window.
+                float reduction = _class == CarClass.Formula ? .42f : .18f;
+                float range = _class == CarClass.Formula ? 10 : 18;
+                lift = Math.Max(lift, reduction * Math.Clamp((WindowTemp - 80) / range, 0, 1));
+            }
             // Softer initial traction and a slower pedal ramp after release.
             float coaching = CornerRelief(_road.Distance);
             lift = Math.Max(lift, .12f * coaching);

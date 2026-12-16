@@ -210,6 +210,33 @@ public partial class Studio
         Check(JsonSerializer.Deserialize<CornerLesson>((await telemetry.Lines(traceKey))[5])!.Active,"saved human line");
         await BeginLesson();
         Check(race.DemonstrationCount>0 && times.ByOwner![2][0]==0,"recalled line without a manual record");
+        // Restore a second turn in memory only. Its human pass still needs
+        // an AI reference and must not count as another accepted line.
+        int learned=race.DemonstrationCount;
+        Check(coach!.Restore(4,new(Human:baseline)) && !coach.Learned(4) &&
+            TeachingStatus() is {State:TeachingState.Pending,Pending:1},"one pending line beside accepted line");
+        for(int i=0;i<600 && race.SectorStatus==SplitStatus.Empty;i++) TickSession(.1);
+        KeyPress(Key.Tab);
+        race.RequestPit();
+        Check(!race.AutoDrive && race.PitRequested && TeachingBlock=="In lap · paused" &&
+            TeachingStatus().State==TeachingState.Pending,"in lap blocks teaching and preserves pending count");
+        await LessonShot("Pending");
+        Check(coach.Restore(4,new(Reference:baseline,Human:baseline)) && coach.PendingCount==0 &&
+            !coach.Learned(4) && race.DemonstrationCount==learned,"matched equal time clears pending without teaching");
+        GD.Print("Pending AI references and in-lap teaching pause passed");
+        EndSession();
+        // A saved human split without a reference should be compared by
+        // the private driver before the first timed lap. Queue the write
+        // through the normal isolated database and verify the round trip.
+        var slow=new CornerLesson(Human:baseline with {Seconds=20});
+        telemetry.SaveLine(traceKey,4,JsonSerializer.Serialize(slow));
+        await BeginLesson();
+        for(int i=0;i<600 && coach!.PendingCount>0;i++) await frame();
+        Check(coach!.Lesson(4) is {Simulated:true,Active:false,Reference:not null} &&
+            race.BestLap==0 && race.DemonstrationCount==learned,"private trial cannot award a lap or teach a slow line");
+        Check(JsonSerializer.Deserialize<CornerLesson>((await telemetry.Lines(traceKey))[4])!.Simulated,
+            "simulated reference provenance survives storage");
+        GD.Print("Private AI comparison and simulated reference persistence passed");
         EndSession();
         ToggleRecording();
         StartSession();

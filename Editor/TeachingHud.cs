@@ -8,23 +8,29 @@ public partial class Studio
     int latestLearned=-1;
     ulong learnedAt;
 
-    enum TeachingState { Hidden, Approach, Showing, Learned, Trying }
-    readonly record struct TeachingCue(TeachingState State,int Knot,float Progress,float Metres=0);
+    enum TeachingState { Hidden, Approach, Showing, Learned, Trying, Pending }
+    readonly record struct TeachingCue(TeachingState State,int Knot,float Progress,float Metres=0,int Pending=0);
+
+    string TeachingBlock => coach==null?"Recording off":pendingLessons!=null?"Loading lines":
+        race.PitRequested?"In lap · paused":race.SectorStatus==SplitStatus.Empty?"After pit exit":"";
 
     TeachingCue TeachingStatus()
     {
         if(coach==null || pendingLessons!=null || practice!=null || racePaused || hudHidden ||
             race.StagingCrash || race.NeedsRecovery || inRecovery) return default;
+        TeachingCue Pending()
+        {
+            int count=coach.PendingCount;
+            return count>0?new(TeachingState.Pending,-1,0,Pending:count):default;
+        }
+        if(race.PitRequested || race.SectorStatus==SplitStatus.Empty) return Pending();
         int trial=race.AutoDrive?coach.Trying:-1;
         if(trial>=0) return new(TeachingState.Trying,trial,coach.Progress(trial));
         int showing=coach.Demonstrating;
         if(!race.AutoDrive && showing>=0) return new(TeachingState.Showing,showing,coach.Progress(showing));
-        // A linked corner may start while the previous result is still up.
-        // Keep its gain on the instruments and return to live progress early.
-        ulong hold=coach.Demonstrating>=0?1000UL:4200UL;
-        if(latestLearned>=0 && Time.GetTicksMsec()-learnedAt<hold && coach.Learned(latestLearned))
+        if(latestLearned>=0 && Time.GetTicksMsec()-learnedAt<4200 && coach.Learned(latestLearned))
             return new(TeachingState.Learned,latestLearned,1);
-        if(race.AutoDrive || race.PitRequested || race.SectorStatus==SplitStatus.Empty) return default;
+        if(race.AutoDrive) return Pending();
         if(race.Damage>0 || race.Speed<2 || race.Gear<0 || race.Flag is not (TrackFlag.None or TrackFlag.Green) ||
             race.Surface is Surface.Grass or Surface.Gravel or Surface.Pit) return default;
 
@@ -42,7 +48,7 @@ public partial class Studio
             next=k;
             ahead=distance;
         }
-        return next<0?default:new(TeachingState.Approach,next,0,ahead);
+        return next<0?Pending():new(TeachingState.Approach,next,0,ahead);
     }
 
     // Reserve room between the map and G meter for a simultaneous tyre
@@ -52,6 +58,16 @@ public partial class Studio
     {
         var cue=TeachingStatus();
         if(cue.State==TeachingState.Hidden) return 0;
+        float x=Size.X-261,h=TeachingHeight(Size.Y);
+        const float y=228;
+        Glass(x,y,237,h,.95f,.84f);
+        if(cue.State==TeachingState.Pending)
+        {
+            Box(new(x,y,3,h),CoastColor);
+            Label($"{cue.Pending} PENDING  ·  {lessonCompound.ToString().ToUpperInvariant()}",x+13,y+h*.29f,12,CoastColor,bold);
+            Label(lessonTrials!=null?"Testing your lines…":"Run a clean AI Push lap",x+13,y+h*.66f,15,White,bold);
+            return y+h+6;
+        }
         var lesson=coach!.Lesson(cue.Knot)!;
         string title,detail;
         Color tint;
@@ -69,12 +85,10 @@ public partial class Studio
                 title="AI TRYING YOUR LINE"; detail="Your gain  "+Number(lesson.Gain,"0.000")+" s"; tint=AiPaint;
                 break;
             default:
-                title="LINE LEARNED"; detail=Number(lesson.Gain,"0.000")+" s faster than AI"; tint=GoColor;
+                title=lesson.Simulated?"AI LAP TEST PASSED":"LINE LEARNED";
+                detail=Number(lesson.Gain,"0.000")+" s faster than AI"; tint=GoColor;
                 break;
         }
-        float x=Size.X-261,h=TeachingHeight(Size.Y);
-        const float y=228;
-        Glass(x,y,237,h,.95f,.84f);
         Box(new(x+10,y+8,46,h-18),new Color(tint,.16f),4);
         Label("T"+(cue.Knot+1),x+33,y+h*.5f-1,cue.Knot>=99?18:23,tint,display,.5f);
         Label(title,x+67,y+h*.29f,12,tint,bold);

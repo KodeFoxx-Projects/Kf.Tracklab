@@ -14,9 +14,9 @@ internal readonly record struct Vehicle(float Mass, float FuelMass, float Wheelb
 {
     public static Vehicle For(CarClass car) => car switch
     {
-        CarClass.Formula => new(798, 100, 3.45f, 1, 745000, 13500, 96, 17.8f, 42, 8, 1.15f, 1),
+        CarClass.Formula => new(798, 100, 3.45f, 1, 745000, 13500, 96, 17.8f, 62, 8, 1.15f, 1),
         CarClass.Truck => new(5300, 200, 3.7f, 1.2f, 810000, 24000, 46, 9.1f, 0, 10, .775f, 1.16f),
-        _ => new(1320, 85, 2.8f, .98f, 455000, 11100, 80, 14.8f, 10, 6, 1, 1.08f)
+        _ => new(1320, 85, 2.8f, .98f, 455000, 11100, 80, 14.8f, 14.5f, 6, 1, 1.08f)
     };
 
     internal const float Gravity = 9.80665f;
@@ -85,7 +85,7 @@ internal readonly record struct Vehicle(float Mass, float FuelMass, float Wheelb
     {
         float curve=.34f*Math.Clamp((speed-8)/42,0,1);
         float input=stick*(1-curve+curve*stick*stick);
-        if (Downforce==0 || speed<=11) return input;
+        if (speed<=11) return input;
         float blend=Math.Clamp((speed-11)/10,0,1);
         float limit=1.01f*Math.Clamp(tyreFactor,.86f,1.04f)/SteeringReserve;
         return input/(1+blend*(1/limit-1)*input*input);
@@ -107,6 +107,8 @@ public sealed partial class HotLap
     private float _velocity, _reverseHold;
     private float _pitchLoad;
     internal bool GamepadDriving { get; set; }
+    internal float PadStick { get; set; }
+    float _tractionCeiling=1;
     internal bool BrakeLimited { get; private set; }
     internal bool TractionLimited { get; private set; }
     internal float AppliedBrake { get; private set; }
@@ -234,7 +236,7 @@ public sealed partial class HotLap
         bool pad=GamepadDriving && !AutoDrive && !RedStop && !StagingCrash && !reverse && _velocity>0;
         float assist=pad?Math.Clamp((_velocity-2)/6,0,1):0;
         BrakeLimited=TractionLimited=false;
-        AppliedBrake=Brake*(1-.28f*assist*(1-Brake));
+        AppliedBrake=Brake*(1-.18f*assist*(1-Brake));
         AppliedThrottle=Throttle;
         float brakeForce=_car.GripAt(Speed)*1.04f;
         float acceleration = reverse ? -Brake * 3.4f :
@@ -261,6 +263,7 @@ public sealed partial class HotLap
         float split=acceleration<0 && !reverse ? brakeBias : FrontLoadShare*(1-driven);
         float fx=acceleration*split, rx=acceleration-fx;
         float fy=turn*front, ry=turn-fy;
+        if(!pad || driven<=0 || Throttle<=0 || acceleration<=0) _tractionCeiling=1;
         if (assist>0 && acceleration<0 && Brake>0)
         {
             // Bound pressure independently as the rear unloads under braking.
@@ -268,8 +271,9 @@ public sealed partial class HotLap
             // Keep the loaded front from taking over the entire brake
             // demand while the rear is at its cornering limit.
             float corner=Math.Min(1,Math.Abs(turn)/grip);
-            fx=float.Lerp(fx,Math.Max(fx,-PedalLimit(frontGrip,fy,.80f,corner)),assist);
-            rx=float.Lerp(rx,Math.Max(rx,-PedalLimit(rearGrip,ry,.80f,corner)),assist);
+            float reserve=_class==CarClass.Truck?.80f:.73f;
+            fx=float.Lerp(fx,Math.Max(fx,-PedalLimit(frontGrip,fy,reserve,corner)),assist);
+            rx=float.Lerp(rx,Math.Max(rx,-PedalLimit(rearGrip,ry,reserve,corner)),assist);
             float release=fx+rx-acceleration;
             AppliedBrake=Math.Max(0,AppliedBrake-release/brakeForce);
             BrakeLimited=release>.01f*brakeForce;
@@ -278,10 +282,16 @@ public sealed partial class HotLap
         else if (assist>0 && acceleration>0 && Throttle>0)
         {
             // Only trim driven torque. Restore it as the stick unwinds.
-            // The truck retains full steering lock and needs more torque
-            // to overcome rolling resistance at high lock.
-            float reserve=_class==CarClass.Truck?.80f:.92f;
-            float cut=driven*Math.Max(0,rx-PedalLimit(rearGrip,ry,reserve));
+            // The truck needs more torque to overcome rolling resistance.
+            float reserve=_class switch { CarClass.Truck=>.80f,CarClass.GT=>.91f,_=>.875f };
+            float capacity=PedalLimit(rearGrip,ry,reserve);
+            float cut=driven*Math.Max(0,rx-capacity);
+            // A small correction or the edge of a kerb can suddenly free
+            // rear grip. Restore only previously limited torque over ~45 ms.
+            // A lift, a new loss of grip or releasing the trigger is immediate.
+            _tractionCeiling+=Math.Min(1,dt/.045f)*(1-_tractionCeiling);
+            if(cut>0) _tractionCeiling=Math.Min(_tractionCeiling,Throttle-cut/(drive*power));
+            cut=Math.Clamp((Throttle-_tractionCeiling)*drive*power,cut,rx);
             rx-=cut;
             AppliedThrottle=Math.Max(0,Throttle-cut/(drive*power));
             TractionLimited=cut>.01f*drive*power;

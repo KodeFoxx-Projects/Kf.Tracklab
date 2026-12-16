@@ -2,7 +2,7 @@ using TrackLab;
 
 static class AeroChecks
 {
-    // Keep the initial 0.3 baseline independent of changes to the vehicle model.
+    // Compare with the last Windows brake preview, independently of live values.
     static void CheckGrip()
     {
         var track = new Circuit
@@ -18,8 +18,8 @@ static class AeroChecks
             var car = Vehicle.For(type);
             var (baseGrip, oldAero, top) = type switch
             {
-                CarClass.Formula => (17.8f, 36f, 96f),
-                CarClass.GT => (14.8f, 6f, 80f),
+                CarClass.Formula => (17.8f, 42f, 96f),
+                CarClass.GT => (14.8f, 10f, 80f),
                 _ => (9.1f, 0f, 46f)
             };
             float Old(float v) => baseGrip + oldAero * (v / top) * (v / top);
@@ -31,7 +31,7 @@ static class AeroChecks
                 if (car.GripAt(fast) != baseGrip || car.GripAt(top) != baseGrip)
                     throw new Exception("Truck gained aerodynamic grip");
             }
-            else if (!(car.GripAt(fast) > Old(fast) && car.GripAt(top) > Old(top) &&
+            else if (!(car.GripAt(fast) > Old(fast) && car.Downforce>=oldAero*1.35f &&
                 car.GripAt(fast) - Old(fast) > 3.9f * (car.GripAt(fast / 2) - Old(fast / 2))))
                 throw new Exception($"{type} needs a speed-dependent gain over the original grip model");
 
@@ -49,7 +49,7 @@ static class AeroChecks
                     last=value;
                 }
                 float demand=fast*fast*car.MaxCurvature(fast)*last/(car.GripAt(fast)*factor);
-                if(type==CarClass.Truck ? last!=1 : demand is <.99f or >1.03f)
+                if(demand is <.99f or >1.03f)
                     throw new Exception($"{type} full stick demand {demand}");
             }
 
@@ -95,6 +95,8 @@ static class AeroChecks
             }
             float original=Stop(false),regulated=Stop(true);
             Console.WriteLine($"{type} straight stop {original:F2} → {regulated:F2} m");
+            if(type==CarClass.Formula && regulated>=65 || type==CarClass.GT && regulated>=96)
+                throw new Exception($"{type} needs shorter braking from 216 km/h");
             if(regulated>original*1.04f || regulated<original*.98f) throw new Exception("Straight braking changed too much");
             for(int i=0;i<100;i++) race.Step(dt,0,0,1);
             if(race.Gear>=0 || race.BrakeLimited) throw new Exception("Reverse after brake hold");
@@ -126,9 +128,30 @@ static class AeroChecks
                 if(before.acted || !after.acted || after.lateral<before.lateral*.98f || after.slip>before.slip ||
                     brake && after.speed>Math.Min(fast,50)-2 || !brake && after.speed<30)
                     throw new Exception($"{type} combined inputs");
-                if(type!=CarClass.Truck && (after.slip>=.67f || after.slip>=before.slip-.08f))
+                if(after.slip>=.67f || after.slip>=before.slip-.08f)
                     throw new Exception($"{type} too much combined scrub");
             }
+            // Hold the trigger while unwinding. The first step used to
+            // restore almost all available power when lateral load fell.
+            float restricted=race.AppliedThrottle;
+            race.Step(dt,0,1,0);
+            float recovery=race.AppliedThrottle;
+            if(recovery>restricted+(1-restricted)*.20f+.001f || recovery<=0 || race.Throttle!=1)
+                throw new Exception($"{type} abrupt torque restoration");
+            for(int i=0;i<20;i++) race.Step(dt,0,1,0);
+            // The lighter rear axle can still be traction-limited at
+            // 30 m/s on full power even with the wheels pointing straight.
+            if(race.AppliedThrottle<=recovery || race.AppliedThrottle<.90f || race.Surface!=Surface.Asphalt)
+                throw new Exception($"{type} throttle did not recover on asphalt ({race.AppliedThrottle})");
+            Console.WriteLine($"{type} applied throttle · at lock {restricted:P1}, first step {recovery:P1}, after 175 ms {race.AppliedThrottle:P1}");
+            Turn(true,false);
+            race.Step(dt,0,0,0);
+            if(race.AppliedThrottle!=0 || race.TractionLimited) throw new Exception("Delayed lift");
+            Begin(true,fast);
+            float straight=type==CarClass.Truck?.8f:1;
+            race.Step(dt,0,straight,0);
+            if(race.AppliedThrottle!=straight) throw new Exception("Delayed straight throttle");
+            Turn(true,false);
             race.AutoDrive=true;
             race.Step(dt,0,0,0);
             if(race.TractionLimited || race.BrakeLimited || race.AppliedBrake!=race.Brake || race.AppliedThrottle!=race.Throttle)

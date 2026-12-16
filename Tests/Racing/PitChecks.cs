@@ -4,8 +4,61 @@ using V = System.Numerics.Vector2;
 static class PitChecks
 {
     const float Step = 1f/120;
+
+    static void BrushEntry()
+    {
+        var track=Examples.All().Single(c=>c.Name=="Ardenne Park");
+        var layout=Geometry.Build(track);
+        var line=new RaceLine(track,layout);
+        HotLap Manual()=>new(track,layout,line,CarClass.Formula,RunPlan.Push){AutoDrive=false};
+        void Check(bool success,string detail)
+        {
+            if(!success) throw new Exception("Manual pit entry: "+detail);
+        }
+
+        // #106. A glancing path along the outside edge of the main
+        // straight at 3040 m crosses the pit surface at racing speed.
+        foreach(var (flying,ordered) in new[]{(false,false),(true,false),(true,true)})
+        {
+            var car=Manual();
+            car.SetPitApproach(new(-218.35f,282.22f),V.Normalize(new V(4.74f,-.39f)),47.44f,flying);
+            if(ordered) car.RequestPit();
+            bool brushed=false;
+            for(int i=0;i<360 && car.Position.X< -111;i++)
+            {
+                car.Step(Step,0,1,0);
+                brushed|=car.Surface==Surface.Pit;
+                Check(car.PitRequested==ordered,"a brush changed the box call");
+            }
+            Check(brushed && car.Surface==Surface.Asphalt && car.Damage==0 && !car.LapValid,
+                "pit contact invalidates the lap even after rejoining");
+            car.SetPitPosition(car.Position,V.UnitX,car.Speed);
+            for(int i=0;i<600 && car.Lap==0;i++) car.Step(Step,0,1,0);
+            Check(car.Lap==1 && car.LastCrossingFlying==flying && !car.LastCrossingTimed && car.LapValid && car.PitRequested==ordered &&
+                (car.Phase=="IN LAP")==ordered,"request state at the next stripe");
+        }
+
+        // Driving into the actual lane without a button still allows
+        // service. Aborting that turn must not leave a permanent request.
+        var lane=layout.Pit.First(p=>p.Distance>80);
+        var manual=Manual();
+        manual.SetPitApproach(lane.Position,lane.Tangent,10);
+        manual.Step(Step,0,0,0);
+        Check(manual.PitRequested && manual.Phase=="IN LAP","committed manual entry");
+        manual.SetPitPosition(new(-105,273),V.UnitX,15);
+        manual.Step(Step,0,0,0);
+        Check(!manual.PitRequested && !manual.LapValid,"aborted manual entry");
+        manual.SetPitPosition(lane.Position,lane.Tangent,10);
+        manual.Step(Step,0,0,0);
+        manual.SetPitPosition(manual.Bay.Position,manual.Bay.Forward,0);
+        manual.Step(Step,0,0,0);
+        Check(manual.Phase=="SERVICE","manual stop without a button");
+        Console.WriteLine("Manual pit brush, ordered stop, aborted entry and unrequested service passed.");
+    }
+
     public static void Run()
     {
+        BrushEntry();
         float worst=0;
         int stops=0;
         foreach (var track in Examples.All())
@@ -73,5 +126,26 @@ static class PitChecks
         }
         Console.WriteLine($"{stops} bay stops and rejoins, maximum final alignment {worst:F3} m");
         if(worst>.16f) throw new Exception("Jump at garage apron");
+    }
+}
+
+namespace TrackLab
+{
+    public sealed partial class HotLap
+    {
+        internal void SetPitApproach(V position,V forward,float speed,bool flying=false)
+        {
+            _state=State.Running;
+            Sector=3;
+            FlyingLap=flying;
+            SetPitPosition(position,forward,speed);
+        }
+        internal void SetPitPosition(V position,V forward,float speed)
+        {
+            Position=position;
+            Forward=forward;
+            _velocity=speed;
+            RefreshContacts();
+        }
     }
 }

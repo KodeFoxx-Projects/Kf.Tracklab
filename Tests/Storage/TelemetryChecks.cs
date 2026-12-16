@@ -14,7 +14,7 @@ static class TelemetryChecks
         {
             db.Start(run);
             db.Sample(run.Id,[new TracePoint{Tick=12,Speed=27},new TracePoint{Tick=24,Speed=30}]);
-            db.Sample(run.Id,[new TracePoint{Tick=36,Speed=35,Brake=1,PadBrake=.67f,PadGas=0}]);
+            db.Sample(run.Id,[new TracePoint{Tick=36,Speed=35,Brake=1,PadBrake=.67f,PadGas=0,PadStick=-.6f,Surface="Kerb"}]);
             db.Lap(run.Id,new(2,"Manual",63,true,20,21,22));
             db.Brief(run.Id,"Take a wider entry.");
             db.SaveLine(run.Layout,7,"wide");
@@ -23,7 +23,8 @@ static class TelemetryChecks
         {
             var details=db.Load(db.Runs().Result.Single()).Result;
             if(details.Info!=run || !details.Samples.Select(s=>s.Tick).SequenceEqual([12,24,36]) ||
-                details.Samples[0].PadBrake!=null || details.Samples[2] is not {Brake:1,PadBrake:.67f,PadGas:0} ||
+                details.Samples[0] is not {PadBrake:null,PadStick:null,Surface:null} ||
+                details.Samples[2] is not {Brake:1,PadBrake:.67f,PadGas:0,PadStick:-.6f,Surface:"Kerb"} ||
                 details.Laps.Single().Seconds!=63 || details.Briefings.Single()!="Take a wider entry." ||
                 db.Lines(run.Layout).Result[7]!="wide" || db.Lines("edited").Result.Count!=0)
                 throw new Exception("History does not match the saved run");

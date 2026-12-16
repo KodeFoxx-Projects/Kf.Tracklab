@@ -2,6 +2,10 @@
 
 ## TrackLab 0.3 · In development
 
+- Formula and GT get stronger speed-dependent grip and shorter braking distances. Truck steering stays heavy with less scrub at speed. Gamepad traction control feeds torque back in gradually.
+- A brief brush with pit entry no longer forces an unrequested stop. The current lap can still be invalidated.
+- Saved corners awaiting a reference can now be checked against a private AI run during a later Push or Qualifying session. The HUD shows pending comparisons and identifies simulated results.
+
 - Gamepad braking now responds progressively and frees grip for steering. The pedal labels show when brake pressure or drive torque is limited.
 - The map and HUD highlight a corner lesson, its time gain and the AI's next attempt. One clean turn can still teach the AI after an unrelated track-limits error.
 - Run history adds turn-by-turn comparisons, independent run selection for each driver, linked graphs and maps, and matching engineer notes.

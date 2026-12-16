@@ -11,6 +11,9 @@ public partial class Studio
     Task<LineTrials.Result>? trials;
     CancellationTokenSource? trialStop;
     Task<Dictionary<int,string>>? pendingLessons;
+    Task<List<LineTrials.Decision>>? lessonTrials;
+    CancellationTokenSource? lessonStop;
+    bool checkSavedLines;
     LineCoach? coach;
     string lessonKey="";
     int taughtThisLap;
@@ -32,6 +35,7 @@ public partial class Studio
 
     void StopLineTrials()
     {
+        StopLessonTrials();
         trialStop?.Cancel();
         trialStop?.Dispose();
         trialStop=null;
@@ -43,6 +47,7 @@ public partial class Studio
 
     void BeginCoaching()
     {
+        StopLessonTrials();
         race.ClearDemonstrations();
         latestLearned=-1;
         lessonCompound=race.Compound;
@@ -52,6 +57,41 @@ public partial class Studio
         coach=new(layout,track.Width,practice?.Knot??-1);
         coach.Changed+=SaveLesson;
         pendingLessons=telemetry!.Lines(lessonKey);
+    }
+
+    void StopLessonTrials()
+    {
+        lessonStop?.Cancel();
+        lessonStop?.Dispose();
+        lessonStop=null;
+        lessonTrials=null;
+        checkSavedLines=false;
+    }
+
+    void CheckSavedLines(LineCoach current)
+    {
+        if(lessonTrials is {IsCompleted:true} done)
+        {
+            StopLessonTrials();
+            if(done.IsFaulted) playtest?.Write("warning","Corner verification failed · "+done.Exception?.GetBaseException().Message);
+            else if(done.IsCompletedSuccessfully && !race.FlyingLap)
+            {
+                foreach(var result in done.Result) current.ApplyTrial(result);
+                if(done.Result.Count>0) Brief($"Simulated AI · checked {done.Result.Count} saved corners on {lessonCompound}");
+            }
+        }
+        if(!checkSavedLines || pendingLines!=null || trials!=null) return;
+        checkSavedLines=false;
+        if(race.FlyingLap || current.PendingCount==0 || practice!=null || program==RunPlan.LongRun ||
+           tvTest || recordRace || runId.Length==0 || !recordTelemetry) return;
+        var saved=current.Pending();
+        var setup=race.SnapshotForTrials();
+        var circuit=track.Copy();
+        var course=layout;
+        var line=guide!;
+        lessonStop=new();
+        var token=lessonStop.Token;
+        lessonTrials=Task.Run(()=>LineTrials.VerifyPending(circuit,course,line,setup,saved,token),token);
     }
 
     void SaveLesson(int knot,CornerLesson lesson,string reason)
@@ -104,8 +144,10 @@ public partial class Studio
                 catch(JsonException) { playtest?.Write("warning","Invalid demonstration ignored"); }
             }
             if (recalled>0 && practice==null) Brief($"AI recalled {recalled} of your corner lines");
+            checkSavedLines=coach.PendingCount>0;
             pendingLessons=null;
         }
+        if(checkSavedLines || lessonTrials!=null) CheckSavedLines(coach);
         if (practice==null || practice.Running) race.RecordLine(coach,StepTime);
     }
 }

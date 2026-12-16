@@ -87,6 +87,35 @@ static class TeachingChecks
         Check(lessons[winner].Regressions==0,"handoff was not a failed AI attempt");
     }
 
+    static void CheckPrivateDriver(Circuit track,Layout layout,RaceLine line)
+    {
+        var race=new HotLap(track,layout,line,CarClass.Formula,RunPlan.Qualifying);
+        Check(race.ConfigureTyres(TyreCompound.Soft,0),"private driver setup");
+        var snapshot=race.SnapshotForTrials();
+        var coach=new LineCoach(layout,track.Width);
+        var pass=new CornerPass(12,40,40,new float[CornerPass.Steps+1],
+            Enumerable.Repeat(40f,CornerPass.Steps+1).ToArray());
+        var pending=new CornerLesson(Human:pass);
+        Check(coach.Restore(5,pending),"pending line restored");
+        var results=LineTrials.VerifyPending(track,layout,line,snapshot,coach.Pending());
+        Check(results.Count==1 && results[0].LapGain==0 && race.Lap==0 && race.BestLap==0 &&
+            race.DemonstrationCount==0 && race.ExportLearning().SequenceEqual(snapshot.Pace),
+            "simulated reference leaves live records and memory alone");
+        var match=results.Single();
+        coach.ApplyTrial(match);
+        Check(coach.PendingCount==0 && coach.Lesson(5) is {Simulated:true,Active:false},"slow line compared");
+        var quick=new CornerLesson(Human:match.Reference with { Seconds=match.Reference.Seconds-.2f });
+        coach.Restore(5,quick);
+        coach.ApplyTrial(match);
+        Check(coach.PendingCount==1,"discard stale private result");
+        coach.ApplyTrial(match with {Original=quick});
+        Check(!coach.Learned(5),"fast human split with no lap gain");
+        coach.Restore(5,quick);
+        coach.ApplyTrial(match with {Original=quick,LapGain=.03f});
+        Check(coach.Learned(5) && coach.Lesson(5)!.Simulated,"verified lap gain");
+        Console.WriteLine("Private reference, gain, rejection and stale result checks passed.");
+    }
+
     public static void Run()
     {
         var track=Examples.All().Single(c=>c.Name=="Circuit Zolder");
@@ -94,6 +123,7 @@ static class TeachingChecks
         var line=new RaceLine(track,layout);
         InterruptedLap(track,layout,line,false);
         InterruptedLap(track,layout,line,true);
+        CheckPrivateDriver(track,layout,line);
         var race=new HotLap(track,layout,line,CarClass.Formula,RunPlan.Push);
         var original=race.PlannedTrajectory();
         int knot=5;

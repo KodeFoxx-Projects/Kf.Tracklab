@@ -21,6 +21,7 @@ public sealed partial class HotLap
         LateralG = LongitudinalG = PeakG = DriverError = 0;
         _pitchLoad = YawRate = SideSpeed = FrontUtilisation = RearUtilisation = 0;
         GamepadDriving = BrakeLimited = TractionLimited = false;
+        _tractionCeiling=1;
         AppliedBrake = AppliedThrottle = 0;
         FrontLoadShare = Vehicle.Balance(_class).front;
         DriverMistakes = 0;

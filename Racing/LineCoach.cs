@@ -15,7 +15,7 @@ internal sealed record CornerPass(float Seconds, float Entry, float Exit, float[
 }
 
 internal sealed record CornerLesson(CornerPass? Reference=null, CornerPass? Human=null,
-    bool Active=false, int Regressions=0, bool LapWin=false)
+    bool Active=false, int Regressions=0, bool LapWin=false, bool Simulated=false)
 {
     internal float Gain => (Reference?.Seconds??0)-(Human?.Seconds??0);
     internal bool Faster => Human!=null && Reference!=null && Gain>(LapWin?.01f:.02f) &&
@@ -49,6 +49,37 @@ internal sealed class LineCoach
     double clock;
     bool continuity,wasAI;
     internal int Demonstrating { get; private set; }=-1;
+    internal int PendingCount
+    {
+        get
+        {
+            int count=0;
+            foreach(var w in windows.Values)
+                if(w.Lesson is {Human:not null,Reference:null}) count++;
+            return count;
+        }
+    }
+    internal SortedDictionary<int,CornerLesson> Pending()
+    {
+        var result=new SortedDictionary<int,CornerLesson>();
+        foreach(var w in windows.Values)
+            if(w.Lesson is {Human:not null,Reference:null}) result.Add(w.Knot,w.Lesson);
+        return result;
+    }
+
+    internal void ApplyTrial(LineTrials.Decision result)
+    {
+        // A live pass or a new human demonstration may have arrived while
+        // the private driver was running. Never replace that newer evidence.
+        if(!windows.TryGetValue(result.Knot,out var w) || !ReferenceEquals(w.Lesson,result.Original) ||
+            w.Lesson.Reference!=null || !result.Reference.Valid(half)) return;
+        var lesson=w.Lesson with {Reference=result.Reference,Simulated=true};
+        bool accept=lesson.Faster && result.LapGain>.01f;
+        w.Lesson=lesson with {Active=accept};
+        string note=accept?$"Your line gained {lesson.Gain:F3} s vs simulated AI · test lap {result.LapGain:F3} s faster":
+            lesson.Faster?"Quicker human split · AI kept its line after the lap test":"";
+        Changed?.Invoke(w.Knot,w.Lesson,note);
+    }
     internal int Trying
     {
         get
@@ -203,7 +234,7 @@ internal sealed class LineCoach
             if (ai)
             {
                 if (old.Reference!=null && pass.Seconds>=old.Reference.Seconds) return;
-                next=old with { Reference=pass };
+                next=old with { Reference=pass,Simulated=false };
             }
             else
             {
@@ -212,7 +243,9 @@ internal sealed class LineCoach
                 if (old.Reference!=null && !next.Faster) return;
                 if (old.Reference==null) note="Your line saved · awaiting an AI reference";
             }
-            if (next.Faster && (old.Regressions<2 || !ai))
+            // A rejected trial needs a new demonstration. Merely updating
+            // the AI benchmark cannot make the same rejected line better.
+            if (next.Faster && (!ai || old.Regressions<2 && !old.Faster))
             {
                 next=next with { Active=true,Regressions=0 };
                 note=$"Your line gained {next.Gain:F3} s · AI will try it";
@@ -226,6 +259,8 @@ internal sealed class LineCoach
 public sealed partial class HotLap
 {
     readonly SortedDictionary<int,CornerLesson> _demonstrations=new();
+    internal LineTrials.Snapshot SnapshotForTrials() =>
+        new(_class,_plan,Compound,Wetness,ExportLearning(),new(_lines),new(_demonstrations));
     internal int DemonstrationCount => _demonstrations.Count;
     float[]? _paceHints;
     internal V[] DrivingLine => Attacking ? PlannedTrajectory().Line : _line.Positions;

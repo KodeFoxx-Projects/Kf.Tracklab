@@ -193,6 +193,7 @@ public partial class Studio
         // The F7/F9 panels leave the clock running. Continue the manual
         // driver's steering and pedal inputs even on the first takeover step.
         race.GamepadDriving=steer==0 && throttle==0 && brake==0;
+        race.PadStick=input.X;
         if (steer==0) steer=Vehicle.For(carClass).PadSteering(input.X,race.Speed,race.TyreGripFactor);
         throttle=Math.Max(throttle,input.Z);
         brake=Math.Max(brake,input.Y);

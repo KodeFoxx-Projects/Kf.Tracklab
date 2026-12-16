@@ -64,7 +64,14 @@ public sealed partial class HotLap
     public int Lap { get; private set; }
     public int Sector { get; private set; }
     public bool LapValid { get; private set; }
-    public bool PitRequested { get; private set; }
+    // A box call survives a missed entry. Driving into the lane without
+    // one only counts as pitting while the car actually follows the lane.
+    private bool _pitOrdered;
+    public bool PitRequested
+    {
+        get => _pitOrdered || _state is State.Arriving or State.Service;
+        private set => _pitOrdered=value;
+    }
     public string Phase => _state switch
     {
         _ when IsPractice => "PRACTICE",
@@ -115,7 +122,7 @@ public sealed partial class HotLap
 
     public void RequestPit()
     {
-        if (!IsPractice && HasPit && _state is State.Running or State.Departing)
+        if (!IsPractice && HasPit && _state is State.Running or State.Departing or State.Arriving)
         {
             PitRequested = true;
             FinishRequested = false;
@@ -262,12 +269,20 @@ public sealed partial class HotLap
             bool approaching = PitRequested && AutoDrive && Math.Abs(_pit.Offset) < 4
                 && _pit.Distance < 8 && V.DistanceSquared(Position, _layout.Pit[0].Position) < 9;
             if (!approaching && !(Surface == Surface.Pit && _pit.Distance < _boxDistance + 4)) return;
+            // The entry ramp overlaps the track edge. A brush costs the
+            // lap but only commit an unscheduled arrival once the full
+            // car has left the racing surface.
+            if (!PitRequested)
+            {
+                LapValid = false;
+                if (Math.Abs(_road.Offset) <= _halfWidth + _car.HalfWidth) return;
+            }
             _state = State.Arriving;
-            PitRequested = true;
             InvalidateSplits();
         }
         if (_state != State.Arriving) return;
-        if (Math.Abs(_pit.Offset) > 8 || _pit.Distance > _boxDistance + 7)
+        if (Math.Abs(_pit.Offset) > 8 || _pit.Distance > _boxDistance + 7 ||
+            (!_pitOrdered && Math.Abs(_road.Offset) <= _halfWidth))
         {
             _state = State.Running;
             LapValid = false;

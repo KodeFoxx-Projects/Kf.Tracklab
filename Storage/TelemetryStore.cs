@@ -18,6 +18,10 @@ public readonly record struct TracePoint(int Tick, int Lap, float Metres, float 
     public float? PadBrake { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public float? PadGas { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public float? PadStick { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Surface { get; init; }
 }
 public readonly record struct TurnGate(int Number,float Apex,float Reach);
 public readonly record struct RunInfo(string Id, string Layout, string Track, string Car,
