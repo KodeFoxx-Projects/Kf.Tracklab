@@ -9,6 +9,22 @@ import { fileURLToPath } from 'node:url';
 const script = fileURLToPath(new URL('./review-run.mjs', import.meta.url));
 const event = (ms, kind, message) => JSON.stringify({ utc: '2026-12-15T10:12:34.1234567Z', ms, kind, message });
 
+test('TV review catches sustained slowdown without hitches and counts a short final tow separately', t => {
+    const { run, save } = fixture(t);
+    const sample = (ms, seconds, fps, max = 42) => event(ms, 'tv-benchmark',
+        `t=${seconds} fps=${fps} p95Ms=35 p99Ms=38 maxMs=${max} over50=${max >= 50 ? 1 : 0} cuts=2`);
+    const { status, stdout } = run(save('tv.jsonl', [
+        sample(10000, 10, 30), sample(20000, 20, 28), sample(30000, 30, 40),
+        sample(40000, 40, 35), sample(45000, 45, 20, 153), event(46000, 'session', 'New test'),
+        sample(56000, 10, 33), sample(66000, 20, 32), event(76000, 'tv-benchmark', 't=30 fps=NaN'),
+        sample(86000, 40, 30), sample(96000, 50, 34), sample(116000, 70, 32)
+    ]));
+    assert.equal(status, 0);
+    assert.match(stdout, /6\/7 ten-second windows below 40 FPS .*longest streak 2/);
+    assert.match(stdout, /Lowest TV average  28 FPS ending at 0:20.000 .*p95 35 ms .*p99 38 ms/);
+    assert.match(stdout, /20 cuts .*frames ≥50 ms 1 .*longest frame 153 ms\nSkipped 1 incomplete TV/);
+});
+
 function fixture(t) {
     const root = mkdtempSync(join(tmpdir(), 'tracklab-review-'));
     t.after(() => rmSync(root, { recursive: true, force: true }));

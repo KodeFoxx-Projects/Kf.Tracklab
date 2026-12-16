@@ -144,7 +144,9 @@ public partial class Studio
             playtest?.Write("event", value ? "Paused" : "Resumed");
             nextDriverCheck = Time.GetTicksMsec()+15000;
         }
-        if(!value) confirmCrash=pitPanel=false;
+        // A fresh start and every resume need a new neutral sample before
+        // a pedal held in a menu can take the wheel from the AI.
+        if(!value) confirmCrash=pitPanel=padArmed=false;
         racePaused=value;
         if(!value) controlsTime=Math.Max(controlsTime,3.5f);
         sound.Silence(value||muted);
@@ -152,6 +154,7 @@ public partial class Studio
     }
     void SwitchDriver()
     {
+        padArmed=false;
         StopStrategy();
         if(race.AutoDrive && race.Order!=PaceOrder.Plan) race.SetPaceOrder(PaceOrder.Plan);
         race.AutoDrive=autopilot=!race.AutoDrive;
@@ -189,6 +192,7 @@ public partial class Studio
     void RecoverCar()
     {
         if (race.NeedsRecovery || inRecovery) { FinishTow(true); return; }
+        padArmed=false;
         ResetRadio();
         ClearRecovery();
         playtest?.Write("pit", "Reset to box · "+DrivingContext());
@@ -259,7 +263,7 @@ public partial class Studio
         if (inRecovery) { TickRecovery(dt); return; }
         float steer=KeyAxis(Key.D,Key.Right)-KeyAxis(Key.A,Key.Left);
         float throttle=KeyAxis(Key.W,Key.Up), brake=Math.Max(KeyAxis(Key.S,Key.Down),Input.IsKeyPressed(Key.Space)?1:0);
-        if (selectedPad>=0 && !tvTest && !isolated && !recordRace && !race.StagingCrash && !race.NeedsRecovery && !deskOpen && !mixOpen)
+        if (selectedPad>=0 && !tvTest && !isolated && !recordRace && !race.StagingCrash && !race.NeedsRecovery && !mixOpen)
             DriveWithPad(PadValues(Input.GetJoyAxis(selectedPad,JoyAxis.LeftX),RawTriggers()),ref steer,ref throttle,ref brake);
         if (recordIncident && !race.AutoDrive)
         {

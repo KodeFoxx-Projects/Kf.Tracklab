@@ -128,6 +128,7 @@ public partial class Studio
             // the scaled resolve path too before a Retina maximize needs it.
             // The cover is fully opaque. Native always stays at 100%.
             var window=GetWindow();
+            restoreIntroZoom=MacIntroZoom.Begin(window);
             primingScaler=quality==1 && window.Scaling3DScale==1;
             if(primingScaler) window.Scaling3DScale=.9f;
             // Keep every car inside the frustum, including the last row
@@ -193,6 +194,7 @@ public partial class Studio
 
     void FinishFilm()
     {
+        EndIntroZoom();
         EndScaleWarmup();
         // A stock circuit can be both the film location and the player's
         // circuit. Compare the actual design before reusing its terrain.

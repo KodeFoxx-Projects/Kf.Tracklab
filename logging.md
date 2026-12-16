@@ -32,6 +32,7 @@ The F9 desk lets you preview a redacted report around an F8 marker. Review the t
 | design, session, camera, driver | Layout, car and livery, run plan, view, AI or manual handover |
 | sample, stall, marker | Ten-second frame samples, stalls of at least 150 ms, marked context |
 | display, benchmark | Window mode, resolution, quality profile, 3D scale, enabled effects, benchmark FPS, 95th percentile frame time and number of frames at or above 50 ms |
+| tv-benchmark | Moving laps in TV view. Each interval reports FPS, p95 and p99 frame times, maximum, frames ≥50 ms, camera cuts, scale, trees and CPU time. GPU time is marked unavailable when the renderer supplies no measurement. |
 | pace | AI order, current lap, average confidence and learned pace, tyre warming and car state |
 | stunt | Explicit confirmation of a staged crash. The collision itself produces a separate impact event |
 | driver-error | One event per AI correction above the 0.15 m threshold, with a signed offset |
@@ -54,6 +55,19 @@ Real-time playback records the soundtrack start, each cut with its intended and 
 Use `node tools/check-opening.mjs <path-to-run.jsonl>` after a full real-time launch with the intro left running. It compares all ten cuts and the reveal with the score. The fixed-clock movie capture and skipped intros omit timing events. The [release checklist](docs/Release.md) includes an isolated playback command.
 
 ## Verification
+
+### Moving TV benchmark
+
+For a ten-minute Formula run at Zolder with a pit call and a staged tow, start in a window and leave its size unchanged. The command uses a disposable profile. Use the same resolution for every comparison. Quality 2 is Native, 1 is Balanced and 0 is Performance.
+
+```sh
+bash tools/preview.sh --windowed --resolution 1920x1080 --disable-vsync -- --tv-test --track=5 --car=0 --filter=1 --quality=2 --seconds=600 --box --tow
+node tools/review-run.mjs "<path printed after TRACKLAB_RUN_LOG=>"
+```
+
+Confirm `TV_DONE` and a recorded exit. The review counts consecutive ten-second averages below 40 FPS, even if no frame took 50 ms. The reported p95 and p99 are each the worst interval for that measure. A shorter final interval still contributes its cuts and long frames. Check the pit, impact and recovery entries separately to confirm the events actually occurred.
+
+### Log and shutdown checks
 
 Run the following from the checkout on macOS. The [build guide](README.md#run-from-source) includes Windows commands. Substitute the isolated path printed after `TRACKLAB_RUN_LOG=` to inspect a test. Running the reviewer without a filename reads the most recent normal launch.
 

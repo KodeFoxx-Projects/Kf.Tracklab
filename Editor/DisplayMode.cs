@@ -1,6 +1,7 @@
 using Godot;
 using System;
 using System.Linq;
+using System.Runtime.InteropServices;
 
 namespace TrackLab;
 
@@ -56,6 +57,13 @@ public partial class Studio
     }
 
     bool fullScreenPreference, observedFullScreen;
+    Action? restoreIntroZoom;
+
+    void EndIntroZoom()
+    {
+        restoreIntroZoom?.Invoke();
+        restoreIntroZoom=null;
+    }
     bool pendingResize;
     ulong resizeLogAt;
     Vector2I lastWindowSize;
@@ -181,5 +189,59 @@ public partial class Studio
         window.Mode=enter ? Window.ModeEnum.Fullscreen : restoreMode;
         // macOS may complete the native transition at a later SizeChanged.
         QueueDisplayResize();
+    }
+}
+
+// Godot 4.8 calls AppKit zoom synchronously both when maximizing and when
+// leaving maximized mode for fullscreen. Its per-window duration override
+// is internal. Use it only during the film, only for this known class and
+// method signature. Unsupported hosts retain their usual window behavior.
+internal static class MacIntroZoom
+{
+    const string ObjC="/usr/lib/libobjc.A.dylib";
+    [DllImport(ObjC)] static extern nint objc_getClass(string name);
+    [DllImport(ObjC)] static extern nint object_getClass(nint receiver);
+    [DllImport(ObjC)] static extern nint class_getSuperclass(nint cls);
+    [DllImport(ObjC)] static extern nint sel_registerName(string name);
+    [DllImport(ObjC)] static extern nint class_getInstanceMethod(nint cls,nint sel);
+    [DllImport(ObjC)] static extern nint method_getTypeEncoding(nint method);
+    [DllImport(ObjC,EntryPoint="objc_msgSend")]
+    static extern void SetDuration(nint receiver,nint selector,double seconds);
+
+    static nint Handle() => (nint)DisplayServer.WindowGetNativeHandle(DisplayServer.HandleType.WindowHandle);
+
+    internal static Action? Begin(Window window)
+    {
+        if(!OperatingSystem.IsMacOS() || DisplayServer.GetName()!="macOS" ||
+            OS.GetThreadCallerId()!=OS.GetMainThreadId() || window.IsEmbedded() ||
+            window.GetWindowId()!=DisplayServer.MainWindowId ||
+            (Engine.GetVersionInfo()["hex"].AsInt32()>>8)!=0x0408) return null;
+
+        var handle=Handle();
+        if(handle==0) return null;
+        try
+        {
+            // AppKit observation can dynamically subclass GodotWindow.
+            var godotClass=objc_getClass("GodotWindow");
+            if(godotClass==0) return null;
+            var native=object_getClass(handle);
+            var cls=native;
+            while(cls!=0 && cls!=godotClass) cls=class_getSuperclass(cls);
+            if(cls==0) return null;
+            var selector=sel_registerName("setAnimDuration:");
+            var method=selector==0 ? 0 : class_getInstanceMethod(native,selector);
+            // void(id, SEL, double) on arm64 and x86_64.
+            if(method==0 || Marshal.PtrToStringUTF8(method_getTypeEncoding(method))!="v24@0:8d16") return null;
+            SetDuration(handle,selector,.016);
+            return () =>
+            {
+                if(OS.GetThreadCallerId()==OS.GetMainThreadId() && Handle()==handle)
+                    SetDuration(handle,selector,-1); // Godot default, defer to AppKit.
+            };
+        }
+        catch(Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
+        {
+            return null;
+        }
     }
 }

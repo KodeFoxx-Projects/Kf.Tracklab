@@ -128,6 +128,7 @@ public partial class Studio
         ulong start=Time.GetTicksUsec(),previous=start;
         Welcome(true);
         if(fixedFilmClock) throw new InvalidOperationException("Live intro needs the real clock");
+        GD.Print("Intro window zoom override="+(restoreIntroZoom!=null));
         bool maximized=false,full=false,switched=false,chime=false,score=false;
         int nextShot=0;
         var times=new List<float>(1800);
@@ -171,7 +172,7 @@ public partial class Studio
         times.Sort();
         float Quantile(float fraction)=>times[(int)((times.Count-1)*fraction)];
         GD.Print(FormattableString.Invariant($"INTRO startToSplashMs={(studioStart-start)/1000f:F1} splashMs={(filmStart-studioStart)/1000f:F1} frames={times.Count} p95Ms={Quantile(.95f):F2} p99Ms={Quantile(.99f):F2} maxMs={times[^1]:F2} over50={times.Count(t=>t>=50)} over150={times.Count(t=>t>=150)} worstCueMs={maxLag:F2} maximizePeakMs={maximizePeak:F2} fullscreenPeakMs={fullscreenPeak:F2} maximized={switched} fullscreen={IsFullScreen} size={window.Size}"));
-        if(nextShot!=OpeningShots.Length || !chime || !score || film!=null || !home ||
+        if(nextShot!=OpeningShots.Length || !chime || !score || film!=null || !home || restoreIntroZoom!=null ||
             !holdSize && (!switched || !IsFullScreen) || Math.Abs(SceneScale(window.Size)-window.Scaling3DScale)>.001f)
             throw new InvalidOperationException("Incomplete intro, resize, audio handoff or menu reveal");
     }

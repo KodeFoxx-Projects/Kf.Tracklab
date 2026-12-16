@@ -94,11 +94,45 @@ function tyrePeaks(peaks, event) {
     }
 }
 
+// A steadily slow shot may never produce a single 50 ms frame. Track complete
+// ten-second windows, keeping the final partial window for hitch counts only.
+function observeTV(tv, event) {
+    const fields = new Map(event.message.split(/\s+/).map(item => item.split('=')));
+    const [elapsed, fps, p95, p99, max, slow, cuts] =
+        ['t', 'fps', 'p95Ms', 'p99Ms', 'maxMs', 'over50', 'cuts'].map(key => reading(fields.get(key)));
+    if (![elapsed, fps, p95, p99, max].every(Number.isFinite) || !Number.isSafeInteger(slow) ||
+        !Number.isSafeInteger(cuts) || !elapsed || !fps) {
+        tv.previous = tv.streak = 0;
+        tv.invalid++;
+        return;
+    }
+    if (elapsed <= tv.previous) tv.previous = tv.streak = 0;
+    const span = elapsed - tv.previous;
+    tv.previous = elapsed;
+    tv.cuts += cuts;
+    tv.slow += slow;
+    tv.max = Math.max(tv.max, max);
+    if (span < 9.95 || span > 10.5) {
+        tv.streak = 0;
+        return;
+    }
+    tv.windows++;
+    tv.p95 = Math.max(tv.p95, p95);
+    tv.p99 = Math.max(tv.p99, p99);
+    if (!tv.lowest || fps < tv.lowest.fps) tv.lowest = { fps, ms: event.ms };
+    if (fps < 40) {
+        tv.below++;
+        tv.longest = Math.max(tv.longest, ++tv.streak);
+    } else tv.streak = 0;
+}
+
 async function report(file) {
     const counts = Object.create(null);
     const stints = [], markers = [], recent = [];
     const sectors = [], heat = [], peaks = new Map(), control = [], impacts = [], recovery = [], audio = [];
     const display = [], pace = [], benchmarks = [];
+    const tv = { previous: 0, streak: 0, longest: 0, below: 0, windows: 0, invalid: 0,
+        p95: 0, p99: 0, max: 0, slow: 0, cuts: 0 };
     let peakG;
     let hottest;
     const issues = new Map([['error', []], ['warning', []], ['stall', []]]);
@@ -109,7 +143,7 @@ async function report(file) {
         if (!raw) continue;
         const e = parse(raw);
         brokenTail = !e;
-        if (!e) { skipped++; continue; }
+        if (!e) { skipped++; tv.previous = tv.streak = 0; continue; }
         first ??= e;
         last = e;
         const kind = ['exception', 'fatal', 'crash'].includes(e.kind) ? 'error' : e.kind;
@@ -118,6 +152,8 @@ async function report(file) {
         if (kind === 'design') design = e;
         if (kind === 'display') keep(display, e, 1);
         if (kind === 'benchmark' || kind === 'tv-benchmark') keep(benchmarks, e, 3);
+        if (kind === 'session') tv.previous = tv.streak = 0;
+        if (kind === 'tv-benchmark') observeTV(tv, e);
         if (kind === 'pace' || kind === 'coaching') keep(pace, e, 4);
         if (kind === 'stunt') keep(impacts, e, 4);
         if (kind === 'session') keep(stints, { start: e, laps: [], events: [] }, 3);
@@ -182,6 +218,12 @@ async function report(file) {
             [count('driver-error','AI correction'),count('board','board hit'),count('impact')].join('  ·  '));
     if (display.length) output.push('Last display settings', ...display.map(row));
     if (benchmarks.length) output.push('3D benchmark results', ...benchmarks.map(row));
+    if (tv.windows) output.push(
+        `TV benchmark  ${tv.below}/${tv.windows} ten-second windows below 40 FPS  ·  longest streak ${tv.longest}`,
+        `Lowest TV average  ${tv.lowest.fps} FPS ending at ${time(tv.lowest.ms)}  ·  worst window p95 ${tv.p95} ms  ·  p99 ${tv.p99} ms`);
+    if (counts['tv-benchmark'] > tv.invalid) output.push(
+        `All TV samples  ${tv.cuts} cuts  ·  frames ≥50 ms ${tv.slow}  ·  longest frame ${tv.max} ms`);
+    if (tv.invalid) output.push(`Skipped ${tv.invalid} incomplete TV sample(s).`);
     if (pace.length) output.push('Pit wall orders and driving advice', ...pace.map(row));
     if (impacts.length) output.push('Recent impacts', ...impacts.map(row));
     if (recovery.length) output.push('Incident replay and recovery', ...recovery.map(row));

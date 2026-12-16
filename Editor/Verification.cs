@@ -282,7 +282,17 @@ public partial class Studio
                         "full screen persisted");
                 }
                 Check(!IsFullScreen,"start display probe windowed");
-                _Input(new InputEventKey{Pressed=true,Keycode=Key.F11});
+                Check(!GetWindow().FullscreenShortcutEnabled,"only TrackLab handles fullscreen shortcuts");
+                // Use the window's input path. Calling _Input directly misses the
+                // engine fullscreen handler that runs before the game's handler.
+                void DisplayShortcut(Key key, bool alt=false)
+                {
+                    foreach(bool pressed in new[]{true,false})
+                        Input.ParseInputEvent(new InputEventKey{WindowId=GetWindow().GetWindowId(),
+                            Pressed=pressed,AltPressed=alt,Keycode=key});
+                    Input.FlushBufferedEvents();
+                }
+                DisplayShortcut(Key.F11);
                 await Mode(true);
                 GraphicsOptions();
                 SetQuality(1);
@@ -293,7 +303,7 @@ public partial class Studio
                 Check(resultFps>0 && resultP95>0 && dialog==Dialog.Graphics,"benchmark completion");
                 GD.Print($"Benchmark · {resultLabel} · {resultFps:F1} fps · P95 {resultP95:F1} ms · {resultSlow} slow frames");
                 await Capture("Benchmark");
-                _Input(new InputEventKey{Pressed=true,AltPressed=true,Keycode=Key.Enter});
+                DisplayShortcut(Key.Enter,true);
                 await Mode(false);
                 Check(dialog==Dialog.Graphics,"mode keeps graphics panel");
                 GraphicsOptions(); RequestExit(); await Frame();

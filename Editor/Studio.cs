@@ -99,6 +99,7 @@ public partial class Studio : Control
 
     public override void _ExitTree()
     {
+        EndIntroZoom();
         Input.JoyConnectionChanged-=PadConnection;
         try
         {

@@ -182,8 +182,16 @@ public partial class Studio
         selectedPad=3;
         multiplier=8;
         float steer=0, gas=0, brake=0;
-        void Poll(float stick, float left, float right)=>
+        void Poll(float stick, float left, float right)
+        {
+            steer=gas=brake=0;
             DriveWithPad(PadValues(stick,new(left,right)),ref steer,ref gas,ref brake);
+        }
+        void Press(Key code)
+        {
+            using var e=new InputEventKey{Keycode=code,Pressed=true};
+            _Input(e);
+        }
         void Send(int id,JoyButton button)
         {
             using var e=new InputEventJoypadButton { Device=id, Pressed=true, ButtonIndex=button };
@@ -202,10 +210,42 @@ public partial class Studio
         Send(3,JoyButton.X);
         Check(racePaused,"remapped pause ignored");
         Send(3,JoyButton.X);
+        Press(Key.F9);
+        Poll(-.6f,0,.8f);
+        Check(deskOpen && deskTab==0 && !racePaused && steer<-.4f && gas>.7f,"live log interrupted manual input");
+        Press(Key.F7);
+        Poll(.7f,.9f,0);
+        Check(deskOpen && deskTab==1 && steer>.5f && brake>.8f && gas==0,"flag guide interrupted braking");
+        var cameraBefore=angle;
+        Send(3,JoyButton.Y); Send(3,JoyButton.Back);
+        Check(!race.AutoDrive && angle==cameraBefore,"panel leaked camera or driver shortcut");
+        Send(3,JoyButton.X);
+        Check(racePaused && !deskOpen,"pause unavailable in the flag guide");
+        Press(Key.F9);
+        Send(3,JoyButton.X);
+        Check(racePaused && !deskOpen,"closing a paused log resumed the car");
+        Send(3,JoyButton.X);
+        Poll(.7f,.9f,0);
+        Check(!racePaused && steer>.5f && brake>.8f,"resume dropped held manual controls");
         Send(3,JoyButton.Back);
         Check(!racePaused && race.AutoDrive,"remapped resume and AI handoff");
         Poll(-.6f,0,.8f);
         Check(race.AutoDrive,"held trigger took control back from the AI");
+        Poll(0,0,0);
+        RestartSession();
+        FastForward(); FastForward(); FastForward();
+        for(int i=0;i<60;i++) Poll(0,0,1);
+        Check(race.AutoDrive && multiplier==8,"held trigger crossed into a restarted session");
+        Poll(0,0,0); Press(Key.Escape); Press(Key.Escape); Poll(0,0,1);
+        Check(!racePaused && race.AutoDrive && multiplier==8,"held trigger took over on resume");
+        Poll(0,0,0); Press(Key.R); Poll(0,0,1);
+        Check(race.AutoDrive && multiplier==8,"pit reset carried over the takeover latch");
+        Poll(0,0,0); Press(Key.F9); Poll(.8f,0,1); Press(Key.Escape); Poll(.8f,0,1);
+        Check(!deskOpen && !racePaused && race.AutoDrive && multiplier==8,"spectator input escaped the live log");
+        Poll(0,0,0); Poll(.8f,0,1);
+        Check(!race.AutoDrive && multiplier==1 && steer>.7f && gas>.99f,"first manual frame after 8x restart");
+        Poll(0,0,0); Press(Key.Tab); Poll(.8f,0,1);
+        Check(race.AutoDrive,"keyboard handback rearmed a held pedal");
         Check(!ValidCalibration(new(.2f,.4f),new(.25f,.99f)) &&
             ValidCalibration(new(.1f,.2f),new(.9f,.93f)),"calibration bounds");
         triggerRest=new(.1f,.2f); triggerFull=new(.9f,.93f);
@@ -216,6 +256,13 @@ public partial class Studio
         Check(!racePaused,"unrelated disconnect");
         PadConnection(3,false);
         Check(racePaused && selectedPad==-1,"manual driving was not paused on disconnect");
+        selectedPad=3;
+        Send(3,JoyButton.X); Press(Key.F6);
+        Check(mixOpen && racePaused && resumeMix,"mixer did not pause the live manual car");
+        PadConnection(3,false); Press(Key.Escape);
+        Check(!mixOpen && racePaused && selectedPad==-1 && !resumeMix,"mixer undid the disconnect pause");
+        Press(Key.F10); Press(Key.Escape);
+        Check(dialog==Dialog.None && racePaused,"keyboard settings resumed a disconnected manual car");
         EndSession();
         GD.Print("Simulated controller handoff and disconnect passed");
     }

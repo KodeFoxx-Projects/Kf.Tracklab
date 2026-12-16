@@ -58,6 +58,9 @@ public partial class Studio
             padArmed=calibrating=false;
             if (view==View.Race && (!race.AutoDrive || practice is { Manual:true, Finished:false }) && !inRecovery)
             {
+                // Closing an F6 mixer opened mid-lap would otherwise undo
+                // the disconnect pause and send the car out without its pad.
+                resumeMix=false;
                 PauseRace(true);
                 Notify("Controller disconnected  ·  Select a pad in F10 or use the keyboard");
                 playtest?.Write("driver","Controller disconnected · paused manual driving");
@@ -124,14 +127,18 @@ public partial class Studio
 
     void DriveWithPad(Vector3 input,ref float steer,ref float throttle,ref float brake)
     {
-        // A drill changes owner only via Retry / Tab. Incidental pedal input
-        // on its rolling approach must not turn a manual attempt into AI data.
-        if (practice!=null && race.AutoDrive) return;
-        float pressure=Math.Max(Math.Abs(input.X),Math.Max(input.Y,input.Z));
-        if (pressure<.035f) padArmed=true;
-        if (race.AutoDrive && padArmed && pressure>=.16f) SwitchDriver();
-        if (race.AutoDrive) return;
-        if (pressure>=.16f) padArmed=false;
+        if (race.AutoDrive)
+        {
+            // Spectating with an overlay or on a drill's rolling approach
+            // cannot change owners. Require fresh neutral after the overlay.
+            if (practice!=null || deskOpen || confirmExit) { padArmed=false; return; }
+            float pressure=Math.Max(Math.Abs(input.X),Math.Max(input.Y,input.Z));
+            if (pressure<.035f) padArmed=true;
+            if (!padArmed || pressure<.16f) return;
+            SwitchDriver();
+        }
+        // The F7/F9 panels leave the clock running. Continue the manual
+        // driver's steering and pedal inputs even on the first takeover step.
         if (steer==0) steer=input.X;
         throttle=Math.Max(throttle,input.Z);
         brake=Math.Max(brake,input.Y);
@@ -161,12 +168,19 @@ public partial class Studio
             }
             return true;
         }
-        if (view!=View.Race || dialog!=Dialog.None || mixOpen || deskOpen || confirmCrash || recordRace || tvTest)
+        if (view!=View.Race || dialog!=Dialog.None || mixOpen || confirmCrash || recordRace || tvTest)
             return false;
         int action=Array.IndexOf(padButtons,button.ButtonIndex);
-        if (action<0 || racePaused && PadKeys[action]!=Key.Escape) return false;
+        if (action<0 || (racePaused || deskOpen) && PadKeys[action]!=Key.Escape) return false;
+        if (deskOpen)
+        {
+            // A mapped pause always reveals the pause screen. Closing a
+            // panel opened while paused must not silently resume the car.
+            Desk(deskTab);
+            PauseRace(true);
+            return true;
+        }
         if (practice!=null && PadKeys[action]==Key.Escape) { PauseRace(!racePaused); return true; }
-        if (PadKeys[action]==Key.Tab) padArmed=false;
         using var key=new InputEventKey{Keycode=PadKeys[action],Pressed=true};
         RaceInput(key);
         return true;
