@@ -11,7 +11,7 @@ Use one branch per release series, such as `release/0.1`. Build IDs use Brussels
 
 ## 0.3 development references
 
-Use the [CircuitDesigner lessons](CircuitDesigner.md) when changing racing lines, simulation timing or circuit geometry. The [Windows controller test](Controller-test.md) covers physical input.
+Use the [CircuitDesigner lessons](CircuitDesigner.md) when changing racing lines, simulation timing or circuit geometry. The [spellbook notes](Spellbook.md) suggest ways to test an idea or turn playtest feedback into a reproducible case. The [Windows controller test](Controller-test.md) covers physical input.
 
 ## Updating the gallery
 
