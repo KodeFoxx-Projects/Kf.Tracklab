@@ -2,7 +2,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const series = '0.2';
-const version = `Development ${series}`;
+const version = `Release ${series}`;
 const timeZone = 'Europe/Brussels';
 const command = process.argv[2] ?? 'check';
 if (!['stamp', 'check', 'manifest'].includes(command) || process.argv.length > 3) {

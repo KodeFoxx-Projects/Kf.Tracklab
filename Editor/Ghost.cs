@@ -70,6 +70,9 @@ public partial class Studio
         {
             if (root is GeometryInstance3D geometry)
             {
+                // This ground quad depends on a soft shadow texture. Applying
+                // the body tint to it would draw a cyan slab under the ghost.
+                if (geometry.Name=="Contact") { geometry.Hide(); return; }
                 geometry.MaterialOverride = tint;
                 geometry.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
             }

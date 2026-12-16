@@ -1,8 +1,10 @@
 # TrackLab release notes
 
-## 0.2 in development
+## TrackLab 0.2 · 16 December 2026
 
-Preview build `0.2-20261216.011806` on [release/0.2](https://github.com/KodeFoxx-Projects/Kf.Tracklab/tree/release/0.2).
+Build `0.2-20261216.014400` · [Download TrackLab 0.2](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.2) · [Source](https://github.com/KodeFoxx-Projects/Kf.Tracklab/tree/release/0.2)
+
+**Build a corner. Find the faster line. Race your ghost.** Turn a straight into a chicane, set a rolling start and try a different entry. Compare your exit speed and time to the next braking zone, then put the whole lap together.
 
 - New Highbank Oval and Meadow Club layouts, adjustable banking, chicanes, layout diagnostics, saved revisions and portable circuits.
 - Corner practice, separate personal records, manual ghosts and local telemetry with saved engineering notes.
@@ -15,7 +17,7 @@ Preview build `0.2-20261216.011806` on [release/0.2](https://github.com/KodeFoxx
 - Packaged games start in fullscreen. F11 and Alt+Enter switch modes once per press. The Mac opening uses a shorter window animation during live playback. TV benchmark reports flag consecutive slow intervals.
 - Both Force crash buttons now explain that you can review the stunt before ending the lap. Cancel with Esc to stay paused.
 
-The [0.2 tracker](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/57) includes the remaining playtest and performance checks.
+The [Mac playtest follow-up](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/57) includes performance measurements and test conditions. Physical [Windows controller verification](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/66) is scheduled for 0.3. Keyboard controls are available throughout.
 
 ## TrackLab 0.1 · 15 December 2026
 

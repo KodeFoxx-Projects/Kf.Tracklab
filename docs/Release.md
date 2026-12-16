@@ -19,6 +19,7 @@ bash tools/preview.sh --resolution 1280x800 --audio-driver Dummy -- --smoke --de
 bash tools/preview.sh --resolution 1280x800 --audio-driver Dummy -- --smoke --weather-probe
 bash tools/preview.sh --resolution 1280x800 --audio-driver Dummy -- --smoke --circuit-probe --marshal-reel
 swift -module-cache-path .tools/swift-cache tools/readme-reels.swift --marshals
+bash tools/preview.sh --resolution 1280x800 --audio-driver Dummy -- --smoke --design-probe
 bash tools/preview.sh --resolution 1280x800 --audio-driver Dummy -- --gallery --brake-view
 bash tools/capture-intro.sh intro
 bash tools/capture-intro.sh broadcast
@@ -32,6 +33,10 @@ node tools/release-media.mjs check
 ```
 
 Leave the capture window visible. The encoder checks for repeated frames before it replaces a recording. The gallery uses a throwaway profile and refreshes the nine-car lineup. The recordings produce three loops. The Swift script combines the movies with the two 60-frame editor captures to produce the cover, workshop, garage and tow loops. Check the KodeFoxx logo, its 2.4-second music cue and the About panel. Count all shot times from the first blueprint frame. Check the camera cut at 9.195 s and the two downshifts. Compare the narrow red band in the Intro-Brakes close-up with the Braking-zone frame from an AI lap. Ordinary braking should leave the disc dark. Listen for the pass at 12.22 s and contact at 13.42 s, then check the title at 14.39 s and the menu at 16.50 s. Review the sun over the grandstand in `Intro-Pass`, the GT in `TV-Headlights` and the beacons in `Recovery-lights` and `Tow-pits`. Check the contrast readings at 8 m and 24 m. The selected subject should retain detail at each distance and the other should soften. Confirm the lens probe reads dark when blocked or facing away and lights again when restored. Check for dropped frames, readable timing, panel loss on impact and audible engine sound without music on track. Check the two voice selectors, F6 mix controls, impact replay, crane clearance and pit return. Compare the three decimal digits in `Builds/TrackLab-Radio.wav` against the gallery’s 1:18.568 test cue. Use the isolated 960 × 600 gallery before generating the final screenshots at 1280 × 800. Keep each GIF below 6 MiB. Check the README in the release branch before review.
+
+### Ghost capture
+
+The ghost still and loop come from a separate session. Stage a clean reference on the same layout, class and weather, enable **G** and choose a chase view where the two cars separate. Save the still as `Builds/Ghost.png` before refreshing the gallery and the animation as `docs/media/ghost.gif`. Check the HUD delta against the caption and look for a solid rectangle beneath the ghost. The 0.2 example compares two AI push laps at Zolder in an isolated profile. Normal player ghosts require a clean manual best.
 
 ## Graphics and pit wall checks
 
@@ -49,7 +54,7 @@ Run `bash tools/preview.sh --resolution 960x600 --audio-driver Dummy -- --smoke 
 
 ## Hands-on checks
 
-Use the [first-drive sheet](First-drive-test.md) with someone who has never used the Hotlap controls. Keep the facilitator section closed during the first attempt. Run the [controller checks](Controller-test.md) with two pads on each platform. Keep simulated results separate from these observations.
+Use the [first-drive sheet](First-drive-test.md) with someone who has never used the Hotlap controls. Keep the facilitator section closed during the first attempt. The [Windows controller checks](Controller-test.md) with two physical pads are scheduled for 0.3. Keep simulated results separate from these observations.
 
 ## Real-time intro check
 

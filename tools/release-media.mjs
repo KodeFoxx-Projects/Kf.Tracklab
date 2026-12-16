@@ -9,6 +9,7 @@ if(!['check','refresh'].includes(mode)) throw new Error('Use check or refresh');
 const shots={about:'About','intro-brakes':'Intro-Brakes',brakes:'Brakes',library:'Library',graphics:'Graphics','pit-wall':'Pit-wall',overhead:'Intro-Overhead',approach:'Intro-Approach',sun:'Intro-Pass',grid:'Intro-Grid',livery:'Intro-Livery',elevation:'Elevation',garage:'Setup',hotlap:'Hotlap',
     flags:'Flags',driver:'Driver',lineup:'Lineup','session-log':'Session-log',
     highbank:'Highbank-Chase','run-history':'Dev-History','pit-strategy':'Dev-PitWall',
+    banking:'Design-Banking',practice:'Dev-Practice',ghost:'Ghost',
     'service-bay':'Pit-Bay','wet-chase':'Weather-Wet',
     recovery:'Recovery',pits:'Tow-pits',mix:'Mix-desk'};
 if(mode==='refresh'){
@@ -23,7 +24,7 @@ for(const doc of ['README.md','CHANGELOG.md','docs/Release.md','logging.md']){
             throw new Error('Missing link in '+doc+' to '+target);
     }
 }
-const loops=['tracklab','design','racing','incident','workshop','garage','tow','marshals'].map(x=>x+'.gif');
+const loops=['tracklab','design','racing','incident','workshop','garage','tow','marshals','ghost'].map(x=>x+'.gif');
 const readme=readFileSync(resolve(root,'README.md'),'utf8');
 const id=readFileSync(resolve(root,'project.godot'),'utf8').match(/^config\/build_id="([^"]+)"$/m)?.[1];
 // During development the README continues to point to the last published downloads.

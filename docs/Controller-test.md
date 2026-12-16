@@ -1,11 +1,9 @@
-# TrackLab 0.2 controller test · [#66](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/66)
+# TrackLab 0.3 Windows controller test · [#66](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/66)
 
-Run the packaged game with two controllers connected on each OS. Test both as the selected pad. Copy the build ID from the start screen. Use **Fn** if needed.
+Run the packaged game on Windows with two controllers connected. Test both as the selected pad. Copy the build ID from the start screen. Use **Fn** if needed.
 
 | OS and version | Selected pad model and connection | Name shown in game | Build ID | Step results |
 | --- | --- | --- | --- | --- |
-| macOS · pad A | | | | |
-| macOS · pad B | | | | |
 | Windows · pad A | | | | |
 | Windows · pad B | | | | |
 
@@ -18,7 +16,6 @@ Run the packaged game with two controllers connected on each OS. Test both as th
 5. **Use the live panels.** While driving manually, open **F9** and switch to **F7**. Steering and pedals should still respond. Camera and driver buttons should have no effect. The mapped **Pause** should close the panel and pause. Press it again to resume.
 6. **Return to AI.** Keep RT held and press **AI / manual**. The AI should stay in control at 1×. Release the controls, then steer to take over again. Repeat the handback with **Tab**. Move the mouse to reveal **Take over** when the AI is driving.
 7. **Disconnect.** Resume manual driving. Disconnect the other pad first. Driving should continue. Reconnect it, open **F6** and disconnect the selected pad. Close the mixer with **Esc**. The car should stay paused. Reconnect and confirm the selected device in **F10**. Resume explicitly and check control. Disconnect the selected pad again during a live lap. Expect an immediate pause.
-
 8. **Request a stop.** On a clear lap with no stop already planned, press the remapped **Pit request** button. Verify that the pit request appears and the driver stays the same.
 
 ## Record actual results
