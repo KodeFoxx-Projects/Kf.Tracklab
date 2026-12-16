@@ -49,12 +49,33 @@ public partial class Studio
         }
         PrepareRace();
         StartSession();
-        controlsTime=0;
+        await ClickAt(w-43,39);
+        Check(confirmExit && returnToStart && racePaused,"return from a running lap pauses the car");
+        var frozen=(race.LapTime,race.Position);
+        TickSession(.1);
+        Check(frozen==(race.LapTime,race.Position),"car moved under return prompt");
+        Esc();
+        Check(!racePaused && !confirmExit && view==View.Race,"cancel returns to live lap");
+        await ClickAt(w-43,39);
+        PauseRace(true); // Focus loss or a disconnected pad during the prompt.
+        Esc();
+        Check(racePaused && !confirmExit,"cancel respects a later pause");
+        Esc();
         foreach(var angle in Enum.GetValues<Chase>())
         {
             CameraMode(angle);
+            if(angle==Chase.Chase)
+            {
+                _GuiInput(new InputEventMouseMotion{Position=new Vector2(cx+126,81)});
+                still=1;
+                await capture("Nav-Action");
+                Check(Hit(pointer)?.Hint.Length>0,"HUD crash confirmation hint");
+            }
+            // Spectate past the auto-hide timeout in every view.
+            controlsTime=0;
             await ClickAt(cx+126,81);
             Check(confirmCrash && racePaused,"stunt confirmation "+angle);
+            if(angle==Chase.Chase) await capture("Nav-Confirm");
             await ClickAt(cx+115,cy+81);
             Check(!confirmCrash && racePaused,"cancel stunt "+angle);
             await TestExit(w-67,61);
@@ -62,11 +83,27 @@ public partial class Studio
             Check(!racePaused && !race.StagingCrash,"no accidental stunt");
             await ClickAt(cx-130,82);
             Check(racePaused,"visible pause "+angle);
+            await ClickAt(cx+110,cy+33);
+            Check(confirmCrash && racePaused && !race.StagingCrash,"pause menu opens confirmation "+angle);
+            Esc();
+            Check(!confirmCrash && racePaused && !race.StagingCrash,"Esc cancels without resuming "+angle);
+            if(angle==Chase.Chase)
+            {
+                await capture("Nav-Paused");
+                Check(Hit(pointer)?.Hint.Length>0,"pause menu crash confirmation hint");
+            }
             await ClickAt(w-71,27);
             Check(returnToStart && confirmExit,"session confirmation");
             Esc();
             Check(view==View.Race && racePaused && !confirmExit,"return cancelled");
             Esc();
+            _Input(new InputEventKey{Keycode=Key.H,Pressed=true});
+            Check(hudHidden,"clean view "+angle);
+            Esc();
+            Check(racePaused && hudHidden,"pause from clean view "+angle);
+            Esc();
+            _Input(new InputEventKey{Keycode=Key.H,Pressed=true});
+            Check(!racePaused && !hudHidden && !race.StagingCrash,"clean view restored "+angle);
         }
         CameraMode(Chase.Chase);
         await capture("Nav-Hotlap");

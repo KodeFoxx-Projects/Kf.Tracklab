@@ -30,8 +30,18 @@ public partial class Studio
         if (intro) StartFilm(); else StageMenu();
         QueueRedraw();
     }
+    bool skipAfterLoad;
     void Skip()
     {
+        // A click during the loading draws skips both cues. Finish compiling
+        // the scene here so the first shadow change won't stall a live lap.
+        if(warmupFrames>2)
+        {
+            skipAfterLoad=true;
+            QueueRedraw();
+            return;
+        }
+        skipAfterLoad=false;
         SkipCue();
         studioChime.Stop(); studioAge=StudioDuration;
         opening=Sting; orbitTime=1; StageMenu();
@@ -73,6 +83,7 @@ public partial class Studio
         {
             float previous=opening;
             opening=FilmTime(delta);
+            if(skipAfterLoad && warmupFrames<=2) { Skip(); return; }
             if (warmupFrames>0 || studioAge<StudioDuration) { QueueRedraw(); return; }
             if (opening<Reveal) RunFilm(opening-previous);
             else

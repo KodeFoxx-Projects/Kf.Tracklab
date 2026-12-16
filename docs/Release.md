@@ -47,15 +47,24 @@ This changes display mode in a temporary profile, benchmarks the current scene, 
 
 Run `bash tools/preview.sh --resolution 960x600 --audio-driver Dummy -- --smoke --grid-probe`. This uses a temporary profile, rotating through all nine car models and the three graphics presets. It asks for qualifying on the out lap, checks each first timed lap, tests TV camera framing and saves 24 captures to `Builds/Grid-*.png`. The probe stages six recoveries across Porto Mare and Circuit Zolder. Compare the four replay angles, three truck designs and load clearances in the Lift screenshots. Check the final log for resource warnings as well as the reported lap results. The fixed-clock Spa recording runs for 32 seconds, including four seconds of chase and 28 seconds of TV.
 
+## Hands-on checks
+
+Use the [first-drive sheet](First-drive-test.md) with someone who has never used the Hotlap controls. Keep the facilitator section closed during the first attempt. Run the [controller checks](Controller-test.md) with two pads on each platform. Keep simulated results separate from these observations.
+
 ## Real-time intro check
 
-Play the complete film outside Movie Maker on the exported Mac build. The following commands create an isolated run log, check the timing of the 12 shots and check for stalls between music start and menu reveal. Keep the game in the foreground.
+Keep the exported Mac game visible. The live probe maximizes the window and enters full screen during the film. The checker verifies the 12 shots and fails if either log reports an opening frame of 150 ms or longer.
 
 ```bash
-folder=$(mktemp -d)
-TMPDIR="$folder/" Builds/TrackLab.app/Contents/MacOS/Kf.TrackLab --resolution 1440x900 --quit-after 2900 -- --record-intro
-node tools/check-opening.mjs "$folder"/TrackLab-test-*/runs/*.jsonl
+folder=$(mktemp -d) &&
+TMPDIR="$folder/" Builds/TrackLab.app/Contents/MacOS/Kf.TrackLab --windowed --resolution 1280x800 \
+  --log-file "$folder/probe.log" -- --smoke --intro-probe &&
+node tools/check-opening.mjs "$folder"/TrackLab-test-*/runs/*.jsonl "$folder/probe.log"
 ```
+
+Add `--hold-size` after `--intro-probe` for a fixed-window comparison. Isolated tests keep the requested size. To test packaged startup, omit the engine window flags and use `-- --smoke --intro-probe --hold-size --package-display`. Check for `fullscreen=True`. The second file is optional for an existing `--record-intro` run, but JSONL sampling can pause during focus changes.
+
+For the first recovery comparison, start at 1920 × 1080 with `-- --smoke --intro-probe --hold-size --tow --seconds=28 --track=5 --car=0 --quality=2 --filter=1`. This continues from the opening into Zolder in a Formula car with Native 80s TV. It skips the separate benchmark truck warm-up. Check for `First recovery returned to garage=True` and inspect every `TV_SAMPLE` peak, including dispatch and unloading.
 
 ## Archives
 

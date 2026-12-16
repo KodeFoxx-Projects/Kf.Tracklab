@@ -5,6 +5,30 @@ import Foundation
 import ImageIO
 
 func path(_ name:String) -> URL { URL(fileURLWithPath:name) }
+
+// The published downloads can still be on the previous release. Label new
+// footage from the build ID checked against the game and both export presets.
+func checkedVersionLabel() throws -> String {
+    let check=Process()
+    let output=Pipe()
+    check.executableURL=path("/usr/bin/env")
+    check.arguments=["node","tools/version.mjs","check"]
+    check.standardOutput=output
+    try check.run()
+    let data=output.fileHandleForReading.readDataToEndOfFile()
+    check.waitUntilExit()
+    let id=String(decoding:data,as:UTF8.self).trimmingCharacters(in:.whitespacesAndNewlines)
+    guard check.terminationStatus==0, let dash=id.firstIndex(of:"-"), dash>id.startIndex else {
+        FileHandle.standardError.write(Data("Cannot label the reel without a verified TrackLab build ID.\n".utf8))
+        exit(1)
+    }
+    return "VERSION  \(id[..<dash])"
+}
+if CommandLine.arguments.contains("--check-version") {
+    print(try checkedVersionLabel())
+    exit(0)
+}
+
 let rgb=CGColorSpaceCreateDeviceRGB()
 func render(_ w:Int,_ h:Int,_ draw:(CGContext)->Void) -> CGImage {
     let c=CGContext(data:nil,width:w,height:h,bitsPerComponent:8,bytesPerRow:0,space:rgb,
@@ -62,7 +86,7 @@ let display=CGFont(CGDataProvider(url:path("Assets/BarlowCondensed-SemiBoldItali
 let inter=CGFont(CGDataProvider(url:path("Assets/Inter.ttf") as CFURL)!)!
 let white=CGColor(gray:1,alpha:1)
 let red=CGColor(red:0.99,green:0.10,blue:0.16,alpha:1)
-func hero(_ still:CGImage,_ frame:Int,_ total:Int) -> CGImage {
+func hero(_ still:CGImage,_ frame:Int,_ total:Int,_ versionLabel:String) -> CGImage {
     render(960,352) { c in
         let dark=CGColor(red:0.043,green:0.052,blue:0.09,alpha:1)
         c.setFillColor(dark)
@@ -92,7 +116,7 @@ func hero(_ still:CGImage,_ frame:Int,_ total:Int) -> CGImage {
             CTLineDraw(line,c)
         }
         for i in 0..<4 { bar(34+CGFloat(i)*13,254,8,17,i==3 ? white:red,8) }
-        label("VERSION  0.1",106,256,inter,15,white,2)
+        label(versionLabel,106,256,inter,15,white,2)
         label("TRACKLAB",30,146,display,84,white,-1)
         label("Circuit designer  /  Hotlap",37,100,inter,19,white)
         bar(338,0,4,352,red,72)
@@ -104,6 +128,7 @@ if CommandLine.arguments.contains("--marshals") {
     try loop("marshals",pngSeries("Marshals"),760,20)
     exit(0)
 }
+let versionLabel=try checkedVersionLabel()
 let intro=movie("Intro")
 let incident=movie("Incident")
 let tv=movie("Broadcast")
@@ -118,7 +143,7 @@ for (film,base,n,rate) in [(intro,studio+5.04,10,14.0),(intro,studio+8.52,9,15.0
                            (intro,studio+9.24,10,15.0),(tv,0.22,15,11.0)] {
     for i in 0..<n {
         let source=try await sample(film,base+Double(i)/rate)
-        shots.append(hero(source,shots.count,44))
+        shots.append(hero(source,shots.count,44,versionLabel))
     }
 }
 try loop("tracklab",shots,960)

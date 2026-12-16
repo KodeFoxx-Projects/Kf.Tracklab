@@ -77,7 +77,8 @@ public partial class Studio
         CancelDialog();
         EnterStudio();
         StartSession();
-        TickSession(.1); EndSession();
+        VerifyControllerMappings(Check);
+        EndSession();
         Check((await telemetry.Runs()).Length==count,"recording off");
         foreach(var type in Enum.GetValues<CarClass>())
         {
@@ -106,5 +107,64 @@ public partial class Studio
         GD.Print("Telemetry storage, service, AI records, navigation and pit wall passed");
         GD.Print("TRACKLAB_RUN_LOG="+playtest?.FilePath);
         BeginShutdown();
+    }
+
+    void VerifyControllerMappings(Action<bool,string> check)
+    {
+        // Isolated profiles suppress physical pad events. Feed the same handler
+        // used by the setup panel and the live car with two synthetic devices.
+        const int chosen=3,other=2;
+        bool Send(JoyButton button,int device=chosen,bool pressed=true)
+        {
+            using var e=new InputEventJoypadButton {Device=device,ButtonIndex=button,Pressed=pressed};
+            return HandlePad(e);
+        }
+        GraphicsOptions();
+        ControllerOptions();
+        selectedPad=chosen; padSlot=1;
+        stickDead=.25f; triggerRest=new(.125f,.25f); triggerFull=new(.875f,1);
+        bindAction=2; // Pause swaps with Camera.
+        check(!Send(JoyButton.Y,other) && !Send(JoyButton.Y,pressed:false) && bindAction==2,
+            "wrong controller or release consumed a binding");
+        check(Send(JoyButton.Y) && bindAction==-1,"capture Pause");
+        bindAction=1; // Pit request swaps with AI / manual.
+        check(Send(JoyButton.Back) && bindAction==-1,"capture Pit request");
+        ControllerOptions();
+        GraphicsOptions();
+
+        // Re-run the production loader with fresh defaults and a single listener.
+        DefaultButtons.CopyTo(padButtons,0);
+        selectedPad=padSlot=-1;
+        stickDead=.14f; triggerRest=Vector2.Zero; triggerFull=Vector2.One;
+        Input.JoyConnectionChanged-=PadConnection;
+        InitController();
+        check(padSlot==1 && stickDead==.25f && PadValues(.22f,new(.125f,.25f))==Vector3.Zero &&
+            PadValues(1,new(.875f,1))==Vector3.One,"saved pad slot, dead zone and trigger endpoints");
+        check(padButtons.SequenceEqual(new[]{JoyButton.Start,JoyButton.Back,JoyButton.Y,JoyButton.X}),
+            "four remapped buttons after reloading");
+        selectedPad=chosen;
+        check(racePaused && Send(JoyButton.Y) && !racePaused,"remapped resume");
+        FastForward(); FastForward(); FastForward();
+        for(int i=0;i<100 && race.SectorStatus==SplitStatus.Empty;i++) TickSession(.1);
+        check(race.SectorStatus!=SplitStatus.Empty && race.AutoDrive && multiplier==8 &&
+            !race.PitRequested && angle==Chase.Chase,"AI on track for controller actions");
+        foreach(var button in padButtons)
+            check(!Send(button,other) && !Send(button,pressed:false),"ignore alternate pad and release "+button);
+        check(Send(JoyButton.Start) && angle==Chase.Aerial && !racePaused,"remapped camera");
+        check(Send(JoyButton.Y) && racePaused && !Send(JoyButton.Back) && !Send(JoyButton.X) &&
+            race.AutoDrive && !race.PitRequested,"pause blocks pit request and driver change");
+        check(Send(JoyButton.Y) && !racePaused && Send(JoyButton.X) && !race.AutoDrive && multiplier==1,
+            "remapped takeover at 1×");
+        check(Send(JoyButton.X) && race.AutoDrive && multiplier==1 && !race.PitRequested,
+            "remapped return to AI");
+        check(Send(JoyButton.Back) && race.PitRequested && pitCalled && race.AutoDrive,
+            "remapped pit request leaves the AI driving");
+        check(Send(JoyButton.X) && !race.AutoDrive,"manual control before disconnect");
+        GoHome();
+        check(confirmExit && racePaused,"return prompt pauses the car");
+        PadConnection(chosen,false);
+        CancelExit();
+        check(!confirmExit && racePaused && selectedPad==-1,"cancel cannot undo disconnect pause");
+        GD.Print("Simulated controller mappings passed · reload, camera, pause, handoff, pit request and disconnect");
     }
 }

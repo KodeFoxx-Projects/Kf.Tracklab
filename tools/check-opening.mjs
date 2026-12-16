@@ -1,6 +1,7 @@
 // Verify the real-time player clock. Movie Maker uses a fixed frame clock and
 // deliberately omits these events. The opening blueprint starts with the music.
 import { readFileSync, statSync } from 'node:fs';
+import { basename } from 'node:path';
 
 // Keep this independent timing reference in sync with approved soundtrack edits.
 const cues = [
@@ -10,14 +11,46 @@ const cues = [
 ];
 const seconds = ms => (ms / 1000).toFixed(3) + ' s';
 const millis = s => Math.round(Number(s) * 1000);
-const usage = 'Usage: node tools/check-opening.mjs <tracklab-run.jsonl>';
+const usage = 'Usage: node tools/check-opening.mjs <tracklab-run.jsonl> [intro-probe.log]';
 
-function check(file) {
+function lines(file) {
     const stat = statSync(file);
-    if (!stat.isFile() || stat.size > 4 * 1024 * 1024) throw Error('Expected a TrackLab run log up to 4 MiB.');
+    if (!stat.isFile() || stat.size > 4 * 1024 * 1024) throw Error('Expected a TrackLab log up to 4 MiB.');
+    return readFileSync(file, 'utf8').split(/\r?\n/);
+}
+
+// The gameplay logger suspends sampling while unfocused. The live intro
+// probe measures through those gaps, including native display transitions.
+function checkProbe(probe, file, failures) {
+    const log = lines(probe);
+    const runs = log.filter(line => line.startsWith('TRACKLAB_RUN_LOG='));
+    // Compare the generated name so a pair can be copied to another machine.
+    // Never open a path taken from the contents of a log.
+    if (runs.length !== 1 || runs[0].slice('TRACKLAB_RUN_LOG='.length).split(/[\\/]/).at(-1) !== basename(file))
+        throw Error('Expected one probe for the supplied JSONL run.');
+    const summaries = log.filter(line => line.startsWith('INTRO startToSplashMs='));
+    if (summaries.length !== 1 || log.indexOf('Live intro probe passed') <= log.indexOf(summaries[0]))
+        throw Error('Expected one complete live intro probe.');
+    const fields = summaries[0].split(/\s+/);
+    function metric(name, integer = false) {
+        const values = fields.filter(field => field.startsWith(name + '='));
+        const raw = values[0]?.slice(name.length + 1);
+        const value = Number(raw);
+        if (values.length !== 1 || !/^\d+(?:\.\d+)?$/.test(raw) || !Number.isFinite(value) ||
+            (integer && !Number.isSafeInteger(value)))
+            throw Error(`Invalid probe metric ${name}.`);
+        return value;
+    }
+    if (metric('frames', true) === 0) throw Error('No live intro frames.');
+    const peak = metric('maxMs'), slow = metric('over150', true);
+    console.log(`Live probe · peak ${peak} ms · frames ≥150 ms ${slow}`);
+    if (peak >= 150 || slow > 0) failures.push(`Live probe recorded a frame of 150 ms or longer · peak ${peak} ms.`);
+}
+
+function check(file, probe) {
     let splash, start, previous, index = 0, worst = 0, shot = 'Blueprint';
     const failures = [];
-    for (const [i, line] of readFileSync(file, 'utf8').split(/\r?\n/).entries()) {
+    for (const [i, line] of lines(file).entries()) {
         if (!line.trim()) continue;
         let row;
         try { row = JSON.parse(line); } catch { throw Error(`Invalid JSON on line ${i+1}.`); }
@@ -66,14 +99,16 @@ function check(file) {
     if (index < cues.length) throw Error(`Incomplete opening. Expected ${cues[index][0]} next.`);
     console.log(`Blueprint → ${cues.map(([name]) => name).join(' → ')}`);
     console.log(`Menu at ${seconds(previous - start)} · largest cue offset ${worst} ms`);
+    if (probe !== undefined) checkProbe(probe, file, failures);
+    else console.log('JSONL only · focus changes can interrupt frame sampling.');
     if (failures.length) throw Error(failures.join('\n'));
     console.log('PASS · All cues on time. No recorded frames of 150 ms or longer during the opening.');
 }
 
-if (process.argv.length !== 3 || process.argv[2] === '--help') {
+if (process.argv.length < 3 || process.argv.length > 4 || process.argv[2] === '--help') {
     console.log(usage);
     process.exitCode = process.argv[2] === '--help' ? 0 : 2;
 } else {
-    try { check(process.argv[2]); }
+    try { check(process.argv[2], process.argv[3]); }
     catch (error) { console.error('Opening check failed\n' + error.message); process.exitCode = 1; }
 }

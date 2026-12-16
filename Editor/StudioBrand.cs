@@ -80,6 +80,11 @@ public partial class Studio
         float opacity=enter*(1-leave);
         var charcoal=new Color("191919");
         Box(screen,FilmBlack.Lerp(charcoal,opacity));
+        if(skipAfterLoad)
+        {
+            Label("Loading…",Size.X*.5f,Size.Y-52,16,new Color("e4dbd3"),medium,.5f);
+            return;
+        }
         float side=Math.Min(400,Size.Y*.43f)*(.93f+.054f*enter+.016f*studioAge/StudioDuration);
         var region=new Rect2((Size-Vector2.One*side)*.5f+new Vector2(0,-side*.065f+14*(1-enter)),Vector2.One*side);
         DrawTextureRect(studioLogo,region,false,new Color(Colors.White,opacity));

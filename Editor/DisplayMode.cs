@@ -7,9 +7,14 @@ namespace TrackLab;
 
 public partial class Studio
 {
-    bool confirmExit, discardOnExit;
+    bool confirmExit, discardOnExit, resumeOnCancel;
     void RequestExit()
     {
+        if(view==View.Race && !racePaused && !backInPit)
+        {
+            PauseRace(true);
+            resumeOnCancel=true;
+        }
         nameBox.Visible=false;
         confirmExit=true;
         targets.Clear();
@@ -18,6 +23,8 @@ public partial class Studio
     void CancelExit()
     {
         confirmExit=returnToStart=false;
+        if(resumeOnCancel && view==View.Race && focused) PauseRace(false);
+        resumeOnCancel=false;
         nameBox.Visible=dialog==Dialog.Save;
         targets.Clear();
         QueueRedraw();
@@ -97,9 +104,14 @@ public partial class Studio
     {
         var window=GetWindow();
         observedFullScreen=IsFullScreen;
-        if(!isolated && captureLeft<=0 && fullScreenPreference && !observedFullScreen &&
-            !OS.GetCmdlineArgs().Any(a=>a is "--windowed" or "-w" or "--maximized" or "-m") &&
-            DisplayServer.GetName()!="headless")
+        // Godot can consume --windowed before game code runs. Accept it
+        // after the separator too. Leave captures and isolated tests at
+        // their requested size unless testing the packaged launch itself.
+        var args=OS.GetCmdlineUserArgs();
+        bool launchDisplay=!isolated || args.Contains("--package-display");
+        bool windowed=args.Contains("--windowed") || OS.GetCmdlineArgs().Any(a=>a is "--windowed" or "-w" or "--maximized" or "-m");
+        if(captureLeft<=0 && launchDisplay && !windowed && window.Mode==Window.ModeEnum.Windowed &&
+            (OS.HasFeature("template") || fullScreenPreference) && DisplayServer.GetName()!="headless")
             window.Mode=Window.ModeEnum.Fullscreen;
         window.SizeChanged+=QueueDisplayResize;
         RefreshDisplay();
@@ -232,7 +244,9 @@ internal static class MacIntroZoom
             var method=selector==0 ? 0 : class_getInstanceMethod(native,selector);
             // void(id, SEL, double) on arm64 and x86_64.
             if(method==0 || Marshal.PtrToStringUTF8(method_getTypeEncoding(method))!="v24@0:8d16") return null;
-            SetDuration(handle,selector,.016);
+            // A positive sub-frame duration skips intermediate zoom sizes.
+            // Zero would restore the system animation instead.
+            SetDuration(handle,selector,.001);
             return () =>
             {
                 if(OS.GetThreadCallerId()==OS.GetMainThreadId() && Handle()==handle)

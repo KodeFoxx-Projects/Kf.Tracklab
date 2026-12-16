@@ -22,15 +22,34 @@ public partial class Studio
     int lastWarmupDraw;
     bool fixedFilmClock;
     bool introProbe;
-    bool primingScaler;
+    bool primingGraphics;
 
-    void EndScaleWarmup()
+    // Warm the garage, Performance with and without shadows, then both
+    // focus kernels without shadows. The splash covers these draws.
+    void PrimeGraphics()
+    {
+        primingGraphics=true;
+        var window=GetWindow();
+        var samples=warmupFrames is 6 or 5 ? Viewport.Msaa.Disabled : Viewport.Msaa.Msaa2X;
+        if(window.Msaa3D!=samples) window.Msaa3D=samples;
+        // A direct framebuffer uses a different resolve from scaled 3D.
+        if(warmupFrames==3 && window.Scaling3DScale!=1) window.Scaling3DScale=1;
+        world.Shadows(warmupFrames is 7 or 5);
+    }
+
+    void EndGraphicsWarmup()
     {
         EndCarrierWarmup();
-        if(!primingScaler) return;
+        if(!primingGraphics) return;
+        primingGraphics=false;
         var window=GetWindow();
-        window.Scaling3DScale=SceneScale(window.Size);
-        primingScaler=false;
+        var samples=quality==0 ? Viewport.Msaa.Disabled : Viewport.Msaa.Msaa2X;
+        if(window.Msaa3D!=samples) window.Msaa3D=samples;
+        float scale=SceneScale(window.Size);
+        if(!Mathf.IsEqualApprox(window.Scaling3DScale,scale)) window.Scaling3DScale=scale;
+        world.Shadows(useShadows);
+        SetCinematicFocus(0,0,0);
+        details.UpdateEquipment(.36f,0,false,"");
     }
 
     void StartFilm()
@@ -117,7 +136,7 @@ public partial class Studio
         AddChild(grade);
         grade.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         RunFilm(0);
-        warmupFrames = fixedFilmClock ? 0 : 3;
+        warmupFrames = fixedFilmClock ? 0 : 7;
         filmStart = 0;
         lastWarmupDraw=Engine.GetFramesDrawn();
         // A first draw can compile pipelines long after the meshes were created.
@@ -129,8 +148,8 @@ public partial class Studio
             // The cover is fully opaque. Native always stays at 100%.
             var window=GetWindow();
             restoreIntroZoom=MacIntroZoom.Begin(window);
-            primingScaler=quality==1 && window.Scaling3DScale==1;
-            if(primingScaler) window.Scaling3DScale=.9f;
+            if(quality==1 && window.Scaling3DScale==1) window.Scaling3DScale=.9f;
+            PrimeGraphics();
             // Keep every car inside the frustum, including the last row
             // when the shot list grows or a player uses a narrow window.
             float aspect=Math.Max(.25f,Size.X/Math.Max(Size.Y,1));
@@ -174,10 +193,16 @@ public partial class Studio
             int drawn=Engine.GetFramesDrawn();
             if(DisplayServer.GetName()!="headless" && (drawn==lastWarmupDraw || !DisplayServer.WindowCanDraw())) return 0;
             lastWarmupDraw=drawn;
-            if (--warmupFrames==2)
+            if (--warmupFrames==6)
             {
+                EndCarrierWarmup();
                 details.UpdateEquipment(.36f,0,false,"");
-                EndScaleWarmup();
+                WarmLiveryFrame();
+            }
+            if (warmupFrames>=3) PrimeGraphics();
+            else if (warmupFrames==2)
+            {
+                EndGraphicsWarmup();
                 WarmLiveryFrame();
             }
             if (warmupFrames==1)
@@ -199,7 +224,7 @@ public partial class Studio
     void FinishFilm()
     {
         EndIntroZoom();
-        EndScaleWarmup();
+        EndGraphicsWarmup();
         // A stock circuit can be both the film location and the player's
         // circuit. Compare the actual design before reusing its terrain.
         bool reuse=film!=null && editTime==1 && film.Closed==track.Closed &&

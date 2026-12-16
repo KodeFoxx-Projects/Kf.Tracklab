@@ -1,0 +1,26 @@
+# TrackLab 0.2 controller test · [#66](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/66)
+
+Run the packaged game with two controllers connected on each OS. Test both as the selected pad. Copy the build ID from the start screen. Use **Fn** if needed.
+
+| OS and version | Selected pad model and connection | Name shown in game | Build ID | Step results |
+| --- | --- | --- | --- | --- |
+| macOS · pad A | | | | |
+| macOS · pad B | | | | |
+| Windows · pad A | | | | |
+| Windows · pad B | | | | |
+
+## Checks for each pad
+
+1. **Select and check drift.** Open **F10 → Race & captions → Controller setup**. Use the device arrows. Only the selected pad should move the meters. Check **Steering** in both directions. Note any drift at rest and the **Stick dead zone** that clears it.
+2. **Calibrate.** Click **Release both triggers, then calibrate** with both released. Squeeze both fully and click **Press both fully, then click here**. Test each separately. **LT Brake** and **RT Gas** should each sweep from 0% to 100% while the other stays at zero.
+3. **Remap.** Note the original bindings. Click **Pause** and press the **Camera** button. The bindings should swap. Do the same for **Pit request** and **AI / manual**. Choose **Done** twice. Relaunch with both pads connected and check selection, calibration, dead zone and bindings.
+4. **Take over at speed.** Choose **Hotlap** with **AI driver** on. Hold RT as you click **Start hotlap**. Press **F** three times for 8×. Release everything, then try the other pad. The AI should keep driving throughout. On a straight, squeeze the selected RT. Expect immediate throttle and manual control at 1×. Test the swapped buttons and resume.
+5. **Use the live panels.** While driving manually, open **F9** and switch to **F7**. Steering and pedals should still respond. Camera and driver buttons should have no effect. The mapped **Pause** should close the panel and pause. Press it again to resume.
+6. **Return to AI.** Keep RT held and press **AI / manual**. The AI should stay in control at 1×. Release the controls, then steer to take over again. Repeat the handback with **Tab**. Move the mouse to reveal **Take over** when the AI is driving.
+7. **Disconnect.** Resume manual driving. Disconnect the other pad first. Driving should continue. Reconnect it, open **F6** and disconnect the selected pad. Close the mixer with **Esc**. The car should stay paused. Reconnect and confirm the selected device in **F10**. Resume explicitly and check control. Disconnect the selected pad again during a live lap. Expect an immediate pause.
+
+8. **Request a stop.** On a clear lap with no stop already planned, press the remapped **Pit request** button. Verify that the pit request appears and the driver stays the same.
+
+## Record actual results
+
+Mark each step pass, fail or untested. Note meter ranges, dead zone, button swap, speed and driver after handoff, and whether each disconnect paused the car. For failures, include circuit, car, steps to reproduce and the **F8** marker number from **F9**. Restore your settings after testing.

@@ -50,9 +50,65 @@ public partial class Studio
             && Math.Abs(music.Stream.GetLength()-Sting)<.01,"imported score format or duration");
         await frame();
         Check(studioAge<StudioDuration && studioChime.Playing && !music.Playing,"ident not active for click");
+        foreach(var modifier in new[]{Key.Alt,Key.Ctrl,Key.Meta,Key.Shift})
+        {
+            Press(modifier);
+            Check(opening==0 && studioChime.Playing,modifier+" alone skipped the ident");
+        }
         foreach(bool down in new[]{true,false})
             _GuiInput(new InputEventMouseButton { Pressed=down,ButtonIndex=MouseButton.Left,Position=Size*.5f });
         await ExpectMenu("pointer skip on ident");
+
+        // Request a skip before the first live draw. Let the covered graphics passes finish.
+        var window=GetWindow();
+        var sun=world.GetChildren().OfType<DirectionalLight3D>().Single();
+        var saved=(introProbe,fixedFilmClock,quality,useShadows,useFocus,useFlares);
+        try
+        {
+            introProbe=true;
+            foreach(int preset in new[]{0,1})
+            foreach(bool click in new[]{false,true})
+            {
+                string action=QualityNames[preset]+(click?" click":" Escape")+" during warm-up";
+                SetQuality(preset);
+                await frame();
+                var display=(quality,useShadows,useFocus,useFlares,window.Scaling3DScale,window.Msaa3D);
+                var effects=(sun.ShadowEnabled,focusScreen.Visible);
+                EnterStudio();
+                StopAtmosphere();
+                Welcome(true);
+                Check(home && !fixedFilmClock && warmupFrames>0 && film!=null && opening==0 &&
+                    studioAge==0 && Silent() && practice==null,action+" did not enter warm-up");
+                if(click)
+                {
+                    // Cover both an empty first frame and a target left over from the menu.
+                    targets.Clear();
+                    if(preset==1) Register(new Rect2(Vector2.Zero,Size),()=>Check(false,action+" hit a stale control"));
+                    foreach(bool down in new[]{true,false})
+                        _GuiInput(new InputEventMouseButton { Pressed=down,ButtonIndex=MouseButton.Left,Position=Size*.5f });
+                }
+                else Press(Key.Escape);
+                int firstDraw=Engine.GetFramesDrawn();
+                ulong deadline=Time.GetTicksMsec()+10000;
+                for(int tick=0;warmupFrames>0;tick++)
+                {
+                    int drawn=DisplayServer.GetName()=="headless"?tick:Engine.GetFramesDrawn()-firstDraw;
+                    Check(drawn<20 && Time.GetTicksMsec()<deadline,action+" stalled");
+                    Check(Silent(),action+" started intro audio while loading");
+                    await ToSignal(GetTree(),SceneTree.SignalName.ProcessFrame);
+                }
+                Check(display==(quality,useShadows,useFocus,useFlares,window.Scaling3DScale,window.Msaa3D) &&
+                    restoreIntroZoom==null && carrierPreview==null,action+" left temporary display settings");
+                await ExpectMenu(action);
+                Check(effects==(sun.ShadowEnabled,focusScreen.Visible) && (!useFocus || currentFocusTaps==FocusTaps) &&
+                    practice==null,action+" changed menu effects");
+            }
+        }
+        finally
+        {
+            (introProbe,fixedFilmClock,quality,useShadows,useFocus,useFlares)=saved;
+            ChangeGraphics();
+        }
 
         AdjustMix(1,.34f);
         Restart();
@@ -163,7 +219,9 @@ public partial class Studio
             if(!full && opening>=5.01f)
             {
                 ulong before=Time.GetTicksUsec();
-                ToggleFullScreen();
+                _Input(new InputEventKey { Pressed=true, Keycode=Key.Alt, AltPressed=true });
+                _Input(new InputEventKey { Pressed=true, Keycode=Key.Enter, AltPressed=true });
+                if(opening>=Sting || film==null) throw new InvalidOperationException("Alt+Enter skipped the intro");
                 full=true;
                 GD.Print(FormattableString.Invariant($"Full screen during grid shot · mode call {(Time.GetTicksUsec()-before)/1000f:F2} ms"));
             }

@@ -139,6 +139,9 @@ public partial class Studio
     }
     void PauseRace(bool value)
     {
+        // A later focus loss or pad disconnect owns the pause even if
+        // the player subsequently cancels the return-to-start prompt.
+        resumeOnCancel=false;
         if (racePaused != value)
         {
             playtest?.Write("event", value ? "Paused" : "Resumed");

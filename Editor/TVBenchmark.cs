@@ -95,7 +95,7 @@ public partial class Studio
         StartTVPassCore(args.Contains("--outlap"),Opt("--filter",1,3));
         tvIncident=args.Contains("--tow");
         tvBox=args.Contains("--box");
-        if(tvIncident) WarmCarrier(model.Transform);
+        if(tvIncident && !introProbe) WarmCarrier(model.Transform);
     }
     void StartTVPassCore(bool outLap,int filter)
     {
@@ -115,7 +115,7 @@ public partial class Studio
         treeWrites=world.TreeUploads; treeBytes=world.TreeUploadBytes;
         RenderingServer.ViewportSetMeasureRenderTime(GetViewport().GetViewportRid(),true);
         GD.Print($"TV_START {BuildInfo.Id} {track.Name} {carClass} {GetWindow().Size} {QualityNames[quality]} scale={GetWindow().Scaling3DScale} focus={useFocus} shadows={useShadows} flares={useFlares} filter={BroadcastNames[broadcast]} duration={tvSeconds}");
-        GD.Print("TRACKLAB_RUN_LOG="+playtest?.FilePath);
+        if(!introProbe) GD.Print("TRACKLAB_RUN_LOG="+playtest?.FilePath);
     }
 
     double elapsedAtRefresh;
@@ -176,6 +176,7 @@ public partial class Studio
             renderCpu=renderGpu=0;
             if(elapsed>=tvSeconds)
             {
+                if(introProbe) GD.Print($"First recovery returned to garage={backInPit}");
                 GD.Print(Invariant($"TV_DONE avgFps={tvTotal/elapsed:F1}"));
                 StopTVPass(false);
             }

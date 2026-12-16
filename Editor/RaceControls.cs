@@ -26,19 +26,21 @@ public partial class Studio
         // Controls fade with inactivity. Relying on opacity instead of moving the
         // controls keeps the hit targets steady when a spectator moves the mouse.
         if(!racePaused && controlsTime>0 && !race.NeedsRecovery && !race.StagingCrash) RaceControls();
+        const float actionY=66;
+        const string crashTitle="Force crash…", crashHint="Asks for confirmation first.";
         if(!racePaused && !hudHidden && !race.NeedsRecovery && !race.StagingCrash)
         {
             float start=w/2-186;
-            void ActionPlate(float left,float width,string text,Action action)
+            void ActionPlate(float left,float width,string text,Action action,string hint="")
             {
-                var rect=new Rect2(left,66,width,32);
-                Glass(left,66,width,32,.89f,.69f);
+                var rect=new Rect2(left,actionY,width,32);
+                Glass(left,actionY,width,32,.89f,.69f);
                 Center(text,rect,13,Hot(rect)?High:White,bold);
-                Register(rect,action);
+                Register(rect,action,hint);
             }
             ActionPlate(start,112,"Pause   Esc",()=>PauseRace(true));
             ActionPlate(start+117,124,"Pit wall   E",TogglePitPanel);
-            ActionPlate(start+246,125,"Force crash",()=>{PauseRace(true);AskCrash();});
+            ActionPlate(start+246,125,crashTitle,()=>{PauseRace(true);AskCrash();},crashHint);
         }
         if (racePaused)
         {
@@ -53,11 +55,15 @@ public partial class Studio
             Label("Arrows or WASD to drive     ·     Down or Space to brake",cx,b.Position.Y+80,14,Dim,medium,.5f);
             Label("Tab   Driver       C   Camera       V   Filter       H   HUD",cx,b.Position.Y+106,14,Dim,medium,.5f);
             Label("P   Box this lap       F   Speed       B   Line       M   Sound",cx,b.Position.Y+132,14,Dim,medium,.5f);
-            Label("1–4   AI pace        F11   Full screen        F8   Mark",cx,b.Position.Y+416,13,Dim,medium,.5f);
             Button(new Rect2(cx-210,b.Position.Y+166,204,50),"Resume",()=>PauseRace(false),"play",true);
             Button(new Rect2(cx+6,b.Position.Y+166,204,50),"Pit wall    E",practice==null?TogglePitPanel:null);
             Button(new Rect2(cx-210,b.Position.Y+230,204,48),"Return to pit box",practice==null?()=>{RecoverCar();PauseRace(false);}:null);
-            Button(new Rect2(cx+6,b.Position.Y+230,204,48),"Force crash",CanStageCrash?AskCrash:null);
+            var crashButton=new Rect2(cx+6,b.Position.Y+230,204,48);
+            string hint=CanStageCrash?crashHint:practice!=null?"Forced crashes are unavailable in practice.":
+                race.StagingCrash?"A crash is already in progress.":"Finish recovery before forcing a crash.";
+            Button(crashButton,crashTitle,CanStageCrash?AskCrash:null,hint:hint);
+            bool overCrash=Hot(crashButton);
+            Label(overCrash?hint:"1–4   AI pace        F11   Full screen        F8   Mark",cx,b.Position.Y+416,13,overCrash?Text:Dim,medium,.5f);
             Button(new Rect2(cx-210,b.Position.Y+292,204,48),"Exit to editor",EndSession);
             Button(new Rect2(cx+6,b.Position.Y+292,204,48),"Exit game",RequestExit,"power");
             IconButton(new(cx-222,b.Position.Y+16,40,40),"settings",GraphicsOptions,"Graphics  ·  F10");
@@ -70,9 +76,11 @@ public partial class Studio
         if (!racePaused && hovered is { Hint.Length: >0 } tip && still>=.48 && controlsTime>.38f)
         {
             float width=Measure(tip.Hint,13)+24;
-            var bounds=new Rect2(Math.Clamp(pointer.X-width*.5f,6,w-width-6),
-                pointer.Y<80?69:h-208,width,29);
-            Glass(bounds.Position.X,bounds.Position.Y,width,29,.92f,.84f,4);
+            // Keep the action hint beside the row, clear of the start lights below.
+            var bounds=tip.Area.Position.Y==actionY
+                ? new Rect2(tip.Area.End.X+8,actionY,width,32)
+                : new Rect2(Math.Clamp(pointer.X-width*.5f,6,w-width-6),pointer.Y<80?69:h-208,width,29);
+            Glass(bounds.Position.X,bounds.Position.Y,width,bounds.Size.Y,.92f,.84f,4);
             Center(tip.Hint,bounds,13,White);
         }
         MouseDefaultCursorShape=hovered?.Click!=null?CursorShape.PointingHand:CursorShape.Arrow;

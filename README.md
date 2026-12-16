@@ -16,6 +16,8 @@ Single-player · Offline · Apple Silicon, Intel Mac and Windows x64 · No separ
 
 The downloads above are the published **0.1** game. This preview is in [release/0.2](https://github.com/KodeFoxx-Projects/Kf.Tracklab/tree/release/0.2). [Build the preview](#run-from-source) or follow [the playtest fixes](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/57).
 
+Packaged 0.2 builds open in fullscreen. Press **F11** or **Alt + Enter** to switch to a window. To start in a window from the command line, append `-- --windowed`.
+
 | Carry speed through 14° of banking | Find another tenth at the pit wall |
 | --- | --- |
 | ![Formula car climbing the banked turn at Highbank Oval](docs/media/highbank.png) | ![Pit wall with live tyre temperatures, target fuel and a timed stint order](docs/media/pit-strategy.png) |
@@ -38,7 +40,9 @@ Open **Run history** on the start screen. Move the pointer across the trace to f
 
 ![A trackside marshal waves two yellow flags beside an illuminated caution panel](docs/media/marshals.gif)
 
-**Watch the flags.** Foam distance boards break on contact. When debris lands on the road, listen for the sector number and wait for the all-clear. Heavy crashes bring out a flatbed. The engineer checks on the driver, and the recovery crew lowers the car into its bay. Try **Force crash** from the Hotlap HUD to watch the sequence. Some crash radio reactions include strong language.
+**Watch the flags.** Foam distance boards break on contact. When debris lands on the road, listen for the sector number and wait for the all-clear. Heavy crashes bring out a flatbed. The engineer checks on the driver, and the recovery crew lowers the car into its bay. Choose **Force crash…** on the Hotlap HUD or pause menu to review the stunt. Press **Esc** to cancel and stay paused, or confirm to end the run. Some crash radio reactions include strong language.
+
+**Take the wheel.** Pick your controller under **F10 → Race & captions → Controller setup**. Calibrate the triggers, let the controls settle at neutral, then steer or squeeze a trigger to take over from the AI at 1×. **Tab** hands control back. [Controller test guide](docs/Controller-test.md)
 
 **Pick your broadcast.** Switch cameras with **C** and TV treatments with **V**. Adjust 80s tracking, focus, flares, shadows and captions under **F10**. Try the moving TV benchmark from the start screen. Press **F8** to mark a moment and **F9** to review the log or preview a private report.
 

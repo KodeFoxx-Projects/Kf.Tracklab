@@ -48,7 +48,9 @@ public partial class Studio
     void UpdateLensFlares()
     {
         if(showingLineup) return;
-        if(!useFocus) SetCinematicFocus(0,0,0);
+        if(primingGraphics && warmupFrames>=5) SetCinematicFocus(0,0,0);
+        else if(primingGraphics) SetCinematicFocus(10,2,1,warmupFrames==4 ? 8 : 18);
+        else if(!useFocus) SetCinematicFocus(0,0,0);
         else if(home && warmupFrames>1) SetCinematicFocus(10,2,1);
         else if(TryCinematicFocus(out var distance,out var band,out var aperture))
             SetCinematicFocus(distance,band,aperture);

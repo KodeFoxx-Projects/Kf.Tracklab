@@ -36,7 +36,7 @@ jobs:
           node tools/version.mjs check
           node tools/release-media.mjs check
           node tools/check-radio.mjs
-          node --test tools/review-run.test.mjs
+          node --test tools/review-run.test.mjs tools/check-opening.test.mjs
       - name: Verify the archive gate rejects broken packages
         shell: bash
         run: |

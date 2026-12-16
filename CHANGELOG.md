@@ -2,7 +2,7 @@
 
 ## 0.2 in development
 
-Preview build `0.2-20261216.010812` on [release/0.2](https://github.com/KodeFoxx-Projects/Kf.Tracklab/tree/release/0.2).
+Preview build `0.2-20261216.011806` on [release/0.2](https://github.com/KodeFoxx-Projects/Kf.Tracklab/tree/release/0.2).
 
 - New Highbank Oval and Meadow Club layouts, adjustable banking, chicanes, layout diagnostics, saved revisions and portable circuits.
 - Corner practice, separate personal records, manual ghosts and local telemetry with saved engineering notes.
@@ -12,7 +12,8 @@ Preview build `0.2-20261216.010812` on [release/0.2](https://github.com/KodeFoxx
 - A new KodeFoxx voice cue, an orchestral opening, animated double yellows in the crash shot and a crossfade into the selected menu theme.
 - Faster F9 scrolling and telemetry plots, background lap saves and bounded waits for a busy database.
 - Manual steering and pedals stay active under the live log. A held trigger can no longer take over a fresh AI session, and unplugging a controller during a mix adjustment keeps the car paused.
-- Fullscreen shortcuts have a single handler. The Mac opening uses a shorter window animation during live playback. TV benchmark reports flag consecutive slow intervals.
+- Packaged games start in fullscreen. F11 and Alt+Enter switch modes once per press. The Mac opening uses a shorter window animation during live playback. TV benchmark reports flag consecutive slow intervals.
+- Both Force crash buttons now explain that you can review the stunt before ending the lap. Cancel with Esc to stay paused.
 
 The [0.2 tracker](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/57) includes the remaining playtest and performance checks.
 

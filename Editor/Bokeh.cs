@@ -29,7 +29,7 @@ public partial class Studio
         camera.AddChild(focusScreen);
     }
 
-    void SetCinematicFocus(float metres,float band,float aperture)
+    void SetCinematicFocus(float metres,float band,float aperture,int? warmupTaps=null)
     {
         if(metres<=0)
         {
@@ -46,9 +46,10 @@ public partial class Studio
             focusScreen.Show();
             rubber.MaterialOverride=focusTracks;
         }
-        if(currentFocusTaps!=FocusTaps)
+        int taps=warmupTaps??FocusTaps;
+        if(currentFocusTaps!=taps)
         {
-            currentFocusTaps=FocusTaps;
+            currentFocusTaps=taps;
             // A uniform loop count prevents some GL drivers from unrolling
             // the aperture spiral. Compile each constant variant only once.
             if(currentFocusTaps==18)

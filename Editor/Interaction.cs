@@ -71,6 +71,15 @@ public partial class Studio
             return;
         }
         if (drag != Drag.None) return;
+        // A press can arrive before the first draw or after a fullscreen resize.
+        // The entire intro is clickable, even if the previous hit targets are stale.
+        if (home && opening<Sting && !confirmExit && !deskOpen && dialog==Dialog.None &&
+            click.ButtonIndex==MouseButton.Left)
+        {
+            targets.Clear();
+            Skip();
+            return;
+        }
         if (!confirmExit && view==View.Race && !racePaused && controlsTime<=0 && !deskOpen && !inRecovery && Hit(pointer)==null)
         {
             controlsTime=3.6f;
@@ -303,7 +312,11 @@ public partial class Studio
         }
         if (home && dialog==Dialog.None)
         {
-            if (opening<Sting) Skip();
+            if (opening<Sting)
+            {
+                // Alt+Enter and Ctrl+Cmd+F deliver their modifiers before the shortcut.
+                if (k.Keycode is not (Key.Alt or Key.Ctrl or Key.Meta or Key.Shift)) Skip();
+            }
             else if (k.Keycode is Key.Enter or Key.Escape or Key.Space) EnterStudio();
             else if (k.Keycode is Key.F5) { EnterStudio(); PrepareRace(); }
             else if (k.Keycode==Key.A) Open(Dialog.About);
