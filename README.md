@@ -335,7 +335,7 @@ To make a ZIP, install the matching [Godot .NET export templates](https://godote
 
 Install [Godot 4.8 .NET](https://godotengine.org/download/archive/4.8-stable/), the [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0) and Git with SHA-256 support. The [SDK configuration](global.json) requests 11.0.101 and allows later 11.0 feature bands. The first run needs NuGet access.
 
-Open PowerShell with `dotnet` and `godot` on your PATH. If the editor has a versioned filename, set `$env:GODOT` to its full executable path.
+Open PowerShell with `dotnet` and `godot` on your PATH, or use a local toolchain after cloning. For a local setup, extract the SDK ZIP into `.tools\dotnet\` and the Godot .NET Windows x64 ZIP into `.tools\`, keeping its `Godot_v4.8-stable_mono_win64` folder. The preview script prefers these local tools. Set `$env:GODOT` to the full path of a console executable to override the editor.
 
 ```powershell
 git clone --branch release/0.2 https://github.com/KodeFoxx-Projects/Kf.Tracklab.git
@@ -343,7 +343,9 @@ cd Kf.Tracklab
 .\tools\preview.ps1
 ```
 
-The script builds C#, imports assets and launches TrackLab. To package it, install the [Godot .NET export templates](https://godotengine.org/download/archive/4.8-stable/), open [project.godot](project.godot), and select **Project → Export → Windows Desktop**. Export into an empty folder. Keep the executable, pack, runtime directory and third-party notices together.
+The script builds C#, imports assets and launches TrackLab. To run an isolated smoke test, use `.\tools\preview.ps1 --headless '--' --smoke`. Keep the quotes around `'--'` so PowerShell passes the separator to Godot.
+
+To package it, install the [Godot .NET export templates](https://godotengine.org/download/archive/4.8-stable/), open [project.godot](project.godot), and select **Project → Export → Windows Desktop**. Export into an empty folder. Keep the executable, pack, runtime directory and third-party notices together.
 
 </details>
 
