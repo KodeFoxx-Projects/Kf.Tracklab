@@ -45,8 +45,10 @@ public partial class Studio
         traceBatch.Clear();
         lineKey=Path.GetFileNameWithoutExtension(timingFile);
         pendingLines=recordTelemetry && !tvTest ? telemetry?.Lines(lineKey):null;
+        StartLineTrials();
         if(!recordTelemetry || telemetry==null || !telemetry.Available || tvTest || captureLeft>0) return;
         runId=Guid.NewGuid().ToString("N");
+        BeginCoaching();
         telemetry.Start(new(runId,lineKey,track.Name,CarNames[ClassId],practice!=null?$"Corner {practice.Knot+1}":PlanNames[(int)program]+" · "+TyreSetupLabel,
             DateTimeOffset.UtcNow.ToString("O"),BuildInfo.Id));
         playtest?.Write("telemetry","Recording at 10 Hz · "+carClass);
@@ -62,6 +64,7 @@ public partial class Studio
         if(runId.Length!=0) playtest?.Write("telemetry",$"Run ended · {runTick/120} s · {runLap} crossings");
         runId="";
         pendingLines=null;
+        StopLineTrials();
     }
     void Brief(string message)
     {
@@ -71,6 +74,9 @@ public partial class Studio
 
     void ResetTelemetryLap()
     {
+        coach?.Break();
+        coach?.FinishLap(false);
+        taughtThisLap=0;
         if(runId.Length>0) telemetry?.Lap(runId,new(runLap,Ownership,0,false,0,0,0));
         runLap++; owners=0;
         ResetStrategy();
@@ -102,6 +108,7 @@ public partial class Studio
                 catch(JsonException) { playtest?.Write("warning","Invalid corner history ignored"); }
             }
         }
+        TickLineLearning();
         runTick++;
         owners|=race.AutoDrive?1:2;
         if(runTick%12!=0) return;
@@ -123,7 +130,19 @@ public partial class Studio
             telemetry?.Lap(runId,new(runLap,Ownership,valid?race.LastLap:0,valid,
                 race.LatestSectors[0],race.LatestSectors[1],race.LatestSectors[2]));
         }
-        if(valid) RecordOwnership();
+        float aiBest=times.ByOwner?[1][0]??0;
+        bool beatAI=valid && owners==2 && aiBest>0 && race.LastLap<aiBest;
+        coach?.FinishLap(beatAI);
+        if(valid)
+        {
+            if (beatAI && coach!=null && (times.ByOwner![2][0]==0 || race.LastLap<times.ByOwner[2][0]))
+            {
+                string report=$"Manual best · {aiBest-race.LastLap:F3} s faster than AI · {taughtThisLap} new lines";
+                Brief(report); Notify(report);
+            }
+            RecordOwnership();
+        }
+        taughtThisLap=0;
         owners=0; runLap++;
     }
 

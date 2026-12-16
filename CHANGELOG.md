@@ -1,5 +1,12 @@
 # TrackLab release notes
 
+## TrackLab 0.3 · In development
+
+- Steering gains precision near centre at speed. Braking shifts load forward, throttle uses rear grip and the chassis takes time to rotate and settle. The shared 120 Hz model draws on public descriptions of [Assetto Corsa Competizione](https://assettocorsa.gg/assetto-corsa-competizione/) and [F1 25](https://www.ea.com/sports/news/f1-25-advancements-deep-dive).
+- The AI tests corner alternatives through the exit, checks a clean dry lap and shows the chosen path in the driving guide. Faster human demonstrations can change the line and pace. Run history stores the decision.
+- Manual drivers hear advice from the pit wall. Returning control to the AI restores two-way radio.
+- Xbox controller setup now remembers the selected model across Bluetooth reconnects. [Mac setup and test guide](docs/mac-gamepad.md).
+
 ## TrackLab 0.2 · 16 December 2026
 
 Build `0.2-20261216.014400` · [Download TrackLab 0.2](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.2) · [Source](https://github.com/KodeFoxx-Projects/Kf.Tracklab/tree/release/0.2)

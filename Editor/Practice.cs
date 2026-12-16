@@ -23,6 +23,7 @@ public partial class Studio
     void SetDrill(LineChoice choice)
     {
         if(practice==null) return;
+        coach?.FinishDrill(false,false);
         practice.Retry(choice,wantManual);
         runLap++;
         ClearRecovery(); ResetRadio();
@@ -45,6 +46,7 @@ public partial class Studio
     void FinishDrill()
     {
         var p=practice!;
+        coach?.FinishDrill(p.Valid,p.Manual);
         FlushTelemetry();
         if(runId.Length>0) telemetry?.Lap(runId,new(runLap,p.Manual?"Manual":"AI",p.Time,p.Valid,0,0,0));
         if(!p.Manual && p.Valid && runId.Length>0)
@@ -73,7 +75,11 @@ public partial class Studio
         Glass(x,y,662,137,.92f,.85f);
         string info=p.Finished ? !p.Valid?"Attempt invalid. Retry from the same approach.":p.HasReference?
             $"Against reference   {p.Delta:+0.000;-0.000;0.000} s    /    Repeat a faster line twice to learn it.":"Run an AI reference for a comparison.":
-            p.Manual?"The AI hands over at the gate. Use arrows to drive.":"Pick a line to restart from the same approach.";
+            p.Manual?"Take the wheel at the gate. Beat the AI through the exit to teach your line.":"Pick a line to restart from the same approach.";
+        if(p.Manual && p.Finished && p.Valid)
+            info=coach==null?"Recording off. Enable it in Run history to teach the AI.":
+                coach.LastSplit.Length==0?"No clean corner split. Stay within track limits and try again.":
+                coach.LastSplit+"    /    "+(coach.Learned(p.Knot)?"Your best line is ready for hotlaps.":"Beat the AI with a clean, fast exit.");
         Label(info,x+17,y+20,14,White,medium);
         Choice(new(x+14,y+38,634,37),LineNames,(int)p.Choice,i=>SetDrill((LineChoice)i));
         Button(new(x+14,y+86,145,36),wantManual?"Drive myself":"AI driver",()=>{wantManual=!wantManual;SetDrill(p.Choice);});

@@ -19,19 +19,22 @@ public sealed partial class HotLap
     private void ResetDynamics()
     {
         LateralG = LongitudinalG = PeakG = DriverError = 0;
+        _pitchLoad = YawRate = SideSpeed = FrontUtilisation = RearUtilisation = 0;
+        FrontLoadShare = Vehicle.Balance(_class).front;
         DriverMistakes = 0;
         _missingApex = false;
     }
 
     // Track coordinates are horizontal X,Y and elevation Z. The velocity includes
     // pitch so a change of slope is not itself reported as longitudinal braking.
-    private Vector3 CarVelocity() => Vector3.Normalize(new Vector3(Forward, Grade)) * _velocity;
+    private Vector3 CarVelocity() => Vector3.Normalize(new Vector3(Forward, Grade)) * _velocity +
+        new Vector3(SurfaceMap.Right(Forward),0)*SideSpeed;
 
     private void MeasureDynamics(Vector3 previousVelocity, float dt)
     {
         var nose = Vector3.Normalize(new Vector3(Forward, Grade));
         var right = new Vector3(SurfaceMap.Right(Forward), 0);
-        var acceleration = (nose * _velocity - previousVelocity) / (dt * Gravity);
+        var acceleration = (nose * _velocity + right * SideSpeed - previousVelocity) / (dt * Gravity);
         LongitudinalG = Vector3.Dot(acceleration, nose);
         LateralG = Vector3.Dot(acceleration, right);
         float roll = CarRoll;

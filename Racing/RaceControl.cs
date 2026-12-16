@@ -118,11 +118,14 @@ public sealed partial class HotLap
         Flag=next;
     }
 
+    float NormalSpeed(V normal) =>
+        Math.Abs(V.Dot(normal,Forward*_velocity+SurfaceMap.Right(Forward)*SideSpeed));
+
     private void BarrierHit(V normal)
     {
         // Use the velocity into the barrier. A fast glancing rub is a different
         // event from hitting squarely at the same speed.
-        float normalSpeed=Speed*Math.Abs(V.Dot(normal,Forward));
+        float normalSpeed=NormalSpeed(normal);
         if(normalSpeed<1.6f || _impactCooldown>0 || RedStop) return;
         ++ImpactCount;
         _impactCooldown=.45f;

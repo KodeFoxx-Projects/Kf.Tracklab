@@ -93,7 +93,12 @@ static class WeatherChecks
                         grip = race.TyreGripFactor;
                         race.RequestPit();
                     }
-                    if (race.Phase == "SERVICE") { serviced = true; break; }
+                    if (race.Phase == "SERVICE")
+                    {
+                        if(wear==0) Console.Error.WriteLine($"Early service at {track.Name} on lap {race.Lap} · fuel {race.Fuel:P1} · wear {race.Wear:P1} · {race.LastService}");
+                        serviced = true;
+                        break;
+                    }
                     peak = Math.Max(peak, race.TyreTemp);
                     if (race.Damage > 0 || !float.IsFinite(race.Speed)) break;
                 }

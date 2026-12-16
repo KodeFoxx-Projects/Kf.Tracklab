@@ -244,7 +244,11 @@ public partial class Studio
             if (!success) throw new InvalidOperationException("Controller · "+reason);
         }
         StartSession();
-        selectedPad=3;
+        selectedPad=-1;
+        padSlot=0;
+        padGuid="";
+        ConnectPad([new(2,"unmapped",false),new(3,"xbox-bluetooth",true)]);
+        Check(selectedPad==3 && padSlot==1,"prefer the mapped pad over an unknown device");
         multiplier=8;
         float steer=0, gas=0, brake=0;
         void Poll(float stick, float left, float right)
@@ -321,14 +325,26 @@ public partial class Studio
         Check(!racePaused,"unrelated disconnect");
         PadConnection(3,false);
         Check(racePaused && selectedPad==-1,"manual driving was not paused on disconnect");
-        selectedPad=3;
-        Send(3,JoyButton.X); Press(Key.F6);
+        ConnectPad([new(2,"unmapped",false),new(4,"other",true)],4);
+        Check(selectedPad==-1,"a different controller claimed the old Bluetooth slot");
+        ConnectPad([new(5,"xbox-bluetooth",true),new(2,"unmapped",false)],5);
+        Check(selectedPad==5 && padSlot==0 && racePaused,"Bluetooth reconnect with a different slot and ID");
+        Send(5,JoyButton.X);
+        Poll(.95f,.9f,.93f);
+        Check(!racePaused && steer==0 && gas==0 && brake==0,"held controls on reconnect");
+        Poll(0,.1f,.2f);
+        Poll(-.6f,.1f,.93f);
+        Check(steer<-.4f && gas>.99f && brake==0,"calibration lost on reconnect");
+        Press(Key.F6);
         Check(mixOpen && racePaused && resumeMix,"mixer did not pause the live manual car");
-        PadConnection(3,false); Press(Key.Escape);
+        PadConnection(5,false); Press(Key.Escape);
         Check(!mixOpen && racePaused && selectedPad==-1 && !resumeMix,"mixer undid the disconnect pause");
+        SelectPad(-1,new(-1,"",false));
+        ConnectPad([new(3,"xbox-bluetooth",true)],3);
+        Check(selectedPad==-1,"Bluetooth reconnect ignored keyboard-only selection");
         Press(Key.F10); Press(Key.Escape);
         Check(dialog==Dialog.None && racePaused,"keyboard settings resumed a disconnected manual car");
         EndSession();
-        GD.Print("Simulated controller handoff and disconnect passed");
+        GD.Print("Simulated controller handoff and disconnect passed · Bluetooth reorder, neutral and calibration");
     }
 }

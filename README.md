@@ -12,6 +12,20 @@ Offline single-player · Eight editable circuits · Nine vehicles · Apple Silic
 
 [First drive](#first-drive) · [Controls](#controls) · [Watch the opening film](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.2/TrackLab-Intro.mp4) · [Release notes](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.2) · [Build from source](#run-from-source)
 
+## Teaching the AI in the 0.3 preview
+
+The download buttons above point to 0.2. The following features are in the development build on `release/0.3`.
+
+1. Pick **Circuit Zolder → Formula → Push**. Leave **Run history → Recording** on. Let the AI finish a timed lap to establish reference times.
+2. Take over **before braking** with **View** or **Tab**. Use the left stick, **RT** for throttle and **LT** for brake. The engineer can still coach you. Driver replies stop as soon as you take control.
+3. Keep driving until **Showing turn** changes to a split. A negative time means you were quicker between the same two gates. Hand back with **View** or **Tab**. Switching drivers inside a corner cancels that sample. A mixed lap is marked **Assisted**.
+4. To demonstrate a full lap, take control before the start line and keep it through the next crossing. A clean lap beating the AI can earn credit for linked corners where your better exit carried more speed into the next turn. Only full manual laps can set a manual best or ghost.
+5. In **Run history**, read **Engineer notes** for the turn, gain and decision. The AI blends your line and speed into its next attack and reverts after two comparable slower or failed attempts. For a repeatable approach, select a rounded bend in Design and choose **Practise**. Run the reference, then press **Tab** to drive the attempt.
+
+Demonstrations stay local and match the circuit geometry, car class, water level and tyre compound. Stay on track and keep your exit speed up. A quicker entry alone can give a misleading split. Turning recording off skips both saving and recalling demonstrations. The dry line planner can still test alternative entries and apexes in the background.
+
+See [Xbox setup on Mac](docs/mac-gamepad.md), [Windows controller checks](docs/Controller-test.md) and [the comparison with Ember](docs/ember-gamepad.md).
+
 ## New in 0.2
 
 [Bank a corner](#bank-a-corner) on Highbank Oval, [try four lines](#find-the-faster-exit) through the same chicane or [run a qualifying stint](#call-a-qualifying-stint) in the rain. When the car comes in, [compare the laps](#chase-your-ghost) and take your own best time back onto the circuit as a ghost.
@@ -268,7 +282,7 @@ On the **start screen**, **Enter** opens Design. **T** opens the Grand Prix, Pap
 <details>
 <summary><strong>Set up a controller</strong></summary>
 
-### Windows controller preview from source
+### Xbox controller preview from source
 
 The local 0.2 gamepad build adds menu navigation to the controls in the published ZIP. Connect an Xbox-compatible pad before launch or while playing. Press **A** to skip the film, **A** on Hotlap and **A** again to start. Release the stick and triggers before taking over from the AI.
 

@@ -1,0 +1,105 @@
+using System;
+using System.Collections.Generic;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace TrackLab;
+
+public partial class Studio
+{
+    Task<LineTrials.Result>? trials;
+    CancellationTokenSource? trialStop;
+    Task<Dictionary<int,string>>? pendingLessons;
+    LineCoach? coach;
+    string lessonKey="";
+    int taughtThisLap;
+    TyreCompound lessonCompound;
+
+    void StartLineTrials()
+    {
+        StopLineTrials();
+        if (practice!=null || tvTest || recordRace || race.Wetness>0 || captureLeft>0) return;
+        // Only immutable geometry and a private copy of the circuit cross threads.
+        var circuit=track.Copy();
+        var course=layout;
+        var reference=guide!;
+        var car=carClass;
+        trialStop=new();
+        var token=trialStop.Token;
+        trials=Task.Run(()=>LineTrials.Evaluate(circuit,course,reference,car,token),token);
+    }
+
+    void StopLineTrials()
+    {
+        trialStop?.Cancel();
+        trialStop?.Dispose();
+        trialStop=null;
+        trials=null;
+        coach=null;
+        pendingLessons=null;
+        taughtThisLap=0;
+    }
+
+    void BeginCoaching()
+    {
+        race.ClearDemonstrations();
+        lessonCompound=race.Compound;
+        // The layout key already includes car class and water level. Keep the
+        // 0.2 preset evidence separate from sampled offsets and tyre compounds.
+        lessonKey=lineKey+"-trace1-"+lessonCompound;
+        coach=new(layout,track.Width,practice?.Knot??-1);
+        coach.Changed+=SaveLesson;
+        pendingLessons=telemetry!.Lines(lessonKey);
+    }
+
+    void SaveLesson(int knot,CornerLesson lesson,string reason)
+    {
+        if (runId.Length==0 || !recordTelemetry) return;
+        telemetry!.SaveLine(lessonKey,knot,JsonSerializer.Serialize(lesson));
+        if (reason.Length==0) return;
+        race.UseDemonstration(knot,lesson);
+        if (lesson.Active) taughtThisLap++;
+        string note=$"Turn {knot+1} · {reason}";
+        Brief(note);
+        if (lesson.Active || lesson.Regressions>=2) Notify(note);
+    }
+
+    void TickLineLearning()
+    {
+        // Apply the combined result before the first attack, never mid-turn.
+        if (trials is {IsCompleted:true} done && pendingLines==null)
+        {
+            trials=null;
+            if (done.IsFaulted) playtest?.Write("warning","Line trials failed · "+done.Exception?.GetBaseException().Message);
+            else if (done.IsCompletedSuccessfully && !race.FlyingLap && learnedLines.Count==0)
+            {
+                var result=done.Result;
+                foreach(var pair in result.Choices) race.UseLine(pair.Key,pair.Value);
+                if (result.Choices.Count>0)
+                    Brief($"AI tested {result.Choices.Count} line changes · {result.Baseline-result.Trial:F3} s faster in a dry Push lap");
+            }
+        }
+        if (coach==null) return;
+        if (race.Compound!=lessonCompound) BeginCoaching();
+        if (pendingLessons!=null)
+        {
+            if (!pendingLessons.IsCompleted) return;
+            int recalled=0;
+            foreach(var pair in pendingLessons.Result)
+            {
+                try
+                {
+                    var lesson=JsonSerializer.Deserialize<CornerLesson>(pair.Value);
+                    if (lesson==null || !coach.Restore(pair.Key,lesson) || !lesson.Active) continue;
+                    race.UseDemonstration(pair.Key,lesson);
+                    recalled++;
+                }
+                catch(JsonException) { playtest?.Write("warning","Invalid demonstration ignored"); }
+            }
+            if (recalled>0 && practice==null) Brief($"AI recalled {recalled} of your corner lines");
+            pendingLessons=null;
+        }
+        if (practice==null || practice.Running) race.RecordLine(coach,StepTime);
+    }
+}

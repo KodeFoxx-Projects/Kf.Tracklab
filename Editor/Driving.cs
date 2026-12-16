@@ -118,11 +118,8 @@ public partial class Studio
         if(practice==null) WriteRecords();
         CloseGhost();
         EndTelemetry();
-        if(practice!=null)
-        {
-            practice=null;
-            if(guide!=null) DrawRoute(guide.Positions);
-        }
+        practice=null;
+        if(guide!=null && displayedLine!=guide.Positions) DrawRoute(guide.Positions);
         ClearRecovery();
         ResetRadio();
         SetWeather(0);
@@ -161,6 +158,8 @@ public partial class Studio
         StopStrategy();
         if(race.AutoDrive && race.Order!=PaceOrder.Plan) race.SetPaceOrder(PaceOrder.Plan);
         race.AutoDrive=autopilot=!race.AutoDrive;
+        if(!race.AutoDrive) SilenceDriver();
+        coach?.Break();
         multiplier=1;
         nextDriverCheck = Time.GetTicksMsec()+15000;
         playtest?.Write("driver",DrivingContext());
@@ -309,6 +308,11 @@ public partial class Studio
             if(practice is {Finished:true}) { FinishDrill(); break; }
         }
         if (practice==null && race.Lap!=previous) WriteRecords();
+        if (practice==null && !recordRace && !tvTest && displayedLine!=race.DrivingLine)
+        {
+            DrawRoute(race.DrivingLine);
+            route.Visible=CurrentGuide;
+        }
         ObserveStint(previous);
         if(model.Compound!=race.Compound)
         {

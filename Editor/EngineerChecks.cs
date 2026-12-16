@@ -36,7 +36,20 @@ public partial class Studio
         Check(remainingLaps==3 && race.Order==PaceOrder.Push && race.Fuel==startFuel,"live revision preserves fuel");
         SwitchDriver(); TickSession(.1);
         Check(remainingLaps==0 && !race.AutoDrive && race.Order==PaceOrder.Plan,"manual cancels schedule");
-        SwitchDriver(); GiveOrder(PaceOrder.Push);
+        Check(radioQueue.All(c=>!c.Driver) && speaker!="DRIVER","handoff clears queued replies");
+        ResetRadio();
+        Radio("","linecoach"); Radio("","linecopy",true,3);
+        Check(activeCue=="linecoach" && speaker=="PIT WALL" && radioQueue.Count==0,"manual receives advice without a reply");
+        SwitchDriver();
+        ResetRadio();
+        Radio("","fuelask",true,2); Radio("","fuelbox",priority:2); Radio("","copy",true,2);
+        Check(speaker=="DRIVER" && radioQueue.Count==2,"AI conversation resumed");
+        SwitchDriver();
+        Check(speaker=="PIT WALL" && activeCue=="fuelbox" && radioQueue.Count==0,"mid-reply takeover preserves engineer");
+        SwitchDriver();
+        ResetRadio();
+        GD.Print("Manual radio handoff and engineer-only advice passed");
+        GiveOrder(PaceOrder.Push);
         CheckCoaching();
         GiveOrder(PaceOrder.Conserve);
         Check(challenge==null && race.CoachedKnot<0 && !radioQueue.Any(c=>c.Cue=="softpush"),"release advice");
@@ -96,7 +109,7 @@ public partial class Studio
             if(type==CarClass.GT)
             {
                 SwitchDriver();
-                ResetRadio(); Radio("","fuelask",true,2);
+                ResetRadio(); Radio("","fuelbox",priority:2);
                 race.ReportDebris(30,board);
                 TickSession(.1);
                 Check(pendingMarshal=="yellow3","preserve service exchange");
@@ -111,7 +124,8 @@ public partial class Studio
                 Check(race.Flag==TrackFlag.DoubleYellow && race.YellowSector==3 && activeCue=="double3",
                     "escalation retains incident sector");
                 FlagCall(TrackFlag.Red);
-                Check(!underCaution && pendingMarshal=="" && messagePriority==3 && radioQueue.Peek().Cue=="red",
+                Check(!underCaution && pendingMarshal=="" && messagePriority==3 && radioQueue.Peek().Cue=="red" &&
+                    radioQueue.All(c=>!c.Driver),
                     "red cancels all caution chatter");
             }
             else

@@ -48,8 +48,8 @@ public sealed partial class HotLap
                     var vector = _map.Collision(previous, probe.Position, probe._road, _car.HalfWidth);
                     if (vector.LengthSquared() < 1e-10f) continue;
                     var normal = V.Normalize(vector);
-                    float speed = Math.Abs(V.Dot(normal, direction)) * probe.Speed;
-                    var hit = _car.Impact(speed, V.Dot(normal, SurfaceMap.Right(direction)));
+                    float speed = probe.NormalSpeed(normal);
+                    var hit = _car.Impact(speed, V.Dot(normal, SurfaceMap.Right(probe.Forward)));
                     int score = n + (hit.wheel == WheelDamage.Detached ? 70 : 0) + Random.Shared.Next(56);
                     if(previousDemoImpact is V old && V.DistanceSquared(old,probe.Position)<25*25)
                         score=Math.Max(1,score/4);
@@ -85,6 +85,7 @@ public sealed partial class HotLap
         Damage = 0;
         HasLostWheel = HasTornTyre = false;
         _wheelPull = _reverseHold = Steering = Brake = Slip = Wear = 0;
+        _pitchLoad = YawRate = SideSpeed = _frontBias = 0;
         TyreTemp = 85;
         Fuel = .5f;
         // A rolling stunt start. Give the speed-limited truck a downhill

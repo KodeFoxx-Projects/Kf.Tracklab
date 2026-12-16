@@ -109,7 +109,7 @@ public partial class Studio
             race.Order==PaceOrder.Plan && program is RunPlan.Push or RunPlan.Qualifying;
         Radio("",pushing?"softpush":"linecoach");
         bool unsure=missedCorrections>0 || race.Learned<.55f && Random.Shared.Next(3)==0;
-        if(unsure) { Radio("","unsure",true); Radio("","rephrase"); }
+        if(unsure && DriverOnRadio) { Radio("","unsure",true); Radio("","rephrase"); }
         Radio("","tryline",true);
         nextAdviceTick=runTick+120*28;
         if(race.AutoDrive && owners==1)

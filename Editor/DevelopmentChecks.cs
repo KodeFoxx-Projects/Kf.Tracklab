@@ -10,10 +10,10 @@ public partial class Studio
 {
     async Task VerifyDevelopment(Func<Task> frame,Func<string,Task> capture)
     {
-        if(!isolated) throw new InvalidOperationException("Run the 0.2 checks only in a test profile");
+        if(!isolated) throw new InvalidOperationException("Run development checks only in a test profile");
         void Check(bool success,string label)
         {
-            if(!success) throw new InvalidOperationException("0.2 · "+label);
+            if(!success) throw new InvalidOperationException("Development · "+label);
         }
         Task Shot(string name)=>DisplayServer.GetName()=="headless"?frame():capture("Dev-"+name);
         void KeyPress(Key key)=>_Input(new InputEventKey{Keycode=key,Pressed=true});
@@ -23,7 +23,7 @@ public partial class Studio
         StartCornerPractice();
         Check(practice!=null && race.IsPractice,"drill entered");
         string key=lineKey;
-        for(int i=0;i<120 && pendingLines!=null;i++) await frame();
+        for(int i=0;i<120 && (pendingLines!=null || pendingLessons!=null);i++) await frame();
         void Complete()
         {
             for(int i=0;i<1200 && !practice!.Finished;i++) TickSession(.1);
@@ -31,6 +31,14 @@ public partial class Studio
         }
         Complete();
         Check(practice!.HasReference && race.BestLap==0,"reference stays outside leaderboard");
+        string traceKey=lessonKey;
+        var stored=await telemetry!.Lines(traceKey);
+        Check(stored.ContainsKey(5),"practice reference recorded at the teaching gates");
+        var baseline=JsonSerializer.Deserialize<CornerLesson>(stored[5])!.Reference!;
+        KeyPress(Key.Tab);
+        Check(practice.Manual && activeCue=="reference" && radioQueue.All(c=>!c.Driver),
+            "manual practice approach has no driver replies");
+        KeyPress(Key.Tab);
         SetDrill(LineChoice.Compromise); Complete();
         KeyPress(Key.R); Complete();
         await Shot("Practice");
@@ -103,6 +111,48 @@ public partial class Studio
             conditions=0;
         }
         ToggleRecording();
+        PrepareRace();
+        ShowCar(CarClass.Formula);
+        SelectRunPlan(RunPlan.Push);
+        ChooseRubber(TyreCompound.Medium);
+        autopilot=true;
+        async Task BeginLesson()
+        {
+            StartSession();
+            for(int i=0;i<120 && pendingLessons!=null;i++) await frame();
+            Check(pendingLessons==null && lessonKey==traceKey,"matching session loaded");
+        }
+        await BeginLesson();
+        // Replay the measured approach with a simulated quicker exit. Only
+        // the telemetry samples are synthetic. Use the actual handoff,
+        // persistence and subsequent session load.
+        KeyPress(Key.Tab);
+        Check(!race.AutoDrive && coach!=null,"manual demonstration armed");
+        float reach=LineCoach.Reach(layout,5);
+        float apex=Array.Find(layout.Road,s=>s.Segment==5).Distance;
+        for(float d=-reach-1;d<=reach+2;)
+        {
+            float t=Math.Clamp((d/reach+1)*.5f,0,1);
+            float u=t*CornerPass.Steps;
+            int j=Math.Min((int)u,CornerPass.Steps-1);
+            float speed=float.Lerp(baseline.Speeds[j],baseline.Speeds[j+1],u-j)*(1+.12f*t);
+            float offset=float.Lerp(baseline.Offsets[j],baseline.Offsets[j+1],u-j)*.9f;
+            coach!.Sample(apex+d,offset,speed,race.AutoDrive,StepTime);
+            d+=speed*StepTime;
+        }
+        KeyPress(Key.Tab);
+        Check(race.AutoDrive && race.DemonstrationCount>0,"AI accepted faster manual exit");
+        EndSession();
+        Check(JsonSerializer.Deserialize<CornerLesson>((await telemetry.Lines(traceKey))[5])!.Active,"saved human line");
+        await BeginLesson();
+        Check(race.DemonstrationCount>0 && times.ByOwner![2][0]==0,"recalled line without a manual record");
+        EndSession();
+        ToggleRecording();
+        StartSession();
+        Check(coach==null && race.DemonstrationCount==0,"recording off excludes demonstrations");
+        EndSession();
+        ToggleRecording();
+        GD.Print("Simulated human takeover, SQLite save, reload and recording opt-out passed");
         GD.Print("Garage selection, rain and qualifying defaults passed");
         GD.Print("Telemetry storage, service, AI records, navigation and pit wall passed");
         GD.Print("TRACKLAB_RUN_LOG="+playtest?.FilePath);

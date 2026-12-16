@@ -63,6 +63,15 @@ internal readonly record struct Vehicle(float Mass, float FuelMass, float Wheelb
 
     public float GripAt(float speed) => Grip + Downforce * speed * speed / (TopSpeed * TopSpeed);
 
+    // Approximate static front weight and centre-of-mass height in metres.
+    // The tall, front-heavy truck pitches much more under braking.
+    internal static (float front,float height,float yawTime) Balance(CarClass car) => car switch
+    {
+        CarClass.Formula => (.455f,.30f,.026f),
+        CarClass.Truck => (.585f,.94f,.054f),
+        _ => (.51f,.51f,.035f)
+    };
+
     // Speed-sensitive steering lets a keyboard request full lock in a hairpin
     // without giving a single tap on a straight the same steering angle.
     public float MaxCurvature(float speed) =>
@@ -82,6 +91,12 @@ internal readonly record struct Vehicle(float Mass, float FuelMass, float Wheelb
 public sealed partial class HotLap
 {
     private float _velocity, _reverseHold;
+    private float _pitchLoad;
+    public float FrontLoadShare { get; private set; }
+    public float YawRate { get; private set; }
+    public float SideSpeed { get; private set; }
+    public float FrontUtilisation { get; private set; }
+    public float RearUtilisation { get; private set; }
     private float TyreGrip => TyreGripFactor
         * (1-.025f*Damage) * (HasLostWheel ? .8f : HasTornTyre ? .72f : 1f);
     private const float Gravity = Vehicle.Gravity;
@@ -161,7 +176,10 @@ public sealed partial class HotLap
         }
         Throttle = Math.Clamp(throttle, 0, 1);
         Brake = Math.Clamp(brake, 0, 1);
-        Steering += (Math.Clamp(steer, -1, 1) - Steering) * Math.Min(1f, dt * (AutoDrive ? 25 : 8));
+        float target=Math.Clamp(steer,-1,1);
+        float response=AutoDrive ? 52 : target*Steering<0 ? 20 :
+            Math.Abs(target)<Math.Abs(Steering) ? 16 : 13-4*Math.Min(1,Speed/55);
+        Steering += (target - Steering) * Math.Min(1f, dt * response);
         float curvature = Steering * _car.MaxCurvature(Speed);
         float turn = Speed * Speed * curvature;
         float normalGrip = _car.GripAt(Speed) - _car.Grip * (1 - cosine);
@@ -187,11 +205,34 @@ public sealed partial class HotLap
         float overrun = (1 - Throttle) * Rpm * Math.Clamp(_velocity / 8, 0, 1);
         float acceleration = reverse ? -Brake * 3.4f :
             Throttle * drive * power - Brake * _car.GripAt(Speed) * 1.04f - overrun;
-        float demand = MathF.Sqrt(turn * turn + acceleration * acceleration) / grip;
-        float available = 1f / Math.Max(1, demand);
+        // Longitudinal weight transfer, expressed as a fraction of normal load.
+        // Aero adds vertical load without raising the centre of mass.
+        var (front,height,yawTime)=Vehicle.Balance(_class);
+        float normal=Gravity*Math.Max(.4f,normalGrip/_car.Grip);
+        float pitch=Math.Clamp(acceleration,-grip,grip)*height/(_car.Wheelbase*normal);
+        _pitchLoad+=(pitch-_pitchLoad)*Math.Min(1,dt/(yawTime*2));
+        FrontLoadShare=Math.Clamp(front-_pitchLoad,.18f,.82f);
+        float axleGrip=grip/ConditionGrip;
+        float frontGrip=axleGrip*FrontLoadShare*Vehicle.TyreFactor(WindowTemp+_frontBias,Wear);
+        float rearGrip=axleGrip*(1-FrontLoadShare)*Vehicle.TyreFactor(WindowTemp-_frontBias,Wear);
+        // Brake distribution follows axle load. Driven rear wheels must share
+        // their remaining traction with the cornering force. Blend the clutch
+        // model out of the low-speed pit launch and reversing manoeuvre.
+        float driven=reverse ? 0 : Math.Clamp((Speed-5)/10,0,1);
+        float brakeBias=Math.Clamp(FrontLoadShare+.025f,.35f,.83f);
+        float split=acceleration<0 && !reverse ? brakeBias : FrontLoadShare*(1-driven);
+        float fx=acceleration*split, rx=acceleration-fx;
+        float fy=turn*front, ry=turn-fy;
+        FrontUtilisation=MathF.Sqrt(fx*fx+fy*fy)/frontGrip;
+        RearUtilisation=MathF.Sqrt(rx*rx+ry*ry)/rearGrip;
+        float fs=1/Math.Max(1,FrontUtilisation), rs=1/Math.Max(1,RearUtilisation);
+        float longitudinal=fx*fs+rx*rs;
+        float available=front*fs+(1-front)*rs;
+        float demand=MathF.Sqrt(turn*turn+acceleration*acceleration)/grip;
+        demand=Math.Max(demand,Math.Min(1.35f,Math.Max(FrontUtilisation,RearUtilisation))*.78f);
         float slip = Math.Clamp((demand - .79f) * 1.85f, 0, 1) * Math.Min(1, Speed / 4);
         Slip += (slip - Slip) * Math.Min(1, dt * 15);
-        float next = _velocity + (acceleration * available + gravity) * dt;
+        float next = _velocity + (longitudinal + gravity) * dt;
         // Braking must not turn into reverse until the driver deliberately holds it.
         if (!reverse && _velocity >= 0) next = Math.Max(0, next);
         if (!reverse && _velocity < 0 && Throttle == 0) next = _velocity + Math.Min(-_velocity, Brake * grip * dt);
@@ -203,18 +244,36 @@ public sealed partial class HotLap
         _velocity = Math.Max(-6f, MathF.CopySign(Math.Max(0, Math.Abs(next) - drag * dt), next));
 
         float horizontal = _velocity * cosine;
-        float yaw = horizontal * curvature * available * dt;
+        // A saturated front washes wide. Rear saturation frees the nose, but
+        // cannot generate more cornering force than both patches together.
+        float desiredYaw=horizontal*curvature*available*(1+.38f*(fs-rs));
         // Only a saturated tyre lets the car slide down the bank. Static
         // friction holds it in place at rest, including on an adverse camber.
         if (downhill != 0 && available < 1)
-            yaw += horizontal * dt * downhill * (1 - available) / (roadCos * Math.Max(4, Speed * Speed));
+            desiredYaw += horizontal * downhill * (1 - available) / (roadCos * Math.Max(4, Speed * Speed));
+        YawRate+=(desiredYaw-YawRate)*Math.Min(1,dt/yawTime);
+        if (Speed<.25f) YawRate=desiredYaw;
+        // The velocity need not point along the nose. In the rotating car frame
+        // dv_side/dt = lateral tyre acceleration - forward speed * yaw rate.
+        // Restore alignment as the tyres recover, without snapping out of a slide.
+        float lateral=(fy*fs+ry*rs+downhill)/roadCos;
+        float previousSide=SideSpeed;
+        float relaxation=yawTime*(2+4*Slip);
+        float slide=Math.Clamp((Speed-8)/10,0,1);
+        SideSpeed=(SideSpeed+dt*slide*(lateral-horizontal*YawRate))/(1+dt/relaxation);
+        if (Speed<1) SideSpeed=0;
+        float yaw=YawRate*dt;
         var (s, c) = MathF.SinCos(yaw);
         V forward = Forward * c + SurfaceMap.Right(Forward) * s;
         Position += (horizontal * dt * .5f) * (Forward + forward);
+        Position += (.5f*dt)*(previousSide*SurfaceMap.Right(Forward)+SideSpeed*SurfaceMap.Right(forward));
         Forward = V.Normalize(forward);
         float load = Math.Min(1, demand);
-        HeatTyres(dt, load, acceleration * available / grip);
-        Wear = Math.Min(1, Wear + _rubber.Wear * dt * Speed * (.000003f + .000009f * load * load + Slip * .00002f));
+        HeatTyres(dt, load, longitudinal / grip);
+        // The slip cue starts before saturation. Mild scrub generates much
+        // less wear per metre than a sustained slide or locked wheel.
+        float scrub=Slip*(.3f+.7f*Slip);
+        Wear = Math.Min(1, Wear + _rubber.Wear * dt * Speed * (.000003f + .000009f * load * load + scrub * .00002f));
         Fuel = Math.Max(0, Fuel - dt * (.000012f + Speed * (.0000016f + .0000032f * Throttle)));
 
         float upshift = _car.TopSpeed / (_car.Gears + 1);
@@ -264,6 +323,7 @@ public sealed partial class HotLap
         Position -= penetration + normal * .03f;
         float hit = V.Dot(Forward, normal);
         Forward = V.Normalize(Forward - 1.28f * hit * normal);
+        SideSpeed=YawRate=0;
         _velocity *= .72f - .48f * Math.Abs(hit);
         Slip = 1;
         LapValid = false;

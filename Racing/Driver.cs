@@ -241,6 +241,7 @@ public sealed partial class HotLap
         float next = _memory[(cell + 1) % _memory.Length].Adjustment;
         float fraction = d * _memory.Length / _layout.Length - cell;
         pace += adjust + (next-adjust)*fraction;
+        if (Attacking && _paceHints!=null) pace+=float.Lerp(_paceHints[i],_paceHints[i+1],t);
         if(DebrisSeconds>0) pace*=.72f;
         float grip = TyreGrip;
         var road = _layout.Road;

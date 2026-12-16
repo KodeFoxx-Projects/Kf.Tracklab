@@ -192,7 +192,7 @@ public partial class Studio
         var tyres=race.Tyres;
         string surface=tyres.Gravel>0?"Gravel":tyres.Grass>0?"Grass":tyres.Kerb>0?"Kerb":
             race.Surface==Surface.WhiteLine?"White line":race.Surface.ToString();
-        Glass(left,y,218,race.AutoDrive?108:87,.76f,.47f);
+        Glass(left,y,218,108,.76f,.47f);
         Box(new(left,y,3,25),Accent);
         string driverLabel=!race.AutoDrive?"MANUAL":race.Order switch {
             PaceOrder.Push=>"AI  /  PUSH", PaceOrder.Conserve=>"AI  /  SAVE",
@@ -213,6 +213,14 @@ public partial class Studio
             Register(new(left,y+82,218,26),null,"How well the AI knows this layout. Clean sections build confidence as you drive.");
             Register(new(left,y+31,218,26),null,"Average speed adjustment across the lap. Slip and line errors reduce it.");
             Register(new(left,y+57,218,28),null,"Speed the AI aims for here, including braking for the next turn.");
+        }
+        else
+        {
+            string status=coach==null?"Recording off":!race.LapValid?"Invalid lap":
+                coach.Demonstrating>=0?$"Showing turn {coach.Demonstrating+1}":
+                coach.LastSplit.Length>0?coach.LastSplit:"Ready to learn";
+            Label("AI coach",left+13,y+91,13,Soft);
+            Label(status,left+204,y+91,13,coach?.Demonstrating>=0?GoColor:White,bold,1);
         }
         Glass(right-208,y,208,87,.47f,.77f);
         Label(CurrentModel.ToUpperInvariant(),right-195,y+14,16,White,display);

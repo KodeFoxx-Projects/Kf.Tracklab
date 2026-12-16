@@ -1,6 +1,7 @@
 using Godot;
 using System;
 using System.IO;
+using System.Linq;
 
 namespace TrackLab;
 
@@ -11,6 +12,8 @@ public partial class Studio
     static readonly JoyButton[] DefaultButtons=[JoyButton.Y,JoyButton.X,JoyButton.Start,JoyButton.Back];
     readonly JoyButton[] padButtons=(JoyButton[])DefaultButtons.Clone();
     int selectedPad=-1,padSlot=0,bindAction=-1;
+    string padGuid="";
+    bool waitForNeutral;
     float stickDead=.14f;
     bool controllerOpen,calibrating,padArmed;
     Vector2 triggerRest,triggerFull=Vector2.One,restCandidate;
@@ -22,6 +25,7 @@ public partial class Studio
         if (settings.Load(PadConfig)==Error.Ok)
         {
             padSlot=Math.Clamp(settings.GetValue("pad","slot",0).AsInt32(),-1,15);
+            padGuid=settings.GetValue("pad","guid","").AsString();
             float dead=settings.GetValue("pad","deadzone",.14f).AsSingle();
             if (float.IsFinite(dead)) stickDead=Math.Clamp(dead,.05f,.45f);
             var zero=settings.GetValue("pad","rest",Vector2.Zero).AsVector2();
@@ -30,15 +34,56 @@ public partial class Studio
             for (int i=0;i<padButtons.Length;i++)
                 AssignButton(i,(JoyButton)settings.GetValue("pad",$"button{i}",(int)DefaultButtons[i]).AsInt32());
         }
-        var pads=Input.GetConnectedJoypads();
-        if (padSlot>=0 && padSlot<pads.Count) selectedPad=pads[padSlot];
+        ConnectPad(ConnectedPads());
         Input.JoyConnectionChanged+=PadConnection;
+    }
+
+    // Godot uses SDL's mapped axes and buttons on both macOS and Windows.
+    // Bluetooth may change device IDs and order on reconnect. A GUID identifies
+    // a controller model, so retain the slot to disambiguate identical pads.
+    readonly record struct PadDevice(int Id,string Guid,bool Mapped);
+
+    static PadDevice[] ConnectedPads()=>Input.GetConnectedJoypads()
+        .Select(id=>new PadDevice(id,Input.GetJoyGuid(id),Input.IsJoyKnown(id))).ToArray();
+
+    void ConnectPad(PadDevice[] pads,int added=-1)
+    {
+        if (selectedPad>=0 || padSlot<0) return;
+        int slot=padSlot;
+        if (padGuid.Length>0)
+        {
+            if (added>=0) slot=Array.FindIndex(pads,p=>p.Id==added && p.Guid==padGuid);
+            else if (slot>=pads.Length || pads[slot].Guid!=padGuid)
+                slot=Array.FindIndex(pads,p=>p.Guid==padGuid);
+        }
+        else if (slot==0 && pads.Length>0 && !pads[0].Mapped)
+        {
+            int mapped=Array.FindIndex(pads,p=>p.Mapped);
+            if (mapped>=0) slot=mapped;
+        }
+        if (slot<0 || slot>=pads.Length || added>=0 && pads[slot].Id!=added) return;
+        SelectPad(slot,pads[slot]);
+    }
+
+    void SelectPad(int slot,PadDevice pad)
+    {
+        padSlot=slot;
+        selectedPad=pad.Id;
+        padGuid=pad.Guid;
+        bindAction=-1;
+        stickLatched=calibrating=padArmed=false;
+        // A manual launch from the garage may start at full throttle. Only
+        // suppress held manual controls when switching pads on a live car.
+        waitForNeutral=selectedPad>=0 && view==View.Race;
+        if (selectedPad>=0)
+            playtest?.Write("driver",$"Pad {slot+1} selected · {OS.GetName()} · "+(pad.Mapped?"standard mapping":"unknown mapping"));
     }
 
     void SaveController()
     {
         using var settings=new ConfigFile();
         settings.SetValue("pad","slot",padSlot);
+        settings.SetValue("pad","guid",padGuid);
         settings.SetValue("pad","deadzone",stickDead);
         settings.SetValue("pad","rest",triggerRest);
         settings.SetValue("pad","full",triggerFull);
@@ -69,23 +114,22 @@ public partial class Studio
         }
         else if (connected && selectedPad<0 && padSlot>=0)
         {
-            var pads=Input.GetConnectedJoypads();
-            if (padSlot<pads.Count && pads[padSlot]==device) selectedPad=(int)device;
+            ConnectPad(ConnectedPads(),(int)device);
+            if (waitForNeutral && selectedPad==device && racePaused)
+                Notify("Controller connected  ·  Centre the stick and release both triggers before resuming");
         }
         QueueRedraw();
     }
 
     void ChoosePad(int delta)
     {
-        var pads=Input.GetConnectedJoypads();
-        int slot=selectedPad<0?-1:pads.IndexOf(selectedPad);
+        var pads=ConnectedPads();
+        int slot=Array.FindIndex(pads,p=>p.Id==selectedPad);
         // Keep the keyboard-only option available to the mouse. Navigating
         // here with the pad must not disable the only way back.
-        padSlot=usingPad && pads.Count>0 ? (slot+delta+pads.Count)%pads.Count :
-            (slot+delta+pads.Count+2)%(pads.Count+1)-1;
-        selectedPad=padSlot<0?-1:pads[padSlot];
-        bindAction=-1;
-        calibrating=padArmed=false;
+        slot=usingPad && pads.Length>0 ? (slot+delta+pads.Length)%pads.Length :
+            (slot+delta+pads.Length+2)%(pads.Length+1)-1;
+        SelectPad(slot,slot<0?new(-1,"",false):pads[slot]);
         SaveController();
         QueueRedraw();
     }
@@ -131,19 +175,26 @@ public partial class Studio
 
     void DriveWithPad(Vector3 input,ref float steer,ref float throttle,ref float brake)
     {
+        float pressure=Math.Max(Math.Abs(input.X),Math.Max(input.Y,input.Z));
+        if (waitForNeutral)
+        {
+            if (pressure>=.035f) return;
+            waitForNeutral=false;
+        }
         if (race.AutoDrive)
         {
             // Spectating with an overlay or on a drill's rolling approach
             // cannot change owners. Require fresh neutral after the overlay.
             if (practice!=null || deskOpen || confirmExit) { padArmed=false; return; }
-            float pressure=Math.Max(Math.Abs(input.X),Math.Max(input.Y,input.Z));
             if (pressure<.035f) padArmed=true;
             if (!padArmed || pressure<.16f) return;
             SwitchDriver();
         }
         // The F7/F9 panels leave the clock running. Continue the manual
         // driver's steering and pedal inputs even on the first takeover step.
-        if (steer==0) steer=input.X;
+        // Retain full lock, with finer resolution near centre at racing speed.
+        float curve=.34f*Math.Clamp((race.Speed-8)/42,0,1);
+        if (steer==0) steer=input.X*(1-curve+curve*input.X*input.X);
         throttle=Math.Max(throttle,input.Z);
         brake=Math.Max(brake,input.Y);
     }
@@ -245,8 +296,11 @@ public partial class Studio
         IconButton(new(r-30,y+22,36,36),"close",ControllerOptions,"Back to graphics  ·  Esc");
         var pads=Input.GetConnectedJoypads();
         bool connected=selectedPad>=0;
+        bool mapped=connected && Input.IsJoyKnown(selectedPad);
+        if (connected) Label(mapped?"Standard gamepad mapping":"Unknown mapping · Check all three axes",r-50,y+40,13,mapped?Dim:SlowColor,medium,1);
         string name=connected?$"Pad {pads.IndexOf(selectedPad)+1}   ·   {Input.GetJoyName(selectedPad)}":
-            pads.Count==0?"Keyboard   ·   Connect a controller":"Keyboard only";
+            padSlot<0?"Keyboard only":pads.Count>0?"Waiting for your pad   ·   Select another with the arrows":
+            OS.HasFeature("macos")?"Pair your Xbox pad in System Settings → Bluetooth":"Keyboard   ·   Connect a controller";
         Box(new(x,y+76,r-x,42),Ink,7);
         Label(name,x+52,y+97,15,Text,bold,0,r-x-100);
         IconButton(new(x+4,y+78,38,38),"back",pads.Count>0?()=>ChoosePad(-1):null,"Previous device");
@@ -275,7 +329,10 @@ public partial class Studio
             int k=i;
             float top=y+287+i*44;
             Label(PadActions[i],x,top+18,15,Text,bold);
-            Button(new(r-266,top,266,36),bindAction==i?"Press a button…":padButtons[i].ToString(),
+            string button=padButtons[i] switch {
+                JoyButton.Back=>"View / Back", JoyButton.Start=>"Menu / Start", _=>padButtons[i].ToString()
+            };
+            Button(new(r-266,top,266,36),bindAction==i?"Press a button…":button,
                 connected?()=>{bindAction=k;calibrating=false;QueueRedraw();}:null,primary:bindAction==i);
         }
         Label("A deliberate input takes over at 1× speed.",x,y+498,14,Dim);

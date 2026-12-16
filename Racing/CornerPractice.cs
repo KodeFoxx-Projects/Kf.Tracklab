@@ -216,11 +216,16 @@ public sealed partial class HotLap
         if (_linesChanged)
         {
             _baseTrajectory ??= new(_attackLine!, _attackSpeeds!);
-            if (_lines.Count == 0) Follow(_baseTrajectory.Value);
+            if (_lines.Count == 0 && _demonstrations.Count==0)
+            {
+                _paceHints=null;
+                Follow(_baseTrajectory.Value);
+            }
             else
             {
                 var line = (V[])_baseTrajectory.Value.Line.Clone();
                 foreach (var item in _lines) ShapeCorner(line, item.Key, item.Value);
+                BlendDemonstrations(line);
                 Follow(new(line, BrakingFor(_car).AttackSpeeds(_layout, line)));
             }
             _linesChanged = false;

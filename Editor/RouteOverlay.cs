@@ -56,9 +56,11 @@ public partial class Studio
         guide = new RaceLine(track,layout);
         DrawRoute(guide.Positions);
     }
+    V[]? displayedLine;
     void DrawRoute(V[] p)
     {
         if(guide==null) return;
+        displayedLine=p;
         var car=Vehicle.For(carClass);
         brakeSpeeds=HotLap.BrakingFor(car).Estimate(layout,p,car.Power,car.DriveForce,car.Mass+.5f*car.FuelMass);
         trace.ClearSurfaces();

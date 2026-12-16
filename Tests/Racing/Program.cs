@@ -5,6 +5,7 @@ if (args.Contains("--weather-matrix")) { WeatherChecks.Matrix(); return; }
 if (args.Contains("--pit-bays")) { PitChecks.Run(); return; }
 if (args.Contains("--banks")) { BankChecks.Run(); return; }
 if (args.Contains("--practice")) { PracticeChecks.Run(); return; }
+if (args.Contains("--teaching")) { TeachingChecks.Run(); TeachingChecks.Trials(); return; }
 if (args.Contains("--aero-matrix")) { AeroChecks.Run(); return; }
 if (args.Contains("--corner-matrix")) { PracticeChecks.Matrix(); return; }
 
@@ -195,6 +196,7 @@ Console.WriteLine($"Manual inputs, recovery, surfaces and stint passed. First la
 DriverChecks.Run();
 TyreChecks.Run();
 DynamicsChecks.Run();
+TeachingChecks.Run();
 SignalChecks.Run();
 LearningChecks.Run();
 FeedbackChecks.Run();

@@ -16,6 +16,26 @@ public partial class Studio
     string activeCue="",pendingMarshal="";
     bool underCaution;
 
+    // A manual drill has an automatic rolling approach. The human still
+    // owns the microphone for that entire attempt.
+    bool DriverOnRadio => race.AutoDrive && practice?.Manual!=true;
+
+    void SilenceDriver()
+    {
+        int count=radioQueue.Count;
+        for(int i=0;i<count;i++)
+        {
+            var call=radioQueue.Dequeue();
+            if(!call.Driver) radioQueue.Enqueue(call);
+        }
+        if(speaker!="DRIVER" || radioTime<=0) return;
+        sound.StopVoice();
+        radioTime=voiceDeadline=messagePriority=0;
+        speaker=activeCue=transmission="";
+        timingCall=false;
+        NextCall();
+    }
+
     void ResetRadio()
     {
         radioQueue.Clear();
@@ -40,6 +60,7 @@ public partial class Studio
     void Radio(string text,string keys="",bool fromDriver=false,int priority=1,
         string reading="",PaceOrder? order=null)
     {
+        if(fromDriver && !DriverOnRadio) return;
         if(priority<messagePriority || (priority==0 && (radioTime>0 || radioQueue.Count>0))) return;
         // A crash supersedes pace notes. Pit and safety calls also displace
         // a record announcement, but never interrupt their own driver's reply.
@@ -58,6 +79,7 @@ public partial class Studio
     {
         while(TakeRadioCall(out var call))
         {
+            if(call.Driver && !DriverOnRadio) continue;
             if(call.Order is PaceOrder order && (!CanGiveOrder || race.Order!=order ||
                 call.Cue=="building" && !race.QualifyingQueued)) continue;
             if(call.Cue is "stintlaps" or "stintreply" && remainingLaps==0) continue;

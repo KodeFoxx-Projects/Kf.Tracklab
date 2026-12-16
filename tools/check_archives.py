@@ -34,6 +34,11 @@ def sha256(path):
     return digest.hexdigest()
 
 
+def expects_gamepad(manifest):
+    # Keep verification of frozen releases independent of newer probes.
+    return not manifest["buildId"].startswith(("0.1-", "0.2-"))
+
+
 def inspect_archive(path, target, manifest):
     mac = target == "macOS"
     prefix = "" if mac else "TrackLab/"
@@ -74,6 +79,8 @@ def inspect_archive(path, target, manifest):
         if mac:
             needed(MAC_EXE)
             needed(MAC_APP+"Resources/Kf.TrackLab.pck")
+            if expects_gamepad(manifest):
+                needed("Xbox-controller.txt")
             info = plistlib.loads(archive.read(needed(MAC_APP+"Info.plist")))
             require(info.get("TrackLabBuildID") == manifest["buildId"] and
                     info.get("CFBundleExecutable") == "Kf.TrackLab" and
@@ -106,6 +113,23 @@ def verify_pair(folder, manifest):
     return files
 
 
+def run_probe(game, folder, marker, *probes):
+    # A fresh profile per launch prevents a preceding probe or a player's
+    # saved controller bindings from influencing the result.
+    folder.mkdir()
+    temporary = str(folder)+os.sep
+    env = dict(os.environ, TMPDIR=temporary, TEMP=temporary, TMP=temporary)
+    log = folder/"probe.log"
+    process = subprocess.run([game, "--headless", "--log-file", log, "--", "--smoke", *probes],
+                             cwd=game.parent, env=env, timeout=150,
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    output = log.read_text(encoding="utf-8") if log.is_file() else ""
+    if process.returncode or marker not in output:
+        print(process.stdout.decode("utf-8", errors="replace")[-2400:])
+        raise ValueError(f"Packaged game {folder.name} failed\n"+output[-2400:])
+    return output
+
+
 def smoke_native(files, manifest):
     require(sys.platform in ("darwin","win32"), "Native smoke requires a Mac or Windows runner")
     mac = sys.platform == "darwin"
@@ -124,28 +148,18 @@ def smoke_native(files, manifest):
         else:
             with zipfile.ZipFile(archive) as z:
                 z.extractall(root)
-        # A fresh profile and cwd prevent local imports, prior saves or the
-        # checkout's .godot directory from hiding a broken export.
-        temporary = str(root)+os.sep
-        env = dict(os.environ, TMPDIR=temporary, TEMP=temporary, TMP=temporary)
-        log = root/"archive-smoke.log"
-        process = subprocess.run([game, "--headless", "--log-file", log, "--",
-                                  "--smoke", "--tyre-probe", "--archive-probe"],
-                                 cwd=game.parent, env=env, timeout=150,
-                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-        output = log.read_text(encoding="utf-8") if log.is_file() else ""
-        if process.returncode or "TrackLab editor smoke test passed" not in output:
-            print(process.stdout.decode("utf-8", errors="replace")[-2400:])
-            raise ValueError("Packaged game smoke failed\n"+output[-2400:])
+        profile = root/"archive"
+        output = run_probe(game, profile, "TrackLab editor smoke test passed",
+                           "--tyre-probe", "--archive-probe")
         # The original 0.1 smoke suite already asserts both voices and reopens
         # the named circuit. Later builds also emit an explicit checkpoint.
         if not manifest["buildId"].startswith("0.1-"):
             require("TRACKLAB_PACKAGED_CHECKS=radio-4,sqlite,save-reopen" in output,
                     "Missing packaged SQLite, save or speech checks")
-            databases = list(root.glob("TrackLab-test-*/telemetry.sqlite3"))
+            databases = list(profile.glob("TrackLab-test-*/telemetry.sqlite3"))
             require(len(databases)==1 and databases[0].stat().st_size>0,
                     "The exported game did not create its isolated telemetry database")
-        runs = list(root.glob("TrackLab-test-*/runs/tracklab-*.jsonl"))
+        runs = list(profile.glob("TrackLab-test-*/runs/tracklab-*.jsonl"))
         require(len(runs) == 1, "Missing or unexpected number of smoke run logs")
         events = [json.loads(line) for line in runs[0].read_text(encoding="utf-8").splitlines()]
         require(any(e["kind"] == "startup" and manifest["buildId"] in e["message"] for e in events),
@@ -155,6 +169,11 @@ def smoke_native(files, manifest):
         faults = [e for e in events if e["kind"] in ("error","exception","warning","fatal")]
         require(not faults, "Runtime reported errors or warnings: "+str(faults[:2]))
         print("Passed packaged save, reopen, radio and clean exit on", sys.platform, flush=True)
+        if expects_gamepad(manifest):
+            # The gamepad probe has a dedicated entry point and exits early.
+            # Run it separately so it cannot bypass the full archive smoke.
+            run_probe(game, root/"gamepad", "Gamepad probe passed", "--gamepad-probe")
+            print("Passed simulated gamepad menus and driver handoff on", sys.platform, flush=True)
 
 
 def main():

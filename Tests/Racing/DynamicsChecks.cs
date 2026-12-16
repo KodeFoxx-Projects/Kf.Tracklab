@@ -17,14 +17,14 @@ static class DynamicsChecks
         float peak = 0;
         void Tick(float steer, float throttle, float brake)
         {
-            float speed = manual.Speed;
+            float speed = manual.Speed, side = manual.SideSpeed;
             V heading = manual.Forward;
             manual.Step(Step, steer, throttle, brake);
-            // Independent flat-road calculation from heading change and published speeds.
+            // Resolve both components of the old velocity in the rotated body frame.
             float cosine = V.Dot(heading, manual.Forward);
             float sine = heading.X * manual.Forward.Y - heading.Y * manual.Forward.X;
-            float longitudinal = (manual.Speed - speed * cosine) / (Step * 9.80665f);
-            float lateral = speed * sine / (Step * 9.80665f);
+            float longitudinal = (manual.Speed - speed * cosine - side * sine) / (Step * 9.80665f);
+            float lateral = (manual.SideSpeed + speed * sine - side * cosine) / (Step * 9.80665f);
             peak = Math.Max(peak, MathF.Sqrt(longitudinal * longitudinal + lateral * lateral));
             Check(Math.Abs(manual.LongitudinalG - longitudinal) < .001f &&
                   Math.Abs(manual.LateralG - lateral) < .001f && Math.Abs(manual.PeakG - peak) < .001f,

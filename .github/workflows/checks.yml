@@ -51,6 +51,8 @@ jobs:
         run: dotnet run -c Release --project Tests/Storage/StorageTests.csproj
       - name: Racing
         run: dotnet run -c Release --project Tests/Racing/RacingTests.csproj
+      - name: Verify racing lines and human demonstrations
+        run: dotnet run -c Release --no-build --project Tests/Racing/RacingTests.csproj -- --teaching
       - name: Run the Intel Mac editor smoke test
         if: runner.os == 'macOS' && github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/')
         shell: bash
@@ -63,7 +65,7 @@ jobs:
           export GODOT="$RUNNER_TEMP/editor/Godot_mono.app/Contents/MacOS/Godot"
           bash tools/preview.sh --headless --quit-after 3000 -- --smoke --tyre-probe | tee "$RUNNER_TEMP/smoke.log"
           grep -F 'TrackLab editor smoke test passed' "$RUNNER_TEMP/smoke.log"
-          for probe in logbook intro-controls; do
+          for probe in logbook intro-controls gamepad; do
             "$GODOT" --path . --headless --audio-driver Dummy --quit-after 3000 -- --smoke "--$probe-probe" | tee "$RUNNER_TEMP/$probe.log"
             grep -F 'probe passed' "$RUNNER_TEMP/$probe.log"
           done

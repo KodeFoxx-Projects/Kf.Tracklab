@@ -41,10 +41,17 @@ $editorLog = Join-Path $root 'editor-smoke.log'
 if ($LASTEXITCODE -or !(Select-String -Quiet -Path $editorLog -SimpleMatch 'TrackLab editor smoke test passed')) {
     throw 'The Windows editor smoke test failed.'
 }
-$padLog = Join-Path $root 'gamepad.log'
-& $env:GODOT --headless --path $PWD.Path --log-file $padLog --quit-after 3000 -- --smoke --gamepad-probe
-if ($LASTEXITCODE -or !(Select-String -Quiet -Path $padLog -SimpleMatch 'Gamepad probe passed')) {
-    throw 'The Windows gamepad menu and handoff checks failed.'
+$probes = @{
+    gamepad = 'Gamepad probe passed'
+    development = 'Simulated human takeover, SQLite save, reload and recording opt-out passed'
+    engineer = 'Engineer checks passed'
+}
+foreach ($probe in $probes.Keys) {
+    $probeLog = Join-Path $root "$probe.log"
+    & $env:GODOT --headless --path $PWD.Path --log-file $probeLog --quit-after 3000 -- --smoke "--$probe-probe"
+    if ($LASTEXITCODE -or !(Select-String -Quiet -Path $probeLog -SimpleMatch $probes[$probe])) {
+        throw "The Windows $probe checks failed."
+    }
 }
 
 # Test the exported runtime independently of the editor and its .godot directory.

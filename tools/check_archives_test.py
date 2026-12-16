@@ -4,9 +4,10 @@ from pathlib import Path
 import plistlib
 import tempfile
 import unittest
+from unittest.mock import patch
 import zipfile
 
-from check_archives import MAC_APP, MAC_EXE, WIN_EXE, sha256, verify_pair
+from check_archives import MAC_APP, MAC_EXE, WIN_EXE, run_probe, sha256, verify_pair
 
 
 class ArchiveChecks(unittest.TestCase):
@@ -29,6 +30,8 @@ class ArchiveChecks(unittest.TestCase):
             MAC_APP+"Info.plist": plistlib.dumps(metadata),
             "manifest.json": stamp, "Licenses/TrackLab-LICENSE.txt": "licence",
         }
+        if self.manifest["buildId"].startswith("0.3-"):
+            mac["Xbox-controller.txt"] = "pair and test"
         for arch in ("arm64","x86_64"):
             data = MAC_APP+"Resources/data_Kf.TrackLab_macos_"+arch+"/"
             mac[data+"libcoreclr.dylib"] = "runtime"
@@ -83,6 +86,28 @@ class ArchiveChecks(unittest.TestCase):
         self.candidates(mismatch=True)
         with self.assertRaisesRegex(ValueError,"Wrong manifest"):
             verify_pair(self.root,self.manifest)
+
+    def test_controller_guide_in_new_mac_packages(self):
+        self.manifest["buildId"] = "0.3-20261216.123456"
+        self.candidates()
+        verify_pair(self.root, self.manifest)
+        self.candidates(omit="Xbox-controller.txt")
+        with self.assertRaisesRegex(ValueError, "Xbox-controller"):
+            verify_pair(self.root, self.manifest)
+
+    @patch("check_archives.subprocess.run")
+    def test_controller_probe_requires_its_own_checkpoint(self, launch):
+        def fake_game(args, **kwargs):
+            self.assertEqual(args[-3:], ["--", "--smoke", "--gamepad-probe"])
+            log = args[args.index("--log-file")+1]
+            self.assertEqual(Path(kwargs["env"]["TMPDIR"]), log.parent)
+            log.write_text("TrackLab editor smoke test passed", encoding="utf-8")
+            return launch.return_value
+        launch.return_value.returncode = 0
+        launch.return_value.stdout = b""
+        launch.side_effect = fake_game
+        with self.assertRaisesRegex(ValueError, "gamepad failed"):
+            run_probe(self.root/MAC_EXE, self.root/"gamepad", "Gamepad probe passed", "--gamepad-probe")
 
     def test_sqlite_required_per_runtime(self):
         for data, native in [(MAC_APP+"Resources/data_Kf.TrackLab_macos_arm64/","libe_sqlite3.dylib"),
