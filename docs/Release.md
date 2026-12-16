@@ -9,6 +9,10 @@ Use one branch per release series, such as `release/0.1`. Build IDs use Brussels
 5. Export on macOS with `bash tools/export.sh`. Extract each versioned ZIP into an empty directory, launch on the corresponding platform and compare the build ID with the manifest. Record any missing platform coverage as an open issue.
 6. Review the staged files, excluding the SDK, local profiles, logs and export directory. Push the release branch and link checks to the relevant issues. For the initial 0.1 release, fast-forward `main` to the same tested commit and verify both branch heads. For later changes, open a pull request for review. Keep signed distribution and publication separate from branch review.
 
+## 0.3 development references
+
+Use the [CircuitDesigner lessons](CircuitDesigner.md) when changing racing lines, simulation timing or circuit geometry. The [Windows controller test](Controller-test.md) covers physical input.
+
 ## Updating the gallery
 
 ```bash
