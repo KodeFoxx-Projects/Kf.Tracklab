@@ -37,7 +37,7 @@ public partial class Studio
         Label("Your lap records and circuit stay safe.", cx, cy+33, 14, Dim, medium, .5f);
         // The pause button is on the right. A double-click cannot confirm.
         Button(new(cx-219, cy+60, 211, 44), "Force crash", ConfirmCrash, primary:true);
-        Button(new(cx+8, cy+60, 211, 44), "Cancel   Esc", CancelCrash);
+        Button(new(cx+8, cy+60, 211, 44), "Cancel   Esc", CancelCrash,padDefault:true);
         MouseDefaultCursorShape = Hit(pointer)?.Click != null ? CursorShape.PointingHand : CursorShape.Arrow;
     }
 

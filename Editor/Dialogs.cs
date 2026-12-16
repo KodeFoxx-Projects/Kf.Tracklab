@@ -87,7 +87,7 @@ public partial class Studio
             MiniMap(l,new Rect2(card.Position+new Vector2(32,12),new(156,69-trim)));
             Label(c.Name,card.Position.X+17,card.End.Y-45,16,Text,bold);
             Label(Number(l.Length/1000,"0.000")+" km   ·   "+l.Corners+" turns",card.Position.X+17,card.End.Y-20,13,Dim);
-            Register(card,()=>Switch(c.Copy()),"Open example  ·  "+c.Name);
+            Register(card,()=>Switch(c.Copy()),"Open example  ·  "+c.Name,i==0?PadFocus.Initial:PadFocus.Item);
             Button(new(card.End.X-64,card.End.Y-38,54,30),"Copy",()=>CopyTrack(c),hint:"Copy track  ·  "+c.Name);
         }
         y+=126-2*trim;
@@ -113,7 +113,7 @@ public partial class Studio
                 if (copy) CopyTrack(c);
                 else Switch(c);
             }
-            Register(line,()=>LoadEntry(false));
+            Register(line,()=>LoadEntry(false),pad:PadFocus.Item);
             Button(new(r-152,line.Position.Y+7,104,34),"Copy track",()=>LoadEntry(true),hint:"Copy the saved version of "+entry);
         }
         if (saved.Length==0)

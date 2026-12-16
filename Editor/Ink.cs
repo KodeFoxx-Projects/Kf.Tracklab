@@ -106,8 +106,10 @@ public partial class Studio
     void Center(string s,Rect2 r,int px,Color color, Font? font=null)
         => Label(s,r.GetCenter().X,r.GetCenter().Y,px,color,font,.5f);
     bool Hot(Rect2 box) => drag==Drag.None && box.HasPoint(pointer) && (dialog==Dialog.None || drawingDialog);
-    void Register(Rect2 area, Action? click=null,string hint="") => targets.Add(new Target(area,click,hint));
-    void Button(Rect2 area,string title,Action? click, string icon="", bool primary=false, string hint="", bool bare=false)
+    void Register(Rect2 area, Action? click=null,string hint="",PadFocus pad=PadFocus.None)
+        => targets.Add(new Target(area,click,hint,click==null?PadFocus.None:pad));
+    void Button(Rect2 area,string title,Action? click, string icon="", bool primary=false, string hint="", bool bare=false,
+        bool padDefault=false)
     {
         bool hot=click!=null && Hot(area);
         var fg=click==null?Dim:primary?OnAccent:Text;
@@ -119,13 +121,13 @@ public partial class Studio
             Label(title,x+17,area.GetCenter().Y,14,fg,bold);
         }
         else Center(title,area,14,fg,bold);
-        Register(area,click,hint);
+        Register(area,click,hint,padDefault?PadFocus.Initial:PadFocus.Item);
     }
     void IconButton(Rect2 a,string icon,Action? action,string tip, bool active=false, bool filled=false)
     {
         if (active || (Hot(a) && action!=null)) Box(a,active ? filled?Accent:Active : Hover,7);
         Icon(icon,a.GetCenter(),action==null?new("535963"):active?(filled?OnAccent:High):Text,20);
-        Register(a,action,tip);
+        Register(a,action,tip,PadFocus.Item);
     }
 
     void Icon(string name,Vector2 p,Color c,float size=20)

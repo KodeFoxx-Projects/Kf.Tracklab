@@ -11,10 +11,11 @@ public partial class Studio
     static string Number(float v,string format = "0.#") => v.ToString(format,CultureInfo.InvariantCulture);
     public override void _Draw()
     {
-        if(!measureLogDraw) { DrawInterface(); return; }
+        if(!measureLogDraw) { DrawInterface(); DrawPadFocus(); return; }
         var start=Time.GetTicksUsec();
         long bytes=GC.GetAllocatedBytesForCurrentThread();
         DrawInterface();
+        DrawPadFocus();
         logDrawBytes=GC.GetAllocatedBytesForCurrentThread()-bytes;
         logDrawUs=(long)(Time.GetTicksUsec()-start);
     }
@@ -321,7 +322,7 @@ public partial class Studio
         Label(title,x,y,strong?17:15,Text,strong?bold:medium);
         Box(new Rect2(x+width-40,y-11,40,22),on?(Hot(hit)?Accent.Lerp(OnAccent,.15f):Accent):Hover,11);
         Dot(new(x+width-(on?11:29),y),8,on?OnAccent:Text);
-        Register(hit,click);
+        Register(hit,click,pad:PadFocus.Item);
     }
     void Slider(float x,float y,float width,string title,float value,float min,float max,Drag kind,float? actual=null)
     {
@@ -374,7 +375,7 @@ public partial class Studio
             var b=new Rect2(area.Position+new Vector2(3+i*w,3),new(w,area.Size.Y-6));
             if (i==current || Hot(b)) Box(b,i==current?Divider:Hover,5);
             Center(choices[i],b,13,current==i?High:Dim,bold);
-            Register(b,()=>{ if(n!=current) change(n); });
+            Register(b,()=>{ if(n!=current) change(n); },pad:PadFocus.Item);
         }
     }
 }

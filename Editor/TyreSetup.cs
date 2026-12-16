@@ -64,7 +64,7 @@ public partial class Studio
             };
             bool active=SelectedCompound==tyre;
             var slot=new Rect2(x,y+190+row++*50,640,45);
-            Register(slot,()=>ChooseRubber(tyre));
+            Register(slot,()=>ChooseRubber(tyre),pad:PadFocus.Item);
             Box(slot,active?Hover:Hot(slot)?Divider:Ink,8);
             float cy=slot.GetCenter().Y;
             if(active) Box(new(x,cy-13,4,26),High,2);

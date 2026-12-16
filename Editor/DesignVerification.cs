@@ -172,6 +172,71 @@ public partial class Studio
         VerifyPadInput();
     }
 
+    async Task VerifyPadMenus(Func<Task> frame,Func<string,Task> capture)
+    {
+        static void Check(bool ok,string reason)
+        {
+            if (!ok) throw new InvalidOperationException("Pad menu · "+reason);
+        }
+        bool Send(JoyButton button,int device=3)
+        {
+            using var e=new InputEventJoypadButton {Device=device,Pressed=true,ButtonIndex=button};
+            return HandlePad(e);
+        }
+        void Stick(float value)
+        {
+            using var e=new InputEventJoypadMotion {Device=3,Axis=JoyAxis.LeftY,AxisValue=value};
+            HandlePad(e);
+        }
+        selectedPad=3;
+        Welcome(true);
+        Check(!Send(JoyButton.A,2) && opening<Sting,"second pad skipped intro");
+        Send(JoyButton.A);
+        for(int i=0;i<30 && opening<Sting;i++) await frame();
+        await frame();
+        Check(home && opening==Sting && padArea!=default,"skip to start screen");
+        var hotlap=padArea;
+        Stick(.2f); Check(padArea==hotlap,"stick drift moved focus");
+        Stick(-.8f); var designer=padArea;
+        Stick(-1); Check(designer!=hotlap && padArea==designer,"held stick moved more than once");
+        Stick(0);
+        Send(JoyButton.DpadDown);
+        Check(padArea==hotlap,"D-pad return to Hotlap");
+        Send(JoyButton.Start); await frame();
+        Check(dialog==Dialog.Graphics,"open settings");
+        Send(JoyButton.B); await frame();
+        Check(dialog==Dialog.None && padArea==hotlap,"back from settings");
+        await capture("Pad-Home");
+        Send(JoyButton.A); Send(JoyButton.A);
+        Check(dialog==Dialog.Setup && view!=View.Race,"stale button after screen change");
+        await frame();
+        var initial=carClass;
+        Send(JoyButton.RightShoulder); Check(carClass!=initial,"next class");
+        Send(JoyButton.LeftShoulder); Send(JoyButton.Y);
+        Check(carClass==initial && !autopilot,"previous class and manual choice");
+        Send(JoyButton.Y);
+        await capture("Pad-Garage");
+        Send(JoyButton.A); await frame();
+        Check(view==View.Race && race.AutoDrive && !racePaused,"start AI hotlap");
+        Send(JoyButton.Start); await frame();
+        Check(racePaused,"pause on track");
+        await capture("Pad-Pause");
+        Send(JoyButton.A); Check(!racePaused,"resume");
+        Send(JoyButton.Start); await frame();
+        Send(JoyButton.DpadRight); Send(JoyButton.A); await frame();
+        Check(pitPanel && racePaused,"pit wall from pause");
+        Send(JoyButton.B); await frame();
+        Check(!pitPanel && racePaused,"return from pit wall stays paused");
+        GoHome(); await frame();
+        Send(JoyButton.B); await frame();
+        Check(!confirmExit && racePaused,"cancel return prompt");
+        GoHome(); await frame();
+        Send(JoyButton.DpadRight); Send(JoyButton.A); await frame();
+        Check(home && !confirmExit && view!=View.Race,"confirm return to start");
+        EnterStudio();
+        GD.Print("Simulated gamepad menus passed · intro, settings, garage, hotlap, pause and return");
+    }
+
     void VerifyPadInput()
     {
         void Check(bool success,string reason)

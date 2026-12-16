@@ -268,6 +268,19 @@ On the **start screen**, **Enter** opens Design. **T** opens the Grand Prix, Pap
 <details>
 <summary><strong>Set up a controller</strong></summary>
 
+### Windows controller preview from source
+
+The local 0.2 gamepad build adds menu navigation to the controls in the published ZIP. Connect an Xbox-compatible pad before launch or while playing. Press **A** to skip the film, **A** on Hotlap and **A** again to start. Release the stick and triggers before taking over from the AI.
+
+| Screen | Default Xbox controls |
+| --- | --- |
+| Start and menus | D-pad or left stick moves the outline. A selects, B goes back. Menu opens settings on the start screen. |
+| Controller setup | Use the D-pad while testing the stick. A activates a setting. After selecting a binding, press the new button. |
+| Designer | Menu opens Hotlap. B returns to the start screen. Use the mouse and keyboard to edit the circuit. |
+| Garage | LB/RB change class. Right stick rotates the car. Y toggles AI. Select **Start hotlap** with A. |
+| On track | Left stick steers, RT accelerates and LT brakes. Y changes camera, X calls for a stop, View switches drivers and Menu pauses or resumes. |
+| Recovery | A skips the tow or starts another session once back in the garage. |
+
 Open **F10 → Race & captions → Controller setup**. Select the pad, adjust **Stick dead zone** until steering rests at zero and follow the two trigger calibration steps. Check that the left trigger reaches full brake and the right reaches full throttle. Select a button binding to change it. Shared assignments swap.
 
 Let the controls settle at neutral before steering or squeezing a trigger to take over. A deliberate input returns the game to 1×. **Tab** hands control back to the AI. Disconnecting the selected pad pauses manual driving.

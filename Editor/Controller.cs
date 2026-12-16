@@ -54,6 +54,7 @@ public partial class Studio
             // Do not hand a running car to the remaining controller. A new
             // selection or reconnection must first produce a neutral sample.
             selectedPad=-1;
+            usingPad=stickLatched=false;
             bindAction=-1;
             padArmed=calibrating=false;
             if (view==View.Race && (!race.AutoDrive || practice is { Manual:true, Finished:false }) && !inRecovery)
@@ -78,7 +79,10 @@ public partial class Studio
     {
         var pads=Input.GetConnectedJoypads();
         int slot=selectedPad<0?-1:pads.IndexOf(selectedPad);
-        padSlot=(slot+delta+pads.Count+2)%(pads.Count+1)-1;
+        // Keep the keyboard-only option available to the mouse. Navigating
+        // here with the pad must not disable the only way back.
+        padSlot=usingPad && pads.Count>0 ? (slot+delta+pads.Count)%pads.Count :
+            (slot+delta+pads.Count+2)%(pads.Count+1)-1;
         selectedPad=padSlot<0?-1:pads[padSlot];
         bindAction=-1;
         calibrating=padArmed=false;
@@ -154,23 +158,59 @@ public partial class Studio
 
     bool HandlePad(InputEvent e)
     {
-        if (selectedPad<0 || e.Device!=selectedPad || confirmExit || benchmarking) return false;
-        if (controllerOpen && e is InputEventJoypadMotion) { QueueRedraw(); return true; }
+        if (selectedPad<0 || e.Device!=selectedPad || recordRace || tvTest) return false;
+        if (e is InputEventJoypadMotion motion) return PadMotion(motion);
         if (e is not InputEventJoypadButton { Pressed:true } button) return false;
-        if (controllerOpen)
+        usingPad=true;
+        QueueRedraw();
+        var code=button.ButtonIndex;
+        if (confirmExit) return PadMenuButton(code);
+        if (benchmarking)
         {
-            if (bindAction>=0)
-            {
-                AssignButton(bindAction,button.ButtonIndex);
-                bindAction=-1;
-                SaveController();
-                QueueRedraw();
-            }
+            if (code==JoyButton.B) CancelBenchmark();
             return true;
         }
-        if (view!=View.Race || dialog!=Dialog.None || mixOpen || confirmCrash || recordRace || tvTest)
-            return false;
-        int action=Array.IndexOf(padButtons,button.ButtonIndex);
+        if (controllerOpen && bindAction>=0)
+        {
+            AssignButton(bindAction,code);
+            bindAction=-1;
+            SaveController();
+            return true;
+        }
+        if (drag!=Drag.None) return false;
+        if (mixOpen)
+        {
+            var keyCode=code switch {
+                JoyButton.DpadUp=>Key.Up, JoyButton.DpadDown=>Key.Down,
+                JoyButton.DpadLeft=>Key.Left, JoyButton.DpadRight=>Key.Right,
+                JoyButton.A=>Key.Enter, JoyButton.B=>Key.Escape, _=>Key.None
+            };
+            using var mixKey=new InputEventKey{Keycode=keyCode,Pressed=true};
+            return MixKey(mixKey);
+        }
+        if (deskOpen && code==JoyButton.B && (view!=View.Race || padButtons[2]!=code))
+        { Desk(deskTab); return true; }
+        if (home && opening<Sting && dialog==Dialog.None && !deskOpen)
+        {
+            if (code is JoyButton.A or JoyButton.B or JoyButton.Start) Skip();
+            return true;
+        }
+        if (home && dialog==Dialog.None && !deskOpen && code==JoyButton.Start)
+        { GraphicsOptions(); return true; }
+        int action=Array.IndexOf(padButtons,code);
+        bool mappedPause=view==View.Race && dialog==Dialog.None && !confirmCrash && action==2;
+        if (PadMenuOpen && !mappedPause)
+            return PadMenuButton(code);
+        if (view!=View.Race)
+        {
+            if (home || deskOpen || dialog!=Dialog.None) return false;
+            if (code==JoyButton.Start) PrepareRace();
+            else if (code==JoyButton.B) GoHome();
+            else return false;
+            return true;
+        }
+        if (!deskOpen && inRecovery && !racePaused && code==JoyButton.A)
+        { RecoveryInput(Key.Enter); return true; }
         if (action<0 || (racePaused || deskOpen) && PadKeys[action]!=Key.Escape) return false;
         if (deskOpen)
         {

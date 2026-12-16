@@ -52,10 +52,13 @@ public partial class Studio
             FloatBox(b,16); Box(b,Panel,16);
             MenuNavigation();
             Center("Hotlap paused",new Rect2(b.Position,new(494,71)),23,Text,bold);
-            Label("Arrows or WASD to drive     ·     Down or Space to brake",cx,b.Position.Y+80,14,Dim,medium,.5f);
-            Label("Tab   Driver       C   Camera       V   Filter       H   HUD",cx,b.Position.Y+106,14,Dim,medium,.5f);
-            Label("P   Box this lap       F   Speed       B   Line       M   Sound",cx,b.Position.Y+132,14,Dim,medium,.5f);
-            Button(new Rect2(cx-210,b.Position.Y+166,204,50),"Resume",()=>PauseRace(false),"play",true);
+            Label(usingPad?"Left stick   Steer       LT   Brake       RT   Accelerate":
+                "Arrows or WASD to drive     ·     Down or Space to brake",cx,b.Position.Y+80,14,Dim,medium,.5f);
+            Label(usingPad?$"{padButtons[3]}   Driver       {padButtons[0]}   Camera       {padButtons[1]}   Pit request":
+                "Tab   Driver       C   Camera       V   Filter       H   HUD",cx,b.Position.Y+106,14,Dim,medium,.5f);
+            Label(usingPad?"D-pad   Move       A   Select       B   Back":
+                "P   Box this lap       F   Speed       B   Line       M   Sound",cx,b.Position.Y+132,14,Dim,medium,.5f);
+            Button(new Rect2(cx-210,b.Position.Y+166,204,50),"Resume",()=>PauseRace(false),"play",true,padDefault:true);
             Button(new Rect2(cx+6,b.Position.Y+166,204,50),"Pit wall    E",practice==null?TogglePitPanel:null);
             Button(new Rect2(cx-210,b.Position.Y+230,204,48),"Return to pit box",practice==null?()=>{RecoverCar();PauseRace(false);}:null);
             var crashButton=new Rect2(cx+6,b.Position.Y+230,204,48);

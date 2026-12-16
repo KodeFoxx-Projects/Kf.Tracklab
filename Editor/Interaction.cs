@@ -6,7 +6,8 @@ using V = System.Numerics.Vector2;
 namespace TrackLab;
 public partial class Studio
 {
-    readonly record struct Target(Rect2 Area, Action? Click, string Hint);
+    enum PadFocus { None, Item, Initial }
+    readonly record struct Target(Rect2 Area, Action? Click, string Hint, PadFocus Pad);
     readonly List<Target> targets = new();
     Target? Hit(Vector2 p)
     {
@@ -266,7 +267,14 @@ public partial class Studio
             if(e is InputEventKey {Keycode:Key.Escape,Pressed:true}) StopTVPass(true);
             return;
         }
-        if (!closing && !isolated && e is (InputEventJoypadButton or InputEventJoypadMotion) && HandlePad(e))
+        if (usingPad && (e is InputEventKey { Pressed:true } or InputEventMouseButton { Pressed:true } ||
+            e is InputEventMouseMotion motion && motion.Relative.LengthSquared()>4))
+        {
+            usingPad=false;
+            padArea=default;
+            QueueRedraw();
+        }
+        if (!closing && focused && !isolated && e is (InputEventJoypadButton or InputEventJoypadMotion) && HandlePad(e))
         {
             GetViewport().SetInputAsHandled(); return;
         }

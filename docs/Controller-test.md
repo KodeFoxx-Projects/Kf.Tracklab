@@ -2,6 +2,14 @@
 
 Run the packaged game on Windows with two controllers connected. Test both as the selected pad. Copy the build ID from the start screen. Use **Fn** if needed.
 
+## Menu and driving checks from the 0.2 gamepad preview
+
+1. Press **A** to skip the film. Move between Hotlap and the library using the D-pad and left stick. A held stick should move focus once. Open settings with **Menu** and return with **B**.
+2. Select **Hotlap** with **A**. Switch class with **LB/RB**, rotate the car with the right stick, and toggle AI twice with **Y**. Start with **A** and let the controls settle before driving.
+3. Press **Menu** to pause. Select **Pit wall**, press **B** to return to pause and **A** to resume. Check that mouse movement hides the focus outline and the next D-pad press restores it.
+
+For a repeatable simulated check, run `.\tools\preview.ps1 --headless '--' --smoke --gamepad-probe` in PowerShell. A successful run prints `Gamepad probe passed`. Record physical results separately below.
+
 | OS and version | Selected pad model and connection | Name shown in game | Build ID | Step results |
 | --- | --- | --- | --- | --- |
 | Windows · pad A | | | | |

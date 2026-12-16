@@ -148,7 +148,7 @@ public partial class Studio
                 sx+=7;
             }
             Label(Patterns[i],tab.Position.X+41,tab.GetCenter().Y,13,i==Pattern?Text:Dim,bold);
-            Register(tab,()=>{garage.SelectPattern(ClassId,n);Repaint();});
+            Register(tab,()=>{garage.SelectPattern(ClassId,n);Repaint();},pad:PadFocus.Item);
         }
         for(int i=0;i<3;i++)
         {
@@ -158,7 +158,7 @@ public partial class Studio
             Dot(area.Position+new Vector2(18,19),11,Divider);
             Dot(area.Position+new Vector2(18,19),9,PaintAt(i));
             Label(Channels[i],area.Position.X+37,area.GetCenter().Y,13,channel==i?Text:Dim,bold);
-            Register(area,()=>{channel=n;SyncPaint();}, "Choose which paint to change");
+            Register(area,()=>{channel=n;SyncPaint();}, "Choose which paint to change",PadFocus.Item);
         }
         float step=(w-77)/Swatches.Length;
         for(int i=0;i<Swatches.Length;i++)
@@ -169,7 +169,7 @@ public partial class Studio
             bool active=code==garage.Colour(ClassId,channel);
             if (active || Hot(swatch)) DrawCircle(p,11,active?Text:Dim,false,1.5f,true);
             Dot(p,9,new Color(code));
-            Register(swatch,()=>{garage.Paint(ClassId,channel,code); Repaint();},"#"+code.ToUpperInvariant());
+            Register(swatch,()=>{garage.Paint(ClassId,channel,code); Repaint();},"#"+code.ToUpperInvariant(),PadFocus.Item);
         }
         Button(new(x+w-67,y+190,67,34),"Mix",()=>{mixing=!mixing;SyncPaint();},"palette",mixing,"Mix a custom colour");
     }
@@ -202,7 +202,7 @@ public partial class Studio
         Label(CurrentModel.ToUpperInvariant(),x+19,y+186,32,Text,display);
         Label(Bodies[ClassId][Variant],stage.End.X-16,y+188,14,Dim,medium,1);
         Register(stage,()=>drag=Drag.Turntable);
-        Label("Drag to rotate",x+17,y+439,13,Dim);
+        Label(usingPad?"Right stick   Rotate":"Drag to rotate",x+17,y+439,13,Dim);
         Button(new(stage.End.X-173,y+421,120,33),inspectDriver?"Show car":"See driver",()=>{
             inspectDriver=!inspectDriver;
             showroomYaw=inspectDriver?.34f:.85f;
@@ -244,9 +244,10 @@ public partial class Studio
             Label($"Reduced grip   /   Consider {SuggestedCompound} tyres for {Conditions[conditions].ToLowerInvariant()}.",x,y+619,15,Warning,bold);
         else if(canLaunch) Label($"{fuel*100:F0}% fuel   /   Out lap + warm-up   /   Timed lap next   ·   E for pit wall",x,y+619,15,Text,bold);
         else Label("Pit too steep. Flatten the straight or choose another vehicle.",x,y+619,15,Warning,bold);
-        Label("Arrows drive  ·  ↓ or Space brake  ·  Tab AI  ·  C camera  ·  V filter  ·  H HUD",x,y+652,14,Dim);
+        Label(usingPad?"LB / RB   Class    ·    Y   AI driver    ·    A   Select    ·    B   Back":
+            "Arrows drive  ·  ↓ or Space brake  ·  Tab AI  ·  C camera  ·  V filter  ·  H HUD",x,y+652,14,Dim);
         Button(new(r-430,y+614,107,44),"Start screen",GoHome);
         Button(new(r-316,y+614,96,44),"Exit game",RequestExit);
-        Button(new Rect2(r-211,y+610,211,52),"Start hotlap",canLaunch?StartSession:null,"play",canLaunch);
+        Button(new Rect2(r-211,y+610,211,52),"Start hotlap",canLaunch?StartSession:null,"play",canLaunch,padDefault:true);
     }
 }

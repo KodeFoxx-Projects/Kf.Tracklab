@@ -137,8 +137,8 @@ public partial class Studio
         Label("CURRENT CIRCUIT",x+2,y-96,13,Dim,bold);
         Label(track.Name,x,y-54,29,Text,bold,0,353);
         Label(Number(layout.Length/1000,"0.000")+" km   /   "+layout.Corners+" turns",x+1,y-12,16,Dim);
-        Button(new(x,y+47,336,56),"Open designer",EnterStudio,"draw",true);
-        Button(new(x,y+117,336,52),"Hotlap",()=>{EnterStudio(); PrepareRace();},"flag");
+        Button(new(x,y+47,336,56),"Open designer",EnterStudio,"draw",!usingPad);
+        Button(new(x,y+117,336,52),"Hotlap",()=>{EnterStudio(); PrepareRace();},"flag",usingPad,padDefault:true);
         Button(new(x,y+183,336,52),"Circuit library",()=>Open(Dialog.Library),"open");
         Button(new(x-9,Size.Y-85,106,42),"Theme",()=>Open(Dialog.Themes),"palette",bare:true);
         IconButton(new(x+95,Size.Y-84,40,40),muted?"mute":"sound",()=>{muted=!muted;SavePreferences();},"Sound");
@@ -158,6 +158,12 @@ public partial class Studio
         Button(screenButton,IsFullScreen?"Exit full screen":"Full screen",ToggleFullScreen,DisplayIcon,hint:DisplayHint);
         Button(exitButton,"Exit game",RequestExit,"power");
         Label(BuildInfo.Version+"    /    "+BuildInfo.Id,x,Size.Y-23,12,Dim);
+        if(selectedPad>=0 && dialog==Dialog.None && opening>=Sting && !mixOpen && !deskOpen)
+        {
+            var hint=new Rect2(Size.X-423,Size.Y-65,399,40);
+            Glass(hint.Position.X,hint.Position.Y,hint.Size.X,hint.Size.Y);
+            Center(usingPad?"D-pad   Move     A   Select     Menu   Settings":"A   Hotlap      Menu   Settings",hint,15,White,bold);
+        }
         DrawSetTransform(Vector2.Zero);
     }
 }
