@@ -109,13 +109,18 @@ public partial class Studio
             car.BreakParts(0,42);
             car.Crush(side,42,side>0?1:0);
             car.DamageWheel(side>0?1:0,true,36,World(filmOut,0));
-            details.UpdateEquipment(0,0,false,"double yellow");
         }
         PlaceCar(car,p,heading);
         car.Animate(delta*(t<0?36:14*(1-skid)),.21f*(1-skid),true);
         car.BrakeHeat(delta,t<0?1:0,t<0?36:0);
         car.PoseDriver(.34f,skid*2,-2.3f*(1-skid),delta);
-        if(filmStruck) car.TickDebris(Math.Min(after,delta)*.57f);
+        if(filmStruck)
+        {
+            // Debris and the trackside response share the slow-motion clock.
+            float step=Math.Min(after,delta)*.57f;
+            car.TickDebris(step);
+            details.UpdateEquipment(step,0,false,"double yellow");
+        }
 
         // Stay inside the run-off and follow the crumpled car in slow motion.
         var aim=car.Position+Vector3.Up*.75f;

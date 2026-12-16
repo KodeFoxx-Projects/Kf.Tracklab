@@ -196,8 +196,8 @@ public partial class Studio
         float low=float.MaxValue,high=0,passTime=0,nearest=float.MaxValue,hitTime=0;
         int frames=0,parts=0;
         MeshInstance3D? panel=null;
-        Vector3 launch=default;
-        bool moved=false;
+        Vector3 launch=default,firstGrip=default;
+        bool moved=false,waved=false;
         for(int i=0;i<OpeningShots.Length;i++)
         {
             var cue=OpeningShots[i];
@@ -261,7 +261,10 @@ public partial class Studio
                     hitTime=opening;
                     panel=wreck.GetNode<MeshInstance3D>("Front");
                     launch=panel.GlobalPosition;
+                    firstGrip=details.FirstWrist;
                 }
+                Check(details.PostCount>0 && details.WavingCount==details.PostCount*2,"missing double yellow");
+                waved|=firstGrip.DistanceTo(details.FirstWrist)>.055f;
                 Check(panel.TopLevel && panel.IsVisibleInTree() && panel.GlobalTransform.IsFinite(),
                     "detached panel pose");
                 moved|=launch.DistanceSquaredTo(panel.GlobalPosition)>.04f;
@@ -275,6 +278,7 @@ public partial class Studio
         Check(rotorPeak>.52f,$"missing brake heat ({rotorPeak:P0})");
         Check(Math.Abs(passTime-12.22f)<.09f && nearest<10,"trackside pass cue");
         Check(Math.Abs(hitTime-13.42f)<.06f && moved && panel!=null && !panel.Visible,"impact and debris cleanup");
+        Check(waved && details.WavingCount==0,"double yellow must wave on impact and clear for the title");
         Check(ReferenceEquals(saved,track) && points.SequenceEqual(track.Points) && race?.Damage==playerDamage &&
             displayCar is { DetachedPartCount:0, DetachedWheelCount:0, CrushAmount:0 } && !music.Playing,
             "film changed the session, display car or mute state");

@@ -141,6 +141,9 @@ public partial class Studio
             displayCar.GlobalPosition=camera.ToGlobal(new Vector3(0,0,-12));
             displayCar.Show();
             WarmCarrier(displayCar.Transform);
+            // Include the flag material in the covered draw before its first
+            // on-camera appearance at the impact.
+            details.UpdateEquipment(.36f,0,false,"double yellow");
             for(int i=0;i<cast.Count;i++)
             {
                 float x=(i%columns-(columns-1)*.5f)*4;
@@ -173,6 +176,7 @@ public partial class Studio
             lastWarmupDraw=drawn;
             if (--warmupFrames==2)
             {
+                details.UpdateEquipment(.36f,0,false,"");
                 EndScaleWarmup();
                 WarmLiveryFrame();
             }
