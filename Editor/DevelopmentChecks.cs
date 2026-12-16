@@ -62,6 +62,7 @@ public partial class Studio
         multiplier=8;
         for(int i=0;i<1200&&race.Phase!="SERVICE";i++) TickSession(.1);
         Check(race.Phase=="SERVICE"&&race.BestLap>0&&remainingLaps==0,"automatic box after two laps");
+        VerifyComparisonOverlay(Check);
         Check(times.ByOwner![1][0]>0 && times.ByOwner[2][0]==0,"AI record isolated");
         for(int i=0;i<20&&race.Phase=="SERVICE";i++) TickSession(.1);
         Check(race.Wear<.01f && race.Fuel>.5f,"tyres and fuel restored");
@@ -80,6 +81,10 @@ public partial class Studio
             detail.Briefings.Length>0,"recorded trace, timed laps and engineering notes");
         lapIndex=detail!.Laps.First(l=>l.Valid).Number;
         await Shot("History");
+        VerifyHistoryLines(Check);
+        compareLines=true;
+        await Shot("Comparison");
+        compareLines=false;
         int count=runHistory.Length;
         ToggleRecording();
         CancelDialog();
@@ -149,7 +154,7 @@ public partial class Studio
         EndSession();
         ToggleRecording();
         StartSession();
-        Check(coach==null && race.DemonstrationCount==0,"recording off excludes demonstrations");
+        Check(coach==null && comparison==null && race.DemonstrationCount==0,"recording off excludes demonstrations and paint");
         EndSession();
         ToggleRecording();
         GD.Print("Simulated human takeover, SQLite save, reload and recording opt-out passed");
@@ -171,7 +176,9 @@ public partial class Studio
         }
         GraphicsOptions();
         ControllerOptions();
-        selectedPad=chosen; padSlot=1;
+        // The real pad may be connected during a rendered test. Use a
+        // distinct model identity so reload cannot match the physical pad.
+        SelectPad(1,new(chosen,"probe-selected",true));
         stickDead=.25f; triggerRest=new(.125f,.25f); triggerFull=new(.875f,1);
         bindAction=2; // Pause swaps with Camera.
         check(!Send(JoyButton.Y,other) && !Send(JoyButton.Y,pressed:false) && bindAction==2,
@@ -185,14 +192,16 @@ public partial class Studio
         // Re-run the production loader with fresh defaults and a single listener.
         DefaultButtons.CopyTo(padButtons,0);
         selectedPad=padSlot=-1;
+        padGuid="";
         stickDead=.14f; triggerRest=Vector2.Zero; triggerFull=Vector2.One;
         Input.JoyConnectionChanged-=PadConnection;
         InitController();
-        check(padSlot==1 && stickDead==.25f && PadValues(.22f,new(.125f,.25f))==Vector3.Zero &&
+        ConnectPad([new(other,"probe-other",true),new(chosen,"probe-selected",true)]);
+        check(selectedPad==chosen && padGuid=="probe-selected" && padSlot==1 &&
+            stickDead==.25f && PadValues(.22f,new(.125f,.25f))==Vector3.Zero &&
             PadValues(1,new(.875f,1))==Vector3.One,"saved pad slot, dead zone and trigger endpoints");
         check(padButtons.SequenceEqual(new[]{JoyButton.Start,JoyButton.Back,JoyButton.Y,JoyButton.X}),
             "four remapped buttons after reloading");
-        selectedPad=chosen;
         check(racePaused && Send(JoyButton.Y) && !racePaused,"remapped resume");
         FastForward(); FastForward(); FastForward();
         for(int i=0;i<100 && race.SectorStatus==SplitStatus.Empty;i++) TickSession(.1);

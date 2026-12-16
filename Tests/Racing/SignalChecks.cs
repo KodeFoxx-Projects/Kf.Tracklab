@@ -226,7 +226,8 @@ static class SignalChecks
                 $"speed {car.ImpactSpeed:F1}, side {car.ImpactSide:F2}, wheel {car.ImpactWheel}, secondary {car.Wheel(3)})");
             return car;
         }
-        var tear = Incident(465);
+        // The higher aero load moves the edge of the shallow impact window.
+        var tear = Incident(455);
         float tearSpeed = tear.ImpactSpeed;
         Check(tear.Wheel(1) == WheelDamage.Torn && tear.HasTornTyre && !tear.HasLostWheel &&
             !tear.NeedsRecovery && tear.PitRequested, "tyre stripped from rim");

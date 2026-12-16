@@ -14,9 +14,9 @@ internal readonly record struct Vehicle(float Mass, float FuelMass, float Wheelb
 {
     public static Vehicle For(CarClass car) => car switch
     {
-        CarClass.Formula => new(798, 100, 3.45f, 1, 745000, 13500, 96, 17.8f, 36, 8, 1.15f, 1),
+        CarClass.Formula => new(798, 100, 3.45f, 1, 745000, 13500, 96, 17.8f, 42, 8, 1.15f, 1),
         CarClass.Truck => new(5300, 200, 3.7f, 1.2f, 810000, 24000, 46, 9.1f, 0, 10, .775f, 1.16f),
-        _ => new(1320, 85, 2.8f, .98f, 455000, 11100, 80, 14.8f, 6, 6, 1, 1.08f)
+        _ => new(1320, 85, 2.8f, .98f, 455000, 11100, 80, 14.8f, 10, 6, 1, 1.08f)
     };
 
     internal const float Gravity = 9.80665f;
@@ -74,8 +74,22 @@ internal readonly record struct Vehicle(float Mass, float FuelMass, float Wheelb
 
     // Speed-sensitive steering lets a keyboard request full lock in a hairpin
     // without giving a single tap on a straight the same steering angle.
+    const float SteeringReserve = 1.32f;
     public float MaxCurvature(float speed) =>
-        Math.Min(.70f / Wheelbase, 1.32f * GripAt(speed) / Math.Max(1f, speed * speed));
+        Math.Min(.70f / Wheelbase, SteeringReserve * GripAt(speed) / Math.Max(1f, speed * speed));
+
+    // Keep fine inputs and parking lock. At speed the extra steering travel
+    // for recovery would demand 132% grip even with both pedals released.
+    // Compress the outer stick range smoothly towards the loaded tyre limit.
+    internal float PadSteering(float stick,float speed,float tyreFactor)
+    {
+        float curve=.34f*Math.Clamp((speed-8)/42,0,1);
+        float input=stick*(1-curve+curve*stick*stick);
+        if (Downforce==0 || speed<=11) return input;
+        float blend=Math.Clamp((speed-11)/10,0,1);
+        float limit=1.01f*Math.Clamp(tyreFactor,.86f,1.04f)/SteeringReserve;
+        return input/(1+blend*(1/limit-1)*input*input);
+    }
 
     public static (float grip, float drag) ContactPatch(Surface surface) => surface switch
     {

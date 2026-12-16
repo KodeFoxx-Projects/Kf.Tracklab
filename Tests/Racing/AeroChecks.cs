@@ -2,9 +2,98 @@ using TrackLab;
 
 static class AeroChecks
 {
+    // Keep the initial 0.3 baseline independent of changes to the vehicle model.
+    static void CheckGrip()
+    {
+        var track = new Circuit
+        {
+            Closed = true, Width = 16,
+            Points = [new(0, 0, 40), new(700, 0, 40), new(700, 300, 40), new(0, 300, 40)]
+        };
+        var layout = Geometry.Build(track);
+        var line = new RaceLine(track, layout);
+        var centre = layout.Road.Select(p => p.Position).ToArray();
+        foreach (var type in Enum.GetValues<CarClass>())
+        {
+            var car = Vehicle.For(type);
+            var (baseGrip, oldAero, top) = type switch
+            {
+                CarClass.Formula => (17.8f, 36f, 96f),
+                CarClass.GT => (14.8f, 6f, 80f),
+                _ => (9.1f, 0f, 46f)
+            };
+            float Old(float v) => baseGrip + oldAero * (v / top) * (v / top);
+            float fast = .85f * top;
+            if (car.GripAt(0) != baseGrip || Math.Abs(car.GripAt(10) - Old(10)) > .02f * Old(10))
+                throw new Exception($"{type} mechanical grip or low-speed behaviour changed");
+            if (type == CarClass.Truck)
+            {
+                if (car.GripAt(fast) != baseGrip || car.GripAt(top) != baseGrip)
+                    throw new Exception("Truck gained aerodynamic grip");
+            }
+            else if (!(car.GripAt(fast) > Old(fast) && car.GripAt(top) > Old(top) &&
+                car.GripAt(fast) - Old(fast) > 3.9f * (car.GripAt(fast / 2) - Old(fast / 2))))
+                throw new Exception($"{type} needs a speed-dependent gain over the original grip model");
+
+            if (car.PadSteering(1,8,.88f)!=1 || car.PadSteering(-1,8,.88f)!=-1)
+                throw new Exception("Lost parking lock");
+            foreach(float factor in new[]{.86f,.95f,1f,1.04f})
+            {
+                float last=0;
+                for(int i=1;i<=100;i++)
+                {
+                    float x=i*.01f;
+                    float value=car.PadSteering(x,fast,factor);
+                    if(value<=last || value!=-car.PadSteering(-x,fast,factor))
+                        throw new Exception("Non-monotone or asymmetric stick response");
+                    last=value;
+                }
+                float demand=fast*fast*car.MaxCurvature(fast)*last/(car.GripAt(fast)*factor);
+                if(type==CarClass.Truck ? last!=1 : demand is <.99f or >1.03f)
+                    throw new Exception($"{type} full stick demand {demand}");
+            }
+
+            // Measure the first full-braking step before tyre temperatures and
+            // entry speeds diverge. Remove passive drag to isolate tyre forces.
+            var race = new HotLap(track, layout, line, type, RunPlan.Push);
+            float BrakeGrip(float speed)
+            {
+                race.RollingStart(new(centre, line.Speeds), 180, speed);
+                race.AutoDrive = false;
+                float mass = car.Mass + car.FuelMass * race.Fuel;
+                float drag = car.Power * speed * speed / (mass * top * top * top) +
+                             Vehicle.ContactPatch(Surface.Asphalt).drag;
+                float rubber = race.TyreGripFactor;
+                race.Step(1f / 120, 0, 0, 1);
+                float measured = ((speed - race.Speed) * 120 - drag) / rubber;
+                if (race.Surface != Surface.Asphalt || !float.IsFinite(measured) ||
+                    Math.Abs(measured / car.GripAt(speed) - 1) > .04f)
+                    throw new Exception($"{type} braking grip at {speed:F1} m/s was {measured:F2} m/s²");
+                return measured;
+            }
+            float slowGrip = BrakeGrip(10), fastGrip = BrakeGrip(fast);
+            Console.WriteLine($"{type} measured braking grip {slowGrip:F2} → {fastGrip:F2} m/s² at 10 → {fast:F1} m/s");
+            if(type==CarClass.Truck) continue;
+            (float slip,float lateral) HoldTurn(bool pad)
+            {
+                race.RollingStart(new(centre, line.Speeds),180,50);
+                race.AutoDrive=false;
+                for(int i=0;i<60;i++)
+                    race.Step(1f/120,pad?car.PadSteering(1,race.Speed,race.TyreGripFactor):1,0,0);
+                return (race.Slip,Math.Abs(race.LateralG));
+            }
+            var raw=HoldTurn(false);
+            var limited=HoldTurn(true);
+            Console.WriteLine($"{type} full stick at 180 km/h · slip {raw.slip:F2} → {limited.slip:F2}, lateral {raw.lateral:F2} → {limited.lateral:F2} g");
+            if(limited.slip>=.55f || limited.slip>=raw.slip-.25f || limited.lateral<raw.lateral*.94f)
+                throw new Exception($"{type} sustained steering lost grip or produced excessive scrub");
+        }
+    }
+
     // Match the second timed lap with the same plan, fuel and empty memory.
     public static void Run()
     {
+        CheckGrip();
         foreach (var track in Examples.All().Where(c => c.Name is "Spa-Francorchamps" or "Circuit Zolder" or "Eifel GP"))
         {
             var layout = Geometry.Build(track);

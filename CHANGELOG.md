@@ -6,6 +6,7 @@
 - The AI tests corner alternatives through the exit, checks a clean dry lap and shows the chosen path in the driving guide. Faster human demonstrations can change the line and pace. Run history stores the decision.
 - Manual drivers hear advice from the pit wall. Returning control to the AI restores two-way radio.
 - Xbox controller setup now remembers the selected model across Bluetooth reconnects. [Mac setup and test guide](docs/mac-gamepad.md).
+- Formula and GT have more high-speed downforce and progressive full-stick cornering. Press **J** to compare orange human and cyan AI paths during a run. Use **Run history → Compare lines** to inspect saved passes.
 
 ## TrackLab 0.2 · 16 December 2026
 

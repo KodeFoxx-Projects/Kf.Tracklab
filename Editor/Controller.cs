@@ -192,9 +192,7 @@ public partial class Studio
         }
         // The F7/F9 panels leave the clock running. Continue the manual
         // driver's steering and pedal inputs even on the first takeover step.
-        // Retain full lock, with finer resolution near centre at racing speed.
-        float curve=.34f*Math.Clamp((race.Speed-8)/42,0,1);
-        if (steer==0) steer=input.X*(1-curve+curve*input.X*input.X);
+        if (steer==0) steer=Vehicle.For(carClass).PadSteering(input.X,race.Speed,race.TyreGripFactor);
         throttle=Math.Max(throttle,input.Z);
         brake=Math.Max(brake,input.Y);
     }

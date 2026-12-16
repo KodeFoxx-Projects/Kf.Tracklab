@@ -66,7 +66,8 @@ public partial class Studio
                 race.StagingCrash?"A crash is already in progress.":"Finish recovery before forcing a crash.";
             Button(crashButton,crashTitle,CanStageCrash?AskCrash:null,hint:hint);
             bool overCrash=Hot(crashButton);
-            Label(overCrash?hint:"1–4   AI pace        F11   Full screen        F8   Mark",cx,b.Position.Y+416,13,overCrash?Text:Dim,medium,.5f);
+            Label(overCrash?hint:comparison!=null?"1–4  AI pace     J  Compare lines     F11  Full screen     F8  Mark":
+                "1–4   AI pace        F11   Full screen        F8   Mark",cx,b.Position.Y+416,13,overCrash?Text:Dim,medium,.5f);
             Button(new Rect2(cx-210,b.Position.Y+292,204,48),"Exit to editor",EndSession);
             Button(new Rect2(cx+6,b.Position.Y+292,204,48),"Exit game",RequestExit,"power");
             IconButton(new(cx-222,b.Position.Y+16,40,40),"settings",GraphicsOptions,"Graphics  ·  F10");
@@ -129,7 +130,8 @@ public partial class Studio
         ControlPlate(new(24,top,116,34),race.AutoDrive?"Take over":"AI drive",SwitchDriver,"Switch driver  ·  Tab");
         if(race.AutoDrive) ControlPlate(new(146,top,96,34),multiplier+"×",FastForward,"Simulation speed  ·  F","next");
         ControlPlate(new(w-232,top,104,34),race.PitRequested?"Pit call":"Box this lap",race.PitRequested?null:Box,"Pit service  ·  P",active:race.PitRequested);
-        ControlPlate(new(w-122,top,98,34),CurrentGuide?"Hide line":"Show line",ToggleGuide,"Racing line  ·  B");
+        ControlPlate(new(w-122,top,98,34),CurrentGuide?"Hide line":"Show line",ToggleGuide,
+            comparison==null?"Racing line  ·  B":"B   Racing line     J   Compare this run");
         if (CanGiveOrder)
         {
             float px=w/2-242;

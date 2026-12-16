@@ -13,7 +13,7 @@ public partial class Studio
     V oldTyres, oldRight;
     bool stamping;
     bool showGuide, raceGuide=true, tvGuide;
-    bool CurrentGuide=>angle==Chase.Director?tvGuide:raceGuide;
+    bool CurrentGuide=>!comparisonMesh.Visible && (angle==Chase.Director?tvGuide:raceGuide);
     RaceLine? guide;
     float[] brakeSpeeds=[];
     static StandardMaterial3D Paint(bool translucent=false) => new()
@@ -26,6 +26,12 @@ public partial class Studio
     void InitRoutes()
     {
         AddChild(route); route.Mesh=trace; route.MaterialOverride=Paint();
+        AddChild(comparisonMesh);
+        comparisonMesh.Multimesh=new MultiMesh
+        {
+            TransformFormat=MultiMesh.TransformFormatEnum.Transform3D, UseColors=true,
+            Mesh=new PlaneMesh { Size=Vector2.One, Material=Paint() }
+        };
         AddChild(rubber);
         rubber.Multimesh=new MultiMesh
         {
@@ -43,7 +49,12 @@ public partial class Studio
     void ToggleGuide()
     {
         if (!track.Closed || layout.Length<10) { Notify("Close the circuit for a racing line"); return; }
-        if(view==View.Race && angle==Chase.Director) tvGuide=!tvGuide;
+        if(view==View.Race && comparisonMesh.Visible)
+        {
+            comparisonMesh.Visible=false;
+            if(angle==Chase.Director) tvGuide=true; else raceGuide=true;
+        }
+        else if(view==View.Race && angle==Chase.Director) tvGuide=!tvGuide;
         else if(view==View.Race) raceGuide=!raceGuide;
         else showGuide=!showGuide;
         if ((view==View.Race?CurrentGuide:showGuide) && guide==null) BuildLine();

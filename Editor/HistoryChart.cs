@@ -5,6 +5,56 @@ using System.Linq;
 
 namespace TrackLab;
 
+// One continuous piece of driving from a single stored run. The two drivers
+// can be on different lap numbers, especially after service. Never connect
+// across a takeover, a reset, a missing sample batch or a timing line.
+internal sealed record HistoryPass(int Lap,Vector2[] Path,string Status,float Distance,float Seconds)
+{
+    public bool Timed=>Seconds>0;
+    public static (HistoryPass[] human,HistoryPass[] ai) Read(RunDetails run)
+    {
+        List<HistoryPass> human=[],ai=[];
+        var data=run.Samples;
+        var results=run.Laps.ToLookup(l=>l.Number);
+        for(int start=0,end;start<data.Length;start=end)
+        {
+            var first=data[start];
+            float distance=0;
+            end=start+1;
+            for(;end<data.Length;end++)
+            {
+                var p=data[end]; var prev=data[end-1];
+                if(p.AI!=first.AI || p.Lap!=first.Lap || p.Tick-prev.Tick!=12) break;
+                float step=new Vector2(p.X-prev.X,p.Y-prev.Y).Length();
+                if(!float.IsFinite(step) || step>15) break;
+                distance+=step;
+            }
+            if(distance<1) continue;
+            var result=results[first.Lap].LastOrDefault();
+            bool mixed=result.Driver=="Assisted" || start>0 && data[start-1].Lap==first.Lap && data[start-1].AI!=first.AI
+                || end<data.Length && data[end].Lap==first.Lap && data[end].AI!=first.AI;
+            bool timed=!mixed && result.Valid && result.Driver==(first.AI?"AI":"Manual") &&
+                !run.Info.Plan.StartsWith("Corner ",StringComparison.Ordinal) &&
+                Math.Abs(result.Seconds-(end-start)*.1f)<.15f;
+            string status=mixed?"Assisted · partial":timed?$"{result.Seconds:F3} s":"Partial / untimed";
+            var path=new Vector2[end-start];
+            for(int i=start;i<end;i++) path[i-start]=new(data[i].X,data[i].Y);
+            (first.AI?ai:human).Add(new(first.Lap,path,status,distance,timed?result.Seconds:0));
+        }
+        return (human.ToArray(),ai.ToArray());
+    }
+
+    public static int Initial(HistoryPass[] choices)
+    {
+        int best=0;
+        for(int i=1;i<choices.Length;i++)
+            if(choices[i].Timed ? !choices[best].Timed || choices[i].Seconds<choices[best].Seconds
+                : !choices[best].Timed && choices[i].Distance>choices[best].Distance)
+                best=i;
+        return best;
+    }
+}
+
 // Coordinates are local to the fixed-size plot and map. Moving the pointer
 // or resizing the window never changes the paths or the selected reference.
 internal sealed class HistoryChart

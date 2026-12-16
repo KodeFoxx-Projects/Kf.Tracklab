@@ -24,6 +24,10 @@ The download buttons above point to 0.2. The following features are in the devel
 
 Demonstrations stay local and match the circuit geometry, car class, water level and tyre compound. Stay on track and keep your exit speed up. A quicker entry alone can give a misleading split. Turning recording off skips both saving and recalling demonstrations. The dry line planner can still test alternative entries and apexes in the background.
 
+**Compare your line with the AI.** Press **J** in Hotlap to paint the latest recorded sections in orange for you and cyan for the AI. Press **J** again to restore the previous guide. For a saved run, open **Run history → Compare lines**. Select each pass with the arrows and move the pointer over the map to magnify the bend. The fastest timed pass is selected first, or the longest section if that driver has no timed lap. Partial lines are available even when a lap cannot set a ghost.
+
+Formula and GT now gain more grip at speed. The outer part of the controller stick approaches the tyres’ cornering limit progressively. Brake and throttle still compete with steering for grip. Ease off the brake as you turn, then unwind the steering as you accelerate.
+
 See [Xbox setup on Mac](docs/mac-gamepad.md), [Windows controller checks](docs/Controller-test.md) and [the comparison with Ember](docs/ember-gamepad.md).
 
 ## New in 0.2

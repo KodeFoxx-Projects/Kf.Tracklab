@@ -84,6 +84,7 @@ public partial class Studio
         ResetStrategy();
         ReadRecords();
         BeginTelemetry();
+        if(practice==null && runId.Length!=0 && recordTelemetry) comparison=new(layout.Length);
         view=View.Race;
         MixAmbience(0);
         SetBroadcast(broadcast);
@@ -160,6 +161,7 @@ public partial class Studio
         race.AutoDrive=autopilot=!race.AutoDrive;
         if(!race.AutoDrive) SilenceDriver();
         coach?.Break();
+        comparison?.Break();
         multiplier=1;
         nextDriverCheck = Time.GetTicksMsec()+15000;
         playtest?.Write("driver",DrivingContext());
@@ -246,6 +248,7 @@ public partial class Studio
             case Key.R: RecoverCar(); break;
             case Key.F: FastForward(); break;
             case Key.G: ToggleGhost(); break;
+            case Key.J: ToggleComparison(); break;
             case Key.E: TogglePitPanel(); break;
             case Key.Tab: SwitchDriver(); break;
         }
@@ -290,6 +293,7 @@ public partial class Studio
             if(practice==null)
             {
                 GhostStep();
+                ComparisonStep();
                 ControlStep(oldPosition);
             }
             if(race.NeedsRecovery) CaptureCoast();
