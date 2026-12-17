@@ -14,7 +14,11 @@ public partial class Studio
     int selectedPad=-1,padSlot=0,bindAction=-1,calibrationIndex=-1;
     string padGuid="";
     bool waitForNeutral;
-    float stickDead=.14f;
+    // Each vector holds steering, brake and throttle, in that order.
+    static readonly Vector3[] DefaultTune=[new(.14f,.04f,.04f),Vector3.One,Vector3.One];
+    static readonly string[] TuneKeys=["deadzone","fullInput","curve"];
+    readonly Vector3[] padTune=(Vector3[])DefaultTune.Clone();
+    float stickDead { get=>padTune[0].X; set=>padTune[0].X=value; }
     bool controllerOpen,calibrating,padArmed;
     Vector2 triggerRest,triggerFull=Vector2.One,restCandidate;
     string PadConfig=>Path.Combine(Path.GetDirectoryName(configPath)!,"controller.cfg");
@@ -42,8 +46,13 @@ public partial class Studio
 
     void ReadAxes(ConfigFile settings,string section)
     {
-        float dead=settings.GetValue(section,"deadzone",.14f).AsSingle();
-        stickDead=float.IsFinite(dead)?Math.Clamp(dead,.05f,.45f):.14f;
+        for (int option=0;option<3;option++)
+        {
+            var fallback=DefaultTune[option];
+            if (option==0) fallback.X=settings.GetValue(section,"deadzone",fallback.X).AsSingle();
+            var values=settings.GetValue(section,"tune_"+TuneKeys[option],fallback).AsVector3();
+            for (int axis=0;axis<3;axis++) SetTune(axis,option,values[axis],false);
+        }
         var zero=settings.GetValue(section,"rest",Vector2.Zero).AsVector2();
         var full=settings.GetValue(section,"full",Vector2.One).AsVector2();
         (triggerRest,triggerFull)=ValidCalibration(zero,full)?(zero,full):(Vector2.Zero,Vector2.One);
@@ -53,6 +62,8 @@ public partial class Studio
     {
         if (padSlot<0) return;
         settings.SetValue(AxisSection,"deadzone",stickDead);
+        for (int option=0;option<3;option++)
+            settings.SetValue(AxisSection,"tune_"+TuneKeys[option],padTune[option]);
         settings.SetValue(AxisSection,"rest",triggerRest);
         settings.SetValue(AxisSection,"full",triggerFull);
     }
@@ -92,6 +103,7 @@ public partial class Studio
 
     void SelectPad(int slot,PadDevice pad)
     {
+        ClearPadTest();
         padSlot=slot;
         selectedPad=pad.Id;
         padGuid=pad.Guid;
@@ -133,6 +145,7 @@ public partial class Studio
         if (closing) return;
         if (!connected && selectedPad==device)
         {
+            ClearPadTest();
             // Do not hand a running car to the remaining controller. A new
             // selection or reconnection must first produce a neutral sample.
             selectedPad=-1;
@@ -215,21 +228,56 @@ public partial class Studio
         QueueRedraw();
     }
 
-    static float Axis(float sample,float low,float high,float dead) =>
-        Math.Clamp(((sample-low)/(high-low)-dead)/(1-dead),0,1);
+    float TuneValue(int axis,int option)=>padTune[option][axis];
 
-    Vector3 PadValues(float stick,Vector2 pedals)=>new(
-        MathF.CopySign(Axis(Math.Abs(stick),0,1,stickDead),stick),
-        Axis(pedals.X,triggerRest.X,triggerFull.X,.04f),
-        Axis(pedals.Y,triggerRest.Y,triggerFull.Y,.04f));
-
-    void DriveWithPad(Vector3 input,ref float steer,ref float throttle,ref float brake)
+    void SetTune(int axis,int option,float value,bool save=true)
     {
-        float pressure=Math.Max(Math.Abs(input.X),Math.Max(input.Y,input.Z));
+        if (!float.IsFinite(value)) value=DefaultTune[option][axis];
+        padTune[option][axis]=option switch
+        {
+            0=>Math.Clamp(value,0,.45f),
+            1=>Math.Clamp(value,.55f,1),
+            _=>Math.Clamp(value,.5f,2)
+        };
+        if (!save) return;
+        padArmed=false;
+        waitForNeutral=view==View.Race;
+        SaveController();
+        QueueRedraw();
+    }
+
+    void ResetAxis(int axis)
+    {
+        for (int option=0;option<3;option++)
+            SetTune(axis,option,DefaultTune[option][axis],option==2);
+    }
+
+    static float ShapeInput(float unit,float dead,float full,float curve)=>
+        MathF.Pow(Math.Clamp((unit-dead)/(full-dead),0,1),curve);
+
+    Vector3 CalibratedValues(float stick,Vector2 pedals)=>new(
+        Math.Clamp(stick,-1,1),
+        Math.Clamp((pedals.X-triggerRest.X)/(triggerFull.X-triggerRest.X),0,1),
+        Math.Clamp((pedals.Y-triggerRest.Y)/(triggerFull.Y-triggerRest.Y),0,1));
+
+    Vector3 PadValues(float stick,Vector2 pedals)=>PadValues(CalibratedValues(stick,pedals));
+
+    Vector3 PadValues(Vector3 unit)=>new(
+        MathF.CopySign(ShapeInput(Math.Abs(unit.X),stickDead,padTune[1].X,padTune[2].X),unit.X),
+        ShapeInput(unit.Y,padTune[0].Y,padTune[1].Y,padTune[2].Y),
+        ShapeInput(unit.Z,padTune[0].Z,padTune[1].Z,padTune[2].Z));
+
+    void DriveWithPad(Vector3 unit,ref float steer,ref float throttle,ref float brake)
+    {
+        // Use physical travel above the dead zone for takeover. A sensitive
+        // curve must not amplify drift, or a soft curve disguise a held pedal.
+        var travel=(unit.Abs()-padTune[0])/(Vector3.One-padTune[0]);
+        float pressure=Math.Max(travel.X,Math.Max(travel.Y,travel.Z));
         if (waitForNeutral)
         {
             if (pressure>=.035f) return;
             waitForNeutral=false;
+            if (!race.AutoDrive) return;
         }
         if (race.AutoDrive)
         {
@@ -242,6 +290,7 @@ public partial class Studio
         }
         // The F7/F9 panels leave the clock running. Continue the manual
         // driver's steering and pedal inputs even on the first takeover step.
+        var input=PadValues(unit);
         race.GamepadDriving=steer==0 && throttle==0 && brake==0;
         race.PadStick=input.X;
         if (steer==0) steer=Vehicle.For(carClass).PadSteering(input.X,race.Speed,race.TyreGripFactor);
@@ -271,6 +320,7 @@ public partial class Studio
             if (code==JoyButton.B) CancelBenchmark();
             return true;
         }
+        if (controllerOpen && padTesting) { PadButtonTest(code); return true; }
         if (controllerOpen && bindAction>=0)
         {
             AssignButton(bindAction,code);
@@ -335,74 +385,4 @@ public partial class Studio
         return true;
     }
 
-    void ControllerOptions()
-    {
-        controllerOpen=!controllerOpen;
-        bindAction=-1;
-        calibrating=padArmed=false;
-        toastTime=0;
-        QueueRedraw();
-    }
-
-    void ControllerPanel()
-    {
-        var panel=new Rect2((Size-new Vector2(640,556))/2,new(640,556));
-        Register(panel);
-        FloatBox(panel,15); Box(panel,Panel,15);
-        float x=panel.Position.X+30,y=panel.Position.Y,r=panel.End.X-30;
-        Label("Controller",x,y+40,26,Text,bold);
-        IconButton(new(r-30,y+22,36,36),"close",ControllerOptions,"Back to graphics  ·  Esc");
-        var pads=Input.GetConnectedJoypads();
-        bool connected=selectedPad>=0;
-        bool mapped=connected && Input.IsJoyKnown(selectedPad);
-        if (connected) Label(mapped?"Standard gamepad mapping":"Unknown mapping · Check all three axes",r-50,y+40,13,mapped?Dim:SlowColor,medium,1);
-        string name=connected?$"Pad {pads.IndexOf(selectedPad)+1}   ·   {Input.GetJoyName(selectedPad)}":
-            padSlot<0?"Keyboard only":pads.Count>0?"Waiting for your pad   ·   Select another with the arrows":
-            OS.HasFeature("macos")?"Pair your Xbox pad in System Settings → Bluetooth":"Keyboard   ·   Connect a controller";
-        Box(new(x,y+76,r-x,42),Ink,7);
-        Label(name,x+52,y+97,15,Text,bold,0,r-x-100);
-        IconButton(new(x+4,y+78,38,38),"back",pads.Count>0?()=>ChoosePad(-1):null,"Previous device");
-        IconButton(new(r-42,y+78,38,38),"next",pads.Count>0?()=>ChoosePad(1):null,"Next device");
-        var input=connected?PadValues(Input.GetJoyAxis(selectedPad,JoyAxis.LeftX),RawTriggers()):default;
-        void Meter(float left,string label,float value,Color color)
-        {
-            Label(label,left,y+151,14,Dim,medium);
-            Label($"{value*100:0}%",left+168,y+151,14,Text,bold,1);
-            Box(new(left,y+168,168,6),Hover,3);
-            if (Math.Abs(value)>.001f) Box(new(left,y+168,168*Math.Abs(value),6),color,3);
-        }
-        Meter(x,"Steering",input.X,High);
-        Meter(x+206,"LT   Brake",input.Y,SlowColor);
-        Meter(x+412,"RT   Gas",input.Z,GoColor);
-        Label($"Stick dead zone    {stickDead*100:0}%",x,y+213,14,Text,bold);
-        void Dead(float step) { stickDead=Math.Clamp(stickDead+step,.05f,.45f); SaveController(); QueueRedraw(); }
-        IconButton(new(x+175,y+196,34,34),"minus",()=>Dead(-.01f),"Reduce by 1%");
-        IconButton(new(x+215,y+196,34,34),"plus",()=>Dead(.01f),"Increase by 1%");
-        Button(new(x+265,y+193,315,40),calibrating?"Hold both fully and confirm":"Release both triggers, then calibrate",
-            connected?CalibratePad:null,primary:calibrating);
-        Label("Calibration and dead zone follow the selected pad. Button bindings apply to all pads.",
-            x,y+246,12,Dim,medium,0,r-x);
-        Label("BUTTONS",x,y+269,12,High,bold);
-        Label("Select an action, then press a button. Shared bindings swap.",r,y+269,13,Dim,medium,1);
-        for (int i=0;i<padButtons.Length;i++)
-        {
-            int k=i;
-            float top=y+287+i*44;
-            Label(PadActions[i],x,top+18,15,Text,bold);
-            string button=padButtons[i] switch {
-                JoyButton.Back=>"View / Back", JoyButton.Start=>"Menu / Start", _=>padButtons[i].ToString()
-            };
-            Button(new(r-266,top,266,36),bindAction==i?"Press a button…":button,
-                connected?()=>{bindAction=k;calibrating=false;QueueRedraw();}:null,primary:bindAction==i);
-        }
-        Label("A deliberate input takes over at 1× speed.",x,y+498,14,Dim);
-        Label("Disconnecting pauses manual driving.",x,y+518,14,Dim);
-        Button(new(r-245,y+484,118,46),"Defaults",()=>
-        {
-            stickDead=.14f; triggerRest=Vector2.Zero; triggerFull=Vector2.One;
-            DefaultButtons.CopyTo(padButtons,0); bindAction=-1; calibrating=false;
-            SaveController(); QueueRedraw();
-        });
-        Button(new(r-115,y+484,115,46),"Done",ControllerOptions,primary:true);
-    }
 }

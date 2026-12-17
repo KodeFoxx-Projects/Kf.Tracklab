@@ -24,22 +24,44 @@ static class TeachingChecks
                     Check(choice!=LineChoice.VLine || CornerPractice.VLineCandidate(layout,knot),"V-line on a short exit");
                 if(track.Name=="Circuit Zolder" && car==CarClass.GT)
                     Check(test.Choices.GetValueOrDefault(0)==LineChoice.VLine,"V-line verified in a complete GT lap");
-                Console.WriteLine($"{track.Name} {car}: {test.Baseline:F3} vs {test.Trial:F3}, {string.Join(", ",test.Choices)}");
-                if (test.Choices.Count==0) continue;
+                // Time the reference even when no drill earned a full-lap
+                // trial. A skipped comparison should never print a zero lap.
+                float LearnedStint(bool trial)
+                {
+                    var driver=new HotLap(track,layout,line,car,RunPlan.Push);
+                    if(trial) foreach(var choice in test.Choices) driver.UseLine(choice.Key,choice.Value);
+                    var memory=driver.ExportLearning();
+                    for(int i=0;i<memory.Length;i+=2) {memory[i]=.09f;memory[i+1]=1;}
+                    driver.LoadLearning(memory);
+                    float time=0;
+                    int timed=0;
+                    for(int i=0;i<120*2200 && timed<5;i++)
+                    {
+                        int before=driver.Lap;
+                        driver.Step(Dt,0,0,0);
+                        Check(driver.LapValid && driver.Damage==0 && !driver.PitRequested &&
+                            driver.Tyres is {Grass:0,Gravel:0,Kerb:<=.5f},
+                            $"{track.Name} {car} track limits after learning, {driver.Progress:F1} m");
+                        if(before==driver.Lap || !driver.LastCrossingFlying) continue;
+                        Check(driver.LastCrossingTimed,"untimed flying lap");
+                        time+=driver.LastLap;
+                        timed++;
+                    }
+                    Check(timed==5,"incomplete learned stint");
+                    return time;
+                }
+                float reference=LearnedStint(false);
+                if(test.Choices.Count==0)
+                {
+                    Console.WriteLine($"{track.Name} {car}: reference retained, five learned laps {reference:F3} s");
+                    continue;
+                }
                 accepted++;
                 Check(test.Trial+.02f<test.Baseline,"accepted slower line");
-                var driver=new HotLap(track,layout,line,car,RunPlan.Push);
-                foreach(var choice in test.Choices) driver.UseLine(choice.Key,choice.Value);
-                var memory=driver.ExportLearning();
-                for(int i=0;i<memory.Length;i+=2) {memory[i]=.09f;memory[i+1]=1;}
-                driver.LoadLearning(memory);
-                for(int i=0;i<120*1100 && driver.Lap<5;i++)
-                {
-                    driver.Step(Dt,0,0,0);
-                    Check(driver.LapValid && driver.Damage==0 && driver.Tyres is {Grass:0,Gravel:0,Kerb:<=.5f},
-                        $"{track.Name} {car} track limits after learning, {driver.Progress:F1} m");
-                }
-                Check(driver.Lap==5 && driver.LastCrossingTimed,"learned stint");
+                float trial=LearnedStint(true);
+                Console.WriteLine($"{track.Name} {car}: first {test.Baseline:F3} → {test.Trial:F3} s, " +
+                    $"five learned laps {reference:F3} → {trial:F3} s, {string.Join(", ",test.Choices)}");
+                Check(trial<=reference+.02f,$"{track.Name} {car} line loses {trial-reference:F3} s after learning");
             }
         }
         Check(accepted>0,"all proposed paths rejected");

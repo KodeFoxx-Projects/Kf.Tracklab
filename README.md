@@ -298,7 +298,7 @@ On the **start screen**, **Enter** opens Design. **T** opens the Grand Prix, Pap
 
 ### Xbox controller preview from source
 
-The local 0.2 gamepad build adds menu navigation to the controls in the published ZIP. Connect an Xbox-compatible pad before launch or while playing. Press **A** to skip the film, **A** on Hotlap and **A** again to start. Release the stick and triggers before taking over from the AI.
+In the 0.3 preview, connect an Xbox-compatible pad before launch or while playing. Press **A** to skip the film, **A** on Hotlap and **A** again to start. Release the stick and triggers before taking over from the AI.
 
 | Screen | Default Xbox controls |
 | --- | --- |
@@ -309,11 +309,13 @@ The local 0.2 gamepad build adds menu navigation to the controls in the publishe
 | On track | Left stick steers, RT accelerates and LT brakes. Y changes camera, X calls for a stop, View switches drivers and Menu pauses or resumes. |
 | Recovery | A skips the tow or starts another session once back in the garage. |
 
-Open **F10 → Race & captions → Controller setup**. Select the pad, adjust **Stick dead zone** until steering rests at zero and follow the two trigger calibration steps. Check that the left trigger reaches full brake and the right reaches full throttle. Select a button binding to change it. Shared assignments swap.
+Open **F10 → Controller → Test & tune**. Choose Steering, LT Brake or RT Throttle with **LB/RB**. Leave the control at rest and press **Measure drift**. Check the suggested dead zone before applying it. Try **Smooth** for finer initial control or **Quick** for a stronger initial response. The graph and meters update as you move the control. Each axis saves automatically for that pad.
+
+Use **Buttons → Test buttons** to check a mapping safely. Press **B** to stop testing. Select a driving action to remap it. Reusing an assigned button swaps the two actions across all pads.
 
 Let the controls settle at neutral before steering or squeezing a trigger to take over. A deliberate input returns the game to 1×. **Tab** hands control back to the AI. Disconnecting the selected pad pauses manual driving.
 
-The 0.2 handoff checks use simulated inputs. **Physical controller testing is scheduled for Windows in 0.3.** See [the test sheet](docs/Controller-test.md) and [issue #66](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/66).
+See the [tuning guide and physical test sheet](docs/Controller-test.md) and [issue #66](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/66). Automated tests simulate the pad. Physical verification is still open.
 
 </details>
 

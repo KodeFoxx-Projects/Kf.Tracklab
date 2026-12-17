@@ -67,6 +67,8 @@ public partial class Studio
         }
     }
 
+    Vector3? testPadInput;
+
     async Task VerifyDesign(Func<Task> frame, Func<string,Task> capture)
     {
         if (!isolated) throw new InvalidOperationException("Design probe requires a disposable profile.");
@@ -164,12 +166,80 @@ public partial class Studio
         Undo();
         Check(track.Points[0].Banking==-14 && layout.Road[0].Banking==-14,"undo banking");
         Switch(examples[0].Copy());
-        GraphicsOptions();
-        ControllerOptions();
-        await Shot("Controller");
-        ControllerOptions();
-        GraphicsOptions();
+        await VerifyControllerPanel(frame,Shot);
         VerifyPadInput();
+    }
+
+    async Task VerifyControllerPanel(Func<Task> frame,Func<string,Task> shot)
+    {
+        if(!isolated) throw new InvalidOperationException("Controller test requires an isolated profile");
+        void Check(bool success,string reason)
+        {
+            if(!success) throw new InvalidOperationException("Controller panel · "+reason);
+        }
+        void Mouse(Vector2 at,bool down)=>_GuiInput(new InputEventMouseButton
+            { Position=at, ButtonIndex=MouseButton.Left, Pressed=down });
+        void Click(Vector2 at) { Mouse(at,true); Mouse(at,false); }
+        bool pausedBefore=racePaused;
+        selectedPad=-1;
+        GraphicsOptions();
+        await frame();
+        Click(Size/2+new Vector2(173,-238));
+        Check(controllerOpen && !padBindings,"direct controller tab");
+        await shot("Controller");
+        SelectPad(0,new(9,"test-axes",true));
+        testPadInput=new(-.66f,.4f,.02f);
+        QueueRedraw();
+        await frame();
+        var corner=(Size-new Vector2(876,596))/2+new Vector2(28,0);
+        Mouse(corner+new Vector2(140,321),true);
+        Mouse(corner+new Vector2(200,321),false);
+        Check(tuneDrag<0 && Math.Abs(stickDead-.2f)<.001f,"drag and release dead zone slider");
+        Click(corner+new Vector2(400,187));
+        Check(tuneAxis==1,"brake meter changes editing axis");
+        await frame();
+        Click(corner+new Vector2(430,550));
+        for(int i=0;i<25;i++) SampleDrift(i==3?.052f:.01f,.1f);
+        Check(driftElapsed==2 && TuneValue(1,0)==.04f,"measure drift requires confirmation");
+        await frame();
+        Click(corner+new Vector2(430,550));
+        Check(Math.Abs(TuneValue(1,0)-.07f)<.001f,"brake drift rounds up with margin");
+        CheckDrift();
+        SampleDrift(.21f,.1f);
+        Check(driftAxis==-1 && Math.Abs(TuneValue(1,0)-.07f)<.001f,"reject held pedal");
+        toastTime=0;
+        Check(PadMenuButton(JoyButton.LeftShoulder) && tuneAxis==0,"bumper selects steering");
+        await frame();
+        Click(corner+new Vector2(137,471));
+        Check(TuneValue(0,2)<1 && TuneValue(1,2)==1,"lighter steering only");
+        Click(corner+new Vector2(754,470));
+        Check(TuneValue(0,2)==1.5f && TuneValue(1,2)==1,"smooth preset only changes selected axis");
+        CalibratePad(new(.05f,.01f));
+        CalibratePad(new(.9f,.93f));
+        toastTime=0;
+        await frame();
+        Click(corner+new Vector2(280,550));
+        Check(triggerRest==Vector2.Zero && triggerFull==Vector2.One && TuneValue(0,2)==1.5f,
+            "resetting measured range preserves the response");
+        await shot("Tuning");
+        Click(corner+new Vector2(485,38));
+        await frame();
+        Click(corner+new Vector2(600,415));
+        bool TestButton(JoyButton key,int id=9)
+        {
+            using var e=new InputEventJoypadButton{Device=id,Pressed=true,ButtonIndex=key};
+            return HandlePad(e);
+        }
+        Check(padBindings && padTesting && !TestButton(JoyButton.Start,8) && TestButton(JoyButton.X) &&
+            testedButton==JoyButton.X && racePaused==pausedBefore && controllerOpen,"button test isolates input");
+        await shot("Buttons");
+        Check(TestButton(JoyButton.B) && !padTesting && controllerOpen,"B ends test without leaving settings");
+        testPadInput=null;
+        for(int axis=0;axis<3;axis++) ResetAxis(axis);
+        SelectPad(-1,new(-1,"",false));
+        ControllerOptions();
+        GraphicsOptions();
+        GD.Print("Controller tuning passed · live axes, presets, drift, range and button test");
     }
 
     async Task VerifyPadMenus(Func<Task> frame,Func<string,Task> capture)
@@ -259,7 +329,7 @@ public partial class Studio
         void Poll(float stick, float left, float right)
         {
             steer=gas=brake=0;
-            DriveWithPad(PadValues(stick,new(left,right)),ref steer,ref gas,ref brake);
+            DriveWithPad(CalibratedValues(stick,new(left,right)),ref steer,ref gas,ref brake);
         }
         void Press(Key code)
         {
@@ -273,6 +343,15 @@ public partial class Studio
         }
         Poll(.95f,0,0);
         Check(race.AutoDrive && multiplier==8,"held input took over before neutral");
+        SetTune(2,2,2,false);
+        Poll(0,0,.12f); Poll(0,0,.8f);
+        Check(race.AutoDrive && multiplier==8 && !padArmed,"soft curve disguised a held trigger");
+        SetTune(2,2,.5f,false);
+        SetTune(2,1,.55f,false);
+        Poll(0,0,0); Poll(0,0,.08f);
+        Check(race.AutoDrive && padArmed,"sensitive curve turned drift into a takeover");
+        SetTune(2,1,1,false);
+        SetTune(2,2,1,false);
         for (int i=0;i<60;i++) Poll(.11f,.016f,.03f);
         Check(race.AutoDrive && multiplier==8,"small drift interrupted the AI");
         Poll(-.6f,0,.8f);
@@ -353,9 +432,29 @@ public partial class Studio
         CalibratePad(new(.12f,.1f)); CalibratePad(new(.88f,.9f));
         Check(waitForNeutral && PadValues(.2f,new(.12f,.1f))==Vector3.Zero &&
             PadValues(1,new(.88f,.9f))==Vector3.One,"first pad endpoints");
+        foreach (float curve in new[]{.5f,1f,2f})
+        {
+            float previous=0;
+            for (int step=0;step<=100;step++)
+            {
+                float output=ShapeInput(step*.01f,.45f,.55f,curve);
+                Check(output>=previous && output<=1,"monotone response curve");
+                previous=output;
+            }
+            Check(previous==1 && ShapeInput(0,.45f,.55f,curve)==0,"response curve endpoints");
+        }
+        SetTune(0,2,2);
+        SetTune(1,0,.1f); SetTune(1,1,.9f); SetTune(1,2,.5f);
+        SetTune(2,0,0); SetTune(2,1,.55f);
+        var mid=CalibratedValues(-.605f,new(.5f,.5f));
+        Check(mid.IsEqualApprox(new(-.605f,.5f,.5f)) &&
+            PadValues(mid).IsEqualApprox(new(-.25f,MathF.Sqrt(.5f),.5f/.55f)),
+            "independent calibrated steering, brake and throttle");
         ChoosePad(pair,1);
         Check(stickDead==.14f && triggerRest==Vector2.Zero && triggerFull==Vector2.One,
             "second pad inherited the first pad's calibration");
+        Check(TuneValue(0,2)==1 && TuneValue(1,0)==.04f && TuneValue(2,1)==1,
+            "second pad inherited first pad's response");
         stickDead=.08f;
         CalibratePad(new(.05f,0)); CalibratePad(new(.95f,1));
         CalibratePad(new(.05f,0)); CalibratePad(new(.06f,.8f));
@@ -364,6 +463,13 @@ public partial class Studio
         ChoosePad(pair,0);
         Check(stickDead==.21f && triggerRest==new Vector2(.12f,.1f) &&
             triggerFull==new Vector2(.88f,.9f),"restoring the first pad after keyboard-only");
+        Check(TuneValue(0,2)==2 && TuneValue(1,0)==.1f && TuneValue(1,1)==.9f &&
+            TuneValue(1,2)==.5f && TuneValue(2,0)==0 && TuneValue(2,1)==.55f,
+            "independent response settings after reload");
+        ResetAxis(1);
+        Check(TuneValue(1,0)==.04f && TuneValue(1,1)==1 && TuneValue(1,2)==1 &&
+            TuneValue(0,2)==2 && TuneValue(2,1)==.55f && triggerFull==new Vector2(.88f,.9f),
+            "reset brake only, preserving calibration");
         ChoosePad(pair,1);
         Check(stickDead==.08f && triggerRest==new Vector2(.05f,0) &&
             triggerFull==new Vector2(.95f,1),"restoring the second pad");

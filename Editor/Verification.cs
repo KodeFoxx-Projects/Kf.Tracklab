@@ -168,6 +168,7 @@ public partial class Studio
             if(OS.GetCmdlineUserArgs().Contains("--gamepad-probe"))
             {
                 await VerifyPadMenus(Frame,Capture);
+                await VerifyControllerPanel(Frame,name=>Capture("Pad-"+name));
                 VerifyPadInput();
                 GD.Print("Gamepad probe passed");
                 GD.Print("TRACKLAB_RUN_LOG="+playtest?.FilePath);

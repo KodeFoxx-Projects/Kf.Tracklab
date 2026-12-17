@@ -67,7 +67,8 @@ public partial class Studio
         FloatBox(panel,15); Box(panel,Panel,15);
         float x=panel.Position.X+30,y=panel.Position.Y,r=panel.End.X-30;
         Label("Settings",x,y+40,26,Text,bold);
-        Choice(new(x+159,y+20,358,40),["Graphics","Race & captions"],settingsPage,i=>{
+        Choice(new(x+132,y+20,398,40),["Graphics","Race & captions","Controller"],settingsPage,i=>{
+            if(i==2) { ControllerOptions(); return; }
             settingsPage=i;
             targets.Clear();
             QueueRedraw();

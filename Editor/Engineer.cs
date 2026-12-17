@@ -409,6 +409,7 @@ public partial class Studio
         DrawRadio(24,Size.Y-(controlsTime>0?248:90));
     }
 
+    Rect2 radioBounds;
     void DrawRadio(float x,float y)
     {
         if(captionMode==0 || radioTime<=0 || transmission.Length==0) return;
@@ -428,6 +429,11 @@ public partial class Studio
         float height=44+px+(second.Length==0?0:px+5);
         y-=height-58;
         if(clean) x=(Size.X-width)/2;
+        // The middle pace controls sit a little higher than the buttons
+        // at the edges. Keep long, enlarged captions above the whole row.
+        if(!clean && !inRecovery && practice==null && controlsTime>0 && CanGiveOrder)
+            y=Math.Min(y,Size.Y-185-height);
+        radioBounds=new(x,y,width,height);
         Glass(x,y,width,height,captionContrast?1:.92f,captionContrast?1:.7f);
         Icon("sound",new(x+20,y+18),captionContrast?White:High,16);
         Label(speaker,x+37,y+18,px/2+5,White,bold);

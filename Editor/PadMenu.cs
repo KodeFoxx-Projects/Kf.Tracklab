@@ -34,7 +34,7 @@ public partial class Studio
             if (target.Pad>best.Pad) best=target;
         }
         padArea=best.Area;
-        if (!usingPad || best.Click==null || bindAction>=0 && controllerOpen) return;
+        if (!usingPad || best.Click==null || controllerOpen && (bindAction>=0 || padTesting)) return;
         DrawStyleBox(padOutline,padArea.Grow(4));
     }
 
@@ -95,6 +95,11 @@ public partial class Studio
 
     bool PadMenuButton(JoyButton button)
     {
+        if(controllerOpen && !padBindings && button is JoyButton.LeftShoulder or JoyButton.RightShoulder)
+        {
+            SelectTuneAxis((tuneAxis+(button==JoyButton.LeftShoulder?2:1))%3);
+            return true;
+        }
         if (button==JoyButton.B)
         {
             if (confirmExit) CancelExit();

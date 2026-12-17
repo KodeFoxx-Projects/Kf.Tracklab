@@ -7,6 +7,7 @@ public partial class Studio
     void RaceHud()
     {
         float w=Size.X,h=Size.Y,cx=w/2;
+        radioBounds=default;
         if(practice!=null && !racePaused) { PracticeHud(); return; }
         if (inRecovery && !racePaused) { RecoveryHud(); if(backInPit) MenuNavigation(); return; }
         if(!racePaused && !hudHidden)
@@ -53,10 +54,15 @@ public partial class Studio
         if (!racePaused && hovered is { Hint.Length: >0 } tip && still>=.48 && controlsTime>.38f)
         {
             float width=Measure(tip.Hint,13)+24;
-            // Keep the action hint beside the row, clear of the start lights below.
-            var bounds=tip.Area.Position.Y==actionY
-                ? new Rect2(tip.Area.End.X+8,actionY,width,32)
-                : new Rect2(Math.Clamp(pointer.X-width*.5f,6,w-width-6),pointer.Y<80?69:h-208,width,29);
+            // Share the space beside the actions with camera hints. Leave
+            // the start lights, radio subtitles and G meter readable.
+            var bounds=tip.Area.Position.Y<=actionY
+                ? new Rect2(cx+193,actionY,width,32)
+                : new Rect2(Math.Clamp(pointer.X-width*.5f,6,w-width-6),h-208,width,29);
+            if(bounds.Intersects(radioBounds))
+                bounds.Position=new(bounds.Position.X,radioBounds.Position.Y-bounds.Size.Y-8);
+            if(!hudHidden && bounds.Intersects(new Rect2(w-232,h-253,208,80)))
+                bounds.Position=new(bounds.Position.X,h-253-bounds.Size.Y-8);
             Glass(bounds.Position.X,bounds.Position.Y,width,bounds.Size.Y,.92f,.84f,4);
             Center(tip.Hint,bounds,13,White);
         }

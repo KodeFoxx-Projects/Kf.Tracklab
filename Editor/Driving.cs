@@ -287,7 +287,7 @@ public partial class Studio
         float throttle=KeyAxis(Key.W,Key.Up), brake=Math.Max(KeyAxis(Key.S,Key.Down),Input.IsKeyPressed(Key.Space)?1:0);
         race.GamepadDriving=false;
         if (selectedPad>=0 && !tvTest && !isolated && !recordRace && !race.StagingCrash && !race.NeedsRecovery && !mixOpen)
-            DriveWithPad(PadValues(Input.GetJoyAxis(selectedPad,JoyAxis.LeftX),RawTriggers()),ref steer,ref throttle,ref brake);
+            DriveWithPad(CalibratedValues(Input.GetJoyAxis(selectedPad,JoyAxis.LeftX),RawTriggers()),ref steer,ref throttle,ref brake);
         if (recordIncident && !race.AutoDrive)
         {
             // Repeatable high-speed run-off demonstration, only in the isolated movie profile.

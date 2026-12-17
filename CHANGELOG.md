@@ -2,6 +2,9 @@
 
 ## TrackLab 0.3 · In development
 
+- **F10 → Controller** adds live input and output meters, a two-second drift check, separate steering and pedal response curves, trigger range adjustment and a button test. Settings save per pad. Button bindings remain shared.
+- The AI now checks a proposed line over three additional flying laps at learned pace. On-track hints leave room for engineer captions and the recovery screen shows the controller shortcut.
+
 - **Next lesson** compares saved entry, apex and exit speeds with a recorded or simulated AI pass. The coach explains rejected trials and separates a corner advantage from the AI's full-lap gain.
 - **Limits** in Pause and Run history locates the last recorded track-limits invalidation on the graph and map. Session records stay visible.
 - Controllers keep their own calibration and dead zone. Remapping Pause leaves menu navigation available. Wet steering follows tyre grip more closely and regulated braking produces less false skid feedback.

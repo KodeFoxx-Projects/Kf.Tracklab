@@ -388,13 +388,15 @@ public partial class Studio
         string title=backInPit?"PIT LANE":reel<TruckCut?(race.KerbFailure?"MECHANICAL REPLAY":"IMPACT REPLAY"):
             reel<LiftCut?"RECOVERY":reel<DriveCut?"VEHICLE LIFT":reel<UnloadCut?"RETURN TO PITS":"PIT BOX UNLOAD";
         Label(title,77,27,23,White,display);
-        Label(track.Name.ToUpperInvariant(),w-28,27,14,White,bold,1);
+        // The garage adds Start screen and Exit game to the top right.
+        float right=w-(backInPit?146:28);
+        Label(track.Name.ToUpperInvariant(),right,27,14,White,bold,1,right-340);
         Box(new(0,h-53,w*reel/GarageCut,3),SignalRed);
         DrawRadio(24,h-126);
         Label("RED FLAG    /    SESSION STOPPED",25,h-24,13,White,bold);
         if(!backInPit)
         {
-            Button(new(w-206,h-46,186,38),"Skip    /    Space",()=>FinishTow(true));
+            Button(new(w-206,h-46,186,38),usingPad?"Skip    /    A":"Skip    /    Space",()=>FinishTow(true));
             foreach(float cut in recoveryCuts) Wipe(cut,.33f,reel);
         }
         else
@@ -403,7 +405,7 @@ public partial class Studio
             Glass(cx-264,top-115,528,230,.95f,.89f,8);
             Label("CAR RECOVERED",cx,top-80,14,SignalRed,bold,.5f);
             Label("Start another session?",cx,top-33,35,White,display,.5f);
-            Button(new(cx-232,top+9,464,45),"Start again    /    Enter",RestartSession,"play",true);
+            Button(new(cx-232,top+9,464,45),usingPad?"Start again    /    A":"Start again    /    Enter",RestartSession,"play",true);
             Button(new(cx-232,top+65,226,36),"Hotlap setup",()=>{EndSession();PrepareRace();});
             Button(new(cx+6,top+65,226,36),"Exit to editor",EndSession);
         }

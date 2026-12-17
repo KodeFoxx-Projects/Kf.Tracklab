@@ -129,6 +129,7 @@ public partial class Studio : Control
         if (what == NotificationApplicationFocusOut && track != null)
         {
             focused=false;
+            if(controllerOpen) ClearPadTest();
             ResetFrameWindow();
             FinishDrag();
             if (saveDelay >= 0 || saveFailed) FlushSession();
@@ -172,6 +173,8 @@ public partial class Studio : Control
         ObserveFrames();
         if(captureLeft>0) TickCapture((float)delta);
         MixAmbience((float)delta);
+        if(controllerOpen && driftAxis>=0 && selectedPad>=0 && !isolated && focused)
+            SampleDrift(CalibratedValues(Input.GetJoyAxis(selectedPad,JoyAxis.LeftX),RawTriggers())[driftAxis],(float)delta);
         if (home) UpdateWelcome((float)delta);
         if (dialog==Dialog.Setup) RotateGarageCar((float)Math.Min(delta,.1));
         if (view==View.Race) { TickSession(delta); UpdateWeather((float)delta); }
@@ -333,6 +336,7 @@ public partial class Studio : Control
             ++historyToken;
             loadingHistory=false;
         }
+        if(controllerOpen) ClearPadTest();
         controllerOpen=false;
         if (dialog==Dialog.Setup) { FinishDrag(); sound.StopVoice(); mixing=false; }
         revisions=null;

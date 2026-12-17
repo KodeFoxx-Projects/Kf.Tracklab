@@ -124,23 +124,36 @@ internal static class LineTrials
             used.Add(c.metres);
         }
         if (choices.Count==0 && exits.Count==0) return new(choices,0,0);
-        float Lap(bool trial)
+        float Stint(bool trial,bool learned=false)
         {
             var driver=new HotLap(track,layout,guide,car,RunPlan.Push);
             if (trial) foreach(var pair in choices) driver.UseLine(pair.Key,pair.Value);
+            if(learned)
+            {
+                var memory=driver.ExportLearning();
+                for(int i=0;i<memory.Length;i+=2) {memory[i]=.09f;memory[i+1]=1;}
+                driver.LoadLearning(memory);
+            }
+            int remaining=learned ? 3 : 1;
+            float total=0;
             for(int i=0;i<120*(240+layout.Length*.4f);i++)
             {
                 if ((i&511)==0) cancel.ThrowIfCancellationRequested();
+                int previous=driver.Lap;
                 driver.Step(dt,0,0,0);
-                if (!driver.LapValid || driver.Damage!=0 || driver.Lap>=1 && !driver.WithinTrackLimits)
+                if (!driver.LapValid || driver.Damage!=0 || driver.PitRequested ||
+                    driver.Lap>=1 && !driver.WithinTrackLimits)
                     return float.PositiveInfinity;
-                if (driver.Lap>=3) return driver.LastCrossingTimed ? driver.LastLap : float.PositiveInfinity;
+                if(previous==driver.Lap || !driver.LastCrossingFlying) continue;
+                if(!driver.LastCrossingTimed) return float.PositiveInfinity;
+                total+=driver.LastLap;
+                if(--remaining==0) return total;
             }
             return float.PositiveInfinity;
         }
-        float reference=Lap(false);
+        float reference=Stint(false);
         if(!float.IsFinite(reference)) return new(new(),0,0);
-        float proposed=choices.Count>0?Lap(true):reference;
+        float proposed=choices.Count>0?Stint(true):reference;
         if (!(proposed+.02f<reference))
         {
             choices.Clear();
@@ -158,7 +171,7 @@ internal static class LineTrials
             if(!replacing && used.Exists(d=>Math.Abs(MathF.IEEERemainder(exit.metres-d,layout.Length))<180)) continue;
             if(remaining--==0) break;
             choices[exit.knot]=LineChoice.VLine;
-            float trial=Lap(true);
+            float trial=Stint(true);
             if(trial+.02f<proposed)
             {
                 proposed=trial;
@@ -166,6 +179,15 @@ internal static class LineTrials
             }
             else if(replacing) choices[exit.knot]=previous;
             else choices.Remove(exit.knot);
+        }
+        // A novice's quicker first lap can turn into a recurring loss
+        // once the driver builds confidence. Recheck only the final plan
+        // at learned pace, allowing the first braking corrections to settle.
+        if(choices.Count>0)
+        {
+            float learned=Stint(false,true);
+            if(!float.IsFinite(learned) || Stint(true,true)>learned+.02f)
+                return new(new(),reference,reference);
         }
         return new(choices,reference,proposed);
     }

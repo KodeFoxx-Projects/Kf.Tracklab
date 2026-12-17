@@ -45,6 +45,7 @@ public partial class Studio
         if(closing || benchmarking || tvTest && !tvInteractive) return;
         if (!confirmExit && MixInput(e)) return;
         if (!confirmExit && deskOpen && DeskInput(e)) return;
+        if(controllerOpen && TuneDrag(e)) return;
         if (e is InputEventMouseMotion m)
         {
             if(dialog==Dialog.Telemetry && reviewTab==ReviewTab.Times) historyMap?.FollowMouse();
@@ -304,7 +305,14 @@ public partial class Studio
         }
         if(dialog==Dialog.Graphics || k.Keycode==Key.F10 && !mixOpen && !deskOpen)
         {
-            if(k.Keycode==Key.Escape && controllerOpen) ControllerOptions();
+            if(controllerOpen && k.Keycode==Key.Escape && (padTesting || calibrating || bindAction>=0 || driftAxis>=0))
+            {
+                ClearPadTest();
+                calibrating=false;
+                bindAction=-1;
+                QueueRedraw();
+            }
+            else if(k.Keycode==Key.Escape && controllerOpen) ControllerOptions();
             else if(k.Keycode is Key.Escape or Key.F10) GraphicsOptions();
             GetViewport().SetInputAsHandled(); return;
         }
