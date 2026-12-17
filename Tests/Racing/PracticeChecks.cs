@@ -50,6 +50,7 @@ static class PracticeChecks
 
     public static void Run()
     {
+        CornerExperimentChecks.Run();
         var track = Examples.All().Single(t => t.Name == "Circuit Zolder");
         var layout = Geometry.Build(track);
         var line = new RaceLine(track, layout);

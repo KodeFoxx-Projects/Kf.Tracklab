@@ -1,0 +1,110 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading.Channels;
+using System.Threading.Tasks;
+
+namespace TrackLab;
+
+// Only entries that reached the bounded JSONL log are queued. Disk writes and
+// formatting happen off the game thread. The raw log remains authoritative.
+internal sealed class ReadableRunLog : IDisposable
+{
+    readonly Channel<LogEntry> queue = Channel.CreateUnbounded<LogEntry>(
+        new UnboundedChannelOptions { SingleReader = true, SingleWriter = true });
+    readonly Task writer;
+    internal string FilePath { get; }
+    static readonly Regex OwnFile = new(@"\Atracklab-[0-9]{8}T[0-9]{6}\.[0-9]{7}Z-[0-9a-f]{32}\.txt\z");
+
+    internal static ReadableRunLog? Open(string profile, string preferred, string raw)
+    {
+        foreach (var directory in new[] { preferred, Path.Combine(profile, "Logs", "Sessions") })
+        {
+            try
+            {
+                var folder = Directory.CreateDirectory(directory);
+                if ((folder.Attributes & FileAttributes.ReparsePoint) != 0) continue;
+                string path = Path.Combine(directory, Path.GetFileNameWithoutExtension(raw) + ".txt");
+                var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
+                return new ReadableRunLog(stream);
+            }
+            catch (Exception ex) when (FileError(ex)) { }
+        }
+        return null;
+    }
+
+    static bool FileError(Exception ex) =>
+        ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException;
+
+    ReadableRunLog(FileStream stream)
+    {
+        FilePath = stream.Name;
+        writer = Task.Run(() => WriteReport(stream));
+    }
+
+    void TrimOldReports()
+    {
+        try
+        {
+            foreach (var file in new DirectoryInfo(Path.GetDirectoryName(FilePath)!).EnumerateFiles("tracklab-*.txt")
+                .Where(f => OwnFile.IsMatch(f.Name)).OrderByDescending(f => f.Name, StringComparer.Ordinal).Skip(20))
+            {
+                try
+                {
+                    if (file.FullName == FilePath || (file.Attributes & FileAttributes.ReparsePoint) != 0) continue;
+                    using (file.Open(FileMode.Open, FileAccess.Read, FileShare.None)) { }
+                    file.Delete();
+                }
+                catch (Exception ex) when (FileError(ex)) { }
+            }
+        }
+        catch (Exception ex) when (FileError(ex)) { }
+    }
+
+    async Task WriteReport(Stream stream)
+    {
+        try
+        {
+            using var output = new StreamWriter(stream, new UTF8Encoding(true));
+            output.WriteLine($"TrackLab   |   {DateTime.Now:yyyy-MM-dd HH:mm:ss zzz}   |   Elapsed time in minutes and seconds");
+            output.WriteLine();
+            TrimOldReports();
+            int errors = 0, warnings = 0, stalls = 0, laps = 0;
+            await foreach (var e in queue.Reader.ReadAllAsync())
+            {
+                switch (e.Kind)
+                {
+                    case "error" or "exception" or "fatal" or "crash": errors++; break;
+                    case "warning": warnings++; break;
+                    case "stall": stalls++; break;
+                    case "lap": laps++; break;
+                    case "tyres": continue;
+                    case "session": output.WriteLine(); break;
+                }
+                string message = e.Message;
+                int detail = e.Kind switch
+                {
+                    "sample" => message.IndexOf(" · ", StringComparison.Ordinal),
+                    "session" => message.IndexOf(" · layout=", StringComparison.Ordinal),
+                    "radio" => message.LastIndexOf(" · ", StringComparison.Ordinal),
+                    _ => message.IndexOf(" gear=", StringComparison.Ordinal)
+                };
+                if (detail > 0) message = message[..detail];
+                output.WriteLine($"{e.Ms / 60000,3}:{e.Ms / 1000 % 60:00}.{e.Ms % 1000:000}   {e.Kind,-14} {message}");
+                if (e.Kind == "exit")
+                    output.WriteLine($"\nLap events {laps}   |   Errors {errors}   |   Warnings {warnings}   |   Stalls {stalls}");
+                output.Flush();
+            }
+        }
+        catch (Exception ex) when (FileError(ex)) { queue.Writer.TryComplete(); }
+    }
+
+    internal void Append(LogEntry entry) => queue.Writer.TryWrite(entry);
+    public void Dispose()
+    {
+        queue.Writer.TryComplete();
+        writer.Wait(TimeSpan.FromSeconds(2));
+    }
+}

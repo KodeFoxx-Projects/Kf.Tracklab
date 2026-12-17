@@ -31,11 +31,18 @@ public partial class Studio
         PauseRace(false);
         bool hot=race.TyreReadiness=="Cool down";
         resumePace=race.Order;
+        if(!hot) race.SetFirstLapTimed(false);
         // On the out-lap, withdrawing the immediate qualifying request
         // restores the full untimed warm-up before the next flying lap.
         GiveOrder(hot?PaceOrder.Conserve:PaceOrder.Plan,true);
         Brief(hot?"Cool down to recover grip. Resume the requested pace at a clear crossing.":
             "One more warm-up lap before qualifying.");
+    }
+    void ToggleFirstLap()
+    {
+        if(changingWeather || !race.SetFirstLapTimed(!race.NextLapTimed)) return;
+        playtest?.Write("timing",$"firstLapTimed={race.NextLapTimed} · "+DrivingContext());
+        QueueRedraw();
     }
     void ResetStrategy()
     {
@@ -185,8 +192,12 @@ public partial class Studio
         string hint=race.PitRequested?"Returning to the pits for service.":resumePace!=null?"Preparing tyres. Resume "+resumePace+" at a clear crossing.":
             hot?"A slower lap restores grip and reduces wear.":race.TyreReadiness=="Preparing tyres"?
             "Another warm-up lap can improve grip.":"Ready for a timed run.";
-        Label(hint,x,y+105,14,Dim);
-        if(OfferPreparation) Button(new(r-162,y+90,162,30),hot?"Cool down":"Add warm-up lap",AddPreparation);
+        bool choice=!changingWeather && race.CanChooseFirstLap;
+        Label(choice ? TimingStatusText : changingWeather ? TimingReasonText : hint,x,y+105,14,Dim,medium,0,choice||OfferPreparation?410:580);
+        if(choice)
+            Button(new(r-162,y+90,162,30),race.NextLapTimed?"Add warm-up lap":"Time next lap",ToggleFirstLap);
+        else if(OfferPreparation && !changingWeather)
+            Button(new(r-162,y+90,162,30),hot?"Cool down":"Add warm-up lap",AddPreparation);
         bool service=race.Phase=="SERVICE";
         Label(service?$"{race.LastService.Reason.ToString().ToUpperInvariant()}   ·   {race.ServiceRemaining:F1} s":race.Phase=="PIT BOX"?"FIT NOW":"NEXT STOP",x,y+137,12,High,bold);
         Label("On car    /    "+race.Compound,r,y+137,14,Dim,medium,1);
@@ -206,7 +217,8 @@ public partial class Studio
             planType==0?"Prepare now. Qualify at the next clear crossing.":
             planType==3?"Push for the selected laps, then cool the tyres on the way in.":
             "Pace changes now. Count full clean laps from the next crossing.";
-        Label(help,x,y+293,14,Dim);
+        Label(help,x,y+287,14,Dim);
+        y-=14;
         Button(new(x,y+320,188,42),remainingLaps>0?"Revise order":"Issue order",enabled?ScheduleStint:null,primary:enabled);
         Button(new(x+198,y+320,182,42),"Cancel order",remainingLaps>0?()=>{PauseRace(false); GiveOrder(PaceOrder.Plan);}:null);
         Button(new(x+390,y+320,190,42),"Box this lap",race.PitRequested || race.Phase is "PIT BOX" or "SERVICE"?null:()=>{PauseRace(false); Box();});
@@ -216,9 +228,21 @@ public partial class Studio
             Label("FUEL AT NEXT STOP",x,y+391,12,High,bold);
             Choice(new(x+159,y+374,421,36),loadLabels,(int)race.NextFuelPlan,i=>PickStopFuel((RunPlan)i));
         }
-        Button(new(x,y+426,185,43),"Park & recover",race.Damage>0&&!race.NeedsRecovery?ParkCar:null);
-        Button(new(x+194,y+426,186,43),ghostEnabled?"Ghost on   G":"Ghost off   G",ToggleGhost);
+        y+=11;
+        if(race.Damage>0)
+            Button(new(x,y+426,185,43),"Park & recover",!race.NeedsRecovery?ParkCar:null);
+        else
+        {
+            bool available=HardPushActive || CanHardPush;
+            Label("Hard Push   ·   "+HardPushStatus,x,y+412,13,available?Text:Dim,medium,0,580);
+            Button(new(x,y+426,185,43),HardPushActive?"Stop Hard Push":"Hard Push",
+                available?()=>ToggleHardPush():null);
+        }
+        var ghost=GhostStatus();
+        string toggle=ghostEnabled?"Disable ghost":changingWeather?"Fixed weather only":"Enable ghost";
+        Button(new(x+194,y+426,186,43),toggle+(usingPad?"":"   G"),changingWeather&&!ghostEnabled?null:ToggleGhost);
         Button(new(r-187,y+426,187,43),"Resume   E",TogglePitPanel,"play");
-        Label(radioTime>0 && transmission.Length>0?speaker+"    /    "+transmission:"A clean stop takes four seconds. Repairs take longer.",x,y+489,13,Dim,medium,0,580);
+        Label(GhostStatusText,x,y+482,13,High,bold,0,580);
+        Label(GhostHelp(ghost),x,y+500,12,Dim,medium,0,580);
     }
 }

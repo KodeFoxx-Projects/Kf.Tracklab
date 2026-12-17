@@ -27,9 +27,13 @@ public partial class Studio
     string lastPhase = "";
     bool wasValid, focused = true;
 
-    void StartLog(string profile)
+    void StartLog(string profile,bool testRun)
     {
-        playtest = new RunLog(profile);
+        string? reports = testRun ? null : OS.HasFeature("editor") ?
+            ProjectSettings.GlobalizePath("res://Builds/Logs") :
+            OperatingSystem.IsWindows() ? Path.Combine(Path.GetDirectoryName(OS.GetExecutablePath())!, "Logs") :
+            Path.Combine(profile, "Logs", "Sessions");
+        playtest = new RunLog(profile,reports);
         string gpu = RenderingServer.GetVideoAdapterName();
         if (string.IsNullOrWhiteSpace(gpu)) gpu = DisplayServer.GetName();
         playtest.Write("startup", $"{BuildInfo.Version} ({BuildInfo.Id}) · {OS.GetName()} {OS.GetVersion()} · {RuntimeInformation.ProcessArchitecture} · {gpu} · {GetWindow().Size}");
@@ -48,7 +52,7 @@ public partial class Studio
         if (playtest?.FilePath is not string file) Notify("Playtest log unavailable");
         else if (reveal)
         {
-            if (OS.ShellShowInFileManager(file) != Error.Ok) Notify("Could not open the logs folder");
+            if (OS.ShellShowInFileManager(playtest.ReportPath ?? file) != Error.Ok) Notify("Could not open the logs folder");
         }
         else
         {
@@ -130,7 +134,7 @@ public partial class Studio
         if(correcting!=race.CorrectingLine)
         {
             correcting=race.CorrectingLine;
-            playtest?.Write("coaching",(correcting?"Earlier braking":"Line settled")+" · "+DrivingContext());
+            playtest?.Write("coaching",(correcting?"Line correction":"Line settled")+" · "+DrivingContext());
         }
         if (tyresHot!=race.ManagingHeat)
         {

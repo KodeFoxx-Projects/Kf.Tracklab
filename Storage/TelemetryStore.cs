@@ -36,6 +36,10 @@ public readonly record struct TracePoint(int Tick, int Lap, float Metres, float 
     public float? TrackTempC { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? Compound { get; init; }
+    // A handover can start and finish between two 10 Hz samples.
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool BreakBefore { get; init; }
+    public float? LapSeconds { get; init; }
 }
 public readonly record struct TurnGate(int Number,float Apex,float Reach);
 public readonly record struct RunInfo(string Id, string Layout, string Track, string Car,
@@ -57,6 +61,11 @@ public readonly record struct LapResult(int Number, string Driver, float Seconds
     // The final fraction of a lap may end before the next 10 Hz sample.
     [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public float? FinishLimit { get; init; }
+    public string? Status { get; init; }
+    public string? Weather { get; init; }
+    public string? Tyre { get; init; }
+    public int? Stint { get; init; }
+    public float? Progress { get; init; }
 }
 public sealed record RunDetails(RunInfo Info, TracePoint[] Samples, LapResult[] Laps, string[] Briefings);
 

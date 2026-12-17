@@ -59,6 +59,13 @@ def check_deployment(manifest):
 def inspect_archive(path, target, manifest):
     mac = target == "macOS"
     prefix = "" if mac else "TrackLab/"
+    runtimes = ([MAC_APP+"Resources/data_Kf.TrackLab_macos_"+arch+"/" for arch in ("arm64", "x86_64")]
+                if mac else [prefix+"data_Kf.TrackLab_windows_x86_64/"])
+    # The only loose JSON files in an export are package metadata. A private
+    # circuit may have any filename, and its name must stay out of CI logs.
+    metadata = {prefix+"manifest.json"}
+    metadata.update(folder+"Kf.TrackLab."+suffix for folder in runtimes
+                    for suffix in ("deps.json", "runtimeconfig.json"))
     with zipfile.ZipFile(path) as archive:
         names = set()
         for item in archive.infolist():
@@ -68,6 +75,15 @@ def inspect_archive(path, target, manifest):
                     and not stat.S_ISLNK(item.external_attr >> 16),
                     "Unexpected ZIP path " + item.filename)
             key = item.filename.casefold()
+            name = parts[-1].casefold().rstrip(" .")
+            private = any(p.casefold().rstrip(" .") in {"privatetracks", "logs", "runs", "revisions", "circuits", "timing"}
+                          for p in parts)
+            private |= name.endswith(".tracklab") and not (mac and item.filename == MAC_EXE)
+            private |= name.endswith((".tracklab.bak", ".json.bak", ".jsonl", ".log",
+                                      ".sqlite3", ".sqlite3-shm", ".sqlite3-wal"))
+            private |= re.fullmatch(r"tracklab-[0-9]{8}.*\.txt", name) is not None
+            private |= name.endswith(".json") and item.filename not in metadata
+            require(not private, "Unexpected private circuit, profile or log data in "+target+" archive")
             require(key not in names, "Duplicate entry " + item.filename)
             names.add(key)
         require(archive.testzip() is None, "Invalid ZIP checksum in " + path.name)

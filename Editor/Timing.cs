@@ -1,13 +1,33 @@
 using Godot;
 using System;
-using System.Globalization;
 using V = System.Numerics.Vector2;
 
 namespace TrackLab;
 public partial class Studio
 {
-    static string TimeLabel(float seconds) => seconds<=0 ? "–:––.–––" :
-        TimeSpan.FromSeconds(seconds).ToString(@"m\:ss\.fff",CultureInfo.InvariantCulture);
+    static string TimeLabel(float seconds) => LapClock.Label(seconds);
+    string TimingStatusText => race.IsPractice ? "Corner practice" :
+        race.StagingCrash ? "Crash demo" :
+        inRecovery || race.NeedsRecovery ? "Recovery" :
+        race.Phase=="SERVICE" ? "Service" :
+        race.PitRequested ? "In lap" :
+        changingWeather ? "Weather practice" :
+        race.LapLimit is {} limit ? $"Track limits · T{limit.Turn}" :
+        !race.LapValid ? "Lap invalid" :
+        !race.FlyingLap ? race.NextLapTimed ? "Timing starts at the line" : "Warm-up lap next" :
+        owners==3 ? "Shared lap" : "Timed";
+
+    string TimingReasonText => race.LapLimit is {} limit ?
+        $"S{limit.Sector} · after T{limit.Turn} · all tyres outside" :
+        race.IsPractice ? "Finish the drill to return to hotlap." :
+        inRecovery || race.NeedsRecovery || race.StagingCrash ? "Return to the pits to try again." :
+        race.PitRequested ? "Timing resumes after service and a full crossing." :
+        changingWeather ? "Weather → fixed conditions. Restart resets session times." :
+        !race.LapValid ? "Try again at the next clean crossing." :
+        !race.FlyingLap ? race.NextLapTimed ? "Cross the line to start your first full lap." :
+            "Pit wall → Time next lap to skip preparation." :
+        owners==3 ? "Clean sectors count. Stay in control from the next line for a solo lap." :
+        "Stay within the white lines for a solo best.";
     static readonly Color White = new("ffffff"), Soft = new("d1d7de"), Shade = new("070a12"),
         Violet = new("e4aaff"), GlassEdge = new("ffffff30");
     static readonly string[] CameraNames = ["Chase","Top-down","Circuit","TV"];
@@ -43,13 +63,13 @@ public partial class Studio
         float r=x+width-14;
         Glass(x,y,width,36,.88f,.66f,0);
         Icon("mark",new(x+19,y+18),Accent,25);
-        Label(track.Name.ToUpperInvariant(),x+40,y+16,20,White,display,0,width-49);
+        Label(track.DisplayTitle.ToUpperInvariant(),x+40,y+16,20,White,display,0,width-49);
         Line(x,y+36,x+width,y+36,Accent,2);
         y+=40;
         Glass(x,y,width,69,.85f,.55f,0);
         Label($"LAP {race.Lap:00}",x+13,y+15,13,Soft,bold);
-        Label(changingWeather?(schedule==null?"PRACTICE  /  "+SkyLabel.ToUpperInvariant():"Next · "+NextSkyLabel):race.Phase,
-            r,y+15,12,White,bold,1,170);
+        Label(TimingStatusText,r,y+15,12,race.LapValid?White:CoastColor,bold,1,width-85);
+        Register(new(x,y,width,69),null,TimingReasonText);
         Label(TimeLabel(race.LapTime),x+11,y+43,36,race.LapValid?White:CoastColor,display);
         var active=new Color(Accent,.9f);
         for(int i=0;i<3;i++)
@@ -70,7 +90,7 @@ public partial class Studio
         Row(y+13,"Last",race.LastLap,lastDriver);
         if(changingWeather)
         {
-            Label("Rain   /   Track water",x+12,y+35,12,Soft);
+            Label(schedule==null?"Rain   /   Track water":"Next · "+NextSkyLabel,x+12,y+35,12,Soft,medium,0,width-129);
             Label($"{race.Rainfall:P0}   /   {race.TrackWetness:P0}",r,y+35,13,White,bold,1);
         }
         else Row(y+35,width<280?"Best":"Session best",race.BestLap,fastestDriver);

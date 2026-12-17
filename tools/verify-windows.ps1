@@ -47,6 +47,10 @@ $probes = @{
     development = 'Simulated human takeover, SQLite save, reload and recording opt-out passed'
     engine = 'Engine audio probe passed'
     engineer = 'Engineer checks passed'
+    'hard-push' = 'Hard Push hotlap, cancellation, handover and rollback passed'
+    'private-panel' = 'Private panel passed'
+    'kerb-paint' = 'Circuit kerb paint passed'
+    session = 'Ghost states passed'
 }
 foreach ($probe in $probes.Keys) {
     $probeLog = Join-Path $root "$probe.log"

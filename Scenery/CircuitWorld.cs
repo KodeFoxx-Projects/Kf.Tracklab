@@ -69,6 +69,8 @@ public partial class CircuitWorld : Node3D
             varying float elevation;
             varying float road_distance;
             uniform bool forest;
+            uniform vec3 kerb_stripe = vec3(.94,.19,.16);
+            uniform vec3 kerb_band = vec3(.99,.97,.92);
             uniform bool detailed_light;
             uniform float wetness;
             uniform float overcast;
@@ -132,7 +134,7 @@ public partial class CircuitWorld : Node3D
                     float width = max(fwidth(UV.y),0.02);
                     float rib = sin(UV.y*16.) * (1.-smoothstep(.02,.24,width));
                     float light = smoothstep(-width*.45,width*.45,sin(UV.y*.785398));
-                    rgb = mix(vec3(.94,.19,.16), vec3(.99,.97,.92), light) + rib*.042;
+                    rgb = mix(kerb_stripe, kerb_band, light) + rib*.042;
                 }
                 if (UV.x > 0.5) {
                     float grain = noise(xz*.68) * .028 + noise(xz*9.) * .074 * (1.-smoothstep(.045,.22,px));
@@ -243,6 +245,7 @@ public partial class CircuitWorld : Node3D
     {
         _roadLength=layout.Length;
         _finish.SetShaderParameter(_forestParam,c.Forest);
+        SetKerbPaint(c.KerbStripe,c.KerbBand);
         _air.FogDepthEnd = c.Forest ? 680 : 820;
         _coarse = fast && layout.Road.Length > 3000;
         _clearance.Build(layout,c.Width*.5f,c.Forest && !(_coarse && _distant));

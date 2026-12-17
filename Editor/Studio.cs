@@ -12,7 +12,7 @@ public partial class Studio : Control
     enum Mode { Edit, Draw, Pan, Kerbs, Pit, Chicane }
     enum View { Plan, Orbit, Lap, Race }
     enum Drag { None, Knot, Pan, Orbit, Width, Radius, Seek, Elevation, Graph, Turntable, PaintHue, PaintTone, Chicane, Banking }
-    enum Dialog { None, Library, Save, Help, Themes, Setup, Graphics, About, Telemetry, Tyres }
+    enum Dialog { None, Library, Save, Help, Themes, Setup, Graphics, About, Telemetry, Tyres, KerbPaint, TestTracks }
     const float Header = 68, Footer = 38, Dock = 292;
     readonly CircuitWorld world = new();
     readonly Trackside details = new();
@@ -65,7 +65,14 @@ public partial class Studio : Control
         if(record) captureLeft=recordIncident?24.96f:recordRace?32f:StudioDuration+Sting+1.05f;
         string path = isolated || record ? System.IO.Path.Combine(System.IO.Path.GetTempPath(), "TrackLab-test-" + Guid.NewGuid().ToString("N"))
             : ProjectSettings.GlobalizePath("user://");
-        StartLog(path);
+        // A preview can be played alongside the stable game without changing its
+        // autosave, timing records, controller settings or learned lines.
+        if(!isolated && !record && IsTestBuild(BuildInfo.Version))
+            path=System.IO.Path.Combine(path,"Preview-"+BuildInfo.Id.Split('-')[0]);
+        StartLog(path,isolated || record);
+        if(!isolated && !record)
+            DiscoverTestTracks(System.IO.Path.Combine(System.Environment.GetFolderPath(
+                System.Environment.SpecialFolder.LocalApplicationData),"Kf.TrackLab","PrivateTracks"),BuildInfo.Version);
         store = new ProjectStore(path,playtest);
         garage=new Garage(path);
         Preferences(path);
@@ -202,7 +209,7 @@ public partial class Studio : Control
     void FlushSession()
     {
         saveDelay = -1;
-        saveFailed = !store.SaveSession(track);
+        saveFailed = !track.PrivatePreview && !store.SaveSession(track);
         if (saveFailed) Notify("Could not autosave this session");
         QueueRedraw();
     }
@@ -335,6 +342,7 @@ public partial class Studio : Control
 
     void Open(Dialog panel)
     {
+        if(dialog==Dialog.KerbPaint) world.SetKerbPaint(track.KerbStripe,track.KerbBand);
         if(dialog==Dialog.Telemetry && panel!=dialog) CloseHistory();
         if(controllerOpen) ClearPadTest();
         controllerOpen=false;
@@ -419,6 +427,7 @@ public partial class Studio : Control
         try { store.Save(copy); }
         catch (System.IO.IOException) { Notify("Could not save this circuit. Check the log."); return; }
         track.Name = name;
+        track.PreviewTitle = null;
         FlushSession();
         Open(Dialog.None);
         if (!saveFailed) Notify("Circuit saved to library");

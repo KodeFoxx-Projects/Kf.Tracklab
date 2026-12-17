@@ -13,10 +13,12 @@ public partial class Studio
     // Targets are rebuilt on every draw. Never activate a callback from
     // the previous screen if another button arrives before the next draw.
     readonly record struct PadPage(Dialog Dialog, bool Home, bool Controller, bool Paused,
-        bool Pit, bool Crash, bool Exit, bool Mix, bool Desk, bool Help, bool Weather, bool Forecast, VoiceList Voices);
+        bool Pit, bool Crash, bool Exit, bool Mix, bool Desk, bool Help, bool Weather, bool Forecast, VoiceList Voices,
+        bool Laps,bool List);
     PadPage drawnPage;
     PadPage CurrentPage => new(dialog,home,controllerOpen,view==View.Race && racePaused,
-        pitPanel,confirmCrash,confirmExit,mixOpen,deskOpen,pauseHelp,weatherChoice>=0,forecastOpen,voiceList);
+        pitPanel,confirmCrash,confirmExit,mixOpen,deskOpen,pauseHelp,weatherChoice>=0,forecastOpen,voiceList,
+        lapScreen,lapScreen && lapList);
     bool PadMenuOpen => confirmExit || mixOpen || (!deskOpen && !benchmarking &&
         (dialog!=Dialog.None || (home && opening>=Sting) || (view==View.Race && racePaused)));
 
@@ -100,6 +102,8 @@ public partial class Studio
         if(!KeyboardMenuOpen || drag!=Drag.None || key.CtrlPressed || key.MetaPressed || key.AltPressed) return false;
         if(!confirmExit && controllerOpen && (padTesting || bindAction>=0 || tuneDrag>=0)) return false;
         var code=key.Keycode;
+        if(lapScreen && !confirmExit && !deskOpen && !mixOpen) return LapInput(code,key.ShiftPressed);
+        if(code==Key.L && CanOpenLaps) { OpenLapReview(); return true; }
         if(EditingPaint) return PaintKey(code,key.ShiftPressed);
         if(code==Key.Escape)
         {
@@ -237,6 +241,8 @@ public partial class Studio
 
     bool PadMenuButton(JoyButton button)
     {
+        if(lapScreen && !confirmExit && !deskOpen && !mixOpen) return LapPad(button);
+        if(button==JoyButton.Y && padButtons[2]!=button && CanOpenLaps) { OpenLapReview(); return true; }
         if(EditingPaint)
         {
             PaintKey(button switch {

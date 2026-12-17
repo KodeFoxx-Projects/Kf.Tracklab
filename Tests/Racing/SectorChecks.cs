@@ -5,12 +5,15 @@ static class SectorChecks
 {
     public static void Run()
     {
+        ClockPrecision();
+        FirstTimedLap();
         FinishLineLimits();
         const float dt = 1f / 120;
         var track = Examples.All()[0];
         var layout = Geometry.Build(track);
         var line = new RaceLine(track, layout);
         var race = new HotLap(track, layout, line, CarClass.GT, RunPlan.Push);
+        if(!race.SetFirstLapTimed(false)) throw new Exception("Opt in to a full warm-up");
 
         static void Check(bool success, string scenario)
         {
@@ -84,6 +87,55 @@ static class SectorChecks
         Check(race.LatestStatus[0] == SplitStatus.Empty && race.LatestStatus[1] == SplitStatus.Partial,
             "skipped gate never fabricates a split");
         Console.WriteLine("Live splits, provisional records, invalid laps, pit service and reset passed.");
+    }
+
+    static void ClockPrecision()
+    {
+        foreach (var (time, label, seconds) in new[]
+        {
+            (27.99149f,"0:27.991","27.991"), (27.99151f,"0:27.991","27.991"),
+            (59.9999f,"0:59.999","59.999"), (60f,"1:00.000","60.000"),
+            (60.0006f,"1:00.000","60.000"), (60.0011f,"1:00.001","60.001")
+        })
+        {
+            var record=new LapRecords();
+            record.Prepare();
+            foreach(int driver in new[]{1,2})
+            {
+                if(!record.Record(driver,true,time,[time,1,1]) ||
+                    record.ByOwner![driver][0]!=time ||
+                    LapClock.Label(record.ByOwner[driver][0])!=label ||
+                    LapClock.Seconds(record.ByOwner[driver][1])!=seconds)
+                    throw new Exception($"Lap and sector milliseconds disagree for {driver} at {time:R}");
+            }
+        }
+    }
+
+    static void FirstTimedLap()
+    {
+        foreach(var track in Examples.All().Where(c=>c.Name is "Highbank Oval" or "Circuit Zolder"))
+        {
+            var layout=Geometry.Build(track);
+            var line=new RaceLine(track,layout);
+            foreach(bool manual in new[]{true,false})
+            {
+                var race=new HotLap(track,layout,line,CarClass.Formula,RunPlan.Push) { AutoDrive=!manual };
+                if(!race.NextLapTimed || !race.SetFirstLapTimed(false) || race.NextLapTimed ||
+                    !race.SetFirstLapTimed(true) || !race.NextLapTimed || race.AutoDrive==manual)
+                    throw new Exception("Timing request must be independent of driver and pace");
+                var stripe=SurfaceMap.AtDistance(layout.Road,layout.StartDistance);
+                var tangent=layout.PitReference.Tangent;
+                race.SetPitApproach(stripe-.12f*tangent,tangent,32,flying:false);
+                race.Step(1f/120,0,0,0);
+                if(race.Lap!=1 || !race.FlyingLap || race.LastCrossingTimed || race.BestLap>0 ||
+                    race.SetFirstLapTimed(false)) throw new Exception("Timed start after a partial lap: "+track.Name);
+                race.ResetCar();
+                if(race.FlyingLap || !race.NextLapTimed) throw new Exception("Fresh push timing after reset");
+            }
+            var prep=new HotLap(track,layout,line,CarClass.Formula,RunPlan.LongRun) {AutoDrive=false};
+            if(prep.NextLapTimed || !prep.SetFirstLapTimed(true) || !prep.NextLapTimed || prep.AutoDrive)
+                throw new Exception("Human can opt out of preparation");
+        }
     }
 
     static void FinishLineLimits()

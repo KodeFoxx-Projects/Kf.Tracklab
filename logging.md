@@ -1,5 +1,11 @@
 # TrackLab playtest logging
 
+## Readable session logs in 0.4
+
+Each normal launch writes a dated UTF-8 text report alongside the detailed JSONL recording. Open **F9 → Show file** on the live log or press **Shift + F8**. The report includes session, timing, coaching, radio and performance events. It ends with totals on a clean shutdown.
+
+Development builds write to `Builds/Logs`. Windows exports use `Logs` next to the executable if writable. Other platforms and protected installations use `Logs/Sessions` under the TrackLab profile. Sort by filename to see the newest launch. Each folder retains the latest 20 reports and skips files in use. Automated tests and recordings keep their isolated profiles. Reports are local and may contain your track names.
+
 ## During a test
 
 Press **F9** in the start screen, designer or Hotlap. Choose **Pin live log** to keep the four newest entries in view while driving. Open the panel again to read the latest 500 events. Use the arrow buttons for previous launches, the wheel or paging buttons for older entries, and **Latest** to return to the newest entry. Click a row for detail. **Show file** opens the selected file's location. The JSONL file contains the full text if an entry exceeds the panel preview.

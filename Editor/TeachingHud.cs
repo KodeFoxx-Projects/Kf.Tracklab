@@ -8,11 +8,22 @@ public partial class Studio
     int latestLearned=-1;
     ulong learnedAt;
 
-    enum TeachingState { Hidden, Approach, Showing, Learned, Trying, Pending }
+    enum TeachingState { Hidden, Approach, Showing, Learned, Trying, Pending, Feedback }
     readonly record struct TeachingCue(TeachingState State,int Knot,float Progress,float Metres=0,int Pending=0);
 
     string TeachingBlock => changingWeather?"Weather practice":coach==null?"Recording off":pendingLessons!=null?"Loading lines":
         race.PitRequested?"In lap · paused":race.SectorStatus==SplitStatus.Empty?"After pit exit":"";
+
+    int feedbackKnot=-1,feedbackTick;
+    string feedbackTitle="",feedbackDetail="";
+    void TeachingFeedback(int knot,string title,string detail)
+    {
+        if(practice!=null || changingWeather) return;
+        feedbackKnot=knot;
+        feedbackTick=runTick;
+        feedbackTitle=title;
+        feedbackDetail=detail;
+    }
 
     TeachingCue TeachingStatus()
     {
@@ -30,6 +41,9 @@ public partial class Studio
         if(!race.AutoDrive && showing>=0) return new(TeachingState.Showing,showing,coach.Progress(showing));
         if(latestLearned>=0 && Time.GetTicksMsec()-learnedAt<4200 && coach.Learned(latestLearned))
             return new(TeachingState.Learned,latestLearned,1);
+        if(feedbackKnot>=0 && runTick-feedbackTick<600 && race.WithinTrackLimits &&
+            Math.Abs(race.LateralG)<1.4f && race.Brake<.1f && race.Flag is TrackFlag.None or TrackFlag.Green)
+            return new(TeachingState.Feedback,feedbackKnot,0);
         if(race.AutoDrive) return Pending();
         if(race.Damage>0 || race.Speed<2 || race.Gear<0 || race.Flag is not (TrackFlag.None or TrackFlag.Green) ||
             race.Surface is Surface.Grass or Surface.Gravel or Surface.Pit) return default;
@@ -54,7 +68,8 @@ public partial class Studio
     // Reserve room between the map and G meter for a simultaneous tyre
     // warning, even at the 960 × 600 minimum window size.
     static float TeachingHeight(float height) => Math.Clamp(height-546,54,70);
-    static string LearnedTitle(CornerLesson lesson) => lesson.ExitVerified?"FASTER EXIT":
+    static string LearnedTitle(CornerLesson lesson) => lesson.Linked is {} link?$"{link.Label} ADOPTED":
+        lesson.ExitVerified?"FASTER EXIT":
         lesson.Simulated && lesson.VerifiedLapGain>.01f?"AI LAP TEST PASSED":"LINE LEARNED";
     float TeachingHud()
     {
@@ -66,8 +81,10 @@ public partial class Studio
         if(cue.State==TeachingState.Pending)
         {
             Box(new(x,y,3,h),CoastColor);
-            Label($"{cue.Pending} PENDING  ·  {lessonCompound.ToString().ToUpperInvariant()}",x+13,y+h*.29f,12,CoastColor,bold);
-            Label(lessonTrials!=null?"Testing your lines…":"Run a clean AI Push lap",x+13,y+h*.66f,15,White,bold);
+            Label($"{cue.Pending} SAVED  ·  {lessonCompound.ToString().ToUpperInvariant()}",x+13,y+h*.29f,12,CoastColor,bold);
+            string status=lessonTrials!=null?"Testing · Private AI push":requestedTest?"AI push queued":
+                program==RunPlan.LongRun?"Pause · Test my corners":"Waiting for an AI push";
+            Label(status,x+13,y+h*.66f,15,White,bold,0,211);
             return y+h+6;
         }
         var lesson=coach!.Lesson(cue.Knot)!;
@@ -75,6 +92,9 @@ public partial class Studio
         Color tint;
         switch(cue.State)
         {
+            case TeachingState.Feedback:
+                title=feedbackTitle; detail=feedbackDetail; tint=CoastColor;
+                break;
             case TeachingState.Approach:
                 title="TEACH THE AI"; detail=$"Entry in {Math.Ceiling(cue.Metres):0} m"; tint=HumanPaint;
                 break;
@@ -85,12 +105,14 @@ public partial class Studio
                 break;
             case TeachingState.Trying:
                 title="AI TRYING YOUR LINE";
-                detail=lesson.ExitVerified?"Lap gain  "+Number(lesson.VerifiedLapGain,"0.000")+" s":"Your gain  "+Number(lesson.Gain,"0.000")+" s";
+                detail=lesson.Linked is {} replay?$"{replay.Label} · {replay.ReplayGain:F3} s":
+                    lesson.ExitVerified?"Lap gain  "+Number(lesson.VerifiedLapGain,"0.000")+" s":"Your gain  "+Number(lesson.Gain,"0.000")+" s";
                 tint=AiPaint;
                 break;
             default:
                 title=LearnedTitle(lesson);
-                detail=lesson.ExitVerified?"Lap gain  "+Number(lesson.VerifiedLapGain,"0.000")+" s":Number(lesson.Gain,"0.000")+" s faster than AI";
+                detail=lesson.Linked is {} gain?$"Section gain {gain.ReplayGain:F3} s":
+                    lesson.ExitVerified?"Lap gain  "+Number(lesson.VerifiedLapGain,"0.000")+" s":Number(lesson.Gain,"0.000")+" s faster than AI";
                 tint=GoColor;
                 break;
         }

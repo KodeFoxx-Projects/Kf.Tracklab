@@ -34,6 +34,7 @@ public partial class Studio
             femaleEngineer=false;
             StartSession();
             SetBroadcast(1);
+            race.SetFirstLapTimed(false); // Match the gallery's prepared impact trajectory.
             for(int i=0;i<120*380 && race.Lap<2;i++) race.Step(StepTime,0,0,0);
             SyncCapture();
             return;
@@ -267,6 +268,12 @@ public partial class Studio
                 VerifyEngineer();
                 return;
             }
+            if(OS.GetCmdlineUserArgs().Contains("--hard-push-probe"))
+            {
+                await VerifyHardPush(Frame,Capture);
+                BeginShutdown();
+                return;
+            }
             if(OS.GetCmdlineUserArgs().Contains("--development-probe"))
             {
                 await VerifyDevelopment(Frame,Capture);
@@ -323,6 +330,93 @@ public partial class Studio
             {
                 await VerifyElevation(Frame);
                 GD.Print("Elevation probe passed");
+                BeginShutdown();
+                return;
+            }
+            if (OS.GetCmdlineUserArgs().Contains("--private-panel-probe"))
+            {
+                Check(isolated && testTracks.Length==0,"isolated startup");
+                var dir=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(configPath)!,"private-test");
+                DiscoverTestTracks(dir,"Development 0.4");
+                Check(testTracks.Length==0,"no debug panel without a local test folder");
+                System.IO.Directory.CreateDirectory(dir);
+                var file=System.IO.Path.Combine(dir,"fixture.tracklab");
+                var fixture=examples[0].Copy();
+                fixture.KerbStripe=0x1464da;
+                fixture.KerbBand=0xffd833;
+                ProjectStore.ExportCircuit(fixture,file);
+                DiscoverTestTracks(dir,"Release 0.4");
+                Check(testTracks.Length==0,"release hides debug tracks");
+                DiscoverTestTracks(dir,"Beta 0.4");
+                Check(testTracks.Length==1 && !testTracksEnabled,"opt in at each launch");
+                FlushSession();
+                string? previousName=store.LoadSession()?.Name;
+                selectedPad=3;
+                void PressTestPanel(JoyButton button)
+                {
+                    using var input=new InputEventJoypadButton {Device=3,Pressed=true,ButtonIndex=button};
+                    Check(HandlePad(input),$"private panel input {button}");
+                }
+                Welcome();
+                await Frame();
+                Check(home && dialog==Dialog.None && padArea!=default,"private panel starts on Welcome");
+                // Hotlap → designer → history → Exit game → test circuits.
+                PressTestPanel(JoyButton.DpadUp);
+                PressTestPanel(JoyButton.DpadUp);
+                for(int i=0;i<4;i++) PressTestPanel(JoyButton.DpadRight);
+                PressTestPanel(JoyButton.DpadDown);
+                PressTestPanel(JoyButton.A);
+                await Frame();
+                Check(dialog==Dialog.TestTracks && !testTracksEnabled,"controller opens private panel with access off");
+                PressTestPanel(JoyButton.DpadDown);
+                PressTestPanel(JoyButton.A);
+                Check(testTracksEnabled,"controller enables private circuits");
+                await Capture("Beta-circuits");
+                PressTestPanel(JoyButton.DpadDown);
+                PressTestPanel(JoyButton.DpadLeft);
+                PressTestPanel(JoyButton.A);
+                Check(track.DisplayTitle==fixture.Name && track.Name!=fixture.Name && track.KerbStripe==fixture.KerbStripe &&
+                    track.KerbBand==fixture.KerbBand && dialog==Dialog.None,"portable custom paint");
+                track.KerbBand=null;
+                FlushSession();
+                Check(previousName!=null && store.LoadSession()?.Name==previousName,"preserve the normal autosave");
+                Check(ProjectStore.PreviewImport(file).KerbBand==fixture.KerbBand,"private original unchanged");
+                Open(Dialog.TestTracks);
+                LoadTestTrack(true);
+                Check(dialog==Dialog.Setup && track.KerbBand==fixture.KerbBand,"fresh copy for hotlap setup");
+                CancelDialog();
+                System.IO.File.WriteAllText(file,"{}");
+                Open(Dialog.TestTracks);
+                LoadTestTrack(false);
+                Check(dialog==Dialog.TestTracks,"bad file does not replace the circuit");
+                GD.Print("Private panel passed");
+                BeginShutdown();
+                return;
+            }
+            if (OS.GetCmdlineUserArgs().Contains("--kerb-paint-probe"))
+            {
+                foreach(string circuit in new[]{"Circuit Zolder","Ardenne Park"})
+                {
+                    Switch(examples.Single(c=>c.Name==circuit).Copy());
+                    var road=layout.Road;
+                    string key=LapRecords.Key(track,layout,CarClass.Formula);
+                    OpenKerbPaint();
+                    PreviewPaint(0x1464da,Circuit.DefaultBand);
+                    await Capture("Kerb-colours");
+                    CancelDialog();
+                    Check(track.KerbStripe==null && track.KerbBand==null,"cancel paint");
+                    OpenKerbPaint();
+                    PreviewPaint(0x161b22,0xffd833);
+                    ApplyPaint();
+                    Check(track.KerbStripe==0x161b22 && track.KerbBand==0xffd833 &&
+                        key==LapRecords.Key(track,layout,CarClass.Formula) && road.SequenceEqual(layout.Road),
+                        "kerb paint preserves records and geometry");
+                    Undo();
+                    Check(track.KerbStripe==null && track.KerbBand==null,"undo paint");
+                    Undo(true);
+                    Check(track.KerbStripe==0x161b22 && track.KerbBand==0xffd833,"redo paint");
+                }
+                GD.Print("Circuit kerb paint passed");
                 BeginShutdown();
                 return;
             }
@@ -952,6 +1046,7 @@ public partial class Studio
             toastTime=0;
             StartSession();
             race.LoadLearning(new float[race.ExportLearning().Length]);
+            Check(race.SetFirstLapTimed(false),"reproducible warm-up before impact");
             for(int i=0;i<120*380 && race.Lap<2;i++) race.Step(StepTime,0,0,0);
             SyncCapture();
             for(int i=0;i<600;i++) TickSession(StepTime);
@@ -1013,6 +1108,7 @@ public partial class Studio
             // Another incident, this time skipping before the lift.
             race.LoadLearning(new float[race.ExportLearning().Length]);
             race.AutoDrive=autopilot=true;
+            Check(race.SetFirstLapTimed(false),"repeat impact preparation after tow");
             for(int i=0;i<120*380 && race.Lap<2;i++) race.Step(StepTime,0,0,0);
             SyncCapture();
             recordIncident=true;
@@ -1045,7 +1141,7 @@ public partial class Studio
             Undo(true); Check(track.Points[2]!=point,"redo");
             Undo();
             await Frame();
-            Click(new Vector2(Size.X-34,Header+258));
+            Click(new Vector2(Size.X-22-114-20,Header+258));
             Check(!track.AutoKerbs,"toggle kerbs");
             SetKerb(2,KerbMode.Both);
             Check(layout.Road.Any(s => s.LeftKerb && s.RightKerb),"manual kerbs");

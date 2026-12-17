@@ -6,8 +6,10 @@ if (args.Contains("--weather")) { WeatherChecks.Run(); return; }
 if (args.Contains("--signals")) { SignalChecks.Run(); return; }
 if (args.Contains("--pit-bays")) { PitChecks.Run(); return; }
 if (args.Contains("--banks")) { BankChecks.Run(); return; }
+if (args.Contains("--oval-lines")) { OvalLineChecks.Run(); return; }
 if (args.Contains("--practice")) { PracticeChecks.Run(); return; }
 if (args.Contains("--teaching")) { TeachingChecks.Run(); TeachingChecks.Trials(); return; }
+if (args.Contains("--timing")) { SectorChecks.Run(); GhostChecks.Run(); return; }
 if (args.Contains("--aero-matrix")) { AeroChecks.Run(); return; }
 if (args.Contains("--pad-grip")) { PadSteeringChecks.Run(); PadGripChecks.Run(); return; }
 if (args.Contains("--corner-matrix")) { PracticeChecks.Matrix(); return; }
@@ -46,7 +48,7 @@ foreach (var track in Examples.All().Append(compact))
             lap.Step(dt, 0, 0, 0);
             max = Math.Max(max, lap.Speed);
             if (lap.Surface is Surface.Grass or Surface.Gravel) ++off;
-            if (lap.Lap == 3 && !lap.PitRequested) lap.RequestPit();
+            if (lap.Lap == (plan==RunPlan.Push ? 2 : 3) && !lap.PitRequested) lap.RequestPit();
             if (lap.Phase == "SERVICE") service = true;
             if (service && lap.Phase == "OUT LAP") break;
             if (lap.Lap > 4) break;
@@ -211,6 +213,7 @@ GhostChecks.Run();
 WeatherChecks.Run();
 PitChecks.Run();
 BankChecks.Run();
+OvalLineChecks.Run();
 
 static void Check(bool success, string scenario)
 {

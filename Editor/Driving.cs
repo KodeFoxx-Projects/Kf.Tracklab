@@ -300,7 +300,7 @@ public partial class Studio
     static float KeyAxis(Key key, Key alternate) => Input.IsKeyPressed(key)||Input.IsKeyPressed(alternate)?1:0;
     void TickSession(double delta)
     {
-        if(racePaused) return;
+        if(racePaused) { PollPausedLessons(); return; }
         if(practice is {Finished:true})
         {
             RadioFrame((float)delta);

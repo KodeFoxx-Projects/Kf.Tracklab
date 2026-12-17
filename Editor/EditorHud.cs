@@ -124,8 +124,8 @@ public partial class Studio
         var library = new Rect2(196,13,252,42);
         if (Hot(library)) Box(library,Hover,7);
         Icon("open",new(216,34),Dim,20);
-        Label(track.Name,237,34,16,Text,bold,0,180);
-        Icon("chevron",new(Math.Min(424,251+Measure(track.Name,16,bold)),34),Dim,16);
+        Label(track.DisplayTitle,237,34,16,Text,bold,0,180);
+        Icon("chevron",new(Math.Min(424,251+Measure(track.DisplayTitle,16,bold)),34),Dim,16);
         Register(library,()=>Open(Dialog.Library),"Open examples and saved circuits");
         float center=w/2-52;
         Box(new Rect2(center-117,12,346,44),Dark,10);
@@ -289,7 +289,12 @@ public partial class Studio
         Label("TURNS",l+164,y+90,11,Dim,bold);
         Label(layout.Corners.ToString(),l+163,y+126,36,Text,display);
         Slider(l,y+190,w,"Track width",track.Width,12,22,Drag.Width);
-        Toggle(l,y+258,w,"Automatic kerbs",track.AutoKerbs,()=>Change(()=>track.AutoKerbs=!track.AutoKerbs));
+        Toggle(l,y+258,w-114,"Auto kerbs",track.AutoKerbs,()=>Change(()=>track.AutoKerbs=!track.AutoKerbs));
+        var paint=new Rect2(r-104,y+241,104,34);
+        Box(paint,Hot(paint)?Hover:Ink,6);
+        KerbSample(new(paint.Position+new Vector2(7,8),new(32,18)),track.KerbStripe,track.KerbBand,4);
+        Label("Colours",r-59,y+258,13,Text,bold);
+        Register(paint,OpenKerbPaint,"Circuit kerb colours   ·   Shift + K   /   Y",pad:PadFocus.Item);
         Rule(y+284);
         Label("Pit lane",l,y+310,17,Text,bold);
         Label(layout.Pit.Length>0?Number(layout.Pit[^1].Distance,"0")+" m":"Pending",r,y+310,14,layout.Pit.Length>0?Dim:Warning,bold,1);

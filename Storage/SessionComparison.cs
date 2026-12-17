@@ -58,6 +58,7 @@ internal sealed class SessionComparison
     readonly float[] sectors = new float[3];
     readonly SectorTiming[] gates = new SectorTiming[3];
     internal LapTiming Timing => new(flyingLap, gates[0], gates[1], gates[2]);
+    internal float CompletedSector(int i)=>sectors[i];
     readonly List<TracePoint> segment = new();
     int sectorOwners, lapOwners, owner;
     bool clean = true, interrupted, flyingLap;
@@ -91,7 +92,7 @@ internal sealed class SessionComparison
             // Bound storage even if the driver parks indefinitely. Do not
             // present a gap, tow or truncated trace as a complete lap.
             float step = float.Hypot(point.X - last.X, point.Y - last.Y);
-            if (segment.Count >= 12_000 || point.Lap != last.Lap || point.Tick - last.Tick != 12 ||
+            if (point.BreakBefore || segment.Count >= 12_000 || point.Lap != last.Lap || point.Tick - last.Tick != 12 ||
                 !float.IsFinite(step) || step > 15) BreakTrace();
             else distance += step;
         }

@@ -137,7 +137,7 @@ public partial class Studio
             var from=Project(Offset(road[i],edge));
             var to=Project(Offset(road[i+1],edge));
             DrawLine(from,to,(int)((road[i].Distance-road[begin].Distance)/4)%2==0 ?
-                SignalRed : Colors.White,width,true);
+                KerbColour(film.KerbStripe??Circuit.DefaultStripe) : KerbColour(film.KerbBand??Circuit.DefaultBand),width,true);
         }
 
         var centre=Project(Offset(apex,radius));

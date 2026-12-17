@@ -12,14 +12,15 @@ internal sealed class RecordWriter
 {
     Task pending = Task.CompletedTask;
 
-    public void Queue(string file, LapRecords source, Action<string,string> log)
+    public void Queue(string file, LapRecords source, Action<string,string> log, float length=0)
     {
         var snapshot = new LapRecords
         {
             Best = (float[])source.Best.Clone(),
             Learned = (float[])source.Learned.Clone(),
             ByOwner = source.ByOwner?.Select(row => (float[])row.Clone()).ToArray(),
-            Ghost = (byte[]?)source.Ghost?.Clone()
+            Ghost = (byte[]?)source.Ghost?.Clone(),
+            PracticeGhost = (byte[]?)source.PracticeGhost?.Clone()
         };
         var previous = pending;
         pending = Task.Run(async () =>
@@ -29,7 +30,7 @@ internal sealed class RecordWriter
             {
                 for (int attempt = 0; ; ++attempt)
                 {
-                    try { Save(file, snapshot); break; }
+                    try { Save(file, snapshot,length); break; }
                     // Release every handle before sleeping. At most 465 ms
                     // total delay on a persistently locked record.
                     catch (IOException) when (attempt < 5)
@@ -60,14 +61,14 @@ internal sealed class RecordWriter
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { return null; }
     }
 
-    static void Save(string file, LapRecords snapshot)
+    static void Save(string file, LapRecords snapshot,float length)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         // Keep this empty lock file. Deleting it would let another writer
         // open a different inode while an earlier process still holds it.
         using var guard = File.Open(file + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
         if (!snapshot.Prepare()) throw new JsonException("Invalid lap record.");
-        if (Read(file) is { } previous) Merge(snapshot, previous);
+        if (Read(file) is { } previous) Merge(snapshot, previous,length);
         string temporary = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
@@ -78,7 +79,7 @@ internal sealed class RecordWriter
         finally { File.Delete(temporary); }
     }
 
-    static void Merge(LapRecords snapshot, LapRecords previous)
+    static void Merge(LapRecords snapshot, LapRecords previous,float length)
     {
         static void Best(float[] target, float[] old)
         {
@@ -86,15 +87,14 @@ internal sealed class RecordWriter
                 if (old[i] > 0 && (target[i] == 0 || old[i] < target[i])) target[i] = old[i];
         }
 
-        // A missing replay on a faster lap invalidates the slower one. In
-        // a tie, prefer a complete replay to an empty recording.
-        float manual = snapshot.ByOwner![2][0], savedManual = previous.ByOwner![2][0];
-        if (savedManual > 0 && (manual == 0 || savedManual < manual ||
-            savedManual == manual && previous.Ghost != null))
-            snapshot.Ghost = previous.Ghost;
+        // A concurrent faster lap without a recording demotes the slower
+        // replay to practice. Check each replay against its own record first.
+        var current=snapshot.Replay(length);
+        var saved=previous.Replay(length);
         Best(snapshot.Best, previous.Best);
-        for (int i = 0; i < snapshot.ByOwner.Length; ++i)
-            Best(snapshot.ByOwner[i], previous.ByOwner[i]);
+        for (int i = 0; i < snapshot.ByOwner!.Length; ++i)
+            Best(snapshot.ByOwner[i], previous.ByOwner![i]);
+        snapshot.SaveReplay(saved!=null && (current==null || saved.Seconds<=current.Seconds) ? saved : current);
 
         // Confidence only grows. Keep the corresponding pace adjustment
         // with each section, allowing fresh evidence to win equal confidence.

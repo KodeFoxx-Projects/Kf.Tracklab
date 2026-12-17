@@ -339,6 +339,8 @@ static class TeachingChecks
 
     public static void Run()
     {
+        LinkedTeachingChecks.Run();
+        HardPushChecks.Run();
         var track=Examples.All().Single(c=>c.Name=="Circuit Zolder");
         var layout=Geometry.Build(track);
         var line=new RaceLine(track,layout);

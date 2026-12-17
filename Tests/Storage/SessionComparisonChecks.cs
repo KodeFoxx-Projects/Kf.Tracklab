@@ -10,6 +10,7 @@ static class SessionComparisonChecks
 
     public static void Run()
     {
+        LapReviewChecks.Run();
         var comparison = new SessionComparison();
         var you = comparison.You;
         var ai = comparison.AI;

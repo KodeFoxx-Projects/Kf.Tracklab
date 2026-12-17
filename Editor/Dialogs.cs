@@ -11,6 +11,8 @@ public partial class Studio
         if (dialog==Dialog.Telemetry) { HistoryPanel(); return; }
         if (dialog==Dialog.About) { AboutPanel(); return; }
         if (dialog==Dialog.Themes) { ThemePicker(); return; }
+        if (dialog==Dialog.KerbPaint) { DrawKerbPaint(); return; }
+        if (dialog==Dialog.TestTracks) { DrawTestTracks(); return; }
         if (dialog==Dialog.Tyres) { TyrePanel(); return; }
         if (dialog==Dialog.Setup) { SessionSetup(); return; }
         if (dialog==Dialog.Library && (importPreview!=null || revisions!=null)) { DrawExchange(); return; }

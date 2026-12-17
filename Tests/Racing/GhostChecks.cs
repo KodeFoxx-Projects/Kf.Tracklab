@@ -68,7 +68,16 @@ static class GhostChecks
             Check(Math.Abs(pose.Metres - gate) < .002f && Math.Abs(pose.Heading.Length() - 1) < .001f, "seek across timing gates");
         }
         Check(GhostLap.Decode(old.Ghost[..^1], layout.Length, race.LastLap) == null &&
-            GhostLap.Decode(old.Ghost, layout.Length, race.LastLap + 1) == null, "truncated and stale recordings rejected");
+            GhostLap.Decode(old.Ghost, layout.Length, race.LastLap + 1) == null &&
+            GhostLap.Decode(old.Ghost, layout.Length+100, race.LastLap)==null, "truncated and stale recordings rejected");
+        var historical=new LapRecords();
+        historical.Prepare();
+        historical.Record(2,true,race.LastLap-.5f,[1,2,3]);
+        historical.Ghost=old.Ghost[..^1];
+        Check(historical.Replay(layout.Length)==null,"corruption leaves an official time without a ghost");
+        historical.SaveReplay(ghost);
+        Check(historical.Ghost==null && historical.Replay(layout.Length)?.Seconds==race.LastLap &&
+            historical.ByOwner![2][0]<race.LastLap,"slower clean lap provides a practice reference only");
         Check(!ghost!.Append(new(float.NaN, 0, default, 0)), "reject invalid time");
         var midpoint = GhostPose.Between(new(0, 0, default, 3.1f), new(1, 1, default, -3.1f), .5f);
         Check(midpoint.Heading.X < -.99f, "heading interpolates across the angle seam");
@@ -144,8 +153,13 @@ static class GhostChecks
             writer.Queue(path, Lap(81, 2), Log);
             writer.Queue(path, Lap(83, 2, true), Log);
             merged = Reload();
-            Check(merged.ByOwner![2][0] == 81 && merged.Ghost == null && errors.IsEmpty,
-                "faster unrecorded manual lap invalidates stale replay");
+            Check(merged.ByOwner![2][0] == 81 && merged.Ghost == null &&
+                merged.Replay(3000)?.Seconds==82 && errors.IsEmpty,
+                "faster unrecorded manual lap leaves the fastest valid practice replay");
+            writer.Queue(path,Lap(80,2,true),Log);
+            merged=Reload();
+            Check(merged.Replay(3000)?.Seconds==80 && merged.Ghost!=null && merged.PracticeGhost==null,
+                "new recorded personal best replaces the practice reference");
 
             using (File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
             {

@@ -12,6 +12,7 @@ public partial class Studio
 
     void PauseDashboard()
     {
+        if(lapScreen) { DrawLapReview(); return; }
         float left=PauseLeft,y=PauseTop,right=Size.X-left;
         var panel=new Rect2(left,y,right-left,532);
         Box(new(Vector2.Zero,Size),new Color("070913aa"));
@@ -40,16 +41,18 @@ public partial class Studio
         Button(new(x+88,y+464,64,36),"Log",()=>Desk(0));
         Button(new(x+158,y+464,62,36),"Mix",ToggleMix);
         float l=left+290,r=right-26;
-        Label(track.Name,l,y+38,23,Text,bold,0,r-l-188);
+        Label(track.DisplayTitle,l,y+38,23,Text,bold,0,r-l-188);
         Label($"{CarNames[ClassId]}   /   LAP {race.Lap:00}",r,y+39,13,Dim,bold,1);
         if(pauseHelp || practice!=null)
         {
             DrivingControls(l,y,r);
             return;
         }
-        Label("SESSION BESTS",l,y+77,12,High,bold);
-        string shared=fastestDriver==3?"Assisted session best   "+TimeLabel(race.BestLap):"";
-        Label(shared,r,y+77,13,Dim,bold,1);
+        Label("SESSION BESTS",l,y+73,12,High,bold);
+        string shared=fastestDriver==3?"Shared best   "+TimeLabel(race.BestLap):GhostStatusText;
+        Label(shared,l+125,y+73,13,Dim,bold,0,r-l-290);
+        Button(new(r-152,y+55,152,34),AllLapsTitle,OpenLapReview,
+            hint:"Compare any pair of laps, including untimed laps and earlier stints");
         DrawComparisonTimes(sessionTimes,l,y+93,r,false);
         Line(l,y+462,r,y+462,Divider);
         string status=changingWeather?"Weather practice":runId.Length==0?"Recording off or unavailable":coach==null || pendingLessons!=null?"Loading lines…":
@@ -58,6 +61,7 @@ public partial class Studio
         var turn=sessionMap is {Cursor:>=0} map?map.TurnAt(map.Cursor):null;
         bool lessons=coach!=null && sessionMap!=null &&
             Array.Exists(sessionMap.Turns,t=>Reviewable(coach.Lesson(t.Number-1)));
+        if(summary=="") summary=PendingLessonStatus;
         Label(summary==""?"AI LEARNING":summary,l,y+483,13,summary==""?High:Text,bold,0,r-l-(lessons?282:216));
         if(lessons && !sessionMap!.ShowLesson && turn is {} selected && Reviewable(coach!.Lesson(selected.Number-1)))
             Button(new(r-270,y+467,270,32),$"Compare saved lines   /   T{selected.Number}",()=>sessionMap.OpenLesson(selected));
@@ -72,7 +76,9 @@ public partial class Studio
               lessonTrials!=null?"Testing your saved corners on a private AI lap…":
               runId.Length==0?"Enable recording in Run history before starting your next session.":
               "Clean corners can teach the AI even when the lap is invalid.";
-        Label(tip,l,y+506,13,Dim,medium,0,r-l);
+        if(CanTestMyCorners)
+            Button(new(r-173,y+502,173,26),"Test my corners",()=>TestMyCorners(),hint:"Run a private AI test with your saved lines");
+        Label(tip,l,y+512,13,Dim,medium,0,r-l-(CanTestMyCorners?183:0));
     }
 
     // The plotted laps and the coach's saved 120 Hz evidence can come from
@@ -80,6 +86,8 @@ public partial class Studio
     static string LessonDetail(int turn,CornerLesson? lesson)
     {
         string prefix=$"T{turn}   ·   ";
+        if(lesson is {Active:true,Linked:not null}) return prefix+lesson.TrialVerdict();
+        if(lesson?.Proposal is {} link) return prefix+link.Label+" saved · Waiting for a private AI push";
         if(lesson is {Active:true})
         {
             if(lesson.ExitVerified) return prefix+$"AI using your exit   ·   Test lap {lesson.VerifiedLapGain:F3} s faster";
@@ -122,20 +130,25 @@ public partial class Studio
             hasObserved|=u.mark=="*" || v.mark=="*";
             if(i%2==0) Box(new(x,cy-row/2,w,row),Dark,4);
             Label(i==0?"Lap":"S"+i,x+10,cy,14,Text,bold);
-            string Value((float time,string mark) cell)=>cell.time<=0?"—":
-                (i==0?TimeLabel(cell.time):SplitLabel(cell.time))+cell.mark;
-            Label(Value(u),a,cy,15,Text,bold,1);
-            Label(Value(v),b,cy,15,Text,bold,1);
+            void Show((float time,string mark) cell,float col)
+            {
+                string value=cell.time<=0?"—":i==0?TimeLabel(cell.time):SplitLabel(cell.time);
+                Label(value,col,cy,15,Text,bold,1);
+                if(cell.mark!="") Label(cell.mark=="†"?"Clean":"Untimed",col-Measure(value,15,bold)-7,cy,11,Dim,bold,1);
+            }
+            Show(u,a);
+            Show(v,b);
             long ms=ClockMs(u.time)-ClockMs(v.time);
             bool both=u.time>0 && v.time>0;
             string gap=!both?"—":ms==0?"Even":(ms<0?"You  ":"AI  ")+Number(Math.Abs(ms)/1000f,"0.000")+" s";
             bool unofficial=u.mark=="*" || v.mark=="*";
-            Label(gap+(both && unofficial?"*":""),right-10,cy,14,
+            Label(gap,right-10,cy,14,
                 !both || ms==0 || unofficial?Dim:ms<0?human:ai,bold,1);
         }
         float top=y+24+4*row;
-        string guide=hasClean?"† Clean sector on a shared or untimed lap.  ":"";
-        guide+=hasObserved?"* Untimed observation. Excluded from records.":"";
+        string guide=hasClean?"Clean sectors can count on shared laps.  ":"";
+        guide+=hasObserved?"Untimed laps are excluded from records.":"";
+        if(!history) guide=TimingStatusText+"   ·   "+TimingReasonText;
         if(guide=="") guide="Solo laps only. Each sector can come from a different lap.";
         Label(guide,x+4,top+14,12,Dim,medium,0,w-8);
         LinkedTelemetry(data,history?historyMap:sessionMap,x,top+32,right,history,human,ai);

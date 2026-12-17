@@ -48,6 +48,7 @@ public partial class Studio
         if(controllerOpen && TuneDrag(e)) return;
         if (e is InputEventMouseMotion m)
         {
+            if(lapScreen) LapMap.FollowMouse();
             if(dialog==Dialog.Telemetry && reviewTab==ReviewTab.Times) historyMap?.FollowMouse();
             if(dialog==Dialog.Telemetry && reviewTab==ReviewTab.Graphs && m.Relative.LengthSquared()>0)
                 historyGraphCursor=-1;
@@ -89,6 +90,11 @@ public partial class Studio
         if (!confirmExit && view==View.Race && !racePaused && controlsTime<=0 && !deskOpen && !inRecovery && Hit(pointer)==null)
         {
             controlsTime=3.6f;
+            return;
+        }
+        if(lapScreen && listRect.HasPoint(pointer) && !confirmExit && click.ButtonIndex is MouseButton.WheelDown or MouseButton.WheelUp)
+        {
+            ScrollLaps(click.ButtonIndex==MouseButton.WheelDown?1:-1);
             return;
         }
         if (Hit(pointer) is { } target)
@@ -287,7 +293,7 @@ public partial class Studio
         {
             GetViewport().SetInputAsHandled(); return;
         }
-        if (closing || e is not InputEventKey k || !k.Pressed || k.Echo) return;
+        if (closing || e is not InputEventKey k || !k.Pressed || k.Echo && !(lapScreen && k.Keycode is Key.Left or Key.Right)) return;
         if (benchmarking)
         {
             if(k.Keycode==Key.Escape) CancelBenchmark();
@@ -423,6 +429,7 @@ public partial class Studio
                 case Key.V: SetMode(Mode.Edit); break;
                 case Key.D: SetMode(Mode.Draw); break;
                 case Key.H: SetMode(Mode.Pan); break;
+                case Key.K when k.ShiftPressed: OpenKerbPaint(); break;
                 case Key.K: SetMode(Mode.Kerbs); break;
                 case Key.P: SetMode(Mode.Pit); break;
                 case Key.C: SetMode(Mode.Chicane); break;

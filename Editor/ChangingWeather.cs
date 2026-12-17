@@ -41,6 +41,7 @@ public partial class Studio
         {
             WriteRecords();
             CloseGhost();
+            keepStint=true;
             EndTelemetry();
             changingWeather=true;
             times=new LapRecords();

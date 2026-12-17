@@ -16,6 +16,34 @@ public partial class Studio
     float adviceCooldown;
     string activeCue="",pendingMarshal="";
     bool underCaution;
+    string lessonCue="";
+    int lessonTurn,lessonPriority;
+    float lessonExpiry,lessonCooldown;
+    bool lessonWasAI;
+
+    // Keep at most one recent observation. Safety messages always own the channel.
+    partial void LessonRadio(int knot,string intent)
+    {
+        if(multiplier!=1 || changingWeather || practice!=null || race.PitRequested ||
+            race.NeedsRecovery || race.StagingCrash || race.AutoDrive && intent!="lineadopt") return;
+        int rank=intent switch { "lineadopt"=>4, "linkgain"=>3, "linegain"=>2, "linesaved"=>1, _=>0 };
+        if(rank==0 || lessonCooldown>0 && rank<4 || lessonExpiry>0 && rank<=lessonPriority) return;
+        lessonCue=intent;
+        lessonTurn=knot+1;
+        lessonPriority=rank;
+        lessonExpiry=8;
+        lessonWasAI=race.AutoDrive;
+    }
+
+    bool SpeakLesson()
+    {
+        if(lessonExpiry<=0 || !ClearRadio || racePaused || race.ManagingHeat || race.CorrectingLine ||
+            race.Brake>.05f || Math.Abs(race.LateralG)>1.4f || !race.WithinTrackLimits || race.Damage>0) return false;
+        lessonExpiry=0;
+        lessonCooldown=lessonCue=="linesaved"?35:18;
+        Radio("",lessonCue,turn:lessonTurn);
+        return true;
+    }
 
     // A manual drill has an automatic rolling approach. The human still
     // owns the microphone for that entire attempt.
@@ -39,6 +67,7 @@ public partial class Studio
 
     void ResetRadio()
     {
+        lessonExpiry=0;
         radioQueue.Clear();
         sound.StopVoice();
         flagCooldown=radioTime=voiceDeadline=messagePriority=0;
@@ -49,6 +78,7 @@ public partial class Studio
 
     void RadioCheck()
     {
+        lessonCooldown=0;
         reportedBest=0;
         tyreCheckDelay=14;
         lineAdvicePending=wasCorrecting=false;
@@ -90,6 +120,8 @@ public partial class Studio
         while(TakeRadioCall(out var call))
         {
             if(call.Driver && !DriverOnRadio) continue;
+            if(call.Cue=="startlap" && (changingWeather || !race.FlyingLap || !race.LapValid ||
+                race.Sector!=1 || race.LapTime>4 || race.StagingCrash || race.FinishRequested)) continue;
             if(call.Order is PaceOrder order && (!CanGiveOrder || race.Order!=order ||
                 call.Cue=="building" && !race.QualifyingQueued)) continue;
             if(call.Cue is "stintlaps" or "stintreply" && remainingLaps==0) continue;
@@ -188,12 +220,19 @@ public partial class Studio
             radioTime=Math.Min(.04f,voiceDeadline);
         if(radioTime<=0) NextCall();
         sound.MixVoice(dt);
+        lessonCooldown=Math.Max(0,lessonCooldown-dt);
+        lessonExpiry=Math.Max(0,lessonExpiry-dt);
+        if(lessonWasAI!=race.AutoDrive || changingWeather || race.PitRequested || race.NeedsRecovery ||
+            race.StagingCrash || multiplier!=1 || race.Flag is not (TrackFlag.Green or TrackFlag.None))
+            lessonExpiry=0;
         adviceCooldown=Math.Max(0,adviceCooldown-dt);
         heatAdviceCooldown=Math.Max(0,heatAdviceCooldown-dt);
         weatherQuiet=Math.Max(0,weatherQuiet-dt);
         if(!race.ManagingHeat || race.PitRequested || race.NeedsRecovery) heatAdvicePending=false;
         if(!race.CorrectingLine) lineAdvicePending=false;
-        else if(!wasCorrecting && adviceCooldown==0) lineAdvicePending=true;
+        else if(!wasCorrecting && adviceCooldown==0 && race.FlyingLap &&
+            (race.Brake>.1f || race.TargetSpeed>0 && race.Speed>race.TargetSpeed*1.05f))
+            lineAdvicePending=true;
         wasCorrecting=race.CorrectingLine;
         if(practice!=null || multiplier!=1 || inRecovery || race.NeedsRecovery || race.StagingCrash || race.PitRequested ||
             race.FinishRequested || race.Speed<12 || race.Flag!=TrackFlag.None) return;
@@ -217,6 +256,7 @@ public partial class Studio
         }
         // A static dry run can still start on wet tyres or intermediates.
         if(WeatherAdvice()) return;
+        if(SpeakLesson()) return;
         tyreCheckDelay-=dt;
         if(tyreCheckDelay>0 && ClearRadio && !race.ManagingHeat && !race.CorrectingLine)
             OfferLineAdvice();
@@ -332,7 +372,7 @@ public partial class Studio
     // Use the very same truncation to milliseconds as the timing tower.
     static string SpokenTime(float value,bool lap)
     {
-        var time=TimeSpan.FromSeconds(value);
+        var time=TimeSpan.FromMilliseconds(ClockMs(value));
         int m=(int)time.TotalMinutes, s=time.Seconds, ms=time.Milliseconds;
         string Prefix(int n)=> n<60?n.ToString():string.Join(" ",n.ToString().ToCharArray());
         string minutes=lap || m>0 ? Prefix(m)+" "+(s<10?"0 ":""):"";
@@ -340,7 +380,7 @@ public partial class Studio
     }
     // Compare the displayed milliseconds. A difference hidden below the
     // tower's precision must never turn a tied time into a spoken record.
-    static long ClockMs(float seconds)=>TimeSpan.FromSeconds(seconds).Ticks/TimeSpan.TicksPerMillisecond;
+    static long ClockMs(float seconds)=>LapClock.Milliseconds(seconds);
 
     void ReadClock(string cue,float time,bool lap,int priority=1)
     {
@@ -389,12 +429,16 @@ public partial class Studio
         // Do not announce a partial out-lap or give a provisional split
         // record status. Full practice sectors have their own spoken prefix.
         if(multiplier!=1 || messagePriority>=2) return;
+        if(i==2 && race.FlyingLap && race.LapValid && !changingWeather)
+        {
+            Radio("","startlap");
+            return;
+        }
         ReadClock(cue,time,false);
         if(i==2 && practice && race.Lap>1 && race.LatestStatus[0]==SplitStatus.Practice &&
             race.LatestStatus[1]==SplitStatus.Practice)
             ReadClock("practice",race.LatestSectors[0]+race.LatestSectors[1]+time,true);
-        if(i==2 && race.FlyingLap) Radio("","startlap");
-        else if(!practice && split=="strong" && race.Lap%2==i) Radio("","heard",true);
+        if(!practice && split=="strong" && race.Lap%2==i) Radio("","heard",true);
         else if(!practice && split=="slow" && race.Lap%3==i) Radio("","onit",true);
     }
 

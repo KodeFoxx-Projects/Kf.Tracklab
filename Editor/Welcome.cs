@@ -136,7 +136,7 @@ public partial class Studio
         Icon("mark",new(x+41,y-205),Accent,92);
         Label("TRACKLAB",x+102,y-210,77,Text,display);
         Label("CURRENT CIRCUIT",x+2,y-96,13,Dim,bold);
-        Label(track.Name,x,y-54,29,Text,bold,0,353);
+        Label(track.DisplayTitle,x,y-54,29,Text,bold,0,353);
         Label(Number(layout.Length/1000,"0.000")+" km   /   "+layout.Corners+" turns",x+1,y-12,16,Dim);
         var designer=new Rect2(x,y+47,336,56);
         var hotlap=new Rect2(x,y+117,336,52);
@@ -163,6 +163,8 @@ public partial class Studio
         Button(screenButton,IsFullScreen?"Exit full screen":"Full screen",ToggleFullScreen,DisplayIcon,hint:DisplayHint);
         Button(exitButton,"Exit game",RequestExit,"power");
         Label(BuildInfo.Version+"    /    "+BuildInfo.Id,x,Size.Y-23,12,Dim);
+        if(testTracks.Length>0)
+            Button(new(Size.X-238,85,214,42),"Debug · Test circuits",()=>Open(Dialog.TestTracks),"flag");
         if(dialog==Dialog.None && opening>=Sting && !mixOpen && !deskOpen)
         {
             var hint=new Rect2(Size.X-423,Size.Y-65,399,40);

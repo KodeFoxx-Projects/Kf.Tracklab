@@ -60,6 +60,7 @@ public partial class Studio
         int next=weatherChoice;
         var cameraMode=angle;
         autopilot=race.AutoDrive;
+        keepStint=true;
         EndSession(); // Flush the old recording, records and lessons under the original conditions.
         conditions=next;
         ChooseRubber(SuggestedCompound);

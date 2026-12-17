@@ -15,6 +15,25 @@ internal sealed class LapRecords
     public float[] Learned { get; set; } = [];
     public float[][]? ByOwner { get; set; }
     public byte[]? Ghost { get; set; }
+    // At most one replay per layout/class/weather. Older versions only read
+    // Ghost, so never put a slower reference in that official slot.
+    public byte[]? PracticeGhost { get; set; }
+
+    internal GhostLap? Replay(float length)
+    {
+        float best=ByOwner![2][0];
+        if(best<=0) return null;
+        if(GhostLap.Decode(Ghost,length,best) is {} official) return official;
+        var fallback=GhostLap.Decode(PracticeGhost,length);
+        return fallback?.Seconds>best ? fallback : null;
+    }
+
+    internal void SaveReplay(GhostLap? lap)
+    {
+        float best=ByOwner![2][0];
+        Ghost=best>0 && lap?.Seconds==best ? lap.Encode() : null;
+        PracticeGhost=best>0 && lap?.Seconds>best ? lap.Encode() : null;
+    }
 
     internal static string Key(Circuit track, Layout layout, CarClass carClass)
     {
@@ -62,6 +81,7 @@ internal sealed class GhostLap
 {
     const int MaxSamples = 16384, Stride = 20;
     readonly List<GhostPose> _poses = new();
+    public float Seconds=>_poses[^1].Time;
     public bool Append(GhostPose p)
     {
         if (_poses.Count >= MaxSamples || !float.IsFinite(p.Time) || !float.IsFinite(p.Metres) ||
@@ -112,7 +132,7 @@ internal sealed class GhostLap
         return stream.ToArray();
     }
 
-    public static GhostLap? Decode(byte[]? data, float length, float time)
+    public static GhostLap? Decode(byte[]? data, float length, float? time=null)
     {
         if (data == null || data.Length < 2 * Stride || data.Length > MaxSamples * Stride || data.Length % Stride != 0)
             return null;
@@ -123,7 +143,8 @@ internal sealed class GhostLap
             if (!lap.Append(new(reader.ReadSingle(), reader.ReadSingle(),
                 new(reader.ReadSingle(), reader.ReadSingle()), reader.ReadSingle()))) return null;
         var last = lap._poses[^1];
-        return Math.Abs(last.Metres - length) < .01f && Math.Abs(last.Time - time) < .001f ? lap : null;
+        return last.Time<86400 && last.Metres>0 && (length==0 || Math.Abs(last.Metres-length)<.01f) &&
+            (!time.HasValue || last.Time==time.Value) ? lap : null;
     }
 }
 
@@ -156,11 +177,12 @@ internal sealed class GhostRecorder
             if (crossing)
             {
                 var gate = GhostPose.Between(previousGhostPose, current, 1 - race.LapTime / dt);
-                if (race.LastCrossingTimed && ghostRecording != null &&
+                if (!race.AutoDrive && race.LastCrossingTimed && ghostRecording != null &&
                     ghostRecording.Append(gate with { Time = race.LastLap, Metres = length }))
                     Candidate = ghostRecording;
                 ghostRecording = null;
-                if (race.FlyingLap && race.LapValid && !race.PitRequested)
+                if (!race.AutoDrive && race.FlyingLap && race.LapValid && !race.PitRequested &&
+                    !race.NeedsRecovery && !race.StagingCrash && race.Damage==0)
                 {
                     ghostRecording = new();
                     ghostRecording.Append(gate with { Time = 0, Metres = 0 });

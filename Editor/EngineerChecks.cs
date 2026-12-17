@@ -83,6 +83,15 @@ public partial class Studio
         ResetRadio();
         Radio("","linecoach"); Radio("","linecopy",true,3);
         Check(activeCue=="linecoach" && speaker=="PIT WALL" && radioQueue.Count==0,"manual receives advice without a reply");
+        ResetRadio();
+        Radio("","startlap");
+        Check(activeCue!="startlap","no start call while preparing");
+        LessonRadio(3,"linesaved");
+        LessonRadio(4,"linkgain");
+        Check(lessonCue=="linkgain" && lessonTurn==5,"one combined call for linked corners");
+        RadioFrame(9);
+        Check(lessonExpiry==0,"stale praise expires");
+        ResetRadio();
         var quick=new CornerPass(2.8f,30,39,new float[21],Enumerable.Repeat(35f,21).ToArray());
         var slow=quick with { Seconds=3,Exit=35 };
         var measured=new CornerLesson(Reference:quick,ManualBest:slow);
@@ -110,10 +119,10 @@ public partial class Studio
             using var call=sound.RenderSpeech("turnname 9 vline",i);
             Check(call.GetLength() is >1 and <8,"number and technique audio");
             foreach(var cue in new[]{"raineasing","rainreturn","dryingline","standingwater","drysurface",
-                "rainsoon","stormsoon","boxwet","boxinter","boxdry"})
+                "rainsoon","stormsoon","boxwet","boxinter","boxdry","linesaved","linegain","linkgain","lineadopt"})
             {
                 using var weather=sound.RenderSpeech(cue,i);
-                Check(weather.GetLength()>.5,"weather audio "+RadioNames[i]+" "+cue);
+                Check(weather.GetLength()>.5,"engineer audio "+RadioNames[i]+" "+cue);
             }
         }
         sound.VerifyTakeCycles(Check);

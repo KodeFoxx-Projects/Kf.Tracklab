@@ -297,6 +297,24 @@ WEATHER = {
                    "Dry track. How are those tyres?",
                    "It's dried out. Keep an eye on tyre wear."],
 }
+LESSONS = {
+    "linesaved": ["I've marked that line. We'll check it on the next run.",
+                  "We've got that one. Let's see how it compares.",
+                  "Line saved. I'll pass it on to the team.",
+                  "We've got the data through there. We'll take a look."],
+    "linegain": ["Nice exit. You gained time there.",
+                 "That was quicker. I'll pass it on to the team.",
+                 "Good line through there. You've found some time.",
+                 "That's a better split. Nicely done."],
+    "linkgain": ["That first apex set you up nicely. Quicker through both.",
+                 "Nice work. You gained time through that whole section.",
+                 "Good rhythm through there. That's quicker overall.",
+                 "That sequence was faster. I'll pass it on."],
+    "lineadopt": ["We've tested your line. Our driver's using it now.",
+                  "Your line was quicker in the test. We're keeping it.",
+                  "The team's taken your line on board. Good work.",
+                  "We've switched to your line. Nice job."],
+}
 DIALOGUE.update(FLAGS)
 DIALOGUE.update(IMPACT)
 DIALOGUE.update(EXCHANGES)
@@ -304,6 +322,7 @@ DIALOGUE.update(COACHING)
 DIALOGUE.update(TECHNIQUE)
 DIALOGUE.update(WEATHER)
 DIALOGUE.update(FORECAST)
+DIALOGUE.update(LESSONS)
 for key, takes in DIALOGUE.items():
     if len(set(takes)) < 3:
         raise ValueError(f"{key} needs at least three distinct takes")
@@ -403,7 +422,7 @@ def generate(bank, download):
     voice = load_voice(bank, download)
     clips = {}
     for key, text in LINES.items():
-        if any(key.split("_")[0] in group for group in (EXCHANGES, COACHING, IMPACT, FLAGS, TECHNIQUE, WEATHER, FORECAST)):
+        if any(key.split("_")[0] in group for group in (EXCHANGES, COACHING, IMPACT, FLAGS, TECHNIQUE, WEATHER, FORECAST, LESSONS)):
             continue
         if bank == "EngineerF":
             # The isolated digits need a longer vowel in this voice.
@@ -456,6 +475,7 @@ def write_bank(bank, clips):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--lessons-only", action="store_true")
     parser.add_argument("--weather-only", action="store_true")
     parser.add_argument("--forecast-only", action="store_true")
     parser.add_argument("--technique-only", action="store_true")
@@ -467,6 +487,13 @@ if __name__ == "__main__":
     parser.add_argument("--download", action="store_true", help="Download missing voice models")
     args = parser.parse_args()
     for name in args.voice or MODELS:
+        if args.lessons_only or not any((args.forecast_only, args.weather_only, args.technique_only,
+                                        args.flags_only, args.impact_only, args.coaching_only, args.exchanges_only)):
+            voice = load_voice(name, args.download)
+            write_bank(name + "Lessons", {key: render(voice, key, text) for key, text in LINES.items()
+                                          if key.split("_")[0] in LESSONS})
+        if args.lessons_only:
+            continue
         if args.forecast_only or not any((args.weather_only, args.technique_only, args.flags_only, args.impact_only,
                                           args.coaching_only, args.exchanges_only)):
             voice = load_voice(name, args.download)

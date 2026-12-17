@@ -760,5 +760,29 @@
     "We recommend a stop for dry tyres.",
     "Come in for slicks. The track's dry.",
     "Time to switch to dry tyres. Box this lap."
+  ],
+  "linesaved": [
+    "I've marked that line. We'll check it on the next run.",
+    "We've got that one. Let's see how it compares.",
+    "Line saved. I'll pass it on to the team.",
+    "We've got the data through there. We'll take a look."
+  ],
+  "linegain": [
+    "Nice exit. You gained time there.",
+    "That was quicker. I'll pass it on to the team.",
+    "Good line through there. You've found some time.",
+    "That's a better split. Nicely done."
+  ],
+  "linkgain": [
+    "That first apex set you up nicely. Quicker through both.",
+    "Nice work. You gained time through that whole section.",
+    "Good rhythm through there. That's quicker overall.",
+    "That sequence was faster. I'll pass it on."
+  ],
+  "lineadopt": [
+    "We've tested your line. Our driver's using it now.",
+    "Your line was quicker in the test. We're keeping it.",
+    "The team's taken your line on board. Good work.",
+    "We've switched to your line. Nice job."
   ]
 }

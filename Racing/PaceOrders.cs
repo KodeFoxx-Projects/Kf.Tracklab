@@ -10,7 +10,22 @@ public sealed partial class HotLap
     public PaceOrder Order { get; private set; }
     /// <summary>A full lap eligible for timing. The count still reflects real line crossings.</summary>
     public bool FlyingLap { get; private set; }
-    public bool QualifyingQueued => Order == PaceOrder.Qualifying && !FlyingLap && !FinishRequested && !PitRequested;
+    public bool QualifyingQueued => Order == PaceOrder.Qualifying && !FlyingLap &&
+        (Lap>0 || timeFirstLap!=false) && !FinishRequested && !PitRequested;
+    // Timing is a stint choice for either driver. Pace orders only affect
+    // the AI, and handing over the wheel cannot cancel an armed attempt.
+    bool? timeFirstLap;
+    public bool CanChooseFirstLap => Lap==0 && !FlyingLap && !IsPractice && !PitRequested &&
+        !FinishRequested && !StagingCrash && !RedStop && Damage==0;
+    public bool NextLapTimed => !IsPractice && !PitRequested && !FinishRequested &&
+        (Lap>0 || (timeFirstLap ?? (_plan==RunPlan.Push || QualifyingQueued)));
+
+    public bool SetFirstLapTimed(bool timed)
+    {
+        if(!CanChooseFirstLap) return false;
+        timeFirstLap=timed;
+        return true;
+    }
     public bool WarmingTyres => _weave > .04f && CanWeave;
     // Advise a cooldown before a forced lift. Do not flicker between
     // readiness states as the driver alternates straights and bends.
@@ -37,6 +52,7 @@ public sealed partial class HotLap
         Order = PaceOrder.Plan;
         CoachedKnot = -1;
         FlyingLap = false;
+        timeFirstLap = null;
         ManagingHeat = false;
         _weave = _heatRelief = _errorTime = _correctionTime = _lineRelief = _hotTime = _coolTime = 0;
         WeaveSeconds = PeakWeaveMetres = _weavePhase = _frontBias = 0;

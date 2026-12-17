@@ -118,15 +118,94 @@ public partial class Studio
             }
         }
         Check(tests==12 && shots.Count>1 && trucks.Count>1,"complete crash coverage");
+        await CheckGhostSession(frame,Check);
         GD.Print($"Session checks passed · {tests} crashes · {shots.Count} replay angles · {trucks.Count} flatbeds");
         GD.Print("TRACKLAB_RUN_LOG="+playtest?.FilePath);
         BeginShutdown();
     }
 
+    async Task CheckGhostSession(Func<Task> frame,Action<bool,string> check)
+    {
+        Switch(examples.Single(t=>t.Name=="Highbank Oval").Copy());
+        program=RunPlan.Push;
+        carClass=CarClass.Formula;
+        autopilot=true;
+        ghostEnabled=false;
+        StartSession();
+        check(GhostStatus().Phase==GhostPhase.Off && race.NextLapTimed,"fresh profile");
+        RaceInput(new InputEventKey{Keycode=Key.G});
+        check(GhostStatus().Phase==GhostPhase.Waiting && ghostCar is {Visible:false},"G prepares hidden ghost before driving");
+        RaceInput(new InputEventKey{Keycode=Key.G});
+        selectedPad=3;
+        usingPad=true;
+        TogglePitPanel();
+        await frame();
+        check(FocusedTarget().Click==ToggleFirstLap,"first-lap option reachable in pit wall");
+        PadMenuButton(JoyButton.A);
+        await frame();
+        check(!race.NextLapTimed && racePaused,"pad chooses warm-up");
+        var timing=FocusedTarget().Area.GetCenter();
+        foreach(bool down in new[]{true,false})
+            _GuiInput(new InputEventMouseButton{Position=timing,ButtonIndex=MouseButton.Left,Pressed=down});
+        await frame();
+        check(race.NextLapTimed && racePaused,"mouse chooses immediate timing");
+        usingPad=true;
+        for(int i=0;i<8;i++) PadMenuButton(JoyButton.DpadDown);
+        if(FocusedTarget().Click!=ToggleGhost) PadMenuButton(JoyButton.DpadLeft);
+        check(FocusedTarget().Click==ToggleGhost,"D-pad reaches ghost");
+        PadMenuButton(JoyButton.A);
+        await frame();
+        check(ghostEnabled && ghostCar is {Visible:false} && racePaused,"pad toggle stays in pit wall");
+        selectedPad=-1;
+        usingPad=false;
+        TogglePitPanel();
+
+        // Feed a deterministic trajectory through the same recorder as a
+        // human lap without depending on controller hardware or saved inputs.
+        var prepared=ghostCar;
+        void Cross(int lap)
+        {
+            for(int i=0;i<120*180 && race.Lap<lap;i++)
+            {
+                race.AutoDrive=true;
+                race.Step(StepTime,0,0,0);
+                race.AutoDrive=false;
+                owners=2;
+                GhostStep();
+            }
+            check(race.Lap==lap,"manual ghost crossing");
+        }
+        Cross(1);
+        check(GhostStatus().Phase==GhostPhase.Recording,"starts on first timed crossing");
+        owners=3;
+        race.AutoDrive=true;
+        GhostStep();
+        check(GhostStatus().Reason=="Shared lap" && !ghostRecorder.Recording,"hand-off cancels capture");
+        owners=2;
+        Cross(2);
+        check(ghostRecorder.Candidate==null && ghostRecorder.Recording,"next clean crossing retries");
+        Cross(3);
+        RecordOwnership();
+        RenderGhost();
+        check(GhostStatus().Phase==GhostPhase.Playing && ghostBest!=null &&
+            ReferenceEquals(prepared,ghostCar) && ghostCar is {Visible:false} &&
+            Math.Abs(GhostDelta)<10,"reuses prepared car and retains delta even at overlap");
+        WriteRecords();
+        race.ResetCar();
+        ReadRecords();
+        check(GhostStatus().Phase==GhostPhase.Ready && ghostBest?.Seconds==times.ByOwner![2][0],
+            "saved replay ready after reload");
+        BeginVariableWeather();
+        check(GhostStatus().Reason=="Changing weather" && ghostCar==null && ghostBest==null,
+            "mixed conditions clear playback and meshes");
+        EndSession();
+        GD.Print("Ghost states passed · controls, preparation, recording, handoff, overlap and reload");
+    }
+
     void CheckClocks(Action<bool,string> check)
     {
         var clocks=new (string Cue,float Seconds,string Label,string Spoken,bool Lap)[]{
-            ("lapbest",65.0042f,"1:05.004","1 0 5 point 0 0 4",true),
+            ("lapbest",27.99151f,"0:27.991","0 27 point 9 9 1",true),
             ("sector1",24.9203f,"0:24.920","24 point 9 2 0",false),
             ("strong2",60.0001f,"1:00.000","1 0 0 point 0 0 0",false),
             ("slow3",9.0061f,"0:09.006","9 point 0 0 6",false)

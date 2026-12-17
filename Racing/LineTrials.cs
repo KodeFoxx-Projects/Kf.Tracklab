@@ -11,7 +11,8 @@ internal static class LineTrials
     internal sealed record Result(Dictionary<int,LineChoice> Choices,float Baseline,float Trial);
     internal sealed record Snapshot(CarClass Car,RunPlan Plan,TyreCompound Compound,float Wetness,float[] Pace,
         SortedDictionary<int,LineChoice> Choices,SortedDictionary<int,CornerLesson> Active);
-    internal sealed record Decision(int Knot,CornerLesson Original,CornerPass Reference,float LapGain,float ExitBaseline=0);
+    internal sealed record Decision(int Knot,CornerLesson Original,CornerPass Reference,float LapGain,float ExitBaseline=0,
+        LinkedResult? Linked=null,CornerPass? Human=null);
 
     // Missing references from a previous session can be tested without
     // borrowing another compound's times or writing synthetic leaderboards.
@@ -20,28 +21,88 @@ internal static class LineTrials
     {
         const float dt=1f/120;
         var decisions=new List<Decision>();
-        if(pending.Count==0 || setup.Plan==RunPlan.LongRun) return decisions;
+        if(pending.Count==0) return decisions;
         var accepted=new SortedDictionary<int,CornerLesson>(setup.Active);
-        (float time,LineCoach data) Run()
+        (float time,LineCoach data,float previous) Run(int laps=1)
         {
             var car=new HotLap(circuit,layout,guide,setup.Car,setup.Plan);
             var log=new LineCoach(layout,circuit.Width,measureExits:true,car:setup.Car);
-            if(!car.ConfigureTyres(setup.Compound,setup.Wetness)) return (float.PositiveInfinity,log);
+            float previous=0;
+            if(!car.ConfigureTyres(setup.Compound,setup.Wetness)) return (float.PositiveInfinity,log,0);
             car.LoadLearning(setup.Pace);
             foreach(var pair in setup.Choices) car.UseLine(pair.Key,pair.Value);
             foreach(var pair in accepted) car.UseDemonstration(pair.Key,pair.Value,privateTrial:true);
-            for(int i=0;i<120*(240+layout.Length*.4f);i++)
+            for(int i=0;i<120*(240+layout.Length*.15f*(2+laps));i++)
             {
                 if((i&255)==0) cancel.ThrowIfCancellationRequested();
+                // Same fuel plan, tyres and surface. Only the private driver
+                // pushes. Never borrow a normal long-run lap for evidence.
+                if(setup.Plan==RunPlan.LongRun && car.FlyingLap && car.Order!=PaceOrder.Push &&
+                    !car.SetPaceOrder(PaceOrder.Push)) break;
+                int before=car.Lap;
                 car.Step(dt,0,0,0);
                 if(!car.LapValid || car.Damage!=0 || car.PitRequested ||
                     car.Lap>=1 && !car.WithinTrackLimits || car.LastCrossingFlying && !car.LastCrossingTimed) break;
+                log.TrialLap=car.Lap;
                 car.RecordLine(log,dt);
-                if(car.Lap>=3 && car.LastCrossingTimed) return (car.LastLap,log);
+                if(car.Lap!=before && car.LastCrossingTimed)
+                {
+                    if(--laps==0) return (car.LastLap,log,previous);
+                    previous=car.LastLap;
+                }
             }
-            return (float.PositiveInfinity,log);
+            return (float.PositiveInfinity,log,0);
         }
-        var best=Run();
+        // Test the longest uninterrupted demonstrations first. Continue
+        // across the stripe for two complete repetitions even when the
+        // entry and exit are on different flying laps.
+        var proposals=new List<LinkedSection>();
+        foreach(var lesson in pending.Values)
+            if(lesson.Proposal is {} proposal) proposals.Add(proposal);
+        proposals.Sort((a,b)=>b.Turns.Length.CompareTo(a.Turns.Length));
+        if(proposals.Count>0)
+        {
+            int repeats=setup.Plan==RunPlan.LongRun?4:3;
+            var baseline=Run(repeats);
+            foreach(var section in proposals)
+            {
+                cancel.ThrowIfCancellationRequested();
+                if(!float.IsFinite(baseline.time) || accepted.ContainsKey(section.Last)) continue;
+                var runs=baseline.data.Sections(section.First,section.Last);
+                if(runs.Count<2 || !section.Beats(runs[0]) || !section.Beats(runs[1])) continue;
+                var changes=new List<SectionTurn>();
+                foreach(var turn in section.Turns)
+                {
+                    if(accepted.ContainsKey(turn.Knot)) continue;
+                    if(!pending.TryGetValue(turn.Knot,out var original) || original.Active ||
+                        baseline.data.Lesson(turn.Knot)?.Reference==null) { changes.Clear(); break; }
+                    changes.Add(turn);
+                }
+                if(changes.Count==0) continue;
+                foreach(var turn in changes)
+                    accepted[turn.Knot]=new(baseline.data.Lesson(turn.Knot)!.Reference,turn.Pass,Active:true,Proposal:section);
+                var test=Run(repeats);
+                var replay=test.data.Sections(section.First,section.Last);
+                float lapGain=Math.Min(baseline.time-test.time,baseline.previous-test.previous);
+                if(!float.IsFinite(test.time) || lapGain<=.01f || replay.Count<2 ||
+                    !replay[0].Beats(runs[0],.01f) || !replay[1].Beats(runs[1],.01f))
+                {
+                    foreach(var turn in changes) accepted.Remove(turn.Knot);
+                    continue;
+                }
+                var link=new LinkedResult(section.First,section.Last,runs[1].Entry,runs[1].Seconds,
+                    Math.Min(runs[0].Seconds,runs[1].Seconds)-section.Seconds,
+                    Math.Min(runs[0].Seconds-replay[0].Seconds,runs[1].Seconds-replay[1].Seconds));
+                foreach(var turn in changes)
+                    decisions.Add(new(turn.Knot,pending[turn.Knot],accepted[turn.Knot].Reference!,lapGain,
+                        Linked:link,Human:turn.Pass));
+                baseline=test;
+            }
+        }
+        // On a heavy fuel load an early correction can invalidate the
+        // first approaches. Allow the private car to settle at push pace.
+        int flying=setup.Plan==RunPlan.LongRun?3:1;
+        var best=Run(flying);
         if(!float.IsFinite(best.time)) return decisions;
         // Test linked corners cumulatively. A locally fast human exit may
         // make the blended AI line worse through the following bend.
@@ -49,8 +110,10 @@ internal static class LineTrials
         {
             cancel.ThrowIfCancellationRequested();
             if(best.data.Lesson(k)?.Reference is not {} reference || accepted.ContainsKey(k) ||
-                !original.Pending || original.Human?.Valid(Vehicle.For(setup.Car).TrackLimit(circuit.Width*.5f))!=true) continue;
-            var candidate=original with {Reference=reference,Active=true};
+                !original.Pending) continue;
+            var human=original.Human??original.Proposal?.Turns[^1].Pass;
+            if(human?.Valid(Vehicle.For(setup.Car).TrackLimit(circuit.Width*.5f))!=true) continue;
+            var candidate=original with {Reference=reference,Human=human,Active=true,Proposal=null};
             float gain=0,exitBaseline=0;
             float through=best.data.ThroughTime(k);
             // A live exit candidate still needs the downstream check if
@@ -59,7 +122,7 @@ internal static class LineTrials
             if((candidate.Faster || candidate.ExitCandidate) && (!exitTrial || through>reference.Seconds))
             {
                 accepted.Add(k,candidate);
-                var test=Run();
+                var test=Run(flying);
                 if(test.time+.01f<best.time && test.data.Lesson(k)?.Reference is {} improved &&
                     (!exitTrial ? improved.Seconds<reference.Seconds :
                      test.data.ThroughTime(k)>improved.Seconds && test.data.ThroughTime(k)+.01f<through))
@@ -70,7 +133,7 @@ internal static class LineTrials
                 }
                 else accepted.Remove(k);
             }
-            decisions.Add(new(k,original,reference,gain,exitBaseline));
+            decisions.Add(new(k,original,reference,gain,exitBaseline,Human:original.Human==null?human:null));
         }
         return decisions;
     }

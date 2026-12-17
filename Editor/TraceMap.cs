@@ -86,6 +86,18 @@ public partial class Studio
             Mouse=false;
             Inspect(Turns[NextTurn(direction)].Apex);
         }
+        // Share geometry while keeping pause lessons, history and A/B cursors independent.
+        public TraceMap(TraceMap source)
+        {
+            road=source.road;
+            centre=source.centre;
+            extent=source.extent;
+            Length=source.Length;
+            Width=source.Width;
+            Turns=source.Turns;
+            Sectors=source.Sectors;
+            Cursor=source.Cursor;
+        }
         public TraceMap(RunInfo info,TracePoint[]? samples=null)
         {
             var xy=info.Centreline;
@@ -171,8 +183,7 @@ public partial class Studio
         }
     }
 
-    static bool Connected(in TracePoint a,in TracePoint b)=>a.AI==b.AI && a.Lap==b.Lap && b.Tick-a.Tick==12 &&
-        b.Metres-a.Metres is >0 and <=20 && float.Hypot(b.X-a.X,b.Y-a.Y)<=15;
+    static bool Connected(in TracePoint a,in TracePoint b)=>LapPlot.Connected(a,b);
 
     // Interpolate rather than snapping one driver to a different distance.
     // Always return a gap outside the actual recorded interval.
@@ -190,7 +201,7 @@ public partial class Studio
         return null;
     }
 
-    void TurnTicks(TraceMap course,float left,float top,float width,float height,float span,int selected)
+    void TurnTicks(TraceMap course,float left,float top,float width,float height,float span,int selected,int size=10)
     {
         // A chicane can span less than a label. Group adjacent numbers
         // but keep each tick and highlight the selected apex individually.
@@ -212,12 +223,12 @@ public partial class Studio
                 ++i;
             }
             while(i<turns.Length && turns[i].Apex<=span && turns[i].Number==turns[i-1].Number+1 &&
-                Position(i)-Position(i-1)<23);
+                Position(i)-Position(i-1)<2.3f*size);
             string text="T"+turns[first].Number+(i>first+1?"–"+turns[i-1].Number:"");
-            float half=Measure(text,10,bold)*.5f;
+            float half=Measure(text,size,bold)*.5f;
             float label=Math.Clamp((Position(first)+Position(i-1))*.5f,left+half,left+width-half);
             if(label-half<last+3) continue;
-            Label(text,label,top+7,10,highlight?White:Soft,bold,.5f);
+            Label(text,label,top+7,size,highlight?White:Soft,bold,.5f);
             last=label+half;
         }
     }
@@ -227,6 +238,13 @@ public partial class Studio
         if(controllerOpen || confirmCrash || confirmExit || mixOpen || deskOpen || drag!=Drag.None || Math.Abs(axis)<=.2f) return;
         // A small deflection makes metre-scale corrections possible on a long lap.
         float strength=(Math.Abs(axis)-.2f)/.8f;
+        if(lapScreen)
+        {
+            if(!LapListOnly) LapMap.Scrub(MathF.CopySign(strength*strength*dt*.24f,axis));
+            usingPad=true;
+            QueueRedraw();
+            return;
+        }
         if(dialog==Dialog.Telemetry && reviewTab==ReviewTab.Graphs && !loadingHistory)
         {
             if(historyChart is { Samples.Length:>1 } chart)

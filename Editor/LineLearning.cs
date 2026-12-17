@@ -17,6 +17,53 @@ public partial class Studio
     string lessonKey="";
     int taughtThisLap;
     TyreCompound lessonCompound;
+    readonly Dictionary<(int Knot,int Lap),string> lessonNotes=new();
+    readonly Dictionary<int,int> attemptLaps=new(),sampleLaps=new();
+    readonly HashSet<int> testingTurns=new();
+    bool requestedTest;
+    string lastTest="";
+    partial void LessonRadio(int knot,string intent);
+
+    string LessonStatus(int knot,int lap) =>
+        lessonNotes.TryGetValue((knot,lap),out string? note)?note:"";
+    bool CanTestMyCorners=>coach is {PendingCount:>0} && pendingLessons==null &&
+        lessonTrials==null && !HardPushActive && !requestedTest && !changingWeather && practice==null &&
+        !tvTest && !recordRace && recordTelemetry && runId.Length>0;
+    string PendingLessonStatus
+    {
+        get
+        {
+            if(changingWeather) return "Weather practice · Lessons paused";
+            if(coach==null) return "Recording unavailable";
+            if(pendingLessons!=null) return "Loading your lines…";
+            if(HardPushActive && coach.PendingCount>0) return "Saved · Corner tests resume after Hard Push";
+            if(lessonTrials!=null) return $"Testing {testingTurns.Count} saved turns · Private AI push";
+            if(requestedTest) return "Private AI push queued";
+            if(coach.PendingCount==0) return lastTest;
+            if(lastTest.Length>0) return lastTest;
+            return coach.NeedsReference?$"{coach.PendingCount} saved · Waiting for a clean AI push":
+                $"{coach.PendingCount} saved · Waiting for a private exit test";
+        }
+    }
+
+    bool TestMyCorners()
+    {
+        if(!CanTestMyCorners) return false;
+        requestedTest=true;
+        coach!.RequestTrial();
+        CheckSavedLines(coach);
+        QueueRedraw();
+        return true;
+    }
+
+    void PollPausedLessons()
+    {
+        TickHardPush();
+        if(coach==null || changingWeather || !requestedTest && lessonTrials is not {IsCompleted:true}) return;
+        var before=lessonTrials;
+        CheckSavedLines(coach);
+        if(before!=lessonTrials) QueueRedraw();
+    }
 
     void StartLineTrials()
     {
@@ -34,6 +81,8 @@ public partial class Studio
 
     void StopLineTrials()
     {
+        EndHardPush("");
+        pushReport="";
         StopLessonTrials();
         trialStop?.Cancel();
         trialStop?.Dispose();
@@ -42,11 +91,17 @@ public partial class Studio
         coach=null;
         pendingLessons=null;
         taughtThisLap=0;
+        lessonNotes.Clear();
     }
 
     void BeginCoaching()
     {
         StopLessonTrials();
+        lastTest="";
+        requestedTest=false;
+        sampleLaps.Clear();
+        attemptLaps.Clear();
+        feedbackKnot=-1;
         race.ClearDemonstrations();
         latestLearned=-1;
         techniqueNote="";
@@ -57,26 +112,40 @@ public partial class Studio
         lessonKey=lineKey+"-trace1-"+lessonCompound;
         coach=new(layout,track.Width,practice?.Knot??-1,car:carClass);
         coach.Changed+=SaveLesson;
+        coach.Started+=k=>attemptLaps[k]=runLap;
+        coach.Interrupted+=(k,reason)=>
+        {
+            lessonNotes[(k,attemptLaps.GetValueOrDefault(k,runLap))]="Ineligible · "+reason;
+            TeachingFeedback(k,"NOT SAVED",reason);
+        };
+        coach.Completed+=k=>lessonNotes[(k,attemptLaps.GetValueOrDefault(k,runLap))]="Clean pass · Previous line retained";
         pendingLessons=telemetry!.Lines(lessonKey);
     }
 
     void StopLessonTrials()
     {
+        foreach(int knot in testingTurns)
+            if(sampleLaps.TryGetValue(knot,out int lap)) lessonNotes[(knot,lap)]="Saved · Awaiting a clean AI push";
         lessonStop?.Cancel();
         lessonStop?.Dispose();
         lessonStop=null;
         lessonTrials=null;
+        testingTurns.Clear();
     }
 
     void CheckSavedLines(LineCoach current)
     {
+        if(HardPushActive) return;
         if(lessonTrials is {IsCompleted:true} done)
         {
-            // A live trial can finish mid-corner. Swap trajectories only
-            // during preparation or at a lap boundary.
-            if(done.IsCompletedSuccessfully && race.FlyingLap && race.LapTime>StepTime) return;
+            // Report the verdict now. UpdateLine stages the actual change
+            // until the AI is clear of its current flying lap.
             StopLessonTrials();
-            if(done.IsFaulted) playtest?.Write("warning","Corner verification failed · "+done.Exception?.GetBaseException().Message);
+            if(done.IsFaulted)
+            {
+                lastTest="Test interrupted · Your lines are saved";
+                playtest?.Write("warning","Corner verification failed · "+done.Exception?.GetBaseException().Message);
+            }
             else if(done.IsCompletedSuccessfully)
             {
                 // Later trials depend on earlier accepted lines.
@@ -84,28 +153,37 @@ public partial class Studio
                 else
                 {
                     int accepted=0;
-                    float gain=0;
                     foreach(var result in done.Result)
                     {
                         current.ApplyTrial(result);
                         if(!current.Learned(result.Knot)) continue;
                         accepted++;
-                        gain+=result.LapGain;
                     }
                     if(done.Result.Count>0)
                     {
-                        string report=$"Simulated AI · {accepted} of {done.Result.Count} lines adopted on {lessonCompound}";
-                        if(accepted>0) report+=$" · Test lap {gain:F3} s faster";
-                        Brief(report);
+                        lastTest=$"Private AI · {accepted} of {done.Result.Count} lines adopted on {lessonCompound}";
+                        Brief(lastTest);
                     }
+                    if(current.PendingCount>0) lastTest=$"{current.PendingCount} saved · Clean AI push still needed";
                 }
             }
         }
-        if(lessonTrials!=null || !current.TrialRequested || pendingLines!=null || trials!=null || current.HasStaged) return;
-        if(practice!=null || program==RunPlan.LongRun ||
+        if(lessonTrials!=null || !current.TrialRequested ||
+           (!requestedTest && (pendingLines!=null || trials!=null || current.HasStaged))) return;
+        if(practice!=null || changingWeather ||
            tvTest || recordRace || runId.Length==0 || !recordTelemetry) return;
+        // Keep a human stint together so a partial trial cannot supersede
+        // the next bend. The pause action can explicitly run at any time.
+        if(program==RunPlan.LongRun && !requestedTest && !race.AutoDrive) return;
+        requestedTest=false;
         var saved=current.TakePending();
         if(saved.Count==0) return;
+        foreach(var (k,lesson) in saved)
+            if(lesson.Pending)
+            {
+                testingTurns.Add(k);
+                if(sampleLaps.TryGetValue(k,out int lap)) lessonNotes[(k,lap)]="Testing · Private AI push";
+            }
         var setup=race.SnapshotForTrials();
         var circuit=track.Copy();
         var course=layout;
@@ -132,13 +210,32 @@ public partial class Studio
             latestLearned=knot;
             learnedAt=Godot.Time.GetTicksMsec();
         }
+        if(lesson.Pending || lesson.Active && !lesson.Simulated && attemptLaps.ContainsKey(knot))
+        {
+            lastTest="";
+            sampleLaps[knot]=attemptLaps.GetValueOrDefault(knot,runLap);
+        }
         string note=$"Turn {knot+1} · {reason}";
+        if(sampleLaps.TryGetValue(knot,out int lap))
+        {
+            lessonNotes[(knot,lap)]=lesson.Pending
+                ? lesson.Proposal is {} link?$"{link.Label} saved · Awaiting a private AI test"
+                  : lesson.Reference==null?"Saved · Awaiting a clean AI push":"Saved · Awaiting an exit test"
+                : reason;
+            note=$"L{lap} · {note}";
+        }
+        if(lesson.Active)
+            LessonRadio(knot,lesson.Linked!=null?"linkgain":lesson.Simulated && lesson.VerifiedLapGain>.01f?"lineadopt":"linegain");
+        else if(lesson.Pending) LessonRadio(knot,"linesaved");
+        else TeachingFeedback(knot,"AI KEPT ITS LINE",lesson.Regressions>=2?"Two slower attempts":
+            lesson.Faster || lesson.ExitCandidate?"No test lap gain":"No clean advantage");
         Brief(note);
         if ((lesson.Active && (practice!=null || hudHidden)) || lesson.Regressions>=2) Notify(note);
     }
 
     void TickLineLearning()
     {
+        TickHardPush();
         // Apply the combined result before the first attack, never mid-turn.
         if (trials is {IsCompleted:true} done && pendingLines==null)
         {

@@ -17,19 +17,21 @@ internal sealed record CornerPass(float Seconds, float Entry, float Exit, float[
 internal sealed record CornerLesson(CornerPass? Reference=null, CornerPass? Human=null,
     bool Active=false, int Regressions=0, bool LapWin=false, bool Simulated=false,
     bool CheckExit=false,float ExitBaseline=0,float VerifiedLapGain=0,
-    CornerPass? ManualBest=null,CornerPass? RecordedAI=null,bool ExitChecked=false)
+    CornerPass? ManualBest=null,CornerPass? RecordedAI=null,bool ExitChecked=false,
+    LinkedSection? Proposal=null,LinkedResult? Linked=null)
 {
     internal float Gain => (Reference?.Seconds??0)-(Human?.Seconds??0);
     // Exit speed is a reason to run a trial, never enough to adopt the line.
     internal bool ExitCandidate => Human!=null && Reference!=null && !Faster && Gain>=-.15f &&
         Human.Entry<=Reference.Entry+Math.Max(2,Reference.Entry*.05f) && Human.Exit>=Reference.Exit+1.5f;
     internal bool ExitVerified => Simulated && (Faster || ExitCandidate) && ExitBaseline>Reference!.Seconds && VerifiedLapGain>.01f;
-    internal bool Pending => Human!=null && (Reference==null || CheckExit);
+    internal bool Pending => Proposal!=null || Human!=null && (Reference==null || CheckExit);
     internal bool Faster => Human!=null && Reference!=null && Gain>(LapWin?.01f:.02f) &&
         (LapWin || Human.Entry<=Reference.Entry+Math.Max(2,Reference.Entry*.05f)) && Human.Exit>=Reference.Exit-1.5f;
 
     internal string TrialVerdict()
     {
+        if(Linked is {} link) return link.Verdict(Active);
         if(Reference==null || Human==null) return "";
         if(Active) return ExitVerified?$"Faster exit · AI test lap {VerifiedLapGain:F3} s faster":
             $"Your line gained {Gain:F3} s vs simulated AI · test lap {VerifiedLapGain:F3} s faster";
@@ -44,7 +46,7 @@ internal sealed record CornerLesson(CornerPass? Reference=null, CornerPass? Huma
     }
 }
 
-internal sealed class LineCoach
+internal sealed partial class LineCoach
 {
     // Both the recorder and the line builder use the same fixed gates.
     // Keep both gates inside the shortest practice approach (95 m)
@@ -57,12 +59,13 @@ internal sealed class LineCoach
         internal readonly int Knot=knot;
         internal readonly float Start=start, Width=width;
         internal CornerLesson Lesson=new();
-        internal CornerPass? ThisLap, AwaitingExit;
+        internal CornerPass? ThisLap, AwaitingExit, AiPass;
         internal bool? ExitLapWin;
         internal readonly float[] Offsets=new float[CornerPass.Steps+1], Speeds=new float[CornerPass.Steps+1];
         internal int Next;
         internal double EntryTime;
         internal bool Following, Slower;
+        internal bool Continuous;
         internal float ThroughTime;
     }
 
@@ -86,6 +89,15 @@ internal sealed class LineCoach
             return count;
         }
     }
+    internal bool NeedsReference
+    {
+        get
+        {
+            foreach(var w in windows.Values)
+                if(w.Lesson.Pending && w.Lesson.Reference==null) return true;
+            return false;
+        }
+    }
     // Queue fresh passes as well as recalled ones. Consume a request once,
     // so a missing simulated baseline never starts a new job on every tick.
     internal bool TrialRequested { get; private set; }
@@ -95,7 +107,12 @@ internal sealed class LineCoach
         TrialRequested=false;
         var result=new SortedDictionary<int,CornerLesson>();
         foreach(var w in windows.Values)
-            if(w.Lesson.Pending) result.Add(w.Knot,w.Lesson);
+        {
+            if(w.Lesson.Pending) result[w.Knot]=w.Lesson;
+            if(w.Lesson.Proposal is {} section)
+                foreach(var turn in section.Turns)
+                    result[turn.Knot]=windows[turn.Knot].Lesson;
+        }
         return result;
     }
 
@@ -125,12 +142,14 @@ internal sealed class LineCoach
         // A live pass or a new human demonstration may have arrived while
         // the private driver was running. Never replace that newer evidence.
         if(!windows.TryGetValue(result.Knot,out var w) || !ReferenceEquals(w.Lesson,result.Original) ||
-            !w.Lesson.Pending || !result.Reference.Valid(half)) return;
+            !w.Lesson.Pending && result.Linked==null || !result.Reference.Valid(half)) return;
         var lesson=w.Lesson with {Reference=result.Reference,Simulated=true,CheckExit=false,
+            Proposal=null,Linked=result.Linked,Human=result.Human??w.Lesson.Human,
             RecordedAI=w.Lesson.RecordedAI ?? (w.Lesson.Simulated?null:w.Lesson.Reference),
             ExitBaseline=result.ExitBaseline,VerifiedLapGain=result.LapGain};
-        bool accept=lesson.ExitVerified || (!result.Original.CheckExit && lesson.Faster && result.LapGain>.01f);
-        w.Lesson=lesson with {Active=accept,ExitChecked=lesson.ExitChecked || accept};
+        bool accept=result.Linked?.Verified ?? (lesson.ExitVerified || (!result.Original.CheckExit && lesson.Faster && result.LapGain>.01f));
+        w.Lesson=lesson with {Active=accept,ExitChecked=lesson.ExitChecked || accept,Regressions=0};
+        if(accept && result.Linked!=null) watchSections=true;
         Changed?.Invoke(w.Knot,w.Lesson,w.Lesson.TrialVerdict());
     }
     internal int Trying
@@ -149,6 +168,7 @@ internal sealed class LineCoach
     internal string LastSplit { get; private set; }="";
     internal bool Learned(int knot) => windows.TryGetValue(knot,out var w) && w.Lesson.Active;
     internal event Action<int,CornerLesson,string>? Changed;
+    internal event Action<int>? Started,Completed;
 
     internal float ThroughTime(int knot)=>windows[knot].ThroughTime;
     internal LineCoach(Layout layout,float width,int onlyKnot=-1,bool measureExits=false,CarClass car=CarClass.Truck)
@@ -167,6 +187,7 @@ internal sealed class LineCoach
             float reach=Reach(layout,k);
             windows.Add(k,new(k,(point.Distance-reach+length)%length,2*reach));
         }
+        ConnectWindows();
     }
 
     internal bool Restore(int knot,CornerLesson lesson)
@@ -177,8 +198,10 @@ internal sealed class LineCoach
             // Legacy rechecks can be awaiting their first reference, or have
             // a quick split that still needs downstream verification.
             lesson.CheckExit && (lesson.Active || lesson.Human==null || lesson.ExitChecked && !lesson.ExitCandidate) ||
-            lesson.Active && !lesson.Faster && !lesson.ExitVerified) return false;
+            !ValidSection(knot,lesson) ||
+            lesson.Active && !lesson.Faster && !lesson.ExitVerified && lesson.Linked?.Verified!=true) return false;
         w.Lesson=lesson;
+        if(lesson.Active && lesson.Linked!=null) watchSections=true;
         return true;
     }
 
@@ -187,23 +210,37 @@ internal sealed class LineCoach
     internal bool RestoreSaved(int knot,CornerLesson lesson)
     {
         if(!Restore(knot,lesson)) return false;
-        if(!lesson.ExitChecked && (lesson.Active || lesson.Pending))
+        if(!lesson.ExitChecked && lesson.Proposal==null && (lesson.Active || lesson.Pending))
             windows[knot].Lesson=lesson with {Active=false,CheckExit=true};
         return true;
     }
 
     // A handoff ends an incomplete split. A complete human split can still
     // clear the exit under AI control, without recording a mixed line.
-    internal void SwitchDriver() => ResetSamples(false,true);
-    internal void Break(bool failedLine=false) => ResetSamples(failedLine,false);
+    internal void SwitchDriver() => ResetSamples(false,true,"Driver changed");
+    internal void Break(bool failedLine=false,string reason="Interrupted section") => ResetSamples(failedLine,false,reason);
 
-    void ResetSamples(bool failedLine,bool handoff)
+    void ResetSamples(bool failedLine,bool handoff,string reason)
     {
+        bool reviewed=false;
+        if(failedLine && wasAI && recent.Count>0 && windows[recent[^1].Turn.Knot].Lesson is
+            {Active:true,Linked:{} link} && link.Last!=recent[^1].Turn.Knot)
+        {
+            ReviewSection(link,true);
+            reviewed=true;
+        }
+        recent.Clear();
+        approachMetres=0;
         if (continuity) foreach(var w in windows.Values)
         {
+            if(!wasAI && w.Next>0 || !handoff && w.AwaitingExit!=null) Interrupted?.Invoke(w.Knot,reason);
             if(failedLine && wasAI && (w.Next>0 || w.Following) && w.Lesson.Active && onlyKnot<0)
-                Review(w,true);
+            {
+                if(w.Lesson.Linked==null) Review(w,true);
+                else if(!reviewed) { ReviewSection(w.Lesson.Linked,true); reviewed=true; }
+            }
             w.Next=0;
+            w.Continuous=false;
             w.Following=false;
             if(!handoff) w.AwaitingExit=null;
         }
@@ -223,6 +260,7 @@ internal sealed class LineCoach
         else if(ai!=wasAI || !record && recording) SwitchDriver();
         if (continuity && advance>0)
         {
+            if(recording) approachMetres+=advance;
             foreach(var w in windows.Values)
             {
                 float d=previous-w.Start;
@@ -235,17 +273,22 @@ internal sealed class LineCoach
                     float end=w.Width+Math.Min(80,.1f*length);
                     if(d+advance>=end)
                     {
+                        float fraction=Math.Clamp((end-d)/advance,0,1);
+                        double clear=clock+fraction*dt;
+                        float exit=float.Lerp(speed,velocity,fraction);
                         if(w.AwaitingExit is {} demo)
                         {
                             w.AwaitingExit=null;
                             awaitingExits--;
                             Compare(w,demo,false,w.ExitLapWin==true);
+                            if(w.Continuous && !ai && demo.Valid(half)) CompleteSection(w,demo,clear,exit,false);
                             if(w.ExitLapWin.HasValue) w.ThisLap=null;
                             continue;
                         }
                         w.Following=false;
-                        w.ThroughTime=(float)(clock+Math.Clamp((end-d)/advance,0,1)*dt-w.EntryTime);
-                        if(w.Lesson.Active)
+                        w.ThroughTime=(float)(clear-w.EntryTime);
+                        if(w.Continuous && w.AiPass is {} recorded) CompleteSection(w,recorded,clear,exit,true);
+                        if(w.Lesson.Active && w.Lesson.Linked==null)
                             Review(w,w.Lesson.ExitVerified?w.ThroughTime>w.Lesson.ExitBaseline+.06f:w.Slower);
                     }
                 }
@@ -258,8 +301,11 @@ internal sealed class LineCoach
                     double time=clock+t*dt;
                     if (w.Next==0)
                     {
+                        // Require a fresh approach after a cut or a handover
+                        // before linking this entry to another demonstration.
+                        w.Continuous=approachMetres>=Math.Min(25,length*.05f);
                         w.EntryTime=time;
-                        if (!ai) Demonstrating=w.Knot;
+                        if (!ai) { Demonstrating=w.Knot; Started?.Invoke(w.Knot); }
                     }
                     w.Offsets[w.Next]=float.Lerp(offset,lateral,t);
                     w.Speeds[w.Next]=float.Lerp(speed,velocity,t);
@@ -269,7 +315,12 @@ internal sealed class LineCoach
                     var pass=new CornerPass((float)(time-w.EntryTime),w.Speeds[0],w.Speeds[^1],
                         (float[])w.Offsets.Clone(),(float[])w.Speeds.Clone());
                     if (onlyKnot>=0) drillPass=pass;
-                    else if(ai) Compare(w,pass,true);
+                    else if(ai)
+                    {
+                        Compare(w,pass,true);
+                        w.AiPass=pass;
+                        if(measureExits || watchSections) w.Following=true;
+                    }
                     else
                     {
                         // Keep the measured split unchanged, but never teach a
@@ -278,7 +329,6 @@ internal sealed class LineCoach
                         awaitingExits++;
                         w.ExitLapWin=null;
                     }
-                    if(ai && measureExits && w.Lesson.Reference==pass) w.Following=true;
                     break;
                 }
             }
@@ -294,9 +344,7 @@ internal sealed class LineCoach
         Break();
     }
 
-    // A faster approach may be the result of a better exit from the previous
-    // turn. Credit that linked sequence only after a fully manual lap beats
-    // the AI. A handoff can still teach an independently comparable corner.
+    // Keep the solo-lap bonus separate from continuous, gate-timed sections.
     internal void FinishLap(bool beatAI)
     {
         foreach (var w in windows.Values)
@@ -328,8 +376,13 @@ internal sealed class LineCoach
     void Compare(Window w,CornerPass pass,bool ai,bool lapWin=false)
     {
         if (!pass.Valid(half)) return;
-        if (!ai && onlyKnot<0) w.ThisLap=pass;
+        if (!ai && onlyKnot<0)
+        {
+            w.ThisLap=pass;
+            if(!lapWin) Completed?.Invoke(w.Knot);
+        }
         var old=w.Lesson;
+        if(old.Active && old.Linked!=null) return;
         // Retain a measured comparison even when this pass cannot become
         // a lesson. Never describe a private test as a recorded AI drive.
         if(!lapWin && !old.Pending && !old.Active &&
@@ -360,17 +413,19 @@ internal sealed class LineCoach
         {
             if (ai)
             {
+                if(old.Proposal!=null) return;
                 // A new AI benchmark cannot certify the missing exit of an
                 // old human pass, even after its private trial was rejected.
                 if(old.Human!=null && !old.ExitChecked) return;
                 if (old.Reference!=null && pass.Seconds>=old.Reference.Seconds) return;
-                next=old with { Reference=pass,Simulated=false,CheckExit=false,ExitBaseline=0,VerifiedLapGain=0 };
+                next=old with { Reference=pass,Simulated=false,CheckExit=false,ExitBaseline=0,VerifiedLapGain=0,Linked=null };
+                if(old.Pending) note="AI kept its line · No advantage through the turn";
             }
             else
             {
                 if (old.ExitChecked && old.Human!=null && pass.Seconds>=old.Human.Seconds &&
                     (old.Active || old.Faster || old.Reference==null)) return;
-                next=old with { Human=pass,LapWin=lapWin,CheckExit=false,ExitBaseline=0,VerifiedLapGain=0,ExitChecked=true };
+                next=old with { Human=pass,LapWin=lapWin,CheckExit=false,ExitBaseline=0,VerifiedLapGain=0,ExitChecked=true,Linked=null,Proposal=null };
                 if (old.Reference!=null && !next.Faster && (!next.ExitCandidate || old.Active)) return;
                 if (old.Reference==null) note="Your line saved · awaiting an AI reference";
             }
@@ -416,7 +471,11 @@ public sealed partial class HotLap
         if (_state!=State.Running || PitRequested || Damage>0 || StagingCrash ||
             Gear<0 || Speed<2 || !WithinTrackLimits ||
             Flag is not (TrackFlag.None or TrackFlag.Green) || Surface==Surface.Pit)
-        { coach.Break(); return; }
+        {
+            coach.Break(reason:!WithinTrackLimits?"Track limits":PitRequested || Surface==Surface.Pit?"Pit lane":
+                Flag is not (TrackFlag.None or TrackFlag.Green)?"Unsafe flag":"Interrupted section");
+            return;
+        }
         bool record=!AutoDrive || (LapValid && Attacking && !ManagingHeat && _lineRelief<=.05f &&
             !CoachingActive && Order!=PaceOrder.Conserve);
         coach.Sample(_road.Distance,_road.Offset,Speed,AutoDrive,dt,record);
@@ -425,7 +484,8 @@ public sealed partial class HotLap
     internal void UseDemonstration(int knot,CornerLesson lesson,bool privateTrial=false)
     {
         if (IsPractice || !CornerPractice.CanStart(_layout,knot)) return;
-        if (lesson.Active && (lesson.Faster || lesson.ExitVerified || privateTrial && lesson.ExitCandidate) &&
+        if (lesson.Active && (lesson.Faster || lesson.ExitVerified || lesson.Linked?.Verified==true ||
+                privateTrial && (lesson.ExitCandidate || lesson.Proposal!=null)) &&
             lesson.Human!.Valid(_car.TrackLimit(_halfWidth)) && lesson.Reference!.Valid(_car.TrackLimit(_halfWidth)))
             _demonstrations[knot]=lesson;
         else if (!_demonstrations.Remove(knot)) return;

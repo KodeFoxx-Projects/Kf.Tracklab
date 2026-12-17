@@ -29,6 +29,15 @@ internal static class MarkerReportChecks
             new(35_002,"exit","")
         ];
         string report=MarkerReport.Preview(null,events,marker)??"";
+        string current=MarkerReport.Preview(null,[
+            new(29_000,"sample","fps=47.1 p95Ms=19 p99Ms=105 maxFrameMs=207 framesOver50ms=2 · Private"),
+            marker,
+            new(31_000,"sample","fps=80.2 maxFrameMs=18 framesOver50ms=0"),
+            new(31_001,"sample","fps=99.9 p95Ms=Private p99Ms=2 maxFrameMs=998 framesOver50ms=7"),
+            new(31_002,"sample","fps=99.9 p95Ms=2 p99Ms=99999 maxFrameMs=999 framesOver50ms=8")
+        ],marker)??"";
+        Check(current.Contains("47.1–80.2") && current.Contains("207 ms") && !current.Contains("Private"),
+            "read both legacy and percentile FPS samples, reject malformed histograms");
         var summary=MarkerReport.Playtest(null,[..events,
             new(36000,"session","Private Circuit · Truck · model 1 · livery 1 · Push lap · manual · 500 m"),
             new(37000,"driver","driver=manual phase=PUSH source=pad-axis previousSpeed=8x"),

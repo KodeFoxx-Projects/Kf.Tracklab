@@ -25,7 +25,7 @@ internal sealed record HistoryPass(int Lap,Vector2[] Path,string Status,float Di
             for(;end<data.Length;end++)
             {
                 var p=data[end]; var prev=data[end-1];
-                if(p.AI!=first.AI || p.Lap!=first.Lap || p.Tick-prev.Tick!=12) break;
+                if(p.BreakBefore || p.AI!=first.AI || p.Lap!=first.Lap || p.Tick-prev.Tick!=12) break;
                 float step=new Vector2(p.X-prev.X,p.Y-prev.Y).Length();
                 if(!float.IsFinite(step) || step>15) break;
                 distance+=step;
@@ -130,7 +130,7 @@ internal sealed class HistoryChart
     }
 
     static bool Gap(in TracePoint a,in TracePoint b) =>
-        b.Tick-a.Tick!=12 || a.AI!=b.AI || (a.X-b.X)*(a.X-b.X)+(a.Y-b.Y)*(a.Y-b.Y)>225;
+        b.BreakBefore || b.Tick-a.Tick!=12 || a.AI!=b.AI || (a.X-b.X)*(a.X-b.X)+(a.Y-b.Y)*(a.Y-b.Y)>225;
 
     // TickTelemetry samples before closing the lap. A sample from the
     // crossing tick can already be just past zero in the next lap.
@@ -255,7 +255,11 @@ internal sealed class HistoryChart
     internal static TracePoint Interpolate(in TracePoint a,in TracePoint b,float metres)
     {
         float t=(metres-a.Metres)/(b.Metres-a.Metres);
+        float? Blend(float? first,float? last)=>first is {} u && last is {} v?float.Lerp(u,v,t):null;
         return a with { Metres=metres,X=float.Lerp(a.X,b.X,t),Y=float.Lerp(a.Y,b.Y,t),
+            LapSeconds=Blend(a.LapSeconds,b.LapSeconds),LocalWater=Blend(a.LocalWater,b.LocalWater),
+            Rainfall=Blend(a.Rainfall,b.Rainfall),TrackTempC=Blend(a.TrackTempC,b.TrackTempC),
+            Wear=float.Lerp(a.Wear,b.Wear,t),Fuel=float.Lerp(a.Fuel,b.Fuel,t),
             Speed=float.Lerp(a.Speed,b.Speed,t),Gas=float.Lerp(a.Gas,b.Gas,t),
             Brake=float.Lerp(a.Brake,b.Brake,t),FrontC=float.Lerp(a.FrontC,b.FrontC,t),
             RearC=float.Lerp(a.RearC,b.RearC,t),LateralG=float.Lerp(a.LateralG,b.LateralG,t),

@@ -29,6 +29,9 @@ public partial class Studio
     HistoryChart? historyChart;
     enum ReviewTab { Graphs, Corners, Lines, Times }
     SessionComparison sessionTimes=new(), historyTimes=new();
+    LapReview liveLaps=new(),historyLaps=new();
+    bool keepStint,breakBefore;
+    int lastOwner;
     int lastDriver, fastestDriver;
     ReviewTab reviewTab;
     HistoryPass[] humanPasses=[],aiPasses=[];
@@ -53,6 +56,10 @@ public partial class Studio
     }
     void BeginTelemetry()
     {
+        if(keepStint) liveLaps.NextStint();
+        else liveLaps=new();
+        keepStint=breakBefore=false;
+        lastOwner=0;
         runTick=runLap=owners=0;
         // A live forecast can begin halfway through a sector. The simulation
         // keeps its clock, but the new recording did not see the whole gate.
@@ -87,6 +94,14 @@ public partial class Studio
     {
         ClearComparison();
         FlushTelemetry();
+        if(practice==null && owners!=0 && view==View.Race)
+        {
+            var partial=OpenLap(keepStint?"Weather":"Partial");
+            if(runId.Length!=0) telemetry?.Lap(runId,partial);
+            if(keepStint) liveLaps.Add(partial);
+        }
+        if(!keepStint) liveLaps=new();
+        ReleaseLapReview();
         if(runId.Length!=0) playtest?.Write("telemetry",$"Run ended · {runTick/120} s · {runLap} crossings");
         runId="";
         pendingLines=null;
@@ -98,14 +113,27 @@ public partial class Studio
         playtest?.Write("briefing",message);
     }
 
+    LapResult OpenLap(string status)=>new(runLap,owners==0?(race.AutoDrive?"AI":"Manual"):Ownership,
+        0,false,sessionTimes.CompletedSector(0),sessionTimes.CompletedSector(1),sessionTimes.CompletedSector(2))
+    {
+        Timing=sessionTimes.Timing,Status=status,Weather=SkyLabel,Tyre=race.Compound.ToString(),
+        FinishLimit=limitEvent?.Metres,Stint=liveLaps.Stint,Progress=race.Progress
+    };
+
     void ResetTelemetryLap()
     {
         mixedWeatherSector=false;
+        var partial=OpenLap("Pit / reset");
+        if(practice==null)
+        {
+            liveLaps.Add(partial);
+            liveLaps.NextStint();
+        }
         sessionTimes.ResetLap();
         coach?.Break();
         coach?.FinishLap(false);
         taughtThisLap=0;
-        if(runId.Length>0) telemetry?.Lap(runId,new(runLap,Ownership,0,false,0,0,0));
+        if(runId.Length>0) telemetry?.Lap(runId,partial);
         runLap++; owners=0;
         ResetStrategy();
     }
@@ -144,7 +172,10 @@ public partial class Studio
         }
         TickLineLearning();
         runTick++;
-        owners|=race.AutoDrive?1:2;
+        int owner=race.AutoDrive?1:2;
+        breakBefore|=lastOwner!=0 && lastOwner!=owner;
+        lastOwner=owner;
+        owners|=owner;
         if(practice==null)
             sessionTimes.Step(race.AutoDrive,!race.PitRequested && !race.NeedsRecovery && !race.StagingCrash &&
                 race.SectorStatus!=SplitStatus.Empty && race.Flag is (TrackFlag.None or TrackFlag.Green) &&
@@ -162,10 +193,16 @@ public partial class Studio
             PadGas=race.GamepadDriving && !race.AutoDrive?race.AppliedThrottle:null,
             PadStick=race.GamepadDriving && !race.AutoDrive?race.PadStick:null,
             Rainfall=race.Rainfall,LocalWater=race.LocalWetness,TrackTempC=trackTempC,Compound=race.Compound.ToString(),
-            Surface=race.Surface.ToString(),WithinTrackLimits=race.WithinTrackLimits,LimitAt=limitEvent?.Metres
+            Surface=race.Surface.ToString(),WithinTrackLimits=race.WithinTrackLimits,LimitAt=limitEvent?.Metres,
+            BreakBefore=breakBefore,LapSeconds=race.LapTime
         });
+        breakBefore=false;
         limitEvent=null;
-        if(practice==null) sessionTimes.Sample(traceBatch[^1]);
+        if(practice==null)
+        {
+            sessionTimes.Sample(traceBatch[^1]);
+            liveLaps.Sample(traceBatch[^1]);
+        }
         if(traceBatch.Count==50) FlushTelemetry();
     }
 
@@ -178,17 +215,14 @@ public partial class Studio
             lastDriver=owners;
             if(race.LastLap==race.BestLap) fastestDriver=owners;
         }
+        string status=changingWeather?"Weather":owners==3?"Shared":valid?"Timed":
+            race.PitRequested?"Pit":race.LastCrossingFlying?"Invalid":race.Lap==1?"Out lap":"Warm-up";
+        var completed=OpenLap(status) with {Seconds=valid?race.LastLap:0,Valid=valid,Progress=layout.Length};
+        liveLaps.Add(completed);
         if(runId.Length!=0)
         {
             FlushTelemetry();
-            var timing=sessionTimes.Timing;
-            float Split(int i,SectorTiming gate)=>changingWeather && gate.Owner==0 ? 0 : race.LatestSectors[i];
-            telemetry?.Lap(runId,new(runLap,Ownership,valid?race.LastLap:0,valid,
-                Split(0,timing.S1),Split(1,timing.S2),Split(2,timing.S3))
-            {
-                Timing=timing,
-                FinishLimit=limitEvent.HasValue ? sessionTimes.FinishLimit : null
-            });
+            telemetry?.Lap(runId,completed);
         }
         sessionTimes.Finish(owners,runLap,valid,race.LastCrossingFlying,race.LastLap);
         float aiBest=times.ByOwner?[1][0]??0;
@@ -211,6 +245,8 @@ public partial class Studio
     // comparison sources as well as the visible run before opening another.
     void ClearRunDetails()
     {
+        ReleaseLapReview();
+        historyLaps=new();
         detail=null;
         historyMap=null;
         historyChart=null;
@@ -284,11 +320,13 @@ public partial class Studio
             bool water=HistoryChart.HasWater(loaded.Samples);
             int channel=mode==4 && !water?0:mode;
             return (groups,first,water,channel,chart:new HistoryChart(loaded,groups,first,channel),lines:HistoryPass.Read(loaded),
-                map:new TraceMap(course,loaded.Samples),times:SessionComparison.FromHistory(loaded));
+                map:new TraceMap(course,loaded.Samples),times:SessionComparison.FromHistory(loaded),
+                laps:LapReview.FromHistory(loaded,groups));
         });
         if(!HistoryActive(token)) return;
         detail=loaded;
         historyTimes=prepared.times;
+        historyLaps=prepared.laps;
         lapTraces=prepared.groups;
         recordedLaps=lapTraces.Keys.Order().ToArray();
         historyGraphCursor=-1;
@@ -309,6 +347,7 @@ public partial class Studio
 
     void HistoryPanel()
     {
+        if(lapScreen) { DrawLapReview(); return; }
         var b=new Rect2((Size-new Vector2(882,548))/2,new(882,548));
         Register(b); FloatBox(b,16); Box(b,Panel,16);
         float x=b.Position.X+24,y=b.Position.Y,r=b.End.X-24;
@@ -321,7 +360,8 @@ public partial class Studio
         Button(new(r-199,y+15,151,36),recordTelemetry?"Recording on":"Recording off",ToggleRecording,
             hint:"Collect driving data and AI lessons during your next session");
         Label(detail==null?"LOCAL TELEMETRY":$"LOCAL   /   {detail.Info.Build}   /   10 Hz",x,y+66,12,Dim,bold);
-        Label("Recording changes apply next run",r,y+66,12,Dim,medium,1);
+        if(detail!=null && !loadingHistory)
+            Button(new(r-152,y+55,152,29),AllLapsTitle,historyLaps.Rows.Count>0?OpenLapReview:null);
         if(loadingHistory || detail==null)
         {
             Center(loadingHistory?"Loading telemetry…":telemetry?.Available==false?"Local telemetry is unavailable. Check F9.":"Complete a run with recording on to see your telemetry.",b,18,Dim);

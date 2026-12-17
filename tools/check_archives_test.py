@@ -20,7 +20,7 @@ class ArchiveChecks(unittest.TestCase):
             "macOS": {"shortVersion": "0.2.0", "bundleVersion": "17"}
         }
 
-    def candidates(self, omit=None, mismatch=False, minimum=None):
+    def candidates(self, omit=None, mismatch=False, minimum=None, extra=None):
         stamp = json.dumps(self.manifest)
         prefix = "TrackLab-" + self.manifest["buildId"] + "-"
         metadata = {"TrackLabBuildID": self.manifest["buildId"], "CFBundleExecutable": "Kf.TrackLab",
@@ -50,11 +50,15 @@ class ArchiveChecks(unittest.TestCase):
         for data, entries in [(MAC_APP+"Resources/data_Kf.TrackLab_macos_arm64/",mac),
                               (MAC_APP+"Resources/data_Kf.TrackLab_macos_x86_64/",mac),
                               ("TrackLab/data_Kf.TrackLab_windows_x86_64/",win)]:
+            entries[data+"Kf.TrackLab.deps.json"] = "{}"
+            entries[data+"Kf.TrackLab.runtimeconfig.json"] = "{}"
             for name in ("Microsoft.Data.Sqlite.dll", "SQLitePCLRaw.batteries_v2.dll",
                          "SQLitePCLRaw.core.dll", "SQLitePCLRaw.provider.e_sqlite3.dll"):
                 entries[data+name] = "managed"
         hashes = []
         for target, entries in [("macOS",mac),("Windows",win)]:
+            if extra and extra[0] == target:
+                entries[extra[1]] = "private data"
             licences=("TrackLab/" if target=="Windows" else "")+"Licenses/"
             entries[licences+"SQLite-LICENSE.txt"]="licence"
             entries[licences+"Radio-LICENSE.txt"]="licence"
@@ -77,6 +81,15 @@ class ArchiveChecks(unittest.TestCase):
                 verify_pair(self.root, self.manifest)
             with self.assertRaisesRegex(ValueError, "Mac minimum for "+arch):
                 verify_mac_minimum({"LSMinimumSystemVersion": "14.0"}, arch, ["14.0.1"])
+
+    def test_rejects_private_data_even_with_valid_checksums(self):
+        for target, root in (("Windows", "TrackLab/"), ("macOS", MAC_APP+"Resources/")):
+            for name in ("Logs/session.txt", "PrivateTracks/project.bin", "seCreT.TRACKLAB", "Secret.json",
+                         "backup.JSON.bak", "runs/play.jsonl", "tracklab-20261217.txt", "telemetry.sqlite3-wal"):
+                self.candidates(extra=(target, root+name))
+                with self.subTest(target=target, name=name), self.assertRaisesRegex(ValueError, "Unexpected private") as error:
+                    verify_pair(self.root, self.manifest)
+                self.assertNotIn(name, str(error.exception))
 
     def test_digest(self):
         self.candidates()

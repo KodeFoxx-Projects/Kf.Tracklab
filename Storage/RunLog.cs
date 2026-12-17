@@ -38,7 +38,10 @@ public sealed class RunLog : IDisposable
         lock (_gate) return _entries.ToArray();
     }
 
-    public RunLog(string profile)
+    readonly ReadableRunLog? report;
+    public string? ReportPath => report?.FilePath;
+
+    public RunLog(string profile, string? reportDirectory = null)
     {
         try
         {
@@ -48,6 +51,8 @@ public sealed class RunLog : IDisposable
             string path = Path.Combine(directory, $"tracklab-{utc}-{Guid.NewGuid():N}.jsonl");
             _file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
             FilePath = path;
+            if (reportDirectory != null)
+                report = ReadableRunLog.Open(profile, reportDirectory, path);
             // Keep this launch plus the 19 most recent earlier launches. Ignore unrelated files.
             var old = Directory.EnumerateFiles(directory, "tracklab-*.jsonl")
                 .Where(f => f != path && OwnName.IsMatch(Path.GetFileName(f)))
@@ -168,6 +173,7 @@ public sealed class RunLog : IDisposable
             _file.WriteByte((byte)'\n');
             // Every event reaches the OS immediately. Force durable writes on errors and clean exit.
             _file.Flush(flushToDisk: error || closing);
+            report?.Append(new(ms,kind,message));
         }
         catch (Exception ex) when (FileError(ex)) { Close(); }
     }
@@ -200,9 +206,11 @@ public sealed class RunLog : IDisposable
     {
         lock (_gate)
         {
+            if (_disposed) return;
             Append("exit", "Clean shutdown", closing: true);
             _disposed = true;
             Close();
         }
+        report?.Dispose();
     }
 }

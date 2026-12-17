@@ -9,23 +9,77 @@ public partial class Studio
     GhostLap? ghostBest;
     readonly GhostRecorder ghostRecorder = new();
     RaceCar? ghostCar;
+    enum GhostPhase { Off, Waiting, Recording, Ready, Playing, Finished, Paused }
+    readonly record struct GhostState(GhostPhase Phase,string Reason="");
+    GhostState? lastGhostState;
+    GhostLap? lastGhostSource;
+    bool PracticeGhost=>ghostBest!=null && ghostBest.Seconds!=times.ByOwner![2][0];
+    string GhostSource=>PracticeGhost?"Manual practice":"Manual best";
+
+    GhostState GhostStatus()
+    {
+        if(!ghostEnabled) return new(GhostPhase.Off);
+        if(changingWeather) return new(GhostPhase.Paused,"Changing weather");
+        if(race.IsPractice) return new(GhostPhase.Paused,"Corner drill");
+        if(inRecovery || race.NeedsRecovery || race.StagingCrash) return new(GhostPhase.Paused,"Recovery");
+        if(race.PitRequested) return new(GhostPhase.Paused,"Pit stop");
+        if(race.Damage>0) return new(GhostPhase.Paused,"Repairs needed");
+        if(!race.LapValid) return new(GhostPhase.Paused,"Invalid lap");
+        if(owners==3 && race.FlyingLap) return new(GhostPhase.Paused,"Shared lap");
+        if(ghostBest!=null)
+            return new(!race.FlyingLap ? GhostPhase.Ready :
+                race.LapTime<=ghostBest.Seconds ? GhostPhase.Playing : GhostPhase.Finished);
+        if(ghostRecorder.Recording && !race.AutoDrive && race.FlyingLap) return new(GhostPhase.Recording);
+        return new(GhostPhase.Waiting,race.AutoDrive?"AI driving":race.FlyingLap?"Next lap":"At the line");
+    }
+
+    long GhostDelta=>ClockMs(race.LapTime)-ClockMs(ghostBest!.AtDistance(race.Progress));
+    string GhostLabel(GhostState state)=>state.Phase switch
+    {
+        GhostPhase.Waiting=>"Waiting for a full manual lap",
+        GhostPhase.Recording=>"Recording your lap",
+        GhostPhase.Ready=>$"Ready · {GhostSource} {TimeLabel(ghostBest!.Seconds)}",
+        GhostPhase.Playing=>$"{GhostSource} · {Number(GhostDelta/1000f,"+0.000;-0.000;0.000")} s",
+        GhostPhase.Finished=>GhostSource+" finished",
+        GhostPhase.Paused=>"Paused · "+state.Reason,
+        _=>"Off"
+    };
+    string GhostStatusText=>"Ghost · "+GhostLabel(GhostStatus());
+
+    string GhostHelp(GhostState state)=>state.Phase switch
+    {
+        _ when changingWeather=>"Ghost needs fixed weather. Restarting resets session times.",
+        GhostPhase.Off=>"Enable to record a clean manual lap or replay a saved one.",
+        GhostPhase.Waiting when times.ByOwner?[2][0]>0=>"Best has no replay. Next clean solo lap saves a practice ghost.",
+        GhostPhase.Waiting when race.AutoDrive=>"Take over before the line. AI laps cannot record your ghost.",
+        GhostPhase.Waiting=>"Recording starts at the next timed crossing. Drive the whole lap.",
+        GhostPhase.Paused=>"Retry at the next full timed lap after a clean crossing.",
+        GhostPhase.Recording=>"Finish cleanly without handing over or pitting.",
+        GhostPhase.Finished=>"Playback restarts at the next timed crossing.",
+        _ when PracticeGhost=>"Practice replay only. Your faster personal best stays on record.",
+        GhostPhase.Playing=>"The replay car hides at close range. The delta stays live.",
+        _=>"Playback starts at the next timed crossing."
+    };
+
+    void LogGhost(GhostState state)
+    {
+        if(lastGhostState==state && lastGhostSource==ghostBest) return;
+        lastGhostState=state;
+        lastGhostSource=ghostBest;
+        string source=ghostBest==null?"none":GhostSource+" "+TimeLabel(ghostBest.Seconds);
+        playtest?.Write("ghost",$"state={state.Phase} {state.Reason} · source={source} · lap={race.Lap}");
+    }
 
     void ToggleGhost()
     {
-        if (changingWeather) { Notify("Ghost paused in changing weather"); return; }
+        if (changingWeather && !ghostEnabled) { Notify(GhostHelp(GhostStatus())); return; }
         if (race.IsPractice) return;
         ghostEnabled = !ghostEnabled;
-        if (ghostEnabled)
-        {
-            LoadGhost();
-            Notify(ghostBest == null ? "Ghost on · Set a clean manual best from the next lap" :
-                "Ghost on · Manual best  " + TimeLabel(times.ByOwner![2][0]));
-        }
-        else
-        {
-            CloseGhost();
-            Notify("Ghost off · Recording stopped");
-        }
+        if (ghostEnabled) LoadGhost();
+        else CloseGhost();
+        var state=GhostStatus();
+        LogGhost(state);
+        Notify(state.Phase==GhostPhase.Waiting ? GhostHelp(state) : GhostStatusText);
         SavePreferences();
         QueueRedraw();
     }
@@ -33,12 +87,18 @@ public partial class Studio
     void LoadGhost()
     {
         if (race.IsPractice || times.ByOwner == null) return;
-        ghostBest = GhostLap.Decode(times.Ghost, layout.Length, times.ByOwner[2][0]);
+        ghostBest = times.Replay(layout.Length);
+        // Build and tint the complete car at session setup or explicit enable.
+        // The first recorded crossing must only change its pose and visibility.
+        ghostCar ??= CreateGhost();
+        ghostCar.Hide();
     }
 
     void CloseGhost()
     {
         ghostBest = null;
+        lastGhostState=null;
+        lastGhostSource=null;
         ghostRecorder.Reset();
         if (ghostCar != null)
         {
@@ -83,19 +143,16 @@ public partial class Studio
         return body;
     }
 
-    bool GhostVisible => ghostEnabled && ghostBest != null && !race.IsPractice && race.FlyingLap &&
-        !race.PitRequested && !race.NeedsRecovery && !race.StagingCrash && !inRecovery &&
-        race.LapTime <= times.ByOwner![2][0];
-
     void RenderGhost()
     {
-        if (!GhostVisible)
+        var state=GhostStatus();
+        LogGhost(state);
+        if (state.Phase!=GhostPhase.Playing || ghostCar==null)
         {
             if (ghostCar != null) ghostCar.Visible = false;
             return;
         }
         var pose = ghostBest!.AtTime(race.LapTime);
-        ghostCar ??= CreateGhost();
         // Keep the live car readable at a near-perfect overlap.
         ghostCar.Visible = V.DistanceSquared(pose.Position, race.Position) > 1.5f;
         PlaceCar(ghostCar, pose.Position, pose.Heading, .03f);
@@ -104,24 +161,21 @@ public partial class Studio
     Rect2 ghostBounds;
     void GhostHud()
     {
-        if (!ghostEnabled || race.IsPractice || changingWeather || hudHidden || racePaused || inRecovery) return;
+        if (!ghostEnabled || race.IsPractice || hudHidden || racePaused || inRecovery) return;
         float x = Size.X * .5f, y = Size.Y - 210;
-        bool compare = ghostBest != null && race.FlyingLap && race.LapValid && !race.PitRequested;
-        float delta = compare ? race.LapTime - ghostBest!.AtDistance(race.Progress) : 0;
-        string status = compare ? Number(delta, "+0.000;-0.000;0.000") + " s" :
-            ghostRecorder.Recording && !race.AutoDrive ? "REC" :
-            ghostBest != null ? TimeLabel(times.ByOwner![2][0]) : "ARMED";
-        ghostBounds=new(x-88,y-15,176,30);
+        var state=GhostStatus();
+        string status=GhostLabel(state);
+        float width=Math.Clamp(Measure(status,12,bold)+85,188,298);
+        ghostBounds=new(x-width/2,y-15,width,30);
         if(ghostBounds.Intersects(radioBounds))
         {
-            // Use the gap beside the G meter first. Raising a centred
-            // badge would cover the car in chase view.
-            x=Size.X-328;
-            ghostBounds=AboveOverlay(new(x-88,y-15,176,30),radioBounds);
-            y=ghostBounds.GetCenter().Y;
+            ghostBounds=AboveOverlay(new(Size.X-240-width,y-15,width,30),radioBounds);
         }
-        Glass(x - 88, y - 15, 176, 30, .84f, .65f, 6);
-        Label(usingPad?"GHOST":"G   GHOST", x - 76, y, 11, new Color("72e4ff"), bold);
-        Label(status, x + 76, y, 13, !compare ? White : delta <= 0 ? GoColor : CoastColor, bold, 1);
+        y=ghostBounds.GetCenter().Y;
+        Glass(ghostBounds.Position.X,y-15,width,30,.84f,.65f,6);
+        Label(usingPad?"GHOST":"G   GHOST",ghostBounds.Position.X+10,y,11,new Color("72e4ff"),bold);
+        Label(status,ghostBounds.End.X-10,y,12,state.Phase!=GhostPhase.Playing ? White :
+            GhostDelta<=0 ? GoColor : CoastColor,bold,1,width-79);
+        Register(ghostBounds,null,GhostHelp(state));
     }
 }

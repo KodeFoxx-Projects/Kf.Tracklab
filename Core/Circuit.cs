@@ -17,12 +17,22 @@ public record struct Knot(float X, float Y, float Radius, KerbMode Kerb = KerbMo
 
 public class Circuit
 {
+    // Copies, including undo history, retain this flag. Files never set it.
+    internal string? PreviewTitle { get; set; }
+    internal bool PrivatePreview => PreviewTitle != null;
+    internal string DisplayTitle => PreviewTitle ?? Name;
     public string Name { get; set; } = "Untitled";
     public List<Knot> Points { get; set; } = new();
     public bool Closed { get; set; }
     public bool Forest { get; set; }
     public float Width { get; set; } = 16f;
     public bool AutoKerbs { get; set; } = true;
+    // Paint is cosmetic. Leave the geometry and timing record key unchanged.
+    public const uint DefaultStripe = 0xf03029, DefaultBand = 0xfcf7eb;
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public uint? KerbStripe { get; set; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public uint? KerbBand { get; set; }
     public bool PitEnabled { get; set; } = true;
     public int PitSide { get; set; } = 1;
     public int PitSegment { get; set; } = -1;

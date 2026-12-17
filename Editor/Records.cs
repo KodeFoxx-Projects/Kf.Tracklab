@@ -19,16 +19,26 @@ public partial class Studio
 
     void RecordOwnership()
     {
-        if (race.IsPractice || !times.Record(owners,race.LastCrossingTimed,race.LastLap,race.LastSectors)) return;
-        if (owners==2)
+        if (race.IsPractice || !race.LastCrossingTimed || changingWeather) return;
+        bool improved=times.Record(owners,true,race.LastLap,race.LastSectors);
+        if (owners==2 && (improved || ghostEnabled && ghostRecorder.Candidate!=null))
         {
-            // A faster lap without a full recording invalidates the old
-            // replay. It must not be shown against a different lap time.
-            ghostBest=ghostEnabled ? ghostRecorder.Candidate : null;
-            times.Ghost=ghostBest?.Encode();
+            if(!ghostEnabled)
+            {
+                // Preserve an older clean recording only as a practice run.
+                times.PracticeGhost=times.Ghost??times.PracticeGhost;
+                times.Ghost=null;
+            }
+            else
+            {
+                if(ghostRecorder.Candidate is {} lap && (ghostBest==null || lap.Seconds<ghostBest.Seconds))
+                    ghostBest=lap;
+                times.SaveReplay(ghostBest);
+            }
         }
+        if(!improved) return;
         playtest?.Write("personal-best",FormattableString.Invariant(
-            $"driver={Ownership} seconds={race.LastLap:F3} ghost={owners==2 && ghostBest!=null}"));
+            $"driver={Ownership} seconds={LapClock.Seconds(race.LastLap)} ghost={owners==2 && ghostBest!=null}"));
     }
 
     string timingFile="";
@@ -45,13 +55,15 @@ public partial class Studio
         if (race.IsPractice || tvTest) return;
         try
         {
-            if (RecordWriter.Read(timingFile) is not { } data) return;
-            race.LoadLearning(data.Learned);
-            times=data;
-            if (ghostEnabled) LoadGhost();
+            if (RecordWriter.Read(timingFile) is {} data)
+            {
+                race.LoadLearning(data.Learned);
+                times=data;
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         { store.Log("Could not read lap records. "+ex.Message, "error"); }
+        if(ghostEnabled) LoadGhost();
     }
     void WriteRecords()
     {
@@ -62,6 +74,6 @@ public partial class Studio
             float t=i==0 ? race.BestLap : race.BestSectors[i-1];
             if (t>0 && (times.Best[i]<=0 || t<times.Best[i])) times.Best[i]=t;
         }
-        recordWriter.Queue(timingFile,times,store.Log);
+        recordWriter.Queue(timingFile,times,store.Log,layout.Length);
     }
 }

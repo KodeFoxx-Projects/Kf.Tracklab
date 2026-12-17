@@ -133,6 +133,57 @@ public partial class Studio
         Check(!sessionMap.ShowIncident && sessionMap.Cursor<0,"return from incident");
         GD.Print("Linked turn labels, graph, map and both drivers passed");
         sessionTimes=saved;
+        var savedLaps=liveLaps;
+        int savedRunLap=runLap;
+        runLap=8;
+        liveLaps=new();
+        for(int lap=0;lap<8;lap++)
+        {
+            bool ai=lap==6 || lap<3;
+            foreach(var p in solo) liveLaps.Sample(p with {Lap=lap,AI=lap==5?p.Metres>1800:ai,
+                Speed=ai?p.Speed:p.Speed*(1+.08f*MathF.Sin(p.Metres*.012f)),
+                BreakBefore=lap==5 && p.Metres>1800 && p.Metres<1805});
+            liveLaps.Add(new(lap,lap==5?"Assisted":ai?"AI":"Manual",0,false,
+                race.LastSectors[0]+(ai?.12f:0),race.LastSectors[1]+(ai?0:.18f),race.LastSectors[2]+(ai?.34f:0))
+                {Status=lap==5?"Shared":"Untimed"});
+        }
+        KeyPress(Key.L);
+        PinLap(4,false); PinLap(6,true);
+        lapOffset=4;
+        LapMap.Inspect(target.Apex);
+        Check(lapScreen && Browser.Left!.Lap.Number==4 && Browser.Right!.Lap.Number==6 && plot!.Lines.Count>200,
+            "select two untimed laps without changing bests");
+        await Shot("LapTrace");
+        KeyPress(Key.Right);
+        Check(LapMap.Cursor>target.Apex && racePaused,"arrows scrub without resuming");
+        float cursor=LapMap.Cursor;
+        ScrubTelemetry(-1,.03f);
+        Check(LapMap.Cursor<cursor,"right stick scrubs lap analysis");
+        if(DisplayServer.GetName()!="headless")
+        {
+            _GuiInput(new InputEventMouseMotion{Position=new(185,390),Relative=Vector2.One});
+            await frame();
+            Check(LapMap.Cursor<LapMap.Length*.3f,"point at graph to move the shared cursor");
+            pointer=Vector2.Zero;
+            LapMap.Inspect(target.Apex);
+        }
+        PadMenuButton(JoyButton.X);
+        Check(Browser.A==6 && Browser.B==4,"swap the pinned pair");
+        KeyPress(Key.X);
+        KeyPress(Key.B);
+        Check(lapList && chooseB,"choose second lap by keyboard");
+        await Shot("LapList");
+        PinLap(5,true);
+        Check(Browser.Right!.Driver=="Shared" && Browser.A==4,"pin the shared lap independently");
+        PadMenuButton(JoyButton.B);
+        Check(!lapScreen && racePaused,"controller back preserves pause");
+        PadMenuButton(JoyButton.Y);
+        Check(Browser.B==5 && PadMenuButton(JoyButton.Start) && racePaused,"selection survives return and start");
+        KeyPress(Key.Escape);
+        Check(!lapScreen && racePaused,"escape returns only to pause");
+        liveLaps=savedLaps;
+        runLap=savedRunLap;
+        GD.Print("All laps, shared comparison, keyboard and controller passed");
         GD.Print("Session comparison, clean sectors and untimed fallback passed");
         AskCrash();
         Check(confirmCrash,"force crash visible");
@@ -149,6 +200,11 @@ public partial class Studio
             detail.Briefings.Length>0,"recorded trace, timed laps and engineering notes");
         lapIndex=detail!.Laps.First(l=>l.Valid).Number;
         await Shot("History");
+        KeyPress(Key.L);
+        Check(lapScreen && Browser.Left!.Driver=="AI" && Browser.Right!.Driver=="AI" &&
+            Browser.Left.Lap.Valid && Browser.Right.Lap.Valid,"history with only AI timed laps");
+        KeyPress(Key.Escape);
+        Check(!lapScreen && dialog==Dialog.Telemetry,"back to history");
         VerifyHistoryLines(Check);
         HistoryChart.Verify(Check);
         Check(hasWaterTrace && detail.Samples.All(p=>p.Rainfall==0 && p.LocalWater==0) &&

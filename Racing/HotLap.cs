@@ -66,6 +66,9 @@ public sealed partial class HotLap
     public int Lap { get; private set; }
     public int Sector { get; private set; }
     public bool LapValid { get; private set; }
+    // The limit verdict is independent of surface material and of later
+    // marshal flags. Keep the first incident for this lap until the line.
+    public (int Sector, int Turn, float Metres)? LapLimit { get; private set; }
     // A box call survives a missed entry. Driving into the lane without
     // one only counts as pitting while the car actually follows the lane.
     private bool _pitOrdered;
@@ -171,6 +174,7 @@ public sealed partial class HotLap
         Lap = 0;
         Sector = 1;
         LapValid = true;
+        LapLimit = null;
         ClearSplits();
         FitTyres();
         Fuel = serviced ? LastService.FuelAfter : FuelFor(_layout,_plan);
@@ -250,7 +254,11 @@ public sealed partial class HotLap
         if (HasPit) UpdatePit();
         UpdateSignals(dt);
         if (_state != State.Running) return;
-        if (!WithinTrackLimits) LapValid = false;
+        if (!WithinTrackLimits)
+        {
+            if (LapValid) LapLimit = (Sector, _layout.Road[_road.Index].Segment + 1, Progress);
+            LapValid = false;
+        }
         if (AutoDrive && !PitRequested) Observe(previous);
         else _observing = -1;
         UpdateClock(progress, dt);
@@ -352,11 +360,12 @@ public sealed partial class HotLap
                 if (BestSectors[i] == 0 || _splits[i] < BestSectors[i]) BestSectors[i] = _splits[i];
             }
         }
+        FlyingLap = NextLapTimed;
         ++Lap;
-        FlyingLap = Lap >= 2 || QualifyingQueued;
         // The end of this step is already on the next lap. Rejoining
         // one step later cannot erase a start outside the painted edge.
         LapValid = WithinTrackLimits;
+        LapLimit = LapValid ? null : (1, _layout.Road[_road.Index].Segment + 1, Progress);
         Sector = 1;
         _clock = residual;
         _sectorStart = 0;

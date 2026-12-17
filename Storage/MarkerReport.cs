@@ -13,8 +13,11 @@ internal static class MarkerReport
     static readonly Regex Session = new(
         @" · (Formula|GT|Truck) · model [0-9]+ · livery [0-9]+ · (Long run|Push lap|Qualifying) · (?:AI|manual) · ",
         RegexOptions.RightToLeft);
+    // Older builds omit the frame histogram. Only accept the two known
+    // formats so arbitrary log text cannot fill in missing measurements.
     static readonly Regex Sample = new(
-        @"^fps=([0-9]{1,5}\.[0-9]) maxFrameMs=([0-9]{1,8}) framesOver50ms=([0-9]{1,7})(?: |$)");
+        @"^fps=([0-9]{1,5}\.[0-9]) (?:p95Ms=[0-9]{1,3} p99Ms=[0-9]{1,3} )?" +
+        @"maxFrameMs=([0-9]{1,8}) framesOver50ms=([0-9]{1,7})(?: |$)");
     static readonly Regex Stall = new(@"^Frame ([0-9]{1,8}) ms(?: |$)");
 
     public static string? Preview(string? path, LogEntry[] tail, LogEntry marker)

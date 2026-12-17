@@ -301,6 +301,8 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
             || c.PitSegment < -1 || c.PitSegment >= c.Points.Count)
             throw new InvalidDataException("Invalid road width or pit lane settings.");
 
+        if (c.KerbStripe > 0xffffff || c.KerbBand > 0xffffff)
+            throw new InvalidDataException("Kerb colours must be 24-bit RGB values.");
         double length = 0;
         for (int i = 0; i < c.Points.Count; ++i)
         {
@@ -325,8 +327,8 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
             if (type.Type != typeof(Project) && type.Type != typeof(Circuit) && type.Type != typeof(Knot)) return;
             foreach (var property in type.Properties)
             {
-                // Older v1 tracks predate the forest, elevation and banking settings.
-                if (type.Type == typeof(Circuit) && property.Name == "forest") continue;
+                // Older v1 tracks predate forest, kerb colours, elevation and banking.
+                if (type.Type == typeof(Circuit) && property.Name is "forest" or "kerbStripe" or "kerbBand") continue;
                 if (type.Type == typeof(Knot) && property.Name is "elevation" or "banking") continue;
                 if (property.Get is not null) property.IsRequired = true;
             }

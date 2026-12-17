@@ -209,6 +209,7 @@ static class SignalChecks
 
         // The gallery takes over at five seconds on the first timed lap.
         var gallery = Start();
+        Check(gallery.SetFirstLapTimed(false), "gallery uses the full preparation lap");
         Until(gallery, () => gallery.Lap == 2, 300);
         for (int tick = 0; tick < 600; ++tick) gallery.Step(Step, 0, 0, 0);
         gallery.AutoDrive = false;
@@ -220,6 +221,7 @@ static class SignalChecks
         HotLap Incident(int ticks)
         {
             var car = Start();
+            Check(car.SetFirstLapTimed(false), "repeatable impact entry after preparation");
             Until(car, () => car.Lap == 2, 300);
             for (int i = 0; i < ticks; ++i) car.Step(Step, 0, 0, 0);
             car.AutoDrive = false;

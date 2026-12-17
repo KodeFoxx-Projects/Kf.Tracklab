@@ -101,6 +101,7 @@ try
     TestMissingPrimary(Path.Combine(root, "recovery"));
     TestGarage(Path.Combine(root, "paint"));
     TestRunLog(Path.Combine(root, "playtest"));
+    TestReadableLog(Path.Combine(root, "report-profile"));
     TestRunFeed(Path.Combine(root, "feed"));
     MarkerReportChecks.Run(Path.Combine(root,"reports"));
     Console.WriteLine("Project storage, copying, recovery, logging, history, garage and playtest log tests passed.");
@@ -198,6 +199,37 @@ static void TestMissingPrimary(string profile)
     File.Delete(session + ".bak");
     Check(store.Load(track.Name) is null && store.LoadSession() is null,
         "Removing both copies leaves the project deleted");
+}
+
+static void TestReadableLog(string profile)
+{
+    var directory = Path.Combine(profile, "Builds", "Logs");
+    string path;
+    using (var log = new RunLog(profile, directory))
+    {
+        path = log.ReportPath ?? throw new Exception("Missing readable report");
+        Check(Path.GetDirectoryName(path) == directory, "Readable log beside local build");
+        log.Write("startup", "TrackLab test");
+        log.Write("session", "Highbank Oval · Formula · layout=hash");
+        log.Write("lap", "Lap 2 · valid · 0:27.991");
+        log.Write("warning", "Low tyre pressure");
+        Check(SpinWait.SpinUntil(() =>
+        {
+            using var reader = new StreamReader(File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite));
+            return reader.ReadToEnd().Contains("Low tyre pressure");
+        }, 3000),
+            "Report can be read during play");
+        using var concurrent = new RunLog(profile, directory);
+        Check(concurrent.ReportPath != null && concurrent.ReportPath != path, "Concurrent reports");
+    }
+    string text = File.ReadAllText(path);
+    Check(text.Contains("Highbank Oval") && !text.Contains("layout=hash") && text.Contains("0:27.991") &&
+        text.Contains("Clean shutdown") && text.Contains("Warnings 1"), "Readable summary and shutdown");
+    using var fallback = new RunLog(profile, path);
+    Check(Path.GetDirectoryName(fallback.ReportPath) == Path.Combine(profile, "Logs", "Sessions"),
+        "Unwritable build directory falls back to local profile");
+    using var isolated = new RunLog(profile);
+    Check(isolated.ReportPath == null, "Isolated profiles do not mirror reports");
 }
 
 static void TestRunLog(string profile)
