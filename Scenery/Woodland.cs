@@ -41,17 +41,26 @@ public partial class CircuitWorld
         TreeUploadBytes+=buffer.Length*sizeof(float);
     }
 
-    private sealed class Tile(V corner)
+    private sealed class Tile
     {
         public readonly List<Seed> Seeds = new();
         public float[] Transforms = [];
         public int Count;
         public bool Ready;
+        private V _corner;
         private Vector3 _centre;
         private float _radius;
 
+        public void Reset(V corner)
+        {
+            _corner=corner;
+            Seeds.Clear();
+            Ready=false;
+            Count=0;
+        }
+
         public float DistanceSquared(V? eye) => eye is V p ?
-            V.DistanceSquared(p,V.Clamp(p,corner,corner+new V(TileWidth))) : 0;
+            V.DistanceSquared(p,V.Clamp(p,_corner,_corner+new V(TileWidth))) : 0;
 
         public void Ground(CircuitWorld world)
         {
@@ -145,24 +154,33 @@ public partial class CircuitWorld
 
     private sealed class Grove(MultiMesh mesh, MultiMesh casters, Mesh detailed, Mesh plan, Mesh distant)
     {
-        private readonly Dictionary<(int,int),Tile> _tiles = new();
+        // Reuse seed lists and grounded transforms in planting order. Key
+        // lookups start fresh so moving a track cannot accumulate old tiles.
+        private readonly Dictionary<(int,int),int> _slots = new();
+        private readonly List<Tile> _tiles = new();
         private readonly TreeBuffer _visible=new(mesh), _shadows=new(casters);
         private Mesh? _current;
 
-        public void Clear() => _tiles.Clear();
+        public void Clear() => _slots.Clear();
         public void Plant(Seed t)
         {
             int x=(int)MathF.Floor(t.X/TileWidth), z=(int)MathF.Floor(t.Z/TileWidth);
-            if(!_tiles.TryGetValue((x,z),out var tile))
-                _tiles[(x,z)]=tile=new Tile(new V(x*TileWidth,z*TileWidth));
-            tile.Seeds.Add(t);
+            if(!_slots.TryGetValue((x,z),out int slot))
+            {
+                slot=_slots.Count;
+                _slots.Add((x,z),slot);
+                if(slot==_tiles.Count) _tiles.Add(new Tile());
+                _tiles[slot].Reset(new V(x*TileWidth,z*TileWidth));
+            }
+            _tiles[slot].Seeds.Add(t);
         }
 
         public void Update(CircuitWorld world,bool rebuild,bool trim,float cosine,bool nearby)
         {
             Mesh next=world._perspective ? detailed : world._distant ? distant : plan;
             if (_current!=next) mesh.Mesh=_current=next;
-            foreach(var tile in _tiles.Values)
+            if(_tiles.Count>_slots.Count) _tiles.RemoveRange(_slots.Count,_tiles.Count-_slots.Count);
+            foreach(var tile in _tiles)
             {
                 if(rebuild) tile.Ready=false;
                 float nearest=tile.DistanceSquared(world._viewCentre);

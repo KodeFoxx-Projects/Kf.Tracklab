@@ -99,6 +99,7 @@ public partial class Studio : Control
 
     public override void _ExitTree()
     {
+        if(historyRead!=null) CloseHistory();
         EndIntroZoom();
         Input.JoyConnectionChanged-=PadConnection;
         try
@@ -334,11 +335,7 @@ public partial class Studio : Control
 
     void Open(Dialog panel)
     {
-        if(dialog==Dialog.Telemetry && panel!=dialog)
-        {
-            ++historyToken;
-            loadingHistory=false;
-        }
+        if(dialog==Dialog.Telemetry && panel!=dialog) CloseHistory();
         if(controllerOpen) ClearPadTest();
         controllerOpen=false;
         if (dialog==Dialog.Setup) { FinishDrag(); sound.StopVoice(); mixing=false; }

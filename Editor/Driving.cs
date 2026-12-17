@@ -52,7 +52,7 @@ public partial class Studio
             previewCar=new RaceCar();
             showroom.AddChild(previewCar);
         }
-        previewCar.Setup(type,Variant);
+        previewCar.Setup(type,Variant,femaleDriver);
         previewCar.SetCompound(SelectedCompound);
         ApplyPaint(previewCar);
         AimShowroom();
@@ -100,7 +100,7 @@ public partial class Studio
         route.Visible=CurrentGuide;
         model=new RaceCar();
         AddChild(model);
-        model.Setup(carClass,Variant);
+        model.Setup(carClass,Variant,femaleDriver);
         model.SetCompound(race.Compound);
         model.DebrisHeight=world.HeightAt;
         ApplyPaint(model);

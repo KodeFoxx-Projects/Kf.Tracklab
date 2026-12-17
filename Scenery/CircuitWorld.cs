@@ -12,6 +12,7 @@ public partial class CircuitWorld : Node3D
     private bool _coarse;
     private Batch _batch => _coarse ? _overview : _full;
     private readonly ShaderMaterial _finish = new();
+    private readonly StringName _forestParam = new("forest");
     private readonly TerrainHeightField _terrain = new();
     private readonly Godot.Environment _air = new();
     private DirectionalLight3D? _sun;
@@ -241,7 +242,7 @@ public partial class CircuitWorld : Node3D
     public void Rebuild(Circuit c, Layout layout, bool fast = false)
     {
         _roadLength=layout.Length;
-        _finish.SetShaderParameter("forest",c.Forest);
+        _finish.SetShaderParameter(_forestParam,c.Forest);
         _air.FogDepthEnd = c.Forest ? 680 : 820;
         _coarse = fast && layout.Road.Length > 3000;
         _clearance.Build(layout,c.Width*.5f,c.Forest && !(_coarse && _distant));
@@ -434,6 +435,26 @@ public partial class CircuitWorld : Node3D
         }
     }
 
+    // The array holds its own native references. Release the temporary packed
+    // variants after the upload, otherwise each drag step can retain several
+    // megabytes of road and terrain data until the next managed collection.
+    internal static ArrayMesh UploadMesh(Vector3[] points, Color[] colors, Vector2[] types, int[] indices)
+    {
+        using Variant vertices = points;
+        using Variant tints = colors;
+        using Variant uv = types;
+        using Variant faces = indices;
+        using var arrays = new Godot.Collections.Array();
+        arrays.Resize((int)Mesh.ArrayType.Max);
+        arrays[(int)Mesh.ArrayType.Vertex] = vertices;
+        arrays[(int)Mesh.ArrayType.Color] = tints;
+        arrays[(int)Mesh.ArrayType.TexUV] = uv;
+        arrays[(int)Mesh.ArrayType.Index] = faces;
+        var mesh = new ArrayMesh();
+        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles,arrays);
+        return mesh;
+    }
+
     /// <summary>Reuse upload buffers while dragging. Index patterns only change on resize.</summary>
     private sealed class Batch
     {
@@ -528,14 +549,7 @@ public partial class CircuitWorld : Node3D
             if (_count < 512 && _count*2 < _points.Length) Resize(_count/4);
             // Pad unused capacity with zero-area faces, avoiding large arrays per input event.
             Array.Fill(_points,_points[0],_count,_points.Length-_count);
-            using var arrays = new Godot.Collections.Array();
-            arrays.Resize((int)Mesh.ArrayType.Max);
-            arrays[(int)Mesh.ArrayType.Vertex] = _points;
-            arrays[(int)Mesh.ArrayType.Color] = _colors;
-            arrays[(int)Mesh.ArrayType.TexUV] = _types;
-            arrays[(int)Mesh.ArrayType.Index] = _indices;
-            var mesh = new ArrayMesh();
-            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles,arrays);
+            var mesh = UploadMesh(_points,_colors,_types,_indices);
             _count = 0;
             return mesh;
         }

@@ -254,14 +254,7 @@ internal sealed class TerrainHeightField
 
     private void Upload()
     {
-        using var arrays = new Godot.Collections.Array();
-        arrays.Resize((int)Mesh.ArrayType.Max);
-        arrays[(int)Mesh.ArrayType.Vertex] = _points;
-        arrays[(int)Mesh.ArrayType.Color] = _colors;
-        arrays[(int)Mesh.ArrayType.TexUV] = _types;
-        arrays[(int)Mesh.ArrayType.Index] = _indices;
-        var mesh = new ArrayMesh();
-        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles,arrays);
+        var mesh = CircuitWorld.UploadMesh(_points,_colors,_types,_indices);
         var old = _lawn.Mesh;
         _lawn.Mesh = mesh;
         old?.Dispose();

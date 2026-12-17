@@ -2,6 +2,8 @@
 
 ## TrackLab 0.3 · In development
 
+- Closing run history releases the chart and its samples. Circuit edits release temporary mesh data sooner. Car changes build the selected driver once, and repeated woodland layouts reuse their tree buffers.
+
 - **Pit wall messages** stay on the left in both driving HUD modes. Longer calls wrap clear of the car, timing tower and pace controls.
 - **Weather plan** in Pause lets you keep driving through timed or random changes. Sun and rain change the surface temperature. Tyres displace water locally, leaving a drier strip. The rain on the lens can be switched off separately.
 - **Run history → Graphs** records rain, surface water, tyre compound and track temperature. Changing-weather practice keeps its own traces and pauses personal records and AI lessons.

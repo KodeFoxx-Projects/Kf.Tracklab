@@ -13,9 +13,11 @@ public partial class Studio
         int runs=0;
         for(int i=0;i<examples.Length;i++)
         {
+            GD.Print($"GRID_STAGE switch {examples[i].Name}");
             Switch(examples[i].Copy());
             foreach(var kind in Enum.GetValues<CarClass>())
             {
+                GD.Print($"GRID_STAGE garage {track.Name} {kind}");
                 int variant=(i+(int)kind)%3;
                 garage.SelectVariant((int)kind,variant);
                 garage.SelectPattern((int)kind,(i+2*(int)kind)%6);
@@ -26,6 +28,7 @@ public partial class Studio
                 if(carClass!=kind) SelectEstimateCar(kind);
                 var previous=previewCar;
                 PrepareRace();
+                GD.Print($"GRID_STAGE launch {track.Name} {kind}");
                 StartSession();
                 if(previewCar==null || (previous!=null && previous!=previewCar) ||
                     previewCar.GetParent()!=showroom || !previewCar.IsVisibleInTree() ||
@@ -34,6 +37,7 @@ public partial class Studio
                 SetBroadcast((i+(int)kind)%4);
                 GiveOrder(PaceOrder.Qualifying);
                 CameraMode(Chase.Director);
+                GD.Print($"GRID_STAGE drive {track.Name} {kind}");
                 for(int j=0;j<120*690 && race.BestLap<=0 && !race.NeedsRecovery;j++)
                 {
                     race.Step(StepTime,0,0,0);
@@ -51,6 +55,7 @@ public partial class Studio
                     if(!camera.GlobalTransform.IsFinite() || camera.IsPositionBehind(model.Position))
                         throw new InvalidOperationException($"Lost {CurrentModel} at {track.Name} · {tvShot}");
                 }
+                GD.Print($"GRID_STAGE capture {track.Name} {kind}");
                 await capture($"Grid-{i}-{kind}");
                 GD.Print($"Grid {++runs} · {track.Name} · {kind} · {CurrentModel} · {QualityNames[quality]} · {tvShot} · {TimeLabel(race.BestLap)} · confidence {race.Learned:P0}");
                 if(!camera.IsPositionInFrustum(model.Position))
@@ -75,8 +80,10 @@ public partial class Studio
                         model.Position.DistanceTo(OnDeck().Origin)<3)
                         throw new InvalidOperationException($"Bad delivery of {kind} at {track.Name}");
                 }
+                GD.Print($"GRID_STAGE teardown {track.Name} {kind}");
                 EndSession();
                 await ToSignal(GetTree(),SceneTree.SignalName.ProcessFrame);
+                GD.Print($"GRID_STAGE retired {track.Name} {kind}");
             }
         }
         GD.Print($"Grid probe passed · {runs} stints");

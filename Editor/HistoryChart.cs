@@ -67,7 +67,8 @@ internal sealed class HistoryChart
     readonly int index,mode;
     readonly Vector2 centre;
     readonly float scale;
-    public readonly TracePoint[] Samples;
+    readonly ReadOnlyMemory<TracePoint> selected,reference;
+    public ReadOnlySpan<TracePoint> Samples=>selected.Span;
     public readonly LapResult Lap,Reference;
     public readonly record struct Path(Vector2[] Map,Vector2[] Primary,Vector2[] Secondary);
     public readonly Path[] Parts=[];
@@ -77,23 +78,23 @@ internal sealed class HistoryChart
     public Vector2[] Primary=>Parts.Length==0?[]:Parts[0].Primary;
     public Vector2[] Secondary=>Parts.Length==0?[]:Parts[0].Secondary;
     public readonly Vector2[] GreyMap=[],Grey=[];
-    readonly TracePoint[] comparison=[];
+    ReadOnlySpan<TracePoint> Comparison=>reference.Span;
     public readonly bool ByDistance;
     public readonly float Span,Top,Bottom;
     public readonly string Metric="",SecondMetric="",Unit="";
 
-    public static Dictionary<int,TracePoint[]> Group(TracePoint[] data)
+    public static Dictionary<int,ReadOnlyMemory<TracePoint>> Group(TracePoint[] data)
     {
-        // Runs arrive chronologically. Copy each continuous lap only once,
-        // and reuse the original array for a single-lap session.
-        var groups=new Dictionary<int,TracePoint[]>();
+        // Chronological laps and start-line trims share the run's sample buffer.
+        // Only non-contiguous lap numbers require a fallback copy.
+        var groups=new Dictionary<int,ReadOnlyMemory<TracePoint>>();
         for(int start=0;start<data.Length;)
         {
             int lap=data[start].Lap,end=start+1;
             while(end<data.Length && data[end].Lap==lap) end++;
             if(groups.ContainsKey(lap))
-                return data.GroupBy(p=>p.Lap).ToDictionary(g=>g.Key,g=>g.ToArray());
-            groups.Add(lap,start==0 && end==data.Length ? data : data[start..end]);
+                return data.GroupBy(p=>p.Lap).ToDictionary(g=>g.Key,g=>(ReadOnlyMemory<TracePoint>)g.ToArray());
+            groups.Add(lap,data.AsMemory(start,end-start));
             start=end;
         }
         return groups;
@@ -111,7 +112,7 @@ internal sealed class HistoryChart
 
     // Keep precipitation independent of standing water. Build each band
     // within a recorded segment so a gap never appears to be dry weather.
-    void AddWeather(List<Band> bands,TracePoint[] chunk,bool sky)
+    void AddWeather(List<Band> bands,ReadOnlySpan<TracePoint> chunk,bool sky)
     {
         string State(TracePoint p)=>sky?SkyState(p.Rainfall!.Value):RoadState(p.LocalWater!.Value);
         float left=X(chunk[0]);
@@ -133,8 +134,9 @@ internal sealed class HistoryChart
 
     // TickTelemetry samples before closing the lap. A sample from the
     // crossing tick can already be just past zero in the next lap.
-    static bool Complete(LapResult lap,ref TracePoint[] data)
+    static bool Complete(LapResult lap,ref ReadOnlyMemory<TracePoint> trace)
     {
+        var data=trace.Span;
         if(!lap.Valid || lap.Driver is not ("AI" or "Manual") || data.Length<3 ||
             data[0].AI!=(lap.Driver=="AI") || data[0].Metres>15 ||
             Math.Abs(lap.Seconds-data.Length*.1f)>.15f) return false;
@@ -142,17 +144,16 @@ internal sealed class HistoryChart
         int end=wrapped?data.Length-1:data.Length;
         for(int i=1;i<end;i++)
             if(Gap(data[i-1],data[i]) || data[i].Metres-data[i-1].Metres is <=0 or >20) return false;
-        if(wrapped) data=data[..^1];
+        if(wrapped) trace=trace[..^1];
         return true;
     }
 
-    public HistoryChart(RunDetails current,Dictionary<int,TracePoint[]> groups,int lap,int plot)
+    public HistoryChart(RunDetails current,Dictionary<int,ReadOnlyMemory<TracePoint>> groups,int lap,int plot)
     {
         run=current; index=lap; mode=plot;
-        var selected=groups.GetValueOrDefault(lap,Array.Empty<TracePoint>());
+        selected=groups.GetValueOrDefault(lap);
         Lap=current.Laps.LastOrDefault(l=>l.Number==lap);
         ByDistance=!current.Info.Plan.StartsWith("Corner ",StringComparison.Ordinal) && Complete(Lap,ref selected);
-        Samples=selected;
         if(Samples.Length<2) return;
         // Prefer a complete lap by the other driver. Never overlay a
         // partial trace and stretch it to match a full lap.
@@ -160,12 +161,12 @@ internal sealed class HistoryChart
             .OrderBy(l=>l.Driver==Lap.Driver).ThenBy(l=>l.Seconds))
         {
             if(!groups.TryGetValue(result.Number,out var trace) || !Complete(result,ref trace) ||
-                Math.Abs(trace[^1].Metres-Samples[^1].Metres)>15) continue;
+                Math.Abs(trace.Span[^1].Metres-Samples[^1].Metres)>15) continue;
             Reference=result;
-            comparison=trace;
+            reference=trace;
             break;
         }
-        Span=ByDistance?Math.Max(Samples[^1].Metres,comparison.LastOrDefault().Metres):
+        Span=ByDistance?Math.Max(Samples[^1].Metres,Comparison.IsEmpty?0:Comparison[^1].Metres):
             Math.Max(.1f,(Samples[^1].Tick-Samples[0].Tick)/120f);
         (Metric,SecondMetric,Unit,Top,Bottom)=mode switch {
             0=>("Speed","","km/h",400f,0f), 1=>("Throttle","Brake","%",100f,0f),
@@ -173,15 +174,15 @@ internal sealed class HistoryChart
             _=>("Lateral","Longitudinal","G",6f,-6f)
         };
         float x0=Samples[0].X,y0=Samples[0].Y,x1=x0,y1=y0;
-        void Bounds(TracePoint[] data)
+        void Bounds(ReadOnlySpan<TracePoint> data)
         {
-            foreach(ref readonly var p in data.AsSpan())
+            foreach(ref readonly var p in data)
             {
                 x0=Math.Min(x0,p.X); y0=Math.Min(y0,p.Y);
                 x1=Math.Max(x1,p.X); y1=Math.Max(y1,p.Y);
             }
         }
-        Bounds(Samples); Bounds(comparison);
+        Bounds(Samples); Bounds(Comparison);
         centre=new((x0+x1)*.5f,(y0+y1)*.5f);
         scale=Math.Min(249/Math.Max(1,x1-x0),150/Math.Max(1,y1-y0));
         List<Path> paths=[];
@@ -191,7 +192,7 @@ internal sealed class HistoryChart
             end=start+1;
             while(end<Samples.Length && !Gap(Samples[end-1],Samples[end])) end++;
             if(end-start<2) continue;
-            var chunk=start==0 && end==Samples.Length?Samples:Samples[start..end];
+            var chunk=Samples[start..end];
             paths.Add(new(Route(chunk),Plot(chunk,false),mode>0?Plot(chunk,true):[]));
             if(weather!=null) { AddWeather(weather,chunk,true); AddWeather(weather,chunk,false); }
         }
@@ -199,8 +200,8 @@ internal sealed class HistoryChart
         if(weather!=null) Weather=weather.ToArray();
         if(Reference.Valid)
         {
-            GreyMap=Route(comparison);
-            Grey=Plot(comparison,false);
+            GreyMap=Route(Comparison);
+            Grey=Plot(Comparison,false);
         }
     }
 
@@ -214,7 +215,7 @@ internal sealed class HistoryChart
     public float X(in TracePoint p)=>Columns*Axis(p)/Span;
     public float Y(float value)=>-Height*Math.Clamp((value-Bottom)/(Top-Bottom),0,1);
 
-    int Search(TracePoint[] data,float axis)
+    int Search(ReadOnlySpan<TracePoint> data,float axis)
     {
         int lo=0,hi=data.Length-1;
         while(lo<hi)
@@ -236,7 +237,7 @@ internal sealed class HistoryChart
     {
         float best=float.MaxValue;
         TracePoint result=Samples[0];
-        foreach(ref readonly var p in Samples.AsSpan())
+        foreach(ref readonly var p in Samples)
         {
             float d=local.DistanceSquaredTo(Project(p));
             if(d<best) { best=d; result=p; }
@@ -245,6 +246,7 @@ internal sealed class HistoryChart
     }
     public TracePoint? ReferencePoint(float metres)
     {
+        var comparison=Comparison;
         if(!Reference.Valid || metres<comparison[0].Metres || metres>comparison[^1].Metres) return null;
         int i=Math.Max(1,Search(comparison,metres));
         var a=comparison[i-1]; var b=comparison[i];
@@ -270,7 +272,11 @@ internal sealed class HistoryChart
         TracePoint[] ai=[Point(2,72,2,true),Point(2,84,12,true),Point(2,96,23,true),Point(2,108,32,true)];
         RunDetails run=new(new("probe","layout","Track","GT","Push","",""),[..human,..ai],
             [new(1,"Manual",.5f,true,0,0,0),new(2,"AI",.4f,true,0,0,0)],[]);
-        var chart=new HistoryChart(run,Group(run.Samples),1,0);
+        var groups=Group(run.Samples);
+        check(groups[1].Equals(run.Samples.AsMemory(0,human.Length)) &&
+            groups[2].Equals(run.Samples.AsMemory(human.Length,ai.Length)),
+            "chronological laps share the stored sample array");
+        var chart=new HistoryChart(run,groups,1,0);
         check(chart.ByDistance && chart.Samples.Length==4 && chart.Reference.Number==2 &&
             chart.ReferenceAt(1)==null && chart.ReferenceAt(7) is float speed && Math.Abs(speed-25.2f)<.01f,
             "progress alignment, start-line wrap and no reference extrapolation");
@@ -293,7 +299,7 @@ internal sealed class HistoryChart
             (b.Right<Columns*.5f || b.Left>Columns*.5f)),"no invented weather in a recording gap");
     }
 
-    Vector2[] Route(TracePoint[] data)
+    Vector2[] Route(ReadOnlySpan<TracePoint> data)
     {
         int count=Math.Min(data.Length,MapLimit);
         var path=new Vector2[count];
@@ -319,19 +325,19 @@ internal sealed class HistoryChart
         return path;
     }
 
-    Vector2[] Plot(TracePoint[] data,bool secondary)
+    Vector2[] Plot(ReadOnlySpan<TracePoint> data,bool secondary)
     {
         int last=data.Length-1,n=0;
         var path=new Vector2[Math.Min(data.Length,Columns*2+2)];
-        void Add(int i)=>path[n++]=new(X(data[i]),Y(Value(data[i],secondary)));
+        void Add(in TracePoint point)=>path[n++]=new(X(point),Y(Value(point,secondary)));
         if(path.Length==data.Length)
         {
-            for(int i=0;i<data.Length;i++) Add(i);
+            for(int i=0;i<data.Length;i++) Add(data[i]);
             return path;
         }
         // Preserve both endpoints and each pixel's actual low and high sample
         // in time order. Narrow braking spikes must survive downsampling.
-        Add(0);
+        Add(data[0]);
         int start=1;
         for(int column=1;column<=Columns;column++)
         {
@@ -344,11 +350,11 @@ internal sealed class HistoryChart
                 if(v<min) { min=v; low=i; }
                 if(v>max) { max=v; high=i; }
             }
-            Add(Math.Min(low,high));
-            if(low!=high) Add(Math.Max(low,high));
+            Add(data[Math.Min(low,high)]);
+            if(low!=high) Add(data[Math.Max(low,high)]);
             start=end;
         }
-        Add(last);
+        Add(data[last]);
         Array.Resize(ref path,n);
         return path;
     }

@@ -97,4 +97,16 @@ To repeat the rendered check on an extracted Windows package, run the following 
 .\tools\check-windows-grid.ps1 -Game .\TrackLab\TrackLab.exe -Repeat 3
 ```
 
-The check stops on a nonzero exit, incomplete grid or engine error, even if the game prints a pass message. Share the summary, which identifies the surrounding stint reports. Keep raw logs in your temporary directory private.
+The check stops on a nonzero exit, incomplete grid or engine error, even if the game prints a pass message. Share the summary, which identifies the surrounding stint reports and the last stage reached. Keep raw logs in your temporary directory private.
+
+### Memory checks (#127)
+
+Run the game with an isolated profile from a PowerShell prompt in the extracted folder.
+
+```powershell
+.\TrackLab.exe --windowed --resolution 1280x800 --audio-driver Dummy --log-file memory.log -- --smoke --memory-probe
+```
+
+Look for **Memory probe passed** and check for engine errors. The test rebuilds Zolder 16 times, then runs 40 stints in one process. It switches from Highbank Oval truck to Meadow Club Formula and drives Zolder in heavy rain and drizzle. Each group ends at the same idle scene. The test waits for queued work, permits finalizers to run and measures memory again. Forced collections are confined to this test.
+
+Compare **MEM_SAMPLE** cycles 3 and 10. **live** measures managed bytes after collection. **allocated** measures total managed allocations during the cycle. **private** includes memory reserved by the runtime and drivers. Godot may report zero for counters unavailable in an exported build. Use a debug build for those counters. The test flags more live or orphan nodes, over 8 MiB of managed growth after warmup, or more than 8 MiB of extra native memory across the 16 mesh updates. Smaller changes still deserve investigation if they repeat consistently.

@@ -26,7 +26,7 @@ public partial class Studio
         if (!float.IsFinite(front.X)) front=V.UnitX;
         displayCar=new RaceCar();
         AddChild(displayCar);
-        displayCar.Setup(carClass,Variant);
+        displayCar.Setup(carClass,Variant,femaleDriver);
         ApplyPaint(displayCar);
         if (intro) StartFilm(); else StageMenu();
         QueueRedraw();

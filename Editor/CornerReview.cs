@@ -188,18 +188,18 @@ public partial class Studio
     // Read one run on demand instead of retaining 60 full traces in memory.
     async void NextSource(bool ai)
     {
-        if(loadingHistory || detail==null || telemetry==null) return;
-        int token=++historyToken;
+        if(loadingHistory || detail==null || telemetry==null || historyRead==null) return;
+        var token=historyRead.Token;
         loadingHistory=true;
         int index=ai?aiSource:humanSource;
         for(int i=1;i<runHistory.Length;i++)
         {
             int next=(index+i)%runHistory.Length;
             if(!CompatibleRun(next)) continue;
-            var run=next==runIndex?detail:await telemetry.Load(runHistory[next]);
-            if(token!=historyToken || !IsInsideTree()) return;
+            var run=next==runIndex?detail:await telemetry.Load(runHistory[next],token);
+            if(!HistoryActive(token)) return;
             var pair=await Task.Run(()=>HistoryPass.Read(run));
-            if(token!=historyToken || !IsInsideTree()) return;
+            if(!HistoryActive(token)) return;
             var passes=ai?pair.ai:pair.human;
             if(passes.Length==0 && next!=runIndex) continue;
             if(ai) { aiPasses=passes; aiPass=HistoryPass.Initial(passes); aiSource=next; }

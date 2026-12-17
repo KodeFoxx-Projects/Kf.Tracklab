@@ -15,9 +15,13 @@ function Test-GridLog([string] $File, [int] $Code) {
     $complete = $false
     $inOrder = $true
     $failures = 0
+    $phase = ''
     $circuits = 'Ardenne Park','Porto Mare','Silver Basin','Eifel GP','Spa-Francorchamps','Circuit Zolder','Highbank Oval','Meadow Club'
     for ($i = 0; $i -lt $lines.Count; $i++) {
         $line = $lines[$i]
+        if ($line -match '^GRID_STAGE (switch|garage|launch|drive|capture|teardown|retired) ') {
+            $phase = $Matches[1]
+        }
         if ($line -match '^Grid (\d+) ') {
             $number = [int]$Matches[1]
             if ($number -ne $stints.Count + 1) { $inOrder = $false }
@@ -32,13 +36,14 @@ function Test-GridLog([string] $File, [int] $Code) {
         if ($line -match '^Captured Grid-\d+-(Formula|GT|Truck)$') { $captures++ }
         if ($line -match '^Grid probe passed\s+\u00b7\s+24 stints$') { $complete = $true }
         if ($line -match '^\s*((SCRIPT )?ERROR:|FATAL:|Unhandled exception)') {
-            if ($failures++ -eq 0) { $first = $i; $before = $stints.Count }
+            if ($failures++ -eq 0) { $first = $i; $before = $stints.Count; $failedPhase = $phase }
         }
     }
     $summary = "$($stints.Count)/24 stints, $captures captures, errors $failures"
     if ($failures) {
         $context = if ($before) { "after $($stints[$before-1])" } else { 'before the first stint report' }
         if ($before -lt $stints.Count) { $context += ", before $($stints[$before])" }
+        if ($failedPhase) { $context += ", stage $failedPhase" }
         $block = $lines[$first..([Math]::Min($first+6,$lines.Count-1))] -join ' '
         $kind = if ($block -match 'Handle is not initialized.*ScriptManagerBridge\.SetGodotObjectPtr') {
             'Uninitialized Godot handle in SetGodotObjectPtr (#115)'

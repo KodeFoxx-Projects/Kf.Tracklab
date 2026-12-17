@@ -25,9 +25,12 @@ public partial class RaceCar
         var centre=new Vector2(half.X*x,half.Y*hitZ*(1-.28f*Math.Abs(x)));
         float roof=_model==CarClass.Truck?1.36f:_model==CarClass.Formula?.79f:.865f;
         using var arrays=_chassis.Mesh.SurfaceGetArrays(0);
-        var vertices=arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
-        var normals=arrays[(int)Mesh.ArrayType.Normal].AsVector3Array();
-        var colors=arrays[(int)Mesh.ArrayType.Color].AsColorArray();
+        using var sourceVertices=arrays[(int)Mesh.ArrayType.Vertex];
+        using var sourceNormals=arrays[(int)Mesh.ArrayType.Normal];
+        using var sourceColors=arrays[(int)Mesh.ArrayType.Color];
+        var vertices=sourceVertices.AsVector3Array();
+        var normals=sourceNormals.AsVector3Array();
+        var colors=sourceColors.AsColorArray();
 
         // Subtract a smooth dent and buckle the centre into smaller folds.
         // Match identical vertices deterministically, including shared seams.
@@ -50,9 +53,12 @@ public partial class RaceCar
             var n=(vertices[i+1]-vertices[i]).Cross(vertices[i+2]-vertices[i]).Normalized();
             if(n.LengthSquared()>.9f) normals[i]=normals[i+1]=normals[i+2]=n;
         }
-        arrays[(int)Mesh.ArrayType.Vertex]=vertices;
-        arrays[(int)Mesh.ArrayType.Normal]=normals;
-        arrays[(int)Mesh.ArrayType.Color]=colors;
+        using Variant dentedVertices=vertices;
+        using Variant dentedNormals=normals;
+        using Variant dentedColors=colors;
+        arrays[(int)Mesh.ArrayType.Vertex]=dentedVertices;
+        arrays[(int)Mesh.ArrayType.Normal]=dentedNormals;
+        arrays[(int)Mesh.ArrayType.Color]=dentedColors;
         var body=new ArrayMesh();
         body.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles,arrays);
         _chassis.Mesh=body;

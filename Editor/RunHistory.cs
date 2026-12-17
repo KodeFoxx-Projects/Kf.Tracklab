@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using static System.FormattableString;
 
@@ -21,7 +22,7 @@ public partial class Studio
     RunDetails? detail;
     int runIndex, lapIndex, briefIndex, plotMode;
     int noteTurn;
-    Dictionary<int,TracePoint[]> lapTraces=new();
+    Dictionary<int,ReadOnlyMemory<TracePoint>> lapTraces=new();
     int[] recordedLaps=[];
     float historyGraphCursor=-1;
     bool hasWaterTrace;
@@ -33,7 +34,7 @@ public partial class Studio
     HistoryPass[] humanPasses=[],aiPasses=[];
     int humanPass,aiPass;
     bool loadingHistory;
-    int historyToken;
+    CancellationTokenSource? historyRead;
     Task<Dictionary<int,string>>? pendingLines;
     readonly Dictionary<int,LineChoice> learnedLines=new();
 
@@ -206,12 +207,42 @@ public partial class Studio
         owners=0; runLap++;
     }
 
+    // HistoryPass.Trace is a slice that keeps its entire run alive. Release
+    // comparison sources as well as the visible run before opening another.
+    void ClearRunDetails()
+    {
+        detail=null;
+        historyMap=null;
+        historyChart=null;
+        historyTimes=new();
+        lapTraces.Clear();
+        recordedLaps=[];
+        humanPasses=aiPasses=[];
+        reviews=[];
+        reviewTurns=[];
+        turnLeft=turnRight=turnHuman=turnAI=[];
+    }
+
+    void CloseHistory()
+    {
+        historyRead?.Cancel();
+        historyRead?.Dispose();
+        historyRead=null;
+        loadingHistory=false;
+        runHistory=[];
+        ClearRunDetails();
+    }
+
+    bool HistoryActive(CancellationToken token) =>
+        !token.IsCancellationRequested && GodotObject.IsInstanceValid(this) && IsInsideTree();
+
     async void OpenHistory()
     {
-        if(loadingHistory) return;
+        if(loadingHistory || historyRead!=null) return;
         toastTime=0;
         reviewTab=ReviewTab.Graphs;
-        int token=++historyToken;
+        historyRead=new();
+        var token=historyRead.Token;
         loadingHistory=true;
         detail=null;
         Open(Dialog.Telemetry);
@@ -226,19 +257,21 @@ public partial class Studio
             QueueRedraw();
             return;
         }
-        runHistory=await telemetry.Runs();
-        if(token!=historyToken || !IsInsideTree()) return;
+        var runs=await telemetry.Runs(token);
+        if(!HistoryActive(token)) return;
+        runHistory=runs;
         loadingHistory=false;
         SelectRun(0);
     }
     async void SelectRun(int index)
     {
-        if(runHistory.Length==0 || telemetry==null) { QueueRedraw(); return; }
-        int token=++historyToken;
+        if(loadingHistory || historyRead==null || runHistory.Length==0 || telemetry==null) { QueueRedraw(); return; }
+        var token=historyRead.Token;
         runIndex=Math.Clamp(index,0,runHistory.Length-1);
-        loadingHistory=true; detail=null; historyChart=null;
-        var loaded=await telemetry.Load(runHistory[runIndex]);
-        if(token!=historyToken || !IsInsideTree()) return;
+        loadingHistory=true;
+        ClearRunDetails();
+        var loaded=await telemetry.Load(runHistory[runIndex],token);
+        if(!HistoryActive(token)) return;
         int mode=plotMode;
         var currentTrack=track.Copy();
         // Only immutable trace data crosses threads. All canvas work stays with Godot.
@@ -253,7 +286,7 @@ public partial class Studio
             return (groups,first,water,channel,chart:new HistoryChart(loaded,groups,first,channel),lines:HistoryPass.Read(loaded),
                 map:new TraceMap(course,loaded.Samples),times:SessionComparison.FromHistory(loaded));
         });
-        if(token!=historyToken || !IsInsideTree()) return;
+        if(!HistoryActive(token)) return;
         detail=loaded;
         historyTimes=prepared.times;
         lapTraces=prepared.groups;

@@ -191,21 +191,27 @@ public sealed class TelemetryStore : IDisposable
         return result;
     },new());
 
-    public Task<RunInfo[]> Runs()=>Read(db=>{
+    public Task<RunInfo[]> Runs(CancellationToken cancel=default)=>Read(db=>{
+        if(cancel.IsCancellationRequested) return Array.Empty<RunInfo>();
         var runs=new List<RunInfo>();
         using var c=db.CreateCommand();
         c.CommandText="SELECT info FROM runs ORDER BY rowid DESC LIMIT $limit";
         c.Parameters.AddWithValue("$limit",Limit);
         using var r=c.ExecuteReader();
-        while(r.Read())
+        while(!cancel.IsCancellationRequested && r.Read())
         {
             try { var info=JsonSerializer.Deserialize<RunInfo>(r.GetString(0)); if(!string.IsNullOrEmpty(info.Id)) runs.Add(info); }
             catch(JsonException) { }
         }
-        return runs.ToArray();
+        return cancel.IsCancellationRequested ? Array.Empty<RunInfo>() : runs.ToArray();
     },Array.Empty<RunInfo>());
-    public Task<RunDetails> Load(RunInfo run)=>Read(db=>{
-        var points=new List<TracePoint>();
+    public Task<RunDetails> Load(RunInfo run,CancellationToken cancel=default)=>Read(db=>{
+        if(cancel.IsCancellationRequested) return new RunDetails(run,[],[],[]);
+        const int maxPoints=72000;
+        // Keep the original batches until we know the exact sample count.
+        // Repeatedly growing a List of 152-byte samples churns the large object heap.
+        var batches=new List<TracePoint[]>();
+        int count=0;
         var laps=new List<LapResult>();
         var notes=new List<string>();
         using var c=db.CreateCommand();
@@ -215,25 +221,38 @@ public sealed class TelemetryStore : IDisposable
             """;
         c.Parameters.AddWithValue("$id",run.Id);
         using var r=c.ExecuteReader();
-        while(r.Read())
+        while(!cancel.IsCancellationRequested && r.Read())
         {
-            string json=r.GetString(1);
             try
             {
                 switch(r.GetString(0))
                 {
-                    case "samples" when points.Count<72000:
-                        var chunk=JsonSerializer.Deserialize<TracePoint[]>(json);
-                        if(chunk!=null) for(int i=chunk.Length-1;i>=0;i--) points.Add(chunk[i]);
+                    case "samples" when count<maxPoints:
+                        // SQLite already stores the JSON as UTF-8. Avoid a UTF-16
+                        // string per batch just to transcode it back to bytes.
+                        var chunk=JsonSerializer.Deserialize<TracePoint[]>(r.GetFieldValue<byte[]>(1));
+                        if(chunk is {Length:>0})
+                        {
+                            batches.Add(chunk);
+                            count+=Math.Min(maxPoints-count,chunk.Length);
+                        }
                         break;
-                    case "lap": laps.Add(JsonSerializer.Deserialize<LapResult>(json)); break;
-                    case "brief": notes.Add(JsonSerializer.Deserialize<string>(json)??""); break;
+                    case "lap": laps.Add(JsonSerializer.Deserialize<LapResult>(r.GetString(1))); break;
+                    case "brief": notes.Add(JsonSerializer.Deserialize<string>(r.GetString(1))??""); break;
                 }
             }
             catch(JsonException) { }
         }
-        points.Reverse(); laps.Reverse(); notes.Reverse();
-        return new RunDetails(run,points.ToArray(),laps.ToArray(),notes.ToArray());
+        if(cancel.IsCancellationRequested) return new RunDetails(run,[],[],[]);
+        var points=new TracePoint[count];
+        foreach(var batch in batches)
+        {
+            int take=Math.Min(count,batch.Length);
+            count-=take;
+            batch.AsSpan(batch.Length-take).CopyTo(points.AsSpan(count));
+        }
+        laps.Reverse(); notes.Reverse();
+        return new RunDetails(run,points,laps.ToArray(),notes.ToArray());
     },new RunDetails(run,[],[],[]));
     public void Dispose()
     {

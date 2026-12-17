@@ -16,6 +16,7 @@ public partial class CircuitWorld
     readonly StringName _rainParam=new("wetness");
     readonly StringName _cloudParam=new("overcast");
     readonly StringName _sunParam=new("sunshine");
+    MultiMeshInstance3D? _canopyLight;
 
     // Called at the weather sampling rate, independently of render FPS.
     public void UpdateTrackWater(HotLap race,bool variable=false)
@@ -84,7 +85,8 @@ public partial class CircuitWorld
         _air.FogLightColor=new Color("abc2d3").Lerp(new Color("94a4b4"),rain)
             .Lerp(new Color("eadac3"),.34f*(sunshine??0));
         _air.FogDensity=.94f+.06f*rain;
-        GetNode<MultiMeshInstance3D>("CanopyLight").Visible=cloud<.2f;
+        _canopyLight??=GetNode<MultiMeshInstance3D>("CanopyLight");
+        _canopyLight.Visible=cloud<.2f;
         UpdateDaylight();
     }
 }

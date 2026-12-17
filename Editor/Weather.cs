@@ -11,6 +11,8 @@ public partial class Studio
     MultiMeshInstance3D? drops;
     MultiMeshInstance3D spray=null!;
     ShaderMaterial rainPaint=null!;
+    readonly StringName rainDensityParam=new("density"),rainClockParam=new("clock"),
+        rainRushParam=new("rush"),rainAspectParam=new("aspect");
     readonly float[] sprayBuffer=new float[SprayPairs*2*12];
     readonly (Vector3 centre,Vector3 side,float strength)[] sprayTrail=new (Vector3,Vector3,float)[SprayPairs];
     int sprayIndex;
@@ -38,7 +40,7 @@ public partial class Studio
         if(rain>0 && drops==null) PrepareRain();
         if(drops==null) return;
         drops.Visible=rain>0 && camera.Projection==Camera3D.ProjectionType.Perspective;
-        rainPaint.SetShaderParameter("density",rain);
+        rainPaint.SetShaderParameter(rainDensityParam,rain);
         drops.Multimesh.VisibleInstanceCount=(int)(drops.Multimesh.InstanceCount*rain);
     }
 
@@ -59,9 +61,9 @@ public partial class Studio
         rainTime+=dt;
         if(rainLevel>0)
         {
-            rainPaint.SetShaderParameter("clock",rainTime);
-            rainPaint.SetShaderParameter("rush",rush);
-            rainPaint.SetShaderParameter("aspect",Math.Max(1f,Size.Y)/Math.Max(1f,Size.X));
+            rainPaint.SetShaderParameter(rainClockParam,rainTime);
+            rainPaint.SetShaderParameter(rainRushParam,rush);
+            rainPaint.SetShaderParameter(rainAspectParam,Math.Max(1f,Size.Y)/Math.Max(1f,Size.X));
         }
         if(racePaused) return;
         float water=race.Wetness>0 || changingWeather?race.LocalWetness:rainLevel;

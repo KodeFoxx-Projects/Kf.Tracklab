@@ -8,6 +8,7 @@ public partial class Studio
     const int LensBeads=154;
     MultiMeshInstance2D? lensRain;
     ShaderMaterial lensPaint=null!;
+    readonly StringName lensSizeParam=new("canvas_size"),lensGlassParam=new("glass");
     float lensClock,lensWater;
 
     void UpdateLensRain(float dt,float rush,bool perspective)
@@ -46,8 +47,8 @@ public partial class Studio
         lensClock+=dt*(.8f+.85f*rush);
         int count=quality==1?104:LensBeads;
         lensRain.Multimesh.VisibleInstanceCount=director?count*2/3:count;
-        lensPaint.SetShaderParameter("canvas_size",Size);
-        lensPaint.SetShaderParameter("glass",new Vector4(lensClock,lensWater,rush,director?tvSequence%83+1:0));
+        lensPaint.SetShaderParameter(lensSizeParam,Size);
+        lensPaint.SetShaderParameter(lensGlassParam,new Vector4(lensClock,lensWater,rush,director?tvSequence%83+1:0));
     }
 
     const string LensBeadShader="""

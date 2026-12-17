@@ -11,6 +11,8 @@ Use one branch per release series, such as `release/0.1`. Build IDs use Brussels
 
 ## 0.3 development references
 
+During 0.3, a successful push check fast-forwards the other branch between `main` and `release/0.3`. Release pushes also wait for packaged checks. The sync job never force-pushes, tags a version or publishes a release. If the branches diverge, reconcile both histories before retrying. Remove the 0.3 sync job when moving main to the next series.
+
 Use the [CircuitDesigner lessons](CircuitDesigner.md) when changing racing lines, simulation timing or circuit geometry. The [spellbook notes](Spellbook.md) suggest ways to test an idea or turn playtest feedback into a reproducible case. The [Windows controller test](Controller-test.md) covers physical input.
 
 ### Windows listening check

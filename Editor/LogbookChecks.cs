@@ -2,6 +2,7 @@ using Godot;
 using System;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 
 namespace TrackLab;
@@ -10,6 +11,29 @@ public partial class Studio
 {
     bool measureLogDraw;
     long logDrawUs,logDrawBytes;
+
+    // Keep the large fixture off the async state machine. Only the panel
+    // should own the samples once this helper returns.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    WeakReference PopulateHistoryProbe()
+    {
+        TracePoint[] points=new TracePoint[72000];
+        for(int i=0;i<points.Length;i++)
+            points[i]=new(12*i,0,i,MathF.Cos(i*.001f),MathF.Sin(i*.001f),48+24*MathF.Sin(i*.01f),
+                .4f,0,0,95,98,.3f,.04f,1,0,1.4f,0,true);
+        detail=new(new("probe","layout","Zolder","Formula","Test","2026-01-01T10:00:00Z",BuildInfo.Id),
+            points,[new(0,"AI",0,false,0,0,0)],[]);
+        runHistory=[detail.Info]; lapIndex=0;
+        lapTraces=HistoryChart.Group(points);
+        (humanPasses,aiPasses)=HistoryPass.Read(detail);
+        for(int i=1;i<4;i++)
+        {
+            var chart=new HistoryChart(detail,lapTraces,0,i);
+            if(chart.Secondary.Length is <2 or >1038)
+                throw new InvalidOperationException("Logbook: secondary trace");
+        }
+        return new WeakReference(points);
+    }
 
     // Run in a disposable profile. Use the same frozen race HUD for every mode.
     // Time only the CPU work done by _Draw, not vsync or the previous GPU frame.
@@ -96,22 +120,24 @@ public partial class Studio
             EndSession();
             Welcome();
             Open(Dialog.Telemetry);
-            TracePoint[] points=new TracePoint[72000];
-            for(int i=0;i<points.Length;i++)
-                points[i]=new(12*i,0,i,MathF.Cos(i*.001f),MathF.Sin(i*.001f),48+24*MathF.Sin(i*.01f),
-                    .4f,0,0,95,98,.3f,.04f,1,0,1.4f,0,true);
-            detail=new(new("probe","layout","Zolder","Formula","Test","2026-01-01T10:00:00Z",BuildInfo.Id),
-                points,[new(0,"AI",0,false,0,0,0)],[]);
-            runHistory=[detail.Info]; lapIndex=0;
-            lapTraces.Clear(); lapTraces[0]=points;
+            var samples=PopulateHistoryProbe();
             await Sample("history",i=>pointer=Size/2+new Vector2(i-150,10));
             Check(historyChart!=null && historyChart.Samples.Length==72000 &&
                 historyChart.Primary.Length<=1038 && historyChart.Map.Length<=1024,"bounded chart");
-            for(int i=1;i<4;i++)
-            {
-                var chart=new HistoryChart(detail,lapTraces,0,i);
-                Check(chart.Secondary.Length is > 1 and <= 1038,"secondary trace");
-            }
+            Check(aiPasses.Length>0 && samples.IsAlive,"open panel owns history and passes");
+            CancelDialog();
+            await ToSignal(GetTree(),SceneTree.SignalName.ProcessFrame);
+            GC.Collect();
+            Check(!samples.IsAlive && !loadingHistory && historyMap==null && runHistory.Length==0,
+                "dismissed panel retained run data");
+            GD.Print($"LOGBOOK history sample buffer · {72000L*Unsafe.SizeOf<TracePoint>()} B open · 0 B after dismissal");
+            OpenHistory();
+            var read=historyRead!.Token;
+            CancelDialog();
+            await telemetry!.Runs(); // Wait behind the abandoned request.
+            await ToSignal(GetTree(),SceneTree.SignalName.ProcessFrame);
+            Check(read.IsCancellationRequested && historyRead==null && !loadingHistory &&
+                runHistory.Length==0 && detail==null,"late request restored a dismissed run");
             Check(fittedLabels.Count<=FitCapacity && fittedOrder.Count==fittedLabels.Count,"bounded label cache");
         }
         finally { measureLogDraw=false; SetProcess(true); }

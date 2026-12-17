@@ -438,6 +438,12 @@ public partial class Studio
                 return;
             }
             VerifyLamps();
+            if(OS.GetCmdlineUserArgs().Contains("--memory-probe"))
+            {
+                await VerifyMemory(Frame);
+                BeginShutdown();
+                return;
+            }
             if(OS.GetCmdlineUserArgs().Contains("--grid-probe"))
             {
                 await VerifyGrid(Capture);

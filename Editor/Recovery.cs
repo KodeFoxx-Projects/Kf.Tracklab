@@ -70,7 +70,7 @@ public partial class Studio
         }
         doubleCar=new RaceCar { DebrisHeight=world.HeightAt };
         AddChild(doubleCar);
-        doubleCar.Setup(carClass,Variant);
+        doubleCar.Setup(carClass,Variant,femaleDriver);
         doubleCar.SetCompound(model.Compound);
         ApplyPaint(doubleCar);
         playtest?.Write("recovery",$"Replay · camera={recoveryShot} fleet={recoveryFleet} frames={historyCount}+{coastCount} · "+DrivingContext());

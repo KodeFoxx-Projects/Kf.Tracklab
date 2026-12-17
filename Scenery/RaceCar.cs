@@ -72,10 +72,18 @@ public partial class RaceCar : Node3D
         _paint.SetShaderParameter("detail",new Vector3(detail.R,detail.G,detail.B));
     }
 
-    public void Setup(CarClass car, int variant=0)
+    public void Setup(CarClass car, int variant=0) => Setup(car,variant,_female);
+
+    public void Setup(CarClass car, int variant, bool femaleDriver)
     {
         variant=Math.Clamp(variant,0,2);
-        if (_variant==variant && _model==car) return;
+        if (_variant==variant && _model==car)
+        {
+            SetDriver(femaleDriver);
+            return;
+        }
+        // Build the selected driver once, directly in the new cockpit.
+        _female=femaleDriver;
         _variant=variant;
         _model=car;
         foreach (var child in GetChildren())
@@ -593,12 +601,17 @@ public partial class RaceCar : Node3D
 
         public ArrayMesh Mesh()
         {
+            // The Godot array takes its own references to these packed buffers.
+            using Variant vertices = _xyz.ToArray();
+            using Variant normals = _normal.ToArray();
+            using Variant colors = _color.ToArray();
+            using Variant uv = _style.ToArray();
             using var arrays = new Godot.Collections.Array();
             arrays.Resize((int)Godot.Mesh.ArrayType.Max);
-            arrays[(int)Godot.Mesh.ArrayType.Vertex] = _xyz.ToArray();
-            arrays[(int)Godot.Mesh.ArrayType.Normal] = _normal.ToArray();
-            arrays[(int)Godot.Mesh.ArrayType.Color] = _color.ToArray();
-            arrays[(int)Godot.Mesh.ArrayType.TexUV] = _style.ToArray();
+            arrays[(int)Godot.Mesh.ArrayType.Vertex] = vertices;
+            arrays[(int)Godot.Mesh.ArrayType.Normal] = normals;
+            arrays[(int)Godot.Mesh.ArrayType.Color] = colors;
+            arrays[(int)Godot.Mesh.ArrayType.TexUV] = uv;
             var mesh = new ArrayMesh();
             mesh.AddSurfaceFromArrays(Godot.Mesh.PrimitiveType.Triangles,arrays);
             return mesh;

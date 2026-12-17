@@ -34,10 +34,36 @@ static class TelemetryChecks
         }
         LockedWriter(Path.Combine(root,"Locked"),run);
         FullQueue(Path.Combine(root,"Overflow"),run);
+        LongHistory(Path.Combine(root,"Long"),run);
         File.WriteAllText(Path.Combine(path,TelemetryStore.FileName),"bad data");
         using(var bad=new TelemetryStore(path,warnings.Add))
             if(bad.Runs().Result.Length!=0 || bad.Available) throw new Exception("Malformed DB");
-        Console.WriteLine("Telemetry persistence, opt-out, chronology, retention, layout isolation, overflow and locked writer checks passed");
+        Console.WriteLine("Telemetry persistence, opt-out, chronology, retention, layout isolation, overflow, history cancellation and locked writer checks passed");
+    }
+
+    static void LongHistory(string path,RunInfo run)
+    {
+        var warnings=new List<string>();
+        using var db=new TelemetryStore(path,warnings.Add);
+        db.Start(run);
+        // The oldest included batch straddles the two-hour boundary.
+        const int total=72013;
+        for(int start=0;start<total;start+=100)
+        {
+            db.Sample(run.Id,Enumerable.Range(start,Math.Min(100,total-start))
+                .Select(i=>new TracePoint{Tick=i*12,Lap=i/800,Surface="Kerb",Compound="Wet"}).ToArray());
+            if(start%10000==0) _=db.Runs().Result;
+        }
+        db.Brief(run.Id,"Rain at Liège");
+        using var cancelled=new CancellationTokenSource();
+        cancelled.Cancel();
+        if(db.Load(run,cancelled.Token).Result.Samples.Length!=0 || !db.Available)
+            throw new Exception("Abandoned history read kept its samples or stopped recording");
+        var data=db.Load(run).Result;
+        if(data.Samples.Length!=72000 || data.Samples.Where((p,i)=>p.Tick!=(i+13)*12).Any() ||
+            data.Samples[^1] is not {Surface:"Kerb",Compound:"Wet"} ||
+            data.Briefings.Single()!="Rain at Liège" || warnings.Count!=0)
+            throw new Exception("Long history failed to retain the newest two hours in order");
     }
 
     static void LockedWriter(string path,RunInfo run)
