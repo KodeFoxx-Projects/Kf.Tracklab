@@ -21,7 +21,16 @@ public partial class Studio
                 garage.SelectPattern((int)kind,(i+2*(int)kind)%6);
                 femaleDriver=(runs&1)==0; femaleEngineer=(runs&2)==0;
                 SetQuality((i/2+(int)kind)%3);
-                PrepareRace(); ShowCar(kind); StartSession();
+                // PrepareRace already shows the selected car. Avoid building
+                // the previous class first and replacing it in the same frame.
+                if(carClass!=kind) SelectEstimateCar(kind);
+                var previous=previewCar;
+                PrepareRace();
+                StartSession();
+                if(previewCar==null || (previous!=null && previous!=previewCar) ||
+                    previewCar.GetParent()!=showroom || !previewCar.IsVisibleInTree() ||
+                    previewCar.Compound!=model.Compound || !previewCar.DriverHead.IsEqualApprox(model.DriverHead))
+                    throw new InvalidOperationException($"Showroom preview mismatch at {track.Name} in {CurrentModel}");
                 SetBroadcast((i+(int)kind)%4);
                 GiveOrder(PaceOrder.Qualifying);
                 CameraMode(Chase.Director);

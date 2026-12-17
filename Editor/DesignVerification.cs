@@ -291,6 +291,22 @@ public partial class Studio
         Send(JoyButton.Start); await frame();
         Check(racePaused,"pause on track");
         await capture("Pad-Pause");
+        Send(JoyButton.DpadDown); Send(JoyButton.DpadDown); Send(JoyButton.A);
+        Send(JoyButton.A); // Ignore a second press before the help screen draws.
+        Check(pauseHelp && !controllerOpen && racePaused,"open driving controls from pause");
+        AssignButton(1,JoyButton.LeftShoulder);
+        Check(PadButtonName(padButtons[1])=="LB" && PadButtonName(padButtons[3])=="View / Back",
+            "Xbox labels follow the current bindings");
+        await capture("Pad-DrivingControls");
+        testPadInput=Vector3.Zero;
+        Send(JoyButton.A); await frame();
+        Check(controllerOpen && racePaused && dialog==Dialog.Graphics,"controller setup from driving controls");
+        Send(JoyButton.B); await frame();
+        Check(!controllerOpen && dialog==Dialog.None && pauseHelp && racePaused,"setup returns to driving controls");
+        Send(JoyButton.B); await frame();
+        Check(!pauseHelp && racePaused && !race.PitRequested,"help returns to timing without driving");
+        testPadInput=null;
+        AssignButton(1,JoyButton.X);
         Send(JoyButton.A); Check(!racePaused,"resume");
         AssignButton(2,JoyButton.DpadRight);
         Send(JoyButton.DpadRight); await frame();
@@ -325,6 +341,14 @@ public partial class Studio
         padGuid="";
         ConnectPad([new(2,"unmapped",false),new(3,"xbox-bluetooth",true)]);
         Check(selectedPad==3 && padSlot==1,"prefer the mapped pad over an unknown device");
+        usingPad=false;
+        Check(DrivingHint("Pause",2,112,"Pause   Esc")=="Pause   Esc","keyboard hints before pad input");
+        var notice=LiveNoticeArea(900);
+        Check(notice.Position.Y>152 && notice.Position.X>322 && notice.End.X<Size.X-261,
+            "live notices cover the tower, start lights or map");
+        var caption=new Rect2(24,Size.Y-261,Size.X-276,76);
+        var badge=AboveOverlay(new(Size.X/2-88,Size.Y-225,176,30),caption);
+        Check(badge.End.Y<=caption.Position.Y-8,"ghost badge covers long radio caption");
         multiplier=8;
         float steer=0, gas=0, brake=0;
         void Poll(float stick, float left, float right)
@@ -354,11 +378,15 @@ public partial class Studio
         SetTune(2,1,1,false);
         SetTune(2,2,1,false);
         for (int i=0;i<60;i++) Poll(.11f,.016f,.03f);
-        Check(race.AutoDrive && multiplier==8,"small drift interrupted the AI");
+        Check(race.AutoDrive && multiplier==8 && !usingPad,"small drift interrupted the AI or changed hints");
         Poll(-.6f,0,.8f);
         Check(!race.AutoDrive && race.GamepadDriving && multiplier==1 && steer<-.4f && gas>.7f && brake==0,"deliberate handoff");
+        Check(usingPad && DrivingHint("Pause",2,112)=="Pause   Menu" && DrivingHint("AI drive",3,116)=="AI drive   View",
+            "axis takeover did not show Xbox hints");
         AssignButton(2,JoyButton.X);
         Check(padButtons[1]==JoyButton.Start && padButtons[2]==JoyButton.X,"button collision");
+        Check(DrivingHint("Pause",2,112)=="Pause   X" && DrivingHint("Box",1,104)=="Box   Menu",
+            "live HUD hints did not follow swapped buttons");
         Send(2,JoyButton.X);
         Check(!racePaused,"another pad paused the race");
         Send(3,JoyButton.X);

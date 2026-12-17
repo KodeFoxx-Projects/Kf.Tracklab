@@ -118,9 +118,22 @@ public partial class Studio
         Open(Dialog.Graphics);
         StartTVPass();
         Check(tvInteractive && tvTest,"TV benchmark");
-        await frame();
+        // A hidden test window can lose focus before the next frame and
+        // cancel the benchmark on its own. Exercise both inputs directly.
         Esc();
         Check(!tvInteractive && !tvTest && home && dialog==Dialog.Graphics,"benchmark cancellation");
+        int previousPad=selectedPad;
+        selectedPad=2;
+        StartTVPass();
+        using var cancel=new InputEventJoypadButton {Device=3,ButtonIndex=JoyButton.B,Pressed=true};
+        _Input(cancel);
+        Check(tvInteractive && tvTest,"other controller cancelled benchmark");
+        cancel.Device=selectedPad;
+        _Input(cancel);
+        selectedPad=previousPad;
+        Check(!tvInteractive && !tvTest && home && dialog==Dialog.Graphics,"controller benchmark cancellation");
+        await frame();
+        Check(home && dialog==Dialog.Graphics,"graphics remains open after cancellation");
         GD.Print($"Navigation passed · {GetWindow().Size} · all four race cameras, confirmations, garage and benchmark");
         BeginShutdown();
     }

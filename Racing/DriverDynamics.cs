@@ -16,6 +16,24 @@ public sealed partial class HotLap
     public int DriverMistakes { get; private set; }
     private bool _missingApex;
 
+    private float SteeringResponse(float target)
+    {
+        if (AutoDrive) return 52;
+        if (target * Steering < 0) return 20;
+        const float unwind = 16;
+        if (Math.Abs(target) < Math.Abs(Steering)) return unwind;
+        float turnIn = 13 - 4 * Math.Min(1, Speed / 55);
+        if (!GamepadDriving || RedStop || StagingCrash) return turnIn;
+
+        // A slower turn-in than unwind biases small stick corrections toward
+        // straight ahead. Match the rates for fine adjustments, tapering back
+        // to the normal rate at large angles, on a sharp turn-in and at
+        // manoeuvring speed. Full stick keeps the original load build-up.
+        float margin = Math.Min(.375f - Math.Abs(target - Steering), .55f - Math.Abs(target));
+        float fine = Math.Clamp(margin / .30f, 0, 1);
+        return float.Lerp(turnIn, unwind, fine * Math.Clamp((Speed - 12) / 16, 0, 1));
+    }
+
     private void ResetDynamics()
     {
         LateralG = LongitudinalG = PeakG = DriverError = 0;

@@ -169,10 +169,12 @@ public partial class Studio
             Button(new(x,y+66,39,32),"‹",logSource<archives.Length?()=>SelectLog(logSource+1):null,hint:"Older run");
             Label(source,x+51,y+82,13,Text,bold,0,185);
             Button(new(x+231,y+66,39,32),"›",logSource>0?()=>SelectLog(logSource-1):null,hint:"Newer run");
-            Button(new(r-160,y+66,160,32),logPinned?"Unpin live log":"Pin live log",()=>{
+            Button(new(r-168,y+66,103,32),"Run report",loadingRun==null?PreviewPlaytest:null,
+                hint:"Preview a private summary of all stints in this launch");
+            Button(new(r-59,y+66,59,32),logPinned?"Unpin":"Pin",()=>{
                 logPinned=!logPinned;
                 if(logPinned) {logFilter=0;SelectLog(0);deskOpen=false;}
-            },"eye");
+            },hint:logPinned?"Unpin live log":"Pin live log while driving");
             Choice(new(x,y+110,444,34),Filters,logFilter,i=>{logFilter=i;ApplyFilter(true);});
             rowCount=(int)((body.Size.Y-282)/30);
             int end=Math.Min(filtered.Length,logOffset+rowCount);
@@ -214,6 +216,14 @@ public partial class Studio
         }
         drawingDialog=false;
         if(body.HasPoint(pointer)) MouseDefaultCursorShape=Hit(pointer)?.Click!=null?CursorShape.PointingHand:CursorShape.Arrow;
+    }
+
+    void PreviewPlaytest()
+    {
+        var snapshot=entries;
+        var path=logSource==0?playtest?.FilePath:archives[logSource-1];
+        pendingReport=Task.Run<string?>(()=>MarkerReport.Playtest(path,snapshot));
+        QueueRedraw();
     }
 
     void PreviewReport(LogEntry marker)

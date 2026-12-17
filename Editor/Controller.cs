@@ -305,6 +305,7 @@ public partial class Studio
         // driver's steering and pedal inputs even on the first takeover step.
         var input=PadValues(unit);
         race.GamepadDriving=steer==0 && throttle==0 && brake==0;
+        if (race.GamepadDriving && pressure>=.16f) usingPad=true;
         race.PadStick=input.X;
         if (steer==0) steer=Vehicle.For(carClass).PadSteering(input.X,race.Speed,race.TyreGripFactor);
         throttle=Math.Max(throttle,input.Z);

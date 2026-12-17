@@ -712,6 +712,14 @@ public partial class Studio
             Check(report!=null && report.Contains(BuildInfo.Id) && report.Contains("Formula") &&
                 report.Contains("Camera Chase") && !copiedReport,"private marker preview");
             if(OS.GetCmdlineUserArgs().Contains("--gallery")) await Capture("Marker-report");
+            CloseReport();
+            await Frame();
+            Click(DeskArea.Position+new Vector2(346,82));
+            if(pendingReport!=null) await pendingReport;
+            PollDesk(0); await Frame();
+            Check(report!=null && report.Contains(BuildInfo.Id) && report.Contains("Pad takeovers") &&
+                report.Contains("F8 markers") && !copiedReport,"launch playtest summary preview");
+            if(DisplayServer.GetName()!="headless") await Capture("Playtest-summary");
             CloseReport(); logFilter=0; Desk(0);
             multiplier=8;
             for (int i=0;i<600 && race.Lap<3;i++) TickSession(.1);

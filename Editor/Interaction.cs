@@ -268,6 +268,9 @@ public partial class Studio
         if(tvTest)
         {
             if(e is InputEventKey {Keycode:Key.Escape,Pressed:true}) StopTVPass(true);
+            else if(tvInteractive && selectedPad>=0 &&
+                e is InputEventJoypadButton {ButtonIndex:JoyButton.B,Pressed:true} cancel && cancel.Device==selectedPad)
+                StopTVPass(true);
             return;
         }
         if (usingPad && (e is InputEventKey { Pressed:true } or InputEventMouseButton { Pressed:true } ||
@@ -365,7 +368,9 @@ public partial class Studio
                 SelectTurn(turnIndex+(k.Keycode==Key.Left?-1:1));
             else if(reviewTab==ReviewTab.Times && k.Keycode is Key.Left or Key.Right)
             {
-                historyMap?.Step(k.Keycode==Key.Left?-1:1);
+                int direction=k.Keycode==Key.Left?-1:1;
+                if(k.ShiftPressed) historyMap?.Scrub(direction*.001f);
+                else historyMap?.Step(direction);
                 QueueRedraw();
             }
             else return;

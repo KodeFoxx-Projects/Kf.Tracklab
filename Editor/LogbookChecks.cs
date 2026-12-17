@@ -77,6 +77,19 @@ public partial class Studio
             PollDesk(0);
             Check(filtered.Length==500,"archived run");
             await Sample("archive");
+            PreviewPlaytest();
+            await pendingReport!;
+            PollDesk(0);
+            Check(report!=null && report.Contains("F8 markers 0") && !report.Contains(context) && !copiedReport,
+                "archived report must not include live markers or copy itself");
+            CloseReport();
+            SelectLog(0);
+            PreviewPlaytest();
+            await pendingReport!;
+            PollDesk(0);
+            Check(report!=null && report.Contains("F8 markers 72") && report.Contains(BuildInfo.Id) && !report.Contains(context),
+                "read full launch beyond the 500-event ring");
+            CloseReport();
             SelectLog(0); logPinned=true; deskOpen=false;
             await Sample("pinned");
             logPinned=false;

@@ -13,10 +13,10 @@ public partial class Studio
     // Targets are rebuilt on every draw. Never activate a callback from
     // the previous screen if another button arrives before the next draw.
     readonly record struct PadPage(Dialog Dialog, bool Home, bool Controller, bool Paused,
-        bool Pit, bool Crash, bool Exit, bool Mix, bool Desk);
+        bool Pit, bool Crash, bool Exit, bool Mix, bool Desk, bool Help);
     PadPage drawnPage;
     PadPage CurrentPage => new(dialog,home,controllerOpen,view==View.Race && racePaused,
-        pitPanel,confirmCrash,confirmExit,mixOpen,deskOpen);
+        pitPanel,confirmCrash,confirmExit,mixOpen,deskOpen,pauseHelp);
     bool PadMenuOpen => confirmExit || (!mixOpen && !deskOpen && !benchmarking &&
         (dialog!=Dialog.None || (home && opening>=Sting) || (view==View.Race && racePaused)));
 
@@ -109,6 +109,7 @@ public partial class Studio
             else if (dialog==Dialog.Setup && mixing) mixing=false;
             else if (dialog!=Dialog.None) CancelDialog();
             else if (pitPanel) pitPanel=false;
+            else if (view==View.Race && pauseHelp) pauseHelp=false;
             else if (view==View.Race) PauseRace(false);
             else return false;
             return true;

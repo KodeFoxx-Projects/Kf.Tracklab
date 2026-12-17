@@ -84,12 +84,38 @@ internal sealed class LineCoach
             return count;
         }
     }
-    internal SortedDictionary<int,CornerLesson> Pending(bool exitsOnly=false)
+    // Queue fresh passes as well as recalled ones. Consume a request once,
+    // so a missing simulated baseline never starts a new job on every tick.
+    internal bool TrialRequested { get; private set; }
+    internal void RequestTrial() => TrialRequested=true;
+    internal SortedDictionary<int,CornerLesson> TakePending()
     {
+        TrialRequested=false;
         var result=new SortedDictionary<int,CornerLesson>();
         foreach(var w in windows.Values)
-            if(w.Lesson.Pending && (!exitsOnly || w.Lesson.CheckExit)) result.Add(w.Knot,w.Lesson);
+            if(w.Lesson.Pending) result.Add(w.Knot,w.Lesson);
         return result;
+    }
+
+    // A recorded AI pass can supply a reference before the private
+    // comparison returns. Remember only the knot so a later correction
+    // supersedes that decision before the next safe trajectory change.
+    readonly HashSet<int> staged=new();
+    internal bool HasStaged => staged.Count!=0;
+
+    internal void UpdateLine(HotLap race,int knot,float dt)
+    {
+        if(Lesson(knot) is not {} lesson) return;
+        if(race.AutoDrive && race.FlyingLap && race.LapTime>dt)
+            staged.Add(knot);
+        else race.UseDemonstration(knot,lesson);
+    }
+
+    internal void FlushLines(HotLap race,float dt)
+    {
+        if(!HasStaged || race.AutoDrive && race.FlyingLap && race.LapTime>dt) return;
+        foreach(int knot in staged) race.UseDemonstration(knot,windows[knot].Lesson);
+        staged.Clear();
     }
 
     internal void ApplyTrial(LineTrials.Decision result)
@@ -240,6 +266,7 @@ internal sealed class LineCoach
                 else if(w.Lesson.Reference==null)
                 {
                     w.Lesson=w.Lesson with { LapWin=true };
+                    RequestTrial();
                     Changed?.Invoke(w.Knot,w.Lesson,"");
                 }
             }
@@ -313,6 +340,7 @@ internal sealed class LineCoach
             }
         }
         w.Lesson=next;
+        if(next.Pending) RequestTrial();
         Changed?.Invoke(w.Knot,next,note);
     }
 }

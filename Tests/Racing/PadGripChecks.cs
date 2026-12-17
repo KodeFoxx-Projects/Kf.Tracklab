@@ -32,16 +32,19 @@ static class PadGripChecks
                     race.AutoDrive = false;
                     race.GamepadDriving = true;
                 }
-                void Drive(float stick, float gas, float brake, int ticks)
+                float Drive(float stick, float gas, float brake, int ticks)
                 {
+                    float peakRear = 0;
                     for (int i = 0; i < ticks; ++i)
                     {
                         race.Step(Step, car.PadSteering(stick, race.Speed, race.TyreGripFactor), gas, brake);
+                        peakRear = Math.Max(peakRear, race.RearUtilisation);
                         Check(race.WithinTrackLimits && race.Damage == 0 && race.Surface == Surface.Asphalt,
                             "exercise left the asphalt");
                         Check(race.AppliedBrake >= 0 && race.AppliedBrake <= brake &&
                             race.AppliedThrottle >= 0 && race.AppliedThrottle <= gas, "pedal overshoot");
                     }
+                    return peakRear;
                 }
 
                 Begin(speed, layout.StartDistance);
@@ -49,6 +52,26 @@ static class PadGripChecks
                 float straightScrub = race.Tyres.Scrub;
                 Check(race.BrakeLimited && race.Speed < speed - 2 && straightScrub is > 0 and < .24f,
                     "regulated straight braking left a skid mark or lost authority");
+                // At partial lock there is still front grip to support the
+                // unloaded rear. Preserve braking while using that capacity.
+                Begin(speed, layout.StartDistance);
+                float rear = Drive(.85f, 0, 1, 60);
+                Check(rear < 1.31f && race.FrontUtilisation < 1.05f && race.Speed < speed - 2,
+                    $"trail braking overloaded an axle (peak rear {rear:F2})");
+                // Full parking lock must still be available. At 50 km/h
+                // even a tight hairpin is limited by the loaded tyres.
+                foreach (float side in new[] { -1f, 1f })
+                {
+                    Begin(14, layout.StartDistance);
+                    float grip = race.TyreGripFactor;
+                    Check(car.PadSteering(side, 8, grip) == side, "lost parking lock");
+                    float demand = side * car.PadSteering(side, 14, grip) * car.MaxCurvature(14) * 14 * 14;
+                    Check(demand / (car.GripAt(14) * grip) is > .99f and < 1.02f, "hairpin steering demand");
+                    Drive(side, 0, 1, 60);
+                    Check(race.BrakeLimited && race.Slip < .72f && race.Speed < 12.5f &&
+                        race.LateralG * side > (type switch { CarClass.Formula => 1f, CarClass.GT => .9f, _ => .5f }),
+                        $"hairpin braking (slip {race.Slip:F2}, speed {race.Speed:F2}, lateral {race.LateralG:F2})");
+                }
                 Begin(speed, layout.StartDistance);
                 Drive(1, 0, 1, 60);
                 Check(race.BrakeLimited && race.Speed < speed - 2 && race.Slip < .67f &&

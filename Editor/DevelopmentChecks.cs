@@ -101,6 +101,11 @@ public partial class Studio
         var turn=sessionMap!.Turns[0];
         Check(sessionMap.Cursor==turn.Apex && sessionMap.TurnAt(turn.Apex)?.Number==turn.Number,
             "controller snaps to turn");
+        ScrubTelemetry(.15f,.1f);
+        Check(sessionMap.Cursor==turn.Apex,"right-stick drift moved the cursor");
+        ScrubTelemetry(1,.1f);
+        Check(sessionMap.Cursor>turn.Apex && !sessionMap.Mouse,"right stick scrubs session traces");
+        sessionMap.Inspect(turn.Apex);
         sessionMap.Fit(new(0,0,180,120));
         sessionMap.InspectMap(sessionMap.At(turn.Apex)!.Value,sessionTimes.You.Trace,sessionTimes.AI.Trace);
         Check(Math.Abs(sessionMap.Cursor-turn.Apex)<.1f,"map projects back to chart");
@@ -160,13 +165,20 @@ public partial class Studio
         var samples=source.Trace.ToArray();
         // Make an independent, shorter replay of a timed AI pass for UI
         // checks. Never write the simulated human data to history.
-        var replay=samples.Select((s,i)=>s with {Tick=(i+1)*12,AI=false,Speed=s.Speed*1.05f}).ToList();
+        var replay=samples.Select((s,i)=>{
+            var p=new Vector2(s.X,s.Y);
+            // Separate paths in the comparison fixture so a missing or
+            // misaligned line is visible in the rendered regression check.
+            if(historyMap?.RoadAt(s.Metres) is {} road) p=p.Lerp(road,.6f);
+            return s with {Tick=(i+1)*12,AI=false,Speed=s.Speed*1.05f,X=p.X,Y=p.Y};
+        }).ToList();
         int skip=replay.FindIndex(10,s=>s.Speed<40);
         if(skip>0) replay.RemoveAt(skip);
         for(int i=0;i<replay.Count;i++) replay[i]=replay[i] with {Tick=(i+1)*12};
         var human=HistoryPass.Read(detail with { Samples=replay.ToArray(),Laps=[] }).human;
         SelectPasses(human,aiPasses);
         Check(reviews.Any(t=>t.Gain>.01f),"faster human passage across shared gates");
+        VerifyCornerReview(Check);
         int selectedTurn=turnIndex;
         KeyPress(Key.Right);
         Check(turnIndex!=selectedTurn,"next turn from keyboard");
@@ -179,6 +191,9 @@ public partial class Studio
             "You vs AI uses the selected run");
         KeyPress(Key.Right);
         Check(historyMap!=null && historyMap.Cursor==reviewTurns[0].Apex,"history turn from keyboard");
+        ScrubTelemetry(1,.05f);
+        Check(historyMap!.Cursor>reviewTurns[0].Apex,"right stick scrubs recorded traces");
+        historyMap.Inspect(reviewTurns[0].Apex);
         await Shot("Times");
         Check(PadMenuButton(JoyButton.LeftShoulder) && reviewTab==ReviewTab.Lines,"back to lines");
         Check(PadMenuButton(JoyButton.LeftShoulder) && reviewTab==ReviewTab.Corners,"back to turns");
@@ -287,9 +302,19 @@ public partial class Studio
         PauseRace(true);
         sessionMap!.NextLesson(coach);
         int firstLesson=sessionMap.TurnAt(sessionMap.Cursor)!.Value.Number;
+        var savedGate=sessionMap.TurnAt(sessionMap.Cursor)!.Value;
+        var (centre,normal)=LessonGate(layout,savedGate,CornerPass.Steps/2);
+        var roadPoint=Array.Find(layout.Road,s=>s.Segment==firstLesson-1);
+        Check(centre.DistanceTo(new(roadPoint.Position.X,roadPoint.Position.Y))<.01f &&
+            normal.Dot(new(-roadPoint.Tangent.Y,roadPoint.Tangent.X))>.999f,"project signed offsets at the recorded gate");
+        for(int i=0;i<8;i++) ScrubTelemetry(-1,.1f);
+        Check(sessionMap.LessonIndex==0 && sessionMap.Cursor==savedGate.Apex,"scrub to entry without changing lesson");
+        for(int i=0;i<15;i++) ScrubTelemetry(1,.1f);
+        Check(sessionMap.LessonIndex==CornerPass.Steps && sessionMap.Cursor==savedGate.Apex,"exit stays in this lesson");
+        await Shot("LessonExit");
         Check(PadMenuButton(JoyButton.RightShoulder) && sessionMap.ShowLesson,"controller steps through saved lessons");
         int secondLesson=sessionMap.TurnAt(sessionMap.Cursor)!.Value.Number;
-        Check(firstLesson!=secondLesson && firstLesson+secondLesson==11 &&
+        Check(sessionMap.LessonIndex==CornerPass.Steps/2 && firstLesson!=secondLesson && firstLesson+secondLesson==11 &&
             LessonDetail(5,coach.Lesson(4)).Contains("Waiting") && LessonDetail(6,coach.Lesson(5)).Contains("using"),
             "step through pending and active lines without inventing a session split");
         await Shot("Lessons");
@@ -312,6 +337,11 @@ public partial class Studio
         // the private driver before the first timed lap. Queue the write
         // through the normal isolated database and verify the round trip.
         var slow=new CornerLesson(Human:baseline with {Seconds=20});
+        var comparisonOnly=new CornerLesson(Reference:baseline,ManualBest:slow.Human);
+        Check(Reviewable(comparisonOnly) && LessonWinner(comparisonOnly).winner<0 &&
+            !comparisonOnly.Active && !comparisonOnly.Pending,"an AI-winning saved pass is visible without teaching");
+        Check(LessonWinner(new(baseline,baseline)).winner==0 && LessonWinner(slow).winner==0 &&
+            LessonWinner(new(slow.Human,baseline)).winner>0,"corner winner, equality and missing reference");
         telemetry.SaveLine(traceKey,4,JsonSerializer.Serialize(slow));
         await BeginLesson();
         for(int i=0;i<600 && coach!.PendingCount>0;i++) await frame();
@@ -319,6 +349,12 @@ public partial class Studio
             race.BestLap==0 && race.DemonstrationCount==learned,"private trial cannot award a lap or teach a slow line");
         Check(JsonSerializer.Deserialize<CornerLesson>((await telemetry.Lines(traceKey))[4])!.Simulated,
             "simulated reference provenance survives storage");
+        PauseRace(true);
+        sessionMap!.NextLesson(coach);
+        if(sessionMap.TurnAt(sessionMap.Cursor)?.Number!=5) sessionMap.NextLesson(coach);
+        Check(sessionMap.ShowLesson && sessionMap.TurnAt(sessionMap.Cursor)?.Number==5 &&
+            LessonDetail(5,coach.Lesson(4)).Contains("Simulated AI"),"retained AI line remains reviewable with its decision");
+        await Shot("Retained");
         GD.Print("Private AI comparison and simulated reference persistence passed");
         EndSession();
         ToggleRecording();

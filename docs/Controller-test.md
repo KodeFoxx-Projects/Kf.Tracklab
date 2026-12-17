@@ -2,6 +2,8 @@
 
 ## Find a comfortable response
 
+For 0.3, post one set of results in [the combined playtest log](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/116). While paused, **Driving controls** shows your current Xbox assignments beside the keyboard shortcuts. Open **Controller setup** there to tune the live pad. **B** returns first to the guide and then to timing, keeping the car paused.
+
 Press **F10** or **Menu** on the start screen. Select **Controller → Test & tune**. Select a pad with the device arrows, then select **Steering**, **LT Brake** or **RT Throttle**. **LB/RB** cycles through the axes. Use the D-pad and A to change a setting while the stick is being tested. Mouse users can drag the sliders and move over the graph to preview a point.
 
 ![Controller setup showing an example with simulated steering, brake and throttle inputs](media/controller-tuning.png)

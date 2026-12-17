@@ -62,7 +62,7 @@ public partial class Studio
         runId=Guid.NewGuid().ToString("N");
         BeginCoaching();
         var metadata=new RunInfo(runId,lineKey,track.Name,CarNames[ClassId],practice!=null?$"Corner {practice.Knot+1}":PlanNames[(int)program]+" · "+TyreSetupLabel,
-            DateTimeOffset.UtcNow.ToString("O"),BuildInfo.Id){Turns=Gates(layout),Length=layout.Length,
+            DateTimeOffset.UtcNow.ToString("O"),BuildInfo.Id){Turns=Gates(layout),Length=layout.Length,Width=track.Width,
                 Sectors=guide?.Sectors.ToArray(),Centreline=CoursePoints(layout)};
         sessionMap=new(metadata);
         telemetry.Start(metadata);

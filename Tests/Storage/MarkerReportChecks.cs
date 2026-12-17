@@ -29,6 +29,20 @@ internal static class MarkerReportChecks
             new(35_002,"exit","")
         ];
         string report=MarkerReport.Preview(null,events,marker)??"";
+        var summary=MarkerReport.Playtest(null,[..events,
+            new(36000,"session","Private Circuit · Truck · model 1 · livery 1 · Push lap · manual · 500 m"),
+            new(37000,"driver","driver=manual phase=PUSH source=pad-axis previousSpeed=8x"),
+            new(38000,"driver","driver=AI phase=PUSH source=pad-button previousSpeed=1x"),
+            new(39000,"briefing","Simulated AI · 3 of 12 lines adopted on Standard"),
+            new(40000,"briefing","Track limits · Lap 1 S1 · private"),
+            new(41000,"sector","Lap 1 · S1 · private · driver=manual"),
+            new(42000,"pit","Box requested · source=pad-button button=X")]);
+        foreach(string value in new[]{"0.2-20261215.233423","Sessions 2","GT 1","Truck 1","Pad takeovers 1",
+            "Handbacks to AI 1","Pad pit calls 1","You 1","3 adopted from 12","Track limits 1","F8 markers 1"})
+            Check(summary.Contains(value),"Missing playtest total "+value);
+        Check(!summary.Replace("Private AI tests","").Contains("private",StringComparison.OrdinalIgnoreCase),
+            "launch summary disclosed personal content");
+        Check(MarkerReport.Playtest(null,[marker]).Contains("Recent events only"),"truncated history scope");
         foreach(string value in new[]{"0.2-20261215.233423","Marker #19","GT","Qualifying","Director","Push",
             "155 km/h","79 °C","55.8–63.6","stalls 1","199 ms","Errors 1","Warnings 1","Managed exception","Shader"})
             Check(report.Contains(value),"Missing "+value);

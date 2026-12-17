@@ -6,7 +6,9 @@ Press **F9** in the start screen, designer or Hotlap. Choose **Pin live log** to
 
 Press **F8** when something feels wrong. **Shift + F8** reveals the current launch in Finder or Explorer. Where the operating system reserves function keys, hold **Fn** as well.
 
-## Reviewing a 0.2 run
+## Reviewing a run
+
+In 0.3, **F9 → Run report** previews totals for the selected launch, including controller takeovers, sector crossings, track limits, F8 marks and private AI trials. Counts describe logged events and cannot certify controller feel, audio or lap validity. **Recent events only** means a full launch history was unavailable. **Copy report** copies the preview locally. Add your observations once to [#116](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/116). Nothing is uploaded automatically.
 
 On the start screen, **Run history** shows speed, pedals, front and rear temperatures, G loads, split times, path and engineering notes. Hover over the graph to identify the matching position. The local `telemetry.sqlite3` database holds up to 60 runs. The recording switch applies to the next run. Do not copy the database, sidecar files or the full log into an issue.
 

@@ -4,10 +4,36 @@ using System;
 namespace TrackLab;
 public partial class Studio
 {
+    // Use the active driving bindings, including swaps. Menu and View are
+    // the Xbox names for the buttons Godot calls Start and Back.
+    static string PadHint(JoyButton button) => button switch {
+        JoyButton.Start=>"Menu", JoyButton.Back=>"View",
+        JoyButton.LeftStick=>"LS", JoyButton.RightStick=>"RS",
+        JoyButton.DpadUp=>"D ↑", JoyButton.DpadDown=>"D ↓",
+        JoyButton.DpadLeft=>"D ←", JoyButton.DpadRight=>"D →",
+        JoyButton.Paddle1=>"P1", JoyButton.Paddle2=>"P2",
+        JoyButton.Paddle3=>"P3", JoyButton.Paddle4=>"P4",
+        _=>PadButtonName(button)
+    };
+
+    string DrivingHint(string title,int action,float width,string? keyboard=null)
+    {
+        if(!usingPad) return keyboard??title;
+        string text=title+"   "+PadHint(padButtons[action]);
+        return Measure(text,13,bold)<=width-8?text:title;
+    }
+
+    static Rect2 AboveOverlay(Rect2 box,Rect2 obstacle)
+    {
+        if(box.Intersects(obstacle))
+            box.Position=new(box.Position.X,obstacle.Position.Y-box.Size.Y-8);
+        return box;
+    }
+
     void RaceHud()
     {
         float w=Size.X,h=Size.Y,cx=w/2;
-        radioBounds=default;
+        radioBounds=ghostBounds=default;
         if(practice!=null && !racePaused) { PracticeHud(); return; }
         if (inRecovery && !racePaused) { RecoveryHud(); if(backInPit) MenuNavigation(); return; }
         if(!racePaused && !hudHidden)
@@ -39,8 +65,8 @@ public partial class Studio
                 Center(text,rect,13,Hot(rect)?High:White,bold);
                 Register(rect,action,hint);
             }
-            ActionPlate(start,112,"Pause   Esc",()=>PauseRace(true));
-            ActionPlate(start+117,124,"Pit wall   E",TogglePitPanel);
+            ActionPlate(start,112,DrivingHint("Pause",2,112,"Pause   Esc"),()=>PauseRace(true));
+            ActionPlate(start+117,124,usingPad?"Pit wall":"Pit wall   E",TogglePitPanel);
             ActionPlate(start+246,125,crashTitle,()=>{PauseRace(true);AskCrash();},crashHint);
         }
         if (racePaused)
@@ -51,7 +77,7 @@ public partial class Studio
             PauseDashboard();
         }
         var hovered=Hit(pointer);
-        if (!racePaused && hovered is { Hint.Length: >0 } tip && still>=.48 && controlsTime>.38f)
+        if (!racePaused && !usingPad && hovered is { Hint.Length: >0 } tip && still>=.48 && controlsTime>.38f)
         {
             float width=Measure(tip.Hint,13)+24;
             // Share the space beside the actions with camera hints. Leave
@@ -59,10 +85,8 @@ public partial class Studio
             var bounds=tip.Area.Position.Y<=actionY
                 ? new Rect2(cx+193,actionY,width,32)
                 : new Rect2(Math.Clamp(pointer.X-width*.5f,6,w-width-6),h-208,width,29);
-            if(bounds.Intersects(radioBounds))
-                bounds.Position=new(bounds.Position.X,radioBounds.Position.Y-bounds.Size.Y-8);
-            if(!hudHidden && bounds.Intersects(new Rect2(w-232,h-253,208,80)))
-                bounds.Position=new(bounds.Position.X,h-253-bounds.Size.Y-8);
+            if(!hudHidden) bounds=AboveOverlay(bounds,new(w-232,h-253,208,80));
+            bounds=AboveOverlay(AboveOverlay(bounds,radioBounds),ghostBounds);
             Glass(bounds.Position.X,bounds.Position.Y,width,bounds.Size.Y,.92f,.84f,4);
             Center(tip.Hint,bounds,13,White);
         }
@@ -94,7 +118,8 @@ public partial class Studio
         {
             int n=i;
             int width=i switch {0=>70,1=>97,2=>72,_=>49};
-            ControlPlate(new(x,y,width,35),CameraNames[i],()=>CameraMode((Chase)n),
+            string title=i==(int)angle?DrivingHint(CameraNames[i],0,width):CameraNames[i];
+            ControlPlate(new(x,y,width,35),title,()=>CameraMode((Chase)n),
                 i==3?"Trackside director  ·  C":"Switch camera  ·  C",active:(int)angle==i);
             x+=width+3;
         }
@@ -106,9 +131,11 @@ public partial class Studio
         ControlPlate(new(w-276,y,37,35),"",()=>Desk(1),"Marshal flags  ·  F7","flag");
         ControlPlate(new(w-234,y,37,35),"",()=>Desk(0),"Session log  ·  F9","log");
         float top=h-163;
-        ControlPlate(new(24,top,116,34),race.AutoDrive?"Take over":"AI drive",SwitchDriver,"Switch driver  ·  Tab");
+        string driver=race.AutoDrive?"Take over":"AI drive";
+        ControlPlate(new(24,top,116,34),DrivingHint(driver,3,116),SwitchDriver,"Switch driver  ·  Tab");
         if(race.AutoDrive) ControlPlate(new(146,top,96,34),multiplier+"×",FastForward,"Simulation speed  ·  F","next");
-        ControlPlate(new(w-232,top,104,34),race.PitRequested?"Pit call":"Box this lap",race.PitRequested?null:Box,"Pit service  ·  P",active:race.PitRequested);
+        ControlPlate(new(w-232,top,104,34),race.PitRequested?"Pit call":DrivingHint("Box",1,104,"Box this lap"),
+            race.PitRequested?null:Box,"Pit service  ·  P",active:race.PitRequested);
         ControlPlate(new(w-122,top,98,34),CurrentGuide?"Hide line":"Show line",ToggleGuide,
             comparison==null?"Racing line  ·  B":"B   Racing line     J   Compare this run");
         if (CanGiveOrder)

@@ -7,7 +7,7 @@ if (args.Contains("--banks")) { BankChecks.Run(); return; }
 if (args.Contains("--practice")) { PracticeChecks.Run(); return; }
 if (args.Contains("--teaching")) { TeachingChecks.Run(); TeachingChecks.Trials(); return; }
 if (args.Contains("--aero-matrix")) { AeroChecks.Run(); return; }
-if (args.Contains("--pad-grip")) { PadGripChecks.Run(); return; }
+if (args.Contains("--pad-grip")) { PadSteeringChecks.Run(); PadGripChecks.Run(); return; }
 if (args.Contains("--corner-matrix")) { PracticeChecks.Matrix(); return; }
 
 if (args.Contains("--thermal-matrix"))
@@ -197,6 +197,7 @@ Console.WriteLine($"Manual inputs, recovery, surfaces and stint passed. First la
 DriverChecks.Run();
 TyreChecks.Run();
 DynamicsChecks.Run();
+PadSteeringChecks.Run();
 PadGripChecks.Run();
 TeachingChecks.Run();
 SignalChecks.Run();

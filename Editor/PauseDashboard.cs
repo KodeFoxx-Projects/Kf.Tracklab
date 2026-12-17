@@ -22,7 +22,7 @@ public partial class Studio
         Label("Paused",x,y+40,26,Text,bold);
         IconButton(new(x+141,y+20,38,38),"settings",GraphicsOptions,"Graphics  ·  F10");
         IconButton(new(x+182,y+20,38,38),DisplayIcon,ToggleFullScreen,DisplayHint);
-        Button(new(x,y+80,110,46),"Resume",()=>PauseRace(false),"play",true,padDefault:true);
+        Button(new(x,y+80,110,46),"Resume",()=>PauseRace(false),"play",true,padDefault:!pauseHelp);
         Button(new(x+118,y+80,102,46),"Pit wall",practice==null?TogglePitPanel:null);
         Button(new(x,y+134,220,40),"Return to pit box",practice==null?()=>{RecoverCar();PauseRace(false);}:null);
         Button(new(x,y+182,220,40),pauseHelp?"Back to timing":"Driving controls",practice==null?()=>pauseHelp=!pauseHelp:null);
@@ -40,15 +40,7 @@ public partial class Studio
         Label($"{CarNames[ClassId]}   /   LAP {race.Lap:00}",r,y+39,13,Dim,bold,1);
         if(pauseHelp || practice!=null)
         {
-            string[] keys=usingPad
-                ? ["Left stick   Steer","LT   Brake      RT   Accelerate",padButtons[3]+"   Change driver",
-                    padButtons[0]+"   Camera",padButtons[1]+"   Pit request","D-pad   Move      A   Select      B   Back"]
-                : ["Arrows or WASD   Drive      Space   Brake","Tab   Change driver      C   Camera      V   Filter",
-                    "H   HUD      J   Compare lines      G   Ghost      B   Line","P   Pit request      E   Pit wall      F   Speed      1–4   AI pace",
-                    "M   Sound      F6   Mix      F7   Flags      F8   Mark      F9   Log","F10   Graphics      F11   Full screen      Esc   Resume"];
-            Label("DRIVING CONTROLS",l,y+99,13,High,bold);
-            for(int i=0;i<keys.Length;i++) Label(keys[i],l,y+148+i*49,16,Text,medium,0,r-l);
-            if(practice!=null) Label("Full lap comparisons are available in Hotlap.",l,y+484,14,Dim);
+            DrivingControls(l,y,r);
             return;
         }
         Label("SESSION BESTS",l,y+77,12,High,bold);
@@ -59,12 +51,15 @@ public partial class Studio
         string status=runId.Length==0?"Recording off or unavailable":coach==null || pendingLessons!=null?"Loading lines…":
             $"{race.DemonstrationCount} active   ·   {coach.PendingCount} pending";
         string summary=sessionMap?.Summary??"";
-        bool lessons=coach!=null && sessionMap!=null && (race.DemonstrationCount>0 || coach.PendingCount>0);
-        Label(summary==""?"AI LEARNING":summary,l,y+483,13,summary==""?High:Text,bold,0,r-l-(lessons?282:216));
-        if(lessons) Button(new(r-270,y+467,270,32),status+"   /   Next lesson ›",()=>sessionMap!.NextLesson(coach!),
-            hint:"Find the next saved or pending line on the map");
-        else Label(status,r,y+483,13,Dim,bold,1);
         var turn=sessionMap is {Cursor:>=0} map?map.TurnAt(map.Cursor):null;
+        bool lessons=coach!=null && sessionMap!=null &&
+            Array.Exists(sessionMap.Turns,t=>Reviewable(coach.Lesson(t.Number-1)));
+        Label(summary==""?"AI LEARNING":summary,l,y+483,13,summary==""?High:Text,bold,0,r-l-(lessons?282:216));
+        if(lessons && !sessionMap!.ShowLesson && turn is {} selected && Reviewable(coach!.Lesson(selected.Number-1)))
+            Button(new(r-270,y+467,270,32),$"Compare saved lines   /   T{selected.Number}",()=>sessionMap.OpenLesson(selected));
+        else if(lessons) Button(new(r-270,y+467,270,32),status+"   /   Next lesson ›",()=>sessionMap!.NextLesson(coach!),
+            hint:"Review accepted lines, pending tests and corners where the AI kept its line");
+        else Label(status,r,y+483,13,Dim,bold,1);
         string tip=sessionMap?.ShowIncident==true?"Red marks the track limit. The timing table still shows your session bests.":
             turn is {} t?LessonDetail(t.Number,coach?.Lesson(t.Number-1)):
             coach?.Lesson(latestLearned) is {Active:true} lesson?LessonDetail(latestLearned+1,lesson):
@@ -84,14 +79,14 @@ public partial class Studio
         {
             if(lesson.ExitVerified) return prefix+$"AI using your exit   ·   Test lap {lesson.VerifiedLapGain:F3} s faster";
             if(lesson.Simulated && lesson.VerifiedLapGain>.01f)
-                return prefix+$"AI using your line   ·   Corner gain {lesson.Gain:F3} s   ·   Test lap gain {lesson.VerifiedLapGain:F3} s";
-            return prefix+$"AI using your saved line   ·   You gained {lesson.Gain:F3} s vs {(lesson.Simulated?"AI test":"AI")}";
+                return prefix+$"AI using your line   ·   AI test lap {lesson.VerifiedLapGain:F3} s faster";
+            return prefix+"AI using your saved line   ·   Full-lap gain unverified";
         }
         if(lesson is {Pending:true}) return prefix+(lesson.CheckExit?"Faster exit saved   ·   Waiting for an AI lap test":
             "Your line is saved   ·   Waiting for an AI reference");
         if(lesson is {Regressions:>=2}) return prefix+"AI reverted after two slower or invalid attempts.";
         if(lesson is {Simulated:true,Human:not null}) return prefix+lesson.TrialVerdict();
-        if(lesson?.ManualBest!=null) return prefix+"Clean pass recorded   ·   AI kept its line.";
+        if(lesson?.ManualBest!=null || lesson?.Human!=null) return prefix+"Clean pass recorded   ·   AI kept its line.";
         return prefix+"Take control before entry and stay on track through the exit to teach this turn.";
     }
 

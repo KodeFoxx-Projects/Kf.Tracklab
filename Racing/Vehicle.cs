@@ -79,8 +79,9 @@ internal readonly record struct Vehicle(float Mass, float FuelMass, float Wheelb
     // Speed-sensitive steering lets a keyboard request full lock in a hairpin
     // without giving a single tap on a straight the same steering angle.
     const float SteeringReserve = 1.32f;
+    float LockCurvature => .70f / Wheelbase;
     public float MaxCurvature(float speed) =>
-        Math.Min(.70f / Wheelbase, SteeringReserve * GripAt(speed) / Math.Max(1f, speed * speed));
+        Math.Min(LockCurvature, SteeringReserve * GripAt(speed) / Math.Max(1f, speed * speed));
 
     // Keep fine inputs and parking lock. At speed the extra steering travel
     // for recovery would demand 132% grip even with both pedals released.
@@ -89,13 +90,18 @@ internal readonly record struct Vehicle(float Mass, float FuelMass, float Wheelb
     {
         float curve=.34f*Math.Clamp((speed-8)/42,0,1);
         float input=stick*(1-curve+curve*stick*stick);
-        if (speed<=11) return input;
-        float blend=Math.Clamp((speed-11)/10,0,1);
+        if (speed<=8) return input;
+        // A tight bend at 50 km/h is already tyre-limited. Blend away
+        // parking lock as the speed rises, but keep the full range while
+        // the rack itself limits the available lateral acceleration.
+        float blend=Math.Clamp((speed-8)/2.5f,0,1);
+        blend*=blend*(3-2*blend);
+        float demand=Math.Min(SteeringReserve,LockCurvature*speed*speed/GripAt(speed));
         // A warm rain tyre at full water has about 0.78 of dry grip.
         // Keep full stick near that tyre's load instead of forcing dry
         // steering demand. A floor above half the reserve keeps the
         // response monotonic even on slicks in standing water.
-        float limit=1.01f*Math.Clamp(tyreFactor,.72f,1.04f)/SteeringReserve;
+        float limit=Math.Min(1,1.01f*Math.Clamp(tyreFactor,.72f,1.04f)/demand);
         return input/(1+blend*(1/limit-1)*input*input);
     }
 
@@ -215,8 +221,7 @@ public sealed partial class HotLap
         Throttle = Math.Clamp(throttle, 0, 1);
         Brake = Math.Clamp(brake, 0, 1);
         float target=Math.Clamp(steer,-1,1);
-        float response=AutoDrive ? 52 : target*Steering<0 ? 20 :
-            Math.Abs(target)<Math.Abs(Steering) ? 16 : 13-4*Math.Min(1,Speed/55);
+        float response=SteeringResponse(target);
         Steering += (target - Steering) * Math.Min(1f, dt * response);
         float curvature = Steering * _car.MaxCurvature(Speed);
         float turn = Speed * Speed * curvature;
@@ -270,6 +275,7 @@ public sealed partial class HotLap
         float brakeBias=Math.Clamp(FrontLoadShare+.025f,.35f,.83f);
         float split=acceleration<0 && !reverse ? brakeBias : FrontLoadShare*(1-driven);
         float fx=acceleration*split, rx=acceleration-fx;
+        float frontTurnShare=front;
         float fy=turn*front, ry=turn-fy;
         if(!pad || driven<=0 || Throttle<=0 || acceleration<=0) _tractionCeiling=1;
         if (assist>0 && acceleration<0 && Brake>0)
@@ -282,6 +288,18 @@ public sealed partial class HotLap
             float reserve=_class==CarClass.Truck?.80f:.73f;
             fx=float.Lerp(fx,Math.Max(fx,-PedalLimit(frontGrip,fy,reserve,corner)),assist);
             rx=float.Lerp(rx,Math.Max(rx,-PedalLimit(rearGrip,ry,reserve,corner)),assist);
+            // As braking unloads the rear, spend unused front grip on the
+            // excess rear turn demand. Keep the requested total unchanged
+            // and respect each tyre circle after applying brake pressure.
+            if(Math.Abs(turn)>.01f && FrontLoadShare>front)
+            {
+                float spare=MathF.Sqrt(Math.Max(0,frontGrip*frontGrip-fx*fx))-Math.Abs(fy);
+                float excess=Math.Abs(ry)-MathF.Sqrt(Math.Max(0,rearGrip*rearGrip-rx*rx));
+                float shift=Math.Max(0,Math.Min(spare,excess))/Math.Abs(turn);
+                frontTurnShare+=Math.Min(shift,FrontLoadShare-front)*assist*Math.Min(1,Brake*2);
+                fy=turn*frontTurnShare;
+                ry=turn-fy;
+            }
             float release=fx+rx-acceleration;
             AppliedBrake=Math.Max(0,AppliedBrake-release/brakeForce);
             BrakeLimited=release>.01f*brakeForce;
@@ -311,7 +329,7 @@ public sealed partial class HotLap
         float longitudinal=fx*fs+rx*rs;
         // The pad regulator works with the previous step's axle loads.
         if (pad) Transfer(longitudinal);
-        float available=front*fs+(1-front)*rs;
+        float available=frontTurnShare*fs+(1-frontTurnShare)*rs;
         float demand=MathF.Sqrt(turn*turn+acceleration*acceleration)/grip;
         demand=Math.Max(demand,Math.Min(1.35f,Math.Max(FrontUtilisation,RearUtilisation))*.78f);
         float slip = Math.Clamp((demand - .79f) * 1.85f, 0, 1) * Math.Min(1, Speed / 4);

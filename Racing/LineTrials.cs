@@ -80,6 +80,7 @@ internal static class LineTrials
     {
         const float dt=1f/120;
         var candidates=new List<(float gain,int knot,LineChoice choice,float metres)>();
+        var alternatives=new List<(float gain,int knot,LineChoice choice,float metres)>();
         var exits=new List<(float gain,int knot,float metres)>();
         for(int k=0;k<layout.Radii.Length;k++)
         {
@@ -96,7 +97,7 @@ internal static class LineTrials
             if (!float.IsFinite(baseline)) continue;
             float referenceExit=drill.ExitSpeed;
             float metres=Array.Find(layout.Road,s=>s.Segment==k).Distance;
-            float best=baseline;
+            float best=baseline,bestExit=referenceExit;
             var winner=LineChoice.Reference;
             foreach(var option in Enum.GetValues<LineChoice>())
             {
@@ -108,22 +109,32 @@ internal static class LineTrials
                         exits.Add((baseline-time,k,metres));
                     continue;
                 }
-                if (time<best) { best=time; winner=option; }
+                if (time<best) { best=time; winner=option; bestExit=drill.ExitSpeed; }
             }
             if (best+.04f<baseline)
                 candidates.Add((baseline-best,k,winner,metres));
+            // A small isolated gain can pay off over the next straight.
+            // Keep at least two physics ticks and preserve exit speed to
+            // within 0.1 m/s before spending a lap on these alternatives.
+            else if(best+2*dt<baseline && bestExit>=referenceExit-.1f)
+                alternatives.Add((baseline-best,k,winner,metres));
         }
         // Avoid stacking two independently tested corrections on one chicane.
-        candidates.Sort((a,b)=>b.gain.CompareTo(a.gain));
         var choices=new Dictionary<int,LineChoice>();
         var used=new List<float>();
-        foreach(var c in candidates)
+        bool Nearby(float metres)=>used.Exists(d=>Math.Abs(MathF.IEEERemainder(metres-d,layout.Length))<180);
+        void AddSpaced(List<(float gain,int knot,LineChoice choice,float metres)> options)
         {
-            if (used.Exists(d=>Math.Abs(MathF.IEEERemainder(c.metres-d,layout.Length))<180)) continue;
-            choices.Add(c.knot,c.choice);
-            used.Add(c.metres);
+            options.Sort((a,b)=>b.gain.CompareTo(a.gain));
+            foreach(var c in options)
+            {
+                if(Nearby(c.metres)) continue;
+                choices.Add(c.knot,c.choice);
+                used.Add(c.metres);
+            }
         }
-        if (choices.Count==0 && exits.Count==0) return new(choices,0,0);
+        AddSpaced(candidates);
+        if (choices.Count==0 && exits.Count==0 && alternatives.Count==0) return new(choices,0,0);
         float Stint(bool trial,bool learned=false)
         {
             var driver=new HotLap(track,layout,guide,car,RunPlan.Push);
@@ -168,7 +179,7 @@ internal static class LineTrials
         foreach(var exit in exits)
         {
             bool replacing=choices.TryGetValue(exit.knot,out var previous);
-            if(!replacing && used.Exists(d=>Math.Abs(MathF.IEEERemainder(exit.metres-d,layout.Length))<180)) continue;
+            if(!replacing && Nearby(exit.metres)) continue;
             if(remaining--==0) break;
             choices[exit.knot]=LineChoice.VLine;
             float trial=Stint(true);
@@ -183,12 +194,37 @@ internal static class LineTrials
         // A novice's quicker first lap can turn into a recurring loss
         // once the driver builds confidence. Recheck only the final plan
         // at learned pace, allowing the first braking corrections to settle.
+        float learnedPlan=0;
         if(choices.Count>0)
         {
             float learned=Stint(false,true);
-            if(!float.IsFinite(learned) || Stint(true,true)>learned+.02f)
+            learnedPlan=Stint(true,true);
+            if(!float.IsFinite(learned) || learnedPlan>learned+.02f)
                 return new(new(),reference,reference);
         }
-        return new(choices,reference,proposed);
+        var verified=new Result(choices,reference,proposed);
+        if(alternatives.Count==0 || remaining<=0) return verified;
+
+        // Test the smaller gains together, against the verified plan on
+        // both fresh and learned pace. Never discard an existing winner.
+        choices=new(verified.Choices);
+        AddSpaced(alternatives);
+        if(choices.Count==verified.Choices.Count) return verified;
+        bool Improves(out float time)
+        {
+            time=Stint(true);
+            if(time+.02f>=proposed) return false;
+            if(learnedPlan==0) learnedPlan=Stint(false,true);
+            return float.IsFinite(learnedPlan) && Stint(true,true)+.02f<learnedPlan;
+        }
+        if(Improves(out float improved)) return new(choices,reference,improved);
+        // With no accepted changes, allow one rescue attempt. The largest
+        // drill gain can hide a better line elsewhere after learning.
+        if(verified.Choices.Count==0 && choices.Count>1 && remaining>1)
+        {
+            choices.Remove(alternatives[0].knot);
+            if(Improves(out improved)) return new(choices,reference,improved);
+        }
+        return verified;
     }
 }

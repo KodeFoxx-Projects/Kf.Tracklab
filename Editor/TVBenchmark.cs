@@ -67,7 +67,7 @@ public partial class Studio
         Glass(x,y,500,78,.94f,.82f);
         Label("TV benchmark    /    "+CarNames[ClassId],x+18,y+20,16,White,bold);
         Label(tvRate,x+18,y+48,14,White,medium);
-        Button(new(x+363,y+14,120,43),"Cancel   Esc",()=>StopTVPass(true));
+        Button(new(x+363,y+14,120,43),usingPad?"Cancel   B":"Cancel   Esc",()=>StopTVPass(true));
         float duration=tvStart==0?0:(tvPrevious-tvStart)*.000001f;
         Box(new(x+16,y+67,468*Math.Clamp(duration/tvSeconds,0,1),3),High);
     }

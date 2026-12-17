@@ -100,6 +100,7 @@ public partial class Studio
         PlaceCar(ghostCar, pose.Position, pose.Heading, .03f);
     }
 
+    Rect2 ghostBounds;
     void GhostHud()
     {
         if (!ghostEnabled || race.IsPractice || hudHidden || racePaused || inRecovery) return;
@@ -109,8 +110,17 @@ public partial class Studio
         string status = compare ? Number(delta, "+0.000;-0.000;0.000") + " s" :
             ghostRecorder.Recording && !race.AutoDrive ? "REC" :
             ghostBest != null ? TimeLabel(times.ByOwner![2][0]) : "ARMED";
+        ghostBounds=new(x-88,y-15,176,30);
+        if(ghostBounds.Intersects(radioBounds))
+        {
+            // Use the gap beside the G meter first. Raising a centred
+            // badge would cover the car in chase view.
+            x=Size.X-328;
+            ghostBounds=AboveOverlay(new(x-88,y-15,176,30),radioBounds);
+            y=ghostBounds.GetCenter().Y;
+        }
         Glass(x - 88, y - 15, 176, 30, .84f, .65f, 6);
-        Label("G   GHOST", x - 76, y, 11, new Color("72e4ff"), bold);
+        Label(usingPad?"GHOST":"G   GHOST", x - 76, y, 11, new Color("72e4ff"), bold);
         Label(status, x + 76, y, 13, !compare ? White : delta <= 0 ? GoColor : CoastColor, bold, 1);
     }
 }

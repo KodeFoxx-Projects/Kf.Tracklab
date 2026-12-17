@@ -36,6 +36,7 @@ public readonly record struct RunInfo(string Id, string Layout, string Track, st
     // Keep comparisons available even if a custom circuit is later edited.
     public TurnGate[]? Turns { get; init; }
     public float Length { get; init; }
+    public float Width { get; init; }
     public float[]? Sectors { get; init; }
     // Interleaved XY points at equal distance from the timing line.
     public float[]? Centreline { get; init; }

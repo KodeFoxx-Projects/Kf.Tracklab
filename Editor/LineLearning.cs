@@ -13,7 +13,6 @@ public partial class Studio
     Task<Dictionary<int,string>>? pendingLessons;
     Task<List<LineTrials.Decision>>? lessonTrials;
     CancellationTokenSource? lessonStop;
-    bool checkSavedLines;
     LineCoach? coach;
     string lessonKey="";
     int taughtThisLap;
@@ -67,7 +66,6 @@ public partial class Studio
         lessonStop?.Dispose();
         lessonStop=null;
         lessonTrials=null;
-        checkSavedLines=false;
     }
 
     void CheckSavedLines(LineCoach current)
@@ -77,14 +75,12 @@ public partial class Studio
             // A live trial can finish mid-corner. Swap trajectories only
             // during preparation or at a lap boundary.
             if(done.IsCompletedSuccessfully && race.FlyingLap && race.LapTime>StepTime) return;
-            bool queued=checkSavedLines;
             StopLessonTrials();
-            checkSavedLines=queued;
             if(done.IsFaulted) playtest?.Write("warning","Corner verification failed · "+done.Exception?.GetBaseException().Message);
             else if(done.IsCompletedSuccessfully)
             {
                 // Later trials depend on earlier accepted lines.
-                if(done.Result.Exists(r=>!ReferenceEquals(current.Lesson(r.Knot),r.Original))) checkSavedLines=true;
+                if(done.Result.Exists(r=>!ReferenceEquals(current.Lesson(r.Knot),r.Original))) current.RequestTrial();
                 else
                 {
                     int accepted=0;
@@ -105,11 +101,10 @@ public partial class Studio
                 }
             }
         }
-        if(lessonTrials!=null || !checkSavedLines || pendingLines!=null || trials!=null) return;
-        checkSavedLines=false;
-        if(current.PendingCount==0 || practice!=null || program==RunPlan.LongRun ||
+        if(lessonTrials!=null || !current.TrialRequested || pendingLines!=null || trials!=null || current.HasStaged) return;
+        if(practice!=null || program==RunPlan.LongRun ||
            tvTest || recordRace || runId.Length==0 || !recordTelemetry) return;
-        var saved=current.Pending(exitsOnly:race.FlyingLap);
+        var saved=current.TakePending();
         if(saved.Count==0) return;
         var setup=race.SnapshotForTrials();
         var circuit=track.Copy();
@@ -124,14 +119,13 @@ public partial class Studio
     {
         if (runId.Length==0 || !recordTelemetry) return;
         telemetry!.SaveLine(lessonKey,knot,JsonSerializer.Serialize(lesson));
-        if(lesson.CheckExit) checkSavedLines=true;
         if (reason.Length==0) return;
         if(lessonTrials!=null && (lesson.Active || lesson.Regressions==2))
         {
             StopLessonTrials();
-            checkSavedLines=true;
+            coach!.RequestTrial();
         }
-        race.UseDemonstration(knot,lesson);
+        if(lesson.Active || lesson.Regressions==2) coach!.UpdateLine(race,knot,StepTime);
         if (lesson.Active)
         {
             taughtThisLap++;
@@ -170,16 +164,17 @@ public partial class Studio
                 {
                     var lesson=JsonSerializer.Deserialize<CornerLesson>(pair.Value);
                     if (lesson==null || !coach.Restore(pair.Key,lesson) || !lesson.Active) continue;
-                    race.UseDemonstration(pair.Key,lesson);
+                    coach.UpdateLine(race,pair.Key,StepTime);
                     recalled++;
                 }
                 catch(JsonException) { playtest?.Write("warning","Invalid demonstration ignored"); }
             }
             if (recalled>0 && practice==null) Brief($"AI recalled {recalled} of your corner lines");
-            checkSavedLines=coach.PendingCount>0;
+            if(coach.PendingCount>0) coach.RequestTrial();
             pendingLessons=null;
         }
-        if(checkSavedLines || lessonTrials!=null) CheckSavedLines(coach);
+        coach.FlushLines(race,StepTime);
+        if(coach.TrialRequested || lessonTrials!=null) CheckSavedLines(coach);
         if (practice==null || practice.Running) race.RecordLine(coach,StepTime);
     }
 }

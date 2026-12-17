@@ -104,6 +104,71 @@ internal static class MarkerReport
         return string.Join('\n',lines);
     }
 
+    // All stints in the selected launch share a single, opt-in playtest
+    // summary. Count known events only. Never copy a track or player name.
+    internal static string Playtest(string? path,LogEntry[] tail)
+    {
+        var saved=path==null ? Array.Empty<LogEntry>() : RunLog.ReadForReport(path);
+        var events=saved.Length>0 && (tail.Length==0 || saved[^1].Ms>=tail[^1].Ms)?saved:tail;
+        string build="unknown";
+        int stints=0,formula=0,gt=0,truck=0,takeovers=0,handbacks=0,pits=0,disconnects=0;
+        int manual=0,ai=0,limits=0,markers=0,errors=0,warnings=0,stalls=0;
+        int accepted=0,tried=0;
+        bool startup=false;
+        foreach(var e in events)
+        {
+            switch(e.Kind)
+            {
+                case "startup":
+                    startup=true;
+                    build=Token(e.Message,@"\(([0-9]{1,2}\.[0-9]{1,2}-[0-9]{8}\.[0-9]{6})\)");
+                    break;
+                case "session":
+                    stints++;
+                    switch(Session.Match(e.Message).Groups[1].Value)
+                    {
+                        case "Formula": formula++; break;
+                        case "GT": gt++; break;
+                        case "Truck": truck++; break;
+                    }
+                    break;
+                case "driver":
+                    if(e.Message.StartsWith("Controller disconnected",StringComparison.Ordinal)) disconnects++;
+                    if(e.Message.StartsWith("driver=manual ",StringComparison.Ordinal) && e.Message.Contains(" source=pad-")) takeovers++;
+                    if(e.Message.StartsWith("driver=AI ",StringComparison.Ordinal) && e.Message.Contains(" source=")) handbacks++;
+                    break;
+                case "sector":
+                    if(e.Message.EndsWith("driver=manual",StringComparison.Ordinal)) manual++;
+                    if(e.Message.EndsWith("driver=AI",StringComparison.Ordinal)) ai++;
+                    break;
+                case "pit" when e.Message.StartsWith("Box requested · source=pad-button",StringComparison.Ordinal): pits++; break;
+                case "briefing":
+                    if(e.Message.StartsWith("Track limits · Lap ",StringComparison.Ordinal)) limits++;
+                    var test=Regex.Match(e.Message,@"^Simulated AI · ([0-9]{1,3}) of ([0-9]{1,3}) lines adopted ");
+                    if(test.Success)
+                    {
+                        accepted+=int.Parse(test.Groups[1].Value,Invariant);
+                        tried+=int.Parse(test.Groups[2].Value,Invariant);
+                    }
+                    break;
+                case "marker": markers++; break;
+                case "error" or "exception" or "fatal" or "crash": errors++; break;
+                case "warning": warnings++; break;
+                case "stall": stalls++; break;
+            }
+        }
+        string scope=startup?"Launch snapshot":"Recent events only";
+        return string.Join('\n',
+            $"TrackLab {build}   /   {scope}",
+            $"Sessions {stints}   /   Formula {formula}   GT {gt}   Truck {truck}",
+            $"Pad takeovers {takeovers}   /   Handbacks to AI {handbacks}",
+            $"Pad pit calls {pits}   /   Disconnect pauses {disconnects}",
+            $"Sector crossings   /   You {manual}   AI {ai}",
+            $"Private AI tests   /   {accepted} adopted from {tried} trials",
+            $"Track limits {limits}   /   F8 markers {markers}",
+            $"Errors {errors}   /   Warnings {warnings}   /   Stalls {stalls}");
+    }
+
     static string Token(string source,string pattern) =>
         Regex.Match(source,pattern) is { Success: true } match ? match.Groups[1].Value : "unknown";
 

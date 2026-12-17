@@ -177,6 +177,8 @@ public partial class Studio : Control
             SampleDrift(CalibratedValues(Input.GetJoyAxis(selectedPad,JoyAxis.LeftX),RawTriggers())[driftAxis],(float)delta);
         if (home) UpdateWelcome((float)delta);
         if (dialog==Dialog.Setup) RotateGarageCar((float)Math.Min(delta,.1));
+        if(selectedPad>=0 && !isolated && focused && (racePaused || dialog==Dialog.Telemetry))
+            ScrubTelemetry(Input.GetJoyAxis(selectedPad,JoyAxis.RightX),(float)Math.Min(delta,.1));
         if (view==View.Race) { TickSession(delta); UpdateWeather((float)delta); }
         if (pendingScene)
         {

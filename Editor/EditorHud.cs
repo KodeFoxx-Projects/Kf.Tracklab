@@ -87,6 +87,16 @@ public partial class Studio
         }
         DrawMix();
     }
+    Rect2 LiveNoticeArea(float width)
+    {
+        // Stay below the action row, pit lights and track-limit warning.
+        // Practice moves the radio to the top of the screen.
+        float right=deskOpen?DeskArea.Position.X-12:Size.X-336;
+        width=Math.Min(width,right-336);
+        float x=Math.Min((Size.X-width)/2,right-width);
+        return new(x,practice==null?164:210,width,38);
+    }
+
     void Banner(string message,Color color)
     {
         float w=Math.Min(Size.X-16,Measure(message,14,bold)+36);
@@ -95,9 +105,10 @@ public partial class Studio
         float x=dialog==Dialog.None && !above?MapCentre.X:Size.X/2;
         // Keep disconnect and setup notices clear of voice selectors,
         // telemetry tabs and the paused session heading.
-        Rect2 r = new(Math.Clamp(x-w/2,8,Size.X-w-8),above?8:Header+20,w,38);
+        Rect2 r = view==View.Race && !above?LiveNoticeArea(w):
+            new(Math.Clamp(x-w/2,8,Size.X-w-8),above?8:Header+20,w,38);
         FloatBox(r);
-        Center(message,r,14,color,bold);
+        Center(r.Size.X<w?FitLabel(message,bold,14,r.Size.X-24):message,r,14,color,bold);
     }
 
     void TopBar()

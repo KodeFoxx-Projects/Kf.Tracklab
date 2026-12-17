@@ -1,5 +1,7 @@
 # TrackLab 0.3 Windows driving checks
 
+Record hands-on results once in [the combined 0.3 playtest log, #116](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/116). Use **F9 → Run report** to preview a private summary of all stints in the selected launch. Add how the controls felt and anything that looked or sounded wrong. The exercises below cover several implementation issues at once.
+
 Use the packaged Windows game. Record the build ID, pad model and connection. Leave recording on for the comparison exercises. Press **F8** when something feels wrong and **Shift + F8** to find the local report. Review the report before sharing. An automated controller test cannot measure stick feel, physical trigger travel or Bluetooth reconnection.
 
 ## Circuit Zolder · Formula · Push · Medium · Dry
@@ -30,3 +32,19 @@ dotnet run -c Release --project Tests/Racing/RacingTests.csproj -- --teaching
 dotnet run -c Release --project Tests/Storage/StorageTests.csproj
 .\tools\preview.ps1 --windowed --resolution 960x600 --audio-driver Dummy '--' --smoke --development-probe
 ```
+
+### Windows grid regression (#115)
+
+Inspect an existing Godot log without launching the game.
+
+```powershell
+.\tools\check-windows-grid.ps1 -Log .\Builds\playtest-grid-1280x800.log
+```
+
+To repeat the rendered check on an extracted Windows package, run the following when the game is idle. Each run uses a temporary profile, a 1280 × 800 window and dummy audio.
+
+```powershell
+.\tools\check-windows-grid.ps1 -Game .\TrackLab\TrackLab.exe -Repeat 3
+```
+
+The check stops on a nonzero exit, incomplete grid or engine error, even if the game prints a pass message. Share the summary, which identifies the surrounding stint reports. Keep raw logs in your temporary directory private.

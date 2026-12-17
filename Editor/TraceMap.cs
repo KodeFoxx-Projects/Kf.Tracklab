@@ -28,6 +28,7 @@ public partial class Studio
         internal readonly TurnGate[] Turns;
         internal readonly float[]? Sectors;
         internal readonly float Length;
+        internal readonly float Width;
         readonly Vector2[] road;
         readonly Vector2 centre,extent;
         Vector2[] pixels=[];
@@ -38,7 +39,14 @@ public partial class Studio
         public void FollowMouse()=>Mouse=true;
         public bool ShowIncident {get;private set;}
         public bool ShowLesson {get;private set;}
-        public void ResetCursor(){Cursor=-1;Mouse=true;ShowIncident=ShowLesson=false;}
+        public float LessonIndex=CornerPass.Steps*.5f;
+        public void ResetCursor(){Cursor=-1;Mouse=true;ShowIncident=ShowLesson=false;LessonIndex=CornerPass.Steps*.5f;}
+        public void Scrub(float travel)
+        {
+            Mouse=false;
+            if(ShowLesson) LessonIndex=Math.Clamp(LessonIndex+travel*CornerPass.Steps,0,CornerPass.Steps);
+            else Inspect((Cursor<0 && travel<0?Length:Math.Max(Cursor,0))+travel*Length);
+        }
         public void ToggleIncident(float metres)
         {
             ShowIncident=!ShowIncident;
@@ -51,12 +59,17 @@ public partial class Studio
             for(int i=0;i<Turns.Length;i++)
             {
                 var gate=Turns[(first+i*direction+Turns.Length)%Turns.Length];
-                if(coach.Lesson(gate.Number-1) is not ({Active:true} or {Pending:true})) continue;
-                ShowIncident=Mouse=false;
-                ShowLesson=true;
-                Inspect(gate.Apex);
+                if(!Reviewable(coach.Lesson(gate.Number-1))) continue;
+                OpenLesson(gate);
                 return;
             }
+        }
+        public void OpenLesson(TurnGate gate)
+        {
+            ShowIncident=Mouse=false;
+            ShowLesson=true;
+            LessonIndex=CornerPass.Steps*.5f;
+            Inspect(gate.Apex);
         }
         public string Summary {get;set;}="";
         public void Inspect(float metres)=>Cursor=Math.Clamp(metres,0,Length);
@@ -94,6 +107,7 @@ public partial class Studio
                 longest=Math.Max(longest,p.Metres);
             }
             Length=info.Length>0 && float.IsFinite(info.Length)?info.Length:longest;
+            Width=info.Width is >0 and <=100 ? info.Width : 0;
             Turns=(info.Turns??[]).Where(t=>t.Apex>=0 && t.Apex<Length && t.Number>0).OrderBy(t=>t.Apex).ToArray();
             Sectors=info.Sectors;
             centre=(min+max)*.5f;
@@ -107,12 +121,14 @@ public partial class Studio
             scale=Math.Min((rect.Size.X-24)/extent.X,(rect.Size.Y-22)/extent.Y);
             return pixels=Array.ConvertAll(road,Project);
         }
-        internal Vector2? At(float metres)
+        internal Vector2? At(float metres)=>Interpolate(pixels,metres);
+        internal Vector2? RoadAt(float metres)=>Interpolate(road,metres);
+        Vector2? Interpolate(Vector2[] points,float metres)
         {
-            if(pixels.Length<2) return null;
-            float u=Math.Clamp(metres/Length,0,1)*(pixels.Length-1);
-            int i=Math.Min(pixels.Length-2,(int)u);
-            return pixels[i].Lerp(pixels[i+1],u-i);
+            if(points.Length<2) return null;
+            float u=Math.Clamp(metres/Length,0,1)*(points.Length-1);
+            int i=Math.Min(points.Length-2,(int)u);
+            return points[i].Lerp(points[i+1],u-i);
         }
         internal void InspectMap(Vector2 mouse,TracePoint[] you,TracePoint[] ai)
         {
@@ -206,54 +222,138 @@ public partial class Studio
         }
     }
 
-    // The coach retains equally spaced speed samples even when the
-    // demonstration and its reference happened in earlier sessions.
+    void ScrubTelemetry(float axis,float dt)
+    {
+        if(controllerOpen || confirmCrash || confirmExit || mixOpen || deskOpen || drag!=Drag.None || Math.Abs(axis)<=.2f) return;
+        var course=dialog==Dialog.Telemetry && reviewTab==ReviewTab.Times && !loadingHistory ? historyMap :
+            dialog==Dialog.None && view==View.Race && racePaused && !pauseHelp && !pitPanel && practice==null ? sessionMap : null;
+        if(course==null) return;
+        // A small deflection makes metre-scale corrections possible on a long lap.
+        float strength=(Math.Abs(axis)-.2f)/.8f;
+        course.Scrub(MathF.CopySign(strength*strength*dt*(course.ShowLesson?.8f:.24f),axis));
+        usingPad=true;
+        QueueRedraw();
+    }
+
+    static bool Reviewable(CornerLesson? lesson)=>lesson?.Human!=null || lesson?.ManualBest!=null;
+    static (string label,int winner) LessonWinner(CornerLesson lesson)
+    {
+        if((lesson.Human??lesson.ManualBest) is not {} you || lesson.Reference is not {} ai) return ("Waiting for a comparison",0);
+        // Compare the same rounded thousandths shown in the saved pass labels.
+        long ms=(long)Math.Round(ai.Seconds*1000d)-(long)Math.Round(you.Seconds*1000d);
+        string split=ms==0?"Even split":$"{(ms>0?"You":"AI")} faster by {Math.Abs(ms)/1000f:F3} s";
+        int exit=(int)Math.Round(you.Exit*3.6f)-(int)Math.Round(ai.Exit*3.6f);
+        string pace=exit==0?"Equal exit speed":$"{(exit>0?"You":"AI")} +{Math.Abs(exit)} km/h at exit";
+        return ($"{split}   ·   {pace}",Math.Sign(ms));
+    }
+
+    // Reconstruct the coach's 21 distance gates on the current layout. A
+    // lesson is a comparison of saved paths, not the AI's blended target.
+    static (Vector2 centre,Vector2 normal) LessonGate(Layout layout,TurnGate gate,int sample)
+    {
+        float d=(layout.StartDistance+gate.Apex+gate.Reach*(2f*sample/CornerPass.Steps-1)+layout.Length)%layout.Length;
+        var path=layout.Road;
+        int i=SurfaceMap.Interval(path,d);
+        var a=path[i]; var b=path[i+1];
+        float f=Math.Clamp((d-a.Distance)/Math.Max(.0001f,b.Distance-a.Distance),0,1);
+        var tangent=System.Numerics.Vector2.Lerp(a.Tangent,b.Tangent,f);
+        var point=System.Numerics.Vector2.Lerp(a.Position,b.Position,f);
+        return (new(point.X,point.Y),new Vector2(-tangent.Y,tangent.X).Normalized());
+    }
+
     void LessonTrace(TraceMap course,TurnGate gate,CornerLesson lesson,Rect2 graph,Rect2 map,Color human,Color ai)
     {
         float x=graph.Position.X,y=graph.Position.Y-39;
         Button(new(x,y,32,32),"‹",()=>course.Step(-1,coach),hint:"Previous lesson");
         Button(new(x+38,y,32,32),"›",()=>course.Step(1,coach),hint:"Next lesson");
-        Label($"T{gate.Number}   /   Saved speeds   ·   km/h",x+82,y+16,14,Text,bold);
+        var (label,winner)=LessonWinner(lesson);
+        Label($"T{gate.Number}   /   {label}",x+82,y+16,13,winner==0?Text:winner>0?human:ai,bold,0,map.End.X-x-228);
         Button(new(map.End.X-140,y,140,32),"Session traces",course.ResetCursor);
-        var you=lesson.Human!;
+        var you=(lesson.Human??lesson.ManualBest)!;
         var other=lesson.Reference;
+        const int steps=CornerPass.Steps;
+        float zoom=Math.Clamp(graph.Size.X*.31f,128,165);
+        Rect2 detail=new(graph.End.X-zoom,graph.Position.Y,zoom,graph.Size.Y);
+        float width=graph.Size.X-zoom-60;
+        float X(float i)=>x+30+width*i/steps;
+        Line(detail.Position.X,detail.Position.Y+6,detail.Position.X,detail.End.Y-6,GlassEdge);
+        // Fit the two road edges and both demonstrations with one scale.
+        Vector2[] left=new Vector2[steps+1],right=new Vector2[steps+1],player=new Vector2[steps+1],robot=new Vector2[steps+1];
+        Vector2 min=Vector2.Inf,max=-Vector2.Inf;
+        for(int i=0;i<=steps;i++)
+        {
+            var (p,n)=LessonGate(layout,gate,i);
+            left[i]=p-n*(track.Width*.5f);
+            right[i]=p+n*(track.Width*.5f);
+            player[i]=p+n*you.Offsets[i];
+            robot[i]=other==null?player[i]:p+n*other.Offsets[i];
+            min=min.Min(left[i]).Min(right[i]).Min(player[i]).Min(robot[i]);
+            max=max.Max(left[i]).Max(right[i]).Max(player[i]).Max(robot[i]);
+        }
+        var scale=(detail.Size-Vector2.One*22)/(max-min).Max(Vector2.One);
+        float closest=18*18;
+        void Fit(Vector2[] line,bool interactive)
+        {
+            for(int i=0;i<=steps;i++)
+            {
+                line[i]=detail.GetCenter()+(line[i]-(min+max)*.5f)*Math.Min(scale.X,scale.Y);
+                if(!interactive || !course.Mouse || !Hot(detail)) continue;
+                float distance=pointer.DistanceSquaredTo(line[i]);
+                if(distance<closest) { closest=distance; course.LessonIndex=i; }
+            }
+        }
+        Fit(left,false); Fit(right,false); Fit(player,true); Fit(robot,other!=null);
+        if(course.Mouse && Hot(graph) && !Hot(detail))
+            course.LessonIndex=Math.Clamp((pointer.X-X(0))*steps/width,0,steps);
+        int selected=(int)MathF.Round(course.LessonIndex);
+        DrawPolyline(left,new Color("535f74"),1.5f,true);
+        DrawPolyline(right,new Color("535f74"),1.5f,true);
+        if(other!=null) DrawPolyline(robot,AiPaint,3,true);
+        DrawPolyline(player,HumanPaint,1.8f,true);
+        Dot(player[selected],6,HumanPaint);
+        if(other!=null) { Dot(robot[selected],4,Dark); Dot(robot[selected],3,AiPaint); }
         var road=course.Fit(map);
         if(road.Length>1) DrawPolyline(road,new Color("535f74"),5,true);
         foreach(var turn in course.Turns)
         {
             if(course.At(turn.Apex) is not {} p) continue;
             var saved=coach?.Lesson(turn.Number-1);
-            if(saved is not ({Active:true} or {Pending:true})) continue;
-            Dot(p,4,saved.Active?GoColor:CoastColor);
-            if(turn.Number==gate.Number) DrawArc(p,9,0,Mathf.Tau,32,White,2,true);
+            if(saved==null || !Reviewable(saved)) continue;
+            Dot(p,4,saved.Active?GoColor:saved.Pending?CoastColor:Soft);
         }
+        float offset=gate.Reach*(2f*selected/steps-1);
+        if(course.At((gate.Apex+offset+course.Length)%course.Length) is {} at)
+            DrawArc(at,8,0,Mathf.Tau,32,White,2,true);
         Label("T"+gate.Number,map.Position.X+9,map.Position.Y+13,12,White,bold);
         float low=Math.Min(you.Speeds.Min(),other?.Speeds.Min()??float.MaxValue);
         float high=Math.Max(you.Speeds.Max(),other?.Speeds.Max()??0);
-        float width=graph.Size.X-72;
-        float X(int i)=>x+36+width*i/CornerPass.Steps;
         float Y(float speed)=>graph.End.Y-11-(speed-low)*(graph.Size.Y-56)/Math.Max(2,high-low);
-        for(int i=0;i<=CornerPass.Steps;i+=CornerPass.Steps/2)
+        for(int i=0;i<=steps;i+=steps/2)
         {
             float px=X(i);
             Line(px,y+78,px,graph.End.Y-6,GlassEdge);
-            Label(i==0?"ENTRY":i==CornerPass.Steps?"EXIT":"APEX",px,y+52,11,Soft,bold,.5f);
-            Label($"{you.Speeds[i]*3.6f:0}",px-(other==null?0:17),y+68,13,HumanPaint,bold,.5f);
-            if(other!=null) Label($"{other.Speeds[i]*3.6f:0}",px+17,y+68,13,AiPaint,bold,.5f);
+            Label(i==0?"ENTRY":i==steps?"EXIT":"APEX",px,y+52,11,Soft,bold,.5f);
+            Label($"{you.Speeds[i]*3.6f:0}",px-(other==null?0:14),y+68,12,HumanPaint,bold,.5f);
+            if(other!=null) Label($"{other.Speeds[i]*3.6f:0}",px+14,y+68,12,AiPaint,bold,.5f);
         }
-        void Plot(CornerPass trace,Color tint)
+        Line(X(selected),y+78,X(selected),graph.End.Y-6,White);
+        void Plot(CornerPass trace,Color tint,float radius)
         {
-            for(int i=1;i<=CornerPass.Steps;i++)
+            for(int i=1;i<=steps;i++)
                 Line(X(i-1),Y(trace.Speeds[i-1]),X(i),Y(trace.Speeds[i]),tint,2);
-            for(int i=0;i<=CornerPass.Steps;i+=CornerPass.Steps/2) Dot(new(X(i),Y(trace.Speeds[i])),3,tint);
+            Dot(new(X(selected),Y(trace.Speeds[selected])),radius,tint);
         }
-        if(other!=null) Plot(other,AiPaint);
-        Plot(you,HumanPaint);
-        Label($"You    {you.Seconds:F3} s",x,graph.End.Y+14,13,human,bold);
+        Plot(you,HumanPaint,5);
+        if(other!=null) Plot(other,AiPaint,3);
+        string Sample(CornerPass pass)=>$"{pass.Seconds:F3} s   ·   {pass.Speeds[selected]*3.6f:0} km/h";
+        Label("You   "+Sample(you),x,graph.End.Y+14,13,human,bold);
         string source=lesson.Simulated?"Simulated AI":"Recorded AI";
-        Label(other==null?"Awaiting AI reference":$"{source}    {other.Seconds:F3} s",
-            x+graph.Size.X*.5f,graph.End.Y+14,13,ai,bold);
-        course.Summary=lesson.Pending?"PENDING   /   "+lessonCompound:"ACTIVE LINE   /   "+lessonCompound;
+        Label(other==null?"Awaiting AI reference":source+"   "+Sample(other),
+            x+(map.End.X-x)*.47f,graph.End.Y+14,13,ai,bold);
+        string state=lesson.Pending?"PENDING":lesson.Active?"ACTIVE LINE":"AI KEPT LINE";
+        string location=selected==steps/2?"Apex":$"{Math.Abs(offset):0} m {(offset<0?"before":"after")} apex";
+        string hint=usingPad?"Right stick":"Hover";
+        course.Summary=$"{state}   ·   {location}   ·   {hint} to scrub";
     }
 
     void LinkedTelemetry(SessionComparison data,TraceMap? course,float x,float y,float right,bool history,Color human,Color ai)
@@ -266,7 +366,7 @@ public partial class Studio
         Box(graph,bg,7); Box(map,bg,7);
         if(course!=null) course.Summary="";
         if(!history && course is {ShowLesson:true} && course.TurnAt(course.Cursor) is {} selected &&
-            coach?.Lesson(selected.Number-1) is {Human:not null} lesson)
+            coach?.Lesson(selected.Number-1) is {} lesson && Reviewable(lesson))
         {
             LessonTrace(course,selected,lesson,graph,map,human,ai);
             return;
@@ -301,7 +401,7 @@ public partial class Studio
         bool canStep=course.Turns.Length>0;
         Button(new(x,y,32,32),"‹",canStep?()=>course.Step(-1):null,hint:"Previous turn");
         Button(new(x+38,y,32,32),"›",canStep?()=>course.Step(1):null,hint:"Next turn");
-        string title=cursor<0?(usingPad && !history?"LB / RB   Select turn":available?"Explore graph or map":"Hover over the graph or map"):
+        string title=cursor<0?(usingPad?"Right stick · Scrub":available?"Explore graph or map":"Hover over the graph or map"):
             (turn is {} t?$"T{t.Number}   ·   ":"")+$"{cursor:0} m";
         Label(title,x+82,y+16,13,Text,bold,0,w-(available?476:334));
         if(reviewing) course.Summary=$"{(aiIncident?"AI":"You")}   ·   All tyres outside at {data.LimitAt:0.0} m   ·   L{data.Incident.TraceLap}";

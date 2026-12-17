@@ -24,6 +24,15 @@ static class TeachingChecks
                     Check(choice!=LineChoice.VLine || CornerPractice.VLineCandidate(layout,knot),"V-line on a short exit");
                 if(track.Name=="Circuit Zolder" && car==CarClass.GT)
                     Check(test.Choices.GetValueOrDefault(0)==LineChoice.VLine,"V-line verified in a complete GT lap");
+                if(track.Name=="Circuit Zolder" && car==CarClass.Formula)
+                    Check(test.Choices.GetValueOrDefault(11)==LineChoice.LateApex &&
+                        test.Choices.GetValueOrDefault(6)==LineChoice.LateApex &&
+                        !test.Choices.ContainsKey(10) && test.Baseline-test.Trial>.23f,
+                        "T12 improves the Zolder plan without stacking T11 or displacing T7");
+                if(track.Name=="Ardenne Park" && car==CarClass.GT)
+                    Check(test.Choices.GetValueOrDefault(7)==LineChoice.LateApex &&
+                        !test.Choices.ContainsKey(9) && test.Baseline-test.Trial>.025f,
+                        "T8 survives the rejected T10 combination after learning");
                 // Time the reference even when no drill earned a full-lap
                 // trial. A skipped comparison should never print a zero lap.
                 float LearnedStint(bool trial)
@@ -158,7 +167,7 @@ static class TeachingChecks
             Enumerable.Repeat(40f,CornerPass.Steps+1).ToArray());
         var pending=new CornerLesson(Human:pass);
         Check(coach.Restore(5,pending),"pending line restored");
-        var results=LineTrials.VerifyPending(track,layout,line,snapshot,coach.Pending());
+        var results=LineTrials.VerifyPending(track,layout,line,snapshot,coach.TakePending());
         Check(results.Count==1 && results[0].LapGain==0 && race.Lap==0 && race.BestLap==0 &&
             race.DemonstrationCount==0 && race.ExportLearning().SequenceEqual(snapshot.Pace),
             "simulated reference leaves live records and memory alone");
@@ -185,7 +194,7 @@ static class TeachingChecks
             Offsets=b.Offsets.Select(v=>Math.Clamp(v+1.9f,-6,6)).ToArray()};
         var exit=new CornerLesson(b,human,CheckExit:true);
         Check(coach.Restore(5,exit) && !coach.Learned(5) && coach.PendingCount==1,"exit speed alone cannot activate a line");
-        var trial=LineTrials.VerifyPending(track,layout,line,snapshot,coach.Pending(true)).Single();
+        var trial=LineTrials.VerifyPending(track,layout,line,snapshot,coach.TakePending()).Single();
         coach.ApplyTrial(trial with {ExitBaseline=0});
         Check(!coach.Learned(5),"lap gain without downstream evidence");
         coach.Restore(5,exit);
@@ -194,8 +203,59 @@ static class TeachingChecks
             "slower split, faster through the exit and over a full clean lap");
         var recalled=JsonSerializer.Deserialize<CornerLesson>(JsonSerializer.Serialize(coach.Lesson(5)))!;
         Check(coach.Restore(5,recalled) && coach.Learned(5) && coach.PendingCount==0,"verified exit persisted");
+        FreshDemonstration(track,layout,line,snapshot,human);
         Console.WriteLine($"Slower apex, verified AI gain {trial.LapGain:F3}s through exit trial.");
         Console.WriteLine("Private reference, gain, rejection and stale result checks passed.");
+    }
+
+    static void FreshDemonstration(Circuit track,Layout layout,RaceLine line,LineTrials.Snapshot snapshot,CornerPass human)
+    {
+        const int knot=5;
+        var coach=new LineCoach(layout,track.Width,car:snapshot.Car);
+        float reach=LineCoach.Reach(layout,knot);
+        float apex=Array.Find(layout.Road,s=>s.Segment==knot).Distance;
+        void Cross(bool mixed)
+        {
+            coach.Break();
+            for(float d=-reach-1;d<reach+1;)
+            {
+                float index=Math.Clamp((d/reach+1)*.5f,0,1)*CornerPass.Steps;
+                int i=Math.Min((int)index,CornerPass.Steps-1);
+                float At(float[] values)=>float.Lerp(values[i],values[i+1],index-i);
+                float speed=At(human.Speeds);
+                coach.Sample(apex+d,At(human.Offsets),speed,mixed && d>0,Dt);
+                d+=speed*Dt;
+            }
+            coach.Break();
+        }
+        Cross(true);
+        Check(!coach.TrialRequested && coach.PendingCount==0,"mixed pass started a private trial");
+        Cross(false);
+        Check(coach.TrialRequested && coach.Lesson(knot) is {Pending:true,Reference:null},
+            "a live pass without an AI lap queues a comparison before session end");
+        var batch=coach.TakePending();
+        Check(!coach.TrialRequested && batch.ContainsKey(knot),"single private batch after handback");
+        var decision=LineTrials.VerifyPending(track,layout,line,snapshot,batch).Single(r=>r.Knot==knot);
+        Check(!coach.Learned(knot) && !coach.TrialRequested,"private worker changed live state");
+        coach.ApplyTrial(decision);
+        Check(coach.Lesson(knot) is {Pending:false,Simulated:true,Active:true},
+            "same-session private trial evaluated a faster human line");
+        // A live AI pass may finish its comparison while the car is
+        // attacking. Do not replace the line under the car in that case.
+        var driver=new HotLap(track,layout,line,snapshot.Car,snapshot.Plan);
+        Check(driver.ConfigureTyres(snapshot.Compound,snapshot.Wetness),"live comparison setup");
+        for(int i=0;i<120*600 && !(driver.FlyingLap && driver.LapTime>1);i++) driver.Step(Dt,0,0,0);
+        int lap=driver.Lap;
+        var path=driver.DrivingLine;
+        coach.UpdateLine(driver,knot,Dt);
+        coach.FlushLines(driver,Dt);
+        Check(coach.HasStaged && driver.DemonstrationCount==0 && driver.DrivingLine==path,
+            "live comparison changed a flying AI lap");
+        for(int i=0;i<120*300 && driver.Lap==lap;i++) driver.Step(Dt,0,0,0);
+        coach.FlushLines(driver,Dt);
+        Check(driver.Lap==lap+1 && !coach.HasStaged && driver.DemonstrationCount==1 &&
+            !driver.DrivingLine.SequenceEqual(path),"staged lesson was not fitted at the next stripe");
+        Console.WriteLine($"Fresh manual demonstration verified in the same session, {decision.LapGain:F3}s faster.");
     }
 
     public static void Run()

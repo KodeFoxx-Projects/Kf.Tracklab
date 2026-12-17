@@ -45,9 +45,13 @@ public partial class Studio
     {
         sound.Prepare(type);
         if(carClass!=type) SelectEstimateCar(type);
-        previewCar?.QueueFree();
-        previewCar=new RaceCar();
-        showroom.AddChild(previewCar);
+        // Setup replaces geometry only when the class or body changes.
+        // Keep the showroom root and its materials across garage visits.
+        if(previewCar==null)
+        {
+            previewCar=new RaceCar();
+            showroom.AddChild(previewCar);
+        }
         previewCar.Setup(type,Variant);
         previewCar.SetCompound(SelectedCompound);
         ApplyPaint(previewCar);
@@ -238,7 +242,9 @@ public partial class Studio
         if (confirmCrash) { if(key.Keycode==Key.Escape) CancelCrash(); return; }
         if(racePaused && !pitPanel && !pauseHelp && key.Keycode is Key.Left or Key.Right)
         {
-            sessionMap?.Step(key.Keycode==Key.Left?-1:1,coach);
+            int direction=key.Keycode==Key.Left?-1:1;
+            if(key.ShiftPressed) sessionMap?.Scrub(direction*(sessionMap.ShowLesson?1f/CornerPass.Steps:.001f));
+            else sessionMap?.Step(direction,coach);
             QueueRedraw();
             return;
         }

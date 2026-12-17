@@ -2,6 +2,11 @@
 
 ## TrackLab 0.3 · In development
 
+- **Run history → Corners** compares recorded paths, the split through the corner and the lead 80 m beyond the exit. Pause shows the two saved paths, the faster exit and any measured AI test-lap gain. Scrub with the right stick or mouse.
+- New human corners can start a private AI test during the same session. Changes to an AI flying lap wait for a safe handover or the timing line.
+- Small Xbox steering corrections respond more evenly. Gamepad hairpin steering accounts for tyre grip sooner, and trail braking uses spare front grip when the rear unloads. The AI checks smaller line improvements at both initial and learned pace.
+- The pause guide shows current controller bindings and opens setup. Driving notices leave room for radio captions and warnings. **F9 → Run report** previews combined playtest counts without copying raw logs.
+
 - A controller reconnecting during manual driving must settle at both the physical input and the tuned output before it can steer, accelerate or brake.
 - Crossing the start line with every tyre outside the white line invalidates the new lap. Recorded penalties just before and after the stripe stay with their respective laps.
 - **F10 → Controller** adds live input and output meters, a two-second drift check, separate steering and pedal response curves, trigger range adjustment and a button test. Settings save per pad. Button bindings remain shared.
