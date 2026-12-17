@@ -411,45 +411,71 @@ public partial class Studio
             Label(title,86,y+px*.5f+11,px,new Color(data.Colour),bold);
             Label(data.Instruction,86,y+px*1.5f+20,px,White,medium);
         }
-        DrawRadio(24,Size.Y-(controlsTime>0?248:90));
+        DrawRadio(24,Size.Y-(controlsTime>0?248:90),clean:true);
     }
 
     Rect2 radioBounds;
-    void DrawRadio(float x,float y)
+    readonly List<string> radioLines=new();
+    string radioText="";
+    float radioRoom,radioTextWidth;
+    int radioPixels;
+    Rect2 RadioLayout(float x,float y,float viewportWidth,bool clean,float paceTop=float.PositiveInfinity)
+    {
+        int px=CaptionPixels;
+        // Keep the camera's centre clear, even for long coaching calls.
+        // Wrap once per message or resize, preserving the complete lap time.
+        float room=Math.Clamp(viewportWidth*.33f,312,480)-28;
+        if(radioText!=transmission || radioRoom!=room || radioPixels!=px)
+        {
+            radioText=transmission;
+            radioRoom=room;
+            radioPixels=px;
+            radioLines.Clear();
+            string rest=transmission;
+            radioTextWidth=Measure(rest,px,bold);
+            float remaining=radioTextWidth;
+            while(remaining>room)
+            {
+                int cut=rest.LastIndexOf(' ');
+                while(cut>0 && Measure(rest[..cut],px,bold)>room)
+                    cut=rest.LastIndexOf(' ',cut-1);
+                if(cut<=0) break;
+                radioLines.Add(rest[..cut]);
+                rest=rest[(cut+1)..].TrimStart();
+                remaining=Measure(rest,px,bold);
+            }
+            radioLines.Add(rest);
+        }
+        float width=Math.Clamp(radioTextWidth+28,clean?312:296,room+28);
+        float height=44+px+(radioLines.Count-1)*(px+5);
+        // Practice calls sit below the turn header and wrap downwards.
+        if(practice!=null && !inRecovery) return new(x,y,width,height);
+        // The middle pace controls sit a little higher than the buttons
+        // at the edges. Keep enlarged captions above the whole row.
+        float bottom=!inRecovery && !clean?Math.Min(y+58,paceTop-8):y+58;
+        return new(x,bottom-height,width,height);
+    }
+
+    void DrawRadio(float x,float y,bool clean=false)
     {
         if(captionMode==0 || radioTime<=0 || transmission.Length==0) return;
-        bool clean=hudHidden && !inRecovery;
         int px=CaptionPixels;
-        float room=Size.X-(clean || inRecovery?76:304);
-        float width=Math.Clamp(Measure(transmission,px,bold)+28,296,room+28);
-        // Wrap whole words so the time at the end of a lap call never truncates.
-        string first=transmission, second="";
-        if(Measure(first,px,bold)>room)
-        {
-            int cut=first.LastIndexOf(' ');
-            while(cut>0 && Measure(first[..cut],px,bold)>room)
-                cut=first.LastIndexOf(' ',cut-1);
-            if(cut>0) { second=first[(cut+1)..]; first=first[..cut]; }
-        }
-        float height=44+px+(second.Length==0?0:px+5);
-        y-=height-58;
-        if(clean) x=(Size.X-width)/2;
-        // The middle pace controls sit a little higher than the buttons
-        // at the edges. Keep long, enlarged captions above the whole row.
-        if(!clean && !inRecovery && practice==null && controlsTime>0 && CanGiveOrder)
-            y=Math.Min(y,Size.Y-185-height);
-        radioBounds=new(x,y,width,height);
+        float paceTop=controlsTime>0 && CanGiveOrder?Size.Y-177:float.PositiveInfinity;
+        radioBounds=RadioLayout(x,y,Size.X,clean,paceTop);
+        x=radioBounds.Position.X;
+        y=radioBounds.Position.Y;
+        float width=radioBounds.Size.X,height=radioBounds.Size.Y;
         Glass(x,y,width,height,captionContrast?1:.92f,captionContrast?1:.7f);
         Icon("sound",new(x+20,y+18),captionContrast?White:High,16);
         Label(speaker,x+37,y+18,px/2+5,White,bold);
-        if(clean && race.SectorStatus!=SplitStatus.Empty)
+        if((clean || practice!=null && hudHidden && !inRecovery) && race.SectorStatus!=SplitStatus.Empty)
             Label($"SECTOR {race.Sector}",x+width-103,y+18,px/2+5,White,bold,1);
         for(int i=0;i<19;i++)
         {
             float dy=1.2f+4*Math.Abs(MathF.Sin(i*2.7f+radioTime*13));
             Line(x+width-91+i*4,y+18-dy,x+width-91+i*4,y+18+dy,High,2);
         }
-        Label(first,x+13,y+33+px*.5f,px,White,bold);
-        if(second.Length>0) Label(second,x+13,y+38+px*1.5f,px,White,bold);
+        for(int i=0;i<radioLines.Count;i++)
+            Label(radioLines[i],x+13,y+33+px*.5f+i*(px+5),px,White,bold);
     }
 }

@@ -2,6 +2,7 @@
 
 ## TrackLab 0.3 · In development
 
+- **Pit wall messages** stay on the left in both driving HUD modes. Longer calls wrap clear of the car, timing tower and pace controls.
 - **Weather plan** in Pause lets you keep driving through timed or random changes. Sun and rain change the surface temperature. Tyres displace water locally, leaving a drier strip. The rain on the lens can be switched off separately.
 - **Run history → Graphs** records rain, surface water, tyre compound and track temperature. Changing-weather practice keeps its own traces and pauses personal records and AI lessons.
 - **GP Lambiasa** and **GP Lambiasa F** join the engineer choices. Preview either role in the garage. Engineers can warn of rain and recommend a tyre stop. Radio variations rotate through a full set before repeating.

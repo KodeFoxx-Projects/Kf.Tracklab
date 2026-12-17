@@ -46,6 +46,10 @@ Listen for a forecast warning and a tyre recommendation. The driver decides whet
 
 ## Team radio and navigation
 
+Press **H** during a drive to switch between the full HUD and a clear camera view. The full view keeps the timing tower, sector comparison, track map and instruments. For radio text in both views, use **Settings → Race & captions → Always**. Pit wall messages wrap on the left. Check the car stays visible when the pace controls appear.
+
+![Full HUD with pit wall captions below the timing tower and clear of the rear wing](media/pit-wall-left.png)
+
 In the hotlap setup, pick an **AI driver** and **Engineer** independently. Choose **Listen** to hear another take. GP and GP F are two fictional engineers with stock synthetic voices. Each cue has at least three readings. In manual control only the engineer speaks.
 
 Use Tab or Shift+Tab in menus to move focus, arrows to move between controls, Enter to activate and Escape to go back. During live driving Tab still switches driver. Use the D-pad and A/B on Xbox. In run history Tab or LB/RB changes the view. Scrub graphs with the pointer, arrow keys or right stick.

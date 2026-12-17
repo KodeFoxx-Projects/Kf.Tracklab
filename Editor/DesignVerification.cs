@@ -401,6 +401,37 @@ public partial class Studio
         GD.Print("Paused weather passed · preview, cancel, recovery, Xbox, driver, tyres, rain and run history");
     }
 
+    void VerifyRadioLayout()
+    {
+        var saved=(transmission,captionSize);
+        try
+        {
+            // Canvas expand maps a 960 × 600 window to 1280 × 800 logical pixels.
+            foreach(var (w,h) in new[]{(1280,800),(1422,800),(1867,800),(1280,960)})
+            foreach(bool clean in new[]{false,true})
+            foreach(string message in new[]{"Copy.","Fastest lap so far · 1:18.568",
+                "Turn 12 · The AI carried more mid-corner speed. Try a wider arc."})
+            for(captionSize=0;captionSize<3;captionSize++)
+            foreach(string buttons in new[]{"hidden","driver","pace"})
+            {
+                transmission=message;
+                bool controls=buttons!="hidden";
+                float y=h-(clean ? (controls?248:90) : 230);
+                var box=RadioLayout(24,y,w,clean,buttons=="pace"?h-177:float.PositiveInfinity);
+                // The tower ends at 380 and the marshal flag immediately below it at 446.
+                // Pace orders sit higher than the takeover and finish buttons.
+                float bottom=buttons switch { "pace"=>h-177, "driver"=>h-163, _=>h };
+                if(box.Position.X!=24 || box.End.X>w*.4f || box.Position.Y<(clean?156:446)+8 ||
+                    box.End.Y>bottom-8 || box.Size.Y<38+radioLines.Count*CaptionPixels ||
+                    string.Join(" ",radioLines)!=message ||
+                    radioLines.Any(line=>Measure(line,CaptionPixels,bold)>box.Size.X-26))
+                    throw new InvalidOperationException($"Radio layout · {w}×{h} · clean {clean} · {buttons} · {CaptionPixels}px · {box} · {message}");
+            }
+        }
+        finally { (transmission,captionSize)=saved; }
+        GD.Print("Radio layout passed · left alignment, timing, controls and full captions");
+    }
+
     void VerifyPadInput()
     {
         if(!isolated) throw new InvalidOperationException("Controller test requires an isolated profile");
@@ -409,6 +440,7 @@ public partial class Studio
             if (!success) throw new InvalidOperationException("Controller · "+reason);
         }
         StartSession();
+        VerifyRadioLayout();
         selectedPad=-1;
         padSlot=0;
         padGuid="";
