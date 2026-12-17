@@ -12,7 +12,7 @@ public partial class Studio
     TurnReview[] reviews=[];
     Vector2[] turnLeft=[],turnRight=[],turnHuman=[],turnAI=[];
     readonly record struct Passage(float Time,float Minimum,float Exit,Vector2 Position,
-        float EntryIndex,float ExitIndex,float? ThroughTime);
+        float EntryIndex,float ExitIndex,float? ThroughTime,bool LimitsUnknown,bool ExitLimitsUnknown);
     readonly record struct TurnReview(int Number,Passage? Human,Passage? AI)
     {
         internal float? Gain=>AI?.Time-Human?.Time;
@@ -89,6 +89,7 @@ public partial class Studio
             {
                 float t=(end-a.Metres)/step,exit=float.Lerp(a.Speed,b.Speed,t);
                 float finish=i-1+t;
+                bool limitsUnknown=!known && timed!=true,exitLimitsUnknown=false;
                 float? through=null;
                 // Continue from the same entry, without combining a quick
                 // exit with a different lap or the next driver's straight.
@@ -103,11 +104,12 @@ public partial class Studio
                         if(after.Metres<beyond) continue;
                         float fraction=(beyond-before.Metres)/(after.Metres-before.Metres);
                         if(known || timed.Value) through=(j-1+fraction-entry)*.1f;
+                        else exitLimitsUnknown=true;
                         break;
                     }
                 }
                 return new((finish-entry)*.1f,Math.Min(minimum,exit)*3.6f,exit*3.6f,centre,
-                    entry,finish,through);
+                    entry,finish,through,limitsUnknown,exitLimitsUnknown);
             }
             minimum=Math.Min(minimum,b.Speed);
         }
@@ -294,6 +296,11 @@ public partial class Studio
         var human=Samples(false);
         var review=new TurnReview(2,MeasureTurn(human,gate,false),MeasureTurn(Samples(true),gate,false));
         check(review.Gain<0 && review.ThroughGain>0,"exit speed reverses the lead after 80 m");
+        var legacy=human.Select(p=>p with {WithinTrackLimits=null}).ToArray();
+        check(MeasureTurn(legacy,gate,false) is {LimitsUnknown:true,ExitLimitsUnknown:true,ThroughTime:null} &&
+            MeasureTurn(legacy,gate,true) is {LimitsUnknown:false,ExitLimitsUnknown:false,ThroughTime:not null} &&
+            MeasureTurn(legacy[..30],gate,false) is {LimitsUnknown:true,ExitLimitsUnknown:false,ThroughTime:null},
+            "distinguish unrecorded limits, a timed lap and a missing exit stretch");
         var path=CornerPath(human.Select(p=>new Vector2(p.X,p.Y)).ToArray(),review.Human);
         check(path.Length>2 && Math.Abs(path[0].X-58)<.001f && Math.Abs(path[^1].X-122)<.001f,
             "zoom clips the recorded line to matched entry and exit");
@@ -340,6 +347,8 @@ public partial class Studio
         Color Tint(float? delta)=>delta switch { >.01f=>human,< -.01f=>ai,_=>White };
         float middle=x+136;
         string message=turn.Gain is {} gain?Winner(gain):turn.Human==null?"No human split":"No AI split";
+        if(turn.Gain!=null && (turn.Human?.LimitsUnknown==true || turn.AI?.LimitsUnknown==true))
+            message="Est. "+message;
         Label(message,middle,y+66,21,Tint(turn.Gain),bold,.5f);
         Label("DRIVER",x+15,y+95,11,muted,bold);
         Label("TIME",x+124,y+95,11,muted,bold,1);
@@ -363,8 +372,13 @@ public partial class Studio
         Label(takeaway,middle,y+170,14,muted,medium,.5f,252);
         if(turn.ThroughGain is {} through)
             Label($"80 m past exit   ·   {Winner(through)}",middle,y+195,13,Tint(through),bold,.5f,252);
-        else if(turn.Gain!=null)
-            Label("No shared 80 m exit trace",middle,y+195,13,muted,medium,.5f,252);
+        else if(turn.Human is {} you && turn.AI is {} opponent)
+        {
+            bool missing=(you.ThroughTime==null && !you.ExitLimitsUnknown) ||
+                (opponent.ThroughTime==null && !opponent.ExitLimitsUnknown);
+            Label(missing?"No clean shared 80 m trace":"80 m · Track limits unrecorded",
+                middle,y+195,13,muted,medium,.5f,252);
+        }
         Line(x+271,y+51,x+271,y+204,GlassEdge);
         DrawCornerPlot(new(x+277,y+48,171,135),turn,human,ai);
         Label("Dots mark the apex",x+362,y+195,13,muted,medium,.5f);
