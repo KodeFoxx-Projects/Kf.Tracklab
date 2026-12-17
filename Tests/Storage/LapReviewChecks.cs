@@ -9,6 +9,7 @@ static class LapReviewChecks
 
     public static void Run()
     {
+        WeatherPractice();
         var browser=new LapReview();
         TracePoint Point(int lap,int n,float speed)=>new() {Lap=lap,AI=lap==6,Tick=12*n,
             X=9*n,Metres=9*n,Speed=speed/3.6f,LapSeconds=.1f*n+(lap==6?.01f:0),Compound="Soft"};
@@ -34,6 +35,18 @@ static class LapReviewChecks
             "legacy Sunshine schedule retains measured sectors without promoting the shared lap");
         LapPlot View(LapChannel channel,bool full=false)=>new(browser.Left,browser.Right,channel,full);
         var speed=View(LapChannel.Speed);
+        Check(speed.Measure(false,1,7) is {Verified:false} measured &&
+            Math.Abs(measured.Time-1f/15)<.0001f && Math.Abs(measured.Distance-6)<.0001f &&
+            speed.Measure(true,1,12)==null,"clip both ends of a selected interval, never extrapolate");
+        var partial=Enumerable.Range(0,6).Select(i=>Point(4,i,300) with {WithinTrackLimits=true}).ToArray();
+        LapPlot InspectRange()=>new(new(1,browser.Left!.Lap,partial),null,LapChannel.Speed,false);
+        partial[2]=partial[2] with {LimitAt=16};
+        Check(InspectRange().Measure(false,3,35)==null && InspectRange().Measure(false,19,40) is {Verified:true},
+            "only a local cut disqualifies a range");
+        partial[2]=partial[2] with {LimitAt=null,AI=true};
+        Check(InspectRange().Measure(false,3,35)==null,"no range time across a handover");
+        partial[2]=partial[2] with {AI=false,BreakBefore=true};
+        Check(InspectRange().Measure(false,3,35)==null,"no range time across a gap");
         Check(speed.Min>330 && speed.Min<338.3f && speed.Max>343.94f && speed.Max-speed.Min>=6 &&
             View(LapChannel.Speed,true).Min==0,"detail scale includes both drivers, full scale starts at zero");
         Check(View(LapChannel.Brake).Message=="Neither driver braked" && View(LapChannel.Brake).Lines.Count==2,
@@ -82,5 +95,57 @@ static class LapReviewChecks
         Check(longRun.Rows.Count==1300 && longRun.Rows[0].Trace.Length==100 && longRun.Rows[20].Trace.IsEmpty &&
             longRun.Rows[20].Time(0)==10,"bounds live traces while preserving pins and all timings");
         Console.WriteLine("All-lap browser, distance deltas, Highbank and braking fixtures passed.");
+    }
+
+    static void WeatherPractice()
+    {
+        var gates=new float[]{200,400};
+        var info=new RunInfo{Plan="Changing weather · Practice",Sectors=gates,Length=600};
+        // Even a stale valid flag/LastLap on a dry Sunshine schedule is review only.
+        var lap=new LapResult(4,"Manual",21,true,9.419f,8.545f,8.984f)
+            {Timing=new(true,new(2,false),new(2,true),new(2,true))};
+        var saved=new RunDetails(info,[],[lap],[]);
+        var review=LapReview.FromHistory(saved,new()).Left!;
+        var times=SessionComparison.FromHistory(saved).You;
+        Check(review.Status=="Weather" && !review.Lap.Valid && Math.Abs(review.Time(0)-26.948f)<.001f &&
+            times.Best.All(t=>t==0) && Math.Abs(times.Observed[0]-26.948f)<.001f &&
+            times.Clean[1]==0 && times.Clean[2]==8.545f,"weather observations cannot become official");
+        var marked=saved with {Info=info with {Plan="Push"},Laps=[lap with {Status="Weather"}]};
+        Check(SessionComparison.FromHistory(marked).You.Best.All(t=>t==0),"per-lap practice status excludes a stale valid flag");
+        var legacy=review.Lap with {Timing=null};
+        Check(new ReviewLap(1,legacy,default).Inspect(gates)[2].Label=="Observed","missing gate metadata never certifies a split");
+        var shared=review.Lap with {Driver="Assisted",Timing=new(true,new(2,true),new(3,true),new(1,true))};
+        var parts=new ReviewLap(1,shared,default).Inspect(gates);
+        Check(parts[0].Compromised && parts[1].Label=="You · Clean" && parts[2].Compromised && parts[3].Label=="AI · Clean",
+            "solo splits retain ownership on a shared weather lap");
+        var points=Enumerable.Range(0,60).Select(i=>new TracePoint{Tick=i*12,Lap=4,X=10*i,Metres=10*i,
+            Compound="Soft",Rainfall=0,LocalWater=0,TrackTempC=23,WithinTrackLimits=true}).ToArray();
+        points[20]=points[20] with {LimitAt=199,Surface="Kerb"};
+        var other=new ReviewLap(1,review.Lap with {FinishLimit=599},points);
+        var evidence=other.Inspect(gates);
+        Check(evidence[0].Compromised && evidence[1].Label=="Track limits" && evidence[2].Label=="Clean" &&
+            evidence[3].Label=="Track limits","late sample uses incident distance, legal kerb stays clean and last-tick limit is retained");
+        Check(other.WeatherAt(points[0])=="No rain" && other.WeatherAt(points[0] with {Rainfall=.8f})=="Heavy rain" &&
+            other.Differences(other,points[0],points[0])=="" &&
+            other.Differences(other,points[0],points[0] with {Compound="Wet",Rainfall=.4f,LocalWater=.2f,TrackTempC=22,FrontC=18,Wear=.1f,Fuel=.2f})
+                =="Different compound, weather, surface water, track temp, tyre temp, wear, fuel","cursor mismatches explain observed gaps");
+        var clean=lap with {Number=5,S1=9.9f,Timing=new(true,new(2,true),new(2,true),new(2,true))};
+        var picks=LapReview.FromHistory(saved with {Laps=[lap,clean]},new());
+        Check(picks.Left?.Lap.Number==5 && picks.Rows[0].Time(0)<picks.Left.Time(0),"prefer a clean observation over a shortcut");
+        var corner=new TurnGate(2,300,50);
+        string Issue(ReviewLap row)=>new LapPlot(row,other,LapChannel.Speed,false,gates,600).TurnIssues(corner).A;
+        Check(Issue(other)=="","earlier and later unrelated cuts leave the measured turn available");
+        points[24]=points[24] with {LimitAt=235};
+        Check(Issue(other)=="Track limits on approach","off-track entry cannot support a quicker line");
+        points[24]=points[24] with {LimitAt=null};
+        points[42]=points[42] with {WithinTrackLimits=false};
+        Check(Issue(other)=="Track limits on exit","dirty follow-through");
+        points[42]=points[42] with {WithinTrackLimits=true,BreakBefore=true};
+        Check(Issue(other)=="Handover on exit","no comparison across handover");
+        points[42]=points[42] with {BreakBefore=false,Tick=24};
+        Check(Issue(other)=="Trace gap on exit","dropped samples");
+        points[31]=points[31] with {Surface="Pit"};
+        Check(Issue(other)=="Pit in turn","pit route excluded");
+        Console.WriteLine("Weather practice, gate ownership, condition mismatches and isolated corner incidents passed.");
     }
 }

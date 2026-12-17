@@ -41,7 +41,7 @@ public readonly record struct TracePoint(int Tick, int Lap, float Metres, float 
     public bool BreakBefore { get; init; }
     public float? LapSeconds { get; init; }
 }
-public readonly record struct TurnGate(int Number,float Apex,float Reach);
+public readonly record struct TurnGate(int Number,float Apex,float Reach,int Knot=-1);
 public readonly record struct RunInfo(string Id, string Layout, string Track, string Car,
     string Plan, string Started, string Build)
 {
@@ -52,6 +52,14 @@ public readonly record struct RunInfo(string Id, string Layout, string Track, st
     public float[]? Sectors { get; init; }
     // Interleaved XY points at equal distance from the timing line.
     public float[]? Centreline { get; init; }
+
+    // Older runs identify weather practice only in the plan. A stale
+    // LastLap value must never become a record, even on a dry schedule.
+    internal LapResult ForReview(LapResult lap)
+    {
+        if(lap.Status!="Weather" && Plan?.StartsWith("Changing weather",StringComparison.Ordinal)!=true) return lap;
+        return lap with {Valid=false,Seconds=0,Status=lap.Status is "Partial" or "Pit / reset" ? lap.Status : "Weather"};
+    }
 }
 public readonly record struct LapResult(int Number, string Driver, float Seconds, bool Valid,
     float S1, float S2, float S3)
@@ -246,7 +254,7 @@ public sealed class TelemetryStore : IDisposable
                             count+=Math.Min(maxPoints-count,chunk.Length);
                         }
                         break;
-                    case "lap": laps.Add(JsonSerializer.Deserialize<LapResult>(r.GetString(1))); break;
+                    case "lap": laps.Add(run.ForReview(JsonSerializer.Deserialize<LapResult>(r.GetString(1)))); break;
                     case "brief": notes.Add(JsonSerializer.Deserialize<string>(r.GetString(1))??""); break;
                 }
             }

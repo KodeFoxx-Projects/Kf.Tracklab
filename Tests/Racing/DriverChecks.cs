@@ -1,4 +1,5 @@
 using TrackLab;
+using V = System.Numerics.Vector2;
 
 static class DriverChecks
 {
@@ -7,14 +8,18 @@ static class DriverChecks
     public static void Run()
     {
         var tracks = Examples.All();
+        int linked=0;
         foreach (var track in tracks)
         {
             var layout = Geometry.Build(track);
             var line = new RaceLine(track, layout);
+            if(CheckLinked(track,layout,line)) linked++;
             foreach (var car in Enum.GetValues<CarClass>())
             foreach (var plan in new[] { RunPlan.Push, RunPlan.Qualifying })
                 CheckLoaded(track, layout, line, car, plan);
         }
+        if(linked<3) throw new Exception("No shorter linked approaches on varied circuits.");
+        Console.WriteLine($"Linked approach geometry, road margins and braking checked across all classes, {linked} shorter routes.");
         Console.WriteLine("Fully learned Push and Qualifying stints passed on every preset, including pit return.");
 
         var example = tracks[0];
@@ -46,6 +51,39 @@ static class DriverChecks
         var asphalt = Geometry.Build(bare);
         FlyingLap(new HotLap(bare, asphalt, new RaceLine(bare, asphalt), CarClass.Formula, RunPlan.Push),
             CarClass.Formula, expectKerbs: false);
+    }
+
+    static bool CheckLinked(Circuit track,Layout layout,RaceLine guide)
+    {
+        var source=guide.Positions.ToArray();
+        float Distance(V[] path)
+        {
+            float length=0;
+            for(int i=1;i<path.Length;i++) length+=V.Distance(path[i-1],path[i]);
+            return length;
+        }
+        void CheckMargins(V[] path,float buffer)
+        {
+            if(path[0]!=path[^1]) throw new Exception("Linked line discontinuity at road seam.");
+            for(int i=0;i<path.Length;i++)
+                if(!(V.Distance(layout.Road[i].Position,path[i])<=track.Width*.5f-buffer+.002f))
+                    throw new Exception($"Unsafe linked approach on {track.Name} at sample {i}.");
+        }
+        var planned=LinkedLine.Plan(layout,source,track.Width*.5f);
+        CheckMargins(planned,1.2f);
+        foreach(var car in Enum.GetValues<CarClass>())
+        {
+            var driver=new HotLap(track,layout,guide,car,RunPlan.LongRun);
+            if(!planned.SequenceEqual(driver.DrivingLine)) throw new Exception("Preparation line differs from displayed line.");
+            var attack=driver.PlannedTrajectory();
+            CheckMargins(attack.Line,.32f);
+            var expected=HotLap.BrakingFor(Vehicle.For(car)).AttackSpeeds(layout,attack.Line);
+            if(!attack.Speeds.SequenceEqual(expected)) throw new Exception("Linked approach reused a stale braking envelope.");
+        }
+        if(!source.SequenceEqual(guide.Positions)) throw new Exception("Planning mutated the shared editor route.");
+        if(track.Name=="Highbank Oval" && !planned.SequenceEqual(source))
+            throw new Exception("Isolated sweepers acquired an unrelated chicane correction.");
+        return Distance(planned)<Distance(source)-1;
     }
 
     private static void CheckLoaded(Circuit track, Layout layout, RaceLine line, CarClass car, RunPlan plan)

@@ -185,11 +185,15 @@ public partial class TrackAudio
 
     // Choose only when a call goes on air. Replaced orders must not consume
     // a take, otherwise two consecutive audible lines could still repeat.
-    public (string Key,string Caption) ChooseDialogue(string cue)
+    public (string Key,string Caption) ChooseDialogue(string cue,bool linked=false)
     {
         var takes=dialogue![cue];
-        if(!takeCycles.TryGetValue(cue,out var cycle)) takeCycles[cue]=cycle=new TakeCycle(takes.Length);
-        int index=cycle.Next();
+        // The first take says "both". A linked section can cover as many as
+        // four turns, so shuffle only the three applicable takes together.
+        int first=linked && cue=="linkgain"?1:0;
+        string group=first==0?cue:"linkgain-section";
+        if(!takeCycles.TryGetValue(group,out var cycle)) takeCycles[group]=cycle=new TakeCycle(takes.Length-first);
+        int index=first+cycle.Next();
         return (TakeId(cue,index),takes[index]);
     }
 

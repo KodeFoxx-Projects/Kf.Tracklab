@@ -6,6 +6,7 @@ namespace TrackLab;
 public partial class Studio
 {
     readonly HashSet<int> vTurns=new();
+    readonly Dictionary<int,int> sectionEnds=new();
     readonly Dictionary<(int knot,bool ai),int> discussed=new();
     int nextTechniqueTick;
     string techniqueNote="";
@@ -14,6 +15,11 @@ public partial class Studio
     // The human's clean comparison pass need not have qualified as a lesson.
     static (string cue,string evidence,int priority) AdviceFor(CornerLesson? lesson,bool ai,bool vPlan,bool tight,bool flowing)
     {
+        // A faster section can contain a slower corner. Never cite one of
+        // those individual splits as proof that the linked line worked.
+        if(lesson is {Active:true,Linked:{} link})
+            return link.Verified?(ai?"sendline":"pastdrive",
+                Invariant($"You gained {link.HumanGain:F3} s · AI test gained {link.ReplayGain:F3} s"),5):("", "",0);
         if(lesson is {Active:true,Human:{} h,Reference:{} a})
         {
             bool exit=lesson.ExitVerified || h.Exit>=a.Exit+1.5f;
@@ -51,29 +57,49 @@ public partial class Studio
            race.SectorStatus==SplitStatus.Empty || race.Damage>0 || race.Speed<18 ||
            race.Order==PaceOrder.Conserve || race.Wetness>0 || changingWeather || racePaused) return;
         nextTechniqueTick=runTick+30;
-        float here=layout.StartDistance+race.Progress;
-        int selected=-1,priority=0;
+        ApproachAdvice(layout.StartDistance+race.Progress,race.Speed);
+    }
+
+    void ApproachAdvice(float here,float speed)
+    {
+        int selected=-1,priority=0,through=-1;
         string cue="",note="";
         float nearest=float.MaxValue;
         for(int k=0;k<apexDistance.Length;k++)
         {
-            if(layout.Radii[k]<=0) continue;
-            float metres=(apexDistance[k]-here+layout.Length*2)%layout.Length;
-            float seconds=metres/race.Speed;
+            if(layout.TurnNumber(k)==0) continue;
+            var lesson=coach?.Lesson(k);
+            int entry=k,end=-1;
+            if(lesson is {Active:true,Linked:{} link})
+            {
+                if(k!=link.Last || !link.Verified || layout.TurnNumber(link.First)==0) continue;
+                entry=link.First;
+                end=link.Last;
+            }
+            float metres=(apexDistance[entry]-here+layout.Length*2)%layout.Length;
+            float seconds=metres/speed;
             if(seconds is <5 or >8.5f) continue;
-            var advice=AdviceFor(coach?.Lesson(k),race.AutoDrive,race.UsesVLine(k),vTurns.Contains(k),layout.Radii[k]>=100);
-            if(!NewAdvice(k,race.AutoDrive,advice.priority) || advice.priority<priority ||
+            var advice=AdviceFor(lesson,race.AutoDrive,race.UsesVLine(k),vTurns.Contains(k),layout.Radii[k]>=100);
+            if(!race.AutoDrive && advice.priority<=2 && sectionEnds.TryGetValue(entry,out int exit))
+            {
+                // A geometry suggestion, never a claim of a measured gain.
+                end=exit;
+                advice=("compromise","Try straightening the middle for a quicker exit",2);
+            }
+            if(!NewAdvice(entry,race.AutoDrive,advice.priority) || advice.priority<priority ||
                advice.priority==priority && metres>=nearest) continue;
             (cue,note,priority)=advice;
-            selected=k; nearest=metres;
+            selected=entry; through=end; nearest=metres;
         }
         if(selected<0) return;
         discussed[(selected,race.AutoDrive)]=priority;
         nextTechniqueTick=runTick+120*30;
-        techniqueNote=$"Turn {selected+1} · {note}";
+        string section=through>=0?LinkedSection.TurnLabel(layout,selected,through):"";
+        string target=through>=0?section:$"Turn {layout.TurnNumber(selected)}";
+        techniqueNote=$"{target} · {note}";
         Brief(techniqueNote);
         // A routine sector split can wait until the engineer finishes.
         // Pit instructions and safety calls still interrupt immediately.
-        Radio("",cue,turn:selected+1);
+        Radio("",cue,turn:layout.TurnNumber(selected),section:section);
     }
 }

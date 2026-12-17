@@ -124,6 +124,78 @@ public partial class Studio
         BeginShutdown();
     }
 
+    async Task CheckPauseGhost(Func<Task> frame,Action<bool,string> check)
+    {
+        void Press(Key key)
+        {
+            using var input=new InputEventKey{Keycode=key,Pressed=true};
+            _Input(input);
+        }
+        selectedPad=-1;
+        usingPad=false;
+        Press(Key.Escape);
+        int previousChannel=comparisonChannel;
+        comparisonChannel=2; // Preserve a non-default graph through every toggle.
+        sessionMap?.Scrub(.25f);
+        var map=sessionMap;
+        var cursor=map?.Cursor;
+        var timesBefore=sessionTimes;
+        var frozen=(race.Lap,race.LapTime,race.Position,runTick,race.NextLapTimed);
+        await frame();
+        check(racePaused && !pitPanel && targets.Count(t=>t.Click==ToggleGhost)==1,
+            "one ghost control on normal pause");
+
+        async Task Verify(bool enabled,string input)
+        {
+            await frame();
+            check(ghostEnabled==enabled && (enabled?ghostCar is {Visible:false}:ghostCar==null),
+                input+" toggles ghost on pause");
+            check(racePaused && !pitPanel && !lapScreen && !pauseHelp && weatherChoice<0 &&
+                frozen==(race.Lap,race.LapTime,race.Position,runTick,race.NextLapTimed) &&
+                ReferenceEquals(timesBefore,sessionTimes) && comparisonChannel==2 &&
+                ReferenceEquals(map,sessionMap) && cursor==sessionMap?.Cursor,
+                input+" keeps timing, selected graph and cursor paused");
+        }
+        foreach(bool enabled in new[]{true,false})
+        {
+            Press(Key.G);
+            await Verify(enabled,"G shortcut");
+        }
+        for(int i=0;i<=targets.Count && FocusedTarget().Click!=ToggleGhost;i++) Press(Key.Tab);
+        check(keyboardFocus && FocusedTarget().Click==ToggleGhost,"Tab reaches pause ghost");
+        foreach(bool enabled in new[]{true,false})
+        {
+            Press(Key.Enter);
+            await Verify(enabled,"Enter");
+            check(FocusedTarget().Click==ToggleGhost,"keyboard retains ghost focus");
+        }
+        foreach(bool enabled in new[]{true,false})
+        {
+            var centre=targets.Single(t=>t.Click==ToggleGhost).Area.GetCenter();
+            foreach(bool down in new[]{true,false})
+            {
+                using var click=new InputEventMouseButton{Position=centre,ButtonIndex=MouseButton.Left,Pressed=down};
+                _Input(click);
+                _GuiInput(click);
+            }
+            await Verify(enabled,"mouse");
+        }
+        selectedPad=3;
+        usingPad=true;
+        QueueRedraw();
+        await frame();
+        check(FocusedTarget().Pad==PadFocus.Initial,"pad starts at Resume");
+        for(int i=0;i<3 && FocusedTarget().Click!=ToggleGhost;i++) PadMenuButton(JoyButton.DpadRight);
+        check(FocusedTarget().Click==ToggleGhost,"D-pad reaches pause ghost");
+        foreach(bool enabled in new[]{true,false})
+        {
+            PadMenuButton(JoyButton.A);
+            await Verify(enabled,"A");
+            check(FocusedTarget().Click==ToggleGhost,"pad retains ghost focus");
+        }
+        comparisonChannel=previousChannel;
+    }
+
     async Task CheckGhostSession(Func<Task> frame,Action<bool,string> check)
     {
         Switch(examples.Single(t=>t.Name=="Highbank Oval").Copy());
@@ -136,8 +208,7 @@ public partial class Studio
         RaceInput(new InputEventKey{Keycode=Key.G});
         check(GhostStatus().Phase==GhostPhase.Waiting && ghostCar is {Visible:false},"G prepares hidden ghost before driving");
         RaceInput(new InputEventKey{Keycode=Key.G});
-        selectedPad=3;
-        usingPad=true;
+        await CheckPauseGhost(frame,check);
         TogglePitPanel();
         await frame();
         check(FocusedTarget().Click==ToggleFirstLap,"first-lap option reachable in pit wall");

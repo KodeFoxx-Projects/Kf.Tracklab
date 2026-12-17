@@ -344,6 +344,10 @@ public partial class Studio
                 var fixture=examples[0].Copy();
                 fixture.KerbStripe=0x1464da;
                 fixture.KerbBand=0xffd833;
+                fixture.KerbAccent=0x161b22;
+                fixture.Pattern=KerbPattern.Grouped;
+                fixture.KerbEmblem=true;
+                fixture.Flag=CircuitFlag.Diamond;
                 ProjectStore.ExportCircuit(fixture,file);
                 DiscoverTestTracks(dir,"Release 0.4");
                 Check(testTracks.Length==0,"release hides debug tracks");
@@ -375,8 +379,8 @@ public partial class Studio
                 PressTestPanel(JoyButton.DpadDown);
                 PressTestPanel(JoyButton.DpadLeft);
                 PressTestPanel(JoyButton.A);
-                Check(track.DisplayTitle==fixture.Name && track.Name!=fixture.Name && track.KerbStripe==fixture.KerbStripe &&
-                    track.KerbBand==fixture.KerbBand && dialog==Dialog.None,"portable custom paint");
+                Check(track.DisplayTitle==fixture.Name && track.Name!=fixture.Name &&
+                    KerbStyle.From(track)==KerbStyle.From(fixture) && dialog==Dialog.None,"portable custom paint");
                 track.KerbBand=null;
                 FlushSession();
                 Check(previousName!=null && store.LoadSession()?.Name==previousName,"preserve the normal autosave");
@@ -395,26 +399,81 @@ public partial class Studio
             }
             if (OS.GetCmdlineUserArgs().Contains("--kerb-paint-probe"))
             {
+                selectedPad=3;
+                void PressPaint(JoyButton button)
+                {
+                    using var input=new InputEventJoypadButton {Device=3,Pressed=true,ButtonIndex=button};
+                    Check(HandlePad(input),$"kerb paint input {button}");
+                }
                 foreach(string circuit in new[]{"Circuit Zolder","Ardenne Park"})
                 {
                     Switch(examples.Single(c=>c.Name==circuit).Copy());
                     var road=layout.Road;
                     string key=LapRecords.Key(track,layout,CarClass.Formula);
                     OpenKerbPaint();
-                    PreviewPaint(0x1464da,Circuit.DefaultBand);
+                    await Frame();
+                    Check(dialog==Dialog.KerbPaint && FocusedTarget().Pad==PadFocus.Initial &&
+                        !targets.Any(t=>t.Hint.StartsWith("Accent · ")),"classic has only two active palettes");
+                    PressPaint(JoyButton.DpadUp);
+                    PressPaint(JoyButton.A);
+                    Check(kerbStyle.Flag==FlagOptions[^1],"controller wraps to last circuit flag");
+                    PressPaint(JoyButton.DpadRight);
+                    PressPaint(JoyButton.A);
+                    Check(kerbStyle.Flag==CircuitFlag.None,"controller wraps back to no circuit flag");
+                    PressPaint(JoyButton.DpadLeft);
+                    PressPaint(JoyButton.A);
+                    for(int i=0;i<3;i++) PressPaint(JoyButton.DpadUp);
+                    PressPaint(JoyButton.A);
+                    Check(kerbStyle.Pattern==KerbPattern.Tricolour,"controller reaches three-colour pattern");
+                    PressPaint(JoyButton.DpadUp);
+                    PressPaint(JoyButton.A);
+                    Check(kerbStyle.Emblem,"controller toggles emblem");
+                    await Capture("Kerb-tricolour");
+                    PressPaint(JoyButton.DpadDown);
+                    PressPaint(JoyButton.DpadRight);
+                    PressPaint(JoyButton.A);
+                    Check(kerbStyle.Pattern==KerbPattern.Grouped,"controller reaches grouped pattern");
+                    for(int i=0;i<3;i++) PressPaint(JoyButton.DpadDown);
+                    Check(FocusedTarget().Hint.StartsWith("Accent · "),"controller reaches accent");
+                    PressPaint(JoyButton.A);
+                    Check(kerbStyle.Accent!=null && KerbStyle.From(track)==default,"live preview leaves circuit untouched");
                     await Capture("Kerb-colours");
-                    CancelDialog();
-                    Check(track.KerbStripe==null && track.KerbBand==null,"cancel paint");
+                    PressPaint(JoyButton.B);
+                    Check(dialog==Dialog.None && KerbStyle.From(track)==default,"cancel paint");
+                    await Frame();
                     OpenKerbPaint();
-                    PreviewPaint(0x161b22,0xffd833);
-                    ApplyPaint();
-                    Check(track.KerbStripe==0x161b22 && track.KerbBand==0xffd833 &&
+                    var paint=new KerbStyle(0x161b22,0xffd833,0x1464da,KerbPattern.Grouped,true,CircuitFlag.Belgium);
+                    PreviewPaint(paint);
+                    await Frame();
+                    PressPaint(JoyButton.A);
+                    Check(dialog==Dialog.None && KerbStyle.From(track)==paint &&
                         key==LapRecords.Key(track,layout,CarClass.Formula) && road.SequenceEqual(layout.Road),
                         "kerb paint preserves records and geometry");
                     Undo();
-                    Check(track.KerbStripe==null && track.KerbBand==null,"undo paint");
+                    Check(KerbStyle.From(track)==default,"undo paint");
                     Undo(true);
-                    Check(track.KerbStripe==0x161b22 && track.KerbBand==0xffd833,"redo paint");
+                    Check(KerbStyle.From(track)==paint,"redo paint");
+                    if(DisplayServer.GetName()!="headless")
+                    {
+                        SetView(View.Lap);
+                        paused=true;
+                        showingLineup=true;
+                        var span=layout.Road.Where(s=>s.LeftKerb || s.RightKerb).GroupBy(s=>s.Segment)
+                            .OrderByDescending(g=>g.Count()).First().ToArray();
+                        var apexSample=span[span.Length/2];
+                        var side=SurfaceMap.Right(apexSample.Tangent)*(apexSample.LeftKerb?-1:1);
+                        var aim=apexSample.Position+side*(track.Width*.5f+.6f);
+                        camera.SetPerspective(44,.1f,4000);
+                        camera.LookAtFromPosition(World(aim-side*7-apexSample.Tangent*4,apexSample.Height+7),
+                            World(aim,apexSample.Height));
+                        await Capture("Kerb-grouped");
+                        var gantry=TrackEquipment.Gantry(layout);
+                        camera.LookAtFromPosition(World(gantry.Position-gantry.Tangent*21,gantry.Height+4),
+                            World(gantry.Position,gantry.Height+6.6f));
+                        await Capture("Kerb-gantry");
+                        showingLineup=false;
+                        SetView(View.Plan);
+                    }
                 }
                 GD.Print("Circuit kerb paint passed");
                 BeginShutdown();

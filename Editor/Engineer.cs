@@ -7,7 +7,7 @@ namespace TrackLab;
 public partial class Studio
 {
     readonly record struct RadioCall(string Text,string Cue,bool Driver,int Priority,
-        string Reading,PaceOrder? Order,int Turn=0);
+        string Reading,PaceOrder? Order,int Turn=0,string Section="");
     readonly Queue<RadioCall> radioQueue=new();
     float flagCooldown,tyreCheckDelay,reportedBest,voiceDeadline;
     int messagePriority;
@@ -16,20 +16,32 @@ public partial class Studio
     float adviceCooldown;
     string activeCue="",pendingMarshal="";
     bool underCaution;
-    string lessonCue="";
+    string lessonCue="",lessonSection="",activeSection="";
     int lessonTurn,lessonPriority;
     float lessonExpiry,lessonCooldown;
     bool lessonWasAI;
 
+    // The final knot owns the replay. Other changed knots receive the same
+    // verdict for storage, even if an individual apex was deliberately slower.
+    void LinkedLessonRadio(int knot,LinkedResult link)
+    {
+        if(knot!=link.Last || !link.Verified || link.First==link.Last ||
+            layout.TurnNumber(link.First)==0 || layout.TurnNumber(link.Last)==0) return;
+        QueueLesson(knot,race.AutoDrive?"lineadopt":"linkgain",link.Label(layout));
+    }
+
+    partial void LessonRadio(int knot,string intent) => QueueLesson(knot,intent,"");
+
     // Keep at most one recent observation. Safety messages always own the channel.
-    partial void LessonRadio(int knot,string intent)
+    void QueueLesson(int knot,string intent,string section)
     {
         if(multiplier!=1 || changingWeather || practice!=null || race.PitRequested ||
             race.NeedsRecovery || race.StagingCrash || race.AutoDrive && intent!="lineadopt") return;
-        int rank=intent switch { "lineadopt"=>4, "linkgain"=>3, "linegain"=>2, "linesaved"=>1, _=>0 };
+        int rank=section.Length>0?5:intent switch { "lineadopt"=>4, "linegain"=>2, "linesaved"=>1, _=>0 };
         if(rank==0 || lessonCooldown>0 && rank<4 || lessonExpiry>0 && rank<=lessonPriority) return;
         lessonCue=intent;
-        lessonTurn=knot+1;
+        lessonSection=section;
+        lessonTurn=section.Length>0?0:layout.TurnNumber(knot);
         lessonPriority=rank;
         lessonExpiry=8;
         lessonWasAI=race.AutoDrive;
@@ -41,7 +53,7 @@ public partial class Studio
             race.Brake>.05f || Math.Abs(race.LateralG)>1.4f || !race.WithinTrackLimits || race.Damage>0) return false;
         lessonExpiry=0;
         lessonCooldown=lessonCue=="linesaved"?35:18;
-        Radio("",lessonCue,turn:lessonTurn);
+        Radio("",lessonCue,turn:lessonTurn,section:lessonSection);
         return true;
     }
 
@@ -71,7 +83,7 @@ public partial class Studio
         radioQueue.Clear();
         sound.StopVoice();
         flagCooldown=radioTime=voiceDeadline=messagePriority=0;
-        activeCue=pendingMarshal="";
+        activeSection=activeCue=pendingMarshal="";
         underCaution=false;
         timingCall=false;
     }
@@ -89,7 +101,7 @@ public partial class Studio
     }
 
     void Radio(string text,string keys="",bool fromDriver=false,int priority=1,
-        string reading="",PaceOrder? order=null,int turn=0)
+        string reading="",PaceOrder? order=null,int turn=0,string section="")
     {
         if(fromDriver && !DriverOnRadio) return;
         if(priority<messagePriority) return;
@@ -102,7 +114,7 @@ public partial class Studio
             if(radioTime>0) { sound.StopVoice(); radioTime=0; }
         }
         if(radioQueue.Count>=(priority==3?6:4)) return;
-        radioQueue.Enqueue(new(text,keys,fromDriver,priority,reading,order,turn));
+        radioQueue.Enqueue(new(text,keys,fromDriver,priority,reading,order,turn,section));
         if(radioTime<=0) NextCall();
     }
 
@@ -128,13 +140,14 @@ public partial class Studio
             if(call.Cue is "softpush" or "pushing" or "pacepush" or "pacequali" or "onit" or "startlap" &&
                 (race.Order==PaceOrder.Conserve || race.ManagingHeat || race.PitRequested || race.NeedsRecovery)) continue;
             activeCue=call.Cue;
+            activeSection=call.Section;
             speaker=call.Driver?"DRIVER":"PIT WALL";
             transmission=call.Text;
             string keys="";
             timingCall=call.Reading.Length>0;
             if(call.Cue.Length>0)
             {
-                var take=sound.ChooseDialogue(call.Cue);
+                var take=sound.ChooseDialogue(call.Cue,activeSection.Length>0);
                 // "Rain again" only fits a returning shower. The other
                 // takes work for both the first rainfall and a later one.
                 if(!announcedRain && take.Key=="rainreturn_3") take=sound.ChooseDialogue(call.Cue);
@@ -154,7 +167,7 @@ public partial class Studio
                     keys+=" "+call.Reading;
                 }
             }
-            playtest?.Write("radio",speaker+" · "+transmission+" · "+keys);
+            playtest?.Write("radio",speaker+" · "+(activeSection.Length>0?activeSection+" · ":"")+transmission+" · "+keys);
             messagePriority=call.Priority;
             radioTime=1.94f;
             voiceDeadline=0;
@@ -168,7 +181,7 @@ public partial class Studio
             return;
         }
         messagePriority=0;
-        activeCue="";
+        activeSection=activeCue="";
         timingCall=false;
     }
 
@@ -521,7 +534,9 @@ public partial class Studio
         Glass(x,y,width,height,captionContrast?1:.92f,captionContrast?1:.7f);
         Icon("sound",new(x+20,y+18),captionContrast?White:High,16);
         Label(speaker,x+37,y+18,px/2+5,White,bold);
-        if((clean || practice!=null && hudHidden && !inRecovery) && race.SectorStatus!=SplitStatus.Empty)
+        if(activeSection.Length>0)
+            Label(activeSection,x+width-103,y+18,px/2+5,White,bold,1);
+        else if((clean || practice!=null && hudHidden && !inRecovery) && race.SectorStatus!=SplitStatus.Empty)
             Label($"SECTOR {race.Sector}",x+width-103,y+18,px/2+5,White,bold,1);
         for(int i=0;i<19;i++)
         {

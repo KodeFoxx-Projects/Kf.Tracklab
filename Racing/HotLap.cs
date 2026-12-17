@@ -69,6 +69,19 @@ public sealed partial class HotLap
     // The limit verdict is independent of surface material and of later
     // marshal flags. Keep the first incident for this lap until the line.
     public (int Sector, int Turn, float Metres)? LapLimit { get; private set; }
+    // The sample's segment begins at an editor handle. On a straight or
+    // subtle kink the last numbered apex may be several handles behind.
+    int LastTurn()
+    {
+        int knot=_layout.Road[_road.Index].Segment;
+        for(int i=0;i<_layout.TurnNumbers.Length;i++)
+        {
+            int turn=_layout.TurnNumber(knot);
+            if(turn>0) return turn;
+            if(--knot<0) knot=_layout.TurnNumbers.Length-1;
+        }
+        return 0;
+    }
     // A box call survives a missed entry. Driving into the lane without
     // one only counts as pitting while the car actually follows the lane.
     private bool _pitOrdered;
@@ -256,7 +269,7 @@ public sealed partial class HotLap
         if (_state != State.Running) return;
         if (!WithinTrackLimits)
         {
-            if (LapValid) LapLimit = (Sector, _layout.Road[_road.Index].Segment + 1, Progress);
+            if (LapValid) LapLimit = (Sector, LastTurn(), Progress);
             LapValid = false;
         }
         if (AutoDrive && !PitRequested) Observe(previous);
@@ -365,7 +378,7 @@ public sealed partial class HotLap
         // The end of this step is already on the next lap. Rejoining
         // one step later cannot erase a start outside the painted edge.
         LapValid = WithinTrackLimits;
-        LapLimit = LapValid ? null : (1, _layout.Road[_road.Index].Segment + 1, Progress);
+        LapLimit = LapValid ? null : (1, LastTurn(), Progress);
         Sector = 1;
         _clock = residual;
         _sectorStart = 0;

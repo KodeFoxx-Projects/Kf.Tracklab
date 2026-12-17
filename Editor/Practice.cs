@@ -39,7 +39,7 @@ public partial class Studio
         ResetDirector(); UpdateVehicle(0); FollowCar(0);
         DrawRoute(practice.Path);
         route.Visible=true;
-        Brief($"Turn {practice.Knot+1} · {LineNames[(int)choice]} · "+(wantManual?"Manual":"AI"));
+        Brief($"Turn {layout.TurnNumber(practice.Knot)} · {LineNames[(int)choice]} · "+(wantManual?"Manual":"AI"));
         Radio("",LineCues[(int)choice]);
         Radio("","tryline",true);
         QueueRedraw();
@@ -52,7 +52,7 @@ public partial class Studio
         if(runId.Length>0) telemetry?.Lap(runId,new(runLap,p.Manual?"Manual":"AI",p.Time,p.Valid,0,0,0));
         if(!p.Manual && p.Valid && runId.Length>0)
             telemetry?.SaveLine(lineKey,p.Knot,JsonSerializer.Serialize(new LineMemory(p.LearnedLine,p.ExportEvidence())));
-        Brief(p.Valid ? $"Turn {p.Knot+1} · {LineNames[(int)p.Choice]} {p.Time:F3} s · exit {p.ExitSpeed*3.6f:F1} km/h":"Invalid attempt · retry");
+        Brief(p.Valid ? $"Turn {layout.TurnNumber(p.Knot)} · {LineNames[(int)p.Choice]} {p.Time:F3} s · exit {p.ExitSpeed*3.6f:F1} km/h":"Invalid attempt · retry");
         if(p.HasReference && p.Valid && !p.Manual && p.Choice!=LineChoice.Reference)
         {
             if(p.LearnedLine==p.Choice || p.Delta>=0)
@@ -69,7 +69,7 @@ public partial class Studio
         var p=practice!;
         float x=Size.X/2-331,y=Size.Y-157;
         Glass(x,20,662,64,.9f,.78f);
-        Label($"TURN {p.Knot+1}    /    {CarNames[ClassId]}    /    "+(p.Finished?p.Valid?"RESULT":"INVALID":p.Running?race.AutoDrive?"AI RUN":"YOUR TURN":"ROLLING START"),x+16,41,14,White,bold);
+        Label($"TURN {layout.TurnNumber(p.Knot)}    /    {CarNames[ClassId]}    /    "+(p.Finished?p.Valid?"RESULT":"INVALID":p.Running?race.AutoDrive?"AI RUN":"YOUR TURN":"ROLLING START"),x+16,41,14,White,bold);
         Label($"Learned   /   {LineNames[(int)p.LearnedLine]}",x+646,41,14,GoColor,bold,1);
         Label("Entry    "+Kmh(p.EntrySpeed)+"      Min    "+Kmh(p.MinSpeed)+"      Exit    "+Kmh(p.ExitSpeed)+"   km/h",x+16,67,15,White,medium);
         Label(p.Time.ToString("0.000")+" s",x+646,67,17,White,bold,1);

@@ -301,7 +301,9 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
             || c.PitSegment < -1 || c.PitSegment >= c.Points.Count)
             throw new InvalidDataException("Invalid road width or pit lane settings.");
 
-        if (c.KerbStripe > 0xffffff || c.KerbBand > 0xffffff)
+        if (!Enum.IsDefined(c.Pattern)) throw new InvalidDataException("Unknown kerb pattern.");
+        if (!Enum.IsDefined(c.Flag)) throw new InvalidDataException("Unknown circuit flag.");
+        if (c.KerbStripe > 0xffffff || c.KerbBand > 0xffffff || c.KerbAccent > 0xffffff)
             throw new InvalidDataException("Kerb colours must be 24-bit RGB values.");
         double length = 0;
         for (int i = 0; i < c.Points.Count; ++i)
@@ -328,7 +330,8 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
             foreach (var property in type.Properties)
             {
                 // Older v1 tracks predate forest, kerb colours, elevation and banking.
-                if (type.Type == typeof(Circuit) && property.Name is "forest" or "kerbStripe" or "kerbBand") continue;
+                if (type.Type == typeof(Circuit) && property.Name is "forest" or "kerbStripe" or "kerbBand"
+                    or "kerbAccent" or "pattern" or "kerbEmblem" or "flag") continue;
                 if (type.Type == typeof(Knot) && property.Name is "elevation" or "banking") continue;
                 if (property.Get is not null) property.IsRequired = true;
             }
@@ -338,7 +341,11 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
             TypeInfoResolver = resolver,
             PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
             WriteIndented = true,
-            Converters = { new JsonStringEnumConverter<KerbMode>(JsonNamingPolicy.CamelCase, allowIntegerValues: false) }
+            Converters = {
+                new JsonStringEnumConverter<KerbMode>(JsonNamingPolicy.CamelCase, allowIntegerValues: false),
+                new JsonStringEnumConverter<KerbPattern>(JsonNamingPolicy.CamelCase, allowIntegerValues: false),
+                new JsonStringEnumConverter<CircuitFlag>(JsonNamingPolicy.CamelCase, allowIntegerValues: false)
+            }
         };
     }
 

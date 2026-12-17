@@ -44,11 +44,11 @@ static class TeachingChecks
                     Check(test.Choices.GetValueOrDefault(11)==LineChoice.LateApex &&
                         test.Choices.GetValueOrDefault(6)==LineChoice.Kerb &&
                         !test.Choices.ContainsKey(10) && test.Baseline-test.Trial>.5f,
-                        "T7 kerb and T12 late apex improve Zolder without stacking T11");
+                        "T6 kerb and T10 late apex improve Zolder without stacking T9");
                 if(track.Name=="Ardenne Park" && car==CarClass.GT)
                     Check(test.Choices.GetValueOrDefault(7)==LineChoice.LateApex &&
-                        !test.Choices.ContainsKey(9) && test.Baseline-test.Trial>.025f,
-                        "T8 survives the rejected T10 combination after learning");
+                        test.Choices.GetValueOrDefault(9)==LineChoice.LateApex &&
+                        test.Baseline-test.Trial>.1f,"T7 and T9 late apex improve the GT lap together");
                 // Time the reference even when no drill earned a full-lap
                 // trial. A skipped comparison should never print a zero lap.
                 float LearnedStint(bool trial)
@@ -85,7 +85,8 @@ static class TeachingChecks
                 Check(test.Trial+.02f<test.Baseline,"accepted slower line");
                 float trial=LearnedStint(true);
                 Console.WriteLine($"{track.Name} {car}: first {test.Baseline:F3} → {test.Trial:F3} s, " +
-                    $"five learned laps {reference:F3} → {trial:F3} s, {string.Join(", ",test.Choices)}");
+                    $"five learned laps {reference:F3} → {trial:F3} s, "+
+                    string.Join(", ",test.Choices.Select(p=>$"T{layout.TurnNumber(p.Key)} {p.Value}")));
                 Check(trial<=reference+.02f,$"{track.Name} {car} line loses {trial-reference:F3} s after learning");
             }
         }
@@ -138,8 +139,8 @@ static class TeachingChecks
         Check(lessons[winner].Regressions==0,"handoff was not a failed AI attempt");
     }
 
-    // At Zolder the T11 gate ends shortly before a fast entry can run wide
-    // into T12. Even a recorded AI reference must wait for the exit.
+    // At Zolder the T9 gate ends shortly before a fast entry can run wide
+    // into T10. Even a recorded AI reference must wait for the exit.
     static void ChicaneExit(Circuit track,Layout layout,RaceLine line)
     {
         const int knot=10;
@@ -161,20 +162,20 @@ static class TeachingChecks
                 bool off=offAt>0 && Math.Abs(d-reach-offAt)<1;
                 car.ReplayTeachingSample(apex+d,0,speed,ai,off);
                 car.RecordLine(coach,Dt);
-                if(d<reach+79) Check(writes==before,"T11 persisted before clearing T12");
+                if(d<reach+79) Check(writes==before,"T9 persisted before clearing T10");
                 d+=speed*Dt;
             }
         }
         Cross(0);
-        Check(coach.Lesson(knot)?.Reference!=null,"T11 AI reference");
+        Check(coach.Lesson(knot)?.Reference!=null,"T9 AI reference");
         Cross(6,offAt:24);
-        Check(!car.LapValid && writes==0 && !coach.TrialRequested,"T11 cut queued a lesson");
+        Check(!car.LapValid && writes==0 && !coach.TrialRequested,"T9 cut queued a lesson");
         Cross(6,handBack:true,offAt:46);
-        Check(writes==0,"handoff bypassed T11 exit check");
+        Check(writes==0,"handoff bypassed T9 exit check");
         Cross(4,handBack:true);
         var clean=coach.Lesson(knot);
         Check(clean is {Active:true,Human.Seconds:<2.75f} && writes==1,
-            "clean handoff on an invalid lap preserved the original T11 split");
+            "clean handoff on an invalid lap preserved the original T9 split");
         Cross(8,offAt:24);
         Check(writes==1 && coach.Lesson(knot)==clean,"faster unsafe split replaced good evidence");
         for(int i=1;i<=2;i++)
@@ -183,9 +184,9 @@ static class TeachingChecks
             for(float d=-reach-1;d<reach+24;d+=40*Dt) coach.Sample(apex+d,0,40,true,Dt);
             coach.Break(failedLine:true);
             Check(coach.Lesson(knot)?.Regressions==i && coach.Learned(knot)==(i==1),
-                "AI excursion after T11 did not count toward rollback");
+                "AI excursion after T9 did not count toward rollback");
         }
-        Console.WriteLine("Zolder T11 exit, off-track rejection and clean handoff passed.");
+        Console.WriteLine("Zolder T9 exit, off-track rejection and clean handoff passed.");
     }
 
     static void ExitReview(Circuit track,Layout layout)

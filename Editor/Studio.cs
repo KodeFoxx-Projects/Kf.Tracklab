@@ -50,6 +50,7 @@ public partial class Studio : Control
     static V Data(Vector2 v) => new(v.X, v.Y);
     public override void _Ready()
     {
+        ulong readyStart=Time.GetTicksUsec();
         GetTree().AutoAcceptQuit=false;
         GetWindow().MinSize = new Vector2I(960, 600);
         AddChild(world);
@@ -90,6 +91,7 @@ public partial class Studio : Control
         titleLogo=TitleMark();
         studioChime.Stream=GD.Load<AudioStream>("res://Assets/Studio.wav");
         InitAtmosphere();
+        ulong prepared=Time.GetTicksUsec();
         store.Log($"Started {BuildInfo.Version} ({BuildInfo.Id}) on {OS.GetName()}");
         track = store.LoadSession() ?? examples[0].Copy();
         selected = track.Points.Count > 3 ? 2 : -1;
@@ -98,10 +100,14 @@ public partial class Studio : Control
         playtest?.Write("design", RunContext());
         Fit();
         Resized += QueueDisplayResize;
+        ulong built=Time.GetTicksUsec();
         if(tvTest) BeginTVTest(args);
         else if (recordRace) StartRecording();
         else if (isolated) CallDeferred(nameof(Verify));
         else Welcome(true);
+        frameTimings.Mark(FrameEvent.Startup);
+        playtest?.Write("frame-time",FormattableString.Invariant(
+            $"startup setupMs={(prepared-readyStart)*.001:F2} circuitMs={(built-prepared)*.001:F2} launchMs={(Time.GetTicksUsec()-built)*.001:F2}"));
     }
 
     public override void _ExitTree()
@@ -138,6 +144,7 @@ public partial class Studio : Control
         if (what == NotificationApplicationFocusOut && track != null)
         {
             focused=false;
+            frameTimings.LoseFocus();
             if(controllerOpen) ClearPadTest();
             ResetFrameWindow();
             FinishDrag();
@@ -176,6 +183,8 @@ public partial class Studio : Control
             if(Time.GetTicksMsec()>=quitAt) GetTree().Quit();
             return;
         }
+        if(frameTimings.Begin(Time.GetTicksUsec(),focused) is {} timing)
+            playtest?.Write("frame-time",timing.Describe());
         if(tvTest) { TickTVTest(); if(closing) return; }
         FlushDisplayResize();
         PollDesk((float)delta);
@@ -204,6 +213,7 @@ public partial class Studio : Control
         if (saveDelay >= 0 && drag == Drag.None && (saveDelay -= delta) <= 0) FlushSession();
         if (toastTime > 0 && (toastTime -= delta) <= 0) QueueRedraw();
         if (still < .48 && (still += delta) >= .48) QueueRedraw();
+        frameTimings.End(Time.GetTicksUsec());
     }
 
     void FlushSession()
@@ -342,7 +352,8 @@ public partial class Studio : Control
 
     void Open(Dialog panel)
     {
-        if(dialog==Dialog.KerbPaint) world.SetKerbPaint(track.KerbStripe,track.KerbBand);
+        if(dialog==Dialog.KerbPaint)
+            world.SetKerbPaint(track.KerbStripe,track.KerbBand,track.KerbAccent,track.Pattern,track.KerbEmblem);
         if(dialog==Dialog.Telemetry && panel!=dialog) CloseHistory();
         if(controllerOpen) ClearPadTest();
         controllerOpen=false;

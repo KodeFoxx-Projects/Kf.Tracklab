@@ -100,6 +100,90 @@ test('a later stint and final pit events preserve lap history', t => {
     assert.match(stdout, /Ardenne Park.*Formula.*Finished Formula.*Truck.*Lap 2 · valid.*Service.*Finished Truck/s);
 });
 
+test('ordinary frame windows accept current and legacy layouts and keep menu samples out of stints', t => {
+    const { run, save } = fixture(t);
+    const file = save('windows.jsonl', [
+        event(0, 'sample', 'fps=51.0 p95Ms=19 p99Ms=28 maxFrameMs=330 framesOver50ms=1 · intro'),
+        event(1, 'session', 'Highbank · Formula'),
+        event(2, 'sample', 'fps=59.9 p95Ms=17 p99Ms=18 maxFrameMs=22 framesOver50ms=0 · driver=AI'),
+        event(3, 'sample', 'fps=58.6 p95Ms=16 p99Ms=21 maxFrameMs=41 framesOver50ms=0 · driver=manual'),
+        event(4, 'sample', 'fps=NaN p95Ms=500 maxFrameMs=800'),
+        event(5, 'sample', 'fps=0.1 maxFrameMs=999=bad'),
+        event(6, 'sample', 'fps=60 p95Ms=NaN p99Ms=500 maxFrameMs=20 · fps=1 maxFrameMs=900'),
+        event(7, 'end', 'Garage'),
+        event(8, 'sample', 'fps=42.2 maxFrameMs=200 framesOver50ms=1 · menu'),
+        event(9, 'session', 'Zolder · GT'),
+        event(10, 'sample', 'fps=60 maxFrameMs=20 framesOver50ms=0 · driver=AI'),
+        event(11, 'exit', 'Clean shutdown')
+    ]);
+    const { status, stdout, stderr } = run(file);
+    assert.equal(status, 0, stderr);
+    const windows = stdout.split('\n').filter(line => line.includes('Lowest sampled FPS'));
+    assert.equal(windows.length, 3);
+    assert.match(windows[0], /42\.2 .*frame  330 ms .*p95 19 ms .*p99 28 ms/);
+    assert.match(windows[1], /58\.6 .*frame  41 ms .*p95 17 ms .*p99 21 ms/);
+    assert.match(windows[2], /60 .*frame  20 ms/);
+    assert.doesNotMatch(windows[2], /p95|p99/);
+});
+
+test('Hard Push keeps private trials apart from live checks, lesson verdicts and rollbacks per stint', t => {
+    const { run, save } = fixture(t);
+    const brief = (ms, text) => event(ms, 'briefing', text);
+    const file = save('lines.jsonl', [
+        event(0, 'session', 'Highbank · Formula'),
+        brief(1, 'Hard Push · Matched private laps · Formula / Medium / Dry / 55% fuel'),
+        brief(2, 'Hard Push · Private AI 28.510 → 28.311 s · 24 tests, 8 linked, 2 invalid'),
+        brief(3, 'Hard Push · T2 · Late apex'),
+        brief(4, 'Hard Push · 1 turns fitted · Private AI −0.199 s'),
+        brief(5, 'Hard Push · Live AI 28.400 s · Private 28.311 s'),
+        brief(6, 'Hard Push · Two slower laps · Previous line restored'),
+        brief(7, 'L3 · Turn 5 · AI reverted after two slower or invalid attempts'),
+        brief(8, 'L4 · Turn 2 · Your line saved · awaiting an AI reference'),
+        brief(9, 'L4 · Turn 2 · Your line gained 0.051 s vs simulated AI · test lap 0.044 s faster'),
+        brief(10, 'Turn 8 · AI kept its line · No advantage through the turn'),
+        brief(11, 'Private AI · 1 of 2 lines adopted on Medium'),
+        brief(12, 'Weather · Sunshine · Next Cloudy in 2:00'),
+        event(13, 'end', 'Back to garage'),
+        event(14, 'session', 'Zolder · GT'),
+        brief(15, 'Hard Push · No clean pair · Current line kept'),
+        brief(16, 'L2 · Turn 4 · T4–T5 · AI adopted · You gained 0.141 s · AI gained 0.053 s'),
+        event(17, 'exit', 'Clean shutdown')
+    ]);
+    const { status, stdout, stderr } = run(file);
+    assert.equal(status, 0, stderr);
+    const [formula, gt] = stdout.split('Zolder · GT');
+    assert.match(formula, /Highbank · Formula.*private trials.*Private AI 28\.510 → 28\.311.*Live AI 28\.400 s · Private 28\.311/s);
+    assert.match(formula, /Corner lessons.*Turn 2 · Your line saved.*test lap 0\.044 s faster.*AI kept its line.*1 of 2 lines adopted/s);
+    assert.match(formula, /Line rollbacks.*Two slower laps.*L3 · Turn 5 · AI reverted.*Weather · Sunshine/s);
+    assert.match(gt, /No clean pair · Current line kept.*T4–T5 · AI adopted/s);
+    assert.doesNotMatch(gt, /28\.311|reverted|restored|Live AI/);
+    assert.match(stdout, /2 stints.*0 lap events/);
+});
+
+test('briefing floods cannot hide a prior verdict, forge a row or expand retained stint history', t => {
+    const { run, save } = fixture(t);
+    const file = save('bounded.jsonl', [
+        event(0, 'session', 'Oldest stint'), event(1, 'briefing', 'Oldest message'),
+        event(2, 'session', 'Second stint'), event(3, 'session', 'Third stint'),
+        event(4, 'session', 'Fourth stint'),
+        event(5, 'briefing', 'Hard Push · Private AI 60,012 → 59,921 s · 20 tests'),
+        event(6, 'briefing', 'Turn 3 · AI reverted after two slower or invalid attempts'),
+        event(7, 'briefing', 'Turn 4 · AI adopted · quicker on exit'),
+        ...Array.from({ length: 3000 }, (_, i) => event(i + 8, 'briefing', [
+            'Hard Push · T' + i + ' · Early apex', 'Turn 1 · AI kept its line', 'Tyre change · Wet'
+        ][i % 3])),
+        event(4000, 'briefing', 'Weather · \x1b[2J\nforged\u202e'),
+        event(4001, 'exit', 'Clean shutdown')
+    ]);
+    const { status, stdout, stderr } = run(file);
+    assert.equal(status, 0, stderr);
+    assert.doesNotMatch(stdout, /Oldest|\x1b|\nforged|\u202e/);
+    assert.match(stdout, /Second stint.*Fourth stint.*60,012 → 59,921.*AI adopted.*AI reverted/s);
+    assert.match(stdout, /Weather · \\u001b/);
+    assert.equal(stdout.match(/Early apex/g).length, 2);
+    assert.ok(stdout.length < 2100);
+});
+
 test('malformed lines, oversized messages and control sequences cannot forge output', t => {
     const { run, save } = fixture(t);
     const path = save('broken.jsonl', [

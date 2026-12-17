@@ -50,7 +50,6 @@ public static class Geometry
         float width = float.IsFinite(c.Width) ? MathF.Max(1f, c.Width) : 16f;
         float minRadius = width * .5f + .5f;
         float perimeter = 0f;
-        int bends = 0;
         for (int i = 0; i < spans; ++i)
         {
             ref Corner a = ref corners[i];
@@ -65,7 +64,6 @@ public static class Geometry
         {
             ref Corner k = ref corners[i];
             k.Angle = MathF.Atan2(Vector2.Dot(Right(k.In), k.Out), Vector2.Dot(k.In, k.Out));
-            if (MathF.Abs(k.Angle) >= BendThreshold) ++bends;
             float radius = float.IsFinite(k.Knot.Radius) ? MathF.Max(minRadius, k.Knot.Radius) : minRadius;
             k.HalfTan = MathF.Tan(.5f * MathF.Min(MathF.Abs(k.Angle), MathF.PI - .0001f));
             float incoming = Vector2.Distance(k.Knot.Position, corners[(i + count - 1) % count].Knot.Position);
@@ -149,14 +147,25 @@ public static class Geometry
             : new TrackConflict(ConflictKind.FoldedCorner, corners[folded].Index, corners[folded].Entry,
                 corners[folded].Index, corners[folded].Exit);
         var (selected, side, pit, pitConflict) = PlanPit(c, corners, runs, samples, width, step, roadConflict.HasValue);
+        float start=closed && distance>0 ? (selected.Distance+.6f*selected.Length)%distance : 0f;
+        var numbers=new int[radii.Length];
+        int bends=0, first=0;
+        while(first<count && corners[first].ApexDistance<start) first++;
+        for(int i=0;i<count;i++)
+        {
+            ref var corner=ref corners[(first+i)%count];
+            if(MathF.Abs(corner.Angle)>=BendThreshold)
+                numbers[corner.Index]=++bends;
+        }
         var result = new Layout
         {
             Road = samples,
             Radii = radii,
             Corners = bends,
+            TurnNumbers = numbers,
             PitSegment = runs.Length == 0 ? -1 : selected.Index,
             PitSide = side,
-            StartDistance = closed && distance > 0 ? (selected.Distance + .6f * selected.Length) % distance : 0f,
+            StartDistance = start,
             Pit = pit,
             PitReference = (selected.Start, selected.Tangent, selected.Distance),
             Conflict = roadConflict ?? pitConflict

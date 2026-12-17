@@ -43,6 +43,7 @@ public partial class Studio
     }
     void ReleaseLapReview()
     {
+        ClearLapRange();
         lapScreen=lapList=chooseB=false;
         lapOffset=0;
         localMap=null;
@@ -50,6 +51,7 @@ public partial class Studio
     }
     void CloseLapReview()
     {
+        ClearLapRange();
         lapScreen=false;
         keyboardFocus=false;
         plot=null;
@@ -59,11 +61,12 @@ public partial class Studio
     }
     void RefreshPair()
     {
-        plot=new(Browser.Left,Browser.Right,lapChannel,lapFull);
+        plot=new(Browser.Left,Browser.Right,lapChannel,lapFull,LapMap.Sectors,LapMap.Length);
         QueueRedraw();
     }
     void ShowLapList(bool show)
     {
+        if(SplitLaps) ClearLapRange();
         lapList=show;
         padArea=default;
         targets.Clear();
@@ -90,18 +93,19 @@ public partial class Studio
     {
         if(LapListOnly || listRect.HasPoint(padArea.GetCenter()) && padArea!=default)
             ScrollLaps(direction*lapPage);
-        else LapMap.Step(direction);
+        else StepLapTurn(direction);
         QueueRedraw();
     }
 
     bool LapInput(Key code,bool shift=false)
     {
+        if(code is Key.Shift or Key.Ctrl or Key.Meta or Key.Alt) return false;
         if(!usingPad) keyboardFocus=true;
         if(padArea==default && drawnPage==CurrentPage) padArea=FocusedTarget().Area;
         switch(code)
         {
-            case Key.Escape: CloseLapReview(); break;
-            case Key.Tab: CycleMenuFocus(shift); break;
+            case Key.Escape: BackFromLapRange(); break;
+            case Key.Z: ToggleLapRange(); break;
             case Key.Enter: case Key.KpEnter: ActivateMenuFocus(); break;
             case Key.X: Browser.Swap(); RefreshPair(); break;
             case Key.Y: ShowLapList(!lapList); break;
@@ -124,7 +128,8 @@ public partial class Studio
         switch(button)
         {
             case JoyButton.A: ActivateMenuFocus(); break;
-            case JoyButton.B: CloseLapReview(); break;
+            case JoyButton.B: BackFromLapRange(); break;
+            case JoyButton.RightStick: ToggleLapRange(); break;
             case JoyButton.X: Browser.Swap(); RefreshPair(); break;
             case JoyButton.Y: ShowLapList(!lapList); break;
             case JoyButton.LeftShoulder: case JoyButton.RightShoulder:
@@ -145,13 +150,35 @@ public partial class Studio
         Register(panel);
         Box(panel,Panel);
         float x=Math.Clamp(Size.X*.026f,20,60),r=Size.X-x,w=r-x;
-        var sampleA=AtMetres(plot.A,LapMap.Cursor);
-        var sampleB=AtMetres(plot.B,LapMap.Cursor);
+        float bottom=Size.Y-39;
+        float panelEnd=SplitLaps?bottom:Math.Min(620,535+(Size.Y-772)*.3f);
+        listRect=default;
         Button(new(x,10,135,34),SavedLaps?"Run history":"Pause",CloseLapReview,"back");
-        Label(SavedLaps?detail!.Info.Track:track.DisplayTitle,x+155,27,21,Text,bold,0,w-550);
-        Label(SavedLaps?detail!.Info.Car:CarNames[ClassId],r-215,27,14,Dim,bold,1,w-500);
+        bool chase=!SavedLaps && Browser.Left is { Driver:"You" or "Shared" } a && a.Stint==Browser.Stint;
+        float edge=r-207;
+        if(chase)
+        {
+            int lap=Browser.Left!.Lap.Number;
+            string action=RangeActive?"Chase section":$"Chase A  ·  L{lap}";
+            Button(new(edge-155,10,155,34),pushTest?.SourceLap!=null?"Stop chase":action,()=>ChaseLap(lap),
+                hint:RangeActive?"Test the selected turns from lap A":"Try the clean human turns from lap A on private AI laps");
+            edge-=165;
+        }
+        if(!LapListOnly)
+        {
+            Button(new(edge-123,10,123,34),RangeActive?"Full track":"Zoom line",ToggleLapRange,
+                hint:"Drag across the graph or zoom around the cursor");
+            edge-=133;
+        }
+        float badge=SavedLaps?0:TrackBadge(x+155,27);
+        Label(SavedLaps?detail!.Info.Track:track.DisplayTitle,x+155+badge,27,21,Text,bold,0,edge-x-285-badge);
+        Label(SavedLaps?detail!.Info.Car:CarNames[ClassId],edge-5,27,14,Dim,bold,1,112);
         Button(new(r-197,10,78,34),"Swap",Browser.B>=0?()=>{Browser.Swap(); RefreshPair();}:null);
         Button(new(r-110,10,110,34),"You vs AI",()=>{Browser.Reset();RefreshPair();},hint:"Reset to the fastest eligible pair");
+        // Inspect the graph before drawing the cards so weather and splits
+        // reflect the same cursor distance, even when the pointer stops.
+        var (sampleA,sampleB)=LapListOnly?(AtMetres(plot.A,LapMap.Cursor),AtMetres(plot.B,LapMap.Cursor)):
+            DrawLapPlot(x,r,255,panelEnd,plot);
         void Card(float l,bool b,ReviewLap? row)
         {
             var area=new Rect2(l,55,(w-12)/2,57);
@@ -162,9 +189,11 @@ public partial class Studio
             string title=row==null?"Select a lap":$"{row.Driver}    /    Stint {row.Stint}    /    Lap {row.Lap.Number}";
             Label(title,l+57,73,16,Text,bold,0,area.Size.X-165);
             Label(row?.Status??"—",area.End.X-14,73,13,tint,bold,1,100);
-            string sub=row==null?"Complete another lap":$"{row.Tyre}   ·   {row.Weather}";
+            var sample=b?sampleB:sampleA;
+            string sub=row==null?"Complete another lap":sample?.Compound??row.Tyre;
+            if(row!=null && row.WeatherAt(sample) is {Length:>0} weather) sub+="   ·   "+weather;
             if(row!=null && row.Trace.IsEmpty) sub+=!SavedLaps && runId==""?"   ·   Recording off":"   ·   No samples";
-            if((b?sampleB:sampleA) is {} at)
+            if(sample is {} at)
             {
                 if(at.TrackTempC.HasValue) sub+=$"   ·   Track {at.TrackTempC:F1} °C";
                 if(at.Rainfall.HasValue) sub+=$"   ·   Rain {at.Rainfall*100:F0}%";
@@ -177,36 +206,30 @@ public partial class Studio
         }
         Card(x,false,Browser.Left);
         Card(x+(w+12)/2,true,Browser.Right);
-        DrawLapTimes(x,r,sampleA,sampleB);
-        float bottom=Size.Y-39;
-        float panelEnd=SplitLaps?bottom:Math.Min(620,535+(Size.Y-772)*.3f);
-        listRect=default;
+        DrawLapTimes(x,r,sampleA,sampleB,plot);
         if(SplitLaps)
             Button(new(r-132,121,132,31),lapList?"Show trace":"All laps",()=>ShowLapList(!lapList));
-        if(!LapListOnly) DrawLapPlot(x,r,255,panelEnd,plot);
         if(!SplitLaps || lapList) DrawLapList(x,r,SplitLaps?255:panelEnd+4,bottom);
         Line(x,bottom+4,r,bottom+4,Divider);
         string view=SplitLaps?"Y   Trace / Laps     ":"";
-        string hints=usingPad?"B   Back     "+view+"X   Swap     LB / RB   Turn or page     Right stick   Scrub     A   Select":
-            "Esc   Back     "+view+"A / B   Pick lap     X   Swap     Q / E   Turn     ← →   Scrub     Tab   Focus     Enter   Select";
+        string zoom=LapListOnly?"":usingPad?"Press RS   Zoom     ":"Drag / Z   Zoom     ";
+        string hints=usingPad?"B   Back     "+view+zoom+"X   Swap     LB / RB   Turn or page     Right stick   Scrub     A   Select":
+            "Esc   Back     "+view+zoom+"A / B   Pick lap     X   Swap     Q / E   Turn     ← →   Scrub     Tab   Focus     Enter   Select";
         Label(hints,x,bottom+21,13,Dim,medium,0,w);
     }
-    void DrawLapTimes(float x,float r,TracePoint? sampleA,TracePoint? sampleB)
+    void DrawLapTimes(float x,float r,TracePoint? sampleA,TracePoint? sampleB,LapPlot data)
     {
         var a=Browser.Left;
         var b=Browser.Right;
         string why(ReviewLap? row)=>row?.Status switch {
             "Timed"=>"", "Current"=>"Lap in progress", "Shared"=>"Shared · No solo credit",
-            "Invalid"=>"Invalid · No record", "Weather"=>"Weather practice · Review only, records and lessons paused",
+            "Invalid"=>"Invalid · No record", "Weather"=>"Weather practice · Review only · No records or lessons",
             "Partial" or "Pit / reset" or "Pit"=>"Incomplete · Gaps excluded",
             null=>"Choose two laps for gaps", _=>row.Status+" · No record" };
         string note=why(a);
         if(note!=why(b) && why(b)!="") note+=(note!=""?"   /   ":"")+why(b);
-        if(a!=null && b!=null && (a.Weather!=b.Weather || a.Tyre!=b.Tyre || a.Stint!=b.Stint ||
-            sampleA is {} sa && sampleB is {} sb && (Math.Abs(sa.Wear-sb.Wear)>.01f ||
-            Math.Abs(sa.Fuel-sb.Fuel)>.01f || Math.Abs((sa.TrackTempC-sb.TrackTempC)??0)>.5f ||
-            Math.Abs((sa.LocalWater-sb.LocalWater)??0)>.01f)))
-            note="Different conditions, stint or car state"+(note==""?"":"   ·   "+note);
+        string differences=a!=null && b!=null?a.Differences(b,sampleA,sampleB):"";
+        if(differences!="") note+=(note==""?"":"   /   ")+differences;
         if(note=="") note="Timed laps   ·   Best sectors are shown separately in "+(SavedLaps?"Run history":"Pause");
         Label(note,x,136,13,Dim,medium,0,r-x-(SplitLaps?150:0));
         float w=(r-x-30)/4;
@@ -218,12 +241,15 @@ public partial class Studio
             float av=a?.Time(i)??0,bv=b?.Time(i)??0;
             long delta=ClockMs(bv)-ClockMs(av);
             bool both=av>0 && bv>0;
-            string gap=!both?"—":delta==0?"Even":$"{(delta>0?"A":"B")}  {Math.Abs(delta)/1000f:F3} s";
+            bool excluded=data.PartsA[i].Compromised || data.PartsB[i].Compromised;
+            string gap=!both?"—":excluded?"No comparison":delta==0?"Even":$"{(delta>0?"A":"B")}  {Math.Abs(delta)/1000f:F3} s";
             Label(i==0?"LAP":$"S{i}",l+13,176,14,Dim,bold);
-            Label(gap,l+w-13,176,14,!both || delta==0?Dim:LapColor(delta<0),bold,1);
+            Label(gap,l+w-13,176,14,!both || excluded || delta==0?Dim:LapColor(delta<0),bold,1);
             void Value(float value,float y,bool right)
             {
                 Label(right?"B":"A",l+13,y,14,LapColor(right),bold);
+                var part=(right?data.PartsB:data.PartsA)[i];
+                if(value>0) Label(part.Label,l+36,y,13,part.Compromised?Text:Dim,medium,0,w-138);
                 string label=i==0 && value>0?TimeLabel(value):SplitLabel(value);
                 Label(label,l+w-13,y,16,Text,bold,1);
             }

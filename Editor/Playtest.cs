@@ -9,6 +9,7 @@ namespace TrackLab;
 public partial class Studio
 {
     RunLog? playtest;
+    readonly FrameTimings frameTimings=new();
     EngineDiagnostics? diagnostics;
     ulong previousFrame, windowStart, longestFrame, lastStall, nextDriverCheck;
     int windowFrames, slowFrames, markerCount;

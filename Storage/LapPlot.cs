@@ -10,14 +10,87 @@ internal sealed class LapPlot
     internal readonly record struct Segment(float From,float To,float Start,float End,bool B);
     internal readonly List<Segment> Lines=new();
     internal readonly TracePoint[] A,B;
+    internal readonly ReviewLap.Part[] PartsA,PartsB;
     internal readonly LapChannel Channel;
     internal readonly bool Full,Estimated;
     internal readonly string Message="",Unit;
     internal readonly float Min,Max;
+    readonly float? finishA,finishB;
+    readonly float length;
+    TurnGate? inspected;
+    (string A,string B) issues;
 
     internal static bool Connected(in TracePoint a,in TracePoint b)=>!b.BreakBefore && a.AI==b.AI &&
         a.Lap==b.Lap && b.Tick-a.Tick==12 && b.Metres-a.Metres is >0 and <=20 &&
         float.Hypot(b.X-a.X,b.Y-a.Y)<=15;
+
+    internal readonly record struct Passage(float Time,float Distance,float Entry,float Exit,bool Verified);
+
+    // Measure between two common distance gates, once. Shorter paths and
+    // carry-over speed from the previous bend both affect this interval.
+    internal Passage? Measure(bool right,float from,float to)
+    {
+        var points=right?B:A;
+        if(!(to>from) || (right?finishB:finishA) is {} end && end>=from && end<=to) return null;
+        float covered=from,seconds=0,distance=0,entry=0,exit=0;
+        bool known=true;
+        for(int i=1;i<points.Length;i++)
+        {
+            ref readonly var a=ref points[i-1];
+            ref readonly var b=ref points[i];
+            if(b.LimitAt is {} limit && limit>=from && limit<=to) return null;
+            if(Math.Max(a.Metres,b.Metres)<=from || Math.Min(a.Metres,b.Metres)>=to) continue;
+            if(!Connected(a,b) || a.Metres>covered || a.Surface=="Pit" || b.Surface=="Pit" ||
+                a.WithinTrackLimits==false || b.WithinTrackLimits==false) return null;
+            known&=a.WithinTrackLimits.HasValue && b.WithinTrackLimits.HasValue;
+            float span=b.Metres-a.Metres;
+            float l=(covered-a.Metres)/span,h=Math.Min(1,(to-a.Metres)/span);
+            if(covered==from) entry=float.Lerp(a.Speed,b.Speed,l);
+            exit=float.Lerp(a.Speed,b.Speed,h);
+            distance+=float.Hypot(b.X-a.X,b.Y-a.Y)*(h-l);
+            seconds+=(b.Tick-a.Tick)*(h-l)/120;
+            covered=b.Metres;
+            if(covered>=to) return new(seconds,distance,entry*3.6f,exit*3.6f,known);
+        }
+        return null;
+    }
+
+    // Review only. Mirror the coach's clean approach and follow the same
+    // driver's exit. An unrelated mistake elsewhere on the lap is harmless.
+    internal (string A,string B) TurnIssues(TurnGate turn)
+    {
+        if(inspected==turn) return issues;
+        inspected=turn;
+        float start=turn.Apex-turn.Reach,end=turn.Apex+turn.Reach;
+        float approach=start-Math.Min(25,length*.05f),through=end+80;
+        string Where(float m)=>m<start?" on approach":m<=end?" in turn":" on exit";
+        bool Inside(float m)=>m>=approach && m<=through;
+        string Inspect(TracePoint[] points,float? finishLimit)
+        {
+            if(points.Length<2) return "Missing trace";
+            string gap="";
+            for(int i=0;i<points.Length;i++)
+            {
+                ref readonly var p=ref points[i];
+                if(p.LimitAt is {} limit && Inside(limit)) return "Track limits"+Where(limit);
+                if(Inside(p.Metres))
+                {
+                    if(p.WithinTrackLimits==false) return "Track limits"+Where(p.Metres);
+                    if(p.Surface=="Pit") return "Pit"+Where(p.Metres);
+                }
+                if(i==0 || gap!="") continue;
+                ref readonly var prev=ref points[i-1];
+                if(Math.Min(prev.Metres,p.Metres)>through || Math.Max(prev.Metres,p.Metres)<approach || Connected(prev,p)) continue;
+                gap=(prev.AI!=p.AI || p.BreakBefore?"Handover":"Trace gap")+Where(Math.Max(approach,prev.Metres));
+            }
+            if(finishLimit is {} last && Inside(last)) return "Track limits"+Where(last);
+            if(gap!="") return gap;
+            if(points[0].Metres>approach) return "Missing approach";
+            if(points[^1].Metres<end) return "Incomplete turn";
+            return "";
+        }
+        return issues=(Inspect(A,finishA),Inspect(B,finishB));
+    }
 
     // Legacy runs lack per-sample clocks. Estimate the short interval from
     // the timing stripe only when the first sample is actually near it.
@@ -43,8 +116,13 @@ internal sealed class LapPlot
         LapChannel.TimeGap=>p.LapSeconds??float.NaN,_=>p.Speed*3.6f };
     // A positive gap always favours A.
     internal float Gap(float a,float b)=>Channel==LapChannel.TimeGap?b-a:a-b;
-    internal LapPlot(ReviewLap? left,ReviewLap? right,LapChannel channel,bool full)
+    internal LapPlot(ReviewLap? left,ReviewLap? right,LapChannel channel,bool full,float[]? sectors=null,float length=0)
     {
+        this.length=length;
+        finishA=left?.Lap.FinishLimit;
+        finishB=right?.Lap.FinishLimit;
+        PartsA=left?.Inspect(sectors)??new ReviewLap.Part[4];
+        PartsB=right?.Inspect(sectors)??new ReviewLap.Part[4];
         A=Samples(left,out bool ae);
         B=Samples(right,out bool be);
         Estimated=ae || be;

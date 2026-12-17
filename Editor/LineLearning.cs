@@ -112,6 +112,9 @@ public partial class Studio
         lessonKey=lineKey+"-trace1-"+lessonCompound;
         coach=new(layout,track.Width,practice?.Knot??-1,car:carClass);
         coach.Changed+=SaveLesson;
+        coach.Reviewed+=Brief;
+        chaseLines.Clear();
+        coach.Demonstrated+=RememberChase;
         coach.Started+=k=>attemptLaps[k]=runLap;
         coach.Interrupted+=(k,reason)=>
         {
@@ -169,7 +172,7 @@ public partial class Studio
             }
         }
         if(lessonTrials!=null || !current.TrialRequested ||
-           (!requestedTest && (pendingLines!=null || trials!=null || current.HasStaged))) return;
+           (!requestedTest && (pendingLines!=null || trials!=null || current.HasStaged || current.CompletingSection))) return;
         if(practice!=null || changingWeather ||
            tvTest || recordRace || runId.Length==0 || !recordTelemetry) return;
         // Keep a human stint together so a partial trial cannot supersede
@@ -210,26 +213,30 @@ public partial class Studio
             latestLearned=knot;
             learnedAt=Godot.Time.GetTicksMsec();
         }
-        if(lesson.Pending || lesson.Active && !lesson.Simulated && attemptLaps.ContainsKey(knot))
+        // A new human pass may beat a previously simulated AI benchmark.
+        // The benchmark's origin does not decide which lap supplied this line.
+        if((lesson.Proposal?.Turns[^1].Pass ?? lesson.Human)?.SourceLap is int sourceLap)
         {
-            lastTest="";
-            sampleLaps[knot]=attemptLaps.GetValueOrDefault(knot,runLap);
+            sampleLaps[knot]=sourceLap;
+            if(lesson.Pending || lesson.Active) lastTest="";
         }
-        string note=$"Turn {knot+1} · {reason}";
+        else sampleLaps.Remove(knot);
+        string note=$"Turn {layout.TurnNumber(knot)} · {reason}";
         if(sampleLaps.TryGetValue(knot,out int lap))
         {
             lessonNotes[(knot,lap)]=lesson.Pending
-                ? lesson.Proposal is {} link?$"{link.Label} saved · Awaiting a private AI test"
+                ? lesson.Proposal is {} link?$"{link.Label(layout)} saved · Awaiting a private AI test"
                   : lesson.Reference==null?"Saved · Awaiting a clean AI push":"Saved · Awaiting an exit test"
                 : reason;
             note=$"L{lap} · {note}";
         }
-        if(lesson.Active)
-            LessonRadio(knot,lesson.Linked!=null?"linkgain":lesson.Simulated && lesson.VerifiedLapGain>.01f?"lineadopt":"linegain");
+        if(lesson.Active && lesson.Linked is {} linked) LinkedLessonRadio(knot,linked);
+        else if(lesson.Active)
+            LessonRadio(knot,lesson.Simulated && lesson.VerifiedLapGain>.01f?"lineadopt":"linegain");
         else if(lesson.Pending) LessonRadio(knot,"linesaved");
         else TeachingFeedback(knot,"AI KEPT ITS LINE",lesson.Regressions>=2?"Two slower attempts":
             lesson.Faster || lesson.ExitCandidate?"No test lap gain":"No clean advantage");
-        Brief(note);
+        if(lesson.Linked is not {} section || section.Last==knot) Brief(note);
         if ((lesson.Active && (practice!=null || hudHidden)) || lesson.Regressions>=2) Notify(note);
     }
 
@@ -272,6 +279,7 @@ public partial class Studio
         }
         coach.FlushLines(race,StepTime);
         if(coach.TrialRequested || lessonTrials!=null) CheckSavedLines(coach);
+        coach.SourceLap=runLap;
         if (practice==null || practice.Running) race.RecordLine(coach,StepTime);
     }
 }

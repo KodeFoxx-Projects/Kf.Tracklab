@@ -1,10 +1,12 @@
 using System;
+using Godot;
 
 namespace TrackLab;
 
 public partial class Studio
 {
     bool changingWeather, clearingSky;
+    bool firstForecastUpdate;
     float surfaceClock;
     float weatherQuiet;
     bool reportedWater,reportedLine,reportedDry,hadWater,announcedRain;
@@ -18,6 +20,7 @@ public partial class Studio
 
     void StartSurface()
     {
+        firstForecastUpdate=false;
         changingWeather=clearingSky=false;
         schedule=null;
         forecastOpen=false;
@@ -29,7 +32,11 @@ public partial class Studio
         weatherQuiet=6;
         surfaceClock=0;
         SetWeather(race.Wetness);
-        if(race.Wetness>0) world.UpdateTrackWater(race);
+        if(race.Wetness>0)
+        {
+            frameTimings.First(FrameEvent.Wet);
+            world.UpdateTrackWater(race);
+        }
     }
 
     // Let the driver keep the current position, tyres and water map. The
@@ -37,12 +44,15 @@ public partial class Studio
     // are observations only, even when rain returns to its original level.
     void BeginVariableWeather()
     {
+        firstForecastUpdate=true;
         if(!changingWeather)
         {
+            ulong rolloverAt=Time.GetTicksUsec();
             WriteRecords();
             CloseGhost();
             keepStint=true;
             EndTelemetry();
+            ulong ended=Time.GetTicksUsec();
             changingWeather=true;
             times=new LapRecords();
             times.Prepare();
@@ -51,6 +61,8 @@ public partial class Studio
             BeginTelemetry();
             runLap=race.Lap;
             if(runId.Length>0) comparison=new(layout.Length);
+            playtest?.Write("frame-time",FormattableString.Invariant(
+                $"forecast endStintMs={(ended-rolloverAt)*.001:F2} newStintMs={(Time.GetTicksUsec()-ended)*.001:F2} focused={focused}"));
         }
     }
 
@@ -167,10 +179,24 @@ public partial class Studio
     void RefreshSurface(float dt)
     {
         if(race.Wetness<=0 && !changingWeather) return;
+        bool firstRain=changingWeather && rainLevel==0 && race.Rainfall>0;
+        ulong rainAt=firstRain?Time.GetTicksUsec():0;
         if(changingWeather) SetRainIntensity(race.Rainfall);
+        if(firstRain)
+        {
+            frameTimings.First(FrameEvent.Wet);
+            frameTimings.Current.Surface+=Time.GetTicksUsec()-rainAt;
+        }
         surfaceClock+=dt;
         if(surfaceClock<.125f) return;
         surfaceClock%=.125f;
+        if(firstForecastUpdate)
+        {
+            frameTimings.Mark(FrameEvent.Surface);
+            firstForecastUpdate=false;
+        }
+        ulong updateAt=Time.GetTicksUsec();
         world.UpdateTrackWater(race,changingWeather);
+        frameTimings.Current.Surface+=Time.GetTicksUsec()-updateAt;
     }
 }

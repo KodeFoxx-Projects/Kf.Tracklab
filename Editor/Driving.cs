@@ -77,6 +77,8 @@ public partial class Studio
             Notify("Pit lane too steep. Flatten the pit straight or choose another car.");
             return;
         }
+        ulong sessionStart=Time.GetTicksUsec();
+        frameTimings.NewSession();
         if (guide==null) BuildLine();
         toastTime=0;
         lastRacingLap=0;
@@ -85,10 +87,14 @@ public partial class Studio
         race=practice?.Race??new HotLap(track,layout,guide!,carClass,program){AutoDrive=autopilot, ExternalRecovery=true,MechanicalTrouble=mechanicalTrouble};
         if(practice==null && !race.ConfigureTyres(SelectedCompound,wetness))
             throw new InvalidOperationException("Cannot fit selected tyres at session start");
+        ulong prepared=Time.GetTicksUsec();
         StartSurface();
+        ulong surfaceReady=Time.GetTicksUsec();
         ResetStrategy();
         ReadRecords();
+        ulong recordsReady=Time.GetTicksUsec();
         BeginTelemetry();
+        ulong telemetryReady=Time.GetTicksUsec();
         if(practice==null && runId.Length!=0 && recordTelemetry) comparison=new(layout.Length);
         view=View.Race;
         MixAmbience(0);
@@ -106,8 +112,11 @@ public partial class Studio
         ApplyPaint(model);
         multiplier=1; accumulator=0; stamping=false; mark=0;
         rubber.Multimesh.VisibleInstanceCount=0;
+        ulong carReady=Time.GetTicksUsec();
         WarmRadio();
+        ulong voicesReady=Time.GetTicksUsec();
         sound.Start(carClass);
+        ulong soundReady=Time.GetTicksUsec();
         facing=race.Forward;
         altitude=-.1f;
         PauseRace(false);
@@ -115,6 +124,8 @@ public partial class Studio
         FollowCar(0);
         LogStint();
         StartControl();
+        playtest?.Write("frame-time",FormattableString.Invariant(
+            $"session setupMs={(prepared-sessionStart)*.001:F2} surfaceMs={(surfaceReady-prepared)*.001:F2} recordsMs={(recordsReady-surfaceReady)*.001:F2} telemetryMs={(telemetryReady-recordsReady)*.001:F2} sceneMs={(carReady-telemetryReady)*.001:F2} voicesMs={(voicesReady-carReady)*.001:F2} audioMs={(soundReady-voicesReady)*.001:F2} controlMs={(Time.GetTicksUsec()-soundReady)*.001:F2}"));
         store.Log($"Started {carClass} / {program} / {(autopilot?"AI":"manual")} / {track.Name}");
     }
     void EndSession()
@@ -145,6 +156,7 @@ public partial class Studio
     }
     void PauseRace(bool value)
     {
+        ulong resumeAt=racePaused && !value?Time.GetTicksUsec():0;
         // A later focus loss or pad disconnect owns the pause even if
         // the player subsequently cancels the return-to-start prompt.
         resumeOnCancel=false;
@@ -168,6 +180,12 @@ public partial class Studio
         if(!value) controlsTime=Math.Max(controlsTime,3.5f);
         sound.Silence(value||muted);
         QueueRedraw();
+        if(resumeAt!=0)
+        {
+            frameTimings.Mark(FrameEvent.Resume);
+            playtest?.Write("frame-time",FormattableString.Invariant(
+                $"resume callbackMs={(Time.GetTicksUsec()-resumeAt)*.001:F2} focused={focused} variable={changingWeather}"));
+        }
     }
     void SwitchDriver()=>SwitchDriver("screen");
 
@@ -341,10 +359,14 @@ public partial class Studio
             // Timing consumes this tick on the finishing lap. A position just
             // past the stripe belongs to the new lap's map and first sector.
             if(outside && validBeforeStep && !crossed) RecordLimit();
+            ulong crossingStart=crossed?Time.GetTicksUsec():0;
             TickTelemetry();
+            if(crossed) frameTimings.Current.Trace+=Time.GetTicksUsec()-crossingStart;
             if(practice==null)
             {
+                if(crossed) crossingStart=Time.GetTicksUsec();
                 GhostStep();
+                if(crossed) frameTimings.Current.Ghost+=Time.GetTicksUsec()-crossingStart;
                 ComparisonStep();
                 ControlStep(oldPosition);
             }
@@ -357,7 +379,10 @@ public partial class Studio
             if(split) RecordSplit();
             if(crossed)
             {
+                frameTimings.Mark(FrameEvent.Crossing);
+                crossingStart=Time.GetTicksUsec();
                 FinishTraceLap();
+                frameTimings.Current.Trace+=Time.GetTicksUsec()-crossingStart;
                 if(outside) RecordLimit();
                 AdvanceStrategy();
             }
@@ -367,7 +392,12 @@ public partial class Studio
             if(practice is {Finished:true}) { FinishDrill(); break; }
         }
         RefreshSurface(dt);
-        if (practice==null && race.Lap!=previous) WriteRecords();
+        if (practice==null && race.Lap!=previous)
+        {
+            ulong recordsAt=Time.GetTicksUsec();
+            WriteRecords();
+            frameTimings.Current.Records+=Time.GetTicksUsec()-recordsAt;
+        }
         if (practice==null && !recordRace && !tvTest && displayedLine!=race.DrivingLine)
         {
             DrawRoute(race.DrivingLine);
@@ -381,7 +411,12 @@ public partial class Studio
         }
         UpdateVehicle(dt*multiplier);
         ControlFrame(dt);
-        if(practice==null) RenderGhost();
+        if(practice==null)
+        {
+            ulong ghostAt=ghostEnabled?Time.GetTicksUsec():0;
+            RenderGhost();
+            if(ghostEnabled) frameTimings.Current.Ghost+=Time.GetTicksUsec()-ghostAt;
+        }
         FollowCar(dt*multiplier);
         if (!stepped) peaks=race.Tyres;
         if (!muted)

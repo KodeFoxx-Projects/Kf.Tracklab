@@ -29,6 +29,8 @@ public partial class Studio
         nextTechniqueTick=120*16;
         techniqueNote="";
         discussed.Clear();
+        sectionEnds.Clear();
+        foreach(var group in CornerGroups.Find(layout)) sectionEnds[group[0]]=group[^1];
         vTurns.Clear();
         for(int i=0;i<apexDistance.Length;i++)
             if(CornerPractice.VLineCandidate(layout,i)) vTurns.Add(i);
@@ -66,7 +68,7 @@ public partial class Studio
         int k=NearestBend((layout.StartDistance+race.Progress)%layout.Length);
         if(k!=bend)
         {
-            if(bend>=0 && runTick-entryTick>=36 && entryLap==race.Lap && entryOrder==race.Order && layout.Radii[bend]>0)
+            if(bend>=0 && runTick-entryTick>=36 && entryLap==race.Lap && entryOrder==race.Order && layout.TurnNumber(bend)>0)
                 ReviewBend(new(race.Lap,bend,peakSlip,entryC,race.TyreTemp-entryC,race.Speed,entrySpeed,
                     runTick-entryTick,race.Order,race.TyreGripFactor,owners));
             entryTick=runTick; entryC=race.TyreTemp; entrySpeed=race.Speed; entryOrder=race.Order; entryLap=race.Lap;
@@ -77,7 +79,7 @@ public partial class Studio
 
     void ReviewBend(Attempt pass)
     {
-        int knot=pass.Knot, number=knot+1;
+        int knot=pass.Knot, number=layout.TurnNumber(knot);
         var last=previousBends[knot];
         previousBends[knot]=pass;
         if(challenge is Attempt baseline && baseline.Knot==knot && baseline.Lap<pass.Lap)

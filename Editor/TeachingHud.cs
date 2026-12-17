@@ -55,7 +55,7 @@ public partial class Studio
         int next=-1;
         for(int k=0;k<apexDistance.Length;k++)
         {
-            if(layout.Radii[k]<=0) continue;
+            if(layout.TurnNumber(k)==0) continue;
             float start=apexDistance[k]-LineCoach.Reach(layout,k);
             float distance=(start-road+2*layout.Length)%layout.Length;
             if(distance>=ahead || coach.Lesson(k)==null) continue;
@@ -68,7 +68,7 @@ public partial class Studio
     // Reserve room between the map and G meter for a simultaneous tyre
     // warning, even at the 960 × 600 minimum window size.
     static float TeachingHeight(float height) => Math.Clamp(height-546,54,70);
-    static string LearnedTitle(CornerLesson lesson) => lesson.Linked is {} link?$"{link.Label} ADOPTED":
+    string LearnedTitle(CornerLesson lesson) => lesson.Linked is {} link?$"{link.Label(layout)} ADOPTED":
         lesson.ExitVerified?"FASTER EXIT":
         lesson.Simulated && lesson.VerifiedLapGain>.01f?"AI LAP TEST PASSED":"LINE LEARNED";
     float TeachingHud()
@@ -106,7 +106,7 @@ public partial class Studio
                 break;
             case TeachingState.Trying:
                 title="AI TRYING YOUR LINE";
-                detail=lesson.Linked is {} replay?$"{replay.Label} · {replay.ReplayGain:F3} s":
+                detail=lesson.Linked is {} replay?$"{replay.Label(layout)} · {replay.ReplayGain:F3} s":
                     lesson.ExitVerified?"Lap gain  "+Number(lesson.VerifiedLapGain,"0.000")+" s":"Your gain  "+Number(lesson.Gain,"0.000")+" s";
                 tint=AiPaint;
                 break;
@@ -118,7 +118,7 @@ public partial class Studio
                 break;
         }
         Box(new(x+10,y+8,46,h-18),new Color(tint,.16f),4);
-        Label("T"+(cue.Knot+1),x+33,y+h*.5f-1,cue.Knot>=99?18:23,tint,display,.5f);
+        Label("T"+layout.TurnNumber(cue.Knot),x+33,y+h*.5f-1,layout.TurnNumber(cue.Knot)>=100?18:23,tint,display,.5f);
         Label(title,x+67,y+h*.29f,12,tint,bold);
         Label(detail,x+67,y+h*.66f,15,White,bold,0,162);
         if(cue.Progress>0) Box(new(x,y+h-3,237*cue.Progress,3),tint);

@@ -289,11 +289,11 @@ public partial class Studio
             else if(coach is {Demonstrating:>=0} active)
             {
                 Label("AI coach",left+13,y+91,13,Soft);
-                Label($"Recording T{active.Demonstrating+1}",left+204,y+91,13,HumanPaint,bold,1);
+                Label($"Recording T{layout.TurnNumber(active.Demonstrating)}",left+204,y+91,13,HumanPaint,bold,1);
             }
             else if(coach?.Lesson(latestLearned) is {Active:true} lesson)
             {
-                Label($"T{latestLearned+1} learned",left+13,y+91,13,GoColor,bold);
+                Label($"T{layout.TurnNumber(latestLearned)} learned",left+13,y+91,13,GoColor,bold);
                 Label(lesson.ExitVerified?"−"+Number(lesson.VerifiedLapGain,"0.000")+" s lap":
                     "−"+Number(lesson.Gain,"0.000")+" s vs AI",left+204,y+91,13,White,bold,1);
             }

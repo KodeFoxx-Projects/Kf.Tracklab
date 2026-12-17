@@ -27,6 +27,14 @@ public partial class TrackAudio
                 }
             }
         }
+        string lastSection="";
+        for(int i=0;i<30;i++)
+        {
+            if(i%3==0) seen.Clear();
+            var (key,caption)=ChooseDialogue("linkgain",linked:true);
+            check(key!=lastSection && seen.Add(key) && !caption.Contains("both"),"linked section take "+key);
+            lastSection=key;
+        }
         GD.Print($"Radio variation · ten full cycles per cue across {dialogue.Count} cues");
     }
 }
@@ -86,16 +94,41 @@ public partial class Studio
         ResetRadio();
         Radio("","startlap");
         Check(activeCue!="startlap","no start call while preparing");
-        LessonRadio(3,"linesaved");
-        LessonRadio(4,"linkgain");
-        Check(lessonCue=="linkgain" && lessonTurn==5,"one combined call for linked corners");
+        int first=Array.IndexOf(layout.TurnNumbers,layout.Corners),last=Array.IndexOf(layout.TurnNumbers,1);
+        var link=new LinkedResult(first,last,35,5,.31f,.18f);
+        LessonRadio(first,"linesaved");
+        LinkedLessonRadio(first,link);
+        LinkedLessonRadio(last,link with {ReplayGain=0});
+        Check(lessonCue=="linesaved" && lessonSection=="","no early or unverified section praise");
+        LinkedLessonRadio(last,link);
+        Check(lessonCue=="linkgain" && lessonTurn==0 && lessonSection==$"T{layout.Corners}–T1",
+            "one verified section with real turn numbers across the stripe");
         RadioFrame(9);
         Check(lessonExpiry==0,"stale praise expires");
         ResetRadio();
+        var group=CornerGroups.Find(layout).First();
+        int start=group[0];
+        int savedTick=nextTechniqueTick;
+        ApproachAdvice(apexDistance[start]-100,19);
+        Check(activeCue=="compromise" && activeSection==LinkedSection.TurnLabel(layout,start,group[^1]) &&
+            transmission.Contains($" {layout.TurnNumber(start)} · ") && radioQueue.Count==0 &&
+            techniqueNote.StartsWith(activeSection) && !techniqueNote.Contains("gained"),
+            "connected approach names the first turn and shows the range without claiming a gain");
+        Radio("","red",priority:3);
+        Check(activeCue=="red" && activeSection=="","urgent call clears the linked header");
+        ResetRadio();
+        discussed.Clear();
+        nextTechniqueTick=savedTick;
+        techniqueNote="";
         var quick=new CornerPass(2.8f,30,39,new float[21],Enumerable.Repeat(35f,21).ToArray());
         var slow=quick with { Seconds=3,Exit=35 };
         var measured=new CornerLesson(Reference:quick,ManualBest:slow);
         var lesson=new CornerLesson(Reference:slow,Human:quick,Active:true);
+        var linked=lesson with {Linked=link,Human=slow,Reference=quick};
+        var earned=AdviceFor(linked,false,false,false,false);
+        Check(earned.cue=="pastdrive" && earned.evidence.Contains("0.310") && earned.evidence.Contains("0.180") &&
+            AdviceFor(linked,true,false,false,false).cue=="sendline",
+            "verified approach cites the full human and AI gains despite a slower apex");
         Check(AdviceFor(measured,false,false,false,false).cue=="aiexit" &&
             AdviceFor(measured with {Simulated=true},false,false,false,false).cue=="" &&
             AdviceFor(lesson,true,false,false,false).cue=="sendexit" &&
@@ -119,7 +152,8 @@ public partial class Studio
             using var call=sound.RenderSpeech("turnname 9 vline",i);
             Check(call.GetLength() is >1 and <8,"number and technique audio");
             foreach(var cue in new[]{"raineasing","rainreturn","dryingline","standingwater","drysurface",
-                "rainsoon","stormsoon","boxwet","boxinter","boxdry","linesaved","linegain","linkgain","lineadopt"})
+                "rainsoon","stormsoon","boxwet","boxinter","boxdry","linesaved","linegain","linkgain","lineadopt",
+                "turnname 2 compromise","turnname 2 pastdrive","turnname 2 sendline"})
             {
                 using var weather=sound.RenderSpeech(cue,i);
                 Check(weather.GetLength()>.5,"engineer audio "+RadioNames[i]+" "+cue);

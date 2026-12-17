@@ -87,11 +87,16 @@ public partial class Studio
     void LoadGhost()
     {
         if (race.IsPractice || times.ByOwner == null) return;
+        ulong loadAt=Time.GetTicksUsec();
         ghostBest = times.Replay(layout.Length);
+        ulong replayReady=Time.GetTicksUsec();
         // Build and tint the complete car at session setup or explicit enable.
         // The first recorded crossing must only change its pose and visibility.
         ghostCar ??= CreateGhost();
         ghostCar.Hide();
+        frameTimings.Mark(FrameEvent.GhostLoaded);
+        playtest?.Write("frame-time",FormattableString.Invariant(
+            $"ghost replayMs={(replayReady-loadAt)*.001:F2} modelMs={(Time.GetTicksUsec()-replayReady)*.001:F2} saved={ghostBest!=null}"));
     }
 
     void CloseGhost()
@@ -152,9 +157,12 @@ public partial class Studio
             if (ghostCar != null) ghostCar.Visible = false;
             return;
         }
+        frameTimings.First(FrameEvent.GhostPlaying);
         var pose = ghostBest!.AtTime(race.LapTime);
         // Keep the live car readable at a near-perfect overlap.
-        ghostCar.Visible = V.DistanceSquared(pose.Position, race.Position) > 1.5f;
+        bool visible=V.DistanceSquared(pose.Position, race.Position) > 1.5f;
+        ghostCar.Visible = visible;
+        if(visible) frameTimings.First(FrameEvent.GhostVisible);
         PlaceCar(ghostCar, pose.Position, pose.Heading, .03f);
     }
 

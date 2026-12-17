@@ -59,7 +59,7 @@ public partial class Studio
             for(int i=0;i<Turns.Length;i++)
             {
                 var gate=Turns[(first+i*direction+Turns.Length)%Turns.Length];
-                if(!Reviewable(coach.Lesson(gate.Number-1))) continue;
+                if(!Reviewable(coach.Lesson(gate.Knot))) continue;
                 OpenLesson(gate);
                 return;
             }
@@ -344,7 +344,7 @@ public partial class Studio
         foreach(var turn in course.Turns)
         {
             if(course.At(turn.Apex) is not {} p) continue;
-            var saved=coach?.Lesson(turn.Number-1);
+            var saved=coach?.Lesson(turn.Knot);
             if(saved==null || !Reviewable(saved)) continue;
             Dot(p,4,saved.Active?GoColor:saved.Pending?CoastColor:Soft);
         }
@@ -393,7 +393,7 @@ public partial class Studio
         Box(graph,bg,7); Box(map,bg,7);
         if(course!=null) course.Summary="";
         if(!history && course is {ShowLesson:true} && course.TurnAt(course.Cursor) is {} selected &&
-            coach?.Lesson(selected.Number-1) is {} lesson && Reviewable(lesson))
+            coach?.Lesson(selected.Knot) is {} lesson && Reviewable(lesson))
         {
             LessonTrace(course,selected,lesson,graph,map,human,ai);
             return;

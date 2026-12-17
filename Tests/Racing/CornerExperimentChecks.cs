@@ -1,29 +1,48 @@
 using TrackLab;
 
-// Two synthetic layouts isolate line choice. TrackLab Formula is the proxy.
+// Synthetic layouts isolate line choice. TrackLab Formula is the proxy.
 // Neither the geometry nor these measurements represent a real Gen4 car.
 static class CornerExperimentChecks
 {
     const float Dt=1f/120;
     readonly record struct Pass(float Fuel,float Entry,float Minimum,float Apex,float ApexTime,
-        float Pickup,float Exit,float ExitGate,float Through,float Finish);
+        float Pickup,float Exit,float ExitGate,float Through,float Finish,float PeakSlip,float SteeringTravel);
+
+    enum Control { AI, Stock, Lift, LiftAndBrake, LiftAndCorrection, Unsafe }
 
     static void Check(bool ok,string detail)
     {
         if(!ok) throw new Exception("Formula experiment: "+detail);
     }
 
-    static Pass Attempt(CornerPractice drill,LineChoice line,float length)
+    static Pass Attempt(CornerPractice drill,LineChoice line,Layout layout,Control control=Control.AI)
     {
-        drill.Retry(line,false);
+        drill.Retry(line,control!=Control.AI);
         var car=drill.Race;
+        float length=layout.Length;
+        float crest=Array.Find(layout.Road,p=>p.Segment==1).Distance;
+        float rise=0,fall=0,peakSlip=0,steeringTravel=0;
         Check(car.AutoDrive && car.Compound==TyreCompound.Medium && car.Wetness==0 && car.Wear==0,"dry Medium setup");
         float fuel=car.Fuel,travel=0,exit=0,through=0,pickup=0;
         for(int tick=0;tick<120*30 && !drill.Finished;tick++)
         {
-            float start=car.Progress,speed=car.Speed,time=drill.Time;
-            drill.Step(Dt,0,0,0);
+            float start=car.Progress,speed=car.Speed,time=drill.Time,steering=car.Steering;
+            float position=MathF.IEEERemainder(start+layout.StartDistance-crest,length);
+            var input=Controls(car,control,position);
+            drill.Step(Dt,input.steer,input.throttle,input.brake);
+            if(control==Control.Unsafe && !drill.Valid)
+            {
+                Check(!car.WithinTrackLimits || car.ImpactCount>0,"unsafe trace stopped for an unrelated reason");
+                return default;
+            }
             float step=MathF.IEEERemainder(car.Progress-start,length);
+            if(drill.Running)
+            {
+                rise=Math.Max(rise,car.Grade);
+                fall=Math.Min(fall,car.Grade);
+                peakSlip=Math.Max(peakSlip,car.Slip);
+                steeringTravel+=Math.Abs(car.Steering-steering);
+            }
             // First half-throttle sample after the first apex, at 120 Hz.
             if(drill.ApexTime>0 && pickup==0 && car.Throttle>=.5f && car.Brake<.02f) pickup=drill.Time;
             if(exit==0 && drill.ExitSpeed>0)
@@ -36,23 +55,108 @@ static class CornerExperimentChecks
                 exit=travel+fraction*step;
             }
             if(exit>0 && through==0 && travel+step>=exit+80)
+            {
                 through=time+Dt*(exit+80-travel)/step;
+                if(control!=Control.AI)
+                    Check(position>Array.Find(layout.Road,p=>p.Segment==2).Distance-crest,
+                        "downstream timing gate must clear both bends");
+            }
             travel+=step;
         }
         Check(drill.Finished && drill.Valid && car.ImpactCount==0 && car.BestLap==0 &&
             through>drill.ApexTime && pickup>=drill.ApexTime && drill.Time>through,"clean complete local trial");
+        if(control!=Control.AI) Check(rise>.02f && fall<-.05f,"timed section did not cross the crest");
         return new(fuel,drill.EntrySpeed,drill.MinSpeed,drill.ApexSpeed,drill.ApexTime,pickup,
-            drill.ExitSpeed,exit,through,drill.Time);
+            drill.ExitSpeed,exit,through,drill.Time,peakSlip,steeringTravel);
     }
 
-    static float CleanLap(Circuit track,Layout layout,RaceLine guide,LineChoice line)
+    static (float steer,float throttle,float brake) Controls(HotLap car,Control control,float position)
+    {
+        if(car.AutoDrive) return default;
+        var (steer,throttle,brake)=car.ExperimentInputs(Dt);
+        if(control==Control.Unsafe && position>=-45) return (-1,1,0);
+        // All three alternatives use the same 18 m lift over the crest.
+        // Vary one input at a time, keyed to distance rather than time.
+        if(control!=Control.Stock && position is >=-8 and <10)
+        {
+            throttle=0;
+            if(control==Control.LiftAndBrake) brake=Math.Max(brake,.32f);
+            if(control==Control.LiftAndCorrection) steer+=position<1?.65f:-.65f;
+        }
+        return (steer,throttle,brake);
+    }
+
+    static void Crest()
+    {
+        var track=new Circuit
+        {
+            Name="Crest",Closed=true,PitEnabled=false,Width=16,
+            Points=[new(-620,0,85),new(0,0,150,Elevation:24),new(90,65,112,Elevation:18),
+                new(680,65,75,Elevation:-12),new(680,490,85),new(-620,490,70)]
+        };
+        var layout=Geometry.Build(track);
+        var guide=new RaceLine(track,layout);
+        var drill=new CornerPractice(track,layout,guide,CarClass.Formula,1);
+        Check(!layout.Intersects,"crest geometry");
+        // AutoDrive and manual steering use different response rates. Keep
+        // the stock AI separate from the scripted manual-input control.
+        (Pass Section,float Lap) Repeat(Control control,Pass? stock=null)
+        {
+            Pass Run()=>Attempt(drill,LineChoice.Reference,layout,control);
+            var p=Run();
+            Check(p==Run(),$"{control} crest repeatability");
+            var lap=CleanLap(track,layout,guide,LineChoice.Reference,control);
+            Check(lap==CleanLap(track,layout,guide,LineChoice.Reference,control),"repeatable clean lap");
+            if(stock is {} baseline) Matched(baseline,p);
+            string source=control==Control.AI?"AI":"script "+control;
+            string delta=stock is {} reference?$" vs stock {p.Through-reference.Through:+0.000;-0.000;0.000} s":"";
+            Console.WriteLine($"Crest {source} x2 | km/h entry {p.Entry*3.6f:F1} min {p.Minimum*3.6f:F1} " +
+                $"apex {p.Apex*3.6f:F1} exit {p.Exit*3.6f:F1} | s apex {p.ApexTime:F3} throttle {p.Pickup:F3} " +
+                $"exit+80 {p.Through:F3}{delta} braking {p.Finish:F3} lap {lap:F3} | " +
+                $"peak slip {p.PeakSlip:F3} steering travel {p.SteeringTravel:F3}");
+            return (p,lap);
+        }
+        var (ai,_)=Repeat(Control.AI);
+        var stockPath=drill.Path.ToArray();
+        var evidence=drill.ExportEvidence();
+        var (stock,stockLap)=Repeat(Control.Stock);
+        Matched(ai,stock);
+        var (lift,liftLap)=Repeat(Control.Lift,stock);
+        var (brake,brakeLap)=Repeat(Control.LiftAndBrake,stock);
+        var (correction,correctionLap)=Repeat(Control.LiftAndCorrection,stock);
+        Check(lift.Pickup>stock.Pickup && lift.Exit>brake.Exit && lift.Through+.02f<brake.Through &&
+            lift.Finish+.02f<brake.Finish && liftLap+.02f<brakeLap,"brake cost through the downhill exit");
+        Check(correction.PeakSlip>lift.PeakSlip+.03f && correction.SteeringTravel>lift.SteeringTravel*1.5f &&
+            Math.Abs(correction.Finish-lift.Finish)<.01f && Math.Abs(correctionLap-liftLap)<.01f,
+            "extra steering bought no repeatable time and raised slip");
+        Check(stock.Finish+.02f<lift.Finish && stockLap+.02f<liftLap,"retain stock when the lift loses");
+
+        // Force a real excursion on a different path. Check both the saved
+        // evidence and the actual trajectory after returning to Reference.
+        Attempt(drill,LineChoice.WideEntry,layout,Control.Unsafe);
+        Check(!drill.Valid && !stockPath.SequenceEqual(drill.Path) && drill.LearnedLine==LineChoice.Reference &&
+            drill.ExportEvidence().SequenceEqual(evidence),"scripted or unsafe samples replaced stock evidence");
+        Check(Attempt(drill,LineChoice.Reference,layout)==ai && stockPath.SequenceEqual(drill.Path),
+            "stock trajectory and timing after abandoning the unsafe path");
+        Console.WriteLine("Crest unsafe path rejected. Stock AI evidence, trajectory and timing preserved.");
+    }
+
+    static void Matched(Pass reference,Pass other) =>
+        Check(reference.Entry==other.Entry && reference.Fuel==other.Fuel &&
+            Math.Abs(reference.ExitGate-other.ExitGate)<.01f,"unmatched approach or exit gate");
+
+    static float CleanLap(Circuit track,Layout layout,RaceLine guide,LineChoice line,Control control=Control.AI)
     {
         var car=new HotLap(track,layout,guide,CarClass.Formula,RunPlan.Push);
+        float crest=Array.Find(layout.Road,p=>p.Segment==1).Distance;
         Check(car.UseLine(1,line),"fit clean-lap comparison");
         for(int tick=0;tick<120*180;tick++)
         {
             int previous=car.Lap;
-            car.Step(Dt,0,0,0);
+            if(car.FlyingLap && control!=Control.AI) car.AutoDrive=false;
+            float position=MathF.IEEERemainder(car.Progress+layout.StartDistance-crest,layout.Length);
+            var input=Controls(car,control,position);
+            car.Step(Dt,input.steer,input.throttle,input.brake);
             Check(car.LapValid && car.ImpactCount==0 && !car.PitRequested,"invalid lap in separate test");
             if(previous!=car.Lap && car.LastCrossingTimed) return car.LastLap;
         }
@@ -61,6 +165,7 @@ static class CornerExperimentChecks
 
     public static void Run()
     {
+        Crest();
         foreach(bool pair in new[]{false,true})
         {
             var track=new Circuit
@@ -77,8 +182,8 @@ static class CornerExperimentChecks
             var candidate=pair?LineChoice.Compromise:LineChoice.VLine;
             Pass Repeat(LineChoice choice)
             {
-                var p=Attempt(drill,choice,layout.Length);
-                Check(p==Attempt(drill,choice,layout.Length),"repeatability");
+                var p=Attempt(drill,choice,layout);
+                Check(p==Attempt(drill,choice,layout),"repeatability");
                 float lap=CleanLap(track,layout,guide,choice);
                 Console.WriteLine($"{track.Name} {choice} ×2 · km/h entry {3.6f*p.Entry:F1} min {3.6f*p.Minimum:F1} " +
                     $"apex {3.6f*p.Apex:F1} exit {3.6f*p.Exit:F1} · s apex {p.ApexTime:F3} throttle {p.Pickup:F3} " +
@@ -88,14 +193,23 @@ static class CornerExperimentChecks
             var reference=Repeat(LineChoice.Reference);
             var late=Repeat(LineChoice.LateApex);
             var improved=Repeat(candidate);
-            foreach(var p in new[]{late,improved})
-                Check(reference.Entry==p.Entry && reference.Fuel==p.Fuel &&
-                    Math.Abs(reference.ExitGate-p.ExitGate)<.01f,"unmatched approach or exit gate");
+            Matched(reference,late);
+            Matched(reference,improved);
             Check(improved.Apex<reference.Apex && improved.Exit>reference.Exit &&
                 improved.Through+.02f<reference.Through && improved.Finish+.02f<reference.Finish &&
                 drill.LearnedLine==candidate,"apex sacrifice recovered through the following straight");
             Check(pair?late.Finish>reference.Finish:improved.ApexTime>reference.ApexTime,
                 "linked compromise and slower first apex need distinct verdicts");
         }
+    }
+}
+
+namespace TrackLab
+{
+    public sealed partial class HotLap
+    {
+        // A reproducible steering target for scripted manual-input tests.
+        // Only the tests can read the driver's requested inputs directly.
+        internal (float steer,float throttle,float brake) ExperimentInputs(float dt)=>Drive(dt);
     }
 }

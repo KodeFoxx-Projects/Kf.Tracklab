@@ -2,6 +2,18 @@ using System.Diagnostics;
 using System.Numerics;
 using TrackLab;
 
+foreach(var flag in Enum.GetValues<CircuitFlag>())
+{
+    int pieces=0;
+    CircuitFlags.Paint(flag,null,null,null,(a,b,c,d,ink)=>
+    {
+        pieces++;
+        Check(new[]{a,b,c,d}.All(p=>p.X is >=0 and <=1 && p.Y is >=0 and <=1) &&
+            ink<=0xffffff && a!=b && b!=c && c!=d && d!=a,"invalid flag component "+flag);
+    });
+    Check(flag==CircuitFlag.None?pieces==0:pieces is >=2 and <=24,"flag geometry budget "+flag);
+}
+
 static void Check(bool success, string message)
 {
     if (!success) throw new InvalidOperationException(message);
@@ -44,6 +56,10 @@ Check(Geometry.Build(reverseBank).Road[0].Banking==18 && examples[6].Points[0].B
 foreach (var circuit in examples)
 {
     var layout = Geometry.Build(circuit);
+    Check(layout.Road.DistinctBy(p=>p.Segment)
+        .OrderBy(p=>(p.Distance-layout.StartDistance+layout.Length)%layout.Length)
+        .Select(p=>layout.TurnNumber(p.Segment)).Where(n=>n>0)
+        .SequenceEqual(Enumerable.Range(1,layout.Corners)),circuit.Name+" turn numbering from timing stripe");
     Console.WriteLine($"{circuit.Name}  {layout.Length:F1} m, {layout.Corners} bends, " +
         $"{layout.Road.Length} samples, {layout.Pit.LastOrDefault().Distance:F1} m pit, " +
         $"span {layout.PitSegment}, start {layout.StartDistance:F1} m");

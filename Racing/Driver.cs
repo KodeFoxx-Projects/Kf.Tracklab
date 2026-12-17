@@ -16,6 +16,8 @@ public sealed partial class HotLap
     private float _observedMetres, _peakRisk;
     private bool _managedSection;
     private V[]? _attackLine;
+    private V[]? _preparationLine;
+    private V[] PreparationLine=>_preparationLine??=LinkedLine.Plan(_layout,_line.Positions,_halfWidth);
     private float[]? _attackSpeeds;
     private float[]? _apexMiss;
     private byte[]? _apexSeed;
@@ -89,7 +91,7 @@ public sealed partial class HotLap
         }
         _managedSection |= _heatRelief > .75f || _lineRelief > .05f || CoachingActive || DebrisSeconds>0;
         _observedMetres += V.Dot(Position - previous, _road.Forward);
-        V[] line = Attacking && _attackLine != null ? _attackLine : _line.Positions;
+        V[] line = Attacking && _attackLine != null ? _attackLine : PreparationLine;
         var point = V.Lerp(line[_road.Index], line[_road.Index + 1], _road.Fraction);
         float error = V.Distance(point, Position);
         if (Surface is Surface.Grass or Surface.Gravel) error += _halfWidth;
@@ -188,8 +190,8 @@ public sealed partial class HotLap
         line[n] = line[0];
         _apexMiss[n] = _apexMiss[0];
         _apexSeed[n] = _apexSeed[0];
-        _attackLine = line;
-        _attackSpeeds = BrakingFor(_car).AttackSpeeds(_layout,line);
+        _attackLine = LinkedLine.Plan(_layout,line,_halfWidth);
+        _attackSpeeds = BrakingFor(_car).AttackSpeeds(_layout,_attackLine);
     }
 
     private V AimAt(float look)
@@ -197,7 +199,7 @@ public sealed partial class HotLap
         var road = _layout.Road;
         int i = SurfaceMap.Interval(road, look);
         float u = Math.Clamp((look - road[i].Distance) / Math.Max(.0001f, road[i+1].Distance-road[i].Distance), 0, 1);
-        var line = Attacking ? _attackLine! : _line.Positions;
+        var line = Attacking ? _attackLine! : PreparationLine;
         V target = V.Lerp(line[i], line[i+1], u);
         if (IsPractice || PitRequested || !LapValid || Math.Abs(_road.Offset) > _halfWidth || _apexMiss == null)
             return target;
@@ -240,8 +242,12 @@ public sealed partial class HotLap
         float adjust = _memory[cell].Adjustment;
         float next = _memory[(cell + 1) % _memory.Length].Adjustment;
         float fraction = d * _memory.Length / _layout.Length - cell;
-        pace += adjust + (next-adjust)*fraction;
-        if (Attacking && _paceHints!=null) pace+=float.Lerp(_paceHints[i],_paceHints[i+1],t);
+        float learned = adjust + (next-adjust)*fraction;
+        pace += learned;
+        float hint = Attacking && _paceHints!=null ? float.Lerp(_paceHints[i],_paceHints[i+1],t) : 0;
+        if (hint!=0) pace+=hint;
+        else if (Attacking && PushPace!=HardPush.PacePlan.Standard)
+            pace+=PushPaceAt((speeds[i+1]-speeds[i])/Math.Max(.0001f,span),learned);
         if(DebrisSeconds>0) pace*=.72f;
         float grip = TyreGrip;
         var road = _layout.Road;

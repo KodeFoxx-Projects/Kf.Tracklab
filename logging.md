@@ -24,6 +24,15 @@ The F9 desk lets you preview a redacted report around an F8 marker. Review the t
 - Use `telemetry`, `personal-best`, `preparation` and `briefing` to trace a stint. Match condition, class and layout before comparing laps.
 - Match `board`, `flag` and `radio` to check caution timing, sector and clearance. For a recovery, read the final racing lap before the garage reset.
 
+### Optional command-line review
+
+Run `node tools/review-run.mjs "<path-to-run.jsonl>"` for a local summary of the last three stints in a launch. Pass the JSONL file from the relevant profile. The plain text report beside a build can be opened directly.
+
+- **Hard Push** shows the matched private comparison, recent turns and fit decisions, then any logged live checks. In a row such as `Live AI 28.400 s · Private 28.311 s`, 28.400 s is the live lap. The private result is a simulation. Only lap events count towards the lap total.
+- **Corner lessons** distinguishes a saved line awaiting a test from an adoption or a decision to keep the current line. Check **Line rollbacks** for later reversals. The reviewer keeps separate short lists so repeated turn changes or weather calls cannot displace a rollback.
+- **Lowest sampled FPS** covers the full launch, including menus. Each stint also has its own summary when samples are available. Each reported percentile is the highest value from any single sample window. Older logs may only contain FPS and a maximum frame time.
+- **Frame timing** in the local report separates elapsed time in the game update (`processMs`) and HUD drawing (`uiMs`) from time outside those callbacks (`betweenMs`). That remainder can include input, engine work, presentation and waiting. It cannot establish GPU cost. Surface, trace, ghost and record queue measurements are already included in the update.
+
 ## Rules for changes
 
 1. Keep all diagnostics local. Never commit a profile, log, private path or a player's saved learning data. Share a small redacted excerpt only when authorised. Avoid personal details, free-form inputs, raw keys, microphone audio and video.
@@ -39,6 +48,8 @@ The F9 desk lets you preview a redacted report around an F8 marker. Review the t
 | startup, exit, error, warning | Build ID, platform, hardware, shutdown and problems |
 | design, session, camera, driver | Layout, car and livery, run plan, view, AI or manual handover |
 | sample, stall, marker | Ten-second frame samples, stalls of at least 150 ms, marked context |
+| frame-time | Startup, session entry, weather, resume, lap crossing and first ghost frames, with throttled slow follow-ups |
+| briefing | Weather and pit notes, corner lessons, private Hard Push comparisons, live checks and line reversals |
 | display, benchmark | Window mode, resolution, quality profile, 3D scale, enabled effects, benchmark FPS, 95th percentile frame time and number of frames at or above 50 ms |
 | tv-benchmark | Moving laps in TV view. Each interval reports FPS, p95 and p99 frame times, maximum, frames ≥50 ms, camera cuts, scale, trees and CPU time. GPU time is marked unavailable when the renderer supplies no measurement. |
 | pace | AI order, current lap, average confidence and learned pace, tyre warming and car state |

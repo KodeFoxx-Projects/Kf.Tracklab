@@ -78,7 +78,7 @@ public partial class Studio
         runId=Guid.NewGuid().ToString("N");
         if(!changingWeather) BeginCoaching();
         var metadata=new RunInfo(runId,lineKey,track.Name,CarNames[ClassId],changingWeather?"Changing weather · Practice":
-            practice!=null?$"Corner {practice.Knot+1}":PlanNames[(int)program]+" · "+TyreSetupLabel,
+            practice!=null?$"Corner {layout.TurnNumber(practice.Knot)}":PlanNames[(int)program]+" · "+TyreSetupLabel,
             DateTimeOffset.UtcNow.ToString("O"),BuildInfo.Id){Turns=Gates(layout),Length=layout.Length,Width=track.Width,
                 Sectors=guide?.Sectors.ToArray(),Centreline=CoursePoints(layout)};
         sessionMap=new(metadata);
@@ -164,7 +164,7 @@ public partial class Studio
                         pack.Evidence.Any(e=>e.Choice==pack.Winner && e.Runs>=2) && race.UseLine(pair.Key,pack.Winner))
                     {
                         learnedLines[pair.Key]=pack.Winner;
-                        Brief($"Turn {pair.Key+1} · recalled {LineNames[(int)pack.Winner]}");
+                        Brief($"Turn {layout.TurnNumber(pair.Key)} · recalled {LineNames[(int)pack.Winner]}");
                     }
                 }
                 catch(JsonException) { playtest?.Write("warning","Invalid corner history ignored"); }
@@ -317,6 +317,10 @@ public partial class Studio
             int first=loaded.Laps.Where(l=>l.Valid && groups.ContainsKey(l.Number)).OrderBy(l=>l.Seconds)
                 .Select(l=>l.Number).FirstOrDefault(loaded.Samples.LastOrDefault().Lap);
             var course=ReviewCourse(loaded.Info,currentTrack);
+            if(loaded.Info.Turns is {Length:>0} old && old.Any(t=>t.Knot<0) &&
+               course.Turns is {Length:>0} gates && gates.All(t=>t.Knot>=0))
+                loaded=loaded with {Info=course,
+                    Briefings=Array.ConvertAll(loaded.Briefings,n=>ReviewTurnLabels(n,gates))};
             bool water=HistoryChart.HasWater(loaded.Samples);
             int channel=mode==4 && !water?0:mode;
             return (groups,first,water,channel,chart:new HistoryChart(loaded,groups,first,channel),lines:HistoryPass.Read(loaded),

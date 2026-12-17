@@ -126,6 +126,71 @@ function observeTV(tv, event) {
     } else tv.streak = 0;
 }
 
+// Current windows add percentile fields between FPS and the maximum. Older
+// builds have no percentiles. Ignore anything after the driving context starts.
+function observeSample(stats, message) {
+    const fields = new Map(message.split(' · ', 1)[0].split(/\s+/).map(item => item.split('='))
+        .filter(pair => pair.length === 2));
+    const fps = reading(fields.get('fps'), Number.MAX_SAFE_INTEGER);
+    const max = reading(fields.get('maxFrameMs'));
+    if (!fps || !Number.isSafeInteger(max)) return;
+    stats.low = Math.min(stats.low ?? Infinity, fps);
+    stats.longest = Math.max(stats.longest ?? 0, max);
+    for (const key of ['p95Ms', 'p99Ms']) {
+        const value = reading(fields.get(key), max);
+        if (value !== undefined) stats[key] = Math.max(stats[key] ?? 0, value);
+    }
+}
+
+function sampleSummary(stats) {
+    const parts = ['Lowest sampled FPS  ' + stats.low, 'longest sampled frame  ' + stats.longest + ' ms'];
+    if (stats.p95Ms !== undefined) parts.push('worst window p95 ' + stats.p95Ms + ' ms');
+    if (stats.p99Ms !== undefined) parts.push('worst window p99 ' + stats.p99Ms + ' ms');
+    return parts.join('  ·  ');
+}
+
+function newStint(start) {
+    return { start, laps: [], events: [], samples: {}, notes: [], trials: [], turns: [], live: [],
+        decisions: [], saved: [], gains: [], kept: [], summaries: [], rollbacks: [], reverted: [] };
+}
+
+// Keep independent limits. One private search can list dozens of turn changes,
+// and routine engineering notes must never evict a rollback or a live check.
+function briefing(s, e) {
+    const text = e.message;
+    if (text.startsWith('Hard Push · ')) {
+        const detail = text.slice('Hard Push · '.length);
+        if (detail.startsWith('Live AI ')) keep(s.live, e, 2);
+        else if (/^(Matched private laps|Private AI )/.test(detail)) keep(s.trials, e, 3);
+        else if (/^T\d+ · /.test(detail)) keep(s.turns, e, 2);
+        else if (/Previous line restored|Reverting/.test(detail)) keep(s.rollbacks, e, 2);
+        else keep(s.decisions, e, 2);
+    } else if (text.includes('AI reverted')) keep(s.reverted, e, 2);
+    else if (/^(Private AI · |AI recalled |AI tested )/.test(text)) keep(s.summaries, e, 2);
+    else if (/^(L\d+ · )?Turn \d+ · /.test(text)) {
+        if (/AI kept its line|Simulated AI was/.test(text)) keep(s.kept, e, 2);
+        else if (/AI adopted|AI will try it|test lap .* faster/.test(text)) keep(s.gains, e, 2);
+        else if (/saved|awaiting/i.test(text)) keep(s.saved, e, 2);
+        else keep(s.notes, e, 3);
+    } else keep(s.notes, e, 3);
+}
+
+const byTime = (a, b) => a.ms - b.ms;
+function stintRows(s) {
+    const lines = [s.start, ...s.laps, ...s.events].filter(Boolean).sort(byTime).map(row);
+    if (!s.start) lines.unshift('  No matching session header');
+    if (s.samples.low !== undefined) lines.push('  ' + sampleSummary(s.samples));
+    const section = (title, events) => {
+        if (events.length) lines.push('  ' + title, ...events.sort(byTime).map(row));
+    };
+    section('Hard Push · private trials, live checks and decisions',
+        [...s.trials, ...s.turns, ...s.live, ...s.decisions]);
+    section('Corner lessons and private test results', [...s.saved, ...s.gains, ...s.kept, ...s.summaries]);
+    section('Line rollbacks', [...s.rollbacks, ...s.reverted]);
+    section('Other engineering notes', s.notes);
+    return lines;
+}
+
 async function report(file) {
     const counts = Object.create(null);
     const stints = [], markers = [], recent = [];
@@ -137,7 +202,8 @@ async function report(file) {
     let hottest;
     const issues = new Map([['error', []], ['warning', []], ['stall', []]]);
     let first, startup, last, design, sample, action, skipped = 0, brokenTail = false;
-    let slowest = Infinity, longest = 0;
+    const samples = {};
+    let stint;
     for await (const line of lines(file)) {
         const raw = line.trim();
         if (!raw) continue;
@@ -156,10 +222,18 @@ async function report(file) {
         if (kind === 'tv-benchmark') observeTV(tv, e);
         if (kind === 'pace' || kind === 'coaching') keep(pace, e, 4);
         if (kind === 'stunt') keep(impacts, e, 4);
-        if (kind === 'session') keep(stints, { start: e, laps: [], events: [] }, 3);
-        if (['lap', 'pit', 'end'].includes(kind)) {
-            if (!stints.length) stints.push({ laps: [], events: [] });
-            keep(kind === 'lap' ? stints.at(-1).laps : stints.at(-1).events, e, 3);
+        if (kind === 'session') {
+            stint = newStint(e);
+            keep(stints, stint, 3);
+        }
+        if (['lap', 'pit', 'end', 'briefing'].includes(kind)) {
+            if (!stint) {
+                stint = newStint();
+                keep(stints, stint, 3);
+            }
+            if (kind === 'briefing') briefing(stint, e);
+            else keep(kind === 'lap' ? stint.laps : stint.events, e, 3);
+            if (kind === 'end') stint = undefined;
         }
         if (kind === 'marker') keep(markers, e, 5);
         if (kind === 'sector') keep(sectors, e, 3);
@@ -191,11 +265,8 @@ async function report(file) {
             for (const items of issues.values()) for (const item of items) item.after ??= e;
             if (kind === 'sample') {
                 sample = e;
-                const match = e.message.match(/^fps=(\d+(?:\.\d+)?) maxFrameMs=(\d+) /);
-                if (match) {
-                    slowest = Math.min(slowest, Number(match[1]));
-                    longest = Math.max(longest, Number(match[2]));
-                }
+                observeSample(samples, e.message);
+                if (stint) observeSample(stint.samples, e.message);
             } else if (!['startup', 'exit'].includes(kind)) action = e;
             keep(recent, e, 3);
         }
@@ -210,8 +281,7 @@ async function report(file) {
         [count('session', 'stint'), count('lap', 'lap event'), count('pit', 'pit event'), count('marker')].join('  ·  '),
         [count('error'), count('warning'), count('stall')].join('  ·  ')
     ];
-    if (Number.isFinite(slowest))
-        output.push('Lowest sampled FPS  ' + slowest + '  ·  longest sampled frame  ' + longest + ' ms');
+    if (samples.low !== undefined) output.push(sampleSummary(samples));
     if (skipped) output.push('Skipped ' + skipped + ' malformed or incomplete line(s).');
     if (peakG !== undefined)
         output.push('Peak driving load  ' + peakG.toFixed(2) + ' g  ·  ' +
@@ -229,10 +299,8 @@ async function report(file) {
     if (recovery.length) output.push('Incident replay and recovery', ...recovery.map(row));
     if (audio.length) output.push('Last mix adjustment', ...audio.map(row));
     if (control.length) output.push('Race control and pit radio', ...control.map(row));
-    const byTime = (a, b) => a.ms - b.ms;
     if (design) output.push('Latest design', row(design));
-    if (stints.length) output.push('Recent stints', ...stints.flatMap(s =>
-        [s.start, ...s.laps, ...s.events].filter(Boolean).sort(byTime).map(row)));
+    if (stints.length) output.push('Recent stints', ...stints.flatMap(stintRows));
     if (sectors.length) output.push('Recent sector crossings  ·  ' + count('sector', 'split'), ...sectors.map(row));
     if (hottest) output.push('Highest logged tyre temperature  ' + hottest.temperature + ' °C  ·  ' +
         time(hottest.ms) + '  ·  ' + hottest.kind);

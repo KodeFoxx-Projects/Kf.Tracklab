@@ -28,6 +28,11 @@ static class TelemetryChecks
                 details.Laps.Single().Seconds!=63 || details.Briefings.Single()!="Take a wider entry." ||
                 db.Lines(run.Layout).Result[7]!="wide" || db.Lines("edited").Result.Count!=0)
                 throw new Exception("History does not match the saved run");
+            var practice=run with {Id="practice",Plan="Changing weather · Practice"};
+            db.Start(practice);
+            db.Lap(practice.Id,new(2,"Manual",63,true,20,21,22));
+            if(db.Load(practice).Result.Laps.Single() is not {Status:"Weather",Valid:false,Seconds:0,S1:20,S2:21,S3:22})
+                throw new Exception("Weather practice can preserve splits but never an official time");
             for(int i=0;i<62;i++) db.Start(run with{Id=i.ToString()});
             if(db.Runs().Result.Length!=60 || db.Load(run).Result.Samples.Length!=0 || warnings.Count>0)
                 throw new Exception("Run retention failed");

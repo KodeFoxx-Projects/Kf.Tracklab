@@ -58,6 +58,22 @@ public partial class CircuitWorld
         if (c.Closed && layout.Length > 100) DrawLights(c,layout);
     }
 
+    private void DrawCircuitBadge(Circuit c,V mount,V forward)
+    {
+        var across=Right(forward);
+        float depth=.11f;
+        Vector3 Point(V uv)=>_batch.Aligned(mount+across*((uv.X-.5f)*3.6f)-forward*depth,10.19f-uv.Y*2.4f);
+        CircuitFlags.Paint(c.Flag,c.KerbStripe,c.KerbBand,c.KerbAccent,(a,b,d,e,ink)=>
+        {
+            _batch.Quad(Point(a),Point(b),Point(d),Point(e),ink);
+            // Separate overlays from their background without displacing
+            // adjacent tiles of a chequer or tricolour.
+            if(c.Flag is CircuitFlag.Diamond or CircuitFlag.Cross or CircuitFlag.Switzerland ||
+                depth==.11f && c.Flag is CircuitFlag.Slashes or CircuitFlag.Chevron or CircuitFlag.Japan
+                    or CircuitFlag.Denmark or CircuitFlag.Sweden or CircuitFlag.Finland) depth+=.015f;
+        });
+    }
+
     private void DrawLights(Circuit c, Layout layout)
     {
         var frame = TrackEquipment.Gantry(layout);
@@ -79,6 +95,15 @@ public partial class CircuitWorld
             }
             Box(support-r*side*2.7f-f*.67f,f,.14f,3.8f,6.25f,6.62f,Teal);
             Box(support-r*side*5.2f-f*.67f,f,.14f,.5f,6.25f,6.62f,Edge);
+            if(c.Flag!=CircuitFlag.None)
+            {
+                // Keep both faces above the live marshal and start lights.
+                var mount=support-r*side*1.35f;
+                Box(mount,f,.18f,.18f,7.3f,7.76f,0x35414b);
+                Box(mount,f,.18f,3.82f,7.68f,10.3f,0x202932);
+                DrawCircuitBadge(c,mount,f);
+                DrawCircuitBadge(c,mount,-f);
+            }
         }
         for (int i = -2; i <= 2; ++i)
         {

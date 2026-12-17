@@ -41,7 +41,8 @@ public partial class Studio
         Button(new(x+88,y+464,64,36),"Log",()=>Desk(0));
         Button(new(x+158,y+464,62,36),"Mix",ToggleMix);
         float l=left+290,r=right-26;
-        Label(track.DisplayTitle,l,y+38,23,Text,bold,0,r-l-188);
+        float badge=TrackBadge(l,y+38);
+        Label(track.DisplayTitle,l+badge,y+38,23,Text,bold,0,r-l-188-badge);
         Label($"{CarNames[ClassId]}   /   LAP {race.Lap:00}",r,y+39,13,Dim,bold,1);
         if(pauseHelp || practice!=null)
         {
@@ -49,9 +50,20 @@ public partial class Studio
             return;
         }
         Label("SESSION BESTS",l,y+73,12,High,bold);
-        string shared=fastestDriver==3?"Shared best   "+TimeLabel(race.BestLap):GhostStatusText;
-        Label(shared,l+125,y+73,13,Dim,bold,0,r-l-290);
-        Button(new(r-152,y+55,152,34),AllLapsTitle,OpenLapReview,
+        var ghost=GhostStatus();
+        bool canToggle=!changingWeather || ghostEnabled;
+        string label=ghost.Phase==GhostPhase.Off ? "Off" : ghost.Phase.ToString();
+        if(changingWeather && !ghostEnabled) label="Unavailable";
+        Button(new(l+120,y+55,134,34),"Ghost · "+label+(usingPad || label.Length>5?"":"   G"),
+            canToggle?ToggleGhost:null,hint:GhostStatusText+"   ·   "+GhostHelp(ghost));
+        float actions=r-l-262;
+        float hard=Math.Min(129,(actions-16)*.31f),laps=Math.Min(130,(actions-16)*.30f);
+        bool chasing=pushTest?.SourceLap!=null;
+        Button(new(l+262,y+55,hard,34),HardPushActive && !chasing?"Stop push":"Hard Push",
+            !chasing?PauseHardPush:null,hint:HardPushStatus);
+        Button(new(l+270+hard,y+55,actions-hard-laps-16,34),chasing?"Stop chase":"Chase my line",
+            !HardPushActive || chasing?PauseChase:null,hint:ChaseHint());
+        Button(new(r-laps,y+55,laps,34),AllLapsTitle,OpenLapReview,
             hint:"Compare any pair of laps, including untimed laps and earlier stints");
         DrawComparisonTimes(sessionTimes,l,y+93,r,false);
         Line(l,y+462,r,y+462,Divider);
@@ -60,18 +72,19 @@ public partial class Studio
         string summary=sessionMap?.Summary??"";
         var turn=sessionMap is {Cursor:>=0} map?map.TurnAt(map.Cursor):null;
         bool lessons=coach!=null && sessionMap!=null &&
-            Array.Exists(sessionMap.Turns,t=>Reviewable(coach.Lesson(t.Number-1)));
+            Array.Exists(sessionMap.Turns,t=>Reviewable(coach.Lesson(t.Knot)));
         if(summary=="") summary=PendingLessonStatus;
+        if(pushReport.Length>0 && sessionMap?.ShowLesson!=true && turn==null) summary=pushReport;
         Label(summary==""?"AI LEARNING":summary,l,y+483,13,summary==""?High:Text,bold,0,r-l-(lessons?282:216));
-        if(lessons && !sessionMap!.ShowLesson && turn is {} selected && Reviewable(coach!.Lesson(selected.Number-1)))
+        if(lessons && !sessionMap!.ShowLesson && turn is {} selected && Reviewable(coach!.Lesson(selected.Knot)))
             Button(new(r-270,y+467,270,32),$"Compare saved lines   /   T{selected.Number}",()=>sessionMap.OpenLesson(selected));
         else if(lessons) Button(new(r-270,y+467,270,32),status+"   /   Next lesson ›",()=>sessionMap!.NextLesson(coach!),
             hint:"Review accepted lines, pending tests and corners where the AI kept its line");
         else Label(status,r,y+483,13,Dim,bold,1);
         string tip=changingWeather?"Grip is changing. These traces are for practice. AI lessons and personal records are paused.":
             sessionMap?.ShowIncident==true?"Red marks the track limit. The timing table still shows your session bests.":
-            turn is {} t?LessonDetail(t.Number,coach?.Lesson(t.Number-1)):
-            coach?.Lesson(latestLearned) is {Active:true} lesson?LessonDetail(latestLearned+1,lesson):
+            turn is {} t?LessonDetail(t.Number,coach?.Lesson(t.Knot)):
+            coach?.Lesson(latestLearned) is {Active:true} lesson?LessonDetail(layout.TurnNumber(latestLearned),lesson):
             techniqueNote.Length>0?techniqueNote:
               lessonTrials!=null?"Testing your saved corners on a private AI lap…":
               runId.Length==0?"Enable recording in Run history before starting your next session.":
@@ -83,11 +96,11 @@ public partial class Studio
 
     // The plotted laps and the coach's saved 120 Hz evidence can come from
     // different passes. Keep the two verdicts distinct.
-    static string LessonDetail(int turn,CornerLesson? lesson)
+    string LessonDetail(int turn,CornerLesson? lesson)
     {
         string prefix=$"T{turn}   ·   ";
-        if(lesson is {Active:true,Linked:not null}) return prefix+lesson.TrialVerdict();
-        if(lesson?.Proposal is {} link) return prefix+link.Label+" saved · Waiting for a private AI push";
+        if(lesson is {Active:true,Linked:not null}) return prefix+lesson.TrialVerdict(layout);
+        if(lesson?.Proposal is {} link) return prefix+link.Label(layout)+" saved · Waiting for a private AI push";
         if(lesson is {Active:true})
         {
             if(lesson.ExitVerified) return prefix+$"AI using your exit   ·   Test lap {lesson.VerifiedLapGain:F3} s faster";
@@ -98,7 +111,7 @@ public partial class Studio
         if(lesson is {Pending:true}) return prefix+(lesson.Reference==null?"Your line is saved   ·   Waiting for an AI reference":
             lesson.ExitChecked?"Faster exit saved   ·   Waiting for an AI lap test":"Saved line   ·   Waiting for an AI exit check");
         if(lesson is {Regressions:>=2}) return prefix+"AI reverted after two slower or invalid attempts.";
-        if(lesson is {Simulated:true,Human:not null}) return prefix+lesson.TrialVerdict();
+        if(lesson is {Simulated:true,Human:not null}) return prefix+lesson.TrialVerdict(layout);
         if(lesson?.ManualBest!=null || lesson?.Human!=null) return prefix+"Clean pass recorded   ·   AI kept its line.";
         return prefix+"Take control before entry and stay on track through the exit to teach this turn.";
     }
@@ -148,7 +161,13 @@ public partial class Studio
         float top=y+24+4*row;
         string guide=hasClean?"Clean sectors can count on shared laps.  ":"";
         guide+=hasObserved?"Untimed laps are excluded from records.":"";
-        if(!history) guide=TimingStatusText+"   ·   "+TimingReasonText;
+        if(!history)
+        {
+            guide=TimingStatusText+"   ·   "+TimingReasonText;
+            if(fastestDriver==3) guide="Shared best "+TimeLabel(race.BestLap)+"   ·   "+guide;
+            if(ghostEnabled && !changingWeather) guide=TimingStatusText+"   ·   "+GhostStatusText;
+            if(HardPushActive) guide=TimingStatusText+"   ·   "+HardPushStatus;
+        }
         if(guide=="") guide="Solo laps only. Each sector can come from a different lap.";
         Label(guide,x+4,top+14,12,Dim,medium,0,w-8);
         LinkedTelemetry(data,history?historyMap:sessionMap,x,top+32,right,history,human,ai);

@@ -55,6 +55,7 @@ public partial class Studio
             if(racePaused) sessionMap?.FollowMouse();
             if (view==View.Race && pointer.DistanceSquaredTo(m.Position)>.1f) controlsTime=3.6f;
             pointer = m.Position;
+            if(lapScreen && rangeDragging && !confirmExit) MoveLapRange();
             still = 0;
             if (drag != Drag.None) UpdateDrag(m.ShiftPressed);
             lastPointer = pointer;
@@ -72,6 +73,7 @@ public partial class Studio
         pointer = lastPointer = click.Position;
         still = 0;
         QueueRedraw();
+        if(lapScreen && !confirmExit && !mixOpen && !deskOpen && HandleLapRange(click)) return;
         if (!click.Pressed)
         {
             if (click.ButtonIndex is MouseButton.Left or MouseButton.Right or MouseButton.Middle) FinishDrag();

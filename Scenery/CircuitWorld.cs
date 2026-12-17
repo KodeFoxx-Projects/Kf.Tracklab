@@ -71,6 +71,9 @@ public partial class CircuitWorld : Node3D
             uniform bool forest;
             uniform vec3 kerb_stripe = vec3(.94,.19,.16);
             uniform vec3 kerb_band = vec3(.99,.97,.92);
+            uniform vec3 kerb_accent = vec3(1.,.847,.2);
+            uniform int kerb_pattern = 0;
+            uniform bool kerb_emblem = false;
             uniform bool detailed_light;
             uniform float wetness;
             uniform float overcast;
@@ -130,11 +133,38 @@ public partial class CircuitWorld : Node3D
                     rgb -= 0.020 * (1.-smoothstep(.018,.11,abs(side-.21)));
                     rgb += 0.009 * noise(xz * 0.13);
                 } else if (UV.x > 2.5) {
-                    // Ridged kerbs, alternating every four metres even on tightly sampled turns.
+                    // Paint in metres along the ribbon. Blend fine detail into
+                    // its average colour in the distance to avoid flashing.
                     float width = max(fwidth(UV.y),0.02);
                     float rib = sin(UV.y*16.) * (1.-smoothstep(.02,.24,width));
-                    float light = smoothstep(-width*.45,width*.45,sin(UV.y*.785398));
-                    rgb = mix(kerb_stripe, kerb_band, light) + rib*.042;
+                    float m = mod(UV.y,12.);
+                    float aa = min(.4,width*.5);
+                    float emblem = mod(UV.y,8.)-2.;
+                    if (kerb_pattern == 1) {
+                        vec3 block = m<4. ? kerb_stripe : (m<8. ? kerb_band : kerb_accent);
+                        vec3 next = m<4. ? kerb_band : (m<8. ? kerb_accent : kerb_stripe);
+                        rgb = mix(block,next,smoothstep(4.-aa*2.,4.,mod(m,4.)));
+                        rgb = mix(rgb,(kerb_stripe+kerb_band+kerb_accent)/3.,smoothstep(1.,5.,width));
+                        emblem = m-10.;
+                    } else if (kerb_pattern == 2) {
+                        float tick = abs(mod(m+.325,1.5)-.75);
+                        float bars = (1.-smoothstep(.425-aa,.425+aa,tick))*step(m,6.);
+                        float panel = 1.-smoothstep(1.5-aa,1.5+aa,abs(m-8.5));
+                        rgb = mix(mix(kerb_band,kerb_stripe,bars),kerb_accent,panel);
+                        rgb = mix(rgb,(kerb_stripe*3.4+kerb_band*5.6+kerb_accent*3.)/12.,smoothstep(.32,1.8,width));
+                        emblem = m-8.5;
+                    } else {
+                        float light = smoothstep(-width*.45,width*.45,sin(UV.y*.785398));
+                        rgb = mix(kerb_stripe,kerb_band,light);
+                    }
+                    if (kerb_emblem) {
+                        float across = (UV.x-3.)*4.5;
+                        float slash = max(abs(abs(emblem+across*.42)-.31)-.18,abs(across)-.70);
+                        float edge = max(.01,px*.4);
+                        vec3 ink = dot(rgb,vec3(.21,.72,.07))>.55 ? vec3(.06,.08,.12) : vec3(.98);
+                        rgb = mix(rgb,ink,(1.-smoothstep(-edge,edge,slash))*(1.-smoothstep(.11,.38,px)));
+                    }
+                    rgb += rib*.042;
                 }
                 if (UV.x > 0.5) {
                     float grain = noise(xz*.68) * .028 + noise(xz*9.) * .074 * (1.-smoothstep(.045,.22,px));
@@ -245,7 +275,7 @@ public partial class CircuitWorld : Node3D
     {
         _roadLength=layout.Length;
         _finish.SetShaderParameter(_forestParam,c.Forest);
-        SetKerbPaint(c.KerbStripe,c.KerbBand);
+        SetKerbPaint(c.KerbStripe,c.KerbBand,c.KerbAccent,c.Pattern,c.KerbEmblem);
         _air.FogDepthEnd = c.Forest ? 680 : 820;
         _coarse = fast && layout.Road.Length > 3000;
         _clearance.Build(layout,c.Width*.5f,c.Forest && !(_coarse && _distant));
@@ -522,6 +552,15 @@ public partial class CircuitWorld : Node3D
                 _types[n+1] = new Vector2(8+from,1);
                 _types[n+2] = new Vector2(8+to,1);
                 _types[n+3] = new Vector2(8+to,-1);
+            }
+            else if(texture==3)
+            {
+                // Keep the material ID in (2.5, 3.5) and encode the
+                // transverse coordinate without another vertex buffer.
+                _types[n] = new Vector2(2.75f,from);
+                _types[n+1] = new Vector2(3.25f,from);
+                _types[n+2] = new Vector2(3.25f,to);
+                _types[n+3] = new Vector2(2.75f,to);
             }
             else
             {

@@ -44,7 +44,7 @@ public sealed class CornerPractice
     public V[] Path => _trial.Line;
 
     public static bool CanStart(Layout layout, int knot) => !layout.Intersects && layout.Length >= 10 &&
-        (uint)knot < (uint)layout.Radii.Length && layout.Radii[knot] > 0 &&
+        (uint)knot < (uint)layout.Radii.Length && layout.Radii[knot] > 0 && layout.TurnNumber(knot)>0 &&
         Array.Exists(layout.Road, s => s.Segment == knot);
 
     internal static int InsideKerb(Layout layout, int knot)
@@ -269,7 +269,7 @@ public sealed partial class HotLap
         if (_linesChanged)
         {
             _baseTrajectory ??= new(_attackLine!, _attackSpeeds!);
-            if (_lines.Count == 0 && _demonstrations.Count==0)
+            if (_lines.Count == 0 && _demonstrations.Count==0 && _chase==null)
             {
                 _paceHints=null;
                 Follow(_baseTrajectory.Value);
@@ -279,6 +279,7 @@ public sealed partial class HotLap
                 var line = (V[])_baseTrajectory.Value.Line.Clone();
                 foreach (var item in _lines) ShapeCorner(line, item.Key, item.Value);
                 BlendDemonstrations(line);
+                BlendChase(line);
                 Follow(new(line, BrakingFor(_car).AttackSpeeds(_layout, line)));
             }
             _linesChanged = false;
@@ -356,7 +357,7 @@ public sealed partial class HotLap
         float gap = nextApex < 0 ? float.PositiveInfinity :
             (road[nextApex].Distance - centre + _layout.Length) % _layout.Length;
         float nextReach = Math.Min(_layout.Length * .18f, Math.Clamp(_layout.Radii[next] * .7f + 32, 45, 115));
-        bool linked = choice == LineChoice.Compromise && gap < 155 && _layout.Radii[next] > 0;
+        bool linked = choice == LineChoice.Compromise && gap < 155 && _layout.TurnNumber(next)>0;
         if (linked)
         {
             int entry = SurfaceMap.Interval(road, Wrap(centre + gap - nextReach * .35f));

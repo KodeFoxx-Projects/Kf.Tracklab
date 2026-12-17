@@ -17,6 +17,28 @@ public partial class Studio
         }
         Task Shot(string name)=>DisplayServer.GetName()=="headless"?frame():capture("Dev-"+name);
         void KeyPress(Key key)=>_Input(new InputEventKey{Keycode=key,Pressed=true});
+        async Task CheckLapFocus()
+        {
+            var before=(Browser.A,Browser.B,reviewTab,racePaused);
+            using var mouse=new InputEventMouseMotion{Position=Vector2.Zero,Relative=new(8,0)};
+            _Input(mouse);
+            _GuiInput(mouse);
+            await frame();
+            Check(!keyboardFocus && !usingPad,"mouse releases lap focus");
+            KeyPress(Key.Tab);
+            await frame();
+            var first=padArea;
+            Check(keyboardFocus && first!=default && FocusedTarget().Pad==PadFocus.Initial &&
+                FocusedTarget().Hint=="Choose another lap for A","Tab reveals lap A after mouse input");
+            KeyPress(Key.Tab);
+            await frame();
+            Check(keyboardFocus && padArea!=first && FocusedTarget().Hint=="Choose another lap for B",
+                "Tab advances to lap B");
+            _Input(new InputEventKey{Keycode=Key.Tab,ShiftPressed=true,Pressed=true});
+            await frame();
+            Check(keyboardFocus && padArea==first && before==(Browser.A,Browser.B,reviewTab,racePaused),
+                "Shift+Tab returns to A without changing laps or underlying screen");
+        }
         Switch(examples.Single(t=>t.Name=="Circuit Zolder").Copy());
         carClass=CarClass.Formula;
         selected=5;
@@ -140,9 +162,15 @@ public partial class Studio
         for(int lap=0;lap<8;lap++)
         {
             bool ai=lap==6 || lap<3;
-            foreach(var p in solo) liveLaps.Sample(p with {Lap=lap,AI=lap==5?p.Metres>1800:ai,
-                Speed=ai?p.Speed:p.Speed*(1+.08f*MathF.Sin(p.Metres*.012f)),
-                BreakBefore=lap==5 && p.Metres>1800 && p.Metres<1805});
+            foreach(var p in solo)
+            {
+                // Give the synthetic driver a distinct path through the
+                // chicane so both the inset scale and gaps are reviewable.
+                float offset=ai?0:2.5f*MathF.Sin((p.Metres-target.Apex)*.035f);
+                liveLaps.Sample(p with {Lap=lap,AI=lap==5?p.Metres>1800:ai,Y=p.Y+offset,
+                    Speed=ai?p.Speed:p.Speed*(1+.08f*MathF.Sin(p.Metres*.012f)),
+                    BreakBefore=lap==5 && p.Metres>1800 && p.Metres<1805});
+            }
             liveLaps.Add(new(lap,lap==5?"Assisted":ai?"AI":"Manual",0,false,
                 race.LastSectors[0]+(ai?.12f:0),race.LastSectors[1]+(ai?0:.18f),race.LastSectors[2]+(ai?.34f:0))
                 {Status=lap==5?"Shared":"Untimed"});
@@ -154,6 +182,7 @@ public partial class Studio
         Check(lapScreen && Browser.Left!.Lap.Number==4 && Browser.Right!.Lap.Number==6 && plot!.Lines.Count>200,
             "select two untimed laps without changing bests");
         await Shot("LapTrace");
+        await CheckLapFocus();
         KeyPress(Key.Right);
         Check(LapMap.Cursor>target.Apex && racePaused,"arrows scrub without resuming");
         float cursor=LapMap.Cursor;
@@ -166,6 +195,28 @@ public partial class Studio
             Check(LapMap.Cursor<LapMap.Length*.3f,"point at graph to move the shared cursor");
             pointer=Vector2.Zero;
             LapMap.Inspect(target.Apex);
+        }
+        KeyPress(Key.Z);
+        Check(RangeActive && rangeFrom<target.Apex && rangeTo>target.Apex,"zoom around turn");
+        KeyPress(Key.Escape);
+        Check(!RangeActive && lapScreen,"back out of zoom only");
+        PadMenuButton(JoyButton.RightStick);
+        Check(RangeActive,"stick click zooms");
+        PadMenuButton(JoyButton.B);
+        Check(!RangeActive && lapScreen,"pad back exits zoom only");
+        await frame();
+        if(plotArea.Size.X>0)
+        {
+            Vector2 Point(float m)=>new(plotArea.Position.X+plotArea.Size.X*m/LapMap.Length,plotArea.GetCenter().Y);
+            var start=Point(target.Apex+150);
+            var end=Point(target.Apex-125);
+            _GuiInput(new InputEventMouseButton{ButtonIndex=MouseButton.Left,Position=start,Pressed=true});
+            _GuiInput(new InputEventMouseMotion{Position=end,Relative=end-start});
+            _GuiInput(new InputEventMouseButton{ButtonIndex=MouseButton.Left,Position=end});
+            Check(!rangeDragging && Math.Abs(rangeTo-rangeFrom-275)<.1f &&
+                Browser.A==4 && Browser.B==6,"reverse range drag keeps pair");
+            await Shot("LapZoom");
+            KeyPress(Key.Escape);
         }
         PadMenuButton(JoyButton.X);
         Check(Browser.A==6 && Browser.B==4,"swap the pinned pair");
@@ -203,6 +254,12 @@ public partial class Studio
         KeyPress(Key.L);
         Check(lapScreen && Browser.Left!.Driver=="AI" && Browser.Right!.Driver=="AI" &&
             Browser.Left.Lap.Valid && Browser.Right.Lap.Valid,"history with only AI timed laps");
+        await frame();
+        await CheckLapFocus();
+        KeyPress(Key.Enter);
+        await frame();
+        Check(lapScreen && lapList && !chooseB && keyboardFocus && padArea!=default,
+            "Enter opens the focused saved lap picker");
         KeyPress(Key.Escape);
         Check(!lapScreen && dialog==Dialog.Telemetry,"back to history");
         VerifyHistoryLines(Check);
@@ -231,6 +288,8 @@ public partial class Studio
             "single-driver review has no fictional deltas");
         Check(reviewTurns.Length>0 && ReviewCourse(detail.Info with {Turns=null,Centreline=null},track).Turns!.SequenceEqual(reviewTurns),
             "stored turn gates agree with pre-upgrade Zolder layout");
+        Check(ReviewTurnLabels("Turn 13 · T11–T13 · T14",[new(2,373,60,10),new(4,525,60,12)])==
+            "Turn 4 · T2–T4 · Point 14","only genuine bends receive turn numbers");
         NextSource(true);
         for(int i=0;i<180 && loadingHistory;i++) await frame();
         Check(!loadingHistory && aiSource!=runIndex && aiPasses.Length>0,"switch AI trace to matching practice run");
@@ -385,7 +444,7 @@ public partial class Studio
         int firstLesson=sessionMap.TurnAt(sessionMap.Cursor)!.Value.Number;
         var savedGate=sessionMap.TurnAt(sessionMap.Cursor)!.Value;
         var (centre,normal)=LessonGate(layout,savedGate,CornerPass.Steps/2);
-        var roadPoint=Array.Find(layout.Road,s=>s.Segment==firstLesson-1);
+        var roadPoint=Array.Find(layout.Road,s=>s.Segment==savedGate.Knot);
         Check(centre.DistanceTo(new(roadPoint.Position.X,roadPoint.Position.Y))<.01f &&
             normal.Dot(new(-roadPoint.Tangent.Y,roadPoint.Tangent.X))>.999f,"project signed offsets at the recorded gate");
         for(int i=0;i<8;i++) ScrubTelemetry(-1,.1f);
@@ -395,7 +454,8 @@ public partial class Studio
         await Shot("LessonExit");
         Check(PadMenuButton(JoyButton.RightShoulder) && sessionMap.ShowLesson,"controller steps through saved lessons");
         int secondLesson=sessionMap.TurnAt(sessionMap.Cursor)!.Value.Number;
-        Check(sessionMap.LessonIndex==CornerPass.Steps/2 && firstLesson!=secondLesson && firstLesson+secondLesson==11 &&
+        Check(sessionMap.LessonIndex==CornerPass.Steps/2 && firstLesson!=secondLesson &&
+            firstLesson+secondLesson==layout.TurnNumber(4)+layout.TurnNumber(5) &&
             LessonDetail(5,coach.Lesson(4)).Contains("Waiting") && LessonDetail(6,coach.Lesson(5)).Contains("using"),
             "step through pending and active lines without inventing a session split");
         await Shot("Lessons");
@@ -432,8 +492,8 @@ public partial class Studio
             "simulated reference provenance survives storage");
         PauseRace(true);
         sessionMap!.NextLesson(coach);
-        if(sessionMap.TurnAt(sessionMap.Cursor)?.Number!=5) sessionMap.NextLesson(coach);
-        Check(sessionMap.ShowLesson && sessionMap.TurnAt(sessionMap.Cursor)?.Number==5 &&
+        if(sessionMap.TurnAt(sessionMap.Cursor)?.Knot!=4) sessionMap.NextLesson(coach);
+        Check(sessionMap.ShowLesson && sessionMap.TurnAt(sessionMap.Cursor)?.Knot==4 &&
             LessonDetail(5,coach.Lesson(4)).Contains("Simulated AI"),"retained AI line remains reviewable with its decision");
         await Shot("Retained");
         GD.Print("Private AI comparison and simulated reference persistence passed");

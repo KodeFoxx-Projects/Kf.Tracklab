@@ -154,7 +154,7 @@ static class PracticeChecks
         var plain=shortTrack.Copy();
         plain.AutoKerbs=false;
         Check(CornerPractice.InsideKerb(Geometry.Build(plain),1)==0,"unpainted custom corner");
-        var seam = new Layout { Road = shape.Road, Radii = shape.Radii, StartDistance = shape.Length - 12 };
+        var seam = new Layout { Road = shape.Road, Radii = shape.Radii, TurnNumbers=shape.TurnNumbers, StartDistance = shape.Length - 12 };
         var test = new CornerPractice(shortTrack, seam, new RaceLine(shortTrack, seam), CarClass.GT, 4);
         float begin = test.Race.Progress;
         Complete(test, LineChoice.Compromise);

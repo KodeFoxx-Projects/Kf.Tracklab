@@ -18,6 +18,7 @@ try
         }
         return;
     }
+    FrameTimingChecks.Run();
     SessionComparisonChecks.Run();
     TelemetryChecks.Run(root);
     var store = new ProjectStore(root);
@@ -38,6 +39,16 @@ try
     Check(json.Contains("\"both\"") && !json.Contains("position"), "Human-readable kerbs, no derived data");
 
     var draft = new Circuit { Name = "" };
+    var paint=c.Copy();
+    paint.Pattern=KerbPattern.Grouped;
+    paint.KerbAccent=0x40f0b4;
+    paint.KerbEmblem=true;
+    paint.Flag=CircuitFlag.Belgium;
+    Check(store.SaveSession(paint) && store.LoadSession() is
+        {Pattern:KerbPattern.Grouped,KerbAccent:0x40f0b4,KerbEmblem:true,Flag:CircuitFlag.Belgium} &&
+        c.Pattern==KerbPattern.Classic && !c.KerbEmblem,"independent grouped paint round trip");
+    paint.KerbAccent=0x1000000;
+    Check(!store.SaveSession(paint),"reject oversized accent");
     Check(store.SaveSession(draft) && store.LoadSession()?.Points.Count == 0, "Empty layout");
     draft.Points.Add(new(10, -5, 0));
     Check(store.SaveSession(draft) && store.LoadSession()?.Points.Count == 1, "Open layout");
@@ -212,6 +223,8 @@ static void TestReadableLog(string profile)
         log.Write("startup", "TrackLab test");
         log.Write("session", "Highbank Oval · Formula · layout=hash");
         log.Write("lap", "Lap 2 · valid · 0:27.991");
+        log.Write("frame-time",new FrameTiming{Events=FrameEvent.GhostVisible,Total=608000,
+            Process=4000,Ui=1000,Records=1250}.Describe());
         log.Write("warning", "Low tyre pressure");
         Check(SpinWait.SpinUntil(() =>
         {
@@ -223,6 +236,8 @@ static void TestReadableLog(string profile)
         Check(concurrent.ReportPath != null && concurrent.ReportPath != path, "Concurrent reports");
     }
     string text = File.ReadAllText(path);
+    Check(text.Contains("after=GhostVisible") && text.Contains("betweenMs=603.00") &&
+        text.Contains("recordQueueMs=1.25"),"Private report keeps frame timing details");
     Check(text.Contains("Highbank Oval") && !text.Contains("layout=hash") && text.Contains("0:27.991") &&
         text.Contains("Clean shutdown") && text.Contains("Warnings 1"), "Readable summary and shutdown");
     using var fallback = new RunLog(profile, path);

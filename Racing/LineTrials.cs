@@ -53,21 +53,40 @@ internal static class LineTrials
             }
             return (float.PositiveInfinity,log,0);
         }
-        // Test the longest uninterrupted demonstrations first. Continue
-        // across the stripe for two complete repetitions even when the
-        // entry and exit are on different flying laps.
+        // Prefer a complete connected group to a longer rolling window
+        // across a straight. Every candidate includes a measured exit.
         var proposals=new List<LinkedSection>();
         foreach(var lesson in pending.Values)
-            if(lesson.Proposal is {} proposal) proposals.Add(proposal);
-        proposals.Sort((a,b)=>b.Turns.Length.CompareTo(a.Turns.Length));
+            for(var proposal=lesson.Proposal;proposal!=null;proposal=proposal.Shorter)
+                proposals.Add(proposal);
         if(proposals.Count>0)
         {
+            var groups=CornerGroups.Find(layout);
+            int Priority(LinkedSection section)
+            {
+                foreach(var group in groups)
+                {
+                    if(group[0]==section.First && group[^1]==section.Last) return 2;
+                    if(Array.IndexOf(group,section.First)>=0 && Array.IndexOf(group,section.Last)>=0) return 1;
+                }
+                return 0;
+            }
+            proposals.Sort((a,b)=>
+            {
+                int order=Priority(b).CompareTo(Priority(a));
+                if(order==0) order=b.Turns.Length.CompareTo(a.Turns.Length);
+                return order!=0?order:layout.TurnNumber(a.First).CompareTo(layout.TurnNumber(b.First));
+            });
+            // A successful group owns its interval. Another overlapping
+            // proposal cannot claim the same human gain a second time.
+            var claimed=new HashSet<int>();
             int repeats=setup.Plan==RunPlan.LongRun?4:3;
             var baseline=Run(repeats);
             foreach(var section in proposals)
             {
                 cancel.ThrowIfCancellationRequested();
-                if(!float.IsFinite(baseline.time) || accepted.ContainsKey(section.Last)) continue;
+                if(!float.IsFinite(baseline.time) || accepted.ContainsKey(section.Last) ||
+                    Array.Exists(section.Turns,t=>claimed.Contains(t.Knot))) continue;
                 var runs=baseline.data.Sections(section.First,section.Last);
                 if(runs.Count<2 || !section.Beats(runs[0]) || !section.Beats(runs[1])) continue;
                 var changes=new List<SectionTurn>();
@@ -93,6 +112,7 @@ internal static class LineTrials
                 var link=new LinkedResult(section.First,section.Last,runs[1].Entry,runs[1].Seconds,
                     Math.Min(runs[0].Seconds,runs[1].Seconds)-section.Seconds,
                     Math.Min(runs[0].Seconds-replay[0].Seconds,runs[1].Seconds-replay[1].Seconds));
+                foreach(var turn in section.Turns) claimed.Add(turn.Knot);
                 foreach(var turn in changes)
                     decisions.Add(new(turn.Knot,pending[turn.Knot],accepted[turn.Knot].Reference!,lapGain,
                         Linked:link,Human:turn.Pass));

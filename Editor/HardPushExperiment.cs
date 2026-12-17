@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -12,6 +13,8 @@ public partial class Studio
         internal readonly HotLap Driver=driver;
         internal readonly HardPush.Setup Setup=setup;
         internal readonly PaceOrder Prior=driver.Order;
+        internal int? SourceLap;
+        internal string Title=>SourceLap is int lap?lap<0?"Saved lines":$"Chase L{lap}":"Hard Push";
         internal CancellationTokenSource? Stop=new();
         internal Task<HardPush.Result>? Work;
         internal HardPush.Progress? Progress;
@@ -28,6 +31,66 @@ public partial class Studio
     }
 
     PushExperiment? pushTest;
+    // Keep only clean, continuous human observations from this stint. The
+    // recorded pass includes 21 distance samples, independent of HUD sampling.
+    readonly SortedDictionary<int,SortedDictionary<int,CornerPass>> chaseLines=new();
+    void RememberChase(int knot,CornerPass pass)
+    {
+        if(practice!=null || changingWeather || !recordTelemetry || pass.SourceLap is not int lap) return;
+        if(!chaseLines.TryGetValue(lap,out var samples)) chaseLines.Add(lap,samples=new());
+        samples[knot]=pass;
+        if(chaseLines.Count>32) chaseLines.Remove(chaseLines.Keys.First());
+    }
+
+    string ChaseHint()=>sessionTimes.You.TraceLap is int lap && lap>=0?
+        $"Test your orange L{lap} line on private laps · Pick another lap in All laps":
+        "Test saved human lines from this circuit, car, weather and tyre compound";
+
+    void PauseHardPush()
+    {
+        if(!ToggleHardPush()) Notify(PushBlock);
+    }
+
+    void PauseChase()=>ChaseLap(sessionTimes.You.TraceLap);
+    void ChaseLap(int lap)
+    {
+        if(HardPushActive)
+        {
+            if(pushTest?.SourceLap!=null) ToggleHardPush();
+            else Notify("Stop Hard Push before starting a chase");
+            return;
+        }
+        if(!CanHardPush) { Notify(PushBlock); return; }
+        if(!recordTelemetry || coach==null) { Notify("Enable telemetry and drive a clean corner first"); return; }
+        var samples=new SortedDictionary<int,CornerPass>();
+        if(lap<0)
+        {
+            for(int k=0;k<layout.Radii.Length;k++)
+                if(coach.Lesson(k) is {} lesson && (lesson.ManualBest??lesson.Human) is {} pass && lesson.ExitChecked)
+                    samples[k]=pass;
+        }
+        else if(chaseLines.TryGetValue(lap,out var saved)) samples=new(saved);
+        if(lapScreen && RangeActive)
+        {
+            var selectedTurns=new SortedDictionary<int,CornerPass>();
+            foreach(var turn in LapMap.Turns)
+                if(turn.Apex>=rangeFrom && turn.Apex<=rangeTo && samples.TryGetValue(turn.Knot,out var pass))
+                    selectedTurns[turn.Knot]=pass;
+            samples=selectedTurns;
+            if(samples.Count==0)
+            {
+                Notify("Select a clean human turn on the current tyres");
+                return;
+            }
+        }
+        if(samples.Count==0)
+        {
+            Notify("No clean human turns on these tyres · Choose another lap");
+            return;
+        }
+        if(lapScreen) CloseLapReview();
+        StartPushTest(samples,lap);
+    }
     string pushReport="";
     bool HardPushActive=>pushTest!=null;
     bool CanHardPush=>pushTest==null && OrderAvailable && remainingLaps==0 && resumePace==null &&
@@ -35,10 +98,14 @@ public partial class Studio
         race.Flag is TrackFlag.None or TrackFlag.Green && pendingLines==null && pendingLessons==null &&
         lessonTrials==null && !requestedTest && coach?.HasStaged!=true;
     string HardPushStatus=>pushReport.Length>0?pushReport:
+        CanHardPush?"Compare AI lines and pace on private laps":PushBlock;
+    string PushBlock=>
         changingWeather?"Fixed conditions needed":!race.AutoDrive?"Return control to the AI":
+        !OrderAvailable?"Finish recovery or pit service first":
         lessonTrials!=null || requestedTest?"Wait for the corner test":
         remainingLaps>0 || resumePace!=null?"Finish the current stint order":
-        !race.LapValid?"Wait for a clean lap":"Compare AI lines on private push laps";
+        !race.LapValid?"Wait for a clean lap":coach?.HasStaged==true?"Wait for the next crossing":
+        pendingLessons!=null || pendingLines!=null?"Loading your lines…":"Wait for a clear track";
 
     bool ToggleHardPush()
     {
@@ -48,23 +115,28 @@ public partial class Studio
             return true;
         }
         if(!CanHardPush) return false;
+        StartPushTest(null,null);
+        return true;
+    }
+    void StartPushTest(SortedDictionary<int,CornerPass>? source,int? lap)
+    {
         // The explicit search supersedes the automatic dry preset scan.
         // It must not be fitted against a moving preset baseline.
         trialStop?.Cancel();
         trialStop?.Dispose();
         trialStop=null;
         trials=null;
-        var test=pushTest=new PushExperiment(race,race.SnapshotForHardPush());
+        var test=pushTest=new PushExperiment(race,race.SnapshotForHardPush()){SourceLap=lap};
         var token=test.Stop!.Token;
         var circuit=track.Copy();
         var course=layout;
         var line=guide!;
         test.Work=Task.Run(()=>HardPush.Search(circuit,course,line,test.Setup,token,
-            p=>Volatile.Write(ref test.Progress,p)),token);
-        pushReport="Private AI · Testing the current line";
-        Brief($"Hard Push · Matched private laps · {carClass} / {race.Compound} / {SkyLabel} / {race.Fuel:P1} fuel");
+            p=>Volatile.Write(ref test.Progress,p),source),token);
+        pushReport=test.Title+" · Testing the current line";
+        Brief($"{test.Title} · Matched private laps · {carClass} / {race.Compound} / {SkyLabel} / {race.Fuel:P1} fuel");
+        if(source!=null) Brief($"{test.Title} · Testing {source.Count} human turns");
         QueueRedraw();
-        return true;
     }
 
     void EndHardPush(string reason)
@@ -75,7 +147,7 @@ public partial class Studio
             !race.RestoreHardPush(test.Setup,test.Result!,test.Prior);
         if(!test.Restore) pushTest=null;
         pushReport=test.Restore?"Previous line queued for the next crossing":reason;
-        if(reason.Length>0) Brief("Hard Push · "+reason);
+        if(reason.Length>0) Brief(test.Title+" · "+reason);
         QueueRedraw();
     }
 
@@ -103,7 +175,7 @@ public partial class Studio
                 if(Volatile.Read(ref test.Progress) is {} p && p.Tested!=test.Reported)
                 {
                     test.Reported=p.Tested;
-                    pushReport=$"Private AI · {p.Tested} tested · Best {p.Best:F3} s";
+                    pushReport=$"{test.Title} · {p.Tested} tested · Best {p.Best:F3} s";
                     QueueRedraw();
                 }
                 return;
@@ -118,11 +190,14 @@ public partial class Studio
             test.Cancel();
             var report=test.Result;
             if(!report.Baseline.Clean) { EndHardPush("No clean pair · Current line kept"); return; }
-            Brief($"Hard Push · Private AI {report.Baseline.Best:F3} → {report.Winner.Best:F3} s · {report.Tested} tests, {report.Linked} linked, {report.Invalid} invalid");
-            if(!report.Improved) { EndHardPush($"{report.Tested} tested · Current line wins"); return; }
+            Brief($"{test.Title} · Private AI {report.Baseline.Best:F3} → {report.Winner.Best:F3} s · {report.Tested} tests, {report.Linked} linked, {report.Invalid} invalid");
+            if(report.PaceTests>0) Brief($"Hard Push · {report.PaceTests} pace tests · {report.PaceLabel} · {report.PaceGain:F3} s gained");
+            if(!report.Improved) { EndHardPush($"{test.Title} · {report.Tested} tested · Current line wins"); return; }
+            if(report.Chase!=null)
+                Brief(test.Title+" · Selected "+string.Join(", ",report.Chase.Keys.Select(layout.TurnNumber).Order().Select(n=>"T"+n)));
             foreach(var move in report.Changes)
-                Brief($"Hard Push · T{move.Knot+1} · {LineNames[(int)move.Choice]}");
-            pushReport=$"Private AI −{report.Gain:F3} s · At next crossing";
+                Brief($"Hard Push · T{layout.TurnNumber(move.Knot)} · {LineNames[(int)move.Choice]}");
+            pushReport=$"{test.Title} · Private −{report.Gain:F3} s · Next crossing";
             QueueRedraw();
         }
         var result=test.Result!;
@@ -132,8 +207,11 @@ public partial class Studio
             if(!race.FitHardPush(test.Setup,result)) { EndHardPush("Setup changed · Current line kept"); return; }
             test.Applied=true;
             test.Lap=race.Lap;
-            pushReport=$"{result.Changes.Length} turns fitted · Private AI −{result.Gain:F3} s";
-            Brief("Hard Push · "+pushReport);
+            int fitted=result.Chase?.Count??result.Changes.Length;
+            string action=result.Chase!=null?$"{test.Title} · {fitted} turns":
+                result.PaceTests>0?result.PaceLabel:$"{fitted} turns fitted";
+            pushReport=$"{action} · Private −{result.Gain:F3} s";
+            Brief(test.Title+" · "+pushReport);
             QueueRedraw();
             return;
         }
@@ -144,7 +222,7 @@ public partial class Studio
         test.Misses=race.LastLap>result.Baseline.Best+.06f?test.Misses+1:0;
         if(test.Misses>=2) { EndHardPush("Two slower laps · Previous line restored"); return; }
         pushReport=$"Live AI {race.LastLap:F3} s · Private {result.Winner.Best:F3} s";
-        Brief("Hard Push · "+pushReport);
+        Brief(test.Title+" · "+pushReport);
     }
 
     async Task VerifyHardPush(Func<Task> frame,Func<string,Task> capture)
@@ -167,6 +245,11 @@ public partial class Studio
         var before=(race.Fuel,race.Wear,race.Compound,race.Lap,race.BestLap,race.Position);
         var example=new CornerPass(15,35,35,new float[CornerPass.Steps+1],
             Enumerable.Repeat(35f,CornerPass.Steps+1).ToArray());
+        RememberChase(1,example with {SourceLap=5});
+        ChaseLap(5);
+        Check(pushTest is { SourceLap:5 } && !CanHardPush,"chase selects the requested manual lap");
+        ChaseLap(5);
+        Check(!HardPushActive && CanHardPush,"stop chase releases the private driver");
         Check(coach!.Restore(1,new(Human:example,ExitChecked:true)) && CanTestMyCorners,"saved turn eligible");
         Check(ToggleHardPush() && !CanTestMyCorners && !TestMyCorners() && ToggleHardPush() &&
             !HardPushActive && CanTestMyCorners,"explicit cancellation releases corner tests");

@@ -109,7 +109,11 @@ public partial class Studio
             Dot(p+new Vector2(0,1.5f),radius+2,new Color("0d141957"));
             Dot(p,radius+1.5f,active||highlighted?Ink:Text);
             Dot(p,radius,active||highlighted?Accent:Panel);
-            Label((i+1).ToString(),p.X,p.Y,active?13:i<99?11:9,active||highlighted?OnAccent:Text,bold,.5f);
+            int turn=layout.TurnNumber(i);
+            string marker=track.Closed && mode is not Mode.Pit && layout.Conflict==null
+                ? turn>0?"T"+turn:"·" : (i+1).ToString();
+            Label(marker,p.X,p.Y,marker.Length>=4?8:marker.Length==3?10:active?13:11,
+                active||highlighted?OnAccent:Text,bold,.5f);
             if (track.Points[i].Kerb!=KerbMode.Auto) Dot(p+new Vector2(9,-9),3,Accent);
         }
         for (int i=0;i<apex.Length;i++) if (i!=selected) Marker(i);

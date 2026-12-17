@@ -13,8 +13,15 @@ internal sealed class ReviewLap(int stint,LapResult result,ReadOnlyMemory<TraceP
     internal ReadOnlyMemory<TracePoint> Trace {get;set;}=trace;
     internal string Driver=>Lap.Driver switch { "Manual"=>"You","AI"=>"AI","Assisted"=>"Shared",_=>"—" };
     internal string Tyre {get;}=result.Tyre??(trace.IsEmpty?null:trace.Span[0].Compound)??"—";
-    internal string Weather {get;}=result.Weather??(trace.IsEmpty?"":trace.Span[0].Rainfall switch {
-        null=>"", >.65f=>"Heavy rain", >0=>"Rain", _=>trace.Span[0].LocalWater>.1f?"Damp":"Dry" });
+    // A schedule's final sky can be different from the weather on approach.
+    // Old traces have no sunlight measurement, so never infer sunshine.
+    internal string WeatherAt(TracePoint? sample)
+    {
+        if(Status!="Weather" && Lap.Weather!=null) return Lap.Weather;
+        if(sample?.Rainfall is {} rain)
+            return rain switch { >.74f=>"Heavy rain", >.24f=>"Rain", >.01f=>"Drizzle", _=>"No rain" };
+        return Status=="Weather"?"Variable":Lap.Weather??"";
+    }
     internal string Status=>Lap.Status??(Driver=="Shared"?"Shared":Lap.Valid?"Timed":
         Lap.Timing is {Flying:false}?(Lap.Number==0?"Out lap":"Warm-up"):
         Lap.Timing==null && Lap.S1<=0?"Partial":"Untimed");
@@ -25,6 +32,88 @@ internal sealed class ReviewLap(int stint,LapResult result,ReadOnlyMemory<TraceP
         _=>0 };
     internal float Progress=>Lap.Progress??(Trace.IsEmpty?0:Trace.Span[^1].Metres);
     internal string Key=>$"S{Stint}  L{Lap.Number}";
+    // Default to a complete clean observation over a faster compromised
+    // one. Both remain selectable even when there are no official timings.
+    internal int Priority
+    {
+        get
+        {
+            if(Lap.Valid) return 3;
+            if(Time(0)<=0) return 0;
+            if(Lap.FinishLimit!=null || Status=="Invalid" || Driver=="Shared") return 1;
+            if(Lap.Timing is {} t && (!t.S1.Clean || !t.S2.Clean || !t.S3.Clean ||
+                t.S1.Owner is not (1 or 2) || t.S1.Owner!=t.S2.Owner || t.S2.Owner!=t.S3.Owner)) return 1;
+            return 2;
+        }
+    }
+
+    // Physics gates retain ownership across handovers shorter than a sample.
+    // Telemetry can explain a problem, never promote a split to clean.
+    internal readonly record struct Part(string Label,bool Compromised=false);
+    internal Part[] Inspect(float[]? gates)
+    {
+        var parts=new Part[4];
+        int Sector(float m)=>gates is {Length:2} ? m<gates[0]?1:m<gates[1]?2:3 : 0;
+        void Flag(float m,string reason)
+        {
+            int i=Sector(m);
+            if(!parts[i].Compromised || reason=="Track limits") parts[i]=new(reason,true);
+            parts[0]=new("Compromised",true);
+        }
+        foreach(ref readonly var p in Trace.Span)
+        {
+            if(p.Surface=="Pit") Flag(p.Metres,"Pit");
+            if(p.WithinTrackLimits==false) Flag(p.Metres,"Track limits");
+            if(p.LimitAt is {} limit) Flag(limit,"Track limits");
+        }
+        if(Lap.FinishLimit is {} end) Flag(end,"Track limits");
+        bool shared=Driver=="Shared";
+        for(int i=1;i<=3;i++)
+        {
+            var gate=i==1?Lap.Timing?.S1:i==2?Lap.Timing?.S2:Lap.Timing?.S3;
+            string owner=gate?.Owner switch {1=>"AI",2=>"You",3=>"Shared",_=>Driver};
+            shared|=owner=="Shared" || owner!=Driver;
+            Part part=parts[i];
+            if(!part.Compromised)
+            {
+                if(Time(i)<=0 || gate?.Owner==0) part=new("Incomplete",true);
+                else if(owner=="Shared") part=new("Shared",true);
+                else if(Lap.Timing is {Flying:false}) part=new("Warm-up",true);
+                else if(gate?.Clean==false) part=new("Compromised",true);
+                else part=new(gate?.Clean==true || Lap.Valid?"Clean":"Observed");
+            }
+            if(part.Compromised) parts[0]=new("Compromised",true);
+            if(owner!=Driver && owner!="Shared") part=part with {Label=owner+" · "+part.Label};
+            parts[i]=part;
+        }
+        if(shared) parts[0]=new("Shared",true);
+        else if(Time(0)<=0) parts[0]=new("Incomplete",true);
+        else if(Status=="Invalid") parts[0]=new("Invalid",true);
+        else if(!parts[0].Compromised) parts[0]=new(Lap.Valid?"Timed":Lap.Timing!=null?"Clean · review":"Observed");
+        return parts;
+    }
+
+    internal string Differences(ReviewLap other,TracePoint? a,TracePoint? b)
+    {
+        string text="";
+        void Add(string field)=>text+=(text==""?"":", ")+field;
+        string tyreA=a?.Compound??Tyre,tyreB=b?.Compound??other.Tyre;
+        if(tyreA!="—" && tyreB!="—" && tyreA!=tyreB) Add("compound");
+        string skyA=WeatherAt(a),skyB=other.WeatherAt(b);
+        bool differentSky=skyA!="" && skyB!="" && skyA!=skyB;
+        if(differentSky) Add("weather");
+        if(Stint!=other.Stint) Add("stint");
+        if(a is {} first && b is {} second)
+        {
+            if(!differentSky && Math.Abs((first.Rainfall-second.Rainfall)??0)>.01f) Add("rain");
+            if(Math.Abs((first.LocalWater-second.LocalWater)??0)>.01f) Add("surface water");
+            if(Math.Abs((first.TrackTempC-second.TrackTempC)??0)>.5f) Add("track temp");
+            if(Math.Abs(first.FrontC-second.FrontC)>5 || Math.Abs(first.RearC-second.RearC)>5) Add("tyre temp");
+            if(Math.Abs(first.Wear-second.Wear)>.01f) Add("wear");
+            if(Math.Abs(first.Fuel-second.Fuel)>.01f) Add("fuel");
+        }
+        return text==""?"":"Different "+text;
+    }
 }
 
 internal sealed class LapReview
@@ -79,10 +168,8 @@ internal sealed class LapReview
                 foreach(ref readonly var p in points.Span) owners|=p.AI?1:2;
                 lap=new(n,owners==1?"AI":owners==2?"Manual":"Assisted",0,false,0,0,0){Status="Partial"};
             }
-            if(lap.Status==null && run.Info.Plan?.StartsWith("Changing weather",StringComparison.Ordinal)==true)
-                lap=lap with {Status="Weather"};
             result.Stint=Math.Max(result.Stint,lap.Stint??1);
-            result.rows.Add(new(result.Stint,lap,points));
+            result.rows.Add(new(result.Stint,run.Info.ForReview(lap),points));
         }
         result.Reset();
         return result;
@@ -96,7 +183,7 @@ internal sealed class LapReview
         // latest partial. A solo run can compare two laps by the same driver.
         int Pick(string? driver,int skip=-1)=>Enumerable.Range(0,rows.Count)
             .Where(i=>i!=skip && (driver==null || rows[i].Driver==driver))
-            .OrderByDescending(i=>rows[i].Lap.Valid)
+            .OrderByDescending(i=>rows[i].Priority)
             .ThenBy(i=>rows[i].Time(0)>0?rows[i].Time(0):float.MaxValue)
             .ThenByDescending(i=>i).FirstOrDefault(-1);
         A=Pick("You");

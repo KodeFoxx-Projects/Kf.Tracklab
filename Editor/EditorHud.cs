@@ -11,13 +11,15 @@ public partial class Studio
     static string Number(float v,string format = "0.#") => v.ToString(format,CultureInfo.InvariantCulture);
     public override void _Draw()
     {
-        if(!measureLogDraw) { DrawInterface(); DrawPadFocus(); return; }
         var start=Time.GetTicksUsec();
-        long bytes=GC.GetAllocatedBytesForCurrentThread();
+        long bytes=measureLogDraw?GC.GetAllocatedBytesForCurrentThread():0;
         DrawInterface();
         DrawPadFocus();
+        ulong duration=Time.GetTicksUsec()-start;
+        frameTimings.Current.Ui+=duration;
+        if(!measureLogDraw) return;
         logDrawBytes=GC.GetAllocatedBytesForCurrentThread()-bytes;
-        logDrawUs=(long)(Time.GetTicksUsec()-start);
+        logDrawUs=(long)duration;
     }
 
     void DrawInterface()
@@ -124,8 +126,9 @@ public partial class Studio
         var library = new Rect2(196,13,252,42);
         if (Hot(library)) Box(library,Hover,7);
         Icon("open",new(216,34),Dim,20);
-        Label(track.DisplayTitle,237,34,16,Text,bold,0,180);
-        Icon("chevron",new(Math.Min(424,251+Measure(track.DisplayTitle,16,bold)),34),Dim,16);
+        float badge=TrackBadge(237,34);
+        Label(track.DisplayTitle,237+badge,34,16,Text,bold,0,180-badge);
+        Icon("chevron",new(Math.Min(424,251+badge+Measure(track.DisplayTitle,16,bold)),34),Dim,16);
         Register(library,()=>Open(Dialog.Library),"Open examples and saved circuits");
         float center=w/2-52;
         Box(new Rect2(center-117,12,346,44),Dark,10);
@@ -292,9 +295,9 @@ public partial class Studio
         Toggle(l,y+258,w-114,"Auto kerbs",track.AutoKerbs,()=>Change(()=>track.AutoKerbs=!track.AutoKerbs));
         var paint=new Rect2(r-104,y+241,104,34);
         Box(paint,Hot(paint)?Hover:Ink,6);
-        KerbSample(new(paint.Position+new Vector2(7,8),new(32,18)),track.KerbStripe,track.KerbBand,4);
-        Label("Colours",r-59,y+258,13,Text,bold);
-        Register(paint,OpenKerbPaint,"Circuit kerb colours   ·   Shift + K   /   Y",pad:PadFocus.Item);
+        KerbSample(new(paint.Position+new Vector2(7,8),new(32,18)),KerbStyle.From(track),1);
+        Label("Paint",r-55,y+258,13,Text,bold);
+        Register(paint,OpenKerbPaint,"Kerb paint, emblem and circuit flag   ·   Shift + K   /   Y",pad:PadFocus.Item);
         Rule(y+284);
         Label("Pit lane",l,y+310,17,Text,bold);
         Label(layout.Pit.Length>0?Number(layout.Pit[^1].Distance,"0")+" m":"Pending",r,y+310,14,layout.Pit.Length>0?Dim:Warning,bold,1);
@@ -317,14 +320,15 @@ public partial class Studio
         Rule(cy);
         cy+=25;
         Icon("bend",new(l+10,cy),Selected?High:Dim,22);
-        Label(Selected?$"Corner {selected+1:00}":"Corner",l+31,cy,17,Text,bold);
+        int turn=layout.TurnNumber(selected);
+        Label(!Selected?"Point":closed && turn>0?$"Turn {turn}":$"Point {selected+1}",l+31,cy,17,Text,bold);
         if (!Selected)
         {
             Label("Select a point on the circuit to",l,cy+42,14,Dim);
             Label("edit radius, height, bank and kerbs.",l,cy+61,14,Dim);
             return;
         }
-        if (closed && layout.Conflict==null && layout.Pit.Length>1)
+        if (closed && turn>0 && layout.Conflict==null && layout.Pit.Length>1)
             Button(new(r-126,cy-16,88,32),"Practise",StartCornerPractice,hint:"Practise the selected corner");
         IconButton(new(r-30,cy-16,32,32),"trash",()=>Delete(selected),"Delete point  ·  Backspace");
         var k=track.Points[selected];

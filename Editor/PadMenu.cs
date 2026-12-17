@@ -58,7 +58,7 @@ public partial class Studio
         if(usingPad || !KeyboardMenuOpen && !mixOpen) keyboardFocus=false;
         var page=CurrentPage;
         // Arrive in History ready to scrub, even from a focused launcher.
-        if(page.Dialog==Dialog.Telemetry && drawnPage.Dialog!=Dialog.Telemetry) keyboardFocus=false;
+        if(page.Dialog==Dialog.Telemetry && !page.Laps && drawnPage.Dialog!=Dialog.Telemetry) keyboardFocus=false;
         if (drawnPage!=page)
         {
             padArea=drawnPage.Voices!=VoiceList.Closed && page.Voices==VoiceList.Closed &&
@@ -77,6 +77,9 @@ public partial class Studio
         padArea=best.Area;
         if ((!usingPad && !keyboardFocus) || best.Click==null || controllerOpen && (bindAction>=0 || padTesting)) return;
         DrawStyleBox(padOutline,padArea.Grow(padArea.Size.Y<34?2:4));
+        // Distinguish keyboard focus from the currently pinned lap or channel.
+        if(keyboardFocus && lapScreen && !confirmExit && !deskOpen && !mixOpen)
+            Box(new(padArea.Position.X+6,padArea.End.Y-5,padArea.Size.X-12,3),High,1);
     }
 
     void CycleMenuFocus(bool backwards)
@@ -102,7 +105,10 @@ public partial class Studio
         if(!KeyboardMenuOpen || drag!=Drag.None || key.CtrlPressed || key.MetaPressed || key.AltPressed) return false;
         if(!confirmExit && controllerOpen && (padTesting || bindAction>=0 || tuneDrag>=0)) return false;
         var code=key.Keycode;
-        if(lapScreen && !confirmExit && !deskOpen && !mixOpen) return LapInput(code,key.ShiftPressed);
+        // Tab uses the regular menu path on both live and saved lap screens.
+        // A pointer can hide focus even when a connected pad retains an area.
+        if(lapScreen && !confirmExit && !deskOpen && !mixOpen && code!=Key.Tab)
+            return LapInput(code,key.ShiftPressed);
         if(code==Key.L && CanOpenLaps) { OpenLapReview(); return true; }
         if(EditingPaint) return PaintKey(code,key.ShiftPressed);
         if(code==Key.Escape)
@@ -121,7 +127,7 @@ public partial class Studio
         {
             // Timing views own their shortcuts. In History, Up/Down moves
             // focus to controls and Tab returns to the graph.
-            if(dialog==Dialog.Telemetry && detail!=null && !loadingHistory)
+            if(dialog==Dialog.Telemetry && !lapScreen && detail!=null && !loadingHistory)
             {
                 if(code==Key.Tab) { keyboardFocus=false; return false; }
                 if(code is Key.Left or Key.Right && (!keyboardFocus || key.ShiftPressed)) return false;
@@ -186,7 +192,7 @@ public partial class Studio
             float side=Math.Abs(delta.Cross(direction));
             // These panels mix wide and narrow rows. Left/right stays on a
             // single row. Up/down visits the next row, then the closest column.
-            bool rows=!mixOpen && (dialog==Dialog.Graphics && !controllerOpen ||
+            bool rows=!mixOpen && (dialog==Dialog.KerbPaint || dialog==Dialog.Graphics && !controllerOpen ||
                 weatherChoice>=0 && dialog==Dialog.None && !confirmExit && !deskOpen);
             if(rows && direction.X!=0 && side>=1) continue;
             float cost=forward+(rows?side/Math.Max(1f,Size.X):side*2);

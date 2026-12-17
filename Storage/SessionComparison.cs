@@ -187,7 +187,7 @@ internal sealed class SessionComparison
     internal static SessionComparison FromHistory(RunDetails run)
     {
         var result = new SessionComparison();
-        if (run.Info.Plan.StartsWith("Corner ", StringComparison.Ordinal)) return result;
+        if (run.Info.Plan?.StartsWith("Corner ", StringComparison.Ordinal) == true) return result;
         int next = 0;
         void ReadSample()
         {
@@ -195,8 +195,9 @@ internal sealed class SessionComparison
             result.Step(point.AI, true);
             result.Sample(point);
         }
-        foreach (var lap in run.Laps)
+        foreach (var saved in run.Laps)
         {
+            var lap = run.Info.ForReview(saved);
             while (next < run.Samples.Length && run.Samples[next].Lap <= lap.Number) ReadSample();
             if (lap.FinishLimit is {} limit && result.segment.Count >= 2 && result.segment[^1].Lap == lap.Number)
                 result.MarkLimit(limit);

@@ -37,6 +37,7 @@ public partial class Studio
             }
         }
         if(!improved) return;
+        if(owners==2) frameTimings.Mark(FrameEvent.ManualBest);
         playtest?.Write("personal-best",FormattableString.Invariant(
             $"driver={Ownership} seconds={LapClock.Seconds(race.LastLap)} ghost={owners==2 && ghostBest!=null}"));
     }

@@ -6,6 +6,7 @@ using System.Text.Json.Serialization;
 namespace TrackLab;
 
 public enum KerbMode { Auto, None, Left, Right, Both }
+public enum KerbPattern { Classic, Tricolour, Grouped }
 
 /// <summary>Intersection of two straights, with the requested fillet radius in metres.</summary>
 public record struct Knot(float X, float Y, float Radius, KerbMode Kerb = KerbMode.Auto, float Elevation = 0,
@@ -28,11 +29,19 @@ public class Circuit
     public float Width { get; set; } = 16f;
     public bool AutoKerbs { get; set; } = true;
     // Paint is cosmetic. Leave the geometry and timing record key unchanged.
-    public const uint DefaultStripe = 0xf03029, DefaultBand = 0xfcf7eb;
+    public const uint DefaultStripe = 0xf03029, DefaultBand = 0xfcf7eb, DefaultAccent = 0xffd833;
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
     public uint? KerbStripe { get; set; }
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
     public uint? KerbBand { get; set; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public uint? KerbAccent { get; set; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)]
+    public KerbPattern Pattern { get; set; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)]
+    public bool KerbEmblem { get; set; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)]
+    public CircuitFlag Flag { get; set; }
     public bool PitEnabled { get; set; } = true;
     public int PitSide { get; set; } = 1;
     public int PitSegment { get; set; } = -1;
@@ -72,6 +81,10 @@ public class Layout
     internal (Vector2 Start, Vector2 Tangent, float Distance) PitReference { get; init; }
     public float Length => Road.Length == 0 ? 0f : Road[^1].Distance;
     public int Corners { get; internal init; }
+    internal int[] TurnNumbers { get; init; } = [];
+    // Knots remain stable identifiers for geometry, ghosts and line memory.
+    // Racing numbers start at the timing line and omit straight control points.
+    public int TurnNumber(int knot) => (uint)knot<(uint)TurnNumbers.Length ? TurnNumbers[knot] : 0;
     public int PitSegment { get; internal init; } = -1;
     public int PitSide { get; internal init; } = 1;
     public float StartDistance { get; internal init; }

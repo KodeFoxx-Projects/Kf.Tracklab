@@ -23,27 +23,37 @@ public partial class Studio
     static TurnGate[] Gates(Layout course)
     {
         if(course.Length<=0) return [];
-        return course.Road.DistinctBy(p=>p.Segment).Where(p=>course.Radii[p.Segment]>0)
-            .Select(p=>new TurnGate(p.Segment+1,(p.Distance-course.StartDistance+course.Length)%course.Length,
-                LineCoach.Reach(course,p.Segment))).OrderBy(t=>t.Apex).ToArray();
+        return course.Road.DistinctBy(p=>p.Segment).Where(p=>course.TurnNumber(p.Segment)>0)
+            .Select(p=>new TurnGate(course.TurnNumber(p.Segment),(p.Distance-course.StartDistance+course.Length)%course.Length,
+                LineCoach.Reach(course,p.Segment),p.Segment)).OrderBy(t=>t.Apex).ToArray();
     }
 
     // Older runs have no gate snapshot. A matching name alone is unsafe
     // because changing the layout can move every turn.
     static RunInfo ReviewCourse(RunInfo info,Circuit current)
     {
-        if(info.Turns!=null && info.Centreline!=null && info.Width>0) return info;
+        if(info.Turns!=null && info.Turns.All(t=>t.Knot>=0) && info.Centreline!=null && info.Width>0) return info;
         if(!Enum.TryParse<CarClass>(info.Car,out var car) || string.IsNullOrEmpty(info.Layout)) return info;
         foreach(var circuit in Examples.All().Prepend(current))
         {
             if(!circuit.Closed) continue;
             var course=Geometry.Build(circuit);
             if(info.Layout.Split('-')[0]==LapRecords.Key(circuit,course,car))
-                return info with { Turns=info.Turns??Gates(course),Length=course.Length,Width=circuit.Width,
+                return info with { Turns=Gates(course),Length=course.Length,Width=circuit.Width,
                     Sectors=info.Sectors??new RaceLine(circuit,course).Sectors,Centreline=CoursePoints(course) };
         }
         return info;
     }
+
+    // Previous previews used the one-based editor handle as the spoken turn.
+    // Translate only in memory and only when we recovered matching geometry.
+    static string ReviewTurnLabels(string text,TurnGate[] turns) =>
+        System.Text.RegularExpressions.Regex.Replace(text,@"\b(Turn |T)([0-9]{1,5})\b",match=>
+        {
+            int point=int.Parse(match.Groups[2].Value);
+            int number=Array.Find(turns,t=>t.Knot==point-1).Number;
+            return number>0 ? match.Groups[1].Value+number : "Point "+point;
+        });
 
     // Compare the same two gates at 10 Hz. Never bridge a missing batch,
     // timing line, handoff, backwards section or jump in projected distance.
@@ -168,7 +178,8 @@ public partial class Studio
     {
         if(detail==null) return;
         string prefix=$"Turn {number} ·";
-        int note=Array.FindLastIndex(detail.Briefings,n=>n.StartsWith(prefix,StringComparison.Ordinal));
+        int note=Array.FindLastIndex(detail.Briefings,n=>n.StartsWith(prefix,StringComparison.Ordinal) ||
+            n.Contains(" · "+prefix,StringComparison.Ordinal));
         if(note>=0) briefIndex=note;
     }
 

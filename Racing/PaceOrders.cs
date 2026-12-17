@@ -167,7 +167,7 @@ public sealed partial class HotLap
 
     private float PreparationOffset()
     {
-        V line = V.Lerp(_line.Positions[_road.Index], _line.Positions[_road.Index + 1], _road.Fraction);
+        V line = V.Lerp(PreparationLine[_road.Index], PreparationLine[_road.Index + 1], _road.Fraction);
         return Math.Abs(V.Dot(Position - line, SurfaceMap.Right(_road.Forward)));
     }
 
