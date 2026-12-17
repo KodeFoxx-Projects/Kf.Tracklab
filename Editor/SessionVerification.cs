@@ -93,6 +93,7 @@ public partial class Studio
                 int shot=recoveryShot, truck=recoveryFleet;
                 AskCrash(); ConfirmCrash();
                 Check(!racePaused && race.StagingCrash && race.AutoDrive!=manual && !race.LapValid,"explicit staged crash");
+                Check(LapNotice=="Crash demo  ·  Untimed","demo must not blame track limits");
                 if(!manual) Check(race.ApproachingCrash && race.Position==position,"stunt continues from live lap");
                 DriveUntil(()=>inRecovery,350);
                 Check(race.NeedsRecovery && race.ImpactCount>0 && historyCount>0 && doubleCar!=null,"real impact and replay");

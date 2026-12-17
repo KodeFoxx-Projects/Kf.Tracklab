@@ -1,20 +1,33 @@
-[![A blue and orange Volante RS sweeps past the camera at Spa-Francorchamps, rides the kerb from above and climbs the next bend in chase view](docs/media/tracklab.gif)](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.2/TrackLab-Broadcast.mp4)
+# TrackLab 0.3
 
-# TrackLab 0.2
+**Build a circuit. Take the wheel for one corner. Watch the AI try your line.**
 
-**Build a circuit. Teach the AI the fast line. Then take the wheel and beat its time.**
+At Zolder, you think the AI brakes early for the chicane. You can see a way through. Take over before the braking board, get back on the power and hand control back on the straight. Even if you lose the lap at the next bend, that one good corner can still teach the AI.
 
-Put a crest just before a braking zone. Bank the next left. Send a Formula car over it and watch from the outside of the bend. If you think you can get on the throttle earlier, press **Tab** and try it yourself.
+![Formula cars approach and pass the camera in rain](docs/media/intro-rain.gif)
 
-**[Download for Windows x64](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.2/TrackLab-0.2-20261216.014400-Windows.zip)　·　[Download for macOS](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.2/TrackLab-0.2-20261216.014400-macOS.zip)**
+**Windows x64 and macOS** · Offline single-player · Eight editable circuits · Nine vehicles · Xbox-compatible controllers
 
-Offline single-player · Eight editable circuits · Nine vehicles · Apple Silicon, Intel Mac and Windows x64
+**[Download for Windows x64](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.3/TrackLab-0.3-20261217.150206-Windows.zip)　·　[Download for macOS](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.3/TrackLab-0.3-20261217.150206-macOS.zip)**
 
-[First drive](#first-drive) · [Controls](#controls) · [Watch the opening film](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.2/TrackLab-Intro.mp4) · [Release notes](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.2) · [Build from source](#run-from-source)
+[Install](#first-drive) · [Controls](#controls) · [Watch the opening film](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.3/TrackLab-Intro.mp4) · [Release notes](CHANGELOG.md) · [Build from source](#run-from-source)
 
-## Teaching the AI in the 0.3 preview
+## Teach one corner
 
-The download buttons above point to 0.2. The following features are in the development build on `release/0.3`.
+1. **Set a reference.** Choose **Circuit Zolder → Hotlap → Formula → Push lap**. Leave recording on. Let the AI finish the out lap, warm-up and a timed lap.
+2. **Try a different exit.** Press **View** on Xbox or **Tab** on the keyboard before braking. Follow the corner marker and keep the exit clean for another 80 metres. The engineer can coach you while you drive. Your AI teammate stays quiet.
+3. **Hand back.** Press the same button again. Look for **AI trying your line**. Pause to see the lap and sector bests for each driver. Only a complete, valid solo lap sets a personal record.
+
+![The speed graph and Zolder map follow both cars through Turn 6 in an isolated teaching demo](docs/media/teaching-03.gif)
+
+### Did that late apex pay off?
+
+Press **J** to paint both lines on the road. Your path is orange and the AI’s is cyan. In **Run history → Corners**, follow both paths from the same entry. Check who was quicker at the exit, then check again 80 metres later. Sometimes the slower apex wins the straight.
+
+The AI can test an exit in a private simulation. **Line learned** means the AI can try it. **AI lap test passed** means a simulated lap actually improved. If the line repeatedly loses time or runs wide in comparable conditions, the AI can give it up. [Read the corner-learning guide](docs/Corner-learning.md).
+
+<details>
+<summary><strong>How the AI checks your line and remembers a clean corner</strong></summary>
 
 **Pause** for a side-by-side comparison of your lap, sectors and telemetry with the AI. Open **Run history → You vs AI** to review a saved session. A † marks a clean standalone sector and an asterisk marks an unofficial time. [How to teach an unconventional exit, try a V-line and read the engineer's feedback](docs/Corner-learning.md).
 
@@ -34,9 +47,11 @@ Formula and GT gain more grip at speed, with the strongest effect in Formula. Tr
 
 See [Xbox setup on Mac](docs/mac-gamepad.md), [Windows controller checks](docs/Controller-test.md) and [the comparison with Ember](docs/ember-gamepad.md).
 
-## New in 0.2
+</details>
 
-[Bank a corner](#bank-a-corner) on Highbank Oval, [try four lines](#find-the-faster-exit) through the same chicane or [run a qualifying stint](#call-a-qualifying-stint) in the rain. When the car comes in, [compare the laps](#chase-your-ghost) and take your own best time back onto the circuit as a ghost.
+## Build the corner you want to drive
+
+[Bank a corner](#bank-a-corner) on Highbank Oval, [compare lines](#find-the-faster-exit) through the same chicane or [run a qualifying stint](#call-a-qualifying-stint) in the rain. When the car comes in, [compare the laps](#chase-your-ghost) and take your own best time back onto the circuit as a ghost.
 
 ## Bank a corner
 
@@ -83,7 +98,7 @@ Press **E** and drag a dot on the elevation profile. The road, run-off, automati
 A fast first apex can leave you on the wrong side of the road for the next turn. **Try the compromise at Circuit Zolder.**
 
 1. Select **Corner 06** with **Formula** chosen in the line guide. Click **Practise**. Let the AI finish the **Reference** run.
-2. Pick **Late apex**, **Wide entry** or **Compromise**. Each attempt starts with the same rolling approach, fuel and tyres. The clock keeps running past the exit, so the speed you carry down the straight counts.
+2. Try **Late apex**, **Wide entry**, **Compromise** or **V-line**. On a suitable bend, try **Kerb** to clip the painted inside edge. Each attempt starts with the same rolling approach, fuel and tyres. The clock keeps running past the exit, so the speed you carry down the straight counts.
 3. Compare entry, minimum and exit speed. Press **R** to repeat the run. Two consistent AI runs more than 0.02 seconds quicker than the reference can teach the driver that line.
 4. Press **Tab** to try it yourself. The AI sets up the approach and hands over at the gate. **Esc** returns to Design.
 
@@ -95,7 +110,16 @@ Practice uses a dry circuit and keeps your lap records intact. Leave **Run histo
 
 ## Choose a car for the job
 
+![Five Formula liveries and live colour mixing in the Zolder garage](docs/media/garage-03.gif)
+
+Open **AI driver** or **Engineer** to try a voice. Use **Listen** to preview your choice. Choose a different engineer without changing who drives. Press **X** on a controller to jump straight to the lists.
+
+<details>
+<summary><strong>See all three classes in motion</strong></summary>
+
 ![The garage turntable shows the Vela F26 Formula car, Volante RS GT and Boreal HX truck in different liveries](docs/media/garage.gif)
+
+</details>
 
 A **Formula** car gains grip with speed. A **GT** rewards a clean exit. In a **Truck**, try braking a board earlier. Switch between them on a circuit you know and listen for the kerbs, the gravel under the floor and the air release as the truck brakes.
 
@@ -103,7 +127,16 @@ Each class has three models with the same handling. Pick one of nine livery patt
 
 [See all nine vehicles](docs/media/lineup.png) · [Open the garage view](docs/media/garage.png) · [Meet the driver](docs/media/driver.png) · [Inspect a GT livery](docs/media/livery.png)
 
-### Take it out in the rain
+### Drive through a shower
+
+![Formula car on a wet Zolder start straight in heavy rain](docs/media/wet-zolder.png)
+
+Open **Pause → Weather → Weather plan**. Try sunshine, heavy rain and sunshine again. Watch where water gathers and where repeated passes start to dry the road. Listen for the forecast and decide when to box for tyres.
+
+Changing weather keeps the session in practice. For lap records choose fixed conditions. **Run history → Graphs → Weather** compares rainfall with water at the tyres, compound and track temperature.
+
+<details>
+<summary><strong>Choose a tyre for each class</strong></summary>
 
 ![A GT follows the racing line over wet kerbs in heavy rain at Spa-Francorchamps](docs/media/wet-chase.png)
 
@@ -116,6 +149,8 @@ In **Hotlap**, choose a run plan first, then open **Tyres & weather**. Pick **Dr
 | Truck | Standard | Wet |
 
 Try softs for a short attack or harder tyres for a longer run. Watch front and rear temperatures separately. A slide can cost grip long after you’ve straightened the car.
+
+</details>
 
 ## Call a qualifying stint
 
@@ -178,11 +213,13 @@ TrackLab saves up to 60 runs locally, sampling ten times a second. Choose **Reco
 
 ## Put your circuit on television
 
+![A Volante RS passes the trackside camera, rides a kerb and climbs the next bend in chase view](docs/media/tracklab.gif)
+
 ![Trackside camera following a GT down a curving straight at Spa](docs/media/racing.gif)
 
 Press **C** for **TV**. The director holds the bend as the car approaches, follows it past the apex and cuts to the next stretch of road. Turn up the sound for the engine sweeping across the stereo field and the echo off the pit wall. The crowd stays in the stands.
 
-**[Watch and hear the GT run at Spa](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.2/TrackLab-Broadcast.mp4)**
+**[Watch and hear the GT run at Spa](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.3/TrackLab-Broadcast.mp4)**
 
 - **V** switches between a clean picture, ’80s tape, ’90s colour and a cooler 2000s feed. Open **F10 → Graphics** to choose **Subtle**, **Classic** or **Worn** tracking for the ’80s picture.
 - **H** hides the instruments. Want to keep radio captions? Choose **F10 → Race & captions → Always**. Pick a caption size and contrast independently of the picture.
@@ -205,9 +242,9 @@ Clip a distance board and it comes down. Leave debris on the racing surface and 
 
 ![A recovery crane lifts the damaged car onto a flatbed for the return to the garage](docs/media/tow.gif)
 
-**[Watch the crash, radio exchange and recovery](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.2/TrackLab-Incident.mp4)** · [Crane close-up](docs/media/recovery.png) · [Return to the pits](docs/media/pits.png)
+**[Watch the crash, radio exchange and recovery](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.3/TrackLab-Incident.mp4)** · [Crane close-up](docs/media/recovery.png) · [Return to the pits](docs/media/pits.png)
 
-Try **Force crash…** on the Hotlap HUD or pause menu. **Esc** cancels the confirmation and leaves the car paused. Confirming ends the current run if there’s a clear path to a barrier. The circuit and lap records stay intact. Press **Space** to skip the recovery or **Enter** at the garage for another session.
+Try **Force crash…** on the Hotlap HUD or pause menu. **Esc** cancels the confirmation and leaves the car paused. A moving car continues under AI control to a suitable bend before the staged impact. Starting in the pits or with a damaged car can use a rolling start. The circuit and lap records stay intact. Press **Space** to skip the recovery or **Enter** at the garage for another session.
 
 <details>
 <summary><strong>Read the flags and call for recovery</strong></summary>
@@ -226,17 +263,17 @@ Ease off for yellow, be ready to stop for double yellow and wait for the green a
 
 TrackLab runs on **macOS on Apple Silicon or Intel** and **Windows x64**. You’ll need an OpenGL-capable graphics driver and room for a 960 × 600 window. A keyboard and mouse or trackpad cover the designer and driving controls. Both packages include the engine and .NET runtime.
 
-| Platform | Install build `0.2-20261216.014400` |
+| Platform | Install build `0.3-20261217.150206` |
 | --- | --- |
-| [macOS](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.2/TrackLab-0.2-20261216.014400-macOS.zip) | Extract the ZIP and open `TrackLab.app`. The universal app is ad hoc signed and has no Apple notarization. |
-| [Windows x64](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.2/TrackLab-0.2-20261216.014400-Windows.zip) | Extract the entire ZIP. Run `TrackLab\TrackLab.exe`. Keep the pack and data folder beside the unsigned executable. |
+| [macOS](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.3/TrackLab-0.3-20261217.150206-macOS.zip) | Extract the ZIP and open `TrackLab.app`. The universal app is ad hoc signed and has no Apple notarization. |
+| [Windows x64](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.3/TrackLab-0.3-20261217.150206-Windows.zip) | Extract the entire ZIP. Run `TrackLab\TrackLab.exe`. Keep the pack and data folder beside the unsigned executable. |
 
-[SHA-256 checksums](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.2/TrackLab-0.2-20261216.014400-SHA256SUMS.txt) · [What changed](CHANGELOG.md) · [Previous release 0.1](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.1)
+[SHA-256 checksums](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.3/TrackLab-0.3-20261217.150206-SHA256SUMS.txt) · [What changed](CHANGELOG.md) · [Previous release 0.2](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.2)
 
 ### Get on track in a minute
 
-1. Click to skip the opening or let the KodeFoxx cue roll into the film. On the start screen, press **A** for [About](docs/media/about.png) and the build ID.
-2. Select **Hotlap** or press **F5**. Pick a class and **Push lap**. Choose the driver and engineer voices independently from John, Bryce, Cori and Kristin. Keep **AI driver** and **Line and sectors** on.
+1. Click to skip the opening or let the KodeFoxx cue roll into the film. Choose **About** on the start screen to see the build ID.
+2. Select **Hotlap** or press **F5**. Pick a class and **Push lap**. Choose John, Bryce, Cori or Kristin for either role. GP Lambiasa and GP Lambiasa F are also available as engineers. Keep **AI driver** and **Line and sectors** on.
 3. Choose **Start hotlap**. The AI pulls out of the box. Watch one corner from above with **C**. Use the arrow keys to take over, or **Tab** to hand the car back.
 4. Press **Esc** to pause. Choose **Exit to editor** to change the bend, **Start screen** to review your run or **Exit game** to quit.
 
@@ -298,9 +335,9 @@ On a controller, move with the D-pad or left stick. **LB** jumps to channels and
 <details>
 <summary><strong>Set up a controller</strong></summary>
 
-### Xbox controller preview from source
+### Xbox controller
 
-In the 0.3 preview, connect an Xbox-compatible pad before launch or while playing. Press **A** to skip the film, **A** on Hotlap and **A** again to start. Release the stick and triggers before taking over from the AI.
+Connect an Xbox-compatible pad before launch or while playing. Press **A** to skip the film, **A** on Hotlap and **A** again to start. Release the stick and triggers before taking over from the AI.
 
 | Screen | Default Xbox controls |
 | --- | --- |
@@ -312,6 +349,8 @@ In the 0.3 preview, connect an Xbox-compatible pad before launch or while playin
 | Garage → Livery → Mix | Use left/right to adjust saturation, up/down for brightness and LB/RB for hue. Hold X for fine adjustments. A or B returns to the garage. Keyboard uses arrows, Q/E for hue, Shift for fine adjustments and Enter to finish. Changes save automatically. |
 | On track | Left stick steers, RT accelerates and LT brakes. Y changes camera, X calls for a stop, View switches drivers and Menu pauses or resumes. |
 | Recovery | A skips the tow or starts another session once back in the garage. |
+
+![Steering input and output with a live response graph](docs/media/controller.png)
 
 Open **F10 → Controller → Test & tune**. Choose Steering, LT Brake or RT Throttle with **LB/RB**. Leave the control at rest and press **Measure drift**. Check the suggested dead zone before applying it. Try **Smooth** for finer initial control or **Quick** for a stronger initial response. The graph and meters update as you move the control. Each axis saves automatically for that pad.
 
@@ -330,7 +369,11 @@ The packaged game starts in full screen. Press **F11** or **Alt + Enter** to swi
 
 Open [Graphics](docs/media/graphics.png) on the start screen. **Balanced** limits the 3D render to about 2.3 million pixels while keeping text sharp. **Native** uses display resolution. **Performance** lowers 3D resolution, disables edge smoothing and starts with shadows, lens flares and cinematic focus off. Switch individual effects back on to compare.
 
-From the start screen, open **Settings → Graphics**. Choose weather and use **Drive** for 30 seconds behind the moving AI car, **TV** for broadcast cameras or **Showroom** for a stationary car. **Dry + rain** runs two 15-second chase tests on the same circuit with a fresh warm-up for each. The two latest results stay visible so you can change one setting and repeat. If both runs hit the FPS cap, compare GPU time when available. Wet tyres and a slower line can change the scenery covered in 15 seconds. Compare profiles at the same size on the same circuit. Look for higher average FPS, a lower 95th-percentile frame time and fewer frames taking 50 ms or more. Press **Esc** to cancel.
+From the start screen, open **Settings → Graphics**. Choose weather and use **Drive** for 30 seconds behind the moving AI car, **TV** for broadcast cameras or **Showroom** for a stationary car. **Dry + rain** runs two 15-second chase tests on the same circuit with a fresh warm-up for each. The two latest results stay visible so you can change one setting and repeat. If both runs hit the FPS cap, compare GPU time when available. Wet tyres and a slower line can change the scenery covered in 15 seconds. Compare profiles at the same size on the same circuit. Look for higher average FPS, a lower 95th-percentile frame time and fewer frames taking 50 ms or more. Press **Esc** or **B** to cancel.
+
+![Dry and heavy rain results with average FPS, GPU time and slow frames at Zolder](docs/media/benchmark.png)
+
+When both runs hit the frame cap, compare GPU time if available. Wet tyres and speed can change how far the car travels in each pass.
 
 </details>
 
@@ -366,7 +409,7 @@ Install [Godot 4.8 .NET](https://godotengine.org/download/archive/4.8-stable/), 
 Put `dotnet` and `godot` on your PATH or set `GODOT` to the full path of the executable inside the app. The scripts also recognise a local toolchain under `.tools/`.
 
 ```bash
-git clone --branch release/0.2 https://github.com/KodeFoxx-Projects/Kf.Tracklab.git
+git clone --branch release/0.3 https://github.com/KodeFoxx-Projects/Kf.Tracklab.git
 cd Kf.Tracklab
 bash tools/preview.sh
 ```
@@ -385,7 +428,7 @@ Install [Godot 4.8 .NET](https://godotengine.org/download/archive/4.8-stable/), 
 Open PowerShell with `dotnet` and `godot` on your PATH, or use a local toolchain after cloning. For a local setup, extract the SDK ZIP into `.tools\dotnet\` and the Godot .NET Windows x64 ZIP into `.tools\`, keeping its `Godot_v4.8-stable_mono_win64` folder. The preview script prefers these local tools. Set `$env:GODOT` to the full path of a console executable to override the editor.
 
 ```powershell
-git clone --branch release/0.2 https://github.com/KodeFoxx-Projects/Kf.Tracklab.git
+git clone --branch release/0.3 https://github.com/KodeFoxx-Projects/Kf.Tracklab.git
 cd Kf.Tracklab
 .\tools\preview.ps1
 ```

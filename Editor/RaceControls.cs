@@ -30,6 +30,9 @@ public partial class Studio
         return box;
     }
 
+    string LapNotice => race.StagingCrash ? "Crash demo  ·  Untimed" :
+        !race.LapValid && race.FlyingLap && !race.PitRequested ? "Lap invalid  ·  Track limits" : "";
+
     void RaceHud()
     {
         float w=Size.X,h=Size.Y,cx=w/2;
@@ -43,10 +46,10 @@ public partial class Studio
             Dash(cx,h-77);
             Instruments(w,h-119);
             SignalHud(); GhostHud();
-            if(!race.LapValid && race.FlyingLap && !race.PitRequested)
+            if(LapNotice.Length>0)
             {
                 Glass(cx-109,108,218,32);
-                Label("Lap invalid  ·  Track limits",cx,124,14,CoastColor,bold,.5f);
+                Label(LapNotice,cx,124,14,CoastColor,bold,.5f);
             }
         }
         else if(!racePaused) DrawCleanCaptions();

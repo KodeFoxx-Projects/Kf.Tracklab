@@ -2,7 +2,7 @@
 
 Use one branch per release series, such as `release/0.1`. Build IDs use Brussels time in the form `0.X-YYYYMMDD.HHMMSS`. Rebuilding from a stamped checkout keeps the ID. Both platform archives contain a matching manifest.
 
-1. Create the release branch from the reviewed development commit. Keep previous release branches intact. Update the series in [version.mjs](../tools/version.mjs) when the release number changes.
+1. Create the release branch from the reviewed development commit. Keep every release branch. After publishing and verifying the downloads, lock the packaged branch read-only at the tagged commit. Leave deletion and force pushes disabled. Start the next series from that commit. Update the series in [version.mjs](../tools/version.mjs) when the release number changes.
 2. Run `node tools/version.mjs stamp` once for a new build. Commit the generated [BuildInfo.cs](../Editor/BuildInfo.cs), [project.godot](../project.godot) and [export presets](../export_presets.cfg) together. Verify with `node tools/version.mjs check`. Record the ID and user-facing changes in [the changelog](../CHANGELOG.md).
 3. Run the [test suites and isolated game checks](../README.md#check-a-change). Inspect the file printed after `TRACKLAB_RUN_LOG=` with `node tools/review-run.mjs <file>`. Confirm that normal smoke tests report a clean exit with no warnings or errors. Keep diagnostic probes separate from regular playtests. Verify the intro credit, pit launch, manual takeover, AI handover, sector timer and reloading the saved circuit.
 4. Review the [intro shot list](../Editor/OpeningShots.cs). If the editor, car models, paint, HUD or cameras changed, refresh the corresponding README media. On a Mac, run the commands below from the repository root.
@@ -11,7 +11,7 @@ Use one branch per release series, such as `release/0.1`. Build IDs use Brussels
 
 ## 0.3 development references
 
-During 0.3, a successful push check fast-forwards the other branch between `main` and `release/0.3`. Release pushes also wait for packaged checks. The sync job never force-pushes, tags a version or publishes a release. If the branches diverge, reconcile both histories before retrying. Remove the 0.3 sync job when moving main to the next series.
+During 0.3, a successful push check fast-forwards the other branch between `main` and `release/0.3`. Release pushes also wait for packaged checks. The sync job never force-pushes, tags a version or publishes a release. If the branches diverge, reconcile both histories before retrying. Retire the 0.3 sync job in the next series. Never unlock a shipped branch to sync it with new development.
 
 Use the [CircuitDesigner lessons](CircuitDesigner.md) when changing racing lines, simulation timing or circuit geometry. The [spellbook notes](Spellbook.md) suggest ways to test an idea or turn playtest feedback into a reproducible case. The [Windows controller test](Controller-test.md) covers physical input.
 
@@ -94,7 +94,7 @@ Retain the licences and build manifests inside the archives. Do not describe the
 
 ### Check the exact release candidates
 
-The **C# checks** workflow runs on a release branch push or manual dispatch. The staging job exports both platforms once on a Mac. Three clean runners receive the same artifact by ID. They check both manifests, checksums, packs and runtimes before launching the native build from a new path containing spaces and an accented character. The isolated test saves and reopens a circuit, renders all four radio voices, reads back SQLite telemetry samples and checks for a clean shutdown. Separate jobs return an exported Mac circuit through a Windows import and re-export to another Mac.
+The **C# checks** workflow runs on a release branch push or manual dispatch. The staging job exports both platforms once on a Mac. Three clean runners receive the same artifact by ID. They check both manifests, checksums, packs and runtimes before launching the native build from a new path containing spaces and an accented character. The isolated test saves and reopens a circuit, checks the packaged radio voices, reads back SQLite telemetry samples and checks for a clean shutdown. Separate jobs return an exported Mac circuit through a Windows import and re-export to another Mac.
 
 Only promote the two versioned ZIPs and checksum file from that successful workflow run. The review artifact expires after 14 days. A failed check blocks promotion. The workflow has read-only repository access and does not publish releases.
 
