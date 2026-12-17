@@ -147,9 +147,12 @@ public partial class Studio
             await Choose(455,460);
             Check(schedule!=null && changingWeather && SecondsLeft==60 && sky==0 && nextSky==4,"timed plan");
             Run(3);
-            Check(SecondsLeft==60 && slotTicks==7200,"paused forecast frozen");
+            Check(SecondsLeft==60 && slotTicks==7200 && race.Sunlight==1,"paused sunshine keeps the dry sky");
             PauseRace(false);
-            Run(1150);
+            Run(3);
+            Check(race.Sunlight==1 && SkyLabel=="Sunshine" && race.TrackWetness==0,
+                "first surface update stays clear after resuming");
+            Run(1147);
             Check(slot==1 && forecastReported && trackTempC>34 && race.Rainfall==0,"prior storm warning in sunshine");
             Run(850);
             Check(slot==2 && race.Rainfall==1 && race.TrackWetness>.4f && rainLevel==1 &&
@@ -160,7 +163,8 @@ public partial class Studio
             await capture("Surface-Storm");
             Run(240);
             Check(tyreAdvice=="boxwet" && !race.PitRequested,"engineer issued the wet-tyre call");
-            Check(slot==3 && race.Rainfall<1 && sky==0,"new clearing slot");
+            Check(slot==3 && race.Rainfall<1 && sky==0 && race.Sunlight is >0 and <1,
+                "new clearing slot restores sunlight gradually");
             EndSession();
             GD.Print("Surface probe passed · wet, paused, clearing, sunny, rain returns and timing isolation");
         }

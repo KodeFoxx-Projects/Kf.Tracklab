@@ -45,10 +45,15 @@ public partial class Studio
     void ApplyForecast()
     {
         if(!forecastOpen || !CanChangeWeather) return;
+        bool fromDryPreset=!changingWeather && race.Wetness==0;
         BeginVariableWeather();
         schedule=draft.Copy();
         slot=0;
         nextSky=schedule.Pick(0);
+        // The fixed dry preset has a clear sky but no simulated sunlight.
+        // Keep it clear at the first forecast sample instead of going fully
+        // overcast and taking a minute to recover. Live plans keep their sky.
+        if(fromDryPreset && nextSky==0) race.SetRain(0,1);
         NextWeatherSlot();
         PreviewWeather(-1);
         Notify($"Forecast running · {SkyNames[sky]} then {SkyNames[nextSky]}");

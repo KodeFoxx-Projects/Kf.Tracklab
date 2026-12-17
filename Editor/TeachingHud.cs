@@ -82,8 +82,9 @@ public partial class Studio
         {
             Box(new(x,y,3,h),CoastColor);
             Label($"{cue.Pending} SAVED  ·  {lessonCompound.ToString().ToUpperInvariant()}",x+13,y+h*.29f,12,CoastColor,bold);
-            string status=lessonTrials!=null?"Testing · Private AI push":requestedTest?"AI push queued":
-                program==RunPlan.LongRun?"Pause · Test my corners":"Waiting for an AI push";
+            string status=HardPushActive?"Test after Hard Push":lessonTrials!=null?"Testing · Private AI push":
+                requestedTest?"AI push queued":program==RunPlan.LongRun?"Pause · Test my corners":
+                coach?.NeedsReference==true?"Waiting for an AI push":"Waiting for an exit test";
             Label(status,x+13,y+h*.66f,15,White,bold,0,211);
             return y+h+6;
         }

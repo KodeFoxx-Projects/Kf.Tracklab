@@ -33,9 +33,10 @@ public partial class Studio
     bool CanHardPush=>pushTest==null && OrderAvailable && remainingLaps==0 && resumePace==null &&
         !changingWeather && !tvTest && !recordRace && captureLeft<=0 && race.LapValid &&
         race.Flag is TrackFlag.None or TrackFlag.Green && pendingLines==null && pendingLessons==null &&
-        lessonTrials==null && coach?.HasStaged!=true;
+        lessonTrials==null && !requestedTest && coach?.HasStaged!=true;
     string HardPushStatus=>pushReport.Length>0?pushReport:
         changingWeather?"Fixed conditions needed":!race.AutoDrive?"Return control to the AI":
+        lessonTrials!=null || requestedTest?"Wait for the corner test":
         remainingLaps>0 || resumePace!=null?"Finish the current stint order":
         !race.LapValid?"Wait for a clean lap":"Compare AI lines on private push laps";
 
