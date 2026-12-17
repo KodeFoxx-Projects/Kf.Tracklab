@@ -38,18 +38,21 @@ $env:GODOT = $editor.FullName
 # needs the separator to pass --smoke through to OS.GetCmdlineUserArgs().
 $editorLog = Join-Path $root 'editor-smoke.log'
 & ./tools/preview.ps1 --headless --log-file $editorLog --quit-after 600 '--' '--smoke'
-if ($LASTEXITCODE -or !(Select-String -Quiet -Path $editorLog -SimpleMatch 'TrackLab editor smoke test passed')) {
+if ($LASTEXITCODE -or !(Select-String -Quiet -Path $editorLog -SimpleMatch 'TrackLab editor smoke test passed') -or
+    (Select-String -Quiet -Path $editorLog -SimpleMatch 'Handle is not initialized')) {
     throw 'The Windows editor smoke test failed.'
 }
 $probes = @{
     gamepad = 'Gamepad probe passed'
     development = 'Simulated human takeover, SQLite save, reload and recording opt-out passed'
+    engine = 'Engine audio probe passed'
     engineer = 'Engineer checks passed'
 }
 foreach ($probe in $probes.Keys) {
     $probeLog = Join-Path $root "$probe.log"
     & $env:GODOT --headless --path $PWD.Path --log-file $probeLog --quit-after 3000 -- --smoke "--$probe-probe"
-    if ($LASTEXITCODE -or !(Select-String -Quiet -Path $probeLog -SimpleMatch $probes[$probe])) {
+    if ($LASTEXITCODE -or !(Select-String -Quiet -Path $probeLog -SimpleMatch $probes[$probe]) -or
+        (Select-String -Quiet -Path $probeLog -SimpleMatch 'Handle is not initialized')) {
         throw "The Windows $probe checks failed."
     }
 }
@@ -75,7 +78,7 @@ if (!$process.WaitForExit(90000)) {
 }
 $log = Get-Content -Raw $gameLog
 Write-Host $log
-if ($process.ExitCode -ne 0 -or $log -notmatch 'TrackLab editor smoke test passed' -or
+if ($process.ExitCode -ne 0 -or $log -match 'Handle is not initialized' -or $log -notmatch 'TrackLab editor smoke test passed' -or
     $log -notmatch 'TRACKLAB_PACKAGED_CHECKS=radio-4,sqlite,save-reopen') {
     throw 'The exported Windows game failed its smoke test.'
 }

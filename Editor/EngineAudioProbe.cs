@@ -15,6 +15,7 @@ public partial class TrackAudio
         int slot=AudioServer.GetBusEffectCount(bus);
         float rate=AudioServer.GetMixRate();
         var playback=new List<Vector2>();
+        var loops=new Dictionary<CarClass,(WeakReference Idle,WeakReference Drive)>();
         using var capture=new AudioEffectCapture { BufferLength=2 };
         AudioServer.AddBusEffect(bus,capture);
         try
@@ -23,6 +24,7 @@ public partial class TrackAudio
             foreach(var type in Enum.GetValues<CarClass>())
             {
                 Start(type);
+                loops.Add(type,(new(low.Stream),new(high.Stream)));
                 playback.Clear();
                 var steady=await Measure("cruise",.2f,3,.84f);
                 var loaded=await Measure("loaded",1,3,.84f);
@@ -37,6 +39,21 @@ public partial class TrackAudio
                 await Measure("muted",1,4,.84f);
                 Mix(1,0,0,0,0);
             }
+            // Only the isolated probe forces collection. Revisit all three
+            // pairings after the players have switched away from the first two.
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            foreach(var (type,pair) in loops)
+            {
+                Start(type);
+                if(!ReferenceEquals(pair.Idle.Target,low.Stream) || !ReferenceEquals(pair.Drive.Target,high.Stream) ||
+                    !IsInstanceValid(low.Stream) || !IsInstanceValid(high.Stream))
+                    throw new InvalidOperationException($"Engine loop lifetime changed for {type}");
+            }
+            if(!ReferenceEquals(loops[CarClass.Truck].Idle.Target,LoadClip("diesel_truck_idle_loop")) ||
+                recordedLoops.Count!=7)
+                throw new InvalidOperationException("Recovery and engine audio must share seven recorded loops");
+            GD.Print("Engine loop reuse passed · three cars and one shared recovery idle");
             GD.Print("Engine audio probe passed");
         }
         finally

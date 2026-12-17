@@ -96,6 +96,21 @@ class ArchiveChecks(unittest.TestCase):
             verify_pair(self.root, self.manifest)
 
     @patch("check_archives.subprocess.run")
+    def test_handle_error_overrides_successful_probe(self, launch):
+        marker = "Gamepad probe passed"
+        error = "ERROR: System.InvalidOperationException: Handle is not initialized."
+        for source in ("console", "log"):
+            def fake_game(args, **kwargs):
+                log = args[args.index("--log-file")+1]
+                log.write_text(marker + ("\n"+error if source=="log" else ""), encoding="utf-8")
+                launch.return_value.stdout = error.encode() if source=="console" else b""
+                launch.return_value.returncode = 0
+                return launch.return_value
+            launch.side_effect = fake_game
+            with self.subTest(source=source), self.assertRaisesRegex(ValueError, "#115"):
+                run_probe(self.root/"game", self.root/source, marker, "--gamepad-probe")
+
+    @patch("check_archives.subprocess.run")
     def test_controller_probe_requires_its_own_checkpoint(self, launch):
         def fake_game(args, **kwargs):
             self.assertEqual(args[-3:], ["--", "--smoke", "--gamepad-probe"])

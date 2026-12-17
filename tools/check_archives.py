@@ -124,6 +124,9 @@ def run_probe(game, folder, marker, *probes):
                              cwd=game.parent, env=env, timeout=150,
                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     output = log.read_text(encoding="utf-8") if log.is_file() else ""
+    # Godot may log a managed handle error and still exit successfully (#115).
+    if "Handle is not initialized" in output or b"Handle is not initialized" in process.stdout:
+        raise ValueError(f"Packaged game {folder.name} logged an uninitialized handle (#115)")
     if process.returncode or marker not in output:
         print(process.stdout.decode("utf-8", errors="replace")[-2400:])
         raise ValueError(f"Packaged game {folder.name} failed\n"+output[-2400:])

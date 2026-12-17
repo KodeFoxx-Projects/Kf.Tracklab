@@ -71,6 +71,7 @@ public partial class TrackAudio : Node
     public override void _ExitTree()
     {
         Stop();
+        recordedLoops.Clear();
         RemoveBroadcastAudio();
         RemoveMix();
         int tyres=AudioServer.GetBusIndex(TyreBus);
@@ -110,10 +111,17 @@ public partial class TrackAudio : Node
         LoopEnd=pcm.Length/2
     };
 
-    static AudioStreamOggVorbis LoadClip(string id,bool loop=true)
+    // Keep a managed owner across car switches. Godot can otherwise reuse
+    // a cached dependency between wrapper collection and finalization (#115).
+    // Only the six engine loops and skid loop use this path. Recovery shares
+    // the truck idle loop. The much larger speech banks stay on demand.
+    readonly Dictionary<string,AudioStreamOggVorbis> recordedLoops=new(7);
+    AudioStreamOggVorbis LoadClip(string id)
     {
+        if(recordedLoops.TryGetValue(id,out var cached)) return cached;
         var sound=GD.Load<AudioStreamOggVorbis>("res://Assets/Audio/"+id+".ogg");
-        sound.Loop=loop;
+        sound.Loop=true;
+        recordedLoops.Add(id,sound);
         return sound;
     }
 

@@ -2,6 +2,8 @@
 
 ## TrackLab 0.3 · In development
 
+- Switching cars reuses the recorded engine loops. This works around a Godot resource lifetime error reproduced in isolation. Windows checks now test loop reuse and reject the error even if the game exits normally.
+
 - Closing run history releases the chart and its samples. Circuit edits release temporary mesh data sooner. Car changes build the selected driver once, and repeated woodland layouts reuse their tree buffers.
 
 - **Pit wall messages** stay on the left in both driving HUD modes. Longer calls wrap clear of the car, timing tower and pace controls.

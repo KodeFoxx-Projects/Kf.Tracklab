@@ -85,6 +85,10 @@ dotnet run -c Release --project Tests/Storage/StorageTests.csproj
 
 ### Windows grid regression (#115)
 
+The audio system holds the six recorded engine loops and one skid loop for its lifetime. The recovery truck shares the idle clip. The Windows engine test switches between Formula, GT and truck, collects unused wrappers in the isolated test process and checks that each car gets the same live audio objects back. The normal game never forces a collection for this workaround.
+
+Run `TrackLab.exe --headless --audio-driver Dummy --log-file engine.log -- --smoke --engine-probe` from the extracted game folder. Look for **Engine loop reuse passed** and **Engine audio probe passed**. Treat **Handle is not initialized** as a failure even if those lines appear. Reopen #115 with the build ID and stage if it returns.
+
 Inspect an existing Godot log without launching the game.
 
 ```powershell
