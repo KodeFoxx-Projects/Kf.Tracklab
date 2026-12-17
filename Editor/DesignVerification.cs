@@ -222,9 +222,14 @@ public partial class Studio
         Check(racePaused,"pause on track");
         await capture("Pad-Pause");
         Send(JoyButton.A); Check(!racePaused,"resume");
-        Send(JoyButton.Start); await frame();
-        Send(JoyButton.DpadRight); Send(JoyButton.A); await frame();
+        AssignButton(2,JoyButton.DpadRight);
+        Send(JoyButton.DpadRight); await frame();
+        Send(JoyButton.DpadRight);
+        Check(racePaused,"remapped Pause stole D-pad navigation");
+        AssignButton(2,JoyButton.A);
+        Send(JoyButton.A); await frame();
         Check(pitPanel && racePaused,"pit wall from pause");
+        AssignButton(2,JoyButton.Start);
         Send(JoyButton.B); await frame();
         Check(!pitPanel && racePaused,"return from pit wall stays paused");
         GoHome(); await frame();
@@ -342,6 +347,32 @@ public partial class Studio
         SelectPad(-1,new(-1,"",false));
         ConnectPad([new(3,"xbox-bluetooth",true)],3);
         Check(selectedPad==-1,"Bluetooth reconnect ignored keyboard-only selection");
+        PadDevice[] pair=[new(7,"same-model",true),new(8,"same-model",true)];
+        ChoosePad(pair,0);
+        stickDead=.21f;
+        CalibratePad(new(.12f,.1f)); CalibratePad(new(.88f,.9f));
+        Check(waitForNeutral && PadValues(.2f,new(.12f,.1f))==Vector3.Zero &&
+            PadValues(1,new(.88f,.9f))==Vector3.One,"first pad endpoints");
+        ChoosePad(pair,1);
+        Check(stickDead==.14f && triggerRest==Vector2.Zero && triggerFull==Vector2.One,
+            "second pad inherited the first pad's calibration");
+        stickDead=.08f;
+        CalibratePad(new(.05f,0)); CalibratePad(new(.95f,1));
+        CalibratePad(new(.05f,0)); CalibratePad(new(.06f,.8f));
+        Check(triggerFull==new Vector2(.95f,1),"failed calibration changed saved values");
+        ChoosePad(pair,-1);
+        ChoosePad(pair,0);
+        Check(stickDead==.21f && triggerRest==new Vector2(.12f,.1f) &&
+            triggerFull==new Vector2(.88f,.9f),"restoring the first pad after keyboard-only");
+        ChoosePad(pair,1);
+        Check(stickDead==.08f && triggerRest==new Vector2(.05f,0) &&
+            triggerFull==new Vector2(.95f,1),"restoring the second pad");
+        PadConnection(8,false);
+        ConnectPad([pair[0]]);
+        Check(selectedPad==-1,"missing second pad claimed the first controller");
+        ConnectPad([new(6,"other",true),pair[0],pair[1]],8);
+        Check(selectedPad==8 && padSlot==2 && stickDead==.08f,"second pad after unrelated device reorder");
+        ChoosePad(pair,-1);
         Press(Key.F10); Press(Key.Escape);
         Check(dialog==Dialog.None && racePaused,"keyboard settings resumed a disconnected manual car");
         EndSession();

@@ -1,0 +1,32 @@
+# TrackLab 0.3 Windows driving checks
+
+Use the packaged Windows game. Record the build ID, pad model and connection. Leave recording on for the comparison exercises. Press **F8** when something feels wrong and **Shift + F8** to find the local report. Review the report before sharing. An automated controller test cannot measure stick feel, physical trigger travel or Bluetooth reconnection.
+
+## Circuit Zolder · Formula · Push · Medium · Dry
+
+1. Let the AI finish a flying lap. Take over before braking for a tight bend. Listen for the engineer. Any driver reply should stop immediately. Try a slower entry, turn later and unwind the steering earlier. Hand back after the exit. Check the pit wall for a line decision. Repeat at a different bend if the AI is already quicker.
+2. Pause. Compare the solo times and look for the assisted lap label. Move over the graph or map. Use **LB/RB** to compare neighbouring turns. Use **Next lesson** to see how a saved pass differs from its reference. **Session traces** brings back the two laps. Check readability in a small window as well as full screen.
+3. Ride the kerb with a tyre on the line. Compare that with a deliberate excursion beyond the paint. Only the latter should trigger a track-limits penalty. Use **Limits** to locate the loss on the trace. Drive a clean corner later in the same lap. Verify that it can still teach the AI.
+4. Open **Run history**. Check **You vs AI**, **Corners** and **Compare lines** on the same recording. Look for an engineer note for the selected turn. Restart with the same setup to check learning. A manual best requires a valid solo lap.
+
+These steps cover #95–97, #99, #101, #103, #105, #107 and #110–113. See [how to read a line decision](Corner-learning.md).
+
+## Ardenne Park · GT and Truck
+
+1. Check straight braking, then progressively add steering while easing off LT. Listen for tyre scrub and watch for skid marks. Apply RT gradually and then hold it as the car straightens. Note any alternating surge and cut. Repeat a familiar bend with wet tyres in heavy rain.
+2. Pass the pit entry without requesting service. Check the next lap starts normally. Request a stop explicitly on the next approach and confirm the mapped button in the local log.
+3. Try a corner in the truck before the AI has a reference. Start a fresh Push session with matching tyres and conditions. Check the saved line against the simulated AI and read the engineer notes. A rejected line should have a reason. The private test must leave the leaderboard alone.
+4. Compare the three classes at steady revs, under load and on lift-off. Check a shift and a spoken tip in chase and TV views on speakers and headphones. Use **F6** to isolate the motor.
+
+These steps cover #94, #100, #102, #104, #106–109. For #66, complete the [two-controller checks](Controller-test.md). For #4, repeat the editor save, reload, four camera views and replay on the extracted release archive.
+
+## Reproducible checks
+
+The [release guide](Release.md) covers packaging and the isolated Godot probes. For the controller and line simulations, run these from the repository root with the pinned SDK.
+
+```powershell
+dotnet run -c Release --project Tests/Racing/RacingTests.csproj -- --pad-grip
+dotnet run -c Release --project Tests/Racing/RacingTests.csproj -- --teaching
+dotnet run -c Release --project Tests/Storage/StorageTests.csproj
+.\tools\preview.ps1 --windowed --resolution 960x600 --audio-driver Dummy '--' --smoke --development-probe
+```

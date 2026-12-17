@@ -87,8 +87,21 @@ public partial class Studio
                 if(done.Result.Exists(r=>!ReferenceEquals(current.Lesson(r.Knot),r.Original))) checkSavedLines=true;
                 else
                 {
-                    foreach(var result in done.Result) current.ApplyTrial(result);
-                    if(done.Result.Count>0) Brief($"Simulated AI · checked {done.Result.Count} saved corners on {lessonCompound}");
+                    int accepted=0;
+                    float gain=0;
+                    foreach(var result in done.Result)
+                    {
+                        current.ApplyTrial(result);
+                        if(!current.Learned(result.Knot)) continue;
+                        accepted++;
+                        gain+=result.LapGain;
+                    }
+                    if(done.Result.Count>0)
+                    {
+                        string report=$"Simulated AI · {accepted} of {done.Result.Count} lines adopted on {lessonCompound}";
+                        if(accepted>0) report+=$" · Test lap {gain:F3} s faster";
+                        Brief(report);
+                    }
                 }
             }
         }

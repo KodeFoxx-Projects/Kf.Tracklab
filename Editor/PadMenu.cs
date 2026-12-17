@@ -112,7 +112,7 @@ public partial class Studio
             dialog==Dialog.None && view==View.Race && racePaused && sessionMap!=null &&
             button is JoyButton.LeftShoulder or JoyButton.RightShoulder)
         {
-            sessionMap.Step(button==JoyButton.LeftShoulder?-1:1);
+            sessionMap.Step(button==JoyButton.LeftShoulder?-1:1,coach);
             return true;
         }
         if(!confirmExit && dialog==Dialog.Telemetry && !loadingHistory && detail!=null &&

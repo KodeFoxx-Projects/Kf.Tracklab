@@ -5,7 +5,8 @@ using static System.FormattableString;
 namespace TrackLab;
 public partial class Studio
 {
-    readonly HashSet<int> discussed=new(),vTurns=new();
+    readonly HashSet<int> vTurns=new();
+    readonly Dictionary<(int knot,bool ai),int> discussed=new();
     int nextTechniqueTick;
     string techniqueNote="";
 
@@ -40,9 +41,13 @@ public partial class Studio
         return ("","",0);
     }
 
+    // Both drivers can learn at the same bend. A generic tip should never
+    // prevent us sharing stronger evidence recorded on a subsequent lap.
+    bool NewAdvice(int knot,bool ai,int priority) => priority>discussed.GetValueOrDefault((knot,ai));
+
     void OfferLineAdvice()
     {
-        if(runTick<nextTechniqueTick || runTick<nextAdviceTick || !race.WithinTrackLimits ||
+        if(!ClearRadio || runTick<nextTechniqueTick || runTick<nextAdviceTick || !race.WithinTrackLimits ||
            race.SectorStatus==SplitStatus.Empty || race.Damage>0 || race.Speed<18 ||
            race.Order==PaceOrder.Conserve || race.Wetness>0 || racePaused) return;
         nextTechniqueTick=runTick+30;
@@ -52,20 +57,23 @@ public partial class Studio
         float nearest=float.MaxValue;
         for(int k=0;k<apexDistance.Length;k++)
         {
-            if(layout.Radii[k]<=0 || discussed.Contains(k)) continue;
+            if(layout.Radii[k]<=0) continue;
             float metres=(apexDistance[k]-here+layout.Length*2)%layout.Length;
             float seconds=metres/race.Speed;
             if(seconds is <5 or >8.5f) continue;
             var advice=AdviceFor(coach?.Lesson(k),race.AutoDrive,race.UsesVLine(k),vTurns.Contains(k),layout.Radii[k]>=100);
-            if(advice.priority==0 || advice.priority<priority || advice.priority==priority && metres>=nearest) continue;
+            if(!NewAdvice(k,race.AutoDrive,advice.priority) || advice.priority<priority ||
+               advice.priority==priority && metres>=nearest) continue;
             (cue,note,priority)=advice;
             selected=k; nearest=metres;
         }
         if(selected<0) return;
-        discussed.Add(selected);
+        discussed[(selected,race.AutoDrive)]=priority;
         nextTechniqueTick=runTick+120*30;
         techniqueNote=$"Turn {selected+1} · {note}";
         Brief(techniqueNote);
-        Radio("",cue,priority:0,turn:selected+1);
+        // A routine sector split can wait until the engineer finishes.
+        // Pit instructions and safety calls still interrupt immediately.
+        Radio("",cue,turn:selected+1);
     }
 }

@@ -141,17 +141,20 @@ static class TeachingChecks
             race.DemonstrationCount==0 && race.ExportLearning().SequenceEqual(snapshot.Pace),
             "simulated reference leaves live records and memory alone");
         var match=results.Single();
+        string verdict="";
+        coach.Changed+=(_,_,reason)=>verdict=reason;
         coach.ApplyTrial(match);
-        Check(coach.PendingCount==0 && coach.Lesson(5) is {Simulated:true,Active:false},"slow line compared");
+        Check(coach.PendingCount==0 && coach.Lesson(5) is {Simulated:true,Active:false} && verdict.Length>0,
+            "a rejected corner still has a decision in the engineer notes");
         var quick=new CornerLesson(Human:match.Reference with { Seconds=match.Reference.Seconds-.2f });
         coach.Restore(5,quick);
         coach.ApplyTrial(match);
         Check(coach.PendingCount==1,"discard stale private result");
         coach.ApplyTrial(match with {Original=quick});
-        Check(!coach.Learned(5),"fast human split with no lap gain");
+        Check(!coach.Learned(5) && verdict.Contains("full lap"),"fast human split with no lap gain");
         coach.Restore(5,quick);
         coach.ApplyTrial(match with {Original=quick,LapGain=.03f});
-        Check(coach.Learned(5) && coach.Lesson(5)!.Simulated,"verified lap gain");
+        Check(coach.Learned(5) && coach.Lesson(5)!.Simulated && verdict.Contains("simulated AI"),"verified lap gain");
         // A slower apex followed by a stronger exit at Kleine Chicane.
         // Use the real AI to check the path and both timing gates.
         var b=match.Reference;

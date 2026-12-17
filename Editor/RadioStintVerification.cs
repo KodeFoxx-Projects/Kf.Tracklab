@@ -109,17 +109,8 @@ public partial class Studio
         {
             // Each stereo file starts a separate stint, so the subtitle
             // timestamps follow its mixer frames rather than simulated time.
-            var pcm=new byte[mix.Count*4];
-            int cursor=0;
-            void Append(float value)
-            {
-                short x=(short)Math.Round(Math.Clamp(value,-1,1)*32767);
-                pcm[cursor++]=(byte)x; pcm[cursor++]=(byte)(x>>8);
-            }
-            foreach(var pair in mix) { Append(pair.X); Append(pair.Y); }
-            using var wav=new AudioStreamWav { Data=pcm,MixRate=rate,Stereo=true,Format=AudioStreamWav.FormatEnum.Format16Bits };
             string file=Path.Combine(directory,carClass.ToString());
-            Check(wav.SaveToWav(file+".wav")==Error.Ok,"could not save listening copy");
+            TrackAudio.SaveListeningCopy(file+".wav",mix,rate);
             File.WriteAllText(file+".srt",subtitles.ToString());
             double peak=mix.Max(v=>Math.Max(Math.Abs(v.X),Math.Abs(v.Y)));
             Check(double.IsFinite(peak) && peak>.05,"silent master mix");
@@ -144,13 +135,20 @@ public partial class Studio
             Radio("","red",priority:3);
             Check(activeCue=="red" && radioQueue.Count==0 && messagePriority==3,"safety call delayed");
             RadioFrame(radioTime+1);
-            Check(ClearRadio,"stalled mixer blocked the queue");
+            Check(ClearRadio && !sound.SpeechPlaying,"stalled mixer retained expired audio");
             Save();
 
             Prepare(CarClass.GT,3,1);
             SampleCoaching();
             await Listen("prepare");
             await Listen("prepdriver",true);
+            Radio("","heard",true);
+            Check(sound.SpeechPlaying,"driver reply failed to start");
+            RadioFrame(radioTime+1);
+            Check(!sound.SpeechPlaying,"expired driver reply survived the mixer deadline");
+            Radio("","heard",true);
+            SwitchDriver();
+            Check(!sound.SpeechPlaying && !race.AutoDrive && radioQueue.Count==0,"driver audible after handoff");
             Save();
 
             Prepare(CarClass.Truck,2,0);

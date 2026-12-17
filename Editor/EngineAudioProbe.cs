@@ -1,5 +1,6 @@
 using Godot;
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 
 namespace TrackLab;
@@ -8,11 +9,12 @@ public partial class TrackAudio
 {
     // --smoke --engine-probe isolates the motor fader. Measure after the
     // broadcast bus limiter, including both recorded and generated voices.
-    internal async Task VerifyEngines()
+    internal async Task VerifyEngines(Func<string,string> probePath)
     {
         int bus=AudioServer.GetBusIndex(RaceBus);
         int slot=AudioServer.GetBusEffectCount(bus);
         float rate=AudioServer.GetMixRate();
+        var playback=new List<Vector2>();
         using var capture=new AudioEffectCapture { BufferLength=2 };
         AudioServer.AddBusEffect(bus,capture);
         try
@@ -21,12 +23,19 @@ public partial class TrackAudio
             foreach(var type in Enum.GetValues<CarClass>())
             {
                 Start(type);
+                playback.Clear();
                 var steady=await Measure("cruise",.2f,3,.84f);
                 var loaded=await Measure("loaded",1,3,.84f);
                 await Measure("shift",1,4,.63f,true);
                 await Measure("lift",0,4,.63f);
                 if(loaded.rms<steady.rms*1.25 || loaded.bass<steady.bass*1.2 || loaded.edge<steady.edge*1.1)
                     throw new InvalidOperationException($"{type} engine lacks contrast at matched rpm");
+                string path=probePath($"Builds/Engine-{type}.wav");
+                SaveListeningCopy(path,playback,(int)rate,fadeEdges:true);
+                GD.Print($"Engine listening copy {path}");
+                Mix(0,0,0,0,0);
+                await Measure("muted",1,4,.84f);
+                Mix(1,0,0,0,0);
             }
             GD.Print("Engine audio probe passed");
         }
@@ -39,7 +48,7 @@ public partial class TrackAudio
         async Task<(double rms,double bass,double edge)> Measure(string state,float throttle,int next,float rpm,bool transient=false)
         {
             ulong start=Time.GetTicksMsec(),last=start;
-            bool measuring=transient;
+            bool measuring=transient, muted=state=="muted";
             capture.ClearBuffer();
             while(!measuring || capture.GetFramesAvailable()<rate*.42f)
             {
@@ -51,14 +60,17 @@ public partial class TrackAudio
                 last=now;
                 if(!measuring && now-start>380)
                 {
-                    capture.ClearBuffer();
+                    if(!muted) playback.AddRange(capture.GetBuffer(capture.GetFramesAvailable()));
+                    else capture.ClearBuffer();
                     measuring=true;
                 }
             }
             int n=capture.GetFramesAvailable();
             double energy=0,bass=0,edge=0,peak=0,low=0,mid=0;
             double a=1-Math.Exp(-Math.Tau*125/rate), b=1-Math.Exp(-Math.Tau*900/rate);
-            foreach(var pair in capture.GetBuffer(n))
+            var frames=capture.GetBuffer(n);
+            if(!muted) playback.AddRange(frames);
+            foreach(var pair in frames)
             {
                 double x=(pair.X+pair.Y)*.5;
                 low+=a*(x-low);
@@ -70,9 +82,31 @@ public partial class TrackAudio
             }
             double Db(double power)=>10*Math.Log10(power/n+1e-12);
             GD.Print($"{model} {state} RMS {Db(energy):F1}, bass {Db(bass):F1}, edge {Db(edge):F1} dBFS, peak {peak:F3}");
-            if(!double.IsFinite(energy) || peak>.86 || Db(energy)<-38)
+            if(!double.IsFinite(energy) || peak>.86 || (muted?Db(energy)>-75:Db(energy)<-38))
                 throw new InvalidOperationException($"{model} {state} outside expected level");
             return (Math.Sqrt(energy/n),Math.Sqrt(bass/n),Math.Sqrt(edge/n));
         }
+    }
+
+    // Keep the gain and transitions from the same mixer run as the
+    // measurements so listening comparisons preserve class differences.
+    internal static void SaveListeningCopy(string path,List<Vector2> playback,int rate,bool fadeEdges=false)
+    {
+        var pcm=new byte[playback.Count*4];
+        int cursor=0;
+        void Append(float sample)
+        {
+            short value=(short)Math.Round(Math.Clamp(sample,-1,1)*32767);
+            pcm[cursor++]=(byte)value;
+            pcm[cursor++]=(byte)(value>>8);
+        }
+        for(int i=0;i<playback.Count;i++)
+        {
+            float fade=fadeEdges?Math.Min(1,Math.Min(i,playback.Count-1-i)/(.012f*rate)):1;
+            Append(playback[i].X*fade);
+            Append(playback[i].Y*fade);
+        }
+        using var wav=new AudioStreamWav { Data=pcm,MixRate=rate,Stereo=true,Format=AudioStreamWav.FormatEnum.Format16Bits };
+        if(wav.SaveToWav(path)!=Error.Ok) throw new InvalidOperationException("Failed to save "+path);
     }
 }

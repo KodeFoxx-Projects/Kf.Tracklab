@@ -49,6 +49,11 @@ internal sealed class SessionComparison
 
     internal Driver AI { get; } = new();
     internal Driver You { get; } = new();
+    // Keep the most recent invalidating pass separately. Even a faster
+    // official lap later in the session must not hide the incident.
+    internal Driver Incident { get; } = new();
+    internal float? LimitAt { get; private set; }
+    float? segmentLimit;
     readonly float[] sectors = new float[3];
     readonly SectorTiming[] gates = new SectorTiming[3];
     internal LapTiming Timing => new(flyingLap, gates[0], gates[1], gates[2]);
@@ -71,6 +76,11 @@ internal sealed class SessionComparison
         clean &= onTrack;
     }
 
+    internal void MarkLimit(float metres)
+    {
+        if (float.IsFinite(metres) && metres >= 0) segmentLimit ??= metres;
+    }
+
     internal void Sample(TracePoint point)
     {
         if (owner != (point.AI ? 1 : 2)) return;
@@ -84,14 +94,27 @@ internal sealed class SessionComparison
                 !float.IsFinite(step) || step > 15) BreakTrace();
             else distance += step;
         }
+        if (point.LimitAt is {} limit) MarkLimit(limit);
         segment.Add(point);
     }
 
-    internal void Pause() => Single(owner)?.Capture(segment, distance, true);
+    internal void Pause()
+    {
+        Single(owner)?.Capture(segment, distance, true);
+        CaptureIncident();
+    }
+
+    void CaptureIncident()
+    {
+        if (segmentLimit is not {} limit || segment.Count < 2) return;
+        Incident.Capture(segment, distance, false);
+        LimitAt = limit;
+    }
 
     void BreakTrace()
     {
         Pause();
+        segmentLimit = null;
         segment.Clear();
         distance = 0;
         interrupted = true;
@@ -136,7 +159,11 @@ internal sealed class SessionComparison
                 if (selected)
                 {
                     if (interrupted || segment.Count > 0 && (owner != owners || segment[0].Lap != lap ||
-                        Math.Abs(segment.Count * .1f - elapsed) > .15f)) segment.Clear();
+                        Math.Abs(segment.Count * .1f - elapsed) > .15f))
+                    {
+                        CaptureIncident();
+                        segment.Clear();
+                    }
                     driver.Capture(segment, distance, false);
                 }
             }

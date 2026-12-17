@@ -15,13 +15,13 @@ static class SessionComparisonChecks
         var ai = comparison.AI;
         List<TracePoint> points = [];
         List<LapResult> laps = [];
-        void Drive(bool auto, int count, bool clean = true)
+        void Drive(bool auto, int count, bool clean = true, float? limit = null)
         {
             for (int i = 0; i < count; i++)
             {
                 comparison.Step(auto,clean);
                 var p = new TracePoint { Lap=laps.Count+1, Tick=(points.Count+1)*12, AI=auto, X=i,
-                    Gas=i%2, Brake=(i+1)%2, Speed=i+10 };
+                    Gas=i%2, Brake=(i+1)%2, Speed=i+10, LimitAt=i==0?limit:null };
                 comparison.Sample(p);
                 points.Add(p);
             }
@@ -52,7 +52,7 @@ static class SessionComparisonChecks
 
         Drive(false,10);
         comparison.Split(0,1,true,true);
-        Drive(false,8,false);
+        Drive(false,8,false,123.45f);
         comparison.Split(1,.8f,true,true);
         Drive(false,12);
         comparison.Split(2,1.2f,true,true);
@@ -61,6 +61,8 @@ static class SessionComparisonChecks
             you.Best.All(t=>t==0) && !you.Partial && you.TraceLap==2 && you.Trace.Length==30,
             "a mistake in S2 leaves other clean sectors available without certifying a lap");
         Check(you.TopSpeed==21 && you.AverageGas==.5f && you.AverageBrake==.5f, "trace statistics");
+        Check(comparison.LimitAt==123.45f && comparison.Incident.TraceLap==2 &&
+            comparison.Incident.Trace.Length==30, "first crossing kept separately from selected lap");
 
         for (int i=0;i<3;i++)
         {
@@ -77,6 +79,11 @@ static class SessionComparisonChecks
         Check(restored.You.Best.SequenceEqual(you.Best) && restored.You.Clean.SequenceEqual(you.Clean) &&
             restored.AI.Clean.SequenceEqual(ai.Clean) && restored.You.Trace.SequenceEqual(you.Trace),
             "saved gates and selected telemetry survive reload");
+        Check(restored.LimitAt==123.45f && restored.Incident.TraceLap==2 && restored.You.TraceLap==3 &&
+            restored.Incident.Trace.SequenceEqual(comparison.Incident.Trace),"review a penalty after a valid record");
+        var noEvent=SessionComparison.FromHistory(run with { Samples=run.Samples.Select(p=>p with
+            { LimitAt=null,WithinTrackLimits=false }).ToArray() });
+        Check(noEvent.LimitAt==null, "never infer an invalidation from sparse samples");
         var older = SessionComparison.FromHistory(run with { Laps=laps.Take(2).Select(l=>l with {Timing=null}).ToArray() });
         Check(older.You.Observed.SequenceEqual([3,1,.8f,1.2f]) && older.You.Clean.All(t=>t==0) &&
             older.AI.Observed.All(t=>t==0), "legacy invalid lap and mixed sector are never certified");

@@ -37,7 +37,7 @@ static class AeroChecks
 
             if (car.PadSteering(1,8,.88f)!=1 || car.PadSteering(-1,8,.88f)!=-1)
                 throw new Exception("Lost parking lock");
-            foreach(float factor in new[]{.86f,.95f,1f,1.04f})
+            foreach(float factor in new[]{.72f,.78f,.86f,.95f,1f,1.04f})
             {
                 float last=0;
                 for(int i=1;i<=100;i++)

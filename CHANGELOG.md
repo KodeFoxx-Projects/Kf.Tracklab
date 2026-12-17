@@ -2,6 +2,11 @@
 
 ## TrackLab 0.3 · In development
 
+- **Next lesson** compares saved entry, apex and exit speeds with a recorded or simulated AI pass. The coach explains rejected trials and separates a corner advantage from the AI's full-lap gain.
+- **Limits** in Pause and Run history locates the last recorded track-limits invalidation on the graph and map. Session records stay visible.
+- Controllers keep their own calibration and dead zone. Remapping Pause leaves menu navigation available. Wet steering follows tyre grip more closely and regulated braking produces less false skid feedback.
+- Driver handoff clears delayed replies. Routine split calls wait for corner advice, and the engineer can coach both drivers on the same bend.
+
 - The timing tower shows solo records for both drivers and identifies assisted laps. Pause and Run history add **You vs AI** timing, sector gaps and distance-aligned telemetry. Scrub the graph or mini-map to follow both drivers through numbered corners.
 - Track limits use tyre contact with the white line across all circuits. Independent clean sectors and corner demonstrations survive a mistake elsewhere on the lap.
 - Practice and AI planning include V-lines. The AI can test a slower apex through the following straight. All four radio voices include turn-specific advice from the human and AI records.

@@ -45,10 +45,12 @@ public partial class Studio
     // Compare the same two gates at 10 Hz. Never bridge a missing batch,
     // timing line, handoff, backwards section or jump in projected distance.
     // These are estimates for review, independent of the 120 Hz AI approval.
-    static Passage? MeasureTurn(HistoryPass? pass,TurnGate gate)
+    static Passage? MeasureTurn(HistoryPass? pass,TurnGate gate) =>
+        pass==null?null:MeasureTurn(pass.Trace.Span,gate);
+
+    static Passage? MeasureTurn(ReadOnlySpan<TracePoint> points,TurnGate gate)
     {
-        if(pass==null || gate.Reach<=0) return null;
-        var points=pass.Trace.Span;
+        if(gate.Reach<=0) return null;
         float start=gate.Apex-gate.Reach,end=gate.Apex+gate.Reach;
         float entry=-1,minimum=float.MaxValue;
         Vector2 centre=default;
@@ -57,7 +59,7 @@ public partial class Studio
             ref readonly var a=ref points[i-1];
             ref readonly var b=ref points[i];
             float step=b.Metres-a.Metres;
-            if(step is <=0 or >20)
+            if(!Connected(a,b))
             {
                 if(entry>=0) return null;
                 continue;
@@ -79,6 +81,16 @@ public partial class Studio
             minimum=Math.Min(minimum,b.Speed);
         }
         return null;
+    }
+
+    static string TurnSummary(TurnGate gate,TracePoint[] you,TracePoint[] ai)
+    {
+        if(MeasureTurn(you,gate) is not {} h || MeasureTurn(ai,gate) is not {} a)
+            return $"T{gate.Number}   ·   Need two complete passes";
+        float gain=a.Time-h.Time;
+        string split=Math.Abs(gain)<.01f?"Even":$"{(gain>0?"You":"AI")} by {Math.Abs(gain):F2} s";
+        int exit=(int)Math.Round(h.Exit)-(int)Math.Round(a.Exit);
+        return $"T{gate.Number}   ·   {split} (est.)   ·   Your exit {exit:+0;-0;0} km/h";
     }
 
     void SelectPasses(HistoryPass[] human,HistoryPass[] ai)
@@ -115,7 +127,13 @@ public partial class Studio
     void FocusNote()
     {
         if(detail==null || reviews.Length==0 || reviewTab==ReviewTab.Graphs) return;
-        string prefix=$"Turn {reviews[turnIndex].Number} ·";
+        FocusTurnNote(reviews[turnIndex].Number);
+    }
+
+    void FocusTurnNote(int number)
+    {
+        if(detail==null) return;
+        string prefix=$"Turn {number} ·";
         int note=Array.FindLastIndex(detail.Briefings,n=>n.StartsWith(prefix,StringComparison.Ordinal));
         if(note>=0) briefIndex=note;
     }

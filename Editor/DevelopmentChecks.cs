@@ -77,10 +77,14 @@ public partial class Studio
         sessionTimes=new();
         foreach(bool ai in new[]{true,false})
         {
+            bool flagged=false;
             foreach(var p in solo)
             {
                 sessionTimes.Step(ai,true);
-                sessionTimes.Sample(p with {AI=ai,Speed=ai?p.Speed:p.Speed*(1+.08f*MathF.Sin(p.Metres*.012f))});
+                bool lost=!ai && !flagged && p.Metres>=2440;
+                flagged|=lost;
+                sessionTimes.Sample(p with {AI=ai,Speed=ai?p.Speed:p.Speed*(1+.08f*MathF.Sin(p.Metres*.012f)),
+                    LimitAt=lost?2440:null});
             }
             for(int i=0;i<3;i++)
             {
@@ -98,7 +102,7 @@ public partial class Studio
         Check(sessionMap.Cursor==turn.Apex && sessionMap.TurnAt(turn.Apex)?.Number==turn.Number,
             "controller snaps to turn");
         sessionMap.Fit(new(0,0,180,120));
-        sessionMap.InspectMap(sessionMap.At(turn.Apex)!.Value,sessionTimes);
+        sessionMap.InspectMap(sessionMap.At(turn.Apex)!.Value,sessionTimes.You.Trace,sessionTimes.AI.Trace);
         Check(Math.Abs(sessionMap.Cursor-turn.Apex)<.1f,"map projects back to chart");
         var at=solo[20];
         var after=solo[21];
@@ -112,6 +116,16 @@ public partial class Studio
         sessionMap.Inspect(sessionMap.Turns.First(t=>t.Number==9).Apex);
         toastTime=0;
         await Shot("Session");
+        var target=sessionMap.Turns.First(t=>t.Number==9);
+        Check(TurnSummary(target,solo,solo).Contains("Even") &&
+            MeasureTurn(solo.Where(p=>Math.Abs(p.Metres-target.Apex)>15).ToArray(),target)==null,
+            "compare full gate windows without estimating across a gap");
+        Check(sessionTimes.LimitAt==2440 && sessionTimes.Incident.Trace.Length==solo.Length,"incident survives lap end");
+        sessionMap.ToggleIncident(sessionTimes.LimitAt!.Value);
+        Check(sessionMap.ShowIncident && sessionMap.Cursor==2440,"focus exact limit crossing");
+        await Shot("Limits");
+        sessionMap.ToggleIncident(2440);
+        Check(!sessionMap.ShowIncident && sessionMap.Cursor<0,"return from incident");
         GD.Print("Linked turn labels, graph, map and both drivers passed");
         sessionTimes=saved;
         GD.Print("Session comparison, clean sectors and untimed fallback passed");
@@ -270,6 +284,20 @@ public partial class Studio
         int learned=race.DemonstrationCount;
         Check(coach!.Restore(4,new(Human:baseline)) && !coach.Learned(4) &&
             TeachingStatus() is {State:TeachingState.Pending,Pending:1},"one pending line beside accepted line");
+        PauseRace(true);
+        sessionMap!.NextLesson(coach);
+        int firstLesson=sessionMap.TurnAt(sessionMap.Cursor)!.Value.Number;
+        Check(PadMenuButton(JoyButton.RightShoulder) && sessionMap.ShowLesson,"controller steps through saved lessons");
+        int secondLesson=sessionMap.TurnAt(sessionMap.Cursor)!.Value.Number;
+        Check(firstLesson!=secondLesson && firstLesson+secondLesson==11 &&
+            LessonDetail(5,coach.Lesson(4)).Contains("Waiting") && LessonDetail(6,coach.Lesson(5)).Contains("using"),
+            "step through pending and active lines without inventing a session split");
+        await Shot("Lessons");
+        KeyPress(Key.Left);
+        Check(sessionMap.TurnAt(sessionMap.Cursor)?.Number==firstLesson,"step back to first lesson");
+        sessionMap.ResetCursor();
+        Check(!sessionMap.ShowLesson && sessionMap.Cursor<0,"return to session traces after lesson review");
+        PauseRace(false);
         for(int i=0;i<600 && race.SectorStatus==SplitStatus.Empty;i++) TickSession(.1);
         KeyPress(Key.Tab);
         race.RequestPit();

@@ -24,6 +24,10 @@ public readonly record struct TracePoint(int Tick, int Lap, float Metres, float 
     public string? Surface { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public bool? WithinTrackLimits { get; init; }
+    // Physics distance of a lap invalidation since the preceding sample.
+    // A car can already be back on the white line by this sample.
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public float? LimitAt { get; init; }
 }
 public readonly record struct TurnGate(int Number,float Apex,float Reach);
 public readonly record struct RunInfo(string Id, string Layout, string Track, string Car,

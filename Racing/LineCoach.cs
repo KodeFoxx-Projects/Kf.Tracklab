@@ -27,6 +27,21 @@ internal sealed record CornerLesson(CornerPass? Reference=null, CornerPass? Huma
     internal bool Pending => Human!=null && (Reference==null || CheckExit);
     internal bool Faster => Human!=null && Reference!=null && Gain>(LapWin?.01f:.02f) &&
         (LapWin || Human.Entry<=Reference.Entry+Math.Max(2,Reference.Entry*.05f)) && Human.Exit>=Reference.Exit-1.5f;
+
+    internal string TrialVerdict()
+    {
+        if(Reference==null || Human==null) return "";
+        if(Active) return ExitVerified?$"Faster exit · AI test lap {VerifiedLapGain:F3} s faster":
+            $"Your line gained {Gain:F3} s vs simulated AI · test lap {VerifiedLapGain:F3} s faster";
+        if(ExitCandidate) return "AI kept its line · Faster exit did not improve both the next stretch and the lap";
+        if(Faster) return "AI kept its line · Quicker split did not pass the full lap check";
+        if(!LapWin && Human.Entry>Reference.Entry+Math.Max(2,Reference.Entry*.05f))
+            return "AI kept its line · Try again at a closer entry speed";
+        if(Gain>.02f && Human.Exit<Reference.Exit-1.5f)
+            return "AI kept its line · You gained time but lost too much exit speed";
+        return Gain<-.02f?$"Simulated AI was {-Gain:F3} s faster through this turn":
+            "AI kept its line · Splits were too close to switch";
+    }
 }
 
 internal sealed class LineCoach
@@ -88,11 +103,7 @@ internal sealed class LineCoach
             ExitBaseline=result.ExitBaseline,VerifiedLapGain=result.LapGain};
         bool accept=lesson.ExitVerified || (!result.Original.CheckExit && lesson.Faster && result.LapGain>.01f);
         w.Lesson=lesson with {Active=accept};
-        string note=lesson.ExitVerified?$"Faster exit · AI test lap {result.LapGain:F3} s faster":
-            accept?$"Your line gained {lesson.Gain:F3} s vs simulated AI · test lap {result.LapGain:F3} s faster":
-            result.Original.CheckExit || lesson.ExitCandidate?"Exit tested · AI kept its line":
-            lesson.Faster?"Quicker human split · AI kept its line after the lap test":"";
-        Changed?.Invoke(w.Knot,w.Lesson,note);
+        Changed?.Invoke(w.Knot,w.Lesson,w.Lesson.TrialVerdict());
     }
     internal int Trying
     {

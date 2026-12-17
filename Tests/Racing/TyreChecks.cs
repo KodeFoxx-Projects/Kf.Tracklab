@@ -107,25 +107,28 @@ static class TyreChecks
         {
             var course = Geometry.Build(track);
             var map = new SurfaceMap(track, course);
-            var car = Vehicle.For(CarClass.Formula);
-            bool tested = false;
+            foreach (var type in Enum.GetValues<CarClass>())
+                CheckKerb(track, course, map, Vehicle.For(type));
+        }
+        Console.WriteLine("White-line contact passed at all four corners, including yawed kerb rides for each class and circuit.");
+
+        static void CheckKerb(Circuit track, Layout course, SurfaceMap map, Vehicle car)
+        {
             foreach (var s in course.Road)
             {
                 if (!s.LeftKerb && !s.RightKerb) continue;
                 var side = SurfaceMap.Right(s.Tangent) * (s.LeftKerb ? -1 : 1);
-                V position = s.Position + side * (track.Width / 2 + 1.25f);
+                V position = s.Position + side * (track.Width / 2 + car.HalfWidth + .25f);
                 if (map.At(position) != Surface.Kerb) continue;
                 var road = SurfaceMap.Project(course.Road, position);
                 Check(TyreContact.WithinLimits(course, car, track.Width / 2, road, position,
                     .8f * s.Tangent + .6f * side), $"{track.Name} yawed across a kerb");
                 Check(!TyreContact.WithinLimits(course, car, track.Width / 2, road, position,
                     s.Tangent), $"{track.Name} parallel on the same kerb with all tyres outside");
-                tested = true;
-                break;
+                return;
             }
-            Check(tested, $"{track.Name} kerb fixture");
+            throw new Exception($"{track.Name} missing kerb fixture");
         }
-        Console.WriteLine("White-line contact passed at all four corners, including yawed kerb rides on each circuit.");
     }
 
     // Hold full lock in alternate directions along a skid pad. A clean AI

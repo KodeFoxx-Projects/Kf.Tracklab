@@ -13,6 +13,10 @@ Use one branch per release series, such as `release/0.1`. Build IDs use Brussels
 
 Use the [CircuitDesigner lessons](CircuitDesigner.md) when changing racing lines, simulation timing or circuit geometry. The [spellbook notes](Spellbook.md) suggest ways to test an idea or turn playtest feedback into a reproducible case. The [Windows controller test](Controller-test.md) covers physical input.
 
+### Windows listening check
+
+Run `./tools/preview.ps1 --headless --audio-driver Dummy -- --smoke --engine-probe` from PowerShell. Listen to the three `Builds/Engine-*.wav` files at the same volume on headphones and speakers. Compare cruise and full throttle at matched RPM, then the shift and lift. Repeat with `--radio-stint-probe` in place of `--engine-probe` for the full mix and subtitles in `.tools/radio-stint`. During a live drive, take over mid-reply. The driver should stop immediately and the engineer should remain audible over the engine.
+
 ## Updating the gallery
 
 ```bash

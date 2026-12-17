@@ -238,7 +238,7 @@ public partial class Studio
         if (confirmCrash) { if(key.Keycode==Key.Escape) CancelCrash(); return; }
         if(racePaused && !pitPanel && !pauseHelp && key.Keycode is Key.Left or Key.Right)
         {
-            sessionMap?.Step(key.Keycode==Key.Left?-1:1);
+            sessionMap?.Step(key.Keycode==Key.Left?-1:1,coach);
             QueueRedraw();
             return;
         }
@@ -308,8 +308,9 @@ public partial class Studio
             if(practice!=null) practice.Step(StepTime,steer,throttle,brake);
             else if (race.StagingCrash) race.StepCrash(StepTime);
             else race.Step(StepTime,steer,throttle,brake);
-            TickTelemetry();
-            if(validBeforeStep && !race.LapValid && !race.WithinTrackLimits && !race.PitRequested && practice==null)
+            bool lostAtEdge=validBeforeStep && !race.LapValid && !race.WithinTrackLimits && !race.PitRequested && practice==null;
+            TickTelemetry(lostAtEdge);
+            if(lostAtEdge)
                 Brief(FormattableString.Invariant($"Track limits · Lap {runLap} S{race.Sector} · all tyres outside at {race.Progress:F1} m · {race.Surface}"));
             if(practice==null)
             {

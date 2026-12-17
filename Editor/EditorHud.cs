@@ -89,9 +89,13 @@ public partial class Studio
     }
     void Banner(string message,Color color)
     {
-        float w=Measure(message,14,bold)+36;
-        float x=dialog==Dialog.None?MapCentre.X:Size.X/2;
-        Rect2 r = new(x-w/2,Header+20,w,38);
+        float w=Math.Min(Size.X-16,Measure(message,14,bold)+36);
+        bool above=dialog is Dialog.Graphics or Dialog.Setup or Dialog.Tyres or Dialog.Telemetry ||
+            view==View.Race && racePaused;
+        float x=dialog==Dialog.None && !above?MapCentre.X:Size.X/2;
+        // Keep disconnect and setup notices clear of voice selectors,
+        // telemetry tabs and the paused session heading.
+        Rect2 r = new(Math.Clamp(x-w/2,8,Size.X-w-8),above?8:Header+20,w,38);
         FloatBox(r);
         Center(message,r,14,color,bold);
     }

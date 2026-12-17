@@ -11,7 +11,7 @@ public partial class Studio
     static readonly Key[] PadKeys=[Key.C,Key.P,Key.Escape,Key.Tab];
     static readonly JoyButton[] DefaultButtons=[JoyButton.Y,JoyButton.X,JoyButton.Start,JoyButton.Back];
     readonly JoyButton[] padButtons=(JoyButton[])DefaultButtons.Clone();
-    int selectedPad=-1,padSlot=0,bindAction=-1;
+    int selectedPad=-1,padSlot=0,bindAction=-1,calibrationIndex=-1;
     string padGuid="";
     bool waitForNeutral;
     float stickDead=.14f;
@@ -26,11 +26,9 @@ public partial class Studio
         {
             padSlot=Math.Clamp(settings.GetValue("pad","slot",0).AsInt32(),-1,15);
             padGuid=settings.GetValue("pad","guid","").AsString();
-            float dead=settings.GetValue("pad","deadzone",.14f).AsSingle();
-            if (float.IsFinite(dead)) stickDead=Math.Clamp(dead,.05f,.45f);
-            var zero=settings.GetValue("pad","rest",Vector2.Zero).AsVector2();
-            var full=settings.GetValue("pad","full",Vector2.One).AsVector2();
-            if (ValidCalibration(zero,full)) { triggerRest=zero; triggerFull=full; }
+            calibrationIndex=Math.Clamp(settings.GetValue("pad","instance",-1).AsInt32(),-1,15);
+            // Older profiles only stored the last selected pad's endpoints.
+            ReadAxes(settings,settings.HasSection(AxisSection)?AxisSection:"pad");
             for (int i=0;i<padButtons.Length;i++)
                 AssignButton(i,(JoyButton)settings.GetValue("pad",$"button{i}",(int)DefaultButtons[i]).AsInt32());
         }
@@ -38,9 +36,30 @@ public partial class Studio
         Input.JoyConnectionChanged+=PadConnection;
     }
 
+    // The device ID is transient. Number identical models in device order
+    // and keep that choice on reconnect, even if a different slot is assigned.
+    string AxisSection=>$"axes_{Convert.ToHexString(System.Text.Encoding.UTF8.GetBytes(padGuid))}_{calibrationIndex}";
+
+    void ReadAxes(ConfigFile settings,string section)
+    {
+        float dead=settings.GetValue(section,"deadzone",.14f).AsSingle();
+        stickDead=float.IsFinite(dead)?Math.Clamp(dead,.05f,.45f):.14f;
+        var zero=settings.GetValue(section,"rest",Vector2.Zero).AsVector2();
+        var full=settings.GetValue(section,"full",Vector2.One).AsVector2();
+        (triggerRest,triggerFull)=ValidCalibration(zero,full)?(zero,full):(Vector2.Zero,Vector2.One);
+    }
+
+    void WriteAxes(ConfigFile settings)
+    {
+        if (padSlot<0) return;
+        settings.SetValue(AxisSection,"deadzone",stickDead);
+        settings.SetValue(AxisSection,"rest",triggerRest);
+        settings.SetValue(AxisSection,"full",triggerFull);
+    }
+
     // Godot uses SDL's mapped axes and buttons on both macOS and Windows.
     // Bluetooth may change device IDs and order on reconnect. A GUID identifies
-    // a controller model, so retain the slot to disambiguate identical pads.
+    // a model. Older settings disambiguated identical pads by absolute slot.
     readonly record struct PadDevice(int Id,string Guid,bool Mapped);
 
     static PadDevice[] ConnectedPads()=>Input.GetConnectedJoypads()
@@ -52,7 +71,12 @@ public partial class Studio
         int slot=padSlot;
         if (padGuid.Length>0)
         {
-            if (added>=0) slot=Array.FindIndex(pads,p=>p.Id==added && p.Guid==padGuid);
+            if (calibrationIndex>=0)
+            {
+                int remaining=calibrationIndex;
+                slot=Array.FindIndex(pads,p=>p.Guid==padGuid && remaining--==0);
+            }
+            else if (added>=0) slot=Array.FindIndex(pads,p=>p.Id==added && p.Guid==padGuid);
             else if (slot>=pads.Length || pads[slot].Guid!=padGuid)
                 slot=Array.FindIndex(pads,p=>p.Guid==padGuid);
         }
@@ -63,6 +87,7 @@ public partial class Studio
         }
         if (slot<0 || slot>=pads.Length || added>=0 && pads[slot].Id!=added) return;
         SelectPad(slot,pads[slot]);
+        calibrationIndex=pads.Take(slot).Count(p=>p.Guid==padGuid);
     }
 
     void SelectPad(int slot,PadDevice pad)
@@ -82,11 +107,23 @@ public partial class Studio
     void SaveController()
     {
         using var settings=new ConfigFile();
+        if (!LoadForUpdate(settings)) return;
+        SaveController(settings);
+    }
+
+    bool LoadForUpdate(ConfigFile settings)
+    {
+        if (!File.Exists(PadConfig) || settings.Load(PadConfig)==Error.Ok) return true;
+        Notify("Could not read controller settings");
+        return false;
+    }
+
+    void SaveController(ConfigFile settings)
+    {
+        WriteAxes(settings);
         settings.SetValue("pad","slot",padSlot);
         settings.SetValue("pad","guid",padGuid);
-        settings.SetValue("pad","deadzone",stickDead);
-        settings.SetValue("pad","rest",triggerRest);
-        settings.SetValue("pad","full",triggerFull);
+        settings.SetValue("pad","instance",calibrationIndex);
         for (int i=0;i<padButtons.Length;i++) settings.SetValue("pad",$"button{i}",(int)padButtons[i]);
         if (settings.Save(PadConfig)!=Error.Ok) Notify("Could not save controller settings");
     }
@@ -129,8 +166,18 @@ public partial class Studio
         // here with the pad must not disable the only way back.
         slot=usingPad && pads.Length>0 ? (slot+delta+pads.Length)%pads.Length :
             (slot+delta+pads.Length+2)%(pads.Length+1)-1;
+        ChoosePad(pads,slot);
+    }
+
+    void ChoosePad(PadDevice[] pads,int slot)
+    {
+        using var settings=new ConfigFile();
+        if (!LoadForUpdate(settings)) return;
+        WriteAxes(settings);
         SelectPad(slot,slot<0?new(-1,"",false):pads[slot]);
-        SaveController();
+        calibrationIndex=pads.Take(slot).Count(p=>p.Guid==padGuid);
+        ReadAxes(settings,AxisSection);
+        SaveController(settings);
         QueueRedraw();
     }
 
@@ -141,24 +188,27 @@ public partial class Studio
     Vector2 RawTriggers()=>new(Input.GetJoyAxis(selectedPad,JoyAxis.TriggerLeft),
         Input.GetJoyAxis(selectedPad,JoyAxis.TriggerRight));
 
-    void CalibratePad()
+    void CalibratePad()=>CalibratePad(RawTriggers());
+
+    void CalibratePad(Vector2 triggers)
     {
         bindAction=-1;
         if (!calibrating)
         {
-            restCandidate=RawTriggers();
+            restCandidate=triggers;
             calibrating=true;
         }
         else
         {
-            var full=RawTriggers();
             calibrating=false;
-            if (!ValidCalibration(restCandidate,full))
+            if (!ValidCalibration(restCandidate,triggers))
                 Notify("Calibration skipped  ·  Release both triggers, then fully press both");
             else
             {
-                triggerRest=restCandidate; triggerFull=full;
+                triggerRest=restCandidate; triggerFull=triggers;
                 padArmed=false;
+                waitForNeutral=view==View.Race;
+                Notify("Calibration set  ·  Release both triggers and check each reaches 100%");
                 SaveController();
             }
         }
@@ -249,9 +299,14 @@ public partial class Studio
         if (home && dialog==Dialog.None && !deskOpen && code==JoyButton.Start)
         { GraphicsOptions(); return true; }
         int action=Array.IndexOf(padButtons,code);
+        // A remapped Pause can open the menu, but must never steal the
+        // menu's own selection and navigation controls once it is open.
         bool mappedPause=view==View.Race && dialog==Dialog.None && !confirmCrash && action==2;
-        if (PadMenuOpen && !mappedPause)
-            return PadMenuButton(code);
+        if (PadMenuOpen)
+        {
+            if (PadMenuButton(code)) return true;
+            if (!mappedPause) return false;
+        }
         if (view!=View.Race)
         {
             if (home || deskOpen || dialog!=Dialog.None) return false;
@@ -273,7 +328,10 @@ public partial class Studio
         }
         if (practice!=null && PadKeys[action]==Key.Escape) { PauseRace(!racePaused); return true; }
         using var key=new InputEventKey{Keycode=PadKeys[action],Pressed=true};
+        bool hadRequest=race.PitRequested;
         RaceInput(key,fromPad:true);
+        if (key.Keycode==Key.P && !hadRequest && race.PitRequested)
+            playtest?.Write("pit",$"Box requested · source=pad-button button={code} · {DrivingContext()}");
         return true;
     }
 
@@ -320,8 +378,10 @@ public partial class Studio
         void Dead(float step) { stickDead=Math.Clamp(stickDead+step,.05f,.45f); SaveController(); QueueRedraw(); }
         IconButton(new(x+175,y+196,34,34),"minus",()=>Dead(-.01f),"Reduce by 1%");
         IconButton(new(x+215,y+196,34,34),"plus",()=>Dead(.01f),"Increase by 1%");
-        Button(new(x+265,y+193,315,40),calibrating?"Press both fully, then click here":"Release both triggers, then calibrate",
+        Button(new(x+265,y+193,315,40),calibrating?"Hold both fully and confirm":"Release both triggers, then calibrate",
             connected?CalibratePad:null,primary:calibrating);
+        Label("Calibration and dead zone follow the selected pad. Button bindings apply to all pads.",
+            x,y+246,12,Dim,medium,0,r-x);
         Label("BUTTONS",x,y+269,12,High,bold);
         Label("Select an action, then press a button. Shared bindings swap.",r,y+269,13,Dim,medium,1);
         for (int i=0;i<padButtons.Length;i++)

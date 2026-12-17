@@ -56,17 +56,43 @@ public partial class Studio
         Label(shared,r,y+77,13,Dim,bold,1);
         DrawComparisonTimes(sessionTimes,l,y+93,r,false);
         Line(l,y+462,r,y+462,Divider);
-        string status=runId.Length==0?"Recording off or unavailable":coach==null?"Loading lines…":
+        string status=runId.Length==0?"Recording off or unavailable":coach==null || pendingLessons!=null?"Loading lines…":
             $"{race.DemonstrationCount} active   ·   {coach.PendingCount} pending";
-        Label("AI LEARNING",l,y+483,12,High,bold);
-        Label(status,r,y+483,13,Text,bold,1);
-        string tip=techniqueNote.Length>0?techniqueNote:coach?.Lesson(latestLearned) is {Active:true} lesson
-            ? lesson.ExitVerified?$"T{latestLearned+1}   Better exit · AI test lap {lesson.VerifiedLapGain:F3} s faster":
-                $"T{latestLearned+1}   Your line gained {lesson.Gain:F3} s against the AI"
-            : lessonTrials!=null?"Testing your saved corners on a private AI lap…":
+        string summary=sessionMap?.Summary??"";
+        bool lessons=coach!=null && sessionMap!=null && (race.DemonstrationCount>0 || coach.PendingCount>0);
+        Label(summary==""?"AI LEARNING":summary,l,y+483,13,summary==""?High:Text,bold,0,r-l-(lessons?282:216));
+        if(lessons) Button(new(r-270,y+467,270,32),status+"   /   Next lesson ›",()=>sessionMap!.NextLesson(coach!),
+            hint:"Find the next saved or pending line on the map");
+        else Label(status,r,y+483,13,Dim,bold,1);
+        var turn=sessionMap is {Cursor:>=0} map?map.TurnAt(map.Cursor):null;
+        string tip=sessionMap?.ShowIncident==true?"Red marks the track limit. The timing table still shows your session bests.":
+            turn is {} t?LessonDetail(t.Number,coach?.Lesson(t.Number-1)):
+            coach?.Lesson(latestLearned) is {Active:true} lesson?LessonDetail(latestLearned+1,lesson):
+            techniqueNote.Length>0?techniqueNote:
+              lessonTrials!=null?"Testing your saved corners on a private AI lap…":
               runId.Length==0?"Enable recording in Run history before starting your next session.":
               "Clean corners can teach the AI even when the lap is invalid.";
         Label(tip,l,y+506,13,Dim,medium,0,r-l);
+    }
+
+    // The plotted laps and the coach's saved 120 Hz evidence can come from
+    // different passes. Keep the two verdicts distinct.
+    static string LessonDetail(int turn,CornerLesson? lesson)
+    {
+        string prefix=$"T{turn}   ·   ";
+        if(lesson is {Active:true})
+        {
+            if(lesson.ExitVerified) return prefix+$"AI using your exit   ·   Test lap {lesson.VerifiedLapGain:F3} s faster";
+            if(lesson.Simulated && lesson.VerifiedLapGain>.01f)
+                return prefix+$"AI using your line   ·   Corner gain {lesson.Gain:F3} s   ·   Test lap gain {lesson.VerifiedLapGain:F3} s";
+            return prefix+$"AI using your saved line   ·   You gained {lesson.Gain:F3} s vs {(lesson.Simulated?"AI test":"AI")}";
+        }
+        if(lesson is {Pending:true}) return prefix+(lesson.CheckExit?"Faster exit saved   ·   Waiting for an AI lap test":
+            "Your line is saved   ·   Waiting for an AI reference");
+        if(lesson is {Regressions:>=2}) return prefix+"AI reverted after two slower or invalid attempts.";
+        if(lesson is {Simulated:true,Human:not null}) return prefix+lesson.TrialVerdict();
+        if(lesson?.ManualBest!=null) return prefix+"Clean pass recorded   ·   AI kept its line.";
+        return prefix+"Take control before entry and stay on track through the exit to teach this turn.";
     }
 
     // The session board never writes estimates to the player's record or ghost.

@@ -91,7 +91,11 @@ internal readonly record struct Vehicle(float Mass, float FuelMass, float Wheelb
         float input=stick*(1-curve+curve*stick*stick);
         if (speed<=11) return input;
         float blend=Math.Clamp((speed-11)/10,0,1);
-        float limit=1.01f*Math.Clamp(tyreFactor,.86f,1.04f)/SteeringReserve;
+        // A warm rain tyre at full water has about 0.78 of dry grip.
+        // Keep full stick near that tyre's load instead of forcing dry
+        // steering demand. A floor above half the reserve keeps the
+        // response monotonic even on slicks in standing water.
+        float limit=1.01f*Math.Clamp(tyreFactor,.72f,1.04f)/SteeringReserve;
         return input/(1+blend*(1/limit-1)*input*input);
     }
 
@@ -352,7 +356,7 @@ public sealed partial class HotLap
         HeatTyres(dt, load, longitudinal / grip);
         // The slip cue starts before saturation. Mild scrub generates much
         // less wear per metre than a sustained slide or locked wheel.
-        float scrub=Slip*(.3f+.7f*Slip);
+        float scrub=TreadScrub;
         Wear = Math.Min(1, Wear + _rubber.Wear * dt * Speed * (.000003f + .000009f * load * load + scrub * .00002f));
         Fuel = Math.Max(0, Fuel - dt * (.000012f + Speed * (.0000016f + .0000032f * Throttle)));
 

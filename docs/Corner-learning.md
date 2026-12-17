@@ -16,6 +16,12 @@ The live tower always shows **You** in orange and **AI** in cyan. Each column ke
 
 **Follow a corner.** Move across the distance graph or the small track map. The orange and cyan markers show the two recorded positions at the same distance along the circuit. A ring and dot indicate overlapping positions. The speed or pedal values below the graph follow your cursor. The coloured strip marks the sectors. Tight groups of turns share a label, with a tick for each apex. Step through individual turns with the on-screen arrows, Left/Right, or LB/RB while paused. A missing sample stays blank. The positions are interpolated from 10 Hz data, so use Compare lines for a closer look at the paths.
 
+**Review the lesson.** Choose **Next lesson** while paused to see entry, apex and exit speeds from the coach's saved passes, even before completing a new timed lap. Green dots are active lines, amber dots are awaiting a comparison, and a white ring marks the selected turn. LB/RB or the arrows cycle through lessons. Choose **Session traces** to return to the current drive.
+
+**Read the gains separately.** The session graph estimates a corner split from the two displayed traces. A saved lesson uses the higher frequency timing gates and may come from an earlier drive. A recorded AI reference comes from a session. A simulated AI reference comes from a private test. The test lap gain measures how much the AI improved after blending in your path. It can be smaller than your own advantage in that corner. Rejected tests also leave a reason in the engineer notes.
+
+**Find the mistake.** Choose **Limits** on the pause or You vs AI graph. A red line and a ring locate the most recent recorded track-limits invalidation, even after a later valid lap. The affected driver's trace switches to the continuous pass containing the incident. **Back to best** restores the original comparison. The table keeps its session results throughout. The marker needs new telemetry with the physics event and enough samples from that driver. Older runs, gaps and a kerb touch alone cannot supply it.
+
 | Mark | Meaning |
 | --- | --- |
 | No mark | Official solo result |

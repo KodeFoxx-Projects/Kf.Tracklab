@@ -51,11 +51,17 @@ public partial class Studio
             AdviceFor(null,false,false,true,false).cue=="vline" &&
             AdviceFor(null,true,true,true,false).cue=="vproved","match instruction to actual source");
         ResetRadio();
-        Radio("","aiexit",priority:0,turn:9);
+        discussed[(8,false)]=2;
+        Check(!NewAdvice(8,false,2) && NewAdvice(8,true,2) && NewAdvice(8,false,3),
+            "advice follows the driver and improves with new evidence");
+        discussed.Clear();
+        Radio("","aiexit",turn:9);
         Check(speaker=="PIT WALL" && transmission.Contains("9 · ") && radioQueue.Count==0,
             "numbered coaching call without driver reply");
+        ReadClock("sector1",20,false);
+        Check(activeCue=="aiexit" && radioQueue.Single().Cue=="sector1","routine split waits for technique");
         Radio("","red",priority:3);
-        Check(activeCue=="red","safety preempts technique");
+        Check(activeCue=="red" && radioQueue.Count==0,"safety preempts technique");
         foreach(bool female in new[]{true,false})
             foreach(bool alternate in new[]{true,false})
             {

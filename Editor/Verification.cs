@@ -161,7 +161,7 @@ public partial class Studio
             await Frame();
             if(OS.GetCmdlineUserArgs().Contains("--engine-probe"))
             {
-                await sound.VerifyEngines();
+                await sound.VerifyEngines(ProbePath);
                 BeginShutdown();
                 return;
             }

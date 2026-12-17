@@ -13,11 +13,13 @@ public partial class Studio
     TelemetryStore? telemetry;
     string runId="", lineKey="";
     int runTick, runLap, owners;
+    (int Lap,bool AI,float Metres)? limitEvent;
     bool recordTelemetry=true;
     readonly List<TracePoint> traceBatch=new(50);
     RunInfo[] runHistory=[];
     RunDetails? detail;
     int runIndex, lapIndex, briefIndex, plotMode;
+    int noteTurn;
     Dictionary<int,TracePoint[]> lapTraces=new();
     HistoryChart? historyChart;
     enum ReviewTab { Graphs, Corners, Lines, Times }
@@ -47,6 +49,7 @@ public partial class Studio
     void BeginTelemetry()
     {
         runTick=runLap=owners=0;
+        limitEvent=null;
         sessionTimes=new();
         sessionMap=null;
         lastDriver=fastestDriver=0;
@@ -96,7 +99,7 @@ public partial class Studio
         ResetStrategy();
     }
 
-    void TickTelemetry()
+    void TickTelemetry(bool lostAtEdge)
     {
         if(pendingLines is {IsCompleted:true} result)
         {
@@ -129,6 +132,12 @@ public partial class Studio
             sessionTimes.Step(race.AutoDrive,!race.PitRequested && !race.NeedsRecovery && !race.StagingCrash &&
                 race.SectorStatus!=SplitStatus.Empty && race.Flag is (TrackFlag.None or TrackFlag.Green) &&
                 race.WithinTrackLimits && race.Surface!=Surface.Pit && race.Damage==0 && race.Gear>=0);
+        if(lostAtEdge && runId.Length!=0)
+        {
+            sessionTimes.MarkLimit(race.Progress);
+            limitEvent=(runLap,race.AutoDrive,race.Progress);
+        }
+        if(limitEvent is {} incident && (incident.Lap!=runLap || incident.AI!=race.AutoDrive)) limitEvent=null;
         if(runTick%12!=0) return;
         if(practice==null) SampleCoaching();
         if(runId.Length==0) return;
@@ -139,8 +148,9 @@ public partial class Studio
             PadBrake=race.GamepadDriving && !race.AutoDrive?race.AppliedBrake:null,
             PadGas=race.GamepadDriving && !race.AutoDrive?race.AppliedThrottle:null,
             PadStick=race.GamepadDriving && !race.AutoDrive?race.PadStick:null,
-            Surface=race.Surface.ToString(),WithinTrackLimits=race.WithinTrackLimits
+            Surface=race.Surface.ToString(),WithinTrackLimits=race.WithinTrackLimits,LimitAt=limitEvent?.Metres
         });
+        limitEvent=null;
         if(practice==null) sessionTimes.Sample(traceBatch[^1]);
         if(traceBatch.Count==50) FlushTelemetry();
     }
@@ -228,6 +238,7 @@ public partial class Studio
         lapTraces=prepared.groups;
         historyChart=prepared.chart;
         historyMap=prepared.map;
+        noteTurn=0;
         reviewTurns=historyMap.Turns;
         humanSource=aiSource=runIndex;
         briefIndex=Math.Max(0,loaded.Briefings.Length-1);
@@ -265,6 +276,14 @@ public partial class Studio
         else DrawHistoryLines(x,y,r);
         Line(x,y+444,r,y+444,Divider);
         int count=detail.Briefings.Length;
+        if(reviewTab==ReviewTab.Times && historyMap!=null)
+        {
+            int turn=historyMap.Cursor>=0?historyMap.TurnAt(historyMap.Cursor)?.Number??0:0;
+            if(turn>0 && turn!=noteTurn && !historyMap.ShowIncident) FocusTurnNote(turn);
+            noteTurn=turn;
+            Label(historyMap.Summary,r,y+463,13,Text,bold,1,510);
+        }
+        else noteTurn=0;
         Label($"RUN {runIndex+1}   /   ENGINEER NOTES"+(count>0?$"     {briefIndex+1} / {count}":""),x,y+463,12,High,bold);
         if(reviewTab is ReviewTab.Corners or ReviewTab.Lines && (humanSource!=runIndex || aiSource!=runIndex))
             Label($"You   {runHistory[humanSource].Plan}     /     AI   {runHistory[aiSource].Plan}",r,y+463,12,Dim,medium,1,535);
