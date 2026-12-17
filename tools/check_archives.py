@@ -39,6 +39,23 @@ def expects_gamepad(manifest):
     return not manifest["buildId"].startswith(("0.1-", "0.2-"))
 
 
+def verify_mac_minimum(info, arch, native_minima=()):
+    def version(value):
+        require(isinstance(value, str) and re.fullmatch(r"\d+(?:\.\d+){0,2}", value),
+                "Missing or invalid Mac minimum for "+arch)
+        parts = tuple(map(int, value.split(".")))
+        return parts+(0,)*(3-len(parts))
+
+    shared = info.get("LSMinimumSystemVersion")
+    declared = info.get("LSMinimumSystemVersionByArchitecture", {}).get(arch, shared)
+    required = max([(14, 0, 0)] + [version(v) for v in native_minima])
+    require(version(declared) >= required, f"Mac minimum for {arch} is below {required}")
+
+
+def check_deployment(manifest):
+    return not manifest["buildId"].startswith(("0.1-", "0.2-", "0.3-"))
+
+
 def inspect_archive(path, target, manifest):
     mac = target == "macOS"
     prefix = "" if mac else "TrackLab/"
@@ -88,6 +105,8 @@ def inspect_archive(path, target, manifest):
                     info.get("CFBundleShortVersionString") == manifest["macOS"]["shortVersion"],
                     "Mac bundle version does not match the manifest")
             for arch in ["arm64", "x86_64"]:
+                if check_deployment(manifest):
+                    verify_mac_minimum(info, arch)
                 verify_runtime(MAC_APP+"Resources/data_Kf.TrackLab_macos_"+arch+"/")
         else:
             needed(WIN_EXE)
@@ -148,6 +167,16 @@ def smoke_native(files, manifest):
                 for arch in ("arm64","x86_64"):
                     native = root/MAC_APP/("Resources/data_Kf.TrackLab_macos_"+arch)/"libe_sqlite3.dylib"
                     subprocess.run(["lipo",native,"-verify_arch",arch],check=True)
+                    if check_deployment(manifest):
+                        info = plistlib.loads((root/MAC_APP/"Info.plist").read_bytes())
+                        for library in native.parent.glob("*.dylib"):
+                            loads = subprocess.check_output(
+                                ["otool", "-arch", arch, "-l", library], text=True)
+                            minima = re.findall(r"cmd LC_(?:BUILD_VERSION|VERSION_MIN_MACOSX)\s+"
+                                                r"cmdsize \d+\s+(?:platform \S+\s+)?"
+                                                r"(?:minos|version) ([\d.]+)", loads)
+                            require(minima, "Missing deployment target for "+library.name)
+                            verify_mac_minimum(info, arch, minima)
         else:
             with zipfile.ZipFile(archive) as z:
                 z.extractall(root)

@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 import zipfile
 
-from check_archives import MAC_APP, MAC_EXE, WIN_EXE, run_probe, sha256, verify_pair
+from check_archives import MAC_APP, MAC_EXE, WIN_EXE, run_probe, sha256, verify_pair, verify_mac_minimum
 
 
 class ArchiveChecks(unittest.TestCase):
@@ -20,17 +20,19 @@ class ArchiveChecks(unittest.TestCase):
             "macOS": {"shortVersion": "0.2.0", "bundleVersion": "17"}
         }
 
-    def candidates(self, omit=None, mismatch=False):
+    def candidates(self, omit=None, mismatch=False, minimum=None):
         stamp = json.dumps(self.manifest)
         prefix = "TrackLab-" + self.manifest["buildId"] + "-"
         metadata = {"TrackLabBuildID": self.manifest["buildId"], "CFBundleExecutable": "Kf.TrackLab",
                     "CFBundleVersion": "17", "CFBundleShortVersionString": "0.2.0"}
+        if minimum:
+            metadata["LSMinimumSystemVersionByArchitecture"] = minimum
         mac = {
             MAC_EXE: "exe", MAC_APP+"Resources/Kf.TrackLab.pck": "pack",
             MAC_APP+"Info.plist": plistlib.dumps(metadata),
             "manifest.json": stamp, "Licenses/TrackLab-LICENSE.txt": "licence",
         }
-        if self.manifest["buildId"].startswith("0.3-"):
+        if self.manifest["buildId"].startswith(("0.3-", "0.4-")):
             mac["Xbox-controller.txt"] = "pair and test"
         for arch in ("arm64","x86_64"):
             data = MAC_APP+"Resources/data_Kf.TrackLab_macos_"+arch+"/"
@@ -63,6 +65,18 @@ class ArchiveChecks(unittest.TestCase):
                         archive.writestr(name,value)
             hashes.append(sha256(file)+"  "+file.name)
         (self.root/(prefix+"SHA256SUMS.txt")).write_text("\n".join(hashes)+"\n",encoding="utf-8")
+
+    def test_mac_minimum_matches_native_dependencies(self):
+        self.manifest["buildId"] = "0.4-20261217.123456"
+        floors = dict(arm64="14.0", x86_64="14.00")
+        self.candidates(minimum=floors)
+        verify_pair(self.root, self.manifest)
+        for arch in floors:
+            self.candidates(minimum={**floors, arch: "13.6"})
+            with self.assertRaisesRegex(ValueError, "Mac minimum for "+arch):
+                verify_pair(self.root, self.manifest)
+            with self.assertRaisesRegex(ValueError, "Mac minimum for "+arch):
+                verify_mac_minimum({"LSMinimumSystemVersion": "14.0"}, arch, ["14.0.1"])
 
     def test_digest(self):
         self.candidates()
