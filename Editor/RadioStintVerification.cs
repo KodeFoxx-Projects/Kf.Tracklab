@@ -40,7 +40,7 @@ public partial class Studio
             carClass=car;
             program=RunPlan.Push;
             femaleDriver=driver>=2; alternateDriverVoice=driver%2==1;
-            femaleEngineer=engineer>=2; alternateEngineerVoice=engineer%2==1;
+            SelectEngineer(engineer);
             if(car==CarClass.Formula)
             {
                 selected=Enumerable.Range(0,track.Points.Count).First(k=>CornerPractice.CanStart(layout,k));
@@ -80,7 +80,7 @@ public partial class Studio
             // selected voice) against the keys attached to this caption.
             var player=sound.GetChildren().OfType<AudioStreamPlayer>().Single(p=>p.Bus==busName &&
                 p.Playing && p.Stream is AudioStreamWav { MixRate:16000 });
-            using var expected=sound.RenderSpeech(take,speakerIndex>=2,speakerIndex%2==1);
+            using var expected=sound.RenderSpeech(take,speakerIndex);
             Check(((AudioStreamWav)player.Stream).Data.AsSpan().SequenceEqual(expected.Data),
                 "voice or take differs from the caption");
             double duration=expected.GetLength();
@@ -123,7 +123,7 @@ public partial class Studio
         try
         {
             Switch(examples.Single(c=>c.Name=="Circuit Zolder").Copy());
-            Prepare(CarClass.Formula,0,2);
+            Prepare(CarClass.Formula,0,TrackAudio.GpSpeaker);
             SetDrill(LineChoice.LateApex);
             await Listen("lateapex");
             await Listen("tryline",true);
@@ -151,7 +151,7 @@ public partial class Studio
             Check(!sound.SpeechPlaying && !race.AutoDrive && radioQueue.Count==0,"driver audible after handoff");
             Save();
 
-            Prepare(CarClass.Truck,2,0);
+            Prepare(CarClass.Truck,2,TrackAudio.GpFemaleSpeaker);
             race.AddKerbStress(2,1);
             ControlStep(race.Position);
             Check(race.KerbFailure && !race.NeedsRecovery && race.SuspensionWheel==1,"expected repairable suspension fault");
@@ -162,7 +162,7 @@ public partial class Studio
             await Listen("park");
             await Listen("parkreply",true);
             Save();
-            Check(spoken.Count==4,"not all voice banks were heard");
+            Check(spoken.Count==RadioNames.Length,"not all voice banks were heard");
             GD.Print("TRACKLAB_RUN_LOG="+playtest?.FilePath);
         }
         finally

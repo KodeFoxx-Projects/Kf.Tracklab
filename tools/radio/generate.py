@@ -1,4 +1,4 @@
-"""Rebuild the four prerecorded radio voices from the repository root.
+"""Rebuild the six prerecorded radio voices from the repository root.
 
     python3 -m venv .tools/radio-venv
     .tools/radio-venv/bin/python -m pip install piper-tts==1.4.1 onnxruntime==1.19.2 numpy==2.0.2 scipy==1.13.1
@@ -22,6 +22,7 @@ import wave
 import numpy as np
 import onnxruntime as ort
 from piper import PiperVoice, SynthesisConfig
+from piper.config import PiperConfig
 from scipy.signal import resample_poly
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -30,6 +31,11 @@ OUTPUT = ROOT / "Assets/Radio"
 RATE = 16000
 REVISION = "58a8b9408e89ae616f72cdef2df05ebce43aa58d"
 MODELS = {
+    "EngineerGP": (
+        "en_GB-vctk-medium",
+        "fc3d92d266b1a6c03af2a38215e0eee430ca7fb360f641d7c3dcb17c7670c0f3",
+        "8cc5a7678bf893c35cb6fde5d0812fb7e2b63e1eef54db250afd525277471f2d",
+    ),
     "Engineer": (
         "en_US-john-medium",
         "789c6c875726e627ddee93d51d8727859abe9c091c3d141591f4b83c2072e988",
@@ -51,6 +57,9 @@ MODELS = {
         "5681426d4aead22195de70531eeeeddb46493cfaffc5764b2ea3db73428b651c",
     ),
 }
+
+MODELS["EngineerGPF"] = MODELS["EngineerGP"]
+SPEAKERS = {"EngineerGP": "p226", "EngineerGPF": "p225"}
 
 UNITS = ("zero one two three four five six seven eight nine ten eleven twelve "
          "thirteen fourteen fifteen sixteen seventeen eighteen nineteen").split()
@@ -244,11 +253,57 @@ TECHNIQUE = {
               "Use the AI run as a guide. Compare the exit.",
               "Match the AI line and check your split."],
 }
+FORECAST = {
+    "rainsoon": ["Rain expected shortly. Watch the grip.",
+                 "We're expecting rain. Check the first drops.",
+                 "Rain on the way. Mind the kerbs.",
+                 "Shower coming. Be ready for a change."],
+    "stormsoon": ["Heavy rain coming. Get ready to box.",
+                  "Expect heavy rain. We'll need the wets.",
+                  "Heavy shower ahead. Prepare for wets.",
+                  "Heavy rain due shortly. Think about a stop."],
+    "boxwet": ["Box for wets. There's too much water.",
+               "Come in for wet tyres. It's getting slippery.",
+               "We recommend a stop for wets.",
+               "Box this lap. We need the wet tyres."],
+    "boxinter": ["Box for intermediates. The track is damp.",
+                 "Come in for inters. There's enough water.",
+                 "Intermediates now. We recommend a stop.",
+                 "Time for inters. Box this lap."],
+    "boxdry": ["Box for dry tyres. The line's ready.",
+               "We recommend a stop for dry tyres.",
+               "Come in for slicks. The track's dry.",
+               "Time to switch to dry tyres. Box this lap."],
+}
+WEATHER = {
+    "raineasing": ["Rain's easing. Watch the wet patches.",
+                   "Rain's letting up. Still slippery out there.",
+                   "Less rain now. Give it time to drain.",
+                   "It's easing off. Mind the standing water."],
+    "rainreturn": ["Rain's picking up. Brake a little earlier.",
+                   "More rain coming. Give yourself room.",
+                   "Rain again. Be gentle on the brakes.",
+                   "It's getting wetter. Watch your braking."],
+    "dryingline": ["There's a drier line. Stay on it.",
+                   "Less water in the wheel tracks. Use them.",
+                   "The line's drying. Keep it tidy.",
+                   "Follow the drier strip. Easy on the power."],
+    "standingwater": ["Standing water. Keep the steering smooth.",
+                      "Mind the puddles. Easy on the throttle.",
+                      "There's water on the track. Be smooth.",
+                      "Watch the standing water. No sudden inputs."],
+    "drysurface": ["Track's dry now. Check your tyres.",
+                   "We're dry now. Watch tyre temperatures.",
+                   "Dry track. How are those tyres?",
+                   "It's dried out. Keep an eye on tyre wear."],
+}
 DIALOGUE.update(FLAGS)
 DIALOGUE.update(IMPACT)
 DIALOGUE.update(EXCHANGES)
 DIALOGUE.update(COACHING)
 DIALOGUE.update(TECHNIQUE)
+DIALOGUE.update(WEATHER)
+DIALOGUE.update(FORECAST)
 for key, takes in DIALOGUE.items():
     if len(set(takes)) < 3:
         raise ValueError(f"{key} needs at least three distinct takes")
@@ -273,7 +328,15 @@ def load_voice(bank, download):
         if not path.exists() or hashlib.sha256(path.read_bytes()).hexdigest() != digest:
             raise RuntimeError(f"Missing or incorrect model file {path}")
     ort.set_seed(77)
-    return PiperVoice.load(CACHE / (model + ".onnx"))
+    options = ort.SessionOptions()
+    options.intra_op_num_threads = 3
+    voice = PiperVoice(session=ort.InferenceSession(str(CACHE / (model + ".onnx")), options,
+                                                   providers=["CPUExecutionProvider"]),
+                       config=PiperConfig.from_dict(json.loads((CACHE / (model + ".onnx.json")).read_text(encoding="utf-8"))))
+    if bank in SPEAKERS:
+        # A stock British VCTK speaker, independent of the four original voices.
+        voice.tracklab_speaker = voice.config.speaker_id_map[SPEAKERS[bank]]
+    return voice
 
 
 def prepare(data, rate, key):
@@ -305,8 +368,21 @@ def render(voice, key, text):
     call = key in CALLS
     config = SynthesisConfig(length_scale=0.93 if call else (0.83 if short else 0.92),
                              noise_scale=0.55 if call else 0.45, noise_w_scale=0.32)
+    if hasattr(voice, "tracklab_speaker"):
+        config.speaker_id = voice.tracklab_speaker
+        config.length_scale = 0.82 if short else 0.86
     parts = []
     for phones in voice.phonemize(text):
+        # This VCTK model was trained with single tokens for diphthongs.
+        # Piper 1.4 emits them as separate characters ("dry", "rain", "tyre").
+        if hasattr(voice, "tracklab_speaker"):
+            merged = []
+            for phone in phones:
+                if merged and merged[-1] + phone in voice.config.phoneme_id_map:
+                    merged[-1] += phone
+                else:
+                    merged.append(phone)
+            phones = merged
         if call:
             phones = [" "] + phones + [" "]
         ids = voice.phonemes_to_ids(phones)
@@ -325,7 +401,7 @@ def generate(bank, download):
     voice = load_voice(bank, download)
     clips = {}
     for key, text in LINES.items():
-        if any(key.split("_")[0] in group for group in (EXCHANGES, COACHING, IMPACT, FLAGS, TECHNIQUE)):
+        if any(key.split("_")[0] in group for group in (EXCHANGES, COACHING, IMPACT, FLAGS, TECHNIQUE, WEATHER, FORECAST)):
             continue
         if bank == "EngineerF":
             # The isolated digits need a longer vowel in this voice.
@@ -340,14 +416,15 @@ def generate(bank, download):
             clips[key] = render(voice, key, LINES[key].replace(".", ","))
     # Split on a cue boundary near the midpoint for compact, separately
     # importable audio files. All offsets are local to the paired WAV.
-    half = sum(map(len, clips.values())) // 2
-    first, second = {}, {}
+    banks = ["", "Extra", "More"] if bank in SPEAKERS else ["", "Extra"]
+    total = sum(map(len, clips.values()))
+    groups = [{} for _ in banks]
     cursor = 0
     for key, pcm in clips.items():
-        (first if cursor < half else second)[key] = pcm
+        groups[cursor * len(groups) // total][key] = pcm
         cursor += len(pcm)
-    write_bank(bank, first)
-    write_bank(bank + "Extra", second)
+    for suffix, group in zip(banks, groups):
+        write_bank(bank + suffix, group)
 
 
 def write_bank(bank, clips):
@@ -370,6 +447,8 @@ def write_bank(bank, clips):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--weather-only", action="store_true")
+    parser.add_argument("--forecast-only", action="store_true")
     parser.add_argument("--technique-only", action="store_true")
     parser.add_argument("--coaching-only", action="store_true")
     parser.add_argument("--impact-only", action="store_true")
@@ -379,6 +458,20 @@ if __name__ == "__main__":
     parser.add_argument("--download", action="store_true", help="Download missing voice models")
     args = parser.parse_args()
     for name in args.voice or MODELS:
+        if args.forecast_only or not any((args.weather_only, args.technique_only, args.flags_only, args.impact_only,
+                                          args.coaching_only, args.exchanges_only)):
+            voice = load_voice(name, args.download)
+            write_bank(name + "Forecast", {key: render(voice, key, text) for key, text in LINES.items()
+                                           if key.split("_")[0] in FORECAST})
+        if args.forecast_only:
+            continue
+        if args.weather_only or not any((args.technique_only, args.flags_only, args.impact_only,
+                                         args.coaching_only, args.exchanges_only)):
+            voice = load_voice(name, args.download)
+            write_bank(name + "Weather", {key: render(voice, key, text) for key, text in LINES.items()
+                                          if key.split("_")[0] in WEATHER})
+        if args.weather_only:
+            continue
         if args.technique_only or not (args.flags_only or args.impact_only or args.coaching_only or args.exchanges_only):
             voice = load_voice(name, args.download)
             write_bank(name + "Technique", {key: render(voice, key, text) for key, text in LINES.items()

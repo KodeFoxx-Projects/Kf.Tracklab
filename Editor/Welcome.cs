@@ -138,32 +138,39 @@ public partial class Studio
         Label("CURRENT CIRCUIT",x+2,y-96,13,Dim,bold);
         Label(track.Name,x,y-54,29,Text,bold,0,353);
         Label(Number(layout.Length/1000,"0.000")+" km   /   "+layout.Corners+" turns",x+1,y-12,16,Dim);
-        Button(new(x,y+47,336,56),"Open designer",EnterStudio,"draw",!usingPad);
-        Button(new(x,y+117,336,52),"Hotlap",()=>{EnterStudio(); PrepareRace();},"flag",usingPad,padDefault:true);
+        var designer=new Rect2(x,y+47,336,56);
+        var hotlap=new Rect2(x,y+117,336,52);
+        Button(designer,"Open designer",EnterStudio,"draw",keyboardFocus?padArea==designer:!usingPad);
+        Button(hotlap,"Hotlap",()=>{EnterStudio(); PrepareRace();},"flag",keyboardFocus?padArea==hotlap:usingPad,padDefault:true);
         Button(new(x,y+183,336,52),"Circuit library",()=>Open(Dialog.Library),"open");
         Button(new(x-9,Size.Y-85,106,42),"Theme",()=>Open(Dialog.Themes),"palette",bare:true);
         IconButton(new(x+95,Size.Y-84,40,40),muted?"mute":"sound",()=>{muted=!muted;SavePreferences();},"Sound");
         IconButton(new(x+138,Size.Y-84,40,40),"settings",ToggleMix,"Mix desk  ·  F6");
         IconButton(new(x+181,Size.Y-84,40,40),"help",()=>Open(Dialog.Help),"Controls and credits");
         Button(new(x+219,Size.Y-84,110,40),"Log   F9",()=>Desk(0),"log",bare:true);
-        Button(new(Size.X-796,23,132,42),"Run history",OpenHistory,"log");
+        Button(new(Size.X-810,23,146,42),usingPad?"Run history":"Run history   R",OpenHistory,"log",
+            hint:"Compare laps, corners and racing lines   ·   R");
         var aboutButton=new Rect2(Size.X-654,23,118,42);
         FloatBox(aboutButton);
         Button(aboutButton,"About",()=>Open(Dialog.About),hint:"About TrackLab  ·  A");
         var graphicsButton=new Rect2(Size.X-526,23,164,42);
         FloatBox(graphicsButton);
-        Button(graphicsButton,"Graphics",GraphicsOptions,"settings",hint:"Graphics and benchmark  ·  F10");
+        Button(graphicsButton,usingPad?"Settings":"Settings   F10",GraphicsOptions,"settings",
+            hint:"Graphics, captions and controller setup   ·   F10");
         var screenButton=new Rect2(Size.X-352,23,178,42);
         var exitButton=new Rect2(Size.X-164,23,140,42);
         FloatBox(screenButton); FloatBox(exitButton);
         Button(screenButton,IsFullScreen?"Exit full screen":"Full screen",ToggleFullScreen,DisplayIcon,hint:DisplayHint);
         Button(exitButton,"Exit game",RequestExit,"power");
         Label(BuildInfo.Version+"    /    "+BuildInfo.Id,x,Size.Y-23,12,Dim);
-        if(selectedPad>=0 && dialog==Dialog.None && opening>=Sting && !mixOpen && !deskOpen)
+        if(dialog==Dialog.None && opening>=Sting && !mixOpen && !deskOpen)
         {
             var hint=new Rect2(Size.X-423,Size.Y-65,399,40);
             Glass(hint.Position.X,hint.Position.Y,hint.Size.X,hint.Size.Y);
-            Center(usingPad?"D-pad   Move     A   Select     Menu   Settings":"A   Hotlap      Menu   Settings",hint,15,White,bold);
+            Center(usingPad?"D-pad   Move     A   Select     Menu   Settings":
+                keyboardFocus?"Tab / Arrows   Move     Enter   Select     Esc   Back":
+                selectedPad>=0?"Tab   Keyboard     A   Hotlap     Menu   Settings":
+                "Tab / Arrows   Navigate     Enter   Select",hint,15,White,bold);
         }
         DrawSetTransform(Vector2.Zero);
     }

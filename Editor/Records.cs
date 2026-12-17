@@ -55,7 +55,7 @@ public partial class Studio
     }
     void WriteRecords()
     {
-        if (race.IsPractice || tvTest || (race.Learned==0 && race.BestLap==0)) return;
+        if (race.IsPractice || tvTest || changingWeather || (race.Learned==0 && race.BestLap==0)) return;
         times.Learned=race.ExportLearning();
         for(int i=0;i<4;i++)
         {

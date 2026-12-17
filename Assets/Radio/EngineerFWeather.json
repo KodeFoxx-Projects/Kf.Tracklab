@@ -1,0 +1,82 @@
+{
+  "raineasing": [
+    0,
+    35120
+  ],
+  "raineasing_2": [
+    35120,
+    39040
+  ],
+  "raineasing_3": [
+    74160,
+    36960
+  ],
+  "raineasing_4": [
+    111120,
+    42480
+  ],
+  "rainreturn": [
+    153600,
+    34960
+  ],
+  "rainreturn_2": [
+    188560,
+    33120
+  ],
+  "rainreturn_3": [
+    221680,
+    33440
+  ],
+  "rainreturn_4": [
+    255120,
+    33942
+  ],
+  "dryingline": [
+    289062,
+    32960
+  ],
+  "dryingline_2": [
+    322022,
+    38400
+  ],
+  "dryingline_3": [
+    360422,
+    33280
+  ],
+  "dryingline_4": [
+    393702,
+    38240
+  ],
+  "standingwater": [
+    431942,
+    38160
+  ],
+  "standingwater_2": [
+    470102,
+    34800
+  ],
+  "standingwater_3": [
+    504902,
+    33520
+  ],
+  "standingwater_4": [
+    538422,
+    40320
+  ],
+  "drysurface": [
+    578742,
+    35840
+  ],
+  "drysurface_2": [
+    614582,
+    36400
+  ],
+  "drysurface_3": [
+    650982,
+    35520
+  ],
+  "drysurface_4": [
+    686502,
+    39280
+  ]
+}

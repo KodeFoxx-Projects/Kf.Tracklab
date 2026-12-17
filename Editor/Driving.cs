@@ -85,7 +85,7 @@ public partial class Studio
         race=practice?.Race??new HotLap(track,layout,guide!,carClass,program){AutoDrive=autopilot, ExternalRecovery=true,MechanicalTrouble=mechanicalTrouble};
         if(practice==null && !race.ConfigureTyres(SelectedCompound,wetness))
             throw new InvalidOperationException("Cannot fit selected tyres at session start");
-        SetWeather(race.Wetness);
+        StartSurface();
         ResetStrategy();
         ReadRecords();
         BeginTelemetry();
@@ -120,7 +120,8 @@ public partial class Studio
     void EndSession()
     {
         confirmCrash=false;
-        store.Log($"Finished {carClass} / lap {(backInPit?lastRacingLap:race.Lap)} / fastest {TimeLabel(race.BestLap)}", "end");
+        string result=changingWeather?"weather practice · untimed":$"fastest {TimeLabel(race.BestLap)}";
+        store.Log($"Finished {carClass} / lap {(backInPit?lastRacingLap:race.Lap)} / {result}", "end");
         if(practice==null) WriteRecords();
         CloseGhost();
         EndTelemetry();
@@ -129,6 +130,8 @@ public partial class Studio
         ClearRecovery();
         ResetRadio();
         SetWeather(0);
+        world.ClearTrackWater();
+        changingWeather=clearingSky=false;
         model.QueueFree();
         sound.Stop();
         details.ResetEquipment();
@@ -154,6 +157,7 @@ public partial class Studio
             }
             pauseHelp=false;
             weatherChoice=-1;
+            forecastOpen=false;
             playtest?.Write("event", value ? "Paused" : "Resumed");
             nextDriverCheck = Time.GetTicksMsec()+15000;
         }
@@ -241,6 +245,11 @@ public partial class Studio
             return;
         }
         if (confirmCrash) { if(key.Keycode==Key.Escape) CancelCrash(); return; }
+        if(racePaused && weatherChoice>=0 && forecastOpen)
+        {
+            if(key.Keycode==Key.Escape) OpenForecast(false);
+            return;
+        }
         if(racePaused && weatherChoice>=0)
         {
             switch(key.Keycode)
@@ -323,6 +332,7 @@ public partial class Studio
             if(practice==null && !race.NeedsRecovery) SampleReplay();
             int lapBeforeStep=race.Lap;
             bool validBeforeStep=race.LapValid;
+            if(changingWeather) AdvanceSky();
             if(practice!=null) practice.Step(StepTime,steer,throttle,brake);
             else if (race.StagingCrash) race.StepCrash(StepTime);
             else race.Step(StepTime,steer,throttle,brake);
@@ -356,6 +366,7 @@ public partial class Studio
             accumulator-=StepTime;
             if(practice is {Finished:true}) { FinishDrill(); break; }
         }
+        RefreshSurface(dt);
         if (practice==null && race.Lap!=previous) WriteRecords();
         if (practice==null && !recordRace && !tvTest && displayedLine!=race.DrivingLine)
         {

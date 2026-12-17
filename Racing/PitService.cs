@@ -26,7 +26,7 @@ public sealed partial class HotLap
     public bool QueueFuel(RunPlan plan)
     {
         if (!HasPit || IsPractice || _state == State.Service || !Enum.IsDefined(plan) ||
-            !Vehicle.CanLaunch(_layout,_class,plan,NextCompound,Wetness)) return false;
+            !Vehicle.CanLaunch(_layout,_class,plan,NextCompound,TrackWetness)) return false;
         NextFuelPlan=plan;
         return true;
     }

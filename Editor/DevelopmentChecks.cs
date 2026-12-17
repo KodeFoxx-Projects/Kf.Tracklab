@@ -142,7 +142,8 @@ public partial class Studio
         GoHome(); KeyPress(Key.Enter);
         Check(!closing && home && opening>=Sting && !confirmExit,"start without replay or exit");
         await Shot("Home");
-        OpenHistory();
+        KeyPress(Key.R);
+        Check(dialog==Dialog.Telemetry,"home run history shortcut");
         for(int i=0;i<180&&loadingHistory;i++) await frame();
         Check(detail!=null && detail.Samples.Length>500 && detail.Laps.Count(l=>l.Valid)==2 &&
             detail.Briefings.Length>0,"recorded trace, timed laps and engineering notes");
@@ -150,6 +151,25 @@ public partial class Studio
         await Shot("History");
         VerifyHistoryLines(Check);
         HistoryChart.Verify(Check);
+        Check(hasWaterTrace && detail.Samples.All(p=>p.Rainfall==0 && p.LocalWater==0) &&
+            historyGraphCursor<0,"dry weather is recorded without a stale cursor");
+        KeyPress(Key.Right);
+        KeyPress(Key.Right);
+        Check(historyGraphCursor==10,"keyboard steps through recorded samples");
+        _Input(new InputEventKey{Keycode=Key.Left,ShiftPressed=true,Pressed=true});
+        Check(historyGraphCursor==9,"fine keyboard scrub");
+        ScrubTelemetry(1,.05f);
+        Check(historyGraphCursor>9 && usingPad,"right stick scrubs history graph");
+        await Shot("HistoryCursor");
+        plotMode=4;
+        await Shot("HistoryDry");
+        Check(historyChart?.Weather.Select(b=>b.State).SequenceEqual(["No rain","Dry"])==true &&
+            detail.Samples[0].TrackTempC!=null && detail.Samples[0].Compound!=null,
+            "weather graph with recorded track temperature and tyres");
+        plotMode=0;
+        usingPad=false;
+        _GuiInput(new InputEventMouseMotion{Position=Vector2.Zero,Relative=Vector2.One});
+        Check(historyGraphCursor<0,"mouse takes over the graph");
         KeyPress(Key.Tab);
         Check(reviewTab==ReviewTab.Corners && reviews.Length>1 && reviews.All(t=>t.Gain==null),
             "single-driver review has no fictional deltas");

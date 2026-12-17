@@ -21,14 +21,15 @@ public partial class Studio
         Line(left+264,y+22,left+264,y+510,Divider);
         float x=left+22;
         Label("Paused",x,y+40,26,Text,bold);
-        IconButton(new(x+141,y+20,38,38),"settings",GraphicsOptions,"Graphics  ·  F10");
+        IconButton(new(x+141,y+20,38,38),"settings",GraphicsOptions,"Graphics, captions and controller setup   ·   F10");
         IconButton(new(x+182,y+20,38,38),DisplayIcon,ToggleFullScreen,DisplayHint);
         Button(new(x,y+80,110,46),"Resume",()=>PauseRace(false),"play",true,padDefault:!pauseHelp);
         Button(new(x+118,y+80,102,46),"Pit wall",practice==null?TogglePitPanel:null);
         Button(new(x,y+132,220,33),"Return to pit box",practice==null?()=>{RecoverCar();PauseRace(false);}:null);
         Button(new(x,y+171,220,33),pauseHelp?"Back to timing":"Driving controls",practice==null?()=>pauseHelp=!pauseHelp:null);
-        Button(new(x,y+210,220,33),"Weather   ·   "+Conditions[practice!=null?0:conditions],CanChangeWeather?()=>PreviewWeather(conditions):null,
-            hint:CanChangeWeather?"Restart this session in different weather":"Unavailable during practice or recovery");
+        Button(new(x,y+210,220,33),"Weather   ·   "+SkyLabel,CanChangeWeather?()=>PreviewWeather(conditions):null,
+            hint:CanChangeWeather?"Plan weather changes on this lap or restart in different conditions":
+                "Unavailable during practice or recovery");
         Button(new(x,y+249,220,33),"Force crash…",CanStageCrash?AskCrash:null,
             hint:CanStageCrash?"Stage a crash and recovery":"Unavailable during practice or recovery");
         Line(x,y+292,x+220,y+292,Divider);
@@ -51,7 +52,7 @@ public partial class Studio
         Label(shared,r,y+77,13,Dim,bold,1);
         DrawComparisonTimes(sessionTimes,l,y+93,r,false);
         Line(l,y+462,r,y+462,Divider);
-        string status=runId.Length==0?"Recording off or unavailable":coach==null || pendingLessons!=null?"Loading lines…":
+        string status=changingWeather?"Weather practice":runId.Length==0?"Recording off or unavailable":coach==null || pendingLessons!=null?"Loading lines…":
             $"{race.DemonstrationCount} active   ·   {coach.PendingCount} pending";
         string summary=sessionMap?.Summary??"";
         var turn=sessionMap is {Cursor:>=0} map?map.TurnAt(map.Cursor):null;
@@ -63,7 +64,8 @@ public partial class Studio
         else if(lessons) Button(new(r-270,y+467,270,32),status+"   /   Next lesson ›",()=>sessionMap!.NextLesson(coach!),
             hint:"Review accepted lines, pending tests and corners where the AI kept its line");
         else Label(status,r,y+483,13,Dim,bold,1);
-        string tip=sessionMap?.ShowIncident==true?"Red marks the track limit. The timing table still shows your session bests.":
+        string tip=changingWeather?"Grip is changing. These traces are for practice. AI lessons and personal records are paused.":
+            sessionMap?.ShowIncident==true?"Red marks the track limit. The timing table still shows your session bests.":
             turn is {} t?LessonDetail(t.Number,coach?.Lesson(t.Number-1)):
             coach?.Lesson(latestLearned) is {Active:true} lesson?LessonDetail(latestLearned+1,lesson):
             techniqueNote.Length>0?techniqueNote:

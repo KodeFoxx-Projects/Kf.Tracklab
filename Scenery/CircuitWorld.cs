@@ -22,16 +22,7 @@ public partial class CircuitWorld : Node3D
     /// <summary>Track datum at a world X,Z position. Add the material's own surface offset.</summary>
     public float HeightAt(V point) => _terrain.HeightAt(point);
 
-    public void WetSurface(float rain)
-    {
-        _rain=rain;
-        _finish.SetShaderParameter("wetness",rain);
-        if(_air.Sky.SkyMaterial is ShaderMaterial sky) sky.SetShaderParameter("overcast",Mathf.SmoothStep(0,.42f,rain));
-        _air.FogLightColor=new Color("abc2d3").Lerp(new Color("94a4b4"),rain);
-        _air.FogDensity=.94f+.06f*rain;
-        GetNode<MultiMeshInstance3D>("CanopyLight").Visible=rain<.12f;
-        UpdateDaylight();
-    }
+    public void WetSurface(float rain)=>UpdateAtmosphere(rain,Mathf.SmoothStep(0,.42f,rain));
 
     public void SetTrackSun(DirectionalLight3D sun)
     {
@@ -75,9 +66,13 @@ public partial class CircuitWorld : Node3D
             render_mode ambient_light_disabled, cull_disabled, fog_disabled;
             varying vec2 xz;
             varying float elevation;
+            varying float road_distance;
             uniform bool forest;
             uniform bool detailed_light;
             uniform float wetness;
+            uniform float overcast;
+            uniform sampler2D water_grid : filter_linear, repeat_enable;
+            uniform vec4 water_coords;
 
             float rand2(vec2 p) {
                 vec3 a = fract(p.xyx * vec3(0.1031, 0.1030, 0.0973));
@@ -94,6 +89,8 @@ public partial class CircuitWorld : Node3D
             void vertex() {
                 xz = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
                 elevation = COLOR.a*1.23-.4;
+                road_distance=UV.x-8.;
+                if(road_distance>=0.) UV.x=4.;
             }
             void fragment() {
                 vec3 rgb = COLOR.rgb;
@@ -148,43 +145,61 @@ public partial class CircuitWorld : Node3D
                         vec3 up = normalize(mat3(INV_VIEW_MATRIX) * cross(dFdx(VERTEX),dFdy(VERTEX)));
                         vec3 ray = reflect(-eye,up);
                         float glow = clamp(dot(ray,sun),0.,1.);
+                        // The atmosphere follows the rain. The road can stay
+                        // wet in sunshine, with drier grooves under the tyres.
+                        float water=wetness;
+                        if(water_coords.x>0.) {
+                            vec2 cell=vec2(road_distance*water_coords.x+water_coords.y,
+                                           .5+clamp(UV.y,-1.,1.)*water_coords.z);
+                            water=texture(water_grid,cell).r;
+                        }
+                        float pool=0.;
+                        float film=0.;
+                        if(water>0.) {
+                            // Resolve the physics map's shallow depressions.
+                            // Break up only the pool edges at sub-cell scales.
+                            float bulk=water_coords.x>0.?water_coords.w:wetness;
+                            float relative=water/max(.08,bulk);
+                            float edge=noise(xz*.72)*(1.-smoothstep(.15,.80,px));
+                            pool=smoothstep(.90,1.04,relative+.16*edge);
+                            float cleared=1.-smoothstep(.68,.92,relative);
+                            film=smoothstep(.01,.72,water)*(.49+.51*pool)*(1.-.55*cleared);
+                            rgb*=1.-.49*film;
+                        }
                         if(detailed_light) {
                             // Catch the low sun along polished rubber. A broad dry
                             // shoulder gives way to narrow highlights in drizzle.
                             float polish=1.-smoothstep(.05,.24,abs(abs(UV.y)-.21));
-                            float cloud=smoothstep(0.,.42,wetness);
                             float direct=.11*pow(glow,12.)+(.08+.06*polish)*pow(glow,95.);
-                            if(wetness>0.) {
+                            if(film>0.) {
                                 // Reflect the sky gradient in the banked surface.
                                 // Water gathers off the wheel paths. Fade the
                                 // short ripples before they can shimmer at speed.
-                                float ripple=noise(xz*2.7)*(1.-smoothstep(.03,.24,px));
-                                float pool=smoothstep(-.17,.23,noise(xz*.24)+.12*abs(UV.y)
-                                    -.18*polish+.12*ripple);
-                                float water=wetness*(.48+.52*pool);
+                                float ripple=noise(xz*2.7)*(1.-smoothstep(.03,.24,px))*(.4+.6*wetness);
                                 float angle=clamp(1.-abs(dot(eye,up))+.06*ripple,0.,1.);
                                 // Keep sky colour in nearby water as well as the
                                 // distant sheen. Rough asphalt broadens the lobe.
-                                float sheen=.095+.87*pow(angle,2.4);
+                                float sheen=.12+.83*pow(angle,2.4);
                                 float west=pow(glow,6.);
                                 vec3 horizon=mix(vec3(.84,.9,.93),vec3(1.,.79,.53),west);
                                 vec3 sky=mix(horizon,vec3(.26,.53,.76),smoothstep(.005,.55,ray.y));
                                 vec3 storm=mix(vec3(.61,.67,.73),vec3(.26,.32,.4),smoothstep(0.,.48,ray.y));
-                                rgb*=1.-.51*water;
-                                rgb=mix(rgb,mix(sky,storm,cloud),water*sheen*(.62+.31*pool));
-                                direct+=water*(.8+.42*ripple)*pow(glow,220.);
+                                // A softened reflection of the same low cloud
+                                // bank used in Horizon, projected off the camber.
+                                vec2 p=ray.xz/(max(ray.y,.05)+.025)*1.4;
+                                float cloud=smoothstep(-.04,.21,.65*noise(p)+.35*noise(p*2.7));
+                                sky=mix(sky,vec3(.97,.97,.99),cloud*.62*smoothstep(.04,.21,ray.y));
+                                storm+=vec3(.12)*cloud;
+                                rgb=mix(rgb,mix(sky,storm,overcast),film*sheen);
+                                direct+=film*(.8+.42*ripple)*pow(glow,220.);
                             }
-                            rgb+=vec3(1.,.72,.44)*direct*(1.-cloud);
+                            rgb+=vec3(1.,.72,.44)*direct*(1.-overcast);
                         } else {
                             rgb += vec3(.11,.077,.045)*pow(glow,12.)*(1.-wetness);
-                        }
-                        if(!detailed_light && wetness>0.) {
-                            // Patchy standing water outside the swept wheel paths.
-                            float pool=smoothstep(-.19,.25,noise(xz*.24)+.17*abs(UV.y));
-                            float fresnel=pow(clamp(1.-abs(dot(eye,up)),0.,1.),4.);
-                            float water=wetness*(.63+.37*pool);
-                            rgb*=1.-.49*water;
-                            rgb+=vec3(.39,.46,.54)*water*fresnel*(.66+.34*pool);
+                            if(film>0.) {
+                                float fresnel=pow(clamp(1.-abs(dot(eye,up)),0.,1.),4.);
+                                rgb+=vec3(.39,.46,.54)*film*(.09+.91*fresnel);
+                            }
                         }
                     }
                     // Mix haze once here. Otherwise Compatibility applies fog to
@@ -225,6 +240,7 @@ public partial class CircuitWorld : Node3D
 
     public void Rebuild(Circuit c, Layout layout, bool fast = false)
     {
+        _roadLength=layout.Length;
         _finish.SetShaderParameter("forest",c.Forest);
         _air.FogDepthEnd = c.Forest ? 680 : 820;
         _coarse = fast && layout.Road.Length > 3000;
@@ -476,8 +492,12 @@ public partial class CircuitWorld : Node3D
             if (texture == 6) _colors[n].A = _colors[n+3].A = 0;
             if (texture == 4)
             {
-                _types[n] = _types[n+3] = new Vector2(texture,-1);
-                _types[n+1] = _types[n+2] = new Vector2(texture,1);
+                // Material IDs end at 7. Pack road distance above that
+                // range instead of adding UV2 to every scenery vertex.
+                _types[n] = new Vector2(8+from,-1);
+                _types[n+1] = new Vector2(8+from,1);
+                _types[n+2] = new Vector2(8+to,1);
+                _types[n+3] = new Vector2(8+to,-1);
             }
             else
             {

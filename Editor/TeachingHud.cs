@@ -11,7 +11,7 @@ public partial class Studio
     enum TeachingState { Hidden, Approach, Showing, Learned, Trying, Pending }
     readonly record struct TeachingCue(TeachingState State,int Knot,float Progress,float Metres=0,int Pending=0);
 
-    string TeachingBlock => coach==null?"Recording off":pendingLessons!=null?"Loading lines":
+    string TeachingBlock => changingWeather?"Weather practice":coach==null?"Recording off":pendingLessons!=null?"Loading lines":
         race.PitRequested?"In lap · paused":race.SectorStatus==SplitStatus.Empty?"After pit exit":"";
 
     TeachingCue TeachingStatus()

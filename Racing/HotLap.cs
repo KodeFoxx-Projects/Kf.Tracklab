@@ -193,6 +193,11 @@ public sealed partial class HotLap
     public void Step(float dt, float steer, float throttle, float brake)
     {
         if (dt <= 0) return;
+        if (_water != null)
+        {
+            _water.Advance(dt,Rainfall,Sunlight);
+            UpdateWaterContact(dt);
+        }
         if (_state == State.Service)
         {
             if ((_wait -= dt) > 0) return;

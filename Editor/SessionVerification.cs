@@ -125,14 +125,14 @@ public partial class Studio
             ("slow3",9.0061f,"0:09.006","9 point 0 0 6",false)
         };
         var voices=new HashSet<string>();
-        for(int engineer=0;engineer<4;engineer++)
-        for(int driver=0;driver<4;driver++)
+        for(int engineer=0;engineer<RadioNames.Length;engineer++)
+        for(int driver=0;driver<SharedVoices.Length;driver++)
         {
             femaleDriver=driver>=2; alternateDriverVoice=driver%2!=0;
-            femaleEngineer=engineer>=2; alternateEngineerVoice=engineer%2!=0;
+            SelectEngineer(engineer);
             WarmRadio();
             check(EngineerSpeaker==engineer && DriverSpeaker==driver,"independent voices");
-            using var reply=sound.RenderSpeech("heard",femaleDriver,alternateDriverVoice);
+            using var reply=sound.RenderSpeech("heard",DriverSpeaker);
             check(reply.GetLength()>.25,"driver reply PCM");
             foreach(var item in clocks)
             {
@@ -144,14 +144,14 @@ public partial class Studio
                 RadioFrame(2);
                 check(activeCue==item.Cue && speaker=="PIT WALL" && transmission.EndsWith(item.Label,StringComparison.Ordinal),
                     "clock matches caption");
-                using var audio=sound.RenderSpeech(item.Cue+" "+queued.Reading,femaleEngineer,alternateEngineerVoice);
+                using var audio=sound.RenderSpeech(item.Cue+" "+queued.Reading,EngineerSpeaker);
                 check(audio.GetLength()>1.5 && audio.Data.Length>48000,"complete engineer clock PCM");
                 if(item.Lap) voices.Add(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(audio.Data)));
             }
         }
-        check(voices.Count==4,"four distinct engineer recordings");
+        check(voices.Count==RadioNames.Length,"distinct engineer recordings");
         ResetRadio();
-        GD.Print("Radio clocks · 16 voice pairings · 64 lap and sector readings match captions and render to PCM");
+        GD.Print("Radio clocks · 24 voice pairings · 96 lap and sector readings match captions and render to PCM");
     }
 
     void CheckReadiness(Action<bool,string> check)

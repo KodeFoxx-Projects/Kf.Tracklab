@@ -105,7 +105,7 @@ public partial class Studio
     }
     void Center(string s,Rect2 r,int px,Color color, Font? font=null)
         => Label(s,r.GetCenter().X,r.GetCenter().Y,px,color,font,.5f);
-    bool Hot(Rect2 box) => !usingPad && drag==Drag.None && box.HasPoint(pointer) && (dialog==Dialog.None || drawingDialog);
+    bool Hot(Rect2 box) => !usingPad && !keyboardFocus && drag==Drag.None && box.HasPoint(pointer) && (dialog==Dialog.None || drawingDialog);
     void Register(Rect2 area, Action? click=null,string hint="",PadFocus pad=PadFocus.None)
         => targets.Add(new Target(area,click,hint,click==null?PadFocus.None:pad));
     void Button(Rect2 area,string title,Action? click, string icon="", bool primary=false, string hint="", bool bare=false,

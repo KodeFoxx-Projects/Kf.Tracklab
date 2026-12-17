@@ -10,11 +10,13 @@ public partial class TrackAudio
     const string MotorBus="TrackLab motor", CrowdBus="TrackLab crowd", VoiceBus="TrackLab voice", EffectsBus="TrackLab effects";
     const int RadioRate=16000;
     AudioStreamPlayer voice=null!, diesel=null!;
-    static readonly string[] RadioBanks=["Engineer","EngineerB","EngineerF","EngineerK"];
+    public const int GpSpeaker=4;
+    public const int GpFemaleSpeaker=5;
+    static readonly string[] RadioBanks=["Engineer","EngineerB","EngineerF","EngineerK","EngineerGP","EngineerGPF"];
     const string RadioFolder="res://Assets/Radio/";
     readonly Dictionary<string,ReadOnlyMemory<byte>>?[] speech=new Dictionary<string,ReadOnlyMemory<byte>>?[RadioBanks.Length];
     Dictionary<string,string[]>? dialogue;
-    readonly Dictionary<string,int> lastTake = new();
+    readonly Dictionary<string,TakeCycle> takeCycles = new();
     float duck;
     void InitRadioMix()
     {
@@ -109,6 +111,7 @@ public partial class TrackAudio
     // sets of PCM when the player auditions several voices in the garage.
     public void PrepareVoices(int driver,int engineer)
     {
+        if(driver>=GpSpeaker) throw new ArgumentException("GP voices are engineer only",nameof(driver));
         for(int i=0;i<speech.Length;i++)
             if(i!=driver && i!=engineer) speech[i]=null;
         LoadVoice(driver);
@@ -121,8 +124,10 @@ public partial class TrackAudio
         PrepareRadio();
         string name=RadioBanks[speaker];
         var clips=new Dictionary<string,ReadOnlyMemory<byte>>();
-        foreach(string part in new[]{name,name+"Extra",name+"Pit",name+"Coach",name+"Impact",name+"Flags",name+"Technique"})
+        foreach(string suffix in new[]{"","Extra","More","Pit","Coach","Impact","Flags","Technique","Weather","Forecast"})
         {
+            if(suffix=="More" && speaker<GpSpeaker) continue;
+            string part=name+suffix;
             string path=RadioFolder+part;
             using var stream=GD.Load<AudioStreamWav>(path+".wav");
             var index=JsonSerializer.Deserialize<Dictionary<string,int[]>>(Godot.FileAccess.GetFileAsString(path+".json"))!;
@@ -150,23 +155,49 @@ public partial class TrackAudio
 
     static string TakeId(string cue,int index)=>index==0?cue:cue+"_"+(index+1);
 
+    sealed class TakeCycle
+    {
+        readonly int[] order;
+        int next;
+        public TakeCycle(int count)
+        {
+            order=new int[count];
+            for(int i=0;i<count;i++) order[i]=i;
+            Random.Shared.Shuffle(order);
+        }
+
+        public int Next()
+        {
+            if(next==order.Length)
+            {
+                int last=order[^1];
+                Random.Shared.Shuffle(order);
+                if(order[0]==last)
+                {
+                    int other=Random.Shared.Next(1,order.Length);
+                    (order[0],order[other])=(order[other],order[0]);
+                }
+                next=0;
+            }
+            return order[next++];
+        }
+    }
+
     // Choose only when a call goes on air. Replaced orders must not consume
     // a take, otherwise two consecutive audible lines could still repeat.
     public (string Key,string Caption) ChooseDialogue(string cue)
     {
         var takes=dialogue![cue];
-        int index=lastTake.TryGetValue(cue,out int previous)
-            ? (previous+Random.Shared.Next(1,takes.Length))%takes.Length
-            : Random.Shared.Next(takes.Length);
-        lastTake[cue]=index;
+        if(!takeCycles.TryGetValue(cue,out var cycle)) takeCycles[cue]=cycle=new TakeCycle(takes.Length);
+        int index=cycle.Next();
         return (TakeId(cue,index),takes[index]);
     }
 
     // One contiguous PCM buffer keeps number groups sample-accurate even during
     // frame stalls. All banks include short handles around every word.
-    public AudioStreamWav RenderSpeech(string keys,bool useFemale,bool alternate=false)
+    public AudioStreamWav RenderSpeech(string keys,int speaker)
     {
-        var bank=LoadVoice(VoiceIndex(useFemale,alternate));
+        var bank=LoadVoice(speaker);
         var tokens=keys.Split(' ',StringSplitOptions.RemoveEmptyEntries);
         // The banks include 40 ms of padding at each end. Tighten the
         // internal pauses of spoken clocks without clipping any consonants.
@@ -208,9 +239,10 @@ public partial class TrackAudio
         }
         return new(){MixRate=RadioRate,Data=pcm,Format=AudioStreamWav.FormatEnum.Format16Bits};
     }
-    public float Transmit(string keys,bool useFemale,bool driver,bool alternate=false)
+    public float Transmit(string keys,int speaker,bool driver)
     {
-        voice.Stream=RenderSpeech(keys,useFemale,alternate);
+        if(driver && speaker>=GpSpeaker) throw new ArgumentException("GP voices are engineer only",nameof(speaker));
+        voice.Stream=RenderSpeech(keys,speaker);
         voice.VolumeLinear=.63f;
         Radio(driver);
         voice.Play();

@@ -7,6 +7,7 @@ public partial class Studio
 {
     const int SprayPairs=18;
     float rainLevel,rainTime,sprayClock;
+    bool weatherActive;
     MultiMeshInstance3D? drops;
     MultiMeshInstance3D spray=null!;
     ShaderMaterial rainPaint=null!;
@@ -16,37 +17,55 @@ public partial class Studio
 
     void SetWeather(float amount)
     {
-        float rain=float.IsFinite(amount)?Math.Clamp(amount,0,1):0;
-        if(rain==0 && rainLevel==0) return;
-        rainLevel=rain;
-        world.WetSurface(rain);
+        SetRainIntensity(amount);
+        weatherActive=rainLevel>0;
+        world.WetSurface(rainLevel);
         Array.Clear(sprayTrail);
-        sprayClock=rainTime=sprayIndex=0;
+        sprayClock=rainTime=lensClock=sprayIndex=0;
+        lensWater=rainLevel;
+        spray?.Hide();
+        lensRain?.Hide();
+    }
+
+    // Air and asphalt dry at different rates. A change in rainfall alone
+    // must not erase the existing tyre plumes or rewind the animation.
+    void SetRainIntensity(float amount)
+    {
+        float rain=float.IsFinite(amount)?Math.Clamp(amount,0,1):0;
+        if(rain==rainLevel) return;
+        rainLevel=rain;
+        if(rain>0) weatherActive=true;
         if(rain>0 && drops==null) PrepareRain();
         if(drops==null) return;
-        drops.Hide();
-        spray.Hide();
+        drops.Visible=rain>0 && camera.Projection==Camera3D.ProjectionType.Perspective;
         rainPaint.SetShaderParameter("density",rain);
         drops.Multimesh.VisibleInstanceCount=(int)(drops.Multimesh.InstanceCount*rain);
     }
 
     void UpdateWeather(float delta)
     {
-        if(rainLevel<=0 || drops==null) return;
+        if(!weatherActive || drops==null) return;
         bool perspective=camera.Projection==Camera3D.ProjectionType.Perspective;
-        drops.Visible=perspective;
-        if(!perspective || racePaused)
+        float dt=racePaused ? 0 : Math.Clamp(delta,0,.1f);
+        float rush=angle==Chase.Chase && !inRecovery ? Mathf.SmoothStep(4,74,race.Speed):0;
+        UpdateLensRain(dt,rush,perspective);
+        drops.Visible=perspective && rainLevel>0;
+        if(!perspective)
         {
-            if(!perspective) spray.Hide();
+            if(spray.Visible) Array.Clear(sprayTrail);
+            spray.Hide();
             return;
         }
-        float dt=Math.Clamp(delta,0,.1f);
         rainTime+=dt;
-        rainPaint.SetShaderParameter("clock",rainTime);
-        float rush=angle==Chase.Chase && !inRecovery ? Mathf.SmoothStep(4,74,race.Speed):0;
-        rainPaint.SetShaderParameter("rush",rush);
-        rainPaint.SetShaderParameter("aspect",Size.Y/Math.Max(1f,Size.X));
-        if(inRecovery || race.Surface is Surface.Gravel or Surface.Grass)
+        if(rainLevel>0)
+        {
+            rainPaint.SetShaderParameter("clock",rainTime);
+            rainPaint.SetShaderParameter("rush",rush);
+            rainPaint.SetShaderParameter("aspect",Math.Max(1f,Size.Y)/Math.Max(1f,Size.X));
+        }
+        if(racePaused) return;
+        float water=race.Wetness>0 || changingWeather?race.LocalWetness:rainLevel;
+        if(water<=0 || inRecovery || race.Surface is Surface.Gravel or Surface.Grass)
         {
             if(spray.Visible) Array.Clear(sprayTrail);
             spray.Hide();
@@ -57,7 +76,7 @@ public partial class Studio
         sprayClock+=dt;
         if(sprayClock<1f/30) return;
         sprayClock%=1f/30;
-        float strength=Mathf.SmoothStep(3,56,race.Speed)*rainLevel;
+        float strength=Mathf.SmoothStep(3,56,race.Speed)*water;
         var transform=model.GlobalTransform;
         bool truck=carClass==CarClass.Truck;
         float axle=carClass==CarClass.GT?1.38f:1.8f;
@@ -109,8 +128,8 @@ public partial class Studio
             return node;
         }
 
-        // Tiny instanced streaks before the broadcast grade and behind the HUD.
-        // No screen read, extra viewport or fullscreen alpha pass.
+        // Distant rain falls almost vertically. The nearest drops travel
+        // faster and fan out from the vanishing point in the chase camera.
         rainPaint=new ShaderMaterial { RenderPriority=108, Shader=new Shader { Code="""
             shader_type spatial;
             render_mode unshaded, cull_disabled, depth_draw_never, depth_test_disabled, fog_disabled;
@@ -119,24 +138,33 @@ public partial class Studio
             uniform float aspect;
             uniform float rush;
             varying float strength;
-            float random_at(float id) { return fract(sin(id*1.237)*435.754); }
+            float random_at(float id) {
+                id=fract(id*.1031);
+                id*=id+33.33;
+                return fract(id*(id+id));
+            }
             void vertex() {
                 float index=float(INSTANCE_ID)+1.;
-                float phase=clock*(1.33+random_at(index)*2.1)+random_at(index+11.);
-                float proximity=random_at(index+142.);
-                float side=random_at(index+floor(phase)*29.)*2.15-1.075;
-                vec2 anchor=vec2(side,1.05-2.1*fract(phase));
-                float size=.009+.018*proximity;
-                vec2 fall=vec2(-.18+anchor.x*rush*2.5,-1.+min(0.,anchor.y)*rush);
-                anchor.x-=.12*fract(phase)*aspect;
+                float depth=random_at(index+142.);
+                float phase=clock*(.81+1.68*depth+.58*random_at(index))+random_at(index+11.);
+                float seed=index+mod(floor(phase),127.)*29.31;
+                float near_drop=depth*depth;
+                float side=random_at(seed)*2.5-1.25;
+                float wind=-.13+.075*sin(clock*1.46)+.08*(random_at(seed+17.)-.5);
+                float f=fract(phase)-.5;
+                float flow=rush*(.32+near_drop*1.1);
+                float drift=side*flow+wind*aspect*2.2;
+                vec2 anchor=vec2(side+f*drift,-2.2*f);
+                vec2 fall=vec2(drift/aspect,-2.2)/2.2;
+                float size=(.011+.055*near_drop)*(.55+.84*random_at(seed+91.));
                 vec2 edge=normalize(vec2(-fall.y,fall.x));
-                vec2 offset=fall*size*(UV.y-.5)+edge*(UV.x-.5)*(.0014+.0016*proximity);
+                vec2 offset=fall*size*(UV.y-.5)+edge*(UV.x-.5)*(.0026+.0029*near_drop);
                 POSITION=vec4(anchor+offset*vec2(aspect,1.),0.,1.);
-                strength=(.09+.19*proximity)*(.56+.44*density);
+                strength=(.14+.26*near_drop)*(.58+.42*density)*(.52+.70*random_at(seed+61.));
             }
             void fragment() {
                 ALBEDO=vec3(.8,.88,.94);
-                ALPHA=strength*(1.-smoothstep(.05,.5,abs(UV.y-.5)));
+                ALPHA=strength*(1.-smoothstep(.04,.5,abs(UV.y-.5)))*(1.-smoothstep(.0,.5,abs(UV.x-.5)));
             }
             """ } };
         drops=Batch("Rain",850,rainPaint);

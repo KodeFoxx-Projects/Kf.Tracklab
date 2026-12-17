@@ -51,6 +51,7 @@ public sealed partial class HotLap
     private TyreSetup _rubber;
     public TyreCompound Compound { get; private set; }
     public TyreCompound NextCompound { get; private set; }
+    /// <summary>Initial surface preset. Live values are TrackWetness and LocalWetness.</summary>
     public float Wetness { get; private set; }
     /// <summary>Temperature relative to this compound's working range, on the dry reference scale.</summary>
     internal float WindowTemp => TyreTemp + (89 - _rubber.Optimum);
@@ -60,9 +61,17 @@ public sealed partial class HotLap
     /// <summary>Set garage tyres and surface conditions before leaving the box.</summary>
     public bool ConfigureTyres(TyreCompound compound, float wetness)
     {
-        if (_state != State.Box || !float.IsFinite(wetness) || !CanFit(compound, wetness)) return false;
+        if (_state != State.Box || !float.IsFinite(wetness)) return false;
+        wetness=Math.Clamp(wetness,0,1);
+        if(!CanFit(compound,wetness==Wetness ? TrackWetness : wetness)) return false;
         NextCompound = compound;
-        Wetness = Math.Clamp(wetness, 0, 1);
+        // Refitting in the box must preserve wheel tracks and a changing sky.
+        if(Wetness!=wetness)
+        {
+            Wetness=wetness;
+            _water=wetness>0 ? new WetTrack(_layout,_halfWidth,wetness) : null;
+            SetRain(wetness);
+        }
         FitTyres();
         return true;
     }
@@ -70,7 +79,7 @@ public sealed partial class HotLap
     /// <summary>Only a stop or a garage reset fits a replacement set.</summary>
     public bool QueueTyres(TyreCompound compound)
     {
-        if (!CanFit(compound, Wetness)) return false;
+        if (!CanFit(compound, TrackWetness)) return false;
         NextCompound = compound;
         return true;
     }
@@ -83,7 +92,7 @@ public sealed partial class HotLap
     private void FitTyres()
     {
         Compound = NextCompound;
-        _rubber = TyreSetup.Select(_class, Compound, Wetness);
+        UpdateWaterContact(0);
         Wear = 0;
         TyreTemp = 52;
     }

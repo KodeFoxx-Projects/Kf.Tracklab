@@ -345,7 +345,7 @@ public partial class TrackAudio : Node
         wind.VolumeLinear=Mathf.Lerp(wind.VolumeLinear,airspeed*(.07f+.315f*airspeed),t);
         wind.PitchScale=.65f+.6f*airspeed;
         float gain=car.Surface==Surface.WhiteLine?.29f:.125f;
-        float water=SprayLevel(car.Wetness,tyres);
+        float water=SprayLevel(car.LocalWetness,tyres);
         texture.VolumeLinear=Mathf.Lerp(texture.VolumeLinear,gain*Mathf.SmoothStep(0,29,car.Speed)+.16f*water,t);
         texture.PitchScale=.43f+Math.Min(2f,car.Speed/52f)+.42f*water;
     }

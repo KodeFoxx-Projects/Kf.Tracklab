@@ -49,6 +49,8 @@ public partial class Studio
         if (e is InputEventMouseMotion m)
         {
             if(dialog==Dialog.Telemetry && reviewTab==ReviewTab.Times) historyMap?.FollowMouse();
+            if(dialog==Dialog.Telemetry && reviewTab==ReviewTab.Graphs && m.Relative.LengthSquared()>0)
+                historyGraphCursor=-1;
             if(racePaused) sessionMap?.FollowMouse();
             if (view==View.Race && pointer.DistanceSquaredTo(m.Position)>.1f) controlsTime=3.6f;
             pointer = m.Position;
@@ -273,10 +275,11 @@ public partial class Studio
                 StopTVPass(true);
             return;
         }
-        if (usingPad && (e is InputEventKey { Pressed:true } or InputEventMouseButton { Pressed:true } ||
-            e is InputEventMouseMotion motion && motion.Relative.LengthSquared()>4))
+        bool pointerInput=e is InputEventMouseButton {Pressed:true} ||
+            e is InputEventMouseMotion motion && motion.Relative.LengthSquared()>4;
+        if (usingPad && e is InputEventKey {Pressed:true} || (usingPad || keyboardFocus) && pointerInput)
         {
-            usingPad=false;
+            usingPad=keyboardFocus=false;
             padArea=default;
             QueueRedraw();
         }
@@ -288,6 +291,10 @@ public partial class Studio
         if (benchmarking)
         {
             if(k.Keycode==Key.Escape) CancelBenchmark();
+            GetViewport().SetInputAsHandled(); return;
+        }
+        if (MenuKey(k))
+        {
             GetViewport().SetInputAsHandled(); return;
         }
         if (!confirmExit && confirmCrash)
@@ -340,6 +347,7 @@ public partial class Studio
             }
             else if (k.Keycode is Key.Enter or Key.Escape or Key.Space) EnterStudio();
             else if (k.Keycode is Key.F5) { EnterStudio(); PrepareRace(); }
+            else if (k.Keycode==Key.R) OpenHistory();
             else if (k.Keycode==Key.A) Open(Dialog.About);
             else if (k.Keycode==Key.T) Open(Dialog.Themes);
             GetViewport().SetInputAsHandled(); return;
@@ -364,6 +372,8 @@ public partial class Studio
         if(dialog==Dialog.Telemetry && !loadingHistory && detail!=null)
         {
             if(k.Keycode==Key.Tab) SetReview((ReviewTab)(((int)reviewTab+(k.ShiftPressed?3:1))%4));
+            else if(reviewTab==ReviewTab.Graphs && k.Keycode is Key.Left or Key.Right)
+                StepHistoryGraph(k.Keycode==Key.Left?-1:1,k.ShiftPressed);
             else if(reviewTab==ReviewTab.Corners && k.Keycode is Key.Left or Key.Right)
                 SelectTurn(turnIndex+(k.Keycode==Key.Left?-1:1));
             else if(reviewTab==ReviewTab.Times && k.Keycode is Key.Left or Key.Right)

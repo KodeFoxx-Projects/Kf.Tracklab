@@ -700,5 +700,65 @@
     "Try the recorded AI line. Watch your exit speed.",
     "Use the AI run as a guide. Compare the exit.",
     "Match the AI line and check your split."
+  ],
+  "raineasing": [
+    "Rain's easing. Watch the wet patches.",
+    "Rain's letting up. Still slippery out there.",
+    "Less rain now. Give it time to drain.",
+    "It's easing off. Mind the standing water."
+  ],
+  "rainreturn": [
+    "Rain's picking up. Brake a little earlier.",
+    "More rain coming. Give yourself room.",
+    "Rain again. Be gentle on the brakes.",
+    "It's getting wetter. Watch your braking."
+  ],
+  "dryingline": [
+    "There's a drier line. Stay on it.",
+    "Less water in the wheel tracks. Use them.",
+    "The line's drying. Keep it tidy.",
+    "Follow the drier strip. Easy on the power."
+  ],
+  "standingwater": [
+    "Standing water. Keep the steering smooth.",
+    "Mind the puddles. Easy on the throttle.",
+    "There's water on the track. Be smooth.",
+    "Watch the standing water. No sudden inputs."
+  ],
+  "drysurface": [
+    "Track's dry now. Check your tyres.",
+    "We're dry now. Watch tyre temperatures.",
+    "Dry track. How are those tyres?",
+    "It's dried out. Keep an eye on tyre wear."
+  ],
+  "rainsoon": [
+    "Rain expected shortly. Watch the grip.",
+    "We're expecting rain. Check the first drops.",
+    "Rain on the way. Mind the kerbs.",
+    "Shower coming. Be ready for a change."
+  ],
+  "stormsoon": [
+    "Heavy rain coming. Get ready to box.",
+    "Expect heavy rain. We'll need the wets.",
+    "Heavy shower ahead. Prepare for wets.",
+    "Heavy rain due shortly. Think about a stop."
+  ],
+  "boxwet": [
+    "Box for wets. There's too much water.",
+    "Come in for wet tyres. It's getting slippery.",
+    "We recommend a stop for wets.",
+    "Box this lap. We need the wet tyres."
+  ],
+  "boxinter": [
+    "Box for intermediates. The track is damp.",
+    "Come in for inters. There's enough water.",
+    "Intermediates now. We recommend a stop.",
+    "Time for inters. Box this lap."
+  ],
+  "boxdry": [
+    "Box for dry tyres. The line's ready.",
+    "We recommend a stop for dry tyres.",
+    "Come in for slicks. The track's dry.",
+    "Time to switch to dry tyres. Box this lap."
   ]
 }

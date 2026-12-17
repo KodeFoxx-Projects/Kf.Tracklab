@@ -67,7 +67,7 @@ public partial class Studio
             hover != null || home || dialog != Dialog.None || view == View.Lap ? CursorShape.Arrow :
             drag == Drag.Pan || drag == Drag.Orbit || mode == Mode.Pan || view == View.Orbit ? CursorShape.Move :
             mode == Mode.Edit && drag==Drag.None && Handle(pointer)<0 ? CursorShape.Arrow : CursorShape.Cross;
-        if (hover is { Hint.Length: >0 } tip && still>=.48 && drag==Drag.None)
+        if (!usingPad && !keyboardFocus && hover is { Hint.Length: >0 } tip && still>=.48 && drag==Drag.None)
         {
             float w = Math.Min(Size.X-8,Measure(tip.Hint,13)+24);
             var r = new Rect2(Math.Clamp(pointer.X+14,4,Size.X-w-4),pointer.Y>Size.Y-70 ? pointer.Y-44:pointer.Y+22,w,32);
@@ -194,8 +194,9 @@ public partial class Studio
         DrawNavigation();
         IconButton(new(Size.X-454,y+3,34,32),DisplayIcon,ToggleFullScreen,DisplayHint);
         IconButton(new(Size.X-414,y+3,34,32),"sound",ToggleMix,"Mix desk  ·  F6");
-        Button(new(Size.X-374,y+3,104,32),"Log   F9",()=>Desk(0),"log",bare:true);
-        Button(new(Size.X-266,y+3,101,32),"Theme",()=>Open(Dialog.Themes),"palette",bare:true);
+        IconButton(new(Size.X-374,y+3,34,32),"settings",GraphicsOptions,"Settings  ·  F10");
+        Button(new(Size.X-334,y+3,78,32),"Log F9",()=>Desk(0),"log",bare:true);
+        Button(new(Size.X-252,y+3,87,32),"Theme",()=>Open(Dialog.Themes),"palette",bare:true);
         if (saveFailed) Label("Autosave failed",Size.X-66,y+19,13,Warning,bold,1);
         else
         {

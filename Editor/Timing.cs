@@ -48,7 +48,8 @@ public partial class Studio
         y+=40;
         Glass(x,y,width,69,.85f,.55f,0);
         Label($"LAP {race.Lap:00}",x+13,y+15,13,Soft,bold);
-        Label(race.Phase,r,y+15,12,White,bold,1);
+        Label(changingWeather?(schedule==null?"PRACTICE  /  "+SkyLabel.ToUpperInvariant():"Next · "+NextSkyLabel):race.Phase,
+            r,y+15,12,White,bold,1,170);
         Label(TimeLabel(race.LapTime),x+11,y+43,36,race.LapValid?White:CoastColor,display);
         var active=new Color(Accent,.9f);
         for(int i=0;i<3;i++)
@@ -67,7 +68,12 @@ public partial class Studio
             Label(TimeLabel(time),r,by,14,time>0?White:Soft,bold,1);
         }
         Row(y+13,"Last",race.LastLap,lastDriver);
-        Row(y+35,width<280?"Best":"Session best",race.BestLap,fastestDriver);
+        if(changingWeather)
+        {
+            Label("Rain   /   Track water",x+12,y+35,12,Soft);
+            Label($"{race.Rainfall:P0}   /   {race.TrackWetness:P0}",r,y+35,13,White,bold,1);
+        }
+        else Row(y+35,width<280?"Best":"Session best",race.BestLap,fastestDriver);
         Line(x+10,y+47,r,y+47,GlassEdge);
         var you=times.ByOwner?[2];
         var ai=times.ByOwner?[1];
@@ -278,9 +284,10 @@ public partial class Studio
                 Label(split.Length>0?split:"Ready to learn",left+204,y+91,13,White,bold,1);
             }
         }
-        Glass(right-208,y,208,87,.47f,.77f);
+        Glass(right-208,y,208,108,.47f,.77f);
         Label(CurrentModel.ToUpperInvariant(),right-195,y+14,16,White,display);
-        Label(surface.ToUpperInvariant(),right-14,y+15,11,White,bold,1);
+        Label((race.Wetness>0 || changingWeather) && race.Surface==Surface.Asphalt?$"WATER {race.LocalWetness:P0}":surface.ToUpperInvariant(),
+            right-14,y+15,11,White,bold,1);
         Line(right-195,y+30,right-14,y+30,GlassEdge);
         void Detail(float x,string label,string value,bool warn)
         {
@@ -290,5 +297,8 @@ public partial class Studio
         Detail(right-169,"TYRES",Number(race.TyreTemp,"0")+" °C",race.WindowTemp>112);
         Detail(right-100,"WEAR",Number(race.Wear*100,"0.0")+"%",race.Wear>.7f);
         Detail(right-39,"FUEL",Number(race.Fuel*100,"0")+"%",race.Fuel<.12f);
+        Line(right-195,y+80,right-14,y+80,GlassEdge);
+        Label($"TRACK  {trackTempC:F0} °C",right-195,y+94,11,White,bold);
+        Label(SkyLabel.ToUpperInvariant(),right-14,y+94,11,Soft,bold,1,100);
     }
 }

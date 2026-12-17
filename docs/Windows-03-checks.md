@@ -26,6 +26,30 @@ For isolated diagnostics use the executable directly. The double-click launcher 
 
 Quality values 0–4 follow the Graphics choices from Performance to 150%. Rain values 0–3 run from Dry through Heavy rain. Omit `--msaa` for Auto, or use 0, 2, 4 or 8. Omit `--rendering-method forward_plus` to test the regular renderer. Check `TV_RENDER` for the actual render size, selected samples, tyres and weather. Each `TV_SAMPLE` reports frame times for a window of up to ten seconds.
 
+## Drive through a shower
+
+**Settings (F10) → Graphics → Rain on lens** starts on. On Balanced or higher, beads drift down and fade around the edges of the view. A few beads linger for several seconds after rain stops. Performance, Aerial and Circuit views skip the effect. Switch it off to remove just the beads. The game remembers your choice. Rain in the world, tyre spray, sound and grip continue.
+
+| Three one-minute slots | Heavy rain at Zolder |
+| --- | --- |
+| ![Weather plan set to sunshine, heavy rain and sunshine](media/weather-plan.png) | ![Lens drops leave the car and braking line clear](media/rain-driving.png) |
+
+Open **Pause → Weather → Weather plan**. Each of the three slots lasts 1, 2, 5 or 10 minutes of driving time. The sequence repeats until you change it or restart. Try **Sunshine → Heavy rain → Sunshine** for a short demonstration. Random mode picks one slot ahead. Set the odds of rain and sunshine in 25% steps. Cloud cover takes the remaining share. Rainy slots can be drizzle, rain or heavy rain.
+
+Starting a plan keeps the car, tyres and position. The previous recording closes, and the next recording is marked **Changing weather · Practice**. The forecast freezes during pause. In a wet session, **Let rain ease** brings out the sun without a pit stop. **Bring back rain** reverses the transition. A fixed weather restart restores ordinary timing and clears the old water map.
+
+Look at the weather and track temperature under the tyre readout. Rain is the intensity from the sky. Track water is the bulk level. Water at the tyres depends on local drainage and how often the car has run there. The temperature is a simulated estimate with thermal lag. The model uses relative water levels and a simplified pair of tyre paths. It does not measure puddle depth in millimetres.
+
+Listen for a forecast warning and a tyre recommendation. The driver decides whether to use the pit wall. Safety calls take priority. From home, press **R** for **Run history → Graphs → Weather**. Scrub over the graph to find the point on the map. Orange shows rainfall and blue shows water at the tyres. Check the compound and track temperature at that point. Older runs may lack these channels.
+
+![Zolder telemetry showing the road drying before the next shower, followed by water building up under the tyres](media/rain-telemetry.png)
+
+## Team radio and navigation
+
+In the hotlap setup, pick an **AI driver** and **Engineer** independently. Choose **Listen** to hear another take. GP and GP F are two fictional engineers with stock synthetic voices. Each cue has at least three readings. In manual control only the engineer speaks.
+
+Use Tab or Shift+Tab in menus to move focus, arrows to move between controls, Enter to activate and Escape to go back. During live driving Tab still switches driver. Use the D-pad and A/B on Xbox. In run history Tab or LB/RB changes the view. Scrub graphs with the pointer, arrow keys or right stick.
+
 ## Circuit Zolder · Formula · Push · Medium · Dry
 
 1. Let the AI finish a flying lap. Take over before braking for a tight bend. Listen for the engineer. Any driver reply should stop immediately. Try a slower entry, turn later and unwind the steering earlier. Hand back after the exit. Check the pit wall for a line decision. Repeat at a different bend if the AI is already quicker.

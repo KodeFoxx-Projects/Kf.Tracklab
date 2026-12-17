@@ -111,7 +111,8 @@ public partial class Studio
                 "Timing     LB / RB or ← / →   Previous / next turn     Right stick   Scrub telemetry");
             Hint(2,"Keyboard     H   HUD     J   Compare lines     G   Ghost     B   Racing line     V   Filter");
             Hint(3,"E   Pit wall     F   Speed     1–4   AI pace     F6   Mix     F7   Flags     F8   Mark     F9   Log");
-            Hint(4,"M   Sound     F10   Settings     F11   Full screen     Esc   Resume");
+            Hint(4,keyboardFocus?"Tab   Next     Shift + Tab   Previous     Enter   Select     Esc   Back to timing":
+                "M   Sound     F10   Settings     F11   Full screen     Esc   Resume");
         }
         else
         {

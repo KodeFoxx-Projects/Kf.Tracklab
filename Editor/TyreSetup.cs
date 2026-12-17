@@ -45,13 +45,14 @@ public partial class Studio
         !inRecovery && !race.NeedsRecovery && !race.StagingCrash;
     void PreviewWeather(int choice)
     {
+        forecastOpen=false;
         weatherChoice=choice;
         padArea=default;
         targets.Clear();
         QueueRedraw();
     }
     void StepWeather(int step)=>PreviewWeather((weatherChoice+step+Conditions.Length)%Conditions.Length);
-    bool CanRestartWeather()=>CanChangeWeather && weatherChoice>=0 && weatherChoice!=conditions &&
+    bool CanRestartWeather()=>CanChangeWeather && weatherChoice>=0 && (weatherChoice!=conditions || changingWeather) &&
         Vehicle.CanLaunch(layout,carClass,program,SuggestedAt(SurfaceWater[weatherChoice]),SurfaceWater[weatherChoice]);
     void RestartWeather()
     {
@@ -70,14 +71,18 @@ public partial class Studio
     }
     void WeatherPanel()
     {
-        var panel=new Rect2((Size-new Vector2(704,368))/2,new(704,368));
+        if(forecastOpen) { ForecastPanel(); return; }
+        bool wet=race.Wetness>0;
+        var size=new Vector2(704,wet?492:368);
+        var panel=new Rect2((Size-size)/2,size);
         Register(new(Vector2.Zero,Size),()=>PreviewWeather(-1));
         Register(panel);
         FloatBox(panel,16);
         Box(panel,Panel,16);
         float x=panel.Position.X+32,y=panel.Position.Y;
         Label("Change weather",x,y+40,23,Text,bold);
-        Label($"Now   /   {Conditions[conditions]}   ·   {race.Compound}",x+640,y+41,15,Dim,bold,1);
+        Label($"{SkyLabel}   ·   {race.Compound}   ·   {trackTempC:F0} °C",x+472,y+41,14,Dim,bold,1,266);
+        Button(new(x+488,y+21,152,38),"Weather plan",()=>OpenForecast(true),hint:"Timed slots or random rain and sunshine");
         Label("NEW SESSION",x,y+88,12,High,bold);
         Label(usingPad?"LB / RB   Weather     A   Select     B   Back":"← / →   Weather     Enter   Restart     Esc   Back",x+640,y+88,13,Dim,medium,1);
         for(int i=0;i<Conditions.Length;i++)
@@ -87,7 +92,7 @@ public partial class Studio
             Button(new(x+i*162,y+108,154,42),Conditions[i],()=>PreviewWeather(choice),primary:selected,padDefault:selected);
         }
         bool ready=CanRestartWeather();
-        bool blocked=!ready && weatherChoice!=conditions;
+        bool blocked=!ready && (weatherChoice!=conditions || changingWeather);
         Label(blocked?"Pit lane too steep to launch in these conditions.":
             $"Fresh tyres   /   {SuggestedAt(SurfaceWater[weatherChoice])}    ·    {CarNames[ClassId]}    /    {PlanNames[(int)program]}",
             x,y+182,16,blocked?Warning:Text,bold);
@@ -98,6 +103,15 @@ public partial class Studio
         Button(new(x,y+295,192,44),"Back",()=>PreviewWeather(-1));
         Button(new(x+208,y+295,432,44),ready?"Restart session   ·   "+Conditions[weatherChoice]:
             blocked?"Cannot restart":"Choose different weather",ready?RestartWeather:null,primary:ready);
+        if(!wet) return;
+        Line(x,y+358,x+640,y+358,Divider);
+        Label("KEEP DRIVING",x,y+382,12,High,bold);
+        Label($"Rain {race.Rainfall:P0}   ·   Track {race.TrackWetness:P0}   ·   At tyres {race.LocalWetness:P0}",
+            x+640,y+382,14,Dim,medium,1);
+        Label(clearingSky?"Bring the rain back over 30 seconds.":"Let the rain ease over 45 seconds as the sun comes out.",
+            x,y+414,14,Text,medium);
+        Label("Keep your tyres and position. Records and AI lessons pause.",x,y+441,14,Dim,medium);
+        Button(new(x+442,y+403,198,49),clearingSky?"Bring back rain":"Let rain ease",ChangeSky);
     }
 
     void TyrePanel()

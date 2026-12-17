@@ -71,6 +71,8 @@ internal sealed class HistoryChart
     public readonly LapResult Lap,Reference;
     public readonly record struct Path(Vector2[] Map,Vector2[] Primary,Vector2[] Secondary);
     public readonly Path[] Parts=[];
+    public readonly record struct Band(float Left,float Right,string State,bool Sky);
+    public readonly Band[] Weather=[];
     public Vector2[] Map=>Parts.Length==0?[]:Parts[0].Map;
     public Vector2[] Primary=>Parts.Length==0?[]:Parts[0].Primary;
     public Vector2[] Secondary=>Parts.Length==0?[]:Parts[0].Secondary;
@@ -100,6 +102,32 @@ internal sealed class HistoryChart
     public bool Matches(RunDetails current,int lap,int plot) =>
         ReferenceEquals(run,current) && index==lap && mode==plot;
 
+    // Older runs have no surface channels. Missing rain is not a reading of zero.
+    public static bool HasWater(TracePoint[] data) => data.Length>0 &&
+        Array.TrueForAll(data,p=>p.LocalWater is >=0 and <=1 && p.Rainfall is >=0 and <=1);
+
+    public static string SkyState(float rain)=>rain>=.75f?"Heavy rain":rain>=.01f?"Rain":"No rain";
+    public static string RoadState(float water)=>water>=.4f?"Wet":water>=.05f?"Damp":"Dry";
+
+    // Keep precipitation independent of standing water. Build each band
+    // within a recorded segment so a gap never appears to be dry weather.
+    void AddWeather(List<Band> bands,TracePoint[] chunk,bool sky)
+    {
+        string State(TracePoint p)=>sky?SkyState(p.Rainfall!.Value):RoadState(p.LocalWater!.Value);
+        float left=X(chunk[0]);
+        string state=State(chunk[0]);
+        for(int i=1;i<chunk.Length;i++)
+        {
+            string next=State(chunk[i]);
+            if(state==next) continue;
+            float edge=(X(chunk[i-1])+X(chunk[i]))*.5f;
+            bands.Add(new(left,edge,state,sky));
+            left=edge;
+            state=next;
+        }
+        bands.Add(new(left,X(chunk[^1]),state,sky));
+    }
+
     static bool Gap(in TracePoint a,in TracePoint b) =>
         b.Tick-a.Tick!=12 || a.AI!=b.AI || (a.X-b.X)*(a.X-b.X)+(a.Y-b.Y)*(a.Y-b.Y)>225;
 
@@ -128,7 +156,7 @@ internal sealed class HistoryChart
         if(Samples.Length<2) return;
         // Prefer a complete lap by the other driver. Never overlay a
         // partial trace and stretch it to match a full lap.
-        if(ByDistance) foreach(var result in current.Laps.Where(l=>l.Number!=lap && l.Valid)
+        if(ByDistance && mode!=4) foreach(var result in current.Laps.Where(l=>l.Number!=lap && l.Valid)
             .OrderBy(l=>l.Driver==Lap.Driver).ThenBy(l=>l.Seconds))
         {
             if(!groups.TryGetValue(result.Number,out var trace) || !Complete(result,ref trace) ||
@@ -141,7 +169,8 @@ internal sealed class HistoryChart
             Math.Max(.1f,(Samples[^1].Tick-Samples[0].Tick)/120f);
         (Metric,SecondMetric,Unit,Top,Bottom)=mode switch {
             0=>("Speed","","km/h",400f,0f), 1=>("Throttle","Brake","%",100f,0f),
-            2=>("Front","Rear","°C",160f,0f), _=>("Lateral","Longitudinal","G",6f,-6f)
+            2=>("Front","Rear","°C",160f,0f), 4=>("Water at tyres","Rainfall","%",100f,0f),
+            _=>("Lateral","Longitudinal","G",6f,-6f)
         };
         float x0=Samples[0].X,y0=Samples[0].Y,x1=x0,y1=y0;
         void Bounds(TracePoint[] data)
@@ -156,6 +185,7 @@ internal sealed class HistoryChart
         centre=new((x0+x1)*.5f,(y0+y1)*.5f);
         scale=Math.Min(249/Math.Max(1,x1-x0),150/Math.Max(1,y1-y0));
         List<Path> paths=[];
+        List<Band>? weather=mode==4?new():null;
         for(int start=0,end;start<Samples.Length;start=end)
         {
             end=start+1;
@@ -163,8 +193,10 @@ internal sealed class HistoryChart
             if(end-start<2) continue;
             var chunk=start==0 && end==Samples.Length?Samples:Samples[start..end];
             paths.Add(new(Route(chunk),Plot(chunk,false),mode>0?Plot(chunk,true):[]));
+            if(weather!=null) { AddWeather(weather,chunk,true); AddWeather(weather,chunk,false); }
         }
         Parts=paths.ToArray();
+        if(weather!=null) Weather=weather.ToArray();
         if(Reference.Valid)
         {
             GreyMap=Route(comparison);
@@ -175,6 +207,7 @@ internal sealed class HistoryChart
     public Vector2 Project(in TracePoint p)=>(new Vector2(p.X,p.Y)-centre)*scale;
     public float Value(in TracePoint p,bool secondary=false)=>mode switch {
         0=>p.Speed*3.6f, 1=>(secondary?p.Brake:p.Gas)*100, 2=>secondary?p.RearC:p.FrontC,
+        4=>(secondary?p.Rainfall:p.LocalWater)!.Value*100,
         _=>secondary?p.LongitudinalG:p.LateralG
     };
     float Axis(in TracePoint p)=>ByDistance?p.Metres:(p.Tick-Samples[0].Tick)/120f;
@@ -243,10 +276,21 @@ internal sealed class HistoryChart
             "progress alignment, start-line wrap and no reference extrapolation");
         check(chart.AtGraph(chart.X(human[1]))==human[1] && chart.AtMap(chart.Project(human[1]))==human[1],
             "history cursor links graph and map");
+        var wet=run with { Samples=run.Samples.Select(p=>p with {LocalWater=p.Metres/40,Rainfall=.8f}).ToArray() };
+        check(!HasWater(run.Samples) && HasWater(wet.Samples) && !HasWater([wet.Samples[0],human[1]]),
+            "show water only for complete channels");
+        var water=new HistoryChart(wet,Group(wet.Samples),1,4);
+        check(water.Value(wet.Samples[1])==17.5f && water.Value(wet.Samples[1],true)==80 &&
+            water.Weather.Select(b=>b.State).SequenceEqual(["Heavy rain","Dry","Damp","Wet"]),
+            "road transitions and rainfall use independent bands");
         var broken=run with {Samples=[human[0],human[1],human[2] with {Tick=48},human[3] with {Tick=60},..ai]};
         var partial=new HistoryChart(broken,Group(broken.Samples),1,0);
         check(!partial.ByDistance && !partial.Reference.Valid && partial.Parts.Length==2 &&
             partial.AtGraph(Columns*.5f)==null,"no chart or reference across a missing batch");
+        var clearing=broken with { Samples=broken.Samples.Select(p=>p with {LocalWater=.3f,Rainfall=0}).ToArray() };
+        var timeline=new HistoryChart(clearing,Group(clearing.Samples),1,4);
+        check(timeline.Weather.Length==4 && timeline.Weather.All(b=>b.State is "No rain" or "Damp" &&
+            (b.Right<Columns*.5f || b.Left>Columns*.5f)),"no invented weather in a recording gap");
     }
 
     Vector2[] Route(TracePoint[] data)

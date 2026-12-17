@@ -5,7 +5,7 @@ namespace TrackLab;
 
 public partial class Studio
 {
-    bool usingPad, stickLatched;
+    bool usingPad, stickLatched, keyboardFocus;
     readonly StyleBoxFlat padOutline=new() { DrawCenter=false, BorderColor=Colors.White,
         BorderWidthLeft=3, BorderWidthTop=3, BorderWidthRight=3, BorderWidthBottom=3,
         CornerRadiusTopLeft=10, CornerRadiusTopRight=10, CornerRadiusBottomLeft=10, CornerRadiusBottomRight=10 };
@@ -13,29 +13,138 @@ public partial class Studio
     // Targets are rebuilt on every draw. Never activate a callback from
     // the previous screen if another button arrives before the next draw.
     readonly record struct PadPage(Dialog Dialog, bool Home, bool Controller, bool Paused,
-        bool Pit, bool Crash, bool Exit, bool Mix, bool Desk, bool Help, bool Weather);
+        bool Pit, bool Crash, bool Exit, bool Mix, bool Desk, bool Help, bool Weather, bool Forecast);
     PadPage drawnPage;
     PadPage CurrentPage => new(dialog,home,controllerOpen,view==View.Race && racePaused,
-        pitPanel,confirmCrash,confirmExit,mixOpen,deskOpen,pauseHelp,weatherChoice>=0);
+        pitPanel,confirmCrash,confirmExit,mixOpen,deskOpen,pauseHelp,weatherChoice>=0,forecastOpen);
     bool PadMenuOpen => confirmExit || (!mixOpen && !deskOpen && !benchmarking &&
         (dialog!=Dialog.None || (home && opening>=Sting) || (view==View.Race && racePaused)));
 
+    bool KeyboardMenuOpen => confirmExit || (!benchmarking && !mixOpen && dialog!=Dialog.Save &&
+        (PadMenuOpen || deskOpen && (view!=View.Race || racePaused)));
+
+    // The log and flag guide draw on top of a still-clickable page. Limit
+    // keyboard focus to the controls registered after the desk background.
+    int FirstMenuTarget()
+    {
+        if(!deskOpen || confirmExit) return 0;
+        var area=DeskArea;
+        for(int i=targets.Count-1;i>=0;i--)
+            if(targets[i].Area==area) return i+1;
+        return targets.Count;
+    }
+
+    Target FocusedTarget()
+    {
+        Target best=default;
+        // Keyboard starts at Open designer and the first driver voice.
+        // A connected pad retains its one-press Hotlap shortcut.
+        bool first=keyboardFocus && !confirmExit && !deskOpen &&
+            (dialog==Dialog.Setup || home && dialog==Dialog.None);
+        for(int i=FirstMenuTarget();i<targets.Count;i++)
+        {
+            var target=targets[i];
+            if(target.Pad==PadFocus.None) continue;
+            if(target.Area==padArea) return target;
+            if(best.Click==null || !first && target.Pad>best.Pad) best=target;
+        }
+        return best;
+    }
+
     void DrawPadFocus()
     {
-        if (selectedPad<0 || !PadMenuOpen) { padArea=default; return; }
+        if(usingPad || !KeyboardMenuOpen) keyboardFocus=false;
         var page=CurrentPage;
+        // Arrive in History ready to scrub, even from a focused launcher.
+        if(page.Dialog==Dialog.Telemetry && drawnPage.Dialog!=Dialog.Telemetry) keyboardFocus=false;
         if (drawnPage!=page) padArea=default;
         drawnPage=page;
-        Target best=default;
-        foreach (var target in targets)
-        {
-            if (target.Pad==PadFocus.None) continue;
-            if (target.Area==padArea) { best=target; break; }
-            if (target.Pad>best.Pad) best=target;
-        }
+        if (!keyboardFocus && (selectedPad<0 || !PadMenuOpen)) { padArea=default; return; }
+        var best=FocusedTarget();
         padArea=best.Area;
-        if (!usingPad || best.Click==null || controllerOpen && (bindAction>=0 || padTesting)) return;
-        DrawStyleBox(padOutline,padArea.Grow(4));
+        if ((!usingPad && !keyboardFocus) || best.Click==null || controllerOpen && (bindAction>=0 || padTesting)) return;
+        DrawStyleBox(padOutline,padArea.Grow(padArea.Size.Y<34?2:4));
+    }
+
+    void CycleMenuFocus(bool backwards)
+    {
+        int first=FirstMenuTarget();
+        int index=first;
+        while(index<targets.Count && targets[index].Area!=padArea) index++;
+        if(index==targets.Count) return;
+        for(int i=first;i<targets.Count;i++)
+        {
+            index+=backwards?-1:1;
+            if(index<first) index=targets.Count-1;
+            if(index==targets.Count) index=first;
+            if(targets[index].Pad==PadFocus.None) continue;
+            padArea=targets[index].Area;
+            PlayCue(Cue.Focus);
+            return;
+        }
+    }
+
+    bool MenuKey(InputEventKey key)
+    {
+        if(!KeyboardMenuOpen || drag!=Drag.None || key.CtrlPressed || key.MetaPressed || key.AltPressed) return false;
+        if(!confirmExit && controllerOpen && (padTesting || bindAction>=0 || tuneDrag>=0 || driftAxis>=0)) return false;
+        var code=key.Keycode;
+        if(code==Key.Escape)
+        {
+            bool back=keyboardFocus && dialog==Dialog.None && !confirmExit && !confirmCrash && !deskOpen;
+            keyboardFocus=false;
+            QueueRedraw();
+            if(back && view==View.Race && racePaused && weatherChoice<0 && (pitPanel || pauseHelp))
+                return PadMenuButton(JoyButton.B);
+            return back && home;
+        }
+        if(code is not (Key.Tab or Key.Left or Key.Right or Key.Up or Key.Down or Key.Enter or Key.KpEnter))
+            return false;
+        if(!confirmExit && !confirmCrash && !deskOpen)
+        {
+            // Timing views own their shortcuts. In History, Up/Down moves
+            // focus to controls and Tab returns to the graph.
+            if(dialog==Dialog.Telemetry && detail!=null && !loadingHistory)
+            {
+                if(code==Key.Tab) { keyboardFocus=false; return false; }
+                if(code is Key.Left or Key.Right && (!keyboardFocus || key.ShiftPressed)) return false;
+            }
+            if(dialog==Dialog.None && view==View.Race && racePaused && !pitPanel && !pauseHelp && !forecastOpen)
+            {
+                if(weatherChoice<0 && code is Key.Left or Key.Right) return false;
+                if(weatherChoice>=0 && code is (Key.Left or Key.Right or Key.Enter or Key.KpEnter) &&
+                    (!keyboardFocus || drawnPage==CurrentPage && FocusedTarget().Pad==PadFocus.Initial)) return false;
+            }
+        }
+        if(code is Key.Enter or Key.KpEnter)
+        {
+            if(!keyboardFocus) return false;
+            ActivateMenuFocus();
+            return true;
+        }
+        bool starting=!keyboardFocus;
+        keyboardFocus=true;
+        QueueRedraw();
+        if(drawnPage!=CurrentPage || targets.Count==0) return true;
+        if(starting) padArea=default;
+        padArea=FocusedTarget().Area;
+        if(code==Key.Tab)
+        {
+            if(!starting || key.ShiftPressed) CycleMenuFocus(key.ShiftPressed);
+        }
+        else MovePadFocus(code switch {
+            Key.Left=>Vector2.Left, Key.Right=>Vector2.Right, Key.Down=>Vector2.Down, _=>Vector2.Up
+        });
+        return true;
+    }
+
+    void ActivateMenuFocus()
+    {
+        if(drawnPage!=CurrentPage || padArea==default) return;
+        var target=FocusedTarget();
+        if(target.Area!=padArea || target.Click==null) return;
+        Activate(target);
+        QueueRedraw();
     }
 
     void MovePadFocus(Vector2 direction)
@@ -43,18 +152,21 @@ public partial class Studio
         if (padArea==default || drawnPage!=CurrentPage) return;
         float score=float.PositiveInfinity;
         var next=padArea;
-        foreach (var target in targets)
+        for(int i=FirstMenuTarget();i<targets.Count;i++)
         {
+            var target=targets[i];
             if (target.Pad==PadFocus.None) continue;
             var delta=target.Area.GetCenter()-padArea.GetCenter();
             float forward=delta.Dot(direction);
             if (forward<1) continue;
             // Prefer a neighbour in the same row or column even for wide buttons.
             float side=Math.Abs(delta.Cross(direction));
-            // The graphics rows have different cell widths. Keep left/right
-            // in the current row so Native → 125% cannot jump to MSAA Off.
-            if(dialog==Dialog.Graphics && !controllerOpen && direction.X!=0 && side>=1) continue;
-            float cost=forward+side*2;
+            // These panels mix wide and narrow rows. Left/right stays on a
+            // single row. Up/down visits the next row, then the closest column.
+            bool rows=dialog==Dialog.Graphics && !controllerOpen ||
+                weatherChoice>=0 && dialog==Dialog.None && !confirmExit && !deskOpen;
+            if(rows && direction.X!=0 && side>=1) continue;
+            float cost=forward+(rows?side/Math.Max(1f,Size.X):side*2);
             if (cost>=score) continue;
             score=cost;
             next=target.Area;
@@ -111,6 +223,7 @@ public partial class Studio
             else if (dialog==Dialog.Graphics) GraphicsOptions();
             else if (dialog==Dialog.Setup && mixing) mixing=false;
             else if (dialog!=Dialog.None) CancelDialog();
+            else if (forecastOpen) OpenForecast(false);
             else if (weatherChoice>=0) PreviewWeather(-1);
             else if (pitPanel) pitPanel=false;
             else if (view==View.Race && pauseHelp) pauseHelp=false;
@@ -121,7 +234,7 @@ public partial class Studio
         if(!confirmExit && !confirmCrash && dialog==Dialog.None && weatherChoice>=0 &&
             button is JoyButton.LeftShoulder or JoyButton.RightShoulder)
         {
-            StepWeather(button==JoyButton.LeftShoulder?-1:1);
+            if(!forecastOpen) StepWeather(button==JoyButton.LeftShoulder?-1:1);
             return true;
         }
         if(!confirmExit && !confirmCrash && !pitPanel && !pauseHelp && practice==null &&
@@ -149,13 +262,7 @@ public partial class Studio
         }
         if (button==JoyButton.A)
         {
-            if (drawnPage==CurrentPage)
-                foreach (var target in targets)
-                    if (target.Pad!=PadFocus.None && target.Area==padArea)
-                    {
-                        Activate(target);
-                        break;
-                    }
+            ActivateMenuFocus();
             return true;
         }
         var direction=button switch {

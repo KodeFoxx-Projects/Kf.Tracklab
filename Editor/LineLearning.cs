@@ -21,7 +21,7 @@ public partial class Studio
     void StartLineTrials()
     {
         StopLineTrials();
-        if (practice!=null || tvTest || recordRace || race.Wetness>0 || captureLeft>0) return;
+        if (practice!=null || tvTest || recordRace || changingWeather || race.Wetness>0 || captureLeft>0) return;
         // Only immutable geometry and a private copy of the circuit cross threads.
         var circuit=track.Copy();
         var course=layout;

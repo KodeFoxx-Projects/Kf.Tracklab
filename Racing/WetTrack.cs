@@ -1,0 +1,151 @@
+using System;
+using V = System.Numerics.Vector2;
+
+namespace TrackLab;
+
+// Road station zero is the first mesh sample, independent of the timing line.
+// The rain reservoir and refill clock are global. Only tyre contact changes
+// cells, so a physics step costs the same on a short oval and a long circuit.
+internal sealed class WetTrack
+{
+    readonly int _columns, _rows;
+    readonly float _halfWidth, _length, _perMetre;
+    readonly float[] _drainage, _tracks;
+    double _level, _refill;
+    public float Level => (float)_level;
+
+    public WetTrack(Layout layout, float halfWidth, float level)
+    {
+        _level=level;
+        _halfWidth=halfWidth;
+        _length=layout.Length;
+        _columns=Columns(_length);
+        _rows=Rows(halfWidth);
+        _perMetre=_columns/_length;
+        _drainage=new float[_columns*_rows];
+        _tracks=new float[_drainage.Length];
+        for(int i=0;i<_columns;i++)
+        {
+            float d=i/_perMetre;
+            // Low points collect water. Positive banking drains to the right.
+            float hollow=Math.Clamp(Geometry.HeightAt(layout,d-25)+Geometry.HeightAt(layout,d+25)
+                -2*Geometry.HeightAt(layout,d),-1,1);
+            float bank=Math.Clamp(Geometry.BankingAt(layout,d)/6,-1,1);
+            float phase=MathF.Tau*i/_columns;
+            float patch=phase*Math.Max(1,MathF.Round(_length/87));
+            float ripple=phase*Math.Max(1,MathF.Round(_length/43));
+            for(int j=0;j<_rows;j++)
+            {
+                float side=2f*j/(_rows-1)-1;
+                float camber=.055f*bank*side+.04f*hollow;
+                // Small undulations below the resolution of the centreline.
+                // Integer cycles close both patterns across the mesh seam.
+                float texture=.058f*MathF.Sin(patch+side*2)+.04f*MathF.Sin(ripple-side*5);
+                _drainage[j*_columns+i]=1+Math.Clamp(camber+texture,-.14f,.14f);
+            }
+        }
+    }
+
+    public static int Columns(float length) => Math.Clamp((int)MathF.Ceiling(length/5),2,8192);
+    public static int Rows(float halfWidth) => 2*(int)MathF.Ceiling(halfWidth*2)+1;
+
+    public void Advance(float dt, float rain, float sunlight)
+    {
+        // A cloudburst wets the road faster than it drains. Full sun clears
+        // a soaked track in about two minutes, overcast skies in six.
+        if(_level<rain) _level=Math.Min(rain,_level+dt*(.012+.007*rain));
+        else if(_level>rain)
+        {
+            _level=Math.Max(rain,_level-dt*(.0028+.0055*sunlight));
+            if(_level==0) { Array.Clear(_tracks); _refill=0; }
+        }
+        // Integrate rainfall once, even when the weather changes between
+        // visits. A narrow cleared path fills back in over several minutes.
+        _refill+=dt*rain*.0011;
+    }
+
+    float Depth(int index)
+    {
+        float displaced=Math.Max(0,_tracks[index]-(float)_refill);
+        return Math.Max(0,Math.Min(1,Level*_drainage[index])-displaced);
+    }
+
+    public void Copy(Span<byte> pixels)
+    {
+        for(int i=0;i<_tracks.Length;i++) pixels[i]=(byte)(Depth(i)*255+.5f);
+    }
+
+    // Sample before sweeping. Distance weighting prevents a slow car or
+    // locked stationary wheel from draining a whole patch by waiting there.
+    public float Sample(float distance,float offset,float travel=0)
+    {
+        float x=distance%_length;
+        if(x<0) x+=_length;
+        x*=_perMetre;
+        float y=Math.Clamp(.5f+.5f*offset/_halfWidth,0,1)*(_rows-1);
+        int i=Math.Min((int)x,_columns-1), j=Math.Min((int)y,_rows-2);
+        float u=x-i,v=y-j;
+        int a=j*_columns+i, b=j*_columns+(i+1==_columns?0:i+1);
+        float amount=Math.Abs(offset)<=_halfWidth ? .18f*travel*_perMetre : 0;
+        float Corner(int k,float weight)
+        {
+            float depth=Depth(k);
+            // Tread moves standing water much more readily than the thin
+            // film left in asphalt pores. A damp line never dries instantly.
+            if(amount>0 && depth>0)
+                _tracks[k]=Math.Max((float)_refill,_tracks[k])+depth*depth*amount*weight;
+            return depth*weight;
+        }
+        return Corner(a,(1-u)*(1-v))+Corner(b,u*(1-v))+
+            Corner(a+_columns,(1-u)*v)+Corner(b+_columns,u*v);
+    }
+}
+
+public sealed partial class HotLap
+{
+    WetTrack? _water;
+    public float Rainfall { get; private set; }
+    public float Sunlight { get; private set; }
+    /// <summary>Bulk water level before local drainage and traffic. Zero means completely dry.</summary>
+    public float TrackWetness => _water?.Level ?? 0;
+    /// <summary>Mean water under the two tyre paths at the last physics step.</summary>
+    public float LocalWetness { get; private set; }
+
+    /// <summary>Change the weather without resetting the surface, tyres or initial timing preset.</summary>
+    public void SetRain(float rainfall,float sunlight=0)
+    {
+        if(!float.IsFinite(rainfall) || !float.IsFinite(sunlight)) return;
+        Rainfall=Math.Clamp(rainfall,0,1);
+        Sunlight=Math.Clamp(sunlight,0,1);
+        if(Rainfall>0) _water??=new WetTrack(_layout,_halfWidth,0);
+    }
+
+    public int WaterColumns => WetTrack.Columns(_layout.Length);
+    public int WaterRows => WetTrack.Rows(_halfWidth);
+    /// <summary>Wrapped distance from road sample zero, signed right offset, both in metres.</summary>
+    public float WaterAt(float distance,float offset) => _water?.Sample(distance,offset) ?? 0;
+
+    /// <summary>R8 rows from left edge to right edge. Column i is at i * length / columns.</summary>
+    public void CopyWater(Span<byte> pixels)
+    {
+        pixels=pixels[..(WaterColumns*WaterRows)];
+        if(_water==null) pixels.Clear();
+        else _water.Copy(pixels);
+    }
+
+    void UpdateWaterContact(float dt)
+    {
+        LocalWetness=TrackWetness;
+        if(LocalWetness>0 && _state==State.Running && Surface!=Surface.Pit && WithinTrackLimits)
+        {
+            // Match the two side contact patches in Vehicle.Integrate.
+            float alignment=Math.Abs(V.Dot(Forward,_road.Forward));
+            float side=.84f*_car.HalfWidth*alignment;
+            float travel=Speed*dt*alignment;
+            float left=_water!.Sample(_road.Distance,_road.Offset-side,travel);
+            float right=_water.Sample(_road.Distance,_road.Offset+side,travel);
+            LocalWetness=.5f*(left+right);
+        }
+        _rubber=TyreSetup.Select(_class,Compound,LocalWetness);
+    }
+}

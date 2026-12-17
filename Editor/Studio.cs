@@ -109,7 +109,8 @@ public partial class Studio : Control
             if (view==View.Race)
             {
                 if(practice==null) WriteRecords();
-                playtest?.Write("end", $"Quit session · best {TimeLabel(race.BestLap)} · {DrivingContext()}");
+                string result=changingWeather?"weather practice · untimed":$"best {TimeLabel(race.BestLap)}";
+                playtest?.Write("end", $"Quit session · {result} · {DrivingContext()}");
             }
             store.Log("Closed editor");
         }

@@ -9,7 +9,7 @@ public partial class Studio
     static readonly string[] EdgeNames=["Auto","Off","2×","4×","8×"];
     int quality=1, edgeMode;
     int settingsPage;
-    bool useFocus=true, useFlares=true, useShadows=true;
+    bool useFocus=true, useFlares=true, useShadows=true, useLensDrops=true;
     float resultFps, resultP95;
     int resultSlow;
     string resultLabel="";
@@ -113,8 +113,13 @@ public partial class Studio
         Toggle(x+310,y+226,270,"Track shadows",useShadows,()=>{useShadows=!useShadows;ChangeGraphics();});
         Toggle(x,y+263,270,"Cinematic focus",useFocus,()=>{useFocus=!useFocus;ChangeGraphics();});
         Toggle(x+310,y+263,270,"Lens flares",useFlares,()=>{useFlares=!useFlares;ChangeGraphics();});
-        Label("80s TV tracking",x,y+302,14,Text,bold);
-        Choice(new(x+170,y+284,410,34),["Subtle","Classic","Worn"],tapeStrength,i=>{SetTapeStrength(i);SavePreferences();});
+        Label("80s TV",x,y+302,14,Text,bold);
+        Choice(new(x+66,y+284,204,34),["Subtle","Classic","Worn"],tapeStrength,i=>{SetTapeStrength(i);SavePreferences();});
+        Toggle(x+310,y+301,270,quality==0?"Rain on lens   ·   Balanced+":"Rain on lens",useLensDrops,()=>{
+            useLensDrops=!useLensDrops;
+            if(!useLensDrops) lensRain?.Hide();
+            SavePreferences();
+        });
         Label("3D BENCHMARK",x,y+342,12,High,bold);
         if(resultFps>0)
         {

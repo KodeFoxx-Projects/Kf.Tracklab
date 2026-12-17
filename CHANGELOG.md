@@ -2,6 +2,11 @@
 
 ## TrackLab 0.3 · In development
 
+- **Weather plan** in Pause lets you keep driving through timed or random changes. Sun and rain change the surface temperature. Tyres displace water locally, leaving a drier strip. The rain on the lens can be switched off separately.
+- **Run history → Graphs** records rain, surface water, tyre compound and track temperature. Changing-weather practice keeps its own traces and pauses personal records and AI lessons.
+- **GP Lambiasa** and **GP Lambiasa F** join the engineer choices. Preview either role in the garage. Engineers can warn of rain and recommend a tyre stop. Radio variations rotate through a full set before repeating.
+- Keyboard focus, controller navigation and pointer hints have been updated across the garage, settings, telemetry and driving menus.
+
 - **Graphics** adds 125% and 150% 3D resolution, adjustable MSAA up to 8× and a weather selector for the 30-second TV test. Native and higher add detailed skies, longer shadows and wet asphalt highlights. Windows also has an optional **TrackLab Forward Plus.cmd** launcher for screen-space indirect lighting and ambient occlusion.
 - **Pause → Weather** starts a new session on the same circuit with the recommended tyres and the same camera and driver. Choose Dry, Drizzle, Damp or Heavy rain. Previous recordings stay in Run history.
 - **Run history → Corners** compares recorded paths, the split through the corner and the lead 80 m beyond the exit. Pause shows the two saved paths, the faster exit and any measured AI test-lap gain. Scrub with the right stick or mouse.

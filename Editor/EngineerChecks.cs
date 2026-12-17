@@ -1,8 +1,36 @@
 using Godot;
 using System;
+using System.Collections.Generic;
 using System.Linq;
 
 namespace TrackLab;
+
+public partial class TrackAudio
+{
+    internal void VerifyTakeCycles(Action<bool,string> check)
+    {
+        takeCycles.Clear();
+        var seen=new HashSet<string>();
+        foreach(var (cue,captions) in dialogue!)
+        {
+            var expected=Enumerable.Range(0,captions.Length).ToDictionary(i=>TakeId(cue,i),i=>captions[i]);
+            string previous="";
+            for(int cycle=0;cycle<10;cycle++)
+            {
+                seen.Clear();
+                for(int i=0;i<captions.Length;i++)
+                {
+                    var (key,caption)=ChooseDialogue(cue);
+                    check(key!=previous && seen.Add(key),"repeated take "+key);
+                    previous=key;
+                    check(expected.TryGetValue(key,out var expectedCaption) && caption==expectedCaption,"take and caption "+key);
+                }
+            }
+        }
+        GD.Print($"Radio variation · ten full cycles per cue across {dialogue.Count} cues");
+    }
+}
+
 public partial class Studio
 {
     void VerifyEngineer()
@@ -62,16 +90,22 @@ public partial class Studio
         Check(activeCue=="aiexit" && radioQueue.Single().Cue=="sector1","routine split waits for technique");
         Radio("","red",priority:3);
         Check(activeCue=="red" && radioQueue.Count==0,"safety preempts technique");
-        foreach(bool female in new[]{true,false})
-            foreach(bool alternate in new[]{true,false})
+        for(int i=0;i<RadioNames.Length;i++)
+        {
+            using var call=sound.RenderSpeech("turnname 9 vline",i);
+            Check(call.GetLength() is >1 and <8,"number and technique audio");
+            foreach(var cue in new[]{"raineasing","rainreturn","dryingline","standingwater","drysurface",
+                "rainsoon","stormsoon","boxwet","boxinter","boxdry"})
             {
-                using var call=sound.RenderSpeech("turnname 9 vline",female,alternate);
-                Check(call.GetLength() is >1 and <8,"number and technique audio");
+                using var weather=sound.RenderSpeech(cue,i);
+                Check(weather.GetLength()>.5,"weather audio "+RadioNames[i]+" "+cue);
             }
-        GD.Print("Measured AI and human lessons, V-line radio and four speaker banks passed");
+        }
+        sound.VerifyTakeCycles(Check);
+        GD.Print("Measured AI and human lessons, V-line and weather radio and six speaker banks passed");
         if(DisplayServer.GetName()!="headless")
         {
-            using var preview=sound.RenderSpeech("turnname 3 pastexit turnname 9 aiexit turnname 1 vline",true);
+            using var preview=sound.RenderSpeech("turnname 3 pastexit turnname 9 aiexit turnname 1 vline",2);
             Check(preview.SaveToWav(ProbePath("Builds/Technique-preview.wav"))==Error.Ok,"voice preview");
         }
         ResetRadio();

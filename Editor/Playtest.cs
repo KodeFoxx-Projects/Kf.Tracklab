@@ -36,7 +36,7 @@ public partial class Studio
         diagnostics = new EngineDiagnostics(playtest.Write);
     }
 
-    string DrivingContext() => Invariant($"driver={(race.AutoDrive ? "AI" : "manual")} phase={race.Phase} lap={race.Lap} S{race.Sector} m={race.Progress:F0} km/h={race.Speed*3.6f:F0} gear={race.Gear} surface={race.Surface} tyreC={race.TyreTemp:F0} compound={race.Compound} water={race.Wetness:F2} wear={race.Wear*100:F1}% fuel={race.Fuel*100:F0}% camera={angle} filter={BroadcastNames[broadcast]} speed={multiplier}x paused={racePaused} planKmh={race.TargetSpeed*3.6f:F0} paceAdjust={race.LearnedPace*100:F1}% brake={race.Brake:F2} slip={race.Slip:F2} latG={race.LateralG:F2} longG={race.LongitudinalG:F2} peakG={race.PeakG:F2} tvPan={sound.BroadcastPan:F2} tvPitch={sound.BroadcastPitch:F2} tvGain={sound.BroadcastGain:F2} tvWet={sound.BroadcastWet:F2} tvBrake={sound.BroadcastBrake:F2} flag={race.Flag} damage={race.Damage} misses={race.DriverMistakes} confidence={race.Learned*100:F1}% order={race.Order} warming={race.WarmingTyres} frontC={race.FrontTyreTemp:F1} rearC={race.RearTyreTemp:F1} grip={race.TyreGripFactor:F3}") +
+    string DrivingContext() => Invariant($"driver={(race.AutoDrive ? "AI" : "manual")} phase={race.Phase} lap={race.Lap} S{race.Sector} m={race.Progress:F0} km/h={race.Speed*3.6f:F0} gear={race.Gear} surface={race.Surface} tyreC={race.TyreTemp:F0} compound={race.Compound} water={race.TrackWetness:F2} contactWater={race.LocalWetness:F2} rain={race.Rainfall:F2} trackC={trackTempC:F1} wear={race.Wear*100:F1}% fuel={race.Fuel*100:F0}% camera={angle} filter={BroadcastNames[broadcast]} speed={multiplier}x paused={racePaused} planKmh={race.TargetSpeed*3.6f:F0} paceAdjust={race.LearnedPace*100:F1}% brake={race.Brake:F2} slip={race.Slip:F2} latG={race.LateralG:F2} longG={race.LongitudinalG:F2} peakG={race.PeakG:F2} tvPan={sound.BroadcastPan:F2} tvPitch={sound.BroadcastPitch:F2} tvGain={sound.BroadcastGain:F2} tvWet={sound.BroadcastWet:F2} tvBrake={sound.BroadcastBrake:F2} flag={race.Flag} damage={race.Damage} misses={race.DriverMistakes} confidence={race.Learned*100:F1}% order={race.Order} warming={race.WarmingTyres} frontC={race.FrontTyreTemp:F1} rearC={race.RearTyreTemp:F1} grip={race.TyreGripFactor:F3}") +
         (race.GamepadDriving && !race.AutoDrive ? Invariant($" padBrake={race.AppliedBrake:F2} padGas={race.AppliedThrottle:F2} abs={race.BrakeLimited} tc={race.TractionLimited}") : "") +
         (angle==Chase.Director ? Invariant($" shot={tvShot} shotAge={tvAge:F1}") : "");
 
@@ -113,12 +113,16 @@ public partial class Studio
         recordedGates=race.SplitCount;
         int i=(race.Sector+1)%3;
         int lap=i==2?race.Lap-1:race.Lap;
+        bool mixed=mixedWeatherSector;
+        mixedWeatherSector=false;
         if(practice==null)
-            sessionTimes.Split(i,race.LatestSectors[i],race.LatestStatus[i] is not (SplitStatus.Partial or SplitStatus.Empty),
+            sessionTimes.Split(i,race.LatestSectors[i],!mixed && race.LatestStatus[i] is not (SplitStatus.Partial or SplitStatus.Empty),
                 i==2 ? race.LastCrossingFlying : race.FlyingLap);
-        ReportTime(i);
+        if(!mixed) ReportTime(i);
         if(i==2) playtest?.Write("preparation",Invariant($"line lap={lap} tyreC={race.TyreTemp:F1} weaveS={race.WeaveSeconds:F2} peakM={race.PeakWeaveMetres:F2} status={race.TyreReadiness}"));
-        playtest?.Write("sector", $"Lap {lap} · S{i+1} · {TimeLabel(race.LatestSectors[i])} · {race.LatestStatus[i]} · driver={(race.AutoDrive?"AI":"manual")}");
+        string split=mixed?"partial · weather change":$"{TimeLabel(race.LatestSectors[i])} · "+
+            (changingWeather?"weather practice · untimed":race.LatestStatus[i].ToString());
+        playtest?.Write("sector", $"Lap {lap} · S{i+1} · {split} · driver={(race.AutoDrive?"AI":"manual")}");
     }
 
     void ObserveTyres(TyreContact tyres)
@@ -159,10 +163,12 @@ public partial class Studio
     {
         if (race.Lap > previous)
         {
-            string result = previous == 0 ? "out lap" : previous == 1 && !race.LastCrossingFlying ? "warm-up" :
+            string result = changingWeather ? "weather practice · untimed" :
+                previous == 0 ? "out lap" : previous == 1 && !race.LastCrossingFlying ? "warm-up" :
                 !race.LastCrossingTimed ? "untimed" :
                 $"valid · {TimeLabel(race.LastLap)} · splits {TimeLabel(race.LastSectors[0])} / {TimeLabel(race.LastSectors[1])} / {TimeLabel(race.LastSectors[2])}";
-            store.Log($"Lap {previous} · {result} · best {TimeLabel(race.BestLap)} · coverage {race.Learned*100:F0}% · average pace adjustment {race.LearnedPace*100:+0.0;-0.0;0.0}%", "lap");
+            if(!changingWeather) result+=$" · best {TimeLabel(race.BestLap)}";
+            store.Log($"Lap {previous} · {result} · coverage {race.Learned*100:F0}% · average pace adjustment {race.LearnedPace*100:+0.0;-0.0;0.0}%", "lap");
         }
         if (race.Phase != lastPhase)
         {

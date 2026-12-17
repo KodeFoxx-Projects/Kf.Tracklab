@@ -49,7 +49,7 @@ public partial class Studio
     {
         if(!ClearRadio || runTick<nextTechniqueTick || runTick<nextAdviceTick || !race.WithinTrackLimits ||
            race.SectorStatus==SplitStatus.Empty || race.Damage>0 || race.Speed<18 ||
-           race.Order==PaceOrder.Conserve || race.Wetness>0 || racePaused) return;
+           race.Order==PaceOrder.Conserve || race.Wetness>0 || changingWeather || racePaused) return;
         nextTechniqueTick=runTick+30;
         float here=layout.StartDistance+race.Progress;
         int selected=-1,priority=0;

@@ -159,6 +159,18 @@ public partial class Studio
             void Click(Vector2 pos,bool twice=false) { Mouse(pos,true,twice); Mouse(pos,false); }
             void Move(Vector2 pos) => _GuiInput(new InputEventMouseMotion { Position=pos });
             await Frame();
+            if(OS.GetCmdlineUserArgs().Contains("--keyboard-probe"))
+            {
+                await VerifyKeyboardMenus(Frame,Capture);
+                BeginShutdown();
+                return;
+            }
+            if(OS.GetCmdlineUserArgs().Contains("--surface-probe"))
+            {
+                await VerifySurface(Frame,Capture);
+                BeginShutdown();
+                return;
+            }
             if(OS.GetCmdlineUserArgs().Contains("--lighting-probe"))
             {
                 await VerifyLighting(Frame,Capture);
@@ -667,19 +679,39 @@ public partial class Studio
             foreach(int i in new[]{2,0,3,1})
             {
                 int engineerBefore=EngineerSpeaker;
-                Click(origin+new Vector2(451+59*i,47)); await Frame();
+                Click(origin+new Vector2(355+59*i,47)); await Frame();
                 Check(DriverSpeaker==i && EngineerSpeaker==engineerBefore && femaleDriver==(i>=2)
                     && inspectDriver && previewCar!.DriverHead.IsFinite(),"driver voice "+RadioNames[i]);
             }
-            foreach(int i in new[]{0,2,1,3})
+            foreach(int i in new[]{0,2,1,TrackAudio.GpSpeaker,TrackAudio.GpFemaleSpeaker,3})
             {
-                Click(origin+new Vector2(711+60*i,47)); await Frame();
-                Check(EngineerSpeaker==i && DriverSpeaker==1 && femaleEngineer==(i>=2),"engineer voice "+RadioNames[i]);
+                Click(origin+new Vector2(i>=TrackAudio.GpSpeaker?852+47*(i-TrackAudio.GpSpeaker):613+59*i,47));
+                if(i>=TrackAudio.GpSpeaker) Check(sound.SpeechPlaying,"preview selected "+RadioNames[i]);
+                await Frame();
+                Check(EngineerSpeaker==i && DriverSpeaker==1 && femaleEngineer==(i is 2 or 3 or TrackAudio.GpFemaleSpeaker),
+                    "engineer voice "+RadioNames[i]);
+                if(i>=TrackAudio.GpSpeaker)
+                {
+                    PickSpeaker(i,true);
+                    Check(DriverSpeaker==1,"engineer unavailable as driver");
+                    SelectEngineer(0);
+                    Preferences(System.IO.Path.GetDirectoryName(configPath)!);
+                    Check(EngineerSpeaker==i && DriverSpeaker==1,"GP and driver preferences reload");
+                }
             }
+            foreach(int listen in new[]{525,887})
+            {
+                sound.StopVoice();
+                Click(origin+new Vector2(listen,19));
+                Check(sound.SpeechPlaying && DriverSpeaker==1 && EngineerSpeaker==3,
+                    "listen to selected speaker without changing the garage");
+            }
+            sound.StopVoice();
             using(var voicesSaved=new ConfigFile())
             {
                 Check(voicesSaved.Load(configPath)==Error.Ok && voicesSaved.GetValue("app","alternate_driver",false).AsBool()
-                    && voicesSaved.GetValue("app","alternate_engineer",false).AsBool(),"persist alternate radio speakers");
+                    && voicesSaved.GetValue("app","alternate_engineer",false).AsBool()
+                    && !voicesSaved.GetValue("app","gp_engineer",true).AsBool(),"persist alternate radio speakers");
             }
             ToggleMix(); await Frame(); Check(mixOpen,"open mix desk");
             if(OS.GetCmdlineUserArgs().Contains("--gallery")) await Capture("Mix-desk");
@@ -773,10 +805,9 @@ public partial class Studio
                     last=id;
                 }
             }
-            foreach(bool voice in new[]{true,false})
-            foreach(bool alt in new[]{true,false})
+            for(int voice=0;voice<RadioNames.Length;voice++)
             {
-                using var orders=sound.RenderSpeech("paceplan pacecare pacepush pacequali pacenext understood pushing building stintlaps 3",voice,alt);
+                using var orders=sound.RenderSpeech("paceplan pacecare pacepush pacequali pacenext understood pushing building stintlaps 3",voice);
                 Check(orders.GetLength()>5,"spoken order bank");
             }
             _Input(new InputEventKey { Keycode=Key.F8, Pressed=true });
@@ -850,12 +881,11 @@ public partial class Studio
             Check(model.DetachedPartCount==0 && race.Damage==0,"restored panels");
             EndSession();
             Check(SpokenTime(78.5681f,true)=="1 18 point 5 6 8" && SpokenTime(65.0042f,true)=="1 0 5 point 0 0 4","spoken lap clocks");
-            foreach(bool isFemale in new[]{false,true})
-            foreach(bool alt in new[]{false,true})
+            for(int voice=0;voice<RadioNames.Length;voice++)
             {
-                using var clip=sound.RenderSpeech("lapbest 1 18 point 5 6 8",isFemale,alt);
+                using var clip=sound.RenderSpeech("lapbest 1 18 point 5 6 8",voice);
                 Check(clip.GetLength()>2 && clip.Data.Length>64000,"radio samples");
-                if(isFemale && !alt && OS.GetCmdlineUserArgs().Contains("--gallery"))
+                if(voice==2 && OS.GetCmdlineUserArgs().Contains("--gallery"))
                     clip.SaveToWav(ProbePath("Builds/TrackLab-Radio.wav"));
             }
             // Drive the same run-off as the demonstration film, from a cold

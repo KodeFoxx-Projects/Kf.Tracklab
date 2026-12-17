@@ -1,7 +1,7 @@
 TrackLab team radio
 
 The Engineer, EngineerF, EngineerB and EngineerK recordings, including each
-voice's Extra, Pit, Coach, Impact and Flags banks, contain speech rendered locally for
+voice's Extra, Pit, Coach, Impact, Flags, Technique, Weather and Forecast banks, contain speech rendered locally for
 TrackLab from original dialogue, number words and timing cues. Their matching
 JSON files give the start and length of each clip in mono samples at 16 kHz.
 Dialogue.json lists the alternate readings and captions for each cue.
@@ -27,6 +27,18 @@ John, Cori and Kristin use public domain LibriVox material. John was
 fine-tuned from Bryce Beattie's public domain Kristin model. For the Bryce
 model, Beattie recorded his own voice.
 https://librivox.org/
+
+EngineerGP and EngineerGPF, including their More and other matching banks,
+use the stock VCTK speakers p226 and p225 from en_GB-vctk-medium. These
+are fictional radio roles. All dialogue was written for TrackLab, then
+synthesised, resampled, trimmed, levelled and split into indexed clips.
+https://huggingface.co/rhasspy/piper-voices/blob/58a8b9408e89ae616f72cdef2df05ebce43aa58d/en/en_GB/vctk/medium/MODEL_CARD
+
+Source dataset credited by the model card, licensed under CC BY 4.0
+Junichi Yamagishi, Christophe Veaux and Kirsten MacDonald (2019).
+CSTR VCTK Corpus, version 0.92. University of Edinburgh.
+https://doi.org/10.7488/ds/2645
+https://creativecommons.org/licenses/by/4.0/
 
 The local renderer used Piper 1.4.1 and ONNX Runtime. The model weights,
 training material and speech synthesis software are not bundled in the game.

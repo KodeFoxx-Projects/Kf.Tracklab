@@ -1,0 +1,136 @@
+using Godot;
+using System;
+using System.Threading.Tasks;
+
+namespace TrackLab;
+
+public partial class Studio
+{
+    async Task VerifyKeyboardMenus(Func<Task> frame,Func<string,Task> capture)
+    {
+        static void Check(bool ok,string context)
+        {
+            if(!ok) throw new InvalidOperationException("Keyboard menus · "+context);
+        }
+        void Press(Key code,bool shift=false)
+        {
+            using var input=new InputEventKey {Keycode=code,Pressed=true,ShiftPressed=shift};
+            _Input(input);
+        }
+        Check(isolated,"requires a disposable profile");
+        selectedPad=-1;
+        Welcome();
+        await frame();
+        Press(Key.Tab);
+        Check(keyboardFocus && padArea!=default && !usingPad,"enter keyboard focus without a controller");
+        var designer=padArea;
+        Press(Key.Tab); Press(Key.Tab,true);
+        Check(padArea==designer,"backwards traversal");
+        Press(Key.Down);
+        await capture("Keys-Home");
+        Press(Key.Enter); Press(Key.Enter);
+        Check(dialog==Dialog.Setup && view!=View.Race,"open hotlap and ignore stale activation");
+        await frame();
+        var first=padArea;
+        Press(Key.Tab,true); Press(Key.Tab);
+        Check(first!=default && padArea==first,"garage wrap");
+        Press(Key.Right); Press(Key.Enter);
+        await frame();
+        Check(DriverSpeaker==1 && inspectDriver,"select Bryce");
+        Press(Key.Right); Press(Key.Right); Press(Key.Up);
+        Check(FocusedTarget().Hint.Contains("Bryce"),"find driver preview");
+        Press(Key.Enter);
+        Press(Key.Tab);
+        for(int i=0;i<5;i++) Press(Key.Right);
+        Press(Key.KpEnter);
+        await frame();
+        Check(EngineerSpeaker==TrackAudio.GpFemaleSpeaker && DriverSpeaker==1,"select engineer independently");
+        Press(Key.Tab);
+        Check(FocusedTarget().Hint.Contains("GP Lambiasa F"),"find engineer preview");
+        Press(Key.Enter);
+        await capture("Keys-Voices");
+        Press(Key.F6); await frame();
+        int row=mixRow;
+        Press(Key.Tab);
+        Check(mixOpen && row!=mixRow,"mixer keeps keyboard commands");
+        Press(Key.Escape); await frame();
+        Press(Key.Tab);
+        Check(padArea==first,"return to voices");
+        Press(Key.Tab,true); Press(Key.Enter); await frame();
+        Check(view==View.Race && !racePaused && !keyboardFocus && race.AutoDrive,"launch");
+        Press(Key.Tab);
+        Check(!race.AutoDrive && !keyboardFocus,"live driver handoff");
+        Press(Key.Escape); await frame();
+        Press(Key.Tab);
+        var resume=padArea;
+        Press(Key.Right);
+        Check(racePaused && !race.AutoDrive && padArea==resume,"keep timing shortcuts");
+        Press(Key.Down); Press(Key.Down); Press(Key.Enter); await frame();
+        Check(pauseHelp && racePaused,"open driving controls");
+        Press(Key.Escape); await frame();
+        Check(!pauseHelp && racePaused,"back without resuming");
+        async Task Weather()
+        {
+            Press(Key.Tab);
+            for(int i=0;i<3;i++) Press(Key.Down);
+            Press(Key.Enter); await frame();
+            Check(weatherChoice==conditions && racePaused,"open weather");
+        }
+        await Weather();
+        Press(Key.Left); await frame();
+        Press(Key.Enter); await frame();
+        Check(racePaused && rainLevel==1 && lensRain?.Visible==true,"restart in heavy rain");
+
+        void Pad(JoyButton key)
+        {
+            using var input=new InputEventJoypadButton {Device=3,Pressed=true,ButtonIndex=key};
+            Check(HandlePad(input),"graphics controller "+key);
+        }
+        selectedPad=3;
+        Press(Key.F10); await frame();
+        Pad(JoyButton.DpadDown);
+        for(int i=0;i<3;i++) Pad(JoyButton.DpadRight);
+        for(int i=0;i<4;i++) Pad(JoyButton.DpadDown);
+        Check(useLensDrops,"lens default");
+        Pad(JoyButton.A); await frame();
+        Check(!useLensDrops && lensRain?.Visible==false && drops?.Visible==true && rainLevel==1,"disable just lens drops");
+        await capture("Keys-Lens");
+        useLensDrops=true;
+        Preferences(System.IO.Path.GetDirectoryName(configPath)!);
+        Check(!useLensDrops,"remember lens setting");
+        Pad(JoyButton.A); await frame();
+        Check(useLensDrops && lensRain?.Visible==true,"restore lens without restarting");
+        Pad(JoyButton.B); await frame();
+        selectedPad=-1;
+
+        await Weather();
+        Press(Key.Up); Press(Key.Enter); await frame();
+        var oldAngle=angle;
+        Press(Key.C);
+        Press(Key.Right); Press(Key.Enter); await frame();
+        Check(forecastOpen && draft.Randomise && angle==oldAngle && weatherChoice==3,"edit plan without driving");
+        Press(Key.Tab); Press(Key.Enter); await frame();
+        Check(draft.Duration==0,"one-minute slots");
+        await capture("Keys-Forecast");
+        Press(Key.Escape); await frame();
+        Check(!forecastOpen && weatherChoice==3 && !changingWeather && racePaused,"discard forecast");
+        Press(Key.Up); Press(Key.Enter); await frame();
+        Press(Key.Tab,true); Press(Key.Enter); await frame();
+        Check(!forecastOpen && schedule!=null && changingWeather && racePaused,"start weather plan");
+        Press(Key.Escape); await frame();
+        Press(Key.Escape); await frame();
+        GoHome(); await frame();
+        Press(Key.Tab); Press(Key.Enter); await frame();
+        Check(!confirmExit && racePaused && view==View.Race,"focus Cancel before confirming exit");
+        EndSession();
+        Open(Dialog.Save); await frame();
+        string title=nameBox.Text;
+        Press(Key.Left); Press(Key.Tab);
+        Check(!keyboardFocus && nameBox.Text==title,"preserve the name field");
+        Press(Key.Escape); await frame();
+        var oldView=view;
+        Press(Key.Tab);
+        Check(view!=oldView && !keyboardFocus,"preserve designer view switch");
+        GD.Print("Keyboard menus passed · voices, mixer, driving, timing, rain toggle, forecast, cancel and text");
+    }
+}

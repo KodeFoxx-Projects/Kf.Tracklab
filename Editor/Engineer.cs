@@ -94,6 +94,9 @@ public partial class Studio
             if(call.Cue.Length>0)
             {
                 var take=sound.ChooseDialogue(call.Cue);
+                // "Rain again" only fits a returning shower. The other
+                // takes work for both the first rainfall and a later one.
+                if(!announcedRain && take.Key=="rainreturn_3") take=sound.ChooseDialogue(call.Cue);
                 transmission=take.Caption.TrimEnd(',');
                 keys=take.Key;
                 if(call.Turn>0)
@@ -116,8 +119,7 @@ public partial class Studio
             voiceDeadline=0;
             if(!muted && !racePaused && teamVoice && keys.Length>0)
             {
-                radioTime=Math.Max(radioTime,sound.Transmit(keys,call.Driver?femaleDriver:femaleEngineer,call.Driver,
-                    call.Driver?alternateDriverVoice:alternateEngineerVoice)+.08f);
+                radioTime=Math.Max(radioTime,sound.Transmit(keys,call.Driver?DriverSpeaker:EngineerSpeaker,call.Driver)+.08f);
                 // Recovery has a fixed garage cut. Even the longest three
                 // welfare takes must leave time for dispatch before the cut.
                 voiceDeadline=radioTime+(call.Priority==3?.45f:.65f);
@@ -179,6 +181,7 @@ public partial class Studio
         sound.MixVoice(dt);
         adviceCooldown=Math.Max(0,adviceCooldown-dt);
         heatAdviceCooldown=Math.Max(0,heatAdviceCooldown-dt);
+        weatherQuiet=Math.Max(0,weatherQuiet-dt);
         if(!race.ManagingHeat || race.PitRequested || race.NeedsRecovery) heatAdvicePending=false;
         if(!race.CorrectingLine) lineAdvicePending=false;
         else if(!wasCorrecting && adviceCooldown==0) lineAdvicePending=true;
@@ -203,6 +206,8 @@ public partial class Studio
             Radio("","linecopy",true);
             return;
         }
+        // A static dry run can still start on wet tyres or intermediates.
+        if(WeatherAdvice()) return;
         tyreCheckDelay-=dt;
         if(tyreCheckDelay>0 && ClearRadio && !race.ManagingHeat && !race.CorrectingLine)
             OfferLineAdvice();
@@ -337,14 +342,14 @@ public partial class Studio
     {
         var status=race.LatestStatus[i];
         if(status is SplitStatus.Partial or SplitStatus.Empty or SplitStatus.Invalid) return;
-        bool finish=i==2 && race.LastCrossingTimed;
+        bool finish=!changingWeather && i==2 && race.LastCrossingTimed;
         bool first=reportedBest==0;
         bool fastest=finish && !first && ClockMs(race.LastLap)<ClockMs(reportedBest);
         if(finish) reportedBest=race.BestLap;
         if(race.PitRequested || race.NeedsRecovery || race.StagingCrash || messagePriority>=3) return;
 
         float time=race.LatestSectors[i], reference=OwnerBest[i+1];
-        bool practice=status==SplitStatus.Practice;
+        bool practice=changingWeather || status==SplitStatus.Practice;
         long splitDelta=ClockMs(time)-ClockMs(reference);
         string split=practice?"training":reference<=0 || Math.Abs(splitDelta)<60?"sector":splitDelta<0?"strong":"slow";
         string cue=split+(i+1);

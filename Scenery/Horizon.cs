@@ -17,6 +17,7 @@ public partial class CircuitWorld
                     shader_type sky;
                     uniform vec3 sun_direction;
                     uniform float overcast;
+                    uniform float sunshine;
                     uniform bool detailed_light;
 
                     float hash(vec2 p) {
@@ -40,11 +41,13 @@ public partial class CircuitWorld
                         float glow = clamp(dot(EYEDIR,sun_direction),0.,1.);
                         float west = pow(glow,6.);
                         vec3 horizon = mix(vec3(.84,.9,.93),vec3(1.,.79,.53),west);
+                        horizon+=sunshine*vec3(.055,.016,-.024);
                         vec3 rgb = mix(horizon,vec3(.26,.53,.76), smoothstep(.005,.55,y));
                         vec2 clouds = EYEDIR.xz / (max(y,.05) + .025);
                         float field = ridge(clouds*1.4);
                         float cloud = smoothstep(.53,.82,field);
                         vec3 lit = mix(vec3(.97,.97,.99),vec3(1.,.79,.6),west);
+                        lit+=sunshine*vec3(.042,.012,-.025);
                         float relief=0.;
                         if(detailed_light) {
                             // Sample towards the sun for a bright edge and a
@@ -59,6 +62,7 @@ public partial class CircuitWorld
                         }
                         rgb = mix(rgb, lit, cloud*.75*smoothstep(.04,.21,y));
                         float halo=detailed_light ? .62+.38*(1.-cloud) : 1.;
+                        halo+=sunshine*.18;
                         rgb += halo*(vec3(.26,.14,.045)*west + vec3(.38,.23,.09)*pow(glow,90.));
                         rgb += vec3(.39,.27,.15)*pow(glow,900.);
                         rgb = mix(rgb,vec3(1.,1.,.96),smoothstep(.99991,.99995,glow));

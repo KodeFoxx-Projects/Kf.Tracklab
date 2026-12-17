@@ -13,6 +13,7 @@ public partial class Studio
     TelemetryStore? telemetry;
     string runId="", lineKey="";
     int runTick, runLap, owners;
+    bool mixedWeatherSector;
     (int Lap,bool AI,float Metres)? limitEvent;
     bool recordTelemetry=true;
     readonly List<TracePoint> traceBatch=new(50);
@@ -21,6 +22,9 @@ public partial class Studio
     int runIndex, lapIndex, briefIndex, plotMode;
     int noteTurn;
     Dictionary<int,TracePoint[]> lapTraces=new();
+    int[] recordedLaps=[];
+    float historyGraphCursor=-1;
+    bool hasWaterTrace;
     HistoryChart? historyChart;
     enum ReviewTab { Graphs, Corners, Lines, Times }
     SessionComparison sessionTimes=new(), historyTimes=new();
@@ -49,6 +53,9 @@ public partial class Studio
     void BeginTelemetry()
     {
         runTick=runLap=owners=0;
+        // A live forecast can begin halfway through a sector. The simulation
+        // keeps its clock, but the new recording did not see the whole gate.
+        mixedWeatherSector=changingWeather && race.SectorTime>0 && race.SectorStatus!=SplitStatus.Empty;
         limitEvent=null;
         sessionTimes=new();
         sessionMap=null;
@@ -56,12 +63,14 @@ public partial class Studio
         learnedLines.Clear();
         traceBatch.Clear();
         lineKey=Path.GetFileNameWithoutExtension(timingFile);
-        pendingLines=recordTelemetry && !tvTest ? telemetry?.Lines(lineKey):null;
+        if(changingWeather) lineKey+="-variable-"+Guid.NewGuid().ToString("N");
+        pendingLines=recordTelemetry && !tvTest && !changingWeather ? telemetry?.Lines(lineKey):null;
         StartLineTrials();
         if(!recordTelemetry || telemetry==null || !telemetry.Available || tvTest || captureLeft>0) return;
         runId=Guid.NewGuid().ToString("N");
-        BeginCoaching();
-        var metadata=new RunInfo(runId,lineKey,track.Name,CarNames[ClassId],practice!=null?$"Corner {practice.Knot+1}":PlanNames[(int)program]+" · "+TyreSetupLabel,
+        if(!changingWeather) BeginCoaching();
+        var metadata=new RunInfo(runId,lineKey,track.Name,CarNames[ClassId],changingWeather?"Changing weather · Practice":
+            practice!=null?$"Corner {practice.Knot+1}":PlanNames[(int)program]+" · "+TyreSetupLabel,
             DateTimeOffset.UtcNow.ToString("O"),BuildInfo.Id){Turns=Gates(layout),Length=layout.Length,Width=track.Width,
                 Sectors=guide?.Sectors.ToArray(),Centreline=CoursePoints(layout)};
         sessionMap=new(metadata);
@@ -90,6 +99,7 @@ public partial class Studio
 
     void ResetTelemetryLap()
     {
+        mixedWeatherSector=false;
         sessionTimes.ResetLap();
         coach?.Break();
         coach?.FinishLap(false);
@@ -150,6 +160,7 @@ public partial class Studio
             PadBrake=race.GamepadDriving && !race.AutoDrive?race.AppliedBrake:null,
             PadGas=race.GamepadDriving && !race.AutoDrive?race.AppliedThrottle:null,
             PadStick=race.GamepadDriving && !race.AutoDrive?race.PadStick:null,
+            Rainfall=race.Rainfall,LocalWater=race.LocalWetness,TrackTempC=trackTempC,Compound=race.Compound.ToString(),
             Surface=race.Surface.ToString(),WithinTrackLimits=race.WithinTrackLimits,LimitAt=limitEvent?.Metres
         });
         limitEvent=null;
@@ -160,7 +171,7 @@ public partial class Studio
     string Ownership=>owners switch { 1=>"AI", 2=>"Manual", 3=>"Assisted", _=>"Unclassified" };
     void FinishTraceLap()
     {
-        bool valid=race.LastCrossingTimed;
+        bool valid=!changingWeather && race.LastCrossingTimed;
         if(valid)
         {
             lastDriver=owners;
@@ -169,10 +180,12 @@ public partial class Studio
         if(runId.Length!=0)
         {
             FlushTelemetry();
+            var timing=sessionTimes.Timing;
+            float Split(int i,SectorTiming gate)=>changingWeather && gate.Owner==0 ? 0 : race.LatestSectors[i];
             telemetry?.Lap(runId,new(runLap,Ownership,valid?race.LastLap:0,valid,
-                race.LatestSectors[0],race.LatestSectors[1],race.LatestSectors[2])
+                Split(0,timing.S1),Split(1,timing.S2),Split(2,timing.S3))
             {
-                Timing=sessionTimes.Timing,
+                Timing=timing,
                 FinishLimit=limitEvent.HasValue ? sessionTimes.FinishLimit : null
             });
         }
@@ -226,22 +239,28 @@ public partial class Studio
         loadingHistory=true; detail=null; historyChart=null;
         var loaded=await telemetry.Load(runHistory[runIndex]);
         if(token!=historyToken || !IsInsideTree()) return;
-        int first=loaded.Laps.Where(l=>l.Valid).OrderBy(l=>l.Seconds).Select(l=>l.Number)
-            .FirstOrDefault(loaded.Samples.LastOrDefault().Lap);
         int mode=plotMode;
         var currentTrack=track.Copy();
         // Only immutable trace data crosses threads. All canvas work stays with Godot.
         var prepared=await Task.Run(()=>
         {
             var groups=HistoryChart.Group(loaded.Samples);
+            int first=loaded.Laps.Where(l=>l.Valid && groups.ContainsKey(l.Number)).OrderBy(l=>l.Seconds)
+                .Select(l=>l.Number).FirstOrDefault(loaded.Samples.LastOrDefault().Lap);
             var course=ReviewCourse(loaded.Info,currentTrack);
-            return (groups,chart:new HistoryChart(loaded,groups,first,mode),lines:HistoryPass.Read(loaded),
+            bool water=HistoryChart.HasWater(loaded.Samples);
+            int channel=mode==4 && !water?0:mode;
+            return (groups,first,water,channel,chart:new HistoryChart(loaded,groups,first,channel),lines:HistoryPass.Read(loaded),
                 map:new TraceMap(course,loaded.Samples),times:SessionComparison.FromHistory(loaded));
         });
         if(token!=historyToken || !IsInsideTree()) return;
         detail=loaded;
         historyTimes=prepared.times;
         lapTraces=prepared.groups;
+        recordedLaps=lapTraces.Keys.Order().ToArray();
+        historyGraphCursor=-1;
+        hasWaterTrace=prepared.water;
+        plotMode=prepared.channel;
         historyChart=prepared.chart;
         historyMap=prepared.map;
         noteTurn=0;
@@ -249,8 +268,9 @@ public partial class Studio
         humanSource=aiSource=runIndex;
         briefIndex=Math.Max(0,loaded.Briefings.Length-1);
         SelectPasses(prepared.lines.human,prepared.lines.ai);
-        lapIndex=first;
+        lapIndex=prepared.first;
         loadingHistory=false;
+        padArea=default;
         QueueRedraw();
     }
 
@@ -260,9 +280,13 @@ public partial class Studio
         Register(b); FloatBox(b,16); Box(b,Panel,16);
         float x=b.Position.X+24,y=b.Position.Y,r=b.End.X-24;
         Label("Run history",x,y+34,24,Text,bold);
+        // Focus the review tabs first. Repeating A after opening a run must
+        // never disable recording for the next drive.
+        if(!loadingHistory && detail!=null)
+            Choice(new(x+156,y+14,440,40),["Graphs","Corners","Compare lines","You vs AI"],(int)reviewTab,i=>SetReview((ReviewTab)i));
+        IconButton(new(r-37,y+15,36,36),"close",CancelDialog,"Close  ·  Esc");
         Button(new(r-199,y+15,151,36),recordTelemetry?"Recording on":"Recording off",ToggleRecording,
             hint:"Collect driving data and AI lessons during your next session");
-        IconButton(new(r-37,y+15,36,36),"close",CancelDialog,"Close  ·  Esc");
         Label(detail==null?"LOCAL TELEMETRY":$"LOCAL   /   {detail.Info.Build}   /   10 Hz",x,y+66,12,Dim,bold);
         Label("Recording changes apply next run",r,y+66,12,Dim,medium,1);
         if(loadingHistory || detail==null)
@@ -271,12 +295,12 @@ public partial class Studio
             return;
         }
         var info=detail.Info;
-        Choice(new(x+156,y+14,440,40),["Graphs","Corners","Compare lines","You vs AI"],(int)reviewTab,i=>SetReview((ReviewTab)i));
-        Label(usingPad?"LB / RB   Switch view":"Tab   Switch view",x+374,y+66,12,Dim,medium,.5f);
+        Label(usingPad?"LB / RB   Switch view":"Tab   Switch view     ↑ ↓   Controls",x+374,y+66,12,Dim,medium,.5f);
         string stamp=DateTimeOffset.TryParse(info.Started,out var when)?when.ToLocalTime().ToString("dd MMM  HH:mm"):"";
         Button(new(x,y+88,98,36),"Newer",runIndex==0?null:()=>SelectRun(runIndex-1));
         Button(new(r-98,y+88,98,36),"Older",runIndex+1==runHistory.Length?null:()=>SelectRun(runIndex+1));
-        Label($"{runIndex+1}/{runHistory.Length}   ·   {stamp}   /   {info.Track}   /   {info.Car}   /   {info.Plan}",x+416,y+106,16,Text,bold,.5f,612);
+        string title=$"{runIndex+1}/{runHistory.Length}  ·  {stamp}  /  {info.Track}  /  {info.Car}  /  {info.Plan}";
+        Label(title,x+416,y+106,Measure(title,16,bold)>612?14:16,Text,bold,.5f,612);
         if(reviewTab==ReviewTab.Times) DrawComparisonTimes(historyTimes,x,y+135,r,true);
         else if(reviewTab==ReviewTab.Graphs) DrawHistoryGraphs(x,y,r,detail);
         else DrawHistoryLines(x,y,r);
@@ -303,23 +327,40 @@ public partial class Studio
         Button(new(r-45,y+478,44,36),"›",briefIndex+1<count?()=>briefIndex++:null,hint:"Next engineer note");
     }
 
+    void StepHistoryGraph(int direction,bool fine) => MoveHistoryGraph(direction*(fine?1:10));
+
+    void MoveHistoryGraph(float samples)
+    {
+        if(historyChart is not { Parts.Length:>0 } chart || detail==null || !chart.Matches(detail,lapIndex,plotMode)) return;
+        int last=chart.Samples.Length-1;
+        if(historyGraphCursor<0) historyGraphCursor=samples<0?last:0;
+        else historyGraphCursor=Math.Clamp(historyGraphCursor+samples,0,last);
+        QueueRedraw();
+    }
+
     void DrawHistoryGraphs(float x,float y,float r,RunDetails detail)
     {
         if(historyChart==null || !historyChart.Matches(detail,lapIndex,plotMode))
             historyChart=new HistoryChart(detail,lapTraces,lapIndex,plotMode);
         var chart=historyChart;
         var lap=chart.Lap;
-        int last=detail.Samples.Length==0 ? 0:detail.Samples[^1].Lap;
-        Button(new(x,y+138,37,32),"−",lapIndex>0?()=>lapIndex--:null);
-        Button(new(x+129,y+138,37,32),"+",lapIndex<last?()=>lapIndex++:null);
+        // A weather change can start a recording halfway through a stint.
+        // Skip lap numbers with no recorded samples.
+        int current=Array.BinarySearch(recordedLaps,lapIndex);
+        void SelectLap(int index) { lapIndex=recordedLaps[index]; historyGraphCursor=-1; }
+        Button(new(x,y+138,37,32),"−",current>0?()=>SelectLap(current-1):null,hint:"Previous recorded lap");
+        Button(new(x+129,y+138,37,32),"+",current>=0 && current+1<recordedLaps.Length?()=>SelectLap(current+1):null,
+            hint:"Next recorded lap");
         Label($"Lap {lapIndex}",x+83,y+155,15,Text,bold,.5f);
         Label(lap.Driver==null?"Incomplete":$"{lap.Driver}   /   "+(lap.Valid?TimeLabel(lap.Seconds):"Untimed"),x+184,y+155,15,Text,bold);
-        Choice(new(x+459,y+138,375,32),["Speed","Pedals","Tyres","G load"],plotMode,i=>plotMode=i);
+        Choice(new(x+459,y+138,375,32),hasWaterTrace?["Speed","Pedals","Tyres","G load","Weather"]:
+            ["Speed","Pedals","Tyres","G load"],plotMode,i=>plotMode=i);
         var reference=chart.Reference;
-        var graph=new Rect2(x,y+187,542,180);
+        bool weather=plotMode==4;
+        var graph=new Rect2(x,y+187,542,weather?189:180);
         var map=new Rect2(x+555,y+187,279,180);
         Color bg=new("101820"),grid=new("344350"),axis=new("C4D0DC");
-        Color main=new("50EDB0"),second=new("FF9666"),grey=new("9EABBF");
+        Color main=new(weather?"58D7FF":"50EDB0"),second=new("FF9666"),grey=new("9EABBF");
         Box(graph,bg,10); Box(map,bg,10);
         if(chart.Parts.Length==0)
         {
@@ -333,11 +374,27 @@ public partial class Studio
             float value=float.Lerp(chart.Bottom,chart.Top,i*.25f);
             float row=origin.Y+chart.Y(value);
             Line(origin.X,row,origin.X+HistoryChart.Columns,row,grid);
-            if(i%2==0) Label($"{value:0}",origin.X-8,row,12,axis,medium,1);
+            if(i%2==0 && (i>0 || !weather)) Label($"{value:0}",origin.X-8,row,12,axis,medium,1);
         }
-        Label("0",origin.X,y+349,12,axis);
-        Label(chart.ByDistance?"Distance from start (m)":"Time since first sample (s)",x+286,y+349,13,axis,medium,.5f);
-        Label($"{chart.Span:0.#}",x+526,y+349,12,axis,medium,1);
+        if(weather)
+        {
+            Label("Sky",origin.X-8,y+333,11,axis,medium,1);
+            Label("Road",origin.X-8,y+347,11,axis,medium,1);
+            foreach(var band in chart.Weather)
+            {
+                var area=new Rect2(origin.X+band.Left,y+(band.Sky?327:341),band.Right-band.Left,13);
+                Color fill=new(band.State switch {
+                    "Heavy rain"=>"973B22", "Rain"=>"6A4629", "Wet"=>"115996",
+                    "Damp"=>"3E536E", "Dry"=>"185744", _=>"33404B"
+                });
+                Box(area,fill);
+                if(area.Size.X>Measure(band.State,11,bold)+12) Center(band.State,area,11,White,bold);
+            }
+        }
+        float axisY=y+(weather?364:349);
+        Label("0",origin.X,axisY,12,axis);
+        Label(chart.ByDistance?"Distance from start (m)":"Time since first sample (s)",x+286,axisY,13,axis,medium,.5f);
+        Label($"{chart.Span:0.#}",x+526,axisY,12,axis,medium,1);
         DrawSetTransform(map.GetCenter());
         if(reference.Valid) DrawPolyline(chart.GreyMap,grey,3.8f,true);
         foreach(var part in chart.Parts) DrawPolyline(part.Map,main,2,true);
@@ -349,14 +406,16 @@ public partial class Studio
             if(plotMode>0) DrawPolyline(part.Secondary,second,1.8f,true);
         }
         DrawSetTransform(Vector2.Zero);
-        TracePoint? sample=map.HasPoint(pointer)?chart.AtMap(pointer-map.GetCenter()):
+        TracePoint? sample=historyGraphCursor>=0?chart.Samples[Math.Min(chart.Samples.Length-1,Mathf.RoundToInt(historyGraphCursor))]:
+            usingPad?null:map.HasPoint(pointer)?chart.AtMap(pointer-map.GetCenter()):
             graph.HasPoint(pointer)?chart.AtGraph(pointer.X-origin.X):null;
         var active=sample is {} here?historyMap?.TurnAt(here.Metres):null;
         if(chart.ByDistance && historyMap!=null)
             TurnTicks(historyMap,origin.X,graph.Position.Y+1,HistoryChart.Columns,136,chart.Span,active?.Number??0);
         string info=lap.Valid?$"S1  {TimeLabel(lap.S1)}     S2  {TimeLabel(lap.S2)}     S3  {TimeLabel(lap.S3)}":
             "Partial or untimed lap   ·   No reference";
-        string hint=graph.HasPoint(pointer)?"Gap in recorded samples":"Hover over the graph or map to inspect a point";
+        string hint=usingPad?"Right stick   Inspect graph and map":graph.HasPoint(pointer)?"Gap in recorded samples":
+            "Hover or use ← → to inspect   ·   Shift for one sample";
         if(sample is {} p)
         {
             float mx=origin.X+chart.X(p);
@@ -389,11 +448,25 @@ public partial class Studio
             Line(left+3,y+389,left+15,y+389,color,3);
             Label(text,left+24,y+389,14,Text,bold);
         }
-        string Reading(bool secondary)=>sample is {} point?
-            $"{chart.Value(point,secondary):0.##} {chart.Unit}":chart.Unit;
+        string Reading(bool secondary)
+        {
+            if(sample is not {} point) return chart.Unit;
+            if(weather) return secondary && point.Rainfall is >0 and <.01f?"<1%":$"{chart.Value(point,secondary):0.#}%";
+            return $"{chart.Value(point,secondary):0.##} {chart.Unit}";
+        }
         KeyLabel(x,main,$"{chart.Metric}  {Reading(false)}");
         if(plotMode>0) KeyLabel(x+205,second,$"{chart.SecondMetric}  {Reading(true)}");
-        if(reference.Valid)
+        if(weather)
+        {
+            var point=sample??chart.Samples[0];
+            string tyre=point.Compound is { Length:>0 } set ? set+" tyres" : "Tyres unavailable";
+            string heat=point.TrackTempC is {} temp ? $"Track {temp:0.#} °C" : "Track temp unavailable";
+            Label((sample==null?"At start   ·   ":"")+tyre+"   ·   "+heat,r,y+389,14,Text,bold,1,411);
+            if(sample!=null)
+                hint=$"{HistoryChart.SkyState(point.Rainfall!.Value)}   ·   {HistoryChart.RoadState(point.LocalWater!.Value)} road   ·   Grip {point.Grip:P0}";
+            else info="Sky and road conditions across the recorded lap";
+        }
+        else if(reference.Valid)
             KeyLabel(x+449,grey,$"{chart.Metric}   ·   {reference.Driver} lap {reference.Number}   ·   {TimeLabel(reference.Seconds)}");
         else Label(chart.ByDistance?"No matching timed lap":"Time view   ·   No lap comparison",r,y+389,14,Dim,medium,1);
         Label(info,x,y+422,14,Text,medium,0,412);

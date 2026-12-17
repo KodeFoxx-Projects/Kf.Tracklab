@@ -366,11 +366,16 @@ public sealed partial class HotLap
         float error = TargetSpeed - _velocity;
         float throttle = Math.Clamp(error * .46f + .035f, 0, Math.Min(1, reserve * 1.65f));
         float brake = Math.Clamp(-error * .31f, 0, Math.Min(1, reserve + .12f));
-        if (Attacking && _state == State.Running && (!PitRequested || ManagingHeat))
+        // Even a gentle out lap can lock a cold tyre on a soaked banked
+        // entry. Keep the pressure limit as the track dries on the same set.
+        if ((Attacking || _water != null) && _state == State.Running && (!PitRequested || ManagingHeat))
         {
-            float drive = Math.Min(_car.DriveForce, _car.Power / Math.Max(Speed, 1)) / (_car.Mass + _car.FuelMass * Fuel);
             float available = _car.GripAt(Speed) * TyreGrip * reserve;
-            throttle = Math.Min(throttle, available * (.87f - .12f * _heatRelief) / drive);
+            if (Attacking)
+            {
+                float drive = Math.Min(_car.DriveForce, _car.Power / Math.Max(Speed, 1)) / (_car.Mass + _car.FuelMass * Fuel);
+                throttle = Math.Min(throttle, available * (.87f - .12f * _heatRelief) / drive);
+            }
             brake = Math.Min(brake, available * (.93f - .13f * _heatRelief) / (_car.GripAt(Speed) * 1.04f));
         }
         if (_state == State.Running)

@@ -42,11 +42,14 @@ public partial class CircuitWorld
         SetIndirectLighting(_detailedLight && _perspective);
         if(_sun==null) return;
         float rain=_perspective?_rain:0;
-        float cloud=_detailedLight?Mathf.SmoothStep(0,.42f,rain):0;
-        _sun.LightEnergy=_perspective?1.62f-.61f*rain:1.15f;
-        _sun.LightColor=_perspective?new Color("ffdead").Lerp(new Color("deebff"),cloud):new Color("fff5df");
+        float cloud=(_detailedLight || _sunshine.HasValue) && _perspective?_overcast:0;
+        float sun=_perspective?_sunshine??0:0;
+        float daylight=_sunshine.HasValue?1.01f+.81f*sun:1.62f-.61f*rain;
+        _sun.LightEnergy=_perspective?daylight:1.15f;
+        var warmth=new Color("ffdead").Lerp(new Color("ffd298"),sun);
+        _sun.LightColor=_perspective?warmth.Lerp(new Color("deebff"),cloud):new Color("fff5df");
         _sun.ShadowOpacity=1-.68f*cloud;
         _sun.ShadowBlur=_detailedLight?1.15f+cloud:1.45f;
-        _air.FogSunScatter=_detailedLight?.19f*(1-cloud):.11f;
+        _air.FogSunScatter=(_detailedLight?.19f:.11f)*(1-cloud)+.045f*sun;
     }
 }

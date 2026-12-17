@@ -16,7 +16,7 @@ public partial class Studio
     };
     Color Ink, Panel, Dark, Hover, Divider, Text, Dim, Accent, OnAccent, Active, High, Warning;
     int paletteIndex;
-    bool femaleDriver, femaleEngineer=true, teamVoice=true;
+    bool femaleDriver, femaleEngineer=true, gpEngineer, teamVoice=true;
     bool mechanicalTrouble;
     string configPath = "";
     void Preferences(string directory)
@@ -36,12 +36,14 @@ public partial class Studio
         if(edgeMode<0 || edgeMode>=EdgeNames.Length) edgeMode=0;
         useFocus=cfg.GetValue("graphics","focus",true).AsBool();
         useFlares=cfg.GetValue("graphics","flares",true).AsBool();
+        useLensDrops=cfg.GetValue("graphics","lens_drops",true).AsBool();
         useShadows=cfg.GetValue("graphics","shadows",true).AsBool();
         fullScreenPreference=cfg.GetValue("app","fullscreen",false).AsBool();
         recordTelemetry=cfg.GetValue("history","record",true).AsBool();
         ghostEnabled=cfg.GetValue("history","ghost",false).AsBool();
         ReadMix(cfg);
         femaleEngineer=cfg.GetValue("app","female_engineer",true).AsBool();
+        gpEngineer=cfg.GetValue("app","gp_engineer",false).AsBool();
         teamVoice=cfg.GetValue("app","team_voice",true).AsBool();
         muted=cfg.GetValue("app","muted",false).AsBool();
         alternateDriverVoice=cfg.GetValue("app","alternate_driver",false).AsBool();
@@ -58,6 +60,7 @@ public partial class Studio
         config.SetValue("app","female_driver",femaleDriver);
         config.SetValue("app","alternate_driver",alternateDriverVoice);
         config.SetValue("app","alternate_engineer",alternateEngineerVoice);
+        config.SetValue("app","gp_engineer",gpEngineer);
         config.SetValue("app","broadcast",broadcast);
         config.SetValue("app","class",(int)carClass);
         config.SetValue("app","fullscreen",fullScreenPreference);
@@ -70,6 +73,7 @@ public partial class Studio
         config.SetValue("hotlap","mechanical_trouble",mechanicalTrouble);
         config.SetValue("graphics","focus",useFocus);
         config.SetValue("graphics","flares",useFlares);
+        config.SetValue("graphics","lens_drops",useLensDrops);
         config.SetValue("graphics","shadows",useShadows);
         config.SetValue("history","record",recordTelemetry);
         config.SetValue("history","ghost",ghostEnabled);
@@ -111,7 +115,8 @@ public partial class Studio
             var swatches=new[]{p.Hover,p.Highlight,p.Primary,p.Text};
             for(int j=0;j<4;j++) Dot(new(r-152+j*27,cy),10,new Color(swatches[j]));
             if (i==paletteIndex) Icon("check",new(r-26,cy),new Color(p.Primary),22);
-            Register(slot,()=>{ApplyPalette(theme); SavePreferences(); Open(Dialog.None);});
+            Register(slot,()=>{ApplyPalette(theme); SavePreferences(); Open(Dialog.None);},
+                pad:i==paletteIndex?PadFocus.Initial:PadFocus.Item);
         }
     }
 }

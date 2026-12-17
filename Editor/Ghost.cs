@@ -12,6 +12,7 @@ public partial class Studio
 
     void ToggleGhost()
     {
+        if (changingWeather) { Notify("Ghost paused in changing weather"); return; }
         if (race.IsPractice) return;
         ghostEnabled = !ghostEnabled;
         if (ghostEnabled)
@@ -49,7 +50,7 @@ public partial class Studio
 
     void GhostStep()
     {
-        if (ghostEnabled) ghostRecorder.Step(race, layout.Length, StepTime);
+        if (ghostEnabled && !changingWeather) ghostRecorder.Step(race, layout.Length, StepTime);
     }
 
     // The ghost is a visual sibling. No simulation, skid marks, audio,
@@ -103,7 +104,7 @@ public partial class Studio
     Rect2 ghostBounds;
     void GhostHud()
     {
-        if (!ghostEnabled || race.IsPractice || hudHidden || racePaused || inRecovery) return;
+        if (!ghostEnabled || race.IsPractice || changingWeather || hudHidden || racePaused || inRecovery) return;
         float x = Size.X * .5f, y = Size.Y - 210;
         bool compare = ghostBest != null && race.FlyingLap && race.LapValid && !race.PitRequested;
         float delta = compare ? race.LapTime - ghostBest!.AtDistance(race.Progress) : 0;

@@ -159,7 +159,7 @@ public partial class Studio
                     playtest?.Write("flag-test",flag.ToString());
                     deskOpen=false; hudHidden=false;
                     QueueRedraw();
-                });
+                },pad:PadFocus.Item);
             }
         }
         else if(pendingReport!=null || report!=null) DrawReport(x,y,r,body.End.Y);
@@ -189,7 +189,7 @@ public partial class Studio
                 Label(When(item),x+4,cy,12,Dim);
                 Label(Kind(item),x+73,cy,11,item.Kind is "error" or "warning" or "stall"?Warning:High,bold,0,85);
                 Label(item.Message,x+165,cy,12,Text,medium,0,274);
-                Register(slot,()=>{selectedLog=row; QueueRedraw();});
+                Register(slot,()=>{selectedLog=row; QueueRedraw();},pad:PadFocus.Item);
             }
             float bottom=body.End.Y;
             LogEntry? marker=null;

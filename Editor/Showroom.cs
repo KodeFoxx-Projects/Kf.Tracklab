@@ -34,30 +34,64 @@ public partial class Studio
     }
     bool inspectDriver;
     bool alternateDriverVoice, alternateEngineerVoice;
-    static readonly string[] RadioNames=["John","Bryce","Cori","Kristin"];
+    static readonly string[] RadioNames=["John","Bryce","Cori","Kristin","GP Lambiasa","GP Lambiasa F"];
+    static readonly string[] SharedVoices=RadioNames[..TrackAudio.GpSpeaker];
+    static readonly string[] EngineerOnly=["GP","GP F"];
     int DriverSpeaker=>TrackAudio.VoiceIndex(femaleDriver,alternateDriverVoice);
-    int EngineerSpeaker=>TrackAudio.VoiceIndex(femaleEngineer,alternateEngineerVoice);
+    int EngineerSpeaker=>gpEngineer ? (femaleEngineer?TrackAudio.GpFemaleSpeaker:TrackAudio.GpSpeaker)
+        : TrackAudio.VoiceIndex(femaleEngineer,alternateEngineerVoice);
     void WarmRadio()=>sound.PrepareVoices(DriverSpeaker,EngineerSpeaker);
+
+    void SelectEngineer(int index)
+    {
+        gpEngineer=index>=TrackAudio.GpSpeaker;
+        femaleEngineer=index is 2 or 3 or TrackAudio.GpFemaleSpeaker;
+        alternateEngineerVoice=index is 1 or 3;
+    }
 
     void PickSpeaker(int index,bool driver)
     {
-        bool female=index>=2, alternate=index%2==1;
         if(driver)
         {
-            femaleDriver=female;
-            alternateDriverVoice=alternate;
+            if((uint)index>=SharedVoices.Length) return;
+            femaleDriver=index>=2;
+            alternateDriverVoice=index%2==1;
             previewCar!.SetDriver(femaleDriver);
             inspectDriver=true; showroomYaw=.34f; showroomPitch=carClass==CarClass.Formula?.42f:.11f; AimShowroom();
         }
-        else
-        {
-            femaleEngineer=female;
-            alternateEngineerVoice=alternate;
-        }
+        else SelectEngineer(index);
         SavePreferences();
-        if(muted || !teamVoice) return;
+        PreviewSpeaker(driver,false);
+    }
+
+    void PreviewSpeaker(bool driver,bool requested)
+    {
+        if(dialog!=Dialog.Setup || view==View.Race) return;
+        sound.StopVoice();
+        if(muted || !teamVoice || levels[6]<=.01f)
+        {
+            if(requested) Notify(muted?"Turn on Sound to listen":!teamVoice?"Turn on Radio voice to listen":
+                "Raise the radio volume in Mix to listen");
+            return;
+        }
         WarmRadio();
-        sound.Transmit(driver?"readback":"check",female,driver,alternate);
+        var take=sound.ChooseDialogue(driver?"readback":"check");
+        sound.Transmit(take.Key,driver?DriverSpeaker:EngineerSpeaker,driver);
+    }
+
+    void VoiceSelector(float x,float y,bool driver)
+    {
+        int index=driver?DriverSpeaker:EngineerSpeaker;
+        string role=driver?"AI driver":"Engineer";
+        string name=RadioNames[index];
+        float width=driver?242:346;
+        Label(role+"  /  "+name,x+2,y+20,14,Text,bold);
+        Choice(new(x,y+34,242,36),SharedVoices,index,i=>PickSpeaker(i,driver));
+        if(!driver)
+            Choice(new(x+245,y+34,101,36),EngineerOnly,index-TrackAudio.GpSpeaker,
+                i=>PickSpeaker(TrackAudio.GpSpeaker+i,false));
+        Button(new(x+width-78,y+7,78,24),"Listen",()=>PreviewSpeaker(driver,true),"sound",
+            hint:"Play a sample from "+name);
     }
 
     void ApplyPaint(RaceCar car)
@@ -181,13 +215,12 @@ public partial class Studio
         FloatBox(body,14); Box(body,Panel,14);
         float x=body.Position.X+30,y=body.Position.Y,r=body.End.X-30;
         Label("Hotlap",x,y+42,27,Text,bold);
-        Label(track.Name+"    /    "+Number(layout.Length/1000,"0.000")+" km",x+123,y+45,16,Dim,medium,0,281);
-        Label(femaleDriver?"Driver  /  Female":"Driver  /  Male",x+420,y+17,13,Dim,bold);
-        Choice(new(x+418,y+29,244,36),RadioNames,DriverSpeaker,i=>PickSpeaker(i,true));
-        Label(femaleEngineer?"Engineer  /  Female":"Engineer  /  Male",x+680,y+17,13,Dim,bold);
-        Choice(new(x+678,y+29,248,36),RadioNames,EngineerSpeaker,i=>PickSpeaker(i,false));
+        Label(track.Name,x+122,y+31,16,Text,medium,0,188);
+        Label(Number(layout.Length/1000,"0.000")+" km",x+122,y+54,14,Dim,medium);
+        VoiceSelector(x+322,y,true);
+        VoiceSelector(x+580,y,false);
         IconButton(new(r-28,y+23,36,36),"close",()=>Open(Dialog.None),"Close  ·  Esc");
-        Line(x,y+73,r,y+73,Divider);
+        Line(x,y+78,r,y+78,Divider);
         const float left=548;
         Choice(new Rect2(x,y+96,left,42),CarNames,ClassId,i=>ShowCar((CarClass)i));
         var stage=new Rect2(x,y+151,left,311);
@@ -245,7 +278,7 @@ public partial class Studio
         else if(canLaunch) Label($"{fuel*100:F0}% fuel   /   Out lap + warm-up   /   Timed lap next   ·   E for pit wall",x,y+619,15,Text,bold);
         else Label("Pit too steep. Flatten the straight or choose another vehicle.",x,y+619,15,Warning,bold);
         Label(usingPad?"LB / RB   Class    ·    Y   AI driver    ·    A   Select    ·    B   Back":
-            "Arrows drive  ·  ↓ or Space brake  ·  Tab AI  ·  C camera  ·  V filter  ·  H HUD",x,y+652,14,Dim);
+            "Tab   Voices & setup    ·    Arrows   Move    ·    Enter   Select    ·    Esc   Back",x,y+652,14,Dim);
         Button(new(r-430,y+614,107,44),"Start screen",GoHome);
         Button(new(r-316,y+614,96,44),"Exit game",RequestExit);
         Button(new Rect2(r-211,y+610,211,52),"Start hotlap",canLaunch?StartSession:null,"play",canLaunch,padDefault:true);

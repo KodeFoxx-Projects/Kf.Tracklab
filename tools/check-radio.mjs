@@ -18,9 +18,13 @@ for (const cue of ['impactcheck','impactreply','flatbed','takecare','carecopy','
     const takes = dialogue.find(([key]) => key === cue)?.[1];
     assert(takes?.length >= 4 && takes.length <= 6, 'Need 4–6 incident variants for ' + cue);
 }
-for (const voice of ['Engineer', 'EngineerF', 'EngineerB', 'EngineerK']) {
+for (const cue of ['raineasing','rainreturn','dryingline','standingwater','drysurface'])
+    assert.equal(dialogue.find(([key]) => key === cue)?.[1].length, 4, 'Weather variants for ' + cue);
+for (const voice of ['Engineer', 'EngineerF', 'EngineerB', 'EngineerK', 'EngineerGP', 'EngineerGPF']) {
     const clips = new Map();
-    for (const bank of [voice, voice + 'Extra', voice + 'Pit', voice + 'Coach', voice + 'Impact', voice + 'Flags', voice + 'Technique']) {
+    const suffixes = ['', 'Extra', 'Pit', 'Coach', 'Impact', 'Flags', 'Technique', 'Weather', 'Forecast'];
+    if (voice.startsWith('EngineerGP')) suffixes.push('More');
+    for (const bank of suffixes.map(suffix => voice + suffix)) {
         assert.match(read(bank + '.wav.import').toString(), /^compress\/mode=0\s*$/m, bank + ' must stay PCM in Godot');
         const wav = read(bank + '.wav');
         assert(wav.length <= 8_000_000, bank + ' too large for export');
