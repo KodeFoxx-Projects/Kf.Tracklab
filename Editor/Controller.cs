@@ -25,6 +25,12 @@ public partial class Studio
 
     void InitController()
     {
+        LoadControllerProfile(ConnectedPads());
+        Input.JoyConnectionChanged+=PadConnection;
+    }
+
+    void LoadControllerProfile(PadDevice[] pads)
+    {
         using var settings=new ConfigFile();
         if (settings.Load(PadConfig)==Error.Ok)
         {
@@ -36,8 +42,7 @@ public partial class Studio
             for (int i=0;i<padButtons.Length;i++)
                 AssignButton(i,(JoyButton)settings.GetValue("pad",$"button{i}",(int)DefaultButtons[i]).AsInt32());
         }
-        ConnectPad(ConnectedPads());
-        Input.JoyConnectionChanged+=PadConnection;
+        ConnectPad(pads);
     }
 
     // The device ID is transient. Number identical models in device order
@@ -273,9 +278,17 @@ public partial class Studio
         // curve must not amplify drift, or a soft curve disguise a held pedal.
         var travel=(unit.Abs()-padTune[0])/(Vector3.One-padTune[0]);
         float pressure=Math.Max(travel.X,Math.Max(travel.Y,travel.Z));
+        const float neutral=.035f;
         if (waitForNeutral)
         {
-            if (pressure>=.035f) return;
+            if (pressure>=neutral) return;
+            if (!race.AutoDrive)
+            {
+                // A manual car applies the tuned output on the very next
+                // frame. Check for amplified drift before releasing the guard.
+                var output=PadValues(unit).Abs();
+                if (Math.Max(output.X,Math.Max(output.Y,output.Z))>=neutral) return;
+            }
             waitForNeutral=false;
             if (!race.AutoDrive) return;
         }
@@ -284,7 +297,7 @@ public partial class Studio
             // Spectating with an overlay or on a drill's rolling approach
             // cannot change owners. Require fresh neutral after the overlay.
             if (practice!=null || deskOpen || confirmExit) { padArmed=false; return; }
-            if (pressure<.035f) padArmed=true;
+            if (pressure<neutral) padArmed=true;
             if (!padArmed || pressure<.16f) return;
             SwitchDriver("pad-axis");
         }

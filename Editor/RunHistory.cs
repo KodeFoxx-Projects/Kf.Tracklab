@@ -99,7 +99,13 @@ public partial class Studio
         ResetStrategy();
     }
 
-    void TickTelemetry(bool lostAtEdge)
+    void RecordLimit()
+    {
+        if(runId.Length!=0) limitEvent=(runLap,race.AutoDrive,race.Progress);
+        Brief(FormattableString.Invariant($"Track limits · Lap {runLap} S{race.Sector} · all tyres outside at {race.Progress:F1} m · {race.Surface}"));
+    }
+
+    void TickTelemetry()
     {
         if(pendingLines is {IsCompleted:true} result)
         {
@@ -132,12 +138,8 @@ public partial class Studio
             sessionTimes.Step(race.AutoDrive,!race.PitRequested && !race.NeedsRecovery && !race.StagingCrash &&
                 race.SectorStatus!=SplitStatus.Empty && race.Flag is (TrackFlag.None or TrackFlag.Green) &&
                 race.WithinTrackLimits && race.Surface!=Surface.Pit && race.Damage==0 && race.Gear>=0);
-        if(lostAtEdge && runId.Length!=0)
-        {
-            sessionTimes.MarkLimit(race.Progress);
-            limitEvent=(runLap,race.AutoDrive,race.Progress);
-        }
         if(limitEvent is {} incident && (incident.Lap!=runLap || incident.AI!=race.AutoDrive)) limitEvent=null;
+        if(limitEvent is {} pending) sessionTimes.MarkLimit(pending.Metres);
         if(runTick%12!=0) return;
         if(practice==null) SampleCoaching();
         if(runId.Length==0) return;
@@ -168,7 +170,11 @@ public partial class Studio
         {
             FlushTelemetry();
             telemetry?.Lap(runId,new(runLap,Ownership,valid?race.LastLap:0,valid,
-                race.LatestSectors[0],race.LatestSectors[1],race.LatestSectors[2]) { Timing=sessionTimes.Timing });
+                race.LatestSectors[0],race.LatestSectors[1],race.LatestSectors[2])
+            {
+                Timing=sessionTimes.Timing,
+                FinishLimit=limitEvent.HasValue ? sessionTimes.FinishLimit : null
+            });
         }
         sessionTimes.Finish(owners,runLap,valid,race.LastCrossingFlying,race.LastLap);
         float aiBest=times.ByOwner?[1][0]??0;

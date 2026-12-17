@@ -54,6 +54,7 @@ internal sealed class SessionComparison
     internal Driver Incident { get; } = new();
     internal float? LimitAt { get; private set; }
     float? segmentLimit;
+    internal float? FinishLimit => segment.Count >= 2 ? segmentLimit : null;
     readonly float[] sectors = new float[3];
     readonly SectorTiming[] gates = new SectorTiming[3];
     internal LapTiming Timing => new(flyingLap, gates[0], gates[1], gates[2]);
@@ -196,6 +197,8 @@ internal sealed class SessionComparison
         foreach (var lap in run.Laps)
         {
             while (next < run.Samples.Length && run.Samples[next].Lap <= lap.Number) ReadSample();
+            if (lap.FinishLimit is {} limit && result.segment.Count >= 2 && result.segment[^1].Lap == lap.Number)
+                result.MarkLimit(limit);
             int driver = lap.Driver switch { "AI" => 1, "Manual" => 2, "Assisted" => 3, _ => 0 };
             // Older runs lack per-gate ownership and validity. Do not infer
             // either from sparse samples. Only complete single-driver laps

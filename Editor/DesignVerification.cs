@@ -314,6 +314,7 @@ public partial class Studio
 
     void VerifyPadInput()
     {
+        if(!isolated) throw new InvalidOperationException("Controller test requires an isolated profile");
         void Check(bool success,string reason)
         {
             if (!success) throw new InvalidOperationException("Controller · "+reason);
@@ -405,6 +406,8 @@ public partial class Studio
         Poll(0,.1f,.2f);
         Poll(0,.9f,.2f);
         Check(!race.AutoDrive && brake>.99f,"calibrated brake did not reach full travel");
+        SetTune(2,1,.55f,false);
+        SetTune(2,2,.5f,false);
         PadConnection(2,false);
         Check(!racePaused,"unrelated disconnect");
         PadConnection(3,false);
@@ -416,9 +419,18 @@ public partial class Studio
         Send(5,JoyButton.X);
         Poll(.95f,.9f,.93f);
         Check(!racePaused && steer==0 && gas==0 && brake==0,"held controls on reconnect");
+        // Seven percent calibrated RT travel looks neutral to the takeover
+        // latch but a quick curve turns it into nearly a quarter throttle.
+        float residual=float.Lerp(triggerRest.Y,triggerFull.Y,.07f);
+        Check(PadValues(0,new(.1f,residual)).Z>.24f,"sensitive trigger fixture");
+        Poll(0,.1f,residual); Poll(0,.1f,residual);
+        Check(waitForNeutral && gas==0,"amplified drift released the manual reconnect guard");
         Poll(0,.1f,.2f);
+        Check(!waitForNeutral && gas==0,"released triggers did not clear the reconnect guard");
         Poll(-.6f,.1f,.93f);
         Check(steer<-.4f && gas>.99f && brake==0,"calibration lost on reconnect");
+        SetTune(2,1,1,false);
+        SetTune(2,2,1,false);
         Press(Key.F6);
         Check(mixOpen && racePaused && resumeMix,"mixer did not pause the live manual car");
         PadConnection(5,false); Press(Key.Escape);
@@ -473,6 +485,20 @@ public partial class Studio
         ChoosePad(pair,1);
         Check(stickDead==.08f && triggerRest==new Vector2(.05f,0) &&
             triggerFull==new Vector2(.95f,1),"restoring the second pad");
+        // Start with fresh in-memory defaults, then read the same isolated
+        // profile through the launch path without subscribing a second time.
+        SetTune(2,2,.8f);
+        selectedPad=calibrationIndex=-1;
+        padSlot=0; padGuid="";
+        DefaultTune.CopyTo(padTune,0);
+        DefaultButtons.CopyTo(padButtons,0);
+        triggerRest=Vector2.Zero; triggerFull=Vector2.One;
+        LoadControllerProfile([new(6,"other",true),pair[0],pair[1]]);
+        Check(selectedPad==8 && padSlot==2 && calibrationIndex==1 &&
+            stickDead==.08f && TuneValue(2,2)==.8f &&
+            triggerRest==new Vector2(.05f,0) && triggerFull==new Vector2(.95f,1) &&
+            padButtons[1]==JoyButton.Start && padButtons[2]==JoyButton.X,
+            "startup lost selected pad, tuning, trigger calibration or swapped buttons");
         PadConnection(8,false);
         ConnectPad([pair[0]]);
         Check(selectedPad==-1,"missing second pad claimed the first controller");

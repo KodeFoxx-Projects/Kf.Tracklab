@@ -349,7 +349,9 @@ public sealed partial class HotLap
         }
         ++Lap;
         FlyingLap = Lap >= 2 || QualifyingQueued;
-        LapValid = true;
+        // The end of this step is already on the next lap. Rejoining
+        // one step later cannot erase a start outside the painted edge.
+        LapValid = WithinTrackLimits;
         Sector = 1;
         _clock = residual;
         _sectorStart = 0;

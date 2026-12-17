@@ -45,6 +45,9 @@ public readonly record struct LapResult(int Number, string Driver, float Seconds
 {
     [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public LapTiming? Timing { get; init; }
+    // The final fraction of a lap may end before the next 10 Hz sample.
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public float? FinishLimit { get; init; }
 }
 public sealed record RunDetails(RunInfo Info, TracePoint[] Samples, LapResult[] Laps, string[] Briefings);
 

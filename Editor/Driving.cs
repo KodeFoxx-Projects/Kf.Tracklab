@@ -308,10 +308,12 @@ public partial class Studio
             if(practice!=null) practice.Step(StepTime,steer,throttle,brake);
             else if (race.StagingCrash) race.StepCrash(StepTime);
             else race.Step(StepTime,steer,throttle,brake);
-            bool lostAtEdge=validBeforeStep && !race.LapValid && !race.WithinTrackLimits && !race.PitRequested && practice==null;
-            TickTelemetry(lostAtEdge);
-            if(lostAtEdge)
-                Brief(FormattableString.Invariant($"Track limits · Lap {runLap} S{race.Sector} · all tyres outside at {race.Progress:F1} m · {race.Surface}"));
+            bool crossed=race.Lap>lapBeforeStep;
+            bool outside=practice==null && !race.WithinTrackLimits && !race.PitRequested && !race.LapValid;
+            // Timing consumes this tick on the finishing lap. A position just
+            // past the stripe belongs to the new lap's map and first sector.
+            if(outside && validBeforeStep && !crossed) RecordLimit();
+            TickTelemetry();
             if(practice==null)
             {
                 GhostStep();
@@ -323,12 +325,15 @@ public partial class Studio
             peaks=peaks.Peak(contact);
             stepped=true;
             LeaveMarks(contact);
-            if (race.SplitCount!=recordedGates) RecordSplit();
-            if(race.Lap>lapBeforeStep)
+            bool split=race.SplitCount!=recordedGates;
+            if(split) RecordSplit();
+            if(crossed)
             {
                 FinishTraceLap();
+                if(outside) RecordLimit();
                 AdvanceStrategy();
             }
+            if(split && outside) sessionTimes.Step(race.AutoDrive,false);
             if(race.Lap<lapBeforeStep) ResetTelemetryLap();
             accumulator-=StepTime;
             if(practice is {Finished:true}) { FinishDrill(); break; }

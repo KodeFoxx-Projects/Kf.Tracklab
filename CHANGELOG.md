@@ -2,6 +2,8 @@
 
 ## TrackLab 0.3 · In development
 
+- A controller reconnecting during manual driving must settle at both the physical input and the tuned output before it can steer, accelerate or brake.
+- Crossing the start line with every tyre outside the white line invalidates the new lap. Recorded penalties just before and after the stripe stay with their respective laps.
 - **F10 → Controller** adds live input and output meters, a two-second drift check, separate steering and pedal response curves, trigger range adjustment and a button test. Settings save per pad. Button bindings remain shared.
 - The AI now checks a proposed line over three additional flying laps at learned pace. On-track hints leave room for engineer captions and the recovery screen shows the controller shortcut.
 

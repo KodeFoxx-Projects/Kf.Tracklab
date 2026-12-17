@@ -84,6 +84,20 @@ static class SessionComparisonChecks
         var noEvent=SessionComparison.FromHistory(run with { Samples=run.Samples.Select(p=>p with
             { LimitAt=null,WithinTrackLimits=false }).ToArray() });
         Check(noEvent.LimitAt==null, "never infer an invalidation from sparse samples");
+        var late = run with {
+            Samples=run.Samples.Select(p=>p with { LimitAt=null }).ToArray(),
+            Laps=run.Laps.Select(l=>l.Number==2 ? l with { FinishLimit=3999.95f } : l).ToArray()
+        };
+        var seam=SessionComparison.FromHistory(JsonSerializer.Deserialize<RunDetails>(JsonSerializer.Serialize(late))!);
+        Check(seam.LimitAt==3999.95f && seam.Incident.TraceLap==2 && seam.You.TraceLap==3,
+            "a penalty after the final sample stays on its own lap");
+        var firstTick = late.Samples.First(p=>p.Lap==3).Tick;
+        var nextLap=SessionComparison.FromHistory(late with {
+            Samples=late.Samples.Select(p=>p.Tick==firstTick ? p with { LimitAt=.1f } : p).ToArray(),
+            Laps=late.Laps.Take(2).ToArray()
+        });
+        Check(nextLap.LimitAt==.1f && nextLap.Incident.TraceLap==3,
+            "a penalty just past the stripe appears on the new lap");
         var older = SessionComparison.FromHistory(run with { Laps=laps.Take(2).Select(l=>l with {Timing=null}).ToArray() });
         Check(older.You.Observed.SequenceEqual([3,1,.8f,1.2f]) && older.You.Clean.All(t=>t==0) &&
             older.AI.Observed.All(t=>t==0), "legacy invalid lap and mixed sector are never certified");

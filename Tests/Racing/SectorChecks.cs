@@ -1,9 +1,11 @@
 using TrackLab;
+using V = System.Numerics.Vector2;
 
 static class SectorChecks
 {
     public static void Run()
     {
+        FinishLineLimits();
         const float dt = 1f / 120;
         var track = Examples.All()[0];
         var layout = Geometry.Build(track);
@@ -82,5 +84,46 @@ static class SectorChecks
         Check(race.LatestStatus[0] == SplitStatus.Empty && race.LatestStatus[1] == SplitStatus.Partial,
             "skipped gate never fabricates a split");
         Console.WriteLine("Live splits, provisional records, invalid laps, pit service and reset passed.");
+    }
+
+    static void FinishLineLimits()
+    {
+        const float dt = 1f / 120, speed = 40;
+        foreach (var track in Examples.All())
+        {
+            var layout = Geometry.Build(track);
+            var line = new RaceLine(track, layout);
+            var stripe = SurfaceMap.AtDistance(layout.Road, layout.StartDistance);
+            var tangent = layout.PitReference.Tangent;
+            var outside = -layout.PitSide * SurfaceMap.Right(tangent);
+            foreach (var type in Enum.GetValues<CarClass>())
+            foreach (bool leaving in new[] { false, true })
+            foreach (bool legal in new[] { false, true })
+            {
+                var race = new HotLap(track, layout, line, type, RunPlan.Push)
+                    { AutoDrive = false, GamepadDriving = true };
+                var car = Vehicle.For(type);
+                var forward = V.Normalize(tangent + (leaving ? .15f : -.15f) * outside);
+                // Cross the stripe on the second step with the last tyre
+                // 3 cm inside or outside the paint, opposite the pit lane.
+                float reach = car.HalfWidth * V.Dot(forward, tangent)
+                    + car.Wheelbase * .5f * Math.Abs(V.Dot(forward, outside));
+                float edge = track.Width * .5f - SurfaceMap.WhiteLineOuter;
+                var crossing = stripe + .1f * tangent + (edge + reach + (legal ? -.03f : .03f)) * outside;
+                race.SetPitApproach(crossing - 2 * speed * dt * forward, forward, speed, flying: true);
+                race.Step(dt, 0, 0, 0);
+                string label = $"{track.Name} {type} leaving={leaving} legal={legal}";
+                if (race.Lap != 0 || race.LapValid != leaving) throw new Exception($"Approach: {label}");
+                race.Step(dt, 0, 0, 0);
+                if (race.Lap != 1 || race.WithinTrackLimits != legal || race.LapValid != legal ||
+                    race.LastCrossingTimed != (leaving && legal))
+                    throw new Exception($"Finish limits: {label}");
+                if (leaving || legal) continue;
+                race.Step(dt, 0, 0, 0);
+                if (!race.WithinTrackLimits || race.LapValid)
+                    throw new Exception($"Rejoined after stripe and lost penalty: {label}");
+            }
+        }
+        Console.WriteLine("White-line contact at the finish passed for all presets and classes.");
     }
 }
