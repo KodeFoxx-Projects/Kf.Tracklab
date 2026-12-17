@@ -2,7 +2,7 @@
 
 # TrackLab 0.3 · Can you teach the AI a faster line?
 
-**[Download for Windows x64](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.3/TrackLab-0.3-20261217.152018-Windows.zip)　·　[Download for macOS](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.3/TrackLab-0.3-20261217.152018-macOS.zip)**
+**[Download for Windows x64](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.3/TrackLab-0.3-20261217.152018-Windows.zip)**
 
 Build a circuit, send the AI out for a lap and take the wheel the moment you see a better line. Brake later into the chicane. Get back on the power sooner. Hand the car back and watch the AI try your exit.
 
@@ -45,7 +45,7 @@ Demonstrations stay local. Turning recording off skips both saving and recalling
 
 Formula and GT gain more grip at speed, with the strongest effect in Formula. Truck keeps its weight and full low-speed steering range. At speed, the last bit of stick travel asks for less steering to limit scrub. With a gamepad, **LT** builds pressure progressively. **ABS** indicates that the game is reducing brake demand as each axle runs out of grip. **TC** indicates a cut in drive torque. Power returns smoothly as you unwind the stick. Lifting **RT** cuts the demand immediately. The bars still show your trigger inputs. Brake in a straight line for the shortest stop and ease off as you turn. The assists use estimated tyre forces. TrackLab does not simulate individual wheel speeds.
 
-See [Xbox setup on Mac](docs/mac-gamepad.md), [Windows controller checks](docs/Controller-test.md) and [the comparison with Ember](docs/ember-gamepad.md).
+See the [Windows controller setup and tests](docs/Controller-test.md).
 
 </details>
 
@@ -263,14 +263,13 @@ Ease off for yellow, be ready to stop for double yellow and wait for the green a
 
 ### System requirements and installation
 
-TrackLab runs on **macOS on Apple Silicon or Intel** and **Windows x64**. You’ll need an OpenGL-capable graphics driver and room for a 960 × 600 window. A keyboard and mouse or trackpad cover the designer and driving controls. Both packages include the engine and .NET runtime.
+The 0.3 download is for **Windows x64**. The Mac build is on hold. You’ll need an OpenGL-capable graphics driver and room for a 960 × 600 window. A keyboard and mouse or trackpad cover the designer and driving controls. The ZIP includes the engine and .NET runtime.
 
 | Platform | Install build `0.3-20261217.152018` |
 | --- | --- |
-| [macOS](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.3/TrackLab-0.3-20261217.152018-macOS.zip) | Extract the ZIP and open `TrackLab.app`. The universal app is ad hoc signed and has no Apple notarization. |
 | [Windows x64](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.3/TrackLab-0.3-20261217.152018-Windows.zip) | Extract the entire ZIP. Run `TrackLab\TrackLab.exe`. Keep the pack and data folder beside the unsigned executable. |
 
-[SHA-256 checksums](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.3/TrackLab-0.3-20261217.152018-SHA256SUMS.txt) · [What changed](CHANGELOG.md) · [Previous release 0.2](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.2)
+[Windows SHA-256 checksum](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.3/TrackLab-0.3-20261217.152018-SHA256SUMS.txt) · [What changed](CHANGELOG.md) · [Previous release 0.2](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.2)
 
 ### Get on track in a minute
 
@@ -306,7 +305,7 @@ TrackLab runs on **macOS on Apple Silicon or Intel** and **Windows x64**. You’
 <details>
 <summary><strong>Designer, corner practice and menu shortcuts</strong></summary>
 
-Use **Ctrl** on Windows or **Cmd** on Mac for file and undo shortcuts.
+Use **Ctrl** for file and undo shortcuts.
 
 | Design | Action |
 | --- | --- |
@@ -360,14 +359,14 @@ Use **Buttons → Test buttons** to check a mapping safely. Press **B** to stop 
 
 Let the controls settle at neutral before steering or squeezing a trigger to take over. A deliberate input returns the game to 1×. **Tab** hands control back to the AI. Disconnecting the selected pad pauses manual driving.
 
-See the [controller tuning guide](docs/Controller-test.md) and [Windows Xbox playtest at Zolder](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/116#issuecomment-7807525325). [Physical testing over Bluetooth on Mac](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/135) is still open.
+See the [controller tuning guide](docs/Controller-test.md) and [Windows Xbox playtest at Zolder](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/116#issuecomment-7807525325).
 
 </details>
 
 <details>
 <summary><strong>Full screen, graphics and benchmarking</strong></summary>
 
-The packaged game starts in full screen. Press **F11** or **Alt + Enter** to switch modes. On Mac you can also use **Control + Command + F**. For a windowed launch from the command line, append `-- --windowed`.
+The packaged game starts in full screen. Press **F11** or **Alt + Enter** to switch modes. For a windowed launch from the command line, append `-- --windowed`.
 
 Open [Graphics](docs/media/graphics.png) on the start screen. **Balanced** limits the 3D render to about 2.3 million pixels while keeping text sharp. **Native** uses display resolution. **Performance** lowers 3D resolution, disables edge smoothing and starts with shadows, lens flares and cinematic focus off. Switch individual effects back on to compare.
 
@@ -393,7 +392,7 @@ The designer autosaves one working copy. A named save lives separately. TrackLab
 | `telemetry.sqlite3` | Local run history and practice evidence |
 | `runs/` · `tracklab.log` | Per-launch diagnostics and event log |
 
-On macOS, look in `~/Library/Application Support/Godot/app_userdata/Kf.TrackLab/`. On Windows, use `%APPDATA%\Godot\app_userdata\Kf.TrackLab\`.
+On Windows, use `%APPDATA%\Godot\app_userdata\Kf.TrackLab\`.
 
 Press **F8** to mark a moment. Open **F9 → Marks**, select the entry and choose **Preview report**. Read it before choosing **Copy report**. Or choose **Pin live log** in the [session log](docs/media/session-log.png) to watch new entries as you drive.
 
@@ -404,7 +403,7 @@ The latest 20 launch logs can use up to 4 MiB each. They include system details,
 ## Run from source
 
 <details>
-<summary><strong>macOS · Build and run on Apple Silicon or Intel</strong></summary>
+<summary><strong>macOS · Development builds only (macOS 14 or newer)</strong></summary>
 
 Install [Godot 4.8 .NET](https://godotengine.org/download/archive/4.8-stable/), the [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0) and Git with SHA-256 support. The [SDK configuration](global.json) requests 11.0.101 and allows later 11.0 feature bands. The first run needs NuGet access.
 

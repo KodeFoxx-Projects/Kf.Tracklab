@@ -30,7 +30,12 @@ const id=readFileSync(resolve(root,'project.godot'),'utf8').match(/^config\/buil
 // During development the README continues to point to the last published downloads.
 const downloadId=readFileSync(resolve(root,'Editor/BuildInfo.cs'),'utf8').includes('Development ') ? readme.match(/TrackLab-(\d+\.\d+-\d{8}\.\d{6})-Windows\.zip/)?.[1] : id;
 if (!downloadId) throw new Error('Missing published Windows build ID');
-for(const suffix of [downloadId+'-Windows.zip',downloadId+'-macOS.zip','Intro.mp4','Broadcast.mp4','Incident.mp4'])
+const releaseFiles=[downloadId+'-Windows.zip',downloadId+'-SHA256SUMS.txt','Intro.mp4','Broadcast.mp4','Incident.mp4'];
+if(downloadId.startsWith('0.3-')){
+    if(readme.includes('/releases/download/v0.3/TrackLab-'+downloadId+'-macOS.zip'))
+        throw new Error('0.3 ships on Windows only');
+} else releaseFiles.push(downloadId+'-macOS.zip');
+for(const suffix of releaseFiles)
     if(!readme.includes('/releases/download/v'+downloadId.split('-')[0]+'/TrackLab-'+suffix+')'))
         throw new Error('Missing or outdated README download '+suffix);
 for (const name of loops) if(!readme.includes('docs/media/'+name)) throw new Error('Missing README animation '+name);

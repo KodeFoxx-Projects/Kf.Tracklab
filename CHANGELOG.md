@@ -2,7 +2,9 @@
 
 ## TrackLab 0.3 · 17 December 2026
 
-Build `0.3-20261217.152018` · [Windows x64 and macOS](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.3)
+Build `0.3-20261217.152018` · [Windows x64](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.3)
+
+The 0.3 download is Windows-only. Mac distribution and further hardware checks are deferred to 0.4.
 
 - **Settings → Graphics → Drive** follows the AI car and shows live FPS. **Dry + rain** compares two 15-second chase runs with GPU time where available, frame pacing and slow-frame counts. The longer opening film cuts from circuit design to a wet GT clipping the kerb, then follows a Formula car sliding into the barriers. The new score follows the camera cuts.
 - **Settings → Mix desk** works with a controller. The garage has separate voice lists, three new liveries, an additional GT design called Comet and keyboard and gamepad controls for custom paint. Existing paint colours carry over.

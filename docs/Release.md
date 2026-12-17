@@ -9,6 +9,10 @@ Use one branch per release series, such as `release/0.1`. Build IDs use Brussels
 5. Export on macOS with `bash tools/export.sh`. Extract each versioned ZIP into an empty directory, launch on the corresponding platform and compare the build ID with the manifest. Record any missing platform coverage as an open issue.
 6. Review the staged files, excluding the SDK, local profiles, logs and export directory. Push the release branch and link checks to the relevant issues. For the initial 0.1 release, fast-forward `main` to the same tested commit and verify both branch heads. For later changes, open a pull request for review. Keep signed distribution and publication separate from branch review.
 
+## 0.3 publication
+
+Build 47 ships on Windows x64 only. Keep the two-platform verification bundle intact for QA. Publish only the verified Windows ZIP, its single line from the checksum file and the three game videos. The Windows ZIP was tested in [run 59](https://github.com/KodeFoxx-Projects/Kf.Tracklab/actions/runs/50077901840) and locally, including a live wet GT recovery. The release commit changes documentation and README validation only. Keep the Mac build and remaining checks for 0.4.
+
 ## 0.3 development references
 
 During 0.3, a successful push check fast-forwards the other branch between `main` and `release/0.3`. Release pushes also wait for packaged checks. The sync job never force-pushes, tags a version or publishes a release. If the branches diverge, reconcile both histories before retrying. Retire the 0.3 sync job in the next series. Never unlock a shipped branch to sync it with new development.
