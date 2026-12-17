@@ -1,4 +1,4 @@
-# Xbox controllers on Mac · TrackLab 0.3 preview
+# Xbox controllers on Mac · TrackLab 0.3
 
 You need the extracted **TrackLab.app** and a Bluetooth Xbox controller. The universal app includes the game engine and .NET runtime for Intel and Apple silicon. [Godot uses SDL 3 for controller input](https://docs.godotengine.org/en/stable/tutorials/inputs/controllers_gamepads_joysticks.html). You can play without installing a separate driver, SDL, Steam or development tools.
 
@@ -17,7 +17,7 @@ You need the extracted **TrackLab.app** and a Bluetooth Xbox controller. The uni
 - If buttons behave differently, check **System Settings → Game Controllers** on macOS Ventura or later for custom mappings. In TrackLab, try **Buttons → Test buttons** or **Reset buttons**. Use **Menu** for the game menu. macOS can reserve the Xbox logo button for system actions.
 - If steering drifts, choose **Steering → Measure drift** and review the suggestion. The [tuning guide](Controller-test.md) explains the live response graph. If you have two identical pads or change from Bluetooth to USB, use the device arrows to confirm the right one moves the meters.
 
-## Physical test for this preview
+## Physical controller test
 
 The automated checks simulate controller input. A real Mac and pad are still needed to verify Bluetooth discovery, trigger travel and reconnects. Try connecting before launch and again while playing. Disconnect during manual driving and check that the car pauses. Reconnect, release the controls, confirm the selected device, then resume explicitly. Relaunch and verify your saved settings.
 

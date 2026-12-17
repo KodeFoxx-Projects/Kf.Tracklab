@@ -24,7 +24,7 @@ for(const doc of ['README.md','CHANGELOG.md','docs/Release.md','logging.md']){
             throw new Error('Missing link in '+doc+' to '+target);
     }
 }
-const loops=['intro-rain','garage-03','teaching-03','tracklab','design','racing','incident','workshop','garage','tow','marshals','ghost'].map(x=>x+'.gif');
+const loops=['hero-03','intro-rain','garage-03','teaching-03','tracklab','design','racing','incident','workshop','garage','tow','marshals','ghost'].map(x=>x+'.gif');
 const readme=readFileSync(resolve(root,'README.md'),'utf8');
 const id=readFileSync(resolve(root,'project.godot'),'utf8').match(/^config\/build_id="([^"]+)"$/m)?.[1];
 // During development the README continues to point to the last published downloads.

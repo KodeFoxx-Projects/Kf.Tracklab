@@ -1,14 +1,14 @@
-# TrackLab 0.3
+[![TrackLab 0.3 - a Formula car on the grid, a GT clipping the apex at Spa, a wet flyby and a chase up the hill](docs/media/hero-03.gif)](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.3/TrackLab-Intro.mp4)
 
-**Build a circuit. Take the wheel for one corner. Watch the AI try your line.**
-
-At Zolder, you think the AI brakes early for the chicane. You can see a way through. Take over before the braking board, get back on the power and hand control back on the straight. Even if you lose the lap at the next bend, that one good corner can still teach the AI.
-
-![Formula cars approach and pass the camera in rain](docs/media/intro-rain.gif)
-
-**Windows x64 and macOS** · Offline single-player · Eight editable circuits · Nine vehicles · Xbox-compatible controllers
+# TrackLab 0.3 · Can you teach the AI a faster line?
 
 **[Download for Windows x64](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.3/TrackLab-0.3-20261217.150206-Windows.zip)　·　[Download for macOS](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.3/TrackLab-0.3-20261217.150206-macOS.zip)**
+
+Build a circuit, send the AI out for a lap and take the wheel the moment you see a better line. Brake later into the chicane. Get back on the power sooner. Hand the car back and watch the AI try your exit.
+
+**One clean corner is enough.** Even if you lose the lap at the next bend, you can still teach the AI something. Follow your orange line and its cyan one to see who carries more speed onto the straight.
+
+Offline single-player · Eight editable circuits · Nine vehicles · Xbox controller support
 
 [Install](#first-drive) · [Controls](#controls) · [Watch the opening film](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.3/TrackLab-Intro.mp4) · [Release notes](CHANGELOG.md) · [Build from source](#run-from-source)
 
@@ -31,13 +31,13 @@ The AI can test an exit in a private simulation. **Line learned** means the AI c
 
 **Pause** for a side-by-side comparison of your lap, sectors and telemetry with the AI. Open **Run history → You vs AI** to review a saved session. A † marks a clean standalone sector and an asterisk marks an unofficial time. [How to teach an unconventional exit, try a V-line and read the engineer's feedback](docs/Corner-learning.md).
 
-1. Pick **Circuit Zolder → Formula → Push**. Leave **Run history → Recording** on. Let the AI finish a timed lap for an immediate comparison, or take over early to save a corner for later.
+1. Pick **Circuit Zolder → Formula → Push lap**. Leave **Run history → Recording** on. Let the AI finish a timed lap for an immediate comparison, or take over early to save a corner for later.
 2. Take over **before braking** with **View** or **Tab**. Use the left stick, **RT** for throttle and **LT** for brake. The engineer can still coach you. Driver replies stop as soon as you take control.
 3. Watch the ring on the map and fill the **Show your line** bar through the exit. **Line learned** shows how much you gained. Hand back with **View** or **Tab** and look for **AI trying your line** on its next attack. A track-limits mistake breaks the current sample. Earlier lessons survive and you can demonstrate another clean corner once the caution clears. Handing back inside the corner cancels that sample. A mixed lap is marked **Assisted**.
 4. To demonstrate a full lap, take control before the start line and keep it through the next crossing. A clean lap beating the AI can earn credit for linked corners where your better exit carried more speed into the next turn. Only full manual laps can set a manual best or ghost.
 5. In **Run history**, read **Engineer notes** for the turn, gain and decision. The AI blends your line and speed into its next attack and reverts after two comparable slower or failed attempts. For a repeatable approach, select a rounded bend in Design and choose **Practise**. Run the reference, then press **Tab** to drive the attempt.
 
-**Saved a corner before the AI set a time?** Start another **Push** or **Qualifying** session with the same circuit geometry, car class, water level and tyre compound. While you prepare, the game can run a private AI lap to check those corners. A candidate needs a quicker split and a competitive exit. The AI then tries your line and keeps it only if both that section and its clean lap improve. Simulated comparisons stay off the leaderboard.
+**Saved a corner before the AI set a time?** Start another **Push lap** or **Qualifying** session with the same circuit geometry, car class, water level and tyre compound. While you prepare, the game can run a private AI lap to check those corners. A candidate needs a quicker split and a competitive exit. The AI then tries your line and keeps it only if both that section and its clean lap improve. Simulated comparisons stay off the leaderboard.
 
 Demonstrations stay local. Turning recording off skips both saving and recalling demonstrations. The dry line planner can still test alternative entries and apexes in the background. Brushing the pit entry can cost the current lap. If you stay on the racing line without requesting a stop, you can continue teaching after the caution clears.
 
@@ -128,6 +128,8 @@ Each class has three models with the same handling. Pick one of nine livery patt
 [See all nine vehicles](docs/media/lineup.png) · [Open the garage view](docs/media/garage.png) · [Meet the driver](docs/media/driver.png) · [Inspect a GT livery](docs/media/livery.png)
 
 ### Drive through a shower
+
+![Formula cars approach and pass the camera in rain](docs/media/intro-rain.gif)
 
 ![Formula car on a wet Zolder start straight in heavy rain](docs/media/wet-zolder.png)
 
@@ -358,7 +360,7 @@ Use **Buttons → Test buttons** to check a mapping safely. Press **B** to stop 
 
 Let the controls settle at neutral before steering or squeezing a trigger to take over. A deliberate input returns the game to 1×. **Tab** hands control back to the AI. Disconnecting the selected pad pauses manual driving.
 
-See the [tuning guide and physical test sheet](docs/Controller-test.md) and [issue #66](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/66). Automated tests simulate the pad. Physical verification is still open.
+See the [controller tuning guide](docs/Controller-test.md) and [Windows Xbox playtest at Zolder](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/116#issuecomment-7807525325). [Physical testing over Bluetooth on Mac](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/135) is still open.
 
 </details>
 
