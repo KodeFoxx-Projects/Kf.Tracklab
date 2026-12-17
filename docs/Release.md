@@ -13,9 +13,9 @@ Use one branch per release series, such as `release/0.1`. Build IDs use Brussels
 
 Build 47 ships on Windows x64 only. Keep the two-platform verification bundle intact for QA. Publish only the verified Windows ZIP, its single line from the checksum file and the three game videos. The Windows ZIP was tested in [run 59](https://github.com/KodeFoxx-Projects/Kf.Tracklab/actions/runs/50077901840) and locally, including a live wet GT recovery. The release commit changes documentation and README validation only. Keep the Mac build and remaining checks for 0.4.
 
-## 0.3 development references
+## 0.4 development
 
-During 0.3, a successful push check fast-forwards the other branch between `main` and `release/0.3`. Release pushes also wait for packaged checks. The sync job never force-pushes, tags a version or publishes a release. If the branches diverge, reconcile both histories before retrying. Retire the 0.3 sync job in the next series. Never unlock a shipped branch to sync it with new development.
+Start from the published [0.3 release](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.3). The 0.3 branch is locked at the tag. Work on `release/0.4` and keep the README downloads on 0.3 until the next publication. The 0.4 workflow checks the game and packages without moving `main`.
 
 Use the [CircuitDesigner lessons](CircuitDesigner.md) when changing racing lines, simulation timing or circuit geometry. The [spellbook notes](Spellbook.md) suggest ways to test an idea or turn playtest feedback into a reproducible case. The [Windows controller test](Controller-test.md) covers physical input.
 
@@ -102,6 +102,6 @@ Retain the licences and build manifests inside the archives. Do not describe the
 
 The **C# checks** workflow runs on a release branch push or manual dispatch. The staging job exports both platforms once on a Mac. Three clean runners receive the same artifact by ID. They check both manifests, checksums, packs and runtimes before launching the native build from a new path containing spaces and an accented character. The isolated test saves and reopens a circuit, checks the packaged radio voices, reads back SQLite telemetry samples and checks for a clean shutdown. Separate jobs return an exported Mac circuit through a Windows import and re-export to another Mac.
 
-Only promote the two versioned ZIPs and checksum file from that successful workflow run. The review artifact expires after 14 days. A failed check blocks promotion. Test and packaging jobs have read-only repository access. Only the branch sync job can write. The workflow does not publish releases.
+Only promote the two versioned ZIPs and checksum file from that successful workflow run. The review artifact expires after 14 days. A failed check blocks promotion. Test and packaging jobs have read-only repository access. The workflow does not publish releases or update branches.
 
 To test a local pair, generate the checksum file above. Run `python3 tools/check_archives.py Builds` on macOS and `python tools/check_archives.py Builds` on Windows. The source checkout must match the candidate stamp. Append `--inspect-only` for structural checks without launching. Run `python3 -B tools/check_archives_test.py` to exercise bad manifests, altered bytes, missing packs and incomplete runtimes with small fixtures.

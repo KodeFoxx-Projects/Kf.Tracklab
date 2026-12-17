@@ -1,5 +1,9 @@
 # TrackLab release notes
 
+## TrackLab 0.4 · In development
+
+Development build `0.4-20261217.160802` starts from 0.3. [Optional hardware testing and feedback](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/135) continue here.
+
 ## TrackLab 0.3 · 17 December 2026
 
 Build `0.3-20261217.152018` · [Windows x64](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.3)
