@@ -1,7 +1,8 @@
 TrackLab team radio
 
 The Engineer, EngineerF, EngineerB and EngineerK recordings, including each
-voice's Extra, Pit, Coach, Impact, Flags, Technique, Weather and Forecast banks, contain speech rendered locally for
+voice's Extra, Pit, Coach, Impact, Flags, Technique, Weather, Forecast
+and Lessons banks, contain speech rendered locally for
 TrackLab from original dialogue, number words and timing cues. Their matching
 JSON files give the start and length of each clip in mono samples at 16 kHz.
 Dialogue.json lists the alternate readings and captions for each cue.
@@ -28,7 +29,7 @@ fine-tuned from Bryce Beattie's public domain Kristin model. For the Bryce
 model, Beattie recorded his own voice.
 https://librivox.org/
 
-EngineerGP and EngineerGPF, including their More and other matching banks,
+EngineerGP and EngineerGPF, including their More, Lessons and other matching banks,
 use the stock VCTK speakers p226 and p225 from en_GB-vctk-medium. These
 are fictional radio roles. All dialogue was written for TrackLab, then
 synthesised, resampled, trimmed, levelled and split into indexed clips.

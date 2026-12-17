@@ -1,7 +1,7 @@
 TrackLab opening score • Acceleration in F-sharp minor
 
 The arrangement, electronic instruments and race effects were made for
-TrackLab. The acoustic parts use 55 recordings from Versilian Studios
+TrackLab. The score renderer draws on 60 recordings from Versilian Studios
 Chamber Orchestra 2, Community Edition. Sam Gossner and Simon Dalzell
 recorded the instruments. Elan Hickler of Soundemote cut the samples.
 
@@ -10,7 +10,7 @@ https://creativecommons.org/publicdomain/zero/1.0/
 https://versilian-studios.com/vsco-community/
 https://github.com/sgossner/VSCO-2-CE/tree/440300901dfe9275fd84e0b7763af1f8443ae62e
 
-The opening uses bowed, tremolo and spiccato strings, double bass,
+The opening uses solo violin, bowed, tremolo and spiccato strings, double bass,
 timpani, bass drum, snare and cymbals. The renderer pitches, sequences
 and mixes the recordings with stereo hall reflections. Only the finished
 23.1-second stereo mix is needed at runtime.
