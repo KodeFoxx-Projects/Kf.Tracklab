@@ -16,7 +16,7 @@ public partial class Studio
         ["GT coupé", "Widebody fastback", "Endurance prototype"],
         ["Cab-over", "Long-nose tractor", "High-roof cab"]
     };
-    static readonly string[] Patterns = ["Twin stripe","Chevron","Diagonal","Apex fade","Checker","Lightning"];
+    static readonly string[] Patterns = ["Twin stripe","Chevron","Diagonal","Apex fade","Checker","Lightning","Offset","Sweep","Pulse"];
     static readonly string[] Channels = ["Primary","Secondary","Detail"];
     static readonly string[] Swatches = ["131627","f6f7fb","c0c6d6","ff302e","ff8714","ffdc13","adff31","00a876","03e3ec","187bff","3c35b9","9751ff","ff61ae"];
     int ClassId=>(int)carClass;
@@ -27,7 +27,9 @@ public partial class Studio
     int channel;
     float showroomYaw, showroomPitch, hue, saturation, brightness;
     bool mixing;
-    Rect2 hueRail, toneArea;
+    Rect2 hueRail, toneArea, paintButton;
+    bool EditingPaint=>mixing && dialog==Dialog.Setup && voiceList==VoiceList.Closed &&
+        !confirmExit && !mixOpen && !deskOpen;
     void SaveGarage()
     {
         if(!garage.Save()) Notify("Could not save your garage");
@@ -36,7 +38,8 @@ public partial class Studio
     bool alternateDriverVoice, alternateEngineerVoice;
     static readonly string[] RadioNames=["John","Bryce","Cori","Kristin","GP Lambiasa","GP Lambiasa F"];
     static readonly string[] SharedVoices=RadioNames[..TrackAudio.GpSpeaker];
-    static readonly string[] EngineerOnly=["GP","GP F"];
+    enum VoiceList { Closed, Driver, Engineer }
+    VoiceList voiceList;
     int DriverSpeaker=>TrackAudio.VoiceIndex(femaleDriver,alternateDriverVoice);
     int EngineerSpeaker=>gpEngineer ? (femaleEngineer?TrackAudio.GpFemaleSpeaker:TrackAudio.GpSpeaker)
         : TrackAudio.VoiceIndex(femaleEngineer,alternateEngineerVoice);
@@ -79,19 +82,63 @@ public partial class Studio
         sound.Transmit(take.Key,driver?DriverSpeaker:EngineerSpeaker,driver);
     }
 
-    void VoiceSelector(float x,float y,bool driver)
+    Rect2 GaragePanel => new((Size-new Vector2(1030,690))/2,new(1030,690));
+
+    Rect2 VoiceField(VoiceList list)
     {
+        bool driver=list==VoiceList.Driver;
+        return new(GaragePanel.Position+new Vector2(30+(driver?322:580),34),new(driver?242:346,36));
+    }
+
+    void SetVoiceList(VoiceList list)
+    {
+        voiceList=list;
+        targets.Clear();
+        QueueRedraw();
+    }
+
+    void VoiceSelector(VoiceList list)
+    {
+        bool driver=list==VoiceList.Driver;
         int index=driver?DriverSpeaker:EngineerSpeaker;
         string role=driver?"AI driver":"Engineer";
         string name=RadioNames[index];
-        float width=driver?242:346;
-        Label(role+"  /  "+name,x+2,y+20,14,Text,bold);
-        Choice(new(x,y+34,242,36),SharedVoices,index,i=>PickSpeaker(i,driver));
-        if(!driver)
-            Choice(new(x+245,y+34,101,36),EngineerOnly,index-TrackAudio.GpSpeaker,
-                i=>PickSpeaker(TrackAudio.GpSpeaker+i,false));
-        Button(new(x+width-78,y+7,78,24),"Listen",()=>PreviewSpeaker(driver,true),"sound",
+        var field=VoiceField(list);
+        float x=field.Position.X,y=field.Position.Y-34,width=field.Size.X;
+        Label(role,x+2,y+18,14,Dim,bold);
+        Box(field,voiceList==list?Active:Hot(field)?Divider:Hover,7);
+        Label(name,x+14,y+52,15,Text,bold);
+        float end=field.End.X-18;
+        Line(end-5,y+50,end,y+55,Text,2);
+        Line(end,y+55,end+5,y+50,Text,2);
+        Register(field,()=>SetVoiceList(list),"Choose "+role+" voice",PadFocus.Item);
+        Button(new(x+width-78,y+5,78,25),"Listen",()=>PreviewSpeaker(driver,true),"sound",
             hint:"Play a sample from "+name);
+    }
+
+    void VoiceChoices()
+    {
+        bool driver=voiceList==VoiceList.Driver;
+        int selected=driver?DriverSpeaker:EngineerSpeaker;
+        string[] names=driver?SharedVoices:RadioNames;
+        var field=VoiceField(voiceList);
+        float width=field.Size.X,x=field.Position.X,y=field.End.Y+6;
+        // A click outside dismisses the list without activating the garage behind it.
+        targets.Clear();
+        Register(new Rect2(Vector2.Zero,Size),()=>SetVoiceList(VoiceList.Closed));
+        Rect2 menu=new(x,y,width,12+names.Length*42);
+        FloatBox(menu,10);
+        Box(menu,Ink,10);
+        for(int i=0;i<names.Length;i++)
+        {
+            int n=i;
+            var row=new Rect2(x+6,y+6+i*42,width-12,40);
+            if(i==selected || Hot(row)) Box(row,Hot(row)?Divider:Active,6);
+            Label(names[i],x+18,row.GetCenter().Y,15,Text,bold);
+            if(i==selected) Label("Selected",row.End.X-12,row.GetCenter().Y,12,High,bold,1);
+            Register(row,()=>{SetVoiceList(VoiceList.Closed); PickSpeaker(n,driver);},
+                "Choose "+names[i],i==selected?PadFocus.Initial:PadFocus.Item);
+        }
     }
 
     void ApplyPaint(RaceCar car)
@@ -137,16 +184,59 @@ public partial class Studio
             saturation=Math.Clamp((pointer.X-toneArea.Position.X)/toneArea.Size.X,0,1);
             brightness=1-Math.Clamp((pointer.Y-toneArea.Position.Y)/toneArea.Size.Y,0,1);
         }
+        ApplyCustomPaint(false);
+    }
+
+    void ApplyCustomPaint(bool save)
+    {
         garage.Paint(ClassId,channel,Color.FromHsv(hue,saturation,brightness).ToHtml(false));
+        // Keep the chosen hue through grey/black and avoid rounding each step to RGB.
         Repaint(false);
+        if(save) SaveGarage();
+    }
+
+    void TogglePaintMixer()
+    {
+        mixing=!mixing;
+        if(mixing) SyncPaint();
+        padArea=paintButton;
+        targets.Clear();
+        QueueRedraw();
+    }
+
+    bool PaintKey(Key code,bool fine)
+    {
+        if(targets.Count==0 || drawnPage!=CurrentPage) return true;
+        float step=fine?.01f:.05f;
+        switch(code)
+        {
+            case Key.Left: saturation=Math.Max(0,saturation-step); break;
+            case Key.Right: saturation=Math.Min(1,saturation+step); break;
+            case Key.Up: brightness=Math.Min(1,brightness+step); break;
+            case Key.Down: brightness=Math.Max(0,brightness-step); break;
+            case Key.Q: case Key.E:
+                hue=Mathf.PosMod(hue+(code==Key.Q?-1:1)*(fine?1:10)/360f,1);
+                break;
+            case Key.Enter: case Key.KpEnter: case Key.Escape:
+                keyboardFocus=!usingPad;
+                TogglePaintMixer();
+                return true;
+            case Key.Tab: return true;
+            default: return false;
+        }
+        keyboardFocus=!usingPad;
+        ApplyCustomPaint(true);
+        return true;
     }
     void PaintMixer(float x,float y,float width)
     {
         Label(Channels[channel]+" colour",x,y+17,18,Text,bold);
         Label("#"+garage.Colour(ClassId,channel).ToUpperInvariant(),x+width-103,y+17,13,Dim,bold,1);
-        Button(new(x+width-82,y,82,35),"Done",()=>mixing=false,primary:true);
-        toneArea=new(x,y+51,width,125);
-        hueRail=new(x,y+191,width,21);
+        Button(new(x+width-82,y,82,35),"Done",TogglePaintMixer,primary:true);
+        toneArea=new(x,y+51,width,116);
+        hueRail=new(x,y+182,width,21);
+        Label($"Hue {hue*360:0}°      Saturation {saturation*100:0}%      Brightness {brightness*100:0}%",
+            x+width/2,y+224,13,Text,medium,.5f);
         void Ramp(Rect2 rect,Color a,Color b,bool vertical=false)
         {
             var tl=rect.Position; var br=rect.End;
@@ -168,13 +258,13 @@ public partial class Studio
     {
         Label("Livery",x,y+17,17,Text,bold);
         Button(new(x+w-111,y,117,34),"Reset colours",()=>{garage.Reset(ClassId);Repaint();},bare:true);
-        for(int i=0;i<6;i++)
+        for(int i=0;i<Patterns.Length;i++)
         {
             int n=i;
-            var tab=new Rect2(x+(i%3)*(w+7)/3,y+44+(i/3)*44,(w-14)/3,37);
+            var tab=new Rect2(x+(i%3)*(w+7)/3,y+37+(i/3)*36,(w-14)/3,30);
             if(i==Pattern) Box(tab.Grow(1.7f),High,8);
             Box(tab,Hot(tab)?Hover:Ink,7);
-            float sx=tab.Position.X+13, sy=tab.Position.Y+10;
+            float sx=tab.Position.X+13, sy=tab.GetCenter().Y-8.5f;
             for(int j=0;j<3;j++)
             {
                 Color colour=new(garage.Colour(ClassId,Variant,i,j));
@@ -187,7 +277,7 @@ public partial class Studio
         for(int i=0;i<3;i++)
         {
             int n=i;
-            var area=new Rect2(x+(i%3)*(w+7)/3,y+139,(w-14)/3,38);
+            var area=new Rect2(x+(i%3)*(w+7)/3,y+144,(w-14)/3,38);
             if(channel==i || Hot(area)) Box(area,channel==i?Active:Hover,6);
             Dot(area.Position+new Vector2(18,19),11,Divider);
             Dot(area.Position+new Vector2(18,19),9,PaintAt(i));
@@ -205,20 +295,20 @@ public partial class Studio
             Dot(p,9,new Color(code));
             Register(swatch,()=>{garage.Paint(ClassId,channel,code); Repaint();},"#"+code.ToUpperInvariant(),PadFocus.Item);
         }
-        Button(new(x+w-67,y+190,67,34),"Mix",()=>{mixing=!mixing;SyncPaint();},"palette",mixing,"Mix a custom colour");
+        paintButton=new(x+w-67,y+190,67,34);
+        Button(paintButton,"Mix",TogglePaintMixer,"palette",mixing,"Mix a custom colour");
     }
     void SessionSetup()
     {
-        var size=new Vector2(1030,690);
-        Rect2 body=new((Size-size)/2,size);
+        var body=GaragePanel;
         Register(body);
         FloatBox(body,14); Box(body,Panel,14);
         float x=body.Position.X+30,y=body.Position.Y,r=body.End.X-30;
         Label("Hotlap",x,y+42,27,Text,bold);
         Label(track.Name,x+122,y+31,16,Text,medium,0,188);
         Label(Number(layout.Length/1000,"0.000")+" km",x+122,y+54,14,Dim,medium);
-        VoiceSelector(x+322,y,true);
-        VoiceSelector(x+580,y,false);
+        VoiceSelector(VoiceList.Driver);
+        VoiceSelector(VoiceList.Engineer);
         IconButton(new(r-28,y+23,36,36),"close",()=>Open(Dialog.None),"Close  ·  Esc");
         Line(x,y+78,r,y+78,Divider);
         const float left=548;
@@ -277,10 +367,15 @@ public partial class Studio
             Label($"Reduced grip   /   Consider {SuggestedCompound} tyres for {Conditions[conditions].ToLowerInvariant()}.",x,y+619,15,Warning,bold);
         else if(canLaunch) Label($"{fuel*100:F0}% fuel   /   Out lap + warm-up   /   Timed lap next   ·   E for pit wall",x,y+619,15,Text,bold);
         else Label("Pit too steep. Flatten the straight or choose another vehicle.",x,y+619,15,Warning,bold);
-        Label(usingPad?"LB / RB   Class    ·    Y   AI driver    ·    A   Select    ·    B   Back":
-            "Tab   Voices & setup    ·    Arrows   Move    ·    Enter   Select    ·    Esc   Back",x,y+652,14,Dim);
+        string controls=voiceList!=VoiceList.Closed
+            ? "← →   Role    ·    ↑ ↓   Voice    ·    "+(usingPad?"A   Select    ·    B   Back":"Enter   Select    ·    Esc   Back")
+            : mixing ? "← → Saturation    ↑ ↓ Brightness    "+(usingPad?"LB/RB Hue    Hold X Fine    A Done":"Q/E Hue    Shift Fine    Enter Done")
+            : usingPad?"LB / RB   Class    ·    X   Voices    ·    Y   AI driver    ·    A   Select    ·    B   Back":
+            "Tab   Voices & setup    ·    Arrows   Move    ·    Enter   Select    ·    Esc   Back";
+        Label(controls,x,y+652,14,Dim,medium,0,532);
         Button(new(r-430,y+614,107,44),"Start screen",GoHome);
         Button(new(r-316,y+614,96,44),"Exit game",RequestExit);
         Button(new Rect2(r-211,y+610,211,52),"Start hotlap",canLaunch?StartSession:null,"play",canLaunch,padDefault:true);
+        if(voiceList!=VoiceList.Closed) VoiceChoices();
     }
 }

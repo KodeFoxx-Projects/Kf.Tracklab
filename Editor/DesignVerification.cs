@@ -200,10 +200,16 @@ public partial class Studio
         await frame();
         Click(corner+new Vector2(430,550));
         for(int i=0;i<25;i++) SampleDrift(i==3?.052f:.01f,.1f);
-        Check(driftElapsed==2 && TuneValue(1,0)==.04f,"measure drift requires confirmation");
+        Check(driftElapsed==2 && TuneValue(1,0)==.04f && SuggestedDeadZone==7 &&
+            DriftHelp.Contains("7%"),"drift suggestion explains the margin before confirmation");
         await frame();
         Click(corner+new Vector2(430,550));
         Check(Math.Abs(TuneValue(1,0)-.07f)<.001f,"brake drift rounds up with margin");
+        CheckDrift();
+        for(int i=0;i<25;i++) SampleDrift(.0002f,.1f);
+        Check(SuggestedDeadZone==2 && DriftHelp.Contains("2%"),"explain a tiny resting input");
+        Check(PadMenuButton(JoyButton.B) && controllerOpen && driftAxis<0 &&
+            Math.Abs(TuneValue(1,0)-.07f)<.001f,"B dismisses drift suggestion without changing settings");
         CheckDrift();
         SampleDrift(.21f,.1f);
         Check(driftAxis==-1 && Math.Abs(TuneValue(1,0)-.07f)<.001f,"reject held pedal");
@@ -274,6 +280,22 @@ public partial class Studio
         Check(padArea==hotlap,"D-pad return to Hotlap");
         Send(JoyButton.Start); await frame();
         Check(dialog==Dialog.Graphics,"open settings");
+        Send(JoyButton.DpadRight); Send(JoyButton.DpadRight); Send(JoyButton.A); await frame();
+        Check(mixOpen && dialog==Dialog.Graphics,"reach Mix desk from Settings");
+        float volume=levels[1];
+        Stick(.8f); Stick(0);
+        Send(JoyButton.DpadLeft);
+        Check(mixRow==1 && Math.Abs(levels[1]-(volume-.05f))<.001f,"left stick selects channel and D-pad adjusts");
+        Send(JoyButton.DpadRight);
+        Send(JoyButton.RightShoulder); Send(JoyButton.DpadRight); Send(JoyButton.A); await frame();
+        Check(mixOpen && song==1 && mixDrag<0,"switch soundtrack from pad");
+        Send(JoyButton.DpadDown); Send(JoyButton.A); await frame();
+        Check(mixOpen && song==0,"select a live layer");
+        Send(JoyButton.LeftShoulder); Send(JoyButton.DpadUp);
+        Check(mixRow==0 && Math.Abs(levels[1]-volume)<.001f,"return to channels");
+        await capture("Pad-Mix");
+        Send(JoyButton.B); await frame();
+        Check(!mixOpen && dialog==Dialog.Graphics,"B returns to settings");
         Send(JoyButton.B); await frame();
         Check(dialog==Dialog.None && padArea==hotlap,"back from settings");
         await capture("Pad-Home");
@@ -285,7 +307,39 @@ public partial class Studio
         Send(JoyButton.LeftShoulder); Send(JoyButton.Y);
         Check(carClass==initial && !autopilot,"previous class and manual choice");
         Send(JoyButton.Y);
+        var launch=padArea;
+        int previousEngineer=EngineerSpeaker;
+        Send(JoyButton.X); Send(JoyButton.A); await frame();
+        Check(voiceList==VoiceList.Driver && dialog==Dialog.Setup,"voice shortcut ignores stale launch");
+        Send(JoyButton.DpadRight); await frame();
+        Send(JoyButton.DpadDown); Send(JoyButton.Y); Send(JoyButton.LeftShoulder);
+        Send(JoyButton.B); Send(JoyButton.A); await frame();
+        Check(voiceList==VoiceList.Closed && padArea==VoiceField(VoiceList.Engineer) &&
+            EngineerSpeaker==previousEngineer && carClass==initial && autopilot,"cancel returns to engineer without changing setup");
+        Send(JoyButton.A); await frame();
+        Check(voiceList==VoiceList.Engineer,"reopen focused engineer");
+        Send(JoyButton.DpadLeft); await frame();
+        Send(JoyButton.A); Send(JoyButton.A); await frame();
+        Check(voiceList==VoiceList.Closed && padArea==VoiceField(VoiceList.Driver) &&
+            dialog==Dialog.Setup,"select returns to driver and ignores stale activation");
+        padArea=launch;
         await capture("Pad-Garage");
+        Send(JoyButton.DpadUp);
+        for(int i=0;i<5 && padArea!=paintButton;i++) Send(JoyButton.DpadRight);
+        Check(padArea==paintButton,"reach custom paint from launch");
+        Send(JoyButton.A); Send(JoyButton.A); await frame();
+        Check(EditingPaint,"open custom paint once");
+        var oldPaint=(hue,saturation,brightness);
+        Send(JoyButton.RightShoulder); Send(JoyButton.DpadLeft); Stick(.8f); Stick(0);
+        Check(carClass==initial && hue!=oldPaint.hue && saturation<oldPaint.saturation &&
+            brightness<oldPaint.brightness,"adjust paint without changing class");
+        Check(garage.Colour(ClassId,channel)==new Garage(System.IO.Path.GetDirectoryName(configPath)!).Colour(ClassId,channel),
+            "persist pad paint");
+        await capture("Pad-Paint");
+        Send(JoyButton.B); await frame();
+        Check(!mixing && padArea==paintButton,"return to custom paint button");
+        Send(JoyButton.DpadDown);
+        Check(padArea==launch,"return to launch after painting");
         Send(JoyButton.A); await frame();
         Check(view==View.Race && race.AutoDrive && !racePaused,"start AI hotlap");
         Send(JoyButton.Start); await frame();

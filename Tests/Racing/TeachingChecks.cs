@@ -21,14 +21,30 @@ static class TeachingChecks
             {
                 var test=LineTrials.Evaluate(track,layout,line,car);
                 foreach(var (knot,choice) in test.Choices)
+                {
                     Check(choice!=LineChoice.VLine || CornerPractice.VLineCandidate(layout,knot),"V-line on a short exit");
+                    if(choice!=LineChoice.Kerb) continue;
+                    var drill=new CornerPractice(track,layout,line,car,knot);
+                    Check(drill.HasInsideKerb,"kerb clip without inside paint");
+                    void RunDrill(LineChoice option)
+                    {
+                        drill.Retry(option,false);
+                        while(!drill.Finished) drill.Step(Dt,0,0,0);
+                        Check(drill.Valid && drill.Race.ImpactCount==0,"unclean kerb comparison");
+                    }
+                    RunDrill(LineChoice.Reference);
+                    float exit=drill.ExitSpeed;
+                    RunDrill(choice);
+                    Check(drill.ClippedKerb && drill.Delta<-.02f && drill.ExitSpeed>=exit,
+                        "kerb clip lost time or slowed the exit");
+                }
                 if(track.Name=="Circuit Zolder" && car==CarClass.GT)
                     Check(test.Choices.GetValueOrDefault(0)==LineChoice.VLine,"V-line verified in a complete GT lap");
                 if(track.Name=="Circuit Zolder" && car==CarClass.Formula)
                     Check(test.Choices.GetValueOrDefault(11)==LineChoice.LateApex &&
-                        test.Choices.GetValueOrDefault(6)==LineChoice.LateApex &&
-                        !test.Choices.ContainsKey(10) && test.Baseline-test.Trial>.23f,
-                        "T12 improves the Zolder plan without stacking T11 or displacing T7");
+                        test.Choices.GetValueOrDefault(6)==LineChoice.Kerb &&
+                        !test.Choices.ContainsKey(10) && test.Baseline-test.Trial>.5f,
+                        "T7 kerb and T12 late apex improve Zolder without stacking T11");
                 if(track.Name=="Ardenne Park" && car==CarClass.GT)
                     Check(test.Choices.GetValueOrDefault(7)==LineChoice.LateApex &&
                         !test.Choices.ContainsKey(9) && test.Baseline-test.Trial>.025f,
@@ -93,7 +109,7 @@ static class TeachingChecks
         {
             float reach=LineCoach.Reach(layout,knot);
             float apex=Array.Find(layout.Road,s=>s.Segment==knot).Distance;
-            for(float d=-reach-1;d<reach+1;)
+            for(float d=-reach-1;d<reach+81;)
             {
                 float bend=Math.Max(0,1-d*d/(reach*reach));
                 float speed=ai?40:40+4*bend;
@@ -120,6 +136,56 @@ static class TeachingChecks
         Check(car.DemonstrationCount==1 && !baseline.Line.SequenceEqual(car.DrivingLine),
             "AI uses the one complete human demonstration after handback");
         Check(lessons[winner].Regressions==0,"handoff was not a failed AI attempt");
+    }
+
+    // At Zolder the T11 gate ends shortly before a fast entry can run wide
+    // into T12. Even a recorded AI reference must wait for the exit.
+    static void ChicaneExit(Circuit track,Layout layout,RaceLine line)
+    {
+        const int knot=10;
+        var car=new HotLap(track,layout,line,CarClass.Formula,RunPlan.Push);
+        var coach=new LineCoach(layout,track.Width,car:CarClass.Formula);
+        float reach=LineCoach.Reach(layout,knot);
+        float apex=Array.Find(layout.Road,s=>s.Segment==knot).Distance;
+        int writes=0;
+        coach.Changed+=(k,lesson,_)=>{ if(k==knot && lesson.Human!=null) writes++; };
+        void Cross(float pace,bool handBack=false,float offAt=0)
+        {
+            coach.Break();
+            bool ai=pace==0;
+            int before=writes;
+            for(float d=-reach-1;d<reach+82;)
+            {
+                if(handBack && !ai && d>reach+2) { coach.SwitchDriver(); ai=true; }
+                float speed=40+pace*Math.Max(0,1-d*d/(reach*reach));
+                bool off=offAt>0 && Math.Abs(d-reach-offAt)<1;
+                car.ReplayTeachingSample(apex+d,0,speed,ai,off);
+                car.RecordLine(coach,Dt);
+                if(d<reach+79) Check(writes==before,"T11 persisted before clearing T12");
+                d+=speed*Dt;
+            }
+        }
+        Cross(0);
+        Check(coach.Lesson(knot)?.Reference!=null,"T11 AI reference");
+        Cross(6,offAt:24);
+        Check(!car.LapValid && writes==0 && !coach.TrialRequested,"T11 cut queued a lesson");
+        Cross(6,handBack:true,offAt:46);
+        Check(writes==0,"handoff bypassed T11 exit check");
+        Cross(4,handBack:true);
+        var clean=coach.Lesson(knot);
+        Check(clean is {Active:true,Human.Seconds:<2.75f} && writes==1,
+            "clean handoff on an invalid lap preserved the original T11 split");
+        Cross(8,offAt:24);
+        Check(writes==1 && coach.Lesson(knot)==clean,"faster unsafe split replaced good evidence");
+        for(int i=1;i<=2;i++)
+        {
+            coach.Break();
+            for(float d=-reach-1;d<reach+24;d+=40*Dt) coach.Sample(apex+d,0,40,true,Dt);
+            coach.Break(failedLine:true);
+            Check(coach.Lesson(knot)?.Regressions==i && coach.Learned(knot)==(i==1),
+                "AI excursion after T11 did not count toward rollback");
+        }
+        Console.WriteLine("Zolder T11 exit, off-track rejection and clean handoff passed.");
     }
 
     static void ExitReview(Circuit track,Layout layout)
@@ -203,6 +269,19 @@ static class TeachingChecks
             "slower split, faster through the exit and over a full clean lap");
         var recalled=JsonSerializer.Deserialize<CornerLesson>(JsonSerializer.Serialize(coach.Lesson(5)))!;
         Check(coach.Restore(5,recalled) && coach.Learned(5) && coach.PendingCount==0,"verified exit persisted");
+        var legacy=new CornerLesson(b,human with {Seconds=b.Seconds-.04f},Active:true);
+        Check(coach.RestoreSaved(5,legacy) && !coach.Learned(5) && coach.PendingCount==1,
+            "legacy split activated before downstream check");
+        var recheck=LineTrials.VerifyPending(track,layout,line,snapshot,coach.TakePending()).Single();
+        coach.ApplyTrial(recheck with {ExitBaseline=0});
+        Check(coach.Lesson(5) is {Active:false,ExitChecked:false} rejected &&
+            rejected.RecordedAI==b && rejected.Human==legacy.Human,"unsafe legacy split or missing recorded evidence");
+        coach.RestoreSaved(5,legacy);
+        var retry=LineTrials.VerifyPending(track,layout,line,snapshot,coach.TakePending()).Single();
+        coach.ApplyTrial(retry);
+        Check(coach.Lesson(5) is {Active:true,ExitChecked:true} verified && verified.RecordedAI==b &&
+            coach.RestoreSaved(5,verified) && coach.Learned(5) && coach.PendingCount==0,
+            "verified legacy split should be reused without repeating the trial");
         FreshDemonstration(track,layout,line,snapshot,human);
         Console.WriteLine($"Slower apex, verified AI gain {trial.LapGain:F3}s through exit trial.");
         Console.WriteLine("Private reference, gain, rejection and stale result checks passed.");
@@ -217,7 +296,7 @@ static class TeachingChecks
         void Cross(bool mixed)
         {
             coach.Break();
-            for(float d=-reach-1;d<reach+1;)
+            for(float d=-reach-1;d<reach+81;)
             {
                 float index=Math.Clamp((d/reach+1)*.5f,0,1)*CornerPass.Steps;
                 int i=Math.Min((int)index,CornerPass.Steps-1);
@@ -265,6 +344,7 @@ static class TeachingChecks
         var line=new RaceLine(track,layout);
         InterruptedLap(track,layout,line,false);
         InterruptedLap(track,layout,line,true);
+        ChicaneExit(track,layout,line);
         ExitReview(track,layout);
         CheckPrivateDriver(track,layout,line);
         var race=new HotLap(track,layout,line,CarClass.Formula,RunPlan.Push);
@@ -275,15 +355,20 @@ static class TeachingChecks
         var coach=new LineCoach(layout,track.Width,knot);
         CornerLesson? saved=null;
         coach.Changed+=(k,lesson,_)=>{ saved=lesson; race.UseDemonstration(k,lesson); };
-        void Pass(bool ai,float pace,bool clean=true,bool swap=false,float approach=0)
+        void Pass(bool ai,float pace,bool clean=true,bool swap=false,float approach=0,bool? finishAtExit=null)
         {
             // Same approach velocity, faster or slower through the apex.
             float d=-reach-1;
-            while(d<reach+2)
+            while(d<reach+82)
             {
                 float bend=Math.Max(0,1-d*d/(reach*reach));
                 float v=40+pace*bend+approach;
                 coach.Sample((apex+d+layout.Length)%layout.Length,ai?0:1.9f*bend,v,ai || swap && d>0,Dt);
+                if(finishAtExit is bool won && d>reach+10)
+                {
+                    coach.FinishLap(won);
+                    finishAtExit=null;
+                }
                 d+=v*Dt;
             }
             coach.FinishDrill(clean,!ai);
@@ -322,6 +407,27 @@ static class TeachingChecks
             };
         }
         OpenSession();
+        var oldPass=new CornerLesson(Human:restored.Human,CheckExit:true);
+        Check(coach.RestoreSaved(knot,oldPass) && coach.PendingCount==1 && !coach.Learned(knot),
+            "legacy exit check without an AI reference");
+        var originalPending=coach.TakePending()[knot];
+        var slowEntry=restored.Reference! with {Entry=30,Exit=30,Seconds=4.5f};
+        coach.ApplyTrial(new(knot,originalPending,slowEntry,0));
+        var rejected=JsonSerializer.Deserialize<CornerLesson>(JsonSerializer.Serialize(coach.Lesson(knot)))!;
+        Check(coach.RestoreSaved(knot,rejected) && !coach.Learned(knot) && coach.PendingCount==0,
+            "rejected legacy pass queued again after reload");
+        Pass(true,0);
+        Check(!coach.Learned(knot) && !coach.TrialRequested && coach.Lesson(knot)?.RecordedAI!=null,
+            "new AI entry revived an unverified legacy line");
+        Pass(false,1,approach:-9);
+        Check(coach.Lesson(knot) is {Active:true,ExitChecked:true,VerifiedLapGain:0},
+            "a fresh clean line can replace an unverified faster split");
+        OpenSession();
+        Check(coach.RestoreSaved(knot,restored with {Simulated=true,VerifiedLapGain=.03f}),"restore tested line");
+        Pass(false,6);
+        Check(saved is {Active:true,Simulated:true,VerifiedLapGain:0,ExitVerified:false},
+            "replacement line inherited a previous AI lap gain");
+        OpenSession();
         Check(coach.Restore(knot,restored),"restore in live session");
         Pass(true,-4);
         Check(saved!.Active,"premature rollback");
@@ -335,6 +441,13 @@ static class TeachingChecks
         Pass(false,1,approach:4);
         coach.FinishLap(true);
         Check(saved is {Active:true,LapWin:true},"faster full lap credits linked exits");
+        OpenSession();
+        Pass(true,0);
+        Pass(false,1,approach:4,finishAtExit:false);
+        coach.FinishLap(true);
+        Check(saved is {Human:null},"next lap credited the previous lap's exit");
+        Pass(false,1,approach:4,finishAtExit:true);
+        Check(saved is {Active:true,LapWin:true},"winning lap credit across exit gate");
         OpenSession();
         Pass(false,1,approach:4);
         coach.FinishLap(true);
@@ -373,7 +486,9 @@ namespace TrackLab
             FlyingLap=true;
             AutoDrive=ai;
             _velocity=speed;
-            Forward=_layout.Road[SurfaceMap.Interval(_layout.Road,distance)].Tangent;
+            // Replays jump between corners, so seed the local projection search.
+            _road=_road with {Index=SurfaceMap.Interval(_layout.Road,distance)};
+            Forward=_layout.Road[_road.Index].Tangent;
             Position=SurfaceMap.AtDistance(_layout.Road,distance)+SurfaceMap.Right(Forward)*(off?_halfWidth+3:offset);
             RefreshContacts();
             if(off) LapValid=false;

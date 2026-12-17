@@ -5,7 +5,7 @@ using V = System.Numerics.Vector2;
 namespace TrackLab;
 
 // Ordered values are persisted in existing practice evidence.
-public enum LineChoice { Reference, LateApex, WideEntry, Compromise, VLine }
+public enum LineChoice { Reference, LateApex, WideEntry, Compromise, VLine, Kerb }
 
 /// <summary>Consecutive comparable AI runs for one layout, vehicle class and knot.</summary>
 public readonly record struct LineEvidence(int Knot, LineChoice Choice, int Runs, float BestTime,
@@ -20,6 +20,9 @@ public sealed class CornerPractice
     readonly HotLap.Trajectory _reference;
     HotLap.Trajectory _trial;
     float _travel, _clock;
+    readonly int _insideKerb;
+    int _startImpacts;
+    bool _cleanKerb, _touched;
 
     public HotLap Race { get; }
     public int Knot { get; }
@@ -35,12 +38,25 @@ public sealed class CornerPractice
     public float ExitSpeed { get; private set; }
     public float Time { get; private set; }
     public bool HasReference => _evidence[0].Runs > 0;
+    public bool HasInsideKerb => _insideKerb!=0;
+    internal bool ClippedKerb => _cleanKerb && _touched;
     public float Delta => HasReference && Finished && Valid ? Time - _evidence[0].BestTime : 0;
     public V[] Path => _trial.Line;
 
     public static bool CanStart(Layout layout, int knot) => !layout.Intersects && layout.Length >= 10 &&
         (uint)knot < (uint)layout.Radii.Length && layout.Radii[knot] > 0 &&
         Array.Exists(layout.Road, s => s.Segment == knot);
+
+    internal static int InsideKerb(Layout layout, int knot)
+    {
+        if (!CanStart(layout, knot)) return 0;
+        var road = layout.Road;
+        int i = Array.FindIndex(road, s => s.Segment == knot);
+        int n = road.Length - 1;
+        float turn = V.Dot(road[(i+1)%n].Tangent-road[(i+n-1)%n].Tangent, SurfaceMap.Right(road[i].Tangent));
+        if (turn > .001f && road[i].RightKerb) return 1;
+        return turn < -.001f && road[i].LeftKerb ? -1 : 0;
+    }
 
     // The apex sample bisects the circular fillet. Find its exit tangent,
     // then look through the run-out, including across the timing line.
@@ -70,6 +86,7 @@ public sealed class CornerPractice
         Race = new HotLap(track, layout, line, car, RunPlan.Push);
         Knot = knot;
         _layout = layout;
+        _insideKerb = InsideKerb(layout,knot);
         _reference = Race.PlannedTrajectory();
         var model = Vehicle.For(car);
         var speeds = HotLap.BrakingFor(model).Estimate(layout, _reference.Line, model.Power, model.DriveForce,
@@ -122,6 +139,9 @@ public sealed class CornerPractice
         Manual = manual;
         Choice = choice;
         Running = Finished = false;
+        _touched = false;
+        _cleanKerb = true;
+        _startImpacts = Race.ImpactCount;
         Valid = true;
         EntrySpeed = MinSpeed = ApexSpeed = ApexTime = ExitSpeed = Time = _travel = _clock = 0;
         _trial = choice == LineChoice.Reference ? _reference : Race.Variant(_reference, Knot, choice);
@@ -151,6 +171,15 @@ public sealed class CornerPractice
         // Interpolate gate times inside the fixed step, including across lap zero.
         float previous = _travel;
         _travel += step;
+        // A legal lap can still be a poor example. Keep the extra checks
+        // specific to AI kerb learning, independent of lap validity.
+        if (Choice==LineChoice.Kerb && !Manual)
+        {
+            if (Race.ImpactCount!=_startImpacts || Race.Tyres is not {Grass:0,Gravel:0,Kerb:<=.5f})
+                _cleanKerb=false;
+            if (Race.Tyres.Kerb>0 && Race.KerbSide==_insideKerb && Math.Abs(_travel-_apex)<25)
+                _touched=true;
+        }
         float Fraction(float gate) => Math.Clamp((gate - previous) / step, 0, 1);
         float AtGate(float gate) => speed + Fraction(gate) * (Race.Speed - speed);
         if (!Running)
@@ -175,7 +204,7 @@ public sealed class CornerPractice
         Time += Fraction(_finish) * dt;
         Running = false;
         Finished = true;
-        if (!Manual) Remember();
+        if (!Manual && (Choice!=LineChoice.Kerb || ClippedKerb)) Remember();
     }
 
     // A faster run must be repeatable from the same approach. Discard a
@@ -205,6 +234,7 @@ public sealed class CornerPractice
         var best = reference;
         foreach (var e in records)
             if (Comparable(knot, e) && e.Choice != LineChoice.Reference && e.Runs >= 2 &&
+                (e.Choice!=LineChoice.Kerb || e.ExitSpeed>=reference.ExitSpeed) &&
                 e.BestTime < reference.BestTime - .02f && e.BestTime < best.BestTime &&
                 Math.Abs(e.EntrySpeed - reference.EntrySpeed) <= .25f)
                 best = e;
@@ -224,6 +254,7 @@ public sealed class CornerPractice
 
 public sealed partial class HotLap
 {
+    internal int KerbSide => Math.Sign(_road.Offset);
     public bool IsPractice { get; private set; }
     internal readonly record struct Trajectory(V[] Line, float[] Speeds);
     readonly SortedDictionary<int, LineChoice> _lines = new();
@@ -278,10 +309,22 @@ public sealed partial class HotLap
 
     internal bool UsesVLine(int knot) => _lines.TryGetValue(knot,out var line) && line==LineChoice.VLine;
 
+    // Kerb trials use a dry surface and the class's normal dry tyres.
+    // Never carry those clips onto wet paint or through a weather change.
+    bool CanClipKerbs => _water==null && Compound is not (TyreCompound.Intermediate or TyreCompound.Wet);
+    internal void ClearKerbLines()
+    {
+        if(!_lines.ContainsValue(LineChoice.Kerb)) return;
+        foreach(int knot in new List<int>(_lines.Keys))
+            if(_lines[knot]==LineChoice.Kerb) _lines.Remove(knot);
+        _linesChanged=true;
+    }
+
     /// <summary>Apply a stored corner decision to the attacking line of this car.</summary>
     public bool UseLine(int knot, LineChoice choice)
     {
-        if (IsPractice || !CornerPractice.CanStart(_layout, knot) || !Enum.IsDefined(choice)) return false;
+        if (IsPractice || !CornerPractice.CanStart(_layout, knot) || !Enum.IsDefined(choice) ||
+            choice==LineChoice.Kerb && (!CanClipKerbs || CornerPractice.InsideKerb(_layout,knot)==0)) return false;
         if (choice == LineChoice.Reference) _linesChanged |= _lines.Remove(knot);
         else if (!_lines.TryGetValue(knot, out var current) || current != choice)
         {
@@ -300,6 +343,7 @@ public sealed partial class HotLap
 
     void ShapeCorner(V[] line, int knot, LineChoice choice)
     {
+        if(choice==LineChoice.Kerb && CornerPractice.InsideKerb(_layout,knot)==0) return;
         var road = _layout.Road;
         int apex = Array.FindIndex(road, s => s.Segment == knot);
         float centre = road[apex].Distance;
@@ -322,6 +366,7 @@ public sealed partial class HotLap
         float limit = Math.Max(0, _halfWidth - .32f);
         // A hairpin can tolerate a shorter rotation phase than a medium bend.
         float turnIn = Math.Clamp((_layout.Radii[knot] - 25) / 22, 0, 1);
+        float clip = float.Lerp(.4f,-.2f,Math.Clamp((_layout.Radii[knot]-40)/20,0,1));
         for (int i = 0; i < road.Length - 1; ++i)
         {
             float d = road[i].Distance - centre;
@@ -339,6 +384,9 @@ public sealed partial class HotLap
             {
                 LineChoice.LateApex => Late(x),
                 LineChoice.WideEntry => -1.6f * Blend(x + .82f),
+                // Tight bends need a later clip to straighten the exit.
+                // On open bends start the shorter arc before the apex.
+                LineChoice.Kerb => .85f * Blend((x - clip) / .65f),
                 // Stay wide under braking, concentrate rotation near the
                 // apex, then unwind towards the straight from a later clip.
                 LineChoice.VLine => float.Lerp(

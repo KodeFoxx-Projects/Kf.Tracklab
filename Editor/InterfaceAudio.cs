@@ -127,6 +127,7 @@ public partial class Studio
         }
         else
         {
+            keyboardFocus=false;
             if(restoreName && dialog==Dialog.Save) { nameBox.Show(); nameBox.GrabFocus(); }
             if(resumeMix && view==View.Race && focused) PauseRace(false);
             SavePreferences();
@@ -150,11 +151,11 @@ public partial class Studio
     bool MixKey(InputEventKey key)
     {
         var code=key.Keycode;
-        if(code==Key.F6 || mixOpen && code is Key.Escape or Key.Enter or Key.KpEnter)
+        if(code==Key.F6)
         {
             bool skipping=home && opening<Sting;
             ToggleMix();
-            if(!skipping) PlayCue(mixOpen || code!=Key.Escape?Cue.Confirm:Cue.Back);
+            if(!skipping) PlayCue(mixOpen?Cue.Confirm:Cue.Back);
             return true;
         }
         if(!mixOpen)
@@ -164,19 +165,46 @@ public partial class Studio
             if (code==Key.F5 || code is Key.Enter or Key.KpEnter && (home || dialog==Dialog.Save)) PlayCue(Cue.Confirm);
             return false;
         }
+        keyboardFocus=true;
+        return NavigateMix(code,key.ShiftPressed);
+    }
+
+    bool NavigateMix(Key code,bool shift=false)
+    {
+        if(code==Key.Escape || code==Key.F10 && dialog==Dialog.Graphics)
+        {
+            ToggleMix();
+            PlayCue(Cue.Back);
+            return true;
+        }
+        if(mixDrag>=0 || drawnPage!=CurrentPage || targets.Count==0) return true;
+        padArea=FocusedTarget().Area;
+        bool channel=padArea==Rail(mixRow).Grow(14);
         switch(code)
         {
-            case Key.Tab: case Key.Up: case Key.Down:
-                mixRow=(mixRow+(code==Key.Up || key.ShiftPressed?-1:1)+levels.Length)%levels.Length;
+            case Key.Pageup: case Key.Pagedown: case Key.Enter when channel && usingPad:
+                padArea=code==Key.Pageup?Rail(mixRow).Grow(14):SongArea(song);
                 PlayCue(Cue.Focus);
                 break;
-            case Key.Left: case Key.Right:
-                AdjustMix(mixRow,levels[mixRow]+(code==Key.Left?-1:1)*(key.ShiftPressed?.01f:.05f));
+            case Key.Enter: case Key.KpEnter:
+                // Faders use mouse position only for actual pointer presses.
+                if(channel) { AcceptMix(); PlayCue(Cue.Confirm); }
+                else ActivateMenuFocus();
+                return true;
+            case Key.Left or Key.Right when channel:
+                AdjustMix(mixRow,levels[mixRow]+(code==Key.Left?-1:1)*(shift?.01f:.05f));
                 PlayCue(Cue.Click);
                 break;
+            case Key.Tab: CycleMenuFocus(shift); break;
+            case Key.Up: MovePadFocus(Vector2.Up); break;
+            case Key.Down: MovePadFocus(Vector2.Down); break;
+            case Key.Left: MovePadFocus(Vector2.Left); break;
+            case Key.Right: MovePadFocus(Vector2.Right); break;
             case Key.M: SoundToggle(); PlayCue(Cue.Click); break;
             case Key.R: raceMusic=!raceMusic; PlayCue(Cue.Click); break;
         }
+        for(int i=0;i<levels.Length;i++)
+            if(padArea==Rail(i).Grow(14)) mixRow=i;
         QueueRedraw();
         return true;
     }
@@ -243,7 +271,7 @@ public partial class Studio
             Line(fx,y+27,fx,y+51,High,2);
             Dot(new(fx,y+(i==0?35:i==1?44:31)),3.6f,High);
         }
-        Label("Mix desk",x+69,y+39,25,Text,bold);
+        Label(dialog==Dialog.Graphics?"Settings   /   Mix desk":"Mix desk",x+69,y+39,25,Text,bold);
         Button(new(end-244,y+20,153,39),muted?"Unmute all":"Mute all",SoundToggle,muted?"mute":"sound",bare:!muted);
         IconButton(new(end-66,y+20,40,40),"close",ToggleMix,"Close mix desk  ·  Esc");
         Line(x+28,y+77,end-28,y+77,Divider);
@@ -265,13 +293,15 @@ public partial class Studio
             if(active) Dot(handle,11,Active);
             Dot(handle,active?8:6.5f,muted?Dim:Text);
             Label(MathF.Round(levels[i]*100)+"%",x+428,cy,14,mixRow==i?High:Text,bold,1);
-            Register(hit,()=>{mixDrag=row;MixPosition();});
+            Register(hit,()=>{mixDrag=row;MixPosition();},pad:mixRow==i?PadFocus.Initial:PadFocus.Item);
         }
         DrawScore(x+464,y+98);
         Line(x+28,y+472,end-28,y+472,Divider);
         Button(new(x+21,y+489,163,40),"Reset to defaults",DefaultMix,"undo",bare:true);
-        Label("↑  ↓   Channel     ←  →   Level     M   Mute",x+236,y+509,13,Dim);
-        Button(new(end-154,y+487,126,43),"Done",AcceptMix,"check",true);
+        Label(usingPad?"↑ ↓ Move    ← → Level    LB Channels    RB Music    A Select    B Back":
+            "↑ ↓ Channel    ← → Level    Tab Move    Enter Select    Esc Back",x+455,y+509,13,Text,medium,.5f,508);
+        Button(new(end-154,y+487,126,43),dialog==Dialog.Graphics?"Settings":"Done",AcceptMix,
+            dialog==Dialog.Graphics?"back":"check",true);
         drawingDialog=false;
         MouseDefaultCursorShape=mixDrag>=0 ? CursorShape.Hsize :
             Hit(pointer)?.Click!=null ? CursorShape.PointingHand : CursorShape.Arrow;

@@ -12,6 +12,10 @@ public partial class Studio
     bool useFocus=true, useFlares=true, useShadows=true, useLensDrops=true;
     float resultFps, resultP95;
     int resultSlow;
+    readonly record struct PassResult(string Mode,string Track,CarClass Car,Vector2I Size,
+        string Quality,string Edges,bool Shadow,bool Focus,bool Flare,bool Drops,
+        float Fps,float P95,int Slow,float GpuMs,float Seconds,int Filter,int Tape);
+    PassResult latestPass,previousPass;
     string resultLabel="";
 
     void GraphicsOptions()
@@ -60,18 +64,46 @@ public partial class Studio
 
     void FinishBenchmark(float fps,float p95Ms,int slowFrames)
     {
-        if(fps>0)
-        {
-            resultFps=fps;
-            resultP95=p95Ms;
-            resultSlow=slowFrames;
-            var size=GetWindow().Size;
-            resultLabel=$"{QualityNames[quality]}   /   {EdgeLabel}   /   {size.X} × {size.Y}   /   {track.Name}";
-            playtest?.Write("benchmark",FormattableString.Invariant(
-                $"fps={fps:F1} p95Ms={p95Ms:F1} over50={slowFrames} · {resultLabel}"));
-        }
+        if(fps>0) RecordBenchmark(new(fps,p95Ms,slowFrames,0),"Showroom",SampleUs*.000001f);
         else playtest?.Write("benchmark","Cancelled");
         Open(Dialog.Graphics);
+    }
+
+    void RecordBenchmark(PassStats stats,string mode,float seconds)
+    {
+        resultFps=stats.Fps;
+        resultP95=stats.P95;
+        resultSlow=stats.Slow;
+        var size=GetWindow().Size;
+        previousPass=latestPass;
+        latestPass=new(mode,LapRecords.Key(track,layout,carClass),carClass,size,QualityNames[quality],EdgeLabel,
+            useShadows,useFocus,useFlares,useLensDrops && quality>0,stats.Fps,stats.P95,stats.Slow,
+            stats.GpuMs,seconds,broadcast,tapeStrength);
+        resultLabel=$"{seconds:0.#} s / {QualityNames[quality]} / {EdgeLabel} / {size.X} × {size.Y}";
+        string gpu=stats.GpuMs>0?Number(stats.GpuMs,"0.00"):"unavailable";
+        playtest?.Write("benchmark",FormattableString.Invariant(
+            $"fps={stats.Fps:F1} p95Ms={stats.P95:F1} over50={stats.Slow} gpuMs={gpu} · {mode} · {track.Name} · {resultLabel} car={carClass} filter={broadcast} tape={tapeStrength} shadows={useShadows} focus={useFocus} flares={useFlares} drops={latestPass.Drops}"));
+    }
+
+    string PassComparison()
+    {
+        var a=previousPass;
+        var b=latestPass;
+        if(a.Fps==0) return "Change one setting and run again to compare.";
+        if(a.Seconds!=b.Seconds || a.Size!=b.Size || a.Car!=b.Car || a.Track!=b.Track || a.Mode.Split(' ')[0]!=b.Mode.Split(' ')[0])
+            return "Different test, scene or resolution. Repeat this test to compare.";
+        string changes="";
+        void Add(string name) => changes+=(changes.Length==0?"":" + ")+name;
+        if(a.Mode!=b.Mode) Add("Weather");
+        if(a.Quality!=b.Quality) Add("Quality");
+        if(a.Edges!=b.Edges) Add("MSAA");
+        if(a.Filter!=b.Filter || a.Tape!=b.Tape) Add("Filter");
+        if(a.Shadow!=b.Shadow) Add("Shadows");
+        if(a.Focus!=b.Focus) Add("Focus");
+        if(a.Flare!=b.Flare) Add("Flares");
+        if(a.Drops!=b.Drops) Add("Drops");
+        string gpu=a.GpuMs>0 && b.GpuMs>0?$"   ·   GPU {b.GpuMs-a.GpuMs:+0.00;-0.00;0.00} ms":"";
+        return $"{b.Fps-a.Fps:+0.0;-0.0;0.0} FPS{gpu}   ·   {(changes.Length==0?"Repeat":changes)}";
     }
 
     void GraphicsPanel()
@@ -81,12 +113,13 @@ public partial class Studio
         FloatBox(panel,15); Box(panel,Panel,15);
         float x=panel.Position.X+30,y=panel.Position.Y,r=panel.End.X-30;
         Label("Settings",x,y+40,26,Text,bold);
-        Choice(new(x+132,y+20,398,40),["Graphics","Race & captions","Controller"],settingsPage,i=>{
-            if(i==2) { ControllerOptions(); return; }
+        Choice(new(x+115,y+20,232,40),["Graphics","Race & captions"],settingsPage,i=>{
             settingsPage=i;
             targets.Clear();
             QueueRedraw();
         });
+        Button(new(x+353,y+20,82,40),"Mix desk",ToggleMix,hint:"Mix desk  ·  F6");
+        Button(new(x+441,y+20,100,40),"Controller",ControllerOptions);
         IconButton(new(r-30,y+22,36,36),"close",GraphicsOptions,"Back  ·  Esc");
         if(settingsPage==1) { RaceOptions(x,y,r); return; }
         Label("3D QUALITY",x,y+84,12,High,bold);
@@ -120,39 +153,51 @@ public partial class Studio
             if(!useLensDrops) lensRain?.Hide();
             SavePreferences();
         });
-        Label("3D BENCHMARK",x,y+342,12,High,bold);
+        Label("DRIVING BENCHMARK",x,y+342,12,High,bold);
         if(resultFps>0)
         {
-            Label(resultLabel,r,y+342,13,Dim,medium,1,404);
-            void Stat(float left,string title,string value)
+            Label(resultLabel,r,y+342,13,Dim,medium,1,406);
+            void Stat(float top,PassResult pass,bool latest)
             {
-                Label(value,left,y+377,34,Text,display);
-                Label(title,left,y+409,12,Dim,medium);
+                Color ink=latest?Text:Dim;
+                Label(pass.Mode,x+10,top,14,ink,bold);
+                Label($"{pass.Fps:F1} FPS",x+230,top,14,ink,bold,1);
+                Label(pass.GpuMs>0?$"GPU {pass.GpuMs:F2} ms":"GPU —",x+340,top,13,ink,medium,1);
+                Label($"P95 {pass.P95:F1} ms",x+448,top,13,ink,medium,1);
+                Label($"{pass.Slow} slow",r-10,top,13,ink,medium,1);
             }
-            Stat(x,"Average FPS",Number(resultFps,"0.0"));
-            Stat(x+177,"95th percentile frame time",Number(resultP95,"0.0")+" ms");
-            Stat(x+412,"Frames ≥ 50 ms",resultSlow.ToString());
-            string advice=resultFps<55 || resultP95>24 ?
-                "Try Performance with Auto anti-aliasing, then run again." :
-                "Frame pacing looks good for a 60 FPS target on this circuit.";
-            Label(advice,x,y+451,14,Text);
+            if(previousPass.Fps>0) Stat(y+373,previousPass,false);
+            else Label("Previous result will appear here",x+10,y+373,13,Dim);
+            Box(new(x,y+391,580,35),Ink,6);
+            Stat(y+408,latestPass,true);
+            Label(PassComparison(),x,y+445,14,Text,bold,0,580);
+            Label("Lower GPU and P95 times are better. Slow frames take 50 ms or more.",x,y+466,12,Dim);
         }
         else
         {
-            Label("How smoothly will this circuit run?",x,y+379,21,Text,bold);
-            Label("Test the showroom or choose the weather for a 30-second TV run.",x,y+418,15,Dim);
-            Label("Both use this circuit. Your lap records and AI progress stay untouched.",x,y+443,15,Dim);
+            Label("Follow the car and measure FPS",x,y+377,20,Text,bold);
+            Label("Drive or TV runs for 30 s. Dry + rain compares two 15 s chase runs.",x,y+410,14,Text);
+            Label("Try one setting at a time. Your records and AI progress stay untouched.",x,y+435,14,Dim);
+            Label("Esc or B cancels the test.",x,y+459,13,Dim);
         }
         if(home)
         {
-            Button(new(x,y+484,142,46),"Showroom",RunBenchmark,"play",true);
-            Button(new(x+152,y+484,153,46),"TV  ·  "+Conditions[tvConditions]+"  ↻",
-                ()=>tvConditions=(tvConditions+1)%Conditions.Length,hint:"Cycle the weather for the TV test");
-            Button(new(x+315,y+484,131,46),"TV test",StartTVPass,"play",hint:"Run for 30 seconds in "+Conditions[tvConditions]);
+            Button(new(x,y+484,106,46),"Drive",()=>StartTrackPass(true,false),"play",true,
+                "Follow the car for 30 seconds in "+Conditions[tvConditions]);
+            Button(new(x+114,y+484,128,46),Conditions[tvConditions]+"  ↻",
+                ()=>tvConditions=(tvConditions+1)%Conditions.Length,hint:"Cycle weather for Drive and TV");
+            Button(new(x+250,y+484,110,46),"Dry + rain",()=>StartTrackPass(true,true),
+                hint:"Compare dry and heavy rain on the same circuit");
+            Button(new(x+368,y+484,56,46),"TV",StartTVPass,hint:"Run the TV cameras for 30 seconds");
+            Button(new(x+432,y+484,90,46),"Showroom",RunBenchmark,hint:"Orbit a stationary car");
+            Button(new(x+530,y+484,50,46),"Done",GraphicsOptions);
         }
-        else Label("Benchmark on start screen.",x,y+507,14,Dim);
-        if(!home) Button(new(x+236,y+484,190,46),"Controller setup",ControllerOptions);
-        Button(new(r-124,y+484,124,46),"Done",GraphicsOptions);
+        else
+        {
+            Label("Benchmark on start screen.",x,y+507,14,Dim);
+            Button(new(x+236,y+484,190,46),"Controller setup",ControllerOptions);
+            Button(new(r-124,y+484,124,46),"Done",GraphicsOptions);
+        }
     }
 
     void RaceOptions(float x,float y,float right)

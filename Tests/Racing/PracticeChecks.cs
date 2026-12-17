@@ -35,8 +35,9 @@ static class PracticeChecks
                     Complete(d, LineChoice.Reference);
                     ++count;
                     float speed = d.EntrySpeed;
-                    foreach (var choice in new[] { LineChoice.WideEntry, LineChoice.LateApex, LineChoice.Compromise, LineChoice.VLine })
+                    foreach (var choice in Enum.GetValues<LineChoice>())
                     {
+                        if(choice==LineChoice.Reference || choice==LineChoice.Kerb && !d.HasInsideKerb) continue;
                         Complete(d, choice);
                         ++count;
                         Check(d.EntrySpeed == speed, $"{track.Name} {i} {car} {choice} matched approach");
@@ -135,6 +136,23 @@ static class PracticeChecks
             Points = [new(0, 0, 18), new(130, 0, 22), new(130, 110, 22), new(-70, 110, 22), new(-70, -35, 18)]
         };
         var shape = Geometry.Build(shortTrack);
+        Check(CornerPractice.InsideKerb(shape,1)!=0,"custom painted apex");
+        var weather=new HotLap(shortTrack,shape,new RaceLine(shortTrack,shape),CarClass.Formula,RunPlan.Push);
+        var dry=weather.PlannedTrajectory();
+        Check(weather.UseLine(1,LineChoice.Kerb) && !weather.PlannedTrajectory().Line.SequenceEqual(dry.Line),
+            "custom circuit kerb choice took effect");
+        weather.SetRain(.25f);
+        Check(!weather.UseLine(1,LineChoice.Kerb) && weather.PlannedTrajectory().Line.SequenceEqual(dry.Line),
+            "rain cleared the dry clip before water accumulated");
+        weather.SetRain(0,1);
+        Check(!weather.UseLine(1,LineChoice.Kerb),"changing conditions recalled dry clip");
+        var wet=new HotLap(track,layout,line,CarClass.Formula,RunPlan.Push);
+        Check(wet.UseLine(4,LineChoice.Kerb) && wet.ConfigureTyres(TyreCompound.Wet,1) &&
+            !wet.UseLine(4,LineChoice.Kerb) && !wet.SnapshotForTrials().Choices.ContainsKey(4),
+            "wet setup inherited a dry clip");
+        var plain=shortTrack.Copy();
+        plain.AutoKerbs=false;
+        Check(CornerPractice.InsideKerb(Geometry.Build(plain),1)==0,"unpainted custom corner");
         var seam = new Layout { Road = shape.Road, Radii = shape.Radii, StartDistance = shape.Length - 12 };
         var test = new CornerPractice(shortTrack, seam, new RaceLine(shortTrack, seam), CarClass.GT, 4);
         float begin = test.Race.Progress;

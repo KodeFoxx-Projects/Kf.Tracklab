@@ -29,10 +29,20 @@ static class SignalChecks
         float best = race.BestLap, last = race.LastLap, elapsed = race.LapTime;
         int lap = race.Lap, gates = race.SplitCount, impacts = race.ImpactCount;
 
+        var launch = race.Position;
+        var speed = race.Speed;
+        var heading = race.Forward;
         Check(race.TryStageCrash() && race.StagingCrash && race.Phase == "STUNT" && !race.LapValid &&
             !race.TryStageCrash(), $"{name} single staged run");
-        var launch = race.Position;
-        for (int tick = 0; tick < 4 * 120 && race.StagingCrash; ++tick) race.StepCrash(Step);
+        Check(race.ApproachingCrash && race.Position == launch && race.Speed == speed && race.Forward == heading,
+            $"{name} no teleport or speed jump");
+        for (int tick = 0; tick < 22 * 120 && race.StagingCrash; ++tick)
+        {
+            var before = race.Position;
+            race.StepCrash(Step);
+            if (tick < 3 * 120) Check(race.ApproachingCrash, $"{name} drive to a suitable corner before the miss");
+            if (!race.NeedsRecovery) Check((race.Position-before).Length() < 1, $"{name} continuous approach");
+        }
         Check(!race.StagingCrash && race.Position != launch && race.ImpactCount == impacts + 1 &&
             race.ImpactSpeed > 0 && race.Damage > 0 && race.NeedsRecovery && race.Flag == TrackFlag.DoubleYellow,
             $"{name} staged trajectory hits a real barrier");

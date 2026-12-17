@@ -363,7 +363,7 @@ def prepare(data, rate, key):
     return np.pad(audio, RATE * 40 // 1000)
 
 
-def render(voice, key, text):
+def render(voice, key, text, *, length_scale=None):
     short = key.isdigit() or key in ("point", "minus")
     call = key in CALLS
     config = SynthesisConfig(length_scale=0.93 if call else (0.83 if short else 0.92),
@@ -371,6 +371,8 @@ def render(voice, key, text):
     if hasattr(voice, "tracklab_speaker"):
         config.speaker_id = voice.tracklab_speaker
         config.length_scale = 0.82 if short else 0.86
+    if length_scale is not None:
+        config.length_scale = length_scale
     parts = []
     for phones in voice.phonemize(text):
         # This VCTK model was trained with single tokens for diphthongs.
@@ -414,6 +416,13 @@ def generate(bank, download):
         voice = load_voice(bank, download)
         for key in ("15", "50", "52", "58"):
             clips[key] = render(voice, key, LINES[key].replace(".", ","))
+    if bank == "EngineerGPF":
+        # A fresh session keeps every other take reproducible. Separate
+        # the pit status from the command without changing her pitch.
+        voice = load_voice(bank, download)
+        for key in ("go", "go_2", "go_3"):
+            text = "Pit lane open. Go!" if key == "go" else LINES[key]
+            clips[key] = render(voice, key, text, length_scale=1.13 if key == "go_2" else 1.06)
     # Split on a cue boundary near the midpoint for compact, separately
     # importable audio files. All offsets are local to the paired WAV.
     banks = ["", "Extra", "More"] if bank in SPEAKERS else ["", "Extra"]

@@ -87,8 +87,8 @@ public partial class Studio
                 return prefix+$"AI using your line   ·   AI test lap {lesson.VerifiedLapGain:F3} s faster";
             return prefix+"AI using your saved line   ·   Full-lap gain unverified";
         }
-        if(lesson is {Pending:true}) return prefix+(lesson.CheckExit?"Faster exit saved   ·   Waiting for an AI lap test":
-            "Your line is saved   ·   Waiting for an AI reference");
+        if(lesson is {Pending:true}) return prefix+(lesson.Reference==null?"Your line is saved   ·   Waiting for an AI reference":
+            lesson.ExitChecked?"Faster exit saved   ·   Waiting for an AI lap test":"Saved line   ·   Waiting for an AI exit check");
         if(lesson is {Regressions:>=2}) return prefix+"AI reverted after two slower or invalid attempts.";
         if(lesson is {Simulated:true,Human:not null}) return prefix+lesson.TrialVerdict();
         if(lesson?.ManualBest!=null || lesson?.Human!=null) return prefix+"Clean pass recorded   ·   AI kept its line.";

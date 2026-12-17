@@ -123,6 +123,7 @@ public partial class Studio
         if(mixOpen) QueueRedraw();
     }
 
+    Rect2 SongArea(int index)=>new(MixArea.Position+new Vector2(464+index*199,125),new(191,42));
     void DrawScore(float x,float y)
     {
         const float width=390;
@@ -135,11 +136,11 @@ public partial class Studio
         for(int i=0;i<Songs.Length;i++)
         {
             int id=i;
-            var slot=new Rect2(x+i*199,y+27,191,42);
+            var slot=SongArea(i);
             bool selected=song==i;
             Box(slot,selected?Accent:Hot(slot)?Divider:Hover,8);
             Center(Songs[i],slot,14,selected?OnAccent:Text,bold);
-            Register(slot,()=>{song=id;SavePreferences();});
+            Register(slot,()=>{song=id;SavePreferences();},pad:PadFocus.Item);
         }
         int beat=audible?(int)(player.GetPlaybackPosition()*bpm/60)%16:-1;
         string artist=loops?"TrackLab":"MintoDog";
@@ -168,7 +169,7 @@ public partial class Studio
                 layers[id]=song!=0 || !layers[id];
                 song=0;
                 SavePreferences();
-            });
+            },pad:PadFocus.Item);
         }
         var raceSwitch=new Rect2(x,y+278,width,75);
         Box(raceSwitch,Hot(raceSwitch)?Hover:Ink,10);
@@ -177,6 +178,6 @@ public partial class Studio
         float sx=x+width-63;
         Box(new(sx,y+302,46,26),raceMusic?Accent:Divider,13);
         Dot(new(sx+(raceMusic?33:13),y+315),9,raceMusic?OnAccent:Text);
-        Register(raceSwitch,()=>{raceMusic=!raceMusic;SavePreferences();});
+        Register(raceSwitch,()=>{raceMusic=!raceMusic;SavePreferences();},pad:PadFocus.Item);
     }
 }

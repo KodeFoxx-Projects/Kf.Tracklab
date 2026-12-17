@@ -61,7 +61,7 @@ public partial class RaceCar : Node3D
 
     public void SetLivery(int pattern, Color primary, Color secondary, Color detail)
     {
-        _pattern=Math.Clamp(pattern,0,5);
+        _pattern=Math.Clamp(pattern,0,Garage.Patterns-1);
         _primary=primary;
         _secondary=secondary;
         _detail=detail;
@@ -155,6 +155,25 @@ public partial class RaceCar : Node3D
                     float tile=mod(floor(cell.x)+floor(cell.y),2.);
                     vec3 c=mix(primary,secondary,tile*smoothstep(-.29,-.275,cut));
                     return mix(c,detail,max(band(cut+.32,.049),band(cut+.443,.018)));
+                }
+                if (scheme==6) {
+                    // A broad offset racing stripe with contrasting pin lines.
+                    float lane=p.x+.22+.12*p.z;
+                    vec3 c=mix(primary,secondary,band(lane,.21));
+                    return mix(c,detail,max(band(abs(lane)-.27,.022),band(p.z-.47,.04)));
+                }
+                if (scheme==7) {
+                    // Two curved scallops sweep back from the nose.
+                    float arc=wrap-.32-.45*sin(1.95*p.z+.35);
+                    vec3 c=mix(secondary,primary,smoothstep(-.02,.02,arc));
+                    return mix(c,detail,max(band(arc,.045),band(arc-.13,.015)));
+                }
+                if (scheme==8) {
+                    // A fan of contrasting bars tapering along both flanks.
+                    float bar=mod(p.z-.24*wrap,.29)-.145;
+                    float taper=smoothstep(.04,.84,wrap);
+                    vec3 c=mix(primary,secondary,band(bar,.021+.068*taper)*taper);
+                    return mix(c,detail,max(band(wrap-.17,.04),band(p.z+.7,.035)));
                 }
                 float z=p.z+.13;
                 float bolt=.4+.2*z+(.36*fract(z*1.72)-.18);

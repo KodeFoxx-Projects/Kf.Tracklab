@@ -348,10 +348,10 @@ public partial class Studio
             var keyCode=code switch {
                 JoyButton.DpadUp=>Key.Up, JoyButton.DpadDown=>Key.Down,
                 JoyButton.DpadLeft=>Key.Left, JoyButton.DpadRight=>Key.Right,
-                JoyButton.A=>Key.Enter, JoyButton.B=>Key.Escape, _=>Key.None
+                JoyButton.A=>Key.Enter, JoyButton.B=>Key.Escape,
+                JoyButton.LeftShoulder=>Key.Pageup, JoyButton.RightShoulder=>Key.Pagedown, _=>Key.None
             };
-            using var mixKey=new InputEventKey{Keycode=keyCode,Pressed=true};
-            return MixKey(mixKey);
+            return NavigateMix(keyCode);
         }
         if (deskOpen && code==JoyButton.B && (view!=View.Race || padButtons[2]!=code))
         { Desk(deskTab); return true; }

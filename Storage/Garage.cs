@@ -7,7 +7,8 @@ namespace TrackLab;
 /// <summary>One model and pattern selection per class, independent paint for each combination.</summary>
 public sealed class Garage(string directory)
 {
-    private const int Cars = 3, Models = 3, Patterns = 6, Channels = 3;
+    public const int Patterns = 9;
+    private const int Cars = 3, Models = 3, LegacyPatterns = 6, Channels = 3;
     private const int PaintSlots = Cars * Models * Patterns * Channels;
 
     // Each pattern has primary, secondary and detail colours shared by a class's three models.
@@ -20,6 +21,9 @@ public sealed class Garage(string directory)
         { "00674e", "f4fff7", "d4ff19" },
         { "f9f8f2", "1744ae", "f72743" },
         { "5427ac", "faf4df", "deff14" },
+        { "142041", "e63046", "fff0cf" },
+        { "e6f4ff", "1278bb", "ff5c00" },
+        { "24123c", "ed3e89", "63fff1" },
         // GT
         { "00483f", "f9e8bc", "ff6532" },
         { "124bc8", "f5f8ff", "ffd21c" },
@@ -27,6 +31,9 @@ public sealed class Garage(string directory)
         { "97d9f9", "112647", "ff5f19" },
         { "801336", "ffead1", "ffb318" },
         { "ffd222", "171925", "217aff" },
+        { "f8eaca", "144246", "dc462e" },
+        { "101625", "dba045", "ffffed" },
+        { "8d1635", "f75e32", "ffeb96" },
         // Truck
         { "ff7726", "142136", "d9ff1e" },
         { "0d3d9b", "ffd747", "fffaff" },
@@ -34,6 +41,9 @@ public sealed class Garage(string directory)
         { "f6f7fa", "bd132a", "092958" },
         { "e4cd9e", "193f49", "ff5913" },
         { "482c88", "7ffafa", "ff4087" },
+        { "123852", "a8f4ec", "f59320" },
+        { "86232f", "faf3e6", "191b23" },
+        { "151927", "41afc6", "f8ed6d" },
     };
 
     private sealed record Profile(int Version, int[] Variants, int[] Patterns, string?[] Paint);
@@ -97,7 +107,7 @@ public sealed class Garage(string directory)
 
     private static Profile Load(string directory)
     {
-        var defaults = new Profile(1, new int[Cars], new int[Cars], new string?[PaintSlots]);
+        var defaults = new Profile(2, new int[Cars], new int[Cars], new string?[PaintSlots]);
         try
         {
             string path = Path.Combine(directory, "garage.json");
@@ -105,7 +115,20 @@ public sealed class Garage(string directory)
             using var file = File.OpenRead(path);
             if (file.Length > 16 * 1024) return defaults;
             var profile = JsonSerializer.Deserialize<Profile>(file);
-            if (profile is not { Version: 1, Variants.Length: Cars, Patterns.Length: Cars, Paint.Length: PaintSlots })
+            // v1 stored six adjacent paint triples per model. Expand each model separately
+            // so that colours never move to another car when adding liveries.
+            if (profile is { Version: 1, Variants.Length: Cars, Patterns.Length: Cars,
+                             Paint.Length: Cars * Models * LegacyPatterns * Channels })
+            {
+                var expanded = new string?[PaintSlots];
+                for (int i = 0; i < Cars * Models; i++)
+                    Array.Copy(profile.Paint, i * LegacyPatterns * Channels, expanded, i * Patterns * Channels,
+                        LegacyPatterns * Channels);
+                for (int car = 0; car < Cars; car++)
+                    if ((uint)profile.Patterns[car] >= LegacyPatterns) profile.Patterns[car] = 0;
+                profile = profile with { Version = 2, Paint = expanded };
+            }
+            if (profile is not { Version: 2, Variants.Length: Cars, Patterns.Length: Cars, Paint.Length: PaintSlots })
                 return defaults;
             for (int i = 0; i < Cars; i++)
             {

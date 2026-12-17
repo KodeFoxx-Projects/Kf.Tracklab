@@ -14,6 +14,7 @@ public partial class Studio
         float Speed, FilmCamera Camera, string Heading, string Caption, params FilmCar[] Cars)
     {
         public float BoomLeadIn { get; init; }
+        public float Rain { get; init; }
     }
 
     // The first car in each driving shot anchors the camera. Keep the final title
@@ -61,13 +62,14 @@ public partial class Studio
         new(9.195f, 0, "Ardenne Park", 1, -56, 76, FilmCamera.Braking, "", "",
             new FilmCar(CarClass.Formula, 0, 0, 1.8f)),
 
+        // One shower across both angles of the same high-speed pass.
         new(10f, 0, "Ardenne Park", null, -219, 75, FilmCamera.Approach, "", "",
             new FilmCar(CarClass.Formula, 2, 1, 1.65f),
-            new FilmCar(CarClass.Formula, 1, 2, -1.65f, -6.2f, 1.6f)),
+            new FilmCar(CarClass.Formula, 1, 2, -1.65f, -6.2f, 1.6f)) { Rain=.82f },
 
         new(11.54f, 0, "Ardenne Park", null, -103.5f, 75, FilmCamera.TracksidePass, "", "",
             new FilmCar(CarClass.Formula, 2, 1, 1.65f),
-            new FilmCar(CarClass.Formula, 1, 2, -1.65f, -3.736f, 1.6f)),
+            new FilmCar(CarClass.Formula, 1, 2, -1.65f, -3.736f, 1.6f)) { Rain=.82f },
 
         new(12.72f, .17f, "Ardenne Park", 1, 0, 0, FilmCamera.Contact, "", "",
             new FilmCar(CarClass.Formula, 0, 0, 0)),

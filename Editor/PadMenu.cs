@@ -13,11 +13,11 @@ public partial class Studio
     // Targets are rebuilt on every draw. Never activate a callback from
     // the previous screen if another button arrives before the next draw.
     readonly record struct PadPage(Dialog Dialog, bool Home, bool Controller, bool Paused,
-        bool Pit, bool Crash, bool Exit, bool Mix, bool Desk, bool Help, bool Weather, bool Forecast);
+        bool Pit, bool Crash, bool Exit, bool Mix, bool Desk, bool Help, bool Weather, bool Forecast, VoiceList Voices);
     PadPage drawnPage;
     PadPage CurrentPage => new(dialog,home,controllerOpen,view==View.Race && racePaused,
-        pitPanel,confirmCrash,confirmExit,mixOpen,deskOpen,pauseHelp,weatherChoice>=0,forecastOpen);
-    bool PadMenuOpen => confirmExit || (!mixOpen && !deskOpen && !benchmarking &&
+        pitPanel,confirmCrash,confirmExit,mixOpen,deskOpen,pauseHelp,weatherChoice>=0,forecastOpen,voiceList);
+    bool PadMenuOpen => confirmExit || mixOpen || (!deskOpen && !benchmarking &&
         (dialog!=Dialog.None || (home && opening>=Sting) || (view==View.Race && racePaused)));
 
     bool KeyboardMenuOpen => confirmExit || (!benchmarking && !mixOpen && dialog!=Dialog.Save &&
@@ -39,7 +39,7 @@ public partial class Studio
         Target best=default;
         // Keyboard starts at Open designer and the first driver voice.
         // A connected pad retains its one-press Hotlap shortcut.
-        bool first=keyboardFocus && !confirmExit && !deskOpen &&
+        bool first=keyboardFocus && voiceList==VoiceList.Closed && !confirmExit && !deskOpen && !mixOpen &&
             (dialog==Dialog.Setup || home && dialog==Dialog.None);
         for(int i=FirstMenuTarget();i<targets.Count;i++)
         {
@@ -53,13 +53,24 @@ public partial class Studio
 
     void DrawPadFocus()
     {
-        if(usingPad || !KeyboardMenuOpen) keyboardFocus=false;
+        if(usingPad || !KeyboardMenuOpen && !mixOpen) keyboardFocus=false;
         var page=CurrentPage;
         // Arrive in History ready to scrub, even from a focused launcher.
         if(page.Dialog==Dialog.Telemetry && drawnPage.Dialog!=Dialog.Telemetry) keyboardFocus=false;
-        if (drawnPage!=page) padArea=default;
+        if (drawnPage!=page)
+        {
+            padArea=drawnPage.Voices!=VoiceList.Closed && page.Voices==VoiceList.Closed &&
+                page.Dialog==Dialog.Setup && !confirmExit && !mixOpen && !deskOpen
+                ? VoiceField(drawnPage.Voices) : default;
+        }
         drawnPage=page;
         if (!keyboardFocus && (selectedPad<0 || !PadMenuOpen)) { padArea=default; return; }
+        if(EditingPaint)
+        {
+            padArea=paintButton;
+            if(usingPad || keyboardFocus) DrawStyleBox(padOutline,toneArea.Merge(hueRail).Grow(7));
+            return;
+        }
         var best=FocusedTarget();
         padArea=best.Area;
         if ((!usingPad && !keyboardFocus) || best.Click==null || controllerOpen && (bindAction>=0 || padTesting)) return;
@@ -87,10 +98,12 @@ public partial class Studio
     bool MenuKey(InputEventKey key)
     {
         if(!KeyboardMenuOpen || drag!=Drag.None || key.CtrlPressed || key.MetaPressed || key.AltPressed) return false;
-        if(!confirmExit && controllerOpen && (padTesting || bindAction>=0 || tuneDrag>=0 || driftAxis>=0)) return false;
+        if(!confirmExit && controllerOpen && (padTesting || bindAction>=0 || tuneDrag>=0)) return false;
         var code=key.Keycode;
+        if(EditingPaint) return PaintKey(code,key.ShiftPressed);
         if(code==Key.Escape)
         {
+            if(!confirmExit && !deskOpen && voiceList!=VoiceList.Closed) { SetVoiceList(VoiceList.Closed); return true; }
             bool back=keyboardFocus && dialog==Dialog.None && !confirmExit && !confirmCrash && !deskOpen;
             keyboardFocus=false;
             QueueRedraw();
@@ -150,6 +163,12 @@ public partial class Studio
     void MovePadFocus(Vector2 direction)
     {
         if (padArea==default || drawnPage!=CurrentPage) return;
+        if(voiceList!=VoiceList.Closed && !confirmExit && !mixOpen && !deskOpen && direction.X!=0)
+        {
+            var role=direction.X<0?VoiceList.Driver:VoiceList.Engineer;
+            if(role!=voiceList) { SetVoiceList(role); PlayCue(Cue.Focus); }
+            return;
+        }
         float score=float.PositiveInfinity;
         var next=padArea;
         for(int i=FirstMenuTarget();i<targets.Count;i++)
@@ -163,8 +182,8 @@ public partial class Studio
             float side=Math.Abs(delta.Cross(direction));
             // These panels mix wide and narrow rows. Left/right stays on a
             // single row. Up/down visits the next row, then the closest column.
-            bool rows=dialog==Dialog.Graphics && !controllerOpen ||
-                weatherChoice>=0 && dialog==Dialog.None && !confirmExit && !deskOpen;
+            bool rows=!mixOpen && (dialog==Dialog.Graphics && !controllerOpen ||
+                weatherChoice>=0 && dialog==Dialog.None && !confirmExit && !deskOpen);
             if(rows && direction.X!=0 && side>=1) continue;
             float cost=forward+(rows?side/Math.Max(1f,Size.X):side*2);
             if (cost>=score) continue;
@@ -191,6 +210,12 @@ public partial class Studio
         stickLatched=true;
         if (!PadMenuOpen || controllerOpen || drag!=Drag.None) return controllerOpen;
         usingPad=true;
+        if((mixOpen && !confirmExit) || EditingPaint)
+        {
+            var key=motion.Axis==JoyAxis.LeftX ? motion.AxisValue>0?Key.Right:Key.Left :
+                motion.AxisValue>0?Key.Down:Key.Up;
+            return EditingPaint?PaintKey(key,FinePaint):NavigateMix(key);
+        }
         MovePadFocus((motion.Axis==JoyAxis.LeftX?Vector2.Right:Vector2.Down)*Math.Sign(motion.AxisValue));
         return true;
     }
@@ -208,8 +233,20 @@ public partial class Studio
         QueueRedraw();
     }
 
+    bool FinePaint=>!isolated && selectedPad>=0 && Input.IsJoyButtonPressed(selectedPad,JoyButton.X);
+
     bool PadMenuButton(JoyButton button)
     {
+        if(EditingPaint)
+        {
+            PaintKey(button switch {
+                JoyButton.DpadLeft=>Key.Left, JoyButton.DpadRight=>Key.Right,
+                JoyButton.DpadUp=>Key.Up, JoyButton.DpadDown=>Key.Down,
+                JoyButton.LeftShoulder=>Key.Q, JoyButton.RightShoulder=>Key.E,
+                JoyButton.A or JoyButton.B=>Key.Enter, _=>Key.None
+            },FinePaint);
+            return true;
+        }
         if(controllerOpen && !padBindings && button is JoyButton.LeftShoulder or JoyButton.RightShoulder)
         {
             SelectTuneAxis((tuneAxis+(button==JoyButton.LeftShoulder?2:1))%3);
@@ -219,9 +256,10 @@ public partial class Studio
         {
             if (confirmExit) CancelExit();
             else if (confirmCrash) CancelCrash();
+            else if (controllerOpen && driftAxis>=0) ClearPadTest();
             else if (controllerOpen) ControllerOptions();
             else if (dialog==Dialog.Graphics) GraphicsOptions();
-            else if (dialog==Dialog.Setup && mixing) mixing=false;
+            else if (voiceList!=VoiceList.Closed) SetVoiceList(VoiceList.Closed);
             else if (dialog!=Dialog.None) CancelDialog();
             else if (forecastOpen) OpenForecast(false);
             else if (weatherChoice>=0) PreviewWeather(-1);
@@ -250,8 +288,13 @@ public partial class Studio
             SetReview((ReviewTab)(((int)reviewTab+(button==JoyButton.LeftShoulder?3:1))%4));
             return true;
         }
-        if (!confirmExit && dialog==Dialog.Setup && !mixing)
+        if (!confirmExit && dialog==Dialog.Setup && !mixing && voiceList==VoiceList.Closed)
         {
+            if(button==JoyButton.X)
+            {
+                SetVoiceList(padArea==VoiceField(VoiceList.Engineer)?VoiceList.Engineer:VoiceList.Driver);
+                return true;
+            }
             if (button==JoyButton.Y) { autopilot=!autopilot; return true; }
             if (button is JoyButton.LeftShoulder or JoyButton.RightShoulder)
             {

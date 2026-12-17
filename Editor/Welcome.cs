@@ -145,9 +145,9 @@ public partial class Studio
         Button(new(x,y+183,336,52),"Circuit library",()=>Open(Dialog.Library),"open");
         Button(new(x-9,Size.Y-85,106,42),"Theme",()=>Open(Dialog.Themes),"palette",bare:true);
         IconButton(new(x+95,Size.Y-84,40,40),muted?"mute":"sound",()=>{muted=!muted;SavePreferences();},"Sound");
-        IconButton(new(x+138,Size.Y-84,40,40),"settings",ToggleMix,"Mix desk  ·  F6");
-        IconButton(new(x+181,Size.Y-84,40,40),"help",()=>Open(Dialog.Help),"Controls and credits");
-        Button(new(x+219,Size.Y-84,110,40),"Log   F9",()=>Desk(0),"log",bare:true);
+        Button(new(x+138,Size.Y-84,79,40),"Mix desk",ToggleMix,bare:true,hint:"Mix desk  ·  F6");
+        IconButton(new(x+220,Size.Y-84,40,40),"help",()=>Open(Dialog.Help),"Controls and credits");
+        Button(new(x+263,Size.Y-84,73,40),"Log   F9",()=>Desk(0),bare:true);
         Button(new(Size.X-810,23,146,42),usingPad?"Run history":"Run history   R",OpenHistory,"log",
             hint:"Compare laps, corners and racing lines   ·   R");
         var aboutButton=new Rect2(Size.X-654,23,118,42);
@@ -156,7 +156,7 @@ public partial class Studio
         var graphicsButton=new Rect2(Size.X-526,23,164,42);
         FloatBox(graphicsButton);
         Button(graphicsButton,usingPad?"Settings":"Settings   F10",GraphicsOptions,"settings",
-            hint:"Graphics, captions and controller setup   ·   F10");
+            hint:"Graphics, captions, Mix desk and controller setup   ·   F10");
         var screenButton=new Rect2(Size.X-352,23,178,42);
         var exitButton=new Rect2(Size.X-164,23,140,42);
         FloatBox(screenButton); FloatBox(exitButton);

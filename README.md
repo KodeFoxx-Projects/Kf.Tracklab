@@ -99,7 +99,7 @@ Practice uses a dry circuit and keeps your lap records intact. Leave **Run histo
 
 A **Formula** car gains grip with speed. A **GT** rewards a clean exit. In a **Truck**, try braking a board earlier. Switch between them on a circuit you know and listen for the kerbs, the gravel under the floor and the air release as the truck brakes.
 
-Each class has three models with the same handling. Pick one of six livery patterns, select a paint channel and choose a swatch or open **Mix**. Drag the car to inspect all three colours. The garage remembers each combination. Paint a car featured in the opening film and your colours appear there too.
+Each class has three models with the same handling. Pick one of nine livery patterns, select a paint channel and choose a swatch or open **Mix**. Drag the car to inspect all three colours. The garage remembers each combination. Paint a car featured in the opening film and your colours appear there too.
 
 [See all nine vehicles](docs/media/lineup.png) · [Open the garage view](docs/media/garage.png) · [Meet the driver](docs/media/driver.png) · [Inspect a GT livery](docs/media/livery.png)
 
@@ -186,7 +186,7 @@ Press **C** for **TV**. The director holds the bend as the car approaches, follo
 
 - **V** switches between a clean picture, ’80s tape, ’90s colour and a cooler 2000s feed. Open **F10 → Graphics** to choose **Subtle**, **Classic** or **Worn** tracking for the ’80s picture.
 - **H** hides the instruments. Want to keep radio captions? Choose **F10 → Race & captions → Always**. Pick a caption size and contrast independently of the picture.
-- **F6** opens the [Mix desk](docs/media/mix.png). Balance the engine, surfaces, voices and crowd. Build a mix from four instruments in *After Hours* or switch to *Racing Game Menu*. Music stays off on track until you turn on **Music while racing**.
+- Open **Settings → Mix desk** or press **F6** to [balance the sound](docs/media/mix.png). Adjust the engine, surfaces, voices and crowd. Build a mix from four instruments in *After Hours* or switch to *Racing Game Menu*. Music stays off on track until you turn on **Music while racing**.
 
 <details>
 <summary><strong>See the wheel camera and the opening grid</strong></summary>
@@ -289,7 +289,9 @@ Use **Ctrl** on Windows or **Cmd** on Mac for file and undo shortcuts.
 
 In **corner practice**, **R** retries, **Tab** changes driver and restarts the approach, **C** switches cameras and **Esc** returns to the designer.
 
-On the **start screen**, **Enter** opens Design. **T** opens the Grand Prix, Papaya, Midnight and Heritage themes. In the **Mix desk**, use ↑/↓ to select a channel, ←/→ to adjust and Shift for 1% steps. **R** toggles race music. **Enter** or **Esc** keeps the mix and closes the desk.
+On the **start screen**, **Enter** opens Design. **T** opens the Grand Prix, Papaya, Midnight and Heritage themes. In the **Mix desk**, use ↑/↓ to select a channel, ←/→ to adjust and Shift for 1% steps. **R** toggles race music. **Tab** cycles controls and **Enter** activates a button or finishes editing a channel. **Esc** saves and returns.
+
+On a controller, move with the D-pad or left stick. **LB** jumps to channels and **RB** jumps to music. Press **A** to select a song or toggle a layer, then **B** to save and return.
 
 </details>
 
@@ -305,7 +307,9 @@ In the 0.3 preview, connect an Xbox-compatible pad before launch or while playin
 | Start and menus | D-pad or left stick moves the outline. A selects, B goes back. Menu opens settings on the start screen. |
 | Controller setup | Use the D-pad while testing the stick. A activates a setting. After selecting a binding, press the new button. |
 | Designer | Menu opens Hotlap. B returns to the start screen. Use the mouse and keyboard to edit the circuit. |
-| Garage | LB/RB change class. Right stick rotates the car. Y toggles AI. Select **Start hotlap** with A. |
+| Garage | LB/RB change class. Right stick rotates the car. Y toggles AI. X opens voices. Select **Start hotlap** with A. |
+| Voice list | Left/right switches between AI driver and engineer. Up/down moves through voices. A saves and previews, B cancels. |
+| Garage → Livery → Mix | Use left/right to adjust saturation, up/down for brightness and LB/RB for hue. Hold X for fine adjustments. A or B returns to the garage. Keyboard uses arrows, Q/E for hue, Shift for fine adjustments and Enter to finish. Changes save automatically. |
 | On track | Left stick steers, RT accelerates and LT brakes. Y changes camera, X calls for a stop, View switches drivers and Menu pauses or resumes. |
 | Recovery | A skips the tow or starts another session once back in the garage. |
 
@@ -326,7 +330,7 @@ The packaged game starts in full screen. Press **F11** or **Alt + Enter** to swi
 
 Open [Graphics](docs/media/graphics.png) on the start screen. **Balanced** limits the 3D render to about 2.3 million pixels while keeping text sharp. **Native** uses display resolution. **Performance** lowers 3D resolution, disables edge smoothing and starts with shadows, lens flares and cinematic focus off. Switch individual effects back on to compare.
 
-Use **Showroom test** for a short camera sequence or **TV test** for 30 seconds of moving-car coverage. Compare profiles at the same size on the same circuit. Look for higher average FPS, a lower 95th-percentile frame time and fewer frames taking 50 ms or more. Press **Esc** to cancel.
+From the start screen, open **Settings → Graphics**. Choose weather and use **Drive** for 30 seconds behind the moving AI car, **TV** for broadcast cameras or **Showroom** for a stationary car. **Dry + rain** runs two 15-second chase tests on the same circuit with a fresh warm-up for each. The two latest results stay visible so you can change one setting and repeat. If both runs hit the FPS cap, compare GPU time when available. Wet tyres and a slower line can change the scenery covered in 15 seconds. Compare profiles at the same size on the same circuit. Look for higher average FPS, a lower 95th-percentile frame time and fewer frames taking 50 ms or more. Press **Esc** to cancel.
 
 </details>
 

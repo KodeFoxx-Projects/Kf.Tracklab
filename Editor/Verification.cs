@@ -159,6 +159,39 @@ public partial class Studio
             void Click(Vector2 pos,bool twice=false) { Mouse(pos,true,twice); Mouse(pos,false); }
             void Move(Vector2 pos) => _GuiInput(new InputEventMouseMotion { Position=pos });
             await Frame();
+            if(OS.GetCmdlineUserArgs().Contains("--drive-benchmark-probe"))
+            {
+                Check(isolated && DisplayServer.GetName()!="headless","Driving benchmark requires real rendering");
+                Switch(examples.Single(c=>c.Name=="Circuit Zolder").Copy());
+                Welcome();
+                GraphicsOptions();
+                SetQuality(1);
+                tvConditions=1;
+                var saved=(conditions,autopilot,program,muted,broadcast);
+                await Capture("Drive-Settings");
+                StartTrackPass(true,true);
+                Check(tvInteractive && angle==Chase.Chase && race.Wetness==0,"dry chase start");
+                var carStart=race.Position;
+                var deadline=Time.GetTicksMsec()+65000;
+                foreach(int pass in new[]{1,2})
+                {
+                    while(tvInteractive && PassWeather<pass && Time.GetTicksMsec()<deadline) await Frame();
+                    Check(PassWeather==pass && race.AutoDrive && model.Visible && runId.Length==0,"isolated driving pass "+pass);
+                    Check(pass==1 || race.Compound==TyreCompound.Wet && rainLevel==1,"rain and wet tyres");
+                    await Capture(pass==1?"Drive-Dry":"Drive-Rain");
+                    await Frame();
+                    Check(race.Position!=carStart && race.Speed>0,"moving car");
+                }
+                while(tvInteractive && Time.GetTicksMsec()<deadline) await Frame();
+                Check(!tvTest && home && dialog==Dialog.Graphics && tvConditions==1 && rainLevel==0 &&
+                    saved==(conditions,autopilot,program,muted,broadcast),"driving benchmark restored settings");
+                Check(previousPass.Fps>0 && latestPass.Fps>0 && previousPass.Mode=="Chase · Dry" &&
+                    latestPass.Mode=="Chase · Heavy rain" && PassComparison().Contains("Weather"),"dry/rain comparison");
+                await Capture("Drive-Results");
+                GD.Print($"Driving benchmark passed · dry {previousPass.Fps:F1} fps · rain {latestPass.Fps:F1} fps");
+                BeginShutdown();
+                return;
+            }
             if(OS.GetCmdlineUserArgs().Contains("--keyboard-probe"))
             {
                 await VerifyKeyboardMenus(Frame,Capture);
@@ -685,13 +718,15 @@ public partial class Studio
             foreach(int i in new[]{2,0,3,1})
             {
                 int engineerBefore=EngineerSpeaker;
-                Click(origin+new Vector2(355+59*i,47)); await Frame();
+                Click(origin+new Vector2(355,47)); await Frame();
+                Click(origin+new Vector2(355,102+42*i)); await Frame();
                 Check(DriverSpeaker==i && EngineerSpeaker==engineerBefore && femaleDriver==(i>=2)
                     && inspectDriver && previewCar!.DriverHead.IsFinite(),"driver voice "+RadioNames[i]);
             }
             foreach(int i in new[]{0,2,1,TrackAudio.GpSpeaker,TrackAudio.GpFemaleSpeaker,3})
             {
-                Click(origin+new Vector2(i>=TrackAudio.GpSpeaker?852+47*(i-TrackAudio.GpSpeaker):613+59*i,47));
+                Click(origin+new Vector2(613,47)); await Frame();
+                Click(origin+new Vector2(613,102+42*i));
                 if(i>=TrackAudio.GpSpeaker) Check(sound.SpeechPlaying,"preview selected "+RadioNames[i]);
                 await Frame();
                 Check(EngineerSpeaker==i && DriverSpeaker==1 && femaleEngineer==(i is 2 or 3 or TrackAudio.GpFemaleSpeaker),
@@ -912,20 +947,20 @@ public partial class Studio
             Check(inRecovery && doubleCar!=null && historyCount==historyFrames.Length && coastCount==afterContact.Length,"physics replay");
             int firstShot=recoveryShot,firstFleet=recoveryFleet;
             float stopped=race.LapTime;
-            while(reel<1.38f) TickSession(.05);
+            while(reel<ContactCut*.78f) TickSession(.05);
             if(OS.GetCmdlineUserArgs().Contains("--gallery")) await Capture("Impact-replay");
             if(OS.GetCmdlineUserArgs().Contains("--gallery"))
             {
-                while(reel<3.51f) TickSession(.05);
+                while(reel<(TruckCut+LiftCut)*.5f) TickSession(.05);
                 await Capture("Recovery-lights");
             }
-            while(reel<6.12f) TickSession(.05);
+            while(reel<(LiftCut+DriveCut)*.5f) TickSession(.05);
             Check(rig!=null && model.Visible && race.LapTime==stopped && model.Position.Y>wreckAt.Origin.Y+1 && camera.GlobalTransform.IsFinite(),"lift and frozen clock");
             if(OS.GetCmdlineUserArgs().Contains("--gallery")) await Capture("Recovery");
-            while(reel<10.35f) TickSession(.05);
+            while(reel<(PitCut+UnloadCut)*.5f) TickSession(.05);
             Check(model.Position.DistanceTo(OnDeck().Origin)<.02f,"loaded chassis remains on bed");
             if(OS.GetCmdlineUserArgs().Contains("--gallery")) await Capture("Tow-pits");
-            while(reel<UnloadCut+.65f) TickSession(.05);
+            while(reel<UnloadCut+.33f*(GarageCut-UnloadCut)) TickSession(.05);
             Check(model.Position.Y>OnDeck().Origin.Y+.4f,"crane lifts chassis clear of deck at pit bay");
             if(OS.GetCmdlineUserArgs().Contains("--gallery")) await Capture("Tow-unload");
             var stoppedCarrier=rig!.Position;

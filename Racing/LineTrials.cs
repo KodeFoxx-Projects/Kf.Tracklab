@@ -82,11 +82,13 @@ internal static class LineTrials
         var candidates=new List<(float gain,int knot,LineChoice choice,float metres)>();
         var alternatives=new List<(float gain,int knot,LineChoice choice,float metres)>();
         var exits=new List<(float gain,int knot,float metres)>();
+        var kerbs=new List<(float gain,int knot,float metres)>();
         for(int k=0;k<layout.Radii.Length;k++)
         {
             cancel.ThrowIfCancellationRequested();
             if (!CornerPractice.CanStart(layout,k)) continue;
             var drill=new CornerPractice(track,layout,guide,car,k);
+            float metres=Array.Find(layout.Road,s=>s.Segment==k).Distance;
             float Time(LineChoice choice)
             {
                 drill.Retry(choice,false);
@@ -96,13 +98,19 @@ internal static class LineTrials
             float baseline=Time(LineChoice.Reference);
             if (!float.IsFinite(baseline)) continue;
             float referenceExit=drill.ExitSpeed;
-            float metres=Array.Find(layout.Road,s=>s.Segment==k).Distance;
             float best=baseline,bestExit=referenceExit;
             var winner=LineChoice.Reference;
             foreach(var option in Enum.GetValues<LineChoice>())
             {
-                if (option==LineChoice.Reference || option==LineChoice.VLine && !CornerPractice.VLineCandidate(layout,k)) continue;
+                if (option==LineChoice.Reference || option==LineChoice.VLine && !CornerPractice.VLineCandidate(layout,k) ||
+                    option==LineChoice.Kerb && !drill.HasInsideKerb) continue;
                 float time=Time(option);
+                if(option==LineChoice.Kerb)
+                {
+                    if(drill.ClippedKerb && time+.02f<best && drill.ExitSpeed>=Math.Max(referenceExit,bestExit))
+                        kerbs.Add((best-time,k,metres));
+                    continue;
+                }
                 if(option==LineChoice.VLine)
                 {
                     if(time+.04f<baseline && drill.ExitSpeed>referenceExit)
@@ -134,7 +142,7 @@ internal static class LineTrials
             }
         }
         AddSpaced(candidates);
-        if (choices.Count==0 && exits.Count==0 && alternatives.Count==0) return new(choices,0,0);
+        if (choices.Count==0 && exits.Count==0 && alternatives.Count==0 && kerbs.Count==0) return new(choices,0,0);
         float Stint(bool trial,bool learned=false)
         {
             var driver=new HotLap(track,layout,guide,car,RunPlan.Push);
@@ -152,7 +160,8 @@ internal static class LineTrials
                 if ((i&511)==0) cancel.ThrowIfCancellationRequested();
                 int previous=driver.Lap;
                 driver.Step(dt,0,0,0);
-                if (!driver.LapValid || driver.Damage!=0 || driver.PitRequested ||
+                if (!driver.LapValid || driver.Damage!=0 || driver.PitRequested || driver.ImpactCount>0 ||
+                    driver.Lap>=1 && driver.Tyres is not {Grass:0,Gravel:0,Kerb:<=.5f} ||
                     driver.Lap>=1 && !driver.WithinTrackLimits)
                     return float.PositiveInfinity;
                 if(previous==driver.Lap || !driver.LastCrossingFlying) continue;
@@ -203,13 +212,13 @@ internal static class LineTrials
                 return new(new(),reference,reference);
         }
         var verified=new Result(choices,reference,proposed);
-        if(alternatives.Count==0 || remaining<=0) return verified;
+        if(alternatives.Count==0 || remaining<=0) return CheckKerbs(verified);
 
         // Test the smaller gains together, against the verified plan on
         // both fresh and learned pace. Never discard an existing winner.
         choices=new(verified.Choices);
         AddSpaced(alternatives);
-        if(choices.Count==verified.Choices.Count) return verified;
+        if(choices.Count==verified.Choices.Count) return CheckKerbs(verified);
         bool Improves(out float time)
         {
             time=Stint(true);
@@ -217,14 +226,50 @@ internal static class LineTrials
             if(learnedPlan==0) learnedPlan=Stint(false,true);
             return float.IsFinite(learnedPlan) && Stint(true,true)+.02f<learnedPlan;
         }
-        if(Improves(out float improved)) return new(choices,reference,improved);
+        if(Improves(out float improved)) return CheckKerbs(new(choices,reference,improved));
         // With no accepted changes, allow one rescue attempt. The largest
         // drill gain can hide a better line elsewhere after learning.
         if(verified.Choices.Count==0 && choices.Count>1 && remaining>1)
         {
             choices.Remove(alternatives[0].knot);
-            if(Improves(out improved)) return new(choices,reference,improved);
+            if(Improves(out improved)) return CheckKerbs(new(choices,reference,improved));
         }
-        return verified;
+        return CheckKerbs(verified);
+
+        Result CheckKerbs(Result plan)
+        {
+            if(kerbs.Count==0) return plan;
+            choices=new(plan.Choices);
+            // Smaller alternatives may have been rejected. Space new trials
+            // against only the lines that survived the earlier tests.
+            used.Clear();
+            foreach(int knot in choices.Keys) used.Add(Array.Find(layout.Road,s=>s.Segment==knot).Distance);
+            kerbs.Sort((a,b)=>b.gain.CompareTo(a.gain));
+            int budget=3;
+            float fresh=plan.Trial, learned=Stint(true,true);
+            if(!float.IsFinite(learned)) return plan;
+            foreach(var k in kerbs)
+            {
+                bool replacing=choices.TryGetValue(k.knot,out var previous);
+                if(!replacing && Nearby(k.metres) || previous==LineChoice.VLine) continue;
+                if(budget--==0) break;
+                choices[k.knot]=LineChoice.Kerb;
+                float trial=Stint(true);
+                if(trial+.02f<fresh)
+                {
+                    float experienced=Stint(true,true);
+                    if(experienced+.02f<learned)
+                    {
+                        fresh=trial;
+                        learned=experienced;
+                        if(!replacing) used.Add(k.metres);
+                        continue;
+                    }
+                }
+                if(replacing) choices[k.knot]=previous;
+                else choices.Remove(k.knot);
+            }
+            return new(choices,reference,fresh);
+        }
     }
 }

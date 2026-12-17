@@ -93,12 +93,18 @@ public partial class Studio
                 int shot=recoveryShot, truck=recoveryFleet;
                 AskCrash(); ConfirmCrash();
                 Check(!racePaused && race.StagingCrash && race.AutoDrive!=manual && !race.LapValid,"explicit staged crash");
-                DriveUntil(()=>inRecovery,180);
+                if(!manual) Check(race.ApproachingCrash && race.Position==position,"stunt continues from live lap");
+                DriveUntil(()=>inRecovery,350);
                 Check(race.NeedsRecovery && race.ImpactCount>0 && historyCount>0 && doubleCar!=null,"real impact and replay");
                 Check(shot!=recoveryShot && truck!=recoveryFleet,"vary camera and flatbed");
                 shots.Add(recoveryShot); trucks.Add(recoveryFleet);
                 Check(memory.SequenceEqual(race.ExportLearning()) && JsonSerializer.Serialize(times)==records,"impact cannot teach or score");
-                DriveUntil(()=>backInPit,170);
+                // Delay the welfare check once to exercise slower voice takes.
+                if(tests==0) radioTime+=4;
+                DriveUntil(()=>rig!=null,150);
+                Check(replayedHit && reel>=TruckCut && !radioQueue.Any(call=>call.Cue=="flatbed"),
+                    "replay and radio dispatch before the truck arrives");
+                DriveUntil(()=>backInPit,180);
                 Check(race.Damage==0 && !race.NeedsRecovery && race.Position==race.Bay.Position && rig!=null,
                     "tow, repair and garage placement");
                 RecoveryInput(Key.Enter);

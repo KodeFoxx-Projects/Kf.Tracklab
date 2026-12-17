@@ -46,6 +46,7 @@ public partial class Studio
             times=new LapRecords();
             times.Prepare();
             race.ClearDemonstrations();
+            race.ClearKerbLines();
             BeginTelemetry();
             runLap=race.Lap;
             if(runId.Length>0) comparison=new(layout.Length);

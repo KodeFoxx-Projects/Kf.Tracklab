@@ -13,63 +13,103 @@ public partial class Studio
     int savedBroadcast;
     RunPlan savedPlan;
     readonly List<ulong> tvAll=new(3800);
-    string tvRate="Starting TV cameras…";
+    string tvRate="Warming up…";
+    bool driveTest, compareRain;
+    int chosenWeather;
+    ulong driveWarmup;
+    int recentFrames;
+    double passGpuTime;
+    int passGpuSamples;
+    readonly record struct PassStats(float Fps,float P95,int Slow,float GpuMs);
+    PassStats pendingDry;
+    double recentStart;
+    const int HeavyRainIndex=3;
+    int PassWeather=>compareRain ? (tvConditions==0?1:2) : 0;
 
     // A short in-game benchmark uses the actual scene. Do not read or write
     // records, line memory or garage settings during this diagnostic.
-    void StartTVPass()
+    void StartTVPass()=>StartTrackPass(false,false);
+    void StartTrackPass(bool chase,bool paired)
     {
         if(!home || tvTest || benchmarking) return;
+        bool CanRun(int index)=>Vehicle.CanLaunch(layout,carClass,RunPlan.Push,
+            SuggestedAt(SurfaceWater[index],RunPlan.Push),SurfaceWater[index]);
         if(!track.Closed || layout.Intersects || layout.Pit.Length<2 ||
-           !Vehicle.CanLaunch(layout,carClass,RunPlan.Push,BenchmarkTyre,SurfaceWater[tvConditions]))
+           !(paired?CanRun(0) && CanRun(HeavyRainIndex):CanRun(tvConditions)))
         {
-            Notify("Open a driveable circuit before running the TV test.");
+            Notify("Open a driveable circuit before running the benchmark.");
             return;
         }
         savedAutopilot=autopilot; savedPlan=program;
         savedMuted=muted; savedBroadcast=broadcast;
+        chosenWeather=tvConditions;
+        compareRain=paired;
+        driveTest=chase;
+        if(paired) tvConditions=0;
         tvInteractive=tvTest=true;
-        tvSeconds=30;
+        tvSeconds=paired?15:30;
+        benchmarkSize=GetWindow().Size;
+        EnterStudio();
+        BeginMeasuredPass();
+    }
+
+    void BeginMeasuredPass()
+    {
         tvBox=tvIncident=false;
-        tvPrevious=tvStart=tvWindow=0;
-        tvTotal=tvFrame=tvSlow=tvCuts=0;
+        tvPrevious=tvStart=tvWindow=driveWarmup=0;
+        tvTotal=tvFrame=tvSlow=tvCuts=recentFrames=0;
+        recentStart=passGpuTime=0;
+        passGpuSamples=0;
         tvAll.Clear(); tvIntervals.Clear();
         measuredShot=TvShot.None;
         renderCpu=renderGpu=0;
-        tvRate="Starting TV cameras…";
-        benchmarkSize=GetWindow().Size;
-        EnterStudio();
-        StartTVPassCore(false,broadcast);
+        tvRate="Warming up…";
+        targets.Clear();
+        StartTVPassCore(false,savedBroadcast);
     }
+
     void StopTVPass(bool cancelled)
     {
         if(!tvInteractive) { BeginShutdown(); return; }
         RenderingServer.ViewportSetMeasureRenderTime(GetViewport().GetViewportRid(),false);
         EndSession();
-        tvInteractive=tvTest=false;
+        if(!cancelled && tvAll.Count>0)
+        {
+            tvAll.Sort();
+            float fps=1e6f*tvAll.Count/(tvPrevious-tvStart);
+            var stats=new PassStats(fps,tvAll[(95*tvAll.Count-1)/100]*.001f,tvAll.Count(v=>v>=50000),
+                passGpuSamples==0?0:(float)(passGpuTime/passGpuSamples));
+            if(PassWeather==1)
+            {
+                // Commit both rows together. Cancelling during rain preserves the previous comparison.
+                pendingDry=stats;
+                tvConditions=HeavyRainIndex;
+                BeginMeasuredPass();
+                return;
+            }
+            if(PassWeather==2) RecordBenchmark(pendingDry,"Chase · "+Conditions[0],tvSeconds);
+            RecordBenchmark(stats,(driveTest?"Chase":"TV")+" · "+Conditions[tvConditions],tvSeconds);
+        }
+        else playtest?.Write("benchmark","Cancelled");
+        tvInteractive=tvTest=driveTest=compareRain=false;
+        tvConditions=chosenWeather;
         muted=savedMuted; program=savedPlan; autopilot=savedAutopilot;
         SetBroadcast(savedBroadcast);
         Welcome();
-        tvAll.Sort();
-        if(cancelled || tvAll.Count==0)
-            FinishBenchmark(0,0,0);
-        else
-        {
-            float fps=1e6f*tvAll.Count/(tvPrevious-tvStart);
-            FinishBenchmark(fps,tvAll[(95*tvAll.Count-1)/100]*.001f,tvAll.Count(v=>v>=50000));
-            resultLabel=$"TV · {Conditions[tvConditions]}   /   "+resultLabel;
-        }
+        Open(Dialog.Graphics);
         targets.Clear();
     }
+
     void DrawTVPass()
     {
-        float x=Size.X/2-250,y=Size.Y-102;
-        Glass(x,y,500,78,.94f,.82f);
-        Label($"TV   /   {CarNames[ClassId]}   /   {Conditions[tvConditions]}",x+18,y+20,16,White,bold);
+        float x=Size.X/2-274,y=Size.Y-102;
+        Glass(x,y,548,78,.94f,.82f);
+        string mode=compareRain?$"{PassWeather} / 2":driveTest?"Chase":"TV";
+        Label($"{mode}   ·   {CarNames[ClassId]}   ·   {Conditions[tvConditions]}   ·   {race.Speed*3.6:F0} km/h",x+18,y+20,16,White,bold);
         Label(tvRate,x+18,y+48,14,White,medium);
-        Button(new(x+363,y+14,120,43),usingPad?"Cancel   B":"Cancel   Esc",()=>StopTVPass(true));
+        Button(new(x+410,y+14,120,43),usingPad?"Cancel   B":"Cancel   Esc",()=>StopTVPass(true));
         float duration=tvStart==0?0:(tvPrevious-tvStart)*.000001f;
-        Box(new(x+16,y+67,468*Math.Clamp(duration/tvSeconds,0,1),3),High);
+        Box(new(x+16,y+67,516*Math.Clamp(duration/tvSeconds,0,1),3),High);
     }
     int tvSeconds, tvFrame, tvCuts, tvConditions;
     TyreCompound BenchmarkTyre=>SuggestedAt(SurfaceWater[tvConditions],RunPlan.Push);
@@ -114,8 +154,8 @@ public partial class Studio
             for(int i=0;i<120*690 && race.Lap<1;i++) race.Step(StepTime,0,0,0);
             SyncCapture();
         }
-        CameraMode(Chase.Director);
-        elapsedAtRefresh=0;
+        CameraMode(driveTest?Chase.Chase:Chase.Director);
+        elapsedAtRefresh=.5;
         sound.Silence(true);
         treeWrites=world.TreeUploads; treeBytes=world.TreeUploadBytes;
         RenderingServer.ViewportSetMeasureRenderTime(GetViewport().GetViewportRid(),true);
@@ -141,6 +181,11 @@ public partial class Studio
         ulong now=Time.GetTicksUsec();
         if(tvStart==0)
         {
+            if(tvInteractive)
+            {
+                if(driveWarmup==0) driveWarmup=now;
+                if(now-driveWarmup<WarmupUs) return;
+            }
             EndCarrierWarmup();
             tvPrevious=tvWindow=tvStart=now;
             return;
@@ -155,15 +200,22 @@ public partial class Studio
         if(tvShot!=measuredShot) { measuredShot=tvShot; tvCuts++; }
         var rid=GetViewport().GetViewportRid();
         renderCpu+=RenderingServer.ViewportGetMeasuredRenderTimeCpu(rid);
-        renderGpu+=RenderingServer.ViewportGetMeasuredRenderTimeGpu(rid);
+        double gpuMs=RenderingServer.ViewportGetMeasuredRenderTimeGpu(rid);
+        renderGpu+=gpuMs;
+        if(tvInteractive && gpuMs>0) { passGpuTime+=gpuMs; passGpuSamples++; }
         var elapsed=(now-tvStart)/1000000d;
         if(tvInteractive && elapsed>=elapsedAtRefresh)
         {
-            elapsedAtRefresh=elapsed+.25;
-            tvRate=Invariant($"{elapsed:F1} / {tvSeconds} s    ·    {tvTotal/elapsed:F1} FPS    ·    {tvShot}");
+            elapsedAtRefresh=elapsed+.5;
+            double current=(tvTotal-recentFrames)/(elapsed-recentStart);
+            recentStart=elapsed;
+            recentFrames=tvTotal;
+            string gpu=passGpuSamples>0?Invariant($"   ·   GPU {passGpuTime/passGpuSamples:F2} ms"):"";
+            tvRate=Invariant($"{current:F1} FPS   ·   {tvTotal/elapsed:F1} avg{gpu}   ·   {elapsed:F1} / {tvSeconds} s");
         }
         if(tvBox && elapsed>=5) { tvBox=false; Box(); }
-        if(tvIncident && elapsed>=tvSeconds-20 && !inRecovery)
+        // Leave room for the live AI approach, stop, replay and full tow.
+        if(tvIncident && elapsed>=tvSeconds-54 && !inRecovery)
         {
             tvIncident=false; PauseRace(true); AskCrash(); ConfirmCrash();
             if(racePaused) PauseRace(false);

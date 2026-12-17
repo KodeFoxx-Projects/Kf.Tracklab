@@ -117,7 +117,11 @@ public sealed partial class HotLap
         if(!float.IsFinite(rainfall) || !float.IsFinite(sunlight)) return;
         Rainfall=Math.Clamp(rainfall,0,1);
         Sunlight=Math.Clamp(sunlight,0,1);
-        if(Rainfall>0) _water??=new WetTrack(_layout,_halfWidth,0);
+        if(Rainfall>0 && _water==null)
+        {
+            ClearKerbLines();
+            _water=new WetTrack(_layout,_halfWidth,0);
+        }
     }
 
     public int WaterColumns => WetTrack.Columns(_layout.Length);

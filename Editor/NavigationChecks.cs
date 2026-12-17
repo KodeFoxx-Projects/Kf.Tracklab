@@ -136,6 +136,16 @@ public partial class Studio
         selectedPad=previousPad;
         Check(!tvInteractive && !tvTest && home && dialog==Dialog.Graphics,"controller benchmark cancellation");
         Check(conditions==garageConditions && rainLevel==0,"TV weather stays out of the garage");
+        var before=(previousPass,latestPass);
+        StartTrackPass(true,true);
+        Check(race.AutoDrive && angle==Chase.Chase && tvConditions==0 && race.Speed>0,"moving dry pass");
+        // Finish a synthetic dry sample and cancel the second pass before it draws.
+        tvAll.Add(16_667); tvStart=10; tvPrevious=16_677;
+        StopTVPass(false);
+        Check(PassWeather==2 && race.Compound==TyreCompound.Wet && rainLevel==1,"paired heavy rain");
+        Esc();
+        Check(before==(previousPass,latestPass) && tvConditions==3 && !tvTest && rainLevel==0,
+            "cancelled rain preserves prior results and weather choice");
         await frame();
         Check(home && dialog==Dialog.Graphics,"graphics remains open after cancellation");
         GD.Print($"Navigation passed · {GetWindow().Size} · all four race cameras, confirmations, garage and benchmark");

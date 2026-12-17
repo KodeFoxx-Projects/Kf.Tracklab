@@ -180,7 +180,7 @@ public partial class Studio
         race.AutoDrive=autopilot=!race.AutoDrive;
         race.GamepadDriving=false;
         if(!race.AutoDrive) SilenceDriver();
-        coach?.Break();
+        coach?.SwitchDriver();
         comparison?.Break();
         multiplier=1;
         nextDriverCheck = Time.GetTicksMsec()+15000;
@@ -334,7 +334,7 @@ public partial class Studio
             bool validBeforeStep=race.LapValid;
             if(changingWeather) AdvanceSky();
             if(practice!=null) practice.Step(StepTime,steer,throttle,brake);
-            else if (race.StagingCrash) race.StepCrash(StepTime);
+            else if (race.StagingCrash) StepCrashDemo();
             else race.Step(StepTime,steer,throttle,brake);
             bool crossed=race.Lap>lapBeforeStep;
             bool outside=practice==null && !race.WithinTrackLimits && !race.PitRequested && !race.LapValid;

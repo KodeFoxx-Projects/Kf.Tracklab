@@ -320,12 +320,12 @@ static void TestRunFeed(string profile)
 static void TestGarage(string directory)
 {
     var garage = new Garage(directory);
-    var defaults = new string[3, 6, 3];
+    var defaults = new string[3, Garage.Patterns, 3];
     var palettes = new HashSet<string>();
     for (int car = 0; car < 3; car++)
     {
         Check(garage.Variant(car) == 0 && garage.Pattern(car) == 0, "Default model and pattern");
-        for (int pattern = 0; pattern < 6; pattern++)
+        for (int pattern = 0; pattern < Garage.Patterns; pattern++)
         {
             garage.SelectPattern(car, pattern);
             var colours = Enumerable.Range(0, 3).Select(ch => garage.Colour(car, ch)).ToArray();
@@ -343,7 +343,7 @@ static void TestGarage(string directory)
     for (int car = 0; car < 3; car++)
     {
         for (int model = 0; model < 3; model++)
-        for (int pattern = 0; pattern < 6; pattern++)
+        for (int pattern = 0; pattern < Garage.Patterns; pattern++)
         {
             garage.SelectVariant(car, model);
             garage.SelectPattern(car, pattern);
@@ -367,7 +367,7 @@ static void TestGarage(string directory)
     garage = new Garage(directory);
     for (int car = 0; car < 3; car++)
     for (int model = 0; model < 3; model++)
-    for (int pattern = 0; pattern < 6; pattern++)
+    for (int pattern = 0; pattern < Garage.Patterns; pattern++)
     {
         garage.SelectVariant(car, model);
         garage.SelectPattern(car, pattern);
@@ -382,12 +382,32 @@ static void TestGarage(string directory)
     Check(!new Garage(path).Save(), "Inaccessible garage directory");
     var data = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!;
     data["Variants"]![0] = -1;
-    data["Patterns"]![0] = 6;
+    data["Patterns"]![0] = Garage.Patterns;
     data["Paint"]![0] = "zzzzzz";
     File.WriteAllText(path, data.ToJsonString());
     garage = new Garage(directory);
     Check(garage.Colour(0, 0) == defaults[0, 0, 0] && garage.Colour(0, 1) == Custom(0, 0, 0, 1),
         "Invalid fields leave valid choices intact");
+
+    var oldPaint = Enumerable.Range(0, 3 * 3 * 6 * 3).Select(i => i.ToString("x6")).ToArray();
+    File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(new
+    {
+        Version = 1, Variants = new[] { 0, 1, 2 }, Patterns = new[] { 3, 4, 5 }, Paint = oldPaint
+    }));
+    garage = new Garage(directory);
+    for (int car = 0; car < 3; car++)
+    for (int model = 0; model < 3; model++)
+    for (int pattern = 0; pattern < 6; pattern++)
+    for (int channel = 0; channel < 3; channel++)
+        Check(garage.Colour(car, model, pattern, channel) == oldPaint[((car * 3 + model) * 6 + pattern) * 3 + channel],
+            "Preserve every legacy paint slot");
+    garage.SelectPattern(2, 8);
+    Check(garage.Colour(2, 1) == defaults[2, 8, 1], "New patterns start with their own palette");
+    garage.Paint(2, 1, "bada55");
+    Check(garage.Save(), "Save expanded palette");
+    garage = new Garage(directory);
+    Check(garage.Pattern(0) == 3 && garage.Pattern(2) == 8 && garage.Colour(2, 1) == "bada55" &&
+        garage.Colour(2, 2, 5, 2) == oldPaint[^1], "New and old paint survive a reload");
     foreach (string damaged in new[] { "{", "null", """{"Version":1,"Variants":[]}""", new string('x', 20_000) })
     {
         File.WriteAllText(path, damaged);

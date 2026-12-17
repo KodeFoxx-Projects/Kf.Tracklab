@@ -22,6 +22,8 @@ public partial class Studio
         {
             Check(home && opening==Sting && studioAge==StudioDuration && warmupFrames==0 &&
                 film==null && cast.Count==0 && displayCar is { Visible:true } && Silent(),action);
+            Check(!weatherActive && rainLevel==0 && lensWater==0 && drops?.Visible!=true &&
+                spray?.Visible!=true && lensRain?.Visible!=true,action+" left weather on the menu");
             await frame();
             Check(home && Silent(),action+" restarted audio");
         }
@@ -119,6 +121,15 @@ public partial class Studio
         Check(opening>0 && music.Playing && studioChime.Playing,"score did not overlap ident");
         Press(Key.Escape);
         await ExpectMenu("escape during score");
+
+        Restart();
+        Handoff(true);
+        var weather=(conditions,useLensDrops);
+        UpdateWelcome(11.9f);
+        Check(rainLevel>0 && spray.Visible && drops?.Visible==true,"rainy pass");
+        Press(Key.Space);
+        await ExpectMenu("skip during rain");
+        Check(weather==(conditions,useLensDrops),"intro changed race weather or lens preference");
 
         for(song=0;song<2;song++)
         {
@@ -284,6 +295,15 @@ public partial class Studio
                 }
 
                 var cars=filmCars[i];
+                if(cue.Camera is FilmCamera.Approach or FilmCamera.TracksidePass)
+                {
+                    Check(rainLevel>0 && drops?.Visible==true && spray?.Visible==true &&
+                        spray.Multimesh.VisibleInstanceCount==SprayPairs*2 &&
+                        cars.All(car=>car.Compound==TyreCompound.Wet),"rain and spray across camera cut");
+                    Check((lensRain?.Visible==true)==(useLensDrops && quality>0),"rain lens preference");
+                }
+                else Check(rainLevel==0 && !weatherActive && spray?.Visible!=true &&
+                    lensRain?.Visible!=true && drops?.Visible!=true,"rain leaked into another shot");
                 Check(TryCinematicFocus(out float metres,out float band,out float aperture) &&
                     float.IsFinite(metres) && metres>0 && float.IsFinite(band) && band>0 &&
                     float.IsFinite(aperture) && aperture>0,"invalid focus");

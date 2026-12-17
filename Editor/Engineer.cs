@@ -78,6 +78,15 @@ public partial class Studio
 
     void NextCall()
     {
+        // Leave a beat between the opening radio exchange and a queued
+        // pit release. Safety calls can still preempt this quiet interval.
+        if(activeCue is "check" or "readback" && pendingMarshal.Length==0 &&
+            radioQueue.TryPeek(out var next) && next.Cue=="go")
+        {
+            activeCue=transmission=speaker="";
+            radioTime=.32f;
+            return;
+        }
         while(TakeRadioCall(out var call))
         {
             if(call.Driver && !DriverOnRadio) continue;

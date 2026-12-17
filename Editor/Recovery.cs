@@ -22,8 +22,10 @@ public partial class Studio
     PitBay recoveryBay;
     V incidentPoint,approach,inward;
     float reel,previousTravel;
-    const float ContactCut=1.77f,TruckCut=2.58f,LiftCut=4.43f,DriveCut=7.85f,PitCut=9.36f,
-        UnloadCut=11.42f,GarageCut=13.42f;
+    // Let the impact settle and the welfare check play before the truck
+    // enters. The tow, lift, transit and unload all use this same clock.
+    const float ContactCut=3.1f,TruckCut=6.4f,LiftCut=9.1f,DriveCut=13.3f,PitCut=15.4f,
+        UnloadCut=17.9f,GarageCut=20.4f;
 
     Pose LivePose()=>new(race.Position,race.Forward,race.Gear<0?-race.Speed:race.Speed,race.Steering,race.Brake,
         race.LateralG,race.LongitudinalG,altitude);
@@ -323,6 +325,16 @@ public partial class Studio
         if(!backInPit)
         {
             float prev=reel;
+            // A longer voice take may still have the dispatch call queued.
+            // Ease the last second of slow motion until the call starts.
+            // RadioFrame runs on real time and Skip remains immediate.
+            if(reel>=TruckCut-1 && reel<TruckCut)
+                foreach(var call in radioQueue)
+                    if(call.Cue=="flatbed")
+                    {
+                        dt*=Math.Min(1,TruckCut-reel);
+                        break;
+                    }
             reel+=dt;
             // Choose a short frame early in the approach. Never construct
             // the lorry on the replay's impact or camera-cut frame.

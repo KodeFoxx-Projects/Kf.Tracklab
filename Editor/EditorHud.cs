@@ -30,6 +30,7 @@ public partial class Studio
         if(benchmarking) { DrawBenchmark(); return; }
         if(dialog==Dialog.Graphics)
         {
+            if(mixOpen) { DrawMix(); return; }
             Box(new Rect2(Vector2.Zero,Size),new Color("080b11b5"));
             Register(new Rect2(Vector2.Zero,Size),controllerOpen?ControllerOptions:GraphicsOptions);
             drawingDialog=true;

@@ -18,6 +18,9 @@ public partial class Studio
             _Input(input);
         }
         Check(isolated,"requires a disposable profile");
+        // This probe drives _Input directly and exits afterwards. A physical mouse
+        // motion during a screenshot would otherwise clear its keyboard focus.
+        SetProcessInput(false);
         selectedPad=-1;
         Welcome();
         await frame();
@@ -34,14 +37,20 @@ public partial class Studio
         var first=padArea;
         Press(Key.Tab,true); Press(Key.Tab);
         Check(first!=default && padArea==first,"garage wrap");
-        Press(Key.Right); Press(Key.Enter);
+        Press(Key.Enter); await frame();
+        Press(Key.Down); Press(Key.Enter);
         await frame();
         Check(DriverSpeaker==1 && inspectDriver,"select Bryce");
-        Press(Key.Right); Press(Key.Right); Press(Key.Up);
+        Press(Key.Tab);
         Check(FocusedTarget().Hint.Contains("Bryce"),"find driver preview");
         Press(Key.Enter);
         Press(Key.Tab);
-        for(int i=0;i<5;i++) Press(Key.Right);
+        Press(Key.Enter); await frame();
+        Press(Key.Down); Press(Key.Escape); await frame();
+        Check(voiceList==VoiceList.Closed && dialog==Dialog.Setup &&
+            padArea==VoiceField(VoiceList.Engineer),"dismiss voice list and restore engineer focus");
+        Press(Key.Enter); await frame();
+        for(int i=0;i<5;i++) Press(Key.Down);
         Press(Key.KpEnter);
         await frame();
         Check(EngineerSpeaker==TrackAudio.GpFemaleSpeaker && DriverSpeaker==1,"select engineer independently");
@@ -56,7 +65,18 @@ public partial class Studio
         Press(Key.Escape); await frame();
         Press(Key.Tab);
         Check(padArea==first,"return to voices");
-        Press(Key.Tab,true); Press(Key.Enter); await frame();
+        for(int i=0;i<4;i++) Press(Key.Tab,true);
+        Check(padArea==paintButton,"reach colour mixer");
+        Press(Key.Enter); await frame();
+        var paint=(hue,saturation,brightness);
+        Press(Key.E,true); Press(Key.Left,true); Press(Key.Down,true);
+        Check(EditingPaint && Math.Abs(hue-paint.hue-1f/360)<.0001f &&
+            Math.Abs(saturation-paint.saturation+.01f)<.0001f &&
+            Math.Abs(brightness-paint.brightness+.01f)<.0001f,"fine colour steps");
+        Press(Key.Enter); await frame();
+        Check(!mixing && padArea==paintButton,"finish custom paint");
+        for(int i=0;i<3;i++) Press(Key.Tab);
+        Press(Key.Enter); await frame();
         Check(view==View.Race && !racePaused && !keyboardFocus && race.AutoDrive,"launch");
         Press(Key.Tab);
         Check(!race.AutoDrive && !keyboardFocus,"live driver handoff");
@@ -88,6 +108,10 @@ public partial class Studio
         }
         selectedPad=3;
         Press(Key.F10); await frame();
+        Press(Key.F6); await frame();
+        Check(mixOpen && racePaused,"F6 from paused settings");
+        Press(Key.Escape); await frame();
+        Check(!mixOpen && dialog==Dialog.Graphics && racePaused,"Escape preserves settings and pause");
         Pad(JoyButton.DpadDown);
         for(int i=0;i<3;i++) Pad(JoyButton.DpadRight);
         for(int i=0;i<4;i++) Pad(JoyButton.DpadDown);

@@ -79,7 +79,7 @@ node tools/check-opening.mjs "$folder"/TrackLab-test-*/runs/*.jsonl "$folder/pro
 
 Add `--hold-size` after `--intro-probe` for a fixed-window comparison. Isolated tests keep the requested size. To test packaged startup, omit the engine window flags and use `-- --smoke --intro-probe --hold-size --package-display`. Check for `fullscreen=True`. The second file is optional for an existing `--record-intro` run, but JSONL sampling can pause during focus changes.
 
-For the first recovery comparison, start at 1920 × 1080 with `-- --smoke --intro-probe --hold-size --tow --seconds=28 --track=5 --car=0 --quality=2 --filter=1`. This continues from the opening into Zolder in a Formula car with Native 80s TV. It skips the separate benchmark truck warm-up. Check for `First recovery returned to garage=True` and inspect every `TV_SAMPLE` peak, including dispatch and unloading.
+For the first recovery comparison, start at 1920 × 1080 with `-- --smoke --intro-probe --hold-size --tow --seconds=62 --track=5 --car=0 --quality=2 --filter=1`. This continues from the opening into Zolder in a Formula car with Native 80s TV. It skips the separate benchmark truck warm-up. The longer window includes the AI approach, impact replay, dispatch and tow. Check for `First recovery returned to garage=True` and inspect every `TV_SAMPLE` peak, including dispatch and unloading.
 
 ## Archives
 

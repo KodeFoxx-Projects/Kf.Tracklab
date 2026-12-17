@@ -32,8 +32,9 @@ public partial class Studio
         Box(body, Panel, 16);
         Label("STUNT  /  IMPACT REPLAY", cx, cy-95, 13, Warning, bold, .5f);
         Label("Force a crash?", cx, cy-58, 25, Text, bold, .5f);
-        Label("End this run with a high-speed trip into the barriers.", cx, cy-19, 15, Text, medium, .5f);
-        Label("Watch the replay and tow back to the garage.", cx, cy+5, 15, Text, medium, .5f);
+        Label(race.CanApproachCrash ? "The AI will drive on and miss a turn ahead." :
+            "Start a rolling crash demo at a suitable barrier.", cx, cy-19, 15, Text, medium, .5f);
+        Label("Watch the impact replay and tow back to the garage.", cx, cy+5, 15, Text, medium, .5f);
         Label("Your lap records and circuit stay safe.", cx, cy+33, 14, Dim, medium, .5f);
         // The pause button is on the right. A double-click cannot confirm.
         Button(new(cx-219, cy+60, 211, 44), "Force crash", ConfirmCrash, primary:true);
@@ -51,8 +52,7 @@ public partial class Studio
             return;
         }
 
-        // Begin a fresh replay buffer at the new launch point, with no
-        // trail of rubber or bodywork connecting it to the previous pose.
+        // Keep a demonstration separate from the driver's actual lap.
         ResetTelemetryLap();
         ClearRecovery();
         ResetRadio();
@@ -69,5 +69,22 @@ public partial class Studio
         CameraMode(Chase.Chase);
         playtest?.Write("stunt", "Force crash confirmed · " + DrivingContext());
         PauseRace(false);
+        if(race.ApproachingCrash) Notify("AI driving to the next suitable turn  ·  Timing stopped");
+    }
+
+    void StepCrashDemo()
+    {
+        bool approach=race.ApproachingCrash;
+        race.StepCrash(StepTime);
+        if(race.NeedsRecovery) return;
+        if(!race.StagingCrash)
+        {
+            playtest?.Write("stunt", "No suitable impact · " + DrivingContext());
+            accumulator=StepTime;
+            PauseRace(true);
+            Notify("No clear barrier ahead. Demo stopped and lap paused.");
+        }
+        else if(approach && !race.ApproachingCrash)
+            playtest?.Write("stunt", "Missed turn · " + DrivingContext());
     }
 }

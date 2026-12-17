@@ -5,8 +5,8 @@
 1. Pick a **Push** or **Qualifying** session. Turn **Recording** on in Run history. Let the AI run a clean flying lap so the engineer has a reference.
 2. Take over with **View** or **Tab** before braking. Press **J** to compare paths. Watch for the ring around the bend and keep control until you clear the exit.
 3. Try a later rotation. Leave the car straighter as you add throttle. A slower apex can work if the extra speed helps you down the following straight.
-4. Hand back to the AI. Watch for **AI trying your line**. In the pause menu, compare **Speed**, **Throttle** and **Brake** at the same distance. The AI learning row shows active and pending counts. Check the engineer notes in Run history for the decision.
-5. For a repeatable test, select a rounded bend in Design and choose **Practise**. Run **Reference**, then **V-line**. The approach is held constant. Check the exit speed and time to the following braking zone. Repeat the quicker alternative twice for a saved practice result.
+4. Keep the next **80 m** clean. You can hand back to the AI as soon as you cross the exit gate. Watch for **AI trying your line** on a later pass. In the pause menu, compare **Speed**, **Throttle** and **Brake** at the same distance. The AI learning row shows active and pending counts. Check the engineer notes in Run history for the decision.
+5. For a repeatable test, select a rounded bend in Design and choose **Practise**. Run **Reference**, then **V-line** or **Kerb** where available. The approach is held constant. Check the exit speed and time to the following braking zone. Run the quicker alternative twice for a saved practice result.
 
 ## Reading the times
 
@@ -45,17 +45,30 @@ The board prefers official values. Where those are missing, it uses a clean sect
 
 At 120 physics steps per second the game checks whether any intact tyre reaches the track, including the painted edge. It projects the tyre shoulders using the wheelbase and the car's heading. Riding a kerb is legal while a tyre still touches the line or road. All four beyond the line invalidates the lap. Pit entries, damage and safety rules still apply. New recordings log the first track-limits loss and store boundary status with the 10 Hz trace.
 
-The coach samples lateral position and speed at 21 equally spaced points from entry through exit. On normal tracks the gates sit 55–78 metres on either side of the apex. A handoff inside the window, an excursion, a safety interruption or a recovery breaks the sample. Completed clean corners survive a later mistake. A human can demonstrate another corner after a caution clears, even while the lap is invalid. The AI needs a valid attacking lap to establish its reference.
+The coach samples lateral position and speed at 21 equally spaced points from entry through exit. On normal tracks the gates sit 55–78 metres on either side of the apex. Drive the whole split yourself. A handoff inside the gates breaks the sample.
+
+After you cross the exit gate, the split time is fixed. The coach waits for the car to clear another 80 m, capped at a tenth of the lap on short tracks. Either driver can finish this stretch. Leaving the track, pitting, a safety interruption or a recovery during the check discards the attempt. For example, a fast Turn 11 at Zolder that sends the car off at Turn 12 just 24 m later cannot replace a good line.
+
+Once you clear that stretch, a later mistake leaves the lesson intact. You can demonstrate another corner after a caution clears, even on an invalid lap. The AI needs a valid attacking lap to establish its reference.
 
 ## How the AI decides
 
 - **Quicker split.** With a live reference, a clean demonstration must gain over 0.020 s, enter no more than 2 m/s or 5% faster (whichever is larger), and lose no more than 1.5 m/s at exit. A faster valid solo lap against the AI can credit linked corners with a 0.010 s threshold and allow the previous exit's higher approach speed.
 - **Quicker exit.** If the normal comparison fails, a comparable entry, up to 0.150 s lost in the corner and at least 1.5 m/s (5.4 km/h) extra exit speed qualify a new candidate for a private test. The AI must gain over 0.010 s both through the next 80 m and on a clean full lap. Short tracks cap the extra distance at a tenth of the lap. The test can finish in the background. Results take effect during preparation or at a lap boundary.
 - **Missing reference.** A saved demonstration can be checked in a later matching Push or Qualifying session. The private driver uses matching car, tyres, water, layout, pace memory and active lines. The test does not write a leaderboard time. A simulated reference is identified separately from a recorded AI run.
-- **Applying the result.** The AI smooths sampled offsets, fades the change toward the entry and exit, and adjusts its target pace. Its own steering and braking controller still drives the car. Two comparable failures or regressions over 0.060 s trigger a rollback. A verified exit is judged through the extended gate.
+- **Earlier recordings.** Older active or pending lessons without the exit check return to pending. The private driver tests the linked exit and full lap in the background before using the line again. The original human and recorded AI passes stay available for comparison.
+- **Applying the result.** The AI smooths sampled offsets, fades the change toward the entry and exit, and adjusts its target pace. Its own steering and braking controller still drives the car. Two consecutive comparable failures or losses over 0.060 s trigger a rollback. A clean split followed by a track-limit violation during the exit check counts as a failure. The AI compares ordinary splits between the original gates and verified exit gains through the extended gate.
 - **Engineer advice.** On a clear dry run at normal speed the engineer can name an upcoming turn, compare recorded AI and human passes, or suggest an experiment. A faster recorded AI exit can prompt an earlier unwind. If your saved exit works better, the AI receives the line and the engineer can call it out. Safety messages take priority. There are no driver replies during manual control.
 
 The coach stores matching corner evidence locally. Turning recording off skips recalling and saving player demonstrations and collecting new traces. The separate dry AI planner can still test its own alternatives.
+
+## When to clip a kerb
+
+**Kerb** appears in practice on corners with a painted inside kerb, including custom circuits. The AI tries a later clip on tight turns and an earlier arc on open bends. Compare the exit speed and the time to the next braking zone. On a chicane, gaining speed into the first turn can cost more through the second.
+
+The AI looks for inside kerb contact within 25 m of the apex. It rejects a trial with a collision, grass or gravel contact, or more than two tyres on the kerb. These extra checks apply to the AI's kerb choice. Your own lap still follows the one-tyre rule.
+
+The automatic dry planner tests up to three promising kerb choices against the current plan. A candidate needs a quicker drill without a slower exit. It must then gain over 0.020 s on the first timed lap and over 0.020 s in total across three laps at learned pace. If the clip costs time, the AI keeps its earlier line. Rain, changing weather and fitting intermediates or wets clear these dry kerb choices.
 
 ## When to try a V
 

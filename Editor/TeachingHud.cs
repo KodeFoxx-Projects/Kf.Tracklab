@@ -54,6 +54,8 @@ public partial class Studio
     // Reserve room between the map and G meter for a simultaneous tyre
     // warning, even at the 960 × 600 minimum window size.
     static float TeachingHeight(float height) => Math.Clamp(height-546,54,70);
+    static string LearnedTitle(CornerLesson lesson) => lesson.ExitVerified?"FASTER EXIT":
+        lesson.Simulated && lesson.VerifiedLapGain>.01f?"AI LAP TEST PASSED":"LINE LEARNED";
     float TeachingHud()
     {
         var cue=TeachingStatus();
@@ -87,7 +89,7 @@ public partial class Studio
                 tint=AiPaint;
                 break;
             default:
-                title=lesson.ExitVerified?"FASTER EXIT":lesson.Simulated?"AI LAP TEST PASSED":"LINE LEARNED";
+                title=LearnedTitle(lesson);
                 detail=lesson.ExitVerified?"Lap gain  "+Number(lesson.VerifiedLapGain,"0.000")+" s":Number(lesson.Gain,"0.000")+" s faster than AI";
                 tint=GoColor;
                 break;

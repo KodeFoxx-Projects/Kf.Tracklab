@@ -2,6 +2,11 @@
 
 ## TrackLab 0.3 · In development
 
+- **Settings → Graphics → Drive** follows the AI car and shows live FPS. **Dry + rain** compares two 15-second chase runs with GPU time where available, frame pacing and slow-frame counts. The opening film now includes a wet trackside pass.
+- **Settings → Mix desk** works with a controller. The garage has separate voice lists, three new liveries and keyboard and gamepad controls for custom paint. Existing paint colours carry over.
+- **Corner learning** checks the next 80 metres before using a human demonstration. A clean corner can still teach the AI on an untimed lap. The AI tests inside kerbs on suitable dry corners and keeps the quicker safe option.
+- **Force crash** lets a moving car approach a suitable bend before the incident. Recovery follows the radio dispatch. GP Lambiasa F gives the pit release call more time.
+
 - Switching cars reuses the recorded engine loops. This works around a Godot resource lifetime error reproduced in isolation. Windows checks now test loop reuse and reject the error even if the game exits normally.
 
 - Closing run history releases the chart and its samples. Circuit edits release temporary mesh data sooner. Car changes build the selected driver once, and repeated woodland layouts reuse their tree buffers.

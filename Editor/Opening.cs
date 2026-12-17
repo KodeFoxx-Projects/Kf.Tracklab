@@ -41,6 +41,7 @@ public partial class Studio
     {
         EndCarrierWarmup();
         if(!primingGraphics) return;
+        if(rainLevel>0) SetWeather(0);
         primingGraphics=false;
         var window=GetWindow();
         float scale=SceneScale(window.Size);
@@ -225,6 +226,7 @@ public partial class Studio
     {
         EndIntroZoom();
         EndGraphicsWarmup();
+        if(rainLevel>0) SetWeather(0);
         // A stock circuit can be both the film location and the player's
         // circuit. Compare the actual design before reusing its terrain.
         bool reuse=film!=null && editTime==1 && film.Closed==track.Closed &&
@@ -252,7 +254,12 @@ public partial class Studio
         var cue=OpeningShots[index];
         if (index>0 && !fixedFilmClock)
             playtest?.Write("event",FormattableString.Invariant($"Intro {cue.Camera} at {opening:F3}s · cue {cue.At:F3}s"));
-        foreach(var car in filmCars[index]) car.Show();
+        if(cue.Rain!=rainLevel) SetWeather(cue.Rain);
+        foreach(var car in filmCars[index])
+        {
+            if(cue.Rain>0 && car.Compound!=TyreCompound.Wet) car.SetCompound(TyreCompound.Wet);
+            car.Show();
+        }
         bool edit=cue.Camera==FilmCamera.Blueprint;
         lensEffect.SetShaderParameter("blueprint",edit);
 
@@ -302,6 +309,12 @@ public partial class Studio
         car.Show();
         lensEffect.SetShaderParameter("blueprint",false);
         LiveryCamera(car.Position,f,0);
+        // Compile the actual rain passes while the splash covers the frame.
+        if(primingGraphics)
+        {
+            SetWeather(.82f);
+            FilmRain(filmCars[i],0);
+        }
     }
 
     void LiveryCamera(Vector3 centre,V f,float u)
@@ -382,6 +395,7 @@ public partial class Studio
         if(cue.Camera is FilmCamera.Overhead or FilmCamera.Approach or FilmCamera.TracksidePass)
         {
             RaceMontage(cue,age,next-cue.At,carCenter,f);
+            if(cue.Rain>0) FilmRain(cars,dt);
             return;
         }
         if (cue.Camera==FilmCamera.Livery)

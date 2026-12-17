@@ -15,12 +15,19 @@ public partial class Studio
     Rect2 tuneRail;
     int driftAxis=-1;
     float driftPeak,driftElapsed;
+    int SuggestedDeadZone => (int)MathF.Ceiling(driftPeak*100)+1;
+
+    string DriftHelp => driftAxis<0
+        ? "Measure drift checks for unwanted input. Release the control for 2 seconds, then review the suggestion."
+        : driftElapsed<2
+            ? "Keep the control at rest. Select again to cancel. Your current dead zone stays in place."
+            : $"Peak drift {Number(driftPeak*100,"0.###")}%. Rounded up plus 1 point for safety. Apply to ignore the first {SuggestedDeadZone}% of travel.";
 
     void CheckDrift()
     {
         if(driftAxis==tuneAxis && driftElapsed>=2)
         {
-            SetTune(tuneAxis,0,MathF.Ceiling(driftPeak*100)*.01f+.01f);
+            SetTune(tuneAxis,0,SuggestedDeadZone*.01f);
             driftAxis=-1;
             return;
         }
@@ -281,7 +288,8 @@ public partial class Studio
             Label(hint,x,top+53,12,Dim,medium);
         }
         ResponsePlot(new(x+463,y+255,r-x-463,242),input,connected);
-        Line(x,y+512,r,y+512,Divider);
+        if(connected && !calibrating) Label(DriftHelp,x,y+513,13,driftAxis<0?Dim:Text,medium,0,r-x);
+        else Line(x,y+512,r,y+512,Divider);
         bool custom=triggerRest!=Vector2.Zero || triggerFull!=Vector2.One;
         Button(new(x,y+530,224,42),calibrating?"Hold LT + RT and confirm":"Release LT + RT to calibrate",
             connected && driftAxis<0?CalibratePad:null,primary:calibrating);
@@ -291,7 +299,7 @@ public partial class Studio
                 else ResetTriggerRange();
             }:null);
         string measure=driftAxis<0?"Measure drift   ·   2 s":driftElapsed<2?$"Hands off   ·   {2-driftElapsed:F1} s":
-            $"Apply {MathF.Ceiling(driftPeak*100)+1:0}% dead zone";
+            $"Apply {SuggestedDeadZone}% dead zone";
         Button(new(x+364,y+530,192,42),measure,connected && !calibrating?CheckDrift:null,
             primary:driftAxis>=0 && driftElapsed>=2);
         Button(new(x+566,y+530,125,42),"Reset axis",connected && !calibrating?()=>{driftAxis=-1;ResetAxis(tuneAxis);}:null);
@@ -353,10 +361,10 @@ public partial class Studio
         int action=Array.IndexOf(padButtons,testedButton);
         Label(action>=0?PadActions[action]:testedButton==JoyButton.Invalid?"Test without changing bindings":"No driving action",
             left+180,y+361,15,Dim,medium,.5f);
-        Button(new(left+28,y+397,304,42),padTesting?"Stop testing":"Test buttons",connected?()=>{
+        Button(new(left+28,y+397,304,42),padTesting?"B   Stop testing":"Test buttons",connected?()=>{
             padTesting=!padTesting;bindAction=-1;testedButton=JoyButton.Invalid;QueueRedraw();
         }:null,primary:padTesting);
-        Label(padTesting?"Press any button. B ends the test.":"Driving stays paused while testing.",left+180,y+467,13,Dim,medium,.5f);
+        Label(padTesting?"Press a button to see its action.":"B ends the test. Your bindings stay the same.",left+180,y+467,13,Dim,medium,.5f);
         Line(x,y+512,r,y+512,Divider);
         Button(new(x,y+530,170,42),"Reset buttons",!padTesting?()=>{
             DefaultButtons.CopyTo(padButtons,0);bindAction=-1;ClearPadTest();SaveController();QueueRedraw();

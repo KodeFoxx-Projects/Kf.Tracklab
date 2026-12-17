@@ -55,6 +55,14 @@ public partial class Studio
         carClass=CarClass.Formula; autopilot=true; program=RunPlan.Push;
         mechanicalTrouble=true; muted=true;
         StartSession();
+        Radio("","go");
+        RadioFrame(2);
+        Check(activeCue=="readback","pit release waits for driver readback");
+        RadioFrame(2);
+        Check(activeCue=="" && transmission=="" && radioQueue.Single().Cue=="go","quiet beat before pit release");
+        RadioFrame(.34f);
+        Check(activeCue=="go" && speaker=="PIT WALL","pit release follows opening exchange");
+        ResetRadio();
         float startFuel=race.Fuel;
         planType=0; planLaps=2; ScheduleStint();
         Check(race.Order==PaceOrder.Qualifying && race.QualifyingQueued && remainingLaps==2,"preparation");
@@ -65,6 +73,13 @@ public partial class Studio
         SwitchDriver(); TickSession(.1);
         Check(remainingLaps==0 && !race.AutoDrive && race.Order==PaceOrder.Plan,"manual cancels schedule");
         Check(radioQueue.All(c=>!c.Driver) && speaker!="DRIVER","handoff clears queued replies");
+        ResetRadio();
+        RadioCheck();
+        Radio("","go");
+        RadioFrame(2);
+        Check(activeCue=="" && radioQueue.Single().Cue=="go","manual pit release waits without a driver reply");
+        Radio("","red",priority:3);
+        Check(activeCue=="red" && radioQueue.Count==0,"urgent call supersedes delayed release");
         ResetRadio();
         Radio("","linecoach"); Radio("","linecopy",true,3);
         Check(activeCue=="linecoach" && speaker=="PIT WALL" && radioQueue.Count==0,"manual receives advice without a reply");

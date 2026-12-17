@@ -6,8 +6,9 @@ namespace TrackLab;
 public partial class Studio
 {
     sealed record LineMemory(LineChoice Winner,LineEvidence[] Evidence);
-    static readonly string[] LineNames=["Reference","Late apex","Wide entry","Compromise","V-line"];
-    static readonly string[] LineCues=["reference","lateapex","wideentry","compromise","vline"];
+    static readonly string[] LineNames=["Reference","Late apex","Wide entry","Compromise","V-line","Kerb"];
+    static readonly string[] UnpaintedLines=LineNames[..^1];
+    static readonly string[] LineCues=["reference","lateapex","wideentry","compromise","vline","linecoach"];
     CornerPractice? practice;
     bool wantManual;
     void StartCornerPractice()
@@ -81,7 +82,8 @@ public partial class Studio
                 coach.LastSplit.Length==0?"No clean corner split. Stay within track limits and try again.":
                 coach.LastSplit+"    /    "+(coach.Learned(p.Knot)?"Your best line is ready for hotlaps.":"Beat the AI with a clean, fast exit.");
         Label(info,x+17,y+20,14,White,medium);
-        Choice(new(x+14,y+38,634,37),LineNames,(int)p.Choice,i=>SetDrill((LineChoice)i));
+        var lines=p.HasInsideKerb?LineNames:UnpaintedLines;
+        Choice(new(x+14,y+38,634,37),lines,(int)p.Choice,i=>SetDrill((LineChoice)i));
         Button(new(x+14,y+86,145,36),wantManual?"Drive myself":"AI driver",()=>{wantManual=!wantManual;SetDrill(p.Choice);});
         Button(new(x+167,y+86,147,36),"Retry   R",()=>SetDrill(p.Choice),primary:true);
         Button(new(x+322,y+86,159,36),"Camera   C",()=>CameraMode((Chase)(((int)angle+1)%4)));

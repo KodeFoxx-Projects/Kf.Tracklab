@@ -63,9 +63,9 @@ public partial class Studio
                 if(i==1 || i==5)
                 {
                     PauseRace(true); AskCrash(); ConfirmCrash();
-                    for(int step=0;step<110 && !inRecovery;step++) TickSession(.1);
+                    for(int step=0;step<350 && !inRecovery;step++) TickSession(.1);
                     if(!inRecovery) throw new InvalidOperationException("No crash replay on "+track.Name);
-                    while(reel<6.12f) TickSession(.05);
+                    while(reel<(LiftCut+DriveCut)*.5f) TickSession(.05);
                     if(rig==null || rig.Fleet!=recoveryFleet || !camera.GlobalTransform.IsFinite())
                         throw new InvalidOperationException("Bad recovery at "+track.Name);
                     await capture($"Lift-{i}-{kind}");

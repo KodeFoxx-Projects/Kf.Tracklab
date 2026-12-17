@@ -313,9 +313,11 @@ public partial class Studio
             if(k.Keycode is Key.Enter or Key.KpEnter) { if(returnToStart) CompleteHome(); else BeginShutdown(); }
             GetViewport().SetInputAsHandled(); return;
         }
-        if(dialog==Dialog.Graphics || k.Keycode==Key.F10 && !mixOpen && !deskOpen)
+        if(mixOpen) { MixKey(k); GetViewport().SetInputAsHandled(); return; }
+        if(dialog==Dialog.Graphics || k.Keycode==Key.F10 && !deskOpen)
         {
-            if(controllerOpen && k.Keycode==Key.Escape && (padTesting || calibrating || bindAction>=0 || driftAxis>=0))
+            if(!controllerOpen && k.Keycode==Key.F6) MixKey(k);
+            else if(controllerOpen && k.Keycode==Key.Escape && (padTesting || calibrating || bindAction>=0 || driftAxis>=0))
             {
                 ClearPadTest();
                 calibrating=false;

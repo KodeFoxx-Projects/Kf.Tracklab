@@ -92,6 +92,7 @@ public sealed partial class HotLap
     private void FitTyres()
     {
         Compound = NextCompound;
+        if(!CanClipKerbs) ClearKerbLines();
         UpdateWaterContact(0);
         Wear = 0;
         TyreTemp = 52;

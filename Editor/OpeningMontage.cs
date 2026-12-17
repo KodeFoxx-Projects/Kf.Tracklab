@@ -6,6 +6,46 @@ namespace TrackLab;
 
 public partial class Studio
 {
+    // Both trackside cameras look at the same pair on the straight.
+    // Use the race materials without constructing a race or advancing
+    // its weather, timing or spray history.
+    void FilmRain(RaceCar[] cars,float dt)
+    {
+        drops!.Show();
+        rainPaint.SetShaderParameter(rainClockParam,opening);
+        rainPaint.SetShaderParameter(rainRushParam,0f);
+        rainPaint.SetShaderParameter(rainAspectParam,Math.Max(1f,Size.Y)/Math.Max(1f,Size.X));
+        UpdateLensRain(dt,0,true);
+
+        int count=Math.Min(2,cars.Length);
+        int pairs=SprayPairs/count;
+        int n=0;
+        for(int i=0;i<count;i++)
+        {
+            var pose=cars[i].GlobalTransform;
+            for(int j=0;j<pairs;j++)
+            {
+                // Start behind the rear axle, fanning out into a fine mist.
+                float age=(j+Mathf.PosMod(opening*24+i*.47f,1))/pairs;
+                float size=.76f+3.7f*age;
+                for(int sign=-1;sign<=1;sign+=2)
+                {
+                    var p=pose*new Vector3(sign*(.82f+.96f*age),.2f+1.18f*age,2+13*age);
+                    sprayBuffer[n]=size;
+                    sprayBuffer[n+3]=p.X;
+                    sprayBuffer[n+5]=size*.65f;
+                    sprayBuffer[n+7]=p.Y;
+                    sprayBuffer[n+10]=rainLevel*(1-age*age);
+                    sprayBuffer[n+11]=p.Z;
+                    n+=12;
+                }
+            }
+        }
+        spray.Multimesh.Buffer=sprayBuffer;
+        spray.Multimesh.VisibleInstanceCount=n/12;
+        spray.Show();
+    }
+
     void RaceMontage(FilmShot cue,float age,float duration,Vector3 centre,V forward)
     {
         float u=Mathf.SmoothStep(0,duration,age);

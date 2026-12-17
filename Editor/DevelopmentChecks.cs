@@ -283,7 +283,7 @@ public partial class Studio
             finally { SetProcess(true); }
         }
         bool seen=false;
-        for(float d=-reach-1;d<=reach+2;)
+        for(float d=-reach-1;d<=reach+82;)
         {
             float t=Math.Clamp((d/reach+1)*.5f,0,1);
             float u=t*CornerPass.Steps;
@@ -303,6 +303,11 @@ public partial class Studio
         coach!.Break();
         Check(TeachingStatus() is {State:TeachingState.Learned,Knot:5} && coach.Lesson(5) is {Gain:>.02f},
             "faster exit still credited after continuity breaks");
+        var simulated=coach.Lesson(5)! with {Simulated=true,VerifiedLapGain=.03f};
+        Check(LearnedTitle(simulated)=="AI LAP TEST PASSED" &&
+            LearnedTitle(simulated with {VerifiedLapGain=0})=="LINE LEARNED" &&
+            LessonDetail(5,new(Human:baseline,CheckExit:true)).Contains("Waiting for an AI reference"),
+            "only a measured lap gain earns the test badge");
         await LessonShot("Learned");
         KeyPress(Key.Tab);
         Check(race.AutoDrive && race.DemonstrationCount>0,"AI accepted faster manual exit");

@@ -163,7 +163,7 @@ public partial class Studio
                 try
                 {
                     var lesson=JsonSerializer.Deserialize<CornerLesson>(pair.Value);
-                    if (lesson==null || !coach.Restore(pair.Key,lesson) || !lesson.Active) continue;
+                    if (lesson==null || !coach.RestoreSaved(pair.Key,lesson) || !coach.Learned(pair.Key)) continue;
                     coach.UpdateLine(race,pair.Key,StepTime);
                     recalled++;
                 }

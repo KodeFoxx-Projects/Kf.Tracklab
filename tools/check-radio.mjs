@@ -42,6 +42,10 @@ for (const voice of ['Engineer', 'EngineerF', 'EngineerB', 'EngineerK', 'Enginee
             assert.equal(start, cursor, bank + ' offset ' + key);
             assert(Number.isInteger(count) && count > 0 && 44 + 2 * (start + count) <= wav.length);
             const pcm = wav.subarray(44 + 2 * start, 44 + 2 * (start + count));
+            if (voice === 'EngineerGPF' && ['go', 'go_2', 'go_3'].includes(key)) {
+                const seconds = count / 16000;
+                assert(seconds >= (key === 'go_2' ? 1.4 : 2) && seconds < 3, 'Pit release cadence ' + key);
+            }
             if (words.includes(key)) {
                 // RenderSpeech trims 32 ms at both ends of spoken clock tokens.
                 // A missing pad clips the next consonant or the previous digit.
