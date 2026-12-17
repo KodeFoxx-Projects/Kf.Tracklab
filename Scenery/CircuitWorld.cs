@@ -30,29 +30,20 @@ public partial class CircuitWorld : Node3D
         _air.FogLightColor=new Color("abc2d3").Lerp(new Color("94a4b4"),rain);
         _air.FogDensity=.94f+.06f*rain;
         GetNode<MultiMeshInstance3D>("CanopyLight").Visible=rain<.12f;
-        if(_sun!=null && _perspective) _sun.LightEnergy=1.62f-.61f*rain;
+        UpdateDaylight();
     }
 
     public void SetTrackSun(DirectionalLight3D sun)
     {
         _sun = sun;
-        // Close cascade for moving wheels and suspension. Fade the second
-        // before distant foliage, keeping the map independent of circuit size.
-        sun.DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel2Splits;
-        sun.DirectionalShadowMaxDistance = 148;
-        sun.DirectionalShadowSplit1 = .22f;
-        sun.DirectionalShadowFadeStart = .72f;
-        sun.DirectionalShadowBlendSplits = true;
-        sun.ShadowBias = .065f;
-        sun.ShadowNormalBias = 1.25f;
-        sun.ShadowBlur = 1.45f;
+        SetShadowRange();
+        UpdateDaylight();
         _air.FogMode = Godot.Environment.FogModeEnum.Depth;
         _air.FogDepthBegin = 22;
         _air.FogDepthEnd = 820;
         _air.FogDepthCurve = .86f;
         _air.FogDensity = .94f;
         _air.FogLightColor = new Color("abc2d3");
-        _air.FogSunScatter = .11f;
         _air.FogSkyAffect = .045f;
     }
 
@@ -69,8 +60,7 @@ public partial class CircuitWorld : Node3D
         _perspective = perspective;
         _sun.ShadowEnabled = perspective && _shadows;
         _air.FogEnabled = perspective;
-        _sun.LightEnergy = perspective ? 1.62f-.61f*_rain : 1.15f;
-        _sun.LightColor = new Color(perspective ? "ffdead" : "fff5df");
+        UpdateDaylight();
         // The visible disk and woodland shafts share this direction.
         _sun.RotationDegrees = perspective ? new Vector3(-17.28f,-141.52f,0) : new Vector3(-52,-38,0);
     }
@@ -86,6 +76,7 @@ public partial class CircuitWorld : Node3D
             varying vec2 xz;
             varying float elevation;
             uniform bool forest;
+            uniform bool detailed_light;
             uniform float wetness;
 
             float rand2(vec2 p) {
@@ -151,15 +142,43 @@ public partial class CircuitWorld : Node3D
                     rgb += grain * (1.-smoothstep(1.,4.,px));
                 }
                 if (!plan) {
-                    // Soft sunlight reflected along the racing surface. Keep
-                    // the response broad so asphalt stays dry at grazing angles.
                     vec3 eye = normalize(mat3(INV_VIEW_MATRIX) * VIEW);
                     vec3 sun = normalize(vec3(-.62,.31,-.78));
                     if (UV.x > 3.5 && UV.x < 4.5) {
                         vec3 up = normalize(mat3(INV_VIEW_MATRIX) * cross(dFdx(VERTEX),dFdy(VERTEX)));
-                        float glow = max(0.,dot(reflect(-eye,up),sun));
-                        rgb += vec3(.11,.077,.045)*pow(glow,12.)*(1.-wetness);
-                        if(wetness>0.) {
+                        vec3 ray = reflect(-eye,up);
+                        float glow = clamp(dot(ray,sun),0.,1.);
+                        if(detailed_light) {
+                            // Catch the low sun along polished rubber. A broad dry
+                            // shoulder gives way to narrow highlights in drizzle.
+                            float polish=1.-smoothstep(.05,.24,abs(abs(UV.y)-.21));
+                            float cloud=smoothstep(0.,.42,wetness);
+                            float direct=.11*pow(glow,12.)+(.08+.06*polish)*pow(glow,95.);
+                            if(wetness>0.) {
+                                // Reflect the sky gradient in the banked surface.
+                                // Water gathers off the wheel paths. Fade the
+                                // short ripples before they can shimmer at speed.
+                                float ripple=noise(xz*2.7)*(1.-smoothstep(.03,.24,px));
+                                float pool=smoothstep(-.17,.23,noise(xz*.24)+.12*abs(UV.y)
+                                    -.18*polish+.12*ripple);
+                                float water=wetness*(.48+.52*pool);
+                                float angle=clamp(1.-abs(dot(eye,up))+.06*ripple,0.,1.);
+                                // Keep sky colour in nearby water as well as the
+                                // distant sheen. Rough asphalt broadens the lobe.
+                                float sheen=.095+.87*pow(angle,2.4);
+                                float west=pow(glow,6.);
+                                vec3 horizon=mix(vec3(.84,.9,.93),vec3(1.,.79,.53),west);
+                                vec3 sky=mix(horizon,vec3(.26,.53,.76),smoothstep(.005,.55,ray.y));
+                                vec3 storm=mix(vec3(.61,.67,.73),vec3(.26,.32,.4),smoothstep(0.,.48,ray.y));
+                                rgb*=1.-.51*water;
+                                rgb=mix(rgb,mix(sky,storm,cloud),water*sheen*(.62+.31*pool));
+                                direct+=water*(.8+.42*ripple)*pow(glow,220.);
+                            }
+                            rgb+=vec3(1.,.72,.44)*direct*(1.-cloud);
+                        } else {
+                            rgb += vec3(.11,.077,.045)*pow(glow,12.)*(1.-wetness);
+                        }
+                        if(!detailed_light && wetness>0.) {
                             // Patchy standing water outside the swept wheel paths.
                             float pool=smoothstep(-.19,.25,noise(xz*.24)+.17*abs(UV.y));
                             float fresnel=pow(clamp(1.-abs(dot(eye,up)),0.,1.),4.);
@@ -188,6 +207,11 @@ public partial class CircuitWorld : Node3D
                 if (LIGHT_IS_DIRECTIONAL) {
                     // Cool open-sky fill between warm pools of direct sunlight.
                     vec3 light=mix(vec3(.39,.48,.62),vec3(1.16,1.035,.85),ATTENUATION);
+                    if(detailed_light) {
+                        vec3 fill=vec3(.51,.61,.77);
+                        vec3 sunlight=vec3(1.15,1.035,.88);
+                        light=mix(fill,sunlight,ATTENUATION);
+                    }
                     DIFFUSE_LIGHT += mix(light,vec3(.73,.83,.94),wetness*.88);
                 }
             }

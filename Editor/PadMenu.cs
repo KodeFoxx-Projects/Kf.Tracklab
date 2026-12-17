@@ -13,10 +13,10 @@ public partial class Studio
     // Targets are rebuilt on every draw. Never activate a callback from
     // the previous screen if another button arrives before the next draw.
     readonly record struct PadPage(Dialog Dialog, bool Home, bool Controller, bool Paused,
-        bool Pit, bool Crash, bool Exit, bool Mix, bool Desk, bool Help);
+        bool Pit, bool Crash, bool Exit, bool Mix, bool Desk, bool Help, bool Weather);
     PadPage drawnPage;
     PadPage CurrentPage => new(dialog,home,controllerOpen,view==View.Race && racePaused,
-        pitPanel,confirmCrash,confirmExit,mixOpen,deskOpen,pauseHelp);
+        pitPanel,confirmCrash,confirmExit,mixOpen,deskOpen,pauseHelp,weatherChoice>=0);
     bool PadMenuOpen => confirmExit || (!mixOpen && !deskOpen && !benchmarking &&
         (dialog!=Dialog.None || (home && opening>=Sting) || (view==View.Race && racePaused)));
 
@@ -51,6 +51,9 @@ public partial class Studio
             if (forward<1) continue;
             // Prefer a neighbour in the same row or column even for wide buttons.
             float side=Math.Abs(delta.Cross(direction));
+            // The graphics rows have different cell widths. Keep left/right
+            // in the current row so Native → 125% cannot jump to MSAA Off.
+            if(dialog==Dialog.Graphics && !controllerOpen && direction.X!=0 && side>=1) continue;
             float cost=forward+side*2;
             if (cost>=score) continue;
             score=cost;
@@ -108,10 +111,17 @@ public partial class Studio
             else if (dialog==Dialog.Graphics) GraphicsOptions();
             else if (dialog==Dialog.Setup && mixing) mixing=false;
             else if (dialog!=Dialog.None) CancelDialog();
+            else if (weatherChoice>=0) PreviewWeather(-1);
             else if (pitPanel) pitPanel=false;
             else if (view==View.Race && pauseHelp) pauseHelp=false;
             else if (view==View.Race) PauseRace(false);
             else return false;
+            return true;
+        }
+        if(!confirmExit && !confirmCrash && dialog==Dialog.None && weatherChoice>=0 &&
+            button is JoyButton.LeftShoulder or JoyButton.RightShoulder)
+        {
+            StepWeather(button==JoyButton.LeftShoulder?-1:1);
             return true;
         }
         if(!confirmExit && !confirmCrash && !pitPanel && !pauseHelp && practice==null &&

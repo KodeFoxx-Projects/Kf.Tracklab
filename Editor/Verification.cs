@@ -159,6 +159,12 @@ public partial class Studio
             void Click(Vector2 pos,bool twice=false) { Mouse(pos,true,twice); Mouse(pos,false); }
             void Move(Vector2 pos) => _GuiInput(new InputEventMouseMotion { Position=pos });
             await Frame();
+            if(OS.GetCmdlineUserArgs().Contains("--lighting-probe"))
+            {
+                await VerifyLighting(Frame,Capture);
+                BeginShutdown();
+                return;
+            }
             if(OS.GetCmdlineUserArgs().Contains("--engine-probe"))
             {
                 await sound.VerifyEngines(ProbePath);
@@ -289,6 +295,77 @@ public partial class Studio
                 if(OS.GetCmdlineUserArgs().Contains("--workshop")) await CaptureWorkshop();
                 else await CaptureGarage();
                 GD.Print("Captured README sequence");
+                BeginShutdown();
+                return;
+            }
+            if (OS.GetCmdlineUserArgs().Contains("--graphics-probe"))
+            {
+                Welcome();
+                await Frame();
+                GraphicsOptions();
+                await Frame();
+                var window=GetWindow();
+                var hd=new Vector2I(1920,1080);
+                var uhd=new Vector2I(3840,2160);
+                Check(quality==1 && edgeMode==0 && RequestedSamples==Viewport.Msaa.Msaa2X,"default AA");
+                SetQuality(0);
+                Check(window.Msaa3D==Viewport.Msaa.Disabled,"performance AA");
+                SetQuality(2);
+                Check(SceneScale(uhd)==1 && RequestedSamples==Viewport.Msaa.Msaa2X,"native AA");
+                SetQuality(3);
+                Check(SceneScale(hd)==1.25f && RequestedSamples==Viewport.Msaa.Msaa4X,"125% preset");
+                await Frame();
+                var topLeft=(Size-new Vector2(640,556))/2;
+                Click(topLeft+new Vector2(550,117));
+                await Frame();
+                Check(quality==4 && SceneScale(hd)==1.5f && SceneScale(uhd)<1.34f &&
+                    SceneScale(new(7680,4320))==1,"150% preset and high resolution caps");
+                Click(topLeft+new Vector2(564,161));
+                await Frame();
+                Check(edgeMode==4 && SceneSamples(hd,1)==Viewport.Msaa.Msaa8X &&
+                    SceneSamples(uhd,1)==Viewport.Msaa.Msaa4X &&
+                    SceneSamples(uhd,SceneScale(uhd))==Viewport.Msaa.Msaa2X,"MSAA selection and memory budget");
+                quality=edgeMode=0;
+                Preferences(System.IO.Path.GetDirectoryName(configPath)!);
+                Check(quality==4 && edgeMode==4,"persisted 3D options");
+                PrimeGraphics();
+                EndGraphicsWarmup();
+                Check(window.Msaa3D==SceneSamples(window.Size,SceneScale(window.Size)) &&
+                    Mathf.IsEqualApprox(window.Scaling3DScale,SceneScale(window.Size)),"restore AA after opening");
+                await Capture("GraphicsUltra");
+                GraphicsOptions();
+                selectedPad=3;
+                await Frame();
+                void Press(JoyButton button)
+                {
+                    using var e=new InputEventJoypadButton {Device=3,Pressed=true,ButtonIndex=button};
+                    Check(HandlePad(e),$"graphics input {button}");
+                }
+                Press(JoyButton.Start);
+                await Frame();
+                Check(dialog==Dialog.Graphics && padArea!=default,"open graphics via pad");
+                // Start on the Graphics tab. Down lands on Balanced.
+                Press(JoyButton.DpadDown);
+                Press(JoyButton.DpadLeft);
+                for(int i=0;i<QualityNames.Length;i++)
+                {
+                    if(i>0) Press(JoyButton.DpadRight);
+                    Press(JoyButton.A);
+                    await Frame();
+                    Check(quality==i && edgeMode==4,$"D-pad selects {QualityNames[i]} without changing AA");
+                }
+                Press(JoyButton.DpadDown);
+                for(int i=EdgeNames.Length-1;i>=0;i--)
+                {
+                    if(i<EdgeNames.Length-1) Press(JoyButton.DpadLeft);
+                    Press(JoyButton.A);
+                    await Frame();
+                    Check(edgeMode==i && quality==4,$"D-pad selects {EdgeNames[i]} without changing 3D quality");
+                }
+                await Capture("GraphicsPad");
+                Press(JoyButton.B);
+                Check(dialog==Dialog.None,"B closes graphics");
+                GD.Print($"Graphics probe passed · {window.Size} · {window.Scaling3DScale:P0} · {EdgeLabel}");
                 BeginShutdown();
                 return;
             }

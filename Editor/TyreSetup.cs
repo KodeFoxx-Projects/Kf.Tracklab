@@ -8,19 +8,21 @@ public partial class Studio
     static readonly string[] Conditions=["Dry","Drizzle","Damp","Heavy rain"];
     static readonly float[] SurfaceWater=[0,.2f,.45f,1];
     int conditions;
-    float wetness=>tvTest || practice!=null ? 0 : SurfaceWater[conditions];
+    float wetness=>practice!=null ? 0 : SurfaceWater[tvTest?tvConditions:conditions];
     TyreCompound? selectedTyres;
     bool explicitTyres=>selectedTyres.HasValue;
-    TyreCompound DryCompound=>program==RunPlan.Qualifying && carClass!=CarClass.Truck
+    TyreCompound DryCompound=>DryTyre(program);
+    TyreCompound DryTyre(RunPlan plan)=>plan==RunPlan.Qualifying && carClass!=CarClass.Truck
         ? TyreCompound.Soft : TyreOptions.Default(carClass);
-    TyreCompound SuggestedCompound=>wetness switch
+    TyreCompound SuggestedCompound=>SuggestedAt(wetness);
+    TyreCompound SuggestedAt(float amount,RunPlan? plan=null)=>amount switch
     {
         >=.75f=>TyreCompound.Wet,
         >0 when carClass==CarClass.Formula=>TyreCompound.Intermediate,
         >=.4f=>TyreCompound.Wet,
-        _=>DryCompound
+        _=>DryTyre(plan??program)
     };
-    TyreCompound SelectedCompound=>tvTest || practice!=null ? TyreOptions.Default(carClass)
+    TyreCompound SelectedCompound=>tvTest ? BenchmarkTyre : practice!=null ? TyreOptions.Default(carClass)
         : selectedTyres ?? (program==RunPlan.Qualifying ? DryCompound : SuggestedCompound);
     string TyreSetupLabel=>$"{SelectedCompound}  /  {Conditions[conditions]}";
     void SelectRunPlan(RunPlan plan)
@@ -36,6 +38,68 @@ public partial class Studio
         QueueRedraw();
     }
     void OpenTyreSetup()=>Open(Dialog.Tyres);
+
+    // Keep the live setup and its timing key untouched until the driver confirms.
+    int weatherChoice=-1;
+    bool CanChangeWeather=>racePaused && practice==null && !tvTest && !recordRace &&
+        !inRecovery && !race.NeedsRecovery && !race.StagingCrash;
+    void PreviewWeather(int choice)
+    {
+        weatherChoice=choice;
+        padArea=default;
+        targets.Clear();
+        QueueRedraw();
+    }
+    void StepWeather(int step)=>PreviewWeather((weatherChoice+step+Conditions.Length)%Conditions.Length);
+    bool CanRestartWeather()=>CanChangeWeather && weatherChoice>=0 && weatherChoice!=conditions &&
+        Vehicle.CanLaunch(layout,carClass,program,SuggestedAt(SurfaceWater[weatherChoice]),SurfaceWater[weatherChoice]);
+    void RestartWeather()
+    {
+        if(!CanRestartWeather()) return;
+        int next=weatherChoice;
+        var cameraMode=angle;
+        autopilot=race.AutoDrive;
+        EndSession(); // Flush the old recording, records and lessons under the original conditions.
+        conditions=next;
+        ChooseRubber(SuggestedCompound);
+        StartSession();
+        CameraMode(cameraMode);
+        PauseRace(true);
+        waitForNeutral=selectedPad>=0;
+        targets.Clear();
+    }
+    void WeatherPanel()
+    {
+        var panel=new Rect2((Size-new Vector2(704,368))/2,new(704,368));
+        Register(new(Vector2.Zero,Size),()=>PreviewWeather(-1));
+        Register(panel);
+        FloatBox(panel,16);
+        Box(panel,Panel,16);
+        float x=panel.Position.X+32,y=panel.Position.Y;
+        Label("Change weather",x,y+40,23,Text,bold);
+        Label($"Now   /   {Conditions[conditions]}   ·   {race.Compound}",x+640,y+41,15,Dim,bold,1);
+        Label("NEW SESSION",x,y+88,12,High,bold);
+        Label(usingPad?"LB / RB   Weather     A   Select     B   Back":"← / →   Weather     Enter   Restart     Esc   Back",x+640,y+88,13,Dim,medium,1);
+        for(int i=0;i<Conditions.Length;i++)
+        {
+            int choice=i;
+            bool selected=i==weatherChoice;
+            Button(new(x+i*162,y+108,154,42),Conditions[i],()=>PreviewWeather(choice),primary:selected,padDefault:selected);
+        }
+        bool ready=CanRestartWeather();
+        bool blocked=!ready && weatherChoice!=conditions;
+        Label(blocked?"Pit lane too steep to launch in these conditions.":
+            $"Fresh tyres   /   {SuggestedAt(SurfaceWater[weatherChoice])}    ·    {CarNames[ClassId]}    /    {PlanNames[(int)program]}",
+            x,y+182,16,blocked?Warning:Text,bold);
+        Line(x,y+206,x+640,y+206,Divider);
+        Label("Restarting resets session times and puts you in the pit box, paused.",x,y+233,16,Text,medium);
+        Label(runId.Length>0?"Run history keeps this run. Each weather setting has its own records.":
+            "Recording is off. This run won't appear in Run history.",x,y+261,15,Dim,medium);
+        Button(new(x,y+295,192,44),"Back",()=>PreviewWeather(-1));
+        Button(new(x+208,y+295,432,44),ready?"Restart session   ·   "+Conditions[weatherChoice]:
+            blocked?"Cannot restart":"Choose different weather",ready?RestartWeather:null,primary:ready);
+    }
+
     void TyrePanel()
     {
         var panel=new Rect2((Size-new Vector2(704,556))/2,new(704,556));

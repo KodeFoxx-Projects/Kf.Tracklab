@@ -296,6 +296,11 @@ public partial class TrackAudio : Node
         }
     }
 
+    // Water displaced by rolling tyres brightens the existing road-noise
+    // layer on the effects bus. Keep the driver's tyre-slip cues independent.
+    internal static float SprayLevel(float water,TyreContact tyres)=>
+        water*Mathf.SmoothStep(3,56,tyres.Speed)*Math.Clamp(1-tyres.Gravel-tyres.Grass,0,1);
+
     void Surfaces(HotLap car,TyreContact tyres,float delta,float t,float audience)
     {
         float speed=tyres.Speed;
@@ -340,8 +345,9 @@ public partial class TrackAudio : Node
         wind.VolumeLinear=Mathf.Lerp(wind.VolumeLinear,airspeed*(.07f+.315f*airspeed),t);
         wind.PitchScale=.65f+.6f*airspeed;
         float gain=car.Surface==Surface.WhiteLine?.29f:.125f;
-        texture.VolumeLinear=Mathf.Lerp(texture.VolumeLinear,gain*Mathf.SmoothStep(0,29,car.Speed),t);
-        texture.PitchScale=.43f+Math.Min(2f,car.Speed/52f);
+        float water=SprayLevel(car.Wetness,tyres);
+        texture.VolumeLinear=Mathf.Lerp(texture.VolumeLinear,gain*Mathf.SmoothStep(0,29,car.Speed)+.16f*water,t);
+        texture.PitchScale=.43f+Math.Min(2f,car.Speed/52f)+.42f*water;
     }
 }
 

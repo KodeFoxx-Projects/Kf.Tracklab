@@ -153,6 +153,7 @@ public partial class Studio
                 sessionMap?.ResetCursor();
             }
             pauseHelp=false;
+            weatherChoice=-1;
             playtest?.Write("event", value ? "Paused" : "Resumed");
             nextDriverCheck = Time.GetTicksMsec()+15000;
         }
@@ -240,6 +241,17 @@ public partial class Studio
             return;
         }
         if (confirmCrash) { if(key.Keycode==Key.Escape) CancelCrash(); return; }
+        if(racePaused && weatherChoice>=0)
+        {
+            switch(key.Keycode)
+            {
+                case Key.Left: StepWeather(-1); break;
+                case Key.Right: StepWeather(1); break;
+                case Key.Enter: case Key.KpEnter: RestartWeather(); break;
+                case Key.Escape: PreviewWeather(-1); break;
+            }
+            return;
+        }
         if(racePaused && !pitPanel && !pauseHelp && key.Keycode is Key.Left or Key.Right)
         {
             int direction=key.Keycode==Key.Left?-1:1;

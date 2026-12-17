@@ -21,7 +21,7 @@ public partial class Studio
     {
         if(!home || tvTest || benchmarking) return;
         if(!track.Closed || layout.Intersects || layout.Pit.Length<2 ||
-           !Vehicle.CanLaunch(layout,carClass,RunPlan.Push))
+           !Vehicle.CanLaunch(layout,carClass,RunPlan.Push,BenchmarkTyre,SurfaceWater[tvConditions]))
         {
             Notify("Open a driveable circuit before running the TV test.");
             return;
@@ -57,7 +57,7 @@ public partial class Studio
         {
             float fps=1e6f*tvAll.Count/(tvPrevious-tvStart);
             FinishBenchmark(fps,tvAll[(95*tvAll.Count-1)/100]*.001f,tvAll.Count(v=>v>=50000));
-            resultLabel="TV   /   "+resultLabel;
+            resultLabel=$"TV · {Conditions[tvConditions]}   /   "+resultLabel;
         }
         targets.Clear();
     }
@@ -65,13 +65,14 @@ public partial class Studio
     {
         float x=Size.X/2-250,y=Size.Y-102;
         Glass(x,y,500,78,.94f,.82f);
-        Label("TV benchmark    /    "+CarNames[ClassId],x+18,y+20,16,White,bold);
+        Label($"TV   /   {CarNames[ClassId]}   /   {Conditions[tvConditions]}",x+18,y+20,16,White,bold);
         Label(tvRate,x+18,y+48,14,White,medium);
         Button(new(x+363,y+14,120,43),usingPad?"Cancel   B":"Cancel   Esc",()=>StopTVPass(true));
         float duration=tvStart==0?0:(tvPrevious-tvStart)*.000001f;
         Box(new(x+16,y+67,468*Math.Clamp(duration/tvSeconds,0,1),3),High);
     }
-    int tvSeconds, tvFrame, tvCuts;
+    int tvSeconds, tvFrame, tvCuts, tvConditions;
+    TyreCompound BenchmarkTyre=>SuggestedAt(SurfaceWater[tvConditions],RunPlan.Push);
     ulong tvStart, tvPrevious, tvWindow;
     readonly List<ulong> tvIntervals=new(1400);
     TvShot measuredShot;
@@ -86,7 +87,9 @@ public partial class Studio
         tvSeconds=Math.Max(10,Opt("--seconds",40,3600));
         carClass=(CarClass)Opt("--car",0,2);
         Switch(examples[Opt("--track",5,examples.Length-1)].Copy());
-        SetQuality(Opt("--quality",2,2));
+        tvConditions=Opt("--rain",0,Conditions.Length-1);
+        edgeMode=Opt("--msaa",-1,8) switch { 0=>1, 2=>2, 4=>3, 8=>4, _=>0 };
+        SetQuality(Opt("--quality",2,QualityNames.Length-1));
         if(args.Contains("--no-focus")) useFocus=false;
         if(args.Contains("--no-shadows")) useShadows=false;
         if(args.Contains("--no-flare")) useFlares=false;
@@ -103,6 +106,8 @@ public partial class Studio
         autopilot=true;
         muted=true;
         StartSession();
+        if(isolated && (race.Wetness!=SurfaceWater[tvConditions] || rainLevel!=race.Wetness || race.Compound!=SuggestedCompound))
+            throw new InvalidOperationException("Benchmark weather and tyre setup disagree");
         SetBroadcast(filter);
         if(!outLap)
         {
@@ -114,6 +119,10 @@ public partial class Studio
         sound.Silence(true);
         treeWrites=world.TreeUploads; treeBytes=world.TreeUploadBytes;
         RenderingServer.ViewportSetMeasureRenderTime(GetViewport().GetViewportRid(),true);
+        var window=GetWindow();
+        var pixels=window.Size;
+        var scale=window.Scaling3DScale;
+        GD.Print($"TV_RENDER renderer={RenderingServer.GetCurrentRenderingMethod()} resolution={(int)(pixels.X*scale)}x{(int)(pixels.Y*scale)} msaa={window.Msaa3D} weather={Conditions[tvConditions]} tyres={race.Compound}");
         GD.Print($"TV_START {BuildInfo.Id} {track.Name} {carClass} {GetWindow().Size} {QualityNames[quality]} scale={GetWindow().Scaling3DScale} focus={useFocus} shadows={useShadows} flares={useFlares} filter={BroadcastNames[broadcast]} duration={tvSeconds}");
         if(!introProbe) GD.Print("TRACKLAB_RUN_LOG="+playtest?.FilePath);
     }

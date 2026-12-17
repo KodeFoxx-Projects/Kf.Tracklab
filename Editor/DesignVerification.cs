@@ -305,6 +305,7 @@ public partial class Studio
         Check(!controllerOpen && dialog==Dialog.None && pauseHelp && racePaused,"setup returns to driving controls");
         Send(JoyButton.B); await frame();
         Check(!pauseHelp && racePaused && !race.PitRequested,"help returns to timing without driving");
+        await VerifyPausedWeather(frame,capture,b=>Send(b));
         testPadInput=null;
         AssignButton(1,JoyButton.X);
         Send(JoyButton.A); Check(!racePaused,"resume");
@@ -326,6 +327,78 @@ public partial class Studio
         Check(home && !confirmExit && view!=View.Race,"confirm return to start");
         EnterStudio();
         GD.Print("Simulated gamepad menus passed · intro, settings, garage, hotlap, pause and return");
+    }
+
+    async Task VerifyPausedWeather(Func<Task> frame,Func<string,Task> capture,Action<JoyButton> send)
+    {
+        static void Check(bool ok,string reason)
+        {
+            if(!ok) throw new InvalidOperationException("Paused weather · "+reason);
+        }
+        async Task OpenWeather()
+        {
+            for(int i=0;i<3;i++) send(JoyButton.DpadDown);
+            send(JoyButton.A);
+            await frame();
+            Check(weatherChoice==conditions && !CanRestartWeather(),"current weather cannot reset the session");
+        }
+        var dry=race;
+        string dryKey=lineKey, dryRun=runId;
+        await OpenWeather();
+        send(JoyButton.LeftShoulder);
+        await capture("Pad-Weather");
+        Check(weatherChoice==3 && race.Wetness==0 && conditions==0,"preview changed the track");
+        var currentLayout=layout;
+        layout=new Layout {Pit=layout.Pit.Select(p=>p with {Grade=10}).ToArray()};
+        Check(!CanRestartWeather(),"unsafe pit gradient should block the restart");
+        layout=currentLayout;
+        inRecovery=true;
+        RestartWeather();
+        inRecovery=false;
+        send(JoyButton.B);
+        await frame();
+        Check(racePaused && weatherChoice<0 && race==dry && runId==dryRun && lineKey==dryKey,"cancel or recovery ended the run");
+        foreach(bool down in new[]{true,false})
+            _GuiInput(new InputEventMouseButton{Position=new(PauseLeft+132,PauseTop+226),ButtonIndex=MouseButton.Left,Pressed=down});
+        _Input(new InputEventKey{Keycode=Key.Right,Pressed=true});
+        Check(weatherChoice==1 && conditions==0,"mouse and keyboard preview");
+        _Input(new InputEventKey{Keycode=Key.Escape,Pressed=true});
+        await frame();
+        Check(racePaused && weatherChoice<0 && race==dry,"keyboard cancellation");
+
+        TyreContact rolling=new(0,0,0,0,60);
+        Check(TrackAudio.SprayLevel(0,rolling)==0 && TrackAudio.SprayLevel(1,default)==0 &&
+            TrackAudio.SprayLevel(.2f,rolling)<TrackAudio.SprayLevel(1,rolling) &&
+            TrackAudio.SprayLevel(1,rolling with {Gravel=1})==0,"wet road audio");
+        foreach(int next in new[]{1,2,3,0})
+        {
+            if(next is 2 or 0) SwitchDriver();
+            if(next is 2 or 3) CameraMode(next==2?Chase.Director:Chase.Chase);
+            var old=race;
+            var oldTimes=sessionTimes;
+            var oldAngle=angle;
+            string oldId=runId;
+            await OpenWeather();
+            send(JoyButton.RightShoulder);
+            await frame();
+            Check(weatherChoice==next && CanRestartWeather(),"select "+Conditions[next]);
+            send(JoyButton.DpadDown);
+            if(next<=1) send(JoyButton.DpadRight);
+            send(JoyButton.A);
+            send(JoyButton.A); // A second press before redraw must not resume.
+            await frame();
+            Check(racePaused && weatherChoice<0 && old!=race && race.AutoDrive==old.AutoDrive &&
+                angle==oldAngle && waitForNeutral,"restart and preserve driver "+next);
+            float water=SurfaceWater[next];
+            Check(race.Wetness==water && rainLevel==water && race.Compound==SuggestedCompound &&
+                model.Compound==race.Compound && (water==0 ? race.TyreGripFactor==dry.TyreGripFactor :
+                race.TyreGripFactor<dry.TyreGripFactor),"grip and tyres "+next);
+            Check(drops?.Visible==(water>0) && !spray.Visible,"rain and spray "+next);
+            Check(sessionTimes!=oldTimes && race.BestLap==0 && lineKey==dryKey+(next==0?"":"-water"+(int)(100*water)),
+                "separate session timing "+next);
+            Check(runId!="" && runId!=oldId && (await telemetry!.Runs()).Any(run=>run.Id==oldId),"retain recorded run "+next);
+        }
+        GD.Print("Paused weather passed · preview, cancel, recovery, Xbox, driver, tyres, rain and run history");
     }
 
     void VerifyPadInput()

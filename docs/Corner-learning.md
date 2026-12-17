@@ -24,6 +24,8 @@ The header identifies the faster corner and the faster exit separately. Green ma
 
 **Did the exit pay off?** Open **Run history → Corners** to see two recorded paths clipped to the same entry and exit. The second comparison uses the original entry and finishes 80 m past the exit. A slower corner can take the lead on that stretch. Gaps, pit entry, a change of driver and recorded track-limit excursions exclude affected comparisons. Older recordings without matching geometry omit the road edges. The dots mark the two apex positions.
 
+An older untimed pass can show **Est.** and **Track limits unrecorded**. You can compare the shapes and the estimated split, but the game cannot confirm a legal exit advantage. A missing or interrupted stretch is reported separately.
+
 ![Simulated comparison of two Zolder passes showing the lead at the exit and 80 m later](media/corner-review.png)
 
 **Read the gains separately.** The session graph estimates a corner split from the two displayed traces. A saved lesson uses the higher frequency timing gates and may come from an earlier drive. A recorded AI reference comes from a session. A simulated AI reference comes from a private test. The test lap gain measures how much the AI improved after blending in your path. It can be smaller than your own advantage in that corner. Rejected tests also leave a reason in the engineer notes.

@@ -4,6 +4,28 @@ Record hands-on results once in [the combined 0.3 playtest log, #116](https://gi
 
 Use the packaged Windows game. Record the build ID, pad model and connection. Leave recording on for the comparison exercises. Press **F8** when something feels wrong and **Shift + F8** to find the local report. Review the report before sharing. An automated controller test cannot measure stick feel, physical trigger travel or Bluetooth reconnection.
 
+## Graphics and weather
+
+Open **TrackLab.exe** for the standard renderer. On a PC with a recent graphics card, double-click **TrackLab Forward Plus.cmd** in the extracted folder to try Forward+ for one launch. In **Graphics**, choose **Native**, **125%** or **150%** for the detailed sky, four shadow cascades and wet road shading. Forward+ adds screen-space indirect lighting and ambient occlusion at these settings. The renderer is chosen at launch. Your 3D quality and anti-aliasing choices are saved across launches.
+
+Try **125%** with **Auto** first. Auto uses up to 4× MSAA. The 3D size and effective anti-aliasing appear on the panel. Very large windows reduce the sample count and limit supersampling. The graphics driver may also cap MSAA. Text and controls stay at the window resolution.
+
+| Dry · Forward+ Native | Heavy rain · Forward+ Native |
+| --- | --- |
+| ![Dry circuit with transparent approach guide](media/lighting-dry.png) | ![Same camera in heavy rain showing wet reflections and a lower cloud ceiling](media/lighting-rain.png) |
+
+On the start screen, open **Graphics**, cycle the **TV** weather button and run **TV test**. Compare the same circuit in dry and heavy rain. Aim for consistent frame times and zero frames above 50 ms. On a slower machine try **Balanced** and **Auto**. Cancel with Esc or the active controller's B button.
+
+During a hotlap, use **Pause → Weather**. Preview with LB/RB or Left/Right. Back cancels without changing the session. **Restart session** returns to the pit box paused, with the same car, driver and camera. Timing starts over with the new weather and recommended tyres. Recording keeps the previous run. A corner practice drill stays dry.
+
+For isolated diagnostics use the executable directly. The double-click launcher is only for normal play. The following example runs a 30-second wet Zolder benchmark without touching player records.
+
+```powershell
+.\TrackLab.exe --rendering-method forward_plus --windowed --resolution 1920x1080 --log-file tv.log -- --tv-test --track=5 --seconds=30 --quality=3 --msaa=4 --rain=3
+```
+
+Quality values 0–4 follow the Graphics choices from Performance to 150%. Rain values 0–3 run from Dry through Heavy rain. Omit `--msaa` for Auto, or use 0, 2, 4 or 8. Omit `--rendering-method forward_plus` to test the regular renderer. Check `TV_RENDER` for the actual render size, selected samples, tyres and weather. Each `TV_SAMPLE` reports frame times for a window of up to ten seconds.
+
 ## Circuit Zolder · Formula · Push · Medium · Dry
 
 1. Let the AI finish a flying lap. Take over before braking for a tight bend. Listen for the engineer. Any driver reply should stop immediately. Try a slower entry, turn later and unwind the steering earlier. Hand back after the exit. Check the pit wall for a line decision. Repeat at a different bend if the AI is already quicker.

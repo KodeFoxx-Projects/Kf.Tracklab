@@ -30,7 +30,10 @@ public partial class Studio
         captionSize=Math.Clamp(cfg.GetValue("captions","size",0).AsInt32(),0,2);
         captionContrast=cfg.GetValue("captions","contrast",false).AsBool();
         mechanicalTrouble=cfg.GetValue("hotlap","mechanical_trouble",false).AsBool();
-        quality=Math.Clamp(cfg.GetValue("graphics","quality",1).AsInt32(),0,2);
+        quality=cfg.GetValue("graphics","quality",1).AsInt32();
+        if(quality<0 || quality>=QualityNames.Length) quality=1;
+        edgeMode=cfg.GetValue("graphics","msaa",0).AsInt32();
+        if(edgeMode<0 || edgeMode>=EdgeNames.Length) edgeMode=0;
         useFocus=cfg.GetValue("graphics","focus",true).AsBool();
         useFlares=cfg.GetValue("graphics","flares",true).AsBool();
         useShadows=cfg.GetValue("graphics","shadows",true).AsBool();
@@ -59,6 +62,7 @@ public partial class Studio
         config.SetValue("app","class",(int)carClass);
         config.SetValue("app","fullscreen",fullScreenPreference);
         config.SetValue("graphics","quality",quality);
+        config.SetValue("graphics","msaa",edgeMode);
         config.SetValue("graphics","tape",tapeStrength);
         config.SetValue("captions","visibility",captionMode);
         config.SetValue("captions","size",captionSize);

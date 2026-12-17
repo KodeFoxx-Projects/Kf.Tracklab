@@ -17,6 +17,7 @@ public partial class CircuitWorld
                     shader_type sky;
                     uniform vec3 sun_direction;
                     uniform float overcast;
+                    uniform bool detailed_light;
 
                     float hash(vec2 p) {
                         vec3 a = fract(p.xyx * vec3(0.1031, 0.1030, 0.0973));
@@ -34,17 +35,31 @@ public partial class CircuitWorld
                         return .61*noise(p) + .25*noise(p*2.7) + .1*noise(p*6.2) + .04*noise(p*23.);
                     }
                     void sky() {
-                        vec2 side = normalize(EYEDIR.xz);
+                        vec2 side = EYEDIR.xz / max(.0001,length(EYEDIR.xz));
                         float y = EYEDIR.y;
                         float glow = clamp(dot(EYEDIR,sun_direction),0.,1.);
                         float west = pow(glow,6.);
                         vec3 horizon = mix(vec3(.84,.9,.93),vec3(1.,.79,.53),west);
                         vec3 rgb = mix(horizon,vec3(.26,.53,.76), smoothstep(.005,.55,y));
                         vec2 clouds = EYEDIR.xz / (max(y,.05) + .025);
-                        float cloud = smoothstep(.53,.82,ridge(clouds*1.4));
+                        float field = ridge(clouds*1.4);
+                        float cloud = smoothstep(.53,.82,field);
                         vec3 lit = mix(vec3(.97,.97,.99),vec3(1.,.79,.6),west);
+                        float relief=0.;
+                        if(detailed_light) {
+                            // Sample towards the sun for a bright edge and a
+                            // cooler underside. Keep it anchored to view direction.
+                            vec2 p=clouds*1.4;
+                            float edge=noise(p*11.)-.5;
+                            field+=.072*edge;
+                            relief=clamp((field-ridge(p+sun_direction.xz*.19))*3.,-.35,.42);
+                            cloud=smoothstep(.48,.73,field);
+                            lit+=relief*vec3(.39,.34,.30)-vec3(.10,.09,.07)*cloud;
+                            rgb=mix(rgb,vec3(.16,.36,.63),.65*smoothstep(.16,.88,y));
+                        }
                         rgb = mix(rgb, lit, cloud*.75*smoothstep(.04,.21,y));
-                        rgb += vec3(.26,.14,.045)*west + vec3(.38,.23,.09)*pow(glow,90.);
+                        float halo=detailed_light ? .62+.38*(1.-cloud) : 1.;
+                        rgb += halo*(vec3(.26,.14,.045)*west + vec3(.38,.23,.09)*pow(glow,90.));
                         rgb += vec3(.39,.27,.15)*pow(glow,900.);
                         rgb = mix(rgb,vec3(1.,1.,.96),smoothstep(.99991,.99995,glow));
                         float high = .075 + .16*ridge(side*7.);
@@ -53,7 +68,13 @@ public partial class CircuitWorld
                         rgb = mix(vec3(.38,.53,.59)+west*vec3(.2,.08,.04),rgb,smoothstep(low-.001,low+.001,y));
                         rgb = mix(vec3(.67,.76,.83)+west*vec3(.22,.1,.02),rgb,smoothstep(.0,.13,y));
                         vec3 storm=mix(vec3(.61,.67,.73),vec3(.26,.32,.4),smoothstep(.0,.48,y));
-                        storm+=vec3(.115,.12,.125)*cloud*smoothstep(.04,.21,y);
+                        storm+=(vec3(.115,.12,.125)+relief*.29)*cloud*smoothstep(.04,.21,y);
+                        if(detailed_light && overcast>0.) {
+                            // Diffuse silver light through a low broken ceiling.
+                            float ceiling=ridge(clouds*.61+vec2(4.,13.));
+                            storm+=vec3(.18,.19,.20)*west*(1.-.6*cloud);
+                            storm-=vec3(.17,.16,.15)*smoothstep(.48,.79,ceiling)*smoothstep(.07,.37,y);
+                        }
                         storm*=.75+.25*smoothstep(low-.002,low+.002,y);
                         COLOR = mix(rgb,storm,overcast);
                     }

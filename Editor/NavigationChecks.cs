@@ -124,7 +124,10 @@ public partial class Studio
         Check(!tvInteractive && !tvTest && home && dialog==Dialog.Graphics,"benchmark cancellation");
         int previousPad=selectedPad;
         selectedPad=2;
+        int garageConditions=conditions;
+        tvConditions=3;
         StartTVPass();
+        Check(rainLevel==1 && race.Wetness==1 && race.Compound==TyreCompound.Wet,"TV rain and wet tyres");
         using var cancel=new InputEventJoypadButton {Device=3,ButtonIndex=JoyButton.B,Pressed=true};
         _Input(cancel);
         Check(tvInteractive && tvTest,"other controller cancelled benchmark");
@@ -132,6 +135,7 @@ public partial class Studio
         _Input(cancel);
         selectedPad=previousPad;
         Check(!tvInteractive && !tvTest && home && dialog==Dialog.Graphics,"controller benchmark cancellation");
+        Check(conditions==garageConditions && rainLevel==0,"TV weather stays out of the garage");
         await frame();
         Check(home && dialog==Dialog.Graphics,"graphics remains open after cancellation");
         GD.Print($"Navigation passed · {GetWindow().Size} · all four race cameras, confirmations, garage and benchmark");

@@ -5,8 +5,9 @@ namespace TrackLab;
 
 public partial class Studio
 {
-    static readonly string[] QualityNames=["Performance","Balanced","Native"];
-    int quality=1;
+    static readonly string[] QualityNames=["Performance","Balanced","Native","125%","150%"];
+    static readonly string[] EdgeNames=["Auto","Off","2×","4×","8×"];
+    int quality=1, edgeMode;
     int settingsPage;
     bool useFocus=true, useFlares=true, useShadows=true;
     float resultFps, resultP95;
@@ -36,6 +37,19 @@ public partial class Studio
         ChangeGraphics();
     }
 
+    void SetEdgeMode(int value)
+    {
+        edgeMode=value;
+        ChangeGraphics();
+    }
+
+    string EdgeLabel => GetWindow().Msaa3D switch {
+        Viewport.Msaa.Msaa8X=>"8× MSAA",
+        Viewport.Msaa.Msaa4X=>"4× MSAA",
+        Viewport.Msaa.Msaa2X=>"2× MSAA",
+        _=>"MSAA off"
+    };
+
     void RunBenchmark()
     {
         if(!home || benchmarking) return;
@@ -52,7 +66,7 @@ public partial class Studio
             resultP95=p95Ms;
             resultSlow=slowFrames;
             var size=GetWindow().Size;
-            resultLabel=$"{QualityNames[quality]}   /   {size.X} × {size.Y}   /   {track.Name}";
+            resultLabel=$"{QualityNames[quality]}   /   {EdgeLabel}   /   {size.X} × {size.Y}   /   {track.Name}";
             playtest?.Write("benchmark",FormattableString.Invariant(
                 $"fps={fps:F1} p95Ms={p95Ms:F1} over50={slowFrames} · {resultLabel}"));
         }
@@ -75,19 +89,28 @@ public partial class Studio
         });
         IconButton(new(r-30,y+22,36,36),"close",GraphicsOptions,"Back  ·  Esc");
         if(settingsPage==1) { RaceOptions(x,y,r); return; }
-        Label("3D QUALITY",x,y+88,12,High,bold);
+        Label("3D QUALITY",x,y+84,12,High,bold);
+        if(RenderingServer.GetCurrentRenderingMethod()=="forward_plus")
+            Label(quality>=2?"Forward+   ·   Indirect light":"Forward+",x+98,y+84,13,Dim,medium);
         var window=GetWindow();
         var size=window.Size;
         int scale=Mathf.RoundToInt(window.Scaling3DScale*100);
-        Label($"{size.X} × {size.Y}    /    3D at {scale}%",r,y+88,13,Dim,medium,1);
-        Choice(new(x,y+105,580,44),QualityNames,quality,SetQuality);
-        Label(quality switch {
-            0=>"Lighter 3D rendering, with edge smoothing off. Text stays sharp.",
-            1=>"Keeps 3D near 2.3 million pixels on large displays. Text stays sharp.",
-            _=>"Renders at full display resolution. Best for faster graphics cards."
-        },x,y+173,14,Dim);
-        Toggle(x,y+216,270,"Full screen   ·   F11",IsFullScreen,ToggleFullScreen);
-        Toggle(x+310,y+216,270,"Track shadows",useShadows,()=>{useShadows=!useShadows;ChangeGraphics();});
+        var render=new Vector2I((int)(size.X*window.Scaling3DScale),(int)(size.Y*window.Scaling3DScale));
+        Label($"{size.X} × {size.Y}   /   3D {render.X} × {render.Y}   ·   {scale}%",r,y+84,13,Dim,medium,1);
+        Choice(new(x,y+99,580,36),QualityNames,quality,SetQuality);
+        Label("Anti-aliasing",x,y+161,15,Text,bold);
+        Choice(new(x+170,y+143,410,36),EdgeNames,edgeMode,SetEdgeMode);
+        string hint=window.Msaa3D!=RequestedSamples ? "Reduced to keep memory use down at this resolution." :
+            quality>=3 && scale<(quality==3?125:150) ? "3D resolution capped for this display size." :
+            edgeMode==4 ? "Your graphics card may limit the sample count." : quality switch {
+                0=>"Lower resolution for smoother play on older hardware.",
+                1=>"Limits 3D to about 2.3 million pixels. Text stays sharp.",
+                2=>"Matches the display resolution. MSAA smooths edges.",
+                _=>"Supersampling sharpens fine detail. Best for fast GPUs."
+            };
+        Label($"{EdgeLabel}   ·   {hint}",x,y+196,13,Dim);
+        Toggle(x,y+226,270,"Full screen   ·   F11",IsFullScreen,ToggleFullScreen);
+        Toggle(x+310,y+226,270,"Track shadows",useShadows,()=>{useShadows=!useShadows;ChangeGraphics();});
         Toggle(x,y+263,270,"Cinematic focus",useFocus,()=>{useFocus=!useFocus;ChangeGraphics();});
         Toggle(x+310,y+263,270,"Lens flares",useFlares,()=>{useFlares=!useFlares;ChangeGraphics();});
         Label("80s TV tracking",x,y+302,14,Text,bold);
@@ -105,20 +128,22 @@ public partial class Studio
             Stat(x+177,"95th percentile frame time",Number(resultP95,"0.0")+" ms");
             Stat(x+412,"Frames ≥ 50 ms",resultSlow.ToString());
             string advice=resultFps<55 || resultP95>24 ?
-                "Try Performance or turn off cinematic focus, then run again." :
+                "Try Performance with Auto anti-aliasing, then run again." :
                 "Frame pacing looks good for a 60 FPS target on this circuit.";
             Label(advice,x,y+451,14,Text);
         }
         else
         {
             Label("How smoothly will this circuit run?",x,y+379,21,Text,bold);
-            Label("Choose a short showroom sequence or a moving TV lap.",x,y+418,15,Dim);
+            Label("Test the showroom or choose the weather for a 30-second TV run.",x,y+418,15,Dim);
             Label("Both use this circuit. Your lap records and AI progress stay untouched.",x,y+443,15,Dim);
         }
         if(home)
         {
-            Button(new(x,y+484,190,46),"Showroom test",RunBenchmark,"play",true);
-            Button(new(x+202,y+484,212,46),"TV test   ·   30 s",StartTVPass,"play");
+            Button(new(x,y+484,142,46),"Showroom",RunBenchmark,"play",true);
+            Button(new(x+152,y+484,153,46),"TV  ·  "+Conditions[tvConditions]+"  ↻",
+                ()=>tvConditions=(tvConditions+1)%Conditions.Length,hint:"Cycle the weather for the TV test");
+            Button(new(x+315,y+484,131,46),"TV test",StartTVPass,"play",hint:"Run for 30 seconds in "+Conditions[tvConditions]);
         }
         else Label("Benchmark on start screen.",x,y+507,14,Dim);
         if(!home) Button(new(x+236,y+484,190,46),"Controller setup",ControllerOptions);

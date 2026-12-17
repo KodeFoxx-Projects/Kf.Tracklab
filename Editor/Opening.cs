@@ -43,9 +43,9 @@ public partial class Studio
         if(!primingGraphics) return;
         primingGraphics=false;
         var window=GetWindow();
-        var samples=quality==0 ? Viewport.Msaa.Disabled : Viewport.Msaa.Msaa2X;
-        if(window.Msaa3D!=samples) window.Msaa3D=samples;
         float scale=SceneScale(window.Size);
+        var samples=SceneSamples(window.Size,scale);
+        if(window.Msaa3D!=samples) window.Msaa3D=samples;
         if(!Mathf.IsEqualApprox(window.Scaling3DScale,scale)) window.Scaling3DScale=scale;
         world.Shadows(useShadows);
         SetCinematicFocus(0,0,0);

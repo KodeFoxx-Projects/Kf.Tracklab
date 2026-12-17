@@ -93,6 +93,7 @@ if [[ "$target" != macos ]]; then
     test -s "$win/TrackLab.pck"
     verify_data "$win/data_Kf.TrackLab_windows_x86_64" coreclr.dll e_sqlite3.dll
     cp "$stage/manifest.json" "$win/"
+    cp "tools/TrackLab Forward Plus.cmd" "$win/"
     (cd "$stage" && zip -qr TrackLab-Windows.zip TrackLab)
     verify_archive Windows TrackLab/manifest.json
 fi

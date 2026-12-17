@@ -15,6 +15,7 @@ public partial class Studio
         float left=PauseLeft,y=PauseTop,right=Size.X-left;
         var panel=new Rect2(left,y,right-left,532);
         Box(new(Vector2.Zero,Size),new Color("070913aa"));
+        if(weatherChoice>=0) { WeatherPanel(); return; }
         FloatBox(panel,16);
         Box(panel,Panel,16);
         Line(left+264,y+22,left+264,y+510,Divider);
@@ -24,9 +25,11 @@ public partial class Studio
         IconButton(new(x+182,y+20,38,38),DisplayIcon,ToggleFullScreen,DisplayHint);
         Button(new(x,y+80,110,46),"Resume",()=>PauseRace(false),"play",true,padDefault:!pauseHelp);
         Button(new(x+118,y+80,102,46),"Pit wall",practice==null?TogglePitPanel:null);
-        Button(new(x,y+134,220,40),"Return to pit box",practice==null?()=>{RecoverCar();PauseRace(false);}:null);
-        Button(new(x,y+182,220,40),pauseHelp?"Back to timing":"Driving controls",practice==null?()=>pauseHelp=!pauseHelp:null);
-        Button(new(x,y+230,220,40),"Force crash…",CanStageCrash?AskCrash:null,
+        Button(new(x,y+132,220,33),"Return to pit box",practice==null?()=>{RecoverCar();PauseRace(false);}:null);
+        Button(new(x,y+171,220,33),pauseHelp?"Back to timing":"Driving controls",practice==null?()=>pauseHelp=!pauseHelp:null);
+        Button(new(x,y+210,220,33),"Weather   ·   "+Conditions[practice!=null?0:conditions],CanChangeWeather?()=>PreviewWeather(conditions):null,
+            hint:CanChangeWeather?"Restart this session in different weather":"Unavailable during practice or recovery");
+        Button(new(x,y+249,220,33),"Force crash…",CanStageCrash?AskCrash:null,
             hint:CanStageCrash?"Stage a crash and recovery":"Unavailable during practice or recovery");
         Line(x,y+292,x+220,y+292,Divider);
         Button(new(x,y+310,220,38),"Exit to editor",EndSession);

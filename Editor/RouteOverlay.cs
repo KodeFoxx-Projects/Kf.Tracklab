@@ -25,7 +25,30 @@ public partial class Studio
     };
     void InitRoutes()
     {
-        AddChild(route); route.Mesh=trace; route.MaterialOverride=Paint();
+        AddChild(route);
+        route.Mesh=trace;
+        route.CastShadow=GeometryInstance3D.ShadowCastingSetting.Off;
+        route.MaterialOverride=new ShaderMaterial { Shader=new Shader { Code="""
+            shader_type spatial;
+            render_mode unshaded, cull_disabled, depth_draw_never;
+            void fragment() {
+                ALBEDO=OUTPUT_IS_SRGB?COLOR.rgb:pow(COLOR.rgb,vec3(2.2));
+                // Leave plan and sector bars solid. In chase view let the
+                // asphalt show through under the car and outline the path
+                // ahead. Keep brake and coast cues stronger than green.
+                float opacity=1.;
+                if(PROJECTION_MATRIX[3][3]<.5 && UV.y<1.5) {
+                    float metres=length(VERTEX);
+                    float near_fade=smoothstep(2.8,11.,metres);
+                    float far_fill=smoothstep(12.,36.,metres);
+                    float edge=abs(UV.x);
+                    float rail=smoothstep(.48,.71,edge)*(1.-smoothstep(.76,1.,edge));
+                    float fill=.26+.19*UV.y+.32*rail;
+                    opacity=near_fade*mix(fill,.76+.14*UV.y,far_fill);
+                }
+                ALPHA=opacity;
+            }
+            """ }};
         AddChild(comparisonMesh);
         comparisonMesh.Multimesh=new MultiMesh
         {
@@ -76,15 +99,16 @@ public partial class Studio
         brakeSpeeds=HotLap.BrakingFor(car).Estimate(layout,p,car.Power,car.DriveForce,car.Mass+.5f*car.FuelMass);
         trace.ClearSurfaces();
         trace.SurfaceBegin(Mesh.PrimitiveType.Triangles);
-        void Point(V pos,Color c,float height)
+        void Point(V pos,Color c,float height,float side,float zone)
         {
             trace.SurfaceSetColor(c);
+            trace.SurfaceSetUV(new(side,zone));
             trace.SurfaceAddVertex(World(pos,height+.065f));
         }
-        void Quad(V a,V b,V c,V d,Color color,float start,float end,float left=0,float right=0)
+        void Quad(V a,V b,V c,V d,Color color,float start,float end,float left,float right,float zone)
         {
-            Point(a,color,start-left); Point(b,color,start+left); Point(c,color,end+right);
-            Point(a,color,start-left); Point(c,color,end+right); Point(d,color,end-right);
+            Point(a,color,start-left,-1,zone); Point(b,color,start+left,1,zone); Point(c,color,end+right,1,zone);
+            Point(a,color,start-left,-1,zone); Point(c,color,end+right,1,zone); Point(d,color,end-right,-1,zone);
         }
         for (int i=0;i<p.Length-1;i++)
         {
@@ -96,7 +120,7 @@ public partial class Studio
             float da=CircuitWorld.BankGrade(a),db=CircuitWorld.BankGrade(b);
             Quad(p[i]-r1,p[i]+r1,p[i+1]+r2,p[i+1]-r2,tint,
                 a.Height+V.Dot(p[i]-a.Position,SurfaceMap.Right(a.Tangent))*da,
-                b.Height+V.Dot(p[i+1]-b.Position,SurfaceMap.Right(b.Tangent))*db,da*.54f,db*.54f);
+                b.Height+V.Dot(p[i+1]-b.Position,SurfaceMap.Right(b.Tangent))*db,da*.54f,db*.54f,tint==GoColor?0:1);
         }
         for(int i=0;i<guide.Sectors.Length;i++)
         {
@@ -107,7 +131,7 @@ public partial class Studio
             Quad(a-r,a+r,b+r,b-r,SectorColours[i+1],Geometry.HeightAt(layout,layout.StartDistance+d),
                 Geometry.HeightAt(layout,layout.StartDistance+d+1),
                 -r.Length()*MathF.Tan(Mathf.DegToRad(Geometry.BankingAt(layout,layout.StartDistance+d))),
-                -r.Length()*MathF.Tan(Mathf.DegToRad(Geometry.BankingAt(layout,layout.StartDistance+d+1))));
+                -r.Length()*MathF.Tan(Mathf.DegToRad(Geometry.BankingAt(layout,layout.StartDistance+d+1))),2);
         }
         trace.SurfaceEnd();
         route.Visible=true;

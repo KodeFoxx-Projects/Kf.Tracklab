@@ -10,7 +10,7 @@ public partial class Studio
     Vector3 focusSettings;
     bool focusReference = false; // Compare the original lens at the same render scale.
     int currentFocusTaps;
-    int FocusTaps => quality == 2 || focusReference ? 18 : 8;
+    int FocusTaps => quality >= 2 || focusReference ? 18 : 8;
     Shader? fullLens, compactLens;
 
     void InitBokeh()

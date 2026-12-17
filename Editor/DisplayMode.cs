@@ -96,8 +96,40 @@ public partial class Studio
         {
             0=>Math.Clamp(MathF.Sqrt(1100000f/pixels),.25f,.82f),
             1=>Math.Clamp(MathF.Sqrt(2304000f/pixels),.25f,1f),
+            // Supersample up to a 5K image. On wider displays keep the
+            // longest side within 8192, without going below Native.
+            3 or 4=>Math.Clamp(Math.Min(MathF.Sqrt(14745600f/pixels),
+                8192f/Math.Max(1,Math.Max(size.X,size.Y))),1f,quality==3?1.25f:1.5f),
             _=>1f
         };
+    }
+
+    Viewport.Msaa RequestedSamples => edgeMode switch
+    {
+        1=>Viewport.Msaa.Disabled,
+        2=>Viewport.Msaa.Msaa2X,
+        3=>Viewport.Msaa.Msaa4X,
+        4=>Viewport.Msaa.Msaa8X,
+        _=>quality switch {
+            0=>Viewport.Msaa.Disabled,
+            1 or 2=>Viewport.Msaa.Msaa2X,
+            _=>Viewport.Msaa.Msaa4X
+        }
+    };
+
+    Viewport.Msaa SceneSamples(Vector2I size,float scale)
+    {
+        // A 4K frame at 4× already needs ~250 MiB for colour and depth.
+        // Lower the sample count first, preserving the user's preference
+        // when they later resize. The GL driver applies its own limit too.
+        float pixels=(float)size.X*size.Y*scale*scale;
+        var ceiling=pixels switch {
+            <=4194304=>Viewport.Msaa.Msaa8X,
+            <=8388608=>Viewport.Msaa.Msaa4X,
+            <=16777216=>Viewport.Msaa.Msaa2X,
+            _=>Viewport.Msaa.Disabled
+        };
+        return RequestedSamples>ceiling ? ceiling : RequestedSamples;
     }
 
     void InitDisplay()
@@ -157,12 +189,11 @@ public partial class Studio
         lastCanvasSize=Size;
         float scale=SceneScale(lastWindowSize);
         if(!Mathf.IsEqualApprox(window.Scaling3DScale,scale)) window.Scaling3DScale=scale;
-        // A resize never changes the MSAA or shadow settings. Reissuing
-        // them risks another framebuffer or shadow atlas allocation.
+        var samples=SceneSamples(lastWindowSize,scale);
+        if(window.Msaa3D!=samples) window.Msaa3D=samples;
         if(!resizing)
         {
-            var samples=quality==0 ? Viewport.Msaa.Disabled : Viewport.Msaa.Msaa2X;
-            if(window.Msaa3D!=samples) window.Msaa3D=samples;
+            world.SetLightingQuality(quality);
             world.Shadows(useShadows);
         }
         bool fullscreen=IsFullScreen;
@@ -185,7 +216,7 @@ public partial class Studio
     {
         var window=GetWindow();
         playtest?.Write("display",FormattableString.Invariant(
-            $"{window.Mode} · {window.Size} · 3D scale {window.Scaling3DScale:F2} · {QualityNames[quality]} shadows={useShadows} focus={useFocus} flares={useFlares} signals={resizeSignals} updates={resizeUpdates} signalSpanMs={(resizeEnd-resizeBegin)/1000f:F2} maxCpuMs={longestResizeUs/1000f:F2}"));
+            $"{window.Mode} · {window.Size} · 3D scale {window.Scaling3DScale:F2} · {QualityNames[quality]} {EdgeLabel} shadows={useShadows} focus={useFocus} flares={useFlares} signals={resizeSignals} updates={resizeUpdates} signalSpanMs={(resizeEnd-resizeBegin)/1000f:F2} maxCpuMs={longestResizeUs/1000f:F2}"));
         resizeSignals=resizeUpdates=0;
         resizeBegin=resizeEnd=0;
         resizeLogAt=longestResizeUs=0;

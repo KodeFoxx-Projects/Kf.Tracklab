@@ -2,6 +2,8 @@
 
 ## TrackLab 0.3 · In development
 
+- **Graphics** adds 125% and 150% 3D resolution, adjustable MSAA up to 8× and a weather selector for the 30-second TV test. Native and higher add detailed skies, longer shadows and wet asphalt highlights. Windows also has an optional **TrackLab Forward Plus.cmd** launcher for screen-space indirect lighting and ambient occlusion.
+- **Pause → Weather** starts a new session on the same circuit with the recommended tyres and the same camera and driver. Choose Dry, Drizzle, Damp or Heavy rain. Previous recordings stay in Run history.
 - **Run history → Corners** compares recorded paths, the split through the corner and the lead 80 m beyond the exit. Pause shows the two saved paths, the faster exit and any measured AI test-lap gain. Scrub with the right stick or mouse.
 - New human corners can start a private AI test during the same session. Changes to an AI flying lap wait for a safe handover or the timing line.
 - Small Xbox steering corrections respond more evenly. Gamepad hairpin steering accounts for tyre grip sooner, and trail braking uses spare front grip when the rear unloads. The AI checks smaller line improvements at both initial and learned pace.

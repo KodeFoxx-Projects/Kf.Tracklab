@@ -226,7 +226,7 @@ public partial class Studio
     {
         if(controllerOpen || confirmCrash || confirmExit || mixOpen || deskOpen || drag!=Drag.None || Math.Abs(axis)<=.2f) return;
         var course=dialog==Dialog.Telemetry && reviewTab==ReviewTab.Times && !loadingHistory ? historyMap :
-            dialog==Dialog.None && view==View.Race && racePaused && !pauseHelp && !pitPanel && practice==null ? sessionMap : null;
+            dialog==Dialog.None && view==View.Race && racePaused && !pauseHelp && !pitPanel && weatherChoice<0 && practice==null ? sessionMap : null;
         if(course==null) return;
         // A small deflection makes metre-scale corrections possible on a long lap.
         float strength=(Math.Abs(axis)-.2f)/.8f;
