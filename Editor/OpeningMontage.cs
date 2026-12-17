@@ -9,13 +9,18 @@ public partial class Studio
     // Both trackside cameras look at the same pair on the straight.
     // Use the race materials without constructing a race or advancing
     // its weather, timing or spray history.
-    void FilmRain(RaceCar[] cars,float dt)
+    void FilmShower(float dt)
     {
         drops!.Show();
         rainPaint.SetShaderParameter(rainClockParam,opening);
         rainPaint.SetShaderParameter(rainRushParam,0f);
         rainPaint.SetShaderParameter(rainAspectParam,Math.Max(1f,Size.Y)/Math.Max(1f,Size.X));
         UpdateLensRain(dt,0,true);
+    }
+
+    void FilmRain(RaceCar[] cars,float dt)
+    {
+        FilmShower(dt);
 
         int count=Math.Min(2,cars.Length);
         int pairs=SprayPairs/count;
@@ -60,17 +65,20 @@ public partial class Studio
             return;
         }
 
-        bool pass=cue.Camera==FilmCamera.TracksidePass;
-        float station=pass?shotOrigin+cue.Speed*.68f:shotOrigin+179;
-        var axis=V.Normalize(OnTrack(shot,station+1)-OnTrack(shot,station-1));
-        var spot=OnTrack(shot,station)+SurfaceMap.Right(axis)*(pass?7.95f:6.62f);
-        var lens=World(spot,world.HeightAt(spot)+(pass?.72f:2.48f));
-        var aim=centre+World(forward*(pass?.26f:1.75f)-side*(pass?.45f:1.15f),pass?.69f:.91f);
-        var range=lens.DistanceTo(aim);
-        float frame=pass ? 4.25f+.15f*range : Mathf.Lerp(13.9f,5.75f,u);
-        frame*=Math.Max(1f,1.52f*Size.Y/Math.Max(1,Size.X));
+        // Use the same moving lens on both sides of the pass. Ease alongside
+        // the cars before swinging behind them so the pan can resolve at 30 Hz.
+        details.UpdateEquipment(0,0,true,"green");
+        float t=opening-13.86f;
+        float rear=Mathf.SmoothStep(0,.57f,t);
+        float offset=-31*t+(t<0 ? 23:11)*t*t;
+        var midpoint=(centre+filmCars[filmIndex][1].Position)*.5f;
+        var focus=centre.Lerp(midpoint,.55f+.45f*rear);
+        var lens=focus+World(forward*offset+side*(8.1f*(1-rear)),1.08f+1.25f*rear);
+        var aim=focus+Vector3.Up*(.74f+2.42f*rear);
+        float range=lens.DistanceTo(aim);
+        float frame=(4.86f+.061f*range+5.52f*rear)*Math.Max(1f,1.52f*Size.Y/Math.Max(1,Size.X));
         Shot(lens,aim,Mathf.RadToDeg(2*MathF.Atan(frame*.5f/range)));
-        camera.RotateObjectLocal(Vector3.Back,pass?.034f*(1-2*u):.008f);
+        camera.RotateObjectLocal(Vector3.Back,.068f*MathF.Sin(3.2f*t)*(1-rear));
     }
 
     // A flush wheel-level tracking shot. Integrate the same deceleration for
@@ -98,8 +106,8 @@ public partial class Studio
 
     // Stage a strike at an actual outer tyre wall. This shot uses its own
     // vehicle and debris physics, isolated from the player's race and records.
-    const float FilmHit=.70f;
-    V filmWall,filmTangent,filmOut;
+    const float FilmHit=1.90f;
+    V filmWall,filmTangent,filmOut,slideStart,slideAxis;
     bool filmStruck;
     void StageContact()
     {
@@ -108,7 +116,7 @@ public partial class Studio
         car.DebrisHeight=world.HeightAt;
         var edges=new ClearanceMap();
         edges.Build(shot,film!.Width*.5f,film.Forest);
-        float best=0;
+        float best=0,station=shotOrigin;
         for(int i=1;i<shot.Road.Length-1;i++)
         {
             var sample=shot.Road[i];
@@ -118,6 +126,7 @@ public partial class Studio
                 float score=stop-.035f*Math.Abs(sample.Distance-shotOrigin);
                 if(stop<film.Width*.5f+9 || score<=best) continue;
                 best=score;
+                station=sample.Distance;
                 filmOut=SurfaceMap.Right(sample.Tangent)*side;
                 filmTangent=sample.Tangent;
                 filmWall=sample.Position+filmOut*(stop+2);
@@ -130,6 +139,19 @@ public partial class Studio
             filmOut=SurfaceMap.Right(filmTangent);
             filmWall=OnTrack(shot,shotOrigin)+filmOut*(film.Width*.5f+8);
         }
+        // Start on asphalt, following the bend. Break traction gradually
+        // rather than spawning on the gravel already aimed at the wall.
+        slideStart=OnTrack(shot,station-43);
+        slideAxis=V.Normalize(OnTrack(shot,station-41)-OnTrack(shot,station-45));
+    }
+
+    V SlidePath(float u,V hit,V inbound)
+    {
+        // Cubic Hermite tangents in metres per shot. Gravel scrubs speed
+        // from 38 m/s on entry down to 21 m/s at the barrier.
+        float v=1-u;
+        return slideStart*(v*v*(1+2*u))+hit*(u*u*(1+2*v))
+            +FilmHit*u*v*(slideAxis*(38*v)-inbound*(21*u));
     }
 
     void FilmContact(float age,float delta)
@@ -138,22 +160,40 @@ public partial class Studio
         float t=age-FilmHit, after=Math.Max(0,t);
         var inbound=V.Normalize(filmTangent*.78f+filmOut*.625f);
         var hit=filmWall-filmOut*2.18f;
-        var skid=1-MathF.Exp(-3.3f*after);
-        var p=hit+inbound*(Math.Min(0,t)*36)+filmTangent*(4.9f*skid)-filmOut*(1.9f*skid);
-        var heading=V.Normalize(V.Lerp(inbound,filmTangent-filmOut*.48f,skid));
+        float skid=1-MathF.Exp(-3.6f*after);
+        float rebound=MathF.Sin(Math.Min(1,after/.44f)*Mathf.Pi);
+        float spin=1-MathF.Exp(-3.1f*after);
+        float u=Math.Min(1,age/FilmHit);
+        var p=SlidePath(u,hit,inbound)+filmTangent*(5.6f*skid)-filmOut*(3.25f*skid);
+        // The rear steps out first. The driver catches some of the yaw
+        // with opposite lock but the centre of mass continues outwards.
+        var travel=(SlidePath(u+.001f,hit,inbound)-SlidePath(u-.001f,hit,inbound))/(.002f*FilmHit);
+        float sideSign=V.Dot(SurfaceMap.Right(inbound),filmOut)>0?1:-1;
+        float loose=Mathf.SmoothStep(.13f,.61f,u)*(1-Mathf.SmoothStep(.61f,1,u));
+        float correction=Mathf.SmoothStep(.39f,.68f,u)*(1-Mathf.SmoothStep(.75f,1,u));
+        var nose=V.Normalize(travel-SurfaceMap.Right(travel)*(sideSign*(1.18f*loose-.23f*correction)));
+        // The front corner catches first. A broadside rebound carries the
+        // damaged chassis clear of the wall as the rear swings around.
+        float yaw=2.28f*spin;
+        var heading=nose*MathF.Cos(yaw)-sideSign*SurfaceMap.Right(nose)*MathF.Sin(yaw);
         if(t>=0 && !filmStruck)
         {
             filmStruck=true;
             PlaceCar(car,hit,inbound);
             int side=V.Dot(SurfaceMap.Right(inbound),filmOut)>0?1:-1;
-            car.BreakParts(0,42);
-            car.Crush(side,42,side>0?1:0);
-            car.DamageWheel(side>0?1:0,true,36,World(filmOut,0));
+            car.BreakParts(0,56);
+            car.Crush(side,56,side>0?1:0);
+            car.DamageWheel(side>0?1:0,true,46,World(filmOut,0));
         }
-        PlaceCar(car,p,heading);
-        car.Animate(delta*(t<0?36:14*(1-skid)),.21f*(1-skid),true);
-        car.BrakeHeat(delta,t<0?1:0,t<0?36:0);
-        car.PoseDriver(.34f,skid*2,-2.3f*(1-skid),delta);
+        PlaceCar(car,p,heading,.34f*rebound);
+        car.RotateObjectLocal(Vector3.Back,-sideSign*.245f*rebound);
+        car.RotateObjectLocal(Vector3.Right,.112f*rebound);
+        FilmDust(car,age,delta);
+        float steer=sideSign*(.34f*correction-.13f*loose);
+        float speed=t<0?travel.Length():14*(1-skid);
+        car.Animate(delta*speed*(1-.48f*loose),steer,true);
+        car.BrakeHeat(delta,t<0?Mathf.SmoothStep(0,.35f,u):0,speed);
+        car.PoseDriver(steer*3,sideSign*(skid*2-loose),-2.3f*(1-skid),delta);
         if(filmStruck)
         {
             // Debris and the trackside response share the slow-motion clock.
@@ -165,8 +205,10 @@ public partial class Studio
         // Stay inside the run-off and follow the crumpled car in slow motion.
         var aim=car.Position+Vector3.Up*.75f;
         float approach=Mathf.SmoothStep(0,FilmHit,age);
-        var eye=aim+World(filmTangent*(9.6f-6*approach-4*skid)-filmOut*(8+3*skid),3.35f+1.6f*skid);
-        Shot(eye,aim,35+5*skid);
-        camera.RotateObjectLocal(Vector3.Back,-.045f+.06f*skid);
+        float shock=MathF.Sin(45*after)*MathF.Exp(-9*after);
+        var eye=aim+World(filmTangent*(11-7.4f*approach-8*skid)-filmOut*(6.4f+1.6f*approach+2*skid),
+            1.65f+1.7f*approach+4.5f*skid+.52f*shock);
+        Shot(eye,aim,32+3*approach+7*skid);
+        camera.RotateObjectLocal(Vector3.Back,sideSign*(.11f-.155f*approach+.19f*skid+.085f*shock));
     }
 }

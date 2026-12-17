@@ -66,9 +66,9 @@ enum Recording: String {
                 let cut = Double(Recording.studioTicks)/100
                 // Sample well inside each cue so a small mixer delay or the
                 // menu music at the end cannot conceal a missing track.
-                guard duration >= cut + 17.5,
+                guard duration >= cut + 23.1,
                       audible(sound, during: 0.1..<(cut - 0.1)),
-                      audible(sound, during: (cut + 0.1)..<(cut + 17.4)) else {
+                      audible(sound, during: (cut + 0.1)..<(cut + 23.0)) else {
                     throw CaptureError("The recorded studio ident or intro audio is missing or silent.")
                 }
             } else if !audible(sound, during: 0..<duration) {

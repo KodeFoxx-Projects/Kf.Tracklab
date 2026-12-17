@@ -61,7 +61,7 @@ public partial class RaceCar : Node3D
 
     public void SetLivery(int pattern, Color primary, Color secondary, Color detail)
     {
-        _pattern=Math.Clamp(pattern,0,Garage.Patterns-1);
+        _pattern=Math.Clamp(pattern,0,Garage.PatternCount((int)_model)-1);
         _primary=primary;
         _secondary=secondary;
         _detail=detail;
@@ -174,6 +174,21 @@ public partial class RaceCar : Node3D
                     float taper=smoothstep(.04,.84,wrap);
                     vec3 c=mix(primary,secondary,band(bar,.021+.068*taper)*taper);
                     return mix(c,detail,max(band(wrap-.17,.04),band(p.z+.7,.035)));
+                }
+                if (scheme==9) {
+                    // Comet. Twin trails on the bonnet wrap into a rising fan
+                    // on each door. The bright centre stays legible in spray.
+                    float side=smoothstep(.48,.91,abs(p.x));
+                    float lane=mix(abs(p.x)-.36,p.y-.41,side);
+                    float arc=lane-.13*p.z-.065*p.z*p.z;
+                    float head=length(vec2((p.z+.28)*1.8,arc));
+                    float fan=max(p.z+.28-2.65*abs(arc),p.z-.52+.7*lane);
+                    float tail=smoothstep(-.31,-.1,p.z);
+                    float mask=max(smoothstep(-.018,.018,fan),1.-smoothstep(.17,.19,head));
+                    vec3 c=mix(primary,secondary,mask);
+                    float streak=max(band(arc,.04),band(abs(arc)-.13-.11*p.z,.018));
+                    c=mix(c,detail,max(tail*streak,band(head-.112,.028)));
+                    return mix(c,primary,1.-smoothstep(.061,.08,head));
                 }
                 float z=p.z+.13;
                 float bolt=.4+.2*z+(.36*fract(z*1.72)-.18);

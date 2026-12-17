@@ -242,34 +242,34 @@ export function orchestra(seconds) {
         [3.1,81],[3.55,78,.93],[4,73,.91],[4.45,76,.88],
         [5.12,80,.97],[5.35,78,.83],[5.8,76,.91],[6.15,71,.84],[6.5,73,.96],
         [7.28,78],[7.67,77],[8.03,80],[8.38,85],
-        [9.18,81,1.15],[9.6,76],[10,78],[10.78,81,1.17],
-        [11.16,85,1.06],[11.54,83],[12.22,78],[12.55,81],[12.72,83],
-        [13.06,80],[13.39,77],
+        [9.18,81,1.15],[9.6,76],[10.39,78],[11.195,81],[11.6,76],[12,78],
+        [12.78,81,1.17],[13.16,85,1.06],[13.54,83],[14.22,78],[14.55,81],
     ]);
     line('violin',.18,.53,0,[
         [.44,62],[1.32,66],[2.2,69],[3.55,73],[4.45,69],[5.8,68],[6.5,71],
-        [7.27,73],[7.67,71],[8.36,68],[9.61,73],[10,69],
-        [10.78,66],[11.54,69],[12.22,71],[12.72,74],[13.37,71],
+        [7.27,73],[7.67,71],[8.36,68],[9.61,73],[10.39,69],
+        [11.195,73],[12,69],[12.78,66],[13.54,69],[14.22,71],
     ]);
     line('viola',.37,.46,0,[
         [1.32,57],[2.2,61],[3.1,62],[4.45,66],[5.8,64],[6.5,61],
-        [7.28,59],[8.34,65],[9.19,69],[10,64],[11.54,62],[12.72,59],[13.39,56],
+        [7.28,59],[8.34,65],[9.19,69],[10.39,64],[11.195,69],[12,64],
+        [13.54,62],
     ]);
     // Short, crossing spiccato bows drive the changing camera rhythm.
-    // The five-beat phrases tighten to fours, then to a 7/8 before lockup.
+    // Let the keys play the editor's fifth beat alone.
     const cues = [
         // start, cut, end, bass, cello, fifth, ostinato, energy
-        [0,1.32,2.2,38,50,45,[62,66,69,73],.62],
-        [2.2,3.55,4.45,35,47,54,[62,66,71,73],.80],
+        [0,1.32,2.2,38,50,45,[62,66,69,73],.42],
+        [2.2,3.55,4.45,35,47,54,[62,66,71,73],.73],
         [4.45,5.8,6.5,40,52,47,[64,68,71,76],.89],
         [6.5,7.67,8.39,37,49,44,[61,65,68,71],.98],
         [8.39,9.195,10,30,42,49,[61,66,69,73],1.09],
-        [10,10.77,11.54,38,50,45,[62,66,69,76],1.06],
-        [11.54,12.22,12.72,35,47,54,[62,66,71,74],.94],
+        [12,12.77,13.54,38,50,45,[62,66,69,76],1.06],
+        [13.54,14.22,14.72,35,47,54,[62,66,71,74],.94],
     ];
-    for (const [start,cut,end,bass,cello,fifth,steps,gain] of cues) {
+    function rhythm([start,cut,end,bass,cello,fifth,steps,gain]) {
         const pivot = start<8.39 ? 3 : 2;
-        const beats = start===11.54 ? 3.5 : pivot+2;
+        const beats = start>=14.72 ? 3 : start===13.54 ? 3.5 : pivot+2;
         const at = b => b<pivot ? start+(cut-start)*b/pivot : cut+(end-cut)*(b-pivot)/(beats-pivot);
         string('bass',bass,start,end-.04,gain*.94,.09,.18);
         string('cello',cello,start,cut,gain*.60,.29,.12);
@@ -286,7 +286,8 @@ export function orchestra(seconds) {
             if (start>=6.5 && j%2)
                 string('vlnShot',steps[1+j%3],t+dur/2,t+dur,gain*.24,-.56);
         }
-        if (start===0 || start===4.45 || start===8.39) impact(start,gain*.83,cello);
+        if (start===0) return; // leave the opening phrase to the strings
+        if (start===4.45 || start===8.39 || start===10.39) impact(start,gain*.83,cello);
         else drum('boom2',start,.78*gain,-1);
         drum('low',cut,.82*gain,cello-46.9,.26,.81);
         drum('high',at(1.5),.54*gain,fifth-52.4,.15,.54);
@@ -295,30 +296,45 @@ export function orchestra(seconds) {
             drum('snare',at(1),.54*gain,.12,-.14,.42);
             drum('tom',at(pivot+.5),.61*gain,-6,-.26,.5);
         }
-        if (start===2.2 || start===6.5 || start===10)
+        if (start===2.2 || start===6.5 || start===12 || start===15.92)
             roll(at(beats-1),end,start===2.2 ? 5 : 6,.51*gain);
     }
+    cues.forEach(rhythm);
     // Bow tremolo and cymbal rolls crest with the truck, then a short
-    // tutti cut-off exposes the skid and the metal impact at 13.42.
+    // tutti cut-off exposes the skid and the metal impact at 19.02.
     for (const [a,b,n,v] of [[1.14,2.2,69,.37],[3.31,4.45,73,.31],[6.5,8.36,80,.42],
-        [10,11.53,78,.41],[11.54,12.72,83,.4],[12.72,13.39,86,.43]])
+        [12,13.53,78,.41],[13.54,14.72,83,.4],[15.92,17.12,80,.34]])
         string('tremolo',n,a,b,v,-.13,.77);
-    for (const t of [4.45,8.39,14.39,16.5]) drum('swell',t-1.44,.34,0,.29,2.24);
+    for (const t of [4.45,8.39,10.39,19.99,22.1]) drum('swell',t-1.44,.34,0,.29,2.24);
     string('cello',40,4.45,5.75,.47,.03);
     string('cello',37,6.5,7.63,.54,.04);
     string('cello',57,8.39,9.19,.42,-.22);
-    string('bass',37,12.72,13.39,.92,.1);
-    string('cello',49,12.72,13.4,.92,.28);
-    drum('low',12.72,.97,2.1,.21);
-    roll(13.04,13.415,7,.54);
-    drum('boom',13.42,1.23,-4,0,.86);
+    // Record the added bars after the original desks so the deterministic
+    // bow positions and alternate strokes of the first reel stay unchanged.
+    line('violin',-.43,.81,14.55,[[14.72,83],
+        [15.52,81],[15.92,78],[16.32,76],[16.72,80],[17.12,83],
+        [17.88,80],[18.26,83],[18.64,80],[18.97,77]]);
+    line('violin',.18,.53,14.22,[[14.72,74],[15.92,69],[17.12,71],[18.26,68],[18.97,71]]);
+    line('viola',.37,.46,13.54,[[14.72,59],[15.92,62],[17.12,64],[18.26,59],[18.97,56]]);
+    rhythm([10.39,11.195,12,30,42,49,[61,66,69,73],1.09]);
+    rhythm([14.72,15.52,15.92,38,50,45,[62,66,69,73],.92]);
+    rhythm([15.92,16.72,17.12,40,52,47,[64,68,71,76],1.04]);
+    string('tremolo',83,17.12,18.26,.35,-.13,.77);
+    string('tremolo',86,18.26,18.97,.43,-.13,.77);
+    string('cello',57,10.39,11.195,.42,-.22);
+    string('bass',37,17.12,18.97,.92,.1);
+    string('cello',49,17.12,18.98,.92,.28);
+    drum('low',17.12,.97,2.1,.21);
+    roll(18.64,19.015,7,.54);
+    drum('boom',19.02,1.44,-4,0,.86);
+    drum('boom2',19.055,.74,-2,.12,.58);
 
     // From silence to the title. C#7(b9) over the impact, broad F# minor,
     // a final dominant answered by the full string choir on the menu reveal.
     for (const [part,n,g,p] of [['cello',49,.71,.3],['viola',59,.47,.16],
         ['tremolo',74,.41,.42],['violin',77,.9,-.47],['tremolo',80,.5,-.17]])
-        string(part,n,13.58,14.29,g,p,.99);
-    roll(13.89,14.31,8,.52);
+        string(part,n,19.18,19.89,g,p,.99);
+    roll(19.49,19.91,8,.52);
     for (const [part,a,b,c,gain,pan] of [
         ['bass',30,37,30,1.10,.05],['cello',42,44,42,.91,.39],
         ['cello',49,53,54,.78,.26],['viola',57,59,61,.64,.04],
@@ -326,24 +342,38 @@ export function orchestra(seconds) {
         ['violin',73,73,73,.72,.24],['violin',78,77,78,1.01,-.36],
         ['violin',81,80,81,.78,-.63],
     ]) {
-        string(part,a,14.39,15.31,gain,pan);
-        string(part,b,15.27,16.39,gain*.92,pan,.66);
-        string(part,c,16.5,17.42,gain*1.11,pan);
+        string(part,a,19.99,20.91,gain,pan);
+        string(part,b,20.87,21.99,gain*.92,pan,.66);
+        string(part,c,22.1,23.02,gain*1.11,pan);
     }
-    string('tremolo',73,15.3,16.4,.64,.17,.81);
-    line('violin',-.17,.62,15.37,[[15.71,68],[16.05,73],[16.44,77]],.37);
-    for (const t of [14.39,16.5]) {
-        impact(t,1.14,42);
-        string('vcShot',54,t,t+.24,.86,.24);
-        string('vlnShot',78,t,t+.22,.77,-.32);
-    }
-    // Escalate from a solo answer to the whole section on the last cut.
-    for (const [at,note,level] of [[14.8,66,.31],[15.01,69,.37],[15.22,73,.43],
-        [15.43,77,.53],[15.64,80,.61],[15.85,85,.66]]) {
+    string('tremolo',73,20.9,22,.64,.17,.81);
+    line('violin',-.17,.62,20.97,[[21.31,68],[21.65,73],[22.04,77]],.37);
+    // Reserve the largest strike for the menu reveal. The title sets
+    // the tempo, then three short orchestral strokes answer the soloist.
+    impact(19.99,.91,42);
+    string('vcShot',54,19.99,20.23,.86,.24);
+    string('vlnShot',78,19.99,20.21,.77,-.32);
+    for (const [at,note,level] of [[20.4,66,.31],[20.61,69,.37],[20.82,73,.43],
+        [21.03,77,.53],[21.24,80,.61],[21.45,85,.66]]) {
         string('vlnShot',note,at,at+.18,level,-.44);
         string('vcShot',note-24,at+.01,at+.19,level*.7,.32);
     }
-    roll(15.79,16.403,10,.69);
-    drum('low',16.05,.73,2.1,.17);
+    roll(21.39,21.94,9,.51);
+    for (const [j,[note,gain]] of [[68,.52],[73,1.27],[77,1.35]].entries()) {
+        const t=22.1-(3-j)*.422;
+        drum(j===1 ? 'boom2' : 'boom',t,gain*1.14,-3+j,0,.39);
+        drum('low',t+.006,gain,2.1,.18,.38);
+        string('vcShot',49,t,t+.18,gain*.84,.32);
+        string('vlnShot',note,t,t+.16,gain*.78,-.31);
+    }
+    impact(22.1,1.51,42);
+    drum('high',22.105,1.05,1.6,-.24,.78);
+    drum('snare2',22.107,.93,-1,.18,.57);
+    string('vcShot',54,22.1,22.38,1.06,.24);
+    string('vlnShot',78,22.1,22.36,1.12,-.32);
+
+    // Two long bows swell under the climbing opening violin.
+    string('cello',45,0,2.2,.41,.13,.74);
+    string('viola',54,0,2.2,.37,-.29,.69);
     return stage(dry);
 }

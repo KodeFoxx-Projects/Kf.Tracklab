@@ -2,7 +2,7 @@ namespace TrackLab;
 
 public partial class Studio
 {
-    enum FilmCamera { Blueprint, Livery, LowFront, FlyBy, Chase, Truck, Overhead, Braking, Approach, TracksidePass, Contact, TitleBoom }
+    enum FilmCamera { Blueprint, Livery, LowFront, FlyBy, Chase, Truck, CornerEdit, Overhead, Braking, Approach, TracksidePass, Kerb, Contact, TitleBoom }
 
     // Positive lane offsets move right, positive leads move ahead of the camera car.
     readonly record struct FilmCar(CarClass Class, int Variant, int Pattern, float Lane,
@@ -51,32 +51,37 @@ public partial class Studio
             "05     /     TRUCK", "FULL TORQUE",
             new FilmCar(CarClass.Truck, 1, 0, -1.65f)),
 
-        // A six-second bridge into the original end title. The two trackside
-        // cameras cover the same pass, with uninterrupted wheel and lane motion.
-        new(8.39f, .26f, "Ardenne Park", 1, -28, 46, FilmCamera.Overhead, "", "",
+        // Cut back to the editor, then fly down onto the bend we just shaped.
+        new(8.39f, .26f, "Ardenne Park", 4, 0, 0, FilmCamera.CornerEdit, "", ""),
+
+        new(10.39f, .22f, "Ardenne Park", 4, -28, 46, FilmCamera.Overhead, "", "",
             new FilmCar(CarClass.Formula, 2, 1, 1.65f),
             new FilmCar(CarClass.Formula, 1, 2, -1.65f, -5, 2.4f),
             new FilmCar(CarClass.Formula, 0, 3, 1.25f, -16, 2.3f)),
 
         // Match the midpoint of the aerial phrase with a wheel-level cut.
-        new(9.195f, 0, "Ardenne Park", 1, -56, 76, FilmCamera.Braking, "", "",
+        new(11.195f, 0, "Ardenne Park", 1, -56, 76, FilmCamera.Braking, "", "",
             new FilmCar(CarClass.Formula, 0, 0, 1.8f)),
 
-        // One shower across both angles of the same high-speed pass.
-        new(10f, 0, "Ardenne Park", null, -219, 75, FilmCamera.Approach, "", "",
+        // The two parts of the wet pass share the same camera path. Offsets
+        // are relative to the gantry so both cars cross beneath its lights.
+        new(12f, 0, "Ardenne Park", null, -196.5f, 75, FilmCamera.Approach, "", "",
             new FilmCar(CarClass.Formula, 2, 1, 1.65f),
             new FilmCar(CarClass.Formula, 1, 2, -1.65f, -6.2f, 1.6f)) { Rain=.82f },
 
-        new(11.54f, 0, "Ardenne Park", null, -103.5f, 75, FilmCamera.TracksidePass, "", "",
+        new(13.54f, 0, "Ardenne Park", null, -81, 75, FilmCamera.TracksidePass, "", "",
             new FilmCar(CarClass.Formula, 2, 1, 1.65f),
             new FilmCar(CarClass.Formula, 1, 2, -1.65f, -3.736f, 1.6f)) { Rain=.82f },
 
-        new(12.72f, .17f, "Ardenne Park", 1, 0, 0, FilmCamera.Contact, "", "",
+        new(14.72f, 0, "Ardenne Park", 1, 0, 34, FilmCamera.Kerb, "", "",
+            new FilmCar(CarClass.GT, 1, 9, 0)) { Rain=.88f },
+
+        new(17.12f, .17f, "Ardenne Park", 1, 0, 0, FilmCamera.Contact, "", "",
             new FilmCar(CarClass.Formula, 0, 0, 0)),
 
-        new(14.39f, .33f, "Ardenne Park", 1, 19.32f, 31, FilmCamera.TitleBoom,
+        new(19.99f, .33f, "Ardenne Park", 1, 19.32f, 31, FilmCamera.TitleBoom,
             "TRACKLAB", StudioCredit,
             new FilmCar(CarClass.Truck, 1, 0, -1.65f)) { BoomLeadIn = 1.75f }
     };
-    const float Reveal = 16.50f;
+    const float Reveal = 22.10f;
 }

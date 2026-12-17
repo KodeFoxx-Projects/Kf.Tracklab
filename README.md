@@ -1,8 +1,8 @@
-[![TrackLab 0.3 - a Formula car on the grid, a GT clipping the apex at Spa, a wet flyby and a chase up the hill](docs/media/hero-03.gif)](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.3/TrackLab-Intro.mp4)
+[![TrackLab 0.3 - a GT splashes over a wet kerb, Formula cars on the grid and in the rain, then a chase up the hill at Spa](docs/media/hero-03.gif)](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.3/TrackLab-Intro.mp4)
 
 # TrackLab 0.3 · Can you teach the AI a faster line?
 
-**[Download for Windows x64](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.3/TrackLab-0.3-20261217.150206-Windows.zip)　·　[Download for macOS](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.3/TrackLab-0.3-20261217.150206-macOS.zip)**
+**[Download for Windows x64](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.3/TrackLab-0.3-20261217.152018-Windows.zip)　·　[Download for macOS](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.3/TrackLab-0.3-20261217.152018-macOS.zip)**
 
 Build a circuit, send the AI out for a lap and take the wheel the moment you see a better line. Brake later into the chicane. Get back on the power sooner. Hand the car back and watch the AI try your exit.
 
@@ -123,7 +123,7 @@ Open **AI driver** or **Engineer** to try a voice. Use **Listen** to preview you
 
 A **Formula** car gains grip with speed. A **GT** rewards a clean exit. In a **Truck**, try braking a board earlier. Switch between them on a circuit you know and listen for the kerbs, the gravel under the floor and the air release as the truck brakes.
 
-Each class has three models with the same handling. Pick one of nine livery patterns, select a paint channel and choose a swatch or open **Mix**. Drag the car to inspect all three colours. The garage remembers each combination. Paint a car featured in the opening film and your colours appear there too.
+Each class has three models with the same handling. Pick one of nine livery patterns or try **Comet**, the tenth design exclusive to the GT class. Select a paint channel and choose a swatch or open **Mix**. Drag the car to inspect all three colours. The garage remembers each combination. Paint a car featured in the opening film and your colours appear there too.
 
 [See all nine vehicles](docs/media/lineup.png) · [Open the garage view](docs/media/garage.png) · [Meet the driver](docs/media/driver.png) · [Inspect a GT livery](docs/media/livery.png)
 
@@ -265,12 +265,12 @@ Ease off for yellow, be ready to stop for double yellow and wait for the green a
 
 TrackLab runs on **macOS on Apple Silicon or Intel** and **Windows x64**. You’ll need an OpenGL-capable graphics driver and room for a 960 × 600 window. A keyboard and mouse or trackpad cover the designer and driving controls. Both packages include the engine and .NET runtime.
 
-| Platform | Install build `0.3-20261217.150206` |
+| Platform | Install build `0.3-20261217.152018` |
 | --- | --- |
-| [macOS](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.3/TrackLab-0.3-20261217.150206-macOS.zip) | Extract the ZIP and open `TrackLab.app`. The universal app is ad hoc signed and has no Apple notarization. |
-| [Windows x64](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.3/TrackLab-0.3-20261217.150206-Windows.zip) | Extract the entire ZIP. Run `TrackLab\TrackLab.exe`. Keep the pack and data folder beside the unsigned executable. |
+| [macOS](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.3/TrackLab-0.3-20261217.152018-macOS.zip) | Extract the ZIP and open `TrackLab.app`. The universal app is ad hoc signed and has no Apple notarization. |
+| [Windows x64](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.3/TrackLab-0.3-20261217.152018-Windows.zip) | Extract the entire ZIP. Run `TrackLab\TrackLab.exe`. Keep the pack and data folder beside the unsigned executable. |
 
-[SHA-256 checksums](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.3/TrackLab-0.3-20261217.150206-SHA256SUMS.txt) · [What changed](CHANGELOG.md) · [Previous release 0.2](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.2)
+[SHA-256 checksums](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.3/TrackLab-0.3-20261217.152018-SHA256SUMS.txt) · [What changed](CHANGELOG.md) · [Previous release 0.2](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.2)
 
 ### Get on track in a minute
 

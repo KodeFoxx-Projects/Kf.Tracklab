@@ -129,6 +129,11 @@ public partial class Studio
                 float vignette=1.-.64*smoothstep(.045,.5,dot(v,v));
                 float flare=pow(max(0.,1.-abs(uv.x+.31*uv.y-fract(clock*.37)*1.6)*2.1),4.);
                 float grain=fract(52.982*fract(dot(FRAGCOORD.xy,vec2(.06711,.005837))+clock*.56));
+                // One diffuse flash through rain over the straight. Lift the
+                // cloud and its reflection without cutting to a white frame.
+                float flash=smoothstep(12.59,12.68,clock)*(1.-smoothstep(12.68,13.07,clock));
+                float glow=max(0.,1.-abs(uv.x-.67)*1.75);
+                colour+=vec3(.16,.22,.30)*flash*glow*(.36+luma)*(1.-.55*uv.y);
                 colour+=vec3(.11,.055,.028)*impact;
                 COLOR=vec4(colour*vignette+vec3(.08,.023,.02)*flare+(grain-.5)*.043,1.);
             }
@@ -227,6 +232,7 @@ public partial class Studio
         EndIntroZoom();
         EndGraphicsWarmup();
         if(rainLevel>0) SetWeather(0);
+        ClearFilmDust();
         // A stock circuit can be both the film location and the player's
         // circuit. Compare the actual design before reusing its terrain.
         bool reuse=film!=null && editTime==1 && film.Closed==track.Closed &&
@@ -245,10 +251,15 @@ public partial class Studio
 
     void BeginShot(int index)
     {
-        if (filmIndex>=0) foreach(var car in filmCars[filmIndex])
+        if (filmIndex>=0)
         {
-            if(OpeningShots[filmIndex].Camera==FilmCamera.Contact) car.ClearDebris();
-            car.Hide();
+            bool contact=OpeningShots[filmIndex].Camera==FilmCamera.Contact;
+            if(contact) ClearFilmDust();
+            foreach(var car in filmCars[filmIndex])
+            {
+                if(contact) car.ClearDebris();
+                car.Hide();
+            }
         }
         filmIndex=index;
         var cue=OpeningShots[index];
@@ -260,7 +271,7 @@ public partial class Studio
             if(cue.Rain>0 && car.Compound!=TyreCompound.Wet) car.SetCompound(TyreCompound.Wet);
             car.Show();
         }
-        bool edit=cue.Camera==FilmCamera.Blueprint;
+        bool edit=cue.Camera is FilmCamera.Blueprint or FilmCamera.CornerEdit;
         lensEffect.SetShaderParameter("blueprint",edit);
 
         // Work only on private copies of the examples, never on a session or named save.
@@ -268,6 +279,11 @@ public partial class Studio
         bool rebuild=film?.Name!=source.Name || editTime<1;
         film=source.Copy();
         editTime=edit ? -1 : 1;
+        if(cue.Camera==FilmCamera.CornerEdit)
+        {
+            BeginCornerEdit();
+            return;
+        }
         if (edit)
         {
             editIndex=Math.Clamp(cue.Section??0,0,film.Points.Count-1);
@@ -282,11 +298,13 @@ public partial class Studio
             details.Build(film,shot,world);
         }
         if(cue.Camera==FilmCamera.TitleBoom) details.ResetEquipment();
-        shotOrigin=shot.StartDistance;
+        shotOrigin=cue.Camera is FilmCamera.Approach or FilmCamera.TracksidePass
+            ? TrackEquipment.Gantry(shot).Distance : shot.StartDistance;
         if (cue.Section is int section)
             foreach (var sample in shot.Road)
                 if (sample.Segment==section) { shotOrigin=sample.Distance; break; }
         shotOrigin+=cue.Offset;
+        if(cue.Camera==FilmCamera.Kerb) StageKerb();
         if(cue.Camera==FilmCamera.Contact) StageContact();
     }
 
@@ -337,6 +355,10 @@ public partial class Studio
         lensEffect.SetShaderParameter("clock",opening);
         float next = index+1<OpeningShots.Length ? OpeningShots[index+1].At : Reveal;
         float hit = 1-Mathf.SmoothStep(0,.19f,age) + Mathf.SmoothStep(next-.1f,next,opening);
+        // The wet pass is a continuous pan. Do not trigger lens compression
+        // or a colour pulse as the camera moves from approach to follow.
+        if(cue.Camera==FilmCamera.Approach) hit=1-Mathf.SmoothStep(0,.19f,age);
+        if(cue.Camera==FilmCamera.TracksidePass) hit=Mathf.SmoothStep(next-.1f,next,opening);
         if (cue.Camera==FilmCamera.Livery)
             hit+=.55f*(1-Mathf.SmoothStep(0,.105f,Math.Min(Math.Abs(age-.675f),Math.Abs(age-1.35f))));
         if(cue.Camera==FilmCamera.Braking)
@@ -354,6 +376,16 @@ public partial class Studio
             return;
         }
         lensEffect.SetShaderParameter("impact",hit);
+        if(cue.Camera==FilmCamera.CornerEdit)
+        {
+            FilmCornerEdit(age);
+            return;
+        }
+        if(cue.Camera==FilmCamera.Kerb)
+        {
+            FilmKerb(cue,age,next-cue.At,Math.Min(age,dt));
+            return;
+        }
         if (cue.Camera==FilmCamera.Blueprint)
         {
             // Drag a real bend and rebuild its fillet, kerbs, run-off and elevation.
@@ -502,15 +534,15 @@ public partial class Studio
         var center=Size*.5f;
         float Ease(float a,float b)=>Mathf.SmoothStep(a,b,t);
         var cue=OpeningShots[filmIndex];
-        bool edit=cue.Camera==FilmCamera.Blueprint;
+        bool edit=cue.Camera is FilmCamera.Blueprint or FilmCamera.CornerEdit;
         float title=OpeningShots[^1].At;
         float dark=Ease(title-.3f,title+.21f);
         Box(new Rect2(Vector2.Zero,Size),new Color(FilmBlack,edit?.22f:.04f+.81f*dark));
-        float step=edit?64+t*6:88;
+        float step=edit?64+(t-cue.At)*6:88;
         Color gridColor=new(new Color("e6f4ff"),edit?.128f:.036f+dark*.026f);
         for(float x=t*32%step;x<w;x+=step) Line(x,0,x,h,gridColor);
         for(float y=t*12%step;y<h;y+=step) Line(0,y,w,y,gridColor);
-        if (edit)
+        if (cue.Camera==FilmCamera.Blueprint)
         {
             FilmTrace(true,(t-cue.At)*.74f);
             for(int i=0;i<film!.Points.Count;i++)
@@ -528,7 +560,8 @@ public partial class Studio
                 Label("R   "+Number(shot.Radii[editIndex],"0.0")+" m",tab.X+17,tab.Y-17,16,Colors.White,bold);
             }
         }
-        if(cue.Caption.Length==0)
+        if(cue.Camera==FilmCamera.CornerEdit) DrawCornerEdit(t-cue.At);
+        else if(cue.Caption.Length==0)
         {
             // No lower third in the close-up. The tick marks pass like the pit wall.
             for(int i=0;i<44;i++)

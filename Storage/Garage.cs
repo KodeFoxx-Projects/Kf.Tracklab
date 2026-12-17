@@ -8,6 +8,9 @@ namespace TrackLab;
 public sealed class Garage(string directory)
 {
     public const int Patterns = 9;
+    public const int Comet = Patterns;
+    private const int GT = 1;
+    public static int PatternCount(int car) => car == GT ? Patterns + 1 : Patterns;
     private const int Cars = 3, Models = 3, LegacyPatterns = 6, Channels = 3;
     private const int PaintSlots = Cars * Models * Patterns * Channels;
 
@@ -46,7 +49,13 @@ public sealed class Garage(string directory)
         { "151927", "41afc6", "f8ed6d" },
     };
 
-    private sealed record Profile(int Version, int[] Variants, int[] Patterns, string?[] Paint);
+    // Keep the nine shared patterns at their original offsets. A v2 profile
+    // without the GT-only design gets three unpainted triples automatically.
+    private static readonly string[] CometPalette = ["e4ff24", "321466", "ff237e"];
+    private sealed record Profile(int Version, int[] Variants, int[] Patterns, string?[] Paint)
+    {
+        public string?[] CometPaint { get; init; } = new string?[Models * Channels];
+    }
     private readonly Profile _data = Load(directory);
 
     public int Variant(int car) => _data.Variants[car];
@@ -60,17 +69,18 @@ public sealed class Garage(string directory)
 
     public void SelectPattern(int car, int pattern)
     {
-        if ((uint)pattern >= Patterns) throw new ArgumentOutOfRangeException(nameof(pattern));
+        if ((uint)pattern >= PatternCount(car)) throw new ArgumentOutOfRangeException(nameof(pattern));
         _data.Patterns[car] = pattern;
     }
 
-    private static int Slot(int car, int model, int pattern, int channel)
+    private Span<string?> Colours(int car, int model, int pattern)
     {
         if ((uint)car >= Cars) throw new ArgumentOutOfRangeException(nameof(car));
         if ((uint)model >= Models) throw new ArgumentOutOfRangeException(nameof(model));
-        if ((uint)pattern >= Patterns) throw new ArgumentOutOfRangeException(nameof(pattern));
-        if ((uint)channel >= Channels) throw new ArgumentOutOfRangeException(nameof(channel));
-        return ((car * Models + model) * Patterns + pattern) * Channels + channel;
+        if ((uint)pattern >= PatternCount(car)) throw new ArgumentOutOfRangeException(nameof(pattern));
+        return pattern == Comet
+            ? _data.CometPaint.AsSpan(model * Channels, Channels)
+            : _data.Paint.AsSpan(((car * Models + model) * Patterns + pattern) * Channels, Channels);
     }
 
     public string Colour(int car, int channel) =>
@@ -78,14 +88,15 @@ public sealed class Garage(string directory)
 
     /// <summary>Read paint for a preview or film without changing the garage selection.</summary>
     public string Colour(int car, int model, int pattern, int channel) =>
-        _data.Paint[Slot(car, model, pattern, channel)] ?? Palettes[car * Patterns + pattern, channel];
+        Colours(car, model, pattern)[channel] ??
+        (pattern == Comet ? CometPalette[channel] : Palettes[car * Patterns + pattern, channel]);
 
     public void Paint(int car, int channel, string hex)
     {
-        if (IsHex(hex)) _data.Paint[Slot(car, Variant(car), Pattern(car), channel)] = hex.ToLowerInvariant();
+        if (IsHex(hex)) Colours(car, Variant(car), Pattern(car))[channel] = hex.ToLowerInvariant();
     }
 
-    public void Reset(int car) => Array.Clear(_data.Paint, Slot(car, Variant(car), Pattern(car), 0), Channels);
+    public void Reset(int car) => Colours(car, Variant(car), Pattern(car)).Clear();
 
     public bool Save()
     {
@@ -130,15 +141,18 @@ public sealed class Garage(string directory)
             }
             if (profile is not { Version: 2, Variants.Length: Cars, Patterns.Length: Cars, Paint.Length: PaintSlots })
                 return defaults;
+            if (profile.CometPaint is not { Length: Models * Channels })
+                profile = profile with { CometPaint = new string?[Models * Channels] };
             for (int i = 0; i < Cars; i++)
             {
                 if ((uint)profile.Variants[i] >= Models) profile.Variants[i] = 0;
-                if ((uint)profile.Patterns[i] >= Patterns) profile.Patterns[i] = 0;
+                if ((uint)profile.Patterns[i] >= PatternCount(i)) profile.Patterns[i] = 0;
             }
-            for (int i = 0; i < PaintSlots; i++)
+            foreach (var paint in new[] { profile.Paint, profile.CometPaint })
+            for (int i = 0; i < paint.Length; i++)
             {
-                var colour = profile.Paint[i];
-                profile.Paint[i] = IsHex(colour) ? colour!.ToLowerInvariant() : null;
+                var colour = paint[i];
+                paint[i] = IsHex(colour) ? colour!.ToLowerInvariant() : null;
             }
             return profile;
         }

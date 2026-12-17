@@ -20,8 +20,8 @@ elif [[ $mode == broadcast ]]; then
     movie=Builds/TrackLab-Broadcast.mp4
     gif=docs/media/racing.gif
 else
-    # 2.4 seconds of KodeFoxx, 17.5 seconds of TrackLab, then 1.1 seconds of menu.
-    frames=630
+    # 2.4 seconds of KodeFoxx, 23.1 seconds of TrackLab, then 1.1 seconds of menu.
+    frames=798
     movie=Builds/TrackLab-Intro.mp4
     gif=docs/media/design.gif
 fi

@@ -17,8 +17,8 @@ function fixture(t) {
         [19659, 'sample', 'fps=73.8 maxFrameMs=118 framesOver50ms=1']
     ];
     for (const [name, ms] of [['Livery', 2200], ['LowFront', 4450], ['FlyBy', 5800], ['Chase', 6500],
-        ['Truck', 7670], ['Overhead', 8390], ['Braking', 9195], ['Approach', 10000],
-        ['TracksidePass', 11540], ['Contact', 12720], ['TitleBoom', 14390], ['Menu reveal', 16500]]) {
+        ['Truck', 7670], ['CornerEdit', 8390], ['Overhead', 10390], ['Braking', 11195], ['Approach', 12000],
+        ['TracksidePass', 13540], ['Kerb', 14720], ['Contact', 17120], ['TitleBoom', 19990], ['Menu reveal', 22100]]) {
         const time = (ms / 1000).toFixed(3);
         rows.push([4000 + ms, 'event', `${name === 'Menu reveal' ? '' : 'Intro '}${name} at ${time}s · cue ${time}s`]);
     }
@@ -55,10 +55,10 @@ test('probe catches a full-screen hitch across a focus gap despite the engine pa
 
 test('a clean probe cannot override a JSONL stall during the film', t => {
     const { check, rows, summary } = fixture(t);
-    rows.push([17652, 'stall', 'Frame 157 ms · intro']);
+    rows.push([23252, 'stall', 'Frame 157 ms · intro']);
     const result = check(summary);
     assert.equal(result.status, 1);
-    assert.match(result.stderr, /Contact at 13\.652 s · 157 ms frame/);
+    assert.match(result.stderr, /Contact at 19\.252 s · 157 ms frame/);
 });
 
 test('rejects mismatched, truncated, ambiguous or malformed probe logs', t => {

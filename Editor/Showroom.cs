@@ -16,7 +16,7 @@ public partial class Studio
         ["GT coupé", "Widebody fastback", "Endurance prototype"],
         ["Cab-over", "Long-nose tractor", "High-roof cab"]
     };
-    static readonly string[] Patterns = ["Twin stripe","Chevron","Diagonal","Apex fade","Checker","Lightning","Offset","Sweep","Pulse"];
+    static readonly string[] Patterns = ["Twin stripe","Chevron","Diagonal","Apex fade","Checker","Lightning","Offset","Sweep","Pulse","Comet"];
     static readonly string[] Channels = ["Primary","Secondary","Detail"];
     static readonly string[] Swatches = ["131627","f6f7fb","c0c6d6","ff302e","ff8714","ffdc13","adff31","00a876","03e3ec","187bff","3c35b9","9751ff","ff61ae"];
     int ClassId=>(int)carClass;
@@ -257,11 +257,15 @@ public partial class Studio
     void LiveryEditor(float x,float y,float w)
     {
         Label("Livery",x,y+17,17,Text,bold);
-        Button(new(x+w-111,y,117,34),"Reset colours",()=>{garage.Reset(ClassId);Repaint();},bare:true);
-        for(int i=0;i<Patterns.Length;i++)
+        // Align reset with the third column so Left returns to the GT swatch.
+        float cell=(w-14)/3;
+        Button(new(x+w-cell,y,cell,34),"Reset colours",()=>{garage.Reset(ClassId);Repaint();},bare:true);
+        for(int i=0;i<Garage.PatternCount(ClassId);i++)
         {
             int n=i;
-            var tab=new Rect2(x+(i%3)*(w+7)/3,y+37+(i/3)*36,(w-14)/3,30);
+            // The GT-exclusive swatch sits between the heading and reset.
+            var tab=i==Garage.Comet ? new Rect2(x+cell+7,y+2,cell,30)
+                : new Rect2(x+(i%3)*(cell+7),y+37+(i/3)*36,cell,30);
             if(i==Pattern) Box(tab.Grow(1.7f),High,8);
             Box(tab,Hot(tab)?Hover:Ink,7);
             float sx=tab.Position.X+13, sy=tab.GetCenter().Y-8.5f;

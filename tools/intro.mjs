@@ -5,13 +5,14 @@
 import { writeFileSync } from 'node:fs';
 import { orchestra } from './orchestra.mjs';
 
-const hz = 48000, originalDuration = 11.5, extension = 6, seconds = originalDuration + extension;
-const frames = hz * originalDuration;
-// Original timecode. Insert the six-second battle just before the logo,
-// moving the title to 14.39 and the final reveal to 16.50.
+const hz = 48000, originalDuration = 11.5, extension = 11.6, seconds = originalDuration + extension;
+const frames = Math.round(hz * Math.max(originalDuration,extension));
+// Keep the first reel and the title on their original clock. The inserted
+// editor and race sequence moves the title to 19.99 and the reveal to 22.10.
 // Five beats per phrase. Each of the last two races has an extra cut
 // on beat four. Fit both halves to the camera cues in OpeningShots.cs.
 const livery = 2.20, formula = 4.45, punch = 5.80, gt = 6.50, truck = 7.67, logo = 8.39, reveal = 10.50;
+const lightning = 12.68, flyby = 13.86, gantry = 14.62, contact = 19.02;
 const shots = [
     { start: 0,       cut: 1.32,  end: livery,  root: 26, third: 4, melody: [69,73,76,78] },
     { start: livery,  cut: 3.55,  end: formula, root: 35, third: 3, melody: [78,81,73,76] },
@@ -131,10 +132,9 @@ for (const {start,at} of shots) {
     }
 }
 kick(logo,1.22);
-kick(logo+.422,.62);
-kick(logo+.844,.74);
-snare(logo+.844,.75);
-clap(logo+.844,.31);
+kick(logo+.844,.46);
+snare(logo+.844,.55);
+clap(logo+.844,.26);
 kick(reveal,1.08);
 
 // Additive wavetable keeps the higher partials of the unison synth band-limited.
@@ -200,8 +200,8 @@ for (const [i,{at,start,root,third}] of shots.entries()) {
     }
 }
 low(logo,.41,30,.97);
-low(logo+.422,.4,30,.65);
-low(logo+.844,.32,30,.79);
+low(logo+.422,.4,30,.43);
+low(logo+.844,.32,30,.49);
 low(reveal,.91,30,1.05);
 
 // Short muted electric keys played just behind the hats. Pan the replies
@@ -376,11 +376,13 @@ function battle() {
     duck.fill(1);
     seed = 0x43555242;
 
-    const tele = 10.00-logo, trackside = 11.54-logo, closest = 12.22-logo;
-    const slide = 12.72-logo, impact = 13.42-logo;
+    const overhead = 10.39-logo, brake = 11.195-logo;
+    const tele = 12.00-logo, trackside = 13.54-logo;
+    const wetGT = 14.72-logo, splash = 15.92-logo, slide = 17.12-logo, impact = contact-logo;
     // Accelerate the same syncopated 3+3+2 motif. Shorten the trackside
     // phrase by one eighth to put the pass and collision on musical accents.
-    const cues = [[0,0],[4,tele],[8,trackside],[10,closest],[11.5,slide],[13.5,impact],[16.5,extension]];
+    const cues = [[0,overhead],[2,brake],[4,tele],[8,trackside],[10,14.22-logo],[11.5,wetGT],
+        [14.5,splash],[17.5,slide],[22.5,impact],[25.5,extension]];
     function at(beat) {
         const swung = beat + .028*sin(tau*beat)**2;
         for (let j = 1; j < cues.length; ++j) {
@@ -389,18 +391,38 @@ function battle() {
         }
         return extension;
     }
+    // Five pulses on the drawing board. Answer the second selection with
+    // a pair of dry key clicks and open the filter as the radius increases.
+    pad(0,overhead+.08,[42,49,54,57,61,68],.92);
+    for (const [j,n] of [30,37,42,37,35].entries()) {
+        const t = j*.4;
+        if (j%2) snare(t,.66); else kick(t,.94);
+        low(t,.33,n,.83);
+        hat(t+.2,.19,.044,j%2 ? -.38 : .4);
+        chop(t+.195,[54,57,61,68],j%2 ? .48 : -.42,.84,.12);
+    }
+    for (const [t,n] of [[0,78],[.56,81],[.8,76],[1.2,73],[1.6,76],[1.8,78]])
+        hook(t,n,.21,.9);
+    for (const [t,p] of [[.56,-.31],[.631,.28],[1.49,.14]]) {
+        const click=band(650,7400);
+        voice(air,t,.082,p,x=>gate(x,.082,.0005,.017)*exp(-66*x)*
+            (.36*click(noise())+.12*sin(tau*1560*x)+.07*sin(tau*2340*x)));
+    }
     const phrases = [
         [0,4,30,[49,54,57,61,64,68],[78,73,76,81]],
         [4,4,26,[50,54,57,61,64,69],[78,81,85,83]],
-        [8,3.5,35,[47,50,54,57,61,66],[83,81,78]]
+        [8,3.5,35,[47,50,54,57,61,66],[83,81,78]],
+        [11.5,3,26,[50,54,57,61,64,69],[81,78,76,73]],
+        [14.5,3,28,[47,52,56,59,61,66],[76,80,83,81]]
     ];
     for (const [start,beats,root,notes,melody] of phrases) {
         const pos = n => at(start+n);
-        const drive = .83+.055*start;
+        const drive = min(1.19,.83+.055*start);
         pad(pos(0),pos(beats)-pos(0)+.1,notes,drive);
         for (const [n,v] of [[0,1.08],[.75,.71],[1.5,.87],[2,1.06],[2.75,.64],[3.5,.78]])
             if (n<beats) kick(pos(n),v);
         for (const n of [1,3]) {
+            if(n>=beats) continue;
             snare(pos(n),drive*.94);
             clap(pos(n),.38);
         }
@@ -410,7 +432,7 @@ function battle() {
             hat(pos(j/4), drive*(open ? .31 : j%2 ? .11 : .165), open ? .052 : .015, j%2 ? -.52 : .32);
         }
         for (const [n,d,interval,v] of [[0,.46,0,.98],[.5,.18,12,.72],[.75,.39,0,.84],[1.25,.18,7,.64],
-            [1.5,.43,root===26 ? 4 : 3,.9],[2,.62,0,1],[2.75,.2,12,.84],[3,.22,7,.76],[3.25,.19,12,.75],
+            [1.5,.43,root===26 || root===28 ? 4 : 3,.9],[2,.62,0,1],[2.75,.2,12,.84],[3,.22,7,.76],[3.25,.19,12,.75],
             [3.5,.24,7,.81],[3.75,.22,5,.78]]) {
             if (n<beats) low(pos(n),pos(n+d)-pos(n),root+interval,v,n===0 ? -3 : 0);
         }
@@ -424,23 +446,28 @@ function battle() {
     // air after the impact, with a final sixteenth-note pickup to F# minor.
     pad(slide,extension-slide,[49,53,56,59,61,68,74],1.22);
     kick(slide,1.05);
-    low(slide,.61,25,1.04,-3);
+    low(slide,.76,25,1.04,-3);
+    low(at(19.5),.39,32,.81,-1);
+    low(at(20.5),.68,25,.89,-5);
+    kick(at(19.5),.88);
+    kick(at(20.5),.94);
     for (let j = 0; j < 8; ++j) {
-        const t = at(11.5+j*.25);
+        const t = at(20.5+j*.25);
         hat(t,.16+.026*j,j===7 ? .049 : .016,j%2 ? -.61 : .58);
         if (j>=4) snare(t,.23+.05*(j-4));
     }
-    for (const [j,n] of [73,77,80,83,86].entries()) hook(at(11.5+j*.375),n,.146,.74);
+    for (const [j,n] of [73,77,80,83,86].entries()) hook(at(17.5+j*.75),n,.21,.74);
     low(impact,.78,25,.89,7);
     for (let j = 0; j < 6; ++j) {
-        snare(at(14.5+j*.25),.25+.086*j);
-        hat(at(14.5+j*.25),.18+.025*j,.021,j%2 ? .53 : -.5);
+        snare(at(23.5+j*.25),.25+.086*j);
+        hat(at(23.5+j*.25),.18+.025*j,.021,j%2 ? .53 : -.5);
     }
     for (const p of [-.84,.84]) {
         const wash = band(760,6800);
         voice(air,0,extension,p,t => {
-            const swell = .095*exp(-5*t)+.112*gate(t-tele+.35,.65,.34,.31)
-                + .12*gate(t-trackside+.55,.85,.53,.32) + .13*gate(t-slide,.72,.68,.04)
+            const swell = .095*exp(-5*t)+.104*gate(t-overhead+.68,.83,.66,.17)
+                + .112*gate(t-tele+.35,.65,.34,.31)
+                + .12*gate(t-trackside+.55,.85,.53,.32) + .13*gate(t-slide,impact-slide,1.82,.08)
                 + .24*gate(t-impact,.91,.85,.06);
             return wash(noise())*swell*ease(t/.004);
         });
@@ -454,13 +481,31 @@ function battle() {
         }
     }
 
-    // Paired Formula engines in the wide shots. Only the leading car fills
-    // the stereo field at trackside, crossing the camera plane at 12.220 s.
-    pass(0,.66,tele+.08,8,7700,11600,65,57,.58,.076);
-    pass(.01,1.12,tele+.06,8,8200,11900,71,62,.51,.069);
+    // Let the Doppler shift cross the camera on the first beat of the
+    // trackside phrase without retiming the strings or the following cut.
+    pass(overhead,overhead+.66,tele+.08,8,7700,11600,65,57,.58,.076);
+    pass(overhead+.01,overhead+1.12,tele+.06,8,8200,11900,71,62,.51,.069);
     pass(tele-.12,tele+.89,trackside+.11,8,8150,11900,69,32,.43,.127);
     pass(tele-.06,tele+1.14,trackside+.14,8,7820,11750,68,38,.51,.091);
-    pass(trackside-.13,closest,slide+.048,8,8100,12000,74,6,.94,.46);
+    pass(trackside-.13,flyby-logo,wetGT+.048,8,8100,12000,74,6,.94,.46);
+
+    // Lower-revving GT on the wet kerb. Two axles meet the same ridge
+    // 2.79 m apart at 34 m/s. Water fans out after the leading wheel.
+    const kerbSpeed = 34, wheelbase = 2.79;
+    pass(wetGT-.08,splash+.09,slide+.06,8,4060,7390,kerbSpeed,14,.86,.321);
+    for (const p of [-.73,.73]) {
+        const mist=band(1860,10100), spray=band(300,5700), wash=band(92,1180);
+        voice(engines,tele,slide-tele,p,t=>.065*mist(noise())*gate(t,slide-tele,.37,.31));
+        voice(engines,splash-.036+p*.013,.91,p,t=>
+            gate(t,.91,.033,.23)*(.43*spray(noise())*exp(-4.8*t)+.44*wash(noise())*exp(-7*t)));
+    }
+    for (const axle of [0,wheelbase/kerbSpeed]) {
+        const ridges=band(85,780);
+        voice(engines,splash-.12+axle,.293,.12,t=>{
+            const hit=exp(-6*((t*kerbSpeed/.78)%1));
+            return gate(t,.293,.042,.076)*hit*(.36*sin(tau*108*t)+.67*ridges(noise()));
+        });
+    }
 
     // The wheel camera picks up pad friction and two downshift blips.
     // Use independent noise so the pass and crash retain the same texture.
@@ -493,8 +538,8 @@ function battle() {
     const crack = band(950,9200), crunch = band(92,1930);
     voice(drums,impact,.68,0,t => {
         const boom = sin(tau*(38*t+1.87*(1-exp(-42*t))));
-        return ease((.68-t)/.08)*(.91*crack(noise())*exp(-33*t)
-            + 1.24*crunch(noise())*exp(-9*t)+.66*boom*exp(-6*t));
+        return gate(t,.68,.0005,.08)*(1.08*crack(noise())*exp(-33*t)
+            + 1.31*crunch(noise())*exp(-9*t)+.79*boom*exp(-6*t));
     });
     for (const [delay,f,p] of [[0,164,-.34],[.027,328,.54],[.088,203,.27],[.155,480,-.63]]) {
         const grate = band(280,4900);
@@ -509,6 +554,24 @@ function battle() {
         const delay = .04+.57*((j+.5+.44*noise())/32)**1.35;
         voice(air,impact+delay,.08,.91*noise(),t =>
             (.39*tick(noise())+.073*sin(tau*f*t))*exp(-55*t-2*delay)*gate(t,.08,.00038,.021));
+    }
+
+    // A distant strike reaches the microphones after the flash. The
+    // deeper, later reflections drift across the track below the engines.
+    for (const [delay,pan,gain] of [[.24,-.24,1],[.39,.42,.78],[.57,-.49,.62]]) {
+        const low = band(29,128), cloud = band(45,305), air = band(116,740);
+        voice(engines,lightning-logo+delay,1.08,pan,t => {
+            const roll = low(noise())*5.15 + cloud(noise())*1.14;
+            const ridge = .71+.22*sin(tau*5.7*t)+.14*sin(tau*13.4*t);
+            return gain*gate(t,1.08,.024,.37)*(roll*ridge*exp(-1.85*t)+air(noise())*.61*exp(-12*t));
+        });
+    }
+    // A brief reflected exhaust pulse as the leader clears the green lights.
+    for (const p of [-.54,.76]) {
+        const reflection=band(190,2350);
+        const source=Math.round((gantry-logo-.084)*hz);
+        voice(air,gantry-logo-.049+p*.006,.19,p,t =>
+            gate(t,.19,.05,.14)*1.54*reflection(engines[1][source+Math.round(t*hz)]));
     }
 }
 
@@ -546,7 +609,7 @@ function masterScore(count,inserted) {
         for (let i = 0; i < count; ++i) {
             const t = i/hz;
             const pulse = duck[i];
-            const collision = inserted ? gate(t-4.994,.68,.03,.26) : 0;
+            const collision = inserted ? gate(t-(contact-logo-.036),.68,.03,.26) : 0;
             const rhythm = drums[ch][i]*(.36+.7*collision) + bass[ch][i]*pulse*.49;
             const theme = chords[ch][i]*(.09+.13*pulse) + lead[ch][i]*(.08+.04*pulse)
                 + air[ch][i]*(.59+.42*collision) + room[ch][i]*.18;
@@ -568,7 +631,7 @@ function masterScore(count,inserted) {
     return mix.map(x => master*x);
 }
 
-const original = masterScore(frames,false);
+const original = masterScore(hz*originalDuration,false);
 battle();
 const middle = masterScore(hz*extension,true);
 const cut = Math.round(logo*hz)*2;
@@ -585,26 +648,34 @@ mix.set(original.subarray(0,cut));
 mix.set(middle,cut);
 mix.set(original.subarray(cut),cut+middle.length);
 const strings = orchestra(seconds);
-const orchestralGain = .19/rms(strings);
-// The logo's resolved chord crosses the first half-second of the film.
-// The orchestra steps back
-// for fly-bys but retains its hall tail through the mid-film picture edit.
+// Fixed calibration from the original 17.5 s score. Extra bars must not
+// change the orchestral balance of the opening shots.
+const orchestralGain = .08553141737202286;
+// The studio ident's last chord overlaps the first bows. The orchestra
+// steps back for fly-bys, retaining the hall tail across picture edits.
 for (let channel=0; channel<2; ++channel) {
     let dc=0, smooth=0;
     const balance=channel ? .96 : 1.04; // compensate for the low strings on the right
     for (let i=channel; i<mix.length; i+=2) {
         const time = i/(2*hz);
         const airSpace = 1-.19*gate(time-5.31,2.95,.45,.28)
-            -.4*gate(time-11.78,1.98,.41,.29)-.13*ease((time-16.36)/.12);
+            -.4*gate(time-flyby+.31,.85,.27,.39)-.34*gate(time-15.45,1.17,.41,.39)
+            -.34*gate(time-17.12,2.24,.51,.26)-.13*ease((time-21.96)/.12);
         const dry = strings[i]*orchestralGain*airSpace*balance;
         dc += .0031*(dry-dc);
         smooth += .59*(dry-dc-smooth);
-        const build = .44 + .23*ease(time/2.2) + .17*ease((time-2.2)/4.3)
-            + .12*ease((time-6.5)/4.65) + .11*ease((time-12.72)/1.67);
+        // Bring in the electronic rhythm under the bowed melody. Draw
+        // breath just before contact and between the last three strokes.
+        const pulse = .19+.81*ease(time/formula);
+        const build = .36 + .23*ease(time/livery) + .17*ease((time-livery)/4.3)
+            + .12*ease((time-gt)/4.65) + .18*ease((time-17.12)/2.87);
+        const breath = 1-.52*gate(time-contact+.142,.142,.094,.009)
+            -.34*gate(time-19.85,.14,.08,.01)-.36*gate(time-20.65,.184,.119,.012)
+            -.61*gate(time-21.91,.19,.106,.014);
         // Leave the downbeat at the reveal intact, then make room for the
         // player's actual arrangement as the strings decay over the menu.
-        const handoff = 1 - .65*ease((time-16.56)/.89);
-        mix[i] = .89*tanh(1.13*build*(smooth+mix[i]))*handoff*gate(time,seconds,.43,.34);
+        const handoff = 1 - .65*ease((time-22.16)/.89);
+        mix[i] = .89*tanh(1.13*build*breath*(smooth+pulse*mix[i]))*handoff*gate(time,seconds,.43,.34);
     }
 }
 const peak = mix.reduce((p,x) => max(p,Math.abs(x)),0);

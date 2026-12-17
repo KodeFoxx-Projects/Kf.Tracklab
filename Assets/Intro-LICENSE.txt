@@ -13,7 +13,7 @@ https://github.com/sgossner/VSCO-2-CE/tree/440300901dfe9275fd84e0b7763af1f8443ae
 The opening uses bowed, tremolo and spiccato strings, double bass,
 timpani, bass drum, snare and cymbals. The renderer pitches, sequences
 and mixes the recordings with stereo hall reflections. Only the finished
-17.5-second stereo mix is needed at runtime.
+23.1-second stereo mix is needed at runtime.
 
 To reproduce the score, run these commands from the repository root
 with Node.js and curl available.

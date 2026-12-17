@@ -12,9 +12,9 @@ from PIL import Image, ImageDraw, ImageFont
 FFMPEG = [os.getenv('FFMPEG', 'ffmpeg'), '-nostdin', '-loglevel', 'error', '-y']
 # Movie, first frame, camera centre, crop width, caption.
 CUTS = [
+    ('Intro', 543, 604, 387, 1160, 'WET KERB'),
     ('Intro', 216, 675, 381, 792, 'ON THE GRID'),
-    ('Broadcast', 884, 580, 392, 462, 'AT THE APEX'),
-    ('Intro', 416, 642, 407, 945, 'IN THE RAIN'),
+    ('Intro', 484, 640, 396, 1196, 'GREEN LIGHTS'),
     ('Broadcast', 77, 638, 394, 656, 'CHASE CAM'),
 ]
 

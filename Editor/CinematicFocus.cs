@@ -23,8 +23,9 @@ public partial class Studio
             FilmCamera.Overhead=>.57f+.38f*FocusBeat(t,.56f,.71f),
             FilmCamera.Braking=>.92f+.44f*FocusBeat(t,.62f,.84f),
             FilmCamera.Approach=>.62f+.79f*FocusBeat(t,.65f,.84f),
-            FilmCamera.TracksidePass=>.82f+.56f*FocusBeat(t,.48f,.64f),
-            FilmCamera.Contact=>.78f+.59f*FocusBeat(t,.45f,.59f),
+            FilmCamera.TracksidePass=>.62f+.48f*FocusBeat(t,.25f,.31f)-.34f*Mathf.SmoothStep(.35f,.86f,t),
+            FilmCamera.Kerb=>.66f+.62f*FocusBeat(t,.41f,.59f),
+            FilmCamera.Contact=>.78f+.59f*FocusBeat(t,.61f,.72f),
             FilmCamera.TitleBoom=>.93f-.38f*Mathf.SmoothStep(0,.86f,t),
             _=>.89f+.39f*FocusBeat(t)
         };
@@ -59,7 +60,7 @@ public partial class Studio
             {
                 if(warmupFrames>0 || (uint)filmIndex>=(uint)filmCars.Length) return false;
                 var cue=OpeningShots[filmIndex];
-                if(cue.Camera==FilmCamera.Blueprint) return false;
+                if(cue.Cars.Length==0) return false;
                 int i=cue.Camera==FilmCamera.Livery ? PaintBeat(opening-cue.At) : 0;
                 hero=filmCars[filmIndex][i];
                 type=cue.Cars[i].Class;

@@ -176,7 +176,9 @@ public partial class Studio
             varying float mist;
             void vertex() {
                 vec3 centre=MODELVIEW_MATRIX[3].xyz;
-                mist=length(MODEL_MATRIX[2].xyz)*smoothstep(1.6,4.,-centre.z);
+                // Spray quads always face the lens. The unused signed depth
+                // scale carries opacity, negative for the close-up kerb spray.
+                mist=MODEL_MATRIX[2].z*smoothstep(1.6,4.,-centre.z);
                 VERTEX=centre+vec3(VERTEX.x*length(MODEL_MATRIX[0].xyz),VERTEX.y*length(MODEL_MATRIX[1].xyz),0.);
             }
             void fragment() {
@@ -184,6 +186,19 @@ public partial class Studio
                 float plume=max(0.,1.-dot(p,p));
                 ALBEDO=vec3(.74,.82,.87);
                 ALPHA=.35*mist*plume*plume;
+                if (mist<0.) {
+                    // Irregular bright drops travel with each arc of water.
+                    // Keep the edge broken up over the darker bodywork.
+                    vec2 grid=UV*vec2(14.,11.);
+                    vec2 cell=floor(grid);
+                    vec3 seed=fract(vec3(cell.xyx)*vec3(.1031,.1030,.0973));
+                    seed+=dot(seed,seed.yzx+33.33);
+                    vec3 r=fract((seed.xxy+seed.yzz)*seed.zyx);
+                    vec2 delta=fract(grid)-(.18+.64*r.xy);
+                    float drop=1.-smoothstep(.04,.11+.16*r.z,length(delta*vec2(1.,.72)));
+                    ALBEDO=vec3(.82,.93,1.)+.38*drop;
+                    ALPHA=min(.94,-mist*plume*(.21*plume+.76*drop));
+                }
             }
             """ } });
     }

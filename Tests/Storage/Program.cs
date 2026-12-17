@@ -320,12 +320,14 @@ static void TestRunFeed(string profile)
 static void TestGarage(string directory)
 {
     var garage = new Garage(directory);
-    var defaults = new string[3, Garage.Patterns, 3];
+    Check(Garage.PatternCount(0) == 9 && Garage.PatternCount(1) == 10 && Garage.PatternCount(2) == 9,
+        "Only GT models gain the tenth livery");
+    var defaults = new string[3, Garage.PatternCount(1), 3];
     var palettes = new HashSet<string>();
     for (int car = 0; car < 3; car++)
     {
         Check(garage.Variant(car) == 0 && garage.Pattern(car) == 0, "Default model and pattern");
-        for (int pattern = 0; pattern < Garage.Patterns; pattern++)
+        for (int pattern = 0; pattern < Garage.PatternCount(car); pattern++)
         {
             garage.SelectPattern(car, pattern);
             var colours = Enumerable.Range(0, 3).Select(ch => garage.Colour(car, ch)).ToArray();
@@ -343,7 +345,7 @@ static void TestGarage(string directory)
     for (int car = 0; car < 3; car++)
     {
         for (int model = 0; model < 3; model++)
-        for (int pattern = 0; pattern < Garage.Patterns; pattern++)
+        for (int pattern = 0; pattern < Garage.PatternCount(car); pattern++)
         {
             garage.SelectVariant(car, model);
             garage.SelectPattern(car, pattern);
@@ -367,7 +369,7 @@ static void TestGarage(string directory)
     garage = new Garage(directory);
     for (int car = 0; car < 3; car++)
     for (int model = 0; model < 3; model++)
-    for (int pattern = 0; pattern < Garage.Patterns; pattern++)
+    for (int pattern = 0; pattern < Garage.PatternCount(car); pattern++)
     {
         garage.SelectVariant(car, model);
         garage.SelectPattern(car, pattern);
@@ -388,6 +390,31 @@ static void TestGarage(string directory)
     garage = new Garage(directory);
     Check(garage.Colour(0, 0) == defaults[0, 0, 0] && garage.Colour(0, 1) == Custom(0, 0, 0, 1),
         "Invalid fields leave valid choices intact");
+
+    // Load a garage saved before Comet, paint it on the Volante and make
+    // sure none of the 243 existing paint slots shifted or were replaced.
+    var nine = Enumerable.Range(0, 3 * 3 * 9 * 3).Select(i => i.ToString("x6")).ToArray();
+    File.WriteAllText(path, JsonSerializer.Serialize(new
+    {
+        Version = 2, Variants = new[] { 2, 1, 0 }, Patterns = new[] { 8, 7, 6 }, Paint = nine
+    }));
+    garage = new Garage(directory);
+    Check(garage.Variant(1)==1 && garage.Pattern(1)==7 && garage.Colour(1,1,Garage.Comet,0)=="e4ff24",
+        "Existing GT selection and new Comet colours");
+    garage.SelectPattern(1,Garage.Comet);
+    garage.Paint(1,1,"badabc");
+    Check(garage.Save(),"Save Comet");
+    garage = new Garage(directory);
+    Check(garage.Pattern(0)==8 && garage.Pattern(1)==Garage.Comet && garage.Pattern(2)==6 &&
+          garage.Colour(1,1)=="badabc","Preserve class selections and Comet paint");
+    garage.Reset(1);
+    Check(garage.Colour(1,1)==defaults[1,Garage.Comet,1],"Reset only Comet");
+    for (int car=0; car<3; car++)
+    for (int model=0; model<3; model++)
+    for (int pattern=0; pattern<9; pattern++)
+    for (int channel=0; channel<3; channel++)
+        Check(garage.Colour(car,model,pattern,channel)==nine[((car*3+model)*9+pattern)*3+channel],
+            "Preserve all nine earlier patterns");
 
     var oldPaint = Enumerable.Range(0, 3 * 3 * 6 * 3).Select(i => i.ToString("x6")).ToArray();
     File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(new

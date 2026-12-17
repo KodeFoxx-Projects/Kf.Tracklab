@@ -2,10 +2,10 @@
 
 ## TrackLab 0.3 · 17 December 2026
 
-Build `0.3-20261217.150206` · [Windows x64 and macOS](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.3)
+Build `0.3-20261217.152018` · [Windows x64 and macOS](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.3)
 
-- **Settings → Graphics → Drive** follows the AI car and shows live FPS. **Dry + rain** compares two 15-second chase runs with GPU time where available, frame pacing and slow-frame counts. The opening film now includes a wet trackside pass.
-- **Settings → Mix desk** works with a controller. The garage has separate voice lists, three new liveries and keyboard and gamepad controls for custom paint. Existing paint colours carry over.
+- **Settings → Graphics → Drive** follows the AI car and shows live FPS. **Dry + rain** compares two 15-second chase runs with GPU time where available, frame pacing and slow-frame counts. The longer opening film cuts from circuit design to a wet GT clipping the kerb, then follows a Formula car sliding into the barriers. The new score follows the camera cuts.
+- **Settings → Mix desk** works with a controller. The garage has separate voice lists, three new liveries, an additional GT design called Comet and keyboard and gamepad controls for custom paint. Existing paint colours carry over.
 - **Corner learning** checks the next 80 metres before using a human demonstration. A clean corner can still teach the AI on an untimed lap. The AI tests inside kerbs on suitable dry corners and keeps the quicker safe option.
 - **Force crash** lets a moving car approach a suitable bend before the incident. Recovery follows the radio dispatch. GP Lambiasa F gives the pit release call more time.
 
