@@ -18,6 +18,7 @@ try
         }
         return;
     }
+    SessionComparisonChecks.Run();
     TelemetryChecks.Run(root);
     var store = new ProjectStore(root);
     Check(store.ListNames().Length == 0 && store.LoadSession() is null, "First launch");

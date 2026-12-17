@@ -1,12 +1,13 @@
 using Godot;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 
 namespace TrackLab;
 public partial class Studio
 {
     readonly record struct RadioCall(string Text,string Cue,bool Driver,int Priority,
-        string Reading,PaceOrder? Order);
+        string Reading,PaceOrder? Order,int Turn=0);
     readonly Queue<RadioCall> radioQueue=new();
     float flagCooldown,tyreCheckDelay,reportedBest,voiceDeadline;
     int messagePriority;
@@ -58,7 +59,7 @@ public partial class Studio
     }
 
     void Radio(string text,string keys="",bool fromDriver=false,int priority=1,
-        string reading="",PaceOrder? order=null)
+        string reading="",PaceOrder? order=null,int turn=0)
     {
         if(fromDriver && !DriverOnRadio) return;
         if(priority<messagePriority || (priority==0 && (radioTime>0 || radioQueue.Count>0))) return;
@@ -71,7 +72,7 @@ public partial class Studio
             if(radioTime>0) { sound.StopVoice(); radioTime=0; }
         }
         if(radioQueue.Count>=(priority==3?6:4)) return;
-        radioQueue.Enqueue(new(text,keys,fromDriver,priority,reading,order));
+        radioQueue.Enqueue(new(text,keys,fromDriver,priority,reading,order,turn));
         if(radioTime<=0) NextCall();
     }
 
@@ -95,6 +96,14 @@ public partial class Studio
                 var take=sound.ChooseDialogue(call.Cue);
                 transmission=take.Caption.TrimEnd(',');
                 keys=take.Key;
+                if(call.Turn>0)
+                {
+                    var prefix=sound.ChooseDialogue("turnname");
+                    string digits=call.Turn.ToString(CultureInfo.InvariantCulture);
+                    if(call.Turn>=60) digits=string.Join(" ",digits.ToCharArray());
+                    transmission=$"{prefix.Caption} {call.Turn} · {transmission}";
+                    keys=$"{prefix.Key} {digits} {keys}";
+                }
                 if(timingCall)
                 {
                     transmission+="  ·  "+call.Text;
@@ -192,6 +201,8 @@ public partial class Studio
             return;
         }
         tyreCheckDelay-=dt;
+        if(tyreCheckDelay>0 && ClearRadio && !race.ManagingHeat && !race.CorrectingLine)
+            OfferLineAdvice();
         if(tyreCheckDelay>0 || !ClearRadio || race.WindowTemp>105) return;
         tyreCheckDelay=95;
         Radio("","asktyres",true);

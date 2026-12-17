@@ -6,6 +6,28 @@ namespace TrackLab;
 /// <summary>Fraction of the four corners touching each material, plus rubber scrub demand.</summary>
 public readonly record struct TyreContact(float Kerb, float Grass, float Gravel, float Scrub, float Speed)
 {
+    // HalfWidth reaches the outside shoulder, not the tyre centre. The
+    // inside pair can straddle the paint even with the chassis over the
+    // kerb. Project each shoulder independently through turns and yaw.
+    internal static bool WithinLimits(Layout layout, Vehicle car, float halfWidth, Contact road,
+        V position, V forward, ReadOnlySpan<WheelDamage> wheels=default)
+    {
+        float boundary = SurfaceMap.TrackEdge(halfWidth);
+        float offset = Math.Abs(road.Offset);
+        float reach = car.TyreReach;
+        if (wheels.IsEmpty && offset <= boundary - reach) return true;
+        if (offset > boundary + reach) return false;
+        V axle = forward * (car.Wheelbase * .5f);
+        V shoulder = SurfaceMap.Right(forward) * car.HalfWidth;
+        for (int i = 0; i < 4; i++)
+        {
+            if (!wheels.IsEmpty && wheels[i] != WheelDamage.Intact) continue;
+            V point = position + (i < 2 ? axle : -axle) + ((i & 1) == 0 ? -shoulder : shoulder);
+            if (Math.Abs(SurfaceMap.Project(layout.Road, point, road.Index).Offset) <= boundary) return true;
+        }
+        return false;
+    }
+
     // One video frame can cover many physics steps at 8x. Do not lose brief impacts.
     public TyreContact Peak(TyreContact other) => new(Math.Max(Kerb,other.Kerb),
         Math.Max(Grass,other.Grass),Math.Max(Gravel,other.Gravel),

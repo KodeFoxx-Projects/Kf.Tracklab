@@ -35,7 +35,7 @@ static class PracticeChecks
                     Complete(d, LineChoice.Reference);
                     ++count;
                     float speed = d.EntrySpeed;
-                    foreach (var choice in new[] { LineChoice.WideEntry, LineChoice.LateApex, LineChoice.Compromise })
+                    foreach (var choice in new[] { LineChoice.WideEntry, LineChoice.LateApex, LineChoice.Compromise, LineChoice.VLine })
                     {
                         Complete(d, choice);
                         ++count;
@@ -53,6 +53,25 @@ static class PracticeChecks
         var layout = Geometry.Build(track);
         var line = new RaceLine(track, layout);
         const CarClass car = CarClass.GT;
+        Check(CornerPractice.VLineCandidate(layout,0) && !CornerPractice.VLineCandidate(layout,5) &&
+            !CornerPractice.VLineCandidate(layout,3) && !CornerPractice.VLineCandidate(layout,-1),
+            "V-line needs a tight corner opening into a long straight");
+        var deep = new CornerPractice(track,layout,line,car,0);
+        Complete(deep,LineChoice.Reference);
+        float normalApex=deep.ApexSpeed, normalExit=deep.ExitSpeed;
+        var legacy=deep.ExportEvidence();
+        Complete(deep,LineChoice.VLine);
+        Check(deep.ApexSpeed<normalApex && deep.ExitSpeed>normalExit && deep.Delta<-.04f &&
+            deep.LearnedLine==LineChoice.Reference,"V-line trades apex speed for a quicker run to the next braking zone");
+        Complete(deep,LineChoice.VLine);
+        Check(deep.LearnedLine==LineChoice.VLine,"repeatable V-line gain");
+        var saved=deep.ExportEvidence();
+        deep.LoadEvidence(legacy);
+        Check(deep.HasReference && deep.LearnedLine==LineChoice.Reference,"old practice evidence remains usable");
+        deep.LoadEvidence(saved);
+        Check(deep.LearnedLine==LineChoice.VLine && (int)LineChoice.Compromise==3,"V-line evidence roundtrip");
+        Console.WriteLine($"Zolder GT V-line apex {normalApex*3.6f:F1} → {deep.ApexSpeed*3.6f:F1}, " +
+            $"exit {normalExit*3.6f:F1} → {deep.ExitSpeed*3.6f:F1} km/h, delta {deep.Delta:F3}s.");
         var race = new HotLap(track, layout, line, car, RunPlan.Push);
         var original = line.Positions.ToArray();
         // Kleine Chicane. The second apex and following acceleration change the verdict.

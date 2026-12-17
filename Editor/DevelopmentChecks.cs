@@ -67,7 +67,55 @@ public partial class Studio
         for(int i=0;i<20&&race.Phase=="SERVICE";i++) TickSession(.1);
         Check(race.Wear<.01f && race.Fuel>.5f,"tyres and fuel restored");
         multiplier=1;
-        PauseRace(true); AskCrash();
+        PauseRace(true);
+        Check(sessionTimes.AI.Best[0]==race.BestLap && sessionTimes.AI.Trace.Length>500 &&
+            sessionTimes.You.Best[0]==0 && fastestDriver==1,"session comparison survives pit service");
+        // A simulated invalid manual lap exercises the fallback display. Keep
+        // this fixture entirely out of player history and official records.
+        var saved=sessionTimes;
+        var solo=saved.AI.Trace;
+        sessionTimes=new();
+        foreach(bool ai in new[]{true,false})
+        {
+            foreach(var p in solo)
+            {
+                sessionTimes.Step(ai,true);
+                sessionTimes.Sample(p with {AI=ai,Speed=ai?p.Speed:p.Speed*(1+.08f*MathF.Sin(p.Metres*.012f))});
+            }
+            for(int i=0;i<3;i++)
+            {
+                sessionTimes.Step(ai,ai || i!=1);
+                sessionTimes.Split(i,race.LastSectors[i]+(ai?0:i==1?-.24f:.1f),true,true);
+            }
+            sessionTimes.Finish(ai?1:2,solo[0].Lap,ai,true,race.LastLap);
+        }
+        Check(SessionCell(sessionTimes.You,0).mark=="*" && SessionCell(sessionTimes.You,1).mark=="†" &&
+            SessionCell(sessionTimes.You,2).mark=="*" && sessionTimes.AI.Best[0]>0 && times.ByOwner![2][0]==0,
+            "untimed lap separated from clean sectors and records");
+        Check(sessionMap!=null && sessionMap.Turns.Length>5 && PadMenuButton(JoyButton.RightShoulder),
+            "session map ready and reachable by controller");
+        var turn=sessionMap!.Turns[0];
+        Check(sessionMap.Cursor==turn.Apex && sessionMap.TurnAt(turn.Apex)?.Number==turn.Number,
+            "controller snaps to turn");
+        sessionMap.Fit(new(0,0,180,120));
+        sessionMap.InspectMap(sessionMap.At(turn.Apex)!.Value,sessionTimes);
+        Check(Math.Abs(sessionMap.Cursor-turn.Apex)<.1f,"map projects back to chart");
+        var at=solo[20];
+        var after=solo[21];
+        float between=(at.Metres+after.Metres)*.5f;
+        Check(AtMetres(solo,between) is {} midpoint && Math.Abs(midpoint.X-(at.X+after.X)*.5f)<.001f &&
+            AtMetres([at,after with {Tick=at.Tick+24}],between)==null &&
+            AtMetres([at,after with {AI=false}],between)==null &&
+            AtMetres([at,after],at.Metres-1)==null,"aligned traces, gaps and no extrapolation");
+        KeyPress(Key.Left);
+        Check(sessionMap.Cursor==sessionMap.Turns[^1].Apex,"turn cursor wraps backwards");
+        sessionMap.Inspect(sessionMap.Turns.First(t=>t.Number==9).Apex);
+        toastTime=0;
+        await Shot("Session");
+        GD.Print("Linked turn labels, graph, map and both drivers passed");
+        sessionTimes=saved;
+        GD.Print("Session comparison, clean sectors and untimed fallback passed");
+        AskCrash();
         Check(confirmCrash,"force crash visible");
         CancelCrash(); Check(!confirmCrash && racePaused,"force crash cancelled");
         GoHome(); Check(returnToStart && confirmExit,"start confirmation");
@@ -86,7 +134,7 @@ public partial class Studio
         KeyPress(Key.Tab);
         Check(reviewTab==ReviewTab.Corners && reviews.Length>1 && reviews.All(t=>t.Gain==null),
             "single-driver review has no fictional deltas");
-        Check(reviewTurns.Length>0 && ReviewGates(detail.Info with {Turns=null},track).SequenceEqual(reviewTurns),
+        Check(reviewTurns.Length>0 && ReviewCourse(detail.Info with {Turns=null,Centreline=null},track).Turns!.SequenceEqual(reviewTurns),
             "stored turn gates agree with pre-upgrade Zolder layout");
         NextSource(true);
         for(int i=0;i<180 && loadingHistory;i++) await frame();
@@ -112,6 +160,13 @@ public partial class Studio
         await Shot("Corners");
         Check(PadMenuButton(JoyButton.RightShoulder) && reviewTab==ReviewTab.Lines,"review by pad");
         await Shot("Comparison");
+        Check(PadMenuButton(JoyButton.RightShoulder) && reviewTab==ReviewTab.Times &&
+            historyTimes.AI.Trace.Length>500 && historyTimes.AI.Best[0]>0 && historyTimes.You.Best[0]==0,
+            "You vs AI uses the selected run");
+        KeyPress(Key.Right);
+        Check(historyMap!=null && historyMap.Cursor==reviewTurns[0].Apex,"history turn from keyboard");
+        await Shot("Times");
+        Check(PadMenuButton(JoyButton.LeftShoulder) && reviewTab==ReviewTab.Lines,"back to lines");
         Check(PadMenuButton(JoyButton.LeftShoulder) && reviewTab==ReviewTab.Corners,"back to turns");
         SetReview(ReviewTab.Graphs);
         GD.Print("Corner review, graph alignment, keyboard and gamepad tabs passed");

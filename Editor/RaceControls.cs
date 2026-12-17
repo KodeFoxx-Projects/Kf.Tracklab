@@ -9,7 +9,7 @@ public partial class Studio
         float w=Size.X,h=Size.Y,cx=w/2;
         if(practice!=null && !racePaused) { PracticeHud(); return; }
         if (inRecovery && !racePaused) { RecoveryHud(); if(backInPit) MenuNavigation(); return; }
-        if(!hudHidden)
+        if(!racePaused && !hudHidden)
         {
             Tower(24,22);
             Locator();
@@ -47,34 +47,7 @@ public partial class Studio
             if(pitPanel) { PitWallPanel(); return; }
             targets.Clear();
             if(confirmCrash) { CrashPrompt(); return; }
-            Box(new Rect2(Vector2.Zero,Size),new Color("080b11b5"));
-            var b=new Rect2(Size/2-new Vector2(247,221),new(494,442));
-            FloatBox(b,16); Box(b,Panel,16);
-            MenuNavigation();
-            Center("Hotlap paused",new Rect2(b.Position,new(494,71)),23,Text,bold);
-            Label(usingPad?"Left stick   Steer       LT   Brake       RT   Accelerate":
-                "Arrows or WASD to drive     ·     Down or Space to brake",cx,b.Position.Y+80,14,Dim,medium,.5f);
-            Label(usingPad?$"{padButtons[3]}   Driver       {padButtons[0]}   Camera       {padButtons[1]}   Pit request":
-                "Tab   Driver       C   Camera       V   Filter       H   HUD",cx,b.Position.Y+106,14,Dim,medium,.5f);
-            Label(usingPad?"D-pad   Move       A   Select       B   Back":
-                "P   Box this lap       F   Speed       B   Line       M   Sound",cx,b.Position.Y+132,14,Dim,medium,.5f);
-            Button(new Rect2(cx-210,b.Position.Y+166,204,50),"Resume",()=>PauseRace(false),"play",true,padDefault:true);
-            Button(new Rect2(cx+6,b.Position.Y+166,204,50),"Pit wall    E",practice==null?TogglePitPanel:null);
-            Button(new Rect2(cx-210,b.Position.Y+230,204,48),"Return to pit box",practice==null?()=>{RecoverCar();PauseRace(false);}:null);
-            var crashButton=new Rect2(cx+6,b.Position.Y+230,204,48);
-            string hint=CanStageCrash?crashHint:practice!=null?"Forced crashes are unavailable in practice.":
-                race.StagingCrash?"A crash is already in progress.":"Finish recovery before forcing a crash.";
-            Button(crashButton,crashTitle,CanStageCrash?AskCrash:null,hint:hint);
-            bool overCrash=Hot(crashButton);
-            Label(overCrash?hint:comparison!=null?"1–4  AI pace     J  Compare lines     F11  Full screen     F8  Mark":
-                "1–4   AI pace        F11   Full screen        F8   Mark",cx,b.Position.Y+416,13,overCrash?Text:Dim,medium,.5f);
-            Button(new Rect2(cx-210,b.Position.Y+292,204,48),"Exit to editor",EndSession);
-            Button(new Rect2(cx+6,b.Position.Y+292,204,48),"Exit game",RequestExit,"power");
-            IconButton(new(cx-222,b.Position.Y+16,40,40),"settings",GraphicsOptions,"Graphics  ·  F10");
-            IconButton(new(cx+182,b.Position.Y+16,40,40),DisplayIcon,ToggleFullScreen,DisplayHint);
-            Button(new(cx-210,b.Position.Y+354,129,40),"Flag guide   F7",()=>Desk(1),"flag");
-            Button(new(cx-74,b.Position.Y+354,154,40),"Log   F9",()=>Desk(0),"log");
-            Button(new(cx+87,b.Position.Y+354,123,40),"Mix   F6",ToggleMix,"sound");
+            PauseDashboard();
         }
         var hovered=Hit(pointer);
         if (!racePaused && hovered is { Hint.Length: >0 } tip && still>=.48 && controlsTime>.38f)

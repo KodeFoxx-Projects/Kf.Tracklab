@@ -1,0 +1,294 @@
+using Godot;
+using System;
+using System.Linq;
+
+namespace TrackLab;
+public partial class Studio
+{
+    TraceMap? sessionMap,historyMap;
+
+    static float[] CoursePoints(Layout course)
+    {
+        int count=Math.Clamp((int)Math.Ceiling(course.Length/8),128,512);
+        var xy=new float[count*2];
+        for(int i=0;i<count;i++)
+        {
+            float metres=(course.StartDistance+i*course.Length/count)%course.Length;
+            var p=SurfaceMap.AtDistance(course.Road,metres);
+            xy[2*i]=p.X;
+            xy[2*i+1]=p.Y;
+        }
+        return xy;
+    }
+
+    // One distance cursor shared by both traces. The immutable route is
+    // independent of who was driving and which parts of the lap they covered.
+    sealed class TraceMap
+    {
+        internal readonly TurnGate[] Turns;
+        internal readonly float[]? Sectors;
+        internal readonly float Length;
+        readonly Vector2[] road;
+        readonly Vector2 centre,extent;
+        Vector2[] pixels=[];
+        Rect2 bounds;
+        float scale;
+        public float Cursor {get;private set;}=-1;
+        public bool Mouse {get;private set;}=true;
+        public void FollowMouse()=>Mouse=true;
+        public void ResetCursor(){Cursor=-1;Mouse=true;}
+        public void Inspect(float metres)=>Cursor=Math.Clamp(metres,0,Length);
+        public void Step(int direction)
+        {
+            if(Turns.Length==0) return;
+            Mouse=false;
+            int k=direction>0?Array.FindIndex(Turns,t=>t.Apex>Cursor+.01f):
+                Array.FindLastIndex(Turns,t=>t.Apex<Cursor-.01f);
+            if(k<0) k=direction>0?0:Turns.Length-1;
+            Inspect(Turns[k].Apex);
+        }
+        public TraceMap(RunInfo info,TracePoint[]? samples=null)
+        {
+            var xy=info.Centreline;
+            int n=xy is {Length:>=6 and <=1024} && xy.Length%2==0 && Array.TrueForAll(xy,float.IsFinite)?xy.Length/2:0;
+            road=n==0?[]:new Vector2[n+1];
+            for(int i=0;i<n;i++) road[i]=new(xy![i*2],xy[i*2+1]);
+            if(n!=0) road[n]=road[0];
+            float longest=1;
+            Vector2 min=new(float.MaxValue,float.MaxValue),max=-min;
+            void Include(Vector2 v)
+            {
+                min=min.Min(v); max=max.Max(v);
+            }
+            foreach(var p in road) Include(p);
+            if(n==0 && samples!=null) foreach(ref readonly var p in samples.AsSpan())
+            {
+                if(!float.IsFinite(p.X+p.Y+p.Metres)) continue;
+                Include(new(p.X,p.Y));
+                longest=Math.Max(longest,p.Metres);
+            }
+            Length=info.Length>0 && float.IsFinite(info.Length)?info.Length:longest;
+            Turns=(info.Turns??[]).Where(t=>t.Apex>=0 && t.Apex<Length && t.Number>0).OrderBy(t=>t.Apex).ToArray();
+            Sectors=info.Sectors;
+            centre=(min+max)*.5f;
+            extent=(max-min).Max(Vector2.One);
+        }
+        internal Vector2 Project(Vector2 p)=>bounds.GetCenter()+(p-centre)*scale;
+        internal Vector2[] Fit(Rect2 rect)
+        {
+            if(bounds==rect) return pixels;
+            bounds=rect;
+            scale=Math.Min((rect.Size.X-24)/extent.X,(rect.Size.Y-22)/extent.Y);
+            return pixels=Array.ConvertAll(road,Project);
+        }
+        internal Vector2? At(float metres)
+        {
+            if(pixels.Length<2) return null;
+            float u=Math.Clamp(metres/Length,0,1)*(pixels.Length-1);
+            int i=Math.Min(pixels.Length-2,(int)u);
+            return pixels[i].Lerp(pixels[i+1],u-i);
+        }
+        internal void InspectMap(Vector2 mouse,SessionComparison traces)
+        {
+            float closest=18*18;
+            void Segment(Vector2 a,Vector2 b,float start,float end)
+            {
+                var v=b-a;
+                float t=Math.Clamp((mouse-a).Dot(v)/Math.Max(v.LengthSquared(),.00001f),0,1);
+                float d=mouse.DistanceSquaredTo(a+v*t);
+                if(d>=closest) return;
+                closest=d;
+                Inspect(float.Lerp(start,end,t));
+            }
+            int n=pixels.Length-1;
+            for(int i=0;i<n;i++) Segment(pixels[i],pixels[i+1],i*Length/n,(i+1)*Length/n);
+            if(n>0) return;
+            // Old, subsequently edited custom layout. Use only its recorded paths.
+            void Scan(TracePoint[] trace)
+            {
+                for(int i=1;i<trace.Length;i++)
+                {
+                    ref readonly var a=ref trace[i-1];
+                    ref readonly var b=ref trace[i];
+                    if(Connected(a,b)) Segment(Project(new(a.X,a.Y)),Project(new(b.X,b.Y)),a.Metres,b.Metres);
+                }
+            }
+            Scan(traces.You.Trace); Scan(traces.AI.Trace);
+        }
+        public TurnGate? TurnAt(float metres)
+        {
+            TurnGate? selected=null;
+            float closest=float.MaxValue;
+            foreach(var t in Turns)
+            {
+                float distance=Math.Abs(MathF.IEEERemainder(t.Apex-metres,Length));
+                if(distance>t.Reach || distance>=closest) continue;
+                closest=distance; selected=t;
+            }
+            return selected;
+        }
+    }
+
+    static bool Connected(in TracePoint a,in TracePoint b)=>a.AI==b.AI && a.Lap==b.Lap && b.Tick-a.Tick==12 &&
+        b.Metres-a.Metres is >0 and <=20 && float.Hypot(b.X-a.X,b.Y-a.Y)<=15;
+
+    // Interpolate rather than snapping one driver to a different distance.
+    // Always return a gap outside the actual recorded interval.
+    static TracePoint? AtMetres(TracePoint[] trace,float metres)
+    {
+        for(int i=0;i<trace.Length;i++)
+        {
+            ref readonly var p=ref trace[i];
+            if(p.Metres==metres) return p;
+            if(i==0 || p.Metres<metres) continue;
+            ref readonly var a=ref trace[i-1];
+            if(a.Metres>metres || !Connected(a,p)) continue;
+            return HistoryChart.Interpolate(a,p,metres);
+        }
+        return null;
+    }
+
+    void TurnTicks(TraceMap course,float left,float top,float width,float height,float span,int selected)
+    {
+        // A chicane can span less than a label. Group adjacent numbers
+        // but keep each tick and highlight the selected apex individually.
+        var turns=course.Turns;
+        float Position(int index)=>left+turns[index].Apex/span*width;
+        float last=left-3;
+        for(int i=0;i<turns.Length;)
+        {
+            if(turns[i].Apex>span) break;
+            int first=i;
+            bool highlight=false;
+            do
+            {
+                float px=Position(i);
+                bool active=turns[i].Number==selected;
+                highlight|=active;
+                Line(px,top+15,px,top+height,active?new Color(Soft,.5f):new Color(Soft,.11f));
+                Line(px,top+13,px,top+18,active?White:Soft,active?2:1);
+                ++i;
+            }
+            while(i<turns.Length && turns[i].Apex<=span && turns[i].Number==turns[i-1].Number+1 &&
+                Position(i)-Position(i-1)<23);
+            string text="T"+turns[first].Number+(i>first+1?"–"+turns[i-1].Number:"");
+            float half=Measure(text,10,bold)*.5f;
+            float label=Math.Clamp((Position(first)+Position(i-1))*.5f,left+half,left+width-half);
+            if(label-half<last+3) continue;
+            Label(text,label,top+7,10,highlight?White:Soft,bold,.5f);
+            last=label+half;
+        }
+    }
+
+    void LinkedTelemetry(SessionComparison data,TraceMap? course,float x,float y,float right,bool history,Color human,Color ai)
+    {
+        float w=right-x,h=history?91:123;
+        float mapW=Math.Clamp(w*.26f,162,210);
+        var graph=new Rect2(x,y+39,w-mapW-8,h);
+        var map=new Rect2(right-mapW,y+39,mapW,h);
+        Choice(new(right-244,y,244,32),["Speed","Throttle","Brake"],comparisonChannel,i=>comparisonChannel=i);
+        Color bg=new("0d1320");
+        Box(graph,bg,7); Box(map,bg,7);
+        if(course==null || data.You.Trace.Length<2 && data.AI.Trace.Length<2)
+        {
+            Label("TELEMETRY",x,y+16,12,Dim,bold);
+            Center(!history && runId.Length==0?"Telemetry recording is off":"No recorded samples yet",graph,14,Soft);
+            if(course!=null && course.Fit(map) is {Length:>1} outline) DrawPolyline(outline,Soft,2,true);
+            return;
+        }
+        float gx=x+34,gw=graph.Size.X-46,baseY=graph.End.Y-10,gh=h-32;
+        var road=course.Fit(map);
+        if(course.Mouse && Hot(graph)) course.Inspect((pointer.X-gx)/gw*course.Length);
+        if(course.Mouse && Hot(map)) course.InspectMap(pointer,data);
+        float cursor=course.Cursor;
+        var turn=cursor>=0?course.TurnAt(cursor):null;
+        float px=gx+gw*cursor/course.Length;
+        bool canStep=course.Turns.Length>0;
+        Button(new(x,y,32,32),"‹",canStep?()=>course.Step(-1):null,hint:"Previous turn");
+        Button(new(x+38,y,32,32),"›",canStep?()=>course.Step(1):null,hint:"Next turn");
+        string title=cursor<0?(usingPad && !history?"LB / RB   Select turn":"Hover over the graph or map"):
+            (turn is {} t?$"T{t.Number}   ·   ":"")+$"{cursor:0} m";
+        Label(title,x+82,y+16,13,Text,bold,0,w-334);
+        float scale=comparisonChannel==0?Math.Max(50,MathF.Ceiling(Math.Max(data.You.TopSpeed,data.AI.TopSpeed)*3.6f/50)*50):100;
+        for(int i=0;i<3;i++)
+        {
+            float row=baseY-i*.5f*gh;
+            Line(gx,row,gx+gw,row,GlassEdge);
+            Label(Number(scale*i/2,"0"),gx-6,row,10,Soft,medium,1);
+        }
+        Label(comparisonChannel==0?"km/h":"%",gx-5,graph.Position.Y+9,10,Soft,bold,1);
+        TurnTicks(course,gx,graph.Position.Y+1,gw,h-11,course.Length,turn?.Number??0);
+        if(course.Sectors is {Length:2} gates && gates[0]>0 && gates[1]>gates[0] && gates[1]<course.Length)
+        {
+            for(int i=0;i<3;i++)
+            {
+                float begin=gx+(i==0?0:gw*gates[i-1]/course.Length);
+                float end=gx+(i==2?gw:gw*gates[i]/course.Length);
+                if(i>0) Line(begin,baseY-gh,begin,baseY,new Color(Soft,.35f));
+                Line(begin,baseY+5,end,baseY+5,SectorColours[i],2);
+            }
+        }
+        if(road.Length>1)
+        {
+            DrawPolyline(road,new Color("535f74"),5,true);
+            foreach(var gate in course.Turns)
+                if(course.At(gate.Apex) is {} p) Dot(p,2,Soft);
+            Dot(road[0],3,White);
+        }
+        float Read(in TracePoint p)=>comparisonChannel switch {0=>p.Speed*3.6f,1=>p.Gas*100,_=>p.Brake*100};
+        float Y(float value)=>baseY-gh*Math.Clamp(value/scale,0,1);
+        void Plot(SessionComparison.Driver d,Color tint)
+        {
+            var trace=d.Trace;
+            for(int i=1;i<trace.Length;i++)
+            {
+                ref readonly var a=ref trace[i-1];
+                ref readonly var b=ref trace[i];
+                if(!Connected(a,b)) continue;
+                Line(gx+gw*a.Metres/course.Length,Y(Read(a)),gx+gw*b.Metres/course.Length,Y(Read(b)),tint,1.65f);
+                if(road.Length==0) DrawLine(course.Project(new(a.X,a.Y)),course.Project(new(b.X,b.Y)),tint,2,true);
+            }
+        }
+        Plot(data.AI,AiPaint);
+        Plot(data.You,HumanPaint);
+        if(cursor>=0)
+        {
+            Line(px,baseY-gh,px,baseY,White);
+            if(course.At(cursor) is {} position) Dot(position,3,White);
+            if(turn is {} corner)
+            {
+                float tx=map.Position.X+9;
+                if(course.At(cursor) is {} near && near.X<tx+40 && near.Y<map.Position.Y+30)
+                    tx=map.End.X-42;
+                Label("T"+corner.Number,tx,map.Position.Y+13,12,White,bold);
+            }
+        }
+        void Marker(SessionComparison.Driver d,bool manual,float left)
+        {
+            Color tint=manual?HumanPaint:AiPaint;
+            float ly=graph.End.Y+14;
+            string info=d.Trace.Length<2?"No trace":$"L{d.TraceLap}  "+(d.Partial?"partial":d.Best[0]>0?"best":"untimed");
+            if(cursor>=0 && d.Trace.Length>=2)
+            {
+                if(AtMetres(d.Trace,cursor) is {} sample)
+                {
+                    float value=Read(sample);
+                    info+="   ·   "+Number(value,"0")+(comparisonChannel==0?" km/h":"%");
+                    Vector2 car=course.Project(new(sample.X,sample.Y));
+                    Vector2 dot=new(px,Y(value));
+                    // Two concentric marks keep close cars visible at map scale.
+                    Dot(car,manual?7.5f:4.7f,bg); Dot(car,manual?6.5f:3.6f,tint);
+                    Dot(dot,manual?6:4,bg); Dot(dot,manual?5:3,tint);
+                }
+                else info+="   ·   No sample";
+            }
+            else if(d.Trace.Length>=2)
+                info+="   ·   "+(comparisonChannel==0?"Peak "+Number(d.TopSpeed*3.6f,"0")+" km/h":
+                    "Avg "+Number(100*(comparisonChannel==1?d.AverageGas:d.AverageBrake),"0")+"%");
+            Label(manual?"You":"AI",left,ly,13,manual?human:ai,bold);
+            Label(info,left+37,ly,12,Text,medium,0,w*.5f-42);
+        }
+        Marker(data.You,true,x);
+        Marker(data.AI,false,x+w*.5f);
+    }
+}

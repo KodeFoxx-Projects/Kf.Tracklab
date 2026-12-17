@@ -20,6 +20,10 @@ internal readonly record struct Vehicle(float Mass, float FuelMass, float Wheelb
     };
 
     internal const float Gravity = 9.80665f;
+    // Maximum centre offset at which a yawed car could still have a tyre
+    // on the line. The four actual contacts decide whether it does.
+    internal float TyreReach => float.Hypot(Wheelbase * .5f, HalfWidth);
+    internal float TrackLimit(float halfWidth) => SurfaceMap.TrackEdge(halfWidth) + TyreReach;
     internal static float TyreFactor(float temperature, float wear) =>
         Math.Clamp(1 - .0032f * Math.Abs(temperature - 89) - .19f * wear, .58f, 1f);
 

@@ -27,17 +27,19 @@ public partial class Studio
 
     // Older runs have no gate snapshot. A matching name alone is unsafe
     // because changing the layout can move every turn.
-    static TurnGate[] ReviewGates(RunInfo info,Circuit current)
+    static RunInfo ReviewCourse(RunInfo info,Circuit current)
     {
-        if(info.Turns!=null) return info.Turns;
-        if(!Enum.TryParse<CarClass>(info.Car,out var car) || string.IsNullOrEmpty(info.Layout)) return [];
+        if(info.Turns!=null && info.Centreline!=null) return info;
+        if(!Enum.TryParse<CarClass>(info.Car,out var car) || string.IsNullOrEmpty(info.Layout)) return info;
         foreach(var circuit in Examples.All().Prepend(current))
         {
             if(!circuit.Closed) continue;
             var course=Geometry.Build(circuit);
-            if(info.Layout.Split('-')[0]==LapRecords.Key(circuit,course,car)) return Gates(course);
+            if(info.Layout.Split('-')[0]==LapRecords.Key(circuit,course,car))
+                return info with { Turns=info.Turns??Gates(course),Length=course.Length,
+                    Sectors=info.Sectors??new RaceLine(circuit,course).Sectors,Centreline=CoursePoints(course) };
         }
-        return [];
+        return info;
     }
 
     // Compare the same two gates at 10 Hz. Never bridge a missing batch,
@@ -106,7 +108,7 @@ public partial class Studio
     void SetReview(ReviewTab tab)
     {
         reviewTab=tab;
-        if(tab!=ReviewTab.Graphs) FocusNote();
+        if(tab is ReviewTab.Corners or ReviewTab.Lines) FocusNote();
         QueueRedraw();
     }
 

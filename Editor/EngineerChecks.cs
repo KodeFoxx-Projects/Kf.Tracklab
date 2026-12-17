@@ -40,6 +40,35 @@ public partial class Studio
         ResetRadio();
         Radio("","linecoach"); Radio("","linecopy",true,3);
         Check(activeCue=="linecoach" && speaker=="PIT WALL" && radioQueue.Count==0,"manual receives advice without a reply");
+        var quick=new CornerPass(2.8f,30,39,new float[21],Enumerable.Repeat(35f,21).ToArray());
+        var slow=quick with { Seconds=3,Exit=35 };
+        var measured=new CornerLesson(Reference:quick,ManualBest:slow);
+        var lesson=new CornerLesson(Reference:slow,Human:quick,Active:true);
+        Check(AdviceFor(measured,false,false,false,false).cue=="aiexit" &&
+            AdviceFor(measured with {Simulated=true},false,false,false,false).cue=="" &&
+            AdviceFor(lesson,true,false,false,false).cue=="sendexit" &&
+            AdviceFor(lesson,false,false,false,false).cue=="pastexit" &&
+            AdviceFor(null,false,false,true,false).cue=="vline" &&
+            AdviceFor(null,true,true,true,false).cue=="vproved","match instruction to actual source");
+        ResetRadio();
+        Radio("","aiexit",priority:0,turn:9);
+        Check(speaker=="PIT WALL" && transmission.Contains("9 · ") && radioQueue.Count==0,
+            "numbered coaching call without driver reply");
+        Radio("","red",priority:3);
+        Check(activeCue=="red","safety preempts technique");
+        foreach(bool female in new[]{true,false})
+            foreach(bool alternate in new[]{true,false})
+            {
+                using var call=sound.RenderSpeech("turnname 9 vline",female,alternate);
+                Check(call.GetLength() is >1 and <8,"number and technique audio");
+            }
+        GD.Print("Measured AI and human lessons, V-line radio and four speaker banks passed");
+        if(DisplayServer.GetName()!="headless")
+        {
+            using var preview=sound.RenderSpeech("turnname 3 pastexit turnname 9 aiexit turnname 1 vline",true);
+            Check(preview.SaveToWav(ProbePath("Builds/Technique-preview.wav"))==Error.Ok,"voice preview");
+        }
+        ResetRadio();
         SwitchDriver();
         ResetRadio();
         Radio("","fuelask",true,2); Radio("","fuelbox",priority:2); Radio("","copy",true,2);

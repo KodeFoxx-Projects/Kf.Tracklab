@@ -10,6 +10,10 @@ internal readonly record struct Contact(int Index, float Fraction, float Distanc
 /// <summary>Road, runoffs and pit walls use the same metre coordinates as the rendered meshes.</summary>
 public sealed class SurfaceMap
 {
+    // Both paint edges are inset from the edge of the road mesh, in metres.
+    internal const float WhiteLineInner = .71f, WhiteLineOuter = .05f;
+    // Allow one millimetre for float projection at kilometre-scale coordinates.
+    internal static float TrackEdge(float halfWidth) => halfWidth - WhiteLineOuter + .001f;
     private readonly ClearanceMap _clearance = new();
     private readonly Layout _layout;
     private readonly float _half;
@@ -112,7 +116,7 @@ public sealed class SurfaceMap
     {
         float signed = road.Offset + wheel, offset = Math.Abs(signed);
         if (offset <= _half)
-            return offset >= _half - .71f && offset <= _half - .05f ? Surface.WhiteLine : Surface.Asphalt;
+            return offset >= _half - WhiteLineInner && offset <= _half - WhiteLineOuter ? Surface.WhiteLine : Surface.Asphalt;
         float pitOffset = pit.Offset + wheel;
         if (Math.Abs(pitOffset) <= 4 || (Math.Abs(pit.Distance - Bay.Distance) <= Bay.Reach + 8 &&
             pitOffset * Bay.Side > 4 && pitOffset * Bay.Side <= Bay.Offset + 2.8f)) return Surface.Pit;

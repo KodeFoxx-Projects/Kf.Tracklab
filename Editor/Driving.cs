@@ -143,6 +143,12 @@ public partial class Studio
         resumeOnCancel=false;
         if (racePaused != value)
         {
+            if(value)
+            {
+                sessionTimes.Pause();
+                sessionMap?.ResetCursor();
+            }
+            pauseHelp=false;
             playtest?.Write("event", value ? "Paused" : "Resumed");
             nextDriverCheck = Time.GetTicksMsec()+15000;
         }
@@ -230,6 +236,12 @@ public partial class Studio
             return;
         }
         if (confirmCrash) { if(key.Keycode==Key.Escape) CancelCrash(); return; }
+        if(racePaused && !pitPanel && !pauseHelp && key.Keycode is Key.Left or Key.Right)
+        {
+            sessionMap?.Step(key.Keycode==Key.Left?-1:1);
+            QueueRedraw();
+            return;
+        }
         if (race.StagingCrash && key.Keycode is not (Key.Escape or Key.C or Key.V or Key.H or Key.M)) return;
         if (!racePaused && (inRecovery || race.NeedsRecovery)) { RecoveryInput(key.Keycode); return; }
         switch(key.Keycode)
@@ -292,10 +304,13 @@ public partial class Studio
             var oldPosition=race.Position;
             if(practice==null && !race.NeedsRecovery) SampleReplay();
             int lapBeforeStep=race.Lap;
+            bool validBeforeStep=race.LapValid;
             if(practice!=null) practice.Step(StepTime,steer,throttle,brake);
             else if (race.StagingCrash) race.StepCrash(StepTime);
             else race.Step(StepTime,steer,throttle,brake);
             TickTelemetry();
+            if(validBeforeStep && !race.LapValid && !race.WithinTrackLimits && !race.PitRequested && practice==null)
+                Brief(FormattableString.Invariant($"Track limits · Lap {runLap} S{race.Sector} · all tyres outside at {race.Progress:F1} m · {race.Surface}"));
             if(practice==null)
             {
                 GhostStep();

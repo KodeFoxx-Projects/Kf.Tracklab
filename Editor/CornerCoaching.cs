@@ -26,6 +26,12 @@ public partial class Studio
         bend=-1;
         missedCorrections=nextAdviceTick=coachingAttempts=coachingReviews=coachingWins=0;
         warmCall=false;
+        nextTechniqueTick=120*16;
+        techniqueNote="";
+        discussed.Clear();
+        vTurns.Clear();
+        for(int i=0;i<apexDistance.Length;i++)
+            if(CornerPractice.VLineCandidate(layout,i)) vTurns.Add(i);
     }
 
     int NearestBend(float d)

@@ -47,6 +47,8 @@ public partial class Studio
         if (!confirmExit && deskOpen && DeskInput(e)) return;
         if (e is InputEventMouseMotion m)
         {
+            if(dialog==Dialog.Telemetry && reviewTab==ReviewTab.Times) historyMap?.FollowMouse();
+            if(racePaused) sessionMap?.FollowMouse();
             if (view==View.Race && pointer.DistanceSquaredTo(m.Position)>.1f) controlsTime=3.6f;
             pointer = m.Position;
             still = 0;
@@ -350,9 +352,14 @@ public partial class Studio
         }
         if(dialog==Dialog.Telemetry && !loadingHistory && detail!=null)
         {
-            if(k.Keycode==Key.Tab) SetReview((ReviewTab)(((int)reviewTab+(k.ShiftPressed?2:1))%3));
+            if(k.Keycode==Key.Tab) SetReview((ReviewTab)(((int)reviewTab+(k.ShiftPressed?3:1))%4));
             else if(reviewTab==ReviewTab.Corners && k.Keycode is Key.Left or Key.Right)
                 SelectTurn(turnIndex+(k.Keycode==Key.Left?-1:1));
+            else if(reviewTab==ReviewTab.Times && k.Keycode is Key.Left or Key.Right)
+            {
+                historyMap?.Step(k.Keycode==Key.Left?-1:1);
+                QueueRedraw();
+            }
             else return;
             GetViewport().SetInputAsHandled();
             return;

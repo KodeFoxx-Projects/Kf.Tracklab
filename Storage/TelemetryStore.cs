@@ -22,6 +22,8 @@ public readonly record struct TracePoint(int Tick, int Lap, float Metres, float 
     public float? PadStick { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? Surface { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public bool? WithinTrackLimits { get; init; }
 }
 public readonly record struct TurnGate(int Number,float Apex,float Reach);
 public readonly record struct RunInfo(string Id, string Layout, string Track, string Car,
@@ -29,9 +31,17 @@ public readonly record struct RunInfo(string Id, string Layout, string Track, st
 {
     // Keep comparisons available even if a custom circuit is later edited.
     public TurnGate[]? Turns { get; init; }
+    public float Length { get; init; }
+    public float[]? Sectors { get; init; }
+    // Interleaved XY points at equal distance from the timing line.
+    public float[]? Centreline { get; init; }
 }
 public readonly record struct LapResult(int Number, string Driver, float Seconds, bool Valid,
-    float S1, float S2, float S3);
+    float S1, float S2, float S3)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public LapTiming? Timing { get; init; }
+}
 public sealed record RunDetails(RunInfo Info, TracePoint[] Samples, LapResult[] Laps, string[] Briefings);
 
 // One serialized writer. Store immutable batches, not a transaction per physics step.

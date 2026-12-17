@@ -18,6 +18,7 @@ static class TyreChecks
         };
         var layout = Geometry.Build(track);
         var map = new SurfaceMap(track, layout);
+        CheckTrackLimits(layout);
         var car = Vehicle.For(CarClass.Formula);
         var apex = layout.Road.First(s => s.Tangent.Y >= .7f);
         V right = SurfaceMap.Right(apex.Tangent);
@@ -73,6 +74,58 @@ static class TyreChecks
             peak == gravel.Peak(impact.Peak(grass)), "brief impacts survive a full video frame");
         CheckScrubAndCooling();
         Console.WriteLine("Individual tyre contacts, frame peaks, stationary scrub and cooling passed.");
+    }
+
+    static void CheckTrackLimits(Layout layout)
+    {
+        const float half = 8;
+        const float paint = half - SurfaceMap.WhiteLineOuter;
+        foreach (var type in Enum.GetValues<CarClass>())
+        foreach (int side in new[] { -1, 1 })
+        foreach (int yaw in new[] { -1, 1 })
+        {
+            var car = Vehicle.For(type);
+            V heading = new(.8f, yaw * .6f);
+            // Place one shoulder on the edge of the white line. The other
+            // three are beyond it, even though the chassis is yawed.
+            float edge = paint + car.HalfWidth * .8f + car.Wheelbase * .3f;
+            bool Inside(float offset, WheelDamage[]? wheels = null)
+            {
+                var p = new V(100, side * offset);
+                return TyreContact.WithinLimits(layout, car, half, SurfaceMap.Project(layout.Road, p), p, heading, wheels);
+            }
+            Check(Inside(edge) && !Inside(edge + .01f), $"{type} last shoulder on paint, side {side}, yaw {yaw}");
+            var damage = new WheelDamage[4];
+            int last = (yaw == side ? 2 : 0) + (side > 0 ? 0 : 1);
+            damage[last] = WheelDamage.Detached;
+            Check(!Inside(edge, damage), "missing wheel cannot save a lap");
+            damage[last] = WheelDamage.Torn;
+            Check(!Inside(edge, damage), "bare rim cannot save a lap");
+        }
+
+        foreach (var track in Examples.All())
+        {
+            var course = Geometry.Build(track);
+            var map = new SurfaceMap(track, course);
+            var car = Vehicle.For(CarClass.Formula);
+            bool tested = false;
+            foreach (var s in course.Road)
+            {
+                if (!s.LeftKerb && !s.RightKerb) continue;
+                var side = SurfaceMap.Right(s.Tangent) * (s.LeftKerb ? -1 : 1);
+                V position = s.Position + side * (track.Width / 2 + 1.25f);
+                if (map.At(position) != Surface.Kerb) continue;
+                var road = SurfaceMap.Project(course.Road, position);
+                Check(TyreContact.WithinLimits(course, car, track.Width / 2, road, position,
+                    .8f * s.Tangent + .6f * side), $"{track.Name} yawed across a kerb");
+                Check(!TyreContact.WithinLimits(course, car, track.Width / 2, road, position,
+                    s.Tangent), $"{track.Name} parallel on the same kerb with all tyres outside");
+                tested = true;
+                break;
+            }
+            Check(tested, $"{track.Name} kerb fixture");
+        }
+        Console.WriteLine("White-line contact passed at all four corners, including yawed kerb rides on each circuit.");
     }
 
     // Hold full lock in alternate directions along a skid pad. A clean AI

@@ -39,7 +39,7 @@ public partial class Studio
 
     void Tower(float x,float y)
     {
-        float width=Math.Min(257,Size.X*.5f-246);
+        float width=Math.Min(298,Size.X*.5f-218);
         float r=x+width-14;
         Glass(x,y,width,36,.88f,.66f,0);
         Icon("mark",new(x+19,y+18),Accent,25);
@@ -59,14 +59,28 @@ public partial class Studio
         }
         y+=71;
         Glass(x,y,width,80,.72f,.55f,0);
-        void Row(float by,string name,float time,Color color)
+        void Row(float by,string name,float time,int driver)
         {
-            Label(name,x+13,by,13,Soft);
-            Label(TimeLabel(time),r,by,14,time>0?color:Soft,bold,1);
+            Label(name,x+12,by,12,Soft);
+            Label(driver switch {1=>"AI",2=>"YOU",3=>"ASSISTED",_=>""},r-91,by,11,
+                driver==1?AiPaint:driver==2?HumanPaint:Violet,bold,1);
+            Label(TimeLabel(time),r,by,14,time>0?White:Soft,bold,1);
         }
-        Row(y+15,"Last",race.LastLap,White);
-        Row(y+40,"Session best",race.BestLap,White);
-        Row(y+65,RecordLabel,OwnerBest[0],Violet);
+        Row(y+13,"Last",race.LastLap,lastDriver);
+        Row(y+35,width<280?"Best":"Session best",race.BestLap,fastestDriver);
+        Line(x+10,y+47,r,y+47,GlassEdge);
+        var you=times.ByOwner?[2];
+        var ai=times.ByOwner?[1];
+        void Personal(float left,float right,string name,Color colour,float best,SessionComparison.Driver driver)
+        {
+            Label(name,left,y+63,11,colour,bold);
+            bool unofficial=best==0 && driver.Observed[0]>0;
+            Label(best>0?TimeLabel(best):unofficial?TimeLabel(driver.Observed[0])+"*":"—",right,y+63,
+                width<280?12:13,unofficial?CoastColor:White,bold,1);
+        }
+        Personal(x+10,x+width/2-7,"YOU",HumanPaint,you?[0]??0,sessionTimes.You);
+        Personal(x+width/2+7,r,"AI",AiPaint,ai?[0]??0,sessionTimes.AI);
+        Register(new(x,y+47,width,33),null,"Best solo laps. * Untimed session result. Pause to compare.");
         y+=82;
         int shown=race.Sector-1;
         bool ticking=race.SectorStatus!=SplitStatus.Empty;
@@ -86,27 +100,42 @@ public partial class Studio
         else Label(race.Phase=="SERVICE"?"TYRE SERVICE":"TIMING FROM PIT EXIT",x+13,y+17,12,Soft,bold);
         y+=39;
         Glass(x,y,width,126,.86f,.69f);
-        float splitX=r-80;
-        Label("SECTOR",x+13,y+14,11,Soft,bold);
-        Label("LATEST",splitX,y+14,11,Soft,bold,1);
-        Label("BEST",r,y+14,11,Soft,bold,1);
+        float col=(width-64)/3;
+        Label("BEST",x+10,y+14,11,Soft,bold);
+        Label("LATEST",r-2*col,y+14,11,Soft,bold,1);
+        Label("YOU",r-col,y+14,11,HumanPaint,bold,1);
+        Label("AI",r,y+14,11,AiPaint,bold,1);
         for(int i=0;i<3;i++)
         {
             float by=y+40+31*i;
             if(ticking && i==shown) Box(new(x,by-14,width,28),new Color(SectorColours[i],.14f));
             var status=race.LatestStatus[i];
-            Box(new(x+11,by-10,32,20),SectorColours[i],3);
-            Label("S"+(i+1),x+27,by,13,Shade,bold,.5f);
+            Box(new(x+9,by-10,27,20),SectorColours[i],3);
+            Label("S"+(i+1),x+22,by,12,Shade,bold,.5f);
             string tag=status switch {
                 SplitStatus.Partial=>"PIT", SplitStatus.Practice=>"PRAC",
                 SplitStatus.Provisional=>"LAP", SplitStatus.Invalid=>"INV", _=>"" };
             var ink=status==SplitStatus.Invalid?CoastColor:White;
-            Label(tag,x+49,by,10,status==SplitStatus.Invalid?CoastColor:Soft,bold);
-            float last=race.LatestSectors[i], best=OwnerBest[i+1];
-            Label(last>0?Number(last,"0.000"):"–",splitX,by,15,ink,bold,1);
-            Label(best>0?Number(best,"0.000"):"–",r,by,15,best>0?Violet:Soft,bold,1);
+            Label(tag,x+39,by,9,status==SplitStatus.Invalid?CoastColor:Soft,bold);
+            float last=race.LatestSectors[i], human=you?[i+1]??0, robot=ai?[i+1]??0;
+            Label(SplitLabel(last),r-2*col,by,13,ink,bold,1);
+            void Best(float right,float own,float other,Color tint,SessionComparison.Driver driver)
+            {
+                if(own<=0)
+                {
+                    var fallback=SessionCell(driver,i+1);
+                    Label(SplitLabel(fallback.time)+fallback.mark,right,by,13,
+                        fallback.mark=="*"?CoastColor:Soft,bold,1);
+                    return;
+                }
+                bool leads=own>0 && other>0 && ClockMs(own)<ClockMs(other);
+                if(leads) Box(new(right-col+5,by-11,col,22),new Color(tint,.16f),4);
+                Label(SplitLabel(own),right,by,14,leads?tint:White,bold,1);
+            }
+            Best(r-col,human,robot,HumanPaint,sessionTimes.You);
+            Best(r,robot,human,AiPaint,sessionTimes.AI);
         }
-        Register(new(x,y-39,width,165),null,"PIT  partial   ·   PRAC  practice   ·   LAP  provisional   ·   INV  invalid");
+        Register(new(x,y-39,width,165),null,"† Clean sector only   ·   * Untimed   ·   Pause to compare laps");
     }
 
     static readonly Color[] SectorColours = [new("58d8ff"),new("ffbc50"),new("d996ff")];
@@ -239,7 +268,8 @@ public partial class Studio
             else if(coach?.Lesson(latestLearned) is {Active:true} lesson)
             {
                 Label($"T{latestLearned+1} learned",left+13,y+91,13,GoColor,bold);
-                Label("−"+Number(lesson.Gain,"0.000")+" s vs AI",left+204,y+91,13,White,bold,1);
+                Label(lesson.ExitVerified?"−"+Number(lesson.VerifiedLapGain,"0.000")+" s lap":
+                    "−"+Number(lesson.Gain,"0.000")+" s vs AI",left+204,y+91,13,White,bold,1);
             }
             else
             {

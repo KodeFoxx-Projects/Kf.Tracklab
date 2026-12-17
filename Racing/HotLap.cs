@@ -39,6 +39,8 @@ public sealed partial class HotLap
     public float Throttle { get; private set; }
     public float Brake { get; private set; }
     public Surface Surface { get; private set; }
+    /// <summary>At least one tyre touches the road or the painted boundary.</summary>
+    public bool WithinTrackLimits { get; private set; }
 
     public float Progress { get; private set; }
     public float LapTime => (float)_clock;
@@ -182,6 +184,8 @@ public sealed partial class HotLap
         _road = SurfaceMap.Project(_layout.Road, Position, _road.Index);
         _pit = _map.PitContact(Position, _pit.Index);
         Surface = _map.At(_road, _pit);
+        WithinTrackLimits = TyreContact.WithinLimits(_layout, _car, _halfWidth, _road, Position, Forward,
+            HasTornTyre || HasLostWheel ? _wheels : default);
         Progress = Wrap(_road.Distance - _layout.StartDistance);
     }
 
@@ -241,8 +245,7 @@ public sealed partial class HotLap
         if (HasPit) UpdatePit();
         UpdateSignals(dt);
         if (_state != State.Running) return;
-        if (Math.Abs(_road.Offset) > _halfWidth + _car.HalfWidth || Surface is Surface.Grass or Surface.Gravel)
-            LapValid = false;
+        if (!WithinTrackLimits) LapValid = false;
         if (AutoDrive && !PitRequested) Observe(previous);
         else _observing = -1;
         UpdateClock(progress, dt);

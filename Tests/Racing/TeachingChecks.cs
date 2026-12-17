@@ -20,6 +20,10 @@ static class TeachingChecks
             foreach(var car in Enum.GetValues<CarClass>())
             {
                 var test=LineTrials.Evaluate(track,layout,line,car);
+                foreach(var (knot,choice) in test.Choices)
+                    Check(choice!=LineChoice.VLine || CornerPractice.VLineCandidate(layout,knot),"V-line on a short exit");
+                if(track.Name=="Circuit Zolder" && car==CarClass.GT)
+                    Check(test.Choices.GetValueOrDefault(0)==LineChoice.VLine,"V-line verified in a complete GT lap");
                 Console.WriteLine($"{track.Name} {car}: {test.Baseline:F3} vs {test.Trial:F3}, {string.Join(", ",test.Choices)}");
                 if (test.Choices.Count==0) continue;
                 accepted++;
@@ -87,6 +91,41 @@ static class TeachingChecks
         Check(lessons[winner].Regressions==0,"handoff was not a failed AI attempt");
     }
 
+    static void ExitReview(Circuit track,Layout layout)
+    {
+        const int knot=5;
+        var coach=new LineCoach(layout,track.Width);
+        float reach=LineCoach.Reach(layout,knot);
+        float apex=Array.Find(layout.Road,s=>s.Segment==knot).Distance;
+        void Cross(bool ai,bool slowExit=false,bool cut=false)
+        {
+            for(float d=-reach-1;d<reach+81;)
+            {
+                if(cut && Math.Abs(d)<1) { coach.Break(); return; }
+                float t=Math.Clamp(d/reach,-1,1);
+                float speed=ai ? (slowExit && d>reach?20:40) : 40-1.8f*(1-t*t)+2*Math.Max(0,t);
+                coach.Sample(apex+d,0,speed,ai,Dt);
+                d+=speed*Dt;
+            }
+            coach.Break();
+        }
+        Cross(true);
+        Cross(false,cut:true);
+        Check(coach.Lesson(knot)?.Human==null,"no exit trial from a cut");
+        Cross(false);
+        coach.FinishLap(false);
+        var lesson=coach.Lesson(knot)!;
+        Check(lesson is {CheckExit:true,Active:false,Gain:<0},"a clean faster exit survives an invalid lap");
+        coach.ApplyTrial(new(knot,lesson,lesson.Reference!,.04f,(2*reach+80)/40));
+        Cross(true,true);
+        Check(coach.Lesson(knot) is {Active:true,Regressions:1},"late exit loss detected");
+        Cross(true);
+        Check(coach.Lesson(knot) is {Active:true,Regressions:0},"good exit clears a miss");
+        Cross(true,true);
+        Cross(true,true);
+        Check(coach.Lesson(knot) is {Active:false,Regressions:2},"two slow exits trigger rollback");
+    }
+
     static void CheckPrivateDriver(Circuit track,Layout layout,RaceLine line)
     {
         var race=new HotLap(track,layout,line,CarClass.Formula,RunPlan.Qualifying);
@@ -113,6 +152,24 @@ static class TeachingChecks
         coach.Restore(5,quick);
         coach.ApplyTrial(match with {Original=quick,LapGain=.03f});
         Check(coach.Learned(5) && coach.Lesson(5)!.Simulated,"verified lap gain");
+        // A slower apex followed by a stronger exit at Kleine Chicane.
+        // Use the real AI to check the path and both timing gates.
+        var b=match.Reference;
+        var human=b with {Seconds=b.Seconds+.05f,Exit=b.Exit+2,
+            Speeds=b.Speeds.Select((v,i)=>v+(i<=10?-.15f*i:-1.5f+.35f*(i-10))).ToArray(),
+            Offsets=b.Offsets.Select(v=>Math.Clamp(v+1.9f,-6,6)).ToArray()};
+        var exit=new CornerLesson(b,human,CheckExit:true);
+        Check(coach.Restore(5,exit) && !coach.Learned(5) && coach.PendingCount==1,"exit speed alone cannot activate a line");
+        var trial=LineTrials.VerifyPending(track,layout,line,snapshot,coach.Pending(true)).Single();
+        coach.ApplyTrial(trial with {ExitBaseline=0});
+        Check(!coach.Learned(5),"lap gain without downstream evidence");
+        coach.Restore(5,exit);
+        coach.ApplyTrial(trial);
+        Check(coach.Lesson(5) is {Active:true,ExitVerified:true,Gain:<0,VerifiedLapGain:>.01f},
+            "slower split, faster through the exit and over a full clean lap");
+        var recalled=JsonSerializer.Deserialize<CornerLesson>(JsonSerializer.Serialize(coach.Lesson(5)))!;
+        Check(coach.Restore(5,recalled) && coach.Learned(5) && coach.PendingCount==0,"verified exit persisted");
+        Console.WriteLine($"Slower apex, verified AI gain {trial.LapGain:F3}s through exit trial.");
         Console.WriteLine("Private reference, gain, rejection and stale result checks passed.");
     }
 
@@ -123,6 +180,7 @@ static class TeachingChecks
         var line=new RaceLine(track,layout);
         InterruptedLap(track,layout,line,false);
         InterruptedLap(track,layout,line,true);
+        ExitReview(track,layout);
         CheckPrivateDriver(track,layout,line);
         var race=new HotLap(track,layout,line,CarClass.Formula,RunPlan.Push);
         var original=race.PlannedTrajectory();

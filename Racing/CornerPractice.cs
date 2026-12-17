@@ -4,7 +4,8 @@ using V = System.Numerics.Vector2;
 
 namespace TrackLab;
 
-public enum LineChoice { Reference, LateApex, WideEntry, Compromise }
+// Ordered values are persisted in existing practice evidence.
+public enum LineChoice { Reference, LateApex, WideEntry, Compromise, VLine }
 
 /// <summary>Consecutive comparable AI runs for one layout, vehicle class and knot.</summary>
 public readonly record struct LineEvidence(int Knot, LineChoice Choice, int Runs, float BestTime,
@@ -15,7 +16,7 @@ public sealed class CornerPractice
 {
     readonly Layout _layout;
     readonly float _launch, _speed, _entry, _apex, _exit, _finish;
-    readonly LineEvidence[] _evidence = new LineEvidence[4];
+    readonly LineEvidence[] _evidence = new LineEvidence[Enum.GetValues<LineChoice>().Length];
     readonly HotLap.Trajectory _reference;
     HotLap.Trajectory _trial;
     float _travel, _clock;
@@ -40,6 +41,28 @@ public sealed class CornerPractice
     public static bool CanStart(Layout layout, int knot) => !layout.Intersects && layout.Length >= 10 &&
         (uint)knot < (uint)layout.Radii.Length && layout.Radii[knot] > 0 &&
         Array.Exists(layout.Road, s => s.Segment == knot);
+
+    // The apex sample bisects the circular fillet. Find its exit tangent,
+    // then look through the run-out, including across the timing line.
+    // Reserve the V for tight turns (at least 60 degrees) with room to
+    // accelerate before the next bend. Keep sweepers on a flowing line.
+    public static bool VLineCandidate(Layout layout, int knot)
+    {
+        if (!CanStart(layout, knot) || layout.Radii[knot] > 70 || layout.Length < 240) return false;
+        var road = layout.Road;
+        int apex = Array.FindIndex(road, s => s.Segment == knot);
+        int exit = apex, n = road.Length - 1;
+        while (exit < n && V.DistanceSquared(road[exit].Tangent, road[exit + 1].Tangent) > .000001f)
+            exit++;
+        if (V.Dot(road[apex].Tangent, road[exit].Tangent) > .8661f) return false;
+        float distance = 0;
+        for (int i = exit % n; distance < 110; i = (i + 1) % n)
+        {
+            distance += road[i + 1].Distance - road[i].Distance;
+            if (V.Dot(road[exit].Tangent, road[i + 1].Tangent) < .978f) return false;
+        }
+        return true;
+    }
 
     public CornerPractice(Circuit track, Layout layout, RaceLine line, CarClass car, int knot)
     {
@@ -115,10 +138,9 @@ public sealed class CornerPractice
         float step = Race.Progress - progress;
         if (step < -_layout.Length / 2) step += _layout.Length;
         if (step > _layout.Length / 2) step -= _layout.Length;
-        var tyres = Race.Tyres;
         if (Race.AutoDrive != ai || !Race.IsPractice || Race.PitRequested || Race.Damage > 0 ||
-            Race.Flag is not (TrackFlag.None or TrackFlag.Green) || Race.Surface is Surface.Pit or Surface.Grass or Surface.Gravel ||
-            tyres.Grass > 0 || tyres.Gravel > 0 || Race.ManagingHeat ||
+            Race.Flag is not (TrackFlag.None or TrackFlag.Green) || Race.Surface == Surface.Pit ||
+            !Race.WithinTrackLimits || Race.ManagingHeat ||
             Math.Abs(step) > Math.Max(5, Race.Speed * dt * 3) || _clock > 120 || step < -.05f)
         {
             Finished = true;
@@ -254,6 +276,8 @@ public sealed partial class HotLap
         TyreTemp = 89;
     }
 
+    internal bool UsesVLine(int knot) => _lines.TryGetValue(knot,out var line) && line==LineChoice.VLine;
+
     /// <summary>Apply a stored corner decision to the attacking line of this car.</summary>
     public bool UseLine(int knot, LineChoice choice)
     {
@@ -296,6 +320,8 @@ public sealed partial class HotLap
             linked = V.Dot(SurfaceMap.Right(road[entry].Tangent), road[exit].Tangent) * inside < 0;
         }
         float limit = Math.Max(0, _halfWidth - .32f);
+        // A hairpin can tolerate a shorter rotation phase than a medium bend.
+        float turnIn = Math.Clamp((_layout.Radii[knot] - 25) / 22, 0, 1);
         for (int i = 0; i < road.Length - 1; ++i)
         {
             float d = road[i].Distance - centre;
@@ -313,6 +339,12 @@ public sealed partial class HotLap
             {
                 LineChoice.LateApex => Late(x),
                 LineChoice.WideEntry => -1.6f * Blend(x + .82f),
+                // Stay wide under braking, concentrate rotation near the
+                // apex, then unwind towards the straight from a later clip.
+                LineChoice.VLine => float.Lerp(
+                    -.75f * Blend((x + .85f) / .8f) - 2f * Blend((x + .17f) / .58f) + 1.6f * Blend((x - .48f) / .72f),
+                    -.65f * Blend((x + .90f) / .88f) - 1.65f * Blend((x + .23f) / .83f) + 1.45f * Blend((x - .48f) / .83f),
+                    turnIn),
                 // Give up the first inside kerb. If the second apex turns
                 // the other way, delay it in order to straighten the exit.
                 LineChoice.Compromise => -2.35f * Blend(x) - (linked ? Late((d - gap) / nextReach) : 0),

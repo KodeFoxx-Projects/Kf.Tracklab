@@ -6,8 +6,8 @@ namespace TrackLab;
 public partial class Studio
 {
     sealed record LineMemory(LineChoice Winner,LineEvidence[] Evidence);
-    static readonly string[] LineNames=["Reference","Late apex","Wide entry","Compromise"];
-    static readonly string[] LineCues=["reference","lateapex","wideentry","compromise"];
+    static readonly string[] LineNames=["Reference","Late apex","Wide entry","Compromise","V-line"];
+    static readonly string[] LineCues=["reference","lateapex","wideentry","compromise","vline"];
     CornerPractice? practice;
     bool wantManual;
     void StartCornerPractice()

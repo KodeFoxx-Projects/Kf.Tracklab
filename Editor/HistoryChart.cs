@@ -210,13 +210,23 @@ internal sealed class HistoryChart
         }
         return result;
     }
-    public float? ReferenceAt(float metres)
+    public TracePoint? ReferencePoint(float metres)
     {
         if(!Reference.Valid || metres<comparison[0].Metres || metres>comparison[^1].Metres) return null;
         int i=Math.Max(1,Search(comparison,metres));
         var a=comparison[i-1]; var b=comparison[i];
-        return float.Lerp(Value(a),Value(b),(metres-a.Metres)/(b.Metres-a.Metres));
+        return Interpolate(a,b,metres);
     }
+    internal static TracePoint Interpolate(in TracePoint a,in TracePoint b,float metres)
+    {
+        float t=(metres-a.Metres)/(b.Metres-a.Metres);
+        return a with { Metres=metres,X=float.Lerp(a.X,b.X,t),Y=float.Lerp(a.Y,b.Y,t),
+            Speed=float.Lerp(a.Speed,b.Speed,t),Gas=float.Lerp(a.Gas,b.Gas,t),
+            Brake=float.Lerp(a.Brake,b.Brake,t),FrontC=float.Lerp(a.FrontC,b.FrontC,t),
+            RearC=float.Lerp(a.RearC,b.RearC,t),LateralG=float.Lerp(a.LateralG,b.LateralG,t),
+            LongitudinalG=float.Lerp(a.LongitudinalG,b.LongitudinalG,t) };
+    }
+    public float? ReferenceAt(float metres)=>ReferencePoint(metres) is {} p?Value(p):null;
 
     internal static void Verify(Action<bool,string> check)
     {

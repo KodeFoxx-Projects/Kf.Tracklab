@@ -82,11 +82,14 @@ public partial class Studio
                 tint=HumanPaint;
                 break;
             case TeachingState.Trying:
-                title="AI TRYING YOUR LINE"; detail="Your gain  "+Number(lesson.Gain,"0.000")+" s"; tint=AiPaint;
+                title="AI TRYING YOUR LINE";
+                detail=lesson.ExitVerified?"Lap gain  "+Number(lesson.VerifiedLapGain,"0.000")+" s":"Your gain  "+Number(lesson.Gain,"0.000")+" s";
+                tint=AiPaint;
                 break;
             default:
-                title=lesson.Simulated?"AI LAP TEST PASSED":"LINE LEARNED";
-                detail=Number(lesson.Gain,"0.000")+" s faster than AI"; tint=GoColor;
+                title=lesson.ExitVerified?"FASTER EXIT":lesson.Simulated?"AI LAP TEST PASSED":"LINE LEARNED";
+                detail=lesson.ExitVerified?"Lap gain  "+Number(lesson.VerifiedLapGain,"0.000")+" s":Number(lesson.Gain,"0.000")+" s faster than AI";
+                tint=GoColor;
                 break;
         }
         Box(new(x+10,y+8,46,h-18),new Color(tint,.16f),4);

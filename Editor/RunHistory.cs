@@ -20,7 +20,9 @@ public partial class Studio
     int runIndex, lapIndex, briefIndex, plotMode;
     Dictionary<int,TracePoint[]> lapTraces=new();
     HistoryChart? historyChart;
-    enum ReviewTab { Graphs, Corners, Lines }
+    enum ReviewTab { Graphs, Corners, Lines, Times }
+    SessionComparison sessionTimes=new(), historyTimes=new();
+    int lastDriver, fastestDriver;
     ReviewTab reviewTab;
     HistoryPass[] humanPasses=[],aiPasses=[];
     int humanPass,aiPass;
@@ -45,6 +47,9 @@ public partial class Studio
     void BeginTelemetry()
     {
         runTick=runLap=owners=0;
+        sessionTimes=new();
+        sessionMap=null;
+        lastDriver=fastestDriver=0;
         learnedLines.Clear();
         traceBatch.Clear();
         lineKey=Path.GetFileNameWithoutExtension(timingFile);
@@ -53,8 +58,11 @@ public partial class Studio
         if(!recordTelemetry || telemetry==null || !telemetry.Available || tvTest || captureLeft>0) return;
         runId=Guid.NewGuid().ToString("N");
         BeginCoaching();
-        telemetry.Start(new(runId,lineKey,track.Name,CarNames[ClassId],practice!=null?$"Corner {practice.Knot+1}":PlanNames[(int)program]+" · "+TyreSetupLabel,
-            DateTimeOffset.UtcNow.ToString("O"),BuildInfo.Id){Turns=Gates(layout)});
+        var metadata=new RunInfo(runId,lineKey,track.Name,CarNames[ClassId],practice!=null?$"Corner {practice.Knot+1}":PlanNames[(int)program]+" · "+TyreSetupLabel,
+            DateTimeOffset.UtcNow.ToString("O"),BuildInfo.Id){Turns=Gates(layout),Length=layout.Length,
+                Sectors=guide?.Sectors.ToArray(),Centreline=CoursePoints(layout)};
+        sessionMap=new(metadata);
+        telemetry.Start(metadata);
         playtest?.Write("telemetry","Recording at 10 Hz · "+carClass);
     }
     void FlushTelemetry()
@@ -79,6 +87,7 @@ public partial class Studio
 
     void ResetTelemetryLap()
     {
+        sessionTimes.ResetLap();
         coach?.Break();
         coach?.FinishLap(false);
         taughtThisLap=0;
@@ -98,7 +107,7 @@ public partial class Studio
                 try
                 {
                     var pack=JsonSerializer.Deserialize<LineMemory>(pair.Value);
-                    if(pack?.Evidence==null || pack.Evidence.Length>4 || pack.Evidence.Any(x=>x.Knot!=pair.Key)) continue;
+                    if(pack?.Evidence==null || pack.Evidence.Length>LineNames.Length || pack.Evidence.Any(x=>x.Knot!=pair.Key)) continue;
                     if(practice!=null)
                     {
                         if(practice.Knot==pair.Key) practice.LoadEvidence(pack.Evidence);
@@ -116,6 +125,10 @@ public partial class Studio
         TickLineLearning();
         runTick++;
         owners|=race.AutoDrive?1:2;
+        if(practice==null)
+            sessionTimes.Step(race.AutoDrive,!race.PitRequested && !race.NeedsRecovery && !race.StagingCrash &&
+                race.SectorStatus!=SplitStatus.Empty && race.Flag is (TrackFlag.None or TrackFlag.Green) &&
+                race.WithinTrackLimits && race.Surface!=Surface.Pit && race.Damage==0 && race.Gear>=0);
         if(runTick%12!=0) return;
         if(practice==null) SampleCoaching();
         if(runId.Length==0) return;
@@ -126,8 +139,9 @@ public partial class Studio
             PadBrake=race.GamepadDriving && !race.AutoDrive?race.AppliedBrake:null,
             PadGas=race.GamepadDriving && !race.AutoDrive?race.AppliedThrottle:null,
             PadStick=race.GamepadDriving && !race.AutoDrive?race.PadStick:null,
-            Surface=race.Surface.ToString()
+            Surface=race.Surface.ToString(),WithinTrackLimits=race.WithinTrackLimits
         });
+        if(practice==null) sessionTimes.Sample(traceBatch[^1]);
         if(traceBatch.Count==50) FlushTelemetry();
     }
 
@@ -135,12 +149,18 @@ public partial class Studio
     void FinishTraceLap()
     {
         bool valid=race.LastCrossingTimed;
+        if(valid)
+        {
+            lastDriver=owners;
+            if(race.LastLap==race.BestLap) fastestDriver=owners;
+        }
         if(runId.Length!=0)
         {
             FlushTelemetry();
             telemetry?.Lap(runId,new(runLap,Ownership,valid?race.LastLap:0,valid,
-                race.LatestSectors[0],race.LatestSectors[1],race.LatestSectors[2]));
+                race.LatestSectors[0],race.LatestSectors[1],race.LatestSectors[2]) { Timing=sessionTimes.Timing });
         }
+        sessionTimes.Finish(owners,runLap,valid,race.LastCrossingFlying,race.LastLap);
         float aiBest=times.ByOwner?[1][0]??0;
         bool beatAI=valid && owners==2 && aiBest>0 && race.LastLap<aiBest;
         coach?.FinishLap(beatAI);
@@ -198,14 +218,17 @@ public partial class Studio
         var prepared=await Task.Run(()=>
         {
             var groups=HistoryChart.Group(loaded.Samples);
+            var course=ReviewCourse(loaded.Info,currentTrack);
             return (groups,chart:new HistoryChart(loaded,groups,first,mode),lines:HistoryPass.Read(loaded),
-                turns:ReviewGates(loaded.Info,currentTrack));
+                map:new TraceMap(course,loaded.Samples),times:SessionComparison.FromHistory(loaded));
         });
         if(token!=historyToken || !IsInsideTree()) return;
         detail=loaded;
+        historyTimes=prepared.times;
         lapTraces=prepared.groups;
         historyChart=prepared.chart;
-        reviewTurns=prepared.turns;
+        historyMap=prepared.map;
+        reviewTurns=historyMap.Turns;
         humanSource=aiSource=runIndex;
         briefIndex=Math.Max(0,loaded.Briefings.Length-1);
         SelectPasses(prepared.lines.human,prepared.lines.ai);
@@ -231,18 +254,19 @@ public partial class Studio
             return;
         }
         var info=detail.Info;
-        Choice(new(x+171,y+14,406,40),["Graphs","Corners","Compare lines"],(int)reviewTab,i=>SetReview((ReviewTab)i));
+        Choice(new(x+156,y+14,440,40),["Graphs","Corners","Compare lines","You vs AI"],(int)reviewTab,i=>SetReview((ReviewTab)i));
         Label(usingPad?"LB / RB   Switch view":"Tab   Switch view",x+374,y+66,12,Dim,medium,.5f);
         string stamp=DateTimeOffset.TryParse(info.Started,out var when)?when.ToLocalTime().ToString("dd MMM  HH:mm"):"";
         Button(new(x,y+88,98,36),"Newer",runIndex==0?null:()=>SelectRun(runIndex-1));
         Button(new(r-98,y+88,98,36),"Older",runIndex+1==runHistory.Length?null:()=>SelectRun(runIndex+1));
         Label($"{runIndex+1}/{runHistory.Length}   ·   {stamp}   /   {info.Track}   /   {info.Car}   /   {info.Plan}",x+416,y+106,16,Text,bold,.5f,612);
-        if(reviewTab==ReviewTab.Graphs) DrawHistoryGraphs(x,y,r,detail);
+        if(reviewTab==ReviewTab.Times) DrawComparisonTimes(historyTimes,x,y+135,r,true);
+        else if(reviewTab==ReviewTab.Graphs) DrawHistoryGraphs(x,y,r,detail);
         else DrawHistoryLines(x,y,r);
         Line(x,y+444,r,y+444,Divider);
         int count=detail.Briefings.Length;
         Label($"RUN {runIndex+1}   /   ENGINEER NOTES"+(count>0?$"     {briefIndex+1} / {count}":""),x,y+463,12,High,bold);
-        if(reviewTab!=ReviewTab.Graphs && (humanSource!=runIndex || aiSource!=runIndex))
+        if(reviewTab is ReviewTab.Corners or ReviewTab.Lines && (humanSource!=runIndex || aiSource!=runIndex))
             Label($"You   {runHistory[humanSource].Plan}     /     AI   {runHistory[aiSource].Plan}",r,y+463,12,Dim,medium,1,535);
         string note=count>0?detail.Briefings[briefIndex]:"No notes for this run";
         int cut=note.Length;
@@ -302,6 +326,9 @@ public partial class Studio
         DrawSetTransform(Vector2.Zero);
         TracePoint? sample=map.HasPoint(pointer)?chart.AtMap(pointer-map.GetCenter()):
             graph.HasPoint(pointer)?chart.AtGraph(pointer.X-origin.X):null;
+        var active=sample is {} here?historyMap?.TurnAt(here.Metres):null;
+        if(chart.ByDistance && historyMap!=null)
+            TurnTicks(historyMap,origin.X,graph.Position.Y+1,HistoryChart.Columns,136,chart.Span,active?.Number??0);
         string info=lap.Valid?$"S1  {TimeLabel(lap.S1)}     S2  {TimeLabel(lap.S2)}     S3  {TimeLabel(lap.S3)}":
             "Partial or untimed lap   ·   No reference";
         string hint=graph.HasPoint(pointer)?"Gap in recorded samples":"Hover over the graph or map to inspect a point";
@@ -310,16 +337,19 @@ public partial class Studio
             float mx=origin.X+chart.X(p);
             Line(mx,origin.Y-HistoryChart.Height,mx,origin.Y,axis);
             var spot=map.GetCenter()+chart.Project(p);
-            Dot(spot,7,bg); Dot(spot,5,main);
+            Dot(spot,8,bg); Dot(spot,6,main);
             void Mark(float value,Color color)
             {
                 var at=new Vector2(mx,origin.Y+chart.Y(value));
                 Dot(at,5,bg); Dot(at,3.5f,color);
             }
-            info=$"{(p.AI?"AI":"Manual")}   ·   {p.Metres:F0} m   ·   {(p.Tick-chart.Samples[0].Tick)/120f:F1} s from first sample";
+            info=(active is {} turn?$"T{turn.Number}   ·   ":"")+$"{(p.AI?"AI":"Manual")}   ·   {p.Metres:F0} m   ·   {(p.Tick-chart.Samples[0].Tick)/120f:F1} s from first sample";
             hint=$"{p.Speed*3.6f:F0} km/h   ·   Grip {p.Grip:P0}   ·   Wear {p.Wear:P0}";
-            if(chart.ReferenceAt(p.Metres) is {} other)
+            if(chart.ReferencePoint(p.Metres) is {} otherPoint)
             {
+                var match=map.GetCenter()+chart.Project(otherPoint);
+                Dot(match,4,bg); Dot(match,3,grey);
+                float other=chart.Value(otherPoint);
                 Mark(other,grey);
                 float difference=chart.Value(p)-other;
                 string unit=plotMode==1?"percentage points":chart.Unit;

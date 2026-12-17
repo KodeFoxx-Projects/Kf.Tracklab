@@ -16,10 +16,6 @@ public partial class Studio
         }
     }
     float[] OwnerBest=>times.ByOwner?[RecordOwner]??times.Best;
-    string RecordLabel=>RecordOwner switch
-    {
-        1=>"AI best", 2=>"Manual best", 3=>"Assisted best", _=>"Unclassified"
-    };
 
     void RecordOwnership()
     {

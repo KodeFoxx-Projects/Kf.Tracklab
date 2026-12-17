@@ -296,7 +296,7 @@ public partial class CircuitWorld : Node3D
                 bool merge = nearPit && (along < mergeAt || along > returnAt);
                 bool kerb = side == -1 ? a.LeftKerb : a.RightKerb;
                 if (!merge || (i % 3 == 0))
-                    Ribbon(a,b,side*(half-.71f),side*(half-.05f),.045f,Edge);
+                    Ribbon(a,b,side*(half-SurfaceMap.WhiteLineInner),side*(half-SurfaceMap.WhiteLineOuter),.045f,Edge);
                 if (merge) continue;
                 Ribbon(a,b,side*half,side*(half+1.5f),-.04f,0x93988a,1);
                 if (kerb)

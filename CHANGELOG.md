@@ -2,6 +2,10 @@
 
 ## TrackLab 0.3 · In development
 
+- The timing tower shows solo records for both drivers and identifies assisted laps. Pause and Run history add **You vs AI** timing, sector gaps and distance-aligned telemetry. Scrub the graph or mini-map to follow both drivers through numbered corners.
+- Track limits use tyre contact with the white line across all circuits. Independent clean sectors and corner demonstrations survive a mistake elsewhere on the lap.
+- Practice and AI planning include V-lines. The AI can test a slower apex through the following straight. All four radio voices include turn-specific advice from the human and AI records.
+
 - Formula and GT get stronger speed-dependent grip and shorter braking distances. Truck steering stays heavy with less scrub at speed. Gamepad traction control feeds torque back in gradually.
 - A brief brush with pit entry no longer forces an unrequested stop. The current lap can still be invalidated.
 - Saved corners awaiting a reference can now be checked against a private AI run during a later Push or Qualifying session. The HUD shows pending comparisons and identifies simulated results.

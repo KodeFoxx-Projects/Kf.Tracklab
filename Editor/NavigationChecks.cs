@@ -78,12 +78,12 @@ public partial class Studio
             if(angle==Chase.Chase) await capture("Nav-Confirm");
             await ClickAt(cx+115,cy+81);
             Check(!confirmCrash && racePaused,"cancel stunt "+angle);
-            await TestExit(w-67,61);
+            await TestExit(PauseLeft+132,PauseTop+421);
             Esc();
             Check(!racePaused && !race.StagingCrash,"no accidental stunt");
             await ClickAt(cx-130,82);
             Check(racePaused,"visible pause "+angle);
-            await ClickAt(cx+110,cy+33);
+            await ClickAt(PauseLeft+132,PauseTop+250);
             Check(confirmCrash && racePaused && !race.StagingCrash,"pause menu opens confirmation "+angle);
             Esc();
             Check(!confirmCrash && racePaused && !race.StagingCrash,"Esc cancels without resuming "+angle);
@@ -92,7 +92,7 @@ public partial class Studio
                 await capture("Nav-Paused");
                 Check(Hit(pointer)?.Hint.Length>0,"pause menu crash confirmation hint");
             }
-            await ClickAt(w-71,27);
+            await ClickAt(PauseLeft+132,PauseTop+374);
             Check(returnToStart && confirmExit,"session confirmation");
             Esc();
             Check(view==View.Race && racePaused && !confirmExit,"return cancelled");

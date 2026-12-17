@@ -16,6 +16,8 @@ Offline single-player · Eight editable circuits · Nine vehicles · Apple Silic
 
 The download buttons above point to 0.2. The following features are in the development build on `release/0.3`.
 
+**Pause** for a side-by-side comparison of your lap, sectors and telemetry with the AI. Open **Run history → You vs AI** to review a saved session. A † marks a clean standalone sector and an asterisk marks an unofficial time. [How to teach an unconventional exit, try a V-line and read the engineer's feedback](docs/Corner-learning.md).
+
 1. Pick **Circuit Zolder → Formula → Push**. Leave **Run history → Recording** on. Let the AI finish a timed lap for an immediate comparison, or take over early to save a corner for later.
 2. Take over **before braking** with **View** or **Tab**. Use the left stick, **RT** for throttle and **LT** for brake. The engineer can still coach you. Driver replies stop as soon as you take control.
 3. Watch the ring on the map and fill the **Show your line** bar through the exit. **Line learned** shows how much you gained. Hand back with **View** or **Tab** and look for **AI trying your line** on its next attack. A track-limits mistake breaks the current sample. Earlier lessons survive and you can demonstrate another clean corner once the caution clears. Handing back inside the corner cancels that sample. A mixed lap is marked **Assisted**.

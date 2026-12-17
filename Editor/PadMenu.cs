@@ -108,10 +108,17 @@ public partial class Studio
             else return false;
             return true;
         }
+        if(!confirmExit && !confirmCrash && !pitPanel && !pauseHelp && practice==null &&
+            dialog==Dialog.None && view==View.Race && racePaused && sessionMap!=null &&
+            button is JoyButton.LeftShoulder or JoyButton.RightShoulder)
+        {
+            sessionMap.Step(button==JoyButton.LeftShoulder?-1:1);
+            return true;
+        }
         if(!confirmExit && dialog==Dialog.Telemetry && !loadingHistory && detail!=null &&
             button is JoyButton.LeftShoulder or JoyButton.RightShoulder)
         {
-            SetReview((ReviewTab)(((int)reviewTab+(button==JoyButton.LeftShoulder?2:1))%3));
+            SetReview((ReviewTab)(((int)reviewTab+(button==JoyButton.LeftShoulder?3:1))%4));
             return true;
         }
         if (!confirmExit && dialog==Dialog.Setup && !mixing)

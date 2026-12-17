@@ -113,6 +113,9 @@ public partial class Studio
         recordedGates=race.SplitCount;
         int i=(race.Sector+1)%3;
         int lap=i==2?race.Lap-1:race.Lap;
+        if(practice==null)
+            sessionTimes.Split(i,race.LatestSectors[i],race.LatestStatus[i] is not (SplitStatus.Partial or SplitStatus.Empty),
+                i==2 ? race.LastCrossingFlying : race.FlyingLap);
         ReportTime(i);
         if(i==2) playtest?.Write("preparation",Invariant($"line lap={lap} tyreC={race.TyreTemp:F1} weaveS={race.WeaveSeconds:F2} peakM={race.PeakWeaveMetres:F2} status={race.TyreReadiness}"));
         playtest?.Write("sector", $"Lap {lap} · S{i+1} · {TimeLabel(race.LatestSectors[i])} · {race.LatestStatus[i]} · driver={(race.AutoDrive?"AI":"manual")}");

@@ -50,11 +50,13 @@ public partial class Studio
         StopLessonTrials();
         race.ClearDemonstrations();
         latestLearned=-1;
+        techniqueNote="";
+        discussed.Clear();
         lessonCompound=race.Compound;
         // The layout key already includes car class and water level. Keep the
         // 0.2 preset evidence separate from sampled offsets and tyre compounds.
         lessonKey=lineKey+"-trace1-"+lessonCompound;
-        coach=new(layout,track.Width,practice?.Knot??-1);
+        coach=new(layout,track.Width,practice?.Knot??-1,car:carClass);
         coach.Changed+=SaveLesson;
         pendingLessons=telemetry!.Lines(lessonKey);
     }
@@ -72,19 +74,30 @@ public partial class Studio
     {
         if(lessonTrials is {IsCompleted:true} done)
         {
+            // A live trial can finish mid-corner. Swap trajectories only
+            // during preparation or at a lap boundary.
+            if(done.IsCompletedSuccessfully && race.FlyingLap && race.LapTime>StepTime) return;
+            bool queued=checkSavedLines;
             StopLessonTrials();
+            checkSavedLines=queued;
             if(done.IsFaulted) playtest?.Write("warning","Corner verification failed · "+done.Exception?.GetBaseException().Message);
-            else if(done.IsCompletedSuccessfully && !race.FlyingLap)
+            else if(done.IsCompletedSuccessfully)
             {
-                foreach(var result in done.Result) current.ApplyTrial(result);
-                if(done.Result.Count>0) Brief($"Simulated AI · checked {done.Result.Count} saved corners on {lessonCompound}");
+                // Later trials depend on earlier accepted lines.
+                if(done.Result.Exists(r=>!ReferenceEquals(current.Lesson(r.Knot),r.Original))) checkSavedLines=true;
+                else
+                {
+                    foreach(var result in done.Result) current.ApplyTrial(result);
+                    if(done.Result.Count>0) Brief($"Simulated AI · checked {done.Result.Count} saved corners on {lessonCompound}");
+                }
             }
         }
-        if(!checkSavedLines || pendingLines!=null || trials!=null) return;
+        if(lessonTrials!=null || !checkSavedLines || pendingLines!=null || trials!=null) return;
         checkSavedLines=false;
-        if(race.FlyingLap || current.PendingCount==0 || practice!=null || program==RunPlan.LongRun ||
+        if(current.PendingCount==0 || practice!=null || program==RunPlan.LongRun ||
            tvTest || recordRace || runId.Length==0 || !recordTelemetry) return;
-        var saved=current.Pending();
+        var saved=current.Pending(exitsOnly:race.FlyingLap);
+        if(saved.Count==0) return;
         var setup=race.SnapshotForTrials();
         var circuit=track.Copy();
         var course=layout;
@@ -98,7 +111,13 @@ public partial class Studio
     {
         if (runId.Length==0 || !recordTelemetry) return;
         telemetry!.SaveLine(lessonKey,knot,JsonSerializer.Serialize(lesson));
+        if(lesson.CheckExit) checkSavedLines=true;
         if (reason.Length==0) return;
+        if(lessonTrials!=null && (lesson.Active || lesson.Regressions==2))
+        {
+            StopLessonTrials();
+            checkSavedLines=true;
+        }
         race.UseDemonstration(knot,lesson);
         if (lesson.Active)
         {

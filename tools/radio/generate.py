@@ -205,10 +205,50 @@ FLAGS = {
     "double3": ["Double yellows in sector three. Be ready to stop.", "Sector three, double yellow. Slow down now.", "Slow right down. Double yellow in the final sector.", "Double yellow, sector three. Prepare to stop."],
     "clearagain": ["Green flag, green flag. All clear.", "Track clear. Green, green.", "Green flag. Back to racing speed.", "Green, green. The track is clear.", "All clear now. Green flag."],
 }
+TECHNIQUE = {
+    "turnname": ["Turn", "For turn", "Coming up, turn"],
+    "vline": ["Try a V. Brake straight, rotate late, then drive.",
+              "Try a V line. Turn late and straighten the exit.",
+              "Square it off. Brake straight, then turn and drive."],
+    "vproved": ["The V line tested quicker. Rotate late.",
+                "The V worked here. Turn late and unwind.",
+                "We gained with a V. Focus on exit speed."],
+    "flowline": ["Keep it flowing. Use one smooth arc.",
+                 "Try a rounder line. Carry speed through.",
+                 "Let it flow. Try a wider arc."],
+    "pastdrive": ["Your saved line was faster. Try it again.",
+                  "You gained here before. Follow your saved line.",
+                  "Try your quicker line. Watch the split."],
+    "pastexit": ["You found speed on exit. Unwind earlier.",
+                 "Your saved exit was quicker. Open the wheel.",
+                 "You carried more speed out. Try that exit again."],
+    "pastslow": ["You gained with a slower entry. Try it again.",
+                 "Your quicker run started slower. Ease in.",
+                 "You went in slower and gained time. Repeat that."],
+    "sendline": ["I've sent the driver's faster line. Try it.",
+                 "Use the driver's saved line. Check the split.",
+                 "Try the driver's quicker run. Let's compare."],
+    "sendexit": ["The driver got a faster exit. Try that line.",
+                 "Try the driver's line. It gained speed on exit.",
+                 "The driver found exit speed here. Try it."],
+    "aiexit": ["The AI exited faster. Try unwinding earlier.",
+               "The AI carried more speed out. Open the wheel.",
+               "Try the AI exit. Straighten the car sooner."],
+    "aibrake": ["The AI went in slower and gained. Ease in.",
+                "Try the slower AI entry. It saved time.",
+                "The AI gained with less entry speed. Try it."],
+    "aiflow": ["The AI carried more mid-corner speed. Try a wider arc.",
+               "Try the AI line. Keep your speed through the middle.",
+               "The AI was faster at the apex. Try a smoother arc."],
+    "airef": ["Try the recorded AI line. Watch your exit speed.",
+              "Use the AI run as a guide. Compare the exit.",
+              "Match the AI line and check your split."],
+}
 DIALOGUE.update(FLAGS)
 DIALOGUE.update(IMPACT)
 DIALOGUE.update(EXCHANGES)
 DIALOGUE.update(COACHING)
+DIALOGUE.update(TECHNIQUE)
 for key, takes in DIALOGUE.items():
     if len(set(takes)) < 3:
         raise ValueError(f"{key} needs at least three distinct takes")
@@ -285,7 +325,7 @@ def generate(bank, download):
     voice = load_voice(bank, download)
     clips = {}
     for key, text in LINES.items():
-        if any(key.split("_")[0] in group for group in (EXCHANGES, COACHING, IMPACT, FLAGS)):
+        if any(key.split("_")[0] in group for group in (EXCHANGES, COACHING, IMPACT, FLAGS, TECHNIQUE)):
             continue
         if bank == "EngineerF":
             # The isolated digits need a longer vowel in this voice.
@@ -330,6 +370,7 @@ def write_bank(bank, clips):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--technique-only", action="store_true")
     parser.add_argument("--coaching-only", action="store_true")
     parser.add_argument("--impact-only", action="store_true")
     parser.add_argument("--flags-only", action="store_true")
@@ -338,6 +379,12 @@ if __name__ == "__main__":
     parser.add_argument("--download", action="store_true", help="Download missing voice models")
     args = parser.parse_args()
     for name in args.voice or MODELS:
+        if args.technique_only or not (args.flags_only or args.impact_only or args.coaching_only or args.exchanges_only):
+            voice = load_voice(name, args.download)
+            write_bank(name + "Technique", {key: render(voice, key, text) for key, text in LINES.items()
+                                           if key.split("_")[0] in TECHNIQUE})
+        if args.technique_only:
+            continue
         if args.flags_only or not (args.impact_only or args.coaching_only or args.exchanges_only):
             voice = load_voice(name, args.download)
             write_bank(name + "Flags", {key: render(voice, key, text) for key, text in LINES.items()

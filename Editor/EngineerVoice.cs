@@ -121,7 +121,7 @@ public partial class TrackAudio
         PrepareRadio();
         string name=RadioBanks[speaker];
         var clips=new Dictionary<string,ReadOnlyMemory<byte>>();
-        foreach(string part in new[]{name,name+"Extra",name+"Pit",name+"Coach",name+"Impact",name+"Flags"})
+        foreach(string part in new[]{name,name+"Extra",name+"Pit",name+"Coach",name+"Impact",name+"Flags",name+"Technique"})
         {
             string path=RadioFolder+part;
             using var stream=GD.Load<AudioStreamWav>(path+".wav");
