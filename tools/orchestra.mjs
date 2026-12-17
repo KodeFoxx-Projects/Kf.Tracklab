@@ -8,6 +8,11 @@ import { promisify } from 'node:util';
 const revision = '440300901dfe9275fd84e0b7763af1f8443ae62e';
 const cache = new URL('../.tools/orchestra/', import.meta.url);
 const samples = {
+    solo64: ['Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_E4_p.wav', '99279ebc21258ab48aae6eb63d1eb7538f28d306'],
+    solo69: ['Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_A4_p.wav', 'e8667671328e1cfcd769a7624c26fac133ad7b0f'],
+    solo72: ['Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_C5_p.wav', '71f0671d77cf8b79ce1a18ba20d9661e24f086fc'],
+    solo76: ['Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_E5_p.wav', '670865e19772aceab538850ea7a0d1a86024d955'],
+    solo81: ['Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_A5_p.wav', '5eb8185d8ca9b3f34110654c2779e587de513921'],
     violin62: ['Strings/Violin Section/susVib/VlnEns_susVib_D3_v2.wav', '31143ae1a31ddd57baa38b3e79a4415b108a0007'],
     violin66: ['Strings/Violin Section/susVib/VlnEns_susVib_F#3_v2.wav', '33a19df9d89a5dbb174b9f72e6ae79a07327b2b6'],
     violin69: ['Strings/Violin Section/susVib/VlnEns_susVib_A3_v2.wav', '401653718e521b65712da594a53d22184f4a207a'],
@@ -192,6 +197,7 @@ export function orchestra(seconds) {
     function string(part, midi, start, end, gain, pan, swell=0) {
         const short = part.endsWith('Shot');
         const roots = {
+            solo:[64,69,72,76,81],
             violin:[62,66,69,72,76,79,83,86], viola:[55,59,62,65,69],
             cello:[36,40,43,47,50,53,57], bass:[30,34,38,40], tremolo:[69,76,83],
             vcShot:[40,47,50,53,57], vlnShot:[62,69,72,76],
@@ -202,7 +208,12 @@ export function orchestra(seconds) {
         alternation.set(key,alternate);
         const delay = random()*.012;
         const speed = midi-root+(random()-.5)*.068;
-        if (short) {
+        if (part==='solo') {
+            // Overlap the soft arco strokes to smooth the bow changes.
+            const join = min(.19,(end-start)*.46);
+            play(key,start-join*.62+delay,end-start+join+.12,speed,gain,pan,
+                .46+random()*1.5,join,.21,swell);
+        } else if (short) {
             const lead = (part==='vlnShot' ? .089 : .058)*2**(-speed/12);
             play(key+'_'+alternate,start-lead+delay,end-start+lead+.105,speed,gain,pan,0,.006,.11);
         } else {
@@ -237,18 +248,24 @@ export function orchestra(seconds) {
             start=end;
         }
     }
-    line('violin',-.43,.81,0,[
-        [.88,69,.65],[1.32,73,.78],[1.98,76,.84],[2.2,78,.75],
-        [3.1,81],[3.55,78,.93],[4,73,.91],[4.45,76,.88],
+    // Let the first desk join on the E chord after the soloist.
+    line('solo',-.20,.63,.08,[
+        [.96,69,.66],[1.52,73,.78],[2.24,76,.93],
+        [3.33,78,1.08],[3.72,76,.86],[4.45,73,.9]],.39);
+    line('violin',-.43,.81,4.45,[
         [5.12,80,.97],[5.35,78,.83],[5.8,76,.91],[6.15,71,.84],[6.5,73,.96],
         [7.28,78],[7.67,77],[8.03,80],[8.38,85],
-        [9.18,81,1.15],[9.6,76],[10.39,78],[11.195,81],[11.6,76],[12,78],
+        [9.18,81,1.12],[9.6,76],[10.39,78],[11.42,73,.76],[12,76,.81],
         [12.78,81,1.17],[13.16,85,1.06],[13.54,83],[14.22,78],[14.55,81],
     ]);
+    // The second phrase answers from below instead of repeating the high A.
+    line('solo',-.15,.72,9.98,[
+        [10.64,64,.77],[11.2,69],[11.61,71,.87],[12.06,73],[12.78,78,1.1],
+        [13.18,81,.94],[13.74,78,.67]],.23);
     line('violin',.18,.53,0,[
-        [.44,62],[1.32,66],[2.2,69],[3.55,73],[4.45,69],[5.8,68],[6.5,71],
+        [1.32,66,.39],[2.2,69,.47],[3.55,71,.71],[4.45,69,.84],[5.8,68],[6.5,71],
         [7.27,73],[7.67,71],[8.36,68],[9.61,73],[10.39,69],
-        [11.195,73],[12,69],[12.78,66],[13.54,69],[14.22,71],
+        [11.195,68],[12,69],[12.78,66],[13.54,69],[14.22,71],
     ]);
     line('viola',.37,.46,0,[
         [1.32,57],[2.2,61],[3.1,62],[4.45,66],[5.8,64],[6.5,61],
@@ -259,8 +276,8 @@ export function orchestra(seconds) {
     // Let the keys play the editor's fifth beat alone.
     const cues = [
         // start, cut, end, bass, cello, fifth, ostinato, energy
-        [0,1.32,2.2,38,50,45,[62,66,69,73],.42],
-        [2.2,3.55,4.45,35,47,54,[62,66,71,73],.73],
+        [0,1.32,2.2,38,50,45,[62,66,69,73],.30],
+        [2.2,3.55,4.45,35,47,54,[62,66,71,73],.56],
         [4.45,5.8,6.5,40,52,47,[64,68,71,76],.89],
         [6.5,7.67,8.39,37,49,44,[61,65,68,71],.98],
         [8.39,9.195,10,30,42,49,[61,66,69,73],1.09],
@@ -276,6 +293,7 @@ export function orchestra(seconds) {
         string('cello',fifth,cut,end-.05,gain*.58,.29);
         for (const [j,v] of [1,.38,.56,.82,.34,.58,1,.43,.73,.45].entries()) {
             if (j>=beats*2) break;
+            if (start===0 || start===2.2 && j%2) continue;
             const t=at(j/2), dur=at(j/2+.5)-t;
             const accent = j===2*pivot;
             string('vcShot',[cello,fifth,cello,cello+12,fifth,cello][j%6],t,t+dur*.91,
@@ -287,7 +305,7 @@ export function orchestra(seconds) {
                 string('vlnShot',steps[1+j%3],t+dur/2,t+dur,gain*.24,-.56);
         }
         if (start===0) return; // leave the opening phrase to the strings
-        if (start===4.45 || start===8.39 || start===10.39) impact(start,gain*.83,cello);
+        if (start===4.45 || start===8.39) impact(start,gain*.83,cello);
         else drum('boom2',start,.78*gain,-1);
         drum('low',cut,.82*gain,cello-46.9,.26,.81);
         drum('high',at(1.5),.54*gain,fifth-52.4,.15,.54);
@@ -305,7 +323,7 @@ export function orchestra(seconds) {
     for (const [a,b,n,v] of [[1.14,2.2,69,.37],[3.31,4.45,73,.31],[6.5,8.36,80,.42],
         [12,13.53,78,.41],[13.54,14.72,83,.4],[15.92,17.12,80,.34]])
         string('tremolo',n,a,b,v,-.13,.77);
-    for (const t of [4.45,8.39,10.39,19.99,22.1]) drum('swell',t-1.44,.34,0,.29,2.24);
+    for (const t of [4.45,8.39,12,19.99,22.1]) drum('swell',t-1.44,.34,0,.29,2.24);
     string('cello',40,4.45,5.75,.47,.03);
     string('cello',37,6.5,7.63,.54,.04);
     string('cello',57,8.39,9.19,.42,-.22);
@@ -316,7 +334,10 @@ export function orchestra(seconds) {
         [17.88,80],[18.26,83],[18.64,80],[18.97,77]]);
     line('violin',.18,.53,14.22,[[14.72,74],[15.92,69],[17.12,71],[18.26,68],[18.97,71]]);
     line('viola',.37,.46,13.54,[[14.72,59],[15.92,62],[17.12,64],[18.26,59],[18.97,56]]);
-    rhythm([10.39,11.195,12,30,42,49,[61,66,69,73],1.09]);
+    string('bass',30,10.36,11.99,.70,.09,.38);
+    line('cello',.27,.64,10.39,[[11.19,42],[11.66,49],[12,52]]);
+    drum('low',10.39,.54,-4.9,.18,.88);
+    roll(11.57,11.99,5,.31);
     rhythm([14.72,15.52,15.92,38,50,45,[62,66,69,73],.92]);
     rhythm([15.92,16.72,17.12,40,52,47,[64,68,71,76],1.04]);
     string('tremolo',83,17.12,18.26,.35,-.13,.77);
