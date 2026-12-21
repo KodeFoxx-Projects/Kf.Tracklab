@@ -40,6 +40,7 @@ public partial class CircuitWorld
             _antwerpHands=new MultiMeshInstance3D { Name="BelfryHands", Multimesh=hands,
                 CastShadow=GeometryInstance3D.ShadowCastingSetting.Off };
             AddChild(_antwerpHands);
+            MaterialWarmup.Submit(this,hands);
             _antwerpTick=new Timer { WaitTime=1, Name="BelfryTick" };
             _antwerpTick.Timeout+=UpdateAntwerpClock;
             AddChild(_antwerpTick);

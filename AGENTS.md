@@ -17,10 +17,10 @@ Keep Blender, MCP, Python authoring sources and .blend files outside the game. C
 
 When Yves asks to swarm, split the release into independent areas, name the owners, agree shared interfaces and review their changes together. Assign available agents to remaining tasks or independent verification while useful work remains. The lead integrates, tests and publishes to the requested branch.
 
-During active work give short **bullet-point updates** roughly every minute and at milestones.
+During active work give short **bullet-point updates** roughly every minute and at milestones. This applies to every release and every development machine, even when work moves between Windows and Mac.
 
 - Show the release number and percentage with its denominator, such as closed issues out of total scoped issues. Explain changes to scope.
-- Give each active agent a bullet with its task, progress against concrete checks, findings and next action. Identify completed work and how the lead integrated it.
+- Give each agent or team its own bullet with its name, task, percentage or verified check count, findings and next action. Label estimates as estimates. Identify completed work and how the lead integrated it.
 - Include the lead’s work, tests run, branch pushes and remaining blockers. Distinguish automated results from Windows hands-on checks. Put the latter in the release testing issue, currently #170.
 
 ## GitHub progress
@@ -28,3 +28,13 @@ During active work give short **bullet-point updates** roughly every minute and 
 Before closing an issue, read its live description and update its original task list. Check each verified item in the body, preserving the author's wording and unrelated edits. Leave partial or untested work unchecked. For a hardware check, link the outstanding item to the release testing issue and specify the device, setup and expected result.
 
 Post a short comment naming what shipped, including the individual layouts or settings, the commit, the checks run and any outstanding work. Reopen or keep the issue open when implementation is missing. Read the issue back to verify its state and checklist. Apply this on every development machine.
+
+## Desktop menus in every release
+
+TrackLab is a desktop game. Windows is the primary target and macOS is supported. Do not plan mobile versions. Carry this through 0.4, 0.5, 0.6 and every later release.
+
+- Treat usability as part of feature development. Preserve access to existing settings, explanations, saved data and simulation systems. If a page becomes crowded, group related actions and disclose detail on request.
+- Make menus, dropdowns, tabs, colour controls and long lists operable with a keyboard alone, gamepad, mouse and trackpad. Keep focus visible, restore it on Back, and avoid requiring hover, drag or a scroll wheel as the only way to choose a value.
+- Test the changed flows, cancellation, input switching and adjacent screens at 960 × 600, fullscreen and high display scaling. Follow [the desktop interaction checklist](docs/Desktop-UX.md). Add repeatable checks where practical and record the actual hardware evidence separately.
+
+Use [the rendering review](docs/Rendering-review.md) and [Prompting Atlas graphics terminology](https://promptingatlas.com/fields/graphics) when planning future visual features. Check actual renderer support and compare matched scene timings before recommending settings. Keep the in-game benchmark within one minute.

@@ -47,6 +47,8 @@ public partial class Studio
         if (!confirmExit && MixInput(e)) return;
         if (!confirmExit && deskOpen && DeskInput(e)) return;
         if(controllerOpen && TuneDrag(e)) return;
+        if(WorkshopPointer(e)) { AcceptEvent(); return; }
+        if(PanMenu(e)) { AcceptEvent(); return; }
         if (e is InputEventMouseMotion m)
         {
             if(lapScreen) LapMap.FollowMouse();

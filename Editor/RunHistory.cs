@@ -380,8 +380,9 @@ public partial class Studio
         var info=detail.Info;
         Label(usingPad?"LB / RB   Switch view":"Tab   Switch view     ↑ ↓   Controls",x+374,y+66,12,Dim,medium,.5f);
         string stamp=DateTimeOffset.TryParse(info.Started,out var when)?when.ToLocalTime().ToString("dd MMM  HH:mm"):"";
-        Button(new(x,y+88,98,36),"Newer",runIndex==0?null:()=>SelectRun(runIndex-1));
-        Button(new(r-98,y+88,98,36),"Older",runIndex+1==runHistory.Length?null:()=>SelectRun(runIndex+1));
+        menuList=new(x,y+88,r-x,36);
+        Button(new(x,y+88,98,36),"Newer",runIndex==0?null:()=>SelectRun(runIndex-1),hint:"Newer run  ·  PgUp");
+        Button(new(r-98,y+88,98,36),"Older",runIndex+1==runHistory.Length?null:()=>SelectRun(runIndex+1),hint:"Older run  ·  PgDn");
         string title=$"{runIndex+1}/{runHistory.Length}  ·  {stamp}  /  {info.Track}  /  {info.Car}  /  {info.Plan}";
         Label(title,x+416,y+106,Measure(title,16,bold)>612?14:16,Text,bold,.5f,612);
         if(reviewTab==ReviewTab.Times) DrawComparisonTimes(historyTimes,x,y+135,r,true);

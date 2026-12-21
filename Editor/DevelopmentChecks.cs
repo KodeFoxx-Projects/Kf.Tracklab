@@ -610,8 +610,119 @@ public partial class Studio
             BenchmarkVerdict(100,14,60,"Try lower").Contains("P95 within"),
             "Mac and Windows performance goals distinguish mean and P95 at microsecond resolution");
         GD.Print("Windows 60 FPS and Mac 30 FPS benchmark goals passed");
+        await CheckMenuAccess(frame,Check);
         GD.Print("TRACKLAB_RUN_LOG="+playtest?.FilePath);
         BeginShutdown();
+    }
+
+    async Task CheckMenuAccess(Func<Task> frame,Action<bool,string> check)
+    {
+        SetProcessInput(false);
+        selectedPad=3;
+        usingPad=true;
+        int pages=0,controls=0;
+        async Task Inspect(string name)
+        {
+            QueueRedraw();
+            await frame();
+            var live=targets.Skip(FirstMenuTarget()).Where(t=>t.Pad!=PadFocus.None).ToArray();
+            var screen=new Rect2(Vector2.Zero,Size);
+            check(live.Length>0 && live.All(t=>screen.Encloses(t.Area)),name+" focus areas inside the canvas");
+            // Every button must be reachable AND have a path back. The two
+            // horizontal arrows in a voice list switch lists instead.
+            var edges=live.ToDictionary(t=>t.Area,_=>new List<Rect2>());
+            var reverse=live.ToDictionary(t=>t.Area,_=>new List<Rect2>());
+            foreach(var area in edges.Keys)
+            foreach(var direction in new[]{Vector2.Up,Vector2.Down,Vector2.Left,Vector2.Right})
+            {
+                if(voiceList!=VoiceList.Closed && direction.X!=0) continue;
+                var next=NextMenuFocus(area,direction);
+                edges[area].Add(next);
+                reverse[next].Add(area);
+            }
+            void Walk(Dictionary<Rect2,List<Rect2>> paths)
+            {
+                var visited=new HashSet<Rect2>();
+                var pending=new Stack<Rect2>();
+                pending.Push(live[0].Area);
+                while(pending.TryPop(out var cell))
+                    if(visited.Add(cell)) foreach(var next in paths[cell]) pending.Push(next);
+                check(visited.Count==live.Length,name+" directional focus "+visited.Count+"/"+live.Length);
+            }
+            Walk(edges);
+            Walk(reverse);
+            pages++;
+            controls+=live.Length;
+        }
+        void Press(Key key)
+        {
+            using var e=new InputEventKey{Keycode=key,Pressed=true};
+            _Input(e);
+        }
+        void Pad(JoyButton button)
+        {
+            using var e=new InputEventJoypadButton{Device=3,ButtonIndex=button,Pressed=true};
+            check(HandlePad(e),"gamepad "+button);
+        }
+        Welcome();
+        await Inspect("Start");
+        EnterStudio();
+        Open(Dialog.Library);
+        saved=Enumerable.Range(1,8).Select(i=>"Saved "+i).ToArray();
+        await Inspect("Library");
+        using var pan=new InputEventPanGesture{Position=menuList.GetCenter(),Delta=new(0,2)};
+        _GuiInput(pan);
+        check(page==0,"fractional pan stays on the page");
+        _GuiInput(pan);
+        check(page==1 && targets.Count==0,"pan advances one page and retires old actions");
+        await frame();
+        using var wheel=new InputEventMouseButton{Position=menuList.GetCenter(),ButtonIndex=MouseButton.WheelDown,Pressed=true};
+        _GuiInput(wheel); await frame();
+        check(page==2,"wheel reaches last partial page");
+        Press(Key.Pageup); await frame();
+        Pad(JoyButton.LeftShoulder); await frame();
+        check(page==0,"keyboard and controller page backwards");
+        revisions=Enumerable.Repeat(new ProjectStore.Revision(DateTime.UtcNow,track),RevisionsPerPage+1).ToArray();
+        revisionPage=0;
+        await Inspect("Autosaves");
+        Press(Key.Pagedown); await frame();
+        check(revisionPage==1,"page through autosaves");
+        Press(Key.Escape); await frame();
+        check(dialog==Dialog.Library && revisions==null,"autosaves back to library");
+        ShowVenue(airfield[0]); await Inspect("Layouts"); CancelDialog();
+        foreach(var panel in new[]{Dialog.Themes,Dialog.Help,Dialog.About,Dialog.TestTracks,Dialog.KerbPaint})
+        {
+            Open(panel);
+            await Inspect(panel.ToString());
+        }
+        Open(Dialog.None);
+        PrepareRace(); await Inspect("Garage");
+        SetVoiceList(VoiceList.Engineer); await Inspect("Voices");
+        SetVoiceList(VoiceList.Closed);
+        OpenWorkshop(); await Inspect("Designs");
+        groupOpen=true; await Inspect("Groups"); CloseGroup();
+        EditTab(1); await Inspect("Sponsors");
+        groupOpen=true; await Inspect("Partner groups"); CloseGroup();
+        ChangeCollection(CollectionCount-1); await Inspect("Last sponsor page");
+        BrandAt(54); await Inspect("Sponsor colours");
+        EditTab(2); await Inspect("Number");
+        ChangeSurface(1); await Inspect("Helmet");
+        CloseWorkshop(); OpenTyreSetup(); await Inspect("Tyres");
+        Open(Dialog.None); GraphicsOptions();
+        for(int i=0;i<4;i++) { GraphicsPage(i); await Inspect("Graphics "+i); }
+        Press(Key.Escape); await frame();
+        check(dialog==Dialog.Graphics && settingsPage==0,"Escape from wind settings");
+        GraphicsPage(2); await frame(); Pad(JoyButton.B); await frame();
+        check(dialog==Dialog.Graphics && settingsPage==0,"B from power settings");
+        ControllerOptions(); await Inspect("Controller"); ControllerOptions();
+        GraphicsOptions();
+        Desk(0); await Inspect("Log");
+        report="Private preview"; await Inspect("Report");
+        Pad(JoyButton.B); await frame();
+        check(deskOpen && !InLogReport,"B closes only report");
+        Desk(1); await Inspect("Flags"); Desk(1);
+        RequestExit(); await Inspect("Exit"); CancelExit();
+        GD.Print($"Menu navigation passed · {controls} control positions on {pages} pages, canvas {Size}");
     }
 
     void VerifyControllerMappings(Action<bool,string> check)

@@ -114,7 +114,8 @@ public partial class Studio
         Check(!mixOpen && dialog==Dialog.Graphics && racePaused,"Escape preserves settings and pause");
         Pad(JoyButton.DpadDown);
         for(int i=0;i<3;i++) Pad(JoyButton.DpadRight);
-        for(int i=0;i<4;i++) Pad(JoyButton.DpadDown);
+        // Anti-aliasing, wind / scale, shadows, flares, then rain on lens.
+        for(int i=0;i<5;i++) Pad(JoyButton.DpadDown);
         Check(useLensDrops,"lens default");
         Pad(JoyButton.A); await frame();
         Check(!useLensDrops && lensRain?.Visible==false && drops?.Visible==true && rainLevel==1,"disable just lens drops");

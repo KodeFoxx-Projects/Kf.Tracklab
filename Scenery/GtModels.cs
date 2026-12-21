@@ -19,7 +19,7 @@ public partial class RaceCar
         m.Loft(0,Red,new(-.284f,1.241f,1.224f,1.28f,.934f),new(-.136f,1.253f,1.251f,1.329f,.895f),
             new(.613f,1.256f,1.241f,1.321f,.923f),new(.841f,1.299f,1.158f,1.242f,.945f));
         m.Box(0,1.334f,.213f,.689f,.015f,.511f,White);
-        Number(m,new(0,1.345f,.212f),Vector3.Right,Vector3.Back,.407f,Black);
+        Number(m,new(0,1.345f,.212f),Vector3.Right,Vector3.Back,.407f);
         m.Front.Box(0,.112f,-2.163f,1.833f,.063f,.382f,Carbon);
         m.Front.Box(0,.539f,-2.307f,1.629f,.271f,.052f,Alloy);
         m.Front.Box(0,.543f,-2.337f,1.59f,.249f,.028f,Ink);

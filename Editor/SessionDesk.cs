@@ -89,16 +89,22 @@ public partial class Studio
         entries=playtest.Snapshot();
         ApplyFilter(false);
     }
+    bool InLogReport=>deskTab==0 && (report!=null || pendingReport!=null);
     bool DeskInput(InputEvent e)
     {
-        if(deskTab!=0 || report!=null || pendingReport!=null) return false;
-        int direction=e switch {
-            InputEventMouseButton m when m.Pressed && m.ButtonIndex==MouseButton.WheelDown=>1,
-            InputEventMouseButton m when m.Pressed && m.ButtonIndex==MouseButton.WheelUp=>-1,
-            InputEventPanGesture p=>Math.Sign(p.Delta.Y), _=>0
-        };
-        if(direction==0 || !DeskArea.HasPoint(pointer)) return false;
-        ScrollLog(direction*2);
+        if(deskTab!=0 || InLogReport) return false;
+        if(e is InputEventPanGesture p && DeskArea.HasPoint(p.Position))
+        {
+            if(Math.Abs(p.Delta.Y)>=Math.Abs(p.Delta.X))
+            {
+                int step=ListStep(p.Delta.Y,1.5f);
+                if(step!=0) ScrollLog(step);
+            }
+            return true;
+        }
+        if(e is not InputEventMouseButton { Pressed:true, ButtonIndex:MouseButton.WheelDown or MouseButton.WheelUp } m ||
+            !DeskArea.HasPoint(m.Position)) return false;
+        ScrollLog(m.ButtonIndex==MouseButton.WheelDown?2:-2);
         return true;
     }
     void ScrollLog(int amount)

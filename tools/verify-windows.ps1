@@ -52,6 +52,8 @@ $probes = @{
     'kerb-paint' = 'Circuit kerb paint passed'
     layouts = 'Venue layouts passed'
     flyover = 'Circuit flyover probe passed'
+    workshop = 'Workshop probe passed'
+    keyboard = 'Keyboard menus passed'
     session = 'Ghost states passed'
 }
 foreach ($probe in $probes.Keys) {

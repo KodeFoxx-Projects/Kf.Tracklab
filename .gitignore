@@ -12,3 +12,4 @@ Builds/*
 /Logs/
 MapReferences/
 *.blend[0-9]*
+/TrackLab-benchmark-*/

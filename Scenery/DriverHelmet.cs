@@ -35,10 +35,10 @@ public partial class RaceCar
             int sector=i<0?-1-i:i;
             for(int j=0;j<profile.Length-1;j++)
             {
-                uint tint=HelmetBase;
+                uint tint=HelmetCoat;
                 if(j==0 || j==1 && sector>5) tint=Ink;
-                else if(j==2 || j==4) tint=Navy;
-                else if(j==3) tint=Flash;
+                else if(j==2 || j==4) tint=HelmetBand;
+                else if(j==3) tint=HelmetTrim;
                 else if(sector<7 && j<=9)
                 {
                     tint=j switch
@@ -48,18 +48,18 @@ public partial class RaceCar
                     };
                 }
                 else if(j==10) tint=White;
-                else if(j==11 && sector>=5) tint=Flash;
-                else if(j is 7 or 8) tint=j==7?White:Navy;
+                else if(j==11 && sector>=5) tint=HelmetTrim;
+                else if(j is 7 or 8) tint=j==7?White:HelmetBand;
                 else if(j>=12)
                 {
                     int stripe=Math.Min(sector,15-sector);
                     if(_female)
                     {
-                        if(stripe==(j-12)*2+1 || stripe==(j-12)*2+2) tint=Navy;
+                        if(stripe==(j-12)*2+1 || stripe==(j-12)*2+2) tint=HelmetBand;
                         else if(stripe==(j-12)*2) tint=White;
-                        else if(stripe==7 && j<14) tint=Flash;
+                        else if(stripe==7 && j<14) tint=HelmetTrim;
                     }
-                    else if(stripe<3) tint=stripe==0?Navy:stripe==1?White:Flash;
+                    else if(stripe<3) tint=stripe==0?HelmetBand:stripe==1?White:HelmetTrim;
                 }
                 m.Quad(Point(i,j),Point(i+1,j),Point(i+1,j+1),Point(i,j+1),tint);
             }
@@ -73,6 +73,28 @@ public partial class RaceCar
                 m.Beam(Point(i,10)+outwards,Point(i+1,10)+outwards,.004f,Navy,5);
             }
         }
+        // Each transfer follows the faceted shell, including the changing
+        // radius at the crown. Descending hoop angle reads left to right.
+        void Transfer(int slot,int start,int width,int top,int bottom)
+        {
+            Vector3 Face(int i,int j)
+            {
+                var point=Point(i,j);
+                return point+point.Normalized()*.0016f;
+            }
+            float V(int j)=>(profile[top].Y-profile[j].Y)/(profile[top].Y-profile[bottom].Y);
+            for(int k=0;k<width;k++)
+                for(int j=top;j>bottom;j--)
+                {
+                    int i=start-k;
+                    m.Mark(slot,Face(i,j),Face(i-1,j),Face(i-1,j-1),Face(i,j-1),
+                        (float)k/width,V(j),(float)(k+1)/width,V(j-1));
+                }
+        }
+        Transfer(3,3,6,12,10); // brow above the visor
+        Transfer(4,21,10,11,7); // back
+        Transfer(5,11,4,11,8); // temples, clear of the visor pivots
+        Transfer(5,-7,4,11,8);
         for(int s=-1;s<=1;s+=2)
         {
             m.Beam(new(s*.139f,.008f,-.022f),new(s*.155f,.008f,-.022f),.027f,Black,12);

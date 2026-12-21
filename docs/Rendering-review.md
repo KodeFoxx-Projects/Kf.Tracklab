@@ -91,7 +91,17 @@ These are short, isolated measurements taken while integrating the 0.4 preview o
 
 | 15-second run | Internal pixels | Average FPS | p95 frame | Longest frame | Frames over 50 ms | Mean draws |
 |---|---|---:|---:|---:|---:|---:|
-| Native, MSAA 2× | 1280 × 800 | 116.4 | 9.62 ms | 94.75 ms | 3 | 347 |
-| Low power, MSAA off | 1049 × 656 | 117.6 | 12.70 ms | 87.07 ms | 2 | 222 |
+| Native, MSAA 2×, before | 1280 × 800 | 116.4 | 9.62 ms | 94.75 ms | 3 | 347 |
+| Native, MSAA 2×, primed | 1280 × 800 | 119.4 | 9.46 ms | 33.55 ms | 0 | 347 |
+| Low power, MSAA off, before | 1049 × 656 | 117.6 | 12.70 ms | 87.07 ms | 2 | 222 |
+| Low power, MSAA off, primed | 1049 × 656 | 119.7 | 12.16 ms | 31.71 ms | 0 | 222 |
 
-Low power reduced draw calls by about 36%. Its p95 was slower in this sample. Compare long frames separately from averages, including a cold run and a repeat on the same hardware.
+In matched heavy-rain runs, the first visible tyre marks, belfry hands and dock cranes triggered long frames around 4 and 8 seconds. Removing each draw in isolation removed the corresponding stall. [MaterialWarmup](../Scenery/MaterialWarmup.cs) submits a clipped instance of each material and mesh format at setup, including the cinematic skid-mark variant. It frees the proxies after one draw. The benchmark still counts all frames in the timed pass. Temporary per-frame diagnostics recorded p99 falling from 11.32 to 10.12 ms on Native and 14.79 to 13.03 ms on Low power.
+
+The cost shifted to loading. The first cold Native startup frame outside the timed pass grew from 1.155 to 1.451 seconds. The primed Low power startup frame took 1.057 seconds. A smaller 26–32 ms frame remained near 3.9 seconds. Low power reduced draw calls by about 36% but its p95 was slower in this sample. Measure startup and the full run separately on Windows, including a cold launch and a repeat on the same hardware.
+
+## Graphics terminology for future releases
+
+Use [Prompting Atlas · Graphics](https://promptingatlas.com/fields/graphics) to identify terms for lighting, atmosphere, materials, lens effects, shadows and sampling. Check each idea against the active Godot renderer and a measured scene. In the menu, describe what changes on screen and the performance trade-off in plain language. For example, lower the 3D resolution for a pixel-bound scene, try fewer samples for costly edge smoothing and try fewer shadows for a scene with many shadow casters. Retest the same camera and weather after each adjustment. Keep UI text at display resolution.
+
+The extended developer comparison runs three venues, both cameras and two weather states, one process at a time. From the repository, run `node tools/track-benchmark.mjs path/to/TrackLab.exe 1920x1080 balanced 15 0`. Use the executable inside the app bundle on Mac. Choose balanced, low or native, then seconds per case and the numeric car ID. Keep the game visible. Review summary.json in the printed directory before sharing. Raw logs may contain local paths. The player-facing benchmark is a separate short test.

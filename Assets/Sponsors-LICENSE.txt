@@ -1,0 +1,263 @@
+TrackLab - selectable sponsor marks
+
+Brand names and marks identify their respective owners. These optional vehicle
+decorations do not imply endorsement, sponsorship or affiliation. This notice
+grants no trademark rights or commercial clearance. Review applicable brand
+guidelines and permissions before redistribution.
+
+The vector artwork in Assets/Sponsors/Marks.svg includes 100 distinct icon
+paths from Simple Icons 16.41.0, used with individual palette treatments,
+contrasting surrounds and additional TrackLab racing lettering. Apple and
+Mac use the same silhouette. Consult the project disclaimer and the
+per-icon sources below. The project's CC0 dedication does not establish a
+licence for every underlying brand. These individual package records had
+no licence field.
+https://github.com/simple-icons/simple-icons/tree/16.41.0
+https://github.com/simple-icons/simple-icons/blob/16.41.0/DISCLAIMER.md
+
+Microsoft Corporation - 2012 Microsoft logo (Jason Wells), scaled to fit.
+Mercedes-Benz - three-pointed star, reproduced in silver.
+The following source table includes the corresponding Wikimedia Commons
+file pages. Their descriptions do not establish trademark clearance.
+
+The studio, game and fictional racing emblems, lettering and race numerals
+were created for TrackLab. See docs/Sponsors.md in the source repository
+for vector file links, digests and technical details.
+
+0 Apple
+https://www.apple.com
+1 Microsoft
+https://commons.wikimedia.org/wiki/File:Microsoft_logo_(2012).svg
+2 Mac
+https://www.apple.com
+54 Spotify
+https://developer.spotify.com/documentation/general/design-and-branding/#using-our-logo
+https://developer.spotify.com/documentation/general/design-and-branding/#using-our-logo
+55 Mercedes
+https://commons.wikimedia.org/wiki/File:Mercedes-Benz_Star_(1969-1986,_2025-).svg
+56 Ferrari
+https://www.ferrari.com
+57 McLaren
+https://cars.mclaren.com
+58 Aston Martin
+https://www.astonmartin.com
+59 Porsche
+https://www.porsche.com
+60 BMW
+https://bmw.com
+61 Audi
+https://www.audi.com/ci/en/intro/basics/rings.html
+https://www.audi.com/ci/en/intro/basics/rings.html
+62 Ford
+https://secure.ford.com/brochures/
+63 Lamborghini
+https://www.lamborghini.com
+64 Toyota
+https://www.toyota.com/brandguidelines/logo/
+https://www.toyota.com/brandguidelines/
+65 Honda
+https://www.honda.ie
+66 Hyundai
+https://www.hyundai.com
+67 Volkswagen
+https://www.vw.com
+68 Renault
+https://media.renaultgroup.com
+69 Nissan
+https://www.nissan.ie
+70 Chevrolet
+https://www.chevrolet.com/content/dam/chevrolet/na/us/english/index/shopping-tools/download-catalog/02-pdf/2019-chevrolet-corvette-catalog.pdf
+71 Tesla
+https://www.tesla.com/tesla-gallery
+72 Mazda
+https://www.mazda.com/en/about/profile/library/
+73 Bentley
+https://en.wikipedia.org/wiki/File:Bentley_logo_2.svg
+74 Red Bull
+https://www.redbull.com
+75 Shell
+https://en.wikipedia.org/wiki/File:Shell_logo.svg
+76 Subaru
+https://commons.wikimedia.org/wiki/File:Subaru_logo.svg
+77 Volvo
+https://www.media.volvocars.com/global/en-gb/logos
+78 Suzuki
+https://www.suzuki.ie
+79 Citroën
+https://www.stellantis.com/en/brands/citroen
+80 Peugeot
+https://www.peugeot.co.uk
+81 Kia
+https://www.kia.com
+82 Fiat
+https://www.fcaci.com/x/FIATv15
+83 SEAT
+https://www.seat.es
+84 DHL
+https://www.dpdhl-brands.com/dhl/en/guides/design-basics/logo-and-claim.html
+https://www.dpdhl-brands.com/dhl/en/guides/design-basics/logo-and-claim.html
+85 FedEx
+https://newsroom.fedex.com
+86 UPS
+https://www.ups.com
+87 Mini
+https://mini.com
+88 Airbus
+https://brand.airbus.com/en/asset-library/airbus-logo
+https://brand.airbus.com/en/asset-library/airbus-logo
+89 Boeing
+https://commons.wikimedia.org/wiki/File:Boeing_full_logo.svg
+90 Lufthansa
+https://www.lufthansa.com
+91 Emirates
+https://www.emirates.com/ie/english/
+92 KLM
+https://www.klm.com
+93 Ryanair
+https://corporate.ryanair.com/media-centre/stock-images-gallery/#album-container-3
+94 Adidas
+https://www.adidas.com
+95 Nike
+https://www.nike.com
+96 Puma
+https://us.puma.com
+97 Under Armour
+https://www.underarmour.com/en-us
+98 New Balance
+https://www.newbalance.com
+99 Reebok
+https://www.reebok.com/us
+100 Nikon
+https://www.nikon.com
+https://www.nikon.com/usage/group-info
+101 Fujifilm
+https://www.fujifilm.com
+https://www.fujifilm.com/us/en/terms
+102 Garmin
+https://creative.garmin.com/styleguide/logo/
+https://creative.garmin.com/styleguide/brand/
+103 Kodak
+https://www.kodak.com
+https://www.kodak.com/en/company/page/site-terms
+104 Coca-Cola
+https://commons.wikimedia.org/wiki/File:Coca-Cola_logo.svg
+105 Burger King
+https://www.bk.com
+https://www.bk.com/trademarks
+106 McDonald's
+https://www.mcdonalds.com/gb/en-gb/newsroom.html
+107 Starbucks
+https://starbucks.com
+https://creative.starbucks.com
+108 IKEA
+https://www.ikea.com
+109 Bose
+https://www.bose.com
+https://www.bose.com/legal/terms-of-use
+110 Opel
+https://www.stellantis.com/en/brands/opel
+111 ASUS
+https://www.asus.com
+112 ŠKODA
+https://www.skoda-connect.com
+113 3M
+https://www.3m.com
+114 Samsung
+https://www.samsung.com/us/about-us/brand-identity/logo/
+https://www.samsung.com/us/about-us/brand-identity/logo/
+115 Sony
+https://www.sony.com
+116 LG
+https://www.lg.com/global/our-brand/brand-expression/elements/logo/index.jsp
+https://www.lg.com/global/our-brand/brand-expression/elements/logo/index.jsp
+117 Panasonic
+https://www.panasonic.com
+https://holdings.panasonic/global/terms-of-use.html
+118 Intel
+https://www.intel.com/content/www/us/en/newsroom/resources/press-kits-intel-overview.html
+119 NVIDIA
+https://www.nvidia.com/en-us
+120 AMD
+https://www.amd.com
+121 Dell
+https://www.dell.com
+https://brand.delltechnologies.com/logos/
+122 HP
+https://brandcentral.hp.com/us/en/elements/hp-logo.html
+https://brandcentral.hp.com/us/en/elements/hp-logo.html
+123 Lenovo
+https://news.lenovo.com/press-kits/
+124 Google
+https://partnermarketinghub.withgoogle.com
+https://about.google/brand-resource-center/brand-elements/
+125 YouTube
+https://www.youtube.com/howyoutubeworks/resources/brand-resources/#logos-icons-and-colors
+https://www.youtube.com/howyoutubeworks/resources/brand-resources/#logos-icons-and-colors
+126 Netflix
+https://brand.netflix.com/en/assets/logos
+https://brand.netflix.com/en/assets/logos
+127 eBay
+https://go.developer.ebay.com/logos
+128 TikTok
+https://tiktok.com
+129 WhatsApp
+https://about.meta.com/brand/resources/whatsapp/whatsapp-brand
+https://about.meta.com/brand/resources/whatsapp/whatsapp-brand
+130 Instagram
+https://about.meta.com/brand/resources/instagram
+https://about.meta.com/brand/resources/instagram
+131 Facebook
+https://about.meta.com/brand/resources/facebook/logo
+https://about.meta.com/brand/resources/facebook/logo
+132 Zoom
+https://brand.zoom.us/media-library/
+https://brand.zoom.us/usage-legal/
+133 Shopify
+https://www.shopify.com/brand-assets
+https://www.shopify.com/brand-assets
+134 Visa
+https://merchantsignageeu.visa.com/product.asp?dptID=696
+135 MasterCard
+https://www.mastercard.com/brandcenter/us/en/download-artwork.html
+https://www.mastercard.com/brandcenter/us/en/brand-requirements/mastercard.html
+136 PayPal
+https://www.paypal.com/us
+https://newsroom.paypal-corp.com/media-resources
+137 Revolut
+https://developer.revolut.com/docs/resources/marketing-assets-guidelines/marketing-guidelines
+138 American Express
+https://commons.wikimedia.org/wiki/File:American_Express_logo_(2018).svg
+139 Wise
+https://wise.design/foundations/logo
+https://wise.design/foundations/logo
+140 Airbnb
+https://www.airbnb.com
+141 Booking.com
+https://www.bookingholdings.com/media-room
+https://www.bookingholdings.com/media-room
+142 Uber
+https://assets.uber.com/d/k4nuxdZ8MC7E/logos/collection/151
+https://assets.uber.com/d/k4nuxdZ8MC7E/user-guide#/user-guide/terms-of-use
+143 Lyft
+https://www.lyft.com/press
+144 Vodafone
+https://web.vodafone.com.eg
+145 Orange
+https://brand.orange.com
+https://system.design.orange.com/0c1af118d/p/494474-guidelines
+146 Verizon
+https://www.verizondigitalmedia.com/about/logo-usage/
+147 Telefónica
+https://commons.wikimedia.org/wiki/File:Telef%C3%B3nica_2021_logo.svg
+148 Bosch
+https://www.bosch.de
+149 Motorola
+https://motorola-global-portal-de.custhelp.com
+150 Siemens
+https://siemens.com
+151 Cisco
+https://www.cisco.com
+152 Nokia
+https://www.nokia.com
+153 Xiaomi
+https://www.mi.com/global

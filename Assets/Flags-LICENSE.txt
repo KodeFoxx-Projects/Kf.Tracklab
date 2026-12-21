@@ -1,0 +1,36 @@
+TrackLab venue flags
+
+The five source SVGs in Assets/Flags come from Wikimedia Commons. TrackLab
+renders them on their own flags for geographic context. The depicted
+institutions do not sponsor or endorse TrackLab. The game rasterises each
+flag to a 120 by 80 pixel cloth panel and animates that panel with the wind.
+The licence for each flag applies to its corresponding panel.
+
+AntwerpCity.svg
+Flag of Antwerp (City), David Descamps, SVG cleanup by Jahoe.
+Public domain municipal flag.
+https://commons.wikimedia.org/wiki/File:Flag_of_Antwerp_(City).svg
+
+AntwerpProvince.svg
+Flag of Antwerp, Conti, Madden and Sarang.
+Public domain provincial flag.
+https://commons.wikimedia.org/wiki/File:Flag_of_Antwerp.svg
+
+Flanders.svg
+Flag of Flanders, Tom Lemmens.
+Creative Commons CC0 1.0 Universal.
+https://commons.wikimedia.org/wiki/File:Flag_of_Flanders.svg
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Heusden-Zolder.svg
+Heusden-Zolder vlag, vector artwork by A. ter Hoek, 2018.
+Creative Commons Attribution-ShareAlike 3.0 Unported (CC BY-SA 3.0).
+The game adjusts the aspect ratio to 3 by 2. The resulting Heusden-Zolder
+flag artwork remains available under CC BY-SA 3.0.
+https://commons.wikimedia.org/wiki/File:Heusden-Zolder_vlag.svg
+https://creativecommons.org/licenses/by-sa/3.0/
+
+Europe.svg
+Flag of Europe, Wikimedia Commons contributors including Ssolbergj and Jarekt.
+SVG artwork released into the public domain.
+https://commons.wikimedia.org/wiki/File:Flag_of_Europe.svg

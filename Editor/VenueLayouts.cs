@@ -106,10 +106,12 @@ public partial class Studio
             Button(new(left+111,y+352,135,40),"New layout",CanBranch(c)?()=>BranchLayout(c):null,
                 hint:"New layout from "+c.Name);
         }
+        menuList=new(x,y+107,r-x,370);
         int pages=(venueRoutes.Length+RoutesPerPage-1)/RoutesPerPage;
         Label("A new layout keeps its own corners, kerbs and pit settings.",x,y+453,14,Dim);
         if(pages>1)
         {
+            Label(usingPad?"LB / RB   Change page":"PgUp / PgDn   Change page",r-157,y+453,12,Dim,medium,1);
             Label($"{venuePage+1} / {pages}",r-99,y+453,14,Text,bold,1);
             IconButton(new(r-86,y+434,38,38),"back",venuePage>0?()=>ShowRoutePage(venuePage-1):null,"Previous layouts");
             IconButton(new(r-38,y+434,38,38),"next",venuePage+1<pages?()=>ShowRoutePage(venuePage+1):null,"More layouts");

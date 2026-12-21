@@ -531,6 +531,13 @@ public partial class Studio
                 BeginShutdown();
                 return;
             }
+            if (OS.GetCmdlineUserArgs().Contains("--workshop-probe"))
+            {
+                await VerifyWorkshop(Frame,Capture);
+                GD.Print("Workshop probe passed");
+                BeginShutdown();
+                return;
+            }
             if (OS.GetCmdlineUserArgs().Contains("--kerb-paint-probe"))
             {
                 selectedPad=3;

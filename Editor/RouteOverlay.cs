@@ -62,6 +62,7 @@ public partial class Studio
             Mesh=new PlaneMesh { Size=Vector2.One, Material=Paint(true) },
             InstanceCount=MarkLimit, VisibleInstanceCount=0
         };
+        MaterialWarmup.Submit(this,rubber.Multimesh);
     }
     void RefreshLine(bool fast)
     {

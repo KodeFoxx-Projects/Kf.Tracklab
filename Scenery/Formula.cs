@@ -5,18 +5,14 @@ namespace TrackLab;
 
 public partial class RaceCar
 {
-    // Painted race numbers use panels on the actual bodywork and stay sharp at any zoom.
-    private static void Number(Coachwork m, Vector3 p, Vector3 right, Vector3 down, float scale, uint tint)
+    // Single digits occupy the centre of the plate. The small shear follows the
+    // slant of the racing stencil at the nose and on the roof.
+    private static void Number(Coachwork m,Vector3 p,Vector3 right,Vector3 down,float scale)
     {
-        Vector3 Point(float x,float y) => p+(right*(x-.16f*y)+down*y)*scale;
-        void Stroke(float x1,float y1,float x2,float y2) =>
-            m.Quad(Point(x1,y1),Point(x2,y1),Point(x2,y2),Point(x1,y2),tint);
-        Stroke(-.71f,-.5f,-.07f,-.31f);
-        Stroke(-.71f,.31f,-.07f,.5f);
-        Stroke(-.71f,-.4f,-.52f,.4f);
-        Stroke(-.26f,-.4f,-.07f,.4f);
-        Stroke(.07f,-.5f,.71f,-.31f);
-        m.Quad(Point(.51f,-.32f),Point(.71f,-.32f),Point(.38f,.5f),Point(.15f,.5f),tint);
+        var shear=down-right*.112f;
+        m.Badge(6,p-right*(.355f*scale),right,shear,.71f*scale,scale);
+        m.Badge(7,p+right*(.355f*scale),right,shear,.71f*scale,scale);
+        m.Badge(8,p,right,shear,.71f*scale,scale);
     }
 
     private static void Wishbones(Coachwork body,int s)
@@ -47,7 +43,7 @@ public partial class RaceCar
         m.Loft(0,Detail,new(.49f,.046f,.76f,1.09f),new(1.18f,.036f,.64f,.96f),new(1.93f,.025f,.45f,.68f));
         m.Box(0,.944f,.402f,.258f,.122f,.026f,Black);
         m.Beam(new(0,.564f,-1.463f),new(0,.622f,-1.081f),.307f,.012f,White);
-        Number(m,new(0,.603f,-1.267f),Vector3.Right,new(0,.153f,1),.18f,Black);
+        Number(m,new(0,.603f,-1.267f),Vector3.Right,new(0,.153f,1),.18f);
 
         // Cockpit, driver, visor and protective halo.
         m.Loft(0,Black,new(-.55f,.15f,.58f,.68f),new(-.29f,.46f,.58f,.7f),

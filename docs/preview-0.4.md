@@ -2,6 +2,17 @@
 
 The Windows preview keeps its own profile in `user://Preview-0.4`. Your 0.3 records, controller settings, saved circuits and ghosts stay in the stable profile. A new preview starts with empty records.
 
+## Design your race colours
+
+In **Hotlap → Designs, sponsors & helmet**, open **Spotlight** for Spotify, Silver Arrows or Black Arrows. Choose from [216 designs](Designs.md) and mix three colours on the live model. Rotate it by dragging, using Q and E or moving the right stick. Set your race number from 0 to 99.
+
+| Pick a palette | Bring your own partners |
+|---|---|
+| ![Spotlight with Silver Arrows](media/04-studio-silver.png) | ![Spotify with two independently chosen partners](media/04-studio-sponsors.png) |
+| [View the helmet editor](media/04-studio-helmet.png) | [Browse the full collection](media/04-studio-groups.png) |
+
+Select a main sponsor and two partners from [154 choices](Sponsors.md). **Use main sponsor colours** applies its design and keeps your partners. Switch to **Helmet** for a separate design, paint and three placements. The studio saves each change locally. Change collections with the picker, scroll, Page Up and Page Down or LB and RB. See [desktop controls](Menu-navigation.md).
+
 ## Six routes, two venues
 
 Open the circuit library from the track name at the top of Design. **Heathrow** is an imagined race weekend on a retired airport. Run the long GP route, dart across the apron in Club or stretch a Formula car down Runway. Look for bolt-on kerbs, the airport tower, a curved terminal roof and the two types of grounded aircraft.
@@ -30,7 +41,7 @@ Choose **Start hotlap** in the garage. A live aerial shot introduces the route i
 1. Open a new design. Press **M** or choose **Map & objects → Map**. Open a local PNG or JPEG you have permission to use, up to 4096 × 4096 and 32 MiB.
 2. Drag the image with the left button. Right-drag pans the view. Adjust rotation and opacity. Use **Set scale from two points**, click the endpoints of a known distance, then enter its length in metres. The first point stays fixed.
 3. Choose **Trace route**, click along the road and close the loop at the first point. Save under a unique name. In another layout of the same venue use **Load saved** to show the reference deliberately.
-4. In **Objects**, choose a tree, stand, tower, hangar, aircraft, **Pond** or **Lake**. For water, use level ground away from the track and pits. Click to place. Select a marker to change it. Q and R rotate, M moves the selection and Delete removes it. Undo works on object changes. Moving the road over an object hides it until the area clears.
+4. Reopen **Map & objects → Objects** and choose a tree, stand, tower, hangar, aircraft, **Pond** or **Lake**. For water, use level ground away from the track and pits. Click to place. Select a marker to change it. Q and R rotate, M moves the selection and Delete removes it. Undo works on object changes. Moving the road over an object hides it until the area clears. Its marker stays in Objects with a warning. Use the Map tab to return to the image. Save the named layout again with Ctrl+S after editing objects.
 5. The local image copy and alignment stay under the preview profile in `MapReferences`. **Hide** keeps them there. **Forget map** removes the local reference for all layouts at this venue. It leaves the original image and track files untouched. An exported `.tracklab` carries the design and props. It contains no reference image or path.
 
 | Silver Basin at sunset | The same view in a storm |

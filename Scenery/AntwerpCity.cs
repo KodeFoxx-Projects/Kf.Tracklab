@@ -127,6 +127,7 @@ public partial class CircuitWorld
                     for(Node? n=part.GetParent();n is Node3D up;n=up.GetParent()) _craneLocal=up.Transform*_craneLocal;
                     _cranes=new MultiMesh { TransformFormat=MultiMesh.TransformFormatEnum.Transform3D, Mesh=part.Mesh, InstanceCount=6 };
                     AddChild(new MultiMeshInstance3D { Name="Rijnkaai",Multimesh=_cranes });
+                    MaterialWarmup.Submit(this,_cranes);
                 }
             }
             finally { root.Free(); }

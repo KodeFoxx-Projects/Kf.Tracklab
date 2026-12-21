@@ -9,6 +9,10 @@ Use one branch per release series, such as `release/0.1`. Build IDs use Brussels
 5. Export on macOS with `bash tools/export.sh`. Extract each versioned ZIP into an empty directory, launch on the corresponding platform and compare the build ID with the manifest. Record any missing platform coverage as an open issue.
 6. Review the staged files, excluding the SDK, local profiles, logs and export directory. Push the release branch and link checks to the relevant issues. For the initial 0.1 release, fast-forward `main` to the same tested commit and verify both branch heads. For later changes, open a pull request for review. Keep signed distribution and publication separate from branch review.
 
+## Desktop interaction review for every release
+
+Use the [desktop interaction checklist](Desktop-UX.md) in each release test issue. Preserve all menu details and game systems, record input coverage and name the screens that changed. Keep real Windows and Mac hardware results separate from simulated menu checks. TrackLab targets desktop computers only.
+
 ## 0.3 publication
 
 Build 47 ships on Windows x64 only. Keep the two-platform verification bundle intact for QA. Publish only the verified Windows ZIP, its single line from the checksum file and the three game videos. The Windows ZIP was tested in [run 59](https://github.com/KodeFoxx-Projects/Kf.Tracklab/actions/runs/50077901840) and locally, including a live wet GT recovery. The release commit changes documentation and README validation only. Keep the Mac build and remaining checks for 0.4.

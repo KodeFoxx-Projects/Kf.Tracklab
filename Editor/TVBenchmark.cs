@@ -125,6 +125,7 @@ public partial class Studio
         if(DisplayServer.GetName()=="headless") throw new InvalidOperationException("TV tests require a real display");
         int Opt(string k,int def,int max) => int.TryParse(args.FirstOrDefault(x=>x.StartsWith(k+"="))?.Split('=')[1],out int v) ? Math.Clamp(v,0,max):def;
         tvSeconds=Math.Max(10,Opt("--seconds",40,3600));
+        driveTest=args.Contains("--chase");
         carClass=(CarClass)Opt("--car",0,2);
         var venue=args.FirstOrDefault(x=>x.StartsWith("--venue=",StringComparison.Ordinal))?[8..];
         var routes=venue switch
@@ -172,7 +173,7 @@ public partial class Studio
         var window=GetWindow();
         var pixels=window.Size;
         var scale=window.Scaling3DScale;
-        GD.Print($"TV_RENDER renderer={RenderingServer.GetCurrentRenderingMethod()} resolution={(int)(pixels.X*scale)}x{(int)(pixels.Y*scale)} msaa={window.Msaa3D} weather={Conditions[tvConditions]} tyres={race.Compound}");
+        GD.Print($"TV_RENDER renderer={RenderingServer.GetCurrentRenderingMethod()} resolution={(int)(pixels.X*scale)}x{(int)(pixels.Y*scale)} msaa={window.Msaa3D} weather={Conditions[tvConditions]} tyres={race.Compound} camera={(driveTest?"chase":"tv")} output={pixels.X}x{pixels.Y} rain={tvConditions}");
         GD.Print($"TV_START {BuildInfo.Id} {track.Name} {carClass} {GetWindow().Size} {QualityNames[quality]} scale={GetWindow().Scaling3DScale} focus={useFocus} shadows={useShadows} flares={useFlares} filter={BroadcastNames[broadcast]} duration={tvSeconds}");
         if(!introProbe) GD.Print("TRACKLAB_RUN_LOG="+playtest?.FilePath);
     }

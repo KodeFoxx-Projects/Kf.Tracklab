@@ -11,6 +11,7 @@ public partial class RaceCar : Node3D
     private const uint Red = 0xff3226, Wine = 0xb3161d, White = 0xfff8ec, Black = 0x141921;
     private const uint Carbon = 0x2c303a, Alloy = 0xbac8cb, Gold = 0xffbc2c, Ink = 0x18202b;
     private const uint Glass = 0x183a50, Rubber = 0x17181c, Brake = 0xc6110c, Light = 0xe9fcff;
+    private const uint HelmetCoat=0xfff0f5, HelmetBand=0xfff0f6, HelmetTrim=0xfff0f7;
     private const uint Secondary = 0xfff0f1, Detail = 0xfff0f2;
     private const uint TyreInk = 0xfff0f3, Tread = 0xfff0f4;
     private readonly List<MeshInstance3D> _wheels = new();
@@ -61,7 +62,7 @@ public partial class RaceCar : Node3D
 
     public void SetLivery(int pattern, Color primary, Color secondary, Color detail)
     {
-        _pattern=Math.Clamp(pattern,0,Garage.PatternCount((int)_model)-1);
+        _pattern=Math.Clamp(pattern,0,18);
         _primary=primary;
         _secondary=secondary;
         _detail=detail;
@@ -105,77 +106,87 @@ public partial class RaceCar : Node3D
             uniform vec3 primary;
             uniform vec3 secondary;
             uniform vec3 detail;
+            uniform vec3 helmet_main=vec3(1.,.79,.15);
+            uniform vec3 helmet_band=vec3(.09,.15,.32);
+            uniform vec3 helmet_trim=vec3(1.,.32,.14);
+            uniform int helmet_scheme=0;
             uniform vec3 sidewall;
             uniform float rain_tread;
             uniform vec3 dimensions;
             uniform int scheme;
+            """ + MarkingShader + """
+
             varying vec3 panel;
 
             void vertex() {
                 panel = VERTEX/dimensions;
+                if (UV.x>9.5) {
+                    panel=mark_tile(UV);
+                    if(panel.z<0.) VERTEX=vec3(0.);
+                }
             }
 
             float band(float distance_to_line, float width) {
                 float aa = clamp(fwidth(distance_to_line)*.65,.002,.07);
                 return 1.-smoothstep(width-aa,width+aa,abs(distance_to_line));
             }
-            vec3 paint(vec3 p) {
+            vec3 paint(vec3 p,int shape,vec3 coat,vec3 stripe,vec3 edge) {
                 // Project the same artwork across neighbouring pieces of bodywork.
                 float wrap = abs(p.x)+(.76-p.y)*smoothstep(.25,.78,abs(p.x))*.68;
-                if (scheme==0) {
-                    float stripe = abs(p.x)-.17;
+                if (shape==0) {
+                    float lane = abs(p.x)-.17;
                     float side = p.y-.37-.14*p.z;
                     float mask = smoothstep(.49,.65,abs(p.x));
-                    vec3 c = mix(primary,secondary,max(band(stripe,.105),mask*band(side,.082)));
-                    return mix(c,detail,max(band(stripe-.145,.018),mask*band(side+.13,.023)));
+                    vec3 c = mix(coat,stripe,max(band(lane,.105),mask*band(side,.082)));
+                    return mix(c,edge,max(band(lane-.145,.018),mask*band(side+.13,.023)));
                 }
-                if (scheme==1) {
+                if (shape==1) {
                     float v = mod(p.z-.43*wrap+.27,.68)-.34;
-                    vec3 c = mix(primary,secondary,band(v,.097));
-                    return mix(c,detail,band(v+.157,.029));
+                    vec3 c = mix(coat,stripe,band(v,.097));
+                    return mix(c,edge,band(v+.157,.029));
                 }
-                if (scheme==2) {
+                if (shape==2) {
                     float line=p.z+.45*p.x-.36*p.y+.24;
-                    vec3 c=mix(primary,secondary,smoothstep(.02,.04,line));
-                    return mix(c,detail,max(band(line+.071,.059),band(line+.195,.017)));
+                    vec3 c=mix(coat,stripe,smoothstep(.02,.04,line));
+                    return mix(c,edge,max(band(line+.071,.059),band(line+.195,.017)));
                 }
-                if (scheme==3) {
+                if (shape==3) {
                     float t = p.z + .2*wrap;
-                    vec3 c=mix(primary,secondary,smoothstep(-.71,.79,t));
+                    vec3 c=mix(coat,stripe,smoothstep(-.71,.79,t));
                     vec2 grid=vec2(6.*(p.x-.49*p.y),14.*t);
                     grid.x += .5*mod(floor(grid.y),2.);
                     float d = length(fract(grid)-.5);
                     float dot_size=.32*(1.-smoothstep(.07,.61,abs(t-.28)));
                     float dots=(1.-smoothstep(dot_size,dot_size+.075,d))*(1.-smoothstep(.34,.8,fwidth(grid.y)));
-                    return mix(c,detail,max(dots,band(t+.69,.022)));
+                    return mix(c,edge,max(dots,band(t+.69,.022)));
                 }
-                if (scheme==4) {
+                if (shape==4) {
                     float cut=p.z+.26*wrap;
                     vec2 cell=vec2((p.x-.72*p.y)*4.5,p.z*10.);
                     float tile=mod(floor(cell.x)+floor(cell.y),2.);
-                    vec3 c=mix(primary,secondary,tile*smoothstep(-.29,-.275,cut));
-                    return mix(c,detail,max(band(cut+.32,.049),band(cut+.443,.018)));
+                    vec3 c=mix(coat,stripe,tile*smoothstep(-.29,-.275,cut));
+                    return mix(c,edge,max(band(cut+.32,.049),band(cut+.443,.018)));
                 }
-                if (scheme==6) {
+                if (shape==6) {
                     // A broad offset racing stripe with contrasting pin lines.
                     float lane=p.x+.22+.12*p.z;
-                    vec3 c=mix(primary,secondary,band(lane,.21));
-                    return mix(c,detail,max(band(abs(lane)-.27,.022),band(p.z-.47,.04)));
+                    vec3 c=mix(coat,stripe,band(lane,.21));
+                    return mix(c,edge,max(band(abs(lane)-.27,.022),band(p.z-.47,.04)));
                 }
-                if (scheme==7) {
+                if (shape==7) {
                     // Two curved scallops sweep back from the nose.
                     float arc=wrap-.32-.45*sin(1.95*p.z+.35);
-                    vec3 c=mix(secondary,primary,smoothstep(-.02,.02,arc));
-                    return mix(c,detail,max(band(arc,.045),band(arc-.13,.015)));
+                    vec3 c=mix(stripe,coat,smoothstep(-.02,.02,arc));
+                    return mix(c,edge,max(band(arc,.045),band(arc-.13,.015)));
                 }
-                if (scheme==8) {
+                if (shape==8) {
                     // A fan of contrasting bars tapering along both flanks.
                     float bar=mod(p.z-.24*wrap,.29)-.145;
                     float taper=smoothstep(.04,.84,wrap);
-                    vec3 c=mix(primary,secondary,band(bar,.021+.068*taper)*taper);
-                    return mix(c,detail,max(band(wrap-.17,.04),band(p.z+.7,.035)));
+                    vec3 c=mix(coat,stripe,band(bar,.021+.068*taper)*taper);
+                    return mix(c,edge,max(band(wrap-.17,.04),band(p.z+.7,.035)));
                 }
-                if (scheme==9) {
+                if (shape==9) {
                     // Comet. Twin trails on the bonnet wrap into a rising fan
                     // on each door. The bright centre stays legible in spray.
                     float side=smoothstep(.48,.91,abs(p.x));
@@ -185,16 +196,67 @@ public partial class RaceCar : Node3D
                     float fan=max(p.z+.28-2.65*abs(arc),p.z-.52+.7*lane);
                     float tail=smoothstep(-.31,-.1,p.z);
                     float mask=max(smoothstep(-.018,.018,fan),1.-smoothstep(.17,.19,head));
-                    vec3 c=mix(primary,secondary,mask);
+                    vec3 c=mix(coat,stripe,mask);
                     float streak=max(band(arc,.04),band(abs(arc)-.13-.11*p.z,.018));
-                    c=mix(c,detail,max(tail*streak,band(head-.112,.028)));
-                    return mix(c,primary,1.-smoothstep(.061,.08,head));
+                    c=mix(c,edge,max(tail*streak,band(head-.112,.028)));
+                    return mix(c,coat,1.-smoothstep(.061,.08,head));
+                }
+                // Archive-inspired compositions. Continuous object-space
+                // seams cross the sidepods, roof and rear deck.
+                if(shape==10) {
+                    float seam=p.z+.27*cos(3.2*p.x)-.42*wrap;
+                    vec3 c=mix(coat,stripe,smoothstep(-.05,-.03,seam));
+                    return mix(c,edge,max(band(seam+.34,.15),band(seam-.08,.018)));
+                }
+                if(shape==11) {
+                    float peak=wrap+.69*p.z-.25;
+                    vec3 c=mix(coat,stripe,smoothstep(.04,.06,peak));
+                    return mix(c,edge,max(band(peak,.04),band(wrap-.94,.051)));
+                }
+                if(shape==12) {
+                    float bow=wrap-.34+.26*sin(2.6*p.z);
+                    vec3 c=mix(coat,stripe,band(bow,.27));
+                    return mix(c,edge,max(band(abs(bow)-.34,.018),band(bow,.021)));
+                }
+                if(shape==13) {
+                    float waist=p.y-.54+.18*p.z;
+                    vec3 c=mix(coat,stripe,smoothstep(-.02,.02,waist));
+                    return mix(c,edge,max(band(waist-.08,.031),band(abs(p.x)-.13,.038)));
+                }
+                if(shape==14) {
+                    float slash=p.z-.82*p.x+.38*p.y;
+                    vec3 c=mix(coat,stripe,band(slash-.28,.49));
+                    return mix(c,edge,max(band(slash+.31,.051),band(slash-.88,.03)));
+                }
+                if(shape==15) {
+                    float line=p.z-.37*wrap+.42;
+                    float teeth=abs(fract(line*3.)-.5);
+                    float gate=smoothstep(.14,.19,wrap)*(1.-smoothstep(.72,.81,line));
+                    vec3 c=mix(coat,stripe,gate*band(teeth,.21));
+                    return mix(c,edge,max(band(line-.83,.075),band(wrap-.1,.029)));
+                }
+                if(shape==16) {
+                    float window=length(vec2(p.z+.23,.93*wrap-.74))-.46;
+                    vec3 c=mix(stripe,coat,smoothstep(-.01,.01,window));
+                    return mix(c,edge,max(band(window,.037),band(window-.086,.018)));
+                }
+                if(shape==17) {
+                    float tail=wrap-.18-.27*(1.+p.z);
+                    vec3 c=mix(coat,stripe,smoothstep(.01,.04,tail));
+                    return mix(c,edge,max(band(tail-.18,.06),band(p.z+.75,.046)));
+                }
+                if(shape==18) {
+                    float tile=abs(fract((p.z+.28*wrap)*3.)-.5);
+                    float cell=abs(fract((p.x-.46*p.y)*2.)-.5);
+                    float active_area=smoothstep(-.58,.72,p.z);
+                    vec3 c=mix(coat,stripe,smoothstep(.43,.48,cell+tile)*active_area);
+                    return mix(c,edge,max(band(p.z+.56,.09),band(wrap-.68,.025)));
                 }
                 float z=p.z+.13;
                 float bolt=.4+.2*z+(.36*fract(z*1.72)-.18);
                 float track=wrap-bolt;
-                vec3 c=mix(primary,secondary,smoothstep(-.01,.01,track));
-                return mix(c,detail,max(band(track,.072),band(track+.184,.022)));
+                vec3 c=mix(coat,stripe,smoothstep(-.01,.01,track));
+                return mix(c,edge,max(band(track,.072),band(track+.184,.022)));
             }
             void fragment() {
                 vec3 n = normalize(mat3(INV_VIEW_MATRIX) * NORMAL);
@@ -207,7 +269,15 @@ public partial class RaceCar : Node3D
                 float shine = pow(max(0.,dot(r,sun)),30.);
                 float sky = smoothstep(-.05,.16,r.y);
                 vec3 base=COLOR.rgb;
-                if (UV.y > 4.5) {
+                if (UV.x>9.5) base=texture(marking_atlas,panel.xy).rgb;
+                else if (UV.y > 7.5) base=helmet_trim;
+                else if (UV.y > 6.5) base=helmet_band;
+                else if (UV.y > 5.5) {
+                    vec3 shell=panel*dimensions/vec3(.15,.31,.17);
+                    shell.y+=.5;
+                    base=paint(shell,helmet_scheme,helmet_main,helmet_band,helmet_trim);
+                }
+                else if (UV.y > 4.5) {
                     if (rain_tread>0.) {
                         vec3 local=panel*dimensions;
                         float arc=atan(local.z,local.y);
@@ -221,9 +291,9 @@ public partial class RaceCar : Node3D
                 else if (UV.y > 3.5) base=sidewall;
                 else if (UV.y > 2.5) base=secondary;
                 else if (UV.y > 1.5) base=detail;
-                else if (UV.y > .1) base=paint(panel)*UV.y;
+                else if (UV.y > .1) base=paint(panel,scheme,primary,secondary,detail)*UV.y;
                 vec3 rgb = base * (.62 + .25*diff + .18*n.y);
-                if (UV.x < .5) {
+                if (UV.x < .5 || UV.x > 9.5) {
                     rgb += vec3(.91,.97,1.)*(shine*.63+rim*.18+sky*.043);
                 } else if (UV.x < 1.5) {
                     rgb += vec3(.62,.85,1.)*(.25*sky + rim*.39 + .55*shine);
@@ -280,6 +350,7 @@ public partial class RaceCar : Node3D
                 Shadow(2.4f,5.9f);
                 break;
         }
+        InstallMarkings(body);
         Cabin(body);
         FitPanels(body);
         FitLamps(body);
@@ -507,7 +578,7 @@ public partial class RaceCar : Node3D
     }
 
     /// <summary>Flat-shaded 3D sections, tubes and panels. One mesh for all fixed parts.</summary>
-    internal sealed class Coachwork
+    internal sealed partial class Coachwork
     {
         private Coachwork? _front, _rear, _left, _right, _windows;
         private Coachwork?[]? _links;
@@ -555,7 +626,7 @@ public partial class RaceCar : Node3D
             var n = (c-a).Cross(d-b).Normalized();
             var color = new Color(((tint==Tread?Rubber:tint)<<8)|255u);
             var style = new Vector2(tint switch { Glass=>1, Rubber or TyreInk or Tread=>2, Brake=>3, Light=>4, _=>0 },
-                tint switch { Red=>1, Wine=>.68f, Detail=>2, Secondary=>3, TyreInk=>4, Tread=>5, _=>0 });
+                tint switch { Red=>1, Wine=>.68f, Detail=>2, Secondary=>3, TyreInk=>4, Tread=>5, HelmetCoat=>6, HelmetBand=>7, HelmetTrim=>8, _=>0 });
             void Point(Vector3 p)
             {
                 _xyz.Add(p); _normal.Add(n); _color.Add(color); _style.Add(style);

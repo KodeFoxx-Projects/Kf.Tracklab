@@ -6,6 +6,7 @@ public partial class Studio
 {
     void DrawDialog()
     {
+        menuList=default;
         Box(new Rect2(Vector2.Zero,Size),new Color("080b11b5"));
         Register(new Rect2(Vector2.Zero,Size),CancelDialog);
         if (dialog==Dialog.Telemetry) { HistoryPanel(); return; }
@@ -102,12 +103,14 @@ public partial class Studio
         }
         y+=126-2*trim;
         Label("SAVED CIRCUITS",x,y+327,12,Dim,bold);
+        menuList=new(x,y+311,r-x,195);
         int pages=(saved.Length+2)/3;
         if (pages>1)
         {
+            Label(usingPad?"LB / RB   Change page":"PgUp / PgDn   Change page",x+159,y+327,12,Dim);
             Label($"{page+1} / {pages}",r-91,y+327,13,Dim,bold,1);
-            IconButton(new(r-72,y+311,32,32),"back",page>0?()=>page--:null,"Previous page");
-            IconButton(new(r-32,y+311,32,32),"next",page+1<pages?()=>page++:null,"Next page");
+            IconButton(new(r-72,y+311,32,32),"back",page>0?()=>PageMenu(-1):null,"Previous page");
+            IconButton(new(r-32,y+311,32,32),"next",page+1<pages?()=>PageMenu(1):null,"Next page");
         }
         for (int i=0;i<3 && page*3+i<saved.Length;i++)
         {

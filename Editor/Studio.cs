@@ -370,6 +370,7 @@ public partial class Studio : Control
         if(dialog==Dialog.Telemetry && panel!=dialog) CloseHistory();
         if(controllerOpen) ClearPadTest();
         controllerOpen=false;
+        if(workshopOpen) CloseWorkshop();
         if (dialog==Dialog.Setup) { FinishDrag(); sound.StopVoice(); mixing=false; voiceList=VoiceList.Closed; }
         revisions=null;
         importPreview=null;

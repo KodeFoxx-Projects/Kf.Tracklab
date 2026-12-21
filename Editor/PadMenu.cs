@@ -14,16 +14,113 @@ public partial class Studio
     // the previous screen if another button arrives before the next draw.
     readonly record struct PadPage(Dialog Dialog, bool Home, bool Controller, bool Paused,
         bool Pit, bool Crash, bool Exit, bool Mix, bool Desk, bool Help, bool Weather, bool Forecast, VoiceList Voices,
-        bool Laps,bool List);
+        bool Laps,bool List,bool Recovery,int Subpage);
     PadPage drawnPage;
     PadPage CurrentPage => new(dialog,home,controllerOpen,view==View.Race && racePaused,
         pitPanel,confirmCrash,confirmExit,mixOpen,deskOpen,pauseHelp,weatherChoice>=0,forecastOpen,voiceList,
-        lapScreen,lapScreen && lapList);
-    bool PadMenuOpen => confirmExit || mixOpen || (!deskOpen && !benchmarking &&
-        (dialog!=Dialog.None || (home && opening>=Sting) || (view==View.Race && racePaused)));
+        lapScreen,lapScreen && lapList,backInPit,MenuSubpage);
+    int MenuSubpage => deskOpen ? (deskTab!=0?1:InLogReport?2:0) : dialog switch {
+        Dialog.Graphics=>settingsPage,
+        Dialog.Library=>importPreview!=null?int.MinValue:revisions!=null?-1-revisionPage:page,
+        Dialog.Layouts=>venuePage,
+        _=>0
+    };
+    bool PadMenuOpen => confirmExit || mixOpen || !benchmarking && (deskOpen
+        ? view!=View.Race || racePaused
+        : dialog!=Dialog.None || home && opening>=Sting || view==View.Race && (racePaused || backInPit));
 
     bool KeyboardMenuOpen => confirmExit || (!benchmarking && !mixOpen && dialog!=Dialog.Save &&
         (PadMenuOpen || deskOpen && (view!=View.Race || racePaused)));
+
+    bool BackToGraphics()
+    {
+        if(dialog!=Dialog.Graphics || controllerOpen || settingsPage<2 || deskOpen) return false;
+        GraphicsPage(0);
+        return true;
+    }
+
+    // Keep gestures scoped to the visible list. A two-finger swipe delivers
+    // many fractional events, even as the fingers come to rest.
+    Rect2 menuList;
+    float scrollRemainder;
+    ulong lastScroll;
+    PadPage scrollPage;
+    int ListStep(float vertical,float threshold)
+    {
+        ulong now=Time.GetTicksMsec();
+        if(scrollPage!=CurrentPage || now-lastScroll>320 || scrollRemainder*vertical<0)
+            scrollRemainder=0;
+        scrollPage=CurrentPage;
+        lastScroll=now;
+        scrollRemainder+=vertical;
+        if(Math.Abs(scrollRemainder)<threshold) return 0;
+        scrollRemainder=0;
+        return Math.Sign(vertical);
+    }
+
+    bool PanMenu(InputEvent input)
+    {
+        if(input is not (InputEventPanGesture or InputEventMouseButton { Pressed:true,
+            ButtonIndex:MouseButton.WheelDown or MouseButton.WheelUp })) return false;
+        if(confirmExit || confirmCrash || mixOpen || deskOpen || drag!=Drag.None || drawnPage!=CurrentPage) return false;
+        var area=lapScreen?listRect:dialog is Dialog.Library or Dialog.Layouts or Dialog.Telemetry?menuList:default;
+        if(!area.HasArea()) return false;
+        int direction;
+        if(input is InputEventPanGesture pan)
+        {
+            if(!area.HasPoint(pan.Position) || Math.Abs(pan.Delta.X)>Math.Abs(pan.Delta.Y)) return false;
+            direction=ListStep(pan.Delta.Y,lapScreen?1.5f:4);
+        }
+        else
+        {
+            var click=(InputEventMouseButton)input;
+            if(!area.HasPoint(click.Position)) return false;
+            direction=ListStep((click.ButtonIndex==MouseButton.WheelDown?1:-1)*
+                (click.Factor>0?click.Factor:1),1);
+        }
+        if(direction==0) return true;
+        if(lapScreen) { ScrollLaps(direction); return true; }
+        return PageMenu(direction);
+    }
+
+    bool PageMenu(int direction)
+    {
+        if(drawnPage!=CurrentPage) return false;
+        if(deskOpen)
+        {
+            if(deskTab!=0 || InLogReport) return false;
+            ScrollLog(direction*rowCount);
+            return true;
+        }
+        if(lapScreen) return false;
+        if(dialog==Dialog.Telemetry)
+        {
+            int next=runIndex+direction;
+            if(!loadingHistory && next>=0 && next<runHistory.Length)
+            {
+                targets.Clear();
+                SelectRun(next);
+            }
+            return true;
+        }
+        if(dialog==Dialog.Layouts)
+        {
+            int next=venuePage+direction;
+            if(next>=0 && next*RoutesPerPage<venueRoutes.Length)
+            {
+                targets.Clear();
+                ShowRoutePage(next);
+            }
+            return true;
+        }
+        if(dialog!=Dialog.Library || importPreview!=null) return false;
+        if(revisions!=null)
+            revisionPage=Math.Clamp(revisionPage+direction,0,Math.Max(0,(revisions.Length-1)/RevisionsPerPage));
+        else page=Math.Clamp(page+direction,0,Math.Max(0,(saved.Length-1)/3));
+        if(drawnPage!=CurrentPage) targets.Clear();
+        QueueRedraw();
+        return true;
+    }
 
     // The log and flag guide draw on top of a still-clickable page. Limit
     // keyboard focus to the controls registered after the desk background.
@@ -42,7 +139,7 @@ public partial class Studio
         // Keyboard starts at Open designer and the first driver voice.
         // A connected pad retains its one-press Hotlap shortcut.
         bool first=keyboardFocus && voiceList==VoiceList.Closed && !confirmExit && !deskOpen && !mixOpen &&
-            (dialog==Dialog.Setup || home && dialog==Dialog.None);
+            (dialog==Dialog.Setup && !workshopOpen || home && dialog==Dialog.None);
         for(int i=FirstMenuTarget();i<targets.Count;i++)
         {
             var target=targets[i];
@@ -105,6 +202,13 @@ public partial class Studio
         if(!KeyboardMenuOpen || drag!=Drag.None || key.CtrlPressed || key.MetaPressed || key.AltPressed) return false;
         if(!confirmExit && controllerOpen && (padTesting || bindAction>=0 || tuneDrag>=0)) return false;
         var code=key.Keycode;
+        if(WorkshopKey(key)) return true;
+        if(!confirmExit && !confirmCrash)
+        {
+            if(code==Key.Escape && deskOpen && InLogReport) { CloseReport(); return true; }
+            if(code==Key.Escape && BackToGraphics()) return true;
+            if(code is Key.Pageup or Key.Pagedown && PageMenu(code==Key.Pageup?-1:1)) return true;
+        }
         // Tab uses the regular menu path on both live and saved lap screens.
         // A pointer can hide focus even when a connected pad retains an area.
         if(lapScreen && !confirmExit && !deskOpen && !mixOpen && code!=Key.Tab)
@@ -120,6 +224,11 @@ public partial class Studio
             if(back && view==View.Race && racePaused && weatherChoice<0 && (pitPanel || pauseHelp))
                 return PadMenuButton(JoyButton.B);
             return back && home;
+        }
+        if(code==Key.Space && keyboardFocus && !confirmExit && !confirmCrash)
+        {
+            ActivateMenuFocus();
+            return true;
         }
         if(code is not (Key.Tab or Key.Left or Key.Right or Key.Up or Key.Down or Key.Enter or Key.KpEnter))
             return false;
@@ -179,13 +288,21 @@ public partial class Studio
             if(role!=voiceList) { SetVoiceList(role); PlayCue(Cue.Focus); }
             return;
         }
+        var next=NextMenuFocus(padArea,direction);
+        if (next!=padArea) PlayCue(Cue.Focus);
+        padArea=next;
+        QueueRedraw();
+    }
+
+    Rect2 NextMenuFocus(Rect2 current,Vector2 direction)
+    {
         float score=float.PositiveInfinity;
-        var next=padArea;
+        var next=current;
         for(int i=FirstMenuTarget();i<targets.Count;i++)
         {
             var target=targets[i];
             if (target.Pad==PadFocus.None) continue;
-            var delta=target.Area.GetCenter()-padArea.GetCenter();
+            var delta=target.Area.GetCenter()-current.GetCenter();
             float forward=delta.Dot(direction);
             if (forward<1) continue;
             // Prefer a neighbour in the same row or column even for wide buttons.
@@ -200,9 +317,7 @@ public partial class Studio
             score=cost;
             next=target.Area;
         }
-        if (next!=padArea) PlayCue(Cue.Focus);
-        padArea=next;
-        QueueRedraw();
+        return next;
     }
 
     bool PadMotion(InputEventJoypadMotion motion)
@@ -247,6 +362,12 @@ public partial class Studio
 
     bool PadMenuButton(JoyButton button)
     {
+        if(WorkshopButton(button)) return true;
+        if(!confirmExit && !confirmCrash && button is JoyButton.LeftShoulder or JoyButton.RightShoulder &&
+            (deskOpen || dialog is Dialog.Library or Dialog.Layouts) &&
+            PageMenu(button==JoyButton.LeftShoulder?-1:1)) return true;
+        if(deskOpen && !confirmExit && button is not (JoyButton.A or JoyButton.DpadLeft or JoyButton.DpadRight or JoyButton.DpadUp or JoyButton.DpadDown))
+            return false; // The controller maps B and Pause before forwarding other desk controls.
         if(lapScreen && !confirmExit && !deskOpen && !mixOpen) return LapPad(button);
         if(button==JoyButton.Y && padButtons[2]!=button && CanOpenLaps) { OpenLapReview(); return true; }
         if(EditingPaint)
@@ -270,13 +391,14 @@ public partial class Studio
             else if (confirmCrash) CancelCrash();
             else if (controllerOpen && driftAxis>=0) ClearPadTest();
             else if (controllerOpen) ControllerOptions();
-            else if (dialog==Dialog.Graphics) GraphicsOptions();
+            else if (dialog==Dialog.Graphics) { if(!BackToGraphics()) GraphicsOptions(); }
             else if (voiceList!=VoiceList.Closed) SetVoiceList(VoiceList.Closed);
             else if (dialog!=Dialog.None) CancelDialog();
             else if (forecastOpen) OpenForecast(false);
             else if (weatherChoice>=0) PreviewWeather(-1);
             else if (pitPanel) pitPanel=false;
             else if (view==View.Race && pauseHelp) pauseHelp=false;
+            else if (view==View.Race && backInPit && !racePaused) EndSession();
             else if (view==View.Race) PauseRace(false);
             else return false;
             return true;

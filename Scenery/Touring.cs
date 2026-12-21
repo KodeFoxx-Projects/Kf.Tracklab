@@ -38,7 +38,7 @@ public partial class RaceCar
         m.Loft(0,Red,new(-.354f,1.272f,1.181f,1.223f),new(.104f,1.333f,1.216f,1.274f),
             new(.634f,1.312f,1.2f,1.256f),new(.795f,1.267f,1.151f,1.202f));
         m.Box(0,1.298f,.166f,.806f,.021f,.559f,White);
-        Number(m,new(0,1.311f,.166f),Vector3.Right,Vector3.Back,.477f,Black);
+        Number(m,new(0,1.311f,.166f),Vector3.Right,Vector3.Back,.477f);
         m.Front.Box(0,.081f,-2.091f,1.925f,.061f,.508f,Carbon);
         m.Front.Box(0,.293f,-2.307f,.974f,.299f,.055f,Ink);
         m.Front.Box(0,.467f,-2.319f,.574f,.027f,.032f,Alloy);
@@ -93,7 +93,7 @@ public partial class RaceCar
         m.Front.Box(0,.152f,-2.872f,2.373f,.114f,.216f,Carbon);
         m.Box(0,2.298f,-2.519f,2.174f,.122f,.118f,Secondary);
         m.Box(0,2.545f,-1.637f,.905f,.041f,1.485f,White);
-        Number(m,new(0,2.57f,-1.646f),Vector3.Right,Vector3.Back,.537f,Black);
+        Number(m,new(0,2.57f,-1.646f),Vector3.Right,Vector3.Back,.537f);
         for(int i=0;i<5;++i) m.Front.Box(0,.421f+i*.133f,-2.966f,1.277f,.039f,.037f,Alloy);
         m.Front.Box(0,.676f,-2.991f,.26f,.164f,.027f,Wine);
         for(int s=-1;s<=1;s+=2)

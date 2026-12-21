@@ -1,0 +1,46 @@
+// Run a matched matrix on the unpacked game. No changes to player profiles.
+import {spawnSync} from 'node:child_process';
+import {mkdtempSync, readFileSync, writeFileSync} from 'node:fs';
+import {resolve, join} from 'node:path';
+
+const [game, size='1920x1080', profile='balanced', seconds='15', car='0'] = process.argv.slice(2);
+if (!game || !/^\d{3,5}x\d{3,5}$/.test(size) || !['balanced','low','native'].includes(profile)
+    || !/^(?:[1-9]\d|1[0-9]{2})$/.test(seconds) || !/^[012]$/.test(car)) {
+    throw Error('Usage: node tools/track-benchmark.mjs GAME [1920x1080] [balanced|low|native] [10–199 seconds] [0|1|2]');
+}
+const dir=mkdtempSync(resolve('TrackLab-benchmark-'));
+console.log('Local benchmark logs in',dir);
+const setting = profile==='low'?'--low-power':profile==='native'?'--quality=2':'--quality=1';
+const rows=[];
+for (const [venue,route] of [['Heathrow','--venue=heathrow'],['Antwerp','--venue=antwerp'],['Spa','--track=4']]) {
+    for (const camera of ['chase','tv']) for (const rain of [0,3]) {
+        const name = [venue,camera,rain?'wet':'dry'].join('-');
+        const log = join(dir,name+'.log');
+        const args=['--windowed','--resolution',size,'--audio-driver','Dummy','--log-file',log,
+            '--','--tv-test',route,'--layout=0','--car='+car,setting,'--filter=0','--rain='+rain,'--seconds='+seconds];
+        if (camera==='chase') args.push('--chase');
+        const run=spawnSync(resolve(game),args,{timeout:(Number(seconds)+100)*1000,encoding:'utf8'});
+        if (run.error) throw run.error;
+        const lines=readFileSync(log,'utf8').split(/\r?\n/);
+        if (run.status!==0 || lines.some(line=>/^\s*((SCRIPT )?ERROR:|FATAL:|Unhandled exception)/.test(line)))
+            throw Error('Check '+log+' before continuing');
+        const fields=line=>Object.fromEntries(line.split(' ').filter(x=>x.includes('=')).map(x=>x.split('=')));
+        const entry=key=>fields(lines.find(line=>line.startsWith(key+' '))??'');
+        const render=entry('TV_RENDER'), end=entry('TV_DONE');
+        const samples=lines.filter(line=>line.startsWith('TV_SAMPLE ')).map(fields);
+        const build=lines.find(s=>s.startsWith('TV_START '))?.split(' ')[1];
+        const maxMs=Math.max(...samples.map(s=>Number(s.maxMs)));
+        const over50=samples.reduce((n,s)=>n+Number(s.over50),0);
+        if (!build || camera!==render.camera || render.rain!==String(rain) || !samples.length ||
+            ![end.avgFps,end.p95Ms,end.targetFps,maxMs,over50].every(x=>Number.isFinite(Number(x))))
+            throw Error('Incomplete or mismatched measurement in '+log);
+        const row={build,venue,camera,rain,car,profile,seconds,output:render.output,internal:render.resolution,
+            renderer:render.renderer,msaa:render.msaa,...end,maxMs,over50};
+        if (rows.length && ['build','output','renderer','internal','msaa'].some(k=>row[k]!==rows[0][k]))
+            throw Error('Build or render settings changed in '+log);
+        rows.push(row);
+        console.log(name,render.output,render.resolution,end.avgFps,'FPS',end.p95Ms,'ms p95,',over50,'frames at least 50 ms');
+        writeFileSync(join(dir,'summary.json'),JSON.stringify(rows,null,2)+'\n');
+    }
+}
+console.log(rows.filter(r=>r.meanMet==='True' && r.p95Met==='True').length+'/12 met both frame targets.');

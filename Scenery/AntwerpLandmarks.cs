@@ -109,6 +109,22 @@ public partial class CircuitWorld
                     Panel(bay,side,2.45f,y,y+3.33f,0x34414b);
                     if(detail) Mullions(bay+n*.07f,side,2.45f,y,3.33f,cream);
                 }
+                if(s>0 && (detail || Math.Abs(i)<=2))
+                {
+                    V pole=bay+n*2.85f;
+                    Box(bay+n*1.4f,side,.12f,2.96f,12,12.14f,0x584742);
+                    Box(pole,side,.1f,.1f,12,15.8f,gold);
+                    // Facing the entrance from Grote Markt, +Z is on the left.
+                    FlagArt art=i switch {
+                        2=>new(CircuitFlag.None,Local:Emblem.AntwerpProvince),
+                        1=>new(CircuitFlag.None,Local:Emblem.Flanders),
+                        0=>new(CircuitFlag.Belgium),
+                        -1=>new(CircuitFlag.None,Local:Emblem.Europe),
+                        -2=>new(CircuitFlag.None,Local:Emblem.AntwerpCity),
+                        _=>new(flags[(i+9)%flags.Length])
+                    };
+                    AddFlag(pole,15.7f,2.15f,art);
+                }
                 if(!detail) continue;
                 Box(bay+side*1.72f,side,.4f,.42f,5.2f,18.84f,cream);
                 if(!centre)
@@ -128,11 +144,6 @@ public partial class CircuitWorld
                     Panel(relief+n*.04f,side,.3f,20.34f,21.7f,0x94422c);
                     Panel(relief+n*.04f,side,1.25f,21,21.25f,0x94422c);
                 }
-                if(s<0) continue;
-                V pole=bay+n*2.85f;
-                Box(bay+n*1.4f,side,.12f,2.96f,12,12.14f,0x584742);
-                Box(pole,side,.1f,.1f,12,15.8f,gold);
-                VenueFlag(pole,15.7f,2.15f,flags[(i+9)%flags.Length]);
             }
         }
         // The small triangular crown and the statue in the central niche.
@@ -203,7 +214,7 @@ public partial class CircuitWorld
                 V flag=end+new V(0,sign*2.85f);
                 Box(flag,V.UnitX,.11f,.11f,height-4,height+2,0x594f4b);
                 Box((end+flag)*.5f,V.UnitX,.13f,3.05f,height-4,height-3.85f,gilt);
-                AddFlag(flag,height+1.94f,2.25f,RegionalFlag((i+sign)/3,Emblem.Antwerp));
+                AddFlag(flag,height+1.94f,2.25f,RegionalFlag((i+sign)/3,Emblem.AntwerpCity));
             }
         }
     }
@@ -413,7 +424,7 @@ public partial class CircuitWorld
                 Lancet(new(23.2f,7-4*i),V.UnitY,1.4f,9,13);
         }
         Box(new(0,12),V.UnitX,.22f,.22f,16,31,0xb3985e);
-        AddFlag(new(0,12),30.9f,5.4f,new(CircuitFlag.None,Local:Emblem.Antwerp));
+        AddFlag(new(0,12),30.9f,5.4f,new(CircuitFlag.None,Local:Emblem.AntwerpCity));
     }
 
     private void Boerentoren(bool detail)

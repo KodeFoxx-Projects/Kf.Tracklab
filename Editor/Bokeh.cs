@@ -10,6 +10,7 @@ public partial class Studio
     Vector3 focusSettings;
     bool focusReference = false; // Compare the original lens at the same render scale.
     int currentFocusTaps;
+    bool markShaderReady;
     int FocusTaps => quality >= 2 || focusReference ? 18 : 8;
     Shader? fullLens, compactLens;
 
@@ -45,6 +46,11 @@ public partial class Studio
         {
             focusScreen.Show();
             rubber.MaterialOverride=focusTracks;
+            if(!markShaderReady)
+            {
+                MaterialWarmup.Submit(this,rubber.Multimesh,focusTracks);
+                markShaderReady=true;
+            }
         }
         int taps=warmupTaps??FocusTaps;
         if(currentFocusTaps!=taps)

@@ -143,7 +143,11 @@ public partial class Studio
 
     void ApplyPaint(RaceCar car)
     {
-        car.SetLivery(Pattern,PaintAt(0),PaintAt(1),PaintAt(2));
+        car.SetLivery(garage.Scheme(ClassId),PaintAt(0),PaintAt(1),PaintAt(2));
+        Color Helmet(int i)=>new(garage.HelmetColour(ClassId,i));
+        car.SetHelmetPaint(garage.HelmetScheme(ClassId),Helmet(0),Helmet(1),Helmet(2));
+        car.SetMarkings(garage.Number(ClassId),garage.Sponsor(ClassId,0),garage.Sponsor(ClassId,1),
+            garage.Sponsor(ClassId,2),garage.Sponsor(ClassId,0,true),garage.Sponsor(ClassId,1,true),garage.Sponsor(ClassId,2,true));
         car.SetDriver(femaleDriver);
     }
     void AimShowroom()
@@ -155,7 +159,12 @@ public partial class Studio
             -MathF.Cos(showroomYaw)*MathF.Cos(showroomPitch));
         float longitudinal=Math.Abs(MathF.Cos(showroomYaw))*MathF.Sin(showroomPitch);
         float fit=truck?5.85f+.85f*longitudinal:3.85f+2.55f*longitudinal*longitudinal;
-        if (inspectDriver && previewCar!=null)
+        if(workshopHelmet && previewCar!=null)
+        {
+            center=previewCar.DriverHead;
+            fit=.53f;
+        }
+        else if (inspectDriver && previewCar!=null)
         {
             center=previewCar.DriverHead-Vector3.Up*.1f;
             fit=truck?1.72f:1.28f;
@@ -166,7 +175,7 @@ public partial class Studio
     }
     void SyncPaint()
     {
-        Color sample=PaintAt(channel);
+        Color sample=new(WorkshopInk(channel));
         hue=sample.H; saturation=sample.S; brightness=sample.V;
     }
     void Repaint(bool save=true)
@@ -189,7 +198,7 @@ public partial class Studio
 
     void ApplyCustomPaint(bool save)
     {
-        garage.Paint(ClassId,channel,Color.FromHsv(hue,saturation,brightness).ToHtml(false));
+        PaintWorkshop(Color.FromHsv(hue,saturation,brightness).ToHtml(false));
         // Keep the chosen hue through grey/black and avoid rounding each step to RGB.
         Repaint(false);
         if(save) SaveGarage();
@@ -231,7 +240,7 @@ public partial class Studio
     void PaintMixer(float x,float y,float width)
     {
         Label(Channels[channel]+" colour",x,y+17,18,Text,bold);
-        Label("#"+garage.Colour(ClassId,channel).ToUpperInvariant(),x+width-103,y+17,13,Dim,bold,1);
+        Label("#"+WorkshopInk(channel).ToUpperInvariant(),x+width-103,y+17,13,Dim,bold,1);
         Button(new(x+width-82,y,82,35),"Done",TogglePaintMixer,primary:true);
         toneArea=new(x,y+51,width,116);
         hueRail=new(x,y+182,width,21);
@@ -266,7 +275,7 @@ public partial class Studio
             // The GT-exclusive swatch sits between the heading and reset.
             var tab=i==Garage.Comet ? new Rect2(x+cell+7,y+2,cell,30)
                 : new Rect2(x+(i%3)*(cell+7),y+37+(i/3)*36,cell,30);
-            if(i==Pattern) Box(tab.Grow(1.7f),High,8);
+            if(i==Pattern && garage.Design(ClassId)<0) Box(tab.Grow(1.7f),High,8);
             Box(tab,Hot(tab)?Hover:Ink,7);
             float sx=tab.Position.X+13, sy=tab.GetCenter().Y-8.5f;
             for(int j=0;j<3;j++)
@@ -275,7 +284,7 @@ public partial class Studio
                 DrawColoredPolygon(new Vector2[]{new(sx,sy),new(sx+7,sy),new(sx+2,sy+17),new(sx-5,sy+17)},colour);
                 sx+=7;
             }
-            Label(Patterns[i],tab.Position.X+41,tab.GetCenter().Y,13,i==Pattern?Text:Dim,bold);
+            Label(Patterns[i],tab.Position.X+41,tab.GetCenter().Y,13,i==Pattern && garage.Design(ClassId)<0?Text:Dim,bold);
             Register(tab,()=>{garage.SelectPattern(ClassId,n);Repaint();},pad:PadFocus.Item);
         }
         for(int i=0;i<3;i++)
@@ -304,6 +313,7 @@ public partial class Studio
     }
     void SessionSetup()
     {
+        if(workshopOpen) { DrawWorkshop(); return; }
         var body=GaragePanel;
         Register(body);
         FloatBox(body,14); Box(body,Panel,14);
@@ -337,7 +347,11 @@ public partial class Studio
         },"eye");
         IconButton(new(stage.End.X-46,y+421,36,34),"fit",()=>{inspectDriver=false;showroomYaw=.85f;showroomPitch=.40f;AimShowroom();},"Reset camera");
         Label("Model",x,y+490,16,Text,bold);
-        Label("Same performance within class",x+left,y+490,13,Dim,medium,1);
+        Label(garage.Design(ClassId)<0?"Same performance within class":RaceDesigns.All[garage.Design(ClassId)].Name+"   /   #"+garage.Number(ClassId),
+            x+68,y+490,13,Dim,medium,0,205);
+        workshopButton=new(x+left-250,y+471,250,34);
+        Button(workshopButton,"Designs, sponsors & helmet",OpenWorkshop,"palette",true,
+            $"{RaceDesigns.Count} designs, {Garage.SponsorCount} sponsors, number and helmet");
         Choice(new Rect2(x,y+511,left,42),ModelNames[ClassId],Variant,i=>
         {
             garage.SelectVariant(ClassId,i); ShowCar(carClass); SaveGarage();

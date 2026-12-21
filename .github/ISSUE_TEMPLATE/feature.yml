@@ -21,3 +21,8 @@ body:
     attributes:
       label: Sketches, examples or workarounds
       description: Add any context that helps explain your idea.
+  - type: textarea
+    id: desktop_access
+    attributes:
+      label: Desktop controls and existing features
+      description: For menu changes, describe how to reach and leave the feature with a keyboard, gamepad, mouse or trackpad. Which existing actions or details must stay available?

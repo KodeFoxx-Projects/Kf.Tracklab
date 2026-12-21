@@ -28,7 +28,7 @@ public partial class RaceCar
         m.Box(0,1.903f,.714f,1.932f,.872f,.118f,Red);
         m.Box(0,1.993f,.791f,1.147f,.425f,.074f,Glass);
         m.Box(0,2.54f,-.051f,.85f,.038f,.619f,White);
-        Number(m,new(0,2.563f,-.056f),Vector3.Right,Vector3.Back,.494f,Black);
+        Number(m,new(0,2.563f,-.056f),Vector3.Right,Vector3.Back,.494f);
         for(int i=-2;i<=2;i++)
             m.Box(i*.352f,2.479f,-.86f,.134f,.064f,.113f,Gold);
         for(int s=-1;s<=1;s+=2)

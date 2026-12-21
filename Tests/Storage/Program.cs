@@ -120,6 +120,7 @@ try
     TestCopy(Path.Combine(root, "copies"));
     TestMissingPrimary(Path.Combine(root, "recovery"));
     TestGarage(Path.Combine(root, "paint"));
+    TestRaceDesigns(Path.Combine(root, "presets"));
     TestRunLog(Path.Combine(root, "playtest"));
     TestReadableLog(Path.Combine(root, "report-profile"));
     TestRunFeed(Path.Combine(root, "feed"));
@@ -462,6 +463,196 @@ static void TestRunFeed(string profile)
     Check(RunLog.ReadRecent(first).Length == 1, "Complete record without final newline");
     Check(RunLog.ReadRecent(unrelated).Length == 0 && RunLog.ReadRecent(big).Length == 0 &&
         RunLog.ReadRecent(Historical("1999")).Length == 0, "Ignore unrelated, oversized or missing files");
+}
+
+static void TestRaceDesigns(string directory)
+{
+    var all=RaceDesigns.All;
+    int last=all.Length-1, lastSponsor=Garage.SponsorCount-1;
+    Check(all.Length>=216 && all.Length==RaceDesigns.Count && all.All(d=>d.Name.Length is >0 and <=14) &&
+        all.Select(d=>d.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count()==all.Length &&
+        all.Select(d=>(d.Main,d.Second,d.Accent)).Distinct().Count()==all.Length &&
+        all.Chunk(RaceDesigns.GroupSize).All(page=>page.Length==9 && page.Select(d=>d.Group).Distinct().Count()==1) &&
+        all.Select(d=>d.Group).Distinct().Count()==all.Length/RaceDesigns.GroupSize,
+        "Full pages of nine distinct preset paints with compact names");
+    Check(all[53].Name=="Strobe" && all[54].Name=="Spotify" && all[55].Name=="Silver Arrows" &&
+        all[56].Name=="Black Arrows" && RaceDesigns.ForSponsor(54)==54 && RaceDesigns.ForSponsor(55)==56,
+        "Stable IDs at the original catalogue boundary");
+    Check(all.All(d=>d.Scheme is >=0 and <=18 and not Garage.Comet) &&
+        all.GroupBy(d=>d.Scheme).Count()==18, "Designs use every non-Comet scheme");
+
+    var garage=new Garage(directory);
+    string Body(int car,int model,int id,int channel) => $"b{((car*3+model)*all.Length+id)*3+channel:x5}";
+    string Helmet(int car,int id,int channel) => $"d{(car*all.Length+id)*3+channel:x5}";
+    for (int car=0;car<3;car++)
+    {
+        Check(garage.Number(car)==7 && garage.Design(car)==-1 && garage.HelmetDesign(car)==-1 &&
+            garage.Scheme(car)==0 && garage.HelmetScheme(car)==0,"Defaults retain manual paint");
+        garage.SetNumber(car,car==0?0:car==1?7:99);
+        for (int slot=0;slot<3;slot++)
+        {
+            Check(garage.Sponsor(car,slot)==-1 && garage.Sponsor(car,slot,true)==-1,"Empty sponsor slots");
+            garage.SetSponsor(car,slot,car*3+slot);
+            garage.SetSponsor(car,slot,lastSponsor-car*3-slot,true);
+        }
+        garage.SelectPattern(car,Garage.PatternCount(car)-1);
+        garage.Paint(car,0,"eeaaff");
+        garage.PaintHelmet(car,1,"deffed");
+        for(int model=0;model<3;model++)
+        {
+            garage.SelectVariant(car,model);
+            for(int i=0;i<all.Length;i++)
+            {
+                var design=all[i];
+                garage.SelectDesign(car,i);
+                garage.SelectHelmetDesign(car,i);
+                Check(garage.Scheme(car)==design.Scheme && garage.HelmetScheme(car)==design.Scheme,
+                    "Body and helmet load the selected motif");
+                string[] palette=[design.Main,design.Second,design.Accent];
+                Check(palette.Distinct().Count()==3 && palette.All(c=>c.Length==6 && c.All(char.IsAsciiHexDigit)),
+                    "Three valid channels per preset");
+                for(int ch=0;ch<3;ch++)
+                {
+                    Check(garage.Colour(car,ch)==palette[ch],"New body combination has its own paint");
+                    if (model==0)
+                    {
+                        Check(garage.HelmetColour(car,ch)==palette[ch],"Independent helmet palette");
+                        garage.PaintHelmet(car,ch,Helmet(car,i,ch).ToUpperInvariant());
+                    }
+                    garage.Paint(car,ch,Body(car,model,i,ch).ToUpperInvariant());
+                }
+            }
+        }
+    }
+    garage.SelectHelmetDesign(0,0);
+    Check(garage.Save(),"Save a fully painted catalogue");
+    string path=Path.Combine(directory,"garage.json");
+    Check(new FileInfo(path).Length>65536,"Full catalogue exceeds the previous profile budget");
+    garage=new Garage(directory);
+    Check(garage.Design(0)==last && garage.HelmetDesign(0)==0 && garage.Number(0)==0 &&
+        garage.Number(1)==7 && garage.Number(2)==99,"Class-specific helmet, design and number persist");
+    for(int car=0;car<3;car++)
+    {
+        for(int slot=0;slot<3;slot++)
+            Check(garage.Sponsor(car,slot)==car*3+slot && garage.Sponsor(car,slot,true)==lastSponsor-car*3-slot,
+                "All six sponsor slots persist independently");
+        for(int model=0;model<3;model++)
+        {
+            garage.SelectVariant(car,model);
+            for(int i=0;i<all.Length;i++)
+            {
+                garage.SelectDesign(car,i);
+                garage.SelectHelmetDesign(car,i);
+                for(int ch=0;ch<3;ch++)
+                    Check(garage.Colour(car,ch)==Body(car,model,i,ch) &&
+                        garage.HelmetColour(car,ch)==Helmet(car,i,ch),
+                        "Preset body paint follows model while helmet follows class");
+            }
+        }
+    }
+    garage.PaintHelmet(1,2,"#bada55");
+    garage.Reset(1);
+    Check(garage.Colour(1,2)==all[last].Accent && garage.HelmetColour(1,2)==Helmet(1,last,2) &&
+        garage.Colour(1,0,Garage.Comet,0)=="eeaaff","Body reset leaves helmet and GT Comet alone");
+    garage.ResetHelmet(1);
+    Check(garage.HelmetColour(1,0)==all[last].Main,"Helmet reset uses its own design");
+    garage.SelectVariant(1,0);
+    garage.SelectDesign(1,-1);
+    garage.SelectHelmetDesign(1,-1);
+    Check(garage.Scheme(1)==Garage.Comet && garage.Colour(1,0)=="eeaaff" &&
+        garage.HelmetColour(1,1)=="deffed","Return to manual paint without losing colours");
+    garage.SelectDesign(1,8);
+    garage.SelectPattern(1,2);
+    garage.SetSponsor(1,0,-1);
+    Check(garage.Design(1)==-1 && garage.Scheme(1)==2 && garage.Sponsor(1,0)==-1 &&
+        garage.Sponsor(1,0,true)==lastSponsor-3,"Manual pattern and sponsor removal");
+
+    var data=System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!;
+    data["Designs"]![1]=RaceDesigns.Count;
+    data["Helmets"]![0]=-9;
+    data["Numbers"]![2]=100;
+    data["Sponsors"]![0]=Garage.SponsorCount;
+    data["HelmetPaint"]=null;
+    File.WriteAllText(path,data.ToJsonString());
+    garage=new Garage(directory);
+    Check(garage.Design(1)==-1 && garage.HelmetDesign(0)==-1 && garage.Number(2)==7 &&
+        garage.Sponsor(0,0)==-1 && garage.Sponsor(0,1)==1 && garage.Colour(0,2)==Body(0,2,last,2) &&
+        garage.HelmetColour(1,1)==all[last].Second,"Corrupt selections do not discard valid paints");
+
+    TestSponsorColours(Path.Combine(directory,"sponsors"));
+    TestDesignMigration(directory);
+    Console.WriteLine($"All {all.Length} designs, {Garage.SponsorCount} sponsors, numbers and paint migration passed.");
+}
+
+static void TestSponsorColours(string directory)
+{
+    var garage=new Garage(directory);
+    Check(Garage.SponsorCount>=154 && RaceDesigns.ForSponsor(-1)==-1 &&
+        RaceDesigns.ForSponsor(Garage.SponsorCount)==-1 && !garage.UseSponsorColours(0),
+        "Missing main sponsors have no colour action");
+    garage.SetNumber(0,28);
+    garage.SetSponsor(0,1,7);
+    garage.SetSponsor(0,2,53);
+    garage.SetSponsor(0,1,15,true);
+    garage.SetSponsor(0,2,11,true);
+    for(int id=0;id<Garage.SponsorCount;id++)
+    {
+        int design=RaceDesigns.ForSponsor(id);
+        var target=RaceDesigns.All[design];
+        Check(target.Sponsor==id,"One palette per sponsor in stable sponsor order");
+        int body=garage.Design(0), helmet=garage.HelmetDesign(0);
+        garage.SetSponsor(0,0,id);
+        Check(garage.Design(0)==body && garage.UseSponsorColours(0) && garage.Design(0)==design &&
+            garage.HelmetDesign(0)==helmet && garage.Colour(0,0)==target.Main,
+            "Sponsor colours are explicit and leave the helmet intact");
+        int other=Garage.SponsorCount-1-id;
+        garage.SetSponsor(0,0,other,true);
+        Check(garage.HelmetDesign(0)==helmet && garage.UseSponsorColours(0,true) &&
+            garage.HelmetDesign(0)==RaceDesigns.ForSponsor(other) && garage.Design(0)==design &&
+            garage.Number(0)==28 && garage.Sponsor(0,0)==id && garage.Sponsor(0,0,true)==other &&
+            garage.Sponsor(0,1)==7 && garage.Sponsor(0,2)==53 &&
+            garage.Sponsor(0,1,true)==15 && garage.Sponsor(0,2,true)==11,
+            "Helmet sponsor palette preserves the number, car and secondary decals");
+    }
+    garage.Paint(0,1,"fada00");
+    garage.SelectDesign(0,0);
+    Check(garage.UseSponsorColours(0) && garage.Colour(0,1)=="fada00","Return to custom sponsor colours");
+    garage.SetSponsor(0,0,-1);
+    Check(!garage.UseSponsorColours(0) && garage.Colour(0,1)=="fada00","Removing a decal preserves the paint");
+}
+
+static void TestDesignMigration(string directory)
+{
+    const int old=54;
+    var body=new string?[9*old*3];
+    var helmet=new string?[3*(old+1)*3];
+    for(int row=0;row<9;row++) body[((row+1)*old-1)*3+2]=$"cafe0{row}";
+    for(int car=0;car<3;car++)
+    {
+        helmet[car*(old+1)*3]=$"face0{car}";
+        helmet[(car*(old+1)+old)*3+1]=$"beef0{car}";
+    }
+    File.WriteAllText(Path.Combine(directory,"garage.json"),JsonSerializer.Serialize(new
+    {
+        Version=2, Variants=new int[3], Patterns=new int[3], Paint=new string?[3*3*9*3],
+        Designs=new[]{53,53,53}, Helmets=new[]{53,53,53}, DesignPaint=body, HelmetPaint=helmet
+    }));
+    var garage=new Garage(directory);
+    for(int car=0;car<3;car++)
+    {
+        Check(garage.HelmetColour(car,1)==$"beef0{car}","Preserve old helmet row");
+        garage.SelectHelmetDesign(car,-1);
+        Check(garage.HelmetColour(car,0)==$"face0{car}","Preserve manual helmet row");
+        for(int model=0;model<3;model++)
+        {
+            garage.SelectVariant(car,model);
+            Check(garage.Colour(car,2)==$"cafe0{3*car+model}","Preserve old model row");
+            garage.SelectDesign(car,54);
+            Check(garage.Colour(car,2)==RaceDesigns.All[54].Accent,"New palette starts clean");
+            garage.SelectDesign(car,53);
+        }
+    }
+    Check(garage.Save() && new Garage(directory).Colour(2,2)=="cafe08","Persist migrated catalogue width");
 }
 
 static void TestGarage(string directory)

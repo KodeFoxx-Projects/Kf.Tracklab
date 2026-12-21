@@ -354,7 +354,7 @@ public partial class Studio
             return NavigateMix(keyCode);
         }
         if (deskOpen && code==JoyButton.B && (view!=View.Race || padButtons[2]!=code))
-        { Desk(deskTab); return true; }
+        { if(InLogReport) CloseReport(); else Desk(deskTab); return true; }
         if (home && opening<Sting && dialog==Dialog.None && !deskOpen)
         {
             if (code is JoyButton.A or JoyButton.B or JoyButton.Start) Skip();

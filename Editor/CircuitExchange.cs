@@ -9,6 +9,7 @@ public partial class Studio
     ProjectStore.Revision[]? revisions;
     (Circuit design, Layout layout)? importPreview;
     int revisionPage;
+    const int RevisionsPerPage=6;
 
     void ChooseCircuitFile(bool export)
     {
@@ -64,7 +65,7 @@ public partial class Studio
 
     void DrawExchange()
     {
-        const int rows=6;
+        const int rows=RevisionsPerPage;
         Vector2 size=new(650,522);
         Rect2 body=new((Size-size)/2,size);
         Register(body);
@@ -96,6 +97,7 @@ public partial class Studio
             return;
         }
         var entries=revisions!;
+        menuList=new(x,y+101,r-x,394);
         Label("Choose a local version to preview. Restoring it creates a separate circuit.",x,y+82,14,Dim);
         for (int i=0;i<rows && revisionPage*rows+i<entries.Length;++i)
         {
@@ -115,9 +117,10 @@ public partial class Studio
         else
         {
             int pages=(entries.Length+rows-1)/rows;
-            Label($"Newest first    ·    Page {revisionPage+1} of {pages}",x,y+470,14,Dim);
-            IconButton(new(r-88,y+450,40,40),"back",revisionPage>0?()=>--revisionPage:null,"Newer autosaves");
-            IconButton(new(r-40,y+450,40,40),"next",revisionPage+1<pages?()=>++revisionPage:null,"Older autosaves");
+            string keys=usingPad?"LB / RB":"PgUp / PgDn";
+            Label($"Newest first    ·    Page {revisionPage+1} of {pages}    ·    {keys} to change page",x,y+470,14,Dim);
+            IconButton(new(r-88,y+450,40,40),"back",revisionPage>0?()=>PageMenu(-1):null,"Newer autosaves");
+            IconButton(new(r-40,y+450,40,40),"next",revisionPage+1<pages?()=>PageMenu(1):null,"Older autosaves");
         }
     }
 }

@@ -14,7 +14,7 @@ public partial class CircuitWorld
     private readonly List<Vector2> _clothUv=new();
     private readonly List<Color> _clothInfo=new();
     private readonly List<int> _clothIndices=new();
-    private enum Emblem { None, Antwerp, Flanders, HeusdenZolder }
+    private enum Emblem { None, AntwerpCity, Flanders, HeusdenZolder, AntwerpProvince, Europe }
     private readonly record struct FlagArt(CircuitFlag Flag,uint? Stripe=null,uint? Band=null,
         uint? Accent=null,Emblem Local=Emblem.None);
     private readonly List<FlagArt> _flagArt=new();
@@ -41,6 +41,10 @@ public partial class CircuitWorld
 
     private void AddFlag(V pole,float top,float width,FlagArt art)
     {
+        // National colours are fixed. A kerb palette from the pit tower
+        // must not allocate a second copy of the same national design.
+        if(art.Flag is CircuitFlag.Belgium or CircuitFlag.UK or CircuitFlag.England)
+            art=new(art.Flag);
         int slot=_flagArt.IndexOf(art);
         if (slot<0)
         {
@@ -80,7 +84,7 @@ public partial class CircuitWorld
             Box(pole,f,.2f,.2f,8.5f,18.75f,0xafbec6);
             Box(pole,f,.29f,.29f,18.75f,19,0xe5cc80);
             var design=london ? new FlagArt(index%2==0?CircuitFlag.UK:CircuitFlag.England) :
-                RegionalFlag(index,antwerp?Emblem.Antwerp:Emblem.HeusdenZolder);
+                RegionalFlag(index,antwerp?Emblem.AntwerpCity:Emblem.HeusdenZolder);
             AddFlag(pole,18.65f,4.4f,design);
             index++;
         }
