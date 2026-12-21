@@ -32,6 +32,9 @@ public partial class Studio
         mechanicalTrouble=cfg.GetValue("hotlap","mechanical_trouble",false).AsBool();
         quality=cfg.GetValue("graphics","quality",1).AsInt32();
         if(quality<0 || quality>=QualityNames.Length) quality=1;
+        renderLimit=cfg.GetValue("graphics","render_limit",0).AsInt32();
+        if(Array.IndexOf(RenderLimits,renderLimit)<0) renderLimit=0;
+        economyScenery=cfg.GetValue("graphics","economy_scenery",false).AsBool();
         edgeMode=cfg.GetValue("graphics","msaa",0).AsInt32();
         if(edgeMode<0 || edgeMode>=EdgeNames.Length) edgeMode=0;
         useFocus=cfg.GetValue("graphics","focus",true).AsBool();
@@ -65,6 +68,8 @@ public partial class Studio
         config.SetValue("app","class",(int)carClass);
         config.SetValue("app","fullscreen",fullScreenPreference);
         config.SetValue("graphics","quality",quality);
+        config.SetValue("graphics","render_limit",renderLimit);
+        config.SetValue("graphics","economy_scenery",economyScenery);
         config.SetValue("graphics","msaa",edgeMode);
         config.SetValue("graphics","tape",tapeStrength);
         config.SetValue("captions","visibility",captionMode);

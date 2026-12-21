@@ -19,6 +19,7 @@ public partial class CircuitWorld
                     uniform float overcast;
                     uniform float sunshine;
                     uniform bool detailed_light;
+                    uniform bool airfield;
 
                     float hash(vec2 p) {
                         vec3 a = fract(p.xyx * vec3(0.1031, 0.1030, 0.0973));
@@ -68,6 +69,7 @@ public partial class CircuitWorld
                         rgb = mix(rgb,vec3(1.,1.,.96),smoothstep(.99991,.99995,glow));
                         float high = .075 + .16*ridge(side*7.);
                         float low = .025 + .11*ridge(side*11.+7.);
+                        if (airfield) { high *= .19; low *= .16; }
                         rgb = mix(vec3(.55,.65,.74)+west*vec3(.26,.14,.04),rgb,smoothstep(high-.001,high+.001,y));
                         rgb = mix(vec3(.38,.53,.59)+west*vec3(.2,.08,.04),rgb,smoothstep(low-.001,low+.001,y));
                         rgb = mix(vec3(.67,.76,.83)+west*vec3(.22,.1,.02),rgb,smoothstep(.0,.13,y));

@@ -48,7 +48,15 @@ public partial class Studio
         if (home) DrawWelcome();
         else
         {
-            if (Plan) { DrawMap(); SectorPins(); DrawDesignGuides(); if(profile) DrawElevation(); }
+            if (Plan)
+            {
+                DrawReference();
+                DrawMap();
+                SectorPins();
+                if (mode==Mode.Props) DrawPropMarkers();
+                else if (mode is not (Mode.Align or Mode.Calibrate)) DrawDesignGuides();
+                if(profile) DrawElevation();
+            }
             if (view == View.Lap) DrawPlayback();
             else DrawTools();
             if (Plan) Inspector();
@@ -274,8 +282,8 @@ public partial class Studio
         Box(new Rect2(x,y,Dock,Size.Y-y),Panel);
         Line(x,y,x,Size.Y,Divider);
         void Rule(float at)=>Line(l,at,r,at,Divider);
-        Icon("flag",new(l+10,y+35),Accent,22);
-        Label("Circuit",l+31,y+35,20,Text,bold);
+        if (mode is Mode.Props or Mode.Align or Mode.Calibrate) { DrawMapPanel(l,y,w); return; }
+        Button(new(l,y+17,w-92,36),"Map & objects",()=>SetMode(Mode.Align),hint:"Trace a map or add objects  ·  M");
         bool closed=track.Closed;
         string badge=layout.Conflict!=null?"Check":closed?"Closed":"Open";
         var pill=new Rect2(r-80,y+22,80,26);

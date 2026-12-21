@@ -11,6 +11,7 @@ public partial class CircuitWorld
 
     private void DrawFacilities(Circuit c, Layout layout)
     {
+        PitDisplay=null;
         MainStands.Clear();
         if (layout.Road.Length < 2) return;
         var road = layout.Road;
@@ -26,6 +27,11 @@ public partial class CircuitWorld
             {
                 if (_clearance.Guardrail(i,side) && _clearance.Guardrail(j-1,side))
                 {
+                    if(_clearance.Street)
+                    {
+                        StreetWall(a,b,side*(half+_clearance.WallGap));
+                        continue;
+                    }
                     var p = a.Position+Right(a.Tangent)*side*(half+8);
                     var q = b.Position+Right(b.Tangent)*side*(half+8);
                     float pa=EdgeHeight(a,side*(half+8)),pb=EdgeHeight(b,side*(half+8));
@@ -38,7 +44,7 @@ public partial class CircuitWorld
                 if (wa == 0 && wb == 0) continue;
                 if (wa == 0) ia = wa = half+1.5f;
                 if (wb == 0) ib = wb = half+1.5f;
-                Strip(a,b,side*(half+.5f),side*(half+.5f),side*wa,side*wb,-.34f,0xc3ac7f,5);
+                Strip(a,b,side*(half+.5f),side*(half+.5f),side*wa,side*wb,-.34f,_venue.Gravel,5);
                 Strip(a,b,side*half,side*half,side*ia,side*ib,-.29f,0x538582,1);
                 if (wa > half+8.5f && wb > half+8.5f)
                 {
@@ -58,20 +64,14 @@ public partial class CircuitWorld
         if (c.Closed && layout.Length > 100) DrawLights(c,layout);
     }
 
-    private void DrawCircuitBadge(Circuit c,V mount,V forward)
+    private void DrawCircuitBadge(Circuit c,V mount,V forward,float bottom=7.79f,float width=3.6f)
     {
         var across=Right(forward);
         float depth=.11f;
-        Vector3 Point(V uv)=>_batch.Aligned(mount+across*((uv.X-.5f)*3.6f)-forward*depth,10.19f-uv.Y*2.4f);
-        CircuitFlags.Paint(c.Flag,c.KerbStripe,c.KerbBand,c.KerbAccent,(a,b,d,e,ink)=>
-        {
-            _batch.Quad(Point(a),Point(b),Point(d),Point(e),ink);
-            // Separate overlays from their background without displacing
-            // adjacent tiles of a chequer or tricolour.
-            if(c.Flag is CircuitFlag.Diamond or CircuitFlag.Cross or CircuitFlag.Switzerland ||
-                depth==.11f && c.Flag is CircuitFlag.Slashes or CircuitFlag.Chevron or CircuitFlag.Japan
-                    or CircuitFlag.Denmark or CircuitFlag.Sweden or CircuitFlag.Finland) depth+=.015f;
-        });
+        Vector3 Point(V uv)=>_batch.Aligned(mount+across*((uv.X-.5f)*width)-forward*depth,bottom+(1-uv.Y)*width/1.5f);
+        CircuitFlags.Paint(c.Flag,c.KerbStripe,c.KerbBand,c.KerbAccent,
+            (a,b,d,e,ink)=>_batch.Quad(Point(a),Point(b),Point(d),Point(e),ink),
+            layer=>depth=.11f+layer*.015f);
     }
 
     private void DrawLights(Circuit c, Layout layout)
@@ -137,12 +137,12 @@ public partial class CircuitWorld
             Box(wall,f,length+16,.7f,-.5f,1.4f,0xecede1);
         while (bays >= 1 && !_clearance.Fits(center.Position+r*22,f,bays*12+4,28)) --bays;
         // An odd count puts an open door directly behind the service marks.
-        if (bays > 0) DrawGarages(center,r,bays%2==0?bays-1:bays);
+        if (bays > 0) DrawGarages(c,center,r,bays%2==0?bays-1:bays);
         V straight = center.Position - r*V.Dot(center.Position - pit[0].Position,r);
         DrawStands(straight,f,r,c.Width,length);
     }
 
-    private void DrawGarages(Sample center, V r, int bays)
+    private void DrawGarages(Circuit c,Sample center, V r, int bays)
     {
         float length = bays * 12;
         V f = center.Tangent;
@@ -155,6 +155,7 @@ public partial class CircuitWorld
         Box(garage,f,length,17,-.4f,5,0xb7bdb5);
         Box(garage-r*4,f,length,10,5,8,0x3d5761);
         Box(garage-r*4,f,length+2,12,8,8.75f,0xedeee4);
+        GarageDetails(c,garage,f,r,length);
         for (int i = 0; i < bays; ++i)
         {
             var p = garage + f*((i - (bays-1)*.5f)*12);
@@ -169,7 +170,7 @@ public partial class CircuitWorld
                 }
                 Box(p-r*8.9f,f,9.8f,.3f,3.64f,3.8f,0xfff9d1);
             }
-            Box(p-r*9.15f,f,11,.5f,4.2f,4.85f,(i/3)%2 == 0 ? Red : Teal);
+            Box(p-r*9.15f,f,11,.5f,4.2f,4.85f,(i/3)%2 == 0 ? _venue.Accent : _venue.Trim);
             Box(p + r*4,f,7,3,5,5.45f,0x7e8e91);
             Box(p - r*3,f,1.2f,10,8.75f,8.95f,0xb0bec1);
             _batch.Flat(p-r*12 + f*5.5f,f,.3f,4.8f,-.1f,Edge);
@@ -191,24 +192,37 @@ public partial class CircuitWorld
         {
             V p = straight - r*(width/2 + 17) + f*((i-(blocks-1)*.5f)*52);
             if (!_clearance.Fits(p,f,50,21)) continue;
+            if (!ClearOfProps(p,f,50,21)) continue;
             MainStands.Add(p);
-            _batch.Flat(p + new V(4,4),f,50,21,-.26f,0x415944);
-            Box(p+r*10,f,50,.6f,-.4f,1.5f,0xcdcec5);
-            for (int row = 0; row < 9; ++row)
-            {
-                var step = p + r*(7-row*1.6f);
-                Box(step,f,48,1.62f,-.45f,1+row*.86f,0xbec5ba);
-                for (int sec = 0; sec < 5; ++sec)
-                {
-                    var chairs = step+f*((sec-2)*9.4f);
-                    _batch.Flat(chairs,f,8.5f,1.12f,1.13f + row*.86f,
-                        ((row+sec)%5 == 0) ? 0xe6e1d3u : (i%2 == 1) ? 0xb64539u : 0x3a6d83u);
-                }
-            }
-            for (int post = -2; post <= 2; ++post)
-                Box(p-r*7+f*post*11,f,.7f,.7f,-.45f,12,0x717e7f);
-            Box(p-r*5.8f,f,49,7,11.8f,12.4f,0xe6e9e2);
+            StandBlock(p,f,r,i);
         }
+    }
+
+    private void StandBlock(V p,V f,V r,int i)
+    {
+        _batch.Flat(p + new V(4,4),f,50,21,-.26f,0x415944);
+        Box(p+r*10,f,50,.6f,-.4f,1.5f,0xcdcec5);
+        for (int row = 0; row < 9; ++row)
+        {
+            var step = p + r*(7-row*1.6f);
+            Box(step,f,48,1.62f,-.45f,1+row*.86f,0xbec5ba);
+            for (int sec = 0; sec < 5; ++sec)
+            {
+                var chairs = step+f*((sec-2)*9.4f);
+                uint colour=((row+sec)%5 == 0) ? 0xe6e1d3u : ((sec+i)%3==0) ? _venue.Trim : _venue.Accent;
+                float seat=1.13f+row*.86f;
+                _batch.Flat(chairs,f,8.5f,1.12f,seat,colour);
+                if (_coarse || _economy) continue;
+                // One cutout strip of spectators per seating block in the same
+                // mesh as the steps. Leave the gangways and seat fronts clear.
+                var span=f*4.25f;
+                float seed=row*37+sec*11+i*103;
+                _batch.Quad(_batch.Aligned(chairs-span,seat),_batch.Aligned(chairs-span,seat+1.37f),
+                    _batch.Aligned(chairs+span,seat+1.37f),_batch.Aligned(chairs+span,seat),colour,
+                    -2,from:seed,to:seed+10);
+            }
+        }
+        StandRoof(p,f,r);
     }
 
     private void Box(V p, V tangent, float length, float width, float bottom, float top, uint tint)

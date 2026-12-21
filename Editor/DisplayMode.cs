@@ -92,7 +92,7 @@ public partial class Studio
     float SceneScale(Vector2I size)
     {
         float pixels=Math.Max(1f,(float)size.X*size.Y);
-        return quality switch
+        float preset=quality switch
         {
             0=>Math.Clamp(MathF.Sqrt(1100000f/pixels),.25f,.82f),
             1=>Math.Clamp(MathF.Sqrt(2304000f/pixels),.25f,1f),
@@ -102,6 +102,10 @@ public partial class Studio
                 8192f/Math.Max(1,Math.Max(size.X,size.Y))),1f,quality==3?1.25f:1.5f),
             _=>1f
         };
+        // The user limit is independent of the quality preset. A limit
+        // cannot upscale a small window, nor does it affect the HUD.
+        return renderLimit==0 ? preset : Math.Min(preset,
+            Math.Max(.25f,renderLimit/(float)Math.Max(1,size.Y)));
     }
 
     Viewport.Msaa RequestedSamples => edgeMode switch
@@ -194,6 +198,7 @@ public partial class Studio
         if(!resizing)
         {
             world.SetLightingQuality(quality);
+            world.SetEconomyScenery(economyScenery);
             world.Shadows(useShadows);
         }
         bool fullscreen=IsFullScreen;
@@ -216,7 +221,7 @@ public partial class Studio
     {
         var window=GetWindow();
         playtest?.Write("display",FormattableString.Invariant(
-            $"{window.Mode} · {window.Size} · 3D scale {window.Scaling3DScale:F2} · {QualityNames[quality]} {EdgeLabel} shadows={useShadows} focus={useFocus} flares={useFlares} signals={resizeSignals} updates={resizeUpdates} signalSpanMs={(resizeEnd-resizeBegin)/1000f:F2} maxCpuMs={longestResizeUs/1000f:F2}"));
+            $"{window.Mode} · {window.Size} · 3D scale {window.Scaling3DScale:F2} · {QualityNames[quality]} {EdgeLabel} renderLimit={renderLimit} economy={economyScenery} shadows={useShadows} focus={useFocus} flares={useFlares} signals={resizeSignals} updates={resizeUpdates} signalSpanMs={(resizeEnd-resizeBegin)/1000f:F2} maxCpuMs={longestResizeUs/1000f:F2}"));
         resizeSignals=resizeUpdates=0;
         resizeBegin=resizeEnd=0;
         resizeLogAt=longestResizeUs=0;

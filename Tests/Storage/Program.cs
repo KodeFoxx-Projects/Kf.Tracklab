@@ -20,6 +20,7 @@ try
     }
     FrameTimingChecks.Run();
     SessionComparisonChecks.Run();
+    TestVenueLayouts(Path.Combine(root,"venues"));
     TelemetryChecks.Run(root);
     var store = new ProjectStore(root);
     Check(store.ListNames().Length == 0 && store.LoadSession() is null, "First launch");
@@ -47,6 +48,14 @@ try
     Check(store.SaveSession(paint) && store.LoadSession() is
         {Pattern:KerbPattern.Grouped,KerbAccent:0x40f0b4,KerbEmblem:true,Flag:CircuitFlag.Belgium} &&
         c.Pattern==KerbPattern.Classic && !c.KerbEmblem,"independent grouped paint round trip");
+    Check(store.LoadSession()?.KerbMark==KerbMark.Slashes, "Legacy emblems retain paired slashes");
+    paint.KerbMark=KerbMark.Bolt;
+    paint.Flag=CircuitFlag.Wings;
+    Check(store.SaveSession(paint) && store.LoadSession() is {KerbMark:KerbMark.Bolt,Flag:CircuitFlag.Wings},
+        "Club flag and kerb symbol round trip");
+    paint.KerbMark=(KerbMark)999;
+    Check(!store.SaveSession(paint),"reject unknown kerb symbol");
+    paint.KerbMark=KerbMark.Slashes;
     paint.KerbAccent=0x1000000;
     Check(!store.SaveSession(paint),"reject oversized accent");
     Check(store.SaveSession(draft) && store.LoadSession()?.Points.Count == 0, "Empty layout");
@@ -210,6 +219,69 @@ static void TestMissingPrimary(string profile)
     File.Delete(session + ".bak");
     Check(store.Load(track.Name) is null && store.LoadSession() is null,
         "Removing both copies leaves the project deleted");
+}
+
+static void TestVenueLayouts(string path)
+{
+    var projects=new ProjectStore(path);
+    var source=Examples.All()[0];
+    source.Name="Café racing";
+    projects.Save(source);
+    var variant=ProjectStore.NewLayout(source);
+    variant.Props=[new(PropKind.Hangar,123,246,15),new(PropKind.Tree,-200,-12,0)];
+    variant.Width=22;
+    variant.Points.RemoveAt(2);
+    var shortTrack=projects.SaveCopy(variant,"Short")!;
+    Check(source.VenueId==null && projects.Load(source.Name)!.Points.Count==shortTrack.Points.Count+1 &&
+        projects.Load(source.Name)!.Width!=22, "No changes to original venue");
+    Check(projects.SaveCopy(variant,"Short")==null,"Do not overwrite another route");
+    var library=new ProjectStore(path);
+    var sibling=library.Load("Short")!;
+    Check(library.LayoutsAt(sibling).Select(c=>c.Name).SequenceEqual(["Café racing","Short"]) &&
+        library.LayoutsAt(source).Length==2,"Bidirectional venue lookup after reopening");
+    var maps=new ReferenceMaps(path);
+    string venueKey=ProjectStore.VenueKey(source);
+    var first=new ReferenceMap(0,0,.5f,-17,.45f);
+    var adjusted=first.Calibrate(new(10,20),new(40,60),100);
+    Check(adjusted.X==-10 && adjusted.Y==-20 && adjusted.MetresPerPixel==1,"Calibration fixes the first point");
+    var secret="private reference image"u8.ToArray();
+    maps.Save(venueKey,adjusted,secret);
+    var local=maps.Read(ProjectStore.VenueKey(sibling));
+    Check(local.Map==adjusted && local.Image.SequenceEqual(secret),"Share calibration only across this venue");
+    Check(!maps.Exists(Heathrow.Id) && !new ReferenceMaps(Path.Combine(path,"other")).Exists(venueKey),"Profile isolation");
+    try { maps.Save("../escape",first,secret); throw new Exception("Invalid map key accepted"); }
+    catch(InvalidDataException) { }
+    try { maps.Save(venueKey,first with {Rotation=float.NaN},secret); throw new Exception("NaN accepted"); }
+    catch(InvalidDataException) { }
+    foreach(byte[] bytes in new byte[][] { [],secret,[255,216,255,255,255,255],
+        [137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,16,1,0,0,1,0] })
+        try { ReferenceMaps.CheckDimensions(bytes); throw new Exception("Invalid map image header accepted"); }
+        catch(InvalidDataException) { }
+    maps.Forget(venueKey);
+    Check(!maps.Exists(venueKey) && library.Load("Short")!=null,"Forget the map without touching the design");
+    var independent=sibling.Copy();
+    independent.Props!.Clear();
+    Check(sibling.Props!.Count==2 && source.Props==null,"Props preserve undo isolation");
+    var portable=Path.Combine(path,"Short.tracklab");
+    ProjectStore.ExportCircuit(sibling,portable);
+    var other=new ProjectStore(Path.Combine(path,"import"));
+    var imported=other.SaveCopy(ProjectStore.PreviewImport(portable),"Touring")!;
+    Check(imported.Props!.SequenceEqual(variant.Props!) && !File.ReadAllText(portable).Contains("private reference") &&
+        !File.ReadAllText(portable).Contains("metresPerPixel"),"Only track objects travel in exports");
+    Check(imported.VenueName==source.Name && other.LayoutsAt(source).Length==1,"Portable route grouping");
+    var airport=Heathrow.Create();
+    foreach(var c in airport) projects.Save(c);
+    Check(library.LayoutsAt(airport[1]).Length==3 && library.LayoutsAt(sibling).Length==2,"Separate venues");
+    Check(projects.SaveSession(airport[0]) && projects.LoadSession()?.VenueId==Heathrow.Id,"Restore airfield");
+    var bad=airport[1].Copy();
+    bad.VenueName=null;
+    Check(!projects.SaveSession(bad),"Reject incomplete venue identity");
+    bad.VenueName="Another venue";
+    Check(!projects.SaveSession(bad),"Reject forged airfield name");
+    File.WriteAllText(portable,File.ReadAllText(portable).Replace(sibling.VenueId!,"../other"));
+    try { ProjectStore.PreviewImport(portable); throw new Exception("Invalid venue id accepted"); }
+    catch(InvalidDataException) { }
+    Console.WriteLine("Original, alternate, exported and imported circuit layouts passed.");
 }
 
 static void TestReadableLog(string profile)

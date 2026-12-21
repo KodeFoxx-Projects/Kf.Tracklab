@@ -37,7 +37,10 @@ internal sealed class LapRecords
 
     internal static string Key(Circuit track, Layout layout, CarClass carClass)
     {
-        var key = JsonSerializer.SerializeToUtf8Bytes(new { version = 1, track.Width, track.Points,
+        // Preserve the exact historic bytes for normal circuits. Antwerp has a
+        // different collision envelope and paved shoulders on identical geometry.
+        int version=track.VenueId==Antwerp.Id ? 2 : 1;
+        var key = JsonSerializer.SerializeToUtf8Bytes(new { version, track.Width, track.Points,
             track.Forest, track.AutoKerbs, layout.PitSide, layout.PitSegment, carClass });
         return Convert.ToHexString(SHA256.HashData(key));
     }

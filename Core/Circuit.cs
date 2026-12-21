@@ -7,6 +7,9 @@ namespace TrackLab;
 
 public enum KerbMode { Auto, None, Left, Right, Both }
 public enum KerbPattern { Classic, Tricolour, Grouped }
+public enum KerbMark { Slashes, Chevron, Diamond, Bolt, Chequer, Ring }
+public enum PropKind { Aircraft, Hangar, Tower, Grandstand, Tree }
+public readonly record struct TrackProp(PropKind Kind, float X, float Y, float Angle);
 
 /// <summary>Intersection of two straights, with the requested fillet radius in metres.</summary>
 public record struct Knot(float X, float Y, float Radius, KerbMode Kerb = KerbMode.Auto, float Elevation = 0,
@@ -23,6 +26,13 @@ public class Circuit
     internal bool PrivatePreview => PreviewTitle != null;
     internal string DisplayTitle => PreviewTitle ?? Name;
     public string Name { get; set; } = "Untitled";
+    // Alternate routes share a venue, never a mutable list of knots or a lap record.
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public string? VenueId { get; set; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public string? VenueName { get; set; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public List<TrackProp>? Props { get; set; }
     public List<Knot> Points { get; set; } = new();
     public bool Closed { get; set; }
     public bool Forest { get; set; }
@@ -41,6 +51,8 @@ public class Circuit
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)]
     public bool KerbEmblem { get; set; }
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)]
+    public KerbMark KerbMark { get; set; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)]
     public CircuitFlag Flag { get; set; }
     public bool PitEnabled { get; set; } = true;
     public int PitSide { get; set; } = 1;
@@ -50,6 +62,7 @@ public class Circuit
     {
         var copy = (Circuit)MemberwiseClone();
         copy.Points = new List<Knot>(Points);
+        if (Props != null) copy.Props = new List<TrackProp>(Props);
         return copy;
     }
 }

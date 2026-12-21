@@ -2,6 +2,33 @@
 
 The Windows preview keeps its own profile in `user://Preview-0.4`. Your 0.3 records, controller settings, saved circuits and ghosts stay in the stable profile. A new preview starts with empty records.
 
+## Six routes, two venues
+
+Open the circuit library from the track name at the top of Design. **Heathrow** is an imagined race weekend on a retired airport. Run the long GP route, dart across the apron in Club or stretch a Formula car down Runway. Look for bolt-on kerbs, the airport tower, a curved terminal roof and the two types of grounded aircraft.
+
+**Antwerp** is a fictional closed street race. GP links the quays, old town and docks. Historic takes a shorter route past the cathedral. Docks loops north around the harbour. The barriers leave room for the distance boards and a narrow paved shoulder. Racing lines and landmarks are adapted for the game.
+
+| Venue | Layout 0 | Layout 1 | Layout 2 |
+|---|---|---|---|
+| Heathrow | GP | Club | Runway |
+| Antwerp | GP | Historic | Docks |
+
+Choose **Current track layouts → New layout** to branch an existing course. Name and save a new circuit first. The original remains editable. Each layout can keep its own road, pits, point elevations, objects and paint. Geometry and driving conditions determine record compatibility. Repainting an otherwise identical course leaves its timing history intact.
+
+## Trace a map on this computer
+
+1. Open a new design. Press **M** or choose **Map & objects → Map**. Open a local PNG or JPEG you have permission to use, up to 4096 × 4096 and 32 MiB.
+2. Drag the image with the left button. Right-drag pans the view. Adjust rotation and opacity. Use **Set scale from two points**, click the endpoints of a known distance, then enter its length in metres. The first point stays fixed.
+3. Choose **Trace route**, click along the road and close the loop at the first point. Save under a unique name. In another layout of the same venue use **Load saved** to show the reference deliberately.
+4. In **Objects**, choose a tree, stand, tower, hangar or aircraft. Click to place. Select a marker to change it. Q and R rotate, M moves the selection and Delete removes it. Undo works on object changes. Moving the road over an object hides it until the area clears.
+5. The local image copy and alignment stay under the preview profile in `MapReferences`. **Hide** keeps them there. **Forget map** removes the local reference for all layouts at this venue. It leaves the original image and track files untouched. An exported `.tracklab` carries the design and props. It contains no reference image or path.
+
+## Choose a graphics budget
+
+Open **Settings → Graphics → Low power & scale**. Use **Low power** for lighter scenery, no MSAA and a 720p target. The interface stays at the display resolution. **Restore Balanced** returns to the standard profile. The graphics panel shows the actual rendering resolution. Try changing one option at a time between benchmark passes.
+
+Windows aims for at least 60 FPS and Mac for 30 FPS. The benchmark reports average FPS and the 95th-percentile frame time. At 60 FPS each frame has about 16.7 ms. At 30 FPS it has about 33.3 ms. Watch for an occasional long frame even when the averages are good. Record Windows results in [#170](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/170) using the [art and benchmark checks](Windows-art-review.md).
+
 ## Try a faster line
 
 Choose **Push lap** for a timed attempt from the next eligible crossing. Use **Pit wall → Add warm-up lap** if you need more preparation. Taking over mid-lap makes that lap shared. You can still teach a clean corner.
@@ -29,7 +56,7 @@ The AI keeps a candidate only if it improves both clean test laps by more than 0
 
 ## Give the circuit its own colours
 
-Open **Design → Paint**. Choose **Classic**, **Tricolour** or **Grouped 4 + 1**. The grouped design places four narrow stripes ahead of a wide accent block. Turn on **Emblem** for the paired slashes. Choose a national flag or a club design that borrows your paint colours. **Apply to circuit** adds the badge to the editor, pause and live lap screens, and to both faces of the start gantry. Save the circuit to keep your design. Paint leaves grip, track limits and existing records intact.
+Open **Design → Paint**. Choose **Classic**, **Tricolour** or **Grouped 4 + 1**. The grouped design places four narrow stripes ahead of a wide accent block. Turn on **Emblem** to select a slash, chevron, diamond, lightning bolt, chequer or ring design. Choose a national flag or a club design that borrows your paint colours. **Apply to circuit** adds the badge to the editor, pause and live lap screens, and to both faces of the start gantry. Save the circuit to keep your design. Paint leaves grip, track limits and existing records intact.
 
 ## Local test circuits
 

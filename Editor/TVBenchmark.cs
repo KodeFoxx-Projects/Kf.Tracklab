@@ -126,10 +126,20 @@ public partial class Studio
         int Opt(string k,int def,int max) => int.TryParse(args.FirstOrDefault(x=>x.StartsWith(k+"="))?.Split('=')[1],out int v) ? Math.Clamp(v,0,max):def;
         tvSeconds=Math.Max(10,Opt("--seconds",40,3600));
         carClass=(CarClass)Opt("--car",0,2);
-        Switch(examples[Opt("--track",5,examples.Length-1)].Copy());
+        var venue=args.FirstOrDefault(x=>x.StartsWith("--venue=",StringComparison.Ordinal))?[8..];
+        var routes=venue switch
+        {
+            "antwerp"=>city,
+            "heathrow"=>airfield,
+            null=>examples,
+            _=>throw new ArgumentException("Expected --venue=antwerp or --venue=heathrow")
+        };
+        int route=venue==null?Opt("--track",5,routes.Length-1):Opt("--layout",0,routes.Length-1);
         tvConditions=Opt("--rain",0,Conditions.Length-1);
         edgeMode=Opt("--msaa",-1,8) switch { 0=>1, 2=>2, 4=>3, 8=>4, _=>0 };
-        SetQuality(Opt("--quality",2,QualityNames.Length-1));
+        if(args.Contains("--low-power")) SetPowerProfile(true);
+        else SetQuality(Opt("--quality",2,QualityNames.Length-1));
+        Switch(routes[route].Copy());
         if(args.Contains("--no-focus")) useFocus=false;
         if(args.Contains("--no-shadows")) useShadows=false;
         if(args.Contains("--no-flare")) useFlares=false;
@@ -194,7 +204,7 @@ public partial class Studio
         tvPrevious=now;
         if(dt==0) return;
         tvIntervals.Add(dt);
-        if(tvInteractive) tvAll.Add(dt);
+        tvAll.Add(dt);
         if(dt>=50000) tvSlow++;
         tvTotal++;
         if(tvShot!=measuredShot) { measuredShot=tvShot; tvCuts++; }
@@ -238,7 +248,9 @@ public partial class Studio
             if(elapsed>=tvSeconds)
             {
                 if(introProbe) GD.Print($"First recovery returned to garage={backInPit}");
-                GD.Print(Invariant($"TV_DONE avgFps={tvTotal/elapsed:F1}"));
+                tvAll.Sort();
+                float p95=tvAll[(95*tvAll.Count-1)/100]*.001f;
+                GD.Print(Invariant($"TV_DONE avgFps={tvTotal/elapsed:F1} p95Ms={p95:F2} targetFps={FrameGoal} meanMet={tvTotal/elapsed>=FrameGoal} p95Met={MeetsFrameBudget(p95,FrameGoal)}"));
                 StopTVPass(false);
             }
         }

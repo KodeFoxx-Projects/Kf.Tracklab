@@ -97,6 +97,7 @@ public partial class Trackside
             _bridge.SetInstanceTransform(0,_bridgeFrame);
         }
         AddMarshalPosts(c,layout);
+        PositionClock(terrain.PitDisplay);
         ResetEquipment();
     }
 
@@ -158,6 +159,7 @@ public partial class Trackside
 
     public void ResetEquipment()
     {
+        UpdateClock(null);
         Array.Clear(_impacts);
         Array.Clear(_coneHits);
         _foam.VisibleInstanceCount=0;

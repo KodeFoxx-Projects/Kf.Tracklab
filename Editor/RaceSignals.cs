@@ -176,6 +176,7 @@ public partial class Studio
         };
         bool clear=red==0 && flag is TrackFlag.None or TrackFlag.Green;
         details.UpdateEquipment(dt*multiplier,red,clear,colour);
+        details.UpdateClock(race);
         if(!cleaningDebris && details.DebrisOnRoad)
         {
             race.ReportDebris(9,details.DebrisDistance);

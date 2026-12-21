@@ -13,6 +13,7 @@ public partial class Studio
         if (dialog==Dialog.Themes) { ThemePicker(); return; }
         if (dialog==Dialog.KerbPaint) { DrawKerbPaint(); return; }
         if (dialog==Dialog.TestTracks) { DrawTestTracks(); return; }
+        if (dialog==Dialog.Layouts) { DrawVenueLayouts(); return; }
         if (dialog==Dialog.Tyres) { TyrePanel(); return; }
         if (dialog==Dialog.Setup) { SessionSetup(); return; }
         if (dialog==Dialog.Library && (importPreview!=null || revisions!=null)) { DrawExchange(); return; }
@@ -22,20 +23,20 @@ public partial class Studio
         FloatBox(body,15);
         Box(body,Panel,15);
         float x=body.Position.X+28,y=body.Position.Y,r=body.End.X-28;
-        Label(dialog switch {Dialog.Save=>copySource==null?"Save circuit":"Copy track",Dialog.Library=>"Circuit library",_=>"Editor controls"},
+        Label(dialog switch {Dialog.Save=>addingLayout?"Create layout":copySource==null?"Save circuit":"Copy track",Dialog.Library=>"Circuit library",_=>"Editor controls"},
            x,y+41,23,Text,bold);
         IconButton(new(r-28,y+23,36,36),"close",CancelDialog,"Close  ·  Esc");
         if (dialog==Dialog.Save)
         {
-            Label(copySource==null?"Circuit name":"New name for a copy of "+copySource.Name,x,y+88,14,Dim,bold,0,r-x);
+            Label(addingLayout?"Layout name at "+copySource?.VenueName:copySource==null?"Circuit name":"New name for a copy of "+copySource.Name,x,y+88,14,Dim,bold,0,r-x);
             nameBox.Position=new Vector2(x,y+105);
             nameBox.Size=new Vector2(r-x,44);
             bool confirm=confirmName.Length>0;
             Button(new(r-232,y+188,100,40),"Cancel",CancelDialog,bare:true);
             if (copySource!=null)
             {
-                Label(confirm?confirmName:"The original stays unchanged.",x,y+168,13,confirm?Warning:Dim);
-                Button(new(r-120,y+188,120,40),"Copy track",Save,primary:true);
+                Label(confirm?confirmName:addingLayout?"Edit the new route without changing the original.":"The original stays unchanged.",x,y+168,13,confirm?Warning:Dim);
+                Button(new(r-120,y+188,120,40),addingLayout?"Create layout":"Copy track",Save,primary:true);
                 return;
             }
             if (confirm) Label("This replaces the circuit with the same name.",x,y+168,13,Warning);
@@ -79,6 +80,13 @@ public partial class Studio
         Button(new(r-184,y+23,142,36),"Copy current",()=>CopyTrack(track),
             hint:"Copy the current design, including unsaved edits  ·  Ctrl / Cmd + D");
         Label("EXAMPLE CIRCUITS",x,y+91,12,Dim,bold);
+        Button(new(x+156,y+72,212,34),"Heathrow  ·  3 layouts",()=>ShowVenue(airfield[0]),"flag",true,
+            "Explore Heathrow GP, Club and Runway");
+        Button(new(x+378,y+72,212,34),"Antwerp  ·  3 layouts",()=>ShowVenue(city[0]),"flag",true,
+            "Explore Antwerp GP, Historic and Docks");
+        Button(new(r-186,y+72,186,34),CanBranch(track)?"Current track layouts":"Save for layouts",
+            CanBranch(track)?()=>ShowVenue(track,true):track.Points.Count>0?()=>Open(Dialog.Save):null,
+            hint:CanBranch(track)?"Open or add a layout at your current venue":"Name and save this circuit to create alternate layouts");
         float trim=(662-size.Y)*.5f;
         for (int i=0;i<examples.Length;i++)
         {
@@ -107,7 +115,7 @@ public partial class Studio
             Rect2 line=new(x,y+350+i*54,r-x,48);
             Box(line,Hot(line)?Hover:Ink,7);
             Icon("flag",line.Position+new Vector2(24,24),Dim,18);
-            Label(entry,x+48,line.GetCenter().Y,15,Text,bold,0,r-x-218);
+            Label(entry,x+48,line.GetCenter().Y,15,Text,bold,0,r-x-322);
             Icon("next",new(r-24,line.GetCenter().Y),Dim,16);
             void LoadEntry(bool copy)
             {
@@ -116,6 +124,11 @@ public partial class Studio
                 else Switch(c);
             }
             Register(line,()=>LoadEntry(false),pad:PadFocus.Item);
+            Button(new(r-254,line.Position.Y+7,93,34),"Layouts",()=>
+            {
+                if(store.Load(entry) is Circuit c) ShowVenue(c);
+                else Notify("That circuit could not be opened");
+            },hint:"See or create alternate routes for "+entry);
             Button(new(r-152,line.Position.Y+7,104,34),"Copy track",()=>LoadEntry(true),hint:"Copy the saved version of "+entry);
         }
         if (saved.Length==0)

@@ -1,0 +1,71 @@
+# TrackLab 0.4 rendering review
+
+The priority for [#174](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/174) is keeping a braking board legible on approach, the tyres grounded and the track readable in rain. Spend extra pixels on a TV close-up only when frame delivery holds up. [Asset review](Windows-art-review.md) covers the meshes. [#173](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/173) covers player controls. Record Windows playtests in [#170](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/170).
+
+| Target | Mean | 95th percentile frame time |
+|---|---:|---:|
+| Windows | ≥60 FPS | ≤16.67 ms |
+| macOS | ≥30 FPS | ≤33.33 ms |
+
+Both measures matter. A high mean can hide a hitch on every camera cut. These are acceptance targets, with no new frame limiter. The source review and automated state checks are complete. **Matched 0.4 hardware timings and captures remain open.**
+
+## What runs
+
+[project.godot](../project.godot) selects Compatibility. Windows can opt into Forward+ for one launch with [TrackLab Forward Plus.cmd](../tools/TrackLab%20Forward%20Plus.cmd). Verify the renderer that actually started in `TV_RENDER`. The [Godot 4.8 renderer matrix](https://docs.godotengine.org/en/4.8/tutorials/rendering/renderers.html) distinguishes engine support from the subset TrackLab enables.
+
+| Graphics choice | 3D image budget and Auto MSAA | Effects at selection |
+|---|---|---|
+| **Balanced**, default | Up to 2.304 million pixels, maximum 100%, 2× | Two sun shadow cascades to 148 m, simpler sky and asphalt, eight focus samples in cinematic shots |
+| **Performance** | Up to 1.1 million pixels, maximum 82%, MSAA off | Shadows, cinematic focus and flares start off. Lens rain beads are suppressed. Weather and surface grip still work. |
+| **Low power & scale → Use low power** | Performance with a 720p height limit and MSAA off | Adds lighter scenery. Skips the startup focus pass while focus is disabled. Switching focus back on uses eight samples at Performance. |
+| **Native** | Window resolution, 2× | Four cascades to 184 m, detailed sky and road highlights, 18 focus samples. Forward+ adds ambient occlusion and indirect light in perspective. |
+| **125% / 150%** | Supersampling, 4× | Same effects as Native. Expect higher pixel and memory costs. Extra resolution stops at 14.75 million pixels or 8,192 on the longer side, with Native as the floor. |
+
+[Graphics.cs](../Editor/Graphics.cs) lets players keep the chosen preset and separately limit 3D height to 540, 720, 900 or 1,080 pixels. [DisplayMode.cs](../Editor/DisplayMode.cs) keeps a 25% minimum scale, so very large displays can exceed the nominal limits. A 3,456 × 2,234 display at the 720p limit draws about 1,114 × 720, roughly 10% of its native 3D pixels. HUD resolution stays intact. Geometry, the simulation and full-window canvas effects do not shrink by that ratio. Try **Clean** if the TV overlay itself is expensive.
+
+## Light, weather and visibility
+
+| Implementation | What to look for and where the cost goes |
+|---|---|
+| [TrackLighting](../Scenery/TrackLighting.cs), [Horizon](../Scenery/Horizon.cs), [CircuitWorld](../Scenery/CircuitWorld.cs) | A single low directional sun aligns with the sky. Clouds cool the light and fade its shadows. Perspective fog ends at 680 m in forests or 820 m elsewhere. The track shader applies its own distance haze once, stronger in rain. Sky noise and forward scatter suggest atmosphere. There is no physical sky simulation or selectable dawn/dusk cycle. Plan view removes fog and sun shadows. |
+| [Woodland](../Scenery/Woodland.cs), [Facilities](../Scenery/Facilities.cs), [Airfield](../Scenery/Airfield.cs) | Instanced trees reduce submissions. Translucent shafts suggest light through trees and cost overdraw. Economy shrinks the perspective tile radius from 880 to 600 m and hides shafts immediately. Decorative crowds and terminal roof ribs disappear on the next rebuild. Watch for skyline gaps after a TV cut. Compatibility has no volumetric fog. |
+| [RaceCar](../Scenery/RaceCar.cs), [TrackLighting](../Scenery/TrackLighting.cs) | A soft contact patch anchors the car under the directional shadow. Each extra cascade draws casters again. Check banked corners, kerbs, detached wheels and a lifted wreck for floating or duplicate patches. Check the fade beyond the last split. Warm sun and cool fill tint the shaded side. No ray-traced contacts, coloured transmission or PCSS. |
+| [IndirectLighting](../Scenery/IndirectLighting.cs) | Native and higher on Forward+ add screen-space ambient occlusion (0.85 m) and indirect light (2.2 m). Expect local darkening and colour bleed that can vanish at the screen edge. Compatibility supports SSAO in Godot 4.8, but TrackLab leaves it off there. SSIL requires Forward+. Keep dynamic GI off. A baked lightmap could suit a fixed terminal, but editable layouts invalidate a venue bake. Offline path tracing would only serve as a lighting reference. |
+| [RecoveryRig](../Scenery/RecoveryRig.cs), [BrakeDiscs](../Scenery/BrakeDiscs.cs) | Beacons, beam meshes and halos suggest working lamps. Heated discs brighten locally. These cues avoid a shadowed point light per emitter. Check the tow in rain for clipped glare and visible wheel detail. No IES profiles or light cookies. |
+| [Weather](../Editor/Weather.cs), [LensRain](../Editor/LensRain.cs) | Instanced streaks, paired spray and lens beads use bulk updates. Many overlapping translucent pixels can still cost time in close chase. Compare wet chase with wet TV and watch spray against the car, not just against the sky. |
+
+## Camera and materials
+
+| Implementation | Decision and limitation |
+|---|---|
+| [LensFlares](../Editor/LensFlares.cs), [Bokeh](../Editor/Bokeh.cs) | Perspective menu, intro, lap preview, TV and recovery shots can use layered flare sprites and streaks, capped at 12 emitters. This avoids applying broad bloom across the road. Cinematic focus samples colour and depth over the screen. [Godot's screen-copy order](https://docs.godotengine.org/en/stable/tutorials/shaders/screen-reading_shaders.html) can leave transparent spray or glass out of that image. Check fences crossing the car and focus changes at cuts. Keep the driver's chase and plan views clear. |
+| [Broadcast](../Editor/Broadcast.cs), [Driving](../Editor/Driving.cs) | Clean, 80s, 90s and 2000s looks use stylised colour, edge falloff and analogue artefacts such as channel lag. Echoes do not simulate shutter motion blur. Compare Clean first, then ensure coloured kerbs, venue signs, flags and timing text remain distinct in each era. Exercise chase, aerial, circuit, director and recovery replay. There are no separate cockpit or photo modes to certify. |
+| [DisplayMode](../Editor/DisplayMode.cs) | Compare Off, 2×, 4× and 8× on silhouettes, wire, long stripes, small signs and the ghost. Sample ceilings fall from 8× to 4×, 2× and Off past 4,194,304, 8,388,608 and 16,777,216 internal pixels. Drivers can lower them further. [MSAA](https://docs.godotengine.org/en/stable/tutorials/3d/3d_antialiasing.html) mainly helps geometry edges. Shader highlights and discarded fence pixels can still shimmer. Compatibility lacks alpha-to-coverage and TAA. |
+| [CircuitWorld](../Scenery/CircuitWorld.cs), [RaceCar](../Scenery/RaceCar.cs), [Airfield](../Scenery/Airfield.cs) | Material branches combine authored base colours, conventional roughness on selected meshes, procedural road grain, grass bands, gravel, panel edges, joints, bolts and discarded gaps. Vehicle paint uses livery masks and calculated highlights for a metal-like response. Fine patterns fade with distance. Multiple scales of value noise on land and sky give fractal-like variation. No Perlin implementation, stochastic tile sampling, terrain splat stack, general normal/height map pipeline or parallax occlusion pass is required here. |
+| [TrackWater](../Scenery/TrackWater.cs), [CircuitWorld](../Scenery/CircuitWorld.cs), [AntwerpCity](../Scenery/AntwerpCity.cs) | An R8 water grid carries local track wetness. Low settings add an angle-dependent sky tint. Detailed shading adds ripples, cloud colour and glancing sun highlights. The dock uses animated surface noise. Check puddles against the dry tyre paths and the quay at grazing angles. No reflected passing car, planar second camera, screen-space reflections, refracted river bed or caustics. |
+
+For glass, visors and paint, keep the current highlights until a sustained close-up shows a specific failure. Clear coat, cloth sheen, subsurface scattering, thin-film iridescence, optical refraction by index and spectral dispersion remain research. Most are subpixel at trackside distances. Any future pass should demonstrate a visible gain at the same camera and fit the measured frame budget.
+
+## Evidence and repeatable checks
+
+| Earlier dry reference | Earlier heavy rain reference |
+|---|---|
+| ![Dry chase with clear chevron and track boundary](media/lighting-dry.png) | ![Wet chase with darker sky and broken highlights on the road](media/lighting-rain.png) |
+
+The [0.3 Forward+ pair](Windows-03-checks.md) shows a useful contrast check. In heavy rain the far treeline loses contrast and reflections brighten the road ahead. The white edge and green guide remain distinct. The distant board is too small to judge its lettering here. Repeat at approach speed on the current build.
+
+- The [Spa geometry comparison](Windows-art-review.md) measured **2,841 → 1,722 trees** and **801,954 → 680,670 submitted primitives** with economy scenery on the same reduced wet TV view. Draws stayed at 90. The stationary Apple M5 test excluded spray and HUD. These counters cannot predict a frame rate.
+- Earlier local Zolder diagnostics on Apple M5, Godot 4.8 Compatibility, build `0.2-20261215.233423`, Formula, 3,420 × 1,934 Native, 80s TV, measured first-ten-second p95 values of 16.11 and 16.58 ms with focus and 14.25 ms without it. Cold maxima were 71.6, 76.7 and 101.1 ms respectively. The runs differed in visible tree counts. This flags focus and cold frames for retesting. It gives no reliable speedup estimate for 0.4.
+- [LightingVerification](../Editor/LightingVerification.cs) checks preset splits, sun alignment, cloud tint and shadow fade, dry recovery and renderer gating. `--smoke --lighting-probe` passed headlessly alongside the development and intro-controls checks. A display is required to compare images or time a GPU.
+
+Run the packaged game with the same window, refresh rate, power source, car, layout and filter. These commands start a matched pair from the Windows package directory.
+
+```powershell
+.\TrackLab.exe --windowed --resolution 1920x1080 --log-file heathrow-dry.log -- --tv-test --venue=heathrow --layout=0 --car=0 --quality=1 --filter=0 --rain=0 --seconds=40
+.\TrackLab.exe --windowed --resolution 1920x1080 --log-file heathrow-wet.log -- --tv-test --venue=heathrow --layout=0 --car=0 --quality=1 --filter=0 --rain=3 --seconds=40
+```
+
+1. Repeat with `--venue=antwerp --layout=0` for the docks. For wooded Spa replace both venue arguments with `--track=4`. Compare each dry and heavy-rain pair on Balanced and again with `--low-power`. Use a fresh log name for each run. Include the first cold launch and a warm repeat. Check the native display size too, especially on Retina.
+2. Compare the same camera and road position in clear low sun and cloud. Wet weather changes both sky and road. Record those conditions honestly and leave true sunrise and dusk pending a controllable sun. Inspect board legibility, fence shimmer, wet glare and brake markers while driving. Add a separate TV cut and recovery check. Preserve one matched pair of frames per venue.
+3. Record build, GPU, driver, renderer, output size and actual internal size, MSAA, weather, car, route, preset, filter and power profile. Use [TVBenchmark](../Editor/TVBenchmark.cs) output. `TV_RENDER` gives the internal size. `TV_SAMPLE` gives per-window p95/p99, maximum, over-50 ms count, CPU/GPU timings and cuts. Keep unavailable GPU times blank. Use `TV_DONE` for whole-run mean and p95. Never average window percentiles.
+4. If a target fails, repeat with one change at a time. Try focus off for TV, shadows off for dense tracks, then a smaller image for rain. If lower resolution barely helps, examine geometry, uploads, CPU timing and cut behaviour before losing more image detail. Attach evidence and the remaining defect to [#170](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/170).

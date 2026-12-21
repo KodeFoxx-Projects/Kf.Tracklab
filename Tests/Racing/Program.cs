@@ -29,7 +29,7 @@ var compact = new Circuit
     Width = 12,
     Points = [new(0, 0, 22), new(108, 0, 22), new(108, -78, 22), new(0, -78, 22)]
 };
-foreach (var track in Examples.All().Append(compact))
+foreach (var track in Examples.All().Concat(Heathrow.Create()).Concat(Antwerp.Create()).Append(compact))
 {
     var layout = Geometry.Build(track);
     var line = new RaceLine(track, layout);
@@ -174,6 +174,31 @@ for (int i = 0; i + 1 < course.Road.Length && !(railHit && tyreHit); ++i)
     else tyreHit = true;
 }
 Check(railHit && tyreHit, "Guardrails and gravel barriers have collision");
+
+foreach(var city in Antwerp.Create())
+{
+    var route=Geometry.Build(city);
+    var rural=city.Copy();
+    rural.VenueId=rural.VenueName=null;
+    Check(LapRecords.Key(rural,route,CarClass.GT)!=LapRecords.Key(city,route,CarClass.GT),"Street rules isolate records and lessons");
+    var wall=new ClearanceMap();
+    wall.Build(route,city.Width/2,street:true);
+    var asphalt=new SurfaceMap(city,route);
+    int impacts=0;
+    for(int i=1;i<route.Road.Length-1;i+=11)
+    {
+        if(!wall.Guardrail(i,1)) continue;
+        var point=route.Road[i];
+        var outward=SurfaceMap.Right(point.Tangent);
+        float offset=city.Width/2+wall.WallGap-.7f;
+        V next=point.Position+outward*offset;
+        var contact=new Contact(i,0,point.Distance,offset,point.Tangent);
+        Check(V.Dot(asphalt.Collision(next-outward*.6f,next,contact,1),outward)>.28f,"Street barrier matches mesh");
+        Check(wall.Gravel(i,1).stop==0,"Street pavement has no gravel bed");
+        impacts++;
+    }
+    Check(impacts>20 && wall.WallGap>TrackEquipment.Verge+DistanceBoard.HalfWidth,"Street boards clear of barriers");
+}
 
 var stint = new HotLap(example, course, reference, CarClass.Formula, RunPlan.Qualifying);
 float first = 0;

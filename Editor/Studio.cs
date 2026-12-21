@@ -9,10 +9,10 @@ namespace TrackLab;
 /// <summary>Editor state and edit transactions. Domain and storage use metres independent of screen scale.</summary>
 public partial class Studio : Control
 {
-    enum Mode { Edit, Draw, Pan, Kerbs, Pit, Chicane }
+    enum Mode { Edit, Draw, Pan, Kerbs, Pit, Chicane, Props, Align, Calibrate }
     enum View { Plan, Orbit, Lap, Race }
-    enum Drag { None, Knot, Pan, Orbit, Width, Radius, Seek, Elevation, Graph, Turntable, PaintHue, PaintTone, Chicane, Banking }
-    enum Dialog { None, Library, Save, Help, Themes, Setup, Graphics, About, Telemetry, Tyres, KerbPaint, TestTracks }
+    enum Drag { None, Knot, Pan, Orbit, Width, Radius, Seek, Elevation, Graph, Turntable, PaintHue, PaintTone, Chicane, Banking, Align }
+    enum Dialog { None, Library, Save, Help, Themes, Setup, Graphics, About, Telemetry, Tyres, KerbPaint, TestTracks, Layouts }
     const float Header = 68, Footer = 38, Dock = 292;
     readonly CircuitWorld world = new();
     readonly Trackside details = new();
@@ -75,6 +75,7 @@ public partial class Studio : Control
             DiscoverTestTracks(System.IO.Path.Combine(System.Environment.GetFolderPath(
                 System.Environment.SpecialFolder.LocalApplicationData),"Kf.TrackLab","PrivateTracks"),BuildInfo.Version);
         store = new ProjectStore(path,playtest);
+        referenceMaps = new(path);
         garage=new Garage(path);
         Preferences(path);
         InitTelemetry(path);
@@ -118,6 +119,7 @@ public partial class Studio : Control
         try
         {
             if (store == null || track == null) return;
+            FlushMapChange();
             StopAtmosphere(); music.Stop(); studioChime.Stop();
             if (saveDelay >= 0 || draggingChanged || saveFailed) FlushSession();
             if (view==View.Race)
@@ -186,6 +188,7 @@ public partial class Studio : Control
         if(frameTimings.Begin(Time.GetTicksUsec(),focused) is {} timing)
             playtest?.Write("frame-time",timing.Describe());
         if(tvTest) { TickTVTest(); if(closing) return; }
+        if(pendingMapSave!=0 && Time.GetTicksMsec()>=pendingMapSave && drag!=Drag.Align) FlushMapChange();
         FlushDisplayResize();
         PollDesk((float)delta);
         ObserveFrames();
@@ -281,6 +284,7 @@ public partial class Studio : Control
         EnterStudio();
         history.Push(track);
         track = next;
+        ClearReference();
         dialog = Dialog.None;
         view = View.Plan;
         selected = -1;
@@ -295,6 +299,7 @@ public partial class Studio : Control
         if (view != View.Plan) SetView(View.Plan);
         string previous = track.Name;
         track = redo ? history.Redo(track) : history.Undo(track);
+        if (track.Name != previous || (mapVenue!=null && mapVenue!=ProjectStore.VenueKey(track))) ClearReference();
         if (!Selected || track.Name != previous) selected = -1;
         if (!track.Closed && mode == Mode.Edit) mode = Mode.Draw;
         if (track.Closed && mode == Mode.Draw) mode = Mode.Edit;
@@ -303,6 +308,7 @@ public partial class Studio : Control
     }
     void SetMode(Mode next)
     {
+        if (next!=Mode.Calibrate) mapAnchor=null;
         mode = next;
         hidePoints = false;
         QueueRedraw();
@@ -353,7 +359,7 @@ public partial class Studio : Control
     void Open(Dialog panel)
     {
         if(dialog==Dialog.KerbPaint)
-            world.SetKerbPaint(track.KerbStripe,track.KerbBand,track.KerbAccent,track.Pattern,track.KerbEmblem);
+            world.SetKerbPaint(track.KerbStripe,track.KerbBand,track.KerbAccent,track.Pattern,track.KerbEmblem,track.KerbMark);
         if(dialog==Dialog.Telemetry && panel!=dialog) CloseHistory();
         if(controllerOpen) ClearPadTest();
         controllerOpen=false;
@@ -361,6 +367,8 @@ public partial class Studio : Control
         revisions=null;
         importPreview=null;
         copySource = null;
+        addingLayout = false;
+        if (panel is not (Dialog.Layouts or Dialog.Save)) ClearVenue();
         copyLibraryPage = -1;
         dialog = panel;
         if (panel == Dialog.Save) StyleNameBox();
@@ -376,7 +384,7 @@ public partial class Studio : Control
         }
         QueueRedraw();
     }
-    string[] ReservedTrackNames() => examples.Select(c=>c.Name).Append(track.Name).ToArray();
+    string[] ReservedTrackNames() => examples.Concat(airfield).Concat(city).Select(c=>c.Name).Append(track.Name).ToArray();
     void CopyTrack(Circuit source)
     {
         int fromPage = dialog==Dialog.Library ? page : -1;
@@ -388,6 +396,17 @@ public partial class Studio : Control
     }
     void CancelDialog()
     {
+        if(dialog==Dialog.Save && addingLayout)
+        {
+            Open(Dialog.Layouts);
+            return;
+        }
+        if(dialog==Dialog.Layouts)
+        {
+            Open(Dialog.Library);
+            page=Math.Min(venueOriginPage,Math.Max(0,(saved.Length-1)/3));
+            return;
+        }
         if(dialog==Dialog.Tyres) { Open(Dialog.Setup); return; }
         if (dialog==Dialog.Library && (importPreview!=null || revisions!=null))
         {
@@ -408,10 +427,11 @@ public partial class Studio : Control
             if (name.Length==0) confirmName="Enter a name for your copy.";
             else if (store.SaveCopy(source,name,ReservedTrackNames()) is Circuit copy)
             {
+                bool createdLayout=addingLayout;
                 Open(Dialog.None);
                 Switch(copy);
                 FlushSession();
-                if (!saveFailed) Notify("Copy saved. You’re editing the new track.");
+                if (!saveFailed) Notify(createdLayout ? "Layout saved. Edit this route independently." : "Copy saved. You’re editing the new track.");
                 return;
             }
             else confirmName="Name already in use. Choose another for your copy.";
@@ -425,6 +445,8 @@ public partial class Studio : Control
     {
         if (dialog!=Dialog.Save) return;
         string name = nameBox.Text.Trim().Normalize();
+        if (string.Equals(name,"Untitled",StringComparison.OrdinalIgnoreCase) && (mapImage!=null || addingLayout))
+        { Notify("Choose a circuit name to keep the map and layouts together"); return; }
         if (copySource!=null) { SaveTrackCopy(copySource,name); return; }
         if (name.Length == 0) { Notify("Enter a circuit name"); return; }
         if (saved.Contains(name, StringComparer.OrdinalIgnoreCase) && confirmName != name)
@@ -439,6 +461,7 @@ public partial class Studio : Control
         catch (System.IO.IOException) { Notify("Could not save this circuit. Check the log."); return; }
         track.Name = name;
         track.PreviewTitle = null;
+        if(mapTexture!=null && mapVenue!=ProjectStore.VenueKey(track)) PersistReference();
         FlushSession();
         Open(Dialog.None);
         if (!saveFailed) Notify("Circuit saved to library");

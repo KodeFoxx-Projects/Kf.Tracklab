@@ -16,11 +16,14 @@ public sealed class ClearanceMap
     private float[] _strength = [];
     private byte[] _rails = [];
     private bool _forest;
+    public bool Street {get; private set;}
+    public float WallGap => Street ? 6f : 8;
     private float _halfWidth;
 
-    public void Build(Layout layout, float halfWidth, bool forest = false)
+    public void Build(Layout layout, float halfWidth, bool forest = false, bool street = false)
     {
-        _forest = forest;
+        Street=street;
+        _forest = forest || street;
         _tiles.Clear();
         _count = 0;
         int n = layout.Road.Length + layout.Pit.Length;
@@ -37,6 +40,7 @@ public sealed class ClearanceMap
         float reach = Math.Min(34,layout.Length*.16f);
         for (int i = 0; i < road.Length; ++i)
         {
+            if(Street) { _strength[i]=0; continue; }
             float d = road[i].Distance;
             V a = Tangent(road,d-reach,closed), b = Tangent(road,d+reach,closed);
             float delta = MathF.Atan2(a.Y*b.X-a.X*b.Y,V.Dot(a,b))*1.12f;
@@ -50,7 +54,7 @@ public sealed class ClearanceMap
             }
             _strength[i] = side * strength;
         }
-        if (forest) BuildRails(layout);
+        if (_forest) BuildRails(layout);
     }
 
     private void BuildRails(Layout layout)
@@ -62,20 +66,22 @@ public sealed class ClearanceMap
         {
             var sample = road[i];
             _rails[i] = 0;
+            bool inPit=false;
             if (pit.Length > 1)
             {
                 V fromStart = sample.Position-pit[0].Position;
                 V dir = pit[0].Tangent;
                 float d = V.Dot(fromStart,dir);
                 if (d >= -20 && d <= pit[^1].Distance+20 && Math.Abs(fromStart.X*dir.Y-fromStart.Y*dir.X)<40)
-                    continue;
+                    inPit=true;
             }
             V right = new(-sample.Tangent.Y,sample.Tangent.X);
             for (int side=-1; side<=1; side+=2)
             {
+                if (inPit && (!Street || side==layout.PitSide)) continue;
                 if (_strength[i]*side > .001f) continue;
-                V p = sample.Position + right*side*(_halfWidth+8);
-                if (Fits(p,sample.Tangent,2,11)) _rails[i] |= (byte)(side > 0 ? 1 : 2);
+                V p = sample.Position + right*side*(_halfWidth+WallGap);
+                if (Fits(p,sample.Tangent,2,Street?3.5f:11)) _rails[i] |= (byte)(side > 0 ? 1 : 2);
             }
         }
     }

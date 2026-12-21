@@ -50,6 +50,7 @@ $probes = @{
     'hard-push' = 'Hard Push hotlap, cancellation, handover and rollback passed'
     'private-panel' = 'Private panel passed'
     'kerb-paint' = 'Circuit kerb paint passed'
+    layouts = 'Venue layouts passed'
     session = 'Ghost states passed'
 }
 foreach ($probe in $probes.Keys) {

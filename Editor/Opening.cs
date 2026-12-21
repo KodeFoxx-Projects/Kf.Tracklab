@@ -30,6 +30,9 @@ public partial class Studio
     {
         primingGraphics=true;
         var window=GetWindow();
+        // Warming a native-resolution, multisampled framebuffer defeats a
+        // user-selected render limit on a Retina display.
+        if(renderLimit>0) return;
         var samples=warmupFrames is 6 or 5 ? Viewport.Msaa.Disabled : Viewport.Msaa.Msaa2X;
         if(window.Msaa3D!=samples) window.Msaa3D=samples;
         // A direct framebuffer uses a different resolve from scaled 3D.

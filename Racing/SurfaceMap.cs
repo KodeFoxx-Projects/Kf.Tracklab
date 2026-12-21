@@ -25,7 +25,7 @@ public sealed class SurfaceMap
     {
         _layout = layout;
         _half = track.Width / 2;
-        _clearance.Build(layout, _half, track.Forest);
+        _clearance.Build(layout, _half, track.Forest,track.VenueId==Antwerp.Id);
         if (layout.Pit.Length < 2) return;
         Bay = PitBay.For(layout);
         float length = layout.Pit[^1].Distance;
@@ -123,6 +123,7 @@ public sealed class SurfaceMap
         var segment = _layout.Road[road.Index];
         bool kerb = signed < 0 ? segment.LeftKerb : segment.RightKerb;
         if (kerb && offset <= _half + 2.25f) return Surface.Kerb;
+        if(_clearance.Street) return Surface.Asphalt;
         var gravel = Gravel(road, Math.Sign(signed));
         if (offset >= gravel.start && offset <= gravel.stop) return Surface.Gravel;
         if (offset <= _half + (kerb ? 4.4f : 1.5f) || offset < gravel.start) return Surface.Asphalt;
@@ -140,9 +141,9 @@ public sealed class SurfaceMap
             if (Math.Abs(now) < margin && Math.Abs(before) > Math.Abs(now))
                 return _pitNormal * (now - MathF.CopySign(margin, before));
         }
-        if (Math.Abs(road.Offset) < _half + 6.5f) return default;
+        if (Math.Abs(road.Offset) < _half + _clearance.WallGap - Math.Max(1.5f,halfWidth)) return default;
         int side = Math.Sign(road.Offset);
-        float wall = _half + 8 - halfWidth;
+        float wall = _half + _clearance.WallGap - halfWidth;
         if (!_clearance.Guardrail(road.Index, side))
         {
             float a = _clearance.Gravel(road.Index, side).stop;

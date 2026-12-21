@@ -118,6 +118,13 @@ public partial class Studio
         }
         if (Input.IsKeyPressed(Key.Space) || (Plan && mode == Mode.Pan)) { drag = Drag.Pan; return; }
         if (view == View.Orbit) { drag = Drag.Orbit; return; }
+        if (mode==Mode.Props) { PropClick(); return; }
+        if (mode==Mode.Calibrate) { MeasureReference(); return; }
+        if (mode==Mode.Align)
+        {
+            if(mapVisible) { mapBefore=mapState; drag=Drag.Align; }
+            return;
+        }
         int handle = Handle(pointer), sample = PickRoad(pointer);
         int segment = sample >= 0 ? layout.Road[sample].Segment : -1;
         if (mode == Mode.Chicane)
@@ -206,6 +213,7 @@ public partial class Studio
         Vector2 delta = pointer-lastPointer;
         switch (drag)
         {
+            case Drag.Align: MoveReference(Data(delta)/zoom); return;
             case Drag.Chicane: PreviewChicane(); return;
             case Drag.Turntable:
                 showroomYaw+=delta.X*.011f; showroomPitch=Math.Clamp(showroomPitch+delta.Y*.009f,.06f,1.53f);
@@ -252,6 +260,7 @@ public partial class Studio
     }
     void FinishDrag(bool cancel = false)
     {
+        if (drag == Drag.Align) { if(cancel) mapState=mapBefore; else PersistReference(); }
         if (drag == Drag.Chicane) FinishChicane(cancel);
         if(drag is Drag.PaintHue or Drag.PaintTone) SaveGarage();
         bool heightEdit=drag is Drag.Elevation or Drag.Graph;
@@ -424,9 +433,11 @@ public partial class Studio
         else if (k.Keycode == Key.L) SetView(View.Lap);
         else if (Plan)
         {
+            if(mode==Mode.Props && PropKey(k.Keycode)) { GetViewport().SetInputAsHandled(); return; }
             switch (k.Keycode)
             {
-                case Key.Delete: case Key.Backspace: Delete(selected); break;
+                case Key.Delete: case Key.Backspace: if(mode is not (Mode.Align or Mode.Calibrate)) Delete(selected); break;
+                case Key.M: SetMode(Mode.Align); break;
                 case Key.Enter: case Key.KpEnter: if (!track.Closed) CloseLoop(); break;
                 case Key.V: SetMode(Mode.Edit); break;
                 case Key.D: SetMode(Mode.Draw); break;

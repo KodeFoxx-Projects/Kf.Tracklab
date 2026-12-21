@@ -539,6 +539,46 @@ public partial class Studio
         GD.Print("Simulated human takeover, SQLite save, reload and recording opt-out passed");
         GD.Print("Garage selection, rain and qualifying defaults passed");
         GD.Print("Telemetry storage, service, AI records, navigation and pit wall passed");
+        var retina=new Vector2I(3456,2234);
+        SetPowerProfile(true);
+        Check(renderLimit==720 && economyScenery && quality==0 && !useShadows && !useFlares && !useFocus &&
+            RequestedSamples==Viewport.Msaa.Disabled && Mathf.IsEqualApprox(SceneScale(retina)*retina.Y,720),
+            "low power bounds only 3D on a Retina display");
+        renderLimit=540;
+        useShadows=true;
+        ChangeGraphics();
+        Check(Mathf.IsEqualApprox(SceneScale(new(2880,1800)),.30f) &&
+            SceneScale(new(5120,2880))==.25f && SceneScale(new(800,500))<1,"height cap, minimum scale and small window");
+        renderLimit=0; economyScenery=useShadows=false;
+        Preferences(System.IO.Path.GetDirectoryName(configPath)!);
+        Check(renderLimit==540 && economyScenery && useShadows && !useFocus,"independent scenery, scale and effects persist");
+        PrimeGraphics();
+        int oldWarmup=warmupFrames;
+        warmupFrames=3;
+        UpdateLensFlares();
+        Check(!focusScreen.Visible,"low power skips focus shader warm-up");
+        useFocus=true;
+        UpdateLensFlares();
+        Check(focusScreen.Visible && currentFocusTaps==8,"manual override primes only the selected low-power lens");
+        useFocus=false;
+        warmupFrames=oldWarmup;
+        EndGraphicsWarmup();
+        Check(GetWindow().Msaa3D==Viewport.Msaa.Disabled,"low power survives intro warm-up");
+        GraphicsOptions(); settingsPage=2;
+        await Shot("LowPower");
+        GraphicsOptions();
+        SetPowerProfile(false);
+        Check(renderLimit==0 && !economyScenery && quality==1 && edgeMode==0 && useFocus && useFlares && useShadows &&
+            SceneScale(new(1920,1080))==1 && RequestedSamples==Viewport.Msaa.Msaa2X,"restore original Balanced graphics");
+        GD.Print("Low power, Retina scaling, preferences and Balanced restore passed");
+        Check(TargetFps(true)==30 && TargetFps(false)==60 &&
+            MeetsFrameBudget(16.667f,60) && !MeetsFrameBudget(16.668f,60) &&
+            MeetsFrameBudget(33.334f,30) && !MeetsFrameBudget(33.335f,30) &&
+            BenchmarkVerdict(59.99f,14,60,"Try lower").Contains("below target") &&
+            BenchmarkVerdict(45,34,30,"Try lower").Contains("P95 exceeds") &&
+            BenchmarkVerdict(100,14,60,"Try lower").Contains("P95 within"),
+            "Mac and Windows performance goals distinguish mean and P95 at microsecond resolution");
+        GD.Print("Windows 60 FPS and Mac 30 FPS benchmark goals passed");
         GD.Print("TRACKLAB_RUN_LOG="+playtest?.FilePath);
         BeginShutdown();
     }

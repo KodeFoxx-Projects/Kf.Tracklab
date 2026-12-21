@@ -4,12 +4,16 @@ using TrackLab;
 
 foreach(var flag in Enum.GetValues<CircuitFlag>())
 {
-    int pieces=0;
+    int pieces=0, layer=0;
     CircuitFlags.Paint(flag,null,null,null,(a,b,c,d,ink)=>
     {
         pieces++;
         Check(new[]{a,b,c,d}.All(p=>p.X is >=0 and <=1 && p.Y is >=0 and <=1) &&
             ink<=0xffffff && a!=b && b!=c && c!=d && d!=a,"invalid flag component "+flag);
+    },next=>
+    {
+        Check(next==layer+1 && next<=2 && pieces>0, "Invalid 3D badge overlay "+flag);
+        layer=next;
     });
     Check(flag==CircuitFlag.None?pieces==0:pieces is >=2 and <=24,"flag geometry budget "+flag);
 }
@@ -53,7 +57,60 @@ var reverseBank=examples[6].Copy();
 reverseBank.Points[0]=reverseBank.Points[0] with { Banking=18 };
 Check(Geometry.Build(reverseBank).Road[0].Banking==18 && examples[6].Points[0].Banking==-14,
     "Independent banking edit");
-foreach (var circuit in examples)
+var heathrow = Heathrow.Create();
+Check(heathrow.Select(c=>c.Name).SequenceEqual(["Heathrow GP","Heathrow Club","Heathrow Runway"]) &&
+    heathrow.All(c=>c.VenueId==Heathrow.Id && c.VenueName==Heathrow.Venue && c.Flag==CircuitFlag.UK &&
+        c.Pattern==KerbPattern.Grouped && c.KerbEmblem) &&
+    heathrow.DistinctBy(c=>c.KerbStripe).Count()==3 &&
+    heathrow.DistinctBy(c=>c.KerbMark).Count()==3, "Heathrow layouts and paint");
+var airfield = heathrow.Select(Geometry.Build).ToArray();
+Check(airfield[0].Length>7000 && airfield[1].Length is >2600 and <3300 &&
+    airfield[2].Road.Count(s=>s.Position.Y==Heathrow.North && s.Tangent==-Vector2.UnitX)>900,
+    "Heathrow needs the full GP, short club and uninterrupted runway");
+Check(airfield.All(l=>l.Conflict==null && l.PitSegment==0 && l.PitSide==-1 &&
+    l.Pit.SequenceEqual(airfield[0].Pit) && l.StartDistance==airfield[0].StartDistance &&
+    l.Road.All(s=>Math.Abs(s.Position.X)>400 || Math.Abs(s.Position.Y)>170)),
+    "Heathrow routes must share their pit, grid and clear terminal apron");
+var edited = Heathrow.Create();
+edited[0].Points.RemoveAt(0);
+Check(edited[1].Points[0]==heathrow[0].Points[0] && Heathrow.Create()[0].Points.SequenceEqual(heathrow[0].Points),
+    "Editing one airfield route must leave the others and the template intact");
+var clearance = new ClearanceMap();
+clearance.Build(airfield[0],heathrow[0].Width/2);
+bool Fits(TrackProp prop) => PropPlacement.Fits(prop,clearance,airfield[0]);
+foreach (var kind in Enum.GetValues<PropKind>())
+{
+    Check(Fits(new(kind,0,0,45)) && !Fits(new(kind,-600,Heathrow.South,0)) &&
+        !Fits(new(kind,-600,Heathrow.South-62,15)),kind+" needs clear ground outside the road and pit garages");
+}
+var hangar = new TrackProp(PropKind.Hangar,0,0,0);
+var tree = new TrackProp(PropKind.Tree,65,0,0);
+edited[0].Props = [hangar];
+Check(!PropPlacement.ClearOfObjects(tree,edited[0]) && PropPlacement.ClearOfObjects(hangar,edited[0],0),
+    "Placing must avoid existing objects, moving must ignore the object's previous position");
+edited[0].Props![0] = hangar with { Angle=90 };
+Check(PropPlacement.ClearOfObjects(tree,edited[0]) &&
+    Vector2.Distance(PropPlacement.Forward(90),-Vector2.UnitX)<.001f, "Rotated apron and nose direction");
+Check(!Fits(tree with { X=float.NaN }) && !Fits(tree with { Angle=float.PositiveInfinity }) &&
+    !Fits(tree with { Kind=(PropKind)100 }), "Invalid scenery must be rejected before drawing");
+var antwerp = Antwerp.Create();
+var harbour = antwerp.Select(Geometry.Build).ToArray();
+Check(antwerp.Select(c=>c.Name).SequenceEqual(["Antwerp GP","Antwerp Historic","Antwerp Docks"]) &&
+    antwerp.All(c=>c.VenueId==Antwerp.Id && c.VenueName==Antwerp.Venue && c.Flag==CircuitFlag.Belgium) &&
+    harbour[0].Length>6200 && harbour[1].Length is >3000 and <3600 &&
+    harbour[2].Road.Min(p=>p.Position.Y)<-1200, "Antwerp GP, old town and harbour routes");
+foreach (var l in harbour)
+{
+    Check(l.Conflict==null && l.Pit.SequenceEqual(harbour[0].Pit) && l.StartDistance==harbour[0].StartDistance,
+        "Antwerp circuits share the same south quay pits and timing line");
+    clearance.Build(l,antwerp[0].Width/2);
+    Check(clearance.Fits(Vector2.Zero,Vector2.UnitX,70,62) && clearance.Fits(new(220,238),Vector2.UnitX,130,80) &&
+        clearance.Fits(new(375,-712),Vector2.UnitX,180,204) && clearance.Fits(new(738,-745),Vector2.UnitX,304,200) &&
+        clearance.Fits(new(517,-701),Vector2.UnitX,66,66) && clearance.Fits(new(473,455),Vector2.UnitX,92,76) &&
+        clearance.Fits(new(162,177),Vector2.UnitX,20,20) && l.Road.All(s=>s.Position.X+.31f*s.Position.Y>-56),
+        "Leave room for Het Steen, cathedral, both docks, MAS and Scheldt waterfront");
+}
+foreach (var circuit in examples.Concat(heathrow).Concat(antwerp))
 {
     var layout = Geometry.Build(circuit);
     Check(layout.Road.DistinctBy(p=>p.Segment)

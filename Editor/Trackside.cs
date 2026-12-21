@@ -104,7 +104,7 @@ public partial class Trackside : Node3D
         foreach(var g in groups.Values) g.Instances.Clear();
         if (layout.Pit.Length>1)
         {
-            clear.Build(layout,c.Width*.5f,c.Forest);
+            clear.Build(layout,c.Width*.5f,c.Forest,c.VenueId==Antwerp.Id);
             Arrange(c,layout);
         }
         BuildEquipment(c,layout);
@@ -139,6 +139,8 @@ public partial class Trackside : Node3D
                     Place(i%2==0?"tentclosedlong":"tent",p,-side,i%2==0?18:9,6,9);
             }
         }
+        // Quayside spectators and buildings are already in the city mesh.
+        if(c.VenueId==Antwerp.Id) return;
         float spacing=c.Forest && l.Length>8500 ? 1050:260;
         int number=0;
         float nextSite=80;
@@ -154,6 +156,7 @@ public partial class Trackside : Node3D
                 int sign=(number+j)%2==0?1:-1;
                 V outwards=SurfaceMap.Right(s.Tangent)*sign;
                 V p=s.Position+outwards*(c.Width/2+21);
+                if (!terrain.ClearOfProps(p,s.Tangent,91,31)) continue;
                 if (!clear.Fits(p,s.Tangent,91,31) || clear.Gravel(i,sign).stop>0 ||
                     clear.Gravel(i-14,sign).stop>0 || clear.Gravel(i+14,sign).stop>0) continue;
                 bool stand=number%3!=1;

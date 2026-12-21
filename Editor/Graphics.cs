@@ -7,16 +7,38 @@ public partial class Studio
 {
     static readonly string[] QualityNames=["Performance","Balanced","Native","125%","150%"];
     static readonly string[] EdgeNames=["Auto","Off","2×","4×","8×"];
+    static readonly int[] RenderLimits=[0,540,720,900,1080];
+    static readonly string[] LimitNames=["Preset","540p","720p","900p","1080p"];
     int quality=1, edgeMode;
+    int renderLimit;
+    bool economyScenery;
     int settingsPage;
     bool useFocus=true, useFlares=true, useShadows=true, useLensDrops=true;
     float resultFps, resultP95;
     int resultSlow;
     readonly record struct PassResult(string Mode,string Track,CarClass Car,Vector2I Size,
         string Quality,string Edges,bool Shadow,bool Focus,bool Flare,bool Drops,
-        float Fps,float P95,int Slow,float GpuMs,float Seconds,int Filter,int Tape);
+        float Fps,float P95,int Slow,float GpuMs,float Seconds,int Filter,int Tape,int Limit,bool Economy);
     PassResult latestPass,previousPass;
     string resultLabel="";
+    // Frame-rate goals are review criteria, never caps on rendering or physics.
+    static int TargetFps(bool mac)=>mac?30:60;
+    static int FrameGoal=>TargetFps(OperatingSystem.IsMacOS());
+    static bool MeetsFrameBudget(float p95,int target)=>p95>0 && p95<=MathF.Ceiling(1_000_000f/target)/1000f;
+    static string BenchmarkVerdict(float mean,float p95,int target,string adjustment)
+    {
+        string prefix=$"Goal {target}+ FPS";
+        if(mean<target) return $"{prefix}   ·   Average below target. {adjustment}";
+        if(p95<=0) return $"{prefix}   ·   Average met. Frame pacing unavailable.";
+        return MeetsFrameBudget(p95,target)
+            ? $"{prefix}   ·   Average met. P95 within the {1000f/target:F1} ms frame budget."
+            : $"{prefix}   ·   Average met. P95 exceeds {1000f/target:F1} ms. {adjustment}";
+    }
+
+    string BenchmarkAdvice() => latestPass.Limit==0 || latestPass.Limit>720?"Try Low power & scale.":
+        latestPass.Shadow?"Try disabling track shadows.":
+        !latestPass.Economy?"Try lighter scenery.":
+        latestPass.Limit>540?"Try the 540p limit.":"Try a smaller window.";
 
     void GraphicsOptions()
     {
@@ -45,6 +67,48 @@ public partial class Studio
     {
         edgeMode=value;
         ChangeGraphics();
+    }
+
+    void SetPowerProfile(bool low)
+    {
+        renderLimit=low?720:0;
+        economyScenery=low;
+        edgeMode=low?1:0;
+        if(low) lensRain?.Hide();
+        SetQuality(low?0:1);
+    }
+
+    void PowerOptions(float x,float y,float right)
+    {
+        var size=GetWindow().Size;
+        float scale=SceneScale(size);
+        int width=(int)(size.X*scale),height=(int)(size.Y*scale);
+        Label("LOW POWER",x,y+88,12,High,bold);
+        Label($"3D {width} × {height}   ·   {scale:P0}   ·   {EdgeLabel}",right,y+88,14,Text,bold,1);
+        Label("Reduce the load on Retina displays and laptops. Menus stay sharp.",x,y+118,15,Text);
+        Button(new(x,y+143,278,44),"Use low power",()=>SetPowerProfile(true),primary:true);
+        Button(new(x+292,y+143,288,44),"Restore Balanced",()=>SetPowerProfile(false));
+        Label("Low power uses Performance, up to 720p, lighter scenery and no MSAA.",x,y+210,14,Dim);
+        Label("You can still adjust shadows, focus and flares in Graphics.",x,y+232,14,Dim);
+        Line(x,y+254,right,y+254,Divider);
+        Label("3D resolution limit",x,y+282,15,Text,bold);
+        Label($"{size.X} × {size.Y} display",right,y+282,14,Dim,medium,1);
+        Choice(new(x,y+303,580,40),LimitNames,Array.IndexOf(RenderLimits,renderLimit),i=>
+        {
+            renderLimit=RenderLimits[i];
+            ChangeGraphics();
+        });
+        Label(renderLimit!=0 && height>renderLimit?"Minimum 3D scale reached at this display size.":
+            "The limit only lowers the preset resolution. Select Preset to remove it.",x,y+365,14,Dim);
+        Toggle(x,y+401,580,"Lighter scenery",economyScenery,()=>
+        {
+            economyScenery=!economyScenery;
+            ChangeGraphics();
+        });
+        Label("Shorter forest views and fewer light effects. Crowd and terminal detail",x,y+436,14,Dim);
+        Label("change the next time you load the circuit.",x,y+457,14,Dim);
+        Button(new(x,y+484,190,46),"Back to graphics",()=>{settingsPage=0;targets.Clear();QueueRedraw();});
+        Button(new(right-124,y+484,124,46),"Done",GraphicsOptions);
     }
 
     string EdgeLabel => GetWindow().Msaa3D switch {
@@ -78,11 +142,13 @@ public partial class Studio
         previousPass=latestPass;
         latestPass=new(mode,LapRecords.Key(track,layout,carClass),carClass,size,QualityNames[quality],EdgeLabel,
             useShadows,useFocus,useFlares,useLensDrops && quality>0,stats.Fps,stats.P95,stats.Slow,
-            stats.GpuMs,seconds,broadcast,tapeStrength);
+            stats.GpuMs,seconds,broadcast,tapeStrength,renderLimit,economyScenery);
         resultLabel=$"{seconds:0.#} s / {QualityNames[quality]} / {EdgeLabel} / {size.X} × {size.Y}";
         string gpu=stats.GpuMs>0?Number(stats.GpuMs,"0.00"):"unavailable";
+        float scale=GetWindow().Scaling3DScale;
+        string render=$"{(int)(size.X*scale)}x{(int)(size.Y*scale)}";
         playtest?.Write("benchmark",FormattableString.Invariant(
-            $"fps={stats.Fps:F1} p95Ms={stats.P95:F1} over50={stats.Slow} gpuMs={gpu} · {mode} · {track.Name} · {resultLabel} car={carClass} filter={broadcast} tape={tapeStrength} shadows={useShadows} focus={useFocus} flares={useFlares} drops={latestPass.Drops}"));
+            $"fps={stats.Fps:F1} p95Ms={stats.P95:F1} over50={stats.Slow} gpuMs={gpu} · {mode} · {track.Name} · {resultLabel} car={carClass} filter={broadcast} tape={tapeStrength} shadows={useShadows} focus={useFocus} flares={useFlares} drops={latestPass.Drops} renderLimit={renderLimit} economy={economyScenery} scale={scale:F3} targetFps={FrameGoal} meanMet={stats.Fps>=FrameGoal} p95Met={MeetsFrameBudget(stats.P95,FrameGoal)} output={size.X}x{size.Y} render={render} renderer={RenderingServer.GetCurrentRenderingMethod()} api={RenderingServer.GetCurrentRenderingDriverName()}"));
     }
 
     string PassComparison()
@@ -96,6 +162,8 @@ public partial class Studio
         void Add(string name) => changes+=(changes.Length==0?"":" + ")+name;
         if(a.Mode!=b.Mode) Add("Weather");
         if(a.Quality!=b.Quality) Add("Quality");
+        if(a.Limit!=b.Limit) Add("3D limit");
+        if(a.Economy!=b.Economy) Add("Scenery");
         if(a.Edges!=b.Edges) Add("MSAA");
         if(a.Filter!=b.Filter || a.Tape!=b.Tape) Add("Filter");
         if(a.Shadow!=b.Shadow) Add("Shadows");
@@ -122,6 +190,7 @@ public partial class Studio
         Button(new(x+441,y+20,100,40),"Controller",ControllerOptions);
         IconButton(new(r-30,y+22,36,36),"close",GraphicsOptions,"Back  ·  Esc");
         if(settingsPage==1) { RaceOptions(x,y,r); return; }
+        if(settingsPage==2) { PowerOptions(x,y,r); return; }
         Label("3D QUALITY",x,y+84,12,High,bold);
         if(RenderingServer.GetCurrentRenderingMethod()=="forward_plus")
             Label(quality>=2?"Forward+   ·   Indirect light":"Forward+",x+98,y+84,13,Dim,medium);
@@ -133,15 +202,22 @@ public partial class Studio
         Choice(new(x,y+99,580,36),QualityNames,quality,SetQuality);
         Label("Anti-aliasing",x,y+161,15,Text,bold);
         Choice(new(x+170,y+143,410,36),EdgeNames,edgeMode,SetEdgeMode);
-        string hint=window.Msaa3D!=RequestedSamples ? "Reduced to keep memory use down at this resolution." :
+        string hint=renderLimit!=0 ? $"{renderLimit}p limit selected" :
+            window.Msaa3D!=RequestedSamples ? "Reduced at this resolution to save memory." :
             quality>=3 && scale<(quality==3?125:150) ? "3D resolution capped for this display size." :
             edgeMode==4 ? "Your graphics card may limit the sample count." : quality switch {
-                0=>"Lower resolution for smoother play on older hardware.",
-                1=>"Limits 3D to about 2.3 million pixels. Text stays sharp.",
-                2=>"Matches the display resolution. MSAA smooths edges.",
-                _=>"Supersampling sharpens fine detail. Best for fast GPUs."
+                0=>"Lower 3D resolution for smoother play.",
+                1=>"Up to 2.3 million pixels. Text stays sharp.",
+                2=>"Matches the display resolution.",
+                _=>"Supersampling sharpens fine detail."
             };
-        Label($"{EdgeLabel}   ·   {hint}",x,y+196,13,Dim);
+        Label($"{EdgeLabel}   ·   {hint}",x,y+195,13,Dim,medium,0,410);
+        Button(new(r-157,y+181,157,27),"Low power & scale",()=>
+        {
+            settingsPage=2;
+            targets.Clear();
+            QueueRedraw();
+        },primary:renderLimit!=0 || economyScenery);
         Toggle(x,y+226,270,"Full screen   ·   F11",IsFullScreen,ToggleFullScreen);
         Toggle(x+310,y+226,270,"Track shadows",useShadows,()=>{useShadows=!useShadows;ChangeGraphics();});
         Toggle(x,y+263,270,"Cinematic focus",useFocus,()=>{useFocus=!useFocus;ChangeGraphics();});
@@ -161,9 +237,9 @@ public partial class Studio
             {
                 Color ink=latest?Text:Dim;
                 Label(pass.Mode,x+10,top,14,ink,bold);
-                Label($"{pass.Fps:F1} FPS",x+230,top,14,ink,bold,1);
+                Label($"{MathF.Floor(pass.Fps*10)/10:F1} FPS",x+230,top,14,pass.Fps>=FrameGoal?ink:Warning,bold,1);
                 Label(pass.GpuMs>0?$"GPU {pass.GpuMs:F2} ms":"GPU —",x+340,top,13,ink,medium,1);
-                Label($"P95 {pass.P95:F1} ms",x+448,top,13,ink,medium,1);
+                Label($"P95 {pass.P95:F1} ms",x+448,top,13,MeetsFrameBudget(pass.P95,FrameGoal)?ink:Warning,medium,1);
                 Label($"{pass.Slow} slow",r-10,top,13,ink,medium,1);
             }
             if(previousPass.Fps>0) Stat(y+373,previousPass,false);
@@ -171,11 +247,12 @@ public partial class Studio
             Box(new(x,y+391,580,35),Ink,6);
             Stat(y+408,latestPass,true);
             Label(PassComparison(),x,y+445,14,Text,bold,0,580);
-            Label("Lower GPU and P95 times are better. Slow frames take 50 ms or more.",x,y+466,12,Dim);
+            Label(BenchmarkVerdict(latestPass.Fps,latestPass.P95,FrameGoal,BenchmarkAdvice()),x,y+466,13,
+                latestPass.Fps>=FrameGoal && MeetsFrameBudget(latestPass.P95,FrameGoal)?High:Warning,medium,0,580);
         }
         else
         {
-            Label("Follow the car and measure FPS",x,y+377,20,Text,bold);
+            Label($"Aim for {FrameGoal}+ FPS   ·   {1000f/FrameGoal:F1} ms per frame",x,y+377,20,Text,bold);
             Label("Drive or TV runs for 30 s. Dry + rain compares two 15 s chase runs.",x,y+410,14,Text);
             Label("Try one setting at a time. Your records and AI progress stay untouched.",x,y+435,14,Dim);
             Label("Esc or B cancels the test.",x,y+459,13,Dim);

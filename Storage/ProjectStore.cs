@@ -139,20 +139,41 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
         return result.ToArray();
     }
 
-    public string[] ListNames()
+    public string[] ListNames() => Library().Select(c=>c.Name).Order(StringComparer.OrdinalIgnoreCase).ToArray();
+
+    // A pre-venue design can be the source of a new route without rewriting
+    // its original file. The same canonical key is used on Windows and macOS.
+    public static string VenueKey(Circuit c) => c.VenueId ?? "local-" + FileName(c.Name)[..64];
+
+    public static Circuit NewLayout(Circuit source)
     {
-        if (!Directory.Exists(Circuits)) return Array.Empty<string>();
-        var names = new List<string>();
+        if (!ValidName(source.Name) || source.PrivatePreview)
+            throw new InvalidDataException("Save a named circuit before adding layouts.");
+        var variant=source.Copy();
+        variant.VenueId=VenueKey(source);
+        variant.VenueName=source.VenueName ?? source.Name;
+        return variant;
+    }
+
+    public Circuit[] LayoutsAt(Circuit source)
+    {
+        string key=VenueKey(source);
+        return Library().Where(c=>VenueKey(c)==key).OrderBy(c=>c.Name,StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+
+    private List<Circuit> Library()
+    {
+        var entries = new List<Circuit>();
+        if (!Directory.Exists(Circuits)) return entries;
         try
         {
             // Removing a named save outside the editor must keep it out of the
             // library even if a backup survives. Only list primary files.
             foreach (var path in Directory.EnumerateFiles(Circuits, "*.json"))
-                if (Read(path) is { } c) names.Add(c.Name);
+                if (Read(path) is { } c) entries.Add(c);
         }
         catch (Exception ex) when (IsFileError(ex)) { Log($"Library error: {ex.Message}", "error"); }
-        names.Sort(StringComparer.OrdinalIgnoreCase);
-        return names.ToArray();
+        return entries;
     }
 
     public Circuit? Load(string name) => ValidName(name) ? Read(Path.Combine(Circuits, FileName(name))) : null;
@@ -171,10 +192,18 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
     {
         string stem = Regex.Replace(source.Trim().Normalize(), @" copy(?: [0-9]+)?$", "",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        return SuggestName(source,stem," copy",reserved);
+    }
+
+    public string SuggestLayoutName(Circuit source, params string[] reserved) =>
+        SuggestName(source.Name,source.VenueName??source.Name," layout",reserved);
+
+    private string SuggestName(string source,string stem,string suffixBase,string[] reserved)
+    {
         if (stem.Length == 0) stem = "Untitled";
         for (int i = 1; ; i++)
         {
-            string suffix = i == 1 ? " copy" : $" copy {i}";
+            string suffix = i == 1 ? suffixBase : $"{suffixBase} {i}";
             int length = Math.Min(stem.Length, EditorNameLimit - suffix.Length);
             if (char.IsHighSurrogate(stem[length - 1])) length--;
             string candidate = stem[..length].TrimEnd() + suffix;
@@ -295,13 +324,27 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
     {
         if (c?.Name is null || (!ValidName(c.Name) && !(session && c.Name.Length == 0)))
             throw new InvalidDataException("Invalid circuit name.");
+        if (c.VenueId != null || c.VenueName != null)
+        {
+            if (!ValidName(c.VenueName) || c.VenueId is null ||
+                !(c.VenueId == Heathrow.Id ? c.VenueName == Heathrow.Venue :
+                  c.VenueId == Antwerp.Id ? c.VenueName == Antwerp.Venue :
+                  c.VenueId.Length == 70 && c.VenueId.StartsWith("local-",StringComparison.Ordinal) &&
+                  c.VenueId[6..] == FileName(c.VenueName!)[..64]))
+                throw new InvalidDataException("Invalid venue identity.");
+        }
         if (c.Points is null || c.Points.Count > 1024 || (c.Closed && c.Points.Count < 3))
             throw new InvalidDataException("A loop requires 3–1024 points. Open layouts allow 0–1024.");
+        if (c.Props is { } props && (props.Count>64 || props.Any(p=>!Enum.IsDefined(p.Kind) ||
+            p.X is not (>= -100_000 and <= 100_000) || p.Y is not (>= -100_000 and <= 100_000) ||
+            p.Angle is not (>= -360 and <= 360))))
+            throw new InvalidDataException("Invalid scenery object or more than 64 objects.");
         if (c.Width is not (>= 1 and <= 100) || c.PitSide is not (-1 or 1)
             || c.PitSegment < -1 || c.PitSegment >= c.Points.Count)
             throw new InvalidDataException("Invalid road width or pit lane settings.");
 
         if (!Enum.IsDefined(c.Pattern)) throw new InvalidDataException("Unknown kerb pattern.");
+        if (!Enum.IsDefined(c.KerbMark)) throw new InvalidDataException("Unknown kerb emblem.");
         if (!Enum.IsDefined(c.Flag)) throw new InvalidDataException("Unknown circuit flag.");
         if (c.KerbStripe > 0xffffff || c.KerbBand > 0xffffff || c.KerbAccent > 0xffffff)
             throw new InvalidDataException("Kerb colours must be 24-bit RGB values.");
@@ -326,12 +369,13 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
         var resolver = new DefaultJsonTypeInfoResolver();
         resolver.Modifiers.Add(type =>
         {
-            if (type.Type != typeof(Project) && type.Type != typeof(Circuit) && type.Type != typeof(Knot)) return;
+            if (type.Type != typeof(Project) && type.Type != typeof(Circuit) && type.Type != typeof(Knot) &&
+                type.Type != typeof(TrackProp)) return;
             foreach (var property in type.Properties)
             {
                 // Older v1 tracks predate forest, kerb colours, elevation and banking.
                 if (type.Type == typeof(Circuit) && property.Name is "forest" or "kerbStripe" or "kerbBand"
-                    or "kerbAccent" or "pattern" or "kerbEmblem" or "flag") continue;
+                    or "kerbAccent" or "pattern" or "kerbEmblem" or "kerbMark" or "flag" or "venueId" or "venueName" or "props") continue;
                 if (type.Type == typeof(Knot) && property.Name is "elevation" or "banking") continue;
                 if (property.Get is not null) property.IsRequired = true;
             }
@@ -344,6 +388,8 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
             Converters = {
                 new JsonStringEnumConverter<KerbMode>(JsonNamingPolicy.CamelCase, allowIntegerValues: false),
                 new JsonStringEnumConverter<KerbPattern>(JsonNamingPolicy.CamelCase, allowIntegerValues: false),
+                new JsonStringEnumConverter<KerbMark>(JsonNamingPolicy.CamelCase, allowIntegerValues: false),
+                new JsonStringEnumConverter<PropKind>(JsonNamingPolicy.CamelCase, allowIntegerValues: false),
                 new JsonStringEnumConverter<CircuitFlag>(JsonNamingPolicy.CamelCase, allowIntegerValues: false)
             }
         };

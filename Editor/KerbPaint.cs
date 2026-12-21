@@ -1,11 +1,12 @@
 using Godot;
 using System;
+using System.Linq;
 
 namespace TrackLab;
 
 public partial class CircuitWorld
 {
-    internal void SetKerbPaint(uint? stripe,uint? band,uint? accent,KerbPattern pattern,bool emblem)
+    internal void SetKerbPaint(uint? stripe,uint? band,uint? accent,KerbPattern pattern,bool emblem,KerbMark mark)
     {
         static Vector3 Rgb(uint v) => new((v>>16)/255f,((v>>8)&255)/255f,(v&255)/255f);
         _finish.SetShaderParameter("kerb_stripe",stripe is uint a ? Rgb(a) : new Vector3(.94f,.19f,.16f));
@@ -13,6 +14,7 @@ public partial class CircuitWorld
         _finish.SetShaderParameter("kerb_accent",Rgb(accent??Circuit.DefaultAccent));
         _finish.SetShaderParameter("kerb_pattern",(int)pattern);
         _finish.SetShaderParameter("kerb_emblem",emblem);
+        _finish.SetShaderParameter("kerb_mark",(int)mark);
     }
 }
 
@@ -23,12 +25,19 @@ public partial class Studio
         ("Yellow",Circuit.DefaultAccent),("Orange",0xff8126),("Green",0x17865e),("Teal",0x00bfb6),
         ("Sky",0x6ac9ff),("Purple",0x793acf),("Pink",0xf34691),("Silver",0xa9b8c2)
     ];
-    readonly record struct KerbStyle(uint? Stripe,uint? Band,uint? Accent,KerbPattern Pattern,bool Emblem,CircuitFlag Flag=default)
+    readonly record struct KerbStyle(uint? Stripe,uint? Band,uint? Accent,KerbPattern Pattern,bool Emblem,
+        CircuitFlag Flag=default,KerbMark Mark=default)
     {
-        internal static KerbStyle From(Circuit c)=>new(c.KerbStripe,c.KerbBand,c.KerbAccent,c.Pattern,c.KerbEmblem,c.Flag);
+        internal static KerbStyle From(Circuit c)=>new(c.KerbStripe,c.KerbBand,c.KerbAccent,c.Pattern,c.KerbEmblem,c.Flag,c.KerbMark);
     }
-    static readonly CircuitFlag[] FlagOptions=Enum.GetValues<CircuitFlag>();
+    static bool ClubFlag(CircuitFlag flag)=>flag is >=CircuitFlag.Vertical and <=CircuitFlag.Chequer
+        or >=CircuitFlag.Apex and <=CircuitFlag.Compass;
+    static readonly CircuitFlag[] FlagOptions=Enum.GetValues<CircuitFlag>()
+        .OrderBy(f=>f==CircuitFlag.None ? 0 : ClubFlag(f) ? 1 : 2)
+        .ThenBy(f=>f.ToString(),StringComparer.Ordinal).ToArray();
+    static readonly KerbMark[] MarkOptions=Enum.GetValues<KerbMark>();
     readonly Vector2[] flagTriangle=new Vector2[3];
+    bool browsingFlags;
     KerbStyle kerbStyle;
     static Color KerbColour(uint rgb) => Color.Color8((byte)(rgb>>16),(byte)(rgb>>8),(byte)rgb);
 
@@ -63,11 +72,24 @@ public partial class Studio
             if(!style.Emblem) continue;
             var background=style.Pattern==KerbPattern.Classic?band:accent;
             var ink=background.Luminance>.55f?Colors.Black:Colors.White;
-            float cy=area.GetCenter().Y,h=Math.Min(area.Size.Y*.28f,metre);
-            for(int j=0;j<2;j++)
+            float cx=left+mark*metre,cy=area.GetCenter().Y,h=Math.Min(area.Size.Y*.28f,metre);
+            float stroke=Math.Max(1,.34f*h);
+            void Stroke(float x,float y,float endX,float endY)=>Line(cx+x*h,cy+y*h,cx+endX*h,cy+endY*h,ink,stroke);
+            switch(style.Mark)
             {
-                float cx=left+(mark+(j-.5f)*.7f)*metre;
-                Line(cx-.35f*h,cy+h,cx+.35f*h,cy-h,ink,Math.Max(1,.34f*h));
+                case KerbMark.Chevron:
+                    Stroke(-.48f,-1,.48f,0); Stroke(.48f,0,-.48f,1); break;
+                case KerbMark.Diamond:
+                    Stroke(-.8f,0,0,-.8f); Stroke(0,-.8f,.8f,0);
+                    Stroke(.8f,0,0,.8f); Stroke(0,.8f,-.8f,0); break;
+                case KerbMark.Bolt:
+                    Stroke(.52f,-1,-.28f,0); Stroke(-.28f,0,.28f,0); Stroke(.28f,0,-.52f,1); break;
+                case KerbMark.Chequer:
+                    Box(new(cx-h,cy-h,h,h),ink); Box(new(cx,cy,h,h),ink); break;
+                case KerbMark.Ring:
+                    DrawCircle(new(cx,cy),.72f*h,ink,false,stroke,true); break;
+                default:
+                    Stroke(-.76f,1,.04f,-1); Stroke(-.04f,1,.76f,-1); break;
             }
         }
     }
@@ -75,6 +97,7 @@ public partial class Studio
     void OpenKerbPaint()
     {
         if(!Plan || drag!=Drag.None) return;
+        browsingFlags=false;
         kerbStyle=KerbStyle.From(track);
         Open(Dialog.KerbPaint);
     }
@@ -82,7 +105,7 @@ public partial class Studio
     void PreviewPaint(KerbStyle paint)
     {
         kerbStyle=paint;
-        world.SetKerbPaint(paint.Stripe,paint.Band,paint.Accent,paint.Pattern,paint.Emblem);
+        world.SetKerbPaint(paint.Stripe,paint.Band,paint.Accent,paint.Pattern,paint.Emblem,paint.Mark);
         QueueRedraw();
     }
 
@@ -96,6 +119,7 @@ public partial class Studio
                 track.KerbAccent=kerbStyle.Accent;
                 track.Pattern=kerbStyle.Pattern;
                 track.KerbEmblem=kerbStyle.Emblem;
+                track.KerbMark=kerbStyle.Mark;
                 track.Flag=kerbStyle.Flag;
             });
         Open(Dialog.None);
@@ -111,12 +135,30 @@ public partial class Studio
             int current=Array.IndexOf(FlagOptions,kerbStyle.Flag);
             PreviewPaint(kerbStyle with {Flag=FlagOptions[(current+delta+FlagOptions.Length)%FlagOptions.Length]});
         }
-        Label("Circuit flag",x,y,15,Text,bold);
+        Button(new(x,y-18,108,36),browsingFlags?"Paint colours":"Browse flags",
+            ()=>{ browsingFlags=!browsingFlags; QueueRedraw(); },primary:browsingFlags);
         DrawBadge(new(x+120,y-15,48,30),kerbStyle);
         Button(new(x+204,y-18,44,36),"‹",()=>Step(-1),hint:"Previous circuit flag");
         Label(flag==CircuitFlag.None?"No flag":flag.ToString(),x+267,y,15,Text,bold);
         Label($"{index+1} / {FlagOptions.Length}",x+497,y,13,Dim,medium,1);
         Button(new(x+516,y-18,44,36),"›",()=>Step(1),hint:"Next circuit flag");
+    }
+
+    void FlagGrid(float x,float y)
+    {
+        for(int i=0;i<FlagOptions.Length;i++)
+        {
+            CircuitFlag flag=FlagOptions[i];
+            var area=new Rect2(x+i%8*70,y+i/8*41,67,38);
+            bool selected=flag==kerbStyle.Flag;
+            Box(area,selected?Accent:Hot(area)?Divider:Hover,6);
+            DrawBadge(new(area.GetCenter()-new Vector2(21,14),new Vector2(42,28)),kerbStyle with {Flag=flag});
+            Register(area,()=>
+            {
+                browsingFlags=false;
+                PreviewPaint(kerbStyle with {Flag=flag});
+            },flag==CircuitFlag.None?"No flag":flag.ToString(),PadFocus.Item);
+        }
     }
 
     float TrackBadge(float x,float y)
@@ -155,8 +197,13 @@ public partial class Studio
         Box(panel,Panel,15);
         float x=panel.Position.X+26,y=panel.Position.Y;
         Label("Kerbs & flag",x,y+35,23,Text,bold);
-        Toggle(x+258,y+35,156,"Emblem  //",kerbStyle.Emblem,()=>PreviewPaint(kerbStyle with {Emblem=!kerbStyle.Emblem}));
-        Button(new(x+440,y+17,120,36),"Reset all",()=>PreviewPaint(default));
+        void ChangeMark(int delta)=>PreviewPaint(kerbStyle with { Emblem=true,
+            Mark=MarkOptions[((int)kerbStyle.Mark+delta+MarkOptions.Length)%MarkOptions.Length] });
+        Button(new(x+166,y+17,36,36),"‹",()=>ChangeMark(-1),hint:"Previous kerb emblem");
+        Toggle(x+212,y+35,168,kerbStyle.Emblem?kerbStyle.Mark.ToString():"Emblem",kerbStyle.Emblem,
+            ()=>PreviewPaint(kerbStyle with {Emblem=!kerbStyle.Emblem}));
+        Button(new(x+390,y+17,36,36),"›",()=>ChangeMark(1),hint:"Next kerb emblem");
+        Button(new(x+440,y+17,120,36),"Reset all",()=>{ browsingFlags=false; PreviewPaint(default); });
         void Pattern(float left,KerbPattern pattern,string name,string hint)
         {
             Button(new(x+left,y+68,180,38),name,()=>PreviewPaint(kerbStyle with {Pattern=pattern}),
@@ -193,15 +240,23 @@ public partial class Studio
         uint a=kerbStyle.Stripe??Circuit.DefaultStripe,b=kerbStyle.Band??Circuit.DefaultBand;
         uint c=kerbStyle.Accent??Circuit.DefaultAccent;
         bool classic=kerbStyle.Pattern==KerbPattern.Classic;
-        Palette(y+193,"Stripe",a,Circuit.DefaultStripe,v=>kerbStyle with {Stripe=v});
-        Palette(y+275,"Band",b,Circuit.DefaultBand,v=>kerbStyle with {Band=v});
-        if(!classic || kerbStyle.Flag is >=CircuitFlag.Vertical and <=CircuitFlag.Chevron)
-            Palette(y+357,"Accent",c,Circuit.DefaultAccent,v=>kerbStyle with {Accent=v});
+        if(browsingFlags)
+        {
+            Box(new(x,y+117,560,300),Panel);
+            FlagGrid(x,y+122);
+        }
         else
         {
-            Box(new(x,y+357,560,58),Ink,7);
-            Label("Accent",x+16,y+386,15,Dim,bold);
-            Label("Choose Tricolour or Grouped to add a third colour.",x+544,y+386,14,Dim,medium,1);
+            Palette(y+193,"Stripe",a,Circuit.DefaultStripe,v=>kerbStyle with {Stripe=v});
+            Palette(y+275,"Band",b,Circuit.DefaultBand,v=>kerbStyle with {Band=v});
+            if(!classic || ClubFlag(kerbStyle.Flag))
+                Palette(y+357,"Accent",c,Circuit.DefaultAccent,v=>kerbStyle with {Accent=v});
+            else
+            {
+                Box(new(x,y+357,560,58),Ink,7);
+                Label("Accent",x+16,y+386,15,Dim,bold);
+                Label("Choose Tricolour or Grouped to add a third colour.",x+544,y+386,14,Dim,medium,1);
+            }
         }
         DrawCircuitFlag(x,y+449);
         bool low=Math.Abs(KerbColour(a).Luminance-KerbColour(b).Luminance)<.20f;

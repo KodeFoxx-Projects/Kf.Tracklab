@@ -397,6 +397,122 @@ public partial class Studio
                 BeginShutdown();
                 return;
             }
+            if (OS.GetCmdlineUserArgs().Contains("--layouts-probe"))
+            {
+                async Task Choose(string hint)
+                {
+                    await Frame();
+                    var target=targets.Single(t=>t.Hint==hint);
+                    Check(GetViewportRect().Encloses(target.Area),"clipped "+hint);
+                    Click(target.Area.GetCenter());
+                }
+                Open(Dialog.Library);
+                await Capture("Library04");
+                await Choose("Explore Heathrow GP, Club and Runway");
+                Check(dialog==Dialog.Layouts && venueRoutes.Length==3,"all three airfield layouts");
+                await Capture("Heathrow-Layouts");
+                var ids=new System.Collections.Generic.HashSet<string>();
+                foreach(var c in airfield)
+                {
+                    var plan=Geometry.Build(c);
+                    Check(plan.Conflict==null && plan.Pit.Length>1 && ids.Add(LapRecords.Key(c,plan,CarClass.Formula)),
+                        "independent timing and pit route "+c.Name);
+                }
+                await Choose("New layout from Heathrow Club");
+                Check(dialog==Dialog.Save && addingLayout,"new layout name");
+                CancelDialog();
+                Check(dialog==Dialog.Layouts && venueRoutes.Length==3,"cancel retains venue");
+                await Choose("New layout from Heathrow Club");
+                nameBox.Text="Club Sprint";
+                Save();
+                Check(track.Name=="Club Sprint" && track.VenueId==Heathrow.Id,"layout copy saved");
+                Change(()=>track.Width=19);
+                store.Save(track);
+                Check(airfield[1].Width==17 && store.Load("Club Sprint")?.Width==19,"independent route edits");
+                Open(Dialog.Library);
+                await Choose("Explore Heathrow GP, Club and Runway");
+                await Choose("More layouts");
+                await Choose("Open layout  ·  Club Sprint");
+                Check(track.Name=="Club Sprint" && track.Width==19 && track.Flag==CircuitFlag.UK,"open saved sibling");
+                await Capture("Heathrow-Plan");
+                Open(Dialog.Library);
+                await Choose("See or create alternate routes for Club Sprint");
+                await Choose("Open layout  ·  Heathrow GP");
+                Check(track.Name=="Heathrow GP" && track.Width==17,"original on return");
+                Switch(examples[0].Copy());
+                Open(Dialog.Library);
+                await Choose("Open or add a layout at your current venue");
+                await Choose("New layout from "+track.Name);
+                nameBox.Text="Ardenne Short";
+                Save();
+                Check(track.Name=="Ardenne Short" && track.VenueName==examples[0].Name &&
+                    store.LayoutsAt(examples[0]).Single().Name==track.Name,"alternate at a different venue");
+                await Choose("Trace a map or add objects  ·  M");
+                Check(mode==Mode.Align,"visible map tool");
+                var fixturePath=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(configPath)!,"private-layout.png");
+                using(var fixture=Image.CreateEmpty(640,320,false,Image.Format.Rgba8))
+                {
+                    fixture.Fill(new Color("2c4355"));
+                    fixture.FillRect(new Rect2I(30,40,520,18),new Color("d7b87a"));
+                    fixture.FillRect(new Rect2I(80,0,18,320),new Color("d7b87a"));
+                    Check(fixture.SavePng(fixturePath)==Error.Ok,"private PNG fixture");
+                }
+                LoadReference(fixturePath);
+                Check(mapVisible && mapTexture!=null,"private image loaded");
+                var prior=mapState;
+                var mapPoint=MapCentre+new Vector2(102,50);
+                await Frame();
+                Mouse(mapPoint,true); Move(mapPoint+Vector2.Right*26); Mouse(mapPoint,false);
+                Check(mapState.X>prior.X && mapState.Y==prior.Y,"align without editing the circuit");
+                AdjustReference(1,-.1f,1.05f);
+                await Capture("Designer-Reference");
+                await Choose("Measure a known distance");
+                Click(mapPoint);
+                Check(mapAnchor.HasValue,"measurement point");
+                Click(mapPoint+new Vector2(58,0));
+                var calibration=GetChildren().OfType<ConfirmationDialog>().Single(w=>w.Visible);
+                calibration.EmitSignal(ConfirmationDialog.SignalName.Confirmed);
+                calibration.Hide();
+                Check(Math.Abs(mapState.MetresPerPixel/prior.MetresPerPixel-1.05f*100*zoom/58)<.001f,"correct scale");
+                var calibrated=mapState;
+                Switch(examples[0].Copy());
+                Check(!mapVisible && mapTexture==null,"reference hidden on switch");
+                LoadReference();
+                Check(mapState==calibrated && mapVisible,"sibling map calibration");
+                SetMode(Mode.Align);
+                await Choose("Place trackside objects");
+                Check(mode==Mode.Props,"object panel");
+                PickProp(PropKind.Tree);
+                pointer=Project(layout.Road[0].Position+new System.Numerics.Vector2(3000,3000));
+                PropClick();
+                Check(track.Props?.Count==1 && PropKey(Key.Q) && track.Props[0].Angle==15,"placed tree rotation");
+                await Capture("Designer-Objects");
+                Undo();
+                Check(track.Props?[0].Angle==0,"undo rotation");
+                Undo();
+                Check(track.Props==null,"undo placement");
+                Switch(airfield[0].Copy());
+                Check(!mapVisible && !referenceMaps.Exists(Heathrow.Id),"private map does not cross venues");
+                Open(Dialog.Library);
+                await Choose("Explore Antwerp GP, Historic and Docks");
+                Check(venueRoutes.Length==3 && venueRoutes.All(r=>r.Design.VenueId==Antwerp.Id),"separate Antwerp routes");
+                await Capture("Antwerp-Layouts");
+                await Choose("Open layout  ·  Antwerp GP");
+                Check(track.VenueId==Antwerp.Id && track.Flag==CircuitFlag.Belgium,"independent city");
+                await Capture("Antwerp-Plan");
+                foreach(var c in city)
+                {
+                    Switch(c.Copy());
+                    Check(world.Clearance.Street && !referenceMaps.Exists(Antwerp.Id),"street venue");
+                    Check(layout.Conflict==null && layout.Pit.Length>1 && ids.Add(LapRecords.Key(c,layout,CarClass.Formula)),
+                        "independent city timing "+c.Name);
+                }
+                Switch(airfield[0].Copy());
+                Check(!world.Clearance.Street,"street barriers cleared");
+                GD.Print("Venue layouts passed · six routes, reference calibration and object placement");
+                BeginShutdown();
+                return;
+            }
             if (OS.GetCmdlineUserArgs().Contains("--kerb-paint-probe"))
             {
                 selectedPad=3;

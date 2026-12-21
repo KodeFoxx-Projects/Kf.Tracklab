@@ -69,11 +69,14 @@ public partial class CircuitWorld : Node3D
             varying float elevation;
             varying float road_distance;
             uniform bool forest;
+            uniform bool airfield;
+            uniform bool city;
             uniform vec3 kerb_stripe = vec3(.94,.19,.16);
             uniform vec3 kerb_band = vec3(.99,.97,.92);
             uniform vec3 kerb_accent = vec3(1.,.847,.2);
             uniform int kerb_pattern = 0;
             uniform bool kerb_emblem = false;
+            uniform int kerb_mark = 0;
             uniform bool detailed_light;
             uniform float wetness;
             uniform float overcast;
@@ -102,8 +105,65 @@ public partial class CircuitWorld : Node3D
                 vec3 rgb = COLOR.rgb;
                 float px = length(fwidth(xz));
                 bool plan = PROJECTION_MATRIX[3][3] > .5;
-                if (!plan && UV.x < -.5) discard;
-                if (UV.x > 1.5 && UV.x < 2.5) {
+                if (UV.x < -5.5) {
+                    if (plan) discard;
+                    vec2 wire = vec2(UV.y,(INV_VIEW_MATRIX*vec4(VERTEX,1.)).y)*3.;
+                    vec2 mesh = abs(fract(wire)-.5);
+                    vec2 footprint=fwidth(wire);
+                    float pole = abs(fract(UV.y*.25)-.5);
+                    // Only retain wire detail while the pitch is resolvable.
+                    bool strand = max(footprint.x,footprint.y)<.22 && min(mesh.x,mesh.y)<.042;
+                    if (pole>.017 && !strand) discard;
+                } else if (UV.x < -4.5) {
+                    float wave = noise(xz*vec2(.21,1.9)+vec2(TIME*.65,.0));
+                    rgb += wave*.085 + .042*noise(xz*.13);
+                    if (!plan && detailed_light) {
+                        vec3 view_dir = normalize(mat3(INV_VIEW_MATRIX) * VIEW);
+                        float grazing = 1.-abs(view_dir.y);
+                        float sheen = pow(clamp(grazing+wave*.08,0.,1.),4.);
+                        vec3 sky = mix(vec3(.48,.72,.87),vec3(.46,.51,.57),overcast);
+                        rgb = mix(rgb,sky,.56*sheen);
+                    }
+                } else if (UV.x < -3.5) {
+                    vec2 pane = vec2(UV.y/3.3,(INV_VIEW_MATRIX*vec4(VERTEX,1.)).y/3.55);
+                    vec2 gap = abs(fract(pane)-.5);
+                    float light = rand2(floor(pane));
+                    if (gap.x<.245 && gap.y<.34) {
+                        vec3 glass=light>.9?vec3(.85,.69,.43):vec3(.15,.23,.27)+light*.14;
+                        if (gap.x<.02 || gap.y<.023) glass+=.18;
+                        rgb=mix(glass,rgb,smoothstep(.35,1.8,px));
+                    }
+                } else if (UV.x < -1.5) {
+                    if (plan) discard;
+                    // Seeded seats keep their colours in every camera. Fade
+                    // the individual heads to one tier before they alias.
+                    float seed = floor(UV.y);
+                    vec2 pick = vec2(rand2(vec2(seed,.17)),rand2(vec2(seed,.62)));
+                    float fade = smoothstep(.18,.62,fwidth(UV.y));
+                    float height = (UV.x+3.)*(1.+.24*pick.x);
+                    float offset = fract(UV.y)-.5 + (pick.y-.55)*height*.2;
+                    float x = abs(offset);
+                    bool head = length(vec2(x,(height-.8)*1.32))<.165;
+                    bool neck = height<.75 && height>.58 && x<.1;
+                    bool shirt = height<.64 && x<.322-max(0.,height-.54)*1.4;
+                    bool cheer = pick.y>.86 && offset<0. && height>.4 && height<.96 &&
+                        abs(x-.17-height*.27)<.062;
+                    if (fade>.6 ? height>.57 : (!head && !neck && !shirt && !cheer) || pick.y<.14) discard;
+                    vec3 cloth = pick.y>.74 ? vec3(.79,.82,.78) : pick.y>.52 ? vec3(.12,.19,.25) : rgb;
+                    vec3 skin = mix(vec3(.48,.28,.18),vec3(.96,.72,.55),pick.x);
+                    vec3 top = pick.x>.46 ? rgb : vec3(.12,.095,.07);
+                    vec3 fan = cloth*(.92-.32*x);
+                    if (head || neck || cheer || (x>.224 && height<.38)) fan = skin;
+                    if (head && height>.81+offset*.2) fan = top;
+                    if (height<.19) fan = vec3(.15,.19,.22);
+                    rgb = mix(fan,rgb*.77,fade);
+                } else if (!plan && UV.x < -.5) discard;
+                if (city && xz.x+.31*xz.y > -525. && UV.x > 1.5 && UV.x < 2.5) {
+                    vec2 block = fract(xz*vec2(.52,1.04));
+                    float seam = min(abs(block.x-.5),abs(block.y-.5));
+                    rgb = vec3(.55,.54,.51) + noise(xz*.4)*.06 -
+                        .08*(1.-smoothstep(.0,.026,seam))*(1.-smoothstep(.05,.5,px));
+                } else if (UV.x > 1.5 && UV.x < 2.5) {
                     // Repeating mower passes under a broader, irregular sweep of colour.
                     float swath = dot(xz, vec2(0.139, -0.066));
                     float stripe = smoothstep(-0.15,0.15,sin(swath)) - 0.5;
@@ -132,6 +192,18 @@ public partial class CircuitWorld : Node3D
                     rgb += 0.029 * smoothstep(.57,.86,side);
                     rgb -= 0.020 * (1.-smoothstep(.018,.11,abs(side-.21)));
                     rgb += 0.009 * noise(xz * 0.13);
+                    if (airfield) {
+                        // Old centre dashes and paired aiming blocks survive the
+                        // conversion to a circuit. Keep the timing grid legible.
+                        float y = abs(abs(xz.y)-430.);
+                        float x = abs(xz.x);
+                        float fade = 1.-smoothstep(.15,1.9,px);
+                        float dash = max(y-.36,abs(mod(x,48.)-24.)-12.);
+                        float blocks = max(abs(y-5.)-1.12,abs(x-954.)-18.);
+                        float ink = (1.-smoothstep(-.02,.16,min(dash,blocks)))*fade;
+                        if (x < 1210. && side < .88)
+                            rgb = mix(rgb, vec3(.83,.82,.73),ink*.44);
+                    }
                 } else if (UV.x > 2.5) {
                     // Paint in metres along the ribbon. Blend fine detail into
                     // its average colour in the distance to avoid flashing.
@@ -159,10 +231,29 @@ public partial class CircuitWorld : Node3D
                     }
                     if (kerb_emblem) {
                         float across = (UV.x-3.)*4.5;
-                        float slash = max(abs(abs(emblem+across*.42)-.31)-.18,abs(across)-.70);
+                        vec2 uv = vec2(emblem,across);
+                        float mark = max(abs(abs(emblem+across*.42)-.31)-.18,abs(across)-.70);
+                        if (kerb_mark == 1) mark = max(abs(emblem+abs(across)-.35)-.18,abs(across)-.70);
+                        if (kerb_mark == 2) mark = abs(abs(emblem)+abs(across)-.55)-.16;
+                        if (kerb_mark == 3) mark = max(abs(emblem+across*.75-sign(across)*.18)-.21,abs(across)-.70);
+                        if (kerb_mark == 4) {
+                            vec2 square = abs(uv-sign(uv.x+uv.y)*.31)-.30;
+                            mark = max(square.x,square.y);
+                        }
+                        if (kerb_mark == 5) mark = abs(length(uv)-.51)-.15;
                         float edge = max(.01,px*.4);
                         vec3 ink = dot(rgb,vec3(.21,.72,.07))>.55 ? vec3(.06,.08,.12) : vec3(.98);
-                        rgb = mix(rgb,ink,(1.-smoothstep(-edge,edge,slash))*(1.-smoothstep(.11,.38,px)));
+                        rgb = mix(rgb,ink,(1.-smoothstep(-edge,edge,mark))*(1.-smoothstep(.11,.38,px)));
+                    }
+                    if (airfield) {
+                        // Bolted temporary modules follow the artist's paint
+                        // and the same 2.25 m contact ribbon as a permanent kerb.
+                        float joint = abs(mod(UV.y+.75,1.5)-.75);
+                        float bolt = length(vec2(abs(UV.x-3.)*4.5-.91,joint-.16));
+                        float detail = 1.-smoothstep(.04,.2,px);
+                        rgb *= 1.-.52*detail*(1.-smoothstep(.012,.036,joint));
+                        rgb = mix(rgb, vec3(.17,.19,.22),detail*(1.-smoothstep(.045,.07,bolt)));
+                        rgb += detail*.48*(1.-smoothstep(.021,.036,bolt));
                     }
                     rgb += rib*.042;
                 }
@@ -238,7 +329,7 @@ public partial class CircuitWorld : Node3D
                     // Mix haze once here. Otherwise Compatibility applies fog to
                     // a separate lighting pass and bleaches distant tree crowns.
                     float distance_m = max(0.,length(VERTEX)-12.);
-                    float mist = 1.-exp(-distance_m*(forest ? .0034 : .0026));
+                    float mist = 1.-exp(-distance_m*(city ? .00155 : forest ? .0034 : .0026));
                     float forward = pow(max(0.,dot(-eye,sun)),7.);
                     vec3 veil = vec3(.655,.76,.86)+vec3(.29,.105,-.038)*forward;
                     if(wetness>0.) {
@@ -275,16 +366,26 @@ public partial class CircuitWorld : Node3D
     {
         _roadLength=layout.Length;
         _finish.SetShaderParameter(_forestParam,c.Forest);
-        SetKerbPaint(c.KerbStripe,c.KerbBand,c.KerbAccent,c.Pattern,c.KerbEmblem);
+        bool airfield = c.VenueId == Heathrow.Id;
+        bool city = c.VenueId == Antwerp.Id;
+        _finish.SetShaderParameter("city",city);
+        _venue=Architecture(c);
+        _finish.SetShaderParameter("airfield",airfield);
+        if (_air.Sky.SkyMaterial is ShaderMaterial sky) sky.SetShaderParameter("airfield",airfield || city);
+        SetKerbPaint(c.KerbStripe,c.KerbBand,c.KerbAccent,c.Pattern,c.KerbEmblem,c.KerbMark);
         _air.FogDepthEnd = c.Forest ? 680 : 820;
         _coarse = fast && layout.Road.Length > 3000;
-        _clearance.Build(layout,c.Width*.5f,c.Forest && !(_coarse && _distant));
+        _clearance.Build(layout,c.Width*.5f,c.Forest && !(_coarse && _distant),city);
         _terrain.Build(c,layout,fast,_clearance);
         int quads = _coarse ? 2 : c.Forest ? 9 : 7;
-        _batch.Reserve(layout.Road.Length * quads + layout.Pit.Length * 5 + 256);
+        _batch.Reserve(layout.Road.Length * quads + layout.Pit.Length * 5 + (city?27000:256));
         _batch.Align(default);
         DrawRoad(c, layout);
+        DrawProps(c,layout);
         DrawFacilities(c, layout);
+        if (airfield) DrawAirfield(fast);
+        if (city) DrawAntwerp(layout,fast || _economy);
+        ParkAircraft();
         var old = _surface.Mesh;
         _surface.Mesh = _batch.Flush();
         old?.Dispose();
@@ -544,7 +645,14 @@ public partial class CircuitWorld : Node3D
             color.A = 1;
             _colors[n] = _colors[n+1] = _colors[n+2] = _colors[n+3] = color;
             if (texture == 6) _colors[n].A = _colors[n+3].A = 0;
-            if (texture == 4)
+            if (texture == -2)
+            {
+                _types[n] = new Vector2(-3,from);
+                _types[n+1] = new Vector2(-2,from);
+                _types[n+2] = new Vector2(-2,to);
+                _types[n+3] = new Vector2(-3,to);
+            }
+            else if (texture == 4)
             {
                 // Material IDs end at 7. Pack road distance above that
                 // range instead of adding UV2 to every scenery vertex.

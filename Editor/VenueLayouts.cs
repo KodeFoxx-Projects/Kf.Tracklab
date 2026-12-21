@@ -1,0 +1,124 @@
+using Godot;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace TrackLab;
+
+public partial class Studio
+{
+    readonly Circuit[] airfield=Heathrow.Create(),city=Antwerp.Create();
+    readonly record struct VenueRoute(Circuit Design,string Source);
+    VenueRoute[] venueRoutes=[];
+    readonly Dictionary<Circuit,Layout> venueMaps=new();
+    int venuePage,venueOriginPage;
+    bool addingLayout;
+    const int RoutesPerPage=3;
+
+    static bool HasVenueName(Circuit c) => !c.PrivatePreview && !string.IsNullOrWhiteSpace(c.Name) &&
+        (c.VenueId!=null || !string.Equals(c.Name.Trim(),"Untitled",StringComparison.OrdinalIgnoreCase));
+    static bool CanBranch(Circuit c) => HasVenueName(c) && c.Points.Count>0;
+
+    void ShowVenue(Circuit source,bool current=false)
+    {
+        venueOriginPage=page;
+        var routes=new List<VenueRoute>();
+        string venue=ProjectStore.VenueKey(source);
+        foreach(var c in venue==Heathrow.Id?airfield:venue==Antwerp.Id?city:examples)
+            if(ProjectStore.VenueKey(c)==venue)
+                routes.Add(new(c,"ORIGINAL"));
+        foreach(var c in store.LayoutsAt(source))
+            routes.Add(new(c,"SAVED"));
+        // The current design can be an unchanged example or a saved layout.
+        // Only offer a separate working version when it contains real edits.
+        if(current && !routes.Any(r=>r.Design.Name==source.Name &&
+            r.Design.Width==source.Width && r.Design.Closed==source.Closed &&
+            r.Design.PitSegment==source.PitSegment && r.Design.PitSide==source.PitSide &&
+            r.Design.Forest==source.Forest && r.Design.AutoKerbs==source.AutoKerbs &&
+            KerbStyle.From(r.Design)==KerbStyle.From(source) && r.Design.Points.SequenceEqual(source.Points) &&
+            (r.Design.Props??[]).SequenceEqual(source.Props??[])))
+            routes.Insert(0,new(source.Copy(),"WORKING DESIGN"));
+        if(routes.Count==0) { Notify("That circuit could not be opened"); return; }
+        venueRoutes=routes.ToArray();
+        Open(Dialog.Layouts);
+        ShowRoutePage(0);
+    }
+
+    void ShowRoutePage(int next)
+    {
+        venuePage=next;
+        venueMaps.Clear();
+        foreach(var row in venueRoutes.Skip(venuePage*RoutesPerPage).Take(RoutesPerPage))
+            venueMaps[row.Design]=Geometry.Build(row.Design);
+        padArea=default;
+        QueueRedraw();
+    }
+
+    void BranchLayout(Circuit source)
+    {
+        if(!CanBranch(source)) return;
+        CopyTrack(ProjectStore.NewLayout(source));
+        addingLayout=true;
+        nameBox.Text=store.SuggestLayoutName(source,ReservedTrackNames());
+        nameBox.SelectAll();
+    }
+
+    void DrawVenueLayouts()
+    {
+        var source=venueRoutes[0].Design;
+        var venue=source.VenueName??source.Name;
+        bool airport=source.VenueId==Heathrow.Id;
+        Vector2 size=new(900,496);
+        Rect2 body=new((Size-size)/2,size);
+        Register(body);
+        FloatBox(body,15);
+        Box(body,Panel,15);
+        float x=body.Position.X+26,y=body.Position.Y,r=body.End.X-26;
+        IconButton(new(x,y+21,36,36),"back",CancelDialog,"Back to library  ·  Esc");
+        Label(venue,x+48,y+38,23,Text,bold,0,540);
+        Label(airport?"LONDON   /   CLOSED AIRFIELD":source.VenueId==Antwerp.Id?"BELGIUM   /   CITY STREETS":"CIRCUIT LAYOUTS",r,y+39,12,High,bold,1);
+        Label(airport?"One pit straight, three routes. Pick a layout or design your own across the apron.":
+            source.VenueId==Antwerp.Id?"From the Scheldt quays to the old town and the docks. Start on the south quay.":
+            "Open a route to edit it, or create a layout to try a different course at this venue.",x,y+80,15,Dim);
+        int start=venuePage*RoutesPerPage;
+        for(int i=0;i<RoutesPerPage && i+start<venueRoutes.Length;i++)
+        {
+            var row=venueRoutes[start+i];
+            var c=row.Design;
+            var l=venueMaps[c];
+            Rect2 card=new(x+i*286,y+108,276,303);
+            float left=card.Position.X+15;
+            Box(card,Ink,12);
+            Label(row.Source,left,y+132,11,Dim,bold);
+            KerbSample(new Rect2(card.End.X-90,y+127,74,10),KerbStyle.From(c),2);
+            if(l.Length>0) MiniMap(l,new Rect2(left+4,y+153,238,89));
+            else Label("Draft",left,y+191,15,Dim);
+            Label(c.Name,left,y+267,18,Text,bold,0,246);
+            Label($"{Number(l.Length/1000,"0.000")} km    ·    {l.Corners} turns    ·    {Number(c.Width)} m",left,y+295,13,Dim);
+            string caption=row.Source=="ORIGINAL" && airport ? c.Name switch {
+                "Heathrow GP"=>"Linked turns around the terminal",
+                "Heathrow Club"=>"A tight infield sprint",
+                _=>"Two long straights, fast sweepers" }
+                : !c.Closed?"Open draft":l.Conflict!=null?"Check course in Design":"Closed circuit";
+            Label(caption,left,y+324,13,Dim,null,0,246);
+            Button(new(left,y+352,103,40),"Open",()=>{ Switch(c.Copy()); ClearVenue(); },primary:true,
+                hint:"Open layout  ·  "+c.Name,padDefault:i==0);
+            Button(new(left+111,y+352,135,40),"New layout",CanBranch(c)?()=>BranchLayout(c):null,
+                hint:"New layout from "+c.Name);
+        }
+        int pages=(venueRoutes.Length+RoutesPerPage-1)/RoutesPerPage;
+        Label("A new layout keeps its own corners, kerbs and pit settings.",x,y+453,14,Dim);
+        if(pages>1)
+        {
+            Label($"{venuePage+1} / {pages}",r-99,y+453,14,Text,bold,1);
+            IconButton(new(r-86,y+434,38,38),"back",venuePage>0?()=>ShowRoutePage(venuePage-1):null,"Previous layouts");
+            IconButton(new(r-38,y+434,38,38),"next",venuePage+1<pages?()=>ShowRoutePage(venuePage+1):null,"More layouts");
+        }
+    }
+
+    void ClearVenue()
+    {
+        venueRoutes=[];
+        venueMaps.Clear();
+    }
+}

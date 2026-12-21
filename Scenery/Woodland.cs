@@ -24,6 +24,17 @@ public partial class CircuitWorld
     // sun shadow and light shaft buffers use separate distance limits.
     private const float MoveThreshold = 90, ConeGuard = .55f;
     private const float ViewReach = 790 + MoveThreshold;
+    private const float EconomyReach = 510 + MoveThreshold;
+    private bool _economy;
+
+    // The next camera update trims the visible woods and light shafts. Roof
+    // ribs and crowds belong to the static mesh and change at the next build.
+    public void SetEconomyScenery(bool enabled)
+    {
+        if (_economy==enabled) return;
+        _economy=enabled;
+        _nearCentre=null;
+    }
     private const float ShadowReach = 252 + MoveThreshold;
     private const float ShaftReach = 200 + MoveThreshold;
     private V? _nearCentre;
@@ -178,13 +189,14 @@ public partial class CircuitWorld
         public void Update(CircuitWorld world,bool rebuild,bool trim,float cosine,bool nearby)
         {
             Mesh next=world._perspective ? detailed : world._distant ? distant : plan;
+            float reach=world._economy && world._perspective ? EconomyReach : ViewReach;
             if (_current!=next) mesh.Mesh=_current=next;
             if(_tiles.Count>_slots.Count) _tiles.RemoveRange(_slots.Count,_tiles.Count-_slots.Count);
             foreach(var tile in _tiles)
             {
                 if(rebuild) tile.Ready=false;
                 float nearest=tile.DistanceSquared(world._viewCentre);
-                if(nearest>ViewReach*ViewReach) continue;
+                if(nearest>reach*reach) continue;
                 tile.Ground(world);
                 if(tile.Count==0) continue;
                 if(!world._perspective || tile.InView(world._eye3D,world._direction,cosine))
@@ -197,7 +209,7 @@ public partial class CircuitWorld
                     float dist2=V.DistanceSquared(world._viewCentre!.Value,new V(seed.X,seed.Z));
                     if(world._shadows && dist2<ShadowReach*ShadowReach)
                         _shadows.Append(tile.Transforms.AsSpan(n,12));
-                    if(dist2<ShaftReach*ShaftReach && seed.Index%7==0)
+                    if(!world._economy && dist2<ShaftReach*ShaftReach && seed.Index%7==0)
                         world._shafts.Add(seed,tile.Transforms[n+7]);
                     n+=12;
                 }
@@ -346,17 +358,28 @@ public partial class CircuitWorld
     }
 
     private void Crown(V center, float bottom, float top, float r0, float r1,
-        uint tint, float rotation, float shade, bool shadow = false, bool distant = false)
+        uint tint, float rotation, float shade, bool shadow = false, bool distant = false, float baseHeight = 0)
     {
         const int facets = 7;
+        // Shape the existing rings once per species. The same edge at the
+        // same height always lands at the same point on adjoining tiers.
+        bool leaves = !shadow && !distant && r0>1;
+        Vector3 Rim(V axis,float radius,float height)
+        {
+            if (!leaves) return At(center+axis*radius,height+baseHeight);
+            float lobe = MathF.Sin(axis.X*3.4f+axis.Y*2.7f+rotation+height*.31f);
+            float spread = radius*(.94f+lobe*.15f);
+            V tilt = new V(MathF.Sin(rotation*2),MathF.Cos(rotation*3))*((height-2f)*.066f);
+            return At(center+tilt+axis*spread,height+radius*lobe*.22f+baseHeight);
+        }
         for (int i = 0; i < facets; ++i)
         {
             float angle = rotation + MathF.Tau*i/facets;
             float next = rotation + MathF.Tau*(i+1)/facets;
             V a = new(MathF.Cos(angle), MathF.Sin(angle)), b = new(MathF.Cos(next), MathF.Sin(next));
             float sun = shadow ? 1 : .9f - .1f*(a.X+a.Y+b.X+b.Y);
-            _batch.Quad(At(center+a*r0,bottom), At(center+b*r0,bottom),
-                At(center+b*r1,top),At(center+a*r1,top),tint,shadow ? -1 : distant ? 7 : 0,shade*sun);
+            _batch.Quad(Rim(a,r0,bottom), Rim(b,r0,bottom),
+                Rim(b,r1,top),Rim(a,r1,top),tint,shadow ? -1 : distant ? 7 : 0,shade*sun);
         }
     }
 
@@ -383,6 +406,11 @@ public partial class CircuitWorld
             Reserve(_cleared,layout.Road[i].Position,c.Width/2+38);
         for (int i=0; i < layout.Pit.Length; i += 4)
             Reserve(_cleared,layout.Pit[i].Position,53);
+        foreach (var prop in _placed)
+        {
+            var (width,depth) = PropPlacement.Size(prop.Kind);
+            Reserve(_cleared,new V(prop.X,prop.Y),.5f*MathF.Sqrt(width*width+depth*depth)+18);
+        }
         RefreshTrees(true);
     }
 
@@ -459,6 +487,8 @@ public partial class CircuitWorld
         _columns = 1 + (right-_left-1)/_stride;
         _rows = 1 + (bottom-_top-1)/_stride;
         int area = _columns*_rows;
+        bool city = c.VenueId == Antwerp.Id;
+        bool airfield = c.VenueId == Heathrow.Id;
         if (_cleared.Length < area) _cleared = new bool[area];
         bool extensive = area > 78000;
         if (extensive)
@@ -475,6 +505,10 @@ public partial class CircuitWorld
             for (int col = 0; col < _columns; col++)
             {
                 int x = _left + col*_stride;
+                // Keep the entire airfield clear, including the inactive
+                // runway and taxiways on the smaller club circuit.
+                if (city && (x+.31f*y)*Cell > -555 && x*Cell < 1320) continue;
+                if (airfield && Math.Abs(x*Cell)<1620 && Math.Abs(y*Cell)<750) continue;
                 int index = row*_columns+col;
                 bool canopy = extensive && !_nearTrack[index];
                 if (canopy && (row%3 != 0 || col%3 != 0)) continue;
