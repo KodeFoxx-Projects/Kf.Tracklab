@@ -8,7 +8,7 @@ namespace TrackLab;
 public partial class Studio
 {
     enum Chase { Chase, Aerial, Circuit, Director }
-    static readonly string[] CarNames = { "Formula", "GT", "Truck" };
+    static readonly string[] CarNames = { "Formula", "GT", "Truck", "Clio Cup", "M2 CS" };
     Garage garage=null!;
     static readonly string[] PlanNames = { "Long run", "Push lap", "Qualifying" };
     readonly TrackAudio sound = new();
@@ -498,12 +498,13 @@ public partial class Studio
         else
         {
             bool truck=carClass==CarClass.Truck;
+            bool cup=carClass is CarClass.ClioCup or CarClass.M2CS;
             camera.SetPerspective(59+chaseSpeed*17,.24f,4000);
-            var eye=race.Position-facing*((truck?10.5f:8.4f)-.74f*chaseSpeed);
+            var eye=race.Position-facing*((truck?10.5f:cup?7.8f:8.4f)-.74f*chaseSpeed);
             var look=race.Position+facing*(6+3*chaseSpeed)+race.Forward*3;
-            float height=(truck?4.48f:3.26f)-.64f*chaseSpeed;
+            float height=(truck?4.48f:cup?3.5f:3.26f)-.64f*chaseSpeed;
             camera.LookAtFromPosition(World(eye,world.HeightAt(eye)+height),
-                World(look,world.HeightAt(look)+(truck?-.15f:-.51f)));
+                World(look,world.HeightAt(look)+(truck?-.15f:cup?-.29f:-.51f)));
         }
     }
 }

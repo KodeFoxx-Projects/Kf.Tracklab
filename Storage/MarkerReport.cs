@@ -11,8 +11,14 @@ internal static class MarkerReport
 {
     static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
     static readonly Regex Session = new(
-        @" · (Formula|GT|Truck) · model [0-9]+ · livery [0-9]+ · (Long run|Push lap|Qualifying) · (?:AI|manual) · ",
+        @" · (Formula|GT|Truck|Clio ?Cup|M2 ?CS) · model [0-9]+ · livery [0-9]+ · (Long run|Push lap|Qualifying) · (?:AI|manual) · ",
         RegexOptions.RightToLeft);
+    static string ClassName(Match session) => session.Groups[1].Value switch
+    {
+        "ClioCup" => "Clio Cup",
+        "M2CS" => "M2 CS",
+        var known => known
+    };
     // Older builds omit the frame histogram. Only accept the two known
     // formats so arbitrary log text cannot fill in missing measurements.
     static readonly Regex Sample = new(
@@ -56,7 +62,7 @@ internal static class MarkerReport
         {
             if (start > 0 && entries[start-1].Kind == "session" &&
                 Session.Match(entries[start-1].Message) is { Success: true } stint)
-                lines.Add($"{stint.Groups[1].Value}   /   {stint.Groups[2].Value}   /   {driver}");
+                lines.Add($"{ClassName(stint)}   /   {stint.Groups[2].Value}   /   {driver}");
             else lines.Add($"Driving   /   {driver}");
             string camera = Token(marker.Message,@" camera=(Chase|Aerial|Director|Circuit) ");
             string order = Token(marker.Message,@" order=(Plan|Push|Conserve|Qualifying)(?: |$)");
@@ -114,7 +120,7 @@ internal static class MarkerReport
         var saved=path==null ? Array.Empty<LogEntry>() : RunLog.ReadForReport(path);
         var events=saved.Length>0 && (tail.Length==0 || saved[^1].Ms>=tail[^1].Ms)?saved:tail;
         string build="unknown";
-        int stints=0,formula=0,gt=0,truck=0,takeovers=0,handbacks=0,pits=0,disconnects=0;
+        int stints=0,formula=0,gt=0,truck=0,clio=0,m2=0,takeovers=0,handbacks=0,pits=0,disconnects=0;
         int manual=0,ai=0,limits=0,markers=0,errors=0,warnings=0,stalls=0;
         int accepted=0,tried=0;
         bool startup=false;
@@ -128,11 +134,13 @@ internal static class MarkerReport
                     break;
                 case "session":
                     stints++;
-                    switch(Session.Match(e.Message).Groups[1].Value)
+                    switch(ClassName(Session.Match(e.Message)))
                     {
                         case "Formula": formula++; break;
                         case "GT": gt++; break;
                         case "Truck": truck++; break;
+                        case "Clio Cup": clio++; break;
+                        case "M2 CS": m2++; break;
                     }
                     break;
                 case "driver":
@@ -163,7 +171,7 @@ internal static class MarkerReport
         string scope=startup?"Launch snapshot":"Recent events only";
         return string.Join('\n',
             $"TrackLab {build}   /   {scope}",
-            $"Sessions {stints}   /   Formula {formula}   GT {gt}   Truck {truck}",
+            $"Sessions {stints}   /   Formula {formula}   GT {gt}   Truck {truck}   Clio Cup {clio}   M2 CS {m2}",
             $"Pad takeovers {takeovers}   /   Handbacks to AI {handbacks}",
             $"Pad pit calls {pits}   /   Disconnect pauses {disconnects}",
             $"Sector crossings   /   You {manual}   AI {ai}",

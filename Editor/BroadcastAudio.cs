@@ -215,7 +215,7 @@ public partial class TrackAudio
         brakeAir.VolumeLinear=hiss;
         brakeTone.VolumeLinear=squeal;
         brakeAir.PitchScale=(truck?.61f:.74f)+.22f*speed+.09f*pressure;
-        brakeTone.PitchScale=(truck?.69f:model==CarClass.GT?.92f:1.05f)*
+        brakeTone.PitchScale=(truck?.69f:model==CarClass.M2CS?.95f:model==CarClass.ClioCup?1.09f:model==CarClass.GT?.92f:1.05f)*
             (1+.047f*pressure+.087f*speed);
     }
 

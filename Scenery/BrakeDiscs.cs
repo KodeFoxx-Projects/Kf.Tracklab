@@ -29,10 +29,12 @@ public partial class RaceCar
         speed=Math.Clamp(speed,0,100);
         // A light application can warm a disc, but even a long one should
         // stay below visible red heat. Low-speed stops also dissipate less work.
-        // The three chassis have different braking forces per unit of pedal.
+        // The chassis have different braking forces per unit of pedal.
         // Match their hardest AI stops, including the truck's lower top speed.
-        float full=_model switch {CarClass.Formula=>.555f, CarClass.GT=>.63f, _=>.605f};
-        float work=Mathf.SmoothStep(.35f,full,brake)*Mathf.SmoothStep(12,_model==CarClass.Truck?37:53,speed);
+        float full=_model switch {CarClass.Formula=>.555f, CarClass.GT=>.63f,
+            CarClass.ClioCup=>.616f, CarClass.M2CS=>.61f, _=>.605f};
+        float fast=_model switch {CarClass.Truck=>37,CarClass.ClioCup=>43,_=>53};
+        float work=Mathf.SmoothStep(.35f,full,brake)*Mathf.SmoothStep(12,fast,speed);
         if(work==0 && _heat[0]==0 && _heat[1]==0) return;
         // Rise toward the sustained load in about one second. On release the
         // disc holds heat longer, with airflow speeding up the fade. Following

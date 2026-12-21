@@ -4,6 +4,7 @@ using V = System.Numerics.Vector2;
 if (args.Contains("--weather-matrix")) { WeatherChecks.Matrix(); return; }
 if (args.Contains("--weather")) { WeatherChecks.Run(); return; }
 if (args.Contains("--signals")) { SignalChecks.Run(); return; }
+if (args.Contains("--cup-classes")) { CupClassChecks.Run(); return; }
 if (args.Contains("--pit-bays")) { PitChecks.Run(); return; }
 if (args.Contains("--banks")) { BankChecks.Run(); return; }
 if (args.Contains("--oval-lines")) { OvalLineChecks.Run(); return; }
@@ -224,6 +225,7 @@ Console.WriteLine($"Manual inputs, recovery, surfaces and stint passed. First la
     $"returning {returning.LastLap:F2}s, longest thermal response {longestCooling * dt:F1}s.");
 
 DriverChecks.Run();
+CupClassChecks.Run();
 TyreChecks.Run();
 DynamicsChecks.Run();
 PadSteeringChecks.Run();

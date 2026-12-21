@@ -33,7 +33,9 @@ public partial class Studio
     static RunInfo ReviewCourse(RunInfo info,Circuit current)
     {
         if(info.Turns!=null && info.Turns.All(t=>t.Knot>=0) && info.Centreline!=null && info.Width>0) return info;
-        if(!Enum.TryParse<CarClass>(info.Car,out var car) || string.IsNullOrEmpty(info.Layout)) return info;
+        int id=Array.IndexOf(CarNames,info.Car);
+        if(id<0 || string.IsNullOrEmpty(info.Layout)) return info;
+        var car=(CarClass)id;
         foreach(var circuit in Examples.All().Prepend(current))
         {
             if(!circuit.Closed) continue;

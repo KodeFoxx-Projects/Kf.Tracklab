@@ -63,7 +63,8 @@ static class MechanicalChecks
             race.AutoDrive = false;
             Until(race, () => race.Slip > .45f, 5, 1);
             race.AddKerbStress(2, 1);
-            Check(race.HasTornTyre && race.Wheel(3) == WheelDamage.Torn && race.SuspensionWheel == -1 &&
+            int drivenRight=car==CarClass.ClioCup?1:3;
+            Check(race.HasTornTyre && race.Wheel(drivenRight) == WheelDamage.Torn && race.SuspensionWheel == -1 &&
                  race.PitRequested, "sliding on kerbs tears a tyre");
             race.ResetCar();
             Check(race.TryStageCrash(), "can stage a crash after a puncture");

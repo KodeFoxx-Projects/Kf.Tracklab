@@ -108,6 +108,8 @@ public partial class Studio
         {
             CarClass.Truck=>new Vector3(1.2f,1.45f,3.16f),
             CarClass.GT=>new Vector3(.98f,.7f,2.45f),
+            CarClass.ClioCup=>new Vector3(.9f,.73f,2.03f),
+            CarClass.M2CS=>new Vector3(.94f,.7f,2.23f),
             _=>new Vector3(1,.6f,2.63f)
         };
         (metres,band)=Span(hero.GlobalTransform,Vector3.Up*size.Y,size);

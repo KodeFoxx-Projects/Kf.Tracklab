@@ -49,7 +49,7 @@ public sealed partial class HotLap
         // loaded strikes, especially while sliding, are the real risk.
         float hard = Math.Max(0, speed - .5f) * .35f + .85f * Math.Max(0, Slip - .15f);
         float stress = dt * contact * hard * hard * (1 + Math.Abs(LateralG)) * .08f;
-        AddKerbStress(stress, _road.Offset < 0 ? 0 : 1);
+        AddKerbStress(stress*(1-_car.KerbCompliance), _road.Offset < 0 ? 0 : 1);
     }
 
     internal void AddKerbStress(float stress, int side)
@@ -58,14 +58,14 @@ public sealed partial class HotLap
             PitRequested || stress <= 0) return;
         MechanicalRisk = Math.Min(1, MechanicalRisk + stress / _car.ImpactResistance);
         if (MechanicalRisk < 1) return;
-        // Repeated strikes with a heavily slipping rear tyre tear its
+        // Repeated strikes with a heavily slipping driven tyre tear its
         // carcass. At lower slip the leading suspension takes the blow.
         ImpactSide = side == 0 ? -1 : 1;
         ImpactSpeed = 0;
         ImpactWheel = -1;
         if (Slip > .45f)
         {
-            ImpactWheel = side + 2;
+            ImpactWheel = _car.FrontDrive ? side : side + 2;
             _wheels[ImpactWheel] = WheelDamage.Torn;
             RecalculateWheels();
         }

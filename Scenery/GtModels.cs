@@ -88,24 +88,12 @@ public partial class RaceCar
         m.Box(0,1.107f,-.056f,.259f,.045f,.017f,Black);
         m.Box(0,.346f,2.235f,1.452f,.24f,.097f,Carbon);
         m.Box(0,.331f,2.293f,.098f,.117f,.031f,Brake);
+        bool shaped=m.ImportMiragePods();
         for(int s=-1;s<=1;s+=2)
         {
-            Arch(m,s,-1.41f,.977f,.335f,.748f,.081f);
-            Arch(m,s,1.38f,.978f,.335f,.754f,.116f);
-            // Inner faces of the pods keep the ducts separate from the wheel wells.
-            m.Loft(s*.575f,Red,new(-2.234f,.196f,.103f,.434f),new(-1.791f,.211f,.104f,.751f),
-                new(-1.348f,.214f,.115f,.795f),new(-.986f,.19f,.113f,.723f),new(-.675f,.164f,.122f,.497f));
-            m.Loft(s*.564f,Red,new(.842f,.16f,.127f,.683f),new(1.348f,.207f,.166f,.801f),
-                new(1.729f,.219f,.202f,.735f),new(2.108f,.223f,.221f,.509f));
-            m.Loft(s*.742f,Red,new(-2.306f,.369f,.112f,.449f),new(-2.048f,.452f,.117f,.617f),
-                new(-1.781f,.472f,.114f,.772f));
-            m.Loft(s*.749f,Red,new(-1.79f,.462f,.714f,.773f),new(-1.368f,.471f,.736f,.825f),
-                new(-1.007f,.476f,.703f,.768f));
-            m.Loft(s*.723f,Red,new(-1.03f,.511f,.101f,.769f),new(-.611f,.464f,.079f,.523f),
-                new(.295f,.419f,.084f,.432f),new(.601f,.492f,.081f,.604f),new(1.006f,.512f,.107f,.794f));
-            m.Loft(s*.731f,Red,new(.992f,.494f,.718f,.796f),new(1.422f,.505f,.735f,.844f),
-                new(1.76f,.492f,.712f,.773f));
-            m.Loft(s*.725f,Red,new(1.756f,.504f,.114f,.779f),new(2.249f,.469f,.228f,.535f));
+            Arch(m,s,-1.41f,.977f,.335f,shaped?null:.748f,.081f);
+            Arch(m,s,1.38f,.978f,.335f,shaped?null:.754f,.116f);
+            if(!shaped) PrototypePod(m,s);
             m.Beam(new(s*.417f,.497f,-1.053f),new(s*.39f,1.025f,-.134f),.028f,Red);
             m.Beam(new(s*.392f,1.001f,.409f),new(s*.55f,.542f,.616f),.048f,Red);
             m.Mirror(s).Beam(new(s*.732f,.558f,-.729f),new(s*.948f,.819f,-.583f),.024f,Ink);
@@ -130,5 +118,23 @@ public partial class RaceCar
         m.Rear.Box(0,1.043f,2.061f,1.91f,.062f,.406f,Red);
         m.Rear.Box(0,1.118f,2.263f,1.911f,.063f,.116f,Detail);
         for(int i=-4;i<=4;i++) m.Box(i*.164f,.158f,2.082f,.027f,.174f,.5f,Black);
+    }
+
+    private static void PrototypePod(Coachwork m,int s)
+    {
+        // Inner faces of the pods keep the ducts separate from the wheel wells.
+        m.Loft(s*.575f,Red,new(-2.234f,.196f,.103f,.434f),new(-1.791f,.211f,.104f,.751f),
+            new(-1.348f,.214f,.115f,.795f),new(-.986f,.19f,.113f,.723f),new(-.675f,.164f,.122f,.497f));
+        m.Loft(s*.564f,Red,new(.842f,.16f,.127f,.683f),new(1.348f,.207f,.166f,.801f),
+            new(1.729f,.219f,.202f,.735f),new(2.108f,.223f,.221f,.509f));
+        m.Loft(s*.742f,Red,new(-2.306f,.369f,.112f,.449f),new(-2.048f,.452f,.117f,.617f),
+            new(-1.781f,.472f,.114f,.772f));
+        m.Loft(s*.749f,Red,new(-1.79f,.462f,.714f,.773f),new(-1.368f,.471f,.736f,.825f),
+            new(-1.007f,.476f,.703f,.768f));
+        m.Loft(s*.723f,Red,new(-1.03f,.511f,.101f,.769f),new(-.611f,.464f,.079f,.523f),
+            new(.295f,.419f,.084f,.432f),new(.601f,.492f,.081f,.604f),new(1.006f,.512f,.107f,.794f));
+        m.Loft(s*.731f,Red,new(.992f,.494f,.718f,.796f),new(1.422f,.505f,.735f,.844f),
+            new(1.76f,.492f,.712f,.773f));
+        m.Loft(s*.725f,Red,new(1.756f,.504f,.114f,.779f),new(2.249f,.469f,.228f,.535f));
     }
 }

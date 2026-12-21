@@ -15,6 +15,8 @@ public partial class RaceCar
         {
             CarClass.Formula=>new Vector2(.88f,2.51f),
             CarClass.Truck=>new Vector2(1.18f,2.87f),
+            CarClass.ClioCup=>new Vector2(.9f,2.025f),
+            CarClass.M2CS=>new Vector2(.927f,2.23f),
             _=>new Vector2(.95f,2.27f)
         };
         bool rear=wheel is 2 or 3;
@@ -50,6 +52,8 @@ public partial class RaceCar
         // Only damage events allocate a mesh. Keep the clean mesh for repair.
         for(int i=0;i<vertices.Length;i+=3)
         {
+            // Undamaged car panels retain the smooth normals from Blender.
+            if(colors[i].A==1 && colors[i+1].A==1 && colors[i+2].A==1) continue;
             var n=(vertices[i+1]-vertices[i]).Cross(vertices[i+2]-vertices[i]).Normalized();
             if(n.LengthSquared()>.9f) normals[i]=normals[i+1]=normals[i+2]=n;
         }

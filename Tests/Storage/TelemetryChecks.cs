@@ -37,6 +37,7 @@ static class TelemetryChecks
             if(db.Runs().Result.Length!=60 || db.Load(run).Result.Samples.Length!=0 || warnings.Count>0)
                 throw new Exception("Run retention failed");
         }
+        ClassHistory(Path.Combine(root,"Classes"),run);
         LockedWriter(Path.Combine(root,"Locked"),run);
         FullQueue(Path.Combine(root,"Overflow"),run);
         LongHistory(Path.Combine(root,"Long"),run);
@@ -44,6 +45,35 @@ static class TelemetryChecks
         using(var bad=new TelemetryStore(path,warnings.Add))
             if(bad.Runs().Result.Length!=0 || bad.Available) throw new Exception("Malformed DB");
         Console.WriteLine("Telemetry persistence, opt-out, chronology, retention, layout isolation, overflow, history cancellation and locked writer checks passed");
+    }
+
+    static void ClassHistory(string path,RunInfo run)
+    {
+        string[] labels=["Formula","GT","Truck","Clio Cup","M2 CS"];
+        var warnings=new List<string>();
+        using(var db=new TelemetryStore(path,warnings.Add))
+        {
+            for(int i=0;i<labels.Length;i++)
+            {
+                var stint=run with {Id="run-"+i, Layout="same-track-class-"+i, Car=labels[i]};
+                db.Start(stint);
+                db.Lap(stint.Id,new(2,"AI",72+i,true,24,24,24+i));
+                db.Sample(stint.Id,[new TracePoint {Tick=12,Speed=40+i}]);
+                db.SaveLine(stint.Layout,2,"line-"+i);
+            }
+        }
+        using var saved=TelemetryStore.OpenExisting(path,warnings.Add) ?? throw new Exception("Missing class history");
+        var all=saved.Runs().Result;
+        if(all.Length!=labels.Length) throw new Exception("Incomplete class history");
+        for(int i=0;i<labels.Length;i++)
+        {
+            var info=all.Single(s=>s.Car==labels[i]);
+            var details=saved.Load(info).Result;
+            if(info.Id!="run-"+i || details.Laps.Single().Seconds!=72+i ||
+               details.Samples.Single().Speed!=40+i || saved.Lines(info.Layout).Result[2]!="line-"+i ||
+               warnings.Count!=0)
+                throw new Exception("Crossed class history for "+labels[i]);
+        }
     }
 
     static void LongHistory(string path,RunInfo run)

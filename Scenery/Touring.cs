@@ -6,7 +6,7 @@ namespace TrackLab;
 public partial class RaceCar
 {
     // A flared body panel over a genuine circular opening for the rotating tire.
-    private static void Arch(Coachwork m,int side,float z,float x,float r,float top,float bottom)
+    private static void Arch(Coachwork m,int side,float z,float x,float r,float? top,float bottom)
     {
         float a = side*x;
         Vector3 Edge(float t) => new(a,r+(r+.045f)*MathF.Sin(t),z+(r+.045f)*MathF.Cos(t));
@@ -14,7 +14,8 @@ public partial class RaceCar
         {
             var p=Edge(MathF.PI*i/16);
             var q=Edge(MathF.PI*(i+1)/16);
-            m.Quad(p,q,new(a,top,q.Z),new(a,top,p.Z),Red);
+            // Blender wheel pods already include the wall above the opening.
+            if(top is float h) m.Quad(p,q,new(a,h,q.Z),new(a,h,p.Z),Red);
             var dp = p with { X=a-side*.22f };
             var dq = q with { X=a-side*.22f };
             m.Quad(p,dp,dq,q,Black);

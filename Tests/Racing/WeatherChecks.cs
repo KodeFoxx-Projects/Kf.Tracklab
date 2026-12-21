@@ -203,14 +203,20 @@ static class WeatherChecks
                     race.Step(Step, 0, 0, 0);
                     if (race.Lap == 1) warm = race.TyreTemp;
                     if (race.Surface is Surface.Grass or Surface.Gravel) ++off;
-                    if (race.Lap == 4 && !race.PitRequested)
+                    // The truck can consume a wet set on dry Spa before the
+                    // scheduled stop. Measure the real wear-triggered request
+                    // on that last timed lap, never an unrelated early stop.
+                    bool wornRainSet=race.Lap==3 && race.PitRequested && race.Wear>.80f &&
+                        compound==TyreCompound.Wet && water==0 && race.BestLap>0;
+                    if (race.Lap == 4 && !race.PitRequested || wornRainSet && wear==0)
                     {
                         wear = race.Wear;
                         grip = race.TyreGripFactor;
-                        race.RequestPit();
+                        if(!wornRainSet) race.RequestPit();
                     }
                     if (race.Phase == "SERVICE")
                     {
+                        if (race.Lap<4 && race.LastService.Reason!=PitWork.Wear) wear=0;
                         if(wear==0) Console.Error.WriteLine($"Early service at {track.Name} on lap {race.Lap} · fuel {race.Fuel:P1} · wear {race.Wear:P1} · {race.LastService}");
                         serviced = true;
                         break;

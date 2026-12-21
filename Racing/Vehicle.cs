@@ -3,19 +3,25 @@ using V = System.Numerics.Vector2;
 
 namespace TrackLab;
 
-public enum CarClass { Formula, GT, Truck }
+public enum CarClass { Formula=0, GT=1, Truck=2, ClioCup=3, M2CS=4 }
 public enum RunPlan { LongRun, Push, Qualifying }
 
 // SI units. Grip and downforce are expressed as available lateral acceleration
 // at rest and the additional acceleration available at top speed respectively.
 internal readonly record struct Vehicle(float Mass, float FuelMass, float Wheelbase, float HalfWidth,
     float Power, float DriveForce, float TopSpeed, float Grip, float Downforce, int Gears, float Pace,
-    float ImpactResistance)
+    float ImpactResistance, bool FrontDrive=false, float KerbCompliance=0)
 {
     public static Vehicle For(CarClass car) => car switch
     {
         CarClass.Formula => new(798, 100, 3.45f, 1, 745000, 13500, 96, 17.8f, 62, 8, 1.15f, 1),
         CarClass.Truck => new(5300, 200, 3.7f, 1.2f, 810000, 24000, 46, 9.1f, 0, 10, .775f, 1.16f),
+        // Cup trim with driver. The power limits are 200 bhp on the Clio V
+        // and 365 PS on the F87, with less aero than the GT field.
+        CarClass.ClioCup => new(1120, 45, 2.579f, .9f, 149000, 7500, 62, 12.35f, .65f, 5, .89f, 1.09f,
+            FrontDrive:true, KerbCompliance:.46f),
+        CarClass.M2CS => new(1550, 59, 2.693f, .927f, 268000, 11000, 69.5f, 13.35f, 2.7f, 7, .955f, 1.12f,
+            KerbCompliance:.16f),
         _ => new(1320, 85, 2.8f, .98f, 455000, 11100, 80, 14.8f, 14.5f, 6, 1, 1.08f)
     };
 
@@ -73,6 +79,8 @@ internal readonly record struct Vehicle(float Mass, float FuelMass, float Wheelb
     {
         CarClass.Formula => (.455f,.30f,.026f),
         CarClass.Truck => (.585f,.94f,.054f),
+        CarClass.ClioCup => (.625f,.445f,.038f),
+        CarClass.M2CS => (.516f,.495f,.039f),
         _ => (.51f,.51f,.035f)
     };
 
@@ -114,6 +122,16 @@ internal readonly record struct Vehicle(float Mass, float FuelMass, float Wheelb
         Surface.Pit => (.88f, .21f),
         _ => (1f, .16f)
     };
+
+    // More suspension travel keeps the tyre in contact across a kerb.
+    // Gravel, paint and grass retain their full penalty.
+    public (float grip,float drag) Patch(Surface surface)
+    {
+        var (grip,drag)=ContactPatch(surface);
+        return surface==Surface.Kerb && KerbCompliance>0
+            ? (float.Lerp(grip,1,KerbCompliance),float.Lerp(drag,.16f,KerbCompliance))
+            : (grip,drag);
+    }
 }
 
 public sealed partial class HotLap
@@ -183,8 +201,8 @@ public sealed partial class HotLap
     // and the line follower have to share grip between steering and pedals.
     private void Integrate(float dt, float steer, float throttle, float brake)
     {
-        var (left, dragLeft) = Vehicle.ContactPatch(_map.At(_road, _pit, -.84f * _car.HalfWidth));
-        var (right, dragRight) = Vehicle.ContactPatch(_map.At(_road, _pit, .84f * _car.HalfWidth));
+        var (left, dragLeft) = _car.Patch(_map.At(_road, _pit, -.84f * _car.HalfWidth));
+        var (right, dragRight) = _car.Patch(_map.At(_road, _pit, .84f * _car.HalfWidth));
         if (HasLostWheel)
         {
             // Each side represents two wheel patches in the bicycle model.
@@ -268,12 +286,13 @@ public sealed partial class HotLap
         float axleGrip=grip/ConditionGrip;
         float frontGrip=axleGrip*FrontLoadShare*Vehicle.TyreFactor(WindowTemp+_frontBias,Wear);
         float rearGrip=axleGrip*(1-FrontLoadShare)*Vehicle.TyreFactor(WindowTemp-_frontBias,Wear);
-        // Brake distribution follows axle load. Driven rear wheels must share
+        // Brake distribution follows axle load. The driven wheels must share
         // their remaining traction with the cornering force. Blend the clutch
         // model out of the low-speed pit launch and reversing manoeuvre.
         float driven=reverse ? 0 : Math.Clamp((Speed-5)/10,0,1);
         float brakeBias=Math.Clamp(FrontLoadShare+.025f,.35f,.83f);
         float split=acceleration<0 && !reverse ? brakeBias : FrontLoadShare*(1-driven);
+        if(_car.FrontDrive && acceleration>0) split+=driven;
         float fx=acceleration*split, rx=acceleration-fx;
         float frontTurnShare=front;
         float fy=turn*front, ry=turn-fy;
@@ -285,7 +304,8 @@ public sealed partial class HotLap
             // Keep the loaded front from taking over the entire brake
             // demand while the rear is at its cornering limit.
             float corner=Math.Min(1,Math.Abs(turn)/grip);
-            float reserve=_class==CarClass.Truck?.80f:.73f;
+            // A short, front-heavy hatch unloads its rear axle early on entry.
+            float reserve=_class switch { CarClass.Truck=>.80f,CarClass.ClioCup=>.82f,_=>.73f };
             fx=float.Lerp(fx,Math.Max(fx,-PedalLimit(frontGrip,fy,reserve,corner)),assist);
             rx=float.Lerp(rx,Math.Max(rx,-PedalLimit(rearGrip,ry,reserve,corner)),assist);
             // As braking unloads the rear, spend unused front grip on the
@@ -309,16 +329,27 @@ public sealed partial class HotLap
         {
             // Only trim driven torque. Restore it as the stick unwinds.
             // The truck needs more torque to overcome rolling resistance.
-            float reserve=_class switch { CarClass.Truck=>.80f,CarClass.GT=>.91f,_=>.875f };
-            float capacity=PedalLimit(rearGrip,ry,reserve);
-            float cut=driven*Math.Max(0,rx-capacity);
+            float reserve=_class switch {
+                CarClass.ClioCup=>.955f, // Front axle also has to steer.
+                CarClass.Truck=>.80f,
+                CarClass.GT=>.91f,
+                CarClass.M2CS=>1f,
+                _=>.875f
+            };
+            // At full lock the M2's rearward load transfer could free torque
+            // even while the front wheels are sliding. Hold some reserve
+            // against the whole car's corner demand until the rack unwinds.
+            float corner=_class==CarClass.M2CS ? .96f*Math.Min(1,Math.Abs(turn)/grip) : 0;
+            float capacity=_car.FrontDrive ? PedalLimit(frontGrip,fy,reserve) : PedalLimit(rearGrip,ry,reserve,corner);
+            float traction=_car.FrontDrive?fx:rx;
+            float cut=driven*Math.Max(0,traction-capacity);
             // A small correction or the edge of a kerb can suddenly free
-            // rear grip. Restore only previously limited torque over ~45 ms.
+            // grip. Restore only previously limited torque over ~45 ms.
             // A lift, a new loss of grip or releasing the trigger is immediate.
             _tractionCeiling+=Math.Min(1,dt/.045f)*(1-_tractionCeiling);
             if(cut>0) _tractionCeiling=Math.Min(_tractionCeiling,Throttle-cut/(drive*power));
-            cut=Math.Clamp((Throttle-_tractionCeiling)*drive*power,cut,rx);
-            rx-=cut;
+            cut=Math.Clamp((Throttle-_tractionCeiling)*drive*power,cut,traction);
+            if(_car.FrontDrive) fx-=cut; else rx-=cut;
             AppliedThrottle=Math.Max(0,Throttle-cut/(drive*power));
             TractionLimited=cut>.01f*drive*power;
             acceleration=fx+rx;
@@ -399,8 +430,9 @@ public sealed partial class HotLap
         float tread = Speed * (.058f * load + Slip * (.04f + .085f * Slip));
         float heating = _rubber.Heating * (Speed * .014f + tread);
         // Positive bias works the front tyres harder under braking. Reverse
-        // the sign on traction, leaving lateral work common to both axles.
-        float bias = -longitudinal * (longitudinal < 0 ? .22f : .30f);
+        // the sign on rear-driven traction. A front-drive car puts both
+        // braking and traction heat into its front tyres.
+        float bias = -longitudinal * (longitudinal < 0 ? .22f : _car.FrontDrive ? -.30f : .30f);
         float Cooling(float temperature)
         {
             // Increase heat loss with both airflow and temperature above the

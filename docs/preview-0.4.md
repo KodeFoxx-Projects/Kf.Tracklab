@@ -2,6 +2,21 @@
 
 The Windows preview keeps its own profile in `user://Preview-0.4`. Your 0.3 records, controller settings, saved circuits and ghosts stay in the stable profile. A new preview starts with empty records.
 
+## Try a one-make car
+
+Open **Hotlap** and choose **Clio Cup** or **M2 CS**. Each gets a dedicated chassis, engine note, garage, tyre setup, timing history and line memory. Both work with the same livery and driver tools as Formula, GT and truck.
+
+| Renault Clio Cup | BMW M2 CS Racing |
+|---|---|
+| ![Yellow Renault Clio Cup in the Meadow Club garage](media/04-clio.png) | ![BMW M2 CS Racing at Heathrow Runway](media/04-bmw.png) |
+| Try Meadow Club. The compact front-drive hatch takes a kerb in stride. Ease off the throttle if it runs wide. | Try Heathrow Runway. Brake in a straight line and unwind the wheel as the rear tyres put the power down. |
+
+The five-speed Clio uses the [200 bhp Cup V specification](https://www.cliocup.fr/IMG/pdf/clio_cup_series_2025_guidelines_v2_copie.pdf#page=3). The seven-speed BMW uses the [365 PS F87 race configuration](https://www.bmw-m.com/en/fastlane/motorsport/race-cars/bmw-m2-cs-racing.html). Our handling, sound and weight estimates are game tuning. [See the editable Blender shells](../tools/blender/CupCars/README.md).
+
+## Find a graphics setup
+
+Choose **Auto tune** in Graphics. The game tests your current setup in heavy rain and can test two lighter settings. It compares average FPS and frame pacing against the target for this computer. [Review the result](media/04-tune.png), keep your setup or apply the recommendation. Run the test again after changing display resolution.
+
 ## Design your race colours
 
 In **Hotlap → Designs, sponsors & helmet**, open **Spotlight** for Spotify, Silver Arrows or Black Arrows. Choose from [216 designs](Designs.md) and mix three colours on the live model. Rotate it by dragging, using Q and E or moving the right stick. Set your race number from 0 to 99.

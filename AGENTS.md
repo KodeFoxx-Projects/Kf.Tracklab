@@ -13,6 +13,8 @@ Check [the authoring guide](tools/blender/README.md) for prerequisites, paths an
 
 Keep Blender, MCP, Python authoring sources and .blend files outside the game. Commit the GLB and Godot import metadata under Assets, along with reproducible sources in tools/blender. Player launches, ordinary builds and CI must remain independent of this optional setup.
 
+Use Blender for assets that need a smooth silhouette or detailed form. Review curved bodywork, roofs, arches, glass and wheel openings from the garage, chase and TV cameras. Improve existing models when the comparison reveals blocky forms. Keep paint channels, sponsor surfaces, damage, lighting and animations intact. Check triangle counts, draw calls and frame times at full and reduced detail before adopting a replacement. Track this work in the release model review, currently #171.
+
 ## Team updates on every development machine
 
 When Yves asks to swarm, split the release into independent areas, name the owners, agree shared interfaces and review their changes together. Assign available agents to remaining tasks or independent verification while useful work remains. The lead integrates, tests and publishes to the requested branch.
@@ -28,6 +30,8 @@ During active work give short **bullet-point updates** roughly every minute and 
 Before closing an issue, read its live description and update its original task list. Check each verified item in the body, preserving the author's wording and unrelated edits. Leave partial or untested work unchecked. For a hardware check, link the outstanding item to the release testing issue and specify the device, setup and expected result.
 
 Post a short comment naming what shipped, including the individual layouts or settings, the commit, the checks run and any outstanding work. Reopen or keep the issue open when implementation is missing. Read the issue back to verify its state and checklist. Apply this on every development machine.
+
+For a visual change, consider adding an in-game screenshot to the GitHub comment or closing note. Prioritise new models, track designs, menus and effects where seeing the result helps someone review it later. Link to the exact commit’s image with descriptive alt text and the tested settings. Use a disposable profile. Exclude private maps, player names, local paths and logs. A screenshot is optional for routine fixes.
 
 ## Desktop menus in every release
 

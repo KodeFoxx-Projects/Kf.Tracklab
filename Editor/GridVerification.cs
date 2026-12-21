@@ -18,7 +18,7 @@ public partial class Studio
             foreach(var kind in Enum.GetValues<CarClass>())
             {
                 GD.Print($"GRID_STAGE garage {track.Name} {kind}");
-                int variant=(i+(int)kind)%3;
+                int variant=(i+(int)kind)%Garage.ModelCount((int)kind);
                 garage.SelectVariant((int)kind,variant);
                 garage.SelectPattern((int)kind,(i+2*(int)kind)%6);
                 femaleDriver=(runs&1)==0; femaleEngineer=(runs&2)==0;
@@ -86,6 +86,8 @@ public partial class Studio
                 GD.Print($"GRID_STAGE retired {track.Name} {kind}");
             }
         }
+        if(runs!=examples.Length*Garage.Cars)
+            throw new InvalidOperationException($"Incomplete grid · {runs} stints");
         GD.Print($"Grid probe passed · {runs} stints");
     }
 }

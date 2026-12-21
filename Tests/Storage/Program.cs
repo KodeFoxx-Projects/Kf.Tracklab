@@ -484,11 +484,11 @@ static void TestRaceDesigns(string directory)
     var garage=new Garage(directory);
     string Body(int car,int model,int id,int channel) => $"b{((car*3+model)*all.Length+id)*3+channel:x5}";
     string Helmet(int car,int id,int channel) => $"d{(car*all.Length+id)*3+channel:x5}";
-    for (int car=0;car<3;car++)
+    for (int car=0;car<Garage.Cars;car++)
     {
         Check(garage.Number(car)==7 && garage.Design(car)==-1 && garage.HelmetDesign(car)==-1 &&
             garage.Scheme(car)==0 && garage.HelmetScheme(car)==0,"Defaults retain manual paint");
-        garage.SetNumber(car,car==0?0:car==1?7:99);
+        garage.SetNumber(car,car switch {0=>0,1=>7,2=>99,3=>81,_=>23});
         for (int slot=0;slot<3;slot++)
         {
             Check(garage.Sponsor(car,slot)==-1 && garage.Sponsor(car,slot,true)==-1,"Empty sponsor slots");
@@ -498,7 +498,7 @@ static void TestRaceDesigns(string directory)
         garage.SelectPattern(car,Garage.PatternCount(car)-1);
         garage.Paint(car,0,"eeaaff");
         garage.PaintHelmet(car,1,"deffed");
-        for(int model=0;model<3;model++)
+        for(int model=0;model<Garage.ModelCount(car);model++)
         {
             garage.SelectVariant(car,model);
             for(int i=0;i<all.Length;i++)
@@ -530,13 +530,14 @@ static void TestRaceDesigns(string directory)
     Check(new FileInfo(path).Length>65536,"Full catalogue exceeds the previous profile budget");
     garage=new Garage(directory);
     Check(garage.Design(0)==last && garage.HelmetDesign(0)==0 && garage.Number(0)==0 &&
-        garage.Number(1)==7 && garage.Number(2)==99,"Class-specific helmet, design and number persist");
-    for(int car=0;car<3;car++)
+        garage.Number(1)==7 && garage.Number(2)==99 && garage.Number(3)==81 && garage.Number(4)==23,
+        "Class-specific helmet, design and number persist");
+    for(int car=0;car<Garage.Cars;car++)
     {
         for(int slot=0;slot<3;slot++)
             Check(garage.Sponsor(car,slot)==car*3+slot && garage.Sponsor(car,slot,true)==lastSponsor-car*3-slot,
                 "All six sponsor slots persist independently");
-        for(int model=0;model<3;model++)
+        for(int model=0;model<Garage.ModelCount(car);model++)
         {
             garage.SelectVariant(car,model);
             for(int i=0;i<all.Length;i++)
@@ -581,6 +582,7 @@ static void TestRaceDesigns(string directory)
 
     TestSponsorColours(Path.Combine(directory,"sponsors"));
     TestDesignMigration(directory);
+    TestCupMigration(directory);
     Console.WriteLine($"All {all.Length} designs, {Garage.SponsorCount} sponsors, numbers and paint migration passed.");
 }
 
@@ -655,14 +657,89 @@ static void TestDesignMigration(string directory)
     Check(garage.Save() && new Garage(directory).Colour(2,2)=="cafe08","Persist migrated catalogue width");
 }
 
+static void TestCupMigration(string directory)
+{
+    string path=Path.Combine(directory,"garage.json");
+    const int count=216;
+    var paint=Enumerable.Range(0,9*count*3).Select(i=>i.ToString("x6")).ToArray();
+    var helmets=Enumerable.Range(0,3*(count+1)*3).Select(i=>(i+10000).ToString("x6")).ToArray();
+    File.WriteAllText(path,JsonSerializer.Serialize(new
+    {
+        Version=2, Variants=new[]{1,2,0}, Patterns=new[]{0,9,8}, Paint=new string?[3*3*9*3],
+        Designs=new[]{53,55,215}, Helmets=new[]{215,10,0}, Numbers=new[]{99,0,9},
+        Sponsors=Enumerable.Range(0,18).Select(i=>i+100).ToArray(),
+        DesignCount=count, DesignPaint=paint, HelmetPaint=helmets
+    }));
+    var garage=new Garage(directory);
+    Check(garage.Number(0)==99 && garage.Number(1)==0 && garage.Number(2)==9 && garage.Pattern(1)==9 &&
+        garage.Design(2)==215 && garage.HelmetDesign(0)==215,"Retain three-class selections");
+    for(int car=3;car<Garage.Cars;car++)
+    {
+        Check(garage.Number(car)==7 && garage.Design(car)==-1 && garage.HelmetDesign(car)==-1 &&
+            garage.Variant(car)==0 && garage.Pattern(car)==0 && garage.Sponsor(car,0)==-1 &&
+            garage.Sponsor(car,2,true)==-1,"Cup cars start with separate defaults");
+        garage.SetSponsor(car,0,car+50);
+        garage.UseSponsorColours(car);
+        garage.Paint(car,0,$"bad00{car}");
+    }
+    Check(garage.Save(),"Expand three classes to five");
+    garage=new Garage(directory);
+    for(int car=0;car<3;car++)
+    {
+        for(int slot=0;slot<3;slot++)
+            Check(garage.Sponsor(car,slot)==100+car*6+slot && garage.Sponsor(car,slot,true)==103+car*6+slot,
+                "Existing decals stay with their class");
+        for(int model=0;model<3;model++)
+        {
+            garage.SelectVariant(car,model);
+            for(int id=0;id<count;id++)
+            {
+                garage.SelectDesign(car,id);
+                garage.SelectHelmetDesign(car,id);
+                for(int channel=0;channel<3;channel++)
+                    Check(garage.Colour(car,channel)==paint[((car*3+model)*count+id)*3+channel] &&
+                        garage.HelmetColour(car,channel)==helmets[(car*(count+1)+id+1)*3+channel],
+                        "Existing 216-design rows survive a five-class save");
+            }
+        }
+    }
+    static void Reject(Action action)
+    {
+        try { action(); }
+        catch(ArgumentOutOfRangeException) { return; }
+        throw new Exception("Invalid garage index accepted");
+    }
+    Reject(()=>garage.SelectVariant(3,1));
+    Reject(()=>garage.Colour(4,1,0,0));
+    Reject(()=>garage.SelectPattern(4,Garage.Comet));
+    Reject(()=>garage.SetNumber(-1,4));
+    Reject(()=>garage.SelectDesign(int.MaxValue,0));
+    var data=System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!;
+    data["Variants"]![3]=1;
+    data["Variants"]![4]=int.MinValue;
+    data["Patterns"]![3]=Garage.Comet;
+    File.WriteAllText(path,data.ToJsonString());
+    garage=new Garage(directory);
+    Check(garage.Variant(3)==0 && garage.Variant(4)==0 && garage.Pattern(3)==0 &&
+        garage.Colour(3,0)=="bad003" && garage.Colour(4,0)=="bad004",
+        "Reject corrupt cup variants without changing valid colours");
+    data["DesignCount"]=int.MaxValue;
+    File.WriteAllText(path,data.ToJsonString());
+    garage=new Garage(directory);
+    Check(garage.Design(4)==-1 && garage.HelmetDesign(2)==-1 && garage.Number(0)==99,
+        "Untrusted catalogue widths never determine allocation size or invalidate unrelated fields");
+}
+
 static void TestGarage(string directory)
 {
     var garage = new Garage(directory);
-    Check(Garage.PatternCount(0) == 9 && Garage.PatternCount(1) == 10 && Garage.PatternCount(2) == 9,
+    Check(Enumerable.Range(0,Garage.Cars).Select(Garage.ModelCount).SequenceEqual([3,3,3,1,1]),
+        "Only Clio Cup and M2 CS have a single model");
+    Check(Enumerable.Range(0,Garage.Cars).Select(Garage.PatternCount).SequenceEqual([9,10,9,9,9]),
         "Only GT models gain the tenth livery");
-    var defaults = new string[3, Garage.PatternCount(1), 3];
+    var defaults = new string[Garage.Cars, Garage.PatternCount(1), 3];
     var palettes = new HashSet<string>();
-    for (int car = 0; car < 3; car++)
+    for (int car = 0; car < Garage.Cars; car++)
     {
         Check(garage.Variant(car) == 0 && garage.Pattern(car) == 0, "Default model and pattern");
         for (int pattern = 0; pattern < Garage.PatternCount(car); pattern++)
@@ -680,9 +757,9 @@ static void TestGarage(string directory)
     }
 
     static string Custom(int car, int model, int pattern, int channel) => $"ab{car}{model}{pattern}{channel}";
-    for (int car = 0; car < 3; car++)
+    for (int car = 0; car < Garage.Cars; car++)
     {
-        for (int model = 0; model < 3; model++)
+        for (int model = 0; model < Garage.ModelCount(car); model++)
         for (int pattern = 0; pattern < Garage.PatternCount(car); pattern++)
         {
             garage.SelectVariant(car, model);
@@ -693,20 +770,20 @@ static void TestGarage(string directory)
                 garage.Paint(car, channel, Custom(car, model, pattern, channel).ToUpperInvariant());
             }
         }
-        garage.SelectVariant(car, car);
+        garage.SelectVariant(car, car%Garage.ModelCount(car));
         garage.SelectPattern(car, car + 2);
     }
     Check(garage.Save(), "Save into a new profile");
     garage = new Garage(directory);
-    for (int car = 0; car < 3; car++)
-        Check(garage.Variant(car) == car && garage.Pattern(car) == car + 2, "Last choice per class");
+    for (int car = 0; car < Garage.Cars; car++)
+        Check(garage.Variant(car) == car%Garage.ModelCount(car) && garage.Pattern(car) == car + 2, "Last choice per class");
     garage.Reset(1);
     garage.Paint(2, 0, "#ffeedd");
     garage.Paint(2, 0, "hello!");
     Check(garage.Save(), "Overwrite garage");
     garage = new Garage(directory);
-    for (int car = 0; car < 3; car++)
-    for (int model = 0; model < 3; model++)
+    for (int car = 0; car < Garage.Cars; car++)
+    for (int model = 0; model < Garage.ModelCount(car); model++)
     for (int pattern = 0; pattern < Garage.PatternCount(car); pattern++)
     {
         garage.SelectVariant(car, model);

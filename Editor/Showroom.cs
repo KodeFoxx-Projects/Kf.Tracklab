@@ -8,13 +8,17 @@ public partial class Studio
     {
         ["Vela F26", "Montier 79", "Aster X1"],
         ["Aldera GT", "Volante RS", "Mirage LM"],
-        ["Kessel T8", "Ironvale RT", "Boreal HX"]
+        ["Kessel T8", "Ironvale RT", "Boreal HX"],
+        ["Renault Clio Cup"],
+        ["BMW M2 CS Racing"]
     };
     static readonly string[][] Bodies =
     {
         ["Modern single-seater", "Vintage single-seater", "Swept wings and nose"],
         ["GT coupé", "Widebody fastback", "Endurance prototype"],
-        ["Cab-over", "Long-nose tractor", "High-roof cab"]
+        ["Cab-over", "Long-nose tractor", "High-roof cab"],
+        ["Front-drive hatchback"],
+        ["Rear-drive coupé"]
     };
     static readonly string[] Patterns = ["Twin stripe","Chevron","Diagonal","Apex fade","Checker","Lightning","Offset","Sweep","Pulse","Comet"];
     static readonly string[] Channels = ["Primary","Secondary","Detail"];
@@ -154,11 +158,11 @@ public partial class Studio
     {
         var lens=showroom.GetCamera3D();
         bool truck=carClass==CarClass.Truck;
-        var center=Vector3.Up*(truck?1.38f:carClass==CarClass.GT?.67f:.55f);
+        var center=Vector3.Up*(truck?1.38f:carClass==CarClass.Formula?.55f:.69f);
         var position=new Vector3(MathF.Sin(showroomYaw)*MathF.Cos(showroomPitch),MathF.Sin(showroomPitch),
             -MathF.Cos(showroomYaw)*MathF.Cos(showroomPitch));
         float longitudinal=Math.Abs(MathF.Cos(showroomYaw))*MathF.Sin(showroomPitch);
-        float fit=truck?5.85f+.85f*longitudinal:3.85f+2.55f*longitudinal*longitudinal;
+        float fit=truck?5.85f+.85f*longitudinal:carClass is CarClass.ClioCup or CarClass.M2CS?3.42f+2.18f*longitudinal*longitudinal:3.85f+2.55f*longitudinal*longitudinal;
         if(workshopHelmet && previewCar!=null)
         {
             center=previewCar.DriverHead;
@@ -347,12 +351,17 @@ public partial class Studio
         },"eye");
         IconButton(new(stage.End.X-46,y+421,36,34),"fit",()=>{inspectDriver=false;showroomYaw=.85f;showroomPitch=.40f;AimShowroom();},"Reset camera");
         Label("Model",x,y+490,16,Text,bold);
-        Label(garage.Design(ClassId)<0?"Same performance within class":RaceDesigns.All[garage.Design(ClassId)].Name+"   /   #"+garage.Number(ClassId),
+        Label(garage.Design(ClassId)<0?Garage.ModelCount(ClassId)==1?"One-make series":"Same performance within class":RaceDesigns.All[garage.Design(ClassId)].Name+"   /   #"+garage.Number(ClassId),
             x+68,y+490,13,Dim,medium,0,205);
         workshopButton=new(x+left-250,y+471,250,34);
         Button(workshopButton,"Designs, sponsors & helmet",OpenWorkshop,"palette",true,
             $"{RaceDesigns.Count} designs, {Garage.SponsorCount} sponsors, number and helmet");
-        Choice(new Rect2(x,y+511,left,42),ModelNames[ClassId],Variant,i=>
+        if(Garage.ModelCount(ClassId)==1)
+        {
+            Box(new(x,y+511,left,42),Ink,7);
+            Label(carClass==CarClass.ClioCup?"200 bhp   /   5-speed   ·   Forgiving over kerbs":"365 PS   /   7-speed DCT   ·   Power on corner exit",x+16,y+532,15,Text,bold);
+        }
+        else Choice(new Rect2(x,y+511,left,42),ModelNames[ClassId],Variant,i=>
         {
             garage.SelectVariant(ClassId,i); ShowCar(carClass); SaveGarage();
         });

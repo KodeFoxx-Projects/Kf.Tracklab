@@ -20,7 +20,7 @@ public partial class RaceCar
             else if ((slot==8.)!=(race_marks.x<10.)) id=-1.;
             else id=154.+(slot==6.?floor(race_marks.x/10.):mod(race_marks.x,10.));
             vec2 tile=vec2(mod(id,8.),floor(id/8.));
-            vec2 local=vec2(2.*(uv.x-10.-slot),uv.y);
+            vec2 local=vec2(2.*(uv.x-10.-slot),uv.y>1.5?uv.y-2.:uv.y);
             if(slot>=6.) local.x=.5+(local.x-.5)*.24;
             return vec3((tile+mix(vec2(.0375),vec2(.9625),local))/vec2(8.,21.),id);
         }
@@ -58,11 +58,11 @@ public partial class RaceCar
             _style[^1]=new(left,v1);
         }
 
-        public void Badge(int slot,Vector3 p,Vector3 right,Vector3 down,float width,float height)
+        public void Badge(int slot,Vector3 p,Vector3 right,Vector3 down,float width,float height,bool window=false)
         {
             var x=right*(width*.5f);
             var y=down*(height*.5f);
-            Mark(slot,p-x-y,p+x-y,p+x+y,p-x+y);
+            Mark(slot,p-x-y,p+x-y,p+x+y,p-x+y,0,window?2:0,1,window?3:1);
         }
     }
 
@@ -83,6 +83,22 @@ public partial class RaceCar
             part.Badge(slot,new(0,y,z),Vector3.Right,Vector3.Down,w,h);
         switch(_model,_variant)
         {
+            case (CarClass.ClioCup,_):
+                Sides(0,.873f,.478f,-.187f,1.08f,.323f);
+                Top(m,1,.778f,-1.401f,.768f,.246f,.148f);
+                Rear(m,2,.659f,2.025f,.408f,.127f);
+                Number(m,new(.364f,1.203f,1.711f),Vector3.Right,new(0,-.682f,.731f),.146f,true);
+                for(int s=-1;s<=1;s+=2)
+                    Number(m,new(.719f*s,1.157f,.853f),new(0,0,-s),new(s*.288f,-.96f,0),.164f,true);
+                break;
+            case (CarClass.M2CS,_):
+                Sides(0,.897f,.456f,-.124f,1.152f,.344f);
+                Top(m.Rear,1,1.213f,2.057f,.687f,.206f,.16f);
+                Top(m,2,.873f,-1.064f,.544f,.183f,.019f);
+                Number(m,new(0,1.363f,.403f),Vector3.Right,new(0,.027f,1),.333f);
+                for(int s=-1;s<=1;s+=2)
+                    Number(m,new(.718f*s,1.089f,.781f),new(0,0,-s),new(s*.387f,-.922f,0),.181f,true);
+                break;
             case (CarClass.Formula,0):
                 Sides(0,.783f,.347f,.02f,.593f,.198f,-.052f);
                 Top(m.Rear,1,.963f,2.263f,.725f,.219f);

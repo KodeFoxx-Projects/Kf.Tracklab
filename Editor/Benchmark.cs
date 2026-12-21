@@ -7,6 +7,11 @@ namespace TrackLab;
 public partial class Studio
 {
     const ulong WarmupUs=1_000_000, ShotUs=3_800_000, SampleUs=3*ShotUs;
+    // Interactive runs share one wall clock across scene setup, warm-up,
+    // weather changes and all samples. Reserve the final eight seconds for teardown.
+    const ulong BenchmarkBudgetUs=52_000_000;
+    ulong benchmarkStarted;
+    bool BenchmarkExpired=>Time.GetTicksUsec()-benchmarkStarted>=BenchmarkBudgetUs;
     readonly List<ulong> benchmarkTimes=new(1536);
     bool benchmarking;
     int benchmarkFrame, benchmarkSlow;
@@ -18,6 +23,7 @@ public partial class Studio
     void StartBenchmark()
     {
         if(benchmarking || !home || opening<Sting || displayCar==null) return;
+        benchmarkStarted=Time.GetTicksUsec();
         benchmarking=true;
         benchmarkTimes.Clear();
         benchmarkFrame=Engine.GetFramesDrawn();
@@ -46,7 +52,7 @@ public partial class Studio
     void TickBenchmark(float dt)
     {
         if(!benchmarking) return;
-        if(GetWindow().Size!=benchmarkSize || !home || displayCar==null)
+        if(BenchmarkExpired || GetWindow().Size!=benchmarkSize || !home || displayCar==null)
         {
             CancelBenchmark();
             return;
@@ -97,7 +103,10 @@ public partial class Studio
         float size=truck?1.42f:1;
         var side=SurfaceMap.Right(front);
         var centre=displayCar!.Position;
-        var aim=centre+Vector3.Up*(truck?1.03f:carClass==CarClass.GT?.59f:.48f);
+        var aim=centre+Vector3.Up*(carClass switch {
+            CarClass.Truck=>1.03f, CarClass.ClioCup=>.73f, CarClass.M2CS=>.69f,
+            CarClass.GT=>.59f, _=>.48f
+        });
         float along, across, height, fov;
         if(benchmarkTime<ShotUs)
         {

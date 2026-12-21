@@ -58,7 +58,8 @@ public partial class Studio
         int tests=0;
         var shots=new HashSet<int>();
         var trucks=new HashSet<int>();
-        foreach(var circuit in new[]{stock,edited})
+        var circuits=new[]{stock,edited};
+        foreach(var circuit in circuits)
         {
             Switch(circuit);
             Check(!layout.Intersects,"valid circuit");
@@ -117,7 +118,7 @@ public partial class Studio
                 await frame();
             }
         }
-        Check(tests==12 && shots.Count>1 && trucks.Count>1,"complete crash coverage");
+        Check(tests==circuits.Length*Garage.Cars*2 && shots.Count>1 && trucks.Count>1,"complete crash coverage");
         await CheckGhostSession(frame,Check);
         GD.Print($"Session checks passed · {tests} crashes · {shots.Count} replay angles · {trucks.Count} flatbeds");
         GD.Print("TRACKLAB_RUN_LOG="+playtest?.FilePath);

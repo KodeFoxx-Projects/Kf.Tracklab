@@ -161,7 +161,7 @@ public partial class Studio
         { stamping=false; return; }
         var dir=race.Forward;
         V right=SurfaceMap.Right(dir)*(carClass==CarClass.Truck?1f:.82f);
-        V tyres=race.Position-dir*(carClass==CarClass.Truck?1.8f:1.38f);
+        V tyres=race.Position-dir*(carClass switch {CarClass.Truck=>1.8f,CarClass.ClioCup=>1.29f,CarClass.M2CS=>1.35f,_=>1.38f});
         if (stamping && V.DistanceSquared(oldTyres,tyres)<.16f) return;
         if (stamping && V.DistanceSquared(oldTyres,tyres)<64)
         {

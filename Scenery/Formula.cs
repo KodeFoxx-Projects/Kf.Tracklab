@@ -7,12 +7,12 @@ public partial class RaceCar
 {
     // Single digits occupy the centre of the plate. The small shear follows the
     // slant of the racing stencil at the nose and on the roof.
-    private static void Number(Coachwork m,Vector3 p,Vector3 right,Vector3 down,float scale)
+    private static void Number(Coachwork m,Vector3 p,Vector3 right,Vector3 down,float scale,bool window=false)
     {
         var shear=down-right*.112f;
-        m.Badge(6,p-right*(.355f*scale),right,shear,.71f*scale,scale);
-        m.Badge(7,p+right*(.355f*scale),right,shear,.71f*scale,scale);
-        m.Badge(8,p,right,shear,.71f*scale,scale);
+        m.Badge(6,p-right*(.355f*scale),right,shear,.71f*scale,scale,window);
+        m.Badge(7,p+right*(.355f*scale),right,shear,.71f*scale,scale,window);
+        m.Badge(8,p,right,shear,.71f*scale,scale,window);
     }
 
     private static void Wishbones(Coachwork body,int s)

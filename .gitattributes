@@ -1,5 +1,6 @@
 * text=auto eol=lf
 *.cmd text eol=crlf
+*.blend binary
 *.glb binary
 *.gif binary
 *.jpg binary
@@ -8,3 +9,5 @@
 *.png binary
 *.ttf binary
 *.wav binary
+# Godot writes an empty params section with a trailing line on these imports.
+Assets/Flags/*.svg.import whitespace=-blank-at-eof

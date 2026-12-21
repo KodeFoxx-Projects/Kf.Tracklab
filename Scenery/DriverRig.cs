@@ -46,6 +46,8 @@ public partial class RaceCar
             (CarClass.Truck,_)=>(1.567f,2.594f,1.959f,-2.162f,-.12f,-.294f),
             (CarClass.GT,0)=>(.835f,1.189f,1.362f,-.919f,1.44f,.53f),
             (CarClass.GT,1)=>(.888f,1.244f,1.328f,-.689f,1.474f,.541f),
+            (CarClass.ClioCup,_)=>(.873f,1.359f,1.399f,-.738f,1.697f,.524f),
+            (CarClass.M2CS,_)=>(.866f,1.28f,1.417f,-.595f,1.306f,.574f),
             _=>(.596f,.946f,.944f,-.853f,.46f,.379f)
         };
         m.Box(0,floor-.032f,(front+rear)/2,width,.071f,rear-front,Ink);
@@ -78,6 +80,8 @@ public partial class RaceCar
             (CarClass.GT,0)=>new(-.317f,1.044f,.19f),
             (CarClass.GT,1)=>new(-.323f,1.089f,.173f),
             (CarClass.GT,_)=>new(-.169f,.851f,.094f),
+            (CarClass.ClioCup,_)=>new(-.341f,1.136f,.147f),
+            (CarClass.M2CS,_)=>new(-.362f,1.081f,.221f),
             (CarClass.Truck,0)=>new(-.487f,2.035f,-1.706f),
             (CarClass.Truck,1)=>new(-.453f,2.091f,-.076f),
             _=>new(-.496f,2.175f,-.698f)

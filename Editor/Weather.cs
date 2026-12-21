@@ -81,7 +81,7 @@ public partial class Studio
         float strength=Mathf.SmoothStep(3,56,race.Speed)*water;
         var transform=model.GlobalTransform;
         bool truck=carClass==CarClass.Truck;
-        float axle=carClass==CarClass.GT?1.38f:1.8f;
+        float axle=carClass switch {CarClass.GT=>1.38f,CarClass.ClioCup=>1.29f,CarClass.M2CS=>1.35f,_=>1.8f};
         sprayIndex=(sprayIndex+1)%SprayPairs;
         sprayTrail[sprayIndex]=(transform*new Vector3(0,.15f,axle+.28f),transform.Basis.X,strength);
         int n=0;

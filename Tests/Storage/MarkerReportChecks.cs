@@ -29,6 +29,15 @@ internal static class MarkerReportChecks
             new(35_002,"exit","")
         ];
         string report=MarkerReport.Preview(null,events,marker)??"";
+        foreach(var (token,display) in new[]{("ClioCup","Clio Cup"),("M2CS","M2 CS"),("Clio Cup","Clio Cup"),("M2 CS","M2 CS")})
+        {
+            LogEntry[] sample=[new(5,"session",plan.Replace("GT",token)),marker];
+            Check(MarkerReport.Preview(null,sample,marker)!.Contains(display+"   /   Qualifying") &&
+                MarkerReport.Playtest(null,sample).Contains(display+" 1"),"Cup class label "+token);
+        }
+        LogEntry[] typo=[new(5,"session",plan.Replace("GT","M2-CustomName")),marker];
+        Check(MarkerReport.Preview(null,typo,marker)!.Contains("Driving   /   AI") &&
+            !MarkerReport.Playtest(null,typo).Contains("CustomName"),"Reject unknown class text");
         string current=MarkerReport.Preview(null,[
             new(29_000,"sample","fps=47.1 p95Ms=19 p99Ms=105 maxFrameMs=207 framesOver50ms=2 · Private"),
             marker,

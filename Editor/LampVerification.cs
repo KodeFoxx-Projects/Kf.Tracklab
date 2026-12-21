@@ -41,13 +41,15 @@ public partial class Studio
         finally { Signals(0,false); }
         Check(lights.Count==0,"signals off");
 
+        int lampSets=0;
         var car=new RaceCar { Position=new(12,1,7), Rotation=new(0,.63f,0) };
         AddChild(car);
         try
         {
             foreach (var type in Enum.GetValues<CarClass>())
-            for (int variant=0;variant<3;variant++)
+            for (int variant=0;variant<Garage.ModelCount((int)type);variant++)
             {
+                lampSets++;
                 car.Setup(type,variant);
                 Check(car.DiscGlow(0)==0,"cool brakes on fresh model");
                 car.BrakeHeat(.65f,.2f,32);
@@ -136,6 +138,6 @@ public partial class Studio
             }
         }
         finally { truck.Free(); }
-        GD.Print("Gantry, marshal panels, nine vehicle lamp sets and recovery beacons passed");
+        GD.Print($"Gantry, marshal panels, {lampSets} vehicle lamp sets and recovery beacons passed");
     }
 }

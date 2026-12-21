@@ -194,10 +194,10 @@ public partial class Studio
 
     void EstimatePanel(RaceLine line)
     {
-        var panel=new Rect2(MapCentre.X-253,Header+15,506,46);
+        var panel=new Rect2(MapCentre.X-356,Header+15,712,46);
         FloatBox(panel);
         Register(panel);
-        Choice(new(panel.Position+new Vector2(6,5),new(194,36)),CarNames,(int)carClass,
+        Choice(new(panel.Position+new Vector2(6,5),new(398,36)),CarNames,(int)carClass,
             n=>SelectEstimateCar((CarClass)n));
         string caption="Select a bend for braking estimates";
         if (Selected && layout.Radii[selected]>0)
@@ -217,6 +217,6 @@ public partial class Studio
             }
             caption=$"Est. apex {Number(brakeSpeeds[target]*3.6f,"0")} km/h   ·   {zone}";
         }
-        Label(caption,panel.Position.X+213,panel.GetCenter().Y,13,Text,bold,0,284);
+        Label(caption,panel.Position.X+417,panel.GetCenter().Y,13,Text,bold,0,284);
     }
 }

@@ -15,11 +15,11 @@ public partial class TrackAudio : Node
     public const string TyreBus = "TrackLab tyres";
     public TyreGains Gains { get; private set; }
     readonly List<AudioStreamPlayer> channels = new();
-    readonly AudioStreamWav?[] motors = new AudioStreamWav?[3];
-    readonly AudioStreamWav?[] intakes = new AudioStreamWav?[3];
-    readonly AudioStreamWav?[] bursts = new AudioStreamWav?[3];
+    readonly AudioStreamWav?[] motors = new AudioStreamWav?[Garage.Cars];
+    readonly AudioStreamWav?[] intakes = new AudioStreamWav?[Garage.Cars];
+    readonly AudioStreamWav?[] bursts = new AudioStreamWav?[Garage.Cars];
     Task<(byte[] Kerb,byte[] Gravel,byte[] Grass,byte[] Scrub)>? tyreLoops;
-    readonly Task<(byte[] Motor,byte[] Intake,byte[] Shift)>?[] voices = new Task<(byte[],byte[],byte[])>?[3];
+    readonly Task<(byte[] Motor,byte[] Intake,byte[] Shift)>?[] voices = new Task<(byte[],byte[],byte[])>?[Garage.Cars];
     AudioStreamPlayer intake=null!;
     AudioStreamPlayer low=null!, high=null!, skid=null!, shift=null!, texture=null!, exhaust=null!, bark=null!;
     AudioStreamPlayer crowd=null!, grass=null!, gravel=null!, kerb=null!, wind=null!, overrun=null!;
@@ -150,6 +150,7 @@ public partial class TrackAudio : Node
         }
         var (idle,drive)=car switch {
             CarClass.Formula=>("v6_sport_loop","v12_supercar_loop"),
+            CarClass.ClioCup or CarClass.M2CS=>("v6_sport_loop","v8_rev_loop"),
             CarClass.GT=>("v8_idle_loop","v8_rev_loop"),
             _=>("diesel_truck_idle_loop","diesel_truck_drive_loop")
         };
@@ -227,7 +228,7 @@ public partial class TrackAudio : Node
             shiftAge=0;
             float ratio=(1+.016f*(Math.Abs(nextGear)-3))*BroadcastPitch;
             shift.VolumeLinear=(upshift?.24f:.17f)*(.66f+.34f*load);
-            shift.PitchScale=(model==CarClass.Formula?1.16f:model==CarClass.GT?1:.82f)*ratio;
+            shift.PitchScale=(model==CarClass.Formula?1.16f:model==CarClass.Truck?.82f:1)*ratio;
             shift.Play();
             if(gear>0 && nextGear>0)
             {
@@ -238,7 +239,7 @@ public partial class TrackAudio : Node
         }
         gear=nextGear;
 
-        float duration=model switch {CarClass.Formula=>.085f,CarClass.GT=>.125f,_=>.185f};
+        float duration=model switch {CarClass.Formula=>.085f,CarClass.GT=>.125f,CarClass.ClioCup=>.112f,CarClass.M2CS=>.079f,_=>.185f};
         float recovery=Mathf.SmoothStep(.022f,duration,shiftAge);
         float cut=Mathf.Lerp(upshift?.39f:.52f,1,recovery);
         float blip=upshift?0:.075f*(1-recovery);
@@ -250,6 +251,8 @@ public partial class TrackAudio : Node
         {
             CarClass.Formula=>.49f+.72f*rev,
             CarClass.GT=>.7f+.83f*rev,
+            CarClass.ClioCup=>.62f+.67f*rev,
+            CarClass.M2CS=>.56f+.77f*rev,
             _=>.72f+.55f*rev
         };
         high.PitchScale=model==CarClass.Formula ? .42f+.64f*rev : .34f+.48f*rev;
@@ -257,14 +260,17 @@ public partial class TrackAudio : Node
         // through on rough ground without a sudden change in engine note.
         float contact=Math.Max(Math.Max(Gains.Kerb,Gains.Scrub),Math.Max(Gains.Grass,Gains.Gravel));
         float space=1-.16f*contact;
-        low.VolumeLinear=.395f*(1-.49f*rpm)*drive*space;
-        high.VolumeLinear=(.01f+(model==CarClass.Truck?.15f:.11f)*rpm)*drive*space;
+        bool club=model is CarClass.ClioCup or CarClass.M2CS;
+        low.VolumeLinear=(club?.24f:.395f)*(1-.49f*rpm)*drive*space;
+        high.VolumeLinear=(.01f+(model==CarClass.Truck?.15f:club?.068f:.11f)*rpm)*drive*space;
 
         // The reference loops contain 30, 60 and 12 complete four-stroke
         // cycles. Pitch tracks the crank, including the rev drop on upshifts.
         exhaust.PitchScale=model switch
         {
             CarClass.GT=>Math.Max(.3f,1.63f*rev),
+            CarClass.ClioCup=>Math.Max(.34f,1.51f*rev),
+            CarClass.M2CS=>Math.Max(.32f,1.57f*rev),
             CarClass.Formula=>.22f+1.12f*rev,
             _=>.38f+1.13f*rev
         };
@@ -279,7 +285,7 @@ public partial class TrackAudio : Node
         // Closed throttle at speed drives the engine from the wheels. A lower
         // compression growl and irregular exhaust burbles replace the rev loop.
         float coast=(1-Mathf.SmoothStep(.04f,.4f,load))*Mathf.SmoothStep(5,20,speed);
-        overrun.PitchScale=(model switch {CarClass.Formula=>.61f,CarClass.GT=>.46f,_=>.36f})+rev*.56f;
+        overrun.PitchScale=(model switch {CarClass.Formula=>.61f,CarClass.GT=>.46f,CarClass.ClioCup=>.55f,CarClass.M2CS=>.49f,_=>.36f})+rev*.56f;
         overrun.VolumeLinear=coast*(.20f+.26f*rpm+.08f*brake)*cut;
     }
 
@@ -382,10 +388,11 @@ internal static class MotorSynth
         // An uneven sequence of left and right exhaust pulses gives the
         // cross-plane V8 its offbeat burble. The two banks differ in path length.
         bool gt=model==CarClass.GT, formula=model==CarClass.Formula;
-        int cycles=gt?30:formula?60:12;
-        float[] banks=gt ? [1,-1,-1,1,-1,1,1,-1] : [1,-1,1,-1,1,-1];
-        float ring=gt?122:formula?186:82;
-        float damp=gt?136:formula?205:93;
+        bool hatch=model==CarClass.ClioCup, coupe=model==CarClass.M2CS;
+        int cycles=gt?30:formula?60:hatch?36:coupe?38:12;
+        float[] banks=hatch ? [1,-1,1,-1] : gt ? [1,-1,-1,1,-1,1,1,-1] : [1,-1,1,-1,1,-1];
+        float ring=gt?122:formula?186:hatch?154:coupe?133:82;
+        float damp=gt?136:formula?205:hatch?184:coupe?152:93;
         var wave=new float[Rate];
         var induction=new float[Rate];
         var random=new Random(314+(int)model);
@@ -419,9 +426,9 @@ internal static class MotorSynth
         // Reinforce the exhaust in the 60–100 Hz range at speed. This takes
         // half a crank order for Formula, one for GT and two for the diesel.
         // Vary the pressure slightly over the loop to break up steady tones.
-        float halfOrder=gt?.58f:formula?.61f:.25f;
-        float crank=gt?.58f:formula?.49f:.385f;
-        float second=gt?.252f:formula?.195f:.49f;
+        float halfOrder=hatch?.35f:coupe?.52f:gt?.58f:formula?.61f:.25f;
+        float crank=hatch?.47f:coupe?.65f:gt?.58f:formula?.49f:.385f;
+        float second=hatch?.37f:coupe?.22f:gt?.252f:formula?.195f:.49f;
         float mean=0, intakeMean=0;
         for(int i=0;i<Rate;i++)
         {
@@ -436,7 +443,7 @@ internal static class MotorSynth
             mean+=wave[i];
             // Keep the dominant bass order around 50–90 Hz under load. A
             // turbulent edge follows the pulses and recedes between firings.
-            float bass=formula?MathF.Sin(phase):gt?.92f*MathF.Sin(2*phase+.2f)+.60f*MathF.Sin(phase):
+            float bass=hatch||coupe?MathF.Sin(2*phase):formula?MathF.Sin(phase):gt?.92f*MathF.Sin(2*phase+.2f)+.60f*MathF.Sin(phase):
                 MathF.Sin(4*phase+.75f);
             float pulseEdge=induction[i];
             float grain=(random.NextSingle()-.5f)*Math.Abs(pulseEdge);

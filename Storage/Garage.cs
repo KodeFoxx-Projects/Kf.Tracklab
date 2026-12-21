@@ -10,16 +10,27 @@ public sealed class Garage(string directory)
     public const int Patterns = 9;
     public const int Comet = Patterns;
     private const int GT = 1;
-    public static int PatternCount(int car) => car == GT ? Patterns + 1 : Patterns;
-    private const int Cars = 3, Models = 3, LegacyPatterns = 6, Channels = 3;
-    private const int PaintSlots = Cars * Models * Patterns * Channels;
+    private const int LegacyCars = 3, Models = 3, LegacyPatterns = 6, Channels = 3;
+    public const int Cars = 5;
+    private const int LegacyRows = LegacyCars * Models, ModelRows = LegacyRows + (Cars - LegacyCars);
+    private const int PaintSlots = ModelRows * Patterns * Channels;
+    private static int CarId(int car) => (uint)car<Cars ? car : throw new ArgumentOutOfRangeException(nameof(car));
+    public static int PatternCount(int car) => CarId(car) == GT ? Patterns + 1 : Patterns;
+    public static int ModelCount(int car) => CarId(car)<LegacyCars ? Models : 1;
+    // Keep the original nine model rows at their existing offsets. Each of the
+    // two cup cars has a single row shared by its standard and preset paints.
+    private static int ModelRow(int car,int model)
+    {
+        if ((uint)model>=ModelCount(car)) throw new ArgumentOutOfRangeException(nameof(model));
+        return car<LegacyCars ? car*Models+model : LegacyRows+car-LegacyCars;
+    }
     public const int SponsorSlots = 3;
     public static int SponsorCount => RaceDesigns.SponsorCount;
-    private static int DesignSlots => Cars * Models * RaceDesigns.Count * Channels;
+    private static int DesignSlots => ModelRows * RaceDesigns.Count * Channels;
     private static int HelmetSlots => Cars * (RaceDesigns.Count+1) * Channels;
     private const int SponsorSlotsTotal = Cars * 2 * SponsorSlots;
 
-    // Each pattern has primary, secondary and detail colours shared by a class's three models.
+    // Each pattern has primary, secondary and detail colours shared by a class's models.
     private static readonly string[,] Palettes =
     {
         // Formula
@@ -52,6 +63,26 @@ public sealed class Garage(string directory)
         { "123852", "a8f4ec", "f59320" },
         { "86232f", "faf3e6", "191b23" },
         { "151927", "41afc6", "f8ed6d" },
+        // Renault Clio Cup
+        { "ffcf12", "222830", "fffdf5" },
+        { "0577cc", "fcfdff", "fbda1c" },
+        { "e4f0e2", "183825", "f45225" },
+        { "a71832", "fff1db", "19222f" },
+        { "f7f4eb", "233f87", "e62b30" },
+        { "ff6b25", "2d264d", "f5f2ea" },
+        { "193147", "00cebd", "fbea3a" },
+        { "086645", "d3ff33", "dae7e8" },
+        { "37125e", "ff5479", "faeb8e" },
+        // BMW M2 CS Racing
+        { "f8fbff", "0963b7", "ea2239" },
+        { "14336f", "39aafa", "eeedfa" },
+        { "19605d", "161b22", "ecc58f" },
+        { "bb1b24", "28232c", "ffffed" },
+        { "c8d1d9", "212d39", "ffa91d" },
+        { "ffd439", "181911", "db3145" },
+        { "163442", "f6f7ed", "76eac8" },
+        { "3d2659", "d8cdff", "77bdee" },
+        { "181818", "f44814", "c6cfd1" },
     };
 
     // Keep the nine shared patterns at their original offsets. A v2 profile
@@ -61,39 +92,40 @@ public sealed class Garage(string directory)
     {
         { "ffc526", "172642", "f7f5e8" },
         { "eff7ff", "143f6c", "ff512b" },
-        { "143142", "f2ba2b", "ed3829" }
+        { "143142", "f2ba2b", "ed3829" },
+        { "222830", "ffcf12", "fffdf5" },
+        { "0963b7", "f8fbff", "ea2239" }
     };
 
-    // Keep the v2 fields at their original offsets. Earlier files simply
-    // omit the new fields and open on their saved manual pattern.
+    // Version 3 appends the two single-model classes to the v2 data.
     private sealed record Profile(int Version, int[] Variants, int[] Patterns, string?[] Paint)
     {
         public string?[] CometPaint { get; init; } = new string?[Models * Channels];
-        public int[] Designs { get; init; } = [-1,-1,-1];
-        public int[] Helmets { get; init; } = [-1,-1,-1];
-        public int[] Numbers { get; init; } = [7,7,7];
-        public int[] Sponsors { get; init; } = EmptySponsors();
+        public int[] Designs { get; init; } = Filled(Cars,-1);
+        public int[] Helmets { get; init; } = Filled(Cars,-1);
+        public int[] Numbers { get; init; } = Filled(Cars,7);
+        public int[] Sponsors { get; init; } = Filled(SponsorSlotsTotal,-1);
         // The first saved catalogue had 54 entries and no explicit row width.
         public int DesignCount { get; init; } = 54;
         public string?[] DesignPaint { get; init; } = new string?[DesignSlots];
         public string?[] HelmetPaint { get; init; } = new string?[HelmetSlots];
     }
 
-    private static int[] EmptySponsors()
+    private static int[] Filled(int count,int value)
     {
-        var slots = new int[SponsorSlotsTotal];
-        Array.Fill(slots,-1);
+        var slots = new int[count];
+        Array.Fill(slots,value);
         return slots;
     }
 
     private readonly Profile _data = Load(directory);
 
-    public int Variant(int car) => _data.Variants[car];
-    public int Pattern(int car) => _data.Patterns[car];
+    public int Variant(int car) => _data.Variants[CarId(car)];
+    public int Pattern(int car) => _data.Patterns[CarId(car)];
 
     public void SelectVariant(int car, int model)
     {
-        if ((uint)model >= Models) throw new ArgumentOutOfRangeException(nameof(model));
+        if ((uint)model >= ModelCount(car)) throw new ArgumentOutOfRangeException(nameof(model));
         _data.Variants[car] = model;
     }
 
@@ -104,18 +136,18 @@ public sealed class Garage(string directory)
         _data.Designs[car] = -1;
     }
 
-    public int Design(int car) => _data.Designs[car];
-    public int HelmetDesign(int car) => _data.Helmets[car];
+    public int Design(int car) => _data.Designs[CarId(car)];
+    public int HelmetDesign(int car) => _data.Helmets[CarId(car)];
     public int Scheme(int car) => Design(car)<0 ? Pattern(car) : RaceDesigns.All[Design(car)].Scheme;
     public int HelmetScheme(int car) => HelmetDesign(car)<0 ? 0 : RaceDesigns.All[HelmetDesign(car)].Scheme;
-    public int Number(int car) => _data.Numbers[car];
+    public int Number(int car) => _data.Numbers[CarId(car)];
 
     private static int DesignIndex(int index) => index >= -1 && index < RaceDesigns.Count
         ? index : throw new ArgumentOutOfRangeException(nameof(index));
 
-    public void SelectDesign(int car,int index) => _data.Designs[car]=DesignIndex(index);
-    public void SelectHelmetDesign(int car,int index) => _data.Helmets[car]=DesignIndex(index);
-    public void SetNumber(int car,int n) => _data.Numbers[car] = n is >=0 and <=99
+    public void SelectDesign(int car,int index) => _data.Designs[CarId(car)]=DesignIndex(index);
+    public void SelectHelmetDesign(int car,int index) => _data.Helmets[CarId(car)]=DesignIndex(index);
+    public void SetNumber(int car,int n) => _data.Numbers[CarId(car)] = n is >=0 and <=99
         ? n : throw new ArgumentOutOfRangeException(nameof(n));
 
     private static int SponsorOffset(int car,int slot,bool helmet)
@@ -142,16 +174,15 @@ public sealed class Garage(string directory)
 
     private Span<string?> Colours(int car, int model, int pattern)
     {
-        if ((uint)car >= Cars) throw new ArgumentOutOfRangeException(nameof(car));
-        if ((uint)model >= Models) throw new ArgumentOutOfRangeException(nameof(model));
+        int row=ModelRow(car,model);
         if ((uint)pattern >= PatternCount(car)) throw new ArgumentOutOfRangeException(nameof(pattern));
         return pattern == Comet
             ? _data.CometPaint.AsSpan(model * Channels, Channels)
-            : _data.Paint.AsSpan(((car * Models + model) * Patterns + pattern) * Channels, Channels);
+            : _data.Paint.AsSpan((row * Patterns + pattern) * Channels, Channels);
     }
 
     private Span<string?> BodyPaint(int car) => Design(car)<0 ? Colours(car,Variant(car),Pattern(car))
-        : _data.DesignPaint.AsSpan(((car*Models+Variant(car))*RaceDesigns.Count+Design(car))*Channels, Channels);
+        : _data.DesignPaint.AsSpan((ModelRow(car,Variant(car))*RaceDesigns.Count+Design(car))*Channels, Channels);
 
     // Slot zero in each class holds the independent manual helmet palette.
     private Span<string?> HelmetPaint(int car) =>
@@ -209,23 +240,20 @@ public sealed class Garage(string directory)
         catch (Exception ex) when (IsFileError(ex)) { return false; }
     }
 
-    // Each model (body) or class (helmet) owns a separate row. Copy rows
-    // individually as new presets are appended so no paint crosses a boundary.
-    private static string?[] ExpandPaint(string?[]? paint,int count,string?[] empty,int rows)
+    // v1 had six standard patterns, v2 added more patterns and presets, and
+    // v3 adds classes. Copy each old row into the wider matrix independently.
+    private static T[] Expand<T>(T[]? prior,int rows,int width,T[] defaults,int newWidth)
     {
-        if (paint==null || count<1 || count>RaceDesigns.Count) return empty;
-        int width=empty.Length/rows;
-        int oldWidth=width-(RaceDesigns.Count-count)*Channels;
-        if (paint.Length!=rows*oldWidth) return empty;
-        if (width==oldWidth) return paint;
+        if(prior==null || prior.Length!=rows*width) return defaults;
+        if(prior.Length==defaults.Length && width==newWidth) return prior;
         for(int i=0;i<rows;i++)
-            Array.Copy(paint,i*oldWidth,empty,i*width,oldWidth);
-        return empty;
+            Array.Copy(prior,i*width,defaults,i*newWidth,width);
+        return defaults;
     }
 
     private static Profile Load(string directory)
     {
-        var defaults = new Profile(2, new int[Cars], new int[Cars], new string?[PaintSlots])
+        var defaults = new Profile(3, new int[Cars], new int[Cars], new string?[PaintSlots])
             { DesignCount=RaceDesigns.Count };
         try
         {
@@ -234,40 +262,35 @@ public sealed class Garage(string directory)
             using var file = File.OpenRead(path);
             // Each fully painted entry is a quoted six-digit hex triplet and a comma.
             if (file.Length > 8192L + 9L*(PaintSlots+Models*Channels+DesignSlots+HelmetSlots)) return defaults;
-            var profile = JsonSerializer.Deserialize<Profile>(file);
-            // v1 stored six adjacent paint triples per model. Expand each model separately
-            // so that colours never move to another car when adding liveries.
-            if (profile is { Version: 1, Variants.Length: Cars, Patterns.Length: Cars,
-                             Paint.Length: Cars * Models * LegacyPatterns * Channels })
+            var saved = JsonSerializer.Deserialize<Profile>(file);
+            if (saved is not { Version: 1 or 2 or 3 }) return defaults;
+            int classes=saved.Version<3 ? LegacyCars : Cars;
+            int rows=saved.Version<3 ? LegacyRows : ModelRows;
+            int patterns=saved.Version==1 ? LegacyPatterns : Patterns;
+            if (saved.Variants?.Length!=classes || saved.Patterns?.Length!=classes ||
+                saved.Paint?.Length!=rows*patterns*Channels) return defaults;
+            // Do not trust a file-supplied count in any allocation or row offset.
+            int designs=saved.DesignCount>0 && saved.DesignCount<=RaceDesigns.Count ? saved.DesignCount : 0;
+            var profile=defaults with
             {
-                var expanded = new string?[PaintSlots];
-                for (int i = 0; i < Cars * Models; i++)
-                    Array.Copy(profile.Paint, i * LegacyPatterns * Channels, expanded, i * Patterns * Channels,
-                        LegacyPatterns * Channels);
-                for (int car = 0; car < Cars; car++)
-                    if ((uint)profile.Patterns[car] >= LegacyPatterns) profile.Patterns[car] = 0;
-                profile = profile with { Version = 2, Paint = expanded };
-            }
-            if (profile is not { Version: 2, Variants.Length: Cars, Patterns.Length: Cars, Paint.Length: PaintSlots })
-                return defaults;
-            if (profile.CometPaint is not { Length: Models * Channels })
-                profile = profile with { CometPaint = new string?[Models * Channels] };
-            profile = profile with
-            {
-                Designs=profile.Designs is { Length: Cars } ? profile.Designs : defaults.Designs,
-                Helmets=profile.Helmets is { Length: Cars } ? profile.Helmets : defaults.Helmets,
-                Numbers=profile.Numbers is { Length: Cars } ? profile.Numbers : defaults.Numbers,
-                Sponsors=profile.Sponsors is { Length: SponsorSlotsTotal } ? profile.Sponsors : defaults.Sponsors,
-                DesignCount=RaceDesigns.Count,
-                DesignPaint=ExpandPaint(profile.DesignPaint,profile.DesignCount,defaults.DesignPaint,Cars*Models),
-                HelmetPaint=ExpandPaint(profile.HelmetPaint,profile.DesignCount,defaults.HelmetPaint,Cars)
+                Variants=Expand(saved.Variants,classes,1,defaults.Variants,1),
+                Patterns=Expand(saved.Patterns,classes,1,defaults.Patterns,1),
+                Paint=Expand(saved.Paint,rows,patterns*Channels,defaults.Paint,Patterns*Channels),
+                CometPaint=saved.CometPaint is { Length: Models*Channels } ? saved.CometPaint : defaults.CometPaint,
+                Designs=Expand(saved.Designs,classes,1,defaults.Designs,1),
+                Helmets=Expand(saved.Helmets,classes,1,defaults.Helmets,1),
+                Numbers=Expand(saved.Numbers,classes,1,defaults.Numbers,1),
+                Sponsors=Expand(saved.Sponsors,classes,2*SponsorSlots,defaults.Sponsors,2*SponsorSlots),
+                DesignPaint=Expand(saved.DesignPaint,rows,designs*Channels,defaults.DesignPaint,RaceDesigns.Count*Channels),
+                HelmetPaint=Expand(saved.HelmetPaint,classes,(designs+1)*Channels,defaults.HelmetPaint,
+                    (RaceDesigns.Count+1)*Channels)
             };
             for (int i = 0; i < Cars; i++)
             {
-                if ((uint)profile.Variants[i] >= Models) profile.Variants[i] = 0;
-                if ((uint)profile.Patterns[i] >= PatternCount(i)) profile.Patterns[i] = 0;
-                if (profile.Designs[i]<-1 || profile.Designs[i]>=RaceDesigns.Count) profile.Designs[i]=-1;
-                if (profile.Helmets[i]<-1 || profile.Helmets[i]>=RaceDesigns.Count) profile.Helmets[i]=-1;
+                if ((uint)profile.Variants[i] >= ModelCount(i)) profile.Variants[i] = 0;
+                if ((uint)profile.Patterns[i] >= (saved.Version==1 ? LegacyPatterns : PatternCount(i))) profile.Patterns[i] = 0;
+                if (profile.Designs[i]<-1 || profile.Designs[i]>=designs) profile.Designs[i]=-1;
+                if (profile.Helmets[i]<-1 || profile.Helmets[i]>=designs) profile.Helmets[i]=-1;
                 if ((uint)profile.Numbers[i]>99) profile.Numbers[i]=7;
             }
             for(int i=0;i<profile.Sponsors.Length;i++)

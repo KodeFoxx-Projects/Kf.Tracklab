@@ -77,7 +77,7 @@ public partial class RaceCar : Node3D
 
     public void Setup(CarClass car, int variant, bool femaleDriver)
     {
-        variant=Math.Clamp(variant,0,2);
+        variant=car is CarClass.ClioCup or CarClass.M2CS ? 0 : Math.Clamp(variant,0,2);
         if (_variant==variant && _model==car)
         {
             SetDriver(femaleDriver);
@@ -269,7 +269,20 @@ public partial class RaceCar : Node3D
                 float shine = pow(max(0.,dot(r,sun)),30.);
                 float sky = smoothstep(-.05,.16,r.y);
                 vec3 base=COLOR.rgb;
-                if (UV.x>9.5) base=texture(marking_atlas,panel.xy).rgb;
+                if (UV.x>9.5) {
+                    base=texture(marking_atlas,panel.xy).rgb;
+                    if (UV.y>1.5) base=FRONT_FACING?
+                        mix(vec3(1.,.98,.08),vec3(.055,.078,.109),base.r):vec3(.055,.078,.109);
+                }
+                else if (UV.y>8.5) {
+                    // A continuous scuttle seam on the subdivided body,
+                    // independent of how Blender tessellates the bonnet.
+                    bool hatch=UV.y<9.5;
+                    vec3 p=panel*dimensions;
+                    bool deck=p.y<1.09 && abs(p.x)<.738 &&
+                        p.z>(hatch?-.764:-.659) && p.z<(hatch?1.911:1.535);
+                    base=deck?vec3(.088,.109,.15):paint(panel,scheme,primary,secondary,detail);
+                }
                 else if (UV.y > 7.5) base=helmet_trim;
                 else if (UV.y > 6.5) base=helmet_band;
                 else if (UV.y > 5.5) {
@@ -323,6 +336,8 @@ public partial class RaceCar : Node3D
         _paint.SetShaderParameter("dimensions",car switch {
             CarClass.Formula => new Vector3(.69f,1.04f,2.65f),
             CarClass.Truck => new Vector3(1.2f,2.55f,2.95f),
+            CarClass.ClioCup => new Vector3(.9f,1.435f,2.025f),
+            CarClass.M2CS => new Vector3(.927f,1.36f,2.23f),
             _ => new Vector3(.975f,1.28f,2.35f)
         });
         var body = new Coachwork();
@@ -348,6 +363,16 @@ public partial class RaceCar : Node3D
                 else Truck(body);
                 Wheels(.5f,-1.76f,1.82f,.36f,.42f,2.4f);
                 Shadow(2.4f,5.9f);
+                break;
+            case CarClass.ClioCup:
+                CupHatch(body);
+                Wheels(.309f,-1.195f,1.384f,.205f,.205f,1.755f,1.695f);
+                Shadow(1.8f,4.05f);
+                break;
+            case CarClass.M2CS:
+                CupCoupe(body);
+                Wheels(.325f,-1.385f,1.308f,.27f,.27f,1.83f);
+                Shadow(1.854f,4.461f);
                 break;
         }
         InstallMarkings(body);
@@ -457,20 +482,21 @@ public partial class RaceCar : Node3D
         });
     }
 
-    private void Wheels(float radius, float front, float rear, float frontWidth, float rearWidth, float width)
+    private void Wheels(float radius,float front,float rear,float frontWidth,float rearWidth,
+        float width,float? rearSpan=null)
     {
         _radius = radius;
         var rotor = RotorMesh(radius);
         foreach (bool isFront in new [] { true, false })
         {
             float w = isFront ? frontWidth : rearWidth;
-            var tire = Tire(radius,w,branded:true);
+            var tire = Tire(radius,w,branded:true,model:_model);
             for (int side=-1; side<=1; side+=2)
             {
                 var wheel = new MeshInstance3D
                 {
                     Name = (isFront ? "Front" : "Rear") + (side<0 ? "LeftWheel" : "RightWheel"),
-                    Position = new Vector3(side*(width-w)*.5f,radius,isFront ? front : rear),
+                    Position = new Vector3(side*((isFront?width:rearSpan??width)-w)*.5f,radius,isFront ? front : rear),
                     Mesh = tire, MaterialOverride = _paint
                 };
                 _wheels.Add(wheel);
@@ -481,7 +507,7 @@ public partial class RaceCar : Node3D
         }
     }
 
-    internal static ArrayMesh Tire(float r,float w,bool torn=false,bool branded=false)
+    internal static ArrayMesh Tire(float r,float w,bool torn=false,bool branded=false,CarClass? model=null)
     {
         var m = new Coachwork();
         const int steps = 32;
@@ -537,6 +563,11 @@ public partial class RaceCar : Node3D
             }
         }
         if(branded) StampSidewalls(m,r,edge);
+        if(model is CarClass.ClioCup or CarClass.M2CS)
+        {
+            CupSpokes(m,r,edge,model==CarClass.ClioCup);
+            return m.Mesh();
+        }
         for (int side=-1; side<=1; side+=2)
         for (int spoke=0; spoke<9; ++spoke)
         {

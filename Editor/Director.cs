@@ -58,7 +58,7 @@ public partial class Studio
         tvHeading=heading.LengthSquared()<.001f?race.Forward:V.Normalize(heading);
         tvHeight=Mathf.Lerp(tvHeight,model.Position.Y,damping);
         tvHeight=Math.Clamp(tvHeight,model.Position.Y-.22f,model.Position.Y+.22f);
-        var target=model.Position+Vector3.Up*(tvHeight-model.Position.Y+(truck?1.35f:carClass==CarClass.GT?.67f:.55f));
+        var target=model.Position+Vector3.Up*(tvHeight-model.Position.Y+(truck?1.35f:carClass==CarClass.Formula?.55f:.67f));
         float u=Mathf.SmoothStep(0,tvDuration,tvAge);
         Vector3 eye;
         float frame;

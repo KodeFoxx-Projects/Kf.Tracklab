@@ -53,12 +53,14 @@ $probes = @{
     layouts = 'Venue layouts passed'
     flyover = 'Circuit flyover probe passed'
     workshop = 'Workshop probe passed'
+    club = 'Club cars passed'
+    'auto-benchmark' = 'Auto tune probe passed'
     keyboard = 'Keyboard menus passed'
     session = 'Ghost states passed'
 }
 foreach ($probe in $probes.Keys) {
     $probeLog = Join-Path $root "$probe.log"
-    & $env:GODOT --headless --path $PWD.Path --log-file $probeLog --quit-after 3000 -- --smoke "--$probe-probe"
+    & $env:GODOT --headless --path $PWD.Path --log-file $probeLog --quit-after 9000 -- --smoke "--$probe-probe"
     if ($LASTEXITCODE -or !(Select-String -Quiet -Path $probeLog -SimpleMatch $probes[$probe]) -or
         (Select-String -Quiet -Path $probeLog -SimpleMatch 'Handle is not initialized')) {
         throw "The Windows $probe checks failed."

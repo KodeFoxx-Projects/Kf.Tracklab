@@ -29,13 +29,14 @@ public partial class Studio
     // A short in-game benchmark uses the actual scene. Do not read or write
     // records, line memory or garage settings during this diagnostic.
     void StartTVPass()=>StartTrackPass(false,false);
-    void StartTrackPass(bool chase,bool paired)
+    void StartTrackPass(bool chase,bool paired,bool tune=false)
     {
         if(!home || tvTest || benchmarking) return;
+        benchmarkStarted=Time.GetTicksUsec();
         bool CanRun(int index)=>Vehicle.CanLaunch(layout,carClass,RunPlan.Push,
             SuggestedAt(SurfaceWater[index],RunPlan.Push),SurfaceWater[index]);
         if(!track.Closed || layout.Intersects || layout.Pit.Length<2 ||
-           !(paired?CanRun(0) && CanRun(HeavyRainIndex):CanRun(tvConditions)))
+           !(paired?CanRun(0) && CanRun(HeavyRainIndex):CanRun(tune?HeavyRainIndex:tvConditions)))
         {
             Notify("Open a driveable circuit before running the benchmark.");
             return;
@@ -46,8 +47,13 @@ public partial class Studio
         compareRain=paired;
         driveTest=chase;
         if(paired) tvConditions=0;
+        if(tune)
+        {
+            activeTune=new TuneRun(CurrentTune,GetWindow().Size,LapRecords.Key(track,layout,carClass));
+            tvConditions=HeavyRainIndex;
+        }
         tvInteractive=tvTest=true;
-        tvSeconds=paired?15:30;
+        tvSeconds=tune?TuneSeconds:paired?15:30;
         benchmarkSize=GetWindow().Size;
         EnterStudio();
         BeginMeasuredPass();
@@ -71,15 +77,22 @@ public partial class Studio
     void StopTVPass(bool cancelled)
     {
         if(!tvInteractive) { BeginShutdown(); return; }
+        bool timedOut=BenchmarkExpired;
+        cancelled|=timedOut;
         RenderingServer.ViewportSetMeasureRenderTime(GetViewport().GetViewportRid(),false);
         EndSession();
+        bool tuning=activeTune!=null;
         if(!cancelled && tvAll.Count>0)
         {
             tvAll.Sort();
             float fps=1e6f*tvAll.Count/(tvPrevious-tvStart);
             var stats=new PassStats(fps,tvAll[(95*tvAll.Count-1)/100]*.001f,tvAll.Count(v=>v>=50000),
                 passGpuSamples==0?0:(float)(passGpuTime/passGpuSamples));
-            if(PassWeather==1)
+            if(tuning)
+            {
+                if(ContinueTune(stats)) return;
+            }
+            else if(PassWeather==1)
             {
                 // Commit both rows together. Cancelling during rain preserves the previous comparison.
                 pendingDry=stats;
@@ -87,29 +100,38 @@ public partial class Studio
                 BeginMeasuredPass();
                 return;
             }
-            if(PassWeather==2) RecordBenchmark(pendingDry,"Chase · "+Conditions[0],tvSeconds);
-            RecordBenchmark(stats,(driveTest?"Chase":"TV")+" · "+Conditions[tvConditions],tvSeconds);
+            else
+            {
+                if(PassWeather==2) RecordBenchmark(pendingDry,"Chase · "+Conditions[0],tvSeconds);
+                RecordBenchmark(stats,(driveTest?"Chase":"TV")+" · "+Conditions[tvConditions],tvSeconds);
+            }
         }
         else playtest?.Write("benchmark","Cancelled");
+        if(tuning) EndTune(cancelled || tvAll.Count==0);
         tvInteractive=tvTest=driveTest=compareRain=false;
         tvConditions=chosenWeather;
         muted=savedMuted; program=savedPlan; autopilot=savedAutopilot;
         SetBroadcast(savedBroadcast);
         Welcome();
         Open(Dialog.Graphics);
+        if(tuning && !cancelled && tvAll.Count>0) GraphicsPage(TuneResultsPage);
+        if(timedOut) Notify("Benchmark stopped at the time limit. Settings restored.");
         targets.Clear();
     }
 
     void DrawTVPass()
     {
-        float x=Size.X/2-274,y=Size.Y-102;
-        Glass(x,y,548,78,.94f,.82f);
-        string mode=compareRain?$"{PassWeather} / 2":driveTest?"Chase":"TV";
-        Label($"{mode}   ·   {CarNames[ClassId]}   ·   {Conditions[tvConditions]}   ·   {race.Speed*3.6:F0} km/h",x+18,y+20,16,White,bold);
-        Label(tvRate,x+18,y+48,14,White,medium);
-        Button(new(x+410,y+14,120,43),usingPad?"Cancel   B":"Cancel   Esc",()=>StopTVPass(true));
+        const float width=630;
+        float x=(Size.X-width)/2,y=Size.Y-102;
+        Glass(x,y,width,78,.94f,.82f);
+        string mode=activeTune!=null?$"Auto tune {activeTune.Samples.Count+1}/{activeTune.Profiles.Count}":
+            compareRain?$"{PassWeather} / 2":driveTest?"Chase":"TV";
+        Label($"{mode}   ·   {CarNames[ClassId]}   ·   {Conditions[tvConditions]}   ·   {race.Speed*3.6:F0} km/h",
+            x+18,y+20,16,White,bold,0,width-170);
+        Label(tvRate,x+18,y+48,14,White,medium,0,width-170);
+        Button(new(x+width-138,y+14,120,43),usingPad?"Cancel   B":"Cancel   Esc",()=>StopTVPass(true));
         float duration=tvStart==0?0:(tvPrevious-tvStart)*.000001f;
-        Box(new(x+16,y+67,516*Math.Clamp(duration/tvSeconds,0,1),3),High);
+        Box(new(x+16,y+67,(width-32)*Math.Clamp(duration/tvSeconds,0,1),3),High);
     }
     int tvSeconds, tvFrame, tvCuts, tvConditions;
     TyreCompound BenchmarkTyre=>SuggestedAt(SurfaceWater[tvConditions],RunPlan.Push);
@@ -126,7 +148,7 @@ public partial class Studio
         int Opt(string k,int def,int max) => int.TryParse(args.FirstOrDefault(x=>x.StartsWith(k+"="))?.Split('=')[1],out int v) ? Math.Clamp(v,0,max):def;
         tvSeconds=Math.Max(10,Opt("--seconds",40,3600));
         driveTest=args.Contains("--chase");
-        carClass=(CarClass)Opt("--car",0,2);
+        carClass=(CarClass)Opt("--car",0,Garage.Cars-1);
         var venue=args.FirstOrDefault(x=>x.StartsWith("--venue=",StringComparison.Ordinal))?[8..];
         var routes=venue switch
         {
@@ -162,7 +184,17 @@ public partial class Studio
         SetBroadcast(filter);
         if(!outLap)
         {
-            for(int i=0;i<120*690 && race.Lap<1;i++) race.Step(StepTime,0,0,0);
+            for(int i=0;i<120*690 && race.Lap<1;i++)
+            {
+                if(tvInteractive && i%120==0 && BenchmarkExpired) { StopTVPass(true); return; }
+                race.Step(StepTime,0,0,0);
+            }
+            if(activeTune!=null && (race.Lap<1 || race.Speed<1))
+            {
+                StopTVPass(true);
+                Notify("Auto tune needs a flying lap. Try another circuit.");
+                return;
+            }
             SyncCapture();
         }
         CameraMode(driveTest?Chase.Chase:Chase.Director);
@@ -181,8 +213,9 @@ public partial class Studio
     double elapsedAtRefresh;
     void TickTVTest()
     {
-        if(tvInteractive && (!focused || GetWindow().Size!=benchmarkSize || racePaused))
+        if(tvInteractive && (BenchmarkExpired || !focused || GetWindow().Size!=benchmarkSize || racePaused))
         {
+            playtest?.Write("benchmark",$"Stop · timeout={BenchmarkExpired} focused={focused} resized={GetWindow().Size!=benchmarkSize} paused={racePaused}");
             StopTVPass(true);
             return;
         }

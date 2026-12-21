@@ -5,8 +5,8 @@ import {resolve, join} from 'node:path';
 
 const [game, size='1920x1080', profile='balanced', seconds='15', car='0'] = process.argv.slice(2);
 if (!game || !/^\d{3,5}x\d{3,5}$/.test(size) || !['balanced','low','native'].includes(profile)
-    || !/^(?:[1-9]\d|1[0-9]{2})$/.test(seconds) || !/^[012]$/.test(car)) {
-    throw Error('Usage: node tools/track-benchmark.mjs GAME [1920x1080] [balanced|low|native] [10–199 seconds] [0|1|2]');
+    || !/^(?:[1-9]\d|1[0-9]{2})$/.test(seconds) || !/^[0-4]$/.test(car)) {
+    throw Error('Usage: node tools/track-benchmark.mjs GAME [1920x1080] [balanced|low|native] [10–199 seconds] [0|1|2|3|4]');
 }
 const dir=mkdtempSync(resolve('TrackLab-benchmark-'));
 console.log('Local benchmark logs in',dir);

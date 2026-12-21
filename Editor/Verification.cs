@@ -160,6 +160,11 @@ public partial class Studio
             void Click(Vector2 pos,bool twice=false) { Mouse(pos,true,twice); Mouse(pos,false); }
             void Move(Vector2 pos) => _GuiInput(new InputEventMouseMotion { Position=pos });
             await Frame();
+            if(OS.GetCmdlineUserArgs().Contains("--auto-benchmark-probe"))
+            {
+                await VerifyAutoTune(Frame,Capture);
+                BeginShutdown(); return;
+            }
             if(OS.GetCmdlineUserArgs().Contains("--drive-benchmark-probe"))
             {
                 Check(isolated && DisplayServer.GetName()!="headless","Driving benchmark requires real rendering");
@@ -530,6 +535,11 @@ public partial class Studio
                 GD.Print("Venue layouts passed · six routes, reference calibration and object placement");
                 BeginShutdown();
                 return;
+            }
+            if (OS.GetCmdlineUserArgs().Contains("--club-probe"))
+            {
+                await VerifyClubCars(Frame,Capture);
+                BeginShutdown(); return;
             }
             if (OS.GetCmdlineUserArgs().Contains("--workshop-probe"))
             {

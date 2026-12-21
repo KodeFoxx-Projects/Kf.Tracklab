@@ -20,6 +20,9 @@ static class AeroChecks
             {
                 CarClass.Formula => (17.8f, 42f, 96f),
                 CarClass.GT => (14.8f, 10f, 80f),
+                // New cup models use a mechanical-only baseline.
+                CarClass.ClioCup => (12.35f, 0f, 62f),
+                CarClass.M2CS => (13.35f, 0f, 69.5f),
                 _ => (9.1f, 0f, 46f)
             };
             float Old(float v) => baseGrip + oldAero * (v / top) * (v / top);

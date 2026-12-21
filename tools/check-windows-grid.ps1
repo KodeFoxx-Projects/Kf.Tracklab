@@ -11,35 +11,49 @@ function Test-GridLog([string] $File, [int] $Code) {
     if (!(Test-Path -LiteralPath $File -PathType Leaf)) { throw 'No grid log found.' }
     $lines = @(Get-Content -LiteralPath $File -Encoding UTF8)
     $stints = @()
-    $captures = 0
-    $complete = $false
+    $captures = @{}
+    $declared = 0
     $inOrder = $true
     $failures = 0
     $phase = ''
     $circuits = 'Ardenne Park','Porto Mare','Silver Basin','Eifel GP','Spa-Francorchamps','Circuit Zolder','Highbank Oval','Meadow Club'
+    $classes = 'Formula','GT','Truck','ClioCup','M2CS'
     for ($i = 0; $i -lt $lines.Count; $i++) {
         $line = $lines[$i]
         if ($line -match '^GRID_STAGE (switch|garage|launch|drive|capture|teardown|retired) ') {
             $phase = $Matches[1]
         }
-        if ($line -match '^Grid (\d+) ') {
+        if ($line -match '^Grid (\d{1,2}) ') {
             $number = [int]$Matches[1]
-            if ($number -ne $stints.Count + 1) { $inOrder = $false }
+            if ($declared -or $number -ne $stints.Count + 1) { $inOrder = $false }
             # Only include known circuit and class names. Logs contain local paths and device details.
             $parts = $line -split '\s+\u00b7\s+'
             $label = "stint $number"
-            if ($parts[1] -in $circuits -and $parts[2] -in 'Formula','GT','Truck') {
+            if ($parts[1] -cin $circuits -and $parts[2] -cin $classes) {
                 $label += " ($($parts[1]) / $($parts[2]))"
-            }
+            } else { $inOrder = $false }
             $stints += $label
         }
-        if ($line -match '^Captured Grid-\d+-(Formula|GT|Truck)$') { $captures++ }
-        if ($line -match '^Grid probe passed\s+\u00b7\s+24 stints$') { $complete = $true }
+        if ($line -match '^Captured Grid-') {
+            if ($line -cmatch '^Captured Grid-([0-7])-(Formula|GT|Truck|ClioCup|M2CS)$') {
+                $key = "$($Matches[1])-$($Matches[2])"
+                if ($declared -or $captures.ContainsKey($key)) { $inOrder = $false }
+                $captures[$key] = $true
+            } else { $inOrder = $false }
+        }
+        if ($line -match '^Grid probe passed\s+\u00b7\s+(24|40) stints$') {
+            if ($declared) { $inOrder = $false }
+            $declared = [int]$Matches[1]
+        }
         if ($line -match '^\s*((SCRIPT )?ERROR:|FATAL:|Unhandled exception)') {
             if ($failures++ -eq 0) { $first = $i; $before = $stints.Count; $failedPhase = $phase }
         }
     }
-    $summary = "$($stints.Count)/24 stints, $captures captures, errors $failures"
+    # Inspect historical three-class runs. A new Windows package must also
+    # exercise both cup classes. A repeated capture cannot replace a missing one.
+    if ($PSCmdlet.ParameterSetName -eq 'Inspect' -and $declared -eq 24) { $classes = $classes[0..2] }
+    $expected = $circuits.Count * $classes.Count
+    $summary = "$($stints.Count)/$expected stints, $($captures.Count) captures, errors $failures"
     if ($failures) {
         $context = if ($before) { "after $($stints[$before-1])" } else { 'before the first stint report' }
         if ($before -lt $stints.Count) { $context += ", before $($stints[$before])" }
@@ -50,8 +64,17 @@ function Test-GridLog([string] $File, [int] $Code) {
         } else { 'Engine error' }
         throw "$summary. $kind on line $($first+1), $context."
     }
-    if ($Code -ne 0 -or !$complete -or !$inOrder -or $stints.Count -ne 24 -or $captures -ne 24) {
+    if ($Code -ne 0 -or $declared -ne $expected -or !$inOrder -or $stints.Count -ne $expected -or $captures.Count -ne $expected) {
         throw "Grid check failed or incomplete. $summary. Exit code $Code."
+    }
+    $i = 0
+    for ($circuit = 0; $circuit -lt $circuits.Count; $circuit++) {
+        foreach ($class in $classes) {
+            if ($stints[$i] -cne "stint $($i+1) ($($circuits[$circuit]) / $class)" -or !$captures.ContainsKey("$circuit-$class")) {
+                throw "Grid order or capture mismatch at stint $($i+1). $summary."
+            }
+            $i++
+        }
     }
     Write-Output "Grid check passed. $summary."
 }
@@ -70,9 +93,11 @@ for ($run = 1; $run -le $Repeat; $run++) {
     $options = '--windowed --resolution 1280x800 --audio-driver Dummy --log-file "{0}" -- --smoke --grid-probe' -f $file
     $process = Start-Process -FilePath $exe.FullName -WorkingDirectory $exe.DirectoryName -PassThru -WindowStyle Hidden -ArgumentList $options
     try {
-        if (!$process.WaitForExit(300000)) {
+        # The grid runs forty stints plus ten recoveries. Keep the previous
+        # per-stint allowance with a little headroom for shader compilation.
+        if (!$process.WaitForExit(540000)) {
             $process.Kill()
-            throw 'The packaged grid exceeded five minutes.'
+            throw 'The packaged grid exceeded nine minutes.'
         }
         Test-GridLog $file $process.ExitCode
     } finally { $process.Dispose() }

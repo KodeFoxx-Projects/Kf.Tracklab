@@ -39,8 +39,8 @@ public partial class TrackAudio
                 await Measure("muted",1,4,.84f);
                 Mix(1,0,0,0,0);
             }
-            // Only the isolated probe forces collection. Revisit all three
-            // pairings after the players have switched away from the first two.
+            // Only the isolated probe forces collection. Revisit each pairing
+            // after the players have switched away from earlier classes.
             GC.Collect();
             GC.WaitForPendingFinalizers();
             foreach(var (type,pair) in loops)
@@ -53,7 +53,11 @@ public partial class TrackAudio
             if(!ReferenceEquals(loops[CarClass.Truck].Idle.Target,LoadClip("diesel_truck_idle_loop")) ||
                 recordedLoops.Count!=7)
                 throw new InvalidOperationException("Recovery and engine audio must share seven recorded loops");
-            GD.Print("Engine loop reuse passed · three cars and one shared recovery idle");
+            foreach(var cup in new[]{CarClass.ClioCup,CarClass.M2CS})
+                if(!ReferenceEquals(loops[cup].Idle.Target,loops[CarClass.Formula].Idle.Target) ||
+                    !ReferenceEquals(loops[cup].Drive.Target,loops[CarClass.GT].Drive.Target))
+                    throw new InvalidOperationException($"{cup} should reuse the existing sport and rev recordings");
+            GD.Print($"Engine loop reuse passed · {loops.Count} classes and one shared recovery idle");
             GD.Print("Engine audio probe passed");
         }
         finally

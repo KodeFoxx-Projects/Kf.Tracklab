@@ -58,10 +58,11 @@ public partial class Studio
         alternateEngineerVoice=cfg.GetValue("app","alternate_engineer",false).AsBool();
         femaleDriver=cfg.GetValue("app","female_driver",false).AsBool();
         broadcast=Math.Clamp(cfg.GetValue("app","broadcast",2).AsInt32(),0,BroadcastNames.Length-1);
-        carClass=(CarClass)Math.Clamp(cfg.GetValue("app","class",0).AsInt32(),0,2);
+        carClass=(CarClass)Math.Clamp(cfg.GetValue("app","class",0).AsInt32(),0,Garage.Cars-1);
     }
     void SavePreferences()
     {
+        if(tvInteractive) return;
         var config=new ConfigFile();
         config.SetValue("app","palette",paletteIndex);
         config.SetValue("app","muted",muted);

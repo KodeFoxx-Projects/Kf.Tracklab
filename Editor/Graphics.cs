@@ -265,6 +265,7 @@ public partial class Studio
         if(settingsPage==1) { RaceOptions(x,y,r); return; }
         if(settingsPage==2) { PowerOptions(x,y,r); return; }
         if(settingsPage==3) { WindOptions(x,y,r); return; }
+        if(settingsPage==TuneResultsPage && lastTune!=null) { TuneResults(x,y,r,lastTune); return; }
         Label("3D QUALITY",x,y+84,12,High,bold);
         if(RenderingServer.GetCurrentRenderingMethod()=="forward_plus")
             Label(quality>=2?"Forward+   ·   Indirect light":"Forward+",x+98,y+84,13,Dim,medium);
@@ -300,9 +301,13 @@ public partial class Studio
             SavePreferences();
         });
         Label("DRIVING BENCHMARK",x,y+342,12,High,bold);
+        if(home)
+            Button(new(r-128,y+327,128,30),lastTune==null?"Auto tune":"Tune results",
+                ()=>{ if(lastTune==null) StartAutoTune(); else GraphicsPage(TuneResultsPage); },
+                primary:true,hint:lastTune==null?"Test settings in heavy rain":"Review or repeat auto tune");
         if(resultFps>0)
         {
-            Label(resultLabel,r,y+342,13,Dim,medium,1,406);
+            Label(resultLabel,home?r-141:r,y+342,13,Dim,medium,1,home?270:406);
             void Stat(float top,PassResult pass,bool latest)
             {
                 Color ink=latest?Text:Dim;
@@ -324,8 +329,8 @@ public partial class Studio
         {
             Label($"Aim for {FrameGoal}+ FPS   ·   {1000f/FrameGoal:F1} ms per frame",x,y+377,20,Text,bold);
             Label("Drive or TV runs for 30 s. Dry + rain compares two 15 s chase runs.",x,y+410,14,Text);
-            Label("Try one setting at a time. Your records and AI progress stay untouched.",x,y+435,14,Dim);
-            Label("Esc or B cancels the test.",x,y+459,13,Dim);
+            Label("Auto tune tests up to three settings in heavy rain in under a minute.",x,y+435,14,Dim);
+            Label("Esc or B cancels. Your settings stay unchanged until you apply a result.",x,y+459,13,Dim);
         }
         if(home)
         {

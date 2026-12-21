@@ -76,7 +76,7 @@ public partial class RaceCar
             state.Torn=true;
             TornTyreCount++;
             state.Phase=_spin;
-            wheel.Mesh=state.Shredded ??= Tire(_radius,state.Width,true);
+            wheel.Mesh=state.Shredded ??= Tire(_radius,state.Width,true,model:_model);
             wheel.Position=state.Seat with { Y=_radius*.713f };
         }
         else
