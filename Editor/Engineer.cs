@@ -7,11 +7,12 @@ namespace TrackLab;
 public partial class Studio
 {
     readonly record struct RadioCall(string Text,string Cue,bool Driver,int Priority,
-        string Reading,PaceOrder? Order,int Turn=0,string Section="");
+        string Reading,PaceOrder? Order,int Turn=0,string Section="",int Lap=0,int Correction=0);
     readonly Queue<RadioCall> radioQueue=new();
     float flagCooldown,tyreCheckDelay,reportedBest,voiceDeadline;
     int messagePriority;
-    bool timingCall, lineAdvicePending, wasCorrecting, heatAdvicePending;
+    bool timingCall, heatAdvicePending;
+    int observedCorrection;
     float heatAdviceCooldown;
     float adviceCooldown;
     string activeCue="",pendingMarshal="";
@@ -93,18 +94,36 @@ public partial class Studio
         lessonCooldown=0;
         reportedBest=0;
         tyreCheckDelay=14;
-        lineAdvicePending=wasCorrecting=false;
+        observedCorrection=race.CorrectionNumber;
         heatAdvicePending=false;
         heatAdviceCooldown=adviceCooldown=0;
         Radio("","check");
         Radio("","readback",true);
     }
 
+    bool CanAnnounceFlyingLap => multiplier==1 && !changingWeather && !racePaused &&
+        race.FlyingLap && race.LapValid && race.Sector==1 && race.LapTime<=4 &&
+        !race.FinishRequested && !race.StagingCrash && !race.NeedsRecovery && !race.PitRequested &&
+        !race.ManagingHeat && race.Order!=PaceOrder.Conserve && race.Flag is TrackFlag.None or TrackFlag.Green;
+
     void Radio(string text,string keys="",bool fromDriver=false,int priority=1,
-        string reading="",PaceOrder? order=null,int turn=0,string section="")
+        string reading="",PaceOrder? order=null,int turn=0,string section="",int correction=0)
     {
         if(fromDriver && !DriverOnRadio) return;
         if(priority<messagePriority) return;
+        if(keys=="startlap")
+        {
+            if(!CanAnnounceFlyingLap) return;
+            // Practice times remain on the tower. Do not let a recap fill the
+            // queue and push the live call beyond the first sector.
+            int count=radioQueue.Count;
+            for(int i=0;i<count;i++)
+            {
+                var previous=radioQueue.Dequeue();
+                if(previous.Cue is not ("practice" or "training1" or "training2" or "training3" or "startlap"))
+                    radioQueue.Enqueue(previous);
+            }
+        }
         // A crash supersedes pace notes. Pit and safety calls also displace
         // a record announcement, but never interrupt their own driver's reply.
         if(priority>messagePriority || priority==2 && timingCall && reading.Length==0 &&
@@ -114,7 +133,7 @@ public partial class Studio
             if(radioTime>0) { sound.StopVoice(); radioTime=0; }
         }
         if(radioQueue.Count>=(priority==3?6:4)) return;
-        radioQueue.Enqueue(new(text,keys,fromDriver,priority,reading,order,turn,section));
+        radioQueue.Enqueue(new(text,keys,fromDriver,priority,reading,order,turn,section,race.Lap,correction));
         if(radioTime<=0) NextCall();
     }
 
@@ -132,12 +151,15 @@ public partial class Studio
         while(TakeRadioCall(out var call))
         {
             if(call.Driver && !DriverOnRadio) continue;
-            if(call.Cue=="startlap" && (changingWeather || !race.FlyingLap || !race.LapValid ||
-                race.Sector!=1 || race.LapTime>4 || race.StagingCrash || race.FinishRequested)) continue;
+            if(call.Cue=="startlap" && (call.Lap!=race.Lap || !CanAnnounceFlyingLap)) continue;
+            if(call.Correction!=0 && (call.Correction!=race.CorrectionNumber || call.Lap!=race.Lap ||
+                !race.CorrectingLine || race.ManagingHeat || race.PitRequested || race.NeedsRecovery ||
+                race.StagingCrash || race.FinishRequested || multiplier!=1 ||
+                race.Flag is not (TrackFlag.None or TrackFlag.Green))) continue;
             if(call.Order is PaceOrder order && (!CanGiveOrder || race.Order!=order ||
                 call.Cue=="building" && !race.QualifyingQueued)) continue;
             if(call.Cue is "stintlaps" or "stintreply" && remainingLaps==0) continue;
-            if(call.Cue is "softpush" or "pushing" or "pacepush" or "pacequali" or "onit" or "startlap" &&
+            if(call.Cue is "softpush" or "pushing" or "pacepush" or "pacequali" or "onit" &&
                 (race.Order==PaceOrder.Conserve || race.ManagingHeat || race.PitRequested || race.NeedsRecovery)) continue;
             activeCue=call.Cue;
             activeSection=call.Section;
@@ -242,16 +264,12 @@ public partial class Studio
         heatAdviceCooldown=Math.Max(0,heatAdviceCooldown-dt);
         weatherQuiet=Math.Max(0,weatherQuiet-dt);
         if(!race.ManagingHeat || race.PitRequested || race.NeedsRecovery) heatAdvicePending=false;
-        if(!race.CorrectingLine) lineAdvicePending=false;
-        else if(!wasCorrecting && adviceCooldown==0 && race.FlyingLap &&
-            (race.Brake>.1f || race.TargetSpeed>0 && race.Speed>race.TargetSpeed*1.05f))
-            lineAdvicePending=true;
-        wasCorrecting=race.CorrectingLine;
+        if(multiplier!=1 || adviceCooldown>0 || !race.CorrectingLine) observedCorrection=race.CorrectionNumber;
         if(practice!=null || multiplier!=1 || inRecovery || race.NeedsRecovery || race.StagingCrash || race.PitRequested ||
-            race.FinishRequested || race.Speed<12 || race.Flag!=TrackFlag.None) return;
+            race.FinishRequested || race.Speed<12 || race.Flag is not (TrackFlag.None or TrackFlag.Green)) return;
         // A flag or a lap call may own the channel when the warning first
         // appears. Speak only if the advice is still relevant at handover.
-        if(heatAdvicePending && ClearRadio && heatAdviceCooldown<=0)
+        if(heatAdvicePending && ClearRadio && heatAdviceCooldown<=0 && race.Flag==TrackFlag.None)
         {
             heatAdvicePending=false;
             heatAdviceCooldown=40;
@@ -259,14 +277,30 @@ public partial class Studio
             Radio("","cooldown",true);
             return;
         }
-        if(lineAdvicePending && ClearRadio && !race.ManagingHeat)
+        if(observedCorrection!=race.CorrectionNumber && ClearRadio && !race.ManagingHeat)
         {
-            lineAdvicePending=false;
-            adviceCooldown=28;
-            Radio("","linecoach");
-            Radio("","linecopy",true);
-            return;
+            observedCorrection=race.CorrectionNumber;
+            // Never play a push instruction on an out-lap. A steering-only
+            // correction has a visual tip but no matching recorded phrase.
+            bool pushing=race.Order is PaceOrder.Push or PaceOrder.Qualifying ||
+                race.Order==PaceOrder.Plan && program is RunPlan.Push or RunPlan.Qualifying;
+            string cue=race.Correction switch {
+                LineAdvice.ColdTyres when race.WindowTemp<78=>"cold",
+                LineAdvice.Throttle when race.FlyingLap && pushing=>"softpush",
+                LineAdvice.BrakeEntry when race.FlyingLap=>"linecoach",
+                _=>""
+            };
+            if(cue!="")
+            {
+                adviceCooldown=28;
+                Radio("",cue);
+                Radio("",cue=="linecoach"?"linecopy":"heard",true,correction:observedCorrection);
+                return;
+            }
         }
+        // The pit-exit light can still be green during a cold merge.
+        // Routine coaching and weather calls wait until it clears.
+        if(race.Flag!=TrackFlag.None) return;
         // A static dry run can still start on wet tyres or intermediates.
         if(WeatherAdvice()) return;
         if(SpeakLesson()) return;
@@ -403,6 +437,12 @@ public partial class Studio
     void ReportTime(int i)
     {
         var status=race.LatestStatus[i];
+        // The new lap can be valid even if the previous one was cut short.
+        if(i==2 && !race.LastCrossingTimed && CanAnnounceFlyingLap)
+        {
+            Radio("","startlap");
+            return;
+        }
         if(status is SplitStatus.Partial or SplitStatus.Empty or SplitStatus.Invalid) return;
         bool finish=!changingWeather && i==2 && race.LastCrossingTimed;
         bool first=reportedBest==0;
@@ -442,11 +482,6 @@ public partial class Studio
         // Do not announce a partial out-lap or give a provisional split
         // record status. Full practice sectors have their own spoken prefix.
         if(multiplier!=1 || messagePriority>=2) return;
-        if(i==2 && race.FlyingLap && race.LapValid && !changingWeather)
-        {
-            Radio("","startlap");
-            return;
-        }
         ReadClock(cue,time,false);
         if(i==2 && practice && race.Lap>1 && race.LatestStatus[0]==SplitStatus.Practice &&
             race.LatestStatus[1]==SplitStatus.Practice)

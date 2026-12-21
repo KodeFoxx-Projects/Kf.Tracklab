@@ -232,7 +232,9 @@ public partial class Studio
         {
             if (beatAI && coach!=null && (times.ByOwner![2][0]==0 || race.LastLap<times.ByOwner[2][0]))
             {
-                string report=$"Manual best · {aiBest-race.LastLap:F3} s faster than AI · {taughtThisLap} new lines";
+                string margin=ClockMs(aiBest)==ClockMs(race.LastLap)?"Level with AI to the millisecond":
+                    $"{LapClock.Gain(aiBest,race.LastLap)} s faster than AI";
+                string report=$"Manual best · {margin} · {taughtThisLap} new lines";
                 Brief(report); Notify(report);
             }
             RecordOwnership();
@@ -656,12 +658,14 @@ public partial class Studio
         RunDetails run=new(new("probe","layout","Track","GT","Push","",""),
             [Point(12,0,true,1),Point(24,0,true,5),Point(36,0,false,9),Point(48,0,false,13),
              Point(96,0,false,17),Point(108,0,false,21),Point(120,4,true,1),Point(132,4,true,9)],
-            [new(0,"Assisted",0,false,0,0,0),new(4,"AI",.2f,true,0,0,0)],[]);
+            [new(0,"Assisted",0,false,0,0,0),new(4,"AI",.2009f,true,0,0,0)],[]);
         var (human,ai)=HistoryPass.Read(run);
         check(human.Length==2 && human.All(p=>p.Lap==0 && !p.Timed && p.Path.Length==2 && p.Status.Contains("Assisted")),
             "assisted human samples split at missing ticks");
         check(ai.Length==2 && ai[HistoryPass.Initial(ai)] is {Lap:4,Timed:true} && ai[0].Path[^1].X==5,
             "same-run post-service AI trace and handoff boundary");
+        check(ai[1].Status=="0.200 s" && ai[1].Seconds==.2009f,
+            "replay caption uses full elapsed milliseconds without quantizing the stored lap");
         check(HistoryPass.Initial([..ai,ai[1] with {Seconds=.18f}])==2,"fastest timed pass selected");
         check(HistoryPass.Read(run with {Samples=[]}).ai.Length==0,"no traces carried between runs");
     }

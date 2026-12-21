@@ -91,6 +91,9 @@ static class SectorChecks
 
     static void ClockPrecision()
     {
+        if(LapClock.Gain(27.99199f,27.99101f)!="0.000" ||
+            LapClock.Gain(60.0001f,59.9999f)!="0.001")
+            throw new Exception("Displayed differences must agree with the two recorded clocks");
         foreach (var (time, label, seconds) in new[]
         {
             (27.99149f,"0:27.991","27.991"), (27.99151f,"0:27.991","27.991"),

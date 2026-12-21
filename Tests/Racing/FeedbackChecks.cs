@@ -11,6 +11,7 @@ static class FeedbackChecks
 
     public static void Run()
     {
+        CorrectionEvidence();
         var track = Examples.All().Single(c => c.Name == "Circuit Zolder");
         var layout = Geometry.Build(track);
         var race = new HotLap(track, layout, new RaceLine(track, layout), CarClass.GT, RunPlan.Push);
@@ -57,5 +58,38 @@ static class FeedbackChecks
             "resume selected pace after cooling");
         race.ResetCar();
         Check(!race.ManagingHeat && !race.CorrectingLine, "reset");
+    }
+
+    static void CorrectionEvidence()
+    {
+        var oval=Examples.All().Single(c=>c.Name=="Highbank Oval");
+        var road=Geometry.Build(oval);
+        var merge=new HotLap(oval,road,new RaceLine(oval,road),CarClass.Formula,RunPlan.Push);
+        for(int i=0;i<120*60 && !merge.CorrectingLine;i++) merge.Step(Step,0,0,0);
+        Check(merge.Correction==LineAdvice.ColdTyres && merge.Lap==0 && merge.Throttle>0 &&
+            merge.Brake==0 && merge.Speed<merge.TargetSpeed && merge.LongitudinalG>0,
+            "Highbank pit merge must not prescribe earlier braking");
+        for(int i=0;i<120*5 && merge.CorrectingLine;i++) merge.Step(Step,0,0,0);
+        Check(merge.Correction==LineAdvice.None,"retire the diagnosis as the car settles");
+
+        var track=Examples.All().Single(c=>c.Name=="Circuit Zolder");
+        var layout=Geometry.Build(track);
+        var line=new RaceLine(track,layout);
+        var turn=layout.Road[Array.IndexOf(line.Speeds,line.Speeds.Min())];
+        foreach(var (speed,throttle,brake,expected) in new[] {
+            (44f,0f,1f,LineAdvice.BrakeEntry), (24f,1f,0f,LineAdvice.Throttle),
+            (35f,0f,0f,LineAdvice.Steering), (42f,0f,.1f,LineAdvice.None)
+        })
+        {
+            var car=new HotLap(track,layout,line,CarClass.Formula,RunPlan.Push);
+            for(int i=0;i<120*360 && car.Lap<2;i++) car.Step(Step,0,0,0);
+            Check(car.Lap==2 && car.WindowTemp>=78,"warm Formula approach");
+            car.AutoDrive=false;
+            car.SetPitApproach(turn.Position,turn.Tangent,speed,flying:true);
+            for(int i=0;i<90 && !car.CorrectingLine;i++) car.Step(Step,1,throttle,brake);
+            Check(car.CorrectingLine && car.WithinTrackLimits && car.Correction==expected,
+                $"Zolder {speed} m/s · expected {expected}, got {car.Correction}");
+        }
+        Console.WriteLine("Highbank cold merge and Zolder brake, power, steering and ambiguous slide passed.");
     }
 }

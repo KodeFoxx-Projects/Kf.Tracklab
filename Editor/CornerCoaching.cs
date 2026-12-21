@@ -5,7 +5,7 @@ namespace TrackLab;
 public partial class Studio
 {
     readonly record struct Attempt(int Lap,int Knot,float Slip,float EntryC,float Heat,float Speed,float EntrySpeed,
-        int Ticks,PaceOrder Order,float Grip,int Owner);
+        int Ticks,PaceOrder Order,float Grip,int Owner,bool MissedBraking);
     Attempt[] previousBends=[];
     float[] apexDistance=[];
     Attempt? challenge;
@@ -13,7 +13,7 @@ public partial class Studio
     int coachingAttempts,coachingReviews,coachingWins;
     float peakSlip,entryC,entrySpeed;
     PaceOrder entryOrder;
-    bool warmCall;
+    bool warmCall,missedBraking;
     void ResetCoaching()
     {
         previousBends=new Attempt[layout.Radii.Length];
@@ -70,11 +70,12 @@ public partial class Studio
         {
             if(bend>=0 && runTick-entryTick>=36 && entryLap==race.Lap && entryOrder==race.Order && layout.TurnNumber(bend)>0)
                 ReviewBend(new(race.Lap,bend,peakSlip,entryC,race.TyreTemp-entryC,race.Speed,entrySpeed,
-                    runTick-entryTick,race.Order,race.TyreGripFactor,owners));
+                    runTick-entryTick,race.Order,race.TyreGripFactor,owners,missedBraking));
             entryTick=runTick; entryC=race.TyreTemp; entrySpeed=race.Speed; entryOrder=race.Order; entryLap=race.Lap;
-            bend=k; peakSlip=0;
+            bend=k; peakSlip=0; missedBraking=false;
         }
         peakSlip=Math.Max(peakSlip,race.Slip);
+        missedBraking|=race.Correction==LineAdvice.BrakeEntry && race.Brake>.18f;
     }
 
     void ReviewBend(Attempt pass)
@@ -115,9 +116,12 @@ public partial class Studio
         Radio(number.ToString(),cue,reading:digits);
         bool pushing=race.Order is PaceOrder.Push or PaceOrder.Qualifying ||
             race.Order==PaceOrder.Plan && program is RunPlan.Push or RunPlan.Qualifying;
-        Radio("",pushing?"softpush":"linecoach");
+        // A slide or a hot exit alone is not evidence of late braking.
+        bool entry=pass.MissedBraking && last.MissedBraking;
+        if(entry) Radio("","linecoach");
+        else if(pushing) Radio("","softpush");
         bool unsure=missedCorrections>0 || race.Learned<.55f && Random.Shared.Next(3)==0;
-        if(unsure && DriverOnRadio) { Radio("","unsure",true); Radio("","rephrase"); }
+        if(entry && unsure && DriverOnRadio) { Radio("","unsure",true); Radio("","rephrase"); }
         Radio("","tryline",true);
         nextAdviceTick=runTick+120*28;
         if(race.AutoDrive && owners==1)

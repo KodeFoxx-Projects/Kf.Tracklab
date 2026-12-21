@@ -175,7 +175,7 @@ public partial class Studio
                 if(Volatile.Read(ref test.Progress) is {} p && p.Tested!=test.Reported)
                 {
                     test.Reported=p.Tested;
-                    pushReport=$"{test.Title} · {p.Tested} tested · Best {p.Best:F3} s";
+                    pushReport=$"{test.Title} · {p.Tested} tested · Best {LapClock.Seconds(p.Best)} s";
                     QueueRedraw();
                 }
                 return;
@@ -190,14 +190,14 @@ public partial class Studio
             test.Cancel();
             var report=test.Result;
             if(!report.Baseline.Clean) { EndHardPush("No clean pair · Current line kept"); return; }
-            Brief($"{test.Title} · Private AI {report.Baseline.Best:F3} → {report.Winner.Best:F3} s · {report.Tested} tests, {report.Linked} linked, {report.Invalid} invalid");
+            Brief($"{test.Title} · Private AI {LapClock.Seconds(report.Baseline.Best)} → {LapClock.Seconds(report.Winner.Best)} s · {report.Tested} tests, {report.Linked} linked, {report.Invalid} invalid");
             if(report.PaceTests>0) Brief($"Hard Push · {report.PaceTests} pace tests · {report.PaceLabel} · {report.PaceGain:F3} s gained");
             if(!report.Improved) { EndHardPush($"{test.Title} · {report.Tested} tested · Current line wins"); return; }
             if(report.Chase!=null)
                 Brief(test.Title+" · Selected "+string.Join(", ",report.Chase.Keys.Select(layout.TurnNumber).Order().Select(n=>"T"+n)));
             foreach(var move in report.Changes)
                 Brief($"Hard Push · T{layout.TurnNumber(move.Knot)} · {LineNames[(int)move.Choice]}");
-            pushReport=$"{test.Title} · Private −{report.Gain:F3} s · Next crossing";
+            pushReport=$"{test.Title} · Private −{LapClock.Gain(report.Baseline.Best,report.Winner.Best)} s · Next crossing";
             QueueRedraw();
         }
         var result=test.Result!;
@@ -210,7 +210,7 @@ public partial class Studio
             int fitted=result.Chase?.Count??result.Changes.Length;
             string action=result.Chase!=null?$"{test.Title} · {fitted} turns":
                 result.PaceTests>0?result.PaceLabel:$"{fitted} turns fitted";
-            pushReport=$"{action} · Private −{result.Gain:F3} s";
+            pushReport=$"{action} · Private −{LapClock.Gain(result.Baseline.Best,result.Winner.Best)} s";
             Brief(test.Title+" · "+pushReport);
             QueueRedraw();
             return;
@@ -221,7 +221,7 @@ public partial class Studio
         if(!race.LastCrossingTimed) { EndHardPush("Invalid lap · Previous line restored"); return; }
         test.Misses=race.LastLap>result.Baseline.Best+.06f?test.Misses+1:0;
         if(test.Misses>=2) { EndHardPush("Two slower laps · Previous line restored"); return; }
-        pushReport=$"Live AI {race.LastLap:F3} s · Private {result.Winner.Best:F3} s";
+        pushReport=$"Live AI {LapClock.Seconds(race.LastLap)} s · Private {LapClock.Seconds(result.Winner.Best)} s";
         Brief(test.Title+" · "+pushReport);
     }
 

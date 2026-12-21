@@ -266,8 +266,86 @@ public partial class Studio
             }
             EndSession();
         }
+        VerifyLapTransitions(Check);
         GD.Print("Engineer checks passed");
         GD.Print("TRACKLAB_RUN_LOG="+playtest?.FilePath);
         BeginShutdown();
+    }
+
+    void VerifyLapTransitions(Action<bool,string> check)
+    {
+        foreach(string venue in new[]{"Highbank Oval","Circuit Zolder"})
+        {
+            Switch(examples.Single(t=>t.Name==venue).Copy());
+            program=RunPlan.Push; carClass=CarClass.Formula; autopilot=true;
+            selectedTyres=TyreCompound.Medium;
+            StartSession();
+            // Deliberately hold the mixer while physics progresses. Each check
+            // decides exactly when the next queued message can go on air.
+            void DriveTo(Func<bool> done)
+            {
+                for(int i=0;i<120*220 && !done();i++) race.Step(StepTime,0,0,0);
+                check(done(),venue+" radio fixture");
+            }
+            if(venue=="Highbank Oval")
+            {
+                ResetRadio();
+                DriveTo(()=>race.CorrectingLine);
+                RadioFrame(.01f);
+                check(race.Correction==LineAdvice.ColdTyres && activeCue=="cold" &&
+                    radioQueue.Single().Cue=="heard","cold merge advice");
+                DriveTo(()=>!race.CorrectingLine);
+                RadioFrame(2);
+                check(activeCue!="heard","no stale driver response once a slide settles");
+            }
+            DriveTo(()=>race.Lap==1);
+            ResetRadio();
+            Radio("","go");
+            ReadClock("training2",17,false);
+            ReadClock("training3",12,false);
+            ReadClock("practice",50,true);
+            ReportTime(2);
+            check(radioQueue.Single().Cue=="startlap","live timing replaces pending practice recap");
+            PauseRace(true); TickSession(.1);
+            check(radioQueue.Single().Cue=="startlap","pause preserves pending start without advancing radio");
+            PauseRace(false); RadioFrame(2);
+            check(activeCue=="startlap","eligible start survives pause");
+            void QueueStart()
+            {
+                ResetRadio(); Radio("","go"); Radio("","startlap");
+                check(radioQueue.Single().Cue=="startlap","eligible call queued");
+            }
+            QueueStart();
+            changingWeather=true;
+            RadioFrame(2);
+            check(activeCue!="startlap","queued start expires in weather practice");
+            Radio("","startlap");
+            check(activeCue!="startlap" && !radioQueue.Any(c=>c.Cue=="startlap"),"weather suppresses dispatch");
+            changingWeather=false;
+            QueueStart();
+            multiplier=8; RadioFrame(2); multiplier=1;
+            check(activeCue!="startlap","accelerated replay drops start");
+            QueueStart();
+            Radio("","heard",true);
+            SwitchDriver();
+            check(radioQueue.Single().Cue=="startlap","manual handoff drops only the driver's reply");
+            SwitchDriver();
+            DriveTo(()=>race.Sector==2);
+            RadioFrame(2);
+            check(activeCue!="startlap" && speaker!="DRIVER","sector two expires the start and the old reply");
+            DriveTo(()=>race.Lap==2);
+            QueueStart();
+            if(venue=="Highbank Oval") race.RequestPit();
+            else
+            {
+                SwitchDriver();
+                for(int i=0;i<360 && race.LapValid;i++) race.Step(StepTime,1,1,0);
+                check(!race.LapValid && race.Sector==1 && race.LapLimit!=null,"cut before the first split");
+            }
+            RadioFrame(2);
+            check(activeCue!="startlap","pit call or track limit cancels the queued start");
+            EndSession();
+        }
+        GD.Print("Radio transitions passed · Highbank and Zolder · pause, weather, 8×, handoff, sector two, pits and limits");
     }
 }

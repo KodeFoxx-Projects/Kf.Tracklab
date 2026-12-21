@@ -37,7 +37,7 @@ internal sealed record HistoryPass(int Lap,Vector2[] Path,string Status,float Di
             bool timed=!mixed && result.Valid && result.Driver==(first.AI?"AI":"Manual") &&
                 !run.Info.Plan.StartsWith("Corner ",StringComparison.Ordinal) &&
                 Math.Abs(result.Seconds-(end-start)*.1f)<.15f;
-            string status=mixed?"Assisted · partial":timed?$"{result.Seconds:F3} s":"Partial / untimed";
+            string status=mixed?"Assisted · partial":timed?$"{LapClock.Seconds(result.Seconds)} s":"Partial / untimed";
             var path=new Vector2[end-start];
             for(int i=start;i<end;i++) path[i-start]=new(data[i].X,data[i].Y);
             (first.AI?ai:human).Add(new(first.Lap,path,status,distance,timed?result.Seconds:0)

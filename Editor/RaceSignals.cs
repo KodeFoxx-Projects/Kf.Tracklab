@@ -244,15 +244,22 @@ public partial class Studio
         }
         DrawRadio(24,Size.Y-230);
         float adviceY=Math.Max(247,TeachingHud());
-        if((race.ManagingHeat || race.CorrectingLine) && !race.PitRequested && !race.NeedsRecovery && !race.StagingCrash)
+        if((race.ManagingHeat || race.Correction!=LineAdvice.None) && !race.PitRequested && !race.NeedsRecovery && !race.StagingCrash)
         {
             bool heat=race.ManagingHeat;
+            bool ai=race.AutoDrive;
+            var (heading,advice)=heat?("TYRES HOT",ai?"AI easing off to cool tyres":"Ease off to cool the tyres"):
+                race.Correction switch {
+                    LineAdvice.ColdTyres=>("COLD TYRES",ai?"AI easing off for grip":"Build grip gradually"),
+                    LineAdvice.Throttle=>("REAR SLIP",ai?"AI easing off the power":"Feed in power gradually"),
+                    LineAdvice.Steering=>("FRONT SLIP",ai?"AI reducing corner speed":"Ease the steering lock"),
+                    _=>("CORNER ENTRY",ai?"AI lowering entry speed":"Brake earlier for the apex")
+                };
             float ax=Size.X-261;
             Glass(ax,adviceY,237,56,.86f,.72f);
             Box(new(ax,adviceY,3,56),heat?CoastColor:GoColor);
-            Label(heat?"TYRES HOT":"CORNER ENTRY",ax+13,adviceY+16,12,heat?CoastColor:GoColor,bold);
-            Label(heat ? race.AutoDrive?"AI easing off to cool tyres":"Ease off to cool the tyres" :
-                race.AutoDrive?"AI braking earlier":"Brake earlier for the apex",ax+13,adviceY+38,14,White,medium);
+            Label(heading,ax+13,adviceY+16,12,heat?CoastColor:GoColor,bold);
+            Label(advice,ax+13,adviceY+38,14,White,medium);
         }
         float right=Size.X-24;
         x=right-208; y=Size.Y-253;

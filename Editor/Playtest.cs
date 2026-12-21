@@ -135,7 +135,7 @@ public partial class Studio
         if(correcting!=race.CorrectingLine)
         {
             correcting=race.CorrectingLine;
-            playtest?.Write("coaching",(correcting?"Line correction":"Line settled")+" · "+DrivingContext());
+            playtest?.Write("coaching",(correcting?$"Line correction · advice={race.Correction}":"Line settled")+" · "+DrivingContext());
         }
         if (tyresHot!=race.ManagingHeat)
         {

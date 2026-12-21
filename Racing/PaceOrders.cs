@@ -4,6 +4,7 @@ using V = System.Numerics.Vector2;
 namespace TrackLab;
 
 public enum PaceOrder { Plan, Conserve, Push, Qualifying }
+internal enum LineAdvice { None, ColdTyres, Throttle, Steering, BrakeEntry }
 
 public sealed partial class HotLap
 {
@@ -36,6 +37,9 @@ public sealed partial class HotLap
     public float PeakWeaveMetres { get; private set; }
     public bool ManagingHeat { get; private set; }
     public bool CorrectingLine => _correctionTime > 0;
+    internal int CorrectionNumber { get; private set; }
+    internal LineAdvice Correction { get; private set; }
+    float _overshootTime;
     private float _weave, _weavePhase;
     private float _heatRelief, _errorTime, _correctionTime, _lineRelief, _hotTime, _coolTime;
 
@@ -54,6 +58,8 @@ public sealed partial class HotLap
         FlyingLap = false;
         timeFirstLap = null;
         ManagingHeat = false;
+        Correction = LineAdvice.None;
+        _overshootTime = 0;
         _weave = _heatRelief = _errorTime = _correctionTime = _lineRelief = _hotTime = _coolTime = 0;
         WeaveSeconds = PeakWeaveMetres = _weavePhase = _frontBias = 0;
     }
@@ -131,8 +137,32 @@ public sealed partial class HotLap
         bool sliding = Slip > .60f && Math.Abs(LateralG) > .35f;
         bool mistake = Math.Abs(DriverError) >= .43f;
         _errorTime = running && Speed > 12 && (sliding || mistake) ? _errorTime + dt : 0;
+        bool wasCorrecting = CorrectingLine;
         _correctionTime = !running ? 0 : _errorTime >= .12f ? 1.8f : Math.Max(0, _correctionTime - dt);
         _lineRelief += Math.Clamp((CorrectingLine ? 1 : 0) - _lineRelief, -1.6f * dt, 2.4f * dt);
+
+        // The driver can be off the pedal by the time a sustained slide is
+        // detected. Remember actual overspeed under braking for the approach.
+        // A manual driver has no AI target. Use the same on-road pace guide.
+        _overshootTime = running && FlyingLap ? Math.Max(0, _overshootTime - dt) : 0;
+        if (running && FlyingLap && Brake > .18f && LongitudinalG < -.22f && WindowTemp >= 78)
+        {
+            float target = AutoDrive ? TargetSpeed : SpeedAt(_road.Distance);
+            if (target > 0 && Speed > target + Math.Max(2, target * .05f)) _overshootTime = .4f;
+        }
+        if (!CorrectingLine) Correction = LineAdvice.None;
+        else if (!wasCorrecting)
+        {
+            ++CorrectionNumber;
+            // Diagnose at the physics tick, independently of controller type,
+            // rendering rate or how long the radio queue is busy.
+            Correction = !sliding ? LineAdvice.None :
+                WindowTemp < 78 ? LineAdvice.ColdTyres :
+                _overshootTime > 0 && Throttle < .1f ? LineAdvice.BrakeEntry :
+                Throttle > .2f && Brake < .05f && RearUtilisation >= 1 ? LineAdvice.Throttle :
+                Math.Abs(Steering) > .35f && Brake < .05f && FrontUtilisation >= 1 ? LineAdvice.Steering :
+                LineAdvice.None;
+        }
     }
 
     // Keep the selected fuel load. Change the driver's margin, including

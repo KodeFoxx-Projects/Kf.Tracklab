@@ -8,7 +8,7 @@ public partial class Studio
     int comparisonChannel;
     float PauseLeft => (Size.X-Math.Min(Size.X-32,1010))/2;
     float PauseTop => (Size.Y-532)/2;
-    static string SplitLabel(float value) => value<=0?"—":Number(ClockMs(value)/1000f,"0.000");
+    static string SplitLabel(float value) => value<=0?"—":LapClock.Seconds(value);
 
     void PauseDashboard()
     {
@@ -164,9 +164,14 @@ public partial class Studio
         if(!history)
         {
             guide=TimingStatusText+"   ·   "+TimingReasonText;
-            if(fastestDriver==3) guide="Shared best "+TimeLabel(race.BestLap)+"   ·   "+guide;
-            if(ghostEnabled && !changingWeather) guide=TimingStatusText+"   ·   "+GhostStatusText;
-            if(HardPushActive) guide=TimingStatusText+"   ·   "+HardPushStatus;
+            // A ghost, a strategy test or a marshal flag must not hide the
+            // location and reason for the lap decision.
+            if(race.LapLimit==null)
+            {
+                if(fastestDriver==3) guide="Shared best "+TimeLabel(race.BestLap)+"   ·   "+guide;
+                if(ghostEnabled && !changingWeather) guide=TimingStatusText+"   ·   "+GhostStatusText;
+                if(HardPushActive) guide=TimingStatusText+"   ·   "+HardPushStatus;
+            }
         }
         if(guide=="") guide="Solo laps only. Each sector can come from a different lap.";
         Label(guide,x+4,top+14,12,Dim,medium,0,w-8);
