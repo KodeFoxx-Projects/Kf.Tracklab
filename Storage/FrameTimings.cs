@@ -7,7 +7,7 @@ namespace TrackLab;
 internal enum FrameEvent
 {
     None=0, Startup=1, Session=2, Resume=4, Surface=8, Wet=16, Crossing=32,
-    GhostLoaded=64, GhostPlaying=128, GhostVisible=256, ManualBest=512
+    GhostLoaded=64, GhostPlaying=128, GhostVisible=256, ManualBest=512, Guide=1024
 }
 
 // Monotonic microseconds, supplied by the engine (or a scripted test).
@@ -17,11 +17,11 @@ internal enum FrameEvent
 internal struct FrameTiming
 {
     internal FrameEvent Events;
-    internal ulong Age, Total, Process, Ui, Surface, Trace, Ghost, Records;
+    internal ulong Age, Total, Process, Ui, Surface, Trace, Ghost, Records, Teaching, Guide;
     internal readonly ulong Between=>Total-Math.Min(Total,Process+Ui);
 
     internal readonly string Describe()=>Invariant(
-        $"after={Events} ageMs={Age*.001:F1} frameMs={Total*.001:F2} processMs={Process*.001:F2} uiMs={Ui*.001:F2} betweenMs={Between*.001:F2} surfaceMs={Surface*.001:F2} crossingTraceMs={Trace*.001:F2} ghostMs={Ghost*.001:F2} recordQueueMs={Records*.001:F2}");
+        $"after={Events} ageMs={Age*.001:F1} frameMs={Total*.001:F2} processMs={Process*.001:F2} uiMs={Ui*.001:F2} betweenMs={Between*.001:F2} surfaceMs={Surface*.001:F2} crossingTraceMs={Trace*.001:F2} ghostMs={Ghost*.001:F2} recordQueueMs={Records*.001:F2} crossingTeachingMs={Teaching*.001:F2} guideMs={Guide*.001:F2}");
 }
 
 internal sealed class FrameTimings

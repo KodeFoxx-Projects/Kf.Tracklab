@@ -31,11 +31,16 @@ public partial class Studio
         forecastCall="";
         weatherQuiet=6;
         surfaceClock=0;
+        ulong setupAt=Time.GetTicksUsec();
+        bool firstRain=drops==null;
         SetWeather(race.Wetness);
         if(race.Wetness>0)
         {
             frameTimings.First(FrameEvent.Wet);
+            ulong uploadAt=Time.GetTicksUsec();
             world.UpdateTrackWater(race);
+            playtest?.Write("frame-time",FormattableString.Invariant(
+                $"wet firstRainSetup={firstRain} setupMs={(uploadAt-setupAt)*.001:F2} waterUploadMs={(Time.GetTicksUsec()-uploadAt)*.001:F2}"));
         }
     }
 

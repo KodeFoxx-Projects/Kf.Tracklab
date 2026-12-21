@@ -9,3 +9,6 @@ Builds/*
 .DS_Store
 *.user
 *.log
+/Logs/
+MapReferences/
+*.blend[0-9]*

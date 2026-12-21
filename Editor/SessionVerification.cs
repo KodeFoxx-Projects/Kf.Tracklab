@@ -233,6 +233,16 @@ public partial class Studio
 
         // Feed a deterministic trajectory through the same recorder as a
         // human lap without depending on controller hardware or saved inputs.
+        bool oldGuide=raceGuide;
+        raceGuide=false;
+        displayedLine=null;
+        RefreshRaceRoute();
+        check(displayedLine==null,"hidden line defers upload");
+        raceGuide=true;
+        RefreshRaceRoute();
+        check(displayedLine==race.DrivingLine,"showing guide catches up to current trajectory");
+        raceGuide=oldGuide;
+        route.Visible=CurrentGuide;
         var prepared=ghostCar;
         void Cross(int lap)
         {

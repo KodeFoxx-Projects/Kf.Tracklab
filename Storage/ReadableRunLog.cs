@@ -16,23 +16,57 @@ internal sealed class ReadableRunLog : IDisposable
         new UnboundedChannelOptions { SingleReader = true, SingleWriter = true });
     readonly Task writer;
     internal string FilePath { get; }
+    volatile bool failed;
+    internal bool Available => !failed;
     static readonly Regex OwnFile = new(@"\Atracklab-[0-9]{8}T[0-9]{6}\.[0-9]{7}Z-[0-9a-f]{32}\.txt\z");
 
-    internal static ReadableRunLog? Open(string profile, string preferred, string raw)
+    static bool ProtectedLocation(string directory)
     {
+        if (!OperatingSystem.IsWindows()) return false;
+        // Even an elevated launch must not put personal reports in the
+        // shared installation tree.
+        foreach (var location in new[] { Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86 })
+        {
+            string root=Environment.GetFolderPath(location);
+            if (root.Length>0 && Path.GetFullPath(directory).StartsWith(
+                Path.TrimEndingDirectorySeparator(root)+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
+    }
+
+    static string? Report(string profile, string preferred, string raw, bool create, out FileStream? stream)
+    {
+        stream=null;
         foreach (var directory in new[] { preferred, Path.Combine(profile, "Logs", "Sessions") })
         {
             try
             {
-                var folder = Directory.CreateDirectory(directory);
-                if ((folder.Attributes & FileAttributes.ReparsePoint) != 0) continue;
+                if (ProtectedLocation(directory)) continue;
+                var folder = new DirectoryInfo(directory);
+                if (folder.Parent is {Exists:true} parent && (parent.Attributes & FileAttributes.ReparsePoint) != 0)
+                    continue;
+                if (create) folder.Create();
+                if (!folder.Exists || (folder.Attributes & FileAttributes.ReparsePoint) != 0) continue;
                 string path = Path.Combine(directory, Path.GetFileNameWithoutExtension(raw) + ".txt");
-                var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
-                return new ReadableRunLog(stream);
+                if (create)
+                    stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
+                else if (!File.Exists(path) || (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+                    continue;
+                return path;
             }
             catch (Exception ex) when (FileError(ex)) { }
         }
         return null;
+    }
+
+    internal static string? Find(string profile, string preferred, string raw) =>
+        Report(profile,preferred,raw,false,out _);
+
+    internal static ReadableRunLog? Open(string profile, string preferred, string raw)
+    {
+        Report(profile,preferred,raw,true,out var stream);
+        return stream==null?null:new ReadableRunLog(stream);
     }
 
     static bool FileError(Exception ex) =>
@@ -49,7 +83,7 @@ internal sealed class ReadableRunLog : IDisposable
         try
         {
             foreach (var file in new DirectoryInfo(Path.GetDirectoryName(FilePath)!).EnumerateFiles("tracklab-*.txt")
-                .Where(f => OwnFile.IsMatch(f.Name)).OrderByDescending(f => f.Name, StringComparer.Ordinal).Skip(20))
+                .Where(f => f.FullName!=FilePath && OwnFile.IsMatch(f.Name)).OrderByDescending(f => f.Name, StringComparer.Ordinal).Skip(19))
             {
                 try
                 {
@@ -69,7 +103,10 @@ internal sealed class ReadableRunLog : IDisposable
         {
             using var output = new StreamWriter(stream, new UTF8Encoding(true));
             output.WriteLine($"TrackLab   |   {DateTime.Now:yyyy-MM-dd HH:mm:ss zzz}   |   Elapsed time in minutes and seconds");
+            output.WriteLine("Private session log. Use the F9 report preview for sharing.");
+            output.WriteLine("Without final totals, this run may still be open or recording was interrupted.");
             output.WriteLine();
+            output.Flush();
             TrimOldReports();
             int errors = 0, warnings = 0, stalls = 0, laps = 0;
             await foreach (var e in queue.Reader.ReadAllAsync())
@@ -98,7 +135,7 @@ internal sealed class ReadableRunLog : IDisposable
                 output.Flush();
             }
         }
-        catch (Exception ex) when (FileError(ex)) { queue.Writer.TryComplete(); }
+        catch (Exception ex) when (FileError(ex)) { failed=true; queue.Writer.TryComplete(); }
     }
 
     internal void Append(LogEntry entry) => queue.Writer.TryWrite(entry);

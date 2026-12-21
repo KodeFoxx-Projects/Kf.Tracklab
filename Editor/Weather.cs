@@ -112,6 +112,7 @@ public partial class Studio
 
     void PrepareRain()
     {
+        ulong started=Time.GetTicksUsec();
         MultiMeshInstance3D Batch(string name,int count,ShaderMaterial material)
         {
             var instances=new MultiMesh
@@ -120,7 +121,12 @@ public partial class Studio
                 Mesh=new QuadMesh(), InstanceCount=count, VisibleInstanceCount=0,
                 CustomAabb=new Aabb(Vector3.One*-10000,Vector3.One*20000)
             };
-            for(int i=0;i<count;i++) instances.SetInstanceTransform(i,Transform3D.Identity);
+            // Three packed 3x4 rows per transform. One upload avoids a
+            // managed/native call for every drop on the first wet frame.
+            var transforms=new float[count*12];
+            for(int i=0;i<transforms.Length;i+=12)
+                transforms[i]=transforms[i+5]=transforms[i+10]=1;
+            instances.Buffer=transforms;
             var node=new MultiMeshInstance3D
             {
                 Name=name,Visible=false,Multimesh=instances,MaterialOverride=material,
@@ -170,6 +176,7 @@ public partial class Studio
             }
             """ } };
         drops=Batch("Rain",850,rainPaint);
+        ulong rainReady=Time.GetTicksUsec();
         spray=Batch("TyreSpray",SprayPairs*2,new ShaderMaterial {Shader=new Shader { Code="""
             shader_type spatial;
             render_mode unshaded, cull_disabled, depth_draw_never, skip_vertex_transform;
@@ -201,5 +208,7 @@ public partial class Studio
                 }
             }
             """ } });
+        playtest?.Write("frame-time",FormattableString.Invariant(
+            $"rain setupMs={(rainReady-started)*.001:F2} spraySetupMs={(Time.GetTicksUsec()-rainReady)*.001:F2}"));
     }
 }

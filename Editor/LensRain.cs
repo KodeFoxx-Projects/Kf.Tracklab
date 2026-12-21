@@ -28,6 +28,7 @@ public partial class Studio
         }
         if(lensRain==null)
         {
+            ulong started=Time.GetTicksUsec();
             // A single instanced pass over just the beads. Draw behind the
             // parent so the HUD and menus never enter the refraction sample.
             var mesh=new MultiMesh {
@@ -35,12 +36,17 @@ public partial class Studio
                 Mesh=new QuadMesh(),InstanceCount=LensBeads,
                 CustomAabb=new Aabb(new(-1,-1,-1),new(10000,10000,2))
             };
-            for(int i=0;i<LensBeads;i++) mesh.SetInstanceTransform2D(i,Transform2D.Identity);
+            // MultiMesh packs 2D transforms into two padded rows of four.
+            var transforms=new float[LensBeads*8];
+            for(int i=0;i<transforms.Length;i+=8) transforms[i]=transforms[i+5]=1;
+            mesh.Buffer=transforms;
             lensPaint=new ShaderMaterial {Shader=new Shader {Code=LensBeadShader}};
             lensRain=new MultiMeshInstance2D {
                 Name="RainOnLens",Multimesh=mesh,Material=lensPaint,ShowBehindParent=true
             };
             AddChild(lensRain);
+            playtest?.Write("frame-time",FormattableString.Invariant(
+                $"rain lensSetupMs={(Time.GetTicksUsec()-started)*.001:F2}"));
         }
         lensRain.Show();
         bool director=angle==Chase.Director;

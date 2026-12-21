@@ -205,6 +205,17 @@ public partial class Studio
         playtest?.Write("driver",$"{DrivingContext()} source={source} previousSpeed={previousSpeed}x");
         QueueRedraw();
     }
+    void RefreshRaceRoute()
+    {
+        // AI changes can arrive at the very same crossing as a manual
+        // best. A hidden guide needs no brake estimate or mesh upload.
+        if(practice!=null || recordRace || tvTest || !CurrentGuide || displayedLine==race.DrivingLine) return;
+        ulong started=Time.GetTicksUsec();
+        DrawRoute(race.DrivingLine);
+        frameTimings.First(FrameEvent.Guide);
+        frameTimings.Current.Guide+=Time.GetTicksUsec()-started;
+    }
+
     void CameraMode(Chase mode)
     {
         angle=mode;
@@ -360,7 +371,7 @@ public partial class Studio
             // past the stripe belongs to the new lap's map and first sector.
             if(outside && validBeforeStep && !crossed) RecordLimit();
             ulong crossingStart=crossed?Time.GetTicksUsec():0;
-            TickTelemetry();
+            TickTelemetry(crossed);
             if(crossed) frameTimings.Current.Trace+=Time.GetTicksUsec()-crossingStart;
             if(practice==null)
             {
@@ -398,11 +409,7 @@ public partial class Studio
             WriteRecords();
             frameTimings.Current.Records+=Time.GetTicksUsec()-recordsAt;
         }
-        if (practice==null && !recordRace && !tvTest && displayedLine!=race.DrivingLine)
-        {
-            DrawRoute(race.DrivingLine);
-            route.Visible=CurrentGuide;
-        }
+        RefreshRaceRoute();
         ObserveStint(previous);
         if(model.Compound!=race.Compound)
         {

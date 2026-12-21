@@ -212,7 +212,13 @@ public partial class Studio
             if(marker is LogEntry moment)
                 Button(new(r-265,bottom-51,150,34),"Preview report",()=>PreviewReport(moment),primary:true);
             else Button(new(r-225,bottom-51,88,34),"Latest",()=>ScrollLog(-500));
-            Button(new(r-107,bottom-51,107,34),"Show file",()=>{if(logSource==0) Bookmark(true); else OS.ShellShowInFileManager(archives[logSource-1]);});
+            Button(new(r-107,bottom-51,107,34),"Show file",()=>
+            {
+                if(logSource==0) { Bookmark(true); return; }
+                string path=archives[logSource-1];
+                if(OS.ShellShowInFileManager(playtest?.ArchiveReport(path)??path)!=Error.Ok)
+                    Notify("Could not open the logs folder");
+            },hint:"Show this session’s text log or its original JSONL file");
         }
         drawingDialog=false;
         if(body.HasPoint(pointer)) MouseDefaultCursorShape=Hit(pointer)?.Click!=null?CursorShape.PointingHand:CursorShape.Arrow;

@@ -41,6 +41,15 @@ public partial class Studio
             Run(720);
             Check(rainLevel==1 && race.TrackWetness==1 && race.LocalWetness>0 &&
                 lensRain?.Visible==true && lensWater>.9f && drops?.Visible==true,"rain, tyre contact and lens");
+            if(DisplayServer.GetName()!="headless")
+            {
+                var beads=lensRain!.Multimesh;
+                var streaks=drops!.Multimesh;
+                Check(streaks.GetInstanceTransform(0)==Transform3D.Identity &&
+                    streaks.GetInstanceTransform(streaks.InstanceCount-1)==Transform3D.Identity &&
+                    beads.GetInstanceTransform2D(0)==Transform2D.Identity &&
+                    beads.GetInstanceTransform2D(beads.InstanceCount-1)==Transform2D.Identity,"packed rain transforms");
+            }
             await capture("Surface-Wet");
             hudHidden=false;
             PauseRace(true);

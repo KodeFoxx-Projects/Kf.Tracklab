@@ -215,10 +215,11 @@ static void TestMissingPrimary(string profile)
 static void TestReadableLog(string profile)
 {
     var directory = Path.Combine(profile, "Builds", "Logs");
-    string path;
+    string path,raw;
     using (var log = new RunLog(profile, directory))
     {
         path = log.ReportPath ?? throw new Exception("Missing readable report");
+        raw = log.FilePath!;
         Check(Path.GetDirectoryName(path) == directory, "Readable log beside local build");
         log.Write("startup", "TrackLab test");
         log.Write("session", "Highbank Oval · Formula · layout=hash");
@@ -244,7 +245,31 @@ static void TestReadableLog(string profile)
     Check(Path.GetDirectoryName(fallback.ReportPath) == Path.Combine(profile, "Logs", "Sessions"),
         "Unwritable build directory falls back to local profile");
     using var isolated = new RunLog(profile);
-    Check(isolated.ReportPath == null, "Isolated profiles do not mirror reports");
+    Check(isolated.ReportPath == null && isolated.ArchiveReport(raw)==null, "Isolated profiles do not mirror reports");
+    using var browser=new RunLog(profile,directory);
+    Check(browser.ArchiveReport(raw)==path && browser.ArchiveReport(fallback.FilePath!)==fallback.ReportPath &&
+        browser.ArchiveReport(isolated.FilePath!)==null,"F9 resolves the selected report beside a build or profile, with raw-only compatibility");
+    string broken=Path.Combine(profile,"runs",$"tracklab-20090101T000000.0000000Z-{Guid.NewGuid():N}.jsonl");
+    File.WriteAllText(broken,File.ReadLines(raw).First()+"\n{\"kind\":\"lap\"");
+    string partial;
+    using(var interrupted=ReadableRunLog.Open(profile,directory,broken)!)
+    {
+        partial=interrupted.FilePath;
+        interrupted.Append(new(25,"startup","TrackLab test"));
+        interrupted.Append(new(50,"driver","AI to manual"));
+        interrupted.Append(new(75,"sector","S2 · 8.545 s"));
+    }
+    string unfinished=File.ReadAllText(partial);
+    Check(browser.ArchiveReport(broken)==partial && RunLog.ReadRecent(broken).Length==1 &&
+        unfinished.Contains("recording was interrupted") && !unfinished.Contains("Clean shutdown") &&
+        unfinished.IndexOf("AI to manual",StringComparison.Ordinal)<unfinished.IndexOf("S2 · 8.545 s",StringComparison.Ordinal),
+        "interrupted reports retain chronological events without a false shutdown");
+    string unrelated=Path.Combine(directory,"tracklab-notes.txt");
+    File.WriteAllText(unrelated,"keep");
+    for(int i=0;i<22;i++) new RunLog(profile,directory).Dispose();
+    Check(!File.Exists(partial) && File.ReadAllText(unrelated)=="keep" && File.Exists(browser.ReportPath) &&
+        Directory.GetFiles(directory,"tracklab-*.txt").Length<=22,
+        "bounded report rotation excludes unrelated files and concurrent writers");
 }
 
 static void TestRunLog(string profile)

@@ -39,10 +39,22 @@ public sealed class RunLog : IDisposable
     }
 
     readonly ReadableRunLog? report;
-    public string? ReportPath => report?.FilePath;
+    readonly string? preferredReports;
+    public string? ReportPath => report is {Available:true}?report.FilePath:null;
+
+    // Archive names are the same UTC launch stamp and GUID as the raw
+    // log, even after an interrupted exit. Never create or rewrite an old
+    // report here. Older versions only have the authoritative JSONL file.
+    internal string? ArchiveReport(string raw)
+    {
+        if (preferredReports==null || _directory==null || Path.GetDirectoryName(raw)!=_directory || !IsRun(raw))
+            return null;
+        return ReadableRunLog.Find(Path.GetDirectoryName(_directory)!,preferredReports,raw);
+    }
 
     public RunLog(string profile, string? reportDirectory = null)
     {
+        preferredReports=reportDirectory;
         try
         {
             string directory = _directory = Path.Combine(profile, "runs");

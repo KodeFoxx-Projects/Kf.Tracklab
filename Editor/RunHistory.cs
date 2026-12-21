@@ -144,7 +144,7 @@ public partial class Studio
         Brief(FormattableString.Invariant($"Track limits · Lap {runLap} S{race.Sector} · all tyres outside at {race.Progress:F1} m · {race.Surface}"));
     }
 
-    void TickTelemetry()
+    void TickTelemetry(bool crossed)
     {
         if(pendingLines is {IsCompleted:true} result)
         {
@@ -170,7 +170,9 @@ public partial class Studio
                 catch(JsonException) { playtest?.Write("warning","Invalid corner history ignored"); }
             }
         }
+        ulong learningAt=crossed?Time.GetTicksUsec():0;
         TickLineLearning();
+        if(crossed) frameTimings.Current.Teaching+=Time.GetTicksUsec()-learningAt;
         runTick++;
         int owner=race.AutoDrive?1:2;
         breakBefore|=lastOwner!=0 && lastOwner!=owner;
@@ -227,7 +229,9 @@ public partial class Studio
         sessionTimes.Finish(owners,runLap,valid,race.LastCrossingFlying,race.LastLap);
         float aiBest=times.ByOwner?[1][0]??0;
         bool beatAI=valid && owners==2 && aiBest>0 && race.LastLap<aiBest;
+        ulong learningAt=Time.GetTicksUsec();
         coach?.FinishLap(beatAI);
+        frameTimings.Current.Teaching+=Time.GetTicksUsec()-learningAt;
         if(valid)
         {
             if (beatAI && coach!=null && (times.ByOwner![2][0]==0 || race.LastLap<times.ByOwner[2][0]))

@@ -35,12 +35,15 @@ static class FrameTimingChecks
         frames.Mark(FrameEvent.Crossing);
         frames.First(FrameEvent.GhostPlaying);
         frames.Current.Trace=330;
+        frames.Current.Teaching=115;
+        frames.Current.Guide=901;
         frames.Current.Ghost=82;
         frames.Current.Records=204;
         frames.End(540_000);
         var replay=frames.Begin(555_000,true);
         Check(replay is {Trace:330,Ghost:82,Records:204} &&
-            replay.Value.Events==(FrameEvent.Crossing|FrameEvent.GhostPlaying),
+            replay.Value.Events==(FrameEvent.Crossing|FrameEvent.GhostPlaying) &&
+            replay.Value.Describe().Contains("crossingTeachingMs=0.12 guideMs=0.90"),
             "first replay and record queue share a frame");
         frames.First(FrameEvent.GhostPlaying);
         frames.End(556_000);
