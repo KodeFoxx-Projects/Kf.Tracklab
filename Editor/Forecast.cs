@@ -45,6 +45,7 @@ public partial class Studio
     void ApplyForecast()
     {
         if(!forecastOpen || !CanChangeWeather) return;
+        bool firstPlan=!changingWeather;
         bool fromDryPreset=!changingWeather && race.Wetness==0;
         BeginVariableWeather();
         schedule=draft.Copy();
@@ -56,7 +57,13 @@ public partial class Studio
         if(fromDryPreset && nextSky==0) race.SetRain(0,1);
         NextWeatherSlot();
         PreviewWeather(-1);
-        Notify($"Forecast running · {SkyNames[sky]} then {SkyNames[nextSky]}");
+        if(firstPlan)
+        {
+            const string note="Weather practice · Compare in All laps · Records and lessons paused";
+            Brief(note);
+            Notify(note);
+        }
+        else Notify($"Forecast running · {SkyNames[sky]} then {SkyNames[nextSky]}");
     }
 
     void NextWeatherSlot()
@@ -120,7 +127,7 @@ public partial class Studio
                 x,y+348,14,Text,bold);
             Label("Each rainy slot can bring drizzle, rain or heavy rain.",x,y+382,15,Dim,medium);
         }
-        Label("Keep driving on your current tyres. Personal records and AI lessons pause.",x,y+411,15,Text,medium);
+        Label("All laps stays available. Records and lessons pause until a fixed restart.",x,y+411,15,Text,medium);
         Button(new(x,y+438,188,46),"Back",()=>OpenForecast(false));
         Button(new(x+204,y+438,436,46),schedule==null?"Start weather plan":"Replace weather plan",ApplyForecast,primary:true);
     }

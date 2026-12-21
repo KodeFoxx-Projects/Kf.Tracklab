@@ -81,7 +81,9 @@ public partial class Studio
         else if(lessons) Button(new(r-270,y+467,270,32),status+"   /   Next lesson ›",()=>sessionMap!.NextLesson(coach!),
             hint:"Review accepted lines, pending tests and corners where the AI kept its line");
         else Label(status,r,y+483,13,Dim,bold,1);
-        string tip=changingWeather?"Grip is changing. These traces are for practice. AI lessons and personal records are paused.":
+        string tip=changingWeather && turn is {} observed && observationDecisions.TryGetValue(observed.Knot,out var decision)?decision:
+            changingWeather && runId.Length==0?"Recording off · No replay candidates. Restart in fixed weather to resume timing.":
+            changingWeather?"All laps for review. Restart in Dry on the same compound for tests. Session times reset.":
             sessionMap?.ShowIncident==true?"Red marks the track limit. The timing table still shows your session bests.":
             turn is {} t?LessonDetail(t.Number,coach?.Lesson(t.Knot)):
             coach?.Lesson(latestLearned) is {Active:true} lesson?LessonDetail(layout.TurnNumber(latestLearned),lesson):
@@ -99,6 +101,10 @@ public partial class Studio
     string LessonDetail(int turn,CornerLesson? lesson)
     {
         string prefix=$"T{turn}   ·   ";
+        if(lesson is {FromPractice:true,Pending:true})
+            return prefix+(testingTurns.Count>0?"Testing weather observation · Two dry laps":"Weather observation · Awaiting dry replay");
+        if(lesson is {FromPractice:true,Active:false,Regressions:0,Simulated:true})
+            return prefix+"AI kept its line · No repeatable gain through the exit and lap.";
         if(lesson is {Active:true,Linked:not null}) return prefix+lesson.TrialVerdict(layout);
         if(lesson?.Proposal is {} link) return prefix+link.Label(layout)+" saved · Waiting for a private AI push";
         if(lesson is {Active:true})

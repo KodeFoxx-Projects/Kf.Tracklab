@@ -171,13 +171,22 @@ internal sealed class LapPlot
         }
         else if(channel==LapChannel.Brake && high==0 && low==0)
         {
-            static bool Unbroken(TracePoint[] data)
+            bool WholeLap(TracePoint[] data,float seconds)
             {
-                if(data.Length<2) return false;
+                // Gate times survive a truncated recording. Check both ends
+                // of the 10 Hz trace before making a claim about a whole lap.
+                if(data.Length<2 || seconds<=0) return false;
+                const float cadence=.1f+1f/120;
+                if(data[0].LapSeconds is {} first && data[^1].LapSeconds is {} last)
+                {
+                    if(first<0 || first>cadence || Math.Abs(seconds-last)>cadence) return false;
+                }
+                else if(length<=0 || data[0].Metres>20 || length-data[^1].Metres>20) return false;
+                if(Math.Abs(seconds-(data[^1].Tick-data[0].Tick)/120f)>cadence*2) return false;
                 for(int i=1;i<data.Length;i++) if(!Connected(data[i-1],data[i])) return false;
                 return true;
             }
-            Message=Unbroken(A) && Unbroken(B) && left!.Time(0)>0 && right!.Time(0)>0?
+            Message=WholeLap(A,left?.Time(0)??0) && WholeLap(B,right?.Time(0)??0)?
                 "Neither driver braked":"No brake input in recorded sections";
         }
         else if(high==low) Message=$"Constant   {high:0.##} {Unit}";

@@ -49,8 +49,16 @@ static class LapReviewChecks
         Check(InspectRange().Measure(false,3,35)==null,"no range time across a gap");
         Check(speed.Min>330 && speed.Min<338.3f && speed.Max>343.94f && speed.Max-speed.Min>=6 &&
             View(LapChannel.Speed,true).Min==0,"detail scale includes both drivers, full scale starts at zero");
-        Check(View(LapChannel.Brake).Message=="Neither driver braked" && View(LapChannel.Brake).Lines.Count==2,
-            "zero brake is flat, not missing");
+        Check(View(LapChannel.Brake).Message=="No brake input in recorded sections" && View(LapChannel.Brake).Lines.Count==2,
+            "partial traces with complete gate times cannot establish a full lap without braking");
+        var ovalA=Enumerable.Range(0,269).Select(n=>Point(4,n,343.1f) with {LapSeconds=.07f+n*.1f}).ToArray();
+        var ovalB=Enumerable.Range(0,277).Select(n=>Point(6,n,338.4f)).ToArray();
+        string Brakes(TracePoint[] a,TracePoint[] b)=>new LapPlot(new(1,browser.Left!.Lap,a),
+            new(1,browser.Right!.Lap,b),LapChannel.Brake,false).Message;
+        Check(Brakes(ovalA,ovalB)=="Neither driver braked" &&
+            Brakes(ovalA[1..],ovalB)!="Neither driver braked" &&
+            Brakes(ovalA,ovalB[..^2])!="Neither driver braked",
+            "complete zero-brake Highbank traces and missing start or finish samples");
         Check(View(LapChannel.SpeedGap).Lines.Single().Start>2 &&
             Math.Abs(View(LapChannel.TimeGap).Lines.Single().End-.01f)<.001f,"aligned speed and elapsed-time gaps favour A");
         browser.Assign(true,1);

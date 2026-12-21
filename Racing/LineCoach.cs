@@ -24,6 +24,9 @@ internal sealed record CornerLesson(CornerPass? Reference=null, CornerPass? Huma
     CornerPass? ManualBest=null,CornerPass? RecordedAI=null,bool ExitChecked=false,
     LinkedSection? Proposal=null,LinkedResult? Linked=null)
 {
+    // A weather observation can enter a private dry trial, never a live
+    // benchmark. Only a verified result is eligible for the saved line.
+    [JsonIgnore] internal bool FromPractice {get;init;}
     internal float Gain => (Reference?.Seconds??0)-(Human?.Seconds??0);
     // Exit speed is a reason to run a trial, never enough to adopt the line.
     internal bool ExitCandidate => Human!=null && Reference!=null && !Faster && Gain>=-.15f &&
@@ -80,6 +83,7 @@ internal sealed partial class LineCoach
     readonly float length,half;
     readonly int onlyKnot;
     readonly bool measureExits;
+    internal bool ObserveOnly {get;init;}
     CornerPass? drillPass;
     float previous,offset,speed;
     double clock;
@@ -154,10 +158,14 @@ internal sealed partial class LineCoach
             Proposal=null,Linked=result.Linked,Human=result.Human??w.Lesson.Human,
             RecordedAI=w.Lesson.RecordedAI ?? (w.Lesson.Simulated?null:w.Lesson.Reference),
             ExitBaseline=result.ExitBaseline,VerifiedLapGain=result.LapGain};
-        bool accept=result.Linked?.Verified ?? (lesson.ExitVerified || (!result.Original.CheckExit && lesson.Faster && result.LapGain>.01f));
+        bool accept=lesson.FromPractice ? lesson.ExitVerified && result.Repeated :
+            result.Linked?.Verified ?? (lesson.ExitVerified || (!result.Original.CheckExit && lesson.Faster && result.LapGain>.01f));
         w.Lesson=lesson with {Active=accept,ExitChecked=lesson.ExitChecked || accept,Regressions=0};
         if(accept && result.Linked!=null) watchSections=true;
-        Changed?.Invoke(w.Knot,w.Lesson,w.Lesson.TrialVerdict(layout));
+        string verdict=lesson.FromPractice ? accept
+            ? $"Dry replay · Both exit and lap improved twice · {result.LapGain:F3} s minimum lap gain"
+            : "Dry replay · No repeatable gain through the exit and lap" : w.Lesson.TrialVerdict(layout);
+        Changed?.Invoke(w.Knot,w.Lesson,verdict);
     }
     internal int Trying
     {
@@ -226,6 +234,15 @@ internal sealed partial class LineCoach
         return true;
     }
 
+    internal bool QueueObservation(int knot,CornerPass pass)
+    {
+        if(ObserveOnly || !windows.TryGetValue(knot,out var w) || w.Lesson.Active || w.Lesson.Pending ||
+            w.Lesson.Human!=null || w.Lesson.ManualBest!=null || !pass.Valid(half)) return false;
+        w.Lesson=w.Lesson with {Human=pass,CheckExit=true,FromPractice=true};
+        RequestTrial();
+        return true;
+    }
+
     // A handoff ends an incomplete split. A complete human split can still
     // clear the exit under AI control, without recording a mixed line.
     internal void SwitchDriver() => ResetSamples(false,true,"Driver changed");
@@ -286,13 +303,14 @@ internal sealed partial class LineCoach
                             w.AwaitingExit=null;
                             awaitingExits--;
                             bool complete=w.Continuous && !ai && demo.Valid(half);
-                            Compare(w,demo,false,w.ExitLapWin==true,complete && HasLinkedEntry(w));
+                            if(ObserveOnly && !complete) Interrupted?.Invoke(w.Knot,"Incomplete clean approach");
+                            if(!ObserveOnly) Compare(w,demo,false,w.ExitLapWin==true,complete && HasLinkedEntry(w));
                             // Chasing a line requires the same driver from the approach
                             // through the extended exit, even for an otherwise valid split.
                             if(complete)
                             {
                                 Demonstrated?.Invoke(w.Knot,demo);
-                                CompleteSection(w,demo,clear,exit,false);
+                                if(!ObserveOnly) CompleteSection(w,demo,clear,exit,false);
                             }
                             if(w.ExitLapWin.HasValue) w.ThisLap=null;
                             continue;
@@ -322,7 +340,8 @@ internal sealed partial class LineCoach
                     {
                         // Require a fresh approach after a cut or a handover
                         // before linking this entry to another demonstration.
-                        w.Continuous=approachMetres-(1-t)*advance>=Math.Min(25,length*.05f);
+                        w.Continuous=approachMetres-(1-t)*advance>=
+                            (ObserveOnly?Math.Min(100,length*.2f):Math.Min(25,length*.05f));
                         w.EntryTime=time;
                         w.SourceLap=ai?null:SourceLap;
                         w.LiveLine=ai && onlyKnot<0 && w.Lesson.Active && !staged.Contains(w.Knot);
@@ -452,7 +471,7 @@ internal sealed partial class LineCoach
             {
                 if (old.ExitChecked && old.Human!=null && pass.Seconds>=old.Human.Seconds &&
                     (old.Active || old.Faster || old.Reference==null)) return;
-                next=old with { Human=pass,LapWin=lapWin,CheckExit=false,ExitBaseline=0,VerifiedLapGain=0,ExitChecked=true,Linked=null,Proposal=null };
+                next=old with { Human=pass,LapWin=lapWin,CheckExit=false,ExitBaseline=0,VerifiedLapGain=0,ExitChecked=true,Linked=null,Proposal=null,FromPractice=false };
                 if (old.Reference!=null && !next.Faster && (!next.ExitCandidate || old.Active)) return;
                 // Let the private driver test a connected section before
                 // committing its last bend as an independent local gain.

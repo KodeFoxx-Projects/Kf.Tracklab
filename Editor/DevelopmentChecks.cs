@@ -498,6 +498,39 @@ public partial class Studio
         await Shot("Retained");
         GD.Print("Private AI comparison and simulated reference persistence passed");
         EndSession();
+        ChooseRubber(TyreCompound.Soft);
+        StartSession();
+        PauseRace(true);
+        PreviewWeather(conditions);
+        OpenForecast(true);
+        draft.Slots=[0,0,0];
+        ApplyForecast();
+        Check(changingWeather && coach==null && race.DemonstrationCount==0,
+            "Sunshine to Sunshine pauses lessons even on a dry track");
+        PauseRace(false);
+        if(race.AutoDrive) SwitchDriver();
+        ObserveWeatherLine();
+        Check(weatherRecorder!=null && observationTyre==TyreCompound.Soft,"manual dry practice recorder");
+        // Synthetic steering trace into the real observation sink. Limits,
+        // handovers and the two-lap acceptance rule have physics fixtures.
+        for(float d=-reach-115;d<reach+81;d+=30*StepTime)
+            weatherRecorder!.Sample(apex+d,0,30,false,StepTime);
+        PauseRace(true);
+        Check(observations.ContainsKey((TyreCompound.Soft,5)) && (await telemetry.Lines(observationKey)).ContainsKey(5) &&
+            coach==null && race.DemonstrationCount==0 && times.Best[0]==0,
+            "observations persist separately without teaching or official times");
+        EndSession();
+        ChooseRubber(TyreCompound.Medium);
+        await BeginLesson();
+        Check(coach!.Lesson(5)?.FromPractice==false,"other compounds cannot use the observation");
+        EndSession();
+        ChooseRubber(TyreCompound.Soft);
+        StartSession();
+        for(int i=0;i<180 && pendingLessons!=null;i++) await frame();
+        Check(!changingWeather && pendingLessons==null && coach?.Lesson(5) is {FromPractice:true,Active:false} &&
+            race.BestLap==0,"matching dry replay cannot promote the observation directly");
+        EndSession();
+        GD.Print("Sunshine observation, SQLite isolation and matching dry compound passed");
         ToggleRecording();
         StartSession();
         Check(coach==null && comparison==null && race.DemonstrationCount==0,"recording off excludes demonstrations and paint");

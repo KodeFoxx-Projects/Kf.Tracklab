@@ -11,6 +11,13 @@ public partial class Studio
     Task<LineTrials.Result>? trials;
     CancellationTokenSource? trialStop;
     Task<Dictionary<int,string>>? pendingLessons;
+    Task<Dictionary<int,string>>? pendingObservations;
+    LineCoach? weatherRecorder;
+    TyreCompound observationTyre;
+    string observationKey="";
+    readonly Dictionary<(TyreCompound,int),CornerPass> observations=new();
+    readonly Dictionary<int,string> observationDecisions=new();
+    string observationNote="";
     Task<List<LineTrials.Decision>>? lessonTrials;
     CancellationTokenSource? lessonStop;
     LineCoach? coach;
@@ -33,7 +40,7 @@ public partial class Studio
     {
         get
         {
-            if(changingWeather) return "Weather practice · Lessons paused";
+            if(changingWeather) return observationNote!=""?observationNote:"Practice · All laps for review · Records paused";
             if(coach==null) return "Recording unavailable";
             if(pendingLessons!=null) return "Loading your lines…";
             if(HardPushActive && coach.PendingCount>0) return "Saved · Corner tests resume after Hard Push";
@@ -90,6 +97,11 @@ public partial class Studio
         trials=null;
         coach=null;
         pendingLessons=null;
+        pendingObservations=null;
+        weatherRecorder=null;
+        observations.Clear();
+        observationDecisions.Clear();
+        observationNote="";
         taughtThisLap=0;
         lessonNotes.Clear();
     }
@@ -123,6 +135,44 @@ public partial class Studio
         };
         coach.Completed+=k=>lessonNotes[(k,attemptLaps.GetValueOrDefault(k,runLap))]="Clean pass · Previous line retained";
         pendingLessons=telemetry!.Lines(lessonKey);
+        pendingObservations=practice==null && race.Wetness==0 ?
+            telemetry.Lines(lineKey+"-observed1-"+lessonCompound):null;
+    }
+
+    void ObserveWeatherLine()
+    {
+        if(!recordTelemetry || runId.Length==0 || practice!=null) return;
+        // Keep the 120 Hz approach, white-line and extended exit checks.
+        // A 10 Hz trace alone cannot rule out a cut between samples.
+        if(race.AutoDrive || race.Rainfall>.01f || race.TrackWetness>.01f || race.LocalWetness>.01f)
+        {
+            weatherRecorder?.Break(reason:race.AutoDrive?"Driver changed":"Wet surface");
+            return;
+        }
+        if(weatherRecorder==null || observationTyre!=race.Compound)
+        {
+            observationTyre=race.Compound;
+            observationKey=LapRecords.Key(track,layout,carClass)+"-observed1-"+observationTyre;
+            weatherRecorder=new(layout,track.Width,car:carClass){ObserveOnly=true};
+            weatherRecorder.Interrupted+=(k,reason)=>
+                observationDecisions[k]=$"T{layout.TurnNumber(k)} skipped · {reason}";
+            weatherRecorder.Demonstrated+=(k,pass)=>
+            {
+                if(!CornerPractice.CanStart(layout,k)) return;
+                var key=(observationTyre,k);
+                if(observations.TryGetValue(key,out var old) && pass.Seconds>=old.Seconds && pass.Exit<=old.Exit+1.5f)
+                    return;
+                bool first=observations.Count==0;
+                observations[key]=pass;
+                telemetry!.SaveLine(observationKey,k,JsonSerializer.Serialize(pass));
+                observationNote=$"T{layout.TurnNumber(k)} observed · Dry replay on {observationTyre} pending";
+                observationDecisions[k]=observationNote;
+                if(first) Notify(observationNote);
+                Brief($"L{pass.SourceLap} · {observationNote} · No record or adoption");
+            };
+        }
+        weatherRecorder.SourceLap=runLap;
+        race.RecordLine(weatherRecorder,StepTime);
     }
 
     void StopLessonTrials()
@@ -199,7 +249,8 @@ public partial class Studio
     void SaveLesson(int knot,CornerLesson lesson,string reason)
     {
         if (runId.Length==0 || !recordTelemetry) return;
-        telemetry!.SaveLine(lessonKey,knot,JsonSerializer.Serialize(lesson));
+        if(!lesson.FromPractice || lesson.Active || lesson.Regressions>0)
+            telemetry!.SaveLine(lessonKey,knot,JsonSerializer.Serialize(lesson));
         if (reason.Length==0) return;
         if(lessonTrials!=null && (lesson.Active || lesson.Regressions==2))
         {
@@ -243,6 +294,7 @@ public partial class Studio
     void TickLineLearning()
     {
         TickHardPush();
+        if(changingWeather) { ObserveWeatherLine(); return; }
         // Apply the combined result before the first attack, never mid-turn.
         if (trials is {IsCompleted:true} done && pendingLines==null)
         {
@@ -260,7 +312,7 @@ public partial class Studio
         if (race.Compound!=lessonCompound) BeginCoaching();
         if (pendingLessons!=null)
         {
-            if (!pendingLessons.IsCompleted) return;
+            if (!pendingLessons.IsCompleted || pendingObservations is {IsCompleted:false}) return;
             int recalled=0;
             foreach(var pair in pendingLessons.Result)
             {
@@ -274,6 +326,21 @@ public partial class Studio
                 catch(JsonException) { playtest?.Write("warning","Invalid demonstration ignored"); }
             }
             if (recalled>0 && practice==null) Brief($"AI recalled {recalled} of your corner lines");
+            if(pendingObservations is {IsCompletedSuccessfully:true})
+            {
+                int count=0;
+                foreach(var (k,raw) in pendingObservations.Result)
+                {
+                    try
+                    {
+                        if(JsonSerializer.Deserialize<CornerPass>(raw) is {} pass && coach.QueueObservation(k,pass))
+                            count++;
+                    }
+                    catch(JsonException) { playtest?.Write("warning","Invalid practice observation ignored"); }
+                }
+                if(count>0) Brief($"{count} dry practice turns queued · Two clean AI comparisons required");
+            }
+            pendingObservations=null;
             if(coach.PendingCount>0) coach.RequestTrial();
             pendingLessons=null;
         }

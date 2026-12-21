@@ -12,7 +12,7 @@ internal static class LineTrials
     internal sealed record Snapshot(CarClass Car,RunPlan Plan,TyreCompound Compound,float Wetness,float[] Pace,
         SortedDictionary<int,LineChoice> Choices,SortedDictionary<int,CornerLesson> Active);
     internal sealed record Decision(int Knot,CornerLesson Original,CornerPass Reference,float LapGain,float ExitBaseline=0,
-        LinkedResult? Linked=null,CornerPass? Human=null);
+        LinkedResult? Linked=null,CornerPass? Human=null,bool Repeated=false);
 
     // Missing references from a previous session can be tested without
     // borrowing another compound's times or writing synthetic leaderboards.
@@ -23,12 +23,13 @@ internal static class LineTrials
         var decisions=new List<Decision>();
         if(pending.Count==0) return decisions;
         var accepted=new SortedDictionary<int,CornerLesson>(setup.Active);
-        (float time,LineCoach data,float previous) Run(int laps=1)
+        (float time,LineCoach data,float previous,LineCoach? prior) Run(int laps=1,bool separate=false)
         {
             var car=new HotLap(circuit,layout,guide,setup.Car,setup.Plan);
             var log=new LineCoach(layout,circuit.Width,measureExits:true,car:setup.Car);
             float previous=0;
-            if(!car.ConfigureTyres(setup.Compound,setup.Wetness)) return (float.PositiveInfinity,log,0);
+            LineCoach? prior=null;
+            if(!car.ConfigureTyres(setup.Compound,setup.Wetness)) return (float.PositiveInfinity,log,0,null);
             car.LoadLearning(setup.Pace);
             foreach(var pair in setup.Choices) car.UseLine(pair.Key,pair.Value);
             foreach(var pair in accepted) car.UseDemonstration(pair.Key,pair.Value,privateTrial:true);
@@ -47,11 +48,16 @@ internal static class LineTrials
                 car.RecordLine(log,dt);
                 if(car.Lap!=before && car.LastCrossingTimed)
                 {
-                    if(--laps==0) return (car.LastLap,log,previous);
+                    if(--laps==0) return (car.LastLap,log,previous,prior);
                     previous=car.LastLap;
+                    if(separate)
+                    {
+                        prior=log;
+                        log=new(layout,circuit.Width,measureExits:true,car:setup.Car);
+                    }
                 }
             }
-            return (float.PositiveInfinity,log,0);
+            return (float.PositiveInfinity,log,0,null);
         }
         // Prefer a complete connected group to a longer rolling window
         // across a straight. Every candidate includes a measured exit.
@@ -129,7 +135,7 @@ internal static class LineTrials
         foreach(var (k,original) in pending)
         {
             cancel.ThrowIfCancellationRequested();
-            if(best.data.Lesson(k)?.Reference is not {} reference || accepted.ContainsKey(k) ||
+            if(original.FromPractice || best.data.Lesson(k)?.Reference is not {} reference || accepted.ContainsKey(k) ||
                 !original.Pending) continue;
             var human=original.Human??original.Proposal?.Turns[^1].Pass;
             if(human?.Valid(Vehicle.For(setup.Car).TrackLimit(circuit.Width*.5f))!=true) continue;
@@ -154,6 +160,37 @@ internal static class LineTrials
                 else accepted.Remove(k);
             }
             decisions.Add(new(k,original,reference,gain,exitBaseline,Human:original.Human==null?human:null));
+        }
+        // A sunny forecast is still practice. On the next fixed dry run,
+        // compare two separate flying laps against their own baseline laps.
+        // A single fast exit, or extra entry speed from elsewhere, cannot win.
+        if(setup.Wetness!=0) return decisions;
+        bool started=false;
+        foreach(var (k,original) in pending)
+        {
+            if(!original.FromPractice || accepted.ContainsKey(k)) continue;
+            if(!started) { best=Run(flying+1,true); started=true; }
+            if(!float.IsFinite(best.time) || best.prior==null || best.data.Lesson(k)?.Reference is not {} reference)
+                continue;
+            float gain=0,through=best.data.ThroughTime(k);
+            var candidate=original with {Reference=reference,Active=true};
+            bool Wins(LineCoach before,LineCoach after) =>
+                before.Lesson(k)?.Reference is {} control && after.Lesson(k)?.Reference is {} trial &&
+                Math.Abs(trial.Entry-control.Entry)<=Math.Max(2,control.Entry*.05f) &&
+                after.ThroughTime(k)>trial.Seconds && after.ThroughTime(k)+.01f<before.ThroughTime(k);
+            if((candidate.Faster || candidate.ExitCandidate) && through>reference.Seconds)
+            {
+                accepted.Add(k,candidate);
+                var test=Run(flying+1,true);
+                if(test.prior!=null && test.time+.01f<best.time && test.previous+.01f<best.previous &&
+                    Wins(best.data,test.data) && Wins(best.prior,test.prior))
+                {
+                    gain=Math.Min(best.time-test.time,best.previous-test.previous);
+                    best=test;
+                }
+                else accepted.Remove(k);
+            }
+            decisions.Add(new(k,original,reference,gain,gain>0?through:0,Repeated:gain>0));
         }
         return decisions;
     }

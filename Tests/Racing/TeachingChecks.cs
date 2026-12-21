@@ -260,6 +260,7 @@ static class TeachingChecks
             Speeds=b.Speeds.Select((v,i)=>v+(i<=10?-.15f*i:-1.5f+.35f*(i-10))).ToArray(),
             Offsets=b.Offsets.Select(v=>Math.Clamp(v+1.9f,-6,6)).ToArray()};
         var exit=new CornerLesson(b,human,CheckExit:true);
+        PracticeObservations(track,layout,line,snapshot,human,b);
         Check(coach.Restore(5,exit) && !coach.Learned(5) && coach.PendingCount==1,"exit speed alone cannot activate a line");
         var trial=LineTrials.VerifyPending(track,layout,line,snapshot,coach.TakePending()).Single();
         coach.ApplyTrial(trial with {ExitBaseline=0});
@@ -286,6 +287,45 @@ static class TeachingChecks
         FreshDemonstration(track,layout,line,snapshot,human);
         Console.WriteLine($"Slower apex, verified AI gain {trial.LapGain:F3}s through exit trial.");
         Console.WriteLine("Private reference, gain, rejection and stale result checks passed.");
+    }
+
+    static void PracticeObservations(Circuit track,Layout layout,RaceLine line,LineTrials.Snapshot snapshot,
+        CornerPass sample,CornerPass benchmark)
+    {
+        const int knot=5;
+        var observer=new LineCoach(layout,track.Width){ObserveOnly=true};
+        float reach=LineCoach.Reach(layout,knot);
+        float apex=Array.Find(layout.Road,s=>s.Segment==knot).Distance;
+        int observations=0;
+        observer.Demonstrated+=(k,_)=>{ if(k==knot) observations++; };
+        void Cross(float cut)
+        {
+            observer.Break();
+            for(float d=-reach-145;d<reach+95;d+=40*Dt)
+            {
+                if(Math.Abs(d-cut)<.3f) observer.Break();
+                observer.Sample(apex+d,0,40,false,Dt);
+            }
+        }
+        Cross(-reach-70); Cross(0); Cross(reach+60);
+        Check(observations==0,"a shortcut on approach, at apex or downstream must break a practice observation");
+        Cross(-reach-140);
+        Check(observations==1 && observer.PendingCount==0 && !observer.Learned(knot),
+            "an unrelated earlier cut leaves a later clean observation, never a practice lesson");
+        var dry=new LineCoach(layout,track.Width);
+        Check(dry.QueueObservation(knot,sample) && !dry.QueueObservation(knot,sample) && !dry.Learned(knot),
+            "same-compound practice pass enters one trial");
+        var queue=dry.TakePending();
+        Check(LineTrials.VerifyPending(track,layout,line,snapshot with {Wetness=.3f},queue).Count==0,
+            "dry observation skipped in the wet");
+        var replay=LineTrials.VerifyPending(track,layout,line,snapshot,queue).Single();
+        Check(replay.Repeated && replay.LapGain>.01f,"demonstrated dry gain must repeat across both laps");
+        dry.ApplyTrial(new(knot,queue[knot],benchmark,.03f,benchmark.Seconds+2));
+        Check(!dry.Learned(knot),"one fast dry lap cannot certify a practice observation");
+        dry.Restore(knot,queue[knot]);
+        dry.ApplyTrial(replay);
+        Check(dry.Learned(knot)==replay.Repeated,"repeatable dry replay required");
+        Console.WriteLine($"Weather observations passed · clean approach, corner, exit and dry replay · repeated gain {replay.LapGain:F3}s");
     }
 
     static void FreshDemonstration(Circuit track,Layout layout,RaceLine line,LineTrials.Snapshot snapshot,CornerPass human)
