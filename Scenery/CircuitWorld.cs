@@ -54,6 +54,11 @@ public partial class CircuitWorld : Node3D
     }
 
     private bool _shadows=true;
+    internal bool ShareFilmSky { get; init; }
+    internal void SetFlatHorizon(bool enabled)
+    {
+        if(_air.Sky.SkyMaterial is ShaderMaterial sky) sky.SetShaderParameter("airfield",enabled);
+    }
     public void Shadows(bool enabled)
     {
         _shadows=enabled;
@@ -75,7 +80,7 @@ public partial class CircuitWorld : Node3D
     {
         _air.BackgroundMode = Godot.Environment.BGMode.Sky;
         _air.Sky = CreateSky();
-        AddChild(new WorldEnvironment { Environment = _air });
+        if(!ShareFilmSky) AddChild(new WorldEnvironment { Environment = _air });
         _finish.Shader = new Shader { Code = """
             shader_type spatial;
             render_mode ambient_light_disabled, cull_disabled, fog_disabled;
@@ -434,6 +439,13 @@ public partial class CircuitWorld : Node3D
 
     public void Rebuild(Circuit c, Layout layout, bool fast = false)
     {
+        foreach(var _ in RebuildPhases(c,layout,fast,false)) {}
+    }
+
+    // Interactive edits still run to completion. The isolated library camera
+    // can spread the same work across frames without exposing partial meshes.
+    internal System.Collections.Generic.IEnumerable<byte> RebuildPhases(Circuit c, Layout layout, bool fast, bool postcard)
+    {
         _roadLength=layout.Length;
         _finish.SetShaderParameter(_forestParam,c.Forest);
         bool airfield = c.VenueId == Heathrow.Id;
@@ -441,12 +453,14 @@ public partial class CircuitWorld : Node3D
         _finish.SetShaderParameter("city",city);
         _venue=Architecture(c);
         _finish.SetShaderParameter("airfield",airfield);
-        if (_air.Sky.SkyMaterial is ShaderMaterial sky) sky.SetShaderParameter("airfield",airfield || city);
+        SetFlatHorizon(airfield || city);
         SetKerbPaint(c.KerbStripe,c.KerbBand,c.KerbAccent,c.Pattern,c.KerbEmblem,c.KerbMark);
         _air.FogDepthEnd = c.Forest ? 680 : 820;
         _coarse = fast && layout.Road.Length > 3000;
         _clearance.Build(layout,c.Width*.5f,c.Forest && !(_coarse && _distant),city);
+        if(postcard) yield return 1;
         _terrain.Build(c,layout,fast,_clearance);
+        if(postcard) yield return 2;
         int quads = _coarse ? 2 : c.Forest ? 9 : 7;
         _batch.Reserve(layout.Road.Length * quads + layout.Pit.Length * 5 + (city?27000:256));
         _batch.Align(default);
@@ -454,15 +468,20 @@ public partial class CircuitWorld : Node3D
         _waterSites.Clear();
         ClearFabric();
         DrawRoad(c, layout);
+        if(postcard) yield return 3;
         DrawProps(c,layout);
         FlyoverSite=null;
         DrawFacilities(c, layout);
         DrawVenueBanners(c,layout);
-        DrawSpaLandmarks(layout,fast || _economy);
-        DrawZolderLandmarks(c,layout,fast || _economy);
-        DrawFictionalLandmarks(fast || _economy);
-        if (airfield) DrawAirfield(fast);
-        if (city) DrawAntwerp(layout,fast || _economy,c.Name=="Antwerp Docks");
+        // The landmark fills the library shot. Keep its full detail even
+        // when distant terrain and road geometry use the interactive LOD.
+        bool lowDetail=!postcard && (fast || _economy);
+        DrawSpaLandmarks(layout,lowDetail);
+        DrawZolderLandmarks(c,layout,lowDetail);
+        DrawFictionalLandmarks(lowDetail);
+        if(postcard) yield return 4;
+        if (airfield) DrawAirfield(fast && !postcard);
+        if (city) DrawAntwerp(layout,lowDetail,c.Name=="Antwerp Docks");
         else
         {
             HideAntwerpClock();
@@ -481,13 +500,17 @@ public partial class CircuitWorld : Node3D
                 break;
             }
         }
+        if(postcard) yield return 5;
         UploadFabric();
         ParkAircraft();
+        if(postcard) yield return 6;
         var old = _surface.Mesh;
         _surface.Mesh = _batch.Flush();
         if(_mirrorMesh!=null) _mirrorMesh.Mesh=_waterSites.Count==0?null:_surface.Mesh;
         old?.Dispose();
-        if (!fast) SeedTrees(c,layout);
+        if(postcard) yield return 7;
+        if (!fast || postcard) SeedTrees(c,layout);
+        if(postcard) yield return 8;
         CullTrees(c,layout);
     }
 

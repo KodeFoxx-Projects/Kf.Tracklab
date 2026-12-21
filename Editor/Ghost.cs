@@ -132,6 +132,9 @@ public partial class Studio
             EmissionEnabled = true, Emission = new Color(.02f, .28f, .39f),
             RimEnabled = true, Rim = .8f
         };
+        // The transparent override has its own driver pipeline. Prime each
+        // vertex format during setup rather than on the first timed replay.
+        var warmed=new System.Collections.Generic.HashSet<ulong>();
         void Paint(Node root)
         {
             if (root is GeometryInstance3D geometry)
@@ -141,6 +144,18 @@ public partial class Studio
                 if (geometry.Name=="Contact") { geometry.Hide(); return; }
                 geometry.MaterialOverride = tint;
                 geometry.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+                if(geometry is MeshInstance3D {Mesh:Mesh mesh} && mesh.GetSurfaceCount()>0 &&
+                    DisplayServer.GetName()!="headless" && RenderingServer.GetCurrentRenderingMethod()=="gl_compatibility" &&
+                    warmed.Add(mesh is ArrayMesh array?(ulong)array.SurfaceGetFormat(0):0))
+                {
+                    var proxy=new MeshInstance3D {Mesh=mesh,MaterialOverride=tint,
+                        CastShadow=GeometryInstance3D.ShadowCastingSetting.Off,
+                        Position=Vector3.Down*20000};
+                    AddChild(proxy);
+                    RenderingServer.InstanceSetIgnoreCulling(proxy.GetInstance(),true);
+                    RenderingServer.Singleton.Connect(RenderingServer.SignalName.FramePostDraw,
+                        new Callable(proxy,Node.MethodName.QueueFree),(uint)GodotObject.ConnectFlags.OneShot);
+                }
             }
             foreach (var child in root.GetChildren()) Paint(child);
         }

@@ -94,10 +94,11 @@ public partial class Studio
             Circuit c=examples[i];
             Layout l=miniatures[c.Name];
             Rect2 card=new(x+(i%4)*232,y+114+(i/4)*(162-trim),220,150-trim);
-            Box(card,Hot(card)?Hover:Ink,10);
-            MiniMap(l,new Rect2(card.Position+new Vector2(32,12),new(156,69-trim)));
-            Label(c.Name,card.Position.X+17,card.End.Y-45,16,Text,bold);
-            Label(Number(l.Length/1000,"0.000")+" km   ·   "+l.Corners+" turns",card.Position.X+17,card.End.Y-20,13,Dim);
+            bool lit=Hot(card) || (keyboardFocus || usingPad) && card.Encloses(padArea);
+            Box(card,lit?Hover:Ink,10);
+            DrawCircuitArt(c,l,new(card.Position+new Vector2(3,3),new(card.Size.X-6,card.Size.Y-56)),lit);
+            Label(c.Name,card.Position.X+10,card.End.Y-35,Measure(c.Name,15,bold)>143?13:15,Text,bold,0,144);
+            Label(Number(l.Length/1000,"0.000")+" km   ·   "+l.Corners+" turns",card.Position.X+12,card.End.Y-15,12,Dim,medium,0,142);
             Register(card,()=>Switch(c.Copy()),"Open example  ·  "+c.Name,i==0?PadFocus.Initial:PadFocus.Item);
             Button(new(card.End.X-64,card.End.Y-38,54,30),"Copy",()=>CopyTrack(c),hint:"Copy track  ·  "+c.Name);
         }
@@ -117,8 +118,18 @@ public partial class Studio
             string entry=saved[page*3+i];
             Rect2 line=new(x,y+350+i*54,r-x,48);
             Box(line,Hot(line)?Hover:Ink,7);
-            Icon("flag",line.Position+new Vector2(24,24),Dim,18);
-            Label(entry,x+48,line.GetCenter().Y,15,Text,bold,0,r-x-322);
+            int index=page*3+i;
+            if(index<libraryEntries.Length && libraryEntries[index].Name==entry)
+            {
+                Circuit savedCircuit=libraryEntries[index];
+                if(!libraryPageMaps.TryGetValue(index,out var plan))
+                {
+                    if(libraryPageMaps.Count>=3) libraryPageMaps.Clear();
+                    libraryPageMaps[index]=plan=Geometry.Build(savedCircuit);
+                }
+                DrawCircuitArt(savedCircuit,plan,new(line.Position+new Vector2(4,3),new(101,42)),Hot(line));
+            }
+            Label(entry,x+120,line.GetCenter().Y,15,Text,bold,0,r-x-388);
             Icon("next",new(r-24,line.GetCenter().Y),Dim,16);
             void LoadEntry(bool copy)
             {

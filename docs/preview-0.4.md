@@ -108,3 +108,11 @@ Open **Design → Paint**. Choose **Classic**, **Tricolour** or **Grouped 4 + 1*
 ## Local test circuits
 
 Development and beta builds can open local circuit files from `%LOCALAPPDATA%\Kf.TrackLab\PrivateTracks` on Windows. The start screen shows **Debug · Test circuits** only when it finds a file. Select **Enable for this launch**, then open a temporary copy in the designer or set up a hotlap. Save explicitly to the preview library to keep edits. The preview uses a generic name in logs and leaves the original file alone.
+
+## See the venue before you drive
+
+Open **Circuit library** and compare the routes over aerial views from the game. Follow the cathedral spire along the Scheldt in Antwerp, or pick a line through the airfield at Heathrow. The white outline and start dot stay visible while the scenery loads. The library stores local previews and reuses them until a visible change calls for a fresh view.
+
+![Circuit library with the eight example layouts](media/04-circuit-Library.png)
+![Antwerp GP, Historic and Docks](media/04-circuit-Antwerp.png)
+![Three routes across Heathrow](media/04-circuit-Heathrow.png)

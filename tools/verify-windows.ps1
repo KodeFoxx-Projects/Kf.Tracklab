@@ -53,6 +53,7 @@ $probes = @{
     layouts = 'Venue layouts passed'
     flyover = 'Circuit flyover probe passed'
     workshop = 'Workshop probe passed'
+    cards = 'Circuit cards passed'
     club = 'Club cars passed'
     'auto-benchmark' = 'Auto tune probe passed'
     keyboard = 'Keyboard menus passed'

@@ -75,6 +75,7 @@ public partial class Studio : Control
             DiscoverTestTracks(System.IO.Path.Combine(System.Environment.GetFolderPath(
                 System.Environment.SpecialFolder.LocalApplicationData),"Kf.TrackLab","PrivateTracks"),BuildInfo.Version);
         store = new ProjectStore(path,playtest);
+        InitPostcards(path);
         referenceMaps = new(path);
         garage=new Garage(path);
         Preferences(path);
@@ -113,6 +114,7 @@ public partial class Studio : Control
 
     public override void _ExitTree()
     {
+        DisposePostcards();
         if(historyRead!=null) CloseHistory();
         EndIntroZoom();
         Input.JoyConnectionChanged-=PadConnection;
@@ -185,6 +187,7 @@ public partial class Studio : Control
             if(Time.GetTicksMsec()>=quitAt) GetTree().Quit();
             return;
         }
+        TickPostcards();
         if(frameTimings.Begin(Time.GetTicksUsec(),focused) is {} timing)
             playtest?.Write("frame-time",timing.Describe());
         if(tvTest) { TickTVTest(); if(closing) return; }
@@ -382,7 +385,16 @@ public partial class Studio : Control
         if (panel == Dialog.Save) StyleNameBox();
         page = 0;
         confirmName = "";
-        if (panel is Dialog.Library or Dialog.Save) saved = store.ListNames();
+        libraryPageMaps.Clear();
+        libraryEntries=[];
+        if(panel==Dialog.Library)
+        {
+            // The library scan already reads each document. Keep these snapshots
+            // only while browsing. Activation still loads the latest version.
+            libraryEntries=store.Library().OrderBy(c=>c.Name,StringComparer.OrdinalIgnoreCase).ToArray();
+            saved=libraryEntries.Select(c=>c.Name).ToArray();
+        }
+        else if(panel==Dialog.Save) saved=store.ListNames();
         nameBox.Visible = panel == Dialog.Save;
         if (nameBox.Visible)
         {

@@ -1,0 +1,103 @@
+using Godot;
+using System;
+using System.Buffers.Binary;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+
+namespace TrackLab;
+
+internal static class PostcardCache
+{
+    internal const int Width=512,Height=256;
+    const int DiskLimit=72;
+    internal sealed record Result(byte[]? Pixels=null,PostcardScene? Scene=null,string? Error=null);
+
+    // Stable across launches and copies. Hash only the scene inputs, never a
+    // track title, user identifier, path, reference photo or private map.
+    internal static ulong Key(Circuit course)
+    {
+        ulong hash=14695981039346656037;
+        void Add(uint x)=>hash=unchecked((hash^x)*1099511628211);
+        void Float(float x)=>Add(BitConverter.SingleToUInt32Bits(x));
+        Add(4); // Increment when the postcard art changes.
+        Add(course.VenueId switch { Antwerp.Id=>1, Heathrow.Id=>2, _=>0 });
+        Add(course.Closed?1u:0); Add(course.Forest?1u:0); Float(course.Width);
+        // Geometry.Build still places pit lanes on legacy PitEnabled=false saves.
+        if(course.Closed) { Add((uint)course.PitSide); Add((uint)course.PitSegment); }
+        Add(course.AutoKerbs?1u:0); Add((uint)course.Pattern);
+        Add(course.KerbStripe??Circuit.DefaultStripe);
+        Add(course.KerbBand??Circuit.DefaultBand);
+        Add(course.KerbAccent??Circuit.DefaultAccent);
+        Add(course.KerbEmblem?1u:0);
+        if(course.KerbEmblem) Add((uint)course.KerbMark);
+        Add((uint)course.Flag);
+        Add((uint)course.Points.Count);
+        foreach(var p in course.Points)
+        {
+            Float(p.X); Float(p.Y); Float(p.Radius); Float(p.Elevation); Float(p.Banking);
+            Add((uint)p.Kerb);
+        }
+        if(course.Props!=null)
+            foreach(var p in course.Props) { Add((uint)p.Kind); Float(p.X); Float(p.Y); Float(p.Angle); }
+        return hash;
+    }
+
+    static string FileName(string folder,ulong key)=>Path.Combine(folder,$"circuit-{key:x16}.png");
+
+    internal static Task<Result> Fetch(string folder,ulong key,Circuit course)=>Task.Run(()=>
+    {
+        if(course.PrivatePreview) return new Result(Error:"Private preview");
+        string path=FileName(folder,key);
+        try
+        {
+            // Validate dimensions before decoding a damaged cache entry.
+            if(new FileInfo(path) is { Exists:true, Length:>32 and <1048576 })
+            {
+                var bytes=File.ReadAllBytes(path);
+                if(BinaryPrimitives.ReadUInt64BigEndian(bytes)==0x89504e470d0a1a0a &&
+                    BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(16))==Width &&
+                    BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(20))==Height)
+                {
+                    using var image=new Image();
+                    if(image.LoadPngFromBuffer(bytes)==Error.Ok && image.GetWidth()==Width && image.GetHeight()==Height)
+                    {
+                        image.Convert(Image.Format.Rgba8);
+                        try { File.SetLastWriteTimeUtc(path,DateTime.UtcNow); }
+                        catch(IOException) {} catch(UnauthorizedAccessException) {}
+                        return new Result(Pixels:image.GetData());
+                    }
+                }
+            }
+        }
+        catch(Exception) { /* Cache misses, corrupt files and read-only profiles can still render. */ }
+        try { return new Result(Scene:PostcardScene.Build(course)); }
+        catch(Exception e) { return new Result(Error:e.GetType().Name); }
+    });
+
+    internal static Task<string?> Store(string folder,ulong key,byte[] pixels)=>Task.Run(()=>
+    {
+        string final=FileName(folder,key),temp=final+"."+System.Environment.ProcessId+".tmp";
+        try
+        {
+            Directory.CreateDirectory(folder);
+            using var image=Image.CreateFromData(Width,Height,false,Image.Format.Rgba8,pixels);
+            var png=image.SavePngToBuffer();
+            if(png.Length==0) return "Empty image";
+            File.WriteAllBytes(temp,png);
+            File.Move(temp,final,true);
+            foreach(var old in new DirectoryInfo(folder).EnumerateFiles("circuit-????????????????.png")
+                .Where(f=>f.Name.Length==28 && ulong.TryParse(f.Name.AsSpan(8,16),
+                    NumberStyles.AllowHexSpecifier,CultureInfo.InvariantCulture,out _))
+                .OrderByDescending(f=>f.LastWriteTimeUtc).Skip(DiskLimit))
+                old.Delete();
+            return null;
+        }
+        catch(Exception e)
+        {
+            try { File.Delete(temp); } catch(IOException) {} catch(UnauthorizedAccessException) {}
+            return e.GetType().Name;
+        }
+    });
+}

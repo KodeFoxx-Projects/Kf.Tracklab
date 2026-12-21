@@ -541,6 +541,11 @@ public partial class Studio
                 await VerifyClubCars(Frame,Capture);
                 BeginShutdown(); return;
             }
+            if (OS.GetCmdlineUserArgs().Contains("--cards-probe"))
+            {
+                await VerifyCards(Frame,Capture);
+                BeginShutdown(); return;
+            }
             if (OS.GetCmdlineUserArgs().Contains("--workshop-probe"))
             {
                 await VerifyWorkshop(Frame,Capture);

@@ -161,7 +161,7 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
         return Library().Where(c=>VenueKey(c)==key).OrderBy(c=>c.Name,StringComparer.OrdinalIgnoreCase).ToArray();
     }
 
-    private List<Circuit> Library()
+    internal List<Circuit> Library()
     {
         var entries = new List<Circuit>();
         if (!Directory.Exists(Circuits)) return entries;

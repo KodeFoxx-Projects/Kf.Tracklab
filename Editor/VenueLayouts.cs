@@ -88,17 +88,20 @@ public partial class Studio
             var l=venueMaps[c];
             Rect2 card=new(x+i*286,y+108,276,303);
             float left=card.Position.X+15;
+            bool lit=Hot(card) || (keyboardFocus || usingPad) && card.Encloses(padArea);
+            if(lit) Box(card.Grow(2),Accent,14);
             Box(card,Ink,12);
-            Label(row.Source,left,y+132,11,Dim,bold);
-            KerbSample(new Rect2(card.End.X-90,y+127,74,10),KerbStyle.From(c),2);
-            if(l.Length>0) MiniMap(l,new Rect2(left+4,y+153,238,89));
-            else Label("Draft",left,y+191,15,Dim);
-            Label(c.Name,left,y+267,18,Text,bold,0,246);
+            DrawCircuitArt(c,l,new(card.Position+new Vector2(4,4),new(268,133)),lit,row.Source,start+i+1);
+            Label(c.Name,left,y+268,22,Text,bold,0,246);
             Label($"{Number(l.Length/1000,"0.000")} km    ·    {l.Corners} turns    ·    {Number(c.Width)} m",left,y+295,13,Dim);
             string caption=row.Source=="ORIGINAL" && airport ? c.Name switch {
                 "Heathrow GP"=>"Linked turns around the terminal",
                 "Heathrow Club"=>"A tight infield sprint",
                 _=>"Two long straights, fast sweepers" }
+                : row.Source=="ORIGINAL" && c.VenueId==Antwerp.Id ? i switch {
+                    0=>"Quays, old town and harbour",
+                    1=>"A sprint beneath the cathedral",
+                    _=>"Head north past the MAS" }
                 : !c.Closed?"Open draft":l.Conflict!=null?"Check course in Design":"Closed circuit";
             Label(caption,left,y+324,13,Dim,null,0,246);
             Button(new(left,y+352,103,40),"Open",()=>{ Switch(c.Copy()); ClearVenue(); },primary:true,
