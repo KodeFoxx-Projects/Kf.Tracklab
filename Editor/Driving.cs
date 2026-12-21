@@ -123,13 +123,14 @@ public partial class Studio
         UpdateVehicle(0);
         FollowCar(0);
         LogStint();
-        StartControl();
+        if(!BeginCircuitFlyover()) StartControl();
         playtest?.Write("frame-time",FormattableString.Invariant(
             $"session setupMs={(prepared-sessionStart)*.001:F2} surfaceMs={(surfaceReady-prepared)*.001:F2} recordsMs={(recordsReady-surfaceReady)*.001:F2} telemetryMs={(telemetryReady-recordsReady)*.001:F2} sceneMs={(carReady-telemetryReady)*.001:F2} voicesMs={(voicesReady-carReady)*.001:F2} audioMs={(soundReady-voicesReady)*.001:F2} controlMs={(Time.GetTicksUsec()-soundReady)*.001:F2}"));
         store.Log($"Started {carClass} / {program} / {(autopilot?"AI":"manual")} / {track.Name}");
     }
     void EndSession()
     {
+        CancelCircuitFlyover();
         confirmCrash=false;
         string result=changingWeather?"weather practice · untimed":$"fastest {TimeLabel(race.BestLap)}";
         store.Log($"Finished {carClass} / lap {(backInPit?lastRacingLap:race.Lap)} / {result}", "end");

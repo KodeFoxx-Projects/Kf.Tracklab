@@ -70,8 +70,11 @@ public partial class Studio
         return new TrackProp(kind,point.X,point.Y,brushAngle);
     }
 
+    bool PropTerrain(TrackProp prop) => !PropPlacement.IsWater(prop.Kind) || world.LevelShore(prop,out _);
+
     bool PropFits(TrackProp prop) =>
-        PropPlacement.Fits(prop,world.Clearance,layout) && PropPlacement.ClearOfObjects(prop,track,propIndex);
+        PropPlacement.Fits(prop,world.Clearance,layout) && PropPlacement.ClearOfObjects(prop,track,propIndex) &&
+        PropTerrain(prop);
 
     void PropClick()
     {
@@ -81,7 +84,12 @@ public partial class Studio
             Notify("Object limit reached. Select a marker to move or delete it.");
             return;
         }
-        if (!PropFits(next)) { Notify("Leave room for the track, pits and other objects"); return; }
+        if (!PropFits(next))
+        {
+            Notify(!PropTerrain(next) ? "Choose flatter ground for the shoreline" :
+                "Leave room for the track, pits and other objects");
+            return;
+        }
         if (movingProp)
         {
             if (SelectedProp!=next) Change(()=>track.Props![propIndex]=next);
@@ -145,10 +153,10 @@ public partial class Studio
         for (int i=0;i<=PropKinds.Length;i++)
         {
             PropKind? kind = i<PropKinds.Length ? PropKinds[i] : null;
-            var area = new Rect2(x+i%2*(half+8),y+28+i/2*38,half,32);
+            var area = new Rect2(x+i%2*(half+8),y+25+i/2*31,half,27);
             Button(area,kind?.ToString() ?? "Select",()=>PickProp(kind),primary:propBrush==kind);
         }
-        Line(x,y+148,x+width,y+148,Divider);
+        Line(x,y+152,x+width,y+152,Divider);
         bool active = current!=null || propBrush!=null;
         if ((current?.Kind ?? propBrush) is { } item)
         {
@@ -164,7 +172,9 @@ public partial class Studio
         Button(new(x,y+227,half,32),movingProp?"Cancel move":"Move",current!=null?MoveProp:null,hint:"Move  ·  M");
         Button(new(x+half+8,y+227,half,32),"Delete",current!=null?DeleteProp:null,hint:"Remove object  ·  Delete");
         bool blocked = current is { } placed && !PropFits(placed);
-        string tip = movingProp ? "Click a clear spot to move" : propBrush!=null ? "Click the map to place" :
+        bool water=(current?.Kind ?? propBrush) is PropKind.Pond or PropKind.Lake;
+        string tip = water && (movingProp || propBrush!=null) ? "Pick level ground away from bends" :
+            movingProp ? "Click a clear spot to move" : propBrush!=null ? "Click the map to place" :
             blocked ? "Obstructed · move to show" : "Click another marker to select";
         Label(tip,x,y+279,14,blocked ? Warning : Text,bold,limit:width);
         Label("Q / R   Rotate     Shift   Snap to grid",x,y+300,13,Dim,limit:width);
@@ -180,7 +190,7 @@ public partial class Studio
             for (int i=0;i<placed.Count;i++)
             {
                 var prop = placed[i];
-                bool visible = PropPlacement.Fits(prop,world.Clearance,layout);
+                bool visible = world.VisibleProp(prop);
                 Marker(prop,i==propIndex || i==hovered,visible);
             }
         if (onMap && PropPreview() is { } preview)
@@ -195,9 +205,22 @@ public partial class Studio
             var f = axis*depth*zoom*.5f;
             var r = side*width*zoom*.5f;
             var tint = valid ? active ? High : White : Warning;
-            Vector2[] outline = [p+f+r,p-f+r,p-f-r,p+f-r];
+            Vector2[] outline;
+            if (PropPlacement.IsWater(prop.Kind))
+            {
+                const int segments=32;
+                outline=new Vector2[segments];
+                for (int i=0;i<segments;i++)
+                {
+                    var shore=PropPlacement.Shore(prop.Kind,i*MathF.Tau/segments);
+                    outline[i]=p+r*shore.X+f*shore.Y;
+                }
+                if (valid) tint=active ? High : new Color("72d3df");
+            }
+            else outline=[p+f+r,p-f+r,p-f-r,p+f-r];
             DrawColoredPolygon(outline,new Color(tint,active?.24f:.12f));
-            for (int i=0;i<4;i++) DrawLine(outline[i],outline[(i+1)%4],tint,active?2:1,true);
+            DrawPolyline(outline,tint,active?2:1,true);
+            DrawLine(outline[^1],outline[0],tint,active?2:1,true);
             if (active)
             {
                 var tip = p+axis*Math.Max(18,depth*zoom*.5f);

@@ -22,3 +22,9 @@ During active work give short **bullet-point updates** roughly every minute and 
 - Show the release number and percentage with its denominator, such as closed issues out of total scoped issues. Explain changes to scope.
 - Give each active agent a bullet with its task, progress against concrete checks, findings and next action. Identify completed work and how the lead integrated it.
 - Include the lead’s work, tests run, branch pushes and remaining blockers. Distinguish automated results from Windows hands-on checks. Put the latter in the release testing issue, currently #170.
+
+## GitHub progress
+
+Before closing an issue, read its live description and update its original task list. Check each verified item in the body, preserving the author's wording and unrelated edits. Leave partial or untested work unchecked. For a hardware check, link the outstanding item to the release testing issue and specify the device, setup and expected result.
+
+Post a short comment naming what shipped, including the individual layouts or settings, the commit, the checks run and any outstanding work. Reopen or keep the issue open when implementation is missing. Read the issue back to verify its state and checklist. Apply this on every development machine.

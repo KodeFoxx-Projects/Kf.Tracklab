@@ -42,6 +42,7 @@ public partial class Studio
     }
     public override void _GuiInput(InputEvent e)
     {
+        if(circuitFlyover && !confirmExit) return;
         if(closing || benchmarking || tvTest && !tvInteractive) return;
         if (!confirmExit && MixInput(e)) return;
         if (!confirmExit && deskOpen && DeskInput(e)) return;
@@ -284,6 +285,13 @@ public partial class Studio
 
     public override void _Input(InputEvent e)
     {
+        if(closing) return;
+        if(circuitFlyover && !confirmExit)
+        {
+            if(focused) CircuitFlyoverInput(e);
+            GetViewport().SetInputAsHandled();
+            return;
+        }
         if(tvTest)
         {
             if(e is InputEventKey {Keycode:Key.Escape,Pressed:true}) StopTVPass(true);

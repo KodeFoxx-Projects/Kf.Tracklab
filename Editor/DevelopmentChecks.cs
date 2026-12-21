@@ -566,6 +566,37 @@ public partial class Studio
         Check(GetWindow().Msaa3D==Viewport.Msaa.Disabled,"low power survives intro warm-up");
         GraphicsOptions(); settingsPage=2;
         await Shot("LowPower");
+        GraphicsPage(3);
+        SetWind(Array.IndexOf(WindHeadings,"W"),2);
+        var velocity=CircuitWorld.CloudWind;
+        var tick=Time.GetTicksUsec();
+        Check(velocity.Normalized().IsEqualApprox(Vector2.Left) && Mathf.IsEqualApprox(CircuitWorld.WindStrength,2) &&
+            (CircuitWorld.CloudOffset(tick+1000000)-CircuitWorld.CloudOffset(tick)).DistanceTo(velocity)<.00001f,
+            "strong wind moves the sky toward west at twice breeze speed");
+        ChooseAttendance(3);
+        await Shot("Wind");
+        SetWind(windHeading,0);
+        tick=Time.GetTicksUsec();
+        var still=CircuitWorld.CloudOffset(tick);
+        Check(CircuitWorld.CloudWind==Vector2.Zero && CircuitWorld.CloudOffset(tick+60000000)==still,
+            "calm freezes the sky");
+        crowdLevel=0;
+        windHeading=DefaultHeading;
+        windLevel=1;
+        Preferences(System.IO.Path.GetDirectoryName(configPath)!);
+        Check(crowdLevel==3,"race weekend attendance persists");
+        ChooseAttendance(2);
+        Check(windHeading==Array.IndexOf(WindHeadings,"W") && windLevel==0,"wind heading and calm persist");
+        tick=Time.GetTicksUsec();
+        SetWind(Array.IndexOf(WindHeadings,"N"),1);
+        ulong resumed=Time.GetTicksUsec();
+        Check(CircuitWorld.CloudWind.Normalized().IsEqualApprox(Vector2.Up) &&
+            CircuitWorld.CloudOffset(resumed).DistanceTo(still)<=
+                CircuitWorld.DefaultCloudWind.Length()*(resumed-tick)*.000001f+.00001f,
+            "changing wind resumes at the same position");
+        SetWind(DefaultHeading,1);
+        Check(CircuitWorld.CloudWind==CircuitWorld.DefaultCloudWind,"restore default wind");
+        GD.Print("Cloud heading, shared velocity, calm, continuous restart and saved wind passed");
         GraphicsOptions();
         SetPowerProfile(false);
         Check(renderLimit==0 && !economyScenery && quality==1 && edgeMode==0 && useFocus && useFlares && useShadows &&

@@ -21,10 +21,15 @@ public partial class CircuitWorld
         if (AirfieldSite(terminal,480,276))
         {
             _batch.Flat(terminal,V.UnitX,480,276,-.39f,0x87908e,1);
+            if (!fast && !_economy) ApronSeams(terminal);
             Concourse(terminal,fast || _economy);
         }
         var tower = new V(271,8);
-        if (AirfieldSite(tower,96,88)) ControlTower(tower);
+        if (AirfieldSite(tower,96,88))
+        {
+            ControlTower(tower);
+            SetFlyoverSite("Heathrow control tower",tower,86);
+        }
         ServiceRoad(new V(-389,-90),V.UnitX,196);
         ServiceRoad(new V(358,-40),V.UnitX,400);
 
@@ -49,11 +54,17 @@ public partial class CircuitWorld
             {
                 _batch.Flat(taxi,V.UnitX,2850,30,-.39f,0x727d80,1);
                 _batch.Flat(taxi,V.UnitX,2850,.52f,-.33f,TaxiYellow);
+                for(int end=-1;end<=1;end+=2)
+                {
+                    V label=taxi+new V(1125*end,-side*11);
+                    TaxiDirection(label,V.UnitY*side,side<0?"N":"S",RunwayCode(side,end));
+                    Windsock(taxi+new V(653*end,side*10));
+                }
                 for (int x=-1400;x<=1400;x+=100)
                 {
                     var lamp = taxi+new V(x,-side*14);
                     Box(lamp,V.UnitX,1.3f,1.3f,-.41f,.4f,0x2d3e51);
-                    Box(lamp,V.UnitX,.9f,.9f,.41f,1.05f,0x78cdff);
+                    Box(lamp,V.UnitX,.9f,.9f,.4f,1.05f,0x78cdff);
                 }
             }
             for (int i=-2;i<=2;++i)
@@ -100,6 +111,7 @@ public partial class CircuitWorld
         V r = Right(f);
         _batch.Flat(p,f,220,60,-.39f,0x646e76,1);
         _batch.Flat(p-f*78,f,3,58,-.32f,Edge);
+        Stencil(p+f*62,f,-.27f,9.3f,RunwayCode(p.Y,p.X),0xd6d2c8,true);
         for (int side=-1;side<=1;side+=2)
         {
             _batch.Flat(p+r*(side*29),f,220,1,-.32f,Alloy);
@@ -109,6 +121,7 @@ public partial class CircuitWorld
             _batch.Flat(p+f*10,V.Normalize(f+r*side),40,4,-.31f,TaxiYellow);
             _batch.Flat(p+f*72+r*(side*16),f,30,5,-.32f,Alloy);
         }
+        if (!_economy) ApproachLights(p,f,r);
     }
 
     private void ControlTower(V p,bool onApron=true,float yaw=0)
@@ -233,6 +246,8 @@ public partial class CircuitWorld
                 Box(bridge+outwards*51,V.UnitX,5.25f,35,6.2f,8,Glass);
                 Box(bridge+outwards*69,V.UnitX,2,3,-.4f,5,0x515e68);
                 Box(bridge+outwards*69,V.UnitX,4,4,-.4f,1,0x263344);
+                DockingSign(gate,outwards,k+2+(side==1?0:5));
+                if (!fast) JetBridge(bridge,outwards,side);
                 _batch.Flat(gate+outwards*99,V.UnitY,76,.84f,-.33f,TaxiYellow);
                 for (int j=-1;j<=1;j+=2)
                     _batch.Flat(gate+outwards*87+V.UnitX*(j*35),V.UnitY,83,.85f,-.33f,Edge);
@@ -249,6 +264,7 @@ public partial class CircuitWorld
         V outwards = V.UnitY*side;
         _batch.Flat(p,V.UnitX,242,116,-.39f,0x8c9393,1);
         HangarBuilding(p+outwards*17-V.UnitX*46,-outwards,occupied);
+        if (!_economy) Refueller(p-V.UnitX*54-outwards*40,V.UnitX*side);
         if (occupied) JetStand(p+V.UnitX*66,V.UnitX);
         else RegionalStand(p+V.UnitX*61,V.Normalize(-outwards-V.UnitX*.42f));
     }

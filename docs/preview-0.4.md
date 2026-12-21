@@ -15,17 +15,38 @@ Open the circuit library from the track name at the top of Design. **Heathrow** 
 
 Choose **Current track layouts → New layout** to branch an existing course. Name and save a new circuit first. The original remains editable. Each layout can keep its own road, pits, point elevations, objects and paint. Geometry and driving conditions determine record compatibility. Repainting an otherwise identical course leaves its timing history intact.
 
+## See the venue before the green light
+
+Choose **Start hotlap** in the garage. A live aerial shot introduces the route in its kerb colours, swings past a landmark if one is visible, dives towards a numbered bend and settles behind your car. A short crescendo from the TrackLab score follows the camera. Each flight lasts 4–10 seconds, based on the circuit length and the available sights. The clock, tyres and driving inputs wait for the handover.
+
+**Skip** with Space, Enter, Escape, a click or tap, or A, B or Start on the active controller. Restarts and benchmarks go straight to the action.
+
+- At [Spa](Spa-landmarks.md), look for the Endurance Tower and the long roof at Raidillon. At [Zolder](Zolder-landmarks.md), follow the turbine blades to the hospitality tower and bridges.
+- At Antwerp, the cathedral clock runs on local Belgian time. Docks takes the flight to the MAS. Look for temporary stands near the castle and along the quays.
+- The [fictional venues](Fictional-landmarks.md) have their own sights, from the cabins of Highbank’s observation wheel to the domes reflected in Silver Basin’s lake.
+
 ## Trace a map on this computer
 
 1. Open a new design. Press **M** or choose **Map & objects → Map**. Open a local PNG or JPEG you have permission to use, up to 4096 × 4096 and 32 MiB.
 2. Drag the image with the left button. Right-drag pans the view. Adjust rotation and opacity. Use **Set scale from two points**, click the endpoints of a known distance, then enter its length in metres. The first point stays fixed.
 3. Choose **Trace route**, click along the road and close the loop at the first point. Save under a unique name. In another layout of the same venue use **Load saved** to show the reference deliberately.
-4. In **Objects**, choose a tree, stand, tower, hangar or aircraft. Click to place. Select a marker to change it. Q and R rotate, M moves the selection and Delete removes it. Undo works on object changes. Moving the road over an object hides it until the area clears.
+4. In **Objects**, choose a tree, stand, tower, hangar, aircraft, **Pond** or **Lake**. For water, use level ground away from the track and pits. Click to place. Select a marker to change it. Q and R rotate, M moves the selection and Delete removes it. Undo works on object changes. Moving the road over an object hides it until the area clears.
 5. The local image copy and alignment stay under the preview profile in `MapReferences`. **Hide** keeps them there. **Forget map** removes the local reference for all layouts at this venue. It leaves the original image and track files untouched. An exported `.tracklab` carries the design and props. It contains no reference image or path.
+
+| Silver Basin at sunset | The same view in a storm |
+|---|---|
+| ![The observatory and setting sun reflected across the lake](media/04-silver-sunset.png) | ![Overcast sky and the lake in heavy rain](media/04-silver-storm.png) |
+| [Raindrop rings on a player-added pond](media/04-rain-rings.png) | [Local flags above the Scheldt](media/04-antwerp-flags.png) |
+
+See [Trackside flags](Venue-flags.md) for the local designs and their sources.
 
 ## Choose a graphics budget
 
-Open **Settings → Graphics → Low power & scale**. Use **Low power** for lighter scenery, no MSAA and a 720p target. The interface stays at the display resolution. **Restore Balanced** returns to the standard profile. The graphics panel shows the actual rendering resolution. Try changing one option at a time between benchmark passes.
+Open **Settings → Graphics → Low power & scale**. Choose **Use low power** for lighter scenery, no MSAA and a 720p target. The interface stays at the display resolution. **Restore Balanced** returns to the standard profile. The graphics panel shows the actual rendering resolution. Try changing one option at a time between benchmark passes.
+
+Open **Graphics → Wind & crowd** to choose wind direction and strength. Watch the moving cloud banks, flags, windsocks and water for the direction of travel. Calm stops drifting clouds. Pick **Test week**, **Promotion**, **Weekend** or **Race** to set attendance. Economy scenery keeps empty seating.
+
+A dry drive starts under broken clouds in the warm light of sunset. Your selected rain and changing-weather plans still control conditions. Look closely at the surface for raindrop rings. Native and higher can reflect the quay or a nearby building in the water. Lower presets retain moving water and sky highlights.
 
 Windows aims for at least 60 FPS and Mac for 30 FPS. The benchmark reports average FPS and the 95th-percentile frame time. At 60 FPS each frame has about 16.7 ms. At 30 FPS it has about 33.3 ms. Watch for an occasional long frame even when the averages are good. Record Windows results in [#170](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/170) using the [art and benchmark checks](Windows-art-review.md).
 

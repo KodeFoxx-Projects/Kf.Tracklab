@@ -397,6 +397,12 @@ public partial class Studio
                 BeginShutdown();
                 return;
             }
+            if(OS.GetCmdlineUserArgs().Contains("--flyover-probe"))
+            {
+                await VerifyCircuitFlyover(Frame,Capture);
+                BeginShutdown();
+                return;
+            }
             if (OS.GetCmdlineUserArgs().Contains("--layouts-probe"))
             {
                 async Task Choose(string hint)
@@ -491,6 +497,17 @@ public partial class Studio
                 Check(track.Props?[0].Angle==0,"undo rotation");
                 Undo();
                 Check(track.Props==null,"undo placement");
+                foreach(var kind in new[]{PropKind.Pond,PropKind.Lake})
+                {
+                    PickProp(kind);
+                    pointer=Project(layout.Road[0].Position+new System.Numerics.Vector2(3000,3000));
+                    PropClick();
+                    Check(track.Props?.Single().Kind==kind && world.WaterBodyCount==1,"placed "+kind);
+                    Check(PropKey(Key.Q) && track.Props![0].Angle==15 && world.WaterBodyCount==1,"rotated "+kind);
+                    Undo();
+                    Undo();
+                    Check(track.Props==null && world.WaterBodyCount==0,"removed "+kind);
+                }
                 Switch(airfield[0].Copy());
                 Check(!mapVisible && !referenceMaps.Exists(Heathrow.Id),"private map does not cross venues");
                 Open(Dialog.Library);
@@ -504,11 +521,12 @@ public partial class Studio
                 {
                     Switch(c.Copy());
                     Check(world.Clearance.Street && !referenceMaps.Exists(Antwerp.Id),"street venue");
+                    Check(world.CityStandCount>=2 && world.WaterBodyCount>=11,"grandstands and river "+c.Name);
                     Check(layout.Conflict==null && layout.Pit.Length>1 && ids.Add(LapRecords.Key(c,layout,CarClass.Formula)),
                         "independent city timing "+c.Name);
                 }
                 Switch(airfield[0].Copy());
-                Check(!world.Clearance.Street,"street barriers cleared");
+                Check(!world.Clearance.Street && world.CityStandCount==0 && world.WaterBodyCount==0,"street scenery cleared");
                 GD.Print("Venue layouts passed · six routes, reference calibration and object placement");
                 BeginShutdown();
                 return;

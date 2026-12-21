@@ -57,7 +57,7 @@ public partial class Studio
         else if(TryCinematicFocus(out var distance,out var band,out var aperture))
             SetCinematicFocus(distance,band,aperture);
         else SetCinematicFocus(0,0,0);
-        bool cinematic=home || (view==View.Lap && dialog==Dialog.None) ||
+        bool cinematic=circuitFlyover || home || (view==View.Lap && dialog==Dialog.None) ||
             (view==View.Race && !backInPit && (inRecovery || angle==Chase.Director));
         if(!useFlares || !cinematic || camera.Projection!=Camera3D.ProjectionType.Perspective)
         {

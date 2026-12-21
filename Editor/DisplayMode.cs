@@ -199,6 +199,8 @@ public partial class Studio
         {
             world.SetLightingQuality(quality);
             world.SetEconomyScenery(economyScenery);
+            CircuitWorld.SetCloudWind(WindVelocity);
+            world.SetCrowdLevel(crowdLevel);
             world.Shadows(useShadows);
         }
         bool fullscreen=IsFullScreen;

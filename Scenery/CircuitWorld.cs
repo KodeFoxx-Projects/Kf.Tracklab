@@ -12,6 +12,7 @@ public partial class CircuitWorld : Node3D
     private bool _coarse;
     private Batch _batch => _coarse ? _overview : _full;
     private readonly ShaderMaterial _finish = new();
+    private int _crowdLevel=2;
     private readonly StringName _forestParam = new("forest");
     private readonly TerrainHeightField _terrain = new();
     private readonly Godot.Environment _air = new();
@@ -22,6 +23,19 @@ public partial class CircuitWorld : Node3D
 
     /// <summary>Track datum at a world X,Z position. Add the material's own surface offset.</summary>
     public float HeightAt(V point) => _terrain.HeightAt(point);
+    internal (string Name, Vector3 Target, float Height)? FlyoverSite { get; private set; }
+    void SetFlyoverSite(string title,V p,float roofHeight) =>
+        FlyoverSite=(title,At(p,HeightAt(p)+roofHeight*.54f),roofHeight);
+
+    // Test week, Promotion, Weekend, Race. Keep the same groups as seats
+    // fill, and allow changes during a run without rebuilding the scene.
+    internal void SetCrowdLevel(int level)
+    {
+        int next=Math.Clamp(level,0,3);
+        if (_crowdLevel==next) return;
+        _crowdLevel=next;
+        if (_finish.Shader!=null) _finish.SetShaderParameter("crowd_level",_crowdLevel);
+    }
 
     public void WetSurface(float rain)=>UpdateAtmosphere(rain,Mathf.SmoothStep(0,.42f,rain));
 
@@ -54,7 +68,7 @@ public partial class CircuitWorld : Node3D
         _air.FogEnabled = perspective;
         UpdateDaylight();
         // The visible disk and woodland shafts share this direction.
-        _sun.RotationDegrees = perspective ? new Vector3(-17.28f,-141.52f,0) : new Vector3(-52,-38,0);
+        _sun.RotationDegrees = perspective ? new Vector3(-12.51f,-141.52f,0) : new Vector3(-52,-38,0);
     }
 
     public override void _Ready()
@@ -69,6 +83,7 @@ public partial class CircuitWorld : Node3D
             varying float elevation;
             varying float road_distance;
             uniform bool forest;
+            uniform int crowd_level=2;
             uniform bool airfield;
             uniform bool city;
             uniform vec3 kerb_stripe = vec3(.94,.19,.16);
@@ -80,6 +95,7 @@ public partial class CircuitWorld : Node3D
             uniform bool detailed_light;
             uniform float wetness;
             uniform float overcast;
+            global uniform vec2 tracklab_cloud_drift;
             uniform sampler2D water_grid : filter_linear, repeat_enable;
             uniform vec4 water_coords;
 
@@ -95,6 +111,7 @@ public partial class CircuitWorld : Node3D
                 return mix(mix(rand2(i),rand2(i+vec2(1,0)),f.x),
                            mix(rand2(i+vec2(0,1)),rand2(i+vec2(1)),f.x), f.y) - 0.5;
             }
+            """ + "\n" + WaterShader + "\n" + """
             void vertex() {
                 xz = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
                 elevation = COLOR.a*1.23-.4;
@@ -105,9 +122,47 @@ public partial class CircuitWorld : Node3D
                 vec3 rgb = COLOR.rgb;
                 float px = length(fwidth(xz));
                 bool plan = PROJECTION_MATRIX[3][3] > .5;
-                if (UV.x < -5.5) {
+                // The old town shares one mesh. Wall UVs are in metres, so
+                // courses meet at the corners and never swim as the camera moves.
+                float facade_y=(INV_VIEW_MATRIX*vec4(VERTEX,1.)).y;
+                if (UV.x < -6.5 || (UV.x > -4.5 && UV.x < -3.5)) {
+                    bool stone=UV.x < -7.5;
+                    vec2 local=vec2(UV.y,facade_y);
+                    vec2 bond=local*(stone?vec2(1.02,2.1):vec2(2.85,7.65));
+                    vec2 density=fwidth(bond);
+                    float fade=1.-smoothstep(.24,1.3,max(density.x,density.y));
+                    if (fade>0.) {
+                        bond.x+=.5*mod(floor(bond.y),2.);
+                        vec2 joint=abs(fract(bond)-.5);
+                        float mortar=smoothstep(.43,.5,max(joint.x,joint.y));
+                        rgb*=1.+fade*(.22*(rand2(floor(bond))-.5)-.125*mortar);
+                        rgb+=fade*mortar*.10;
+                    }
+                    rgb*=.76+.24*smoothstep(-.6,2.15,facade_y);
+                    if (UV.x > -4.5) {
+                        vec2 pane = local/vec2(3.35,3.55);
+                        vec2 gap = abs(fract(pane)-.5);
+                        vec2 screen_step=fwidth(pane);
+                        float strength=1.-smoothstep(.15,.80,max(screen_step.x,screen_step.y));
+                        float light = rand2(floor(pane)+floor(xz*.015));
+                        bool storefront=facade_y<3.36;
+                        vec2 size=storefront?vec2(.395,.38):vec2(.238,.324);
+                        vec2 rim=gap-size;
+                        float opening=max(rim.x,rim.y);
+                        if(opening<.034) {
+                            vec3 glass=light>.91?vec3(.94,.77,.48):
+                                mix(vec3(.085,.135,.17),vec3(.37,.51,.59),.34*light+.44*fract(pane.y));
+                            if(gap.x<.012 || abs(fract(pane.y)-.63)<.014) glass*=.35;
+                            if(opening>-.02) glass=vec3(.17,.18,.18);
+                            if(opening>0.) glass=vec3(.83,.78,.70);
+                            if(rim.y>0. && fract(pane.y)<.5) glass=vec3(.44,.39,.33);
+                            rgb=mix(rgb,glass,strength);
+                        }
+                        if(facade_y>3.32 && facade_y<3.58) rgb*=.52;
+                    }
+                } else if (UV.x < -5.5) {
                     if (plan) discard;
-                    vec2 wire = vec2(UV.y,(INV_VIEW_MATRIX*vec4(VERTEX,1.)).y)*3.;
+                    vec2 wire = vec2(UV.y,facade_y)*3.;
                     vec2 mesh = abs(fract(wire)-.5);
                     vec2 footprint=fwidth(wire);
                     float pole = abs(fract(UV.y*.25)-.5);
@@ -115,48 +170,62 @@ public partial class CircuitWorld : Node3D
                     bool strand = max(footprint.x,footprint.y)<.22 && min(mesh.x,mesh.y)<.042;
                     if (pole>.017 && !strand) discard;
                 } else if (UV.x < -4.5) {
-                    float wave = noise(xz*vec2(.21,1.9)+vec2(TIME*.65,.0));
-                    rgb += wave*.085 + .042*noise(xz*.13);
-                    if (!plan && detailed_light) {
-                        vec3 view_dir = normalize(mat3(INV_VIEW_MATRIX) * VIEW);
-                        float grazing = 1.-abs(view_dir.y);
-                        float sheen = pow(clamp(grazing+wave*.08,0.,1.),4.);
-                        vec3 sky = mix(vec3(.48,.72,.87),vec3(.46,.51,.57),overcast);
-                        rgb = mix(rgb,sky,.56*sheen);
-                    }
-                } else if (UV.x < -3.5) {
-                    vec2 pane = vec2(UV.y/3.3,(INV_VIEW_MATRIX*vec4(VERTEX,1.)).y/3.55);
-                    vec2 gap = abs(fract(pane)-.5);
-                    float light = rand2(floor(pane));
-                    if (gap.x<.245 && gap.y<.34) {
-                        vec3 glass=light>.9?vec3(.85,.69,.43):vec3(.15,.23,.27)+light*.14;
-                        if (gap.x<.02 || gap.y<.023) glass+=.18;
-                        rgb=mix(glass,rgb,smoothstep(.35,1.8,px));
-                    }
+                    if(!plan) rgb=water_colour(rgb,xz,facade_y,UV.y,px,
+                        normalize(mat3(INV_VIEW_MATRIX)*VIEW),SCREEN_UV);
                 } else if (UV.x < -1.5) {
                     if (plan) discard;
-                    // Seeded seats keep their colours in every camera. Fade
-                    // the individual heads to one tier before they alias.
+                    // Families reserve adjacent seats. Stable seeds preserve
+                    // seating across cuts, restarts and changing attendance.
                     float seed = floor(UV.y);
-                    vec2 pick = vec2(rand2(vec2(seed,.17)),rand2(vec2(seed,.62)));
-                    float fade = smoothstep(.18,.62,fwidth(UV.y));
-                    float height = (UV.x+3.)*(1.+.24*pick.x);
-                    float offset = fract(UV.y)-.5 + (pick.y-.55)*height*.2;
-                    float x = abs(offset);
-                    bool head = length(vec2(x,(height-.8)*1.32))<.165;
-                    bool neck = height<.75 && height>.58 && x<.1;
-                    bool shirt = height<.64 && x<.322-max(0.,height-.54)*1.4;
-                    bool cheer = pick.y>.86 && offset<0. && height>.4 && height<.96 &&
-                        abs(x-.17-height*.27)<.062;
-                    if (fade>.6 ? height>.57 : (!head && !neck && !shirt && !cheer) || pick.y<.14) discard;
-                    vec3 cloth = pick.y>.74 ? vec3(.79,.82,.78) : pick.y>.52 ? vec3(.12,.19,.25) : rgb;
-                    vec3 skin = mix(vec3(.48,.28,.18),vec3(.96,.72,.55),pick.x);
-                    vec3 top = pick.x>.46 ? rgb : vec3(.12,.095,.07);
-                    vec3 fan = cloth*(.92-.32*x);
-                    if (head || neck || cheer || (x>.224 && height<.38)) fan = skin;
-                    if (head && height>.81+offset*.2) fan = top;
-                    if (height<.19) fan = vec3(.15,.19,.22);
-                    rgb = mix(fan,rgb*.77,fade);
+                    float group_id = floor(seed/3.);
+                    bool family = rand2(vec2(group_id,7.37))<.31;
+                    float occupied = rand2(vec2(family ? group_id : seed,2.77));
+                    float turnout = crowd_level==0 ? .08 : crowd_level==1 ? .35 : crowd_level==2 ? .72 : .94;
+                    float far = smoothstep(.17,.55,fwidth(UV.y));
+                    float y = UV.x+3.;
+                    if (far>.65) {
+                        // Keep the density change visible after individuals
+                        // fall below pixel size. Suppress distant motion.
+                        if (y>.54*turnout) discard;
+                        rgb *= .74;
+                    } else {
+                        if (occupied>turnout) discard;
+                        bool child = family && mod(seed,3.)==1.;
+                        float build = rand2(vec2(seed,.17));
+                        float style = rand2(vec2(seed,.62));
+                        float hair = rand2(vec2(seed,1.81));
+                        float action = rand2(vec2(seed,2.22));
+                        float rhythm = TIME*(1.15+1.6*build)+seed*4.3;
+                        float sway = sin(rhythm)*(1.-far);
+                        float cheer = action>.9-.14*turnout ? .5+.5*sin(rhythm*1.7) : 0.;
+                        float height = y*(child ? 1.48 : 1.02+.21*build)-.045*cheer;
+                        float offset = fract(UV.y)-.5+height*((style-.5)*.16+.037*sway);
+                        float x = abs(offset)*(child ? 1.25 : .91+.16*build);
+                        bool head = length(vec2(x,(height-.795)*1.35))<.163;
+                        bool cap = hair>.66 && height>.83 && height<.871 && x<.19;
+                        bool locks = hair<.28 && x<.177 && x>.113 && height>.57 && height<.84;
+                        bool neck = height<.75 && height>.565 && x<.096;
+                        bool shirt = height<.64 && x<.317-max(0.,height-.53)*1.28;
+                        bool lift = action>.9-.14*turnout && (offset<0. || child);
+                        bool arm = lift && height>.38 && height<.79+.18*cheer &&
+                            abs(x-.253-max(0.,height-.5)*(.24+.09*sway))<.056;
+                        if (!head && !neck && !shirt && !arm && !cap && !locks) discard;
+                        vec3 kit = style>.85 ? vec3(.94,.69,.19) : style>.67 ? vec3(.79,.83,.8) :
+                            style>.53 ? vec3(.10,.19,.26) : style>.42 ? vec3(.14,.46,.54) : rgb;
+                        if (style<.32 && abs(height-.45)<.041) kit=vec3(.92,.9,.79);
+                        float tone=rand2(vec2(family?group_id:seed,3.54));
+                        vec3 skin=mix(vec3(.38,.21,.15),vec3(.96,.73,.56),tone);
+                        vec3 top=hair>.66 ? kit : hair>.52 ? vec3(.78,.54,.28) :
+                            hair>.36 ? vec3(.34,.17,.1) : vec3(.11,.086,.07);
+                        vec3 fan=kit*(.97-.48*x);
+                        if (head || neck || arm || (x>.221 && height<.381 && !lift)) fan=skin;
+                        if ((head && height>.825+offset*.18) || cap || locks) fan=top;
+                        if (head && build>.62 && abs(height-.781)<.025 && x<.128)
+                            fan=vec3(.09,.125,.16);
+                        if (head && !child && hair<.18 && height<.729) fan=top;
+                        if (height<.16) fan=vec3(.15,.19,.22);
+                        rgb=mix(fan,rgb*.77,far);
+                    }
                 } else if (!plan && UV.x < -.5) discard;
                 if (city && xz.x+.31*xz.y > -525. && UV.x > 1.5 && UV.x < 2.5) {
                     vec2 block = fract(xz*vec2(.52,1.04));
@@ -264,7 +333,7 @@ public partial class CircuitWorld : Node3D
                 }
                 if (!plan) {
                     vec3 eye = normalize(mat3(INV_VIEW_MATRIX) * VIEW);
-                    vec3 sun = normalize(vec3(-.62,.31,-.78));
+                    vec3 sun = normalize(vec3(-.62,.221,-.78));
                     if (UV.x > 3.5 && UV.x < 4.5) {
                         vec3 up = normalize(mat3(INV_VIEW_MATRIX) * cross(dFdx(VERTEX),dFdy(VERTEX)));
                         vec3 ray = reflect(-eye,up);
@@ -305,12 +374,12 @@ public partial class CircuitWorld : Node3D
                                 // distant sheen. Rough asphalt broadens the lobe.
                                 float sheen=.12+.83*pow(angle,2.4);
                                 float west=pow(glow,6.);
-                                vec3 horizon=mix(vec3(.84,.9,.93),vec3(1.,.79,.53),west);
-                                vec3 sky=mix(horizon,vec3(.26,.53,.76),smoothstep(.005,.55,ray.y));
+                                vec3 horizon=mix(vec3(.84,.79,.80),vec3(1.,.61,.34),west);
+                                vec3 sky=mix(horizon,vec3(.24,.43,.66),smoothstep(.005,.55,ray.y));
                                 vec3 storm=mix(vec3(.61,.67,.73),vec3(.26,.32,.4),smoothstep(0.,.48,ray.y));
                                 // A softened reflection of the same low cloud
                                 // bank used in Horizon, projected off the camber.
-                                vec2 p=ray.xz/(max(ray.y,.05)+.025)*1.4;
+                                vec2 p=(ray.xz/(max(ray.y,.05)+.025)-tracklab_cloud_drift)*1.4;
                                 float cloud=smoothstep(-.04,.21,.65*noise(p)+.35*noise(p*2.7));
                                 sky=mix(sky,vec3(.97,.97,.99),cloud*.62*smoothstep(.04,.21,ray.y));
                                 storm+=vec3(.12)*cloud;
@@ -331,7 +400,7 @@ public partial class CircuitWorld : Node3D
                     float distance_m = max(0.,length(VERTEX)-12.);
                     float mist = 1.-exp(-distance_m*(city ? .00155 : forest ? .0034 : .0026));
                     float forward = pow(max(0.,dot(-eye,sun)),7.);
-                    vec3 veil = vec3(.655,.76,.86)+vec3(.29,.105,-.038)*forward;
+                    vec3 veil = vec3(.697,.704,.772)+vec3(.29,.052,-.128)*forward;
                     if(wetness>0.) {
                         veil=mix(veil,vec3(.56,.64,.71),min(1.,wetness*2.));
                         mist=1.-(1.-mist)*exp(-distance_m*wetness*.003);
@@ -357,6 +426,7 @@ public partial class CircuitWorld : Node3D
             """ };
         _terrain.Attach(this,_finish);
         _surface.MaterialOverride = _finish;
+        _finish.SetShaderParameter("crowd_level",_crowdLevel);
         _surface.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
         AddChild(_surface);
         CreateTrees();
@@ -380,14 +450,42 @@ public partial class CircuitWorld : Node3D
         int quads = _coarse ? 2 : c.Forest ? 9 : 7;
         _batch.Reserve(layout.Road.Length * quads + layout.Pit.Length * 5 + (city?27000:256));
         _batch.Align(default);
+        StopMirror();
+        _waterSites.Clear();
+        ClearFabric();
         DrawRoad(c, layout);
         DrawProps(c,layout);
+        FlyoverSite=null;
         DrawFacilities(c, layout);
+        DrawVenueBanners(c,layout);
+        DrawSpaLandmarks(layout,fast || _economy);
+        DrawZolderLandmarks(c,layout,fast || _economy);
+        DrawFictionalLandmarks(fast || _economy);
         if (airfield) DrawAirfield(fast);
-        if (city) DrawAntwerp(layout,fast || _economy);
+        if (city) DrawAntwerp(layout,fast || _economy,c.Name=="Antwerp Docks");
+        else
+        {
+            HideAntwerpClock();
+            if(_cranes!=null) _cranes.VisibleInstanceCount=0;
+        }
+        if(FlyoverSite==null)
+        {
+            foreach(var item in _placed)
+            {
+                if(item.Kind==PropKind.Tree) continue;
+                float height=item.Kind switch {
+                    PropKind.Tower=>86,PropKind.Hangar=>28,
+                    PropKind.Pond or PropKind.Lake=>2,_=>14
+                };
+                SetFlyoverSite(item.Kind.ToString(),new(item.X,item.Y),height);
+                break;
+            }
+        }
+        UploadFabric();
         ParkAircraft();
         var old = _surface.Mesh;
         _surface.Mesh = _batch.Flush();
+        if(_mirrorMesh!=null) _mirrorMesh.Mesh=_waterSites.Count==0?null:_surface.Mesh;
         old?.Dispose();
         if (!fast) SeedTrees(c,layout);
         CullTrees(c,layout);
@@ -678,19 +776,19 @@ public partial class CircuitWorld : Node3D
             _count += 4;
         }
 
-        public void Flat(V p, V tangent, float length, float width, float y, uint tint, float texture = 0)
+        public void Flat(V p, V tangent, float length, float width, float y, uint tint, float texture = 0,float exposure=0)
         {
             if (_profile != null && length>12)
             {
                 int count=(int)MathF.Ceiling(length/12);
                 float step=length/count;
                 for(int i=0;i<count;++i)
-                    Flat(p+tangent*((i+.5f)*step-length/2),tangent,step,width,y,tint,texture);
+                    Flat(p+tangent*((i+.5f)*step-length/2),tangent,step,width,y,tint,texture,exposure);
                 return;
             }
             var f = tangent * length * .5f;
             var r = Right(tangent) * width * .5f;
-            Quad(Aligned(p-f-r,y),Aligned(p-f+r,y),Aligned(p+f+r,y),Aligned(p+f-r,y),tint,texture);
+            Quad(Aligned(p-f-r,y),Aligned(p-f+r,y),Aligned(p+f+r,y),Aligned(p+f-r,y),tint,texture,from:exposure,to:exposure);
         }
 
         public ArrayMesh? Flush()

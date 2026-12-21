@@ -151,7 +151,7 @@ public partial class Studio : Control
             ResetFrameWindow();
             FinishDrag();
             if (saveDelay >= 0 || saveFailed) FlushSession();
-            if (view==View.Race && !isolated && !recordRace) PauseRace(true);
+            if (view==View.Race && !isolated && !recordRace && !circuitFlyover) PauseRace(true);
         }
     }
 
@@ -190,6 +190,13 @@ public partial class Studio : Control
         if(tvTest) { TickTVTest(); if(closing) return; }
         if(pendingMapSave!=0 && Time.GetTicksMsec()>=pendingMapSave && drag!=Drag.Align) FlushMapChange();
         FlushDisplayResize();
+        if(circuitFlyover)
+        {
+            flyoverScore.StreamPaused=!focused || confirmExit;
+            if(focused && !confirmExit) TickCircuitFlyover(delta);
+            frameTimings.End(Time.GetTicksUsec());
+            return;
+        }
         PollDesk((float)delta);
         ObserveFrames();
         if(captureLeft>0) TickCapture((float)delta);

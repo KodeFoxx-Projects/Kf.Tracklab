@@ -23,6 +23,14 @@ Both measures matter. A high mean can hide a hitch on every camera cut. These ar
 
 [Graphics.cs](../Editor/Graphics.cs) lets players keep the chosen preset and separately limit 3D height to 540, 720, 900 or 1,080 pixels. [DisplayMode.cs](../Editor/DisplayMode.cs) keeps a 25% minimum scale, so very large displays can exceed the nominal limits. A 3,456 × 2,234 display at the 720p limit draws about 1,114 × 720, roughly 10% of its native 3D pixels. HUD resolution stays intact. Geometry, the simulation and full-window canvas effects do not shrink by that ratio. Try **Clean** if the TV overlay itself is expensive.
 
+## Wind
+
+Open **Settings → Graphics → Wind & crowd**. Choose **Calm**, **Breeze** or **Strong** and the direction the wind blows **toward**. The compass uses north at the top of the plan. **Reset wind** restores the east-southeast breeze. Compare **Test week**, **Promotion**, **Weekend** and **Race** attendance in a stand. The heading, strength and attendance are saved across launches, independently of the graphics preset. These controls affect scenery only. They leave tyre grip, vehicle handling and the forecast unchanged.
+
+[Horizon](../Scenery/Horizon.cs) shares the wind vector with flags and windsocks. A second shader global carries the accumulated displacement into the visible sky and [detailed wet-road reflections](../Scenery/CircuitWorld.cs). Calm holds the current position. Changing direction starts from there. Look for the same flow after a TV cut and in the wet patches, with the sun and ridges stationary.
+
+[Godot's sky shader documentation](https://docs.godotengine.org/en/4.8/tutorials/shaders/shader_reference/sky_shader.html) explains why using `TIME` directly would invalidate the radiance cubemap every frame. TrackLab leaves the cloud offset out of the lighting pass. An isolated Compatibility check confirmed that altering the shared global left the sampled radiance unchanged, while a weather material update refreshed it.
+
 ## Light, weather and visibility
 
 | Implementation | What to look for and where the cost goes |
@@ -42,7 +50,7 @@ Both measures matter. A high mean can hide a hitch on every camera cut. These ar
 | [Broadcast](../Editor/Broadcast.cs), [Driving](../Editor/Driving.cs) | Clean, 80s, 90s and 2000s looks use stylised colour, edge falloff and analogue artefacts such as channel lag. Echoes do not simulate shutter motion blur. Compare Clean first, then ensure coloured kerbs, venue signs, flags and timing text remain distinct in each era. Exercise chase, aerial, circuit, director and recovery replay. There are no separate cockpit or photo modes to certify. |
 | [DisplayMode](../Editor/DisplayMode.cs) | Compare Off, 2×, 4× and 8× on silhouettes, wire, long stripes, small signs and the ghost. Sample ceilings fall from 8× to 4×, 2× and Off past 4,194,304, 8,388,608 and 16,777,216 internal pixels. Drivers can lower them further. [MSAA](https://docs.godotengine.org/en/stable/tutorials/3d/3d_antialiasing.html) mainly helps geometry edges. Shader highlights and discarded fence pixels can still shimmer. Compatibility lacks alpha-to-coverage and TAA. |
 | [CircuitWorld](../Scenery/CircuitWorld.cs), [RaceCar](../Scenery/RaceCar.cs), [Airfield](../Scenery/Airfield.cs) | Material branches combine authored base colours, conventional roughness on selected meshes, procedural road grain, grass bands, gravel, panel edges, joints, bolts and discarded gaps. Vehicle paint uses livery masks and calculated highlights for a metal-like response. Fine patterns fade with distance. Multiple scales of value noise on land and sky give fractal-like variation. No Perlin implementation, stochastic tile sampling, terrain splat stack, general normal/height map pipeline or parallax occlusion pass is required here. |
-| [TrackWater](../Scenery/TrackWater.cs), [CircuitWorld](../Scenery/CircuitWorld.cs), [AntwerpCity](../Scenery/AntwerpCity.cs) | An R8 water grid carries local track wetness. Low settings add an angle-dependent sky tint. Detailed shading adds ripples, cloud colour and glancing sun highlights. The dock uses animated surface noise. Check puddles against the dry tyre paths and the quay at grazing angles. No reflected passing car, planar second camera, screen-space reflections, refracted river bed or caustics. |
+| [TrackWater](../Scenery/TrackWater.cs), [CircuitWorld](../Scenery/CircuitWorld.cs), [AntwerpCity](../Scenery/AntwerpCity.cs) | An R8 water grid carries local track wetness. Low settings add an angle-dependent sky tint. Detailed shading adds ripples, cloud colour and glancing sun highlights. The Scheldt, docks and placeable ponds and lakes use [shared water shading](../Scenery/WaterReflection.cs). See the water budget below. Check puddles against dry tyre paths and the quay at grazing angles. |
 
 For glass, visors and paint, keep the current highlights until a sustained close-up shows a specific failure. Clear coat, cloth sheen, subsurface scattering, thin-film iridescence, optical refraction by index and spectral dispersion remain research. Most are subpixel at trackside distances. Any future pass should demonstrate a visible gain at the same camera and fit the measured frame budget.
 
@@ -55,6 +63,7 @@ For glass, visors and paint, keep the current highlights until a sustained close
 The [0.3 Forward+ pair](Windows-03-checks.md) shows a useful contrast check. In heavy rain the far treeline loses contrast and reflections brighten the road ahead. The white edge and green guide remain distinct. The distant board is too small to judge its lettering here. Repeat at approach speed on the current build.
 
 - The [Spa geometry comparison](Windows-art-review.md) measured **2,841 → 1,722 trees** and **801,954 → 680,670 submitted primitives** with economy scenery on the same reduced wet TV view. Draws stayed at 90. The stationary Apple M5 test excluded spray and HUD. These counters cannot predict a frame rate.
+- A short 0.4 cloud test used a fixed camera, Apple M5, Godot 4.8 Compatibility, 960 × 540 and two 1.2 s windows per variant. Heathrow dry at Performance, Heathrow wet at Native, Spa drizzle at Balanced and Antwerp dry at Native all showed motion. In the Heathrow pair a cloud patch moved about 5 px left and 3 px down. The hangar and dry road stayed fixed. Wet road highlights moved. Static and moving skies averaged 8.28–8.34 ms near the project's 120 FPS cap. This small, capped test cannot quantify GPU cost or replace the full driving runs.
 - Earlier local Zolder diagnostics on Apple M5, Godot 4.8 Compatibility, build `0.2-20261215.233423`, Formula, 3,420 × 1,934 Native, 80s TV, measured first-ten-second p95 values of 16.11 and 16.58 ms with focus and 14.25 ms without it. Cold maxima were 71.6, 76.7 and 101.1 ms respectively. The runs differed in visible tree counts. This flags focus and cold frames for retesting. It gives no reliable speedup estimate for 0.4.
 - [LightingVerification](../Editor/LightingVerification.cs) checks preset splits, sun alignment, cloud tint and shadow fade, dry recovery and renderer gating. `--smoke --lighting-probe` passed headlessly alongside the development and intro-controls checks. A display is required to compare images or time a GPU.
 
@@ -69,3 +78,20 @@ Run the packaged game with the same window, refresh rate, power source, car, lay
 2. Compare the same camera and road position in clear low sun and cloud. Wet weather changes both sky and road. Record those conditions honestly and leave true sunrise and dusk pending a controllable sun. Inspect board legibility, fence shimmer, wet glare and brake markers while driving. Add a separate TV cut and recovery check. Preserve one matched pair of frames per venue.
 3. Record build, GPU, driver, renderer, output size and actual internal size, MSAA, weather, car, route, preset, filter and power profile. Use [TVBenchmark](../Editor/TVBenchmark.cs) output. `TV_RENDER` gives the internal size. `TV_SAMPLE` gives per-window p95/p99, maximum, over-50 ms count, CPU/GPU timings and cuts. Keep unavailable GPU times blank. Use `TV_DONE` for whole-run mean and p95. Never average window percentiles.
 4. If a target fails, repeat with one change at a time. Try focus off for TV, shadows off for dense tracks, then a smaller image for rain. If lower resolution barely helps, examine geometry, uploads, CPU timing and cut behaviour before losing more image detail. Attach evidence and the remaining defect to [#170](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/170).
+
+## Water and sky budget
+
+The shared sky starts with broken clouds and a low sunset on every circuit. The sky, woodland light shafts, vehicle highlights, wet road and water specular highlights follow the same direction. Forecast sunshine opens the cloud cover. Rain softens the light and adds rings only where the camera can resolve them. This is a fixed sun angle.
+
+Ponds, lakes, docks and the Scheldt use one shader. Exposure scales the wave slopes and the river adds a slow current. The extra reflection pass is limited to one **480-pixel-wide** unlit view of the static circuit mesh, clipped at the nearest active water height. Other heights use the sky approximation. The view switches off outside the near range, in plan view, on lower presets and with lighter scenery enabled. Cars, instanced trees, separate GLBs and people are outside this reflection mesh. There is no ray tracing, water refraction or caustics pass.
+
+## Development measurements
+
+These are short, isolated measurements taken while integrating the 0.4 preview on Apple M5, Godot 4.8 Compatibility, 1280 × 800. The run used Formula on Antwerp GP in wet weather and the 1980s TV filter. GPU time was unavailable. The measurements do not certify another build or a Windows device.
+
+| 15-second run | Internal pixels | Average FPS | p95 frame | Longest frame | Frames over 50 ms | Mean draws |
+|---|---|---:|---:|---:|---:|---:|
+| Native, MSAA 2× | 1280 × 800 | 116.4 | 9.62 ms | 94.75 ms | 3 | 347 |
+| Low power, MSAA off | 1049 × 656 | 117.6 | 12.70 ms | 87.07 ms | 2 | 222 |
+
+Low power reduced draw calls by about 36%. Its p95 was slower in this sample. Compare long frames separately from averages, including a cold run and a repeat on the same hardware.

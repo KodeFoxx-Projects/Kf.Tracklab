@@ -35,6 +35,11 @@ public partial class Studio
         renderLimit=cfg.GetValue("graphics","render_limit",0).AsInt32();
         if(Array.IndexOf(RenderLimits,renderLimit)<0) renderLimit=0;
         economyScenery=cfg.GetValue("graphics","economy_scenery",false).AsBool();
+        crowdLevel=Math.Clamp(cfg.GetValue("graphics","crowd_level",2).AsInt32(),0,3);
+        windHeading=cfg.GetValue("graphics","wind_heading",DefaultHeading).AsInt32();
+        if(windHeading<0 || windHeading>=WindHeadings.Length) windHeading=DefaultHeading;
+        windLevel=cfg.GetValue("graphics","wind_strength",1).AsInt32();
+        if(windLevel<0 || windLevel>=WindLevels.Length) windLevel=1;
         edgeMode=cfg.GetValue("graphics","msaa",0).AsInt32();
         if(edgeMode<0 || edgeMode>=EdgeNames.Length) edgeMode=0;
         useFocus=cfg.GetValue("graphics","focus",true).AsBool();
@@ -70,6 +75,9 @@ public partial class Studio
         config.SetValue("graphics","quality",quality);
         config.SetValue("graphics","render_limit",renderLimit);
         config.SetValue("graphics","economy_scenery",economyScenery);
+        config.SetValue("graphics","crowd_level",crowdLevel);
+        config.SetValue("graphics","wind_heading",windHeading);
+        config.SetValue("graphics","wind_strength",windLevel);
         config.SetValue("graphics","msaa",edgeMode);
         config.SetValue("graphics","tape",tapeStrength);
         config.SetValue("captions","visibility",captionMode);

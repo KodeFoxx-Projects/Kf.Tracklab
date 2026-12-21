@@ -9,6 +9,21 @@ public partial class Studio
     static readonly string[] EdgeNames=["Auto","Off","2×","4×","8×"];
     static readonly int[] RenderLimits=[0,540,720,900,1080];
     static readonly string[] LimitNames=["Preset","540p","720p","900p","1080p"];
+    static readonly string[] WindHeadings=["N","NE","E","ESE","SE","S","SW","W","NW"];
+    static readonly string[] WindLevels=["Calm","Breeze","Strong"];
+    const int DefaultHeading=3;
+    int windHeading=DefaultHeading,windLevel=1;
+    Vector2 WindVelocity
+    {
+        get
+        {
+            var breeze=CircuitWorld.DefaultCloudWind;
+            if(windHeading==DefaultHeading) return breeze*windLevel;
+            int eighth=windHeading>DefaultHeading?windHeading-1:windHeading;
+            return Vector2.Up.Rotated(eighth*Mathf.Tau/8)*(breeze.Length()*windLevel);
+        }
+    }
+    string WindLabel=>windLevel==0?"Calm":$"{WindLevels[windLevel]} {WindHeadings[windHeading]}";
     int quality=1, edgeMode;
     int renderLimit;
     bool economyScenery;
@@ -18,7 +33,7 @@ public partial class Studio
     int resultSlow;
     readonly record struct PassResult(string Mode,string Track,CarClass Car,Vector2I Size,
         string Quality,string Edges,bool Shadow,bool Focus,bool Flare,bool Drops,
-        float Fps,float P95,int Slow,float GpuMs,float Seconds,int Filter,int Tape,int Limit,bool Economy);
+        float Fps,float P95,int Slow,float GpuMs,float Seconds,int Filter,int Tape,int Limit,bool Economy,string Wind,int Crowd);
     PassResult latestPass,previousPass;
     string resultLabel="";
     // Frame-rate goals are review criteria, never caps on rendering or physics.
@@ -78,6 +93,66 @@ public partial class Studio
         SetQuality(low?0:1);
     }
 
+    void GraphicsPage(int page)
+    {
+        settingsPage=page;
+        targets.Clear();
+        QueueRedraw();
+    }
+
+    void SetWind(int heading,int level)
+    {
+        windHeading=heading;
+        windLevel=level;
+        ChangeGraphics();
+    }
+
+    static readonly string[] EventNames=["Test week","Promotion","Weekend","Race"];
+    int crowdLevel=2;
+    void ChooseAttendance(int level)
+    {
+        crowdLevel=level;
+        world.SetCrowdLevel(level);
+        SavePreferences();
+        QueueRedraw();
+    }
+
+    void WindOptions(float x,float y,float right)
+    {
+        Label("WIND",x,y+88,12,High,bold);
+        Label(WindLabel,right,y+88,15,Text,bold,1);
+        Label("Strength",x,y+127,15,Text,bold);
+        Choice(new(x+156,y+107,424,40),WindLevels,windLevel,i=>SetWind(windHeading,i));
+        Label("Blowing toward",x,y+178,15,Text,bold);
+        Choice(new(x,y+196,580,40),WindHeadings,windHeading,i=>SetWind(i,windLevel));
+
+        var centre=new Vector2(x+94,y+330);
+        DrawArc(centre,62,0,Mathf.Tau,72,Divider,2,true);
+        for(int i=0;i<8;i++)
+        {
+            var axis=Vector2.Up.Rotated(i*Mathf.Tau/8);
+            DrawLine(centre+axis*56,centre+axis*62,Dim,2,true);
+            if(i%2==0) Label(WindHeadings[i>=3?i+1:i],centre.X+axis.X*78,centre.Y+axis.Y*78,13,Dim,bold,.5f);
+        }
+        if(windLevel>0)
+        {
+            Vector2 dir=WindVelocity.Normalized(),tip=centre+dir*(windLevel==1?34:49);
+            DrawLine(centre,tip,High,4,true);
+            DrawLine(tip,tip-dir.Rotated(.6f)*12,High,4,true);
+            DrawLine(tip,tip-dir.Rotated(-.6f)*12,High,4,true);
+        }
+        Dot(centre,5,Text);
+        Label(windLevel==0?"Clouds hold their position.":$"Wind toward {WindHeadings[windHeading]}",x+207,y+282,19,Text,bold);
+        Label("Clouds, flags and windsocks follow the same",x+207,y+316,15,Dim);
+        Label("wind on every circuit. Calm stops the drift.",x+207,y+338,15,Dim);
+        Label("Handling and grip stay the same.",x+207,y+376,15,Dim);
+        Label("CROWD",x,y+440,12,High,bold);
+        Choice(new(x+80,y+421,500,38),EventNames,crowdLevel,ChooseAttendance);
+        Button(new(x,y+484,190,46),"Back to graphics",()=>GraphicsPage(0));
+        Button(new(x+203,y+484,175,46),"Reset wind",()=>SetWind(DefaultHeading,1));
+        Button(new(right-124,y+484,124,46),"Done",GraphicsOptions);
+    }
+
     void PowerOptions(float x,float y,float right)
     {
         var size=GetWindow().Size;
@@ -107,7 +182,7 @@ public partial class Studio
         });
         Label("Shorter forest views and fewer light effects. Crowd and terminal detail",x,y+436,14,Dim);
         Label("change the next time you load the circuit.",x,y+457,14,Dim);
-        Button(new(x,y+484,190,46),"Back to graphics",()=>{settingsPage=0;targets.Clear();QueueRedraw();});
+        Button(new(x,y+484,190,46),"Back to graphics",()=>GraphicsPage(0));
         Button(new(right-124,y+484,124,46),"Done",GraphicsOptions);
     }
 
@@ -142,13 +217,13 @@ public partial class Studio
         previousPass=latestPass;
         latestPass=new(mode,LapRecords.Key(track,layout,carClass),carClass,size,QualityNames[quality],EdgeLabel,
             useShadows,useFocus,useFlares,useLensDrops && quality>0,stats.Fps,stats.P95,stats.Slow,
-            stats.GpuMs,seconds,broadcast,tapeStrength,renderLimit,economyScenery);
+            stats.GpuMs,seconds,broadcast,tapeStrength,renderLimit,economyScenery,WindLabel,crowdLevel);
         resultLabel=$"{seconds:0.#} s / {QualityNames[quality]} / {EdgeLabel} / {size.X} × {size.Y}";
         string gpu=stats.GpuMs>0?Number(stats.GpuMs,"0.00"):"unavailable";
         float scale=GetWindow().Scaling3DScale;
         string render=$"{(int)(size.X*scale)}x{(int)(size.Y*scale)}";
         playtest?.Write("benchmark",FormattableString.Invariant(
-            $"fps={stats.Fps:F1} p95Ms={stats.P95:F1} over50={stats.Slow} gpuMs={gpu} · {mode} · {track.Name} · {resultLabel} car={carClass} filter={broadcast} tape={tapeStrength} shadows={useShadows} focus={useFocus} flares={useFlares} drops={latestPass.Drops} renderLimit={renderLimit} economy={economyScenery} scale={scale:F3} targetFps={FrameGoal} meanMet={stats.Fps>=FrameGoal} p95Met={MeetsFrameBudget(stats.P95,FrameGoal)} output={size.X}x{size.Y} render={render} renderer={RenderingServer.GetCurrentRenderingMethod()} api={RenderingServer.GetCurrentRenderingDriverName()}"));
+            $"fps={stats.Fps:F1} p95Ms={stats.P95:F1} over50={stats.Slow} gpuMs={gpu} · {mode} · {track.Name} · {resultLabel} car={carClass} filter={broadcast} tape={tapeStrength} shadows={useShadows} focus={useFocus} flares={useFlares} drops={latestPass.Drops} renderLimit={renderLimit} economy={economyScenery} crowd={crowdLevel} windLevel={windLevel} heading={WindHeadings[windHeading]} scale={scale:F3} targetFps={FrameGoal} meanMet={stats.Fps>=FrameGoal} p95Met={MeetsFrameBudget(stats.P95,FrameGoal)} output={size.X}x{size.Y} render={render} renderer={RenderingServer.GetCurrentRenderingMethod()} api={RenderingServer.GetCurrentRenderingDriverName()}"));
     }
 
     string PassComparison()
@@ -164,6 +239,8 @@ public partial class Studio
         if(a.Quality!=b.Quality) Add("Quality");
         if(a.Limit!=b.Limit) Add("3D limit");
         if(a.Economy!=b.Economy) Add("Scenery");
+        if(a.Wind!=b.Wind) Add("Wind");
+        if(a.Crowd!=b.Crowd) Add("Crowd");
         if(a.Edges!=b.Edges) Add("MSAA");
         if(a.Filter!=b.Filter || a.Tape!=b.Tape) Add("Filter");
         if(a.Shadow!=b.Shadow) Add("Shadows");
@@ -181,16 +258,13 @@ public partial class Studio
         FloatBox(panel,15); Box(panel,Panel,15);
         float x=panel.Position.X+30,y=panel.Position.Y,r=panel.End.X-30;
         Label("Settings",x,y+40,26,Text,bold);
-        Choice(new(x+115,y+20,232,40),["Graphics","Race & captions"],settingsPage,i=>{
-            settingsPage=i;
-            targets.Clear();
-            QueueRedraw();
-        });
+        Choice(new(x+115,y+20,232,40),["Graphics","Race & captions"],settingsPage,GraphicsPage);
         Button(new(x+353,y+20,82,40),"Mix desk",ToggleMix,hint:"Mix desk  ·  F6");
         Button(new(x+441,y+20,100,40),"Controller",ControllerOptions);
         IconButton(new(r-30,y+22,36,36),"close",GraphicsOptions,"Back  ·  Esc");
         if(settingsPage==1) { RaceOptions(x,y,r); return; }
         if(settingsPage==2) { PowerOptions(x,y,r); return; }
+        if(settingsPage==3) { WindOptions(x,y,r); return; }
         Label("3D QUALITY",x,y+84,12,High,bold);
         if(RenderingServer.GetCurrentRenderingMethod()=="forward_plus")
             Label(quality>=2?"Forward+   ·   Indirect light":"Forward+",x+98,y+84,13,Dim,medium);
@@ -211,13 +285,9 @@ public partial class Studio
                 2=>"Matches the display resolution.",
                 _=>"Supersampling sharpens fine detail."
             };
-        Label($"{EdgeLabel}   ·   {hint}",x,y+195,13,Dim,medium,0,410);
-        Button(new(r-157,y+181,157,27),"Low power & scale",()=>
-        {
-            settingsPage=2;
-            targets.Clear();
-            QueueRedraw();
-        },primary:renderLimit!=0 || economyScenery);
+        Label($"{EdgeLabel}   ·   {hint}",x,y+195,13,Dim,medium,0,274);
+        Button(new(r-296,y+181,131,27),"Wind & crowd",()=>GraphicsPage(3),hint:$"{WindLabel}  ·  Direction and strength");
+        Button(new(r-157,y+181,157,27),"Low power & scale",()=>GraphicsPage(2),primary:renderLimit!=0 || economyScenery);
         Toggle(x,y+226,270,"Full screen   ·   F11",IsFullScreen,ToggleFullScreen);
         Toggle(x+310,y+226,270,"Track shadows",useShadows,()=>{useShadows=!useShadows;ChangeGraphics();});
         Toggle(x,y+263,270,"Cinematic focus",useFocus,()=>{useFocus=!useFocus;ChangeGraphics();});

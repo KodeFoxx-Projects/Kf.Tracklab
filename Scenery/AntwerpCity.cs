@@ -27,19 +27,60 @@ public partial class CircuitWorld
     private bool CitySite(V p,float w,float d) =>
         _clearance.Fits(p,V.UnitX,w+10,d+10) && ClearOfProps(p,V.UnitX,w,d);
 
-    private void DrawAntwerp(Layout layout,bool low)
+    private readonly System.Collections.Generic.List<V> _cityStands=new(5);
+    internal int CityStandCount=>_clearance.Street?_cityStands.Count:0;
+
+    // Temporary bleachers face the road, clear of the pit merge, waterfront
+    // promenade and museum basins. Edited layouts can bypass any of these sites.
+    private void DrawCityStands(Layout layout)
+    {
+        _cityStands.Clear();
+        void Site(V landmark,int side)
+        {
+            int best=-1;
+            float range=44*44;
+            for(int i=0;i<layout.Road.Length;i++)
+            {
+                var sample=layout.Road[i];
+                float d=V.DistanceSquared(sample.Position,landmark);
+                if(sample.Segment==layout.PitSegment || d>=range) continue;
+                best=i;
+                range=d;
+            }
+            if(best<0) return;
+            var a=layout.Road[best];
+            V f=a.Tangent, outward=Right(f)*side, p=a.Position+outward*29;
+            if(!_clearance.Fits(p,f,56,28) || !ClearOfProps(p,f,56,28)) return;
+            foreach(var other in MainStands)
+                if(V.DistanceSquared(p,other)<85*85) return;
+            _batch.Align(a);
+            StandBlock(p,f,-outward,_cityStands.Count);
+            _cityStands.Add(p);
+            MainStands.Add(p);
+        }
+        Site(new(103,-79),-1);
+        Site(new(150,-238),1);
+        Site(new(197,-420),1);
+        Site(new(443,-970),-1);
+        Site(new(868,560),-1);
+        _batch.Align(default);
+    }
+
+    private void DrawAntwerp(Layout layout,bool low,bool docks)
     {
         _batch.Align(default);
         var quay=V.Normalize(new V(-.31f,1));
         var edge=new V(-80,0);
         // Long quay and historic harbour basins. The river runs south-west.
-        _batch.Flat(edge+Right(quay)*215,quay,4200,430,-.14f,0x29627a,-5);
+        _batch.Flat(edge+Right(quay)*215,quay,4200,430,-.14f,0x31535a,-5,1);
+        for(int i=-5;i<=5;i++) RegisterWater(edge+Right(quay)*215+quay*(i*380),-.14f,290);
         _batch.Flat(edge,quay,4200,4,-.08f,0xbdafa0);
         void Basin(V p,float length,float width)
         {
             if(!CitySite(p,length,width)) return;
             _batch.Flat(p,V.UnitX,length+8,width+8,-.23f,0x806e5d);
-            _batch.Flat(p,V.UnitX,length,width,-.14f,0x215b73,-5);
+            _batch.Flat(p,V.UnitX,length,width,-.14f,0x244551,-5,.43f);
+            RegisterWater(p,-.14f,.5f*MathF.Sqrt(length*length+width*width));
             // Parallel pontoons and moored boats with thin, visually distinct masts.
             for(int i=-1;i<=1;i++)
             {
@@ -58,12 +99,48 @@ public partial class CircuitWorld
         }
         Basin(new(375,-712),180,204);
         Basin(new(738,-744),303,199);
-        for(int i=0;i<6;i++) DockCrane(edge-quay*(320+124*i)-Right(quay)*19,i);
-        DrawMuseum(low);
+        PlaceDockCranes(edge,quay,low);
+        DrawScheldt(edge,quay,low);
+        DrawMuseum(low,docks);
+        DrawCityStands(layout);
         DrawBlocks(low);
         DrawStreetFurniture(layout,low);
         _batch.Align(default);
         DrawAntwerpLandmarks(low);
+    }
+
+    private MultiMesh? _cranes;
+    private Transform3D _craneLocal;
+
+    private void PlaceDockCranes(V edge,V quay,bool low)
+    {
+        const string model="res://Assets/Antwerp/Rijnkaai.glb";
+        if(_cranes==null && !low && ResourceLoader.Exists(model))
+        {
+            var root=GD.Load<PackedScene>(model).Instantiate<Node3D>();
+            try
+            {
+                var part=root as MeshInstance3D ?? root.FindChild("*",true,false) as MeshInstance3D;
+                if(part!=null)
+                {
+                    _craneLocal=part.Transform;
+                    for(Node? n=part.GetParent();n is Node3D up;n=up.GetParent()) _craneLocal=up.Transform*_craneLocal;
+                    _cranes=new MultiMesh { TransformFormat=MultiMesh.TransformFormatEnum.Transform3D, Mesh=part.Mesh, InstanceCount=6 };
+                    AddChild(new MultiMeshInstance3D { Name="Rijnkaai",Multimesh=_cranes });
+                }
+            }
+            finally { root.Free(); }
+        }
+        int count=0;
+        for(int i=0;i<6;i++)
+        {
+            var p=edge-quay*(320+124*i)-Right(quay)*19;
+            if(!CitySite(p,32,28)) continue;
+            if(low || _cranes==null) { DockCrane(p,i); continue; }
+            var basis=new Basis(Vector3.Up,-.31f+.17f*(i%3-1)).Scaled(Vector3.One*(.95f+i%3*.06f));
+            _cranes.SetInstanceTransform(count++,new Transform3D(basis,At(p,-.42f))*_craneLocal);
+        }
+        if(_cranes!=null) _cranes.VisibleInstanceCount=count;
     }
 
     private void DockCrane(V p,int index)
@@ -86,12 +163,13 @@ public partial class CircuitWorld
         Box(p+new V(5,0),V.UnitY,7,3,14,23,paint);
     }
 
-    private void DrawMuseum(bool low)
+    private void DrawMuseum(bool low,bool docks)
     {
         // MAS, an offset red sandstone stack with a glazed promenade winding
         // around all four sides. The outside quarter turns by one face per level.
         var p=new V(517,-701);
         if(!CitySite(p,44,44)) return;
+        if(docks) SetFlyoverSite("MAS  /  Eilandje",p,62);
         Box(p,V.UnitX,44,44,-.5f,1,0x8c4a3e);
         for(int i=0;i<10;i++)
         {
@@ -155,6 +233,12 @@ public partial class CircuitWorld
     }
 
     private static readonly uint[] Brick=[0xb86a50,0xdbc0a0,0x905044,0xdfd5c5,0xb1937b,0x9a6d55,0xd5ad79];
+    private bool NearStand(V p)
+    {
+        foreach(var stand in _cityStands) if(V.DistanceSquared(stand,p)<54*54) return true;
+        return false;
+    }
+
     private void DrawBlocks(bool low)
     {
         // Reserve the quays, market, cathedral, financial tower, castle and basins.
@@ -166,10 +250,12 @@ public partial class CircuitWorld
             float bend=10*MathF.Sin(i*.64f+j*.14f), skew=12*MathF.Sin(j*.52f-i*.12f);
             V p=new(i*44+skew,j*44+bend);
             bool Near(float x,float y,float a,float b)=>Math.Abs(p.X-x)<a && Math.Abs(p.Y-y)<b;
-            if(p.X<5-p.Y*.31f || Near(0,0,72,72) || Near(220,238,93,76) || Near(162,177,47,45) || Near(234,143,76,34) ||
+            if(p.X<(p.Y<0?95:5)-p.Y*.31f || Near(62,191,41,62) || Near(0,0,72,72) || Near(220,238,93,76) || Near(162,177,47,45) || Near(234,143,76,34) ||
                Near(473,455,70,65) || Near(586,-726,340,154) || Near(0,520,170,290)) continue;
             uint seed=unchecked((uint)(i*75319^j*37397)*2654435761u);
-            if(!CitySite(p,36,36)) continue;
+            if(!CitySite(p,36,36) || NearStand(p)) continue;
+            bool quayFront=p.X+.31f*p.Y<205;
+            if(quayFront && p.Y>300 && p.Y<710 && p.X+.31f*p.Y<65) continue;
             if(seed%13==0)
             {
                 _batch.Flat(p,V.UnitX,32,31,-.15f,0x66865a);
@@ -182,7 +268,8 @@ public partial class CircuitWorld
                 continue;
             }
             bool centre=p.Y>-310 && p.Y<590 && p.X<780;
-            float height=centre ? 13+seed%9 : 14+seed%17;
+            bool dock=p.Y<=-310 && p.Y>-1024 && p.X<1050;
+            float height=centre ? 13+seed%9 : dock ? 10+seed%13 : 14+seed%17;
             bool fine=!low && centre;
             int units=fine?3:1;
             float width=26+seed%8;
@@ -202,6 +289,8 @@ public partial class CircuitWorld
                     var a=corners[face]; var b=corners[(face+1)%4];
                     _batch.Quad(At(a,-.52f),At(a,h),At(b,h),At(b,-.52f),paint,-4,face<2?.92f:.72f,0,V.Distance(a,b));
                 }
+                if(!low && (centre || dock) && (seed+n)%4!=0)
+                    ShopFront(pt,along,across,w,depth,h,(int)((seed+n)%8),dock);
                 if(centre)
                 {
                     uint tile=(n+seed)%3==0?0xa54e3du:0x494850u;

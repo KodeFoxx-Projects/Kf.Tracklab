@@ -1,0 +1,325 @@
+using Godot;
+using System;
+using System.Threading.Tasks;
+using V=System.Numerics.Vector2;
+
+namespace TrackLab;
+
+public partial class Studio
+{
+    float flyoverSiteAt,flyoverApex,flyoverPit,flyoverEnd;
+    readonly AudioStreamPlayer flyoverScore=new();
+    Vector2[] flyoverMap=[];
+    Vector2 flyoverStart;
+    Color flyoverPaint;
+    (string Name,Vector3 Target,float Height)? flyoverSite;
+
+    // Most saved circuits get three shots. Only add the fourth when a
+    // real object survived clearance checks on this exact edited layout.
+    static float FlightDuration(float metres,bool hasSite) =>
+        Math.Clamp(3.55f+metres*.00070f+(hasSite?1.65f:0),4,10);
+
+    void PlanFlight()
+    {
+        flyoverSite=world.FlyoverSite;
+        flyoverEnd=FlightDuration(layout.Length,flyoverSite.HasValue);
+        float siteSeconds=flyoverSite.HasValue?Math.Min(2.6f,flyoverEnd*.262f):0;
+        float remainder=flyoverEnd-siteSeconds;
+        flyoverSiteAt=remainder*.35f;
+        flyoverApex=flyoverSiteAt+siteSeconds;
+        flyoverPit=flyoverApex+remainder*.35f;
+        flyoverPaint=KerbColour(track.KerbStripe??Circuit.DefaultStripe);
+        if(flyoverPaint.Luminance<.16f) flyoverPaint=flyoverPaint.Lerp(White,.36f);
+        var (lo,hi)=Bounds(layout);
+        float scale=Math.Min(119/Math.Max(1,hi.X-lo.X),64/Math.Max(1,hi.Y-lo.Y));
+        int count=Math.Min(420,layout.Road.Length);
+        flyoverMap=new Vector2[count+1];
+        for(int i=0;i<count;i++)
+            flyoverMap[i]=Screen(layout.Road[i*layout.Road.Length/count].Position-(lo+hi)*.5f)*scale;
+        flyoverMap[count]=flyoverMap[0];
+        flyoverStart=Screen(SurfaceMap.AtDistance(layout.Road,layout.StartDistance)-(lo+hi)*.5f)*scale;
+    }
+
+    void StartFlightScore()
+    {
+        if(muted || MusicGain<=0) return;
+        flyoverScore.Stream??=GD.Load<AudioStream>("res://Assets/Intro.wav");
+        flyoverScore.StreamPaused=false;
+        // Take the final crescendo of the original score, ending on the
+        // downbeat. Keep this transport independent of menu playback.
+        flyoverScore.VolumeDb=-80;
+        flyoverScore.Play(Math.Max(0,Sting-flyoverEnd-.25f));
+    }
+    bool requestFlyover,circuitFlyover,flyoverProbe;
+    bool flyoverGuide,flyoverMenuPaused,flyoverSongPaused;
+    float flyoverClock,flyoverFov,flyoverNear,flyoverFar,flyoverDistance;
+    int flyoverTurn;
+    Transform3D flyoverChase;
+
+    // Only the garage's Start hotlap action requests the establishing shots.
+    // Session restarts, practice, recovery, capture and benchmarks go straight in.
+    void StartHotlap()
+    {
+        requestFlyover=(!isolated || flyoverProbe) && dialog==Dialog.Setup &&
+            practice==null && !recordRace && !tvTest && !benchmarking && captureLeft<=0;
+        try { StartSession(); }
+        finally { requestFlyover=false; }
+    }
+
+    bool BeginCircuitFlyover()
+    {
+        if(!requestFlyover) return false;
+        circuitFlyover=true;
+        flyoverClock=0;
+        flyoverChase=camera.Transform;
+        flyoverFov=camera.Fov;
+        flyoverNear=camera.Near;
+        flyoverFar=camera.Far;
+        flyoverGuide=route.Visible;
+        route.Visible=false;
+        flyoverMenuPaused=menuTrack.StreamPaused;
+        flyoverSongPaused=fullSong.StreamPaused;
+        menuTrack.StreamPaused=fullSong.StreamPaused=true;
+        sound.Silence(true);
+        targets.Clear();
+        padArea=default;
+        PlanFlight();
+        FindFlyoverTurn();
+        StartFlightScore();
+        FrameFlyover();
+        UpdateLensFlares();
+        QueueRedraw();
+        return true;
+    }
+
+    Vector3 FlyoverPoint(float distance,float height=0)
+    {
+        var p=SurfaceMap.AtDistance(layout.Road,Mathf.PosMod(distance,layout.Length));
+        return World(p,world.HeightAt(p)+height);
+    }
+
+    void FindFlyoverTurn()
+    {
+        // Use the same turn numbers as the engineer. Prefer a visible change of
+        // direction with elevation or banking, away from the pit straight.
+        flyoverTurn=0;
+        flyoverDistance=layout.StartDistance+layout.Length*.4f;
+        float best=float.NegativeInfinity;
+        foreach(var turn in Gates(layout))
+        {
+            float d=layout.StartDistance+turn.Apex;
+            Vector3 apex=FlyoverPoint(d),entry=apex-FlyoverPoint(d-36),exit=FlyoverPoint(d+36)-apex;
+            float bend=1-entry.Normalized().Dot(exit.Normalized());
+            float score=Math.Min(1.3f,bend)+Math.Min(.5f,Math.Abs(entry.Y+exit.Y)*.06f)+
+                Math.Min(.28f,Math.Abs(Geometry.BankingAt(layout,Mathf.PosMod(d,layout.Length)))*.02f);
+            if(Math.Min(turn.Apex,layout.Length-turn.Apex)<110) score-=.75f;
+            if(score<=best) continue;
+            best=score;
+            flyoverTurn=turn.Number;
+            flyoverDistance=d;
+        }
+    }
+
+    void FrameFlyover()
+    {
+        float t=flyoverClock;
+        if(t<flyoverSiteAt)
+        {
+            float a=t/flyoverSiteAt;
+            var forward=race.Forward;
+            var side=SurfaceMap.Right(forward)*layout.PitSide;
+            var focus=FlyoverPoint(layout.StartDistance+34*a);
+            var eye=focus+World(-forward*(125-56*a)-side*(84-54*a),116-48*a);
+            camera.SetPerspective(50-4*a,.65f,5000);
+            camera.LookAtFromPosition(eye,focus);
+        }
+        else if(t<flyoverApex && flyoverSite is {} site)
+        {
+            float a=(t-flyoverSiteAt)/(flyoverApex-flyoverSiteAt);
+            float reach=Math.Clamp(75+site.Height*.98f,90,225);
+            float angle=-.95f+.55f*a;
+            var orbit=new Vector3(Mathf.Sin(angle),.47f-.17f*a,Mathf.Cos(angle));
+            camera.SetPerspective(47-3*a,.45f,4500);
+            camera.LookAtFromPosition(site.Target+orbit*reach,site.Target);
+        }
+        else if(t<flyoverPit)
+        {
+            float u=(t-flyoverApex)/(flyoverPit-flyoverApex);
+            float a=u*(1.38f-.38f*u);
+            // Both the camera and its target travel on this track's real
+            // centreline, keeping trees, pit buildings and barriers to the side.
+            var eye=FlyoverPoint(flyoverDistance-55+45*a,28-21*a);
+            var aim=FlyoverPoint(flyoverDistance-4+20*a);
+            camera.SetPerspective(53-5*a,.35f,4500);
+            camera.LookAtFromPosition(eye,aim);
+        }
+        else
+        {
+            // Descend inside the pit lane. Finish at the exact lens and pose
+            // FollowCar already calculated for this car, including truck height.
+            float a=1-Mathf.SmoothStep(flyoverPit,flyoverEnd,t);
+            var raised=flyoverChase.Origin+Vector3.Up*8.6f-World(race.Forward)*6.5f;
+            var high=new Transform3D(Basis.Identity,raised).LookingAt(model.Position+Vector3.Up*.6f);
+            camera.SetPerspective(Mathf.Lerp(flyoverFov,43,a),flyoverNear,flyoverFar);
+            camera.Transform=flyoverChase.InterpolateWith(high,a);
+        }
+    }
+
+    void TickCircuitFlyover(double delta)
+    {
+        flyoverClock+=Math.Max(0,(float)delta);
+        if(flyoverClock>=flyoverEnd) { FinishCircuitFlyover(false); return; }
+        float gain=Mathf.SmoothStep(0,.27f,flyoverClock)*(1-Mathf.SmoothStep(flyoverEnd-.52f,flyoverEnd,flyoverClock));
+        if(flyoverScore.Playing) flyoverScore.VolumeLinear=muted?0:.46f*MusicGain*gain;
+        FrameFlyover();
+        UpdateWeather(Math.Min(.1f,(float)delta));
+        UpdateLensFlares();
+        QueueRedraw();
+    }
+
+    void CancelCircuitFlyover()
+    {
+        if(!circuitFlyover) return;
+        circuitFlyover=false;
+        flyoverScore.Stop();
+        menuTrack.StreamPaused=flyoverMenuPaused;
+        fullSong.StreamPaused=flyoverSongPaused;
+        camera.SetPerspective(flyoverFov,flyoverNear,flyoverFar);
+        camera.Transform=flyoverChase;
+        route.Visible=flyoverGuide;
+        targets.Clear();
+        QueueRedraw();
+    }
+
+    void FinishCircuitFlyover(bool skipped)
+    {
+        if(!circuitFlyover) return;
+        CancelCircuitFlyover();
+        if(skipped) SkipCue();
+        waitForNeutral=selectedPad>=0;
+        sound.Silence(muted || racePaused);
+        StartControl();
+        playtest?.Write("flyover",FormattableString.Invariant(
+            $"elapsed={flyoverClock:F2} duration={flyoverEnd:F2} landmark={flyoverSite.HasValue} skipped={skipped} turn={flyoverTurn} car={carClass}"));
+    }
+
+    void CircuitFlyoverInput(InputEvent e)
+    {
+        bool skip=e is InputEventKey { Pressed:true,Echo:false,Keycode:Key.Space or Key.Enter or Key.KpEnter or Key.Escape }
+            or InputEventMouseButton { Pressed:true,ButtonIndex:MouseButton.Left }
+            or InputEventScreenTouch { Pressed:true } ||
+            e is InputEventJoypadButton { Pressed:true,ButtonIndex:JoyButton.A or JoyButton.B or JoyButton.Start } pad &&
+                (selectedPad<0 || pad.Device==selectedPad);
+        if(skip) FinishCircuitFlyover(true);
+    }
+
+    void DrawCircuitFlyover()
+    {
+        float t=flyoverClock;
+        float shot=t<flyoverSiteAt?0:t<flyoverApex?flyoverSiteAt:t<flyoverPit?flyoverApex:flyoverPit;
+        float cut=Math.Min(Math.Abs(t-flyoverSiteAt),Math.Min(Math.Abs(t-flyoverApex),Math.Abs(t-flyoverPit)));
+        float fade=1-Mathf.SmoothStep(flyoverEnd-.38f,flyoverEnd,t);
+        float enter=Mathf.SmoothStep(0,.35f,t);
+        float w=Size.X,h=Size.Y,y=h-103+108*(1-fade*enter);
+        if(cut<.09f) Box(new(Vector2.Zero,Size),new Color(Colors.Black,.76f*(1-Mathf.SmoothStep(0,.09f,cut))));
+        Box(new(0,0,w,25*fade),new Color("060913e6"));
+        Box(new(0,y,w,104),new Color("060913eb"));
+        Box(new(0,y,w*t/flyoverEnd,3),flyoverPaint);
+        Box(new(161,y+21,3,62),flyoverPaint);
+        DrawSetTransform(new Vector2(83,y+52),0,Vector2.One*(.8f+.2f*enter));
+        DrawPolyline(flyoverMap,White,4.6f,true);
+        DrawPolyline(flyoverMap,flyoverPaint,2.6f,true);
+        Dot(flyoverStart,3.2f,White);
+        DrawSetTransform(Vector2.Zero);
+        string info=t<flyoverSiteAt?$"{layout.Length*.001f:0.00} km    /    {layout.Corners} turns":
+            t<flyoverApex?flyoverSite!.Value.Name:
+            t<flyoverPit?(flyoverTurn>0?$"Turn {flyoverTurn}":"Circuit preview"):"Pit lane";
+        float slide=1-Mathf.SmoothStep(0,.29f,t-shot);
+        Label(track.DisplayTitle,184-28*(1-enter),y+37,28,White,bold,0,w-357);
+        Label(info,184+slide*58,y+73,17,new Color(new Color("d0dae6"),1-slide),medium,0,w-415);
+        Label(usingPad?"A   /   Skip":"Space   /   Skip",w-36,y+52,15,White,bold,1);
+    }
+
+    async Task VerifyCircuitFlyover(Func<Task> frame,Func<string,Task> capture)
+    {
+        if(!isolated) throw new InvalidOperationException("Flyover requires an isolated profile");
+        static void Check(bool ok,string detail)
+        {
+            if(!ok) throw new InvalidOperationException("Circuit flyover · "+detail);
+        }
+        flyoverProbe=true;
+        muted=true;
+        var custom=examples[7].Copy();
+        custom.Name="Test circuit";
+        custom.VenueId=null;
+        Check(FlightDuration(120,false)==4 && FlightDuration(20000,true)==10 &&
+            FlightDuration(3000,true)>FlightDuration(3000,false),"flight duration bounds");
+        foreach(var (course,type,weather) in new[]{(airfield[0],CarClass.Formula,0),
+            (examples[4],CarClass.GT,3),(city[0],CarClass.Truck,0),
+            (airfield[1],CarClass.GT,0),(airfield[2],CarClass.Truck,3),
+            (city[1],CarClass.Formula,0),(city[2],CarClass.GT,2),(custom,CarClass.Formula,0)})
+        {
+            Switch(course.Copy());
+            carClass=type;
+            conditions=weather;
+            ChooseRubber(null);
+            PrepareRace();
+            StartHotlap();
+            Check(circuitFlyover && flyoverTurn>0 && !route.Visible,"opening and numbered highlight");
+            var state=(race.Position,race.Speed,race.LapTime,race.TyreTemp,race.Fuel,runTick);
+            await frame();
+            void At(float seconds)
+            {
+                while(circuitFlyover && flyoverClock<seconds) TickCircuitFlyover(.05);
+                Check(camera.Transform.IsFinite() && camera.Projection==Camera3D.ProjectionType.Perspective,"finite shot");
+            }
+            bool featured=course==airfield[0] || course==city[0] || course==examples[4];
+            Check(flyoverEnd is >=4 and <=10 && flyoverSite.HasValue==(course!=custom),"duration and placed subject "+course.Name);
+            At(flyoverSiteAt*.52f);
+            if(featured) await capture($"Flyover-{type}-Overview");
+            if(flyoverSite.HasValue)
+            {
+                At((flyoverSiteAt+flyoverApex)*.5f);
+                if(featured) await capture($"Flyover-{type}-Landmark");
+            }
+            At((flyoverApex+flyoverPit)*.5f);
+            if(featured) await capture($"Flyover-{type}-Apex");
+            At((flyoverPit+flyoverEnd)*.5f);
+            if(featured) await capture($"Flyover-{type}-Pits");
+            Check(circuitFlyover && state==(race.Position,race.Speed,race.LapTime,race.TyreTemp,race.Fuel,runTick),
+                "session held");
+            Check((!menuTrack.Playing || menuTrack.StreamPaused) && (!fullSong.Playing || fullSong.StreamPaused),
+                "both music sources are stopped or paused");
+            CircuitFlyoverInput(new InputEventKey { Pressed=true,Echo=true,Keycode=Key.Space });
+            Check(circuitFlyover,"held launch key does not skip");
+            if(type==CarClass.Formula) At(flyoverEnd+.1f);
+            else if(type==CarClass.GT)
+                CircuitFlyoverInput(new InputEventKey { Pressed=true,Keycode=Key.Space });
+            else CircuitFlyoverInput(new InputEventMouseButton { Pressed=true,ButtonIndex=MouseButton.Left });
+            Check(!circuitFlyover && camera.Transform.IsEqualApprox(flyoverChase) && camera.Fov==flyoverFov &&
+                route.Visible==flyoverGuide && state==(race.Position,race.Speed,race.LapTime,race.TyreTemp,race.Fuel,runTick),
+                "handoff and input skip");
+            GD.Print($"Flyover {course.Name} {flyoverEnd:F2}s {type} turn {flyoverTurn} held the car and restored chase");
+            EndSession();
+        }
+        PrepareRace();
+        muted=false;
+        StartHotlap();
+        Check(flyoverScore.Playing && flyoverScore.Stream!=null,"score starts with music enabled");
+        TickCircuitFlyover(.1);
+        Check(flyoverScore.VolumeLinear>0,"score fades up");
+        CircuitFlyoverInput(new InputEventJoypadButton { Pressed=true,ButtonIndex=JoyButton.A,Device=Math.Max(0,selectedPad) });
+        Check(!circuitFlyover && !flyoverScore.Playing && camera.Transform.IsEqualApprox(flyoverChase),"controller skip and score stop");
+        muted=true;
+        EndSession();
+        PrepareRace();
+        StartHotlap();
+        EndSession();
+        Check(!circuitFlyover && view!=View.Race,"cancel clears the pending handoff");
+        StartSession();
+        Check(!circuitFlyover,"direct restart bypass");
+        EndSession();
+        flyoverProbe=false;
+        GD.Print("Circuit flyover probe passed");
+    }
+}

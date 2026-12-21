@@ -4,11 +4,56 @@ namespace TrackLab;
 
 public partial class CircuitWorld
 {
-    public static readonly Vector3 SunDirection=new Vector3(-.62f,.31f,-.78f).Normalized();
+    public static readonly Vector3 SunDirection=new Vector3(-.62f,.221f,-.78f).Normalized();
+    // World X/Z travel per second, in cloud-layer heights. Cloth and windsocks
+    // use the same direction. Camera cuts and changing weather keep the phase.
+    public static readonly Vector2 DefaultCloudWind=new(.025f,.011f);
+    public static Vector2 CloudWind { get; private set; }=DefaultCloudWind;
+    public static float WindStrength=>CloudWind.Length()/DefaultCloudWind.Length();
+    static readonly StringName TrackWind=new("tracklab_wind");
+    static readonly StringName CloudDrift=new("tracklab_cloud_drift");
+    static bool cloudDriftRegistered;
+    static Vector2 windOrigin;
+    static ulong windStart;
+
+    internal static Vector2 CloudOffset(ulong now) =>
+        windOrigin+CloudWind*(float)((now-windStart)*.000001);
+
+    public static void SetCloudWind(Vector2 velocity)
+    {
+        if(velocity==CloudWind) return;
+        // Anchor at the current cloud position before changing direction or
+        // stopping. Returning from calm never fast-forwards the sky.
+        ulong now=Time.GetTicksUsec();
+        windOrigin=CloudOffset(now);
+        windStart=now;
+        CloudWind=velocity;
+        if(!cloudDriftRegistered) return;
+        RenderingServer.GlobalShaderParameterSet(CloudDrift,windOrigin);
+        RenderingServer.GlobalShaderParameterSet(TrackWind,velocity/DefaultCloudWind.Length());
+    }
+
+    // A shared shader global moves the visible sky and wet asphalt together.
+    // TIME or a changing sky material uniform would dirty the radiance cubemap
+    // on every frame. Keep that lighting reference fixed between weather changes.
+    static void AdvanceCloudWind()
+    {
+        if(CloudWind!=Vector2.Zero)
+            RenderingServer.GlobalShaderParameterSet(CloudDrift,CloudOffset(Time.GetTicksUsec()));
+    }
 
     // Distant ridges are drawn into the sky, independent of track location or viewing angle.
     private static Sky CreateSky()
     {
+        if(!cloudDriftRegistered)
+        {
+            RenderingServer.GlobalShaderParameterAdd(CloudDrift,
+                RenderingServer.GlobalShaderParameterType.Vec2,windOrigin);
+            RenderingServer.GlobalShaderParameterAdd(TrackWind,
+                RenderingServer.GlobalShaderParameterType.Vec2,CloudWind/DefaultCloudWind.Length());
+            cloudDriftRegistered=true;
+        }
+        AdvanceCloudWind();
         var sky = new ShaderMaterial
         {
             Shader = new Shader
@@ -20,6 +65,7 @@ public partial class CircuitWorld
                     uniform float sunshine;
                     uniform bool detailed_light;
                     uniform bool airfield;
+                    global uniform vec2 tracklab_cloud_drift;
 
                     float hash(vec2 p) {
                         vec3 a = fract(p.xyx * vec3(0.1031, 0.1030, 0.0973));
@@ -41,38 +87,44 @@ public partial class CircuitWorld
                         float y = EYEDIR.y;
                         float glow = clamp(dot(EYEDIR,sun_direction),0.,1.);
                         float west = pow(glow,6.);
-                        vec3 horizon = mix(vec3(.84,.9,.93),vec3(1.,.79,.53),west);
+                        vec3 horizon = mix(vec3(.84,.79,.80),vec3(1.,.61,.34),west);
                         horizon+=sunshine*vec3(.055,.016,-.024);
-                        vec3 rgb = mix(horizon,vec3(.26,.53,.76), smoothstep(.005,.55,y));
+                        vec3 rgb = mix(horizon,vec3(.24,.43,.66), smoothstep(.005,.55,y));
                         vec2 clouds = EYEDIR.xz / (max(y,.05) + .025);
+                        if(!AT_CUBEMAP_PASS) clouds-=tracklab_cloud_drift;
                         float field = ridge(clouds*1.4);
-                        float cloud = smoothstep(.53,.82,field);
-                        vec3 lit = mix(vec3(.97,.97,.99),vec3(1.,.79,.6),west);
+                        // Broken cloud at sunset on every venue. A scheduled
+                        // sunny spell opens the sky, independent of track grip.
+                        float cover=.081*(1.-sunshine)*(1.-overcast);
+                        float cloud = smoothstep(.51-cover,.79-cover,field);
+                        vec3 lit = mix(vec3(.82,.80,.85),vec3(1.,.68,.46),west);
                         lit+=sunshine*vec3(.042,.012,-.025);
                         float relief=0.;
                         if(detailed_light) {
                             // Sample towards the sun for a bright edge and a
-                            // cooler underside. Keep it anchored to view direction.
+                            // cooler underside. Move the relief with the bank.
                             vec2 p=clouds*1.4;
                             float edge=noise(p*11.)-.5;
                             field+=.072*edge;
                             relief=clamp((field-ridge(p+sun_direction.xz*.19))*3.,-.35,.42);
-                            cloud=smoothstep(.48,.73,field);
+                            cloud=smoothstep(.48-cover,.73-cover,field);
                             lit+=relief*vec3(.39,.34,.30)-vec3(.10,.09,.07)*cloud;
                             rgb=mix(rgb,vec3(.16,.36,.63),.65*smoothstep(.16,.88,y));
                         }
-                        rgb = mix(rgb, lit, cloud*.75*smoothstep(.04,.21,y));
+                        float rim=4.*cloud*(1.-cloud);
+                        lit+=vec3(.23,.115,.048)*rim*(.44+west);
+                        rgb = mix(rgb,lit,cloud*.84*smoothstep(.03,.16,y));
                         float halo=detailed_light ? .62+.38*(1.-cloud) : 1.;
                         halo+=sunshine*.18;
-                        rgb += halo*(vec3(.26,.14,.045)*west + vec3(.38,.23,.09)*pow(glow,90.));
+                        rgb += halo*(vec3(.23,.086,.02)*west + vec3(.38,.23,.09)*pow(glow,90.));
                         rgb += vec3(.39,.27,.15)*pow(glow,900.);
                         rgb = mix(rgb,vec3(1.,1.,.96),smoothstep(.99991,.99995,glow));
-                        float high = .075 + .16*ridge(side*7.);
+                        float high = .063 + .132*ridge(side*7.);
                         float low = .025 + .11*ridge(side*11.+7.);
                         if (airfield) { high *= .19; low *= .16; }
                         rgb = mix(vec3(.55,.65,.74)+west*vec3(.26,.14,.04),rgb,smoothstep(high-.001,high+.001,y));
                         rgb = mix(vec3(.38,.53,.59)+west*vec3(.2,.08,.04),rgb,smoothstep(low-.001,low+.001,y));
-                        rgb = mix(vec3(.67,.76,.83)+west*vec3(.22,.1,.02),rgb,smoothstep(.0,.13,y));
+                        rgb = mix(vec3(.72,.72,.78)+west*vec3(.26,.004,-.18),rgb,smoothstep(.0,.13,y));
                         vec3 storm=mix(vec3(.61,.67,.73),vec3(.26,.32,.4),smoothstep(.0,.48,y));
                         storm+=(vec3(.115,.12,.125)+relief*.29)*cloud*smoothstep(.04,.21,y);
                         if(detailed_light && overcast>0.) {

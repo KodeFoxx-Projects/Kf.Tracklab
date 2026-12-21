@@ -7,7 +7,9 @@ namespace TrackLab;
 public partial class Trackside
 {
     MultiMesh? flags;
-    MultiMesh legs=null!,coats=null!,helmets=null!,sleeves=null!,forearms=null!,hands=null!;
+    MultiMesh legs=null!,coats=null!,sleeves=null!,forearms=null!,hands=null!;
+    MultiMesh[] headgear=[];
+    int headOffset;
     float armLift,secondLift,idleClock;
     // The headless display server does not retain MultiMesh transforms.
     internal Vector3 FirstWrist {get; private set;}
@@ -17,15 +19,66 @@ public partial class Trackside
     void PrepareCrew()
     {
         if(flags!=null) return;
-        var uniform=new StandardMaterial3D { VertexColorUseAsAlbedo=true,
-            CullMode=BaseMaterial3D.CullModeEnum.Disabled,ShadingMode=BaseMaterial3D.ShadingModeEnum.Unshaded };
-        legs=Instances("Boots",new Kit(uniform).Legs());
-        coats=Instances("Overalls",new Kit(uniform).Coat());
-        helmets=Instances("Helmets",new Kit(uniform).Helmet());
-        sleeves=Instances("Sleeves",new Kit(uniform).Sleeve(false));
-        forearms=Instances("Forearms",new Kit(uniform).Sleeve(true));
+        var uniform=new ShaderMaterial { Shader=new Shader { Code="""
+            shader_type spatial;
+            render_mode unshaded, cull_disabled;
+            varying vec3 tint;
+            void vertex() {
+                tint=COLOR.rgb;
+                if(UV.x>1.5) tint*=mix(vec3(.09,.065,.05),vec3(.82,.59,.36),INSTANCE_CUSTOM.a);
+                else if(UV.x>.5) tint*=INSTANCE_CUSTOM.rgb;
+            }
+            void fragment() { ALBEDO=OUTPUT_IS_SRGB?tint:pow(tint,vec3(2.2)); }
+            """ } };
+        MultiMesh Tinted(string name,Mesh mesh)
+        {
+            var group=Instances(name,mesh);
+            group.UseColors=true;
+            group.UseCustomData=true;
+            return group;
+        }
+        legs=Tinted("Boots",new Kit(uniform).Legs());
+        coats=Tinted("Overalls",new Kit(uniform).Coat());
+        headgear=[
+            Tinted("Helmets",new Kit(uniform).Helmet()),
+            Tinted("RadioCaps",new Kit(uniform).Headset(false,true)),
+            Tinted("HardHats",new Kit(uniform).Headset(true,false)),
+            Tinted("RadioHeadsets",new Kit(uniform).Headset(false,false))
+        ];
+        sleeves=Tinted("Sleeves",new Kit(uniform).Sleeve(false));
+        forearms=Tinted("Forearms",new Kit(uniform).Sleeve(true));
         hands=Instances("Gloves",new Kit(uniform).Glove());
         flags=Instances("WavingFlags",WavingFlag());
+    }
+
+    // Interleave four head silhouettes. Each one needs just one batch, even
+    // on a long circuit. Appearance data is uploaded once per track build.
+    MultiMesh HeadBatch(int i)=>headgear[(i+headOffset)%headgear.Length];
+    static readonly uint[] SkinTones=[0x8c5338,0xf5bd90,0xcc8455,0xf1ad78,0x6f402e,0xd59265,0xaf693f];
+    void DressCrew(int i,int seed)
+    {
+        int kit=(seed+i*3)%5;
+        Color orange=kit==3 ? new(0xff7824ff) : new(0xfa591aff);
+        Color graphite=new(0x3b4754ff);
+        Color trouser=kit is 1 or 2 ? graphite : orange;
+        Color arm=kit is 2 or 4 ? graphite : orange;
+        var skin=new Color((SkinTones[(seed+i)%SkinTones.Length]<<8)|255);
+        skin.A=((seed+i*5)%9)/8f; // hair shade
+        static void Tint(MultiMesh group,int slot,Color colour)
+        {
+            // Compatibility multiplies COLOR by the instance colour before
+            // vertex(). Explicit white preserves trim and the baked shading.
+            group.SetInstanceColor(slot,Colors.White);
+            group.SetInstanceCustomData(slot,colour);
+        }
+        Tint(HeadBatch(i),i/headgear.Length,skin);
+        Tint(legs,i,trouser);
+        Tint(coats,i,orange);
+        for(int slot=i;slot<2*PostCount;slot+=PostCount)
+        {
+            Tint(sleeves,slot,arm);
+            Tint(forearms,slot,arm);
+        }
     }
     readonly ShaderMaterial cloth=new();
     float flagClock;
@@ -110,12 +163,18 @@ public partial class Trackside
             }
         }
         Reserve(_marshals,PostCount);
-        Reserve(legs,PostCount); Reserve(coats,PostCount); Reserve(helmets,PostCount);
+        Reserve(legs,PostCount); Reserve(coats,PostCount);
+        int seed=0;
+        foreach(char ch in circuit.VenueId ?? circuit.Name) seed=(seed*31+ch)%65521;
+        headOffset=seed%headgear.Length;
+        for(int i=0;i<headgear.Length;i++)
+            Reserve(HeadBatch(i),(PostCount+headgear.Length-1-i)/headgear.Length);
         Reserve(sleeves,PostCount*2); Reserve(forearms,PostCount*2);
         Reserve(hands,PostCount*2); Reserve(flags!,PostCount*2);
         for(int i=0;i<PostCount;i++)
         {
             var post=_postFrames[i];
+            DressCrew(i,seed);
             _marshals.SetInstanceTransform(i,post);
             legs.SetInstanceTransform(i,post.TranslatedLocal(Feet));
         }
@@ -146,7 +205,7 @@ public partial class Trackside
             var torso=new Transform3D(Basis.FromEuler(new(.085f+lean*.65f,scan*.41f,-lean)),hips);
             coats.SetInstanceTransform(i,stand*torso);
             var gaze=new Basis(Vector3.Up,scan+.22f)*new Basis(Vector3.Right,.06f*MathF.Sin(beat));
-            helmets.SetInstanceTransform(i,stand*torso*new Transform3D(gaze,new Vector3(0,.61f,.009f)));
+            HeadBatch(i).SetInstanceTransform(i/headgear.Length,stand*torso*new Transform3D(gaze,new Vector3(0,.61f,.009f)));
             for(int j=0;j<2;j++)
             {
                 int side=j==0?1:-1, slot=i+j*PostCount;

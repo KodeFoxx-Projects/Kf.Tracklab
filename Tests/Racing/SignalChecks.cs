@@ -267,12 +267,14 @@ static class SignalChecks
             tow.Flag == TrackFlag.None && tow.RedLights == 1 && !tow.NeedsRecovery && !tow.HasLostWheel &&
             !tow.HasTornTyre && tow.ImpactWheel == -1 && tow.ExternalRecovery, "reset after transport");
 
-        foreach (var circuit in Examples.All())
+        var circuits = Examples.All().Concat(Heathrow.Create()).Concat(Antwerp.Create()).ToArray();
+        var classes = Enum.GetValues<CarClass>();
+        foreach (var circuit in circuits)
         {
             var course = Geometry.Build(circuit);
             var reference = new RaceLine(circuit, course);
-            foreach (var car in Enum.GetValues<CarClass>()) CheckStunt(circuit, course, reference, car);
+            foreach (var car in classes) CheckStunt(circuit, course, reference, car);
         }
-        Console.WriteLine("Forced crashes, red-flag stops, cancellation and record preservation passed on every preset and class.");
+        Console.WriteLine($"Forced crashes, red-flag stops, cancellation and record preservation passed on {circuits.Length} circuits × {classes.Length} classes.");
     }
 }

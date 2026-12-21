@@ -27,6 +27,7 @@ public partial class Studio
         if (layout == null) return;
         targets.Clear();
         if(confirmExit) { DrawExitPrompt(); return; }
+        if(circuitFlyover) { DrawCircuitFlyover(); return; }
         if(showingLineup) return;
         if(tvInteractive) { DrawTVPass(); return; }
         if(benchmarking) { DrawBenchmark(); return; }

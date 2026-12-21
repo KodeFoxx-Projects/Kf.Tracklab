@@ -379,7 +379,7 @@ public partial class Studio
         Label(controls,x,y+652,14,Dim,medium,0,532);
         Button(new(r-430,y+614,107,44),"Start screen",GoHome);
         Button(new(r-316,y+614,96,44),"Exit game",RequestExit);
-        Button(new Rect2(r-211,y+610,211,52),"Start hotlap",canLaunch?StartSession:null,"play",canLaunch,padDefault:true);
+        Button(new Rect2(r-211,y+610,211,52),"Start hotlap",canLaunch?StartHotlap:null,"play",canLaunch,padDefault:true);
         if(voiceList!=VoiceList.Closed) VoiceChoices();
     }
 }

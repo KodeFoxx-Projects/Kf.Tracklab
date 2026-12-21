@@ -39,6 +39,48 @@ public partial class Trackside : Node3D
         }
     }
 
+    // Keep a bright sun from clipping the kit's painted walls. Match the
+    // circuit's bounded fill and sun response while retaining cast shadows.
+    readonly Shader kitLight=new() { Code="""
+        shader_type spatial;
+        render_mode ambient_light_disabled, fog_disabled;
+        uniform vec4 paint : source_color;
+        uniform sampler2D decal : source_color, hint_default_white;
+        uniform float haze;
+        void fragment() {
+            // Compatibility applies environment fog again in the light pass.
+            // Blend one layer, at the same distance as the adjoining circuit.
+            float mist=PROJECTION_MATRIX[3][3]>.5 ? 0. : 1.-exp(-max(0.,length(VERTEX)-12.)*haze);
+            vec3 veil=vec3(.697,.704,.772);
+            vec3 base=paint.rgb*texture(decal,UV).rgb;
+            ALBEDO=mix(base,OUTPUT_IS_SRGB?veil:pow(veil,vec3(2.2)),mist);
+        }
+        void light() {
+            if(LIGHT_IS_DIRECTIONAL) {
+                float direct=clamp(dot(normalize(NORMAL),LIGHT),0.,1.)*ATTENUATION;
+                vec3 light=vec3(.43,.5,.61)+vec3(.48,.39,.25)*direct;
+                DIFFUSE_LIGHT+=OUTPUT_IS_SRGB?light:pow(light,vec3(2.2));
+            }
+        }
+        """ };
+    Mesh TracksideMesh(Mesh source)
+    {
+        var mesh=(Mesh)source.Duplicate();
+        for(int i=0;i<mesh.GetSurfaceCount();i++)
+        {
+            if(mesh.SurfaceGetMaterial(i) is not StandardMaterial3D original) continue;
+            var paint=new ShaderMaterial { Shader=kitLight };
+            propPaint.Add(paint);
+            paint.SetShaderParameter("haze",propHaze);
+            paint.SetShaderParameter("paint",original.AlbedoColor.SrgbToLinear());
+            if(original.AlbedoTexture!=null) paint.SetShaderParameter("decal",original.AlbedoTexture);
+            mesh.SurfaceSetMaterial(i,paint);
+        }
+        return mesh;
+    }
+    readonly List<ShaderMaterial> propPaint=new();
+    float propHaze;
+
     Group Read(string name)
     {
         if (groups.TryGetValue(name,out var cached)) return cached;
@@ -51,7 +93,7 @@ public partial class Trackside : Node3D
             {
                 var bounds=local*part.GetAabb();
                 group.Bounds=group.Parts.Count==0 ? bounds : group.Bounds.Merge(bounds);
-                var mesh=new MultiMesh {TransformFormat=MultiMesh.TransformFormatEnum.Transform3D, Mesh=part.Mesh};
+                var mesh=new MultiMesh {TransformFormat=MultiMesh.TransformFormatEnum.Transform3D, Mesh=TracksideMesh(part.Mesh)};
                 group.Parts.Add((mesh,local));
                 var instance=new MultiMeshInstance3D{ Multimesh=mesh, Name=name };
                 AddChild(instance);
@@ -100,6 +142,12 @@ public partial class Trackside : Node3D
     {
         this.terrain=terrain;
         Visible=true;
+        float haze=c.VenueId==Antwerp.Id ? .00155f : c.Forest ? .0034f : .0026f;
+        if(propHaze!=haze)
+        {
+            propHaze=haze;
+            foreach(var paint in propPaint) paint.SetShaderParameter("haze",haze);
+        }
         crowds.Clear();
         foreach(var g in groups.Values) g.Instances.Clear();
         if (layout.Pit.Length>1)
@@ -125,6 +173,7 @@ public partial class Trackside : Node3D
         {
             for(int i=-1;i<=1;i+=2)
             {
+                if(i<0 && terrain.HasZolderControl) continue;
                 V office=center+forward*((half+21)*i)+side*19;
                 if (!clear.Fits(office,forward,31,20)) continue;
                 Place(i<0?"pitsoffice":"pitsgarage",office,-side,28,i<0?14:10,18);

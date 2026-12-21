@@ -200,7 +200,7 @@ public partial class RaceCar : Node3D
                 vec3 n = normalize(mat3(INV_VIEW_MATRIX) * NORMAL);
                 vec3 eye = normalize(mat3(INV_VIEW_MATRIX) * VIEW);
                 if (dot(n,eye) < 0.) n = -n;
-                vec3 sun = normalize(vec3(-.62,.31,-.78));
+                vec3 sun = normalize(vec3(-.62,.221,-.78));
                 vec3 r = reflect(-eye,n);
                 float diff = max(0.,dot(n,sun));
                 float rim = pow(1.-max(0.,dot(n,eye)),3.);

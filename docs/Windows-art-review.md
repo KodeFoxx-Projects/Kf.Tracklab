@@ -4,7 +4,7 @@
 
 ## What ships
 
-Paths in the table start in [Scenery](../Scenery) unless another folder is named. TrackLab builds the procedural assets from C# in metres. Only the two rows marked GLB use imported models.
+Paths in the table start in [Scenery](../Scenery) unless another folder is named. TrackLab builds the procedural assets from C# in metres. Rows marked GLB include imported models.
 
 | Family | Source and construction | What to check on the move |
 |---|---|---|
@@ -21,6 +21,12 @@ Paths in the table start in [Scenery](../Scenery) unless another folder is named
 | Water and rain | `TrackWater.cs`, `Editor/Weather.cs`, `Editor/LensRain.cs`, wet shading in `CircuitWorld.cs` | Check a dry line after rain, tyre spray, streaks and lens drops. Inspect glare on the braking markers. |
 | Heathrow · GLB | [Comet](../Assets/Heathrow/Comet.glb), [import settings](../Assets/Heathrow/Comet.glb.import), [Blender source](../tools/blender/Heathrow/comet.py) | Check wheel contact, paint colours, the jet bridge and engine clearance on Club's infield straight. |
 | Heathrow · procedural | `Airfield.cs`, `RegionalAircraft.cs`, `Core/Heathrow.cs` | Track the high-wing turboprops, service tugs and stairs, retired runway thresholds and tower across all three routes. |
+| Spa · GLB | [Endurance Tower and Raidillon](Spa-landmarks.md), [Blender source](../tools/blender/Spa/endurance.py) | Check tower glazing, the view up the hill, the simplified tower and the transition away from Spa. |
+| Circuit Zolder | [VIP hospitality, turbine skyline and bridges](Zolder-landmarks.md) | Check the race-control roofline, bridge clearances, prop suppression and rotor motion. |
+| Fictional venues | [Site inventory and test positions](Fictional-landmarks.md) | Check each landmark from the road and the flight. Place an overlapping object and verify it takes priority. |
+| Antwerp · GLB | [Rijnkaai crane](../tools/blender/Antwerp/README.md), `Scheldt.cs`, `AntwerpClock.cs` | Look for the six shared cranes, quayside balconies, boat reflections, cathedral clock and the low power silhouettes. |
+| Water and shoreline | `WaterBodies.cs`, `WaterReflection.cs` | Rotate a pond and a lake. Compare rain, calm air, strong wind and the nearest reflection plane. |
+| Animated cloth and crowds | `CircuitFabric.cs`, `MarshalKit.cs`, `Marshals.cs`, `CircuitWorld.cs` | Review local flags in a breeze. Switch all four crowd levels. Verify the nine temporary stands across the three Antwerp routes. |
 | Antwerp | `AntwerpCity.cs`, `AntwerpLandmarks.cs`, `Core/Antwerp.cs` | Follow the quay under the cranes. Look for clipped boats, street barriers, landmarks and balcony or window shimmer. |
 | Designer scenery | `CircuitProps.cs`, `PropPlacement.cs`, `Editor/PropEditor.cs` | Rotate every prop, move a road across it, undo, save, reopen and switch venues. Check the pit approach and adjacent custom placements. |
 

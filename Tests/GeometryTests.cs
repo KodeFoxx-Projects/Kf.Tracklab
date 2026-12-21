@@ -93,6 +93,26 @@ Check(PropPlacement.ClearOfObjects(tree,edited[0]) &&
     Vector2.Distance(PropPlacement.Forward(90),-Vector2.UnitX)<.001f, "Rotated apron and nose direction");
 Check(!Fits(tree with { X=float.NaN }) && !Fits(tree with { Angle=float.PositiveInfinity }) &&
     !Fits(tree with { Kind=(PropKind)100 }), "Invalid scenery must be rejected before drawing");
+var pond=new TrackProp(PropKind.Pond,0,0,0);
+var lake=pond with { Kind=PropKind.Lake };
+foreach (var body in new[]{pond,lake})
+{
+    Check(PropPlacement.WaterLevel(body,_=>5.4f,out float level) && Math.Abs(level-5.14f)<.01f,
+        "Level water follows the local ground datum");
+    Check(!PropPlacement.WaterLevel(body,v=>v.X*.03f,out _) &&
+        !PropPlacement.WaterLevel(body,v=>v.LengthSquared()<30?3:0,out _) &&
+        !PropPlacement.WaterLevel(body,_=>float.NaN,out _),
+        "Reject sloping terrain, interior ridges and invalid heights");
+    for (int angle=0;angle<360;angle++)
+        Check(PropPlacement.Shore(body.Kind,angle*MathF.PI/180).LengthSquared() is >.5f and <1f,
+            "The irregular bank stays inside the rotated footprint");
+}
+Check(!PropPlacement.WaterLevel(pond,p=>p.X*.015f,out _) &&
+    PropPlacement.WaterLevel(pond with {Angle=90},p=>p.X*.015f,out _),
+    "Shoreline validation follows the orientation of the basin");
+Check(!PropPlacement.Overlaps(pond,new(41,0),Vector2.UnitX,2,2) &&
+    PropPlacement.Overlaps(lake,new(41,0),Vector2.UnitX,2,2),
+    "Pond and lake footprints differ");
 var antwerp = Antwerp.Create();
 var harbour = antwerp.Select(Geometry.Build).ToArray();
 Check(antwerp.Select(c=>c.Name).SequenceEqual(["Antwerp GP","Antwerp Historic","Antwerp Docks"]) &&

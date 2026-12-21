@@ -8,7 +8,7 @@ namespace TrackLab;
 public enum KerbMode { Auto, None, Left, Right, Both }
 public enum KerbPattern { Classic, Tricolour, Grouped }
 public enum KerbMark { Slashes, Chevron, Diamond, Bolt, Chequer, Ring }
-public enum PropKind { Aircraft, Hangar, Tower, Grandstand, Tree }
+public enum PropKind { Aircraft, Hangar, Tower, Grandstand, Tree, Pond, Lake }
 public readonly record struct TrackProp(PropKind Kind, float X, float Y, float Angle);
 
 /// <summary>Intersection of two straights, with the requested fillet radius in metres.</summary>

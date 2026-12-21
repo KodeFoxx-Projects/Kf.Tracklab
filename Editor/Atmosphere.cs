@@ -51,6 +51,7 @@ public partial class Studio
         }
         Channel(menuTrack,arrangement);
         Channel(fullSong,InterfaceSample("menu",true));
+        AddChild(flyoverScore);
         Channel(venue,Original("PitLane"));
         Channel(workshop,InterfaceSample("garage",true));
         InitInterfaceAudio();
@@ -61,6 +62,7 @@ public partial class Studio
         if(mixOpen) { SavePreferences(); mixOpen=false; }
         menuTrack.Stop();
         fullSong.Stop();
+        flyoverScore.Stop();
         venue.Stop();
         workshop.Stop();
         foreach(var player in uiVoices) player?.Stop();

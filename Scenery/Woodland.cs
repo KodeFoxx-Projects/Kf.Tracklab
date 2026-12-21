@@ -238,7 +238,7 @@ public partial class CircuitWorld
 
                 void vertex() {
                     vec3 origin = MODEL_MATRIX[3].xyz;
-                    vec3 beam = normalize(vec3(.62,-.31,.78));
+                    vec3 beam = normalize(vec3(.62,-.221,.78));
                     vec3 eye = normalize(CAMERA_POSITION_WORLD-origin);
                     vec3 span = normalize(cross(eye,beam)+vec3(.00001));
                     float width = length(MODEL_MATRIX[0].xyz);
@@ -411,10 +411,18 @@ public partial class CircuitWorld
             var (width,depth) = PropPlacement.Size(prop.Kind);
             Reserve(_cleared,new V(prop.X,prop.Y),.5f*MathF.Sqrt(width*width+depth*depth)+18);
         }
+        ReserveLandmark();
+        ReserveSpaTrees();
+        if ((c.VenueId ?? c.Name)=="Circuit Zolder") ClearZolderTrees();
         RefreshTrees(true);
     }
 
-    public override void _Process(double delta) => RefreshTrees(false);
+    public override void _Process(double delta)
+    {
+        AdvanceCloudWind();
+        RefreshTrees(false);
+        UpdateMirror();
+    }
 
     // Clip distant forest beyond the atmospheric haze. Avoid a buffer upload on every frame.
     private bool _castingTrees;

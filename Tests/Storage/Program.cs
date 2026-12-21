@@ -228,7 +228,8 @@ static void TestVenueLayouts(string path)
     source.Name="Café racing";
     projects.Save(source);
     var variant=ProjectStore.NewLayout(source);
-    variant.Props=[new(PropKind.Hangar,123,246,15),new(PropKind.Tree,-200,-12,0)];
+    variant.Props=[new(PropKind.Hangar,123,246,15),new(PropKind.Tree,-200,-12,0),
+        new(PropKind.Pond,80,40,45),new(PropKind.Lake,-215,-135,270)];
     variant.Width=22;
     variant.Points.RemoveAt(2);
     var shortTrack=projects.SaveCopy(variant,"Short")!;
@@ -261,9 +262,11 @@ static void TestVenueLayouts(string path)
     Check(!maps.Exists(venueKey) && library.Load("Short")!=null,"Forget the map without touching the design");
     var independent=sibling.Copy();
     independent.Props!.Clear();
-    Check(sibling.Props!.Count==2 && source.Props==null,"Props preserve undo isolation");
+    Check(sibling.Props!.Count==4 && source.Props==null,"Props preserve undo isolation");
     var portable=Path.Combine(path,"Short.tracklab");
     ProjectStore.ExportCircuit(sibling,portable);
+    Check(File.ReadAllText(portable).Contains("\"pond\"") && File.ReadAllText(portable).Contains("\"lake\""),
+        "Water objects use portable enum names");
     var other=new ProjectStore(Path.Combine(path,"import"));
     var imported=other.SaveCopy(ProjectStore.PreviewImport(portable),"Touring")!;
     Check(imported.Props!.SequenceEqual(variant.Props!) && !File.ReadAllText(portable).Contains("private reference") &&

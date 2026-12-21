@@ -14,7 +14,7 @@ public partial class Studio
     float tvAge, tvDuration, tvPass, tvLast, tvSide, tvHeight;
     float tvFocusPhase, tvEntrySpeed, tvTightenTime, tvExit;
     int tvSequence, tvStation, tvMoving;
-    bool tvInPit;
+    bool tvInPit,quayView;
 
     static bool OnTripod(TvShot shot) => shot is TvShot.LongLens or TvShot.Kerb or TvShot.Terrace;
 
@@ -102,6 +102,13 @@ public partial class Studio
             eye=target+World(tvFlight*along+SurfaceMap.Right(tvFlight)*(across*tvSide),height);
             tvFocusPhase=Mathf.SmoothStep(0,.52f,u)*(1-Mathf.SmoothStep(.71f,1,u));
             frame=aerial ? 44-10*u-2*tvFocusPhase : 56-10*u-3*tvFocusPhase;
+            if(quayView)
+            {
+                // Look towards the river from above the old town. Keep the
+                // framing continuous through this cut even as the car turns.
+                eye=target+new Vector3(88-27*u,80-10*u,40-48*u);
+                frame=86-28*u;
+            }
         }
         else
         {
@@ -172,6 +179,7 @@ public partial class Studio
 
     void SelectTvShot(float distance,float toBridge,bool nearBridge,bool pit)
     {
+        quayView=false;
         sound.BroadcastCut();
         tvAge=0;
         tvHeading=race.Forward;
@@ -222,6 +230,8 @@ public partial class Studio
         };
         if(tvShot is TvShot.Establishing or TvShot.Aerial)
         {
+            quayView=tvShot==TvShot.Establishing && track.VenueId==Antwerp.Id &&
+                race.Position.X+race.Position.Y*.31f<195 && race.Position.Y is >-480 and <950;
             V heading=OnLap(distance+68)-OnLap(distance-14);
             tvFlight=heading.LengthSquared()<1?tvHeading:V.Normalize(heading);
         }

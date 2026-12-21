@@ -13,11 +13,132 @@ public partial class CircuitWorld
         _batch.Align(default);
         bool detail = !fast && !_economy;
         bool Site(V p,float dx,float dy)=>_clearance.Fits(p,V.UnitX,dx,dy) && ClearOfProps(p,V.UnitX,dx,dy);
-        if (Site(new(220,238),132,84)) Cathedral(detail);
+        if (Site(new(220,238),132,84))
+        {
+            Cathedral(detail);
+            ShowAntwerpClock();
+            if(FlyoverSite==null) SetFlyoverSite("Onze-Lieve-Vrouwekathedraal",new(220,238),123);
+        }
+        else HideAntwerpClock();
         if (Site(V.Zero,80,80)) HetSteen(detail);
         if (Site(new(473,455),92,76)) Boerentoren(detail);
         if (Site(new(162,177),20,20)) Brabo(detail);
+        if (CitySite(new(62,191),33,78)) CityHall(detail);
         GuildHouses(detail);
+    }
+
+    // Keep each side as one face. Horizontal UV distance is in metres, so
+    // courses meet at the corners and never stretch with the building width.
+    private void Masonry(V p,float dx,float dz,float floor,float top,uint stone,int material=-8)
+    {
+        V x=V.UnitX*(dx*.5f),z=V.UnitY*(dz*.5f);
+        void Face(V a,V b,float length,float shade)=>
+            _batch.Quad(At(a,floor),At(a,top),At(b,top),At(b,floor),stone,material,shade,0,length);
+        Face(p-x-z,p+x-z,dx,.88f);
+        Face(p+x-z,p+x+z,dz,.68f);
+        Face(p+x+z,p-x+z,dx,.77f);
+        Face(p-x+z,p-x-z,dz,.96f);
+        _batch.Flat(p,V.UnitX,dx,dz,top,stone);
+    }
+
+    private void Panel(V p,V side,float width,float y,float top,uint colour)
+    {
+        V r=side*width*.5f;
+        _batch.Quad(At(p-r,y),At(p-r,top),At(p+r,top),At(p+r,y),colour);
+    }
+
+    private void Mullions(V p,V side,float width,float y,float height,uint stone)
+    {
+        Panel(p,side,.11f,y,y+height,stone);
+        Panel(p,side,width,y+height*.62f,y+height*.62f+.12f,stone);
+    }
+
+    // Eight bays on either side of the three-bay projecting front, pink
+    // rusticated arcade, sandstone orders and an open gallery under slate.
+    private void CityHall(bool detail)
+    {
+        V p=new(62,191);
+        const uint pink=0xcc907b,cream=0xe6d4ad,grey=0x6a6b69,gold=0xf2bc42;
+        Masonry(p,25,76,-.55f,5.1f,pink);
+        Masonry(p,25,76,5.1f,16,cream);
+        Masonry(p,24,76,16,19,0x444444);
+        Gable(p,V.UnitY,77,26,19,27,cream);
+        var porch=p+V.UnitX*12.7f;
+        Masonry(porch,2.4f,13,-.55f,23,cream);
+        Masonry(porch,2.2f,9,23,28,pink);
+        Masonry(porch,2,5,28,32,cream);
+        Gable(porch,V.UnitX,2.4f,6,32,35,cream);
+        Spire(porch,35,37,.62f,.34f,gold);
+        ReadOnlySpan<CircuitFlag> flags=[CircuitFlag.Belgium,CircuitFlag.Netherlands,CircuitFlag.France,
+            CircuitFlag.Germany,CircuitFlag.Ukraine,CircuitFlag.Italy,CircuitFlag.Austria,CircuitFlag.Hungary];
+        for(int s=-1;s<=1;s+=2)
+        {
+            V n=V.UnitX*s,side=V.UnitY;
+            V front=p+n*12.58f;
+            V flank=p+side*(38.1f*s);
+            for(int i=-2;i<=2;i++)
+            {
+                var axis=flank+V.UnitX*(4.4f*i);
+                for(int level=0;level<4;level++)
+                {
+                    float y=level*5+.9f;
+                    Panel(axis,V.UnitX,2.52f,y,y+2.9f,0x35444f);
+                    if(detail) Mullions(axis+side*(.04f*s),V.UnitX,2.52f,y,2.9f,cream);
+                }
+            }
+            foreach(float y in (ReadOnlySpan<float>)[5,10,15.5f,18.75f])
+            {
+                Box(front,side,76,.75f,y-.14f,y+.2f,grey);
+                Box(front+n*.1f,side,76,.6f,y+.2f,y+.39f,cream);
+                Box(flank,V.UnitX,25,.75f,y-.14f,y+.2f,grey);
+            }
+            for(int i=-9;i<=9;i++)
+            {
+                bool centre=s>0 && Math.Abs(i)<2;
+                V bay=front+side*(4*i)+n*(centre?1.44f:0);
+                Panel(bay,side,2.95f,-.5f,2.6f,0x403333);
+                for(int j=0;j<6;j++)
+                {
+                    Vector3 Arch(int k)=>At(bay+side*(1.475f*MathF.Cos(k*MathF.PI/6)),2.6f+1.475f*MathF.Sin(k*MathF.PI/6));
+                    _batch.Quad(At(bay,2.6f),Arch(j),Arch(j+1),At(bay,2.6f),0x403333);
+                }
+                Panel(bay,side,2.97f,16.3f,18.7f,0x373c40);
+                for(int level=0;level<2;level++)
+                {
+                    float y=6+level*5;
+                    Panel(bay,side,2.45f,y,y+3.33f,0x34414b);
+                    if(detail) Mullions(bay+n*.07f,side,2.45f,y,3.33f,cream);
+                }
+                if(!detail) continue;
+                Box(bay+side*1.72f,side,.4f,.42f,5.2f,18.84f,cream);
+                if(!centre)
+                {
+                    var dormer=bay-n*3;
+                    Box(dormer,V.UnitX,2,1.9f,20.2f,22.7f,grey);
+                    Gable(dormer,V.UnitX,2.2f,2.1f,22.7f,24,cream);
+                    Panel(dormer+n*1.03f,side,1.12f,20.6f,22.55f,0x24303b);
+                }
+                else
+                {
+                    Panel(bay,side,2.6f,19.5f,22.15f,0x8c3330);
+                    var relief=bay+n*.08f;
+                    Panel(relief,side,1.65f,20.45f,21.9f,gold);
+                    _batch.Quad(At(relief-side*.825f,20.45f),At(relief,19.9f),
+                        At(relief+side*.825f,20.45f),At(relief,20.45f),gold);
+                    Panel(relief+n*.04f,side,.3f,20.34f,21.7f,0x94422c);
+                    Panel(relief+n*.04f,side,1.25f,21,21.25f,0x94422c);
+                }
+                if(s<0) continue;
+                V pole=bay+n*2.85f;
+                Box(bay+n*1.4f,side,.12f,2.96f,12,12.14f,0x584742);
+                Box(pole,side,.1f,.1f,12,15.8f,gold);
+                VenueFlag(pole,15.7f,2.15f,flags[(i+9)%flags.Length]);
+            }
+        }
+        // The small triangular crown and the statue in the central niche.
+        Lancet(porch+V.UnitX*1.15f,V.UnitY,3.2f,23.2f,27.8f);
+        Spire(porch+V.UnitX*1.6f,23.2f,26,.76f,.42f,cream);
+        Spire(porch+V.UnitX*1.6f,26,26.9f,.38f,.30f,gold);
     }
 
     // Narrow independent plots on the north side of the market. Both stepped
@@ -33,7 +154,7 @@ public partial class CircuitWorld
             uint stone=facades[i];
             int levels=4+(i*5)%3;
             float height=levels*3.6f;
-            Box(centre,V.UnitX,11.85f,18,-.6f,height,stone);
+            Masonry(centre,11.85f,18,-.6f,height,stone,i%3==1?-8:-7);
             Gable(centre,V.UnitY,18,11.7f,height,height+6,stone);
             for(int sign=-1;sign<=1;sign+=2)
             {
@@ -41,9 +162,12 @@ public partial class CircuitWorld
                 for(int tier=0;tier<5;tier++)
                 {
                     float width=11.8f-2.28f*tier,y=height+tier*1.35f;
-                    Box(end,V.UnitX,width,.55f,y,y+1.35f,stone);
+                    Masonry(end,width,.55f,y,y+1.35f,stone,i%3==1?-8:-7);
                     Box(end,V.UnitX,width+.16f,.74f,y+1.17f,y+1.35f,trim);
                     if(tier<3) Lancet(end+new V(0,sign*.31f),V.UnitX,1.05f,y+.08f,y+1.12f);
+                    if(detail && i%3==1 && tier<4)
+                        for(int edge=-1;edge<=1;edge+=2)
+                            Spire(end+V.UnitX*(edge*(width/2-.45f)),y+1.35f,y+2.6f,.37f,0,gilt,4);
                 }
                 Spire(end,height+6.75f,height+8.5f,.56f,0,gilt,4);
                 for(int floor=0;floor<levels;floor++)
@@ -54,12 +178,20 @@ public partial class CircuitWorld
                     {
                         var pane=end+new V(bay*3.65f,0);
                         if(floor==0)
+                        {
                             Lancet(pane,V.UnitX,2.55f,-.5f,3.3f,bay==0?0x563832u:0x303e48u);
+                            if(detail && bay==0)
+                            {
+                                Box(pane,V.UnitX,2.95f,1.26f,2.75f,3.15f,i%2==0?0x844635u:0x355345u);
+                                Box(pane,V.UnitX,2.98f,1.28f,2.69f,2.78f,gilt);
+                            }
+                        }
                         else
                         {
                             V l=pane-V.UnitX*1.05f,r=pane+V.UnitX*1.05f;
                             _batch.Quad(At(l,y+.43f),At(l,y+2.9f),At(r,y+2.9f),At(r,y+.43f),
                                 (i+floor+bay)%7==0?0xe7bd7du:0x273c48u);
+                            if(detail) Mullions(pane+V.UnitY*(sign*.05f),V.UnitX,2.1f,y+.43f,2.47f,trim);
                         }
                     }
                 }
@@ -68,36 +200,24 @@ public partial class CircuitWorld
                     Box(end+V.UnitX*(column*1.82f),V.UnitX,.38f,.62f,.1f,height,trim);
                 Box(end,V.UnitX,11.9f,1,height-.3f,height+.1f,gilt);
                 if((i+sign)%3!=0) continue;
-                V flag=end+new V(0,sign*1.7f);
+                V flag=end+new V(0,sign*2.85f);
                 Box(flag,V.UnitX,.11f,.11f,height-4,height+2,0x594f4b);
-                Box((end+flag)*.5f,V.UnitX,.13f,1.9f,height-4,height-3.85f,gilt);
-                if(i%2==0)
-                {
-                    var right=flag+V.UnitX*3;
-                    _batch.Quad(At(flag,height),At(flag,height+1),At(right,height+1),At(right,height),0xfff9ed);
-                    _batch.Quad(At(flag,height+1),At(flag,height+2),At(right,height+2),At(right,height+1),0xd32336);
-                    continue;
-                }
-                for(int part=0;part<3;part++)
-                {
-                    V a=flag+V.UnitX*part,b=a+V.UnitX;
-                    _batch.Quad(At(a,height),At(a,height+2),At(b,height+2),At(b,height),
-                        part==0?0x15161au:part==1?0xffd132u:0xd32336u);
-                }
+                Box((end+flag)*.5f,V.UnitX,.13f,3.05f,height-4,height-3.85f,gilt);
+                AddFlag(flag,height+1.94f,2.25f,RegionalFlag((i+sign)/3,Emblem.Antwerp));
             }
         }
     }
 
     // One profile handles octagonal bell towers, round turrets and copper roofs.
-    private void Spire(V p,float y,float top,float r,float end,uint ink,int sides=8)
+    private void Spire(V p,float y,float top,float r,float end,uint ink,int sides=8,int material=0)
     {
         V Rim(int i)=>new(MathF.Cos(MathF.Tau*i/sides),MathF.Sin(MathF.Tau*i/sides));
         V a=V.UnitX;
         for(int i=1;i<=sides;i++)
         {
             V b=Rim(i);
-            _batch.Quad(At(p+a*r,y),At(p+b*r,y),At(p+b*end,top),At(p+a*end,top),ink,
-                shade:.80f-.10f*(a.X+a.Y+b.X+b.Y));
+            _batch.Quad(At(p+a*r,y),At(p+a*end,top),At(p+b*end,top),At(p+b*r,y),ink,
+                material,.80f-.10f*(a.X+a.Y+b.X+b.Y),0,V.Distance(a,b)*r);
             if(end>0 && i%2==0)
                 _batch.Quad(At(p,top),At(p+Rim(i-2)*end,top),At(p+a*end,top),At(p+b*end,top),ink);
             a=b;
@@ -123,22 +243,20 @@ public partial class CircuitWorld
         _batch.Quad(At(l,arch),At(p,top),At(r,arch),At(p,arch),ink);
     }
 
-    // The west rose and belfry clocks use the same inset rim. Variations in
-    // the glass keep the facade legible from a moving street-level camera.
-    private void Roundel(V p,V side,float y,float radius,bool clock)
+    // Alternate coloured glass and leaded spokes around the west rose.
+    private void Roundel(V p,V side,float y,float radius)
     {
         Vector3 Point(float angle,float scale)=>At(p+side*(MathF.Cos(angle)*scale*radius),
             y+MathF.Sin(angle)*scale*radius);
         for(int i=0;i<24;i++)
         {
             float a=i*MathF.PI/12,b=a+MathF.PI/12;
-            uint glass=clock?0x192331u:(i%3) switch {0=>0x345775u,1=>0x81514du,_=>0x416777u};
+            uint glass=(i%3) switch {0=>0x345775u,1=>0x81514du,_=>0x416777u};
             _batch.Quad(Point(a,0),Point(a,.88f),Point(b,.88f),Point(b,0),glass);
-            _batch.Quad(Point(a,.88f),Point(a,1),Point(b,1),Point(b,.88f),clock?0xf5c556u:0xf0d9b2u);
+            _batch.Quad(Point(a,.88f),Point(a,1),Point(b,1),Point(b,.88f),0xf0d9b2);
             if(i%2!=0) continue;
-            float r=clock?.68f:.2f;
             var bias=At(Right(side)*-.05f,0);
-            _batch.Quad(Point(a,r)+bias,Point(a,.9f)+bias,Point(a+.07f,.9f)+bias,Point(a+.07f,r)+bias,0xffdc77);
+            _batch.Quad(Point(a,.2f)+bias,Point(a,.9f)+bias,Point(a+.07f,.9f)+bias,Point(a+.07f,.2f)+bias,0xffdc77);
         }
     }
 
@@ -146,9 +264,9 @@ public partial class CircuitWorld
     {
         const uint stone=0xe6dbbb, white=0xfff0cc, slate=0x455362;
         V centre=new(220,238), transept=new(238,238);
-        Box(centre,V.UnitX,122,42,-1,15,stone);
-        Box(centre,V.UnitX,121,18,14,30,stone);
-        Box(transept,V.UnitY,74,19,-1,30,stone);
+        Masonry(centre,122,42,-1,15,stone);
+        Masonry(centre,121,18,14,30,stone);
+        Masonry(transept,19,74,-1,30,stone);
         Gable(centre,V.UnitX,123,20,30,42,stone);
         Gable(transept,V.UnitY,75,21,30,42,stone);
         // The crossing has a small slate lantern, separate from the west towers.
@@ -164,7 +282,7 @@ public partial class CircuitWorld
             {
                 for(int i=-2;i<=2;i++)
                     Box(gable+new V(i*2,s*.06f),V.UnitX,.36f,.42f,1,24-Math.Abs(i)*2,stone);
-                Roundel(gable+V.UnitY*(.4f*s),-V.UnitX*s,30,4.7f,false);
+                Roundel(gable+V.UnitY*(.4f*s),-V.UnitX*s,30,4.7f);
             }
             var flank=centre+V.UnitY*(s*20);
             Box(flank,V.UnitX,122,3,14,16,white);
@@ -181,10 +299,10 @@ public partial class CircuitWorld
                 var inner=pier-V.UnitY*(12*s);
                 _batch.Quad(At(pier,16),At(pier,19),At(inner,28),At(inner,25),stone);
             }
-            V west=centre+new V(-51,s*16);
             bool north=s<0;
+            V west=north?Belfry:centre+new V(-51,s*16);
             float height=north ? 68 : 54;
-            Box(west,V.UnitX,19,19,-1,height,stone);
+            Masonry(west,19,19,-1,height,stone);
             for(int stage=1;stage<=3;stage++)
                 Box(west,V.UnitX,21,21,stage*17-1,stage*17,white);
             // The south tower was left unfinished. The northern belfry
@@ -206,10 +324,7 @@ public partial class CircuitWorld
                         Box(window+n*.08f,Right(n),4.4f,.24f,i*17+10,i*17+10.4f,stone);
                     }
                 if(!north) continue;
-                V side=Right(n);
-                Roundel(wall,side,60,5,true);
-                Box(wall+n*.12f,side,.4f,.12f,60,63.4f,0xffdc77);
-                Box(wall+n*.12f+side*1.1f,side,2.2f,.12f,59.8f,60.2f,0xffdc77);
+                ClockFace(n,detail);
             }
             if(!north) continue;
             for(int i=0;i<3;i++)
@@ -237,17 +352,31 @@ public partial class CircuitWorld
         Lancet(new(158.6f,238),V.UnitY,10,-.6f,19,0xeed4a9);
         Lancet(new(158.4f,238),V.UnitY,8,-.6f,17);
         Box(new(158,238),V.UnitY,.6f,.92f,-.5f,11,stone);
-        Roundel(new(158.1f,238),-V.UnitY,26,5,false);
+        Roundel(new(158.1f,238),-V.UnitY,26,5);
     }
 
     private void HetSteen(bool detail)
     {
         const uint baseStone=0x736962, stone=0xc9bca1, cap=0xe0d5b9;
         var keep=new V(-4,-7);
-        Box(keep,V.UnitX,56,39,-1,7,baseStone);
-        Box(keep,V.UnitX,54,38,7,15,stone);
+        Masonry(keep,56,39,-1,7,baseStone);
+        Masonry(keep,54,38,7,15,stone);
         Gable(keep,V.UnitX,55,39,15,26,stone);
-        Box(new(0,14),V.UnitX,23,9,-1,16,stone);
+        Masonry(new(0,14),23,9,-1,16,stone);
+        // Warm brick extension and glazed river terrace on the north side.
+        var terminal=new V(-1,-33);
+        Masonry(terminal,66,11,-.5f,8,0xbca487,-7);
+        Box(terminal,V.UnitX,64,10,8,11.8f,0x47636a);
+        Masonry(terminal,66.4f,11.3f,11.8f,13.2f,0xd3c2a5,-7);
+        Box(terminal-new V(0,5.75f),V.UnitX,65,.7f,5.4f,5.8f,0xa59376);
+        for(int i=-2;i<=2;i++)
+        {
+            V door=terminal+new V(i*2.7f,-5.58f);
+            Panel(door,V.UnitX,2.46f,-.5f,5.3f,0x344c55);
+            Mullions(door-V.UnitY*.06f,V.UnitX,2.46f,-.5f,5.8f,0xd4c09c);
+        }
+        if(detail)
+            for(int i=-10;i<=10;i++) Box(terminal+new V(3*i,-5),V.UnitX,.23f,.42f,8,11.8f,0xc0ad8e);
         Lancet(new(0,18.65f),V.UnitX,10,.95f,12,cap);
         Lancet(new(0,18.82f),V.UnitX,8,.95f,11,0x291e1a);
         Box(new(0,19),V.UnitX,12,.5f,14,14.7f,baseStone);
@@ -257,8 +386,8 @@ public partial class CircuitWorld
         {
             Box(new(s*5,28),V.UnitX,.65f,19,1,2.3f,cap);
             var gate=new V(s*10,17);
-            Spire(gate,-1,6,5.6f,5.3f,baseStone,12);
-            Spire(gate,6,16,5.3f,5.3f,stone,12);
+            Spire(gate,-1,6,5.6f,5.3f,baseStone,12,-8);
+            Spire(gate,6,16,5.3f,5.3f,stone,12,-8);
             Spire(gate,16,17,5.3f,5.7f,cap,12);
             for(int i=0;i<12;i++)
             {
@@ -271,8 +400,8 @@ public partial class CircuitWorld
                 }
             }
             var turret=new V(s*25,-20);
-            Spire(turret,-1,9,7.8f,7.3f,baseStone,12);
-            Spire(turret,9,22,7.3f,7.3f,stone,12);
+            Spire(turret,-1,9,7.8f,7.3f,baseStone,12,-8);
+            Spire(turret,9,22,7.3f,7.3f,stone,12,-8);
             Spire(turret,22,23,7.3f,8,cap,12);
             Spire(turret,23,38,8.5f,0,0x344353,12);
             if(detail) for(int i=0;i<12;i++)
@@ -284,8 +413,7 @@ public partial class CircuitWorld
                 Lancet(new(23.2f,7-4*i),V.UnitY,1.4f,9,13);
         }
         Box(new(0,12),V.UnitX,.22f,.22f,16,31,0xb3985e);
-        Box(new(2.8f,12),V.UnitX,5.6f,.2f,29,31,0xc81833);
-        Box(new(2.8f,12),V.UnitX,5.6f,.2f,27,29,0xfff4da);
+        AddFlag(new(0,12),30.9f,5.4f,new(CircuitFlag.None,Local:Emblem.Antwerp));
     }
 
     private void Boerentoren(bool detail)

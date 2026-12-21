@@ -9,6 +9,7 @@ public partial class CircuitWorld
 {
     internal ClearanceMap Clearance => _clearance;
     private readonly List<TrackProp> _placed = new();
+    internal bool VisibleProp(TrackProp prop) => _placed.Contains(prop);
 
     // User placements take precedence over generated trackside buildings.
     internal bool ClearOfProps(V centre,V axis,float length,float width)
@@ -19,6 +20,16 @@ public partial class CircuitWorld
     }
 
     private void DrawProps(Circuit circuit,Layout layout)
+    {
+        DrawPlacedObjects(circuit,layout);
+        // A placed object takes precedence over the decorative basin.
+        _basinLake=_venue.Sign=="SILVER" && layout.Length>100 &&
+            PropPlacement.Fits(BasinLake,_clearance,layout) &&
+            ClearOfProps(new V(BasinLake.X,BasinLake.Y),V.UnitX,158,100) &&
+            DrawWaterBody(BasinLake);
+    }
+
+    private void DrawPlacedObjects(Circuit circuit,Layout layout)
     {
         _aircraftSpots.Clear();
         _regionalSpots.Clear();
@@ -33,6 +44,11 @@ public partial class CircuitWorld
             var f = PropPlacement.Forward(prop.Angle);
             var (width,depth) = PropPlacement.Size(prop.Kind);
             if (!ClearOfProps(p,f,depth,width)) continue;
+            if (PropPlacement.IsWater(prop.Kind))
+            {
+                if (DrawWaterBody(prop)) _placed.Add(prop);
+                continue;
+            }
             _placed.Add(prop);
             var r = Right(f);
             float height = _terrain.Ground(p,out _);
