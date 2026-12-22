@@ -228,7 +228,9 @@ def run_probe(game, folder, marker, *probes, project=None):
     if process.returncode or marker not in output or FAULT.search(combined):
         if "--intro-controls-probe" in probes:
             context += f", intro stage={intro_failure_stage(output, console)}"
-        frames = re.findall(r"\b(?:Godot|TrackLab|System)\.[\w.]+(?=\()", combined)
+        # ExceptionUtils and the bridge can repeat before the first game
+        # frame. Preserve the getter and its caller in both Windows and Mac logs.
+        frames = list(dict.fromkeys(re.findall(r"\b(?:Godot|TrackLab|System)\.[\w.]{1,120}(?=\()", combined)))
         reason = "probe failure"
         if "handle is not initialized" in combined.lower():
             reason = "uninitialized handle (#115)"

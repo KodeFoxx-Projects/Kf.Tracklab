@@ -40,12 +40,12 @@ public partial class RaceCar
 
     private void FoldSurface(Panel? panel,Vector2 half,float x,float hitZ,float force,float speed)
     {
-        var target=panel?.Mesh??_chassis;
+        var target=panel?.Current??_currentBody;
         bool rear=hitZ>0;
         var centre=new Vector2(half.X*x,half.Y*hitZ*(1-.23f*Math.Abs(x)));
         float roof=_model==CarClass.Truck?1.36f:_model==CarClass.Formula?.79f:.96f;
         float scrape=Mathf.SmoothStep(.44f,.98f,Math.Abs(x));
-        using var arrays=target.Mesh.SurfaceGetArrays(0);
+        using var arrays=target.SurfaceGetArrays(0);
         using var sourceVertices=arrays[(int)Mesh.ArrayType.Vertex];
         using var sourceNormals=arrays[(int)Mesh.ArrayType.Normal];
         using var sourceColors=arrays[(int)Mesh.ArrayType.Color];
@@ -130,7 +130,7 @@ public partial class RaceCar
         arrays[(int)Mesh.ArrayType.Normal]=dentedNormals;
         arrays[(int)Mesh.ArrayType.Color]=dentedColors;
         var body=CircuitWorld.TriangleMesh(arrays);
-        if(panel==null) _chassis.Mesh=body;
+        if(panel==null) _chassis.Mesh=_currentBody=body;
         else panel.Shape(body);
         foreach(var (lens,mount) in _lamps)
             if(mount==panel) lens.Locate(vertices,colors);

@@ -8,15 +8,16 @@ public partial class RaceCar
 {
     // Each removable part retains its original model-space coordinates. Painted
     // patterns therefore meet at the seams and survive separation unchanged.
-    private sealed class Panel(MeshInstance3D mesh, int side, bool rear, int corner=-1)
+    private sealed class Panel(MeshInstance3D mesh, Mesh original, int side, bool rear, int corner=-1)
     {
         public readonly MeshInstance3D Mesh = mesh;
-        public readonly Mesh Intact = mesh.Mesh;
+        public readonly Mesh Intact = original;
+        public Mesh Current { get; private set; } = original;
         public Vector3 Centre = mesh.GetAabb().GetCenter();
         public Vector3 Extent = mesh.GetAabb().Size * .5f;
         public void Shape(Mesh shape)
         {
-            Mesh.Mesh=shape;
+            Mesh.Mesh=Current=shape;
             Centre=shape.GetAabb().GetCenter();
             Extent=shape.GetAabb().Size*.5f;
         }
@@ -33,9 +34,12 @@ public partial class RaceCar
     private readonly List<Panel> _parts = new(8);
     public int DetachedPartCount { get; private set; }
 
-    private MeshInstance3D Install(Node3D owner, string name, Coachwork data, Material? material=null)
+    private MeshInstance3D Install(Node3D owner, string name, Coachwork data, Material? material=null) =>
+        Install(owner,name,data.Mesh(),material);
+
+    private MeshInstance3D Install(Node3D owner, string name, Mesh shape, Material? material=null)
     {
-        var item = new MeshInstance3D { Name=name, Mesh=data.Mesh(), MaterialOverride=material ?? _paint };
+        var item = new MeshInstance3D { Name=name, Mesh=shape, MaterialOverride=material ?? _paint };
         owner.AddChild(item);
         return item;
     }
@@ -43,11 +47,15 @@ public partial class RaceCar
     private void FitPanels(Coachwork data)
     {
         DetachedPartCount=0;
-        _chassis=Install(this,"Chassis",data);
+        // Keep the managed mesh from creation through repair. Fetching it
+        // back from the native node can race wrapper finalization (#194).
+        _originalBody=_currentBody=data.Mesh();
+        _chassis=Install(this,"Chassis",_originalBody);
         _glazing=null;
-        void Fit(string name,Coachwork part,int side=0,bool rear=false)
+        void Fit(string name,Coachwork part,int side=0,bool rear=false,int corner=-1)
         {
-            _parts.Add(new Panel(Install(this,name,part),side,rear));
+            var shape=part.Mesh();
+            _parts.Add(new Panel(Install(this,name,shape),shape,side,rear,corner));
         }
         Fit("Front",data.Front);
         Fit("Rear",data.Rear,rear:true);
@@ -67,7 +75,7 @@ public partial class RaceCar
                     links.Beam(hub+new Vector3(-side*.52f,-.14f,s*.24f),joint,.036f,Carbon);
                 links.Beam(joint,hub+new Vector3(-side*.32f,.19f,.04f),.042f,Alloy);
             }
-            _parts.Add(new Panel(Install(this,"Suspension"+i,links),side,i>=2,i));
+            Fit("Suspension"+i,links,side,i>=2,i);
         }
         if(data.Windows.Empty) return;
 
@@ -175,7 +183,7 @@ public partial class RaceCar
         RestoreShell();
         foreach(var part in _parts)
         {
-            if(part.Mesh.Mesh!=part.Intact) part.Shape(part.Intact);
+            if(part.Current!=part.Intact) part.Shape(part.Intact);
             if(!part.Detached) continue;
             part.Detached=false;
             part.Mesh.TopLevel=false;

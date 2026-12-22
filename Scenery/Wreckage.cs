@@ -36,7 +36,7 @@ public partial class RaceCar
     private readonly List<WheelState> _wheelStates=new(4);
     private MeshInstance3D _chassis=null!;
     private MeshInstance3D? _glazing;
-    private Mesh _originalBody=null!;
+    private Mesh _originalBody=null!,_currentBody=null!;
     private Transform3D _seatHome;
     private Node3D? _seatedDriver;
 
@@ -237,7 +237,6 @@ public partial class RaceCar
 
     private void InitDamage()
     {
-        _originalBody=_chassis.Mesh;
         _seatedDriver=_pilot;
         _seatHome=_pilot!.Transform;
         DetachedHubCount=DetachedWheelCount=TornTyreCount=DetachedLinkCount=0;
@@ -604,7 +603,7 @@ public partial class RaceCar
             wheel.MaterialOverride=_paint;
             wheel.Show();
         }
-        _chassis.Mesh=_originalBody;
+        _chassis.Mesh=_currentBody=_originalBody;
         foreach(var (lens,_) in _lamps) lens.Restore();
         CrushAmount=0;
         DetachedHubCount=TornTyreCount=DetachedWheelCount=DetachedLinkCount=0;

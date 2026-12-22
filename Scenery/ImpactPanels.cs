@@ -27,9 +27,10 @@ public partial class RaceCar
     private void Shed(Coachwork fragment,int side,bool rear,float speed)
     {
         if(fragment.Empty || Fragments>=6) return;
-        var mesh=Install(this,"TornPanel"+Fragments,fragment);
+        var shape=fragment.Mesh();
+        var mesh=Install(this,"TornPanel"+Fragments,shape);
         mesh.Transform=_chassis.Transform;
-        var piece=new Panel(mesh,side,rear);
+        var piece=new Panel(mesh,shape,side,rear);
         _parts.Add(piece);
         Detach(piece,side,speed);
         // Splinters kick out faster than the remaining section.
