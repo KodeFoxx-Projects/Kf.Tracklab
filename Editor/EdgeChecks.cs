@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Godot;
@@ -27,6 +28,11 @@ public partial class Studio
         fpsText.Hide();
         carClass=CarClass.Formula;
         autopilot=muted=true;
+        if(OS.GetCmdlineUserArgs().Contains("--venue-grid"))
+        {
+            await VerifyVenueGrid(frame,capture);
+            return;
+        }
         bool motion=OS.GetCmdlineUserArgs().Contains("--edge-motion") && DisplayServer.GetName()!="headless";
         var edited=city[0].Copy();
         edited.Name="Quay study";
@@ -196,5 +202,153 @@ public partial class Studio
             details.BayCount("Quay")!=0 || details.BayCount("Ardennes")!=0)
             throw new InvalidOperationException("Stale bays on club layout");
         GD.Print("Edge checks passed · 6 layouts/detail combinations · 12 approaches · cleared venue props");
+    }
+
+    // --edge-probe --venue-grid. Match the fixed P29 viewpoints. Change
+    // scenery only, keeping native resolution and 2x MSAA in both passes.
+    async Task VerifyVenueGrid(Func<Task> frame,Func<string,Task> capture)
+    {
+        if(DisplayServer.GetName()=="headless") throw new InvalidOperationException("Venue grid requires rendering");
+        var window=GetWindow();
+        var output=window.Size;
+        var venues=examples.Concat(airfield).Concat(city).Concat(snetterton).ToArray();
+        var poses=new Dictionary<string,(Transform3D Car,Transform3D Camera,float Fov)>();
+        int pairs=0;
+        renderLimit=0;
+        SetQuality(2);
+        SetEdgeMode(2);
+        foreach(bool economy in new[]{false,true})
+        {
+            economyScenery=economy;
+            RefreshDisplay();
+            string detail=economy?"Eco":"Full";
+            foreach(var circuit in venues)
+            {
+                string id=circuit.Name.Replace(' ','-');
+                // Separate world setup and submission through the first draw.
+                // This is elapsed wall time, including non-GPU work.
+                ulong start=Time.GetTicksUsec();
+                Switch(circuit.Copy());
+                ulong built=Time.GetTicksUsec();
+                await ToSignal(RenderingServer.Singleton,RenderingServer.SignalName.FramePostDraw);
+                ulong drawn=Time.GetTicksUsec();
+                GD.Print(FormattableString.Invariant(
+                    $"VENUE_LOAD id={id} detail={detail} switchMs={(built-start)*.001:F3} throughDrawMs={(drawn-start)*.001:F3}"));
+                foreach(int rain in new[]{0,3})
+                {
+                    PrepareRace();
+                    conditions=rain;
+                    ChooseRubber(null);
+                    StartSession();
+                    CancelCircuitFlyover();
+                    sound.Silence(true);
+                    SetBroadcast(0);
+                    SetCinematicFocus(0,0,0);
+                    route.Hide();
+                    showingLineup=true;
+                    var bay=race.Bay;
+                    var f=bay.Forward;
+                    var side=SurfaceMap.Right(f)*bay.Side;
+                    Vector3 At(V p,float height)=>World(p,world.HeightAt(p)+height);
+                    foreach(bool chase in new[]{true,false})
+                    {
+                        string shot=$"{id}-{detail}-{(rain==0?"Dry":"Rain")}-{(chase?"Chase":"TV")}";
+                        V p=SurfaceMap.AtDistance(layout.Road,chase?layout.StartDistance:
+                            SurfaceMap.Project(layout.Road,bay.Position).Distance);
+                        PlaceCar(model,p,f);
+                        camera.SetPerspective(chase?59:26,.1f,3600);
+                        camera.LookAtFromPosition(chase?At(p-f*8.4f,3.26f):At(bay.Position-f*95-side*29,8),
+                            chase?At(p+f*9,-.51f):At(bay.Position+side*2,4));
+                        UpdateWeather(1/30f);
+                        await frame();
+                        // Sample the settled pose after the clipped warm-up
+                        // meshes have retired, before any screenshot readback.
+                        await ToSignal(RenderingServer.Singleton,RenderingServer.SignalName.FramePostDraw);
+                        // The long lens frames the pit buildings. The road can
+                        // be wholly outside that shot on a wide separation.
+                        Vector3 subject=chase?model.GlobalPosition:At(bay.Position,0);
+                        if(window.Size!=output || quality!=2 || economyScenery!=economy ||
+                            !Mathf.IsEqualApprox(window.Scaling3DScale,1) || window.Msaa3D!=Viewport.Msaa.Msaa2X ||
+                            race.Wetness!=SurfaceWater[rain] || rainLevel!=race.Wetness ||
+                            !camera.IsPositionInFrustum(subject))
+                            throw new InvalidOperationException("Venue settings or framing changed at "+shot);
+                        string key=id+(chase?"-Chase":"-TV");
+                        var pose=(model.Transform,camera.Transform,camera.Fov);
+                        if(!economy && rain==0) poses.Add(key,pose);
+                        else if(poses[key]!=pose) throw new InvalidOperationException("Unmatched venue pose "+shot);
+                        if(economy) pairs++;
+                        ulong draws=RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame);
+                        ulong primitives=RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalPrimitivesInFrame);
+                        var (materials,instances)=VenueInventory(world,details,model);
+                        if(draws==0 || primitives==0 || materials==0 || instances==0)
+                            throw new InvalidOperationException("Empty venue "+shot);
+                        GD.Print($"VENUE_DRAW shot={shot} output={output.X}x{output.Y} scale=1 msaa=2 materials={materials} instances={instances} draws={draws} primitives={primitives}");
+                        await capture(shot);
+                    }
+                    if(rain==0 && (circuit==airfield[0] || circuit==city[0]))
+                        await VerifyVenueClock(circuit==city[0],detail,capture);
+                    showingLineup=false;
+                    EndSession();
+                    await frame();
+                }
+            }
+        }
+        if(pairs!=venues.Length*4) throw new InvalidOperationException("Incomplete venue grid");
+        GD.Print($"Venue grid passed · {venues.Length} layouts · {pairs} pairs · {pairs*2} views");
+    }
+
+    // Count materials and active MultiMesh instances on visible nodes.
+    // Frustum culling can reduce actual submissions, reported separately.
+    static (int Materials,int Instances) VenueInventory(params Node[] roots)
+    {
+        var materials=new HashSet<Material>();
+        int instances=0;
+        foreach(var root in roots)
+        foreach(GeometryInstance3D node in root.FindChildren("*","GeometryInstance3D",true,false))
+        {
+            if(!node.IsVisibleInTree()) continue;
+            if(node is MultiMeshInstance3D { Multimesh:{} batch })
+            {
+                if(batch.VisibleInstanceCount==0) continue;
+                instances+=batch.VisibleInstanceCount<0?batch.InstanceCount:batch.VisibleInstanceCount;
+                if(batch.Mesh is {} mesh)
+                    for(int i=0;i<mesh.GetSurfaceCount();i++)
+                        if((node.MaterialOverride??mesh.SurfaceGetMaterial(i)) is {} mat) materials.Add(mat);
+            }
+            else if(node is MeshInstance3D { Mesh:{} body } part)
+                for(int i=0;i<body.GetSurfaceCount();i++)
+                    if(part.GetActiveMaterial(i) is {} active) materials.Add(active);
+        }
+        return (materials.Count,instances);
+    }
+
+    async Task VerifyVenueClock(bool antwerp,string detail,Func<string,Task> capture)
+    {
+        if(antwerp)
+        {
+            var hands=world.GetNode<MultiMeshInstance3D>("BelfryHands").Multimesh;
+            camera.SetPerspective(16,.1f,3600);
+            camera.LookAtFromPosition(new(169,60,277),new(169,60,222));
+            await capture($"Bell-{detail}-A");
+            var initial=Enumerable.Range(0,8).Select(hands.GetInstanceTransform).ToArray();
+            ulong begin=Time.GetTicksMsec();
+            while(Time.GetTicksMsec()-begin<2100)
+                await ToSignal(RenderingServer.Singleton,RenderingServer.SignalName.FramePostDraw);
+            if(initial.Where((pose,i)=>pose==hands.GetInstanceTransform(i)).Any())
+                throw new InvalidOperationException("Stationary Antwerp clock hand");
+            await capture($"Bell-{detail}-B");
+        }
+        else
+        {
+            var tower=world.PitDisplay??throw new InvalidOperationException("Missing Heathrow pit clock");
+            camera.SetPerspective(26,.1f,3600);
+            camera.LookAtFromPosition(tower.Origin+tower.Basis.Z*27,tower.Origin);
+            details.UpdateClock(race);
+            await capture($"Tower-{detail}-A");
+            for(int i=0;i<120*690 && race.Lap<2 && !race.NeedsRecovery;i++) race.Step(StepTime,0,0,0);
+            if(race.BestLap<=0 || race.LastLap<=0) throw new InvalidOperationException("Missing Heathrow lap time");
+            details.UpdateClock(race);
+            await capture($"Tower-{detail}-B");
+        }
     }
 }

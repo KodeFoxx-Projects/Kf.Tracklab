@@ -2,6 +2,10 @@
 
 ## TrackLab 0.5 development
 
+Build `0.5-20261222.191354` · Preview 100
+
+- The optional venue check now compares normal and lighter scenery in dry and rainy conditions on all 17 layouts. It checks matching viewpoints, the Heathrow pit display and Antwerp clock hands.
+
 Build `0.5-20261222.185822` · Preview 99
 
 - Recovery tests use the same car lengths as the game. The Ardenne Park Clio pickup that failed on Intel Mac now has a fixed test case.
