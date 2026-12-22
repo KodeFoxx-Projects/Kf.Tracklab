@@ -6,9 +6,10 @@ static class CornerExperimentChecks
 {
     const float Dt=1f/120;
     readonly record struct Pass(float Fuel,float Entry,float Minimum,float Apex,float ApexTime,
-        float Pickup,float Exit,float ExitGate,float Through,float Finish,float PeakSlip,float SteeringTravel);
+        float Pickup,float Exit,float ExitGate,float Through,float Finish,float PeakSlip,float SteeringTravel,
+        float? ReleaseAt,float MinimumAt,float PickupAt,float ExitTime,float GateSpeed);
 
-    enum Control { AI, Stock, Lift, LiftAndBrake, LiftAndCorrection, Unsafe }
+    enum Control { AI, Stock, Lift, LiftAndBrake, LiftAndCorrection, Blip, Unsafe }
 
     static void Check(bool ok,string detail)
     {
@@ -18,12 +19,15 @@ static class CornerExperimentChecks
     static Pass Attempt(CornerPractice drill,LineChoice line,Layout layout,Control control=Control.AI)
     {
         drill.Retry(line,control!=Control.AI);
+        Check(drill.BrakeRelease==null && drill.ThrottlePickup==null && drill.DownstreamTime==null,
+            "old control markers after retry");
         var car=drill.Race;
         float length=layout.Length;
         float crest=Array.Find(layout.Road,p=>p.Segment==1).Distance;
         float rise=0,fall=0,peakSlip=0,steeringTravel=0;
         Check(car.AutoDrive && car.Compound==TyreCompound.Medium && car.Wetness==0 && car.Wear==0,"dry Medium setup");
         float fuel=car.Fuel,travel=0,exit=0,through=0,pickup=0;
+        int driveTicks=0;
         for(int tick=0;tick<120*30 && !drill.Finished;tick++)
         {
             float start=car.Progress,speed=car.Speed,time=drill.Time,steering=car.Steering;
@@ -45,6 +49,10 @@ static class CornerExperimentChecks
             }
             // First half-throttle sample after the first apex, at 120 Hz.
             if(drill.ApexTime>0 && pickup==0 && car.Throttle>=.5f && car.Brake<.02f) pickup=drill.Time;
+            if(drill.ThrottlePickup==null && drill.ApexTime>0)
+                driveTicks=car.Throttle>=.5f && car.Brake<.02f ? driveTicks+1 : 0;
+            else if(drill.ThrottlePickup!=null)
+                Check(driveTicks>=11,"brief throttle blip accepted");
             if(exit==0 && drill.ExitSpeed>0)
             {
                 // CornerPractice interpolates speed within this same step.
@@ -66,8 +74,12 @@ static class CornerExperimentChecks
         Check(drill.Finished && drill.Valid && car.ImpactCount==0 && car.BestLap==0 &&
             through>drill.ApexTime && pickup>=drill.ApexTime && drill.Time>through,"clean complete local trial");
         if(control!=Control.AI) Check(rise>.02f && fall<-.05f,"timed section did not cross the crest");
+        Check(drill.DownstreamTime is {} measured && Math.Abs(through-measured)<.001f &&
+            drill.DownstreamSpeed>0 && drill.ExitTime>drill.ApexTime && drill.ExitTime<through &&
+            drill.ThrottlePickup>=0,"interpolated exit + 80 m and sustained pickup");
         return new(fuel,drill.EntrySpeed,drill.MinSpeed,drill.ApexSpeed,drill.ApexTime,pickup,
-            drill.ExitSpeed,exit,through,drill.Time,peakSlip,steeringTravel);
+            drill.ExitSpeed,exit,through,drill.Time,peakSlip,steeringTravel,drill.BrakeRelease,
+            drill.MinimumAt,drill.ThrottlePickup!.Value,drill.ExitTime,drill.DownstreamSpeed);
     }
 
     static (float steer,float throttle,float brake) Controls(HotLap car,Control control,float position)
@@ -80,6 +92,7 @@ static class CornerExperimentChecks
         if(control!=Control.Stock && position is >=-8 and <10)
         {
             throttle=0;
+            if(control==Control.Blip && position is >=1 and <4) throttle=1;
             if(control==Control.LiftAndBrake) brake=Math.Max(brake,.32f);
             if(control==Control.LiftAndCorrection) steer+=position<1?.65f:-.65f;
         }
@@ -122,7 +135,11 @@ static class CornerExperimentChecks
         var (stock,stockLap)=Repeat(Control.Stock);
         Matched(ai,stock);
         var (lift,liftLap)=Repeat(Control.Lift,stock);
+        var blip=Attempt(drill,LineChoice.Reference,layout,Control.Blip);
+        Check(blip.Pickup<lift.Pickup && blip.PickupAt>=10 && blip.ReleaseAt==null,
+            "a 3 m throttle blip in a lift-only turn should not count as sustained drive or brake release");
         var (brake,brakeLap)=Repeat(Control.LiftAndBrake,stock);
+        Check(brake.ReleaseAt!=null,"missing brake release");
         var (correction,correctionLap)=Repeat(Control.LiftAndCorrection,stock);
         Check(lift.Pickup>stock.Pickup && lift.Exit>brake.Exit && lift.Through+.02f<brake.Through &&
             lift.Finish+.02f<brake.Finish && liftLap+.02f<brakeLap,"brake cost through the downhill exit");
@@ -187,7 +204,9 @@ static class CornerExperimentChecks
                 float lap=CleanLap(track,layout,guide,choice);
                 Console.WriteLine($"{track.Name} {choice} ×2 · km/h entry {3.6f*p.Entry:F1} min {3.6f*p.Minimum:F1} " +
                     $"apex {3.6f*p.Apex:F1} exit {3.6f*p.Exit:F1} · s apex {p.ApexTime:F3} throttle {p.Pickup:F3} " +
-                    $"exit+80 {p.Through:F3} braking {p.Finish:F3} · separate AI lap {lap:F3}");
+                    $"exit+80 {p.Through:F3} braking {p.Finish:F3} · separate AI lap {lap:F3} · " +
+                    $"m from apex release {p.ReleaseAt?.ToString("F1")??"none"} min {p.MinimumAt:F1} " +
+                    $"sustained pickup {p.PickupAt:F1} · exit {p.ExitTime:F3} s · exit+80 {p.GateSpeed*3.6f:F1} km/h");
                 return p;
             }
             var reference=Repeat(LineChoice.Reference);

@@ -20,6 +20,8 @@ public sealed class CornerPractice
     readonly HotLap.Trajectory _reference;
     HotLap.Trajectory _trial;
     float _travel, _clock;
+    bool _braking;
+    float _driveTime, _driveStart;
     readonly int _insideKerb;
     int _startImpacts;
     bool _cleanKerb, _touched;
@@ -36,6 +38,15 @@ public sealed class CornerPractice
     public float ApexSpeed { get; private set; }
     public float ApexTime { get; private set; }
     public float ExitSpeed { get; private set; }
+    // Signed metres from the geometric apex. A lift-only bend need not have
+    // a brake release and a brief stab at the throttle is not a pickup.
+    internal float? BrakeRelease { get; private set; }
+    internal float? ThrottlePickup { get; private set; }
+    internal float MinimumAt { get; private set; }
+    internal float ExitTime { get; private set; }
+    internal float? DownstreamTime { get; private set; }
+    internal float DownstreamSpeed { get; private set; }
+    internal float DownstreamGate => Math.Min(_exit + 80, _finish);
     public float Time { get; private set; }
     public bool HasReference => _evidence[0].Runs > 0;
     public bool HasInsideKerb => _insideKerb!=0;
@@ -143,6 +154,9 @@ public sealed class CornerPractice
         _cleanKerb = true;
         _startImpacts = Race.ImpactCount;
         Valid = true;
+        _braking = false;
+        BrakeRelease = ThrottlePickup = DownstreamTime = null;
+        _driveTime = _driveStart = MinimumAt = ExitTime = DownstreamSpeed = 0;
         EntrySpeed = MinSpeed = ApexSpeed = ApexTime = ExitSpeed = Time = _travel = _clock = 0;
         _trial = choice == LineChoice.Reference ? _reference : Race.Variant(_reference, Knot, choice);
         Race.RollingStart(_reference, _launch, _speed);
@@ -189,17 +203,53 @@ public sealed class CornerPractice
             Race.Follow(_trial);
             Race.AutoDrive = !Manual;
             EntrySpeed = MinSpeed = AtGate(_entry);
+            MinimumAt = _entry - _apex;
             Time = (1 - Fraction(_entry)) * dt;
             return;
         }
 
-        MinSpeed = Math.Min(MinSpeed, Race.Speed);
+        float current = Math.Min(_travel, _finish);
+        float endSpeed = _travel > _finish ? AtGate(_finish) : Race.Speed;
+        if (endSpeed < MinSpeed)
+        {
+            MinSpeed = endSpeed;
+            MinimumAt = current - _apex;
+        }
+        if (Race.Brake >= .1f) _braking = true;
+        if (_braking && Race.Brake < .02f)
+        {
+            BrakeRelease ??= current - _apex;
+            _braking = false;
+        }
+        // Confirm 100 ms of uninterrupted drive, retaining the first sample.
+        // A linked corner may have several throttle applications.
+        if (current >= _apex && ThrottlePickup == null)
+        {
+            if (Race.Throttle >= .5f && Race.Brake < .02f)
+            {
+                if (_driveTime == 0) _driveStart = Math.Max(0, previous - _apex);
+                float start = previous < _apex ? Fraction(_apex) : 0;
+                float end = _travel > _finish ? Fraction(_finish) : 1;
+                _driveTime += (end - start) * dt;
+                if (_driveTime >= .1f) ThrottlePickup = _driveStart;
+            }
+            else _driveTime = 0;
+        }
         if (previous < _apex && _travel >= _apex)
         {
             ApexSpeed = AtGate(_apex);
             ApexTime = Time + Fraction(_apex) * dt;
         }
-        if (previous < _exit && _travel >= _exit) ExitSpeed = AtGate(_exit);
+        if (previous < _exit && _travel >= _exit)
+        {
+            ExitSpeed = AtGate(_exit);
+            ExitTime = Time + Fraction(_exit) * dt;
+        }
+        if (previous < DownstreamGate && _travel >= DownstreamGate)
+        {
+            DownstreamTime = Time + Fraction(DownstreamGate) * dt;
+            DownstreamSpeed = AtGate(DownstreamGate);
+        }
         if (_travel < _finish) { Time += dt; return; }
         Time += Fraction(_finish) * dt;
         Running = false;

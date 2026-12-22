@@ -122,10 +122,7 @@ public partial class Studio
     {
         // The explicit search supersedes the automatic dry preset scan.
         // It must not be fitted against a moving preset baseline.
-        trialStop?.Cancel();
-        trialStop?.Dispose();
-        trialStop=null;
-        trials=null;
+        StopAutomaticLines();
         var test=pushTest=new PushExperiment(race,race.SnapshotForHardPush()){SourceLap=lap};
         var token=test.Stop!.Token;
         var circuit=track.Copy();
@@ -280,6 +277,7 @@ public partial class Studio
         for(int i=0;i<1000 && HardPushActive;i++) TickSession(.1);
         Check(!HardPushActive && race.Order==PaceOrder.Plan,"prior order restored at crossing");
         EndSession();
+        VerifyAutomaticLines();
         Godot.GD.Print("Hard Push hotlap, cancellation, handover and rollback passed");
     }
 }

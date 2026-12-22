@@ -10,31 +10,51 @@ static class TeachingChecks
         if (!ok) throw new Exception("Driving lesson: "+detail);
     }
 
+    // A long pit straight, a sweeper and a linked change of direction.
+    // Return a fresh custom layout without a venue ID or saved practice lines.
+    internal static Circuit Foundry() => new()
+    {
+        Name="Foundry Circuit", Closed=true, Width=16, PitSegment=0,
+        Points=[new(-380,220,72),new(350,220,100),new(350,-180,55),new(95,-180,36),
+            new(25,-60,60),new(-185,-60,75),new(-380,-240,53)]
+    };
+
     public static void Trials()
     {
-        int accepted=0;
-        foreach (var track in Examples.All())
+        var tracks=Examples.All().Concat(Heathrow.Create()).Concat(Antwerp.Create()).Append(Foundry()).ToArray();
+        Check(tracks.Select(t=>t.Name).Distinct().Count()==15,"14 built-in layouts and one custom circuit");
+        int accepted=0,pairs=0,comparisons=0;
+        foreach (var track in tracks)
         {
             var layout=Geometry.Build(track);
+            Check(!layout.Intersects && layout.Pit.Length>1,$"{track.Name} clear layout and pit lane");
+            int first=Enumerable.Range(0,layout.Radii.Length).First(k=>CornerPractice.CanStart(layout,k));
             var line=new RaceLine(track,layout);
             foreach(var car in Enum.GetValues<CarClass>())
             {
+                ++pairs;
                 var test=LineTrials.Evaluate(track,layout,line,car);
-                foreach(var (knot,choice) in test.Choices)
+                // A retained baseline still needs a matched entry check. A
+                // valid alternative does not have to beat the reference.
+                foreach(var (knot,choice) in test.Choices.DefaultIfEmpty(new(first,LineChoice.LateApex)))
                 {
                     Check(choice!=LineChoice.VLine || CornerPractice.VLineCandidate(layout,knot),"V-line on a short exit");
-                    if(choice!=LineChoice.Kerb) continue;
                     var drill=new CornerPractice(track,layout,line,car,knot);
-                    Check(drill.HasInsideKerb,"kerb clip without inside paint");
                     void RunDrill(LineChoice option)
                     {
                         drill.Retry(option,false);
                         while(!drill.Finished) drill.Step(Dt,0,0,0);
-                        Check(drill.Valid && drill.Race.ImpactCount==0,"unclean kerb comparison");
+                        Check(drill.Valid && drill.Race.ImpactCount==0 && drill.Time>drill.ApexTime &&
+                            drill.ApexTime>0 && drill.MinSpeed>0 && drill.ExitSpeed>0,
+                            $"{track.Name} {car} T{layout.TurnNumber(knot)} unclean {option} comparison");
                     }
                     RunDrill(LineChoice.Reference);
-                    float exit=drill.ExitSpeed;
+                    float entry=drill.EntrySpeed,exit=drill.ExitSpeed;
                     RunDrill(choice);
+                    Check(drill.EntrySpeed==entry && entry>0,$"{track.Name} {car} {choice} matched entry");
+                    ++comparisons;
+                    if(choice!=LineChoice.Kerb) continue;
+                    Check(drill.HasInsideKerb,"kerb clip without inside paint");
                     Check(drill.ClippedKerb && drill.Delta<-.02f && drill.ExitSpeed>=exit,
                         "kerb clip lost time or slowed the exit");
                 }
@@ -54,7 +74,8 @@ static class TeachingChecks
                 float LearnedStint(bool trial)
                 {
                     var driver=new HotLap(track,layout,line,car,RunPlan.Push);
-                    if(trial) foreach(var choice in test.Choices) driver.UseLine(choice.Key,choice.Value);
+                    if(trial) foreach(var choice in test.Choices)
+                        Check(driver.UseLine(choice.Key,choice.Value),$"{track.Name} {car} apply {choice.Value}");
                     var memory=driver.ExportLearning();
                     for(int i=0;i<memory.Length;i+=2) {memory[i]=.09f;memory[i+1]=1;}
                     driver.LoadLearning(memory);
@@ -91,7 +112,7 @@ static class TeachingChecks
             }
         }
         Check(accepted>0,"all proposed paths rejected");
-        Console.WriteLine($"Faster verified plans for {accepted} car/circuit pairs.");
+        Console.WriteLine($"Faster verified plans for {accepted}/{pairs} car/circuit pairs, {comparisons} matched comparisons.");
     }
 
     // An invalid lap still has independently measurable corners. Replay

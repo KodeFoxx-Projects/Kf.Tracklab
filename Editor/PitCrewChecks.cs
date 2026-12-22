@@ -9,6 +9,10 @@ namespace TrackLab;
 
 public partial class Studio
 {
+    static MeshInstance3D[] ServiceWheels(RaceCar car) =>
+        new[]{"FrontLeftWheel","FrontRightWheel","RearLeftWheel","RearRightWheel"}
+            .Select(name=>car.GetNode<MeshInstance3D>(name)).ToArray();
+
     // Sample the visual timeline independently of the simulated stop in --surface-probe.
     async Task VerifyPitCrew(Func<string,Task> capture)
     {
@@ -31,8 +35,7 @@ public partial class Studio
         for(int variant=0;variant<Garage.ModelCount((int)type);variant++)
         {
             car.Setup(type,variant);
-            var wheels=new[]{"FrontLeftWheel","FrontRightWheel","RearLeftWheel","RearRightWheel"}
-                .Select(name=>car.GetNode<MeshInstance3D>(name)).ToArray();
+            var wheels=ServiceWheels(car);
             var hubs=wheels.Select(w=>w.Position).ToArray();
             var layers=wheels.Select(w=>w.Layers).ToArray();
             foreach(int side in new[]{-1,1})
@@ -246,6 +249,7 @@ public partial class Studio
                 checks++;
             }
         }
+        VerifyBankedService(car);
         car.Free();
         GD.Print($"Pit repair passed · {checks/2} folded noses and missing rear panels · pickup, fit and release");
         GD.Print($"Pit repair grips · {panelGrips} hands · maximum gap {maxPanelError*1000:F3} mm · helmet centres at least {minHelmetGap*1000:F1} mm clear");
@@ -253,6 +257,71 @@ public partial class Studio
         if(DisplayServer.GetName()!="headless") await CapturePitCrew(capture);
         await VerifyPitViews(capture);
         GD.Print($"Pit crew probe passed · {checks} stops · both pit sides and detail levels · routine and extended repair · max hub offset {maxHubError*1000:F4} mm");
+    }
+
+    // The pit straight is level across its width. Stage the same service on
+    // Highbank's actual crossfall, facing both ways, to catch a world-Y lift
+    // or a spare tyre grounded against the wrong side of the car.
+    void VerifyBankedService(RaceCar car)
+    {
+        Switch(examples.Single(t=>t.Name=="Highbank Oval").Copy());
+        var bank=layout.Road.First(s=>Math.Abs(s.Banking)>13.9f);
+        int stops=0;
+        float maxError=0;
+        foreach(var type in Enum.GetValues<CarClass>())
+        for(int variant=0;variant<Garage.ModelCount((int)type);variant++)
+        {
+            car.Setup(type,variant);
+            var wheels=ServiceWheels(car);
+            float duration=PitService.RoutineSeconds(type);
+            var work=new PitService(PitWork.Routine,duration,0,0,0,TyreOptions.Default(type),TyreCompound.Wet);
+            foreach(int side in new[]{-1,1})
+            foreach(bool low in new[]{false,true})
+            {
+                PlaceCar(car,bank.Position,bank.Tangent*side);
+                var parked=car.Transform;
+                var normal=parked.Basis.Y;
+                void Check(bool ok,string detail)
+                {
+                    if(!ok) throw new InvalidOperationException($"Banked service · {type} {variant} · {side} · low {low} · {detail}");
+                }
+                Check(parked.Basis.X.Y*side>.23f,"missing or reversed road roll");
+                void Pose(float phase)
+                {
+                    car.Transform=parked;
+                    car.ServicePose(work,duration*(1-phase/4),side,low);
+                }
+                void Contact(Node3D wheel,float radius,float lift)
+                {
+                    var p=wheel.GlobalPosition-normal*(radius+lift);
+                    float error=Math.Abs(p.Y-world.HeightAt(new V(p.X,p.Z)));
+                    maxError=Math.Max(maxError,error);
+                    // The wheelbase spans a curved surface, not a single plane.
+                    Check(error<.010f,$"{wheel.Name} ground error {error*1000:F2} mm");
+                }
+                Pose(.8f);
+                var crew=car.GetNode<Node3D>("PitCrew");
+                Check(crew.GlobalPosition.DistanceTo(parked.Origin)<.001f &&
+                    car.Position.DistanceTo(parked.Origin+normal*.085f)<.001f,"lift normal");
+                for(int i=0;i<2;i++)
+                {
+                    var jack=crew.GetNode<Node3D>($"Jack{i}");
+                    Check(Math.Abs((jack.GlobalPosition-parked.Origin).Dot(normal)-.210f)<.001f,"jack travel");
+                }
+                foreach(var wheel in wheels) Contact(wheel,wheel.Position.Y,.085f);
+                Pose(2.5f);
+                for(int i=0;i<4;i++)
+                {
+                    Contact(crew.GetNode<Node3D>($"Outgoing{i}"),wheels[i].Position.Y,0);
+                    Contact(crew.GetNode<Node3D>($"Incoming{i}"),wheels[i].Position.Y,.085f);
+                }
+                Pose(4);
+                Check(!crew.Visible && car.Transform.IsEqualApprox(parked),"release");
+                foreach(var wheel in wheels) Contact(wheel,wheel.Position.Y,0);
+                stops++;
+            }
+        }
+        GD.Print($"Banked service passed · {stops} stops on {bank.Banking:F1}° Highbank surface · max tyre height error {maxError*1000:F2} mm");
     }
 
     // Time the HUD and release against the actual 120 Hz service, independently

@@ -126,6 +126,7 @@ public partial class Studio
 
     void ResetTelemetryLap()
     {
+        StopAutomaticLines();
         mixedWeatherSector=false;
         var partial=OpenLap("Pit / reset");
         if(practice==null) liveLaps.Add(partial);
@@ -173,7 +174,7 @@ public partial class Studio
             }
         }
         ulong learningAt=crossed?Time.GetTicksUsec():0;
-        TickLineLearning();
+        TickLineLearning(crossed);
         if(crossed) frameTimings.Current.Teaching+=Time.GetTicksUsec()-learningAt;
         runTick++;
         int owner=race.AutoDrive?1:2;

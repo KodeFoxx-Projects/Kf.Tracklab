@@ -96,15 +96,20 @@ public partial class Studio
         trials=Task.Run(()=>LineTrials.Evaluate(circuit,course,reference,car,token),token);
     }
 
+    void StopAutomaticLines()
+    {
+        trialStop?.Cancel();
+        trialStop?.Dispose();
+        trialStop=null;
+        trials=null;
+    }
+
     void StopLineTrials()
     {
         EndHardPush("");
         pushReport="";
         StopLessonTrials();
-        trialStop?.Cancel();
-        trialStop?.Dispose();
-        trialStop=null;
-        trials=null;
+        StopAutomaticLines();
         coach=null;
         pendingLessons=null;
         pendingObservations=null;
@@ -312,23 +317,40 @@ public partial class Studio
         if ((lesson.Active && (practice!=null || hudHidden)) || lesson.Regressions>=2) Notify(note);
     }
 
-    void TickLineLearning()
+    void TickAutomaticLines(bool crossed)
+    {
+        if(trials==null) return;
+        // A preset was tested against the unmodified dry line. Never layer
+        // it over a player's choices or a separate lesson in progress.
+        if(changingWeather || race.Wetness>0 || race.TrackWetness>0 || race.Rainfall>0 ||
+            race.Compound is TyreCompound.Wet or TyreCompound.Intermediate ||
+            race.PitRequested || race.StagingCrash || race.Damage>0 || race.FlyingLap && !race.AutoDrive ||
+            learnedLines.Count>0 || race.DemonstrationCount>0 || coach?.HasStaged==true ||
+            lessonTrials!=null || requestedTest || coach?.TrialRequested==true)
+        {
+            StopAutomaticLines();
+            return;
+        }
+        if(trials is not {IsCompleted:true} done || pendingLines!=null || pendingLessons!=null) return;
+        // A fast driver can start the attack before the background scan
+        // finishes. Keep the completed task until an actual timing crossing.
+        if(done.IsCompletedSuccessfully && done.Result.Choices.Count>0 &&
+            race.FlyingLap && !crossed) return;
+        StopAutomaticLines();
+        if(done.IsFaulted) playtest?.Write("warning","Line trials failed · "+done.Exception?.GetBaseException().Message);
+        if(!done.IsCompletedSuccessfully || !race.LapValid || race.Flag is not (TrackFlag.None or TrackFlag.Green) ||
+            crossed && race.LastCrossingFlying && !race.LastCrossingTimed) return;
+        var result=done.Result;
+        if(result.Choices.Count==0 || !(result.Trial<result.Baseline)) return;
+        foreach(var pair in result.Choices) race.UseLine(pair.Key,pair.Value);
+        Brief($"AI tested {result.Choices.Count} line changes · {result.Baseline-result.Trial:F3} s faster in a dry Push lap");
+    }
+
+    void TickLineLearning(bool crossed)
     {
         TickHardPush();
+        TickAutomaticLines(crossed);
         if(changingWeather) { ObserveWeatherLine(); return; }
-        // Apply the combined result before the first attack, never mid-turn.
-        if (trials is {IsCompleted:true} done && pendingLines==null)
-        {
-            trials=null;
-            if (done.IsFaulted) playtest?.Write("warning","Line trials failed · "+done.Exception?.GetBaseException().Message);
-            else if (done.IsCompletedSuccessfully && !race.FlyingLap && learnedLines.Count==0)
-            {
-                var result=done.Result;
-                foreach(var pair in result.Choices) race.UseLine(pair.Key,pair.Value);
-                if (result.Choices.Count>0)
-                    Brief($"AI tested {result.Choices.Count} line changes · {result.Baseline-result.Trial:F3} s faster in a dry Push lap");
-            }
-        }
         if (coach==null) return;
         if (race.Compound!=lessonCompound) BeginCoaching();
         if (pendingLessons!=null)
