@@ -171,7 +171,7 @@ public partial class Studio
     readonly SlowTVFrame[] slowTVFrames=new SlowTVFrame[8];
     readonly record struct TVEffect(int Frame,int Count,SlowTVFrame Sample);
     TVEffect firstLens,firstSpray,firstGlint;
-    bool tvWarmWet,glintBeforeTiming;
+    bool tvWarmWet,tvWarmGlint,glintBeforeTiming;
     TVRenderStats? tvRenderStats;
 
     // CLI only. Sample the last completed draw. Event timings cover that
@@ -233,6 +233,11 @@ public partial class Studio
         {
             tvFirstDraw=now;
             if(tvWarmWet) lensRain?.Hide();
+            if(tvWarmGlint)
+            {
+                submitted=0;
+                EndLensFrame();
+            }
         }
         tvFocusWait=now-tvFirstDraw;
         tvFocusTimedOut=tvFocusWait>=FocusLimitUs;
@@ -318,7 +323,7 @@ public partial class Studio
             ReportEffect("lens",firstLens);
             ReportEffect("spray",firstSpray);
             ReportEffect("glint",firstGlint);
-            report+=Invariant($" coldMs={tvFirstDraw*.001:F3} focusWaitMs={tvFocusWait*.001:F3} focusTimeout={tvFocusTimedOut} warmWet={tvWarmWet} glintBeforeTiming={glintBeforeTiming}")+openingStats;
+            report+=Invariant($" coldMs={tvFirstDraw*.001:F3} focusWaitMs={tvFocusWait*.001:F3} focusTimeout={tvFocusTimedOut} warmWet={tvWarmWet} glintBeforeTiming={glintBeforeTiming} warmGlint={tvWarmGlint}")+openingStats;
             report+=tvRenderStats?.Describe();
         }
         playtest?.Write("tv-summary",report);
@@ -354,10 +359,13 @@ public partial class Studio
         RefreshDisplay();
         StartTVPassCore(args.Contains("--outlap"),Opt("--filter",1,3));
         glintBeforeTiming=shown>0;
+        bool directLaunch=!introProbe && DisplayServer.GetName()!="headless" &&
+            RenderingServer.GetCurrentRenderingMethod()=="gl_compatibility";
+        tvWarmGlint=directLaunch && !driveTest && useFlares && !glintBeforeTiming && !args.Contains("--cold-glint");
+        if(tvWarmGlint) DrawDarkFlare();
         // CLI experiment only. Submit a clipped spray instance and transparent
         // beads on the setup draw without advancing weather or tyre history.
-        tvWarmWet=!introProbe && args.Contains("--warm-wet") && rainLevel>0 &&
-            RenderingServer.GetCurrentRenderingMethod()=="gl_compatibility";
+        tvWarmWet=directLaunch && args.Contains("--warm-wet") && rainLevel>0;
         if(tvWarmWet)
         {
             MaterialWarmup.Submit(this,spray.Multimesh,spray.MaterialOverride);

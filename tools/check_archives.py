@@ -189,8 +189,9 @@ FAULT = re.compile(r"Handle is not initialized|^\s*(?:(?:SCRIPT )?ERROR:|FATAL:|
                    r"CrashHandlerException|handle_crash:|Fatal error\.)", re.I | re.M)
 
 
-INTRO_STAGES = {"ident", "warmup-pointer", "warmup-escape", "score", "garage", "reload", "rain",
+INTRO_STAGES = {"mesh-upload", "ident", "warmup-pointer", "warmup-escape", "score", "garage", "reload", "rain",
                 "slide", "airport", "city", "menu-track", "full-song", "mixer", "muted-replay"}
+MESH_WORKLOAD = r"Mesh lifetime passed · uploads=180 collections=[1-9][0-9]*\b"
 
 
 def intro_failure_stage(output, console):
@@ -228,7 +229,11 @@ def run_probe(game, folder, marker, *probes, project=None):
         if "--intro-controls-probe" in probes:
             context += f", intro stage={intro_failure_stage(output, console)}"
         frames = re.findall(r"\b(?:Godot|TrackLab|System)\.[\w.]+(?=\()", combined)
-        reason = "uninitialized handle (#115)" if "handle is not initialized" in combined.lower() else "probe failure"
+        reason = "probe failure"
+        if "handle is not initialized" in combined.lower():
+            reason = "uninitialized handle (#115)"
+        elif re.search(r"^\s*at: _ref \(core/variant/array\.cpp:\d+\)", combined, re.M):
+            reason = "array reference failure (#194)"
         raise ValueError(f"{context}, {reason}, frames {frames[:4]}")
 
     # Some probes don't print TRACKLAB_RUN_LOG. Only read their fresh TMP directory.
@@ -273,6 +278,16 @@ def repeat_teardown(game, manifest):
     except OSError:
         raise ValueError("Could not launch teardown checker") from None
     require(result.returncode == 0, f"Teardown checker exited with {result.returncode}")
+
+
+def check_mesh_lifetime(game, root, manifest):
+    if not manifest["buildId"].startswith("0.5-") or manifest.get("buildNumber", 0) < 73:
+        return
+    log, build = run_probe(game, root/"mesh-lifetime", "Intro controls probe passed",
+                           "--intro-controls-probe", "--mesh-lifetime")
+    require(build == manifest["buildId"] and re.search(MESH_WORKLOAD, log),
+            "Missing mesh lifetime workload or incorrect build")
+    print("Verified 180 coachwork uploads under collection pressure on", sys.platform, flush=True)
 
 
 def smoke_native(files, manifest):
@@ -335,6 +350,7 @@ def smoke_native(files, manifest):
                 run_probe(game, root/"cards", "Circuit cards passed · built-in=14", "--cards-probe")
                 print("Verified 14 bundled circuit cards in the packaged game on", sys.platform, flush=True)
             repeat_teardown(game, manifest)
+        check_mesh_lifetime(game, root, manifest)
 
 
 def main():

@@ -785,9 +785,7 @@ public partial class RaceCar : Node3D
             arrays[(int)Godot.Mesh.ArrayType.Normal] = normals;
             arrays[(int)Godot.Mesh.ArrayType.Color] = colors;
             arrays[(int)Godot.Mesh.ArrayType.TexUV] = uv;
-            var mesh = new ArrayMesh();
-            mesh.AddSurfaceFromArrays(Godot.Mesh.PrimitiveType.Triangles,arrays);
-            return mesh;
+            return CircuitWorld.TriangleMesh(arrays);
         }
     }
 

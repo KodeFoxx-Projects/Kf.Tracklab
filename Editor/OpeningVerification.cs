@@ -2,6 +2,7 @@ using Godot;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using V = System.Numerics.Vector2;
 
@@ -9,6 +10,49 @@ namespace TrackLab;
 
 public partial class Studio
 {
+    // Opt in with --smoke --intro-controls-probe --mesh-lifetime. Keep
+    // collection pressure out of normal play and cold-launch measurements.
+    static void VerifyMeshLifetime()
+    {
+        GD.Print("INTRO_STAGE mesh-upload");
+        const int quads=8000, uploads=180;
+        var body=new RaceCar.Coachwork();
+        for(int i=0;i<quads;i++)
+        {
+            var p=new Vector3(i%100,i/100,0);
+            body.Quad(p,p+Vector3.Right,p+Vector3.Right+Vector3.Up,p+Vector3.Up,0xffffff);
+        }
+        using var stop=new CancellationTokenSource();
+        var pressure=Task.Factory.StartNew(() =>
+        {
+            int count=0;
+            while(!stop.IsCancellationRequested)
+            {
+                System.Threading.Thread.Sleep(2);
+                GC.Collect(0,GCCollectionMode.Forced,true);
+                GC.WaitForPendingFinalizers();
+                count++;
+            }
+            return count;
+        },CancellationToken.None,TaskCreationOptions.LongRunning,TaskScheduler.Default);
+        try
+        {
+            for(int i=0;i<uploads;i++)
+            {
+                using var mesh=body.Mesh();
+                if(mesh.GetSurfaceCount()!=1 || mesh.SurfaceGetArrayLen(0)!=6*quads)
+                    throw new InvalidOperationException("Incomplete coachwork surface");
+            }
+        }
+        finally
+        {
+            stop.Cancel();
+            if(!pressure.Wait(5000)) throw new TimeoutException("Mesh collection worker did not stop");
+        }
+        if(pressure.Result==0) throw new InvalidOperationException("No collections during mesh upload");
+        GD.Print($"Mesh lifetime passed · uploads={uploads} collections={pressure.Result}");
+    }
+
     // --smoke --intro-controls-probe runs in a temporary profile, including
     // with the dummy audio driver. Use actual input and both channel players.
     async Task VerifyIntroControls(Func<Task> frame)
@@ -47,8 +91,9 @@ public partial class Studio
         }
 
         // The archive checker reports only these fixed labels before an engine fault (#194).
-        GD.Print("INTRO_STAGE ident");
         Check(isolated && !home && !muted && MusicGain>0,"expected fresh isolated profile");
+        if(OS.GetCmdlineUserArgs().Contains("--mesh-lifetime")) VerifyMeshLifetime();
+        GD.Print("INTRO_STAGE ident");
         Welcome(true);
         Check(NoVenueCover && loadingIndex==-1 && studioChime.Playing && !music.Playing &&
             Math.Abs(studioChime.Stream.GetLength()-StudioDuration-StudioTail)<.01,"ident length or startup");

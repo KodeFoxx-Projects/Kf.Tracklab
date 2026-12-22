@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 import tempfile
 
-from check_archives import run_probe, require
+from check_archives import MESH_WORKLOAD, run_probe, require
 
 
 PROBES = {
@@ -15,9 +15,14 @@ PROBES = {
 }
 
 
-def verify(game, project, folder, probe, require_garage_reload=False):
+def verify(game, project, folder, probe, require_garage_reload=False, mesh_lifetime=False):
     marker, *checks = PROBES[probe]
-    log, build = run_probe(game, folder, marker, f"--{probe}-probe", project=project)
+    args = [f"--{probe}-probe"]
+    if mesh_lifetime:
+        require(probe == "intro-controls", "Mesh lifetime requires the intro-controls probe")
+        args.append("--mesh-lifetime")
+        checks.append(MESH_WORKLOAD)
+    log, build = run_probe(game, folder, marker, *args, project=project)
     require(all(re.search(check, log) for check in checks), f"{folder.name} incorrect workload")
     if probe == "intro-controls" and require_garage_reload:
         require("Intro garage reload and replay skip passed" in log,
@@ -33,7 +38,11 @@ def main():
     parser.add_argument("--probe", choices=PROBES, help="run just one probe")
     parser.add_argument("--require-garage-reload", action="store_true",
                         help="require the 0.5 build 60 intro replay checkpoint")
+    parser.add_argument("--mesh-lifetime", action="store_true",
+                        help="exercise coachwork uploads under collection pressure during intro-controls")
     args = parser.parse_args()
+    if args.mesh_lifetime and args.probe != "intro-controls":
+        parser.error("--mesh-lifetime requires --probe intro-controls")
     if args.repeat < 1:
         parser.error("--repeat must be positive")
     game = args.game.resolve()
@@ -47,7 +56,7 @@ def main():
         for n in range(1, args.repeat + 1):
             folder = root/f"{probe}-{n}"
             try:
-                build = verify(game, project, folder, probe, args.require_garage_reload)
+                build = verify(game, project, folder, probe, args.require_garage_reload, args.mesh_lifetime)
             except ValueError as exc:
                 raise SystemExit(str(exc)) from None
             print(f"{probe} {n}/{args.repeat} passed, build {build}, clean exit", flush=True)

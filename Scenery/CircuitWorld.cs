@@ -749,8 +749,17 @@ public partial class CircuitWorld : Node3D
         arrays[(int)Mesh.ArrayType.Color] = tints;
         arrays[(int)Mesh.ArrayType.TexUV] = uv;
         arrays[(int)Mesh.ArrayType.Index] = faces;
+        return TriangleMesh(arrays);
+    }
+
+    internal static ArrayMesh TriangleMesh(Godot.Collections.Array arrays)
+    {
+        // Godot 4.8 creates temporary containers for omitted arguments. Keep
+        // their backing stores alive until the native upload returns (#194).
+        using var shapes = new Godot.Collections.Array();
+        using var lods = new Godot.Collections.Dictionary();
         var mesh = new ArrayMesh();
-        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles,arrays);
+        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles,arrays,new(shapes),lods);
         return mesh;
     }
 

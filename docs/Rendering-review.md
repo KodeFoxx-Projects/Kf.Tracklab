@@ -144,7 +144,9 @@ Use `--switch-cameras` in a separate run of at least ten seconds. It enables the
 
 The 0.5 runner saves each `TV_EFFECT` line in the row’s `effects` array. The first active lens beads, tyre spray and glint each get one entry if observed. `frameMs` measures the entire frame. Other work can coincide, and an active emitter may be occluded. Check `glintBeforeTiming` for a glint already active during setup. Older players omit the array.
 
-For the wet warm-up experiment, run the player directly with `--windowed --resolution 1280x800 --audio-driver Dummy -- --tv-test --track=4 --car=0 --quality=1 --filter=0 --rain=3 --seconds=10`. Repeat with `--warm-wet` appended. On Compatibility this submits transparent beads and a clipped spray instance during setup. Confirm `warmWet=True`, then compare startup and the first measured second in off/on/on/off order. Add `--chase` for the chase camera. For the dry Spa TV glint check, use `--rain=0` and compare with and without `--no-flare`.
+For the wet warm-up experiment, run the player directly with `--windowed --resolution 1280x800 --audio-driver Dummy -- --tv-test --track=4 --car=0 --quality=1 --filter=0 --rain=3 --seconds=10`. Repeat with `--warm-wet` appended. On Compatibility this submits transparent beads and a clipped spray instance during setup. Confirm `warmWet=True`, then compare startup and the first measured second in off/on/on/off order. Add `--chase` for the chase camera.
+
+For the dry Spa TV glint check use `--rain=0`. In Compatibility a direct TV launch skips the logo, so it draws the same zero-gain flare during setup if no light is already active. `warmGlint=True` identifies this draw. The first active glint still has its own `TV_EFFECT` row. Compare with `--cold-glint` to skip preparation while keeping the effect enabled, then with `--no-flare` to disable the effect entirely. Record startup time (`coldMs`), first-second peak, first glint and whole-run peak. Keep driver cache state and process startup separate.
 
 ### 0.4 Mac preview observations
 

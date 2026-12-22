@@ -129,8 +129,7 @@ public partial class RaceCar
         arrays[(int)Mesh.ArrayType.Vertex]=dentedVertices;
         arrays[(int)Mesh.ArrayType.Normal]=dentedNormals;
         arrays[(int)Mesh.ArrayType.Color]=dentedColors;
-        var body=new ArrayMesh();
-        body.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles,arrays);
+        var body=CircuitWorld.TriangleMesh(arrays);
         if(panel==null) _chassis.Mesh=body;
         else panel.Shape(body);
         foreach(var (lens,mount) in _lamps)

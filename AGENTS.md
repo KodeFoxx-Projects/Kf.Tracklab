@@ -39,6 +39,8 @@ The numbers and names above are examples. Use live counts from all scoped GitHub
 
 ## GitHub progress
 
+When a new bug surfaces, check existing issues first. Update the matching issue or file a new 0.5 bug with the affected build, observed and expected behaviour, reproduction steps and redacted evidence. Record the priority, link related tests and distinguish confirmed facts from suspected causes. Include the issue in the release totals.
+
 Push each verified checkpoint to `origin/release/0.5` and compare the remote branch tip with the local commit. Do this throughout the session so work can continue on another machine. Fetch and integrate concurrent changes without force-pushing. Report any unpublished work and the reason it is pending.
 
 Before closing an issue, read its live description and every comment. Check for additional task lists in both. Update each original checklist, including follow-up lists in comments, and read back the changed entries. Check each verified item in the body, preserving the author's wording and unrelated edits. Leave partial or untested work unchecked. For a hardware check, link the outstanding item to the current release testing issue and specify the device, setup and expected result.

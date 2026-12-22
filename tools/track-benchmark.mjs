@@ -74,6 +74,8 @@ for (const [venue,route] of [['Heathrow','--venue=heathrow'],['Antwerp','--venue
                 Number(e.frameMs)>0 && Number(e.frameMs)<=maxMs+.05 &&
                 number(e.m) && duration(e.cpuMs) && (e.gpuMs==='unavailable' || duration(e.gpuMs));
             if (!flag(end.warmWet) || !flag(end.glintBeforeTiming) ||
+                (end.warmGlint!==undefined && !flag(end.warmGlint)) ||
+                (end.warmGlint==='True' && (camera!=='tv' || end.glintBeforeTiming==='True' || render.renderer!=='gl_compatibility')) ||
                 (end.warmWet==='True' && (!rain || render.renderer!=='gl_compatibility')) ||
                 new Set(effects.map(e=>e.name)).size!==effects.length || !effects.every(validEffect))
                 throw Error('Inconsistent effect detail in '+log);

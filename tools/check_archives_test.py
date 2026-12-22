@@ -10,7 +10,7 @@ import unittest
 from unittest.mock import patch
 import zipfile
 
-from check_archives import (MAC_APP, MAC_EXE, WIN_EXE, native_command, repeat_teardown,
+from check_archives import (MAC_APP, MAC_EXE, WIN_EXE, check_mesh_lifetime, native_command, repeat_teardown,
                             run_probe, sha256, verify_pair, verify_mac_minimum)
 from check_teardown import verify
 
@@ -196,6 +196,8 @@ class ArchiveChecks(unittest.TestCase):
         stages = f"INTRO_STAGE ident\nINTRO_STAGE reload\nINTRO_STAGE {private}\n"
         for i, (log, console, expected) in enumerate([
             (stages+error+"\nINTRO_STAGE rain\n"+marker, "", "reload"),
+            ('INTRO_STAGE mesh-upload\nERROR: Condition "!success" is true.\n'
+             '   at: _ref (core/variant/array.cpp:67)\nINTRO_STAGE ident\n'+marker, "", "mesh-upload"),
             (marker, "INTRO_STAGE city\r\n"+error, "city"),
             (marker, error, "unknown"),
             (f"INTRO_STAGE rain {private}\n{error}", "", "unknown"),
@@ -207,6 +209,9 @@ class ArchiveChecks(unittest.TestCase):
             launch.side_effect = fake_game
             with self.subTest(case=i), self.assertRaisesRegex(ValueError, "intro stage="+expected) as failed:
                 run_probe(self.root/"game", self.root/f"intro-{i}", marker, "--intro-controls-probe")
+            if expected=="mesh-upload":
+                self.assertIn("array reference failure (#194)", str(failed.exception))
+                self.assertNotIn("array.cpp", str(failed.exception))
             self.assertNotIn(private, str(failed.exception))
 
     @patch("check_archives.subprocess.run")
@@ -316,6 +321,39 @@ class ArchiveChecks(unittest.TestCase):
                         verify(*args)
                 else:
                     self.assertEqual(verify(*args), "0.4-20261222.021519")
+
+    @patch("check_teardown.run_probe")
+    def test_mesh_lifetime_requires_complete_uploads_and_collection(self, run):
+        skips = "pointer, Escape, F6, Space, music gain and persisted mute passed\n"
+        for marker in ("", "uploads=179 collections=20", "uploads=180 collections=0", "uploads=180 collections=20"):
+            run.return_value = (skips+"Mesh lifetime passed · "+marker, "fixture")
+            def probe():
+                return verify(self.root/"game", None, self.root, "intro-controls", mesh_lifetime=True)
+            with self.subTest(marker=marker):
+                if marker == "uploads=180 collections=20":
+                    self.assertEqual(probe(), "fixture")
+                else:
+                    with self.assertRaisesRegex(ValueError, "incorrect workload"):
+                        probe()
+                run.assert_called_with(self.root/"game", self.root, "Intro controls probe passed",
+                                       "--intro-controls-probe", "--mesh-lifetime", project=None)
+
+    @patch("check_archives.run_probe")
+    def test_native_mesh_lifetime_gate(self, run):
+        game = self.root/"game"
+        for version, number in (("0.4", 73), ("0.5", 72), ("0.6", 73)):
+            check_mesh_lifetime(game, self.root, {"buildId": version+"-test", "buildNumber": number})
+        run.assert_not_called()
+        current = {"buildId": "0.5-test", "buildNumber": 73}
+        log = "Mesh lifetime passed · uploads=180 collections=10"
+        run.return_value = (log, "0.5-test")
+        check_mesh_lifetime(game, self.root, current)
+        run.assert_called_once_with(game, self.root/"mesh-lifetime", "Intro controls probe passed",
+                                    "--intro-controls-probe", "--mesh-lifetime")
+        for result in ((log, "0.5-other"), ("", "0.5-test")):
+            run.return_value = result
+            with self.assertRaisesRegex(ValueError, "mesh lifetime workload"):
+                check_mesh_lifetime(game, self.root, current)
 
     def test_sqlite_required_per_runtime(self):
         for data, native in [(MAC_APP+"Resources/data_Kf.TrackLab_macos_arm64/","libe_sqlite3.dylib"),

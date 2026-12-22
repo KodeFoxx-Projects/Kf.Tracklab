@@ -69,9 +69,7 @@ public partial class Studio
         BeginLensFrame();
         if(home && warmupFrames>1)
         {
-            // Compile the pipeline underneath the opening logo with zero gain.
-            glints[submitted++]=new(new(0,0,-8,.1f),Vector4.Zero);
-            EndLensFrame();
+            DrawDarkFlare();
             return;
         }
         // Negative radius identifies the solar disc. Its depth is the sky
@@ -97,6 +95,15 @@ public partial class Studio
             doubleCar?.CollectLensLights(emitLight);
             rig?.CollectLensLights(emitLight);
         }
+        EndLensFrame();
+    }
+
+    // Exercise the same depth-reading pass with zero gain under the logo
+    // or on the setup draw of a direct TV launch that skips the logo.
+    void DrawDarkFlare()
+    {
+        submitted=1;
+        glints[0]=new(new(0,0,-8,.1f),Vector4.Zero);
         EndLensFrame();
     }
 
