@@ -143,6 +143,8 @@ public partial class Studio
             x+=width+3;
         }
         ControlPlate(new(x+7,y,119,35),BroadcastNames[broadcast],NextBroadcast,"Cycle camera filters  ·  V","palette");
+        if(CanReplay && angle==Chase.Director)
+            ControlPlate(new(w/2+194,y+44,120,32),"Watch replay",WatchReplay,"Pause live driving and review this run");
         ControlPlate(new(w-191,y,37,35),"",ToggleHud,"Toggle timing and dash  ·  H","eye",hudHidden);
         ControlPlate(new(w-148,y,37,35),"",SoundToggle,"Toggle sound  ·  M",muted?"mute":"sound");
         ControlPlate(new(w-105,y,37,35),"",()=>PauseRace(true),"Pause  ·  Esc","pause");

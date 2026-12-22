@@ -30,10 +30,31 @@ public partial class RaceCar
         }
     }
 
+    // Hold the survival cell open between the dashboard and the seat.
+    // The usual closed loft would put a horizontal face through both arms.
+    static void Tub(Coachwork m,int dash,params Section[] pieces)
+    {
+        pieces[dash]=pieces[dash] with {Taper=1};
+        pieces[dash+1]=pieces[dash+1] with {Taper=1};
+        m.Loft(0,Red,pieces[..(dash+1)]);
+        m.Loft(0,Red,pieces[(dash+1)..]);
+        var a=pieces[dash];var b=pieces[dash+1];
+        m.Loft(0,Carbon,a with {Top=.142f},b with {Top=.142f});
+        for(int side=-1;side<=1;side+=2)
+        {
+            Vector3 Outer(Section p,float y)=>new(side*p.Width*.5f,y,p.Z);
+            Vector3 Edge(Section p,float y)=>new(side*.29f,y,p.Z);
+            m.Quad(Outer(a,.142f),Outer(b,.142f),Outer(b,b.Top),Outer(a,a.Top),Red);
+            m.Quad(Edge(a,.12f),Edge(b,.12f),Edge(b,b.Top),Edge(a,a.Top),Ink);
+            m.Quad(Edge(a,a.Top),Edge(b,b.Top),Outer(b,b.Top),Outer(a,a.Top),Red);
+            m.Beam(Edge(a,a.Top),Edge(b,b.Top),.01f,Black);
+        }
+    }
+
     private static void Formula(Coachwork m)
     {
         // Nose and survival cell, then the narrow sculpted engine cover.
-        m.Loft(0,Red,new(-2.61f,.22f,.13f,.26f),new(-2.31f,.29f,.19f,.35f),
+        Tub(m,4,new(-2.61f,.22f,.13f,.26f),new(-2.31f,.29f,.19f,.35f),
             new(-1.63f,.41f,.25f,.53f),new(-.78f,.51f,.12f,.66f),new(-.42f,.69f,.07f,.66f),
             new(.54f,.66f,.075f,.67f),new(1.69f,.37f,.14f,.48f),new(2.2f,.34f,.15f,.41f));
         m.Loft(0,Carbon,new(-.87f,1.04f,.05f,.093f),new(-.4f,1.69f,.05f,.12f),
@@ -46,8 +67,7 @@ public partial class RaceCar
         Number(m,new(0,.603f,-1.267f),Vector3.Right,new(0,.153f,1),.18f);
 
         // Cockpit, driver, visor and protective halo.
-        m.Loft(0,Black,new(-.55f,.15f,.58f,.68f),new(-.29f,.46f,.58f,.7f),
-            new(.25f,.5f,.6f,.71f),new(.43f,.29f,.64f,.74f));
+        m.Box(0,.66f,-.46f,.5f,.039f,.08f,Black);
         m.Beam(new(0,.665f,-.49f),new(0,.948f,-.28f),.024f,Carbon);
         for (int i=0; i<12; ++i)
         {
@@ -72,8 +92,8 @@ public partial class RaceCar
             m.Mirror(s).Box(s*.52f,.744f,-.478f,.154f,.079f,.095f,Wine);
             m.Mirror(s).Box(s*.52f,.745f,-.427f,.118f,.054f,.016f,Glass);
 
-            m.Loft(s*.465f,Red,new(-.615f,.43f,.34f,.557f),new(-.29f,.625f,.17f,.602f),
-                new(.335f,.56f,.126f,.541f),new(1.21f,.31f,.12f,.29f));
+            m.Loft(s*.535f,Red,new(-.615f,.32f,.34f,.557f),new(-.29f,.475f,.17f,.602f),
+                new(.335f,.46f,.126f,.541f),new(1.21f,.31f,.12f,.29f));
             m.Box(s*.47f,.438f,-.623f,.32f,.11f,.026f,Black);
             m.Quad(new(s*.32f,.58f,-.51f),new(s*.534f,.58f,-.51f),
                 new(s*.641f,.558f,.24f),new(s*.395f,.558f,.24f),Detail);

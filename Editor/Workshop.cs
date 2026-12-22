@@ -56,6 +56,7 @@ public partial class Studio
     void CloseWorkshop()
     {
         if(driverDraft!=null) CloseDriver(false);
+        if(crewDraft!=null) CloseCrew(false);
         FinishDrag();
         workshopOpen=workshopHelmet=groupOpen=mixing=false;
         previewCar?.ShowHelmetOnly(false);
@@ -137,6 +138,7 @@ public partial class Studio
     void WorkshopBack()
     {
         if(driverDraft!=null) CloseDriver(false);
+        else if(crewDraft!=null) CloseCrew(false);
         else if(groupOpen) CloseGroup();
         else if(mixing) TogglePaintMixer();
         else CloseWorkshop();
@@ -146,7 +148,7 @@ public partial class Studio
         if(!InWorkshop || drag!=Drag.None || mixing) return false;
         if(input is InputEventMouseButton { Pressed:true,ButtonIndex:MouseButton.Right })
         { WorkshopBack(); return true; }
-        if(driverDraft!=null || workshopTab==2) return false;
+        if(driverDraft!=null || crewDraft!=null || workshopTab==2) return false;
         if(input is InputEventPanGesture pan)
         {
             galleryScroll+=Math.Abs(pan.Delta.X)>Math.Abs(pan.Delta.Y)?pan.Delta.X:pan.Delta.Y;
@@ -166,6 +168,14 @@ public partial class Studio
     {
         if(!InWorkshop || mixing) return false;
         if(button==JoyButton.B) { WorkshopBack(); return true; }
+        if(crewDraft!=null)
+        {
+            if(button is JoyButton.LeftShoulder or JoyButton.RightShoulder)
+                ChangeMember(button==JoyButton.LeftShoulder?-1:1);
+            else if(button==JoyButton.X) ToggleCrewView();
+            else return button==JoyButton.Y;
+            return true;
+        }
         if(driverDraft!=null)
         {
             if(button is JoyButton.LeftShoulder or JoyButton.RightShoulder)
@@ -186,12 +196,17 @@ public partial class Studio
     {
         if(!InWorkshop || mixing) return false;
         if(key.Keycode is Key.Escape or Key.Backspace) { WorkshopBack(); return true; }
+        if(crewDraft!=null && key.Keycode is Key.Pageup or Key.Pagedown)
+        {
+            ChangeMember(key.Keycode==Key.Pageup?-1:1);
+            return true;
+        }
         if(driverDraft!=null && key.Keycode is Key.Pageup or Key.Pagedown)
         {
             DriverPage(driverPage+(key.Keycode==Key.Pageup?-1:1));
             return true;
         }
-        if(driverDraft==null && workshopTab==2 && key.Keycode is >=Key.Key0 and <=Key.Key9 or >=Key.Kp0 and <=Key.Kp9)
+        if(driverDraft==null && crewDraft==null && workshopTab==2 && key.Keycode is >=Key.Key0 and <=Key.Key9 or >=Key.Kp0 and <=Key.Kp9)
         {
             int digit=(int)key.Keycode-(int)(key.Keycode>=Key.Kp0?Key.Kp0:Key.Key0);
             garage.SetNumber(ClassId,numberPrefix<0?digit:numberPrefix*10+digit);

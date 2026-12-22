@@ -39,10 +39,12 @@ public partial class Studio
                 "Unavailable during practice or recovery");
         Button(new(x,y+249,220,33),"Force crash…",CanStageCrash?AskCrash:null,
             hint:CanStageCrash?"Stage a crash and recovery":"Unavailable during practice or recovery");
-        Line(x,y+292,x+220,y+292,Divider);
-        Button(new(x,y+310,220,38),"Exit to editor",EndSession);
-        Button(new(x,y+356,220,38),"Start screen",GoHome);
-        Button(new(x,y+402,220,38),"Exit game",RequestExit,"power");
+        Button(new(x,y+288,116,33),"Watch replay",CanReplay?WatchReplay:null);
+        Button(new(x+122,y+288,98,33),"Saved clips",practice==null?()=>OpenReplayLibrary(false):null);
+        Line(x,y+331,x+220,y+331,Divider);
+        Button(new(x,y+341,220,33),"Exit to editor",EndSession);
+        Button(new(x,y+380,220,33),"Start screen",GoHome);
+        Button(new(x,y+419,220,33),"Exit game",RequestExit,"power");
         Button(new(x,y+464,82,36),"Flags",()=>Desk(1),"flag");
         Button(new(x+88,y+464,64,36),"Log",()=>Desk(0));
         Button(new(x+158,y+464,62,36),"Mix",ToggleMix);

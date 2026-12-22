@@ -20,7 +20,7 @@ public partial class Studio
     int recentFrames;
     double passGpuTime;
     int passGpuSamples;
-    readonly record struct PassStats(float Fps,float P95,int Slow,float GpuMs);
+    readonly record struct PassStats(float Fps,float P95,int Slow,float GpuMs,float SyncHz=0);
     PassStats pendingDry;
     GraphicsDevice? pendingDryDevice;
     double recentStart;
@@ -88,8 +88,11 @@ public partial class Studio
         {
             tvAll.Sort();
             float fps=1e6f*tvAll.Count/(tvPrevious-tvStart);
+            float syncHz=tuning && DisplayServer.GetName()!="headless" &&
+                DisplayServer.WindowGetVsyncMode()==DisplayServer.VSyncMode.Enabled
+                ?DisplayServer.ScreenGetRefreshRate(DisplayServer.WindowGetCurrentScreen()):0;
             var stats=new PassStats(fps,tvAll[(95*tvAll.Count-1)/100]*.001f,tvAll.Count(v=>v>=50000),
-                passGpuSamples==0?0:(float)(passGpuTime/passGpuSamples));
+                passGpuSamples==0?0:(float)(passGpuTime/passGpuSamples),syncHz);
             if(tuning)
             {
                 if(ContinueTune(stats)) return;

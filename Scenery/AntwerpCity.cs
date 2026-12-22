@@ -117,7 +117,8 @@ public partial class CircuitWorld
         const string model="res://Assets/Antwerp/Rijnkaai.glb";
         if(_cranes==null && !low && ResourceLoader.Exists(model))
         {
-            var root=GD.Load<PackedScene>(model).Instantiate<Node3D>();
+            Imports.Crane??=GD.Load<PackedScene>(model);
+            var root=Imports.Crane.Instantiate<Node3D>();
             try
             {
                 var part=root as MeshInstance3D ?? root.FindChild("*",true,false) as MeshInstance3D;

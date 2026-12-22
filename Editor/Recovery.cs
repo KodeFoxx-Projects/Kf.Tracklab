@@ -490,7 +490,11 @@ public partial class Studio
     {
         if(key==Key.M) SoundToggle();
         else if(key==Key.Escape) { if(backInPit) EndSession(); else PauseRace(true); }
-        else if(backInPit) { if(key is Key.Enter or Key.KpEnter) RestartSession(); }
+        else if(backInPit)
+        {
+            if(key is Key.Enter or Key.KpEnter) RestartSession();
+            else if(key==Key.R) WatchReplay();
+        }
         else if(key is Key.Space or Key.Enter or Key.R) FinishTow(true);
     }
     void RecoveryHud()
@@ -519,7 +523,8 @@ public partial class Studio
             Glass(cx-264,top-115,528,230,.95f,.89f,8);
             Label("CAR RECOVERED",cx,top-80,14,SignalRed,bold,.5f);
             Label("Start another session?",cx,top-33,35,White,display,.5f);
-            Button(new(cx-232,top+9,464,45),usingPad?"Start again    /    A":"Start again    /    Enter",RestartSession,"play",true);
+            Button(new(cx-232,top+9,226,45),usingPad?"Start again    /    A":"Start again    /    Enter",RestartSession,"play",true);
+            Button(new(cx+6,top+9,226,45),usingPad?"Watch replay    /    Y":"Watch replay    /    R",CanReplay?WatchReplay:null);
             Button(new(cx-232,top+65,226,36),"Hotlap setup",()=>{EndSession();PrepareRace();});
             Button(new(cx+6,top+65,226,36),"Exit to editor",EndSession);
         }

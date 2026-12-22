@@ -55,13 +55,7 @@ public partial class RaceCar
     private void Cabin(Coachwork m)
     {
         // Dark trim below the belt line keeps the outer livery out of the cockpit.
-        if(_model==CarClass.Formula)
-        {
-            if(_variant==2)
-                m.Loft(0,Black,new(-.61f,.338f,.483f,.579f),new(-.28f,.51f,.545f,.623f),
-                    new(.318f,.531f,.529f,.628f));
-            return;
-        }
+        if(_model==CarClass.Formula) return;
         bool truck=_model==CarClass.Truck;
         bool prototype=!truck && _variant==2;
         (float floor,float roof,float width,float front,float rear,float hoop)=(_model,_variant) switch
@@ -118,9 +112,14 @@ public partial class RaceCar
         DriverBuild=1+.088f*((CurrentDriver?.Build??1)-1);
         DriverHeight=1+.055f*((CurrentDriver?.Height??1)-1);
         _shoulder=(_female?.168f:.187f)*DriverBuild;
-        // The adjustable seat takes up most of a height change. Never raise
-        // a helmet above the shell's original neutral driving position.
-        if(CurrentDriver!=null) seat.Y-=.012f*(2-CurrentDriver.Height);
+        if(formula) _shoulder=Math.Min(_shoulder,.189f);
+        // The seat limits vertical travel under a canopy. In the open
+        // single-seater align the driver's eyes with the gap under the halo.
+        if(CurrentDriver!=null)
+        {
+            if(formula && _variant==0) seat.Y+=.004f+.003f*CurrentDriver.Height;
+            else seat.Y-=(formula?.002f:.012f)*(2-CurrentDriver.Height);
+        }
         _pilot=new Node3D { Name="Driver", Position=seat, Scale=Vector3.One*scale };
         AddChild(_pilot);
         _sideLoad=_surge=_turn=0;
@@ -135,8 +134,11 @@ public partial class RaceCar
         }
         // Steering shaft runs down to the dash. The wheel rotates on that axis.
         var centre=truck ? new Vector3(0,-.238f,-.455f) :
+            formula && _variant==0 ? new Vector3(0,.761f-seat.Y,-.319f) :
             low ? new Vector3(0,-.124f,-.366f) : new Vector3(0,-.149f,-.411f);
-        bucket.Beam(centre,new(0,centre.Y-.059f,centre.Z-.134f),.032f,Carbon);
+        var shaft=formula?new Vector3(0,(_variant switch {0=>.64f,1=>.685f,_=>.563f})-seat.Y,
+            (_variant==1?-.578f:-.438f)-seat.Z)/scale:new Vector3(0,centre.Y-.059f,centre.Z-.134f);
+        bucket.Beam(centre,shaft,.032f,Carbon);
         Install(_pilot,"Bucket",bucket);
         var lens=CurrentDriver!=null?new Coachwork():null;
         _head=Install(_pilot,"Helmet",Helmet(lens));
@@ -198,7 +200,7 @@ public partial class RaceCar
                         if(order.Count==0) continue;
                         Vector3[]? Shape(string key)
                         {
-                            if(!jacket) return null;
+                            if(!jacket && !name.EndsWith("Face",StringComparison.Ordinal)) return null;
                             int index=node.FindBlendShapeByName(key);
                             if(index<0) return null;
                             var shapes=mesh.SurfaceGetBlendShapeArrays(i);
@@ -210,7 +212,7 @@ public partial class RaceCar
                             return points;
                         }
                         list.Add(new(mesh.SurfaceGetMaterial(i).ResourceName,vertices,normals.AsVector3Array(),
-                            order.ToArray(),Shape("Tapered"),Shape("Roomy")));
+                            order.ToArray(),Shape(jacket?"Tapered":"Round"),Shape(jacket?"Roomy":"Defined")));
                     }
                 }
             }
@@ -278,7 +280,8 @@ public partial class RaceCar
             foreach(var piece in atlas[name])
             {
                 var shade=DriverPortrait.Tint(piece.Slot,look);
-                var points=(look.Chest==0?piece.Slim:look.Chest==2?piece.Roomy:null)??piece.Points;
+                var shape=torso?look.Chest:look.Face switch { 1=>0,2=>2,_=>1 };
+                var points=(shape==0?piece.Slim:shape==2?piece.Roomy:null)??piece.Points;
                 foreach(int i in piece.Order)
                 {
                     var p=points[i];
@@ -309,7 +312,7 @@ public partial class RaceCar
     {
         var face=new Coachwork();
         face.AppendDriver(CurrentDriver!,"Face");
-        if(CurrentDriver!.Hair<3) face.AppendDriver(CurrentDriver,"Hair"+CurrentDriver.Hair);
+        if(CurrentDriver!.Hair!=3) face.AppendDriver(CurrentDriver,"Hair"+CurrentDriver.Hair);
         var eyes=Install(_head,"Face",face);
         eyes.VisibilityRangeEnd=7;
         eyes.CastShadow=GeometryInstance3D.ShadowCastingSetting.Off;
@@ -402,7 +405,7 @@ public partial class RaceCar
             var shoulder=_suit.Transform*new Vector3(side*_shoulder,-.199f*DriverHeight,-.016f);
             var grip=_steering.Transform*new Vector3(side*_rim,-.009f,.023f);
             var axis=(grip-shoulder).Normalized();
-            var pole=new Vector3(.48f*side,-1,0);
+            var pole=_model==CarClass.Formula?new Vector3(.08f*side,-1,.18f):new Vector3(.48f*side,-1,0);
             var bend=(pole-axis*axis.Dot(pole)).Normalized();
             // The elbow follows the grip while both arm segments retain their length.
             float length=(_female?.267f:.284f)*DriverHeight;

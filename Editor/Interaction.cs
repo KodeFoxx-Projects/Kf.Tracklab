@@ -42,6 +42,7 @@ public partial class Studio
     }
     public override void _GuiInput(InputEvent e)
     {
+        if(!confirmExit && (playback!=null || libraryOpen)) return;
         if(bootStep!=0) return;
         if((circuitFlyover || loadingVenue!=null) && !confirmExit) return;
         if(DismissVenueCover(e)) return;
@@ -294,6 +295,13 @@ public partial class Studio
     public override void _Input(InputEvent e)
     {
         if(closing) return;
+        if(!confirmExit && (playback!=null || libraryOpen))
+        {
+            if((isolated || focused) && !ReplayLibraryInput(e) && playback is {} player)
+                DirectorReplayInput(player,e);
+            GetViewport().SetInputAsHandled();
+            return;
+        }
         if(bootStep!=0)
         {
             if(focused && FlyoverSkipPressed(e))

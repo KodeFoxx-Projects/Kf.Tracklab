@@ -53,13 +53,16 @@ public partial class Studio
         }
         store.Save(copy);
         Open(Dialog.Library);
-        if(!headless && PrepareCardTerrain)
+        if(!headless && StageFirstPostcard)
         {
             ulong deadline=Time.GetTicksMsec()+15000;
-            while(cardBuild?.Current!=2 && PostcardRenders==0 && Time.GetTicksMsec()<deadline)
-                await ToSignal(GetTree(),SceneTree.SignalName.ProcessFrame);
-            Check(cardBuild?.Current==2 && !drawingCard && cardWriter==null &&
-                !cardImages.ContainsKey(PostcardCache.Key(copy)),"terrain frame remains private");
+            foreach(byte phase in new byte[]{2,7})
+            {
+                while(cardBuild?.Current!=phase && PostcardRenders==0 && Time.GetTicksMsec()<deadline)
+                    await ToSignal(GetTree(),SceneTree.SignalName.ProcessFrame);
+                Check(cardBuild?.Current==phase && !drawingCard && cardWriter==null &&
+                    !cardImages.ContainsKey(PostcardCache.Key(copy)),$"preview phase {phase} remains private");
+            }
         }
         await Draw("Circuit-Library");
         await frame();

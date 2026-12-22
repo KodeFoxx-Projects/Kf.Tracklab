@@ -83,6 +83,7 @@ public partial class Studio
         }
         ulong sessionStart=Time.GetTicksUsec();
         frameTimings.NewSession();
+        liveTape?.Clear();
         if (guide==null) BuildLine();
         toastTime=0;
         lastRacingLap=0;
@@ -418,7 +419,7 @@ public partial class Studio
         }
         controlsTime=Math.Max(0,controlsTime-(float)delta);
         float dt=(float)Math.Min(delta,.1);
-        if (inRecovery) { TickRecovery(dt); return; }
+        if (inRecovery) { TickRecovery(dt); RecordDirector(dt); return; }
         float steer=KeyAxis(Key.D,Key.Right)-KeyAxis(Key.A,Key.Left);
         float throttle=KeyAxis(Key.W,Key.Up), brake=Math.Max(KeyAxis(Key.S,Key.Down),Input.IsKeyPressed(Key.Space)?1:0);
         race.GamepadDriving=false;
@@ -505,6 +506,7 @@ public partial class Studio
             if(ghostEnabled) frameTimings.Current.Ghost+=Time.GetTicksUsec()-ghostAt;
         }
         FollowCar(dt*multiplier);
+        RecordDirector(dt);
         if (!stepped) peaks=race.Tyres;
         if (!muted)
         {

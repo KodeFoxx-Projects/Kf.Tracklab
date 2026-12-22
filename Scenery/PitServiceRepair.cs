@@ -62,7 +62,7 @@ public partial class RaceCar
         {
             readonly Panel panel;
             readonly int end;
-            readonly bool relay;
+            readonly bool relay,formulaWing;
             readonly MeshInstance3D oldPart,newPart;
             internal readonly Mechanic Remove,Install;
             bool active,attached;
@@ -75,12 +75,14 @@ public partial class RaceCar
                 panel=target;
                 end=panel.Rear?1:-1;
                 relay=team.car._model is CarClass.Formula or CarClass.Truck;
+                formulaWing=panel.Rear && team.car._model==CarClass.Formula && team.car._variant==0;
                 string prefix=panel.Rear?"Tail":"Nose";
                 Mechanic Worker(string role,int member)
                 {
                     var person=new Mechanic{Name=prefix+role,Assets=team.car.PitAssets,Visible=false};
                     team.Root.AddChild(person);
                     person.SetMember(member);
+                    if(team.car.CrewGarage is {} garage) person.SetLook(garage.Crew(person.Member));
                     person.Setup(team.Low,team.car._primary,team.car._secondary,team.car._detail);
                     person.Rotation=new(0,end<0?MathF.PI:0,0);
                     var shade=team.car.GetNode<MeshInstance3D>("Contact").MaterialOverride;
@@ -120,6 +122,10 @@ public partial class RaceCar
                         float t=Math.Clamp((target-a).Dot(axis)/Math.Max(.000001f,axis.LengthSquared()),0,1);
                         var point=a+t*axis;
                         float distance=point.DistanceSquaredTo(target);
+                        // Prefer the rear lip over the inset support. With
+                        // the visor clear, a short worker cannot reach around
+                        // the whole depth of a multi-plane Formula wing.
+                        if(formulaWing) distance+=1.3f*(point.Z-target.Z)*(point.Z-target.Z);
                         if(distance>=best) continue;
                         best=distance;
                         nearest=point;
@@ -210,7 +216,11 @@ public partial class RaceCar
                 // The relay handlers retreat past the bumper. The single
                 // wheel handler stays closer to the axle, so pass outside
                 // that row. Lift over a crouching technician on the way.
-                float raised=(relay?1.60f:1.04f)-box.Position.Y;
+                // A shorter rear fitter has lower shoulders and less reach.
+                // Lower the carry height only, keeping the installed pose.
+                float height=relay?1.60f:1.04f;
+                if(relay && end>0) height-=1.62f*Math.Max(0,1.89f-worker.Stature);
+                float raised=height-box.Position.Y;
                 float offset=relay?.23f:Math.Max(.35f,2.94f-end*box.GetCenter().Z+box.Size.Z*.5f);
                 var location=new Vector3(side*2.35f*slide,Mathf.Lerp(lift,raised,raise),
                     end*offset*raise);

@@ -394,6 +394,8 @@ public partial class Studio
             else return false;
             return true;
         }
+        if(!deskOpen && inRecovery && backInPit && !racePaused && code==JoyButton.Y)
+        { WatchReplay(); return true; }
         if (!deskOpen && inRecovery && !racePaused && code==JoyButton.A)
         { RecoveryInput(Key.Enter); return true; }
         if (action<0 || (racePaused || deskOpen) && PadKeys[action]!=Key.Escape) return false;

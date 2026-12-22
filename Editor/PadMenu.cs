@@ -327,7 +327,8 @@ public partial class Studio
             float side=Math.Abs(delta.Cross(direction));
             // These panels mix wide and narrow rows. Left/right stays on a
             // single row. Up/down visits the next row, then the closest column.
-            bool rows=!mixOpen && (dialog is Dialog.KerbPaint or Dialog.Barriers || dialog==Dialog.Graphics && !controllerOpen ||
+            bool rows=!mixOpen && (!confirmExit && (playback!=null || libraryOpen) ||
+                dialog is Dialog.KerbPaint or Dialog.Barriers || dialog==Dialog.Graphics && !controllerOpen ||
                 weatherChoice>=0 && dialog==Dialog.None && !confirmExit && !deskOpen);
             if(rows && direction.X!=0 && side>=1) continue;
             float cost=forward+(rows?side/Math.Max(1f,Size.X):side*2);

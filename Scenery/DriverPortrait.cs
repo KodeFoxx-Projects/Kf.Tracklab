@@ -78,9 +78,22 @@ public partial class DriverPortrait : Node3D
             bool jacket=name==prefix+"Jacket";
             bool suit=jacket || name==prefix+"Suit";
             piece.Visible=suit || name==prefix+"Face" || name==prefix+"Hair"+look.Hair;
-            if(!suit) continue;
+            if(!piece.Visible) continue;
             float build=look.Build-1;
-            piece.Scale=new(1+.108f*build,1,1+.12f*build);
+            if(!suit)
+            {
+                if(name==prefix+"Face")
+                {
+                    piece.SetBlendShapeValue(piece.FindBlendShapeByName("Round"),look.Face==1?1:0);
+                    piece.SetBlendShapeValue(piece.FindBlendShapeByName("Defined"),look.Face==2?1:0);
+                }
+                // Scale the face and hair about the crown so the selected
+                // height stays exact and the chin still clears the collar.
+                piece.Scale=new(1.105f+.015f*build,1.075f,1.075f);
+                piece.Position=Vector3.Up*(1.76f*(1-piece.Scale.Y));
+                continue;
+            }
+            piece.Scale=new(.94f+.07f*build,.98f,.97f+.096f*build);
             if(!jacket) continue;
             piece.SetBlendShapeValue(piece.FindBlendShapeByName("Tapered"),look.Chest==0?1:0);
             piece.SetBlendShapeValue(piece.FindBlendShapeByName("Roomy"),look.Chest==2?1:0);

@@ -7,6 +7,7 @@ public partial class Studio
 {
     void DrawWorkshop()
     {
+        if(crewDraft!=null) { DrawCrewEditor(); return; }
         if(driverDraft!=null) { DrawDriver(); return; }
         var panel=GaragePanel;
         Register(panel);
@@ -16,9 +17,14 @@ public partial class Studio
         const float left=516;
         float col=x+left+28,w=r-col;
         Label("Livery studio",x,y+41,27,Text,bold);
-        Label(CurrentModel,x+200,y+43,16,Dim,medium,0,176);
         driverButton=new(col-154,y+21,134,41);
-        if(!mixing) Button(driverButton,"Edit driver",OpenDriver,hint:"Edit driver appearance");
+        crewButton=new(col-284,y+21,118,41);
+        if(mixing) Label(CurrentModel,x+200,y+43,16,Dim,medium,0,176);
+        else
+        {
+            Button(crewButton,"Pit crew",OpenCrew,hint:"Edit pit crew");
+            Button(driverButton,"Edit driver",OpenDriver,hint:"Edit driver appearance");
+        }
         Choice(new(col,y+21,w-59,41),Surfaces,workshopHelmet?1:0,ChangeSurface);
         IconButton(new(r-36,y+23,36,36),"close",CloseWorkshop,"Return to garage");
         Line(x,y+81,r,y+81,Divider);

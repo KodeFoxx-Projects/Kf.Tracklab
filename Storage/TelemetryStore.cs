@@ -83,7 +83,7 @@ public sealed record RunDetails(RunInfo Info, TracePoint[] Samples, LapResult[] 
 
 // One serialized writer. Store immutable batches, not a transaction per physics step.
 // Reads are enqueued after prior writes for a consistent view without locking the game.
-public sealed class TelemetryStore : IDisposable
+public sealed class TelemetryStore : IDisposable, IAsyncDisposable
 {
     const int OrdinaryLimit=256, CriticalReserve=128;
     readonly object admission=new();
@@ -336,6 +336,15 @@ public sealed class TelemetryStore : IDisposable
         laps.Reverse(); notes.Reverse(); verdicts.Reverse();
         return new RunDetails(run,points,laps.ToArray(),notes.ToArray()){Verdicts=verdicts.ToArray()};
     },new RunDetails(run,[],[],[]));
+    // A caller reopening this database needs the connection and its WAL
+    // checkpoint finished as well as a drained queue. Keep the game loop
+    // responsive while SQLite releases the last handle.
+    public async ValueTask DisposeAsync()
+    {
+        if(Interlocked.Exchange(ref closing,1)==0) queue.Writer.TryComplete();
+        await writer.ConfigureAwait(false);
+    }
+
     public void Dispose()
     {
         if(Interlocked.Exchange(ref closing,1)!=0) return;

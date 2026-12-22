@@ -234,6 +234,12 @@ public partial class Studio
                 BeginShutdown();
                 return;
             }
+            if(OS.GetCmdlineUserArgs().Contains("--director-replay-probe"))
+            {
+                await VerifyDirectorReplay(Frame,Capture);
+                BeginShutdown();
+                return;
+            }
             if(OS.GetCmdlineUserArgs().Contains("--line-adoption-probe"))
             {
                 SetProcess(false);

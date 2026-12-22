@@ -2,6 +2,12 @@
 
 ## TrackLab 0.5 development
 
+Build `0.5-20261222.134125` · Preview 84
+
+- Choose a driver’s face, hair, build and racing suit. Edit each of the 14 pit crew members independently. The team keeps the car’s colours. Shorter mechanics can reach the rear repair grips.
+- Watch recent action from Pause, TV or the incident summary. Trim and save a replay on this computer, change camera, rewind through repairs and return to the same live session.
+- Edit overlapping scenery and rivers, preserve saved AI plans across reloads and distinguish display pacing from missed frame budgets in automatic graphics setup.
+
 Build `0.5-20261222.124704` · Preview 81
 
 - First drive lets you change one corner on a copy of Meadow Club, watch the AI set a baseline and compare your own exit 80 metres farther on. A clean corner can still teach the AI something on an invalid lap.

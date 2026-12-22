@@ -9,6 +9,7 @@ public sealed record DriverLook
     public int Height { get; init; }=1;
     public int Suit { get; init; }
     public int Hair { get; init; }
+    public int Face { get; init; }
     public string Skin { get; init; }="b97850";
     public string Eyes { get; init; }="553624";
     public string HairColour { get; init; }="2b201b";

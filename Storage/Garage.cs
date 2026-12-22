@@ -110,6 +110,7 @@ public sealed class Garage(string directory)
         public string?[] DesignPaint { get; init; } = new string?[DesignSlots];
         public string?[] HelmetPaint { get; init; } = new string?[HelmetSlots];
         public DriverLook? Driver { get; set; }
+        public CrewLook[]? Crew { get; set; }
     }
 
     private static int[] Filled(int count,int value)
@@ -122,6 +123,36 @@ public sealed class Garage(string directory)
     private readonly Profile _data = Load(directory);
 
     public DriverLook? Driver=>_data.Driver;
+    public CrewLook Crew(int member)=>_data.Crew?[member]??CrewLook.Default(member);
+
+    static CrewLook[]? CleanCrew(CrewLook[]? input)
+    {
+        if(input is not {Length:CrewLook.Count}) return null;
+        var result=new CrewLook[CrewLook.Count];
+        for(int i=0;i<result.Length;i++)
+        {
+            var fallback=CrewLook.Default(i);
+            var item=input[i]??fallback;
+            result[i]=item with {
+                Cut=(uint)item.Cut<4?item.Cut:fallback.Cut,
+                Height=item.Height is >=163 and <=189?item.Height:fallback.Height,
+                Chest=(uint)item.Chest<3?item.Chest:fallback.Chest,
+                Skin=IsHex(item.Skin)?item.Skin.ToLowerInvariant():fallback.Skin,
+                HairColour=IsHex(item.HairColour)?item.HairColour.ToLowerInvariant():fallback.HairColour
+            };
+        }
+        return result;
+    }
+
+    public bool SaveCrew(CrewLook[] choices)
+    {
+        if(CleanCrew(choices) is not {} roster) return false;
+        var old=_data.Crew;
+        _data.Crew=roster;
+        if(Save()) return true;
+        _data.Crew=old;
+        return false;
+    }
 
     // Saving appearance is explicit. Never leave a failed draft in memory
     // where it could be accidentally persisted by the next helmet repaint.
@@ -144,7 +175,8 @@ public sealed class Garage(string directory)
             Chest=(uint)d.Chest<3?d.Chest:defaults.Chest,
             Height=(uint)d.Height<3?d.Height:defaults.Height,
             Suit=(uint)d.Suit<3?d.Suit:defaults.Suit,
-            Hair=(uint)d.Hair<4?d.Hair:defaults.Hair,
+            Hair=(uint)d.Hair<5?d.Hair:defaults.Hair,
+            Face=(uint)d.Face<3?d.Face:defaults.Face,
             Skin=Colour(d.Skin,defaults.Skin), Eyes=Colour(d.Eyes,defaults.Eyes),
             HairColour=Colour(d.HairColour,defaults.HairColour),
             Primary=Colour(d.Primary,defaults.Primary), Secondary=Colour(d.Secondary,defaults.Secondary),
@@ -306,6 +338,7 @@ public sealed class Garage(string directory)
             var profile=defaults with
             {
                 Driver=saved.Driver is {} look?CleanDriver(look):null,
+                Crew=CleanCrew(saved.Crew),
                 Variants=Expand(saved.Variants,classes,1,defaults.Variants,1),
                 Patterns=Expand(saved.Patterns,classes,1,defaults.Patterns,1),
                 Paint=Expand(saved.Paint,rows,patterns*Channels,defaults.Paint,Patterns*Channels),

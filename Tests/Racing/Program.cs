@@ -1,6 +1,7 @@
 using TrackLab;
 using V = System.Numerics.Vector2;
 
+if (args.Contains("--matched-controls")) { HotLap.CheckMatchedControls(); return; }
 if (args.Contains("--wheel-patches")) { HotLap.CheckWheelPatches(); return; }
 if (args.Contains("--driving-trace")) { DrivingTraceChecks.Run(); return; }
 if (args.Contains("--weather-matrix")) { WeatherChecks.Matrix(); return; }

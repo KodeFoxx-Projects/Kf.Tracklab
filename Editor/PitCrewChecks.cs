@@ -25,6 +25,19 @@ public partial class Studio
             return;
         }
         var car=new RaceCar { PitAssets=pitAssets };
+        // Repeat the full service matrix with every worker at the same
+        // height. This catches panel grips hidden by the tall default fitter.
+        var requested=OS.GetCmdlineUserArgs().FirstOrDefault(s=>s.StartsWith("--crew-height=",StringComparison.Ordinal));
+        if(requested!=null)
+        {
+            if(!int.TryParse(requested["--crew-height=".Length..],out int height) || height is <163 or >189)
+                throw new InvalidOperationException("Crew height must be 163 to 189 cm");
+            var roster=Enumerable.Range(0,CrewLook.Count)
+                .Select(i=>CrewLook.Default(i) with{Height=height,Chest=2}).ToArray();
+            if(!garage.SaveCrew(roster)) throw new InvalidOperationException("Cannot save test crew");
+            car.CrewGarage=garage;
+            GD.Print($"Crew extremes · {height} cm · {roster.Length} workers · Full");
+        }
         AddChild(car);
         int checks=0,steps=0;
         float maxDrift=0;

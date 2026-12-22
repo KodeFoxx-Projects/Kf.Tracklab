@@ -155,7 +155,7 @@ public partial class Studio
         Check(first.Saving!=null && await first.Saving,"proposal committed");
         Check(first.Stored && race.LastLap==first.Result.Trial,"AI drove the retained line");
         EndTelemetry();
-        telemetry!.Dispose();
+        await telemetry!.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
         telemetry=null;
         InitTelemetry(System.IO.Path.GetDirectoryName(configPath)!);
         var again=await Prepare(true);

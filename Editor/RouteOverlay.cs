@@ -237,8 +237,11 @@ public partial class Studio
                 float h1=world.HeightAt(a),h2=world.HeightAt(b);
                 float rise=patch.Surface switch {Surface.Kerb=>.085f, Surface.WhiteLine=>.045f, _=>0};
                 var basis=new Basis(World(across,world.HeightAt(a+across)-h1),Vector3.Up,World(-delta,h1-h2)*1.04f);
-                mm.SetInstanceTransform(mark,new Transform3D(basis,World((a+b)*.5f,.024f+rise+(h1+h2)*.5f)));
-                mm.SetInstanceCustomData(mark,new Color(markTick*StepTime,opacity,loose?patch.Surface==Surface.Gravel?2:1:0,0));
+                var pose=new Transform3D(basis,World((a+b)*.5f,.024f+rise+(h1+h2)*.5f));
+                int surface=loose?patch.Surface==Surface.Gravel?2:1:0;
+                mm.SetInstanceTransform(mark,pose);
+                mm.SetInstanceCustomData(mark,new Color(markTick*StepTime,opacity,surface,0));
+                if(practice==null && !recordRace) liveTape?.Stamp(new(markTick,pose,opacity,surface));
                 mm.VisibleInstanceCount=Math.Max(mm.VisibleInstanceCount,mark+1);
                 mark=(mark+1)%MarkLimit;
                 lastMarkTick=markTick;

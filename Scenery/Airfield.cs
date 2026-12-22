@@ -7,6 +7,15 @@ namespace TrackLab;
 
 public partial class CircuitWorld
 {
+    // The opening creates and frees temporary worlds at every replay. Keep
+    // the two immutable import wrappers with the main world across that gap.
+    // Instances, lighting and transforms remain local to each venue.
+    internal sealed class VenueImports
+    {
+        internal PackedScene? Airliner,Crane;
+    }
+    internal VenueImports Imports { get; init; } = new();
+
     private const uint Alloy = 0xc9d2d6, Glass = 0x35647b, TaxiYellow = 0xf0b73d;
     private readonly List<Transform3D> _aircraftSpots = new(16);
     private MultiMesh? _aircraft;
@@ -360,7 +369,8 @@ public partial class CircuitWorld
             // nose pointing along -Z. Keep any imported root transforms.
             const string model = "res://Assets/Heathrow/Comet.glb";
             if (!ResourceLoader.Exists(model)) return;
-            var scene = GD.Load<PackedScene>(model).Instantiate<Node3D>();
+            Imports.Airliner??=GD.Load<PackedScene>(model);
+            var scene = Imports.Airliner.Instantiate<Node3D>();
             try
             {
                 var parts = scene.FindChildren("*","MeshInstance3D",true,false);

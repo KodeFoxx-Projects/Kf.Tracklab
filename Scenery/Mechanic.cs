@@ -9,24 +9,12 @@ internal partial class Mechanic : Node3D
 {
     const string Folder="res://Assets/PitCrew/";
     static readonly string[] Stances=["clear","retreat","carry","brace","lift","kneel","reach"];
-    // Four gun technicians, four removers, four fitters and two jack operators.
-    // Keep the roster stable across team repaints and detail changes.
-    static readonly (string Suit,float Height)[] Roster=[
-        ("Uniform",1.76f),("UniformSprint",1.68f),("UniformHeavy",1.84f),("UniformEndurance",1.73f),
-        ("UniformSprint",1.63f),("UniformHeavy",1.89f),("UniformEndurance",1.78f),("Uniform",1.81f),
-        ("UniformHeavy",1.85f),("UniformEndurance",1.70f),("Uniform",1.79f),("UniformSprint",1.66f),
-        ("UniformEndurance",1.75f),("Uniform",1.83f)
-    ];
-    // Faces belong to the people, independent of which team clothes them.
-    static readonly (Color Skin,Color Hair)[] Faces=[
-        (new("73422f"),new("241b19")), (new("db9b74"),new("5e3926")),
-        (new("efc2a0"),new("a86e38")), (new("502f26"),new("231d1c")),
-        (new("bd7952"),new("281d1b")), (new("966043"),new("553522")),
-        (new("e7aa81"),new("432a1f")), (new("ae6c48"),new("1c1716")),
-        (new("663828"),new("231d1c")), (new("f0c4aa"),new("8b4926")),
-        (new("cc9064"),new("352520")), (new("803f29"),new("2e201b")),
-        (new("b17752"),new("312322")), (new("e2ad90"),new("634e3e"))
-    ];
+    static readonly string[] Cuts=["Uniform","UniformSprint","UniformHeavy","UniformEndurance"];
+    CrewLook look=CrewLook.Default(0);
+    int currentCut=-1;
+    internal int Member=>member;
+    internal float Stature=>look.Height*.01f;
+    internal void SetLook(CrewLook choice)=>look=choice;
     // Both detail levels have the same skeleton. Keep only transforms beyond
     // the lifetime of the scene, never engine nodes, tracks or materials.
     static Dictionary<string,Transform3D[]>? stances;
@@ -83,7 +71,7 @@ internal partial class Mechanic : Node3D
             return trim.Lerp(brightness>.4f ? new Color("111923") : Colors.White,.72f);
         }
 
-        public void Apply(MeshInstance3D part,Color? compound=null,int wearer=-1)
+        public void Apply(MeshInstance3D part,Color? compound=null,CrewLook? wearer=null)
         {
             var mesh=part.Mesh;
             for(int i=0;i<mesh.GetSurfaceCount();i++)
@@ -95,8 +83,8 @@ internal partial class Mechanic : Node3D
                     "Secondary"=>Contrast(Colours.Item1,Colours.Item2),
                     "Accent"=>Contrast(Colours.Item1,Colours.Item3),
                     "Compound"=>compound,
-                    "Skin" when wearer>=0=>Faces[wearer].Skin,
-                    "Hair" when wearer>=0=>Faces[wearer].Hair,
+                    "Skin" when wearer!=null=>new Color(wearer.Skin),
+                    "Hair" when wearer!=null=>new Color(wearer.HairColour),
                     _=>null
                 };
                 if(tint is not Color colour) continue;
@@ -142,19 +130,23 @@ internal partial class Mechanic : Node3D
         return result;
     }
 
-    public void SetMember(int id) => member=Math.Clamp(id,0,Roster.Length-1);
+    public void SetMember(int id)
+    {
+        member=Math.Clamp(id,0,CrewLook.Count-1);
+        look=CrewLook.Default(member);
+    }
 
     public void Setup(bool low,Color primary,Color secondary,Color accent)
     {
-        if(body==null || low!=reduced || fitted!=member)
+        if(body==null || low!=reduced || fitted!=member || currentCut!=look.Cut)
         {
             if(body!=null) { RemoveChild(body); body.Free(); }
             reduced=low;
             body=(Assets??=new()).Create("Crew",low);
             skeleton=(Skeleton3D)body.FindChildren("*","Skeleton3D",true,false)[0];
             fitted=member;
-            var (suit,height)=Roster[member];
-            body.Scale=Vector3.One*(height/1.76255f);
+            currentCut=look.Cut;
+            string suit=Cuts[currentCut];
             uniform=(MeshInstance3D)body.FindChild(suit,true,false);
             foreach(var mesh in body.FindChildren("*","MeshInstance3D",true,false))
                 if(mesh!=uniform) mesh.Free();
@@ -167,12 +159,19 @@ internal partial class Mechanic : Node3D
             head=skeleton.FindBone("Head");
             leftBoot=skeleton.FindBone("BootL");
             rightBoot=skeleton.FindBone("BootR");
-            rigSpace=Transform3D.Identity;
-            for(Node3D node=skeleton;node!=this;node=node.GetParent<Node3D>())
-                rigSpace=node.Transform*rigSpace;
             lastPose=default;
-            Pose("clear","clear",0);
         }
+        body.Scale=Vector3.One*(look.Height/176.255f);
+        rigSpace=Transform3D.Identity;
+        for(Node3D node=skeleton;node!=this;node=node.GetParent<Node3D>())
+            rigSpace=node.Transform*rigSpace;
+        if(lastPose==default) Pose("clear","clear",0);
+        uniform.SetBlendShapeValue(uniform.FindBlendShapeByName("Flat"),look.Chest==0?1:0);
+        uniform.SetBlendShapeValue(uniform.FindBlendShapeByName("Full"),look.Chest==2?1:0);
+        // Keep a member's eye spacing and brow shape through changes of
+        // clothing and detail. Three is coprime to this 14-person roster.
+        float portrait=(member*3%CrewLook.Count)/(CrewLook.Count-1f);
+        uniform.SetBlendShapeValue(uniform.FindBlendShapeByName("Portrait"),portrait);
         var key=(primary,secondary,accent);
         if(lastOutfit==null || !lastOutfit.TryGetTarget(out var shared) || shared.Colours!=key)
         {
@@ -180,7 +179,7 @@ internal partial class Mechanic : Node3D
             lastOutfit=new(shared);
         }
         outfit=shared;
-        outfit.Apply(uniform,wearer:member);
+        outfit.Apply(uniform,wearer:look);
     }
 
     public void Pose(string from,string to,float mix)

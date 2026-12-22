@@ -34,7 +34,7 @@ public partial class Studio
     ulong libraryOpened,libraryDrawn,libraryUi,cardRequested;
     int libraryOpens,libraryHits,libraryMisses;
     ulong slowestFetch,slowestReadback,slowestBuild,slowestPreviewFrame,previewSubmitted;
-    bool PrepareCardTerrain=>PostcardRenders==0 && !bakeCards && OperatingSystem.IsWindows() &&
+    bool StageFirstPostcard=>PostcardRenders==0 && !bakeCards && OperatingSystem.IsWindows() &&
         RenderingServer.GetCurrentRenderingMethod()=="gl_compatibility";
     void BeginLibraryTiming(ulong opened,ulong scan)
     {
@@ -226,10 +226,10 @@ public partial class Studio
                 cardView!.RenderTargetUpdateMode=SubViewport.UpdateMode.Once;
                 return;
             }
-            // The first uncached OpenGL draw can stall while preparing both
-            // terrain and scenery. Give terrain a separate frame. Only the
-            // completed scene above enables readback, publication and caching.
-            if(cardBuild.Current==2 && PrepareCardTerrain)
+            // Distribute first-use OpenGL work over the terrain, uploaded
+            // track mesh and final tree pass. Only the complete scene above
+            // enables readback, publication and caching.
+            if(cardBuild.Current is 2 or 7 && StageFirstPostcard)
             {
                 cardView!.RenderTargetUpdateMode=SubViewport.UpdateMode.Once;
                 return;

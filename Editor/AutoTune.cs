@@ -42,6 +42,12 @@ public partial class Studio
     static bool TuneMet(PassStats sample,int goal)=>float.IsFinite(sample.Fps) &&
         sample.Fps>=goal && MeetsFrameBudget(sample.P95,goal);
 
+    // At a matching fixed refresh, presentation includes a little scheduling
+    // jitter. Keep the strict benchmark verdict independent of this decision.
+    static bool DisplayPaced(PassStats sample,int goal)=>
+        Math.Abs(sample.SyncHz-goal)<=.15f && Math.Abs(sample.Fps-sample.SyncHz)<=.25f &&
+        sample.Slow==0 && sample.P95>0 && sample.P95<=1000f/sample.SyncHz+.25f;
+
     static int TunePick(List<PassStats> samples,int goal)
     {
         // If no preset fits, rank the weaker of throughput and frame pacing.
@@ -51,7 +57,7 @@ public partial class Studio
         int best=0;
         for(int i=0;i<samples.Count;i++)
         {
-            if(TuneMet(samples[i],goal)) return i;
+            if(TuneMet(samples[i],goal) || DisplayPaced(samples[i],goal)) return i;
             if(Score(samples[i])>Score(samples[best])*1.05f) best=i;
         }
         return best;
@@ -80,7 +86,11 @@ public partial class Studio
         run.Devices.Add(device);
         playtest?.Write("auto-tune",FormattableString.Invariant(
             $"pass={run.Samples.Count} quality={quality} limit={renderLimit} msaa={edgeMode} shadows={useShadows} focus={useFocus} flares={useFlares} drops={useLensDrops} economy={economyScenery} fps={stats.Fps:F2} p95Ms={stats.P95:F2} over50={stats.Slow} target={FrameGoal}"));
-        if(run.MixedDevices || TuneMet(stats,FrameGoal) || run.Samples.Count==run.Profiles.Count) return false;
+        if(DisplayPaced(stats,FrameGoal) && !TuneMet(stats,FrameGoal))
+            playtest?.Write("auto-tune",FormattableString.Invariant(
+                $"displayPaced=true syncHz={stats.SyncHz:F2} strictGoalMet=false"));
+        if(run.MixedDevices || TuneMet(stats,FrameGoal) || DisplayPaced(stats,FrameGoal) ||
+            run.Samples.Count==run.Profiles.Count) return false;
         if(!TimeForTunePass(Time.GetTicksUsec()-benchmarkStarted))
         {
             run.Shortened=true;
@@ -151,7 +161,7 @@ public partial class Studio
                 hint:"Benchmark hardware  ·  "+label);
             Label($"{MathF.Floor(stats.Fps*10)/10:F1} FPS",right-181,row,14,Text,bold,1);
             Label($"{stats.P95:F3} ms",right-89,row,14,Text,medium,1);
-            Label(hit?"Met":"Missed",right-10,row,13,hit?Text:Warning,bold,1);
+            Label(hit?"Met":DisplayPaced(stats,FrameGoal)?"VSync":"Missed",right-10,row,13,hit?Text:Warning,bold,1);
         }
         if(run.Shortened) Label("Time limit reached. Only complete passes count.",x,y+291,14,Dim);
         var best=run.Profiles[run.Pick];
@@ -163,6 +173,11 @@ public partial class Studio
         Label(changed?"Graphics device or driver changed":title,x,y+336,20,Text,bold,0,580);
         if(changed)
             Label("Run the test again on your current device.",x,y+368,15,Text);
+        else if(!met && DisplayPaced(run.Samples[run.Pick],FrameGoal))
+        {
+            Label("Frame rate matches your display with VSync on.",x,y+368,15,Text);
+            Label("The strict frame budget was missed. Retest uncapped to check headroom.",x,y+394,14,Dim);
+        }
         else if(run.Pick==0)
         {
             Label(met?"Your current settings met both goals.":"No tested change gave a clear improvement.",x,y+368,15,Text);
@@ -191,6 +206,12 @@ public partial class Studio
     {
         static PassStats Sample(float fps,float p95)=>new(fps,p95,0,0);
         var good=Sample(60,16.666f);
+        var synced=new PassStats(59.94f,16.83f,0,7,59.94f);
+        if(TuneMet(synced,60) || !DisplayPaced(synced,60) ||
+           TunePick([synced,good],60)!=0 || TunePick([synced with {SyncHz=0},good],60)!=1 ||
+           DisplayPaced(synced with {Slow=1},60) || DisplayPaced(synced with {SyncHz=120},60) ||
+           DisplayPaced(synced with {P95=17.5f},60) || DisplayPaced(synced with {Fps=59},60))
+            throw new InvalidOperationException("Auto tune · fixed refresh, headroom and strict reporting");
         var uneven=Sample(80,29);
         var fair=Sample(48,25);
         if(TunePick([uneven,good,Sample(110,10)],60)!=1 || TunePick([uneven,good],30)!=0 ||

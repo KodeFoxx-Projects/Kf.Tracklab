@@ -225,6 +225,13 @@ public partial class Studio : Control
         if(tvTest) { TickTVTest(); if(closing || tvTest && !tvInteractive && tvStart==0) return; }
         if(pendingMapSave!=0 && Time.GetTicksMsec()>=pendingMapSave && drag!=Drag.Align) FlushMapChange();
         FlushDisplayResize();
+        if(playback!=null || libraryOpen)
+        {
+            if(focused && !confirmExit && !libraryOpen && playback is {Playing:true} player)
+                SeekReplay(player,player.Time+Math.Min(delta,.1)*ReplayRates[player.Rate]);
+            frameTimings.End(Time.GetTicksUsec());
+            return;
+        }
         if(circuitFlyover)
         {
             flyoverScore.StreamPaused=!focused || confirmExit;

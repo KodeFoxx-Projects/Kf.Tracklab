@@ -154,6 +154,7 @@ public partial class Studio
 
     void ApplyPaint(RaceCar car)
     {
+        car.CrewGarage=garage;
         car.SetLivery(garage.Scheme(ClassId),PaintAt(0),PaintAt(1),PaintAt(2));
         Color Helmet(int i)=>new(garage.HelmetColour(ClassId,i));
         car.SetHelmetPaint(garage.HelmetScheme(ClassId),Helmet(0),Helmet(1),Helmet(2));
@@ -163,6 +164,7 @@ public partial class Studio
     }
     void AimShowroom()
     {
+        if(crewDraft!=null) { AimCrew(); return; }
         if(driverDraft!=null) { AimPortrait(); return; }
         var lens=showroom.GetCamera3D();
         bool truck=carClass==CarClass.Truck;

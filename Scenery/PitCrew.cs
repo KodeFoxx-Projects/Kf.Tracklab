@@ -8,6 +8,7 @@ public partial class RaceCar
     ServiceTeam? _service;
     internal int ServiceVariation { get; set; }
     internal Mechanic.Library? PitAssets { get; set; }
+    internal Garage? CrewGarage { get; set; }
     internal Vector3 ServiceWheel(int side)=>_wheelStates[side<0?0:1].Seat;
 
     internal void DeflectCrew(Vector3 from,ref Vector3 point,ref Vector3 velocity,float radius)
@@ -188,7 +189,11 @@ public partial class RaceCar
 
         public void Repaint()
         {
-            void Dress(Mechanic person)=>person.Setup(Low,car._primary,car._secondary,car._detail);
+            void Dress(Mechanic person)
+            {
+                person.SetLook(car.CrewGarage?.Crew(person.Member)??CrewLook.Default(person.Member));
+                person.Setup(Low,car._primary,car._secondary,car._detail);
+            }
             foreach(var pair in bodywork)
                 if(pair!=null) { Dress(pair.Remove); Dress(pair.Install); }
             for(int i=0;i<4;i++)

@@ -20,6 +20,10 @@ static class TelemetryChecks
             db.Verdicts(run.Id,[new(1,2,7,"Testing"),new(1,2,7,"Retained"),new(2,2,7,"Skipped")]);
             db.Brief(run.Id,"Take a wider entry.");
             db.SaveLine(run.Layout,7,"wide");
+            var first=db.DisposeAsync().AsTask();
+            var second=db.DisposeAsync().AsTask();
+            Task.WhenAll(first,second).WaitAsync(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
+            if(db.Available) throw new Exception("Closed telemetry still accepts records");
         }
         if(warnings.Count>0)
             throw new Exception("Initial telemetry write or shutdown failed · "+string.Join(" | ",warnings));

@@ -71,6 +71,42 @@ public partial class Studio
         GD.Print($"Mesh lifetime passed · uploads={uploads} collections={pressure.Result}");
     }
 
+    // Only the explicit headless lifetime test forces collection. Rebuild
+    // both actual film worlds, preserving imports but no nodes across cuts.
+    async Task VerifyVenueImports(Func<Task> frame)
+    {
+        WeakReference<PackedScene>? jet=null,crane=null;
+        static void Remember(PackedScene? scene,ref WeakReference<PackedScene>? first)
+        {
+            if(scene==null) throw new InvalidOperationException("Film asset missing");
+            first??=new(scene);
+            if(!first.TryGetTarget(out var original) || !ReferenceEquals(original,scene))
+                throw new InvalidOperationException("Film import was recreated on replay");
+        }
+        for(int pass=0;pass<2;pass++)
+        {
+            PrepareFilmVenues();
+            var airport=filmAirport!.World;
+            var city=filmCity!.World;
+            try
+            {
+                if(airport==city || airport==world || city==world ||
+                    airport.GetNodeOrNull<MultiMeshInstance3D>("Comet")?.Multimesh is not { InstanceCount:>0 } ||
+                    city.GetNodeOrNull<MultiMeshInstance3D>("Rijnkaai")?.Multimesh is not { InstanceCount:>0 })
+                    throw new InvalidOperationException("Expected separate populated film venues");
+                Remember(airport.Imports.Airliner,ref jet);
+                Remember(city.Imports.Crane,ref crane);
+            }
+            finally { CloseFilmVenues(); }
+            await frame();
+            if(IsInstanceValid(airport) || IsInstanceValid(city) || !IsInstanceValid(world))
+                throw new InvalidOperationException("Film venue teardown did not isolate the main world");
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+        GD.Print("Film imports passed · two scenes reused across four temporary worlds");
+    }
+
     // --smoke --intro-controls-probe runs in a temporary profile, including
     // with the dummy audio driver. Use actual input and both channel players.
     // Godot catches bridge exceptions before the probe sees them. Capture
@@ -131,7 +167,11 @@ public partial class Studio
 
         // The archive checker reports only these fixed labels before an engine fault (#194).
         Check(isolated && !home && !muted && MusicGain>0,"expected fresh isolated profile");
-        if(OS.GetCmdlineUserArgs().Contains("--mesh-lifetime")) VerifyMeshLifetime();
+        if(OS.GetCmdlineUserArgs().Contains("--mesh-lifetime"))
+        {
+            VerifyMeshLifetime();
+            await VerifyVenueImports(frame);
+        }
         GD.Print("INTRO_STAGE ident");
         Welcome(true);
         Check(NoVenueCover && loadingIndex==-1 && studioChime.Playing && !music.Playing &&

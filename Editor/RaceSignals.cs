@@ -85,13 +85,9 @@ public partial class Studio
     void DamageBody(RaceCar body,bool replay=false)
     {
         body.DebrisTrack=race;
-        if(!race.KerbFailure)
-        {
-            body.BreakParts(carClass==CarClass.Formula && race.ImpactSpeed>=40?0:race.ImpactSide,
-                race.ImpactSpeed,race.FrontPanelLost,race.RearPanelLost);
-            body.Crush(race.ImpactSide,race.ImpactSpeed,race.ImpactCorner);
-        }
-        body.DamageSuspension(race.SuspensionWheel,race.SuspensionBroken,Math.Max(race.ImpactSpeed,race.Speed));
+        body.StrikeShell(new(race.ImpactSide,race.KerbFailure?0:race.ImpactSpeed,race.ImpactCorner,
+            !race.KerbFailure,race.FrontPanelLost,race.RearPanelLost,race.SuspensionWheel,race.SuspensionBroken,
+            Math.Max(race.ImpactSpeed,race.Speed)));
         if(replay) return;
         for(int i=0;i<4;i++)
             if(race.Wheel(i)!=WheelDamage.Intact)
@@ -161,7 +157,7 @@ public partial class Studio
                     Radio("","damage",priority:2);
             }
             else if(race.ImpactSpeed>=3)
-                model.Crush(race.ImpactSide,race.ImpactSpeed,race.ImpactCorner);
+                model.StrikeShell(new(race.ImpactSide,race.ImpactSpeed,race.ImpactCorner,false));
             string contact=race.ImpactCorner switch {0=>"Front left",1=>"Front right",2=>"Rear left",_=>"Rear right"};
             string summary=FormattableString.Invariant($"Lap {race.Lap} S{race.Sector} · {contact} · Wall impact {race.ImpactSpeed:F1} m/s · Loose parts {model.DetachedPartCount} · Wheels off {model.DetachedWheelCount} · Hubs off {model.DetachedHubCount}");
             playtest?.Write("impact",summary+FormattableString.Invariant($" · normalMps={race.ImpactSpeed:F1} side={race.ImpactSide:F2} damage={damage} parts={model.DetachedPartCount} wheel={race.ImpactWheel} rims={model.TornTyreCount} lost={model.DetachedWheelCount} hubs={model.DetachedHubCount} fragments={model.Fragments} crush={model.CrushAmount:F2} downforceLoss={race.DownforceLoss:F2} tow={race.NeedsRecovery} · {DrivingContext()}"));

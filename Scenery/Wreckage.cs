@@ -219,6 +219,56 @@ public partial class RaceCar
         Transform3D Wheel,Transform3D Link,Transform3D Tyre,Transform3D Chip,Transform3D Shadow,Transform3D TyreShadow,
         RimStrike Spark);
 
+    // Keep an ordered collision history with each car, including the recovery
+    // double. A clip may start after either end of the chassis has been hit.
+    internal readonly record struct ShellStrike(float Side,float Speed,int Corner,bool Break,bool Front=false,
+        bool Rear=false,int Suspension=-1,bool Broken=false,float LinkSpeed=0);
+    internal const int StrikeLimit=8, PanelLimit=14; // eight originals plus up to six fragments
+    readonly ShellStrike[] shellStrikes=new ShellStrike[StrikeLimit];
+    int strikeCount;
+    internal ReadOnlySpan<ShellStrike> ShellStrikes=>shellStrikes.AsSpan(0,strikeCount);
+
+    internal void StrikeShell(in ShellStrike hit)
+    {
+        if(hit.Break)
+            BreakParts(_model==CarClass.Formula && hit.Speed>=40?0:hit.Side,hit.Speed,hit.Front,hit.Rear);
+        Crush(hit.Side,hit.Speed,hit.Corner);
+        if(hit.Suspension>=0) DamageSuspension(hit.Suspension,hit.Broken,hit.LinkSpeed);
+        if(strikeCount==StrikeLimit)
+        {
+            // Prioritise actual panel and suspension loss over cosmetic scrapes.
+            int drop=0;
+            while(drop<strikeCount && (shellStrikes[drop].Break || shellStrikes[drop].Suspension>=0)) drop++;
+            if(drop==strikeCount)
+            {
+                if(!hit.Break && hit.Suspension<0) return;
+                drop=0;
+            }
+            Array.Copy(shellStrikes,drop+1,shellStrikes,drop,--strikeCount-drop);
+        }
+        shellStrikes[strikeCount++]=hit;
+    }
+
+    internal void RecordPanels(Span<Transform3D> poses)
+    {
+        poses.Clear();
+        if(DetachedPartCount==0) return;
+        for(int i=0;i<_parts.Count;i++)
+            if(_parts[i] is {Detached:true,Mesh.Visible:true} part) poses[i]=part.Mesh.Transform;
+    }
+
+    internal void ReplayPanels(ReadOnlySpan<Transform3D> poses)
+    {
+        if(DetachedPartCount==0) return;
+        for(int i=0;i<_parts.Count;i++)
+        {
+            var part=_parts[i];
+            if(!part.Detached) continue;
+            part.Mesh.Visible=poses[i]!=default;
+            if(part.Mesh.Visible) part.Mesh.Transform=poses[i];
+        }
+    }
+
     internal void RecordWheels(Span<WheelPose> poses)
     {
         for(int i=0;i<4;i++)
@@ -243,14 +293,26 @@ public partial class RaceCar
             MatchWheel(i,pose.Stage,pose.Bare,pose.Cracked,pose.Impact,default);
             var state=_wheelStates[i];
             _wheels[i].Transform=pose.Wheel;
-            if(state.Detached) state.Shadow!.Transform=pose.Shadow;
-            if(pose.Stage==WheelDamage.Hanging) state.Link!.Transform=pose.Link;
-            if(pose.Bare)
+            if(state.Detached)
             {
-                state.Casing!.Mesh.Transform=pose.Tyre;
-                state.Casing.Shadow!.Transform=pose.TyreShadow;
+                _wheels[i].Visible=state.Shadow!.Visible=pose.Shadow!=default;
+                if(pose.Shadow!=default) state.Shadow.Transform=pose.Shadow;
             }
-            if(pose.Cracked) state.Chip!.Mesh.Transform=pose.Chip;
+            if(pose.Stage==WheelDamage.Hanging) state.Link!.Transform=pose.Link;
+            if(state.Casing is {} casing)
+            {
+                casing.Mesh.Visible=casing.Shadow!.Visible=pose.Bare && pose.Tyre!=default;
+                if(casing.Mesh.Visible)
+                {
+                    casing.Mesh.Transform=pose.Tyre;
+                    casing.Shadow.Transform=pose.TyreShadow;
+                }
+            }
+            if(state.Chip is {} chip)
+            {
+                chip.Mesh.Visible=pose.Cracked;
+                if(pose.Cracked) chip.Mesh.Transform=pose.Chip;
+            }
             state.Spark=pose.Spark;
         }
         DrawRimSparks();
@@ -258,6 +320,7 @@ public partial class RaceCar
 
     private void InitDamage()
     {
+        strikeCount=0;
         _seatedDriver=_pilot;
         _seatHome=_pilot!.Transform;
         DetachedHubCount=DetachedWheelCount=TornTyreCount=DetachedLinkCount=0;
@@ -604,6 +667,7 @@ public partial class RaceCar
 
     private void RestoreDamage()
     {
+        strikeCount=0;
         if(_wheelStates.Count!=4) return;
         for(int i=0;i<_wheelStates.Count;i++)
         {

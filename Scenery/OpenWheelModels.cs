@@ -7,7 +7,7 @@ public partial class RaceCar
     // A front radiator and exposed induction stacks distinguish the compact vintage chassis.
     private static void Roadster(Coachwork m)
     {
-        m.Loft(0,Red,new(-2.41f,.319f,.238f,.492f,.58f),new(-2.29f,.502f,.177f,.578f,.63f),
+        Tub(m,3,new(-2.41f,.319f,.238f,.492f,.58f),new(-2.29f,.502f,.177f,.578f,.63f),
             new(-1.85f,.599f,.119f,.633f,.68f),new(-.56f,.778f,.098f,.737f,.66f),
             new(.355f,.791f,.104f,.683f,.68f),new(.691f,.533f,.137f,.594f,.69f));
         m.Loft(0,Carbon,new(-2.18f,.42f,.093f,.184f),new(-.55f,.729f,.072f,.165f),
@@ -16,8 +16,7 @@ public partial class RaceCar
         m.Front.Loft(0,Black,new(-2.461f,.282f,.252f,.476f),new(-2.452f,.288f,.249f,.479f));
         m.Beam(new(0,.655f,-1.712f),new(0,.697f,-1.182f),.399f,.02f,White);
         Number(m,new(0,.689f,-1.455f),Vector3.Right,new(0,.08f,1),.247f);
-        m.Loft(0,Black,new(-.494f,.273f,.634f,.744f),new(-.283f,.525f,.622f,.748f),
-            new(.176f,.58f,.624f,.722f),new(.372f,.392f,.614f,.753f));
+        m.Box(0,.71f,-.488f,.51f,.043f,.139f,Black);
         m.Windows.Loft(0,Glass,new(-.529f,.299f,.728f,.749f),new(-.347f,.495f,.694f,.875f,.69f),
             new(-.289f,.515f,.701f,.878f,.77f));
         m.Beam(new(-.101f,1.049f,.419f),new(.101f,1.049f,.419f),.026f,Alloy);
@@ -56,7 +55,7 @@ public partial class RaceCar
     // Long delta nose, swept wing tips, bubble cockpit and a twin-pylon tail.
     private static void Delta(Coachwork m)
     {
-        m.Loft(0,Red,new(-2.635f,.113f,.094f,.222f),new(-2.211f,.258f,.181f,.376f),
+        Tub(m,3,new(-2.635f,.113f,.094f,.222f),new(-2.211f,.258f,.181f,.376f),
             new(-1.012f,.63f,.158f,.507f),new(-.422f,.791f,.08f,.601f),
             new(.556f,.843f,.067f,.607f),new(1.598f,.534f,.139f,.415f),new(2.363f,.46f,.189f,.318f));
         m.Loft(0,Carbon,new(-1.158f,.636f,.065f,.171f),new(-.613f,1.482f,.061f,.108f),
@@ -74,8 +73,8 @@ public partial class RaceCar
             m.Mirror(s).Beam(new(s*.206f,.52f,-.861f),new(s*.503f,.62f,-.711f),.029f,Carbon);
             m.Mirror(s).Box(s*.499f,.626f,-.714f,.143f,.09f,.168f,Detail);
             m.Mirror(s).Box(s*.499f,.617f,-.625f,.121f,.058f,.024f,Glass);
-            m.Loft(s*.527f,Red,new(-.825f,.254f,.146f,.422f),new(-.132f,.558f,.101f,.61f),
-                new(.723f,.716f,.109f,.47f),new(1.222f,.68f,.125f,.274f),new(1.355f,.49f,.13f,.181f));
+            m.Loft(s*.568f,Red,new(-.825f,.254f,.146f,.422f),new(-.132f,.53f,.101f,.61f),
+                new(.723f,.532f,.109f,.47f),new(1.222f,.68f,.125f,.274f),new(1.355f,.49f,.13f,.181f));
             m.Loft(s*.537f,Black,new(-.84f,.217f,.186f,.39f),new(-.81f,.24f,.176f,.407f));
             m.Beam(new(s*.622f,.372f,-.734f),new(s*.85f,.429f,.761f),.069f,.077f,Secondary);
             m.Beam(new(s*.843f,.419f,.735f),new(s*.88f,.258f,1.252f),.06f,.085f,Detail);

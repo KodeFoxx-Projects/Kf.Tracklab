@@ -21,7 +21,7 @@ public partial class Studio
         {
             var c=original.Copy();
             var l=Geometry.Build(c);
-            var set=new CircuitWorld { Visible=false,ShareFilmSky=true,ProcessMode=ProcessModeEnum.Disabled };
+            var set=new CircuitWorld { Visible=false,ShareFilmSky=true,ProcessMode=ProcessModeEnum.Disabled,Imports=world.Imports };
             AddChild(set);
             var sun=new DirectionalLight3D();
             set.AddChild(sun);

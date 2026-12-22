@@ -14,7 +14,8 @@ public partial class Studio
         var start=Time.GetTicksUsec();
         long bytes=measureLogDraw?GC.GetAllocatedBytesForCurrentThread():0;
         DrawInterface();
-        if(bootStep==0 && loadingVenue==null) DrawPadFocus();
+        if(libraryOpen && !confirmExit) DrawReplayLibrary();
+        else if(bootStep==0 && loadingVenue==null && (playback==null || confirmExit)) DrawPadFocus();
         DrawLoadingFade();
         ulong duration=Time.GetTicksUsec()-start;
         if(libraryOpened!=0 && libraryDrawn==0 && dialog==Dialog.Library)
@@ -45,6 +46,7 @@ public partial class Studio
         if (layout == null) return;
         targets.Clear();
         if(confirmExit) { DrawExitPrompt(); return; }
+        if(playback is {} player) { DrawDirectorReplay(player); return; }
         if(loadingVenue!=null) { DrawVenueLoad(); return; }
         if(circuitFlyover) { DrawCircuitFlyover(); return; }
         if(showingLineup) return;

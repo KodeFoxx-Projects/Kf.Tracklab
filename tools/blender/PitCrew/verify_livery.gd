@@ -26,6 +26,7 @@ func inspect():
     var count = 0
     var roster = {}
     var faces = {}
+    var portraits = {}
     for low in [false, true, false]:
         var tools = load("res://Assets/PitCrew/Tools" + ("Low" if low else "") + ".glb").instantiate()
         root.add_child(tools)
@@ -43,6 +44,13 @@ func inspect():
             if uniforms.size() != 1:
                 return fail("expected one fitted uniform for member " + str(id))
             var mesh = uniforms[0]
+            var key = mesh.find_blend_shape_by_name("Portrait")
+            if key < 0 or mesh.find_blend_shape_by_name("Flat") < 0 or mesh.find_blend_shape_by_name("Full") < 0:
+                return fail("missing garment or portrait key")
+            var face = mesh.get_blend_shape_value(key)
+            if not is_equal_approx(portraits.get(id, face), face) or not is_equal_approx(face, float((id * 3) % 14) / 13):
+                return fail("inconsistent portrait for member " + str(id))
+            portraits[id] = face
             var height = roundi(mesh.get_aabb().size.y * mesh.global_basis.y.length() * 100)
             var size_key = [mesh.name, height]
             if roster.get(id, size_key) != size_key or height < 160 or height > 190:

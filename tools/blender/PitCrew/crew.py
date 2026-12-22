@@ -1,5 +1,5 @@
 """TrackLab pit crew. Run with Blender 5.3 in background factory mode."""
-from math import cos, sin, tau, radians, sqrt, pi
+from math import cos, sin, tau, radians, sqrt, pi, exp
 from pathlib import Path
 import json
 import struct
@@ -194,6 +194,118 @@ CUTS = [
 ]
 
 
+def eye_port(m, style):
+    """Sewn balaclava edge, face and eyes under the transparent shield."""
+    # The unbroken liner behind this opening prevents daylight at the
+    # temples. Interpolate only features inside the opening, never the helmet.
+    m.expression = {}
+    def surface(x, z):
+        bridge=.008*exp(-((z-.105)/.024)**2-(x/.014)**2)
+        cheek=.003*exp(-((z-.108)/.015)**2-((abs(x)-.042)/.028)**2)
+        return .178-.56*(x/.30)**2-.11*(z-.126)+bridge+cheek
+
+    def point(x, z, offset=0, dx=0, dz=0):
+        i=m.point((x,surface(x,z)+offset,z))
+        if dx or dz:
+            dy=surface(x+dx,z+dz)-surface(x,z)
+            m.expression[i]=m.base.to_3x3()@V((dx,dy,dz))
+        return i
+
+    n=24 if m.low else 44
+    def profile(r, depth):
+        ring=[]
+        for i in range(n):
+            t=tau*i/n
+            u,v=cos(t),sin(t)
+            x=r*.091*u
+            # A cloth bridge follows the nose; lower the edges over the cheeks.
+            z=.129+r*(.036 if v>0 else .031)*v
+            if v<0:
+                z+=.011*r*exp(-(x/.019)**2)
+            ring.append(point(x,z,depth))
+        return ring
+
+    centre=point(0,.129)
+    last=None
+    for radius in (.22,.44,.67,.85,1):
+        ring=profile(radius,0)
+        if last:
+            m.bridge(last,ring,SKIN)
+        else:
+            for i in range(n):
+                m.face((centre,ring[(i+1)%n],ring[i]),SKIN)
+        last=ring
+    for r,d in [(1.025,.0018),(1.095,.0015),(1.18,-.007)]:
+        ring=profile(r,d)
+        m.bridge(last,ring,DARK)
+        last=ring
+
+    # Follow the same face contour for the eyelids, brow and temples. Vary
+    # the eye spacing and brow arch by member while keeping the gaze level.
+    count=12 if m.low else 24
+    for side in (-1,1):
+        x0=side*(.033,.031,.035,.032)[style]
+        z0=(.126,.128,.125,.127)[style]
+        width=(.017,.018,.0185,.0175)[style]
+        height=(.0057,.0065,.0055,.0060)[style]
+        slope=(.0011,.002,.0004,.0016)[style]
+
+        def eye(u,v,d):
+            return point(x0+u,z0+v,d,side*.0031,.0007+.10*v-.0013*side*u/width)
+
+        def disk(rx,ry,depth,colour,x=0,z=0,lid=False):
+            centre=eye(x,z,depth+.0004)
+            ring=[]
+            for i in range(count):
+                t=i*tau/count
+                u,v=cos(t),sin(t)
+                rise=slope*side*u if lid else 0
+                taper=(1-.38*u*u) if lid else 1
+                dz=z+rise+ry*v*taper
+                # Rest the upper lid over the iris and avoid the startled
+                # appearance of a fully exposed circular eye.
+                if not lid:
+                    dz=max(-height*.87,min(height*.78,dz))
+                ring.append(eye(x+rx*u,dz,depth))
+            for i in range(count):
+                m.face((centre,ring[(i+1)%count],ring[i]),colour)
+
+        disk(width+.0016,height+.0017,.0012,DARK,z=.00045,lid=True)
+        disk(width,height,.0026,EYES,lid=True)
+        disk(.0064,.006,.0037,DARK,-side*.0006,.0006)
+        disk(.0051,.0049,.0046,HAIR,-side*.0006,.0005)
+        disk(.0033,.0036,.0054,DARK,-side*.0006)
+        disk(.0014,.0014,.0063,EYES,-.0017,.0019)
+
+        # Tapered brow ribbon. Vary the outer tail separately from the arch.
+        previous=None
+        for i in range(9):
+            u=i/8
+            x=x0+side*(u*.045-.019)
+            arch=(.004,.0065,.0035,.005)[style]*sin(pi*u)
+            z=z0+.0155+arch-.003*u**4
+            thick=(.0036,.0023,.0041,.0028)[style]*(.24+.76*sin(pi*(.19+.81*u)))
+            pair=[point(x,z+t,.0019,side*.003,.001+.0035*sin(pi*u)-.0024*u)
+                  for t in (-thick,thick)]
+            if previous:
+                ids=(previous[0],previous[1],pair[1],pair[0])
+                m.face(ids if side>0 else tuple(reversed(ids)),HAIR)
+            previous=pair
+
+        # A continuous swept hairline tucked into the upper seam.
+        last=None
+        for i in range(7):
+            u=i/6
+            x=side*(.052+u*.023)
+            edge=.129+.036*sqrt(max(0,1-(x/.091)**2))
+            length=(.004,.008,.004,.006)[style]*sin(pi*u)
+            pair=[point(x,edge-length-.002,.0024),point(x,edge+.0002,.002)]
+            if last:
+                ids=(last[0],last[1],pair[1],pair[0])
+                m.face(ids if side>0 else tuple(reversed(ids)),HAIR)
+            last=pair
+
+
 def uniform(m, rest, style):
     _, waist, chest, hips, sleeve, leg, shoe, shell = CUTS[style]
     def part(name):
@@ -227,14 +339,18 @@ def uniform(m, rest, style):
             return (ACCENT, DARK, SECONDARY, ACCENT)[style]
         return PRIMARY
     yoke=(SECONDARY,PRIMARY,ACCENT,SECONDARY)[style]
-    m.loft([(.012,.172*hips,.124),(.053,.169*hips,.126),(.099,.156*waist,.112),
+    jacket=[(.012,.172*hips,.124),(.053,.169*hips,.126),(.099,.156*waist,.112),
             (.12,.156*waist,.115),(.135,.166*waist,.12),(.15,.16*waist,.113),
             (.175,.157*waist,.112),(.184,.159*waist,.114),(.198,.154*waist,.108),
-            (.261,.161*waist,.115),(.308,.17*chest,.122,.003),
-            (.359,.188*chest,.139,.009),(.405,.202*chest,.142,.009),
-            (.44,.21*chest,.136,.006),(.474,.218*chest,.127),(.496,.212*chest,.118),
-            (.518,.174*chest,.107),(.531,.137*chest,.099),(.55,.103,.086)],
-           [panel]*14+[yoke]*5, 28,exponent=.91)
+            (.261,.161*waist,.115),(.285,.166*waist,.117,.001),
+            (.308,.17*chest,.122,.003),(.325,.176*chest,.128,.005),
+            (.342,.182*chest,.134,.007),(.359,.188*chest,.139,.009),
+            (.374,.193*chest,.141,.009),(.386,.197*chest,.142,.009),
+            (.397,.2*chest,.142,.009),(.405,.202*chest,.142,.009),
+            (.422,.206*chest,.14,.008),(.44,.21*chest,.136,.006),
+            (.457,.214*chest,.132,.003),(.474,.218*chest,.127),(.496,.212*chest,.118),
+            (.518,.174*chest,.107),(.531,.137*chest,.099),(.55,.103,.086)]
+    m.loft(jacket,[panel if row[0]<=.44 else yoke for row in jacket],32,exponent=.91)
     m.loft([(.057,.172*hips,.132),(.067,.174*hips,.135),(.111,.162*waist,.123),
             (.119,.16*waist,.12)],DARK,22,exponent=.82)
     m.block((0,.131,.091),(.074,.014,.032),ALLOY)
@@ -254,9 +370,11 @@ def uniform(m, rest, style):
         for i in range(style+1):
             m.block(((i-style*.5)*.032,-.146,.374),(.017,.010,.042),SECONDARY,
                     rot=Matrix.Rotation(.34,4,'Y'))
-        for y1,y2,a,b in [(.119,.112,.12,.19),(.112,.129,.19,.31),(.129,.154,.31,.389),
-                          (.154,.146,.389,.439),(.146,.10,.439,.534)]:
-            m.tube((0,y1,a),(0,y2,b),.005,DARK,8)
+    # A continuous zipper follows every front vertex ring, including
+    # the same blend weights. Long straight chords pierce a fitted suit.
+    m.loft([(row[0],.005,.003,row[2]+sum(row[3:])+.002)
+            for row in jacket[3:-1]],DARK,8)
+    if not m.low:
         m.tube((0,.13,.485),(0,.143,.461),.006,ALLOY,8)
         m.block((-.139,-.086,.126),(.082,.069,.11),DARK)
         m.tube((-.135,-.109,.147),(-.154,-.118,.241),.005,DARK,8)
@@ -271,8 +389,14 @@ def uniform(m, rest, style):
         if style==1:
             return PRIMARY if x<.42 else ACCENT if x<.60 else SECONDARY
         if style==2:
-            return ACCENT if .25<x<.52 else DARK if x<.7 else PRIMARY
+            # At 16 sides the two inner samples are .195 and .556.
+            # Preserve the dark centre between the two accent stripes.
+            return ACCENT if .25<x<.56 else DARK if x<.7 else PRIMARY
         return SECONDARY if x<.6 else PRIMARY
+    if style==2:
+        for n in (16,32):
+            bands=[crown((i+.5)*tau/n) for i in range(n)]
+            assert bands.count(ACCENT)==n//4 and bands[n//4]==DARK and bands[0]==PRIMARY, bands
     m.loft([(-.016,.098,.118,.026),(.009,.117,.141,.024),(.036,.126,.153,.022),
             (.08,.131,.152,.014),(.121,.133,.154,.005),(.163,.13,.151),
             (.186,.126,.145,-.005),(.209,.119,.134,-.008),
@@ -283,53 +407,21 @@ def uniform(m, rest, style):
             (.005,.118,.142,.023)],DARK,24,exponent=.88)
     def lens(rows, colour):
         previous = None
-        n = (28 if m.low else 52) if colour==SKIN else (12 if m.low else 30)
+        n = 16 if m.low else 32
         for z, rx, ry, offset in rows:
             rim=[]
             for j in range(n+1):
                 t=(j/n-.5)*3.25
                 taper=(.124-z)*.29
-                bridge=0
-                if colour==SKIN:
-                    bridge=max(0,1-abs(t)/.17)**2*max(0,1-abs(z-.105)/.038)*.009
-                rim.append(m.point((-rx*sin(t),offset+ry*cos(t)+bridge,z+taper*(1-cos(t)))))
+                rim.append(m.point((-rx*sin(t),offset+ry*cos(t),z+taper*(1-cos(t)))))
             if previous:
                 m.bridge(previous,rim,colour,closed=False)
             previous=rim
-    # Skin follows the curved opening inside a continuous tinted face shield.
-    # The balaclava leaves only the eye region and temple hair visible.
-    lens([(.064,.132,.146,.028),(.092,.138,.158,.025)],DARK)
-    lens([(.169,.137,.157,.013),(.189,.13,.156,.01)],DARK)
-    lens([(.089,.135,.157,.025),(.105,.138,.16,.020),(.125,.138,.16,.016),
-          (.142,.136,.157,.016),(.17,.134,.152,.014)],SKIN)
+    lens([(.064,.132,.146,.028),(.092,.138,.158,.025),(.106,.139,.157,.012),
+          (.125,.14,.154,.011),(.169,.137,.157,.013),(.189,.13,.156,.01)],DARK)
+    eye_port(m,style)
     lens([(.079,.134,.15,.029),(.102,.144,.171,.025),(.166,.145,.176,.015),
           (.174,.135,.156,.014)],VISOR)
-    spacing=(.036,.034,.038,.035)[style]
-    for sign in (-1,1):
-        x=sign*spacing
-        z=.126+(.002 if style==1 else 0)
-        # Tangent plane of the face at the centre of each eye. The upper lid
-        # and brow angle vary with the wearer, independently of suit colour.
-        original=m.base
-        m.base=original @ Matrix.Translation((x,.171,z)) @ Matrix.Rotation(-sign*.27,4,'Z')
-        m.pad((0,.001,0),(.020,.004,.008),DARK,12)
-        m.pad((0,.002,-.0006),(.018,.004,.0067),EYES,12)
-        m.pad((-sign*.001,.005,0),(.0061,.0024,.0064),DARK,12)
-        m.pad((.0007,.0074,.0018),(.0011,.0006,.0011),EYES,8)
-        brow=.016+style*.001
-        m.tube((-sign*.017,.002,brow),(sign*.004,.001,brow+.003),.0031,HAIR,8)
-        m.tube((sign*.004,.001,brow+.003),(sign*.021,-.001,brow),.0025,HAIR,8)
-        m.base=original
-        # Short locks tucked under the brow seal, away from the work area.
-        for i in range(3+style):
-            u=.64+i*.047
-            tip=.151-.003*style-.002*i
-            # Taper tucked locks toward the temples, behind the brow seal.
-            m.loft([(tip,.0005,.0006),(tip+.009,.003,.0015),
-                    (.163,.005,.0027),(.172,.005,.0016)],HAIR,8,
-                   Matrix.Translation((sign*.135*sin(u),.017+.155*cos(u),0)) @
-                   Matrix.Rotation(-sign*u,4,'Z') @ Matrix.Rotation(-sign*.32,4,'Y') @
-                   Matrix.Translation((sign*.32*.155,0,0)))
     lens([(.179,.138,.155,.017),(.190,.135,.163,.016),(.201,.13,.146,.009)],yoke)
     lens([(.008,.123,.155,.022),(.022,.126,.159,.024),(.046,.13,.162,.022),
           (.071,.13,.149,.021)],PRIMARY)
@@ -444,6 +536,28 @@ def tailor(body, parts, rest):
             body.vertex_groups[parent].add([i], w, 'REPLACE')
 
 
+def chest_shapes(body, mesh, rest, style):
+    # Work in the upper torso's rest frame so the fitted chest moves with
+    # the spine. Patches, piping and the zipper use the same deformation.
+    chest=rest['Chest'][1]
+    local=chest.inverted()
+    front=[]
+    for i in mesh.groups['Chest']:
+        x,y,z=local @ mesh.vertices[i]
+        if .19<z<.51 and y>.016:
+            across=abs(x)
+            weight=exp(-((z-.386)/.093)**2)*max(0,1-(across/.204)**3)*min(1,(y-.016)/.076)
+            front.append((i,x,weight))
+    body.shape_key_add(name='Basis')
+    for amount,name in ((-1,'Flat'),(1,'Full')):
+        key=body.shape_key_add(name=name,from_mix=False)
+        depth=(.023 if amount<0 else .042) if style in (1,3) else .022
+        for i,x,weight in front:
+            arc=.78+.22*exp(-((abs(x)-.067)/.052)**2)
+            shift=V((.075*x,depth*arc,0))*(weight*amount)
+            key.data[i].co+=chest.to_3x3() @ shift
+
+
 def crew(low, mats):
     rest = pose('clear')
     bodies=[]
@@ -452,6 +566,10 @@ def crew(low, mats):
         uniform(mesh, rest, style)
         bodies.append(mesh.make(cut[0], mats))
         tailor(bodies[-1], mesh, rest)
+        chest_shapes(bodies[-1],mesh,rest,style)
+        portrait=bodies[-1].shape_key_add(name="Portrait",from_mix=False)
+        for i,delta in mesh.expression.items():
+            portrait.data[i].co+=delta
     rig = bpy.data.objects.new("Crew", bpy.data.armatures.new("PitSkeleton"))
     bpy.context.collection.objects.link(rig)
     bpy.context.view_layer.objects.active = rig
@@ -503,7 +621,7 @@ def export(name, animated):
     bpy.ops.export_scene.gltf(filepath=str(path), export_format='GLB', export_yup=True,
         export_animations=animated, export_animation_mode='ACTIONS', export_anim_single_armature=True,
         export_optimize_animation_size=False, export_force_sampling=False,
-        export_frame_range=False, export_leaf_bone=False)
+        export_frame_range=False, export_leaf_bone=False, export_morph=True, export_morph_normal=True)
     data = path.read_bytes()
     size = struct.unpack_from('<I', data,12)[0]
     doc = json.loads(data[20:20+size])
@@ -512,6 +630,9 @@ def export(name, animated):
     print('CREW',name,polys,'triangles',len(doc['materials']),'materials',
           len(data),'bytes',[a['name'] for a in doc.get('animations',[])])
     if animated:
+        for model in doc['meshes']:
+            assert model['extras']['targetNames']==['Flat','Full','Portrait']
+            assert all(len(p['targets'])==3 for p in model['primitives'])
         assert len(doc['skins'][0]['joints'])==15
         assert {a['name'] for a in doc['animations']}==set(POSES)
 
@@ -524,7 +645,7 @@ def reset():
     mats=[material(*item) for item in PALETTE]
     shield=mats[VISOR]
     shader=next(n for n in shield.node_tree.nodes if n.type=='BSDF_PRINCIPLED')
-    shader.inputs['Alpha'].default_value=.35
+    shader.inputs['Alpha'].default_value=.26
     shield.surface_render_method='BLENDED'
     return mats
 

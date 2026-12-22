@@ -19,6 +19,7 @@ try
         return;
     }
     FrameTimingChecks.Run();
+    ReplayClipChecks.Run(root);
     SessionComparisonChecks.Run();
     TestVenueLayouts(Path.Combine(root,"venues"));
     TelemetryChecks.Run(root);
@@ -795,28 +796,46 @@ static void TestDriverAppearance(string directory)
     string file=Path.Combine(directory,"garage.json");
     var json=System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(file))!.AsObject();
     json.Remove("Driver");
+    json.Remove("Crew");
     File.WriteAllText(file,json.ToJsonString());
     garage=new Garage(directory);
     Check(garage.Driver==null && garage.HelmetDesign(0)==5,"Missing identity preserves helmet");
-    var chosen=new DriverLook{Female=true,Build=2,Chest=0,Height=0,Hair=2,Suit=2,
+    var chosen=new DriverLook{Female=true,Build=2,Chest=0,Height=0,Hair=4,Face=2,Suit=2,
         Skin="734623",Eyes="6b7b74",HairColour="343425",Primary="100f1f",Secondary="b02034",Accent="55eedd"};
     Check(garage.SaveDriver(chosen),"Save driver");
     garage=new Garage(directory);
     Check(garage.Driver==chosen && garage.HelmetColour(0,1)=="f1c277","Driver roundtrip and helmet separation");
+    var roster=Enumerable.Range(0,CrewLook.Count).Select(CrewLook.Default).ToArray();
+    Check(roster.SequenceEqual(Enumerable.Range(0,CrewLook.Count).Select(garage.Crew)),"Legacy crew defaults");
+    var fitted=roster[13] with{Height=163,Chest=2,Cut=1,Skin="534332"};
+    roster[13]=fitted;
+    Check(!garage.SaveCrew(roster[..13]) && garage.SaveCrew(roster),"Only save complete rosters");
+    roster[13]=CrewLook.Default(13);
+    Check(garage.Crew(13)==fitted,"Editing a roster preserves the saved selection");
+    garage=new Garage(directory);
+    Check(garage.Crew(13)==fitted && garage.Crew(12)==roster[12] && garage.Driver==chosen,"Individual crew roundtrip");
     json=System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(file))!.AsObject();
+    json["Crew"]![0]=null;
+    json["Crew"]![13]!["Height"]=190;
+    json["Crew"]![13]!["HairColour"]=null;
+    json["Crew"]![13]!["Chest"]=-1;
     json["Driver"]!["Height"]=-1;
-    json["Driver"]!["Hair"]=4;
+    json["Driver"]!["Hair"]=5;
+    json["Driver"]!["Face"]=-1;
     json["Driver"]!["Primary"]="invalid";
     json["Driver"]!["Skin"]=null;
     File.WriteAllText(file,json.ToJsonString());
     var defaults=new DriverLook();
     var clean=new Garage(directory);
-    Check(clean.Driver==(chosen with{Height=defaults.Height,Hair=defaults.Hair,
+    Check(clean.Crew(0)==roster[0] && clean.Crew(13)==(fitted with{Height=roster[13].Height,Chest=roster[13].Chest}),
+        "Invalid crew fields reset individually");
+    Check(clean.Driver==(chosen with{Height=defaults.Height,Hair=defaults.Hair,Face=defaults.Face,
         Skin=defaults.Skin,Primary=defaults.Primary}) && clean.HelmetDesign(0)==5,
         "Invalid fields reset individually");
     // Block the temporary profile's rename target with a directory.
     File.Delete(file);
     Directory.CreateDirectory(file);
+    Check(!garage.SaveCrew(roster) && garage.Crew(13)==fitted,"Failed save leaves the chosen crew in memory");
     Check(!garage.SaveDriver(defaults) && garage.Driver==chosen,"Failed save leaves the chosen identity in memory");
     Console.WriteLine("Driver appearance migration, roundtrip, field validation and rollback passed.");
 }

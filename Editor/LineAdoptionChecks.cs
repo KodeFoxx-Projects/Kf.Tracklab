@@ -158,7 +158,7 @@ public partial class Studio
                         await CheckInterruptedPlan(check);
                     if(rate==1)
                     {
-                        telemetry.Dispose();
+                        await telemetry.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
                         telemetry=null;
                         InitTelemetry(System.IO.Path.GetDirectoryName(configPath)!);
                     }

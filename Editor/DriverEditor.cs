@@ -25,24 +25,29 @@ public partial class Studio
         previewCar!.Hide();
         portrait=new DriverPortrait();
         showroom.AddChild(portrait);
+        LightPortrait(portrait);
+        driverDraft=DriverIdentity;
+        portrait.Setup(driverDraft);
+        DriverPage(0);
+    }
+
+    static void LightPortrait(Node3D stage)
+    {
         // The paint shader on the garage car is self-lit. The portrait uses
         // fabric and skin materials, so light only this temporary stage.
-        portrait.AddChild(new WorldEnvironment { Environment=new Godot.Environment {
+        stage.AddChild(new WorldEnvironment { Environment=new Godot.Environment {
             AmbientLightSource=Godot.Environment.AmbientSource.Color,
             AmbientLightColor=new Color("eeeefe"),AmbientLightEnergy=.44f
         }});
         void Lamp(Vector3 from,float energy,string tint)
         {
             var light=new DirectionalLight3D { LightEnergy=energy,LightColor=new Color(tint) };
-            portrait.AddChild(light);
+            stage.AddChild(light);
             light.LookAtFromPosition(from,Vector3.Zero);
         }
         Lamp(new(2,3,-4),.94f,"ffedda");
         Lamp(new(-3,1,-1),.35f,"e8f4ff");
         Lamp(new(-1,2,3),1.15f,"cce0ff");
-        driverDraft=DriverIdentity;
-        portrait.Setup(driverDraft);
-        DriverPage(0);
     }
 
     void CloseDriver(bool save)
@@ -127,13 +132,13 @@ public partial class Studio
             x+228,y+580,14,Dim,medium,.5f);
         void Options(int row,string title,string[] choices,int current,Action<int> change)
         {
-            float top=y+112+row*115;
+            float top=y+112+row*(driverPage==1?92:115);
             Label(title,col,top+14,16,Text,bold);
             Choice(new(col,top+39,w,46),choices,current,change);
         }
         void Swatch(int row,string title,string[] colours,string selected,Action<string> change)
         {
-            float top=y+112+row*115;
+            float top=y+112+row*(driverPage==1?92:115);
             Label(title,col,top+14,16,Text,bold);
             Label("#"+selected.ToUpperInvariant(),r,top+14,14,Dim,medium,1);
             float width=w/colours.Length;
@@ -153,7 +158,10 @@ public partial class Studio
         {
             Options(0,"Body",["Male","Female"],d.Female?1:0,i=>EditDriver(d with{Female=i==1}));
             Options(1,"Build",["Slim","Standard","Broad"],d.Build,i=>EditDriver(d with{Build=i}));
-            Options(2,"Chest fit",["Tapered","Regular","Roomy"],d.Chest,i=>EditDriver(d with{Chest=i}));
+            Options(2,"Chest shape",["Flat","Medium","Full"],d.Chest,i=>{
+                if(!faceView && MathF.Abs(showroomYaw)<.45f) showroomYaw=.82f;
+                EditDriver(d with{Chest=i});
+            });
             Options(3,"Height",["164 cm","176 cm","188 cm"],d.Height,i=>EditDriver(d with{Height=i}));
             Label("Your radio voice is set separately in the garage.",col,y+577,14,Dim);
         }
@@ -161,8 +169,9 @@ public partial class Studio
         {
             Swatch(0,"Skin",SkinTones,d.Skin,c=>EditDriver(d with{Skin=c}));
             Swatch(1,"Eyes",EyeTones,d.Eyes,c=>EditDriver(d with{Eyes=c}));
-            Options(2,"Hairstyle",["Crop","Waves","Tied","Shaved"],d.Hair,i=>EditDriver(d with{Hair=i}));
+            Options(2,"Hairstyle",["Crop","Waves","Tied","Shaved","Ponytail"],d.Hair,i=>EditDriver(d with{Hair=i}));
             Swatch(3,"Hair colour",HairTones,d.HairColour,c=>EditDriver(d with{HairColour=c}));
+            Options(4,"Face shape",["Oval","Round","Defined"],d.Face,i=>EditDriver(d with{Face=i}));
         }
         else
         {

@@ -67,7 +67,7 @@ public partial class Studio
         }
         Rect2 Option(int row,int column,int total)
         {
-            var point=GaragePanel.Position+new Vector2(523+474*(column+.5f)/total,174+115*row);
+            var point=GaragePanel.Position+new Vector2(523+474*(column+.5f)/total,174+(driverPage==1?92:115)*row);
             return Hit(point)?.Area??throw new InvalidOperationException("Driver option missing");
         }
         femaleDriver=true;
@@ -101,9 +101,10 @@ public partial class Studio
         Check(driverPage==1 && faceView,"face preview");
         await Click(Control("Skin #482A20"));
         await Click(Control("Eyes #6292B5"));
-        await Click(Option(2,2,4));
+        await Click(Option(2,4,5));
+        await Click(Option(4,1,3));
         await Click(Control("Hair colour #984C2E"));
-        Check(driverDraft is {Skin:"482a20",Eyes:"6292b5",Hair:2,HairColour:"984c2e"},"face controls");
+        Check(driverDraft is {Skin:"482a20",Eyes:"6292b5",Hair:4,Face:1,HairColour:"984c2e"},"face controls");
         await capture("Driver-Face");
         CheckLighting();
         Pad(JoyButton.X); await frame();
@@ -126,12 +127,20 @@ public partial class Studio
         garage=saved;
         await Click(driverButton);
         Check(driverDraft==look,"reopened profile");
+        foreach(int shape in new[]{1,2,0})
+        {
+            await Click(Option(2,shape,3));
+            Check(driverDraft==look with{Chest=shape},"independent chest shape");
+            if(shape==1) Check(MathF.Abs(showroomYaw)>.45f,"turn to show jacket shape");
+            await capture("Driver-Chest"+shape);
+        }
         await Click(Option(1,0,3));
         await Click(Option(0,0,2));
         KeyDown(Key.Pagedown); await frame();
         await Click(Control("Skin #F4D0B4"));
         await Click(Control("Eyes #38231E"));
-        await Click(Option(2,1,4));
+        await Click(Option(2,1,5));
+        await Click(Option(4,2,3));
         await Click(Control("Hair colour #D9B979"));
         await capture("Driver-LightFace");
         CheckLighting();
@@ -141,13 +150,84 @@ public partial class Studio
         CheckLighting();
         Pad(JoyButton.B); await frame();
         Check(driverDraft==null && garage.Driver==look && workshopHelmet,"B cancels changes");
+        await capture("Driver-Workshop");
+        TabTo(Control("Edit pit crew")); KeyDown(Key.Enter); await frame();
+        Check(crewDraft!=null && crewPreview!=null && !previewCar!.Visible,"crew draft");
+        for(int i=0;i<CrewLook.Count;i++)
+        {
+            Check(crewMember==i && crewPreview!.Member==i && crewDraft![i]==CrewLook.Default(i),"legacy member "+i);
+            Pad(JoyButton.RightShoulder); await frame();
+        }
+        Check(crewMember==0 && workshopHelmet,"roster wrap");
+        await Click(Control("Taller by 1 cm"));
+        Check(crewDraft![0].Height==177 && garage.Crew(0).Height==176,"no early crew write");
+        KeyDown(Key.Escape); await frame();
+        Check(crewDraft==null && crewPreview==null && previewCar!.Visible && workshopHelmet && padArea==crewButton,
+            "cancel crew restores helmet editor and focus");
+        await Click(crewButton);
+        Check(crewDraft![0]==CrewLook.Default(0),"discard crew changes");
+        Rect2 CrewOption(int y,int column,int total)
+        {
+            var point=GaragePanel.Position+new Vector2(523+474*(column+.5f)/total,y);
+            return Hit(point)?.Area??throw new InvalidOperationException("Crew option missing");
+        }
+        TabTo(CrewOption(156,3,4)); Pad(JoyButton.A); await frame();
+        await Click(Control("Shorter by 1 cm"));
+        await Click(Control("Skin #482A20"));
+        await Click(Control("Hair colour #984C2E"));
+        await capture("Crew-Body");
+        CheckLighting();
+        Pad(JoyButton.X); await frame();
+        Check(crewClose && workshopHelmet,"crew view");
+        foreach(int shape in new[]{0,1,2})
+        {
+            await Click(CrewOption(249,shape,3));
+            Check(crewDraft![0]==new CrewLook(3,175,shape,"482a20","984c2e"),"independent crew shape");
+            foreach(bool low in new[]{false,true})
+            {
+                if(low)
+                {
+                    crewPreview!.Setup(true,PaintAt(0),PaintAt(1),PaintAt(2));
+                    AimCrew();
+                }
+                var uniform=(MeshInstance3D)crewPreview!.FindChild("UniformEndurance",true,false);
+                float flat=uniform.GetBlendShapeValue(uniform.FindBlendShapeByName("Flat"));
+                float full=uniform.GetBlendShapeValue(uniform.FindBlendShapeByName("Full"));
+                Check(flat==(shape==0?1:0) && full==(shape==2?1:0),"crew mesh shape "+shape);
+                await capture((low?"Crew-Low":"Crew-Shape")+shape);
+                CheckLighting();
+            }
+            PreviewCrew();
+        }
+        var firstMember=crewDraft![0];
+        KeyDown(Key.Pageup); await frame();
+        Check(crewMember==CrewLook.Count-1,"keyboard previous member");
+        await Click(CrewOption(249,2,3));
+        await Click(Control("Reset this member"));
+        Check(crewDraft![crewMember]==CrewLook.Default(crewMember),"individual reset");
+        await Click(Control("Taller by 1 cm"));
+        await Click(Control("Next crew member"));
+        Check(crewMember==0 && crewDraft![0]==firstMember,"member changes retained");
+        TabTo(Control("Save pit crew")); Pad(JoyButton.A); await frame();
+        Check(crewDraft==null && crewPreview==null && garage.Driver==look && padArea==crewButton,"save crew");
+        garage=new Garage(System.IO.Path.GetDirectoryName(configPath)!);
+        for(int i=0;i<CrewLook.Count;i++)
+        {
+            var expected=i==0?firstMember:CrewLook.Default(i);
+            if(i==CrewLook.Count-1) expected=expected with{Height=184};
+            Check(garage.Crew(i)==expected,"reopened crew member "+i);
+        }
+        await Click(crewButton);
+        await Click(Control("Reset this member"));
+        Pad(JoyButton.B); await frame();
+        Check(garage.Crew(0)==firstMember && garage.Driver==look && workshopHelmet,"B cancels crew reset");
         Pad(JoyButton.B); await frame();
         PickSpeaker(0,true);
         Check(!femaleDriver && DriverIdentity==look && previewCar!.CurrentDriver==look,"voice independent of appearance");
         StartSession();
-        Check(view==View.Race && model.CurrentDriver==look,"in-car identity");
+        Check(view==View.Race && model.CurrentDriver==look && model.CrewGarage?.Crew(0)==firstMember,"in-car identity and crew");
         EndSession();
         VerifySeatedDrivers();
-        GD.Print("Driver look passed · legacy helmet, build, face, suit, save, reopen, cancel, radio and cockpit");
+        GD.Print("Driver look passed · legacy helmet, build, face, suit, save, reopen, cancel, radio, cockpit and 14 crew slots plus six shape/detail combinations");
     }
 }

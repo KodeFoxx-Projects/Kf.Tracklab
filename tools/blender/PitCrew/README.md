@@ -26,11 +26,13 @@ Uniform, gun and jack use Primary, Secondary and Accent from the car. Graphite, 
 
 | Asset | Triangles | Materials | Meshes |
 |---|---:|---:|---:|
-| Crew per worker | 20,980–21,616 | 9 | 1 active of 4 |
-| CrewLow per worker | 6,996–7,260 | 9 | 1 active of 4 |
+| Crew per worker | 20,844–21,120 | 9 | 1 active of 4 |
+| CrewLow per worker | 7,328 | 9 | 1 active of 4 |
 | Tools | 5,252 | 6 | 3 |
 | ToolsLow | 2,152 | 6 | 3 |
 
 These are exported counts. Measure draw calls, timing and memory in the actual game with the active camera and crew count.
 
-Each uniform has a tinted shield and an eye opening. Skin and hair belong to each member and stay independent of team colours on repaint or detail changes. Run the livery check after a fresh import.
+The 14 default roles use seven women and seven men. `SetLook` can override each role after `SetMember`. The fitted suit and zipper follow the same rings at both detail levels. Flat and Full move the front panel from its neutral Medium fit. Portrait adjusts eye spacing and brow shape independently by member. Skin and hair stay independent of team colours on repaint or detail changes.
+
+Run the livery check after a fresh import. In an isolated test profile, use `-- --smoke --driver-look-probe` to check the editor, save, reopen and inspect both levels of detail. For a service regression use `-- --smoke --pit-crew-probe --crew-height=163` and repeat with `--crew-height=189`. Each override dresses all members in Full and exercises all vehicle variants. Omitting the height uses the original roster.

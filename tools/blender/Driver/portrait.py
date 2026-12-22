@@ -183,15 +183,44 @@ def head(female):
     for layer,ink in [(1,'Lip'),(-1,'Blush')]:
         p.grid([[lip(j/16,i*layer*.25) for j in range(-16,17)] for i in range(5)],ink,False)
     p.line([lip(j/16,0) for j in range(-16,17)],.052,'Fold')
-    p.finish(tag+'Face')
+    face=p.finish(tag+'Face')
+    # Warp the eyelids, eyes, brows and skin together. Keep the hairline,
+    # ears and neck fixed so every hairstyle fits all three faces.
+    face.shape_key_add(name='Basis')
+    for angular,name in ((False,'Round'),(True,'Defined')):
+        key=face.shape_key_add(name=name,from_mix=False)
+        for vert in key.data:
+            x,y,z=vert.co*100
+            u=abs(x)
+            front=max(0,min(1,(y-1)/5))
+            def influence(h,r):
+                return exp(-((z-h)/r)**2)
+            jaw=influence(156,2.1)
+            cheek=influence(160.1,1.9)
+            eye=influence(163.6,1.9)*exp(-((u-3.1)/2.3)**2)
+            brow=influence(165.3,.85)*exp(-((u-3.6)/2.2)**2)
+            nose=influence(160,1.55)*exp(-(u/1.49)**2)
+            # Broader jaw with a higher brow ridge, or a full cheek with
+            # a softer jaw and a wider, shorter bridge.
+            if angular:
+                dx=.145*jaw+.037*cheek-.044*eye
+                dy=.35*nose+.24*brow-.12*jaw
+                dz=.26*brow+.11*(u-3)*eye
+            else:
+                dx=.073*jaw+.104*cheek+.048*eye+.176*nose
+                dy=.46*cheek-.58*nose+.17*jaw
+                dz=-.13*brow+.14*cheek
+            vert.co+=Vector((x*dx,dy,dz))*(.01*front)
 
-    for style in range(3):
+    for style in (0,1,2,4):  # 3 is the saved shaved option.
         hair=Part()
         def scalp(t,u):
             front=cos(t)
             z0=162.1+6.85*front-.57*cos(5*t)*max(0,front)+.56*sin(3*t)
-            if style==2:
+            if style in (2,4):
                 z0+=.84*cos(2*t)-.87*sin(2*t)
+            if style==4:
+                z0+=.68*sin(2*t)-.48*cos(4*t)
             if style==1:
                 z0-=1.4*max(0,front)*max(0,-sin(t))
             z=z0+(176-z0)*sin(u*pi*.5)
@@ -206,16 +235,32 @@ def head(female):
             hair.line([scalp(t+bend*sin(u*pi*.75),u) for u in (j/16 for j in range(17))],
                       [.018+(.68 if style==1 else .148)*sin(pi*i/16)**.6 for i in range(17)],
                       'Gloss' if k%4==0 else 'Hair')
-        if style==2:
+        if style in (2,4):
             for side in (-1,1):
                 for i in range(3):
                     a=side*(1.025+i*.07)
                     hair.line([scalp(a,.38),scalp(a,.16),scalp(a,.015),
-                               (side*6.92*width,3.8,163.7),(side*7.36*width,2.1,161.2),
-                               (side*6.98*width,1.9,158.7+i*.42)],
+                               (side*6.92*width,2.2,163.7),(side*7.26*width,1.65,161.2),
+                               (side*6.75*width,1.25,158.7+i*.42)],
                               [.19,.33,.32,.20,.14,.006],'Hair')
-            hair.oval((0,-10.62,169.7),(3.8,4.35,3.98),'Hair',24,16)
-            hair.oval((0,-11.72,170.1),(3.87,1.3,3.91),'Accent',24,12)
+            if style==2:
+                hair.oval((0,-10.62,169.7),(3.8,4.35,3.98),'Hair',24,16)
+                hair.oval((0,-11.72,170.1),(3.87,1.3,3.91),'Accent',24,12)
+            else:
+                # The loose tail is for the garage. Only the temple strands
+                # fall inside the crop used by the in-car balaclava.
+                hair.oval((0,-11.4,167.9),(2.62,1.14,2.4),'Accent')
+                for k in range(13):
+                    t=k*tau/13
+                    path=[]
+                    for j in range(19):
+                        u=j/18
+                        a=t+.48*sin(u*pi)
+                        r=(1.03+1.06*sin(u*pi))*(1-.23*u)
+                        path.append((r*cos(a)+1.4*sin(u*5),-11-4.9*sin(u*pi*.6)+r*sin(a),
+                                     168.4-(27+2.6*cos(3*t))*u*u))
+                    hair.line(path,[.07+1.24*(1-(j/18)**3) for j in range(19)],
+                              'Gloss' if k%4==0 else 'Hair')
         hair.finish(tag+'Hair'+str(style))
 
 
@@ -231,19 +276,28 @@ def suit(female):
             return 'Stripe'
         if 8<=q<=12:
             return 'Flank'
-        if r>=10:
+        if profile[r][0]>=131:
             return 'Yoke'
         return 'Primary'
     waist=14.5 if female else 16.3
     shoulder=19.1 if female else 21.3
     def drape(x,z):
         # Gentle shaping of the zipped fireproof outer layer.
-        return (1.84 if female else .54)*exp(-((z-131)/7)**2)*(.72+.28*exp(-((abs(x)-7)/5)**2))
+        return (2.5 if female else .54)*exp(-((z-131)/8.6)**2)*(.78+.22*exp(-((abs(x)-7)/5)**2))
     profile=[(82,12.4,8.35),(85,16.3,10.55),(92,17.4,11.86),(97,16.65,11.44),
              (102,waist+.62,10.02),(105,waist+.1,9.7),(109,waist+.75,10.53),
-             (112,waist,10.2),(117,waist+.88,10.61),(124,shoulder-1.6,11.66),
+             (110,waist+.51,10.23),(111,waist+.65,10.54),(112,waist,10.2),
+             (117,waist+.88,10.61),(124,shoulder-1.6,11.66),
              (131,shoulder-1.01,12.0),(137,shoulder-.82,11.71),(142,shoulder,10.78),
              (145,shoulder-.28,9.55),(147,shoulder-2.25,8.71),(149,11.21,7.36),(150,6.45,5.92)]
+    # Sample the fitted part at roughly one centimetre spacing. The same
+    # rings drive the zip and both seam tapes on every blend target.
+    rings=profile[:8]
+    for a,b in zip(profile[8:],profile[9:]):
+        steps=max(1,round(b[0]-a[0]))
+        for i in range(steps):
+            rings.append(tuple(x+(y-x)*i/steps for x,y in zip(a,b)))
+    profile=rings+[profile[-1]]
     p.loft([(0,0,z,w,d) for z,w,d in profile],jacket,40,drape)
     p.loft([(0,0,z,w,d) for z,w,d in [(147,7.3,7.25),(150,6.69,6.85),(152,6.45,6.48),
                                     (152.45,6.32,6.4),(152.34,5.02,5.12)]],
@@ -263,7 +317,9 @@ def suit(female):
     obj=p.finish(tag+'Jacket')
     p=Part()
     for s in (-1,1):
-        a=shoulder
+        # Relax the resting arms toward the ribs. The seated driver uses
+        # separate articulated sleeves, independent of this standing pose.
+        a=shoulder-1.4
         def sleeve(i,r):
             if r in (3,7,9,13):
                 return 'Accent'
@@ -277,9 +333,9 @@ def suit(female):
              (a+6.4,1.8,100,5.14),(a+6,1.6,101,5.23),(a+5.9,1.3,103,5.51),
              (a+5.9,.8,104,5.65),(a+5.2,.35,110,5.81),(a+5.5,.15,113,5.97),
              (a+4.9,.05,114.2,5.42),(a+5.16,-.2,116,6.01),(a+5.12,-.4,117,6.1),
-             (a+4.4,-.54,126,6.38),(a+2.9,-.96,136,6.84),(a+1,-.8,141,7.13),
-             (a-.6,-.62,144,6.51),(a-1.6,-.56,146,5.7),(a-2,-.37,147.2,3.42),
-             (a-2.3,-.25,147.8,.8)]
+             (a+4.1,-.54,126,6.08),(a+2.55,-.96,135,6.33),(a+1.55,-.8,139,6.23),
+             (a+.28,-.62,142.2,5.9),(a-.88,-.56,144.5,4.87),(a-1.8,-.37,146,3.17),
+             (a-2.7,-.25,146.8,.84)]
         p.loft([(x*s,y,z,r,.98*r) for x,y,z,r in arm],sleeve,22)
         p.oval(((a+7.61)*s,4.7,81.7),(3.16,4.53,5.56),'Glove')
         p.line([((a+5.5)*s,7,83),((a+4.45)*s,8.1,80.8),((a+4.01)*s,8.4,78.9)],
@@ -321,9 +377,16 @@ def suit(female):
         key=obj.shape_key_add(name=name,from_mix=False)
         for vert in key.data:
             x,y,z=vert.co
-            fit=exp(-((z-1.304)/.126)**2)*(1-min(1,abs(x)/.238)**3)
-            vert.co.y+=amount*.025*fit*max(0,min(1,y/.075))
-            vert.co.x+=amount*.052*x*fit
+            # Deform the tape, seams and centre closure with the jacket.
+            # The flat cut removes the extra drape. Fuller cuts carry the
+            # fabric over the upper torso while keeping the waist fixed.
+            across=abs(x)
+            front=max(0,min(1,y/.075))
+            fit=exp(-((z-1.308)/.103)**2)*(1-min(1,across/.213)**3)
+            depth=(.031 if amount<0 else .042) if female else .025
+            curve=.77+.23*exp(-((across-.066)/.052)**2) if female else 1
+            vert.co.y+=amount*depth*fit*front*curve
+            vert.co.x+=amount*(.094 if female else .052)*x*fit*front
 
 
 def build():
@@ -339,10 +402,12 @@ def build():
     data=DEST.read_bytes()
     size,=unpack_from('<I',data,12)
     doc=json.loads(data[20:20+size])
-    assert len(doc['meshes'])==12 and 'images' not in doc
+    assert len(doc['meshes'])==14 and 'images' not in doc
     counts={}
     for mesh in doc['meshes']:
         counts[mesh['name']]=sum(doc['accessors'][p['indices']]['count']//3 for p in mesh['primitives'])
+        if mesh['name'].endswith('Face'):
+            assert mesh['extras']['targetNames']==['Round','Defined']
         if mesh['name'].endswith('Jacket'):
             assert all(len(p['targets'])==2 for p in mesh['primitives'])
             # Both fits start at the regular jacket, even if Blender has

@@ -17,6 +17,12 @@ public partial class RaceCar : Node3D
     private readonly List<MeshInstance3D> _wheels = new();
     private readonly ShaderMaterial _paint = new();
     private float _radius, _spin;
+    internal float RecordedRoll=>_spin;
+    internal void ReplayRoll(float radians,float steering,bool braking)
+    {
+        _spin=radians;
+        Animate(0,steering,braking);
+    }
     private bool _braking;
     private Color _primary = new("ff3226"), _secondary = new("fff9e8"), _detail = new("ffbf16");
     private int _pattern;
