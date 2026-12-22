@@ -34,14 +34,18 @@ public partial class CircuitWorld
         _mirrorPaint=new ShaderMaterial { Shader=new Shader { Code="""
             shader_type spatial;
             render_mode unshaded, cull_disabled, fog_disabled;
+            """ + "\n" + DecorationShader + "\n" + """
             uniform float level;
+            varying vec2 xz;
             varying float h;
-            void vertex(){ h=VERTEX.y; }
+            void vertex(){ h=VERTEX.y; xz=VERTEX.xz; }
             void fragment(){
+                if(scenery_grid.z>0. && abs(COLOR.a-.25)<.01 && scenery(xz).r>.25) discard;
                 if(h<level+.012 || (UV.x< -1.5 && UV.x> -3.5)) discard;
                 ALBEDO=OUTPUT_IS_SRGB?COLOR.rgb:pow(COLOR.rgb,vec3(2.2));
             }
             """ } };
+        ApplyDecorations(_mirrorPaint);
         _mirrorMesh=new MeshInstance3D {
             Mesh=_surface.Mesh, MaterialOverride=_mirrorPaint,
             CastShadow=GeometryInstance3D.ShadowCastingSetting.Off

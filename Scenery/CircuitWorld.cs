@@ -160,7 +160,7 @@ public partial class CircuitWorld : Node3D
                 return mix(mix(rand2(i),rand2(i+vec2(1,0)),f.x),
                            mix(rand2(i+vec2(0,1)),rand2(i+vec2(1)),f.x), f.y) - 0.5;
             }
-            """ + "\n" + WaterShader + "\n" + BarrierShader + "\n" + """
+            """ + "\n" + DecorationShader + "\n" + WaterShader + "\n" + BarrierShader + "\n" + """
             void vertex() {
                 xz = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
                 elevation = COLOR.a*1.23-.4;
@@ -176,6 +176,7 @@ public partial class CircuitWorld : Node3D
                 }
             }
             void fragment() {
+                if(scenery_grid.z>0. && abs(COLOR.a-.25)<.01 && scenery(xz).r>.25) discard;
                 vec3 rgb = COLOR.rgb;
                 float px = length(fwidth(xz));
                 bool plan = PROJECTION_MATRIX[3][3] > .5;
@@ -389,6 +390,18 @@ public partial class CircuitWorld : Node3D
                     grain += noise(xz*37.)*.077*(1.-smoothstep(.006,.05,px));
                     rgb += grain * (1.-smoothstep(1.,4.,px));
                 }
+                if(scenery_grid.z>0. && UV.x>1.5 && UV.x<2.5) {
+                    vec2 paint=scenery(xz);
+                    if(paint.y>.0 && paint.x<.25) {
+                        float shore=paint.y+.065*noise(xz*.68);
+                        vec3 bank=mix(vec3(.39,.47,.30),vec3(.57,.50,.37),smoothstep(.10,.48,shore));
+                        rgb=mix(rgb,bank,smoothstep(.02,.25,shore));
+                        vec3 pool=vec3(.17,.36,.39);
+                        if(!plan && shore>.45) pool=water_colour(pool,xz,facade_y,.69,px,
+                            normalize(mat3(INV_VIEW_MATRIX)*VIEW),SCREEN_UV);
+                        rgb=mix(rgb,pool,smoothstep(.45,.69,shore));
+                    }
+                }
                 if (!plan) {
                     vec3 eye = normalize(mat3(INV_VIEW_MATRIX) * VIEW);
                     vec3 sun = normalize(vec3(-.62,.221,-.78));
@@ -499,6 +512,7 @@ public partial class CircuitWorld : Node3D
     // can spread the same work across frames without exposing partial meshes.
     internal System.Collections.Generic.IEnumerable<byte> RebuildPhases(Circuit c, Layout layout, bool fast, bool postcard)
     {
+        if(postcard) AerialHaze(0);
         _roadLength=layout.Length;
         _finish.SetShaderParameter(_forestParam,c.Forest);
         bool airfield = c.VenueId == Heathrow.Id;
@@ -522,6 +536,7 @@ public partial class CircuitWorld : Node3D
         ClearFabric();
         DrawRoad(c, layout);
         if(postcard) yield return 3;
+        BuildDecorations(c,layout,fast && !postcard);
         DrawProps(c,layout);
         FlyoverSite=null;
         DrawFacilities(c, layout);
@@ -795,6 +810,22 @@ public partial class CircuitWorld : Node3D
             float ground=_profile == null ? _anchor.Height+d*_anchor.Grade
                 : SampleAt(_profile,_anchor.Distance+d).Height;
             return At(p,ground+y+BankGrade(_anchor)*V.Dot(p-_anchor.Position,Right(_anchor.Tangent)));
+        }
+
+        public int Count => _count;
+
+        public void FitProp(int start,TrackProp prop)
+        {
+            V p=new(prop.X,prop.Y),f=PropPlacement.Forward(prop.Angle),r=Right(f);
+            var (width,length)=PropPlacement.Size(prop.Kind);
+            var (w,l)=PropPlacement.Size(prop);
+            for(int i=start;i<_count;i++)
+            {
+                V offset=new V(_points[i].X,_points[i].Z)-p;
+                V transformed=p+r*(V.Dot(offset,r)*w/width)+f*(V.Dot(offset,f)*l/length);
+                _points[i]=At(transformed,_points[i].Y);
+                _colors[i].A=.25f;
+            }
         }
 
         public void Reserve(int quads)

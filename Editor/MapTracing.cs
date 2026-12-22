@@ -199,7 +199,7 @@ public partial class Studio
         Button(new(x,y+14,half,34),"Map",()=>SetMode(Mode.Align),primary:mode!=Mode.Props);
         Button(new(x+half+8,y+14,half,34),"Objects",()=>SetMode(Mode.Props),primary:mode==Mode.Props,hint:"Place trackside objects");
         y+=66;
-        if(mode==Mode.Props) { DrawPropPanel(x,y,w); return; }
+        if(mode==Mode.Props) { if(dialog!=Dialog.ObjectTools) DrawPropPanel(x,y,w); return; }
         Label("LOCAL REFERENCE",x,y+10,12,High,bold);
         Label("Use an image you may trace.",x,y+34,14,Text);
         Label("Excluded from circuit exports.",x,y+53,13,Dim);

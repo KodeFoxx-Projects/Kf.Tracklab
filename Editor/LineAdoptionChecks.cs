@@ -121,6 +121,7 @@ public partial class Studio
                             race.Speed==target.Speed && race.LapValid && race.ImpactCount==0 && !race.PitRequested,
                             "actual AI controls and position match the chosen plan");
                     }
+                    if(appliedPlan?.Saving is {} write) check(await write,"proposal commit failed");
                     check(a.Elapsed>0 && b.Elapsed>0 && race.LastCrossingTimed && baseline.LastCrossingTimed &&
                         baseline.ImpactCount==0 && !baseline.PitRequested &&
                         race.PlannedTrajectory().Line.SequenceEqual(target.PlannedTrajectory().Line) &&

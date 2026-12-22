@@ -23,8 +23,14 @@ public partial class Studio
     void Fit()
     {
         var (low, high) = Bounds(layout);
+        var scenery=DecorationField.Bounds(track);
+        if(scenery is {} area)
+        {
+            low=V.Min(low,area.Low);
+            high=V.Max(high,area.High);
+        }
         V mid = (low + high) / 2;
-        if (track.Points.Count == 1) mid = track.Points[0].Position;
+        if (track.Points.Count == 1 && scenery==null) mid = track.Points[0].Position;
         if (Plan)
         {
             centre = mid;

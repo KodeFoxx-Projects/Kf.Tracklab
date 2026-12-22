@@ -752,6 +752,12 @@ public partial class Studio
                 BeginShutdown();
                 return;
             }
+            if (OS.GetCmdlineUserArgs().Contains("--scenery-editor-probe"))
+            {
+                await VerifySceneryEditor(Frame,Capture);
+                BeginShutdown();
+                return;
+            }
             if (OS.GetCmdlineUserArgs().Contains("--workshop-probe"))
             {
                 await VerifyWorkshop(Frame,Capture);

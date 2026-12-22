@@ -75,19 +75,73 @@ var edited = Heathrow.Create();
 edited[0].Points.RemoveAt(0);
 Check(edited[1].Points[0]==heathrow[0].Points[0] && Heathrow.Create()[0].Points.SequenceEqual(heathrow[0].Points),
     "Editing one airfield route must leave the others and the template intact");
+{
+    var c=new Circuit {Name="Crossings",Width=14,PitSide=-1,PitSegment=0,Closed=true,
+        Points=[new(-320,0,50),new(320,0,50),new(320,300,50),new(-320,300,50)]};
+    var clear=Geometry.Build(c);
+    c.Props=[new(PropKind.Grandstand,-108,0,25){Width=98,Length=38},
+        new(PropKind.Tree,-80,10,82){Width=20,Length=14},
+        new(PropKind.Lake,91,58,27){Width=139,Length=69},
+        new(PropKind.Pond,-21,77,82){Width=18,Length=112},
+        new(PropKind.Aircraft,193,2,28){Width=75,Length=56}];
+    c.Rivers=[[new(-146,105,6),new(-66,42,12),new(-25,-65,16),new(41,-49,14),
+        new(24,22,18),new(88,56,31),new(101,123,24)]];
+    var built=Geometry.Build(c);
+    Check(built.Road.SequenceEqual(clear.Road) && built.Pit.SequenceEqual(clear.Pit),"Protected deck position drift");
+    var surface=new DecorationField(c,built);
+    static byte Read(DecorationField field,Vector2 point,int channel)
+    {
+        var tile=new Vector2(MathF.Floor(point.X/DecorationField.Tile),MathF.Floor(point.Y/DecorationField.Tile));
+        int x=(int)tile.X-field.Left,y=(int)tile.Y-field.Top;
+        if(x<0 || y<0 || x>=field.Columns || y>=field.Rows) return 0;
+        int k=2*(x+y*field.Columns);
+        if(field.Pages[k]==0) return 0;
+        var local=(point/DecorationField.Tile-tile)*(field.Pitch-2);
+        int u=(field.Pages[k]-1)*field.Pitch+1+(int)local.X;
+        int v=(field.Pages[k+1]-1)*field.Pitch+1+(int)local.Y;
+        return field.Pixels[2*(u+field.Side*v)+channel];
+    }
+    foreach(var sample in built.Road.Concat(built.Pit))
+    {
+        var p=sample.Position;
+        if(Math.Abs(p.X)>100 || Math.Abs(p.Y)>32) continue;
+        Check(Read(surface,p,0)==255,"Unprotected road or pit");
+    }
+    foreach(var sample in Watercourse.Sample(c.Rivers[0],1))
+        Check(Read(surface,sample.Position,1)>160,"Gap at river centre");
+    Check(Read(surface,new(-108,0),0)==255 && Read(surface,new(-108,15),0)==0,
+        "Rotated grandstand must be cut only at the driving deck");
+    Check(Read(surface,new(91,58),1)==255 && Read(surface,new(-21,77),1)==255 &&
+        Read(surface,new(-21,105),1)==0,"Resized pond and lake footprints");
+    var shiftedDeck=c.Copy();
+    for(int i=0;i<2;i++) shiftedDeck.Points[i]=shiftedDeck.Points[i] with {Y=-160};
+    var after=new DecorationField(shiftedDeck,Geometry.Build(shiftedDeck));
+    Check(Read(after,new(-108,0),0)==0 && c.Props.SequenceEqual(shiftedDeck.Props!),
+        "Road edit must uncover the same scenery");
+    var limit=new Circuit { Rivers=[[new(-12_000,-60,2),new(12_000,-60,2)]] };
+    Check(Watercourse.Error(limit.Rivers)==null,"Maximum length valid stream");
+    var longest=new DecorationField(limit,Geometry.Build(limit));
+    Check(longest.Side<=4096 && Enumerable.Range(-12000,24001).All(x=>Read(longest,new(x,-60),1)>128),
+        "Narrow stream must span tile boundaries through the 24 km limit");
+    var area=DecorationField.Bounds(c)!.Value;
+    Check(area.Low.X<=-146 && area.High.X>=224 && area.High.Y>=135 && area.Low.Y<=-73,
+        "Rotated scenery and variable banks in editor and card framing");
+    Console.WriteLine("Designer field passed · deck, river continuity, rotated props, moving road.");
+}
+
 var clearance = new ClearanceMap();
 clearance.Build(airfield[0],heathrow[0].Width/2);
 bool Fits(TrackProp prop) => PropPlacement.Fits(prop,clearance,airfield[0]);
 foreach (var kind in Enum.GetValues<PropKind>())
 {
     Check(Fits(new(kind,0,0,45)) && !Fits(new(kind,-600,Heathrow.South,0)) &&
-        !Fits(new(kind,-600,Heathrow.South-62,15)),kind+" needs clear ground outside the road and pit garages");
+        !Fits(new(kind,-600,Heathrow.South-62,15)),kind+" needs road proximity advice near the asphalt and pit garages");
 }
 var hangar = new TrackProp(PropKind.Hangar,0,0,0);
 var tree = new TrackProp(PropKind.Tree,65,0,0);
 edited[0].Props = [hangar];
 Check(!PropPlacement.ClearOfObjects(tree,edited[0]) && PropPlacement.ClearOfObjects(hangar,edited[0],0),
-    "Placing must avoid existing objects, moving must ignore the object's previous position");
+    "Overlap advice should flag existing objects, moving must ignore the object's previous position");
 edited[0].Props![0] = hangar with { Angle=90 };
 Check(PropPlacement.ClearOfObjects(tree,edited[0]) &&
     Vector2.Distance(PropPlacement.Forward(90),-Vector2.UnitX)<.001f, "Rotated apron and nose direction");

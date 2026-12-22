@@ -411,6 +411,9 @@ public partial class CircuitWorld
             var (width,depth) = PropPlacement.Size(prop);
             Reserve(_cleared,new V(prop.X,prop.Y),.5f*MathF.Sqrt(width*width+depth*depth)+18);
         }
+        foreach(var river in c.Rivers??[])
+        foreach(var p in Watercourse.Sample(river,8))
+            Reserve(_cleared,p.Position,p.Width*.5f+10);
         ReserveLandmark();
         ReserveSpaTrees();
         if ((c.VenueId ?? c.Name)=="Circuit Zolder") ClearZolderTrees();

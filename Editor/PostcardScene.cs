@@ -32,7 +32,17 @@ internal sealed record PostcardScene(Circuit Course,Layout Layout)
     internal void Frame(CircuitWorld world,Camera3D camera)
     {
         camera.SetPerspective(38,.35f,4500);
-        if(world.FlyoverSite is {} site)
+        if(DecorationField.Bounds(Course) is {} area && (area.High-area.Low).Length()<1500)
+        {
+            // Frame a player's placed scenery, with enough pitch to see
+            // streams passing under the road and space for the card label.
+            var centre=(area.High+area.Low)*.5f;
+            var target=new Vector3(centre.X,world.HeightAt(centre)+5,centre.Y);
+            float reach=Math.Max(88,(area.High-area.Low).Length()*1.08f);
+            world.AerialHaze(reach*1.35f);
+            camera.LookAtFromPosition(target+new Vector3(-.25f,1.08f,.75f)*reach,target+Vector3.Right*(reach*.17f));
+        }
+        else if(world.FlyoverSite is {} site)
         {
             // Aim slightly to one side to leave room for the original
             // circuit outline. Keep the principal landmark on an outer third.

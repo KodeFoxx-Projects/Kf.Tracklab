@@ -302,7 +302,7 @@ public partial class Studio
             film.VenueId==track.VenueId && film.VenueName==track.VenueName &&
             film.KerbBand==track.KerbBand && film.KerbStripe==track.KerbStripe && film.KerbAccent==track.KerbAccent &&
             film.KerbEmblem==track.KerbEmblem && film.Pattern==track.Pattern && film.KerbMark==track.KerbMark &&
-            film.Flag==track.Flag && track.Props is not { Count:>0 };
+            film.Flag==track.Flag && track.Props is not { Count:>0 } && track.Rivers is not { Count:>0 };
         film=null;
         foreach (var car in cast) { car.Hide(); car.QueueFree(); }
         cast.Clear();

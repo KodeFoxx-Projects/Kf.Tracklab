@@ -335,9 +335,9 @@ public partial class CircuitWorld
         }
     }
 
-    private void JetStand(V p,V f)
+    private void JetStand(V p,V f,float width=1,float length=1)
     {
-        var basis = new Basis(At(Right(f),0),Vector3.Up,At(-f,0));
+        var basis = new Basis(At(Right(f)*width,0),Vector3.Up,At(-f*length,0));
         _aircraftSpots.Add(new Transform3D(basis,_batch.Aligned(p,-.39f)));
         _batch.Flat(p+new V(1,2),f,58,8,-.25f,0x667074,-1);
     }
@@ -370,9 +370,11 @@ public partial class CircuitWorld
                 for (Node? node=part.GetParent();node is Node3D parent;node=parent.GetParent())
                     _aircraftLocal = parent.Transform*_aircraftLocal;
                 _aircraft = new MultiMesh { TransformFormat=MultiMesh.TransformFormatEnum.Transform3D, Mesh=part.Mesh };
+                _aircraftPaint=new ShaderMaterial { Shader = new Shader { Code=CometPaint } };
+                ApplyDecorations(_aircraftPaint);
                 AddChild(new MultiMeshInstance3D {
                     Name="Comet", Multimesh=_aircraft,
-                    MaterialOverride=new ShaderMaterial { Shader = new Shader { Code=CometPaint } }
+                    MaterialOverride=_aircraftPaint
                 });
             }
             finally { scene.Free(); }
@@ -390,7 +392,10 @@ public partial class CircuitWorld
     // by parking position to keep each gate consistent across route switches.
     private const string CometPaint = """
         shader_type spatial;
+        """ + "\n" + DecorationShader + "\n" + """
+        varying vec2 xz;
         void vertex() {
+            xz=(MODEL_MATRIX*vec4(VERTEX,1.)).xz;
             vec3 paint = COLOR.rgb;
             float slot = mod(floor(MODEL_MATRIX[3].x / 81.) + floor(MODEL_MATRIX[3].z / 80.),3.);
             if (slot>.5) {
@@ -403,6 +408,7 @@ public partial class CircuitWorld
             COLOR.rgb = paint*vec3(.67,.70,.74);
         }
         void fragment() {
+            if(scenery_grid.z>0. && scenery(xz).r>.25) discard;
             ALBEDO = OUTPUT_IS_SRGB ? pow(COLOR.rgb,vec3(1./2.2)) : COLOR.rgb;
             ROUGHNESS = .68;
         }

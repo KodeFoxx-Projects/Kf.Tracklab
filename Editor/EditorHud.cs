@@ -88,7 +88,7 @@ public partial class Studio
             targets.Clear();
             drawingDialog = true;
             DrawDialog();
-            if(dialog is not (Dialog.Setup or Dialog.Telemetry)) MenuNavigation();
+            if(dialog is not (Dialog.Setup or Dialog.Telemetry or Dialog.ObjectTools)) MenuNavigation();
             drawingDialog = false;
         }
         DrawDesk();

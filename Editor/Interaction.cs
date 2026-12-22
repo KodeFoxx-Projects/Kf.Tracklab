@@ -123,7 +123,7 @@ public partial class Studio
         }
         if (Input.IsKeyPressed(Key.Space) || (Plan && mode == Mode.Pan)) { drag = Drag.Pan; return; }
         if (view == View.Orbit) { drag = Drag.Orbit; return; }
-        if (mode==Mode.Props) { PropClick(); return; }
+        if (mode==Mode.Props) { PropPress(); return; }
         if (mode==Mode.Calibrate) { MeasureReference(); return; }
         if (mode==Mode.Align)
         {
@@ -218,6 +218,8 @@ public partial class Studio
         Vector2 delta = pointer-lastPointer;
         switch (drag)
         {
+            case Drag.Prop: DragProp(shift); return;
+            case Drag.River: DragRiver(shift); return;
             case Drag.Align: MoveReference(Data(delta)/zoom); return;
             case Drag.Chicane: PreviewChicane(); return;
             case Drag.Turntable:
@@ -265,6 +267,8 @@ public partial class Studio
     }
     void FinishDrag(bool cancel = false)
     {
+        if(drag==Drag.Prop) FinishProp(cancel);
+        if(drag==Drag.River) FinishRiverDrag(cancel);
         if (drag == Drag.Align) { if(cancel) mapState=mapBefore; else PersistReference(); }
         if (drag == Drag.Chicane) FinishChicane(cancel);
         if(drag is Drag.PaintHue or Drag.PaintTone) SaveGarage();
@@ -332,7 +336,8 @@ public partial class Studio
             GetViewport().SetInputAsHandled(); return;
         }
         if (closing || e is not InputEventKey k || !k.Pressed ||
-            k.Echo && !((lapScreen || ReviewingCorner && k.ShiftPressed) && k.Keycode is Key.Left or Key.Right)) return;
+            k.Echo && !((lapScreen || ReviewingCorner && k.ShiftPressed) && k.Keycode is Key.Left or Key.Right) &&
+            !(Plan && mode==Mode.Props && dialog==Dialog.None && k.Keycode is Key.Left or Key.Right or Key.Up or Key.Down)) return;
         if (benchmarking)
         {
             if(k.Keycode==Key.Escape) CancelBenchmark();
@@ -410,6 +415,7 @@ public partial class Studio
             if (dialog==Dialog.Setup && mixing) { FinishDrag(); mixing=false; QueueRedraw(); }
             else if (dialog != Dialog.None) CancelDialog();
             else if (drag != Drag.None) FinishDrag(true);
+            else if (Plan && mode==Mode.Props) CancelScenery();
             else if (view == View.Lap) SetView(beforeLap);
             else if (view == View.Orbit) SetView(View.Plan);
             else { selected = -1; SetMode(Mode.Edit); }
@@ -466,6 +472,7 @@ public partial class Studio
             {
                 case Key.Delete: case Key.Backspace: if(mode is not (Mode.Align or Mode.Calibrate)) Delete(selected); break;
                 case Key.M: SetMode(Mode.Align); break;
+                case Key.O: OpenObjectTools(); break;
                 case Key.Enter: case Key.KpEnter: if (!track.Closed) CloseLoop(); break;
                 case Key.V: SetMode(Mode.Edit); break;
                 case Key.D: SetMode(Mode.Draw); break;

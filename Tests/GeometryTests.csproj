@@ -13,5 +13,6 @@
     <Compile Include="../Scenery/ClearanceMap.cs" />
     <Compile Include="../Scenery/ProtectionPlan.cs" />
     <Compile Include="../Scenery/PropPlacement.cs" />
+    <Compile Include="../Scenery/DecorationField.cs" />
   </ItemGroup>
 </Project>

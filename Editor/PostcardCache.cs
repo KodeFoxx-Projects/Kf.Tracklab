@@ -42,6 +42,7 @@ internal static class PostcardCache
             Add(p.RightBarrier is { } right?(uint)right+1:0);
         }
         Add((uint)(course.Props?.Count??0));
+        if(course.Props is {Count:>0} || course.Rivers is {Count:>0}) Add(1); // Designer surfaces and framing.
         if(course.Props!=null)
             foreach(var p in course.Props)
             {

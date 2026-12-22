@@ -7,6 +7,13 @@ public partial class Studio
     void DrawDialog()
     {
         menuList=default;
+        if(dialog==Dialog.ObjectTools)
+        {
+            Register(new Rect2(Vector2.Zero,Size),CancelDialog);
+            Register(new Rect2(MapWidth,Header,Dock,Size.Y-Header));
+            DrawPropPanel(MapWidth+22,Header+66,Dock-44);
+            return;
+        }
         Box(new Rect2(Vector2.Zero,Size),new Color("080b11b5"));
         Register(new Rect2(Vector2.Zero,Size),CancelDialog);
         if(dialog==Dialog.FirstDrive) { DrawFirstDrive(); return; }

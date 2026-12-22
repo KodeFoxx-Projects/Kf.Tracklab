@@ -16,7 +16,10 @@ public partial class Studio
     {
         public readonly LinePlan Plan=plan;
         public readonly LineTrials.Result Result=result;
-        public bool Compromised,Retire,Stored=result.Recalled;
+        public bool Compromised,Retire;
+        public Task<bool>? Saving;
+        public bool Stored=>Result.Recalled || Saving is { IsCompletedSuccessfully:true, Result:true };
+        public bool Reported=result.Recalled;
         public int Misses;
     }
     AppliedPlan? appliedPlan;
@@ -356,6 +359,12 @@ public partial class Studio
     void CheckAppliedPlan(AppliedPlan active,bool crossed)
     {
         var plan=active.Plan;
+        if(!active.Reported && active.Saving is {IsCompleted:true})
+        {
+            active.Reported=true;
+            Brief(active.Stored?"AI retained the tested line for rechecking next session":
+                "AI could not save this line. It is available for this session only.");
+        }
         if(!SameConditions(plan)) active.Retire=true;
         if(active.Retire && !HardPushActive && (crossed || race.HardPushBoundary))
         {
@@ -379,16 +388,15 @@ public partial class Studio
         {
             if(++active.Misses<2) return;
             RetirePlan();
-            if(store && active.Stored) telemetry!.SaveLine(plan.Key,0,"{}");
+            // A revocation must also follow any write still waiting for the disk.
+            if(store && (active.Stored || active.Saving!=null)) _=telemetry!.SavePlan(plan.Key,"{}");
             Brief("AI reverted the tested line after two slower laps");
             return;
         }
         active.Misses=0;
-        if(store && !active.Stored && race.LastLap<result.Baseline-.02f)
+        if(store && !active.Stored && active.Saving==null && race.LastLap<result.Baseline-.02f)
         {
-            telemetry!.SaveLine(plan.Key,0,JsonSerializer.Serialize(result.Choices));
-            active.Stored=true;
-            Brief("AI retained the tested line for rechecking next session");
+            active.Saving=telemetry!.SavePlan(plan.Key,JsonSerializer.Serialize(result.Choices));
         }
     }
 

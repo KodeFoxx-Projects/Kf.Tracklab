@@ -134,6 +134,7 @@ static class TelemetryChecks
             if(!pending.Wait(TimeSpan.FromSeconds(4)) || pending.Result.Length!=0 || db.Available)
                 throw new Exception("Locked writer kept accepting data or stranded a read");
             db.SaveLine(run.Layout,7,"must not be written");
+            if(db.SavePlan(run.Layout,"rejected").Result) throw new Exception("Unavailable writer confirmed storage");
             if(!Task.Run(db.Dispose).Wait(TimeSpan.FromSeconds(4)) || warnings.Count!=1)
                 throw new Exception("Shutdown retried a failed writer");
         }
@@ -168,6 +169,11 @@ static class TelemetryChecks
             db.Sample(next.Id,[new TracePoint{Tick=12}]);
             db.Brief(next.Id,"dropped");
             db.SaveLine(next.Layout,1,"dropped");
+            var proposal=db.SavePlan(next.Layout,"retained");
+            var retiring=db.SavePlan("previous","old");
+            var revoked=db.SavePlan("previous","{}");
+            if(proposal.IsCompleted || retiring.IsCompleted || revoked.IsCompleted)
+                throw new Exception("Plan acknowledged while another writer held the database");
             db.Verdicts(next.Id,[new(1,2,7,"dropped")]);
             var pending=db.Runs();
             if(!db.Available || pending.IsCompleted)
@@ -175,6 +181,8 @@ static class TelemetryChecks
             held.Rollback();
             if(!pending.Wait(TimeSpan.FromSeconds(4)) || !pending.Result.SequenceEqual([next,run]))
                 throw new Exception("Reserved read missed a run header or stalled after unlock");
+            if(!proposal.Result || !retiring.Result || !revoked.Result)
+                throw new Exception("Plans lost to ordinary sample pressure");
             db.Sample(next.Id,[new TracePoint{Tick=24}]);
             db.Brief(next.Id,"resumed");
             db.SaveLine(next.Layout,2,"resumed");
@@ -189,8 +197,10 @@ static class TelemetryChecks
         if(count is <256 or >257 || !intact ||
             !saved.Laps.SequenceEqual([lap]) || !reopen.Runs().Result.SequenceEqual([next,run]))
             throw new Exception($"Pressure changed accepted data ({count} batches), lap or run headers");
+        var lines=reopen.Lines(next.Layout).Result;
         if(resumed.Samples.Single().Tick!=24 || resumed.Briefings.Single()!="resumed" ||
-            resumed.Verdicts.Single().Text!="resumed" || reopen.Lines(next.Layout).Result.Single() is not {Key:2,Value:"resumed"} ||
+            resumed.Verdicts.Single().Text!="resumed" || lines.Count!=2 || lines[0]!="retained" || lines[2]!="resumed" ||
+            reopen.Lines("previous").Result[0]!="{}" ||
             !warnings.SequenceEqual(["Telemetry queue full. Some data could not be saved."]))
             throw new Exception("Ordinary batches did not resume cleanly after pressure · "+string.Join(" | ",warnings));
         Console.WriteLine($"Telemetry pressure · concurrent={concurrent} · {count} batches, lap, both headers and resumed data retained");

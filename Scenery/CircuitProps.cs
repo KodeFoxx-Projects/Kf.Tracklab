@@ -34,22 +34,32 @@ public partial class CircuitWorld
         _aircraftSpots.Clear();
         _regionalSpots.Clear();
         _placed.Clear();
+        foreach(var path in circuit.Rivers??[])
+        {
+            V? last=null;
+            foreach(var sample in Watercourse.Sample(path))
+            {
+                V p=sample.Position;
+                if(last is {} q && V.DistanceSquared(q,p)<24*24 && p!=path[^1].Position) continue;
+                RegisterWater(p,ReadTerrain(p)-.5f,sample.Width*.5f+14);
+                last=p;
+            }
+        }
         if (circuit.Props == null) return;
         foreach (var prop in circuit.Props)
         {
             if (_placed.Count==PropPlacement.Limit) break;
-            // Moving a knot across a prop hides it until the road is clear.
-            if (!PropPlacement.Fits(prop,_clearance,layout)) continue;
+            if (!prop.Valid()) continue;
             var p = new V(prop.X,prop.Y);
             var f = PropPlacement.Forward(prop.Angle);
-            var (width,depth) = PropPlacement.Size(prop.Kind);
-            if (!ClearOfProps(p,f,depth,width)) continue;
+            var (width,depth) = PropPlacement.Size(prop);
+            _placed.Add(prop);
             if (PropPlacement.IsWater(prop.Kind))
             {
-                if (DrawWaterBody(prop)) _placed.Add(prop);
+                RegisterWater(p,ReadTerrain(p)-.5f,.5f*MathF.Sqrt(width*width+depth*depth));
                 continue;
             }
-            _placed.Add(prop);
+            int start=_batch.Count;
             var r = Right(f);
             float height = _terrain.Ground(p,out _);
             if (prop.Kind == PropKind.Tree)
@@ -59,31 +69,36 @@ public partial class CircuitWorld
                 Crown(p,2,6,1.2f,4.9f,Leaves[1],yaw,.68f,baseHeight:height);
                 Crown(p,6,10,4.9f,4,Leaves[1],yaw,.94f,baseHeight:height);
                 Crown(p,10,14,4,0,Leaves[1],yaw,1.14f,baseHeight:height);
+                _batch.FitProp(start,prop);
                 continue;
             }
 
             // A level plinth meets the terrain at the highest sampled point.
             // Keep the wheels, hangar doors and steps on the same datum.
             float low = height;
-            for (int i=-1;i<=1;i++)
-            for (int j=-1;j<=1;j++)
+            int across=Math.Max(1,(int)MathF.Ceiling(width/24));
+            int along=Math.Max(1,(int)MathF.Ceiling(depth/24));
+            for (int i=-across;i<=across;i++)
+            for (int j=-along;j<=along;j++)
             {
-                float h = _terrain.Ground(p+r*(i*width*.5f)+f*(j*depth*.5f),out _);
+                float h = _terrain.Ground(p+r*(i*width*.5f/across)+f*(j*depth*.5f/along),out _);
                 height = Math.Max(height,h);
                 low = Math.Min(low,h);
             }
+            var (defaultWidth,defaultLength)=PropPlacement.Size(prop.Kind);
             _batch.Align(new Sample { Height = height });
             if (height-low>.05f)
-                Box(p,f,depth,width,low-height-.6f,-.39f,0x879291);
+                Box(p,f,defaultLength,defaultWidth,low-height-.6f,-.39f,0x879291);
             else
-                _batch.Flat(p,f,depth,width,-.39f,0x879291,1);
+                _batch.Flat(p,f,defaultLength,defaultWidth,-.39f,0x879291,1);
             switch (prop.Kind)
             {
-                case PropKind.Aircraft: JetStand(p,f); break;
+                case PropKind.Aircraft: JetStand(p,f,width/defaultWidth,depth/defaultLength); break;
                 case PropKind.Hangar: HangarBuilding(p,f,true); break;
                 case PropKind.Tower: ControlTower(p,false,Mathf.DegToRad(-prop.Angle)); break;
                 case PropKind.Grandstand: StandBlock(p,r,f,_placed.Count); break;
             }
+            _batch.FitProp(start,prop);
         }
     }
 }

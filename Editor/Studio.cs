@@ -12,9 +12,9 @@ public partial class Studio : Control
 {
     enum Mode { Edit, Draw, Pan, Kerbs, Pit, Chicane, Props, Align, Calibrate }
     enum View { Plan, Orbit, Lap, Race }
-    enum Drag { None, Knot, Pan, Orbit, Width, Radius, Seek, Elevation, Graph, Turntable, PaintHue, PaintTone, Chicane, Banking, Align }
+    enum Drag { None, Knot, Pan, Orbit, Width, Radius, Seek, Elevation, Graph, Turntable, PaintHue, PaintTone, Chicane, Banking, Align, Prop, River }
     enum Dialog { None, Library, Save, Help, Themes, Setup, Graphics, About, Telemetry, Tyres, KerbPaint, TestTracks, Layouts,
-        StartWeather, StartTyres, StartReview, Barriers, FirstDrive }
+        StartWeather, StartTyres, StartReview, Barriers, FirstDrive, ObjectTools }
     const float Header = 68, Footer = 38, Dock = 292;
     readonly CircuitWorld world = new();
     readonly Trackside details = new();
@@ -367,10 +367,12 @@ public partial class Studio : Control
     }
     void Undo(bool redo = false)
     {
+        if(mode==Mode.Props && RiverUndo(redo)) return;
         if (redo ? !history.CanRedo : !history.CanUndo) return;
         if (view != View.Plan) SetView(View.Plan);
         string previous = track.Name;
         track = redo ? history.Redo(track) : history.Undo(track);
+        if(mode==Mode.Props) PickProp(null);
         if (track.Name != previous || (mapVenue!=null && mapVenue!=ProjectStore.VenueKey(track))) ClearReference();
         if (!Selected || track.Name != previous) selected = -1;
         if (!track.Closed && mode == Mode.Edit) mode = Mode.Draw;
@@ -380,6 +382,7 @@ public partial class Studio : Control
     }
     void SetMode(Mode next)
     {
+        if(mode==Mode.Props && next!=Mode.Props) PickProp(null);
         if (next!=Mode.Calibrate) mapAnchor=null;
         mode = next;
         hidePoints = false;
@@ -481,6 +484,7 @@ public partial class Studio : Control
     }
     void CancelDialog()
     {
+        if(dialog==Dialog.ObjectTools) { ReturnToMap(); return; }
         if(dialog==Dialog.StartReview) { Open(Dialog.StartTyres); return; }
         if(dialog==Dialog.StartTyres) { Open(Dialog.StartWeather); return; }
         if(dialog==Dialog.StartWeather) { Open(Dialog.Setup); return; }

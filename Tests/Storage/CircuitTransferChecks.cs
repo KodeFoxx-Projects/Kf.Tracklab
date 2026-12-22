@@ -95,9 +95,90 @@ static class CircuitTransferChecks
         Console.WriteLine($"Circuit exchange {stage} passed on {RuntimeInformation.RuntimeIdentifier} · {original.Points.Count} corners, signed banking, elevation, custom kerbs and pinned pit lane.");
     }
 
+
+    static void CheckScenery(string root)
+    {
+        var store=new ProjectStore(root);
+        var original=Fixture();
+        var road=Geometry.Build(original);
+        var middle=road.Pit[road.Pit.Length/2];
+        var p=middle.Position;
+        original.Props=[new(PropKind.Grandstand,p.X,p.Y,33),new(PropKind.Tree,p.X,p.Y,0),
+            new(PropKind.Pond,p.X,p.Y,75),new(PropKind.Lake,p.X+15,p.Y,17)];
+        string legacy=Path.Combine(root,"legacy.tracklab");
+        ProjectStore.ExportCircuit(original,legacy);
+        var draft=ProjectStore.PreviewImport(legacy);
+        Check(draft.Rivers==null && draft.Props!.All(prop=>prop.Width==null && prop.Length==null),
+            "Legacy props keep default sizes");
+        var history=new History();
+        history.Push(draft);
+        var props=draft.Props!;
+        props[0]=props[0] with {Width=96,Length=31};
+        props[2]=props[2] with {Width=5,Length=210};
+        props[3]=props[3] with {Width=230,Length=63};
+        RiverPoint Point(float along,float across,float width)
+        {
+            var f=middle.Tangent;
+            var at=p+along*f+across*new System.Numerics.Vector2(-f.Y,f.X);
+            return new(at.X,at.Y,width);
+        }
+        draft.Rivers=[[Point(-60,-120,2),Point(-30,60,12),Point(30,60,18),Point(60,-120,24)],
+            [Point(-38,-60,120),Point(-35,-57,2)]];
+        var undo=history.Undo(draft);
+        Check(undo.Rivers==null && undo.Props!.SequenceEqual(original.Props!),"Undo restores default scenery");
+        void Compare(Circuit c)
+        {
+            Check(c.Props!.SequenceEqual(props) && c.Rivers?.Count==2 &&
+                c.Rivers.Zip(draft.Rivers).All(pair=>pair.First.SequenceEqual(pair.Second)) &&
+                !ReferenceEquals(c.Rivers[0],draft.Rivers[0]),"Scenery changed or shared by reference");
+            var layout=Geometry.Build(c);
+            Check(layout.Road.SequenceEqual(road.Road) && layout.Pit.SequenceEqual(road.Pit) &&
+                layout.Objects.SequenceEqual(props) && layout.Rivers[0].SequenceEqual(draft.Rivers[0]),
+                "Decorations changed road or pit geometry");
+        }
+        Compare(history.Redo(undo));
+        Compare(ProjectStore.NewLayout(draft));
+        Check(store.SaveSession(draft),"Save river session");
+        Compare(new ProjectStore(root).LoadSession()!);
+        store.Save(draft);
+        Compare(new ProjectStore(root).Load(draft.Name)!);
+        string file=Path.Combine(root,"scenery.tracklab");
+        new ReferenceMaps(root).Save(ProjectStore.VenueKey(draft),new(0,0,.5f,-17,.45f),"local underlay"u8.ToArray());
+        ProjectStore.ExportCircuit(draft,file);
+        string raw=File.ReadAllText(file);
+        Check(!raw.Contains("local underlay") && !raw.Contains("metresPerPixel") && !raw.Contains("position"),
+            "Reference data or derived vectors escaped into portable track");
+        Compare(store.SaveCopy(ProjectStore.PreviewImport(file),"River copy")!);
+        var rejected=draft.Copy();
+        foreach(float invalid in new[]{float.NaN,float.PositiveInfinity,1.99f,512.01f})
+        {
+            rejected.Props![0]=props[0] with {Width=invalid};
+            Check(!store.SaveSession(rejected),"Invalid width accepted");
+            rejected.Props[0]=props[0] with {Length=invalid};
+            Check(!store.SaveSession(rejected),"Invalid length accepted");
+        }
+        rejected.Props=props;
+        void Reject(List<List<RiverPoint>> paths)
+        {
+            rejected.Rivers=paths;
+            Check(!store.SaveSession(rejected),"Invalid watercourse accepted");
+        }
+        Reject([[new(0,0,20)]]);
+        Reject([[new(0,0,20),new(.99f,0,20)]]);
+        Reject([[new(0,0,20),new(5,0,120.1f)]]);
+        Reject([[new(0,0,1.9f),new(5,0,20)]]);
+        Reject([[new(0,0,20),new(float.NaN,0,20)]]);
+        Reject([[new(0,0,20),new(24001,0,20)]]);
+        Reject(Enumerable.Repeat(draft.Rivers[0],Watercourse.Paths+1).ToList());
+        Reject([Enumerable.Range(0,Watercourse.Points+1).Select(i=>new RiverPoint(i,0,4)).ToList()]);
+        Compare(store.LoadSession()!);
+        Console.WriteLine("Scenery passed · legacy sizes, overlaps, two rivers, road/pit, history, copies and 16 limit checks.");
+    }
+
     public static void Run(string root)
     {
         Directory.CreateDirectory(root);
+        CheckScenery(Path.Combine(root,"scenery"));
         var a = new ProjectStore(Path.Combine(root,"Mac"));
         var b = new ProjectStore(Path.Combine(root,"Windows"));
         var flat = Examples.All()[0].Points;

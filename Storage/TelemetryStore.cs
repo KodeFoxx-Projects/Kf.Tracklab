@@ -88,7 +88,8 @@ public sealed class TelemetryStore : IDisposable
     const int OrdinaryLimit=256, CriticalReserve=128;
     readonly object admission=new();
     bool warnedLoss;
-    readonly Channel<Action<SqliteConnection>> queue=Channel.CreateBounded<Action<SqliteConnection>>(
+    readonly record struct Work(Action<SqliteConnection> Execute,bool Batch);
+    readonly Channel<Work> queue=Channel.CreateBounded<Work>(
         new BoundedChannelOptions(OrdinaryLimit+CriticalReserve){SingleReader=true, AllowSynchronousContinuations=false});
     readonly Task writer;
     readonly Action<string> warn;
@@ -137,7 +138,19 @@ public sealed class TelemetryStore : IDisposable
             await foreach(var work in queue.Reader.ReadAllAsync().ConfigureAwait(false))
             {
                 if(stopped.Task.IsCompleted) break;
-                work(db);
+                // Drain an existing backlog in short transactions. Never wait for
+                // another packet while holding the lock. Reads, run headers and
+                // acknowledged saves are barriers and must see committed writes.
+                if(!work.Batch || !queue.Reader.TryPeek(out var next) || !next.Batch)
+                {
+                    work.Execute(db);
+                    continue;
+                }
+                Write(db,"BEGIN IMMEDIATE");
+                work.Execute(db);
+                for(int i=1;i<32 && queue.Reader.TryPeek(out next) && next.Batch &&
+                    queue.Reader.TryRead(out next);i++) next.Execute(db);
+                Write(db,"COMMIT");
             }
         }
         catch(Exception e)
@@ -163,7 +176,7 @@ public sealed class TelemetryStore : IDisposable
         foreach(var f in fields) c.Parameters.AddWithValue(f.Name,f.Value);
         c.ExecuteNonQuery();
     }
-    bool Submit(Action<SqliteConnection> work,bool critical=false)
+    bool Submit(Action<SqliteConnection> work,bool critical=false,bool batch=false)
     {
         // Keep headers, laps and reads in the same FIFO as samples. Serialize
         // only admission so concurrent producers cannot spend the reserve.
@@ -178,7 +191,7 @@ public sealed class TelemetryStore : IDisposable
             }
             else
             {
-                if(queue.Writer.TryWrite(work)) return true;
+                if(queue.Writer.TryWrite(new(work,batch))) return true;
                 if(!Available) return false;
                 // A missing header would orphan later rows. Close admission
                 // but allow the writer to drain all previously accepted work.
@@ -210,7 +223,7 @@ public sealed class TelemetryStore : IDisposable
         """,("$id",info.Id),("$layout",info.Layout),("$value",JsonSerializer.Serialize(info)),("$limit",Limit)),critical:true);
     void Append<T>(string id,string kind,T payload,bool critical=false)=>Submit(db=>Write(db,
         "INSERT INTO data(run,kind,payload) VALUES ($id,$kind,$value)",
-        ("$id",id),("$kind",kind),("$value",JsonSerializer.Serialize(payload))),critical);
+        ("$id",id),("$kind",kind),("$value",JsonSerializer.Serialize(payload))),critical,batch:true);
     public void Sample(string id,TracePoint[] points)
     {
         if(points.Length>0) Append(id,"samples",points);
@@ -220,7 +233,20 @@ public sealed class TelemetryStore : IDisposable
     public void Brief(string id,string text)=>Append(id,"brief",text);
     public void SaveLine(string layout,int knot,string evidence)=>Submit(db=>Write(db,
         "INSERT OR REPLACE INTO lines VALUES ($layout,$knot,$evidence)",
-        ("$layout",layout),("$knot",knot),("$evidence",evidence)));
+        ("$layout",layout),("$knot",knot),("$evidence",evidence)),batch:true);
+
+    // Both adoption and revocation use the reserved FIFO slots. An accepted
+    // queue entry alone is insufficient proof that the proposal survived.
+    public async Task<bool> SavePlan(string layout,string evidence)
+    {
+        var committed=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        if(!Submit(db=>{
+            Write(db,"INSERT OR REPLACE INTO lines VALUES ($layout,0,$evidence)",
+                ("$layout",layout),("$evidence",evidence));
+            committed.TrySetResult();
+        },critical:true)) return false;
+        return await Task.WhenAny(committed.Task,stopped.Task).ConfigureAwait(false)==committed.Task;
+    }
     public Task<Dictionary<int,string>> Lines(string layout)=>Read(db=>{
         var result=new Dictionary<int,string>();
         using var c=db.CreateCommand();

@@ -152,6 +152,7 @@ public partial class Studio
         var first=await Prepare(false);
         var path=race.PlannedTrajectory().Line;
         Fly();
+        Check(first.Saving!=null && await first.Saving,"proposal committed");
         Check(first.Stored && race.LastLap==first.Result.Trial,"AI drove the retained line");
         EndTelemetry();
         telemetry!.Dispose();
