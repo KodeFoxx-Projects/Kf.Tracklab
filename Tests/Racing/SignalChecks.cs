@@ -299,6 +299,11 @@ static class SignalChecks
             var course = Geometry.Build(circuit);
             var reference = new RaceLine(circuit, course);
             var clearance=RecoveryPathChecks.CheckVenue(circuit,course);
+            // #214. The randomized stunt rarely leaves the Clio this close to
+            // the tyre wall. A Formula-sized overhang blocks the pickup here.
+            if(circuit.Name=="Ardenne Park")
+                RecoveryPathChecks.CheckPickup(circuit,course,clearance,
+                    new(422.15308f,67.59084f),new(-.42006978f,-.90749186f),CarClass.ClioCup);
             foreach (var car in classes) CheckStunt(circuit, course, reference, car,clearance);
         }
         Console.WriteLine($"Forced crashes, red-flag stops, cancellation and record preservation passed on {circuits.Length} circuits × {classes.Length} classes.");

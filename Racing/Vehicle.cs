@@ -25,6 +25,16 @@ internal readonly record struct Vehicle(float Mass, float FuelMass, float Wheelb
         _ => new(1320, 85, 2.8f, .98f, 455000, 11100, 80, 14.8f, 14.5f, 6, 1, 1.08f)
     };
 
+    // Body overhang matters when a recovery crew swings the wreck onto the bed.
+    internal static float HalfLengthFor(CarClass car) => car switch
+    {
+        CarClass.Truck => 3.16f,
+        CarClass.GT => 2.45f,
+        CarClass.ClioCup => 2.03f,
+        CarClass.M2CS => 2.23f,
+        _ => 2.63f
+    };
+
     internal const float Gravity = 9.80665f;
     // Maximum centre offset at which a yawed car could still have a tyre
     // on the line. The four actual contacts decide whether it does.

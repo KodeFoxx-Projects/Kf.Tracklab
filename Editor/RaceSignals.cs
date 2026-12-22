@@ -44,7 +44,7 @@ public partial class Studio
         sampleFlag=lastFlag=TrackFlag.None;
         details.ResetEquipment();
         carHalfWidth=Vehicle.For(carClass).HalfWidth;
-        carHalfLength=carClass switch { CarClass.Truck=>3.16f,CarClass.GT=>2.45f,CarClass.ClioCup=>2.03f,CarClass.M2CS=>2.23f,_=>2.63f };
+        carHalfLength=Vehicle.HalfLengthFor(carClass);
         RadioCheck();
     }
     void FinishThisLap()

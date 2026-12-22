@@ -26,7 +26,7 @@ static class RecoveryPathChecks
         V wreck,V heading,CarClass car)
     {
         float width=Vehicle.For(car).HalfWidth;
-        float length=car==CarClass.Truck?3.16f:2.63f;
+        float length=Vehicle.HalfLengthFor(car);
         var path=RecoveryPath.Plan(layout,clearance,track.Width,wreck,heading,width,length,(int)car);
         void Check(bool success,string detail)
         {
