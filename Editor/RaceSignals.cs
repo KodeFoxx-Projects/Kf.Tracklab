@@ -273,7 +273,10 @@ public partial class Studio
 
     void SignalHud()
     {
-        float x=24,y=388;
+        // Keep the flag below the pace controls, clear of the GT mirrors
+        // and the raised Formula radio panel with large captions.
+        bool mounted=GtOnboard || FormulaOnboard;
+        float x=mounted?Size.X/2-152:24,y=mounted?200:388;
         var flag=previewTime>0?sampleFlag:race.Flag;
         if(flag!=TrackFlag.None)
         {
@@ -294,7 +297,7 @@ public partial class Studio
                 if(i<race.RedLights) Dot(point,6,new("ff4a50"));
             }
         }
-        DrawRadio(24,Size.Y-230);
+        DrawRadio(24,FormulaOnboard?Size.Y*.7f-58:Size.Y-230);
         float adviceY=Math.Max(247,TeachingHud());
         if(race.Damage>0) DamageHud(adviceY);
         else if((race.ManagingHeat || race.Correction!=LineAdvice.None) && !race.PitRequested && !race.NeedsRecovery && !race.StagingCrash)

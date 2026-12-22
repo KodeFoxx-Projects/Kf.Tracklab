@@ -587,8 +587,14 @@ public partial class Studio
     {
         if(captionMode==0 || radioTime<=0 || transmission.Length==0) return;
         int px=CaptionPixels;
-        float paceTop=controlsTime>0 && CanGiveOrder?Size.Y-177:float.PositiveInfinity;
+        // Keep the GT caption and ghost in place when the controls fade.
+        bool reserveRow=GtOnboard || (controlsTime>0 && CanGiveOrder);
+        float paceTop=reserveRow?Size.Y-177:float.PositiveInfinity;
         radioBounds=RadioLayout(x,y,Size.X,clean,paceTop);
+        // A tall caption reaches the GT side mirror. Nest it beside the
+        // glass, below the horizon and above the wheel's shift lights.
+        if(GtOnboard && !clean && !inRecovery && practice==null && radioBounds.Position.Y<Size.Y*.68f)
+            radioBounds.Position=new(Math.Max(24,Size.X*.5f-Size.Y*.48f),Size.Y*.70f-radioBounds.Size.Y);
         x=radioBounds.Position.X;
         y=radioBounds.Position.Y;
         float width=radioBounds.Size.X,height=radioBounds.Size.Y;

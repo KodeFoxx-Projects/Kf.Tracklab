@@ -132,7 +132,9 @@ public partial class Studio
         rubber.Multimesh.VisibleInstanceCount=0;
         livePlume.Clear();
         ulong carReady=Time.GetTicksUsec();
-        WarmRadio();
+        // Driving benchmarks stay muted throughout. A normal muted session
+        // can be unmuted mid-lap, so keep its voices ready before the start.
+        if(!tvTest || !muted) WarmRadio();
         ulong voicesReady=Time.GetTicksUsec();
         sound.Start(carClass);
         ulong soundReady=Time.GetTicksUsec();

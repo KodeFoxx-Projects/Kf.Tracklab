@@ -77,8 +77,14 @@ public partial class Studio
         Line(x,y,x+width,y,GlassEdge);
     }
 
+    bool GtOnboard=>angle==Chase.Onboard && carClass==CarClass.GT;
+    bool FormulaOnboard=>angle==Chase.Onboard && carClass==CarClass.Formula;
+
     void Tower(float x,float y)
     {
+        // The high GT mirror starts just below y=325 at full pitch and roll.
+        // Keep all the timing rows above it without scaling down their labels.
+        bool compact=GtOnboard;
         float width=Math.Min(298,Size.X*.5f-218);
         float r=x+width-14;
         Glass(x,y,width,36,.88f,.66f,0);
@@ -86,20 +92,23 @@ public partial class Studio
         Label(track.DisplayTitle.ToUpperInvariant(),x+40,y+16,20,White,display,0,width-49);
         Line(x,y+36,x+width,y+36,Accent,2);
         y+=40;
-        Glass(x,y,width,69,.85f,.55f,0);
-        Label($"LAP {race.Lap:00}",x+13,y+15,13,Soft,bold);
-        Label(TimingStatusText,r,y+15,12,race.LapValid?White:CoastColor,bold,1,width-85);
-        Register(new(x,y,width,69),null,TimingReasonText);
-        Label(TimeLabel(race.LapTime),x+11,y+43,36,race.LapValid?White:CoastColor,display);
+        float lapHeight=compact?54:69, title=y+(compact?11:15), clock=y+(compact?36:43);
+        Glass(x,y,width,lapHeight,.85f,.55f,0);
+        Label($"LAP {race.Lap:00}",x+13,title,13,Soft,bold);
+        Label(TimingStatusText,r,title,12,race.LapValid?White:CoastColor,bold,1,width-85);
+        Register(new(x,y,width,lapHeight),null,TimingReasonText);
+        Label(TimeLabel(race.LapTime),x+11,clock,compact?30:36,race.LapValid?White:CoastColor,display);
         var active=new Color(Accent,.9f);
         for(int i=0;i<3;i++)
         {
             float pos=r-i*8;
-            DrawColoredPolygon(new Vector2[]{new(pos-5,y+36),new(pos,y+36),new(pos-9,y+55),new(pos-14,y+55)},
+            DrawColoredPolygon(new Vector2[]{new(pos-5,clock-7),new(pos,clock-7),new(pos-9,clock+12),new(pos-14,clock+12)},
                 new Color(active,.95f-.29f*i));
         }
-        y+=71;
-        Glass(x,y,width,80,.72f,.55f,0);
+        y+=lapHeight+2;
+        float summary=compact?58:80, lastY=y+(compact?10:13), bestY=y+(compact?28:35);
+        float divider=y+(compact?37:47), solo=y+(compact?47:63);
+        Glass(x,y,width,summary,.72f,.55f,0);
         void Row(float by,string name,float time,int driver,TimingResult result)
         {
             Label(name,x+12,by,12,Soft);
@@ -108,27 +117,27 @@ public partial class Studio
                 driver==1?AiPaint:driver==2?HumanPaint:Soft,bold,1);
             Label(TimeLabel(time),r,by,14,time>0?ResultInk(result):Soft,bold,1);
         }
-        Row(y+13,"Last",race.LastLap,lastDriver,timingResults[0]);
+        Row(lastY,"Last",race.LastLap,lastDriver,timingResults[0]);
         if(changingWeather)
         {
-            Label(schedule==null?"Rain   /   Track water":"Next · "+NextSkyLabel,x+12,y+35,12,Soft,medium,0,width-129);
-            Label($"{race.Rainfall:P0}   /   {race.TrackWetness:P0}",r,y+35,13,White,bold,1);
+            Label(schedule==null?"Rain   /   Track water":"Next · "+NextSkyLabel,x+12,bestY,12,Soft,medium,0,width-129);
+            Label($"{race.Rainfall:P0}   /   {race.TrackWetness:P0}",r,bestY,13,White,bold,1);
         }
-        else Row(y+35,width<280?"Best":"Session best",race.BestLap,fastestDriver,TimingResult.None);
-        Line(x+10,y+47,r,y+47,GlassEdge);
+        else Row(bestY,width<280?"Best":"Session best",race.BestLap,fastestDriver,TimingResult.None);
+        Line(x+10,divider,r,divider,GlassEdge);
         var you=times.ByOwner?[2];
         var ai=times.ByOwner?[1];
         void Personal(float left,float right,string name,Color colour,float best,SessionComparison.Driver driver)
         {
-            Label(name,left,y+63,11,colour,bold);
+            Label(name,left,solo,11,colour,bold);
             bool unofficial=best==0 && driver.Observed[0]>0;
-            Label(best>0?TimeLabel(best):unofficial?TimeLabel(driver.Observed[0])+"*":"—",right,y+63,
+            Label(best>0?TimeLabel(best):unofficial?TimeLabel(driver.Observed[0])+"*":"—",right,solo,
                 width<280?12:13,unofficial?CoastColor:White,bold,1);
         }
         Personal(x+10,x+width/2-7,"YOU",HumanPaint,you?[0]??0,sessionTimes.You);
         Personal(x+width/2+7,r,"AI",AiPaint,ai?[0]??0,sessionTimes.AI);
-        Register(new(x,y+47,width,33),null,"Best solo laps. * Untimed session result. Pause to compare.");
-        y+=82;
+        Register(new(x,divider,width,y+summary-divider),null,"Best solo laps. * Untimed session result. Pause to compare.");
+        y+=summary+2;
         int shown=race.Sector-1;
         bool ticking=race.SectorStatus!=SplitStatus.Empty;
         var tint=SectorColours[shown];
@@ -146,7 +155,8 @@ public partial class Studio
         }
         else Label(race.Phase=="SERVICE"?"TYRE SERVICE":"TIMING FROM PIT EXIT",x+13,y+17,12,Soft,bold);
         y+=39;
-        Glass(x,y,width,126,.86f,.69f);
+        float table=compact?102:126;
+        Glass(x,y,width,table,.86f,.69f);
         float col=(width-64)/3;
         Label("BEST",x+10,y+14,11,Soft,bold);
         Label("LATEST",r-2*col,y+14,11,Soft,bold,1);
@@ -154,8 +164,9 @@ public partial class Studio
         Label("AI",r,y+14,11,AiPaint,bold,1);
         for(int i=0;i<3;i++)
         {
-            float by=y+40+31*i;
-            if(ticking && i==shown) Box(new(x,by-14,width,28),new Color(SectorColours[i],.14f));
+            float by=y+(compact?35+24*i:40+31*i);
+            float half=compact?12:14;
+            if(ticking && i==shown) Box(new(x,by-half,width,2*half),new Color(SectorColours[i],.14f));
             var status=race.LatestStatus[i];
             Box(new(x+9,by-10,27,20),SectorColours[i],3);
             Label("S"+(i+1),x+22,by,12,Shade,bold,.5f);
@@ -184,7 +195,7 @@ public partial class Studio
             Best(r-col,human,robot,HumanPaint,sessionTimes.You);
             Best(r,robot,human,AiPaint,sessionTimes.AI);
         }
-        Register(new(x,y-39,width,165),null,"TOP session best · PB personal best · + slower · = tied · † clean sector · * untimed");
+        Register(new(x,y-39,width,table+39),null,"TOP session best · PB personal best · + slower · = tied · † clean sector · * untimed");
     }
 
     static TimingResult VisibleResult(SplitStatus status,TimingResult result,bool untimed)=>
@@ -242,9 +253,9 @@ public partial class Studio
     const float WheelClearance=122;
     void Dash(float cx,float y)
     {
-        bool onboard=angle==Chase.Onboard;
-        // Onboard, put the speed and tach to the left of the driver's
-        // physical shift lights and keep both pedals in the right wing.
+        // Keep the wheel lights clear in cabins. The Formula roll-hoop
+        // camera instead needs the central dash between the two mirrors.
+        bool onboard=angle==Chase.Onboard && carClass!=CarClass.Formula;
         float dial=onboard?cx-WheelClearance-57:cx;
         var c=new Vector2(dial,y);
         float left=onboard?208:214;

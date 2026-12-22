@@ -186,7 +186,7 @@ public partial class Studio
     {
         if (race.IsPractice || hudHidden || racePaused || inRecovery) return;
         if (!ghostEnabled && (!usingPad || controlsTime<=0 || changingWeather || race.NeedsRecovery || race.StagingCrash)) return;
-        float x = Size.X * .5f, y = Size.Y - 210;
+        float x = Size.X * .5f, y = GtOnboard ? Size.Y*.68f : Size.Y - 210;
         var state=GhostStatus();
         string status=GhostLabel(state);
         string title=usingPad?PadHint(padButtons[4])+"   GHOST":"G   GHOST";

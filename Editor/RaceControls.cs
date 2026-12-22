@@ -100,6 +100,7 @@ public partial class Studio
             // the start lights, radio subtitles and G meter readable.
             var bounds=tip.Area.Position.Y<=actionY
                 ? new Rect2(cx+193,actionY,width,32)
+                : GtOnboard || FormulaOnboard ? new Rect2(cx-width*.5f,h*.62f,width,29)
                 : new Rect2(Math.Clamp(pointer.X-width*.5f,6,w-width-6),h-208,width,29);
             if(!hudHidden) bounds=AboveOverlay(bounds,new(w-232,h-253,208,80));
             bounds=AboveOverlay(AboveOverlay(bounds,radioBounds),ghostBounds);
@@ -164,12 +165,16 @@ public partial class Studio
             service?"Service in progress":PitTyreChoice?"Choose tyres  ·  P":"Pit service  ·  P",active:race.PitRequested);
         ControlPlate(new(w-122,top,98,34),CurrentGuide?"Hide line":"Show line",ToggleGuide,
             comparison==null?"Racing line  ·  B":"B   Racing line     J   Compare this run");
+        // Onboard the usual order row crosses the rev lights and mirrors.
+        // Reserve one row below the start lights, even while controls fade.
+        bool mounted=GtOnboard || FormulaOnboard;
+        float ordersY=mounted?158:h-177;
         if (CanGiveOrder)
         {
-            float px=w/2-242;
+            float px=w/2-(mounted?302:242);
             void OrderButton(float width,PaceOrder command,string title,string hint)
             {
-                ControlPlate(new(px,h-177,width,34),title,()=>GiveOrder(command),hint,active:race.Order==command);
+                ControlPlate(new(px,ordersY,width,34),title,()=>GiveOrder(command),hint,active:race.Order==command);
                 px+=width+4;
             }
             OrderButton(102,PaceOrder.Plan,"1   Run plan","Pit wall  ·  Return to the garage run plan");
@@ -178,7 +183,7 @@ public partial class Studio
             OrderButton(127,PaceOrder.Qualifying,"4   Qualifying","Attack at qualifying pace. The next complete lap counts.");
         }
         if (!race.PitRequested && race.SectorStatus!=SplitStatus.Empty)
-            ControlPlate(new(252,top,115,34),race.FinishRequested?"Final lap":"Finish lap",
+            ControlPlate(new(mounted?w/2+186:252,mounted?ordersY:top,115,34),race.FinishRequested?"Final lap":"Finish lap",
                 race.FinishRequested?null:FinishThisLap,"Finish at the next crossing  ·  X","flag",race.FinishRequested);
     }
 }

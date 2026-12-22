@@ -2,6 +2,11 @@
 
 ## TrackLab 0.5 development
 
+Build `0.5-20261222.175631` · Preview 95
+
+- Onboard timing, flags, pace controls and instruments leave more room for GT and Formula mirrors and shift lights.
+- Driving benchmarks skip loading the two radio voices while the benchmark keeps playback muted.
+
 Build `0.5-20261222.174810` · Preview 94
 
 - Switching to another window while the audio mixer is open keeps the race paused when you close the mixer. Resume when you are ready.
