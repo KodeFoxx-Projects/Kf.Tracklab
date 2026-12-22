@@ -41,6 +41,8 @@ public partial class Studio
                 for(int i=0;i<120/hz;i++) race.Step(StepTime,0,0,0);
                 if(race.Lap<1) continue;
                 UpdateVehicle(dt);
+                if(model.RevLights!=RaceCar.LightCount(race.Rpm))
+                    throw new InvalidOperationException("Onboard rev lights "+track.Name);
                 latG=Mathf.Lerp(latG,race.LateralG,1-MathF.Exp(-17*dt));
                 longG=Mathf.Lerp(longG,race.LongitudinalG,1-MathF.Exp(-17*dt));
                 model.PoseDriver(race.Steering,latG,longG,dt);
@@ -252,6 +254,20 @@ public partial class Studio
                 var helmet=body.GetNode<Node3D>("Driver/Helmet");
                 Check(camera.Transform.IsEqualApprox(expected.Value) && camera.Near>=.08f &&
                     body.InCabin==(kind!=CarClass.Formula) && helmet.Visible!=body.InCabin,"mount and helmet clearance");
+                var wheel=body.GetNode<MeshInstance3D>("Driver/Wheel");
+                var left=body.GetNode<Node3D>("Driver/Sleeve1");
+                var right=body.GetNode<Node3D>("Driver/Sleeve3");
+                Vector3 Grip(Node3D arm)=>wheel.Transform.AffineInverse()*(arm.Transform*Vector3.Back);
+                var l=Grip(left);
+                var r=Grip(right);
+                Check(l.X<-.1f && r.X>.1f,"grips start on opposite sides");
+                var material=(ShaderMaterial)wheel.MaterialOverride;
+                foreach(byte count in new byte[]{0,1,2,3,4,5,0})
+                {
+                    body.SetRevLights(RaceCar.LightCount(count==0?.14f:.45f+count*.1f+.001f));
+                    using var level=material.GetShaderParameter("rev_lights");
+                    Check(body.RevLights==count && level.AsSingle()==count,"wheel lamp level "+count);
+                }
                 foreach(int hz in new[]{30,60})
                 {
                     for(int i=0;i<hz;i++)
@@ -259,6 +275,8 @@ public partial class Studio
                         float steer=MathF.Sin(i*Mathf.Tau/hz);
                         body.Animate(.1f,steer*.38f,i<hz/2);
                         body.PoseDriver(steer,steer*5,i<hz/2?-5:2,1f/hz);
+                        Check(l.DistanceTo(Grip(left))<.0001f && r.DistanceTo(Grip(right))<.0001f,"hand slip");
+                        if(i==hz/4 || i==3*hz/4) Check(wheel.Basis.X.Y*steer<-.45f,"wheel direction");
                         body.MountLens(camera);
                         Check(camera.Transform.IsEqualApprox(expected.Value),"driver drift");
                         body.MountLens(camera,RaceCar.MountLoad(steer*5,i<hz/2?-5:2,.08f));

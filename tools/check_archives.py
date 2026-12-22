@@ -190,7 +190,10 @@ FAULT = re.compile(r"Handle is not initialized|^\s*(?:(?:SCRIPT )?ERROR:|FATAL:|
 
 
 INTRO_STAGES = {"mesh-upload", "mesh-repair", "ident", "warmup-pointer", "warmup-escape", "score", "garage", "reload", "rain",
-                "slide", "airport", "city", "menu-track", "full-song", "mixer", "muted-replay"}
+                "warmup-pointer-gc", "warmup-escape-gc", "slide", "airport", "city", "menu-track", "full-song", "mixer", "muted-replay"}
+INTRO_OPERATIONS = {"sequence", "mesh", "venue-build", "venue-queue", "venue-free", "venue-collect", "menu-frame",
+                    "menu-queue", "atmosphere", "film-build", "quality", "quality-frame", "input", "covered-settings",
+                    "covered-venues", "covered-effects", "covered-skip", "restore"}
 MESH_WORKLOAD = r"Mesh lifetime passed · uploads=180 collections=[1-9][0-9]*\b"
 
 
@@ -228,6 +231,9 @@ def run_probe(game, folder, marker, *probes, project=None):
     if process.returncode or marker not in output or FAULT.search(combined):
         if "--intro-controls-probe" in probes:
             context += f", intro stage={intro_failure_stage(output, console)}"
+            detail = re.search(r"^INTRO_CONTEXT ([a-z-]+) (main|background)\r?$", console, re.M)
+            if detail and detail[1] in INTRO_OPERATIONS:
+                context += f", operation={detail[1]}, thread={detail[2]}"
         # ExceptionUtils and the bridge can repeat before the first game
         # frame. Preserve the getter and its caller in both Windows and Mac logs.
         frames = list(dict.fromkeys(re.findall(r"\b(?:Godot|TrackLab|System)\.[\w.]{1,120}(?=\()", combined)))
@@ -300,6 +306,10 @@ def check_mesh_lifetime(game, root, manifest):
         require("Mesh repairs passed · setups=120 repairs=120" in log.splitlines(),
                 "Missing mesh repair workload")
         print("Verified 120 car setups and repairs under collection pressure", flush=True)
+    if manifest["buildNumber"] >= 87:
+        require(re.search(r"^Intro lifetime passed · warmups=4 collections=[1-9][0-9]*$", log, re.M),
+                "Missing warm-up collection workload")
+        print("Verified four covered skips under collection pressure", flush=True)
     print("Verified 180 coachwork uploads under collection pressure on", sys.platform, flush=True)
 
 

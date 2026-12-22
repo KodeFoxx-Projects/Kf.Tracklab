@@ -126,6 +126,7 @@ public partial class Studio
         // Pose from the frame, independent of how fast or in which direction
         // it was reached. Legacy clips carry steering but no measured G load.
         body.PoseDriver(steering,0,0,1);
+        body.SetRevLights(tape.RevLights(i));
         body.ApplyRecordedSpin(a.Angles,b.Angles,blend);
         body.ReplayWheels(tape.Wheels(i));
         body.ReplayPanels(tape.Panels(i));

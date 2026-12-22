@@ -27,12 +27,13 @@ public partial class CircuitWorld
     private const float EconomyReach = 510 + MoveThreshold;
     private bool _economy;
 
-    // The next camera update trims the visible woods and light shafts. Roof
-    // ribs and crowds belong to the static mesh and change at the next build.
+    // The next camera update trims the visible woods, shafts and close
+    // spectators. Static roof ribs change with the next circuit build.
     public void SetEconomyScenery(bool enabled)
     {
         if (_economy==enabled) return;
         _economy=enabled;
+        _seatsChanged=true;
         _nearCentre=null;
     }
     private const float ShadowReach = 252 + MoveThreshold;
@@ -449,6 +450,7 @@ public partial class CircuitWorld
             float x=1/projection.X.X, y=1/projection.Y.Y;
             halfAngle=MathF.Atan(MathF.Sqrt(x*x+y*y));
         }
+        UpdateSeats(position,perspective,rebuild || modeChanged);
         bool trim=eye.HasValue && !_viewCentre.HasValue;
         bool reset=rebuild || modeChanged || shadows!=_castingTrees || distant!=_distant ||
             eye.HasValue!=_viewCentre.HasValue;

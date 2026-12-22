@@ -45,11 +45,19 @@ internal static class MaterialWarmup
 // once with the opening scene, including sessions that skip the flyover.
 public partial class Trackside
 {
-    bool _clockPrepared;
+    bool _clockPrepared,_flagsPrepared;
 
-    internal void WarmVenueMaterials()
+    internal void WarmVenueMaterials(bool prepareFlags=true)
     {
         terrain.WarmVenueMaterials();
+        // The live MultiMesh has zero visible instances until the first
+        // yellow. Compile the cloth variant without signalling a yellow or
+        // changing either marshal's pose, even on a track without clocks.
+        if(prepareFlags && !_flagsPrepared && flags is { InstanceCount: >0 })
+        {
+            MaterialWarmup.Submit(this,flags);
+            _flagsPrepared=true;
+        }
         if(_clockPrepared || _clockFaces is not { VisibleInstanceCount: >0 }) return;
         MaterialWarmup.Submit(this,_clockFaces);
         _clockPrepared=true;

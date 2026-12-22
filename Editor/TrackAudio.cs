@@ -26,7 +26,7 @@ public partial class TrackAudio : Node
     AudioStreamPlayer crowd=null!, grass=null!, gravel=null!, kerb=null!, wind=null!, overrun=null!;
     AudioStreamPlayer ridges=null!, stones=null!, brush=null!, rubber=null!;
     Envelope kerbLevel, grassLevel, gravelLevel, scrubLevel;
-    float rev, load, shiftAge;
+    float rev, load, shiftAge, attackAge;
     bool upshift;
     int gear;
     CarClass model;
@@ -179,7 +179,7 @@ public partial class TrackAudio : Node
         exhaust.Stream=motors[(int)car];
         intake.Stream=intakes[(int)car];
         bark.Stream=bursts[(int)car];
-        gear=0; rev=.14f; load=0; shiftAge=1;
+        gear=0; rev=.14f; load=0; shiftAge=attackAge=1;
         foreach(var player in channels)
         {
             player.StreamPaused=false;
@@ -198,6 +198,8 @@ public partial class TrackAudio : Node
         fragments?.Stop();
         shift.Stop();
         bark.Stop();
+        gear=0;
+        shiftAge=attackAge=1;
         // The mixer is available during the intro, before the first race
         // creates the surface players.
         kerb?.Stop();
@@ -227,7 +229,7 @@ public partial class TrackAudio : Node
         Gains=default;
     }
 
-    public void Follow(HotLap car,float delta,float audience,TyreContact tyres=default)
+    public void Follow(HotLap car,float delta,float audience,TyreContact tyres=default,int rate=1)
     {
         FollowPitAudio(car);
         FollowRain(car.Rainfall,car.Speed,delta);
@@ -236,27 +238,35 @@ public partial class TrackAudio : Node
         Surfaces(car,tyres==default ? car.Tyres : tyres,delta,t,audience);
         FollowBrakes(car,delta);
         if(car.EngineCut) CutEngine();
-        if(!engineStopped) FollowMotor(car.Gear,car.Rpm,car.Throttle,car.Brake,car.Speed,delta);
+        if(!engineStopped) FollowMotor(car.Gear,car.Rpm,car.Throttle,car.Brake,car.Speed,delta,rate);
     }
 
-    void FollowMotor(int nextGear,float targetRev,float throttle,float brake,float speed,float delta)
+    void FollowMotor(int nextGear,float targetRev,float throttle,float brake,float speed,float delta,int rate=1)
     {
-        shiftAge+=delta;
-        // A speed hovering at a gear threshold can cross it several times
-        // in a few frames. Let the torque transfer finish before retriggering.
-        if(gear!=0 && nextGear!=gear && shiftAge>=.17f)
+        attackAge+=delta;
+        shiftAge+=delta*rate;
+        // Debounce threshold reversals in simulation time. Fast-forward can
+        // put two legal shifts a frame apart. Each drives the motor envelope,
+        // but the clutch and bark share one attack per real-time burst.
+        bool rising=nextGear>gear;
+        bool sameDirection=rate>1 && nextGear>0 && gear>0 && rising==upshift;
+        if(gear!=0 && nextGear!=gear && (shiftAge>=.17f || sameDirection))
         {
-            upshift=nextGear>gear;
+            upshift=rising;
             shiftAge=0;
-            float ratio=(1+.016f*(Math.Abs(nextGear)-3))*BroadcastPitch;
-            shift.VolumeLinear=(upshift?.24f:.17f)*(.66f+.34f*load);
-            shift.PitchScale=(model==CarClass.Formula?1.16f:model==CarClass.Truck?.82f:1)*ratio;
-            shift.Play();
-            if(gear>0 && nextGear>0)
+            if(attackAge>=.17f)
             {
-                bark.VolumeLinear=(upshift?.29f:.22f)*(.72f+.28f*load);
-                bark.PitchScale=(upshift?1:.9f)*ratio;
-                bark.Play();
+                attackAge=0;
+                float ratio=(1+.016f*(Math.Abs(nextGear)-3))*BroadcastPitch;
+                shift.VolumeLinear=(upshift?.24f:.17f)*(.66f+.34f*load);
+                shift.PitchScale=(model==CarClass.Formula?1.16f:model==CarClass.Truck?.82f:1)*ratio;
+                shift.Play();
+                if(gear>0 && nextGear>0)
+                {
+                    bark.VolumeLinear=(upshift?.29f:.22f)*(.72f+.28f*load);
+                    bark.PitchScale=(upshift?1:.9f)*ratio;
+                    bark.Play();
+                }
             }
         }
         gear=nextGear;

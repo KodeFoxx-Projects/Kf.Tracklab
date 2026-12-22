@@ -199,6 +199,8 @@ class ArchiveChecks(unittest.TestCase):
             ('INTRO_STAGE mesh-upload\nERROR: Condition "!success" is true.\n'
              '   at: _ref (core/variant/array.cpp:67)\nINTRO_STAGE ident\n'+marker, "", "mesh-upload"),
             (marker, "INTRO_STAGE city\r\n"+error, "city"),
+            (marker, "INTRO_STAGE warmup-escape-gc\r\n"+error, "warmup-escape-gc"),
+            (marker, "INTRO_STAGE warmup-pointer-gc\r\n"+error, "warmup-pointer-gc"),
             (marker, "INTRO_STAGE airport\nINTRO_HANDLE Godot.MeshInstance3D.get_Mesh -> "
              f"TrackLab.RaceCar.InitDamage -> {private}\n"+error, "airport"),
             ("INTRO_STAGE muted-replay\n"+error+"\n"+
@@ -223,6 +225,32 @@ class ArchiveChecks(unittest.TestCase):
                 self.assertIn("TrackLab.RaceCar.InitDamage", str(failed.exception))
                 self.assertIn("Godot.MeshInstance3D.get_Mesh", str(failed.exception))
             self.assertNotIn(private, str(failed.exception))
+
+    @patch("check_archives.subprocess.run")
+    def test_intro_context_is_limited_to_known_operations_and_thread_roles(self, launch):
+        error = "ERROR: Handle is not initialized."
+        for i, (detail, expected) in enumerate([
+            ("film-build main", "operation=film-build, thread=main"),
+            ("covered-venues background", "operation=covered-venues, thread=background"),
+            ("private-fixture main", None),
+            ("film-build 12345", None),
+            ("menu-frame main private-fixture", None),
+        ]):
+            def fake_game(args, **kwargs):
+                args[args.index("--log-file")+1].write_text("INTRO_STAGE warmup-pointer\n"+error, encoding="utf-8")
+                return subprocess.CompletedProcess(args, 1, stdout=f"INTRO_CONTEXT {detail}\r\n".encode())
+            launch.side_effect = fake_game
+            with self.subTest(case=i), self.assertRaisesRegex(ValueError, "intro stage=warmup-pointer") as failed:
+                run_probe(self.root/"game", self.root/f"intro-context-{i}", "Intro controls probe passed",
+                          "--intro-controls-probe", "--mesh-lifetime")
+            message = str(failed.exception)
+            if expected:
+                self.assertIn(expected, message)
+            else:
+                self.assertNotIn("operation=", message)
+                self.assertNotIn("thread=", message)
+            self.assertNotIn("private-fixture", message)
+            self.assertNotIn("12345", message)
 
     @patch("check_archives.subprocess.run")
     def test_controller_probe_requires_its_own_checkpoint(self, launch):
@@ -374,6 +402,20 @@ class ArchiveChecks(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "mesh repair workload"):
                 check_mesh_lifetime(self.root/"game", self.root, manifest)
         run.return_value = ("Mesh repairs passed · setups=120 repairs=120\n"+log, "0.5-test")
+        check_mesh_lifetime(self.root/"game", self.root, manifest)
+
+    @patch("check_archives.run_probe")
+    def test_covered_warmups_required_from_preview_87(self, run):
+        manifest = {"buildId": "0.5-test", "buildNumber": 86}
+        log = "Mesh lifetime passed · uploads=180 collections=10\nMesh repairs passed · setups=120 repairs=120\n"
+        run.return_value = (log, "0.5-test")
+        check_mesh_lifetime(self.root/"game", self.root, manifest)
+        manifest["buildNumber"] = 87
+        for marker in ("", "Intro lifetime passed · warmups=3 collections=10", "Intro lifetime passed · warmups=4 collections=0"):
+            run.return_value = (log+marker, "0.5-test")
+            with self.assertRaisesRegex(ValueError, "warm-up collection workload"):
+                check_mesh_lifetime(self.root/"game", self.root, manifest)
+        run.return_value = (log+"Intro lifetime passed · warmups=4 collections=57\n", "0.5-test")
         check_mesh_lifetime(self.root/"game", self.root, manifest)
 
     def test_sqlite_required_per_runtime(self):

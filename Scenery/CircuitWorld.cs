@@ -548,6 +548,8 @@ public partial class CircuitWorld : Node3D
         if(c.VenueId==Snetterton.Id) DrawClosedRoads();
         if(postcard) yield return 3;
         BuildDecorations(c,layout,fast && !postcard);
+        MainStands.Clear();
+        _seats.Clear();
         DrawProps(c,layout);
         FlyoverSite=null;
         DrawFacilities(c, layout);
@@ -581,6 +583,7 @@ public partial class CircuitWorld : Node3D
             }
         }
         if(postcard) yield return 5;
+        _builtStands=_seats.Count;
         UploadFabric();
         ParkAircraft();
         if(postcard) yield return 6;

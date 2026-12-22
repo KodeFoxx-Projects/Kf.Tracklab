@@ -14,7 +14,6 @@ public partial class CircuitWorld
         PitDisplay=null;
         PaddockTriangles=0;
         RaceControl=Restaurant=null;
-        MainStands.Clear();
         _tyreCaps.Clear();
         _moduleCaps.Clear();
         if (layout.Road.Length < 2) return;
@@ -255,8 +254,9 @@ public partial class CircuitWorld
         }
     }
 
-    private void StandBlock(V p,V f,V r,int i)
+    private void StandBlock(V p,V f,V r,int i,StandType kind=StandType.Main,float width=1,float depth=1)
     {
+        RegisterSeats(p,f,r,kind,_venue.Roof!=Canopy.Open,width,depth);
         _batch.Flat(p + new V(4,4),f,50,21,-.26f,0x415944);
         Box(p+r*10,f,50,.6f,-.4f,1.5f,0xcdcec5);
         for (int row = 0; row < 9; ++row)
@@ -269,14 +269,6 @@ public partial class CircuitWorld
                 uint colour=((row+sec)%5 == 0) ? 0xe6e1d3u : ((sec+i)%3==0) ? _venue.Trim : _venue.Accent;
                 float seat=1.13f+row*.86f;
                 _batch.Flat(chairs,f,8.5f,1.12f,seat,colour);
-                if (_coarse || _economy) continue;
-                // One cutout strip of spectators per seating block in the same
-                // mesh as the steps. Leave the gangways and seat fronts clear.
-                var span=f*4.25f;
-                float seed=row*37+sec*11+i*103;
-                _batch.Quad(_batch.Aligned(chairs-span,seat),_batch.Aligned(chairs-span,seat+1.37f),
-                    _batch.Aligned(chairs+span,seat+1.37f),_batch.Aligned(chairs+span,seat),colour,
-                    -2,from:seed,to:seed+10);
             }
         }
         StandRoof(p,f,r);

@@ -10,6 +10,26 @@ namespace TrackLab;
 
 public partial class Studio
 {
+    // The first-chance observer can run on a different thread. Report only
+    // the operation in progress, never a thread ID or a claim of causality.
+    volatile string introOperation="sequence";
+
+    static Task<int> CollectInBackground(CancellationToken token,int interval)
+    {
+        return Task.Factory.StartNew(() =>
+        {
+            int count=0;
+            while(!token.IsCancellationRequested)
+            {
+                System.Threading.Thread.Sleep(interval);
+                GC.Collect(0,GCCollectionMode.Forced,true);
+                GC.WaitForPendingFinalizers();
+                count++;
+            }
+            return count;
+        },CancellationToken.None,TaskCreationOptions.LongRunning,TaskScheduler.Default);
+    }
+
     // Opt in with --smoke --intro-controls-probe --mesh-lifetime. Keep
     // collection pressure out of normal play and cold-launch measurements.
     void VerifyMeshLifetime()
@@ -23,18 +43,7 @@ public partial class Studio
             body.Quad(p,p+Vector3.Right,p+Vector3.Right+Vector3.Up,p+Vector3.Up,0xffffff);
         }
         using var stop=new CancellationTokenSource();
-        var pressure=Task.Factory.StartNew(() =>
-        {
-            int count=0;
-            while(!stop.IsCancellationRequested)
-            {
-                System.Threading.Thread.Sleep(2);
-                GC.Collect(0,GCCollectionMode.Forced,true);
-                GC.WaitForPendingFinalizers();
-                count++;
-            }
-            return count;
-        },CancellationToken.None,TaskCreationOptions.LongRunning,TaskScheduler.Default);
+        var pressure=CollectInBackground(stop.Token,2);
         try
         {
             for(int i=0;i<uploads;i++)
@@ -85,6 +94,7 @@ public partial class Studio
         }
         for(int pass=0;pass<2;pass++)
         {
+            introOperation="venue-build";
             PrepareFilmVenues();
             var airport=filmAirport!.World;
             var city=filmCity!.World;
@@ -97,10 +107,12 @@ public partial class Studio
                 Remember(airport.Imports.Airliner,ref jet);
                 Remember(city.Imports.Crane,ref crane);
             }
-            finally { CloseFilmVenues(); }
+            finally { introOperation="venue-queue"; CloseFilmVenues(); }
+            introOperation="venue-free";
             await frame();
             if(IsInstanceValid(airport) || IsInstanceValid(city) || !IsInstanceValid(world))
                 throw new InvalidOperationException("Film venue teardown did not isolate the main world");
+            introOperation="venue-collect";
             GC.Collect();
             GC.WaitForPendingFinalizers();
         }
@@ -113,12 +125,14 @@ public partial class Studio
     // the managed caller at throw time, without paths, messages or arguments.
     async Task VerifyIntroControls(Func<Task> frame)
     {
-        int failures=0;
+        int failures=0,mainThread=System.Environment.CurrentManagedThreadId;
         void Observe(object? sender, System.Runtime.ExceptionServices.FirstChanceExceptionEventArgs args)
         {
             if(args.Exception is not InvalidOperationException error ||
                 !error.Message.Contains("Handle is not initialized", StringComparison.Ordinal) ||
                 Interlocked.Increment(ref failures)!=1) return;
+            string thread=System.Environment.CurrentManagedThreadId==mainThread?"main":"background";
+            Console.Error.WriteLine($"INTRO_CONTEXT {introOperation} {thread}");
             var stack=new System.Diagnostics.StackTrace(false).GetFrames()
                 .Select(f=>f.GetMethod()).Where(m=>m?.DeclaringType!=null)
                 .Take(32).Select(m=>m!.DeclaringType!.FullName+"."+m.Name);
@@ -140,6 +154,7 @@ public partial class Studio
         void Press(Key key)=>_Input(new InputEventKey { Pressed=true, Keycode=key });
         async Task ExpectMenu(string action,IntroSkip source=IntroSkip.Keyboard)
         {
+            introOperation="menu-frame";
             Check(introSkip==source,action+" skip source");
             Check(home && opening==Sting && studioAge==StudioDuration && warmupFrames==0 &&
                 !filmLook && !FilmLiftVisible && film==null && cast.Count==0 && displayCar is { Visible:true } && Silent(),action);
@@ -147,12 +162,21 @@ public partial class Studio
                 spray?.Visible!=true && lensRain?.Visible!=true && filmDust?.Visible!=true,action+" left weather on the menu");
             await frame();
             Check(home && Silent(),action+" restarted audio");
+            introOperation="sequence";
+        }
+        void BuildFilm()
+        {
+            introOperation="menu-queue";
+            EnterStudio();
+            introOperation="atmosphere";
+            StopAtmosphere();
+            introOperation="film-build";
+            Welcome(true);
+            introOperation="sequence";
         }
         void Restart()
         {
-            EnterStudio();
-            StopAtmosphere();
-            Welcome(true);
+            BuildFilm();
             Check(fixedFilmClock && film!=null && opening==0 && studioAge==0 && NoVenueCover && introSkip==null,"restart");
         }
         void Handoff(bool audible)
@@ -167,10 +191,13 @@ public partial class Studio
 
         // The archive checker reports only these fixed labels before an engine fault (#194).
         Check(isolated && !home && !muted && MusicGain>0,"expected fresh isolated profile");
-        if(OS.GetCmdlineUserArgs().Contains("--mesh-lifetime"))
+        bool lifetime=OS.GetCmdlineUserArgs().Contains("--mesh-lifetime");
+        if(lifetime)
         {
+            introOperation="mesh";
             VerifyMeshLifetime();
             await VerifyVenueImports(frame);
+            introOperation="sequence";
         }
         GD.Print("INTRO_STAGE ident");
         Welcome(true);
@@ -195,21 +222,29 @@ public partial class Studio
         var window=GetWindow();
         var sun=world.GetChildren().OfType<DirectionalLight3D>().Single();
         var saved=(introProbe,fixedFilmClock,quality,useShadows,useFocus,useFlares);
+        using var stop=new CancellationTokenSource();
+        Task<int>? pressure=null;
         try
         {
             introProbe=true;
+            // Repeat the same four skips under collection pressure only in
+            // the dedicated lifetime launch, leaving ordinary probes intact.
+            for(int pass=0;pass<(lifetime?2:1);pass++)
             foreach(int preset in new[]{0,1})
             foreach(bool click in new[]{false,true})
             {
-                GD.Print(click?"INTRO_STAGE warmup-pointer":"INTRO_STAGE warmup-escape");
+                if(pass==1) pressure??=CollectInBackground(stop.Token,4);
+                string stage=click?"warmup-pointer":"warmup-escape";
+                GD.Print("INTRO_STAGE "+stage+(pass==1?"-gc":""));
                 string action=QualityNames[preset]+(click?" click":" Escape")+" during warm-up";
+                introOperation="quality";
                 SetQuality(preset);
+                introOperation="quality-frame";
                 await frame();
                 var display=(quality,useShadows,useFocus,useFlares,window.Scaling3DScale,window.Msaa3D);
                 var effects=(sun.ShadowEnabled,focusScreen.Visible);
-                EnterStudio();
-                StopAtmosphere();
-                Welcome(true);
+                BuildFilm();
+                introOperation="input";
                 Check(home && !fixedFilmClock && warmupFrames>0 && film!=null && opening==0 && NoVenueCover &&
                     studioAge==0 && Silent() && practice==null,action+" did not enter warm-up");
                 int before=playtest.Snapshot().Count(e=>e.Kind=="intro-skip");
@@ -231,6 +266,11 @@ public partial class Studio
                     Check(drawn<20 && Time.GetTicksMsec()<deadline,action+" stalled");
                     Check(NoVenueCover && Silent() && !menuTrack.HasStreamPlayback() && !fullSong.HasStreamPlayback(),
                         action+" introduced a loading screen or audio before the ident");
+                    introOperation=(warmupFrames-1) switch
+                    {
+                        >=10=>"covered-settings", 9 or 8 or 7 or 4 or 3=>"covered-venues",
+                        6 or 5=>"covered-effects", _=>"covered-skip"
+                    };
                     await ToSignal(GetTree(),SceneTree.SignalName.ProcessFrame);
                 }
                 Check(display==(quality,useShadows,useFocus,useFlares,window.Scaling3DScale,window.Msaa3D) &&
@@ -246,8 +286,17 @@ public partial class Studio
         }
         finally
         {
+            stop.Cancel();
+            introOperation="restore";
             (introProbe,fixedFilmClock,quality,useShadows,useFocus,useFlares)=saved;
             ChangeGraphics();
+            if(pressure!=null && !pressure.Wait(5000)) throw new TimeoutException("Warm-up collection worker did not stop");
+            introOperation="sequence";
+        }
+        if(pressure!=null)
+        {
+            Check(pressure.Result>0,"no collections during warm-up");
+            GD.Print($"Intro lifetime passed · warmups=4 collections={pressure.Result}");
         }
 
         GD.Print("INTRO_STAGE score");

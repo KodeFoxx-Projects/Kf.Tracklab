@@ -21,6 +21,9 @@ public partial class Studio
     {
         internal const int Capacity=900;
         readonly ClipFrame[] frames=new ClipFrame[Capacity];
+        // TLR1 never stored revs. Keep these with the live ring only.
+        readonly byte[] revLights=new byte[Capacity];
+        internal byte RevLights(int i)=>revLights[Index(i)];
         readonly RaceCar.WheelPose[] wheels=new RaceCar.WheelPose[4*Capacity];
         readonly RaceCar.ShellStrike[] hits=new RaceCar.ShellStrike[RaceCar.StrikeLimit*Capacity];
         readonly Transform3D[] panels=new Transform3D[RaceCar.PanelLimit*Capacity];
@@ -40,6 +43,7 @@ public partial class Studio
                 impacts.Length>RaceCar.StrikeLimit || parts.Length!=RaceCar.PanelLimit)
                 throw new System.IO.InvalidDataException();
             frames[next]=frame;
+            revLights[next]=0;
             poses.CopyTo(wheels.AsSpan(next*4,4));
             impacts.CopyTo(hits.AsSpan(next*RaceCar.StrikeLimit));
             parts.CopyTo(panels.AsSpan(next*RaceCar.PanelLimit));
@@ -70,6 +74,7 @@ public partial class Studio
                 if(Clock<=prev.At || events==ClipEvent.None && Clock-prev.At<1d/30-.0001) return;
             }
             frames[next]=frame with {Events=events,Strikes=body.ShellStrikes.Length};
+            revLights[next]=body.RevLights;
             body.RecordWheels(wheels.AsSpan(4*next,4));
             body.ShellStrikes.CopyTo(hits.AsSpan(RaceCar.StrikeLimit*next));
             body.RecordPanels(panels.AsSpan(RaceCar.PanelLimit*next,RaceCar.PanelLimit));

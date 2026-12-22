@@ -8,6 +8,9 @@ public partial class Studio
     int comparisonChannel;
     float PauseLeft => (Size.X-Math.Min(Size.X-32,1010))/2;
     float PauseTop => (Size.Y-532)/2;
+    Rect2 PauseCrashButton => new(PauseLeft+22,PauseTop+249,220,33);
+    Rect2 PauseHomeButton => new(PauseLeft+22,PauseTop+380,220,33);
+    Rect2 PauseExitButton => new(PauseLeft+22,PauseTop+419,220,33);
     static string SplitLabel(float value) => value<=0?"—":LapClock.Seconds(value);
 
     void PauseDashboard()
@@ -37,14 +40,14 @@ public partial class Studio
         Button(new(x,y+210,220,33),"Weather   ·   "+SkyLabel,CanChangeWeather?()=>PreviewWeather(conditions):null,
             hint:CanChangeWeather?"Plan weather changes on this lap or restart in different conditions":
                 "Unavailable during practice or recovery");
-        Button(new(x,y+249,220,33),"Force crash…",CanStageCrash?AskCrash:null,
+        Button(PauseCrashButton,"Force crash…",CanStageCrash?AskCrash:null,
             hint:CanStageCrash?"Stage a crash and recovery":"Unavailable during practice or recovery");
         Button(new(x,y+288,116,33),"Watch replay",CanReplay?WatchReplay:null);
         Button(new(x+122,y+288,98,33),"Saved clips",practice==null?()=>OpenReplayLibrary(false):null);
         Line(x,y+331,x+220,y+331,Divider);
         Button(new(x,y+341,220,33),"Exit to editor",EndSession);
-        Button(new(x,y+380,220,33),"Start screen",GoHome);
-        Button(new(x,y+419,220,33),"Exit game",RequestExit,"power");
+        Button(PauseHomeButton,"Start screen",GoHome);
+        Button(PauseExitButton,"Exit game",RequestExit,"power");
         Button(new(x,y+464,82,36),"Flags",()=>Desk(1),"flag");
         Button(new(x+88,y+464,64,36),"Log",()=>Desk(0));
         Button(new(x+158,y+464,62,36),"Mix",ToggleMix);

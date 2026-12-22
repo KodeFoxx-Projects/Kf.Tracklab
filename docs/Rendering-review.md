@@ -146,6 +146,8 @@ The 0.5 runner saves each `TV_EFFECT` line in the row’s `effects` array. The f
 
 For the wet warm-up experiment, run the player directly with `--windowed --resolution 1280x800 --audio-driver Dummy -- --tv-test --track=4 --car=0 --quality=1 --filter=0 --rain=3 --seconds=10`. Repeat with `--warm-wet` appended. On Compatibility this submits transparent beads and a clipped spray instance during setup. Confirm `warmWet=True`, then compare startup and the first measured second in off/on/on/off order. Add `--chase` for the chase camera.
 
+For the first yellow flag on Compatibility, run `--windowed --resolution 1280x800 --audio-driver Dummy -- --tv-test --track=5 --car=1 --quality=2 --filter=1 --rain=3 --tow --seconds=62`. Add `--cold-flags` to skip the clipped cloth draw at session setup in an isolated run. Compare setup, first second and `TV_EFFECT name=yellow` across alternating runs. That marker measures the whole frame with the first active flags. It cannot establish shader time, visibility or the state of the driver cache. Exclude unfocused or resized runs.
+
 For the dry Spa TV glint check use `--rain=0`. In Compatibility a direct TV launch skips the logo, so it draws the same zero-gain flare during setup if no light is already active. `warmGlint=True` identifies this draw. The first active glint still has its own `TV_EFFECT` row. Compare with `--cold-glint` to skip preparation while keeping the effect enabled, then with `--no-flare` to disable the effect entirely. Record startup time (`coldMs`), first-second peak, first glint and whole-run peak. Keep driver cache state and process startup separate.
 
 ### 0.4 Mac preview observations

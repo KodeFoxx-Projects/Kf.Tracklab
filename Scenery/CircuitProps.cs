@@ -96,7 +96,10 @@ public partial class CircuitWorld
                 case PropKind.Aircraft: JetStand(p,f,width/defaultWidth,depth/defaultLength); break;
                 case PropKind.Hangar: HangarBuilding(p,f,true); break;
                 case PropKind.Tower: ControlTower(p,false,Mathf.DegToRad(-prop.Angle)); break;
-                case PropKind.Grandstand: StandBlock(p,r,f,_placed.Count); break;
+                case PropKind.Grandstand:
+                    MainStands.Add(p);
+                    StandBlock(p,r,f,_placed.Count,StandType.Placed,width/defaultWidth,depth/defaultLength);
+                    break;
             }
             _batch.FitProp(start,prop);
         }

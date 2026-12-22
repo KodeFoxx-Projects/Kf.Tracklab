@@ -205,7 +205,10 @@ public partial class TrackAudio
         }
         float response=1-MathF.Exp(-13*seconds);
         standStereo.Pan=Mathf.Lerp(standStereo.Pan,direction,response);
-        crowd.VolumeLinear=Mathf.Lerp(crowd.VolumeLinear,.012f+.128f*level,response);
+        // Attendance changes the audience, leaving physical enclosure and
+        // stereo placement independent of the number of people present.
+        float gain=MathF.Sqrt(track.Attendance/.72f);
+        crowd.VolumeLinear=Mathf.Lerp(crowd.VolumeLinear,(.012f+.128f*level)*gain,response);
     }
 
     // Pad friction is an on-car source in every camera. TV adds its pass-by

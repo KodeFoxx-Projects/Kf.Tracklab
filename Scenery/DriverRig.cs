@@ -123,6 +123,7 @@ public partial class RaceCar
         _pilot=new Node3D { Name="Driver", Position=seat, Scale=Vector3.One*scale };
         AddChild(_pilot);
         _sideLoad=_surge=_turn=0;
+        SetRevLights(0);
         var bucket=new Coachwork();
         bucket.Loft(0,Ink,new(.114f,.341f,-.58f,.065f),new(.189f,.379f,-.586f,.083f),
             new(.237f,.341f,-.548f,.036f));
@@ -353,6 +354,20 @@ public partial class RaceCar
         return m;
     }
 
+    // The last five paint styles before the marking atlas are instrument lamps.
+    const uint ShiftLamp=0xfff0f8;
+    internal byte RevLights { get; private set; }
+    internal static byte LightCount(float rpm)=>rpm switch
+    {
+        >=.95f=>5, >=.85f=>4, >=.75f=>3, >=.65f=>2, >=.55f=>1, _=>0
+    };
+    internal void SetRevLights(byte lights)
+    {
+        if(lights==RevLights) return;
+        RevLights=lights;
+        _paint.SetShaderParameter("rev_lights",(float)lights);
+    }
+
     private Coachwork SteeringWheel()
     {
         var m=new Coachwork();
@@ -366,7 +381,7 @@ public partial class RaceCar
         m.Box(0,0,0,_rim*1.78f,.041f,.021f,Carbon);
         m.Box(0,0,.006f,.117f,.084f,.036f,Ink);
         m.Box(0,.012f,.026f,.077f,.036f,.007f,0x296d72);
-        for(int i=-2;i<=2;++i) m.Box(i*.013f,.02f,.031f,.008f,.009f,.006f,i<1 ? 0x78edc4u : Flash);
+        for(uint i=0;i<5;i++) m.Box((i-2f)*.014f,.02f,.031f,.011f,.011f,.006f,ShiftLamp+i);
         for(int s=-1;s<=1;s+=2)
         {
             float x=_rim*s;

@@ -47,6 +47,7 @@ public partial class Trackside : Node3D
         uniform vec4 paint : source_color;
         uniform sampler2D decal : source_color, hint_default_white;
         uniform float haze;
+        uniform float cloud;
         void fragment() {
             // Compatibility applies environment fog again in the light pass.
             // Blend one layer, at the same distance as the adjoining circuit.
@@ -59,6 +60,7 @@ public partial class Trackside : Node3D
             if(LIGHT_IS_DIRECTIONAL) {
                 float direct=clamp(dot(normalize(NORMAL),LIGHT),0.,1.)*ATTENUATION;
                 vec3 light=vec3(.43,.5,.61)+vec3(.48,.39,.25)*direct;
+                light=mix(light,vec3(.67,.73,.81),cloud);
                 DIFFUSE_LIGHT+=OUTPUT_IS_SRGB?light:pow(light,vec3(2.2));
             }
         }
@@ -72,6 +74,7 @@ public partial class Trackside : Node3D
             var paint=new ShaderMaterial { Shader=kitLight };
             propPaint.Add(paint);
             paint.SetShaderParameter("haze",propHaze);
+            paint.SetShaderParameter("cloud",propCloud);
             paint.SetShaderParameter("paint",original.AlbedoColor.SrgbToLinear());
             if(original.AlbedoTexture!=null) paint.SetShaderParameter("decal",original.AlbedoTexture);
             mesh.SurfaceSetMaterial(i,paint);
@@ -79,7 +82,13 @@ public partial class Trackside : Node3D
         return mesh;
     }
     readonly List<ShaderMaterial> propPaint=new();
-    float propHaze;
+    float propHaze,propCloud;
+    public override void _Process(double delta)
+    {
+        if(terrain==null || !Visible || Math.Abs(terrain.StandCloud-propCloud)<.01f) return;
+        propCloud=terrain.StandCloud;
+        foreach(var paint in propPaint) paint.SetShaderParameter("cloud",propCloud);
+    }
 
     Group Read(string name)
     {
@@ -114,6 +123,7 @@ public partial class Trackside : Node3D
         var origin=Point(p,terrain.HeightAt(p)-.47f+lift) - basis*(bounds.GetCenter()-new Vector3(0,bounds.Size.Y/2,0));
         group.Instances.Add(new Transform3D(basis,origin));
     }
+    internal float Attendance=>terrain?.Attendance??.72f;
     public float CrowdGain(V position)
     {
         float nearest=float.PositiveInfinity;
@@ -149,6 +159,7 @@ public partial class Trackside : Node3D
             foreach(var paint in propPaint) paint.SetShaderParameter("haze",haze);
         }
         crowds.Clear();
+        terrain.BeginOuterStands();
         foreach(var g in groups.Values) g.Instances.Clear();
         if (layout.Pit.Length>1)
         {
@@ -216,7 +227,7 @@ public partial class Trackside : Node3D
                     {
                         V seats=p+s.Tangent*20*k;
                         crowds.Add(Point(seats,terrain.HeightAt(seats)+5));
-                        Place(number%2==0?"grandstandcovered":"grandstand",seats,-outwards,20,number%2==0?13:9,14);
+                        terrain.AddOuterStand(seats,-outwards,number%2==0);
                     }
                 }
                 else

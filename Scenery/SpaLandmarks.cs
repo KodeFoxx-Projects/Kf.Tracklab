@@ -169,7 +169,9 @@ public partial class CircuitWorld
                     Box(p+front*9.85f+along*(k*2.35f),along,.13f,.15f,2.15f,5,0xadc2c8);
             }
         }
-        int rows=low?5:10;
+        MainStands.Add(centre);
+        RegisterSeats(centre,along,front,StandType.Raidillon,true);
+        const int rows=10;
         for(int j=0;j<rows;j++)
         {
             float step=16f/rows, top=5.75f+(j+1)*7.4f/rows;
@@ -179,11 +181,6 @@ public partial class CircuitWorld
             {
                 var middle=p+along*(k*13f);
                 _batch.Flat(middle,along,12,step*.82f,top+.035f,k%2==0?0x596875u:0x405465u);
-                if(low) continue;
-                var span=along*6;
-                float seed=37*j+81*k;
-                _batch.Quad(_batch.Aligned(middle-span,top),_batch.Aligned(middle-span,top+1.35f),
-                    _batch.Aligned(middle+span,top+1.35f),_batch.Aligned(middle+span,top),stone,-2,from:seed,to:seed+15);
             }
         }
         Box(centre,along,97,23,18.6f,19.1f,0x505c68);

@@ -406,7 +406,8 @@ public partial class Studio
             }
             if(OS.GetCmdlineUserArgs().Contains("--engine-probe"))
             {
-                await sound.VerifyEngines(ProbePath);
+                if(OS.GetCmdlineUserArgs().Contains("--shift-feedback")) await sound.VerifyShiftFeedback(Frame);
+                else await sound.VerifyEngines(ProbePath);
                 BeginShutdown();
                 return;
             }
@@ -430,6 +431,13 @@ public partial class Studio
             if(OS.GetCmdlineUserArgs().Contains("--navigation-probe"))
             {
                 await VerifyNavigation(Frame,Capture);
+                return;
+            }
+            if(OS.GetCmdlineUserArgs().Contains("--stand-probe"))
+            {
+                try {await VerifyTerraces(Frame,Capture);}
+                finally {SetProcess(true);}
+                BeginShutdown();
                 return;
             }
             if(OS.GetCmdlineUserArgs().Contains("--circuit-probe"))

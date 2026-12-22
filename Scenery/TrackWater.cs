@@ -74,6 +74,7 @@ public partial class CircuitWorld
         if(_rain==rain && _overcast==cloud && _sunshine==sunshine) return;
         _rain=rain;
         _overcast=cloud;
+        SeatWeather();
         _sunshine=sunshine;
         _finish.SetShaderParameter(_rainParam,rain);
         _finish.SetShaderParameter(_cloudParam,cloud);

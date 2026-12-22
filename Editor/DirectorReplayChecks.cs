@@ -31,6 +31,7 @@ public partial class Studio
         }
         try
         {
+            source.SetRevLights(RaceCar.LightCount(.96f));
             Record(0,0);
             Record(0,48); // 60 m/s at 8x over one 100 ms picture.
             Record(0,48,70);
@@ -43,6 +44,7 @@ public partial class Studio
             source.StrikeShell(new(1,29,3,true,false,true,3,true,29));
             source.MatchWheel(0,WheelDamage.Detached,true,true,29,default);
             source.TickDebris(.15f);
+            source.SetRevLights(RaceCar.LightCount(.73f));
             Record(2,48,70);
             float both=source.CrushAmount;
             int detached=source.DetachedPartCount;
@@ -51,9 +53,11 @@ public partial class Studio
             StartReplay(tape);
             var p=playback!;
             SeekReplay(p,tape[4].At);
+            Check(p.Body.RevLights==2,"rev lamps after shift");
             Check(p.Body.CrushAmount==both && both>first && p.Body.DetachedPartCount==detached,"both corners restored");
             SeekReplay(p,tape[3].At);
             Check(p.Body.CrushAmount==first,"rewind removes only second hit");
+            Check(p.Body.RevLights==5,"rewind restores rev lamps");
             p.First=4;
             VerifyReplayPayload(SaveReplayBytes());
             Check(PlayReplayBytes(SaveReplayBytes()),"play trim with both impacts before start");
@@ -63,13 +67,14 @@ public partial class Studio
             foreach(int i in new[]{0,1,0})
             {
                 SeekReplay(p,p.Tape[i].At);
+                Check(p.Body.RevLights==0,"TLR1 has no rev data");
                 p.Body.RecordPanels(panels);
                 p.Body.RecordWheels(wheels);
                 Check(p.Body.CrushAmount==both && tape.Panels(i+4).SequenceEqual(panels) &&
                     tape.Wheels(i+4).SequenceEqual(wheels),"debris visibility and poses "+i);
                 Check(p.Body.GetNode<Node3D>("FrontLeftWheel").Visible==(i==0),"wheel hidden on pickup");
             }
-            GD.Print("Replay damage passed · 8x chase, true cut, two strikes, trimmed history, hidden debris and rewind");
+            GD.Print("Replay damage passed · 8x chase, true cut, two strikes, trimmed history, hidden debris, rev lamps and rewind");
         }
         finally { ReturnToLive(); source.Free(); }
     }
@@ -270,7 +275,7 @@ public partial class Studio
             SeekReplay(p,tape[end].At);
             Check(impact<recovery && p.Rig?.Visible==true && p.Rig.Fleet==tape[end].Fleet,"recovery appears");
             await capture("Replay-Recovery");
-            int bytes=ReplayTape.Capacity*(Unsafe.SizeOf<ClipFrame>()+4*Unsafe.SizeOf<RaceCar.WheelPose>()+
+            int bytes=ReplayTape.Capacity*(sizeof(byte)+Unsafe.SizeOf<ClipFrame>()+4*Unsafe.SizeOf<RaceCar.WheelPose>()+
                 RaceCar.StrikeLimit*Unsafe.SizeOf<RaceCar.ShellStrike>()+RaceCar.PanelLimit*Unsafe.SizeOf<Transform3D>())+
                 ReplayTape.StampLimit*Unsafe.SizeOf<TreadMark>();
             ulong start=Time.GetTicksUsec();

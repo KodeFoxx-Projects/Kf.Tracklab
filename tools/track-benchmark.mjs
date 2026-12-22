@@ -67,7 +67,7 @@ for (const [venue,route] of [['Heathrow','--venue=heathrow'],['Antwerp','--venue
             const duration=x=>number(x) && Number(x)>=0;
             const whole=x=>number(x) && Number.isInteger(Number(x)) && Number(x)>=0;
             // TV_DONE rounds the maximum to 0.1 ms, TV_EFFECT to 0.001 ms.
-            const validEffect=e=>['lens','spray','glint'].includes(e.name) && e.shot && flag(e.cut) &&
+            const validEffect=e=>['lens','spray','glint','yellow'].includes(e.name) && e.shot && flag(e.cut) &&
                 [e.frame,e.count,e.lap,e.taps,e.uploads,e.bytes,e.groundings,e.gc0,e.gc1,e.gc2].every(whole) &&
                 Number(e.count)>0 && Number(e.frame)>0 && Number(e.frame)<=Number(end.frames) &&
                 Number(e.t)>0 && Number(e.t)<=Number(end.elapsed) &&

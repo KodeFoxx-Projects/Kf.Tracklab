@@ -118,6 +118,7 @@ public partial class RaceCar : Node3D
             uniform bool showroom = false;
             uniform bool cabin = false;
             uniform bool braking = false;
+            uniform float rev_lights = 0.;
             uniform vec3 primary;
             uniform vec3 secondary;
             uniform vec3 detail;
@@ -358,8 +359,11 @@ public partial class RaceCar : Node3D
                     rgb += vec3(.028*diff + .07*shine);
                 } else if (UV.x < 3.5) {
                     rgb = braking ? vec3(1.,.26,.084) : vec3(.66,.043,.039);
-                } else {
+                } else if (UV.x < 4.5) {
                     rgb = vec3(.85,.96,1.);
+                } else {
+                    // Styles 5–9 are the five shift lights, left to right.
+                    rgb = UV.x < 4.5+rev_lights ? COLOR.rgb : vec3(.055,.105,.115);
                 }
                 // Crushed panels have exposed metal and folds. All intact
                 // vertices have full alpha, including lights and mirrors.
@@ -368,7 +372,7 @@ public partial class RaceCar : Node3D
                 // the road, mirrors' highlights or other vehicles.
                 if (cabin) rgb += .12*max(vec3(.32)-rgb,vec3(0.));
                 vec3 colour = OUTPUT_IS_SRGB ? rgb : pow(max(rgb,vec3(0.)),vec3(2.2));
-                bool display_only = showroom || PROJECTION_MATRIX[3][3]>.5;
+                bool display_only = showroom || PROJECTION_MATRIX[3][3]>.5 || (UV.x>4.5 && UV.x<9.5);
                 ALBEDO=display_only?vec3(0.):colour;
                 EMISSION=display_only?colour:vec3(0.);
             }
@@ -703,8 +707,11 @@ public partial class RaceCar : Node3D
         public void Quad(Vector3 a,Vector3 b,Vector3 c,Vector3 d,uint tint)
         {
             var n = (c-a).Cross(d-b).Normalized();
-            var color = new Color(((tint==Tread?Rubber:tint)<<8)|255u);
-            var style = new Vector2(tint switch { Glass=>1, Rubber or TyreInk or Tread=>2, Brake=>3, Light=>4, _=>0 },
+            uint rgb=tint switch { Tread=>Rubber, ShiftLamp or ShiftLamp+1=>0x46fba8,
+                ShiftLamp+2 or ShiftLamp+3=>0xffb91e, ShiftLamp+4=>0xff3529, _=>tint };
+            var color = new Color((rgb<<8)|255u);
+            var style = new Vector2(tint switch { Glass=>1, Rubber or TyreInk or Tread=>2, Brake=>3, Light=>4,
+                >=ShiftLamp and <ShiftLamp+5=>5+(tint-ShiftLamp), _=>0 },
                 tint switch { Red=>1, Wine=>.68f, Detail=>2, Secondary=>3, TyreInk=>4, Tread=>5, HelmetCoat=>6, HelmetBand=>7, HelmetTrim=>8, _=>0 });
             void Point(Vector3 p)
             {

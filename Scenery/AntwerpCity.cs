@@ -54,7 +54,7 @@ public partial class CircuitWorld
             foreach(var other in MainStands)
                 if(V.DistanceSquared(p,other)<85*85) return;
             _batch.Align(a);
-            StandBlock(p,f,-outward,_cityStands.Count);
+            StandBlock(p,f,-outward,_cityStands.Count,StandType.Quayside);
             _cityStands.Add(p);
             MainStands.Add(p);
         }

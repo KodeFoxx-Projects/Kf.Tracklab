@@ -2,6 +2,14 @@
 
 ## TrackLab 0.5 development
 
+Build `0.5-20261222.144642` · Preview 88
+
+- Grandstands now mix seated and standing spectators. Attendance changes with the event, including at stands you place in the designer.
+- The steering wheel lights follow engine speed. At 8× the engine responds to each gear change and nearby shifts share a short sound.
+- Prepare the yellow flag material during session setup on Compatibility. The benchmark records the first frame with active flags.
+- Added four intro skips under collection pressure to the archive test. Navigation checks use the current pause menu buttons across all five cameras.
+- Preview 87 was an internal test build. Its shift test could hang on exit. The test now gives the audio engine time to retire stopped sounds between runs.
+
 Build `0.5-20261222.142549` · Preview 86
 
 - Choose **Hotlap** from Home to pick a circuit and layout before setting weather and tyres. **New circuit** opens a blank designer. From the designer, Hotlap still uses your current edit.

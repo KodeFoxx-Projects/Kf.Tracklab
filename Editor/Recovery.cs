@@ -8,7 +8,7 @@ public partial class Studio
 {
     // One short pose history at physics frequency. Replays never step the
     // vehicle, lap clock, learning model, or a second set of timing gates.
-    readonly record struct Pose(V Point,V Heading,float Speed,float Steering,float Brake,float Lateral,float Longitudinal,float Height,int WheelFrame,Vector4 Angles,int MarkTick);
+    readonly record struct Pose(V Point,V Heading,float Speed,float Steering,float Brake,float Lateral,float Longitudinal,float Height,int WheelFrame,Vector4 Angles,int MarkTick,byte RevLights);
     const int ApproachFrames=182, CoastFrames=84;
     readonly Pose[] historyFrames=new Pose[ApproachFrames];
     readonly Pose[] afterContact=new Pose[CoastFrames];
@@ -45,7 +45,7 @@ public partial class Studio
         }
         else frame=-1;
         return new(race.Position,race.Forward,race.Gear<0?-race.Speed:race.Speed,race.Steering,race.Brake,
-            race.LateralG,race.LongitudinalG,altitude,frame,model.WheelAngles(race),tick);
+            race.LateralG,race.LongitudinalG,altitude,frame,model.WheelAngles(race),tick,RaceCar.LightCount(race.Rpm));
     }
     void SampleReplay()
     {
@@ -156,6 +156,7 @@ public partial class Studio
         PlaceCar(car,p,f,Mathf.Lerp(a.Height,b.Height,amount));
         car.Animate(replayedHit?coastTravel:approachTravel,steering*.39f,brake>.1f);
         car.ApplyRecordedSpin(a.Angles,b.Angles,amount);
+        car.SetRevLights(a.RevLights);
         car.PoseDriver(steering,a.Lateral,a.Longitudinal,(to-from)*StepTime);
         if(replayedHit) car.TickDebris((to-Math.Max(from,historyCount))*StepTime,wheels:false);
         if(a.WheelFrame>=0 && wheelReplay!=null) car.ReplayWheels(wheelReplay.AsSpan(4*a.WheelFrame,4));

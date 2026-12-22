@@ -8,11 +8,11 @@ namespace TrackLab;
 public partial class CircuitWorld
 {
     // The opening creates and frees temporary worlds at every replay. Keep
-    // the two immutable import wrappers with the main world across that gap.
+    // the immutable import wrappers with the main world across that gap.
     // Instances, lighting and transforms remain local to each venue.
     internal sealed class VenueImports
     {
-        internal PackedScene? Airliner,Crane;
+        internal PackedScene? Airliner,Crane,Seats;
     }
     internal VenueImports Imports { get; init; } = new();
 

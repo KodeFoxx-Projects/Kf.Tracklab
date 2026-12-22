@@ -158,6 +158,8 @@ public partial class Studio
                 // The live body has a surface-specific height offset (including gravel).
                 int index=Math.Clamp((int)ReplayFrame(reel),0,historyCount+coastCount-1);
                 var pose=index<historyCount?Sample(index):afterContact[index-historyCount];
+                if(doubleCar.RevLights!=pose.RevLights)
+                    throw new InvalidOperationException($"Incident rev lamps {id} frame {frame}");
                 var next=index<historyCount?Sample(index+1):afterContact[Math.Min(coastCount-1,index-historyCount+1)];
                 float altitude=pos.Y-world.HeightAt(new(pos.X,pos.Z));
                 if(!camera.Transform.IsFinite() || !doubleCar.Transform.IsFinite() ||

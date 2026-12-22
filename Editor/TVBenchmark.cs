@@ -181,7 +181,7 @@ public partial class Studio
     // happen after the timer stops, even in a long, overloaded session.
     readonly SlowTVFrame[] slowTVFrames=new SlowTVFrame[8];
     readonly record struct TVEffect(int Frame,int Count,SlowTVFrame Sample);
-    TVEffect firstLens,firstSpray,firstGlint;
+    TVEffect firstLens,firstSpray,firstGlint,firstYellow;
     bool tvWarmWet,tvWarmGlint,glintBeforeTiming;
     TVRenderStats? tvRenderStats;
 
@@ -335,6 +335,7 @@ public partial class Studio
             ReportEffect("lens",firstLens);
             ReportEffect("spray",firstSpray);
             ReportEffect("glint",firstGlint);
+            ReportEffect("yellow",firstYellow);
             report+=Invariant($" coldMs={tvFirstDraw*.001:F3} focusWaitMs={tvFocusWait*.001:F3} focusTimeout={tvFocusTimedOut} warmWet={tvWarmWet} glintBeforeTiming={glintBeforeTiming} warmGlint={tvWarmGlint}")+openingStats;
             report+=tvRenderStats?.Describe();
         }
@@ -498,6 +499,8 @@ public partial class Studio
             if(firstSpray.Frame==0 && spray?.Visible==true)
                 firstSpray=Capture(spray.Multimesh.VisibleInstanceCount);
             if(firstGlint.Frame==0 && shown>0) firstGlint=Capture(shown);
+            if(firstYellow.Frame==0 && details.WavingCount>0)
+                firstYellow=Capture(details.WavingCount);
         }
         if(dt>=50_000)
         {

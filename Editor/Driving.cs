@@ -142,7 +142,7 @@ public partial class Studio
         if(practice==null && layout.Pit.Length>1 && DisplayServer.GetName()!="headless" &&
             !(isolated && OS.GetCmdlineUserArgs().Contains("--cold-crew")))
             model.WarmService(layout.PitSide,quality==0);
-        details.WarmVenueMaterials();
+        details.WarmVenueMaterials(!(isolated && OS.GetCmdlineUserArgs().Contains("--cold-flags")));
         FollowCar(0);
         LogStint();
         if(!BeginCircuitFlyover()) StartControl();
@@ -513,7 +513,7 @@ public partial class Studio
         if (!muted)
         {
             float crowd=details.CrowdGain(race.Position);
-            sound.Follow(race,dt,crowd,peaks);
+            sound.Follow(race,dt,crowd,peaks,multiplier);
             bool tv=angle==Chase.Director;
             float enclosure=tv ? Surroundings(crowd) : 0;
             sound.BroadcastSound(race,camera,model.Position,dt*multiplier,tv,enclosure,model.InCabin);
@@ -545,6 +545,7 @@ public partial class Studio
         PlaceCar(model,race.Position,race.Forward,altitude);
         model.Animate(dt*race.Speed*(race.Gear<0?-1:1),race.Steering*.39f,race.Brake>.1f);
         model.ApplyRecordedSpin(model.WheelAngles(race),default,0);
+        model.SetRevLights(RaceCar.LightCount(race.Rpm));
         model.BrakeHeat(dt,race.Gear<0?0:race.Brake,race.Speed);
         model.ServiceVariation=race.CompletedStops%3;
         if(race.ArrivingAtPit && V.DistanceSquared(race.Position,race.Bay.Position)<80*80)
