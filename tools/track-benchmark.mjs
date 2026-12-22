@@ -4,6 +4,28 @@ import {measuredDevice} from './benchmark-device.mjs';
 import {mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {basename, resolve, join} from 'node:path';
 
+function validOpening(build,end) {
+    // Release 0.4 logged focus before it logged opening frames. The first
+    // opening diagnostics also carried a 0.4 ID, so check the fields too.
+    if (!build.startsWith('0.5-') && end.warmWet===undefined &&
+        !Object.keys(end).some(k=>k.startsWith('firstSecond') || k==='firstFrameMs' || k==='secondFrameMs')) return true;
+    const total=Number(end.frames), count=Number(end.firstSecondFrames), slow=Number(end.firstSecondOver50);
+    const first=Number(end.firstFrameMs), second=Number(end.secondFrameMs);
+    const p95=Number(end.firstSecondP95Ms), peak=Number(end.firstSecondMaxMs);
+    // TV_DONE rounds the overall maximum to tenths. A single opening
+    // interval can cross one second, leaving frame two outside this window.
+    const limit=(Number(end.maxMs)*1000+50)/1000;
+    const knownSlow=Number(first>=50)+Number(count>1 && second>=50);
+    return end.valid!==undefined && end.focusTimeout!==undefined &&
+        Number.isSafeInteger(total) && Number.isSafeInteger(count) && count>0 && count<=total &&
+        end.firstSecondOver50!=='' && Number.isSafeInteger(slow) && slow>=0 && slow<=count && slow<=Number(end.over50) &&
+        first>0 && first<=peak && (first>=1000)===(count===1) &&
+        (total===1 ? end.secondFrameMs===undefined : second>0 && second<=(count===1?limit:peak)) &&
+        p95>0 && p95<=peak && peak<=limit && count*peak>=1000 && slow>=knownSlow &&
+        (count>2 || peak===Math.max(first,count===1?0:second)) &&
+        (peak>=50)===(slow>0) && (p95>=50)===(slow*20>count);
+}
+
 const [game, size='1920x1080', profile='balanced', seconds='15', car='0', ...options] = process.argv.slice(2);
 const warmWet=options.includes('--warm-wet');
 if (!game || options.length>1 || (options.length && !warmWet) ||
@@ -74,6 +96,8 @@ for (const [venue,route] of [['Heathrow','--venue=heathrow'],['Antwerp','--venue
             slowFrames.some(f=>!(Number(f.frameMs)>=50 && Number(f.t)>0 && Number(f.t)<=Number(end.elapsed) &&
                 Number.isFinite(Number(f.m)) && Number.isFinite(Number(f.lap))))))
             throw Error('Inconsistent frame detail in '+basename(log));
+        if (!validOpening(build,end))
+            throw Error('Inconsistent first-second detail in '+basename(log));
         const row={build,venue,camera,rain,car,profile,seconds,output:render.output,internal:render.resolution,
             renderer:render.renderer,msaa:render.msaa,...end,maxMs,over50,valid,slowFrames};
         if (device) row.device=device;

@@ -105,7 +105,9 @@ public partial class Studio : Control
         ulong built=0;
         void BuildCircuit()
         {
-            Rebuild();
+            // The boot slate hides the saved circuit. The first shot builds
+            // its own scenery and FinishFilm restores the player's scene.
+            Rebuild(deferScene:bootStep>0);
             playtest?.Write("design", RunContext());
             Fit();
             Resized += QueueDisplayResize;
@@ -319,7 +321,7 @@ public partial class Studio : Control
         toastTime = 2.8;
         QueueRedraw();
     }
-    void Rebuild(bool fast = false,Layout? prepared=null)
+    void Rebuild(bool fast = false,Layout? prepared=null,bool deferScene=false)
     {
         track.PitEnabled=true;
         // X and Z do not move in a height drag. Reusing the orthographic
@@ -348,8 +350,8 @@ public partial class Studio : Control
         }
         // Coalesce a burst of pointer events into a single upload for the next frame.
         pendingScene = fast;
-        if (!fast) { world.Rebuild(track, layout); details.Build(track,layout,world); }
-        else details.Visible=false;
+        if (fast) details.Visible=false;
+        else if (!deferScene) { world.Rebuild(track, layout); details.Build(track,layout,world); }
         QueueRedraw();
     }
     void Commit(Layout? prepared=null)

@@ -2,6 +2,11 @@
 
 ## TrackLab 0.5 development
 
+Build `0.5-20261222.181340` · Preview 96
+
+- Startup skips building scenery hidden behind the opening. The saved circuit still loads when the film ends or is skipped.
+- The track benchmark checks the first second of frame timings before accepting a result.
+
 Build `0.5-20261222.175631` · Preview 95
 
 - Onboard timing, flags, pace controls and instruments leave more room for GT and Formula mirrors and shift lights.
