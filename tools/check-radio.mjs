@@ -18,11 +18,11 @@ for (const cue of ['impactcheck','impactreply','flatbed','takecare','carecopy','
     const takes = dialogue.find(([key]) => key === cue)?.[1];
     assert(takes?.length >= 4 && takes.length <= 6, 'Need 4–6 incident variants for ' + cue);
 }
-for (const cue of ['raineasing','rainreturn','dryingline','standingwater','drysurface','linesaved','linegain','linkgain','lineadopt'])
+for (const cue of ['raineasing','rainreturn','dryingline','standingwater','drysurface','inspectcar','aerofront','aerorear','checkbody','cooling','coolcopy','linesaved','linegain','linkgain','lineadopt'])
     assert.equal(dialogue.find(([key]) => key === cue)?.[1].length, 4, 'Radio variants for ' + cue);
 for (const voice of ['Engineer', 'EngineerF', 'EngineerB', 'EngineerK', 'EngineerGP', 'EngineerGPF']) {
     const clips = new Map();
-    const suffixes = ['', 'Extra', 'Pit', 'Coach', 'Impact', 'Flags', 'Technique', 'Weather', 'Forecast', 'Lessons'];
+    const suffixes = ['', 'Extra', 'Pit', 'Coach', 'Impact', 'Flags', 'Technique', 'Weather', 'Forecast', 'Lessons', 'Diagnostics'];
     if (voice.startsWith('EngineerGP')) suffixes.push('More');
     for (const bank of suffixes.map(suffix => voice + suffix)) {
         assert.match(read(bank + '.wav.import').toString(), /^compress\/mode=0\s*$/m, bank + ' must stay PCM in Godot');

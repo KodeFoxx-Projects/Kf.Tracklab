@@ -304,7 +304,7 @@ async function report(file) {
     if (sectors.length) output.push('Recent sector crossings  ·  ' + count('sector', 'split'), ...sectors.map(row));
     if (hottest) output.push('Highest logged tyre temperature  ' + hottest.temperature + ' °C  ·  ' +
         time(hottest.ms) + '  ·  ' + hottest.kind);
-    if (heat.length) output.push('Recent tyre heat events  ·  ' + count('heat', 'event'), ...heat.map(row));
+    if (heat.length) output.push('Recent heat events  ·  ' + count('heat', 'event'), ...heat.map(row));
     if (peaks.size) {
         output.push('Peak tyre inputs and simultaneous normalized mix gains (0–1)');
         for (const channel of channels) {

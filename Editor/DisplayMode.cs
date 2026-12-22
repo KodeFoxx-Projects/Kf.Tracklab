@@ -92,6 +92,7 @@ public partial class Studio
     float SceneScale(Vector2I size)
     {
         float pixels=Math.Max(1f,(float)size.X*size.Y);
+        if(filmLook) return FilmScale(pixels);
         float preset=quality switch
         {
             0=>Math.Clamp(MathF.Sqrt(1100000f/pixels),.25f,.82f),
@@ -127,6 +128,7 @@ public partial class Studio
         // Lower the sample count first, preserving the user's preference
         // when they later resize. The GL driver applies its own limit too.
         float pixels=(float)size.X*size.Y*scale*scale;
+        if(filmLook) return pixels<=2_304_001 ? Viewport.Msaa.Msaa4X : Viewport.Msaa.Msaa2X;
         var ceiling=pixels switch {
             <=4194304=>Viewport.Msaa.Msaa8X,
             <=8388608=>Viewport.Msaa.Msaa4X,
@@ -191,18 +193,8 @@ public partial class Studio
         var window=GetWindow();
         lastWindowSize=window.Size;
         lastCanvasSize=Size;
-        float scale=SceneScale(lastWindowSize);
-        if(!Mathf.IsEqualApprox(window.Scaling3DScale,scale)) window.Scaling3DScale=scale;
-        var samples=SceneSamples(lastWindowSize,scale);
-        if(window.Msaa3D!=samples) window.Msaa3D=samples;
-        if(!resizing)
-        {
-            world.SetLightingQuality(quality);
-            world.SetEconomyScenery(economyScenery);
-            CircuitWorld.SetCloudWind(WindVelocity);
-            world.SetCrowdLevel(crowdLevel);
-            world.Shadows(useShadows);
-        }
+        ApplySceneProfile(window,resizing);
+        if(!resizing) CircuitWorld.SetCloudWind(WindVelocity);
         bool fullscreen=IsFullScreen;
         // A system window button can also change the mode. Do not turn a
         // temporary command-line override into a permanent setting on launch.
@@ -217,6 +209,21 @@ public partial class Studio
         }
         if(!resizing) LogDisplay();
         QueueRedraw();
+    }
+
+    // Applying a temporary film profile must never touch the user's window
+    // or preference file, including during a native fullscreen resize.
+    void ApplySceneProfile(Window window,bool resizing=false)
+    {
+        float scale=SceneScale(window.Size);
+        if(!Mathf.IsEqualApprox(window.Scaling3DScale,scale)) window.Scaling3DScale=scale;
+        var samples=SceneSamples(window.Size,scale);
+        if(window.Msaa3D!=samples) window.Msaa3D=samples;
+        if(resizing) return;
+        world.SetLightingQuality(filmLook?2:quality);
+        world.SetEconomyScenery(!filmLook && economyScenery);
+        world.SetCrowdLevel(filmLook?3:crowdLevel);
+        world.Shadows(filmLook || useShadows);
     }
 
     void LogDisplay()

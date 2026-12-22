@@ -10,11 +10,11 @@ public enum RunPlan { LongRun, Push, Qualifying }
 // at rest and the additional acceleration available at top speed respectively.
 internal readonly record struct Vehicle(float Mass, float FuelMass, float Wheelbase, float HalfWidth,
     float Power, float DriveForce, float TopSpeed, float Grip, float Downforce, int Gears, float Pace,
-    float ImpactResistance, bool FrontDrive=false, float KerbCompliance=0)
+    float ImpactResistance, bool FrontDrive=false, float KerbCompliance=0, bool OpenWheel=false)
 {
     public static Vehicle For(CarClass car) => car switch
     {
-        CarClass.Formula => new(798, 100, 3.45f, 1, 745000, 13500, 96, 17.8f, 62, 8, 1.15f, 1),
+        CarClass.Formula => new(798, 100, 3.45f, 1, 745000, 13500, 96, 17.8f, 62, 8, 1.15f, 1, OpenWheel:true),
         CarClass.Truck => new(5300, 200, 3.7f, 1.2f, 810000, 24000, 46, 9.1f, 0, 10, .775f, 1.16f),
         // Cup trim with driver. The power limits are 200 bhp on the Clio V
         // and 365 PS on the F87, with less aero than the GT field.
@@ -62,13 +62,16 @@ internal readonly record struct Vehicle(float Mass, float FuelMass, float Wheelb
     {
         float load = normalSpeed / ImpactResistance;
         float wheelLoad = load * (.75f + .35f * Math.Abs(side));
-        WheelDamage wheel = wheelLoad >= 40 ? WheelDamage.Detached :
+        // Exposed Formula uprights lack the protection of a wheel arch.
+        float separation=OpenWheel?32:40;
+        WheelDamage wheel = wheelLoad >= separation ? WheelDamage.Detached :
             wheelLoad >= 16 ? WheelDamage.Torn : WheelDamage.Intact;
         // A sufficiently hard strike spreads along the side or across the axle.
         // Retain the second rim until its own suspension threshold is reached.
         WheelDamage secondary = wheelLoad >= 49 ? WheelDamage.Detached :
             wheelLoad >= 45 ? WheelDamage.Torn : WheelDamage.Intact;
-        return (load >= 22 ? 2 : load >= 9 ? 1 : 0, wheel, secondary, load > 39 || wheel == WheelDamage.Detached);
+        int damage = load switch { >=72=>4, >=55=>3, >=22=>2, >=9=>1, _=>0 };
+        return (damage, wheel, secondary, load > 39 || wheel == WheelDamage.Detached);
     }
 
     public float GripAt(float speed) => Grip + Downforce * speed * speed / (TopSpeed * TopSpeed);
@@ -199,7 +202,7 @@ public sealed partial class HotLap
 
     // A bicycle model with a combined tyre force limit. Both the human driver
     // and the line follower have to share grip between steering and pedals.
-    private void Integrate(float dt, float steer, float throttle, float brake)
+    private void Integrate(float dt, float steer, float throttle, float brake, float rearSlide=0)
     {
         var (left, dragLeft) = _car.Patch(_map.At(_road, _pit, -.84f * _car.HalfWidth));
         var (right, dragRight) = _car.Patch(_map.At(_road, _pit, .84f * _car.HalfWidth));
@@ -243,7 +246,7 @@ public sealed partial class HotLap
         Steering += (target - Steering) * Math.Min(1f, dt * response);
         float curvature = Steering * _car.MaxCurvature(Speed);
         float turn = Speed * Speed * curvature;
-        float normalGrip = _car.GripAt(Speed) - _car.Grip * (1 - cosine);
+        float normalGrip = GripWithDamage(Speed) - _car.Grip * (1 - cosine);
         float roll = CarRoll, downhill = 0, roadCos = 1;
         if (roll != 0)
         {
@@ -282,10 +285,14 @@ public sealed partial class HotLap
             _pitchLoad+=(pitch-_pitchLoad)*Math.Min(1,dt/(yawTime*2));
         }
         if (!pad) Transfer(acceleration);
-        FrontLoadShare=Math.Clamp(front-_pitchLoad,.18f,.82f);
+        float aeroShift=DownforceLoss>0 ? _aero.FrontBias(_car,Speed,front) : 0;
+        FrontLoadShare=Math.Clamp(front-_pitchLoad+aeroShift,.18f,.82f);
         float axleGrip=grip/ConditionGrip;
         float frontGrip=axleGrip*FrontLoadShare*Vehicle.TyreFactor(WindowTemp+_frontBias,Wear);
         float rearGrip=axleGrip*(1-FrontLoadShare)*Vehicle.TyreFactor(WindowTemp-_frontBias,Wear);
+        // The forced-crash preview can stage rear lockup. Normal runs use
+        // the unmodified contact patch and never receive this input.
+        rearGrip*=1-.8f*rearSlide;
         // Brake distribution follows axle load. The driven wheels must share
         // their remaining traction with the cornering force. Blend the clutch
         // model out of the low-speed pit launch and reversing manoeuvre.

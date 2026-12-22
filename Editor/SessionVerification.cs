@@ -119,10 +119,82 @@ public partial class Studio
             }
         }
         Check(tests==circuits.Length*Garage.Cars*2 && shots.Count>1 && trucks.Count>1,"complete crash coverage");
+        CheckCrashBodies();
         await CheckGhostSession(frame,Check);
         GD.Print($"Session checks passed · {tests} crashes · {shots.Count} replay angles · {trucks.Count} flatbeds");
         GD.Print("TRACKLAB_RUN_LOG="+playtest?.FilePath);
         BeginShutdown();
+    }
+
+    void CheckCrashBodies()
+    {
+        static Vector3[] Points(Mesh mesh)
+        {
+            using var arrays=mesh.SurfaceGetArrays(0);
+            using var positions=arrays[(int)Mesh.ArrayType.Vertex];
+            return positions.AsVector3Array();
+        }
+        static float Displacement(Vector3[] a,Vector3[] b)
+        {
+            float delta=0;
+            for(int i=0;i<a.Length;i++) delta=Math.Max(delta,a[i].DistanceTo(b[i]));
+            return delta;
+        }
+        var car=new RaceCar { Visible=false };
+        AddChild(car);
+        using var chassis=new NodePath("Chassis");
+        using var front=new NodePath("Front");
+        using var rear=new NodePath("Rear");
+        using var internals=new NodePath("NoseBay");
+        int models=0;
+        foreach(var type in Enum.GetValues<CarClass>())
+        for(int variant=0;variant<Garage.ModelCount((int)type);variant++)
+        {
+            void Check(bool success,string label)
+            {
+                if(!success) throw new InvalidOperationException($"Crash body · {type} {variant} · {label}");
+            }
+            car.Setup(type,variant);
+            var shell=car.GetNode<MeshInstance3D>(chassis);
+            var nose=car.GetNode<MeshInstance3D>(front);
+            var tail=car.GetNode<MeshInstance3D>(rear);
+            var intact=shell.Mesh;
+            var bumper=nose.Mesh;
+            car.Crush(.2f,8,1);
+            var dent=Points(shell.Mesh);
+            float first=car.CrushAmount;
+            Check(Displacement(Points(intact),dent)>.01f && Displacement(Points(bumper),Points(nose.Mesh))>.01f &&
+                !nose.TopLevel && car.DetachedPartCount==0,"nose and attached panel dent");
+            car.Crush(1,7,1);
+            car.Crush(1,8,3);
+            car.Animate(5,.1f,false);
+            Check(Displacement(dent,Points(shell.Mesh))>.01f && car.CrushAmount>first &&
+                car.DetachedPartCount==0,"persistent side dents");
+            car.Repair();
+            Check(shell.Mesh==intact && nose.Mesh==bumper && car.CrushAmount==0,"dents restored");
+            int repairedChildren=0;
+            for(int pass=0;pass<2;pass++)
+            {
+                car.BreakParts(1,60);
+                car.Crush(.54f,60,1);
+                car.DamageSuspension(1,true,60);
+                car.DamageWheel(1,true,60);
+                car.TickDebris(.16f);
+                Check(car.DetachedWheelCount==1 && car.DetachedHubCount==1 && car.DetachedLinkCount==1 &&
+                    nose.TopLevel && tail.TopLevel && car.Fragments is >=2 and <=6 &&
+                    shell.GetNode<MeshInstance3D>(internals).Visible,"hub, suspension and shell separate");
+                car.ClearDebris();
+                car.Repair();
+                Check(car.DetachedPartCount==0 && car.DetachedHubCount==0 && car.Fragments==0 &&
+                    !nose.TopLevel && shell.Mesh==intact && nose.Mesh==bumper &&
+                    !shell.GetNode<MeshInstance3D>(internals).Visible,"garage restores intact meshes");
+                if(pass==0) repairedChildren=car.GetChildCount();
+                else Check(car.GetChildCount()==repairedChildren,"no debris buildup");
+            }
+            models++;
+        }
+        car.QueueFree();
+        GD.Print($"Crash bodies passed · {models} models · progressive dents, separation, repair and repeat");
     }
 
     async Task CheckPauseGhost(Func<Task> frame,Action<bool,string> check)

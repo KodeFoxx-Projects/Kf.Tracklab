@@ -11,8 +11,15 @@ public partial class RaceCar
     private sealed class Panel(MeshInstance3D mesh, int side, bool rear, int corner=-1)
     {
         public readonly MeshInstance3D Mesh = mesh;
-        public readonly Vector3 Centre = mesh.GetAabb().GetCenter();
-        public readonly Vector3 Extent = mesh.GetAabb().Size * .5f;
+        public readonly Mesh Intact = mesh.Mesh;
+        public Vector3 Centre = mesh.GetAabb().GetCenter();
+        public Vector3 Extent = mesh.GetAabb().Size * .5f;
+        public void Shape(Mesh shape)
+        {
+            Mesh.Mesh=shape;
+            Centre=shape.GetAabb().GetCenter();
+            Extent=shape.GetAabb().Size*.5f;
+        }
         public readonly int Side = side;
         public readonly bool Rear = rear;
         public readonly int Corner = corner;
@@ -85,14 +92,20 @@ public partial class RaceCar
     }
 
     /// <summary>Separate panels on impact. Side is negative left, positive right. Speed is m/s.</summary>
-    public void BreakParts(float side,float speed)
+    public void BreakParts(float side,float speed)=>BreakParts(side,speed,true,speed>=27);
+
+    public void BreakParts(float side,float speed,bool front,bool rear)
     {
+        if(!float.IsFinite(side) || !float.IsFinite(speed) || speed<=0) return;
         int hit = Math.Abs(side)<.16f ? 0 : Math.Sign(side);
-        foreach (var part in _parts)
+        // Generated fragments are never fractured again.
+        for(int i=0;i<_intactCount;i++)
         {
+            var part=_parts[i];
             if(part.Corner>=0 || part.Detached || (part.Side!=0 && hit!=0 && part.Side!=hit)) continue;
-            // Keep the rear wing on a glancing strike that costs a splitter.
-            if(part.Rear && speed<27 && !(_model==CarClass.Formula && _variant==1)) continue;
+            if(part.Side==0 && (part.Rear?!rear:!front)) continue;
+            if(part.Side==0 && speed>=(_model==CarClass.Formula?25:34))
+                SplitAero(part,hit,speed);
             Detach(part,hit,speed);
         }
     }
@@ -106,7 +119,8 @@ public partial class RaceCar
         part.Origin=IsInsideTree() ? part.Mesh.GlobalTransform : Transform*part.Mesh.Transform;
         part.Offset=part.Centre;
         part.Rotation=Basis.Identity;
-        int sign=part.Side!=0 ? part.Side : (part.Rear ? -1 : 1)*(hit==0?1:hit);
+        int sign=part.Side!=0 ? part.Side : Math.Abs(part.Centre.X)>.13f?
+            Math.Sign(part.Centre.X):(part.Rear ? -1 : 1)*(hit==0?1:hit);
         float light=part.Corner>=0 ? .71f : part.Side!=0 ? 1.32f : 1;
         part.Velocity=new Vector3(sign*(1.9f+3.1f*energy)*light,
             (1.55f+3.36f*energy)*light,-(part.Rear?8:16)*energy);
@@ -158,8 +172,10 @@ public partial class RaceCar
 
     public void Repair()
     {
+        RestoreShell();
         foreach(var part in _parts)
         {
+            if(part.Mesh.Mesh!=part.Intact) part.Shape(part.Intact);
             if(!part.Detached) continue;
             part.Detached=false;
             part.Mesh.TopLevel=false;

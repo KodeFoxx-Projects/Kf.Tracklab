@@ -17,12 +17,12 @@ public partial class Studio
         {
             if(!ok) throw new InvalidOperationException($"Intro controls · ident {studioAge:F3} · film {opening:F3} · {reason}");
         }
-        bool Silent()=>!studioChime.Playing && !music.Playing;
+        bool Silent()=>!studioChime.Playing && !music.Playing && !filmCrowd.Playing;
         void Press(Key key)=>_Input(new InputEventKey { Pressed=true, Keycode=key });
         async Task ExpectMenu(string action)
         {
             Check(home && opening==Sting && studioAge==StudioDuration && warmupFrames==0 &&
-                film==null && cast.Count==0 && displayCar is { Visible:true } && Silent(),action);
+                !filmLook && !FilmLiftVisible && film==null && cast.Count==0 && displayCar is { Visible:true } && Silent(),action);
             Check(!weatherActive && rainLevel==0 && lensWater==0 && drops?.Visible!=true &&
                 spray?.Visible!=true && lensRain?.Visible!=true && filmDust?.Visible!=true,action+" left weather on the menu");
             await frame();
@@ -126,7 +126,9 @@ public partial class Studio
         Restart();
         Handoff(true);
         var weather=(conditions,useLensDrops);
-        UpdateWelcome(15.92f);
+        UpdateWelcome(19.42f);
+        MixAmbience(.06f);
+        Check(filmCrowd.Playing,"crowd at wet kerb");
         Check(rainLevel>0 && spray.Visible && drops?.Visible==true,"rainy pass");
         Press(Key.Space);
         await ExpectMenu("skip during rain");
@@ -134,7 +136,7 @@ public partial class Studio
 
         Restart();
         Handoff(true);
-        UpdateWelcome(18.65f);
+        UpdateWelcome(22.15f);
         Check(filmDust?.Visible==true && !weatherActive,"gravel before impact");
         Press(Key.Space);
         await ExpectMenu("skip during slide");
@@ -178,12 +180,12 @@ public partial class Studio
         Handoff(false);
         // Check the final orchestral accents against the title and reveal,
         // including the menu's last second while the music would ring out.
-        UpdateWelcome(19.99f);
-        Check(Silent() && OpeningShots[filmIndex].Camera==FilmCamera.TitleBoom,"title at 19.99 s");
-        UpdateWelcome(22.09f-opening);
+        UpdateWelcome(23.49f);
+        Check(Silent() && OpeningShots[filmIndex].Camera==FilmCamera.TitleBoom,"title at 23.49 s");
+        UpdateWelcome(25.59f-opening);
         Check(film!=null && Silent(),"early menu");
-        UpdateWelcome(22.10f-opening);
-        Check(film==null && opening<Sting && Silent(),"menu at 22.10 s");
+        UpdateWelcome(25.60f-opening);
+        Check(film==null && opening<Sting && Silent(),"menu at 25.60 s");
         Press(Key.Space);
         await ExpectMenu("space during muted reveal");
         Check(uiVoices.All(voice=>!voice.Playing) && !menuTrack.Playing && !fullSong.Playing &&
@@ -269,6 +271,10 @@ public partial class Studio
         var bend=film!.Points[editIndex];
         Check(bend!=originalBend && !ReferenceEquals(film.Points,track.Points),"private animated bend");
 
+        Check(Math.Abs(StudioDuration+Sting-29)<.001f && filmLook,"film duration and quality override");
+        bool runwayEdited=false,runwayAligned=false,lifted=false;
+        int paintBeats=0;
+        float previousRain=0;
         float rotorPeak=0;
         float low=float.MaxValue,high=0,passTime=0,nearest=float.MaxValue,hitTime=0;
         int frames=0,parts=0;
@@ -307,12 +313,25 @@ public partial class Studio
                 }
 
                 var cars=filmCars[i];
-                if(cue.Camera is FilmCamera.Approach or FilmCamera.TracksidePass or FilmCamera.Kerb)
+                if(cue.Camera==FilmCamera.RunwayDive)
+                {
+                    runwayEdited|=runwayEditTime is >0 and <1 && runwayEditShot!=null && !ReferenceEquals(runwayEditShot,shot);
+                    runwayAligned|=runwayEditTime==1 && ReferenceEquals(runwayEditShot,shot);
+                }
+                if(cue.Camera is FilmCamera.Approach or FilmCamera.TracksidePass)
+                {
+                    Check(stormPaintBeat==StormPaint(opening),"moving livery change");
+                    paintBeats|=1<<stormPaintBeat;
+                    Check(rainLevel>=previousRain && rainLevel-previousRain<.035f,"abrupt rain change");
+                    Check(opening>RainIn || rainLevel==0,"rain during sunshine");
+                    previousRain=rainLevel;
+                }
+                if(cue.Camera==FilmCamera.Kerb || (cue.Camera is FilmCamera.Approach or FilmCamera.TracksidePass && opening>RainIn))
                 {
                     Check(rainLevel>0 && drops?.Visible==true && spray?.Visible==true &&
                         spray.Multimesh.VisibleInstanceCount==SprayPairs*2 &&
                         cars.All(car=>car.Compound==TyreCompound.Wet),"rain and spray across camera cut");
-                    Check((lensRain?.Visible==true)==(useLensDrops && quality>0),"rain lens preference");
+                    Check((lensRain?.Visible==true)==(filmLook || useLensDrops && quality>0),"rain lens preference");
                 }
                 else Check(rainLevel==0 && !weatherActive && spray?.Visible!=true &&
                     lensRain?.Visible!=true && drops?.Visible!=true,"rain leaked into another shot");
@@ -324,7 +343,7 @@ public partial class Studio
                 foreach(var car in cars)
                 {
                     Check(car.GlobalTransform.IsFinite(),"non-finite car pose");
-                    if(cue.Camera!=FilmCamera.Contact || opening-cue.At<FilmHit)
+                    if(cue.Camera!=FilmCamera.TitleBoom && (cue.Camera!=FilmCamera.Contact || opening-cue.At<FilmHit))
                         Check(car.DetachedPartCount==0 && car.DetachedWheelCount==0 && car.CrushAmount==0,
                             "premature vehicle damage");
                 }
@@ -335,7 +354,7 @@ public partial class Studio
                     rotorPeak=Math.Max(rotorPeak,warmth);
                     Check(camera.IsPositionInFrustum(cars[0].ToGlobal(new(.94f,.36f,-1.59f))),"lost front brake");
                 }
-                if(cue.Camera==FilmCamera.TracksidePass && opening>=14.48f)
+                if(cue.Camera==FilmCamera.TracksidePass && opening>=17.98f)
                 {
                     var bridge=TrackEquipment.Gantry(shot);
                     var lights=World(bridge.Position,bridge.Height+6.4f);
@@ -358,6 +377,11 @@ public partial class Studio
                     splashed=kerbSplash>.99f && camera.IsPositionInFrustum(tyre) &&
                         V.Distance(new(tyre.X,tyre.Z),OnTrack(shot,shotOrigin))>film!.Width*.5f;
                 }
+                if(cue.Camera==FilmCamera.TitleBoom)
+                {
+                    Check(FilmLiftVisible && cars[0].CrushAmount>0,"carrier or damaged car missing at title");
+                    lifted|=cars[0].Position.Y>filmLiftStart.Origin.Y+.22f;
+                }
                 if(cue.Camera!=FilmCamera.Contact) continue;
                 if(age<FilmHit)
                 {
@@ -375,7 +399,8 @@ public partial class Studio
                 {
                     parts=wreck.DetachedPartCount;
                     hitTime=opening;
-                    panel=wreck.GetNode<MeshInstance3D>("Front");
+                    using var path=new NodePath("Front");
+                    panel=wreck.GetNode<MeshInstance3D>(path);
                     launch=panel.GlobalPosition;
                     firstGrip=details.FirstWrist;
                 }
@@ -391,16 +416,24 @@ public partial class Studio
             low=Math.Min(low,shotLow);
             high=Math.Max(high,shotHigh);
         }
+        Check(lifted,"title did not lift the wreck");
+        Check(runwayEdited && runwayAligned,"overhead edit did not settle on the road");
+        Check(paintBeats==15 && previousRain>.87f,"paint sequence or storm incomplete");
         Check(rotorPeak>.52f,$"missing brake heat ({rotorPeak:P0})");
         Check(edited,"second bend did not change radius");
         Check(splashed && slid,$"kerb splash {splashed}, pre-impact slide {slid}");
-        Check(Math.Abs(passTime-13.86f)<.09f && nearest<10,"trackside pass cue");
-        Check(Math.Abs(hitTime-19.02f)<.06f && moved && panel!=null && !panel.Visible,"impact and debris cleanup");
+        Check(Math.Abs(passTime-StormPass)<.09f && nearest<10,"trackside pass cue");
+        Check(Math.Abs(hitTime-Incident-FilmHit)<.06f && moved && panel!=null && panel.IsVisibleInTree(),"detached part continuity through recovery");
         Check(filmDust?.Visible==false && lastDustTick<0,"dust leaked past the barrier shot");
         Check(waved && details.WavingCount==0,"double yellow must wave on impact and clear for the title");
         Check(ReferenceEquals(saved,track) && points.SequenceEqual(track.Points) && race?.Damage==playerDamage &&
             displayCar is { DetachedPartCount:0, DetachedWheelCount:0, CrushAmount:0 } && !music.Playing,
             "film changed the session, display car or mute state");
+        // The title now keeps the accident scene. The detached wing must
+        // leave with the carrier at the actual menu transition.
+        StageMenu();
+        Check(!panel!.IsVisibleInTree() && !FilmLiftVisible && !filmLook && film==null &&
+            cast.Count==0 && !filmCrowd.Playing,"debris and lift cleanup after title");
         GD.Print(FormattableString.Invariant($"Intro · {OpeningShots.Length} shots · {frames} frames · aperture {low:F2}–{high:F2} · front rotor {rotorPeak:P0} · pass {passTime:F3} s · hit {hitTime:F3} s · {parts} panels and one wheel"));
     }
 }

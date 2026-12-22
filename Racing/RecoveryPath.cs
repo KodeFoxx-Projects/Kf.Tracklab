@@ -1,0 +1,176 @@
+using System;
+using System.Collections.Generic;
+using V = System.Numerics.Vector2;
+
+namespace TrackLab;
+
+/// <summary>Short, checked drives for the recovery rig. All coordinates are in track metres.</summary>
+internal readonly record struct RecoveryPath(V Park,V Forward,V Inward,float Curve,float Arrival,float Departure)
+{
+    internal readonly record struct Pose(V Point,V Heading);
+    // The carrier extends 5.67 m ahead of its pivot. Include the rear
+    // overhang, mirrors and a half-metre sweep margin between samples.
+    private const float Length=6.2f, Width=2.06f;
+    public const float DeckOffset=1.25f;
+    internal bool Available => Forward!=default;
+
+    // Signed metres along a circular arc with its tangent through the stop.
+    internal Pose At(float travel)
+    {
+        if(Math.Abs(Curve)<.0001f) return new(Park+Forward*travel,Forward);
+        var side=SurfaceMap.Right(Forward);
+        var (s,c)=MathF.SinCos(Curve*travel);
+        return new(Park+(Forward*s+side*(1-c))/Curve,Forward*c+side*s);
+    }
+
+    // Keep the entire bed on the straight until it pulls over. The deck
+    // stops alongside the service square, with space for a truck to land.
+    internal static Pose PitStop(Sample[] pit,PitBay bay,float travel,float leave)
+    {
+        float approach=Math.Min(22,Math.Max(1,bay.Distance-1));
+        float d=bay.Distance-approach*(1-travel)*(1-travel)*(1+.5f*travel);
+        V Centre(float metres)
+        {
+            float t=Math.Clamp((metres-bay.Distance+approach)/Math.Max(1,approach-2),0,1);
+            float across=(bay.Offset-3.24f)*t*t*(3-2*t);
+            return SurfaceMap.AtDistance(pit,metres)+SurfaceMap.Right(bay.Forward)*bay.Side*across;
+        }
+        var f=travel>=1?bay.Forward:V.Normalize(Centre(d+.5f)-Centre(d-.5f));
+        return new(Centre(d)+f*(1.2f*leave*leave),f);
+    }
+
+    private readonly record struct Wall(V A,V B,float Padding)
+    {
+        // Separating axes of the two rectangle edges and the wall segment.
+        internal bool Touches(Pose rig)
+        {
+            V a=A-rig.Point,b=B-rig.Point,f=rig.Heading,r=SurfaceMap.Right(f);
+            float x=V.Dot(a,r),y=V.Dot(b,r);
+            if(Math.Min(x,y)>Width+Padding || Math.Max(x,y)<-Width-Padding) return false;
+            x=V.Dot(a,f); y=V.Dot(b,f);
+            if(Math.Min(x,y)>Length+Padding || Math.Max(x,y)<-Length-Padding) return false;
+            var n=SurfaceMap.Right(b-a);
+            return Math.Abs(V.Dot(n,a))<=(Length+Padding)*Math.Abs(V.Dot(n,f))+
+                (Width+Padding)*Math.Abs(V.Dot(n,r));
+        }
+
+        internal bool Separates(V a,V b)
+        {
+            var n=SurfaceMap.Right(B-A);
+            if(V.Dot(a-A,n)*V.Dot(b-A,n)>=0) return false;
+            n=SurfaceMap.Right(b-a);
+            return V.Dot(A-a,n)*V.Dot(B-a,n)<=0;
+        }
+    }
+
+    // Match the barriers rendered in DrawFacilities and DrawPaddock. Check
+    // adjacent stretches too, especially across hairpins and the pit wall.
+    private static List<Wall> Nearby(Layout layout,ClearanceMap map,float half,V wreck)
+    {
+        var walls=new List<Wall>(96);
+        var road=layout.Road;
+        for(int i=0;i<road.Length-1;i++)
+        {
+            var a=road[i]; var b=road[i+1];
+            if(V.DistanceSquared(a.Position,wreck)>(half+74)*(half+74)) continue;
+            for(int side=-1;side<=1;side+=2)
+            {
+                bool rail=map.Guardrail(i,side);
+                float da=rail?half+map.WallGap:map.Gravel(i,side).stop+2;
+                float db=rail?da:map.Gravel(i+1,side).stop+2;
+                if(!rail && Math.Min(da,db)<=half+10.5f) continue;
+                V p=a.Position+SurfaceMap.Right(a.Tangent)*(side*da);
+                V q=b.Position+SurfaceMap.Right(b.Tangent)*(side*db);
+                if(V.DistanceSquared(p,wreck)<41*41) walls.Add(new(p,q,rail?.25f:.6f));
+            }
+        }
+        var pit=layout.Pit;
+        if(pit.Length<2) return walls;
+        int bays=Math.Min(18,(int)(pit[^1].Distance*.46f/12));
+        if(bays==0) return walls;
+        var center=SurfaceMap.AtDistance(pit,pit[^1].Distance*.5f);
+        var axis=V.Normalize(pit[^1].Position-pit[0].Position);
+        var outwards=SurfaceMap.Right(axis)*layout.PitSide;
+        var wall=center-outwards*6.5f;
+        var end=axis*(bays*6+8);
+        if(map.Fits(wall,axis,bays*12+16,.7f)) walls.Add(new(wall-end,wall+end,.35f));
+        while(bays>0 && !map.Fits(center+outwards*22,axis,bays*12+4,28)) bays--;
+        if(bays>0)
+        {
+            var doors=center+outwards*9.85f;
+            end=axis*((bays%2==0?bays-1:bays)*6);
+            walls.Add(new(doors-end,doors+end,.55f));
+        }
+        return walls;
+    }
+
+    internal static RecoveryPath Plan(Layout layout,ClearanceMap map,float trackWidth,V wreck,
+        V heading,float halfWidth,float halfLength,int fleet)
+    {
+        var walls=Nearby(layout,map,trackWidth*.5f,wreck);
+        var road=SurfaceMap.Project(layout.Road,wreck);
+        var pit=SurfaceMap.Project(layout.Pit,wreck);
+        bool inPit=Math.Abs(pit.Offset)<Math.Min(Math.Abs(road.Offset),11);
+        var location=inPit?pit:road;
+        var tangent=location.Forward;
+        int towardCenter=location.Offset>0?-1:1;
+        float wanted=14+fleet*1.45f;
+        var before=layout.Road[Math.Max(0,road.Index-4)].Tangent;
+        var after=layout.Road[Math.Min(layout.Road.Length-1,road.Index+4)].Tangent;
+        float turn=inPit?0:Math.Clamp(V.Dot(after-before,SurfaceMap.Right(tangent))/16,-.062f,.062f);
+
+        bool Clear(Pose rig)
+        {
+            foreach(var wall in walls) if(wall.Touches(rig)) return false;
+            var relative=wreck-rig.Point;
+            float facing=Math.Abs(V.Dot(rig.Heading,heading));
+            float sideways=Math.Abs(V.Dot(SurfaceMap.Right(rig.Heading),heading));
+            return Math.Abs(V.Dot(relative,rig.Heading))>Length+facing*halfLength+sideways*halfWidth ||
+                Math.Abs(V.Dot(relative,SurfaceMap.Right(rig.Heading)))>Width+sideways*halfLength+facing*halfWidth;
+        }
+        RecoveryPath best=default;
+        float score=0;
+        ReadOnlySpan<float> angles=[0,.18f,-.18f,.39f,-.39f,.68f,-.68f,1.08f,-1.08f,1.57f];
+        foreach(float yaw in angles)
+        {
+            var (sin,cos)=MathF.SinCos(yaw);
+            var f=tangent*cos+SurfaceMap.Right(tangent)*sin;
+            for(int sign=1;sign>=-1;sign-=2)
+            {
+                var inside=SurfaceMap.Right(f)*(towardCenter*sign);
+                float spread=halfLength*Math.Abs(V.Dot(inside,heading))+halfWidth*Math.Abs(V.Dot(f,heading));
+                float reach=Math.Max(4.1f+.18f*fleet,spread+2.44f);
+                var deck=wreck+inside*reach;
+                var stop=new Pose(deck+f*DeckOffset,f);
+                if(!Clear(stop) || walls.Exists(w=>w.Separates(wreck,deck))) continue;
+                // Prefer a line parallel to the circuit. A splayed approach
+                // or a shorter run is better than clipping a bend or a fence.
+                ReadOnlySpan<float> curves=[turn,0,.033f,-.033f,.06f,-.06f];
+                foreach(float curvature in curves)
+                {
+                    var route=new RecoveryPath(stop.Point,f,inside,curvature,0,0);
+                    float Run(float direction,float max)
+                    {
+                        float d=0;
+                        while(d<max)
+                        {
+                            float next=Math.Min(max,d+.65f);
+                            if(!Clear(route.At(next*direction))) break;
+                            d=next;
+                        }
+                        return d;
+                    }
+                    float arrival=Run(-1,wanted),departure=Run(1,10);
+                    float quality=Math.Min(arrival,departure)*2+arrival+departure-6*Math.Abs(yaw);
+                    if(quality>score)
+                    {
+                        best=route with { Arrival=arrival,Departure=departure };
+                        score=quality;
+                    }
+                    if(arrival==wanted && departure==10) return best;
+                }
+            }
+        }
+        return best;
+    }
+}

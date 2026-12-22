@@ -6,7 +6,9 @@ Choose three placements on the car and three on the helmet. Each slot can be cle
 
 The 154 slots include 100 new real-world choices at IDs 54–153. Spotify and Mercedes start this collection. The original Apple, Microsoft and Mac options retain IDs 0–2 with refreshed artwork. KodeFoxx and TrackLab are IDs 3 and 4. IDs 5–53 are fictional racing sponsors.
 
-The [logo sheet](../Assets/Sponsors/Marks.svg) contains vector paths, the associated colour treatments and supplementary TrackLab stencil lettering for compact icons. The colours include monochrome and reversed versions for contrast. These racing treatments may differ from official brand lockups.
+The [logo sheet](../Assets/Sponsors/Marks.svg) contains vector paths, the associated colour treatments and supplementary TrackLab stencil lettering for compact icons. The decals use only the inked shapes. Paint shows through unused space and cutouts on bodywork and helmets. Number plates retain their solid backing. Gallery buttons provide their own contrast. These racing treatments may differ from official brand lockups.
+
+![Spotify on a striped Clio door with paint visible through the logo](media/04-sponsor.png)
 
 ## Rights and provenance
 

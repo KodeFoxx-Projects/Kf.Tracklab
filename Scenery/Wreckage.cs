@@ -12,7 +12,7 @@ public partial class RaceCar
         public readonly Vector3 Seat=seat;
         public readonly float Width=width;
         public readonly Mesh Original=original;
-        public MeshInstance3D? Hub, Shadow;
+        public MeshInstance3D? Hub, Shadow, LooseHub, Stub;
         public Mesh? Shredded;
         public bool Torn, Detached, Resting;
         public float Phase, Age, Yaw, Lean, RollSpeed, Camber;
@@ -31,6 +31,7 @@ public partial class RaceCar
     public int DetachedWheelCount { get; private set; }
     public int TornTyreCount { get; private set; }
     public int DetachedLinkCount { get; private set; }
+    public int DetachedHubCount { get; private set; }
     public float CrushAmount { get; private set; }
 
     private void InitDamage()
@@ -38,7 +39,9 @@ public partial class RaceCar
         _originalBody=_chassis.Mesh;
         _seatedDriver=_pilot;
         _seatHome=_pilot!.Transform;
-        DetachedWheelCount=TornTyreCount=DetachedLinkCount=0;
+        DetachedHubCount=DetachedWheelCount=TornTyreCount=DetachedLinkCount=0;
+        _intactCount=_parts.Count;
+        _frontBay=_rearBay=null;
         CrushAmount=0;
     }
 
@@ -107,13 +110,57 @@ public partial class RaceCar
             var at=frame*wheel.Transform;
             wheel.TopLevel=true;
             wheel.Transform=at;
-            state.Hub ??= ExposedHub(index,state);
-            state.Hub.Show();
+            // Lower loads can strip a wheel off a retained upright. A heavy
+            // hit takes the brake, hub and outer joint with the wheel.
+            if(impact>=(_model==CarClass.Formula?38:48))
+            {
+                DetachedHubCount++;
+                state.LooseHub ??= LooseHub(wheel,state);
+                state.LooseHub.Show();
+                state.Stub ??= BrokenMount(index,state);
+                state.Stub.Show();
+            }
+            else
+            {
+                state.Hub ??= ExposedHub(index,state);
+                state.Hub.Show();
+            }
             state.Shadow ??= LooseWheelShadow(index);
             state.Shadow.Show();
             state.Shadow.Position=new Vector3(at.Origin.X,frame.Origin.Y+.053f,at.Origin.Z);
         }
         SetStance();
+    }
+
+    private MeshInstance3D LooseHub(MeshInstance3D wheel,WheelState state)
+    {
+        var m=new Coachwork();
+        float side=Math.Sign(state.Seat.X);
+        Vector3 Axle(float d)=>new(-side*(state.Width*.28f+d),0,0);
+        m.Beam(Axle(-.028f),Axle(.029f),_radius*.48f,Alloy,24);
+        m.Beam(Axle(.029f),Axle(.046f),_radius*.32f,Ink,12);
+        m.Beam(Axle(.046f),Axle(.107f),_radius*.18f,Alloy,8);
+        m.Box(Axle(.004f).X,.04f,_radius*.424f,.101f,_radius*.53f,.068f,0xb53627);
+        for(int j=0;j<12;j++)
+        {
+            float angle=j*MathF.Tau/12;
+            var offset=new Vector3(0,MathF.Cos(angle),MathF.Sin(angle))*(_radius*.399f);
+            m.Beam(Axle(.028f)+offset,Axle(.031f)+offset,.009f,Black,5);
+        }
+        return Install(wheel,"Upright",m);
+    }
+
+    private MeshInstance3D BrokenMount(int index,WheelState state)
+    {
+        var m=new Coachwork();
+        float s=Math.Sign(state.Seat.X);
+        Vector3 P(float x,float y,float z)=>state.Seat+new Vector3(-s*x,y,z);
+        m.Beam(P(.56f,.08f,-.21f),P(.23f,.017f,-.074f),.027f,Alloy);
+        m.Beam(P(.57f,-.13f,.26f),P(.182f,-.18f,.15f),.035f,Carbon);
+        m.Beam(P(.183f,-.18f,.15f),P(.142f,-.137f,.173f),.024f,Alloy);
+        m.Beam(P(.47f,.09f,.12f),P(.215f,-.016f,.103f),.013f,Black);
+        m.Beam(P(.215f,-.016f,.103f),P(.174f,-.19f,.041f),.013f,Black);
+        return Install(_chassis,"ShearedArm"+index,m);
     }
 
     // Retain the brake assembly on a bent upright when the wheel departs.
@@ -142,12 +189,13 @@ public partial class RaceCar
 
     private MeshInstance3D LooseWheelShadow(int index)
     {
+        using var contact=new NodePath("Contact");
         var shade=new MeshInstance3D
         {
             Name="LooseShadow"+index,TopLevel=true,
             Mesh=new PlaneMesh { Size=new Vector2(_radius*3,_radius*3) },
             CastShadow=GeometryInstance3D.ShadowCastingSetting.Off,
-            MaterialOverride=GetNode<MeshInstance3D>("Contact").MaterialOverride
+            MaterialOverride=GetNode<MeshInstance3D>(contact).MaterialOverride
         };
         AddChild(shade);
         return shade;
@@ -209,7 +257,8 @@ public partial class RaceCar
                 w.Yaw=Mathf.LerpAngle(w.Yaw,turn,Math.Min(1,dt*6));
                 w.Lean=sign*Mathf.Lerp(.119f+wobble,MathF.PI*.5f,fall);
                 // Lowest point of a tilted cylinder, from upright tread to flat hub.
-                float support=Math.Abs(MathF.Cos(w.Lean))*radius+Math.Abs(MathF.Sin(w.Lean))*.5f*w.Width;
+                float hub=w.LooseHub?.Visible==true?w.Width*.28f+.107f:0;
+                float support=Math.Abs(MathF.Cos(w.Lean))*radius+Math.Abs(MathF.Sin(w.Lean))*Math.Max(hub,.5f*w.Width);
                 float floor=ground+.014f+support;
                 if(point.Y<floor)
                 {
@@ -267,6 +316,8 @@ public partial class RaceCar
             state.Camber=0;
             state.Torn=state.Detached=false;
             state.Hub?.Hide();
+            state.LooseHub?.Hide();
+            state.Stub?.Hide();
             state.Shadow?.Hide();
             var wheel=_wheels[i];
             wheel.TopLevel=false;
@@ -277,7 +328,7 @@ public partial class RaceCar
         _chassis.Mesh=_originalBody;
         foreach(var (lens,_) in _lamps) lens.Restore();
         CrushAmount=0;
-        TornTyreCount=DetachedWheelCount=DetachedLinkCount=0;
+        DetachedHubCount=TornTyreCount=DetachedWheelCount=DetachedLinkCount=0;
         SetStance();
     }
 }

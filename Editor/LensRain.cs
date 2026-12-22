@@ -21,7 +21,7 @@ public partial class Studio
             lensWater=rainLevel+(lensWater-rainLevel)*MathF.Exp(-dt*(.85f+.35f*rush));
             if(lensWater<.007f) lensWater=rainLevel;
         }
-        if(!useLensDrops || quality==0 || !perspective || lensWater<=0)
+        if(!filmLook && (!useLensDrops || quality==0) || !perspective || lensWater<=0)
         {
             lensRain?.Hide();
             return;
@@ -51,7 +51,7 @@ public partial class Studio
         lensRain.Show();
         bool director=angle==Chase.Director;
         lensClock+=dt*(.8f+.85f*rush);
-        int count=quality==1?104:LensBeads;
+        int count=!filmLook && quality==1?104:LensBeads;
         lensRain.Multimesh.VisibleInstanceCount=director?count*2/3:count;
         lensPaint.SetShaderParameter(lensSizeParam,Size);
         lensPaint.SetShaderParameter(lensGlassParam,new Vector4(lensClock,lensWater,rush,director?tvSequence%83+1:0));

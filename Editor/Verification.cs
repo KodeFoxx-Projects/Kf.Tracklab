@@ -160,6 +160,11 @@ public partial class Studio
             void Click(Vector2 pos,bool twice=false) { Mouse(pos,true,twice); Mouse(pos,false); }
             void Move(Vector2 pos) => _GuiInput(new InputEventMouseMotion { Position=pos });
             await Frame();
+            if(OS.GetCmdlineUserArgs().Contains("--vehicle-stress-probe"))
+            {
+                VerifyVehicleStress();
+                BeginShutdown(); return;
+            }
             if(OS.GetCmdlineUserArgs().Contains("--auto-benchmark-probe"))
             {
                 await VerifyAutoTune(Frame,Capture);
@@ -808,22 +813,23 @@ public partial class Studio
                 }
                 await Scene(1.37f,"Intro-Design");
                 await Scene(3.30f,"Intro-Livery");
-                await Scene(4.21f,"Intro-Lamps");
-                await Scene(5.43f,"Intro-Grid");
-                await Scene(5.90f,"Intro-Pass");
-                await Scene(7.18f,"Intro-Chase");
-                await Scene(8.03f,"Intro-Truck");
-                await Scene(9.61f,"Intro-Corner");
-                await Scene(10.92f,"Intro-Overhead");
-                await Scene(11.80f,"Intro-Brakes");
-                await Scene(12.68f,"Intro-Approach");
-                await Scene(13.82f,"Intro-Trackside");
-                await Scene(14.60f,"Intro-Green");
-                await Scene(15.97f,"Intro-Kerb");
-                await Scene(18.37f,"Intro-Slide");
-                await Scene(19.31f,"Intro-Impact");
+                await Scene(5.14f,"Intro-Helmet");
+                await Scene(6.34f,"Intro-Brakes");
+                await Scene(7.21f,"Intro-Airport");
+                await Scene(8.15f,"Intro-Corner");
+                await Scene(9.48f,"Intro-Pass");
+                await Scene(11.57f,"Intro-Overhead");
+                await Scene(13.30f,"Intro-Truck");
+                await Scene(14.41f,"Intro-Sunset");
+                await Scene(16.34f,"Intro-Approach");
+                await Scene(17.33f,"Intro-Trackside");
+                await Scene(18.14f,"Intro-Green");
+                await Scene(19.43f,"Intro-Kerb");
+                await Scene(20.93f,"Intro-Cockpit");
+                await Scene(21.94f,"Intro-Slide");
+                await Scene(22.82f,"Intro-Impact");
                 Check(filmCars[filmIndex][0].DetachedWheelCount==1,"film incident staged");
-                await Scene(21.19f,"Intro");
+                await Scene(24.77f,"Intro");
                 while(opening<Sting || orbitTime<.8f) await Frame();
                 await Capture("Start");
                 Open(Dialog.About); await Capture("About"); CancelDialog();
@@ -1086,7 +1092,8 @@ public partial class Studio
             }
             DefaultMix();
             Click(origin+new Vector2(431,438)); await Frame();
-            Click(origin+new Vector2(266,116)); await Frame();
+            // Select the GT tab by its place in the current class list.
+            Click(origin+new Vector2(548f*((int)CarClass.GT+.5f)/CarNames.Length,116)); await Frame();
             Click(origin+new Vector2(478,527)); await Frame();
             Click(origin+new Vector2(775,400)); await Frame();
             Check(carClass==CarClass.GT && Variant==2 && Pattern==1,"garage model and pattern");

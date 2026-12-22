@@ -1,6 +1,12 @@
 # Driving the 0.4 preview
 
-The Windows preview keeps its own profile in `user://Preview-0.4`. Your 0.3 records, controller settings, saved circuits and ghosts stay in the stable profile. A new preview starts with empty records.
+[Windows build and playtest](Windows-04-handoff.md) · [Opening film](Opening-04.md) · [Vehicle comparisons](Vehicle-review.md)
+
+Fly over Heathrow, pull a bend into shape and watch the cars take your line. In the garage, try a short-wheelbase Clio Cup or the rear-drive M2 CS Racing and change the paint, driver helmet and number independently. The [opening storyboard](media/04-opening.jpg) shows 20 frames from the live game.
+
+On macOS 14 or newer, extract the complete preview ZIP and open **TrackLab.app**. The Intel and Apple Silicon versions share the same package. For Windows extract the whole folder and launch **TrackLab.exe**. No authoring tools are required for either player.
+
+The desktop preview keeps its own profile in `user://Preview-0.4`. Your 0.3 records, controller settings, saved circuits and ghosts stay in the stable profile. A new preview starts with empty records.
 
 ## Try a one-make car
 
@@ -116,3 +122,11 @@ Open **Circuit library** and compare the routes over aerial views from the game.
 ![Circuit library with the eight example layouts](media/04-circuit-Library.png)
 ![Antwerp GP, Historic and Docks](media/04-circuit-Antwerp.png)
 ![Three routes across Heathrow](media/04-circuit-Heathrow.png)
+
+## Read the car after a hit
+
+Check the right-hand damage strip for the affected corner, aero loss and coolant temperature. A missing front wing makes fast corners harder to hold. A hard hit at the rear calls for gentler acceleration. On a cooling warning lift early and head for service. When the strip says **STOP**, wait for recovery.
+
+![The engineer calls for an early lift as the front-right tyre and cooling system need attention](media/04-cooling.png)
+
+Use **F9** to compare the engineer's calls with the impact and repair timeline. The [logging guide](../logging.md) describes the local reports. For the Windows preview, report only the checks you ran in [#189](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/189).

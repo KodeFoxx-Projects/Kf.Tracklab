@@ -127,7 +127,7 @@ public partial class Studio
         // A crash supersedes pace notes. Pit and safety calls also displace
         // a record announcement, but never interrupt their own driver's reply.
         if(priority>messagePriority || priority==2 && timingCall && reading.Length==0 &&
-            (!fromDriver || keys is "tyreask" or "fuelask" or "boxdamage"))
+            (!fromDriver || keys is "tyreask" or "fuelask" or "boxdamage" or "inspectcar"))
         {
             radioQueue.Clear();
             if(radioTime>0) { sound.StopVoice(); radioTime=0; }
@@ -151,6 +151,9 @@ public partial class Studio
         while(TakeRadioCall(out var call))
         {
             if(call.Driver && !DriverOnRadio) continue;
+            if(call.Cue is "cooling" or "coolcopy" && (!race.ThermalWarning || race.NeedsRecovery)) continue;
+            if(call.Cue is "inspectcar" or "aerofront" or "aerorear" or "checkbody" &&
+                (race.Damage==0 || race.NeedsRecovery)) continue;
             if(call.Cue=="startlap" && (call.Lap!=race.Lap || !CanAnnounceFlyingLap)) continue;
             if(call.Correction!=0 && (call.Correction!=race.CorrectionNumber || call.Lap!=race.Lap ||
                 !race.CorrectingLine || race.ManagingHeat || race.PitRequested || race.NeedsRecovery ||
@@ -374,6 +377,15 @@ public partial class Studio
             }
             ResetRadio();
             multiplier=1;
+            if(race.ThermalFailure)
+            {
+                // This stoppage has no new impact, even if an earlier hit
+                // damaged the radiator. Replace any previous box advice.
+                Radio("","red",priority:3);
+                Radio("","parkreply",true,3);
+                Radio("","flatbed",priority:3);
+                return;
+            }
             // Leave room for the hit itself. Ask once, even if several
             // components broke in the same physics step.
             messagePriority=3;

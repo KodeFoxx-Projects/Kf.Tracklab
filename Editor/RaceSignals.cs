@@ -30,6 +30,7 @@ public partial class Studio
     void StartControl()
     {
         impacts=damage=mistakes=lamps=0;
+        loggedCooling=warnedCooling=false;
         cleaningDebris=false;
         pitCalled=false;
         phaseBefore=race.Phase;
@@ -67,7 +68,11 @@ public partial class Studio
             return;
         }
         if(race.HasTornTyre) Radio("Puncture. Take it easy and box.","puncture",priority:2);
-        else if(race.Damage>0) Radio("Damage. Box for repairs.","damage",priority:2);
+        else if(race.Damage>0)
+        {
+            if(!race.KerbFailure) return; // Impact-specific advice was queued with the damage event.
+            Radio("Damage. Box for repairs.","damage",priority:2);
+        }
         else Radio("Box this lap. Confirm pit entry.","box",priority:2);
         Radio("Copy. Coming in.","copy",true,2);
     }
@@ -77,8 +82,9 @@ public partial class Studio
     {
         if(!race.KerbFailure)
         {
-            body.BreakParts(carClass==CarClass.Formula && race.ImpactSpeed>=40?0:race.ImpactSide,race.ImpactSpeed);
-            body.Crush(race.ImpactSide,race.ImpactSpeed,race.ImpactWheel);
+            body.BreakParts(carClass==CarClass.Formula && race.ImpactSpeed>=40?0:race.ImpactSide,
+                race.ImpactSpeed,race.FrontPanelLost,race.RearPanelLost);
+            body.Crush(race.ImpactSide,race.ImpactSpeed,race.ImpactCorner);
         }
         body.DamageSuspension(race.SuspensionWheel,race.SuspensionBroken,Math.Max(race.ImpactSpeed,race.Speed));
         for(int i=0;i<4;i++)
@@ -100,8 +106,13 @@ public partial class Studio
         if(damageEvent!=race.DamageEvent)
         {
             damageEvent=race.DamageEvent;
-            Brief($"Damage · wheel {race.ImpactWheel} · suspension {race.SuspensionWheel} · kerb {race.KerbFailure} · assistance {race.DriverRequestsHelp}");
-            if(!race.NeedsRecovery && race.DriverRequestsHelp) Radio("","boxdamage",true,2);
+            Brief(DamageNote());
+            if(race.ThermalFailure) LogCoolant("Engine overheated · Stop and await recovery");
+            if(!race.NeedsRecovery && race.PitRequested)
+            {
+                if(!race.KerbFailure) DamageDialogue();
+                else if(race.DriverRequestsHelp) Radio("","boxdamage",true,2);
+            }
             if(race.NeedsRecovery) multiplier=1;
         }
         if(race.KerbFailure && race.Damage>damage)
@@ -122,7 +133,11 @@ public partial class Studio
                 DamageBody(model);
                 if(!race.NeedsRecovery && pitCalled && HitWheel==WheelDamage.Torn) Radio("Puncture. Take it easy and box.","puncture",priority:2);
             }
-            playtest?.Write("impact",FormattableString.Invariant($"normalMps={race.ImpactSpeed:F1} side={race.ImpactSide:F2} damage={damage} parts={model.DetachedPartCount} wheel={race.ImpactWheel} rims={model.TornTyreCount} lost={model.DetachedWheelCount} crush={model.CrushAmount:F2} tow={race.NeedsRecovery} · {DrivingContext()}"));
+            else if(race.ImpactSpeed>=3)
+                model.Crush(race.ImpactSide,race.ImpactSpeed,race.ImpactCorner);
+            string contact=race.ImpactCorner switch {0=>"Front left",1=>"Front right",2=>"Rear left",_=>"Rear right"};
+            string summary=FormattableString.Invariant($"Lap {race.Lap} S{race.Sector} · {contact} · Wall impact {race.ImpactSpeed:F1} m/s · Loose parts {model.DetachedPartCount} · Wheels off {model.DetachedWheelCount} · Hubs off {model.DetachedHubCount}");
+            playtest?.Write("impact",summary+FormattableString.Invariant($" · normalMps={race.ImpactSpeed:F1} side={race.ImpactSide:F2} damage={damage} parts={model.DetachedPartCount} wheel={race.ImpactWheel} rims={model.TornTyreCount} lost={model.DetachedWheelCount} hubs={model.DetachedHubCount} fragments={model.Fragments} crush={model.CrushAmount:F2} downforceLoss={race.DownforceLoss:F2} tow={race.NeedsRecovery} · {DrivingContext()}"));
         }
         if(race.DriverMistakes!=mistakes)
         {
@@ -138,6 +153,7 @@ public partial class Studio
             {
                 RecordService();
                 ResetRadio();
+                if(damage>0 || model.CrushAmount>0) Brief("Pit repair · Restoring bodywork, tyres, suspension and cooling");
                 model.Repair();
                 Radio(damage>0?"Repairs and tyres. Hold position.":"New tyres. Hold position.",damage>0?"repair":"service");
                 damage=0;
@@ -154,6 +170,7 @@ public partial class Studio
 
     void ControlFrame(float dt)
     {
+        ObserveHeatWarning();
         RadioFrame(dt);
         int red=race.RedLights;
         if(red!=lamps)
@@ -230,7 +247,9 @@ public partial class Studio
             Glass(x,y,304,58,.92f,.77f);
             FlagTile(x+12,y+16,flag);
             Label(FlagTitle(flag),x+61,y+16,13,new Color(data.Colour),bold);
-            Label(data.Instruction,x+61,y+38,12,White,medium,0,234);
+            string instruction=previewTime<=0 && flag==TrackFlag.Red && race.NeedsRecovery
+                ?"Stop safely and wait for recovery":data.Instruction;
+            Label(instruction,x+61,y+38,12,White,medium,0,234);
         }
         if(race.RedLights>0)
         {
@@ -245,7 +264,8 @@ public partial class Studio
         }
         DrawRadio(24,Size.Y-230);
         float adviceY=Math.Max(247,TeachingHud());
-        if((race.ManagingHeat || race.Correction!=LineAdvice.None) && !race.PitRequested && !race.NeedsRecovery && !race.StagingCrash)
+        if(race.Damage>0) DamageHud(adviceY);
+        else if((race.ManagingHeat || race.Correction!=LineAdvice.None) && !race.PitRequested && !race.NeedsRecovery && !race.StagingCrash)
         {
             bool heat=race.ManagingHeat;
             bool ai=race.AutoDrive;

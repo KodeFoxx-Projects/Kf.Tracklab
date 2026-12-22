@@ -16,6 +16,29 @@ static class MechanicalChecks
 
     public static void Run()
     {
+        float Loss(CarClass type)
+        {
+            Vehicle car=Vehicle.For(type);
+            float fast=.82f*car.TopSpeed;
+            var clean=default(AeroDamage);
+            var nose=clean.Strike(type,20,false);
+            var tail=clean.Strike(type,25,true);
+            var both=nose.Strike(type,25,true);
+            Check(!clean.Strike(type,8,false).Front && nose.Front && !nose.Rear && tail.Rear && !tail.Front &&
+                both.Front && both.Rear && both.Grip(car,0)==car.Grip,$"{type} localised impact and static grip");
+            if(type==CarClass.Truck)
+                Check(both.Loss==0 && both.CornerSpeed(car,fast)==fast,"body panels carry no truck downforce");
+            else
+                Check(both.Grip(car,fast)<nose.Grip(car,fast) && nose.Grip(car,fast)<car.GripAt(fast) &&
+                    nose.FrontBias(car,fast,.5f)<0 && tail.FrontBias(car,fast,.5f)>0 &&
+                    both.CornerSpeed(car,fast)<nose.CornerSpeed(car,fast) && nose.CornerSpeed(car,fast)<fast,
+                    $"{type} loss changes grip, balance and corner speed");
+            return 1-both.CornerSpeed(car,fast)/fast;
+        }
+        var losses=Enum.GetValues<CarClass>().ToDictionary(type=>type,Loss);
+        Check(losses[CarClass.Formula]>losses[CarClass.GT] && losses[CarClass.GT]>losses[CarClass.M2CS] &&
+            losses[CarClass.M2CS]>losses[CarClass.ClioCup] && losses[CarClass.ClioCup]>losses[CarClass.Truck],
+            "higher-downforce classes lose more speed");
         Check(Enumerable.Range(0, 100).Count(HotLap.AskForService) == 72, "driveable incident probability");
         var track = Examples.All().Single(t => t.Name == "Circuit Zolder");
         var layout = Geometry.Build(track);
@@ -31,6 +54,8 @@ static class MechanicalChecks
             race.MechanicalTrouble = true;
             Until(race, () => race.Lap == 5 || race.PitRequested, 950);
             Check(race.Lap == 5 && race.MechanicalRisk is > 0 and < 1, $"{car} kerb risk {race.MechanicalRisk}");
+            Check(race.CoolantTempC<=100 && !race.ThermalWarning && !race.CoolingDamaged && !race.ThermalFailure,
+                $"{car} healthy cooling on push laps");
             Console.WriteLine($"{car} at Zolder, three clean timed laps, kerb risk {race.MechanicalRisk:P1}.");
             int events = race.DamageEvent;
             float best = race.BestLap;

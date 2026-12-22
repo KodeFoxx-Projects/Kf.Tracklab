@@ -2,6 +2,47 @@ using System;
 
 namespace TrackLab;
 
+// Fractions of the class's aerodynamic load, not of its mechanical grip.
+// These are game tuning parameters. Underfloor and body load survive a lost wing.
+internal readonly record struct AeroDamage(bool Front, bool Rear, float FrontLoss, float RearLoss)
+{
+    public float Loss => FrontLoss + RearLoss;
+    public float Grip(Vehicle car,float speed)
+    {
+        float clean=car.GripAt(speed);
+        return clean-(clean-car.Grip)*Loss;
+    }
+
+    // The removed load acts at its axle. A missing splitter shifts the
+    // remaining balance rearward, a lost rear wing makes the tail less stable.
+    public float FrontBias(Vehicle car,float speed,float front)
+    {
+        float available=Grip(car,speed);
+        float aero=(car.GripAt(speed)-car.Grip)/available;
+        return (front*Loss-FrontLoss)*aero;
+    }
+
+    // Solve v² / radius = mechanical grip + remaining aero × v² for
+    // the same corner at the reduced coefficient of downforce.
+    public float CornerSpeed(Vehicle car,float speed) =>
+        speed/MathF.Sqrt(1+Loss*(car.GripAt(speed)-car.Grip)/car.Grip);
+
+    public AeroDamage Strike(CarClass type,float load,bool rear)
+    {
+        var (nose,tail,opposite,splitter,wing)=type switch
+        {
+            CarClass.Formula => (9,12,34,.28f,.33f),
+            CarClass.GT => (13,15,37,.21f,.31f),
+            CarClass.ClioCup => (17,21,41,.09f,.12f),
+            CarClass.M2CS => (16,18,41,.12f,.23f),
+            _ => (20,24,44,0f,0f)
+        };
+        bool front=Front || load>=(rear ? opposite : nose);
+        bool back=Rear || load>=(rear ? tail : opposite);
+        return new(front,back,front?splitter:0,back?wing:0);
+    }
+}
+
 public sealed partial class HotLap
 {
     // Kerb stress and suspension damage are opt-in. Wall collisions, pit
@@ -14,6 +55,37 @@ public sealed partial class HotLap
     public bool KerbFailure { get; private set; }
     public bool DriverRequestsHelp { get; private set; }
     public int DamageEvent { get; private set; }
+    private AeroDamage _aero;
+    public bool FrontPanelLost => _aero.Front;
+    public bool RearPanelLost => _aero.Rear;
+    public bool FrontAeroLost => _aero.FrontLoss>0;
+    public bool RearAeroLost => _aero.RearLoss>0;
+    public float DownforceLoss => _aero.Loss;
+    private float GripWithDamage(float speed) => DownforceLoss>0 ? _aero.Grip(_car,speed) : _car.GripAt(speed);
+    public float CoolantTempC { get; private set; } = 88;
+    public bool CoolingDamaged { get; private set; }
+    public bool ThermalWarning { get; private set; }
+    public bool ThermalFailure { get; private set; }
+
+    // Independent of tyre temperature. A compromised radiator still copes
+    // with an easy return to the box. Holding power on raises temperature
+    // over tens of seconds, with a window to lift before a terminal fault.
+    internal void UpdateCooling(float dt,float throttle,float rpm)
+    {
+        if (RedStop || IsPractice || _state==State.Service) return;
+        float load=Math.Clamp(throttle,0,1)*(.45f+.55f*Math.Clamp(rpm,0,1));
+        float equilibrium=86+load*(CoolingDamaged?62:14);
+        CoolantTempC+=(equilibrium-CoolantTempC)*Math.Min(1,dt*.061f);
+        ThermalWarning=CoolingDamaged && CoolantTempC>=(ThermalWarning?105:113);
+        if (!ThermalWarning || CoolantTempC<133) return;
+        ThermalFailure=true;
+        Damage=4;
+        LapValid=FinishRequested=false;
+        InvalidateSplits();
+        Hazard(TrackFlag.DoubleYellow,3);
+        _stoppage=TrackFlag.Red;
+        ReportDamage(false);
+    }
 
     private float SuspensionPull => SuspensionWheel < 0 || SuspensionBroken ? 0 :
         (SuspensionWheel % 2 == 0 ? -1 : 1) * (SuspensionWheel < 2 ? .035f : .02f) * Math.Min(1, Speed / 8);
@@ -21,6 +93,9 @@ public sealed partial class HotLap
     private void RepairMechanics()
     {
         MechanicalRisk = 0;
+        _aero=default;
+        CoolingDamaged=ThermalWarning=ThermalFailure=false;
+        CoolantTempC=88;
         SuspensionWheel = -1;
         SuspensionBroken = DriverRequestsHelp = KerbFailure = ParkedByEngineer = false;
     }
@@ -87,9 +162,14 @@ public sealed partial class HotLap
 
     private void ImpactStress(float normalSpeed, int index, bool severe)
     {
-        if (!MechanicalTrouble || IsPractice) return;
-        float load = normalSpeed / _car.ImpactResistance;
-        MechanicalRisk = Math.Min(1, MechanicalRisk + load * load / 1156);
+        if (IsPractice) return;
+        // A structural failure on a heavy barrier strike follows from
+        // the impact even with random kerb failures disabled.
+        if (MechanicalTrouble)
+        {
+            float load = normalSpeed / _car.ImpactResistance;
+            MechanicalRisk = Math.Min(1, MechanicalRisk + load * load / 1156);
+        }
         if (MechanicalRisk < .45f && !severe) return;
         SuspensionWheel = index;
         SuspensionBroken = severe || MechanicalRisk >= 1;

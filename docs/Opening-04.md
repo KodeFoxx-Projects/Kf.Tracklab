@@ -1,65 +1,49 @@
-# TrackLab 0.4 opening · One bend, two outcomes
+# TrackLab 0.4 opening · Slipstream
 
-The player opens the radius of a bend. Three Formula cars show what fits. A GT car uses the last strip of painted kerb to get out cleanly. The next driver asks too much of the rear tyres, catches a slide once, then runs out of room. Hold the silence just long enough for the wall to arrive.
+Open a bend at Ardenne Park. Watch a Clio and an M2 converge under Heathrow's terminal, then dive past the cathedral at Antwerp. Back at Ardenne, one camera follows a pair of Formula cars from golden sunlight into rain. A GT rides the wet kerb. The next driver loses the rear.
 
-This is the [#143](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/143) cut plan. Keep the existing 14 camera cues on Ardenne Park. The matching kerb paint, revised framing and contrast between exits below are directions for the next picture pass. The timing and score references are from the current build. No new release capture is approved by this document.
+![Twenty in-engine stills from the designer, M2 and Formula details, Heathrow, Antwerp, sunset, rain, impact and flatbed recovery](media/04-opening.jpg)
 
-## Picture and sound
+Godot stages this [0.4 opening](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/186) with the game's circuits, cars, liveries, lighting, weather and recovery equipment. These twenty frames come from the running game. The camera, animated plans and music follow a shared clock.
 
-Seconds start on the first frame of the blueprint. The KodeFoxx ident runs for 2.40 s beforehand. Let its voice decay over the first violin. [OpeningShots.cs](../Editor/OpeningShots.cs) owns the cut times, [Opening.cs](../Editor/Opening.cs) the staging and [intro.mjs](../tools/intro.mjs) the mix. Section numbers below are zero-based geometry indices.
+**29.00 seconds** of picture and sound follow the initial graphics warm-up. The 2.40 s KodeFoxx signature leads into **Slipstream**, an original 26.60 s score. The final credit reads “Designed by Yves Schelpe and Codex · KodeFoxx”.
 
-| Start | Camera | Direction and audible cue |
+## Shot list
+
+The score starts at 0.00 on the first frame of the editor. Add 2.40 s to locate a cue relative to the studio signature.
+
+| Score time | Shot | What to watch and hear |
 | ---: | --- | --- |
-| 0.000 | Blueprint | Start on the moving grid. Track the white centreline around the first bend as the solo bow enters at 0.08. Leave space above the music for the last breath of the ident. |
-| 2.200 | Livery | Keep the GT wheels registered through three paints. Change on the bass at 2.875 and 3.550. Follow the leading stripe into the next shot. |
-| 4.450 | LowFront | Introduce two Formula cars. Hold the nose of the closing car in the right third as the first violin section joins. |
-| 5.800 | FlyBy | Cut on wheel rotation to the quicker car. The lead has shrunk from 9 m to 2.52 m. Preserve travel direction and let the pass cross the stereo field. |
-| 6.500 | Chase | Chase the GT pair into section 1. Leave an open strip of road ahead so the viewer can anticipate the apex. |
-| 7.670 | Truck | Match the previous lane and bend. Hold the truck's slower body roll for one bass figure, then cut on the outside wheel. |
-| 8.390 | CornerEdit | Pick the handle at 8.950. Drag section 4 from a 19 m radius to its actual radius over 9.080–10.060. Use the paired clicks at 8.950 and 9.021 to audition **Classic → Tricolour** on the preview circuit. Leave the final pattern visible. |
-| 10.390 | Overhead | Fly over that same section 4 in the same orientation. Keep the last shape and painted apex fixed under the cut. Follow three cars from 63 m down to 41 m, banking gently across the bend. |
-| 11.195 | Braking | Match the front wheel to a low view on section 1. Let the nose settle under braking. Friction starts on the cut, with blips at 11.290 and 11.645. Release pressure around 11.855. Heat should rise and decay in the swept band. Keep the hub dark. |
-| 12.000 | Approach | Two Formula cars arrive through rain. Preserve the lead car and the second spray trail as lightning hits at 12.680. Let the score give way to the approaching engines. |
-| 13.540 | TracksidePass | Continue the same pan without a lens reset. Cross alongside at 13.860, swing behind and hold the green gantry at 14.620. Keep both brake lights readable in the spray. |
-| 14.720 | Kerb | Follow the GT's inside wheels over the 85 mm strip. The apex splash lands at 15.920. At 34 m/s and 2.79 m wheelbase, rear-axle sound follows front by 82 ms. Match the earlier paint. Stay until the suspension settles and the car straightens. |
-| 17.120 | Contact | Match the GT's exit angle with a Formula car losing the rear. Show the driver's correction and the remaining barrier distance in one frame. Cut the scrub at 19.020, exactly when the body hits. Debris leaves after contact. |
-| 19.990 | TitleBoom | Resolve the rebound into the TrackLab mark. Keep the climbing string figures clear of the impact tail. The three strokes at 20.834, 21.256 and 21.678 carry the underline, studio mark and final hold. Use **Designed by Yves Schelpe and Codex · KodeFoxx**. |
-| 22.100 | Menu | Land the last chord with the menu. Fade under the player's mix from 22.160. The film clock ends at 23.100. Check the first menu input and the absence of a second music attack. |
+| 0.00 | CornerEdit | The grid tightens around Turn 5 at Ardenne Park. A radius drag starts at 19 m and redraws the bend under the opening strings. |
+| 2.40 | Livery | The M2 CS Racing keeps rolling as its paint changes twice on the beat at 3.075 and 3.750. Follow the wheels through all three designs. |
+| 4.60 | Helmet | Sunlight crosses the moving Formula driver's helmet. |
+| 5.75 | Braking | The nose dips under braking. A narrow band of brake heat builds and fades around a dark hub. |
+| 6.55 | RunwayDive | Fly over Heathrow and tilt to a plan view. A projected edit moves Turn 3 and opens its 24 m radius. The guides settle on the actual kerbs as the grid fades. |
+| 9.05 | RunwayPan | Pick up the same Clio Cup and M2 at track level as the gap closes. |
+| 10.50 | CityOrbit | Swing past the west face of Antwerp's cathedral into a steep overhead. |
+| 12.77 | StreetPass | Follow the truck through the same street from the roadside. |
+| 14.02 | Approach | Start a continuous 4.20 s Formula pan. The lead car changes paint at 14.56, 15.11 and 15.65 as the shadows shift. Clouds build before first drops at 15.15, road wetting at 15.45 and spray at 15.70. |
+| 17.04 | TracksidePass | Hold the pan through the closest pass at 17.36 and the green gantry. The rain grows throughout the move. Check for any flash or focus reset. |
+| 18.22 | Kerb | Carry the rain into the GT shot. The tyres hit standing water at the apex at 19.42. |
+| 20.62 | Contact | Start in the cockpit, then cut outside at 21.24. The score pulls back before the impact at 22.52. Watch for detached parts, dust and double yellow. |
+| 23.49 | TitleBoom | Pull back over the live flatbed lift. The damaged Formula car stays on screen under the TrackLab title. The beacons catch the lens. |
+| 25.60 | Menu reveal | Restore the player's graphics profile. Let the final second of music fade into the menu. |
+| 26.60 | End | The menu owns the camera and sound. |
 
-Use [the editor's preview geometry](../Editor/OpeningEditor.cs), [the axle and spray paths](../Editor/OpeningKerb.cs) and [the braking and contact choreography](../Editor/OpeningMontage.cs). Change only the film copy. Keep saved tracks and player colours intact. Compare a clean exit and a failed correction at full speed before adding shake or blur.
+## Staging and rendering
 
-## Score rehearsal
+[OpeningShots.cs](../Editor/OpeningShots.cs) sets the cut times. [Opening.cs](../Editor/Opening.cs) stages the cars and warms the venue cameras, menu lighting and graphics paths behind the slate. [OpeningRaster.cs](../Editor/OpeningRaster.cs) uses the editor's geometry solver on a temporary circuit copy for the runway drag. [OpeningLift.cs](../Editor/OpeningLift.cs) operates the recovery rig. The sweeps, grids and colour treatment belong to the film.
 
-[The arrangement](../tools/orchestra.mjs) already uses the soft VSCO Community Edition solo violin recordings listed in the [opening credits](../Assets/Intro-LICENSE.txt). Listen for the broad upper A5 → E5 → F♯5 over the editor. The answer starts early at 9.980 with solo E4, then A4, B4 and C♯5. Its attacks cross the overhead cut. Leave the cello and kick to mark the cut itself. If the answer sounds doubled, isolate the synthetic hook before raising the solo.
+During playback the camera uses 18-sample focus, high lighting, shadows, full crowds, lens flares and rain, with a vignette and soft highlight roll-off. The world targets 3.69 megapixels with scale bounded between 0.25× and 1.25×. Multisampling uses 4× through 2.30 megapixels and 2× above that. Titles and controls stay at native resolution. Completion and skip restore the chosen graphics settings without writing new preferences.
 
-Run from the repository root with Node. The preview stays under `.tools`.
+## Timing reference
 
-```sh
-node tools/orchestra.mjs --download
-node tools/intro.mjs --preview
-node --test tools/check-opening.test.mjs
-```
-
-For an orchestra-only audition, reuse the preview's WAV header and allow 6 dB of headroom for the unmastered peaks. This excludes the engine, electronic rhythm, final mastering and menu automation. The preview stays intact.
-
-```sh
-node --input-type=module -e "import { orchestra } from './tools/orchestra.mjs'; import { readFileSync,writeFileSync } from 'node:fs'; const wav=readFileSync('.tools/orchestra/preview.wav'); orchestra(23.1).forEach((v,i)=>wav.writeInt16LE(Math.round(32767*v*.08553141737202286/2),44+2*i)); writeFileSync('.tools/orchestra/bows.wav',wav)"
-```
-
-The current 48 kHz preview matches `Assets/Intro.wav` byte for byte. Its peak is −1.26 dBFS and RMS is −15.54 dBFS. These reference RMS readings use the orchestra at its calibrated mix gain, before the audition file's extra 6 dB of headroom.
-
-| Window | Orchestra alone, dBFS | Full mix, dBFS |
-| --- | ---: | ---: |
-| First half second | −26.4 | −37.7 |
-| Editor 8.39–10.00 | −13.4 | −15.2 |
-| Aerial answer 10.39–12.00 | −16.2 | −16.2 |
-| Reveal 22.10–22.50 | −7.6 | −10.1 |
-| Tail 22.80–23.10 | −12.1 | −26.1 |
+One 1440 × 900 rehearsal on an Apple M5 with Godot 4.8 Compatibility and the dummy audio driver reached the signature in 2.99 s. The signature lasted 2.404 s. Across 3,135 score frames, p95 was 10.35 ms, p99 was 15.21 ms and the slowest frame took 25.79 ms. The paired run and engine logs put the menu at 25.603 s, with a largest cue offset of 9 ms. This development run preceded the final decal contrast adjustment. Windows playback and audible transitions need separate checks.
 
 ## Rehearse on Windows
 
-1. Run `./tools/preview.ps1 --headless '--' '--smoke' '--intro-controls-probe'`. Check pointer, Escape, Space, F6, music gain and persisted mute. Repeat a real skip during the wet pass. No drops, debris or engine tail should survive into the menu.
-2. Keep the game visible and focused. Run `./tools/preview.ps1 --windowed --resolution 1280x800 --log-file "$PWD/Builds/intro-probe.log" '--' '--smoke' '--intro-probe' '--hold-size'` with the local Builds folder present. Repeat without `--hold-size` to exercise resizing. For the exported game use `-- --smoke --intro-probe --hold-size --package-display` without window overrides.
-3. Use the printed `TRACKLAB_RUN_LOG` path and the matching probe log with `node tools/check-opening.mjs "<run.jsonl>" "<intro-probe.log>"`. The 14 cues following the opening frame must land within 50 ms of their targets. A frame at or above 150 ms fails the checker. A passing checker can still hide a visible hitch.
-4. Compare a cold start and a repeat on the same display. Review 60 FPS Windows and 30 FPS Mac pacing, particularly the edit rebuild, the first rain and the title. Check [Mac probe instructions](Release.md) for the corresponding live run. Record late cues, speed changes, missed sound events and any visible hitches in the testing issue.
-5. Listen through the menu with music at normal level and again muted. Sign off on both controls and the moving picture before replacing any release GIF or video.
+1. Run `./tools/preview.ps1 --headless '--' '--smoke' '--intro-controls-probe'`. Check pointer, Escape, Space, F6, music gain and persisted mute. Repeat a real skip in rain and during recovery. Check that the menu is free of droplets, debris, vehicles from the film and engine tails.
+2. Keep the game visible and focused. With the local Builds folder present, run `./tools/preview.ps1 --windowed --resolution 1440x900 --log-file "$PWD/Builds/intro-probe.log" '--' '--smoke' '--intro-probe' '--hold-size'`. Repeat without `--hold-size` to exercise resizing. For the exported game use `-- --smoke --intro-probe --hold-size --package-display` without window overrides.
+3. Pair the printed `TRACKLAB_RUN_LOG` path with that session's probe log and run `node tools/check-opening.mjs "<run.jsonl>" "<intro-probe.log>"`. The 13 cues after the opening frame must land within 50 ms. A recorded frame of 150 ms or longer fails the check.
+4. Compare a cold start and a repeat on the same display. Check [rendering targets](Rendering-review.md) separately, with p95 frame time at or below 16.67 ms for Windows and 33.33 ms for Mac. Review the terminal edit, rain, lift and menu reveal in motion. Record missed sound events, stalls and settings in [the Windows test issue](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/170).
+5. Listen through the menu at normal music volume and muted. For an independent score audition, fetch the samples once with `node tools/orchestra.mjs --download`, then use `node tools/intro.mjs --preview` to create `.tools/orchestra/preview.wav`. Check the timing verifier with `node --test tools/check-opening.test.mjs` after any cue changes.

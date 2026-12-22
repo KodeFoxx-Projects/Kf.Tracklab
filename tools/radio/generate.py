@@ -315,6 +315,30 @@ LESSONS = {
                   "The team's taken your line on board. Good work.",
                   "We've switched to your line. Nice job."],
 }
+DIAGNOSTICS = {
+    "inspectcar": ["Can you check the car? That was a hit.",
+                   "How's the car looking on the data?",
+                   "Something feels off. Can you have a look?",
+                   "Check for damage, please. What can you see?"],
+    "aerofront": ["Front downforce is down. Brake early and box.",
+                  "We've lost front grip. Easy on entry. Box this lap.",
+                  "Front aero damage. Slow it down before turn in. Box.",
+                  "You'll feel understeer. Brake sooner and come in."],
+    "aerorear": ["We've lost rear downforce. Gentle on the power. Box.",
+                 "Rear aero damage. Watch the back end and box.",
+                 "The rear's light. Smooth inputs all the way back.",
+                 "Rear grip is down. Take it easy on exit and come in."],
+    "checkbody": ["We've got body damage. Bring it back for repairs.",
+                  "We see the damage. Stay off the kerbs and box.",
+                  "There's damage to the bodywork. Box this lap.",
+                  "We've checked. Bring it in, we'll fix the bodywork."],
+    "cooling": ["Water temperature's climbing. Lift early and box.",
+                "We're running hot. Short shift and bring it in.",
+                "Coolant's getting hot. Back off and box this lap.",
+                "We're losing cooling. Lift and coast back to the pits."],
+    "coolcopy": ["Copy, taking it easy now.", "Yeah, I see it. Backing off.",
+                 "Understood, I'll short shift.", "Okay, lifting early."],
+}
 DIALOGUE.update(FLAGS)
 DIALOGUE.update(IMPACT)
 DIALOGUE.update(EXCHANGES)
@@ -323,6 +347,7 @@ DIALOGUE.update(TECHNIQUE)
 DIALOGUE.update(WEATHER)
 DIALOGUE.update(FORECAST)
 DIALOGUE.update(LESSONS)
+DIALOGUE.update(DIAGNOSTICS)
 for key, takes in DIALOGUE.items():
     if len(set(takes)) < 3:
         raise ValueError(f"{key} needs at least three distinct takes")
@@ -422,7 +447,7 @@ def generate(bank, download):
     voice = load_voice(bank, download)
     clips = {}
     for key, text in LINES.items():
-        if any(key.split("_")[0] in group for group in (EXCHANGES, COACHING, IMPACT, FLAGS, TECHNIQUE, WEATHER, FORECAST, LESSONS)):
+        if any(key.split("_")[0] in group for group in (EXCHANGES, COACHING, IMPACT, FLAGS, TECHNIQUE, WEATHER, FORECAST, LESSONS, DIAGNOSTICS)):
             continue
         if bank == "EngineerF":
             # The isolated digits need a longer vowel in this voice.
@@ -475,6 +500,7 @@ def write_bank(bank, clips):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--diagnostics-only", action="store_true")
     parser.add_argument("--lessons-only", action="store_true")
     parser.add_argument("--weather-only", action="store_true")
     parser.add_argument("--forecast-only", action="store_true")
@@ -487,6 +513,14 @@ if __name__ == "__main__":
     parser.add_argument("--download", action="store_true", help="Download missing voice models")
     args = parser.parse_args()
     for name in args.voice or MODELS:
+        if args.diagnostics_only or not any((args.lessons_only, args.forecast_only, args.weather_only,
+                                            args.technique_only, args.flags_only, args.impact_only,
+                                            args.coaching_only, args.exchanges_only)):
+            voice = load_voice(name, args.download)
+            write_bank(name + "Diagnostics", {key: render(voice, key, text) for key, text in LINES.items()
+                                              if key.split("_")[0] in DIAGNOSTICS})
+        if args.diagnostics_only:
+            continue
         if args.lessons_only or not any((args.forecast_only, args.weather_only, args.technique_only,
                                         args.flags_only, args.impact_only, args.coaching_only, args.exchanges_only)):
             voice = load_voice(name, args.download)

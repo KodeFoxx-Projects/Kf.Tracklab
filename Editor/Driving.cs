@@ -253,6 +253,7 @@ public partial class Studio
         ResetTelemetryLap(); race.ResetCar(); stamping=false; ResetDirector();
         model.Repair();
         damage=mistakes=lamps=0;
+        warnedCooling=false;
         lastFlag=TrackFlag.None;
         pitCalled=false;
         latG=longG=previewTime=0;

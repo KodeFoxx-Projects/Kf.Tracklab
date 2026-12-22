@@ -87,9 +87,9 @@ public partial class RaceCar
                 Sides(0,.873f,.478f,-.187f,1.08f,.323f);
                 Top(m,1,.778f,-1.401f,.768f,.246f,.148f);
                 Rear(m,2,.659f,2.025f,.408f,.127f);
-                Number(m,new(.364f,1.203f,1.711f),Vector3.Right,new(0,-.682f,.731f),.146f,true);
+                Number(m,new(.364f,1.203f,1.79f),new(1,0,-.076f),new(0,-.682f,.731f),.146f,true);
                 for(int s=-1;s<=1;s+=2)
-                    Number(m,new(.719f*s,1.157f,.853f),new(0,0,-s),new(s*.288f,-.96f,0),.164f,true);
+                    Number(m,new(.73f*s,1.157f,.853f),new(0,0,-s),new(s*.288f,-.96f,0),.164f,true);
                 break;
             case (CarClass.M2CS,_):
                 Sides(0,.897f,.456f,-.124f,1.152f,.344f);
@@ -97,7 +97,7 @@ public partial class RaceCar
                 Top(m,2,.873f,-1.064f,.544f,.183f,.019f);
                 Number(m,new(0,1.363f,.403f),Vector3.Right,new(0,.027f,1),.333f);
                 for(int s=-1;s<=1;s+=2)
-                    Number(m,new(.718f*s,1.089f,.781f),new(0,0,-s),new(s*.387f,-.922f,0),.181f,true);
+                    Number(m,new(.735f*s,1.089f,.781f),new(0,0,-s),new(s*.387f,-.922f,0),.181f,true);
                 break;
             case (CarClass.Formula,0):
                 Sides(0,.783f,.347f,.02f,.593f,.198f,-.052f);

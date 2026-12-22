@@ -316,10 +316,13 @@ public partial class Studio
             int id=PartnerOrder.Value[position];
             Rect2 tile=new(x+i%3*(col+8),y+119+i/3*73,col,65);
             if(id==CurrentBrand) Box(tile.Grow(2),Accent,9);
-            Box(tile,Hot(tile)?Hover:Ink,7);
+            bool light=SponsorMarks.LightTile(id);
+            Color surface=light?new("e6e9ef"):new("222530");
+            if(Hot(tile)) surface=surface.Lerp(Accent,.24f);
+            Box(tile,surface,7);
             float width=Math.Min(col-18,93);
             DrawTextureRectRegion(atlas,new Rect2(tile.GetCenter().X-width/2,tile.Position.Y+5,width,width/3),SponsorMarks.Region(id));
-            Label(SponsorMarks.Names[id],tile.GetCenter().X,tile.End.Y-14,12,Text,bold,.5f,col-12);
+            Label(SponsorMarks.Names[id],tile.GetCenter().X,tile.End.Y-14,12,light?new Color("161924"):Colors.White,bold,.5f,col-12);
             Register(tile,()=>BrandAt(id),"Apply "+SponsorMarks.Names[id],PadFocus.Item);
         }
         int main=garage.Sponsor(ClassId,0,workshopHelmet);

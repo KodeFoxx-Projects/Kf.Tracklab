@@ -38,6 +38,29 @@ public partial class CircuitWorld : Node3D
     }
 
     public void WetSurface(float rain)=>UpdateAtmosphere(rain,Mathf.SmoothStep(0,.42f,rain));
+    internal Vector3 FilmSun { get; private set; }=SunDirection;
+    internal void FilmWeather(float wetness,float cloud)
+    {
+        UpdateAtmosphere(wetness,cloud,1-cloud);
+        if(_sun==null) return;
+        // The airborne moisture and the asphalt dry independently in races.
+        // This time-lapse moves only the film light. Keep the sky disc,
+        // flare and the direction of the long moving shadows in agreement.
+        var tilt=new Vector3(-8.8f-cloud*3.71f,-147.1f+cloud*5.58f,0);
+        if(_sun.RotationDegrees.IsEqualApprox(tilt)) return;
+        _sun.RotationDegrees=tilt;
+        FilmSun=_sun.Basis.Z;
+        if(_air.Sky.SkyMaterial is ShaderMaterial sky) sky.SetShaderParameter("sun_direction",FilmSun);
+    }
+
+    internal void EndFilmWeather()
+    {
+        if(FilmSun==SunDirection) return;
+        FilmSun=SunDirection;
+        if(_sun!=null && _perspective) _sun.RotationDegrees=new(-12.51f,-141.52f,0);
+        if(_air.Sky.SkyMaterial is ShaderMaterial sky) sky.SetShaderParameter("sun_direction",SunDirection);
+        WetSurface(0);
+    }
 
     public void SetTrackSun(DirectionalLight3D sun)
     {

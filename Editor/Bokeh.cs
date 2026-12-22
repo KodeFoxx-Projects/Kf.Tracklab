@@ -11,7 +11,7 @@ public partial class Studio
     bool focusReference = false; // Compare the original lens at the same render scale.
     int currentFocusTaps;
     bool markShaderReady;
-    int FocusTaps => quality >= 2 || focusReference ? 18 : 8;
+    int FocusTaps => filmLook || quality >= 2 || focusReference ? 18 : 8;
     Shader? fullLens, compactLens;
 
     void InitBokeh()

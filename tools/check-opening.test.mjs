@@ -16,9 +16,12 @@ function fixture(t) {
         [100, 'stall', 'Frame 492 ms'], [1600, 'event', 'KodeFoxx splash'], [4000, 'event', 'Intro started'],
         [19659, 'sample', 'fps=73.8 maxFrameMs=118 framesOver50ms=1']
     ];
-    for (const [name, ms] of [['Livery', 2200], ['LowFront', 4450], ['FlyBy', 5800], ['Chase', 6500],
-        ['Truck', 7670], ['CornerEdit', 8390], ['Overhead', 10390], ['Braking', 11195], ['Approach', 12000],
-        ['TracksidePass', 13540], ['Kerb', 14720], ['Contact', 17120], ['TitleBoom', 19990], ['Menu reveal', 22100]]) {
+    for (const [name, ms] of [
+        ['Livery', 2400], ['Helmet', 4600], ['Braking', 5750],
+        ['RunwayDive', 6550], ['RunwayPan', 9050], ['CityOrbit', 10500], ['StreetPass', 12770],
+        ['Approach', 14020], ['TracksidePass', 17040], ['Kerb', 18220],
+        ['Contact', 20620], ['TitleBoom', 23490], ['Menu reveal', 25600]
+    ]) {
         const time = (ms / 1000).toFixed(3);
         rows.push([4000 + ms, 'event', `${name === 'Menu reveal' ? '' : 'Intro '}${name} at ${time}s · cue ${time}s`]);
     }
@@ -55,10 +58,10 @@ test('probe catches a full-screen hitch across a focus gap despite the engine pa
 
 test('a clean probe cannot override a JSONL stall during the film', t => {
     const { check, rows, summary } = fixture(t);
-    rows.push([23252, 'stall', 'Frame 157 ms · intro']);
+    rows.push([26252, 'stall', 'Frame 157 ms · intro']);
     const result = check(summary);
     assert.equal(result.status, 1);
-    assert.match(result.stderr, /Contact at 19\.252 s · 157 ms frame/);
+    assert.match(result.stderr, /Contact at 22\.252 s · 157 ms frame/);
 });
 
 test('rejects mismatched, truncated, ambiguous or malformed probe logs', t => {

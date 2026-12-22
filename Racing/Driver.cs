@@ -249,6 +249,7 @@ public sealed partial class HotLap
         else if (Attacking && PushPace!=HardPush.PacePlan.Standard)
             pace+=PushPaceAt((speeds[i+1]-speeds[i])/Math.Max(.0001f,span),learned);
         if(DebrisSeconds>0) pace*=.72f;
+        if(DownforceLoss>0) speed=_aero.CornerSpeed(_car,speed);
         float grip = TyreGrip;
         var road = _layout.Road;
         float banking = float.Lerp(road[i].Banking, road[i+1].Banking, t);
@@ -264,7 +265,7 @@ public sealed partial class HotLap
         {
             // A worn tyre slows a high-downforce car twice: it also loses aero load
             // as it slows. Re-solve the lateral limit at the current grip level.
-            float aero = _car.Downforce * Math.Min(1, speed*speed/(_car.TopSpeed*_car.TopSpeed));
+            float aero = _car.Downforce * (1-DownforceLoss) * Math.Min(1, speed*speed/(_car.TopSpeed*_car.TopSpeed));
             grip /= 1 + (1-grip)*aero/_car.Grip;
         }
         return Math.Clamp(speed * (Attacking ? 1 : _car.Pace) * pace * MathF.Sqrt(grip), 5, _car.TopSpeed);
@@ -317,7 +318,7 @@ public sealed partial class HotLap
             // Descents lengthen the braking zone. Use the same slope force
             // as the vehicle, leaving some grip for turning into the corner.
             float slope = Grade;
-            float braking = Attacking ? _car.GripAt(Speed*.7f)*.92f : _car.Grip*.78f;
+            float braking = Attacking ? GripWithDamage(Speed*.7f)*.92f : _car.Grip*.78f;
             float safeBrake = Math.Max(2, braking * TyreGrip
                 + Gravity * slope / MathF.Sqrt(1 + slope * slope));
             // Look beyond the immediate target for slower entries, especially
@@ -356,7 +357,7 @@ public sealed partial class HotLap
         // Ease the brake off as the front tyres take a set. Feed power back
         // in as steering unwinds. Pedals share the same tyre budget as steering.
         float sideDemand = curvature * Speed * Speed;
-        float capacity = _car.GripAt(Speed);
+        float capacity = GripWithDamage(Speed);
         float roll = CarRoll;
         if (roll != 0)
         {
@@ -376,7 +377,7 @@ public sealed partial class HotLap
         // entry. Keep the pressure limit as the track dries on the same set.
         if ((Attacking || _water != null) && _state == State.Running && (!PitRequested || ManagingHeat))
         {
-            float available = _car.GripAt(Speed) * TyreGrip * reserve;
+            float available = GripWithDamage(Speed) * TyreGrip * reserve;
             if (Attacking)
             {
                 float drive = Math.Min(_car.DriveForce, _car.Power / Math.Max(Speed, 1)) / (_car.Mass + _car.FuelMass * Fuel);

@@ -61,6 +61,7 @@ public partial class Studio
     void StageMenu()
     {
         warmupFrames=0;
+        filmCrowd.Stop();
         if (film!=null) FinishFilm();
         displayCar!.Visible=true;
         PlaceCar(displayCar,anchor,front,layout.Length>16?0:-.43f);

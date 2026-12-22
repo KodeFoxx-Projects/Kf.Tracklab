@@ -131,8 +131,23 @@ public partial class Studio
         await TabPage(1);
         Check(PartnerOrder.Value.Length==Garage.SponsorCount && SponsorMarks.Names.Length==Garage.SponsorCount,
             "matching atlas, gallery and save file");
-        for(int i=0;i<Garage.SponsorCount;i++)
-            Check(Array.IndexOf(PartnerOrder.Value,i)>=0,"partner visible "+i);
+        using(var sheet=SponsorMarks.Texture(this).GetImage())
+        {
+            for(int i=0;i<Garage.SponsorCount;i++)
+            {
+                Check(Array.IndexOf(PartnerOrder.Value,i)>=0,"partner visible "+i);
+                int x=i%8*192,y=i/8*64,ink=0;
+                foreach(int u in new[]{3,188})
+                    foreach(int v in new[]{2,61})
+                        Check(sheet.GetPixel(x+u,y+v).A<.01f,"transparent surround "+SponsorMarks.Names[i]);
+                for(int u=0;u<192;u+=3)
+                    for(int v=0;v<64;v+=3)
+                        if(sheet.GetPixel(x+u,y+v).A>.36f) ink++;
+                Check(ink>12 && ink<1200,"visible unboxed artwork "+SponsorMarks.Names[i]);
+            }
+            int first=Garage.SponsorCount;
+            Check(sheet.GetPixel(first%8*192+4,first/8*64+3).A>.99f,"solid race number plate");
+        }
         await Mouse(groupButton);
         var end=GroupArea(CollectionCount-1);
         TabTo(end);

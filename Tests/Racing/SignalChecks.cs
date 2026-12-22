@@ -17,7 +17,7 @@ static class SignalChecks
             $"{race.Surface}, {race.Progress:F0} m, {race.Speed:F1} m/s");
     }
 
-    static void CheckStunt(Circuit track, Layout layout, RaceLine line, CarClass car)
+    static void CheckStunt(Circuit track, Layout layout, RaceLine line, CarClass car, ClearanceMap clearance)
     {
         var race = new HotLap(track, layout, line, car, RunPlan.Push) { ExternalRecovery = true };
         var box = race.Position;
@@ -39,7 +39,10 @@ static class SignalChecks
         for (int tick = 0; tick < 22 * 120 && race.StagingCrash; ++tick)
         {
             var before = race.Position;
+            float previousLoss=race.CrashSlip;
             race.StepCrash(Step);
+            Check(race.CrashSlip is >=0 and <=1 && Math.Abs(race.CrashSlip-previousLoss)<.05f,
+                $"{name} loss of control ramps over multiple steps");
             if (tick < 3 * 120) Check(race.ApproachingCrash, $"{name} drive to a suitable corner before the miss");
             if (!race.NeedsRecovery) Check((race.Position-before).Length() < 1, $"{name} continuous approach");
         }
@@ -49,8 +52,9 @@ static class SignalChecks
         Until(race, () => race.Flag == TrackFlag.Red && race.Speed == 0, 15);
         Check(race.Phase == "STOPPED" && !race.TryStageCrash() && race.LapTime == elapsed &&
             race.Lap == lap && race.SplitCount == gates && !race.LastCrossingTimed, $"{name} stop with frozen timing");
+        RecoveryPathChecks.CheckPickup(track,layout,clearance,race.Position,race.Forward,car);
         race.ResetCar();
-        Check(!race.StagingCrash && !race.NeedsRecovery && race.Damage == 0 && race.Position == box &&
+        Check(!race.StagingCrash && !race.NeedsRecovery && race.CrashSlip==0 && race.Damage == 0 && race.Position == box &&
             race.Phase == "PIT BOX", $"{name} repaired after transport");
 
         // A reset during the run-up must also discard every pending stunt tick.
@@ -176,8 +180,10 @@ static class SignalChecks
         Until(crash, () => crash.Flag == TrackFlag.Yellow, 4, throttle: 1);
         Check(crash.Surface is Surface.Grass or Surface.Gravel && !crash.LapValid, "runoff yellow");
         Until(crash, () => crash.ImpactCount > 0, 3, throttle: 1);
-        Check(crash.Flag == TrackFlag.DoubleYellow && crash.ImpactSpeed > 39 && crash.Damage == 2 &&
+        Check(crash.Flag == TrackFlag.DoubleYellow && crash.ImpactSpeed >= 55 && crash.Damage >= 3 &&
             crash.PitRequested && !crash.FinishRequested, "major impact overrides queued finish");
+        Check(crash.FrontAeroLost && crash.RearAeroLost && crash.DownforceLoss>.5f &&
+            crash.SuspensionBroken && !crash.MechanicalTrouble,"heavy impacts break suspension and aero without random faults");
         Check(crash.HasLostWheel && !crash.HasTornTyre && crash.Wheel(1) == WheelDamage.Detached &&
             crash.Wheel(3) == WheelDamage.Detached && crash.Wheel(0) == WheelDamage.Intact &&
             crash.Wheel(2) == WheelDamage.Intact && crash.ImpactWheel == 1 && crash.NeedsRecovery,
@@ -190,6 +196,7 @@ static class SignalChecks
         Check(crash.RedStop && crash.Flag == TrackFlag.Red && crash.Speed == 0, "red held at rest before AI tow");
         Until(crash, () => crash.Phase == "SERVICE", 4);
         Check(!crash.NeedsRecovery && !crash.HasLostWheel && crash.Wheel(1) == WheelDamage.Intact &&
+            !crash.SuspensionBroken && !crash.FrontPanelLost && !crash.RearPanelLost && crash.DownforceLoss==0 &&
             crash.Wheel(3) == WheelDamage.Intact &&
             crash.Surface == Surface.Pit && crash.Damage == 0, "AI towed to the box");
 
@@ -241,6 +248,23 @@ static class SignalChecks
         // The higher aero load moves the edge of the shallow impact window.
         var tear = Incident(425);
         float tearSpeed = tear.ImpactSpeed;
+        var heat=Incident(425);
+        Check(heat.FrontAeroLost && !heat.RearAeroLost && heat.CoolingDamaged && !heat.NeedsRecovery,
+            "front damage compromises the radiator while the car can still return");
+        void RunPower(int seconds,float power)
+        {
+            for(int i=0;i<120*seconds;i++) heat.UpdateCooling(Step,power,power);
+        }
+        RunPower(12,1);
+        Check(heat.ThermalWarning && !heat.ThermalFailure && !heat.NeedsRecovery,"thermal warning before retirement");
+        RunPower(20,.1f);
+        Check(!heat.ThermalWarning && !heat.ThermalFailure,"lifting clears the warning");
+        RunPower(26,1);
+        Check(heat.ThermalFailure && heat.NeedsRecovery && heat.DriverRequestsHelp && !heat.LapValid &&
+            heat.Flag==TrackFlag.DoubleYellow,"sustained overheating orders a stop");
+        heat.ResetCar();
+        Check(!heat.ThermalFailure && !heat.CoolingDamaged && !heat.ThermalWarning && !heat.FrontAeroLost,
+            "cooling restored at reset");
         Check(tear.Wheel(1) == WheelDamage.Torn && tear.HasTornTyre && !tear.HasLostWheel &&
             !tear.NeedsRecovery && tear.PitRequested, "tyre stripped from rim");
         tear.AutoDrive = true;
@@ -273,7 +297,8 @@ static class SignalChecks
         {
             var course = Geometry.Build(circuit);
             var reference = new RaceLine(circuit, course);
-            foreach (var car in classes) CheckStunt(circuit, course, reference, car);
+            var clearance=RecoveryPathChecks.CheckVenue(circuit,course);
+            foreach (var car in classes) CheckStunt(circuit, course, reference, car,clearance);
         }
         Console.WriteLine($"Forced crashes, red-flag stops, cancellation and record preservation passed on {circuits.Length} circuits × {classes.Length} classes.");
     }

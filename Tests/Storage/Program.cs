@@ -300,6 +300,10 @@ static void TestReadableLog(string profile)
         log.Write("startup", "TrackLab test");
         log.Write("session", "Highbank Oval · Formula · layout=hash");
         log.Write("lap", "Lap 2 · valid · 0:27.991");
+        log.Write("impact", "Lap 2 S1 · Front right · Wall impact 26.9 m/s · normalMps=26.9 wheel=1");
+        log.Write("briefing","Damage · FR TYRE · Severity 2/4 · Box for repairs");
+        log.Write("heat","Coolant 118 °C · Cooling warning · Lift and coast back to the pits");
+        log.Write("briefing","Pit repair · Restoring bodywork, tyres, suspension and cooling");
         log.Write("frame-time",new FrameTiming{Events=FrameEvent.GhostVisible,Total=608000,
             Process=4000,Ui=1000,Records=1250}.Describe());
         log.Write("warning", "Low tyre pressure");
@@ -313,6 +317,10 @@ static void TestReadableLog(string profile)
         Check(concurrent.ReportPath != null && concurrent.ReportPath != path, "Concurrent reports");
     }
     string text = File.ReadAllText(path);
+    Check(text.Contains("Front right · Wall impact 26.9 m/s") && !text.Contains("normalMps=") &&
+        text.Contains("Damage · FR TYRE") && text.Contains("Coolant 118 °C") && text.Contains("Pit repair") &&
+        RunLog.ReadRecent(raw).Any(e=>e.Kind=="impact" && e.Message.Contains("normalMps=26.9 wheel=1")),
+        "Readable impact, cooling and repair notes leave raw diagnostic fields intact");
     Check(text.Contains("after=GhostVisible") && text.Contains("betweenMs=603.00") &&
         text.Contains("recordQueueMs=1.25"),"Private report keeps frame timing details");
     Check(text.Contains("Highbank Oval") && !text.Contains("layout=hash") && text.Contains("0:27.991") &&

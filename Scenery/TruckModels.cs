@@ -11,7 +11,8 @@ public partial class RaceCar
         m.Front.Box(0,.318f,-2.841f,2.369f,.318f,.229f,Alloy);
         m.Front.Box(0,.187f,-2.831f,2.421f,.097f,.251f,Black);
         m.Front.Box(0,.351f,-2.963f,1.084f,.144f,.029f,Ink);
-        m.Loft(0,Red,new(-2.872f,1.228f,.431f,1.556f,.845f),new(-2.651f,1.302f,.489f,1.606f,.878f),
+        bool shaped=m.ImportIronvale();
+        if(!shaped) m.Loft(0,Red,new(-2.872f,1.228f,.431f,1.556f,.845f),new(-2.651f,1.302f,.489f,1.606f,.878f),
             new(-1.082f,1.546f,.72f,1.692f,.88f),new(-.873f,1.594f,.832f,1.7f,.866f));
         m.Box(0,1.001f,-2.887f,1.061f,1.074f,.067f,Alloy);
         m.Box(0,1.012f,-2.926f,.946f,.944f,.034f,Black);
@@ -22,7 +23,7 @@ public partial class RaceCar
             new(.612f,2.024f,.593f,1.716f,.922f),new(.759f,1.944f,.673f,1.67f,.946f));
         m.Windows.Loft(0,Glass,new(-1.085f,1.893f,1.644f,1.725f),new(-.808f,1.894f,1.648f,2.337f,.93f),
             new(.553f,1.924f,1.669f,2.359f,.924f),new(.666f,1.916f,1.648f,2.289f,.944f));
-        m.Loft(0,Red,new(-.964f,1.827f,2.314f,2.414f,.929f),new(-.768f,1.952f,2.338f,2.512f,.894f),
+        if(!shaped) m.Loft(0,Red,new(-.964f,1.827f,2.314f,2.414f,.929f),new(-.768f,1.952f,2.338f,2.512f,.894f),
             new(.577f,1.978f,2.342f,2.524f,.906f),new(.757f,1.94f,2.207f,2.437f,.912f));
         m.Beam(new(0,1.701f,-1.082f),new(0,2.392f,-.823f),.048f,.059f,Alloy);
         m.Box(0,1.903f,.714f,1.932f,.872f,.118f,Red);
@@ -35,8 +36,8 @@ public partial class RaceCar
         {
             Arch(m,s,-1.76f,1.184f,.5f,1.102f,.255f);
             Arch(m,s,1.82f,1.189f,.5f,1.106f,.244f);
-            m.Loft(s*.903f,Red,new(-2.738f,.518f,.454f,.931f),new(-2.305f,.562f,.463f,1.134f));
-            m.Loft(s*.895f,Red,new(-2.317f,.576f,1.06f,1.132f),new(-1.761f,.596f,1.058f,1.247f),
+            if(!shaped) m.Loft(s*.903f,Red,new(-2.738f,.518f,.454f,.931f),new(-2.305f,.562f,.463f,1.134f));
+            if(!shaped) m.Loft(s*.895f,Red,new(-2.317f,.576f,1.06f,1.132f),new(-1.761f,.596f,1.058f,1.247f),
                 new(-1.188f,.589f,1.047f,1.149f));
             m.Box(s*.902f,.755f,-1.094f,.555f,.788f,.251f,Red);
             m.Box(s*.875f,.72f,-2.748f,.432f,.279f,.083f,Ink);
@@ -80,7 +81,8 @@ public partial class RaceCar
     private static void Streamliner(Coachwork m)
     {
         m.Box(0,.636f,-.074f,1.469f,.806f,5.571f,Carbon);
-        m.Loft(0,Red,new(-2.931f,2.251f,.14f,.953f),new(-2.637f,2.341f,.127f,1.153f,.909f),
+        bool shaped=m.ImportBoreal();
+        if(!shaped) m.Loft(0,Red,new(-2.931f,2.251f,.14f,.953f),new(-2.637f,2.341f,.127f,1.153f,.909f),
             new(-2.304f,2.347f,.163f,1.294f,.923f));
         m.Loft(0,Red,new(-2.547f,2.239f,1.111f,1.2f),new(-1.788f,2.364f,1.065f,1.476f,.897f),
             new(-.518f,2.338f,1.049f,1.545f,.887f),new(.755f,2.322f,1.049f,1.52f,.87f),
@@ -90,7 +92,7 @@ public partial class RaceCar
         m.Loft(0,Red,new(2.363f,2.349f,.155f,1.176f,.939f),new(2.839f,2.227f,.23f,1.067f,.951f));
         m.Windows.Loft(0,Glass,new(-2.557f,2.017f,1.14f,1.205f),new(-1.354f,2.12f,1.174f,2.56f,.898f),
             new(-.721f,2.166f,1.339f,2.673f,.883f),new(.078f,2.17f,1.392f,2.595f,.881f));
-        m.Loft(0,Red,new(-1.457f,1.911f,2.415f,2.498f,.907f),new(-.913f,2.009f,2.582f,2.761f,.89f),
+        if(!shaped) m.Loft(0,Red,new(-1.457f,1.911f,2.415f,2.498f,.907f),new(-.913f,2.009f,2.582f,2.761f,.89f),
             new(-.117f,2.185f,2.548f,2.815f,.894f),new(.106f,2.294f,1.38f,2.806f,.817f),
             new(.821f,2.198f,1.374f,2.452f,.79f),new(1.753f,1.858f,1.17f,1.629f,.726f),
             new(2.458f,1.221f,1.017f,1.24f,.667f));

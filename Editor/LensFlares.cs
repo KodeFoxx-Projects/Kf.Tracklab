@@ -48,18 +48,19 @@ public partial class Studio
     void UpdateLensFlares()
     {
         if(showingLineup) return;
-        // A capped profile only needs the selected lens shader. Low power
-        // skips the full-screen colour/depth pass entirely, even under the ident.
-        if(primingGraphics && (warmupFrames>=5 || renderLimit>0 && !useFocus)) SetCinematicFocus(0,0,0);
+        // Full film focus is temporary. Outside the film a capped profile
+        // only needs its selected shader and Low power can skip the pass.
+        if(primingGraphics && warmupFrames==11 && useFocus) SetCinematicFocus(10,2,1,quality>=2?18:8);
+        else if(primingGraphics && (warmupFrames>=5 || !filmLook && renderLimit>0 && !useFocus)) SetCinematicFocus(0,0,0);
         else if(primingGraphics) SetCinematicFocus(10,2,1,renderLimit>0 ? FocusTaps : warmupFrames==4 ? 8 : 18);
-        else if(!useFocus) SetCinematicFocus(0,0,0);
+        else if(!filmLook && !useFocus) SetCinematicFocus(0,0,0);
         else if(home && warmupFrames>1) SetCinematicFocus(10,2,1);
         else if(TryCinematicFocus(out var distance,out var band,out var aperture))
             SetCinematicFocus(distance,band,aperture);
         else SetCinematicFocus(0,0,0);
         bool cinematic=circuitFlyover || home || (view==View.Lap && dialog==Dialog.None) ||
             (view==View.Race && !backInPit && (inRecovery || angle==Chase.Director));
-        if(!useFlares || !cinematic || camera.Projection!=Camera3D.ProjectionType.Perspective)
+        if(!filmLook && !useFlares || !cinematic || camera.Projection!=Camera3D.ProjectionType.Perspective)
         {
             submitted=0;
             EndLensFrame();
@@ -75,14 +76,20 @@ public partial class Studio
         }
         // Negative radius identifies the solar disc. Its depth is the sky
         // plane, independent of how far the current shot can see.
-        if(rainLevel<.12f && (!changingWeather || race.Sunlight>.7f))
+        if(filmLook && opening>=StormStart && opening<RainPeak)
+        {
+            float glare=1-Mathf.SmoothStep(StormStart,StormPass,opening);
+            if(glare>0) SubmitLight(camera.GlobalPosition+world.FilmSun*1000,Vector3.Zero,new(1,.79f,.51f),glare,-11.8f);
+        }
+        else if(rainLevel<.12f && (!changingWeather || race.Sunlight>.7f))
             SubmitLight(camera.GlobalPosition+CircuitWorld.SunDirection*1000,Vector3.Zero,new(1,.79f,.51f),1,-11.8f);
-        details.CollectLensLights(emitLight);
+        if(activeFilmVenue==null) details.CollectLensLights(emitLight);
         if(home)
         {
             if(film!=null && filmIndex>=0)
                 foreach(var car in filmCars[filmIndex]) car.CollectLensLights(emitLight);
             else displayCar?.CollectLensLights(emitLight);
+            if(FilmLiftVisible) filmCarrier!.CollectLensLights(emitLight);
         }
         else if(view==View.Race)
         {

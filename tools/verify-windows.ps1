@@ -44,6 +44,7 @@ if ($LASTEXITCODE -or !(Select-String -Quiet -Path $editorLog -SimpleMatch 'Trac
 }
 $probes = @{
     gamepad = 'Gamepad probe passed'
+    'intro-controls' = 'Intro controls probe passed'
     development = 'Simulated human takeover, SQLite save, reload and recording opt-out passed'
     engine = 'Engine audio probe passed'
     engineer = 'Engineer checks passed'
@@ -53,6 +54,7 @@ $probes = @{
     layouts = 'Venue layouts passed'
     flyover = 'Circuit flyover probe passed'
     workshop = 'Workshop probe passed'
+    'vehicle-stress' = 'Vehicle stress PASS'
     cards = 'Circuit cards passed'
     club = 'Club cars passed'
     'auto-benchmark' = 'Auto tune probe passed'

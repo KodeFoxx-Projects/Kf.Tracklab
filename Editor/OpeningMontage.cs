@@ -24,6 +24,8 @@ public partial class Studio
 
         int count=Math.Min(2,cars.Length);
         int pairs=SprayPairs/count;
+        float plume=rainLevel*Mathf.SmoothStep(15.70f,RainPeak,opening);
+        if(primingGraphics) plume=rainLevel;
         int n=0;
         for(int i=0;i<count;i++)
         {
@@ -40,7 +42,7 @@ public partial class Studio
                     sprayBuffer[n+3]=p.X;
                     sprayBuffer[n+5]=size*.65f;
                     sprayBuffer[n+7]=p.Y;
-                    sprayBuffer[n+10]=rainLevel*(1-age*age);
+                    sprayBuffer[n+10]=plume*(1-age*age);
                     sprayBuffer[n+11]=p.Z;
                     n+=12;
                 }
@@ -51,32 +53,58 @@ public partial class Studio
         spray.Show();
     }
 
-    void RaceMontage(FilmShot cue,float age,float duration,Vector3 centre,V forward)
-    {
-        float u=Mathf.SmoothStep(0,duration,age);
-        var side=SurfaceMap.Right(forward);
-        if(cue.Camera==FilmCamera.Overhead)
-        {
-            // Chase across the bend from above with a shallow bank. The
-            // horizontal offset keeps the view direction clear of vertical.
-            var eye=centre+World(-forward*13+side*(14-20*u),63-22*u);
-            Shot(eye,centre+World(forward*3,0),45-7*u);
-            camera.RotateObjectLocal(Vector3.Back,.14f-.26f*u);
-            return;
-        }
+    int stormPaintBeat=-1;
+    static int StormPaint(float clock)=>clock<14.56f?0:clock<15.11f?1:clock<15.65f?2:3;
 
-        // Use the same moving lens on both sides of the pass. Ease alongside
-        // the cars before swinging behind them so the pan can resolve at 30 Hz.
+    void StormLivery()
+    {
+        int next=StormPaint(opening);
+        if(stormPaintBeat==next) return;
+        var lead=filmCars[filmIndex][0];
+        // The driver, wheel phase and vehicle motion continue through each
+        // colour accent. The second car stays in its own racing colours.
+        if(next is 1 or 2)
+        {
+            var design=RaceDesigns.All[next==1?4:8];
+            lead.SetLivery(design.Scheme,new(design.Main),new(design.Second),new(design.Accent));
+        }
+        else
+        {
+            var spec=OpeningShots[filmIndex].Cars[0];
+            Color Paint(int i)=>new(garage.Colour((int)spec.Class,spec.Variant,spec.Pattern,i));
+            lead.SetLivery(spec.Pattern,Paint(0),Paint(1),Paint(2));
+        }
+        stormPaintBeat=next;
+    }
+
+    void RaceMontage(Vector3 centre,V forward)
+    {
+        var side=SurfaceMap.Right(forward);
+
+        // The warm sky and long shadows close over before the first drops.
+        // Preserve the lens beads, spray timeline and camera across the pass.
+        float rain=.88f*Mathf.SmoothStep(RainIn,RainPeak,opening);
+        float cloud=Mathf.SmoothStep(StormStart,RainPeak,opening);
+        float wetness=.88f*Mathf.SmoothStep(15.45f,RainPeak,opening);
+        SetRainIntensity(rain);
+        world.FilmWeather(wetness,cloud);
+        StormLivery();
+
+        // Start almost square to the low sun. Pull ahead as the shower arrives,
+        // settle to a long lens, then pan through the pass at the gantry.
         details.UpdateEquipment(0,0,true,"green");
-        float t=opening-13.86f;
+        float t=opening-StormPass;
         float rear=Mathf.SmoothStep(0,.57f,t);
-        float offset=-31*t+(t<0 ? 23:11)*t*t;
+        float arc=Mathf.SmoothStep(StormStart,16.64f,opening);
+        float pull=Mathf.Lerp(6.6f,45,arc);
+        float flyby=-31*t+(t<0 ? 23:11)*t*t;
+        float offset=Mathf.Lerp(pull,flyby,Mathf.SmoothStep(-1.23f,-.58f,t));
         var midpoint=(centre+filmCars[filmIndex][1].Position)*.5f;
-        var focus=centre.Lerp(midpoint,.55f+.45f*rear);
-        var lens=focus+World(forward*offset+side*(8.1f*(1-rear)),1.08f+1.25f*rear);
-        var aim=focus+Vector3.Up*(.74f+2.42f*rear);
+        var focus=centre.Lerp(midpoint,.55f*arc+.45f*rear);
+        var lens=focus+World(forward*offset+side*(8.1f*(1-rear)),.74f+.34f*arc+1.25f*rear);
+        var aim=focus+Vector3.Up*(1.54f-.80f*arc+2.42f*rear);
         float range=lens.DistanceTo(aim);
-        float frame=(4.86f+.061f*range+5.52f*rear)*Math.Max(1f,1.52f*Size.Y/Math.Max(1,Size.X));
+        float frame=(4.86f+1.85f*(1-arc)+.061f*range+5.52f*rear)*Math.Max(1f,1.52f*Size.Y/Math.Max(1,Size.X));
         Shot(lens,aim,Mathf.RadToDeg(2*MathF.Atan(frame*.5f/range)));
         camera.RotateObjectLocal(Vector3.Back,.068f*MathF.Sin(3.2f*t)*(1-rear));
     }
@@ -200,6 +228,17 @@ public partial class Studio
             float step=Math.Min(after,delta)*.57f;
             car.TickDebris(step);
             details.UpdateEquipment(step,0,false,"double yellow");
+        }
+
+        if(age<CockpitDuration)
+        {
+            // Just ahead of the animated visor. Looking down the nose makes
+            // the first loss of rear grip visible before we cut to the wall.
+            var head=car.ToGlobal(car.DriverHead+new Vector3(.033f,-.036f,-.10f));
+            var road=head+car.GlobalBasis*new Vector3(sideSign*loose*.7f,-1.05f,-7);
+            Shot(head,road,70+5*loose);
+            camera.RotateObjectLocal(Vector3.Back,sideSign*.073f*loose);
+            return;
         }
 
         // Stay inside the run-off and follow the crumpled car in slow motion.

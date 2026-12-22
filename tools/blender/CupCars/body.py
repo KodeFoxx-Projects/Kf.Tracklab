@@ -1,6 +1,6 @@
 """Generate two original subdivision bodies for TrackLab, in metres."""
 import json
-from math import cos, exp, pi, sqrt
+from math import cos, exp, pi, sin, sqrt
 from pathlib import Path
 import struct
 
@@ -34,12 +34,12 @@ COUPE = [
 # Lid rail positions and roof centre heights. A short, arched cap on the BMW
 # leaves room for the sloped backlight, flat boot and removable racing wing.
 HATCH_LID = [
-    (-.16,.562,1.351),(-.132,.596,1.369),(.13,.637,1.415),
+    (-.21,.583,1.344),(-.164,.612,1.375),(.13,.644,1.423),
     (.577,.651,1.441),(1.051,.637,1.428),(1.316,.593,1.393),
     (1.547,.589,1.368),(1.585,.579,1.36)
 ]
 COUPE_LID = [
-    (-.081,.594,1.284),(-.062,.615,1.305),(.102,.638,1.344),
+    (-.144,.589,1.281),(-.095,.622,1.309),(.102,.645,1.347),
     (.45,.651,1.362),(.557,.645,1.358),(.835,.639,1.321),
     (1.013,.628,1.233),(1.154,.604,1.165),(1.176,.58,1.147)
 ]
@@ -95,18 +95,18 @@ def make(name, hatch):
             return add(side*x,y,z+depth*(1 if z<0 else -1))
         return [
             v(0,top),
-            v(.405*w,top-.003),
-            v(.68*w,top-.013+crown*.006),
-            v(.811*w,top-.021+crown*shoulder),
-            v(w-.072,top-.032+crown*shoulder),
-            v(w-.025,top-.068+crown*.015),
+            v(.405*w,top-.006),
+            v(.68*w,top-.023+crown*.011),
+            v(.811*w,top-.035+crown*shoulder),
+            v(w-.086,top-.053+crown*shoulder),
+            v(w-.031,top-.089+crown*.014),
             v(w-.003,belt+.023),
             v(w,belt),
             v(w-.003,belt-.023),
             v(w-scallop*(1-crown),foot+.53*(belt-foot)),
             v(w-.003,foot+.22*(belt-foot)),
-            v(w,foot+.014),
-            v(w-.018,foot),
+            v(w+.012*crown,foot+.019),
+            v(w-.007,foot),
             v(w-.195,foot-.007)
         ]
 
@@ -117,6 +117,7 @@ def make(name, hatch):
             zs.update(center+sign*(arch+extra) for extra in (.008,.021))
     # Snap redundant stations before constructing the control cage.
     zs = sorted({round(z,6) for z in zs})
+    pillars = set()
     for side in (-1,1):
         rings = [station(z,side) for z in zs]
         for a,b in zip(rings,rings[1:]):
@@ -130,13 +131,58 @@ def make(name, hatch):
                 row = [add(x*k,z,-y) for k in (0,.4,.72,.91)] + [ring[j]]
                 join(last,row)
                 last=row
+        roof_start = len(points)
         last = None
         for z,w,h in roof:
-            row = [add(side*w*k,h-drop,z) for k,drop in
-                   [(0,0),(.49,.008),(.81,.021),(.954,.034),(1,.052),(.999,.063)]]
+            # Sweep the front edge over the curved windscreen and roll the
+            # corners down to meet the outer seals of the side windows.
+            sweep = .094*exp(-((z-roof[0][0])/.19)**2)-.048*exp(-((z-roof[-1][0])/.2)**2)
+            row = [add(side*w*k,h-drop,z+sweep*k**3) for k,drop in
+                   [(0,0),(.47,.007),(.78,.018),(.92,.032),(.985,.047),(1,.068),(.986,.081)]]
             if last:
                 join(last,row)
             last=row
+
+        # A pillars have a raked, bowed centreline. Flared ends blend into
+        # the roof stamping and bonnet without the corners of straight tubes.
+        sill, rail = ((.744,.830,-.781),(.584,1.326,-.132)) if hatch else (
+                     (.771,.854,-.68),(.602,1.263,-.062))
+        def lerp(a,b,t):
+            return tuple(x+(y-x)*t for x,y in zip(a,b))
+        last = None
+        for t,flare in [(-.077,1.68),(.06,1.25),(.32,1),(.67,1),(.89,1.13),(.987,1.34),(1.044,1.29)]:
+            x,y,z = lerp(sill,rail,t)
+            bow = 4*t*(1-t)
+            x,y,z = x+.019*bow,y+.03*bow,z-.038*bow
+            row = []
+            for j in range(8):
+                a = pi*j/4
+                v = sin(a)*flare
+                row.append(add(side*(x+.035*cos(a)*flare),y+.025*v,z-.024*v))
+            if last:
+                join(last+[last[0]],row+[row[0]])
+            last=row
+
+        # The quarter panel on the hatch runs into a high tail. On the BMW
+        # the same rails curve into the short boot below its swept back glass.
+        if hatch:
+            base,cap = ((.744,1.025,1.462),(.705,.99,1.925)), ((.571,1.34,1.316),(.576,1.323,1.568))
+        else:
+            base,cap = ((.787,.901,1.132),(.779,.94,1.557)), ((.604,1.195,1.013),(.577,1.129,1.154))
+        last = None
+        for t in (-.166,0,.24,.63,.88,1.02,1.055):
+            row = []
+            for u in (-.048,.09,.46,.85,1.012):
+                x,y,z = lerp(lerp(*base,u),lerp(*cap,u),t)
+                bow=4*t*(1-t)
+                row.append(add(side*(x+.035*bow+.029*4*u*(1-u)),y+.015*bow,z+.035*bow*u))
+            if last:
+                join(last,row)
+            last=row
+
+        # A constant UV island per shell piece lets the game distinguish
+        # pillars from the dark dashboard inside the painted lower skin.
+        pillars.update(range(roof_start,len(points)))
 
     mesh=bpy.data.meshes.new(name)
     mesh.from_pydata(points,[],faces)
@@ -146,6 +192,9 @@ def make(name, hatch):
     bmesh.ops.recalc_face_normals(bm,faces=list(bm.faces))
     bm.to_mesh(mesh)
     bm.free()
+    layers = mesh.uv_layers.new(name="Above beltline")
+    for loop in mesh.loops:
+        layers.data[loop.index].uv = (int(loop.vertex_index in pillars),0)
     for polygon in mesh.polygons:
         polygon.use_smooth=True
     obj=bpy.data.objects.new(name,mesh)
@@ -156,7 +205,7 @@ def make(name, hatch):
     sub.levels=sub.render_levels=1
     sub.boundary_smooth='PRESERVE_CORNERS'
     dec=obj.modifiers.new('Trackside triangle budget','DECIMATE')
-    dec.ratio=.50
+    dec.ratio=.45
     dec.use_collapse_triangulate=True
     paint=bpy.data.materials.new(name+' paint')
     paint.diffuse_color=(.93,.55,.033,1) if hatch else (.86,.91,.98,1)
@@ -171,7 +220,7 @@ def make(name, hatch):
     model=json.loads(data[20:20+length])
     part,=model['meshes'][0]['primitives']
     count=model['accessors'][part['indices']]['count']//3
-    assert 2200<count<8000 and 'NORMAL' in part['attributes']
+    assert 2200<count<8000 and {'NORMAL','TEXCOORD_0'} <= part['attributes'].keys()
     assert len(model['meshes'])==1 and not model.get('images')
     print(f'{name} exported: {count} triangles, {len(data)} bytes')
 

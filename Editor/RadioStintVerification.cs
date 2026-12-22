@@ -33,7 +33,7 @@ public partial class Studio
         {
             if(!success) throw new InvalidOperationException($"Radio stint · {carClass} · {activeCue} · {label}");
         }
-        void Prepare(CarClass car,int driver,int engineer)
+        void Prepare(CarClass car,int driver,int engineer,bool fullCircuit=false)
         {
             muted=autopilot=teamVoice=mechanicalTrouble=true;
             captionMode=2;
@@ -41,7 +41,8 @@ public partial class Studio
             program=RunPlan.Push;
             femaleDriver=driver>=2; alternateDriverVoice=driver%2==1;
             SelectEngineer(engineer);
-            if(car==CarClass.Formula)
+            if(fullCircuit) StartSession();
+            else if(car==CarClass.Formula)
             {
                 selected=Enumerable.Range(0,track.Points.Count).First(k=>CornerPractice.CanStart(layout,k));
                 StartCornerPractice();
@@ -87,10 +88,17 @@ public partial class Studio
             Check(radioTime>=duration-.03 && radioTime<=Math.Max(1.95,duration+.1),"caption hold");
             int start=mix.Count;
             ulong deadline=Time.GetTicksMsec()+6500;
+            bool picture=DisplayServer.GetName()!="headless" && (cue is "cooling" or "aerofront");
             while(activeCue==cue)
             {
                 Check(Time.GetTicksMsec()<deadline && transmission==caption,"caption changed or stuck");
                 await ToSignal(GetTree(),SceneTree.SignalName.ProcessFrame);
+                if(picture && radioTime<duration*.60 && activeCue==cue)
+                {
+                    picture=false;
+                    using var image=GetViewport().GetTexture().GetImage();
+                    Check(image.SavePng(ProbePath($"Builds/Radio-{cue}.png"))==Error.Ok,"damage HUD capture");
+                }
             }
             int frames=master.GetFramesAvailable(),samples=radio.GetFramesAvailable();
             Check(frames>rate*.5 && samples>rate*.4,"mixer produced too little audio");
@@ -105,11 +113,19 @@ public partial class Studio
                 .AppendLine(from+" · "+caption).AppendLine();
             GD.Print(FormattableString.Invariant($"RADIO {carClass} {RadioNames[speakerIndex]} {take} speech={duration:F2}s caption={seconds:F2}s voice={rms:F1}dBFS · {caption}"));
         }
-        void Save()
+        async Task ListenAlerts()
+        {
+            // A sector warning may correctly preempt the next routine
+            // radio turn. Verify its live caption and audio as well.
+            while(activeCue=="clearagain" || activeCue.StartsWith("double",StringComparison.Ordinal) ||
+                activeCue.StartsWith("yellow",StringComparison.Ordinal))
+                await Listen(activeCue);
+        }
+        void Save(string suffix="")
         {
             // Each stereo file starts a separate stint, so the subtitle
             // timestamps follow its mixer frames rather than simulated time.
-            string file=Path.Combine(directory,carClass.ToString());
+            string file=Path.Combine(directory,carClass+suffix);
             TrackAudio.SaveListeningCopy(file+".wav",mix,rate);
             File.WriteAllText(file+".srt",subtitles.ToString());
             double peak=mix.Max(v=>Math.Max(Math.Abs(v.X),Math.Abs(v.Y)));
@@ -155,6 +171,7 @@ public partial class Studio
             race.AddKerbStress(2,1);
             ControlStep(race.Position);
             Check(race.KerbFailure && !race.NeedsRecovery && race.SuspensionWheel==1,"expected repairable suspension fault");
+            Check(DamageRegion()=="FR SUSPENSION","kerb fault maps to right front");
             if(race.DriverRequestsHelp) await Listen("boxdamage",true);
             await Listen("damage");
             await Listen("copy",true);
@@ -162,6 +179,77 @@ public partial class Studio
             await Listen("park");
             await Listen("parkreply",true);
             Save();
+
+            // Exercise the real barrier, panel and radio paths. Simulate the
+            // approach silently, then hand the damaged car back to the AI.
+            Switch(examples[0].Copy());
+            selectedTyres=TyreCompound.Medium;
+            Prepare(CarClass.Formula,1,TrackAudio.GpSpeaker,true);
+            race.AutoDrive=false;
+            for(int i=0;i<600 && race.ImpactCount==0;i++)
+                race.Step(StepTime,-layout.PitSide*.5f,1,0);
+            race.AutoDrive=true;
+            Check(race.FrontAeroLost && !race.RearAeroLost && !race.HasTornTyre &&
+                race.PitRequested && !race.NeedsRecovery && DamageRegion()=="FRONT PANEL",
+                "repairable front-wing strike already called to box");
+            SyncCapture();
+            ControlStep(race.Position);
+            if(race.DriverRequestsHelp) await Listen("inspectcar",true);
+            await ListenAlerts();
+            await Listen("aerofront");
+            Save("-Aero");
+
+            // Use the same fixed-step glancing hit as SignalChecks. Hold
+            // engine load long enough for an advisory, short of a red flag.
+            Prepare(CarClass.Formula,2,TrackAudio.GpFemaleSpeaker,true);
+            mechanicalTrouble=race.MechanicalTrouble=false;
+            Check(race.SetFirstLapTimed(false),"cooling test out lap");
+            for(int i=0;i<120*300 && race.Lap<2;i++) race.Step(StepTime,0,0,0);
+            for(int i=0;i<425;i++) race.Step(StepTime,0,0,0);
+            race.AutoDrive=false;
+            for(int i=0;i<180 && race.ImpactCount==0;i++)
+            {
+                bool gas=race.LapTime<6.25f;
+                for(int tick=0;tick<4 && race.ImpactCount==0;tick++)
+                    race.Step(StepTime,0,gas?1:0,gas?0:.93f);
+            }
+            race.AutoDrive=true;
+            Check(race.CoolingDamaged && race.HasTornTyre && race.Wheel(1)==WheelDamage.Torn &&
+                race.PitRequested && !race.NeedsRecovery && DamageRegion()=="FR TYRE","right-front puncture and cooling damage");
+            SyncCapture();
+            ControlStep(race.Position);
+            await Listen("puncture");
+            await ListenAlerts();
+            await Listen("copy",true);
+            ResetRadio();
+            for(int i=0;i<16*120;i++) race.UpdateCooling(StepTime,1,1);
+            Check(race.ThermalWarning && !race.ThermalFailure,"warning before engine failure");
+            ObserveHeatWarning();
+            await Listen("cooling");
+            await Listen("coolcopy",true);
+            Check(!radioQueue.Any(call=>call.Cue=="cooling"),"heat warning repeated during one event");
+            var events=playtest!.Snapshot();
+            Check(events.Count(e=>e.Kind=="heat" && e.Message.Contains("Cooling warning"))==1,
+                "one coolant warning per incident in the live log");
+            Check(events.Any(e=>e.Kind=="briefing" && e.Message.Contains("FRONT PANEL") && e.Message.Contains("Downforce reduced")) &&
+                events.Any(e=>e.Kind=="impact" && e.Message.Contains("Front left") && e.Message.Contains("normalMps=")),
+                "live log links the front-wing strike with its aero consequences");
+
+            // Ignore the advice and deliberately overheat the engine. A tow
+            // should keep the existing damage without staging a second hit.
+            int strikes=race.ImpactCount;
+            for(int i=0;i<30*120 && !race.ThermalFailure;i++) race.UpdateCooling(StepTime,1,1);
+            Check(race.ThermalFailure && race.NeedsRecovery && DamageRegion()=="ENGINE OVERHEATED",
+                "failed cooling retires the car");
+            for(int i=0;i<100 && !inRecovery;i++) TickSession(.1);
+            Check(inRecovery && race.Flag==TrackFlag.Red && doubleCar==null && rig!=null &&
+                reel>=TruckCut && !replayedHit && race.ImpactCount==strikes && model.TornTyreCount==1,
+                "direct thermal recovery keeps the original puncture");
+            Check(activeCue=="red" && radioQueue.Select(call=>call.Cue).SequenceEqual(["parkreply","flatbed"]),
+                "red flag with stop confirmation and a tow, without collision calls");
+            Check(playtest.Snapshot().Any(e=>e.Kind=="recovery" && e.Message.StartsWith("Engine overheated")),
+                "thermal stop logged as a recovery");
+            Save("-Cooling");
             Check(spoken.Count==RadioNames.Length,"not all voice banks were heard");
             GD.Print("TRACKLAB_RUN_LOG="+playtest?.FilePath);
         }

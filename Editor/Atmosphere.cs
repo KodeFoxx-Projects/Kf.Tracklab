@@ -12,7 +12,7 @@ public partial class Studio
     readonly bool[] layers=[true,true,true,true];
     readonly float[] stemGain=new float[4];
     readonly AudioStreamSynchronized arrangement=new() { StreamCount=4 };
-    readonly AudioStreamPlayer menuTrack=new(), fullSong=new(), venue=new(), workshop=new();
+    readonly AudioStreamPlayer menuTrack=new(), fullSong=new(), venue=new(), workshop=new(), filmCrowd=new();
     int song;
     bool quietUi;
 
@@ -54,6 +54,7 @@ public partial class Studio
         AddChild(flyoverScore);
         Channel(venue,Original("PitLane"));
         Channel(workshop,InterfaceSample("garage",true));
+        Channel(filmCrowd,GD.Load<AudioStreamMP3>("res://Assets/SurfaceAudio/crowd.mp3"));
         InitInterfaceAudio();
         ApplyLevels();
     }
@@ -64,6 +65,7 @@ public partial class Studio
         fullSong.Stop();
         flyoverScore.Stop();
         venue.Stop();
+        filmCrowd.Stop();
         workshop.Stop();
         foreach(var player in uiVoices) player?.Stop();
     }
@@ -115,6 +117,11 @@ public partial class Studio
             }
             else player.VolumeLinear=next;
         }
+        // The stands rise behind the main straight. Leave the hit and
+        // final chord clear, and cut immediately when the film is skipped.
+        float audience=Mathf.SmoothStep(4.6f,6.6f,opening)*(1-Mathf.SmoothStep(20.3f,21.6f,opening));
+        float close=Mathf.SmoothStep(14.1f,16.9f,opening)*(1-Mathf.SmoothStep(17.2f,18.3f,opening));
+        Set(filmCrowd,audience*(.076f+.13f*close)*levels[2],!home || film==null || silence);
         Set(menuTrack,song==0?musicLevel:0,cut);
         Set(fullSong,song==1?musicLevel*1.16f:0,cut);
         // Let the theme settle before the garage tools and pit engines enter.

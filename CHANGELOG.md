@@ -2,7 +2,15 @@
 
 ## TrackLab 0.4 · In development
 
-Development build `0.4-20261217.160802` starts from 0.3. [Optional hardware testing and feedback](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/135) continue here.
+[Drive the preview](docs/preview-0.4.md) · [Windows build and playtest](docs/Windows-04-handoff.md) · [Report a result](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/189)
+
+- Compare three Heathrow routes and three Antwerp street circuits. Make a new layout, trace a local reference, set kerb colours and revisit your route on a live circuit card.
+- Try the Clio Cup over the kerbs and the M2 CS Racing on corner exit. Pick from 216 liveries, 154 sponsor choices and numbers 0–99. Driver helmets have independent designs.
+- See front and rear damage in the HUD. Listen for a call to brake earlier after front aero loss or lift and coast after cooling damage. Heavy hits can detach complete wheel assemblies. The recovery truck checks its path against the barriers.
+- Watch the [29-second in-engine opening](docs/Opening-04.md) with the original score *Slipstream*. Graphics settings return to your chosen preset when you skip or finish.
+- Tune graphics with a timed benchmark, select a crowd level and review impacts and repairs in local reports.
+
+The published downloads remain on 0.3 while the 0.4 Windows checks are underway.
 
 ## TrackLab 0.3 · 17 December 2026
 

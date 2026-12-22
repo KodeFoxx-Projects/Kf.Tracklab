@@ -119,20 +119,41 @@ public partial class RaceCar
     {
         var glass=m.Windows;
         static Vector3 Other(Vector3 v)=>new(-v.X,v.Y,v.Z);
+        // The side edges share the control curves of the Blender pillars.
+        Vector3 Edge(RoofEdge row,float t,bool front)
+        {
+            var p=row.Sill.Lerp(row.Rail,t);
+            if(!m.Sculpted) return p;
+            var bow=front?new Vector3(.019f,.03f,-.038f):new Vector3(.035f,.015f,.035f);
+            return p+bow*(4*t*(1-t));
+        }
         void Pane(RoofEdge row,bool front)
         {
-            var a=row.Rail;var b=row.Sill;
-            glass.Quad(a,Other(a),Other(b),b,Glass);
             float sign=front?-1:1;
-            var offset=new Vector3(0,.007f,sign*.008f);
-            var low=b.Lerp(a,.033f)+offset;
-            m.Beam(low,Other(low),.017f,Black);
-            var upper=a.Lerp(b,.055f)+offset;
-            m.Quad(a+offset,Other(a)+offset,Other(upper),upper,Ink);
+            Vector3 At(float x,float t)
+            {
+                var p=Edge(row,t,front);
+                float crest=1-x*x;
+                return new(p.X*x,p.Y+crest*(.005f+t*.028f),
+                    p.Z+sign*crest*(front?.092f-.027f*t:.046f));
+            }
+            // Narrow strips at the edges are the screen seals. Breaking up the
+            // glass surface also makes highlights move over the curved pane.
+            ReadOnlySpan<float> heights=[0,.036f,.27f,.53f,.78f,.94f,1];
+            for(int i=-5;i<5;i++)
+            for(int j=1;j<heights.Length;j++)
+            {
+                float u=i*.2f,v=(i+1)*.2f;
+                float t=heights[j-1],r=heights[j];
+                bool seal=j==1 || j==heights.Length-1;
+                (seal?m:glass).Quad(At(u,t),At(v,t),At(v,r),At(u,r),seal?Ink:Glass);
+            }
             if(front)
             {
-                m.Beam(new(-.404f,low.Y+.014f,low.Z-.012f),new(.439f,low.Y+.01f,low.Z-.012f),.009f,Ink,6);
-                m.Beam(new(.21f,low.Y+.009f,low.Z-.009f),new(-.388f,low.Y+.039f,low.Z+.018f),.009f,Ink,6);
+                var pad=new Vector3(0,.007f,-.006f);
+                m.Beam(At(.46f,.031f)+pad,At(-.16f,.097f)+pad,.009f,Ink,6);
+                m.Beam(At(-.56f,.117f)+pad,At(.03f,.084f)+pad,.009f,Ink,6);
+                m.Beam(At(.03f,.084f)+pad,At(.51f,.062f)+pad,.009f,Ink,6);
             }
         }
         Pane(rows[0],true);
@@ -147,7 +168,7 @@ public partial class RaceCar
                 var ridgeline=a with {X=0,Y=a.Y+.035f};
                 var next=b with {X=0,Y=b.Y+.035f};
                 if(!m.Sculpted) m.Quad(a,ridgeline,next,b,Red);
-                m.Beam(a,b,.021f,Red,6);
+                if(!m.Sculpted) m.Beam(a,b,.021f,Red,6);
                 m.Beam(c,d,.014f,Ink,6);
                 // Door cards and headliner face the cabin. Neither the paint
                 // nor its projected livery should continue inside the shell.
@@ -158,20 +179,33 @@ public partial class RaceCar
                 bool pillar=j==rows.Length-1;
                 if(pillar)
                 {
-                    m.Quad(a,b,c,d,Red);
-                    m.Beam(b,c,.038f,Red,7);
-                    m.Beam(a,d,.024f,Ink,6);
+                    if(!m.Sculpted)
+                    {
+                        m.Quad(a,b,c,d,Red);
+                        m.Beam(b,c,.038f,Red,7);
+                    }
                 }
                 else
                 {
-                    glass.Quad(a,b,c,d,Glass);
-                    m.Beam(a,b,.029f,Ink,6);
-                    if(j==1) m.Beam(a,d,.038f,Red,7);
-                    if(j==2)
+                    Vector3 PaneEdge(int index,float t)
                     {
-                        m.Beam(b,c,.07f,.04f,Black);
-                        m.Beam(b,c,.036f,Ink,6);
+                        var edge=rows[index];
+                        if(index==0) return Side(Edge(edge,t,true));
+                        float lift=index==rows.Length-2?.035f:.019f;
+                        var offset=new Vector3(lift,.012f,0)* (4*t*(1-t));
+                        return Side(edge.Sill.Lerp(edge.Rail,t)+offset);
                     }
+                    for(int i=1;i<=5;i++)
+                    {
+                        float t=(i-1)*.2f,u=i*.2f;
+                        var left=PaneEdge(j-1,t);var right=PaneEdge(j,t);
+                        var end=PaneEdge(j,u);var start=PaneEdge(j-1,u);
+                        glass.Quad(left,right,end,start,Glass);
+                        if(j==rows.Length-2) m.Beam(right,end,.021f,Ink,5);
+                        if(j==2) m.Beam(right,end,.067f,.033f,Black);
+                    }
+                    m.Beam(a,b,.024f,Ink,6);
+                    if(j==1 && !m.Sculpted) m.Beam(a,d,.038f,Red,7);
                 }
             }
             // Crossed rear stays and diagonal side bars sit inside the glass.
@@ -186,10 +220,17 @@ public partial class RaceCar
             var mount=new Vector3(s*x,y,hatch?-.544f:-.479f);
             var centre=mount+new Vector3(s*.145f,.054f,-.037f);
             mirror.Beam(mount,centre,.021f,Black,6);
-            mirror.Loft(centre.X,Carbon,new(centre.Z-.09f,.084f,y+.014f,y+.074f),
-                new(centre.Z-.026f,.176f,y+.003f,y+.108f),new(centre.Z+.047f,.164f,y+.003f,y+.104f));
-            mirror.Box(centre.X,y+.053f,centre.Z+.052f,.141f,.077f,.011f,Glass);
-            mirror.Box(centre.X,y+.089f,centre.Z-.056f,.133f,.023f,.047f,Detail);
+            // A rounded teardrop housing and broad, recessed reflector.
+            Vector3 Cap(float angle,float size,float z)=>centre+new Vector3(
+                .093f*size*MathF.Cos(angle),.05f*size*MathF.Sin(angle),z);
+            for(int k=0;k<10;k++)
+            {
+                float a=k*MathF.Tau/10,b=(k+1)*MathF.Tau/10;
+                mirror.Quad(Cap(a,0,-.078f),Cap(a,.81f,-.046f),Cap(b,.81f,-.046f),Cap(b,0,-.078f),k<5?Detail:Carbon);
+                mirror.Quad(Cap(a,.81f,-.046f),Cap(a,1,.006f),Cap(b,1,.006f),Cap(b,.81f,-.046f),k<5?Detail:Carbon);
+                mirror.Quad(Cap(a,1,.006f),Cap(a,.89f,.046f),Cap(b,.89f,.046f),Cap(b,1,.006f),Carbon);
+                mirror.Quad(Cap(a,.89f,.046f),Cap(a,0,.044f),Cap(b,0,.044f),Cap(b,.89f,.046f),Glass);
+            }
         }
     }
 
@@ -218,6 +259,46 @@ public partial class RaceCar
         m.Beam(new(s*(x+.021f),y+.009f,z-.065f),new(s*(x+.021f),y+.009f,z+.066f),.012f,Red,6);
     }
 
+    // Interpolate the top and bottom rails separately so the light or
+    // air intake wraps around the bumper instead of sticking out of it.
+    private static void FaceInset(Coachwork panel,uint colour,params (Vector3 Low,Vector3 High)[] rails)
+    {
+        for(int i=1;i<rails.Length;i++)
+        {
+            var before=rails[Math.Max(0,i-2)];
+            var a=rails[i-1];var b=rails[i];
+            var after=rails[Math.Min(rails.Length-1,i+1)];
+            var low=a.Low;var high=a.High;
+            for(int j=1;j<=3;j++)
+            {
+                var next=a.Low.CubicInterpolate(b.Low,before.Low,after.Low,j/3f);
+                var top=a.High.CubicInterpolate(b.High,before.High,after.High,j/3f);
+                panel.Quad(low,high,top,next,colour);
+                // Return the perimeter into the bumper surface. The little
+                // bevel also catches the sky reflection behind a light.
+                var recess=new Vector3(-next.X*.028f,0,next.Z<0?.024f:-.024f);
+                panel.Quad(high,high+recess,top+recess,top,Carbon);
+                panel.Quad(low,low+recess,next+recess,next,Ink);
+                high=top;low=next;
+            }
+        }
+    }
+
+    private static void Splitter(Coachwork p,float width,float depth)
+    {
+        Vector3 Edge(int i,float y)
+        {
+            float t=i/8f;
+            return new(width*t,y,depth+.194f*t*t*t*t);
+        }
+        for(int i=-8;i<8;i++)
+        {
+            var a=Edge(i,.147f);var b=Edge(i+1,.147f);
+            p.Quad(Edge(i,.102f),a,b,Edge(i+1,.102f),Carbon);
+            p.Quad(a,a+Vector3.Back*.146f,b+Vector3.Back*.146f,b,Ink);
+        }
+    }
+
     private static void CupHatch(Coachwork m)
     {
         CupShell(m,true,
@@ -238,17 +319,26 @@ public partial class RaceCar
         m.Loft(0,Carbon,new(-.022f,.361f,1.39f,1.464f),new(.227f,.408f,1.402f,1.467f),
             new(.424f,.278f,1.414f,1.43f));
         m.Box(0,1.438f,-.024f,.277f,.038f,.009f,0x070b12);
-        m.Rear.Loft(0,Red,new(1.468f,1.149f,1.319f,1.39f),new(1.683f,1.206f,1.327f,1.363f));
-        m.Rear.Box(0,1.316f,1.675f,1.031f,.02f,.031f,Carbon);
+        for(int i=-8;i<8;i++)
+        {
+            Vector3 Lip(int k,float depth,float drop=0)
+            {
+                float t=k/8f;
+                return new(.606f*t,1.404f-depth*.025f-.052f*t*t-drop,
+                    1.461f+.231f*depth-.048f*t*t*t*t);
+            }
+            var wing=m.Rear;
+            wing.Quad(Lip(i,0),Lip(i+1,0),Lip(i+1,1),Lip(i,1),Red);
+            wing.Quad(Lip(i,1),Lip(i+1,1),Lip(i+1,1,.041f),Lip(i,1,.041f),Red);
+            wing.Quad(Lip(i,1,.041f),Lip(i+1,1,.041f),Lip(i+1,0,.041f),Lip(i,0,.041f),Carbon);
+        }
         m.Rear.Box(0,1.311f,1.696f,.36f,.019f,.014f,Brake);
         m.Box(0,.178f,1.992f,1.027f,.139f,.083f,Carbon);
         m.Beam(new(-.465f,.158f,1.912f),new(-.465f,.158f,2.052f),.066f,Alloy,14);
         m.Beam(new(-.465f,.158f,2.052f),new(-.465f,.158f,2.057f),.053f,Black,14);
         CupPlate(m,.402f,2.021f,"RENAULT");
         m.Box(0,.573f,2.016f,1.217f,.009f,.009f,Carbon);
-        m.Box(0,.263f,-2.015f,.962f,.194f,.019f,Ink);
-        m.Front.Box(0,.136f,-1.986f,1.404f,.049f,.136f,Carbon);
-        m.Front.Box(0,.338f,-2.035f,.962f,.051f,.042f,Detail);
+        Splitter(m.Front,.85f,-2.062f);
         for(int i=0;i<4;i++) m.Box(0,.193f+.036f*i,-2.029f,.935f,.009f,.008f,Carbon);
         for(int s=-1;s<=1;s+=2)
         {
@@ -263,18 +353,28 @@ public partial class RaceCar
             // Thin running light above a dark, angled C-shaped headlamp.
             var lamp=m.Front;
             Vector3 Front(float x,float y,float z)=>new(s*x,y,z);
-            var inboard=Front(.43f,.542f,-2.038f);
-            var corner=Front(.803f,.633f,-1.924f);
-            var tail=Front(.853f,.649f,-1.822f);
-            m.Quad(Front(0,.613f,-2.03f),Front(.641f,.609f,-2.032f),
-                Front(.431f,.464f,-2.033f),Front(0,.464f,-2.033f),Black);
-            lamp.Beam(inboard,corner,.091f,.123f,Ink);
-            lamp.Beam(corner,tail,.063f,.105f,Ink);
-            lamp.Beam(Front(.488f,.578f,-2.068f),Front(.794f,.686f,-1.962f),.027f,.025f,Light);
-            lamp.Beam(Front(.799f,.669f,-1.953f),Front(.798f,.521f,-1.951f),.012f,0xbbefff,5);
-            lamp.Beam(Front(.798f,.521f,-1.951f),Front(.708f,.487f,-2.01f),.013f,0xbbefff,5);
-            lamp.Beam(Front(.568f,.542f,-2.034f),Front(.586f,.548f,-2.06f),.04f,Light,9);
-            lamp.Beam(Front(.637f,.303f,-2.034f),Front(.789f,.327f,-1.923f),.044f,.198f,Ink);
+            FaceInset(lamp,Black,(Front(0,.446f,-2.032f),Front(0,.61f,-2.029f)),
+                (Front(.269f,.464f,-2.032f),Front(.279f,.609f,-2.029f)),
+                (Front(.489f,.495f,-2.031f),Front(.482f,.6f,-2.029f)));
+            FaceInset(lamp,Ink,(Front(.448f,.526f,-2.036f),Front(.445f,.600f,-2.04f)),
+                (Front(.581f,.489f,-2.036f),Front(.593f,.619f,-2.039f)),
+                (Front(.712f,.473f,-2.012f),Front(.733f,.642f,-2.003f)),
+                (Front(.806f,.555f,-1.934f),Front(.824f,.66f,-1.895f)),
+                (Front(.856f,.626f,-1.802f),Front(.864f,.675f,-1.766f)));
+            Vector3[] signature=[Front(.477f,.586f,-2.051f),Front(.615f,.604f,-2.047f),
+                Front(.722f,.625f,-2.019f),Front(.776f,.626f,-1.987f),
+                Front(.802f,.606f,-1.96f),Front(.805f,.558f,-1.95f),
+                Front(.774f,.506f,-1.984f),Front(.718f,.481f,-2.021f),Front(.666f,.48f,-2.04f)];
+            for(int j=1;j<signature.Length;j++) lamp.Beam(signature[j-1],signature[j],.011f,0xbbefff,5);
+            lamp.Beam(Front(.609f,.548f,-2.036f),Front(.61f,.548f,-2.048f),.043f,Light,12);
+            lamp.Beam(Front(.705f,.557f,-2.008f),Front(.706f,.557f,-2.026f),.029f,0x8097ad,9);
+            FaceInset(lamp,Ink,(Front(0,.159f,-2.022f),Front(0,.368f,-2.023f)),
+                (Front(.418f,.159f,-2.022f),Front(.416f,.36f,-2.023f)),
+                (Front(.547f,.199f,-2.022f),Front(.486f,.316f,-2.023f)));
+            FaceInset(lamp,Ink,(Front(.624f,.208f,-2.024f),Front(.622f,.354f,-2.026f)),
+                (Front(.747f,.177f,-1.984f),Front(.745f,.414f,-1.989f)),
+                (Front(.806f,.223f,-1.928f),Front(.782f,.39f,-1.956f)));
+            lamp.Beam(Front(0,.372f,-2.032f),Front(.423f,.366f,-2.032f),.012f,Detail,6);
             if(!m.Sculpted) m.Beam(Front(.497f,.642f,-1.955f),Front(.553f,.833f,-.786f),.008f,Red,5);
 
             // Tail lamps wrap around the corners, tapering into the hatch.
@@ -298,7 +398,8 @@ public partial class RaceCar
             m.Beam(T(.264f,.466f,2.03f),T(.364f,.363f,2.031f),.014f,.029f,Wine);
             m.Beam(T(.364f,.363f,2.031f),T(.675f,.367f,2.029f),.017f,.034f,Red);
             m.Box(s*.133f,.161f,2.027f,.016f,.103f,.052f,Black);
-            m.Rear.Box(s*.574f,1.348f,1.556f,.071f,.085f,.219f,Red);
+            m.Rear.Quad(T(.606f,1.352f,1.413f),T(.606f,1.327f,1.644f),
+                T(.606f,1.286f,1.644f),T(.606f,1.311f,1.413f),Red);
         }
         Diamond(m,2.034f,.813f,.079f);
         Diamond(m.Front,-2.06f,.547f,.093f);
@@ -342,8 +443,7 @@ public partial class RaceCar
         m.Beam(new(0,.808f,-1.741f),new(0,.843f,-1.531f),.444f,.017f,Black);
         for(int i=0;i<4;i++) m.Box(0,.82f+.008f*i,-1.715f+.048f*i,.428f,.016f,.021f,Carbon);
 
-        m.Front.Box(0,.116f,-2.163f,1.577f,.055f,.179f,0x15181e);
-        m.Front.Box(0,.269f,-2.221f,1.037f,.193f,.026f,Ink);
+        Splitter(m.Front,.902f,-2.266f);
         for(int j=0;j<4;j++) m.Front.Box(0,.203f+j*.042f,-2.239f,1.013f-.022f*j,.008f,.009f,Carbon);
         m.Box(0,.169f,2.185f,1.491f,.139f,.099f,Carbon);
         m.Rear.Beam(new(0,1.164f,1.925f),new(0,1.209f,2.206f),1.661f,.047f,0x242631);
@@ -364,22 +464,35 @@ public partial class RaceCar
             for(int j=0;j<surround.Length;j++)
             {
                 var a=surround[j];var b=surround[(j+1)%surround.Length];
-                m.Quad(a,b,kidney,kidney,0x070b12);
-                m.Beam(a,b,.012f,0x44464c,6);
+                var prev=surround[(j+surround.Length-1)%surround.Length];
+                var next=surround[(j+2)%surround.Length];
+                var v=a;
+                for(int k=1;k<=4;k++)
+                {
+                    var end=a.CubicInterpolate(b,prev,next,k*.25f);
+                    front.Quad(v,end,kidney,kidney,0x070b12);
+                    front.Beam(v,end,.011f,0x44464c,5);
+                    v=end;
+                }
             }
             for(int j=0;j<8;j++)
             {
                 float x=.056f+j*.038f;
-                m.Beam(P(x,.446f+Math.Max(0,j-5)*.021f,-2.248f),
+                front.Beam(P(x,.446f+Math.Max(0,j-5)*.021f,-2.248f),
                     P(x,.614f,-2.248f),.009f,0x2d3542,5);
             }
             // Twin broken light rings with dark projector housings.
-            front.Beam(P(.407f,.544f,-2.239f),P(.705f,.577f,-2.237f),.053f,.143f,0x141d2a);
-            front.Beam(P(.702f,.578f,-2.231f),P(.844f,.629f,-2.134f),.049f,.141f,Ink);
-            front.Beam(P(.386f,.615f,-2.259f),P(.706f,.652f,-2.253f),.016f,Alloy,5);
+            FaceInset(front,0x141d2a,(P(.355f,.512f,-2.233f),P(.381f,.606f,-2.235f)),
+                (P(.475f,.481f,-2.238f),P(.501f,.633f,-2.24f)),
+                (P(.677f,.491f,-2.229f),P(.685f,.652f,-2.228f)),
+                (P(.791f,.541f,-2.189f),P(.797f,.679f,-2.182f)),
+                (P(.858f,.621f,-2.091f),P(.864f,.693f,-2.051f)));
+            front.Beam(P(.384f,.599f,-2.243f),P(.525f,.622f,-2.247f),.009f,Alloy,5);
+            front.Beam(P(.525f,.622f,-2.247f),P(.696f,.64f,-2.236f),.009f,Alloy,5);
+            front.Beam(P(.696f,.64f,-2.236f),P(.79f,.672f,-2.19f),.009f,Alloy,5);
             for(int j=0;j<2;j++)
             {
-                var centre=P(.487f+j*.142f,.547f+j*.014f,-2.27f);
+                var centre=P(.487f+j*.142f,.547f+j*.014f,-2.244f);
                 front.Beam(centre,centre+Vector3.Forward*.009f,.041f,0x557799,9);
                 Vector3 Edge(float t)=>centre+new Vector3(.057f*MathF.Cos(t),.046f*MathF.Sin(t),-.014f);
                 for(int k=0;k<6;k++)
@@ -387,11 +500,16 @@ public partial class RaceCar
                 // Only the forward-facing projector produces a lens source.
                 front.Beam(centre+Vector3.Forward*.009f,centre+Vector3.Forward*.012f,.02f,Light,9);
             }
-            front.Beam(P(.56f,.282f,-2.236f),P(.812f,.317f,-2.174f),.047f,.247f,Ink);
+            FaceInset(front,Ink,(P(0,.171f,-2.23f),P(0,.356f,-2.232f)),
+                (P(.431f,.171f,-2.23f),P(.424f,.356f,-2.232f)),
+                (P(.535f,.189f,-2.232f),P(.486f,.336f,-2.232f)));
+            FaceInset(front,Ink,(P(.568f,.211f,-2.244f),P(.528f,.37f,-2.244f)),
+                (P(.703f,.16f,-2.224f),P(.663f,.436f,-2.239f)),
+                (P(.802f,.174f,-2.173f),P(.786f,.437f,-2.192f)),
+                (P(.856f,.241f,-2.112f),P(.841f,.37f,-2.135f)));
             for(int j=0;j<3;j++)
                 front.Beam(P(.576f,.248f+j*.042f,-2.266f),P(.789f,.269f+j*.045f,-2.212f),.014f,.012f,0x353c46);
             front.Beam(P(.613f,.261f,-2.267f),P(.797f,.171f,-2.219f),.027f,.035f,Secondary);
-            front.Beam(P(.743f,.098f,-2.229f),P(.878f,.132f,-2.038f),.126f,.043f,Carbon);
 
             if(!m.Sculpted) m.Beam(P(.461f,.716f,-2.098f),P(.584f,.866f,-.681f),.009f,Red,5);
             m.Beam(P(.903f,.147f,-.998f),P(.902f,.147f,.914f),.075f,.058f,Carbon);
@@ -404,10 +522,14 @@ public partial class RaceCar
             CupHandle(m,s,.888f,.711f,.404f);
             m.Beam(P(.911f,.702f,-1.022f),P(.891f,.729f,.658f),.006f,Red,5);
             // Hockey-stick tail lamps flow into the flared rear quarters.
-            m.Box(s*.541f,.717f,2.216f,.437f,.171f,.032f,0x571124);
-            m.Beam(P(.745f,.718f,2.216f),P(.862f,.764f,2.079f),.048f,.177f,0x6a1723);
+            FaceInset(m,0x571124,(P(.421f,.676f,2.224f),P(.306f,.756f,2.222f)),
+                (P(.552f,.632f,2.224f),P(.489f,.783f,2.224f)),
+                (P(.723f,.633f,2.221f),P(.732f,.806f,2.224f)),
+                (P(.828f,.682f,2.173f),P(.821f,.831f,2.171f)),
+                (P(.867f,.764f,2.066f),P(.868f,.849f,2.055f)));
             m.Beam(P(.348f,.754f,2.246f),P(.732f,.774f,2.246f),.024f,.027f,Brake);
-            m.Beam(P(.731f,.774f,2.246f),P(.863f,.821f,2.092f),.024f,.027f,Brake);
+            m.Beam(P(.731f,.774f,2.246f),P(.828f,.795f,2.19f),.024f,.027f,Brake);
+            m.Beam(P(.828f,.795f,2.19f),P(.869f,.821f,2.089f),.024f,.027f,Brake);
             m.Beam(P(.718f,.662f,2.245f),P(.721f,.767f,2.245f),.028f,.028f,Brake);
             m.Beam(P(.438f,.667f,2.245f),P(.718f,.662f,2.245f),.022f,.022f,Brake);
             m.Box(s*.454f,.704f,2.239f,.202f,.023f,.01f,Alloy);

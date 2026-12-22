@@ -126,6 +126,7 @@ internal sealed class ReadableRunLog : IDisposable
                     "sample" => message.IndexOf(" · ", StringComparison.Ordinal),
                     "session" => message.IndexOf(" · layout=", StringComparison.Ordinal),
                     "radio" => message.LastIndexOf(" · ", StringComparison.Ordinal),
+                    "impact" => message.IndexOf(" · normalMps=", StringComparison.Ordinal),
                     _ => message.IndexOf(" gear=", StringComparison.Ordinal)
                 };
                 if (detail > 0) message = message[..detail];

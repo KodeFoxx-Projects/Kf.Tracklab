@@ -66,105 +66,105 @@ public static class SponsorMarks
         new("Spindle",  "eac5fa","2f1142","7a2caf",15),
         new("Vector",   "1c242c","eaffdb","f05330",17)
     ];
-    private readonly record struct Brand(string Name,string Hex);
+    private readonly record struct Brand(string Name,string Hex,bool LightTile=false);
     private static readonly Brand[] Brands = [
         new("Spotify", "1ED760"),
         new("Mercedes", "C0C0C0"),
-        new("Ferrari", "D40000"),
-        new("McLaren", "FF0000"),
+        new("Ferrari", "D40000",true),
+        new("McLaren", "FF0000",true),
         new("Aston Martin", "00665E"),
-        new("Porsche", "B12B28"),
-        new("BMW", "0066B1"),
+        new("Porsche", "B12B28",true),
+        new("BMW", "0066B1",true),
         new("Audi", "BB0A30"),
-        new("Ford", "00274E"),
+        new("Ford", "00274E",true),
         new("Lamborghini", "B6A272"),
         new("Toyota", "EB0A1E"),
-        new("Honda", "E40521"),
+        new("Honda", "E40521",true),
         new("Hyundai", "002C5E"),
         new("Volkswagen", "151F5D"),
-        new("Renault", "FFCC33"),
+        new("Renault", "FFCC33",true),
         new("Nissan", "C3002F"),
         new("Chevrolet", "CD9834"),
         new("Tesla", "CC0000"),
         new("Mazda", "101010"),
-        new("Bentley", "333333"),
-        new("Red Bull", "DB0A40"),
-        new("Shell", "FFD500"),
+        new("Bentley", "333333",true),
+        new("Red Bull", "DB0A40",true),
+        new("Shell", "FFD500",true),
         new("Subaru", "013C74"),
         new("Volvo", "003057"),
-        new("Suzuki", "E30613"),
+        new("Suzuki", "E30613",true),
         new("Citroën", "DA291C"),
         new("Peugeot", "000000"),
         new("Kia", "05141F"),
         new("Fiat", "941711"),
-        new("SEAT", "33302E"),
-        new("DHL", "FFCC00"),
-        new("FedEx", "4D148C"),
+        new("SEAT", "33302E",true),
+        new("DHL", "FFCC00",true),
+        new("FedEx", "4D148C",true),
         new("UPS", "150400"),
-        new("Mini", "000000"),
+        new("Mini", "000000",true),
         new("Airbus", "00205B"),
-        new("Boeing", "1D439C"),
+        new("Boeing", "1D439C",true),
         new("Lufthansa", "05164D"),
         new("Emirates", "D71921"),
-        new("KLM", "00A1DE"),
+        new("KLM", "00A1DE",true),
         new("Ryanair", "073590"),
         new("Adidas", "000000"),
-        new("Nike", "111111"),
+        new("Nike", "111111",true),
         new("Puma", "242B2F"),
-        new("Under Armour", "1D1D1D"),
+        new("Under Armour", "1D1D1D",true),
         new("New Balance", "CF0A2C"),
-        new("Reebok", "E41D1B"),
-        new("Nikon", "FFE100"),
-        new("Fujifilm", "FB0020"),
+        new("Reebok", "E41D1B",true),
+        new("Nikon", "FFE100",true),
+        new("Fujifilm", "FB0020",true),
         new("Garmin", "000000"),
-        new("Kodak", "ED0000"),
+        new("Kodak", "ED0000",true),
         new("Coca-Cola", "D00013"),
-        new("Burger King", "D62300"),
+        new("Burger King", "D62300",true),
         new("McDonald's", "FBC817"),
         new("Starbucks", "006241"),
         new("IKEA", "0058A3"),
-        new("Bose", "000000"),
-        new("Opel", "F7FF14"),
+        new("Bose", "000000",true),
+        new("Opel", "F7FF14",true),
         new("ASUS", "000000"),
         new("ŠKODA", "0E3A2F"),
-        new("3M", "FF0000"),
+        new("3M", "FF0000",true),
         new("Samsung", "1428A0"),
         new("Sony", "FFFFFF"),
-        new("LG", "A50034"),
+        new("LG", "A50034",true),
         new("Panasonic", "0049AB"),
-        new("Intel", "0071C5"),
+        new("Intel", "0071C5",true),
         new("NVIDIA", "76B900"),
         new("AMD", "ED1C24"),
-        new("Dell", "007DB8"),
+        new("Dell", "007DB8",true),
         new("HP", "0096D6"),
-        new("Lenovo", "E2231A"),
-        new("Google", "4285F4"),
-        new("YouTube", "FF0000"),
+        new("Lenovo", "E2231A",true),
+        new("Google", "4285F4",true),
+        new("YouTube", "FF0000",true),
         new("Netflix", "E50914"),
-        new("eBay", "E53238"),
+        new("eBay", "E53238",true),
         new("TikTok", "000000"),
-        new("WhatsApp", "25D366"),
+        new("WhatsApp", "25D366",true),
         new("Instagram", "FF0069"),
         new("Facebook", "0866FF"),
-        new("Zoom", "0B5CFF"),
+        new("Zoom", "0B5CFF",true),
         new("Shopify", "7AB55C"),
         new("Visa", "1A1F71"),
-        new("MasterCard", "EB001B"),
-        new("PayPal", "002991"),
+        new("MasterCard", "EB001B",true),
+        new("PayPal", "002991",true),
         new("Revolut", "191C1F"),
         new("American Express", "2E77BC"),
-        new("Wise", "9FE870"),
-        new("Airbnb", "FF5A5F"),
+        new("Wise", "9FE870",true),
+        new("Airbnb", "FF5A5F",true),
         new("Booking.com", "003A9A"),
         new("Uber", "000000"),
-        new("Lyft", "FF00BF"),
+        new("Lyft", "FF00BF",true),
         new("Vodafone", "E60000"),
-        new("Orange", "FF7900"),
-        new("Verizon", "CD040B"),
+        new("Orange", "FF7900",true),
+        new("Verizon", "CD040B",true),
         new("Telefónica", "0066FF"),
-        new("Bosch", "EA0016"),
+        new("Bosch", "EA0016",true),
         new("Motorola", "E1140A"),
-        new("Siemens", "009999"),
+        new("Siemens", "009999",true),
         new("Cisco", "1BA0D7"),
         new("Nokia", "005AFF"),
         new("Xiaomi", "FF6900")
@@ -189,6 +189,11 @@ public static class SponsorMarks
         };
         return slot switch { 0=>a,1=>b,2=>c,_=>"" };
     }
+
+    // The gallery button supplies contrast. Its surface is never baked
+    // into the logo artwork or projected onto a car or helmet.
+    public static bool LightTile(int id) => id<Catalogue.Length ?
+        new Color(Catalogue[id].Paper).Luminance>.55f : Brands[id-Catalogue.Length].LightTile;
 
     public static Rect2 Region(int id) => id>=0 && id<Names.Length
         ? new Rect2(id%8*192+3,id/8*64+1,186,62) : default;
@@ -245,6 +250,8 @@ public static class SponsorMarks
                 image.BlitRect(logos,new Rect2I(i%8*192,i/8*64,192,64),new Vector2I(id%8*192,id/8*64));
             }
         }
+        // Dilate RGB only, so minification never picks up a black fringe.
+        image.FixAlphaEdges();
         image.GenerateMipmaps();
         var atlas=ImageTexture.CreateFromImage(image);
         tree?.SetMeta(key,atlas);
@@ -253,7 +260,6 @@ public static class SponsorMarks
 
     private static void Emblem(StringBuilder svg,Mark mark)
     {
-        svg.Append($"<rect width='192' height='64' fill='#{mark.Paper}'/>");
         svg.Append($"<g transform='translate(10 10)' fill='#{mark.Accent}'>{Symbols[mark.Symbol]}</g>");
         var word=mark.Name.ToUpperInvariant();
         float width=116f/(word.Length*12-4);

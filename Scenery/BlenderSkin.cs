@@ -7,8 +7,9 @@ public partial class RaceCar
 {
     // Keep only small CPU buffers between showroom and race. Merging into
     // the existing chassis preserves its material, damage and draw count.
-    private sealed record SkinMesh(Vector3[] Positions,Vector3[] Normals,int[] Indices);
+    private sealed record SkinMesh(Vector3[] Positions,Vector3[] Normals,int[] Indices,bool[]? AboveBeltline);
     private static SkinMesh? _hatchSkin,_coupeSkin,_mirageSkin;
+    private static SkinMesh? _kesselSkin,_ironvaleSkin,_borealSkin;
 
     private static SkinMesh? ReadSkin(string path)
     {
@@ -24,6 +25,7 @@ public partial class RaceCar
             using var vertices=arrays[(int)Mesh.ArrayType.Vertex];
             using var normals=arrays[(int)Mesh.ArrayType.Normal];
             using var indices=arrays[(int)Mesh.ArrayType.Index];
+            using var uv=arrays[(int)Mesh.ArrayType.TexUV];
             var p=vertices.AsVector3Array();
             var n=normals.AsVector3Array();
             var ids=indices.AsInt32Array();
@@ -38,7 +40,11 @@ public partial class RaceCar
                 p[i]=transform*p[i];
                 n[i]=(basis*n[i]).Normalized();
             }
-            return new(p,n,ids);
+            // The embossed pillars overlap the shader's dark cabin mask.
+            // The authoring mesh flags them as plain painted panels.
+            var upper=uv.VariantType==Variant.Type.PackedVector2Array?
+                Array.ConvertAll(uv.AsVector2Array(),v=>v.X>.5f):null;
+            return new(p,n,ids,upper?.Length==p.Length?upper:null);
         }
         finally { root.Free(); }
     }
@@ -58,6 +64,15 @@ public partial class RaceCar
         public bool ImportMiragePods()
             =>AppendSkin(_mirageSkin??=ReadSkin("res://Assets/Mirage/MirageLM.glb"),Vector2.Down);
 
+        public bool ImportKessel()
+            =>AppendSkin(_kesselSkin??=ReadSkin("res://Assets/Trucks/Kessel.glb"),Vector2.Down);
+
+        public bool ImportIronvale()
+            =>AppendSkin(_ironvaleSkin??=ReadSkin("res://Assets/Trucks/Ironvale.glb"),Vector2.Down);
+
+        public bool ImportBoreal()
+            =>AppendSkin(_borealSkin??=ReadSkin("res://Assets/Trucks/Boreal.glb"),Vector2.Down);
+
         private bool AppendSkin(SkinMesh? skin,Vector2 style)
         {
             if(skin==null) return false;
@@ -72,7 +87,7 @@ public partial class RaceCar
                 _xyz.Add(skin.Positions[index]);
                 _normal.Add(skin.Normals[index]);
                 _color.Add(red);
-                _style.Add(style);
+                _style.Add(skin.AboveBeltline?[index]==true?Vector2.Down:style);
             }
             return true;
         }

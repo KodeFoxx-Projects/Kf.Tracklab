@@ -18,6 +18,13 @@ In 0.3, **F9 → Run report** previews totals for the selected launch, including
 
 On the start screen, **Run history** shows speed, pedals, front and rear temperatures, G loads, split times, path and engineering notes. Hover over the graph to identify the matching position. The local `telemetry.sqlite3` database holds up to 60 runs. The recording switch applies to the next run. Do not copy the database, sidecar files or the full log into an issue.
 
+### Reviewing damage and recovery in 0.4
+
+1. Press **F8** near contact. In **F9 → Show file**, open the matching `.txt` report. Search for `Wall impact` near the marker and match the lap and sector. The report lists loose parts, wheels and hubs. A scrape can dent an attached panel without requiring a pit stop.
+2. Read the nearby `Damage ·` briefing for the affected end or wheel, severity out of four, pit or tow decision, aerodynamic loss and cooling damage. FL, FR, RL and RR mean front left, front right, rear left and rear right from the driver’s seat. Compare these with the HUD and the following `flag` and `radio` entries. A sector caution may come between a driver request and the engineer’s answer.
+3. Search `Coolant` for the engine warning and any subsequent cooling or shutdown. Hot tyres have separate `heat` messages. Look for `Pit repair` and service completion on a driveable car, or `Garage repair` after recovery. Confirm the next run starts with intact panels and no active warning.
+4. The matching local `.jsonl` adds `normalMps` for velocity into the barrier, `crush` for accumulated deformation, `fragments`, `hubs` and `downforceLoss` as a fraction of the class’s simulated aerodynamic load. Use **F9 → Run report** for a privacy-reviewed summary. Keep raw logs local.
+
 The F9 desk lets you preview a redacted report around an F8 marker. Review the text and copy it only on request. The game makes no automatic network submission.
 
 - Check `sample`, `stall`, `display` and `tv-benchmark` together. Compare the same camera, output size and 3D scale. Unsupported GPU measurements are labelled unavailable.
@@ -49,7 +56,7 @@ Run `node tools/review-run.mjs "<path-to-run.jsonl>"` for a local summary of the
 | design, session, camera, driver | Layout, car and livery, run plan, view, AI or manual handover |
 | sample, stall, marker | Ten-second frame samples, stalls of at least 150 ms, marked context |
 | frame-time | Startup, session entry, weather, resume, lap crossing and first ghost frames, with throttled slow follow-ups |
-| briefing | Weather and pit notes, corner lessons, private Hard Push comparisons, live checks and line reversals |
+| briefing | Weather and pit notes, damage and repair decisions, corner lessons, private Hard Push comparisons, live checks and line reversals |
 | display, benchmark | Window mode, resolution, quality profile, 3D scale, enabled effects, benchmark FPS, 95th percentile frame time and number of frames at or above 50 ms |
 | tv-benchmark | Moving laps in TV view. Each interval reports FPS, p95 and p99 frame times, maximum, frames ≥50 ms, camera cuts, scale, trees and CPU time. GPU time is marked unavailable when the renderer supplies no measurement. |
 | pace | AI order, current lap, average confidence and learned pace, tyre warming and car state |
@@ -57,11 +64,11 @@ Run `node tools/review-run.mjs "<path-to-run.jsonl>"` for a local summary of the
 | driver-error | One event per AI correction above the 0.15 m threshold, with a signed offset |
 | sector, lap, pit | Gate times, split validity, learning and service |
 | flag, flag-test, lights, radio | Real race signals, previews, launch lights and team messages |
-| impact, board | Normal speed in m/s, side, severity, lost panels, wheel index, bare rims, detached wheels, deformation, tow decision or marker distance |
+| impact, board | Normal speed in m/s, side, severity, lost panels, wheel index, bare rims, detached wheels and hubs, deformation, aero loss, tow decision or marker distance |
 | coaching | Earlier braking as a line correction starts and a second event when the line settles |
 | recovery | Replay camera, truck variant and pose counts, flatbed dispatch, garage arrival or skip |
 | audio | Eight channel levels, soundtrack index and race music state when the desk closes |
-| tyres, heat | Four-patch contact fractions, scrub, requested mix gains, mute and temperature transitions |
+| tyres, heat | Four-patch contact fractions, scrub, requested mix gains, mute, tyre heat and engine coolant warning transitions |
 
 Wheel indices run from 0 to 3 in front-left, front-right, rear-left, rear-right order. A value of −1 means the hit caused no new wheel damage. Compare a radio event’s cue sequence to the sector or lap that triggered it. Messages are logged when queued, even if a more urgent call interrupts them. Replay data stays in memory. The log contains no video or saved replay file.
 

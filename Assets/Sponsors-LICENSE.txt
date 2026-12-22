@@ -7,7 +7,7 @@ guidelines and permissions before redistribution.
 
 The vector artwork in Assets/Sponsors/Marks.svg includes 100 distinct icon
 paths from Simple Icons 16.41.0, used with individual palette treatments,
-contrasting surrounds and additional TrackLab racing lettering. Apple and
+transparent surrounds and additional TrackLab racing lettering. Apple and
 Mac use the same silhouette. Consult the project disclaimer and the
 per-icon sources below. The project's CC0 dedication does not establish a
 licence for every underlying brand. These individual package records had

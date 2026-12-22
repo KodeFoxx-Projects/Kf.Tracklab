@@ -80,13 +80,14 @@ public partial class RaceCar
     private static void Truck(Coachwork m)
     {
         m.Box(0,.593f,-.1f,1.387f,.461f,5.48f,Black);
-        m.Loft(0,Red,new(-2.913f,2.17f,.144f,1.18f),new(-2.702f,2.325f,.139f,1.32f),new(-2.31f,2.339f,.162f,1.31f));
+        bool shaped=m.ImportKessel();
+        if(!shaped) m.Loft(0,Red,new(-2.913f,2.17f,.144f,1.18f),new(-2.702f,2.325f,.139f,1.32f),new(-2.31f,2.339f,.162f,1.31f));
         m.Box(0,.703f,-.994f,2.334f,1.032f,.389f,Red);
         m.Loft(0,Red,new(-2.749f,2.329f,1.112f,1.393f),new(-1.489f,2.349f,1.092f,1.407f),
             new(-.703f,2.24f,1.099f,1.405f));
         m.Windows.Loft(0,Glass,new(-2.753f,2.177f,1.37f,1.433f),new(-2.437f,2.227f,1.372f,2.341f,.9f),
             new(-1.097f,2.203f,1.391f,2.352f,.908f),new(-.817f,2.13f,1.395f,2.311f,.951f));
-        m.Loft(0,Red,new(-2.563f,2.097f,2.303f,2.414f),new(-2.367f,2.251f,2.312f,2.528f,.927f),
+        if(!shaped) m.Loft(0,Red,new(-2.563f,2.097f,2.303f,2.414f),new(-2.367f,2.251f,2.312f,2.528f,.927f),
             new(-.881f,2.23f,2.308f,2.544f,.922f),new(-.682f,2.127f,2.193f,2.385f));
         m.Box(0,1.791f,-.759f,2.083f,.955f,.189f,Red);
         m.Box(0,1.93f,-.651f,1.36f,.443f,.059f,Glass);

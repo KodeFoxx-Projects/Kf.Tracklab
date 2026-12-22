@@ -26,6 +26,8 @@ public sealed partial class HotLap
     public WheelDamage Wheel(int index) => _wheels[index];
     /// <summary>Newly damaged wheel on the latest barrier strike, or -1.</summary>
     public int ImpactWheel { get; private set; } = -1;
+    /// <summary>Struck corner even when a cosmetic dent leaves the wheel intact.</summary>
+    public int ImpactCorner { get; private set; } = -1;
     public bool HasTornTyre { get; private set; }
     public bool HasLostWheel { get; private set; }
     public bool RedStop => _stoppage == TrackFlag.Red;
@@ -54,9 +56,10 @@ public sealed partial class HotLap
         _hazard=_stoppage=Flag=TrackFlag.None;
         _offTrack=FinishRequested=false;
         Damage=0;
+        CrashSlip=0;
         RepairMechanics();
         Array.Clear(_wheels);
-        ImpactWheel=-1;
+        ImpactCorner=ImpactWheel=-1;
         HasLostWheel=HasTornTyre=false;
         _wheelPull=_redTime=0;
         ImpactSpeed=ImpactSide=0;
@@ -132,13 +135,17 @@ public sealed partial class HotLap
         ImpactSpeed=normalSpeed;
         ImpactSide=V.Dot(normal,SurfaceMap.Right(Forward));
         ImpactWheel=-1;
-        var (damage, wheel, secondary, severe)=_car.Impact(normalSpeed,ImpactSide);
-        if(damage==0) { Hazard(TrackFlag.Yellow,2); return; }
-        Damage=Math.Min(4,Damage+damage);
         // A shallow sideswipe loads the rear first when turning away.
         float front=V.Dot(normal,Forward);
         bool rear=front<0 || (front<.52f && Steering*ImpactSide<-.1f);
         int index=(rear?2:0)+(ImpactSide<0?0:1);
+        ImpactCorner=index;
+        var (damage, wheel, secondary, severe)=_car.Impact(normalSpeed,ImpactSide);
+        if(damage==0) { Hazard(TrackFlag.Yellow,2); return; }
+        Damage=Math.Min(4,Damage+damage);
+        _aero=_aero.Strike(_class,normalSpeed/_car.ImpactResistance,rear);
+        if(!rear && FrontPanelLost && normalSpeed>=_car.ImpactResistance*17)
+            CoolingDamaged=true;
         ImpactStress(normalSpeed,index,severe);
         if(wheel!=WheelDamage.Intact)
         {
@@ -146,10 +153,10 @@ public sealed partial class HotLap
             {
                 ImpactWheel=index;
                 _wheels[index]=wheel;
-                int neighbour=index^(Math.Abs(ImpactSide)>.66f?2:1);
-                if(secondary>_wheels[neighbour]) _wheels[neighbour]=secondary;
-                RecalculateWheels();
             }
+            int neighbour=index^(Math.Abs(ImpactSide)>.66f?2:1);
+            if(secondary>_wheels[neighbour]) _wheels[neighbour]=secondary;
+            RecalculateWheels();
         }
         Hazard(TrackFlag.DoubleYellow,3);
         if(severe || Damage>=4 || SuspensionBroken) _stoppage=TrackFlag.Red;

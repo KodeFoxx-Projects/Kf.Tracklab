@@ -238,6 +238,7 @@ public sealed partial class HotLap
         else if (AutoDrive) (steer, throttle, brake) = Drive(dt);
         else TargetSpeed = _weave = 0;
         Integrate(dt, steer, throttle, brake);
+        UpdateCooling(dt,AppliedThrottle,Rpm);
         RefreshContacts();
         // The meter measures sustained driving loads. A one-tick barrier
         // correction is not a physical impact-duration or injury model.

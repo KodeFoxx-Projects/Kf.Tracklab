@@ -12,7 +12,9 @@ public sealed partial class HotLap
     private int _crashTicks;
     private const int ApproachLimit = 18 * 120;
     private bool _approaching;
-    private float _missSteer;
+    private float _missSteer, _breakaway;
+    private int _missTick;
+    public float CrashSlip { get; private set; }
     public bool StagingCrash => _crashTicks > 0 && _state == State.Running && !RedStop;
     public bool ApproachingCrash => StagingCrash && _approaching;
     public bool CanApproachCrash => _state == State.Running && Damage == 0 && WithinTrackLimits &&
@@ -24,6 +26,8 @@ public sealed partial class HotLap
     public bool TryStageCrash()
     {
         if (IsPractice || RedStop || StagingCrash) return false;
+        CrashSlip=0;
+        _missTick=0;
         // On a live lap keep the actual pose, momentum, tyres and driver
         // ownership. The automatic approach is part of the unscored stunt.
         // Only a parked, damaged or stranded car needs a separate launch.
@@ -41,7 +45,7 @@ public sealed partial class HotLap
         int best = 0, ticks = 0, launch = 0;
         V heading = default, impact = default;
         int offset = Random.Shared.Next(48);
-        float launchSpeed = Math.Max(60, _car.TopSpeed * .94f);
+        float launchSpeed = Math.Max(63, _car.TopSpeed * .94f);
         float trialSpeed = launchSpeed * (1f + Random.Shared.NextSingle() * .045f);
         ReadOnlySpan<float> angles = [0, -.13f, .13f, -.34f, .34f, -.7f, .7f, -1.12f, 1.12f];
         // A randomized first pass, then the original speed and angles if a
@@ -51,6 +55,7 @@ public sealed partial class HotLap
         {
             float yaw=angle+(pass==0 ? (Random.Shared.NextSingle()-.5f)*.052f : 0);
             var (sin, cos) = MathF.SinCos(yaw);
+            float loss=pass==0 ? MathF.CopySign(.78f+.22f*Random.Shared.NextSingle(),yaw) : 0;
             for (int i = 0; i < 48 && best < 265; ++i)
             {
                 float d = Wrap(_road.Distance + ((i+offset)%48) * (_layout.Length / 48));
@@ -62,7 +67,7 @@ public sealed partial class HotLap
                 for (int n = 1; n <= 246; ++n)
                 {
                     var previous = probe.Position;
-                    probe.Integrate(CrashStep, 0, 1, 0);
+                    probe.MissStep(CrashStep,n,0,loss);
                     probe.RefreshContacts();
                     var vector = _map.Collision(previous, probe.Position, probe._road, _car.HalfWidth);
                     if (vector.LengthSquared() < 1e-10f) continue;
@@ -73,7 +78,8 @@ public sealed partial class HotLap
                     if(previousDemoImpact is V old && V.DistanceSquared(old,probe.Position)<25*25)
                         score=Math.Max(1,score/4);
                     if (hit.severe && score > best)
-                        (best, ticks, launch, heading, impact, launchSpeed) = (score, n, index, direction,probe.Position,velocity);
+                        (best,ticks,launch,heading,impact,launchSpeed,_breakaway) =
+                            (score,n,index,direction,probe.Position,velocity,loss);
                     break;
                 }
             }
@@ -119,13 +125,13 @@ public sealed partial class HotLap
     // Sample a missed braking point from the moving car. Start by looking
     // straight through a bend. On slower circuits allow a run wide after
     // turn-in too. Never move the car to the probe's predicted position.
-    private bool TryMissedTurn(float steer, int elapsed)
+    private bool TryMissedTurn(float steer, int elapsed, float loss)
     {
         var probe = (HotLap)MemberwiseClone();
         for (int tick = 1; tick <= 360; ++tick)
         {
             var before = probe.Position;
-            probe.Integrate(CrashStep, steer, 1, 0);
+            probe.MissStep(CrashStep,tick,steer,loss);
             probe.RefreshContacts();
             var contact = _map.Collision(before, probe.Position, probe._road, _car.HalfWidth);
             if (contact.LengthSquared() < 1e-10f) continue;
@@ -136,13 +142,36 @@ public sealed partial class HotLap
             float speed = probe.NormalSpeed(V.Normalize(contact));
             // A truck can seldom reach the severe-impact threshold at
             // racing speed. A genuine damaging hit still warrants a demo tow.
-            if (speed < (elapsed < 6 * 120 ? 32 : 14) * _car.ImpactResistance) return false;
+            float minimum=elapsed<6*120?32:elapsed<9*120 && _class!=CarClass.Truck?24:14;
+            if (speed < minimum * _car.ImpactResistance) return false;
             _missSteer = steer;
+            _breakaway = loss;
             _crashTicks = tick;
             previousDemoImpact = probe.Position;
             return true;
         }
         return false;
+    }
+
+    // The preview and the replayed run use the same fixed-step inputs. Dive
+    // into the bend, lose the rear under braking and catch it a little late.
+    // Yaw, tyre marks and braking heat still come from the normal tyre model.
+    private void MissStep(float dt,int tick,float steer,float loss)
+    {
+        static float Ramp(float t)
+        {
+            t=Math.Clamp(t,0,1);
+            return t*t*(3-2*t);
+        }
+        float load=Ramp(tick/32f);
+        float unwind=Ramp((tick-38)/31f);
+        float catchUp=Ramp((tick-74)/45f);
+        float magnitude=Math.Abs(loss);
+        CrashSlip=magnitude*(load-.38f*catchUp);
+        float brake=magnitude*(.31f*load-.28f*unwind+.14f*catchUp);
+        float correction=loss*(.51f*load-.93f*unwind+.48f*catchUp);
+        float pedal=1-Math.Min(1,1.4f*magnitude*(load-.72f*unwind+.22f*catchUp));
+        Integrate(dt,steer+correction,pedal,brake,CrashSlip);
     }
 
     // Run the same steering, propulsion, barrier and damage calculations.
@@ -151,14 +180,28 @@ public sealed partial class HotLap
     {
         if (!StagingCrash || dt <= 0) return;
         int elapsed = ApproachLimit - _crashTicks;
-        if (ApproachingCrash && elapsed >= 3 * 120 && elapsed % 36 == 0 && WithinTrackLimits &&
-            (TryMissedTurn(0, elapsed) || elapsed >= 6 * 120 &&
-                (TryMissedTurn(.65f, elapsed) || TryMissedTurn(-.65f, elapsed))))
-            _approaching = false;
-        var (steer, throttle, brake) = ApproachingCrash ? Drive(dt) : (_missSteer, 1f, 0f);
+        if (ApproachingCrash && elapsed >= 3 * 120 && elapsed % 36 == 0 && WithinTrackLimits)
+        {
+            // Prefer a real braking slide. Short tracks sometimes leave only
+            // enough room for a missed pedal, with no opportunity to correct.
+            float side=Steering<0 ? -1 : 1;
+            if(TryMissedTurn(0,elapsed,side) || TryMissedTurn(0,elapsed,-side) ||
+                elapsed>=6*120 && (TryMissedTurn(.65f,elapsed,.84f) ||
+                    TryMissedTurn(-.65f,elapsed,-.84f) || TryMissedTurn(0,elapsed,.62f*side)) ||
+                elapsed>=11*120 && (TryMissedTurn(0,elapsed,-side*.44f) ||
+                    TryMissedTurn(.65f,elapsed,-.55f) || TryMissedTurn(-.65f,elapsed,.55f) ||
+                    TryMissedTurn(0,elapsed,0) ||
+                    TryMissedTurn(.65f,elapsed,0) || TryMissedTurn(-.65f,elapsed,0)))
+                _approaching=false;
+        }
         var previous = Position;
         var velocity = CarVelocity();
-        Integrate(dt, steer, throttle, brake);
+        if (ApproachingCrash)
+        {
+            var (steer, throttle, brake) = Drive(dt);
+            Integrate(dt, steer, throttle, brake);
+        }
+        else MissStep(dt,++_missTick,_missSteer,_breakaway);
         RefreshContacts();
         MeasureDynamics(velocity, dt);
         ResolveImpact(previous);

@@ -1,6 +1,6 @@
 # TrackLab 0.4 rendering review
 
-The priority for [#174](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/174) is keeping a braking board legible on approach, the tyres grounded and the track readable in rain. Spend extra pixels on a TV close-up only when frame delivery holds up. [Asset review](Windows-art-review.md) covers the meshes. [#173](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/173) covers player controls. Record Windows playtests in [#170](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/170).
+The priority for [#174](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/174) is keeping a braking board legible on approach, the tyres grounded and the track readable in rain. Spend extra pixels on a TV close-up only when frame delivery holds up. [Asset review](Windows-art-review.md) covers the meshes. [#173](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/173) covers player controls. Record Windows playtests in [#189](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/189), which supersedes [#170](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/170).
 
 | Target | Mean | 95th percentile frame time |
 |---|---:|---:|
@@ -8,6 +8,34 @@ The priority for [#174](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/
 | macOS | ≥30 FPS | ≤33.33 ms |
 
 Both measures matter. A high mean can hide a hitch on every camera cut. These are acceptance targets, with no new frame limiter. The source review and automated state checks are complete. **Matched 0.4 hardware timings and captures remain open.**
+
+## Review decisions and evidence
+
+Numbers follow the checkboxes in #174, in order. The [Windows test card](Windows-04-handoff.md) covers the hardware checks. Headless checks establish game state only.
+
+| Item | 0.4 decision and local evidence | What to check on the target device |
+|---|---|---|
+| 1 · Atmosphere | Keep distance haze, a low sun and woodland shaft meshes. The lighting probe verified shadow fade and rain tint. Defer volumetric lighting. | Read boards on approach in rain. The race sun is fixed. The film moves its own light and cannot certify a sunrise lap. |
+| 2 · Shadows | Keep soft sun shadows and contact patches. [Recovery frames](Vehicle-review.md#collision-and-pickup-review) show the shadow staying on the ground during the lift. Defer coloured transmission. | Inspect loose wheels on slopes, split transitions and Forward+ occlusion at screen edges. |
+| 3 · Indirect light | Keep cool fill and optional screen-space bounce. Editable layouts rule out a single venue bake. Reserve path tracing for offline reference. | Look for disappearing colour bleed on a pan. Compare Native with and without Forward+. |
+| 4–5 · Lights and flare | All 11 vehicle lamp sets and recovery beacons passed state checks. Keep emissive accents, bounded streaks and instanced spray. Skip full-screen bloom, individual point lights, cookies and IES profiles. | Check lens occlusion in the gallery, wet spray against glass and undisturbed HUD contrast. |
+| 6–7 · Camera and edges | Keep broadcast channel lag, vignette and grading. Defer optical aberration and shutter blur. The [opening](Opening-04.md) includes a cockpit shot. Gameplay has no dedicated photo or cockpit mode. | Compare Clean against each era during TV and recovery. Sweep MSAA at fixed scale on wire, paint, ghost silhouettes, logos and signs. |
+| 8–9 · Surfaces | Preserve paint masks, local wear and distance-filtered value noise. The [vehicle comparison](Vehicle-review.md) shows rounded forms at three distances. Avoid extra relief, stochastic tile and splat passes. | Inspect transparent decals and gravel from a moving camera. Check repetition and distant shimmer. |
+| 10 · Water | Keep wetness-driven road highlights plus one optional planar view. Silver Basin close-ups showed the building reflection in dry and wet conditions, with rings in rain. Defer caustics. | Inspect the docks at grazing angles. Check the transition to sky-only reflections on Low power. |
+| 11 · Optical materials | Keep painted visor highlights and tinted glazing. Defer layered, scattering and refractive materials until close-ups justify the cost. | Check visor legibility and overlapping glass in chase and replay. |
+| 12–16 · Cost and tuning | The Antwerp runs below separate first-use hitches from sustained cost. The Mac auto-tune probe passed. | Run the three-venue matrix cold and warm, then test Apply, Cancel and restart within the benchmark workflow. |
+| 17 · Film | An isolated Mac editor check on `0.4-20261222.005359` tested Balanced and Low power. Skipping in rain and continuing to the menu both restored the chosen scale, MSAA, effects, crowd and scenery. The preference file stayed byte-identical in all four cases. | Recheck the [graded film and timed handoff](Opening-04.md#rehearse-on-windows) on a real display. |
+
+For [#171](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/171), use the [mesh inventory](Windows-art-review.md) for source geometry and the [vehicle measurements](Vehicle-review.md#measurement-setup) for submitted primitives. Repeat the three camera angles with the same model and paint. Include the Boreal truck, whose second revised Native run reached 5.76 ms p95 in isolation. Record first entry and repeated switches separately from lap timing.
+
+Run each probe separately from the extracted Windows folder. Keep the gallery and timed auto-tune run visible. The controls probe covers normal skips. Repeat the four film cases manually with both profiles and compare settings after relaunch.
+
+```powershell
+.\TrackLab.exe --headless --audio-driver Dummy -- --smoke --lighting-probe
+.\TrackLab.exe --headless --audio-driver Dummy -- --smoke --intro-controls-probe
+.\TrackLab.exe --windowed --resolution 1440x900 -- --smoke --gallery
+.\TrackLab.exe --windowed --resolution 1440x900 -- --smoke --auto-benchmark-probe
+```
 
 ## What runs
 
@@ -77,7 +105,7 @@ Run the packaged game with the same window, refresh rate, power source, car, lay
 1. Repeat with `--venue=antwerp --layout=0` for the docks. For wooded Spa replace both venue arguments with `--track=4`. Compare each dry and heavy-rain pair on Balanced and again with `--low-power`. Use a fresh log name for each run. Include the first cold launch and a warm repeat. Check the native display size too, especially on Retina.
 2. Compare the same camera and road position in clear low sun and cloud. Wet weather changes both sky and road. Record those conditions honestly and leave true sunrise and dusk pending a controllable sun. Inspect board legibility, fence shimmer, wet glare and brake markers while driving. Add a separate TV cut and recovery check. Preserve one matched pair of frames per venue.
 3. Record build, GPU, driver, renderer, output size and actual internal size, MSAA, weather, car, route, preset, filter and power profile. Use [TVBenchmark](../Editor/TVBenchmark.cs) output. `TV_RENDER` gives the internal size. `TV_SAMPLE` gives per-window p95/p99, maximum, over-50 ms count, CPU/GPU timings and cuts. Keep unavailable GPU times blank. Use `TV_DONE` for whole-run mean and p95. Never average window percentiles.
-4. If a target fails, repeat with one change at a time. Try focus off for TV, shadows off for dense tracks, then a smaller image for rain. If lower resolution barely helps, examine geometry, uploads, CPU timing and cut behaviour before losing more image detail. Attach evidence and the remaining defect to [#170](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/170).
+4. If a target fails, repeat with one change at a time. Try focus off for TV, shadows off for dense tracks, then a smaller image for rain. If lower resolution barely helps, examine geometry, uploads, CPU timing and cut behaviour before losing more image detail. Attach evidence and the remaining defect to [#189](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/189).
 
 ## Water and sky budget
 
@@ -110,4 +138,4 @@ The extended developer comparison runs three venues, both cameras and two weathe
 
 Apple M5 at 1920 × 1080, 2× MSAA, 1980s chase view, Formula on Mediums at Meadow Club. An isolated manual-input fixture recorded a personal best and replayed it. The first visible ghost frame took 87.27 ms before warming the clipped mesh format and 8.34 ms afterwards. The first and second replay windows then measured p95 9.29 and 9.27 ms, peak 24.64 and 11.04 ms. Repeat on Windows with real input before signing off #159.
 
-At Highbank, a manual Medium to Soft stop and resume produced peaks of 20.80 ms after pause, 20.40 ms in sunshine and 10.19 ms after F7 in the first 150 frames. A wet start peaked at 74.46 ms on frame four, with 73.79 ms between frames. The process and UI measurements were 0.11 and 0.56 ms. No generation-two collection coincided. Keep this open for #147 and #141. A repeat lost foreground focus and was excluded.
+At Highbank, a manual Medium to Soft stop and resume produced peaks of 20.80 ms after pause, 20.40 ms on the first sunshine change and 10.55 ms on the second in the first 150 frames. A wet start peaked at 74.45 ms on frame four, with 73.79 ms between frames. The process and UI measurements were 0.11 and 0.56 ms. No generation-two collection coincided. Keep this open for #147 and #141. A repeat lost foreground focus and was excluded.

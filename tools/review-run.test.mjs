@@ -218,6 +218,7 @@ test('last three crossings retain provisional status and heat events show recove
         event(600, 'driver', 'driver=manual tyreC=118.5 wear=31%'),
         event(700, 'heat', 'Recovered · tyreC=104'),
         event(800, 'sector', 'Lap 2 · S2 · 0:28.006 · Invalid · driver=manual'),
+        event(850, 'heat', 'Coolant 133 °C · Engine overheated · Stop and await recovery'),
         event(900, 'exit', 'Clean shutdown')
     ]);
     const { status, stdout, stderr } = run(path);
@@ -225,7 +226,7 @@ test('last three crossings retain provisional status and heat events show recove
     assert.match(stdout, /4 splits.*Practice.*0:27\.810 · Provisional.*0:28\.006 · Invalid/s);
     assert.doesNotMatch(stdout, /Partial/);
     assert.match(stdout, /118\.5 °C.*0:00\.600.*driver/);
-    assert.match(stdout, /2 events.*Overheating.*Recovered/s);
+    assert.match(stdout, /Recent heat events.*3 events.*Overheating.*Recovered.*Coolant 133 °C/s);
 });
 
 test('tyre peaks use the matching gain channel, time and mute state even when peaks overlap', t => {

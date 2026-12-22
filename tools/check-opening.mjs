@@ -5,9 +5,10 @@ import { basename } from 'node:path';
 
 // Keep this independent timing reference in sync with approved soundtrack edits.
 const cues = [
-    ['Livery', 2200], ['LowFront', 4450], ['FlyBy', 5800], ['Chase', 6500],
-    ['Truck', 7670], ['CornerEdit', 8390], ['Overhead', 10390], ['Braking', 11195], ['Approach', 12000], ['TracksidePass', 13540], ['Kerb', 14720],
-    ['Contact', 17120], ['TitleBoom', 19990], ['Menu reveal', 22100],
+    ['Livery', 2400], ['Helmet', 4600], ['Braking', 5750],
+    ['RunwayDive', 6550], ['RunwayPan', 9050], ['CityOrbit', 10500], ['StreetPass', 12770],
+    ['Approach', 14020], ['TracksidePass', 17040], ['Kerb', 18220],
+    ['Contact', 20620], ['TitleBoom', 23490], ['Menu reveal', 25600]
 ];
 const seconds = ms => (ms / 1000).toFixed(3) + ' s';
 const millis = s => Math.round(Number(s) * 1000);
@@ -48,7 +49,7 @@ function checkProbe(probe, file, failures) {
 }
 
 function check(file, probe) {
-    let splash, start, previous, index = 0, worst = 0, shot = 'Blueprint';
+    let splash, start, previous, index = 0, worst = 0, shot = 'CornerEdit';
     const failures = [];
     for (const [i, line] of lines(file).entries()) {
         if (!line.trim()) continue;
@@ -97,7 +98,7 @@ function check(file, probe) {
     }
     if (start === undefined) throw Error('Missing “Intro started”. Use --record-intro without --frame-clock.');
     if (index < cues.length) throw Error(`Incomplete opening. Expected ${cues[index][0]} next.`);
-    console.log(`Blueprint → ${cues.map(([name]) => name).join(' → ')}`);
+    console.log(`CornerEdit → ${cues.map(([name]) => name).join(' → ')}`);
     console.log(`Menu at ${seconds(previous - start)} · largest cue offset ${worst} ms`);
     if (probe !== undefined) checkProbe(probe, file, failures);
     else console.log('JSONL only · focus changes can interrupt frame sampling.');

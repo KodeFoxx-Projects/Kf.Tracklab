@@ -17,10 +17,9 @@ public partial class Studio
         return cue.Camera switch
         {
             FilmCamera.Livery=>.87f+.53f*FocusBeat(t,.45f,.77f),
-            FilmCamera.LowFront=>.88f+.40f*FocusBeat(t),
-            FilmCamera.FlyBy=>1.01f+.37f*FocusBeat(t,.26f,.57f),
-            FilmCamera.Chase=>.73f+.38f*FocusBeat(t),
-            FilmCamera.Overhead=>.57f+.38f*FocusBeat(t,.56f,.71f),
+            FilmCamera.Helmet=>1.15f+.28f*FocusBeat(t),
+            FilmCamera.RunwayDive or FilmCamera.CityOrbit=>.12f+.17f*Mathf.SmoothStep(.35f,1,t),
+            FilmCamera.RunwayPan or FilmCamera.StreetPass=>.73f+.58f*FocusBeat(t,.31f,.70f),
             FilmCamera.Braking=>.92f+.44f*FocusBeat(t,.62f,.84f),
             FilmCamera.Approach=>.62f+.79f*FocusBeat(t,.65f,.84f),
             FilmCamera.TracksidePass=>.62f+.48f*FocusBeat(t,.25f,.31f)-.34f*Mathf.SmoothStep(.35f,.86f,t),
@@ -61,6 +60,12 @@ public partial class Studio
                 if(warmupFrames>0 || (uint)filmIndex>=(uint)filmCars.Length) return false;
                 var cue=OpeningShots[filmIndex];
                 if(cue.Cars.Length==0) return false;
+                if(cue.Camera==FilmCamera.Contact && opening-cue.At<CockpitDuration)
+                {
+                    // Inside the cockpit focus through the visor, not on it.
+                    (metres,band,aperture)=(17,13,.29f);
+                    return true;
+                }
                 int i=cue.Camera==FilmCamera.Livery ? PaintBeat(opening-cue.At) : 0;
                 hero=filmCars[filmIndex][i];
                 type=cue.Cars[i].Class;
@@ -113,6 +118,8 @@ public partial class Studio
             _=>new Vector3(1,.6f,2.63f)
         };
         (metres,band)=Span(hero.GlobalTransform,Vector3.Up*size.Y,size);
+        if(home && film!=null && OpeningShots[filmIndex].Camera==FilmCamera.Helmet)
+            (metres,band)=Span(hero.GlobalTransform,hero.DriverHead,new(.18f,.18f,.16f));
         if(home && film!=null && OpeningShots[filmIndex].Camera==FilmCamera.Braking)
             (metres,band)=Span(hero.GlobalTransform,new(.94f,.36f,-1.59f),new(.12f,.29f,.30f));
         if(!home && inRecovery && reel>=TruckCut && rig!=null)

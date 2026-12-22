@@ -52,7 +52,7 @@ def verify_mac_minimum(info, arch, native_minima=()):
     require(version(declared) >= required, f"Mac minimum for {arch} is below {required}")
 
 
-def check_deployment(manifest):
+def is_04_or_later(manifest):
     return not manifest["buildId"].startswith(("0.1-", "0.2-", "0.3-"))
 
 
@@ -121,7 +121,7 @@ def inspect_archive(path, target, manifest):
                     info.get("CFBundleShortVersionString") == manifest["macOS"]["shortVersion"],
                     "Mac bundle version does not match the manifest")
             for arch in ["arm64", "x86_64"]:
-                if check_deployment(manifest):
+                if is_04_or_later(manifest):
                     verify_mac_minimum(info, arch)
                 verify_runtime(MAC_APP+"Resources/data_Kf.TrackLab_macos_"+arch+"/")
         else:
@@ -183,7 +183,7 @@ def smoke_native(files, manifest):
                 for arch in ("arm64","x86_64"):
                     native = root/MAC_APP/("Resources/data_Kf.TrackLab_macos_"+arch)/"libe_sqlite3.dylib"
                     subprocess.run(["lipo",native,"-verify_arch",arch],check=True)
-                    if check_deployment(manifest):
+                    if is_04_or_later(manifest):
                         info = plistlib.loads((root/MAC_APP/"Info.plist").read_bytes())
                         for library in native.parent.glob("*.dylib"):
                             loads = subprocess.check_output(
@@ -222,6 +222,11 @@ def smoke_native(files, manifest):
             # Run it separately so it cannot bypass the full archive smoke.
             run_probe(game, root/"gamepad", "Gamepad probe passed", "--gamepad-probe")
             print("Passed simulated gamepad menus and driver handoff on", sys.platform, flush=True)
+        if is_04_or_later(manifest):
+            # The main smoke advances a muted film. This separate launch also
+            # exercises the imported score, controls and restoration after skips.
+            run_probe(game, root/"intro-controls", "Intro controls probe passed", "--intro-controls-probe")
+            print("Passed packaged intro controls and audio handoff on", sys.platform, flush=True)
 
 
 def main():

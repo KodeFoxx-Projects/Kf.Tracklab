@@ -2,7 +2,7 @@ TrackLab team radio
 
 The Engineer, EngineerF, EngineerB and EngineerK recordings, including each
 voice's Extra, Pit, Coach, Impact, Flags, Technique, Weather, Forecast
-and Lessons banks, contain speech rendered locally for
+Lessons and Diagnostics banks, contain speech rendered locally for
 TrackLab from original dialogue, number words and timing cues. Their matching
 JSON files give the start and length of each clip in mono samples at 16 kHz.
 Dialogue.json lists the alternate readings and captions for each cue.

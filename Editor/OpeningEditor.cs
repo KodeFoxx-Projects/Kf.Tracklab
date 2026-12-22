@@ -37,7 +37,7 @@ public partial class Studio
         camera.Rotation=new Vector3(-Mathf.Pi/2,.20f+.055f*zoom,0);
     }
 
-    void CornerRaster(float age,float s)
+    void CornerRaster(float age,float s,float opacity=1)
     {
         // Register with the grid under the film. A single CRT sweep picks out
         // the finer divisions before the pointer starts dragging the radius.
@@ -46,13 +46,13 @@ public partial class Studio
         float scan=h*(age*1.35f-.12f);
         Color ink=new("a0eaff");
         for(float x=x0-step*.5f;x<w;x+=step)
-            Line(x,0,x,h,new Color(ink,.077f));
+            Line(x,0,x,h,new Color(ink,.077f*opacity));
         for(float y=y0-step*.5f;y<h;y+=step)
         {
-            Line(0,y,w,y,new Color(ink,.077f));
+            Line(0,y,w,y,new Color(ink,.077f*opacity));
             float row=y+step*.5f;
             float pulse=1-Mathf.SmoothStep(0,.14f*h,Math.Abs(scan-row));
-            var tick=new Color(ink,.41f+.43f*pulse);
+            var tick=new Color(ink,(.41f+.43f*pulse)*opacity);
             float arm=(3+3*pulse)*s;
             for(float x=x0;x<w;x+=step*2)
             {
@@ -64,9 +64,9 @@ public partial class Studio
         for(int i=0;i<42;i++)
         {
             float y=scan-i*h*.005f;
-            Line(0,y,w,y,new Color(ink,.15f*(1-i/42f)),s);
+            Line(0,y,w,y,new Color(ink,.15f*opacity*(1-i/42f)),s);
         }
-        Line(0,scan,w,scan,new Color(ink,.42f),2*s);
+        Line(0,scan,w,scan,new Color(ink,.42f*opacity),2*s);
     }
 
     void CornerTrace(float age,float start,float end,float s)
@@ -100,7 +100,7 @@ public partial class Studio
         DrawPolygon(new Vector2[]{new(0,h*.48f),new(w*.68f,h*.48f),new(w*.68f,h),new(0,h)},
             new Color[]{clear,clear,clear,new(FilmBlack,.93f*enter)});
         float x=w*.072f-(1-enter)*460*s,y=h*.782f;
-        Label("06     /     CIRCUIT DESIGNER",x+5*s,y-48*s,Mathf.RoundToInt(15*s),Colors.White,bold);
+        Label("01     /     CIRCUIT DESIGNER",x+5*s,y-48*s,Mathf.RoundToInt(15*s),Colors.White,bold);
         Box(new Rect2(x+5*s,y-30*s,44*s,4*s),SignalRed);
         Label("SHAPE THE TRACK",x,y+14*s,Mathf.RoundToInt(68*s),Colors.White,display);
     }
