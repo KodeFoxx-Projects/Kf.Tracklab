@@ -1,5 +1,6 @@
 using Godot;
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 
 namespace TrackLab;
@@ -8,9 +9,20 @@ public partial class Studio
 {
     // Isolated --smoke --grid-probe. Every combination gets a real in-world
     // model, an out lap, a timed lap, a TV pass and a rendered camera check.
-    async Task VerifyGrid(Func<string,Task> capture)
+    async Task VerifyGrid(Func<string,Task> capture,bool? lowPower=null)
     {
         int runs=0;
+        var window=GetWindow();
+        var output=window.Size;
+        var seen=new HashSet<(CarClass,int)>();
+        if(lowPower is bool low)
+        {
+            // Apply before Switch builds the static scenery for the first venue.
+            if(low) SetPowerProfile(true);
+            else SetQuality(2);
+            GD.Print(FormattableString.Invariant(
+                $"GRID_PROFILE build={BuildInfo.Id} renderer={RenderingServer.GetCurrentRenderingMethod()} output={output.X}x{output.Y} quality={QualityNames[quality]} scale={window.Scaling3DScale:F3} msaa={window.Msaa3D} economy={economyScenery} limit={renderLimit}"));
+        }
         for(int i=0;i<examples.Length;i++)
         {
             GD.Print($"GRID_STAGE switch {examples[i].Name}");
@@ -22,14 +34,27 @@ public partial class Studio
                 garage.SelectVariant((int)kind,variant);
                 garage.SelectPattern((int)kind,(i+2*(int)kind)%6);
                 femaleDriver=(runs&1)==0; femaleEngineer=(runs&2)==0;
-                SetQuality((i/2+(int)kind)%3);
+                if(lowPower==null) SetQuality((i/2+(int)kind)%3);
                 // PrepareRace already shows the selected car. Avoid building
                 // the previous class first and replacing it in the same frame.
                 if(carClass!=kind) SelectEstimateCar(kind);
                 var previous=previewCar;
+                ulong setup=lowPower.HasValue?Time.GetTicksUsec():0;
                 PrepareRace();
+                ulong garageUs=lowPower.HasValue?Time.GetTicksUsec()-setup:0;
                 GD.Print($"GRID_STAGE launch {track.Name} {kind}");
+                ulong launch=lowPower.HasValue?Time.GetTicksUsec():0;
                 StartSession();
+                ulong launchUs=0,firstDrawUs=0;
+                if(lowPower.HasValue)
+                {
+                    launchUs=Time.GetTicksUsec()-launch;
+                    UpdateLensFlares();
+                    // This includes session setup and its first pit frame, not
+                    // the accelerated qualifying lap or any image readback.
+                    await ToSignal(RenderingServer.Singleton,RenderingServer.SignalName.FramePostDraw);
+                    firstDrawUs=Time.GetTicksUsec()-launch;
+                }
                 if(previewCar==null || (previous!=null && previous!=previewCar) ||
                     previewCar.GetParent()!=showroom || !previewCar.IsVisibleInTree() ||
                     previewCar.Compound!=model.Compound || !previewCar.DriverHead.IsEqualApprox(model.DriverHead))
@@ -56,6 +81,36 @@ public partial class Studio
                         throw new InvalidOperationException($"Lost {CurrentModel} at {track.Name} · {tvShot}");
                 }
                 GD.Print($"GRID_STAGE capture {track.Name} {kind}");
+                if(lowPower is bool economy)
+                {
+                    // The preceding loop advances up to 771 ticks without a draw.
+                    // Report its first full display interval separately, then
+                    // measure the fixed pose without advancing the simulation.
+                    UpdateLensFlares();
+                    var times=new ulong[20];
+                    await ToSignal(RenderingServer.Singleton,RenderingServer.SignalName.FramePostDraw);
+                    ulong transition=Time.GetTicksUsec();
+                    await ToSignal(RenderingServer.Singleton,RenderingServer.SignalName.FramePostDraw);
+                    ulong last=Time.GetTicksUsec();
+                    ulong transitionUs=last-transition;
+                    for(int n=0;n<times.Length;n++)
+                    {
+                        await ToSignal(RenderingServer.Singleton,RenderingServer.SignalName.FramePostDraw);
+                        ulong now=Time.GetTicksUsec();
+                        times[n]=now-last;
+                        last=now;
+                    }
+                    Array.Sort(times);
+                    float scale=SceneScale(output);
+                    if(window.Size!=output || quality!=(economy?0:2) || economyScenery!=economy ||
+                        renderLimit!=(economy?720:0) || useShadows==economy || useFocus==economy ||
+                        useFlares==economy || !Mathf.IsEqualApprox(window.Scaling3DScale,scale) ||
+                        window.Msaa3D!=SceneSamples(output,scale) || carClass!=kind || Variant!=variant)
+                        throw new InvalidOperationException($"Grid profile changed at {track.Name} in {CurrentModel}");
+                    bool first=seen.Add((kind,variant));
+                    GD.Print(FormattableString.Invariant(
+                        $"GRID_DRAW track={i} class={kind} variant={variant} first={first} shot={tvShot} m={race.Progress:F2} garageMs={garageUs*.001:F3} launchMs={launchUs*.001:F3} launchToDrawMs={firstDrawUs*.001:F3} transitionMs={transitionUs*.001:F3} warmP95Ms={times[18]*.001:F3} warmMaxMs={times[19]*.001:F3}"));
+                }
                 await capture($"Grid-{i}-{kind}");
                 GD.Print($"Grid {++runs} · {track.Name} · {kind} · {CurrentModel} · {QualityNames[quality]} · {tvShot} · {TimeLabel(race.BestLap)} · confidence {race.Learned:P0}");
                 if(!camera.IsPositionInFrustum(model.Position))
@@ -88,6 +143,13 @@ public partial class Studio
         }
         if(runs!=examples.Length*Garage.Cars)
             throw new InvalidOperationException($"Incomplete grid · {runs} stints");
+        if(lowPower.HasValue)
+        {
+            int expected=0;
+            for(int i=0;i<Garage.Cars;i++) expected+=Garage.ModelCount(i);
+            if(seen.Count!=expected) throw new InvalidOperationException($"Grid missed models: {seen.Count}/{expected}");
+            GD.Print($"GRID_MODELS models={seen.Count} lowPower={lowPower} stints={runs}");
+        }
         GD.Print($"Grid probe passed · {runs} stints");
     }
 }

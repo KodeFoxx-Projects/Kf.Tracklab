@@ -1116,16 +1116,41 @@ public partial class Studio
                 GetWindow().PropagateNotification((int)NotificationWMCloseRequest);
                 return;
             }
-            VerifyLamps();
+            var gridArgs=OS.GetCmdlineUserArgs();
+            bool gridLow=gridArgs.Contains("--low-power"),gridNative=gridArgs.Contains("--quality=2");
+            bool pairedGrid=gridArgs.Contains("--grid-probe") && (gridLow || gridNative);
+            // The lamp sweep constructs every body. Keep it after a measured grid.
+            if(!pairedGrid) VerifyLamps();
             if(OS.GetCmdlineUserArgs().Contains("--memory-probe"))
             {
                 await VerifyMemory(Frame);
                 BeginShutdown();
                 return;
             }
-            if(OS.GetCmdlineUserArgs().Contains("--grid-probe"))
+            if(gridArgs.Contains("--grid-probe"))
             {
-                await VerifyGrid(Capture);
+                if(pairedGrid)
+                {
+                    Check(gridLow!=gridNative && DisplayServer.GetName()!="headless",
+                        "A measured grid needs one preset and a renderer");
+                    // The grid owns the simulation clock during measured draws.
+                    var gridWindow=GetWindow();
+                    bool interrupted=!focused || !gridWindow.HasFocus();
+                    void InterruptGrid()=>interrupted=true;
+                    gridWindow.FocusExited+=InterruptGrid;
+                    gridWindow.SizeChanged+=InterruptGrid;
+                    SetProcess(false);
+                    try { await VerifyGrid(Capture,gridLow); }
+                    finally
+                    {
+                        SetProcess(true);
+                        gridWindow.FocusExited-=InterruptGrid;
+                        gridWindow.SizeChanged-=InterruptGrid;
+                    }
+                    Check(!interrupted,"Discard measured grid after focus loss or resize");
+                    VerifyLamps();
+                }
+                else await VerifyGrid(Capture);
                 GD.Print("TRACKLAB_RUN_LOG="+playtest?.FilePath);
                 BeginShutdown();
                 return;

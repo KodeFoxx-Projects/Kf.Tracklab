@@ -2,6 +2,11 @@
 
 ## TrackLab 0.5 development
 
+Build `0.5-20261222.185822` · Preview 99
+
+- Recovery tests use the same car lengths as the game. The Ardenne Park Clio pickup that failed on Intel Mac now has a fixed test case.
+- The Windows graphics check can now compare the same eleven cars and TV shots at Native and Low Power. It records setup and first draw separately from warmed frames and rejects interruptions.
+
 Build `0.5-20261222.184532` · Preview 98
 
 - Controller diagnostics now distinguish a reconnect from first selection and report when the controls return to neutral. Hotlap timings separate radio preparation, session launch and the first frame under driver control.
