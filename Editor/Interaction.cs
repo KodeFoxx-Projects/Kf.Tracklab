@@ -331,7 +331,8 @@ public partial class Studio
         {
             GetViewport().SetInputAsHandled(); return;
         }
-        if (closing || e is not InputEventKey k || !k.Pressed || k.Echo && !(lapScreen && k.Keycode is Key.Left or Key.Right)) return;
+        if (closing || e is not InputEventKey k || !k.Pressed ||
+            k.Echo && !((lapScreen || ReviewingCorner && k.ShiftPressed) && k.Keycode is Key.Left or Key.Right)) return;
         if (benchmarking)
         {
             if(k.Keycode==Key.Escape) CancelBenchmark();
@@ -472,6 +473,9 @@ public partial class Studio
                 case Key.K when k.ShiftPressed: OpenKerbPaint(); break;
                 case Key.K: SetMode(Mode.Kerbs); break;
                 case Key.J: OpenBarriers(); break;
+                case Key.U: StartGuidedCorner(); break;
+                case Key.Left when !profile: SelectLessonTurn(-1); break;
+                case Key.Right when !profile: SelectLessonTurn(1); break;
                 case Key.P: SetMode(Mode.Pit); break;
                 case Key.C: SetMode(Mode.Chicane); break;
                 case Key.E: ToggleElevation(); break;

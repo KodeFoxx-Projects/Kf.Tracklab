@@ -12,7 +12,7 @@ public partial class Studio
 {
     // Opt in with --smoke --intro-controls-probe --mesh-lifetime. Keep
     // collection pressure out of normal play and cold-launch measurements.
-    static void VerifyMeshLifetime()
+    void VerifyMeshLifetime()
     {
         GD.Print("INTRO_STAGE mesh-upload");
         const int quads=8000, uploads=180;
@@ -43,6 +43,24 @@ public partial class Studio
                 if(mesh.GetSurfaceCount()!=1 || mesh.SurfaceGetArrayLen(0)!=6*quads)
                     throw new InvalidOperationException("Incomplete coachwork surface");
             }
+            GD.Print("INTRO_STAGE mesh-repair");
+            for(int i=0;i<120;i++)
+            {
+                var car=new RaceCar();
+                AddChild(car);
+                try
+                {
+                    car.Setup((CarClass)(i%5),i%3,i%2==1);
+                    car.Crush(1,8,1);
+                    car.Crush(1,8,1);
+                    car.BreakParts(1,60);
+                    car.Repair();
+                    if(car.CrushAmount!=0 || car.DetachedPartCount!=0)
+                        throw new InvalidOperationException("Incomplete vehicle repair");
+                }
+                finally { car.Free(); }
+            }
+            GD.Print("Mesh repairs passed · setups=120 repairs=120");
         }
         finally
         {

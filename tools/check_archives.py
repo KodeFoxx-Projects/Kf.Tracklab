@@ -189,7 +189,7 @@ FAULT = re.compile(r"Handle is not initialized|^\s*(?:(?:SCRIPT )?ERROR:|FATAL:|
                    r"CrashHandlerException|handle_crash:|Fatal error\.)", re.I | re.M)
 
 
-INTRO_STAGES = {"mesh-upload", "ident", "warmup-pointer", "warmup-escape", "score", "garage", "reload", "rain",
+INTRO_STAGES = {"mesh-upload", "mesh-repair", "ident", "warmup-pointer", "warmup-escape", "score", "garage", "reload", "rain",
                 "slide", "airport", "city", "menu-track", "full-song", "mixer", "muted-replay"}
 MESH_WORKLOAD = r"Mesh lifetime passed · uploads=180 collections=[1-9][0-9]*\b"
 
@@ -289,6 +289,10 @@ def check_mesh_lifetime(game, root, manifest):
                            "--intro-controls-probe", "--mesh-lifetime")
     require(build == manifest["buildId"] and re.search(MESH_WORKLOAD, log),
             "Missing mesh lifetime workload or incorrect build")
+    if manifest["buildNumber"] >= 77:
+        require("Mesh repairs passed · setups=120 repairs=120" in log.splitlines(),
+                "Missing mesh repair workload")
+        print("Verified 120 car setups and repairs under collection pressure", flush=True)
     print("Verified 180 coachwork uploads under collection pressure on", sys.platform, flush=True)
 
 

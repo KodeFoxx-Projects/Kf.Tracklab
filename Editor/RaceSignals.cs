@@ -83,6 +83,7 @@ public partial class Studio
     WheelDamage HitWheel=>race.ImpactWheel<0 ? WheelDamage.Intact : race.Wheel(race.ImpactWheel);
     void DamageBody(RaceCar body,bool replay=false)
     {
+        body.DebrisTrack=race;
         if(!race.KerbFailure)
         {
             body.BreakParts(carClass==CarClass.Formula && race.ImpactSpeed>=40?0:race.ImpactSide,
@@ -91,7 +92,6 @@ public partial class Studio
         }
         body.DamageSuspension(race.SuspensionWheel,race.SuspensionBroken,Math.Max(race.ImpactSpeed,race.Speed));
         if(replay) return;
-        body.DebrisTrack=race;
         for(int i=0;i<4;i++)
             if(race.Wheel(i)!=WheelDamage.Intact)
                 body.MatchWheel(i,race.Wheel(i),race.BareRim(i),race.CrackedRim(i),

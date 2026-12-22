@@ -13,6 +13,8 @@ public partial class CircuitWorld
     {
         PitDisplay=null;
         MainStands.Clear();
+        _tyreCaps.Clear();
+        _moduleCaps.Clear();
         if (layout.Road.Length < 2) return;
         var road = layout.Road;
         float half = c.Width / 2;
@@ -90,6 +92,12 @@ public partial class CircuitWorld
         }
         Strip(a,b,oa,ob,oa+side*depth,ob+side*depth,height,
             face.Material==BarrierMaterial.BeltedTyres?0x292c30u:paint);
+        if(face.Material is BarrierMaterial.BeltedTyres or BarrierMaterial.Modular)
+        {
+            var cap=face.Material==BarrierMaterial.BeltedTyres?_tyreCaps:_moduleCaps;
+            cap.Place(At(face.A,ha+height),At(face.B,hb+height),
+                At(Right(a.Tangent),BankGrade(a))*side,At(Right(b.Tangent),BankGrade(b))*side,depth,paint);
+        }
         if(edge.Fence && !_coarse) Band(height,3.33f,0x46525b,-6);
         // Close exposed ends instead of leaving a paper-thin silhouette.
         if(i==0 || _clearance.Edge(i-1,side).Material==BarrierMaterial.Open)

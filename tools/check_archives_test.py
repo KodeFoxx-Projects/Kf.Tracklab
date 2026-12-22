@@ -363,6 +363,17 @@ class ArchiveChecks(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "mesh lifetime workload"):
                 check_mesh_lifetime(game, self.root, current)
 
+    @patch("check_archives.run_probe")
+    def test_repairs_required_from_preview_77(self, run):
+        manifest = {"buildId": "0.5-test", "buildNumber": 77}
+        log = "Mesh lifetime passed · uploads=180 collections=10"
+        for marker in ("", "Mesh repairs passed · setups=120 repairs=119"):
+            run.return_value = (marker+"\n"+log, "0.5-test")
+            with self.assertRaisesRegex(ValueError, "mesh repair workload"):
+                check_mesh_lifetime(self.root/"game", self.root, manifest)
+        run.return_value = ("Mesh repairs passed · setups=120 repairs=120\n"+log, "0.5-test")
+        check_mesh_lifetime(self.root/"game", self.root, manifest)
+
     def test_sqlite_required_per_runtime(self):
         for data, native in [(MAC_APP+"Resources/data_Kf.TrackLab_macos_arm64/","libe_sqlite3.dylib"),
                              (MAC_APP+"Resources/data_Kf.TrackLab_macos_x86_64/","libe_sqlite3.dylib"),

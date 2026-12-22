@@ -17,7 +17,8 @@ public partial class RaceCar
         public Vector3 Extent = mesh.GetAabb().Size * .5f;
         public void Shape(Mesh shape)
         {
-            Mesh.Mesh=Current=shape;
+            Mesh.Mesh=shape;
+            Current=shape;
             Centre=shape.GetAabb().GetCenter();
             Extent=shape.GetAabb().Size*.5f;
         }
@@ -133,8 +134,34 @@ public partial class RaceCar
         part.Velocity=new Vector3(sign*(1.9f+3.1f*energy)*light,
             (1.55f+3.36f*energy)*light,-(part.Rear?8:16)*energy);
         part.Spin=new Vector3(part.Rear?4.71f:-6.13f,sign*4.44f,sign*3.1f)*light;
+        if(DebrisTrack?.LastBarrierHit is { ClosingSpeed:>0 } strike)
+        {
+            var arm=part.Origin.Basis*part.Centre;
+            var travel=strike.PointVelocity(new(arm.X,arm.Z));
+            // Retain tangential momentum along the rail. A panel leaving
+            // the nose may already overhang it on the contact tick.
+            travel-=strike.Normal*System.Numerics.Vector2.Dot(travel,strike.Normal);
+            var carry=new Vector3(travel.X,0,travel.Y)*.49f;
+            part.Velocity+=part.Origin.Basis.Transposed()*carry;
+            SweepPanel(part,part.Origin.Origin);
+        }
         part.Mesh.TopLevel=true;
-        part.Mesh.Transform=part.Origin;
+        part.Mesh.Transform=part.Origin*new Transform3D(Basis.Identity,part.Offset-part.Centre);
+    }
+
+    // Rotation changes the projected extent every step. Sweep a conservative
+    // bounding sphere, then reflect only the inward velocity in world space.
+    // This is a visual response and cannot cause another damage event.
+    void SweepPanel(Panel part,Vector3 from)
+    {
+        var next=part.Origin*part.Offset;
+        if(!DebrisTrack!.DebrisContact(new(from.X,from.Z),new(next.X,next.Z),
+            part.Extent.Length(),out var normal,out var clear)) return;
+        var inverse=part.Origin.Basis.Transposed();
+        part.Offset+=inverse*new Vector3(clear.X-next.X,0,clear.Y-next.Z);
+        var n=inverse*new Vector3(normal.X,0,normal.Y);
+        part.Velocity-=n*(1.24f*Math.Min(0,n.Dot(part.Velocity)));
+        part.Spin*=.81f;
     }
 
     /// <summary>Advance only while driving. Debris tumbles about its centre in the impact road plane.</summary>
@@ -152,7 +179,9 @@ public partial class RaceCar
             for(int i=0;i<steps;i++)
             {
                 part.Velocity.Y-=9.81f*dt;
+                var previous=part.Offset;
                 part.Offset+=part.Velocity*dt;
+                if(DebrisTrack!=null) SweepPanel(part,part.Origin*previous);
                 part.Rotation=Basis.FromEuler(part.Spin*dt)*part.Rotation;
                 // Support the lowest rotated corner on the actual terrain.
                 // Hold settled parts until the track is cleared or repaired.

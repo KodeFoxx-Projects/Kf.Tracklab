@@ -458,7 +458,12 @@ public partial class CircuitWorld
         float margin=Math.Min(MathF.PI/2,_halfAngle+ConeGuard)-halfAngle;
         if(!nearby && (!eye.HasValue || position.DistanceSquaredTo(_eye3D)<MoveThreshold*MoveThreshold) &&
             (!perspective || margin>0 && direction.Dot(_direction)>MathF.Cos(margin))) return;
-        if(nearby) _nearCentre=eye;
+        if(nearby)
+        {
+            _nearCentre=eye;
+            _tyreCaps.Draw(this,position);
+            _moduleCaps.Draw(this,position);
+        }
         _eye3D=position;
         _viewCentre=eye;
         _direction=direction;

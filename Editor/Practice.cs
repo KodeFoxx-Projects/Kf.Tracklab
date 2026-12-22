@@ -11,12 +11,14 @@ public partial class Studio
     static readonly string[] LineCues=["reference","lateapex","wideentry","compromise","vline","linecoach"];
     CornerPractice? practice;
     bool wantManual;
-    void StartCornerPractice()
+    void StartCornerPractice()=>StartCornerPractice(false);
+    void StartCornerPractice(bool guided)
     {
         if(!Selected || !track.Closed || !CornerPractice.CanStart(layout,selected))
         { Notify("Choose a rounded corner on a clear circuit."); return; }
         if(guide==null) BuildLine();
         practice=new(track,layout,guide!,carClass,selected);
+        if(guided) practice.Guide();
         wantManual=false;
         StartSession();
         SetDrill(LineChoice.Reference);
@@ -47,6 +49,14 @@ public partial class Studio
     void FinishDrill()
     {
         var p=practice!;
+        if(p.Lesson is {} pair)
+        {
+            if(p.Valid && !pair.Rejected) playtest?.Write("corner-markers",p.MarkerReport());
+            lessonCursor=pair.Index(0);
+            sound.PauseDriving();
+            QueueRedraw();
+            return;
+        }
         coach?.FinishDrill(p.Valid,p.Manual);
         FlushTelemetry();
         if(runId.Length>0) telemetry?.Lap(runId,new(runLap,p.Manual?"Manual":"AI",p.Time,p.Valid,0,0,0));
@@ -68,6 +78,12 @@ public partial class Studio
     void PracticeHud()
     {
         var p=practice!;
+        if(p.Lesson is {} pair)
+        {
+            if(p.Finished) DrawLessonReview(p,pair);
+            else DrawGuidedDrive(p);
+            return;
+        }
         float x=Size.X/2-331,y=Size.Y-157;
         Glass(x,20,662,64,.9f,.78f);
         Label($"TURN {layout.TurnNumber(p.Knot)}    /    {CarNames[ClassId]}    /    "+(p.Finished?p.Valid?"RESULT":"INVALID":p.Running?race.AutoDrive?"AI RUN":"YOUR TURN":"ROLLING START"),x+16,41,14,White,bold);
@@ -96,6 +112,11 @@ public partial class Studio
     void PracticeInput(Key key)
     {
         if(practice==null) return;
+        if(practice.Lesson is {} pair && key==Key.Tab)
+        {
+            if(pair.Reference!=null) StartLessonPass(!practice.Manual);
+            return;
+        }
         switch(key)
         {
             case Key.Escape: EndSession(); break;

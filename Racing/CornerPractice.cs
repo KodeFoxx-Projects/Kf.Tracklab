@@ -162,6 +162,7 @@ public sealed partial class CornerPractice
         _trial = choice == LineChoice.Reference ? _reference : Race.Variant(_reference, Knot, choice);
         PlanMarkers();
         Race.RollingStart(_reference, _launch, _speed);
+        if(Lesson!=null) StartTrace(Lesson);
     }
 
     public void Step(float dt, float steer, float throttle, float brake)
@@ -169,12 +170,15 @@ public sealed partial class CornerPractice
         if (Finished || dt <= 0) return;
         bool ai = !Running || !Manual;
         float progress = Race.Progress, speed = Race.Speed;
+        var position=Race.Position;
         Race.Step(dt, steer, throttle, brake);
         _clock += dt;
         float step = Race.Progress - progress;
         if (step < -_layout.Length / 2) step += _layout.Length;
         if (step > _layout.Length / 2) step -= _layout.Length;
         if (Race.AutoDrive != ai || !Race.IsPractice || Race.PitRequested || Race.Damage > 0 ||
+            Lesson!=null && (Race.Wetness>0 || Race.TrackWetness>0 || Race.Rainfall>0 ||
+                Race.ImpactCount!=_startImpacts) ||
             Race.Flag is not (TrackFlag.None or TrackFlag.Green) || Race.Surface == Surface.Pit ||
             !Race.WithinTrackLimits || Race.ManagingHeat ||
             Math.Abs(step) > Math.Max(5, Race.Speed * dt * 3) || _clock > 120 || step < -.05f)
@@ -208,6 +212,12 @@ public sealed partial class CornerPractice
             EntrySpeed = MinSpeed = AtGate(_entry);
             MinimumAt = _entry - _apex;
             Time = (1 - Fraction(_entry)) * dt;
+            if(Lesson!=null)
+            {
+                Lesson.Last=new Pair.Sample(V.Lerp(position,Race.Position,Fraction(_entry)),EntrySpeed,0);
+                Lesson.Previous=Lesson.Start;
+                SampleTrace(Lesson,_travel-_apex);
+            }
             return;
         }
 
@@ -254,11 +264,18 @@ public sealed partial class CornerPractice
             DownstreamTime = Time + Fraction(DownstreamGate) * dt;
             DownstreamSpeed = AtGate(DownstreamGate);
         }
-        if (_travel < _finish) { Time += dt; return; }
+        if (_travel < _finish)
+        {
+            Time+=dt;
+            if(Lesson!=null) SampleTrace(Lesson,current-_apex);
+            return;
+        }
         Time += Fraction(_finish) * dt;
         Running = false;
         Finished = true;
-        if (!Manual && (Choice!=LineChoice.Kerb || ClippedKerb)) Remember();
+        if(Lesson!=null) SampleTrace(Lesson,current-_apex,
+            new Pair.Sample(V.Lerp(position,Race.Position,Fraction(_finish)),endSpeed,Time));
+        else if (!Manual && (Choice!=LineChoice.Kerb || ClippedKerb)) Remember();
     }
 
     // A faster run must be repeatable from the same approach. Discard a

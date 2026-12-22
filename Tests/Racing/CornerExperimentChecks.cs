@@ -135,6 +135,38 @@ static class CornerExperimentChecks
         }
     }
 
+    static void Guided(Circuit track,Layout layout,RaceLine guide,int expected)
+    {
+        var drill=new CornerPractice(track,layout,guide,CarClass.Formula,1);
+        drill.Guide();
+        var pair=drill.Lesson!;
+        Attempt(drill,LineChoice.Reference,layout);
+        Attempt(drill,LineChoice.LateApex,layout);
+        var a=pair.Reference!;
+        var b=pair.Other!;
+        float delta=b.Gate-a.Gate;
+        Check(pair.Comparison && !pair.Rejected && !drill.HasReference &&
+            a.Path[0]==b.Path[0] && a.Path.Length==b.Path.Length && a.Path.Length==CornerPractice.Pair.Steps+1 &&
+            Math.Abs(a.Path[^1].Time-a.Gate)<.001f && Math.Abs(b.Path[^1].Time-b.Gate)<.001f &&
+            (Math.Abs(delta)<.005f?0:Math.Sign(delta))==expected,"distance-matched private lesson");
+        for(int i=1;i<a.Path.Length;i++)
+            Check(a.Path[i].Time>a.Path[i-1].Time && b.Path[i].Time>b.Path[i-1].Time,"positive elapsed intervals");
+        Console.WriteLine($"Private lesson {track.Name} Late apex · gate {delta:+0.000;-0.000;0.000} s · "+
+            $"last lead change {pair.LeadChange?.ToString("F1")??"none"}");
+        if(expected!=0) return;
+        Attempt(drill,LineChoice.LateApex,layout,Control.Lift);
+        Check(pair.Other is {Manual:true,Marks.Lift:<0,Release:null},"valid manual challenge");
+        Attempt(drill,LineChoice.LateApex,layout,Control.Unsafe);
+        Check(pair.Reference==a && pair.Other==null && !drill.HasReference,"invalid retry cleared trace");
+        a.Path[0]=a.Path[0] with {Speed=a.Path[0].Speed-1};
+        Attempt(drill,LineChoice.LateApex,layout);
+        Check(pair.Rejected && !pair.Comparison,"mismatched entry excluded");
+        drill.Retry(LineChoice.WideEntry,false);
+        drill.Race.SetRain(1,1);
+        drill.Step(Dt,0,0,0);
+        Check(!drill.Valid && !pair.Comparison,"wet approach excluded");
+    }
+
     static void Crest()
     {
         var track=new Circuit
@@ -148,6 +180,7 @@ static class CornerExperimentChecks
         var drill=new CornerPractice(track,layout,guide,CarClass.Formula,1);
         Check(!layout.Intersects,"crest geometry");
         AcrossClasses(track,layout,guide,LineChoice.LateApex);
+        Guided(track,layout,guide,0);
         // AutoDrive and manual steering use different response rates. Keep
         // the stock AI separate from the scripted manual-input control.
         (Pass Section,float Lap) Repeat(Control control,Pass? stock=null)
@@ -276,6 +309,7 @@ static class CornerExperimentChecks
             Check(!layout.Intersects && (pair || CornerPractice.VLineCandidate(layout,1)),"representative geometry");
             var candidate=pair?LineChoice.Compromise:LineChoice.VLine;
             AcrossClasses(track,layout,guide,candidate);
+            Guided(track,layout,guide,pair?1:-1);
             Pass Repeat(LineChoice choice)
             {
                 var p=Attempt(drill,choice,layout);

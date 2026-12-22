@@ -67,6 +67,22 @@ The incident handler returned from 8× to 1× in all 36 cases. The fixture contr
 
 Run `dotnet run -c Release --project Tests/Racing -- --barriers` for the [preview 74 body checks](https://github.com/KodeFoxx-Projects/Kf.Tracklab/blob/96482130ffb47286be646dffab243d3d5e074111ea34d736ef670e13143512d1/Tests/Racing/BarrierChecks.cs). The 2,160 tests put each wheel corner at a join on a graded straight. They check closing speed with yaw, post-contact energy, separation and duplicate damage, alongside the 540 material checks. Grade affects incoming velocity. Collision faces are still two-dimensional.
 
+The extended `--barriers` check stages 150 seeded impacts on the 14 built-ins and a fresh four-point circuit. Each of five car classes runs in the dry and wet. The Windows Release run matched all 23,513 paired steps at 120 Hz, grouping two or sixteen steps per frame. Position, heading, speed, yaw, hit, damage, corner, flag and all four wheel states matched through contact. The accelerated run then coasted to a red stop and tested the carrier path at the wreck. This checks deterministic simulation through the incident. Stored replay playback and loose-wheel trajectories need separate checks.
+
+Run `dotnet run -c Release --project Tests/Racing -- --pit-bays` for the [preview 75 pit test](https://github.com/KodeFoxx-Projects/Kf.Tracklab/blob/877de5a62f2fc6247b03f507eda603e5b3b3d9afa3fd258401d05c3c47dad803/Tests/Racing/PitChecks.cs). On the same 15 circuits, all five classes stopped and rejoined without a recorded impact. The worst final alignment error across 75 stops was 0.106 m.
+
+## Tyre packs and modular absorbers
+
+The [Blender source](../tools/blender/Barriers/caps.py) generates two levels of detail for the tyre shoulders and rounded modular caps. Run `blender --background --factory-startup --python-exit-code 1 --python tools/blender/Barriers/caps.py` from the repository root. The exporter checks the four meshes, bounds, vertex colours and triangle budgets. The tyres have 112 and 48 triangles, the modular tops 106 and 22. Both sit behind the existing collision face. Tight transitions can omit the top detail. The continuous belt, fence and openings stay in place.
+
+The Windows x64 check used an isolated [preview 76 source](https://github.com/KodeFoxx-Projects/Kf.Tracklab/commit/e807d9adaccb14f13e23cf6afdd90c313eb071fbd0100131cbaa4e134d7dbd88) build with the new caps and a temporary inspection camera. The check rebuilt 14 layouts at two detail levels in headless and rendered Godot. All 38 expected groups appeared and the other 18 stayed hidden in both runs. A distant camera cut and clearing the layout retired the old groups.
+
+The columns show full scenery without and with the caps, followed by lighter scenery without and with them. Rows show Ardenne Park tyres and modules, Spa tyres and modules, and Antwerp GP tyres behind the fence.
+
+![Belt detail comparison at both scenery levels](media/05-barrier-caps.jpg)
+
+Godot 4.8 .NET, OpenGL 3.3, RTX 4080, 960 × 600, dry, 2× MSAA. Each of ten pairs used 50 warm-up draws followed by 31 synchronized draws per setting. The camera stayed fixed within each pair. The caps added one or two draw calls and 1,056–97,322 primitives. The median change across paired median draw times was +0.018 ms. Individual changes ranged from −0.661 to +0.567 ms. This short stationary check excludes moving camera upload cost and cannot establish a gameplay FPS change.
+
 ## Earlier rendering measurements
 
 Windows x64 development snapshot based on `a093fa9` with the barrier changes, Godot 4.8 .NET, OpenGL 3.3 compatibility, RTX 4080, native 960 × 600, 2× MSAA. The isolated offscreen probe captured 168 images. Each of the 42 camera poses matched across dry and heavy rain with full and lighter scenery. The car was placed roughly 20 m before the protected point of highest predicted normal speed on each layout. All 14 selected sides and materials matched the inventory.

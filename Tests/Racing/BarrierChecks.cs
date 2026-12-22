@@ -17,9 +17,67 @@ static class BarrierChecks
         return map;
     }
 
+    readonly record struct Tick(V Position,V Forward,float Speed,float Yaw,BarrierImpact Impact,int Damage,
+        int Corner,TrackFlag Flag,WheelDamage FrontLeft,WheelDamage FrontRight,WheelDamage RearLeft,WheelDamage RearRight);
+
+    // Reproduce a seeded stunt with the same 120 Hz physics in both frame groupings.
+    // The impact ends accelerated playback. Check the actual stop and carrier path.
+    static void CheckStunts()
+    {
+        int pairs=0,steps=0;
+        var trace=new List<Tick>();
+        foreach(var track in TestCircuits())
+        {
+            var layout=Geometry.Build(track);
+            var line=new RaceLine(track,layout);
+            var walls=RecoveryPathChecks.CheckVenue(track,layout);
+            foreach(var type in Enum.GetValues<CarClass>())
+            foreach(int wet in new[]{0,1})
+            {
+                trace.Clear();
+                int seed=225+(int)type+wet*17;
+                var tyres=wet==0?TyreOptions.Default(type):TyreCompound.Wet;
+                string label=$"{track.Name} {type} {tyres} seed {seed}";
+                foreach(int rate in new[]{1,8})
+                {
+                    var race=new HotLap(track,layout,line,type,RunPlan.Push){ExternalRecovery=true};
+                    Check(race.ConfigureTyres(tyres,wet) && race.TryStageCrash(seed),label+" launch");
+                    int ticks=0;
+                    while(ticks<360 && race.StagingCrash)
+                    for(int i=0;i<2*rate && race.StagingCrash;i++)
+                    {
+                        race.StepCrash(1f/120);
+                        var sample=new Tick(race.Position,race.Forward,race.Speed,race.YawRate,race.LastBarrierHit,
+                            race.Damage,race.ImpactCorner,race.Flag,race.Wheel(0),race.Wheel(1),race.Wheel(2),race.Wheel(3));
+                        if(rate==1) trace.Add(sample);
+                        else Check(ticks<trace.Count && trace[ticks]==sample,label+" 8× motion or contact changed");
+                        ticks++;
+                    }
+                    Check(ticks==trace.Count && race.ImpactCount==1 && race.NeedsRecovery && race.EngineCut &&
+                        race.LastBarrierHit.Material!=BarrierMaterial.Open && race.Damage>0 &&
+                        race.Flag==TrackFlag.DoubleYellow,label+" impact");
+                    if(rate==1) continue;
+                    for(int i=0;i<1800 && (race.Speed>0 || race.Flag!=TrackFlag.Red);i++) race.Step(1f/120,0,0,0);
+                    Check(race.Speed==0 && race.Flag==TrackFlag.Red,label+" stop");
+                    RecoveryPathChecks.CheckPickup(track,layout,walls,race.Position,race.Forward,type);
+                    steps+=ticks;
+                    pairs++;
+                }
+            }
+        }
+        Console.WriteLine($"Seeded impacts passed: {pairs} dry/wet pairs, {steps} identical steps at 1× and 8×, red flags and carrier paths.");
+    }
+
+    internal static IEnumerable<Circuit> TestCircuits()=>Examples.All().Concat(Heathrow.Create()).Concat(Antwerp.Create()).Append(new Circuit
+    {
+        Name="Fresh study",Closed=true,Width=16,
+        Points=[new(-98,180,45),new(400,180,48),new(400,-180,45),new(-98,-180,45)]
+    });
+
     public static void Run(bool details=false)
     {
         HotLap.CheckBarrierBody(details);
+        CheckStunts();
         var grid=new BarrierGrid();
         grid.Add(new(new(0,-5),V.Zero,BarrierMaterial.SteelRail));
         grid.Add(new(V.Zero,new(0,5),BarrierMaterial.SteelRail));

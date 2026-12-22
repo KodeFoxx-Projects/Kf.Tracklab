@@ -19,7 +19,7 @@ public partial class Studio
     PadPage CurrentPage => new(dialog,home,controllerOpen,view==View.Race && racePaused,
         pitPanel,confirmCrash,confirmExit,mixOpen,deskOpen,pauseHelp,weatherChoice>=0,forecastOpen,voiceList,
         lapScreen,lapScreen && lapList,backInPit,MenuSubpage);
-    int MenuSubpage => deskOpen ? (deskTab!=0?1:InLogReport?2:0) : dialog switch {
+    int MenuSubpage => deskOpen ? (deskTab!=0?1:InLogReport?2:0) : ReviewingCorner ? 1 : dialog switch {
         Dialog.Graphics=>settingsPage,
         Dialog.Library=>importPreview!=null?int.MinValue:revisions!=null?-1-revisionPage:page,
         Dialog.Layouts=>venuePage,
@@ -27,7 +27,7 @@ public partial class Studio
     };
     bool PadMenuOpen => confirmExit || mixOpen || !benchmarking && (deskOpen
         ? view!=View.Race || racePaused
-        : dialog!=Dialog.None || home && opening>=Sting || view==View.Race && (racePaused || backInPit));
+        : dialog!=Dialog.None || home && opening>=Sting || view==View.Race && (racePaused || backInPit || ReviewingCorner));
 
     bool KeyboardMenuOpen => confirmExit || (!benchmarking && !mixOpen && dialog!=Dialog.Save &&
         (PadMenuOpen || deskOpen && (view!=View.Race || racePaused)));
@@ -217,6 +217,8 @@ public partial class Studio
         if(WorkshopKey(key)) return true;
         if(!confirmExit && !confirmCrash)
         {
+            if(ReviewingCorner && key.ShiftPressed && code is Key.Left or Key.Right)
+            { MoveLessonCursor(code==Key.Left?-1:1); return true; }
             if(code==Key.Escape && deskOpen && InLogReport) { CloseReport(); return true; }
             if(code==Key.Escape && BackToGraphics()) return true;
             if(code is Key.Pageup or Key.Pagedown && PageMenu(code==Key.Pageup?-1:1)) return true;
@@ -374,6 +376,8 @@ public partial class Studio
 
     bool PadMenuButton(JoyButton button)
     {
+        if(ReviewingCorner && button is JoyButton.LeftShoulder or JoyButton.RightShoulder)
+        { MoveLessonCursor(button==JoyButton.LeftShoulder?-1:1); return true; }
         if(WorkshopButton(button)) return true;
         if(!confirmExit && !confirmCrash && button is JoyButton.LeftShoulder or JoyButton.RightShoulder &&
             (deskOpen || dialog is Dialog.Library or Dialog.Layouts) &&
@@ -410,6 +414,7 @@ public partial class Studio
             else if (weatherChoice>=0) PreviewWeather(-1);
             else if (pitPanel) pitPanel=false;
             else if (view==View.Race && pauseHelp) pauseHelp=false;
+            else if (ReviewingCorner) EndSession();
             else if (view==View.Race && backInPit && !racePaused) EndSession();
             else if (view==View.Race) PauseRace(false);
             else return false;

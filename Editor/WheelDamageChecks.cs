@@ -12,6 +12,11 @@ public partial class Studio
     {
         if(!isolated) throw new InvalidOperationException("Wheel damage requires an isolated profile");
         SetProcess(false);
+        if(OS.GetCmdlineUserArgs().Contains("--incident-motion"))
+        {
+            await VerifyIncidentMotion(capture);
+            return;
+        }
         var live=new RaceCar();
         var replay=new RaceCar();
         AddChild(live);

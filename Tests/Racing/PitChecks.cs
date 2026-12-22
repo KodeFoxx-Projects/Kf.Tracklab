@@ -61,12 +61,7 @@ static class PitChecks
         BrushEntry();
         float worst=0;
         int stops=0;
-        var custom=new Circuit
-        {
-            Name="Fresh study",Closed=true,Width=16,
-            Points=[new(-98,180,45),new(400,180,48),new(400,-180,45),new(-98,-180,45)]
-        };
-        foreach (var track in Examples.All().Concat(Heathrow.Create()).Concat(Antwerp.Create()).Append(custom))
+        foreach (var track in BarrierChecks.TestCircuits())
         {
             var layout = Geometry.Build(track);
             var line = new RaceLine(track,layout);

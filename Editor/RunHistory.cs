@@ -73,6 +73,7 @@ public partial class Studio
         learnedLines.Clear();
         traceBatch.Clear();
         lineKey=Path.GetFileNameWithoutExtension(timingFile);
+        if(practice?.Lesson!=null) return;
         if(changingWeather) lineKey+="-variable-"+Guid.NewGuid().ToString("N");
         pendingLines=recordTelemetry && !tvTest && !changingWeather ? telemetry?.Lines(lineKey):null;
         StartLineTrials();

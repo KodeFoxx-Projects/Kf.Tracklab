@@ -130,7 +130,11 @@ public partial class RaceCar
         arrays[(int)Mesh.ArrayType.Normal]=dentedNormals;
         arrays[(int)Mesh.ArrayType.Color]=dentedColors;
         var body=CircuitWorld.TriangleMesh(arrays);
-        if(panel==null) _chassis.Mesh=_currentBody=body;
+        if(panel==null)
+        {
+            _chassis.Mesh=body;
+            _currentBody=body;
+        }
         else panel.Shape(body);
         foreach(var (lens,mount) in _lamps)
             if(mount==panel) lens.Locate(vertices,colors);

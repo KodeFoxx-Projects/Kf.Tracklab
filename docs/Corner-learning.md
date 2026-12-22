@@ -1,5 +1,17 @@
 # How to trade lines with the AI
 
+## Try a private lesson
+
+In **Design**, select a rounded turn and choose **Lesson**. Left and Right or the controller shoulder buttons step through eligible turns. **U** or the bottom face button starts the lesson. The regular **Practise** button still opens the drill that can teach the AI.
+
+Watch the dry reference run **A**. Pick a line for **B** and choose **Watch line B** or **Drive myself**. Both start with the same car and approach. Take control at the rolling gate. Use **R** to retry or **Esc** to leave. The lesson keeps the traces in memory and leaves lap records, run history and saved lines alone.
+
+Move along the speed graph or track map, use **Shift + Left/Right**, tap the shoulder buttons or choose the step buttons. The two dots show where each car was at the same distance. The table gives metres before (−) or after (+) the turn midpoint. **L** marks a lift without braking. **Power** is the start of at least 0.1 s on half throttle or more with the brake released. The closest inside point can differ from both minimum speed and turn-in.
+
+Read **B − A** at the exit and 80 m farther on, or at the earlier shared gate on a short section. Negative means B was quicker. Check the finish as well, especially through linked turns. The lesson treats a gate gap under 0.005 s as too close to recommend a line. Excluded attempts return to the reference.
+
+![Zolder Formula lesson showing the two paths and speed traces through turns 5 and 6, with a 0.092 s advantage for the reference 80 m after the exit](media/05-lesson-compare.png)
+
 ## A one-corner experiment
 
 1. Pick a **Push** or **Qualifying** session. Turn **Recording** on in Run history. Let the AI run a clean flying lap so the engineer has a reference.

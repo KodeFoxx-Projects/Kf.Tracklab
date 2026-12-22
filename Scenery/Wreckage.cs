@@ -603,7 +603,8 @@ public partial class RaceCar
             wheel.MaterialOverride=_paint;
             wheel.Show();
         }
-        _chassis.Mesh=_currentBody=_originalBody;
+        _chassis.Mesh=_originalBody;
+        _currentBody=_originalBody;
         foreach(var (lens,_) in _lamps) lens.Restore();
         CrushAmount=0;
         DetachedHubCount=TornTyreCount=DetachedWheelCount=DetachedLinkCount=0;

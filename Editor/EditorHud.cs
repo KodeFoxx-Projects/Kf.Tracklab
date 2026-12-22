@@ -348,15 +348,19 @@ public partial class Studio
         cy+=25;
         Icon("bend",new(l+10,cy),Selected?High:Dim,22);
         int turn=layout.TurnNumber(selected);
-        Label(!Selected?"Point":closed && turn>0?$"Turn {turn}":$"Point {selected+1}",l+31,cy,17,Text,bold);
+        bool drills=Selected && closed && turn>0 && layout.Conflict==null && layout.Pit.Length>1;
+        Label(!Selected?"Point":drills?$"T{turn}":closed && turn>0?$"Turn {turn}":$"Point {selected+1}",l+26,cy,16,Text,bold);
         if (!Selected)
         {
             Label("Select a point on the circuit to",l,cy+42,14,Dim);
             Label("edit radius, height, bank and kerbs.",l,cy+61,14,Dim);
             return;
         }
-        if (closed && turn>0 && layout.Conflict==null && layout.Pit.Length>1)
-            Button(new(r-126,cy-16,88,32),"Practise",StartCornerPractice,hint:"Practise the selected corner");
+        if(drills)
+        {
+            Button(new(r-182,cy-16,72,32),"Practise",StartCornerPractice,hint:"Practise the selected corner");
+            Button(new(r-104,cy-16,66,32),"Lesson",StartGuidedCorner,hint:"Compare lines and drive a private drill  ·  U / A");
+        }
         IconButton(new(r-30,cy-16,32,32),"trash",()=>Delete(selected),"Delete point  ·  Backspace");
         var k=track.Points[selected];
         float actual=layout.Radii[selected];
