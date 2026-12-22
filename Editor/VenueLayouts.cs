@@ -7,7 +7,7 @@ namespace TrackLab;
 
 public partial class Studio
 {
-    readonly Circuit[] airfield=Heathrow.Create(),city=Antwerp.Create();
+    readonly Circuit[] airfield=Heathrow.Create(),city=Antwerp.Create(),snetterton=Snetterton.Create();
     readonly record struct VenueRoute(Circuit Design,string Source);
     VenueRoute[] venueRoutes=[];
     readonly Dictionary<Circuit,Layout> venueMaps=new();
@@ -26,7 +26,7 @@ public partial class Studio
         venueOriginArea=dialog==Dialog.Library && (keyboardFocus || usingPad) ? padArea : default;
         var routes=new List<VenueRoute>();
         string venue=ProjectStore.VenueKey(source);
-        foreach(var c in venue==Heathrow.Id?airfield:venue==Antwerp.Id?city:examples)
+        foreach(var c in venue==Heathrow.Id?airfield:venue==Antwerp.Id?city:venue==Snetterton.Id?snetterton:examples)
             if(ProjectStore.VenueKey(c)==venue)
                 routes.Add(new(c,"ORIGINAL"));
         foreach(var c in store.LayoutsAt(source))
@@ -79,9 +79,10 @@ public partial class Studio
         float x=body.Position.X+26,y=body.Position.Y,r=body.End.X-26;
         IconButton(new(x,y+21,36,36),"back",CancelDialog,"Back to library  ·  Esc");
         Label(venue,x+48,y+38,23,Text,bold,0,540);
-        Label(airport?"LONDON   /   CLOSED AIRFIELD":source.VenueId==Antwerp.Id?"BELGIUM   /   CITY STREETS":"CIRCUIT LAYOUTS",r,y+39,12,High,bold,1);
+        Label(airport?"LONDON   /   CLOSED AIRFIELD":source.VenueId==Antwerp.Id?"BELGIUM   /   CITY STREETS":source.VenueId==Snetterton.Id?"NORFOLK   /   ENGLAND":"CIRCUIT LAYOUTS",r,y+39,12,High,bold,1);
         Label(airport?"One pit straight, three routes. Pick a layout or design your own across the apron.":
             source.VenueId==Antwerp.Id?"From the Scheldt quays to the old town and the docks. Start on the south quay.":
+            source.VenueId==Snetterton.Id?"Choose the full circuit, the shorter 200 or the independent 100 infield loop.":
             "Open a route to edit it, or create a layout to try a different course at this venue.",x,y+80,15,Dim);
         int start=venuePage*RoutesPerPage;
         for(int i=0;i<RoutesPerPage && i+start<venueRoutes.Length;i++)
@@ -96,7 +97,12 @@ public partial class Studio
             Box(card,Ink,12);
             DrawCircuitArt(c,l,new(card.Position+new Vector2(4,4),new(268,133)),lit,row.Source,start+i+1);
             Label(c.Name,left,y+268,22,Text,bold,0,246);
-            Label($"{Number(l.Length/1000,"0.000")} km    ·    {l.Corners} turns    ·    {Number(c.Width)} m",left,y+295,13,Dim);
+            // Some named turns span several geometry knots and AI braking zones.
+            string turns=row.Source=="ORIGINAL" && c.VenueId==Snetterton.Id ? c.Name switch {
+                "Snetterton 300"=>"12 named corners",
+                "Snetterton 200"=>"8 named corners",
+                _=>"5 named corners" } : $"{l.Corners} turns";
+            Label($"{Number(l.Length/1000,"0.000")} km  ·  {turns}  ·  {Number(c.Width)} m",left,y+295,13,Dim);
             string caption=row.Source=="ORIGINAL" && airport ? c.Name switch {
                 "Heathrow GP"=>"Linked turns around the terminal",
                 "Heathrow Club"=>"A tight infield sprint",
@@ -105,6 +111,10 @@ public partial class Studio
                     0=>"Quays, old town and harbour",
                     1=>"A sprint beneath the cathedral",
                     _=>"Head north past the MAS" }
+                : row.Source=="ORIGINAL" && c.VenueId==Snetterton.Id ? c.Name switch {
+                    "Snetterton 300"=>"Full course with infield",
+                    "Snetterton 200"=>"Wilson to Chapman shortcut",
+                    _=>"Infield loop via Firmans" }
                 : !c.Closed?"Open draft":l.Conflict!=null?"Check course in Design":"Closed circuit";
             Label(caption,left,y+324,13,Dim,null,0,246);
             Button(new(left,y+352,103,40),"Open",()=>OpenVenueCircuit(c.Copy()),primary:true,

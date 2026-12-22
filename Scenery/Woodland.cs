@@ -505,6 +505,9 @@ public partial class CircuitWorld
         int area = _columns*_rows;
         bool city = c.VenueId == Antwerp.Id;
         bool airfield = c.VenueId == Heathrow.Id;
+        bool snetterton = c.VenueId == Snetterton.Id;
+        V nw = snetterton ? Snetterton.Point(50,350) : default;
+        V se = snetterton ? Snetterton.Point(973,740) : default;
         if (_cleared.Length < area) _cleared = new bool[area];
         bool extensive = area > 78000;
         if (extensive)
@@ -525,6 +528,7 @@ public partial class CircuitWorld
                 // runway and taxiways on the smaller club circuit.
                 if (city && (x+.31f*y)*Cell > -555 && x*Cell < 1320) continue;
                 if (airfield && Math.Abs(x*Cell)<1620 && Math.Abs(y*Cell)<750) continue;
+                if (snetterton && x*Cell>nw.X && y*Cell>nw.Y && x*Cell<se.X && y*Cell<se.Y) continue;
                 int index = row*_columns+col;
                 bool canopy = extensive && !_nearTrack[index];
                 if (canopy && (row%3 != 0 || col%3 != 0)) continue;

@@ -13,7 +13,7 @@ static class WetLineChecks
         VerifyAutomatic();
         int pairs=0;
         var trace=new List<Tick>();
-        foreach(var track in Examples.All().Concat(Heathrow.Create()).Concat(Antwerp.Create()).Append(TeachingChecks.Foundry()))
+        foreach(var track in Examples.All().Concat(Heathrow.Create()).Concat(Antwerp.Create()).Concat(Snetterton.Create()).Append(TeachingChecks.Foundry()))
         {
             var layout=Geometry.Build(track);
             var line=new RaceLine(track,layout);

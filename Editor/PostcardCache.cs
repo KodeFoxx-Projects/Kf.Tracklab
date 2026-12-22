@@ -22,7 +22,7 @@ internal static class PostcardCache
         void Add(uint x)=>hash=unchecked((hash^x)*1099511628211);
         void Float(float x)=>Add(BitConverter.SingleToUInt32Bits(x));
         Add(5); // Increment when the postcard art changes.
-        Add(course.VenueId switch { Antwerp.Id=>1, Heathrow.Id=>2, _=>0 });
+        Add(course.VenueId switch { Antwerp.Id=>1, Heathrow.Id=>2, Snetterton.Id=>3, _=>0 });
         Add(course.Closed?1u:0); Add(course.Forest?1u:0); Float(course.Width);
         // Geometry.Build still places pit lanes on legacy PitEnabled=false saves.
         if(course.Closed) { Add((uint)course.PitSide); Add((uint)course.PitSegment); }

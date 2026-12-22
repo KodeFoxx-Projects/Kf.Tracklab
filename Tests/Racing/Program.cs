@@ -1,6 +1,7 @@
 using TrackLab;
 using V = System.Numerics.Vector2;
 
+if (args.Contains("--snetterton")) { SnettertonChecks.Run(); return; }
 if (args.Contains("--matched-controls")) { HotLap.CheckMatchedControls(); return; }
 if (args.Contains("--wheel-patches")) { HotLap.CheckWheelPatches(); return; }
 if (args.Contains("--driving-trace")) { DrivingTraceChecks.Run(); return; }
@@ -36,7 +37,7 @@ var compact = new Circuit
     Width = 12,
     Points = [new(0, 0, 22), new(108, 0, 22), new(108, -78, 22), new(0, -78, 22)]
 };
-foreach (var track in Examples.All().Concat(Heathrow.Create()).Concat(Antwerp.Create()).Append(compact))
+foreach (var track in Examples.All().Concat(Heathrow.Create()).Concat(Antwerp.Create()).Concat(Snetterton.Create()).Append(compact))
 {
     var layout = Geometry.Build(track);
     var line = new RaceLine(track, layout);

@@ -15,18 +15,139 @@ public partial class Studio
     float tvFocusPhase, tvEntrySpeed, tvTightenTime, tvExit;
     int tvSequence, tvStation, tvMoving;
     bool tvInPit,quayView;
+    int tvLap=-1,nextStationCue;
 
     static bool OnTripod(TvShot shot) => shot is TvShot.LongLens or TvShot.Kerb or TvShot.Terrace;
 
+    readonly record struct Station(int Index,int Side,TvShot Shot,float Priority,Vector3 Lens);
+    readonly System.Collections.Generic.List<Station> stands=new();
+    Layout? standsFor;
+    int standId;
+    readonly System.Collections.Generic.HashSet<int> preferredStands=new();
+    float tvYaw,tvPan,tvFov,tvTravel;
+    bool tvRail;
+    Vector3 tvPair;
+    const float MaxPan=280,MaxAccel=1500,MaxZoom=80;
+    int tvCutNumber;
+
+    void BuildStands()
+    {
+        // Road sample identity changes on an edit. Recompute stands once per
+        // new layout, then verify the live view during approach and exit.
+        if(standsFor==layout) return;
+        standsFor=layout;
+        stands.Clear();
+        float next=35;
+        int n=layout.Road.Length-1;
+        for(int i=0;i<n;++i)
+        {
+            var a=layout.Road[i];
+            bool corner=layout.TurnNumber(a.Segment)>0 && a.Segment!=layout.Road[(i+n-1)%n].Segment;
+            bool approach=false;
+            if(!corner)
+                foreach(var b in details.Boards)
+                    if(b.Metres==100 && b.Distance>=a.Distance && b.Distance<layout.Road[i+1].Distance) {approach=true;break;}
+            if(!corner && !approach && a.Distance<next) continue;
+            next=a.Distance+45;
+            var kind=corner?TvShot.Terrace:approach?TvShot.LongLens:Tripods[(int)(a.Distance/85)%Tripods.Length];
+            for(int side=1;side>=-1;side-=2)
+            {
+                if(a.Segment==layout.PitSegment && side==layout.PitSide) continue;
+                var edge=world.Clearance.Edge(i,side);
+                float offset=track.Width*.5f+(kind==TvShot.Kerb?5.15f:kind==TvShot.Terrace?9.8f:6.55f);
+                if(edge.Material!=BarrierMaterial.Open && (edge.Fence || kind!=TvShot.Terrace)) offset=Math.Min(offset,edge.Offset-.85f);
+                var pos=a.Position+SurfaceMap.Right(a.Tangent)*(side*offset);
+                var h=kind switch {TvShot.Kerb=>1.25f,TvShot.Terrace=>15.2f,_=>4.15f};
+                var lens=World(pos,Math.Max(a.Height,world.HeightAt(pos))+h);
+                stands.Add(new(i,side,kind,corner?150:approach?90:0,lens));
+            }
+        }
+    }
+
+    bool PickStand(float distance,float toBridge)
+    {
+        BuildStands();
+        float maximum=Math.Min(Math.Min(layout.Length*.29f,toBridge-27),Math.Clamp(race.Speed*5.2f,60,302));
+        float minimum=Math.Max(30,Math.Min(96,race.Speed*1.95f));
+        float best=float.NegativeInfinity;
+        for(int i=0;i<stands.Count;i++)
+        {
+            var station=stands[i];
+            var anchor=layout.Road[station.Index];
+            float lead=Mathf.PosMod(anchor.Distance-distance,layout.Length);
+            if(lead<minimum || lead>maximum) continue;
+            V spot=new(station.Lens.X,station.Lens.Z);
+            var view=V.Normalize(race.Position-spot);
+            float projected=V.Dot(race.Forward,SurfaceMap.Right(view));
+            if(tvTravel*projected<0 && Math.Abs(tvTravel)>.18f && Math.Abs(projected)>.18f) continue;
+            float score=lead*.7f+station.Priority+(station.Side==1?7:0)+(preferredStands.Contains(i)?400:0);
+            if(score<=best) continue;
+            if(EquipmentInView(spot,station.Side,lead,station.Shot)) continue;
+            bool clear=true;
+            for(int k=1;k<16;k++)
+            {
+                float t=k/16f;
+                V ray=V.Lerp(race.Position,spot,t);
+                float limit=track.Width*.5f+(station.Shot==TvShot.Terrace?11.8f:6.85f);
+                if(V.DistanceSquared(ray,OnLap(distance+t*lead))>limit*limit ||
+                    world.HeightAt(ray)+.28f>Mathf.Lerp(model.Position.Y+.5f,station.Lens.Y,t))
+                {clear=false;break;}
+            }
+            if(!clear || !world.InSight(station.Lens,model.Position+Vector3.Up*.75f)) continue;
+            for(int p=1;p<=6;p++)
+            {
+                var ahead=OnLap(distance+Math.Min(lead,MathF.Max(12,race.Speed))*p/6);
+                if(!world.InSight(station.Lens,World(ahead,world.HeightAt(ahead)+.62f))) {clear=false;break;}
+            }
+            if(!clear) continue;
+            standId=i;
+            best=score;
+            tvSide=station.Side;
+            tvStand=station.Lens;
+            tvPass=lead;
+            tvShot=station.Shot;
+        }
+        return standId>=0;
+    }
+
+    bool LimitMotion(float dt)
+    {
+        var axis=-camera.Basis.Z;
+        float yaw=Mathf.RadToDeg(MathF.Atan2(axis.X,axis.Z));
+        if(tvAge<=0 || dt<=0 || multiplier!=1)
+        {
+            tvPan=0;
+            tvYaw=yaw;
+            tvFov=camera.Fov;
+        }
+        else
+        {
+            // Yaw is integrated in degrees per viewer second. Release the shot
+            // while there is still room to see the car, before the cap crops it.
+            float desired=Mathf.Wrap(yaw-tvYaw,-180,180)/dt;
+            float speed=Mathf.MoveToward(tvPan,Math.Clamp(desired,-MaxPan,MaxPan),MaxAccel*dt);
+            float correction=(speed-desired)*dt;
+            float fov=Mathf.MoveToward(tvFov,camera.Fov,MaxZoom*dt);
+            if(Math.Abs(correction)>.19f*fov || camera.Fov-fov>fov*.15f) return false;
+            camera.Basis=new Basis(Vector3.Up,Mathf.DegToRad(correction))*camera.Basis;
+            tvYaw=yaw+correction;
+            tvPan=speed;
+            tvFov=camera.Fov=fov;
+        }
+        tvTravel=tvRail || tvShot is TvShot.Establishing or TvShot.Aerial?0:camera.Basis.X.Dot(World(race.Forward,0));
+        return true;
+    }
+
     void ResetDirector()
     {
-        tvShot=TvShot.None;
-        tvSequence=tvStation=tvMoving=0;
+        tvShot=TvShot.None; tvLap=-1; tvAge=0;
+        preferredStands.Clear();
+        tvSequence=tvStation=tvMoving=0; tvTravel=0;
         tvInPit=false;
         tvFocusPhase=0;
     }
 
-    void DirectCar(float dt)
+    void DirectCar(float dt,bool release=false,string? cause=null,TvShot? original=null,float prior=0)
     {
         float distance=layout.StartDistance+race.Progress;
         float advance=Mathf.PosMod(distance-tvLast+layout.Length*.5f,layout.Length)-layout.Length*.5f;
@@ -45,8 +166,32 @@ public partial class Studio
         bool cut=tvAge>=tvDuration || passed || blocked;
         if (race.NeedsRecovery && !blocked) cut=false;
         if (pit && race.Speed<6 && tvShot==TvShot.Pit) cut=false;
-        if (tvShot==TvShot.None || jump || (pit && !tvInPit) || (!pit && tvShot==TvShot.Pit) || cut)
-            SelectTvShot(distance,toBridge,nearBridge,pit);
+        if(tvLap!=race.Lap && multiplier==1 && !pit && !race.NeedsRecovery)
+        {
+            tvMoving=tvStation=0;
+            tvTravel=0;
+            tvLap=race.Lap; nextStationCue=0;
+            release=race.Lap>0 && (tvAge>=2.3f || tvShot==TvShot.None);
+        }
+        bool stationCue=false;
+        if(!pit && !jump && multiplier==1 && !race.NeedsRecovery)
+        {
+            // The cue distance is fixed per layout. Leave room for a moving
+            // shot after each close pass and a clear view over the stripe.
+            int steps=Math.Max(1,(int)MathF.Round(layout.Length/875));
+            float cue=(nextStationCue+.35f)*layout.Length/steps;
+            if(race.Progress>=cue)
+            {
+                nextStationCue=Math.Max(nextStationCue+1,(int)MathF.Floor(race.Progress*steps/layout.Length-.35f)+1);
+                stationCue=!mounted && tvAge>=2.3f;
+            }
+            if(!mounted && (Math.Abs(cue-race.Progress)<race.Speed*2.2f || layout.Length-race.Progress<race.Speed*2.2f)) cut=false;
+            if(stationCue) cut=true;
+
+        }
+        var from=original??tvShot; float hold=original.HasValue?prior:tvAge;
+        bool changed=release || tvShot==TvShot.None || jump || (pit && !tvInPit) || (!pit && tvShot==TvShot.Pit) || cut;
+        if(changed) SelectTvShot(distance,toBridge,nearBridge,pit,release,stationCue);
         tvInPit=pit;
 
         bool truck=carClass==CarClass.Truck;
@@ -150,10 +295,39 @@ public partial class Studio
             tvFocusPhase=Mathf.SmoothStep(0,.37f,travel)*(1-Mathf.SmoothStep(.57f,1,travel));
             frame=((box?8.2f:rear?14.8f-2*u:11.2f+1.5f*u)-.55f*tvFocusPhase)*size;
         }
+        if(tvRail || !world.InSight(eye,target) || release && cause=="structure" ||
+            changed && !pit && (toBridge<100 || toBridge>layout.Length-18) && !OnTripod(tvShot))
+        {
+            if(!release && !tvRail && !changed) { DirectCar(0,true,"structure",from,hold); return; }
+            tvRail=true;
+            tvShot=TvShot.Rear;
+            standId=-1;
+            eye=target+World(-tvHeading*12+SurfaceMap.Right(tvHeading)*2,3.8f);
+            frame=10.4f*size;
+            if(!world.InSight(eye,target)) eye=target+World(-tvHeading*7,2.1f);
+        }
         // Frame in world metres so close-ups keep the same composition at every focal length.
         float rangeToCar=Math.Max(1,eye.DistanceTo(target));
+        if(!pit) frame*=.91f;
         float leadRoom=Mathf.SmoothStep(1,14,race.Speed)*frame*(.075f+.06f*Mathf.SmoothStep(12,65,race.Speed));
         var aim=target+World(tvHeading*leadRoom,frame*.035f);
+        // Widen for a visible, nearby timed ghost. The live car keeps priority
+        // if the other subject runs behind the lens or falls away.
+        Vector3 pair=Vector3.Zero;
+        if(!pit && ghostCar is {Visible:true} rival)
+        {
+            Vector3 separation=rival.Position-model.Position;
+            float metres=separation.Length();
+            if(metres<22 && (rival.Position-eye).Dot((target-eye).Normalized())>6)
+                pair=separation*(1-Mathf.SmoothStep(13,22,metres));
+        }
+        tvPair=changed?pair:tvPair.Lerp(pair,1-MathF.Exp(-8*elapsed));
+        if(tvPair.LengthSquared()>.005f)
+        {
+            float near=Math.Max(4,rangeToCar+Math.Min(0,tvPair.Dot((target-eye).Normalized())));
+            aim+=tvPair*.5f;
+            frame=Math.Max(frame,(9+tvPair.Length())*rangeToCar/near);
+        }
         frame*=Math.Max(1,1.35f*Size.Y/Math.Max(1,Size.X));
         float fov=Mathf.RadToDeg(2*MathF.Atan(frame*.5f/rangeToCar));
         camera.SetPerspective(Math.Clamp(fov,2.1f,80),.24f,4500);
@@ -168,35 +342,48 @@ public partial class Studio
         float tilt=.56f*MathF.Sin(2.34f*clock-phase)+.19f*MathF.Sin(5.41f*clock+phase);
         camera.RotateObjectLocal(Vector3.Up,gain*pan);
         camera.RotateObjectLocal(Vector3.Right,gain*tilt);
+        if(changed && !tvRail && Math.Abs(tvTravel)>.18f && tvShot is not (TvShot.Aerial or TvShot.Establishing) &&
+            tvTravel*camera.Basis.X.Dot(World(race.Forward,0))<-.018f)
+            DirectCar(0,true,"direction",from,hold);
+        else if(!LimitMotion(elapsed)) DirectCar(0,true,"motion",from,hold);
+        else if(changed)
+        {
+            if(standId>=0) preferredStands.Add(standId);
+            tvCutNumber++;
+            sound.BroadcastCut();
+            string reason=cause??(from==TvShot.None?"start":stationCue?"station":jump?"position":
+                blocked?"sight":passed?"exit":release?"stripe":pit?"pit":"hold");
+            playtest?.Write("tv-cut",FormattableString.Invariant($"id={tvCutNumber} station={standId} cause={reason} hold={hold:F2} {from}>{tvShot}"));
+        }
     }
 
-    // Alternate a fixed camera with a moving view. Offset both sequences
-    // on each lap and advance them only when we can use the shot.
+    // Lenses for unplanned locations and moving shots between station cues.
     static readonly TvShot[] Tripods =
         [TvShot.LongLens,TvShot.Terrace,TvShot.Kerb,TvShot.Terrace,TvShot.LongLens];
     static readonly TvShot[] Moving =
         [TvShot.Establishing,TvShot.Rear,TvShot.Aerial,TvShot.Establishing,TvShot.Tracking,TvShot.Aerial,TvShot.Establishing];
 
-    void SelectTvShot(float distance,float toBridge,bool nearBridge,bool pit)
+    void SelectTvShot(float distance,float toBridge,bool nearBridge,bool pit,bool release,bool stationCue)
     {
-        quayView=false;
-        sound.BroadcastCut();
+        tvRail=quayView=false;
+        standId=-1;
+        tvFocusPhase=0;
         tvAge=0;
         tvHeading=race.Forward;
         TvShot previous=tvShot;
-        if (pit && (!tvInPit || race.Speed<6))
+        if(!release && pit && (!tvInPit || race.Speed<6))
         {
             tvShot=TvShot.Pit;
             tvDuration=8.6f;
             return;
         }
-        int lap=race.Lap;
-        tvSide=(tvSequence++/2+lap)%2==0?1:-1;
-        if (!pit && !OnTripod(previous) && multiplier==1 && !nearBridge && race.Speed>=8)
+
+        tvSequence++;tvSide=Math.Abs(tvTravel)>.18f?Math.Sign(tvTravel):1;
+        if (stationCue && !release && !pit && !OnTripod(previous) && multiplier==1 && !nearBridge && race.Speed>=8)
         {
-            tvShot=Tripods[(tvStation+lap*2)%Tripods.Length];
+            tvShot=Tripods[tvStation%Tripods.Length];
             // A high platform can see over a crest that hides the verge.
-            bool placed=PlaceTvStand(distance,toBridge);
+            bool placed=PickStand(distance,toBridge) || PlaceTvStand(distance,toBridge);
             if(!placed && tvShot!=TvShot.Terrace)
             {
                 tvShot=TvShot.Terrace;
@@ -213,20 +400,21 @@ public partial class Studio
             }
         }
 
-        if(pit) tvShot=previous==TvShot.Aerial?TvShot.Establishing:TvShot.Aerial;
+        if(release) tvShot=TvShot.Establishing;
+        else if(pit) tvShot=previous==TvShot.Aerial?TvShot.Establishing:TvShot.Aerial;
         else if(nearBridge) tvShot=previous==TvShot.Tracking?TvShot.Rear:TvShot.Tracking;
         else
         {
             do
             {
-                tvShot=Moving[(tvMoving+lap*3)%Moving.Length];
+                tvShot=Moving[tvMoving%Moving.Length];
                 tvMoving++;
             } while(tvShot==previous);
         }
         tvDuration=tvShot switch
         {
-            TvShot.Aerial=>10.2f, TvShot.Establishing=>10.9f,
-            TvShot.Rear=>7.4f, _=>6.8f
+            TvShot.Aerial=>11.6f, TvShot.Establishing=>12.5f,
+            TvShot.Rear=>9.2f, _=>8.9f
         };
         if(tvShot is TvShot.Establishing or TvShot.Aerial)
         {
@@ -240,7 +428,7 @@ public partial class Studio
             // Pick the side with room for a three-quarter view on corner exits.
             float lead=tvShot==TvShot.Rear?-14:11;
             float lateral=V.Dot(race.Position+tvHeading*lead-OnLap(distance+lead),SurfaceMap.Right(tvHeading));
-            if (Math.Abs(lateral)>1.5f) tvSide=-Math.Sign(lateral);
+            if (Math.Abs(tvTravel)<=.18f && Math.Abs(lateral)>1.5f) tvSide=-Math.Sign(lateral);
         }
     }
 
@@ -249,9 +437,9 @@ public partial class Studio
     bool CrestInView()
     {
         V stand=new(tvStand.X,tvStand.Z);
-        for (int i=1;i<=3;i++)
+        for (int i=1;i<8;i++)
         {
-            float t=i*.25f;
+            float t=i*.125f;
             var ray=V.Lerp(race.Position,stand,t);
             if (world.HeightAt(ray)+.18f>Mathf.Lerp(model.Position.Y+.5f,tvStand.Y,t)) return true;
             float verge=track.Width*.5f+(tvShot==TvShot.Terrace?12:8);
@@ -303,7 +491,7 @@ public partial class Studio
                 if(edge.Material!=BarrierMaterial.Open && (!high || edge.Fence))
                     standOffset=Math.Min(standOffset,edge.Offset-.85f);
                 V stand=sample.Position+normal*sign*standOffset;
-                if (EquipmentInView(stand,sign,lead)) continue;
+                if (EquipmentInView(stand,sign,lead,tvShot)) continue;
                 float height=tvShot switch { TvShot.Kerb=>1.25f,TvShot.Terrace=>15.2f,_=>4.15f };
                 float h=Math.Max(sample.Height,world.HeightAt(stand))+height;
                 bool clear=true;
@@ -319,7 +507,7 @@ public partial class Studio
                         break;
                     }
                 }
-                if (!clear) continue;
+                if (!clear || !world.InSight(World(stand,h),model.Position+Vector3.Up*.75f)) continue;
                 tvStand=World(stand,h);
                 tvPass=lead-(d-sample.Distance);
                 tvSide=sign;
@@ -329,12 +517,12 @@ public partial class Studio
         return false;
     }
 
-    bool EquipmentInView(V stand,float side,float lead)
+    bool EquipmentInView(V stand,float side,float lead,TvShot shot)
     {
         foreach (var board in details.Boards)
         {
             if (board.Side!=side) continue;
-            if (tvShot==TvShot.Kerb && V.DistanceSquared(board.Position,stand)<Math.Min(78,lead)*Math.Min(78,lead))
+            if (shot==TvShot.Kerb && V.DistanceSquared(board.Position,stand)<Math.Min(78,lead)*Math.Min(78,lead))
                 return true;
             if (board.Metres==100 && V.DistanceSquared(board.Position+board.Forward*43,stand)<24*24)
                 return true;

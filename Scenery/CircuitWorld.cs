@@ -419,6 +419,8 @@ public partial class CircuitWorld : Node3D
                         }
                         float pool=0.;
                         float film=0.;
+                        float gloss=0.;
+                        float swell=0.;
                         if(water>0.) {
                             // Resolve the physics map's shallow depressions.
                             // Break up only the pool edges at sub-cell scales.
@@ -426,9 +428,14 @@ public partial class CircuitWorld : Node3D
                             float relative=water/max(.08,bulk);
                             float edge=noise(xz*.72)*(1.-smoothstep(.15,.80,px));
                             pool=smoothstep(.90,1.04,relative+.16*edge);
-                            float cleared=1.-smoothstep(.68,.92,relative);
-                            film=smoothstep(.01,.72,water)*(.49+.51*pool)*(1.-.55*cleared);
-                            rgb*=1.-.49*film;
+                            // The same wheel groove can stay damp after a downpour.
+                            // Keep its texture as the bulk reservoir drains away.
+                            float cleared=(1.-smoothstep(.62,.95,relative))*(1.-smoothstep(.28,.80,water));
+                            gloss=smoothstep(.06,.78,water)*(.52+.48*pool)*(1.-.82*cleared);
+                            film=smoothstep(.01,.72,water)*(.60+.40*pool)*(1.-.63*cleared);
+                            rgb*=1.-film*(.33+.21*pool);
+                            // Low cloud still reflects in patches under full cover.
+                            swell=noise(xz*.22)*(1.-smoothstep(.50,1.8,px));
                         }
                         if(detailed_light) {
                             // Catch the low sun along polished rubber. A broad dry
@@ -439,30 +446,32 @@ public partial class CircuitWorld : Node3D
                                 // Reflect the sky gradient in the banked surface.
                                 // Water gathers off the wheel paths. Fade the
                                 // short ripples before they can shimmer at speed.
-                                float ripple=noise(xz*2.7)*(1.-smoothstep(.03,.24,px))*(.4+.6*wetness);
-                                float angle=clamp(1.-abs(dot(eye,up))+.06*ripple,0.,1.);
+                                float ripple=noise(xz*2.7)*(1.-smoothstep(.03,.24,px))*(.18+.82*wetness)*gloss;
+                                vec3 normal=normalize(up+vec3(ripple,0.,swell*gloss)*.043);
+                                ray=reflect(-eye,normal);
+                                float angle=clamp(1.-abs(dot(eye,normal)),0.,1.);
                                 // Keep sky colour in nearby water as well as the
                                 // distant sheen. Rough asphalt broadens the lobe.
-                                float sheen=.12+.83*pow(angle,2.4);
+                                float sheen=.12+.18*gloss+(.78-.10*gloss)*pow(angle,mix(3.6,2.,gloss));
                                 float west=pow(glow,6.);
                                 vec3 horizon=mix(vec3(.84,.79,.80),vec3(1.,.61,.34),west);
                                 vec3 sky=mix(horizon,vec3(.24,.43,.66),smoothstep(.005,.55,ray.y));
-                                vec3 storm=mix(vec3(.61,.67,.73),vec3(.26,.32,.4),smoothstep(0.,.48,ray.y));
+                                vec3 storm=mix(vec3(.64,.70,.76),vec3(.36,.43,.52),smoothstep(0.,.48,ray.y));
                                 // A softened reflection of the same low cloud
                                 // bank used in Horizon, projected off the camber.
                                 vec2 p=(ray.xz/(max(ray.y,.05)+.025)-tracklab_cloud_drift)*1.4;
                                 float cloud=smoothstep(-.04,.21,.65*noise(p)+.35*noise(p*2.7));
                                 sky=mix(sky,vec3(.97,.97,.99),cloud*.62*smoothstep(.04,.21,ray.y));
-                                storm+=vec3(.12)*cloud;
-                                rgb=mix(rgb,mix(sky,storm,overcast),film*sheen);
-                                direct+=film*(.8+.42*ripple)*pow(glow,220.);
+                                storm+=vec3(.12)*cloud+vec3(.32)*swell*angle;
+                                rgb=mix(rgb,mix(sky,storm,overcast),gloss*sheen);
+                                direct+=gloss*(.8+.42*ripple)*pow(clamp(dot(ray,sun),0.,1.),mix(84.,270.,gloss));
                             }
                             rgb+=vec3(1.,.72,.44)*direct*(1.-overcast);
                         } else {
                             rgb += vec3(.11,.077,.045)*pow(glow,12.)*(1.-wetness);
                             if(film>0.) {
                                 float fresnel=pow(clamp(1.-abs(dot(eye,up)),0.,1.),4.);
-                                rgb+=vec3(.39,.46,.54)*film*(.09+.91*fresnel);
+                                rgb+=vec3(.39,.46,.54)*gloss*(.15+(.85+.54*swell)*fresnel);
                             }
                         }
                     }
@@ -520,7 +529,7 @@ public partial class CircuitWorld : Node3D
         _finish.SetShaderParameter("city",city);
         _venue=Architecture(c);
         _finish.SetShaderParameter("airfield",airfield);
-        SetFlatHorizon(airfield || city);
+        SetFlatHorizon(airfield || city || c.VenueId==Snetterton.Id);
         SetKerbPaint(c.KerbStripe,c.KerbBand,c.KerbAccent,c.Pattern,c.KerbEmblem,c.KerbMark);
         _air.FogDepthEnd = c.Forest ? 680 : 820;
         _coarse = fast && layout.Road.Length > 3000;
@@ -535,6 +544,8 @@ public partial class CircuitWorld : Node3D
         _waterSites.Clear();
         ClearFabric();
         DrawRoad(c, layout);
+        ClosedRoadSpans=ClosureMarks=0;
+        if(c.VenueId==Snetterton.Id) DrawClosedRoads();
         if(postcard) yield return 3;
         BuildDecorations(c,layout,fast && !postcard);
         DrawProps(c,layout);
@@ -545,6 +556,7 @@ public partial class CircuitWorld : Node3D
         // when distant terrain and road geometry use the interactive LOD.
         bool lowDetail=!postcard && (fast || _economy);
         DrawSpaLandmarks(layout,lowDetail);
+        if (c.VenueId==Snetterton.Id) DrawSnetterton(c,lowDetail);
         DrawZolderLandmarks(c,layout,lowDetail);
         DrawFictionalLandmarks(lowDetail);
         if(postcard) yield return 4;
@@ -813,6 +825,9 @@ public partial class CircuitWorld : Node3D
         }
 
         public int Count => _count;
+        int sightVertices;
+        public int Revision { get; private set; }
+        public ReadOnlySpan<Vector3> SightGeometry => _points.AsSpan(0,sightVertices);
 
         public void FitProp(int start,TrackProp prop)
         {
@@ -909,6 +924,8 @@ public partial class CircuitWorld : Node3D
 
         public ArrayMesh? Flush()
         {
+            Revision++;
+            sightVertices=_count;
             if (_count == 0) return null;
             if (_count < 512 && _count*2 < _points.Length) Resize(_count/4);
             // Pad unused capacity with zero-area faces, avoiding large arrays per input event.

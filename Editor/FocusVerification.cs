@@ -140,6 +140,27 @@ public partial class Studio
             ResetRadio();
             Radio("1:18.568","lapbest",reading:SpokenTime(78.568f,true));
             await capture("Probe-Captions");
+
+            // Check the dry and wet feeds without advancing the camera clock
+            // between captures. These are rendering checks, not tyre decisions.
+            captionMode=0;
+            previewTime=0;
+            SetWeather(1);
+            for(int i=0;i<24;i++)
+            {
+                TickSession(1f/30);
+                UpdateWeather(1f/30);
+            }
+            UpdateLensFlares();
+            if(angle!=Chase.Director || drops?.Visible!=true || !spray.Visible ||
+                !camera.IsPositionInFrustum(model.Position+Vector3.Up*.75f))
+                throw new InvalidOperationException("Wet TV feed lost subject or rain");
+            var lens=camera.Transform;
+            await capture("Probe-TV-Wet");
+            SetWeather(0);
+            if(drops.Visible || spray.Visible || camera.Transform!=lens)
+                throw new InvalidOperationException("Dry TV feed changed view or retained rain");
+            await capture("Probe-TV-Dry");
         }
         finally { broadcastMaterial.Shader=previous; SetProcess(true); }
     }

@@ -72,7 +72,7 @@ public partial class Studio
             OS.GetCmdlineUserArgs().Contains("--bake-postcards");
         if(bakeCards) return;
         ulong start=Time.GetTicksUsec();
-        foreach(var course in examples.Concat(airfield).Concat(city))
+        foreach(var course in examples.Concat(airfield).Concat(city).Concat(snetterton))
         {
             if(course.PrivatePreview) continue;
             ulong key=PostcardCache.Key(course);
@@ -241,7 +241,8 @@ public partial class Studio
 
     void PublishPostcard(Image image)
     {
-        if(cardImages.Count>=CardLimit)
+        // A bake holds every stock texture until all layouts can be saved together.
+        if(!bakeCards && cardImages.Count>=CardLimit)
         {
             ulong oldest=ulong.MaxValue,evict=0;
             foreach(var pair in cardImages)

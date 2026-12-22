@@ -2,6 +2,12 @@
 
 ## TrackLab 0.5 development
 
+Build `0.5-20261222.135900` · Preview 85
+
+- Choose the 100, 200 or 300 layout from the Snetterton card. The three routes share the Norfolk airfield, with the unused roads closed off. Each layout has its own thumbnail and can be copied into the designer.
+- The AI now checks a proposed line over three and five laps at learned pace. A gain on the first lap can disappear as the driver gains confidence.
+- TV cameras return to trackside positions on subsequent laps and check sightlines over crests and past buildings. Rain highlights break up over the road and fade where tyres clear water.
+
 Build `0.5-20261222.134125` · Preview 84
 
 - Choose a driver’s face, hair, build and racing suit. Edit each of the 14 pit crew members independently. The team keeps the car’s colours. Shorter mechanics can reach the rear repair grips.

@@ -479,7 +479,7 @@ public partial class Studio : Control
         }
         QueueRedraw();
     }
-    string[] ReservedTrackNames() => examples.Concat(airfield).Concat(city).Select(c=>c.Name).Append(track.Name).ToArray();
+    string[] ReservedTrackNames() => examples.Concat(airfield).Concat(city).Concat(snetterton).Select(c=>c.Name).Append(track.Name).ToArray();
     void CopyTrack(Circuit source)
     {
         int fromPage = dialog==Dialog.Library ? page : -1;

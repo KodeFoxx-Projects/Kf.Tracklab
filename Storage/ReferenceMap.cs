@@ -29,7 +29,7 @@ internal sealed class ReferenceMaps(string profile)
     internal const int Limit=32*1024*1024;
     string FileFor(string key)
     {
-        if(key!=Heathrow.Id && key!=Antwerp.Id && !(key.Length==70 && key.StartsWith("local-",StringComparison.Ordinal)
+        if(key!=Heathrow.Id && key!=Antwerp.Id && key!=Snetterton.Id && !(key.Length==70 && key.StartsWith("local-",StringComparison.Ordinal)
             && key.AsSpan(6).IndexOfAnyExcept("0123456789ABCDEF".AsSpan()) < 0))
             throw new InvalidDataException("Invalid map key");
         return Path.Combine(folder,key+".map");

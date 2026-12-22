@@ -59,3 +59,13 @@ Each silent Ogg Theora stream uses limited-range YCbCr 4:2:0 and contains 108 fr
 | 8 | Spa Formula duel from above |
 | 9 | Meadow Club wet Formula |
 | 10 | Ardenne Park sunrise panorama |
+
+## Snetterton in 0.5
+
+Shot 11 is a silent 108-frame orbit above Bentley Straight. Use the same isolated setup and hooks with `Snetterton.cs.txt` as `Editor/TemporaryPoster.cs`. It writes the JPEG, RGB frames and three quarter-turn stills to `loading/`. Encode the RGB frames from that directory with a Theora-enabled FFmpeg build.
+
+```sh
+ffmpeg -f rawvideo -pixel_format rgb24 -video_size 1280x800 -framerate 24 -i shot11.rgb -an -map_metadata -1 -pix_fmt yuv420p -c:v libtheora -q:v 6 shot11.ogv
+```
+
+Check that the bridge lettering stays legible, with no HUD or FPS overlay in the footage. Import `shot11.jpg` and `shot11.ogv` under `Assets/Loading`. Run `-- --smoke --loading-probe --hold-load` with a display to verify all 12 clips and the Snetterton loop.

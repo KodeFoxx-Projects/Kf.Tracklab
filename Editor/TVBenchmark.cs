@@ -144,6 +144,14 @@ public partial class Studio
     ulong tvStart, tvPrevious, tvWindow;
     readonly List<ulong> tvIntervals=new(1400);
     TvShot measuredShot;
+    int measuredCutSerial;
+    bool CountCameraChange()
+    {
+        if(measuredCutSerial==tvCutNumber && measuredShot==tvShot) return false;
+        measuredShot=tvShot;
+        measuredCutSerial=tvCutNumber;
+        return true;
+    }
     int tvSlow, tvTotal;
     double renderCpu, renderGpu;
     bool tvIncident, tvBox;
@@ -263,6 +271,7 @@ public partial class Studio
     void StartTVTracking(ulong now)
     {
         measuredShot=tvShot;
+        measuredCutSerial=tvCutNumber;
         tvBaseline=tvWindowCounters=tvLastCounters=TVCounters.Read(world);
         tvSlowCount=tvCutCount=0;
         var window=GetWindow();
@@ -344,10 +353,11 @@ public partial class Studio
         var venue=args.FirstOrDefault(x=>x.StartsWith("--venue=",StringComparison.Ordinal))?[8..];
         var routes=venue switch
         {
+            "snetterton"=>snetterton,
             "antwerp"=>city,
             "heathrow"=>airfield,
             null=>examples,
-            _=>throw new ArgumentException("Expected --venue=antwerp or --venue=heathrow")
+            _=>throw new ArgumentException("Expected --venue=antwerp, --venue=heathrow or --venue=snetterton")
         };
         int route=venue==null?Opt("--track",5,routes.Length-1):Opt("--layout",0,routes.Length-1);
         tvConditions=Opt("--rain",0,Conditions.Length-1);
@@ -468,8 +478,8 @@ public partial class Studio
         tvIntervals.Add(dt);
         tvAll.Add(dt);
         tvTotal++;
-        bool cut=tvShot!=measuredShot;
-        if(cut) { measuredShot=tvShot; tvCuts++; tvCutCount++; }
+        bool cut=CountCameraChange();
+        if(cut) { tvCuts++; tvCutCount++; }
         var rid=GetViewport().GetViewportRid();
         double cpuMs=RenderingServer.ViewportGetMeasuredRenderTimeCpu(rid);
         renderCpu+=cpuMs;

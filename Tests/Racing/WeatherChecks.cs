@@ -34,6 +34,7 @@ static class WeatherChecks
         CheckBraking();
         CheckWheelTracks();
         CheckClearingLaps();
+        RainLapChecks.Run();
         CheckBankedBraking();
         Console.WriteLine("Compound selection, wet running and tyre service passed.");
     }

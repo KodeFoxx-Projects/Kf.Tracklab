@@ -12,7 +12,7 @@ public partial class Studio
         if(!isolated) throw new InvalidOperationException("Requires an isolated profile");
         SetProcessInput(false);
         bool headless=DisplayServer.GetName()=="headless";
-        var originals=examples.Concat(airfield).Concat(city).ToArray();
+        var originals=examples.Concat(airfield).Concat(city).Concat(snetterton).ToArray();
         foreach(var course in originals)
         {
             ulong key=PostcardCache.Key(course);
@@ -75,9 +75,9 @@ public partial class Studio
         Check(libraryOpened==0,"warm library timings");
         var cards=targets.Where(t=>t.Hint.StartsWith("Open circuit  ·  ",StringComparison.Ordinal) ||
             t.Hint.StartsWith("Explore ",StringComparison.Ordinal)).ToArray();
-        Check(cards.Length==10 && cards.All(t=>GetViewportRect().Encloses(t.Area) &&
-            t.Area.Size==cards[0].Area.Size) && cards.Select(t=>t.Area.Position.X).Distinct().Count()==5 &&
-            cards.Select(t=>t.Area.Position.Y).Distinct().Count()==2,"ten venue cards in two rows");
+        Check(cards.Length==11 && cards.All(t=>GetViewportRect().Encloses(t.Area) &&
+            t.Area.Size==cards[0].Area.Size) && cards.Select(t=>t.Area.Position.X).Distinct().Count()==6 &&
+            cards.Select(t=>t.Area.Position.Y).Distinct().Count()==2,"eleven venue cards in two rows");
         Check(targets.Count(t=>t.Hint.StartsWith("Copy track  ·  ",StringComparison.Ordinal))==examples.Length,
             "copy available for each single circuit");
         void KeyPress(Key key)
@@ -85,6 +85,16 @@ public partial class Studio
             using var input=new InputEventKey{Keycode=key,Pressed=true};
             _Input(input);
         }
+        var norfolk=cards.Single(t=>t.Hint.StartsWith("Explore Snetterton",StringComparison.Ordinal));
+        for(int i=0;i<targets.Count && (!keyboardFocus || padArea!=norfolk.Area);i++) KeyPress(Key.Tab);
+        Check(keyboardFocus && padArea==norfolk.Area,"keyboard reaches Snetterton");
+        KeyPress(Key.Enter);
+        await Draw("Circuit-Snetterton");
+        Check(venueRoutes.Length==3 && venueRoutes.Select(v=>v.Design.Name).SequenceEqual(
+            new[]{"Snetterton 300","Snetterton 200","Snetterton 100"}),"Snetterton route order");
+        KeyPress(Key.Escape);
+        await frame();
+        Check(dialog==Dialog.Library && keyboardFocus && padArea==norfolk.Area,"Back restores Snetterton");
         var antwerp=cards.Single(t=>t.Hint.StartsWith("Explore Antwerp",StringComparison.Ordinal));
         for(int i=0;i<targets.Count && (!keyboardFocus || padArea!=antwerp.Area);i++) KeyPress(Key.Tab);
         Check(keyboardFocus && padArea==antwerp.Area,"keyboard reaches Antwerp");
@@ -98,6 +108,16 @@ public partial class Studio
         Check(dialog==Dialog.Library && keyboardFocus && padArea==antwerp.Area,"Back restores Antwerp focus");
         selectedPad=3;
         usingPad=true;
+        PadMenuButton(JoyButton.DpadRight);
+        Check(padArea==norfolk.Area,"D-pad reaches Snetterton");
+        PadMenuButton(JoyButton.A);
+        await frame();
+        Check(dialog==Dialog.Layouts && venueRoutes.Select(v=>PostcardCache.Key(v.Design)).Distinct().Count()==3,
+            "unique Snetterton layouts");
+        PadMenuButton(JoyButton.B);
+        await frame();
+        Check(dialog==Dialog.Library && padArea==norfolk.Area,"Back restores Snetterton pad focus");
+        PadMenuButton(JoyButton.DpadLeft);
         PadMenuButton(JoyButton.DpadLeft);
         Check(FocusedTarget().Hint.StartsWith("Explore Heathrow",StringComparison.Ordinal),"D-pad reaches Heathrow");
         var heathrow=padArea;

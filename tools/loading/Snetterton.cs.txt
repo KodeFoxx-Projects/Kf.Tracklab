@@ -1,0 +1,66 @@
+using Godot;
+using System;
+using System.Threading.Tasks;
+
+namespace TrackLab;
+
+public partial class Studio
+{
+    bool renderingPoster;
+    async Task Poster()
+    {
+        renderingPoster=true;
+        fpsText.Visible=showFps=false;
+        QueueRedraw();
+        SetQuality(2);
+        edgeMode=3;
+        RefreshDisplay();
+        SetBroadcast(0);
+        GetWindow().Msaa3D=Viewport.Msaa.Msaa4X;
+        GetWindow().Scaling3DScale=1.0f;
+        async Task Draw(int frames)
+        {
+            for(int i=0;i<frames;i++) await ToSignal(RenderingServer.Singleton,RenderingServer.SignalName.FramePostDraw);
+        }
+        var c=Snetterton.Create()[0];
+        Switch(c.Copy());
+        SetView(View.Lap);
+        paused=true;
+        await Draw(3);
+        world.Rebuild(c,layout);
+        details.Build(c,layout,world);
+        pendingScene=false;
+        await Draw(3);
+        route.Hide();
+        world.Shadows(true);
+        world.SetCrowdLevel(3);
+        SetWeather(0);
+        details.UpdateEquipment(.32f,0,true,"");
+        var site=world.FlyoverSite??throw new InvalidOperationException("missing bridge");
+        if(site.Name!="Bentley Bridge") throw new InvalidOperationException(site.Name);
+        var dir=ProjectSettings.GlobalizePath("res://loading/");
+        System.IO.Directory.CreateDirectory(dir);
+        using var raw=new System.IO.FileStream(dir+"shot11.rgb",System.IO.FileMode.Create);
+        for(int i=0;i<108;i++)
+        {
+            float angle=i*Mathf.Tau/108, x=Mathf.Cos(angle), y=Mathf.Sin(angle);
+            var centre=site.Target;
+            var eye=centre+new Vector3(-69+6*y,10+4*x,29+15*x);
+            var right=(centre-eye).Cross(Vector3.Up).Normalized();
+            camera.SetPerspective(37,.12f,3800);
+            camera.LookAtFromPosition(eye,centre-right*11+Vector3.Up*1.1f);
+            world.FilmWeather(0,.15f);
+            BeginLensFrame();
+            SubmitLight(camera.GlobalPosition+world.FilmSun*1000,Vector3.Zero,new(1,.79f,.51f),.88f,-11.8f);
+            EndLensFrame();
+            SetCinematicFocus(eye.DistanceTo(centre),160,.09f);
+            await Draw(i==0?18:1);
+            using var pic=GetViewport().GetTexture().GetImage();
+            pic.Convert(Image.Format.Rgb8);
+            if(pic.GetSize()!=new Vector2I(1280,800)) throw new Exception($"actual {pic.GetSize()}");
+            raw.Write(pic.GetData());
+            if(i%27==0) pic.SaveJpg(dir+"shot11"+(i==0?"":"-"+i)+".jpg",.93f);
+        }
+        GD.Print("POSTER DONE");
+    }
+}

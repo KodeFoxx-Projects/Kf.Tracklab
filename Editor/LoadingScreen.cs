@@ -16,7 +16,8 @@ public partial class Studio
         ("Porto Mare","The M2 sends power to the rear wheels. Feed in the throttle as you exit."),
         ("Spa-Francorchamps","Eau Rouge sits at the bottom of the climb to Raidillon."),
         ("Meadow Club","Use a wider line in the rain to stay off the slippery inside kerb."),
-        ("Ardenne Park","The road is 17 metres wide, with room for several lines through a turn.")
+        ("Ardenne Park","The road is 17 metres wide, with room for several lines through a turn."),
+        ("Snetterton","The 300 and 200 share Bentley Straight. The 100 stays in the infield.")
     ];
     const string LoadingPath="res://Assets/Loading/shot";
     int bootStep;

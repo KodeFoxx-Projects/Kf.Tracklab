@@ -68,7 +68,7 @@ static class BarrierChecks
         Console.WriteLine($"Seeded impacts passed: {pairs} dry/wet pairs, {steps} identical steps at 1× and 8×, red flags and carrier paths.");
     }
 
-    internal static IEnumerable<Circuit> TestCircuits()=>Examples.All().Concat(Heathrow.Create()).Concat(Antwerp.Create()).Append(new Circuit
+    internal static IEnumerable<Circuit> TestCircuits()=>Examples.All().Concat(Heathrow.Create()).Concat(Antwerp.Create()).Concat(Snetterton.Create()).Append(new Circuit
     {
         Name="Fresh study",Closed=true,Width=16,
         Points=[new(-98,180,45),new(400,180,48),new(400,-180,45),new(-98,-180,45)]
@@ -167,7 +167,7 @@ static class BarrierChecks
         }
 
         int faces=0,joins=0,centre=0;
-        var venues=Examples.All().Concat(Heathrow.Create()).Concat(Antwerp.Create()).ToArray();
+        var venues=Examples.All().Concat(Heathrow.Create()).Concat(Antwerp.Create()).Concat(Snetterton.Create()).ToArray();
         foreach(var track in venues)
         {
             var map=Plan(track,out var layout);

@@ -236,6 +236,18 @@ internal static class LineTrials
         return decisions;
     }
 
+    // A faster first push can still cost time as the driver gains confidence.
+    // Keep the original three-lap gate and check the same run again at five.
+    readonly record struct StintTime(float Third,float Total)
+    {
+        public static StintTime Invalid=>new(float.PositiveInfinity,float.PositiveInfinity);
+        public bool Clean=>float.IsFinite(Total);
+        public bool Holds(StintTime other)=>Clean && other.Clean &&
+            Third<=other.Third+.02f && Total<=other.Total+.02f;
+        public bool Improves(StintTime other)=>other.Clean &&
+            Third+.02f<other.Third && Total+.02f<other.Total;
+    }
+
     internal static Result Evaluate(Circuit track,Layout layout,RaceLine guide,CarClass car,
         CancellationToken cancel=default)
     {
@@ -304,7 +316,7 @@ internal static class LineTrials
         }
         AddSpaced(candidates);
         if (choices.Count==0 && exits.Count==0 && alternatives.Count==0 && kerbs.Count==0) return new(choices,0,0);
-        float Stint(bool trial,bool learned=false)
+        StintTime Stint(bool trial,bool learned=false)
         {
             var driver=new HotLap(track,layout,guide,car,RunPlan.Push);
             if (trial) foreach(var pair in choices) driver.UseLine(pair.Key,pair.Value);
@@ -314,8 +326,8 @@ internal static class LineTrials
                 for(int i=0;i<memory.Length;i+=2) {memory[i]=.09f;memory[i+1]=1;}
                 driver.LoadLearning(memory);
             }
-            int remaining=learned ? 3 : 1;
-            float total=0;
+            int remaining=learned ? 5 : 1;
+            float total=0,third=0;
             for(int i=0;i<120*(240+layout.Length*.4f);i++)
             {
                 if ((i&511)==0) cancel.ThrowIfCancellationRequested();
@@ -324,17 +336,18 @@ internal static class LineTrials
                 if (!driver.LapValid || driver.Damage!=0 || driver.PitRequested || driver.ImpactCount>0 ||
                     driver.Lap>=1 && driver.Tyres is not {Grass:0,Gravel:0,Kerb:<=.5f} ||
                     driver.Lap>=1 && !driver.WithinTrackLimits)
-                    return float.PositiveInfinity;
+                    return StintTime.Invalid;
                 if(previous==driver.Lap || !driver.LastCrossingFlying) continue;
-                if(!driver.LastCrossingTimed) return float.PositiveInfinity;
+                if(!driver.LastCrossingTimed) return StintTime.Invalid;
                 total+=driver.LastLap;
-                if(--remaining==0) return total;
+                if(--remaining==2) third=total;
+                if(remaining==0) return new(third,total);
             }
-            return float.PositiveInfinity;
+            return StintTime.Invalid;
         }
-        float reference=Stint(false);
+        float reference=Stint(false).Total;
         if(!float.IsFinite(reference)) return new(new(),0,0);
-        float proposed=choices.Count>0?Stint(true):reference;
+        float proposed=choices.Count>0?Stint(true).Total:reference;
         if (!(proposed+.02f<reference))
         {
             choices.Clear();
@@ -352,7 +365,7 @@ internal static class LineTrials
             if(!replacing && Nearby(exit.metres)) continue;
             if(remaining--==0) break;
             choices[exit.knot]=LineChoice.VLine;
-            float trial=Stint(true);
+            float trial=Stint(true).Total;
             if(trial+.02f<proposed)
             {
                 proposed=trial;
@@ -364,12 +377,12 @@ internal static class LineTrials
         // A novice's quicker first lap can turn into a recurring loss
         // once the driver builds confidence. Recheck only the final plan
         // at learned pace, allowing the first braking corrections to settle.
-        float learnedPlan=0;
+        StintTime? learnedPlan=null;
         if(choices.Count>0)
         {
-            float learned=Stint(false,true);
+            var learned=Stint(false,true);
             learnedPlan=Stint(true,true);
-            if(!float.IsFinite(learned) || learnedPlan>learned+.02f)
+            if(!learnedPlan.Value.Holds(learned))
                 return new(new(),reference,reference);
         }
         var verified=new Result(choices,reference,proposed);
@@ -382,10 +395,10 @@ internal static class LineTrials
         if(choices.Count==verified.Choices.Count) return CheckKerbs(verified);
         bool Improves(out float time)
         {
-            time=Stint(true);
+            time=Stint(true).Total;
             if(time+.02f>=proposed) return false;
-            if(learnedPlan==0) learnedPlan=Stint(false,true);
-            return float.IsFinite(learnedPlan) && Stint(true,true)+.02f<learnedPlan;
+            learnedPlan??=Stint(false,true);
+            return learnedPlan.Value.Clean && Stint(true,true).Improves(learnedPlan.Value);
         }
         if(Improves(out float improved)) return CheckKerbs(new(choices,reference,improved));
         // With no accepted changes, allow one rescue attempt. The largest
@@ -407,19 +420,20 @@ internal static class LineTrials
             foreach(int knot in choices.Keys) used.Add(Array.Find(layout.Road,s=>s.Segment==knot).Distance);
             kerbs.Sort((a,b)=>b.gain.CompareTo(a.gain));
             int budget=3;
-            float fresh=plan.Trial, learned=Stint(true,true);
-            if(!float.IsFinite(learned)) return plan;
+            float fresh=plan.Trial;
+            var learned=Stint(true,true);
+            if(!learned.Clean) return plan;
             foreach(var k in kerbs)
             {
                 bool replacing=choices.TryGetValue(k.knot,out var previous);
                 if(!replacing && Nearby(k.metres) || previous==LineChoice.VLine) continue;
                 if(budget--==0) break;
                 choices[k.knot]=LineChoice.Kerb;
-                float trial=Stint(true);
+                float trial=Stint(true).Total;
                 if(trial+.02f<fresh)
                 {
-                    float experienced=Stint(true,true);
-                    if(experienced+.02f<learned)
+                    var experienced=Stint(true,true);
+                    if(experienced.Improves(learned))
                     {
                         fresh=trial;
                         learned=experienced;

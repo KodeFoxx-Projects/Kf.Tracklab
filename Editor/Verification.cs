@@ -738,7 +738,37 @@ public partial class Studio
                 }
                 Switch(airfield[0].Copy());
                 Check(!world.Clearance.Street && world.CityStandCount==0 && world.WaterBodyCount==0,"street scenery cleared");
-                GD.Print("Venue layouts passed · six routes, reference calibration and object placement");
+                foreach(var c in snetterton)
+                {
+                    Open(Dialog.Library);
+                    await Choose("Explore Snetterton 300, 200 and 100");
+                    if(c==snetterton[0])
+                    {
+                        Check(venueRoutes.Length==3 && !referenceMaps.Exists(Snetterton.Id),"separate Norfolk routes");
+                        await Capture("Snetterton-Layouts");
+                    }
+                    await Choose("Open layout  ·  "+c.Name);
+                    Check(track.Name==c.Name && track.VenueId==Snetterton.Id && track.Flag==CircuitFlag.UK &&
+                        layout.Conflict==null && layout.Pit.Length>1 && ids.Add(LapRecords.Key(track,layout,CarClass.Formula)),
+                        "independent timing and pit route "+c.Name);
+                    Open(Dialog.Library);
+                    await Choose("Explore Snetterton 300, 200 and 100");
+                    await Choose("New layout from "+c.Name);
+                    string name="Norfolk "+c.Name[^3..];
+                    nameBox.Text=name;
+                    Save();
+                    float original=c.Width;
+                    Change(()=>track.Width=original+1);
+                    store.Save(track);
+                    Open(Dialog.Library);
+                    await Choose("Explore Snetterton 300, 200 and 100");
+                    await Choose("More layouts");
+                    await Choose("Open layout  ·  "+name);
+                    Check(track.VenueId==Snetterton.Id && track.Name==name && track.Width==original+1 &&
+                        c.Width==original && layout.Conflict==null && track.Points.SequenceEqual(c.Points),
+                        "independent edited layout "+name);
+                }
+                GD.Print("Venue layouts passed · nine routes, three Norfolk edits, reference calibration and object placement");
                 BeginShutdown();
                 return;
             }

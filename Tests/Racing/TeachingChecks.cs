@@ -21,8 +21,8 @@ static class TeachingChecks
 
     public static void Trials()
     {
-        var tracks=Examples.All().Concat(Heathrow.Create()).Concat(Antwerp.Create()).Append(Foundry()).ToArray();
-        Check(tracks.Select(t=>t.Name).Distinct().Count()==15,"14 built-in layouts and one custom circuit");
+        var tracks=Examples.All().Concat(Heathrow.Create()).Concat(Antwerp.Create()).Concat(Snetterton.Create()).Append(Foundry()).ToArray();
+        Check(tracks.Select(t=>t.Name).Distinct().Count()==18,"17 built-in layouts and one custom circuit");
         int accepted=0,pairs=0,comparisons=0;
         foreach (var track in tracks)
         {
@@ -71,7 +71,7 @@ static class TeachingChecks
                         test.Baseline-test.Trial>.1f,"T7 and T9 late apex improve the GT lap together");
                 // Time the reference even when no drill earned a full-lap
                 // trial. A skipped comparison should never print a zero lap.
-                float LearnedStint(bool trial)
+                (float third,float total) LearnedStint(bool trial)
                 {
                     var driver=new HotLap(track,layout,line,car,RunPlan.Push);
                     if(trial) foreach(var choice in test.Choices)
@@ -79,24 +79,25 @@ static class TeachingChecks
                     var memory=driver.ExportLearning();
                     for(int i=0;i<memory.Length;i+=2) {memory[i]=.09f;memory[i+1]=1;}
                     driver.LoadLearning(memory);
-                    float time=0;
+                    float time=0,third=0;
                     int timed=0;
                     for(int i=0;i<120*2200 && timed<5;i++)
                     {
                         int before=driver.Lap;
                         driver.Step(Dt,0,0,0);
-                        Check(driver.LapValid && driver.Damage==0 && !driver.PitRequested &&
+                        Check(driver.LapValid && driver.Damage==0 && !driver.PitRequested && driver.ImpactCount==0 &&
+                            (driver.Lap<1 || driver.WithinTrackLimits) &&
                             driver.Tyres is {Grass:0,Gravel:0,Kerb:<=.5f},
                             $"{track.Name} {car} track limits after learning, {driver.Progress:F1} m");
                         if(before==driver.Lap || !driver.LastCrossingFlying) continue;
                         Check(driver.LastCrossingTimed,"untimed flying lap");
                         time+=driver.LastLap;
-                        timed++;
+                        if(++timed==3) third=time;
                     }
                     Check(timed==5,"incomplete learned stint");
-                    return time;
+                    return (third,time);
                 }
-                float reference=LearnedStint(false);
+                var (early,reference)=LearnedStint(false);
                 if(test.Choices.Count==0)
                 {
                     Console.WriteLine($"{track.Name} {car}: reference retained, five learned laps {reference:F3} s");
@@ -104,7 +105,8 @@ static class TeachingChecks
                 }
                 accepted++;
                 Check(test.Trial+.02f<test.Baseline,"accepted slower line");
-                float trial=LearnedStint(true);
+                var (third,trial)=LearnedStint(true);
+                Check(third<=early+.02f,$"{track.Name} {car} line loses {third-early:F3} s after three learned laps");
                 Console.WriteLine($"{track.Name} {car}: first {test.Baseline:F3} → {test.Trial:F3} s, " +
                     $"five learned laps {reference:F3} → {trial:F3} s, "+
                     string.Join(", ",test.Choices.Select(p=>$"T{layout.TurnNumber(p.Key)} {p.Value}")));

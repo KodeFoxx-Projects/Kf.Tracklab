@@ -360,8 +360,9 @@ def smoke_native(files, manifest):
         # Windows, Intel Mac and Apple silicon. Keep earlier release gates intact.
         if manifest["buildId"].startswith("0.5-"):
             if manifest.get("buildNumber", 0) >= 69:
-                run_probe(game, root/"cards", "Circuit cards passed · built-in=14", "--cards-probe")
-                print("Verified 14 bundled circuit cards in the packaged game on", sys.platform, flush=True)
+                cards = 17 if manifest["buildNumber"] >= 85 else 14
+                run_probe(game, root/"cards", f"Circuit cards passed · built-in={cards} ", "--cards-probe")
+                print("Verified", cards, "bundled circuit cards in the packaged game on", sys.platform, flush=True)
             repeat_teardown(game, manifest)
         check_mesh_lifetime(game, root, manifest)
 

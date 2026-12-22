@@ -200,9 +200,11 @@ public partial class CircuitWorld
                 for(int n=-2;n<=2;n++)
                     Box(centre+f*(.6f*n),f,.6f,.7f,-.5f,1.18f,n%2==0?0xf9aa21u:0x31343au,WallPaint);
         }
+        bays=Math.Min(bays,_clearance.ProtectedBays);
         while (bays >= 1 && !_clearance.Fits(center.Position+r*22,f,bays*12+4,28)) --bays;
         // An odd count puts an open door directly behind the service marks.
         if (bays > 0) DrawGarages(c,center,r,bays%2==0?bays-1:bays);
+        if (c.VenueId==Snetterton.Id) return; // Jim Russell and Oliver Sear stands are venue landmarks.
         V straight = center.Position - r*V.Dot(center.Position - pit[0].Position,r);
         DrawStands(straight,f,r,c.Width,length);
     }

@@ -64,6 +64,7 @@ Run `node tools/review-run.mjs "<path-to-run.jsonl>"` for a local summary of the
 | --- | --- |
 | startup, exit, error, warning | Build ID, platform, hardware, shutdown and problems |
 | design, session, camera, driver | Layout, car and livery, run plan, view, AI or manual handover |
+| tv-cut | Each director transition gets a new ID, even between shots of the same type. The event records the station index (−1 for moving or unplanned views), cut reason, previous hold in viewer seconds and outgoing and incoming shots. |
 | handover, speed | A pending screen takeover leaves the AI in control. Only a driver event records a completed handover. Incident speed changes include the previous multiplier. These events cannot establish player intent or fault. |
 | graphics-device, benchmark-device | Active adapter, rendering API, operating system, available driver version and local device status. Each benchmark result follows its own device snapshot. Select GPU on the result row to see that snapshot. Auto tune records recommended=0 when devices differ between passes. A successful device check cannot establish whether a newer driver exists. |
 | postcards, library | Startup count and load time of bundled previews. Per opening, compare saved-project scan, first UI draw, next process callback and engine post-draw with card readiness and the generated count. Post-draw does not measure physical display latency. |

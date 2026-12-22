@@ -9,7 +9,7 @@ internal sealed record PostcardScene(Circuit Course,Layout Layout)
 {
     // Older examples lack venue IDs. Preserve their original landmarks
     // through a rename without putting the user's title into the cache key.
-    static readonly Circuit[] templates=[..Examples.All(),..Heathrow.Create(),..Antwerp.Create()];
+    static readonly Circuit[] templates=[..Examples.All(),..Heathrow.Create(),..Antwerp.Create(),..Snetterton.Create()];
 
     internal static PostcardScene? Build(Circuit course)
     {
@@ -17,7 +17,7 @@ internal sealed record PostcardScene(Circuit Course,Layout Layout)
         if(layout.Road.Length<2 || layout.Length<1) return null;
         course.Name="";
         course.VenueName=null;
-        if(course.VenueId is not (Heathrow.Id or Antwerp.Id)) course.VenueId=null;
+        if(course.VenueId is not (Heathrow.Id or Antwerp.Id or Snetterton.Id)) course.VenueId=null;
         foreach(var template in templates)
         {
             if(template.Points.Count!=course.Points.Count || !course.Closed || template.VenueId!=course.VenueId)
@@ -53,6 +53,9 @@ internal sealed record PostcardScene(Circuit Course,Layout Layout)
                 "Heathrow GP" => (.98f,.15f,169,.36f),
                 "Heathrow Club" => (1.86f,.25f,167,-.36f),
                 "Heathrow Runway" => (1.48f,.05f,179,-.36f),
+                "Snetterton 300" => (-1.04f,.16f,79,.32f),
+                "Snetterton 200" => (1.76f,.25f,98,-.32f),
+                "Snetterton 100" => (-.67f,.21f,68,.33f),
                 "Spa-Francorchamps" => (-.89f,.24f,59,.33f),
                 "Circuit Zolder" => (-1.20f,.30f,64,.36f),
                 "Highbank Oval" => (-.39f,.20f,156,-.33f),

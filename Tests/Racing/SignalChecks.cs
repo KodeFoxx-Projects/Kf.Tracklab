@@ -292,7 +292,7 @@ static class SignalChecks
             tow.Flag == TrackFlag.None && tow.RedLights == 1 && !tow.NeedsRecovery && !tow.HasLostWheel &&
             !tow.HasTornTyre && tow.ImpactWheel == -1 && tow.ExternalRecovery, "reset after transport");
 
-        var circuits = Examples.All().Concat(Heathrow.Create()).Concat(Antwerp.Create()).ToArray();
+        var circuits = Examples.All().Concat(Heathrow.Create()).Concat(Antwerp.Create()).Concat(Snetterton.Create()).ToArray();
         var classes = Enum.GetValues<CarClass>();
         foreach (var circuit in circuits)
         {

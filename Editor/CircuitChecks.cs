@@ -16,12 +16,19 @@ public partial class Studio
                 new(400,-180,45,Elevation:34),new(-98,-180,45,Elevation:14)] };
         int samples=0;
         float worst=0;
-        foreach(var c in examples.Concat(airfield).Concat(city).Append(study))
+        foreach(var c in examples.Concat(airfield).Concat(city).Concat(snetterton).Append(study))
         {
             var course=Geometry.Build(c);
             foreach(bool quick in new[]{false,true})
             {
                 world.Rebuild(c,course,quick);
+                if(c.VenueId==Snetterton.Id)
+                {
+                    string site=Snetterton.IsInfield(c) ? "Tyrrell's paddock" : "Bentley Bridge";
+                    if(world.MainStands.Count!=2 || world.FlyoverSite?.Name!=site ||
+                        world.ClosedRoadSpans<=0 || world.ClosureMarks<=0)
+                        throw new InvalidOperationException($"{c.Name} landmarks or closed roads missing, quick={quick}");
+                }
                 var map=world.Clearance;
                 int start=samples;
                 for(int i=0;i<course.Road.Length-1;i++)
@@ -56,6 +63,15 @@ public partial class Studio
     async Task VerifyCircuitFeatures(Func<string,Task> capture)
     {
         if(!isolated) throw new InvalidOperationException("Isolated profile required.");
+        if(OS.GetCmdlineUserArgs().Contains("--snetterton-views"))
+        {
+            GetWindow().SetFlag(Window.Flags.NoFocus,true);
+            SetProcess(false);
+            try { await VerifySnettertonViews(capture); }
+            finally { SetProcess(true); }
+            BeginShutdown();
+            return;
+        }
         void Check(bool success,string label)
         {
             if(!success) throw new InvalidOperationException(track.Name+" · "+label);

@@ -168,6 +168,7 @@ public partial class Trackside : Node3D
         int bays=Math.Min(18,(int)(len*.46f/12));
         float half=bays*6;
         foreach(var p in terrain.MainStands) crowds.Add(Point(p,terrain.HeightAt(p)+4));
+        if(c.VenueId==Snetterton.Id) return; // Fixed sites respect all three layouts.
         // Keep a gap beside the active service bay and its approach.
         if (len>145)
         {

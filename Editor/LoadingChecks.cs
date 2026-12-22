@@ -23,6 +23,9 @@ public partial class Studio
             if(!ok) throw new InvalidOperationException("Loading screen · "+detail);
         }
         bool graphics=DisplayServer.GetName()!="headless";
+        foreach(var c in snetterton)
+            Check(LoadingShotFor(c) is {} shot && LoadingReels[shot].Name==Snetterton.Venue,
+                "venue poster for "+c.Name);
         Check(!ProjectSettings.GetSetting("application/boot_splash/show_image",true).AsBool(),
             "an engine splash would precede the studio ident");
         StopAtmosphere();

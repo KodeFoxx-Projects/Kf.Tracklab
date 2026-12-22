@@ -16,8 +16,24 @@ public sealed partial class ClearanceMap
     private Sample[] alignment=[];
     private readonly Dictionary<(int,int),List<RiverPoint>> banks=new();
     internal BarrierFace[] PitWalls { get; private set; }=[];
+    internal int ProtectedBays { get; private set; }
     private static int Slot(int index,int side)=>2*index+(side>0?1:0);
     internal Protection Edge(int index,int side)=>plan[Slot(index,side)];
+
+    internal bool BeyondRunoff(V point,float radius)
+    {
+        for(int i=0;i<alignment.Length;i++)
+        {
+            var sample=alignment[i];
+            var delta=point-sample.Position;
+            if(Math.Abs(V.Dot(delta,sample.Tangent))>radius+1.1f) continue;
+            float cross=sample.Tangent.X*delta.Y-sample.Tangent.Y*delta.X;
+            int side=cross<0?-1:1;
+            float edge=Math.Max(Edge(i,side).Offset,Gravel(i,side).stop);
+            if(Math.Abs(cross)<edge+radius+1) return false;
+        }
+        return true;
+    }
 
     internal BarrierFace Face(int index,int side)
     {
@@ -35,6 +51,7 @@ public sealed partial class ClearanceMap
     {
         alignment=layout.Road;
         PitWalls=[];
+        ProtectedBays=0;
         int n=alignment.Length;
         if(n<2) return;
         if(plan.Length<2*n) plan=new Protection[2*(n+n/4)];
@@ -61,7 +78,12 @@ public sealed partial class ClearanceMap
             int bays=Math.Min(18,(int)(length*.46f/12));
             var axis=pit[0].Tangent;
             var centre=TrackEquipment.At(pit,length*.5f).Position-new V(-axis.Y,axis.X)*(6.5f*layout.PitSide);
-            if(bays>0 && Fits(centre,axis,bays*12+16,.7f))
+            // A merge ramp can obstruct one end of the longest wall even
+            // when the centre bays have space. Keep both end cushions and
+            // shorten the straight section until the full footprint clears.
+            while(bays>0 && !Fits(centre,axis,bays*12+16,.7f)) bays--;
+            ProtectedBays=bays;
+            if(bays>0)
             {
                 V a=centre-axis*(bays*6+8),b=centre+axis*(bays*6+8);
                 PitWalls=[new(a,a+axis*3,BarrierMaterial.PitEnd,.35f),
