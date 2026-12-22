@@ -2,6 +2,10 @@
 
 ## TrackLab 0.5 development
 
+Build `0.5-20261222.182900` · Preview 97
+
+- Hotlap prepares the driver and engineer voices on separate loading frames. Reusing the same voices adds no extra wait.
+
 Build `0.5-20261222.181340` · Preview 96
 
 - Startup skips building scenery hidden behind the opening. The saved circuit still loads when the film ends or is skipped.

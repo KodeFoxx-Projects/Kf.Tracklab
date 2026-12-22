@@ -128,11 +128,20 @@ public partial class TrackAudio
     // sets of PCM when the player auditions several voices in the garage.
     public void PrepareVoices(int driver,int engineer)
     {
+        while(PrepareNextVoice(driver,engineer)) { }
+    }
+
+    // The pit loading screen can yield between speakers. LoadVoice only
+    // publishes a bank after validating all its cues.
+    internal bool PrepareNextVoice(int driver,int engineer)
+    {
         if(driver>=GpSpeaker) throw new ArgumentException("GP voices are engineer only",nameof(driver));
         for(int i=0;i<speech.Length;i++)
             if(i!=driver && i!=engineer) speech[i]=null;
-        LoadVoice(driver);
-        LoadVoice(engineer);
+        if(speech[driver]==null) LoadVoice(driver);
+        else if(speech[engineer]==null) LoadVoice(engineer);
+        else return false;
+        return true;
     }
 
     Dictionary<string,ReadOnlyMemory<byte>> LoadVoice(int speaker)

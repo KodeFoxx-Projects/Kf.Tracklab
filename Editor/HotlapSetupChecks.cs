@@ -35,6 +35,7 @@ public partial class Studio
             Click((Size-new Vector2(704,556))/2+new Vector2(500,510));
             if(rendered) Check(loadingPit && loadingVenue==track && !circuitFlyover,"pit overview submitted once");
             await frame();
+            if(loadingVenue!=null) await frame();
             Check(loadingVenue==null && circuitFlyover && view==View.Race && runTick==0,"flyover before racing");
             var before=(slotTicks,race.TrackWetness,race.Position,runId);
             TickCircuitFlyover(.05);

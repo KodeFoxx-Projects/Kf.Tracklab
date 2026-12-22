@@ -85,6 +85,11 @@ public partial class Studio
             loadingBrief?.Title,liveScene:loadingPit && !course.PrivatePreview);
         if(venueSubmitted) return;
         venueSubmitted=true;
+        ScheduleVenueLoad();
+    }
+
+    void ScheduleVenueLoad()
+    {
         // A covered window may never deliver FramePostDraw. ProcessFrame
         // also resumes promptly if the player switches to another app.
         GetTree().Connect(SceneTree.SignalName.ProcessFrame,Callable.From(CompleteVenueLoad),
@@ -94,12 +99,27 @@ public partial class Studio
     void CompleteVenueLoad()
     {
         var course=loadingVenue;
+        // Keep the cover and any early skip until the selected voices are
+        // ready. Cached starts and ordinary circuit edits need no extra frame.
+        bool voiceFailed=false;
+        if(course!=null && loadingPit && !closing && IsInsideTree() && !confirmExit)
+        {
+            bool loaded=false;
+            try { loaded=sound.PrepareNextVoice(DriverSpeaker,EngineerSpeaker); }
+            catch(Exception error)
+            {
+                playtest?.Write("radio","Voice preparation failed · "+error.GetType().Name);
+                Notify("Could not load the radio voices. Check the game files and retry.");
+                voiceFailed=true;
+            }
+            if(loaded) { ScheduleVenueLoad(); return; }
+        }
         var road=loadingRoad;
         loadingRoad=null;
         loadingVenue=null;
         if(course==null || closing || !IsInsideTree()) return;
         if(loadingPit && !course.PrivatePreview) { route.Visible=loadingGuide; world.AerialHaze(0); }
-        if(confirmExit) { StopLoadingVisual(); UpdateCamera(); QueueRedraw(); return; }
+        if(confirmExit || voiceFailed) { StopLoadingVisual(); UpdateCamera(); QueueRedraw(); return; }
         if(loadingPit)
         {
             LaunchHotlap();

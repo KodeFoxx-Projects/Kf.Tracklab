@@ -299,7 +299,12 @@ public partial class Studio
             if(!rendered) return;
             Check(loadingVenue!=null && loadingPit==pit && !circuitFlyover,"pending venue frame");
             await frame();
-            Check(loadingVenue==null && venueSubmitted,"single-frame venue handoff");
+            if(pit && loadingVenue!=null)
+            {
+                Check(!circuitFlyover && view!=View.Race,"race started during voice preparation");
+                await frame(); // Up to two extra process frames for uncached speakers.
+            }
+            Check(loadingVenue==null && venueSubmitted,"venue handoff");
         }
         var custom=examples[7].Copy();
         custom.Name="Test circuit";
