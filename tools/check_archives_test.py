@@ -1,13 +1,17 @@
 """Small fixture checks for the release gate. No executable is launched."""
+from contextlib import redirect_stdout
+from io import StringIO
 import json
 from pathlib import Path
 import plistlib
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
 import zipfile
 
-from check_archives import MAC_APP, MAC_EXE, WIN_EXE, run_probe, sha256, verify_pair, verify_mac_minimum
+from check_archives import (MAC_APP, MAC_EXE, WIN_EXE, native_command, repeat_teardown,
+                            run_probe, sha256, verify_pair, verify_mac_minimum)
 from check_teardown import verify
 
 
@@ -182,6 +186,52 @@ class ArchiveChecks(unittest.TestCase):
             run_probe(self.root/MAC_EXE, self.root/"gamepad", "Gamepad probe passed", "--gamepad-probe")
 
     @patch("check_archives.subprocess.run")
+    def test_native_failure_reports_status_without_raw_output(self, launch):
+        private = "/Users/private-fixture/saved.tracklab"
+        marker = "Intro controls probe passed"
+        stack = f"\nat Godot.NativeInterop.SetGodotObjectPtr() in {private}"
+        for i, (code, fault, message, expected) in enumerate([
+            (0, "Handle is not initialized", "", "uninitialized handle"),
+            (0, "ERROR: late teardown", "", "probe failure"),
+            (1, "", "", "exit 1"),
+            (0, "", json.dumps({"kind":"warning","message":private}), "diagnostic"),
+            (0, "", private, "unreadable run log"),
+        ]):
+            folder = self.root/f"intro-controls-{i}"
+            def fake_game(args, **kwargs):
+                (folder/"probe.log").write_text(f"{marker}\n{private}", encoding="utf-8")
+                runs = folder/"TrackLab-test-123"/"runs"
+                runs.mkdir(parents=True)
+                (runs/"tracklab-test.jsonl").write_text(
+                    message+'\n{"kind":"exit","message":"Clean shutdown"}', encoding="utf-8")
+                return subprocess.CompletedProcess(args, code, stdout=(fault+stack).encode())
+            launch.side_effect = fake_game
+            printed = StringIO()
+            with self.subTest(case=i), redirect_stdout(printed):
+                with self.assertRaisesRegex(ValueError, expected) as failed:
+                    run_probe(self.root/MAC_EXE, folder, marker, "--intro-controls-probe")
+                detail = str(failed.exception)
+                self.assertIn(f"checkpoint reached, exit {code}", detail)
+                self.assertNotIn(private, detail+printed.getvalue())
+                if fault:
+                    self.assertIn("Godot.NativeInterop.SetGodotObjectPtr", detail)
+
+    @patch("check_archives.subprocess.run")
+    def test_commands_hide_private_paths_and_select_build_gate(self, launch):
+        game = self.root/MAC_EXE
+        launch.return_value.returncode = 1
+        launch.return_value.stdout = str(game)
+        with self.assertRaisesRegex(ValueError, "^codesign exited with 1$"):
+            native_command("codesign", "--verify", game)
+        for build in (59, 60):
+            with self.assertRaisesRegex(ValueError, "^Teardown checker exited with 1$"):
+                repeat_teardown(game, {"buildNumber":build})
+            self.assertEqual("--require-garage-reload" in launch.call_args.args[0], build >= 60)
+        launch.side_effect = subprocess.TimeoutExpired([str(game)], 150)
+        with self.assertRaisesRegex(ValueError, "^intro-controls timed out after 150 seconds$"):
+            run_probe(game, self.root/"intro-controls", "Intro controls probe passed", "--intro-controls-probe")
+
+    @patch("check_archives.subprocess.run")
     def test_teardown_checks_after_pass(self, launch):
         vehicle = ("Gantry, marshal panels, 11 vehicle lamp sets and recovery beacons passed\n"
                    "Vehicle stress PASS · setups=30 markings=4710 wheel repairs=30\n")
@@ -215,11 +265,13 @@ class ArchiveChecks(unittest.TestCase):
             (intro, 0, b"", '{"kind":"warning"}\n'+clean, "diagnostic"),
             (intro, 0, b"Handle is not initialized", clean, "uninitialized handle"),
             (intro+"ERROR: late failure\n", 0, b"", clean, "checkpoint reached"),
+            (intro, 0, b"", clean, "missing garage reload"),
+            (intro+"Intro garage reload and replay skip passed\n", 0, b"", clean, None),
         ]):
             probe = "intro-controls" if output.startswith("INTRO") else "vehicle-stress"
             launch.return_value.returncode = code
             launch.return_value.stdout = console
-            args = (self.root/"godot", self.root, self.root/str(i), probe)
+            args = (self.root/"godot", self.root, self.root/str(i), probe, i >= 9)
             with self.subTest(case=i):
                 if failure:
                     with self.assertRaisesRegex(ValueError, failure):

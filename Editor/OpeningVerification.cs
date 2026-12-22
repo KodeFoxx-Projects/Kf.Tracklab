@@ -133,6 +133,28 @@ public partial class Studio
         Press(Key.Escape);
         await ExpectMenu("escape during score");
 
+        // Keep the process and showroom alive across a garage reload and
+        // another playback. The old film and menu car must retire separately.
+        var oldMenuCar=displayCar;
+        EnterStudio();
+        PrepareRace();
+        await frame();
+        Check(dialog==Dialog.Setup && !GodotObject.IsInstanceValid(oldMenuCar) &&
+            !GodotObject.IsInstanceValid(grade),"previous intro survived garage entry");
+        var showroomCar=previewCar;
+        int body=(Variant+1)%Garage.ModelCount(ClassId), paint=(Pattern+1)%Garage.PatternCount(ClassId);
+        garage.SelectVariant(ClassId,body);
+        garage.SelectPattern(ClassId,paint);
+        ShowCar(carClass);
+        Check(garage.Save(),"save garage after skip");
+        CancelDialog();
+        await frame();
+        garage=new Garage(System.IO.Path.GetDirectoryName(configPath)!);
+        PrepareRace();
+        await frame();
+        Check(dialog==Dialog.Setup && Variant==body && Pattern==paint && previewCar==showroomCar &&
+            GodotObject.IsInstanceValid(showroomCar),"reload garage after skip");
+        CancelDialog();
         Restart();
         Handoff(true);
         var weather=(conditions,useLensDrops);
@@ -142,6 +164,9 @@ public partial class Studio
         Check(rainLevel>0 && spray.Visible && drops?.Visible==true,"rainy pass");
         Press(Key.Space);
         await ExpectMenu("skip during rain");
+        Check(Variant==body && Pattern==paint && GodotObject.IsInstanceValid(showroomCar) &&
+            !GodotObject.IsInstanceValid(grade),"replay teardown changed the reloaded garage");
+        GD.Print("Intro garage reload and replay skip passed");
         Check(weather==(conditions,useLensDrops),"intro changed race weather or lens preference");
 
         Restart();

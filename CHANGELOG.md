@@ -2,7 +2,11 @@
 
 ## TrackLab 0.5 development
 
-Build `0.5-20261222.085936` · Preview 59 · [Windows checks](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/189)
+Build `0.5-20261222.090435` · Preview 60 · [Windows checks](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/189)
+
+- Check garage changes between two intro skips in the same process. Archive checks now report the failed step and exit code without copying raw engine logs.
+
+Build `0.5-20261222.085936` · Preview 59
 
 - Use a separate `Preview-0.5` profile for development builds. The published 0.4 downloads stay available.
 - Distinguish skipped openings from slow playback. Diagnostics keep the input category and playback stage without recording the key or button.

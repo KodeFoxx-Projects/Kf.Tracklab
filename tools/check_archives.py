@@ -180,15 +180,71 @@ def launch_probe(game, folder, *probes, project=None):
     return process, output
 
 
-def run_probe(game, folder, marker, *probes):
-    process, output = launch_probe(game, folder, *probes)
-    # Godot may log a managed handle error and still exit successfully (#115).
-    if "Handle is not initialized" in output or b"Handle is not initialized" in process.stdout:
-        raise ValueError(f"Packaged game {folder.name} logged an uninitialized handle (#115)")
-    if process.returncode or marker not in output:
-        print(process.stdout.decode("utf-8", errors="replace")[-2400:])
-        raise ValueError(f"Packaged game {folder.name} failed\n"+output[-2400:])
-    return output
+FAULT = re.compile(r"Handle is not initialized|^\s*(?:(?:SCRIPT )?ERROR:|FATAL:|Unhandled exception|"
+                   r"CrashHandlerException|handle_crash:|Fatal error\.)", re.I | re.M)
+
+
+def run_probe(game, folder, marker, *probes, project=None):
+    """Wait for teardown, then check both streams and the isolated run, even after PASS."""
+    try:
+        process, output = launch_probe(game, folder, *probes, project=project)
+        console = process.stdout.decode("utf-8", errors="replace")
+        (folder/"console.log").write_text(console, encoding="utf-8")
+    except subprocess.TimeoutExpired:
+        raise ValueError(f"{folder.name} timed out after 150 seconds") from None
+    except (OSError, UnicodeError):
+        raise ValueError(f"{folder.name} launch or log I/O failed") from None
+    phase = "checkpoint reached" if marker in output else "checkpoint missing"
+    context = f"{folder.name} failed, {phase}, exit {process.returncode}"
+    # Only report recognized symbols. Raw logs can contain local paths and player data.
+    combined = output + "\n" + console
+    if process.returncode or marker not in output or FAULT.search(combined):
+        frames = re.findall(r"\b(?:Godot|TrackLab|System)\.[\w.]+(?=\()", combined)
+        reason = "uninitialized handle (#115)" if "handle is not initialized" in combined.lower() else "probe failure"
+        raise ValueError(f"{context}, {reason}, frames {frames[:4]}")
+
+    # Some probes don't print TRACKLAB_RUN_LOG. Only read their fresh TMP directory.
+    runs = list(folder.glob("TrackLab-test-*/runs/tracklab-*.jsonl"))
+    require(len(runs) == 1, f"{context}, expected one isolated run log")
+    try:
+        events = [json.loads(line) for line in runs[0].read_text(encoding="utf-8").splitlines()]
+    except (ValueError, OSError):
+        raise ValueError(f"{context}, unreadable run log") from None
+    require(all(isinstance(e, dict) and isinstance(e.get("kind"), str) for e in events),
+            f"{context}, invalid run log")
+    require(events and events[-1]["kind"] == "exit" and events[-1].get("message") == "Clean shutdown",
+            f"{context}, no clean shutdown")
+    require(not any(e["kind"] in ("error", "warning", "exception", "fatal") for e in events),
+            f"{context}, runtime diagnostic")
+    startup = next((e.get("message") for e in events if e["kind"] == "startup"), "")
+    build = re.search(r"\b\d+\.\d+-\d{8}\.\d{6}\b", startup) if isinstance(startup, str) else None
+    require(build, f"{context}, missing runtime build ID")
+    return output, build[0]
+
+
+def native_command(tool, *args):
+    """Keep extraction paths and tool output out of failures on hosted runners."""
+    try:
+        result = subprocess.run([tool, *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                text=True, errors="replace")
+    except OSError:
+        raise ValueError(f"Could not launch {tool}") from None
+    require(result.returncode == 0, f"{tool} exited with {result.returncode}")
+    return result.stdout
+
+
+def repeat_teardown(game, manifest):
+    checker = Path(__file__).with_name("check_teardown.py").resolve()
+    command = [sys.executable, "-B", checker, game, "--repeat", "8"]
+    if manifest.get("buildNumber", 0) >= 60:
+        command.append("--require-garage-reload")
+    # The checker already prints a redacted failure. Avoid a CalledProcessError
+    # traceback containing its full command, including both absolute paths.
+    try:
+        result = subprocess.run(command)
+    except OSError:
+        raise ValueError("Could not launch teardown checker") from None
+    require(result.returncode == 0, f"Teardown checker exited with {result.returncode}")
 
 
 def smoke_native(files, manifest):
@@ -199,18 +255,17 @@ def smoke_native(files, manifest):
         root = Path(directory).resolve()
         game = root/(MAC_EXE if mac else WIN_EXE)
         if mac:
-            subprocess.run(["ditto","-x","-k",archive,root], check=True)
-            subprocess.run(["codesign","--verify","--deep","--strict",root/"TrackLab.app"], check=True)
-            subprocess.run(["lipo",game,"-verify_arch","arm64","x86_64"], check=True)
+            native_command("ditto", "-x", "-k", archive, root)
+            native_command("codesign", "--verify", "--deep", "--strict", root/"TrackLab.app")
+            native_command("lipo", game, "-verify_arch", "arm64", "x86_64")
             if not manifest["buildId"].startswith("0.1-"):
                 for arch in ("arm64","x86_64"):
                     native = root/MAC_APP/("Resources/data_Kf.TrackLab_macos_"+arch)/"libe_sqlite3.dylib"
-                    subprocess.run(["lipo",native,"-verify_arch",arch],check=True)
+                    native_command("lipo", native, "-verify_arch", arch)
                     if is_04_or_later(manifest):
                         info = plistlib.loads((root/MAC_APP/"Info.plist").read_bytes())
                         for library in native.parent.glob("*.dylib"):
-                            loads = subprocess.check_output(
-                                ["otool", "-arch", arch, "-l", library], text=True)
+                            loads = native_command("otool", "-arch", arch, "-l", library)
                             minima = re.findall(r"cmd LC_(?:BUILD_VERSION|VERSION_MIN_MACOSX)\s+"
                                                 r"cmdsize \d+\s+(?:platform \S+\s+)?"
                                                 r"(?:minos|version) ([\d.]+)", loads)
@@ -220,8 +275,9 @@ def smoke_native(files, manifest):
             with zipfile.ZipFile(archive) as z:
                 z.extractall(root)
         profile = root/"archive"
-        output = run_probe(game, profile, "TrackLab editor smoke test passed",
-                           "--tyre-probe", "--archive-probe")
+        output, build = run_probe(game, profile, "TrackLab editor smoke test passed",
+                                  "--tyre-probe", "--archive-probe")
+        require(build == manifest["buildId"], "Runtime build ID differs from ZIP")
         # The original 0.1 smoke suite already asserts both voices and reopens
         # the named circuit. Later builds also emit an explicit checkpoint.
         if not manifest["buildId"].startswith("0.1-"):
@@ -230,15 +286,6 @@ def smoke_native(files, manifest):
             databases = list(profile.glob("TrackLab-test-*/telemetry.sqlite3"))
             require(len(databases)==1 and databases[0].stat().st_size>0,
                     "The exported game did not create its isolated telemetry database")
-        runs = list(profile.glob("TrackLab-test-*/runs/tracklab-*.jsonl"))
-        require(len(runs) == 1, "Missing or unexpected number of smoke run logs")
-        events = [json.loads(line) for line in runs[0].read_text(encoding="utf-8").splitlines()]
-        require(any(e["kind"] == "startup" and manifest["buildId"] in e["message"] for e in events),
-                "Runtime build ID differs from ZIP")
-        require(events[-1]["kind"] == "exit" and events[-1]["message"] == "Clean shutdown",
-                "No clean exit")
-        faults = [e for e in events if e["kind"] in ("error","exception","warning","fatal")]
-        require(not faults, "Runtime reported errors or warnings: "+str(faults[:2]))
         print("Passed packaged save, reopen, radio and clean exit on", sys.platform, flush=True)
         if expects_gamepad(manifest):
             # The gamepad probe has a dedicated entry point and exits early.
@@ -256,8 +303,7 @@ def smoke_native(files, manifest):
         # Reproduce #191 and #194 against the exact same staged binaries on
         # Windows, Intel Mac and Apple silicon. Keep earlier release gates intact.
         if manifest["buildId"].startswith("0.5-"):
-            checker = Path(__file__).with_name("check_teardown.py").resolve()
-            subprocess.run([sys.executable, "-B", checker, game, "--repeat", "8"], check=True)
+            repeat_teardown(game, manifest)
 
 
 def main():
