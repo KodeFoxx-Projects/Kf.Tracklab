@@ -50,6 +50,12 @@ public partial class CircuitWorld
         _sun.LightColor=_perspective?warmth.Lerp(new Color("deebff"),cloud):new Color("fff5df");
         _sun.ShadowOpacity=1-.68f*cloud;
         _sun.ShadowBlur=_detailedLight?1.15f+cloud:1.45f;
-        _air.FogSunScatter=(_detailedLight?.19f:.11f)*(1-cloud)+.045f*sun;
+        float scatter=(_detailedLight?.19f:.11f)*(1-cloud)+.045f*sun;
+        // Godot 4.8 GLES3 switches shader variants at scatter > 0.001.
+        // Keep the dry shader active through full cloud cover.
+        const float minimumScatter=.0011f;
+        if(_perspective && scatter<minimumScatter && RenderingServer.GetCurrentRenderingMethod()=="gl_compatibility")
+            scatter=minimumScatter;
+        _air.FogSunScatter=scatter;
     }
 }

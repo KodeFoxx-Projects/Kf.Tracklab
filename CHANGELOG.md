@@ -2,6 +2,10 @@
 
 ## TrackLab 0.5 development
 
+Build `0.5-20261222.163951` · Preview 91
+
+- On the Compatibility renderer, the first switch to a fully overcast sky reuses the daylight fog shader to reduce stutter.
+
 Build `0.5-20261222.154449` · Preview 90
 
 - Pit crews turn their hips to make space for the tyres. Fitters adjust their stance and grip for wheel size and reach.
