@@ -39,11 +39,13 @@ The numbers and names above are examples. Use live counts from all scoped GitHub
 
 ## GitHub progress
 
+Push each verified checkpoint to `origin/release/0.5` and compare the remote branch tip with the local commit. Do this throughout the session so work can continue on another machine. Fetch and integrate concurrent changes without force-pushing. Report any unpublished work and the reason it is pending.
+
 Before closing an issue, read its live description and every comment. Check for additional task lists in both. Update each original checklist, including follow-up lists in comments, and read back the changed entries. Check each verified item in the body, preserving the author's wording and unrelated edits. Leave partial or untested work unchecked. For a hardware check, link the outstanding item to the current release testing issue and specify the device, setup and expected result.
 
 Post a short comment naming what shipped, including the individual layouts or settings, the commit, the checks run and any outstanding work. Reopen or keep the issue open when implementation is missing. Read the issue back to verify its state and checklist. Apply this on every development machine.
 
-For a visual change, consider adding an in-game screenshot to the GitHub comment or closing note. Prioritise new models, track designs, menus and effects where seeing the result helps someone review it later. Link to the exact commit’s image with descriptive alt text and the tested settings. Use a disposable profile. Exclude private maps, player names, local paths and logs. A screenshot is optional for routine fixes.
+Close completed issues once the evidence is verified. Explain why the issue is ready to close and include an in-game screenshot for visual work. Link to the exact commit’s image with descriptive alt text and the tested settings. Use a disposable profile. Exclude private maps, player names, local paths and logs. For issues a screenshot cannot demonstrate, include a redacted test result, measurement or trace instead.
 
 ### Windows handoff on every development machine
 
