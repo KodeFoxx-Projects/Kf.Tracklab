@@ -16,12 +16,18 @@ static class TelemetryChecks
             db.Sample(run.Id,[new TracePoint{Tick=12,Speed=27},new TracePoint{Tick=24,Speed=30}]);
             db.Sample(run.Id,[new TracePoint{Tick=36,Speed=35,Brake=1,PadBrake=.67f,PadGas=0,PadStick=-.6f,Surface="Kerb"}]);
             db.Lap(run.Id,new(2,"Manual",63,true,20,21,22));
+            db.Verdicts(run.Id,[new(1,2,7,"Observed"),new(1,2,7,"Waiting")]);
+            db.Verdicts(run.Id,[new(1,2,7,"Testing"),new(1,2,7,"Retained"),new(2,2,7,"Skipped")]);
             db.Brief(run.Id,"Take a wider entry.");
             db.SaveLine(run.Layout,7,"wide");
         }
         using(var db=TelemetryStore.OpenExisting(path,warnings.Add) ?? throw new Exception("Missing existing history"))
         {
             var details=db.Load(db.Runs().Result.Single()).Result;
+            var review=LapReview.FromHistory(details,new());
+            if(review.Decision(review.Left,7)!="Retained" || review.Decision(review.Left,8)!="" ||
+                review.Decision(new ReviewLap(2,details.Laps.Single(),default),7)!="Skipped")
+                throw new Exception("Verdicts crossed a stint boundary or lost the latest result");
             if(details.Info!=run || !details.Samples.Select(s=>s.Tick).SequenceEqual([12,24,36]) ||
                 details.Samples[0] is not {PadBrake:null,PadStick:null,Surface:null} ||
                 details.Samples[2] is not {Brake:1,PadBrake:.67f,PadGas:0,PadStick:-.6f,Surface:"Kerb"} ||

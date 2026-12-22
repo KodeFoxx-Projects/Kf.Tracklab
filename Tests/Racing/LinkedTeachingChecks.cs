@@ -130,11 +130,13 @@ static class LinkedTeachingChecks
         var zolder=Examples.All().Single(c=>c.Name=="Circuit Zolder");
         NumberedTurns(zolder);
         Sequences(zolder,1,4);
+        Sequences(zolder,2,5);
         Sequences(zolder,15,17);
         Sequences(zolder,0,2); // Start/finish is between the final turn and T1.
         var ardenne=Examples.All().Single(c=>c.Name=="Ardenne Park");
         Sequences(ardenne,2,5);
         var layout=Geometry.Build(zolder);
+        ZolderRecovery(zolder,layout);
         ChaseDemonstrations(layout,zolder.Width);
         var race=new HotLap(zolder,layout,new RaceLine(zolder,layout),CarClass.Formula,RunPlan.LongRun);
         Check(race.ConfigureTyres(TyreCompound.Soft,0),"long-run Formula Soft setup");
@@ -266,6 +268,77 @@ static class LinkedTeachingChecks
         var json=JsonSerializer.Serialize(original);
         Check(!json.Contains("SourceLap") && JsonSerializer.Deserialize<CornerLesson>(json)?.Human?.SourceLap==null,
             "a restored lesson must not claim a lap in this session");
+    }
+
+    // The old report used editor points 16–18. Zolder now numbers only
+    // racing bends, so those points are T13–T15, followed by T16 and T1.
+    static void ZolderRecovery(Circuit circuit,Layout layout)
+    {
+        var line=new RaceLine(circuit,layout);
+        int Knot(int turn)=>Array.IndexOf(layout.TurnNumbers,turn);
+        float Gate(int turn)=>Array.Find(layout.Road,s=>s.Segment==Knot(turn)).Distance;
+        Check(layout.Corners==16 && Knot(13)==15 && Knot(15)==17,"Zolder racing turn map");
+        foreach(string hazard in new[]{"cut","yellow","pit","tow"})
+        {
+            var car=new HotLap(circuit,layout,line,CarClass.Formula,RunPlan.LongRun)
+                {MechanicalTrouble=true,ExternalRecovery=true};
+            var coach=new LineCoach(layout,circuit.Width){SourceLap=6};
+            string broken="";
+            coach.Interrupted+=(k,reason)=>{ if(k==Knot(9)) broken=reason; };
+            float end=Gate(15)+LineCoach.Reach(layout,Knot(15))+81;
+            float start=Gate(2)-LineCoach.Reach(layout,Knot(2))-30;
+            float interruption=Gate(9);
+            LinkedSection? before=null;
+            const float speed=42;
+            for(float d=start;d<end;d+=speed*Dt)
+            {
+                bool atGate=before==null && d>=interruption;
+                car.ReplayTeachingSample(d%layout.Length,0,speed,false,atGate && hazard=="cut");
+                if(atGate)
+                {
+                    Check(car.Progress>line.Sectors[0] && car.Progress<line.Sectors[1],"T9 in sector two");
+                    before=coach.Lesson(Knot(5))?.Proposal;
+                    Check(before?.Label(layout)=="T2–T5","clean T2–T5 before S2");
+                    if(hazard=="yellow") car.ReportDebris(2);
+                    if(hazard=="pit") car.RequestPit();
+                    if(hazard=="tow")
+                    {
+                        car.AddKerbStress(4,0);
+                        Check(car.ParkForRecovery() && car.NeedsRecovery,"marshal recovery");
+                        Check(car.Flag==TrackFlag.DoubleYellow && car.PitRequested,"tow stops the stint");
+                    }
+                }
+                car.RecordLine(coach,Dt);
+                if(!atGate) continue;
+                Check(broken==(hazard switch {
+                    "cut"=>"Track limits","yellow"=>"Unsafe flag",_=>"Pit lane"}),
+                    $"{hazard} broke T9, got '{broken}'");
+                // Rejoin immediately after the interruption. The new sample cannot
+                // borrow any part of the old approach, even at the same speed.
+                if(hazard is "pit" or "tow")
+                {
+                    car.ResetCar();
+                    car.RecordLine(coach,Dt);
+                    Check(!car.NeedsRecovery && car.Speed==0,"returned to the pit box");
+                }
+                if(hazard=="yellow")
+                {
+                    Check(car.Flag==TrackFlag.Yellow,"debris yellow");
+                    car.ReportDebris(0);
+                    car.Step(Dt,0,0,0);
+                    Check(car.Flag==TrackFlag.Green,"debris cleared");
+                }
+            }
+            coach.FinishLap(false);
+            Check(before!=null && coach.Lesson(Knot(5))?.Proposal==before &&
+                coach.Lesson(Knot(9))?.Human==null && coach.Lesson(Knot(10))?.Human==null,
+                $"{hazard} crossed a broken approach or erased T2–T5");
+            var late=coach.Lesson(Knot(15))?.Proposal;
+            Check(coach.Lesson(Knot(12))?.Proposal?.Label(layout)=="T11–T12" &&
+                (late?.Label(layout)=="T13–T15" || late?.Shorter?.Label(layout)=="T13–T15") &&
+                car.BestLap==0 && (hazard!="cut" || !car.LapValid),$"{hazard} clean final sequence without lap credit");
+        }
+        Console.WriteLine("Zolder T2–T5, S2 cut, yellow, pit, tow and independent T13–T15 recovery passed.");
     }
 
     static void NumberedTurns(Circuit zolder)

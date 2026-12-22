@@ -210,7 +210,7 @@ public partial class Studio : Control
         TickPostcards();
         if(frameTimings.Begin(Time.GetTicksUsec(),focused) is {} timing)
             playtest?.Write("frame-time",timing.Describe());
-        if(tvTest) { TickTVTest(); if(closing) return; }
+        if(tvTest) { TickTVTest(); if(closing || tvTest && !tvInteractive && tvStart==0) return; }
         if(pendingMapSave!=0 && Time.GetTicksMsec()>=pendingMapSave && drag!=Drag.Align) FlushMapChange();
         FlushDisplayResize();
         if(circuitFlyover)

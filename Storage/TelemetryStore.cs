@@ -75,7 +75,11 @@ public readonly record struct LapResult(int Number, string Driver, float Seconds
     public int? Stint { get; init; }
     public float? Progress { get; init; }
 }
-public sealed record RunDetails(RunInfo Info, TracePoint[] Samples, LapResult[] Laps, string[] Briefings);
+internal readonly record struct TurnVerdict(int Stint,int Lap,int Knot,string Text);
+public sealed record RunDetails(RunInfo Info, TracePoint[] Samples, LapResult[] Laps, string[] Briefings)
+{
+    internal TurnVerdict[] Verdicts {get;init;}=[];
+}
 
 // One serialized writer. Store immutable batches, not a transaction per physics step.
 // Reads are enqueued after prior writes for a consistent view without locking the game.
@@ -121,6 +125,7 @@ public sealed class TelemetryStore : IDisposable
                     CREATE TABLE IF NOT EXISTS data(run TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
                          kind TEXT NOT NULL, payload TEXT NOT NULL);
                     CREATE INDEX IF NOT EXISTS run_data ON data(run,kind);
+                    CREATE INDEX IF NOT EXISTS run_chronology ON data(run);
                     CREATE TABLE IF NOT EXISTS lines(layout TEXT NOT NULL, knot INTEGER NOT NULL,
                          evidence TEXT NOT NULL, PRIMARY KEY(layout,knot));
                     """;
@@ -194,6 +199,7 @@ public sealed class TelemetryStore : IDisposable
         if(points.Length>0) Append(id,"samples",points);
     }
     public void Lap(string id,LapResult lap)=>Append(id,"lap",lap);
+    internal void Verdicts(string id,TurnVerdict[] verdicts)=>Append(id,"turns",verdicts);
     public void Brief(string id,string text)=>Append(id,"brief",text);
     public void SaveLine(string layout,int knot,string evidence)=>Submit(db=>Write(db,
         "INSERT OR REPLACE INTO lines VALUES ($layout,$knot,$evidence)",
@@ -231,10 +237,18 @@ public sealed class TelemetryStore : IDisposable
         int count=0;
         var laps=new List<LapResult>();
         var notes=new List<string>();
+        var verdicts=new List<TurnVerdict>();
         using var c=db.CreateCommand();
+        // Decision batches have a separate budget. Reviewing more turns must
+        // never evict a sample or timing row from the existing history window.
         c.CommandText="""
-            SELECT kind,payload FROM data WHERE run=$id AND length(payload)<262144
-            ORDER BY rowid DESC LIMIT 6000
+            SELECT kind,payload FROM (
+                SELECT kind,payload FROM data WHERE run=$id AND kind!='turns' AND length(payload)<262144
+                ORDER BY rowid DESC LIMIT 6000)
+            UNION ALL
+            SELECT kind,payload FROM (
+                SELECT kind,payload FROM data WHERE run=$id AND kind='turns' AND length(payload)<262144
+                ORDER BY rowid DESC LIMIT 6000)
             """;
         c.Parameters.AddWithValue("$id",run.Id);
         using var r=c.ExecuteReader();
@@ -256,6 +270,14 @@ public sealed class TelemetryStore : IDisposable
                         break;
                     case "lap": laps.Add(run.ForReview(JsonSerializer.Deserialize<LapResult>(r.GetString(1)))); break;
                     case "brief": notes.Add(JsonSerializer.Deserialize<string>(r.GetString(1))??""); break;
+                    case "turns":
+                        // Events arrive newest batch first. Reverse within each batch
+                        // as well, so the final decision supersedes its pending state.
+                        var turns=JsonSerializer.Deserialize<TurnVerdict[]>(r.GetString(1));
+                        if(turns!=null)
+                            for(int i=turns.Length-1;i>=0;i--)
+                                if(turns[i].Text is {Length:>0 and <=512}) verdicts.Add(turns[i]);
+                        break;
                 }
             }
             catch(JsonException) { }
@@ -268,8 +290,8 @@ public sealed class TelemetryStore : IDisposable
             count-=take;
             batch.AsSpan(batch.Length-take).CopyTo(points.AsSpan(count));
         }
-        laps.Reverse(); notes.Reverse();
-        return new RunDetails(run,points,laps.ToArray(),notes.ToArray());
+        laps.Reverse(); notes.Reverse(); verdicts.Reverse();
+        return new RunDetails(run,points,laps.ToArray(),notes.ToArray()){Verdicts=verdicts.ToArray()};
     },new RunDetails(run,[],[],[]));
     public void Dispose()
     {

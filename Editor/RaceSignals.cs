@@ -237,6 +237,10 @@ public partial class Studio
         return flag is TrackFlag.Yellow or TrackFlag.DoubleYellow && race.YellowSector>0
             ? title+"   /   SECTOR "+race.YellowSector : title;
     }
+    string FlagInstruction(TrackFlag flag) =>
+        previewTime<=0 && flag==TrackFlag.Red && race.NeedsRecovery
+            ? "Stop safely and wait for recovery" : Signals[(int)flag].Instruction;
+
     void SignalHud()
     {
         float x=24,y=388;
@@ -247,9 +251,7 @@ public partial class Studio
             Glass(x,y,304,58,.92f,.77f);
             FlagTile(x+12,y+16,flag);
             Label(FlagTitle(flag),x+61,y+16,13,new Color(data.Colour),bold);
-            string instruction=previewTime<=0 && flag==TrackFlag.Red && race.NeedsRecovery
-                ?"Stop safely and wait for recovery":data.Instruction;
-            Label(instruction,x+61,y+38,12,White,medium,0,234);
+            Label(FlagInstruction(flag),x+61,y+38,12,White,medium,0,234);
         }
         if(race.RedLights>0)
         {

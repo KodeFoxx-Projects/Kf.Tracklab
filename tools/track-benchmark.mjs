@@ -30,6 +30,13 @@ for (const [venue,route] of [['Heathrow','--venue=heathrow'],['Antwerp','--venue
         const samples=lines.filter(line=>line.startsWith('TV_SAMPLE ')).map(fields);
         const slowFrames=lines.filter(line=>line.startsWith('TV_SLOW ')).map(fields);
         const build=lines.find(s=>s.startsWith('TV_START '))?.split(' ')[1];
+        if (entry('TV_REJECT').reason==='noDraw' && build && render.camera===camera && render.rain===String(rain)) {
+            rows.push({build,venue,camera,rain,car,profile,seconds,output:render.output,internal:render.resolution,
+                renderer:render.renderer,msaa:render.msaa,valid:false,reason:'noDraw'});
+            console.warn(name,'excluded from the score. The window stopped drawing.');
+            writeFileSync(join(dir,'summary.json'),JSON.stringify(rows,null,2)+'\n');
+            continue;
+        }
         const maxMs=Math.max(...samples.map(s=>Number(s.maxMs)));
         const over50=samples.reduce((n,s)=>n+Number(s.over50),0);
         if (!build || camera!==render.camera || render.rain!==String(rain) || !samples.length ||
@@ -39,9 +46,12 @@ for (const [venue,route] of [['Heathrow','--venue=heathrow'],['Antwerp','--venue
         // readable, without claiming their window state was verified.
         const tracked=end.valid!==undefined;
         const valid=tracked ? end.valid==='True' : null;
+        const startup=end.focusTimeout!==undefined;
         if (tracked && (!['True','False'].includes(end.valid) || !['True','False'].includes(end.resized) ||
             !Number.isFinite(Number(end.unfocusedMs)) || Number(end.unfocusedMs)<0 ||
-            valid!==(end.resized==='False' && Number(end.unfocusedMs)===0) ||
+            startup && (!['False','True'].includes(end.focusTimeout) ||
+                ![end.coldMs,end.focusWaitMs].every(x=>Number.isFinite(Number(x)) && Number(x)>=0)) ||
+            valid!==(end.resized==='False' && Number(end.unfocusedMs)===0 && end.focusTimeout!=='True') ||
             Number(end.maxMs)!==maxMs || Number(end.over50)!==over50 ||
             slowFrames.length!==Math.min(over50,8) ||
             slowFrames.some(f=>!(Number(f.frameMs)>=50 && Number(f.t)>0 && Number(f.t)<=Number(end.elapsed) &&
@@ -53,11 +63,14 @@ for (const [venue,route] of [['Heathrow','--venue=heathrow'],['Antwerp','--venue
             throw Error('Build or render settings changed in '+log);
         rows.push(row);
         console.log(name,render.output,render.resolution,end.avgFps,'FPS',end.p95Ms,'ms p95,',over50,'frames at least 50 ms');
-        if (valid===false) console.warn(name,'excluded from the score. Resized:',end.resized,'unfocused ms:',end.unfocusedMs);
+        if (valid===false) console.warn(name,'excluded from the score. Resized:',end.resized,'unfocused ms:',end.unfocusedMs,
+            'focus timeout:',end.focusTimeout??'unknown');
         writeFileSync(join(dir,'summary.json'),JSON.stringify(rows,null,2)+'\n');
     }
 }
 const invalid=rows.filter(r=>r.valid===false).length;
 if (invalid) console.warn(invalid+' runs need repeating in a focused, fixed-size window.');
-if (rows.some(r=>r.valid===null)) console.warn('Earlier build. Focus and resize data unavailable.');
-console.log(rows.filter(r=>r.valid!==false && r.meanMet==='True' && r.p95Met==='True').length+'/12 met both frame targets.');
+if (rows.some(r=>r.valid===null)) console.warn('Earlier build. Focus and resize data unavailable. Unverified runs excluded.');
+const scored=rows.filter(r=>r.valid===true);
+console.log(scored.length ? scored.filter(r=>r.meanMet==='True' && r.p95Met==='True').length+'/'+scored.length+
+    ' valid runs met both frame targets.' : 'No valid results.');

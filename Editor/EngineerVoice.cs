@@ -18,6 +18,8 @@ public partial class TrackAudio
     Dictionary<string,string[]>? dialogue;
     readonly Dictionary<string,TakeCycle> takeCycles = new();
     float duck;
+    // The menu loops stay on Master and bypass the positional race effects.
+    internal float RadioGain => duck==0?1:Mathf.DbToLinear(duck);
     void InitRadioMix()
     {
         foreach(string name in new[]{MotorBus,CrowdBus,EffectsBus,VoiceBus})
@@ -61,11 +63,15 @@ public partial class TrackAudio
     }
     bool voiceAudible=true;
     public bool SpeechPlaying => voice?.Playing==true;
+    internal static float RadioEnvelope(float current,bool speaking,float dt)
+    {
+        float target=speaking?-6.5f:0;
+        float next=Mathf.Lerp(current,target,1-MathF.Exp(-dt*(target<current?27:4)));
+        return Math.Abs(next-target)<.01f?target:next;
+    }
     public void MixVoice(float dt)
     {
-        float target=voiceAudible && SpeechPlaying?-6.5f:0;
-        duck=Mathf.Lerp(duck,target,1-MathF.Exp(-dt*(target<duck?27:4)));
-        if(Math.Abs(duck-target)<.01f) duck=target;
+        duck=RadioEnvelope(duck,voiceAudible && SpeechPlaying,dt);
         AudioServer.SetBusVolumeDb(AudioServer.GetBusIndex(RaceBus),duck);
         standDuck.VolumeDb=duck;
     }

@@ -24,15 +24,25 @@ public partial class Studio
     string lessonKey="";
     int taughtThisLap;
     TyreCompound lessonCompound;
-    readonly Dictionary<(int Knot,int Lap),string> lessonNotes=new();
     readonly Dictionary<int,int> attemptLaps=new(),sampleLaps=new();
     readonly HashSet<int> testingTurns=new();
     bool requestedTest;
     string lastTest="";
     partial void LessonRadio(int knot,string intent);
 
-    string LessonStatus(int knot,int lap) =>
-        lessonNotes.TryGetValue((knot,lap),out string? note)?note:"";
+    void RememberTurn(int knot,int lap,string note)
+    {
+        if(!recordTelemetry || runId.Length==0 || practice!=null) return;
+        // A private verdict can arrive after a later pit stop. A forecast can
+        // also split the same numbered lap between two different stints.
+        int stint=liveLaps.Stint;
+        if(lap!=runLap)
+            for(int i=liveLaps.Rows.Count-1;i>=0;i--)
+                if(liveLaps.Rows[i].Lap.Number==lap) { stint=liveLaps.Rows[i].Stint;break; }
+        var verdict=new TurnVerdict(stint,lap,knot,note);
+        liveLaps.Remember(verdict);
+        turnBatch.Add(verdict);
+    }
     bool CanTestMyCorners=>coach is {PendingCount:>0} && pendingLessons==null &&
         lessonTrials==null && !HardPushActive && !requestedTest && !changingWeather && practice==null &&
         !tvTest && !recordRace && recordTelemetry && runId.Length>0;
@@ -103,7 +113,6 @@ public partial class Studio
         observationDecisions.Clear();
         observationNote="";
         taughtThisLap=0;
-        lessonNotes.Clear();
     }
 
     void BeginCoaching()
@@ -130,10 +139,10 @@ public partial class Studio
         coach.Started+=k=>attemptLaps[k]=runLap;
         coach.Interrupted+=(k,reason)=>
         {
-            lessonNotes[(k,attemptLaps.GetValueOrDefault(k,runLap))]="Ineligible · "+reason;
+            RememberTurn(k,attemptLaps.GetValueOrDefault(k,runLap),"Ineligible · "+reason);
             TeachingFeedback(k,"NOT SAVED",reason);
         };
-        coach.Completed+=k=>lessonNotes[(k,attemptLaps.GetValueOrDefault(k,runLap))]="Clean pass · Previous line retained";
+        coach.Completed+=k=>RememberTurn(k,attemptLaps.GetValueOrDefault(k,runLap),"Clean pass · Previous line retained");
         pendingLessons=telemetry!.Lines(lessonKey);
         pendingObservations=practice==null && race.Wetness==0 ?
             telemetry.Lines(lineKey+"-observed1-"+lessonCompound):null;
@@ -154,21 +163,33 @@ public partial class Studio
             observationTyre=race.Compound;
             observationKey=LapRecords.Key(track,layout,carClass)+"-observed1-"+observationTyre;
             weatherRecorder=new(layout,track.Width,car:carClass){ObserveOnly=true};
+            weatherRecorder.Started+=k=>attemptLaps[k]=runLap;
             weatherRecorder.Interrupted+=(k,reason)=>
-                observationDecisions[k]=$"T{layout.TurnNumber(k)} skipped · {reason}";
+            {
+                int lap=attemptLaps.GetValueOrDefault(k,runLap);
+                RememberTurn(k,lap,"Skipped · "+reason);
+                // A later incomplete pass should not hide a clean observation.
+                if(!observations.ContainsKey((observationTyre,k)))
+                    observationDecisions[k]=$"T{layout.TurnNumber(k)} skipped · {reason}";
+            };
             weatherRecorder.Demonstrated+=(k,pass)=>
             {
                 if(!CornerPractice.CanStart(layout,k)) return;
                 var key=(observationTyre,k);
+                int lap=pass.SourceLap??runLap;
                 if(observations.TryGetValue(key,out var old) && pass.Seconds>=old.Seconds && pass.Exit<=old.Exit+1.5f)
+                {
+                    RememberTurn(k,lap,"Observed · Earlier line retained");
                     return;
+                }
                 bool first=observations.Count==0;
                 observations[key]=pass;
                 telemetry!.SaveLine(observationKey,k,JsonSerializer.Serialize(pass));
-                observationNote=$"T{layout.TurnNumber(k)} observed · Dry replay on {observationTyre} pending";
+                RememberTurn(k,lap,"Observed · Review only · Awaiting dry replay");
+                observationNote=$"T{layout.TurnNumber(k)} · L{lap} observed · Dry replay on {observationTyre} pending";
                 observationDecisions[k]=observationNote;
                 if(first) Notify(observationNote);
-                Brief($"L{pass.SourceLap} · {observationNote} · No record or adoption");
+                Brief($"{observationNote} · No record or adoption");
             };
         }
         weatherRecorder.SourceLap=runLap;
@@ -178,7 +199,7 @@ public partial class Studio
     void StopLessonTrials()
     {
         foreach(int knot in testingTurns)
-            if(sampleLaps.TryGetValue(knot,out int lap)) lessonNotes[(knot,lap)]="Saved · Awaiting a clean AI push";
+            if(sampleLaps.TryGetValue(knot,out int lap)) RememberTurn(knot,lap,"Saved · Awaiting a clean AI push");
         lessonStop?.Cancel();
         lessonStop?.Dispose();
         lessonStop=null;
@@ -235,7 +256,7 @@ public partial class Studio
             if(lesson.Pending)
             {
                 testingTurns.Add(k);
-                if(sampleLaps.TryGetValue(k,out int lap)) lessonNotes[(k,lap)]="Testing · Private AI push";
+                if(sampleLaps.TryGetValue(k,out int lap)) RememberTurn(k,lap,"Testing · Private AI push");
             }
         var setup=race.SnapshotForTrials();
         var circuit=track.Copy();
@@ -275,10 +296,10 @@ public partial class Studio
         string note=$"Turn {layout.TurnNumber(knot)} · {reason}";
         if(sampleLaps.TryGetValue(knot,out int lap))
         {
-            lessonNotes[(knot,lap)]=lesson.Pending
+            RememberTurn(knot,lap,lesson.Pending
                 ? lesson.Proposal is {} link?$"{link.Label(layout)} saved · Awaiting a private AI test"
                   : lesson.Reference==null?"Saved · Awaiting a clean AI push":"Saved · Awaiting an exit test"
-                : reason;
+                : reason);
             note=$"L{lap} · {note}";
         }
         if(lesson.Active && lesson.Linked is {} linked) LinkedLessonRadio(knot,linked);

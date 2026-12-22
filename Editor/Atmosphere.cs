@@ -144,6 +144,7 @@ public partial class Studio
         bool menus=home?warmupFrames>0:!racing && (view!=View.Lap || loadingVenue!=null);
         bool garage=home && opening>=Reveal || dialog==Dialog.Setup;
         float musicLevel=(mixOpen?.147f:menus?EditorMusicLevel:home?.147f*menuIn:racing && raceMusic?.073f:0)*MusicGain;
+        float radioGain=racing && raceMusic && !mixOpen?sound.RadioGain:1;
         bool cut=racing && !requestFlyover && !raceMusic && !mixOpen;
         for(int i=0;i<layers.Length;i++)
         {
@@ -152,7 +153,7 @@ public partial class Studio
             stemGain[i]=Mathf.MoveToward(stemGain[i],target,dt*10);
             arrangement.SetSyncStreamVolume(i,Mathf.LinearToDb(Math.Max(.00001f,stemGain[i])));
         }
-        void Set(AudioStreamPlayer player,float target,bool instant=false)
+        void Set(AudioStreamPlayer player,float target,bool instant=false,float narration=1)
         {
             if(player.Stream==null) return;
             if(muted || instant) target=0;
@@ -165,8 +166,10 @@ public partial class Studio
                 player.Play();
             }
             if(!player.Playing) return;
+            // Follow the voice envelope quickly enough to clear the first word.
+            target*=narration;
             // Duck the loading loop under the studio chime before the voice.
-            float rate=mixOpen?15:home && studioAge<StudioDuration && !menus?13:6;
+            float rate=narration<1?32:mixOpen?15:home && studioAge<StudioDuration && !menus?13:6;
             float next=muted || instant?0:Mathf.Lerp(player.VolumeLinear,target,1-MathF.Exp(-rate*dt));
             if(target==0 && next<.0005f)
             {
@@ -180,8 +183,8 @@ public partial class Studio
         float audience=Mathf.SmoothStep(4.6f,6.6f,opening)*(1-Mathf.SmoothStep(20.3f,21.6f,opening));
         float close=Mathf.SmoothStep(14.1f,16.9f,opening)*(1-Mathf.SmoothStep(17.2f,18.3f,opening));
         Set(filmCrowd,audience*(.076f+.13f*close)*levels[2],!home || film==null || silence);
-        Set(menuTrack,song==0?musicLevel:0,cut);
-        Set(fullSong,song==1?musicLevel*1.16f:0,cut);
+        Set(menuTrack,song==0?musicLevel:0,cut,radioGain);
+        Set(fullSong,song==1?musicLevel*1.16f:0,cut,radioGain);
         // Let the theme settle before the garage tools and pit engines enter.
         // Both loops still start at the reveal so the mix opens on their beds.
         float room=home?.025f+.975f*Mathf.SmoothStep(1.05f,4.2f,orbitTime):1;

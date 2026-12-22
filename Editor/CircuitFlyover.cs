@@ -245,6 +245,16 @@ public partial class Studio
         if(FlyoverSkipPressed(e)) FinishCircuitFlyover(true);
     }
 
+    (string Title,string Detail,bool ShowMap) FlyoverCaption(Circuit course,float t)
+    {
+        if(course.PrivatePreview)
+            return ("Private circuit",t<flyoverPit?"Circuit preview":"Pit lane",false);
+        string info=t<flyoverSiteAt?$"{layout.Length*.001f:0.00} km    /    {layout.Corners} turns":
+            t<flyoverApex?flyoverSite!.Value.Name:
+            t<flyoverPit?(flyoverTurn>0?$"Turn {flyoverTurn}":"Circuit preview"):"Pit lane";
+        return (course.DisplayTitle,info,true);
+    }
+
     void DrawCircuitFlyover()
     {
         float t=flyoverClock;
@@ -258,16 +268,18 @@ public partial class Studio
         Box(new(0,y,w,104),new Color("060913eb"));
         Box(new(0,y,w*t/flyoverEnd,3),flyoverPaint);
         Box(new(161,y+21,3,62),flyoverPaint);
-        DrawSetTransform(new Vector2(83,y+52),0,Vector2.One*(.8f+.2f*enter));
-        DrawPolyline(flyoverMap,White,4.6f,true);
-        DrawPolyline(flyoverMap,flyoverPaint,2.6f,true);
-        Dot(flyoverStart,3.2f,White);
-        DrawSetTransform(Vector2.Zero);
-        string info=t<flyoverSiteAt?$"{layout.Length*.001f:0.00} km    /    {layout.Corners} turns":
-            t<flyoverApex?flyoverSite!.Value.Name:
-            t<flyoverPit?(flyoverTurn>0?$"Turn {flyoverTurn}":"Circuit preview"):"Pit lane";
+        var (title,info,showMap)=FlyoverCaption(track,t);
+        if(showMap)
+        {
+            DrawSetTransform(new Vector2(83,y+52),0,Vector2.One*(.8f+.2f*enter));
+            DrawPolyline(flyoverMap,White,4.6f,true);
+            DrawPolyline(flyoverMap,flyoverPaint,2.6f,true);
+            Dot(flyoverStart,3.2f,White);
+            DrawSetTransform(Vector2.Zero);
+        }
+        else Icon("mark",new(83,y+52),SignalRed,52);
         float slide=1-Mathf.SmoothStep(0,.29f,t-shot);
-        Label(track.DisplayTitle,184-28*(1-enter),y+37,28,White,bold,0,w-357);
+        Label(title,184-28*(1-enter),y+37,28,White,bold,0,w-357);
         Label(info,184+slide*58,y+73,17,new Color(new Color("d0dae6"),1-slide),medium,0,w-415);
         Label(usingPad?"A   /   Skip":"Space   /   Skip",w-36,y+52,15,White,bold,1);
     }
@@ -324,6 +336,10 @@ public partial class Studio
             StartHotlap();
             await AwaitLoad(true);
             Check(circuitFlyover && flyoverTurn>0 && !route.Visible,"opening and numbered highlight");
+            Check(FlyoverCaption(hidden,0)==("Private circuit","Circuit preview",false) &&
+                FlyoverCaption(hidden,flyoverApex)==("Private circuit","Circuit preview",false) &&
+                FlyoverCaption(hidden,flyoverPit)==("Private circuit","Pit lane",false) &&
+                FlyoverCaption(track,0).ShowMap,"private flyover title, map and highlights");
             var state=(race.Position,race.Speed,race.LapTime,race.TyreTemp,race.Fuel,runTick);
             await frame();
             void At(float seconds)

@@ -47,6 +47,7 @@ public partial class Studio
     // Let the driver keep the current position, tyres and water map. The
     // preceding stint keeps its original records. From here on, comparisons
     // are observations only, even when rain returns to its original level.
+    const string WeatherPracticeNotice="Weather practice · Compare in All laps · Records and lessons paused";
     void BeginVariableWeather()
     {
         firstForecastUpdate=true;
@@ -65,6 +66,7 @@ public partial class Studio
             race.ClearKerbLines();
             BeginTelemetry();
             runLap=race.Lap;
+            Brief(WeatherPracticeNotice);
             if(runId.Length>0) comparison=new(layout.Length);
             playtest?.Write("frame-time",FormattableString.Invariant(
                 $"forecast endStintMs={(ended-rolloverAt)*.001:F2} newStintMs={(Time.GetTicksUsec()-ended)*.001:F2} focused={focused}"));
@@ -74,6 +76,7 @@ public partial class Studio
     void ChangeSky()
     {
         if(!CanChangeWeather || weatherChoice<0 || race.Wetness<=0) return;
+        bool firstChange=!changingWeather;
         BeginVariableWeather();
         schedule=null;
         clearingSky=!clearingSky;
@@ -83,7 +86,7 @@ public partial class Studio
         string note=clearingSky?"Rain easing · watch the wet patches":"Rain returning · watch standing water";
         Brief(note+" · changing weather practice");
         PreviewWeather(-1);
-        Notify(note);
+        Notify(firstChange?WeatherPracticeNotice:note);
     }
 
     // Let safety, live flags and queued exchanges finish first. A locally

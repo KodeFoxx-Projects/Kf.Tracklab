@@ -4,6 +4,15 @@ using System.Collections.Generic;
 using System.Globalization;
 
 namespace TrackLab;
+public partial class TrackAudio
+{
+    // Alternate approach takes include “Coming up, turn”. After the exit,
+    // use the neutral recorded take and its matching caption.
+    internal (string Key,string Caption) TurnPrefix(string cue) =>
+        cue is "linesaved" or "linegain" or "lineadopt" or "linkgain"
+            ? ("turnname",dialogue!["turnname"][0]) : ChooseDialogue("turnname");
+}
+
 public partial class Studio
 {
     readonly record struct RadioCall(string Text,string Cue,bool Driver,int Priority,
@@ -180,7 +189,7 @@ public partial class Studio
                 keys=take.Key;
                 if(call.Turn>0)
                 {
-                    var prefix=sound.ChooseDialogue("turnname");
+                    var prefix=sound.TurnPrefix(call.Cue);
                     string digits=call.Turn.ToString(CultureInfo.InvariantCulture);
                     if(call.Turn>=60) digits=string.Join(" ",digits.ToCharArray());
                     transmission=$"{prefix.Caption} {call.Turn} · {transmission}";
@@ -517,12 +526,13 @@ public partial class Studio
         {
             var data=Signals[(int)flag];
             string title=FlagTitle(flag);
-            float width=Math.Max(Measure(title,px,bold),Measure(data.Instruction,px,medium))+82;
+            string instruction=FlagInstruction(flag);
+            float width=Math.Max(Measure(title,px,bold),Measure(instruction,px,medium))+82;
             float y=controlsTime>0?72:22;
             Glass(24,y,width,px*2+32,1,captionContrast?1:.81f);
             FlagTile(36,y+px+4,flag);
             Label(title,86,y+px*.5f+11,px,new Color(data.Colour),bold);
-            Label(data.Instruction,86,y+px*1.5f+20,px,White,medium);
+            Label(instruction,86,y+px*1.5f+20,px,White,medium);
         }
         DrawRadio(24,Size.Y-(controlsTime>0?248:90),clean:true);
     }

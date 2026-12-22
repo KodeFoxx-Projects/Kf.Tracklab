@@ -141,6 +141,24 @@ public partial class Studio
         Press(Key.Space);
         await ExpectMenu("skip during slide");
 
+        // The guest venue hides Ardenne in a separate world. Skipping while
+        // that guest is also the saved circuit must restore its own scenery.
+        foreach(var (course,at) in new[]{(airfield[0],AirportStart),(city[0],CityStart)})
+        {
+            Switch(course.Copy());
+            var expected=world.FlyoverSite;
+            Restart();
+            Handoff(true);
+            UpdateWelcome(3f); // complete the Ardenne bend before the cut
+            UpdateWelcome(at+.5f-opening);
+            Check(editTime==1 && activeFilmVenue?.Course.Name==course.Name && expected.HasValue &&
+                world.FlyoverSite!=expected,"guest venue setup "+course.Name);
+            Press(Key.Space);
+            await ExpectMenu("skip during "+course.Name);
+            Check(activeFilmVenue==null && world.Visible && world.FlyoverSite==expected,
+                "wrong scenery after skipping "+course.Name);
+        }
+
         for(song=0;song<2;song++)
         {
             Restart();

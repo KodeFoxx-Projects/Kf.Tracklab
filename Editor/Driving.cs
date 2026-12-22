@@ -121,6 +121,7 @@ public partial class Studio
         altitude=-.1f;
         PauseRace(false);
         UpdateVehicle(0);
+        details.WarmVenueMaterials();
         FollowCar(0);
         LogStint();
         if(!BeginCircuitFlyover()) StartControl();

@@ -17,9 +17,9 @@ Use the [desktop interaction checklist](Desktop-UX.md) in each release test issu
 
 Build 47 ships on Windows x64 only. Keep the two-platform verification bundle intact for QA. Publish only the verified Windows ZIP, its single line from the checksum file and the three game videos. The Windows ZIP was tested in [run 59](https://github.com/KodeFoxx-Projects/Kf.Tracklab/actions/runs/50077901840) and locally, including a live wet GT recovery. The release commit changes documentation and README validation only. Keep the Mac build and remaining checks for 0.4.
 
-## 0.4 development
+## 0.4 publication
 
-Start from the published [0.3 release](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.3). The 0.3 branch is locked at the tag. Work on `release/0.4` and keep the README downloads on 0.3 until the next publication. The 0.4 workflow checks the game and packages without moving `main`.
+Build 57 (`0.4-20261222.014918`) ships as a Windows x64 ZIP and a universal Mac ZIP. Check the [release notes](Release-0.4.md), run `python3 -B tools/radio/check_lessons.py` and verify the downloads and media with `node tools/release-media.mjs check`. Promote the three files from the same successful checks run after synchronising `main` to `release/0.4`. Start `release/0.5` from the published commit. Keep hardware results in [#189](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/189) and the optional Mac gamepad check in [#135](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/135).
 
 Use the [CircuitDesigner lessons](CircuitDesigner.md) when changing racing lines, simulation timing or circuit geometry. The [spellbook notes](Spellbook.md) suggest ways to test an idea or turn playtest feedback into a reproducible case. The [Windows controller test](Controller-test.md) covers physical input.
 

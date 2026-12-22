@@ -57,13 +57,7 @@ public partial class Studio
         if(fromDryPreset && nextSky==0) race.SetRain(0,1);
         NextWeatherSlot();
         PreviewWeather(-1);
-        if(firstPlan)
-        {
-            const string note="Weather practice · Compare in All laps · Records and lessons paused";
-            Brief(note);
-            Notify(note);
-        }
-        else Notify($"Forecast running · {SkyNames[sky]} then {SkyNames[nextSky]}");
+        Notify(firstPlan?WeatherPracticeNotice:$"Forecast running · {SkyNames[sky]} then {SkyNames[nextSky]}");
     }
 
     void NextWeatherSlot()

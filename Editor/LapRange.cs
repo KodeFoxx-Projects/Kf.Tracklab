@@ -18,7 +18,7 @@ public partial class Studio
     }
     void BackFromLapRange()
     {
-        if(rangeDragging || RangeActive) ClearLapRange();
+        if(!LapListOnly && (rangeDragging || RangeActive)) ClearLapRange();
         else CloseLapReview();
     }
     float PointerDistance=>Math.Clamp((pointer.X-plotArea.Position.X)/plotArea.Size.X,0,1)*LapMap.Length;

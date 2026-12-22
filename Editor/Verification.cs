@@ -1136,6 +1136,10 @@ public partial class Studio
             sound.MixVoice(.1f);
             Check(Math.Abs(AudioServer.GetBusVolumeDb(stands)-Mathf.LinearToDb(.5f))<.01f &&
                 sound.CrowdDuckDb < -5,"crowd fader and radio ducking");
+            CheckRaceMusic(speaking:true);
+            float releasing=TrackAudio.RadioEnvelope(sound.CrowdDuckDb,false,.1f);
+            Check(releasing>sound.CrowdDuckDb && releasing<0 &&
+                TrackAudio.RadioEnvelope(releasing,false,2f)==0,"gradual music return after speech");
             AdjustMix(3,1);
             var caption=transmission;
             PauseRace(true); PauseRace(false);
@@ -1145,6 +1149,7 @@ public partial class Studio
             SoundToggle();
             Check(!sound.CrowdPaused,"stands resume after mute");
             Check(!muted && !sound.SpeechPlaying && transmission==caption,"mute dismisses stale voice only");
+            CheckRaceMusic(speaking:false);
             TickSession(.1); RaceInput(new InputEventKey{Keycode=Key.Space});
             Check(!race.AutoDrive,"brake takeover");
             SwitchDriver(); for (int i=0;i<60;i++) TickSession(.1);

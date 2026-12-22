@@ -7,6 +7,11 @@ public partial class Studio
     (TracePoint?,TracePoint?) DrawLapPlot(float x,float r,float top,float bottom,LapPlot data)
     {
         float w=r-x,mapWidth=Math.Clamp(w*.25f,230,390);
+        bool showDecisions=Browser.HasDecisions && !RangeActive;
+        // Reserve stable space while scrubbing. A linked rollback includes
+        // both measured times and the gap at the very end of the sentence.
+        bool stack=showDecisions && w<1500 && Browser.Left!=null && Browser.Right!=null;
+        if(showDecisions) bottom-=stack?38:20;
         if(rangeDragging) mapWidth=w-plotArea.Size.X-89;
         else if(RangeActive) mapWidth=Math.Min(w*.38f,660);
         var map=LapMap;
@@ -170,10 +175,15 @@ public partial class Studio
                     summary+=$"   ·   At +80 m   A {through:+0.00;-0.00;0.00} s";
                 else summary+="   ·   +80 m unverified";
             }
-            string Note(ReviewLap? row)=>!SavedLaps && row?.Stint==Browser.Stint?LessonStatus(t.Knot,row.Lap.Number):"";
-            string left=Note(Browser.Left),right=Note(Browser.Right);
-            if(left!="") summary+="    /    A   "+left;
-            if(right!="") summary+="    /    B   "+right;
+            if(showDecisions)
+            {
+                string left=Browser.Decision(Browser.Left,t.Knot),right=Browser.Decision(Browser.Right,t.Knot);
+                bool both=left!="" && right!="";
+                float width=both && !stack?w*.49f:w;
+                if(left!="") Label("A   "+left,x,bottom+4,13,LapColor(false),bold,0,width);
+                if(right!="") Label("B   "+right,both && !stack?x+w*.51f:x,
+                    bottom+(both && stack?22:4),13,LapColor(true),bold,0,width);
+            }
         }
         Label(summary,x,bottom-16,14,Dim,medium,0,w);
         return (a,b);

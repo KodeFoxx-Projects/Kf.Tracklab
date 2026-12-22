@@ -10,6 +10,8 @@ static class LapReviewChecks
     public static void Run()
     {
         WeatherPractice();
+        foreach(var venue in new[]{"Highbank Oval","Circuit Zolder","Ardenne Park"})
+            CompareStints(Examples.All().Single(c=>c.Name==venue));
         var browser=new LapReview();
         TracePoint Point(int lap,int n,float speed)=>new() {Lap=lap,AI=lap==6,Tick=12*n,
             X=9*n,Metres=9*n,Speed=speed/3.6f,LapSeconds=.1f*n+(lap==6?.01f:0),Compound="Soft"};
@@ -93,6 +95,15 @@ static class LapReviewChecks
             new(){[6]=new[]{p,q},[7]=new[]{p with {Lap=7}}});
         Check(history.Rows.Count==2 && history.Right?.Status=="Partial" && history.Left?.Driver=="AI",
             "one-driver history with unfinished lap");
+        // The last five-second batch reached disk after a pit stop, but the
+        // game closed before the new stint's first timing row was written.
+        var interrupted=LapReview.FromHistory(new(default,[],[new(6,"AI",28,true,8,9,11){Stint=1}],[])
+            {Verdicts=[new(1,6,3,"Retained"),new(2,7,3,"Observed"),new(2,8,3,"No samples")]},
+            new(){[6]=new[]{p,q},[7]=new[]{p with {Lap=7,AI=false}}});
+        Check(interrupted.Rows.Count==2 && interrupted.Rows[1] is {Stint:2,Status:"Partial",Lap.Valid:false} &&
+            interrupted.Decision(interrupted.Rows[0],3)=="Retained" &&
+            interrupted.Decision(interrupted.Rows[1],3)=="Observed",
+            "recover a missing timing row's stint without awarding a lap or inventing a verdict-only row");
         var longRun=new LapReview();
         for(int i=0;i<1300;i++)
         {
@@ -103,6 +114,55 @@ static class LapReviewChecks
         Check(longRun.Rows.Count==1300 && longRun.Rows[0].Trace.Length==100 && longRun.Rows[20].Trace.IsEmpty &&
             longRun.Rows[20].Time(0)==10,"bounds live traces while preserving pins and all timings");
         Console.WriteLine("All-lap browser, distance deltas, Highbank and braking fixtures passed.");
+    }
+
+    // Sample all three real geometries from the timing stripe. This also
+    // exercises the handover at a different location on each circuit.
+    static void CompareStints(Circuit circuit)
+    {
+        var layout=Geometry.Build(circuit);
+        var sectors=new RaceLine(circuit,layout).Sectors;
+        var laps=new LapReview();
+        float speed=circuit.Name=="Highbank Oval"?94:47;
+        for(int lap=4;lap<=6;lap++)
+        {
+            float velocity=speed+(lap==4?.4f:0);
+            int tick=0,index=0;
+            for(float m=0;m<layout.Length;m+=velocity*.1f)
+            {
+                float d=(layout.StartDistance+m)%layout.Length;
+                var road=layout.Road;
+                if(d<road[index].Distance) index=0;
+                while(index+2<road.Length && road[index+1].Distance<=d) index++;
+                var a=road[index];
+                var b=road[index+1];
+                var p=System.Numerics.Vector2.Lerp(a.Position,b.Position,(d-a.Distance)/(b.Distance-a.Distance));
+                laps.Sample(new TracePoint {Tick=tick,Lap=lap,AI=lap==6 || lap==5 && m>=sectors[0],
+                    Metres=m,X=p.X,Y=p.Y,Speed=velocity,Compound="Soft",Rainfall=0,LocalWater=0,
+                    WithinTrackLimits=true,LapSeconds=m/velocity});
+                tick+=12;
+            }
+            laps.Add(new(lap,lap==4?"Manual":lap==5?"Assisted":"AI",0,false,
+                sectors[0]/velocity,(sectors[1]-sectors[0])/velocity,(layout.Length-sectors[1])/velocity){Status="Weather"});
+        }
+        laps.EnsureSelection();
+        Check(laps.Left?.Lap.Number==4 && laps.Right?.Lap.Number==6 && laps.Rows[1].Driver=="Shared" &&
+            laps.Left.Time(0)<laps.Right.Time(0),circuit.Name+" clean pair and shared lap");
+        LapPlot View()=>new(laps.Left,laps.Right,LapChannel.Speed,false,sectors,layout.Length);
+        float from=sectors[0]-30,to=sectors[0]+30;
+        Check(View().Measure(true,from,to) is {Verified:true},circuit.Name+" continuous AI sector boundary");
+        laps.Assign(true,1);
+        Check(View().Measure(true,from,to)==null,circuit.Name+" no bridge across handover");
+        laps.Remember(new(1,4,7,"Observed"));
+        laps.NextStint();
+        laps.Add(new(4,"Manual",0,false,0,0,0){Status="Current"},true);
+        laps.Remember(new(2,4,7,"Skipped"));
+        laps.Assign(true,3);
+        Check(laps.Decision(laps.Left,7)=="Observed" && laps.Decision(laps.Right,7)=="Skipped",
+            circuit.Name+" repeated L4 belongs to two different stints");
+        laps.Swap();
+        Check(laps.Decision(laps.Right,7)=="Observed",circuit.Name+" verdict follows pinned row");
+        Console.WriteLine(circuit.Name+" L4/L5/L6 selection, sector handover and stint verdicts passed.");
     }
 
     static void WeatherPractice()

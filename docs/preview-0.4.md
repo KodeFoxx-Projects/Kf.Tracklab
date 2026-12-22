@@ -1,12 +1,21 @@
-# Driving the 0.4 preview
+# Driving TrackLab 0.4
 
-[Windows build and playtest](Windows-04-handoff.md) · [Opening film](Opening-04.md) · [Vehicle comparisons](Vehicle-review.md)
+**[Download TrackLab 0.4 for Windows or Mac](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.4)** · [Opening film](Opening-04.md) · [Vehicle comparisons](Vehicle-review.md)
 
 Fly over Heathrow, pull a bend into shape and watch the cars take your line. In the garage, try a short-wheelbase Clio Cup or the rear-drive M2 CS Racing and change the paint, driver helmet and number independently. The [opening storyboard](media/04-opening.jpg) shows 20 frames from the live game.
 
-On macOS 14 or newer, extract the complete preview ZIP and open **TrackLab.app**. The Intel and Apple Silicon versions share the same package. For Windows extract the whole folder and launch **TrackLab.exe**. No authoring tools are required for either player.
+## Start your first lap
 
-The desktop preview keeps its own profile in `user://Preview-0.4`. Your 0.3 records, controller settings, saved circuits and ghosts stay in the stable profile. A new preview starts with empty records.
+Download the ZIP for your computer from the [v0.4 release](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.4). Both packages include the game engine and .NET runtime.
+
+| Platform | Launch |
+|---|---|
+| Windows x64 | Extract the whole ZIP. Open the **TrackLab** folder and run **TrackLab.exe**. Keep the executable, data folder and pack together. |
+| macOS 14 or newer | Extract the ZIP and open **TrackLab.app**. One universal app runs on Apple silicon and Intel Macs. |
+
+Choose **Circuit library → Heathrow → Runway** and open the layout. Press **F5** for Hotlap, choose a car and start the run. The AI drives out of the pits. Press **Tab** to take over. Steer with the arrow keys, accelerate with **Up** and brake with **Down** or **Space**. Press **Tab** again to hand back. **C** changes the camera. **Esc** pauses.
+
+**Upgrading from 0.3?** Stable 0.4 uses the same local game profile as 0.3. Keep a backup before switching versions. If you built a circuit in a development or beta preview, open that build and choose **Circuit library → Export**. In the stable game, choose **Import → Import a copy**. This brings over the circuit without moving your preview profile, records or reference images.
 
 ## Try a one-make car
 
@@ -63,7 +72,7 @@ Choose **Start hotlap** in the garage. A live aerial shot introduces the route i
 2. Drag the image with the left button. Right-drag pans the view. Adjust rotation and opacity. Use **Set scale from two points**, click the endpoints of a known distance, then enter its length in metres. The first point stays fixed.
 3. Choose **Trace route**, click along the road and close the loop at the first point. Save under a unique name. In another layout of the same venue use **Load saved** to show the reference deliberately.
 4. Reopen **Map & objects → Objects** and choose a tree, stand, tower, hangar, aircraft, **Pond** or **Lake**. For water, use level ground away from the track and pits. Click to place. Select a marker to change it. Q and R rotate, M moves the selection and Delete removes it. Undo works on object changes. Moving the road over an object hides it until the area clears. Its marker stays in Objects with a warning. Use the Map tab to return to the image. Save the named layout again with Ctrl+S after editing objects.
-5. The local image copy and alignment stay under the preview profile in `MapReferences`. **Hide** keeps them there. **Forget map** removes the local reference for all layouts at this venue. It leaves the original image and track files untouched. An exported `.tracklab` carries the design and props. It contains no reference image or path.
+5. The local image copy and alignment stay in `MapReferences` under your game profile. **Hide** keeps them there. **Forget map** removes the local reference for all layouts at this venue. It leaves the original image and track files untouched. An exported `.tracklab` carries the design and props. It contains no reference image or path.
 
 | Silver Basin at sunset | The same view in a storm |
 |---|---|
@@ -80,7 +89,7 @@ Open **Graphics → Wind & crowd** to choose wind direction and strength. Watch 
 
 A dry drive starts under broken clouds in the warm light of sunset. Your selected rain and changing-weather plans still control conditions. Look closely at the surface for raindrop rings. Native and higher can reflect the quay or a nearby building in the water. Lower presets retain moving water and sky highlights.
 
-Windows aims for at least 60 FPS and Mac for 30 FPS. The benchmark reports average FPS and the 95th-percentile frame time. At 60 FPS each frame has about 16.7 ms. At 30 FPS it has about 33.3 ms. Watch for an occasional long frame even when the averages are good. Record Windows results in [#170](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/170) using the [art and benchmark checks](Windows-art-review.md).
+Windows aims for at least 60 FPS and Mac for 30 FPS. The benchmark reports average FPS and the 95th-percentile frame time. At 60 FPS each frame has about 16.7 ms. At 30 FPS it has about 33.3 ms. Watch for an occasional long frame even when the averages are good. The [art and benchmark checks](Windows-art-review.md) explain how to compare runs.
 
 ## Try a faster line
 
@@ -96,7 +105,7 @@ The AI plans through nearby bends even before you show it a line. When you drive
 
 With the AI driving in fixed conditions, choose **Hard Push** on Pause or Pit wall. Finish any scheduled stint order first. Hard Push compares up to 36 alternate lines in the background. In dry conditions it can also test four changes to braking and power delivery. It uses the selected car, compound and current fuel load, with fresh tyres for the private comparisons. It never writes those simulated lap times to the leaderboards.
 
-**Pause → Chase my line** asks the AI to try your clean corners. To target a specific sequence, open **All laps**, pin your lap as A and drag across the graph. Choose **Chase section**. Without a selection, **Chase A** tests the lap. This requires a live session, AI control, telemetry and clean human turns on the current tyres. The preview keeps up to 32 laps of eligible turns for this experiment. The AI steers towards your measured positions and calculates its own braking and acceleration.
+**Pause → Chase my line** asks the AI to try your clean corners. To target a specific sequence, open **All laps**, pin your lap as A and drag across the graph. Choose **Chase section**. Without a selection, **Chase A** tests the lap. This requires a live session, AI control, telemetry and clean human turns on the current tyres. TrackLab keeps up to 32 laps of eligible turns for this experiment. The AI steers towards your measured positions and calculates its own braking and acceleration.
 
 The AI keeps a candidate only if it improves both clean test laps by more than 0.020 s each. A winning line can be fitted in the pit box or at a lap boundary. Take the wheel or use **Stop Hard Push** to end the experiment. A line already in use is restored at a safe boundary. Watch Pit wall for the result and the log for individual turns.
 
@@ -105,15 +114,12 @@ The AI keeps a candidate only if it improves both clean test laps by more than 0
 * **Pause or Run history → All laps** opens the full-screen comparison. Use **L** on the keyboard or **Y** with the standard controller bindings. Pick A and B, then switch between speed, pedal inputs, lateral load and deltas. Scrub the plot and follow the marker on the map. A comparison can include untimed laps. Check conditions and tyre compounds before interpreting a gap.
 * **Drag across the graph** in either direction to compare the paths, travel time and exit speeds over one distance range. **Z** or a right-stick click zooms at the cursor. **Q / E** or the shoulder buttons step through turns. **Esc** or **B** returns to the full track. **Tab** and **Shift+Tab** move focus. The map uses recorded positions and the comparison estimates times from 10 Hz samples. Gaps, handovers and local track cuts can prevent a comparison.
 * **Pause → Ghost**, **Pit wall → Enable ghost** or **G** shows whether a manual ghost is waiting, recording, ready, playing or paused. Drive a clean full manual lap in fixed conditions. The car fades from view at close overlap. Use the timing delta to see the gap.
-* **F9** opens the logbook. Readable reports go to `Logs` next to the Windows executable, or `Builds/Logs` when running from the editor. A read-only folder falls back to the profile.
+* **Changing weather** lets you compare a wet entry with a drying exit in **All laps**. Once conditions begin changing, the rest of the session is practice. Records and line learning pause even if the rain returns to its starting level.
+* **F9** opens the logbook. Readable reports go to `Logs` next to the Windows executable or `Builds/Logs` when running from the editor. On macOS and in read-only installations, look in `Logs/Sessions` under the game profile.
 
 ## Give the circuit its own colours
 
 Open **Design → Paint**. Choose **Classic**, **Tricolour** or **Grouped 4 + 1**. The grouped design places four narrow stripes ahead of a wide accent block. Turn on **Emblem** to select a slash, chevron, diamond, lightning bolt, chequer or ring design. Choose a national flag or a club design that borrows your paint colours. **Apply to circuit** adds the badge to the editor, pause and live lap screens, and to both faces of the start gantry. Save the circuit to keep your design. Paint leaves grip, track limits and existing records intact.
-
-## Local test circuits
-
-Development and beta builds can open local circuit files from `%LOCALAPPDATA%\Kf.TrackLab\PrivateTracks` on Windows. The start screen shows **Debug · Test circuits** only when it finds a file. Select **Enable for this launch**, then open a temporary copy in the designer or set up a hotlap. Save explicitly to the preview library to keep edits. The preview uses a generic name in logs and leaves the original file alone.
 
 ## See the venue before you drive
 
@@ -129,4 +135,8 @@ Check the right-hand damage strip for the affected corner, aero loss and coolant
 
 ![The engineer calls for an early lift as the front-right tyre and cooling system need attention](media/04-cooling.png)
 
-Use **F9** to compare the engineer's calls with the impact and repair timeline. The [logging guide](../logging.md) describes the local reports. For the Windows preview, report only the checks you ran in [#189](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/189).
+Use **F9** to compare the engineer's calls with the impact and repair timeline. The [logging guide](../logging.md) describes the local reports.
+
+## Help test 0.5
+
+The remaining hands-on hardware checks carry forward to 0.5. Use the [Windows playtest checklist](Windows-04-handoff.md) and report your build and results in [#189](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/189). If you play on a Mac with a physical Xbox controller, the [controller guide](mac-gamepad.md) covers pairing and calibration. Optional Mac controller feedback goes in [#135](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/135). Keep full logs and private circuits on your computer.

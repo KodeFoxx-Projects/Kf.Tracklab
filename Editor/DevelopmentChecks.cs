@@ -175,11 +175,13 @@ public partial class Studio
                 race.LastSectors[0]+(ai?.12f:0),race.LastSectors[1]+(ai?0:.18f),race.LastSectors[2]+(ai?.34f:0))
                 {Status=lap==5?"Shared":"Untimed"});
         }
+        liveLaps.Remember(new(1,4,target.Knot,"Observed · Review only · Awaiting dry replay"));
         KeyPress(Key.L);
         PinLap(4,false); PinLap(6,true);
         lapOffset=4;
         LapMap.Inspect(target.Apex);
-        Check(lapScreen && Browser.Left!.Lap.Number==4 && Browser.Right!.Lap.Number==6 && plot!.Lines.Count>200,
+        Check(lapScreen && Browser.Left!.Lap.Number==4 && Browser.Right!.Lap.Number==6 && plot!.Lines.Count>200 &&
+            Browser.Decision(Browser.Left,target.Knot).StartsWith("Observed") && Browser.Decision(Browser.Right,target.Knot)=="",
             "select two untimed laps without changing bests");
         await Shot("LapTrace");
         await CheckLapFocus();
@@ -198,6 +200,25 @@ public partial class Studio
         }
         KeyPress(Key.Z);
         Check(RangeActive && rangeFrom<target.Apex && rangeTo>target.Apex,"zoom around turn");
+        await frame();
+        KeyPress(Key.Tab);
+        await frame();
+        var graphFocus=padArea;
+        var graphState=(Browser.A,Browser.B,LapMap.Cursor,rangeFrom,rangeTo);
+        KeyPress(Key.Y);
+        await frame();
+        KeyPress(Key.Tab);
+        await frame();
+        var pickerFocus=padArea;
+        KeyPress(Key.Y);
+        await frame();
+        Check(!lapList && padArea==graphFocus && graphState==(Browser.A,Browser.B,LapMap.Cursor,rangeFrom,rangeTo),
+            "trace focus, pair, cursor and zoom survive a list round trip");
+        KeyPress(Key.Y);
+        await frame();
+        Check(lapList && padArea==pickerFocus && racePaused,"list restores its own focus");
+        KeyPress(Key.Y);
+        await frame();
         KeyPress(Key.Escape);
         Check(!RangeActive && lapScreen,"back out of zoom only");
         PadMenuButton(JoyButton.RightStick);
@@ -229,7 +250,8 @@ public partial class Studio
         PadMenuButton(JoyButton.B);
         Check(!lapScreen && racePaused,"controller back preserves pause");
         PadMenuButton(JoyButton.Y);
-        Check(Browser.B==5 && PadMenuButton(JoyButton.Start) && racePaused,"selection survives return and start");
+        Check(Browser.B==5 && PadMenuButton(JoyButton.Start) && racePaused &&
+            Browser.Decision(Browser.Left,target.Knot).StartsWith("Observed"),"selection and verdict survive return and start");
         KeyPress(Key.Escape);
         Check(!lapScreen && racePaused,"escape returns only to pause");
         liveLaps=savedLaps;
@@ -505,7 +527,7 @@ public partial class Studio
         OpenForecast(true);
         draft.Slots=[0,0,0];
         ApplyForecast();
-        Check(changingWeather && coach==null && race.DemonstrationCount==0,
+        Check(changingWeather && coach==null && race.DemonstrationCount==0 && toast==WeatherPracticeNotice,
             "Sunshine to Sunshine pauses lessons even on a dry track");
         PauseRace(false);
         if(race.AutoDrive) SwitchDriver();
@@ -519,6 +541,23 @@ public partial class Studio
         Check(observations.ContainsKey((TyreCompound.Soft,5)) && (await telemetry.Lines(observationKey)).ContainsKey(5) &&
             coach==null && race.DemonstrationCount==0 && times.Best[0]==0,
             "observations persist separately without teaching or official times");
+        var savedObservation=observationDecisions[5];
+        liveLaps.Add(OpenLap("Weather"));
+        var firstObservation=liveLaps.Rows[^1];
+        runLap++;
+        weatherRecorder!.SourceLap=runLap;
+        weatherRecorder.Break();
+        for(float d=-reach-115;d<0;d+=30*StepTime)
+            weatherRecorder.Sample(apex+d,0,30,false,StepTime);
+        weatherRecorder.Break(reason:"Driver changed");
+        liveLaps.Add(OpenLap("Weather"),true);
+        Check(observationDecisions[5]==savedObservation &&
+            liveLaps.Decision(firstObservation,5).StartsWith("Observed") &&
+            liveLaps.Decision(liveLaps.Rows[^1],5)=="Skipped · Driver changed",
+            "a later handoff keeps the earlier weather observation and both lap decisions");
+        FlushTelemetry();
+        var practiceRun=(await telemetry.Runs()).Single(r=>r.Id==runId);
+        Check((await telemetry.Load(practiceRun)).Verdicts.Count(v=>v.Knot==5)>=2,"weather verdicts saved by source lap");
         EndSession();
         ChooseRubber(TyreCompound.Medium);
         await BeginLesson();
@@ -533,6 +572,8 @@ public partial class Studio
         GD.Print("Sunshine observation, SQLite isolation and matching dry compound passed");
         ToggleRecording();
         StartSession();
+        RememberTurn(5,0,"Opt-out check");
+        Check(!liveLaps.HasDecisions && turnBatch.Count==0,"recording off excludes turn decisions");
         Check(coach==null && comparison==null && race.DemonstrationCount==0,"recording off excludes demonstrations and paint");
         EndSession();
         ToggleRecording();

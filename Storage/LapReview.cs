@@ -124,6 +124,11 @@ internal sealed class LapReview
     const int Budget=120_000;
     readonly List<TracePoint> samples=new();
     readonly List<ReviewLap> rows=new();
+    readonly Dictionary<(int Stint,int Lap,int Knot),string> decisions=new();
+    internal bool HasDecisions=>decisions.Count>0;
+    internal void Remember(TurnVerdict verdict)=>
+        decisions[(verdict.Stint,verdict.Lap,verdict.Knot)]=verdict.Text;
+    internal string Decision(ReviewLap? row,int knot)=>row==null?"":decisions.GetValueOrDefault((row.Stint,row.Lap.Number,knot),"");
     int retained,oldest;
     bool snapshot,pinned;
     internal int Stint {get;private set;}=1;
@@ -159,6 +164,16 @@ internal sealed class LapReview
         var result=new LapReview();
         var times=new Dictionary<int,LapResult>();
         foreach(var lap in run.Laps) times[lap.Number]=lap;
+        // A crash can leave a trace and decisions on disk before the first
+        // LapResult of a new stint. Only infer a stint for such partial rows.
+        var partialStints=new Dictionary<int,int>();
+        foreach(var verdict in run.Verdicts)
+        {
+            result.Remember(verdict);
+            if(!times.ContainsKey(verdict.Lap) && groups.ContainsKey(verdict.Lap) &&
+                verdict.Stint>partialStints.GetValueOrDefault(verdict.Lap))
+                partialStints[verdict.Lap]=verdict.Stint;
+        }
         foreach(int n in groups.Keys.Union(times.Keys).Order())
         {
             var points=groups.GetValueOrDefault(n);
@@ -167,6 +182,7 @@ internal sealed class LapReview
                 int owners=0;
                 foreach(ref readonly var p in points.Span) owners|=p.AI?1:2;
                 lap=new(n,owners==1?"AI":owners==2?"Manual":"Assisted",0,false,0,0,0){Status="Partial"};
+                if(partialStints.TryGetValue(n,out int stint)) lap=lap with {Stint=stint};
             }
             result.Stint=Math.Max(result.Stint,lap.Stint??1);
             result.rows.Add(new(result.Stint,run.Info.ForReview(lap),points));

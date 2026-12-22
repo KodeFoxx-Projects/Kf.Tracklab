@@ -284,6 +284,9 @@ public partial class Studio
     {
         EndIntroZoom();
         CloseFilmLift();
+        // A guest shot occupies a separate world. Closing it uncovers
+        // Ardenne, even when the player chose the same venue as the shot.
+        bool mainScene=activeFilmVenue==null;
         CloseFilmVenues();
         world.EndFilmWeather();
         SetFilmLook(false);
@@ -292,7 +295,7 @@ public partial class Studio
         ClearFilmDust();
         // A stock circuit can be both the film location and the player's
         // circuit. Compare the actual design before reusing its terrain.
-        bool reuse=!economyScenery && film!=null && editTime==1 && film.Name==track.Name && film.Closed==track.Closed &&
+        bool reuse=mainScene && !economyScenery && film!=null && editTime==1 && film.Name==track.Name && film.Closed==track.Closed &&
             film.Forest==track.Forest && film.Width==track.Width && film.AutoKerbs==track.AutoKerbs &&
             film.PitEnabled==track.PitEnabled && film.PitSide==track.PitSide &&
             film.PitSegment==track.PitSegment && film.Points.SequenceEqual(track.Points) &&

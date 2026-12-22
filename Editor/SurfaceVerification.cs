@@ -70,6 +70,7 @@ public partial class Studio
                 PadMenuButton(JoyButton.A),"pad forecast");
             Check(racePaused && changingWeather && clearingSky && race==car && position==race.Position &&
                 weatherChoice<0 && race.Compound==TyreCompound.Wet,"keep car, tyres and position");
+            Check(toast==WeatherPracticeNotice,"changing the sky explains the move to practice once");
             Check(runId.Length>0 && oldRun!=runId && lineKey!=oldKey && coach==null && ghostBest==null &&
                 (await telemetry!.Runs()).Any(r=>r.Id==oldRun),"separate forecast telemetry");
             recordWriter.Finish();
@@ -94,6 +95,7 @@ public partial class Studio
             PauseRace(true);
             PreviewWeather(conditions);
             ChangeSky();
+            Check(toast!=WeatherPracticeNotice,"another sky change keeps the current weather message");
             PauseRace(false);
             Run(660);
             Check(rainLevel==1 && race.TrackWetness>0 && lensWater>0 && !clearingSky,"rain replenishes surface");

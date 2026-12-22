@@ -1,6 +1,6 @@
 # TrackLab development
 
-Work on `release/0.4` for the Windows preview. Use an isolated test profile for probes and keep personal circuit files, telemetry, local map references, logs and credentials out of commits. Use `logging.md` for local run diagnostics. Confirm Windows behaviour on Windows before claiming a Windows playtest.
+Work on `release/0.4` for the Windows x64 and universal macOS release. Use an isolated test profile for probes and keep personal circuit files, telemetry, local map references, logs and credentials out of commits. Use `logging.md` for local run diagnostics. Confirm Windows behaviour on Windows before claiming a Windows playtest.
 
 ## Blender and Codex
 

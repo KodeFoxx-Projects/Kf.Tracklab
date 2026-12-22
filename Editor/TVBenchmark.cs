@@ -173,6 +173,22 @@ public partial class Studio
     bool tvTracking,tvResized;
     Vector2I tvOutput;
     ulong tvFocusLost,tvAway;
+    ulong tvFirstDraw,tvFocusWait,tvReady;
+    bool tvFocusTimedOut,tvPriorFocus;
+    const ulong FocusSettleUs=100_000, FocusLimitUs=1_800_000;
+
+    // On a fresh CLI launch a drawable window can precede OS activation.
+    // Let launch events settle for 100 ms and require two consecutive
+    // focused draws. A timeout always yields an unscored diagnostic.
+    bool AwaitTVFocus(ulong now,bool hasFocus)
+    {
+        if(tvFirstDraw==0) tvFirstDraw=now;
+        tvFocusWait=now-tvFirstDraw;
+        tvFocusTimedOut=tvFocusWait>=FocusLimitUs;
+        bool ready=tvPriorFocus && hasFocus && tvFocusWait>=FocusSettleUs;
+        tvPriorFocus=hasFocus;
+        return !ready && !tvFocusTimedOut;
+    }
 
     void TVFocusOut()
     {
@@ -223,7 +239,9 @@ public partial class Studio
             GD.Print("TV_SLOW "+detail);
         }
         string report=Invariant($"avgFps={tvTotal/elapsed:F1} p95Ms={p95:F2} targetFps={FrameGoal} meanMet={tvTotal/elapsed>=FrameGoal} p95Met={MeetsFrameBudget(p95,FrameGoal)}")+
-            Invariant($" frames={tvTotal} elapsed={elapsed:F3} p99Ms={p99:F2} maxMs={tvAll[^1]*.001:F1} over50={tvSlowCount} cuts={tvCutCount} resized={tvResized} unfocusedMs={away*.001:F3} valid={!tvResized && away==0} ")+totals.Describe();
+            Invariant($" frames={tvTotal} elapsed={elapsed:F3} p99Ms={p99:F2} maxMs={tvAll[^1]*.001:F1} over50={tvSlowCount} cuts={tvCutCount} resized={tvResized} unfocusedMs={away*.001:F3} valid={!tvResized && away==0 && !tvFocusTimedOut} ")+totals.Describe();
+        if(!tvInteractive)
+            report+=Invariant($" coldMs={tvFirstDraw*.001:F3} focusWaitMs={tvFocusWait*.001:F3} focusTimeout={tvFocusTimedOut}");
         playtest?.Write("tv-summary",report);
         GD.Print("TV_DONE "+report);
     }
@@ -257,6 +275,7 @@ public partial class Studio
         tvIncident=args.Contains("--tow");
         tvBox=args.Contains("--box");
         if(tvIncident && !introProbe) WarmCarrier(model.Transform);
+        tvReady=Time.GetTicksUsec();
     }
     void StartTVPassCore(bool outLap,int filter)
     {
@@ -283,6 +302,9 @@ public partial class Studio
             SyncCapture();
         }
         CameraMode(driveTest?Chase.Chase:Chase.Director);
+        // The CLI holds simulation for window activation. Draw the actual
+        // lens from the first frame just as a normal session would.
+        UpdateLensFlares();
         elapsedAtRefresh=.5;
         sound.Silence(true);
         RenderingServer.ViewportSetMeasureRenderTime(GetViewport().GetViewportRid(),true);
@@ -304,7 +326,24 @@ public partial class Studio
             return;
         }
         int f=Engine.GetFramesDrawn();
-        if(f==tvFrame) return;
+        if(f==tvFrame)
+        {
+            // A covered window may stop drawing entirely while simulation
+            // ticks continue. Do not invent a frame or leave the CLI stuck.
+            if(!tvInteractive)
+            {
+                ulong deadline=tvStart==0 ? (tvFirstDraw==0?tvReady:tvFirstDraw)+FocusLimitUs :
+                    tvStart+(ulong)tvSeconds*1_000_000+2_000_000;
+                if(Time.GetTicksUsec()>=deadline)
+                {
+                    const string reason="reason=noDraw valid=False";
+                    GD.Print("TV_REJECT "+reason);
+                    playtest?.Write("tv-summary",reason);
+                    StopTVPass(true);
+                }
+            }
+            return;
+        }
         tvFrame=f;
         ulong now=Time.GetTicksUsec();
         if(tvStart==0)
@@ -314,6 +353,7 @@ public partial class Studio
                 if(driveWarmup==0) driveWarmup=now;
                 if(now-driveWarmup<WarmupUs) return;
             }
+            else if(AwaitTVFocus(now,GetWindow().HasFocus())) return;
             EndCarrierWarmup();
             tvPrevious=tvWindow=tvStart=now;
             StartTVTracking(now);

@@ -1,8 +1,10 @@
 # TrackLab release notes
 
-## TrackLab 0.4 · In development
+## TrackLab 0.4 · 22 December 2026
 
-[Drive the preview](docs/preview-0.4.md) · [Windows build and playtest](docs/Windows-04-handoff.md) · [Report a result](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/189)
+Build `0.4-20261222.014918` · [Windows x64 and universal Mac](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.4)
+
+[Drive your first lap](docs/preview-0.4.md) · [Windows build and playtest](docs/Windows-04-handoff.md) · [Report a result](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/189)
 
 - Compare three Heathrow routes and three Antwerp street circuits. Make a new layout, trace a local reference, set kerb colours and revisit your route on a live circuit card.
 - Try the Clio Cup over the kerbs and the M2 CS Racing on corner exit. Pick from 216 liveries, 154 sponsor choices and numbers 0–99. Driver helmets have independent designs.
@@ -11,8 +13,10 @@
 - Compare the [new pit roofs and Antwerp river traffic](docs/Venue-review-04.md) in full and economy scenery.
 - Watch the [29-second in-engine opening](docs/Opening-04.md) with the original score *Slipstream*. Graphics settings return to your chosen preset when you skip or finish.
 - Tune graphics with a timed benchmark, select a crowd level and review impacts and repairs in local reports.
+- Compare two laps from Pause. Keep your pair, cursor and focus as you switch between the list and the trace. Review what the AI did with a clean demonstration, even after a later interruption.
+- Hear the engineer acknowledge a saved line, a faster exit, a linked sequence or a verified adoption. Each of six voices has four takes per call. Optional race music drops under speech.
 
-The published downloads remain on 0.3 while the 0.4 Windows checks are underway.
+Remaining hardware playtests are tracked in [#189](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/189) and [#135](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/135).
 
 ## TrackLab 0.3 · 17 December 2026
 

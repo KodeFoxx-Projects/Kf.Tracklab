@@ -158,7 +158,9 @@ public partial class Studio
         if(page.Dialog==Dialog.Telemetry && !page.Laps && drawnPage.Dialog!=Dialog.Telemetry) keyboardFocus=false;
         if (drawnPage!=page)
         {
-            padArea=drawnPage.Voices!=VoiceList.Closed && page.Voices==VoiceList.Closed &&
+            padArea=drawnPage.Laps && page.Laps && drawnPage.List!=page.List
+                ? (page.List?lapPickerFocus:lapTraceFocus)
+                : drawnPage.Voices!=VoiceList.Closed && page.Voices==VoiceList.Closed &&
                 page.Dialog==Dialog.Setup && !confirmExit && !mixOpen && !deskOpen
                 ? VoiceField(drawnPage.Voices) : default;
         }

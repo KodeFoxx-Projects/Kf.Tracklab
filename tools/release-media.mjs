@@ -24,28 +24,39 @@ for(const doc of ['README.md','CHANGELOG.md','docs/Release.md','logging.md']){
             throw new Error('Missing link in '+doc+' to '+target);
     }
 }
-const loops=['hero-03','intro-rain','garage-03','teaching-03','tracklab','design','racing','incident','workshop','garage','tow','marshals','ghost'].map(x=>x+'.gif');
 const readme=readFileSync(resolve(root,'README.md'),'utf8');
-const id=readFileSync(resolve(root,'project.godot'),'utf8').match(/^config\/build_id="([^"]+)"$/m)?.[1];
-// During development the README continues to point to the last published downloads.
-const downloadId=readFileSync(resolve(root,'Editor/BuildInfo.cs'),'utf8').includes('Development ') ? readme.match(/TrackLab-(\d+\.\d+-\d{8}\.\d{6})-Windows\.zip/)?.[1] : id;
-if (!downloadId) throw new Error('Missing published Windows build ID');
-const releaseFiles=[downloadId+'-Windows.zip',downloadId+'-SHA256SUMS.txt','Intro.mp4','Broadcast.mp4','Incident.mp4'];
-if(downloadId.startsWith('0.3-')){
-    if(readme.includes('/releases/download/v0.3/TrackLab-'+downloadId+'-macOS.zip'))
-        throw new Error('0.3 ships on Windows only');
-} else releaseFiles.push(downloadId+'-macOS.zip');
-for(const suffix of releaseFiles)
-    if(!readme.includes('/releases/download/v'+downloadId.split('-')[0]+'/TrackLab-'+suffix+')'))
-        throw new Error('Missing or outdated README download '+suffix);
+const id=readFileSync(resolve(root,'project.godot'),'utf8').match(/^config\/build_id="(\d+\.\d+-\d{8}\.\d{6})"$/m)?.[1];
+if(!id) throw new Error('Missing or invalid project build ID');
+const downloads=[...readme.matchAll(/\]\(https:\/\/github\.com\/KodeFoxx-Projects\/Kf\.Track[lL]ab\/releases\/download\/([^\s)]+)\)/g)]
+    .map(match=>match[1]);
+// A development branch keeps the last published packages and their media.
+// On a stable branch every package must match its committed build stamp.
+const development=readFileSync(resolve(root,'Editor/BuildInfo.cs'),'utf8').includes('Development ');
+const downloadId=development ? downloads.find(file=>file.endsWith('-Windows.zip'))
+    ?.match(/\/TrackLab-(\d+\.\d+-\d{8}\.\d{6})-Windows\.zip$/)?.[1] : id;
+if(!downloadId) throw new Error('Missing published Windows build ID');
+const series=downloadId.split('-')[0];
+const olderFilms=['0.1','0.2','0.3'].includes(series);
+const releaseFiles=[downloadId+'-Windows.zip',downloadId+'-SHA256SUMS.txt'];
+if(series!=='0.3') releaseFiles.push(downloadId+'-macOS.zip');
+if(olderFilms) releaseFiles.push('Intro.mp4','Broadcast.mp4','Incident.mp4');
+const expected=releaseFiles.map(file=>'v'+series+'/TrackLab-'+file);
+for(const file of expected)
+    if(!downloads.includes(file)) throw new Error('Missing or outdated README download '+file);
+for(const file of downloads)
+    if(/-(Windows\.zip|macOS\.zip|SHA256SUMS\.txt)$/.test(file) && !expected.includes(file))
+        throw new Error('Unexpected README package or checksum '+file);
+const featured=olderFilms ? ['hero-03'] : ['04-hero','04-editor','04-livery','04-heathrow','04-antwerp','04-spray'];
+const loops=[...featured,'intro-rain','garage-03','teaching-03','tracklab','design','racing','incident','workshop','garage','tow','marshals','ghost'].map(x=>x+'.gif');
 for (const name of loops) if(!readme.includes('docs/media/'+name)) throw new Error('Missing README animation '+name);
 const stills=[...Object.keys(shots),'controller','benchmark','wet-zolder'];
 for(const name of [...loops,...stills.map(name=>name+'.png')]){
     const path=resolve(root,'docs/media',name);
     const size=statSync(path).size;
-    if(size<10000 || size>6*1024*1024) throw new Error('Check size of '+name);
+    if(size<10000 || size>(name==='04-hero.gif'?8:6)*1024*1024) throw new Error('Check size of '+name);
     const data=readFileSync(path);
-    if(name.endsWith('.gif') ? !data.includes('NETSCAPE2.0') : data.readUInt32BE(0)!==0x89504e47)
+    if(name.endsWith('.gif') ? !/^GIF8[79]a/.test(data.toString('ascii',0,6)) ||
+        !data.includes('NETSCAPE2.0\x03\x01\x00\x00\x00') : data.readUInt32BE(0)!==0x89504e47)
         throw new Error('Invalid PNG or non-looping GIF '+name);
 }
-console.log('Verified local player guide links, '+stills.length+' screenshots and '+loops.length+' looping GIFs.');
+console.log('Verified README downloads for '+downloadId+', local guide links, '+stills.length+' screenshots and '+loops.length+' looping GIFs.');

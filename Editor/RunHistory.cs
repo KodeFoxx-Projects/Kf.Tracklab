@@ -85,14 +85,18 @@ public partial class Studio
         telemetry.Start(metadata);
         playtest?.Write("telemetry","Recording at 10 Hz · "+carClass);
     }
+    readonly List<TurnVerdict> turnBatch=new();
     void FlushTelemetry()
     {
         if(runId.Length!=0 && traceBatch.Count>0) telemetry?.Sample(runId,traceBatch.ToArray());
+        if(runId.Length!=0 && turnBatch.Count>0) telemetry?.Verdicts(runId,turnBatch.ToArray());
+        turnBatch.Clear();
         traceBatch.Clear();
     }
     void EndTelemetry()
     {
         ClearComparison();
+        StopLessonTrials();
         FlushTelemetry();
         if(practice==null && owners!=0 && view==View.Race)
         {
@@ -124,14 +128,12 @@ public partial class Studio
     {
         mixedWeatherSector=false;
         var partial=OpenLap("Pit / reset");
-        if(practice==null)
-        {
-            liveLaps.Add(partial);
-            liveLaps.NextStint();
-        }
+        if(practice==null) liveLaps.Add(partial);
         sessionTimes.ResetLap();
         coach?.Break();
         coach?.FinishLap(false);
+        weatherRecorder?.Break(reason:"Pit or reset");
+        if(practice==null) liveLaps.NextStint();
         taughtThisLap=0;
         if(runId.Length>0) telemetry?.Lap(runId,partial);
         runLap++; owners=0;

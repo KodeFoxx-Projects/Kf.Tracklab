@@ -360,7 +360,7 @@ CALLS = ["gained", "lost", "go", "box", "red", "black", "puncture", "double",
          "finish", "seconds", "okay"]
 
 
-def load_voice(bank, download):
+def load_voice(bank, download, *, seed=77):
     model, weights_hash, config_hash = MODELS[bank]
     folder = model.replace("-", "/")
     for extension, digest in [(".onnx", weights_hash), (".onnx.json", config_hash)]:
@@ -371,7 +371,7 @@ def load_voice(bank, download):
             subprocess.run(["curl", "-fsSL", url, "-o", str(path)], check=True)
         if not path.exists() or hashlib.sha256(path.read_bytes()).hexdigest() != digest:
             raise RuntimeError(f"Missing or incorrect model file {path}")
-    ort.set_seed(77)
+    ort.set_seed(seed)
     options = ort.SessionOptions()
     options.intra_op_num_threads = 3
     voice = PiperVoice(session=ort.InferenceSession(str(CACHE / (model + ".onnx")), options,
@@ -439,6 +439,19 @@ def render(voice, key, text, *, length_scale=None):
     if not np.isfinite(audio).all() or not RATE * 0.18 < len(audio) < RATE * 5:
         raise ValueError(f"Check synthesis of {key} ({len(audio) / RATE:.2f} s)")
     return np.rint(audio * 32767).astype("<i2").tobytes()
+
+
+def render_lessons(bank, download):
+    voice = load_voice(bank, download)
+    clips = {key: render(voice, key, text) for key, text in LINES.items()
+             if key.split("_")[0] in LESSONS}
+    if bank == "Engineer":
+        # The default John take inserts a grunt before "You've found some time".
+        # Render the replacement after the full bank to preserve the random
+        # sequence for every subsequent cue.
+        key = "linegain_3"
+        clips[key] = render(load_voice(bank, download, seed=79), key, LINES[key])
+    return clips
 
 
 def generate(bank, download):
@@ -523,9 +536,7 @@ if __name__ == "__main__":
             continue
         if args.lessons_only or not any((args.forecast_only, args.weather_only, args.technique_only,
                                         args.flags_only, args.impact_only, args.coaching_only, args.exchanges_only)):
-            voice = load_voice(name, args.download)
-            write_bank(name + "Lessons", {key: render(voice, key, text) for key, text in LINES.items()
-                                          if key.split("_")[0] in LESSONS})
+            write_bank(name + "Lessons", render_lessons(name, args.download))
         if args.lessons_only:
             continue
         if args.forecast_only or not any((args.weather_only, args.technique_only, args.flags_only, args.impact_only,

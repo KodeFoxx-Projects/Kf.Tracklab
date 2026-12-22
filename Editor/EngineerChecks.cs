@@ -105,6 +105,17 @@ public partial class Studio
             "one verified section with real turn numbers across the stripe");
         RadioFrame(9);
         Check(lessonExpiry==0,"stale praise expires");
+        foreach(var cue in new[]{"linesaved","linegain","lineadopt"})
+        {
+            var phrases=new HashSet<string>();
+            for(int i=0;i<4;i++)
+            {
+                ResetRadio();
+                Radio("",cue,turn:9);
+                Check(transmission.StartsWith("Turn 9 · ",StringComparison.Ordinal) && phrases.Add(transmission),
+                    "post-exit feedback uses a neutral turn prefix and distinct takes for "+cue);
+            }
+        }
         ResetRadio();
         var group=CornerGroups.Find(layout).First();
         int start=group[0];
@@ -222,6 +233,12 @@ public partial class Studio
         Check(race.KerbFailure && !race.NeedsRecovery && race.SuspensionWheel==1 && race.PitRequested,"driveable fault");
         ParkCar();
         Check(race.ParkedByEngineer && race.NeedsRecovery && messagePriority==3,"park request");
+        Check(FlagInstruction(TrackFlag.Red)=="Stop safely and wait for recovery",
+            "terminal red flag tells the driver to stop on either HUD");
+        previewTime=1;
+        Check(FlagInstruction(TrackFlag.Red)==Signals[(int)TrackFlag.Red].Instruction,
+            "flag guide retains the standard red flag instruction");
+        previewTime=0;
         DriveUntil(()=>inRecovery,100);
         DriveUntil(()=>backInPit,160);
         RaceInput(new InputEventKey{Keycode=Key.Enter});

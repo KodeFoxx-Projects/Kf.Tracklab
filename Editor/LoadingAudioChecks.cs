@@ -6,6 +6,34 @@ namespace TrackLab;
 
 public partial class Studio
 {
+    // The full smoke reaches the grid with an actual radio call on air.
+    // Exercise both optional music sources without changing saved preferences.
+    void CheckRaceMusic(bool speaking)
+    {
+        var previous=(song,raceMusic);
+        try
+        {
+            for(song=0;song<Songs.Length;song++)
+            {
+                raceMusic=true;
+                MixAmbience(speaking?.25f:1f);
+                var player=song==0?menuTrack:fullSong;
+                float level=player.VolumeLinear/(.073f*MusicGain*(song==0?1:1.16f));
+                if(!player.HasStreamPlayback() || (speaking ? level is <.42f or >.6f : level is <.985f or >1.015f))
+                    throw new InvalidOperationException($"Unexpected radio mix for {Songs[song]} at {level}, speaking={speaking}");
+                raceMusic=false;
+                MixAmbience(0);
+                if(menuTrack.HasStreamPlayback() || fullSong.HasStreamPlayback())
+                    throw new InvalidOperationException("Music still playing after opting out");
+            }
+        }
+        finally
+        {
+            (song,raceMusic)=previous;
+            MixAmbience(0);
+        }
+    }
+
     // --loading-probe checks actual Godot players even with the Dummy driver.
     // Advance only the mix clock so a slow machine cannot miss a short fade.
     async Task VerifyLoadingAudio(Func<Task> frame)

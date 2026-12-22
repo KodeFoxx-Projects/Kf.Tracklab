@@ -9,7 +9,7 @@ public partial class Studio
     LapPlot? plot;
     LapChannel lapChannel;
     TraceMap? localMap;
-    Rect2 listRect;
+    Rect2 listRect,lapTraceFocus,lapPickerFocus;
     bool SavedLaps=>dialog==Dialog.Telemetry;
     bool CanOpenLaps=>!lapScreen && !confirmExit && !confirmCrash && !deskOpen && !mixOpen &&
         (SavedLaps && detail!=null && !loadingHistory && historyLaps.Rows.Count>0 ||
@@ -52,6 +52,7 @@ public partial class Studio
     void CloseLapReview()
     {
         ClearLapRange();
+        lapTraceFocus=lapPickerFocus=default;
         lapScreen=false;
         keyboardFocus=false;
         plot=null;
@@ -66,7 +67,19 @@ public partial class Studio
     }
     void ShowLapList(bool show)
     {
-        if(SplitLaps) ClearLapRange();
+        if(show!=lapList)
+        {
+            if(lapList) lapPickerFocus=padArea;
+            else lapTraceFocus=padArea;
+        }
+        // A pointer used over the list should not move the cursor when
+        // the chart reappears underneath it. Preserve its selected section.
+        if(SplitLaps)
+        {
+            rangeDragging=false;
+            plotArea=default;
+            LapMap.Scrub(0);
+        }
         lapList=show;
         padArea=default;
         targets.Clear();
@@ -75,6 +88,7 @@ public partial class Studio
     void SelectSide(bool b)
     {
         chooseB=b;
+        lapPickerFocus=default;
         lapOffset=Math.Max(0,(b?Browser.B:Browser.A)-1);
         ShowLapList(true);
     }
