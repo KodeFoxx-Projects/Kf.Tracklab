@@ -1,14 +1,14 @@
-[![The sun drops behind the Formula car as rain sweeps across the track in the TrackLab 0.4 opening film](docs/media/04-hero.gif)](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.4)
+[![The sun drops behind the Formula car as rain sweeps across the track in the TrackLab 0.4 opening film](docs/media/04-hero.gif)](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.4/TrackLab-Intro.mp4)
 
 # TrackLab 0.4 · Draw a circuit. Drive it. Teach the AI your line.
 
-**[Download for Windows x64](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.4/TrackLab-0.4-20261222.014918-Windows.zip)　·　[Download for Mac](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.4/TrackLab-0.4-20261222.014918-macOS.zip)**
+**[Download for Windows x64](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.4/TrackLab-0.4-20261222.021519-Windows.zip)　·　[Download for Mac](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.4/TrackLab-0.4-20261222.021519-macOS.zip)**
 
 Make the last corner a little wider. Let the AI set a time, take over on the next lap and see how early you can get back on the throttle. Hand the car back and watch from the grandstand as the AI tries your exit.
 
 **Offline single-player** · 14 layouts across 10 venues · 11 vehicles · Keyboard, mouse and Xbox controls
 
-[First drive](#first-drive) · [Controls](#controls) · [Opening film storyboard](docs/Opening-04.md) · [What’s new](CHANGELOG.md) · [Build from source](#run-from-source)
+[First drive](#first-drive) · [Controls](#controls) · [Watch the opening film](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.4/TrackLab-Intro.mp4) · [Behind the shots](docs/Opening-04.md) · [What’s new](CHANGELOG.md) · [Build from source](#run-from-source)
 
 ## Take the runway or thread the streets
 
@@ -294,14 +294,14 @@ Ease off for yellow, be ready to stop for double yellow and wait for the green a
 
 ### System requirements and installation
 
-Both ZIPs include Godot and the .NET runtime. Allow room for a 960 × 600 window. The game starts in fullscreen.
+Both ZIPs include Godot, the .NET runtime and a standalone **TrackLab-Intro.mp4** beside the game. Launch TrackLab to see the in-engine film. It opens on KodeFoxx. Loading films appear when you choose a circuit. Allow room for a 960 × 600 window. The game starts in fullscreen.
 
-| Platform | Install build `0.4-20261222.014918` |
+| Platform | Install build `0.4-20261222.021519` |
 |---|---|
-| [Windows x64](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.4/TrackLab-0.4-20261222.014918-Windows.zip) | Extract the whole ZIP. Run `TrackLab\TrackLab.exe`. Keep the pack and data folder beside the unsigned executable. |
-| [Mac, Apple silicon and Intel](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.4/TrackLab-0.4-20261222.014918-macOS.zip) | On macOS 14 or newer, extract the ZIP and open **TrackLab.app**. The app is ad hoc signed and unnotarized. macOS may block it. |
+| [Windows x64](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.4/TrackLab-0.4-20261222.021519-Windows.zip) | Extract the whole ZIP. Run `TrackLab\TrackLab.exe`. Keep the pack and data folder beside the unsigned executable. |
+| [Mac, Apple silicon and Intel](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.4/TrackLab-0.4-20261222.021519-macOS.zip) | On macOS 14 or newer, extract the ZIP and open **TrackLab.app**. The app is ad hoc signed and unnotarized. macOS may block it. |
 
-[Verify both ZIPs with SHA-256](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.4/TrackLab-0.4-20261222.014918-SHA256SUMS.txt) · [Upgrading from 0.3 or a preview](docs/preview-0.4.md) · [Previous release](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.3)
+[Verify both ZIPs with SHA-256](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.4/TrackLab-0.4-20261222.021519-SHA256SUMS.txt) · [Upgrading from 0.3 or a preview](docs/preview-0.4.md) · [Previous release](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.3)
 
 **Try Graphics → Auto tune** at the resolution you plan to use. It runs in heavy rain and can test two lighter settings. [Review the recommendation](docs/media/04-tune.png) before applying it. The targets are 60 FPS on Windows and 30 FPS on Mac. Results depend on the scene and your hardware.
 

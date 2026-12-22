@@ -141,7 +141,7 @@ public partial class Studio
         // Start the chosen loop one beat before the title clears. The last
         // orchestral chord and the default theme share F-sharp minor.
         float menuIn=home?Mathf.SmoothStep(Reveal-(song==0?60f/96:60f/165),Sting-.21f,opening):0;
-        bool menus=home?warmupFrames>0:!racing && (view!=View.Lap || loadingVenue!=null);
+        bool menus=!home && !racing && (view!=View.Lap || loadingVenue!=null);
         bool garage=home && opening>=Reveal || dialog==Dialog.Setup;
         float musicLevel=(mixOpen?.147f:menus?EditorMusicLevel:home?.147f*menuIn:racing && raceMusic?.073f:0)*MusicGain;
         float radioGain=racing && raceMusic && !mixOpen?sound.RadioGain:1;
@@ -168,8 +168,7 @@ public partial class Studio
             if(!player.Playing) return;
             // Follow the voice envelope quickly enough to clear the first word.
             target*=narration;
-            // Duck the loading loop under the studio chime before the voice.
-            float rate=narration<1?32:mixOpen?15:home && studioAge<StudioDuration && !menus?13:6;
+            float rate=narration<1?32:mixOpen?15:home && studioAge<StudioDuration?13:6;
             float next=muted || instant?0:Mathf.Lerp(player.VolumeLinear,target,1-MathF.Exp(-rate*dt));
             if(target==0 && next<.0005f)
             {

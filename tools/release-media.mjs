@@ -1,5 +1,5 @@
 import './check-radio.mjs';
-import { copyFileSync, existsSync, readFileSync, statSync } from 'node:fs';
+import { closeSync, copyFileSync, existsSync, openSync, readFileSync, readSync, statSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -40,6 +40,18 @@ const olderFilms=['0.1','0.2','0.3'].includes(series);
 const releaseFiles=[downloadId+'-Windows.zip',downloadId+'-SHA256SUMS.txt'];
 if(series!=='0.3') releaseFiles.push(downloadId+'-macOS.zip');
 if(olderFilms) releaseFiles.push('Intro.mp4','Broadcast.mp4','Incident.mp4');
+if(series==='0.4') {
+    releaseFiles.push('Intro.mp4');
+    const film=resolve(root,'docs/media/TrackLab-Intro.mp4');
+    const header=Buffer.alloc(16);
+    const fd=openSync(film,'r');
+    try {
+        if(readSync(fd,header,0,header.length,0)!==header.length ||
+           header.toString('latin1',4,8)!=='ftyp' || header.readUInt32BE(0)<16 ||
+           header.readUInt32BE(0)>=statSync(film).size)
+            throw new Error('Invalid MP4 header in docs/media/TrackLab-Intro.mp4');
+    } finally { closeSync(fd); }
+}
 const expected=releaseFiles.map(file=>'v'+series+'/TrackLab-'+file);
 for(const file of expected)
     if(!downloads.includes(file)) throw new Error('Missing or outdated README download '+file);

@@ -11,6 +11,11 @@ case "$target" in
     *) echo "Usage: bash tools/export.sh [all|macos|windows]" >&2; exit 2 ;;
 esac
 build_id=$(node tools/version.mjs check)
+intro=docs/media/TrackLab-Intro.mp4
+if [[ ! -s "$intro" ]] || ! head -c 8 "$intro" | LC_ALL=C grep -aq 'ftyp$'; then
+    echo "Missing or invalid $intro. Check out the actual MP4 before exporting." >&2
+    exit 1
+fi
 
 # Installed Godot editors resolve their own official .NET templates. The
 # portable editor uses its isolated editor_data directory instead.
@@ -37,6 +42,7 @@ verify_archive() {
     local zip_file="$stage/TrackLab-$platform.zip"
     unzip -tq "$zip_file"
     unzip -p "$zip_file" "$manifest_path" | cmp - "$stage/manifest.json"
+    unzip -p "$zip_file" "${manifest_path%manifest.json}TrackLab-Intro.mp4" | cmp - "$intro"
     cp -p "$zip_file" "$stage/TrackLab-$build_id-$platform.zip"
 }
 
@@ -78,7 +84,7 @@ if [[ "$target" != windows ]]; then
         lipo "$data/libe_sqlite3.dylib" -verify_arch "$arch"
     done
     codesign --verify --deep --strict "$app"
-    cp "$stage/manifest.json" "$stage/macOS/"
+    cp "$stage/manifest.json" "$intro" "$stage/macOS/"
     ditto -c -k --norsrc "$stage/macOS" "$stage/TrackLab-macOS.zip"
     verify_archive macOS manifest.json
 fi
@@ -92,7 +98,7 @@ if [[ "$target" != macos ]]; then
     test -s "$win/TrackLab.exe"
     test -s "$win/TrackLab.pck"
     verify_data "$win/data_Kf.TrackLab_windows_x86_64" coreclr.dll e_sqlite3.dll
-    cp "$stage/manifest.json" "$win/"
+    cp "$stage/manifest.json" "$intro" "$win/"
     cp "tools/TrackLab Forward Plus.cmd" "$win/"
     (cd "$stage" && zip -qr TrackLab-Windows.zip TrackLab)
     verify_archive Windows TrackLab/manifest.json

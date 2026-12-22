@@ -32,7 +32,6 @@ public partial class Studio
     void StartStudioIntro()
     {
         studioAge=0;
-        BeginLoadingFade();
         // The studio splash is opaque. Once warmed, leave the full-screen
         // capture pass idle until the very first frame of the film.
         grade.Hide();
@@ -76,22 +75,21 @@ public partial class Studio
             }
             DrawTextureRect(titleLogo,new Rect2(24,240,124,124),false);
         }
-        if(warmupFrames>0)
-        {
-            int pass=LoadingPasses.Length-warmupFrames;
-            DrawLoadOverlay(LoadingPasses[pass],pass+3,LoadingPasses.Length+2);
-            Register(screen,Skip);
-            return;
-        }
-        float enter=Mathf.SmoothStep(0,.52f,studioAge);
-        float leave=Mathf.SmoothStep(1.95f,StudioDuration,studioAge);
-        float opacity=enter*(1-leave);
+        DrawStudioIdent(studioAge);
+        Register(screen,Skip);
+    }
+
+    // The first pose is also the cover during scene creation and shader
+    // compilation. Only start the motion and credit on the first audio cue.
+    void DrawStudioIdent(float age)
+    {
+        float enter=Mathf.SmoothStep(0,.52f,age);
+        float opacity=1-Mathf.SmoothStep(1.95f,StudioDuration,age);
         var charcoal=new Color("191919");
-        Box(screen,FilmBlack.Lerp(charcoal,opacity));
-        float side=Math.Min(400,Size.Y*.43f)*(.93f+.054f*enter+.016f*studioAge/StudioDuration);
+        Box(new Rect2(Vector2.Zero,Size),FilmBlack.Lerp(charcoal,opacity));
+        float side=Math.Min(400,Size.Y*.43f)*(.93f+.054f*enter+.016f*age/StudioDuration);
         var region=new Rect2((Size-Vector2.One*side)*.5f+new Vector2(0,-side*.065f+14*(1-enter)),Vector2.One*side);
         DrawTextureRect(studioLogo,region,false,new Color(Colors.White,opacity));
-        Label(StudioCredit,Size.X*.5f,region.End.Y+36,16,new Color(new Color("e4dbd3"),opacity),medium,.5f);
-        Register(screen,Skip);
+        Label(StudioCredit,Size.X*.5f,region.End.Y+36,16,new Color(new Color("e4dbd3"),enter*opacity),medium,.5f);
     }
 }

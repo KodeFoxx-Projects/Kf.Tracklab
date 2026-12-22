@@ -7,11 +7,13 @@ namespace TrackLab;
 
 public partial class Studio
 {
+    bool NoVenueCover=>loadingVenue==null && loadingMovie==null && loadingPoster==null &&
+        loadingBrief==null && loadingDestination==null && loadingFade==0 && !fadeLiveView;
+
     void DrawLoadingSample()
     {
-        if(bootStep==-1) DrawLoadOverlay("Starting TrackLab",0,0);
-        else if(bootStep==-2) DrawLoadOverlay("Building the circuit",0,0,loadingBrief?.Title);
-        else DrawLoadOverlay(LoadingPasses[5],8,LoadingPasses.Length+2);
+        if(bootStep==-1) DrawStudioIdent(0);
+        else DrawLoadOverlay("Building the circuit",0,0,loadingBrief?.Title);
     }
 
     async Task VerifyLoading(Func<Task> frame,Func<string,Task> capture)
@@ -21,6 +23,25 @@ public partial class Studio
             if(!ok) throw new InvalidOperationException("Loading screen · "+detail);
         }
         bool graphics=DisplayServer.GetName()!="headless";
+        Check(!ProjectSettings.GetSetting("application/boot_splash/show_image",true).AsBool(),
+            "an engine splash would precede the studio ident");
+        StopAtmosphere();
+        int calls=0;
+        void CheckBoot()
+        {
+            Check(NoVenueCover && loadingIndex==-1 && studioLogo.GetWidth()>0,"venue imagery at startup");
+            Check(!menuTrack.HasStreamPlayback() && !fullSong.HasStreamPlayback(),"theme before studio ident");
+            calls++;
+        }
+        BeginBoot(CheckBoot,CheckBoot);
+        Check(NoVenueCover,"opening covered by a loading screen");
+        for(int tick=0;tick<10 && bootStep!=0;tick++) await frame();
+        Check(bootStep==0 && calls==2 && NoVenueCover,"staged studio startup");
+        bootStep=-1;
+        await capture("Loading-Boot");
+        Check(NoVenueCover,"loading overlay over studio ident");
+        bootStep=0;
+
         var custom=examples[0].Copy();
         custom.Name="West Ridge Club";
         var fitted=Geometry.Build(custom);
@@ -47,13 +68,12 @@ public partial class Studio
                 loadingIndex=next;
             }
         }
-        bootStep=-1;
+        bootStep=-2;
         BeginLoadingVisual(0,true);
         Check(loadingMovie==null && CurrentLoadingFrame()!=null,"still fallback");
-        await capture("Loading-Boot");
+        await capture("Loading-Circuit");
         for(int i=0;i<LoadingReels.Length;i++)
         {
-            bootStep=i==1?-2:-3;
             Check(ResourceLoader.Exists(LoadingPath+i+".ogv"),"missing clip "+i);
             BeginLoadingVisual(i);
             if(i==1) loadingBrief=changed;
@@ -82,15 +102,11 @@ public partial class Studio
             GD.Print("Prolonged loading playback loop passed");
         }
         bootStep=0;
-        StopLoadingVisual();
-        int calls=0;
-        BeginBoot(()=>calls++,()=>calls++);
-        for(int tick=0;tick<10 && bootStep!=0;tick++) await frame();
-        Check(bootStep==0 && calls==2,"staged startup");
         BeginLoadingFade();
+        Check(loadingFade!=0,"venue handoff");
         loadingFade=1;
         await frame();
-        Check(loadingMovie==null && loadingPoster==null && loadingFade==0,"fade cleanup");
-        GD.Print($"Verified {LoadingReels.Length} loading views, three shuffles, fallback and release");
+        Check(NoVenueCover,"fade cleanup");
+        GD.Print($"Verified studio-first startup, {LoadingReels.Length} venue views, three shuffles, fallback and release");
     }
 }

@@ -17,6 +17,7 @@ TARGETS = ("macOS", "Windows")
 MAC_APP = "TrackLab.app/Contents/"
 MAC_EXE = MAC_APP + "MacOS/Kf.TrackLab"
 WIN_EXE = "TrackLab/TrackLab.exe"
+INTRO = Path(__file__).resolve().parents[1]/"docs"/"media"/"TrackLab-Intro.mp4"
 SQLITE_MANAGED = ("Microsoft.Data.Sqlite.dll", "SQLitePCLRaw.core.dll",
                   "SQLitePCLRaw.batteries_v2.dll", "SQLitePCLRaw.provider.e_sqlite3.dll")
 
@@ -54,6 +55,19 @@ def verify_mac_minimum(info, arch, native_minima=()):
 
 def is_04_or_later(manifest):
     return not manifest["buildId"].startswith(("0.1-", "0.2-", "0.3-"))
+
+
+def verify_intro(archive, name):
+    # Compare against the validated film in the release checkout, not a second
+    # ZIP or an untrusted checksum supplied inside the archive.
+    require(INTRO.is_file(), "Missing reference TrackLab-Intro.mp4")
+    mismatch = "Wrong standalone film " + name
+    require(archive.getinfo(name).file_size == INTRO.stat().st_size, mismatch)
+    with INTRO.open("rb") as source, archive.open(name) as packaged:
+        require(source.read(8)[4:] == b"ftyp", "Invalid reference TrackLab-Intro.mp4")
+        source.seek(0)
+        for chunk in iter(lambda: source.read(1024 * 1024), b""):
+            require(chunk == packaged.read(len(chunk)), mismatch)
 
 
 def inspect_archive(path, target, manifest):
@@ -105,6 +119,8 @@ def inspect_archive(path, target, manifest):
 
         stamp = json.loads(archive.read(needed(prefix+"manifest.json")))
         require(stamp == manifest, "Wrong manifest in " + path.name)
+        if is_04_or_later(manifest):
+            verify_intro(archive, needed(prefix+"TrackLab-Intro.mp4"))
         needed(prefix+"Licenses/TrackLab-LICENSE.txt")
         if not manifest["buildId"].startswith("0.1-"):
             needed(prefix+"Licenses/SQLite-LICENSE.txt")

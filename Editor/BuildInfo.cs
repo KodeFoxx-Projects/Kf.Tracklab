@@ -4,5 +4,5 @@ namespace TrackLab;
 public static class BuildInfo
 {
     public const string Version = "Release 0.4";
-    public const string Id = "0.4-20261222.014918";
+    public const string Id = "0.4-20261222.021519";
 }

@@ -123,10 +123,7 @@ public partial class Studio : Control
         }
         introProbe=isolated && args.Contains("--intro-probe") && !tvTest;
         if((!isolated || introProbe) && !record && DisplayServer.GetName()!="headless")
-        {
-            BeginLoadingAudio();
             BeginBoot(BuildCircuit,Launch);
-        }
         else { BuildCircuit(); Launch(); }
     }
 

@@ -5,14 +5,6 @@ namespace TrackLab;
 
 public partial class Studio
 {
-    // One entry per rendering pass in FilmTime, in the order actually drawn.
-    static readonly string[] LoadingPasses=[
-        "Preparing cars and liveries","Setting up menu lighting","Preparing the film camera",
-        "Loading Heathrow trackside","Loading Antwerp trackside","Preparing the editor scene",
-        "Preparing paint and reflections","Preparing shadows","Loading the Heathrow flyover",
-        "Loading the Antwerp flyover","Preparing titles and decals","Setting the opening shot"
-    ];
-
     static readonly (string Name,string Note)[] LoadingReels=[
         ("Ardenne Park","Fifteen turns link the ridgeline to the pit straight."),
         ("Circuit Zolder","In the wet, unwind the steering before getting back on the power."),
@@ -40,19 +32,17 @@ public partial class Studio
 
     void BeginBoot(Action circuit,Action openingFilm)
     {
-        BeginLoadingVisual();
         startupWork=[circuit,openingFilm];
         bootStep=1;
         QueueRedraw();
     }
 
-    // Present the operation before running it. The audio thread keeps playing
-    // and the last decoded frame holds during a synchronous world build.
+    // Present the first pose of the studio ident before building the world.
+    // Keep that pose until the final warm-up draw starts the chime.
     void DrawBootStep()
     {
         if(bootStep<0) { DrawLoadingSample(); return; }
-        DrawLoadOverlay(bootStep==1?"Building the circuit":"Preparing the film cars and venues",
-            bootStep,LoadingPasses.Length+2);
+        DrawStudioIdent(0);
         if(bootSubmitted) return;
         bootSubmitted=true;
         GetTree().Connect(SceneTree.SignalName.ProcessFrame,Callable.From(NextBootStep),(uint)ConnectFlags.OneShot);

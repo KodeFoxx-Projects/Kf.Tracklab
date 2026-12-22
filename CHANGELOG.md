@@ -2,16 +2,16 @@
 
 ## TrackLab 0.4 · 22 December 2026
 
-Build `0.4-20261222.014918` · [Windows x64 and universal Mac](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.4)
+Build `0.4-20261222.021519` · [Windows x64 and universal Mac](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.4)
 
 [Drive your first lap](docs/preview-0.4.md) · [Windows build and playtest](docs/Windows-04-handoff.md) · [Report a result](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/189)
 
 - Compare three Heathrow routes and three Antwerp street circuits. Make a new layout, trace a local reference, set kerb colours and revisit your route on a live circuit card.
 - Try the Clio Cup over the kerbs and the M2 CS Racing on corner exit. Pick from 216 liveries, 154 sponsor choices and numbers 0–99. Driver helmets have independent designs.
 - See front and rear damage in the HUD. Listen for a call to brake earlier after front aero loss or lift and coast after cooling damage. Heavy hits can detach complete wheel assemblies. The recovery truck checks its path against the barriers.
-- See the [loading films and live route notes](docs/Opening-04.md#before-the-studio-signature). Eleven moving views lead into a flyover that descends towards a local landmark or a corner on your own circuit.
+- See the [loading films and live route notes](docs/Opening-04.md#loading-a-circuit). Eleven moving views lead into a flyover that descends towards a local landmark or a corner on your own circuit.
 - Compare the [new pit roofs and Antwerp river traffic](docs/Venue-review-04.md) in full and economy scenery.
-- Watch the [29-second in-engine opening](docs/Opening-04.md) with the original score *Slipstream*. Graphics settings return to your chosen preset when you skip or finish.
+- Launch straight into the KodeFoxx signature. Both ZIPs include the standalone MP4. Watch the [29-second in-engine opening](docs/Opening-04.md) with the original score *Slipstream*. Graphics settings return to your chosen preset when you skip or finish.
 - Tune graphics with a timed benchmark, select a crowd level and review impacts and repairs in local reports.
 - Compare two laps from Pause. Keep your pair, cursor and focus as you switch between the list and the trace. Review what the AI did with a clean demonstration, even after a later interruption.
 - Hear the engineer acknowledge a saved line, a faster exit, a linked sequence or a verified adoption. Each of six voices has four takes per call. Optional race music drops under speech.

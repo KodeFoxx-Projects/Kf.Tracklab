@@ -15,12 +15,17 @@ class ArchiveChecks(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory(prefix="TrackLab élève ")
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
+        self.film = self.root/"TrackLab-Intro.mp4"
+        self.film.write_bytes(b"\x00\x00\x00\x14ftypmp42\x00\x00\x00\x00isom")
+        reference = patch("check_archives.INTRO", self.film)
+        reference.start()
+        self.addCleanup(reference.stop)
         self.manifest = {
             "buildId": "0.2-20261215.223221",
             "macOS": {"shortVersion": "0.2.0", "bundleVersion": "17"}
         }
 
-    def candidates(self, omit=None, mismatch=False, minimum=None, extra=None):
+    def candidates(self, omit=None, mismatch=False, minimum=None, extra=None, wrong_film=None):
         stamp = json.dumps(self.manifest)
         prefix = "TrackLab-" + self.manifest["buildId"] + "-"
         metadata = {"TrackLabBuildID": self.manifest["buildId"], "CFBundleExecutable": "Kf.TrackLab",
@@ -57,6 +62,11 @@ class ArchiveChecks(unittest.TestCase):
                 entries[data+name] = "managed"
         hashes = []
         for target, entries in [("macOS",mac),("Windows",win)]:
+            if self.manifest["buildId"].startswith("0.4-"):
+                movie = self.film.read_bytes()
+                if target == wrong_film:
+                    movie = movie[:-1] + bytes([movie[-1] ^ 1])
+                entries[("TrackLab/" if target=="Windows" else "")+"TrackLab-Intro.mp4"] = movie
             if extra and extra[0] == target:
                 entries[extra[1]] = "private data"
             licences=("TrackLab/" if target=="Windows" else "")+"Licenses/"
@@ -69,6 +79,25 @@ class ArchiveChecks(unittest.TestCase):
                         archive.writestr(name,value)
             hashes.append(sha256(file)+"  "+file.name)
         (self.root/(prefix+"SHA256SUMS.txt")).write_text("\n".join(hashes)+"\n",encoding="utf-8")
+
+    def test_standalone_film_matches_checkout_in_each_zip(self):
+        self.manifest["buildId"] = "0.4-20261222.014918"
+        floors = dict(arm64="14.0", x86_64="14.0")
+        self.film.write_bytes(self.film.read_bytes() + bytes(1024 * 1024))
+        self.candidates(minimum=floors)
+        verify_pair(self.root, self.manifest)
+        for target, prefix in (("macOS", ""), ("Windows", "TrackLab/")):
+            with self.subTest(target=target):
+                self.candidates(minimum=floors, omit=prefix+"TrackLab-Intro.mp4")
+                with self.assertRaisesRegex(ValueError, "Missing or empty .*TrackLab-Intro"):
+                    verify_pair(self.root, self.manifest)
+                self.candidates(minimum=floors, wrong_film=target)
+                with self.assertRaisesRegex(ValueError, "Wrong standalone film"):
+                    verify_pair(self.root, self.manifest)
+        self.film.write_bytes(b"version https://git-lfs.github.com/spec/v1")
+        self.candidates(minimum=floors)
+        with self.assertRaisesRegex(ValueError, "Invalid reference TrackLab-Intro"):
+            verify_pair(self.root, self.manifest)
 
     def test_mac_minimum_matches_native_dependencies(self):
         self.manifest["buildId"] = "0.4-20261217.123456"

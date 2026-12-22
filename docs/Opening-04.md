@@ -8,19 +8,19 @@ Godot stages this [0.4 opening](https://github.com/KodeFoxx-Projects/Kf.Tracklab
 
 **29.00 seconds** of picture and sound follow the initial graphics warm-up. The 2.40 s KodeFoxx signature leads into **Slipstream**, an original 26.60 s score. The final credit reads “Designed by Yves Schelpe and Codex · KodeFoxx”.
 
-## Before the studio signature
+## Loading a circuit
 
 ![A user-edited circuit with its radius, outline and length over a wet GT shot](media/04-loading.png)
 
-Godot displays the branded PNG while starting. Once the interface is ready, a silent 1280 × 800 film plays on a loop over the selected music. Eleven films include rain at Zolder, a duel at Spa, a pass by the cathedral, and the wide view of Ardenne Park below. Each runs for 4.5 seconds at 24 fps. Startup shuffles the films. The library favours a matching venue. A matching still covers the first decoded frame. Synchronous scene work can hold the image while the audio thread continues playing.
+Startup goes straight to the KodeFoxx signature. The first logo pose stays on screen while the engine prepares the scene. The chime starts the animated signature and the score follows. No venue film, progress overlay or menu music precedes the signature. Both desktop packages include a [standalone copy of the film](media/TrackLab-Intro.mp4).
 
-The counter follows two setup steps and twelve rendering passes. A moving bar replaces the counter for work of unknown duration. Completion immediately starts the transition. Skip leaves the graphics warm-up intact. The music fades under the studio cue or the flyover and stays off during driving unless enabled.
+Choosing a circuit can play one of eleven 1280 × 800 loading films. The library favours the selected venue. A matching still covers the first decoded frame. Each silent film lasts 4.5 seconds at 24 fps and loops over the player’s music. The overlay names the current operation. The music fades into the flyover and stays off during driving unless enabled.
 
 ![High view of Ardenne Park from the loading film](media/04-panorama.png)
 
 The white route and turn marker use the actual fitted road, including alternate layouts and drafts. The background during library construction is stock game footage. Hotlap opens on the selected 3D world and descends toward its landmark or a numbered turn. Private test layouts omit the outline, measurements and title.
 
-For a reproducible check, run the editor at 1280 × 800 with `-- --smoke --loading-probe --hold-load`. The probe renders all views, waits for one real loop, compares a 19 m edit against the original route, checks a draft and private preview and exercises both audio themes. Copy `Builds/Loading-Boot.png` to `Assets/Loading/Startup.png` after approving changes to the first frame. See the [capture and encoding recipe](../tools/loading/README.md).
+For a reproducible check, run the editor at 1280 × 800 with `-- --smoke --loading-probe --hold-load`. The probe renders all views, waits for one real loop, compares a 19 m edit against the original route, checks a draft and private preview and exercises both audio themes. Use `Builds/Loading-Boot.png` to inspect the opening logo separately from the venue reels. See the [capture and encoding recipe](../tools/loading/README.md).
 
 ## Shot list
 

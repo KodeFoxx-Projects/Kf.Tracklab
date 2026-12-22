@@ -17,6 +17,7 @@ public partial class Studio
     ColorRect grade=null!;
     ShaderMaterial lensEffect=null!;
     float editTime, shotOrigin;
+    const int FilmWarmupFrames=12;
     int warmupFrames;
     ulong filmStart;
     int lastWarmupDraw;
@@ -172,8 +173,7 @@ public partial class Studio
         grade.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         PrepareFilmVenues();
         RunFilm(0);
-        warmupFrames = fixedFilmClock ? 0 : LoadingPasses.Length;
-        if(warmupFrames>0 && loadingPoster==null) BeginLoadingVisual();
+        warmupFrames = fixedFilmClock ? 0 : FilmWarmupFrames;
         filmStart = 0;
         lastWarmupDraw=Engine.GetFramesDrawn();
         // A first draw can compile pipelines long after the meshes were created.

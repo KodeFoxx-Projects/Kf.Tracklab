@@ -66,18 +66,18 @@ public partial class Studio
                 Check(chosen.Playing && !other.Playing && chosen.VolumeLinear>0,"selected theme");
                 ulong Playback()=>chosen.GetStreamPlayback().GetInstanceId();
                 ulong first=Playback();
+                BeginLoadingAudio();
+                Check(chosen.HasStreamPlayback() && Playback()==first,"venue continuity");
+                StopAtmosphere();
                 home=true;
                 opening=studioAge=0;
                 warmupFrames=3;
-                BeginLoadingAudio();
                 MixAmbience(20);
-                Check(chosen.Playing && Playback()==first && !music.Playing && !studioChime.Playing,"warm-up continuity");
-                float held=chosen.VolumeLinear;
+                Check(!chosen.HasStreamPlayback() && !other.HasStreamPlayback() &&
+                    !music.Playing && !studioChime.Playing,"silent studio warm-up");
                 warmupFrames=0;
                 MixAmbience(.04f);
-                Check(chosen.Playing && chosen.VolumeLinear>0 && chosen.VolumeLinear<held,"fade under ident");
-                MixAmbience(.4f);
-                Check(!chosen.Playing,"clear the voice");
+                Check(!chosen.HasStreamPlayback() && !other.HasStreamPlayback(),"theme over studio voice");
                 home=false;
                 studioAge=StudioDuration;
                 foreach(bool keep in new[]{false,true})
@@ -87,7 +87,7 @@ public partial class Studio
                     first=Playback();
                     flyoverClock=0;
                     BeginFlightAudio();
-                    held=chosen.VolumeLinear;
+                    float held=chosen.VolumeLinear;
                     flyoverClock=.12f;
                     MixFlightAudio();
                     Check(chosen.VolumeLinear>0 && chosen.VolumeLinear<held,"crossfade");
@@ -113,6 +113,6 @@ public partial class Studio
             home=false;
             (song,levels[1],muted,raceMusic,focused,confirmExit,opening,studioAge,warmupFrames,flyoverClock)=saved;
         }
-        GD.Print("Loading audio passed · both themes, mute, ident fade, flyover hold, skip and race music preference");
+        GD.Print("Loading audio passed · silent ident warm-up, both venue themes, mute, flyover hold, skip and race music preference");
     }
 }

@@ -33,7 +33,7 @@ public partial class Studio
             EnterStudio();
             StopAtmosphere();
             Welcome(true);
-            Check(fixedFilmClock && film!=null && opening==0 && studioAge==0,"restart");
+            Check(fixedFilmClock && film!=null && opening==0 && studioAge==0 && NoVenueCover,"restart");
         }
         void Handoff(bool audible)
         {
@@ -47,7 +47,7 @@ public partial class Studio
 
         Check(isolated && !home && !muted && MusicGain>0,"expected fresh isolated profile");
         Welcome(true);
-        Check(studioChime.Playing && !music.Playing &&
+        Check(NoVenueCover && loadingIndex==-1 && studioChime.Playing && !music.Playing &&
             Math.Abs(studioChime.Stream.GetLength()-StudioDuration-StudioTail)<.01,"ident length or startup");
         Check(music.Stream is AudioStreamWav { MixRate:48000,Stereo:true,LoopMode:AudioStreamWav.LoopModeEnum.Disabled }
             && Math.Abs(music.Stream.GetLength()-Sting)<.01,"imported score format or duration");
@@ -80,7 +80,7 @@ public partial class Studio
                 EnterStudio();
                 StopAtmosphere();
                 Welcome(true);
-                Check(home && !fixedFilmClock && warmupFrames>0 && film!=null && opening==0 &&
+                Check(home && !fixedFilmClock && warmupFrames>0 && film!=null && opening==0 && NoVenueCover &&
                     studioAge==0 && Silent() && practice==null,action+" did not enter warm-up");
                 if(click)
                 {
@@ -97,7 +97,8 @@ public partial class Studio
                 {
                     int drawn=DisplayServer.GetName()=="headless"?tick:Engine.GetFramesDrawn()-firstDraw;
                     Check(drawn<20 && Time.GetTicksMsec()<deadline,action+" stalled");
-                    Check(Silent(),action+" started intro audio while loading");
+                    Check(NoVenueCover && Silent() && !menuTrack.HasStreamPlayback() && !fullSong.HasStreamPlayback(),
+                        action+" introduced a loading screen or audio before the ident");
                     await ToSignal(GetTree(),SceneTree.SignalName.ProcessFrame);
                 }
                 Check(display==(quality,useShadows,useFocus,useFlares,window.Scaling3DScale,window.Msaa3D) &&
@@ -231,6 +232,7 @@ public partial class Studio
         while(opening<Sting)
         {
             await ToSignal(GetTree(),SceneTree.SignalName.ProcessFrame);
+            if(!NoVenueCover) throw new InvalidOperationException("Loading screen over the opening");
             ulong now=Time.GetTicksUsec();
             float ms=(now-previous)/1000f;
             previous=now;

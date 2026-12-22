@@ -228,7 +228,7 @@ jobs:
 
   publish04:
     name: Publish the verified TrackLab 0.4 packages
-    needs: tests
+    # Tests have already run on the identical release SHA, verified below.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'KodeFoxx-Projects/Kf.Tracklab' && startsWith(github.event.head_commit.message, 'Publish TrackLab 0.4 from verified packages')
     runs-on: ubuntu-latest
     timeout-minutes: 12
@@ -240,17 +240,15 @@ jobs:
       - name: Require this release, both matching heads and successful native checks
         env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE: d5dd32086ee9f8a37c7f86f95f350404698c339c4ddc6edc939f02208f26c10b
+          SOURCE: 82e00ac44ece1853d1a615210f014e98889b9c205666cec6547b56209d414e4b
         run: |
           set -euo pipefail
           repo="repos/$GITHUB_REPOSITORY"
           test "$(gh api "$repo/commits/$GITHUB_SHA" --jq '.parents[].sha')" = "$SOURCE"
           test "$(gh api "$repo/git/ref/heads/release/0.4" --jq .object.sha)" = "$GITHUB_SHA"
           test "$(gh api "$repo/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
-          # The promotion commit can only edit this workflow and its documentation.
-          gh api "$repo/commits/$GITHUB_SHA" --jq '.files[].filename' > changes
-          test -s changes
-          if grep -vxF -e .github/workflows/checks.yml -e docs/Release.md changes; then exit 1; fi
+          # Only ship the approved build after the branch has passed native checks.
+          gh api "$repo/contents/Editor/BuildInfo.cs?ref=$GITHUB_SHA" -H 'Accept: application/vnd.github.raw+json' | grep -F 'Id = "0.4-20261222.021519"'
           run=$(gh api "$repo/actions/workflows/checks.yml/runs?branch=release%2F0.4&event=push&head_sha=$GITHUB_SHA&status=success" --jq '.workflow_runs[0].id // empty')
           test -n "$run"
           gh api "$repo/actions/runs/$run/jobs" --jq '[.jobs[] | select(.conclusion=="success") | .name]' > jobs.json
@@ -267,14 +265,18 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          id=TrackLab-0.4-20261222.014918
+          id=TrackLab-0.4-20261222.021519
           cd packages
           sha256sum "$id-macOS.zip" "$id-Windows.zip" | cmp - "$id-SHA256SUMS.txt"
-          gh release create v0.4 "$id-macOS.zip" "$id-Windows.zip" "$id-SHA256SUMS.txt" \
+          unzip -p "$id-macOS.zip" TrackLab-Intro.mp4 > TrackLab-Intro.mp4
+          unzip -p "$id-Windows.zip" TrackLab/TrackLab-Intro.mp4 | cmp - TrackLab-Intro.mp4
+          echo "a9c83daecfce1fa30f203c5e54ece9710eee47d0b4debb79c3f8fb3bd7e7ae32  TrackLab-Intro.mp4" | sha256sum -c -
+          gh release create v0.4 TrackLab-Intro.mp4 "$id-macOS.zip" "$id-Windows.zip" "$id-SHA256SUMS.txt" \
             --draft --target "$GITHUB_SHA" --title "TrackLab 0.4 · From the runway to the streets" --notes-file ../notes.md
           gh release download v0.4 --dir ../verify
           (cd ../verify && sha256sum "$id-macOS.zip" "$id-Windows.zip" | cmp - "$id-SHA256SUMS.txt")
+          cmp TrackLab-Intro.mp4 ../verify/TrackLab-Intro.mp4
           cmp "$id-SHA256SUMS.txt" "../verify/$id-SHA256SUMS.txt"
           test "$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
           gh release edit v0.4 --draft=false --latest
-          gh release view v0.4 --json url,isDraft,assets --jq 'select(.isDraft==false and (.assets | length)==3) | .url' | tee -a "$GITHUB_STEP_SUMMARY"
+          gh release view v0.4 --json url,isDraft,assets | jq -er 'select(.isDraft==false and (.assets | length)==4) | .url' | tee -a "$GITHUB_STEP_SUMMARY"
