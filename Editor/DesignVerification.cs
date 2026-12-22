@@ -115,7 +115,12 @@ public partial class Studio
         Check(showGuide && guide!=null,"missing braking overlay");
         var sectors=guide!.Sectors.ToArray();
         float speed=brakeSpeeds[ProfileSample(knotDistance[selected])];
-        Click(MapCentre+new Vector2(-85,Header+38-MapCentre.Y));
+        // The estimate choices share an unlabelled hit row. Use its actual
+        // button centres so adding another class cannot redirect the click.
+        var classes=targets.Where(t=>t.Click!=null && t.Area.GetCenter().Y==Header+38 &&
+            t.Area.Size.Y==30).OrderBy(t=>t.Area.Position.X).ToArray();
+        Check(classes.Length==CarNames.Length,"braking estimate class row");
+        Click(classes[(int)CarClass.Truck].Area.GetCenter());
         Check(carClass==CarClass.Truck && brakeSpeeds[ProfileSample(knotDistance[selected])]<speed &&
             sectors.SequenceEqual(guide.Sectors),"class or sector update");
         await Shot("Braking");

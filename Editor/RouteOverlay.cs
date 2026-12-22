@@ -16,6 +16,101 @@ public partial class Studio
     readonly ShaderMaterial markMaterial=new();
     readonly StringName markClock=new("mark_clock"),incidentClock=new("incident_clock");
     int incidentMarkTick=-1;
+    TyrePlume livePlume=null!;
+
+    // Keep the 182 approach ticks and 84 coast ticks for a rewind, plus
+    // the particles already airborne at the start. At most four per tick.
+    sealed class TyrePlume
+    {
+        const int Capacity=1536;
+        internal const int Life=96;
+        internal readonly MultiMesh Particles;
+        internal int Count { get; private set; }
+        readonly StringName timeParam=new("now_tick");
+        readonly ShaderMaterial haze=new();
+        readonly MultiMeshInstance3D cloud;
+        int next,latest,clock,drawn;
+        bool active;
+
+        internal TyrePlume(Node parent,Shader shader)
+        {
+            haze.Shader=shader;
+            Particles=new MultiMesh {
+                TransformFormat=MultiMesh.TransformFormatEnum.Transform3D,UseCustomData=true,
+                Mesh=new QuadMesh { Material=haze },InstanceCount=Capacity,VisibleInstanceCount=0
+            };
+            cloud=new MultiMeshInstance3D { Name="TyrePlume",Multimesh=Particles,Visible=false,
+                ExtraCullMargin=3,CastShadow=GeometryInstance3D.ShadowCastingSetting.Off };
+            parent.AddChild(cloud);
+        }
+
+        internal void Clear()
+        {
+            next=Count=drawn=0;
+            Particles.VisibleInstanceCount=0;
+            active=false;
+            cloud.Hide();
+        }
+
+        internal void Emit(int tick,Transform3D pose,float strength,bool wet)
+        {
+            if(strength<.025f) return;
+            Particles.SetInstanceTransform(next,pose);
+            Particles.SetInstanceCustomData(next,TreadData(tick,strength,wet?1:0));
+            next=(next+1)%Capacity;
+            Count=Math.Min(Count+1,Capacity);
+            latest=tick;
+        }
+
+        internal void ShowAt(int tick)
+        {
+            if(Count==0) return;
+            if(tick-latest>=Life)
+            {
+                if(active) cloud.Hide();
+                active=false;
+                return;
+            }
+            if(clock!=tick || !active) haze.SetShaderParameter(timeParam,clock=tick);
+            if(drawn!=Count) Particles.VisibleInstanceCount=drawn=Count;
+            if(!active) cloud.Show();
+            active=true;
+        }
+    }
+
+    // Birth positions come from the contact strip, never the current car.
+    // Wet mist hugs the road. Smoke rises and expands as the car moves on.
+    readonly Shader plumeShader=new() { Code="""
+        shader_type spatial;
+        render_mode unshaded, cull_disabled, depth_draw_never, skip_vertex_transform;
+        uniform int now_tick;
+        varying vec3 puff;
+        void vertex() {
+            vec4 d=INSTANCE_CUSTOM;
+            int birth=int(d.x)+(int(d.w)<<11)+((int(d.z)>>2)<<22);
+            float t=float(now_tick-birth)/96.;
+            float wet=float(int(d.z)&1);
+            float age=t*(1.+wet*.55);
+            puff=vec3(0.,wet,d.x);
+            if(age<0. || age>=1.) {
+                VERTEX=vec3(0.,0.,1.);
+            } else {
+                float phase=d.x*1.73+MODEL_MATRIX[3].x*2.;
+                vec3 centre=MODELVIEW_MATRIX[3].xyz;
+                centre+=VIEW_MATRIX[1].xyz*(.20+age*mix(1.45,.64,wet));
+                centre.x+=sin(phase)*age*.34;
+                VERTEX=centre+vec3(VERTEX.xy*vec2(1.,.79)*(.73+2.5*age),0.);
+                puff.x=d.y*(1.-age)*(1.-age)*mix(.54,.36,wet);
+            }
+        }
+        void fragment() {
+            vec2 p=2.*UV-1.;
+            float w=max(0.,1.-dot(p,p));
+            float eddy=.87+.13*sin(7.*p.x+puff.z)*cos(8.*p.y);
+            ALPHA=puff.x*w*w*eddy;
+            ALBEDO=mix(vec3(.82,.83,.85),vec3(.69,.78,.85),puff.y);
+        }
+        """ };
 
     // During the automatic rewind keep later tyre marks and dust invisible.
     // The live ring stays intact and resumes its own clock on dispatch.
@@ -24,6 +119,8 @@ public partial class Studio
         if(incidentMarkTick==tick) return;
         incidentMarkTick=tick;
         markMaterial.SetShaderParameter(incidentClock,tick);
+        if(tick>=0) livePlume.ShowAt(tick);
+        else livePlume.Clear();
     }
     // Compatibility stores each instance component as a half float. Birth
     // seconds lost a quarter second of precision after four minutes. Three
@@ -122,6 +219,8 @@ public partial class Studio
             InstanceCount=MarkLimit, VisibleInstanceCount=0
         };
         MaterialWarmup.Submit(this,rubber.Multimesh);
+        livePlume=new(rubber,plumeShader);
+        MaterialWarmup.Submit(this,livePlume.Particles);
     }
     void RefreshLine(bool fast)
     {
@@ -220,14 +319,15 @@ public partial class Studio
         int previous=patchMask;
         patchMask=0;
         var mm=rubber.Multimesh;
-        if(++markTick%12==0 && mm.VisibleInstanceCount>0)
+        markTick++;
+        if(markTick%12==0 && mm.VisibleInstanceCount>0)
         {
             markMaterial.SetShaderParameter(markClock,markTick);
             if(markTick-lastMarkTick>38*120) mm.VisibleInstanceCount=mark=0;
         }
         if(contact.Speed<3 || inRecovery || race.ServiceRemaining>0 ||
             contact.Scrub<.24f && contact.Grass+contact.Gravel==0)
-        { stamping=false; return; }
+        { stamping=false; livePlume.ShowAt(markTick); return; }
         var vehicle=Vehicle.For(carClass);
         float staticLoad=vehicle.Mass*Vehicle.Gravity*.25f;
         for(int i=0;i<4;i++)
@@ -262,6 +362,11 @@ public partial class Studio
                 int surface=loose?patch.Surface==Surface.Gravel?2:1:0;
                 mm.SetInstanceTransform(mark,pose);
                 mm.SetInstanceCustomData(mark,TreadData(markTick,opacity,surface));
+                if(!loose)
+                {
+                    float heat=Mathf.SmoothStep(.39f,.88f,patch.Scrub)*Mathf.SmoothStep(4,23,contact.Speed);
+                    livePlume.Emit(markTick,pose,heat*Math.Min(1,relative+.16f),patch.Water>.12f);
+                }
                 if(practice==null && !recordRace) liveTape?.Stamp(new(markTick,pose,opacity,surface));
                 mm.VisibleInstanceCount=Math.Max(mm.VisibleInstanceCount,mark+1);
                 mark=(mark+1)%MarkLimit;
@@ -271,5 +376,6 @@ public partial class Studio
             lastSurface[i]=patch.Surface;
         }
         stamping=patchMask!=0;
+        livePlume.ShowAt(markTick);
     }
 }

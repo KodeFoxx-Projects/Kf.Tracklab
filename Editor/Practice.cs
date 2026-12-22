@@ -34,6 +34,7 @@ public partial class Studio
         damage=mistakes=impacts=mark=0;
         stamping=false;
         rubber.Multimesh.VisibleInstanceCount=0;
+        livePlume.Clear();
         model.Repair(); details.ResetEquipment();
         accumulator=0; multiplier=1;
         racePaused=false;

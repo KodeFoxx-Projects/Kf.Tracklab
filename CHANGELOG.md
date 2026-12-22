@@ -2,6 +2,11 @@
 
 ## TrackLab 0.5 development
 
+Build `0.5-20261222.173441` · Preview 93
+
+- Requested crashes can start with the front tyres washing wide or the rear stepping out. The driver releases the brake or countersteers before impact.
+- Slipping tyres leave short plumes of smoke on dry asphalt and mist on wet surfaces. The incident replay follows the wheel contacts.
+
 Build `0.5-20261222.172042` · Preview 92
 
 - Replay clears the live TV focus when you open it. Cycle through six cameras with C or Y, plus Pit pan and Pit wheel during service.

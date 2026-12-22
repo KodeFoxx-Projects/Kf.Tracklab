@@ -42,6 +42,7 @@ public partial class Studio
     MultiMeshInstance3D? replayRubber;
     MultiMesh replayPatches=null!;
     ShaderMaterial replayTread=null!;
+    TyrePlume replayPlume=null!;
     ReplayTape? shownMarks;
     int shownThrough,shownMarkTick;
     bool liveRubberVisible;
@@ -64,20 +65,35 @@ public partial class Studio
             };
             replayRubber=new MultiMeshInstance3D { Name="ReplayTyreMarks",Multimesh=replayPatches };
             AddChild(replayRubber);
+            replayPlume=new(replayRubber,plumeShader);
         }
-        shownMarkTick=tick;
         int end=tape.MarksThrough(tick);
         // On a backward seek replace the old window, including overwritten slots.
         // Continuous playback uploads only the marks added since the last frame.
         int first=Math.Max(0,end-MarkLimit);
-        if(shownMarks==tape && end>=shownThrough) first=Math.Max(first,shownThrough);
+        if(shownMarks==tape && tick>=shownMarkTick) first=Math.Max(first,shownThrough);
+        else replayPlume.Clear();
+        shownMarkTick=tick;
+        // TLR1 captures the strip's strength and bulk water, not wheel slip
+        // or individual cell depths. Estimate only the short visible tail.
+        int plumeStart=tape.MarksThrough(tick-TyrePlume.Life);
+        int sample=Math.Max(0,playback!.Index);
         for(int i=first;i<end;i++)
         {
             ref readonly var mark=ref tape.MarkAt(i);
             int slot=i%MarkLimit;
             replayPatches.SetInstanceTransform(slot,mark.Pose);
             replayPatches.SetInstanceCustomData(slot,TreadData(mark.Tick,mark.Opacity,mark.Surface));
+            if(i>=plumeStart && mark.Surface==0)
+            {
+                while(sample>0 && tape[sample-1].MarkTick>=mark.Tick) sample--;
+                while(sample<tape.Count-1 && tape[sample].MarkTick<mark.Tick) sample++;
+                float water=tape[sample].Wetness;
+                float strength=Mathf.SmoothStep(.11f,.62f,mark.Opacity/(1-.91f*water));
+                replayPlume.Emit(mark.Tick,mark.Pose,strength,water>.12f);
+            }
         }
+        replayPlume.ShowAt(tick);
         replayTread.SetShaderParameter(markClock,tick);
         replayPatches.VisibleInstanceCount=Math.Min(end,MarkLimit);
         replayRubber.Visible=end>0;
@@ -89,6 +105,7 @@ public partial class Studio
     {
         if(shownMarks==null) return;
         replayRubber!.Hide();
+        replayPlume.Clear();
         rubber.Visible=liveRubberVisible;
         shownMarks=null;
         shownThrough=shownMarkTick=0;

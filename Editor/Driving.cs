@@ -130,6 +130,7 @@ public partial class Studio
         multiplier=1; accumulator=0; stamping=false; mark=0;
         confirmTakeoverUntil=0;
         rubber.Multimesh.VisibleInstanceCount=0;
+        livePlume.Clear();
         ulong carReady=Time.GetTicksUsec();
         WarmRadio();
         ulong voicesReady=Time.GetTicksUsec();
@@ -174,6 +175,7 @@ public partial class Studio
         deskOpen=false;
         StopBroadcast();
         rubber.Multimesh.VisibleInstanceCount=0;
+        livePlume.Clear();
         route.Visible=showGuide;
         view=returnView;
         UpdateCamera();
@@ -336,7 +338,7 @@ public partial class Studio
         bool cancelledService=race.ServiceRemaining>0;
         pitDeparture=false;
         sound.CancelPitAudio();
-        ResetTelemetryLap(); race.ResetCar(); stamping=false; ResetDirector();
+        ResetTelemetryLap(); race.ResetCar(); stamping=false; livePlume.Clear(); ResetDirector();
         model.Repair();
         model.SetCompound(race.Compound);
         damage=mistakes=lamps=0;

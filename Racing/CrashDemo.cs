@@ -11,7 +11,7 @@ public sealed partial class HotLap
     [ThreadStatic] private static V? previousDemoImpact;
     private int _crashTicks;
     private const int ApproachLimit = 18 * 120;
-    private bool _approaching,_predictingCrash;
+    private bool _approaching,_predictingCrash,_shortRun;
     // Forecasts share the live wheel arrays with the original. Skip the
     // visual slip and rotation accumulators during speculative steps.
     private HotLap CrashProbe()
@@ -42,6 +42,7 @@ public sealed partial class HotLap
         int selected=seed??Random.Shared.Next();
         var choices=new Random(selected);
         _miss=(Miss)((uint)selected%3);
+        _shortRun=false;
         CrashSlip=0;
         _missTick=0;
         // On a live lap keep the actual pose, momentum, tyres and driver
@@ -72,8 +73,11 @@ public sealed partial class HotLap
         foreach (float angle in angles)
         {
             float yaw=angle+(pass==0 ? (choices.NextSingle()-.5f)*.052f : 0);
+            // A steep rolling start can cross a tight oval's verge in a
+            // third of a second. React sooner, without speeding up physics.
+            probe._shortRun=Math.Abs(yaw)>.30f;
             var (sin, cos) = MathF.SinCos(yaw);
-            float loss=pass==0 ? MathF.CopySign(.78f+.22f*choices.NextSingle(),yaw) : 0;
+            float loss=MathF.CopySign(pass==0 ? .78f+.22f*choices.NextSingle() : .44f,yaw);
             for (int i = 0; i < 48 && best < 265; ++i)
             {
                 float d = Wrap(_road.Distance + ((i+offset)%48) * (_layout.Length / 48));
@@ -90,10 +94,11 @@ public sealed partial class HotLap
                     if(!probe.BodyContact(previous,out var contact)) continue;
                     var strike=probe.Response(contact,out float speed);
                     var hit = _car.Impact(speed, V.Dot(-strike.Normal, SurfaceMap.Right(probe.Forward)));
-                    int score = n + (hit.wheel == WheelDamage.Detached ? 70 : 0) + choices.Next(56);
+                    // Give the driver time to react before favouring a loose wheel.
+                    int score = n<96 ? n : n + (hit.wheel == WheelDamage.Detached ? 70 : 0) + choices.Next(56);
                     if (hit.severe && score > best)
-                        (best,ticks,launch,heading,impact,launchSpeed,_breakaway) =
-                            (score,n,index,direction,probe.Position,velocity,loss);
+                        (best,ticks,launch,heading,impact,launchSpeed,_breakaway,_shortRun) =
+                            (score,n,index,direction,probe.Position,velocity,loss,probe._shortRun);
                     break;
                 }
             }
@@ -174,9 +179,8 @@ public sealed partial class HotLap
         return false;
     }
 
-    // The preview and the replayed run use the same fixed-step inputs. Dive
-    // into the bend, lose the rear under braking and catch it a little late.
-    // Yaw, tyre marks and braking heat still come from the normal tyre model.
+    // Predict and drive the same failed save. Only change the driver's inputs
+    // and the affected axle's grip, never the pose or the contact result.
     private void MissStep(float dt,int tick,float steer,float loss)
     {
         static float Ramp(float t)
@@ -184,19 +188,34 @@ public sealed partial class HotLap
             t=Math.Clamp(t,0,1);
             return t*t*(3-2*t);
         }
-        // The probe and the actual drive must apply the same pedal and
-        // steering history. Keep a straight-ahead lock-up distinct from a
-        // snap oversteer on lift-off and the standard late countersteer.
         bool locked=_miss==Miss.LockedFront, lift=_miss==Miss.LiftOff;
-        float load=Ramp(tick/32f);
-        float unwind=Ramp((tick-(locked?65:lift?23:38))/31f);
-        float catchUp=Ramp((tick-(locked?101:lift?56:74))/45f);
+        float input=_shortRun?tick*3:tick;
+        float load=Ramp(input/32f);
+        float unwind=Ramp((input-(locked?44:lift?24:38))/28f);
+        float catchUp=Ramp((input-(locked?76:lift?59:74))/37f);
         float magnitude=Math.Abs(loss);
-        CrashSlip=magnitude*(load-.38f*catchUp)*(locked?.48f:1);
-        float brake=magnitude*(.31f*load-.28f*unwind+.14f*catchUp)*(locked?2.45f:lift?.24f:1);
-        float correction=loss*(.51f*load-.93f*unwind+.48f*catchUp)*(locked?.23f:lift?1.32f:1);
-        float pedal=1-Math.Min(1,(lift?2.15f:1.4f)*magnitude*(load-.72f*unwind+.22f*catchUp));
-        Integrate(dt,steer+correction,pedal,brake,CrashSlip);
+        float rescue=unwind-catchUp;
+        // Even a small steering miss can follow a large drop in grip.
+        // Load the patches gradually, including on a short run.
+        float slide=Math.Max(.86f,magnitude)*Ramp(tick/32f);
+        if(locked)
+        {
+            // Front washout: release the brake and open the steering to
+            // recover rolling grip, then try to turn in again too late.
+            CrashSlip=slide*(1-.65f*unwind+.23f*catchUp);
+            float pressure=magnitude*(.92f*load-.92f*unwind+.12f*catchUp);
+            float turn=steer*(1-rescue)+loss*(.48f*(load-unwind)+.21f*catchUp);
+            float throttle=1-Math.Min(1,1.6f*magnitude*(load-.84f*unwind+.17f*catchUp));
+            Integrate(dt,turn,throttle,pressure,frontSlide:CrashSlip);
+            return;
+        }
+        // Rear breakaway: catch the slide with opposite lock and pick up
+        // the throttle as the rack comes back to the intended line.
+        CrashSlip=slide*(1-.38f*catchUp);
+        float brake=magnitude*(.34f*load-.31f*unwind+.14f*catchUp)*(lift?.24f:1);
+        float correction=loss*(.67f*load-1.42f*unwind+.91f*catchUp)*(lift?1.2f:1);
+        float pedal=1-Math.Min(1,(lift?2.15f:1.4f)*magnitude*(load-.85f*unwind+.29f*catchUp));
+        Integrate(dt,steer*(1-rescue)+correction,pedal,brake,rearSlide:CrashSlip);
     }
 
     // Run the same steering, propulsion, barrier and damage calculations.
@@ -207,17 +226,16 @@ public sealed partial class HotLap
         int elapsed = ApproachLimit - _crashTicks;
         if (ApproachingCrash && elapsed >= 3 * 120 && elapsed % 36 == 0 && WithinTrackLimits)
         {
-            // Prefer a real braking slide. Short tracks sometimes leave only
-            // enough room for a missed pedal, with no opportunity to correct.
+            // Short tracks sometimes leave room for only a smaller slide.
             float side=Steering<0 ? -1 : 1;
             if(TryMissedTurn(0,elapsed,_firstSlide*side) ||
                 TryMissedTurn(0,elapsed,side) || TryMissedTurn(0,elapsed,-side) ||
                 elapsed>=6*120 && (TryMissedTurn(.65f,elapsed,.84f) ||
                     TryMissedTurn(-.65f,elapsed,-.84f) || TryMissedTurn(0,elapsed,.62f*side)) ||
                 elapsed>=11*120 && (TryMissedTurn(0,elapsed,-side*.44f) ||
-                    TryMissedTurn(.65f,elapsed,-.55f) || TryMissedTurn(-.65f,elapsed,.55f) ||
-                    TryMissedTurn(0,elapsed,0) ||
-                    TryMissedTurn(.65f,elapsed,0) || TryMissedTurn(-.65f,elapsed,0)))
+                    TryMissedTurn(.65f,elapsed,.55f) || TryMissedTurn(-.65f,elapsed,-.55f) ||
+                    TryMissedTurn(0,elapsed,.32f*side) ||
+                    TryMissedTurn(.65f,elapsed,.32f) || TryMissedTurn(-.65f,elapsed,-.32f)))
                 _approaching=false;
         }
         var previous = Position;

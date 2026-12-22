@@ -191,6 +191,12 @@ public partial class Studio
             int samples=mm.VisibleInstanceCount;
             Check((samples==0)==(name=="Controlled"),name+" mark count "+samples);
             Check(name is not ("Lock" or "Wet") || locks>0,name+" missing lock");
+            if(name is "Lock" or "Wet" or "Controlled")
+            {
+                Check((livePlume.Count==0)==(name=="Controlled"),name+" tyre plume");
+                for(int i=0;render && i<livePlume.Count;i++)
+                    Check((((int)livePlume.Particles.GetInstanceCustomData(i).B&1)!=0)==wet,name+" spray versus smoke");
+            }
             Check(name is "Controlled" or "Runoff" || gain>.25f,name+" scrub audio");
             Check(name=="Controlled" || firstSound>=0 && firstMark>=firstSound,name+" late contact audio");
             float opacity=0;

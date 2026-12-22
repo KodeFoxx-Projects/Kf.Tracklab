@@ -202,7 +202,7 @@ public sealed partial class HotLap
 
     // A bicycle model with a combined tyre force limit. Both the human driver
     // and the line follower have to share grip between steering and pedals.
-    private void Integrate(float dt, float steer, float throttle, float brake, float rearSlide=0)
+    private void Integrate(float dt, float steer, float throttle, float brake, float rearSlide=0, float frontSlide=0)
     {
         _beforeHeading=Forward;
         var (left, dragLeft) = _car.Patch(_map.At(_road, _pit, -.84f * _car.HalfWidth));
@@ -293,8 +293,9 @@ public sealed partial class HotLap
         float axleGrip=grip/ConditionGrip;
         float frontGrip=axleGrip*FrontLoadShare*Vehicle.TyreFactor(WindowTemp+_frontBias,Wear);
         float rearGrip=axleGrip*(1-FrontLoadShare)*Vehicle.TyreFactor(WindowTemp-_frontBias,Wear);
-        // The forced-crash preview can stage rear lockup. Normal runs use
-        // the unmodified contact patch and never receive this input.
+        // Only a requested miss reduces an axle's grip. The force budgets
+        // below still decide how much that axle can turn, brake and slide.
+        frontGrip*=1-.8f*frontSlide;
         rearGrip*=1-.8f*rearSlide;
         // Brake distribution follows axle load. The driven wheels must share
         // their remaining traction with the cornering force. Blend the clutch

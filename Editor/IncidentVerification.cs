@@ -115,6 +115,7 @@ public partial class Studio
                 throw new InvalidOperationException($"Missing first impact {id} · {race.ImpactCount} · {race.Flag}");
             var hit=race.LastBarrierHit;
             var contact=race.Position;
+            int beforeContact=livePlume.Count;
             UpdateVehicle(0);
             DamageBody(model);
             CaptureCoast();
@@ -179,9 +180,9 @@ public partial class Studio
                doubleCar.DetachedWheelCount!=model.DetachedWheelCount)
                 throw new InvalidOperationException("Replay damage "+id);
             GD.Print(FormattableString.Invariant(
-                $"Incident {id} seed={race.CrashSeed?.ToString()??"none"} angle={recoveryShot} corner={hit.Corner} closing={hit.ClosingSpeed:F2} speed={hit.Incoming.Length():F2} normal={hit.Normal} wet={race.LocalWetness:F2} displacement={V.Distance(contact,race.Position):F2} wheel={race.Wheel(hit.Corner)} panels={model.DetachedPartCount} tow={race.NeedsRecovery} noTreadTicks={missing}/{rims}"));
+                $"Incident {id} seed={race.CrashSeed?.ToString()??"none"} angle={recoveryShot} corner={hit.Corner} closing={hit.ClosingSpeed:F2} speed={hit.Incoming.Length():F2} normal={hit.Normal} wet={race.LocalWetness:F2} displacement={V.Distance(contact,race.Position):F2} wheel={race.Wheel(hit.Corner)} panels={model.DetachedPartCount} tow={race.NeedsRecovery} noTreadTicks={missing}/{rims} plumeBeforeHit={beforeContact}"));
             EndSession();
-            if(incidentMarkTick!=-1 || rubber.Multimesh.VisibleInstanceCount!=0)
+            if(incidentMarkTick!=-1 || rubber.Multimesh.VisibleInstanceCount!=0 || livePlume.Count!=0)
                 throw new InvalidOperationException("Incident marks survived session "+id);
             await ToSignal(GetTree(),SceneTree.SignalName.ProcessFrame);
             cases++;
