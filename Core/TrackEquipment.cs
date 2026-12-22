@@ -139,7 +139,7 @@ public static class TrackEquipment
         return At(layout.Road, layout.StartDistance + offset);
     }
 
-    private static Sample At(Sample[] road, float d)
+    internal static Sample At(Sample[] road, float d)
     {
         d %= road[^1].Distance;
         if (d < 0) d += road[^1].Distance;

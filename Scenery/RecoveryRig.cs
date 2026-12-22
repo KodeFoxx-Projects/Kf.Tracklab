@@ -30,6 +30,10 @@ public partial class RecoveryRig : Node3D
     private readonly MeshInstance3D[] spreader=new MeshInstance3D[4];
     private MeshInstance3D jib=null!, inner=null!, outer=null!, piston=null!, cylinder=null!;
     private MeshInstance3D hinge=null!, sheave=null!, cable=null!, pulley=null!;
+    private MeshInstance3D bed=null!;
+    private readonly MeshInstance3D[] ties=new MeshInstance3D[4];
+    internal Transform3D BedPose=>bed.Transform;
+    internal bool Secured=>ties[0].Visible;
     private float spin, time;
     private readonly float[] roll=new float[6];
     private readonly Vector3[] lastContact=new Vector3[6];
@@ -218,22 +222,23 @@ public partial class RecoveryRig : Node3D
 
     private void Flatbed(Coachwork m)
     {
-        m.Box(0,1.102f,1.25f,2.868f,.194f,7.83f,Iron);
-        m.Box(0,1.206f,1.25f,2.826f,.024f,7.789f,Ink);
+        var top=new Coachwork();
+        top.Box(0,1.102f,1.25f,2.868f,.194f,7.83f,Iron);
+        top.Box(0,1.206f,1.25f,2.826f,.024f,7.789f,Ink);
         m.Box(0,.722f,5.021f,2.596f,.635f,.319f,Paint);
         m.Box(0,.406f,5.213f,2.719f,.182f,.134f,Silver);
         m.Box(0,.694f,5.194f,.613f,.172f,.036f,Cream);
         for(int i=-5;i<=5;i++)
-            m.Box(i*.241f,1.215f,1.257f,.025f,.012f,7.61f,Iron);
+            top.Box(i*.241f,1.215f,1.257f,.025f,.012f,7.61f,Iron);
         for(int s=-1;s<=1;s+=2)
         {
-            m.Box(s*1.409f,1.171f,1.243f,.083f,.129f,7.817f,Paint);
-            m.Box(s*1.438f,1.043f,1.234f,.027f,.134f,7.816f,Cream);
+            top.Box(s*1.409f,1.171f,1.243f,.083f,.129f,7.817f,Paint);
+            top.Box(s*1.438f,1.043f,1.234f,.027f,.134f,7.816f,Cream);
             for(int j=0;j<18;j++)
             {
                 float x=s*1.455f, z=-2.64f+j*.431f;
-                m.Quad(new(x,.977f,z),new(x,.977f,z+.213f),new(x,1.111f,z+.35f),new(x,1.111f,z+.139f),Stripe);
-                if((j%3)==0) m.Box(s*1.461f,1.164f,z+.141f,.032f,.046f,.154f,Amber);
+                top.Quad(new(x,.977f,z),new(x,.977f,z+.213f),new(x,1.111f,z+.35f),new(x,1.111f,z+.139f),Stripe);
+                if((j%3)==0) top.Box(s*1.461f,1.164f,z+.141f,.032f,.046f,.154f,Amber);
             }
             m.Box(s*1.079f,.66f,-.48f,.563f,.665f,3.057f,Iron);
             for(int j=0;j<3;j++)
@@ -257,6 +262,29 @@ public partial class RecoveryRig : Node3D
                 m.Quad(new(x,.513f,5.192f),new(x+s*.156f,.513f,5.192f),
                     new(x+s*.326f,.807f,5.192f),new(x+s*.17f,.807f,5.192f),Stripe);
             }
+        }
+        bed=AddMesh(top,"SlidingBed");
+        for(int i=0;i<ties.Length;i++)
+        {
+            ties[i]=Bar("RatchetStrap"+i,.058f,.024f,Amber);
+            ties[i].Hide();
+        }
+    }
+
+    // Pivot about the rear roller, then slide the bed within the checked
+    // 5.5 m tail envelope. Clamps are only fitted after the crane unloads.
+    internal void SetBed(float amount,bool secure,float width,float length)
+    {
+        var axis=new Vector3(0,Deck,5.17f);
+        var tilt=new Basis(Vector3.Right,amount*(.038f+.003f*Fleet));
+        bed.Transform=new Transform3D(tilt,axis-tilt*axis+Vector3.Back*(.22f*amount));
+        for(int i=0;i<4;i++)
+        {
+            if(!secure) { ties[i].Hide(); continue; }
+            int side=i%2==0?-1:1, end=i<2?-1:1;
+            var rail=new Vector3(side*1.38f,Deck,RecoveryPath.DeckOffset+end*(length+.24f));
+            var eye=new Vector3(side*width*.91f,Deck+.32f,RecoveryPath.DeckOffset+end*length*.68f);
+            Stretch(ties[i],rail,eye);
         }
     }
 

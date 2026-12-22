@@ -13,7 +13,8 @@ public partial class Studio
         string request=race.DriverRequestsHelp && race.AutoDrive?" · Assistance requested":"";
         string aero=race.DownforceLoss>0?FormattableString.Invariant($" · Downforce reduced {race.DownforceLoss*100:F0}%"):"";
         string radiator=race.CoolingDamaged?FormattableString.Invariant($" · Cooling damaged, coolant {race.CoolantTempC:F0} °C"):"";
-        return $"Damage · {DamageRegion()} · Severity {race.Damage}/4 · {response}{request}{aero}{radiator}";
+        string controls=FormattableString.Invariant($" · steering={race.SteeringDamage:F2} brakes={race.BrakeDamage:F2} engine={race.EngineDamage:F2} cut={race.EngineCut}");
+        return $"Damage · {DamageRegion()} · Severity {race.Damage}/4 · {response}{request}{aero}{radiator}{controls}";
     }
 
     void LogCoolant(string note)
@@ -54,6 +55,22 @@ public partial class Studio
     {
         static string Side(int index)=>index switch { 0=>"FL",1=>"FR",2=>"RL",3=>"RR",_=>"" };
         if(race.ThermalFailure) return "ENGINE OVERHEATED";
+        for(int i=0;i<4;i++)
+        {
+            if(race.Wheel(i)==WheelDamage.Hanging) return Side(i)+" WHEEL HANGING";
+            if(race.Wheel(i)==WheelDamage.Detached && race.CrackedRim(i)) return Side(i)+" RIM LOST";
+        }
+        if(!race.HasLostWheel)
+        {
+            if(race.SteeringDamage>=1) return "STEERING FAILURE";
+            if(race.BrakeDamage>=1) return "BRAKE FAILURE";
+            if(race.EngineDamage>=1) return "ENGINE FAILURE";
+            for(int i=0;i<4;i++)
+            {
+                if(race.Wheel(i)==WheelDamage.Cracked) return Side(i)+" CRACKED RIM";
+                if(race.Wheel(i)==WheelDamage.Punctured) return Side(i)+" PUNCTURE";
+            }
+        }
         // A wheel may have detached along with its suspension. Check the
         // persistent wheel states, even after another corner takes a hit.
         if(race.HasLostWheel || race.HasTornTyre && !race.SuspensionBroken)

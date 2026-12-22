@@ -17,13 +17,13 @@ public partial class Studio
     // Most saved circuits get three shots. Only add the fourth when a
     // real object survived clearance checks on this exact edited layout.
     static float FlightDuration(float metres,bool hasSite) =>
-        Math.Clamp(3.55f+metres*.00070f+(hasSite?1.65f:0),4,10);
+        Math.Clamp(5.68f+metres*.00112f+(hasSite?2.64f:0),6.4f,16);
 
     void PlanFlight()
     {
         flyoverSite=world.FlyoverSite;
         flyoverEnd=FlightDuration(layout.Length,flyoverSite.HasValue);
-        float siteSeconds=flyoverSite.HasValue?Math.Min(2.6f,flyoverEnd*.262f):0;
+        float siteSeconds=flyoverSite.HasValue?Math.Min(4.16f,flyoverEnd*.262f):0;
         float remainder=flyoverEnd-siteSeconds;
         flyoverSiteAt=remainder*.35f;
         flyoverApex=flyoverSiteAt+siteSeconds;
@@ -308,8 +308,9 @@ public partial class Studio
         hidden.PreviewTitle="Private test title";
         Check(LoadingShotFor(hidden)==null && LoadingShotFor(airfield[0]) is {} airportShot &&
             LoadingReels[airportShot].Name==Heathrow.Venue,"private preview and venue match");
-        Check(FlightDuration(120,false)==4 && FlightDuration(20000,true)==10 &&
-            FlightDuration(3000,true)>FlightDuration(3000,false),"flight duration bounds");
+        Check(FlightDuration(120,false)==6.4f && FlightDuration(20000,true)==16 &&
+            Mathf.IsEqualApprox(FlightDuration(3000,true),11.68f) &&
+            Mathf.IsEqualApprox(FlightDuration(3000,false),9.04f),"short, long and typical flight durations");
         foreach(var (course,type,weather) in new[]{(airfield[0],CarClass.Formula,0),
             (examples[4],CarClass.GT,3),(city[0],CarClass.Truck,0),
             (airfield[1],CarClass.GT,0),(airfield[2],CarClass.Truck,3),
@@ -348,12 +349,17 @@ public partial class Studio
                 Check(camera.Transform.IsFinite() && camera.Projection==Camera3D.ProjectionType.Perspective,"finite shot");
             }
             bool featured=course==airfield[0] || course==city[0] || course==examples[4];
-            Check(flyoverEnd is >=4 and <=10 && flyoverSite.HasValue==(course!=custom),"duration and placed subject "+course.Name);
+            Check(flyoverEnd is >=6.4f and <=16 && flyoverSite.HasValue==(course!=custom) &&
+                flyoverSiteAt>0 && flyoverApex<flyoverPit && flyoverPit<flyoverEnd &&
+                (flyoverSite.HasValue?flyoverApex-flyoverSiteAt is >=2 and <=4.17f:flyoverApex==flyoverSiteAt),
+                "duration and placed subject "+course.Name);
             At(flyoverSiteAt*.52f);
             if(featured) await capture($"Flyover-{type}-Overview");
             if(flyoverSite.HasValue)
             {
                 At((flyoverSiteAt+flyoverApex)*.5f);
+                Check(FlyoverCaption(track,flyoverClock).Detail==flyoverSite.Value.Name &&
+                    !camera.IsPositionBehind(flyoverSite.Value.Target),"named landmark on screen");
                 if(featured) await capture($"Flyover-{type}-Landmark");
             }
             At((flyoverApex+flyoverPit)*.5f);
@@ -373,7 +379,7 @@ public partial class Studio
             Check(!circuitFlyover && camera.Transform.IsEqualApprox(flyoverChase) && camera.Fov==flyoverFov &&
                 route.Visible==flyoverGuide && state==(race.Position,race.Speed,race.LapTime,race.TyreTemp,race.Fuel,runTick),
                 "handoff and input skip");
-            GD.Print($"Flyover {course.Name} {flyoverEnd:F2}s {type} turn {flyoverTurn} held the car and restored chase");
+            GD.Print($"Flyover {course.Name} {flyoverEnd:F2}s {type} turn {flyoverTurn} held the car and restored chase, landmark {flyoverApex-flyoverSiteAt:F2}s");
             EndSession();
         }
         PrepareRace();
@@ -386,6 +392,13 @@ public partial class Studio
         CircuitFlyoverInput(new InputEventJoypadButton { Pressed=true,ButtonIndex=JoyButton.A,Device=Math.Max(0,selectedPad) });
         Check(!circuitFlyover && !flyoverScore.Playing && camera.Transform.IsEqualApprox(flyoverChase),"controller skip and score stop");
         muted=true;
+        EndSession();
+        PrepareRace();
+        StartHotlap();
+        await AwaitLoad(true);
+        CircuitFlyoverInput(new InputEventKey { Pressed=true,Keycode=Key.Escape });
+        Check(!circuitFlyover && runTick==0 && camera.Transform.IsEqualApprox(flyoverChase),
+            "first-frame skip without advancing the simulation");
         EndSession();
         PrepareRace();
         StartHotlap();

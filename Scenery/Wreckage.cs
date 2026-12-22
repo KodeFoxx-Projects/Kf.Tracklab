@@ -7,16 +7,29 @@ namespace TrackLab;
 
 public partial class RaceCar
 {
-    private sealed class WheelState(Vector3 seat,float width,Mesh original)
+    private class RollingPart(Vector3 seat,float width)
     {
         public readonly Vector3 Seat=seat;
         public readonly float Width=width;
-        public readonly Mesh Original=original;
-        public MeshInstance3D? Hub, Shadow, LooseHub, Stub;
-        public Mesh? Shredded;
-        public bool Torn, Detached, Resting;
-        public float Phase, Age, Yaw, Lean, RollSpeed, Camber;
+        public MeshInstance3D? Shadow;
+        public bool Resting;
+        public float Phase, Age, Yaw, Lean, RollSpeed;
         public Vector3 Velocity, FloorPoint, Normal;
+    }
+
+    private sealed class WheelState(Vector3 seat,float width,Mesh original) : RollingPart(seat,width)
+    {
+        public readonly Mesh Original=original;
+        public MeshInstance3D? Hub, LooseHub, Stub, Link;
+        public Mesh? Shredded;
+        public bool Torn, Detached;
+        public WheelDamage Stage;
+        public float Camber, Impact;
+        public LoosePiece? Casing, Chip;
+    }
+    private sealed class LoosePiece(Vector3 seat,float width,MeshInstance3D mesh) : RollingPart(seat,width)
+    {
+        public readonly MeshInstance3D Mesh=mesh;
     }
 
     private readonly List<WheelState> _wheelStates=new(4);
@@ -28,11 +41,191 @@ public partial class RaceCar
 
     /// <summary>Optional surface sampler for wheels leaving the impact plane on a hill.</summary>
     public Func<V,float>? DebrisHeight { get; set; }
+    internal HotLap? DebrisTrack { get; set; }
+    internal int LooseTyreCount { get; private set; }
+    internal int BrokenRimCount { get; private set; }
+    internal int HangingCount { get; private set; }
     public int DetachedWheelCount { get; private set; }
     public int TornTyreCount { get; private set; }
     public int DetachedLinkCount { get; private set; }
     public int DetachedHubCount { get; private set; }
     public float CrushAmount { get; private set; }
+
+    // Keep imported resources on the car, with one converted mesh per axle.
+    // The brake disc is a child of the wheel and must not inherit rim scaling.
+    PackedScene? _damageLibrary;
+    readonly Dictionary<(string,float),ArrayMesh> _damageMeshes=new();
+    Mesh WheelPart(string name,float width)
+    {
+        if(_damageMeshes.TryGetValue((name,width),out var mesh)) return mesh;
+        _damageLibrary??=GD.Load<PackedScene>("res://Assets/WheelDamage.glb");
+        var root=_damageLibrary.Instantiate<Node3D>();
+        try
+        {
+            var source=((MeshInstance3D)root.FindChild(name,true,false)).Mesh;
+            var scale=new Transform3D(Basis.FromScale(new Vector3(width,_radius,_radius)),Vector3.Zero);
+            mesh=new ArrayMesh();
+            for(int i=0;i<source.GetSurfaceCount();i++)
+            {
+                using var surface=new SurfaceTool();
+                surface.AppendFrom(source,i,scale);
+                surface.SetMaterial(source.SurfaceGetMaterial(i));
+                surface.Commit(mesh);
+            }
+            return _damageMeshes[(name,width)]=mesh;
+        }
+        finally { root.Free(); }
+    }
+
+    internal void MatchWheel(int index,WheelDamage next,bool bare,bool cracked,float speed,BarrierImpact hit)
+    {
+        var state=_wheelStates[index];
+        if(next<=state.Stage) return;
+        var wheel=_wheels[index];
+        int side=Math.Sign(state.Seat.X);
+        var frame=IsInsideTree()?GlobalTransform:Transform;
+        var arm=frame.Basis*state.Seat;
+        var pointSpeed=hit.Incoming+hit.Yaw*new V(-arm.Z,arm.X);
+        var normal=hit.Normal;
+        // Resolve only the component into the wall. Preserve tangential motion,
+        // including the opposite yaw contribution at the front and rear axles.
+        pointSpeed-=normal*(1.28f*Math.Min(0,V.Dot(pointSpeed,normal)));
+        var push=frame.Basis.X*side;
+        Vector3 Release(float gain,float lift)
+        {
+            var motion=new Vector3(pointSpeed.X,0,pointSpeed.Y)*gain+push*2;
+            var n=new Vector3(normal.X,0,normal.Y);
+            motion-=n*Math.Min(0,motion.Dot(n));
+            motion.Y=lift;
+            return motion;
+        }
+        LoosePiece ShedPart(string name,LoosePiece? piece,bool chip)
+        {
+            if(piece==null)
+            {
+                var part=new MeshInstance3D { Name=name+index,Mesh=WheelPart(name,state.Width),TopLevel=true };
+                AddChild(part);
+                piece=new(state.Seat,chip?_radius*.12f:state.Width,part);
+                if(!chip) piece.Shadow=LooseWheelShadow(index);
+            }
+            piece.Mesh.Show();
+            piece.Mesh.Transform=frame*wheel.Transform;
+            piece.Shadow?.Show();
+            if(piece.Shadow!=null) piece.Shadow.Position=piece.Mesh.Position-Vector3.Up*(_radius-.04f);
+            piece.Phase=_spin;
+            piece.Yaw=MathF.Atan2(frame.Basis.Z.X,frame.Basis.Z.Z);
+            piece.Lean=piece.Age=0;
+            piece.Resting=false;
+            piece.FloorPoint=frame.Origin;
+            piece.Normal=frame.Basis.Y;
+            piece.Velocity=Release(chip?.32f:.64f,chip?2.36f:1.55f+Math.Min(3,speed*.08f));
+            piece.RollSpeed=chip?29:-(pointSpeed.Length()>1?pointSpeed.Length():speed)/_radius;
+            return piece;
+        }
+        if(state.Stage==WheelDamage.Hanging)
+        {
+            state.Link?.Hide();
+            HangingCount--;
+        }
+        if(next==WheelDamage.Punctured)
+        {
+            wheel.Position=state.Seat-Vector3.Up*(.11f*_radius);
+            state.Camber=side*.095f;
+        }
+        else if(next==WheelDamage.Hanging)
+        {
+            HangingCount++;
+            state.Age=0;
+            state.Camber=side*.54f;
+            if(state.Link==null)
+            {
+                var link=new Coachwork();
+                link.Beam(Vector3.Zero,Vector3.Back,.016f,Carbon,7);
+                state.Link=Install(this,"RetainedLink"+index,link);
+            }
+            state.Link.Show();
+            Hang(index,state,0);
+        }
+        if(bare && !state.Torn)
+        {
+            state.Casing=ShedPart("LooseTyre",state.Casing,false);
+            LooseTyreCount++;
+            DamageWheel(index,false,speed);
+        }
+        if(cracked && state.Stage!=WheelDamage.Cracked)
+        {
+            state.Chip=ShedPart("RimChip",state.Chip,true);
+            BrokenRimCount++;
+            wheel.Mesh=WheelPart("CrackedRim",state.Width);
+            wheel.MaterialOverride=null;
+            state.Camber=side*.23f;
+        }
+        if(next==WheelDamage.Detached)
+        {
+            DamageWheel(index,true,speed);
+            if(hit.ClosingSpeed>0)
+            {
+                state.Velocity=Release(.74f,Math.Min(7,1.5f+.09f*speed));
+                state.RollSpeed=-hit.Incoming.Length()/(_radius*(bare?.713f:1));
+            }
+        }
+        state.Stage=next;
+        state.Impact=speed;
+        SetStance();
+    }
+
+    void Hang(int index,WheelState state,float dt)
+    {
+        state.Age+=dt;
+        float side=Math.Sign(state.Seat.X);
+        float swing=MathF.Sin(14*state.Age)*MathF.Exp(-1.85f*state.Age);
+        state.Camber=side*(.83f+.29f*swing);
+        var start=state.Seat+new Vector3(-side*.29f,.08f,-.08f);
+        var hub=state.Seat+new Vector3(side*(.15f+.045f*swing),.023f,.12f+.09f*swing);
+        var rod=hub-start;
+        _wheels[index].Position=hub;
+        state.Link!.Transform=new(Basis.LookingAt(-rod,Vector3.Up)*Basis.FromScale(new(1,1,rod.Length())),start);
+    }
+
+    // A fixed-size pose ring in Studio owns the recording. Keep only transforms
+    // here, never a reference to a live node or a second physics simulation.
+    internal readonly record struct WheelPose(WheelDamage Stage,float Impact,bool Bare,bool Cracked,
+        Transform3D Wheel,Transform3D Link,Transform3D Tyre,Transform3D Chip,Transform3D Shadow,Transform3D TyreShadow);
+
+    internal void RecordWheels(Span<WheelPose> poses)
+    {
+        for(int i=0;i<4;i++)
+        {
+            var state=_wheelStates[i];
+            poses[i]=state.Stage==WheelDamage.Intact ? default :
+                new(state.Stage,state.Impact,state.Torn,state.Chip?.Mesh.Visible==true,_wheels[i].Transform,
+                    state.Link?.Visible==true?state.Link.Transform:default,
+                    state.Casing?.Mesh.Visible==true?state.Casing.Mesh.Transform:default,
+                    state.Chip?.Mesh.Visible==true?state.Chip.Mesh.Transform:default,
+                    state.Shadow?.Visible==true?state.Shadow.Transform:default,
+                    state.Casing?.Shadow?.Visible==true?state.Casing.Shadow.Transform:default);
+        }
+    }
+
+    internal void ReplayWheels(ReadOnlySpan<WheelPose> poses)
+    {
+        for(int i=0;i<4;i++)
+        {
+            var pose=poses[i];
+            if(pose.Stage==WheelDamage.Intact) continue;
+            MatchWheel(i,pose.Stage,pose.Bare,pose.Cracked,pose.Impact,default);
+            var state=_wheelStates[i];
+            _wheels[i].Transform=pose.Wheel;
+            if(state.Detached) state.Shadow!.Transform=pose.Shadow;
+            if(pose.Stage==WheelDamage.Hanging) state.Link!.Transform=pose.Link;
+            if(pose.Bare)
+            {
+                state.Casing!.Mesh.Transform=pose.Tyre;
+                state.Casing.Shadow!.Transform=pose.TyreShadow;
+            }
+            if(pose.Cracked) state.Chip!.Mesh.Transform=pose.Chip;
+        }
+    }
 
     private void InitDamage()
     {
@@ -40,6 +233,9 @@ public partial class RaceCar
         _seatedDriver=_pilot;
         _seatHome=_pilot!.Transform;
         DetachedHubCount=DetachedWheelCount=TornTyreCount=DetachedLinkCount=0;
+        LooseTyreCount=BrokenRimCount=HangingCount=0;
+        _damageMeshes.Clear();
+        DebrisTrack=null;
         _intactCount=_parts.Count;
         _frontBay=_rearBay=null;
         CrushAmount=0;
@@ -74,6 +270,8 @@ public partial class RaceCar
         var state=_wheelStates[index];
         if(state.Detached || state.Torn && !detached) return;
         var wheel=_wheels[index];
+        state.Stage=detached?WheelDamage.Detached:WheelDamage.Torn;
+        state.Impact=speed;
         if(!detached)
         {
             state.Torn=true;
@@ -112,7 +310,7 @@ public partial class RaceCar
             wheel.Transform=at;
             // Lower loads can strip a wheel off a retained upright. A heavy
             // hit takes the brake, hub and outer joint with the wheel.
-            if(impact>=(_model==CarClass.Formula?38:48))
+            if(!state.Torn && impact>=(_model==CarClass.Formula?38:48))
             {
                 DetachedHubCount++;
                 state.LooseHub ??= LooseHub(wheel,state);
@@ -229,23 +427,37 @@ public partial class RaceCar
             if(state.Hub!=null) state.Hub.Transform=pose;
     }
 
-    private void RollWheels(float delta)
+    internal void RollWheels(float delta)
     {
-        int substeps=Math.Max(1,(int)MathF.Ceiling(delta*90));
+        if(delta<=0 || DetachedWheelCount+LooseTyreCount+BrokenRimCount+HangingCount==0) return;
+        int substeps=Math.Max(1,(int)MathF.Ceiling(delta*120));
         float dt=delta/substeps;
         for(int i=0;i<_wheelStates.Count;i++)
         {
             var w=_wheelStates[i];
-            if(!w.Detached || w.Resting) continue;
-            var wheel=_wheels[i];
+            if(w.Stage==WheelDamage.Hanging) Hang(i,w,delta);
+            if(w.Detached) Roll(i,w,_wheels[i],w.Torn?_radius*.713f:_radius);
+            if(w.Casing is {Resting:false} tyre) Roll(i,tyre,tyre.Mesh,_radius);
+            if(w.Chip is {Resting:false} chip) Roll(i,chip,chip.Mesh,_radius*.2f);
+        }
+
+        void Roll(int i,RollingPart w,MeshInstance3D wheel,float radius)
+        {
+            if(w.Resting) return;
             var point=wheel.Position;
-            float radius=w.Torn?_radius*.713f:_radius;
             float ground=0;
             for(int j=0;j<substeps;j++)
             {
                 w.Age+=dt;
                 w.Velocity.Y-=9.81f*dt;
+                var previous=new V(point.X,point.Z);
                 point+=w.Velocity*dt;
+                if(DebrisTrack!=null && DebrisTrack.DebrisContact(previous,new(point.X,point.Z),radius,out var n,out var contact))
+                {
+                    point.X=contact.X; point.Z=contact.Y;
+                    var inward=new Vector3(n.X,0,n.Y);
+                    w.Velocity-=inward*(1.34f*Math.Min(0,w.Velocity.Dot(inward)));
+                }
                 ground=DebrisHeight?.Invoke(new V(point.X,point.Z)) ??
                     w.FloorPoint.Y-((point.X-w.FloorPoint.X)*w.Normal.X+(point.Z-w.FloorPoint.Z)*w.Normal.Z)/Math.Max(.1f,w.Normal.Y);
                 var planar=new Vector2(w.Velocity.X,w.Velocity.Z);
@@ -257,7 +469,7 @@ public partial class RaceCar
                 w.Yaw=Mathf.LerpAngle(w.Yaw,turn,Math.Min(1,dt*6));
                 w.Lean=sign*Mathf.Lerp(.119f+wobble,MathF.PI*.5f,fall);
                 // Lowest point of a tilted cylinder, from upright tread to flat hub.
-                float hub=w.LooseHub?.Visible==true?w.Width*.28f+.107f:0;
+                float hub=w is WheelState {LooseHub.Visible:true}?w.Width*.28f+.107f:0;
                 float support=Math.Abs(MathF.Cos(w.Lean))*radius+Math.Abs(MathF.Sin(w.Lean))*Math.Max(hub,.5f*w.Width);
                 float floor=ground+.014f+support;
                 if(point.Y<floor)
@@ -270,7 +482,11 @@ public partial class RaceCar
                         w.Velocity.Z*=.88f;
                     }
                     else w.Velocity.Y=0;
-                    float brake=MathF.Exp(-dt*(.74f+fall*4));
+                    float friction=DebrisTrack?.DebrisSurface(new(point.X,point.Z)) switch
+                    {
+                        Surface.Gravel=>2.8f, Surface.Grass=>1.48f, Surface.Kerb=>.94f, _=>.74f
+                    };
+                    float brake=MathF.Exp(-dt*(friction+fall*4));
                     w.Velocity.X*=brake;
                     w.Velocity.Z*=brake;
                     w.RollSpeed=Mathf.Lerp(w.RollSpeed,-pace/radius,Math.Min(1,dt*22));
@@ -285,7 +501,8 @@ public partial class RaceCar
             }
             var rotation=new Basis(Vector3.Up,w.Yaw)*new Basis(Vector3.Back,w.Lean)*new Basis(Vector3.Right,w.Phase);
             wheel.Transform=new Transform3D(rotation,point);
-            w.Shadow!.Position=new Vector3(point.X,ground+.046f,point.Z);
+            if(w.Shadow==null) return;
+            w.Shadow.Position=new Vector3(point.X,ground+.046f,point.Z);
             float area=.63f+.31f*Math.Abs(MathF.Sin(w.Lean));
             w.Shadow.Scale=new Vector3(area,1,area);
         }
@@ -299,11 +516,21 @@ public partial class RaceCar
         for(int i=0;i<_wheelStates.Count;i++)
         {
             var state=_wheelStates[i];
+            ClearPiece(state.Casing);
+            ClearPiece(state.Chip);
             if(!state.Detached) continue;
             state.Resting=true;
             _wheels[i].Hide();
             state.Shadow!.Hide();
         }
+    }
+
+    static void ClearPiece(LoosePiece? piece)
+    {
+        if(piece==null) return;
+        piece.Resting=true;
+        piece.Mesh.Hide();
+        piece.Shadow?.Hide();
     }
 
     private void RestoreDamage()
@@ -314,6 +541,10 @@ public partial class RaceCar
             var state=_wheelStates[i];
             if(!state.Detached && !state.Torn && state.Camber==0) continue;
             state.Camber=0;
+            state.Stage=WheelDamage.Intact;
+            state.Link?.Hide();
+            ClearPiece(state.Casing);
+            ClearPiece(state.Chip);
             state.Torn=state.Detached=false;
             state.Hub?.Hide();
             state.LooseHub?.Hide();
@@ -323,12 +554,15 @@ public partial class RaceCar
             wheel.TopLevel=false;
             wheel.Transform=new Transform3D(new Basis(Vector3.Right,_spin),state.Seat);
             wheel.Mesh=state.Original;
+            wheel.MaterialOverride=_paint;
             wheel.Show();
         }
         _chassis.Mesh=_originalBody;
         foreach(var (lens,_) in _lamps) lens.Restore();
         CrushAmount=0;
         DetachedHubCount=TornTyreCount=DetachedWheelCount=DetachedLinkCount=0;
+        LooseTyreCount=BrokenRimCount=HangingCount=0;
+        DebrisTrack=null;
         SetStance();
     }
 }

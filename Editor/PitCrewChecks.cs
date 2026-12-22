@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using V=System.Numerics.Vector2;
 
 namespace TrackLab;
 
@@ -66,6 +67,8 @@ public partial class Studio
                     Ink(wheels[0])==initial,"stationary crew and revised spare on approach");
                 if(repair)
                 {
+                    car.Crush(0,20,0);
+                    car.BreakParts(0,14,false,true);
                     car.DamageWheel(0,true,50);
                     car.DamageWheel(3,false,30);
                     car.ClearDebris();
@@ -77,7 +80,7 @@ public partial class Studio
                 var uniforms=crew.FindChildren("Uniform*","MeshInstance3D",true,false)
                     .Cast<MeshInstance3D>().Where(s=>s.IsVisibleInTree()).ToArray();
                 bool fullTeam=type is CarClass.Formula or CarClass.Truck;
-                Check(uniforms.Length==(fullTeam?16:10),"complete team");
+                Check(uniforms.Length==(fullTeam?16:10)+(repair?3:0),"complete team");
                 Check(uniforms.Select(s=>s.Name).Distinct().Count()==4,"four crew builds");
                 foreach(var suit in uniforms)
                 {
@@ -136,12 +139,49 @@ public partial class Studio
                 }
                 if(repair)
                 {
+                    float start=.48f*routine,span=work.Duration-.2625f*routine-start;
+                    var damaged=crew.GetNode<MeshInstance3D>("NoseDamaged");
+                    var replacement=crew.GetNode<MeshInstance3D>("NoseReplacement");
+                    var front=car.GetNode<MeshInstance3D>("Front");
+                    var rear=car.GetNode<MeshInstance3D>("Rear");
+                    var gun=crew.GetNode<Node3D>("Gun0");
+                    float inspectAt=2.57f*scale;
+                    Pose(inspectAt);
+                    var seated=gun.Position;
+                    var soundCorner=crew.GetNode<Node3D>("Gun1").Position;
+                    for(int cycle=0;cycle<2;cycle++)
+                    {
+                        Pose(inspectAt+(cycle+.5f)*8/9);
+                        Check(seated.DistanceTo(gun.Position)>.3f &&
+                            soundCorner.IsEqualApprox(crew.GetNode<Node3D>("Gun1").Position),"inspect only damaged hub");
+                        Pose(inspectAt+(cycle+1)*8f/9);
+                        Check(seated.DistanceTo(gun.Position)<.001f,"reseat tool at hub");
+                    }
+                    Check(crew.GetNode<MeshInstance3D>("TailReplacement").IsVisibleInTree() &&
+                        !crew.GetNode<MeshInstance3D>("TailDamaged").Visible && !rear.Visible,
+                        "missing rear panel only gets a replacement");
+                    Pose(start+span*.43f);
+                    Check(front.Layers==0 && damaged.Mesh==front.Mesh && damaged.Mesh!=replacement.Mesh &&
+                        damaged.IsVisibleInTree() && replacement.IsVisibleInTree() &&
+                        damaged.Position.DistanceTo(replacement.Position)>3,"folded panel carried out");
+                    var moved=damaged.Transform;
+                    Pose(start+span*.43f);
+                    Check(moved==damaged.Transform,"frozen repair");
+                    Pose(start+span*.65f);
+                    Check(Math.Abs(replacement.Position.X) is >.15f and <2.3f,"carry spare towards nose");
+                    Pose(start+span*.84f);
+                    Check(replacement.Position.DistanceTo(new Vector3(0,.085f,0))<.001f,
+                        "replacement seated at original position on lift");
                     Pose(routine);
                     Check(crew.IsVisibleInTree() && car.Position.DistanceTo(parked.Origin)>.08f,"repair holds lift");
                 }
                 Pose(work.Duration-.35f*scale);
                 Check(car.Transform.IsEqualApprox(parked) && car.DetachedWheelCount==0 && car.TornTyreCount==0,
                     "repaired and lowered before release");
+                if(repair)
+                    Check(car.DetachedPartCount==0 && car.GetNode<MeshInstance3D>("Front").Layers!=0 &&
+                        car.GetNode<MeshInstance3D>("Rear").Visible && !crew.GetNode<Node3D>("NoseReplacement").Visible &&
+                        !crew.GetNode<Node3D>("NoseDamaged").Visible,"one complete shell at release");
                 Pose(work.Duration);
                 Check(car.Transform.IsEqualApprox(parked) && !crew.IsVisibleInTree() &&
                     wheels.All(w=>w.IsVisibleInTree()) && wheels.Select(w=>w.Layers).SequenceEqual(layers) &&
@@ -172,9 +212,275 @@ public partial class Studio
             }
         }
         car.Free();
+        GD.Print($"Pit repair passed · {checks/2} folded noses and missing rear panels · pickup, fit and release");
         GD.Print($"Pit crew peak grip offsets · wheel gun {maxGunError*1000:F3} mm · jack {maxJackError*1000:F3} mm");
         if(DisplayServer.GetName()!="headless") await CapturePitCrew(capture);
+        await VerifyPitViews(capture);
         GD.Print($"Pit crew probe passed · {checks} stops · both pit sides and detail levels · routine and extended repair · max hub offset {maxHubError*1000:F4} mm");
+    }
+
+    // Time the HUD and release against the actual 120 Hz service, independently
+    // of the parked comparison frames above. Optional frames are sampled at
+    // 60 Hz so encoding them at 30 fps gives a half-speed inspection clip.
+    async Task VerifyPitViews(Func<string,Task> capture)
+    {
+        static void Check(bool success,string detail)
+        {
+            if(!success) throw new InvalidOperationException("Pit views · "+detail);
+        }
+        bool render=DisplayServer.GetName()!="headless";
+        bool movie=render && OS.GetCmdlineUserArgs().Contains("--pit-service-frames");
+        Switch(examples.Single(t=>t.Name=="Circuit Zolder").Copy());
+        carClass=CarClass.Formula;
+        program=RunPlan.Push;
+        autopilot=true;
+        PrepareRace();
+        conditions=0;
+        selectedTyres=TyreCompound.Medium;
+        StartSession();
+        muted=true;
+        hudHidden=false;
+        sound.Silence(true);
+        SetBroadcast(0);
+        SetCinematicFocus(0,0,0);
+        CameraMode(Chase.Chase);
+        // Skip the out lap only. The lock, service, camera changes and exit
+        // all run through normal TickSession, including compound updates.
+        for(int i=0;i<120*480 && !race.ArrivingAtPit;i++)
+        {
+            race.Step(StepTime,0,0,0);
+            if(race.Lap>0 && !race.PitRequested) race.RequestPit();
+        }
+        Check(race.ArrivingAtPit && race.QueueTyres(TyreCompound.Soft),"approach and queue Soft");
+        ResetRadio();
+        phaseBefore=race.Phase;
+        for(int i=0;i<120*80 && race.ServiceRemaining==0;i++) TickSession(StepTime);
+        var work=race.LastService;
+        Check(race.ServiceRemaining>0 && work.OldSet==TyreCompound.Medium &&
+            work.NewSet==TyreCompound.Soft && ActiveRaceCamera==0 && angle==Chase.Director &&
+            beforeService==Chase.Chase && tvShot==TvShot.Pit && race.AutoDrive,"TV cut at lock");
+        await capture("PitCrew-HudLock");
+        var crew=model.GetNode<Node3D>("PitCrew");
+        void KeyCamera()
+        {
+            using var key=new InputEventKey{Keycode=Key.C,Pressed=true};
+            RaceInput(key);
+        }
+        void PadCamera()
+        {
+            selectedPad=17;
+            using var button=new InputEventJoypadButton{Device=selectedPad,ButtonIndex=padButtons[0],Pressed=true};
+            Check(HandlePad(button),"mapped camera action");
+            selectedPad=-1;
+            usingPad=false;
+        }
+        var wide=camera.Transform;
+        KeyCamera();
+        var wheel=camera.Transform;
+        Check(serviceView==PitView.Wheel && wheel!=wide,"keyboard selects low wheel");
+        PadCamera();
+        Check(serviceView==PitView.Onboard && camera.Transform!=wheel,"controller selects onboard");
+        var held=(race.ServiceRemaining,camera.Transform);
+        PauseRace(true);
+        TickSession(.1);
+        Check(held==(race.ServiceRemaining,camera.Transform),"freeze onboard while paused");
+        PauseRace(false);
+        await capture("PitCrew-HudPausedResume");
+        var buttonPosition=new Vector2(Size.X/2+40,39);
+        Check(Hit(buttonPosition)?.Click!=null,"pointer reaches overhead camera");
+        foreach(bool down in new[]{true,false})
+        {
+            using var click=new InputEventMouseButton{Position=buttonPosition,ButtonIndex=MouseButton.Left,Pressed=down};
+            _GuiInput(click);
+        }
+        Check(serviceView==PitView.Overhead && camera.Position.DistanceTo(model.Position)>9,"pointer selects overhead");
+        KeyCamera();
+        Check(serviceView==PitView.Wide && camera.Transform.IsEqualApprox(wide),"wide view wraps");
+        int frames=0;
+        bool released=false;
+        for(int tick=0;tick<120*6;tick+=2)
+        {
+            if(tick>0) TickSession(2*StepTime);
+            bool working=race.ServiceRemaining>0;
+            Check(crew.Visible==working && model.Compound==race.Compound &&
+                race.Compound==(working?work.OldSet:work.NewSet),"mounted set and release at tick "+tick);
+            if(working)
+            {
+                Check(Math.Abs(work.Duration-race.ServiceRemaining-tick*StepTime)<.001f,"service clock drift");
+                if(tick==48 || tick==120 || tick==216 || tick==288) KeyCamera();
+                if(tick==88 || tick==168 || tick==240 || tick==336)
+                {
+                    await capture("PitCrew-Hud"+serviceView);
+                    GD.Print($"Pit camera {serviceView} · tick {tick} · elapsed {work.Duration-race.ServiceRemaining:F3} · mounted {model.Compound}");
+                }
+            }
+            if(movie)
+            {
+                QueueRedraw();
+                await ToSignal(RenderingServer.Singleton,RenderingServer.SignalName.FramePostDraw);
+                using var image=GetViewport().GetTexture().GetImage();
+                Check(image.SavePng(ProbePath($"Builds/PitCrew-Clock-{frames++:D3}.png"))==Error.Ok,"frame write");
+            }
+            if(working) continue;
+            if(!released)
+            {
+                released=true;
+                Check(releaseTick>=0 && serviceView==null && ActiveRaceCamera==(int)Chase.Chase &&
+                    race.CompletedStops==1 && Math.Abs((releaseTick-serviceStartTick)*StepTime-work.Duration)<.01f,
+                    "release clock and previous driving camera");
+                await capture("PitCrew-HudRelease");
+            }
+            if(!movie || tick>=work.Duration*120+48) break;
+        }
+        Check(released && releaseTick>=0 && race.ServiceRemaining==0 && !crew.Visible,"released without crew");
+        KeyCamera();
+        Check(angle==Chase.Aerial,"driving camera shortcut restored");
+        PadCamera();
+        Check(angle==Chase.Circuit,"mapped control restored");
+        GD.Print($"Pit timeline passed · {work.Duration:F2} s · {work.OldSet} → {model.Compound} · {(releaseTick-serviceStartTick)} ticks · {frames} frames");
+        VerifyPitPaint(Check);
+        EndSession();
+        VerifyPitRestore(Check);
+    }
+
+    void VerifyPitRestore(Action<bool,string> check)
+    {
+        carClass=CarClass.Formula;
+        autopilot=true;
+        StartSession();
+        int stops=0;
+        foreach(var prior in Enum.GetValues<Chase>())
+        foreach(bool cancel in new[]{false,true})
+        {
+            race.AutoDrive=true;
+            CameraMode(prior);
+            bool guideBefore=route.Visible;
+            for(int i=0;i<120*480 && !race.ArrivingAtPit;i++)
+            {
+                race.Step(StepTime,0,0,0);
+                if(race.Lap>0 && !race.PitRequested) race.RequestPit();
+            }
+            check(race.ArrivingAtPit,"repeat approach");
+            // Alternate between AI and driver-controlled braking for the
+            // final metre. Use the same car and session across visits.
+            bool ai=prior is Chase.Chase or Chase.Circuit;
+            for(int i=0;i<120*80 && race.ServiceRemaining==0;i++)
+            {
+                if(!ai && race.Speed<1.6f && V.DistanceSquared(race.Position,race.Bay.Position)<3)
+                    race.AutoDrive=false;
+                race.Step(StepTime,0,0,race.AutoDrive?0:.65f);
+            }
+            check(race.ServiceRemaining>0 && race.AutoDrive==ai,"repeat lock and ownership "+prior);
+            UpdateVehicle(0);
+            FollowCar(0);
+            check(angle==Chase.Director && beforeService==prior && serviceView==PitView.Wide &&
+                tvShot==TvShot.Pit && race.AutoDrive==ai,"temporary TV "+prior);
+            if(cancel)
+            {
+                SelectRaceCamera((int)PitView.Onboard);
+                RecoverCar();
+            }
+            else
+            {
+                for(int i=0;i<120*20 && race.ServiceRemaining>0;i++)
+                {
+                    if(i==52) SelectRaceCamera((int)PitView.Onboard);
+                    race.Step(StepTime,0,0,0);
+                    if(i%8!=0 && race.ServiceRemaining>0) continue;
+                    UpdateVehicle(8*StepTime);
+                    FollowCar(8*StepTime);
+                    if(i>52 && race.ServiceRemaining>0) check(serviceView==PitView.Onboard,"hold manual override");
+                }
+                stops++;
+            }
+            check(race.CompletedStops==stops && beforeService==null && serviceView==null &&
+                angle==prior && route.Visible==guideBefore && race.AutoDrive==ai &&
+                (camera.Projection==Camera3D.ProjectionType.Orthogonal)==(prior is Chase.Aerial or Chase.Circuit),
+                "camera, guide and ownership after "+(cancel?"reset ":"release ")+prior);
+        }
+        GD.Print("Pit TV passed · 4 prior cameras × release and cancellation · 8 consecutive visits · AI and manual");
+        EndSession();
+    }
+
+    void VerifyPitPaint(Action<bool,string> check)
+    {
+        int suits=0,tools=0;
+        void CheckTeam(string phase)
+        {
+            var crew=model.GetNode<Node3D>("PitCrew");
+            check(crew.IsVisibleInTree(),phase+" visible");
+            int count=0;
+            foreach(MeshInstance3D part in crew.FindChildren("*","MeshInstance3D",true,false))
+            {
+                if(!part.IsVisibleInTree()) continue;
+                string name=part.Name;
+                bool suit=name.StartsWith("Uniform",StringComparison.Ordinal);
+                if(!suit && !name.StartsWith("Gun",StringComparison.Ordinal) &&
+                    !name.StartsWith("Jack",StringComparison.Ordinal)) continue;
+                int channels=0;
+                for(int i=0;i<part.Mesh.GetSurfaceCount();i++)
+                {
+                    string slot=part.Mesh.SurfaceGetMaterial(i).ResourceName;
+                    int channel=slot switch {"Primary"=>0,"Secondary"=>1,"Accent"=>2,_=>-1};
+                    if(channel<0)
+                    {
+                        check(part.GetSurfaceOverrideMaterial(i)==null,phase+" fixed "+slot);
+                        continue;
+                    }
+                    var paint=((StandardMaterial3D)part.GetActiveMaterial(i)).AlbedoColor;
+                    check(paint.IsEqualApprox(PaintAt(channel)),phase+" "+name+" "+slot);
+                    channels++;
+                }
+                check(channels==3,phase+" team palette");
+                if(suit) suits++; else tools++;
+                count++;
+            }
+            check(count==(carClass==CarClass.Formula?22:16),phase+" full visible team");
+        }
+        void Stage()=>model.StageService(model.Transform,layout.PitSide,false,TyreCompound.Wet);
+        Stage();
+        var spare=model.GetNode<MeshInstance3D>("PitCrew/Incoming0");
+        var ink=(ShaderMaterial)spare.MaterialOverride;
+        var stripe=ink.GetShaderParameter("sidewall").AsVector3();
+        garage.Paint(ClassId,0,"142343");
+        garage.Paint(ClassId,1,"f6fbf9");
+        garage.Paint(ClassId,2,"ffdc37");
+        ApplyPaint(model);
+        CheckTeam("edited paint");
+        SwitchDriver();
+        check(!race.AutoDrive,"manual ownership");
+        CheckTeam("manual driver");
+        SwitchDriver();
+        check(race.AutoDrive && stripe==ink.GetShaderParameter("sidewall").AsVector3(),"ownership and compound");
+        CheckTeam("AI driver");
+        check(garage.Save(),"save garage");
+        garage=new Garage(System.IO.Path.GetDirectoryName(configPath)!);
+        check(garage.Colour(ClassId,0)=="142343","reloaded garage");
+        RestartSession();
+        Stage();
+        CheckTeam("garage reload");
+        RecoverCar();
+        check(!model.GetNode<Node3D>("PitCrew").Visible,"reset clears crew");
+        PauseRace(true);
+        AskCrash();
+        ConfirmCrash();
+        for(int i=0;i<350 && !inRecovery;i++) TickSession(.1);
+        check(inRecovery,"recovery started");
+        FinishTow(true);
+        RecoveryInput(Key.Enter);
+        check(!inRecovery && race.Phase=="PIT BOX","return from tow");
+        Stage();
+        CheckTeam("tow and restart");
+        EndSession();
+        carClass=CarClass.GT;
+        garage.Paint(ClassId,0,"f4f4ea");
+        garage.Paint(ClassId,1,"0b1c2a");
+        garage.Paint(ClassId,2,"96254c");
+        selectedTyres=null;
+        StartSession();
+        Stage();
+        CheckTeam("different car");
+        GD.Print($"Pit crew suits passed · {suits} uniforms and {tools} tools · edit, driver, reload, recovery and car change");
     }
 
     async Task CapturePitCrew(Func<string,Task> capture)
@@ -198,17 +504,12 @@ public partial class Studio
             PitService work=new(PitWork.Routine,PitService.RoutineSeconds(type),0,.4f,.56f,
                 TyreOptions.For(type)[0],wet?TyreCompound.Wet:TyreOptions.Default(type));
             model.SetCompound(work.OldSet);
-            async Task Shot(string name,float phase,bool overhead=false,bool low=false)
+            async Task Shot(string name,float phase,PitView view=PitView.Wide,bool low=false)
             {
                 float elapsed=work.Duration*phase/4;
                 model.Transform=parked;
                 model.ServicePose(work,work.Duration-elapsed,layout.PitSide,low);
-                if(overhead)
-                {
-                    camera.SetPerspective(51,.17f,3000);
-                    camera.LookAtFromPosition(model.ToGlobal(new(0,10.6f,1)),model.GlobalPosition);
-                }
-                else PanService(work,work.Duration-elapsed);
+                FrameService(view,work,work.Duration-elapsed);
                 UpdateLensFlares();
                 if(wet)
                 {
@@ -219,7 +520,7 @@ public partial class Studio
                 long draws=(long)RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame);
                 long video=(long)RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.VideoMemUsed);
                 GD.Print($"PitCrew {name} · elapsed {elapsed:F2} · low {low} · scene draws {draws} · video bytes {video}");
-                if(overhead) await MeasurePitCrew(parked,work,low);
+                if(view==PitView.Overhead) await MeasurePitCrew(parked,work,low);
             }
             if(wet) await Shot("Wet",1.55f);
             else if(type!=CarClass.Formula) await Shot(type.ToString(),1.55f);
@@ -233,14 +534,42 @@ public partial class Studio
                 model.ServiceVariation=2;
                 await Shot("High",2.55f);
                 model.ServiceVariation=0;
-                await Shot("Overhead",1.55f,true);
-                await Shot("Reduced",1.55f,true,true);
+                await Shot("Overhead",1.55f,PitView.Overhead);
+                await Shot("Reduced",1.55f,PitView.Overhead,true);
+            }
+            if(!wet)
+            {
+                await Shot(type+"-Wheel",.79f,PitView.Wheel);
+                await Shot(type+"-Onboard",1.55f,PitView.Onboard);
+                if(type==CarClass.Formula)
+                {
+                    model.Transform=parked;
+                    model.ServicePose(work,0,layout.PitSide,false);
+                    model.Crush(0,20,0);
+                    model.DamageSuspension(0,false,15);
+                    float routine=work.Duration;
+                    work=work with {Duration=routine+8,Reason=PitWork.Repair,Damage=4};
+                    foreach(var (name,phase) in new[]{("Remove",.36f),("Carry",.55f),("Fit",.72f),
+                        ("Secure",.84f),("Complete",1.06f)})
+                    {
+                        float elapsed=.48f*routine+phase*(work.Duration-.7425f*routine);
+                        model.Transform=parked;
+                        model.ServicePose(work,work.Duration-elapsed,layout.PitSide,false);
+                        camera.SetPerspective(47,.09f,3000);
+                        camera.LookAtFromPosition(model.ToGlobal(new(-layout.PitSide*3.1f,2.77f,-7.3f)),
+                            model.ToGlobal(new(0,.61f,-2.36f)),model.Basis.Y);
+                        await capture("PitCrew-Repair"+name);
+                        GD.Print($"Pit repair {name} · elapsed {elapsed:F2} / {work.Duration:F2} s");
+                    }
+                }
             }
             EndSession();
         }
         await Show(CarClass.Formula);
         await Show(CarClass.GT);
         await Show(CarClass.Truck);
+        await Show(CarClass.ClioCup);
+        await Show(CarClass.M2CS);
         await Show(CarClass.Formula,true);
     }
 

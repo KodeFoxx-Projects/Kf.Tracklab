@@ -384,6 +384,7 @@ public partial class Studio
             if (home || deskOpen || dialog!=Dialog.None) return false;
             if (code==JoyButton.Start) PrepareRace();
             else if (Plan && code==JoyButton.Y) OpenKerbPaint();
+            else if (Plan && code==JoyButton.X) OpenBarriers();
             else if (code==JoyButton.B) GoHome();
             else return false;
             return true;

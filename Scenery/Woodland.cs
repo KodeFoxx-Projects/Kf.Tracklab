@@ -408,7 +408,7 @@ public partial class CircuitWorld
             Reserve(_cleared,layout.Pit[i].Position,53);
         foreach (var prop in _placed)
         {
-            var (width,depth) = PropPlacement.Size(prop.Kind);
+            var (width,depth) = PropPlacement.Size(prop);
             Reserve(_cleared,new V(prop.X,prop.Y),.5f*MathF.Sqrt(width*width+depth*depth)+18);
         }
         ReserveLandmark();

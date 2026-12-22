@@ -71,6 +71,10 @@ public partial class Studio
     // owns the microphone for that entire attempt.
     bool DriverOnRadio => race.AutoDrive && practice?.Manual!=true;
 
+    // The seated driver confirms their condition even during a manual run.
+    // Routine advice, orders and pit calls still leave the human mic free.
+    bool CanReply(string cue) => DriverOnRadio || (cue is "impactreply" or "okay") && race.NeedsRecovery;
+
     void SilenceDriver()
     {
         int count=radioQueue.Count;
@@ -118,7 +122,7 @@ public partial class Studio
     void Radio(string text,string keys="",bool fromDriver=false,int priority=1,
         string reading="",PaceOrder? order=null,int turn=0,string section="",int correction=0)
     {
-        if(fromDriver && !DriverOnRadio) return;
+        if(fromDriver && !CanReply(keys)) return;
         if(priority<messagePriority) return;
         if(keys=="startlap")
         {
@@ -159,7 +163,7 @@ public partial class Studio
         }
         while(TakeRadioCall(out var call))
         {
-            if(call.Driver && !DriverOnRadio) continue;
+            if(call.Driver && !CanReply(call.Cue)) continue;
             if(call.Cue is "cooling" or "coolcopy" && (!race.ThermalWarning || race.NeedsRecovery)) continue;
             if(call.Cue is "inspectcar" or "aerofront" or "aerorear" or "checkbody" &&
                 (race.Damage==0 || race.NeedsRecovery)) continue;
@@ -407,7 +411,7 @@ public partial class Studio
             // Confirm help is on its way as soon as the driver responds.
             // Keep the optional damage report after that essential exchange.
             Radio("","flatbed",priority:3);
-            if(race.HasLostWheel || race.SuspensionBroken)
+            if(race.HasLostWheel || race.HasHangingWheel || race.SuspensionBroken)
                 Radio("",race.HasLostWheel?"wheelgone":"suspension",true,3);
             Radio("","takecare",priority:3);
             return;

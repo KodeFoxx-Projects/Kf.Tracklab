@@ -18,7 +18,7 @@ public sealed class SurfaceMap
     private readonly Layout _layout;
     private readonly float _half;
     private readonly V _pitCenter, _pitNormal, _pitAxis;
-    private readonly float _pitWallHalfLength;
+    internal BarrierGrid Barriers { get; }=new();
     internal PitBay Bay { get; }
 
     public SurfaceMap(Circuit track, Layout layout)
@@ -26,15 +26,18 @@ public sealed class SurfaceMap
         _layout = layout;
         _half = track.Width / 2;
         _clearance.Build(layout, _half, track.Forest,track.VenueId==Antwerp.Id);
+        for(int i=0;i<layout.Road.Length-1;i++)
+        {
+            Barriers.Add(_clearance.Face(i,-1));
+            Barriers.Add(_clearance.Face(i,1));
+        }
+        foreach(var wall in _clearance.PitWalls) Barriers.Add(wall);
         if (layout.Pit.Length < 2) return;
         Bay = PitBay.For(layout);
         float length = layout.Pit[^1].Distance;
         _pitCenter = AtDistance(layout.Pit, length * .5f);
         _pitAxis = layout.Pit[0].Tangent;
         _pitNormal = Right(_pitAxis) * layout.PitSide;
-        int bays = Math.Min(18, (int)(length * .46f / 12));
-        if (bays >= 2 && _clearance.Fits(_pitCenter - _pitNormal * 6.5f, _pitAxis, bays * 12 + 16, .7f))
-            _pitWallHalfLength = bays * 6 + 8;
     }
 
     internal static V Right(V tangent) => new(-tangent.Y, tangent.X);
@@ -130,29 +133,6 @@ public sealed class SurfaceMap
         return Surface.Grass;
     }
 
-    // Return the penetration vector of a disc swept through a wall this tick.
-    internal V Collision(V previous, V next, Contact road, float halfWidth)
-    {
-        if (_pitWallHalfLength > 0 && Math.Abs(V.Dot(next - _pitCenter, _pitAxis)) < _pitWallHalfLength)
-        {
-            float before = V.Dot(previous - _pitCenter, _pitNormal) + 6.5f;
-            float now = V.Dot(next - _pitCenter, _pitNormal) + 6.5f;
-            float margin = .35f + halfWidth;
-            if (Math.Abs(now) < margin && Math.Abs(before) > Math.Abs(now))
-                return _pitNormal * (now - MathF.CopySign(margin, before));
-        }
-        if (Math.Abs(road.Offset) < _half + _clearance.WallGap - Math.Max(1.5f,halfWidth)) return default;
-        int side = Math.Sign(road.Offset);
-        float wall = _half + _clearance.WallGap - halfWidth;
-        if (!_clearance.Guardrail(road.Index, side))
-        {
-            float a = _clearance.Gravel(road.Index, side).stop;
-            float b = _clearance.Gravel(road.Index + 1, side).stop;
-            if (Math.Min(a, b) <= _half + 8.5f) return default;
-            wall = a + (b - a) * road.Fraction + 2f - halfWidth;
-        }
-        float depth = Math.Abs(road.Offset) - wall;
-        V normal = Right(road.Forward) * side;
-        return depth > 0 && depth < 1.8f && V.Dot(next - previous, normal) > 0 ? normal * depth : default;
-    }
+    internal V Collision(V previous,V next,Contact road,float halfWidth)=>
+        Barriers.Sweep(previous,next,halfWidth,out var hit)?-hit.Normal*hit.Depth:default;
 }

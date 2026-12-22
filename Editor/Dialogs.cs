@@ -13,6 +13,7 @@ public partial class Studio
         if (dialog==Dialog.About) { AboutPanel(); return; }
         if (dialog==Dialog.Themes) { ThemePicker(); return; }
         if (dialog==Dialog.KerbPaint) { DrawKerbPaint(); return; }
+        if (dialog==Dialog.Barriers) { DrawBarriers(); return; }
         if (dialog==Dialog.TestTracks) { DrawTestTracks(); return; }
         if (dialog==Dialog.Layouts) { DrawVenueLayouts(); return; }
         if (dialog==Dialog.Tyres) { TyrePanel(); return; }

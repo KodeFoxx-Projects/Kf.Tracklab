@@ -14,7 +14,7 @@ public partial class Studio : Control
     enum View { Plan, Orbit, Lap, Race }
     enum Drag { None, Knot, Pan, Orbit, Width, Radius, Seek, Elevation, Graph, Turntable, PaintHue, PaintTone, Chicane, Banking, Align }
     enum Dialog { None, Library, Save, Help, Themes, Setup, Graphics, About, Telemetry, Tyres, KerbPaint, TestTracks, Layouts,
-        StartWeather, StartTyres, StartReview }
+        StartWeather, StartTyres, StartReview, Barriers }
     const float Header = 68, Footer = 38, Dock = 292;
     readonly CircuitWorld world = new();
     readonly Trackside details = new();
@@ -86,6 +86,7 @@ public partial class Studio : Control
         InitController();
         InitDisplay();
         InitUi();
+        InitPerformanceDisplay();
         InitSession();
         InitBroadcast();
         InitLensFlares();
@@ -162,10 +163,18 @@ public partial class Studio : Control
     public override void _Notification(int what)
     {
         if(what==NotificationWMCloseRequest && IsInsideTree()) BeginShutdown();
-        if (what == NotificationApplicationFocusIn) focused=true;
+        if (what == NotificationApplicationFocusIn && !focused)
+        {
+            focused=true;
+            playtest?.Write("focus","Resumed frame sampling");
+            ResetFrameWindow();
+        }
         if (what == NotificationApplicationFocusOut && track != null)
         {
             focused=false;
+            frameDip=false;
+            stableFrames=0;
+            playtest?.Write("focus","Suspended frame sampling");
             heldShortcuts.Clear();
             frameTimings.LoseFocus();
             if(controllerOpen) ClearPadTest();
@@ -206,6 +215,8 @@ public partial class Studio : Control
             if(Time.GetTicksMsec()>=quitAt) GetTree().Quit();
             return;
         }
+        UpdatePerformanceDisplay();
+        ObserveFrames();
         if(bootStep!=0) return;
         if(loadingFade!=0) QueueRedraw();
         TickPostcards();
@@ -223,7 +234,6 @@ public partial class Studio : Control
             return;
         }
         PollDesk((float)delta);
-        ObserveFrames();
         if(captureLeft>0) TickCapture((float)delta);
         MixAmbience((float)delta);
         if(controllerOpen && driftAxis>=0 && selectedPad>=0 && !isolated && focused)
@@ -420,6 +430,7 @@ public partial class Studio : Control
 
     void Open(Dialog panel)
     {
+        ulong opened=Time.GetTicksUsec();
         if(dialog==Dialog.KerbPaint)
             world.SetKerbPaint(track.KerbStripe,track.KerbBand,track.KerbAccent,track.Pattern,track.KerbEmblem,track.KerbMark);
         if(dialog==Dialog.Telemetry && panel!=dialog) CloseHistory();
@@ -443,8 +454,10 @@ public partial class Studio : Control
         {
             // The library scan already reads each document. Keep these snapshots
             // only while browsing. Activation still loads the latest version.
+            ulong scan=Time.GetTicksUsec();
             libraryEntries=store.Library().OrderBy(c=>c.Name,StringComparer.OrdinalIgnoreCase).ToArray();
             saved=libraryEntries.Select(c=>c.Name).ToArray();
+            BeginLibraryTiming(opened,scan);
         }
         else if(panel==Dialog.Save) saved=store.ListNames();
         nameBox.Visible = panel == Dialog.Save;

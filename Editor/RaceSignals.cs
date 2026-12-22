@@ -81,7 +81,7 @@ public partial class Studio
     }
 
     WheelDamage HitWheel=>race.ImpactWheel<0 ? WheelDamage.Intact : race.Wheel(race.ImpactWheel);
-    void DamageBody(RaceCar body)
+    void DamageBody(RaceCar body,bool replay=false)
     {
         if(!race.KerbFailure)
         {
@@ -90,13 +90,32 @@ public partial class Studio
             body.Crush(race.ImpactSide,race.ImpactSpeed,race.ImpactCorner);
         }
         body.DamageSuspension(race.SuspensionWheel,race.SuspensionBroken,Math.Max(race.ImpactSpeed,race.Speed));
+        if(replay) return;
+        body.DebrisTrack=race;
         for(int i=0;i<4;i++)
             if(race.Wheel(i)!=WheelDamage.Intact)
-                body.DamageWheel(i,race.Wheel(i)==WheelDamage.Detached,race.ImpactSpeed);
+                body.MatchWheel(i,race.Wheel(i),race.BareRim(i),race.CrackedRim(i),
+                    race.KerbFailure?race.Speed:race.ImpactSpeed,race.KerbFailure?default:race.LastBarrierHit);
     }
 
     void ControlStep(V previous)
     {
+        model.RollWheels(StepTime);
+        if(race.ImpactCount!=impacts || race.NeedsRecovery && damageEvent!=race.DamageEvent)
+        {
+            if(ConfirmingTakeover) toastTime=0;
+            confirmTakeoverUntil=0;
+            if(multiplier!=1)
+            {
+                int previousSpeed=multiplier;
+                multiplier=1;
+                // Discard the rest of the accelerated frame. The loop will
+                // debit the current physics tick after recording this contact.
+                accumulator=Math.Min(accumulator,StepTime);
+                playtest?.Write("speed",$"Incident · previousSpeed={previousSpeed}x · {DrivingContext()}");
+            }
+        }
+        if(race.EngineCut) sound.CutEngine();
         bool completed=phaseBefore=="SERVICE" && race.CompletedStops>notedStops;
         ObserveStrategy();
         int board=details.StrikeBoard(previous,race.Position,race.Forward,carHalfWidth,carHalfLength,race.Speed);
@@ -117,7 +136,6 @@ public partial class Studio
                 if(!race.KerbFailure) DamageDialogue();
                 else if(race.DriverRequestsHelp) Radio("","boxdamage",true,2);
             }
-            if(race.NeedsRecovery) multiplier=1;
         }
         if(race.KerbFailure && race.Damage>damage)
         {
@@ -128,14 +146,17 @@ public partial class Studio
         if(race.ImpactCount!=impacts)
         {
             impacts=race.ImpactCount;
-            if(!muted) sound.Impact(true,race.ImpactSpeed,HitWheel);
-            if(race.Damage>damage)
+            if(!muted) sound.Impact(true,race.ImpactSpeed,HitWheel,race.LastBarrierHit.Material);
+            if(race.Damage>damage || HitWheel==WheelDamage.Detached && model.HangingCount>0)
             {
                 damage=race.Damage;
                 // Bring the chassis to the collision tick even at 8x playback.
                 UpdateVehicle(0);
                 DamageBody(model);
-                if(!race.NeedsRecovery && pitCalled && HitWheel==WheelDamage.Torn) Radio("Puncture. Take it easy and box.","puncture",priority:2);
+                if(!race.NeedsRecovery && pitCalled && HitWheel is WheelDamage.Torn or WheelDamage.Punctured)
+                    Radio("Puncture. Take it easy and box.","puncture",priority:2);
+                else if(!race.NeedsRecovery && pitCalled && HitWheel==WheelDamage.Cracked)
+                    Radio("","damage",priority:2);
             }
             else if(race.ImpactSpeed>=3)
                 model.Crush(race.ImpactSide,race.ImpactSpeed,race.ImpactCorner);
@@ -193,7 +214,7 @@ public partial class Studio
         latG=Mathf.Lerp(latG,Math.Clamp(race.LateralG,-6,6),blend);
         longG=Mathf.Lerp(longG,Math.Clamp(race.LongitudinalG,-6,6),blend);
         model.PoseDriver(race.Steering,latG,longG,dt);
-        model.TickDebris(dt*multiplier);
+        model.TickDebris(dt*multiplier,wheels:false);
         var flag=previewTime>0?sampleFlag:race.Flag;
         string colour=flag switch
         {

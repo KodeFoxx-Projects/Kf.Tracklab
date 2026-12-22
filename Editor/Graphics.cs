@@ -210,6 +210,7 @@ public partial class Studio
 
     void RecordBenchmark(PassStats stats,string mode,float seconds)
     {
+        playtest?.Write("benchmark-device",device.Summary);
         resultFps=stats.Fps;
         resultP95=stats.P95;
         resultSlow=stats.Slow;
@@ -266,14 +267,14 @@ public partial class Studio
         if(settingsPage==2) { PowerOptions(x,y,r); return; }
         if(settingsPage==3) { WindOptions(x,y,r); return; }
         if(settingsPage==TuneResultsPage && lastTune!=null) { TuneResults(x,y,r,lastTune); return; }
-        Label("3D QUALITY",x,y+84,12,High,bold);
-        if(RenderingServer.GetCurrentRenderingMethod()=="forward_plus")
-            Label(quality>=2?"Forward+   ·   Indirect light":"Forward+",x+98,y+84,13,Dim,medium);
+        if(settingsPage==DevicePage) { DeviceOptions(x,y,r); return; }
+        Button(new(x,y+66,108,28),"GPU & FPS",()=>GraphicsPage(DevicePage),hint:"Hardware, graphics driver and FPS counter");
+        Label(device.Name,x+120,y+80,13,Text,bold,0,226);
         var window=GetWindow();
         var size=window.Size;
         int scale=Mathf.RoundToInt(window.Scaling3DScale*100);
         var render=new Vector2I((int)(size.X*window.Scaling3DScale),(int)(size.Y*window.Scaling3DScale));
-        Label($"{size.X} × {size.Y}   /   3D {render.X} × {render.Y}   ·   {scale}%",r,y+84,13,Dim,medium,1);
+        Label($"{size.X} × {size.Y}   /   3D {render.X} × {render.Y}   ·   {scale}%",r,y+80,13,Dim,medium,1,224);
         Choice(new(x,y+99,580,36),QualityNames,quality,SetQuality);
         Label("Anti-aliasing",x,y+161,15,Text,bold);
         Choice(new(x+170,y+143,410,36),EdgeNames,edgeMode,SetEdgeMode);

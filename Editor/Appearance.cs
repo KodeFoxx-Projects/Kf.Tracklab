@@ -31,6 +31,7 @@ public partial class Studio
         captionContrast=cfg.GetValue("captions","contrast",false).AsBool();
         mechanicalTrouble=cfg.GetValue("hotlap","mechanical_trouble",false).AsBool();
         quality=cfg.GetValue("graphics","quality",1).AsInt32();
+        showFps=cfg.GetValue("graphics","fps_counter",true).AsBool();
         if(quality<0 || quality>=QualityNames.Length) quality=1;
         renderLimit=cfg.GetValue("graphics","render_limit",0).AsInt32();
         if(Array.IndexOf(RenderLimits,renderLimit)<0) renderLimit=0;
@@ -74,6 +75,7 @@ public partial class Studio
         config.SetValue("app","class",(int)carClass);
         config.SetValue("app","fullscreen",fullScreenPreference);
         config.SetValue("graphics","quality",quality);
+        config.SetValue("graphics","fps_counter",showFps);
         config.SetValue("graphics","render_limit",renderLimit);
         config.SetValue("graphics","economy_scenery",economyScenery);
         config.SetValue("graphics","crowd_level",crowdLevel);

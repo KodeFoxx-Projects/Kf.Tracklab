@@ -471,6 +471,7 @@ public partial class Studio
                 case Key.H: SetMode(Mode.Pan); break;
                 case Key.K when k.ShiftPressed: OpenKerbPaint(); break;
                 case Key.K: SetMode(Mode.Kerbs); break;
+                case Key.J: OpenBarriers(); break;
                 case Key.P: SetMode(Mode.Pit); break;
                 case Key.C: SetMode(Mode.Chicane); break;
                 case Key.E: ToggleElevation(); break;

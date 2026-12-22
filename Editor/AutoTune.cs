@@ -72,6 +72,7 @@ public partial class Studio
 
     bool ContinueTune(PassStats stats)
     {
+        playtest?.Write("benchmark-device",device.Summary);
         var run=activeTune!;
         run.Samples.Add(stats);
         playtest?.Write("auto-tune",FormattableString.Invariant(
@@ -126,6 +127,7 @@ public partial class Studio
             right,y+88,14,Dim,medium,1);
         Label($"Target   {FrameGoal} FPS   /   {1000f/FrameGoal:F1} ms",x,y+121,21,Text,bold);
         Label("95% of frames rendered in the P95 time or less.",x,y+148,14,Dim);
+        Button(new(right-206,y+132,206,30),FitLabel("GPU & FPS  ·  "+device.Name,bold,14,190),()=>GraphicsPage(DevicePage),hint:device.Summary);
         Label("TESTED SETUP",x+10,y+182,12,Dim,bold);
         Label("AVERAGE",right-181,y+182,12,Dim,bold,1);
         Label("P95",right-89,y+182,12,Dim,bold,1);

@@ -50,7 +50,7 @@ public partial class Studio
     {
         if(!CanRestartWeather()) return;
         int next=weatherChoice;
-        var cameraMode=angle;
+        var cameraMode=beforeService??angle;
         autopilot=race.AutoDrive;
         keepStint=true;
         EndSession(); // Flush the old recording, records and lessons under the original conditions.

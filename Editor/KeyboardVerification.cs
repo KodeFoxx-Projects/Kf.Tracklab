@@ -119,6 +119,15 @@ public partial class Studio
         Press(Key.Escape); await frame();
         Check(!mixOpen && dialog==Dialog.Graphics && racePaused,"Escape preserves settings and pause");
         Pad(JoyButton.DpadDown);
+        if(FocusedTarget().Hint.Contains("Hardware"))
+        {
+            Pad(JoyButton.A); await frame();
+            Check(settingsPage==DevicePage,"GPU and FPS page");
+            Pad(JoyButton.B); await frame();
+            Check(dialog==Dialog.Graphics && settingsPage==0 && racePaused,"back from device to graphics");
+            Pad(JoyButton.DpadDown);
+            if(FocusedTarget().Hint.Contains("Hardware")) Pad(JoyButton.DpadDown);
+        }
         for(int i=0;i<3;i++) Pad(JoyButton.DpadRight);
         // Anti-aliasing, wind / scale, shadows, flares, then rain on lens.
         for(int i=0;i<5;i++) Pad(JoyButton.DpadDown);

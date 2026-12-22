@@ -6,10 +6,28 @@ using System.Text.Json.Serialization;
 namespace TrackLab;
 
 public enum KerbMode { Auto, None, Left, Right, Both }
+// A missing setting means Auto. Open is an explicit request to leave a gap.
+public enum BarrierMaterial { Open, Concrete, SteelRail, BeltedTyres, Modular, SteelFoam, PitEnd }
 public enum KerbPattern { Classic, Tricolour, Grouped }
 public enum KerbMark { Slashes, Chevron, Diamond, Bolt, Chequer, Ring }
 public enum PropKind { Aircraft, Hangar, Tower, Grandstand, Tree, Pond, Lake }
-public readonly record struct TrackProp(PropKind Kind, float X, float Y, float Angle);
+public readonly record struct TrackProp(PropKind Kind, float X, float Y, float Angle)
+{
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public float? Width { get; init; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public float? Length { get; init; }
+
+    public const float Minimum=2, Maximum=512;
+    internal bool Valid() => Enum.IsDefined(Kind) && X is >= -100_000 and <= 100_000 &&
+        Y is >= -100_000 and <= 100_000 && Angle is >= -360 and <= 360 &&
+        Width is null or (>= Minimum and <= Maximum) && Length is null or (>= Minimum and <= Maximum);
+}
+
+public readonly record struct RiverPoint(float X,float Y,float Width)
+{
+    [JsonIgnore] public Vector2 Position => new(X,Y);
+}
 
 /// <summary>Intersection of two straights, with the requested fillet radius in metres.</summary>
 public record struct Knot(float X, float Y, float Radius, KerbMode Kerb = KerbMode.Auto, float Elevation = 0,
@@ -17,6 +35,10 @@ public record struct Knot(float X, float Y, float Radius, KerbMode Kerb = KerbMo
 {
     [JsonIgnore]
     public readonly Vector2 Position => new(X, Y);
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public BarrierMaterial? LeftBarrier { get; init; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public BarrierMaterial? RightBarrier { get; init; }
 }
 
 public class Circuit
@@ -33,6 +55,8 @@ public class Circuit
     public string? VenueName { get; set; }
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
     public List<TrackProp>? Props { get; set; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public List<List<RiverPoint>>? Rivers { get; set; }
     public List<Knot> Points { get; set; } = new();
     public bool Closed { get; set; }
     public bool Forest { get; set; }
@@ -63,6 +87,7 @@ public class Circuit
         var copy = (Circuit)MemberwiseClone();
         copy.Points = new List<Knot>(Points);
         if (Props != null) copy.Props = new List<TrackProp>(Props);
+        if (Rivers != null) copy.Rivers = Rivers.ConvertAll(path=>new List<RiverPoint>(path));
         return copy;
     }
 }
@@ -89,6 +114,10 @@ public readonly record struct TrackConflict(ConflictKind Kind, int First, Vector
 
 public class Layout
 {
+    internal Knot[] Knots { get; init; } = [];
+    internal TrackProp[] Objects { get; init; } = [];
+    internal RiverPoint[][] Rivers { get; init; } = [];
+    internal string? VenueId { get; init; }
     public Sample[] Road { get; internal init; } = Array.Empty<Sample>();
     public Sample[] Pit { get; internal init; } = Array.Empty<Sample>();
     internal (Vector2 Start, Vector2 Tangent, float Distance) PitReference { get; init; }

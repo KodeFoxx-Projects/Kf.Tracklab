@@ -38,7 +38,8 @@ public partial class Studio
             r.Design.PitSegment==source.PitSegment && r.Design.PitSide==source.PitSide &&
             r.Design.Forest==source.Forest && r.Design.AutoKerbs==source.AutoKerbs &&
             KerbStyle.From(r.Design)==KerbStyle.From(source) && r.Design.Points.SequenceEqual(source.Points) &&
-            (r.Design.Props??[]).SequenceEqual(source.Props??[])))
+            (r.Design.Props??[]).SequenceEqual(source.Props??[]) &&
+            PostcardCache.Key(r.Design)==PostcardCache.Key(source)))
             routes.Insert(0,new(source.Copy(),"WORKING DESIGN"));
         if(routes.Count==0) { Notify("That circuit could not be opened"); return; }
         venueRoutes=routes.ToArray();

@@ -501,7 +501,7 @@ public partial class CircuitWorld : Node3D
         SetKerbPaint(c.KerbStripe,c.KerbBand,c.KerbAccent,c.Pattern,c.KerbEmblem,c.KerbMark);
         _air.FogDepthEnd = c.Forest ? 680 : 820;
         _coarse = fast && layout.Road.Length > 3000;
-        _clearance.Build(layout,c.Width*.5f,c.Forest && !(_coarse && _distant),city);
+        _clearance.Build(layout,c.Width*.5f,c.Forest,city);
         if(postcard) yield return 1;
         _terrain.Build(c,layout,fast,_clearance);
         if(postcard) yield return 2;

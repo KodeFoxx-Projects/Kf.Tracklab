@@ -125,6 +125,11 @@ def inspect_archive(path, target, manifest):
         if not manifest["buildId"].startswith("0.1-"):
             needed(prefix+"Licenses/SQLite-LICENSE.txt")
             needed(prefix+"Licenses/Radio-LICENSE.txt")
+        if manifest["buildId"].startswith("0.5-") and manifest.get("buildNumber",0)>=67:
+            credits=archive.read(needed(prefix+"Licenses/Audio-LICENSE.txt")).decode("utf-8-sig")
+            for item in ("Joseph SARDIN", "CC0 1.0", "s0965.html", "s1776.html", "s0235.html", "s1293.html",
+                         "gun_release.wav", "gun_tighten.wav", "panel_strike.wav", "rim_strike.wav", "roof_rain.wav"):
+                require(item in credits, "Missing pit or impact audio credit in "+target+": "+item)
         if mac:
             needed(MAC_EXE)
             needed(MAC_APP+"Resources/Kf.TrackLab.pck")
@@ -303,6 +308,9 @@ def smoke_native(files, manifest):
         # Reproduce #191 and #194 against the exact same staged binaries on
         # Windows, Intel Mac and Apple silicon. Keep earlier release gates intact.
         if manifest["buildId"].startswith("0.5-"):
+            if manifest.get("buildNumber", 0) >= 69:
+                run_probe(game, root/"cards", "Circuit cards passed · built-in=14", "--cards-probe")
+                print("Verified 14 bundled circuit cards in the packaged game on", sys.platform, flush=True)
             repeat_teardown(game, manifest)
 
 

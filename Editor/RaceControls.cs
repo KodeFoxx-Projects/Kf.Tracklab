@@ -46,7 +46,18 @@ public partial class Studio
             Dash(cx,h-77);
             Instruments(w,h-119);
             SignalHud(); GhostHud();
-            if(LapNotice.Length>0)
+            if(race.ServiceRemaining>0 || releaseTick>=0 && runTick-releaseTick is >=0 and <150)
+            {
+                bool stopped=race.ServiceRemaining>0;
+                var work=race.LastService;
+                string clock=stopped?$"{work.Duration-race.ServiceRemaining:F2} / {work.Duration:F2} s":$"{work.Duration:F2} s";
+                string set=stopped?$"{work.OldSet} → {work.NewSet}":$"{race.Compound} fitted";
+                Glass(cx-165,108,330,32,.92f,.86f,6);
+                Label(stopped?"HOLD":"DONE",cx-152,124,13,stopped?CoastColor:High,bold);
+                Label(clock,cx-84,124,14,White,bold);
+                Label(set,cx+153,124,13,White,bold,1);
+            }
+            else if(LapNotice.Length>0)
             {
                 Glass(cx-109,108,218,32);
                 Label(LapNotice,cx,124,14,CoastColor,bold,.5f);
@@ -119,13 +130,16 @@ public partial class Studio
         }
         const float y=22;
         float x=w/2-214;
+        bool service=race.ServiceRemaining>0;
         for(int i=0;i<4;i++)
         {
             int n=i;
-            int width=i switch {0=>70,1=>97,2=>72,_=>49};
-            string title=i==(int)angle?DrivingHint(CameraNames[i],0,width):CameraNames[i];
-            ControlPlate(new(x,y,width,35),title,()=>CameraMode((Chase)n),
-                i==3?"Trackside director  ·  C":"Switch camera  ·  C",active:(int)angle==i);
+            int width=service?i switch {0=>59,1=>62,2=>84,_=>83}:i switch {0=>70,1=>97,2=>72,_=>49};
+            string title=service?PitViews[i]:CameraNames[i];
+            bool selected=i==ActiveRaceCamera;
+            if(selected) title=DrivingHint(title,0,width);
+            ControlPlate(new(x,y,width,35),title,()=>SelectRaceCamera(n),
+                service?"Pit camera  ·  C":i==3?"Trackside director  ·  C":"Switch camera  ·  C",active:selected);
             x+=width+3;
         }
         ControlPlate(new(x+7,y,119,35),BroadcastNames[broadcast],NextBroadcast,"Cycle camera filters  ·  V","palette");
@@ -136,10 +150,9 @@ public partial class Studio
         ControlPlate(new(w-276,y,37,35),"",()=>Desk(1),"Marshal flags  ·  F7","flag");
         ControlPlate(new(w-234,y,37,35),"",()=>Desk(0),"Session log  ·  F9","log");
         float top=h-163;
-        string driver=race.AutoDrive?"Take over":"AI drive";
-        ControlPlate(new(24,top,116,34),DrivingHint(driver,3,116),SwitchDriver,"Switch driver  ·  Tab");
+        string driver=ConfirmingTakeover?"Confirm drive":DrivingHint(race.AutoDrive?"Take over":"AI drive",3,116);
+        ControlPlate(new(24,top,116,34),driver,ScreenDriver,"Switch driver  ·  Tab",active:ConfirmingTakeover);
         if(race.AutoDrive) ControlPlate(new(146,top,96,34),multiplier+"×",FastForward,"Simulation speed  ·  F","next");
-        bool service=race.Phase=="SERVICE";
         string pitTitle=service?"Fitting tyres":PitTyreChoice?DrivingHint("Tyres",1,104,"Choose tyres"):DrivingHint("Box",1,104,"Box this lap");
         ControlPlate(new(w-232,top,104,34),pitTitle,service?null:PitAction,
             service?"Service in progress":PitTyreChoice?"Choose tyres  ·  P":"Pit service  ·  P",active:race.PitRequested);

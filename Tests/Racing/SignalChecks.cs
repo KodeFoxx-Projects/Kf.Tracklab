@@ -175,7 +175,7 @@ static class SignalChecks
         // Drive straight through the first braking zone and hit the outside barrier.
         var crash = Start();
         Until(crash, () => crash.Lap == 2, 300);
-        for (int i = 0; i < 240; ++i) crash.Step(Step, 0, 0, 0);
+        for (int i = 0; i < 317; ++i) crash.Step(Step, 0, 0, 0);
         crash.FinishLap();
         crash.AutoDrive = false;
         Until(crash, () => crash.Flag == TrackFlag.Yellow, 4, throttle: 1);
@@ -215,18 +215,18 @@ static class SignalChecks
         Check(formula.Impact(42, 0).wheel == WheelDamage.Torn && formula.Impact(42, 0).severe,
             "nose protects the wheel but cannot save a severely damaged car");
 
-        // The gallery takes over at five seconds on the first timed lap.
+        // Keep the gallery's tyre and separation events on the same flank.
         var gallery = Start();
         Check(gallery.SetFirstLapTimed(false), "gallery uses the full preparation lap");
         Until(gallery, () => gallery.Lap == 2, 300);
-        for (int tick = 0; tick < 600; ++tick) gallery.Step(Step, 0, 0, 0);
+        for (int tick = 0; tick < 560; ++tick) gallery.Step(Step, 0, 0, 0);
         gallery.AutoDrive = false;
         Until(gallery, () => gallery.NeedsRecovery, 4, throttle: 1);
         Check(gallery.HasLostWheel && gallery.HasTornTyre, $"gallery damage at {gallery.ImpactSpeed:F1} m/s");
 
         // Two fixed takeover points exercise different strike angles.
         // The extra aerodynamic grip also shortens the braking distance.
-        HotLap Incident(int ticks)
+        HotLap Incident(int ticks,float brakingPoint)
         {
             var car = Start();
             Check(car.SetFirstLapTimed(false), "repeatable impact entry after preparation");
@@ -236,7 +236,7 @@ static class SignalChecks
             car.ExternalRecovery = true;
             for (int n = 0; n < 180 && car.ImpactCount == 0; ++n)
             {
-                bool gas = car.LapTime < 6.25f;
+                bool gas = car.LapTime < brakingPoint;
                 for (int i = 0; i < 4 && car.ImpactCount == 0; ++i)
                     car.Step(Step, 0, gas ? 1 : 0, gas ? 0 : .93f);
             }
@@ -246,10 +246,10 @@ static class SignalChecks
                 $"speed {car.ImpactSpeed:F1}, side {car.ImpactSide:F2}, wheel {car.ImpactWheel}, secondary {car.Wheel(3)})");
             return car;
         }
-        // The higher aero load moves the edge of the shallow impact window.
-        var tear = Incident(425);
+        // Brake before the approach to the modular face for a repairable strike.
+        var tear = Incident(490,4.75f);
         float tearSpeed = tear.ImpactSpeed;
-        var heat=Incident(425);
+        var heat=Incident(490,4.75f);
         Check(heat.FrontAeroLost && !heat.RearAeroLost && heat.CoolingDamaged && !heat.NeedsRecovery,
             "front damage compromises the radiator while the car can still return");
         void RunPower(int seconds,float power)
@@ -275,7 +275,7 @@ static class SignalChecks
         Check(!tear.HasTornTyre && tear.Damage == 0 && tear.ImpactCount == 1 &&
             tear.Wheel(1) == WheelDamage.Intact, "rim repaired after driving to the pits");
 
-        var tow = Incident(600);
+        var tow = Incident(600,6.25f);
         Check(tow.NeedsRecovery && tow.HasLostWheel && tow.Phase == "STOPPING", "movie impact separates wheel");
         Until(tow, () => tow.Flag == TrackFlag.Red && tow.Speed == 0, 10, steer: 1, throttle: 1);
         var rest = tow.Position;

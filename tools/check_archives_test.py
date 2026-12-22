@@ -42,7 +42,7 @@ class ArchiveChecks(unittest.TestCase):
             MAC_APP+"Info.plist": plistlib.dumps(metadata),
             "manifest.json": stamp, "Licenses/TrackLab-LICENSE.txt": "licence",
         }
-        if self.manifest["buildId"].startswith(("0.3-", "0.4-")):
+        if self.manifest["buildId"].startswith(("0.3-", "0.4-", "0.5-")):
             mac["Xbox-controller.txt"] = "pair and test"
         for arch in ("arm64","x86_64"):
             data = MAC_APP+"Resources/data_Kf.TrackLab_macos_"+arch+"/"
@@ -67,7 +67,7 @@ class ArchiveChecks(unittest.TestCase):
                 entries[data+name] = "managed"
         hashes = []
         for target, entries in [("macOS",mac),("Windows",win)]:
-            if self.manifest["buildId"].startswith("0.4-"):
+            if self.manifest["buildId"].startswith(("0.4-", "0.5-")):
                 movie = self.film.read_bytes()
                 if target == wrong_film:
                     movie = movie[:-1] + bytes([movie[-1] ^ 1])
@@ -77,6 +77,8 @@ class ArchiveChecks(unittest.TestCase):
             licences=("TrackLab/" if target=="Windows" else "")+"Licenses/"
             entries[licences+"SQLite-LICENSE.txt"]="licence"
             entries[licences+"Radio-LICENSE.txt"]="licence"
+            entries.setdefault(licences+"Audio-LICENSE.txt",
+                               (Path(__file__).resolve().parents[1]/"Assets"/"Audio-LICENSE.txt").read_bytes())
             file = self.root/(prefix+target+".zip")
             with zipfile.ZipFile(file,"w") as archive:
                 for name, value in entries.items():
@@ -84,6 +86,21 @@ class ArchiveChecks(unittest.TestCase):
                         archive.writestr(name,value)
             hashes.append(sha256(file)+"  "+file.name)
         (self.root/(prefix+"SHA256SUMS.txt")).write_text("\n".join(hashes)+"\n",encoding="utf-8")
+
+    def test_pit_credits_ship_on_both_platforms(self):
+        self.manifest.update(buildId="0.5-20261222.101533",buildNumber=67)
+        floors=dict(arm64="14.0", x86_64="14.0")
+        self.film.write_bytes(self.film.read_bytes()+bytes(1024*1024))
+        self.candidates(minimum=floors)
+        verify_pair(self.root,self.manifest)
+        for target,prefix in (("macOS",""),("Windows","TrackLab/")):
+            name=prefix+"Licenses/Audio-LICENSE.txt"
+            self.candidates(minimum=floors,omit=name)
+            with self.assertRaisesRegex(ValueError,"Missing or empty .*Audio-LICENSE"):
+                verify_pair(self.root,self.manifest)
+            self.candidates(minimum=floors,extra=(target,name))
+            with self.assertRaisesRegex(ValueError,"Missing pit or impact audio credit"):
+                verify_pair(self.root,self.manifest)
 
     def test_standalone_film_matches_checkout_in_each_zip(self):
         self.manifest["buildId"] = "0.4-20261222.014918"

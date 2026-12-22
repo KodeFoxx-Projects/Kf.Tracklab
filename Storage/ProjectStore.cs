@@ -347,10 +347,9 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
         }
         if (c.Points is null || c.Points.Count > 1024 || (c.Closed && c.Points.Count < 3))
             throw new InvalidDataException("A loop requires 3–1024 points. Open layouts allow 0–1024.");
-        if (c.Props is { } props && (props.Count>64 || props.Any(p=>!Enum.IsDefined(p.Kind) ||
-            p.X is not (>= -100_000 and <= 100_000) || p.Y is not (>= -100_000 and <= 100_000) ||
-            p.Angle is not (>= -360 and <= 360))))
-            throw new InvalidDataException("Invalid scenery object or more than 64 objects.");
+        if (c.Props is { } props && (props.Count>64 || props.Any(p=>!p.Valid())))
+            throw new InvalidDataException("Invalid scenery. Use up to 64 objects, each 2–512 m wide and long.");
+        if (Watercourse.Error(c.Rivers) is { } error) throw new InvalidDataException(error);
         if (c.Width is not (>= 1 and <= 100) || c.PitSide is not (-1 or 1)
             || c.PitSegment < -1 || c.PitSegment >= c.Points.Count)
             throw new InvalidDataException("Invalid road width or pit lane settings.");
@@ -364,6 +363,9 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
         for (int i = 0; i < c.Points.Count; ++i)
         {
             var knot = c.Points[i];
+            if (knot.LeftBarrier is { } left && !Enum.IsDefined(left) ||
+                knot.RightBarrier is { } right && !Enum.IsDefined(right))
+                throw new InvalidDataException("Unknown barrier material.");
             if (knot.X is not (>= -100_000 and <= 100_000) || knot.Y is not (>= -100_000 and <= 100_000)
                 || knot.Elevation is not (>= -10_000 and <= 10_000)
                 || knot.Banking is not (>= -Geometry.MaxBanking and <= Geometry.MaxBanking)
@@ -382,13 +384,15 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
         resolver.Modifiers.Add(type =>
         {
             if (type.Type != typeof(Project) && type.Type != typeof(Circuit) && type.Type != typeof(Knot) &&
-                type.Type != typeof(TrackProp)) return;
+                type.Type != typeof(TrackProp) && type.Type != typeof(RiverPoint)) return;
             foreach (var property in type.Properties)
             {
                 // Older v1 tracks predate forest, kerb colours, elevation and banking.
                 if (type.Type == typeof(Circuit) && property.Name is "forest" or "kerbStripe" or "kerbBand"
-                    or "kerbAccent" or "pattern" or "kerbEmblem" or "kerbMark" or "flag" or "venueId" or "venueName" or "props") continue;
-                if (type.Type == typeof(Knot) && property.Name is "elevation" or "banking") continue;
+                    or "kerbAccent" or "pattern" or "kerbEmblem" or "kerbMark" or "flag" or "venueId" or "venueName"
+                    or "props" or "rivers") continue;
+                if (type.Type == typeof(TrackProp) && property.Name is "width" or "length") continue;
+                if (type.Type == typeof(Knot) && property.Name is "elevation" or "banking" or "leftBarrier" or "rightBarrier") continue;
                 if (property.Get is not null) property.IsRequired = true;
             }
         });
@@ -399,6 +403,7 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
             WriteIndented = true,
             Converters = {
                 new JsonStringEnumConverter<KerbMode>(JsonNamingPolicy.CamelCase, allowIntegerValues: false),
+                new JsonStringEnumConverter<BarrierMaterial>(JsonNamingPolicy.CamelCase, allowIntegerValues: false),
                 new JsonStringEnumConverter<KerbPattern>(JsonNamingPolicy.CamelCase, allowIntegerValues: false),
                 new JsonStringEnumConverter<KerbMark>(JsonNamingPolicy.CamelCase, allowIntegerValues: false),
                 new JsonStringEnumConverter<PropKind>(JsonNamingPolicy.CamelCase, allowIntegerValues: false),

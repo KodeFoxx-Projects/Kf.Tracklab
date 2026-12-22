@@ -28,7 +28,7 @@ public partial class TrackAudio
             AudioServer.AddBus();
             AudioServer.SetBusName(bus,name);
             // The stands bypass car pan, distance loss, Doppler and reflections.
-            AudioServer.SetBusSend(bus,name is VoiceBus or CrowdBus?"Master":RaceBus);
+            AudioServer.SetBusSend(bus,name is VoiceBus or CrowdBus?ProgramBus:RaceBus);
             if(name==CrowdBus)
             {
                 AudioServer.AddBusEffect(bus,standStereo);
@@ -84,9 +84,20 @@ public partial class TrackAudio
         if(bus>0) AudioServer.SetBusVolumeDb(bus,0);
     }
     AudioStreamPlayer crane=null!;
+    bool engineStopped;
+    internal void CutEngine()
+    {
+        if(engineStopped) return;
+        engineStopped=true;
+        low.Stop(); high.Stop(); exhaust.Stop(); intake.Stop(); overrun.Stop();
+        shift.Stop(); bark.Stop();
+        CancelPitAudio();
+    }
+
     public void ShutDownWreck()
     {
-        low.Stop(); high.Stop(); exhaust.Stop(); intake.Stop(); overrun.Stop(); rim.Stop();
+        CutEngine();
+        rim.Stop();
         wind.Stop(); texture.Stop(); skid.Stop(); rubber.Stop();
     }
     public void CraneMotion(float lift,bool muted)

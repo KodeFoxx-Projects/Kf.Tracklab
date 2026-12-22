@@ -43,6 +43,8 @@ static class MechanicalChecks
         var track = Examples.All().Single(t => t.Name == "Circuit Zolder");
         var layout = Geometry.Build(track);
         var line = new RaceLine(track, layout);
+        HotLap.CheckWheelDamage(track,layout,line);
+        RecoveryPathChecks.CheckHairpin();
         foreach (var car in Enum.GetValues<CarClass>())
         {
             var race = new HotLap(track, layout, line, car, RunPlan.Push) { ExternalRecovery = true };

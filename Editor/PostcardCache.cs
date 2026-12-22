@@ -21,7 +21,7 @@ internal static class PostcardCache
         ulong hash=14695981039346656037;
         void Add(uint x)=>hash=unchecked((hash^x)*1099511628211);
         void Float(float x)=>Add(BitConverter.SingleToUInt32Bits(x));
-        Add(4); // Increment when the postcard art changes.
+        Add(5); // Increment when the postcard art changes.
         Add(course.VenueId switch { Antwerp.Id=>1, Heathrow.Id=>2, _=>0 });
         Add(course.Closed?1u:0); Add(course.Forest?1u:0); Float(course.Width);
         // Geometry.Build still places pit lanes on legacy PitEnabled=false saves.
@@ -38,9 +38,22 @@ internal static class PostcardCache
         {
             Float(p.X); Float(p.Y); Float(p.Radius); Float(p.Elevation); Float(p.Banking);
             Add((uint)p.Kerb);
+            Add(p.LeftBarrier is { } left?(uint)left+1:0);
+            Add(p.RightBarrier is { } right?(uint)right+1:0);
         }
+        Add((uint)(course.Props?.Count??0));
         if(course.Props!=null)
-            foreach(var p in course.Props) { Add((uint)p.Kind); Float(p.X); Float(p.Y); Float(p.Angle); }
+            foreach(var p in course.Props)
+            {
+                Add((uint)p.Kind); Float(p.X); Float(p.Y); Float(p.Angle);
+                Float(p.Width??0); Float(p.Length??0);
+            }
+        if(course.Rivers!=null)
+            foreach(var river in course.Rivers)
+            {
+                Add((uint)river.Count);
+                foreach(var point in river) { Float(point.X); Float(point.Y); Float(point.Width); }
+            }
         return hash;
     }
 

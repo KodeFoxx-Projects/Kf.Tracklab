@@ -7,6 +7,108 @@ namespace TrackLab;
 
 public partial class TrackAudio
 {
+    // Measure the real submix after the final limiter. Drive the same service
+    // clock as the race from mixer samples, independent of render cadence.
+    internal async Task VerifyIncidentMix(Func<string,string> probePath)
+    {
+        int bus=AudioServer.GetBusIndex(ProgramBus), slot=AudioServer.GetBusEffectCount(bus);
+        int rate=(int)AudioServer.GetMixRate();
+        using var capture=new AudioEffectCapture { BufferLength=2 };
+        AudioServer.AddBusEffect(bus,capture);
+        int checks=0;
+        var frames=new List<Vector2>();
+        static void Check(bool ok,string message)
+        {
+            if(!ok) throw new InvalidOperationException("Incident mix · "+message);
+        }
+        try
+        {
+            Mix(.72f,.7f,1,.92f,.5f);
+            foreach(var type in new[]{CarClass.Formula,CarClass.GT,CarClass.Truck})
+            foreach(int rain in new[]{0,1})
+            foreach(int speed in new[]{1,8})
+            {
+                Start(type);
+                crowd.VolumeLinear=.12f;
+                FollowRain(rain,0,2);
+                Check((roofRain!.VolumeLinear>.05f)==(rain==1),"rain response");
+                float duration=PitService.RoutineSeconds(type);
+                FollowPitAudio(duration,duration,0,false);
+                if(speed==1) Transmit("pithold",0,false);
+                var service=await Measure(duration/speed,(time,dt)=>{
+                    FollowMotor(1,.17f,0,1,0,dt);
+                    FollowPitAudio(duration,Math.Max(.0001f,duration-time*speed),0,false);
+                    MixVoice(dt);
+                });
+                FollowPitAudio(duration,0,1,false);
+                Check(!pitClock.Servicing && !pitPlayers[0].Playing && !pitPlayers[2].Playing,"gun on release");
+                if(type==CarClass.Formula && speed==1 && rain==0)
+                    SaveListeningCopy(probePath("Builds/Formula-service.wav"),frames,rate,fadeEdges:true);
+                Transmit("pitgo",0,false);
+                var go=await Measure(.45f,(_,dt)=>MixVoice(dt));
+                Check(RadioGain<.75f,"radio priority");
+                StopVoice();
+                CutEngine();
+                Check(!low.Playing && !high.Playing && !exhaust.Playing && !intake.Playing &&
+                    !shift.Playing && !bark.Playing && !overrun.Playing,"engine cut");
+                var wheel=rain==1?WheelDamage.Detached:WheelDamage.Intact;
+                var material=type switch {
+                    CarClass.Formula=>rain==0?BarrierMaterial.Concrete:BarrierMaterial.SteelRail,
+                    CarClass.GT=>rain==0?BarrierMaterial.BeltedTyres:BarrierMaterial.Modular,
+                    _=>rain==0?BarrierMaterial.SteelFoam:BarrierMaterial.PitEnd
+                };
+                Impact(true,32,wheel,material);
+                var hit=await Measure(.36f);
+                Silence(true);
+                Check(impact.StreamPaused && fragments!.StreamPaused && roofRain.StreamPaused,"pause");
+                await Measure(.16f);
+                var quiet=await Measure(.14f);
+                Check(quiet.rms < -60,"pause leaked sound");
+                CancelOneShots();
+                Silence(false);
+                Check(!impact.Playing && !fragments!.Playing,"stale hit on unmute");
+                Impact(true,32,wheel,material);
+                var replay=await Measure(.36f);
+                Check(service.rms > -55 && go.rms > -55 && hit.rms > -40 && replay.rms > -40 &&
+                    Math.Abs(hit.rms-replay.rms)<4,"missing or inconsistent sound");
+                GD.Print(FormattableString.Invariant($"Incident mix · {type} {material} rain={rain} {speed}x · dBFS RMS service={service.rms:F2} go={go.rms:F2} hit={hit.rms:F2} replay={replay.rms:F2} paused={quiet.rms:F2} peak={Math.Max(Math.Max(service.peak,go.peak),Math.Max(hit.peak,replay.peak)):F2}"));
+                checks++;
+                CancelOneShots();
+            }
+            Check(capture.GetDiscardedFrames()==0,"capture overrun");
+            GD.Print($"Incident mix passed · {checks} services, releases, impacts and replay cues");
+        }
+        finally
+        {
+            Stop();
+            AudioServer.RemoveBusEffect(bus,slot);
+        }
+
+        async Task<(double rms,double peak)> Measure(float seconds,Action<float,float>? update=null)
+        {
+            frames.Clear();
+            capture.ClearBuffer();
+            ulong start=Time.GetTicksMsec();
+            while(frames.Count<rate*seconds)
+            {
+                await ToSignal(GetTree(),SceneTree.SignalName.ProcessFrame);
+                Check(Time.GetTicksMsec()-start<seconds*2000+3000,"inactive mixer");
+                int count=capture.GetFramesAvailable();
+                if(count==0) continue;
+                frames.AddRange(capture.GetBuffer(count));
+                update?.Invoke(Math.Min(seconds,frames.Count/(float)rate),count/(float)rate);
+            }
+            double energy=0,peak=0;
+            foreach(var pair in frames)
+            {
+                energy+=pair.LengthSquared();
+                peak=Math.Max(peak,Math.Max(Math.Abs(pair.X),Math.Abs(pair.Y)));
+            }
+            Check(double.IsFinite(energy) && peak<.86,"clipping or invalid sample");
+            return (10*Math.Log10(Math.Max(1e-12,energy/(frames.Count*2))),20*Math.Log10(Math.Max(1e-6,peak)));
+        }
+    }
+
     internal void VerifyPitAudio()
     {
         static void Check(bool success,string detail)

@@ -8,6 +8,7 @@ public partial class RaceCar
     ServiceTeam? _service;
     internal int ServiceVariation { get; set; }
     internal Mechanic.Library? PitAssets { get; set; }
+    internal Vector3 ServiceWheel(int side)=>_wheelStates[side<0?0:1].Seat;
 
     // Sample the simulation clock after PlaceCar. No animation clock runs
     // during pause, and a skipped frame cannot leave an empty hub at release.
@@ -38,7 +39,7 @@ public partial class RaceCar
         return _service;
     }
 
-    sealed class ServiceTeam
+    sealed partial class ServiceTeam
     {
         readonly RaceCar car;
         public readonly bool Low;
@@ -98,7 +99,7 @@ public partial class RaceCar
             }
         }
 
-        void Begin(PitService work)
+        void Begin(PitService work,int pitSide)
         {
             repaired=false;
             PaintTyre(used,work.OldSet);
@@ -108,14 +109,18 @@ public partial class RaceCar
             {
                 layers[i]=car._wheels[i].Layers;
                 outgoing[i].Mesh=car._wheels[i].Mesh;
+                outgoing[i].MaterialOverride=car._wheelStates[i].Stage==WheelDamage.Cracked?null:used;
                 hasWheel[i]=!car._wheelStates[i].Detached;
             }
+            PrepareRepair(work,pitSide);
             Root.Show();
         }
 
         public void Repaint()
         {
             void Dress(Mechanic person)=>person.Setup(Low,car._primary,car._secondary,car._detail);
+            foreach(var pair in bodywork)
+                if(pair!=null) { Dress(pair.Remove); Dress(pair.Install); }
             for(int i=0;i<4;i++)
             {
                 Dress(guns[i]);
@@ -133,6 +138,7 @@ public partial class RaceCar
         {
             if(!Root.Visible) return;
             Root.Hide();
+            ClearRepair();
             waiting=false;
             Root.Transform=Transform3D.Identity;
             for(int i=0;i<4;i++) car._wheels[i].Layers=layers[i];
@@ -158,16 +164,18 @@ public partial class RaceCar
         public void Sample(PitService work,float remaining,int pitSide)
         {
             if(waiting) Finish();
-            if(!Root.Visible) Begin(work);
+            if(!Root.Visible) Begin(work,pitSide);
             float scale=PitService.RoutineSeconds(car._model)/4;
             float t=(work.Duration-remaining)/scale;
             remaining/=scale;
             float lift=.085f*Ramp(t,.25f,.63f)*Ramp(remaining,.48f,.78f);
             car.Position+=car.Basis.Y*lift;
             Root.Position=Vector3.Down*lift;
+            SampleRepair(work.Duration-remaining*scale,lift);
             // Finish mechanical repairs while the car is still supported.
             if(!repaired && remaining<=1.05f)
             {
+                ClearRepair();
                 car.Repair();
                 repaired=true;
             }
@@ -203,6 +211,7 @@ public partial class RaceCar
             float fit=Ramp(t,1.53f,2.15f);
             float gap=Ramp(t,.86f,1.18f)*(1-Ramp(t,2.04f,2.38f));
             float reach=inPlace*(1-gap);
+            if(checkHub[i]) reach*=1-.37f*Inspection((t-2.57f)*PitService.RoutineSeconds(car._model)/4);
             var technician=guns[i];
             float yaw=side*MathF.PI/2;
             bool single=car._model is CarClass.GT or CarClass.ClioCup or CarClass.M2CS;

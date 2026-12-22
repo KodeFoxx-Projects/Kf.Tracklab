@@ -66,6 +66,16 @@ public sealed partial class HotLap
     public bool CoolingDamaged { get; private set; }
     public bool ThermalWarning { get; private set; }
     public bool ThermalFailure { get; private set; }
+    public bool EngineCut => RedStop;
+    public float SteeringDamage { get; private set; }
+    public float BrakeDamage { get; private set; }
+    public float EngineDamage { get; private set; }
+    public bool HasHangingWheel => Array.IndexOf(_wheels,WheelDamage.Hanging)>=0;
+    public bool UnsafeComponents => HasLostWheel || HasHangingWheel || SuspensionBroken ||
+        SteeringDamage>=1 || BrakeDamage>=1 || EngineDamage>=1;
+    int _bareRims, _crackedRims;
+    public bool BareRim(int index) => (_bareRims & (1<<index))!=0;
+    public bool CrackedRim(int index) => (_crackedRims & (1<<index))!=0;
 
     // Independent of tyre temperature. A compromised radiator still copes
     // with an easy return to the box. Holding power on raises temperature
@@ -77,6 +87,7 @@ public sealed partial class HotLap
         float equilibrium=86+load*(CoolingDamaged?62:14);
         CoolantTempC+=(equilibrium-CoolantTempC)*Math.Min(1,dt*.061f);
         ThermalWarning=CoolingDamaged && CoolantTempC>=(ThermalWarning?105:113);
+        if(CoolantTempC>120) EngineDamage=Math.Max(EngineDamage,Math.Clamp((CoolantTempC-120)/13,0,1));
         if (!ThermalWarning || CoolantTempC<133) return;
         ThermalFailure=true;
         Damage=4;
@@ -93,6 +104,9 @@ public sealed partial class HotLap
     private void RepairMechanics()
     {
         MechanicalRisk = 0;
+        SteeringDamage=BrakeDamage=EngineDamage=0;
+        _bareRims=_crackedRims=0;
+        LastBarrierHit=default;
         _aero=default;
         CoolingDamaged=ThermalWarning=ThermalFailure=false;
         CoolantTempC=88;
@@ -104,9 +118,18 @@ public sealed partial class HotLap
     {
         KerbFailure = kerb;
         ++DamageEvent;
-        // The decision belongs to this incident. Reading the flag, changing
-        // cameras or skipping radio playback never rolls the dice again.
-        DriverRequestsHelp = RedStop || HasLostWheel || SuspensionBroken || AskForService(Random.Shared.Next(100));
+        if(EngineCut) CutDrive();
+        // The engineer's stop is mandatory. The driver's optional request
+        // depends only on the incident, never on a camera or a radio replay.
+        DriverRequestsHelp = RedStop || UnsafeComponents ||
+            AskForService((ImpactCount*17+Damage*29+(ImpactCorner+1)*11+(int)ImpactSpeed)%100);
+    }
+
+    void CutDrive()
+    {
+        Throttle=AppliedThrottle=Rpm=TargetSpeed=0;
+        LapValid=FinishRequested=false;
+        InvalidateSplits();
     }
 
     internal static bool AskForService(int roll) => roll < 72;
@@ -142,6 +165,7 @@ public sealed partial class HotLap
         {
             ImpactWheel = _car.FrontDrive ? side : side + 2;
             _wheels[ImpactWheel] = WheelDamage.Torn;
+            _bareRims|=1<<ImpactWheel;
             RecalculateWheels();
         }
         else
@@ -186,15 +210,74 @@ public sealed partial class HotLap
         InvalidateSplits();
         Hazard(TrackFlag.DoubleYellow, 3);
         _stoppage = TrackFlag.Red;
+        CutDrive();
         return true;
     }
+
+    // Gameplay loads are relative to the class impact resistance. A torn
+    // carcass cannot protect an exposed barrel on a subsequent local strike.
+    internal void ApplyWheelImpact(int index,float load,WheelDamage wheel,WheelDamage secondary)
+    {
+        float local=load*(.75f+.35f*Math.Abs(ImpactSide));
+        var old=_wheels[index];
+        if(old==WheelDamage.Cracked && local>=8) wheel=WheelDamage.Detached;
+        else if(old==WheelDamage.Torn && local>=8 && wheel!=WheelDamage.Detached)
+            wheel=local>=20 ? WheelDamage.Detached : WheelDamage.Cracked;
+        else if(old==WheelDamage.Punctured && local>=9 && wheel==WheelDamage.Intact)
+            wheel=WheelDamage.Torn;
+        else if(wheel==WheelDamage.Torn && local>=(_car.OpenWheel?30:36))
+            wheel=WheelDamage.Hanging;
+        else if(wheel==WheelDamage.Intact && local>=14) wheel=WheelDamage.Punctured;
+
+        void SetCorner(int corner,WheelDamage next)
+        {
+            if(next<=_wheels[corner]) return;
+            if(next is WheelDamage.Torn or WheelDamage.Cracked) _bareRims|=1<<corner;
+            if(next==WheelDamage.Cracked || next==WheelDamage.Detached && BareRim(corner)) _crackedRims|=1<<corner;
+            _wheels[corner]=next;
+        }
+        SetCorner(index,wheel);
+        if(_wheels[index]!=old) ImpactWheel=index;
+        SetCorner(index^(Math.Abs(ImpactSide)>.66f?2:1),secondary);
+        RecalculateWheels();
+
+        // Front impacts stress the steering rack, rear impacts the drivetrain.
+        // A direct blow to the exposed brake carrier costs more brake authority.
+        float stress=Math.Clamp((local-15)/25,0,1);
+        if(index<2) SteeringDamage=Math.Min(1,SteeringDamage+stress);
+        else EngineDamage=Math.Min(1,EngineDamage+stress*.55f);
+        BrakeDamage=Math.Min(1,BrakeDamage+stress*.42f+(old is WheelDamage.Torn or WheelDamage.Cracked?.38f:0));
+        if(wheel==WheelDamage.Hanging) SuspensionWheel=index;
+    }
+
+    // While coasting after a stop order the same corner can strike again.
+    // Only the remaining link fails. Never dispatch a second recovery.
+    internal bool BreakHangingWheel(int index,float load)
+    {
+        if(!RedStop || _wheels[index]!=WheelDamage.Hanging || load<8) return false;
+        _wheels[index]=WheelDamage.Detached;
+        ImpactCorner=ImpactWheel=index;
+        ImpactSpeed=load*_car.ImpactResistance;
+        SuspensionBroken=true;
+        _impactCooldown=.45f;
+        ++ImpactCount;
+        RecalculateWheels();
+        return true;
+    }
+
+    internal Surface DebrisSurface(System.Numerics.Vector2 point) => _map.At(point);
 
     private void RecalculateWheels()
     {
         HasLostWheel = Array.IndexOf(_wheels, WheelDamage.Detached) >= 0;
-        HasTornTyre = Array.IndexOf(_wheels, WheelDamage.Torn) >= 0;
+        HasTornTyre = false;
         _wheelPull = 0;
         for (int i = 0; i < 4; ++i)
-            if (_wheels[i] == WheelDamage.Torn) _wheelPull += (i % 2 == 0 ? -1 : 1) * (i < 2 ? .04f : .018f);
+            if (_wheels[i] is WheelDamage.Punctured or WheelDamage.Torn or WheelDamage.Cracked)
+            {
+                HasTornTyre=true;
+                _wheelPull += (i % 2 == 0 ? -1 : 1) * (i < 2 ? .04f : .018f) *
+                    (_wheels[i] switch { WheelDamage.Punctured=>.5f, WheelDamage.Cracked=>1.5f, _=>1 });
+            }
     }
 }

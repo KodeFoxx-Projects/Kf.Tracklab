@@ -515,6 +515,7 @@ public partial class Studio
             tvWindowCounters=counters;
             string result=Invariant($"t={elapsed:F1} fps={1e6*n/(now-tvWindow):F1} p95Ms={Quantile(95):F2} p99Ms={Quantile(99):F2} maxMs={tvIntervals[^1]*.001:F1} over50={tvSlow} cpuMs={renderCpu/n:F2} gpuMs={renderGpu/n:F2} cuts={tvCuts} shot={tvShot} lap={race.Lap} kmh={race.Speed*3.6:F0} scale={GetWindow().Scaling3DScale:F2}")+trees;
             if(renderGpu==0) result=result.Replace("gpuMs=0.00","gpuMs=unavailable");
+            playtest?.Write("benchmark-device",device.Summary);
             playtest?.Write("tv-benchmark",result);
             GD.Print("TV_SAMPLE "+result);
             tvWindow=now;

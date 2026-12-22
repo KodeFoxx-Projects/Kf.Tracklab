@@ -8,6 +8,12 @@ public static class PropPlacement
 {
     public const int Limit = 64;
 
+    public static (float Width,float Depth) Size(TrackProp prop)
+    {
+        var (width,depth)=Size(prop.Kind);
+        return (prop.Width??width,prop.Length??depth);
+    }
+
     public static (float Width, float Depth) Size(PropKind kind) => kind switch
     {
         PropKind.Aircraft => (60,66),
@@ -38,7 +44,8 @@ public static class PropPlacement
         surface=0;
         if (!IsWater(prop.Kind)) return false;
         V p=new(prop.X,prop.Y), f=Forward(prop.Angle), r=new(-f.Y,f.X);
-        var (width,depth)=Size(prop.Kind);
+        if(!prop.Valid()) return false;
+        var (width,depth)=Size(prop);
         int nx=(int)MathF.Ceiling(width/6),ny=(int)MathF.Ceiling(depth/6);
         float low=float.MaxValue,high=float.MinValue;
         for(int y=0;y<=ny;y++)
@@ -65,10 +72,8 @@ public static class PropPlacement
 
     public static bool Fits(TrackProp prop, ClearanceMap clearance, Layout layout)
     {
-        if (!Enum.IsDefined(prop.Kind) || prop.Angle is not (>= -360 and <= 360)
-            || prop.X is not (>= -100_000 and <= 100_000) || prop.Y is not (>= -100_000 and <= 100_000))
-            return false;
-        var (width,depth) = Size(prop.Kind);
+        if (!prop.Valid()) return false;
+        var (width,depth) = Size(prop);
         var position = new V(prop.X,prop.Y);
         // ClearanceMap already reserves the road and shoulders. Also protect
         // signs and fencing on the verges, and both sides of the pit complex.
@@ -89,7 +94,7 @@ public static class PropPlacement
         {
             if (i==except) continue;
             TrackProp other = props[i];
-            var (width,depth) = Size(other.Kind);
+            var (width,depth) = Size(other);
             if (Overlaps(candidate,new V(other.X,other.Y),Forward(other.Angle),depth+3,width+3))
                 return false;
         }
@@ -100,7 +105,7 @@ public static class PropPlacement
     // its axis-aligned bounding box would unnecessarily block the placement.
     public static bool Overlaps(TrackProp prop, V centre, V axis, float length, float width)
     {
-        var (across,depth) = Size(prop.Kind);
+        var (across,depth) = Size(prop);
         V delta = centre - new V(prop.X,prop.Y);
         V forward = Forward(prop.Angle), right = new(-forward.Y,forward.X), normal = new(-axis.Y,axis.X);
         float c = Math.Abs(V.Dot(forward,axis)), s = Math.Abs(V.Dot(forward,normal));

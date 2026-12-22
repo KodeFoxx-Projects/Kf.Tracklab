@@ -312,6 +312,22 @@ public partial class Studio
                 BeginShutdown();
                 return;
             }
+            if(OS.GetCmdlineUserArgs().Contains("--wheel-damage-probe"))
+            {
+                try { await VerifyWheelDamage(Capture); }
+                finally { SetProcess(true); }
+                BeginShutdown();
+                return;
+            }
+            if(OS.GetCmdlineUserArgs().Contains("--incident-audio-probe"))
+            {
+                Check(isolated,"Audio checks require an isolated profile");
+                SetProcess(false);
+                try { await sound.VerifyIncidentMix(ProbePath); }
+                finally { SetProcess(true); }
+                BeginShutdown();
+                return;
+            }
             if(OS.GetCmdlineUserArgs().Contains("--engine-probe"))
             {
                 await sound.VerifyEngines(ProbePath);
@@ -1230,7 +1246,7 @@ public partial class Studio
             Check(race.AutoDrive && race.Phase=="PIT BOX","automatic pit launch");
             Check(sound.SpeechPlaying,"opening radio playing");
             int stands=AudioServer.GetBusIndex("TrackLab crowd");
-            Check(stands>=0 && AudioServer.GetBusSend(stands)=="Master","independent stand microphones");
+            Check(stands>=0 && AudioServer.GetBusSend(stands)==TrackAudio.ProgramBus,"independent stand microphones");
             AdjustMix(3,.5f);
             sound.MixVoice(.1f);
             Check(Math.Abs(AudioServer.GetBusVolumeDb(stands)-Mathf.LinearToDb(.5f))<.01f &&
@@ -1383,7 +1399,8 @@ public partial class Studio
             Check(race.SetFirstLapTimed(false),"reproducible warm-up before impact");
             for(int i=0;i<120*380 && race.Lap<2;i++) race.Step(StepTime,0,0,0);
             SyncCapture();
-            for(int i=0;i<600;i++) TickSession(StepTime);
+            // Same dual wheel-loss scenario as the finite-barrier signal fixture.
+            for(int i=0;i<560;i++) TickSession(StepTime);
             SwitchDriver();
             for(int i=0;i<430 && !race.NeedsRecovery;i++) TickSession(StepTime);
             Check(race.NeedsRecovery && model.DetachedWheelCount>0 && model.TornTyreCount>0 && model.CrushAmount>.3f,"severe crash, wheel loss and deformation");
@@ -1566,8 +1583,8 @@ public partial class Studio
             Check(Logged("marker","camera=Chase"),"logged F8 marker in driving context");
             Check(Logged("sector","S2") && Logged("tyres","scrub="),"live splits and tyre feedback logged");
             Check(Logged("impact","parts=") && Logged("driver-error","offsetM="),"logged impact and driver corrections");
-            Check(Logged("recovery","Back in garage") && Logged("radio","impactcheck") && !Logged("radio","impactreply") &&
-                Logged("radio","flatbed") && Logged("radio","garagecheck"),"manual recovery has engineer calls without driver replies");
+            Check(Logged("recovery","Back in garage") && Logged("radio","impactcheck") && Logged("radio","impactreply") &&
+                Logged("radio","flatbed") && Logged("radio","garagecheck"),"manual recovery includes the driver's safety reply");
             Check(Logged("radio","· box") && Logged("radio","· copy") && Logged("flag","Green")
                 && Logged("marker","peakG="),"radio, flags and G readings");
             Check(Logged("lap","Lap 2 · valid") && Logged("lap","splits ") && Logged("pit","phase=SERVICE"),

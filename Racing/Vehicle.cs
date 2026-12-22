@@ -204,15 +204,17 @@ public sealed partial class HotLap
     // and the line follower have to share grip between steering and pedals.
     private void Integrate(float dt, float steer, float throttle, float brake, float rearSlide=0)
     {
+        _beforeHeading=Forward;
         var (left, dragLeft) = _car.Patch(_map.At(_road, _pit, -.84f * _car.HalfWidth));
         var (right, dragRight) = _car.Patch(_map.At(_road, _pit, .84f * _car.HalfWidth));
-        if (HasLostWheel)
+        if (HasLostWheel || RedStop && HasHangingWheel)
         {
             // Each side represents two wheel patches in the bicycle model.
             float Load(int wheel) => Wheel(wheel) switch
             {
-                WheelDamage.Detached => 0,
-                WheelDamage.Torn => .1f,
+                WheelDamage.Detached or WheelDamage.Hanging => 0,
+                WheelDamage.Torn or WheelDamage.Cracked => .1f,
+                WheelDamage.Punctured => .31f,
                 _ => .5f
             };
             float l = Load(0) + Load(2), r = Load(1) + Load(3);
@@ -224,6 +226,7 @@ public sealed partial class HotLap
         float gravity = -Gravity * grade * cosine;
         float mass = _car.Mass + _car.FuelMass * Fuel;
         float drive = Math.Min(_car.DriveForce, _car.Power / Math.Max(Speed, 1)) / mass;
+        drive*=EngineCut?0:1-.55f*EngineDamage;
         float drag = _car.Power / (_car.TopSpeed * _car.TopSpeed * _car.TopSpeed) * Speed * Speed / mass
             + (dragLeft + dragRight) * .5f * Math.Min(1, Speed / 10);
         if (HasTornTyre || HasLostWheel)
@@ -241,7 +244,7 @@ public sealed partial class HotLap
         }
         Throttle = Math.Clamp(throttle, 0, 1);
         Brake = Math.Clamp(brake, 0, 1);
-        float target=Math.Clamp(steer,-1,1);
+        float target=Math.Clamp(steer,-1,1)*(1-SteeringDamage*.6f);
         float response=SteeringResponse(target);
         Steering += (target - Steering) * Math.Min(1f, dt * response);
         float curvature = Steering * _car.MaxCurvature(Speed);
@@ -272,7 +275,7 @@ public sealed partial class HotLap
         BrakeLimited=TractionLimited=false;
         AppliedBrake=Brake*(1-.18f*assist*(1-Brake));
         AppliedThrottle=Throttle;
-        float brakeForce=_car.GripAt(Speed)*1.04f;
+        float brakeForce=_car.GripAt(Speed)*1.04f*(1-.62f*BrakeDamage);
         float acceleration = reverse ? -Brake * 3.4f :
             Throttle * drive * power - AppliedBrake * brakeForce - overrun;
         // Longitudinal weight transfer, expressed as a fraction of normal load.
@@ -418,7 +421,7 @@ public sealed partial class HotLap
 
         float upshift = _car.TopSpeed / (_car.Gears + 1);
         Gear = _velocity < -.1f ? -1 : Math.Clamp((int)(Speed / upshift), 1, _car.Gears);
-        Rpm = Math.Clamp(Speed / (upshift * (Math.Abs(Gear) + 1)) + Throttle * .045f, .14f, 1);
+        Rpm = EngineCut ? 0 : Math.Clamp(Speed / (upshift * (Math.Abs(Gear) + 1)) + Throttle * .045f, .14f, 1);
     }
 
     // The bicycle model represents each axle as a pair. Keep the existing
@@ -455,19 +458,33 @@ public sealed partial class HotLap
         _frontBias += dt * (tread * bias - .5f * (front - rear));
     }
 
+    private BarrierImpact Response(BarrierContact hit,out float load)
+    {
+        V centre=Position;
+        V side=SurfaceMap.Right(Forward);
+        var arm=hit.Point-centre;
+        int corner=(V.Dot(arm,Forward)<0?2:0)+(V.Dot(arm,side)<0?0:1);
+        var linear=CarVelocity();
+        return BarrierResponse.For(hit.Material).Resolve(hit,centre,new(linear.X,linear.Y),YawRate,
+            _car.Mass+Fuel*_car.FuelMass,(_car.Wheelbase*_car.Wheelbase+4*_car.HalfWidth*_car.HalfWidth)/12,
+            LocalWetness,corner,out load);
+    }
+
     private void ResolveImpact(V previous)
     {
-        V penetration = _map.Collision(previous, Position, _road, _car.HalfWidth);
-        if (penetration.LengthSquared() < 1e-10f) return;
-        V normal = V.Normalize(penetration);
-        BarrierHit(normal);
-        Position -= penetration + normal * .03f;
-        float hit = V.Dot(Forward, normal);
-        Forward = V.Normalize(Forward - 1.28f * hit * normal);
-        SideSpeed=YawRate=0;
-        _velocity *= .72f - .48f * Math.Abs(hit);
-        Slip = 1;
-        LapValid = false;
+        if(!BodyContact(previous,out var hit)) return;
+        var impact=Response(hit,out float load);
+        Position+=hit.Normal*(hit.Depth+.012f);
+        if(impact.ClosingSpeed>0)
+        {
+            BarrierHit(impact,load);
+            var side=SurfaceMap.Right(Forward);
+            _velocity=V.Dot(Forward,impact.Outgoing);
+            SideSpeed=V.Dot(side,impact.Outgoing);
+            YawRate=impact.Yaw;
+            Slip=1;
+            LapValid=false;
+        }
         RefreshContacts();
     }
 }

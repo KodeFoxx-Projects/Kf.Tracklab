@@ -5,7 +5,7 @@ using V = System.Numerics.Vector2;
 namespace TrackLab;
 
 /// <summary>Nearby road and pit samples, indexed to keep scenery off the pavement when bends are close.</summary>
-public sealed class ClearanceMap
+public sealed partial class ClearanceMap
 {
     private const float Tile = 32;
     private readonly Dictionary<(int,int),int> _tiles = new();
@@ -14,16 +14,13 @@ public sealed class ClearanceMap
     private int _count;
     private float _maxRadius;
     private float[] _strength = [];
-    private byte[] _rails = [];
-    private bool _forest;
     public bool Street {get; private set;}
     public float WallGap => Street ? 6f : 8;
     private float _halfWidth;
 
     public void Build(Layout layout, float halfWidth, bool forest = false, bool street = false)
     {
-        Street=street;
-        _forest = forest || street;
+        Street=street || layout.VenueId==Antwerp.Id;
         _tiles.Clear();
         _count = 0;
         int n = layout.Road.Length + layout.Pit.Length;
@@ -33,61 +30,8 @@ public sealed class ClearanceMap
         Add(layout.Road,halfWidth+2);
         Add(layout.Pit,6);
         _halfWidth = halfWidth;
-        var road = layout.Road;
-        if (road.Length < 2) return;
-        if (_strength.Length < road.Length) _strength = new float[road.Length+road.Length/4];
-        bool closed = road[0].Position == road[^1].Position;
-        float reach = Math.Min(34,layout.Length*.16f);
-        for (int i = 0; i < road.Length; ++i)
-        {
-            if(Street) { _strength[i]=0; continue; }
-            float d = road[i].Distance;
-            V a = Tangent(road,d-reach,closed), b = Tangent(road,d+reach,closed);
-            float delta = MathF.Atan2(a.Y*b.X-a.X*b.Y,V.Dot(a,b))*1.12f;
-            int side = Math.Sign(delta);
-            float strength = Math.Min(MathF.Abs(delta),1);
-            if (strength > .001f)
-            {
-                // Leave three extra metres for the tyre wall at the outside of the gravel.
-                float clearance = Limit(road[i],side,halfWidth,halfWidth+7.5f+21*strength);
-                strength = Math.Clamp((clearance-halfWidth-7.5f)/21,0,strength);
-            }
-            _strength[i] = side * strength;
-        }
-        if (_forest) BuildRails(layout);
+        PlanProtection(layout,forest);
     }
-
-    private void BuildRails(Layout layout)
-    {
-        var pit = layout.Pit;
-        var road = layout.Road;
-        if (_rails.Length < road.Length) _rails = new byte[road.Length+road.Length/4];
-        for (int i=0; i<road.Length; ++i)
-        {
-            var sample = road[i];
-            _rails[i] = 0;
-            bool inPit=false;
-            if (pit.Length > 1)
-            {
-                V fromStart = sample.Position-pit[0].Position;
-                V dir = pit[0].Tangent;
-                float d = V.Dot(fromStart,dir);
-                if (d >= -20 && d <= pit[^1].Distance+20 && Math.Abs(fromStart.X*dir.Y-fromStart.Y*dir.X)<40)
-                    inPit=true;
-            }
-            V right = new(-sample.Tangent.Y,sample.Tangent.X);
-            for (int side=-1; side<=1; side+=2)
-            {
-                if (inPit && (!Street || side==layout.PitSide)) continue;
-                if (_strength[i]*side > .001f) continue;
-                V p = sample.Position + right*side*(_halfWidth+WallGap);
-                if (Fits(p,sample.Tangent,2,Street?3.5f:11)) _rails[i] |= (byte)(side > 0 ? 1 : 2);
-            }
-        }
-    }
-
-    public bool Guardrail(int index, int side) => _forest
-        && (_rails[index] & _rails[index+1] & (side > 0 ? 1 : 2)) != 0;
 
     private static V Tangent(Sample[] road, float d, bool closed)
     {
@@ -148,10 +92,11 @@ public sealed class ClearanceMap
                 if (along <= halfWidth || along > reach*2+1) continue;
                 float cross = V.Dot(delta,sample.Tangent);
                 float disc = probe.Radius*probe.Radius - cross*cross;
-                if (disc <= 0) continue;
-                // Split space between opposing beds at the bisector of their centrelines.
-                float bisector = (along*along + cross*cross)/(2*along) - .55f;
-                reach = Math.Min(reach,Math.Min(bisector,along-MathF.Sqrt(disc)));
+                // Neighbouring runoff can reach the ray on an oblique bend
+                // even if the neighbouring road itself does not intersect it.
+                float bisector = (along*along + cross*cross)/(2*along) - .75f;
+                reach = Math.Min(reach,bisector);
+                if(disc>0) reach=Math.Min(reach,along-MathF.Sqrt(disc));
                 if (reach <= halfWidth) return halfWidth;
             }
         }

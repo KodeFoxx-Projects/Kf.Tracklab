@@ -9,7 +9,7 @@ public enum TrackFlag
     Warning, Mechanical, Black, Chequered
 }
 
-public enum WheelDamage { Intact, Torn, Detached }
+public enum WheelDamage { Intact, Punctured, Torn, Cracked, Hanging, Detached }
 
 /// <summary>Single-car control. Traffic flags are also available in the marshal guide.</summary>
 public sealed partial class HotLap
@@ -121,24 +121,22 @@ public sealed partial class HotLap
         Flag=next;
     }
 
-    float NormalSpeed(V normal) =>
-        Math.Abs(V.Dot(normal,Forward*_velocity+SurfaceMap.Right(Forward)*SideSpeed));
-
-    private void BarrierHit(V normal)
+    private void BarrierHit(BarrierImpact impact,float normalSpeed)
     {
-        // Use the velocity into the barrier. A fast glancing rub is a different
-        // event from hitting squarely at the same speed.
-        float normalSpeed=NormalSpeed(normal);
-        if(normalSpeed<1.6f || _impactCooldown>0 || RedStop) return;
+        if(impact.ClosingSpeed<1.6f || _impactCooldown>0) return;
+        int index=impact.Corner;
+        if(RedStop)
+        {
+            if(BreakHangingWheel(index,normalSpeed/_car.ImpactResistance)) LastBarrierHit=impact;
+            return;
+        }
         ++ImpactCount;
+        LastBarrierHit=impact;
         _impactCooldown=.45f;
-        ImpactSpeed=normalSpeed;
-        ImpactSide=V.Dot(normal,SurfaceMap.Right(Forward));
+        ImpactSpeed=impact.ClosingSpeed;
+        ImpactSide=V.Dot(-impact.Normal,SurfaceMap.Right(Forward));
         ImpactWheel=-1;
-        // A shallow sideswipe loads the rear first when turning away.
-        float front=V.Dot(normal,Forward);
-        bool rear=front<0 || (front<.52f && Steering*ImpactSide<-.1f);
-        int index=(rear?2:0)+(ImpactSide<0?0:1);
+        bool rear=index>=2;
         ImpactCorner=index;
         var (damage, wheel, secondary, severe)=_car.Impact(normalSpeed,ImpactSide);
         if(damage==0) { Hazard(TrackFlag.Yellow,2); return; }
@@ -147,19 +145,9 @@ public sealed partial class HotLap
         if(!rear && FrontPanelLost && normalSpeed>=_car.ImpactResistance*17)
             CoolingDamaged=true;
         ImpactStress(normalSpeed,index,severe);
-        if(wheel!=WheelDamage.Intact)
-        {
-            if(wheel>_wheels[index])
-            {
-                ImpactWheel=index;
-                _wheels[index]=wheel;
-            }
-            int neighbour=index^(Math.Abs(ImpactSide)>.66f?2:1);
-            if(secondary>_wheels[neighbour]) _wheels[neighbour]=secondary;
-            RecalculateWheels();
-        }
+        ApplyWheelImpact(index,normalSpeed/_car.ImpactResistance,wheel,secondary);
         Hazard(TrackFlag.DoubleYellow,3);
-        if(severe || Damage>=4 || SuspensionBroken) _stoppage=TrackFlag.Red;
+        if(severe || Damage>=4 || UnsafeComponents) _stoppage=TrackFlag.Red;
         if(HasPit) RequestPit();
         ReportDamage(false);
     }

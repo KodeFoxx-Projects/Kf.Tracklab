@@ -11,6 +11,7 @@
     <Compile Include="GeometryTests.cs" />
     <Compile Include="../Core/*.cs" />
     <Compile Include="../Scenery/ClearanceMap.cs" />
+    <Compile Include="../Scenery/ProtectionPlan.cs" />
     <Compile Include="../Scenery/PropPlacement.cs" />
   </ItemGroup>
 </Project>

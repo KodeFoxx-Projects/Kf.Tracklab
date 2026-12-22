@@ -24,12 +24,12 @@ public partial class TrackAudio
         roofRain.Stream=rain;
     }
 
-    void FollowRain(HotLap race,float dt)
+    void FollowRain(float rainfall,float speed,float dt)
     {
         if(roofRain==null) return;
-        float rain=Mathf.SmoothStep(0,.9f,race.Rainfall);
+        float rain=Mathf.SmoothStep(0,.9f,rainfall);
         float exposed=model==CarClass.Formula?.45f:1;
-        float level=rain*exposed*Mathf.Lerp(.29f,.08f,Mathf.SmoothStep(0,40,race.Speed));
+        float level=rain*exposed*Mathf.Lerp(.29f,.08f,Mathf.SmoothStep(0,40,speed));
         roofRain.VolumeLinear=Mathf.Lerp(roofRain.VolumeLinear,level,1-MathF.Exp(-5*dt));
     }
     AudioStreamWav send=null!, copy=null!, crack=null!, crunch=null!, tear=null!, breakaway=null!;
@@ -55,24 +55,35 @@ public partial class TrackAudio
         comms.Play();
     }
 
-    public void Impact(bool barrier, float speed=20, WheelDamage wheel=WheelDamage.Intact)
+    public void Impact(bool barrier, float speed=20, WheelDamage wheel=WheelDamage.Intact,
+        BarrierMaterial material=BarrierMaterial.Concrete)
     {
         float force=Mathf.SmoothStep(1,barrier?34:52,speed);
+        // The same contact selects the resonant body, its level and how much
+        // loose metal cuts through. Use exactly the same mix on the replay.
+        var (tone,body,ring)=material switch {
+            BarrierMaterial.SteelRail => (1.23f,.91f,1.3f),
+            BarrierMaterial.BeltedTyres => (.69f,.67f,.18f),
+            BarrierMaterial.Modular => (.81f,.78f,.36f),
+            BarrierMaterial.SteelFoam => (.92f,.84f,.72f),
+            BarrierMaterial.PitEnd => (.76f,.7f,.45f),
+            _ => (1f,1f,1f)
+        };
         impact.Stream=!barrier?crack:wheel switch
         {
-            WheelDamage.Detached => breakaway,
-            WheelDamage.Torn => tear,
+            WheelDamage.Detached or WheelDamage.Hanging => breakaway,
+            WheelDamage.Torn or WheelDamage.Punctured => tear,
             _ => crunch
         };
-        impact.PitchScale=(barrier?1.14f:1.04f)-force*.21f;
-        impact.VolumeLinear=barrier ? .18f+.81f*force : .33f+.45f*force;
+        impact.PitchScale=barrier ? (1.14f-force*.21f)*tone : 1.04f-force*.21f;
+        impact.VolumeLinear=barrier ? (.18f+.81f*force)*body : .33f+.45f*force;
         impact.Play();
         if(barrier && fragments!=null && force>.04f)
         {
-            bool metal=wheel!=WheelDamage.Intact;
+            bool metal=wheel is WheelDamage.Cracked or WheelDamage.Hanging or WheelDamage.Detached;
             fragments.Stream=metal?iron:sheetMetal;
             fragments.PitchScale=(metal?.91f:.81f)-force*.24f;
-            fragments.VolumeLinear=(metal?.38f:.61f)*force;
+            fragments.VolumeLinear=(metal?.38f*Math.Max(.65f,ring):.61f*ring)*force;
             fragments.Play();
         }
     }

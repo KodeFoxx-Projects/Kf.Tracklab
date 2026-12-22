@@ -38,6 +38,17 @@ try
     var path = Directory.GetFiles(Path.Combine(root, "circuits"), "*.json").Single();
     var json = File.ReadAllText(path);
     Check(json.Contains("\"both\"") && !json.Contains("position"), "Human-readable kerbs, no derived data");
+    Check(!json.Contains("Barrier") && loaded!.Points.All(p=>p.LeftBarrier==null && p.RightBarrier==null),
+        "Earlier v1 circuits default to automatic protection without new keys");
+    var changed=c.Copy();
+    var wallHistory=new History();
+    wallHistory.Push(changed);
+    changed.Points[1]=changed.Points[1] with { LeftBarrier=BarrierMaterial.Open,RightBarrier=BarrierMaterial.Modular };
+    Check(store.SaveSession(changed) && store.LoadSession()!.Points.SequenceEqual(changed.Points),
+        "Explicit opening and absorber survive session reopen");
+    var undone=wallHistory.Undo(changed);
+    Check(undone.Points.SequenceEqual(c.Points) && wallHistory.Redo(undone).Points.SequenceEqual(changed.Points),
+        "Independent barrier settings survive copy, undo and redo");
 
     var draft = new Circuit { Name = "" };
     var paint=c.Copy();

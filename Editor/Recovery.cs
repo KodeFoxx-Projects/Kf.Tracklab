@@ -8,9 +8,11 @@ public partial class Studio
 {
     // One short pose history at physics frequency. Replays never step the
     // vehicle, lap clock, learning model, or a second set of timing gates.
-    readonly record struct Pose(V Point,V Heading,float Speed,float Steering,float Brake,float Lateral,float Longitudinal,float Height);
-    readonly Pose[] historyFrames=new Pose[182];
-    readonly Pose[] afterContact=new Pose[84];
+    readonly record struct Pose(V Point,V Heading,float Speed,float Steering,float Brake,float Lateral,float Longitudinal,float Height,int WheelFrame);
+    const int ApproachFrames=182, CoastFrames=84;
+    readonly Pose[] historyFrames=new Pose[ApproachFrames];
+    readonly Pose[] afterContact=new Pose[CoastFrames];
+    RaceCar.WheelPose[]? wheelReplay;
     int historyNext,historyCount,coastCount,shotNumber;
     int recoveryShot=-1, recoveryFleet=-1;
     const int RecoveryShots=7;
@@ -30,11 +32,20 @@ public partial class Studio
     const float ContactCut=3.1f,TruckCut=6.4f,LiftCut=9.1f,DriveCut=13.3f,PitCut=15.4f,
         UnloadCut=17.9f,GarageCut=20.4f;
 
-    Pose LivePose()=>new(race.Position,race.Forward,race.Gear<0?-race.Speed:race.Speed,race.Steering,race.Brake,
-        race.LateralG,race.LongitudinalG,altitude);
+    Pose LivePose(int frame)
+    {
+        if(race.Damage>0)
+        {
+            wheelReplay??=new RaceCar.WheelPose[(ApproachFrames+CoastFrames)*4];
+            model.RecordWheels(wheelReplay.AsSpan(4*frame,4));
+        }
+        else frame=-1;
+        return new(race.Position,race.Forward,race.Gear<0?-race.Speed:race.Speed,race.Steering,race.Brake,
+            race.LateralG,race.LongitudinalG,altitude,frame);
+    }
     void SampleReplay()
     {
-        historyFrames[historyNext]=LivePose();
+        historyFrames[historyNext]=LivePose(historyNext);
         historyNext=(historyNext+1)%historyFrames.Length;
         historyCount=Math.Min(historyCount+1,historyFrames.Length);
     }
@@ -42,7 +53,11 @@ public partial class Studio
 
     void CaptureCoast()
     {
-        if(coastCount<afterContact.Length) afterContact[coastCount++]=LivePose();
+        if(coastCount<afterContact.Length)
+        {
+            afterContact[coastCount]=LivePose(ApproachFrames+coastCount);
+            coastCount++;
+        }
     }
 
     void BeginRecovery()
@@ -59,7 +74,9 @@ public partial class Studio
         inward=SurfaceMap.Right(approach)*(road.Offset<0?1:-1);
         // Vary the very first call-out too. Use reproducible cuts in captures.
         int seed=(int)layout.Length+7*(int)carClass+layout.Road[road.Index].Segment;
-        if(!isolated && !recordIncident) seed+=Random.Shared.Next(65536);
+        if(race.CrashSeed is int stunt) seed+=stunt&65535;
+        else seed+=Math.Max(0,race.ImpactCorner)*97+(int)(race.ImpactSpeed*11)+
+            (int)(race.LocalWetness*53)+(int)(race.LastBarrierHit.Compression*83);
         static int Next(int previous,int seed,int choices) => previous<0 ?
             seed%choices : (previous+1+seed%(choices-1))%choices;
         recoveryShot=Next(recoveryShot,seed,RecoveryShots);
@@ -125,13 +142,14 @@ public partial class Studio
             var hit=afterContact[0];
             PlaceCar(car,hit.Point,hit.Heading,hit.Height);
             car.Animate(approachTravel,hit.Steering*.39f,hit.Brake>.1f);
-            DamageBody(car);
-            if(!muted && !race.KerbFailure) sound.Impact(true,race.ImpactSpeed,HitWheel);
+            DamageBody(car,replay:true);
+            if(!muted && !race.KerbFailure) sound.Impact(true,race.ImpactSpeed,HitWheel,race.LastBarrierHit.Material);
         }
         PlaceCar(car,p,f,Mathf.Lerp(a.Height,b.Height,amount));
         car.Animate(replayedHit?coastTravel:approachTravel,steering*.39f,brake>.1f);
         car.PoseDriver(steering,a.Lateral,a.Longitudinal,(to-from)*StepTime);
-        if(replayedHit) car.TickDebris((to-Math.Max(from,historyCount))*StepTime);
+        if(replayedHit) car.TickDebris((to-Math.Max(from,historyCount))*StepTime,wheels:false);
+        if(a.WheelFrame>=0 && wheelReplay!=null) car.ReplayWheels(wheelReplay.AsSpan(4*a.WheelFrame,4));
         float arc=reel/TruckCut;
         var tangent=SurfaceMap.Project(layout.Road,p);
         var side=SurfaceMap.Right(tangent.Forward)*Math.Sign(V.Dot(inward,SurfaceMap.Right(approach)));
@@ -237,7 +255,8 @@ public partial class Studio
     }
     static Transform3D CarrierDeck(RecoveryRig carrier)=>carrier.Transform*
         new Transform3D(Basis.Identity,new Vector3(0,RecoveryRig.Deck,RecoveryPath.DeckOffset));
-    Transform3D OnDeck()=>CarrierDeck(rig!);
+    Transform3D OnDeck()=>rig!.Transform*rig.BedPose*
+        new Transform3D(Basis.Identity,new Vector3(0,RecoveryRig.Deck,RecoveryPath.DeckOffset));
 
     void TowShot(float dt)
     {
@@ -265,6 +284,8 @@ public partial class Studio
         var inward=carrierPath.Inward;
         PlaceCarrier(rig!,driver.Point,driver.Heading);
         float velocity=rig!.Drive(dt,driver.Heading,world,false);
+        float deploy=Mathf.SmoothStep(0,.29f,lift)*(1-Mathf.SmoothStep(.77f,.985f,lift));
+        rig.SetBed(deploy,lift>=.997f,carHalfWidth,carHalfLength);
         var deck=OnDeck();
         float raise=Mathf.SmoothStep(0,.35f,lift);
         float slide=Mathf.SmoothStep(.25f+recoveryFleet*.024f,.76f,lift);
@@ -323,11 +344,13 @@ public partial class Studio
         float leave=ProgressAt(unload,.76f,1);
         var (p,f)=RecoveryPath.PitStop(layout.Pit,recoveryBay,t,leave);
         PlaceCarrier(rig!,p+f*RecoveryPath.DeckOffset,f,-.1f);
-        var correction=World(p)-OnDeck().Origin;
+        var correction=World(p)-CarrierDeck(rig!).Origin;
         rig!.Position+=new Vector3(correction.X,0,correction.Z);
         float velocity=rig.Drive(dt,f,world,true);
-        var deck=OnDeck();
         float lift=ProgressAt(unload,0,.76f);
+        rig.SetBed(Mathf.SmoothStep(0,.27f,lift)*(1-Mathf.SmoothStep(.48f,.94f,lift)),
+            lift==0,carHalfWidth,carHalfLength);
+        var deck=OnDeck();
         if(lift==0) model.Transform=deck;
         else
         {
@@ -404,6 +427,8 @@ public partial class Studio
         lastRacingLap=race.Lap;
         playtest?.Write("recovery","Before garage reset · "+DrivingContext());
         race.ResetCar();
+        model.Repair();
+        model.SetCompound(race.Compound);
         Brief("Garage repair · Suspension, bodywork, aerodynamics and cooling restored");
         playtest?.Write("recovery",skip?"Skipped to garage":"Back in garage");
         Radio("",skip || voluntary?"pitready":"garagecheck",priority:3);

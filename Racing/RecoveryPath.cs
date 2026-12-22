@@ -42,16 +42,34 @@ internal readonly record struct RecoveryPath(V Park,V Forward,V Inward,float Cur
     private readonly record struct Wall(V A,V B,float Padding)
     {
         // Separating axes of the two rectangle edges and the wall segment.
-        internal bool Touches(Pose rig)
+        internal bool Touches(Pose rig,float halfWidth=Width,float halfLength=Length)
         {
             V a=A-rig.Point,b=B-rig.Point,f=rig.Heading,r=SurfaceMap.Right(f);
             float x=V.Dot(a,r),y=V.Dot(b,r);
-            if(Math.Min(x,y)>Width+Padding || Math.Max(x,y)<-Width-Padding) return false;
+            if(Math.Min(x,y)>halfWidth+Padding || Math.Max(x,y)<-halfWidth-Padding) return false;
             x=V.Dot(a,f); y=V.Dot(b,f);
-            if(Math.Min(x,y)>Length+Padding || Math.Max(x,y)<-Length-Padding) return false;
+            if(Math.Min(x,y)>halfLength+Padding || Math.Max(x,y)<-halfLength-Padding) return false;
             var n=SurfaceMap.Right(b-a);
-            return Math.Abs(V.Dot(n,a))<=(Length+Padding)*Math.Abs(V.Dot(n,f))+
-                (Width+Padding)*Math.Abs(V.Dot(n,r));
+            return Math.Abs(V.Dot(n,a))<=(halfLength+Padding)*Math.Abs(V.Dot(n,f))+
+                (halfWidth+Padding)*Math.Abs(V.Dot(n,r));
+        }
+
+        internal bool BlocksLift(V wreck,V heading,V deck,V forward,float halfWidth,float halfLength)
+        {
+            if(Separates(wreck,deck)) return true;
+            // A corner can already touch the wall. Move straight away first.
+            // Once clear, neither the tail nor the rotating nose may re-enter.
+            bool free=!Touches(new(wreck,heading),halfWidth,halfLength);
+            float turn=MathF.Atan2(V.Dot(forward,SurfaceMap.Right(heading)),V.Dot(forward,heading));
+            for(int i=1;i<=16;i++)
+            {
+                float t=i/16f, s=Math.Clamp((t-.32f)/.64f,0,1);
+                var (sin,cos)=MathF.SinCos(turn*s*s*(3-2*s));
+                var pose=new Pose(V.Lerp(wreck,deck,t),heading*cos+SurfaceMap.Right(heading)*sin);
+                if(!Touches(pose,halfWidth,halfLength)) free=true;
+                else if(free || i==16) return true;
+            }
+            return false;
         }
 
         internal bool Separates(V a,V b)
@@ -75,13 +93,9 @@ internal readonly record struct RecoveryPath(V Park,V Forward,V Inward,float Cur
             if(V.DistanceSquared(a.Position,wreck)>(half+74)*(half+74)) continue;
             for(int side=-1;side<=1;side+=2)
             {
-                bool rail=map.Guardrail(i,side);
-                float da=rail?half+map.WallGap:map.Gravel(i,side).stop+2;
-                float db=rail?da:map.Gravel(i+1,side).stop+2;
-                if(!rail && Math.Min(da,db)<=half+10.5f) continue;
-                V p=a.Position+SurfaceMap.Right(a.Tangent)*(side*da);
-                V q=b.Position+SurfaceMap.Right(b.Tangent)*(side*db);
-                if(V.DistanceSquared(p,wreck)<41*41) walls.Add(new(p,q,rail?.25f:.6f));
+                var face=map.Face(i,side);
+                if(face.Material!=BarrierMaterial.Open && V.DistanceSquared(face.A,wreck)<41*41)
+                    walls.Add(new(face.A,face.B,face.Material==BarrierMaterial.SteelRail?.25f:.6f));
             }
         }
         var pit=layout.Pit;
@@ -91,14 +105,12 @@ internal readonly record struct RecoveryPath(V Park,V Forward,V Inward,float Cur
         var center=SurfaceMap.AtDistance(pit,pit[^1].Distance*.5f);
         var axis=V.Normalize(pit[^1].Position-pit[0].Position);
         var outwards=SurfaceMap.Right(axis)*layout.PitSide;
-        var wall=center-outwards*6.5f;
-        var end=axis*(bays*6+8);
-        if(map.Fits(wall,axis,bays*12+16,.7f)) walls.Add(new(wall-end,wall+end,.35f));
+        foreach(var wall in map.PitWalls) walls.Add(new(wall.A,wall.B,wall.Radius));
         while(bays>0 && !map.Fits(center+outwards*22,axis,bays*12+4,28)) bays--;
         if(bays>0)
         {
             var doors=center+outwards*9.85f;
-            end=axis*((bays%2==0?bays-1:bays)*6);
+            var end=axis*((bays%2==0?bays-1:bays)*6);
             walls.Add(new(doors-end,doors+end,.55f));
         }
         return walls;
@@ -112,7 +124,10 @@ internal readonly record struct RecoveryPath(V Park,V Forward,V Inward,float Cur
         var pit=SurfaceMap.Project(layout.Pit,wreck);
         bool inPit=Math.Abs(pit.Offset)<Math.Min(Math.Abs(road.Offset),11);
         var location=inPit?pit:road;
-        var tangent=location.Forward;
+        // Different dispatch points can reach an incident from opposite
+        // directions. In a pit lane keep the normal direction of travel.
+        int direction=!inPit && (fleet&1)!=0?-1:1;
+        var tangent=location.Forward*direction;
         int towardCenter=location.Offset>0?-1:1;
         float wanted=14+fleet*1.45f;
         var before=layout.Road[Math.Max(0,road.Index-4)].Tangent;
@@ -131,21 +146,24 @@ internal readonly record struct RecoveryPath(V Park,V Forward,V Inward,float Cur
         RecoveryPath best=default;
         float score=0;
         ReadOnlySpan<float> angles=[0,.18f,-.18f,.39f,-.39f,.68f,-.68f,1.08f,-1.08f,1.57f];
+        // A vehicle can come to rest facing a return wall. Try a wider
+        // pickup before accepting a truncated approach through the bend.
+        for(int extension=0;extension<=1;++extension)
         foreach(float yaw in angles)
         {
             var (sin,cos)=MathF.SinCos(yaw);
             var f=tangent*cos+SurfaceMap.Right(tangent)*sin;
             for(int sign=1;sign>=-1;sign-=2)
             {
-                var inside=SurfaceMap.Right(f)*(towardCenter*sign);
+                var inside=SurfaceMap.Right(f)*(towardCenter*sign*direction);
                 float spread=halfLength*Math.Abs(V.Dot(inside,heading))+halfWidth*Math.Abs(V.Dot(f,heading));
-                float reach=Math.Max(4.1f+.18f*fleet,spread+2.44f);
+                float reach=Math.Min(6.32f,Math.Max(4.1f+.18f*fleet,spread+2.44f)+extension*1.5f);
                 var deck=wreck+inside*reach;
                 var stop=new Pose(deck+f*DeckOffset,f);
-                if(!Clear(stop) || walls.Exists(w=>w.Separates(wreck,deck))) continue;
+                if(!Clear(stop) || walls.Exists(w=>w.BlocksLift(wreck,heading,deck,f,halfWidth,halfLength))) continue;
                 // Prefer a line parallel to the circuit. A splayed approach
                 // or a shorter run is better than clipping a bend or a fence.
-                ReadOnlySpan<float> curves=[turn,0,.033f,-.033f,.06f,-.06f];
+                ReadOnlySpan<float> curves=[turn*direction,0,.033f,-.033f,.06f,-.06f];
                 foreach(float curvature in curves)
                 {
                     var route=new RecoveryPath(stop.Point,f,inside,curvature,0,0);
@@ -162,6 +180,7 @@ internal readonly record struct RecoveryPath(V Park,V Forward,V Inward,float Cur
                     }
                     float arrival=Run(-1,wanted),departure=Run(1,10);
                     float quality=Math.Min(arrival,departure)*2+arrival+departure-6*Math.Abs(yaw);
+                    if(Math.Min(arrival,departure)>=2) quality+=40;
                     if(quality>score)
                     {
                         best=route with { Arrival=arrival,Departure=departure };

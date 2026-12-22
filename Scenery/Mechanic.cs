@@ -189,6 +189,11 @@ internal partial class Mechanic : Node3D
 
     public void HoldGun(Node3D gun) => Grip(gun,new(-.08f,-.045f,.1f),new(0,-.10f,.205f));
     public void HoldJack(Node3D jack) => Grip(jack,new(-.185f,.625f,1),new(.185f,.625f,1));
+    internal void HoldPanel(Vector3 left,Vector3 right,float weight)
+    {
+        var local=(Transform*rigSpace).AffineInverse();
+        Hold(local*left,local*right,weight);
+    }
 
     public void HoldWheel(MeshInstance3D wheel,float width,float radius,float weight)
     {

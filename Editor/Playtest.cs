@@ -12,6 +12,13 @@ public partial class Studio
     readonly FrameTimings frameTimings=new();
     EngineDiagnostics? diagnostics;
     ulong previousFrame, windowStart, longestFrame, lastStall, nextDriverCheck;
+    ulong shortestFrame=ulong.MaxValue, lastDip;
+    bool frameDip;
+    int stableFrames;
+    string FrameScene => bootStep!=0?"Startup":loadingVenue!=null?"Loading":circuitFlyover?"Flyover":
+        tvTest || benchmarking?"Benchmark":inRecovery?"Recovery":racePaused?"Pause":
+        home?(opening<Reveal?"Intro":"Menu"):view==View.Race?"Driving":dialog==Dialog.Library?"Library":"Designer";
+    string FrameSettings => $"scene={FrameScene} renderer={device.Method} api={device.Api} quality={quality} msaa={edgeMode} limit={renderLimit}";
     int windowFrames, slowFrames, markerCount;
     readonly int[] intervalHistogram=new int[501];
     int PercentileMs(int n)
@@ -65,31 +72,48 @@ public partial class Studio
 
     // Sample wall time, independent of the physics multiplier and Godot's capped delta.
     // Avoid formatting strings, allocating collections or touching storage per frame.
-    void ObserveFrames()
+    void ObserveFrames(ulong? measuredAt=null)
     {
-        if (playtest == null || !focused || (view == View.Race && racePaused))
+        if (playtest == null || !focused)
         {
             ResetFrameWindow();
             return;
         }
-        ulong now = Time.GetTicksMsec();
+        ulong now = measuredAt ?? Time.GetTicksMsec();
         if (previousFrame == 0) { previousFrame = windowStart = now; return; }
         ulong elapsed = now - previousFrame;
         previousFrame = now;
         longestFrame = Math.Max(longestFrame,elapsed);
+        shortestFrame = Math.Min(shortestFrame,Math.Max(1,elapsed));
         ++windowFrames;
         ++intervalHistogram[(int)Math.Min(500UL,elapsed)];
         if (elapsed >= 50) ++slowFrames;
+        if(elapsed>=50 && !frameDip && (lastDip==0 || now-lastDip>=3000))
+        {
+            frameDip=true;
+            lastDip=now;
+            playtest.Write("fps-dip",$"frameMs={elapsed} {FrameSettings}");
+        }
+        if(frameDip)
+        {
+            stableFrames=elapsed<=Math.Ceiling(1000d/FrameGoal)+1?stableFrames+1:0;
+            if(stableFrames>=FrameGoal/2)
+            {
+                playtest.Write("fps-recovery",$"afterMs={now-lastDip} {FrameSettings}");
+                frameDip=false;
+                stableFrames=0;
+            }
+        }
         // A cut can follow another in under a second. Report both frames
         // during real-time playback, retaining the usual throttle elsewhere.
         bool liveFilm=home && opening<Reveal && warmupFrames==0 && !fixedFilmClock;
         if (elapsed >= 150 && (liveFilm || lastStall == 0 || now - lastStall >= 3000))
         {
             lastStall=now;
-            playtest.Write("stall", $"Frame {elapsed} ms · {RunContext()}");
+            playtest.Write("stall", $"Frame {elapsed} ms · {FrameSettings} · {(bootStep==0?RunContext():"Startup")}");
         }
         if (now-windowStart < 10000) return;
-        playtest.Write("sample", Invariant($"fps={1000.0*windowFrames/(now-windowStart):F1} p95Ms={PercentileMs(95)} p99Ms={PercentileMs(99)} maxFrameMs={longestFrame} framesOver50ms={slowFrames} · {RunContext()}"));
+        playtest.Write("sample", Invariant($"fps={1000.0*windowFrames/(now-windowStart):F1} minFps={1000d/Math.Max(1,longestFrame):F1} maxFps={1000d/shortestFrame:F1} p95Ms={PercentileMs(95)} p99Ms={PercentileMs(99)} maxFrameMs={longestFrame} framesOver50ms={slowFrames} · {FrameSettings} · {(bootStep==0?RunContext():"Startup")}"));
         ResetFrameWindow();
     }
 
@@ -97,6 +121,7 @@ public partial class Studio
     {
         if(windowFrames>0) Array.Clear(intervalHistogram);
         previousFrame = longestFrame = 0;
+        shortestFrame=ulong.MaxValue;
         windowFrames = slowFrames = 0;
     }
 

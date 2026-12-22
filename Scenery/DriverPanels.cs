@@ -130,10 +130,10 @@ public partial class RaceCar
     }
 
     /// <summary>Advance only while driving. Debris tumbles about its centre in the impact road plane.</summary>
-    public void TickDebris(float delta)
+    public void TickDebris(float delta,bool wheels=true)
     {
         if(delta<=0) return;
-        if(DetachedWheelCount>0) RollWheels(delta);
+        if(wheels) RollWheels(delta);
         if(DetachedPartCount==0) return;
         foreach(var part in _parts)
         {

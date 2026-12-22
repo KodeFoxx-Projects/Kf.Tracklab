@@ -12,6 +12,13 @@ public partial class Studio
         if(!isolated) throw new InvalidOperationException("Requires an isolated profile");
         SetProcessInput(false);
         bool headless=DisplayServer.GetName()=="headless";
+        var originals=examples.Concat(airfield).Concat(city).ToArray();
+        foreach(var course in originals)
+        {
+            ulong key=PostcardCache.Key(course);
+            if(!bakeCards) Check(ResourceLoader.Exists(StockCardPath(key)) &&
+                (headless || stockCards.ContainsKey(key)),"missing or stale built-in preview "+course.Name);
+        }
         void Check(bool ok,string detail)
         {
             if(!ok) throw new InvalidOperationException("Circuit cards · "+detail);
@@ -33,9 +40,28 @@ public partial class Studio
         Check(first!=PostcardCache.Key(copy),"width change");
         var node=copy.Points[1];
         copy.Points[1]=node with { Elevation=node.Elevation+3 };
+        // Include cold and warm opens with no saved projects, then repeat
+        // with a synthetic project. Never enumerate a real player's library.
+        for(int pass=0;pass<2;pass++)
+        {
+            Open(Dialog.Library);
+            await Draw("Circuit-Empty-"+pass);
+            await frame();
+            Check(libraryOpened==0,"empty library timings");
+            Open(Dialog.None);
+            await frame();
+        }
         store.Save(copy);
         Open(Dialog.Library);
         await Draw("Circuit-Library");
+        await frame();
+        Check(libraryOpened==0,"populated library timings");
+        Open(Dialog.None);
+        await frame();
+        Open(Dialog.Library);
+        await Draw("Circuit-Warm");
+        await frame();
+        Check(libraryOpened==0,"warm library timings");
         var cards=targets.Where(t=>t.Hint.StartsWith("Open circuit  ·  ",StringComparison.Ordinal) ||
             t.Hint.StartsWith("Explore ",StringComparison.Ordinal)).ToArray();
         Check(cards.Length==10 && cards.All(t=>GetViewportRect().Encloses(t.Area) &&
@@ -73,7 +99,7 @@ public partial class Studio
         PadMenuButton(JoyButton.A);
         await frame();
         int rendered=PostcardRenders;
-        Check(headless || rendered>=14,"background renders");
+        Check(headless || rendered==(bakeCards?originals.Length+1:1),"only custom layouts need rendering");
         ShowRoutePage(1);
         await Draw("Circuit-Saved");
         ShowRoutePage(0);
@@ -82,17 +108,41 @@ public partial class Studio
         if(!headless)
         {
             // Evict the texture to force the same PNG path as a fresh launch.
-            ulong key=PostcardCache.Key(airfield[0]);
+            if(bakeCards)
+            {
+                foreach(var course in originals)
+                {
+                    ulong id=PostcardCache.Key(course);
+                    Check(!course.PrivatePreview && cardImages.ContainsKey(id),"stock preview missing");
+                    using var png=cardImages[id].texture.GetImage();
+                    Check(png.SavePng(ProbePath($"Builds/CircuitCards/circuit-{id:x16}.png"))==Error.Ok,"bake preview");
+                }
+            }
+            ulong key=PostcardCache.Key(copy);
+            ShowRoutePage(1);
             Check(cardImages.Remove(key,out var item),"missing cached layout");
             item.texture.Dispose();
             await Draw("Circuit-Disk");
             Check(PostcardRenders==rendered && cardImages.ContainsKey(key),"disk cache miss");
+            ShowRoutePage(0);
             var changed=airfield[0].Copy();
             changed.Width+=1;
             ShowVenue(changed,true);
             await Draw("Circuit-Edit");
             Check(PostcardRenders==rendered+1,"only the edited layout should render");
+            if(!bakeCards)
+            {
+                // Simulate the resource being absent without modifying the
+                // installation. Unaffected layouts must keep their textures.
+                ulong original=PostcardCache.Key(airfield[0]);
+                Check(stockCards.Remove(original),"remove one bundled card");
+                ShowVenue(airfield[0]);
+                await Draw("Circuit-Fallback");
+                Check(PostcardRenders==rendered+2 && cardImages.ContainsKey(original) &&
+                    stockCards.Count==originals.Length-1,"missing resource fallback");
+                GD.Print("Card fallback passed · 1 custom, 1 edit, 1 missing resource");
+            }
         }
-        GD.Print($"Circuit cards passed · renders={PostcardRenders}");
+        GD.Print($"Circuit cards passed · built-in={originals.Length} loaded={stockCards.Count} renders={PostcardRenders}");
     }
 }

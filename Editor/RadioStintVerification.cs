@@ -167,6 +167,37 @@ public partial class Studio
             Check(!sound.SpeechPlaying && !race.AutoDrive && radioQueue.Count==0,"driver audible after handoff");
             Save();
 
+            // Recreate a fast TV stint followed by a confirmed screen takeover.
+            // Record the manual driver's welfare reply on the real voice bus.
+            Prepare(CarClass.Formula,2,TrackAudio.GpSpeaker,true);
+            race.AutoDrive=false;
+            ScreenDriver();
+            await Listen("check");
+            await Listen("readback",true);
+            CameraMode(Chase.Director);
+            multiplier=8;
+            ScreenDriver();
+            Check(race.AutoDrive && multiplier==1 && ConfirmingTakeover,"AI lost control on first click");
+            confirmTakeoverUntil=Time.GetTicksMsec()+1800;
+            ScreenDriver();
+            Check(!race.AutoDrive,"manual confirmation");
+            PauseRace(true);
+            AskCrash();
+            ConfirmCrash();
+            muted=true;
+            for(int i=0;i<350 && !inRecovery;i++) TickSession(.1);
+            Check(inRecovery && !race.AutoDrive && !sound.SpeechPlaying,"manual impact");
+            muted=false;
+            master.ClearBuffer(); radio.ClearBuffer();
+            ulong deadline=Time.GetTicksMsec()+3500;
+            while(activeCue=="" && reel<2 && Time.GetTicksMsec()<deadline)
+                await ToSignal(GetTree(),SceneTree.SignalName.ProcessFrame);
+            await Listen("red");
+            await Listen(race.ImpactSpeed>=18?"impactcheck":"checkdriver");
+            await Listen(race.ImpactSpeed>=18?"impactreply":"okay",true);
+            await Listen("flatbed");
+            Save("-Handover");
+
             Prepare(CarClass.Truck,2,TrackAudio.GpFemaleSpeaker);
             race.AddKerbStress(2,1);
             ControlStep(race.Position);
@@ -193,7 +224,9 @@ public partial class Studio
                 race.PitRequested && !race.NeedsRecovery && DamageRegion()=="FRONT PANEL",
                 "repairable front-wing strike already called to box");
             SyncCapture();
+            multiplier=8;
             ControlStep(race.Position);
+            Check(multiplier==1,"repairable impact stayed accelerated");
             if(race.DriverRequestsHelp) await Listen("inspectcar",true);
             await ListenAlerts();
             await Listen("aerofront");
@@ -205,11 +238,11 @@ public partial class Studio
             mechanicalTrouble=race.MechanicalTrouble=false;
             Check(race.SetFirstLapTimed(false),"cooling test out lap");
             for(int i=0;i<120*300 && race.Lap<2;i++) race.Step(StepTime,0,0,0);
-            for(int i=0;i<425;i++) race.Step(StepTime,0,0,0);
+            for(int i=0;i<490;i++) race.Step(StepTime,0,0,0);
             race.AutoDrive=false;
             for(int i=0;i<180 && race.ImpactCount==0;i++)
             {
-                bool gas=race.LapTime<6.25f;
+                bool gas=race.LapTime<4.75f;
                 for(int tick=0;tick<4 && race.ImpactCount==0;tick++)
                     race.Step(StepTime,0,gas?1:0,gas?0:.93f);
             }

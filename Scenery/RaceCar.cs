@@ -438,6 +438,7 @@ public partial class RaceCar : Node3D
                 _wheels[i].Basis=yaw*new Basis(Vector3.Back,.042f*MathF.Sin(state.Phase))*rim;
             }
             else _wheels[i].Basis = i < 2 ? steer : spin;
+            if(state.Stage==WheelDamage.Punctured) _wheels[i].Basis*=Basis.FromScale(new Vector3(1,.89f,.89f));
             if(state.Camber!=0) _wheels[i].Basis=new Basis(Vector3.Back,state.Camber)*_wheels[i].Basis;
         }
         if (_braking == braking) return;

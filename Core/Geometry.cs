@@ -159,6 +159,10 @@ public static class Geometry
         }
         var result = new Layout
         {
+            Knots = c.Points.ToArray(),
+            Objects = c.Props?.ToArray() ?? [],
+            Rivers = c.Rivers?.ConvertAll(path=>path.ToArray()).ToArray() ?? [],
+            VenueId = c.VenueId,
             Road = samples,
             Radii = radii,
             Corners = bends,

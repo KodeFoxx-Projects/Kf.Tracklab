@@ -68,7 +68,7 @@ public partial class Studio
         facing = race.Forward;
         UpdateVehicle(0);
         CameraMode(Chase.Chase);
-        playtest?.Write("stunt", "Force crash confirmed · " + DrivingContext());
+        playtest?.Write("stunt", $"Force crash confirmed · seed={race.CrashSeed} · " + DrivingContext());
         PauseRace(false);
         if(race.ApproachingCrash) Notify(CrashApproachNotice);
     }

@@ -664,6 +664,12 @@ public partial class Studio
             BenchmarkVerdict(100,14,60,"Try lower").Contains("P95 within"),
             "Mac and Windows performance goals distinguish mean and P95 at microsecond resolution");
         GD.Print("Windows 60 FPS and Mac 30 FPS benchmark goals passed");
+        CheckGraphicsDevice(Check);
+        if(dialog!=Dialog.Graphics) GraphicsOptions();
+        GraphicsPage(DevicePage);
+        await Shot("GPU");
+        GD.Print("Graphics device · "+device.Summary);
+        GraphicsOptions();
         await CheckMenuAccess(frame,Check);
         GD.Print("TRACKLAB_RUN_LOG="+playtest?.FilePath);
         BeginShutdown();
@@ -750,6 +756,19 @@ public partial class Studio
             await Inspect(panel.ToString());
         }
         Open(Dialog.None);
+        var savedPoints=track.Points.ToArray();
+        Press(Key.J); await Inspect("Barriers");
+        check(dialog==Dialog.Barriers,"keyboard reaches protection preview");
+        SetBarrier(-1,1);
+        Press(Key.Escape); await frame();
+        check(dialog==Dialog.None && track.Points.SequenceEqual(savedPoints),"cancel pending open verge");
+        Pad(JoyButton.X); await frame();
+        check(dialog==Dialog.Barriers,"controller reaches protection preview");
+        SetBarrier(1,1+(int)BarrierMaterial.Modular);
+        ApplyBarriers(); await frame();
+        check(track.Points[barrierKnot].RightBarrier==BarrierMaterial.Modular,"apply protection");
+        Undo(); await frame();
+        check(track.Points.SequenceEqual(savedPoints),"undo one protection edit");
         PrepareRace(); await Inspect("Garage");
         SetVoiceList(VoiceList.Engineer); await Inspect("Voices");
         SetVoiceList(VoiceList.Closed);
@@ -768,6 +787,9 @@ public partial class Studio
         check(dialog==Dialog.Graphics && settingsPage==0,"Escape from wind settings");
         GraphicsPage(2); await frame(); Pad(JoyButton.B); await frame();
         check(dialog==Dialog.Graphics && settingsPage==0,"B from power settings");
+        GraphicsPage(DevicePage); await Inspect("GPU and FPS");
+        Pad(JoyButton.B); await frame();
+        check(dialog==Dialog.Graphics && settingsPage==0,"B from device details");
         ControllerOptions(); await Inspect("Controller"); ControllerOptions();
         GraphicsOptions();
         Desk(0); await Inspect("Log");

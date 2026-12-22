@@ -80,6 +80,20 @@ public partial class Studio
         multiplier=1;
         CheckClocks(Check);
         CheckReadiness(Check);
+        multiplier=8;
+        ScreenDriver();
+        Check(race.AutoDrive && ConfirmingTakeover && multiplier==1,"first screen press retains AI at 1x");
+        ScreenDriver();
+        Check(race.AutoDrive,"ignore immediate double-click");
+        confirmTakeoverUntil=Time.GetTicksMsec()+1800;
+        ScreenDriver();
+        Check(!race.AutoDrive && !ConfirmingTakeover,"confirmed manual ownership");
+        ResetRadio();
+        ScreenDriver();
+        Check(race.AutoDrive && activeCue=="check" && radioQueue.Single().Cue=="readback","AI accepts control");
+        RadioFrame(3);
+        Check(speaker=="DRIVER" && activeCue=="readback","AI answers engineer");
+        GD.Print("Screen handover passed · 8x guard, double click, manual confirmation and AI readback");
         ExpectRun();
         EndSession();
         await CheckTelemetry(1);
@@ -136,7 +150,19 @@ public partial class Studio
                     Check(toastTime>0 && toast==CrashApproachNotice,"missing approach notice");
                     if(tests==0) Notify("Moment marked");
                 }
+                multiplier=tests%4<2?8:1;
+                int incidentSpeed=multiplier;
+                DriveUntil(()=>race.ImpactCount>0,350);
+                Check(multiplier==1 && accumulator<StepTime && (incidentSpeed==1 || coastCount<=1),
+                    "return to 1x at first contact without extra accelerated ticks");
                 DriveUntil(()=>inRecovery,350);
+                Check(radioQueue.Any(call=>call.Driver && call.Cue is "impactreply" or "okay"),
+                    "safety reply scheduled for both driving modes");
+                PauseRace(true);
+                float heldRadio=radioTime;
+                TickSession(.1);
+                Check(radioTime==heldRadio,"pause freezes the welfare check");
+                PauseRace(false);
                 Check(toastTime<=0 || toast!=CrashApproachNotice,"approach notice visible during recovery");
                 if(tests==0) Check(toastTime>0 && toast=="Moment marked","recovery cleared a newer notice");
                 Check(race.NeedsRecovery && race.ImpactCount>0 && historyCount>0 && doubleCar!=null,"real impact and replay");
@@ -153,6 +179,12 @@ public partial class Studio
                 // Delay the welfare check once to exercise slower voice takes.
                 if(tests==0) radioTime+=4;
                 DriveUntil(()=>rig!=null,150);
+                var calls=playtest!.Snapshot().Where(e=>e.Kind=="radio").Select(e=>e.Message).ToArray();
+                int ask=Array.FindLastIndex(calls,s=>s.Contains("impactcheck") || s.Contains("checkdriver"));
+                Check(ask>=0 && ask+2<calls.Length && calls[ask+1].StartsWith("DRIVER") &&
+                    (calls[ask+1].Contains("impactreply") || calls[ask+1].Contains("okay")) &&
+                    calls[ask+2].Contains("flatbed"),"driver answers before dispatch");
+                GD.Print($"Incident response · {(manual?"manual":"AI")} {incidentSpeed}x to 1x · welfare, reply, dispatch");
                 Check(replayedHit && reel>=TruckCut && !radioQueue.Any(call=>call.Cue=="flatbed"),
                     "replay and radio dispatch before the truck arrives");
                 VerifyCarrierDrive(rig!,Check);
@@ -419,7 +451,7 @@ public partial class Studio
         static float Roll(Node3D wheel)=>MathF.Atan2(-wheel.Basis.Z.Y,wheel.Basis.Y.Y);
         float left=0,right=0,contactError=0;
         int rolling=0;
-        bool stopped=false,cut=false;
+        bool stopped=false,cut=false,tilted=false,secured=false;
         var old=new float[tyres.Length];
         for(int frame=0;frame<180 && !backInPit;frame++)
         {
@@ -431,6 +463,13 @@ public partial class Studio
             bool unloading=before>=UnloadCut && reel<UnloadCut+(GarageCut-UnloadCut)*.76f;
             cut|=transit;
             stopped|=loading;
+            tilted|=loading && carrier.BedPose.Basis.Z.Y<-.02f;
+            if(before>=DriveCut && reel<PitCut)
+            {
+                check(carrier.Secured && carrier.BedPose.IsEqualApprox(Transform3D.Identity) &&
+                    model.Position.DistanceTo(OnDeck().Origin)<.01f,"load secured before departure");
+                secured=true;
+            }
             float a=tyres[0].Basis.X.Z,b=tyres[1].Basis.X.Z;
             left=Math.Min(left,a);
             right=Math.Max(right,b);
@@ -450,7 +489,10 @@ public partial class Studio
                 if(turn<-.02f) rolling|=1<<i;
             }
         }
-        check(backInPit && cut && stopped && rolling==63,"six wheels roll, stationary lift and pit return");
+        check(backInPit && cut && stopped && rolling==63 && tilted && secured && !carrier.Secured,
+            "six wheels roll, stationary lift, bed tilt, secure and pit return");
+        check(!race.EngineCut && model.DetachedWheelCount+model.HangingCount+model.BrokenRimCount+
+            model.LooseTyreCount+model.TornTyreCount==0 && model.Compound==race.Compound,"all components restored");
         check(left<-.01f && right>.01f,"pit steering must reverse through the offset");
         check(contactError<.01f,"wheel contact on recovery route");
         GD.Print(FormattableString.Invariant($"Carrier wheels · fleet {carrier.Fleet} · steering {Mathf.RadToDeg(MathF.Asin(left)):F1}° to {Mathf.RadToDeg(MathF.Asin(right)):F1}° · contact error {contactError:F3} m"));

@@ -2,6 +2,7 @@ using Godot;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 
 namespace TrackLab;
@@ -12,6 +13,11 @@ public partial class Studio
     // are created by the draw call. Unseen pages drop out of the queue.
     const int CardLimit=16;
     readonly Dictionary<ulong,(ImageTexture texture,ulong stamp)> cardImages=new();
+    // Stock textures stay resident independently of the player's LRU.
+    // Their names are derived from the exact same scene inputs as edits.
+    readonly Dictionary<ulong,Texture2D> stockCards=new();
+    bool bakeCards;
+    static string StockCardPath(ulong key)=>$"res://Assets/CircuitCards/circuit-{key:x16}.png";
     readonly Dictionary<ulong,Circuit> cardRequests=new();
     readonly HashSet<ulong> failedCards=new();
     string cardFolder="";
@@ -25,13 +31,57 @@ public partial class Studio
     ulong activeCard,cardClock,requestFrame;
     int cardFrame;
     int PostcardRenders { get; set; }
+    ulong libraryOpened,libraryDrawn,libraryUi,cardRequested;
+    int libraryOpens,libraryHits,libraryMisses;
+    ulong slowestFetch,slowestReadback;
+    void BeginLibraryTiming(ulong opened,ulong scan)
+    {
+        libraryOpened=opened;
+        libraryDrawn=libraryUi=slowestFetch=slowestReadback=0;
+        libraryHits=libraryMisses=0;
+        playtest?.Write("library",FormattableString.Invariant(
+            $"open={++libraryOpens} setupMs={(scan-opened)*.001:F2} scanMs={(Time.GetTicksUsec()-scan)*.001:F2} saved={saved.Length} cached={cardImages.Count}"));
+    }
+
+    void LibraryFrame()
+    {
+        if(libraryOpened==0) return;
+        if(dialog!=Dialog.Library) { libraryOpened=0; return; }
+        ulong now=Time.GetTicksUsec();
+        if(libraryDrawn!=0 && libraryDrawn!=ulong.MaxValue)
+        {
+            playtest?.Write("library",FormattableString.Invariant(
+                $"open={libraryOpens} firstDrawMs={(libraryDrawn-libraryOpened)*.001:F2} uiMs={libraryUi*.001:F2} nextProcessMs={(now-libraryDrawn)*.001:F2}"));
+            libraryDrawn=ulong.MaxValue;
+        }
+        if(libraryDrawn!=ulong.MaxValue || !PostcardsReady) return;
+        playtest?.Write("library",FormattableString.Invariant(
+            $"open={libraryOpens} readyMs={(now-libraryOpened)*.001:F2} diskHits={libraryHits} generated={libraryMisses} maxFetchMs={slowestFetch*.001:F2} maxReadbackMs={slowestReadback*.001:F2}"));
+        libraryOpened=0;
+    }
     bool drawingCard;
     bool PostcardsReady=>!drawingCard && cardBuild==null && pendingCard==null && cardRequests.Count==0 && cardWriter==null;
 
     void InitPostcards(string path)
     {
-        if(DisplayServer.GetName()!="headless")
-            cardFolder=Path.Combine(path,"cache","circuit-postcards");
+        if(DisplayServer.GetName()=="headless") return;
+        cardFolder=Path.Combine(path,"cache","circuit-postcards");
+        bakeCards=isolated && OS.GetCmdlineUserArgs().Contains("--cards-probe") &&
+            OS.GetCmdlineUserArgs().Contains("--bake-postcards");
+        if(bakeCards) return;
+        ulong start=Time.GetTicksUsec();
+        foreach(var course in examples.Concat(airfield).Concat(city))
+        {
+            if(course.PrivatePreview) continue;
+            ulong key=PostcardCache.Key(course);
+            string resource=StockCardPath(key);
+            if(!ResourceLoader.Exists(resource)) continue;
+            var texture=ResourceLoader.Load<Texture2D>(resource);
+            if(texture?.GetWidth()==PostcardCache.Width && texture.GetHeight()==PostcardCache.Height)
+                stockCards[key]=texture;
+        }
+        playtest?.Write("postcards",FormattableString.Invariant(
+            $"builtIn={stockCards.Count} loadMs={(Time.GetTicksUsec()-start)*.001:F2}"));
     }
 
     Texture2D? Postcard(Circuit course)
@@ -44,6 +94,7 @@ public partial class Studio
         }
         if(cardFolder.Length==0 || course.PrivatePreview || course.Points.Count<2) return null;
         ulong key=PostcardCache.Key(course);
+        if(stockCards.TryGetValue(key,out var ready)) return ready;
         if(cardImages.TryGetValue(key,out var hit))
         {
             cardImages[key]=(hit.texture,++cardClock);
@@ -55,6 +106,7 @@ public partial class Studio
 
     void TickPostcards()
     {
+        LibraryFrame();
         if(cardFolder.Length==0) return;
         if(closing || view==View.Race || dialog is not (Dialog.Library or Dialog.Layouts) || benchmarking)
         {
@@ -84,7 +136,9 @@ public partial class Studio
         {
             if(Engine.GetFramesDrawn()==cardFrame) return;
             cardView!.RenderTargetUpdateMode=SubViewport.UpdateMode.Disabled;
+            ulong readback=Time.GetTicksUsec();
             using var image=cardView!.GetTexture().GetImage();
+            slowestReadback=Math.Max(slowestReadback,Time.GetTicksUsec()-readback);
             drawingCard=false;
             if(image==null || image.IsEmpty()) { FailedPostcard("Viewport unavailable"); return; }
             PostcardRenders++;
@@ -97,15 +151,18 @@ public partial class Studio
         {
             if(!pendingCard.IsCompleted) return;
             var result=pendingCard.Result;
+            slowestFetch=Math.Max(slowestFetch,Time.GetTicksUsec()-cardRequested);
             pendingCard=null;
             if(!cardRequests.ContainsKey(activeCard)) return;
             if(result.Pixels is {} pixels)
             {
+                libraryHits++;
                 using var image=Image.CreateFromData(PostcardCache.Width,PostcardCache.Height,false,Image.Format.Rgba8,pixels);
                 PublishPostcard(image);
             }
             else if(result.Scene is {} scene)
             {
+                libraryMisses++;
                 try { DrawPostcard(scene); }
                 catch(Exception e) { ReleasePostcardWorld(); FailedPostcard(e.GetType().Name); }
             }
@@ -115,6 +172,7 @@ public partial class Studio
         foreach(var request in cardRequests)
         {
             activeCard=request.Key;
+            cardRequested=Time.GetTicksUsec();
             pendingCard=PostcardCache.Fetch(cardFolder,request.Key,request.Value.Copy());
             return;
         }
@@ -209,6 +267,7 @@ public partial class Studio
         ReleasePostcardWorld();
         foreach(var card in cardImages.Values) card.texture.Dispose();
         cardImages.Clear();
+        stockCards.Clear();
         cardRequests.Clear();
         cardFolder="";
     }

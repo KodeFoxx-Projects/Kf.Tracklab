@@ -64,6 +64,10 @@ Run `node tools/review-run.mjs "<path-to-run.jsonl>"` for a local summary of the
 | --- | --- |
 | startup, exit, error, warning | Build ID, platform, hardware, shutdown and problems |
 | design, session, camera, driver | Layout, car and livery, run plan, view, AI or manual handover |
+| handover, speed | A pending screen takeover leaves the AI in control. Only a driver event records a completed handover. Incident speed changes include the previous multiplier. These events cannot establish player intent or fault. |
+| graphics-device, benchmark-device | Active adapter, rendering API, operating system, available driver version and local device status. A successful device check cannot establish whether a newer driver exists. |
+| postcards, library | Startup count and load time of bundled previews. Per opening, compare saved-project scan, first UI draw, next process callback and engine post-draw with card readiness and the generated count. Post-draw does not measure physical display latency. |
+| fps-dip, fps-recovery, sample | A focused frame taking at least 50 ms starts an episode. A half-second count of frames within the target budget plus 1 ms ends it. Starts are throttled to one per three seconds. Ten-second summaries include minimum, average and maximum FPS and frame-time percentiles even when Show FPS is off. |
 | sample, stall, marker | Ten-second frame samples, stalls of at least 150 ms, marked context |
 | frame-time | Startup, session entry, weather, resume, lap crossing and first ghost frames, with throttled slow follow-ups |
 | briefing | Weather and pit notes, damage and repair decisions, corner lessons, private Hard Push comparisons, live checks and line reversals |

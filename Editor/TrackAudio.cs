@@ -12,6 +12,7 @@ public readonly record struct TyreGains(float Kerb,float Grass,float Gravel,floa
 public partial class TrackAudio : Node
 {
     const string RaceBus = "TrackLab engines";
+    internal const string ProgramBus = "TrackLab race mix";
     public const string TyreBus = "TrackLab tyres";
     public TyreGains Gains { get; private set; }
     readonly List<AudioStreamPlayer> channels = new();
@@ -39,8 +40,15 @@ public partial class TrackAudio : Node
         // short peaks where a shift, exhaust bark and tyres coincide.
         int bus=AudioServer.BusCount;
         AudioServer.AddBus();
-        AudioServer.SetBusName(bus,RaceBus);
+        AudioServer.SetBusName(bus,ProgramBus);
         AudioServer.SetBusSend(bus,"Master");
+        // Radio and crowd stay clear of the trackside microphone. Protect
+        // their sum with the car, even when a call overlaps the first hit.
+        AudioServer.AddBusEffect(bus,new AudioEffectHardLimiter {CeilingDb=-1.5f,Release=.095f});
+        bus++;
+        AudioServer.AddBus();
+        AudioServer.SetBusName(bus,RaceBus);
+        AudioServer.SetBusSend(bus,ProgramBus);
         AudioServer.AddBusEffect(bus,new AudioEffectHighPassFilter {CutoffHz=29});
         var eq=new AudioEffectEQ6();
         eq.SetBandGainDb(1,2.4f);  // 100 Hz exhaust body
@@ -78,6 +86,8 @@ public partial class TrackAudio : Node
         if(tyres>0) AudioServer.RemoveBus(tyres);
         int bus=AudioServer.GetBusIndex(RaceBus);
         if(bus>0) AudioServer.RemoveBus(bus);
+        int program=AudioServer.GetBusIndex(ProgramBus);
+        if(program>0) AudioServer.RemoveBus(program);
     }
 
     AudioStreamPlayer Channel(string bus=RaceBus)
@@ -139,6 +149,7 @@ public partial class TrackAudio : Node
         PrepareTrackRecordings();
         Prepare(car);
         model=car;
+        engineStopped=false;
         crowd ??= Ambience("crowd"); gravel ??= Ambience("gravel");
         grass ??= Ambience("grass"); kerb ??= Ambience("kerb",false);
         if(tyreLoops!=null)
@@ -218,12 +229,13 @@ public partial class TrackAudio : Node
     public void Follow(HotLap car,float delta,float audience,TyreContact tyres=default)
     {
         FollowPitAudio(car);
-        FollowRain(car,delta);
+        FollowRain(car.Rainfall,car.Speed,delta);
         FollowRims(car,delta);
         float t=1-MathF.Exp(-15*delta);
         Surfaces(car,tyres==default ? car.Tyres : tyres,delta,t,audience);
         FollowBrakes(car,delta);
-        FollowMotor(car.Gear,car.Rpm,car.Throttle,car.Brake,car.Speed,delta);
+        if(car.EngineCut) CutEngine();
+        if(!engineStopped) FollowMotor(car.Gear,car.Rpm,car.Throttle,car.Brake,car.Speed,delta);
     }
 
     void FollowMotor(int nextGear,float targetRev,float throttle,float brake,float speed,float delta)

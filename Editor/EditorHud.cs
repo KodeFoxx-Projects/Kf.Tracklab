@@ -17,6 +17,22 @@ public partial class Studio
         if(bootStep==0 && loadingVenue==null) DrawPadFocus();
         DrawLoadingFade();
         ulong duration=Time.GetTicksUsec()-start;
+        if(libraryOpened!=0 && libraryDrawn==0 && dialog==Dialog.Library)
+        {
+            libraryDrawn=Time.GetTicksUsec();
+            libraryUi=duration;
+            if(DisplayServer.GetName()!="headless")
+            {
+                int opening=libraryOpens;
+                ulong drawn=libraryDrawn;
+                // FramePostDraw can arrive after the next process callback.
+                // This is the engine boundary, not a physical display timestamp.
+                RenderingServer.Singleton.Connect(RenderingServer.SignalName.FramePostDraw,
+                    Callable.From(()=>playtest?.Write("library",FormattableString.Invariant(
+                        $"open={opening} postDrawMs={(Time.GetTicksUsec()-drawn)*.001:F2}"))),
+                    (uint)GodotObject.ConnectFlags.OneShot);
+            }
+        }
         frameTimings.Current.Ui+=duration;
         if(!measureLogDraw) return;
         logDrawBytes=GC.GetAllocatedBytesForCurrentThread()-bytes;
@@ -287,16 +303,15 @@ public partial class Studio
         Line(x,y,x,Size.Y,Divider);
         void Rule(float at)=>Line(l,at,r,at,Divider);
         if (mode is Mode.Props or Mode.Align or Mode.Calibrate) { DrawMapPanel(l,y,w); return; }
-        Button(new(l,y+17,w-92,36),"Map & objects",()=>SetMode(Mode.Align),hint:"Trace a map or add objects  ·  M");
+        Button(new(l,y+17,w-110,36),"Map & objects",()=>SetMode(Mode.Align),hint:"Trace a map or add objects  ·  M");
+        Button(new(r-100,y+17,100,36),"Barriers",OpenBarriers,hint:"Inspect runoff and change barriers  ·  J / X");
         bool closed=track.Closed;
         string badge=layout.Conflict!=null?"Check":closed?"Closed":"Open";
-        var pill=new Rect2(r-80,y+22,80,26);
-        Box(pill,layout.Conflict!=null?new Color("432e21"):closed?Active:Hover,13);
         Color state=layout.Conflict!=null?Warning:closed?High:Text;
-        Dot(pill.Position+new Vector2(14,13),3.3f,state);
-        Label(badge,r-56,y+35,12,state,bold);
         Box(new Rect2(l,y+68,w,90),Ink,9);
         Label("LENGTH",l+16,y+90,11,Dim,bold);
+        Dot(new(l+77,y+90),3,state);
+        Label(badge,l+86,y+90,12,state,bold);
         string length=Number(layout.Length/1000,"0.000");
         Label(length,l+15,y+126,36,Text,display);
         Label("km",l+21+Measure(length,36,display),y+132,14,Dim,bold);

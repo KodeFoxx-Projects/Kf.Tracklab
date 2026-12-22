@@ -115,12 +115,16 @@ public partial class Studio
         angle=Chase.Chase;
         route.Visible=CurrentGuide;
         model=new RaceCar { PitAssets=pitAssets };
+        serviceView=null;
+        beforeService=null;
+        releaseTick=activeStop=-1;
         AddChild(model);
         model.Setup(carClass,Variant,femaleDriver);
         model.SetCompound(race.Compound);
         model.DebrisHeight=world.HeightAt;
         ApplyPaint(model);
         multiplier=1; accumulator=0; stamping=false; mark=0;
+        confirmTakeoverUntil=0;
         rubber.Multimesh.VisibleInstanceCount=0;
         ulong carReady=Time.GetTicksUsec();
         WarmRadio();
@@ -177,6 +181,8 @@ public partial class Studio
         {
             if(value)
             {
+                if(ConfirmingTakeover) toastTime=0;
+                confirmTakeoverUntil=0;
                 sessionTimes.Pause();
                 sessionMap?.ResetCursor();
             }
@@ -200,11 +206,37 @@ public partial class Studio
                 $"resume callbackMs={(Time.GetTicksUsec()-resumeAt)*.001:F2} focused={focused} variable={changingWeather}"));
         }
     }
-    void SwitchDriver()=>SwitchDriver("screen");
+    ulong confirmTakeoverUntil;
+    bool ConfirmingTakeover => race.AutoDrive && Time.GetTicksMsec()<confirmTakeoverUntil;
+
+    void ScreenDriver()
+    {
+        if(racePaused || race.NeedsRecovery || inRecovery || race.StagingCrash) return;
+        if(race.AutoDrive && (ConfirmingTakeover || multiplier>1 || race.Speed>1))
+        {
+            ulong now=Time.GetTicksMsec();
+            if(!ConfirmingTakeover)
+            {
+                int previous=multiplier;
+                multiplier=1;
+                confirmTakeoverUntil=now+3000;
+                controlsTime=3.6f;
+                Notify("AI still driving at 1×  ·  Click again to take over");
+                playtest?.Write("handover",$"Awaiting confirmation · source=screen previousSpeed={previous}x · {DrivingContext()}");
+                return;
+            }
+            // A double click must not hand a moving car to an idle driver.
+            if(confirmTakeoverUntil>now+2600) return;
+        }
+        SwitchDriver("screen");
+    }
+
+    void SwitchDriver()=>SwitchDriver("simulation");
 
     void SwitchDriver(string source)
     {
         int previousSpeed=multiplier;
+        confirmTakeoverUntil=0;
         padArmed=false;
         StopStrategy();
         if(race.AutoDrive && race.Order!=PaceOrder.Plan) race.SetPaceOrder(PaceOrder.Plan);
@@ -214,6 +246,16 @@ public partial class Studio
         coach?.SwitchDriver();
         comparison?.Break();
         multiplier=1;
+        if(source!="simulation")
+        {
+            Notify(race.AutoDrive?"AI driving  ·  1×":"You are driving  ·  1×");
+            if(DriverOnRadio && messagePriority<2 && pendingMarshal.Length==0 && !race.PitRequested)
+            {
+                ResetRadio();
+                Radio("","check");
+                Radio("","readback",true);
+            }
+        }
         nextDriverCheck = Time.GetTicksMsec()+15000;
         playtest?.Write("driver",$"{DrivingContext()} source={source} previousSpeed={previousSpeed}x");
         QueueRedraw();
@@ -231,7 +273,10 @@ public partial class Studio
 
     void CameraMode(Chase mode)
     {
-        if(race.ServiceRemaining>0) manualPitView=true;
+        // A direct driving-camera request supersedes the TV cut. The
+        // temporary pit lenses below never change the return view.
+        serviceView=null;
+        beforeService=null;
         angle=mode;
         if(mode!=Chase.Director) sound.ResetBroadcastSound();
         playtest?.Write("camera",DrivingContext());
@@ -281,7 +326,10 @@ public partial class Studio
     }
     void FastForward()
     {
-        if (race.AutoDrive) multiplier=multiplier>=8?1:multiplier*2;
+        if (!race.AutoDrive || race.NeedsRecovery || inRecovery) return;
+        if(ConfirmingTakeover) toastTime=0;
+        confirmTakeoverUntil=0;
+        multiplier=multiplier>=8?1:multiplier*2;
     }
     void RaceInput(InputEventKey key,bool fromPad=false)
     {
@@ -329,7 +377,10 @@ public partial class Studio
             case Key.Key3: case Key.Kp3: GiveOrder(PaceOrder.Push); break;
             case Key.Key4: case Key.Kp4: GiveOrder(PaceOrder.Qualifying); break;
             case Key.Escape: PauseRace(!racePaused); break;
-            case Key.C: CameraMode((Chase)(((int)angle+1)%4)); controlsTime=2.2f; break;
+            case Key.C:
+                SelectRaceCamera((ActiveRaceCamera+1)%4);
+                controlsTime=2.2f;
+                break;
             case Key.V: NextBroadcast(); break;
             case Key.H: ToggleHud(); break;
             case Key.B: ToggleGuide(); break;
@@ -505,7 +556,68 @@ public partial class Studio
         return new Vector3(MathF.Atan2(rise,3.2f),MathF.Atan2(-direction.X,-direction.Y),MathF.Atan2(crossfall,2));
     }
     float chaseSpeed;
-    bool manualPitView;
+    Chase? beforeService;
+    enum PitView { Wide, Wheel, Onboard, Overhead }
+    static readonly string[] PitViews=["TV pan","Wheel","Onboard","Overhead"];
+    PitView? serviceView;
+    int releaseTick=-1,activeStop=-1;
+    int ActiveRaceCamera=>race.ServiceRemaining<=0?(int)angle:
+        serviceView.HasValue?(int)serviceView.Value:-1;
+
+    // The driving camera belongs to the rest of the lap. Temporary service
+    // choices must not change its selection or steal it after a restart.
+    void SelectRaceCamera(int index)
+    {
+        if(race.ServiceRemaining<=0) { CameraMode((Chase)index); return; }
+        serviceView=(PitView)index;
+        playtest?.Write("camera","Pit "+serviceView);
+        FollowCar(0);
+        QueueRedraw();
+    }
+
+    void FrameService(PitView view,PitService work,float remaining)
+    {
+        if(view==PitView.Wide) { PanService(work,remaining); return; }
+        bool truck=carClass==CarClass.Truck;
+        int side=-layout.PitSide;
+        Vector3 eye,aim;
+        float fov;
+        switch(view)
+        {
+            case PitView.Wheel:
+                var hub=model.ServiceWheel(side);
+                // Look forwards from the sill, between the two wheel teams.
+                eye=hub+new Vector3(side*(truck?.69f:.58f),truck?.4f:.34f,truck?1.44f:1.26f);
+                aim=hub+new Vector3(side*.48f,.11f,0);
+                fov=61;
+                break;
+            case PitView.Onboard:
+                // Look over the wheel in the open cockpit. On closed cars,
+                // a roof-rail mount sees the exchange past the door pillars.
+                if(carClass==CarClass.Formula)
+                {
+                    eye=model.DriverHead+new Vector3(.026f,model.DriverHead.Y<.84f?.085f:.018f,-.206f);
+                    aim=new Vector3(0,.81f,-4.25f);
+                    fov=72;
+                }
+                else
+                {
+                    var axle=model.ServiceWheel(side);
+                    eye=new Vector3(side*(truck?1.06f:.72f),model.DriverHead.Y+(truck?.68f:.42f),
+                        model.DriverHead.Z-.33f);
+                    aim=axle+new Vector3(side*.71f,.38f,-.42f);
+                    fov=77;
+                }
+                break;
+            default:
+                eye=new Vector3(0,truck?12.4f:10.6f,1);
+                aim=Vector3.Zero;
+                fov=51;
+                break;
+        }
+        camera.SetPerspective(fov,.045f,3000);
+        camera.LookAtFromPosition(model.ToGlobal(eye),model.ToGlobal(aim),model.Basis.Y);
+    }
     // Keep the lens on the lane side. Follow the front axle into the
     // change, pan towards the rear, then widen to show the release.
     void PanService(PitService work,float remaining)
@@ -524,11 +636,44 @@ public partial class Studio
 
     void FollowCar(float dt)
     {
-        if(race.ServiceRemaining<=0) manualPitView=false;
-        else if(angle==Chase.Director || angle==Chase.Chase && !manualPitView)
+        if(race.ServiceRemaining<=0)
         {
-            PanService(race.LastService,race.ServiceRemaining);
-            return;
+            if(activeStop>=0 && race.CompletedStops>activeStop) releaseTick=runTick;
+            activeStop=-1;
+            serviceView=null;
+            if(beforeService is { } restore)
+            {
+                beforeService=null;
+                angle=restore;
+                if(angle!=Chase.Director) sound.ResetBroadcastSound();
+                route.Visible=CurrentGuide;
+                ResetDirector();
+                playtest?.Write("camera","Pit TV ended · "+angle);
+            }
+        }
+        else
+        {
+            // Only a locked service cuts to TV. Keep the driver's view
+            // through the entry, and do not alter ownership or controls.
+            if(activeStop!=race.CompletedStops)
+            {
+                activeStop=race.CompletedStops;
+                releaseTick=-1;
+                if(!hudHidden) controlsTime=Math.Max(controlsTime,3.2f);
+                beforeService=angle;
+                angle=Chase.Director;
+                route.Visible=CurrentGuide;
+                serviceView=PitView.Wide;
+                tvShot=TvShot.Pit;
+                tvFocusPhase=0;
+                playtest?.Write("camera","Pit TV · from "+beforeService);
+            }
+            if(serviceView is { } view)
+            {
+                tvAge=race.LastService.Duration-race.ServiceRemaining;
+                FrameService(view,race.LastService,race.ServiceRemaining);
+                return;
+            }
         }
         if (angle==Chase.Director) { DirectCar(dt); return; }
         if (angle==Chase.Circuit)

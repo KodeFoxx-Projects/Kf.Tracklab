@@ -298,7 +298,11 @@ public partial class Studio
             {
                 float sign=side==0?preferred:-preferred;
                 if (sample.Segment==layout.PitSegment && sign==layout.PitSide) continue;
-                V stand=sample.Position+normal*sign*(half+(low?5.15f:high?9.8f:6.55f));
+                float standOffset=half+(low?5.15f:high?9.8f:6.55f);
+                var edge=world.Clearance.Edge(index,(int)sign);
+                if(edge.Material!=BarrierMaterial.Open && (!high || edge.Fence))
+                    standOffset=Math.Min(standOffset,edge.Offset-.85f);
+                V stand=sample.Position+normal*sign*standOffset;
                 if (EquipmentInView(stand,sign,lead)) continue;
                 float height=tvShot switch { TvShot.Kerb=>1.25f,TvShot.Terrace=>15.2f,_=>4.15f };
                 float h=Math.Max(sample.Height,world.HeightAt(stand))+height;

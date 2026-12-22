@@ -4,6 +4,8 @@ using V = System.Numerics.Vector2;
 if (args.Contains("--weather-matrix")) { WeatherChecks.Matrix(); return; }
 if (args.Contains("--weather")) { WeatherChecks.Run(); return; }
 if (args.Contains("--signals")) { SignalChecks.Run(); return; }
+if (args.Contains("--damage")) { MechanicalChecks.Run(); return; }
+if (args.Contains("--barriers")) { BarrierChecks.Run(true); return; }
 if (args.Contains("--cup-classes")) { CupClassChecks.Run(); return; }
 if (args.Contains("--pit-bays")) { PitChecks.Run(); return; }
 if (args.Contains("--banks")) { BankChecks.Run(); return; }
@@ -232,6 +234,7 @@ PadSteeringChecks.Run();
 PadGripChecks.Run();
 TeachingChecks.Run();
 SignalChecks.Run();
+BarrierChecks.Run();
 LearningChecks.Run();
 FeedbackChecks.Run();
 PracticeChecks.Run();

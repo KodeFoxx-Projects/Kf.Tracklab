@@ -16,52 +16,91 @@ public partial class CircuitWorld
         if (layout.Road.Length < 2) return;
         var road = layout.Road;
         float half = c.Width / 2;
-        for (int i = 0; i + 1 < road.Length;)
+        for (int i = 0; i + 1 < road.Length; ++i)
         {
-            var a = road[i];
-            int j = i+1;
-            if (_coarse)
-                while (j+1 < road.Length && j-i < 6 && V.DistanceSquared(a.Tangent,road[j+1].Tangent) < .02f) ++j;
-            var b = road[j];
-            for (int side = -1; side <= 1; side += 2)
+            var a=road[i];
+            var b=road[i+1];
+            for(int side=-1;side<=1;side+=2)
             {
-                if (_clearance.Guardrail(i,side) && _clearance.Guardrail(j-1,side))
-                {
-                    if(_clearance.Street)
-                    {
-                        StreetWall(a,b,side*(half+_clearance.WallGap));
-                        continue;
-                    }
-                    var p = a.Position+Right(a.Tangent)*side*(half+8);
-                    var q = b.Position+Right(b.Tangent)*side*(half+8);
-                    float pa=EdgeHeight(a,side*(half+8)),pb=EdgeHeight(b,side*(half+8));
-                    _batch.Quad(At(p,pa-.4f),At(p,pa+.83f),At(q,pb+.83f),At(q,pb-.4f),0xa7adb0,6,
-                        from:a.Distance,to:b.Distance);
-                    Strip(a,b,side*(half+8),side*(half+8),side*(half+8.3f),side*(half+8.3f),.83f,0xd4dbdd);
-                }
+                var face=_clearance.Face(i,side);
+                if(face.Material!=BarrierMaterial.Open) DrawBarrier(a,b,i,side,face);
                 var (ia,wa) = _clearance.Gravel(i,side);
-                var (ib,wb) = _clearance.Gravel(j,side);
+                var (ib,wb) = _clearance.Gravel(i+1,side);
                 if (wa == 0 && wb == 0) continue;
                 if (wa == 0) ia = wa = half+1.5f;
                 if (wb == 0) ib = wb = half+1.5f;
                 Strip(a,b,side*(half+.5f),side*(half+.5f),side*wa,side*wb,-.34f,_venue.Gravel,5);
                 Strip(a,b,side*half,side*half,side*ia,side*ib,-.29f,0x538582,1);
-                if (wa > half+8.5f && wb > half+8.5f)
-                {
-                    var p = a.Position + Right(a.Tangent)*side*(wa+2);
-                    var q = b.Position + Right(b.Tangent)*side*(wb+2);
-                    var color = ((int)(a.Distance/10) % 2 == 0) ? (c.Forest ? 0xc13e36u : 0x33746au) : 0xe9e9d8u;
-                    float pa=EdgeHeight(a,side*(wa+2)),pb=EdgeHeight(b,side*(wb+2));
-                    _batch.Quad(At(p,pa-.4f), At(p,pa+1.2f),
-                        At(q,pb+1.2f), At(q,pb-.4f), color, 0,.72f);
-                    Strip(a,b,side*(wa+2),side*(wb+2),side*(wa+3),side*(wb+3),1.2f,color);
-                    Strip(a,b,side*(wa+2),side*(wb+2),side*(wa+5),side*(wb+5),-.38f,0x3e6047);
-                }
             }
-            i = j;
         }
         if (layout.Pit.Length > 1) DrawPaddock(c,layout);
         if (c.Closed && layout.Length > 100) DrawLights(c,layout);
+    }
+
+    // Keep the drivable face fixed across detail levels. Rails, the belt
+    // covering a tyre pack and the debris net are separate visual layers.
+    private void DrawBarrier(Sample a,Sample b,int i,int side,BarrierFace face)
+    {
+        var edge=_clearance.Edge(i,side);
+        float oa=side*edge.Offset,ob=side*_clearance.Edge(i+1,side).Offset;
+        if(_clearance.Street && face.Material==BarrierMaterial.Concrete && oa==ob)
+        {
+            StreetWall(a,b,oa);
+            return;
+        }
+        float ha=EdgeHeight(a,oa),hb=EdgeHeight(b,ob);
+        void Band(float low,float high,uint colour,float texture=0)=>
+            _batch.Quad(At(face.A,ha+low),At(face.A,ha+high),At(face.B,hb+high),At(face.B,hb+low),
+                colour,texture,.86f,a.Distance,b.Distance);
+        bool low=_coarse || _economy;
+        bool alternate=(int)(a.Distance/8)%2==0;
+        var (height,depth,paint)=face.Material switch
+        {
+            BarrierMaterial.SteelRail => (.91f,.24f,0xbfc6c9u),
+            BarrierMaterial.SteelFoam => (1.22f,.84f,0xdedfdau),
+            BarrierMaterial.BeltedTyres => (1.12f,.96f,alternate?0x2b5554u:0xe6e1d4u),
+            BarrierMaterial.Modular => (1.24f,1.12f,alternate?0xc93732u:0xf0f0ddu),
+            BarrierMaterial.PitEnd => (1.18f,.76f,alternate?0xf9aa21u:0x31343au),
+            _ => (1.12f,.5f,0xdad7cdu)
+        };
+        if(low) Band(-.45f,height,paint);
+        else switch(face.Material)
+        {
+            case BarrierMaterial.SteelRail:
+                for(int rail=0;rail<3;rail++)
+                    Band(rail*.38f-.18f,rail*.38f+.15f,paint,6);
+                break;
+            case BarrierMaterial.BeltedTyres:
+                Band(-.48f,.05f,0x282b30);
+                Band(.05f,.98f,paint);
+                Band(.98f,height,0x303338);
+                break;
+            case BarrierMaterial.Modular:
+                Band(-.48f,.11f,0x343338);
+                Band(.11f,height,paint);
+                break;
+            case BarrierMaterial.SteelFoam:
+                Band(-.48f,.86f,paint,6);
+                Band(.86f,1.05f,0x286287);
+                Band(1.05f,height,paint,6);
+                break;
+            default:
+                Band(-.48f,height,paint);
+                break;
+        }
+        Strip(a,b,oa,ob,oa+side*depth,ob+side*depth,height,
+            face.Material==BarrierMaterial.BeltedTyres?0x292c30u:paint);
+        if(edge.Fence && !_coarse) Band(height,3.33f,0x46525b,-6);
+        // Close exposed ends instead of leaving a paper-thin silhouette.
+        if(i==0 || _clearance.Edge(i-1,side).Material==BarrierMaterial.Open)
+            End(a,face.A,ha);
+        if(b.Distance>=_roadLength || _clearance.Edge(i+2,side).Material==BarrierMaterial.Open)
+            End(b,face.B,hb);
+        void End(Sample s,V p,float h)
+        {
+            var back=p+Right(s.Tangent)*(side*depth);
+            _batch.Quad(At(p,h-.48f),At(back,h-.48f),At(back,h+height),At(p,h+height),paint);
+        }
     }
 
     private void DrawCircuitBadge(Circuit c,V mount,V forward,float bottom=7.79f,float width=3.6f)
@@ -132,9 +171,15 @@ public partial class CircuitWorld
         int bays = Math.Min(18,(int)(pitLength * .46f / 12));
         if (bays < 1) return;
         float length = bays * 12;
-        var wall = center.Position-r*6.5f;
-        if (_clearance.Fits(wall,f,length+16,.7f))
-            Box(wall,f,length+16,.7f,-.5f,1.4f,0xecede1);
+        foreach(var wall in _clearance.PitWalls)
+        {
+            var centre=(wall.A+wall.B)*.5f;
+            if(wall.Material==BarrierMaterial.Concrete)
+                Box(centre,f,V.Distance(wall.A,wall.B),.7f,-.5f,1.4f,0xecede1);
+            else
+                for(int n=-2;n<=2;n++)
+                    Box(centre+f*(.6f*n),f,.6f,.7f,-.5f,1.18f,n%2==0?0xf9aa21u:0x31343au);
+        }
         while (bays >= 1 && !_clearance.Fits(center.Position+r*22,f,bays*12+4,28)) --bays;
         // An odd count puts an open door directly behind the service marks.
         if (bays > 0) DrawGarages(c,center,r,bays%2==0?bays-1:bays);
