@@ -253,6 +253,7 @@ public partial class Studio
         playtest?.Write("pit", "Reset to box · "+DrivingContext());
         ResetTelemetryLap(); race.ResetCar(); stamping=false; ResetDirector();
         model.Repair();
+        model.SetCompound(race.Compound);
         damage=mistakes=lamps=0;
         warnedCooling=false;
         lastFlag=TrackFlag.None;

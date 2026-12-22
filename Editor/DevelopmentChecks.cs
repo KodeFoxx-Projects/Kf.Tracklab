@@ -373,8 +373,11 @@ public partial class Studio
             Check(SelectedCompound==expectedSet && previewCar!.Compound==expectedSet,"qualifying default "+type);
             OpenTyreSetup();
             conditions=3; ChooseRubber(null);
-            Check(SelectedCompound==expectedSet && SuggestedCompound==TyreCompound.Wet,"rain warning "+type);
-            ChooseRubber(TyreCompound.Wet);
+            Check(SelectedCompound==TyreCompound.Wet && previewCar!.Compound==TyreCompound.Wet,"automatic wet qualifying "+type);
+            ChooseRubber(expectedSet);
+            Check(SelectedCompound==expectedSet && SuggestedCompound==TyreCompound.Wet && previewCar!.Compound==expectedSet,
+                "explicit dry override in rain "+type);
+            ChooseRubber(null);
             if(type==CarClass.Formula) await Shot("Tyres");
             KeyPress(Key.Escape);
             Check(dialog==Dialog.Setup && SelectedCompound==TyreCompound.Wet,"garage return");
@@ -382,6 +385,16 @@ public partial class Studio
             StartSession();
             Check(rainLevel==1 && race.Wetness==1 && race.Compound==TyreCompound.Wet && model.Compound==race.Compound &&
                 lineKey.EndsWith("100",StringComparison.Ordinal),"wet launch "+type);
+            if(type==CarClass.Formula)
+            {
+                TogglePitPanel();
+                PickStopTyres(expectedSet);
+                Check(racePaused && race.Compound==expectedSet && model.Compound==expectedSet,"paused FIT NOW");
+                PickStopTyres(TyreCompound.Wet);
+                Check(race.Compound==TyreCompound.Wet && model.Compound==race.Compound,"paused wet refit");
+                await Shot("FitNow");
+                TogglePitPanel();
+            }
             EndSession();
             Check(rainLevel==0,"dry editor");
             conditions=0;

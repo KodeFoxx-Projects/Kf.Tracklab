@@ -11,7 +11,7 @@ public partial class Studio
     PaceOrder? resumePace;
     int notedStops,serviceStartTick;
     TyreCompound[] choicesForStop=[];
-    string[] stopLabels=[],loadLabels=[];
+    string[] fitLabels=[],stopLabels=[],loadLabels=[];
     static readonly string[] StintChoices=["Prep + qualify","Push","Conserve","Push + cool"];
     void StopStrategy()
     {
@@ -48,7 +48,8 @@ public partial class Studio
     {
         pitPanel=false;
         choicesForStop=TyreOptions.For(carClass);
-        stopLabels=Array.ConvertAll(choicesForStop,t=>t.ToString());
+        fitLabels=Array.ConvertAll(choicesForStop,t=>t.ToString());
+        stopLabels=["Auto",..fitLabels];
         loadLabels=Array.ConvertAll(Enum.GetValues<RunPlan>(),plan=>
             (plan switch { RunPlan.LongRun=>"Long", RunPlan.Push=>"Push", _=>"Quali" })+
             $"  {HotLap.FuelFor(layout,plan)*100:F0}%");
@@ -78,18 +79,22 @@ public partial class Studio
     void PickStopTyres(TyreCompound compound,bool manual=true)
     {
         bool box=race.Phase=="PIT BOX";
-        if(!(box?race.ConfigureTyres(compound,race.Wetness):race.QueueTyres(compound)))
+        if(!(box?race.ConfigureTyres(compound,race.Wetness):race.QueueTyres(compound,manual)))
         {
             if(manual) Notify("Insufficient grip to leave the box on this compound.");
             return;
         }
-        wallTyres|=manual;
+        if(box)
+        {
+            wallTyres|=manual;
+            model.SetCompound(race.Compound); // FIT NOW is available while paused.
+        }
         Brief((box?"Fitted ":"Next stop · ")+compound+(manual?"":" · qualifying selection"));
         QueueRedraw();
     }
     void QualifyingTyres()
     {
-        if(!explicitTyres && !wallTyres && carClass!=CarClass.Truck &&
+        if(!explicitTyres && !wallTyres && !race.ManualStopTyres && carClass!=CarClass.Truck &&
             race.NextCompound is TyreCompound.Hard or TyreCompound.Medium)
             PickStopTyres(TyreCompound.Soft,false);
     }
@@ -129,6 +134,7 @@ public partial class Studio
         if(notedStops!=race.CompletedStops)
         {
             notedStops=race.CompletedStops;
+            wallTyres=false;
             float seconds=(runTick-serviceStartTick)/120f;
             Brief(FormattableString.Invariant($"Release · {race.LastService.Reason} · {seconds:F2} s · {race.Compound} · fuel {race.Fuel:P0}"));
             playtest?.Write("pit",FormattableString.Invariant($"service complete · reason={race.LastService.Reason} seconds={seconds:F3} · {DrivingContext()}"));
@@ -199,10 +205,18 @@ public partial class Studio
         else if(OfferPreparation && !changingWeather)
             Button(new(r-162,y+90,162,30),hot?"Cool down":"Add warm-up lap",AddPreparation);
         bool service=race.Phase=="SERVICE";
-        Label(service?$"{race.LastService.Reason.ToString().ToUpperInvariant()}   ·   {race.ServiceRemaining:F1} s":race.Phase=="PIT BOX"?"FIT NOW":"NEXT STOP",x,y+137,12,High,bold);
+        bool box=race.Phase=="PIT BOX";
+        Label(service?$"{race.LastService.Reason.ToString().ToUpperInvariant()}   ·   {race.ServiceRemaining:F1} s":box?"FIT NOW":$"NEXT STOP   ·   {race.NextCompound}",x,y+137,12,High,bold);
         Label("On car    /    "+race.Compound,r,y+137,14,Dim,medium,1);
-        if(!service) Choice(new(x,y+151,580,36),stopLabels,Array.IndexOf(choicesForStop,race.NextCompound),i=>PickStopTyres(choicesForStop[i]));
-        else Label($"Fitting {race.NextCompound} tyres and setting fuel to {race.FuelTarget*100:F0}%",x,y+169,15,Text,bold);
+        if(service) Label($"Fitting {race.NextCompound} tyres and setting fuel to {race.FuelTarget*100:F0}%",x,y+169,15,Text,bold);
+        else if(box) Choice(new(x,y+151,580,36),fitLabels,Array.IndexOf(choicesForStop,race.Compound),i=>PickStopTyres(choicesForStop[i]));
+        else Choice(new(x,y+151,580,36),stopLabels,race.ManualStopTyres?1+Array.IndexOf(choicesForStop,race.NextCompound):0,i=>
+        {
+            if(i!=0) { PickStopTyres(choicesForStop[i-1]); return; }
+            race.UseAutomaticTyres();
+            Brief($"Next stop · Auto · {race.NextCompound}");
+            QueueRedraw();
+        });
         y+=70;
         Line(x,y+128,r,y+128,Divider);
         bool enabled=OrderAvailable;

@@ -105,6 +105,7 @@ public partial class Studio
                 Check(toastTime<=0 || toast!=CrashApproachNotice,"approach notice visible during recovery");
                 if(tests==0) Check(toastTime>0 && toast=="Moment marked","recovery cleared a newer notice");
                 Check(race.NeedsRecovery && race.ImpactCount>0 && historyCount>0 && doubleCar!=null,"real impact and replay");
+                Check(doubleCar!.Compound==race.Compound && model.Compound==race.Compound,"replay keeps the fitted tyres");
                 Check(shot!=recoveryShot && truck!=recoveryFleet,"vary camera and flatbed");
                 shots.Add(recoveryShot); trucks.Add(recoveryFleet);
                 Check(memory.SequenceEqual(race.ExportLearning()) && JsonSerializer.Serialize(times)==records,"impact cannot teach or score");

@@ -117,7 +117,7 @@ public sealed partial class HotLap
         _line = line;
         _car = Vehicle.For(car);
         _class = car;
-        NextCompound = TyreOptions.Default(car);
+        _drySet = Compound = TyreOptions.Default(car);
         _plan = plan;
         NextFuelPlan = plan;
         _map = new SurfaceMap(track, layout);
@@ -168,6 +168,7 @@ public sealed partial class HotLap
     public void ResetCar()
     {
         bool serviced = _state == State.Service;
+        var tyres = NextCompound;
         _crashTicks=0;
         Position = _boxPosition;
         Forward = _boxHeading;
@@ -189,7 +190,7 @@ public sealed partial class HotLap
         LapValid = true;
         LapLimit = null;
         ClearSplits();
-        FitTyres();
+        FitTyres(tyres);
         Fuel = serviced ? LastService.FuelAfter : FuelFor(_layout,_plan);
         _observing = -1;
     }

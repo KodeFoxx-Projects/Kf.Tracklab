@@ -21,6 +21,19 @@ public static class TyreOptions
         CarClass.Truck => TyreCompound.Standard,
         _ => throw new ArgumentOutOfRangeException(nameof(car))
     };
+
+    internal static TyreCompound DrySet(CarClass car, RunPlan plan) =>
+        plan == RunPlan.Qualifying && car != CarClass.Truck ? TyreCompound.Soft : Default(car);
+
+    // Use the surface across the circuit, independent of the forecast or
+    // the two (often much drier) wheel tracks under the car.
+    internal static TyreCompound Recommended(CarClass car, float water, TyreCompound dry) => water switch
+    {
+        >= .75f => TyreCompound.Wet,
+        >= .18f when car == CarClass.Formula => TyreCompound.Intermediate,
+        >= .4f => TyreCompound.Wet,
+        _ => dry
+    };
 }
 
 // Tuning curves for the game. Wetness describes water on the track, not
@@ -50,7 +63,26 @@ public sealed partial class HotLap
     private readonly CarClass _class;
     private TyreSetup _rubber;
     public TyreCompound Compound { get; private set; }
-    public TyreCompound NextCompound { get; private set; }
+    private TyreCompound _drySet;
+    private TyreCompound? _queuedSet;
+    public bool ManualStopTyres => _queuedSet.HasValue;
+    public TyreCompound NextCompound
+    {
+        get
+        {
+            // PrepareService snapshots the choice, even if the rain changes
+            // during the stop. A manual selection is good for one stop.
+            if (_state == State.Service) return LastService.NewSet;
+            if (_queuedSet is {} chosen) return chosen;
+            if (_state == State.Box || !HasPit || IsPractice) return Compound;
+            var next = TyreOptions.Recommended(_class, TrackWetness, _drySet);
+            // Match the engineer's dry threshold while a wet track drains.
+            if (next == _drySet && TrackWetness > .04f && Compound is TyreCompound.Intermediate or TyreCompound.Wet)
+                return Compound;
+            return next == Compound || Vehicle.CanLaunch(_layout, _class, NextFuelPlan, next, TrackWetness)
+                ? next : Compound;
+        }
+    }
     /// <summary>Initial surface preset. Live values are TrackWetness and LocalWetness.</summary>
     public float Wetness { get; private set; }
     /// <summary>Temperature relative to this compound's working range, on the dry reference scale.</summary>
@@ -64,7 +96,7 @@ public sealed partial class HotLap
         if (_state != State.Box || !float.IsFinite(wetness)) return false;
         wetness=Math.Clamp(wetness,0,1);
         if(!CanFit(compound,wetness==Wetness ? TrackWetness : wetness)) return false;
-        NextCompound = compound;
+        _drySet = compound is TyreCompound.Intermediate or TyreCompound.Wet ? TyreOptions.DrySet(_class, _plan) : compound;
         // Refitting in the box must preserve wheel tracks and a changing sky.
         if(Wetness!=wetness)
         {
@@ -72,16 +104,23 @@ public sealed partial class HotLap
             _water=wetness>0 ? new WetTrack(_layout,_halfWidth,wetness) : null;
             SetRain(wetness);
         }
-        FitTyres();
+        FitTyres(compound);
         return true;
     }
 
     /// <summary>Only a stop or a garage reset fits a replacement set.</summary>
-    public bool QueueTyres(TyreCompound compound)
+    public bool QueueTyres(TyreCompound compound, bool manual = true)
     {
+        if (!manual && compound is TyreCompound.Intermediate or TyreCompound.Wet) return false;
         if (!CanFit(compound, TrackWetness)) return false;
-        NextCompound = compound;
+        if (manual) _queuedSet = compound;
+        else _drySet = compound;
         return true;
+    }
+
+    public void UseAutomaticTyres()
+    {
+        if (_state != State.Service) _queuedSet = null;
     }
 
     private bool CanFit(TyreCompound compound, float wetness) =>
@@ -89,9 +128,10 @@ public sealed partial class HotLap
         (!HasPit || Vehicle.CanLaunch(_layout, _class, NextFuelPlan, compound, wetness) &&
             (_state != State.Box || Vehicle.CanLaunch(_layout, _class, _plan, compound, wetness)));
 
-    private void FitTyres()
+    private void FitTyres(TyreCompound compound)
     {
-        Compound = NextCompound;
+        _queuedSet = null;
+        Compound = compound;
         if(!CanClipKerbs) ClearKerbLines();
         UpdateWaterContact(0);
         Wear = 0;

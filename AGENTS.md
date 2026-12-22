@@ -26,6 +26,8 @@ In every TrackLab session on Windows and Mac, use the following nested bullet fo
   - `runtime`: Verified 5/5 workflow tests. Describe the finding and next step.
   - `suites`: Verified 41/41 records. Describe the finding and next step.
   - `root` (lead): Integration, verification and push status.
+  - Open tickets: Each open issue number and its verified percentage.
+  - Next: The specific open work the team plans to tackle next.
 
 The numbers and names above are examples. Use live counts from all scoped GitHub issues and their comments. Include each open issue’s verified count and percentage in the update, compactly if needed. Count transferred player tests once and leave them unchecked until verified. Explain any denominator change. Keep checklist progress separate from issue closure and automated test totals.
 

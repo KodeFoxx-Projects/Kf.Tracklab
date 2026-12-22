@@ -167,7 +167,7 @@ Changing weather keeps the session in practice. For lap records choose fixed con
 
 ![A GT follows the racing line over wet kerbs in heavy rain at Spa-Francorchamps](docs/media/wet-chase.png)
 
-In **Hotlap**, choose a run plan first, then open **Tyres & weather**. Pick **Dry**, **Drizzle**, **Damp** or **Heavy rain**. Check **Recommended** before leaving the garage. Qualifying defaults to soft slicks where available, even in rain.
+In **Hotlap**, choose a run plan first, then open **Tyres & weather**. Pick **Dry**, **Drizzle**, **Damp** or **Heavy rain**. Check **Recommended** before leaving the garage. In the 0.5 preview, automatic qualifying starts on soft slicks where available in the dry and follows the surface conditions in the wet. You can still choose a specific compound.
 
 | Class | Dry choices | Wet weather |
 | --- | --- | --- |
@@ -188,7 +188,7 @@ Try softs for a short attack or harder tyres for a longer run. Watch front and r
 
 ![Pit wall at Zolder with front and rear temperatures, tyre choices, four stint plans, lap count and fuel target](docs/media/pit-strategy.png)
 
-*At the top, check whether you’re fitting tyres now or choosing the next set. In the middle, pick a stint. The bottom row sets fuel for the next stop.*
+*At the top, **Fit now** changes the mounted tyres while in the box. In the 0.5 preview, **Next stop → Auto** follows the track water level until service begins. Pick a compound to reserve it for one stop, or choose **Auto** again to cancel that choice. Once the crew starts work the selection is locked. The middle row sets the stint and the bottom row sets the next fuel load.*
 
 ![Formula car pulled into its marked service bay beside the garage, clear of the pit lane](docs/media/service-bay.png)
 

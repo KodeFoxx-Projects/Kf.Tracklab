@@ -164,18 +164,52 @@ public partial class Studio
             Check(race.Sunlight==1 && SkyLabel=="Sunshine" && race.TrackWetness==0,
                 "first surface update stays clear after resuming");
             Run(1147);
-            Check(slot==1 && forecastReported && trackTempC>34 && race.Rainfall==0,"prior storm warning in sunshine");
+            Check(slot==1 && forecastReported && trackTempC>34 && race.Rainfall==0 &&
+                race.NextCompound==TyreCompound.Medium,"forecast alone keeps the dry set");
             Run(850);
             Check(slot==2 && race.Rainfall==1 && race.TrackWetness>.4f && rainLevel==1 &&
                 race.Compound==TyreCompound.Medium && lensRain?.Visible==true,"rain from dry, preserve slicks");
             Run(280);
-            Check(TyreAdvice()=="boxwet" && !race.PitRequested,"call for wets without forcing service");
+            Check(TyreAdvice()=="boxwet" && !race.PitRequested && race.NextCompound==TyreCompound.Wet &&
+                model.Compound==TyreCompound.Medium,"queue wets without forcing service");
             toastTime=0;
             await capture("Surface-Storm");
+            TogglePitPanel();
+            await frame();
+            await capture("Surface-Auto");
+            // Pin the currently mounted set with the keyboard, then cancel
+            // that override on the pad. Neither action fits anything yet.
+            void KeyPress(Key key)=>_Input(new InputEventKey{Keycode=key,Pressed=true});
+            var medium=Size/2+new Vector2(-48,-121);
+            for(int i=0;i<targets.Count && (!keyboardFocus || !padArea.HasPoint(medium));i++) KeyPress(Key.Tab);
+            Check(keyboardFocus && padArea.HasPoint(medium),"keyboard reaches Medium");
+            KeyPress(Key.Enter);
+            await frame();
+            Check(race.ManualStopTyres && race.NextCompound==TyreCompound.Medium,"manual dry override");
+            await capture("Surface-Manual");
+            PadMenuButton(JoyButton.DpadLeft);
+            PadMenuButton(JoyButton.DpadLeft);
+            PadMenuButton(JoyButton.A);
+            await frame();
+            Check(!race.ManualStopTyres && race.NextCompound==TyreCompound.Wet &&
+                model.Compound==race.Compound && race.Compound==TyreCompound.Medium,"pad restores Auto");
+            TogglePitPanel();
             Run(240);
             Check(tyreAdvice=="boxwet" && !race.PitRequested,"engineer issued the wet-tyre call");
             Check(slot==3 && race.Rainfall<1 && sky==0 && race.Sunlight is >0 and <1,
                 "new clearing slot restores sunlight gradually");
+            // Keep the storm over the circuit for the whole approach.
+            schedule=new Forecast { Slots=[4,4,4] };
+            nextSky=4;
+            NextWeatherSlot();
+            Box();
+            for(int i=0;i<5000 && race.Phase!="SERVICE";i++) Run(1);
+            Check(race.Phase=="SERVICE" && race.LastService.NewSet==TyreCompound.Wet &&
+                race.Compound==TyreCompound.Medium && model.Compound==race.Compound,"wet service locked");
+            for(int i=0;i<300 && race.Phase=="SERVICE";i++) Run(1);
+            Check(race.Phase=="OUT LAP" && race.Compound==TyreCompound.Wet && model.Compound==race.Compound,
+                "release updates the car and simulation together");
+            GD.Print("Wet stop passed · keyboard override, pad Auto, mounted Medium to Wet on release");
             EndSession();
             GD.Print("Surface probe passed · wet, paused, clearing, sunny, rain returns and timing isolation");
         }

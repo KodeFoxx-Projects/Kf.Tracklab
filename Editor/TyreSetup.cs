@@ -11,19 +11,11 @@ public partial class Studio
     float wetness=>practice!=null ? 0 : SurfaceWater[tvTest?tvConditions:conditions];
     TyreCompound? selectedTyres;
     bool explicitTyres=>selectedTyres.HasValue;
-    TyreCompound DryCompound=>DryTyre(program);
-    TyreCompound DryTyre(RunPlan plan)=>plan==RunPlan.Qualifying && carClass!=CarClass.Truck
-        ? TyreCompound.Soft : TyreOptions.Default(carClass);
     TyreCompound SuggestedCompound=>SuggestedAt(wetness);
-    TyreCompound SuggestedAt(float amount,RunPlan? plan=null)=>amount switch
-    {
-        >=.75f=>TyreCompound.Wet,
-        >0 when carClass==CarClass.Formula=>TyreCompound.Intermediate,
-        >=.4f=>TyreCompound.Wet,
-        _=>DryTyre(plan??program)
-    };
+    TyreCompound SuggestedAt(float amount,RunPlan? plan=null)=>
+        TyreOptions.Recommended(carClass,amount,TyreOptions.DrySet(carClass,plan??program));
     TyreCompound SelectedCompound=>tvTest ? BenchmarkTyre : practice!=null ? TyreOptions.Default(carClass)
-        : selectedTyres ?? (program==RunPlan.Qualifying ? DryCompound : SuggestedCompound);
+        : selectedTyres ?? SuggestedCompound;
     string TyreSetupLabel=>$"{SelectedCompound}  /  {Conditions[conditions]}";
     void SelectRunPlan(RunPlan plan)
     {

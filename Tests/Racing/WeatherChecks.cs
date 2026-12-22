@@ -28,12 +28,69 @@ static class WeatherChecks
             race.RequestPit();
             for (int tick = 0; tick < 120 * 700 && race.Lap > 0; ++tick) race.Step(Step, 0, 0, 0);
             Check(race.Lap == 0 && race.Compound == baseline && race.Wetness == 1 && race.Wear < .001f, "fit at service");
+            Check(!race.ManualStopTyres && race.NextCompound == TyreCompound.Wet, "manual choice lasts one stop");
+            CheckAutomaticStops(track, layout, line, car);
         }
         CheckBraking();
         CheckWheelTracks();
         CheckClearingLaps();
         CheckBankedBraking();
         Console.WriteLine("Compound selection, wet running and tyre service passed.");
+    }
+
+    static void CheckAutomaticStops(Circuit track, Layout layout, RaceLine line, CarClass car)
+    {
+        var race = new HotLap(track, layout, line, car, RunPlan.Push);
+        var dry = TyreOptions.Default(car);
+        void Until(Func<bool> done)
+        {
+            for (int tick = 0; tick < 120 * 450 && !done(); tick++) race.Step(Step, 0, 0, 0);
+            Check(done() && race.Damage == 0, $"{car} failed to reach pit gate from {race.Phase}");
+        }
+        void Report(string stage) => Console.WriteLine(FormattableString.Invariant(
+            $"{car} {stage} water={race.TrackWetness:F3} recommended={TyreOptions.Recommended(car,race.TrackWetness,dry)} next={race.NextCompound} fitted={race.Compound}"));
+        void Stop(TyreCompound expected, float rain, bool clearDuringService = false)
+        {
+            var old = race.Compound;
+            int stops = race.CompletedStops;
+            Check(!race.PitRequested, "no automatic weather stop");
+            race.RequestPit();
+            Report("request");
+            race.SetRain(rain, rain == 0 ? 1 : 0);
+            Until(() => race.Surface == Surface.Pit);
+            Report("entry");
+            Check(race.Compound == old && race.Phase != "SERVICE", "original tyres through pit entry");
+            Until(() => race.Phase == "SERVICE");
+            Report("service");
+            Check(race.LastService.OldSet == old && race.LastService.NewSet == expected &&
+                race.NextCompound == expected && race.Compound == old, $"{car} selected {expected} at the box");
+            if (clearDuringService) race.SetRain(0, 1);
+            Until(() => race.CompletedStops > stops);
+            Report("release");
+            Check(race.Phase == "OUT LAP" && race.Compound == expected &&
+                race.TyreOptimum == TyreSetup.Select(car, expected, race.LocalWetness).Optimum, $"{car} fitted {expected}");
+        }
+
+        Until(() => race.Lap > 0);
+        Check(race.NextCompound == dry, "dry start");
+        Stop(TyreCompound.Wet, 1);
+        race.SetRain(0, 1);
+        Until(() => race.Lap > 0 && race.TrackWetness <= .04f);
+        Check(race.Compound == TyreCompound.Wet && race.NextCompound == dry, "dry return queued only");
+        Stop(dry, 0);
+
+        race.SetRain(.45f);
+        Until(() => race.Lap > 0 && race.TrackWetness == .45f);
+        var damp = car == CarClass.Formula ? TyreCompound.Intermediate : TyreCompound.Wet;
+        Check(race.NextCompound == damp && race.QueueTyres(dry) && race.NextCompound == dry, "pin mounted set");
+        race.UseAutomaticTyres();
+        Check(race.NextCompound == damp && !race.ManualStopTyres, "cancel manual choice");
+        Stop(damp, .45f);
+        if (car != CarClass.Formula) return;
+        race.SetRain(.76f);
+        Until(() => race.Lap > 0 && race.TrackWetness == .76f);
+        Stop(TyreCompound.Wet, .76f, clearDuringService: true);
+        Check(race.TrackWetness < .75f && race.NextCompound == damp, "service locked across the crossover");
     }
 
     static void CheckBankedBraking()
