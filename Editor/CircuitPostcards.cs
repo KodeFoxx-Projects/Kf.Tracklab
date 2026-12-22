@@ -34,12 +34,15 @@ public partial class Studio
     ulong libraryOpened,libraryDrawn,libraryUi,cardRequested;
     int libraryOpens,libraryHits,libraryMisses;
     ulong slowestFetch,slowestReadback,slowestBuild,slowestPreviewFrame,previewSubmitted;
+    ulong slowestSetup,slowestPhase,terrainWait,meshWait,stageSubmitted;
+    byte longestPhase;
     bool StageFirstPostcard=>PostcardRenders==0 && !bakeCards && OperatingSystem.IsWindows() &&
         RenderingServer.GetCurrentRenderingMethod()=="gl_compatibility";
     void BeginLibraryTiming(ulong opened,ulong scan)
     {
         libraryOpened=opened;
         libraryDrawn=libraryUi=slowestFetch=slowestReadback=slowestBuild=slowestPreviewFrame=0;
+        slowestSetup=slowestPhase=terrainWait=meshWait=stageSubmitted=longestPhase=0;
         libraryHits=libraryMisses=0;
         playtest?.Write("library",FormattableString.Invariant(
             $"open={++libraryOpens} setupMs={(scan-opened)*.001:F2} scanMs={(Time.GetTicksUsec()-scan)*.001:F2} saved={saved.Length} cached={cardImages.Count}"));
@@ -58,7 +61,7 @@ public partial class Studio
         }
         if(libraryDrawn!=ulong.MaxValue || !PostcardsReady) return;
         playtest?.Write("library",FormattableString.Invariant(
-            $"open={libraryOpens} readyMs={(now-libraryOpened)*.001:F2} diskHits={libraryHits} generated={libraryMisses} maxFetchMs={slowestFetch*.001:F2} maxReadbackMs={slowestReadback*.001:F2} maxBuildMs={slowestBuild*.001:F2} maxPreviewFrameMs={slowestPreviewFrame*.001:F2}"));
+            $"open={libraryOpens} readyMs={(now-libraryOpened)*.001:F2} diskHits={libraryHits} generated={libraryMisses} maxFetchMs={slowestFetch*.001:F2} maxReadbackMs={slowestReadback*.001:F2} maxBuildMs={slowestBuild*.001:F2} maxPreviewFrameMs={slowestPreviewFrame*.001:F2} maxSetupMs={slowestSetup*.001:F2} phase={longestPhase} maxPhaseMs={slowestPhase*.001:F2} terrainWaitMs={terrainWait*.001:F2} meshWaitMs={meshWait*.001:F2}"));
         libraryOpened=0;
     }
     bool drawingCard;
@@ -131,6 +134,14 @@ public partial class Studio
         if(cardBuild!=null)
         {
             ulong start=Time.GetTicksUsec();
+            // These are elapsed frame intervals, including scheduling. The
+            // private terrain and mesh draws never read back a texture.
+            if(stageSubmitted!=0)
+            {
+                if(cardBuild.Current==2) terrainWait=Math.Max(terrainWait,start-stageSubmitted);
+                if(cardBuild.Current==7) meshWait=Math.Max(meshWait,start-stageSubmitted);
+                stageSubmitted=0;
+            }
             try { BuildPostcard(); slowestBuild=Math.Max(slowestBuild,Time.GetTicksUsec()-start); }
             catch(Exception e) { ReleasePostcardWorld(); FailedPostcard(e.GetType().Name); }
             return;
@@ -168,7 +179,8 @@ public partial class Studio
             else if(result.Scene is {} scene)
             {
                 libraryMisses++;
-                try { DrawPostcard(scene); }
+                ulong start=Time.GetTicksUsec();
+                try { DrawPostcard(scene); slowestSetup=Math.Max(slowestSetup,Time.GetTicksUsec()-start); }
                 catch(Exception e) { ReleasePostcardWorld(); FailedPostcard(e.GetType().Name); }
             }
             else FailedPostcard(result.Error??"No geometry");
@@ -215,7 +227,15 @@ public partial class Studio
         ulong until=Time.GetTicksUsec()+2400;
         do
         {
-            if(!cardBuild!.MoveNext())
+            ulong start=Time.GetTicksUsec();
+            bool more=cardBuild!.MoveNext();
+            ulong cost=Time.GetTicksUsec()-start;
+            if(cost>slowestPhase)
+            {
+                slowestPhase=cost;
+                longestPhase=more?cardBuild.Current:(byte)9;
+            }
+            if(!more)
             {
                 cardBuild.Dispose();
                 cardBuild=null;
@@ -231,6 +251,7 @@ public partial class Studio
             // enables readback, publication and caching.
             if(cardBuild.Current is 2 or 7 && StageFirstPostcard)
             {
+                stageSubmitted=Time.GetTicksUsec();
                 cardView!.RenderTargetUpdateMode=SubViewport.UpdateMode.Once;
                 return;
             }
@@ -265,6 +286,7 @@ public partial class Studio
 
     void ReleasePostcardWorld()
     {
+        stageSubmitted=0;
         cardBuild?.Dispose();
         cardBuild=null;
         cardShot=null;

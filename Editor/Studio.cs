@@ -228,7 +228,8 @@ public partial class Studio : Control
         if(playback!=null || libraryOpen)
         {
             if(focused && !confirmExit && !libraryOpen && playback is {Playing:true} player)
-                SeekReplay(player,player.Time+Math.Min(delta,.1)*ReplayRates[player.Rate]);
+                AdvanceReplay(player,Math.Min(delta,.1));
+            else sound.StopReplayContact();
             frameTimings.End(Time.GetTicksUsec());
             return;
         }
@@ -441,6 +442,7 @@ public partial class Studio : Control
     void Open(Dialog panel)
     {
         ulong opened=Time.GetTicksUsec();
+        if(panel is not (Dialog.Library or Dialog.Layouts or Dialog.Save)) choosingHotlap=false;
         if(dialog==Dialog.KerbPaint)
             world.SetKerbPaint(track.KerbStripe,track.KerbBand,track.KerbAccent,track.Pattern,track.KerbEmblem,track.KerbMark);
         if(dialog==Dialog.Telemetry && panel!=dialog) CloseHistory();
@@ -515,7 +517,7 @@ public partial class Studio : Control
             return;
         }
         int previous = copyLibraryPage;
-        if (previous < 0) { Open(Dialog.None); return; }
+        if (previous < 0) { returnToHotlap=choosingHotlap && dialog==Dialog.Library; Open(Dialog.None); return; }
         Open(Dialog.Library);
         page = Math.Min(previous,Math.Max(0,(saved.Length-1)/3));
     }

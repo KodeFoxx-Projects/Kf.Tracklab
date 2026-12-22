@@ -6,10 +6,19 @@ namespace TrackLab;
 public partial class Studio
 {
     Rect2 replayTimeline;
+    static readonly string[] ReplayViews=["Recorded view","Chase","Overhead","Onboard"];
+
+    void CycleReplayCamera(Playback p)
+    {
+        p.Angle=(p.Angle+1)%ReplayViews.Length;
+        SeekReplay(p,p.Time);
+    }
+
     void ToggleReplay(Playback p)
     {
         if(!p.Playing && p.Index==p.Tape.Count-1) SeekReplay(p,p.Tape[0].At);
         p.Playing=!p.Playing;
+        if(!p.Playing) sound.StopReplayContact();
         QueueRedraw();
     }
 
@@ -51,15 +60,14 @@ public partial class Studio
         Button(new(x+102,y+56,113,36),"Prev event",()=>ReplayJump(p,-1));
         Button(new(x+222,y+56,113,36),"Next event",()=>ReplayJump(p,1));
         Button(new(x+342,y+56,81,36),Number(ReplayRates[p.Rate],"0.##")+"×",()=>p.Rate=(p.Rate+1)%ReplayRates.Length);
-        Button(new(x+430,y+56,146,36),p.Angle switch {0=>"Recorded view",1=>"Chase",_=>"Overhead"},
-            ()=>{p.Angle=(p.Angle+1)%3;SeekReplay(p,p.Time);});
+        Button(new(x+430,y+56,146,36),ReplayViews[p.Angle],()=>CycleReplayCamera(p),hint:"Replay camera  ·  C / Y");
         Button(new(x+583,y+56,129,36),"Saved clips",()=>OpenReplayLibrary(false));
         Button(new(x+719,y+56,161,36),"Return to live",ReturnToLive,primary:true);
         Button(new(x,y+101,114,32),"Set start",p.Index<p.Last?()=>p.First=p.Index:null);
         Button(new(x+121,y+101,106,32),"Set end",p.Index>p.First?()=>p.Last=p.Index:null);
         Button(new(x+234,y+101,94,32),"Reset trim",()=>{p.First=0;p.Last=last;});
         Button(new(x+335,y+101,162,32),$"Save clip · {ReplayDuration:0.00} s",()=>OpenReplayLibrary(true));
-        Label(usingPad?"LB / RB   Seek     A   Choose     B   Return":"← / →   Seek     Space   Play or pause     Esc   Return",
+        Label(usingPad?"LB / RB   Seek     Y   Camera     A   Choose     B   Return":"← / →   Seek     C   Camera     Space   Play / pause     Esc   Return",
             x+880,y+117,13,Dim,medium,1);
         if(!libraryOpen) padArea=FocusedTarget().Area;
         if(!libraryOpen && padArea.HasArea() && (usingPad || keyboardFocus)) DrawStyleBox(padOutline,padArea.Grow(3));
@@ -107,6 +115,7 @@ public partial class Studio
             keyboardFocus=false; usingPad=true;
             code=pad.ButtonIndex switch {
                 JoyButton.A=>Key.Enter,JoyButton.B=>Key.Escape,JoyButton.X=>Key.Space,
+                JoyButton.Y=>Key.C,
                 JoyButton.LeftShoulder=>Key.Left,JoyButton.RightShoulder=>Key.Right,
                 JoyButton.DpadLeft=>Key.A,JoyButton.DpadRight=>Key.D,
                 JoyButton.DpadUp=>Key.Up,JoyButton.DpadDown=>Key.Down,_=>Key.None};
@@ -116,6 +125,7 @@ public partial class Studio
         {
             case Key.Escape: ReturnToLive(); break;
             case Key.Space: ToggleReplay(p); break;
+            case Key.C: CycleReplayCamera(p); break;
             case Key.Home: Seek(p.Tape[0].At); break;
             case Key.End: Seek(p.Tape[p.Tape.Count-1].At); break;
             case Key.Left: case Key.Right: Seek(p.Time+(code==Key.Left?-.25:.25)); break;

@@ -17,6 +17,15 @@ public sealed partial class ClearanceMap
     private readonly Dictionary<(int,int),List<RiverPoint>> banks=new();
     internal BarrierFace[] PitWalls { get; private set; }=[];
     internal int ProtectedBays { get; private set; }
+
+    // The carrier planner and the rendered garage must agree on the end
+    // doors. An odd count puts an open door behind the service marks.
+    internal int GarageBays(V centre,V axis,V outwards)
+    {
+        int bays=ProtectedBays;
+        while(bays>0 && !Fits(centre+outwards*22,axis,bays*12+4,28)) bays--;
+        return bays>0 && bays%2==0?bays-1:bays;
+    }
     private static int Slot(int index,int side)=>2*index+(side>0?1:0);
     internal Protection Edge(int index,int side)=>plan[Slot(index,side)];
 

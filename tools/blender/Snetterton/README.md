@@ -1,0 +1,9 @@
+# Snetterton paddock
+
+From the repository root, run `blender --background --factory-startup --python-exit-code 1 --python tools/blender/Snetterton/paddock.py` in Blender 5.3. Reimport `Assets/Snetterton/Paddock.glb` in Godot and keep the import metadata. The generated local `.blend` is optional and stays outside Assets.
+
+The eight modules are original approximations in metres. The [official restaurant photograph](https://gb3images.blob.core.windows.net/images/63cfd084-22c8-4b55-a586-2a922950553a/thumbnail.jpg) informed the brickwork, rolled roof, picnic tables and glazed frontage. The [starting grid photograph](https://images.msv.com/high-res/59ee9ddf-7286-466f-afb0-6ee325dc8fb6/thumbnail.jpg) shows the balcony and braces. The [venue map](https://docs.msv.com/USA%20Snetterton%20300%20Map.pdf) and [paddock walk](https://ukcircuits.net/snetterton-paddock-tour/) place race control beyond a paddock entrance at pit exit. The clock stays at the other end of the garage block for gameplay. Building measurements and sign placements are estimates.
+
+Local −Y faces the lane or picnic lawn in Blender, +Z in the imported mesh. Keep one surface per module, identity transforms, quad faces and the `Panel` UV layer. Each UV identifies the original face and corner so the circuit builder can align all four vertices to the pit elevation, preserve vertex colours and include these buildings in the normal road draw and camera visibility checks. Omit the Ribs, Garden, Radio and Rails modules for reduced detail. The 100 uses separate infield garages.
+
+Use isolated profiles with `--smoke --circuit-probe` for landmark and road checks and `--smoke --circuit-probe --snetterton-views` for the restaurant, race control and gallery captures. Repeat the latter with `--snetterton-light` for reduced scenery.

@@ -53,6 +53,7 @@ public partial class RaceCar
         _originalBody=_currentBody=data.Mesh();
         _chassis=Install(this,"Chassis",_originalBody);
         _glazing=null;
+        _windowPaint=null;
         void Fit(string name,Coachwork part,int side=0,bool rear=false,int corner=-1)
         {
             var shape=part.Mesh();
@@ -85,6 +86,7 @@ public partial class RaceCar
         var glass = new ShaderMaterial { Shader = SharedShader("_tracklab_car_glass", """
             shader_type spatial;
             render_mode unshaded, cull_disabled, depth_draw_never, blend_mix;
+            uniform bool interior_view = false;
             void fragment() {
                 vec3 n = normalize(mat3(INV_VIEW_MATRIX) * NORMAL);
                 vec3 v = normalize(mat3(INV_VIEW_MATRIX) * VIEW);
@@ -92,9 +94,10 @@ public partial class RaceCar
                 float sky = smoothstep(-0.15,0.65,reflect(-v,n).y);
                 vec3 tint = mix(vec3(0.06,0.13,0.20), vec3(0.29,0.56,0.70),sky);
                 ALBEDO = OUTPUT_IS_SRGB ? tint : pow(tint,vec3(2.2));
-                ALPHA = 0.19 + 0.31*grazing + 0.07*sky;
+                ALPHA = interior_view ? 0.04+0.06*grazing : 0.19+0.31*grazing+0.07*sky;
             }
             """) };
+        _windowPaint=glass;
         var panes=Install(this,"Windows",data.Windows,glass);
         _glazing=panes;
         panes.CastShadow=GeometryInstance3D.ShadowCastingSetting.Off;

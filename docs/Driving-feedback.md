@@ -35,3 +35,21 @@ In the Windows preview 83 source fixture the truck stopped from 36 m/s in 63.81 
 | AI | 35.214 | 11.642 | 47.441 |
 | Binary proxy | 33.396 | 11.630 | 46.355 |
 | Pad proxy | 34.476 | 11.706 | 46.954 |
+
+## Tyre marks and replay
+
+Run `--smoke --wheel-damage-probe --patch-motion` and `--smoke --wheel-damage-probe --incident-motion` with a disposable profile. The first logs the first contact gain above 0.001 and first printed segment in 120 Hz ticks. A segment requires two adjoining samples. The second compares 12 scripted impacts across Antwerp, Heathrow and wet Zolder with 32 poses each. It checks mark timing at the hit, missing wheels, live state and venue cleanup. Only rendered runs read back instance transforms or save pictures.
+
+`--smoke --director-replay-probe` also seeks across a synthetic wraparound and reloads the clip. The live field holds 4,096 segments and the tape retains at most 32,768 births. Scrubbing stays silent. Forward playback reconstructs rubber, grass and gravel from recorded deposits, estimates scraping from wheel condition and speed, and triggers a generic impact from the logged event. TLR1 stores no original audio, barrier material, microphone mix or complete wet spray. Replay cannot reproduce every live sound or recover worn-out history. The automatic incident rewind uses the original physics tick for each pose. In a saved recording of that rewind the older TLR1 clock remains frozen during recovery.
+
+On Windows x64 at 960 × 600 in OpenGL Compatibility, a mark born at 257.633 s read back as 257.500 s. Storing whole ticks across the existing half-precision channels preserved 32,768/32,768 GPU slot reads over eight forward, reverse and repeated seeks. The synthetic time crosses 2²² ticks. The check compares birth tick, transform, surface and opacity, and verifies player routing with dummy audio. It does not measure speaker latency.
+
+| Highbank GT, 36 m/s | Audio tick | First segment tick | Segments | Peak opacity |
+|---|---:|---:|---:|---:|
+| Controlled braking | — | — | 0 | 0 |
+| Dry lock | 15 | 29 | 104 | 0.850 |
+| Wet lock | 6 | 18 | 201 | 0.126 |
+| Countersteer | 1 | 6 | 204 | 0.850 |
+| Runoff | 0 | 5 | 106 | 0.540 |
+
+The guided GT pass through Opposite turns also checked 469/469 segment directions and heights at their birth ticks. Chase, TV and replay used the same linked approach. Explicit seek, pause, a stopped clock, mute and the last frame all silenced replay contact cues.

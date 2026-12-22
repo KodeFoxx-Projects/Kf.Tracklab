@@ -731,7 +731,7 @@ public partial class Studio
                 (camera.Projection==Camera3D.ProjectionType.Orthogonal)==(prior is Chase.Aerial or Chase.Circuit),
                 "camera, guide and ownership after "+(cancel?"reset ":"release ")+prior);
         }
-        GD.Print("Pit TV passed · 4 prior cameras × release and cancellation · 8 consecutive visits · AI and manual");
+        GD.Print($"Pit TV passed · {CameraNames.Length} prior cameras × release and cancellation · {2*CameraNames.Length} consecutive visits · AI and manual");
         EndSession();
     }
 

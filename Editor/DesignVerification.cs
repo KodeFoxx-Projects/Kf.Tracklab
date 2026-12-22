@@ -305,6 +305,12 @@ public partial class Studio
         Check(dialog==Dialog.None && padArea==hotlap,"back from settings");
         await capture("Pad-Home");
         Send(JoyButton.A); Send(JoyButton.A);
+        Check(home && choosingHotlap && dialog==Dialog.Library,"gamepad opens circuit selection");
+        await frame();
+        Send(JoyButton.B); await frame();
+        Check(home && !choosingHotlap && padArea==hotlap,"back to Hotlap from library");
+        Send(JoyButton.A); await frame();
+        Send(JoyButton.A); Send(JoyButton.A);
         Check(dialog==Dialog.Setup && view!=View.Race,"stale button after screen change");
         await frame();
         var initial=carClass;

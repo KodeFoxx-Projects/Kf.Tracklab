@@ -8,7 +8,7 @@ public partial class Studio
 {
     // One short pose history at physics frequency. Replays never step the
     // vehicle, lap clock, learning model, or a second set of timing gates.
-    readonly record struct Pose(V Point,V Heading,float Speed,float Steering,float Brake,float Lateral,float Longitudinal,float Height,int WheelFrame,Vector4 Angles);
+    readonly record struct Pose(V Point,V Heading,float Speed,float Steering,float Brake,float Lateral,float Longitudinal,float Height,int WheelFrame,Vector4 Angles,int MarkTick);
     const int ApproachFrames=182, CoastFrames=84;
     readonly Pose[] historyFrames=new Pose[ApproachFrames];
     readonly Pose[] afterContact=new Pose[CoastFrames];
@@ -35,6 +35,9 @@ public partial class Studio
 
     Pose LivePose(int frame)
     {
+        // Approach is sampled before the physics step. The coast sample
+        // belongs to the completed step, immediately before LeaveMarks.
+        int tick=frame>=ApproachFrames?markTick+1:markTick;
         if(race.Damage>0)
         {
             wheelReplay??=new RaceCar.WheelPose[(ApproachFrames+CoastFrames)*4];
@@ -42,7 +45,7 @@ public partial class Studio
         }
         else frame=-1;
         return new(race.Position,race.Forward,race.Gear<0?-race.Speed:race.Speed,race.Steering,race.Brake,
-            race.LateralG,race.LongitudinalG,altitude,frame,model.WheelAngles(race));
+            race.LateralG,race.LongitudinalG,altitude,frame,model.WheelAngles(race),tick);
     }
     void SampleReplay()
     {
@@ -63,6 +66,7 @@ public partial class Studio
 
     void BeginRecovery()
     {
+        model.CabinView(false);
         sound.ResetBroadcastSound();
         inRecovery=true; backInPit=replayedHit=false;
         reel=accumulator=0;
@@ -136,6 +140,7 @@ public partial class Studio
             else coastTravel+=seconds*pose.Speed;
             car.BrakeHeat(seconds,pose.Speed<0?0:pose.Brake,Math.Abs(pose.Speed));
         }
+        IncidentMarks(Math.Min(a.MarkTick,markTick));
         float steering=Mathf.Lerp(a.Steering,b.Steering,amount);
         float brake=Mathf.Lerp(a.Brake,b.Brake,amount);
         if(!replayedHit && reel>=ContactCut && coastCount>0)
@@ -222,6 +227,7 @@ public partial class Studio
 
     void SetupRig()
     {
+        IncidentMarks(-1);
         frameTimings.Mark(FrameEvent.Dispatch);
         ulong start=Time.GetTicksUsec();
         recoveryBay=PitBay.For(layout);
@@ -447,6 +453,7 @@ public partial class Studio
     void FinishTow(bool skip)
     {
         if(backInPit) return;
+        model.CabinView(false);
         inRecovery=backInPit=true;
         reel=GarageCut;
         ResetRadio();
@@ -471,6 +478,7 @@ public partial class Studio
     }
     void ClearRecovery()
     {
+        IncidentMarks(-1);
         world.ShowBarrierHit();
         if(GodotObject.IsInstanceValid(wreckShadow)) wreckShadow!.Transform=originalShadow;
         wreckShadow=null;

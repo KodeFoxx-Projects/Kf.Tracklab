@@ -28,6 +28,7 @@ public partial class Trackside
     private int _moving;
     private readonly ShaderMaterial _signPaint = new();
     private readonly MultiMesh[] _panels = new MultiMesh[8];
+    internal bool StripedBoards { get; private set; }
     private MultiMesh _bridge = null!, _marshals = null!;
     private Transform3D _bridgeFrame;
     private readonly List<Transform3D> _postFrames = new();
@@ -64,6 +65,13 @@ public partial class Trackside
             var cone=new SignMesh(_signPaint);
             cone.Cone();
             _cones=Instances("VergeCones",cone.Finish());
+        }
+        // Keep the live two-piece panels, hit boxes and damaged-board
+        // transforms. Only swap the artwork when changing venue.
+        if(StripedBoards!=(c.VenueId==Snetterton.Id))
+        {
+            StripedBoards=!StripedBoards;
+            for(int i=2;i<8;i++) _panels[i].Mesh=BoardPiece(i/2,i%2==0);
         }
         Boards = TrackEquipment.Markers(c, layout);
         ConePositions.Clear();

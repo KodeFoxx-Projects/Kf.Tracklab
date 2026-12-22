@@ -89,6 +89,19 @@ public partial class Trackside
                 Quad(new(a,level,e),new(b,level,e),new(b,level,f),new(a,level,f),0x889399);
         }
 
+        public void Countdown(int lines)
+        {
+            // Repeat the British three/two/one bar cue below the printed
+            // distance. Attach it to the wider half, even when knocked over.
+            Face(0,-.974f,.097f,1.72f,.485f,0xfffdf1);
+            for(int i=0;i<lines;i++)
+            {
+                float x=(i-(lines-1)*.5f)*.49f;
+                Quad(new(x-.19f,-1.17f,.11f),new(x+.02f,-1.17f,.11f),
+                    new(x+.19f,-.78f,.11f),new(x-.02f,-.78f,.11f),0xba1621);
+            }
+        }
+
         public void Cone()
         {
             Box(0,-.331f,0,.49f,.068f,.49f,0x151b21);
@@ -172,6 +185,7 @@ public partial class Trackside
             float edge=first!=back?.03f:-.03f;
             m.Face(edge,0,.098f,width-.06f,1.34f,0xfffdf1);
             m.Face(edge,-.601f,.105f,width-.06f,.111f,0xea281b);
+            if(StripedBoards && !fifty && !first) m.Countdown(number);
             if(fifty) m.Digit(2*edge,first!=back?5:0);
             else if(first) m.Digit(back?-.053f:.053f,back?0:number);
             else if(back) { m.Digit(-.347f,number); m.Digit(.48f,0); }

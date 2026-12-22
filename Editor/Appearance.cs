@@ -46,6 +46,7 @@ public partial class Studio
         useFocus=cfg.GetValue("graphics","focus",true).AsBool();
         useFlares=cfg.GetValue("graphics","flares",true).AsBool();
         useLensDrops=cfg.GetValue("graphics","lens_drops",true).AsBool();
+        reduceOnboardMotion=cfg.GetValue("graphics","steady_onboard",false).AsBool();
         useShadows=cfg.GetValue("graphics","shadows",true).AsBool();
         fullScreenPreference=cfg.GetValue("app","fullscreen",false).AsBool();
         recordTelemetry=cfg.GetValue("history","record",true).AsBool();
@@ -90,6 +91,7 @@ public partial class Studio
         config.SetValue("graphics","focus",useFocus);
         config.SetValue("graphics","flares",useFlares);
         config.SetValue("graphics","lens_drops",useLensDrops);
+        config.SetValue("graphics","steady_onboard",reduceOnboardMotion);
         config.SetValue("graphics","shadows",useShadows);
         config.SetValue("history","record",recordTelemetry);
         config.SetValue("history","ghost",ghostEnabled);

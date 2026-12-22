@@ -83,6 +83,7 @@ public partial class Trackside
     readonly ShaderMaterial cloth=new();
     float flagClock;
     internal int PostCount=>_postFrames.Count;
+    internal int BentleyPosts { get; private set; }
     internal int WavingCount=>flags?.VisibleInstanceCount??0;
     internal Transform3D FirstPost=>_postFrames[0];
     internal bool GreenGantry=>_go;
@@ -135,21 +136,36 @@ public partial class Trackside
     {
         PrepareCrew();
         _postFrames.Clear();
+        BentleyPosts=0;
         // Cover long gaps too, including a circuit without marker boards.
         if(layout.Pit.Length>1 && circuit.Closed && !layout.Intersects)
         {
+            // Pin the live LED posts either side of Bentley Bridge before
+            // filling the long gaps. A relocated road uses normal coverage.
+            if(circuit.VenueId==Snetterton.Id && !Snetterton.IsInfield(circuit))
+            {
+                var span=SurfaceMap.Project(layout.Road,Snetterton.Point(690,467));
+                if(Math.Abs(span.Offset)<circuit.Width*.5f && span.Forward.X>.95f)
+                {
+                    PlacePost(span.Distance-24,1,65,true);
+                    PlacePost(span.Distance+60,-1,65,true);
+                    BentleyPosts=PostCount;
+                }
+            }
             foreach(var board in Boards)
                 if(board.Metres==100) PlacePost(board.Distance+22,board.Side,92);
             int count=Math.Max(1,(int)MathF.Ceiling(layout.Length/230));
             for(int i=0;i<count;i++) PlacePost((i+.5f)*layout.Length/count,i%2==0?1:-1,125);
         }
-        void PlacePost(float distance,int side,float separation)
+        void PlacePost(float distance,int side,float separation,bool fixedSide=false)
         {
+            if(distance<0) distance+=layout.Length;
             var s=layout.Road[SurfaceMap.Interval(layout.Road,distance%layout.Length)];
-            for(int pass=0;pass<2;pass++,side=-side)
+            for(int pass=0;pass<(fixedSide?1:2);pass++,side=-side)
             {
                 V outward=SurfaceMap.Right(s.Tangent)*side;
-                V p=s.Position+outward*(circuit.Width*.5f+10.4f);
+                V p=s.Position+outward*(circuit.Width*.5f+(fixedSide?13f:10.4f));
+                if(fixedSide && !clear.BeyondRunoff(p,3)) continue;
                 if(!clear.Fits(p,s.Tangent,4,6)) continue;
                 if(V.DistanceSquared(p,TrackEquipment.Gantry(layout).Position)<24*24) continue;
                 Vector3 centre=Point(p,terrain.HeightAt(p)-.42f);

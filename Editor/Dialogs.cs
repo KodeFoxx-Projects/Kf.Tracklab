@@ -34,7 +34,7 @@ public partial class Studio
         FloatBox(body,15);
         Box(body,Panel,15);
         float x=body.Position.X+28,y=body.Position.Y,r=body.End.X-28;
-        Label(dialog switch {Dialog.Save=>addingLayout?"Create layout":copySource==null?"Save circuit":"Copy track",Dialog.Library=>"Circuit library",_=>"Editor controls"},
+        Label(dialog switch {Dialog.Save=>addingLayout?"Create layout":copySource==null?"Save circuit":"Copy track",Dialog.Library=>choosingHotlap?"Hotlap  ·  Choose a circuit":"Circuit library",_=>"Editor controls"},
            x,y+41,23,Text,bold);
         IconButton(new(r-28,y+23,36,36),"close",CancelDialog,"Close  ·  Esc");
         if (dialog==Dialog.Save)
@@ -90,7 +90,13 @@ public partial class Studio
         Button(new(r-276,y+23,85,36),"Export",()=>ChooseCircuitFile(true),hint:"Save only the current circuit to a .tracklab file");
         Button(new(r-184,y+23,142,36),"Copy current",()=>CopyTrack(track),
             hint:"Copy the current design, including unsaved edits  ·  Ctrl / Cmd + D");
-        Label("CIRCUITS",x,y+91,12,Dim,bold);
+        Label(choosingHotlap?"CHOOSE A CIRCUIT OR START A NEW DESIGN":"CIRCUITS",x,y+91,12,Dim,bold);
+        if(choosingHotlap && track.Closed)
+            Button(new(r-467,y+72,270,34),"Drive current design",()=>{
+                EnterStudio();
+                Open(Dialog.None);
+                PrepareRace();
+            },hint:"Drive without reloading  ·  "+track.DisplayTitle);
         Button(new(r-186,y+72,186,34),CanBranch(track)?"Current track layouts":"Save for layouts",
             CanBranch(track)?()=>ShowVenue(track,true):track.Points.Count>0?()=>Open(Dialog.Save):null,
             hint:CanBranch(track)?"Open or add a layout at your current venue":"Name and save this circuit to create alternate layouts");
@@ -131,7 +137,7 @@ public partial class Studio
                 if (copy) CopyTrack(c);
                 else OpenVenueCircuit(c);
             }
-            Register(line,()=>LoadEntry(false),pad:PadFocus.Item);
+            Register(line,()=>LoadEntry(false),choosingHotlap?"Choose saved circuit  ·  "+entry:"",PadFocus.Item);
             Button(new(r-254,line.Position.Y+7,93,34),"Layouts",()=>
             {
                 if(store.Load(entry) is Circuit c) ShowVenue(c);
@@ -143,8 +149,8 @@ public partial class Studio
         {
             Box(new Rect2(x,y+350,r-x,156),Ink,10);
             Icon("save",new(Size.X/2,y+396),Dim,24);
-            Label("Your library is empty",Size.X/2,y+432,16,Text,bold,.5f);
-            Label("Copy a circuit or save your current design.",Size.X/2,y+461,14,Dim,null,.5f);
+            Label("No saved circuits yet",Size.X/2,y+432,16,Text,bold,.5f);
+            Label("Pick a circuit above or choose New circuit to start drawing.",Size.X/2,y+461,14,Dim,null,.5f);
         }
     }
 }

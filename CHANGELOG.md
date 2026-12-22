@@ -2,6 +2,13 @@
 
 ## TrackLab 0.5 development
 
+Build `0.5-20261222.142549` · Preview 86
+
+- Choose **Hotlap** from Home to pick a circuit and layout before setting weather and tyres. **New circuit** opens a blank designer. From the designer, Hotlap still uses your current edit.
+- Cycle to **Onboard** with C or Y for a car-mounted camera. Reduce onboard motion is available in settings.
+- Look for the pit gallery, control tower, restaurant, flags and pedestrian bridge at Snetterton. The asphalt beyond Nelson and Murrays now matches the surface under the tyres.
+- Replays keep tyre marks aligned with the recorded action when you pause, rewind or change cameras.
+
 Build `0.5-20261222.135900` · Preview 85
 
 - Choose the 100, 200 or 300 layout from the Snetterton card. The three routes share the Norfolk airfield, with the unused roads closed off. Each layout has its own thumbnail and can be copied into the designer.

@@ -12,6 +12,8 @@ public partial class CircuitWorld
     private void DrawFacilities(Circuit c, Layout layout)
     {
         PitDisplay=null;
+        PaddockTriangles=0;
+        RaceControl=Restaurant=null;
         MainStands.Clear();
         _tyreCaps.Clear();
         _moduleCaps.Clear();
@@ -200,10 +202,8 @@ public partial class CircuitWorld
                 for(int n=-2;n<=2;n++)
                     Box(centre+f*(.6f*n),f,.6f,.7f,-.5f,1.18f,n%2==0?0xf9aa21u:0x31343au,WallPaint);
         }
-        bays=Math.Min(bays,_clearance.ProtectedBays);
-        while (bays >= 1 && !_clearance.Fits(center.Position+r*22,f,bays*12+4,28)) --bays;
-        // An odd count puts an open door directly behind the service marks.
-        if (bays > 0) DrawGarages(c,center,r,bays%2==0?bays-1:bays);
+        bays=_clearance.GarageBays(center.Position,f,r);
+        if (bays > 0) DrawGarages(c,center,r,bays);
         if (c.VenueId==Snetterton.Id) return; // Jim Russell and Oliver Sear stands are venue landmarks.
         V straight = center.Position - r*V.Dot(center.Position - pit[0].Position,r);
         DrawStands(straight,f,r,c.Width,length);
@@ -219,12 +219,17 @@ public partial class CircuitWorld
         _batch.Flat(center.Position + r*5,f,length+6,.6f,-.08f,0xefe9c7);
         var garage = center.Position + r*19;
         _batch.Flat(garage + new V(5,5),f,length+2,18,-.12f,0x515e58);
-        GarageDetails(c,garage,f,r,length);
+        bool snet=c.VenueId==Snetterton.Id && !Snetterton.IsInfield(c) && SnettertonPits(garage,f,r,bays);
+        if(!snet) GarageDetails(c,garage,f,r,length);
         for (int i = 0; i < bays; ++i)
         {
             var p = garage + f*((i - (bays-1)*.5f)*12);
-            GarageBay(p,f,r,i,bays);
-            Box(p + r*4,f,7,3,5,5.45f,0x7e8e91);
+            if(snet && i>=bays-2) continue;
+            if(!snet)
+            {
+                GarageBay(p,f,r,i,bays);
+                Box(p + r*4,f,7,3,5,5.45f,0x7e8e91);
+            }
             _batch.Flat(p-r*12 + f*5.5f,f,.3f,4.8f,-.1f,Edge);
             // Transporters parked behind the garages.
             if (i%4 != 0)

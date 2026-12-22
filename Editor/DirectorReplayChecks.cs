@@ -211,6 +211,8 @@ public partial class Studio
             Pad(JoyButton.A);
             Check(p.Angle==1 && p.Time==angleTime && camera.Transform!=lens,"same moment from chase");
             Pad(JoyButton.A); Pad(JoyButton.A);
+            Check(p.Angle==3 && p.Time==angleTime && camera.Near==p.Body.CameraMount.Near,"same moment onboard");
+            Pad(JoyButton.Y);
             Check(p.Angle==0 && p.Time==angleTime,"recorded angle wraps without a time jump");
             selectedPad=-1;
             foreach(var kind in new[]{Chase.Aerial,Chase.Circuit})
@@ -240,6 +242,7 @@ public partial class Studio
             VerifyReplayPayload(SaveReplayBytes());
             restore();
             VerifyReplayDamage(tape[tape.Count-1]);
+            VerifyReplayContact(tape[tape.Count-1]);
             PauseRace(false);
             multiplier=8;
             Until(()=>race.CanApproachCrash,350,.05,"clear pit lane");

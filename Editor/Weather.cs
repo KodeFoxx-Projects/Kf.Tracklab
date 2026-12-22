@@ -16,10 +16,19 @@ public partial class Studio
     readonly float[] sprayBuffer=new float[SprayPairs*2*12];
     readonly (Vector3 centre,Vector3 side,Vector2 strength)[] sprayTrail=new (Vector3,Vector3,Vector2)[SprayPairs];
     int sprayIndex;
+    bool cabinRain;
+
+    void CabinRain(bool inside)
+    {
+        if(drops==null || cabinRain==inside) return;
+        cabinRain=inside;
+        rainPaint.SetShaderParameter("cabin",inside);
+    }
 
     void SetWeather(float amount)
     {
         SetRainIntensity(amount);
+        CabinRain(false);
         weatherActive=rainLevel>0;
         world.WetSurface(rainLevel);
         Array.Clear(sprayTrail);
@@ -49,8 +58,10 @@ public partial class Studio
         if(!weatherActive || drops==null) return;
         bool perspective=camera.Projection==Camera3D.ProjectionType.Perspective;
         float dt=racePaused ? 0 : Math.Clamp(delta,0,.1f);
-        float rush=angle==Chase.Chase && !inRecovery ? Mathf.SmoothStep(4,74,race.Speed):0;
-        UpdateLensRain(dt,rush,perspective);
+        bool mounted=angle==Chase.Onboard && !inRecovery;
+        float rush=(angle==Chase.Chase || mounted) && !inRecovery ? Mathf.SmoothStep(4,74,race.Speed):0;
+        CabinRain(mounted && model.InCabin);
+        UpdateLensRain(dt,rush,perspective && !cabinRain);
         drops.Visible=perspective && rainLevel>0;
         if(!perspective)
         {
@@ -149,7 +160,8 @@ public partial class Studio
         // faster and fan out from the vanishing point in the chase camera.
         rainPaint=new ShaderMaterial { RenderPriority=108, Shader=new Shader { Code="""
             shader_type spatial;
-            render_mode unshaded, cull_disabled, depth_draw_never, depth_test_disabled, fog_disabled;
+            render_mode unshaded, cull_disabled, depth_draw_never, fog_disabled;
+            uniform bool cabin=false;
             uniform float density;
             uniform float clock;
             uniform float aspect;
@@ -176,7 +188,10 @@ public partial class Studio
                 float size=(.011+.055*near_drop)*(.55+.84*random_at(seed+91.));
                 vec2 edge=normalize(vec2(-fall.y,fall.x));
                 vec2 offset=fall*size*(UV.y-.5)+edge*(UV.x-.5)*(.0026+.0029*near_drop);
-                POSITION=vec4(anchor+offset*vec2(aspect,1.),0.,1.);
+                // Use the active projection for the closed-car rain plane.
+                // The roof, dash and driver hide the streaks behind them.
+                vec4 glass=PROJECTION_MATRIX*vec4(0.,0.,-2.4,1.);
+                POSITION=vec4(anchor+offset*vec2(aspect,1.),cabin?glass.z/glass.w:1.,1.);
                 strength=(.14+.26*near_drop)*(.58+.42*density)*(.52+.70*random_at(seed+61.));
             }
             void fragment() {

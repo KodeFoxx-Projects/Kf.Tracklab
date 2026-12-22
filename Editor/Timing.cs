@@ -50,7 +50,7 @@ public partial class Studio
         TimingResult.Fastest=>"TOP", TimingResult.Personal=>"PB",
         TimingResult.Slower=>"+", TimingResult.Equal=>"=", _=>""
     };
-    static readonly string[] CameraNames = ["Chase","Top-down","Circuit","TV"];
+    static readonly string[] CameraNames = ["Chase","Top-down","Circuit","TV","Onboard"];
     float controlsTime;
     bool hudHidden;
 

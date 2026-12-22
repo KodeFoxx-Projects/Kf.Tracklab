@@ -12,6 +12,11 @@ public partial class CircuitWorld
     // the GPU. Keep a small raster row per design across edits and layouts.
     private void PaintEmblem(Emblem emblem,byte[] pixels,int offset)
     {
+        if(emblem==Emblem.Snetterton)
+        {
+            PaintSnettertonFlag(pixels,offset);
+            return;
+        }
         if(!_civicRows.TryGetValue(emblem,out var row))
         {
             string file=emblem==Emblem.HeusdenZolder?"Heusden-Zolder":emblem.ToString();

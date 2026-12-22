@@ -16,19 +16,22 @@ public partial class Studio
         try
         {
             foreach(var (name,vehicle) in new[]{
-                ("Spa-Francorchamps",CarClass.Formula),("Circuit Zolder",CarClass.GT),(examples[0].Name,CarClass.Truck)})
+                ("Spa-Francorchamps",CarClass.Formula),(snetterton[0].Name,CarClass.ClioCup),
+                ("Circuit Zolder",CarClass.GT),(examples[0].Name,CarClass.Truck)})
             {
                 void Check(bool ok,string reason)
                 {
                     if(!ok) throw new InvalidOperationException($"{name} · {vehicle} · {reason}");
                 }
-                Switch(examples.Single(t=>t.Name==name).Copy());
+                bool norfolk=name==snetterton[0].Name;
+                Switch((norfolk?snetterton[0]:examples.Single(t=>t.Name==name)).Copy());
                 carClass=vehicle;
                 StartSession();
                 muted=hudHidden=true;
                 controlsTime=0;
                 SetBroadcast(0);
                 var boards=details.Boards;
+                Check(details.StripedBoards==norfolk && details.BentleyPosts==(norfolk?2:0),"wrong venue equipment");
                 Check(boards.Any(b=>b.Metres==50) && boards.Any(b=>b.Metres==100),"missing braking sequence");
                 // Drive until a numbered board is actually in view from chase.
                 int found=-1;

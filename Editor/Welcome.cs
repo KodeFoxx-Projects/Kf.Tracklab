@@ -7,6 +7,19 @@ public partial class Studio
 {
     const float Sting=Reveal+1f;
     bool home;
+    bool choosingHotlap,returnToHotlap;
+    Rect2 hotlapButton;
+    void ChooseHotlap()
+    {
+        choosingHotlap=true;
+        Open(Dialog.Library);
+    }
+
+    void BlankCircuit()
+    {
+        Open(Dialog.None);
+        Switch(new Circuit());
+    }
     float opening, orbitTime;
     readonly AudioStreamPlayer music=new();
     RaceCar? displayCar;
@@ -149,13 +162,13 @@ public partial class Studio
         Line(edge+60,4,edge-112,Size.Y,Accent,4);
         Icon("mark",new(x+41,y-205),Accent,92);
         Label("TRACKLAB",x+102,y-210,77,Text,display);
-        Label("CURRENT CIRCUIT",x+2,y-96,13,Dim,bold);
-        Label(track.DisplayTitle,x,y-54,29,Text,bold,0,353);
-        Label(Number(layout.Length/1000,"0.000")+" km   /   "+layout.Corners+" turns",x+1,y-12,16,Dim);
+        Label("HOTLAP",x+2,y-96,13,High,bold);
+        Label("Choose your circuit",x,y-54,29,Text,bold,0,353);
+        Label("Drive an existing track or draw a new one.",x+1,y-12,16,Dim);
         var designer=new Rect2(x,y+47,336,56);
-        var hotlap=new Rect2(x,y+117,336,52);
-        Button(designer,"Open designer",EnterStudio,"draw",keyboardFocus?padArea==designer:!usingPad);
-        Button(hotlap,"Hotlap",()=>{EnterStudio(); PrepareRace();},"flag",keyboardFocus?padArea==hotlap:usingPad,padDefault:true);
+        hotlapButton=new Rect2(x,y+117,336,52);
+        Button(designer,"Open designer",EnterStudio,"draw",keyboardFocus && padArea==designer,hint:"Continue editing  ·  "+track.DisplayTitle);
+        Button(hotlapButton,"Hotlap",ChooseHotlap,"flag",!keyboardFocus || padArea==hotlapButton,padDefault:true);
         Button(new(x,y+183,336,52),"Circuit library",()=>Open(Dialog.Library),"open");
         firstDriveButton=new(x,y+1,336,36);
         Button(firstDriveButton,"First drive   ·   Teach the AI",OpenFirstDrive,hint:"Try a copy of Meadow Club");

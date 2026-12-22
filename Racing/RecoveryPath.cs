@@ -122,17 +122,16 @@ internal readonly record struct RecoveryPath(V Park,V Forward,V Inward,float Cur
         }
         var pit=layout.Pit;
         if(pit.Length<2) return walls;
-        int bays=Math.Min(18,(int)(pit[^1].Distance*.46f/12));
-        if(bays==0) return walls;
-        var center=SurfaceMap.AtDistance(pit,pit[^1].Distance*.5f);
-        var axis=V.Normalize(pit[^1].Position-pit[0].Position);
+        var sample=TrackEquipment.At(pit,pit[^1].Distance*.5f);
+        var center=sample.Position;
+        var axis=sample.Tangent;
         var outwards=SurfaceMap.Right(axis)*layout.PitSide;
         foreach(var wall in map.PitWalls) walls.Add(new(wall.A,wall.B,wall.Radius));
-        while(bays>0 && !map.Fits(center+outwards*22,axis,bays*12+4,28)) bays--;
+        int bays=map.GarageBays(center,axis,outwards);
         if(bays>0)
         {
             var doors=center+outwards*9.85f;
-            var end=axis*((bays%2==0?bays-1:bays)*6);
+            var end=axis*(bays*6);
             walls.Add(new(doors-end,doors+end,.55f));
             // GarageBay puts a post and a workbench at each side of the
             // working door. Include their finite width even on low detail.

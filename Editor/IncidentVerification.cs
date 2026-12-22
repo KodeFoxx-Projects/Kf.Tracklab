@@ -85,6 +85,19 @@ public partial class Studio
             int seed=211+cases+(carrier?2*(1+cases/2):0);
             string id=$"{venue}-{(demo?"Demo":"Input")}-{type}";
             if(demo && !race.TryStageCrash(seed)) throw new InvalidOperationException("Stunt launch "+id);
+            int missing=0,rims=0;
+            void Contact()
+            {
+                LeaveMarks();
+                for(int wheel=0;wheel<4;wheel++)
+                {
+                    if(race.Wheel(wheel) is WheelDamage.Detached or WheelDamage.Hanging) missing++;
+                    else if(race.BareRim(wheel) && race.Patch(wheel).Surface is not (Surface.Grass or Surface.Gravel)) rims++;
+                    else continue;
+                    if((patchMask&(1<<wheel))!=0)
+                        throw new InvalidOperationException($"Impossible tread {id} wheel {wheel}");
+                }
+            }
             int manual=0;
             for(int tick=0;tick<90*120 && race.ImpactCount==0;tick++)
             {
@@ -95,6 +108,7 @@ public partial class Studio
                 SampleReplay();
                 if(demo) race.StepCrash(StepTime);
                 else race.Step(StepTime,steering,1,0);
+                if(race.ImpactCount==0) Contact();
             }
             if(race.ImpactCount!=1 || !demo && (race.AutoDrive || race.CrashSeed!=null) ||
                 race.Damage==0 || race.Flag!=TrackFlag.DoubleYellow)
@@ -104,12 +118,15 @@ public partial class Studio
             UpdateVehicle(0);
             DamageBody(model);
             CaptureCoast();
+            Contact();
+            int impactTick=markTick;
             for(int tick=1;tick<CoastFrames;tick++)
             {
                 race.Step(StepTime,0,1,0);
                 model.RollWheels(StepTime);
                 UpdateVehicle(StepTime);
                 CaptureCoast();
+                Contact();
             }
             if(race.ImpactCount!=1 || coastCount!=CoastFrames || historyCount==0)
                 throw new InvalidOperationException("Unexpected repeat or truncated incident "+id);
@@ -121,16 +138,31 @@ public partial class Studio
                 cases++;
                 continue;
             }
+            var live=(race.Position,race.Forward,race.Damage,race.ImpactCount,race.Flag,race.AutoDrive,mark,markTick);
             int prior=recoveryShot;
             BeginRecovery();
             if(doubleCar==null || recoveryShot==prior) throw new InvalidOperationException("Replay cut "+id);
             float first=ContactCut*Math.Max(0,historyCount-72)/historyCount;
             for(int frame=0;frame<32;frame++)
             {
+                int previousTick=incidentMarkTick;
                 float previous=reel;
                 reel=frame<=12?Mathf.Lerp(first,ContactCut,frame/12f):
                     Mathf.Lerp(ContactCut,TruckCut-.01f,(frame-12)/19f);
                 ReplayShot(reel-previous);
+                if(incidentMarkTick<previousTick || incidentMarkTick>markTick ||
+                   frame<12 && incidentMarkTick>=impactTick || frame==12 && incidentMarkTick!=impactTick ||
+                   frame>12 && incidentMarkTick<impactTick || replayedHit!=(frame>=12))
+                    throw new InvalidOperationException($"Incident mark alignment {id} frame {frame}");
+                var pos=doubleCar.Position;
+                // The live body has a surface-specific height offset (including gravel).
+                int index=Math.Clamp((int)ReplayFrame(reel),0,historyCount+coastCount-1);
+                var pose=index<historyCount?Sample(index):afterContact[index-historyCount];
+                var next=index<historyCount?Sample(index+1):afterContact[Math.Min(coastCount-1,index-historyCount+1)];
+                float altitude=pos.Y-world.HeightAt(new(pos.X,pos.Z));
+                if(!camera.Transform.IsFinite() || !doubleCar.Transform.IsFinite() ||
+                   altitude<Math.Min(pose.Height,next.Height)-.001f || altitude>Math.Max(pose.Height,next.Height)+.001f)
+                    throw new InvalidOperationException($"Replay height {id} frame {frame}");
                 UpdateWeather(reel-previous);
                 if(!render) continue;
                 // A driveable scrape has no red-flag overlay in the game.
@@ -139,12 +171,16 @@ public partial class Studio
                 await capture($"Incident-{id}-{frame:D2}");
                 inRecovery=true;
             }
+            if(live!=(race.Position,race.Forward,race.Damage,race.ImpactCount,race.Flag,race.AutoDrive,mark,markTick))
+                throw new InvalidOperationException("Replay changed the live incident "+id);
             if(!replayedHit || !doubleCar.Transform.IsFinite() ||
                doubleCar.DetachedWheelCount!=model.DetachedWheelCount)
                 throw new InvalidOperationException("Replay damage "+id);
             GD.Print(FormattableString.Invariant(
-                $"Incident {id} seed={race.CrashSeed?.ToString()??"none"} angle={recoveryShot} corner={hit.Corner} closing={hit.ClosingSpeed:F2} speed={hit.Incoming.Length():F2} normal={hit.Normal} wet={race.LocalWetness:F2} displacement={V.Distance(contact,race.Position):F2} wheel={race.Wheel(hit.Corner)} panels={model.DetachedPartCount} tow={race.NeedsRecovery}"));
+                $"Incident {id} seed={race.CrashSeed?.ToString()??"none"} angle={recoveryShot} corner={hit.Corner} closing={hit.ClosingSpeed:F2} speed={hit.Incoming.Length():F2} normal={hit.Normal} wet={race.LocalWetness:F2} displacement={V.Distance(contact,race.Position):F2} wheel={race.Wheel(hit.Corner)} panels={model.DetachedPartCount} tow={race.NeedsRecovery} noTreadTicks={missing}/{rims}"));
             EndSession();
+            if(incidentMarkTick!=-1 || rubber.Multimesh.VisibleInstanceCount!=0)
+                throw new InvalidOperationException("Incident marks survived session "+id);
             await ToSignal(GetTree(),SceneTree.SignalName.ProcessFrame);
             cases++;
         }

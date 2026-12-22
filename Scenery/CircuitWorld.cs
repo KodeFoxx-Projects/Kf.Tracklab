@@ -678,7 +678,17 @@ public partial class CircuitWorld : Node3D
                 if (kerb)
                 {
                     Ribbon(a,b,side*half,side*(half+2.25f),.085f,Edge,3);
-                    Ribbon(a,b,side*(half+2.25f),side*(half+4.4f),-.035f,Teal,1);
+                    // The Norfolk combination kerbs at Nelson and Murrays
+                    // have a paved apron. Keep its limits identical to the
+                    // contact map, including the final white edge paint.
+                    if(c.VenueId==Snetterton.Id)
+                    {
+                        bool paved=V.DistanceSquared(a.Position,Snetterton.Point(777,419))<85*85 ||
+                            V.DistanceSquared(a.Position,Snetterton.Point(711,604))<85*85;
+                        Ribbon(a,b,side*(half+2.25f),side*(half+4.27f),-.035f,paved?0x595c5eu:0x28845eu,1);
+                        Ribbon(a,b,side*(half+4.27f),side*(half+4.4f),-.035f,Edge,1);
+                    }
+                    else Ribbon(a,b,side*(half+2.25f),side*(half+4.4f),-.035f,Teal,1);
                 }
             }
             i = j;

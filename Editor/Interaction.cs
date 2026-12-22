@@ -405,8 +405,8 @@ public partial class Studio
                 // Alt+Enter and Ctrl+Cmd+F deliver their modifiers before the shortcut.
                 if (k.Keycode is not (Key.Alt or Key.Ctrl or Key.Meta or Key.Shift)) Skip(IntroSkip.Keyboard);
             }
-            else if (k.Keycode is Key.Enter or Key.Escape or Key.Space) EnterStudio();
-            else if (k.Keycode is Key.F5) { EnterStudio(); PrepareRace(); }
+            else if (k.Keycode is Key.Enter or Key.Space or Key.F5) ChooseHotlap();
+            else if (k.Keycode==Key.Escape) EnterStudio();
             else if (k.Keycode==Key.R) OpenHistory();
             else if (k.Keycode==Key.A) Open(Dialog.About);
             else if (k.Keycode==Key.T) Open(Dialog.Themes);

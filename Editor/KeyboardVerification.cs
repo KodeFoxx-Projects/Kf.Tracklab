@@ -32,6 +32,14 @@ public partial class Studio
         Press(Key.Down);
         await capture("Keys-Home");
         Press(Key.Enter); Press(Key.Enter);
+        Check(home && choosingHotlap && dialog==Dialog.Library,"Hotlap chooses a circuit first");
+        await frame();
+        await capture("Keys-Circuits");
+        Press(Key.Escape); await frame();
+        Check(home && !choosingHotlap && padArea==hotlapButton,"cancel restores Hotlap focus");
+        Press(Key.F5); await frame();
+        Check(choosingHotlap && FocusedTarget().Hint.StartsWith("Open circuit"),"F5 selects first circuit");
+        Press(Key.Enter); Press(Key.Enter);
         Check(dialog==Dialog.Setup && view!=View.Race,"open hotlap and ignore stale activation");
         await frame();
         var first=padArea;

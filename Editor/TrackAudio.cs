@@ -218,6 +218,7 @@ public partial class TrackAudio : Node
 
     public void Stop()
     {
+        StopReplayContact();
         pitClock=default;
         ResetBroadcastSound();
         foreach(var player in channels) player.Stop();

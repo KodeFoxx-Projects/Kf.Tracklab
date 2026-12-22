@@ -116,6 +116,7 @@ public partial class RaceCar : Node3D
             shader_type spatial;
             render_mode ambient_light_disabled, cull_disabled;
             uniform bool showroom = false;
+            uniform bool cabin = false;
             uniform bool braking = false;
             uniform vec3 primary;
             uniform vec3 secondary;
@@ -363,6 +364,9 @@ public partial class RaceCar : Node3D
                 // Crushed panels have exposed metal and folds. All intact
                 // vertices have full alpha, including lights and mirrors.
                 rgb = mix(vec3(.10,.12,.14) + vec3(.42)*shine, rgb, COLOR.a);
+                // Lift shadow detail in the local cockpit without brightening
+                // the road, mirrors' highlights or other vehicles.
+                if (cabin) rgb += .12*max(vec3(.32)-rgb,vec3(0.));
                 vec3 colour = OUTPUT_IS_SRGB ? rgb : pow(max(rgb,vec3(0.)),vec3(2.2));
                 bool display_only = showroom || PROJECTION_MATRIX[3][3]>.5;
                 ALBEDO=display_only?vec3(0.):colour;

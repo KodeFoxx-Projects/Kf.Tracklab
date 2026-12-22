@@ -129,20 +129,24 @@ public partial class Studio
             Register(area,action,hint);
         }
         const float y=22;
-        float x=w/2-214;
         bool service=race.ServiceRemaining>0;
-        for(int i=0;i<4;i++)
+        bool compact=w<1180;
+        float x=w/2-(compact?188:service?214:260);
+        for(int i=0;i<RaceCameraCount;i++)
         {
             int n=i;
-            int width=service?i switch {0=>59,1=>62,2=>84,_=>83}:i switch {0=>70,1=>97,2=>72,_=>49};
+            int width=service?i switch {0=>59,1=>62,2=>84,_=>83}:
+                compact?i switch {0=>54,1=>77,2=>56,3=>34,_=>71}:
+                i switch {0=>70,1=>97,2=>72,3=>49,_=>89};
             string title=service?PitViews[i]:CameraNames[i];
             bool selected=i==ActiveRaceCamera;
             if(selected) title=DrivingHint(title,0,width);
             ControlPlate(new(x,y,width,35),title,()=>SelectRaceCamera(n),
-                service?"Pit camera  ·  C":i==3?"Trackside director  ·  C":"Switch camera  ·  C",active:selected);
+                service?"Pit camera  ·  C":i==3?"Trackside director  ·  C":
+                i==(int)Chase.Onboard?"Car-mounted camera  ·  C":"Switch camera  ·  C",active:selected);
             x+=width+3;
         }
-        ControlPlate(new(x+7,y,119,35),BroadcastNames[broadcast],NextBroadcast,"Cycle camera filters  ·  V","palette");
+        ControlPlate(new(x+5,y,compact?74:119,35),BroadcastNames[broadcast],NextBroadcast,"Cycle camera filters  ·  V",compact?"":"palette");
         if(CanReplay && angle==Chase.Director)
             ControlPlate(new(w/2+194,y+44,120,32),"Watch replay",WatchReplay,"Pause live driving and review this run");
         ControlPlate(new(w-191,y,37,35),"",ToggleHud,"Toggle timing and dash  ·  H","eye",hudHidden);

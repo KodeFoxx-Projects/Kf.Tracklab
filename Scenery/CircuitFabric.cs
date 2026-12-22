@@ -14,7 +14,7 @@ public partial class CircuitWorld
     private readonly List<Vector2> _clothUv=new();
     private readonly List<Color> _clothInfo=new();
     private readonly List<int> _clothIndices=new();
-    private enum Emblem { None, AntwerpCity, Flanders, HeusdenZolder, AntwerpProvince, Europe }
+    private enum Emblem { None, AntwerpCity, Flanders, HeusdenZolder, AntwerpProvince, Europe, Snetterton }
     private readonly record struct FlagArt(CircuitFlag Flag,uint? Stripe=null,uint? Band=null,
         uint? Accent=null,Emblem Local=Emblem.None);
     private readonly List<FlagArt> _flagArt=new();
@@ -64,7 +64,8 @@ public partial class CircuitWorld
     private void DrawVenueBanners(Circuit c,Layout layout)
     {
         bool london=c.VenueId==Heathrow.Id,antwerp=c.VenueId==Antwerp.Id;
-        if (!(london || antwerp || _venue.Sign=="ZOLDER") || layout.Pit.Length<2 ||
+        bool norfolk=c.VenueId==Snetterton.Id;
+        if (!(london || antwerp || norfolk || _venue.Sign=="ZOLDER") || layout.Pit.Length<2 ||
             PitDisplay is not {} mount) return;
         var pit=layout.Pit;
         var centre=SampleAt(pit,pit[^1].Distance*.5f);
@@ -73,6 +74,8 @@ public partial class CircuitWorld
         // Use the actual clock position to stay inside the trimmed garage.
         // Leave the clock, the circuit name and the end badge unobstructed.
         float reach=V.Dot(centre.Position-new V(mount.Origin.X,mount.Origin.Z),f)-12;
+        // The Norfolk gallery ends a bay early at the race control access.
+        if(norfolk && RaceControl.HasValue) reach-=13;
         int perSide=Math.Min(4,(int)(reach/14));
         if (perSide<=0) return;
         _batch.Align(centre,pit);
@@ -81,9 +84,10 @@ public partial class CircuitWorld
         {
             if (i==0) continue;
             V pole=centre.Position+r*14+f*(i*reach/perSide);
-            Box(pole,f,.2f,.2f,8.5f,18.75f,0xafbec6);
+            Box(pole,f,.2f,.2f,norfolk && RaceControl.HasValue?7.37f:8.5f,18.75f,0xafbec6);
             Box(pole,f,.29f,.29f,18.75f,19,0xe5cc80);
-            var design=london ? new FlagArt(index%2==0?CircuitFlag.UK:CircuitFlag.England) :
+            var design=norfolk ? index%2==0?new FlagArt(CircuitFlag.None,Local:Emblem.Snetterton):new FlagArt(CircuitFlag.UK) :
+                london ? new FlagArt(index%2==0?CircuitFlag.UK:CircuitFlag.England) :
                 RegionalFlag(index,antwerp?Emblem.AntwerpCity:Emblem.HeusdenZolder);
             AddFlag(pole,18.65f,4.4f,design);
             index++;

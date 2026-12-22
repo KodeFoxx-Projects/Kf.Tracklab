@@ -148,7 +148,7 @@ public partial class Studio
             "cancelled rain preserves prior results and weather choice");
         await frame();
         Check(home && dialog==Dialog.Graphics,"graphics remains open after cancellation");
-        GD.Print($"Navigation passed · {GetWindow().Size} · all four race cameras, confirmations, garage and benchmark");
+        GD.Print($"Navigation passed · {GetWindow().Size} · all {Enum.GetValues<Chase>().Length} race cameras, confirmations, garage and benchmark");
         BeginShutdown();
     }
 }

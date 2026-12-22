@@ -513,7 +513,9 @@ public partial class Studio
             }
             if(OS.GetCmdlineUserArgs().Contains("--camera-probe"))
             {
-                await VerifyCameraGrid(OS.GetCmdlineUserArgs().Contains("--camera-capture") ? Capture : null);
+                if(OS.GetCmdlineUserArgs().Contains("--mount-test"))
+                    await VerifyMount(Frame,OS.GetCmdlineUserArgs().Contains("--camera-capture")?Capture:null);
+                else await VerifyCameraGrid(OS.GetCmdlineUserArgs().Contains("--camera-capture") ? Capture : null);
                 GD.Print("Camera grid passed");
                 BeginShutdown();
                 return;
@@ -768,7 +770,28 @@ public partial class Studio
                         c.Width==original && layout.Conflict==null && track.Points.SequenceEqual(c.Points),
                         "independent edited layout "+name);
                 }
-                GD.Print("Venue layouts passed · nine routes, three Norfolk edits, reference calibration and object placement");
+                Welcome();
+                ChooseHotlap();
+                page=Array.IndexOf(saved,"Norfolk 100")/3;
+                await Choose("Choose saved circuit  ·  Norfolk 100");
+                Check(!home && dialog==Dialog.Setup && track.Name=="Norfolk 100","Hotlap opens edited and saved circuit");
+                CancelDialog();
+                Welcome();
+                ChooseHotlap();
+                await Choose("Explore Snetterton 300, 200 and 100");
+                await Choose("Open layout  ·  Snetterton 200");
+                Check(!home && dialog==Dialog.Setup && track.Name=="Snetterton 200","Hotlap opens selected layout");
+                await Capture("Hotlap-Snetterton");
+                CancelDialog();
+                Welcome();
+                ChooseHotlap();
+                await Choose("Start a blank circuit");
+                Check(!home && dialog==Dialog.None && view==View.Plan && mode==Mode.Draw && track.Points.Count==0,
+                    "new circuit opens blank designer");
+                Check(store.Load("Norfolk 100")!=null,"blank design keeps saved layouts");
+                Undo();
+                Check(track.Name=="Snetterton 200","new circuit can be undone");
+                GD.Print("Venue layouts passed · nine routes, three Norfolk edits, Hotlap choice, blank design and undo");
                 BeginShutdown();
                 return;
             }
@@ -1391,10 +1414,10 @@ public partial class Studio
             Check(race.Speed>0,"AI drive");
             CameraMode(Chase.Chase);
             int filter=broadcast;
-            for(int i=0;i<4;i++)
+            for(int i=0;i<Math.Max(CameraNames.Length,BroadcastNames.Length);i++)
             {
-                RaceInput(new InputEventKey{Keycode=Key.C});
-                RaceInput(new InputEventKey{Keycode=Key.V});
+                if(i<CameraNames.Length) RaceInput(new InputEventKey{Keycode=Key.C});
+                if(i<BroadcastNames.Length) RaceInput(new InputEventKey{Keycode=Key.V});
                 TickSession(.1);
                 Check(camera.GlobalTransform.IsFinite(),"finite camera");
             }

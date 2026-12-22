@@ -26,7 +26,8 @@ public partial class Studio
                 {
                     string site=Snetterton.IsInfield(c) ? "Tyrrell's paddock" : "Bentley Bridge";
                     if(world.MainStands.Count!=2 || world.FlyoverSite?.Name!=site ||
-                        world.ClosedRoadSpans<=0 || world.ClosureMarks<=0)
+                        world.ClosedRoadSpans<=0 || world.ClosureMarks<=0 || world.Restaurant==null ||
+                        world.PaddockTriangles<300 || world.PitDisplay==null || world.RaceControl.HasValue==Snetterton.IsInfield(c))
                         throw new InvalidOperationException($"{c.Name} landmarks or closed roads missing, quick={quick}");
                 }
                 var map=world.Clearance;
@@ -56,6 +57,24 @@ public partial class Studio
                 }
                 if(start==samples) throw new InvalidOperationException($"{c.Name} no protected verge");
             }
+        }
+        foreach(var stock in snetterton)
+        {
+            var edited=stock.Copy();
+            edited.Width+=1;
+            var course=Geometry.Build(edited);
+            world.Rebuild(edited,course,false);
+            var mid=TrackEquipment.At(course.Pit,course.Pit[^1].Distance*.5f);
+            if(world.Restaurant is not V hall || world.PitDisplay==null ||
+               !world.Clearance.Fits(hall,V.Normalize(new V(1,-.38f)),32,28) ||
+               world.RaceControl.HasValue==Snetterton.IsInfield(stock) ||
+               world.RaceControl is V tower && !world.Clearance.Fits(tower,mid.Tangent,12,19))
+                throw new InvalidOperationException($"{stock.Name} edited road overlaps paddock");
+            var tree=new TrackProp(PropKind.Tree,hall.X,hall.Y,0);
+            edited.Props=[tree];
+            world.Rebuild(edited,Geometry.Build(edited),true);
+            if(!world.VisibleProp(tree) || world.Restaurant!=null)
+                throw new InvalidOperationException($"{stock.Name} paddock masks user object");
         }
         GD.Print($"Barrier ground passed · {samples} samples · max {worst*1000:F3} mm");
     }

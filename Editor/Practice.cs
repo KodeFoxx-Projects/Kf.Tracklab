@@ -104,7 +104,7 @@ public partial class Studio
         Choice(new(x+14,y+38,634,37),lines,(int)p.Choice,i=>SetDrill((LineChoice)i));
         Button(new(x+14,y+86,145,36),wantManual?"Drive myself":"AI driver",()=>{wantManual=!wantManual;SetDrill(p.Choice);});
         Button(new(x+167,y+86,147,36),"Retry   R",()=>SetDrill(p.Choice),primary:true);
-        Button(new(x+322,y+86,159,36),"Camera   C",()=>CameraMode((Chase)(((int)angle+1)%4)));
+        Button(new(x+322,y+86,159,36),CameraNames[(int)angle]+"   C",CycleRaceCamera);
         Button(new(x+489,y+86,159,36),"Designer   Esc",EndSession);
         if(!p.Finished) Dash(Size.X/2,Size.Y-226);
         DrawRadio(24,105);
@@ -128,7 +128,7 @@ public partial class Studio
             case Key.Escape: EndSession(); break;
             case Key.R: SetDrill(practice.Choice); break;
             case Key.Tab: wantManual=!wantManual; SetDrill(practice.Choice); break;
-            case Key.C: CameraMode((Chase)(((int)angle+1)%4)); break;
+            case Key.C: CycleRaceCamera(); break;
             case Key.V: NextBroadcast(); break;
             case Key.M: SoundToggle(); break;
         }

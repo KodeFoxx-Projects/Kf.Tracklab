@@ -34,8 +34,16 @@ public partial class Studio
     void OpenVenueCircuit(Circuit course)
     {
         if(ShowVenueLoad(course,false)) return;
-        Switch(course);
+        FinishCircuitChoice(course);
+    }
+
+    void FinishCircuitChoice(Circuit course,Layout? road=null)
+    {
+        bool drive=choosingHotlap;
+        choosingHotlap=false;
+        Switch(course,road);
         ClearVenue();
+        if(drive) PrepareRace();
     }
 
     // Let the renderer present one real frame before synchronous geometry,
@@ -100,8 +108,7 @@ public partial class Studio
         }
         else
         {
-            Switch(course,road);
-            ClearVenue();
+            FinishCircuitChoice(course,road);
         }
         BeginLoadingFade();
     }

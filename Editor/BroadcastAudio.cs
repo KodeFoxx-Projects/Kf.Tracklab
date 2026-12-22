@@ -74,6 +74,7 @@ public partial class TrackAudio
     public void BroadcastCut() => cutPending=true;
     public void ResetBroadcastSound()
     {
+        CabinMicrophone=false;
         EnableMicrophone(false);
         micBlend=micRoom=micRange=hiss=squeal=pressure=pan=0;
         pitch=BroadcastPitch=BroadcastGain=1;
@@ -103,9 +104,25 @@ public partial class TrackAudio
         if(Gains.Grass>0) { grass.PitchScale*=factor; brush.PitchScale*=factor; }
     }
 
-    public void BroadcastSound(HotLap car,Camera3D camera,Vector3 carPosition,float delta,bool enabled,float enclosure)
+    internal bool CabinMicrophone {get; private set;}
+
+    public void BroadcastSound(HotLap car,Camera3D camera,Vector3 carPosition,float delta,bool enabled,float enclosure,bool cabin=false)
     {
-        if(micBus<0 || !enabled && !micLive) return;
+        if(micBus<0) return;
+        // The cockpit is a fixed listener. Soften exterior transients without
+        // applying passing-car Doppler or filtering the separate engineer bus.
+        if(cabin)
+        {
+            if(CabinMicrophone) return;
+            ResetBroadcastSound();
+            EnableMicrophone(true);
+            airLoss.CutoffHz=4900;
+            micLevel.VolumeDb=-2.5f;
+            CabinMicrophone=true;
+            return;
+        }
+        if(CabinMicrophone) ResetBroadcastSound();
+        if(!enabled && !micLive) return;
         float dt=Math.Clamp(delta,.0001f,.1f);
         if(!micLive) { cutPending=true; EnableMicrophone(true); }
         micBlend=Mathf.MoveToward(micBlend,enabled?1:0,dt*7);

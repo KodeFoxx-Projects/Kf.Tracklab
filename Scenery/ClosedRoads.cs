@@ -62,6 +62,10 @@ public partial class CircuitWorld
     {
         // Walk along the surviving curve from each cut, skipping the whole
         // runoff apron. A short link may only have room for one cross.
+        // On the 300, the short 100 connector has only a two-metre
+        // clear radius between the runoff zones. Keep its X on the link.
+        bool compact=road[^1].Distance-road[0].Distance<30;
+        float arm=compact?1.75f:4;
         float marked=float.NegativeInfinity;
         for(int dir=1;dir>=-1;dir-=2)
         {
@@ -72,13 +76,13 @@ public partial class CircuitWorld
                 float d=System.Math.Abs(s.Distance-road[end].Distance);
                 if(d>55) break;
                 if(d<5 || s.Distance-road[0].Distance<5 || road[^1].Distance-s.Distance<5 ||
-                    System.Math.Abs(s.Distance-marked)<14 || !_clearance.BeyondRunoff(s.Position,5)) continue;
+                    System.Math.Abs(s.Distance-marked)<14 || !_clearance.BeyondRunoff(s.Position,compact?2:5)) continue;
                 for(int sign=-1;sign<=1;sign+=2)
                 {
                     V along=V.Normalize(s.Tangent+Right(s.Tangent)*sign);
                     V r=Right(along)*.32f;
                     Vector3 Paint(V p)=>At(p,_terrain.Ground(p,out _)-.335f);
-                    V start=s.Position-along*4,stop=s.Position+along*4;
+                    V start=s.Position-along*arm,stop=s.Position+along*arm;
                     _batch.Quad(Paint(start-r),Paint(start+r),Paint(stop+r),Paint(stop-r),0xffcf55);
                 }
                 marked=s.Distance;

@@ -14,7 +14,23 @@ public partial class Studio
     readonly Surface[] lastSurface=new Surface[4];
     int patchMask,markTick,lastMarkTick;
     readonly ShaderMaterial markMaterial=new();
-    readonly StringName markClock=new("mark_clock");
+    readonly StringName markClock=new("mark_clock"),incidentClock=new("incident_clock");
+    int incidentMarkTick=-1;
+
+    // During the automatic rewind keep later tyre marks and dust invisible.
+    // The live ring stays intact and resumes its own clock on dispatch.
+    void IncidentMarks(int tick)
+    {
+        if(incidentMarkTick==tick) return;
+        incidentMarkTick=tick;
+        markMaterial.SetShaderParameter(incidentClock,tick);
+    }
+    // Compatibility stores each instance component as a half float. Birth
+    // seconds lost a quarter second of precision after four minutes. Three
+    // exactly representable integers retain all 31 tick bits and the surface.
+    static Color TreadData(int tick,float opacity,int surface)=>
+        new(tick&2047,opacity,((tick>>22)<<2)|surface,(tick>>11)&2047);
+
     bool stamping;
     bool showGuide, raceGuide=true, tvGuide;
     bool CurrentGuide=>!comparisonMesh.Visible && (angle==Chase.Director?tvGuide:raceGuide);
@@ -65,11 +81,16 @@ public partial class Studio
         markMaterial.Shader=new Shader { Code="""
             shader_type spatial;
             render_mode unshaded, cull_disabled, depth_draw_never, skip_vertex_transform;
-            uniform float mark_clock;
+            uniform int mark_clock;
+            uniform int incident_clock = -1;
             varying vec4 tread;
             void vertex() {
                 tread=INSTANCE_CUSTOM;
-                float age=max(0.,mark_clock-tread.x);
+                int birth=int(tread.x)+(int(tread.w)<<11)+((int(tread.z)>>2)<<22);
+                tread.z=float(int(tread.z)&3);
+                if(incident_clock>=0 && birth>incident_clock) tread.y=0.;
+                int now=incident_clock>=0 ? incident_clock : mark_clock;
+                float age=max(0.,float(now-birth)/120.);
                 if (tread.z>0.) {
                     float t=min(1.,age/.62);
                     vec3 centre=MODELVIEW_MATRIX[3].xyz+VIEW_MATRIX[1].xyz*(.15+.52*t);
@@ -201,7 +222,7 @@ public partial class Studio
         var mm=rubber.Multimesh;
         if(++markTick%12==0 && mm.VisibleInstanceCount>0)
         {
-            markMaterial.SetShaderParameter(markClock,markTick*StepTime);
+            markMaterial.SetShaderParameter(markClock,markTick);
             if(markTick-lastMarkTick>38*120) mm.VisibleInstanceCount=mark=0;
         }
         if(contact.Speed<3 || inRecovery || race.ServiceRemaining>0 ||
@@ -240,7 +261,7 @@ public partial class Studio
                 var pose=new Transform3D(basis,World((a+b)*.5f,.024f+rise+(h1+h2)*.5f));
                 int surface=loose?patch.Surface==Surface.Gravel?2:1:0;
                 mm.SetInstanceTransform(mark,pose);
-                mm.SetInstanceCustomData(mark,new Color(markTick*StepTime,opacity,surface,0));
+                mm.SetInstanceCustomData(mark,TreadData(markTick,opacity,surface));
                 if(practice==null && !recordRace) liveTape?.Stamp(new(markTick,pose,opacity,surface));
                 mm.VisibleInstanceCount=Math.Max(mm.VisibleInstanceCount,mark+1);
                 mark=(mark+1)%MarkLimit;

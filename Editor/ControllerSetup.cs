@@ -85,6 +85,11 @@ public partial class Studio
     void DrivingControls(float x,float y,float right)
     {
         Label("DRIVING CONTROLS",x,y+94,13,High,bold);
+        Toggle(right-428,y+94,220,"Reduce onboard motion",reduceOnboardMotion,()=>{
+            reduceOnboardMotion=!reduceOnboardMotion;
+            if(angle==Chase.Onboard && !inRecovery) FollowCar(0);
+            SavePreferences();
+        });
         Button(new(right-190,y+75,190,38),"Controller setup",()=>{
             Open(Dialog.Graphics);
             ControllerOptions();

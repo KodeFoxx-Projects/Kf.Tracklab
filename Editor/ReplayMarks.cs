@@ -43,11 +43,12 @@ public partial class Studio
     MultiMesh replayPatches=null!;
     ShaderMaterial replayTread=null!;
     ReplayTape? shownMarks;
-    int shownThrough;
+    int shownThrough,shownMarkTick;
     bool liveRubberVisible;
 
-    void ShowReplayMarks(ReplayTape tape,int index)
+    void ShowReplayMarks(ReplayTape tape,int tick)
     {
+        if(shownMarks==tape && shownMarkTick==tick) return;
         if(shownMarks==null)
         {
             liveRubberVisible=rubber.Visible;
@@ -64,7 +65,7 @@ public partial class Studio
             replayRubber=new MultiMeshInstance3D { Name="ReplayTyreMarks",Multimesh=replayPatches };
             AddChild(replayRubber);
         }
-        int tick=tape[index].MarkTick;
+        shownMarkTick=tick;
         int end=tape.MarksThrough(tick);
         // On a backward seek replace the old window, including overwritten slots.
         // Continuous playback uploads only the marks added since the last frame.
@@ -75,9 +76,9 @@ public partial class Studio
             ref readonly var mark=ref tape.MarkAt(i);
             int slot=i%MarkLimit;
             replayPatches.SetInstanceTransform(slot,mark.Pose);
-            replayPatches.SetInstanceCustomData(slot,new Color(mark.Tick*StepTime,mark.Opacity,mark.Surface,0));
+            replayPatches.SetInstanceCustomData(slot,TreadData(mark.Tick,mark.Opacity,mark.Surface));
         }
-        replayTread.SetShaderParameter(markClock,tick*StepTime);
+        replayTread.SetShaderParameter(markClock,tick);
         replayPatches.VisibleInstanceCount=Math.Min(end,MarkLimit);
         replayRubber.Visible=end>0;
         shownMarks=tape;
@@ -90,6 +91,6 @@ public partial class Studio
         replayRubber!.Hide();
         rubber.Visible=liveRubberVisible;
         shownMarks=null;
-        shownThrough=0;
+        shownThrough=shownMarkTick=0;
     }
 }

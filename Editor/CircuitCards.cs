@@ -42,6 +42,8 @@ public partial class Studio
                 i==0?PadFocus.Initial:PadFocus.Item);
             Button(new(card.End.X-47,bottom-28,42,24),"Copy",()=>CopyTrack(course),hint:"Copy track  ·  "+course.Name);
         }
+        var create=new Rect2(x+5*154,y+162-trim,146,150-trim);
+        Button(create,"New circuit",BlankCircuit,"plus",true,"Start a blank circuit");
     }
 
     // Compose the graphic separately from the scene. The same background can

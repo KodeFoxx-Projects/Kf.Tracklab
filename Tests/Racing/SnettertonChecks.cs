@@ -11,6 +11,7 @@ static class SnettertonChecks
         Check(routes.Length==3 && routes.All(c=>c.VenueId==Snetterton.Id && c.Closed),"three closed routes");
         var stock=routes.ToDictionary(c=>c.Name,Geometry.Build);
         int stints=0,failures=0;
+        var records=new Dictionary<string,(LapRecords Record,float Length)>();
         foreach(var source in routes)
         {
             var template=stock[source.Name];
@@ -51,13 +52,41 @@ static class SnettertonChecks
                 foreach(var type in Enum.GetValues<CarClass>())
                 foreach(float wet in new[]{0f,1f})
                 {
-                    try { Stint(track,layout,guide,type,wet); stints++; }
+                    try
+                    {
+                        var key=LapRecords.Key(track,layout,type)+(wet>0?"-water100":"")+".json";
+                        records.Add(key,(Stint(track,layout,guide,type,wet),layout.Length));
+                        stints++;
+                    }
                     catch(Exception e) { Console.WriteLine($"FAIL {track.Name} {type} wet={wet}: {e.Message}"); failures++; }
                 }
             }
         }
         Check(failures==0,$"{failures} failures across Snetterton, {stints} stints passed");
+        CheckReload(records);
         Console.WriteLine($"Snetterton passed · {stints} dry/wet stints, two flying laps, service and rejoin per stint.");
+    }
+
+    static void CheckReload(Dictionary<string,(LapRecords Record,float Length)> expected)
+    {
+        var folder=Directory.CreateTempSubdirectory("tracklab-snet-");
+        try
+        {
+            var writer=new RecordWriter();
+            foreach(var (key,value) in expected)
+                writer.Queue(Path.Combine(folder.FullName,key),value.Record,(_,_)=>throw new Exception("record save"),value.Length);
+            writer.Finish();
+            foreach(var (key,value) in expected)
+            {
+                var loaded=RecordWriter.Read(Path.Combine(folder.FullName,key));
+                var original=value.Record;
+                Check(loaded!=null && loaded.Best.SequenceEqual(original.Best) &&
+                    loaded.ByOwner![1].SequenceEqual(original.ByOwner![1]) && loaded.Learned.SequenceEqual(original.Learned),
+                    "record reload or layout/class/surface collision");
+            }
+            Console.WriteLine($"Independent record keys={expected.Count} AI laps, sectors and confidence round trip");
+        }
+        finally { folder.Delete(true); }
     }
 
     static void Check(bool success,string detail)
@@ -121,6 +150,33 @@ static class SnettertonChecks
         }
     }
 
+    static void CheckAprons(Circuit track,Layout layout,SurfaceMap surface)
+    {
+        if(Snetterton.IsInfield(track)) return;
+        foreach(var (name,point) in new[]{("Nelson",Snetterton.Point(777,419)),("Murrays",Snetterton.Point(711,604))})
+        {
+            int spans=0;
+            for(int i=0;i<layout.Road.Length-1;i++)
+            {
+                var a=layout.Road[i];
+                if(V.DistanceSquared(a.Position,point)>=85*85) continue;
+                V b=layout.Road[i+1].Position;
+                for(int side=-1;side<=1;side+=2)
+                {
+                    if(!(side<0?a.LeftKerb:a.RightKerb)) continue;
+                    V normal=V.Normalize(SurfaceMap.Right(b-a.Position))*side;
+                    Surface At(float extra)=>surface.At((a.Position+b)*.5f+normal*(track.Width*.5f+extra));
+                    Check(At(2.24f)==Surface.Kerb && At(2.26f)==Surface.Asphalt &&
+                          At(3.32f)==Surface.Asphalt && At(4.39f)==Surface.Asphalt,
+                          $"{name} apron {i}/{side}: {At(2.24f)} {At(2.26f)} {At(3.32f)} {At(4.39f)}");
+                    spans++;
+                }
+            }
+            Check(spans>0,name+" missing combination kerb");
+            Console.WriteLine($"{track.Name} {name} {spans} kerb spans and {3*spans} paved contacts");
+        }
+    }
+
     static void CheckLayout(Circuit track,Layout layout)
     {
         var map=RecoveryPathChecks.CheckVenue(track,layout);
@@ -130,6 +186,10 @@ static class SnettertonChecks
         var last=map.PitWalls[^1];
         V midpoint=(first.A+last.B)*.5f,axis=layout.Pit[0].Tangent;
         int maximum=Math.Min(18,(int)(layout.Pit[^1].Distance*.46f/12));
+        var middle=TrackEquipment.At(layout.Pit,layout.Pit[^1].Distance*.5f);
+        var doors=map.GarageBays(middle.Position,middle.Tangent,SurfaceMap.Right(middle.Tangent)*layout.PitSide);
+        Check(doors==(Snetterton.IsInfield(track)?11:17) && doors<=map.ProtectedBays,
+            "rendered and recovery garage frontage");
         Check(map.ProtectedBays>=1 && map.ProtectedBays<=maximum &&
             Math.Abs(V.Distance(first.A,last.B)-(map.ProtectedBays*12+16))<.01f &&
             map.Fits(midpoint,axis,map.ProtectedBays*12+16,.7f),"protected bay span");
@@ -155,16 +215,109 @@ static class SnettertonChecks
             }
         }
         Check(faces>0,"missing barriers");
+        CheckAprons(track,layout,surface);
+        CheckJunctions(track,layout,map,surface);
         Console.WriteLine($"{track.Name} protected bays {map.ProtectedBays} barrier faces {faces} road+pit spans {layout.Road.Length+layout.Pit.Length-2}");
     }
 
-    static void Stint(Circuit track,Layout layout,RaceLine guide,CarClass type,float wet)
+    // Aim first at the actual closed link. Runoff must stay drivable,
+    // so separately strike the nearest real protection on its road side.
+    static void CheckJunctions(Circuit track,Layout layout,ClearanceMap map,SurfaceMap surface)
+    {
+        var guide=new RaceLine(track,layout);
+        // Follow the physical face of Coram's outside tyre wall, not the
+        // shorter road centreline. The 100 does not use this part of the track.
+        if(!Snetterton.IsInfield(track))
+        {
+            int centre=SurfaceMap.Project(layout.Road,Snetterton.Point(802,689)).Index;
+            bool Tyres(int i)=>i>=0 && i<layout.Road.Length-1 && map.Face(i,-1).Material==BarrierMaterial.BeltedTyres;
+            int first=centre,last=centre;
+            while(Tyres(first-1)) first--;
+            while(Tyres(last+1)) last++;
+            float length=0;
+            for(int i=first;i<=last;i++)
+            {
+                var wall=map.Face(i,-1);
+                V middle=(wall.A+wall.B)*.5f;
+                V normal=V.Normalize(SurfaceMap.Right(wall.B-wall.A));
+                length+=V.Distance(wall.A,wall.B);
+                Check(Tyres(i) && (i==first || wall.A==map.Face(i-1,-1).B) &&
+                    surface.Barriers.Sweep(middle+normal*.32f,middle-normal*.32f,.08f,out var hit) &&
+                    hit.Material==wall.Material && V.Distance(hit.Point,middle)<.012f,"Coram reverse sweep");
+                if(i==centre) Compare(middle+normal*10,middle-normal*2,true);
+            }
+            Check(length>=400,"Coram tyre wall coverage");
+            Console.WriteLine($"{track.Name} Coram {length:F1} m, {last-first+1} tyre faces in both directions");
+        }
+        int mouths=0;
+        for(int route=0;route<3;route++)
+        {
+            var road=Snetterton.Pavement(route);
+            bool Clear(Sample s)=>Snetterton.SharedOrLink(route,s) &&
+                map.Fits(s.Position,s.Tangent,2.1f,route==2?11.5f:13f);
+            bool previous=Clear(road[0]);
+            for(int i=1;i<road.Length;i++)
+            {
+                bool next=Clear(road[i]);
+                if(previous==next) continue;
+                previous=next;
+                int dir=next?1:-1,k=next?i:i-1;
+                var cut=road[k];
+                var c=SurfaceMap.Project(layout.Road,cut.Position);
+                if(Math.Abs(c.Offset)>20) continue; // remote clipped fragments
+                V target=road[k+dir*5].Position;
+                Check(surface.At(target) is Surface.Grass or Surface.Gravel,"inactive shortcut surface");
+                Compare(SurfaceMap.AtDistance(layout.Road,c.Distance),target,false);
+                var nearby=(from j in Enumerable.Range(0,layout.Road.Length-1)
+                    from side in new[]{-1,1} let wall=map.Face(j,side)
+                    where wall.Material!=BarrierMaterial.Open
+                    orderby V.DistanceSquared((wall.A+wall.B)*.5f,cut.Position) select (wall,j)).First();
+                V midpoint=(nearby.wall.A+nearby.wall.B)*.5f;
+                V normal=V.Normalize(SurfaceMap.Right(nearby.wall.B-nearby.wall.A));
+                if(V.Dot(normal,layout.Road[nearby.j].Position-midpoint)<0) normal=-normal;
+                Compare(midpoint+normal*10,midpoint-normal*2,true);
+                mouths++;
+            }
+        }
+        Check(mouths==(track.Name.StartsWith("Snetterton 300")?4:2),"closed mouth count");
+        Console.WriteLine($"{track.Name} junctions {mouths} exits + strikes at 1x and 8x");
+
+        void Compare(V origin,V target,bool wall)
+        {
+            var ray=V.Normalize(target-origin);
+            var baseline=Drive(1);
+            Check(baseline==Drive(8),"different junction outcome at 8x");
+
+            (BarrierImpact Impact,V Position,int Hits) Drive(int rate)
+            {
+                var race=new HotLap(track,layout,guide,CarClass.Formula,RunPlan.Push)
+                    {AutoDrive=false,ExternalRecovery=true};
+                race.SetPitApproach(origin,ray,65,true);
+                bool Driving()=>V.Dot(race.Position-target,ray)<0 && race.ImpactCount==0;
+                for(int tick=0;tick<360 && Driving();)
+                for(int i=0;i<2*rate && Driving();i++,tick++) race.Step(Step,0,1,0);
+                Check(!Driving() && !race.LapValid && race.BestLap==0,"no lap credit on exit");
+                if(wall)
+                {
+                    Check(race.ImpactCount>0 && race.NeedsRecovery,"terminal barrier strike");
+                    for(int t=0;t<120*18 && (race.Speed>0 || race.Flag!=TrackFlag.Red);t++) race.Step(Step,0,0,0);
+                    Check(race.Flag==TrackFlag.Red && race.Speed==0,"red and stopped");
+                    RecoveryPathChecks.CheckPickup(track,layout,map,race.Position,race.Forward,CarClass.Formula);
+                }
+                return (race.LastBarrierHit,race.Position,race.ImpactCount);
+            }
+        }
+    }
+
+    static LapRecords Stint(Circuit track,Layout layout,RaceLine guide,CarClass type,float wet)
     {
         var set=wet>0?TyreCompound.Wet:TyreOptions.Default(type);
         Check(Vehicle.CanLaunch(layout,type,RunPlan.Push,set,wet),"launch");
         var race=new HotLap(track,layout,guide,type,RunPlan.Push);
         Check(race.ConfigureTyres(set,wet) && race.Compound==set && race.Position==race.Bay.Position,"initial setup");
         var setup=race.SnapshotForHardPush();
+        var record=new LapRecords();
+        Check(record.Prepare(),"new record");
         int laps=0,errors=0;
         float peak=0,first=0,second=0;
         bool arrival=false,service=false;
@@ -181,6 +334,7 @@ static class SnettertonChecks
             {
                 Check(race.LastCrossingTimed && race.LastLap>0 && race.LastSectors.All(v=>v>0) &&
                     Math.Abs(race.LastSectors.Sum()-race.LastLap)<.002f,"timing and sectors");
+                record.Record(1,true,race.LastLap,race.LastSectors);
                 if(++laps==1) first=race.LastLap;
                 else {second=race.LastLap;race.RequestPit();}
             }
@@ -197,7 +351,9 @@ static class SnettertonChecks
             var pair=HardPush.RunPair(track,layout,guide,setup with{Automatic=true},default,new());
             Check(pair.Clean && pair.First==first && pair.Second==second,$"private pair {pair.First:F3}/{pair.Second:F3} vs {first:F3}/{second:F3}");
             Console.WriteLine(FormattableString.Invariant($"{track.Name} {type} {set} pair={first:F3}/{second:F3} errors={errors} peak={peak:F3}m"));
-            return;
+            record.Best=[race.BestLap,..race.BestSectors];
+            record.Learned=race.ExportLearning();
+            return record;
         }
         throw new Exception($"timeout lap={race.Lap} at {race.Progress:F1} m {race.Phase}");
     }

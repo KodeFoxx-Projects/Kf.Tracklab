@@ -167,6 +167,12 @@ public partial class Studio
                 padArea=weatherButton;
             if(page.Dialog==Dialog.None && drawnPage.Dialog==Dialog.FirstDrive && (page.Home || page.Paused))
                 padArea=firstDriveButton;
+            if(page.Home && page.Dialog==Dialog.None && drawnPage.Dialog==Dialog.Library && returnToHotlap)
+            {
+                padArea=hotlapButton;
+                keyboardFocus=!usingPad;
+                returnToHotlap=false;
+            }
             if(ReviewingCorner && example==null && drawnPage is {Dialog:Dialog.None,Subpage:2,Desk:false})
                 padArea=examplesButton;
             if(page.Dialog==Dialog.Graphics && drawnPage.Dialog==Dialog.Graphics &&

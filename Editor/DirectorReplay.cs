@@ -63,6 +63,7 @@ public partial class Studio
         playback=null;
         p.Body.Free();
         p.Rig?.Free();
+        sound.StopReplayContact();
         HideReplayMarks();
         camera.Transform=p.Camera;
         camera.Fov=p.Fov; camera.Size=p.Size; camera.Near=p.Near; camera.Far=p.Far;
@@ -73,6 +74,7 @@ public partial class Studio
         if(ghostCar!=null) ghostCar.Visible=p.Ghost;
         route.Visible=p.Route;
         SetRainIntensity(p.Rain);
+        CabinRain(model.InCabin);
         weatherActive=p.Weather;
         world.UpdateTrackWater(race,changingWeather);
         if(spray!=null) spray.Visible=p.Spray;
@@ -84,8 +86,9 @@ public partial class Studio
         QueueRedraw();
     }
 
-    void SeekReplay(Playback p,double time)
+    void SeekReplay(Playback p,double time,bool advancing=false)
     {
+        if(!advancing) sound.StopReplayContact();
         var tape=p.Tape;
         int last=tape.Count-1;
         p.Time=Math.Clamp(time,tape[0].At,tape[last].At);
@@ -98,9 +101,12 @@ public partial class Studio
         float blend=b.Events.HasFlag(ClipEvent.Cut)?0:u;
         var body=p.Body;
         body.Transform=a.Car.InterpolateWith(b.Car,blend);
+        // Use the same interpolation as the chassis. At 8× the interval
+        // between pictures spans dozens of tyre contact samples.
+        int tick=a.MarkTick+(int)((b.MarkTick-a.MarkTick)*(double)blend);
+        ShowReplayMarks(tape,tick);
         if(p.Index!=i)
         {
-            ShowReplayMarks(tape,i);
             SetRainIntensity(a.Rain);
             if(p.Index<0 || tape[p.Index].Wetness!=a.Wetness) world.WetSurface(a.Wetness);
             var history=tape.Strikes(i);
@@ -115,7 +121,11 @@ public partial class Studio
             body.ServicePose(a.Service,a.Remaining,layout.PitSide,quality==0);
             p.Index=i;
         }
-        body.ReplayRoll(Mathf.LerpAngle(a.Roll,b.Roll,blend),a.Steering*.39f,a.Brake);
+        float steering=Mathf.Lerp(a.Steering,b.Steering,blend);
+        body.ReplayRoll(Mathf.LerpAngle(a.Roll,b.Roll,blend),steering*.39f,a.Brake);
+        // Pose from the frame, independent of how fast or in which direction
+        // it was reached. Legacy clips carry steering but no measured G load.
+        body.PoseDriver(steering,0,0,1);
         body.ApplyRecordedSpin(a.Angles,b.Angles,blend);
         body.ReplayWheels(tape.Wheels(i));
         body.ReplayPanels(tape.Panels(i));
@@ -135,7 +145,11 @@ public partial class Studio
         if(p.Angle==0 && a.OrthoSize>0)
             camera.SetOrthogonal(b.OrthoSize>0?Mathf.Lerp(a.OrthoSize,b.OrthoSize,blend):a.OrthoSize,a.Near,a.Far);
         else camera.SetPerspective(Mathf.Lerp(a.Fov,b.Fov,blend),a.Near,a.Far);
-        if(p.Angle==0) camera.Transform=a.Lens.InterpolateWith(b.Lens,blend);
+        bool recordedOnboard=p.Angle==0 && a.Camera==(int)Chase.Onboard;
+        body.CabinView(recordedOnboard || p.Angle==3);
+        CabinRain(body.InCabin);
+        if(p.Angle==3) body.MountLens(camera);
+        else if(p.Angle==0) camera.Transform=a.Lens.InterpolateWith(b.Lens,blend);
         else
         {
             var aim=body.Position+Vector3.Up;

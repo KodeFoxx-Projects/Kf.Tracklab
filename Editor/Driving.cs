@@ -7,7 +7,9 @@ namespace TrackLab;
 
 public partial class Studio
 {
-    enum Chase { Chase, Aerial, Circuit, Director }
+    // Persisted replay IDs. Pit cameras occupy 0–3 only during a stop.
+    enum Chase { Chase=0, Aerial=1, Circuit=2, Director=3, Onboard=4 }
+    bool reduceOnboardMotion;
     static readonly string[] CarNames = { "Formula", "GT", "Truck", "Clio Cup", "M2 CS" };
     Garage garage=null!;
     static readonly string[] PlanNames = { "Long run", "Push lap", "Qualifying" };
@@ -387,7 +389,7 @@ public partial class Studio
             case Key.Key4: case Key.Kp4: GiveOrder(PaceOrder.Qualifying); break;
             case Key.Escape: PauseRace(!racePaused); break;
             case Key.C:
-                SelectRaceCamera((ActiveRaceCamera+1)%4);
+                CycleRaceCamera();
                 controlsTime=2.2f;
                 break;
             case Key.V: NextBroadcast(); break;
@@ -514,7 +516,7 @@ public partial class Studio
             sound.Follow(race,dt,crowd,peaks);
             bool tv=angle==Chase.Director;
             float enclosure=tv ? Surroundings(crowd) : 0;
-            sound.BroadcastSound(race,camera,model.Position,dt*multiplier,tv,enclosure);
+            sound.BroadcastSound(race,camera,model.Position,dt*multiplier,tv,enclosure,model.InCabin);
             sound.FollowStands(details,camera,tv,dt);
         }
         else sound.FollowPitAudio(race,muted:true);
@@ -578,6 +580,11 @@ public partial class Studio
 
     // The driving camera belongs to the rest of the lap. Temporary service
     // choices must not change its selection or steal it after a restart.
+    int RaceCameraCount=>race.ServiceRemaining>0?PitViews.Length:CameraNames.Length;
+    void CycleRaceCamera()
+    {
+        if(!inRecovery && !race.NeedsRecovery) SelectRaceCamera((ActiveRaceCamera+1)%RaceCameraCount);
+    }
     void SelectRaceCamera(int index)
     {
         if(race.ServiceRemaining<=0) { CameraMode((Chase)index); return; }
@@ -713,6 +720,7 @@ public partial class Studio
         }
         else
         {
+            model.CabinView(false);
             // Only a locked service cuts to TV. Keep the driver's view
             // through the entry, and do not alter ownership or controls.
             if(activeStop!=race.CompletedStops)
@@ -735,6 +743,12 @@ public partial class Studio
                 FrameService(view,race.LastService,race.ServiceRemaining);
                 return;
             }
+        }
+        model.CabinView(angle==Chase.Onboard);
+        if(angle==Chase.Onboard)
+        {
+            model.MountLens(camera,reduceOnboardMotion?default:RaceCar.MountLoad(latG,longG,altitude));
+            return;
         }
         if (angle==Chase.Director) { if(!PitTransit()) DirectCar(dt); return; }
         if (angle==Chase.Circuit)

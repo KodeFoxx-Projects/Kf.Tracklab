@@ -157,7 +157,7 @@ public partial class Studio
             race.AutoDrive=false;
             CameraMode(Chase.Chase);
             route.Hide();
-            int locks=0;
+            int locks=0,firstMark=-1,firstSound=-1;
             float peak=0,gain=0;
             for(int tick=0;tick<136;tick++)
             {
@@ -171,6 +171,20 @@ public partial class Studio
                 peak=Math.Max(peak,contact.Scrub);
                 sound.Follow(race,StepTime,0,contact);
                 gain=Math.Max(gain,sound.Gains.Scrub);
+                var mix=sound.Gains;
+                float layer=name=="Runoff"?Math.Max(mix.Grass,mix.Gravel):mix.Scrub;
+                if(firstSound<0 && layer>.001f) firstSound=tick;
+                if(firstMark<0 && mark>0)
+                {
+                    firstMark=tick;
+                    // Teleport the previous patches only, keeping current
+                    // motion and grip unchanged. Do not join the two sites.
+                    int previous=mark,clock=markTick;
+                    for(int i=0;i<4;i++) lastPatch[i]+=V.UnitX*75;
+                    LeaveMarks(contact);
+                    Check(mark==previous,name+" teleport bridge");
+                    markTick=clock;
+                }
                 for(int i=0;i<4;i++) if(race.Patch(i).Locked) locks++;
             }
             var mm=rubber.Multimesh;
@@ -178,6 +192,7 @@ public partial class Studio
             Check((samples==0)==(name=="Controlled"),name+" mark count "+samples);
             Check(name is not ("Lock" or "Wet") || locks>0,name+" missing lock");
             Check(name is "Controlled" or "Runoff" || gain>.25f,name+" scrub audio");
+            Check(name=="Controlled" || firstSound>=0 && firstMark>=firstSound,name+" late contact audio");
             float opacity=0;
             // The headless renderer has no instance data readback.
             for(int i=0;render && i<samples;i++)
@@ -185,7 +200,10 @@ public partial class Studio
                 var transform=mm.GetInstanceTransform(i);
                 var data=mm.GetInstanceCustomData(i);
                 Check(transform.IsFinite() && transform.Basis.Z.Length() is >.22f and <2.1f,name+" continuity");
-                Check((data.B>0)==(name=="Runoff") && data.G>0,name+" material");
+                Check((((int)data.B&3)>0)==(name=="Runoff") && data.G>0,name+" material");
+                var centrePoint=transform.Origin;
+                Check(Math.Abs(centrePoint.Y-world.HeightAt(new(centrePoint.X,centrePoint.Z)))<.14f,
+                    name+" surface height");
                 if(name is "Lock" or "Wet")
                     Check(transform.Basis.Z.Normalized().Dot(World(race.Forward))<-.9f,name+" direction");
                 opacity=Math.Max(opacity,data.G);
@@ -202,11 +220,81 @@ public partial class Studio
             Check(mm.VisibleInstanceCount==samples,name+" duplicate marks on camera change");
             for(int i=0;i<40*120;i++) LeaveMarks(default);
             Check(mm.VisibleInstanceCount==0 && !stamping,name+" stale marks");
-            GD.Print($"Patch motion {name} · {samples} segments · {locks} locked wheel ticks · scrub {peak:F3} · gain {gain:F3} · opacity {(render?opacity.ToString("F3"):"not rendered")}");
+            GD.Print($"Patch motion {name} · {samples} segments · onset ticks {firstSound}/{firstMark} sound/mark · {locks} locked wheel ticks · scrub {peak:F3} · gain {gain:F3} · opacity {(render?opacity.ToString("F3"):"not rendered")}");
             EndSession();
         }
-        GD.Print(render?"Patch motion passed · five approaches · Chase, TV and detail":
-            "Patch motion passed · five approaches · headless simulation");
+        // Follow a legal pair of opposing bends with the production guide.
+        // Match every deposited strip to travel at its birth, across cameras.
+        Switch(PracticeExample.CircuitFor(PracticeExample.Bend.Linked));
+        carClass=CarClass.GT;
+        conditions=0;
+        selectedTyres=null;
+        PrepareRace();
+        StartSession();
+        CancelCircuitFlyover();
+        var drill=new CornerPractice(track,layout,new RaceLine(track,layout),carClass,1);
+        race=drill.Race;
+        drill.Retry(LineChoice.Reference,false);
+        muted=hudHidden=true;
+        controlsTime=captionMode=0;
+        route.Hide();
+        ResetRadio();
+        CameraMode(Chase.Chase);
+        liveTape=new();
+        int left=0,right=0,steps=0,segments=0;
+        double? comparison=null;
+        float cue=0;
+        while(!drill.Finished && ++steps<120*90)
+        {
+            var before=race.Position;
+            drill.Step(StepTime,0,0,0);
+            if(!drill.Running && !drill.Finished) continue;
+            if(race.Steering<-.03f) left++;
+            if(race.Steering>.03f) right++;
+            var contact=race.Tyres;
+            int first=liveTape.MarkCount;
+            LeaveMarks(contact);
+            sound.Follow(race,StepTime,0,contact);
+            cue=Math.Max(cue,sound.Gains.Scrub);
+            UpdateVehicle(StepTime);
+            FollowCar(StepTime);
+            RecordDirector(StepTime);
+            if(comparison==null && left>10 && right>10 && liveTape.Count>0 &&
+               liveTape.MarksThrough(liveTape[liveTape.Count-1].MarkTick)>0)
+            {
+                comparison=liveTape[liveTape.Count-1].At;
+                CameraMode(Chase.Chase);
+                await capture("Patches-Linked-Chase");
+                CameraMode(Chase.Director);
+                await capture("Patches-Linked-TV");
+            }
+            for(int i=first;i<liveTape.MarkCount;i++)
+            {
+                var m=liveTape.MarkAt(i);
+                Check(m.Tick==markTick && m.Pose.Basis.Z.Dot(World(race.Position-before))<0,
+                    "linked mark direction");
+                var centre=m.Pose.Origin;
+                Check(Math.Abs(centre.Y-world.HeightAt(new(centre.X,centre.Z)))<.14f,"linked height");
+                segments++;
+            }
+        }
+        Check(comparison!=null && segments>0 && cue>.25f,"linked contact");
+        Check(drill.Finished && drill.Valid && race.ImpactCount==0 && left>0 && right>0,"linked motion");
+        GD.Print($"Linked motion · left/right={left}/{right} birth checks={segments} scrub gain={cue:F3}");
+        WatchReplay();
+        var player=playback!;
+        SeekReplay(player,comparison!.Value);
+        int through=shownThrough;
+        for(int angle=0;angle<4;angle++)
+        {
+            CycleReplayCamera(player);
+            Check(through>0 && shownThrough==through && camera.Transform.IsFinite(),"linked camera");
+            if(angle==0) await capture("Patches-Linked-Replay");
+        }
+        ReturnToLive();
+        EndSession();
+        GD.Print(render?"Patch motion passed · five approaches plus linked bends · Chase, TV, detail and replay":
+            "Patch motion passed · five approaches plus linked bends · headless simulation");
     }
 
     static void VerifyLooseClearance()

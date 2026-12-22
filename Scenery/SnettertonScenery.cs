@@ -38,7 +38,7 @@ public partial class CircuitWorld
         Stand(Map(868,446),new(1,.51f)); // Oliver Sear
         Stand(Map(753,640),new(.56f,1)); // Jim Russell
         SnetBank(Map(154,397),Map(354,425),32,4.6f,low); // Wilson
-        SnetBank(Map(402,421),Map(652,432),19,2.4f,low); // Wyatt's Walk
+        SnetBank(Map(402,421),Map(652,432),19,2.4f,low,walk:true); // Wyatt's Walk
         SnetBank(Map(533,486),Map(609,513),38,4,low); // Agostini
         SnetBank(Map(725,414),Map(778,395),28,3.8f,low); // Nelson
         SnetBank(Map(646,657),Map(698,665),32,4,low); // Murrays
@@ -81,6 +81,7 @@ public partial class CircuitWorld
         Box(p,r,56,10,5.9f,6.7f,0x737473);
         _batch.Flat(p,r,56,8,6.73f,0x434847);
         _batch.Flat(p,r,56,10,5.89f,0x444942);
+        BentleyWalkway(p,f,r,low);
         for(int side=-1;side<=1;side+=2)
         {
             V pier=p+r*(26*side);
@@ -110,6 +111,12 @@ public partial class CircuitWorld
                     Strip(4,5,0xaaa999);
                     Strip(5,15,0x889151);
                 }
+                BentleyRamp(Approach,side,low);
+                if(side<0)
+                {
+                    BentleyLanding(end,f,r,low);
+                    _batch.Align(new Sample{Height=HeightAt(p)});
+                }
                 for(int s=-1;s<=1;s+=2)
                 {
                     var top=Approach(0,s*5);
@@ -119,18 +126,16 @@ public partial class CircuitWorld
             V fascia=p-f*(5*side);
             Box(fascia,r,56,.41f,5.85f,8.66f,0xb51b28);
             Box(fascia,r,56,.46f,8.66f,8.8f,0xe9e9d8);
-            Stencil(fascia-f*(.24f*side),f*side,6.21f,2.15f,"SNETTERTON",0xfff9ee);
+            SnettertonSign(fascia-f*(.24f*side),f*side,6.21f,2.15f);
             if(!low)
             {
                 for(int i=-12;i<=12;++i)
                     Box(fascia+f*(.37f*side)+r*i*2.2f,f,.2f,.15f,6.7f,8.65f,0xb4bab7);
-                for(int i=-3;i<=3;++i)
-                    Box(p+f*i*1.35f,r,49,.46f,5.56f,5.95f,0x434443);
             }
         }
     }
 
-    void SnetBank(V a,V b,float width,float height,bool low)
+    void SnetBank(V a,V b,float width,float height,bool low,bool walk=false)
     {
         V f=V.Normalize(b-a),r=Right(f);
         if(!SnettertonSite((a+b)*.5f,f,V.Distance(a,b),width)) return;
@@ -149,6 +154,7 @@ public partial class CircuitWorld
                 _batch.Quad(Crest(i,l),Crest(i,h),Crest(i+1,h),Crest(i+1,l),
                     j==0?0x95a455u:0x84934du);
             }
+            if(walk) WyattPath(Crest,i,n,f,low);
             if(low || i<2 || i>=n-2 || i%3==0) continue;
             var u=Crest(i,0); var v=Crest(i+1,0);
             _batch.Quad(u,u+Vector3.Up*1.7f,v+Vector3.Up*1.7f,v,0xdedbc8,-2,from:i*7,to:i*7+12);
@@ -186,60 +192,146 @@ public partial class CircuitWorld
         }
     }
 
+    // The Blender meshes carry unique quad/corner addresses in UV0.
+    // Read the immutable panels once. Fold them into the same wet-weather
+    // batch and pit profile as the apron, including the director sight test.
+    readonly record struct NorfolkPanel(Vector3 A,Vector3 B,Vector3 C,Vector3 D,uint Paint);
+    static System.Collections.Generic.Dictionary<string,NorfolkPanel[]>? _norfolk;
+    internal int PaddockTriangles { get; private set; }
+    internal V? RaceControl { get; private set; }
+    internal V? Restaurant { get; private set; }
+
+    static System.Collections.Generic.Dictionary<string,NorfolkPanel[]> ReadNorfolk()
+    {
+        const string path="res://Assets/Snetterton/Paddock.glb";
+        System.Collections.Generic.Dictionary<string,NorfolkPanel[]> parts=new();
+        if(!ResourceLoader.Exists(path)) return parts;
+        var scene=GD.Load<PackedScene>(path).Instantiate<Node3D>();
+        try
+        {
+            foreach(var node in scene.GetChildren())
+            {
+                if(node is not MeshInstance3D part || part.Mesh?.GetSurfaceCount()!=1) continue;
+                using var arrays=part.Mesh.SurfaceGetArrays(0);
+                using var vertices=arrays[(int)Mesh.ArrayType.Vertex];
+                using var uv=arrays[(int)Mesh.ArrayType.TexUV];
+                using var paint=arrays[(int)Mesh.ArrayType.Color];
+                var points=vertices.AsVector3Array();
+                var codes=uv.AsVector2Array();
+                var colours=paint.AsColorArray();
+                if(points.Length==0 || points.Length>4096 || points.Length%4!=0 ||
+                    points.Length!=codes.Length || points.Length!=colours.Length) continue;
+                var corners=new Vector3[points.Length];
+                var tints=new uint[points.Length/4];
+                var seen=new bool[points.Length];
+                for(int i=0;i<points.Length;i++)
+                {
+                    int panel=Mathf.RoundToInt(codes[i].X*1024);
+                    int index=panel*4+Mathf.RoundToInt(codes[i].Y*4);
+                    if((uint)index>=points.Length || seen[index]) return new();
+                    seen[index]=true;
+                    corners[index]=part.Transform*points[i];
+                    if((index&3)==0) tints[panel]=colours[i].LinearToSrgb().ToRgba32()>>8;
+                }
+                var panels=new NorfolkPanel[tints.Length];
+                for(int i=0;i<tints.Length;i++)
+                    panels[i]=new(corners[i*4],corners[i*4+1],corners[i*4+2],corners[i*4+3],tints[i]);
+                parts[part.Name.ToString()]=panels;
+            }
+        }
+        finally {scene.Free();}
+        return parts;
+    }
+
+    bool Norfolk(string name,V p,V along,V front)
+    {
+        if(!(_norfolk??=ReadNorfolk()).TryGetValue(name,out var panels)) return false;
+        Vector3 Point(Vector3 q)=>_batch.Aligned(p+along*q.X+front*q.Z,q.Y);
+        foreach(var face in panels)
+        {
+            var a=Point(face.A);
+            var b=Point(face.B);
+            var c=Point(face.C);
+            var normal=(b-a).Cross(c-a).Normalized().Abs();
+            _batch.Quad(a,b,c,Point(face.D),face.Paint,shade:.8f+.2f*normal.Y+.092f*normal.Z);
+        }
+        PaddockTriangles+=panels.Length*2;
+        return true;
+    }
+
+    // The infield has a separate service area. On the main straight reserve
+    // the last two protected modules for the exit-side gap and race control.
+    // Neither extends outside the garage envelope checked by ClearanceMap.
+    bool SnettertonPits(V garage,V f,V r,int bays)
+    {
+        if(bays<7) return false;
+        V Centre(int i)=>garage+f*((i-(bays-1)*.5f)*12);
+        var tower=Centre(bays-1);
+        bool detail=!_economy && !_coarse;
+        if(!Norfolk("Control",tower,f,-r)) return false;
+        RaceControl=tower;
+        // The live three-sided lap board remains at the entry end, clear
+        // of both the observation room and roof-mounted event flags.
+        var clock=Centre(0);
+        Box(clock,f,6,6,7.53f,8.6f,Glass);
+        TimingTower(clock,f,r);
+        if(detail) Norfolk("Radio",tower,f,-r);
+        SnettertonSign(tower-r*9.05f,r,11.18f,1.14f);
+        Box(tower,f,.12f,.12f,12.6f,19,0x909893);
+        SnettertonFlag(tower,18.93f,3.8f);
+        for(int i=0;i<bays-2;++i)
+        {
+            var p=Centre(i);
+            bool service=i==bays/2;
+            Norfolk("Gallery",p,f,-r);
+            if(detail) Norfolk("Rails",p,f,-r);
+            if(!service) Norfolk("Doors",p,f,-r);
+            else
+            {
+                // Leave the central 10 m service bay open to the apron.
+                Box(p-r*1.9f,f,10.8f,.28f,-.2f,3.8f,0x101a24);
+                _batch.Flat(p-r*5.25f,f,10.8f,6.5f,-.04f,0x424f56);
+                for(int s=-1;s<=1;s+=2)
+                {
+                    Box(p-r*8.46f+f*s*5.23f,f,.24f,.32f,-.16f,3.8f,Teal);
+                    if(!detail) continue;
+                    var bench=p+f*s*3.48f-r*3;
+                    Box(bench,f,2.7f,1.6f,-.04f,1.12f,_venue.Accent);
+                    Box(bench,f,2.83f,1.72f,1.12f,1.24f,Alloy);
+                }
+            }
+            Box(p-r*8.5f,f,12,.18f,3.83f,4.35f,service?Teal:0x282e31);
+            if(detail)
+                Stencil(p-r*8.63f,r,3.87f,.42f,(i+1).ToString("00",System.Globalization.CultureInfo.InvariantCulture),Edge);
+        }
+        return true;
+    }
+
     void Tyrrells(V p,V f,bool low)
     {
         V r=Right(f);
-        Box(p,f,26,12,-2,3.8f,0xa05438);
-        Box(p,f,26.6f,12.6f,3.8f,4.14f,0x51564a);
-        for(int i=-6;i<6;++i)
+        if(Norfolk("Tyrrells",p,f,r))
         {
-            Vector3 Eave(int k,int end)=>_batch.Aligned(p+f*(13.4f*end)+r*(1.09f*k),5.64f-k*k*.042f);
-            _batch.Quad(Eave(i,-1),Eave(i+1,-1),Eave(i+1,1),Eave(i,1),
-                (uint)(0x7d865d+i*0x030303));
-            for(int s=-1;s<=1;s+=2)
-                _batch.Quad(Eave(i,s),Eave(i+1,s),
-                    _batch.Aligned(p+f*(13.4f*s)+r*((i+1)*1.09f),4),
-                    _batch.Aligned(p+f*(13.4f*s)+r*(i*1.09f),4),0x637052);
-        }
-        for(int i=-3;i<=3;++i)
-        {
-            V bay=p+r*6+f*i*3.55f;
-            Box(bay,f,2.5f,.2f,i==0?0:.83f,3.08f,0xefe9e1);
-            Box(bay,f,2.25f,.23f,i==0?.13f:.95f,2.95f,0x354858);
-            if(low) continue;
-            Box(bay,f,.13f,.26f,.89f,3,0xe6e1d6);
-            if(i==0) continue;
-            V table=bay+r*3;
-            Box(table,f,2.1f,.86f,.76f,.87f,0x563e2d);
-            for(int s=-1;s<=1;s+=2)
+            Restaurant=p;
+            if(!low)
             {
-                Box(table+f*(.67f*s),f,.16f,1.58f,-.5f,.77f,0x493522);
-                Box(table+r*(.67f*s),f,2.1f,.3f,.4f,.53f,0x795335);
+                Norfolk("Ribs",p,f,r);
+                Norfolk("Garden",p,f,r);
             }
         }
-        Box(p+r*6.2f,f,7,.38f,2.8f,3.95f,0xaa2732);
-        Stencil(p+r*6.42f,-r,3,.78f,"TYRRELLS",0xffffff);
-        if(!low)
+        else
         {
-            for(int i=-34;i<=34;++i)
-            {
-                V q=p+f*(.37f*i);
-                for(int side=-1;side<=1;side+=2)
-                    Brace(q+r*(6.55f*side),4.13f,q+r*(3.25f*side),5.32f,.048f,0x969978);
-            }
-            for(int end=-1;end<=1;end+=2)
-            {
-                V fence=p+f*(end*14)+r*7;
-                for(int k=-18;k<=18;++k)
-                    Box(fence+r*(k*.33f),r,.21f,.13f,-.45f,1.21f,(k+18)/8%2==0?0xc12d32u:0xf2eee6u);
-                Box(fence,r,12,.14f,.72f,.81f,0xebe6d1);
-            }
+            Box(p,f,26,12,-2,3.4f,0xa05438);
+            Box(p,f,26.6f,12.6f,3.4f,4.76f,0x839259);
+            Box(p+r*6.2f,f,5.4f,.3f,2.82f,3.55f,0xaa2732);
         }
+        Stencil(p+r*6.39f,-r,2.94f,.48f,"TYRRELLS",0xffffff);
+        _batch.Flat(p+r*10,r,7.36f,1.65f,.04f,0xb7ae97);
         for(int i=-1;i<=1;++i)
         {
-            V pole=p+r*11+f*i*5;
+            V pole=p+r*11+f*(i*5+2);
             Box(pole,f,.12f,.12f,-1,9,0xeeeae2);
-            VenueFlag(pole,8.9f,2.8f,CircuitFlag.Slashes,0xbe1223,0xe43237,0x5c121e);
+            SnettertonFlag(pole,8.9f,2.8f);
         }
     }
 }
