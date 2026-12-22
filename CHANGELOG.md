@@ -2,6 +2,10 @@
 
 ## TrackLab 0.5 development
 
+Build `0.5-20261222.174810` · Preview 94
+
+- Switching to another window while the audio mixer is open keeps the race paused when you close the mixer. Resume when you are ready.
+
 Build `0.5-20261222.173441` · Preview 93
 
 - Requested crashes can start with the front tyres washing wide or the rear stepping out. The driver releases the brake or countersteers before impact.

@@ -182,7 +182,12 @@ public partial class Studio : Control
             ResetFrameWindow();
             FinishDrag();
             FlushSession(force: false);
-            if (view==View.Race && !isolated && !recordRace && !circuitFlyover) PauseRace(true);
+            if (view==View.Race && !isolated && !recordRace && !circuitFlyover)
+            {
+                // Losing focus takes precedence over the mixer's temporary pause.
+                resumeMix=false;
+                PauseRace(true);
+            }
         }
     }
 

@@ -189,7 +189,8 @@ public partial class Studio
             Check(Math.Abs(diff)>1.24f && Math.Abs(model.Rotation.Z)>.20f,"banked tyre contact");
             await capture("Highbank-Chase");
             route.Visible=false;
-            Look(model.Position,World(V.Normalize(race.Forward+SurfaceMap.Right(race.Forward)*.54f)),29,4.2f,38);
+            // Shoot from the infield so the raised outer wall cannot hide the banked car.
+            Look(model.Position,World(V.Normalize(race.Forward-SurfaceMap.Right(race.Forward)*.54f)),18,3,38);
             await capture("Highbank-Trackside");
             banked=true; break;
         }
