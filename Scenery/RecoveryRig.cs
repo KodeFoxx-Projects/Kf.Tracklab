@@ -43,6 +43,9 @@ public partial class RecoveryRig : Node3D
     private bool inPit;
     private float steering, pitch, speed;
     private readonly ShaderMaterial finish=new();
+    // Keep the original wrappers through native child teardown, including
+    // the short-lived truck shown under the covered opening frames.
+    private readonly List<Resource> resources=new(64);
 
     public override void _Ready()
     {
@@ -70,6 +73,7 @@ public partial class RecoveryRig : Node3D
         FleetEquipment(body);
         AddMesh(body,"Recovery");
         var tire=RaceCar.Tire(Radius,.384f);
+        resources.Add(tire);
         foreach(float z in new[] {Front,Rear1,Rear2})
         for(int s=-1;s<=1;s+=2)
         {
@@ -87,7 +91,9 @@ public partial class RecoveryRig : Node3D
 
     private MeshInstance3D AddMesh(Coachwork data,string name)
     {
-        var node=new MeshInstance3D { Name=name,Mesh=data.Mesh(),MaterialOverride=finish };
+        var shape=data.Mesh();
+        resources.Add(shape);
+        var node=new MeshInstance3D { Name=name,Mesh=shape,MaterialOverride=finish };
         AddChild(node);
         return node;
     }
@@ -388,6 +394,8 @@ public partial class RecoveryRig : Node3D
         }
         void Sprite(Node3D parent,Mesh mesh,Vector3 point,ShaderMaterial material,float tilt=0)
         {
+            resources.Add(mesh);
+            resources.Add(material);
             parent.AddChild(new MeshInstance3D
             {
                 Mesh=mesh,Position=point,MaterialOverride=material,

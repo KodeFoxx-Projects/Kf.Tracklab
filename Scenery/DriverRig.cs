@@ -7,7 +7,14 @@ namespace TrackLab;
 public partial class RaceCar
 {
     private bool _female;
-    private Node3D? _pilot;
+    // A replacement pilot can be fitted before its predecessor leaves
+    // the tree. Each pilot retains its own mesh wrappers until deletion.
+    private sealed partial class DriverRoot : Node3D
+    {
+        public readonly List<Mesh> Surfaces = new(10);
+        public Material? Visor;
+    }
+    private DriverRoot? _pilot;
     private Node3D _head=null!, _suit=null!, _steering=null!;
     private readonly Node3D[] _arms = new Node3D[4];
     private float _rim, _shoulder, _sideLoad, _surge, _turn;
@@ -120,7 +127,7 @@ public partial class RaceCar
             if(formula && _variant==0) seat.Y+=.004f+.003f*CurrentDriver.Height;
             else seat.Y-=(formula?.002f:.012f)*(2-CurrentDriver.Height);
         }
-        _pilot=new Node3D { Name="Driver", Position=seat, Scale=Vector3.One*scale };
+        _pilot=new DriverRoot { Name="Driver", Position=seat, Scale=Vector3.One*scale };
         AddChild(_pilot);
         _sideLoad=_surge=_turn=0;
         SetRevLights(0);

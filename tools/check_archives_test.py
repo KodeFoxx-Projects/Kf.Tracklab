@@ -10,7 +10,7 @@ import unittest
 from unittest.mock import patch
 import zipfile
 
-from check_archives import (MAC_APP, MAC_EXE, WIN_EXE, check_mesh_lifetime, native_command, repeat_teardown,
+from check_archives import (MAC_APP, MAC_EXE, WIN_EXE, check_fps_preferences, check_mesh_lifetime, native_command, repeat_teardown,
                             run_probe, sha256, verify_pair, verify_mac_minimum)
 from check_teardown import verify
 
@@ -417,6 +417,66 @@ class ArchiveChecks(unittest.TestCase):
                 check_mesh_lifetime(self.root/"game", self.root, manifest)
         run.return_value = (log+"Intro lifetime passed · warmups=4 collections=57\n", "0.5-test")
         check_mesh_lifetime(self.root/"game", self.root, manifest)
+
+    @patch("check_archives.run_probe")
+    def test_display_lifetime_required_from_preview_90(self, run):
+        manifest = {"buildId": "0.5-test", "buildNumber": 89}
+        log = ("Mesh lifetime passed · uploads=180 collections=10\n"
+               "Mesh repairs passed · setups=120 repairs=120\n"
+               "Intro lifetime passed · warmups=4 collections=57\n")
+        run.return_value = (log, "0.5-test")
+        check_mesh_lifetime(self.root/"game", self.root, manifest)
+        marker = "Display lifetime passed · direct=120 queued=120"
+        for number in (90, 91):
+            manifest["buildNumber"] = number
+            for bad in ("", "noise "+marker, marker+"0", marker.replace("direct=120", "direct=119"),
+                        marker.replace("queued=120", "queued=119")):
+                run.return_value = (log+bad+"\n", "0.5-test")
+                with self.subTest(build=number, bad=bad), self.assertRaisesRegex(ValueError, "display retirement workload"):
+                    check_mesh_lifetime(self.root/"game", self.root, manifest)
+            run.return_value = (log+marker+"\r\n", "0.5-test")
+            check_mesh_lifetime(self.root/"game", self.root, manifest)
+
+    @patch("check_archives.run_probe")
+    def test_mac_repeats_strict_lifetime_in_a_new_profile_from_preview_90(self, run):
+        game = self.root/"game"
+        log = ("Mesh lifetime passed · uploads=180 collections=10\n"
+               "Mesh repairs passed · setups=120 repairs=120\n"
+               "Intro lifetime passed · warmups=4 collections=57\n"
+               "Display lifetime passed · direct=120 queued=120\n")
+        for platform, number, repeats in (("darwin", 89, 1), ("win32", 90, 1),
+                                          ("darwin", 90, 2), ("darwin", 91, 2)):
+            with self.subTest(platform=platform, number=number), patch("check_archives.sys.platform", platform):
+                run.reset_mock()
+                run.return_value = (log, "0.5-test")
+                check_mesh_lifetime(game, self.root, {"buildId": "0.5-test", "buildNumber": number})
+                self.assertEqual(run.call_count, repeats)
+                folders = ["mesh-lifetime", "mesh-lifetime-repeat"][:repeats]
+                for call, folder in zip(run.call_args_list, folders):
+                    self.assertEqual(call.args, (game, self.root/folder, "Intro controls probe passed",
+                                                 "--intro-controls-probe", "--mesh-lifetime"))
+        with patch("check_archives.sys.platform", "darwin"):
+            for bad, reason in (((log.replace("queued=120", "queued=119"), "0.5-test"), "display retirement"),
+                                ((log, "0.5-other"), "incorrect build"),
+                                (ValueError("late engine error"), "late engine error")):
+                run.side_effect = [(log, "0.5-test"), bad]
+                with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, reason):
+                    check_mesh_lifetime(game, self.root, {"buildId": "0.5-test", "buildNumber": 90})
+
+    @patch("check_fps.verify")
+    def test_native_fps_preferences_from_preview_90(self, verify_fps):
+        game = self.root/"game"
+        for version, number in (("0.4", 90), ("0.5", 89), ("0.6", 90)):
+            check_fps_preferences(game, {"buildId": version+"-test", "buildNumber": number})
+        verify_fps.assert_not_called()
+        for platform, number in (("darwin", 90), ("win32", 90), ("darwin", 91)):
+            with self.subTest(platform=platform, number=number), patch("check_archives.sys.platform", platform):
+                verify_fps.reset_mock()
+                check_fps_preferences(game, {"buildId": "0.5-test", "buildNumber": number})
+                verify_fps.assert_called_once_with(game)
+        verify_fps.side_effect = ValueError("FPS restart failed")
+        with self.assertRaisesRegex(ValueError, "FPS restart failed"):
+            check_fps_preferences(game, {"buildId": "0.5-test", "buildNumber": 90})
 
     def test_sqlite_required_per_runtime(self):
         for data, native in [(MAC_APP+"Resources/data_Kf.TrackLab_macos_arm64/","libe_sqlite3.dylib"),

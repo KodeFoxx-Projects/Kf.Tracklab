@@ -7,6 +7,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace TrackLab;
 
@@ -28,6 +29,21 @@ public sealed class RunLog : IDisposable
     private long _revision;
     private bool _disposed;
     private FileStream? _file;
+    private readonly bool _deferSamples;
+    private readonly Queue<(DateTime utc, LogEntry entry)> _pending = new();
+    private readonly object _sink = new();
+    private bool _scheduled;
+    private volatile bool _failed;
+    internal bool Failed => _failed;
+
+    // The test stream can model a slow or failing device without touching
+    // permissions or requiring a particular operating system.
+    internal RunLog(FileStream file)
+    {
+        _file = file;
+        FilePath = file.Name;
+        _deferSamples = true;
+    }
 
     public string? FilePath { get; }
     public long Revision => Interlocked.Read(ref _revision);
@@ -52,8 +68,9 @@ public sealed class RunLog : IDisposable
         return ReadableRunLog.Find(Path.GetDirectoryName(_directory)!,preferredReports,raw);
     }
 
-    public RunLog(string profile, string? reportDirectory = null)
+    public RunLog(string profile, string? reportDirectory = null, bool deferSamples = false)
     {
+        _deferSamples = deferSamples;
         preferredReports=reportDirectory;
         try
         {
@@ -81,7 +98,7 @@ public sealed class RunLog : IDisposable
                 catch (Exception ex) when (FileError(ex)) { }
             }
         }
-        catch (Exception ex) when (FileError(ex)) { }
+        catch (Exception ex) when (FileError(ex)) { _failed = _file is null; }
     }
 
     /// <summary>Run filenames carry UTC launch timestamps. Modification time can change during play.</summary>
@@ -168,9 +185,78 @@ public sealed class RunLog : IDisposable
         kind = Clean(kind, 48);
         message = Clean(message, 1024);
         if (_entries.Count == Capacity) _entries.Dequeue();
-        _entries.Enqueue(new LogEntry(ms, kind, message));
+        var entry = new LogEntry(ms, kind, message);
+        var utc = DateTime.UtcNow;
+        _entries.Enqueue(entry);
         Interlocked.Increment(ref _revision);
+        if (_deferSamples && !_failed && CanDefer(entry))
+        {
+            lock (_pending)
+            {
+                if (_pending.Count < 64)
+                {
+                    _pending.Enqueue((utc, entry));
+                    if (!_scheduled)
+                    {
+                        _scheduled = true;
+                        _ = Task.Run(() => Drain(background: true));
+                    }
+                    return;
+                }
+            }
+        }
+        // All other events, a full queue and shutdown are ordered barriers.
+        // Producers hold _gate, but the worker never takes that lock.
+        Drain();
+        Persist(utc, entry, closing);
+    }
+
+    // Only routine observations. Preserve the existing "event" format for
+    // opening cues, without classifying unrelated events by their contents.
+    private static bool CanDefer(LogEntry entry) => entry.Kind switch
+    {
+        "library" or "tyres" or "radio" or "fps-dip" or "fps-recovery" or "stall" or "sample" or
+        "frame-time" or "benchmark-device" or "tv-benchmark" => true,
+        "event" => entry.Message.StartsWith("Intro ", StringComparison.Ordinal) &&
+                   entry.Message.Contains(" · cue ", StringComparison.Ordinal),
+        _ => false
+    };
+
+    // A barrier can drain the FIFO itself, even if a busy thread pool
+    // hasn't started the scheduled job. Never wait for a task under _gate.
+    private void Drain(bool background = false)
+    {
+        lock (_sink)
+        {
+            while (true)
+            {
+                (DateTime utc, LogEntry entry) next;
+                lock (_pending)
+                {
+                    if (!_pending.TryDequeue(out next))
+                    {
+                        if (background) _scheduled = false;
+                        return;
+                    }
+                }
+                Persist(next.utc, next.entry, false);
+            }
+        }
+    }
+
+    internal string? FlushedPath()
+    {
+        lock (_gate)
+        {
+            Drain();
+            return _failed ? null : FilePath;
+        }
+    }
+
+    private void Persist(DateTime utc, LogEntry entry, bool closing)
+    {
         if (_file is null) return;
+        var (ms,kind,message) = entry;
         try
         {
             bool error = kind.ToLowerInvariant() is "error" or "exception" or "fatal" or "crash";
@@ -178,16 +264,16 @@ public sealed class RunLog : IDisposable
             if (_file.Position >= limit) return;
             var line = JsonSerializer.SerializeToUtf8Bytes(new
             {
-                utc = DateTime.UtcNow, ms, kind, message
+                utc, ms, kind, message
             });
             if (_file.Position + line.Length + 1 > limit) return;
             _file.Write(line);
             _file.WriteByte((byte)'\n');
-            // Every event reaches the OS immediately. Force durable writes on errors and clean exit.
+            // Flush every record to the OS in FIFO order. Force durable writes on errors and clean exit.
             _file.Flush(flushToDisk: error || closing);
-            report?.Append(new(ms,kind,message));
+            report?.Append(entry);
         }
-        catch (Exception ex) when (FileError(ex)) { Close(); }
+        catch (Exception ex) when (FileError(ex)) { _failed = true; Close(); }
     }
 
     private static string Clean(string text, int limit)

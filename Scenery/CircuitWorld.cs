@@ -147,6 +147,29 @@ public partial class CircuitWorld : Node3D
             global uniform vec2 tracklab_cloud_drift;
             uniform sampler2D water_grid : filter_linear, repeat_enable;
             uniform vec4 water_coords;
+            uniform vec4 wet_lamp_a;
+            uniform vec4 wet_lamp_b;
+            uniform vec4 wet_lamp_c;
+            uniform vec4 wet_lamp_d;
+            uniform vec2 wet_lamp_back;
+
+            // Intersect the reflected viewing ray with the area of each
+            // lamp. A rough road broadens the highlight along the sightline.
+            vec3 road_lamp(vec4 lamp,vec3 point,vec3 ray) {
+                if(lamp.w==0.) return vec3(0.);
+                vec3 delta=lamp.xyz-point;
+                float rr=dot(delta,delta);
+                if(rr>100.) return vec3(0.);
+                float facing=sign(lamp.w)*dot(wet_lamp_back,delta.xz);
+                float forward=dot(delta,ray);
+                if(facing<=0. || forward<=0.) return vec3(0.);
+                vec3 miss=delta-forward*ray;
+                float spread=.024+.009*rr;
+                float shine=spread/(spread+dot(miss,miss));
+                vec3 hue=lamp.w<0.?vec3(1.,.12,.035):vec3(.76,.90,1.);
+                return hue*abs(lamp.w)*shine*shine*smoothstep(0.,.42,facing)
+                    *(1.-smoothstep(20.,100.,rr));
+            }
 
             float rand2(vec2 p) {
                 vec3 a = fract(p.xyx * vec3(0.1031, 0.1030, 0.0973));
@@ -474,6 +497,12 @@ public partial class CircuitWorld : Node3D
                                 float fresnel=pow(clamp(1.-abs(dot(eye,up)),0.,1.),4.);
                                 rgb+=vec3(.39,.46,.54)*gloss*(.15+(.85+.54*swell)*fresnel);
                             }
+                        }
+                        if(gloss>0. && wet_lamp_a.w!=0.) {
+                            vec3 point=(INV_VIEW_MATRIX*vec4(VERTEX,1.)).xyz;
+                            vec3 lamps=road_lamp(wet_lamp_a,point,ray)+road_lamp(wet_lamp_b,point,ray)
+                                +road_lamp(wet_lamp_c,point,ray)+road_lamp(wet_lamp_d,point,ray);
+                            rgb+=lamps*gloss*(.88+.34*swell);
                         }
                     }
                     // Mix haze once here. Otherwise Compatibility applies fog to

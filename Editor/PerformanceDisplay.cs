@@ -50,26 +50,32 @@ public partial class Studio
         UpdatePerformanceDisplay();
     }
 
+    // A driver update can keep the adapter name and API unchanged. Refresh
+    // when the player opens the device page, without polling SetupAPI per frame.
+    void ReadGraphicsDevice(bool force=false)
+    {
+        if(deviceQuery!=null) return;
+        var current=GraphicsDevice.Current();
+        nextDeviceRead=Time.GetTicksUsec()+5_000_000;
+        if(device==null || current.Name!=device.Name || current.Vendor!=device.Vendor ||
+            current.Method!=device.Method || current.Api!=device.Api) device=current;
+        else if(!force) return;
+        deviceQuery=Task.Run(current.Inspect);
+    }
+
     void UpdatePerformanceDisplay()
     {
         ulong now=Time.GetTicksUsec();
         if(deviceQuery is { IsCompleted:true } query)
         {
-            device=query.IsCompletedSuccessfully?query.Result:device.Resolve([],OperatingSystem.IsMacOS());
+            var resolved=query.IsCompletedSuccessfully?query.Result:GraphicsDevice.Current().Resolve([],OperatingSystem.IsMacOS());
             deviceQuery=null;
-            playtest?.Write("graphics-device",device.Summary);
+            if(device!=resolved || resolved.Method=="Headless")
+                playtest?.Write("graphics-device",resolved.Summary);
+            device=resolved;
             if(dialog==Dialog.Graphics) QueueRedraw();
         }
-        if(now>=nextDeviceRead && deviceQuery==null)
-        {
-            var current=GraphicsDevice.Current();
-            if(device==null || current.Name!=device.Name || current.Method!=device.Method || current.Api!=device.Api)
-            {
-                device=current;
-                deviceQuery=Task.Run(current.Inspect);
-            }
-            nextDeviceRead=now+5_000_000;
-        }
+        if(now>=nextDeviceRead) ReadGraphicsDevice();
         if(!showFps) return;
         if(counterStart==0)
         {
@@ -91,12 +97,50 @@ public partial class Studio
         QueueRedraw();
     }
 
+    async Task VerifyPerformanceDisplay(Func<Task> frame,Func<string,Task> capture)
+    {
+        if(!isolated) throw new InvalidOperationException("FPS probe requires isolation");
+        static void Check(bool ok,string detail)
+        {
+            if(!ok) throw new InvalidOperationException("FPS display · "+detail);
+        }
+        bool initial=showFps;
+        Check(fpsText.IsVisibleInTree()==initial,"startup");
+        Welcome();
+        GraphicsOptions();
+        GraphicsPage(DevicePage);
+        Check(deviceQuery!=null,"refresh device details");
+        ulong until=Time.GetTicksMsec()+5000;
+        while((deviceQuery!=null || (initial && fpsText.Text=="— FPS")) &&
+            Time.GetTicksMsec()<until) await frame();
+        Check(deviceQuery==null && (!initial || fpsText.Text!="— FPS") && dialog==Dialog.Graphics,"device details");
+        await capture(initial?"FpsOn":"FpsOff");
+        ToggleFps();
+        until=Time.GetTicksMsec()+5000;
+        while(!initial && fpsText.Text=="— FPS" && Time.GetTicksMsec()<until) await frame();
+        Check(fpsText.IsVisibleInTree()!=initial && fpsText.Text!="— FPS","toggle");
+        await capture(initial?"FpsOff":"FpsOn");
+        using var config=new ConfigFile();
+        Check(config.Load(configPath)==Error.Ok &&
+            config.GetValue("graphics","fps_counter",initial).AsBool()!=initial,"save");
+        GD.Print($"FPS display passed · start={initial} saved={!initial} · {device.Summary}");
+    }
+
     void CheckGraphicsDevice(Action<bool,string> check)
     {
         var gpu=new GraphicsDevice("NVIDIA GeForce RTX 4080/PCIe/SSE2","NVIDIA","gl_compatibility",
             "opengl3 4.6","Windows","Version unavailable","","");
         var selected=new GraphicsDevice.Adapter("NVIDIA GeForce RTX 4080","32.0.15.9999",true,0);
         var other=new GraphicsDevice.Adapter("Intel Graphics","1.2.3.4",true,0);
+        var amd=new GraphicsDevice.Adapter("AMD Radeon RX 7800 XT","31.0.24.99",true,0);
+        foreach(var active in new[]{amd,other,selected,new GraphicsDevice.Adapter("Other adapter","1.0",true,0)})
+        {
+            var current=gpu with {Name=active.Name};
+            var inactive=active==other?amd:other;
+            check(current.Resolve([inactive,active],false).Driver==active.Version &&
+                current.Resolve([active,inactive],false).Driver==active.Version &&
+                current.Resolve([inactive],false).Driver==gpu.Driver,"driver follows active adapter only");
+        }
         var unreadable=selected with { StatusKnown=false };
         check(gpu.Resolve([unreadable],false).Status.Contains("status unavailable") &&
             gpu.Resolve([selected,unreadable],false).Driver==gpu.Driver &&

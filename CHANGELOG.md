@@ -2,6 +2,14 @@
 
 ## TrackLab 0.5 development
 
+Build `0.5-20261222.154449` · Preview 90
+
+- Pit crews turn their hips to make space for the tyres. Fitters adjust their stance and grip for wheel size and reach.
+- Brake lights and headlights reflect in wet asphalt. The reflection breaks up as the tyres clear water.
+- Opening the circuit library and driving with performance logging enabled now queue routine measurements so a slow log write can finish between frames.
+- The graphics device page checks the active adapter again when opened. The FPS switch is tested across restarts.
+- Keep the original display car and recovery meshes alive through teardown during repeated intro skips.
+
 Build `0.5-20261222.151219` · Preview 89
 
 - At the pit box, look for a wheel gunner settling onto one knee with the other boot planted. Both hands follow the tool through the change.

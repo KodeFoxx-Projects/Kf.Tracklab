@@ -335,7 +335,8 @@ public partial class RaceCar
                 outgoing[i].Visible=hasWheel[i] && t>=1;
             }
             var along=Vector3.Back*end;
-            float offset=car._model==CarClass.Truck?1.26f:1.01f;
+            bool truck=car._model==CarClass.Truck;
+            float offset=truck?1.26f:1.01f;
             // Pull clear of the hub before rolling along the apron. The
             // spare waits wider so the two tyre cylinders never cross.
             bool relay=!single && side==pitSide;
@@ -344,8 +345,8 @@ public partial class RaceCar
             float returnToBox=Ramp(t,2.35f+delay,3.54f+delay);
             float distance=offset*Ramp(t,1.18f,1.74f)+pass*(single?.17f:.29f);
             var old=hub+outwards*(pull*.75f+pass*(single?.64f:.82f))+along*distance;
-            float waiting=single?.94f:car._model==CarClass.Truck?1.22f:1.15f;
-            float spareGap=single?.92f:car._model==CarClass.Truck?.78f:.67f;
+            float waiting=single?.94f:truck?1.22f:1.15f;
+            float spareGap=single?.92f:truck?1f:.90f;
             var next=hub+outwards*((1-fit)*waiting)-along*(spareGap*(1-Ramp(t,1.37f,1.92f)));
             old.Y-=lift*pull;
             next.Y-=lift*(1-fit);
@@ -355,25 +356,45 @@ public partial class RaceCar
             float removeYaw=end<0?MathF.PI:0,installYaw=end<0?0:MathF.PI;
             float take=Ramp(t,.81f,1.18f);
             float stepBack=.66f*Ramp(t,2.24f+delay,2.5f+delay);
-            var remover=new Vector3(old.X+side*(.58f*(1-pull)+.72f*(1-inPlace)-.30f*pass),0,
-                old.Z+end*(.59f+.65f*(1-take)+stepBack));
-            float back=Ramp(t,2.05f,2.59f);
-            var fitter=new Vector3(next.X+side*(.56f*fit+.77f*back),0,next.Z-end*(.58f+.48f*back+.29f*Ramp(t,1.88f,2.25f)));
+            Vector3 remover,fitter=default;
             if(single)
             {
                 // One handler sets the old wheel down, plants and turns to
                 // meet the new tyre. The stance follows the same turn.
                 var grip=old.Lerp(next,Ramp(t,1.25f,1.83f));
                 float standBack=1-Ramp(t,.82f,1.14f)+Ramp(t,1.99f,2.38f);
-                remover=grip+outwards*(.55f+clear*.5f)-Vector3.Up*grip.Y+along*(standBack*.95f);
+                // Walk around the spare on the way in, then step back
+                // inside the deposited tyre on the way out.
+                float around=Ramp(t,.88f,1.32f)*(1-Ramp(t,1.95f,2.14f));
+                remover=grip+outwards*(.55f+clear*.5f+.16f*around)-Vector3.Up*grip.Y
+                    +along*(standBack*.95f-.48f*Ramp(t,2.12f,2.62f));
                 removeYaw=yaw-side*end*standBack*.89f;
             }
+            else
+            {
+                // In the relay, turn into the wheel shoulder. A straight
+                // reach puts the operator's knees in the rolling tread.
+                float arm=truck?.46f:.53f;
+                float standBack=truck?.74f+.20f*pull-.10f*pass:.76f;
+                // Stay within reach of the far shoulder as the receiver turns the tyre.
+                if(relay) standBack-=(truck?.03f:.05f)*pass;
+                remover=new(old.X+side*(arm*(1-pull)+.72f*(1-inPlace)-.30f*pass),0,
+                    old.Z+end*(standBack+.65f*(1-take)+stepBack));
+                removeYaw+=side*end*(.35f*(1-pull)-(truck?.32f:0)*pass);
+                float back=Ramp(t,2.05f,2.59f);
+                float stand=truck?Mathf.Lerp(.66f,.73f,Mathf.SmoothStep(1.63f,1.89f,install.Stature)):.49f+.07f*fit;
+                fitter=new(next.X+side*(stand+.77f*back),0,
+                    next.Z-end*((truck?.46f:.45f)+.48f*back+.29f*Ramp(t,1.88f,2.25f)));
+                installYaw-=side*end*(truck?.88f:.76f);
+            }
             var receiver=receivers[i/2];
-            var point=(hub+outwards*(2.18f+roll)+along*(offset+.29f)) with {Y=0};
+            var point=(hub+outwards*((truck?2.43f:2.33f)+roll)+along*(offset+.29f)) with {Y=0};
             float release=single?Ramp(t,2.14f,2.87f):Ramp(t,2.4f+delay,3.2f+delay);
             float crouch=Ramp(t,.06f+delay,.75f)*(1-release);
             float fitBend=Ramp(t,.14f+delay,1.01f)*(1-Ramp(t,2.14f,2.87f));
             float collect=Ramp(t,1+delay,1.89f+delay);
+            // The truck tread comes up to waist height.
+            if(truck) { crouch*=.68f; fitBend*=.58f; collect*=.62f; }
             if(frame>=0)
             {
                 remove.PlanStep(remover,removeYaw,crouch,variation,frame==0);

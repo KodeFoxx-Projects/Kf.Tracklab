@@ -3,10 +3,12 @@ import {spawnSync} from 'node:child_process';
 import {mkdtempSync, readFileSync, writeFileSync} from 'node:fs';
 import {resolve, join} from 'node:path';
 
-const [game, size='1920x1080', profile='balanced', seconds='15', car='0'] = process.argv.slice(2);
-if (!game || !/^\d{3,5}x\d{3,5}$/.test(size) || !['balanced','low','native'].includes(profile)
+const [game, size='1920x1080', profile='balanced', seconds='15', car='0', ...options] = process.argv.slice(2);
+const warmWet=options.includes('--warm-wet');
+if (!game || options.length>1 || (options.length && !warmWet) ||
+    !/^\d{3,5}x\d{3,5}$/.test(size) || !['balanced','low','native'].includes(profile)
     || !/^(?:[1-9]\d|1[0-9]{2})$/.test(seconds) || !/^[0-4]$/.test(car)) {
-    throw Error('Usage: node tools/track-benchmark.mjs GAME [1920x1080] [balanced|low|native] [10–199 seconds] [0|1|2|3|4]');
+    throw Error('Usage: node tools/track-benchmark.mjs GAME [1920x1080] [balanced|low|native] [10–199 seconds] [0|1|2|3|4] [--warm-wet]');
 }
 const dir=mkdtempSync(resolve('TrackLab-benchmark-'));
 console.log('Local benchmark logs in',dir);
@@ -19,6 +21,7 @@ for (const [venue,route] of [['Heathrow','--venue=heathrow'],['Antwerp','--venue
         const args=['--windowed','--resolution',size,'--audio-driver','Dummy','--log-file',log,
             '--','--tv-test',route,'--layout=0','--car='+car,setting,'--filter=0','--rain='+rain,'--seconds='+seconds];
         if (camera==='chase') args.push('--chase');
+        if (warmWet && rain) args.push('--warm-wet');
         const run=spawnSync(resolve(game),args,{timeout:(Number(seconds)+100)*1000,encoding:'utf8'});
         if (run.error) throw run.error;
         const lines=readFileSync(log,'utf8').split(/\r?\n/);
@@ -38,6 +41,8 @@ for (const [venue,route] of [['Heathrow','--venue=heathrow'],['Antwerp','--venue
             writeFileSync(join(dir,'summary.json'),JSON.stringify(rows,null,2)+'\n');
             continue;
         }
+        if (warmWet && rain && end.warmWet!=='True')
+            throw Error('Wet warm-up was requested but not active in '+log);
         const maxMs=Math.max(...samples.map(s=>Number(s.maxMs)));
         const over50=samples.reduce((n,s)=>n+Number(s.over50),0);
         if (!build || camera!==render.camera || render.rain!==String(rain) || !samples.length ||

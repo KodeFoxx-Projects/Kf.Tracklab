@@ -306,9 +306,11 @@ public partial class Studio
         await capture("Pad-Home");
         Send(JoyButton.A); Send(JoyButton.A);
         Check(home && choosingHotlap && dialog==Dialog.Library,"gamepad opens circuit selection");
+        Check(FrameScene=="Library","library has its own frame diagnostics");
         await frame();
         Send(JoyButton.B); await frame();
         Check(home && !choosingHotlap && padArea==hotlap,"back to Hotlap from library");
+        Check(FrameScene=="Menu","Back restores menu frame diagnostics");
         Send(JoyButton.A); await frame();
         Send(JoyButton.A); Send(JoyButton.A);
         Check(dialog==Dialog.Setup && view!=View.Race,"stale button after screen change");

@@ -24,6 +24,7 @@ public partial class RaceCar : Node3D
         _spin=radians;
         Animate(0,steering,braking);
     }
+    private ArrayMesh? _rotor;
     private bool _braking;
     private Color _primary = new("ff3226"), _secondary = new("fff9e8"), _detail = new("ffbf16");
     private int _pattern;
@@ -521,9 +522,11 @@ public partial class RaceCar : Node3D
         }
     }
 
+    private PlaneMesh? _footprint;
+    private ShaderMaterial? _shade;
     private void Shadow(float width, float length)
     {
-        var material = new ShaderMaterial { Shader = SharedShader("_tracklab_car_contact", """
+        var material = _shade = new ShaderMaterial { Shader = SharedShader("_tracklab_car_contact", """
             shader_type spatial;
             render_mode unshaded, cull_disabled, depth_draw_never, blend_mix;
             void fragment() {
@@ -536,7 +539,7 @@ public partial class RaceCar : Node3D
         AddChild(new MeshInstance3D
         {
             Name = "Contact",
-            Mesh = new PlaneMesh { Size = new Vector2(width*1.72f,length*1.44f) },
+            Mesh = _footprint = new PlaneMesh { Size = new Vector2(width*1.72f,length*1.44f) },
             Position = new Vector3(.06f,.057f,.08f),
             MaterialOverride = material
         });
@@ -546,7 +549,7 @@ public partial class RaceCar : Node3D
         float width,float? rearSpan=null)
     {
         _radius = radius;
-        var rotor = RotorMesh(radius);
+        var rotor = _rotor = RotorMesh(radius);
         foreach (bool isFront in new [] { true, false })
         {
             float w = isFront ? frontWidth : rearWidth;

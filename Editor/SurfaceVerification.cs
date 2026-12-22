@@ -383,6 +383,18 @@ public partial class Studio
                     GD.Print($"WetCost {label} focused={focused} submitMs={(submitted-start)/1000f:F2} firstMs={(first-start)/1000f:F2} p95Ms={samples[37]/1000f:F2} draws={Count(RenderingServer.RenderingInfo.TotalDrawCallsInFrame)} video={Count(RenderingServer.RenderingInfo.VideoMemUsed)}");
                 }
                 await capture(label+"-Road");
+                if(stage=="Repeat" && OS.GetCmdlineUserArgs().Contains("--wet-lamps"))
+                {
+                    camera.LookAtFromPosition(model.GlobalTransform*new Vector3(0,1.35f,9),
+                        model.GlobalTransform*new Vector3(0,.35f,0));
+                    model.Animate(0,0,true);
+                    Check(world.RoadLights(model)==4,"wet headlights and brakes");
+                    await capture(label+"-Brake");
+                    world.RoadLights(null);
+                    await capture(label+"-Control");
+                    model.Animate(0,0,false);
+                    Check(world.RoadLights(model)==2,"wet brake release");
+                }
                 camera.SetPerspective(32,.2f,4000);
                 camera.LookAtFromPosition(Road(-20,12),Road(2,0));
                 await capture(label+"-High");

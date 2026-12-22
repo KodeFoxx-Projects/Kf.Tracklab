@@ -97,6 +97,7 @@ public partial class Studio
     void GraphicsPage(int page)
     {
         settingsPage=page;
+        if(page==DevicePage) ReadGraphicsDevice(force:true);
         targets.Clear();
         QueueRedraw();
     }

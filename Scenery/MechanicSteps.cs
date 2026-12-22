@@ -126,6 +126,8 @@ internal partial class Mechanic
                 // two visits retain the shorter alternating lunge.
                 float stride=kneelTake&&side==rear?.39f*rigSpace.Basis.X.Length():.344f;
                 float stagger=side*rear*Mathf.Lerp(.073f*(1+m.Bend),stride,lunge);
+                // Keep carriers’ boots behind the rolling tread at full reach.
+                if(member>=4 && member<12) stagger+=.13f*m.Bend;
                 float width=spread+.053f*m.Bend-(side==rear?.055f:0)*lunge;
                 return m.Point+new Basis(Vector3.Up,m.Facing)*new Vector3(side*width,0,stagger);
             }

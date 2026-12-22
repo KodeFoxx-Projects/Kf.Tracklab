@@ -63,6 +63,7 @@ public partial class RaceCar
             readonly Panel panel;
             readonly int end;
             readonly bool relay,formulaWing;
+            readonly float rearClearance;
             readonly MeshInstance3D oldPart,newPart;
             internal readonly Mechanic Remove,Install;
             bool active,attached;
@@ -76,6 +77,8 @@ public partial class RaceCar
                 end=panel.Rear?1:-1;
                 relay=team.car._model is CarClass.Formula or CarClass.Truck;
                 formulaWing=panel.Rear && team.car._model==CarClass.Formula && team.car._variant==0;
+                // A short tail needs room for a bent knee behind the fitted tyre.
+                if(panel.Rear && relay) rearClearance=team.car._wheelStates[2].Seat.Z+team.car._radius+.48f;
                 string prefix=panel.Rear?"Tail":"Nose";
                 Mechanic Worker(string role,int member)
                 {
@@ -222,6 +225,8 @@ public partial class RaceCar
                 if(relay && end>0) height-=1.62f*Math.Max(0,1.89f-worker.Stature);
                 float raised=height-box.Position.Y;
                 float offset=relay?.23f:Math.Max(.35f,2.94f-end*box.GetCenter().Z+box.Size.Z*.5f);
+                // Pass the relay wheels beyond their row before walking across.
+                if(relay) offset+=1.55f*Ramp(slide,0,.65f);
                 var location=new Vector3(side*2.35f*slide,Mathf.Lerp(lift,raised,raise),
                     end*offset*raise);
                 var centre=location+(grip.Left+grip.Right)*.5f;
@@ -230,6 +235,7 @@ public partial class RaceCar
                 float lip=end*(location.Z+box.GetCenter().Z)+box.Size.Z*.5f;
                 var station=new Vector3(side*(across+.24f*stepBack),0,
                     end*(Math.Max(end*centre.Z+.53f-.21f*reach,lip+.31f)+.82f*stepBack));
+                if(end>0) station.Z=Math.Max(station.Z,rearClearance);
                 if(!planSteps)
                 {
                     worker.PlanStep(station,worker.Rotation.Y,1-reach,variant,sample==0);

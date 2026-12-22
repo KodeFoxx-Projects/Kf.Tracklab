@@ -16,6 +16,8 @@ Press **F9** in the start screen, designer or Hotlap. Choose **Pin live log** to
 
 Press **F8** when something feels wrong. **Shift + F8** reveals the current launch in Finder or Explorer. Where the operating system reserves function keys, hold **Fn** as well.
 
+In 0.5 the live feed updates immediately. A background writer records library timings, tyre contacts, radio calls, opening cues, frame statistics and benchmark samples in order. Up to 64 samples can wait behind one write. The writer drains pending samples before recording other events, opening a report or closing a session. A full queue makes the next write wait. A forced stop can lose pending samples. Check for the final `exit` event before treating a run as complete.
+
 ## Reviewing a run
 
 In 0.3, **F9 → Run report** previews totals for the selected launch, including controller takeovers, sector crossings, track limits, F8 marks and private AI trials. Counts describe logged events and cannot certify controller feel, audio or lap validity. **Recent events only** means a full launch history was unavailable. **Copy report** copies the preview locally. Add your observations once to [#116](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/116). Nothing is uploaded automatically.
@@ -111,7 +113,7 @@ bash tools/preview.sh --windowed --resolution 1920x1080 --disable-vsync -- --tv-
 node tools/review-run.mjs "<path printed after TRACKLAB_RUN_LOG=>"
 ```
 
-Confirm `TV_DONE` and a recorded exit. The review counts consecutive ten-second averages below 40 FPS, even if no frame took 50 ms. The reported p95 and p99 are each the worst interval for that measure. A shorter final interval still contributes its cuts and long frames. Check the pit, impact and recovery entries separately to confirm the events actually occurred.
+In 0.5 the JSONL file records each `tv-benchmark` interval during the pass. Console `TV_SAMPLE` rows print together after timing stops, including completed intervals on cancellation. Confirm `TV_DONE` and a recorded exit. The review counts consecutive ten-second averages below 40 FPS, even if no frame took 50 ms. The reported p95 and p99 are each the worst interval for that measure. A shorter final interval still contributes its cuts and long frames. Check the pit, impact and recovery entries separately to confirm the events actually occurred.
 
 ### Log and shutdown checks
 

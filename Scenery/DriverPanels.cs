@@ -32,11 +32,20 @@ public partial class RaceCar
         public Basis Rotation;
     }
 
+    private Mesh? _windowShape;
     private readonly List<Panel> _parts = new(8);
     public int DetachedPartCount { get; private set; }
 
-    private MeshInstance3D Install(Node3D owner, string name, Coachwork data, Material? material=null) =>
-        Install(owner,name,data.Mesh(),material);
+    private MeshInstance3D Install(Node3D owner, string name, Coachwork data, Material? material=null)
+    {
+        var shape=data.Mesh();
+        if(_pilot is {} driver && (owner==driver || owner==_head))
+        {
+            driver.Surfaces.Add(shape);
+            if(material!=null) driver.Visor=material;
+        }
+        return Install(owner,name,shape,material);
+    }
 
     private MeshInstance3D Install(Node3D owner, string name, Mesh shape, Material? material=null)
     {
@@ -54,6 +63,7 @@ public partial class RaceCar
         _chassis=Install(this,"Chassis",_originalBody);
         _glazing=null;
         _windowPaint=null;
+        _windowShape=null;
         void Fit(string name,Coachwork part,int side=0,bool rear=false,int corner=-1)
         {
             var shape=part.Mesh();
@@ -100,7 +110,8 @@ public partial class RaceCar
             }
             """) };
         _windowPaint=glass;
-        var panes=Install(this,"Windows",data.Windows,glass);
+        _windowShape=data.Windows.Mesh();
+        var panes=Install(this,"Windows",_windowShape,glass);
         _glazing=panes;
         panes.CastShadow=GeometryInstance3D.ShadowCastingSetting.Off;
     }

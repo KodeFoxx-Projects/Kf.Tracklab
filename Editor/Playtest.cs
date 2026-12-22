@@ -18,7 +18,7 @@ public partial class Studio
     string FrameScene => bootStep!=0?"Startup":loadingVenue!=null?"Loading":circuitFlyover?"Flyover":
         tvTest || benchmarking?"Benchmark":libraryOpen?"ReplayLibrary":playback!=null?"Replay":
         inRecovery?"Recovery":racePaused?"Pause":
-        home?(opening<Reveal?"Intro":"Menu"):view==View.Race?"Driving":dialog==Dialog.Library?"Library":"Designer";
+        dialog==Dialog.Library?"Library":home?(opening<Reveal?"Intro":"Menu"):view==View.Race?"Driving":"Designer";
     string FrameSettings => $"scene={FrameScene} renderer={device.Method} api={device.Api} quality={quality} msaa={edgeMode} limit={renderLimit}";
     int windowFrames, slowFrames, markerCount;
     readonly int[] intervalHistogram=new int[501];
@@ -42,7 +42,7 @@ public partial class Studio
             ProjectSettings.GlobalizePath("res://Builds/Logs") :
             OperatingSystem.IsWindows() ? Path.Combine(Path.GetDirectoryName(OS.GetExecutablePath())!, "Logs") :
             Path.Combine(profile, "Logs", "Sessions");
-        playtest = new RunLog(profile,reports);
+        playtest = new RunLog(profile,reports,deferSamples:true);
         string gpu = RenderingServer.GetVideoAdapterName();
         if (string.IsNullOrWhiteSpace(gpu)) gpu = DisplayServer.GetName();
         playtest.Write("startup", $"{BuildInfo.Version} ({BuildInfo.Id}) · {OS.GetName()} {OS.GetVersion()} · {RuntimeInformation.ProcessArchitecture} · {gpu} · {GetWindow().Size}");
@@ -58,7 +58,7 @@ public partial class Studio
 
     void Bookmark(bool reveal)
     {
-        if (playtest?.FilePath is not string file) Notify("Playtest log unavailable");
+        if (playtest?.FilePath is not string file || playtest.Failed) Notify("Playtest log unavailable");
         else if (reveal)
         {
             if (OS.ShellShowInFileManager(playtest.ReportPath ?? file) != Error.Ok) Notify("Could not open the logs folder");

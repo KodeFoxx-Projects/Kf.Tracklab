@@ -233,16 +233,18 @@ public partial class Studio
     void PreviewPlaytest()
     {
         var snapshot=entries;
-        var path=logSource==0?playtest?.FilePath:archives[logSource-1];
-        pendingReport=Task.Run<string?>(()=>MarkerReport.Playtest(path,snapshot));
+        var live=logSource==0?playtest:null;
+        var path=logSource==0?null:archives[logSource-1];
+        pendingReport=Task.Run<string?>(()=>MarkerReport.Playtest(live?.FlushedPath() ?? path,snapshot));
         QueueRedraw();
     }
 
     void PreviewReport(LogEntry marker)
     {
         var snapshot=entries;
-        var path=logSource==0?playtest?.FilePath:archives[logSource-1];
-        pendingReport=Task.Run(()=>MarkerReport.Preview(path,snapshot,marker));
+        var live=logSource==0?playtest:null;
+        var path=logSource==0?null:archives[logSource-1];
+        pendingReport=Task.Run(()=>MarkerReport.Preview(live?.FlushedPath() ?? path,snapshot,marker));
         QueueRedraw();
     }
 

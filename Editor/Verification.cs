@@ -259,6 +259,12 @@ public partial class Studio
             void Click(Vector2 pos,bool twice=false) { Mouse(pos,true,twice); Mouse(pos,false); }
             void Move(Vector2 pos) => _GuiInput(new InputEventMouseMotion { Position=pos });
             await Frame();
+            if(OS.GetCmdlineUserArgs().Contains("--fps-probe"))
+            {
+                await VerifyPerformanceDisplay(Frame,Capture);
+                BeginShutdown();
+                return;
+            }
             if(OS.GetCmdlineUserArgs().Contains("--first-drive-probe"))
             {
                 SetProcess(false);
@@ -853,6 +859,12 @@ public partial class Studio
             {
                 await VerifyClubCars(Frame,Capture);
                 BeginShutdown(); return;
+            }
+            if(OS.GetCmdlineUserArgs().Contains("--library-idle-probe"))
+            {
+                await VerifyLibraryIdle(Frame);
+                BeginShutdown();
+                return;
             }
             if (OS.GetCmdlineUserArgs().Contains("--cards-probe"))
             {

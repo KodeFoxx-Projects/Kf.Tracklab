@@ -77,6 +77,7 @@ public partial class Studio
         CabinRain(model.InCabin);
         weatherActive=p.Weather;
         world.UpdateTrackWater(race,changingWeather);
+        world.RoadLights(race.TrackWetness>0 && !inRecovery?model:null);
         if(spray!=null) spray.Visible=p.Spray;
         if(lensRain!=null) lensRain.Visible=p.Lens;
         sound.Silence(racePaused || muted);
@@ -130,6 +131,7 @@ public partial class Studio
         body.ApplyRecordedSpin(a.Angles,b.Angles,blend);
         body.ReplayWheels(tape.Wheels(i));
         body.ReplayPanels(tape.Panels(i));
+        world.RoadLights(a.Wetness>0?body:null);
         if(a.Fleet>=0)
         {
             if(p.Rig==null || p.Rig.Fleet!=a.Fleet)

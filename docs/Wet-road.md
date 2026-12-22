@@ -19,3 +19,13 @@ The [48 static camera samples](wet-frame-samples.csv) cover two processes per ve
 The first switch to reduced detail at Zolder was slow in both versions. It took 220.93 and 123.18 ms on the baseline versus 408.16 and 199.03 ms on the candidate. A separate six-launch Zolder experiment used the same shader loader and reversed order after the first three runs. With a warmed cache, the baseline and candidate took 7.39 and 8.91 ms on the switch. Treat cold first-use cost as unresolved. These samples include a graphics preset change, scheduling and window presentation. They do not measure shader compilation in isolation.
 
 The visual test used scripted tyre sweeps. The automated GT laps ran separately. Moving cameras, spray and lamp effects, Forward+, macOS and player feedback remain outside this comparison.
+
+## Reflected lamps in Preview 90
+
+On a wet road, the material compares the reflected view direction with the active car's front and rear lamp positions. Surface ripples and the amount of water left in each tyre groove affect the highlight. The four light sources use the car's existing lamp banks. This approximation covers the active car within ten metres of each fragment. It does not ray-trace occluding scenery.
+
+Run the Windows player with `--windowed --resolution 1280x800 --audio-driver Dummy --disable-vsync --rendering-method gl_compatibility -- --smoke --surface-probe --wet-cycle --wet-lamps --wet-profile`. Repeat with `forward_plus`, then with Compatibility and `--low-power` after the separator. Use a disposable profile for each run.
+
+The second wet crossing at each track includes an extra matched pair. The car stays on the brakes in both shots. Only the road's lamp inputs are cleared for the control. Releasing the brake must leave just the two front sources. The timing window precedes the comparison and excludes image readback. The first interval measures submission through the next draw. The p95 is the 38th sorted interval among the following 40.
+
+![Spa GT braking in rain, with road lighting on the left and disabled on the right, from top to bottom Compatibility, Forward+ and low power](media/05-road-lamps.png)

@@ -32,7 +32,7 @@ public partial class Studio
 
     // Opt in with --smoke --intro-controls-probe --mesh-lifetime. Keep
     // collection pressure out of normal play and cold-launch measurements.
-    void VerifyMeshLifetime()
+    async Task VerifyMeshLifetime(Func<Task> frame)
     {
         GD.Print("INTRO_STAGE mesh-upload");
         const int quads=8000, uploads=180;
@@ -70,6 +70,39 @@ public partial class Studio
                 finally { car.Free(); }
             }
             GD.Print("Mesh repairs passed · setups=120 repairs=120");
+            // Exercise the same painted display car and driver replacement
+            // as Welcome. Keep only IDs across deferred deletion so the test
+            // cannot extend the managed lifetime it is trying to verify.
+            GD.Print("INTRO_STAGE display-lifetime");
+            var ids=new ulong[8];
+            int direct=0,queued=0;
+            for(int batch=0;batch<30;batch++)
+            {
+                for(int i=0;i<ids.Length;i++)
+                {
+                    introOperation="display-build";
+                    var display=new RaceCar { Visible=false };
+                    AddChild(display);
+                    ids[i]=display.GetInstanceId();
+                    try
+                    {
+                        display.Setup(carClass,Variant,DriverIdentity.Female);
+                        ApplyPaint(display);
+                        if(display.CurrentDriver!=DriverIdentity)
+                            throw new InvalidOperationException("Display driver was not applied");
+                    }
+                    finally
+                    {
+                        introOperation="display-retire";
+                        if(i%2==0) {display.Free();direct++;}
+                        else {display.QueueFree();queued++;}
+                    }
+                }
+                await frame();
+                if(Array.Exists(ids,GodotObject.IsInstanceIdValid))
+                    throw new InvalidOperationException("Display car survived retirement");
+            }
+            GD.Print($"Display lifetime passed · direct={direct} queued={queued}");
         }
         finally
         {
@@ -195,7 +228,7 @@ public partial class Studio
         if(lifetime)
         {
             introOperation="mesh";
-            VerifyMeshLifetime();
+            await VerifyMeshLifetime(frame);
             await VerifyVenueImports(frame);
             introOperation="sequence";
         }

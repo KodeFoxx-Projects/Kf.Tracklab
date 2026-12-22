@@ -13,6 +13,17 @@ public partial class Studio
     int savedBroadcast;
     RunPlan savedPlan;
     readonly List<ulong> tvAll=new(3800);
+    // Keep the live JSONL rows. A slow console or Godot log can block
+    // GD.Print for hundreds of milliseconds and skew the next interval.
+    // The CLI pass is capped at one hour (at most 360 ten-second rows).
+    readonly List<string> tvConsole=new(8);
+    void FlushTVSamples()
+    {
+        if(tvConsole.Count==0) return;
+        GD.Print(string.Join("\n",tvConsole));
+        tvConsole.Clear();
+    }
+
     string tvRate="Warming up…";
     bool driveTest, compareRain;
     int chosenWeather;
@@ -78,6 +89,7 @@ public partial class Studio
     void StopTVPass(bool cancelled)
     {
         EndTVTracking();
+        FlushTVSamples();
         if(!tvInteractive) { BeginShutdown(); return; }
         bool timedOut=BenchmarkExpired;
         cancelled|=timedOut;
@@ -543,13 +555,14 @@ public partial class Studio
             if(renderGpu==0) result=result.Replace("gpuMs=0.00","gpuMs=unavailable");
             playtest?.Write("benchmark-device",device.Summary);
             playtest?.Write("tv-benchmark",result);
-            GD.Print("TV_SAMPLE "+result);
+            tvConsole.Add("TV_SAMPLE "+result);
             tvWindow=now;
             tvIntervals.Clear();
             tvCuts=tvSlow=0;
             renderCpu=renderGpu=0;
             if(elapsed>=tvSeconds)
             {
+                FlushTVSamples();
                 if(introProbe) GD.Print($"First recovery returned to garage={backInPit}");
                 FinishTVReport(elapsed);
                 StopTVPass(false);

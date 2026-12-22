@@ -189,9 +189,9 @@ FAULT = re.compile(r"Handle is not initialized|^\s*(?:(?:SCRIPT )?ERROR:|FATAL:|
                    r"CrashHandlerException|handle_crash:|Fatal error\.)", re.I | re.M)
 
 
-INTRO_STAGES = {"mesh-upload", "mesh-repair", "ident", "warmup-pointer", "warmup-escape", "score", "garage", "reload", "rain",
+INTRO_STAGES = {"mesh-upload", "mesh-repair", "display-lifetime", "ident", "warmup-pointer", "warmup-escape", "score", "garage", "reload", "rain",
                 "warmup-pointer-gc", "warmup-escape-gc", "slide", "airport", "city", "menu-track", "full-song", "mixer", "muted-replay"}
-INTRO_OPERATIONS = {"sequence", "mesh", "venue-build", "venue-queue", "venue-free", "venue-collect", "menu-frame",
+INTRO_OPERATIONS = {"sequence", "mesh", "display-build", "display-retire", "venue-build", "venue-queue", "venue-free", "venue-collect", "menu-frame",
                     "menu-queue", "atmosphere", "film-build", "quality", "quality-frame", "input", "covered-settings",
                     "covered-venues", "covered-effects", "covered-skip", "restore"}
 MESH_WORKLOAD = r"Mesh lifetime passed · uploads=180 collections=[1-9][0-9]*\b"
@@ -298,7 +298,17 @@ def repeat_teardown(game, manifest):
 def check_mesh_lifetime(game, root, manifest):
     if not manifest["buildId"].startswith("0.5-") or manifest.get("buildNumber", 0) < 73:
         return
-    log, build = run_probe(game, root/"mesh-lifetime", "Intro controls probe passed",
+    # The Intel failure surfaced after ordinary restarts had all passed.
+    # Run the same strict workload twice on each native Mac architecture.
+    folders = ["mesh-lifetime"]
+    if sys.platform == "darwin" and manifest["buildNumber"] >= 90:
+        folders.append("mesh-lifetime-repeat")
+    for folder in folders:
+        verify_mesh_lifetime_run(game, root/folder, manifest)
+
+
+def verify_mesh_lifetime_run(game, folder, manifest):
+    log, build = run_probe(game, folder, "Intro controls probe passed",
                            "--intro-controls-probe", "--mesh-lifetime")
     require(build == manifest["buildId"] and re.search(MESH_WORKLOAD, log),
             "Missing mesh lifetime workload or incorrect build")
@@ -310,7 +320,20 @@ def check_mesh_lifetime(game, root, manifest):
         require(re.search(r"^Intro lifetime passed · warmups=4 collections=[1-9][0-9]*$", log, re.M),
                 "Missing warm-up collection workload")
         print("Verified four covered skips under collection pressure", flush=True)
+    if manifest["buildNumber"] >= 90:
+        require("Display lifetime passed · direct=120 queued=120" in log.splitlines(),
+                "Missing display retirement workload")
+        print("Verified 120 direct and 120 deferred display car retirements", flush=True)
     print("Verified 180 coachwork uploads under collection pressure on", sys.platform, flush=True)
+
+
+def check_fps_preferences(game, manifest):
+    if manifest["buildId"].startswith("0.5-") and manifest.get("buildNumber", 0) >= 90:
+        # check_fps shares the archive fault detector. Import it only for
+        # eligible native runs. This tests persistence without a display.
+        from check_fps import verify
+        verify(game)
+        print("Verified FPS preferences over three headless launches on", sys.platform, flush=True)
 
 
 def smoke_native(files, manifest):
@@ -375,6 +398,7 @@ def smoke_native(files, manifest):
                 print("Verified", cards, "bundled circuit cards in the packaged game on", sys.platform, flush=True)
             repeat_teardown(game, manifest)
         check_mesh_lifetime(game, root, manifest)
+        check_fps_preferences(game, manifest)
 
 
 def main():

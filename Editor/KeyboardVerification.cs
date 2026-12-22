@@ -33,10 +33,12 @@ public partial class Studio
         await capture("Keys-Home");
         Press(Key.Enter); Press(Key.Enter);
         Check(home && choosingHotlap && dialog==Dialog.Library,"Hotlap chooses a circuit first");
+        Check(FrameScene=="Library","library has its own frame diagnostics");
         await frame();
         await capture("Keys-Circuits");
         Press(Key.Escape); await frame();
         Check(home && !choosingHotlap && padArea==hotlapButton,"cancel restores Hotlap focus");
+        Check(FrameScene=="Menu","Back restores menu frame diagnostics");
         Press(Key.F5); await frame();
         Check(choosingHotlap && FocusedTarget().Hint.StartsWith("Open circuit"),"F5 selects first circuit");
         Press(Key.Enter); Press(Key.Enter);

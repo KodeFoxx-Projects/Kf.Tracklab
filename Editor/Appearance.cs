@@ -22,8 +22,17 @@ public partial class Studio
     void Preferences(string directory)
     {
         configPath = System.IO.Path.Combine(directory,"preferences.cfg");
-        var cfg = new ConfigFile();
-        cfg.Load(configPath);
+        using var cfg = new ConfigFile();
+        // The restart probe uses a fresh profile for each process. Its launcher
+        // puts only the preceding probe's preferences in a private temp root.
+        var args=OS.GetCmdlineUserArgs();
+        if(isolated && Array.IndexOf(args,"--fps-probe")>=0 && Array.IndexOf(args,"--fps-resume")>=0)
+        {
+            string saved=System.IO.Path.Combine(System.IO.Path.GetTempPath(),"TrackLab-fps-fixture.cfg");
+            if(cfg.Load(saved)!=Error.Ok || !cfg.HasSectionKey("graphics","fps_counter"))
+                throw new InvalidOperationException("Missing FPS restart fixture");
+        }
+        else cfg.Load(configPath);
         ApplyPalette(Math.Clamp(cfg.GetValue("app","palette",0).AsInt32(),0,Palettes.Length-1));
         tapeStrength=Math.Clamp(cfg.GetValue("graphics","tape",1).AsInt32(),0,2);
         captionMode=Math.Clamp(cfg.GetValue("captions","visibility",2).AsInt32(),0,2);

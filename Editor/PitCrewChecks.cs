@@ -17,6 +17,11 @@ public partial class Studio
     async Task VerifyPitCrew(Func<string,Task> capture)
     {
         if(!isolated) throw new InvalidOperationException("Pit crew checks require a test profile");
+        if(OS.GetCmdlineUserArgs().Contains("--crew-clearance"))
+        {
+            VerifyCrewClearance();
+            return;
+        }
         VerifyServicePan();
         SetProcess(false);
         if(OS.GetCmdlineUserArgs().Contains("--pit-damaged-motion"))

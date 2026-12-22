@@ -133,6 +133,7 @@ public partial class Studio : Control
 
     public override void _ExitTree()
     {
+        FlushTVSamples();
         DisposePostcards();
         if(historyRead!=null) CloseHistory();
         EndIntroZoom();

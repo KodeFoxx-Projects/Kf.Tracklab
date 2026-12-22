@@ -18,6 +18,49 @@ public partial class CircuitWorld
     readonly StringName _sunParam=new("sunshine");
     MultiMeshInstance3D? _canopyLight;
 
+    // Reuse the live car's two front and two rear lamp banks. One road
+    // material handles them, including when cinematic flares are off.
+    readonly Vector4[] _roadLights=new Vector4[4];
+    readonly StringName[] _lightKeys=[new("wet_lamp_a"),new("wet_lamp_b"),new("wet_lamp_c"),new("wet_lamp_d")];
+    readonly StringName _lightAxis=new("wet_lamp_back");
+    System.Action<Vector3,Vector3,Color,float,float>? _collectRoadLight;
+    int _lightCount;
+    Vector2 _back;
+    void CollectRoadLight(Vector3 point,Vector3 axis,Color color,float power,float radius)
+    {
+        if(_lightCount==_roadLights.Length) return;
+        var source=new Vector4(point.X,point.Y,point.Z,color.R>color.B?-power:power);
+        if(_roadLights[_lightCount]!=source)
+        {
+            _roadLights[_lightCount]=source;
+            _finish.SetShaderParameter(_lightKeys[_lightCount],source);
+        }
+        _lightCount++;
+    }
+
+    internal int RoadLights(RaceCar? car)
+    {
+        int previous=_lightCount;
+        _lightCount=0;
+        if(car!=null)
+        {
+            car.CollectLensLights(_collectRoadLight??=CollectRoadLight);
+            var axis=car.GlobalBasis.Z;
+            var back=new Vector2(axis.X,axis.Z).Normalized();
+            if(_lightCount>0 && back!=_back)
+            {
+                _back=back;
+                _finish.SetShaderParameter(_lightAxis,back);
+            }
+        }
+        for(int i=_lightCount;i<previous;i++)
+        {
+            _roadLights[i]=Vector4.Zero;
+            _finish.SetShaderParameter(_lightKeys[i],Vector4.Zero);
+        }
+        return _lightCount;
+    }
+
     // Called at the weather sampling rate, independently of render FPS.
     public void UpdateTrackWater(HotLap race,bool variable=false)
     {
@@ -59,6 +102,7 @@ public partial class CircuitWorld
     public void ClearTrackWater()
     {
         DisableWaterMap();
+        RoadLights(null);
         UpdateAtmosphere(0,0);
     }
 

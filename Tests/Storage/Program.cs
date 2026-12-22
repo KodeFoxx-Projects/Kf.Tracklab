@@ -19,6 +19,7 @@ try
         return;
     }
     FrameTimingChecks.Run();
+    PendingLogChecks.Run(root);
     ReplayClipChecks.Run(root);
     SessionComparisonChecks.Run();
     TestVenueLayouts(Path.Combine(root,"venues"));

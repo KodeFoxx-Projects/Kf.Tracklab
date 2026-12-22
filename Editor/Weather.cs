@@ -32,6 +32,7 @@ public partial class Studio
         CabinRain(false);
         weatherActive=rainLevel>0;
         world.WetSurface(rainLevel);
+        world.RoadLights(null);
         Array.Clear(sprayTrail);
         sprayClock=rainTime=lensClock=sprayIndex=0;
         lensWater=rainLevel;
@@ -57,6 +58,7 @@ public partial class Studio
     void UpdateWeather(float delta)
     {
         if(!weatherActive || drops==null) return;
+        world.RoadLights(race.TrackWetness>0 && !inRecovery?model:null);
         bool perspective=camera.Projection==Camera3D.ProjectionType.Perspective;
         float dt=racePaused ? 0 : Math.Clamp(delta,0,.1f);
         bool mounted=angle==Chase.Onboard && !inRecovery;
