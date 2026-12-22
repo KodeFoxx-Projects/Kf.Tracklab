@@ -51,7 +51,7 @@ public partial class CircuitWorld
             return;
         }
         float ha=EdgeHeight(a,oa),hb=EdgeHeight(b,ob);
-        void Band(float low,float high,uint colour,float texture=0)=>
+        void Band(float low,float high,uint colour,float texture=WallPaint)=>
             _batch.Quad(At(face.A,ha+low),At(face.A,ha+high),At(face.B,hb+high),At(face.B,hb+low),
                 colour,texture,.86f,a.Distance,b.Distance);
         bool low=_coarse || _economy;
@@ -70,7 +70,7 @@ public partial class CircuitWorld
         {
             case BarrierMaterial.SteelRail:
                 for(int rail=0;rail<3;rail++)
-                    Band(rail*.38f-.18f,rail*.38f+.15f,paint,6);
+                    Band(rail*.38f-.18f,rail*.38f+.15f,paint,WallRail);
                 break;
             case BarrierMaterial.BeltedTyres:
                 Band(-.48f,.05f,0x282b30);
@@ -82,16 +82,16 @@ public partial class CircuitWorld
                 Band(.11f,height,paint);
                 break;
             case BarrierMaterial.SteelFoam:
-                Band(-.48f,.86f,paint,6);
+                Band(-.48f,.86f,paint,WallRail);
                 Band(.86f,1.05f,0x286287);
-                Band(1.05f,height,paint,6);
+                Band(1.05f,height,paint,WallRail);
                 break;
             default:
                 Band(-.48f,height,paint);
                 break;
         }
         Strip(a,b,oa,ob,oa+side*depth,ob+side*depth,height,
-            face.Material==BarrierMaterial.BeltedTyres?0x292c30u:paint);
+            face.Material==BarrierMaterial.BeltedTyres?0x292c30u:paint,WallPaint);
         if(face.Material is BarrierMaterial.BeltedTyres or BarrierMaterial.Modular)
         {
             var cap=face.Material==BarrierMaterial.BeltedTyres?_tyreCaps:_moduleCaps;
@@ -107,7 +107,7 @@ public partial class CircuitWorld
         void End(Sample s,V p,float h)
         {
             var back=p+Right(s.Tangent)*(side*depth);
-            _batch.Quad(At(p,h-.48f),At(back,h-.48f),At(back,h+height),At(p,h+height),paint);
+            _batch.Quad(At(p,h-.48f),At(back,h-.48f),At(back,h+height),At(p,h+height),paint,WallPaint);
         }
     }
 
@@ -183,10 +183,10 @@ public partial class CircuitWorld
         {
             var centre=(wall.A+wall.B)*.5f;
             if(wall.Material==BarrierMaterial.Concrete)
-                Box(centre,f,V.Distance(wall.A,wall.B),.7f,-.5f,1.4f,0xecede1);
+                Box(centre,f,V.Distance(wall.A,wall.B),.7f,-.5f,1.4f,0xecede1,WallPaint);
             else
                 for(int n=-2;n<=2;n++)
-                    Box(centre+f*(.6f*n),f,.6f,.7f,-.5f,1.18f,n%2==0?0xf9aa21u:0x31343au);
+                    Box(centre+f*(.6f*n),f,.6f,.7f,-.5f,1.18f,n%2==0?0xf9aa21u:0x31343au,WallPaint);
         }
         while (bays >= 1 && !_clearance.Fits(center.Position+r*22,f,bays*12+4,28)) --bays;
         // An odd count puts an open door directly behind the service marks.
@@ -263,14 +263,14 @@ public partial class CircuitWorld
         StandRoof(p,f,r);
     }
 
-    private void Box(V p, V tangent, float length, float width, float bottom, float top, uint tint)
+    private void Box(V p, V tangent, float length, float width, float bottom, float top, uint tint,float texture=0)
     {
         if (length>12)
         {
             int count=(int)MathF.Ceiling(length/12);
             float step=length/count;
             for(int i=0;i<count;++i)
-                Box(p+tangent*((i+.5f)*step-length/2),tangent,step,width,bottom,top,tint);
+                Box(p+tangent*((i+.5f)*step-length/2),tangent,step,width,bottom,top,tint,texture);
             return;
         }
         var f = tangent * length * .5f;
@@ -282,8 +282,8 @@ public partial class CircuitWorld
             V dir = V.Normalize(b-a);
             float shade = .71f - (dir.X - dir.Y)*.12f;
             _batch.Quad(_batch.Aligned(a,bottom),_batch.Aligned(a,top),
-                _batch.Aligned(b,top),_batch.Aligned(b,bottom),tint,0,shade);
+                _batch.Aligned(b,top),_batch.Aligned(b,bottom),tint,texture,shade);
         }
-        _batch.Flat(p,tangent,length,width,top,tint);
+        _batch.Flat(p,tangent,length,width,top,tint,texture);
     }
 }

@@ -12,6 +12,18 @@ Read **B − A** at the exit and 80 m farther on, or at the earlier shared gate 
 
 ![Zolder Formula lesson showing the two paths and speed traces through turns 5 and 6, with a 0.092 s advantage for the reference 80 m after the exit](media/05-lesson-compare.png)
 
+### Predict the result
+
+Choose **3 guided examples** on the comparison screen. Pick a bend and a car, then predict whether exit drive, momentum or positioning matters most. The second line and both cars’ results appear together. The table compares each car with its own reference. **Power m** measures how far the throttle pickup moved. A negative number means earlier power.
+
+- **Hairpin** compares a broad line with a tighter V before a long straight. Look for an exit gain that repays a slower apex.
+- **Fast crest** tests later rotation. In Formula the gate times are within 5 ms. Switch to Clio Cup to see whether the result changes.
+- **Linked turns** tests the first corner with the second in mind. Check whether delaying power buys speed through the next exit.
+
+These are dry AI runs on three synthetic circuits. **Back to lesson** restores your comparison and graph position. The examples leave your circuit and garage settings alone.
+
+![Linked turns example with the Formula and Clio Cup gaining time after delaying power through the first turn](media/05-lesson-linked.png)
+
 ## A one-corner experiment
 
 1. Pick a **Push** or **Qualifying** session. Turn **Recording** on in Run history. Let the AI run a clean flying lap so the engineer has a reference.

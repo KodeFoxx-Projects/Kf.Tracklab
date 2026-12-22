@@ -2,6 +2,19 @@
 
 ## TrackLab 0.5 development
 
+Build `0.5-20261222.121153` · Preview 78 · [Windows checks](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/189#issuecomment-7948633106)
+
+- Cars sliding sideways can now hit the exposed end of a wall between the axle and the centre of the car. The recovery truck checks the space for its bed and load before moving in.
+- On a fixed wet track the AI can compare lines over two timed laps. It rechecks a saved plan against the same circuit, class, water and tyres before using it again.
+
+Previews 61–77 · [Practice comparison](docs/Corner-learning.md) · [Barrier review](docs/Barrier-review.md)
+
+- In Design, select a rounded corner and press U. Watch the reference line, try another line or drive it yourself. Compare speeds at the same distance and check the time gained or lost on the exit. A private lesson leaves race history and AI training alone.
+- The timing tower distinguishes session bests from personal improvements. The tyre badge shows the fitted compound beside the temperature.
+- Built-in circuit cards now ship with the game. The editor calculates protection for both sides of the circuit as the layout changes.
+- Damaged wheels and rims respond to repeated contact. Detached panels carry momentum along a wall. Pit crews show tyre changes and repairs, with different timings for each class.
+- Windows package checks repeat the intro and vehicle setup through shutdown. They also exercise mesh uploads and car repairs under memory pressure.
+
 Build `0.5-20261222.090435` · Preview 60 · [Windows checks](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/189)
 
 - Check garage changes between two intro skips in the same process. Archive checks now report the failed step and exit code without copying raw engine logs.

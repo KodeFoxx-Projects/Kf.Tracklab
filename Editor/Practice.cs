@@ -17,6 +17,7 @@ public partial class Studio
         if(!Selected || !track.Closed || !CornerPractice.CanStart(layout,selected))
         { Notify("Choose a rounded corner on a clear circuit."); return; }
         if(guide==null) BuildLine();
+        example=null;
         practice=new(track,layout,guide!,carClass,selected);
         if(guided) practice.Guide();
         wantManual=false;
@@ -112,6 +113,11 @@ public partial class Studio
     void PracticeInput(Key key)
     {
         if(practice==null) return;
+        if(example!=null)
+        {
+            if(key==Key.Escape) CloseExamples();
+            return;
+        }
         if(practice.Lesson is {} pair && key==Key.Tab)
         {
             if(pair.Reference!=null) StartLessonPass(!practice.Manual);

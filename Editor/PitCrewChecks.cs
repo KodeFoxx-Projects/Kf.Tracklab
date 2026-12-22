@@ -18,11 +18,16 @@ public partial class Studio
     {
         if(!isolated) throw new InvalidOperationException("Pit crew checks require a test profile");
         SetProcess(false);
+        if(OS.GetCmdlineUserArgs().Contains("--pit-damaged-motion"))
+        {
+            await VerifyDamagedPit();
+            return;
+        }
         var car=new RaceCar { PitAssets=pitAssets };
         AddChild(car);
         int checks=0;
         float maxHubError=0,maxGunError=0,maxJackError=0;
-        int panelGrips=0;
+        int panelGrips=0,crewSweeps=0;
         float maxPanelError=0,minHelmetGap=float.MaxValue;
         static Vector3 Joint(Node3D worker,string name)
         {
@@ -81,6 +86,24 @@ public partial class Studio
                 }
                 Pose(.8f*scale);
                 Check(crew.IsVisibleInTree() && Math.Abs(car.Position.DistanceTo(parked.Origin)-.085f)<.001f,"lift");
+                // Isolate each worker at the actual service pose. A nearby
+                // gunner must not mask a missing contact on the panel team.
+                {
+                    var workers=crew.GetChildren().OfType<Mechanic>().Where(person=>person.Visible).ToArray();
+                    foreach(var person in workers) person.Hide();
+                    foreach(var person in workers)
+                    {
+                        person.Show();
+                        var centre=person.GlobalPosition+Vector3.Up*.4f;
+                        var point=centre+Vector3.Right*2;
+                        var velocity=Vector3.Right*42;
+                        car.DeflectCrew(centre-Vector3.Right*2,ref point,ref velocity,.36f);
+                        Check(point.X<centre.X-.68f && velocity.X<0,"loose tyre at "+person.Name);
+                        crewSweeps++;
+                        person.Hide();
+                    }
+                    foreach(var person in workers) person.Show();
+                }
                 car.SetLivery(0,colour,colour,colour);
                 var uniforms=crew.FindChildren("Uniform*","MeshInstance3D",true,false)
                     .Cast<MeshInstance3D>().Where(s=>s.IsVisibleInTree()).ToArray();
@@ -252,6 +275,7 @@ public partial class Studio
         VerifyBankedService(car);
         car.Free();
         GD.Print($"Pit repair passed · {checks/2} folded noses and missing rear panels · pickup, fit and release");
+        GD.Print($"Pit crew tyre clearance passed · {crewSweeps} individual sweeps");
         GD.Print($"Pit repair grips · {panelGrips} hands · maximum gap {maxPanelError*1000:F3} mm · helmet centres at least {minHelmetGap*1000:F1} mm clear");
         GD.Print($"Pit crew peak grip offsets · wheel gun {maxGunError*1000:F3} mm · jack {maxJackError*1000:F3} mm");
         if(DisplayServer.GetName()!="headless") await CapturePitCrew(capture);
@@ -322,6 +346,113 @@ public partial class Studio
             }
         }
         GD.Print($"Banked service passed · {stops} stops on {bank.Banking:F1}° Highbank surface · max tyre height error {maxError*1000:F2} mm");
+    }
+
+    // Trigger a driveable fault before pit entry, then use the real service
+    // lock and release. Keep capture readback out of timing runs.
+    async Task VerifyDamagedPit()
+    {
+        static void Check(bool success,string detail)
+        {
+            if(!success) throw new InvalidOperationException("Damaged service · "+detail);
+        }
+        bool render=DisplayServer.GetName()!="headless";
+        bool movie=render && OS.GetCmdlineUserArgs().Contains("--pit-service-frames");
+        Switch(examples.Single(t=>t.Name=="Circuit Zolder").Copy());
+        carClass=CarClass.GT;
+        program=RunPlan.Push;
+        autopilot=mechanicalTrouble=true;
+        PrepareRace();
+        selectedTyres=TyreCompound.Hard;
+        conditions=0;
+        StartSession();
+        muted=true;
+        hudHidden=false;
+        sound.Silence(true);
+        SetBroadcast(0);
+        SetCinematicFocus(0,0,0);
+        CameraMode(Chase.Chase);
+        for(int i=0;i<120*480 && !race.ArrivingAtPit;i++)
+        {
+            race.Step(StepTime,0,0,0);
+            if(race.Lap>0 && !race.PitRequested && race.Speed<45 && Math.Abs(race.LateralG)<1 && race.Slip<.4f)
+                race.AddKerbStress(3,1);
+        }
+        Check(race.ArrivingAtPit && race.Damage>0 && race.SuspensionWheel>=0 &&
+            race.QueueTyres(TyreCompound.Soft),"suspension fault and pit approach");
+        int corner=race.SuspensionWheel;
+        ResetRadio();
+        phaseBefore=race.Phase;
+        for(int i=0;i<120*80 && race.ServiceRemaining==0;i++) TickSession(StepTime);
+        var work=race.LastService;
+        Check(work.Reason==PitWork.Suspension && work.Duration==14 && work.OldSet==TyreCompound.Hard &&
+            work.NewSet==TyreCompound.Soft && beforeService==Chase.Chase,"lock and work order");
+        var crew=model.GetNode<Node3D>("PitCrew");
+        var tool=crew.GetNode<Node3D>("Gun"+corner);
+        var wheels=ServiceWheels(model);
+        var outgoing=Enumerable.Range(0,4).Select(i=>crew.GetNode<MeshInstance3D>("Outgoing"+i)).ToArray();
+        var incoming=Enumerable.Range(0,4).Select(i=>crew.GetNode<MeshInstance3D>("Incoming"+i)).ToArray();
+        int frames=0,release=-1,checks=0;
+        float min=float.MaxValue,max=float.MinValue;
+        var intervals=new List<double>();
+        ulong last=0;
+        bool focused=true;
+        for(int tick=0;tick<=120*15;tick++)
+        {
+            if(tick>0) TickSession(StepTime);
+            bool working=race.ServiceRemaining>0;
+            Check(working==crew.Visible && model.Compound==race.Compound &&
+                race.Compound==(working?work.OldSet:work.NewSet),"mount and crew at "+tick);
+            if(working)
+            {
+                Check(Math.Abs(work.Duration-race.ServiceRemaining-tick*StepTime)<.002f &&
+                    serviceView==PitView.Wide && tvShot==TvShot.Pit,"hold clock and pan at "+tick);
+                for(int i=0;i<4;i++)
+                {
+                    bool swapped=wheels[i].Layers==0;
+                    Check(swapped==outgoing[i].Visible && incoming[i].IsVisibleInTree(),"tyre count at "+tick);
+                    if(race.ServiceRemaining<1.5f)
+                        Check(incoming[i].GlobalPosition.DistanceTo(wheels[i].GlobalPosition)<.002f,"hub fit "+i);
+                    checks++;
+                }
+                if(tick is >840 and <1200)
+                {
+                    min=Math.Min(min,tool.Position.X);
+                    max=Math.Max(max,tool.Position.X);
+                }
+            }
+            else if(release<0)
+            {
+                release=tick;
+                Check(race.CompletedStops==1 && race.Damage==0 && race.SuspensionWheel<0 &&
+                    wheels.All(w=>w.Visible && w.Layers!=0) && !crew.Visible && angle==Chase.Chase &&
+                    Math.Abs((releaseTick-serviceStartTick)*StepTime-work.Duration)<.01f,"clear release");
+            }
+            if(!render || tick%(movie?8:2)!=0) continue;
+            QueueRedraw();
+            await ToSignal(RenderingServer.Singleton,RenderingServer.SignalName.FramePostDraw);
+            if(movie)
+            {
+                using var image=GetViewport().GetTexture().GetImage();
+                Check(image.SavePng(ProbePath($"Builds/PitCrew-Damaged-{frames++:D3}.png"))==Error.Ok,"frame write");
+            }
+            else
+            {
+                ulong now=Time.GetTicksUsec();
+                if(last!=0) intervals.Add((now-last)*.001);
+                last=now;
+                focused&=GetWindow().HasFocus();
+            }
+        }
+        Check(release>=0 && max-min>.1f && checks>=4*1679,"full repair travel and release");
+        if(intervals.Count>0)
+        {
+            int worst=intervals.IndexOf(intervals.Max())+1;
+            intervals.Sort();
+            GD.Print($"Pit damaged frames · focused {focused} · {intervals.Count} intervals ms mean {intervals.Average():F2} p95 {intervals[(95*intervals.Count-1)/100]:F2} max {intervals[^1]:F2} at tick {worst*2} · over 50 ms {intervals.Count(x=>x>50)}");
+        }
+        GD.Print($"Damaged service passed · {work.Reason} · {work.OldSet} → {model.Compound} · corner {corner} · {checks} wheel checks · travel {max-min:F3} m · release {release} ticks · {frames} frames");
+        EndSession();
     }
 
     // Time the HUD and release against the actual 120 Hz service, independently

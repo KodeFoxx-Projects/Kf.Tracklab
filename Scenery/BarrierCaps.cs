@@ -33,6 +33,7 @@ public partial class CircuitWorld
             bool tyre=family=="Tyre";
             int count=Math.Max(1,(int)MathF.Round(length/(tyre?.94f:1.55f)));
             var tint=tyre?Colors.White:new Color((paint<<8)|255u);
+            tint.A=.5f; // The opaque track shader uses this channel to identify cap instances.
             for(int i=0;i<count;i++)
             {
                 float t=(i+.5f)/count;

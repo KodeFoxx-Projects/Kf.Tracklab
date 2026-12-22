@@ -160,12 +160,20 @@ public partial class CircuitWorld : Node3D
                 return mix(mix(rand2(i),rand2(i+vec2(1,0)),f.x),
                            mix(rand2(i+vec2(0,1)),rand2(i+vec2(1)),f.x), f.y) - 0.5;
             }
-            """ + "\n" + WaterShader + "\n" + """
+            """ + "\n" + WaterShader + "\n" + BarrierShader + "\n" + """
             void vertex() {
                 xz = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
                 elevation = COLOR.a*1.23-.4;
                 road_distance=UV.x-8.;
                 if(road_distance>=0.) UV.x=4.;
+                if(UV.x< -15.5) {
+                    UV.x=-16.-UV.x;
+                    if(wall_point.w>0. && wall_strike.w>0.) VERTEX.xz+=wall_crease(xz);
+                } else if(wall_point.w>0. && wall_strike.w>0. && abs(COLOR.a-.5)<.01) {
+                    // Crown instances have their own banked local axes.
+                    vec2 offset=wall_crease(xz);
+                    VERTEX+=inverse(mat3(MODEL_MATRIX))*vec3(offset.x,0.,offset.y);
+                }
             }
             void fragment() {
                 vec3 rgb = COLOR.rgb;
@@ -174,6 +182,7 @@ public partial class CircuitWorld : Node3D
                 // The old town shares one mesh. Wall UVs are in metres, so
                 // courses meet at the corners and never swim as the camera moves.
                 float facade_y=(INV_VIEW_MATRIX*vec4(VERTEX,1.)).y;
+                if(road_distance< -23.5 && wall_strike.w>0.) rgb=wall_scuff(rgb,xz,facade_y);
                 if (UV.x < -6.5 || (UV.x > -4.5 && UV.x < -3.5)) {
                     bool stone=UV.x < -7.5;
                     vec2 local=vec2(UV.y,facade_y);
@@ -818,7 +827,7 @@ public partial class CircuitWorld : Node3D
             Color color = new Color((tint << 8) | 255u) * shade;
             color.A = 1;
             _colors[n] = _colors[n+1] = _colors[n+2] = _colors[n+3] = color;
-            if (texture == 6) _colors[n].A = _colors[n+3].A = 0;
+            if (texture == 6 || texture == WallRail) _colors[n].A = _colors[n+3].A = 0;
             if (texture == -2)
             {
                 _types[n] = new Vector2(-3,from);

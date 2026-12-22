@@ -29,7 +29,7 @@ public partial class RaceCar
             for(int end=0;end<2;end++)
             {
                 var panel=car._parts[end];
-                if(!panel.Detached && panel.Mesh.Mesh==panel.Intact) continue;
+                if(!panel.Detached && panel.Current==panel.Intact) continue;
                 var pair=bodywork[end]??=new BodyExchange(this,panel);
                 pair.Begin(pitSide);
             }
@@ -137,7 +137,7 @@ public partial class RaceCar
                 attached=!panel.Detached;
                 if(attached)
                 {
-                    oldPart.Mesh=panel.Mesh.Mesh;
+                    oldPart.Mesh=panel.Current;
                     oldGrip=Sockets(oldPart.Mesh,pit);
                 }
                 newPart.Mesh=panel.Intact;

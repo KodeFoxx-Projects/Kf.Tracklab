@@ -169,12 +169,7 @@ static class CornerExperimentChecks
 
     static void Crest()
     {
-        var track=new Circuit
-        {
-            Name="Crest",Closed=true,PitEnabled=false,Width=16,
-            Points=[new(-620,0,85),new(0,0,150,Elevation:24),new(90,65,112,Elevation:18),
-                new(680,65,75,Elevation:-12),new(680,490,85),new(-620,490,70)]
-        };
+        var track=PracticeExample.CircuitFor(PracticeExample.Bend.Crest);
         var layout=Geometry.Build(track);
         var guide=new RaceLine(track,layout);
         var drill=new CornerPractice(track,layout,guide,CarClass.Formula,1);
@@ -284,6 +279,24 @@ static class CornerExperimentChecks
 
     public static void Run()
     {
+        foreach(var bend in Enum.GetValues<PracticeExample.Bend>())
+        {
+            var lesson=new PracticeExample(bend);
+            foreach(var pair in new[]{lesson.Formula,lesson.Clio})
+            {
+                var a=pair.Reference!;
+                var b=pair.Other!;
+                Check(!pair.Rejected && pair.Comparison && !pair.Short && a.Path[0]==b.Path[0],"example setup");
+                Check(bend switch
+                {
+                    PracticeExample.Bend.Crest=>a.Gate<=b.Gate && a.Finish<=b.Finish,
+                    PracticeExample.Bend.Linked=>a.Pickup<b.Pickup && a.ApexSpeed>b.ApexSpeed &&
+                        a.ExitSpeed<b.ExitSpeed && a.Gate>b.Gate && a.Finish>b.Finish,
+                    _=>b.Pickup<a.Pickup && b.ExitSpeed>a.ExitSpeed && b.Gate<a.Gate && b.Finish<a.Finish
+                },"example gate and finish");
+                Console.WriteLine($"Lesson {bend} · apex {a.ApexSpeed:F1} → {b.ApexSpeed:F1} m/s · pickup {a.Pickup:F1} → {b.Pickup:F1} m · gate {b.Gate-a.Gate:+.000;-.000} s · finish {b.Finish-a.Finish:+.000;-.000} s");
+            }
+        }
         MirroredMarkers(1);
         MirroredMarkers(-1);
         var turn=new CornerPractice.Markers();
@@ -296,13 +309,7 @@ static class CornerExperimentChecks
         Crest();
         foreach(bool pair in new[]{false,true})
         {
-            var track=new Circuit
-            {
-                Name=pair?"Opposite turns":"Hairpin",Closed=true,PitEnabled=false,Width=14,
-                Points=pair?
-                    [new(-500,0,60),new(0,0,25),new(45,55,25),new(550,55,75),new(550,450,75),new(-500,450,60)]:
-                    [new(-500,0,65),new(0,0,18),new(-480,270,55),new(-650,270,60),new(-650,0,60)]
-            };
+            var track=PracticeExample.CircuitFor(pair?PracticeExample.Bend.Linked:PracticeExample.Bend.Hairpin);
             var layout=Geometry.Build(track);
             var guide=new RaceLine(track,layout);
             var drill=new CornerPractice(track,layout,guide,CarClass.Formula,1);

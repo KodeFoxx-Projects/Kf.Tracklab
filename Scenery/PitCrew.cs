@@ -10,6 +10,11 @@ public partial class RaceCar
     internal Mechanic.Library? PitAssets { get; set; }
     internal Vector3 ServiceWheel(int side)=>_wheelStates[side<0?0:1].Seat;
 
+    internal void DeflectCrew(Vector3 from,ref Vector3 point,ref Vector3 velocity,float radius)
+    {
+        if(_service?.Root.Visible==true) _service.Deflect(from,ref point,ref velocity,radius);
+    }
+
     // Sample the simulation clock after PlaceCar. No animation clock runs
     // during pause, and a skipped frame cannot leave an empty hub at release.
     internal void ServicePose(PitService work,float remaining,int pitSide,bool low)
@@ -61,13 +66,24 @@ public partial class RaceCar
             Deflect(fitters,from,ref point,ref velocity,radius);
             Deflect(operators,from,ref point,ref velocity,radius);
             Deflect(receivers,from,ref point,ref velocity,radius);
+            foreach(var pair in bodywork)
+            {
+                if(pair==null) continue;
+                Deflect(pair.Remove,from,ref point,ref velocity,radius);
+                Deflect(pair.Install,from,ref point,ref velocity,radius);
+            }
         }
 
         static void Deflect(Mechanic[] people,Vector3 from,ref Vector3 point,ref Vector3 velocity,float radius)
         {
             foreach(var person in people)
-                if(person?.Visible==true)
-                    StopLoosePart(from,ref point,ref velocity,radius,person.GlobalPosition,.32f,1.76f);
+                Deflect(person,from,ref point,ref velocity,radius);
+        }
+
+        static void Deflect(Mechanic? person,Vector3 from,ref Vector3 point,ref Vector3 velocity,float radius)
+        {
+            if(person?.Visible==true)
+                StopLoosePart(from,ref point,ref velocity,radius,person.GlobalPosition,.32f,1.76f);
         }
 
         public ServiceTeam(RaceCar owner,bool low)

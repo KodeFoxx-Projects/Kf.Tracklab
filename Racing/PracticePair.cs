@@ -12,7 +12,8 @@ public sealed partial class CornerPractice
         internal const int Steps=240;
         internal readonly record struct Sample(V Position,float Speed,float Time);
         internal sealed record Pass(Sample[] Path,LineChoice Line,bool Manual,Markers Marks,
-            bool Missed,float? Release,float Minimum,float? Pickup,float Exit,float Gate,float Finish);
+            bool Missed,float? Release,float Minimum,float? Pickup,float Exit,float Gate,float Finish,
+            float ApexSpeed,float ExitSpeed);
 
         internal Pass? Reference, Other;
         internal float Start, End, Exit;
@@ -87,7 +88,7 @@ public sealed partial class CornerPractice
             return;
         }
         var pass=new Pair.Pass(pair.Path,Choice,Manual,Driven,MissedInside,BrakeRelease,
-            MinimumAt,ThrottlePickup,ExitTime,DownstreamTime.Value,Time);
+            MinimumAt,ThrottlePickup,ExitTime,DownstreamTime.Value,Time,ApexSpeed,ExitSpeed);
         if(!Manual && Choice==LineChoice.Reference) pair.Reference=pass;
         else if(pair.Reference!=null) pair.Other=pass;
         pair.Compare();

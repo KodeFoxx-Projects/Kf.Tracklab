@@ -12,17 +12,20 @@ public partial class Studio
         lessonA=new Vector2[Pair.Steps+1], lessonB=new Vector2[Pair.Steps+1],
         speedsA=new Vector2[Pair.Steps+1], speedsB=new Vector2[Pair.Steps+1];
 
-    void DrawLessonGraphs(Pair pair,Rect2 map,Rect2 graph)
+    void DrawLessonGraphs(Pair pair,Rect2 map,Rect2 graph,bool reveal=true)
     {
+        var layout=example?.Course??this.layout;
+        var track=example?.Track??this.track;
         var a=pair.Reference!.Path;
-        var b=pair.Other?.Path;
+        var b=reveal?pair.Other?.Path:null;
         Color first=LapColor(true),second=LapColor(false);
         Box(map,Ink,8);
         Box(graph,Ink,8);
         var plot=graph.GrowIndividual(-37,-39,-18,-27);
         Vector2 min=Vector2.Inf,max=-Vector2.Inf;
         float low=float.MaxValue,high=0;
-        int apexIndex=Array.FindIndex(layout.Road,s=>s.Segment==practice!.Knot);
+        int knot=example==null?practice!.Knot:1;
+        int apexIndex=Array.FindIndex(layout.Road,s=>s.Segment==knot);
         float centre=layout.Road[apexIndex].Distance;
         for(int i=0;i<=Pair.Steps;i++)
         {

@@ -73,6 +73,32 @@ The separate headless Godot check used the preview 76 source with the new cap me
 
 Run `dotnet run -c Release --project Tests/Racing -- --pit-bays` for the [preview 75 pit test](https://github.com/KodeFoxx-Projects/Kf.Tracklab/blob/877de5a62f2fc6247b03f507eda603e5b3b3d9afa3fd258401d05c3c47dad803/Tests/Racing/PitChecks.cs). On the same 15 circuits, all five classes stopped and rejoined without a recorded impact. The worst final alignment error across 75 stops was 0.106 m.
 
+## Exposed ends and escape surfaces
+
+The [preview 77](https://github.com/KodeFoxx-Projects/Kf.Tracklab/commit/68ad50c7a9132dcc85ea4e73443ea49e79e2e407f3a947b2b85b27e5ed6c7680) solver missed a wall tip between the centre and axle discs of a Formula car moving sideways by 8 cm. The new check sweeps the tip against each straight flank. The `--barriers` test covers 120 combinations of five classes, six materials, both sides and both ends of the car. Each combination checks an 8 cm crossing, an 8 m crossing, yaw alone, moving away and passing parallel in the clear.
+
+The [edited-circuit test](../Tests/Racing/BarrierEndChecks.cs) approaches a finite wall at 68 m/s along the car's heading and 9.6 m/s sideways. Both heading directions, both wall tips and each half of the flank give 240 combinations across the five classes and six materials. Each glancing pass registered one yellow impact. The 240 parallel passes, 240 departures and 240 reruns after editing the wall to Open registered no impacts. All 30,720 paired steps at 1× and 8× matched. The test allows 1 mm of numerical tolerance at the tip for the body and wheel patches.
+
+A separate set of 60 approaches starts the car's nose 10 m from concrete at 40 m/s and steps the live tyre model at 120 Hz. A street straight supplies paving. A second straight includes a grass verge. The outside bend uses its generated gravel bed. For all five classes, coasting slowed the car more on the grass approach than on the paved one and most on gravel. Full braking left less speed at the wall than coasting. For each of the 15 class and surface pairs, the wet run hit faster than its dry counterpart under full braking.
+
+| Formula approach | Coast, dry or wet | Full brake, dry | Full brake, wet |
+|---|---:|---:|---:|
+| Paving | 39.32 m/s | 33.14 m/s | 34.19 m/s |
+| Grass verge | 39.09 m/s | 34.47 m/s | 35.27 m/s |
+| Gravel bed | 38.18 m/s | 35.54 m/s | 36.01 m/s |
+
+These are game tuning checks. The approaches cover different distances on each surface and do not estimate real-world braking or crash safety.
+
+## Surface marks and compression
+
+The latest strike leaves a scuff along the sliding direction. Its strength follows closing speed. The solver's compression controls a local visual crease of up to 18 cm. Concrete has zero compression and keeps its shape. The physical collision face stays fixed. A later impact replaces the mark. The replay hides it until the contact frame, and ending the session clears it.
+
+The Windows x64 probe used [preview 77 source](https://github.com/KodeFoxx-Projects/Kf.Tracklab/commit/68ad50c7a9132dcc85ea4e73443ea49e79e2e407f3a947b2b85b27e5ed6c7680) with the [flank correction](https://github.com/KodeFoxx-Projects/Kf.Tracklab/blob/60569bbc38e2ae274a9c96f48407dd7bfc24786615adca0946ad6aa622be587c/Racing/BarrierContact.cs), the wall changes and a temporary inspection camera. All 150 headless replay cases above passed again, including checks of the material parameters at impact, during playback and after leaving. The rendered check compared 36 Formula strikes at 58 m/s against the same views with the effect cleared. It covered six materials at 7°, 40° and 90° in dry and wet conditions on an RTX 4080 running OpenGL at 960 × 600. The inspection camera hid the car to expose the contact patch.
+
+The first pair shows a dry 7° scrape and the second a dry 90° impact. Each pair shows the clear face followed by its marked state. Rows show concrete, rail, belted tyres, modular blocks, steel and foam, and pit-end absorbers.
+
+![Clean and marked wall faces after a scrape and a square strike](media/05-barrier-marks.jpg)
+
 ## Tyre packs and modular absorbers
 
 The [Blender source](../tools/blender/Barriers/caps.py) generates two levels of detail for the tyre shoulders and rounded modular caps. Run `blender --background --factory-startup --python-exit-code 1 --python tools/blender/Barriers/caps.py` from the repository root. The exporter checks the four meshes, bounds, vertex colours and triangle budgets. The tyres have 112 and 48 triangles, the modular tops 106 and 22. Both sit behind the existing collision face. Tight transitions can omit the top detail. The continuous belt, fence and openings stay in place.

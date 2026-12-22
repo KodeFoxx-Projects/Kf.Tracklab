@@ -14,8 +14,8 @@ public partial class CircuitWorld
         var q=b.Position+Right(b.Tangent)*offset;
         float h=EdgeHeight(a,offset), k=EdgeHeight(b,offset);
         uint colour=((int)(a.Distance/24)%5) switch { 0=>0x862335u,1=>0x21435du,_=>0xe3dbc5u };
-        _batch.Quad(At(p,h-.55f),At(p,h+1.12f),At(q,k+1.12f),At(q,k-.55f),colour,0,.86f);
-        Strip(a,b,offset,offset,offset*1.04f,offset*1.04f,1.12f,0xe9e5db);
+        _batch.Quad(At(p,h-.55f),At(p,h+1.12f),At(q,k+1.12f),At(q,k-.55f),colour,WallPaint,.86f);
+        Strip(a,b,offset,offset,offset*1.04f,offset*1.04f,1.12f,0xe9e5db,WallPaint);
         if(!_coarse)
         {
             _batch.Quad(At(p,h+1.12f),At(p,h+3.33f),At(q,k+3.33f),At(q,k+1.12f),

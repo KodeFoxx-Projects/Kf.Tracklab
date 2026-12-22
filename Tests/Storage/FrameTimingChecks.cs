@@ -69,5 +69,13 @@ static class FrameTimingChecks
             Check(frames.Begin(t+16_000,true)==null,"normal frame");
         }
         Check(GC.GetAllocatedBytesForCurrentThread()==before,"no allocations on ordinary frames");
+        frames.Mark(FrameEvent.Dispatch);
+        frames.Current.Carrier=5_200;
+        frames.Current.TowSound=610;
+        frames.End(19_023_000);
+        var tow=frames.Begin(19_090_000,true);
+        Check(tow is {Events:FrameEvent.Dispatch,Process:7000,Between:67000} &&
+            tow.Value.Describe().Contains("carrierMs=5.20 towSoundMs=0.61"),
+            "dispatch frame includes nested audio without subtracting it twice");
     }
 }

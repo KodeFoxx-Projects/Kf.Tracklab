@@ -93,6 +93,7 @@ public partial class Studio
             TowShot(0);
             return;
         }
+        world.ShowBarrierHit();
         doubleCar=new RaceCar { DebrisHeight=world.HeightAt };
         AddChild(doubleCar);
         doubleCar.Setup(carClass,Variant,femaleDriver);
@@ -144,6 +145,7 @@ public partial class Studio
             PlaceCar(car,hit.Point,hit.Heading,hit.Height);
             car.Animate(approachTravel,hit.Steering*.39f,hit.Brake>.1f);
             DamageBody(car,replay:true);
+            if(!race.KerbFailure) world.ShowBarrierHit(race.LastBarrierHit);
             if(!muted && !race.KerbFailure) sound.Impact(true,race.ImpactSpeed,HitWheel,race.LastBarrierHit.Material);
         }
         PlaceCar(car,p,f,Mathf.Lerp(a.Height,b.Height,amount));
@@ -208,15 +210,18 @@ public partial class Studio
 
     void PrepareCarrier()
     {
+        frameTimings.Mark(FrameEvent.CarrierReady);
         ulong start=Time.GetTicksUsec();
         stagedRig=new RecoveryRig{Fleet=Math.Max(0,recoveryFleet),Visible=false};
         AddChild(stagedRig);
+        frameTimings.Current.Carrier+=Time.GetTicksUsec()-start;
         playtest?.Write("recovery",FormattableString.Invariant(
             $"Flatbed prepared · fleet={stagedRig.Fleet} replayS={reel:F2} cpuMs={(Time.GetTicksUsec()-start)/1000f:F2}"));
     }
 
     void SetupRig()
     {
+        frameTimings.Mark(FrameEvent.Dispatch);
         ulong start=Time.GetTicksUsec();
         recoveryBay=PitBay.For(layout);
         pitApproach=RecoveryPath.PitApproach(layout,world.Clearance,track.Width,recoveryBay);
@@ -310,8 +315,10 @@ public partial class Studio
         var hook=extension>0 ? rig!.ToLocal(point+Vector3.Up*(sling+.31f)):Vector3.Zero;
         rig.Animate(dt,0,hook,carHalfWidth*.93f,carHalfLength*.60f,sling,rig.Transform.AffineInverse()*transform,extension);
         model.BrakeHeat(dt,0,0);
+        ulong audioAt=Time.GetTicksUsec();
         if(!muted) sound.TowEngine(velocity,true);
         sound.CraneMotion(lift,muted);
+        frameTimings.Current.TowSound+=Time.GetTicksUsec()-audioAt;
         var centre=World(V.Lerp(incidentPoint,carrierPath.Park-approach*RecoveryPath.DeckOffset,.5f),point.Y);
         if(reel<LiftCut)
         {
@@ -418,8 +425,17 @@ public partial class Studio
                 PrepareCarrier();
             details.UpdateEquipment(dt,0,false,"red");
             if(reel<TruckCut) ReplayShot(dt);
-            else if(reel<PitCut) TowShot(dt);
-            else PitShot(dt);
+            else
+            {
+                ulong carrierAt=Time.GetTicksUsec();
+                if(reel<PitCut) TowShot(dt);
+                else
+                {
+                    if(prev<PitCut) frameTimings.Mark(FrameEvent.Unload);
+                    PitShot(dt);
+                }
+                frameTimings.Current.Carrier+=Time.GetTicksUsec()-carrierAt;
+            }
             if(prev<DriveCut && reel>=DriveCut && radioQueue.Count==0)
                 Radio("","secured",priority:3);
             if(reel>=GarageCut) FinishTow(false);
@@ -454,6 +470,7 @@ public partial class Studio
     }
     void ClearRecovery()
     {
+        world.ShowBarrierHit();
         if(GodotObject.IsInstanceValid(wreckShadow)) wreckShadow!.Transform=originalShadow;
         wreckShadow=null;
         rig?.QueueFree(); stagedRig?.QueueFree(); doubleCar?.QueueFree();

@@ -521,7 +521,9 @@ public partial class RaceCar
                         w.Velocity.X*=.87f;
                         w.Velocity.Z*=.88f;
                     }
-                    else w.Velocity.Y=0;
+                    // The initial lean can lift the supported tread above its
+                    // release point. Correct the pose without cancelling lift.
+                    else if(w.Velocity.Y<0) w.Velocity.Y=0;
                     var surface=DebrisTrack?.DebrisSurface(new(point.X,point.Z));
                     if(w is WheelState { Torn:true } rim && surface is not (Surface.Grass or Surface.Gravel))
                         Strike(rim,new(point.X,ground+.015f,point.Z),w.Velocity);

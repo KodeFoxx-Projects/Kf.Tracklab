@@ -82,8 +82,8 @@ public partial class Studio
     static string LessonAdvice(Pair.Pass a,Pair.Pass b)
     {
         if(b.Missed) return "B missed the inside target. Try A’s turn-in point and check the gap at the exit.";
-        if(b.Finish>a.Finish+.005f && b.Gate<a.Gate-.005f)
-            return "B led at the gate but lost time before the next braking zone. Keep A for this section.";
+        if(Math.Abs(a.Gate-b.Gate)>=.005f && (b.Finish-a.Finish)*Math.Sign(b.Gate-a.Gate)<.005f)
+            return "The gate and finish disagree. Try both lines again through the next braking zone.";
         if(Math.Abs(a.Gate-b.Gate)<.005f) return "Under 5 ms at the gate. Try one change and repeat before choosing a line.";
         bool wins=b.Gate<a.Gate;
         if(b.Pickup>a.Pickup+1 && wins)
@@ -105,6 +105,7 @@ public partial class Studio
         FloatBox(panel,16);
         Box(panel,Panel,16);
         x+=20;
+        if(example!=null) { DrawPracticeExample(example,x,y); return; }
         Label($"Turn {layout.TurnNumber(p.Knot)}    /    Compare lines",x,y+29,22,Text,bold);
         Label($"{CarNames[ClassId]}    ·    Dry    ·    Private lesson",x+880,y+29,14,Dim,bold,1);
         bool bad=!p.Valid || pair.Rejected;
@@ -139,7 +140,7 @@ public partial class Studio
                     $"Finish   {LessonGap(b.Finish-a.Finish)}      Last lead change   {lead}",x,y+368,14,Text,bold,0,880);
             }
             else Label($"A    /    Exit   {a.Exit:F3} s      {gate}   {a.Gate:F3} s      Finish   {a.Finish:F3} s",x,y+368,14,Text,bold);
-            Label("Move along the speed graph    ·    Shift + Left / Right    ·    LB / RB",x,y+403,13,Dim);
+            Label("Move on graph   ·   Shift + Left / Right   ·   LB / RB",x,y+403,13,Dim);
             Button(new(x+636,y+387,117,32),"−  Step",()=>MoveLessonCursor(-1));
             Button(new(x+761,y+387,119,32),"+  Step",()=>MoveLessonCursor(1));
             Label("Line B",x,y+452,14,Text,bold);
@@ -147,6 +148,8 @@ public partial class Studio
             Choice(new(x+70,y+432,810,40),lines[1..],(int)lessonChoice-1,i=>lessonChoice=(LineChoice)(i+1));
         }
         else Label("A clean reference is required before comparing two runs.",x,y+110,16,Dim);
+        examplesButton=new(x+440,y+387,182,32);
+        Button(examplesButton,"3 guided examples",OpenExamples,hint:"Predict the quicker approach");
         Button(new(x,y+494,218,40),a==null?"Retry reference":"Watch line B",()=>StartLessonPass(false),
             primary:true,hint:"Watch matched drive",padDefault:true);
         Button(new(x+230,y+494,214,40),"Drive myself",a==null?null:()=>StartLessonPass(true),hint:"Drive a matched attempt");

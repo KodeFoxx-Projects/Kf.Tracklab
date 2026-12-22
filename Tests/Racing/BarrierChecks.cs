@@ -77,6 +77,8 @@ static class BarrierChecks
     public static void Run(bool details=false)
     {
         HotLap.CheckBarrierBody(details);
+        HotLap.CheckBarrierEnds();
+        HotLap.CheckRunoff(details);
         CheckStunts();
         var grid=new BarrierGrid();
         grid.Add(new(new(0,-5),V.Zero,BarrierMaterial.SteelRail));
@@ -200,6 +202,78 @@ namespace TrackLab
     // The test assembly sets the last 1/120 s of travel into the same wall.
     public sealed partial class HotLap
     {
+        // Start the nose ten metres from an identical concrete face. The
+        // street fixture supplies paving, the open straight a grass verge
+        // and the outside of the bend an actual generated gravel bed.
+        internal static void CheckRunoff(bool details)
+        {
+            int cases=0;
+            var coast=new Dictionary<(CarClass,float),float>();
+            foreach(var surface in new[]{Surface.Asphalt,Surface.Grass,Surface.Gravel})
+            {
+                var track=new Circuit
+                {
+                    Name="Escape",Closed=true,Width=16,PitSegment=2,VenueId=surface==Surface.Asphalt?Antwerp.Id:null,
+                    Points=[new(-300,0,45),new(300,0,45),new(300,260,45),new(-300,260,45)]
+                };
+                for(int i=0;i<track.Points.Count;i++) track.Points[i]=track.Points[i] with {LeftBarrier=BarrierMaterial.Concrete};
+                var layout=Geometry.Build(track);
+                var line=new RaceLine(track,layout);
+                var walls=new ClearanceMap();
+                walls.Build(layout,track.Width*.5f);
+                var road=Enumerable.Range(0,layout.Road.Length-1);
+                int index=surface==Surface.Gravel?road.MaxBy(i=>walls.Gravel(i,-1).stop):
+                    road.MinBy(i=>layout.Road[i].Position.LengthSquared());
+                var face=walls.Face(index,-1);
+                foreach(var group in Enum.GetValues<CarClass>())
+                {
+                    float dry=0;
+                    foreach(float wet in new[]{0f,1f})
+                    foreach(float brake in new[]{0f,1f})
+                    {
+                        string label=$"{group} {surface} wet={wet} brake={brake}";
+                        var race=new HotLap(track,layout,line,group,RunPlan.Push) {AutoDrive=false};
+                        var tyres=wet==0?TyreOptions.Default(group):TyreCompound.Wet;
+                        if(!race.ConfigureTyres(tyres,wet)) throw new Exception(label+" tyres");
+                        race._state=State.Running;
+                        race.Forward=-V.Normalize(SurfaceMap.Right(face.B-face.A));
+                        float nose=race._car.HalfWidth+race._car.Wheelbase*.5f-.25f;
+                        race.Position=(face.A+face.B)*.5f-race.Forward*(10+nose);
+                        race._velocity=40;
+                        race._road=SurfaceMap.Project(layout.Road,race.Position);
+                        race.RefreshContacts();
+                        int patches=0;
+                        for(int t=0;t<100 && race.ImpactCount==0;t++)
+                        {
+                            if(race.Surface==surface) patches++;
+                            race.Step(1f/120,0,0,brake);
+                        }
+                        var hit=race.LastBarrierHit;
+                        float speed=hit.ClosingSpeed;
+                        if(patches<4 || race.ImpactCount!=1 || hit.Material!=BarrierMaterial.Concrete || !(speed is >0 and <40) ||
+                            Math.Abs(speed-hit.Incoming.Length())>.005f || hit.Outgoing.Length()>hit.Incoming.Length())
+                            throw new Exception(label+" runoff or energy");
+                        if(brake==0)
+                        {
+                            if(coast.TryGetValue((group,wet),out float previous) && speed>=previous)
+                                throw new Exception(label+" missing extra drag");
+                            coast[(group,wet)]=speed;
+                        }
+                        else
+                        {
+                            if(speed>=coast[(group,wet)] || wet>0 && speed<=dry)
+                                throw new Exception(label+" brake response");
+                            dry=speed;
+                        }
+                        if(details) Console.WriteLine(FormattableString.Invariant(
+                            $"RUNOFF {label} ticks={patches} in={speed:F3} out={hit.Outgoing.Length():F3}"));
+                        cases++;
+                    }
+                }
+            }
+            Console.WriteLine($"Runoff passed: {cases} dry/wet coasting and braking approaches.");
+        }
+
         internal static void CheckBarrierBody(bool details)
         {
             int sweeps=0, contacts=0, severe=0, repeats=0, flanks=0;

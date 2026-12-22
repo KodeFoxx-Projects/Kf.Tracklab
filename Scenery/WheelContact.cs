@@ -69,7 +69,7 @@ public partial class RaceCar
             var centre=car.Origin+car.Basis.Z*Mathf.Lerp(front,rear,i*.25f);
             StopLoosePart(from,ref point,ref velocity,radius,centre,width*.91f,height);
         }
-        if(_service?.Root.Visible==true) _service.Deflect(from,ref point,ref velocity,radius);
+        DeflectCrew(from,ref point,ref velocity,radius);
     }
 
     // Only the most recent metal contact at each corner needs to be stored

@@ -113,6 +113,7 @@ public partial class Studio
         GD.Print($"Wheel motion CPU · {incidents} runs × 120 ticks · p95 of run means {costs[(95*incidents-1)/100]:F2} µs/tick · {allocated} managed bytes after pool warm-up");
         VerifyLooseClearance();
         VerifyWheelBarrier(live);
+        VerifyWheelLanding(live);
         live.Free(); replay.Free();
         if(DisplayServer.GetName()!="headless") await CaptureWheelDamage(capture);
         GD.Print($"Wheel damage passed · {models} models · {incidents} corner cycles · tyre, rim, link, hub, replay and repair");
@@ -193,6 +194,82 @@ public partial class Studio
             }
         }
         GD.Print($"Loose wheel contacts passed · {checks} banked barrier sweeps");
+    }
+
+    static void VerifyWheelLanding(RaceCar body)
+    {
+        // A banked Meadow Club corner retains the normal runoff planner.
+        // Highbank itself has no gravel beds.
+        var club=Examples.All().Single(c=>c.Name=="Meadow Club");
+        club.Points[2]=club.Points[2] with { Banking=-14,Kerb=KerbMode.Both };
+        var course=Geometry.Build(club);
+        var map=new ClearanceMap();
+        map.Build(course,club.Width*.5f,club.Forest);
+        var field=new TerrainHeightField();
+        using var paint=new StandardMaterial3D();
+        field.Attach(body,paint);
+        field.Build(club,course,true,map);
+        var drive=new HotLap(club,course,new RaceLine(club,course),CarClass.Formula,RunPlan.Push);
+        body.DebrisHeight=field.HeightAt;
+        string[] names=["FrontLeftWheel","FrontRightWheel","RearLeftWheel","RearRightWheel"];
+        int checks=0;
+        foreach(var surface in new[]{Surface.Asphalt,Surface.Kerb,Surface.Grass,Surface.Gravel})
+        {
+            var sample=(from i in Enumerable.Range(1,course.Road.Length-2)
+                let road=course.Road[i]
+                where surface!=Surface.Kerb || Math.Abs(road.Banking)>=10
+                from side in new[]{-1,1}
+                let gravel=map.Gravel(i,side)
+                let offset=surface switch { Surface.Asphalt=>0, Surface.Kerb=>club.Width*.5f+1,
+                    Surface.Grass=>club.Width*.5f+5.5f,_=>(gravel.start+gravel.stop)*.5f }
+                let start=road.Position+SurfaceMap.Right(road.Tangent)*side*offset
+                where drive.DebrisSurface(start)==surface &&
+                    drive.DebrisSurface(start+road.Tangent*6)==surface
+                select (start,road.Tangent,road.Banking)).First();
+            foreach(bool torn in new[]{false,true})
+            for(int corner=0;corner<4;corner++)
+            {
+                body.DebrisTrack=drive; // Repair clears the previous session.
+                var wheel=body.GetNode<MeshInstance3D>(names[corner]);
+                float radius=wheel.Position.Y,halfWidth=wheel.GetAabb().Size.X*.5f;
+                var right=World(sample.Tangent*Math.Sign(wheel.Position.X),0);
+                body.Basis=new(right,Vector3.Up,right.Cross(Vector3.Up));
+                body.Position=World(sample.start,field.HeightAt(sample.start))-body.Basis*(wheel.Position with { Y=0 });
+                var impact=new BarrierImpact(sample.start,sample.Tangent,BarrierMaterial.Concrete,
+                    -sample.Tangent*10,default,10,0,corner,0);
+                body.MatchWheel(corner,torn?WheelDamage.Torn:WheelDamage.Detached,torn,false,10,impact);
+                var piece=torn?body.GetNode<MeshInstance3D>("LooseTyre"+corner):wheel;
+                bool landed=false,bounced=false,rolled=false;
+                float lastTilt=0;
+                for(int tick=0;tick<600;tick++)
+                {
+                    var previous=piece.Transform;
+                    body.RollWheels(StepTime);
+                    var p=new V(piece.Position.X,piece.Position.Z);
+                    float height=field.HeightAt(p);
+                    // Measure support directly from the rendered axle, independent of the roll state.
+                    var normal=new Vector3(height-field.HeightAt(p+V.UnitX*radius),radius,
+                        height-field.HeightAt(p+V.UnitY*radius)).Normalized();
+                    float tilt=Math.Min(1,Math.Abs(normal.Dot(piece.Basis.X)));
+                    float gap=(piece.Position.Y-height)*normal.Y-radius*MathF.Sqrt(1-tilt*tilt)-halfWidth*tilt;
+                    if(!float.IsFinite(gap) || gap<-.015f)
+                        throw new InvalidOperationException($"Loose wheel on {surface} · corner {corner} · gap {gap:F3}");
+                    if(tick>36 && gap<.025f && drive.DebrisSurface(p)==surface) landed=true;
+                    if(landed && gap>.045f) bounced=true;
+                    if(landed && gap<.025f && previous.Basis.Y.DistanceTo(piece.Basis.Y)>.02f &&
+                        Math.Abs(tilt-lastTilt)>.0005f) rolled=true;
+                    lastTilt=tilt;
+                }
+                var rest=piece.Transform;
+                body.RollWheels(.5f);
+                if(!landed || !bounced || !rolled || rest!=piece.Transform || Math.Abs(piece.Basis.X.Y)<.95f)
+                    throw new InvalidOperationException($"Loose wheel on {surface} · corner {corner} · tyre {torn} · landed {landed}, bounced {bounced}, rolled {rolled}, settled {rest==piece.Transform}");
+                body.Repair();
+                checks++;
+            }
+            GD.Print($"Loose tyre and assembly · {surface} · {sample.Banking:F1}° · four corners");
+        }
+        GD.Print($"Loose wheel landings passed · {checks} bounce, roll and settle checks");
     }
 
     async Task CaptureWheelDamage(Func<string,Task> capture)

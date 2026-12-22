@@ -19,7 +19,7 @@ public partial class Studio
     PadPage CurrentPage => new(dialog,home,controllerOpen,view==View.Race && racePaused,
         pitPanel,confirmCrash,confirmExit,mixOpen,deskOpen,pauseHelp,weatherChoice>=0,forecastOpen,voiceList,
         lapScreen,lapScreen && lapList,backInPit,MenuSubpage);
-    int MenuSubpage => deskOpen ? (deskTab!=0?1:InLogReport?2:0) : ReviewingCorner ? 1 : dialog switch {
+    int MenuSubpage => deskOpen ? (deskTab!=0?1:InLogReport?2:0) : ReviewingCorner ? (example==null?1:2) : dialog switch {
         Dialog.Graphics=>settingsPage,
         Dialog.Library=>importPreview!=null?int.MinValue:revisions!=null?-1-revisionPage:page,
         Dialog.Layouts=>venuePage,
@@ -165,6 +165,8 @@ public partial class Studio
                 ? VoiceField(drawnPage.Voices) : default;
             if(page.Dialog==Dialog.Setup && drawnPage.Dialog is Dialog.StartWeather or Dialog.StartReview)
                 padArea=weatherButton;
+            if(ReviewingCorner && example==null && drawnPage is {Dialog:Dialog.None,Subpage:2,Desk:false})
+                padArea=examplesButton;
             if(page.Dialog==Dialog.Graphics && drawnPage.Dialog==Dialog.Graphics &&
                 drawnPage.Subpage==ResultDevicePage && page.Subpage==deviceOrigin)
                 padArea=deviceButton;
@@ -414,6 +416,7 @@ public partial class Studio
             else if (weatherChoice>=0) PreviewWeather(-1);
             else if (pitPanel) pitPanel=false;
             else if (view==View.Race && pauseHelp) pauseHelp=false;
+            else if (ReviewingCorner && example!=null) CloseExamples();
             else if (ReviewingCorner) EndSession();
             else if (view==View.Race && backInPit && !racePaused) EndSession();
             else if (view==View.Race) PauseRace(false);

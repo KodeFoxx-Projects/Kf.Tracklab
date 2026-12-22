@@ -354,6 +354,19 @@ public partial class Studio
                 car.DetachedPartCount==0,"persistent side dents");
             car.Repair();
             Check(shell.Mesh==intact && nose.Mesh==bumper && car.CrushAmount==0,"dents restored");
+            foreach(int corner in new[]{1,3})
+            {
+                car.Crush(.54f,60,corner);
+                Check(car.Fragments==2,"left and right shell fragments");
+                for(int side=0;side<2;side++)
+                {
+                    var sheet=car.GetNode<MeshInstance3D>("TornPanel"+side);
+                    var bounds=sheet.GetAabb();
+                    Check(bounds.Size.X>.02f && (side==0?bounds.End.X<=.0001f:bounds.Position.X>=-.0001f),
+                        "torn shell crossed the centreline");
+                }
+                car.Repair();
+            }
             int repairedChildren=0;
             for(int pass=0;pass<2;pass++)
             {

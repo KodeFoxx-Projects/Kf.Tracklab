@@ -31,6 +31,7 @@ public partial class Studio
     void StartControl()
     {
         impacts=damage=mistakes=lamps=0;
+        world.ShowBarrierHit();
         loggedCooling=warnedCooling=false;
         cleaningDebris=false;
         pitCalled=false;
@@ -146,6 +147,7 @@ public partial class Studio
         if(race.ImpactCount!=impacts)
         {
             impacts=race.ImpactCount;
+            world.ShowBarrierHit(race.LastBarrierHit);
             if(!muted) sound.Impact(true,race.ImpactSpeed,HitWheel,race.LastBarrierHit.Material);
             if(race.Damage>damage || HitWheel==WheelDamage.Detached && model.HangingCount>0)
             {
