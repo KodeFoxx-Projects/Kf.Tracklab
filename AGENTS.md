@@ -2,6 +2,16 @@
 
 Work on `release/0.5` for Windows x64 and universal macOS. Leave the closed 0.4 release intact. Use an isolated test profile for probes and keep personal circuit files, telemetry, local map references, logs and credentials out of commits. Use `logging.md` for local run diagnostics. Confirm Windows behaviour on Windows before claiming a Windows playtest.
 
+## YAGNI and verification
+
+These rules apply to every model and team on Windows and macOS.
+
+- Solve the current problem with the smallest clear change. Avoid speculative abstractions, unrelated cleanup and tooling detours unless they unblock the work. Use type safety where it prevents invalid states or catches mistakes. Propose bold ideas when the benefit is concrete and explain how to measure it.
+- Prove every fix. Reproduce the problem where possible and repeat the same scenario after the change. Matched before-and-after captures, redacted measurements or a focused reproduction are valid evidence. Record what changed, the setup, the result and any limits in the issue.
+- Start with existing checks. Use temporary scripts, probes or tests for one-off verification. Preserve the evidence, then delete those temporary files and remove diagnostic hooks before committing.
+- **Zero new permanent tests is normal.** Commit a regression test only when it catches a realistic failure that types, lint and existing coverage miss. Keep it small and deterministic. Add it to CI only when the recurring protection justifies the runtime and maintenance cost.
+- Save time and tokens across agents. Share verified results, read relevant changes and rerun checks when the code, environment or risk warrants it.
+
 ## Blender and Codex
 
 At the start of interactive game development on any developer machine, including Windows and macOS, ensure a local Blender session and Codex MCP bridge are available. Run the matching launcher from the repository root. It installs missing tools and starts Blender if the add-on is unavailable.
@@ -65,6 +75,6 @@ TrackLab is a desktop game. Windows is the primary target and macOS is supported
 
 - Treat usability as part of feature development. Preserve access to existing settings, explanations, saved data and simulation systems. If a page becomes crowded, group related actions and disclose detail on request.
 - Make menus, dropdowns, tabs, colour controls and long lists operable with a keyboard alone, gamepad, mouse and trackpad. Keep focus visible, restore it on Back, and avoid requiring hover, drag or a scroll wheel as the only way to choose a value.
-- Test the changed flows, cancellation, input switching and adjacent screens at 960 × 600, fullscreen and high display scaling. Follow [the desktop interaction checklist](docs/Desktop-UX.md). Add repeatable checks where practical and record the actual hardware evidence separately.
+- Test the changed flows, cancellation, input switching and adjacent screens at 960 × 600, fullscreen and high display scaling. Follow [the desktop interaction checklist](docs/Desktop-UX.md). Apply the verification rules above and record actual hardware evidence separately.
 
 Use [the rendering review](docs/Rendering-review.md) and [Prompting Atlas graphics terminology](https://promptingatlas.com/fields/graphics) when planning future visual features. Check actual renderer support and compare matched scene timings before recommending settings. Keep the in-game benchmark within one minute.
