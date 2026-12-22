@@ -170,6 +170,48 @@ public partial class Studio
     readonly record struct TVEffect(int Frame,int Count,SlowTVFrame Sample);
     TVEffect firstLens,firstSpray,firstGlint;
     bool tvWarmWet,glintBeforeTiming;
+    TVRenderStats? tvRenderStats;
+
+    // CLI only. Sample the last completed draw. Event timings cover that
+    // entire frame, including work unrelated to the upload or camera cut.
+    sealed class TVRenderStats(bool switchCameras)
+    {
+        int drawSamples,videoSamples,uploadFrames,switches,slowSwitches;
+        long draws,peakDraws,peakVideo;
+        ulong uploadMax,cutMax,switchMax;
+        bool pendingSwitch;
+
+        public void Sample(ulong dt,bool cut,bool uploaded)
+        {
+            long calls=(long)RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame);
+            long video=(long)RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.VideoMemUsed);
+            if(calls>0) { drawSamples++; draws+=calls; peakDraws=Math.Max(peakDraws,calls); }
+            if(video>0) { videoSamples++; peakVideo=Math.Max(peakVideo,video); }
+            if(uploaded) { uploadFrames++; uploadMax=Math.Max(uploadMax,dt); }
+            if(cut) cutMax=Math.Max(cutMax,dt);
+            if(!pendingSwitch) return;
+            pendingSwitch=false;
+            switches++;
+            switchMax=Math.Max(switchMax,dt);
+            if(dt>=50_000) slowSwitches++;
+        }
+
+        public bool SwitchDue(double elapsed)
+        {
+            if(!switchCameras || switches>=4 || elapsed<2*(switches+1)) return false;
+            pendingSwitch=true;
+            return true;
+        }
+
+        public string Describe()
+        {
+            string mean=drawSamples==0?"unavailable":Invariant($"{(double)draws/drawSamples:F1}");
+            static string Peak(long value)=>value==0?"unavailable":Invariant($"{value}");
+            return Invariant($" drawSamples={drawSamples} meanDrawCalls={mean} maxDrawCalls={Peak(peakDraws)} videoSamples={videoSamples} peakVideoBytes={Peak(peakVideo)}")+
+                Invariant($" uploadFrames={uploadFrames} uploadMaxMs={uploadMax*.001:F3} cutMaxMs={cutMax*.001:F3}")+
+                Invariant($" switchCameras={switchCameras} switches={switches} switchMaxMs={switchMax*.001:F3} switchOver50={slowSwitches}");
+        }
+    }
     TVCounters tvBaseline,tvWindowCounters,tvLastCounters;
     int tvSlowCount,tvCutCount;
     int ActiveFocusTaps=>focusScreen.Visible?currentFocusTaps:0;
@@ -275,6 +317,7 @@ public partial class Studio
             ReportEffect("spray",firstSpray);
             ReportEffect("glint",firstGlint);
             report+=Invariant($" coldMs={tvFirstDraw*.001:F3} focusWaitMs={tvFocusWait*.001:F3} focusTimeout={tvFocusTimedOut} warmWet={tvWarmWet} glintBeforeTiming={glintBeforeTiming}")+openingStats;
+            report+=tvRenderStats?.Describe();
         }
         playtest?.Write("tv-summary",report);
         GD.Print("TV_DONE "+report);
@@ -284,6 +327,8 @@ public partial class Studio
         if(DisplayServer.GetName()=="headless") throw new InvalidOperationException("TV tests require a real display");
         int Opt(string k,int def,int max) => int.TryParse(args.FirstOrDefault(x=>x.StartsWith(k+"="))?.Split('=')[1],out int v) ? Math.Clamp(v,0,max):def;
         tvSeconds=Math.Max(10,Opt("--seconds",40,3600));
+        bool switches=args.Contains("--switch-cameras") && !introProbe && !args.Contains("--tow");
+        if(switches || args.Contains("--render-stats")) tvRenderStats=new(switches);
         driveTest=args.Contains("--chase");
         carClass=(CarClass)Opt("--car",0,Garage.Cars-1);
         var venue=args.FirstOrDefault(x=>x.StartsWith("--venue=",StringComparison.Ordinal))?[8..];
@@ -439,9 +484,12 @@ public partial class Studio
             tvSlow++;
             tvSlowCount++;
         }
+        tvRenderStats?.Sample(dt,cut,counters.Uploads>tvLastCounters.Uploads);
         tvLastCounters=counters;
         if(tvInteractive && gpuMs>0) { passGpuTime+=gpuMs; passGpuSamples++; }
         var elapsed=(now-tvStart)/1000000d;
+        if(elapsed<tvSeconds && tvRenderStats?.SwitchDue(elapsed)==true)
+            CameraMode(angle==Chase.Director ? Chase.Chase : Chase.Director);
         if(tvInteractive && elapsed>=elapsedAtRefresh)
         {
             elapsedAtRefresh=elapsed+.5;
