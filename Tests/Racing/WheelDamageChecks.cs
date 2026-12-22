@@ -99,5 +99,70 @@ public sealed partial class HotLap
         }
         if(strikes.Count<3) throw new Exception("Repeated staging reused the same strike");
         Console.WriteLine($"Stunt seeds passed · 4 matched pairs · {strikes.Count} distinct impacts");
+        CheckDrivingIncidents(track);
+    }
+
+    // Feed the ordinary manual-control path from the pit exit. No pose
+    // injection, stunt driver, direct barrier call or damage override.
+    static void CheckDrivingIncidents(Circuit wetCorner)
+    {
+        const float dt=1f/120;
+        int pairs=0;
+        // A one-second turn into a street wall, an exit across the open
+        // apron and a missed braking point on wet asphalt.
+        foreach(var (track,turn,wet) in new[]{
+            (Antwerp.Create().First(),.75f,false),
+            (Heathrow.Create().First(),-.35f,false),
+            (wetCorner,0f,true)})
+        {
+            var layout=Geometry.Build(track);
+            var line=new RaceLine(track,layout);
+            foreach(var type in new[]{CarClass.Formula,CarClass.GT})
+            {
+                HotLap Start()
+                {
+                    var drive=new HotLap(track,layout,line,type,RunPlan.Push) { ExternalRecovery=true };
+                    if(wet) drive.ConfigureTyres(TyreCompound.Wet,1);
+                    return drive;
+                }
+                var a=Start();
+                var b=Start();
+                float steering=type==CarClass.GT && turn>0?-turn:turn;
+                int contact=-1,manualTicks=0;
+                float rotation=0,slide=0,water=0;
+                V approach=default;
+                for(int tick=0;tick<120*90;tick++)
+                {
+                    if(a.AutoDrive && a.LapTime>3 && a.Speed>30) a.AutoDrive=b.AutoDrive=false;
+                    if(!a.AutoDrive && ++manualTicks>120) steering=0;
+                    var before=a.Position;
+                    a.Step(dt,steering,1,0);
+                    b.Step(dt,steering,1,0);
+                    if(a.Position!=b.Position || a.Forward!=b.Forward || a.Damage!=b.Damage ||
+                        a.LastBarrierHit!=b.LastBarrierHit || a.Flag!=b.Flag || a.CrashSeed!=null)
+                        throw new Exception("Ordinary impact changed with identical input");
+                    if(contact<0 && a.ImpactCount>0)
+                    {
+                        if(a.AutoDrive || a.LapValid || a.Flag is not (TrackFlag.Yellow or TrackFlag.DoubleYellow))
+                            throw new Exception($"Manual impact {track.Name} {type} AI {a.AutoDrive} valid {a.LapValid} flag {a.Flag} load {a.ImpactSpeed:F1}");
+                        contact=tick;
+                        water=a.LocalWetness;
+                        approach=a.Forward;
+                    }
+                    if(contact<0 || contact==tick) continue;
+                    rotation+=Math.Abs(a.YawRate)*dt;
+                    slide+=V.Distance(before,a.Position);
+                    if(tick==contact+84) break;
+                }
+                if(contact<0 || a.ImpactCount!=1 || !float.IsFinite(slide+rotation) || slide<=0 ||
+                    (water>.5f)!=wet || a.Wheel(a.ImpactCorner)!=b.Wheel(b.ImpactCorner))
+                    throw new Exception($"Missing or duplicate manual impact {track.Name} {type} count {a.ImpactCount}");
+                var hit=a.LastBarrierHit;
+                Console.WriteLine(FormattableString.Invariant(
+                    $"Manual strike · {track.Name} {type} · corner {hit.Corner} heading {approach} normal {hit.Normal} speed {hit.Incoming.Length():F2} closing {hit.ClosingSpeed:F2} outgoing {hit.Outgoing.Length():F2} wet {water:F2} · 0.7s slide {slide:F2} yaw {rotation:F2} heading {a.Forward} position {a.Position} wheel {a.Wheel(hit.Corner)} flag {a.Flag}"));
+                pairs++;
+            }
+        }
+        Console.WriteLine($"Manual incidents passed · {pairs} matched pairs");
     }
 }

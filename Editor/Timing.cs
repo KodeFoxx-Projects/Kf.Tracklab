@@ -162,7 +162,7 @@ public partial class Studio
             string tag=status switch {
                 SplitStatus.Partial=>"PIT", SplitStatus.Practice=>"PRAC",
                 SplitStatus.Provisional=>"LAP", SplitStatus.Invalid=>"INV", _=>"" };
-            var result=status is SplitStatus.Valid or SplitStatus.Provisional ? timingResults[i+1] : TimingResult.None;
+            var result=VisibleResult(status,timingResults[i+1],changingWeather || mixedWeatherSector && i==shown);
             if(result!=TimingResult.None) tag=ResultTag(result);
             var ink=status==SplitStatus.Invalid?CoastColor:ResultInk(result);
             Label(tag,x+39,by,9,ink,bold);
@@ -174,7 +174,7 @@ public partial class Studio
                 {
                     var fallback=SessionCell(driver,i+1);
                     Label(SplitLabel(fallback.time)+fallback.mark,right,by,13,
-                        fallback.mark=="*"?CoastColor:Soft,bold,1);
+                        Soft,bold,1);
                     return;
                 }
                 bool leads=own>0 && other>0 && ClockMs(own)<ClockMs(other);
@@ -186,6 +186,9 @@ public partial class Studio
         }
         Register(new(x,y-39,width,165),null,"TOP session best · PB personal best · + slower · = tied · † clean sector · * untimed");
     }
+
+    static TimingResult VisibleResult(SplitStatus status,TimingResult result,bool untimed)=>
+        !untimed && status is SplitStatus.Valid or SplitStatus.Provisional ? result : TimingResult.None;
 
     static readonly Color[] SectorColours = [new("58d8ff"),new("ff995f"),new("e1e9f2")];
     readonly Vector2[][] sectorPaths = new Vector2[3][];

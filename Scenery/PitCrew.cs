@@ -54,6 +54,22 @@ public partial class RaceCar
         bool repaired,waiting;
         TyreCompound stagedSet;
 
+        public void Deflect(Vector3 from,ref Vector3 point,ref Vector3 velocity,float radius)
+        {
+            Deflect(guns,from,ref point,ref velocity,radius);
+            Deflect(removers,from,ref point,ref velocity,radius);
+            Deflect(fitters,from,ref point,ref velocity,radius);
+            Deflect(operators,from,ref point,ref velocity,radius);
+            Deflect(receivers,from,ref point,ref velocity,radius);
+        }
+
+        static void Deflect(Mechanic[] people,Vector3 from,ref Vector3 point,ref Vector3 velocity,float radius)
+        {
+            foreach(var person in people)
+                if(person?.Visible==true)
+                    StopLoosePart(from,ref point,ref velocity,radius,person.GlobalPosition,.32f,1.76f);
+        }
+
         public ServiceTeam(RaceCar owner,bool low)
         {
             car=owner;

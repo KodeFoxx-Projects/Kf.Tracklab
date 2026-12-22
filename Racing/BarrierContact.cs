@@ -5,7 +5,12 @@ using V = System.Numerics.Vector2;
 namespace TrackLab;
 
 public readonly record struct BarrierImpact(V Point,V Normal,BarrierMaterial Material,V Incoming,V Outgoing,
-    float ClosingSpeed,float Compression,int Corner,float Yaw);
+    float ClosingSpeed,float Compression,int Corner,float Yaw)
+{
+    // Wheel release uses pre-contact angular velocity. Yaw is the rebound.
+    public float IncomingYaw { get; init; }
+    internal V PointVelocity(V offset)=>Incoming+IncomingYaw*SurfaceMap.Right(offset);
+}
 
 internal readonly record struct BarrierContact(float Time,V Point,V Normal,float Depth,BarrierMaterial Material);
 

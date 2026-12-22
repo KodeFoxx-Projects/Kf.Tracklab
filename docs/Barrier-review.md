@@ -24,7 +24,50 @@ An isolated Windows probe on [preview 71](https://github.com/KodeFoxx-Projects/K
 
 All 20 states agreed headlessly and offscreen at 960 × 600. Each run checked 35,002 intervals, 6,636 drawn road faces and 5,919 previous midpoints against car and loose-wheel contacts. All 4,566 midpoints expected to be clear were clear. On an RTX 4080 using OpenGL, the 16 synchronous edit and history calls took 7.93–20.00 ms with a median of 10.09 ms. This excludes file I/O, waiting for the next frame and display latency.
 
-## Rendering measurements
+## Both sides, service and recovery
+
+The [Windows preview 73 source](https://github.com/KodeFoxx-Projects/Kf.Tracklab/commit/b9fa19f871a94bbf0b0dc98b4ce14eff0b212bd1d948e09b29f52a5f4406784f) and exported data, build `0.5-20261222.114041`, supplied the scenes below. An isolated diagnostic assembly ran offscreen at 960 × 600, Godot 4.8 OpenGL compatibility, RTX 4080, driver 621.47. The test selected the highest predicted normal speed with a wall on each side, or the highest estimate on an entirely open side. The inside of Silver Basin and the custom circuit remained open.
+
+The rows show Silver Basin, Highbank Oval, Heathrow Club, Antwerp Docks and a new four-point circuit. Read across each row for left dry, left wet, right dry and right wet.
+
+![TV approaches to five layouts showing open ground, oval walls, runway runoff, street fencing and a custom bend](media/05-barrier-sides.jpg)
+
+All 336 built-in images agreed with the 617-run inventory at the selected point. A 16 m wide custom circuit added 24 images. Each of the 90 camera poses matched across heavy rain, dry weather and both scenery levels. The probe placed a Formula car at eleven successive centreline samples from roughly 40 m to 20 m before each point. At all 3,960 samples the target projected inside the frame and a plan-view ray to it crossed no barrier. TV and chase targeted the car. Onboard targeted the road 9 m ahead. The halo still obscures the middle of the picture. This checks selected approaches and camera paths, with no claim about every moving shot.
+
+The rows below show Spa, Heathrow Runway, Antwerp Historic and the custom layout. Each row shows chase, onboard and the pit bay in heavy rain with lighter scenery.
+
+![Wet chase and onboard views with matching overhead tyre exchanges](media/05-barrier-pits.jpg)
+
+Across 60 pit scenes, the probe sampled the Formula crew every 0.1 s from 0.1 to 3.1 s. All 53,880 visible worker and equipment origins were at least 10.43 m from the nearby road and pit faces. This measures positions, excluding the outer edges of individual meshes. The independent [recovery path check](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/214#issuecomment-7947285738) sampled carrier footprints on 164 paths.
+
+The following pairs give **full / lighter scenery**. For each pose, four warm-up draws preceded 15 synchronized timed draws. The table gives medians over both sides of 15 layouts. The custom layout ran separately after the first capture process retained its last timing rows in a buffer. Full detail ran first. Median wall time decreased in 117 of 180 matched pairs, with a median change of −0.067 ms. These timings exclude driving, file output and display presentation.
+
+| View | Weather | Draw ms | GPU ms | Primitives |
+|---|---|---:|---:|---:|
+| TV | Dry | 1.208 / 1.172 | 0.833 / 0.785 | 786,051 / 739,648 |
+| TV | Wet | 1.264 / 1.264 | 0.904 / 0.881 | 787,964 / 741,622 |
+| Chase | Dry | 1.182 / 1.133 | 0.728 / 0.708 | 785,557 / 735,548 |
+| Chase | Wet | 1.284 / 1.207 | 0.819 / 0.802 | 787,574 / 737,626 |
+| Onboard | Dry | 1.179 / 1.088 | 0.710 / 0.685 | 767,952 / 718,428 |
+| Onboard | Wet | 1.195 / 1.106 | 0.780 / 0.729 | 770,032 / 720,506 |
+
+## Scrapes and direct strikes
+
+The same preview 73 diagnostic set up the final 1/120 s of a 58 m/s Formula approach to a custom straight. The rows show concrete, rail, belted tyres, modular blocks, steel and foam, and pit-end absorbers. Each row pairs three dry strikes at 7°, 40° and 90° with the same three in rain. Each image captures the contact tick, before any loose wheel has rolled away.
+
+![Six barrier families struck at three angles in dry and wet conditions](media/05-barrier-strikes.jpg)
+
+| Angle to wall | Cases | Speed after contact | Damage level | Detached wheel and recovery |
+|---|---:|---:|---:|---:|
+| 7° | 12 | 54.19–56.71 m/s | 0 | 0 |
+| 40° | 12 | 26.74–39.96 m/s | 2 | 12 |
+| 90° | 12 | 1.60–11.02 m/s | 3 | 12 |
+
+The incident handler returned from 8× to 1× in all 36 cases. The fixture controls the approach speed directly. These are game responses at the wall and exclude the preceding runoff, later debris motion and replay.
+
+Run `dotnet run -c Release --project Tests/Racing -- --barriers` for the [preview 74 body checks](https://github.com/KodeFoxx-Projects/Kf.Tracklab/blob/96482130ffb47286be646dffab243d3d5e074111ea34d736ef670e13143512d1/Tests/Racing/BarrierChecks.cs). The 2,160 tests put each wheel corner at a join on a graded straight. They check closing speed with yaw, post-contact energy, separation and duplicate damage, alongside the 540 material checks. Grade affects incoming velocity. Collision faces are still two-dimensional.
+
+## Earlier rendering measurements
 
 Windows x64 development snapshot based on `a093fa9` with the barrier changes, Godot 4.8 .NET, OpenGL 3.3 compatibility, RTX 4080, native 960 × 600, 2× MSAA. The isolated offscreen probe captured 168 images. Each of the 42 camera poses matched across dry and heavy rain with full and lighter scenery. The car was placed roughly 20 m before the protected point of highest predicted normal speed on each layout. All 14 selected sides and materials matched the inventory.
 

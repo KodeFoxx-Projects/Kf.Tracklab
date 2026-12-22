@@ -14,6 +14,8 @@ public sealed partial class HotLap
     private bool _approaching;
     private float _missSteer, _breakaway;
     private float _firstSlide;
+    private enum Miss { LateCorrection, LockedFront, LiftOff }
+    private Miss _miss;
     internal int? CrashSeed { get; private set; }
     private int _missTick;
     public float CrashSlip { get; private set; }
@@ -30,6 +32,7 @@ public sealed partial class HotLap
         if (IsPractice || RedStop || StagingCrash) return false;
         int selected=seed??Random.Shared.Next();
         var choices=new Random(selected);
+        _miss=(Miss)((uint)selected%3);
         CrashSlip=0;
         _missTick=0;
         // On a live lap keep the actual pose, momentum, tyres and driver
@@ -169,14 +172,18 @@ public sealed partial class HotLap
             t=Math.Clamp(t,0,1);
             return t*t*(3-2*t);
         }
+        // The probe and the actual drive must apply the same pedal and
+        // steering history. Keep a straight-ahead lock-up distinct from a
+        // snap oversteer on lift-off and the standard late countersteer.
+        bool locked=_miss==Miss.LockedFront, lift=_miss==Miss.LiftOff;
         float load=Ramp(tick/32f);
-        float unwind=Ramp((tick-38)/31f);
-        float catchUp=Ramp((tick-74)/45f);
+        float unwind=Ramp((tick-(locked?65:lift?23:38))/31f);
+        float catchUp=Ramp((tick-(locked?101:lift?56:74))/45f);
         float magnitude=Math.Abs(loss);
-        CrashSlip=magnitude*(load-.38f*catchUp);
-        float brake=magnitude*(.31f*load-.28f*unwind+.14f*catchUp);
-        float correction=loss*(.51f*load-.93f*unwind+.48f*catchUp);
-        float pedal=1-Math.Min(1,1.4f*magnitude*(load-.72f*unwind+.22f*catchUp));
+        CrashSlip=magnitude*(load-.38f*catchUp)*(locked?.48f:1);
+        float brake=magnitude*(.31f*load-.28f*unwind+.14f*catchUp)*(locked?2.45f:lift?.24f:1);
+        float correction=loss*(.51f*load-.93f*unwind+.48f*catchUp)*(locked?.23f:lift?1.32f:1);
+        float pedal=1-Math.Min(1,(lift?2.15f:1.4f)*magnitude*(load-.72f*unwind+.22f*catchUp));
         Integrate(dt,steer+correction,pedal,brake,CrashSlip);
     }
 

@@ -19,7 +19,8 @@ static class CornerExperimentChecks
     static Pass Attempt(CornerPractice drill,LineChoice line,Layout layout,Control control=Control.AI)
     {
         drill.Retry(line,control!=Control.AI);
-        Check(drill.BrakeRelease==null && drill.ThrottlePickup==null && drill.DownstreamTime==null,
+        Check(drill.BrakeRelease==null && drill.ThrottlePickup==null && drill.DownstreamTime==null &&
+            drill.Driven.Equals(default(CornerPractice.Markers)),
             "old control markers after retry");
         var car=drill.Race;
         float length=layout.Length;
@@ -99,6 +100,41 @@ static class CornerExperimentChecks
         return (steer,throttle,brake);
     }
 
+    // Keep the entry speed fixed within a class. A late pickup can buy a
+    // better second turn, whereas a single hairpin rewards earlier drive.
+    static void AcrossClasses(Circuit track,Layout layout,RaceLine guide,LineChoice candidate)
+    {
+        foreach(var car in Enum.GetValues<CarClass>())
+        {
+            var drill=new CornerPractice(track,layout,guide,car,1);
+            (float entry,float apex,float pickup,float exit,float gate,float time) Repeat(LineChoice choice)
+            {
+                for(int pass=0;pass<2;pass++)
+                {
+                    drill.Retry(choice,false);
+                    while(!drill.Finished) drill.Step(Dt,0,0,0);
+                    Check(drill.Valid && drill.Race.ImpactCount==0 && drill.Driven.Turn<drill.Driven.Inside?.Metres &&
+                        drill.Driven.Inside?.Metres<drill.Driven.Out?.Metres && drill.ThrottlePickup>=0 &&
+                        drill.DownstreamTime>drill.ExitTime && drill.DownstreamSpeed>0,"complete legal markers");
+                }
+                return (drill.EntrySpeed,drill.ApexSpeed,drill.ThrottlePickup!.Value,drill.ExitSpeed,
+                    drill.DownstreamSpeed,drill.DownstreamTime!.Value);
+            }
+            var a=Repeat(LineChoice.Reference);
+            var b=Repeat(candidate);
+            Check(a.entry==b.entry && drill.Race.BestLap==0,"matched approach without a lap record");
+            if(candidate==LineChoice.LateApex)
+                Check(drill.LearnedLine==LineChoice.Reference && b.time>=a.time,"preserve crest momentum");
+            else
+                Check(drill.LearnedLine==candidate && b.apex<a.apex && b.exit>a.exit && b.gate>a.gate &&
+                    b.time<a.time && (candidate==LineChoice.VLine?b.pickup<a.pickup:b.pickup>a.pickup),
+                    "exit priority and a linked compromise need different throttle strategies");
+            Console.WriteLine($"{track.Name} {car} Reference → {candidate} · pickup {a.pickup:F1} → {b.pickup:F1} m · "+
+                $"exit {a.exit:F1} → {b.exit:F1}, gate {a.gate:F1} → {b.gate:F1} m/s · "+
+                $"gate {b.time-a.time:+0.000;-0.000;0.000} s · retained {drill.LearnedLine}");
+        }
+    }
+
     static void Crest()
     {
         var track=new Circuit
@@ -111,6 +147,7 @@ static class CornerExperimentChecks
         var guide=new RaceLine(track,layout);
         var drill=new CornerPractice(track,layout,guide,CarClass.Formula,1);
         Check(!layout.Intersects,"crest geometry");
+        AcrossClasses(track,layout,guide,LineChoice.LateApex);
         // AutoDrive and manual steering use different response rates. Keep
         // the stock AI separate from the scripted manual-input control.
         (Pass Section,float Lap) Repeat(Control control,Pass? stock=null)
@@ -135,11 +172,12 @@ static class CornerExperimentChecks
         var (stock,stockLap)=Repeat(Control.Stock);
         Matched(ai,stock);
         var (lift,liftLap)=Repeat(Control.Lift,stock);
+        Check(drill.Driven is {Lift:<0,Brake:null} && drill.BrakeRelease==null,"lift-only approach");
         var blip=Attempt(drill,LineChoice.Reference,layout,Control.Blip);
         Check(blip.Pickup<lift.Pickup && blip.PickupAt>=10 && blip.ReleaseAt==null,
             "a 3 m throttle blip in a lift-only turn should not count as sustained drive or brake release");
         var (brake,brakeLap)=Repeat(Control.LiftAndBrake,stock);
-        Check(brake.ReleaseAt!=null,"missing brake release");
+        Check(drill.Driven.Brake<brake.ReleaseAt,"missing brake or release");
         var (correction,correctionLap)=Repeat(Control.LiftAndCorrection,stock);
         Check(lift.Pickup>stock.Pickup && lift.Exit>brake.Exit && lift.Through+.02f<brake.Through &&
             lift.Finish+.02f<brake.Finish && liftLap+.02f<brakeLap,"brake cost through the downhill exit");
@@ -151,7 +189,8 @@ static class CornerExperimentChecks
         // Force a real excursion on a different path. Check both the saved
         // evidence and the actual trajectory after returning to Reference.
         Attempt(drill,LineChoice.WideEntry,layout,Control.Unsafe);
-        Check(!drill.Valid && !stockPath.SequenceEqual(drill.Path) && drill.LearnedLine==LineChoice.Reference &&
+        Check(!drill.Valid && drill.Driven.Equals(default(CornerPractice.Markers)) &&
+            !stockPath.SequenceEqual(drill.Path) && drill.LearnedLine==LineChoice.Reference &&
             drill.ExportEvidence().SequenceEqual(evidence),"scripted or unsafe samples replaced stock evidence");
         Check(Attempt(drill,LineChoice.Reference,layout)==ai && stockPath.SequenceEqual(drill.Path),
             "stock trajectory and timing after abandoning the unsafe path");
@@ -180,8 +219,47 @@ static class CornerExperimentChecks
         throw new Exception("No full comparison lap");
     }
 
+    static void MirroredMarkers(int sign)
+    {
+        var track=new Circuit{Closed=true,PitEnabled=false,Width=14,
+            Points=[new(-500,0,60),new(0,0,45),new(0,sign*500,60),new(-500,sign*500,65)]};
+        var layout=Geometry.Build(track);
+        var drill=new CornerPractice(track,layout,new RaceLine(track,layout),CarClass.Formula,1);
+        float centre=Array.Find(layout.Road,p=>p.Segment==1).Distance;
+        foreach(bool miss in new[]{false,true})
+        {
+            drill.Retry(LineChoice.Reference,miss);
+            while(!drill.Finished)
+            {
+                var car=drill.Race;
+                var input=car.AutoDrive?default:car.ExperimentInputs(Dt);
+                float metres=MathF.IEEERemainder(car.Progress+layout.StartDistance-centre,layout.Length);
+                // Deliberately open the steering while staying within track limits.
+                if(miss && metres is >=-30 and <10) input.steer-=.55f*sign;
+                drill.Step(Dt,input.steer,input.throttle,input.brake);
+            }
+            Check(drill.Valid && drill.MissedInside==miss && drill.BrakeRelease>drill.Driven.Brake &&
+                drill.MinimumAt!=drill.Driven.Inside?.Metres,"missed inside point versus a clean drive");
+            foreach(var m in new[]{drill.Planned,drill.Driven})
+                Check(m.Brake<m.Turn && m.Turn<0 && m.Inside is {Metres:>0,Offset:>0} inner &&
+                    m.Out is {Offset:<0} outer && outer.Metres>inner.Metres,"signed markers in both directions");
+            string report=drill.MarkerReport();
+            Check(report.Contains($"missed={miss}") && !report.Contains("pickup=none"),"marker log");
+            Console.WriteLine($"Mirror {sign} · {report}");
+        }
+    }
+
     public static void Run()
     {
+        MirroredMarkers(1);
+        MirroredMarkers(-1);
+        var turn=new CornerPractice.Markers();
+        turn.Turning(true,-50,.08f);
+        turn.Turning(false,-40,.02f);
+        turn.Turning(true,-30,.05f);
+        Check(turn.Turn==null,"brief steering correction counted as turn-in");
+        turn.Turning(true,-28,.06f);
+        Check(turn.Turn==-30,"turn-in must retain the first sustained sample");
         Crest();
         foreach(bool pair in new[]{false,true})
         {
@@ -197,6 +275,7 @@ static class CornerExperimentChecks
             var drill=new CornerPractice(track,layout,guide,CarClass.Formula,1);
             Check(!layout.Intersects && (pair || CornerPractice.VLineCandidate(layout,1)),"representative geometry");
             var candidate=pair?LineChoice.Compromise:LineChoice.VLine;
+            AcrossClasses(track,layout,guide,candidate);
             Pass Repeat(LineChoice choice)
             {
                 var p=Attempt(drill,choice,layout);
@@ -212,6 +291,14 @@ static class CornerExperimentChecks
             var reference=Repeat(LineChoice.Reference);
             var late=Repeat(LineChoice.LateApex);
             var improved=Repeat(candidate);
+            if(pair)
+            {
+                float limit=(Array.Find(layout.Road,p=>p.Segment==2).Distance-
+                    Array.Find(layout.Road,p=>p.Segment==1).Distance)*.5f;
+                Check(drill.Planned.Out is {Offset:>0} plan && plan.Metres<=limit &&
+                    drill.Driven.Out is {Offset:>0} actual && actual.Metres<=limit,
+                    "linked turn must protect the next approach");
+            }
             Matched(reference,late);
             Matched(reference,improved);
             Check(improved.Apex<reference.Apex && improved.Exit>reference.Exit &&

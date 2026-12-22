@@ -45,6 +45,6 @@ internal readonly record struct BarrierResponse(float Stroke,float Capacity,floa
             outgoing*=scale;
             turn*=scale;
         }
-        return new(hit.Point,n,hit.Material,incoming,outgoing,closing,Stroke*fraction,corner,turn);
+        return new(hit.Point,n,hit.Material,incoming,outgoing,closing,Stroke*fraction,corner,turn) { IncomingYaw=yaw };
     }
 }

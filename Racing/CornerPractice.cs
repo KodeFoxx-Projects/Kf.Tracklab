@@ -12,7 +12,7 @@ public readonly record struct LineEvidence(int Knot, LineChoice Choice, int Runs
     float ExitSpeed, float EntrySpeed);
 
 /// <summary>An isolated rolling drill. Speeds are m/s. Positive delta means slower than the AI reference.</summary>
-public sealed class CornerPractice
+public sealed partial class CornerPractice
 {
     readonly Layout _layout;
     readonly float _launch, _speed, _entry, _apex, _exit, _finish;
@@ -116,6 +116,7 @@ public sealed class CornerPractice
         // launch. Keep the clock running up to the next braking zone.
         _exit = _finish - straight + Math.Min(55, straight * .5f);
         _launch = (road[apex].Distance - _apex + layout.Length) % layout.Length;
+        PrepareMarkers(apex,model);
         _speed = .84f * speeds[SurfaceMap.Interval(road, _launch)];
         Retry(LineChoice.Reference, false);
     }
@@ -159,6 +160,7 @@ public sealed class CornerPractice
         _driveTime = _driveStart = MinimumAt = ExitTime = DownstreamSpeed = 0;
         EntrySpeed = MinSpeed = ApexSpeed = ApexTime = ExitSpeed = Time = _travel = _clock = 0;
         _trial = choice == LineChoice.Reference ? _reference : Race.Variant(_reference, Knot, choice);
+        PlanMarkers();
         Race.RollingStart(_reference, _launch, _speed);
     }
 
@@ -179,6 +181,7 @@ public sealed class CornerPractice
         {
             Finished = true;
             Valid = Running = false;
+            ClearMarkers();
             return;
         }
 
@@ -209,6 +212,7 @@ public sealed class CornerPractice
         }
 
         float current = Math.Min(_travel, _finish);
+        RecordMarkers(current-_apex,dt);
         float endSpeed = _travel > _finish ? AtGate(_finish) : Race.Speed;
         if (endSpeed < MinSpeed)
         {
@@ -305,6 +309,9 @@ public sealed class CornerPractice
 public sealed partial class HotLap
 {
     internal int KerbSide => Math.Sign(_road.Offset);
+    internal float CornerOffset => _road.Offset;
+    internal bool LegalLinePoint(V position,V forward,int index) =>
+        TyreContact.WithinLimits(_layout,_car,_halfWidth,SurfaceMap.Project(_layout.Road,position,index),position,forward);
     public bool IsPractice { get; private set; }
     internal readonly record struct Trajectory(V[] Line, float[] Speeds);
     readonly SortedDictionary<int, LineChoice> _lines = new();

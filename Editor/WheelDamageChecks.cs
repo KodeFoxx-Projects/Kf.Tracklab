@@ -18,6 +18,8 @@ public partial class Studio
         AddChild(replay);
         string[] names=["FrontLeftWheel","FrontRightWheel","RearLeftWheel","RearRightWheel"];
         int models=0,incidents=0;
+        var costs=new System.Collections.Generic.List<double>();
+        long allocated=0;
         var sample=new RaceCar.WheelPose[4];
         var copy=new RaceCar.WheelPose[4];
         foreach(var type in Enum.GetValues<CarClass>())
@@ -37,7 +39,7 @@ public partial class Studio
                 var disc=wheel.GetNode<MeshInstance3D>("BrakeDisc");
                 float side=corner%2==0?-1:1;
                 var impact=new BarrierImpact(default,new V(-side,0),BarrierMaterial.Concrete,
-                    new V(18*side,-21),new V(-3*side,-14),18,0,corner,side*.8f);
+                    new V(18*side,-21),new V(-3*side,-14),18,0,corner,side*.8f) { IncomingYaw=-side*1.6f };
                 void Check(bool success,string label)
                 {
                     if(!success) throw new InvalidOperationException($"Wheel · {type} {variant} · {corner} · {label}");
@@ -60,20 +62,33 @@ public partial class Studio
                 var barrel=wheel.Mesh;
                 Stage(WheelDamage.Cracked,true,true);
                 Check(live.BrokenRimCount==1 && wheel.Mesh!=barrel && !wheel.TopLevel && disc.Visible,"cracked rim");
+                Check(live.SparkCount is >0 and <=7 && live.SparkCount==replay.SparkCount,"contact sparks and replay");
                 Stage(WheelDamage.Detached,true,true);
                 Check(wheel.TopLevel && !disc.Visible && live.DetachedHubCount==0 && live.LooseTyreCount==1 &&
                     live.GetNode<MeshInstance3D>("ExposedBrake"+corner).Visible,"bare rim with retained brake");
-                live.TickDebris(6);
+                long bytes=GC.GetAllocatedBytesForCurrentThread();
+                ulong before=Time.GetTicksUsec();
+                for(int tick=0;tick<120;tick++) live.RollWheels(StepTime);
+                if(incident>=4) allocated+=GC.GetAllocatedBytesForCurrentThread()-bytes;
+                costs.Add((Time.GetTicksUsec()-before)/120d);
+                live.TickDebris(5);
                 var rest=wheel.Transform;
                 live.TickDebris(.5f);
                 Check(wheel.Transform==rest && wheel.Position.Y>live.DebrisHeight(new(wheel.Position.X,wheel.Position.Z)),
                     "settled on sloped ground");
                 live.ClearDebris();
-                Check(!wheel.Visible && !live.GetNode<MeshInstance3D>("LooseTyre"+corner).Visible,"marshal clearance");
+                Check(!wheel.Visible && !live.GetNode<MeshInstance3D>("LooseTyre"+corner).Visible &&
+                    live.SparkCount==0,"marshal clearance");
                 live.Repair(); replay.Repair();
                 Stage(WheelDamage.Hanging);
                 var hanging=wheel.Position;
-                live.TickDebris(.14f);
+                var link=live.GetNode<MeshInstance3D>("RetainedLink"+corner);
+                for(int tick=0;tick<18;tick++)
+                {
+                    live.TickDebris(StepTime);
+                    Check(Math.Abs(link.Basis.Z.Length()-.485f)<.0001f &&
+                        (link.Transform*Vector3.Back).DistanceTo(wheel.Position)<.001f,"link length and anchor");
+                }
                 Check(live.HangingCount==1 && wheel.Position!=hanging &&
                     wheel.Position.DistanceTo(seats[corner])<.36f && disc.Visible && !wheel.TopLevel,"bounded link");
                 Stage(WheelDamage.Detached);
@@ -89,10 +104,35 @@ public partial class Studio
             }
             models++;
         }
+        costs.Sort();
+        GD.Print($"Wheel motion CPU · {incidents} runs × 120 ticks · p95 of run means {costs[(95*incidents-1)/100]:F2} µs/tick · {allocated} managed bytes after pool warm-up");
+        VerifyLooseClearance();
         VerifyWheelBarrier(live);
         live.Free(); replay.Free();
         if(DisplayServer.GetName()!="headless") await CaptureWheelDamage(capture);
         GD.Print($"Wheel damage passed · {models} models · {incidents} corner cycles · tyre, rim, link, hub, replay and repair");
+    }
+
+    static void VerifyLooseClearance()
+    {
+        int cases=0;
+        foreach(float radius in new[]{.22f,.39f})
+        foreach(float width in new[]{.32f,.86f})
+        foreach(float direction in new[]{-1f,1f})
+        {
+            var from=new Vector3(-2*direction,.3f,.21f);
+            var point=new Vector3(2*direction,.3f,.21f);
+            var velocity=Vector3.Right*(direction*55);
+            if(!RaceCar.StopLoosePart(from,ref point,ref velocity,radius,Vector3.Zero,width,1.8f) ||
+                point.X*direction>=0 || velocity.X*direction>=0 ||
+                new V(point.X,point.Z).Length()<width+radius)
+                throw new InvalidOperationException("Wheel passed through an occupied footprint");
+            from.Y=point.Y=3;
+            if(RaceCar.StopLoosePart(from,ref point,ref velocity,radius,Vector3.Zero,width,1.8f))
+                throw new InvalidOperationException("Wheel struck an obstacle beneath it");
+            cases++;
+        }
+        GD.Print($"Loose part clearance passed · {cases} high speed sweeps and flyovers");
     }
 
     void VerifyWheelBarrier(RaceCar body)
@@ -118,14 +158,19 @@ public partial class Studio
             var outward=SurfaceMap.Right(surface.Tangent)*side;
             var centre=(face.A+face.B)*.5f;
             foreach(bool torn in new[]{true,false})
+            for(int corner=0;corner<4;corner++)
             {
                 body.DebrisTrack=drive;
                 var start=centre-outward*7;
-                body.Position=World(start,field.HeightAt(start));
-                var impact=new BarrierImpact(start,outward,face.Material,outward*42,default,42,0,1,0);
+                string wheelName=corner switch {0=>"FrontLeftWheel",1=>"FrontRightWheel",2=>"RearLeftWheel",_=>"RearRightWheel"};
+                var wheel=body.GetNode<MeshInstance3D>(wheelName);
+                var right=World(outward*Math.Sign(wheel.Position.X),0);
+                body.Basis=new(right,Vector3.Up,right.Cross(Vector3.Up));
+                body.Position=World(start,field.HeightAt(start))-body.Basis*(wheel.Position with { Y=0 });
+                var impact=new BarrierImpact(start,outward,face.Material,outward*42,default,42,0,corner,0);
                 var part=torn?WheelDamage.Torn:WheelDamage.Detached;
-                body.MatchWheel(1,part,torn,false,42,impact);
-                var piece=body.GetNode<MeshInstance3D>(torn?"LooseTyre1":"FrontRightWheel");
+                body.MatchWheel(corner,part,torn,false,42,impact);
+                var piece=torn?body.GetNode<MeshInstance3D>("LooseTyre"+corner):wheel;
                 float nearest=float.MaxValue;
                 for(int tick=0;tick<120;tick++)
                 {
@@ -137,7 +182,7 @@ public partial class Studio
                 float exit=V.Dot(centre-new V(piece.Position.X,piece.Position.Z),outward);
                 if(nearest is <.2f or >.8f || exit<nearest+.2f)
                     throw new InvalidOperationException($"Wheel barrier · {part} · side {side} · gap {nearest:F3}, exit {exit:F3}");
-                GD.Print($"Loose {part} · side {side} · {surface.Banking:F1}° bank · {face.Material} · centre gap {nearest:F3} m");
+                GD.Print($"Loose {part} · corner {corner} · side {side} · {surface.Banking:F1}° bank · {face.Material} · centre gap {nearest:F3} m");
                 body.Repair();
                 checks++;
             }
@@ -179,6 +224,53 @@ public partial class Studio
             }
             FrameService(PitView.Onboard,default,0);
             await capture($"Wheel-{stage}-Onboard");
+        }
+        bool clip=OS.GetCmdlineUserArgs().Contains("--wheel-motion");
+        var frames=new double[120];
+        foreach(bool recording in new[]{false,true})
+        {
+            model.Repair();
+            model.DebrisTrack=race;
+            model.MatchWheel(1,WheelDamage.Torn,true,false,17,hit);
+            model.MatchWheel(1,WheelDamage.Cracked,true,true,17,hit);
+            void External()
+            {
+                var middle=(anchor+hub.GlobalPosition)*.5f;
+                float distance=1.45f+anchor.DistanceTo(hub.GlobalPosition)*.88f;
+                Shot(middle+model.Basis*new Vector3(distance,.47f*distance,-.36f*distance),middle,55);
+            }
+            External();
+            await ToSignal(GetTree(),SceneTree.SignalName.ProcessFrame);
+            ulong previous=Time.GetTicksUsec();
+            bool focused=true;
+            for(int tick=1;tick<=120;tick++)
+            {
+                if(tick==25) model.MatchWheel(1,WheelDamage.Detached,true,true,24,hit);
+                model.RollWheels(StepTime);
+                External();
+                if(recording)
+                {
+                    if(clip && tick%2==0) await capture($"Wheel-Clip-{tick/2:D3}");
+                    if(tick is 6 or 30 or 90)
+                    {
+                        string stamp=$"{tick*1000/120:D4}ms";
+                        await capture("Wheel-External-"+stamp);
+                        FrameService(PitView.Onboard,default,0);
+                        await capture("Wheel-Onboard-"+stamp);
+                    }
+                    continue;
+                }
+                await ToSignal(GetTree(),SceneTree.SignalName.ProcessFrame);
+                ulong now=Time.GetTicksUsec();
+                frames[tick-1]=(now-previous)*.001;
+                previous=now;
+                focused&=GetWindow().HasFocus();
+            }
+            if(!recording)
+            {
+                Array.Sort(frames);
+                GD.Print($"Wheel fracture · focused {focused} · 120 render intervals ms mean {frames.Average():F2} p95 {frames[113]:F2} max {frames[^1]:F2}");
+            }
         }
         EndSession();
     }

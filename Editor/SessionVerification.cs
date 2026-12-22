@@ -45,6 +45,37 @@ public partial class Studio
                 ResetRadio();
             }
             await capture("Timing-"+set);
+            if(set==TyreCompound.Medium)
+            {
+                var previous=(float[])timingLeaders.Clone();
+                int lap=race.Lap;
+                multiplier=8;
+                for(int i=0;i<350 && race.Lap==lap;i++) TickSession(.05);
+                check(race.Lap==lap+1 && race.LastCrossingTimed,"second timed crossing");
+                for(int i=0;i<4;i++)
+                {
+                    float value=i==0?race.LastLap:race.LastSectors[i-1];
+                    check(timingResults[i]==LapClock.Compare(value,previous[i],previous[i]),
+                        $"repeat result {i} uses the previous session");
+                    float saved=sessionTimes.You.Best[i];
+                    sessionTimes.You.Best[i]=previous[i]+1;
+                    check(GateResult(i,previous[i]+.5f,2)==TimingResult.Personal &&
+                        GateResult(i,previous[i]+2,2)==TimingResult.Slower &&
+                        GateResult(i,timingLeaders[i]-.5f,2)==TimingResult.Fastest &&
+                        GateResult(i,timingLeaders[i],2)==TimingResult.Equal,"manual result priority");
+                    sessionTimes.You.Best[i]=saved;
+                }
+                foreach(var status in Enum.GetValues<SplitStatus>())
+                {
+                    check(VisibleResult(status,TimingResult.Fastest,true)==TimingResult.None,"weather or practice excluded");
+                    check(VisibleResult(status,TimingResult.Fastest,false)==
+                        (status is SplitStatus.Provisional or SplitStatus.Valid ? TimingResult.Fastest : TimingResult.None),
+                        $"eligibility {status}");
+                }
+                multiplier=1;
+                ResetRadio();
+                await capture("Timing-Repeat");
+            }
             EndSession();
         }
         GD.Print("Timing HUD passed · 6 compounds, first session best, all splits, tie, shared, queue, cancel, reset");

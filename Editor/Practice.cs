@@ -52,6 +52,7 @@ public partial class Studio
         if(runId.Length>0) telemetry?.Lap(runId,new(runLap,p.Manual?"Manual":"AI",p.Time,p.Valid,0,0,0));
         if(!p.Manual && p.Valid && runId.Length>0)
             telemetry?.SaveLine(lineKey,p.Knot,JsonSerializer.Serialize(new LineMemory(p.LearnedLine,p.ExportEvidence())));
+        if(p.Valid) playtest?.Write("corner-markers",p.MarkerReport());
         Brief(p.Valid ? $"Turn {layout.TurnNumber(p.Knot)} · {LineNames[(int)p.Choice]} {p.Time:F3} s · exit {p.ExitSpeed*3.6f:F1} km/h":"Invalid attempt · retry");
         if(p.HasReference && p.Valid && !p.Manual && p.Choice!=LineChoice.Reference)
         {
