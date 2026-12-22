@@ -86,6 +86,15 @@ public partial class Studio
         Label("Weather plan",x,y+39,23,Text,bold);
         Label($"Track {trackTempC:F0} °C   /   {SkyLabel}",r,y+39,15,Dim,bold,1);
         Choice(new(x,y+67,640,38),["Timed slots","Random"],draft.Randomise?1:0,i=>draft.Randomise=i==1);
+        ForecastControls(x,y,draft);
+        Label("All laps stays available. Records and lessons pause until a fixed restart.",x,y+411,15,Text,medium);
+        Button(new(x,y+438,188,46),"Back",()=>OpenForecast(false));
+        Button(new(x+204,y+438,436,46),schedule==null?"Start weather plan":"Replace weather plan",ApplyForecast,primary:true);
+    }
+
+    void ForecastControls(float x,float y,Forecast draft,Action? probabilitiesChanged=null)
+    {
+        float r=x+640;
         Label("Each slot",x,y+144,15,Text,bold);
         Choice(new(x+127,y+124,513,38),["1 min","2 min","5 min","10 min"],draft.Duration,i=>draft.Duration=i);
         Line(x,y+182,r,y+182,Divider);
@@ -105,10 +114,12 @@ public partial class Studio
             Label("Rain chance",x,y+220,15,Text,bold);
             Choice(new(x+127,y+201,513,38),Chances,draft.Rain,i=>{
                 draft.Rain=i; draft.Sun=Math.Min(4-i,draft.Sun);
+                probabilitiesChanged?.Invoke();
             });
             Label("Sunshine",x,y+274,15,Text,bold);
             Choice(new(x+127,y+255,513,38),Chances,draft.Sun,i=>{
                 draft.Sun=i; draft.Rain=Math.Min(4-i,draft.Rain);
+                probabilitiesChanged?.Invoke();
             });
             float left=x;
             void Share(int amount,Color colour)
@@ -121,8 +132,5 @@ public partial class Studio
                 x,y+348,14,Text,bold);
             Label("Each rainy slot can bring drizzle, rain or heavy rain.",x,y+382,15,Dim,medium);
         }
-        Label("All laps stays available. Records and lessons pause until a fixed restart.",x,y+411,15,Text,medium);
-        Button(new(x,y+438,188,46),"Back",()=>OpenForecast(false));
-        Button(new(x+204,y+438,436,46),schedule==null?"Start weather plan":"Replace weather plan",ApplyForecast,primary:true);
     }
 }

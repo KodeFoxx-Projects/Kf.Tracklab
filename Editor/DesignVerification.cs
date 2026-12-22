@@ -151,9 +151,9 @@ public partial class Studio
         foreach(var name in new[]{"Meadow Club","Highbank Oval"})
         {
             Open(Dialog.Library); await frame();
-            var card=targets.SingleOrDefault(t=>t.Hint=="Open example  ·  "+name);
-            Check(card.Click!=null,"missing example card for "+name);
-            Check(GetViewportRect().Encloses(card.Area),"example card clipped");
+            var card=targets.SingleOrDefault(t=>t.Hint=="Open circuit  ·  "+name);
+            Check(card.Click!=null,"missing circuit card for "+name);
+            Check(GetViewportRect().Encloses(card.Area),"circuit card clipped");
             Click(card.Area.GetCenter()); await frame();
             Check(dialog==Dialog.None && track.Name==name && layout.Conflict==null,"select "+name);
         }
@@ -238,6 +238,8 @@ public partial class Studio
         }
         Check(padBindings && padTesting && !TestButton(JoyButton.Start,8) && TestButton(JoyButton.X) &&
             testedButton==JoyButton.X && racePaused==pausedBefore && controllerOpen,"button test isolates input");
+        Check(TestButton(JoyButton.RightShoulder) && testedButton==padButtons[4] && !ghostEnabled,
+            "testing the ghost button changed the session");
         await shot("Buttons");
         Check(TestButton(JoyButton.B) && !padTesting && controllerOpen,"B ends test without leaving settings");
         testPadInput=null;
@@ -257,7 +259,10 @@ public partial class Studio
         bool Send(JoyButton button,int device=3)
         {
             using var e=new InputEventJoypadButton {Device=device,Pressed=true,ButtonIndex=button};
-            return HandlePad(e);
+            bool handled=HandlePad(e);
+            e.Pressed=false;
+            HandlePad(e);
+            return handled;
         }
         void Stick(float value)
         {
@@ -341,7 +346,17 @@ public partial class Studio
         Send(JoyButton.DpadDown);
         Check(padArea==launch,"return to launch after painting");
         Send(JoyButton.A); await frame();
+        Check(dialog==Dialog.StartWeather,"choose opening weather");
+        Send(JoyButton.A); await frame();
+        Check(dialog==Dialog.StartTyres,"review recommended tyres");
+        Send(JoyButton.A); await frame();
+        Check(dialog==Dialog.StartReview,"review the session before loading");
+        Send(JoyButton.A); await frame();
         Check(view==View.Race && race.AutoDrive && !racePaused,"start AI hotlap");
+        Send(JoyButton.RightShoulder);
+        Check(ghostEnabled && GhostStatus().Phase==GhostPhase.Waiting && race.AutoDrive,"RB waits for a manual lap");
+        await capture("Pad-Ghost");
+        Send(JoyButton.RightShoulder);
         Send(JoyButton.Start); await frame();
         Check(racePaused,"pause on track");
         await capture("Pad-Pause");
@@ -349,7 +364,8 @@ public partial class Studio
         Send(JoyButton.A); // Ignore a second press before the help screen draws.
         Check(pauseHelp && !controllerOpen && racePaused,"open driving controls from pause");
         AssignButton(1,JoyButton.LeftShoulder);
-        Check(PadButtonName(padButtons[1])=="LB" && PadButtonName(padButtons[3])=="View / Back",
+        Check(PadButtonName(padButtons[1])=="LB" && PadButtonName(padButtons[3])=="View / Back" &&
+            PadButtonName(padButtons[4])=="RB",
             "Xbox labels follow the current bindings");
         await capture("Pad-DrivingControls");
         testPadInput=Vector3.Zero;
@@ -520,10 +536,11 @@ public partial class Studio
             using var e=new InputEventKey{Keycode=code,Pressed=true};
             _Input(e);
         }
-        void Send(int id,JoyButton button)
+        void Send(int id,JoyButton button,bool release=true)
         {
             using var e=new InputEventJoypadButton { Device=id, Pressed=true, ButtonIndex=button };
             HandlePad(e);
+            if(release) { e.Pressed=false; HandlePad(e); }
         }
         Poll(.95f,0,0);
         Check(race.AutoDrive && multiplier==8,"held input took over before neutral");
@@ -542,6 +559,14 @@ public partial class Studio
         Check(!race.AutoDrive && race.GamepadDriving && multiplier==1 && steer<-.4f && gas>.7f && brake==0,"deliberate handoff");
         Check(usingPad && DrivingHint("Pause",2,112)=="Pause   Menu" && DrivingHint("AI drive",3,116)=="AI drive   View",
             "axis takeover did not show Xbox hints");
+        Send(2,JoyButton.RightShoulder);
+        Check(!ghostEnabled,"another pad enabled the ghost");
+        Send(3,JoyButton.RightShoulder,release:false);
+        Send(3,JoyButton.RightShoulder);
+        Check(ghostEnabled && ghostCar is {Visible:false} && !race.AutoDrive && !racePaused && !race.PitRequested,
+            "RB should prepare the ghost without interrupting manual control");
+        Send(3,JoyButton.RightShoulder);
+        Check(!ghostEnabled && ghostCar==null,"RB should disable the ghost");
         AssignButton(2,JoyButton.X);
         Check(padButtons[1]==JoyButton.Start && padButtons[2]==JoyButton.X,"button collision");
         Check(DrivingHint("Pause",2,112)=="Pause   X" && DrivingHint("Box",1,104)=="Box   Menu",
@@ -550,6 +575,8 @@ public partial class Studio
         Check(!racePaused,"another pad paused the race");
         Send(3,JoyButton.X);
         Check(racePaused,"remapped pause ignored");
+        Send(3,JoyButton.RightShoulder);
+        Check(racePaused && !ghostEnabled,"paused menu leaked the ghost shortcut");
         Send(3,JoyButton.X);
         Press(Key.F9);
         Poll(-.6f,0,.8f);
@@ -558,8 +585,8 @@ public partial class Studio
         Poll(.7f,.9f,0);
         Check(deskOpen && deskTab==1 && steer>.5f && brake>.8f && gas==0,"flag guide interrupted braking");
         var cameraBefore=angle;
-        Send(3,JoyButton.Y); Send(3,JoyButton.Back);
-        Check(!race.AutoDrive && angle==cameraBefore,"panel leaked camera or driver shortcut");
+        Send(3,JoyButton.Y); Send(3,JoyButton.Back); Send(3,JoyButton.RightShoulder);
+        Check(!race.AutoDrive && angle==cameraBefore && !ghostEnabled,"panel leaked camera, driver or ghost shortcut");
         Send(3,JoyButton.X);
         Check(racePaused && !deskOpen,"pause unavailable in the flag guide");
         Press(Key.F9);
@@ -568,10 +595,17 @@ public partial class Studio
         Send(3,JoyButton.X);
         Poll(.7f,.9f,0);
         Check(!racePaused && steer>.5f && brake>.8f,"resume dropped held manual controls");
+        Send(3,JoyButton.Back,release:false);
         Send(3,JoyButton.Back);
         Check(!racePaused && race.AutoDrive && !race.GamepadDriving,"remapped resume and AI handoff");
         Poll(-.6f,0,.8f);
         Check(race.AutoDrive,"held trigger took control back from the AI");
+        AssignButton(4,JoyButton.Back);
+        Send(3,JoyButton.Back);
+        Check(race.AutoDrive && ghostEnabled && padButtons[3]==JoyButton.RightShoulder,"swap driver and ghost");
+        Send(3,JoyButton.Back);
+        AssignButton(4,JoyButton.RightShoulder);
+        Check(race.AutoDrive && !ghostEnabled && padButtons[3]==JoyButton.Back,"restore driver and ghost");
         Poll(0,0,0);
         RestartSession();
         FastForward(); FastForward(); FastForward();
@@ -694,6 +728,17 @@ public partial class Studio
         ChoosePad(pair,-1);
         Press(Key.F10); Press(Key.Escape);
         Check(dialog==Dialog.None && racePaused,"keyboard settings resumed a disconnected manual car");
+        // A pre-Ghost profile already using RB must retain all four bindings.
+        using(var old=new ConfigFile())
+        {
+            Check(old.Load(PadConfig)==Error.Ok,"load legacy button fixture");
+            old.SetValue("pad","button0",(int)JoyButton.RightShoulder);
+            old.EraseSectionKey("pad","button4");
+            Check(old.Save(PadConfig)==Error.Ok,"save legacy button fixture");
+        }
+        LoadControllerProfile(pair);
+        Check(padButtons.SequenceEqual(new[]{JoyButton.RightShoulder,JoyButton.Start,JoyButton.X,JoyButton.Back,JoyButton.Y}),
+            "legacy RB camera must leave its free Y button for the ghost");
         EndSession();
         GD.Print("Simulated controller handoff and disconnect passed · Bluetooth reorder, neutral and calibration");
     }

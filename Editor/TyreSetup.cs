@@ -121,6 +121,16 @@ public partial class Studio
         Choice(new(x,y+100,640,40),Conditions,conditions,i=>{conditions=i;ChooseRubber(null);});
         Label("STARTING SET",x,y+173,12,Dim,bold);
         Label("Recommended    /    "+SuggestedCompound,x+640,y+173,14,Dim,bold,1);
+        DrawTyreList(x,y,SelectedCompound,tyre=>ChooseRubber(tyre));
+        bool caution=SuggestedCompound!=SelectedCompound && wetness>0;
+        Label(caution?"Reduced grip in these conditions. Consider "+SuggestedCompound+" tyres."
+            :"Use the pit wall during a run to select the next set.",x,y+459,15,caution?Warning:Dim);
+        Button(new(x,y+489,158,42),"Plan default",()=>ChooseRubber(null));
+        Button(new(x+436,y+489,204,42),"Back to garage",CancelDialog,primary:true);
+    }
+
+    void DrawTyreList(float x,float y,TyreCompound selected,Action<TyreCompound> choose)
+    {
         int row=0;
         foreach(var tyre in TyreOptions.For(carClass))
         {
@@ -133,9 +143,9 @@ public partial class Studio
                 TyreCompound.Wet=>("378eff","Deep tread for standing water and heavy rain"),
                 _=>("e3e9ee","All-purpose dry truck tyre")
             };
-            bool active=SelectedCompound==tyre;
+            bool active=selected==tyre;
             var slot=new Rect2(x,y+190+row++*50,640,45);
-            Register(slot,()=>ChooseRubber(tyre),pad:PadFocus.Item);
+            Register(slot,()=>choose(tyre),pad:PadFocus.Item);
             Box(slot,active?Hover:Hot(slot)?Divider:Ink,8);
             float cy=slot.GetCenter().Y;
             if(active) Box(new(x,cy-13,4,26),High,2);
@@ -145,10 +155,5 @@ public partial class Studio
             Label(note,x+199,cy,14,Dim,medium);
             if(active) Label("FIT",x+621,cy,12,High,bold,1);
         }
-        bool caution=SuggestedCompound!=SelectedCompound && wetness>0;
-        Label(caution?"Reduced grip in these conditions. Consider "+SuggestedCompound+" tyres."
-            :"Use the pit wall during a run to select the next set.",x,y+459,15,caution?Warning:Dim);
-        Button(new(x,y+489,158,42),"Plan default",()=>ChooseRubber(null));
-        Button(new(x+436,y+489,204,42),"Back to garage",CancelDialog,primary:true);
     }
 }

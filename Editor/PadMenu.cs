@@ -163,6 +163,13 @@ public partial class Studio
                 : drawnPage.Voices!=VoiceList.Closed && page.Voices==VoiceList.Closed &&
                 page.Dialog==Dialog.Setup && !confirmExit && !mixOpen && !deskOpen
                 ? VoiceField(drawnPage.Voices) : default;
+            if(page.Dialog==Dialog.Setup && drawnPage.Dialog is Dialog.StartWeather or Dialog.StartReview)
+                padArea=weatherButton;
+            if(drawnPage.Dialog==Dialog.Layouts && page.Dialog==Dialog.Library && venueOriginArea.HasArea())
+            {
+                padArea=venueOriginArea;
+                keyboardFocus=!usingPad;
+            }
         }
         drawnPage=page;
         if (!keyboardFocus && (selectedPad<0 || !PadMenuOpen)) { padArea=default; return; }

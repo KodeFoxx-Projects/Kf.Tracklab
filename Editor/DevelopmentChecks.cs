@@ -787,7 +787,9 @@ public partial class Studio
         bool Send(JoyButton button,int device=chosen,bool pressed=true)
         {
             using var e=new InputEventJoypadButton {Device=device,ButtonIndex=button,Pressed=pressed};
-            return HandlePad(e);
+            bool handled=HandlePad(e);
+            if(pressed) { e.Pressed=false; HandlePad(e); }
+            return handled;
         }
         GraphicsOptions();
         ControllerOptions();
@@ -801,6 +803,8 @@ public partial class Studio
         check(Send(JoyButton.Y) && bindAction==-1,"capture Pause");
         bindAction=1; // Pit request swaps with AI / manual.
         check(Send(JoyButton.Back) && bindAction==-1,"capture Pit request");
+        bindAction=4;
+        check(Send(JoyButton.LeftShoulder) && bindAction==-1,"capture Ghost");
         ControllerOptions();
         GraphicsOptions();
 
@@ -815,8 +819,8 @@ public partial class Studio
         check(selectedPad==chosen && padGuid=="probe-selected" && padSlot==1 &&
             stickDead==.25f && PadValues(.22f,new(.125f,.25f))==Vector3.Zero &&
             PadValues(1,new(.875f,1))==Vector3.One,"saved pad slot, dead zone and trigger endpoints");
-        check(padButtons.SequenceEqual(new[]{JoyButton.Start,JoyButton.Back,JoyButton.Y,JoyButton.X}),
-            "four remapped buttons after reloading");
+        check(padButtons.SequenceEqual(new[]{JoyButton.Start,JoyButton.Back,JoyButton.Y,JoyButton.X,JoyButton.LeftShoulder}),
+            "five remapped buttons after reloading");
         check(racePaused && Send(JoyButton.Y) && !racePaused,"remapped resume");
         FastForward(); FastForward(); FastForward();
         for(int i=0;i<100 && race.SectorStatus==SplitStatus.Empty;i++) TickSession(.1);
@@ -824,6 +828,9 @@ public partial class Studio
             !race.PitRequested && angle==Chase.Chase,"AI on track for controller actions");
         foreach(var button in padButtons)
             check(!Send(button,other) && !Send(button,pressed:false),"ignore alternate pad and release "+button);
+        check(!Send(JoyButton.RightShoulder) && Send(JoyButton.LeftShoulder) && ghostEnabled &&
+            race.AutoDrive && multiplier==8 && !race.PitRequested && !racePaused,"remapped ghost while spectating");
+        check(Send(JoyButton.LeftShoulder) && !ghostEnabled && ghostCar==null,"remapped ghost off");
         check(Send(JoyButton.Start) && angle==Chase.Aerial && !racePaused,"remapped camera");
         check(Send(JoyButton.Y) && racePaused && !Send(JoyButton.Back) && !Send(JoyButton.X) &&
             race.AutoDrive && !race.PitRequested,"pause blocks pit request and driver change");

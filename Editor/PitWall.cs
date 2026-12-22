@@ -4,7 +4,7 @@ using System;
 namespace TrackLab;
 public partial class Studio
 {
-    bool pitPanel;
+    bool pitPanel,focusPitTyres;
     int planLaps=2,remainingLaps, planType=1,scheduled, damageEvent;
     int startStintLap;
     bool interruptedLap,preparingLap,wallTyres;
@@ -98,11 +98,28 @@ public partial class Studio
             race.NextCompound is TyreCompound.Hard or TyreCompound.Medium)
             PickStopTyres(TyreCompound.Soft,false);
     }
+    // The first request leaves the car running. The same binding on the
+    // approach, or in the starting box, takes the driver to the fitted set.
+    bool PitTyreChoice=>race.Phase=="PIT BOX" || race.PitRequested && race.Phase!="SERVICE";
+    void PitAction()
+    {
+        if(practice!=null || inRecovery || race.StagingCrash || race.NeedsRecovery) return;
+        if(race.Phase=="SERVICE")
+        {
+            Notify($"Service in progress · Fitting {race.NextCompound}");
+            return;
+        }
+        if(!PitTyreChoice) { Box(); return; }
+        if(!pitPanel) TogglePitPanel();
+        focusPitTyres=true;
+        padArea=default;
+        QueueRedraw();
+    }
     void TogglePitPanel()
     {
         if(practice!=null || inRecovery || race.StagingCrash || race.NeedsRecovery) return;
         if(pitPanel) { PauseRace(false); return; }
-        PauseRace(true); pitPanel=true;
+        PauseRace(true); pitPanel=true; focusPitTyres=false;
         targets.Clear();
         QueueRedraw();
     }
@@ -209,14 +226,14 @@ public partial class Studio
         Label(service?$"{race.LastService.Reason.ToString().ToUpperInvariant()}   ·   {race.ServiceRemaining:F1} s":box?"FIT NOW":$"NEXT STOP   ·   {race.NextCompound}",x,y+137,12,High,bold);
         Label("On car    /    "+race.Compound,r,y+137,14,Dim,medium,1);
         if(service) Label($"Fitting {race.NextCompound} tyres and setting fuel to {race.FuelTarget*100:F0}%",x,y+169,15,Text,bold);
-        else if(box) Choice(new(x,y+151,580,36),fitLabels,Array.IndexOf(choicesForStop,race.Compound),i=>PickStopTyres(choicesForStop[i]));
+        else if(box) Choice(new(x,y+151,580,36),fitLabels,Array.IndexOf(choicesForStop,race.Compound),i=>PickStopTyres(choicesForStop[i]),focusPitTyres);
         else Choice(new(x,y+151,580,36),stopLabels,race.ManualStopTyres?1+Array.IndexOf(choicesForStop,race.NextCompound):0,i=>
         {
             if(i!=0) { PickStopTyres(choicesForStop[i-1]); return; }
             race.UseAutomaticTyres();
             Brief($"Next stop · Auto · {race.NextCompound}");
             QueueRedraw();
-        });
+        },focusPitTyres);
         y+=70;
         Line(x,y+128,r,y+128,Divider);
         bool enabled=OrderAvailable;

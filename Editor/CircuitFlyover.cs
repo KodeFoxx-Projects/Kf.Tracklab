@@ -58,7 +58,7 @@ public partial class Studio
 
     // Only the garage's Start hotlap action requests the establishing shots.
     // Session restarts, practice, recovery, capture and benchmarks go straight in.
-    bool CanFlyOver => (!isolated || flyoverProbe) && dialog==Dialog.Setup &&
+    bool CanFlyOver => (!isolated || flyoverProbe) && dialog is Dialog.Setup or Dialog.StartReview &&
         practice==null && !recordRace && !tvTest && !benchmarking && captureLeft<=0;
 
     void StartHotlap()

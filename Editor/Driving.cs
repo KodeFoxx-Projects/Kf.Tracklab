@@ -72,7 +72,10 @@ public partial class Studio
     }
     void StartSession()
     {
-        if(practice==null && !Vehicle.CanLaunch(layout,carClass,program,SelectedCompound,wetness))
+        var plan=dialog==Dialog.StartReview?hotlapPlan:null;
+        float water=plan?.Water??wetness;
+        var set=plan==null?SelectedCompound:plan.Manual??SuggestedAt(water);
+        if(practice==null && !Vehicle.CanLaunch(layout,carClass,program,set,water))
         {
             Notify("Pit lane too steep. Flatten the pit straight or choose another car.");
             return;
@@ -83,12 +86,18 @@ public partial class Studio
         toastTime=0;
         lastRacingLap=0;
         returnView=view==View.Lap?beforeLap:view;
+        if(plan!=null)
+        {
+            conditions=plan.Variable?Math.Max(0,plan.FirstSky-1):plan.Condition;
+            selectedTyres=plan.Manual;
+        }
         Open(Dialog.None);
         race=practice?.Race??new HotLap(track,layout,guide!,carClass,program){AutoDrive=autopilot, ExternalRecovery=true,MechanicalTrouble=mechanicalTrouble};
-        if(practice==null && !race.ConfigureTyres(SelectedCompound,wetness))
+        if(practice==null && !race.ConfigureTyres(set,water))
             throw new InvalidOperationException("Cannot fit selected tyres at session start");
         ulong prepared=Time.GetTicksUsec();
         StartSurface();
+        if(plan is { Variable:true }) StartPlannedWeather(plan);
         ulong surfaceReady=Time.GetTicksUsec();
         ResetStrategy();
         ReadRecords();
@@ -320,7 +329,10 @@ public partial class Studio
             case Key.H: ToggleHud(); break;
             case Key.B: ToggleGuide(); break;
             case Key.M: SoundToggle(); break;
-            case Key.P: Box(); break;
+            case Key.P:
+                PitAction();
+                if(pitPanel && focusPitTyres && !fromPad) keyboardFocus=true;
+                break;
             case Key.X: if(!racePaused) FinishThisLap(); break;
             case Key.R: RecoverCar(); break;
             case Key.F: FastForward(); break;

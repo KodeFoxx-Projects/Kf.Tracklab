@@ -141,7 +141,7 @@ public partial class Studio
         float badge=TrackBadge(237,34);
         Label(track.DisplayTitle,237+badge,34,16,Text,bold,0,180-badge);
         Icon("chevron",new(Math.Min(424,251+badge+Measure(track.DisplayTitle,16,bold)),34),Dim,16);
-        Register(library,()=>Open(Dialog.Library),"Open examples and saved circuits");
+        Register(library,()=>Open(Dialog.Library),"Open the circuit library");
         float center=w/2-52;
         Box(new Rect2(center-117,12,346,44),Dark,10);
         void ViewButton(View item,float x,string icon,string label)
@@ -404,7 +404,7 @@ public partial class Studio
         Register(hit,()=>{ slider=rail; BeginDrag(kind); },banking?"Drag toward the inside of the turn   ·   Click degrees to reset":
             elevation?"Drag to adjust elevation   ·   Hold Shift for fine control":"");
     }
-    void Choice(Rect2 area,string[] choices,int current,Action<int> change)
+    void Choice(Rect2 area,string[] choices,int current,Action<int> change,bool focusCurrent=false)
     {
         Box(area,Ink,7);
         float w=(area.Size.X-6)/choices.Length;
@@ -414,7 +414,7 @@ public partial class Studio
             var b=new Rect2(area.Position+new Vector2(3+i*w,3),new(w,area.Size.Y-6));
             if (i==current || Hot(b)) Box(b,i==current?Divider:Hover,5);
             Center(choices[i],b,13,current==i?High:Dim,bold);
-            Register(b,()=>{ if(n!=current) change(n); },pad:PadFocus.Item);
+            Register(b,()=>{ if(n!=current) change(n); },pad:focusCurrent && i==current?PadFocus.Initial:PadFocus.Item);
         }
     }
 }

@@ -106,6 +106,12 @@ public partial class Studio
                 if(tests==0) Check(toastTime>0 && toast=="Moment marked","recovery cleared a newer notice");
                 Check(race.NeedsRecovery && race.ImpactCount>0 && historyCount>0 && doubleCar!=null,"real impact and replay");
                 Check(doubleCar!.Compound==race.Compound && model.Compound==race.Compound,"replay keeps the fitted tyres");
+                var tyres=(race.Compound,race.NextCompound,race.PitRequested,race.AutoDrive);
+                PitAction();
+                RaceInput(new InputEventKey{Keycode=Key.P,Pressed=true});
+                Check(inRecovery && !backInPit && !pitPanel && !racePaused &&
+                    tyres==(race.Compound,race.NextCompound,race.PitRequested,race.AutoDrive),
+                    "pit shortcut cannot interrupt recovery or change tyres");
                 Check(shot!=recoveryShot && truck!=recoveryFleet,"vary camera and flatbed");
                 shots.Add(recoveryShot); trucks.Add(recoveryFleet);
                 Check(memory.SequenceEqual(race.ExportLearning()) && JsonSerializer.Serialize(times)==records,"impact cannot teach or score");

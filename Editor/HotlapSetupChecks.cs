@@ -1,0 +1,125 @@
+using Godot;
+using System;
+using System.Threading.Tasks;
+
+namespace TrackLab;
+
+public partial class Studio
+{
+    async Task VerifyHotlapSetup(Func<Task> frame,Func<string,Task> capture)
+    {
+        if(!isolated) throw new InvalidOperationException("Setup checks require an isolated profile");
+        void Check(bool ok,string label)
+        {
+            if(!ok) throw new InvalidOperationException($"Hotlap setup · {label} · {dialog} · {view}");
+        }
+        bool rendered=DisplayServer.GetName()!="headless";
+        void KeyPress(Key key)=>_Input(new InputEventKey{Keycode=key,Pressed=true});
+        void Pad(JoyButton button)=>Check(HandlePad(new InputEventJoypadButton{
+            Device=selectedPad,Pressed=true,ButtonIndex=button}),"pad action "+button);
+        void Click(Vector2 point)
+        {
+            Check(Hit(point)?.Click!=null,"missing pointer action "+point);
+            foreach(bool down in new[]{true,false})
+                _GuiInput(new InputEventMouseButton{Position=point,ButtonIndex=MouseButton.Left,Pressed=down});
+        }
+        async Task Choose(int x,int y)
+        {
+            Click((Size-new Vector2(704,556))/2+new Vector2(32+x,y));
+            await frame();
+        }
+        async Task Launch()
+        {
+            Check(dialog==Dialog.StartReview && view!=View.Race && !circuitFlyover && loadingVenue==null,
+                "loading deferred until final Start");
+            Click((Size-new Vector2(704,556))/2+new Vector2(500,510));
+            if(rendered) Check(loadingPit && loadingVenue==track && !circuitFlyover,"pit overview submitted once");
+            await frame();
+            Check(loadingVenue==null && circuitFlyover && view==View.Race && runTick==0,"flyover before racing");
+            var before=(slotTicks,race.TrackWetness,race.Position,runId);
+            TickCircuitFlyover(.05);
+            Check(before==(slotTicks,race.TrackWetness,race.Position,runId) && runTick==0,"hold plan during flyover");
+            FinishCircuitFlyover(true);
+            Check(!circuitFlyover && race.Phase=="PIT BOX","single handoff");
+        }
+
+        SetProcess(false);
+        SetProcessInput(false);
+        flyoverProbe=true;
+        selectedPad=3;
+        muted=ghostEnabled=true;
+        Switch(examples[5].Copy());
+        carClass=CarClass.Formula;
+        conditions=0;
+        SelectRunPlan(RunPlan.Push);
+        PrepareRace();
+        await frame();
+        Click(weatherButton.GetCenter());
+        await frame();
+        Check(dialog==Dialog.StartWeather && hotlapPlan.Water==0,"fixed dry defaults");
+        await capture("Setup-Fixed");
+        await Choose(572,198);
+        await Choose(460,511);
+        Check(dialog==Dialog.StartTyres && hotlapPlan.Water==1,"fixed heavy rain");
+        await Choose(215,211);
+        Check(hotlapPlan.Manual==TyreCompound.Soft,"deliberate slicks in rain");
+        await capture("Setup-Override");
+        await Choose(474,511);
+        KeyPress(Key.Escape); await frame();
+        Check(dialog==Dialog.StartTyres && hotlapPlan.Manual==TyreCompound.Soft,"Back retains tyre");
+        KeyPress(Key.Escape); await frame();
+        Check(dialog==Dialog.StartWeather && hotlapPlan.Water==1,"Back retains weather");
+        KeyPress(Key.Escape); await frame();
+        Check(dialog==Dialog.Setup && conditions==0 && !explicitTyres && !changingWeather && view!=View.Race,
+            "cancel preserves garage and leaves session unopened");
+
+        Click(weatherButton.GetCenter()); await frame();
+        await Choose(321,87);
+        await Choose(167,142);
+        await Choose(593,221);
+        Check(hotlapPlan.Variable && hotlapPlan.FirstSky==4 && hotlapPlan.Weather.Duration==0,"timed heavy start");
+        await capture("Setup-Timed");
+        await Choose(470,510);
+        await capture("Setup-Automatic");
+        await Choose(470,510);
+        await capture("Setup-Review");
+        await Launch();
+        Check(changingWeather && schedule!=null && sky==4 && slotTicks==7200 && race.TrackWetness==1 &&
+            race.Compound==TyreCompound.Wet && model.Compound==race.Compound,"wet start, timer and automatic set");
+        Check(ghostCar==null && ghostBest==null && lineKey.Contains("-variable-") && pendingLines==null &&
+            coach==null && times.Best[0]==0,"no fixed leaderboard, lessons or ghost");
+        TickSession(.05);
+        Check(slotTicks<7200 && runTick>0,"slot advances while driving");
+        EndSession();
+        PrepareRace(); await frame();
+        Click(weatherButton.GetCenter()); await frame();
+        await Choose(536,88);
+        await Choose(603,222);
+        int draw=hotlapPlan.FirstSky;
+        Check(hotlapPlan.Weather.Randomise && draw>=2,"all-rain draw");
+        await capture("Setup-Random");
+        await Choose(490,510);
+        Pad(JoyButton.B); await frame();
+        Check(dialog==Dialog.StartWeather && hotlapPlan.FirstSky==draw,"controller Back retains first draw");
+        Pad(JoyButton.A); Pad(JoyButton.A); await frame();
+        Check(dialog==Dialog.StartTyres,"held confirmation cannot skip a step");
+        await Choose(192,314);
+        await Choose(472,510);
+        await Launch();
+        Check(changingWeather && sky==draw && race.TrackWetness==RainTargets[draw] &&
+            race.Compound==TyreCompound.Hard && model.Compound==race.Compound,"random start and manual override");
+        EndSession();
+        PrepareRace(); await frame();
+        Click(weatherButton.GetCenter()); await frame();
+        await Choose(73,196);
+        await Choose(474,510);
+        await Choose(211,510);
+        await Choose(474,510);
+        await Launch();
+        Check(!changingWeather && schedule==null && race.Wetness==0 && race.Compound==TyreCompound.Medium &&
+            ghostCar!=null && !lineKey.Contains("-variable-"),"retry in fixed weather restores records and ghosts");
+        EndSession();
+        flyoverProbe=false;
+        GD.Print("Hotlap setup passed · fixed, timed, random, override, cancel, retry and three flyovers");
+    }
+}

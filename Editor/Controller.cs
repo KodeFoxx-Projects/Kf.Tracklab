@@ -1,5 +1,6 @@
 using Godot;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 
@@ -7,10 +8,11 @@ namespace TrackLab;
 
 public partial class Studio
 {
-    static readonly string[] PadActions=["Camera","Pit request","Pause","AI / manual"];
-    static readonly Key[] PadKeys=[Key.C,Key.P,Key.Escape,Key.Tab];
-    static readonly JoyButton[] DefaultButtons=[JoyButton.Y,JoyButton.X,JoyButton.Start,JoyButton.Back];
+    static readonly string[] PadActions=["Camera","Pit request","Pause","AI / manual","Ghost"];
+    static readonly Key[] PadKeys=[Key.C,Key.P,Key.Escape,Key.Tab,Key.G];
+    static readonly JoyButton[] DefaultButtons=[JoyButton.Y,JoyButton.X,JoyButton.Start,JoyButton.Back,JoyButton.RightShoulder];
     readonly JoyButton[] padButtons=(JoyButton[])DefaultButtons.Clone();
+    readonly HashSet<JoyButton> heldShortcuts=[];
     int selectedPad=-1,padSlot=0,bindAction=-1,calibrationIndex=-1;
     string padGuid="";
     bool waitForNeutral;
@@ -31,6 +33,7 @@ public partial class Studio
 
     void LoadControllerProfile(PadDevice[] pads)
     {
+        DefaultButtons.CopyTo(padButtons,0);
         using var settings=new ConfigFile();
         if (settings.Load(PadConfig)==Error.Ok)
         {
@@ -39,8 +42,11 @@ public partial class Studio
             calibrationIndex=Math.Clamp(settings.GetValue("pad","instance",-1).AsInt32(),-1,15);
             // Older profiles only stored the last selected pad's endpoints.
             ReadAxes(settings,settings.HasSection(AxisSection)?AxisSection:"pad");
+            // Older profiles have four actions. If one already uses RB,
+            // keep the button freed by that swap for Ghost.
             for (int i=0;i<padButtons.Length;i++)
-                AssignButton(i,(JoyButton)settings.GetValue("pad",$"button{i}",(int)DefaultButtons[i]).AsInt32());
+                if (settings.HasSectionKey("pad",$"button{i}"))
+                    AssignButton(i,(JoyButton)settings.GetValue("pad",$"button{i}").AsInt32());
         }
         ConnectPad(pads);
     }
@@ -109,6 +115,7 @@ public partial class Studio
     void SelectPad(int slot,PadDevice pad)
     {
         ClearPadTest();
+        heldShortcuts.Clear();
         padSlot=slot;
         selectedPad=pad.Id;
         padGuid=pad.Guid;
@@ -324,10 +331,11 @@ public partial class Studio
     {
         if (selectedPad<0 || e.Device!=selectedPad || recordRace || tvTest) return false;
         if (e is InputEventJoypadMotion motion) return PadMotion(motion);
-        if (e is not InputEventJoypadButton { Pressed:true } button) return false;
+        if (e is not InputEventJoypadButton button) return false;
+        var code=button.ButtonIndex;
+        if (!button.Pressed) { heldShortcuts.Remove(code); return false; }
         usingPad=true;
         QueueRedraw();
-        var code=button.ButtonIndex;
         if (confirmExit) return PadMenuButton(code);
         if (benchmarking)
         {
@@ -392,6 +400,8 @@ public partial class Studio
             return true;
         }
         if (practice!=null && PadKeys[action]==Key.Escape) { PauseRace(!racePaused); return true; }
+        // A held button cannot flip control or ghost visibility back on the next event.
+        if (PadKeys[action] is Key.Tab or Key.G && !heldShortcuts.Add(code)) return true;
         using var key=new InputEventKey{Keycode=PadKeys[action],Pressed=true};
         bool hadRequest=race.PitRequested;
         RaceInput(key,fromPad:true);

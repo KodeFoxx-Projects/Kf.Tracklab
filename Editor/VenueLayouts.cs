@@ -12,6 +12,7 @@ public partial class Studio
     VenueRoute[] venueRoutes=[];
     readonly Dictionary<Circuit,Layout> venueMaps=new();
     int venuePage,venueOriginPage;
+    Rect2 venueOriginArea;
     bool addingLayout;
     const int RoutesPerPage=3;
 
@@ -22,6 +23,7 @@ public partial class Studio
     void ShowVenue(Circuit source,bool current=false)
     {
         venueOriginPage=page;
+        venueOriginArea=dialog==Dialog.Library && (keyboardFocus || usingPad) ? padArea : default;
         var routes=new List<VenueRoute>();
         string venue=ProjectStore.VenueKey(source);
         foreach(var c in venue==Heathrow.Id?airfield:venue==Antwerp.Id?city:examples)

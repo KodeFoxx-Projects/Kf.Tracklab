@@ -69,7 +69,9 @@ public partial class Studio
                 Register(rect,action,hint);
             }
             ActionPlate(start,112,DrivingHint("Pause",2,112,"Pause   Esc"),()=>PauseRace(true));
-            ActionPlate(start+117,124,usingPad?"Pit wall":"Pit wall   E",TogglePitPanel);
+            if(PitTyreChoice)
+                ActionPlate(start+117,124,race.Phase=="PIT BOX"?"Fit now":"Choose tyres",PitAction,"Choose tyres on the pit wall");
+            else ActionPlate(start+117,124,usingPad?"Pit wall":"Pit wall   E",TogglePitPanel);
             ActionPlate(start+246,125,crashTitle,()=>{PauseRace(true);AskCrash();},crashHint);
         }
         if (racePaused)
@@ -137,8 +139,10 @@ public partial class Studio
         string driver=race.AutoDrive?"Take over":"AI drive";
         ControlPlate(new(24,top,116,34),DrivingHint(driver,3,116),SwitchDriver,"Switch driver  ·  Tab");
         if(race.AutoDrive) ControlPlate(new(146,top,96,34),multiplier+"×",FastForward,"Simulation speed  ·  F","next");
-        ControlPlate(new(w-232,top,104,34),race.PitRequested?"Pit call":DrivingHint("Box",1,104,"Box this lap"),
-            race.PitRequested?null:Box,"Pit service  ·  P",active:race.PitRequested);
+        bool service=race.Phase=="SERVICE";
+        string pitTitle=service?"Fitting tyres":PitTyreChoice?DrivingHint("Tyres",1,104,"Choose tyres"):DrivingHint("Box",1,104,"Box this lap");
+        ControlPlate(new(w-232,top,104,34),pitTitle,service?null:PitAction,
+            service?"Service in progress":PitTyreChoice?"Choose tyres  ·  P":"Pit service  ·  P",active:race.PitRequested);
         ControlPlate(new(w-122,top,98,34),CurrentGuide?"Hide line":"Show line",ToggleGuide,
             comparison==null?"Racing line  ·  B":"B   Racing line     J   Compare this run");
         if (CanGiveOrder)

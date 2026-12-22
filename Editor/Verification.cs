@@ -209,6 +209,13 @@ public partial class Studio
                 BeginShutdown();
                 return;
             }
+            if(OS.GetCmdlineUserArgs().Contains("--hotlap-setup-probe"))
+            {
+                try { await VerifyHotlapSetup(Frame,Capture); }
+                finally { SetProcess(true); }
+                BeginShutdown();
+                return;
+            }
             if(OS.GetCmdlineUserArgs().Contains("--surface-probe"))
             {
                 await VerifySurface(Frame,Capture);

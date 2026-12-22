@@ -36,13 +36,42 @@ public partial class Studio
         store.Save(copy);
         Open(Dialog.Library);
         await Draw("Circuit-Library");
-        ShowVenue(city[0]);
+        var cards=targets.Where(t=>t.Hint.StartsWith("Open circuit  ·  ",StringComparison.Ordinal) ||
+            t.Hint.StartsWith("Explore ",StringComparison.Ordinal)).ToArray();
+        Check(cards.Length==10 && cards.All(t=>GetViewportRect().Encloses(t.Area) &&
+            t.Area.Size==cards[0].Area.Size) && cards.Select(t=>t.Area.Position.X).Distinct().Count()==5 &&
+            cards.Select(t=>t.Area.Position.Y).Distinct().Count()==2,"ten venue cards in two rows");
+        Check(targets.Count(t=>t.Hint.StartsWith("Copy track  ·  ",StringComparison.Ordinal))==examples.Length,
+            "copy available for each single circuit");
+        void KeyPress(Key key)
+        {
+            using var input=new InputEventKey{Keycode=key,Pressed=true};
+            _Input(input);
+        }
+        var antwerp=cards.Single(t=>t.Hint.StartsWith("Explore Antwerp",StringComparison.Ordinal));
+        for(int i=0;i<targets.Count && (!keyboardFocus || padArea!=antwerp.Area);i++) KeyPress(Key.Tab);
+        Check(keyboardFocus && padArea==antwerp.Area,"keyboard reaches Antwerp");
+        KeyPress(Key.Enter);
+        Check(dialog==Dialog.Layouts,"keyboard opens Antwerp");
         await Draw("Circuit-Antwerp");
         Check(venueRoutes.Length==3 && venueRoutes.Select(v=>PostcardCache.Key(v.Design)).Distinct().Count()==3,
             "unique Antwerp layouts");
-        ShowVenue(airfield[0]);
+        KeyPress(Key.Escape);
+        await frame();
+        Check(dialog==Dialog.Library && keyboardFocus && padArea==antwerp.Area,"Back restores Antwerp focus");
+        selectedPad=3;
+        usingPad=true;
+        PadMenuButton(JoyButton.DpadLeft);
+        Check(FocusedTarget().Hint.StartsWith("Explore Heathrow",StringComparison.Ordinal),"D-pad reaches Heathrow");
+        var heathrow=padArea;
+        PadMenuButton(JoyButton.A);
         await Draw("Circuit-Heathrow");
-        Check(venueRoutes.Length==4,"custom layout present");
+        Check(dialog==Dialog.Layouts && venueRoutes.Length==4,"custom layout present");
+        PadMenuButton(JoyButton.B);
+        await frame();
+        Check(dialog==Dialog.Library && padArea==heathrow,"Back restores Heathrow focus");
+        PadMenuButton(JoyButton.A);
+        await frame();
         int rendered=PostcardRenders;
         Check(headless || rendered>=14,"background renders");
         ShowRoutePage(1);

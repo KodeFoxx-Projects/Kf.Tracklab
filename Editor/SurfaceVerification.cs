@@ -28,6 +28,16 @@ public partial class Studio
             sound.Silence(true);
             CameraMode(Chase.Chase);
             SetBroadcast(0);
+            KeyPress(Key.P);
+            await frame();
+            Check(race.Phase=="PIT BOX" && !race.PitRequested && pitPanel && racePaused &&
+                keyboardFocus && padArea.HasPoint(Size/2+new Vector2(230,-121)),"pit key focuses fitted Wet in box");
+            KeyPress(Key.Left); KeyPress(Key.Enter);
+            Check(race.Compound==TyreCompound.Intermediate && race.Compound==model.Compound,"fit now from keyboard");
+            await frame();
+            KeyPress(Key.Right); KeyPress(Key.Enter);
+            Check(race.Compound==TyreCompound.Wet && race.Compound==model.Compound,"restore the starting set");
+            KeyPress(Key.E);
             hudHidden=true;
             void Run(int ticks)
             {
@@ -202,8 +212,41 @@ public partial class Studio
             schedule=new Forecast { Slots=[4,4,4] };
             nextSky=4;
             NextWeatherSlot();
-            Box();
+            KeyPress(Key.P);
+            Check(race.PitRequested && !racePaused && race.AutoDrive,"first box call keeps driving");
+            KeyPress(Key.P);
+            await frame();
+            var auto=Size/2+new Vector2(-239,-121);
+            Check(pitPanel && racePaused && keyboardFocus && padArea.HasPoint(auto),"repeat pit key focuses Auto");
+            KeyPress(Key.E);
+            for(int i=0;i<5000 && race.Surface!=Surface.Pit;i++) Run(1);
+            Check(race.Surface==Surface.Pit && race.Phase=="IN LAP","entered pit lane before service");
+            controlsTime=0;
+            await frame();
+            var pick=new Vector2(Size.X/2-7,82);
+            Check(Hit(pick)?.Click==PitAction,"pit tyre action stays visible when controls fade");
+            await capture("Surface-ChooseTyres");
+            foreach(bool down in new[]{true,false})
+                _GuiInput(new InputEventMouseButton{Position=pick,ButtonIndex=MouseButton.Left,Pressed=down});
+            Check(pitPanel && racePaused,"pointer opens tyre choice on approach");
+            TogglePitPanel();
+            await frame();
+            void Pad(JoyButton button)=>Check(HandlePad(new InputEventJoypadButton{
+                Device=selectedPad,Pressed=true,ButtonIndex=button}),"mapped pit control");
+            Pad(padButtons[1]);
+            await frame();
+            Check(pitPanel && racePaused && padArea.HasPoint(auto),"mapped request reaches tyres");
+            await capture("Surface-PitFocus");
+            Pad(JoyButton.DpadRight); Pad(JoyButton.A);
+            await frame();
+            Check(race.ManualStopTyres && race.NextCompound==TyreCompound.Soft &&
+                race.Compound==TyreCompound.Medium,"queue a preferred set in the pit lane");
+            Pad(JoyButton.DpadLeft); Pad(JoyButton.A);
+            Check(!race.ManualStopTyres && race.NextCompound==TyreCompound.Wet,"back to Auto in the lane");
+            TogglePitPanel();
             for(int i=0;i<5000 && race.Phase!="SERVICE";i++) Run(1);
+            KeyPress(Key.P);
+            Check(!racePaused && !pitPanel,"service remains locked");
             Check(race.Phase=="SERVICE" && race.LastService.NewSet==TyreCompound.Wet &&
                 race.Compound==TyreCompound.Medium && model.Compound==race.Compound,"wet service locked");
             for(int i=0;i<300 && race.Phase=="SERVICE";i++) Run(1);

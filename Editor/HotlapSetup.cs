@@ -1,0 +1,116 @@
+using Godot;
+using System;
+
+namespace TrackLab;
+
+public partial class Studio
+{
+    // Keep edits local to the three setup screens. Even a random forecast
+    // must present the same opening sky on review, Back and the starting grid.
+    sealed class HotlapPlan
+    {
+        public int Condition, Mode, Draw;
+        public TyreCompound? Manual;
+        public readonly Forecast Weather=new();
+        public bool Variable=>Mode!=0;
+        public int FirstSky=>Weather.Randomise?Draw:Weather.Slots[0];
+        public float Water=>Variable?RainTargets[FirstSky]:SurfaceWater[Condition];
+        public string Start=>Variable?SkyNames[FirstSky]:Conditions[Condition];
+        public string Preview=>!Variable?"Fixed throughout the session":
+            (Weather.Randomise?$"Random   ·   Rain {25*Weather.Rain}%   ·   Sunshine {25*Weather.Sun}%":
+                string.Join("   →   ",Array.ConvertAll(Weather.Slots,i=>SkyNames[i])))+
+            $"   /   {SlotSeconds[Weather.Duration]/60} min per slot";
+        public void RedrawSky()=>Draw=Weather.Pick(0);
+    }
+
+    HotlapPlan hotlapPlan=new();
+    Rect2 weatherButton;
+
+    void PlanHotlap()
+    {
+        hotlapPlan=new HotlapPlan { Condition=conditions,Manual=selectedTyres };
+        Open(Dialog.StartWeather);
+    }
+
+    void StartPlannedWeather(HotlapPlan plan)
+    {
+        changingWeather=true;
+        schedule=plan.Weather.Copy();
+        slot=0;
+        nextSky=plan.FirstSky;
+        race.SetRain(plan.Water,nextSky==0?1:0);
+        NextWeatherSlot();
+    }
+
+    void DrawHotlapSetup()
+    {
+        var plan=hotlapPlan;
+        var panel=new Rect2((Size-new Vector2(704,556))/2,new(704,556));
+        Register(panel);
+        FloatBox(panel,16);
+        Box(panel,Panel,16);
+        float x=panel.Position.X+32,y=panel.Position.Y,r=x+640;
+        var suggested=SuggestedAt(plan.Water);
+        var set=plan.Manual??suggested;
+        bool weather=dialog==Dialog.StartWeather,tyres=dialog==Dialog.StartTyres;
+        bool ready=Vehicle.CanLaunch(layout,carClass,program,set,plan.Water);
+        bool warning=set!=suggested && (plan.Water>0 || set is TyreCompound.Intermediate or TyreCompound.Wet);
+        Label(weather?"1   /   Weather":tyres?"2   /   Tyres":"3   /   Review hotlap",x,y+39,23,Text,bold);
+        Label(track.DisplayTitle+"   ·   "+CarNames[ClassId]+"   /   "+PlanNames[(int)program],r,y+39,14,Dim,bold,1,382);
+        if(weather)
+        {
+            Choice(new(x,y+67,640,38),["Fixed","Timed slots","Random"],plan.Mode,i=>{
+                plan.Mode=i;
+                plan.Weather.Randomise=i==2;
+                if(i==2) plan.RedrawSky();
+            });
+            if(plan.Variable) ForecastControls(x,y,plan.Weather,plan.RedrawSky);
+            else
+            {
+                Label("TRACK CONDITIONS",x,y+155,13,High,bold);
+                Choice(new(x,y+178,640,43),Conditions,plan.Condition,i=>plan.Condition=i);
+                Label("Fixed conditions keep lap records, ghosts and lessons available.",x,y+261,15,Text);
+                Label("Choose timed slots or random weather to practise on a changing surface.",x,y+292,15,Dim);
+            }
+            Line(x,y+405,r,y+405,Divider);
+            Label($"Start   /   {plan.Start}   ·   Track water {plan.Water:P0}   ·   {suggested} recommended",x,y+430,16,Text,bold);
+            Label(plan.Variable?"Changing weather   ·   Practice only. Records, ghosts and lessons pause.":plan.Preview,x,y+458,14,Dim);
+        }
+        else
+        {
+            Label($"{plan.Start}   ·   Track water {plan.Water:P0}",x,y+93,19,Text,bold);
+            Label(plan.Preview,x,y+124,15,Dim,medium,0,640);
+            if(tyres)
+            {
+                Label(plan.Manual.HasValue?"SELECTED SET":"AUTOMATIC SET",x,y+173,12,High,bold);
+                Label("Recommended    /    "+suggested,r,y+173,14,Dim,bold,1);
+                DrawTyreList(x,y,set,tyre=>plan.Manual=tyre);
+                Button(new(x+153,y+489,149,42),"Use automatic",()=>plan.Manual=null);
+            }
+            else
+            {
+                Line(x,y+161,r,y+161,Divider);
+                void Row(int index,string name,string value)
+                {
+                    float cy=y+201+index*48;
+                    Label(name,x,cy,15,Dim);
+                    Label(value,r,cy,17,Text,bold,1,444);
+                }
+                Row(0,"Circuit",track.DisplayTitle);
+                Row(1,"Car",CarNames[ClassId]+"   /   "+CurrentModel);
+                Row(2,"Driver",autopilot?"AI driver":"Manual");
+                Row(3,"Starting tyres",set+(plan.Manual.HasValue?"   ·   Selected":"   ·   Automatic"));
+                Row(4,"Timing",plan.Variable?"Changing weather   ·   Practice only":"Fixed conditions   ·   Timed laps");
+            }
+            Label(!ready?"Pit lane too steep to launch on this set. Choose another tyre or car.":
+                warning?$"Reduced grip in these conditions. Consider {suggested} tyres.":
+                tyres?"Select a set or keep the recommendation.":"You can select the next set on the pit wall.",
+                x,y+458,15,!ready||warning?Warning:Dim);
+        }
+        Button(new(x,y+489,140,42),weather?"Garage":"Back",CancelDialog);
+        if(!weather && !tyres) Button(new(x+153,y+489,149,42),"Cancel",()=>Open(Dialog.Setup));
+        if(weather) Button(new(x+318,y+489,322,42),"Next   ·   Tyres",()=>Open(Dialog.StartTyres),primary:true,padDefault:true);
+        else if(tyres) Button(new(x+318,y+489,322,42),"Next   ·   Review",ready?()=>Open(Dialog.StartReview):null,primary:ready,padDefault:true);
+        else Button(new(x+318,y+489,322,42),"Start hotlap",ready?StartHotlap:null,"play",ready,padDefault:true);
+    }
+}

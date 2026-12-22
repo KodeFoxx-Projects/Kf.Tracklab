@@ -16,6 +16,7 @@ public partial class Studio
         if (dialog==Dialog.TestTracks) { DrawTestTracks(); return; }
         if (dialog==Dialog.Layouts) { DrawVenueLayouts(); return; }
         if (dialog==Dialog.Tyres) { TyrePanel(); return; }
+        if (dialog is Dialog.StartWeather or Dialog.StartTyres or Dialog.StartReview) { DrawHotlapSetup(); return; }
         if (dialog==Dialog.Setup) { SessionSetup(); return; }
         if (dialog==Dialog.Library && (importPreview!=null || revisions!=null)) { DrawExchange(); return; }
         var size=dialog switch { Dialog.Save=>new Vector2(462,252), Dialog.Library=>new(972,Math.Min(662,Size.Y-20)), _=>new(565,544) };
@@ -80,28 +81,12 @@ public partial class Studio
         Button(new(r-276,y+23,85,36),"Export",()=>ChooseCircuitFile(true),hint:"Save only the current circuit to a .tracklab file");
         Button(new(r-184,y+23,142,36),"Copy current",()=>CopyTrack(track),
             hint:"Copy the current design, including unsaved edits  ·  Ctrl / Cmd + D");
-        Label("EXAMPLE CIRCUITS",x,y+91,12,Dim,bold);
-        Button(new(x+156,y+72,212,34),"Heathrow  ·  3 layouts",()=>ShowVenue(airfield[0]),"flag",true,
-            "Explore Heathrow GP, Club and Runway");
-        Button(new(x+378,y+72,212,34),"Antwerp  ·  3 layouts",()=>ShowVenue(city[0]),"flag",true,
-            "Explore Antwerp GP, Historic and Docks");
+        Label("CIRCUITS",x,y+91,12,Dim,bold);
         Button(new(r-186,y+72,186,34),CanBranch(track)?"Current track layouts":"Save for layouts",
             CanBranch(track)?()=>ShowVenue(track,true):track.Points.Count>0?()=>Open(Dialog.Save):null,
             hint:CanBranch(track)?"Open or add a layout at your current venue":"Name and save this circuit to create alternate layouts");
         float trim=(662-size.Y)*.5f;
-        for (int i=0;i<examples.Length;i++)
-        {
-            Circuit c=examples[i];
-            Layout l=miniatures[c.Name];
-            Rect2 card=new(x+(i%4)*232,y+114+(i/4)*(162-trim),220,150-trim);
-            bool lit=Hot(card) || (keyboardFocus || usingPad) && card.Encloses(padArea);
-            Box(card,lit?Hover:Ink,10);
-            DrawCircuitArt(c,l,new(card.Position+new Vector2(3,3),new(card.Size.X-6,card.Size.Y-56)),lit);
-            Label(c.Name,card.Position.X+10,card.End.Y-35,Measure(c.Name,15,bold)>143?13:15,Text,bold,0,144);
-            Label(Number(l.Length/1000,"0.000")+" km   ·   "+l.Corners+" turns",card.Position.X+12,card.End.Y-15,12,Dim,medium,0,142);
-            Register(card,()=>OpenVenueCircuit(c.Copy()),"Open example  ·  "+c.Name,i==0?PadFocus.Initial:PadFocus.Item);
-            Button(new(card.End.X-64,card.End.Y-38,54,30),"Copy",()=>CopyTrack(c),hint:"Copy track  ·  "+c.Name);
-        }
+        DrawLibraryCircuits(x,y+114,trim);
         y+=126-2*trim;
         Label("SAVED CIRCUITS",x,y+327,12,Dim,bold);
         menuList=new(x,y+311,r-x,195);
@@ -150,7 +135,7 @@ public partial class Studio
             Box(new Rect2(x,y+350,r-x,156),Ink,10);
             Icon("save",new(Size.X/2,y+396),Dim,24);
             Label("Your library is empty",Size.X/2,y+432,16,Text,bold,.5f);
-            Label("Copy an example or save your current design.",Size.X/2,y+461,14,Dim,null,.5f);
+            Label("Copy a circuit or save your current design.",Size.X/2,y+461,14,Dim,null,.5f);
         }
     }
 }

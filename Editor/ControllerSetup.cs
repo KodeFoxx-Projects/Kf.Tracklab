@@ -94,8 +94,8 @@ public partial class Studio
         void Row(int index,string action,string control,string key)
         {
             bool header=index==0;
-            float cy=y+135+index*29;
-            if(index%2==1) Box(new(x,cy-14,width,28),Dark,4);
+            float cy=y+135+index*26;
+            if(index%2==1) Box(new(x,cy-13,width,26),Dark,4);
             Label(action,x+10,cy,header?12:15,header?Dim:Text,bold,0,width*.35f-16);
             Label(control,x+width*.35f,cy,header?12:15,header?Dim:Text,bold,0,width*.36f-6);
             Label(key,x+width*.71f,cy,header?12:15,header?Dim:Text,medium,0,width*.29f-10);
@@ -104,11 +104,12 @@ public partial class Studio
         Row(1,"Steer","Left stick","← / →   or   A / D");
         Row(2,"Accelerate","RT","↑   or   W");
         Row(3,"Brake","LT","↓   or   S   or   Space");
-        Row(4,practice==null?"Change driver":"Switch and retry",PadButtonName(padButtons[3]),"Tab");
+        Row(4,practice==null?"AI / manual":"Switch and retry",PadButtonName(padButtons[3]),"Tab");
         Row(5,"Camera",PadButtonName(padButtons[0]),"C");
         if(practice==null) Row(6,"Pit request",PadButtonName(padButtons[1]),"P");
         else Row(6,"Retry drill","—","R");
         Row(7,"Pause",PadButtonName(padButtons[2]),practice==null?"Esc":"—");
+        if(practice==null) Row(8,"Toggle ghost",PadButtonName(padButtons[4]),"G");
         Line(x,y+369,right,y+369,Divider);
         void Hint(int row,string message)=>Label(message,x+10,y+391+row*27,14,Dim,medium,0,width-20);
         Hint(0,"Controller     D-pad   Move     A   Select     B   "+(pauseHelp?"Back to timing":"Resume"));
@@ -116,7 +117,7 @@ public partial class Studio
         {
             Hint(1,sessionMap==null?"Enable recording in Run history for lap traces and corner review.":
                 "Timing     LB / RB or ← / →   Previous / next turn     Right stick   Scrub telemetry");
-            Hint(2,"Keyboard     H   HUD     J   Compare lines     G   Ghost     B   Racing line     V   Filter");
+            Hint(2,"Keyboard     H   HUD     J   Compare lines     B   Racing line     V   Filter");
             Hint(3,"E   Pit wall     F   Speed     1–4   AI pace     F6   Mix     F7   Flags     F8   Mark     F9   Log");
             Hint(4,keyboardFocus?"Tab   Next     Shift + Tab   Previous     Enter   Select     Esc   Back to timing":
                 "M   Sound     F10   Settings     F11   Full screen     Esc   Resume");
@@ -349,9 +350,9 @@ public partial class Studio
         for(int i=0;i<padButtons.Length;i++)
         {
             int k=i;
-            float top=y+311+i*48;
-            Label(PadActions[i],x,top+19,15,Text,bold);
-            Button(new(x+160,top,270,38),bindAction==i?"Press a button…":PadButtonName(padButtons[i]),
+            float top=y+307+i*40;
+            Label(PadActions[i],x,top+18,15,Text,bold);
+            Button(new(x+160,top,270,36),bindAction==i?"Press a button…":PadButtonName(padButtons[i]),
                 connected && !padTesting?()=>{bindAction=k;QueueRedraw();}:null,primary:bindAction==i);
         }
         float left=x+460;

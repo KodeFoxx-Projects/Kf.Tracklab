@@ -77,6 +77,12 @@ public partial class Studio
         Check(!mixing && padArea==paintButton,"finish custom paint");
         for(int i=0;i<3;i++) Press(Key.Tab);
         Press(Key.Enter); await frame();
+        Check(dialog==Dialog.StartWeather,"garage opens weather before loading");
+        Press(Key.Enter); await frame();
+        Check(dialog==Dialog.StartTyres,"accept default weather");
+        Press(Key.Enter); await frame();
+        Check(dialog==Dialog.StartReview,"accept automatic tyres");
+        Press(Key.Enter); await frame();
         Check(view==View.Race && !racePaused && !keyboardFocus && race.AutoDrive,"launch");
         Press(Key.Tab);
         Check(!race.AutoDrive && !keyboardFocus,"live driver handoff");

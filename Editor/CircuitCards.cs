@@ -8,6 +8,41 @@ public partial class Studio
 {
     Circuit[] libraryEntries=[];
     readonly Dictionary<int,Layout> libraryPageMaps=new();
+    Circuit[]? libraryCircuits;
+
+    void DrawLibraryCircuits(float x,float y,float trim)
+    {
+        // Keep the indexed race and benchmark routes stable. The GP routes
+        // supply the artwork for venues with several layouts.
+        libraryCircuits??=[..examples,airfield[0],city[0]];
+        for(int i=0;i<libraryCircuits.Length;i++)
+        {
+            var course=libraryCircuits[i];
+            if(!miniatures.TryGetValue(course.Name,out var road))
+                miniatures[course.Name]=road=Geometry.Build(course);
+            Rect2 card=new(x+i%5*185,y+i/5*(162-trim),176,150-trim);
+            bool lit=Hot(card) || (keyboardFocus || usingPad) && card.Encloses(padArea);
+            Box(card,lit?Hover:Ink,10);
+            DrawCircuitArt(course,road,new(card.Position+new Vector2(3,3),new(card.Size.X-6,card.Size.Y-56)),lit);
+            float left=card.Position.X+9,bottom=card.End.Y;
+            if(course.VenueId is Heathrow.Id or Antwerp.Id)
+            {
+                bool airport=course.VenueId==Heathrow.Id;
+                Label(airport?Heathrow.Venue:Antwerp.Venue,left,bottom-37,15,Text,bold);
+                Label("3 layouts",card.End.X-24,bottom-37,12,High,bold,1);
+                Icon("next",new(card.End.X-13,bottom-37),High,14);
+                Label(airport?"GP  ·  Club  ·  Runway":"GP  ·  Historic  ·  Docks",left,bottom-16,12,Dim);
+                Register(card,()=>ShowVenue(course),airport?"Explore Heathrow GP, Club and Runway":
+                    "Explore Antwerp GP, Historic and Docks",PadFocus.Item);
+                continue;
+            }
+            Label(course.Name,left,bottom-37,15,Text,bold,0,158);
+            Label($"{Number(road.Length/1000,"0.000")} km · {road.Corners} turns",left,bottom-16,11,Dim,medium,0,109);
+            Register(card,()=>OpenVenueCircuit(course.Copy()),"Open circuit  ·  "+course.Name,
+                i==0?PadFocus.Initial:PadFocus.Item);
+            Button(new(card.End.X-56,bottom-28,50,24),"Copy",()=>CopyTrack(course),hint:"Copy track  ·  "+course.Name);
+        }
+    }
 
     // Compose the graphic separately from the scene. The same background can
     // be used after renaming a route or changing theme and input device.

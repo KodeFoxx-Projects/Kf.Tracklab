@@ -12,7 +12,8 @@ public partial class Studio : Control
     enum Mode { Edit, Draw, Pan, Kerbs, Pit, Chicane, Props, Align, Calibrate }
     enum View { Plan, Orbit, Lap, Race }
     enum Drag { None, Knot, Pan, Orbit, Width, Radius, Seek, Elevation, Graph, Turntable, PaintHue, PaintTone, Chicane, Banking, Align }
-    enum Dialog { None, Library, Save, Help, Themes, Setup, Graphics, About, Telemetry, Tyres, KerbPaint, TestTracks, Layouts }
+    enum Dialog { None, Library, Save, Help, Themes, Setup, Graphics, About, Telemetry, Tyres, KerbPaint, TestTracks, Layouts,
+        StartWeather, StartTyres, StartReview }
     const float Header = 68, Footer = 38, Dock = 292;
     readonly CircuitWorld world = new();
     readonly Trackside details = new();
@@ -163,6 +164,7 @@ public partial class Studio : Control
         if (what == NotificationApplicationFocusOut && track != null)
         {
             focused=false;
+            heldShortcuts.Clear();
             frameTimings.LoseFocus();
             if(controllerOpen) ClearPadTest();
             ResetFrameWindow();
@@ -434,6 +436,9 @@ public partial class Studio : Control
     }
     void CancelDialog()
     {
+        if(dialog==Dialog.StartReview) { Open(Dialog.StartTyres); return; }
+        if(dialog==Dialog.StartTyres) { Open(Dialog.StartWeather); return; }
+        if(dialog==Dialog.StartWeather) { Open(Dialog.Setup); return; }
         if(dialog==Dialog.Save && addingLayout)
         {
             Open(Dialog.Layouts);

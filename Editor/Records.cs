@@ -53,7 +53,7 @@ public partial class Studio
         string hash=LapRecords.Key(track,layout,carClass);
         if(race.Wetness>0) hash+="-water"+(int)Math.Round(race.Wetness*100);
         timingFile=Path.Combine(Path.GetDirectoryName(configPath)!,"timing",hash+".json");
-        if (race.IsPractice || tvTest) return;
+        if (race.IsPractice || tvTest || changingWeather) return;
         try
         {
             if (RecordWriter.Read(timingFile) is {} data)

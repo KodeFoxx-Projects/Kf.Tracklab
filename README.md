@@ -382,7 +382,8 @@ Connect an Xbox-compatible pad before launch or while playing. Press **A** to sk
 | Garage | LB/RB change class. Right stick rotates the car. Y toggles AI. X opens voices. Select **Start hotlap** with A. |
 | Voice list | Left/right switches between AI driver and engineer. Up/down moves through voices. A saves and previews, B cancels. |
 | Garage → Livery → Mix | Use left/right to adjust saturation, up/down for brightness and LB/RB for hue. Hold X for fine adjustments. A or B returns to the garage. Keyboard uses arrows, Q/E for hue, Shift for fine adjustments and Enter to finish. Changes save automatically. |
-| On track | Left stick steers, RT accelerates and LT brakes. Y changes camera, X calls for a stop, View switches drivers and Menu pauses or resumes. |
+| On track | Left stick steers, RT accelerates and LT brakes. Y changes camera, X calls for a stop and Menu pauses or resumes. |
+| Driver and ghost | Press **View** (two overlapping squares) to take over or hand back to the AI. Press **RB** to toggle the ghost during a hotlap. The keyboard equivalents are **Tab** and **G**. |
 | Recovery | A skips the tow or starts another session once back in the garage. |
 
 ![Steering input and output with a live response graph](docs/media/controller.png)
@@ -390,6 +391,8 @@ Connect an Xbox-compatible pad before launch or while playing. Press **A** to sk
 Open **F10 → Controller → Test & tune**. Choose Steering, LT Brake or RT Throttle with **LB/RB**. Leave the control at rest and press **Measure drift**. Check the suggested dead zone before applying it. Try **Smooth** for finer initial control or **Quick** for a stronger initial response. The graph and meters update as you move the control. Each axis saves automatically for that pad.
 
 Use **Buttons → Test buttons** to check a mapping safely. Press **B** to stop testing. Select a driving action to remap it. Reusing an assigned button swaps the two actions across all pads.
+
+Check **Pause → Driving controls** for your current bindings. If you already assigned RB to another action, that action keeps it and Ghost uses a free button. While paused, use the D-pad and **A** to toggle Ghost. For a first recording, drive a full valid manual lap in fixed weather.
 
 Let the controls settle at neutral before steering or squeezing a trigger to take over. A deliberate input returns the game to 1×. **Tab** hands control back to the AI. Disconnecting the selected pad pauses manual driving.
 

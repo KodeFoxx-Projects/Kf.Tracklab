@@ -389,11 +389,14 @@ public partial class Studio
         LiveryEditor(col,y+341,width);
         Line(x,y+583,r,y+583,Divider);
         bool canLaunch=Vehicle.CanLaunch(layout,carClass,program,SelectedCompound,wetness);
+        bool canPlan=canLaunch || Array.Exists(TyreOptions.For(carClass),tyre=>
+            Array.Exists(SurfaceWater,water=>Vehicle.CanLaunch(layout,carClass,program,tyre,water)));
         float fuel=program switch {RunPlan.LongRun=>1,RunPlan.Push=>.56f,_=>Math.Clamp(.22f+layout.Length*.000013f,.31f,.55f)};
         if(canLaunch && wetness>0 && SelectedCompound!=SuggestedCompound)
             Label($"Reduced grip   /   Consider {SuggestedCompound} tyres for {Conditions[conditions].ToLowerInvariant()}.",x,y+619,15,Warning,bold);
         else if(canLaunch) Label($"{fuel*100:F0}% fuel   /   Out lap + warm-up   /   Timed lap next   ·   E for pit wall",x,y+619,15,Text,bold);
-        else Label("Pit too steep. Flatten the straight or choose another vehicle.",x,y+619,15,Warning,bold);
+        else Label(canPlan?"Choose different weather or tyres to launch on this pit slope.":
+            "Pit too steep. Flatten the straight or choose another vehicle.",x,y+619,15,Warning,bold);
         string controls=voiceList!=VoiceList.Closed
             ? "← →   Role    ·    ↑ ↓   Voice    ·    "+(usingPad?"A   Select    ·    B   Back":"Enter   Select    ·    Esc   Back")
             : mixing ? "← → Saturation    ↑ ↓ Brightness    "+(usingPad?"LB/RB Hue    Hold X Fine    A Done":"Q/E Hue    Shift Fine    Enter Done")
@@ -402,7 +405,8 @@ public partial class Studio
         Label(controls,x,y+652,14,Dim,medium,0,532);
         Button(new(r-430,y+614,107,44),"Start screen",GoHome);
         Button(new(r-316,y+614,96,44),"Exit game",RequestExit);
-        Button(new Rect2(r-211,y+610,211,52),"Start hotlap",canLaunch?StartHotlap:null,"play",canLaunch,padDefault:true);
+        weatherButton=new(r-211,y+610,211,52);
+        Button(weatherButton,"Next   ·   Weather",canPlan?PlanHotlap:null,primary:canPlan,padDefault:true);
         if(voiceList!=VoiceList.Closed) VoiceChoices();
     }
 }

@@ -184,11 +184,14 @@ public partial class Studio
     Rect2 ghostBounds;
     void GhostHud()
     {
-        if (!ghostEnabled || race.IsPractice || hudHidden || racePaused || inRecovery) return;
+        if (race.IsPractice || hudHidden || racePaused || inRecovery) return;
+        if (!ghostEnabled && (!usingPad || controlsTime<=0 || changingWeather || race.NeedsRecovery || race.StagingCrash)) return;
         float x = Size.X * .5f, y = Size.Y - 210;
         var state=GhostStatus();
         string status=GhostLabel(state);
-        float width=Math.Clamp(Measure(status,12,bold)+85,188,298);
+        string title=usingPad?PadHint(padButtons[4])+"   GHOST":"G   GHOST";
+        float reserve=Measure(title,11,bold)+30;
+        float width=Math.Clamp(Measure(status,12,bold)+reserve,188,298);
         ghostBounds=new(x-width/2,y-15,width,30);
         if(ghostBounds.Intersects(radioBounds))
         {
@@ -196,9 +199,9 @@ public partial class Studio
         }
         y=ghostBounds.GetCenter().Y;
         Glass(ghostBounds.Position.X,y-15,width,30,.84f,.65f,6);
-        Label(usingPad?"GHOST":"G   GHOST",ghostBounds.Position.X+10,y,11,new Color("72e4ff"),bold);
+        Label(title,ghostBounds.Position.X+10,y,11,new Color("72e4ff"),bold);
         Label(status,ghostBounds.End.X-10,y,12,state.Phase!=GhostPhase.Playing ? White :
-            GhostDelta<=0 ? GoColor : CoastColor,bold,1,width-79);
+            GhostDelta<=0 ? GoColor : CoastColor,bold,1,width-reserve);
         Register(ghostBounds,null,GhostHelp(state));
     }
 }
