@@ -125,17 +125,29 @@ for (const [venue,route] of [['Heathrow','--venue=heathrow'],['Antwerp','--venue
                 throw Error('Inconsistent effect detail in '+basename(log));
             row.effects=effects;
         }
-        if (rows.length && ['build','output','renderer','internal','msaa'].some(k=>row[k]!==rows[0][k]))
+        // A window manager can clamp the initial size without a resize event.
+        // Keep the measurements, but never use a rejected row as the baseline.
+        if (tracked && render.output!==size) {
+            row.valid=false;
+            row.reason='outputMismatch';
+            row.requestedOutput=size;
+        }
+        const baseline=rows.find(r=>r.valid!==false);
+        if (row.valid!==false && baseline && ['build','output','renderer','internal','msaa'].some(k=>row[k]!==baseline[k]))
             throw Error('Build or render settings changed in '+basename(log));
         rows.push(row);
         console.log(name,render.output,render.resolution,end.avgFps,'FPS',end.p95Ms,'ms p95,',over50,'frames at least 50 ms');
-        if (valid===false) console.warn(name,'excluded from the score. Resized:',end.resized,'unfocused ms:',end.unfocusedMs,
+        if (row.reason==='outputMismatch') console.warn(name,'excluded from the score. Requested:',size,'actual:',render.output);
+        else if (valid===false) console.warn(name,'excluded from the score. Resized:',end.resized,'unfocused ms:',end.unfocusedMs,
             'focus timeout:',end.focusTimeout??'unknown');
         writeFileSync(join(dir,'summary.json'),JSON.stringify(rows,null,2)+'\n');
     }
 }
 const invalid=rows.filter(r=>r.valid===false).length;
-if (invalid) console.warn(invalid+' runs need repeating in a focused, fixed-size window.');
+if (invalid) {
+    console.warn('Incomplete matrix.',invalid,'runs need repeating in a focused window at',size);
+    process.exitCode=1;
+}
 if (rows.some(r=>r.valid===null)) console.warn('Earlier build. Focus and resize data unavailable. Unverified runs excluded.');
 const scored=rows.filter(r=>r.valid===true);
 console.log(scored.length ? scored.filter(r=>r.meanMet==='True' && r.p95Met==='True').length+'/'+scored.length+

@@ -30,6 +30,7 @@ public partial class Studio
 
     void StartControl()
     {
+        frameTimings.Mark(FrameEvent.Control);
         impacts=damage=mistakes=lamps=0;
         world.ShowBarrierHit();
         loggedCooling=warnedCooling=false;

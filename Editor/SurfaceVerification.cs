@@ -309,6 +309,8 @@ public partial class Studio
     {
         bool render=DisplayServer.GetName()!="headless";
         if(profile && !render) throw new InvalidOperationException("Wet frame sampling requires a renderer");
+        var window=GetWindow();
+        var output=window.Size;
         bool moving=render && OS.GetCmdlineUserArgs().Contains("--wet-motion");
         showFps=mechanicalTrouble=false;
         fpsText.Hide();
@@ -349,12 +351,8 @@ public partial class Studio
                 var s=TrackEquipment.At(layout.Road,d+distance);
                 return World(s.Position,s.Height+height);
             }
-            async Task Stage(string stage)
+            ulong SubmitRoad()
             {
-                var label=$"Wet-{id}-{stage}";
-                showingLineup=true;
-                if(profile) await frame();
-                ulong start=Time.GetTicksUsec();
                 world.UpdateTrackWater(race,true);
                 SetRainIntensity(race.Rainfall);
                 UpdateVehicle(0);
@@ -364,24 +362,54 @@ public partial class Studio
                 ulong submitted=Time.GetTicksUsec();
                 Check((drops?.Visible==true)==(race.Rainfall>0) &&
                     (lensRain?.Visible==true)==(!low && race.Rainfall>0),"sky and lens separation");
-                if(profile)
+                return submitted;
+            }
+            async Task ProfileRoad(string label)
+            {
+                await frame();
+                // Latch interruptions even if the original focus and size return
+                // between draws. Include the first submission, exclude readback.
+                bool lost=!focused || !window.HasFocus(),resized=window.Size!=output;
+                void LoseFocus()=>lost=true;
+                void Resize()=>resized=true;
+                window.FocusExited+=LoseFocus;
+                window.SizeChanged+=Resize;
+                try
                 {
-                    // First submission includes the actual grid transfer and
-                    // weather setup. Exclude capture/readback from every sample.
                     var samples=new ulong[40];
+                    ulong start=Time.GetTicksUsec();
+                    ulong submitted=SubmitRoad();
                     await ToSignal(RenderingServer.Singleton,RenderingServer.SignalName.FramePostDraw);
                     ulong first=Time.GetTicksUsec(),previous=first;
+                    lost|=!focused;
                     for(int i=0;i<samples.Length;i++)
                     {
                         await ToSignal(RenderingServer.Singleton,RenderingServer.SignalName.FramePostDraw);
                         ulong now=Time.GetTicksUsec();
+                        lost|=!focused;
                         samples[i]=now-previous;
                         previous=now;
                     }
+                    lost|=!window.HasFocus();
+                    resized|=window.Size!=output;
+                    bool valid=!lost && !resized;
                     Array.Sort(samples);
                     ulong Count(RenderingServer.RenderingInfo key)=>RenderingServer.GetRenderingInfo(key);
-                    GD.Print($"WetCost {label} focused={focused} submitMs={(submitted-start)/1000f:F2} firstMs={(first-start)/1000f:F2} p95Ms={samples[37]/1000f:F2} draws={Count(RenderingServer.RenderingInfo.TotalDrawCallsInFrame)} video={Count(RenderingServer.RenderingInfo.VideoMemUsed)}");
+                    GD.Print($"WetCost {label} focused={valid} submitMs={(submitted-start)/1000f:F2} firstMs={(first-start)/1000f:F2} p95Ms={samples[37]/1000f:F2} draws={Count(RenderingServer.RenderingInfo.TotalDrawCallsInFrame)} video={Count(RenderingServer.RenderingInfo.VideoMemUsed)} focusLost={lost} resized={resized}");
+                    Check(valid,$"{label} interrupted · focusLost={lost} resized={resized} expected={output} final={window.Size}");
                 }
+                finally
+                {
+                    window.FocusExited-=LoseFocus;
+                    window.SizeChanged-=Resize;
+                }
+            }
+            async Task Stage(string stage)
+            {
+                var label=$"Wet-{id}-{stage}";
+                showingLineup=true;
+                if(profile) await ProfileRoad(label);
+                else SubmitRoad();
                 await capture(label+"-Road");
                 if(stage=="Repeat" && OS.GetCmdlineUserArgs().Contains("--wet-lamps"))
                 {

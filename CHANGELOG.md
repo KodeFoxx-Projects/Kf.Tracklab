@@ -2,6 +2,11 @@
 
 ## TrackLab 0.5 development
 
+Build `0.5-20261222.184532` · Preview 98
+
+- Controller diagnostics now distinguish a reconnect from first selection and report when the controls return to neutral. Hotlap timings separate radio preparation, session launch and the first frame under driver control.
+- Wet road profiling rejects interrupted samples. The benchmark tool keeps rejected runs in its report and signals when the comparison is incomplete.
+
 Build `0.5-20261222.182900` · Preview 97
 
 - Hotlap prepares the driver and engineer voices on separate loading frames. Reusing the same voices adds no extra wait.

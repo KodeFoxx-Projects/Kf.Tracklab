@@ -150,6 +150,41 @@ For the first yellow flag on Compatibility, run `--windowed --resolution 1280x80
 
 For the dry Spa TV glint check use `--rain=0`. In Compatibility a direct TV launch skips the logo, so it draws the same zero-gain flare during setup if no light is already active. `warmGlint=True` identifies this draw. The first active glint still has its own `TV_EFFECT` row. Compare with `--cold-glint` to skip preparation while keeping the effect enabled, then with `--no-flare` to disable the effect entirely. Record startup time (`coldMs`), first-second peak, first glint and whole-run peak. Keep driver cache state and process startup separate.
 
+### Native Mac graphics check for 0.5
+
+Extract the matching Mac ZIP into `Builds`. From the repository root in Bash, keep each window visible, focused and unchanged. Run the first matrix before other graphics tests. The printed temporary directory holds private logs and captures.
+
+```bash
+(
+set -e
+repo=$PWD
+game="$repo/Builds/TrackLab.app/Contents/MacOS/Kf.TrackLab"
+cd "$(mktemp -d)"
+pwd
+for option in '' --warm-wet --warm-wet ''; do
+    node "$repo/tools/track-benchmark.mjs" "$game" 1280x800 balanced 10 0 $option
+done
+probe() {
+    local dir
+    dir=$(mktemp -d "$PWD/probe.XXXXXX")
+    TMPDIR="$dir/" "$game" --audio-driver Dummy --log-file "$dir/run.log" --windowed --resolution 1280x800 "$@"
+}
+wet=(-- --smoke --surface-probe --wet-cycle --wet-lamps --wet-profile)
+probe --disable-vsync --rendering-method gl_compatibility "${wet[@]}"
+probe --disable-vsync --rendering-method forward_plus "${wet[@]}"
+probe --disable-vsync --rendering-method gl_compatibility "${wet[@]}" --low-power
+for check in surface weather development drive-benchmark loading director-replay gamepad; do
+    probe -- --smoke "--$check-probe"
+done
+python3 -B "$repo/tools/check_fps.py" "$game" --renderer gl_compatibility --captures fps-window
+python3 -B "$repo/tools/check_fps.py" "$game" --renderer forward_plus --fullscreen --captures fps-full
+)
+```
+
+- **#193** Require 12 valid 1280 × 800 Compatibility rows per `summary.json` on the same build and adapter. Compare startup, first lens and spray frames, opening second and full pass against the Mac 30 FPS target. Check `warmWet` only activates on wet rows in the middle two runs.
+- **#202** Check the actual renderer, size and low-power flag in `Surface settings`. Each [wet cycle](Wet-road.md) should yield 21 focused `WetCost` samples, 15 crossings, three dry resets and 48 PNGs. Repeat interrupted runs.
+- **#223** Inspect the FPS on/off pairs at 960 × 600 and fullscreen, the GPU and benchmark result pages, loading, replay and pause. Compare the reported GPU and API with the active renderer. Record the Mac model, macOS version, display scaling and actual pixel sizes. The 150% 3D preset does not test desktop scaling.
+
 ### 0.4 Mac preview observations
 
 Apple M5 at 1920 × 1080, 2× MSAA, 1980s chase view, Formula on Mediums at Meadow Club. An isolated manual-input fixture recorded a personal best and replayed it. The first visible ghost frame took 87.27 ms before warming the clipped mesh format and 8.34 ms afterwards. The first and second replay windows then measured p95 9.29 and 9.27 ms, peak 24.64 and 11.04 ms. Repeat on Windows with real input before signing off #159.

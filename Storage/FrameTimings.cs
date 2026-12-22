@@ -8,7 +8,7 @@ internal enum FrameEvent
 {
     None=0, Startup=1, Session=2, Resume=4, Surface=8, Wet=16, Crossing=32,
     GhostLoaded=64, GhostPlaying=128, GhostVisible=256, ManualBest=512, Guide=1024,
-    CarrierReady=2048, Dispatch=4096, Unload=8192
+    CarrierReady=2048, Dispatch=4096, Unload=8192, Control=16384
 }
 
 // Monotonic microseconds, supplied by the engine (or a scripted test).

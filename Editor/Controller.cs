@@ -15,7 +15,8 @@ public partial class Studio
     readonly HashSet<JoyButton> heldShortcuts=[];
     int selectedPad=-1,padSlot=0,bindAction=-1,calibrationIndex=-1;
     string padGuid="";
-    bool waitForNeutral;
+    bool waitForNeutral,selectedPadDisconnected,padMapped;
+    (bool Saved,bool Custom)? lastTuneSave;
     // Each vector holds steering, brake and throttle, in that order.
     static readonly Vector3[] DefaultTune=[new(.14f,.04f,.04f),Vector3.One,Vector3.One];
     static readonly string[] TuneKeys=["deadzone","fullInput","curve"];
@@ -35,7 +36,8 @@ public partial class Studio
     {
         DefaultButtons.CopyTo(padButtons,0);
         using var settings=new ConfigFile();
-        if (settings.Load(PadConfig)==Error.Ok)
+        bool loaded=settings.Load(PadConfig)==Error.Ok;
+        if (loaded)
         {
             padSlot=Math.Clamp(settings.GetValue("pad","slot",0).AsInt32(),-1,15);
             padGuid=settings.GetValue("pad","guid","").AsString();
@@ -49,6 +51,15 @@ public partial class Studio
                     AssignButton(i,(JoyButton)settings.GetValue("pad",$"button{i}").AsInt32());
         }
         ConnectPad(pads);
+        LogController("startup",$"loaded={loaded}");
+    }
+
+    void LogController(string action,string result="")
+    {
+        bool calibration=triggerRest!=Vector2.Zero || triggerFull!=Vector2.One;
+        playtest?.Write("controller",$"event={action} selected={selectedPad>=0} mapped={selectedPad>=0 && padMapped} neutralGuard={waitForNeutral} "+
+            $"customCalibration={calibration} customTuning={!padTune.SequenceEqual(DefaultTune)} "+
+            $"customBindings={!padButtons.SequenceEqual(DefaultButtons)}"+(result.Length>0?" "+result:""));
     }
 
     // The device ID is transient. Number identical models in device order
@@ -108,8 +119,10 @@ public partial class Studio
             if (mapped>=0) slot=mapped;
         }
         if (slot<0 || slot>=pads.Length || added>=0 && pads[slot].Id!=added) return;
+        bool reconnect=selectedPadDisconnected;
         SelectPad(slot,pads[slot]);
         calibrationIndex=pads.Take(slot).Count(p=>p.Guid==padGuid);
+        if (added>=0) LogController(reconnect?"reconnect":"connect");
     }
 
     void SelectPad(int slot,PadDevice pad)
@@ -118,21 +131,22 @@ public partial class Studio
         heldShortcuts.Clear();
         padSlot=slot;
         selectedPad=pad.Id;
+        padMapped=pad.Mapped;
+        selectedPadDisconnected=false;
+        lastTuneSave=null;
         padGuid=pad.Guid;
         bindAction=-1;
         stickLatched=calibrating=padArmed=false;
         // A manual launch from the garage may start at full throttle. Only
         // suppress held manual controls when switching pads on a live car.
         waitForNeutral=selectedPad>=0 && view==View.Race;
-        if (selectedPad>=0)
-            playtest?.Write("driver",$"Pad {slot+1} selected · {OS.GetName()} · "+(pad.Mapped?"standard mapping":"unknown mapping"));
     }
 
-    void SaveController()
+    void SaveController(bool tuning=false)
     {
         using var settings=new ConfigFile();
         if (!LoadForUpdate(settings)) return;
-        SaveController(settings);
+        SaveController(settings,tuning:tuning);
     }
 
     bool LoadForUpdate(ConfigFile settings)
@@ -142,14 +156,20 @@ public partial class Studio
         return false;
     }
 
-    void SaveController(ConfigFile settings)
+    void SaveController(ConfigFile settings,bool selection=false,bool tuning=false)
     {
         WriteAxes(settings);
         settings.SetValue("pad","slot",padSlot);
         settings.SetValue("pad","guid",padGuid);
         settings.SetValue("pad","instance",calibrationIndex);
         for (int i=0;i<padButtons.Length;i++) settings.SetValue("pad",$"button{i}",(int)padButtons[i]);
-        if (settings.Save(PadConfig)!=Error.Ok) Notify("Could not save controller settings");
+        bool saved=settings.Save(PadConfig)==Error.Ok;
+        if (!saved) Notify("Could not save controller settings");
+        // A held tuning key can save repeatedly. Only log changes to the reported state.
+        var state=(saved,!padTune.SequenceEqual(DefaultTune));
+        if (tuning && lastTuneSave==state) return;
+        lastTuneSave=tuning?state:null;
+        LogController(selection?"selection":"save",$"saved={saved}");
     }
 
     void PadConnection(long device,bool connected)
@@ -161,6 +181,8 @@ public partial class Studio
             // Do not hand a running car to the remaining controller. A new
             // selection or reconnection must first produce a neutral sample.
             selectedPad=-1;
+            selectedPadDisconnected=true;
+            playtest?.Write("controller","event=disconnect");
             usingPad=stickLatched=false;
             bindAction=-1;
             padArmed=calibrating=false;
@@ -202,7 +224,7 @@ public partial class Studio
         SelectPad(slot,slot<0?new(-1,"",false):pads[slot]);
         calibrationIndex=pads.Take(slot).Count(p=>p.Guid==padGuid);
         ReadAxes(settings,AxisSection);
-        SaveController(settings);
+        SaveController(settings,selection:true);
         QueueRedraw();
     }
 
@@ -254,7 +276,7 @@ public partial class Studio
         if (!save) return;
         padArmed=false;
         waitForNeutral=view==View.Race;
-        SaveController();
+        SaveController(tuning:true);
         QueueRedraw();
     }
 
@@ -297,6 +319,7 @@ public partial class Studio
                 if (Math.Max(output.X,Math.Max(output.Y,output.Z))>=neutral) return;
             }
             waitForNeutral=false;
+            playtest?.Write("controller","event=neutral-released");
             if (!race.AutoDrive) return;
         }
         if (race.AutoDrive)
@@ -414,7 +437,7 @@ public partial class Studio
         bool hadRequest=race.PitRequested;
         RaceInput(key,fromPad:true);
         if (key.Keycode==Key.P && !hadRequest && race.PitRequested)
-            playtest?.Write("pit",$"Box requested · source=pad-button button={code} · {DrivingContext()}");
+            playtest?.Write("pit",$"Box requested · source=pad-button · {DrivingContext()}");
         return true;
     }
 

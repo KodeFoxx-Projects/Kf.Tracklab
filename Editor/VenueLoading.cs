@@ -8,6 +8,8 @@ public partial class Studio
     Circuit? loadingVenue;
     Layout? loadingRoad;
     bool loadingPit,venueSubmitted,skipOnArrival,loadingGuide;
+    ulong pitRequestedAt,voiceLoadUs,slowestVoiceUs;
+    int voicesLoaded;
 
     static int? LoadingShotFor(Circuit course)
     {
@@ -52,6 +54,12 @@ public partial class Studio
     {
         if(loadingVenue!=null) return true;
         if(isolated && !flyoverProbe || DisplayServer.GetName()=="headless") return false;
+        if(pit)
+        {
+            pitRequestedAt=Time.GetTicksUsec();
+            voiceLoadUs=slowestVoiceUs=0;
+            voicesLoaded=0;
+        }
         loadingVenue=course;
         BeginLoadingAudio();
         loadingPit=pit;
@@ -104,6 +112,7 @@ public partial class Studio
         bool voiceFailed=false;
         if(course!=null && loadingPit && !closing && IsInsideTree() && !confirmExit)
         {
+            ulong started=Time.GetTicksUsec();
             bool loaded=false;
             try { loaded=sound.PrepareNextVoice(DriverSpeaker,EngineerSpeaker); }
             catch(Exception error)
@@ -112,7 +121,15 @@ public partial class Studio
                 Notify("Could not load the radio voices. Check the game files and retry.");
                 voiceFailed=true;
             }
-            if(loaded) { ScheduleVenueLoad(); return; }
+            if(loaded)
+            {
+                ulong elapsed=Time.GetTicksUsec()-started;
+                voiceLoadUs+=elapsed;
+                slowestVoiceUs=Math.Max(slowestVoiceUs,elapsed);
+                voicesLoaded++;
+                ScheduleVenueLoad();
+                return;
+            }
         }
         var road=loadingRoad;
         loadingRoad=null;
@@ -122,7 +139,11 @@ public partial class Studio
         if(confirmExit || voiceFailed) { StopLoadingVisual(); UpdateCamera(); QueueRedraw(); return; }
         if(loadingPit)
         {
+            ulong launch=Time.GetTicksUsec();
             LaunchHotlap();
+            ulong elapsed=Time.GetTicksUsec()-launch;
+            playtest?.Write("frame-time",FormattableString.Invariant(
+                $"pit-load stagedVoices={voicesLoaded} stagedVoiceMs={voiceLoadUs*.001:F2} slowestVoiceMs={slowestVoiceUs*.001:F2} requestToLaunchMs={(launch-pitRequestedAt)*.001:F2} launchMs={elapsed*.001:F2} earlySkip={skipOnArrival}"));
             if(circuitFlyover && skipOnArrival) { FinishCircuitFlyover(true); return; }
             if(view!=View.Race) UpdateCamera();
         }
