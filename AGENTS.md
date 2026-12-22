@@ -27,7 +27,7 @@ During active work give short **bullet-point updates** roughly every minute and 
 
 ## GitHub progress
 
-Before closing an issue, read its live description and update its original task list. Check each verified item in the body, preserving the author's wording and unrelated edits. Leave partial or untested work unchecked. For a hardware check, link the outstanding item to the current release testing issue and specify the device, setup and expected result.
+Before closing an issue, read its live description and every comment. Check for additional task lists in both. Update each original checklist, including follow-up lists in comments, and read back the changed entries. Check each verified item in the body, preserving the author's wording and unrelated edits. Leave partial or untested work unchecked. For a hardware check, link the outstanding item to the current release testing issue and specify the device, setup and expected result.
 
 Post a short comment naming what shipped, including the individual layouts or settings, the commit, the checks run and any outstanding work. Reopen or keep the issue open when implementation is missing. Read the issue back to verify its state and checklist. Apply this on every development machine.
 

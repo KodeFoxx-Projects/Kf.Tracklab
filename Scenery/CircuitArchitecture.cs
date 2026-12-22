@@ -1,4 +1,5 @@
 using System;
+using Godot;
 using V = System.Numerics.Vector2;
 
 namespace TrackLab;
@@ -15,7 +16,7 @@ public partial class CircuitWorld
         (c.VenueId is Heathrow.Id or Antwerp.Id ? c.VenueId : c.VenueName??c.Name) switch
     {
         Heathrow.Id => new(Canopy.Barrel,0x214374,0xe73944,0xa9977f,"LHR"),
-        Antwerp.Id => new(Canopy.Folded,0x751d31,0xe7be58,0xaa9587),
+        Antwerp.Id => new(Canopy.Folded,0x751d31,0xe7be58,0xaa9587,"ANTWERPEN"),
         "Spa-Francorchamps" => new(Canopy.Folded,0x304355,0xffbc22,0xc3ac7f,"SPA"),
         "Circuit Zolder" => new(Canopy.Sloped,0x275947,0xf3c035,0xb5a481,"ZOLDER"),
         "Highbank Oval" => new(Canopy.Open,0x2555a4,0xde3743,0xd1bb93,"HIGHBANK"),
@@ -70,6 +71,77 @@ public partial class CircuitWorld
         Box(p+r*10,f,50,.3f,Height(1)-.2f,Height(1)+.08f,_venue.Trim);
     }
 
+    // One 12 m bay follows the pit profile. Draw the exposed shell alone,
+    // including the returns and floor inside the working garage, instead of
+    // wrapping every shutter and window in a separate six-sided building.
+    private void GarageBay(V p,V f,V r,int index,int count)
+    {
+        bool service=index==count/2,detail=!_coarse && !_economy;
+        bool brick=_venue.Sign=="ANTWERPEN";
+        const uint reveal=0x20303a;
+        uint pier=brick?0xa35d49u:0xbbc5c6u;
+        Vector3 Point(float x,float depth,float height)=>_batch.Aligned(p+f*x+r*depth,height);
+        void Panel(float x0,float x1,float d,float low,float high,uint paint,bool masonry=false) =>
+            _batch.Quad(Point(x0,d,low),Point(x0,d,high),Point(x1,d,high),Point(x1,d,low),
+                paint,masonry?-7:0,from:x0,to:x1);
+        void Side(float x,float d0,float d1,float low,float high,uint paint) =>
+            _batch.Quad(Point(x,d0,low),Point(x,d0,high),Point(x,d1,high),Point(x,d1,low),paint,shade:.79f);
+        Panel(-6,6,8.5f,-.4f,5,pier,brick);
+        _batch.Flat(p-r*.25f,f,12,17.5f,5,0xaab3b4);
+        Panel(-6,6,-8.5f,3.8f,5,reveal);
+        for(int s=-1;s<=1;s+=2)
+        {
+            Panel(5*s,6*s,-8.5f,-.4f,3.8f,pier,brick);
+            Side(5*s,-8.5f,service?-2:-8,-.4f,3.8f,service?Teal:reveal);
+            if(s<0?index!=0:index!=count-1) continue;
+            Side(6*s,-8.5f,8.5f,-.4f,5,pier);
+            Side(6*s,-9,1,5,8,Glass);
+            Side(6*s,-10,2,8,8.75f,Alloy);
+        }
+        if(service)
+        {
+            Panel(-5,5,-2,-.4f,3.8f,0x101a24);
+            _batch.Flat(p-r*5.25f,f,10,6.5f,-.04f,0x424f56);
+            _batch.Flat(p-r*5.25f,f,10,6.5f,3.8f,reveal);
+            for(int s=-1;s<=1;s+=2)
+            {
+                Box(p-r*8.6f+f*s*4.85f,f,.24f,.32f,-.16f,3.8f,Teal);
+                Panel(s*4.73f,s*4.97f,-8.8f,1.9f,3.61f,0x81ffb3);
+                if(detail)
+                {
+                    var bench=p+f*s*3.48f-r*3;
+                    Box(bench,f,2.7f,1.6f,-.04f,1.12f,_venue.Accent);
+                    Box(bench,f,2.83f,1.72f,1.12f,1.24f,Alloy);
+                    Panel(s*2.35f,s*4.6f,-2.16f,1.42f,2.84f,0x4e879f);
+                    _batch.Flat(p+f*s*3.24f-r*5.3f,f,.26f,5.6f,3.73f,0xfff9d1);
+                }
+            }
+            Panel(-5,5,-8.8f,3.62f,3.83f,0xfff9d1);
+        }
+        else
+        {
+            Panel(-5,5,-8,-.4f,3.8f,index%3==0?0x46525au:0x35434eu);
+            _batch.Flat(p-r*8.25f,f,10,.5f,3.8f,reveal);
+            if(detail)
+            {
+                Panel(-5,5,-8.06f,1.82f,2.35f,reveal);
+                for(int i=-1;i<=1;i++) Panel(i*3-1.33f,i*3+1.33f,-8.1f,1.88f,2.28f,Glass);
+            }
+        }
+        Panel(-6,6,-9,5,8,index%3==0?0x406679u:0x355665u);
+        Panel(-6,6,1,5,8,0x2d4556);
+        Panel(-6,6,-10,8,8.75f,Alloy);
+        Panel(-6,6,2,8,8.75f,Alloy);
+        _batch.Flat(p-r*4,f,12,12,8.75f,0xe6eae9);
+        _batch.Flat(p-r*4,f,12,12,8,0x647987);
+        Panel(-6,6,-8.65f,3.92f,4.91f,service?Teal:_venue.Accent);
+        Panel(-6,6,-9.04f,5,5.29f,_venue.Trim);
+        if(!detail) return;
+        Panel(-6,6,-9.04f,7.63f,7.94f,0x263e50);
+        for(int i=-2;i<2;i++) Panel(i*3,i*3+.16f,-9.08f,5.29f,8,0xaab9c5);
+        Stencil(p-r*8.78f,r,4.05f,.75f,(index+1).ToString("00",System.Globalization.CultureInfo.InvariantCulture),Edge);
+    }
+
     private void GarageDetails(Circuit c,V p,V f,V r,float length)
     {
         V tower=p-f*(length*.5f-6);
@@ -85,7 +157,7 @@ public partial class CircuitWorld
             "MEADOW" => CircuitFlag.Horizontal,
             _ => CircuitFlag.Slashes
         },_venue.Accent,c.KerbBand,_venue.Trim);
-        if (length>=48 && _venue.Sign.Length!=0 && !_coarse) PitSign(p-r*9.52f,f,r,length);
+        if (length>=48 && _venue.Sign.Length!=0 && !_coarse) PitSign(p-r*10.56f,f,r,length);
         if (length<24) return;
         if (c.Flag!=CircuitFlag.None)
         {
@@ -94,15 +166,78 @@ public partial class CircuitWorld
             DrawCircuitBadge(c,mount,r,8.8f,7.9f);
         }
         if (_venue.Roof==Canopy.Open) return;
-        float ledge=_venue.Roof==Canopy.Barrel?10.3f:9.3f;
         int end=(int)(length/12)-(c.Flag==CircuitFlag.None?0:1);
         for (int k=1;k<end;++k)
         {
             V bay=p+f*(k*12-length*.5f+6);
-            float top=ledge+(_venue.Roof==Canopy.Folded && k%2==0?1.8f:.2f);
-            Box(bay-r*5,f,11.8f,7.2f,8.55f,top,
-                _venue.Roof==Canopy.Barrel?Glass:_venue.Accent);
-            Box(bay-r*5,f,12,10,top,top+.34f,_venue.Trim);
+            PitGallery(bay,f,r,k,k==1,k==end-1);
+        }
+    }
+
+    // Use the same roof family as the stand opposite. Heathrow repeats the
+    // terminal vault, Antwerp the gabled quayside sheds. Only the exposed
+    // end bays need side walls. No additional mesh or material per module.
+    private void PitGallery(V p,V f,V r,int bay,bool start,bool end)
+    {
+        bool detail=!_coarse && !_economy;
+        bool barrel=_venue.Roof==Canopy.Barrel,wharf=_venue.Sign=="ANTWERPEN";
+        Vector3 Point(float x,float depth,float h)=>_batch.Aligned(p+f*x+r*depth,h);
+        const float ledge=8.75f,eave=10.88f;
+        uint shade=wharf?0x953e37u:_venue.Accent;
+        float Back(float x)=>_venue.Roof==Canopy.Sloped?eave-.85f:Front(x);
+        float Front(float x)=>wharf?eave+(bay%3==0?3.1f:2.4f)*(1-MathF.Abs(x)/6):
+            _venue.Roof==Canopy.Folded?eave+.89f+.89f*x/6*(bay%2==0?1:-1):eave;
+        // Meet the roof at each inset wall, even when the editor uses
+        // half as many vault segments and the underside is in view.
+        int spans=detail?8:4;
+        float Vault(float t)=>eave+2.9f*(1-t*t);
+        float WallTop(float x,float d)
+        {
+            float t=(d+10.25f)/11.85f;
+            if(!barrel) return Mathf.Lerp(Front(x),Back(x),t);
+            float segment=t*spans,lower=MathF.Floor(segment);
+            return Mathf.Lerp(Vault(2*lower/spans-1),Vault(2*(lower+1)/spans-1),segment-lower);
+        }
+        int pieces=wharf?2:1;
+        for(int i=0;i<pieces;i++)
+        {
+            float a=12*i/pieces-6,b=12*(i+1)/pieces-6;
+            _batch.Quad(Point(a,-8.6f,ledge),Point(a,-8.6f,WallTop(a,-8.6f)),Point(b,-8.6f,WallTop(b,-8.6f)),Point(b,-8.6f,ledge),
+                wharf?0xad6249u:Glass,wharf?-7:0,from:a,to:b);
+            _batch.Quad(Point(a,1,ledge),Point(a,1,WallTop(a,1)),Point(b,1,WallTop(b,1)),Point(b,1,ledge),shade);
+            _batch.Quad(Point(a,-10.25f,Front(a)),Point(a,-10.25f,Front(a)-.36f),
+                Point(b,-10.25f,Front(b)-.36f),Point(b,-10.25f,Front(b)),_venue.Trim);
+            if(!barrel)
+                _batch.Quad(Point(a,-10.25f,Front(a)),Point(b,-10.25f,Front(b)),Point(b,1.6f,Back(b)),
+                    Point(a,1.6f,Back(a)),wharf?0x45535fu:Alloy,shade:Front(a)>Front(b)?.78f:1);
+        }
+        if(barrel)
+        {
+            Vector3 Arch(float x,float t)=>Point(x,-4.325f+t*5.925f,Vault(t));
+            for(int i=0;i<spans;i++)
+            {
+                float a=2f*i/spans-1,b=2f*(i+1)/spans-1;
+                _batch.Quad(Arch(-6,a),Arch(6,a),Arch(6,b),Arch(-6,b),
+                    detail && i is 2 or 5?0x7596abu:Alloy,shade:.93f-a*.1f);
+                for(int s=-1;s<=1;s+=2)
+                {
+                    if(!(s<0?start:end)) continue;
+                    _batch.Quad(Point(s*6,-4.325f+a*5.925f,eave),Arch(s*6,a),
+                        Arch(s*6,b),Point(s*6,-4.325f+b*5.925f,eave),Glass);
+                }
+            }
+        }
+        for(int s=-1;s<=1;s+=2)
+        {
+            float x=s*6;
+            if(s<0?start:end)
+                _batch.Quad(Point(x,-8.6f,ledge),Point(x,-8.6f,barrel?eave:WallTop(x,-8.6f)),
+                    Point(x,1,barrel?eave:WallTop(x,1)),Point(x,1,ledge),shade);
+            if(!detail) continue;
+            if(wharf)
+                _batch.Quad(Point(s*.45f,-8.66f,9.1f),Point(s*.45f,-8.66f,11.1f),
+                    Point(s*4.83f,-8.66f,11.1f),Point(s*4.83f,-8.66f,9.1f),0x2c4958);
+            else Brace(p-r*8.84f,ledge,p-r*8.84f+f*s*4.5f,Front(s*4.5f),.31f,Alloy);
         }
     }
 

@@ -9,6 +9,7 @@ public partial class Studio
     static readonly string[] Songs=["After Hours","Racing Game Menu"];
     static readonly string[] LayerNames=["Keys","Bass","Beat","Lead"];
     static readonly float[] LayerLevels=[1,.9f,.795f,.925f];
+    const float EditorMusicLevel=.092f;
     readonly bool[] layers=[true,true,true,true];
     readonly float[] stemGain=new float[4];
     readonly AudioStreamSynchronized arrangement=new() { StreamCount=4 };
@@ -69,6 +70,61 @@ public partial class Studio
         workshop.Stop();
         foreach(var player in uiVoices) player?.Stop();
     }
+
+    // Let the audio thread carry the selected loop through synchronous scene
+    // creation too. Skip and the designer keep this exact playback position.
+    void BeginLoadingAudio()
+    {
+        if(muted || MusicGain<=0) return;
+        var player=song==0?menuTrack:fullSong;
+        if(player.Stream==null || player.HasStreamPlayback()) return;
+        player.VolumeLinear=EditorMusicLevel*MusicGain*(song==0?1:1.16f);
+        player.Play();
+    }
+
+    // Snapshot the actual mix, including a song switch already in progress.
+    // A held or cancelled flight must also hand back its audio channels.
+    (float stems,float song,float pit,float tools) flightMix;
+    bool fadingGarage;
+    void BeginFlightAudio()
+    {
+        flightMix=(menuTrack.VolumeLinear,fullSong.VolumeLinear,venue.VolumeLinear,workshop.VolumeLinear);
+        fadingGarage=true;
+    }
+    void MixFlightAudio()
+    {
+        if(!fadingGarage) return;
+        if(muted || flyoverClock>=.27f) { EndFlightAudio(); return; }
+        float fade=1-Mathf.SmoothStep(0,.27f,flyoverClock);
+        void Fade(AudioStreamPlayer player,float level)
+        {
+            // A paused or just-resumed stream still owns its playback.
+            if(!player.HasStreamPlayback()) return;
+            player.StreamPaused=!focused || confirmExit;
+            player.VolumeLinear=level*fade;
+        }
+        Fade(menuTrack,flightMix.stems);
+        Fade(fullSong,flightMix.song);
+        Fade(venue,flightMix.pit);
+        Fade(workshop,flightMix.tools);
+    }
+    void EndFlightAudio()
+    {
+        if(!fadingGarage) return;
+        fadingGarage=false;
+        // The usual ambience mixer brings the pit bed back under the engine.
+        // Race music is opt-in. A fast skip must obey it on this very frame.
+        void Release(AudioStreamPlayer player,bool keep)
+        {
+            player.VolumeDb=-80;
+            player.StreamPaused=false;
+            if(muted || !keep) player.Stop();
+        }
+        Release(menuTrack,raceMusic && song==0);
+        Release(fullSong,raceMusic && song==1);
+        Release(venue,true);
+        Release(workshop,true);
+    }
     void MixAmbience(float dt)
     {
         if(!focused && mixDrag>=0) { mixDrag=-1; SavePreferences(); }
@@ -85,10 +141,10 @@ public partial class Studio
         // Start the chosen loop one beat before the title clears. The last
         // orchestral chord and the default theme share F-sharp minor.
         float menuIn=home?Mathf.SmoothStep(Reveal-(song==0?60f/96:60f/165),Sting-.21f,opening):0;
-        bool menus=!home && !racing && view!=View.Lap;
+        bool menus=home?warmupFrames>0:!racing && (view!=View.Lap || loadingVenue!=null);
         bool garage=home && opening>=Reveal || dialog==Dialog.Setup;
-        float musicLevel=(mixOpen?.147f:home?.147f*menuIn:menus?.092f:racing && raceMusic?.073f:0)*MusicGain;
-        bool cut=racing && !raceMusic && !mixOpen;
+        float musicLevel=(mixOpen?.147f:menus?EditorMusicLevel:home?.147f*menuIn:racing && raceMusic?.073f:0)*MusicGain;
+        bool cut=racing && !requestFlyover && !raceMusic && !mixOpen;
         for(int i=0;i<layers.Length;i++)
         {
             float target=layers[i]?LayerLevels[i]:0;
@@ -109,7 +165,9 @@ public partial class Studio
                 player.Play();
             }
             if(!player.Playing) return;
-            float next=muted || instant?0:Mathf.Lerp(player.VolumeLinear,target,1-MathF.Exp((mixOpen?-15:-6)*dt));
+            // Duck the loading loop under the studio chime before the voice.
+            float rate=mixOpen?15:home && studioAge<StudioDuration && !menus?13:6;
+            float next=muted || instant?0:Mathf.Lerp(player.VolumeLinear,target,1-MathF.Exp(-rate*dt));
             if(target==0 && next<.0005f)
             {
                 player.VolumeDb=-80;

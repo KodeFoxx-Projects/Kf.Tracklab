@@ -289,6 +289,14 @@ public partial class Studio
                 await VerifyDevelopment(Frame,Capture);
                 return;
             }
+            if(OS.GetCmdlineUserArgs().Contains("--loading-probe"))
+            {
+                await VerifyLoading(Frame,Capture);
+                await VerifyLoadingAudio(Frame);
+                GD.Print("Loading screen probe passed");
+                BeginShutdown();
+                return;
+            }
             if(OS.GetCmdlineUserArgs().Contains("--intro-controls-probe"))
             {
                 await VerifyIntroControls(Frame);

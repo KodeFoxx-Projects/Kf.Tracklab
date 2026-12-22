@@ -1,0 +1,90 @@
+using Godot;
+using System;
+using System.Threading.Tasks;
+
+namespace TrackLab;
+
+public partial class Studio
+{
+    // --loading-probe checks actual Godot players even with the Dummy driver.
+    // Advance only the mix clock so a slow machine cannot miss a short fade.
+    async Task VerifyLoadingAudio(Func<Task> frame)
+    {
+        static void Check(bool ok,string detail)
+        {
+            if(!ok) throw new InvalidOperationException("Loading audio · "+detail);
+        }
+        Check(isolated && !home && !circuitFlyover && view==View.Plan,"fresh isolated profile");
+        var saved=(song,levels[1],muted,raceMusic,focused,confirmExit,opening,studioAge,warmupFrames,flyoverClock);
+        try
+        {
+            focused=true;
+            confirmExit=false;
+            for(song=0;song<Songs.Length;song++)
+            {
+                var chosen=song==0?menuTrack:fullSong;
+                var other=song==0?fullSong:menuTrack;
+                StopAtmosphere();
+                muted=true;
+                BeginLoadingAudio();
+                Check(!chosen.Playing && !other.Playing,"mute");
+                muted=false;
+                levels[1]=0;
+                BeginLoadingAudio();
+                Check(!chosen.Playing,"zero gain");
+                levels[1]=.42f;
+                BeginLoadingAudio();
+                await frame();
+                Check(chosen.Playing && !other.Playing && chosen.VolumeLinear>0,"selected theme");
+                ulong Playback()=>chosen.GetStreamPlayback().GetInstanceId();
+                ulong first=Playback();
+                home=true;
+                opening=studioAge=0;
+                warmupFrames=3;
+                BeginLoadingAudio();
+                MixAmbience(20);
+                Check(chosen.Playing && Playback()==first && !music.Playing && !studioChime.Playing,"warm-up continuity");
+                float held=chosen.VolumeLinear;
+                warmupFrames=0;
+                MixAmbience(.04f);
+                Check(chosen.Playing && chosen.VolumeLinear>0 && chosen.VolumeLinear<held,"fade under ident");
+                MixAmbience(.4f);
+                Check(!chosen.Playing,"clear the voice");
+                home=false;
+                studioAge=StudioDuration;
+                foreach(bool keep in new[]{false,true})
+                {
+                    raceMusic=keep;
+                    BeginLoadingAudio();
+                    first=Playback();
+                    flyoverClock=0;
+                    BeginFlightAudio();
+                    held=chosen.VolumeLinear;
+                    flyoverClock=.12f;
+                    MixFlightAudio();
+                    Check(chosen.VolumeLinear>0 && chosen.VolumeLinear<held,"crossfade");
+                    confirmExit=true;
+                    MixFlightAudio();
+                    Check(chosen.StreamPaused,"pause");
+                    confirmExit=false;
+                    MixFlightAudio();
+                    // Playing also reflects the asynchronous audio thread.
+                    // The player's live playback is stable across a rapid pause.
+                    Check(chosen.HasStreamPlayback() && !chosen.StreamPaused && Playback()==first,"resume");
+                    if(keep) { flyoverClock=.3f; MixFlightAudio(); }
+                    else EndFlightAudio(); // rapid skip
+                    Check(!fadingGarage && !other.HasStreamPlayback() && chosen.HasStreamPlayback()==keep &&
+                        chosen.VolumeLinear<.0005f && (!keep || Playback()==first),"race music preference");
+                }
+            }
+        }
+        finally
+        {
+            EndFlightAudio();
+            StopAtmosphere();
+            home=false;
+            (song,levels[1],muted,raceMusic,focused,confirmExit,opening,studioAge,warmupFrames,flyoverClock)=saved;
+        }
+        GD.Print("Loading audio passed · both themes, mute, ident fade, flyover hold, skip and race music preference");
+    }
+}

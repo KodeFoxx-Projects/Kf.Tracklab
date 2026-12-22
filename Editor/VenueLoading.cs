@@ -1,0 +1,108 @@
+using System;
+using Godot;
+
+namespace TrackLab;
+
+public partial class Studio
+{
+    Circuit? loadingVenue;
+    Layout? loadingRoad;
+    bool loadingPit,venueSubmitted,skipOnArrival,loadingGuide;
+
+    static int? LoadingShotFor(Circuit course)
+    {
+        if(course.PrivatePreview) return null;
+        int shot=Array.FindIndex(LoadingReels,reel=>
+            string.Equals(reel.Name,course.VenueName??course.Name,StringComparison.Ordinal));
+        return shot>=0?shot:null;
+    }
+
+    // A rapid second click on the library can otherwise activate the hidden
+    // designer or race button. The first press clears the opaque cover.
+    bool DismissVenueCover(InputEvent e)
+    {
+        if(loadingFade==0 || loadingDestination==null || loadingPit || confirmExit ||
+            Time.GetTicksMsec()-loadingFade>=215) return false;
+        if(e is not (InputEventMouseButton { Pressed:true } or InputEventScreenTouch { Pressed:true } or
+            InputEventKey { Pressed:true,Keycode:Key.Enter or Key.KpEnter or Key.Space or Key.F5 } or
+            InputEventJoypadButton { Pressed:true,ButtonIndex:JoyButton.A or JoyButton.Start })) return false;
+        StopLoadingVisual();
+        QueueRedraw();
+        return true;
+    }
+
+    void OpenVenueCircuit(Circuit course)
+    {
+        if(ShowVenueLoad(course,false)) return;
+        Switch(course);
+        ClearVenue();
+    }
+
+    // Let the renderer present one real frame before synchronous geometry,
+    // telemetry and audio setup. There is no timer or estimated percentage.
+    bool ShowVenueLoad(Circuit course,bool pit)
+    {
+        if(loadingVenue!=null) return true;
+        if(isolated && !flyoverProbe || DisplayServer.GetName()=="headless") return false;
+        loadingVenue=course;
+        BeginLoadingAudio();
+        loadingPit=pit;
+        skipOnArrival=venueSubmitted=false;
+        targets.Clear();
+        padArea=default;
+        if(pit && !course.PrivatePreview)
+        {
+            StopLoadingVisual();
+            loadingGuide=route.Visible;
+            route.Hide();
+            PrepareOverview();
+            PitOverview(0);
+        }
+        else
+        {
+            // The editor hasn't built the selected scene yet. Match the
+            // full-resolution game footage instead of enlarging a thumbnail.
+            BeginLoadingVisual(LoadingShotFor(course));
+        }
+        loadingRoad=pit?layout:Geometry.Build(course);
+        loadingBrief=DescribeCircuit(course,loadingRoad);
+        QueueRedraw();
+        return true;
+    }
+
+    void DrawVenueLoad()
+    {
+        var course=loadingVenue!;
+        DrawLoadOverlay(loadingPit?"Preparing the pit lane":"Building the circuit",0,0,
+            loadingBrief?.Title,liveScene:loadingPit && !course.PrivatePreview);
+        if(venueSubmitted) return;
+        venueSubmitted=true;
+        // A covered window may never deliver FramePostDraw. ProcessFrame
+        // also resumes promptly if the player switches to another app.
+        GetTree().Connect(SceneTree.SignalName.ProcessFrame,Callable.From(CompleteVenueLoad),
+            (uint)ConnectFlags.OneShot);
+    }
+
+    void CompleteVenueLoad()
+    {
+        var course=loadingVenue;
+        var road=loadingRoad;
+        loadingRoad=null;
+        loadingVenue=null;
+        if(course==null || closing || !IsInsideTree()) return;
+        if(loadingPit && !course.PrivatePreview) { route.Visible=loadingGuide; world.AerialHaze(0); }
+        if(confirmExit) { StopLoadingVisual(); UpdateCamera(); QueueRedraw(); return; }
+        if(loadingPit)
+        {
+            LaunchHotlap();
+            if(circuitFlyover && skipOnArrival) { FinishCircuitFlyover(true); return; }
+            if(view!=View.Race) UpdateCamera();
+        }
+        else
+        {
+            Switch(course,road);
+            ClearVenue();
+        }
+        BeginLoadingFade();
+    }
+}

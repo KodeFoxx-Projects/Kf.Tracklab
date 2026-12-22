@@ -5,13 +5,16 @@ config_version=5
 
 config/name="Kf.TrackLab"
 config/version="0.4.0"
-config/build_id="0.4-20261222.010107"
-config/build_number=55
+config/build_id="0.4-20261222.013349"
+config/build_number=56
 run/main_scene="res://Main.tscn"
 config/features=PackedStringArray("4.8", "C#", "GL Compatibility")
 config/icon="res://Assets/TrackLab.svg"
-boot_splash/show_image=false
-boot_splash/bg_color=Color(0.055, 0.067, 0.08, 1)
+boot_splash/show_image=true
+boot_splash/image="res://Assets/Loading/Startup.png"
+boot_splash/fullsize=true
+boot_splash/use_filter=true
+boot_splash/bg_color=Color(0.043, 0.047, 0.086, 1)
 run/max_fps=120
 
 [display]

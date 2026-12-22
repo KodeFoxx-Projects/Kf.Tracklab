@@ -28,19 +28,36 @@ for (const [venue,route] of [['Heathrow','--venue=heathrow'],['Antwerp','--venue
         const entry=key=>fields(lines.find(line=>line.startsWith(key+' '))??'');
         const render=entry('TV_RENDER'), end=entry('TV_DONE');
         const samples=lines.filter(line=>line.startsWith('TV_SAMPLE ')).map(fields);
+        const slowFrames=lines.filter(line=>line.startsWith('TV_SLOW ')).map(fields);
         const build=lines.find(s=>s.startsWith('TV_START '))?.split(' ')[1];
         const maxMs=Math.max(...samples.map(s=>Number(s.maxMs)));
         const over50=samples.reduce((n,s)=>n+Number(s.over50),0);
         if (!build || camera!==render.camera || render.rain!==String(rain) || !samples.length ||
             ![end.avgFps,end.p95Ms,end.targetFps,maxMs,over50].every(x=>Number.isFinite(Number(x))))
             throw Error('Incomplete or mismatched measurement in '+log);
+        // Earlier 0.4 packages only printed interval totals. Keep them
+        // readable, without claiming their window state was verified.
+        const tracked=end.valid!==undefined;
+        const valid=tracked ? end.valid==='True' : null;
+        if (tracked && (!['True','False'].includes(end.valid) || !['True','False'].includes(end.resized) ||
+            !Number.isFinite(Number(end.unfocusedMs)) || Number(end.unfocusedMs)<0 ||
+            valid!==(end.resized==='False' && Number(end.unfocusedMs)===0) ||
+            Number(end.maxMs)!==maxMs || Number(end.over50)!==over50 ||
+            slowFrames.length!==Math.min(over50,8) ||
+            slowFrames.some(f=>!(Number(f.frameMs)>=50 && Number(f.t)>0 && Number(f.t)<=Number(end.elapsed) &&
+                Number.isFinite(Number(f.m)) && Number.isFinite(Number(f.lap))))))
+            throw Error('Inconsistent frame detail in '+log);
         const row={build,venue,camera,rain,car,profile,seconds,output:render.output,internal:render.resolution,
-            renderer:render.renderer,msaa:render.msaa,...end,maxMs,over50};
+            renderer:render.renderer,msaa:render.msaa,...end,maxMs,over50,valid,slowFrames};
         if (rows.length && ['build','output','renderer','internal','msaa'].some(k=>row[k]!==rows[0][k]))
             throw Error('Build or render settings changed in '+log);
         rows.push(row);
         console.log(name,render.output,render.resolution,end.avgFps,'FPS',end.p95Ms,'ms p95,',over50,'frames at least 50 ms');
+        if (valid===false) console.warn(name,'excluded from the score. Resized:',end.resized,'unfocused ms:',end.unfocusedMs);
         writeFileSync(join(dir,'summary.json'),JSON.stringify(rows,null,2)+'\n');
     }
 }
-console.log(rows.filter(r=>r.meanMet==='True' && r.p95Met==='True').length+'/12 met both frame targets.');
+const invalid=rows.filter(r=>r.valid===false).length;
+if (invalid) console.warn(invalid+' runs need repeating in a focused, fixed-size window.');
+if (rows.some(r=>r.valid===null)) console.warn('Earlier build. Focus and resize data unavailable.');
+console.log(rows.filter(r=>r.valid!==false && r.meanMet==='True' && r.p95Met==='True').length+'/12 met both frame targets.');

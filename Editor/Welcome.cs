@@ -43,6 +43,7 @@ public partial class Studio
             return;
         }
         skipAfterLoad=false;
+        StopLoadingVisual();
         SkipCue();
         studioChime.Stop(); studioAge=StudioDuration;
         opening=Sting; orbitTime=1; StageMenu();

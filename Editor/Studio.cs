@@ -98,18 +98,36 @@ public partial class Studio : Control
         track = store.LoadSession() ?? examples[0].Copy();
         selected = track.Points.Count > 3 ? 2 : -1;
         if (!track.Closed) mode = Mode.Draw;
-        Rebuild();
-        playtest?.Write("design", RunContext());
-        Fit();
-        Resized += QueueDisplayResize;
-        ulong built=Time.GetTicksUsec();
-        if(tvTest) BeginTVTest(args);
-        else if (recordRace) StartRecording();
-        else if (isolated) CallDeferred(nameof(Verify));
-        else Welcome(true);
-        frameTimings.Mark(FrameEvent.Startup);
-        playtest?.Write("frame-time",FormattableString.Invariant(
-            $"startup setupMs={(prepared-readyStart)*.001:F2} circuitMs={(built-prepared)*.001:F2} launchMs={(Time.GetTicksUsec()-built)*.001:F2}"));
+        ulong built=0;
+        void BuildCircuit()
+        {
+            Rebuild();
+            playtest?.Write("design", RunContext());
+            Fit();
+            Resized += QueueDisplayResize;
+            built=Time.GetTicksUsec();
+        }
+        void Launch()
+        {
+            if(tvTest) BeginTVTest(args);
+            else if (recordRace) StartRecording();
+            else if (isolated)
+            {
+                if(introProbe) Welcome(true);
+                CallDeferred(nameof(Verify));
+            }
+            else Welcome(true);
+            frameTimings.Mark(FrameEvent.Startup);
+            playtest?.Write("frame-time",FormattableString.Invariant(
+                $"startup setupMs={(prepared-readyStart)*.001:F2} circuitMs={(built-prepared)*.001:F2} launchMs={(Time.GetTicksUsec()-built)*.001:F2}"));
+        }
+        introProbe=isolated && args.Contains("--intro-probe") && !tvTest;
+        if((!isolated || introProbe) && !record && DisplayServer.GetName()!="headless")
+        {
+            BeginLoadingAudio();
+            BeginBoot(BuildCircuit,Launch);
+        }
+        else { BuildCircuit(); Launch(); }
     }
 
     public override void _ExitTree()
@@ -187,6 +205,8 @@ public partial class Studio : Control
             if(Time.GetTicksMsec()>=quitAt) GetTree().Quit();
             return;
         }
+        if(bootStep!=0) return;
+        if(loadingFade!=0) QueueRedraw();
         TickPostcards();
         if(frameTimings.Begin(Time.GetTicksUsec(),focused) is {} timing)
             playtest?.Write("frame-time",timing.Describe());
@@ -197,6 +217,7 @@ public partial class Studio : Control
         {
             flyoverScore.StreamPaused=!focused || confirmExit;
             if(focused && !confirmExit) TickCircuitFlyover(delta);
+            MixFlightAudio();
             frameTimings.End(Time.GetTicksUsec());
             return;
         }
@@ -243,7 +264,7 @@ public partial class Studio : Control
         toastTime = 2.8;
         QueueRedraw();
     }
-    void Rebuild(bool fast = false)
+    void Rebuild(bool fast = false,Layout? prepared=null)
     {
         track.PitEnabled=true;
         // X and Z do not move in a height drag. Reusing the orthographic
@@ -257,7 +278,7 @@ public partial class Studio : Control
             QueueRedraw();
             return;
         }
-        layout = Geometry.Build(track);
+        layout = prepared??Geometry.Build(track);
         RefreshLine(fast);
         apex = track.Points.Select(k => k.Position).ToArray();
         ProfileBounds();
@@ -276,9 +297,9 @@ public partial class Studio : Control
         else details.Visible=false;
         QueueRedraw();
     }
-    void Commit()
+    void Commit(Layout? prepared=null)
     {
-        Rebuild();
+        Rebuild(prepared:prepared);
         saveDelay = .45;
         saveFailed = false;
     }
@@ -289,7 +310,7 @@ public partial class Studio : Control
         Commit();
     }
 
-    void Switch(Circuit next)
+    void Switch(Circuit next,Layout? prepared=null)
     {
         EnterStudio();
         history.Push(track);
@@ -299,7 +320,7 @@ public partial class Studio : Control
         view = View.Plan;
         selected = -1;
         SetMode(track.Closed ? Mode.Edit : Mode.Draw);
-        Commit();
+        Commit(prepared);
         Fit();
         store.Log($"Opened {track.Name} ({track.Points.Count} points)", "design");
     }

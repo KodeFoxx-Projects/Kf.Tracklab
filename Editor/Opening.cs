@@ -172,7 +172,8 @@ public partial class Studio
         grade.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         PrepareFilmVenues();
         RunFilm(0);
-        warmupFrames = fixedFilmClock ? 0 : 12;
+        warmupFrames = fixedFilmClock ? 0 : LoadingPasses.Length;
+        if(warmupFrames>0 && loadingPoster==null) BeginLoadingVisual();
         filmStart = 0;
         lastWarmupDraw=Engine.GetFramesDrawn();
         // A first draw can compile pipelines long after the meshes were created.

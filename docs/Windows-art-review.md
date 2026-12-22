@@ -1,6 +1,6 @@
 # TrackLab 0.4 · Windows art review
 
-[Art checklist #171](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/171) tracks the visual review. Record Windows measurements and reviewed captures in [playtest #170](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/170). Windows GPU timings, cold starts, replay comparisons and the full catalogue review remain open.
+[Art checklist #171](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/171) tracks the visual review. Record Windows measurements and reviewed captures in [playtest #189](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/189). The [Mac venue comparison](Venue-review-04.md) covers 116 matched views on 14 layouts. The remaining Windows measurements cover GPU timings, cold starts, repeated switches and replay.
 
 ## What ships
 

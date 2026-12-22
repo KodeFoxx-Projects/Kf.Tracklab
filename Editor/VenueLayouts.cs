@@ -104,7 +104,7 @@ public partial class Studio
                     _=>"Head north past the MAS" }
                 : !c.Closed?"Open draft":l.Conflict!=null?"Check course in Design":"Closed circuit";
             Label(caption,left,y+324,13,Dim,null,0,246);
-            Button(new(left,y+352,103,40),"Open",()=>{ Switch(c.Copy()); ClearVenue(); },primary:true,
+            Button(new(left,y+352,103,40),"Open",()=>OpenVenueCircuit(c.Copy()),primary:true,
                 hint:"Open layout  ·  "+c.Name,padDefault:i==0);
             Button(new(left+111,y+352,135,40),"New layout",CanBranch(c)?()=>BranchLayout(c):null,
                 hint:"New layout from "+c.Name);

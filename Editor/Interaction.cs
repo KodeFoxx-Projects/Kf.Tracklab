@@ -42,7 +42,9 @@ public partial class Studio
     }
     public override void _GuiInput(InputEvent e)
     {
-        if(circuitFlyover && !confirmExit) return;
+        if(bootStep!=0) return;
+        if((circuitFlyover || loadingVenue!=null) && !confirmExit) return;
+        if(DismissVenueCover(e)) return;
         if(closing || benchmarking || tvTest && !tvInteractive) return;
         if (!confirmExit && MixInput(e)) return;
         if (!confirmExit && deskOpen && DeskInput(e)) return;
@@ -288,6 +290,19 @@ public partial class Studio
     public override void _Input(InputEvent e)
     {
         if(closing) return;
+        if(bootStep!=0)
+        {
+            if(focused && FlyoverSkipPressed(e)) skipAfterLoad=true;
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+        if(loadingVenue!=null && !confirmExit)
+        {
+            if(focused && loadingPit && FlyoverSkipPressed(e)) skipOnArrival=true;
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+        if(DismissVenueCover(e)) { GetViewport().SetInputAsHandled(); return; }
         if(circuitFlyover && !confirmExit)
         {
             if(focused) CircuitFlyoverInput(e);

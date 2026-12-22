@@ -1,0 +1,224 @@
+using Godot;
+using System;
+using System.Linq;
+using System.Threading.Tasks;
+using V=System.Numerics.Vector2;
+namespace TrackLab;
+public partial class Studio
+{
+    bool renderingPoster;
+    async Task Poster()
+    {
+        renderingPoster=true; QueueRedraw();
+        SetQuality(2); edgeMode=3; RefreshDisplay();
+        SetBroadcast(0);
+        GetWindow().Msaa3D=Viewport.Msaa.Msaa4X;
+        GetWindow().Scaling3DScale=1.0f;
+        var lead=new RaceCar(); AddChild(lead);
+        var rival=new RaceCar(); AddChild(rival);
+        rival.Setup(CarClass.Formula,2,true);
+        rival.SetLivery(1,new Color("1246c8"),new Color("fff7ec"),new Color("ff430a"));
+        rival.SetMarkings(26,-1,-1,-1,-1,-1,-1);
+        rival.SetCompound(TyreCompound.Soft);
+        async Task Draw(int frames=3)
+        {
+            for(int i=0;i<frames;i++) await ToSignal(RenderingServer.Singleton,RenderingServer.SignalName.FramePostDraw);
+        }
+        int sequence=0;
+        var sheet=Image.CreateEmpty(1600,2750,false,Image.Format.Rgb8);
+        var dir=ProjectSettings.GlobalizePath("res://loading/");
+        foreach(var course in new[]{ examples[0],examples[5],Antwerp.Create()[0],Heathrow.Create()[0],examples[4],examples[2],examples[6],examples[1],examples[4],examples[7],examples[0] })
+        {
+            int id=sequence++;
+            if(this.track.Name!=course.Name) Switch(course.Copy());
+            SetView(View.Lap); paused=true; await Draw(3); world.Rebuild(course,layout); details.Build(course,layout,world); pendingScene=false; await Draw(3); route.Hide(); world.Shadows(true);world.SetCrowdLevel(3);
+            bool race=id is 0 or 1 or 4 or 6 or 7 or 8 or 9;
+            int frames=race?120:108;
+            if(id==1){lead.Setup(CarClass.GT,1);lead.SetLivery(1,new Color("fd9121"),new Color("162130"),new Color("38eaff"));}
+            else if(id==4){lead.Setup(CarClass.ClioCup);lead.SetLivery(0,new Color("ffcd11"),new Color("171b2c"),new Color("fff7ec"));}
+            else if(id==6){lead.Setup(CarClass.Truck,1);lead.SetLivery(0,new Color("dd271e"),new Color("ffe6ce"),new Color("f49e1a"));}
+            else if(id==7){lead.Setup(CarClass.M2CS);lead.SetLivery(0,new Color("fff8e9"),new Color("1265c0"),new Color("e31a42"));}
+            else {lead.Setup(CarClass.Formula,0);lead.SetLivery(0,new Color("ff2522"),new Color("130f24"),new Color("fff3dc"));}
+            lead.SetCompound(id is 1 or 6 or 7 or 9?TyreCompound.Wet:TyreCompound.Soft);lead.SetMarkings(7,-1,-1,-1,-1,-1,-1);
+            rival.Setup(id==1?CarClass.GT:CarClass.Formula,2);rival.SetMarkings(26,-1,-1,-1,-1,-1,-1);
+            lead.Visible=race;rival.Visible=id is 0 or 8;
+            var cars=new[]{lead};
+            float origin=id==6?2326.5967f:id==7?3106.62f:id==8?layout.Road.MinBy(s=>V.DistanceSquared(s.Position,new V(-501,-496))).Distance:layout.Length*.505f;
+            float rain=id==1?.66f:id==6?.93f:id==7?.54f:id==9?.75f:0;
+            SetWeather(rain);
+            details.UpdateEquipment(.32f,0,true,"");
+            GD.Print($"LOOP {id} {course.Name} site={world.FlyoverSite}");
+            bool quick=OS.GetCmdlineUserArgs().Contains("--proof");
+            using var raw=new System.IO.FileStream(dir+"shot"+id+(quick?".proof":".rgb"),System.IO.FileMode.Create);
+            for(int i=0;i<frames;i++)
+            {
+                if(quick && i!=0 && i!=27 && i!=54 && i!=81) continue;
+                float t=i/108f, angle=t*Mathf.Tau, x=Mathf.Cos(angle),y=Mathf.Sin(angle), leadSpeed=id==0?7:id==1?11:id==4?21:id==6?12:id==7?8:id==8?21:10;
+                var at=Vector3.Zero;var centre=at;float lens=42,ratio=.38f,bank=0;
+                if(race)
+                {
+                    float d=(id==0?3211.73f:id==1?870.14f:id==4?5133.76f:origin)+(t-.5f)*leadSpeed*4.5f;
+                    V f=V.Normalize(OnLap(d+1)-OnLap(d-1)),r=SurfaceMap.Right(f);
+                    PlaceCar(lead,OnLap(d)+r*(id==0?-2.5f:id==1?-.7f:id==4?1:id==8?-1.35f:id==9?(-.5f+y):0f),f);
+                    if(id==9)lead.RotateObjectLocal(Vector3.Up,.086f*y);
+                    lead.Animate(leadSpeed/24f,id==0?.02f:id==1?-.028f:id==4?.033f:id==9?-.13f*y:.04f,id is 1 or 6 or 9);
+                    float rivalD=id==0?d-8:d-3.1f+2.6f*y;var f2=V.Normalize(OnLap(rivalD+1)-OnLap(rivalD-1));
+                    PlaceCar(rival,OnLap(rivalD)+SurfaceMap.Right(f2)*(id==0?track.Width/2-2:1.62f),f2);rival.Animate(leadSpeed/24,.03f,false);
+                    centre=lead.Position+Vector3.Up*(id==0?1.08f:id==1?1.07f:1.04f);
+                    if(id==6)
+                    {
+                        centre=lead.Position+Vector3.Up*1.52f;
+                        at=lead.Position+World(f*(8.4f+1.18f*y)+r*(-5.2f+.67f*x),.75f+.41f*x);
+                        lens=41.5f;ratio=.38f;bank=1+3*x;
+                    }
+                    if(id==7)
+                    {
+                        centre=lead.Position+Vector3.Up*1.10f;
+                        at=lead.Position+World(f*(6+.7f*x)+r*(-4.51f+1.33f*y),.6f+.3f*y);
+                        lens=38;ratio=.424f;bank=-3+2*x;
+                    }
+                    if(id==8)
+                    {
+                        centre=lead.Position.Lerp(rival.Position,.32f);
+                        at=centre+World(f*(-7.3f+6.6f*y)+r*(-1.5f+3.1f*x),12.8f+3.6f*x);
+                        lens=41f;ratio=.28f;bank=4*y;
+                    }
+                    if(id==9)
+                    {
+                        at=lead.Position+World(f*(-6.3f+.7f*x)+r*(-3.9f+3.12f*y),1.01f+.47f*y);
+                        lens=37;ratio=.345f;bank=-6*y;
+                    }
+                    if(id==0)
+                    {
+                        at=lead.Position+World(f*(6.35f+.5f*y)+r*(-3.55f-.7f*x),.89f+.21f*x);
+                        lens=41f;ratio=.45f;bank=-4+1.5f*y;
+                    }
+                    if(id==1)
+                    {
+                        at=lead.Position+World(f*(-6.6f+.77f*x)+r*(3.92f+.88f*y),.92f+.32f*y);
+                        lens=37;ratio=.42f;bank=2.2f*x;
+                    }
+                    if(id==4)
+                    {
+                        float a=5133.76f;
+                        var axis=V.Normalize(OnLap(a+2)-OnLap(a-2));
+                        V eye=OnLap(a)-SurfaceMap.Right(axis)*11;
+                        at=World(eye,world.HeightAt(eye)+1.4f);
+                        lens=Mathf.RadToDeg(2*MathF.Atan((5.65f+.053f*centre.DistanceTo(at))*.5f/centre.DistanceTo(at)));
+                        ratio=.36f;bank=-2*y;
+                    }
+                }
+                else if(id==2)
+                {
+                    at=new Vector3(-5+38*y,84+17*x,385+28*x);centre=new Vector3(190,50,220);ratio=.27f;lens=45;bank=2*x;
+                }
+                else if(id==3)
+                {
+                    at=new Vector3(314+34*y,98-12*x,207+31*x);centre=new Vector3(134,18,8);ratio=.11f;lens=48;bank=-3*y;
+                }
+                else
+                {
+                    at=new Vector3(82+22*x,32+9*y,85+24*y);centre=new Vector3(24,16,-75);ratio=.22f;lens=45;bank=2*x;
+                }
+                float spanForSky=0;
+                if(id==10)
+                {
+                    float angleYaw=.24f+.19f*x;
+                    var bounds=Bounds(layout);
+                    var aabbLow=bounds.Item1;var aabbHigh=bounds.Item2;
+                    float span=spanForSky=Math.Max((aabbHigh.X-aabbLow.X)*.78f,(aabbHigh.Y-aabbLow.Y));
+                    var centre2=(aabbLow+aabbHigh)*.5f;
+                    centre=World(centre2,world.HeightAt(centre2)+span*.08f);
+                    at=centre+new Vector3(MathF.Sin(angleYaw),.485f+.034f*y,MathF.Cos(angleYaw))*(span*1.32f);
+                    ratio=.12f; lens=49;bank=1.65f*y;
+
+                }
+                Vector3 right=(centre-at).Cross(Vector3.Up).Normalized();
+                float dist=at.DistanceTo(centre);
+                var aim=centre-right*(dist*1.6f*ratio*Mathf.Tan(Mathf.DegToRad(lens*.5f)));
+                camera.SetPerspective(lens,id==10?3f:.06f,id==10?5300:3800);
+                camera.LookAtFromPosition(at,aim);
+                camera.RotateObjectLocal(Vector3.Back,Mathf.DegToRad(bank));
+                if(id>=6 && id<10)
+                {
+                    world.FilmWeather(rain>0?.85f:0,id==7?.06f:rain>0?.77f:0);
+                    BeginLensFrame();
+                    if(id==7)SubmitLight(camera.GlobalPosition+world.FilmSun*1000,Vector3.Zero,new(1,.79f,.51f),.88f,-11.8f);
+                    if(id!=8){opening=18+t*4.5f;FilmRain(cars,1f/24f);lead.CollectLensLights(emitLight);}
+                    EndLensFrame();
+                    SetCinematicFocus(dist,id==8?6:2.55f,id==8?.08f:.44f);
+
+                }
+                else
+                {
+                    if(id==10)world.FilmWeather(0,.27f);else world.FilmWeather(rain>0?.79f:0,rain>0?.69f:0);
+                    BeginLensFrame();
+                    if(id!=1)SubmitLight(camera.GlobalPosition+world.FilmSun*1000,Vector3.Zero,new(1,.79f,.51f),.88f,-11.8f);
+                    else {opening=18+t*4.5f;FilmRain(cars,1f/24f);lead.CollectLensLights(emitLight);}
+                    EndLensFrame();
+                    if(id==10){SetCinematicFocus(0,0,0);if(i==0){world.PanSky(spanForSky);details.AerialProps();}}else SetCinematicFocus(dist,race?2.45f:160f,race?.44f:.09f);
+
+                }
+                await Draw(i==0?18:1);
+                using var pic=GetViewport().GetTexture().GetImage();
+                pic.Convert(Image.Format.Rgb8);
+                if(pic.GetSize()!=new Vector2I(1280,800)) throw new Exception($"actual {pic.GetSize()}");
+                if(!quick)raw.Write(pic.GetData());
+                if(i==(race?12:0))pic.SaveJpg(dir+"shot"+id+(quick?"-proof":"")+".jpg",.93f);
+                if(i%27==0 && i<108){
+                    pic.Resize(400,250,Image.Interpolation.Lanczos);
+                    sheet.BlitRect(pic,new Rect2I(0,0,400,250),new Vector2I((i/27)*400,id*250));
+                }
+            }
+        }
+        sheet.SavePng(dir+"Contact.png");sheet.Dispose();lead.Free();rival.Free();GD.Print("POSTER DONE");
+    }
+}
+
+public partial class Trackside
+{
+    internal void AerialProps() { foreach(var p in propPaint) p.SetShaderParameter("haze",.00018f); }
+}
+
+public partial class CircuitWorld
+{
+    internal void PanSky(float span)
+    {
+        _air.FogSkyAffect=0;
+        _air.FogDensity=.79f;
+        _air.FogDepthBegin=span*.93f;
+        _air.FogDepthEnd=span*2.8f;
+        // Match colour on either side of the finite terrain boundary. Lower the horizon to
+        // suggest the wider, hazy mountain vista visible from a circling helicopter.
+        ShaderMaterial sky=(ShaderMaterial)_air.Sky.SkyMaterial;
+        string original=sky.Shader.Code;
+        string shared=original[original.IndexOf("float hash(",StringComparison.Ordinal)..]
+            .Replace("void sky() {","vec3 ridgeLight(vec3 ray) {")
+            .Replace("float y = EYEDIR.y;", "ray = normalize(ray + vec3(0.,.347,0.)); float y = ray.y;")
+            .Replace("EYEDIR","ray").Replace("if(!AT_CUBEMAP_PASS)","")
+            .Replace("COLOR = mix(rgb,storm,overcast);",
+                "return mix(mix(rgb,storm,overcast),vec3(1.,1.,.98),smoothstep(.99982,.99990,glow));").Replace("hash(","airHash(").Replace("noise(","airNoise(");
+        sky.Shader.Code=original[..original.IndexOf("float hash(",StringComparison.Ordinal)]+shared+
+            "\nvoid sky(){ COLOR=ridgeLight(EYEDIR); }";
+        _finish.Shader.Code=_finish.Shader.Code.Replace("void fragment() {",
+                "uniform float sunshine; uniform vec3 sun_direction;\n"+shared+"\nvoid fragment() {")
+            .Replace("float mist = 1.-exp(-distance_m*(city ? .00155 : forest ? .0034 : .0026));",
+                     "float mist = .03+.52*smoothstep(1.37,2.1,distance_m/max(220.,CAMERA_POSITION_WORLD.y*1.4));")
+            .Replace("EMISSION = plan ? tint : vec3(0.);", """
+                EMISSION = plan ? tint : vec3(0.);
+                float aerial=smoothstep(1.65,2.18,length(VERTEX)/max(220.,CAMERA_POSITION_WORLD.y*1.4));
+                if(aerial>0.){
+                    vec3 view_dir=-normalize(mat3(INV_VIEW_MATRIX) * VIEW);
+                    ALBEDO*=1.-aerial;
+                    EMISSION=aerial*ridgeLight(view_dir);
+                }
+                """);
+        foreach(var shader in new[]{sky,_finish})
+        {
+            shader.SetShaderParameter("sun_direction",FilmSun);
+            shader.SetShaderParameter("sunshine",.73f);
+            shader.SetShaderParameter("overcast",.27f);
+            shader.SetShaderParameter("detailed_light",true);
+        }
+    }
+}

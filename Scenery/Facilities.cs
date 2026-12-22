@@ -152,27 +152,12 @@ public partial class CircuitWorld
         _batch.Flat(center.Position + r*5,f,length+6,.6f,-.08f,0xefe9c7);
         var garage = center.Position + r*19;
         _batch.Flat(garage + new V(5,5),f,length+2,18,-.12f,0x515e58);
-        Box(garage,f,length,17,-.4f,5,0xb7bdb5);
-        Box(garage-r*4,f,length,10,5,8,0x3d5761);
-        Box(garage-r*4,f,length+2,12,8,8.75f,0xedeee4);
         GarageDetails(c,garage,f,r,length);
         for (int i = 0; i < bays; ++i)
         {
             var p = garage + f*((i - (bays-1)*.5f)*12);
-            bool active=i==bays/2;
-            Box(p-r*8.6f,f,10,.4f,-.16f,3.8f,active?0x18202au:0x3b4142u);
-            if(active)
-            {
-                for(int side=-1;side<=1;side+=2)
-                {
-                    Box(p-r*8.9f+f*side*4.85f,f,.24f,.32f,-.16f,4,Teal);
-                    Box(p-r*8.9f+f*side*4.85f,f,.25f,.33f,2.1f,3.5f,0x81ffb3);
-                }
-                Box(p-r*8.9f,f,9.8f,.3f,3.64f,3.8f,0xfff9d1);
-            }
-            Box(p-r*9.15f,f,11,.5f,4.2f,4.85f,(i/3)%2 == 0 ? _venue.Accent : _venue.Trim);
+            GarageBay(p,f,r,i,bays);
             Box(p + r*4,f,7,3,5,5.45f,0x7e8e91);
-            Box(p - r*3,f,1.2f,10,8.75f,8.95f,0xb0bec1);
             _batch.Flat(p-r*12 + f*5.5f,f,.3f,4.8f,-.1f,Edge);
             // Transporters parked behind the garages.
             if (i%4 != 0)

@@ -14,7 +14,8 @@ public partial class Studio
         var start=Time.GetTicksUsec();
         long bytes=measureLogDraw?GC.GetAllocatedBytesForCurrentThread():0;
         DrawInterface();
-        DrawPadFocus();
+        if(bootStep==0 && loadingVenue==null) DrawPadFocus();
+        DrawLoadingFade();
         ulong duration=Time.GetTicksUsec()-start;
         frameTimings.Current.Ui+=duration;
         if(!measureLogDraw) return;
@@ -24,9 +25,11 @@ public partial class Studio
 
     void DrawInterface()
     {
+        if(bootStep!=0) { DrawBootStep(); return; }
         if (layout == null) return;
         targets.Clear();
         if(confirmExit) { DrawExitPrompt(); return; }
+        if(loadingVenue!=null) { DrawVenueLoad(); return; }
         if(circuitFlyover) { DrawCircuitFlyover(); return; }
         if(showingLineup) return;
         if(tvInteractive) { DrawTVPass(); return; }

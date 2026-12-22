@@ -82,6 +82,26 @@ public partial class CircuitWorld : Node3D
     {
         if(_air.Sky.SkyMaterial is ShaderMaterial sky) sky.SetShaderParameter("airfield",enabled);
     }
+    (float Begin,float End)? roadFog;
+    internal void AerialHaze(float height)
+    {
+        // Raise the road-level fog band with the flyover. Preserve the
+        // active venue settings across a camera cut or a player skip.
+        if(height>0)
+        {
+            roadFog??=(_air.FogDepthBegin,_air.FogDepthEnd);
+            _air.FogDepthEnd=roadFog.Value.End+1.75f*height;
+            _air.FogDepthBegin=roadFog.Value.Begin+.9f*height;
+            _finish.SetShaderParameter("flight_height",height);
+        }
+        else if(roadFog is {} fog)
+        {
+            _air.FogDepthBegin=fog.Begin;
+            _air.FogDepthEnd=fog.End;
+            _finish.SetShaderParameter("flight_height",0f);
+            roadFog=null;
+        }
+    }
     public void Shadows(bool enabled)
     {
         _shadows=enabled;
@@ -111,6 +131,7 @@ public partial class CircuitWorld : Node3D
             varying float elevation;
             varying float road_distance;
             uniform bool forest;
+            uniform float flight_height = 0.;
             uniform int crowd_level=2;
             uniform bool airfield;
             uniform bool city;
@@ -425,7 +446,7 @@ public partial class CircuitWorld : Node3D
                     }
                     // Mix haze once here. Otherwise Compatibility applies fog to
                     // a separate lighting pass and bleaches distant tree crowns.
-                    float distance_m = max(0.,length(VERTEX)-12.);
+                    float distance_m = max(0.,length(VERTEX)-12.-.89*flight_height);
                     float mist = 1.-exp(-distance_m*(city ? .00155 : forest ? .0034 : .0026));
                     float forward = pow(max(0.,dot(-eye,sun)),7.);
                     vec3 veil = vec3(.697,.704,.772)+vec3(.29,.052,-.128)*forward;

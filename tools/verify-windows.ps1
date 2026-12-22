@@ -45,6 +45,7 @@ if ($LASTEXITCODE -or !(Select-String -Quiet -Path $editorLog -SimpleMatch 'Trac
 $probes = @{
     gamepad = 'Gamepad probe passed'
     'intro-controls' = 'Intro controls probe passed'
+    loading = 'Loading screen probe passed'
     development = 'Simulated human takeover, SQLite save, reload and recording opt-out passed'
     engine = 'Engine audio probe passed'
     engineer = 'Engineer checks passed'

@@ -99,7 +99,7 @@ public partial class Studio
             DrawCircuitArt(c,l,new(card.Position+new Vector2(3,3),new(card.Size.X-6,card.Size.Y-56)),lit);
             Label(c.Name,card.Position.X+10,card.End.Y-35,Measure(c.Name,15,bold)>143?13:15,Text,bold,0,144);
             Label(Number(l.Length/1000,"0.000")+" km   ·   "+l.Corners+" turns",card.Position.X+12,card.End.Y-15,12,Dim,medium,0,142);
-            Register(card,()=>Switch(c.Copy()),"Open example  ·  "+c.Name,i==0?PadFocus.Initial:PadFocus.Item);
+            Register(card,()=>OpenVenueCircuit(c.Copy()),"Open example  ·  "+c.Name,i==0?PadFocus.Initial:PadFocus.Item);
             Button(new(card.End.X-64,card.End.Y-38,54,30),"Copy",()=>CopyTrack(c),hint:"Copy track  ·  "+c.Name);
         }
         y+=126-2*trim;
@@ -135,7 +135,7 @@ public partial class Studio
             {
                 if (store.Load(entry) is not Circuit c) { Notify("That circuit could not be opened"); return; }
                 if (copy) CopyTrack(c);
-                else Switch(c);
+                else OpenVenueCircuit(c);
             }
             Register(line,()=>LoadEntry(false),pad:PadFocus.Item);
             Button(new(r-254,line.Position.Y+7,93,34),"Layouts",()=>

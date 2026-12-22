@@ -65,15 +65,15 @@ public partial class CircuitWorld
             Box(pier-west*18,west,30,6,-.13f,1,0xa3a5a2);
             for(int side=-1;side<=1;side+=2)
                 Box(pier-west*18+south*(side*2.9f),west,31,.18f,1,2.2f,0x50545c);
-            RiverBoat(pier+west*14,south,37,8,0x1f5866,true);
+            RiverBoat(pier+west*14,south,37,8,0x1f5866,true,low);
             Box(pier,south,32,5,1,6.6f,0x244654);
             Stencil(pier-west*2.56f,west,3,2.35f,"STEENPLEIN",0xf8f2d9);
         }
         // Long, low inland barges, a moored cruise ship and a working tug.
-        RiverBoat(AtQuay(-270,126),-south,122,16,0x273c47,false);
-        RiverBoat(AtQuay(392,188),south,100,14,0x92352a,false);
-        RiverBoat(AtQuay(630,48),-south,134,18,0x2e4759,true);
-        RiverBoat(AtQuay(-600,63),south,26,10,0x17615b,false);
+        RiverBoat(AtQuay(-270,126),-south,122,16,0x273c47,false,low);
+        RiverBoat(AtQuay(392,188),south,100,14,0x92352a,false,low);
+        RiverBoat(AtQuay(630,48),-south,134,18,0x2e4759,true,low);
+        RiverBoat(AtQuay(-600,63),south,26,10,0x17615b,false,low);
         for(int i=-3;i<=4;i++)
         {
             V p=AtQuay(-125+i*165,300+(i%3)*21);
@@ -105,47 +105,193 @@ public partial class CircuitWorld
         }
     }
 
-    private void RiverBoat(V p,V f,float length,float width,uint ink,bool passenger)
+    // Blender exports triangles. A stable corner coordinate in U restores
+    // the original quads for our flat-shaded static city batch. V identifies
+    // the paint band, letting each ship keep its own enamel.
+    private readonly record struct HullPanel(Vector3 A,Vector3 B,Vector3 C,Vector3 D,int Paint);
+    private static HullPanel[]? _scheldtHull;
+
+    private static HullPanel[] ReadRiverHull()
+    {
+        const string asset="res://Assets/Antwerp/Scheldt.glb";
+        if(!ResourceLoader.Exists(asset)) return [];
+        var root=ResourceLoader.Load<PackedScene>(asset)?.Instantiate<Node3D>();
+        if(root==null) return [];
+        try
+        {
+            var part=root as MeshInstance3D ?? root.FindChild("*",true,false) as MeshInstance3D;
+            if(part?.Mesh?.GetSurfaceCount()!=1) return [];
+            using var arrays=part.Mesh.SurfaceGetArrays(0);
+            using var vertices=arrays[(int)Mesh.ArrayType.Vertex];
+            using var uv=arrays[(int)Mesh.ArrayType.TexUV];
+            var points=vertices.AsVector3Array();
+            if(points.Length==0 || points.Length>1024 || points.Length%4!=0 ||
+                uv.VariantType!=Variant.Type.PackedVector2Array) return [];
+            var codes=uv.AsVector2Array();
+            if(codes.Length!=points.Length) return [];
+            var corners=new Vector3[points.Length];
+            var bands=new int[points.Length/4];
+            var seen=new bool[points.Length];
+            for(int i=0;i<points.Length;i++)
+            {
+                var code=codes[i];
+                int index=Mathf.RoundToInt(code.X*1024);
+                int paint=Mathf.RoundToInt(Math.Min(code.Y,1-code.Y)*8);
+                if((uint)index>=points.Length || seen[index] || (uint)paint>4) return [];
+                seen[index]=true;
+                corners[index]=part.Transform*points[i];
+                bands[index/4]=paint;
+            }
+            var panels=new HullPanel[bands.Length];
+            for(int i=0;i<panels.Length;i++)
+                panels[i]=new(corners[i*4],corners[i*4+1],corners[i*4+2],corners[i*4+3],bands[i]);
+            return panels;
+        }
+        finally { root.Free(); }
+    }
+
+    private void RiverHull(V p,V f,float length,float width,uint ink,bool low)
+    {
+        V r=Right(f);
+        if(!low && (_scheldtHull??=ReadRiverHull()).Length!=0)
+        {
+            // 100 × 16 metre reference vessel with the bow on local -Z.
+            var halfBeam=r*(width/16);
+            var axis=f*(length/100);
+            Vector3 Corner(Vector3 point)=>At(p+halfBeam*point.X-axis*point.Z,point.Y);
+            ReadOnlySpan<uint> paints=[0x9d422c,ink,0xead8b8,0x202c34,0xaa8d6f];
+            foreach(var face in _scheldtHull)
+            {
+                var a=Corner(face.A);
+                var b=Corner(face.B);
+                var c=Corner(face.C);
+                var normal=(b-a).Cross(c-a).Normalized();
+                float shade=.86f+normal.Y*.14f+normal.X*.09f+normal.Z*.11f;
+                _batch.Quad(a,b,c,Corner(face.D),paints[face.Paint],shade:shade);
+            }
+            return;
+        }
+
+        // Lighter scenery and the asset fallback retain the curved outline.
+        ReadOnlySpan<V> outline=[new(-.5f,.39f),new(-.48f,.5f),new(.32f,.5f),
+            new(.415f,.437f),new(.47f,.24f),new(.5f,.012f)];
+        V previous=default,lower=default;
+        for(int i=0;i<outline.Length;i++)
+        {
+            V next=p+f*(length*outline[i].X);
+            V edge=r*(outline[i].Y*width);
+            if(i>0)
+            {
+                _batch.Quad(At(previous-lower,2.45f),At(previous+lower,2.45f),
+                    At(next+edge,2.45f),At(next-edge,2.45f),0xaa8d6f);
+                for(int s=-1;s<=1;s+=2)
+                    _batch.Quad(At(previous+lower*s*.89f,-.5f),At(previous+lower*s,2.45f),
+                        At(next+edge*s,2.45f),At(next+edge*s*.89f,-.5f),ink,shade:.86f+.09f*s);
+            }
+            if(i==0 || i==outline.Length-1)
+                _batch.Quad(At(next-edge*.89f,-.5f),At(next-edge,2.45f),
+                    At(next+edge,2.45f),At(next+edge*.89f,-.5f),ink);
+            previous=next;
+            lower=edge;
+        }
+    }
+
+    // Pull the upper decks aft and wrap the front glazing around the bow.
+    private void ObservationDeck(V front,V f,float beam,float depth,float floor,bool low)
+    {
+        V r=Right(f);
+        int pieces=low?4:10;
+        V a=front-r*beam*.45f;
+        for(int i=1;i<=pieces;i++)
+        {
+            float angle=Mathf.Pi*i/pieces;
+            V b=front-r*(MathF.Cos(angle)*beam*.45f)+f*(MathF.Sin(angle)*depth);
+            void Strip(float bottom,float top,uint paint)
+                =>_batch.Quad(At(a,floor+bottom),At(a,floor+top),At(b,floor+top),At(b,floor+bottom),
+                    paint,shade:.84f+.15f*MathF.Sin(angle));
+            Strip(0,.94f,0xe7e6db);
+            Strip(.94f,2.55f,0x234758);
+            Strip(2.55f,3,0xf1eddd);
+            _batch.Quad(At(front,floor+3),At(a,floor+3),At(b,floor+3),At(front,floor+3),0xf1eddd);
+            if(!low) Box(b,f,.17f,.17f,floor+.92f,floor+2.56f,0xf7f5ea);
+            a=b;
+        }
+    }
+
+    private void CruiseDeck(V p,V f,float length,float width,float y,bool low)
+    {
+        V r=Right(f);
+        // Bridge wings, a recessed sun terrace, two covered lifeboats and
+        // a pair of radar domes give the moored cruiser its low river profile.
+        V helm=p+f*(length*.224f);
+        Box(helm,f,6,width*.79f,y,y+2.54f,0xedece0);
+        Box(helm,f,6.34f,width*.81f,y+.82f,y+2.17f,0x223d4c);
+        Box(helm,f,7.15f,width*.84f,y+2.19f,y+2.61f,0xf1eddd);
+        Box(p-f*5,f,35,width*.53f,y,y+.12f,0xb99265);
+        for(int s=-1;s<=1;s+=2)
+        {
+            V pod=p-f*16+r*(s*width*.346f);
+            Box(pod,f,7.1f,2.14f,y,y+.83f,0xe96627);
+            Box(pod,f,5.6f,1.88f,y+.83f,y+1.6f,0xf98b32);
+            Box(pod,f,4.78f,1.64f,y+1.6f,y+1.89f,0xf5ebca);
+            if(low) continue;
+            V dome=helm+r*s*4;
+            Band(dome,y+2.61f,y+3.44f,.98f,.92f,0xeee9d9,8);
+            Band(dome,y+3.44f,y+4.05f,.92f,0,0xfef5df,8);
+            for(int j=0;j<7;j++)
+                Box(p+f*(j*2.7f-9)+r*s*3,f,1.52f,1.98f,y+.12f,y+.52f,0xd7d8c6);
+        }
+    }
+
+    private void RiverBoat(V p,V f,float length,float width,uint ink,bool passenger,bool low)
     {
         if(!CitySite(p,length*.52f+width,length+10)) return;
         V r=Right(f);
-        V bow=p+f*(length*.5f),stern=p-f*(length*.5f);
-        V deck=bow-f*7;
-        Box(p-f*3.5f,f,length-7,width,-.5f,2.1f,ink);
-        Box(p-f*3.5f,f,length-7,width+.08f,2.1f,2.45f,0xead8b8);
-        for(int i=-1;i<=1;i+=2)
-        {
-            V a=deck+r*(i*width*.5f);
-            _batch.Quad(At(a,-.2f),At(a,2.46f),At(bow,2.46f),At(bow-f*2,-.2f),ink,0,i<0?.69f:.91f);
-            _batch.Quad(At(a,2.46f),At(bow,2.46f),At(deck,2.46f),At(deck,2.46f),0x89796a);
-        }
+        V stern=p-f*(length*.5f);
+        RiverHull(p,f,length,width,ink,low);
         V bridge=passenger?p:stern+f*7;
         int decks=passenger && length>65?4:1;
-        float span=passenger?length*.70f:10;
+        bool cruise=decks>1;
+        float nose=passenger?width*.38f:0;
+        float span=passenger?length*.70f-nose:10;
         for(int i=0;i<decks;i++)
         {
             float y=2.45f+i*3;
-            Box(bridge,f,span,width*.89f,y,y+3,0xe7e6db);
-            Box(bridge,f,span+.11f,width*.9f,y+.94f,y+2.55f,0x234758);
+            if(i>0) span-=i==3?9:4;
+            V cabin=bridge-f*(nose*.5f+.45f*i);
+            Box(cabin,f,span,width*.89f,y,y+3,0xe7e6db);
+            Box(cabin,f,span+.11f,width*.9f,y+.94f,y+2.55f,0x234758);
             if(passenger)
             {
+                ObservationDeck(cabin+f*(span*.5f),f,width,nose,y,low);
                 for(int sign=-1;sign<=1;sign+=2)
                 {
-                    V row=bridge+r*(sign*width*.451f);
+                    V row=cabin+r*(sign*width*.451f);
                     for(float x=-span*.5f+.9f;x<span*.5f;x+=2.2f)
                         Box(row+f*x,f,.16f,.12f,y+.92f,y+2.58f,0xf7f5ea);
-                    V railing=bridge+r*(sign*width*.48f);
+                    V railing=cabin+r*(sign*width*.465f);
                     Box(railing,f,span,.1f,y+3.46f,y+3.57f,0xdfd5bd);
+                    int gaps=(int)MathF.Ceiling(span/(low?10:4));
+                    for(int j=0;j<=gaps;j++)
+                    {
+                        V post=railing+f*(span*((float)j/gaps-.5f));
+                        _batch.Quad(At(post-f*.06f,y+3),At(post-f*.06f,y+3.46f),
+                            At(post+f*.06f,y+3.46f),At(post+f*.06f,y+3),0xdfd5bd);
+                    }
                     if(i==0 && length>65)
                         Stencil(p+r*(sign*width*.504f),-r*sign,.58f,1.1f,"ANTWERPEN",0xf7e9bc);
                 }
             }
-            Box(bridge,f,span+.43f,width*.93f,y+2.8f,y+3,0xf1eddd);
+            Box(cabin,f,span+.43f,width*.93f,y+2.8f,y+3,0xf1eddd);
         }
         float top=2.45f+decks*3;
-        Box(bridge,f,7,6,top,top+2.7f,0xe5e5db);
-        Box(bridge,f,7.2f,6.12f,top+1,top+2.34f,0x253d4b);
-        Box(bridge+f*3,f,.32f,.32f,top+2.7f,top+9,0xedece0);
+        if(cruise) CruiseDeck(p,f,length,width,top,low);
+        else
+        {
+            Box(bridge,f,7,6,top,top+2.7f,0xe5e5db);
+            Box(bridge,f,7.2f,6.12f,top+1,top+2.34f,0x253d4b);
+        }
+        Box(bridge+f*3,f,.32f,.32f,top+(cruise?0:2.7f),top+9,0xedece0);
         Box(bridge+f*3,r,4,.32f,top+6.6f,top+7,0xf5f2e7);
         if(passenger)
         {

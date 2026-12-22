@@ -227,6 +227,9 @@ def smoke_native(files, manifest):
             # exercises the imported score, controls and restoration after skips.
             run_probe(game, root/"intro-controls", "Intro controls probe passed", "--intro-controls-probe")
             print("Passed packaged intro controls and audio handoff on", sys.platform, flush=True)
+            if manifest.get("buildNumber", 0) >= 56:
+                run_probe(game, root/"loading", "Loading screen probe passed", "--loading-probe")
+                print("Passed packaged loading media, rotation and mixer on", sys.platform, flush=True)
 
 
 def main():

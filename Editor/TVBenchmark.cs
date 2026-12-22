@@ -76,6 +76,7 @@ public partial class Studio
 
     void StopTVPass(bool cancelled)
     {
+        EndTVTracking();
         if(!tvInteractive) { BeginShutdown(); return; }
         bool timedOut=BenchmarkExpired;
         cancelled|=timedOut;
@@ -141,7 +142,91 @@ public partial class Studio
     int tvSlow, tvTotal;
     double renderCpu, renderGpu;
     bool tvIncident, tvBox;
-    long treeBytes, treeWrites;
+    // Keep diagnostics off the normal driving path. Snapshot cumulative
+    // counters at the timed boundary, after any loading and warm-up draws.
+    readonly record struct TVCounters(long Uploads,long Bytes,long Groundings,int Gen0,int Gen1,int Gen2)
+    {
+        public static TVCounters Read(CircuitWorld scene)=>new(scene.TreeUploads,scene.TreeUploadBytes,
+            scene.TreeGroundings,GC.CollectionCount(0),GC.CollectionCount(1),GC.CollectionCount(2));
+        public static TVCounters operator -(TVCounters a,TVCounters b)=>new(
+            a.Uploads-b.Uploads,a.Bytes-b.Bytes,a.Groundings-b.Groundings,
+            a.Gen0-b.Gen0,a.Gen1-b.Gen1,a.Gen2-b.Gen2);
+        public string Describe()=>Invariant($"uploads={Uploads} bytes={Bytes} groundings={Groundings} gc0={Gen0} gc1={Gen1} gc2={Gen2}");
+    }
+
+    readonly record struct SlowTVFrame(ulong Elapsed,ulong Duration,float Metres,int Lap,TvShot Shot,
+        bool Cut,int Taps,double Cpu,double Gpu,TVCounters Delta)
+    {
+        public string Describe()
+        {
+            string gpu=Gpu>0?Invariant($"{Gpu:F2}"):"unavailable";
+            return Invariant($"t={Elapsed*.000001:F3} frameMs={Duration*.001:F3} lap={Lap} m={Metres:F1} shot={Shot} cut={Cut} taps={Taps} cpuMs={Cpu:F2} gpuMs={gpu} ")+Delta.Describe();
+        }
+    }
+
+    // Retain the first eight slow frames as values. Formatting and logging
+    // happen after the timer stops, even in a long, overloaded session.
+    readonly SlowTVFrame[] slowTVFrames=new SlowTVFrame[8];
+    TVCounters tvBaseline,tvWindowCounters,tvLastCounters;
+    int tvSlowCount,tvCutCount;
+    int ActiveFocusTaps=>focusScreen.Visible?currentFocusTaps:0;
+    bool tvTracking,tvResized;
+    Vector2I tvOutput;
+    ulong tvFocusLost,tvAway;
+
+    void TVFocusOut()
+    {
+        if(tvFocusLost==0) tvFocusLost=Time.GetTicksUsec();
+    }
+    void TVFocusIn()
+    {
+        if(tvFocusLost==0) return;
+        tvAway+=Time.GetTicksUsec()-tvFocusLost;
+        tvFocusLost=0;
+    }
+    void TVResize()=>tvResized|=GetWindow().Size!=tvOutput;
+    void StartTVTracking(ulong now)
+    {
+        measuredShot=tvShot;
+        tvBaseline=tvWindowCounters=tvLastCounters=TVCounters.Read(world);
+        tvSlowCount=tvCutCount=0;
+        var window=GetWindow();
+        tvResized=window.Size!=tvOutput;
+        tvAway=0;
+        tvFocusLost=window.HasFocus()?0:now;
+        window.FocusExited+=TVFocusOut;
+        window.FocusEntered+=TVFocusIn;
+        window.SizeChanged+=TVResize;
+        tvTracking=true;
+    }
+    void EndTVTracking()
+    {
+        if(!tvTracking) return;
+        var window=GetWindow();
+        window.FocusExited-=TVFocusOut;
+        window.FocusEntered-=TVFocusIn;
+        window.SizeChanged-=TVResize;
+        tvTracking=false;
+    }
+
+    void FinishTVReport(double elapsed)
+    {
+        tvAll.Sort();
+        float p95=tvAll[(95*tvAll.Count-1)/100]*.001f;
+        double p99=tvAll[(99*tvAll.Count-1)/100]*.001;
+        ulong away=tvAway+(tvFocusLost==0?0:tvPrevious-tvFocusLost);
+        var totals=tvLastCounters-tvBaseline;
+        for(int i=0;i<Math.Min(tvSlowCount,slowTVFrames.Length);i++)
+        {
+            string detail=slowTVFrames[i].Describe();
+            playtest?.Write("tv-slow",detail);
+            GD.Print("TV_SLOW "+detail);
+        }
+        string report=Invariant($"avgFps={tvTotal/elapsed:F1} p95Ms={p95:F2} targetFps={FrameGoal} meanMet={tvTotal/elapsed>=FrameGoal} p95Met={MeetsFrameBudget(p95,FrameGoal)}")+
+            Invariant($" frames={tvTotal} elapsed={elapsed:F3} p99Ms={p99:F2} maxMs={tvAll[^1]*.001:F1} over50={tvSlowCount} cuts={tvCutCount} resized={tvResized} unfocusedMs={away*.001:F3} valid={!tvResized && away==0} ")+totals.Describe();
+        playtest?.Write("tv-summary",report);
+        GD.Print("TV_DONE "+report);
+    }
     void BeginTVTest(string[] args)
     {
         if(DisplayServer.GetName()=="headless") throw new InvalidOperationException("TV tests require a real display");
@@ -200,10 +285,9 @@ public partial class Studio
         CameraMode(driveTest?Chase.Chase:Chase.Director);
         elapsedAtRefresh=.5;
         sound.Silence(true);
-        treeWrites=world.TreeUploads; treeBytes=world.TreeUploadBytes;
         RenderingServer.ViewportSetMeasureRenderTime(GetViewport().GetViewportRid(),true);
         var window=GetWindow();
-        var pixels=window.Size;
+        var pixels=tvOutput=window.Size;
         var scale=window.Scaling3DScale;
         GD.Print($"TV_RENDER renderer={RenderingServer.GetCurrentRenderingMethod()} resolution={(int)(pixels.X*scale)}x{(int)(pixels.Y*scale)} msaa={window.Msaa3D} weather={Conditions[tvConditions]} tyres={race.Compound} camera={(driveTest?"chase":"tv")} output={pixels.X}x{pixels.Y} rain={tvConditions}");
         GD.Print($"TV_START {BuildInfo.Id} {track.Name} {carClass} {GetWindow().Size} {QualityNames[quality]} scale={GetWindow().Scaling3DScale} focus={useFocus} shadows={useShadows} flares={useFlares} filter={BroadcastNames[broadcast]} duration={tvSeconds}");
@@ -232,6 +316,7 @@ public partial class Studio
             }
             EndCarrierWarmup();
             tvPrevious=tvWindow=tvStart=now;
+            StartTVTracking(now);
             return;
         }
         ulong dt=now-tvPrevious;
@@ -239,13 +324,24 @@ public partial class Studio
         if(dt==0) return;
         tvIntervals.Add(dt);
         tvAll.Add(dt);
-        if(dt>=50000) tvSlow++;
         tvTotal++;
-        if(tvShot!=measuredShot) { measuredShot=tvShot; tvCuts++; }
+        bool cut=tvShot!=measuredShot;
+        if(cut) { measuredShot=tvShot; tvCuts++; tvCutCount++; }
         var rid=GetViewport().GetViewportRid();
-        renderCpu+=RenderingServer.ViewportGetMeasuredRenderTimeCpu(rid);
+        double cpuMs=RenderingServer.ViewportGetMeasuredRenderTimeCpu(rid);
+        renderCpu+=cpuMs;
         double gpuMs=RenderingServer.ViewportGetMeasuredRenderTimeGpu(rid);
         renderGpu+=gpuMs;
+        var counters=TVCounters.Read(world);
+        if(dt>=50_000)
+        {
+            if(tvSlowCount<slowTVFrames.Length)
+                slowTVFrames[tvSlowCount]=new(now-tvStart,dt,race.Progress,race.Lap,tvShot,cut,
+                    ActiveFocusTaps,cpuMs,gpuMs,counters-tvLastCounters);
+            tvSlow++;
+            tvSlowCount++;
+        }
+        tvLastCounters=counters;
         if(tvInteractive && gpuMs>0) { passGpuTime+=gpuMs; passGpuSamples++; }
         var elapsed=(now-tvStart)/1000000d;
         if(tvInteractive && elapsed>=elapsedAtRefresh)
@@ -269,8 +365,8 @@ public partial class Studio
             tvIntervals.Sort();
             int n=tvIntervals.Count;
             double Quantile(int q)=>tvIntervals[(q*n+99)/100-1]*.001;
-            string trees=$" uploads={world.TreeUploads-treeWrites} bytes={world.TreeUploadBytes-treeBytes} trees={world.TreeInstances} taps={(useFocus?FocusTaps:0)} managedMB={GC.GetTotalMemory(false)/(1024*1024)}";
-            treeWrites=world.TreeUploads; treeBytes=world.TreeUploadBytes;
+            string trees=" "+(counters-tvWindowCounters).Describe()+$" trees={world.TreeInstances} taps={ActiveFocusTaps} managedMB={GC.GetTotalMemory(false)/(1024*1024)}";
+            tvWindowCounters=counters;
             string result=Invariant($"t={elapsed:F1} fps={1e6*n/(now-tvWindow):F1} p95Ms={Quantile(95):F2} p99Ms={Quantile(99):F2} maxMs={tvIntervals[^1]*.001:F1} over50={tvSlow} cpuMs={renderCpu/n:F2} gpuMs={renderGpu/n:F2} cuts={tvCuts} shot={tvShot} lap={race.Lap} kmh={race.Speed*3.6:F0} scale={GetWindow().Scaling3DScale:F2}")+trees;
             if(renderGpu==0) result=result.Replace("gpuMs=0.00","gpuMs=unavailable");
             playtest?.Write("tv-benchmark",result);
@@ -282,9 +378,7 @@ public partial class Studio
             if(elapsed>=tvSeconds)
             {
                 if(introProbe) GD.Print($"First recovery returned to garage={backInPit}");
-                tvAll.Sort();
-                float p95=tvAll[(95*tvAll.Count-1)/100]*.001f;
-                GD.Print(Invariant($"TV_DONE avgFps={tvTotal/elapsed:F1} p95Ms={p95:F2} targetFps={FrameGoal} meanMet={tvTotal/elapsed>=FrameGoal} p95Met={MeetsFrameBudget(p95,FrameGoal)}"));
+                FinishTVReport(elapsed);
                 StopTVPass(false);
             }
         }
