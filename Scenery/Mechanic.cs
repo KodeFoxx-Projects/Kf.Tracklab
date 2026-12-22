@@ -17,6 +17,16 @@ internal partial class Mechanic : Node3D
         ("UniformHeavy",1.85f),("UniformEndurance",1.70f),("Uniform",1.79f),("UniformSprint",1.66f),
         ("UniformEndurance",1.75f),("Uniform",1.83f)
     ];
+    // Faces belong to the people, independent of which team clothes them.
+    static readonly (Color Skin,Color Hair)[] Faces=[
+        (new("73422f"),new("241b19")), (new("db9b74"),new("5e3926")),
+        (new("efc2a0"),new("a86e38")), (new("502f26"),new("231d1c")),
+        (new("bd7952"),new("281d1b")), (new("966043"),new("553522")),
+        (new("e7aa81"),new("432a1f")), (new("ae6c48"),new("1c1716")),
+        (new("663828"),new("231d1c")), (new("f0c4aa"),new("8b4926")),
+        (new("cc9064"),new("352520")), (new("803f29"),new("2e201b")),
+        (new("b17752"),new("312322")), (new("e2ad90"),new("634e3e"))
+    ];
     // Both detail levels have the same skeleton. Keep only transforms beyond
     // the lifetime of the scene, never engine nodes, tracks or materials.
     static Dictionary<string,Transform3D[]>? stances;
@@ -73,7 +83,7 @@ internal partial class Mechanic : Node3D
             return trim.Lerp(brightness>.4f ? new Color("111923") : Colors.White,.72f);
         }
 
-        public void Apply(MeshInstance3D part,Color? compound=null)
+        public void Apply(MeshInstance3D part,Color? compound=null,int wearer=-1)
         {
             var mesh=part.Mesh;
             for(int i=0;i<mesh.GetSurfaceCount();i++)
@@ -85,6 +95,8 @@ internal partial class Mechanic : Node3D
                     "Secondary"=>Contrast(Colours.Item1,Colours.Item2),
                     "Accent"=>Contrast(Colours.Item1,Colours.Item3),
                     "Compound"=>compound,
+                    "Skin" when wearer>=0=>Faces[wearer].Skin,
+                    "Hair" when wearer>=0=>Faces[wearer].Hair,
                     _=>null
                 };
                 if(tint is not Color colour) continue;
@@ -168,7 +180,7 @@ internal partial class Mechanic : Node3D
             lastOutfit=new(shared);
         }
         outfit=shared;
-        outfit.Apply(uniform);
+        outfit.Apply(uniform,wearer:member);
     }
 
     public void Pose(string from,string to,float mix)

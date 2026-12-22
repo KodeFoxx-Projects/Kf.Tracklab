@@ -25,6 +25,7 @@ func inspect():
     ]
     var count = 0
     var roster = {}
+    var faces = {}
     for low in [false, true, false]:
         var tools = load("res://Assets/PitCrew/Tools" + ("Low" if low else "") + ".glb").instantiate()
         root.add_child(tools)
@@ -49,6 +50,17 @@ func inspect():
             roster[id] = size_key
             cuts[mesh.name] = true
             heights[height] = true
+            for i in mesh.mesh.get_surface_count():
+                var name = mesh.mesh.surface_get_material(i).resource_name
+                if name == "Skin":
+                    var colour = mesh.get_active_material(i).albedo_color
+                    if faces.get(id, colour) != colour:
+                        return fail("appearance changed at reduced detail")
+                    faces[id] = colour
+                elif name == "Visor" and mesh.get_active_material(i).albedo_color.a >= 1:
+                    return fail("opaque visor")
+        if faces.size() != 14:
+            return fail("missing crew faces")
         if cuts.size() != 4 or heights.size() != 14:
             return fail("incomplete crew variation")
         for colours in palettes:
@@ -82,6 +94,11 @@ func inspect():
                     elif slot == "Compound":
                         if not paint or not paint.albedo_color.is_equal_approx(compound):
                             return fail("spare compound")
+                    elif slot in ["Skin", "Hair"]:
+                        if not paint:
+                            return fail("missing individual " + slot)
+                        if slot == "Skin" and paint.albedo_color != faces[count % 14 if part == worker.find_child("Uniform*", true, false) else 2]:
+                            return fail("team repaint changed complexion")
                     elif paint:
                         return fail("overwritten " + slot)
                 if part == spare:

@@ -13,11 +13,14 @@ OUT = HERE.parents[2] / "Assets" / "PitCrew"
 X, Y, Z = V((1, 0, 0)), V((0, 1, 0)), V((0, 0, 1))
 IDENTITY = Matrix.Identity(4)
 PRIMARY, SECONDARY, ACCENT, DARK, VISOR, ALLOY, COMPOUND = range(7)
+SKIN, HAIR, EYES = range(7,10)
 PALETTE = [
     ("Primary", "c32b3b", .57, .04), ("Secondary", "f7f4e9", .55, .02),
     ("Accent", "ffad21", .45, .05), ("Graphite", "202634", .59, .08),
     ("Visor", "182f49", .16, .64), ("Alloy", "9ea9b7", .32, .78),
-    ("Compound", "ffcf2a", .46, 0)
+    ("Compound", "ffcf2a", .46, 0),
+    ("Skin", "a46546", .78, 0), ("Hair", "432c24", .82, 0),
+    ("Eyes", "e5dfce", .38, 0)
 ]
 
 
@@ -280,20 +283,53 @@ def uniform(m, rest, style):
             (.005,.118,.142,.023)],DARK,24,exponent=.88)
     def lens(rows, colour):
         previous = None
-        n = 12 if m.low else 30
+        n = (28 if m.low else 52) if colour==SKIN else (12 if m.low else 30)
         for z, rx, ry, offset in rows:
             rim=[]
             for j in range(n+1):
                 t=(j/n-.5)*3.25
                 taper=(.124-z)*.29
-                rim.append(m.point((-rx*sin(t),offset+ry*cos(t),z+taper*(1-cos(t)))))
+                bridge=0
+                if colour==SKIN:
+                    bridge=max(0,1-abs(t)/.17)**2*max(0,1-abs(z-.105)/.038)*.009
+                rim.append(m.point((-rx*sin(t),offset+ry*cos(t)+bridge,z+taper*(1-cos(t)))))
             if previous:
                 m.bridge(previous,rim,colour,closed=False)
             previous=rim
-    lens([(.064,.132,.146,.028),(.092,.138,.158,.025),(.175,.137,.157,.013),
-          (.189,.13,.156,.01)],DARK)
-    lens([(.079,.134,.15,.029),(.102,.14,.161,.025),(.166,.14,.16,.015),
+    # Skin follows the curved opening inside a continuous tinted face shield.
+    # The balaclava leaves only the eye region and temple hair visible.
+    lens([(.064,.132,.146,.028),(.092,.138,.158,.025)],DARK)
+    lens([(.169,.137,.157,.013),(.189,.13,.156,.01)],DARK)
+    lens([(.089,.135,.157,.025),(.105,.138,.16,.020),(.125,.138,.16,.016),
+          (.142,.136,.157,.016),(.17,.134,.152,.014)],SKIN)
+    lens([(.079,.134,.15,.029),(.102,.144,.171,.025),(.166,.145,.176,.015),
           (.174,.135,.156,.014)],VISOR)
+    spacing=(.036,.034,.038,.035)[style]
+    for sign in (-1,1):
+        x=sign*spacing
+        z=.126+(.002 if style==1 else 0)
+        # Tangent plane of the face at the centre of each eye. The upper lid
+        # and brow angle vary with the wearer, independently of suit colour.
+        original=m.base
+        m.base=original @ Matrix.Translation((x,.171,z)) @ Matrix.Rotation(-sign*.27,4,'Z')
+        m.pad((0,.001,0),(.020,.004,.008),DARK,12)
+        m.pad((0,.002,-.0006),(.018,.004,.0067),EYES,12)
+        m.pad((-sign*.001,.005,0),(.0061,.0024,.0064),DARK,12)
+        m.pad((.0007,.0074,.0018),(.0011,.0006,.0011),EYES,8)
+        brow=.016+style*.001
+        m.tube((-sign*.017,.002,brow),(sign*.004,.001,brow+.003),.0031,HAIR,8)
+        m.tube((sign*.004,.001,brow+.003),(sign*.021,-.001,brow),.0025,HAIR,8)
+        m.base=original
+        # Short locks tucked under the brow seal, away from the work area.
+        for i in range(3+style):
+            u=.64+i*.047
+            tip=.151-.003*style-.002*i
+            # Taper tucked locks toward the temples, behind the brow seal.
+            m.loft([(tip,.0005,.0006),(tip+.009,.003,.0015),
+                    (.163,.005,.0027),(.172,.005,.0016)],HAIR,8,
+                   Matrix.Translation((sign*.135*sin(u),.017+.155*cos(u),0)) @
+                   Matrix.Rotation(-sign*u,4,'Z') @ Matrix.Rotation(-sign*.32,4,'Y') @
+                   Matrix.Translation((sign*.32*.155,0,0)))
     lens([(.179,.138,.155,.017),(.190,.135,.163,.016),(.201,.13,.146,.009)],yoke)
     lens([(.008,.123,.155,.022),(.022,.126,.159,.024),(.046,.13,.162,.022),
           (.071,.13,.149,.021)],PRIMARY)
@@ -485,7 +521,12 @@ def reset():
     bpy.context.scene.render.fps=30
     bpy.context.scene.frame_start=0
     bpy.context.scene.frame_end=30
-    return [material(*item) for item in PALETTE]
+    mats=[material(*item) for item in PALETTE]
+    shield=mats[VISOR]
+    shader=next(n for n in shield.node_tree.nodes if n.type=='BSDF_PRINCIPLED')
+    shader.inputs['Alpha'].default_value=.35
+    shield.surface_render_method='BLENDED'
+    return mats
 
 
 

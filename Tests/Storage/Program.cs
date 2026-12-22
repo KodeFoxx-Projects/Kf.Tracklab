@@ -131,6 +131,7 @@ try
     TestCopy(Path.Combine(root, "copies"));
     TestMissingPrimary(Path.Combine(root, "recovery"));
     TestGarage(Path.Combine(root, "paint"));
+    TestDriverAppearance(Path.Combine(root, "driver"));
     TestRaceDesigns(Path.Combine(root, "presets"));
     TestRunLog(Path.Combine(root, "playtest"));
     TestReadableLog(Path.Combine(root, "report-profile"));
@@ -783,6 +784,41 @@ static void TestCupMigration(string directory)
     garage=new Garage(directory);
     Check(garage.Design(4)==-1 && garage.HelmetDesign(2)==-1 && garage.Number(0)==99,
         "Untrusted catalogue widths never determine allocation size or invalidate unrelated fields");
+}
+
+static void TestDriverAppearance(string directory)
+{
+    var garage=new Garage(directory);
+    garage.SelectHelmetDesign(0,5);
+    garage.PaintHelmet(0,1,"f1c277");
+    Check(garage.Driver==null && garage.Save(),"No implicit driver on a legacy garage");
+    string file=Path.Combine(directory,"garage.json");
+    var json=System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(file))!.AsObject();
+    json.Remove("Driver");
+    File.WriteAllText(file,json.ToJsonString());
+    garage=new Garage(directory);
+    Check(garage.Driver==null && garage.HelmetDesign(0)==5,"Missing identity preserves helmet");
+    var chosen=new DriverLook{Female=true,Build=2,Chest=0,Height=0,Hair=2,Suit=2,
+        Skin="734623",Eyes="6b7b74",HairColour="343425",Primary="100f1f",Secondary="b02034",Accent="55eedd"};
+    Check(garage.SaveDriver(chosen),"Save driver");
+    garage=new Garage(directory);
+    Check(garage.Driver==chosen && garage.HelmetColour(0,1)=="f1c277","Driver roundtrip and helmet separation");
+    json=System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(file))!.AsObject();
+    json["Driver"]!["Height"]=-1;
+    json["Driver"]!["Hair"]=4;
+    json["Driver"]!["Primary"]="invalid";
+    json["Driver"]!["Skin"]=null;
+    File.WriteAllText(file,json.ToJsonString());
+    var defaults=new DriverLook();
+    var clean=new Garage(directory);
+    Check(clean.Driver==(chosen with{Height=defaults.Height,Hair=defaults.Hair,
+        Skin=defaults.Skin,Primary=defaults.Primary}) && clean.HelmetDesign(0)==5,
+        "Invalid fields reset individually");
+    // Block the temporary profile's rename target with a directory.
+    File.Delete(file);
+    Directory.CreateDirectory(file);
+    Check(!garage.SaveDriver(defaults) && garage.Driver==chosen,"Failed save leaves the chosen identity in memory");
+    Console.WriteLine("Driver appearance migration, roundtrip, field validation and rollback passed.");
 }
 
 static void TestGarage(string directory)

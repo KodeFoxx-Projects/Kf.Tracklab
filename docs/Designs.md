@@ -4,6 +4,14 @@ Put **Silver Arrows** on a Formula car and give the driver a **Black Arrows** he
 
 Open **Designs, sponsors & helmet** in the hotlap garage. Pick **Bodywork** or **Helmet**, then choose a collection under **Designs**. **Spotlight** contains the silver, black and green examples above. Drag the preview or press Q and E to inspect the other side.
 
+## Edit the driver in 0.5
+
+Select **Edit driver** in the livery studio. **Build** sets the adult model, proportions, chest fit and height. **Face** opens a close-up for skin tone, eyes, hair and hair colour. **Suit** offers three designs with independent fabric, secondary and accent colours.
+
+Use the tabs, Page Up and Page Down, or LB and RB to change pages. Drag the model, press Q or E, or use the right stick to rotate. Switch between close-up and full figure with the preview button or X. **Save driver** applies one identity across cars. Esc, B or **Cancel** discards the draft and returns to the previous livery or helmet view.
+
+Older garages start from the body associated with the selected driver voice. Changing the voice now leaves the body alone. Each car keeps its helmet design and sponsors.
+
 ## Match the paint to a sponsor
 
 1. In **Sponsors**, select **Main** and choose one of 154 marks. The decal appears immediately. The paint stays as you left it.

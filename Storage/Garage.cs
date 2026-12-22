@@ -109,6 +109,7 @@ public sealed class Garage(string directory)
         public int DesignCount { get; init; } = 54;
         public string?[] DesignPaint { get; init; } = new string?[DesignSlots];
         public string?[] HelmetPaint { get; init; } = new string?[HelmetSlots];
+        public DriverLook? Driver { get; set; }
     }
 
     private static int[] Filled(int count,int value)
@@ -119,6 +120,37 @@ public sealed class Garage(string directory)
     }
 
     private readonly Profile _data = Load(directory);
+
+    public DriverLook? Driver=>_data.Driver;
+
+    // Saving appearance is explicit. Never leave a failed draft in memory
+    // where it could be accidentally persisted by the next helmet repaint.
+    public bool SaveDriver(DriverLook choice)
+    {
+        var old=_data.Driver;
+        _data.Driver=CleanDriver(choice);
+        if(Save()) return true;
+        _data.Driver=old;
+        return false;
+    }
+
+    static DriverLook CleanDriver(DriverLook d)
+    {
+        var defaults=new DriverLook();
+        static string Colour(string? s,string fallback)=>IsHex(s)?s!.ToLowerInvariant():fallback;
+        return d with
+        {
+            Build=(uint)d.Build<3?d.Build:defaults.Build,
+            Chest=(uint)d.Chest<3?d.Chest:defaults.Chest,
+            Height=(uint)d.Height<3?d.Height:defaults.Height,
+            Suit=(uint)d.Suit<3?d.Suit:defaults.Suit,
+            Hair=(uint)d.Hair<4?d.Hair:defaults.Hair,
+            Skin=Colour(d.Skin,defaults.Skin), Eyes=Colour(d.Eyes,defaults.Eyes),
+            HairColour=Colour(d.HairColour,defaults.HairColour),
+            Primary=Colour(d.Primary,defaults.Primary), Secondary=Colour(d.Secondary,defaults.Secondary),
+            Accent=Colour(d.Accent,defaults.Accent)
+        };
+    }
 
     public int Variant(int car) => _data.Variants[CarId(car)];
     public int Pattern(int car) => _data.Patterns[CarId(car)];
@@ -273,6 +305,7 @@ public sealed class Garage(string directory)
             int designs=saved.DesignCount>0 && saved.DesignCount<=RaceDesigns.Count ? saved.DesignCount : 0;
             var profile=defaults with
             {
+                Driver=saved.Driver is {} look?CleanDriver(look):null,
                 Variants=Expand(saved.Variants,classes,1,defaults.Variants,1),
                 Patterns=Expand(saved.Patterns,classes,1,defaults.Patterns,1),
                 Paint=Expand(saved.Paint,rows,patterns*Channels,defaults.Paint,Patterns*Channels),

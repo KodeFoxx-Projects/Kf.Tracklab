@@ -725,6 +725,7 @@ public partial class Studio
     void VerifyPitPaint(Action<bool,string> check)
     {
         int suits=0,tools=0;
+        var roster=new Dictionary<string,Color>();
         void CheckTeam(string phase)
         {
             var crew=model.GetNode<Node3D>("PitCrew");
@@ -738,9 +739,23 @@ public partial class Studio
                 if(!suit && !name.StartsWith("Gun",StringComparison.Ordinal) &&
                     !name.StartsWith("Jack",StringComparison.Ordinal)) continue;
                 int channels=0;
+                int personal=0;
                 for(int i=0;i<part.Mesh.GetSurfaceCount();i++)
                 {
                     string slot=part.Mesh.SurfaceGetMaterial(i).ResourceName;
+                    if(suit && slot is "Skin" or "Hair")
+                    {
+                        var face=part.GetSurfaceOverrideMaterial(i) as StandardMaterial3D;
+                        check(face!=null,phase+" missing "+slot);
+                        var key=crew.GetPathTo(part).ToString()+"/"+slot;
+                        Color colour=face!.AlbedoColor;
+                        check(roster.TryAdd(key,colour) || roster[key].IsEqualApprox(colour),
+                            phase+" changed "+slot);
+                        check(!Enumerable.Range(0,3).Any(c=>colour.IsEqualApprox(PaintAt(c))),
+                            phase+" team paint leaked into "+slot);
+                        personal++;
+                        continue;
+                    }
                     int channel=slot switch {"Primary"=>0,"Secondary"=>1,"Accent"=>2,_=>-1};
                     if(channel<0)
                     {
@@ -752,10 +767,12 @@ public partial class Studio
                     channels++;
                 }
                 check(channels==3,phase+" team palette");
+                if(suit) check(personal==2,phase+" face palette");
                 if(suit) suits++; else tools++;
                 count++;
             }
             check(count==(carClass==CarClass.Formula?22:16),phase+" full visible team");
+            check(roster.Values.Distinct().Count()>=14,phase+" varied crew");
         }
         void Stage()=>model.StageService(model.Transform,layout.PitSide,false,TyreCompound.Wet);
         Stage();

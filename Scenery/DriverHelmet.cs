@@ -9,7 +9,7 @@ public partial class RaceCar
     // The chin bar extends forward, with the eyeport inset into the shell.
     private readonly record struct Hoop(float Y,float Width,float Depth,float Z);
 
-    private Coachwork Helmet()
+    private Coachwork Helmet(Coachwork? lens)
     {
         Hoop[] profile = [
             new(-.155f,.104f,.132f,-.006f),new(-.144f,.118f,.154f,-.016f),
@@ -61,7 +61,24 @@ public partial class RaceCar
                     }
                     else if(stripe<3) tint=stripe==0?HelmetBand:stripe==1?White:HelmetTrim;
                 }
-                m.Quad(Point(i,j),Point(i+1,j),Point(i+1,j+1),Point(i,j+1),tint);
+                if(lens!=null && sector<5 && j is >=6 and <=8)
+                {
+                    var a=Point(i,j);
+                    var b=Point(i+1,j);
+                    var c=Point(i+1,j+1);
+                    var d=Point(i,j+1);
+                    var pad=Vector3.Back*.12f;
+                    lens.Quad(a,b,c,d,Glass);
+                    m.Quad(a+pad,b+pad,c+pad,d+pad,Ink);
+                    if(sector==4)
+                    {
+                        Vector3 lower=i<0?a:b,upper=i<0?d:c;
+                        m.Quad(lower,upper,upper+pad,lower+pad,Black);
+                    }
+                    if(j==6) m.Quad(a,b,b+pad,a+pad,Ink);
+                    if(j==8) m.Quad(c,d,d+pad,c+pad,Black);
+                }
+                else m.Quad(Point(i,j),Point(i+1,j),Point(i+1,j+1),Point(i,j+1),tint);
             }
             if(sector<6)
             {

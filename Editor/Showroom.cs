@@ -61,9 +61,16 @@ public partial class Studio
         if(driver)
         {
             if((uint)index>=SharedVoices.Length) return;
+            // Legacy profiles derived the driver's build from the radio voice.
+            // Preserve that identity before changing the voice independently.
+            if(garage.Driver==null && femaleDriver!=(index>=2) && !garage.SaveDriver(DriverIdentity))
+            {
+                Notify("Could not save your driver");
+                return;
+            }
             femaleDriver=index>=2;
             alternateDriverVoice=index%2==1;
-            previewCar!.SetDriver(femaleDriver);
+            previewCar!.SetDriver(DriverIdentity);
             inspectDriver=true; showroomYaw=.34f; showroomPitch=carClass==CarClass.Formula?.42f:.11f; AimShowroom();
         }
         else SelectEngineer(index);
@@ -152,10 +159,11 @@ public partial class Studio
         car.SetHelmetPaint(garage.HelmetScheme(ClassId),Helmet(0),Helmet(1),Helmet(2));
         car.SetMarkings(garage.Number(ClassId),garage.Sponsor(ClassId,0),garage.Sponsor(ClassId,1),
             garage.Sponsor(ClassId,2),garage.Sponsor(ClassId,0,true),garage.Sponsor(ClassId,1,true),garage.Sponsor(ClassId,2,true));
-        car.SetDriver(femaleDriver);
+        car.SetDriver(DriverIdentity);
     }
     void AimShowroom()
     {
+        if(driverDraft!=null) { AimPortrait(); return; }
         var lens=showroom.GetCamera3D();
         bool truck=carClass==CarClass.Truck;
         var center=Vector3.Up*(truck?1.38f:carClass==CarClass.Formula?.55f:.69f);
@@ -355,7 +363,7 @@ public partial class Studio
             x+68,y+490,13,Dim,medium,0,205);
         workshopButton=new(x+left-250,y+471,250,34);
         Button(workshopButton,"Designs, sponsors & helmet",OpenWorkshop,"palette",true,
-            $"{RaceDesigns.Count} designs, {Garage.SponsorCount} sponsors, number and helmet");
+            $"Edit driver, helmet and number  ·  {RaceDesigns.Count} designs, {Garage.SponsorCount} sponsors");
         if(Garage.ModelCount(ClassId)==1)
         {
             Box(new(x,y+511,left,42),Ink,7);

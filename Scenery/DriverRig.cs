@@ -1,4 +1,5 @@
 using Godot;
+using System.Collections.Generic;
 using System;
 
 namespace TrackLab;
@@ -17,15 +18,39 @@ public partial class RaceCar
     /// <summary>Centre of the helmet in the car's local coordinate system.</summary>
     public Vector3 DriverHead => _pilot==null ? Vector3.Zero : _pilot.Transform*_head.Position;
 
+    internal DriverLook? CurrentDriver { get; private set; }
+
+    public void SetDriver(DriverLook look)
+    {
+        if(CurrentDriver==look && _female==look.Female) return;
+        CurrentDriver=look;
+        RefitDriver(look.Female);
+    }
+
     public void SetDriver(bool female)
     {
         if(_female==female) return;
+        CurrentDriver=null;
+        RefitDriver(female);
+    }
+
+    void RefitDriver(bool female)
+    {
         _female=female;
         if(_pilot==null) return;
+        bool isolated=_hiddenForHelmet.Count!=0;
+        if(isolated) ShowHelmetOnly(false);
         RemoveChild(_pilot);
         _pilot.QueueFree();
         BuildDriver();
+        if(isolated) ShowHelmetOnly(true);
     }
+
+    float DriverBuild=1;
+    float DriverHeight=1;
+    // Keep literal suit colours separate from the car's paint-channel codes.
+    uint SuitInk(string slot,uint fallback)=>CurrentDriver==null?fallback:
+        0x01000000u|(DriverPortrait.Tint(slot,CurrentDriver).ToRgba32()>>8);
 
     private void Cabin(Coachwork m)
     {
@@ -90,7 +115,12 @@ public partial class RaceCar
         bool low=formula || _model==CarClass.GT && _variant==2;
         float scale=low && _variant==2 ? .905f : 1;
         _rim=truck?.189f:formula?.129f:.146f;
-        _shoulder=_female?.168f:.187f;
+        DriverBuild=1+.088f*((CurrentDriver?.Build??1)-1);
+        DriverHeight=1+.055f*((CurrentDriver?.Height??1)-1);
+        _shoulder=(_female?.168f:.187f)*DriverBuild;
+        // The adjustable seat takes up most of a height change. Never raise
+        // a helmet above the shell's original neutral driving position.
+        if(CurrentDriver!=null) seat.Y-=.012f*(2-CurrentDriver.Height);
         _pilot=new Node3D { Name="Driver", Position=seat, Scale=Vector3.One*scale };
         AddChild(_pilot);
         _sideLoad=_surge=_turn=0;
@@ -108,7 +138,9 @@ public partial class RaceCar
             low ? new Vector3(0,-.124f,-.366f) : new Vector3(0,-.149f,-.411f);
         bucket.Beam(centre,new(0,centre.Y-.059f,centre.Z-.134f),.032f,Carbon);
         Install(_pilot,"Bucket",bucket);
-        _head=Install(_pilot,"Helmet",Helmet());
+        var lens=CurrentDriver!=null?new Coachwork():null;
+        _head=Install(_pilot,"Helmet",Helmet(lens));
+        if(lens!=null) FitVisor(lens);
         _suit=Install(_pilot,"Suit",Suit());
         _steering=Install(_pilot,"Wheel",SteeringWheel());
         _steering.Position=centre;
@@ -116,20 +148,192 @@ public partial class RaceCar
         {
             var sleeve=new Coachwork();
             bool forearm=i%2==1;
-            float radius=(_female?.054f:.062f)*(forearm?.85f:1f);
-            sleeve.Beam(new(0,0,-.024f),new(0,0,1.047f),radius,forearm?Navy:HelmetBase);
-            sleeve.Beam(new(0,0,.261f),new(0,0,.432f),radius+.001f,forearm?Flash:Navy);
-            sleeve.Beam(new(0,0,.471f),new(0,0,.521f),radius+.001f,White);
-            if(forearm) sleeve.Beam(new(0,0,.748f),new(0,0,.94f),radius+.003f,HelmetBase);
+            float radius=(_female?.054f:.062f)*(forearm?.85f:1f)*DriverBuild;
+            sleeve.Beam(new(0,0,-.024f),new(0,0,1.047f),radius,SuitInk("Primary",forearm?Navy:HelmetBase));
+            sleeve.Beam(new(0,0,.261f),new(0,0,.432f),radius+.001f,SuitInk("Accent",forearm?Flash:Navy));
+            sleeve.Beam(new(0,0,.471f),new(0,0,.521f),radius+.001f,SuitInk("Secondary",White));
+            if(forearm) sleeve.Beam(new(0,0,.748f),new(0,0,.94f),radius+.003f,SuitInk("Glove",HelmetBase));
             _arms[i]=Install(_pilot,"Sleeve"+i,sleeve);
         }
         PoseDriver(0,0,0,0);
+    }
+
+    // The full-size portrait and the seated rig share the same Blender
+    // geometry and colour slots. Keep only the upper jacket and eyeport
+    // vertices, and merge their surfaces into the driver's existing meshes.
+    internal sealed partial class Coachwork
+    {
+        sealed record Piece(string Slot,Vector3[] Points,Vector3[] Normals,int[] Order,Vector3[]? Slim,Vector3[]? Roomy);
+        static Dictionary<string,List<Piece>>? seated;
+
+        static Dictionary<string,List<Piece>> ReadDriver()
+        {
+            var result=new Dictionary<string,List<Piece>>();
+            var figure=GD.Load<PackedScene>("res://Assets/Driver/Portrait.glb").Instantiate<Node3D>();
+            try
+            {
+                foreach(MeshInstance3D node in figure.FindChildren("*","MeshInstance3D",true,false))
+                {
+                    string name=node.Name;
+                    bool jacket=name.EndsWith("Jacket",StringComparison.Ordinal);
+                    if(!jacket && !name.EndsWith("Face",StringComparison.Ordinal) && !name.Contains("Hair")) continue;
+                    var mesh=node.Mesh;
+                    var list=result[name]=new();
+                    for(int i=0;i<mesh.GetSurfaceCount();i++)
+                    {
+                        using var data=mesh.SurfaceGetArrays(i);
+                        using var positions=data[(int)Godot.Mesh.ArrayType.Vertex];
+                        using var normals=data[(int)Godot.Mesh.ArrayType.Normal];
+                        using var indices=data[(int)Godot.Mesh.ArrayType.Index];
+                        var vertices=positions.AsVector3Array();
+                        var ids=indices.AsInt32Array();
+                        var order=new List<int>();
+                        bool Inside(Vector3 v)=>jacket?v.Y>.96f:
+                            v.Y is >1.558f and <1.719f && v.Z<.01f;
+                        for(int k=0;k<ids.Length;k+=3)
+                        {
+                            if(!Inside(vertices[ids[k]]) || !Inside(vertices[ids[k+1]]) || !Inside(vertices[ids[k+2]])) continue;
+                            order.Add(ids[k]);order.Add(ids[k+1]);order.Add(ids[k+2]);
+                        }
+                        if(order.Count==0) continue;
+                        Vector3[]? Shape(string key)
+                        {
+                            if(!jacket) return null;
+                            int index=node.FindBlendShapeByName(key);
+                            if(index<0) return null;
+                            var shapes=mesh.SurfaceGetBlendShapeArrays(i);
+                            using var shape=shapes[index];
+                            using var value=shape[(int)Godot.Mesh.ArrayType.Vertex];
+                            var points=value.AsVector3Array();
+                            if(mesh is ArrayMesh { BlendShapeMode:Godot.Mesh.BlendShapeMode.Relative })
+                                for(int j=0;j<points.Length;j++) points[j]+=vertices[j];
+                            return points;
+                        }
+                        list.Add(new(mesh.SurfaceGetMaterial(i).ResourceName,vertices,normals.AsVector3Array(),
+                            order.ToArray(),Shape("Tapered"),Shape("Roomy")));
+                    }
+                }
+            }
+            finally { figure.Free(); }
+            return result;
+        }
+
+        // Sample the fitted jacket once, when rebuilding the appearance.
+        // Left and right straps follow both the chest and the waist, and
+        // travel rigidly with the suit under braking and lateral load.
+        public void AddHarness(float build,float height,uint accent)
+        {
+            int jacketEnd=_xyz.Count;
+            float Surface(float x,float y)
+            {
+                float front=0;
+                for(int i=0;i<jacketEnd;i+=3)
+                {
+                    var a=_xyz[i]; var b=_xyz[i+1]; var c=_xyz[i+2];
+                    if((a.Y>y && b.Y>y && c.Y>y) || (a.Y<y && b.Y<y && c.Y<y)) continue;
+                    if((a.X>x && b.X>x && c.X>x) || (a.X<x && b.X<x && c.X<x)) continue;
+                    b-=a; c-=a;
+                    float det=b.X*c.Y-b.Y*c.X;
+                    if(Math.Abs(det)<1e-10f) continue;
+                    float u=((x-a.X)*c.Y-(y-a.Y)*c.X)/det;
+                    float v=((y-a.Y)*b.X-(x-a.X)*b.Y)/det;
+                    if(u>=0 && v>=0 && u+v<=1) front=Math.Min(front,a.Z+u*b.Z+v*c.Z);
+                }
+                return front;
+            }
+
+            const float half=.025f;
+            for(int side=-1;side<=1;side+=2)
+            {
+                var old=new Vector3(side*.116f,-.132f*height,.095f);
+                var edge=Vector3.Right*half;
+                for(int step=0;step<=12;step++)
+                {
+                    float t=step/12f;
+                    float x=side*(.094f-.051f*t)*build,y=(-.17f-.264f*t)*height;
+                    float left=Surface(x-half,y),right=Surface(x+half,y);
+                    var centre=new Vector3(x,y,Surface(x,y)-.006f);
+                    var next=new Vector3(half,0,(right-left)*.5f);
+                    Quad(old-edge,old+edge,centre+next,centre-next,Black);
+                    if(step is >0 and <=7)
+                    {
+                        var lip=Vector3.Forward*.001f;
+                        Quad(old-edge*.28f+lip,old+edge*.28f+lip,centre+next*.28f+lip,centre-next*.28f+lip,accent);
+                    }
+                    if(step==3) Box(x,y,centre.Z-.006f,.049f,.026f,.018f,Alloy);
+                    old=centre; edge=next;
+                }
+            }
+            float lap=-.421f*height;
+            float buckle=Surface(0,lap)-.011f;
+            Box(0,lap,buckle,.104f,.062f,.027f,Alloy);
+            Box(0,lap,buckle-.016f,.069f,.036f,.009f,accent);
+        }
+
+        public void AppendDriver(DriverLook look,string part,float build=1,float height=1)
+        {
+            var atlas=seated??=ReadDriver();
+            string name=(look.Female?"F":"M")+part;
+            bool torso=part=="Jacket";
+            foreach(var piece in atlas[name])
+            {
+                var shade=DriverPortrait.Tint(piece.Slot,look);
+                var points=(look.Chest==0?piece.Slim:look.Chest==2?piece.Roomy:null)??piece.Points;
+                foreach(int i in piece.Order)
+                {
+                    var p=points[i];
+                    p.Y-=1.6326f;
+                    if(torso)
+                    {
+                        p.X*=build;
+                        p.Y*=height;
+                        // The bucket limits rear clearance. The front follows
+                        // the selected jacket's chest blend under the belts.
+                        p.Z*=p.Z>0?.76f:build*.89f;
+                    }
+                    else
+                    {
+                        p.Z-=.041f;
+                        p.Y+=.006f;
+                    }
+                    _xyz.Add(p);
+                    _normal.Add(piece.Normals[i]);
+                    _color.Add(shade);
+                    _style.Add(new Vector2(2,0));
+                }
+            }
+        }
+    }
+
+    void FitVisor(Coachwork lens)
+    {
+        var face=new Coachwork();
+        face.AppendDriver(CurrentDriver!,"Face");
+        if(CurrentDriver!.Hair<3) face.AppendDriver(CurrentDriver,"Hair"+CurrentDriver.Hair);
+        var eyes=Install(_head,"Face",face);
+        eyes.VisibilityRangeEnd=7;
+        eyes.CastShadow=GeometryInstance3D.ShadowCastingSetting.Off;
+        var glass=Install(_head,"Visor",lens,new StandardMaterial3D
+        {
+            Transparency=BaseMaterial3D.TransparencyEnum.Alpha,
+            CullMode=BaseMaterial3D.CullModeEnum.Disabled,
+            ShadingMode=BaseMaterial3D.ShadingModeEnum.Unshaded,
+            AlbedoColor=new Color(.18f,.47f,.71f,.18f)
+        });
+        glass.CastShadow=GeometryInstance3D.ShadowCastingSetting.Off;
     }
 
     private Coachwork Suit()
     {
         var m=new Coachwork();
         float width=2*_shoulder+.044f;
+        if(CurrentDriver!=null)
+        {
+            m.AppendDriver(CurrentDriver,"Jacket",DriverBuild,DriverHeight);
+            m.AddHarness(DriverBuild,DriverHeight,SuitInk("Accent",Flash));
+            m.Beam(new(0,-.217f,0),new(0,-.088f,.011f),.094f,Ink,12);
+            return m;
+        }
         m.Loft(0,Navy,new(-.148f,width*.76f,-.55f,-.242f),new(-.069f,width,-.603f,-.167f),
             new(.043f,width,-.618f,-.141f),new(.151f,width*.86f,-.574f,-.183f));
         m.Beam(new(0,-.217f,0),new(0,-.088f,.011f),.094f,Ink,12);
@@ -138,11 +342,11 @@ public partial class RaceCar
             m.Beam(new(s*.15f,-.176f,.039f),new(s*.117f,-.182f,-.086f),.073f,HelmetBase);
             m.Beam(new(s*.116f,-.156f,.095f),new(s*.085f,-.174f,-.115f),.071f,.023f,Black);
             m.Beam(new(s*.085f,-.174f,-.115f),new(s*.058f,-.467f,-.154f),.052f,.042f,Black);
-            m.Beam(new(s*.087f,-.18f,-.132f),new(s*.071f,-.314f,-.166f),.022f,.018f,Flash);
+            m.Beam(new(s*.087f,-.18f,-.132f),new(s*.071f,-.314f,-.166f),.022f,.018f,SuitInk("Accent",Flash));
             m.Box(s*.078f,-.238f,-.159f,.049f,.035f,.022f,Alloy);
         }
         m.Box(0,-.421f,-.17f,.104f,.069f,.043f,Alloy);
-        m.Box(0,-.422f,-.193f,.069f,.036f,.012f,Flash);
+        m.Box(0,-.422f,-.193f,.069f,.036f,.012f,SuitInk("Accent",Flash));
         return m;
     }
 
@@ -165,11 +369,11 @@ public partial class RaceCar
             float x=_rim*s;
             m.Beam(new(s*.041f,0,0),new(s*.013f,formula?-.073f:-_rim,0),.013f,Carbon);
             // Palm, wrapped fingers, thumb and the contrast seam on each glove.
-            m.Loft(x,HelmetBase,new(-.042f,.052f,-.033f,.037f),
+            m.Loft(x,SuitInk("Glove",HelmetBase),new(-.042f,.052f,-.033f,.037f),
                 new(-.012f,.077f,-.051f,.054f),new(.043f,.068f,-.046f,.044f));
             for(int j=0;j<4;j++)
                 m.Beam(new(x+s*.018f,.033f-.022f*j,-.036f),
-                    new(x-s*.02f,.033f-.022f*j,-.036f),.011f,j==0?White:HelmetBase,6);
+                    new(x-s*.02f,.033f-.022f*j,-.036f),.011f,SuitInk(j==0?"Secondary":"Primary",j==0?White:HelmetBase),6);
             m.Beam(new(x,.005f,.023f),new(x-s*.031f,.037f,.005f),.016f,Navy);
             m.Box(x,-.018f,.043f,.042f,.018f,.009f,White);
             m.Box(x-s*.049f,.009f,.026f,.014f,.014f,.019f,Flash);
@@ -195,13 +399,13 @@ public partial class RaceCar
         for(int i=0;i<2;++i)
         {
             int side=i*2-1;
-            var shoulder=_suit.Transform*new Vector3(side*_shoulder,-.199f,-.016f);
+            var shoulder=_suit.Transform*new Vector3(side*_shoulder,-.199f*DriverHeight,-.016f);
             var grip=_steering.Transform*new Vector3(side*_rim,-.009f,.023f);
             var axis=(grip-shoulder).Normalized();
             var pole=new Vector3(.48f*side,-1,0);
             var bend=(pole-axis*axis.Dot(pole)).Normalized();
             // The elbow follows the grip while both arm segments retain their length.
-            float length=_female?.267f:.284f;
+            float length=(_female?.267f:.284f)*DriverHeight;
             float reach=(grip-shoulder).LengthSquared()*.25f;
             var elbow=(shoulder+grip)*.5f+bend*MathF.Sqrt(Math.Max(0,length*length-reach));
             Sleeve(_arms[i*2],shoulder,elbow);

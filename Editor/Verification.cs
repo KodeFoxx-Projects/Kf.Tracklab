@@ -567,8 +567,10 @@ public partial class Studio
                 Welcome();
                 await Frame();
                 Check(home && dialog==Dialog.None && padArea!=default,"private panel starts on Welcome");
-                // Hotlap → designer → history → Exit game → test circuits.
+                // Hotlap → designer → First drive → history → Exit game → test circuits.
                 PressTestPanel(JoyButton.DpadUp);
+                PressTestPanel(JoyButton.DpadUp);
+                Check(padArea==firstDriveButton,"controller reaches First drive above designer");
                 PressTestPanel(JoyButton.DpadUp);
                 for(int i=0;i<4;i++) PressTestPanel(JoyButton.DpadRight);
                 PressTestPanel(JoyButton.DpadDown);
@@ -743,6 +745,12 @@ public partial class Studio
             {
                 await VerifyCards(Frame,Capture);
                 BeginShutdown(); return;
+            }
+            if (OS.GetCmdlineUserArgs().Contains("--driver-look-probe"))
+            {
+                await VerifyDriverLook(Frame,Capture);
+                BeginShutdown();
+                return;
             }
             if (OS.GetCmdlineUserArgs().Contains("--workshop-probe"))
             {
