@@ -3,6 +3,9 @@ import { readFileSync, writeFileSync } from 'node:fs';
 
 const series = '0.5';
 const version = `Development ${series}`;
+// Keep this in sync with Studio.IsTestBuild. Godot opens its file before Studio starts.
+const engineLog = /^(Development|Beta) /.test(version)
+    ? `user://Preview-${series}/logs/godot.log` : 'user://logs/godot.log';
 const timeZone = 'Europe/Brussels';
 const command = process.argv[2] ?? 'check';
 if (!['stamp', 'check', 'manifest'].includes(command) || process.argv.length > 3) {
@@ -57,7 +60,8 @@ function settings(contents, fields) {
 
 const files = {
     'project.godot': settings(project, {
-        'config/version': shortVersion, 'config/build_id': id, 'config/build_number': number
+        'config/version': shortVersion, 'config/build_id': id, 'config/build_number': number,
+        'file_logging/log_path': engineLog
     }),
     'export_presets.cfg': settings(presets, {
         'application/short_version': shortVersion,

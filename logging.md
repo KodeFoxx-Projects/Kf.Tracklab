@@ -1,5 +1,9 @@
 # TrackLab playtest logging
 
+## 0.5 preview isolation
+
+Development and Beta builds use `Preview-0.5` under the TrackLab profile. Godot opens its engine log before the game selects a profile. The version stamp sends that log to `user://Preview-0.5/logs/godot.log` so starting a preview leaves the stable player's log history intact. Stable builds use `user://logs/godot.log`. Keep both sets of logs local. Record redacted Windows engineering results in #189 and player observations in #195.
+
 ## Readable session logs in 0.4
 
 Each normal launch writes a dated UTF-8 text report alongside the detailed JSONL recording. Open **F9 → Show file** on the live log or press **Shift + F8**. The report includes session, timing, coaching, radio and performance events. It ends with totals on a clean shutdown.

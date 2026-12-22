@@ -5,14 +5,20 @@ config_version=5
 
 config/name="Kf.TrackLab"
 config/version="0.5.0"
-config/build_id="0.5-20261222.091752"
-config/build_number=62
+config/build_id="0.5-20261222.092043"
+config/build_number=63
 run/main_scene="res://Main.tscn"
 config/features=PackedStringArray("4.8", "C#", "GL Compatibility")
 config/icon="res://Assets/TrackLab.svg"
 boot_splash/show_image=false
 boot_splash/bg_color=Color(0, 0, 0, 1)
 run/max_fps=120
+
+[debug]
+
+; Godot opens this log before the game selects the preview save folder.
+; tools/version.mjs selects the preview or stable path when stamping.
+file_logging/log_path="user://Preview-0.5/logs/godot.log"
 
 [display]
 
