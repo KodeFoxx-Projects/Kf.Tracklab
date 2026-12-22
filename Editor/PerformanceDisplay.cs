@@ -14,8 +14,7 @@ public partial class Studio
     readonly Godot.Label fpsText=new()
     {
         MouseFilter=MouseFilterEnum.Ignore,FocusMode=FocusModeEnum.None,Text="— FPS",
-        HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center,
-        Size=new(74,21)
+        HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center
     };
 
     void InitPerformanceDisplay()
@@ -24,11 +23,16 @@ public partial class Studio
         AddChild(overlay);
         overlay.AddChild(fpsText);
         fpsText.AddThemeFontOverride("font",bold);
-        fpsText.AddThemeFontSizeOverride("font_size",13);
-        fpsText.AddThemeColorOverride("font_color",Colors.White);
+        fpsText.AddThemeFontSizeOverride("font_size",12);
+        fpsText.AddThemeColorOverride("font_color",new Color("71ff97"));
         fpsText.AddThemeStyleboxOverride("normal",new StyleBoxFlat {
-            BgColor=new Color("10141ee0"),CornerRadiusBottomLeft=5,CornerRadiusBottomRight=5
+            BgColor=new Color("06150ff2"),CornerRadiusTopLeft=3,CornerRadiusTopRight=3,
+            CornerRadiusBottomLeft=3,CornerRadiusBottomRight=3
         });
+        // Size after the theme overrides so the default UI font cannot
+        // expand the box into the first timing row during initialization.
+        fpsText.Position=new(4,2);
+        fpsText.Size=new(59,17);
         fpsText.Visible=showFps;
         UpdatePerformanceDisplay();
     }
@@ -54,7 +58,6 @@ public partial class Studio
             nextDeviceRead=now+5_000_000;
         }
         if(!showFps) return;
-        fpsText.Position=new(Mathf.Round((Size.X-74)*.5f),0);
         if(counterStart==0)
         {
             counterStart=now; counterFrames=0;
@@ -89,6 +92,11 @@ public partial class Studio
         check((gpu with { Name="llvmpipe" }).Resolve([],false).Status.Contains("Software") &&
             (gpu with { Name="Apple M4",Api="Metal" }).Resolve([],true).Status.Contains("macOS"),"software and Mac status");
         bool initial=showFps;
+        var counter=fpsText.GetRect();
+        check(counter.Position==new Vector2(4,2) && counter.End.Y<=20 && counter.End.X<=68 &&
+            fpsText.MouseFilter==MouseFilterEnum.Ignore &&
+            fpsText.GetThemeColor("font_color").IsEqualApprox(new Color("71ff97")),
+            $"compact upper-left FPS clear of timing {counter}, colour {fpsText.GetThemeColor("font_color")}");
         ToggleFps();
         using var config=new ConfigFile();
         check(config.Load(configPath)==Error.Ok && config.GetValue("graphics","fps_counter").AsBool()!=initial &&

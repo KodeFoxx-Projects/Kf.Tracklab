@@ -11,6 +11,8 @@ At the start of interactive game development on any developer machine, including
 
 Check [the authoring guide](tools/blender/README.md) for prerequisites, paths and troubleshooting. A new Codex registration takes effect after restarting Codex. Reuse an existing session only when it is safe for the current asset. Leave unrelated work open and unsaved edits untouched. Keep the listener local and telemetry off.
 
+On Windows and macOS, note which Blender sessions are already open before launching the bridge. When authoring is finished, close the Blender sessions started for TrackLab and verify they have exited. Preserve unrelated sessions and unsaved user work. If edits prevent safe closure, tell Yves which session remains open.
+
 Keep Blender, MCP, Python authoring sources and .blend files outside the game. Commit the GLB and Godot import metadata under Assets, along with reproducible sources in tools/blender. Player launches, ordinary builds and CI must remain independent of this optional setup.
 
 Use Blender for assets that need a smooth silhouette or detailed form. Review curved bodywork, roofs, arches, glass and wheel openings from the garage, chase and TV cameras. Improve existing models when the comparison reveals blocky forms. Keep paint channels, sponsor surfaces, damage, lighting and animations intact. Check triangle counts, draw calls and frame times at full and reduced detail before adopting a replacement. Track this work in the release model review, currently #171.

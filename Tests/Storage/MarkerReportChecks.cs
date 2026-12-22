@@ -47,6 +47,17 @@ internal static class MarkerReportChecks
         ],marker)??"";
         Check(current.Contains("47.1–80.2") && current.Contains("207 ms") && !current.Contains("Private"),
             "read both legacy and percentile FPS samples, reject malformed histograms");
+        const string frameStats="p95Ms=16 p99Ms=17 maxFrameMs=92 framesOver50ms=1 · scene=Menu renderer=Private";
+        string recent=MarkerReport.Preview(null,[
+            new(29_000,"sample","fps=61.9 minFps=10.9 maxFps=1000.0 "+frameStats),
+            marker,
+            new(31_000,"sample","fps=99.9 minFps=10.9 "+frameStats),
+            new(31_001,"sample","fps=99.9 minFps=Private maxFps=81.2 "+frameStats),
+            new(31_002,"sample","fps=99.9 minFps=10.9 maxFps=999999.0 "+frameStats),
+            new(31_003,"sample","fps=99.9 minFps=10.9 maxFps=81.2 maxFrameMs=999 framesOver50ms=1")
+        ],marker)??"";
+        Check(recent.Contains("61.9–61.9") && recent.Contains("92 ms") && !recent.Contains("Private"),
+            "use window averages from current FPS samples and reject incomplete or malformed ranges");
         var summary=MarkerReport.Playtest(null,[..events,
             new(36000,"session","Private Circuit · Truck · model 1 · livery 1 · Push lap · manual · 500 m"),
             new(37000,"driver","driver=manual phase=PUSH source=pad-axis previousSpeed=8x"),

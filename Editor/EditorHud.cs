@@ -147,7 +147,7 @@ public partial class Studio
         float w=Size.X;
         Box(new Rect2(0,0,w,Header),Ink);
         Line(0,Header,w,Header,Divider);
-        Icon("mark",new(39,34),Accent,36);
+        Icon("mark",new(39,showFps?37:34),Accent,showFps?32:36);
         Label("TRACKLAB",63,32,28,Text,display);
         Register(new Rect2(15,9,153,49),()=>Welcome(),"Start screen");
         Line(181,19,181,49,Divider);

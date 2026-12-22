@@ -27,7 +27,7 @@ internal partial class Mechanic : Node3D
     MeshInstance3D uniform=null!;
     Transform3D rigSpace;
     (Vector3 Left,Vector3 Right,float Weight)? held;
-    int leftHand,rightHand,leftBoot,rightBoot;
+    int leftHand,rightHand,leftBoot,rightBoot,head;
     int member,fitted=-1;
     bool reduced;
     (string From,string To,float Weight) lastPose;
@@ -152,6 +152,7 @@ internal partial class Mechanic : Node3D
             AddChild(body);
             leftHand=skeleton.FindBone("HandL");
             rightHand=skeleton.FindBone("HandR");
+            head=skeleton.FindBone("Head");
             leftBoot=skeleton.FindBone("BootL");
             rightBoot=skeleton.FindBone("BootR");
             rigSpace=Transform3D.Identity;
@@ -189,6 +190,7 @@ internal partial class Mechanic : Node3D
 
     public void HoldGun(Node3D gun) => Grip(gun,new(-.08f,-.045f,.1f),new(0,-.10f,.205f));
     public void HoldJack(Node3D jack) => Grip(jack,new(-.185f,.625f,1),new(.185f,.625f,1));
+    internal Vector3 HelmetCentre=>Transform*rigSpace*skeleton.GetBoneGlobalPose(head)*(Vector3.Up*.135f);
     internal void HoldPanel(Vector3 left,Vector3 right,float weight)
     {
         var local=(Transform*rigSpace).AffineInverse();

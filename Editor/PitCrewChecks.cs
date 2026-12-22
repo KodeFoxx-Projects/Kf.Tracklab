@@ -18,6 +18,8 @@ public partial class Studio
         AddChild(car);
         int checks=0;
         float maxHubError=0,maxGunError=0,maxJackError=0;
+        int panelGrips=0;
+        float maxPanelError=0,minHelmetGap=float.MaxValue;
         static Vector3 Joint(Node3D worker,string name)
         {
             var rig=(Skeleton3D)worker.FindChildren("*","Skeleton3D",true,false).Single();
@@ -160,6 +162,39 @@ public partial class Studio
                     Check(crew.GetNode<MeshInstance3D>("TailReplacement").IsVisibleInTree() &&
                         !crew.GetNode<MeshInstance3D>("TailDamaged").Visible && !rear.Visible,
                         "missing rear panel only gets a replacement");
+                    // Measure against the moving geometry, independently of
+                    // the target chosen by the arm solver.
+                    void CheckPanel(string role,MeshInstance3D part)
+                    {
+                        var worker=crew.GetNode<Mechanic>(role);
+                        var vertices=part.Mesh.GetFaces();
+                        foreach(var hand in new[]{"HandL","HandR"})
+                        {
+                            var point=part.ToLocal(Joint(worker,hand));
+                            float gap=float.MaxValue;
+                            for(int i=0;i<vertices.Length;i++)
+                            {
+                                var a=vertices[i];
+                                var b=vertices[i%3==2?i-2:i+1];
+                                if(a==b) continue;
+                                gap=Math.Min(gap,point.DistanceTo(Geometry3D.GetClosestPointToSegment(point,a,b)));
+                            }
+                            maxPanelError=Math.Max(maxPanelError,gap);
+                            Check(gap<.002f,"missed panel grip "+role+" "+hand);
+                            panelGrips++;
+                        }
+                        var bounds=part.Mesh.GetAabb();
+                        var delta=(worker.HelmetCentre-part.Position-bounds.GetCenter()).Abs()-bounds.Size*.5f;
+                        minHelmetGap=Math.Min(minHelmetGap,delta.Max(Vector3.Zero).Length());
+                        Check(minHelmetGap>.19f,"helmet clearance "+role);
+                    }
+                    foreach(float phase in new[]{.20f,.24f,.30f,.43f,.58f,.65f,.73f,.80f,.83f})
+                    {
+                        Pose(start+span*phase);
+                        CheckPanel("NoseRemoval",damaged);
+                        CheckPanel("NoseFitter",replacement);
+                        if(phase<.68f) CheckPanel("TailFitter",crew.GetNode<MeshInstance3D>("TailReplacement"));
+                    }
                     Pose(start+span*.43f);
                     Check(front.Layers==0 && damaged.Mesh==front.Mesh && damaged.Mesh!=replacement.Mesh &&
                         damaged.IsVisibleInTree() && replacement.IsVisibleInTree() &&
@@ -213,6 +248,7 @@ public partial class Studio
         }
         car.Free();
         GD.Print($"Pit repair passed · {checks/2} folded noses and missing rear panels · pickup, fit and release");
+        GD.Print($"Pit repair grips · {panelGrips} hands · maximum gap {maxPanelError*1000:F3} mm · helmet centres at least {minHelmetGap*1000:F1} mm clear");
         GD.Print($"Pit crew peak grip offsets · wheel gun {maxGunError*1000:F3} mm · jack {maxJackError*1000:F3} mm");
         if(DisplayServer.GetName()!="headless") await CapturePitCrew(capture);
         await VerifyPitViews(capture);

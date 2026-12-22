@@ -189,6 +189,27 @@ class ArchiveChecks(unittest.TestCase):
                 run_probe(self.root/"game", self.root/source, marker, "--gamepad-probe")
 
     @patch("check_archives.subprocess.run")
+    def test_intro_fault_reports_only_fixed_stages_before_first_error(self, launch):
+        marker = "Intro controls probe passed"
+        error = "ERROR: Handle is not initialized."
+        private = "private-fixture"
+        stages = f"INTRO_STAGE ident\nINTRO_STAGE reload\nINTRO_STAGE {private}\n"
+        for i, (log, console, expected) in enumerate([
+            (stages+error+"\nINTRO_STAGE rain\n"+marker, "", "reload"),
+            (marker, "INTRO_STAGE city\r\n"+error, "city"),
+            (marker, error, "unknown"),
+            (f"INTRO_STAGE rain {private}\n{error}", "", "unknown"),
+            (marker+"\n"+error, "", "after-pass"),
+        ]):
+            def fake_game(args, **kwargs):
+                args[args.index("--log-file")+1].write_text(log, encoding="utf-8")
+                return subprocess.CompletedProcess(args, 0, stdout=console.encode())
+            launch.side_effect = fake_game
+            with self.subTest(case=i), self.assertRaisesRegex(ValueError, "intro stage="+expected) as failed:
+                run_probe(self.root/"game", self.root/f"intro-{i}", marker, "--intro-controls-probe")
+            self.assertNotIn(private, str(failed.exception))
+
+    @patch("check_archives.subprocess.run")
     def test_controller_probe_requires_its_own_checkpoint(self, launch):
         def fake_game(args, **kwargs):
             self.assertEqual(args[-3:], ["--", "--smoke", "--gamepad-probe"])

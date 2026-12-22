@@ -46,6 +46,8 @@ public partial class Studio
                 music.Playing==audible && grade.Visible,"handoff");
         }
 
+        // The archive checker reports only these fixed labels before an engine fault (#194).
+        GD.Print("INTRO_STAGE ident");
         Check(isolated && !home && !muted && MusicGain>0,"expected fresh isolated profile");
         Welcome(true);
         Check(NoVenueCover && loadingIndex==-1 && studioChime.Playing && !music.Playing &&
@@ -75,6 +77,7 @@ public partial class Studio
             foreach(int preset in new[]{0,1})
             foreach(bool click in new[]{false,true})
             {
+                GD.Print(click?"INTRO_STAGE warmup-pointer":"INTRO_STAGE warmup-escape");
                 string action=QualityNames[preset]+(click?" click":" Escape")+" during warm-up";
                 SetQuality(preset);
                 await frame();
@@ -123,6 +126,7 @@ public partial class Studio
             ChangeGraphics();
         }
 
+        GD.Print("INTRO_STAGE score");
         AdjustMix(1,.34f);
         Restart();
         Handoff(true);
@@ -135,6 +139,7 @@ public partial class Studio
 
         // Keep the process and showroom alive across a garage reload and
         // another playback. The old film and menu car must retire separately.
+        GD.Print("INTRO_STAGE garage");
         var oldMenuCar=displayCar;
         EnterStudio();
         PrepareRace();
@@ -149,12 +154,14 @@ public partial class Studio
         Check(garage.Save(),"save garage after skip");
         CancelDialog();
         await frame();
+        GD.Print("INTRO_STAGE reload");
         garage=new Garage(System.IO.Path.GetDirectoryName(configPath)!);
         PrepareRace();
         await frame();
         Check(dialog==Dialog.Setup && Variant==body && Pattern==paint && previewCar==showroomCar &&
             GodotObject.IsInstanceValid(showroomCar),"reload garage after skip");
         CancelDialog();
+        GD.Print("INTRO_STAGE rain");
         Restart();
         Handoff(true);
         var weather=(conditions,useLensDrops);
@@ -169,6 +176,7 @@ public partial class Studio
         GD.Print("Intro garage reload and replay skip passed");
         Check(weather==(conditions,useLensDrops),"intro changed race weather or lens preference");
 
+        GD.Print("INTRO_STAGE slide");
         Restart();
         Handoff(true);
         UpdateWelcome(22.15f);
@@ -180,6 +188,7 @@ public partial class Studio
         // that guest is also the saved circuit must restore its own scenery.
         foreach(var (course,at) in new[]{(airfield[0],AirportStart),(city[0],CityStart)})
         {
+            GD.Print(at==AirportStart?"INTRO_STAGE airport":"INTRO_STAGE city");
             Switch(course.Copy());
             var expected=world.FlyoverSite;
             Restart();
@@ -196,6 +205,7 @@ public partial class Studio
 
         for(song=0;song<2;song++)
         {
+            GD.Print(song==0?"INTRO_STAGE menu-track":"INTRO_STAGE full-song");
             Restart();
             Handoff(true);
             UpdateWelcome(Reveal-.1f);
@@ -212,6 +222,7 @@ public partial class Studio
             await ExpectMenu("skip during handoff");
             Check(chosen.Playing && !other.Playing,"selected theme interrupted");
         }
+        GD.Print("INTRO_STAGE mixer");
         song=0;
         AdjustMix(1,0);
         Restart();
@@ -225,6 +236,7 @@ public partial class Studio
         Press(Key.M);
         Press(Key.Escape);
         Check(muted && !mixOpen,"mixer mute toggle");
+        GD.Print("INTRO_STAGE muted-replay");
         muted=false;
         Preferences(System.IO.Path.GetDirectoryName(configPath)!);
         Check(muted && MusicGain>0,"mute preference was not saved");

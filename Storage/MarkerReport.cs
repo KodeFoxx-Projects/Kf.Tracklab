@@ -19,10 +19,11 @@ internal static class MarkerReport
         "M2CS" => "M2 CS",
         var known => known
     };
-    // Older builds omit the frame histogram. Only accept the two known
-    // formats so arbitrary log text cannot fill in missing measurements.
+    // Older samples omit the FPS range or the entire histogram. Keep the
+    // report's range based on window averages across all three formats.
     static readonly Regex Sample = new(
-        @"^fps=([0-9]{1,5}\.[0-9]) (?:p95Ms=[0-9]{1,3} p99Ms=[0-9]{1,3} )?" +
+        @"^fps=([0-9]{1,5}\.[0-9]) " +
+        @"(?:(?:minFps=[0-9]{1,5}\.[0-9] maxFps=[0-9]{1,5}\.[0-9] )?p95Ms=[0-9]{1,3} p99Ms=[0-9]{1,3} )?" +
         @"maxFrameMs=([0-9]{1,8}) framesOver50ms=([0-9]{1,7})(?: |$)");
     static readonly Regex Stall = new(@"^Frame ([0-9]{1,8}) ms(?: |$)");
 

@@ -407,6 +407,8 @@ See the [controller tuning guide](docs/Controller-test.md) and [Windows Xbox pla
 
 The packaged game starts in full screen. Press **F11** or **Alt + Enter** to switch modes. For a windowed launch from the command line, append `-- --windowed`.
 
+Open **Settings → Graphics → GPU & FPS** to see which graphics device and renderer TrackLab is using. The FPS counter starts on and refreshes about twice a second. Turn off **Show FPS** here to hide it. TrackLab remembers your choice and keeps recording [local frame timings](logging.md) either way.
+
 Open [Graphics](docs/media/graphics.png) on the start screen. **Balanced** limits the 3D render to about 2.3 million pixels while keeping text sharp. **Native** uses display resolution. **Performance** lowers 3D resolution, disables edge smoothing and starts with shadows, lens flares and cinematic focus off. Switch individual effects back on to compare.
 
 From the start screen, open **Settings → Graphics**. Choose weather and use **Drive** for 30 seconds behind the moving AI car, **TV** for broadcast cameras or **Showroom** for a stationary car. **Dry + rain** runs two 15-second chase tests on the same circuit with a fresh warm-up for each. The two latest results stay visible so you can change one setting and repeat. If both runs hit the FPS cap, compare GPU time when available. Wet tyres and a slower line can change the scenery covered in 15 seconds. Compare profiles at the same size on the same circuit. Look for higher average FPS, a lower 95th-percentile frame time and fewer frames taking 50 ms or more. Press **Esc** or **B** to cancel.

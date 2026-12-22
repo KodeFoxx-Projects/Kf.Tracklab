@@ -101,8 +101,8 @@ public partial class RaceCar
                 newPart=Part("Replacement");
             }
 
-            // Fit to actual mesh vertices near the outer lip on this
-            // model, including the compact nose on vintage single-seaters.
+            // Project onto the mesh edges, including between widely spaced
+            // vertices on long wing blades. Folded skins use their own lip.
             (Vector3 Left,Vector3 Right) Sockets(Mesh mesh,int side)
             {
                 var box=mesh.GetAabb();
@@ -110,15 +110,19 @@ public partial class RaceCar
                 Vector3 Grip(int hand)
                 {
                     float x=side*Math.Min(.55f,box.Size.X*.28f)+hand*end*Math.Min(.17f,box.Size.X*.23f);
-                    var target=new Vector3(x,box.Position.Y+.09f,box.GetCenter().Z+end*box.Size.Z*.5f);
+                    var target=new Vector3(x,box.Position.Y+.14f,box.GetCenter().Z+end*box.Size.Z*.5f);
                     float best=float.MaxValue;
                     var nearest=target;
-                    foreach(var vertex in vertices)
+                    for(int i=0;i<vertices.Length;i++)
                     {
-                        float distance=vertex.DistanceSquaredTo(target);
+                        var a=vertices[i];
+                        var axis=vertices[i%3==2?i-2:i+1]-a;
+                        float t=Math.Clamp((target-a).Dot(axis)/Math.Max(.000001f,axis.LengthSquared()),0,1);
+                        var point=a+t*axis;
+                        float distance=point.DistanceSquaredTo(target);
                         if(distance>=best) continue;
                         best=distance;
-                        nearest=vertex;
+                        nearest=point;
                     }
                     return nearest;
                 }
@@ -185,13 +189,21 @@ public partial class RaceCar
                 part.Position=new Vector3(side*2.35f*slide,Mathf.Lerp(lift,raised,raise),
                     end*offset*raise);
                 var centre=part.Position+(grip.Left+grip.Right)*.5f;
-                var reach=Mathf.SmoothStep(.49f,1,centre.Y);
-                float across=Math.Max(.52f,side*centre.X);
+                var reach=Mathf.SmoothStep(.56f,1.14f,centre.Y);
+                float across=Math.Max(.33f,side*centre.X);
+                float lip=end*(part.Position.Z+box.GetCenter().Z)+box.Size.Z*.5f;
                 worker.Position=new Vector3(side*(across+.24f*stepBack),0,
-                    centre.Z+end*(.58f-.17f*reach+.82f*stepBack));
+                    end*(Math.Max(end*centre.Z+.53f-.21f*reach,lip+.31f)+.82f*stepBack));
                 worker.Show();
-                if(centre.Y>1) worker.Pose("carry","clear",Mathf.SmoothStep(1,1.45f,centre.Y));
+                if(centre.Y>1.14f) worker.Pose("carry","clear",Mathf.SmoothStep(1.14f,1.45f,centre.Y));
+                else if(centre.Y<.56f) worker.Pose("reach","kneel",Mathf.SmoothStep(.32f,.56f,centre.Y));
                 else worker.Pose("kneel","carry",reach);
+                // Preserve space for shell and visor even when the mechanic
+                // leans over a tall bumper. Step back before solving the arms.
+                var helmet=worker.HelmetCentre-part.Position-box.GetCenter();
+                float vertical=Math.Max(0,Math.Abs(helmet.Y)-box.Size.Y*.5f);
+                float space=Mathf.Sqrt(Math.Max(0,.202f*.202f-vertical*vertical));
+                worker.Position+=Vector3.Back*end*Math.Max(0,box.Size.Z*.5f+space-end*helmet.Z);
                 worker.HoldPanel(part.Position+grip.Left,part.Position+grip.Right,weight);
             }
         }

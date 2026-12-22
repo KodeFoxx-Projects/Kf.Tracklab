@@ -189,6 +189,27 @@ FAULT = re.compile(r"Handle is not initialized|^\s*(?:(?:SCRIPT )?ERROR:|FATAL:|
                    r"CrashHandlerException|handle_crash:|Fatal error\.)", re.I | re.M)
 
 
+INTRO_STAGES = {"ident", "warmup-pointer", "warmup-escape", "score", "garage", "reload", "rain",
+                "slide", "airport", "city", "menu-track", "full-song", "mixer", "muted-replay"}
+
+
+def intro_failure_stage(output, console):
+    # Never infer ordering across streams. A late PASS in the other stream
+    # cannot tell us where an earlier error occurred. Older builds lack labels.
+    stream = console if FAULT.search(console) and not FAULT.search(output) else output
+    stage = "unknown"
+    for line in stream.splitlines():
+        if FAULT.search(line):
+            break
+        if line == "Intro controls probe passed":
+            stage = "after-pass"
+        elif line.startswith("INTRO_STAGE "):
+            label = line.removeprefix("INTRO_STAGE ")
+            if label in INTRO_STAGES:
+                stage = label
+    return stage
+
+
 def run_probe(game, folder, marker, *probes, project=None):
     """Wait for teardown, then check both streams and the isolated run, even after PASS."""
     try:
@@ -204,6 +225,8 @@ def run_probe(game, folder, marker, *probes, project=None):
     # Only report recognized symbols. Raw logs can contain local paths and player data.
     combined = output + "\n" + console
     if process.returncode or marker not in output or FAULT.search(combined):
+        if "--intro-controls-probe" in probes:
+            context += f", intro stage={intro_failure_stage(output, console)}"
         frames = re.findall(r"\b(?:Godot|TrackLab|System)\.[\w.]+(?=\()", combined)
         reason = "uninitialized handle (#115)" if "handle is not initialized" in combined.lower() else "probe failure"
         raise ValueError(f"{context}, {reason}, frames {frames[:4]}")
