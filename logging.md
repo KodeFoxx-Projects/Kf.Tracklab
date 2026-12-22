@@ -22,6 +22,12 @@ In 0.3, **F9 → Run report** previews totals for the selected launch, including
 
 On the start screen, **Run history** shows speed, pedals, front and rear temperatures, G loads, split times, path and engineering notes. Hover over the graph to identify the matching position. The local `telemetry.sqlite3` database holds up to 60 runs. The recording switch applies to the next run. Do not copy the database, sidecar files or the full log into an issue.
 
+### Checking telemetry under load in 0.5
+
+A successful exit can still have an incomplete run history. Search the isolated run log for telemetry warnings, even after a probe prints its success marker. Check the last lap and the next session in **Run history**. If the writer falls behind, gaps in samples or engineer notes can occur while lap records continue to save. A shutdown timeout means the final writes are unconfirmed.
+
+For [#230](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/230), compare separate and concurrent launches of `--smoke --session-probe` and `--smoke --gamepad-probe`. Use a fresh temporary profile per process. After each exit, check database integrity and foreign keys locally. The session probe should preserve 43 run headers and 64 lap rows. The gamepad probe should preserve seven headers and two lap rows. Compare saved briefings in order with the same session's briefing events. Report the build, warning type, elapsed time and aggregate counts only.
+
 ### Reviewing damage and recovery in 0.4
 
 1. Press **F8** near contact. In **F9 → Show file**, open the matching `.txt` report. Search for `Wall impact` near the marker and match the lap and sector. The report lists loose parts, wheels and hubs. A scrape can dent an attached panel without requiring a pit stop.

@@ -85,8 +85,11 @@ public sealed record RunDetails(RunInfo Info, TracePoint[] Samples, LapResult[] 
 // Reads are enqueued after prior writes for a consistent view without locking the game.
 public sealed class TelemetryStore : IDisposable
 {
+    const int OrdinaryLimit=256, CriticalReserve=128;
+    readonly object admission=new();
+    bool warnedLoss;
     readonly Channel<Action<SqliteConnection>> queue=Channel.CreateBounded<Action<SqliteConnection>>(
-        new BoundedChannelOptions(256){SingleReader=true, AllowSynchronousContinuations=false});
+        new BoundedChannelOptions(OrdinaryLimit+CriticalReserve){SingleReader=true, AllowSynchronousContinuations=false});
     readonly Task writer;
     readonly Action<string> warn;
     readonly TaskCompletionSource stopped=new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -160,17 +163,31 @@ public sealed class TelemetryStore : IDisposable
         foreach(var f in fields) c.Parameters.AddWithValue(f.Name,f.Value);
         c.ExecuteNonQuery();
     }
-    bool Submit(Action<SqliteConnection> work)
+    bool Submit(Action<SqliteConnection> work,bool critical=false)
     {
-        if(!Available) return false;
-        if(queue.Writer.TryWrite(work)) return true;
-        // Backpressure closes admission, but the worker can still save every
-        // complete batch it already accepted unless the disk itself failed.
-        if(Available && Interlocked.Exchange(ref overflow,1)==0)
+        // Keep headers, laps and reads in the same FIFO as samples. Serialize
+        // only admission so concurrent producers cannot spend the reserve.
+        // Never wait for capacity, run SQL or call the logger under this lock.
+        lock(admission)
         {
-            queue.Writer.TryComplete();
-            warn("Telemetry queue full. Some data could not be saved.");
+            if(!Available) return false;
+            if(!critical && queue.Reader.Count>=OrdinaryLimit)
+            {
+                if(warnedLoss) return false;
+                warnedLoss=true;
+            }
+            else
+            {
+                if(queue.Writer.TryWrite(work)) return true;
+                if(!Available) return false;
+                // A missing header would orphan later rows. Close admission
+                // but allow the writer to drain all previously accepted work.
+                Volatile.Write(ref overflow,1);
+                queue.Writer.TryComplete();
+            }
         }
+        warn(critical ? "Telemetry queue full. Recording stopped to preserve queued data."
+                      : "Telemetry queue full. Some data could not be saved.");
         return false;
     }
     async Task<T> Read<T>(Func<SqliteConnection,T> query,T fallback)
@@ -179,7 +196,7 @@ public sealed class TelemetryStore : IDisposable
         if(!Submit(db=>{
             try { result.TrySetResult(query(db)); }
             catch(Exception e) { warn("Could not read telemetry · "+e.GetType().Name); result.TrySetResult(fallback); }
-        })) return fallback;
+        },critical:true)) return fallback;
         // A failed writer or an expired shutdown budget also releases an
         // in-flight read, without disposing a connection from another thread.
         var finished=await Task.WhenAny(result.Task,stopped.Task).ConfigureAwait(false);
@@ -190,15 +207,15 @@ public sealed class TelemetryStore : IDisposable
         INSERT INTO runs(id,layout,info) VALUES ($id,$layout,$value);
         DELETE FROM runs WHERE rowid NOT IN (SELECT rowid FROM runs ORDER BY rowid DESC LIMIT $limit);
         COMMIT;
-        """,("$id",info.Id),("$layout",info.Layout),("$value",JsonSerializer.Serialize(info)),("$limit",Limit)));
-    void Append<T>(string id,string kind,T payload)=>Submit(db=>Write(db,
+        """,("$id",info.Id),("$layout",info.Layout),("$value",JsonSerializer.Serialize(info)),("$limit",Limit)),critical:true);
+    void Append<T>(string id,string kind,T payload,bool critical=false)=>Submit(db=>Write(db,
         "INSERT INTO data(run,kind,payload) VALUES ($id,$kind,$value)",
-        ("$id",id),("$kind",kind),("$value",JsonSerializer.Serialize(payload))));
+        ("$id",id),("$kind",kind),("$value",JsonSerializer.Serialize(payload))),critical);
     public void Sample(string id,TracePoint[] points)
     {
         if(points.Length>0) Append(id,"samples",points);
     }
-    public void Lap(string id,LapResult lap)=>Append(id,"lap",lap);
+    public void Lap(string id,LapResult lap)=>Append(id,"lap",lap,critical:true);
     internal void Verdicts(string id,TurnVerdict[] verdicts)=>Append(id,"turns",verdicts);
     public void Brief(string id,string text)=>Append(id,"brief",text);
     public void SaveLine(string layout,int knot,string evidence)=>Submit(db=>Write(db,

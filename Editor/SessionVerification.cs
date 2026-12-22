@@ -14,6 +14,7 @@ public partial class Studio
     async Task VerifySessions(Func<Task> frame)
     {
         if(!isolated) throw new InvalidOperationException("Run the session probe in a test profile");
+        var history=telemetry??throw new InvalidOperationException("Session probe needs telemetry");
         muted=true;
         mechanicalTrouble=true;
         program=RunPlan.Push;
@@ -29,6 +30,38 @@ public partial class Studio
         {
             for(int i=0;i<frames && !done();i++) TickSession(.1);
             Check(done(),"timed out");
+        }
+        // The probe compresses entire stints into a few seconds. A queued
+        // read drains prior writes while the simulation is between sessions.
+        // Derive sample and lap counts from the run, independent of lap time.
+        var expected=new List<(string Id,int Samples,int Laps,string? Last)>();
+        int verified=0,savedLaps=0,savedSamples=0;
+        void ExpectRun(bool weatherChange=false)
+        {
+            Check(history.Available && runId.Length>0,"telemetry unavailable during session");
+            string? last=owners==0?null:weatherChange?"Weather":"Partial";
+            expected.Add((runId,runTick/12,runLap+(last==null?0:1),last));
+        }
+        async Task CheckTelemetry(int headers)
+        {
+            var runs=await history.Runs();
+            Check(history.Available && expected.Count==headers && runs.Length==headers,
+                $"telemetry saved {runs.Length} of {headers} runs");
+            for(;verified<headers;verified++)
+            {
+                var want=expected[verified];
+                var run=runs[headers-1-verified]; // Newest first.
+                Check(run.Id==want.Id && run.Build==BuildInfo.Id,$"telemetry run {verified+1} header");
+                var saved=await history.Load(run);
+                Check(history.Available && saved.Samples.Length==want.Samples &&
+                    !saved.Samples.Where((point,i)=>point.Tick!=(i+1)*12).Any(),
+                    $"telemetry run {verified+1} saved {saved.Samples.Length} of {want.Samples} samples");
+                Check(saved.Laps.Length==want.Laps && !saved.Laps.Where((lap,i)=>lap.Number!=i).Any() &&
+                    (want.Last==null || saved.Laps[^1].Status==want.Last),
+                    $"telemetry run {verified+1} saved {saved.Laps.Length} of {want.Laps} laps");
+                savedSamples+=saved.Samples.Length;
+                savedLaps+=saved.Laps.Length;
+            }
         }
         Check(race.TyreReadiness=="Preparing tyres" && race.FrontTyreTemp==52 && race.RearTyreTemp==52,"cold start");
         GiveOrder(PaceOrder.Push);
@@ -47,7 +80,9 @@ public partial class Studio
         multiplier=1;
         CheckClocks(Check);
         CheckReadiness(Check);
+        ExpectRun();
         EndSession();
+        await CheckTelemetry(1);
         await frame();
 
         var stock=examples.Single(t=>t.Name=="Circuit Zolder").Copy();
@@ -123,18 +158,23 @@ public partial class Studio
                 VerifyCarrierDrive(rig!,Check);
                 Check(race.Damage==0 && !race.NeedsRecovery && race.Position==race.Bay.Position && rig!=null,
                     "tow, repair and garage placement");
+                ExpectRun();
                 RecoveryInput(Key.Enter);
                 Check(!inRecovery && rig==null && race.Phase=="PIT BOX" && race.AutoDrive!=manual,"restart and ownership");
                 Check(JsonSerializer.Serialize(track)==design && memory.SequenceEqual(race.ExportLearning()) &&
                     JsonSerializer.Serialize(times)==records,"preserved design, driver memory and records after reload");
                 GD.Print($"Force crash {++tests} · {circuit.Name} · {type} · {(manual?"manual":"AI")} · camera {recoveryShot} · fleet {recoveryFleet}");
+                ExpectRun();
                 EndSession();
+                await CheckTelemetry(1+2*tests);
                 await frame();
             }
         }
         Check(tests==circuits.Length*Garage.Cars*2 && shots.Count>1 && trucks.Count>1,"complete crash coverage");
         CheckCrashBodies();
-        await CheckGhostSession(frame,Check);
+        await CheckGhostSession(frame,Check,ExpectRun);
+        await CheckTelemetry(1+2*tests+2);
+        GD.Print($"Session telemetry passed · {verified} runs · {savedLaps} laps · {savedSamples} samples");
         GD.Print($"Session checks passed · {tests} crashes · {shots.Count} replay angles · {trucks.Count} flatbeds");
         GD.Print("TRACKLAB_RUN_LOG="+playtest?.FilePath);
         BeginShutdown();
@@ -283,7 +323,7 @@ public partial class Studio
         comparisonChannel=previousChannel;
     }
 
-    async Task CheckGhostSession(Func<Task> frame,Action<bool,string> check)
+    async Task CheckGhostSession(Func<Task> frame,Action<bool,string> check,Action<bool> expectRun)
     {
         Switch(examples.Single(t=>t.Name=="Highbank Oval").Copy());
         program=RunPlan.Push;
@@ -363,9 +403,11 @@ public partial class Studio
         ReadRecords();
         check(GhostStatus().Phase==GhostPhase.Ready && ghostBest?.Seconds==times.ByOwner![2][0],
             "saved replay ready after reload");
+        expectRun(true);
         BeginVariableWeather();
         check(GhostStatus().Reason=="Changing weather" && ghostCar==null && ghostBest==null,
             "mixed conditions clear playback and meshes");
+        expectRun(false);
         EndSession();
         GD.Print("Ghost states passed · controls, preparation, recording, handoff, overlap and reload");
     }

@@ -52,7 +52,9 @@ static class TelemetryChecks
             throw new Exception("Reopened telemetry store reported warnings · "+string.Join(" | ",warnings));
         ClassHistory(Path.Combine(root,"Classes"),run);
         LockedWriter(Path.Combine(root,"Locked"),run);
-        FullQueue(Path.Combine(root,"Overflow"),run);
+        FullQueue(Path.Combine(root,"Overflow"),run,concurrent:false);
+        FullQueue(Path.Combine(root,"Concurrent"),run,concurrent:true);
+        CriticalOverflow(Path.Combine(root,"Critical"),run);
         LongHistory(Path.Combine(root,"Long"),run);
         File.WriteAllText(Path.Combine(path,TelemetryStore.FileName),"bad data");
         using(var bad=new TelemetryStore(path,warnings.Add))
@@ -142,9 +144,62 @@ static class TelemetryChecks
             throw new Exception("Interrupted session changed or lost after a failed write");
     }
 
-    static void FullQueue(string path,RunInfo run)
+    static void FullQueue(string path,RunInfo run,bool concurrent)
+    {
+        var warnings=new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var next=run with {Id="next"};
+        var lap=new LapResult(2,"Manual",63,true,20,21,22);
+        using(var db=new TelemetryStore(path,warnings.Enqueue))
+        {
+            db.Start(run);
+            if(db.Runs().Result.Single()!=run) throw new Exception("Initial telemetry unavailable");
+            using var blocker=new SqliteConnection(new SqliteConnectionStringBuilder{
+                DataSource=Path.Combine(path,TelemetryStore.FileName),Pooling=false}.ToString());
+            blocker.Open();
+            using var held=blocker.BeginTransaction(deferred:false);
+            // SQLite can hold one write in flight outside the 256 queued slots.
+            if(concurrent)
+                Parallel.For(0,512,i=>db.Brief(run.Id,i.ToString()));
+            else
+                // Submit the lap next so a late dequeue cannot admit a gap.
+                for(int tick=1;tick<=257;tick++) db.Sample(run.Id,[new TracePoint{Tick=tick}]);
+            db.Lap(run.Id,lap);
+            db.Start(next);
+            db.Sample(next.Id,[new TracePoint{Tick=12}]);
+            db.Brief(next.Id,"dropped");
+            db.SaveLine(next.Layout,1,"dropped");
+            db.Verdicts(next.Id,[new(1,2,7,"dropped")]);
+            var pending=db.Runs();
+            if(!db.Available || pending.IsCompleted)
+                throw new Exception("Sample pressure closed recording or bypassed pending writes");
+            held.Rollback();
+            if(!pending.Wait(TimeSpan.FromSeconds(4)) || !pending.Result.SequenceEqual([next,run]))
+                throw new Exception("Reserved read missed a run header or stalled after unlock");
+            db.Sample(next.Id,[new TracePoint{Tick=24}]);
+            db.Brief(next.Id,"resumed");
+            db.SaveLine(next.Layout,2,"resumed");
+            db.Verdicts(next.Id,[new(1,2,7,"resumed")]);
+        }
+        using var reopen=new TelemetryStore(path,warnings.Enqueue);
+        var saved=reopen.Load(run).Result;
+        var resumed=reopen.Load(next).Result;
+        int count=concurrent?saved.Briefings.Length:saved.Samples.Length;
+        bool intact=concurrent?saved.Briefings.Distinct().Count()==count:
+            saved.Samples.Select(s=>s.Tick).SequenceEqual(Enumerable.Range(1,count));
+        if(count is <256 or >257 || !intact ||
+            !saved.Laps.SequenceEqual([lap]) || !reopen.Runs().Result.SequenceEqual([next,run]))
+            throw new Exception($"Pressure changed accepted data ({count} batches), lap or run headers");
+        if(resumed.Samples.Single().Tick!=24 || resumed.Briefings.Single()!="resumed" ||
+            resumed.Verdicts.Single().Text!="resumed" || reopen.Lines(next.Layout).Result.Single() is not {Key:2,Value:"resumed"} ||
+            !warnings.SequenceEqual(["Telemetry queue full. Some data could not be saved."]))
+            throw new Exception("Ordinary batches did not resume cleanly after pressure · "+string.Join(" | ",warnings));
+        Console.WriteLine($"Telemetry pressure · concurrent={concurrent} · {count} batches, lap, both headers and resumed data retained");
+    }
+
+    static void CriticalOverflow(string path,RunInfo run)
     {
         var warnings=new List<string>();
+        var rejected=run with {Id="missing-header"};
         using(var db=new TelemetryStore(path,warnings.Add))
         {
             db.Start(run);
@@ -153,12 +208,24 @@ static class TelemetryChecks
                 DataSource=Path.Combine(path,TelemetryStore.FileName),Pooling=false}.ToString());
             blocker.Open();
             using var held=blocker.BeginTransaction(deferred:false);
-            for(int i=0;i<300;i++) db.Brief(run.Id,i.ToString());
-            if(db.Available || db.Runs().Result.Length!=0) throw new Exception("Full queue still accepting work");
+            // Exhaust both the 256 regular slots and the 128 reserved slots,
+            // including the possible in-flight lap, before another run starts.
+            for(int i=1;i<=385;i++) db.Lap(run.Id,new(i,"AI",63,true,20,21,22));
+            db.Start(rejected);
+            db.Lap(rejected.Id,new(1,"AI",63,true,20,21,22));
+            db.Sample(rejected.Id,[new TracePoint{Tick=12}]);
+            var fallback=db.Runs();
+            if(db.Available || !fallback.IsCompletedSuccessfully || fallback.Result.Length!=0)
+                throw new Exception("Critical overflow left recording open or stranded a read");
         }
         using var reopen=new TelemetryStore(path,warnings.Add);
-        var notes=reopen.Load(run).Result.Briefings;
-        if(warnings.Count!=1 || notes.Length is <256 or >257 || !notes.SequenceEqual(Enumerable.Range(0,notes.Length).Select(i=>i.ToString())))
-            throw new Exception("Overflow discarded or reordered accepted batches");
+        var laps=reopen.Load(run).Result.Laps;
+        var orphan=reopen.Load(rejected).Result;
+        if(laps.Length is <384 or >385 || !laps.Select(l=>l.Number).SequenceEqual(Enumerable.Range(1,laps.Length)) ||
+            reopen.Runs().Result.Single()!=run || orphan.Laps.Length!=0 || orphan.Samples.Length!=0 ||
+            !warnings.SequenceEqual(["Telemetry queue full. Recording stopped to preserve queued data."]))
+            throw new Exception($"Critical overflow damaged the prefix ({laps.Length} laps) or admitted an orphan · "+
+                string.Join(" | ",warnings));
+        Console.WriteLine($"Telemetry critical overflow · {laps.Length} ordered laps retained, no orphan");
     }
 }
