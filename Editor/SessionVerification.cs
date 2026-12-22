@@ -152,19 +152,30 @@ public partial class Studio
         multiplier=1;
         CheckClocks(Check);
         CheckReadiness(Check);
+        CameraMode(Chase.Director);
         multiplier=8;
         ScreenDriver();
-        Check(race.AutoDrive && ConfirmingTakeover && multiplier==1,"first screen press retains AI at 1x");
+        Check(race.AutoDrive && ConfirmingTakeover && multiplier==1 && angle==Chase.Director,
+            "first screen press retains AI and TV at 1x");
         ScreenDriver();
-        Check(race.AutoDrive,"ignore immediate double-click");
+        Check(race.AutoDrive && angle==Chase.Director,"ignore immediate double-click");
         confirmTakeoverUntil=Time.GetTicksMsec()+1800;
         ScreenDriver();
-        Check(!race.AutoDrive && !ConfirmingTakeover,"confirmed manual ownership");
+        Check(!race.AutoDrive && !ConfirmingTakeover && angle==Chase.Chase,"confirmed takeover leaves TV for Chase");
         ResetRadio();
         ScreenDriver();
         Check(race.AutoDrive && activeCue=="check" && radioQueue.Single().Cue=="readback","AI accepts control");
         RadioFrame(3);
         Check(speaker=="DRIVER" && activeCue=="readback","AI answers engineer");
+        CameraMode(Chase.Onboard);
+        using(var tab=new InputEventKey{Keycode=Key.Tab,Pressed=true})
+        {
+            RaceInput(tab);
+            Check(!race.AutoDrive && angle==Chase.Onboard,"manual takeover preserves onboard");
+            RaceInput(tab);
+            Check(race.AutoDrive && angle==Chase.Onboard,"AI handback preserves onboard");
+        }
+        CameraMode(Chase.Chase);
         GD.Print("Screen handover passed · 8x guard, double click, manual confirmation and AI readback");
         ExpectRun();
         EndSession();

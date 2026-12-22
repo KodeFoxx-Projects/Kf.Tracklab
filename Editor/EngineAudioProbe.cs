@@ -24,11 +24,12 @@ public partial class TrackAudio
         try
         {
             Mix(.72f,.7f,1,.92f,.5f);
-            foreach(var type in new[]{CarClass.Formula,CarClass.GT,CarClass.Truck})
+            foreach(var type in new[]{CarClass.Formula,CarClass.ClioCup,CarClass.GT,CarClass.Truck})
             foreach(int rain in new[]{0,1})
             foreach(int speed in new[]{1,8})
             {
                 Start(type);
+                Check(!pitAir.Playing,"pit air outside service");
                 crowd.VolumeLinear=.12f;
                 FollowRain(rain,0,2);
                 Check((roofRain!.VolumeLinear>.05f)==(rain==1),"rain response");
@@ -40,10 +41,12 @@ public partial class TrackAudio
                     FollowPitAudio(duration,Math.Max(.0001f,duration-time*speed),0,false);
                     MixVoice(dt);
                 });
+                Check(pitAir.Playing,"pit ambience cut short");
                 FollowPitAudio(duration,0,1,false);
-                Check(!pitClock.Servicing && !pitPlayers[0].Playing && !pitPlayers[2].Playing,"gun on release");
-                if(type==CarClass.Formula && speed==1 && rain==0)
-                    SaveListeningCopy(probePath("Builds/Formula-service.wav"),frames,rate,fadeEdges:true);
+                Check(!pitClock.Servicing && !pitAir.Playing && !pitPlayers[0].Playing && !pitPlayers[2].Playing,
+                    "tools or pit air on release");
+                if(type is CarClass.Formula or CarClass.ClioCup && speed==1 && rain==0)
+                    SaveListeningCopy(probePath($"Builds/{type}-service.wav"),frames,rate,fadeEdges:true);
                 Transmit("pitgo",0,false);
                 var go=await Measure(.45f,(_,dt)=>MixVoice(dt));
                 Check(RadioGain<.75f,"radio priority");
@@ -131,13 +134,14 @@ public partial class TrackAudio
                 heard|=due;
                 Check(clock.Advance(duration,duration-t,stops)==PitCue.None,"paused clock");
                 Check(heard.HasFlag(PitCue.Undo)==(duration-(duration-t)>=.72f) &&
+                    heard.HasFlag(PitCue.SetDown)==(duration-(duration-t)>=1.53f) &&
                     heard.HasFlag(PitCue.Latch)==(duration-(duration-t)>=2.15f) &&
                     heard.HasFlag(PitCue.Tighten)==(duration-(duration-t)>=2.38f) &&
                     heard.HasFlag(PitCue.Drop)==(duration-t<=.48f),"mistimed service");
             }
             var release=clock.Advance(duration,0,++stops);
             Check((heard&release)==0 && (heard|release)==
-                (PitCue.Undo|PitCue.Latch|PitCue.Tighten|PitCue.Drop),"release across a large step");
+                (PitCue.Undo|PitCue.SetDown|PitCue.Latch|PitCue.Tighten|PitCue.Drop),"release across a large step");
         }
         Check(clock.Advance(4,1.4f,stops,muted:true)==PitCue.None && clock.Advance(4,.9f,stops)==PitCue.None,
             "no catch-up after unmute");
@@ -145,6 +149,23 @@ public partial class TrackAudio
         Check(clock.Advance(4,3,stops)==PitCue.Undo,"restart after cancel");
         PreparePitAudio();
         PrepareTrackRecordings();
+        Check(pitAir.Bus==EffectsBus && pitAir.Stream is AudioStreamWav {LoopMode:AudioStreamWav.LoopModeEnum.Forward},
+            "pit ambience uses the radio-ducked effects mix");
+        model=CarClass.ClioCup;
+        FollowPitAudio(10,8,0,false);
+        Check(pitAir.Playing && pitPlayers[0].Playing,"release gun over pit ambience");
+        float loaded=pitAir.VolumeLinear;
+        FollowPitAudio(10,6,0,false);
+        Check(pitPlayers[4].Playing && !pitPlayers[1].Playing && pitAir.VolumeLinear>0 && pitAir.VolumeLinear<loaded,
+            "old wheel down before new rim seats");
+        Silence(true);
+        Check(pitAir.StreamPaused && pitPlayers[4].StreamPaused,"pit tools pause with service");
+        Silence(false);
+        FollowPitAudio(10,4,0,false);
+        Check(pitPlayers[1].Playing && pitPlayers[2].Playing && pitPlayers[2].PitchScale>pitPlayers[0].PitchScale,
+            "incoming rim and tightening gun");
+        FollowPitAudio(10,0,0,false);
+        Check(!pitAir.Playing && !pitPlayers[3].Playing,"cancel stops pit ambience without a release");
         model=CarClass.Formula;
         FollowPitAudio(3.2f,1,0,false);
         Check(pitPlayers[2].Playing && !pitPlayers[0].Playing,"tightening supersedes release gun");
@@ -152,7 +173,9 @@ public partial class TrackAudio
         Check(!pitPlayers[2].Playing && pitPlayers[3].Playing,"only drop survives release");
         CancelPitAudio();
         FollowPitAudio(3.2f,1,1,true);
+        Check(!pitAir.Playing,"muted pit ambience");
         FollowPitAudio(3.2f,.7f,1,false);
+        Check(pitAir.Playing,"continuous ambience resumes after mute");
         foreach(var player in pitPlayers) Check(!player.Playing,"muted start stays silent");
         CancelPitAudio();
         Check(roofRain?.Stream is AudioStreamWav {LoopMode:AudioStreamWav.LoopModeEnum.Forward,LoopEnd:384000},
@@ -184,7 +207,7 @@ public partial class TrackAudio
                 peak=Math.Max(peak,Math.Abs((int)BitConverter.ToInt16(pcm,i)));
             Check(peak is >7000 and <32000,"missing or clipped transient");
         }
-        GD.Print($"Pit audio passed · {stops} stops, four one-shots, pause, mute, cancel and retry");
+        GD.Print($"Pit audio passed · {stops} stops, five one-shots, pit ambience, pause, mute, cancel and retry");
     }
 
     // --smoke --engine-probe isolates the motor fader. Measure after the

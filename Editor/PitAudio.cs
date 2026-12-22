@@ -6,7 +6,7 @@ namespace TrackLab;
 public partial class TrackAudio
 {
     [Flags]
-    enum PitCue { None=0, Undo=1, Latch=2, Tighten=4, Drop=8 }
+    enum PitCue { None=0, Undo=1, Latch=2, Tighten=4, Drop=8, SetDown=16 }
 
     // Sample simulation time, never wall time. One render frame can span
     // both wheel fitting and tightening or even the final drop and release.
@@ -33,6 +33,7 @@ public partial class TrackAudio
             float elapsed=duration-remaining;
             var due=PitCue.None;
             if(elapsed>=.72f) due|=PitCue.Undo;
+            if(elapsed>=1.53f) due|=PitCue.SetDown;
             if(elapsed>=2.15f) due|=PitCue.Latch;
             if(elapsed>=2.38f) due|=PitCue.Tighten;
             if(remaining<=.48f) due|=PitCue.Drop;
@@ -44,11 +45,14 @@ public partial class TrackAudio
 
     PitClock pitClock;
     AudioStreamPlayer[] pitPlayers=[];
+    AudioStreamPlayer pitAir=null!;
 
     void PreparePitAudio()
     {
         if(pitPlayers.Length!=0) return;
-        pitPlayers=new AudioStreamPlayer[4];
+        pitAir=Channel(EffectsBus);
+        pitAir.Stream=Wave(MotorSynth.PitAir());
+        pitPlayers=new AudioStreamPlayer[5];
         for(int i=0;i<pitPlayers.Length;i++)
         {
             var player=pitPlayers[i]=Channel(EffectsBus);
@@ -63,6 +67,7 @@ public partial class TrackAudio
     internal void CancelPitAudio()
     {
         pitClock=default;
+        pitAir?.Stop();
         foreach(var player in pitPlayers) player.Stop();
     }
 
@@ -77,7 +82,23 @@ public partial class TrackAudio
             // At 8× a real-time wrench recording can outlast the stop.
             // Preserve only the jack drop on an actual release.
             if(completed<=pitClock.Stop) { CancelPitAudio(); return; }
-            for(int i=0;i<3;i++) pitPlayers[i].Stop();
+            pitAir.Stop();
+            for(int i=0;i<pitPlayers.Length;i++)
+                if(i!=3) pitPlayers[i].Stop();
+        }
+        if(remaining>0)
+        {
+            if(muted) pitAir.Stop();
+            else
+            {
+                // Air lines load up around the two gun passes. Keep a quiet
+                // compressor under the wheel exchange and any extra repairs.
+                float t=(duration-remaining)/scale;
+                float load=Mathf.SmoothStep(.52f,.72f,t)*(1-Mathf.SmoothStep(.98f,1.31f,t))+
+                    Mathf.SmoothStep(2.23f,2.38f,t)*(1-Mathf.SmoothStep(2.68f,3.04f,t));
+                pitAir.VolumeLinear=(.13f+.065f*load)*Mathf.SmoothStep(0,.14f,duration-remaining)*Mathf.SmoothStep(0,.16f,remaining);
+                if(!pitAir.Playing) pitAir.Play();
+            }
         }
         var due=pitClock.Advance(duration/scale,remaining/scale,completed,muted);
         if(due!=PitCue.None) PlayPitCues(due);
@@ -85,6 +106,7 @@ public partial class TrackAudio
 
     void PlayPitCues(PitCue due)
     {
+        if((due&PitCue.Latch)!=0) due&=~PitCue.SetDown;
         if((due&PitCue.Tighten)!=0)
         {
             pitPlayers[0].Stop();
@@ -94,13 +116,15 @@ public partial class TrackAudio
         {
             if(((int)due & (1<<i))==0) continue;
             var player=pitPlayers[i];
-            player.PitchScale=(model==CarClass.Truck?.87f:model==CarClass.Formula?1.09f:1f);
-            player.VolumeLinear=i is 0 or 2?.65f:.49f;
+            float pitch=model==CarClass.Truck?.87f:model==CarClass.Formula?1.09f:1f;
+            player.PitchScale=pitch*(i==0?.94f:i==2?1.07f:1);
+            player.VolumeLinear=i is 0 or 2?.79f:i==3?.49f:.58f;
             player.Play();
         }
     }
 
-    // A sharp rim contact rings briefly, then the jack unloads into a lower chassis note.
+    // The old tyre lands on rubber. The incoming rim clicks against the
+    // hub twice, with a much shorter ring than the jack unloading.
     static byte[] PitSound(PitCue cue)
     {
         const int rate=MotorSynth.Rate;
@@ -114,10 +138,16 @@ public partial class TrackAudio
             float noise=random.NextSingle()*2-1;
             air+=.31f*(noise-air);
             float v;
-            if(cue==PitCue.Latch)
+            if(cue==PitCue.SetDown)
+            {
+                float bounce=Math.Max(0,t-.068f);
+                v=(.82f*MathF.Sin(660*t)+.47f*air)*MathF.Exp(-26*t)+
+                    .32f*MathF.Sin(830*bounce)*MathF.Exp(-42*bounce);
+            }
+            else if(cue==PitCue.Latch)
             {
                 float strike=t<.045f?t:t-.045f;
-                v=.86f*noise*MathF.Exp(-strike*180)+MathF.Exp(-strike*36)*
+                v=.49f*MathF.Sin(t*1160)*MathF.Exp(-t*29)+.86f*noise*MathF.Exp(-strike*180)+MathF.Exp(-strike*36)*
                     (.30f*MathF.Sin(t*3780)+.20f*MathF.Sin(t*11320));
             }
             else

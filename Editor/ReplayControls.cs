@@ -6,11 +6,13 @@ namespace TrackLab;
 public partial class Studio
 {
     Rect2 replayTimeline;
-    static readonly string[] ReplayViews=["Recorded view","Chase","Overhead","Onboard"];
+    enum ReplayView { Recorded, Chase, Overhead, Onboard, Circuit, TV, PitPan, PitWheel }
+    static readonly string[] ReplayViews=["Recorded","Chase","Overhead","Onboard","Circuit","TV","Pit pan","Pit wheel"];
+    static int ReplayViewCount(Playback p)=>p.Tape[p.Index].Remaining>0?ReplayViews.Length:(int)ReplayView.PitPan;
 
     void CycleReplayCamera(Playback p)
     {
-        p.Angle=(p.Angle+1)%ReplayViews.Length;
+        p.Angle=(ReplayView)(((int)p.Angle+1)%ReplayViewCount(p));
         SeekReplay(p,p.Time);
     }
 
@@ -36,6 +38,11 @@ public partial class Studio
         int last=tape.Count-1;
         double start=tape[0].At,span=tape[last].At-start;
         float x=(Size.X-880)/2,y=Size.Y-176;
+        if(p.Angle==ReplayView.Circuit)
+        {
+            var car=camera.UnprojectPosition(p.Body.GlobalPosition);
+            Dot(car,9,Shade); Dot(car,7.3f,White); Dot(car,5.4f,Accent);
+        }
         Box(new(x-16,y-10,912,174),Panel,12);
         Label("REPLAY",x,y+11,16,Accent,bold);
         Label($"{p.Time-start:0.00}  /  {span:0.00} s",x+90,y+11,14,Text,bold);
@@ -60,14 +67,16 @@ public partial class Studio
         Button(new(x+102,y+56,113,36),"Prev event",()=>ReplayJump(p,-1));
         Button(new(x+222,y+56,113,36),"Next event",()=>ReplayJump(p,1));
         Button(new(x+342,y+56,81,36),Number(ReplayRates[p.Rate],"0.##")+"×",()=>p.Rate=(p.Rate+1)%ReplayRates.Length);
-        Button(new(x+430,y+56,146,36),ReplayViews[p.Angle],()=>CycleReplayCamera(p),hint:"Replay camera  ·  C / Y");
+        int angle=(int)p.Angle,count=ReplayViewCount(p);
+        Button(new(x+430,y+56,146,36),$"{ReplayViews[angle]}   {angle+1}/{count}",()=>CycleReplayCamera(p),
+            hint:$"Next camera · {ReplayViews[(angle+1)%count]} · C / Y");
         Button(new(x+583,y+56,129,36),"Saved clips",()=>OpenReplayLibrary(false));
         Button(new(x+719,y+56,161,36),"Return to live",ReturnToLive,primary:true);
         Button(new(x,y+101,114,32),"Set start",p.Index<p.Last?()=>p.First=p.Index:null);
         Button(new(x+121,y+101,106,32),"Set end",p.Index>p.First?()=>p.Last=p.Index:null);
         Button(new(x+234,y+101,94,32),"Reset trim",()=>{p.First=0;p.Last=last;});
         Button(new(x+335,y+101,162,32),$"Save clip · {ReplayDuration:0.00} s",()=>OpenReplayLibrary(true));
-        Label(usingPad?"LB / RB   Seek     Y   Camera     A   Choose     B   Return":"← / →   Seek     C   Camera     Space   Play / pause     Esc   Return",
+        Label(usingPad?"LB / RB   Seek     Y   Camera     A   Choose     B   Return":"← →  Seek    C  Camera    Space  Play/pause    Esc  Return",
             x+880,y+117,13,Dim,medium,1);
         if(!libraryOpen) padArea=FocusedTarget().Area;
         if(!libraryOpen && padArea.HasArea() && (usingPad || keyboardFocus)) DrawStyleBox(padOutline,padArea.Grow(3));

@@ -2,6 +2,14 @@
 
 ## TrackLab 0.5 development
 
+Build `0.5-20261222.172042` · Preview 92
+
+- Replay clears the live TV focus when you open it. Cycle through six cameras with C or Y, plus Pit pan and Pit wheel during service.
+- Taking over from TV switches to Chase. A routine AI radio check waits for the flying-lap call.
+- Use LB and RB to browse built-in circuits and their layouts. Done in About now takes controller and keyboard focus.
+- The pit camera pulls back earlier. Air tools, tyre set-down and wheel fitting have distinct sounds.
+- The session report counts actual line crossings, excluding partial laps interrupted by a pit stop.
+
 Build `0.5-20261222.163951` · Preview 91
 
 - On the Compatibility renderer, the first switch to a fully overcast sky reuses the daylight fog shader to reduce stutter.

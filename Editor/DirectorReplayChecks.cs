@@ -98,7 +98,7 @@ public partial class Studio
         selectedTyres=TyreCompound.Medium;
         StartSession();
         SetBroadcast(0);
-        SetCinematicFocus(0,0,0);
+        useFocus=true;
         void KeyDown(Key key)
         {
             using var e=new InputEventKey{Keycode=key,Pressed=true};
@@ -141,6 +141,7 @@ public partial class Studio
             string previousScene=FrameScene;
             WatchReplay();
             Check(playback!=null && playback.Body!=model && !model.Visible && !rubber.Visible,"separate playback scene");
+            Check(!focusScreen.Visible && focusSettings==default && shown==0,"live lens cleared on replay entry");
             playback!.Playing=false;
             Check(FrameScene=="Replay" && fpsText.IsVisibleInTree(),"FPS in replay");
             return ()=>
@@ -167,13 +168,22 @@ public partial class Studio
             Until(()=>race.ArrivingAtPit,750,.05,"arrival");
             Check(race.QueueTyres(TyreCompound.Soft),"queue Soft");
             multiplier=1;
+            CameraMode(Chase.Director);
+            Until(()=>System.Numerics.Vector2.Distance(race.Position,race.Bay.Position)<40,1600,.05,"pit approach");
+            Check(race.ArrivingAtPit && camera.Fov>=58,"wide TV lead-in before service");
+            await capture("Replay-Approach");
+            int crossings=runCrossings;
             Until(()=>race.ServiceRemaining>0,1600,.05,"service begins");
             Until(()=>race.CompletedStops==1,120,.05,"service releases");
+            Check(runCrossings==crossings,"a pit reset is not a timing-line crossing");
             for(int i=0;i<8;i++) TickSession(.05);
             CameraMode(Chase.Aerial); TickSession(.06);
             CameraMode(Chase.Circuit); TickSession(.06);
             CameraMode(Chase.Director);
             TickSession(.06);
+            UpdateLensFlares();
+            var liveFocus=focusSettings;
+            Check(focusScreen.Visible && liveFocus.X>0,"live TV enters replay with a focused car");
             controlsTime=5;
             await capture("Replay-TV");
             var tv=targets.Single(t=>t.Hint=="Pause live driving and review this run");
@@ -184,6 +194,13 @@ public partial class Studio
             try { focused=true; playback.Playing=true; _Process(.05); }
             finally { focused=hadFocus; }
             Check(playback.Time>firstTime && !racePaused,"TV advances the replay while a live run is held");
+            KeyDown(Key.Space);
+            int service=Find(ClipEvent.Service),fit=Find(ClipEvent.Fitted),release=Find(ClipEvent.Release);
+            int mid=(service+fit)/2;
+            SeekReplay(playback,playback.Tape[mid].At);
+            Check(!playback.Playing && playback.Angle==ReplayView.Recorded && playback.Body.GetNode<Node3D>("PitCrew").Visible &&
+                !focusScreen.Visible && focusSettings==default && shown==0,"paused recorded pit seek stays sharp");
+            await capture("Replay-Service");
             // Simulate one dip with the counter off. Exercise the real frame
             // sampler and do not advance the replay clock or live physics.
             ToggleFps();
@@ -211,9 +228,10 @@ public partial class Studio
                 ToggleFps();
             }
             liveReturn();
+            Check(focusScreen.Visible && focusSettings.IsEqualApprox(liveFocus),"live TV focus restored");
             PauseRace(true);
+            UpdateLensFlares();
             await capture("Replay-Pause");
-            int service=Find(ClipEvent.Service),fit=Find(ClipEvent.Fitted),release=Find(ClipEvent.Release);
             Check(service<fit && release==fit && race.Compound==TyreCompound.Soft,"lock, fit and release order");
             var restore=BeginReview();
             var p=playback!;
@@ -243,11 +261,24 @@ public partial class Studio
             double angleTime=p.Time;
             var lens=camera.Transform;
             Pad(JoyButton.A);
-            Check(p.Angle==1 && p.Time==angleTime && camera.Transform!=lens,"same moment from chase");
+            Check(p.Angle==ReplayView.Chase && p.Time==angleTime && camera.Transform!=lens,"same moment from chase");
             Pad(JoyButton.A); Pad(JoyButton.A);
-            Check(p.Angle==3 && p.Time==angleTime && camera.Near==p.Body.CameraMount.Near,"same moment onboard");
+            Check(p.Angle==ReplayView.Onboard && p.Time==angleTime && camera.Near==p.Body.CameraMount.Near,"same moment onboard");
             Pad(JoyButton.Y);
-            Check(p.Angle==0 && p.Time==angleTime,"recorded angle wraps without a time jump");
+            Check(p.Angle==ReplayView.Circuit && p.Time==angleTime && !p.Body.InCabin &&
+                camera.Projection==Camera3D.ProjectionType.Orthogonal,"circuit map from the same frame");
+            await capture("Replay-Circuit");
+            Pad(JoyButton.Y);
+            Check(p.Angle==ReplayView.TV && p.Time==angleTime && camera.Transform.IsFinite() &&
+                camera.Projection==Camera3D.ProjectionType.Perspective,"independent TV lens");
+            await capture("Replay-Trackside");
+            var tripod=camera.Transform;
+            SeekReplay(p,tape[0].At);
+            SeekReplay(p,angleTime);
+            Check(camera.Transform.IsEqualApprox(tripod),"TV tripod independent of seek direction");
+            for(int i=0;i<3 && p.Angle!=ReplayView.Recorded;i++) Pad(JoyButton.Y);
+            Check(p.Angle==ReplayView.Recorded && p.Time==angleTime && camera.Transform.IsEqualApprox(lens),
+                "recorded angle wraps without a time jump");
             selectedPad=-1;
             foreach(var kind in new[]{Chase.Aerial,Chase.Circuit})
             {
@@ -256,11 +287,9 @@ public partial class Studio
                 Check(camera.Projection==Camera3D.ProjectionType.Orthogonal && camera.Size==tape[at].OrthoSize &&
                     camera.Far==tape[at].Far,"recorded projection "+kind);
             }
-            int mid=(service+fit)/2;
             SeekReplay(p,tape[mid].At);
             Check(p.Body.Compound==TyreCompound.Medium && p.Body.GetNode<Node3D>("PitCrew").Visible,
                 "pit crew before fitting");
-            await capture("Replay-Service");
             SeekReplay(p,tape[fit].At);
             Check(p.Body.Compound==TyreCompound.Soft && !p.Body.GetNode<Node3D>("PitCrew").Visible,
                 "release updates the visible set");
@@ -273,7 +302,27 @@ public partial class Studio
             await frame();
             Click(replayTimeline.Position+new Vector2(172,92));
             Check(p.First==service-1 && p.Last==tape.Count-2,"inclusive trim controls");
-            VerifyReplayPayload(SaveReplayBytes());
+            var serviceBytes=SaveReplayBytes();
+            VerifyReplayPayload(serviceBytes);
+            Check(PlayReplayBytes(serviceBytes),"reopen trim with pit service");
+            var pit=playback!;
+            KeyDown(Key.Space);
+            Check(ReplayViewCount(pit)==6,"pit cameras hidden on approach");
+            SeekReplay(pit,pit.Tape[mid-p.First].At);
+            double stopTime=pit.Time;
+            Check(ReplayViewCount(pit)==8,"service cameras available on saved clip");
+            for(int i=0;i<6;i++) KeyDown(Key.C);
+            Check(!pit.Playing && pit.Angle==ReplayView.PitPan && pit.Time==stopTime && camera.Near==.12f,"same service from pan");
+            await capture("Replay-PitPan");
+            var pan=camera.Transform;
+            KeyDown(Key.C);
+            Check(pit.Angle==ReplayView.PitWheel && pit.Time==stopTime && camera.Near==.045f &&
+                camera.Transform!=pan,"same service from wheel");
+            await capture("Replay-PitWheel");
+            SeekReplay(pit,pit.Tape[release-p.First].At);
+            Check(pit.Angle==ReplayView.TV && ReplayViewCount(pit)==6,"release leaves the wheel camera");
+            KeyDown(Key.C);
+            Check(pit.Angle==ReplayView.Recorded,"non-service camera cycle");
             restore();
             VerifyReplayDamage(tape[tape.Count-1]);
             VerifyReplayContact(tape[tape.Count-1]);

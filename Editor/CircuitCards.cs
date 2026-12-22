@@ -9,18 +9,41 @@ public partial class Studio
     Circuit[] libraryEntries=[];
     readonly Dictionary<int,Layout> libraryPageMaps=new();
     Circuit[]? libraryCircuits;
+    readonly List<(Rect2 Card,Rect2 Open)> circuitChoices=[];
+    Rect2 firstSavedCircuit;
+
+    // Bumpers step between cards without stopping on Copy or New layout.
+    // Saved rows and multi-page layout lists retain their paging controls.
+    bool StepCircuitFocus(int direction)
+    {
+        if(drawnPage!=CurrentPage || deskOpen || importPreview!=null || revisions!=null ||
+            dialog==Dialog.Layouts && venueRoutes.Length>RoutesPerPage) return false;
+        int count=circuitChoices.Count;
+        for(int i=0;i<count;i++)
+        {
+            if(!circuitChoices[i].Card.Encloses(padArea)) continue;
+            var next=circuitChoices[(i+direction+count)%count].Open;
+            if(next!=padArea) PlayCue(Cue.Focus);
+            padArea=next;
+            QueueRedraw();
+            return true;
+        }
+        return false;
+    }
 
     void DrawLibraryCircuits(float x,float y,float trim)
     {
         // Keep the indexed race and benchmark routes stable. The first routes
         // supply the artwork for venues with several layouts.
         libraryCircuits??=[..examples,airfield[0],city[0],snetterton[0]];
+        circuitChoices.Clear();
         for(int i=0;i<libraryCircuits.Length;i++)
         {
             var course=libraryCircuits[i];
             if(!miniatures.TryGetValue(course.Name,out var road))
                 miniatures[course.Name]=road=Geometry.Build(course);
             Rect2 card=new(x+i%6*154,y+i/6*(162-trim),146,150-trim);
+            circuitChoices.Add((card,card));
             bool lit=Hot(card) || (keyboardFocus || usingPad) && card.Encloses(padArea);
             Box(card,lit?Hover:Ink,10);
             DrawCircuitArt(course,road,new(card.Position+new Vector2(3,3),new(card.Size.X-6,card.Size.Y-56)),lit);

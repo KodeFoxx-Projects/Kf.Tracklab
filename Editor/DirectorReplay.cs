@@ -18,7 +18,9 @@ public partial class Studio
         internal bool Weather, Spray, Lens, Scrubbing;
         internal bool Model,Double,Truck,Ghost,Route,Playing=true,KeyFocus,Pad;
         internal Rect2 Focus;
-        internal int Angle,Rate=2,Index=-1;
+        internal ReplayView Angle;
+        internal int Rate=2,Index=-1,TvInterval=-1;
+        internal Vector3? TvEye;
         internal double Time=tape[0].At;
     }
     Playback? playback;
@@ -50,6 +52,11 @@ public partial class Studio
             KeyFocus=keyboardFocus,Pad=usingPad,Focus=padArea
         };
         sound.Silence(true);
+        // Clips store camera poses, but no focus plane or flare sources.
+        // The live lens pass is suspended during playback, including seeks.
+        SetCinematicFocus(0,0,0);
+        submitted=0;
+        EndLensFrame();
         spray?.Hide(); lensRain?.Hide();
         model.Hide(); doubleCar?.Hide(); rig?.Hide(); ghostCar?.Hide(); route.Hide();
         targets.Clear();
@@ -80,6 +87,7 @@ public partial class Studio
         world.RoadLights(race.TrackWetness>0 && !inRecovery?model:null);
         if(spray!=null) spray.Visible=p.Spray;
         if(lensRain!=null) lensRain.Visible=p.Lens;
+        UpdateLensFlares();
         sound.Silence(racePaused || muted);
         keyboardFocus=p.KeyFocus; usingPad=p.Pad; padArea=p.Focus;
         padArmed=false;
@@ -145,22 +153,74 @@ public partial class Studio
             p.Rig.SetBed(Math.Clamp(a.Bed.Basis.GetEuler().X/(.038f+.003f*a.Fleet),0,1),false,carHalfWidth,carHalfLength);
         }
         else p.Rig?.Hide();
-        if(p.Angle==0 && a.OrthoSize>0)
-            camera.SetOrthogonal(b.OrthoSize>0?Mathf.Lerp(a.OrthoSize,b.OrthoSize,blend):a.OrthoSize,a.Near,a.Far);
-        else camera.SetPerspective(Mathf.Lerp(a.Fov,b.Fov,blend),a.Near,a.Far);
-        bool recordedOnboard=p.Angle==0 && a.Camera==(int)Chase.Onboard;
-        body.CabinView(recordedOnboard || p.Angle==3);
+        if(a.Remaining<=0 && p.Angle is ReplayView.PitPan or ReplayView.PitWheel) p.Angle=ReplayView.TV;
+        bool recordedOnboard=p.Angle==ReplayView.Recorded && a.Camera==(int)Chase.Onboard;
+        body.CabinView(recordedOnboard || p.Angle==ReplayView.Onboard);
         CabinRain(body.InCabin);
-        if(p.Angle==3) body.MountLens(camera);
-        else if(p.Angle==0) camera.Transform=a.Lens.InterpolateWith(b.Lens,blend);
-        else
+        switch(p.Angle)
         {
-            var aim=body.Position+Vector3.Up;
-            var eye=p.Angle==1?body.Transform*new Vector3(0,3,8):aim+new Vector3(6,16,5);
-            camera.LookAtFromPosition(eye,aim);
+            case ReplayView.Recorded:
+                if(a.OrthoSize>0)
+                    camera.SetOrthogonal(b.OrthoSize>0?Mathf.Lerp(a.OrthoSize,b.OrthoSize,blend):a.OrthoSize,a.Near,a.Far);
+                else camera.SetPerspective(Mathf.Lerp(a.Fov,b.Fov,blend),a.Near,a.Far);
+                camera.Transform=a.Lens.InterpolateWith(b.Lens,blend);
+                break;
+            case ReplayView.Onboard: body.MountLens(camera); break;
+            case ReplayView.Circuit: FrameCircuit(85); break; // clear the replay panel
+            case ReplayView.TV: FrameReplayTV(p); break;
+            case ReplayView.PitWheel: FramePitWheel(body); break;
+            case ReplayView.PitPan:
+                FramePitLens(ServiceLens(carClass,layout.PitSide,body.ServiceVariation,a.Service.Duration,a.Remaining),body);
+                break;
+            default:
+                // A recorded telephoto shot must not crop the independent chase view.
+                var aim=body.Position+Vector3.Up;
+                var eye=p.Angle==ReplayView.Chase?body.Transform*new Vector3(0,3,8):aim+new Vector3(6,16,5);
+                camera.SetPerspective(p.Angle==ReplayView.Chase?58:48,.12f,4500);
+                camera.LookAtFromPosition(eye,aim);
+                break;
         }
         if(p.Time>=tape[last].At) p.Playing=false;
         QueueRedraw();
+    }
+
+    void FrameReplayTV(Playback p)
+    {
+        // Choose a fixed tripod for each three seconds of simulated motion.
+        // Reconstruct from the tape on a seek, without advancing the live director.
+        const int interval=3*120;
+        int shot=p.Tape[p.Index].MarkTick/interval;
+        if(p.TvInterval!=shot)
+        {
+            p.TvInterval=shot;
+            p.TvEye=null;
+            int i=p.Index;
+            while(i>0 && p.Tape[i-1].MarkTick/interval==shot) i--;
+            var start=p.Tape[i].Car;
+            var subject=start.Origin+Vector3.Up;
+            var ahead=subject-start.Basis.Z*45;
+            BuildStands();
+            float best=90*90;
+            foreach(var station in stands)
+            {
+                float score=station.Lens.DistanceSquaredTo(ahead);
+                if(score>=best || !world.InSight(station.Lens,subject)) continue;
+                best=score;
+                p.TvEye=station.Lens;
+            }
+        }
+        var body=p.Body;
+        var aim=body.Position+Vector3.Up*(carClass==CarClass.Truck?1.55f:.82f);
+        var eye=p.TvEye.GetValueOrDefault();
+        if(!p.TvEye.HasValue || eye.DistanceTo(aim) is <8 or >175 || !world.InSight(eye,aim))
+        {
+            eye=body.Transform*new Vector3(4,4,12);
+            if(!world.InSight(eye,aim)) eye=body.Transform*new Vector3(0,3,7);
+        }
+        float frame=carClass==CarClass.Truck?14:10;
+        float fov=Mathf.RadToDeg(2*MathF.Atan(frame*.5f/eye.DistanceTo(aim)));
+        camera.SetPerspective(Math.Clamp(fov,2.1f,80),.24f,4500);
+        camera.LookAtFromPosition(eye,aim);
     }
 
     static bool SameReplayWheels(ReadOnlySpan<RaceCar.WheelPose> a,ReadOnlySpan<RaceCar.WheelPose> b)

@@ -8,7 +8,7 @@ public partial class Studio
     const float Sting=Reveal+1f;
     bool home;
     bool choosingHotlap,returnToHotlap;
-    Rect2 hotlapButton;
+    Rect2 hotlapButton,aboutButton;
     void ChooseHotlap()
     {
         choosingHotlap=true;
@@ -179,7 +179,7 @@ public partial class Studio
         Button(new(x+263,Size.Y-84,73,40),"Log   F9",()=>Desk(0),bare:true);
         Button(new(Size.X-810,23,146,42),usingPad?"Run history":"Run history   R",OpenHistory,"log",
             hint:"Compare laps, corners and racing lines   ·   R");
-        var aboutButton=new Rect2(Size.X-654,23,118,42);
+        aboutButton=new Rect2(Size.X-654,23,118,42);
         FloatBox(aboutButton);
         Button(aboutButton,"About",()=>Open(Dialog.About),hint:"About TrackLab  ·  A");
         var graphicsButton=new Rect2(Size.X-526,23,164,42);

@@ -167,6 +167,11 @@ public partial class Studio
                 padArea=weatherButton;
             if(page.Dialog==Dialog.None && drawnPage.Dialog==Dialog.FirstDrive && (page.Home || page.Paused))
                 padArea=firstDriveButton;
+            if(page.Home && page.Dialog==Dialog.None && drawnPage.Dialog==Dialog.About)
+                padArea=aboutButton;
+            if(page.Dialog==Dialog.Library && drawnPage.Dialog==Dialog.Library && page.Subpage>=0 &&
+                drawnPage.Subpage>=0 && page.Subpage!=drawnPage.Subpage)
+                padArea=firstSavedCircuit;
             if(page.Home && page.Dialog==Dialog.None && drawnPage.Dialog==Dialog.Library && returnToHotlap)
             {
                 padArea=hotlapButton;
@@ -391,8 +396,11 @@ public partial class Studio
         { MoveLessonCursor(button==JoyButton.LeftShoulder?-1:1); return true; }
         if(WorkshopButton(button)) return true;
         if(!confirmExit && !confirmCrash && button is JoyButton.LeftShoulder or JoyButton.RightShoulder &&
-            (deskOpen || dialog is Dialog.Library or Dialog.Layouts) &&
-            PageMenu(button==JoyButton.LeftShoulder?-1:1)) return true;
+            (deskOpen || dialog is Dialog.Library or Dialog.Layouts))
+        {
+            int step=button==JoyButton.LeftShoulder?-1:1;
+            if(StepCircuitFocus(step) || PageMenu(step)) return true;
+        }
         if(deskOpen && !confirmExit && button is not (JoyButton.A or JoyButton.DpadLeft or JoyButton.DpadRight or JoyButton.DpadUp or JoyButton.DpadDown))
             return false; // The controller maps B and Pause before forwarding other desk controls.
         if(lapScreen && !confirmExit && !deskOpen && !mixOpen) return LapPad(button);

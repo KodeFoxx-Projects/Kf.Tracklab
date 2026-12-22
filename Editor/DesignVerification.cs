@@ -561,10 +561,12 @@ public partial class Studio
         Check(race.AutoDrive && padArmed,"sensitive curve turned drift into a takeover");
         SetTune(2,1,1,false);
         SetTune(2,2,1,false);
+        CameraMode(Chase.Director);
         for (int i=0;i<60;i++) Poll(.11f,.016f,.03f);
-        Check(race.AutoDrive && multiplier==8 && !usingPad,"small drift interrupted the AI or changed hints");
+        Check(race.AutoDrive && multiplier==8 && !usingPad && angle==Chase.Director,"small drift interrupted TV or changed hints");
         Poll(-.6f,0,.8f);
-        Check(!race.AutoDrive && race.GamepadDriving && multiplier==1 && steer<-.4f && gas>.7f && brake==0,"deliberate handoff");
+        Check(!race.AutoDrive && race.GamepadDriving && multiplier==1 && steer<-.4f && gas>.7f && brake==0 &&
+            angle==Chase.Chase,"deliberate axis handoff leaves TV for Chase");
         Check(usingPad && DrivingHint("Pause",2,112)=="Pause   Menu" && DrivingHint("AI drive",3,116)=="AI drive   View",
             "axis takeover did not show Xbox hints");
         Send(2,JoyButton.RightShoulder);

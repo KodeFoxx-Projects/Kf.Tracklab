@@ -26,7 +26,7 @@ public partial class Studio
         var close=new Rect2(r-56,y+16,40,40);
         if(Hot(close)) Box(close,rule,7);
         Icon("close",close.GetCenter(),White,21);
-        Register(close,CancelDialog,"Close  ·  Esc");
+        Register(close,CancelDialog,"Close  ·  Esc",PadFocus.Item);
 
         Label("Draw a circuit or copy an example. Corners and kerbs update as you move each point.",
             x+32,y+207,15,White);
@@ -63,6 +63,6 @@ public partial class Studio
         var done=new Rect2(r-150,y+474,118,42);
         Box(done,Hot(done)?new Color("ffbe8e"):orange,8);
         Center("Done",done,15,new Color("18181d"),bold);
-        Register(done,CancelDialog);
+        Register(done,CancelDialog,"Done",PadFocus.Initial);
     }
 }

@@ -257,10 +257,25 @@ public partial class Studio
         multiplier=1;
         if(source!="simulation")
         {
+            if(!race.AutoDrive && angle==Chase.Director)
+            {
+                // Pit TV temporarily borrows Director. Keep the service shot
+                // and change only a broadcast return view to Chase.
+                if(beforeService==null) CameraMode(Chase.Chase);
+                else if(beforeService==Chase.Director) beforeService=Chase.Chase;
+            }
             Notify(race.AutoDrive?"AI driving  ·  1×":"You are driving  ·  1×");
             if(DriverOnRadio && messagePriority<2 && pendingMarshal.Length==0 && !race.PitRequested)
             {
-                ResetRadio();
+                // A handback just after the stripe must let the engineer
+                // finish the flying-lap call before the routine exchange.
+                bool startQueued=radioQueue.Any(c=>c.Cue=="startlap" && c.Lap==race.Lap);
+                if(activeCue=="startlap" || startQueued)
+                {
+                    radioQueue.Clear();
+                    if(activeCue!="startlap") Radio("","startlap");
+                }
+                else ResetRadio();
                 Radio("","check");
                 Radio("","readback",true);
             }
@@ -595,6 +610,20 @@ public partial class Studio
         QueueRedraw();
     }
 
+    void FramePitWheel(RaceCar body)
+    {
+        int side=-layout.PitSide;
+        bool truck=carClass==CarClass.Truck;
+        var hub=body.ServiceWheel(side);
+        // The fitter kneels behind this axle. Look down from the front
+        // quarter, above the handoff, with space below for replay controls.
+        float scale=truck?1.22f:1;
+        var eye=hub+new Vector3(side*1.35f,2.1f,-1.34f)*scale;
+        var aim=hub+new Vector3(side*.42f,-.08f,0)*scale;
+        camera.SetPerspective(54,.045f,3000);
+        camera.LookAtFromPosition(body.ToGlobal(eye),body.ToGlobal(aim),body.Basis.Y);
+    }
+
     void FrameService(PitView view,PitService work,float remaining)
     {
         if(view==PitView.Wide) { PanService(work,remaining); return; }
@@ -605,12 +634,8 @@ public partial class Studio
         switch(view)
         {
             case PitView.Wheel:
-                var hub=model.ServiceWheel(side);
-                // Look forwards from the sill, between the two wheel teams.
-                eye=hub+new Vector3(side*(truck?.69f:.58f),truck?.4f:.34f,truck?1.44f:1.26f);
-                aim=hub+new Vector3(side*.48f,.11f,0);
-                fov=61;
-                break;
+                FramePitWheel(model);
+                return;
             case PitView.Onboard:
                 // Look over the wheel in the open cockpit. On closed cars,
                 // a roof-rail mount sees the exchange past the door pillars.
@@ -672,14 +697,14 @@ public partial class Studio
         return new(eye,aim,46+4*work+2*repair+(take==1?3:0));
     }
 
-    void FramePitLens(PitLens lens)
+    void FramePitLens(PitLens lens,RaceCar body)
     {
         camera.SetPerspective(lens.Fov,.12f,3000);
-        camera.LookAtFromPosition(model.ToGlobal(lens.Eye),model.ToGlobal(lens.Aim),model.Basis.Y);
+        camera.LookAtFromPosition(body.ToGlobal(lens.Eye),body.ToGlobal(lens.Aim),body.Basis.Y);
     }
 
     void PanService(PitService work,float remaining)=>
-        FramePitLens(ServiceLens(carClass,layout.PitSide,model.ServiceVariation,work.Duration,remaining));
+        FramePitLens(ServiceLens(carClass,layout.PitSide,model.ServiceVariation,work.Duration,remaining),model);
 
     // Only the TV director sees the approach and pull-away. Other driving
     // views retain control until lock and return immediately on release.
@@ -688,14 +713,26 @@ public partial class Studio
         bool entry=race.ArrivingAtPit;
         if(!entry && (!pitDeparture || releaseTick<0 || runTick-releaseTick is <0 or >216)) return false;
         float distance=V.Distance(race.Position,race.Bay.Position);
-        if(distance>22) return false;
-        float blend=Mathf.SmoothStep(0,entry?22:14,distance);
+        if(distance>(entry?52:22)) return false;
+        // Give the approaching car room to travel into the shot. Ease back
+        // to the exact opening service pose as the car settles on its marks.
+        float blend=Mathf.SmoothStep(0,entry?30:14,distance);
         int take=entry?model.ServiceVariation:(race.CompletedStops+2)%3;
         float duration=PitService.RoutineSeconds(carClass);
         var lens=ServiceLens(carClass,layout.PitSide,take,duration,entry?duration:0);
-        var track=new Vector3(-layout.PitSide*8.6f,4.6f,entry?-7:7);
-        FramePitLens(new(lens.Eye.Lerp(track,blend),lens.Aim.Lerp(new(0,.8f,-2.5f),blend),lens.Fov+5*blend));
+        var track=entry?new Vector3(-layout.PitSide*10.4f,6.6f,-11):new Vector3(-layout.PitSide*8.6f,4.6f,7);
+        var aim=entry?new Vector3(0,.8f,-6):new Vector3(0,.8f,-2.5f);
+        FramePitLens(new(lens.Eye.Lerp(track,blend),lens.Aim.Lerp(aim,blend),lens.Fov+(entry?12:5)*blend),model);
         return true;
+    }
+
+    void FrameCircuit(float lift=32)
+    {
+        var (low,high)=Bounds(layout);
+        float scale=Math.Min((Size.X-520)/(high.X-low.X+70),(Size.Y-266)/(high.Y-low.Y+130));
+        camera.SetOrthogonal(Size.Y/scale,1,6500);
+        camera.Position=World((low+high)*.5f+new V(0,lift/scale),2000);
+        camera.Rotation=new Vector3(-Mathf.Pi/2,0,0);
     }
 
     void FollowCar(float dt)
@@ -752,15 +789,7 @@ public partial class Studio
             return;
         }
         if (angle==Chase.Director) { if(!PitTransit()) DirectCar(dt); return; }
-        if (angle==Chase.Circuit)
-        {
-            var (low,high)=Bounds(layout);
-            float scale=Math.Min((Size.X-520)/(high.X-low.X+70),(Size.Y-266)/(high.Y-low.Y+130));
-            camera.SetOrthogonal(Size.Y/scale,1,6500);
-            camera.Position=World((low+high)*.5f+new V(0,32/scale),2000);
-            camera.Rotation=new Vector3(-Mathf.Pi/2,0,0);
-            return;
-        }
+        if (angle==Chase.Circuit) { FrameCircuit(); return; }
         V f=V.Lerp(facing,race.Forward,dt<=0?1:1-MathF.Exp(-10*dt));
         facing=f.LengthSquared()<.0001f ? race.Forward : V.Normalize(f);
         // Widen the lens over each car's own useful speed range. Damping keeps

@@ -356,11 +356,29 @@ public partial class Studio
             check(radioQueue.Single().Cue=="startlap","pause preserves pending start without advancing radio");
             PauseRace(false); RadioFrame(2);
             check(activeCue=="startlap","eligible start survives pause");
+            SwitchDriver();
+            RadioFrame(.75f);
+            float remaining=radioTime;
+            string caption=transmission;
+            ScreenDriver();
+            check(race.AutoDrive && activeCue=="startlap" && transmission==caption && radioTime==remaining &&
+                radioQueue.Select(c=>c.Cue).SequenceEqual(["check","readback"]),"AI waits for active flying-lap call");
+            RadioFrame(2);
+            check(activeCue=="check" && speaker=="PIT WALL","radio check follows flying-lap call");
+            RadioFrame(2);
+            check(activeCue=="readback" && speaker=="DRIVER","AI answers after flying-lap call");
             void QueueStart()
             {
                 ResetRadio(); Radio("","go"); Radio("","startlap");
                 check(radioQueue.Single().Cue=="startlap","eligible call queued");
             }
+            SwitchDriver();
+            QueueStart();
+            ScreenDriver();
+            check(activeCue=="go" && radioQueue.Select(c=>c.Cue).SequenceEqual(["startlap","check","readback"]),
+                "AI waits for queued flying-lap call");
+            Radio("","red",priority:3);
+            check(activeCue=="red" && radioQueue.Count==0,"urgent call supersedes handover exchange");
             QueueStart();
             changingWeather=true;
             RadioFrame(2);

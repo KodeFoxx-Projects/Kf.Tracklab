@@ -91,6 +91,7 @@ public partial class Studio
         Button(new(r-184,y+23,142,36),"Copy current",()=>CopyTrack(track),
             hint:"Copy the current design, including unsaved edits  ·  Ctrl / Cmd + D");
         Label(choosingHotlap?"CHOOSE A CIRCUIT OR START A NEW DESIGN":"CIRCUITS",x,y+91,12,Dim,bold);
+        if(usingPad) Label("LB / RB   Change circuit",r-483,y+91,12,Dim,medium,1);
         if(choosingHotlap && track.Closed)
             Button(new(r-467,y+72,270,34),"Drive current design",()=>{
                 EnterStudio();
@@ -106,6 +107,7 @@ public partial class Studio
         Label("SAVED CIRCUITS",x,y+327,12,Dim,bold);
         menuList=new(x,y+311,r-x,195);
         int pages=(saved.Length+2)/3;
+        firstSavedCircuit=default;
         if (pages>1)
         {
             Label(usingPad?"LB / RB   Change page":"PgUp / PgDn   Change page",x+159,y+327,12,Dim);
@@ -117,6 +119,7 @@ public partial class Studio
         {
             string entry=saved[page*3+i];
             Rect2 line=new(x,y+350+i*54,r-x,48);
+            if(i==0) firstSavedCircuit=line;
             Box(line,Hot(line)?Hover:Ink,7);
             int index=page*3+i;
             if(index<libraryEntries.Length && libraryEntries[index].Name==entry)

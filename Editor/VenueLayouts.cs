@@ -85,6 +85,7 @@ public partial class Studio
             source.VenueId==Snetterton.Id?"Choose the full circuit, the shorter 200 or the independent 100 infield loop.":
             "Open a route to edit it, or create a layout to try a different course at this venue.",x,y+80,15,Dim);
         int start=venuePage*RoutesPerPage;
+        circuitChoices.Clear();
         for(int i=0;i<RoutesPerPage && i+start<venueRoutes.Length;i++)
         {
             var row=venueRoutes[start+i];
@@ -117,7 +118,9 @@ public partial class Studio
                     _=>"Infield loop via Firmans" }
                 : !c.Closed?"Open draft":l.Conflict!=null?"Check course in Design":"Closed circuit";
             Label(caption,left,y+324,13,Dim,null,0,246);
-            Button(new(left,y+352,103,40),choosingHotlap && c.Closed?"Drive":"Open",()=>OpenVenueCircuit(c.Copy()),primary:true,
+            var open=new Rect2(left,y+352,103,40);
+            circuitChoices.Add((card,open));
+            Button(open,choosingHotlap && c.Closed?"Drive":"Open",()=>OpenVenueCircuit(c.Copy()),primary:true,
                 hint:"Open layout  ·  "+c.Name,padDefault:i==0);
             Button(new(left+111,y+352,135,40),"New layout",CanBranch(c)?()=>BranchLayout(c):null,
                 hint:"New layout from "+c.Name);
@@ -125,6 +128,8 @@ public partial class Studio
         menuList=new(x,y+107,r-x,370);
         int pages=(venueRoutes.Length+RoutesPerPage-1)/RoutesPerPage;
         Label("A new layout keeps its own corners, kerbs and pit settings.",x,y+453,14,Dim);
+        if(usingPad && pages==1 && venueRoutes.Length>1)
+            Label("LB / RB   Change layout",r,y+453,12,Dim,medium,1);
         if(pages>1)
         {
             Label(usingPad?"LB / RB   Change page":"PgUp / PgDn   Change page",r-157,y+453,12,Dim,medium,1);

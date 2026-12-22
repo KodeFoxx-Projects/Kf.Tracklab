@@ -110,10 +110,25 @@ public partial class Studio
         usingPad=true;
         PadMenuButton(JoyButton.DpadRight);
         Check(padArea==norfolk.Area,"D-pad reaches Snetterton");
+        foreach(var card in cards)
+        {
+            PadMenuButton(JoyButton.RightShoulder);
+            Check(padArea==card.Area && page==0,"RB cycles built-in circuits in grid order");
+        }
+        PadMenuButton(JoyButton.LeftShoulder);
+        Check(padArea==antwerp.Area,"LB returns to Antwerp");
+        PadMenuButton(JoyButton.RightShoulder);
         PadMenuButton(JoyButton.A);
         await frame();
         Check(dialog==Dialog.Layouts && venueRoutes.Select(v=>PostcardCache.Key(v.Design)).Distinct().Count()==3,
             "unique Snetterton layouts");
+        foreach(int i in new[]{1,2,0})
+        {
+            PadMenuButton(JoyButton.RightShoulder);
+            Check(FocusedTarget().Hint=="Open layout  ·  "+venueRoutes[i].Design.Name,"RB cycles layout actions");
+        }
+        PadMenuButton(JoyButton.LeftShoulder);
+        Check(FocusedTarget().Hint=="Open layout  ·  Snetterton 100","LB wraps layouts");
         PadMenuButton(JoyButton.B);
         await frame();
         Check(dialog==Dialog.Library && padArea==norfolk.Area,"Back restores Snetterton pad focus");
@@ -131,10 +146,12 @@ public partial class Studio
         await frame();
         int rendered=PostcardRenders;
         Check(headless || rendered==(bakeCards?originals.Length+1:1),"only custom layouts need rendering");
-        ShowRoutePage(1);
+        PadMenuButton(JoyButton.RightShoulder);
         await Draw("Circuit-Saved");
-        ShowRoutePage(0);
+        Check(venuePage==1 && FocusedTarget().Hint=="Open layout  ·  "+copy.Name,"RB reaches saved layouts");
+        PadMenuButton(JoyButton.LeftShoulder);
         await Draw("Circuit-Return");
+        Check(venuePage==0,"LB restores the stock layout page");
         Check(PostcardRenders==rendered,"unchanged page rendered twice");
         if(!headless)
         {
@@ -174,6 +191,23 @@ public partial class Studio
                 GD.Print("Card fallback passed · 1 custom, 1 edit, 1 missing resource");
             }
         }
+        Open(Dialog.None);
+        Welcome();
+        await frame();
+        padArea=aboutButton;
+        PadMenuButton(JoyButton.A);
+        await frame();
+        Check(dialog==Dialog.About && FocusedTarget().Hint=="Done","About selects Done");
+        PadMenuButton(JoyButton.A);
+        await frame();
+        Check(dialog==Dialog.None && home && padArea==aboutButton,"Done returns to About");
+        KeyPress(Key.A);
+        await frame();
+        KeyPress(Key.Tab);
+        Check(keyboardFocus && FocusedTarget().Hint=="Done","Tab reaches Done");
+        KeyPress(Key.Enter);
+        await frame();
+        Check(dialog==Dialog.None && home && padArea==aboutButton,"Enter returns to About");
         GD.Print($"Circuit cards passed · built-in={originals.Length} loaded={stockCards.Count} renders={PostcardRenders}");
     }
 }

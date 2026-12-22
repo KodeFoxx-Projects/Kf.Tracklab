@@ -185,13 +185,14 @@ public partial class TrackAudio : Node
             player.StreamPaused=false;
             player.VolumeDb=-80;
             if(player!=shift && player!=bark && player!=kerb && player!=impact && player!=comms &&
-                player!=voice && player!=diesel && player!=crane && player!=fragments &&
+                player!=voice && player!=diesel && player!=crane && player!=fragments && player!=pitAir &&
                 Array.IndexOf(pitPlayers,player)<0) player.Play();
         }
     }
 
     public void CancelOneShots()
     {
+        pitAir?.Stop();
         foreach(var player in pitPlayers) player.Stop();
         StopVoice();
         impact.Stop();
@@ -551,6 +552,26 @@ internal static class MotorSynth
             }
         }
         return Pcm(samples);
+    }
+
+    // Low compressor harmonics and band-limited air. Crossfade the noise
+    // seam so a long service has no repeating click.
+    public static byte[] PitAir()
+    {
+        const int length=Rate*2;
+        var samples=new float[length+Rate/100];
+        var random=new Random(244);
+        float low=0,high=0;
+        for(int i=0;i<samples.Length;i++)
+        {
+            float n=random.NextSingle()*2-1;
+            low+=.032f*(n-low);
+            high+=.32f*(n-high);
+            float t=Tau*i/Rate;
+            float pump=.12f*MathF.Sin(97*t)+.048f*MathF.Sin(194*t);
+            samples[i]=pump+(.49f+.08f*MathF.Sin(t*3.5f))*(high-low);
+        }
+        return Loop(samples,length);
     }
 
     public static byte[] Wind()

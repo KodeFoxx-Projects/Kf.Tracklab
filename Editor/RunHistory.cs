@@ -13,7 +13,7 @@ public partial class Studio
 {
     TelemetryStore? telemetry;
     string runId="", lineKey="";
-    int runTick, runLap, owners;
+    int runTick, runLap, runCrossings, owners;
     bool mixedWeatherSector;
     (int Lap,bool AI,float Metres)? limitEvent;
     bool recordTelemetry=true;
@@ -60,7 +60,7 @@ public partial class Studio
         else liveLaps=new();
         keepStint=breakBefore=false;
         lastOwner=0;
-        runTick=runLap=owners=0;
+        runTick=runLap=runCrossings=owners=0;
         // A live forecast can begin halfway through a sector. The simulation
         // keeps its clock, but the new recording did not see the whole gate.
         mixedWeatherSector=changingWeather && race.SectorTime>0 && race.SectorStatus!=SplitStatus.Empty;
@@ -109,7 +109,7 @@ public partial class Studio
         }
         if(!keepStint) liveLaps=new();
         ReleaseLapReview();
-        if(runId.Length!=0) playtest?.Write("telemetry",$"Run ended · {runTick/120} s · {runLap} crossings");
+        if(runId.Length!=0) playtest?.Write("telemetry",$"Run ended · {runTick/120} s · {runCrossings} crossings");
         runId="";
         pendingLines=null;
         StopLineTrials();
@@ -217,6 +217,8 @@ public partial class Studio
     string Ownership=>owners switch { 1=>"AI", 2=>"Manual", 3=>"Assisted", _=>"Unclassified" };
     void FinishTraceLap()
     {
+        // A pit reset also advances the history index, without crossing the line.
+        runCrossings++;
         bool valid=!changingWeather && race.LastCrossingTimed;
         firstDrive?.Crossing(valid,owners,race.LastLap,runLap);
         if(valid)
