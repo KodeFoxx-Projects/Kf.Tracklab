@@ -275,7 +275,11 @@ public partial class Studio
             }
             if(OS.GetCmdlineUserArgs().Contains("--engineer-probe"))
             {
-                VerifyEngineer();
+                // Only the probe may tick the race while it waits on SQLite.
+                bool processing=IsProcessing();
+                SetProcess(false);
+                try { await VerifyEngineer(); }
+                finally { SetProcess(processing); }
                 return;
             }
             if(OS.GetCmdlineUserArgs().Contains("--hard-push-probe"))

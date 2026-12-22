@@ -225,8 +225,23 @@ public partial class Studio
         tvTracking=false;
     }
 
+    // Keep the frame crossing one second, including a stall that starts
+    // inside that window. Summarise only after the timed pass has ended.
+    string OpeningFrameStats()
+    {
+        int count=0;
+        ulong elapsed=0;
+        while(count<tvAll.Count && elapsed<1_000_000) elapsed+=tvAll[count++];
+        var frames=tvAll.GetRange(0,count);
+        frames.Sort();
+        return Invariant($" firstSecondFrames={count} firstSecondP95Ms={frames[(95*count-1)/100]*.001:F3} firstSecondMaxMs={frames[^1]*.001:F3} firstSecondOver50={frames.Count(t=>t>=50_000)}")+
+            Invariant($" firstFrameMs={tvAll[0]*.001:F3}")+
+            (tvAll.Count>1 ? Invariant($" secondFrameMs={tvAll[1]*.001:F3}") : "");
+    }
+
     void FinishTVReport(double elapsed)
     {
+        string openingStats=tvInteractive ? "" : OpeningFrameStats();
         tvAll.Sort();
         float p95=tvAll[(95*tvAll.Count-1)/100]*.001f;
         double p99=tvAll[(99*tvAll.Count-1)/100]*.001;
@@ -241,7 +256,7 @@ public partial class Studio
         string report=Invariant($"avgFps={tvTotal/elapsed:F1} p95Ms={p95:F2} targetFps={FrameGoal} meanMet={tvTotal/elapsed>=FrameGoal} p95Met={MeetsFrameBudget(p95,FrameGoal)}")+
             Invariant($" frames={tvTotal} elapsed={elapsed:F3} p99Ms={p99:F2} maxMs={tvAll[^1]*.001:F1} over50={tvSlowCount} cuts={tvCutCount} resized={tvResized} unfocusedMs={away*.001:F3} valid={!tvResized && away==0 && !tvFocusTimedOut} ")+totals.Describe();
         if(!tvInteractive)
-            report+=Invariant($" coldMs={tvFirstDraw*.001:F3} focusWaitMs={tvFocusWait*.001:F3} focusTimeout={tvFocusTimedOut}");
+            report+=Invariant($" coldMs={tvFirstDraw*.001:F3} focusWaitMs={tvFocusWait*.001:F3} focusTimeout={tvFocusTimedOut}")+openingStats;
         playtest?.Write("tv-summary",report);
         GD.Print("TV_DONE "+report);
     }

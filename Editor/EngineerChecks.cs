@@ -2,6 +2,7 @@ using Godot;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 
 namespace TrackLab;
 
@@ -41,21 +42,42 @@ public partial class TrackAudio
 
 public partial class Studio
 {
-    void VerifyEngineer()
+    async Task VerifyEngineer()
     {
         if(!isolated) throw new InvalidOperationException("Use an isolated test profile");
         void Check(bool success,string label)
         {
             if(!success) throw new InvalidOperationException("Pit wall · "+label+" · "+DrivingContext());
         }
-        void DriveUntil(Func<bool> done,int frames=3600)
+        var history=telemetry??throw new InvalidOperationException("Engineer probe needs telemetry");
+        async Task DriveUntil(Func<bool> done,int frames=3600)
         {
-            for(int i=0;i<frames && !done();i++) TickSession(.1);
+            // This probe simulates entire stints in seconds. A queued read lets
+            // the SQLite writer catch up without advancing the simulation.
+            int checkpoint=runTick;
+            for(int i=0;i<frames && !done();i++)
+            {
+                TickSession(.1);
+                if(runTick-checkpoint<120*120) continue;
+                var runs=await history.Runs();
+                Check(history.Available && runs.Any(r=>r.Id==runId),"telemetry drain");
+                checkpoint=runTick;
+            }
             Check(done(),"timed out");
         }
-        void CheckCoaching()
+        async Task CheckRecording(string id,int ticks)
         {
-            DriveUntil(()=>race.Lap>=8,24000);
+            var runs=await history.Runs();
+            Check(history.Available && runs.Any(r=>r.Id==id),"coaching run saved");
+            var samples=(await history.Load(runs.Single(r=>r.Id==id))).Samples;
+            int expected=ticks/12;
+            Check(expected>0 && samples.Length==expected && samples[^1].Tick==expected*12,
+                $"{carClass} telemetry saved {samples.Length} of {expected} samples");
+            GD.Print($"{carClass} coaching telemetry passed · {expected} samples");
+        }
+        async Task CheckCoaching()
+        {
+            await DriveUntil(()=>race.Lap>=8,24000);
             GD.Print($"{track.Name} {carClass} {race.Compound} · coach attempts={coachingAttempts} comparisons={coachingReviews} kept={coachingWins}");
             Check(coachingAttempts>0 && coachingReviews>0 && race.Order==PaceOrder.Push,"natural corner coaching");
         }
@@ -188,11 +210,11 @@ public partial class Studio
         ResetRadio();
         GD.Print("Manual radio handoff and engineer-only advice passed");
         GiveOrder(PaceOrder.Push);
-        CheckCoaching();
+        await CheckCoaching();
         GiveOrder(PaceOrder.Conserve);
         Check(challenge==null && race.CoachedKnot<0 && !radioQueue.Any(c=>c.Cue=="softpush"),"release advice");
         multiplier=8;
-        DriveUntil(()=>race.Progress>layout.Length-80);
+        await DriveUntil(()=>race.Progress>layout.Length-80);
         float currentFuel=race.Fuel;
         PickStopFuel(RunPlan.LongRun);
         Check(race.FuelTarget==1 && race.Fuel==currentFuel,"fuel changed only for next stop");
@@ -201,23 +223,23 @@ public partial class Studio
         planType=0; planLaps=1; ScheduleStint();
         int lap=race.Lap;
         Check(preparingLap && race.Order==PaceOrder.Conserve,"prepare from mid lap");
-        DriveUntil(()=>race.Lap>lap);
+        await DriveUntil(()=>race.Lap>lap);
         Check(remainingLaps==1 && race.Order==PaceOrder.Qualifying,"partial lap excluded");
         float board=(layout.StartDistance+(guide!.Sectors[1]+layout.Length)*.5f)%layout.Length;
         ResetRadio(); ReadClock("firsttime",90,true,2);
         race.ReportDebris(4,board); TickSession(.1);
         Check(interruptedLap && race.Sector==1 && race.YellowSector==3 && activeCue=="yellow3",
             "sector of marker preempts time, independent of the current driver sector");
-        DriveUntil(()=>race.DebrisSeconds==0,10);
+        await DriveUntil(()=>race.DebrisSeconds==0,10);
         Check(pendingMarshal=="clearagain" && !underCaution,"release survives a busy channel");
-        DriveUntil(()=>activeCue=="clearagain",30);
-        DriveUntil(()=>activeCue!="clearagain",30);
+        await DriveUntil(()=>activeCue=="clearagain",30);
+        await DriveUntil(()=>activeCue!="clearagain",30);
         Check(pendingMarshal=="" && !radioQueue.Any(call=>call.Cue=="clearagain"),"single all-clear");
-        DriveUntil(()=>race.Lap>lap+1);
+        await DriveUntil(()=>race.Lap>lap+1);
         Check(remainingLaps==1,"interrupted lap excluded");
-        DriveUntil(()=>race.Phase=="SERVICE");
+        await DriveUntil(()=>race.Phase=="SERVICE");
         Check(remainingLaps==0 && race.BestLap>0 && race.LastService is { Duration:4, FuelAfter:1 },"full attempt then box");
-        DriveUntil(()=>race.Phase!="SERVICE");
+        await DriveUntil(()=>race.Phase!="SERVICE");
         Check(race.Order==PaceOrder.Plan && race.Wear<.01f && race.Fuel>=.995f && notedStops==1,"pit service");
         Check(race.Compound==TyreCompound.Hard,"explicit choice respected at service");
         Check(ServiceReason(.1f,.9f,.75f)=="fuel" && ServiceReason(.5f,.8f,.8f)=="wear" &&
@@ -227,7 +249,7 @@ public partial class Studio
         Radio("","red",priority:3);
         Check(speaker=="PIT WALL" && radioQueue.Count==0 && messagePriority==3,"red preempts service");
         multiplier=1;
-        DriveUntil(()=>race.LapTime>1 && race.Speed<50 && Math.Abs(race.LateralG)<1 && race.Slip<.4f);
+        await DriveUntil(()=>race.LapTime>1 && race.Speed<50 && Math.Abs(race.LateralG)<1 && race.Slip<.4f);
         race.AddKerbStress(2,1);
         TickSession(.1);
         Check(race.KerbFailure && !race.NeedsRecovery && race.SuspensionWheel==1 && race.PitRequested,"driveable fault");
@@ -239,17 +261,19 @@ public partial class Studio
         Check(FlagInstruction(TrackFlag.Red)==Signals[(int)TrackFlag.Red].Instruction,
             "flag guide retains the standard red flag instruction");
         previewTime=0;
-        DriveUntil(()=>inRecovery,100);
-        DriveUntil(()=>backInPit,160);
+        await DriveUntil(()=>inRecovery,100);
+        await DriveUntil(()=>backInPit,160);
+        var (formulaId,formulaTicks)=(runId,runTick);
         RaceInput(new InputEventKey{Keycode=Key.Enter});
         Check(!inRecovery && race.Damage==0 && !race.KerbFailure && race.SuspensionWheel<0,"recovery restart");
         EndSession();
+        await CheckRecording(formulaId,formulaTicks);
         foreach(var type in new[]{CarClass.GT,CarClass.Truck})
         {
             carClass=type; autopilot=true;
             StartSession();
             GiveOrder(PaceOrder.Push);
-            CheckCoaching();
+            await CheckCoaching();
             if(type==CarClass.GT)
             {
                 SwitchDriver();
@@ -277,13 +301,17 @@ public partial class Studio
                 ResetRadio();
                 race.ReportDebris(2,layout.StartDistance); TickSession(.1);
                 Check(activeCue=="yellow1","first sector");
-                DriveUntil(()=>activeCue=="clearagain",45);
+                await DriveUntil(()=>activeCue=="clearagain",45);
                 race.ReportDebris(3,(layout.StartDistance+guide.Sectors[0]+10)%layout.Length); TickSession(.1);
                 Check(activeCue=="yellow2" && pendingMarshal=="","second sector preempts previous all-clear");
             }
+            var (id,ticks)=(runId,runTick);
             EndSession();
+            await CheckRecording(id,ticks);
         }
         VerifyLapTransitions(Check);
+        await history.Runs();
+        Check(history.Available,"telemetry writer available after radio transitions");
         GD.Print("Engineer checks passed");
         GD.Print("TRACKLAB_RUN_LOG="+playtest?.FilePath);
         BeginShutdown();

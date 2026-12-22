@@ -21,6 +21,8 @@ static class TelemetryChecks
             db.Brief(run.Id,"Take a wider entry.");
             db.SaveLine(run.Layout,7,"wide");
         }
+        if(warnings.Count>0)
+            throw new Exception("Initial telemetry write or shutdown failed · "+string.Join(" | ",warnings));
         using(var db=TelemetryStore.OpenExisting(path,warnings.Add) ?? throw new Exception("Missing existing history"))
         {
             var details=db.Load(db.Runs().Result.Single()).Result;
@@ -40,9 +42,14 @@ static class TelemetryChecks
             if(db.Load(practice).Result.Laps.Single() is not {Status:"Weather",Valid:false,Seconds:0,S1:20,S2:21,S3:22})
                 throw new Exception("Weather practice can preserve splits but never an official time");
             for(int i=0;i<62;i++) db.Start(run with{Id=i.ToString()});
-            if(db.Runs().Result.Length!=60 || db.Load(run).Result.Samples.Length!=0 || warnings.Count>0)
-                throw new Exception("Run retention failed");
+            int retained=db.Runs().Result.Length;
+            int staleSamples=db.Load(run).Result.Samples.Length;
+            if(retained!=60 || staleSamples!=0)
+                throw new Exception($"Run retention failed · {retained} runs (expected 60), {staleSamples} samples "+
+                    $"from the evicted run (expected 0) · warnings {warnings.Count} "+string.Join(" | ",warnings));
         }
+        if(warnings.Count>0)
+            throw new Exception("Reopened telemetry store reported warnings · "+string.Join(" | ",warnings));
         ClassHistory(Path.Combine(root,"Classes"),run);
         LockedWriter(Path.Combine(root,"Locked"),run);
         FullQueue(Path.Combine(root,"Overflow"),run);

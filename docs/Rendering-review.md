@@ -134,6 +134,10 @@ Use [Prompting Atlas · Graphics](https://promptingatlas.com/fields/graphics) to
 
 The extended developer comparison runs three venues, both cameras and two weather states, one process at a time. From the repository, run `node tools/track-benchmark.mjs path/to/TrackLab.exe 1920x1080 balanced 15 0`. Use the executable inside the app bundle on Mac. Choose balanced, low or native, then seconds per case and the numeric car ID. Keep the game visible. Review summary.json in the printed directory before sharing. Raw logs may contain local paths. The player-facing benchmark is a separate short test.
 
+For [#193](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/193), run the matrix twice with `1280x800 balanced 10 0`. Keep only rows with `valid: true` and repeat any cases that lost focus or changed size. Report the two passes separately. Each launch starts a new process and can reuse driver caches.
+
+The 0.5 command-line benchmark records `firstFrameMs` and `secondFrameMs` after the window settles. The first second includes the frame that crosses the one-second mark. Compare `firstSecondFrames`, `firstSecondP95Ms`, `firstSecondMaxMs` and `firstSecondOver50` against the full run. Both slow-frame counts include intervals of exactly 50 ms. Check `coldMs` and `focusWaitMs` separately for startup delays. The published 0.4 player only reports whole-run and interval statistics for measured frames.
+
 ### 0.4 Mac preview observations
 
 Apple M5 at 1920 × 1080, 2× MSAA, 1980s chase view, Formula on Mediums at Meadow Club. An isolated manual-input fixture recorded a personal best and replayed it. The first visible ghost frame took 87.27 ms before warming the clipped mesh format and 8.34 ms afterwards. The first and second replay windows then measured p95 9.29 and 9.27 ms, peak 24.64 and 11.04 ms. Repeat on Windows with real input before signing off #159.
