@@ -74,6 +74,9 @@ internal partial class Mechanic
         if(lastPose.From=="clear")
         {
             float tuck=4*lastPose.Weight*(1-lastPose.Weight);
+            // A taller standing worker carries the gun higher while walking.
+            float carry=.024f*Mathf.SmoothStep(1.76f,1.89f,Stature)*(1-lastPose.Weight);
+            gun.Position+=(Vector3.Up+gun.Basis.Z)*carry;
             gun.Position+=(Vector3.Up*.098f+gun.Basis.Z*.074f)*tuck;
         }
         float free=1-Mathf.SmoothStep(.08f,.94f,reach);

@@ -72,6 +72,24 @@ public partial class Trackside
             Vertex(a,0,0); Vertex(c,1,1); Vertex(d,0,1);
         }
 
+        // Fold the shell and its foot into the existing impact half.
+        // No orphaned trim or extra draw remains when the board shears.
+        public void Shell(Mesh shell)
+        {
+            using var arrays=shell.SurfaceGetArrays(0);
+            using var vertices=arrays[(int)Mesh.ArrayType.Vertex];
+            using var indices=arrays[(int)Mesh.ArrayType.Index];
+            using var paint=arrays[(int)Mesh.ArrayType.Color];
+            var points=vertices.AsVector3Array();
+            var colours=paint.AsColorArray();
+            _mesh.SurfaceSetUV(Vector2.Zero);
+            foreach(int id in indices.AsInt32Array())
+            {
+                _mesh.SurfaceSetColor(colours[id].LinearToSrgb());
+                _mesh.SurfaceAddVertex(points[id]);
+            }
+        }
+
         public void Face(float x,float y,float z,float width,float height,uint tint,int kind=0)
         {
             float a=x-width/2,b=x+width/2,c=y-height/2,d=y+height/2;
@@ -175,8 +193,12 @@ public partial class Trackside
         var m = new SignMesh(_signPaint);
         bool fifty=number==0;
         float width=fifty?1.36f:first?.96f:1.76f;
-        m.Box(fifty||first?0:.4f,-.97f,0,.12f,.84f,.13f,0xe6e5d9);
-        m.Box(0,0,0,width,1.46f,.17f,0x1e272e);
+        if(FittedBoards) m.Shell(shells[fifty?"Equal":first?"Narrow":"Wide"]);
+        else
+        {
+            m.Box(fifty||first?0:.4f,-.97f,0,.12f,.84f,.13f,0xe6e5d9);
+            m.Box(0,0,0,width,1.46f,.17f,0x1e272e);
+        }
         // The rear gets its own correctly ordered print. A trackside TV
         // camera may face the car and see only this side of the panel.
         for(int face=0;face<2;face++)

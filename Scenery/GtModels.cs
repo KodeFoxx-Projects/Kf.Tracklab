@@ -46,9 +46,9 @@ public partial class RaceCar
             m.Beam(new(s*.61f,1.259f,.659f),new(s*.736f,.851f,1.776f),.108f,.178f,Red);
             m.Quad(new(s*.654f,1.255f,.609f),new(s*.738f,.831f,.699f),
                 new(s*.788f,.84f,1.743f),new(s*.719f,1.077f,1.17f),Red);
-            m.Mirror(s).Beam(new(s*.76f,.856f,-.515f),new(s*.956f,.953f,-.53f),.025f,Alloy);
-            m.Mirror(s).Beam(new(s*.95f,.967f,-.572f),new(s*.95f,.967f,-.481f),.087f,Detail,12);
-            m.Mirror(s).Beam(new(s*.95f,.967f,-.484f),new(s*.95f,.967f,-.473f),.067f,Glass,12);
+            m.Mirror(s).Beam(new(s*.76f,.856f,-.515f),new(s*.956f,.892f,-.72f),.025f,Alloy);
+            m.Mirror(s).Beam(new(s*.95f,.967f,-.762f),new(s*.95f,.967f,-.671f),.087f,Detail,12);
+            m.Mirror(s).Beam(new(s*.95f,.967f,-.674f),new(s*.95f,.967f,-.663f),.067f,Glass,12);
             m.Box(s*.901f,.291f,-.017f,.028f,.068f,2.04f,Detail);
             m.Box(s*.911f,.72f,.454f,.034f,.036f,.217f,Alloy);
             for (int j=0;j<3;j++)
@@ -96,9 +96,9 @@ public partial class RaceCar
             if(!shaped) PrototypePod(m,s);
             m.Beam(new(s*.417f,.497f,-1.053f),new(s*.39f,1.025f,-.134f),.028f,Red);
             m.Beam(new(s*.392f,1.001f,.409f),new(s*.55f,.542f,.616f),.048f,Red);
-            m.Mirror(s).Beam(new(s*.732f,.558f,-.729f),new(s*.948f,.819f,-.583f),.024f,Ink);
-            m.Mirror(s).Box(s*.951f,.841f,-.559f,.159f,.079f,.178f,Detail);
-            m.Mirror(s).Box(s*.951f,.844f,-.467f,.125f,.063f,.019f,Glass);
+            m.Mirror(s).Beam(new(s*.732f,.558f,-.729f),new(s*.948f,.819f,-.963f),.024f,Ink);
+            m.Mirror(s).Box(s*.951f,.841f,-.939f,.159f,.079f,.178f,Detail);
+            m.Mirror(s).Box(s*.951f,.844f,-.847f,.125f,.063f,.019f,Glass);
             m.Box(s*.955f,.081f,-.019f,.088f,.061f,2.048f,Black);
             m.Quad(new(s*.957f,.139f,-.633f),new(s*.977f,.121f,.722f),
                 new(s*.978f,.612f,.71f),new(s*.963f,.303f,.293f),Ink);

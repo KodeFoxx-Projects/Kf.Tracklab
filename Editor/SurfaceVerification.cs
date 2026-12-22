@@ -16,8 +16,24 @@ public partial class Studio
         SetProcess(false);
         try
         {
+            if(!isolated) throw new InvalidOperationException("Surface checks require an isolated profile");
+            var args=OS.GetCmdlineUserArgs();
+            bool low=args.Contains("--low-power");
+            if(low) SetPowerProfile(true);
+            else SetQuality(2);
+            var window=GetWindow();
+            bool render=DisplayServer.GetName()!="headless";
+            await frame();
+            Check(!low || quality==0 && renderLimit==720 && economyScenery && !useShadows && !useFlares &&
+                !useFocus && (!render || window.Msaa3D==Viewport.Msaa.Disabled &&
+                Mathf.IsEqualApprox(window.Scaling3DScale,SceneScale(window.Size))),"low power controls");
+            GD.Print($"Surface settings renderer={RenderingServer.GetCurrentRenderingMethod()} lowPower={low} window={window.Size} scale={window.Scaling3DScale:F3} msaa={window.Msaa3D}");
+            if(args.Contains("--wet-cycle"))
+            {
+                await VerifyRainLaps(frame,capture,low,args.Contains("--wet-profile"));
+                return;
+            }
             Switch(examples.Single(t=>t.Name=="Circuit Zolder").Copy());
-            SetQuality(2);
             carClass=CarClass.Formula;
             PrepareRace();
             conditions=3;
@@ -50,15 +66,18 @@ public partial class Studio
             }
             Run(720);
             Check(rainLevel==1 && race.TrackWetness==1 && race.LocalWetness>0 &&
-                lensRain?.Visible==true && lensWater>.9f && drops?.Visible==true,"rain, tyre contact and lens");
-            if(DisplayServer.GetName()!="headless")
+                (lensRain?.Visible==true)==!low && lensWater>.9f && drops?.Visible==true,"rain, tyre contact and lens");
+            if(render)
             {
-                var beads=lensRain!.Multimesh;
                 var streaks=drops!.Multimesh;
                 Check(streaks.GetInstanceTransform(0)==Transform3D.Identity &&
-                    streaks.GetInstanceTransform(streaks.InstanceCount-1)==Transform3D.Identity &&
-                    beads.GetInstanceTransform2D(0)==Transform2D.Identity &&
-                    beads.GetInstanceTransform2D(beads.InstanceCount-1)==Transform2D.Identity,"packed rain transforms");
+                    streaks.GetInstanceTransform(streaks.InstanceCount-1)==Transform3D.Identity,"packed rain transforms");
+                if(!low)
+                {
+                    var beads=lensRain!.Multimesh;
+                    Check(beads.GetInstanceTransform2D(0)==Transform2D.Identity &&
+                        beads.GetInstanceTransform2D(beads.InstanceCount-1)==Transform2D.Identity,"packed lens beads");
+                }
             }
             await capture("Surface-Wet");
             hudHidden=false;
@@ -128,7 +147,7 @@ public partial class Studio
                 entries.Last(e=>e.Kind=="end").Message.EndsWith("weather practice · untimed") &&
                 entries.Last(e=>e.Kind=="sector").Message.Contains("weather practice · untimed"),
                 "F9 lap, end and sector labels stay untimed");
-            Check(!changingWeather && rainLevel==0 && lensRain?.Visible==false && !spray.Visible,"clear on exit");
+            Check(!changingWeather && rainLevel==0 && lensRain?.Visible!=true && !spray.Visible,"clear on exit");
             PrepareRace();
             conditions=0;
             SelectRunPlan(RunPlan.Push);
@@ -178,7 +197,8 @@ public partial class Studio
                 race.NextCompound==TyreCompound.Medium,"forecast alone keeps the dry set");
             Run(850);
             Check(slot==2 && race.Rainfall==1 && race.TrackWetness>.4f && rainLevel==1 &&
-                race.Compound==TyreCompound.Medium && lensRain?.Visible==true,"rain from dry, preserve slicks");
+                race.Compound==TyreCompound.Medium && (lensRain?.Visible==true)==!low && drops?.Visible==true,
+                "rain from dry, preserve slicks");
             Run(280);
             Check(TyreAdvice()=="boxwet" && !race.PitRequested && race.NextCompound==TyreCompound.Wet &&
                 model.Compound==TyreCompound.Medium,"queue wets without forcing service");
@@ -281,5 +301,181 @@ public partial class Studio
             GD.Print("Surface probe passed · wet, paused, clearing, sunny, rain returns and timing isolation");
         }
         finally { SetProcess(true); }
+    }
+
+    // --surface-probe --wet-cycle [--low-power] [--wet-profile]. Match
+    // RainLapChecks at 45 m beyond the stripe, including the no-car reservoir.
+    async Task VerifyRainLaps(Func<Task> frame,Func<string,Task> capture,bool low,bool profile)
+    {
+        bool render=DisplayServer.GetName()!="headless";
+        if(profile && !render) throw new InvalidOperationException("Wet frame sampling requires a renderer");
+        bool moving=render && OS.GetCmdlineUserArgs().Contains("--wet-motion");
+        showFps=mechanicalTrouble=false;
+        fpsText.Hide();
+        carClass=CarClass.GT;
+        muted=true;
+        const float dt=1f/120;
+        foreach(var (id,course) in new[]{("Spa",examples.Single(c=>c.Name=="Spa-Francorchamps")),
+            ("Zolder",examples.Single(c=>c.Name=="Circuit Zolder")),("Antwerp",city[0])})
+        {
+            void Check(bool valid,string why)
+            {
+                if(!valid) throw new InvalidOperationException($"Wet cycle {id} · {why}");
+            }
+            Switch(course.Copy());
+            PrepareRace();
+            conditions=0;
+            program=RunPlan.LongRun;
+            selectedTyres=TyreCompound.Wet;
+            autopilot=false;
+            StartSession();
+            CancelCircuitFlyover();
+            sound.Silence(true);
+            BeginVariableWeather();
+            SetBroadcast(0);
+            SetCinematicFocus(0,0,0);
+            hudHidden=true;
+            controlsTime=0;
+            CameraMode(Chase.Chase);
+            route.Hide();
+            Check(race.TrackWetness==0 && race.Compound==TyreCompound.Wet,"dry start on wets");
+            float half=track.Width*.5f,d=layout.StartDistance+45,offset=0,clearing=0;
+            var control=new WetTrack(layout,half,0);
+            var lowSpot=layout.Road.MinBy(s=>s.Height);
+            int crossings=0,motionFrames=0;
+            bool approach=false;
+            Vector3 Road(float distance,float height)
+            {
+                var s=TrackEquipment.At(layout.Road,d+distance);
+                return World(s.Position,s.Height+height);
+            }
+            async Task Stage(string stage)
+            {
+                var label=$"Wet-{id}-{stage}";
+                showingLineup=true;
+                if(profile) await frame();
+                ulong start=Time.GetTicksUsec();
+                world.UpdateTrackWater(race,true);
+                SetRainIntensity(race.Rainfall);
+                UpdateVehicle(0);
+                camera.SetPerspective(42,.2f,4000);
+                camera.LookAtFromPosition(Road(-17,2.4f),Road(9,.4f));
+                UpdateWeather(1/30f);
+                ulong submitted=Time.GetTicksUsec();
+                Check((drops?.Visible==true)==(race.Rainfall>0) &&
+                    (lensRain?.Visible==true)==(!low && race.Rainfall>0),"sky and lens separation");
+                if(profile)
+                {
+                    // First submission includes the actual grid transfer and
+                    // weather setup. Exclude capture/readback from every sample.
+                    var samples=new ulong[40];
+                    await ToSignal(RenderingServer.Singleton,RenderingServer.SignalName.FramePostDraw);
+                    ulong first=Time.GetTicksUsec(),previous=first;
+                    for(int i=0;i<samples.Length;i++)
+                    {
+                        await ToSignal(RenderingServer.Singleton,RenderingServer.SignalName.FramePostDraw);
+                        ulong now=Time.GetTicksUsec();
+                        samples[i]=now-previous;
+                        previous=now;
+                    }
+                    Array.Sort(samples);
+                    ulong Count(RenderingServer.RenderingInfo key)=>RenderingServer.GetRenderingInfo(key);
+                    GD.Print($"WetCost {label} focused={focused} submitMs={(submitted-start)/1000f:F2} firstMs={(first-start)/1000f:F2} p95Ms={samples[37]/1000f:F2} draws={Count(RenderingServer.RenderingInfo.TotalDrawCallsInFrame)} video={Count(RenderingServer.RenderingInfo.VideoMemUsed)}");
+                }
+                await capture(label+"-Road");
+                camera.SetPerspective(32,.2f,4000);
+                camera.LookAtFromPosition(Road(-20,12),Road(2,0));
+                await capture(label+"-High");
+                showingLineup=false;
+                CameraMode(Chase.Chase);
+                route.Hide();
+            }
+            race.SetRain(0,1);
+            await Stage("Dry");
+            race.SetRain(1);
+            for(int i=0;i<120*1800 && crossings<5;i++)
+            {
+                if(i==120*60)
+                {
+                    Check(race.TrackWetness==1 && race.WaterAt(d,0)==control.Sample(d,0),"downpour");
+                    await Stage("Storm");
+                    race.AutoDrive=true;
+                }
+                race.Step(dt,0,0,0);
+                control.Advance(dt,race.Rainfall,race.Sunlight);
+                // Run contact effects at normal cadence near the station.
+                // Keep glass drainage progressing between approaches too.
+                if(race.Lap>crossings && i%4==0)
+                {
+                    UpdateVehicle(4*dt);
+                    FollowCar(4*dt);
+                    RefreshSurface(4*dt);
+                    UpdateWeather(4*dt);
+                    if(moving)
+                    {
+                        if(!approach && race.Progress>=10)
+                        {
+                            approach=true;
+                            showingLineup=true;
+                            await capture($"Wet-{id}-Approach{crossings+1}");
+                            showingLineup=false;
+                        }
+                        await ToSignal(RenderingServer.Singleton,RenderingServer.SignalName.FramePostDraw);
+                        motionFrames++;
+                    }
+                }
+                else if(i>=120*60 && race.Lap<=crossings && i%12==0)
+                {
+                    UpdateVehicle(12*dt);
+                    UpdateWeather(12*dt);
+                }
+                if(race.Lap<=crossings || race.Progress<45) continue;
+                crossings++;
+                approach=false;
+                Check(race.Lap==crossings && race.Progress<46 && race.LapValid &&
+                    race.ImpactCount==0 && !race.PitRequested,"valid crossing");
+                if(crossings==1)
+                {
+                    float best=0;
+                    for(float x=-half;x<=half;x+=.05f)
+                    {
+                        float displaced=control.Sample(d,x)-race.WaterAt(d,x);
+                        if(displaced>best) {best=displaced;offset=x;}
+                    }
+                    Check(best>.02f,"traffic displacement");
+                }
+                float on=race.WaterAt(d,offset),untouched=control.Sample(d,offset);
+                float opposite=offset>0?-half*.96f:half*.96f;
+                float margin=race.WaterAt(d,opposite);
+                // Beyond the road the physics grid extends the last edge
+                // cell. Runoff has no separate drainage reservoir.
+                float flank=Math.Sign(opposite)*half;
+                float runoff=race.WaterAt(d,flank+Math.Sign(flank));
+                float hollow=race.WaterAt(lowSpot.Distance,0);
+                Check(runoff==race.WaterAt(d,flank) &&
+                    hollow<=control.Sample(lowSpot.Distance,0),"runoff clamp or low-spot depth");
+                Check(race.TrackWetness==control.Level && on<=untouched &&
+                    margin==control.Sample(d,opposite),"no-car control and opposite edge");
+                if(crossings==3)
+                {
+                    clearing=on;
+                    Check(race.TrackWetness<1,"water did not clear");
+                }
+                if(crossings>=4) Check(race.TrackWetness==1 && on>clearing,"rain did not return");
+                float Grip(float depth)=>TyreSetup.Select(CarClass.GT,TyreCompound.Wet,depth).Grip;
+                GD.Print($"WetTrack {id} pass={crossings} bulk={race.TrackWetness:F3} offset={offset:F2} on={on:F3} control={untouched:F3} edge={margin:F3} runoff={runoff:F3} low={hollow:F3} grip={Grip(on):F3}/{Grip(margin):F3}");
+                string stage=crossings switch {1=>"First",2=>"Repeat",3=>"Clearing",4=>"Return",_=>"Refilled"};
+                await Stage(stage);
+                if(crossings==2) {race.SetRain(0,.35f);SetRainIntensity(0);}
+                if(crossings==3) {race.SetRain(1);SetRainIntensity(1);}
+            }
+            Check(crossings==5 && race.Damage==0 && race.Compound==TyreCompound.Wet,"completion");
+            if(moving) GD.Print($"WetMotion {id} frames={motionFrames}");
+            EndSession();
+            await frame();
+            Check(!weatherActive && lensWater==0 && lensRain?.Visible!=true &&
+                drops?.Visible!=true && spray?.Visible!=true,"stale rain on return to dry");
+        }
+        GD.Print("Wet renderer cycle passed · 15 crossings · 3 dry resets");
     }
 }

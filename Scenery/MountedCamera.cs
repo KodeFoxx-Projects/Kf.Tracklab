@@ -12,14 +12,16 @@ public partial class RaceCar
         (CarClass.Formula,0)=>new(new(0,1.34f,.46f),10,64,.12f),
         (CarClass.Formula,1)=>new(new(0,1.33f,.42f),10,64,.12f),
         (CarClass.Formula,_)=>new(new(0,1.19f,.43f),10,64,.12f),
-        (CarClass.GT,0)=>new(new(-.317f,1.088f,.101f),6,68,.08f),
-        (CarClass.GT,1)=>new(new(-.323f,1.133f,.084f),6,68,.08f),
-        (CarClass.GT,_)=>new(new(-.169f,.893f,.013f),6,68,.08f),
+        // The extra 20–38 mm behind the driver eye line keeps the lower
+        // edge of the light bank visible at full lock with the shorter rig.
+        (CarClass.GT,0)=>new(new(-.317f,1.088f,.121f),6,68,.08f),
+        (CarClass.GT,1)=>new(new(-.323f,1.133f,.104f),6,68,.08f),
+        (CarClass.GT,_)=>new(new(-.169f,.893f,.051f),6,68,.08f),
         (CarClass.Truck,0)=>new(new(-.487f,2.035f,-1.757f),9,68,.09f),
         (CarClass.Truck,1)=>new(new(-.453f,2.091f,-.127f),9,68,.09f),
         (CarClass.Truck,_)=>new(new(-.496f,2.175f,-.749f),9,68,.09f),
-        (CarClass.ClioCup,_)=>new(new(-.341f,1.18f,.06f),6,68,.08f),
-        _=>new(new(-.362f,1.125f,.134f),6,68,.08f)
+        (CarClass.ClioCup,_)=>new(new(-.341f,1.18f,.08f),6,68,.08f),
+        _=>new(new(-.362f,1.125f,.154f),6,68,.08f)
     };
     ShaderMaterial? _windowPaint;
     internal bool InCabin { get; private set; }

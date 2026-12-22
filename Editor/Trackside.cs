@@ -45,6 +45,7 @@ public partial class Trackside : Node3D
         shader_type spatial;
         render_mode ambient_light_disabled, fog_disabled;
         uniform vec4 paint : source_color;
+        uniform bool coloured;
         uniform sampler2D decal : source_color, hint_default_white;
         uniform float haze;
         uniform float cloud;
@@ -54,6 +55,7 @@ public partial class Trackside : Node3D
             float mist=PROJECTION_MATRIX[3][3]>.5 ? 0. : 1.-exp(-max(0.,length(VERTEX)-12.)*haze);
             vec3 veil=vec3(.697,.704,.772);
             vec3 base=paint.rgb*texture(decal,UV).rgb;
+            if(coloured) base*=OUTPUT_IS_SRGB?pow(COLOR.rgb,vec3(1./2.2)):COLOR.rgb;
             ALBEDO=mix(base,OUTPUT_IS_SRGB?veil:pow(veil,vec3(2.2)),mist);
         }
         void light() {
@@ -65,13 +67,14 @@ public partial class Trackside : Node3D
             }
         }
         """ };
-    Mesh TracksideMesh(Mesh source)
+    Mesh TracksideMesh(Mesh source,bool coloured=false)
     {
         var mesh=(Mesh)source.Duplicate();
         for(int i=0;i<mesh.GetSurfaceCount();i++)
         {
             if(mesh.SurfaceGetMaterial(i) is not StandardMaterial3D original) continue;
             var paint=new ShaderMaterial { Shader=kitLight };
+            if(coloured) paint.SetShaderParameter("coloured",true);
             propPaint.Add(paint);
             paint.SetShaderParameter("haze",propHaze);
             paint.SetShaderParameter("cloud",propCloud);

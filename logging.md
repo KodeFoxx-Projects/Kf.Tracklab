@@ -88,6 +88,10 @@ Run `node tools/review-run.mjs "<path-to-run.jsonl>"` for a local summary of the
 
 Wheel indices run from 0 to 3 in front-left, front-right, rear-left, rear-right order. A value of −1 means the hit caused no new wheel damage. Compare a radio event’s cue sequence to the sector or lap that triggered it. Messages are logged when queued, even if a more urgent call interrupts them. Replay data stays in memory. The log contains no video or saved replay file.
 
+A replay uses `scene=Replay` while playing or paused. Its saved-clip browser uses `scene=ReplayLibrary`. Closing either view restores the prior scene label. A ten-second window carries the scene at the time the summary was written. While reviewing footage, the driving fields describe the held live session.
+
+The Windows source check based on preview 88 used six runs of 100,000 synthetic 16 ms frames. It exercised the sampler, frame timing and local JSONL and text writers with the counter enabled and disabled. Each run wrote 159 summaries. Ordinary frames allocated no managed memory on the calling thread. Mean time including summary writes ranged from 0.077 to 0.131 µs per frame. The 95th percentile for summary frames ranged from 37 to 76.1 µs. This measures elapsed time in the logging code during an isolated headless run and excludes display rendering.
+
 TV samples include the director shot name and its age in viewer seconds. Driving samples include TV pan, pitch ratio, distance gain, reverb level and brake noise. The direct feed has centred pan, unit pitch and gain, and zero wet signal. Driving context includes lateral and longitudinal G and the peak combined driving load since the last reset. Right and forward are positive. The instantaneous barrier correction is excluded. Audio gains describe the game's requests to the mixer. The tyre probe measures the isolated tyre bus after its limiter. Neither measures speaker output.
 
 ## Opening film

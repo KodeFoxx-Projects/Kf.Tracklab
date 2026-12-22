@@ -61,6 +61,8 @@ public partial class RaceCar
         }
         Fit("Front",data.Front);
         Fit("Rear",data.Rear,rear:true);
+        LeftReflector=data.Mirror(-1).PrepareReflector();
+        data.Mirror(1).PrepareReflector();
         Fit("LeftMirror",data.Mirror(-1),-1);
         Fit("RightMirror",data.Mirror(1),1);
         for(int i=0;i<4;i++)

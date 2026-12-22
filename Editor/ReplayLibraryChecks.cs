@@ -92,6 +92,7 @@ public partial class Studio
         selectedPad=3;
         OpenReplayLibrary(false);
         await frame();
+        Check(FrameScene=="ReplayLibrary" && fpsText.IsVisibleInTree(),"FPS in replay library");
         Check(libraryOpen && clipRows.Count==0 && targets.Count(t=>t.Click!=null)==1,"empty library");
         Pad(JoyButton.B);
         Check(!libraryOpen && padArea==before,"empty back restores focus");

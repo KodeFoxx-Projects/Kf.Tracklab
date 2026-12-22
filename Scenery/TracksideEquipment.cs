@@ -53,6 +53,12 @@ public partial class Trackside
 
     private void BuildEquipment(Circuit c, Layout layout)
     {
+        bool fitted=c.Name=="Spa-Francorchamps" || c.VenueId==Antwerp.Id;
+        if(fitted) ReadEquipment();
+        fitted&=shells.Count==3 && bays.Count==3;
+        bool styleChanged=fitted!=FittedBoards || StripedBoards!=(c.VenueId==Snetterton.Id);
+        FittedBoards=fitted;
+        StripedBoards=c.VenueId==Snetterton.Id;
         if (_bridge == null)
         {
             _signPaint.Shader = new Shader { Code=EquipmentShader };
@@ -68,10 +74,9 @@ public partial class Trackside
         }
         // Keep the live two-piece panels, hit boxes and damaged-board
         // transforms. Only swap the artwork when changing venue.
-        if(StripedBoards!=(c.VenueId==Snetterton.Id))
+        else if(styleChanged)
         {
-            StripedBoards=!StripedBoards;
-            for(int i=2;i<8;i++) _panels[i].Mesh=BoardPiece(i/2,i%2==0);
+            for(int i=0;i<8;i++) _panels[i].Mesh=BoardPiece(i/2,i%2==0);
         }
         Boards = TrackEquipment.Markers(c, layout);
         ConePositions.Clear();
@@ -105,6 +110,7 @@ public partial class Trackside
             _bridge.SetInstanceTransform(0,_bridgeFrame);
         }
         AddMarshalPosts(c,layout);
+        ServiceAccess(c,layout);
         PositionClock(terrain.PitDisplay);
         ResetEquipment();
     }

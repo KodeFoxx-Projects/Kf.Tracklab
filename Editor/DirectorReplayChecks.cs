@@ -138,12 +138,15 @@ public partial class Studio
                 rubber.Multimesh.VisibleInstanceCount,liveTape!.Count,liveTape.Clock);
             var memory=race.ExportLearning();
             string records=JsonSerializer.Serialize(times);
+            string previousScene=FrameScene;
             WatchReplay();
             Check(playback!=null && playback.Body!=model && !model.Visible && !rubber.Visible,"separate playback scene");
             playback!.Playing=false;
+            Check(FrameScene=="Replay" && fpsText.IsVisibleInTree(),"FPS in replay");
             return ()=>
             {
                 KeyDown(Key.Escape);
+                Check(FrameScene==previousScene && fpsText.IsVisibleInTree(),"FPS after replay");
                 Check(playback==null && live==(race.Position,race.Forward,race.Speed,race.Lap,race.BestLap,race.Compound,
                     race.CompletedStops,race.Fuel,race.Wear,race.ImpactCount,race.AutoDrive,autopilot,racePaused,
                     multiplier,accumulator,model.Transform,runId,runTick,runLap,owners,radioTime,inRecovery,reel,backInPit),
@@ -181,6 +184,32 @@ public partial class Studio
             try { focused=true; playback.Playing=true; _Process(.05); }
             finally { focused=hadFocus; }
             Check(playback.Time>firstTime && !racePaused,"TV advances the replay while a live run is held");
+            // Simulate one dip with the counter off. Exercise the real frame
+            // sampler and do not advance the replay clock or live physics.
+            ToggleFps();
+            try
+            {
+                focused=true;
+                ResetFrameWindow();
+                lastDip=0;
+                frameDip=false;
+                stableFrames=0;
+                long before=playtest!.Revision;
+                ObserveFrames(1);
+                ObserveFrames(93);
+                Check(!fpsText.IsVisibleInTree() && playtest.Revision==before+1 &&
+                    playtest.Snapshot()[^1] is {Kind:"fps-dip"} dip && dip.Message.Contains("scene=Replay "),
+                    "replay dip classified with FPS hidden");
+            }
+            finally
+            {
+                focused=hadFocus;
+                ResetFrameWindow();
+                lastDip=0;
+                frameDip=false;
+                stableFrames=0;
+                ToggleFps();
+            }
             liveReturn();
             PauseRace(true);
             await capture("Replay-Pause");

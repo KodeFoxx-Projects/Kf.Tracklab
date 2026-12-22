@@ -237,6 +237,35 @@ public partial class Studio
         float point=layout.StartDistance+45;
         var a=TrackEquipment.At(layout.Road,point);
         int runs=0,frames=0;
+        float glassMargin=float.MaxValue,lampMargin=float.MaxValue;
+        // Project both ends of each axis, retaining the actual tall/short
+        // driver pose and load, not just a nominal steering centre.
+        var lamps=new Aabb(new(-.0335f,.0145f,.028f),new(.067f,.011f,.006f));
+        void CheckProjection(RaceCar body,MeshInstance3D wheel)
+        {
+            var screen=GetViewportRect();
+            var centre=screen.GetCenter();
+            var glass=body.LeftReflector;
+            Check(glass.Size.Y>.04f && glass.Size.X>.07f,"missing mirror glass");
+            for(int i=0;i<8;i++)
+            {
+                var point=glass.GetEndpoint(i);
+                var edge=camera.UnprojectPosition(body.ToGlobal(point));
+                glassMargin=Math.Min(glassMargin,edge.X);
+                Check(screen.Grow(-4).HasPoint(edge) && edge.X<centre.X,"left mirror cropped");
+                if(!body.InCabin)
+                {
+                    point.X*=-1;
+                    edge=camera.UnprojectPosition(body.ToGlobal(point));
+                    Check(screen.Grow(-4).HasPoint(edge) && edge.X>centre.X,"right roll-hoop mirror cropped");
+                    continue;
+                }
+                var led=camera.UnprojectPosition(wheel.ToGlobal(lamps.GetEndpoint(i)));
+                float gap=Math.Min(WheelClearance-Math.Abs(led.X-centre.X),screen.End.Y-led.Y);
+                lampMargin=Math.Min(lampMargin,gap);
+                Check(screen.HasPoint(led) && gap>4,"wheel lights cropped or obscured by dash");
+            }
+        }
         foreach(var kind in Enum.GetValues<CarClass>())
         for(int v=0;v<(kind is CarClass.ClioCup or CarClass.M2CS ? 1:3);v++)
         {
@@ -282,6 +311,7 @@ public partial class Studio
                         body.MountLens(camera,RaceCar.MountLoad(steer*5,i<hz/2?-5:2,.08f));
                         var difference=camera.Basis.GetRotationQuaternion().AngleTo(expected.Value.Basis.GetRotationQuaternion());
                         Check(camera.Position.IsEqualApprox(expected.Value.Origin) && difference<Mathf.DegToRad(1.51f),"bounded load");
+                        CheckProjection(body,wheel);
                         frames++;
                     }
                     runs++;
@@ -294,6 +324,7 @@ public partial class Studio
             }
         }
         EndSession();
+        GD.Print(FormattableString.Invariant($"Onboard clearance · left mirror={glassMargin:F1}, wheel lights={lampMargin:F1} canvas units"));
         await VerifyMountedRoutes(capture);
         GD.Print($"Onboard passed · {runs} chassis/driver/rate cases, {frames} frames · AI/manual, pad, keyboard, pointer, replay, recovery and practice");
     }

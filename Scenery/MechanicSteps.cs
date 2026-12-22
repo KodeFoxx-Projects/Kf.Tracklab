@@ -13,6 +13,7 @@ internal partial class Mechanic
     readonly List<(float Start,float End)> moves=new();
     float pace,spread,clearance;
     int firstFoot;
+    bool kneelTake;
     internal float LeftLift { get; private set; }
     internal float RightLift { get; private set; }
 
@@ -22,6 +23,7 @@ internal partial class Mechanic
         {
             route.Clear();
             moves.Clear();
+            kneelTake=member<4 && variant==1;
             float style=member*2.39996f+variant*2.0944f;
             firstFoot=Mathf.Cos(style)<0?0:1;
             pace=.32f+.043f*Mathf.Sin(style);
@@ -120,7 +122,10 @@ internal partial class Mechanic
             Vector3 Sole(Mark m)
             {
                 float lunge=Lunge(m);
-                float stagger=side*rear*Mathf.Lerp(.073f*(1+m.Bend),.344f,lunge);
+                // Keep the ankle reachable on a supported kneel. The other
+                // two visits retain the shorter alternating lunge.
+                float stride=kneelTake&&side==rear?.39f*rigSpace.Basis.X.Length():.344f;
+                float stagger=side*rear*Mathf.Lerp(.073f*(1+m.Bend),stride,lunge);
                 float width=spread+.053f*m.Bend-(side==rear?.055f:0)*lunge;
                 return m.Point+new Basis(Vector3.Up,m.Facing)*new Vector3(side*width,0,stagger);
             }
@@ -148,7 +153,14 @@ internal partial class Mechanic
         }
         void Place(int boot,Transform3D ankle,int side)
         {
-            SolveLimb(boot,ankle.Origin,kneeSide:side);
+            int rear=firstFoot==0?1:-1;
+            float support=0;
+            if(kneelTake && side==rear)
+            {
+                var lean=-(ankle.Basis*skeleton.GetBoneGlobalRest(boot).Basis.Inverse()).Y.Z;
+                support=Mathf.SmoothStep(.56f,.99f,lean);
+            }
+            SolveLimb(boot,ankle.Origin,kneeSide:side,kneel:support);
             skeleton.SetBoneGlobalPose(boot,ankle);
         }
     }

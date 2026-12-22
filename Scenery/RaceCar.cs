@@ -10,6 +10,7 @@ public partial class RaceCar : Node3D
 {
     private const uint Red = 0xff3226, Wine = 0xb3161d, White = 0xfff8ec, Black = 0x141921;
     private const uint Carbon = 0x2c303a, Alloy = 0xbac8cb, Gold = 0xffbc2c, Ink = 0x18202b;
+    internal Aabb LeftReflector { get; private set; }
     private const uint Glass = 0x183a50, Rubber = 0x17181c, Brake = 0xc6110c, Light = 0xe9fcff;
     private const uint HelmetCoat=0xfff0f5, HelmetBand=0xfff0f6, HelmetTrim=0xfff0f7;
     private const uint Secondary = 0xfff0f1, Detail = 0xfff0f2;
@@ -354,7 +355,14 @@ public partial class RaceCar : Node3D
                 if (UV.x < .5 || UV.x > 9.5) {
                     rgb += vec3(.91,.97,1.)*(shine*.63+rim*.18+sky*.043);
                 } else if (UV.x < 1.5) {
-                    rgb += vec3(.62,.85,1.)*(.25*sky + rim*.39 + .55*shine);
+                    if (UV.y<-.5) {
+                        // Convex silver glass. Vary the reflected sky band
+                        // with pitch and viewing angle in the existing pass.
+                        float v = -UV.y-1.;
+                        float horizon = smoothstep(.34,.61,v+.29*r.y);
+                        rgb = mix(vec3(.20,.25,.30),vec3(.62,.77,.85),horizon)
+                            + .10*v + .23*shine + .08*rim;
+                    } else rgb += vec3(.62,.85,1.)*(.25*sky + rim*.39 + .55*shine);
                 } else if (UV.x < 2.5) {
                     rgb += vec3(.028*diff + .07*shine);
                 } else if (UV.x < 3.5) {
@@ -669,6 +677,24 @@ public partial class RaceCar : Node3D
         public Coachwork Front => _front ??= new();
         public Coachwork Rear => _rear ??= new();
         public Coachwork Mirror(int side) => side < 0 ? _left ??= new() : _right ??= new();
+        // Preserve the mirror glass bounds before upload, including the
+        // rounded versions. Use negative UV.y only for these reflectors.
+        public Aabb PrepareReflector()
+        {
+            Aabb bounds=default;
+            bool found=false;
+            for(int i=0;i<_style.Count;i++)
+            {
+                if(_style[i].X!=1) continue;
+                bounds=found?bounds.Expand(_xyz[i]):new Aabb(_xyz[i],Vector3.Zero);
+                found=true;
+            }
+            if(bounds.Size.Y>0)
+                for(int i=0;i<_style.Count;i++)
+                    if(_style[i].X==1)
+                        _style[i]=new(1,-1-(_xyz[i].Y-bounds.Position.Y)/bounds.Size.Y);
+            return bounds;
+        }
         public Coachwork Windows => _windows ??= new();
         public bool Empty => _xyz.Count == 0;
 

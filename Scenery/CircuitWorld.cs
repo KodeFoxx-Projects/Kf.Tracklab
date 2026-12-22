@@ -221,13 +221,7 @@ public partial class CircuitWorld : Node3D
                     }
                 } else if (UV.x < -5.5) {
                     if (plan) discard;
-                    vec2 wire = vec2(UV.y,facade_y)*3.;
-                    vec2 mesh = abs(fract(wire)-.5);
-                    vec2 footprint=fwidth(wire);
-                    float pole = abs(fract(UV.y*.25)-.5);
-                    // Only retain wire detail while the pitch is resolvable.
-                    bool strand = max(footprint.x,footprint.y)<.22 && min(mesh.x,mesh.y)<.042;
-                    if (pole>.017 && !strand) discard;
+                    if(abs(fract(UV.y*.25)-.5)>.017) discard;
                 } else if (UV.x < -4.5) {
                     if(!plan) rgb=water_colour(rgb,xz,facade_y,UV.y,px,
                         normalize(mat3(INV_VIEW_MATRIX)*VIEW),SCREEN_UV);
@@ -383,6 +377,13 @@ public partial class CircuitWorld : Node3D
                         rgb = mix(rgb, vec3(.17,.19,.22),detail*(1.-smoothstep(.045,.07,bolt)));
                         rgb += detail*.48*(1.-smoothstep(.021,.036,bolt));
                     }
+                    // Rubber and chipped paint follow distance and offset on
+                    // each fitted kerb, including hand-edited grades and radii.
+                    float acrossEdge=(UV.x-2.75)*4.5;
+                    float line=.39+.13*sin(UV.y*.31);
+                    float worn=1.-smoothstep(.043,.235,abs(acrossEdge-line));
+                    float patch=noise(vec2(acrossEdge*6.,UV.y*.49));
+                    rgb*=1.-(.17+.22*patch)*worn*(1.-smoothstep(.06,.32,px));
                     rgb += rib*.042;
                 }
                 if (UV.x > 0.5) {
@@ -543,6 +544,7 @@ public partial class CircuitWorld : Node3D
         StopMirror();
         _waterSites.Clear();
         ClearFabric();
+        BayInverses.Clear();
         DrawRoad(c, layout);
         ClosedRoadSpans=ClosureMarks=0;
         if(c.VenueId==Snetterton.Id) DrawClosedRoads();
@@ -589,6 +591,7 @@ public partial class CircuitWorld : Node3D
         if(postcard) yield return 6;
         var old = _surface.Mesh;
         _surface.Mesh = _batch.Flush();
+        FinishFence();
         if(_mirrorMesh!=null) _mirrorMesh.Mesh=_waterSites.Count==0?null:_surface.Mesh;
         old?.Dispose();
         if(postcard) yield return 7;

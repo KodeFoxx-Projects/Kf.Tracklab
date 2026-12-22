@@ -278,7 +278,7 @@ internal partial class Mechanic : Node3D
         skeleton.SetBoneGlobalPose(boot,ankle);
     }
 
-    void SolveLimb(int end,Vector3 target,float weight=1,float tyre=0,int kneeSide=0)
+    void SolveLimb(int end,Vector3 target,float weight=1,float tyre=0,int kneeSide=0,float kneel=0)
     {
         int lower=skeleton.GetBoneParent(end),upper=skeleton.GetBoneParent(lower);
         var start=skeleton.GetBoneGlobalPose(upper);
@@ -302,7 +302,24 @@ internal partial class Mechanic : Node3D
             var outward=new Vector3(end==leftHand?-1:1,-.60f,0).Normalized();
             pole=pole.Lerp(new Quaternion(Vector3.Forward,axis)*outward,weight);
         }
-        var joint=axis*along+pole.Slide(axis).Normalized()*bend;
+        var direction=pole.Slide(axis).Normalized();
+        // The rear shoe passes under the hip while stepping in. Wait until
+        // it trails the hip before turning the knee down onto the pad.
+        if(kneel>0) kneel*=Mathf.SmoothStep(.12f,.31f,span.Z)*Mathf.SmoothStep(.90f,1,lastPose.Weight);
+        if(kneel>0 && bend>.0001f && Math.Abs(axis.Y)<.9999f)
+        {
+            var down=Vector3.Down.Slide(axis);
+            var side=axis.Cross(down).Normalized();
+            // Intersect the knee's fixed-length arc with the support plane.
+            // The authored bent leg and its mirrored partner have different
+            // pad depths. The reduced mesh omits the hard outer protector.
+            float floor=reduced?(kneeSide<0?.0859f:.0788f):(kneeSide<0?.0955f:.0918f);
+            float amount=Mathf.Clamp((start.Origin.Y+axis.Y*along-floor)/(down.Length()*bend),0,1);
+            var targetPole=down.Normalized()*amount+
+                side*MathF.CopySign(MathF.Sqrt(Math.Max(0,1-amount*amount)),kneeSide);
+            direction=direction.Slerp(targetPole,kneel).Normalized();
+        }
+        var joint=axis*along+direction*bend;
         start.Basis=new Basis(new Quaternion(a.Normalized(),joint.Normalized()))*start.Basis;
         middle.Basis=new Basis(new Quaternion(b.Normalized(),(axis*distance-joint).Normalized()))*middle.Basis;
         middle.Origin=start.Origin+joint;

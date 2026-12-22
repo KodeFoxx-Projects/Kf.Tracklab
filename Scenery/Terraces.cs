@@ -103,6 +103,16 @@ public partial class CircuitWorld
         }
         void vertex() {
             group_info=vec3(INSTANCE_CUSTOM.xy,floor((VERTEX.x+1.5)/.75));
+            if(kind==2 && PROJECTION_MATRIX[3][3]<.5) {
+                // Keep each silhouette at its own seat, including along
+                // the row when a trackside TV lens sees the stand end-on.
+                vec3 eye=CAMERA_POSITION_WORLD-MODEL_MATRIX[3].xyz;
+                vec2 facing=vec2(dot(eye,normalize(MODEL_MATRIX[2].xyz)),
+                                -dot(eye,normalize(MODEL_MATRIX[0].xyz)));
+                float centre=(group_info.z-1.5)*.75;
+                if(dot(facing,facing)>.001)
+                    VERTEX.xz=vec2(centre,0.)+normalize(facing)*(VERTEX.x-centre);
+            }
             if(kind==1) {
                 // A unique phase per person. Keep hips, feet and chairs fixed.
                 float i=floor((VERTEX.x+1.5)/.75);
@@ -120,8 +130,7 @@ public partial class CircuitWorld
             vec3 tint=vec3(floor(a/16.)/63.,mod(a,16.)/15.,mod(b,256.)/255.);
             float seed=floor(group_info.x*1023.+.5);
             if(kind==2) {
-                // One four-person cutout beyond the close range. No overlap,
-                // blending or alpha sorting at the transition.
+                // Four silhouettes in the same instanced draw. No alpha sorting.
                 float index=seed+floor(UV.x*4.);
                 float y=(1.-UV.y)*(1.08+random_colour(index+3.)*.21);
                 float lean=random_colour(index+9.)-.5;
@@ -150,6 +159,27 @@ public partial class CircuitWorld
             }
         }
         """;
+
+    static Mesh DistantSeats()
+    {
+        // Separate the four pivots. A small gap keeps each vertex strictly
+        // inside its seat index after the GPU converts the coordinates.
+        var mesh=new ImmediateMesh();
+        mesh.SurfaceBegin(Mesh.PrimitiveType.Triangles);
+        for(int i=0;i<4;i++)
+        {
+            void Corner(float u,float v)
+            {
+                mesh.SurfaceSetNormal(Vector3.Back);
+                mesh.SurfaceSetUV(new((i+u)*.25f,v));
+                mesh.SurfaceAddVertex(new((i+u)*.75f-1.5f,(1-v)*1.56f,0));
+            }
+            Corner(.01f,0); Corner(.99f,0); Corner(.99f,1);
+            Corner(.01f,0); Corner(.99f,1); Corner(.01f,1);
+        }
+        mesh.SurfaceEnd();
+        return mesh;
+    }
 
     SeatBatch[]? _seatMeshes;
     const int Outer=0,CanopyMesh=1,Bench=2,Steps=3,Small=4,People=5;
@@ -183,7 +213,7 @@ public partial class CircuitWorld
             }
             _seatMeshes=[
                 Batch("Terrace",seats),Batch("Canopy",seats),Batch("Bench",seats),Batch("Stair",seats),
-                Batch("Distant",distant,new QuadMesh { Size=new(3,1.56f),CenterOffset=new(0,.78f,0) }),
+                Batch("Distant",distant,DistantSeats()),
                 Batch("Group0",crowd),Batch("Group1",crowd),Batch("Group2",crowd)
             ];
             SeatWeather();

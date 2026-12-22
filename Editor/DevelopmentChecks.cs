@@ -17,6 +17,32 @@ public partial class Studio
         }
         Task Shot(string name)=>DisplayServer.GetName()=="headless"?frame():capture("Dev-"+name);
         void KeyPress(Key key)=>_Input(new InputEventKey{Keycode=key,Pressed=true});
+        // Headless frames can complete long before SQLite or a private trial.
+        // Keep pumping gameplay so TickTelemetry can consume the finished reads.
+        async Task WaitFor(Func<bool> busy, Func<Task> advance, string operation)
+        {
+            ulong until=Time.GetTicksMsec()+15000;
+            while(busy())
+            {
+                if(Time.GetTicksMsec()>=until)
+                    throw new TimeoutException($"Development · {operation} pending · lines {pendingLines?.Status} lessons {pendingLessons?.Status} observations {pendingObservations?.Status}");
+                await advance();
+            }
+        }
+        async Task WaitForReads(string expectedKey, Func<Task> advance)
+        {
+            var lines=pendingLines;
+            var lessons=pendingLessons;
+            var observations=pendingObservations;
+            bool Loading()
+            {
+                Check(lessonKey==expectedKey,"mismatched teaching session");
+                Check(lines?.IsFaulted!=true && lessons?.IsFaulted!=true && observations?.IsFaulted!=true,"teaching read faulted");
+                Check(lines?.IsCanceled!=true && lessons?.IsCanceled!=true && observations?.IsCanceled!=true,"teaching read cancelled");
+                return pendingLines!=null || pendingLessons!=null || pendingObservations!=null;
+            }
+            await WaitFor(Loading,advance,"teaching read");
+        }
         async Task CheckLapFocus()
         {
             var before=(Browser.A,Browser.B,reviewTab,racePaused);
@@ -45,7 +71,7 @@ public partial class Studio
         StartCornerPractice();
         Check(practice!=null && race.IsPractice,"drill entered");
         string key=lineKey;
-        for(int i=0;i<120 && (pendingLines!=null || pendingLessons!=null);i++) await frame();
+        await WaitForReads(lessonKey,frame);
         void Complete()
         {
             for(int i=0;i<1200 && !practice!.Finished;i++) TickSession(.1);
@@ -73,7 +99,7 @@ public partial class Studio
         Check(JsonSerializer.Deserialize<LineMemory>(results[5])?.Winner==expected,"winner mismatch");
         GD.Print($"Practice persistence passed · {expected}");
         StartSession();
-        for(int i=0;i<120 && pendingLines!=null;i++) await frame();
+        await WaitForReads(lessonKey,frame);
         Check(expected==LineChoice.Reference || learnedLines.GetValueOrDefault(5)==expected,"recalled line");
         CameraMode(Chase.Director);
         KeyPress(Key.E);
@@ -405,10 +431,26 @@ public partial class Studio
         SelectRunPlan(RunPlan.Push);
         ChooseRubber(TyreCompound.Medium);
         autopilot=true;
+        int sessions=0;
         async Task BeginLesson()
         {
             StartSession();
-            for(int i=0;i<120 && pendingLessons!=null;i++) await frame();
+            bool delay=++sessions==3 && OS.GetCmdlineUserArgs().Contains("--delay-lessons");
+            var read=pendingLessons ?? throw new InvalidOperationException("Missing lesson read");
+            // Exercise the real saved-pass round trip beyond the old frame budget.
+            if(delay) pendingLessons=new TaskCompletionSource<Dictionary<int,string>>().Task;
+            int frames=0;
+            async Task Advance()
+            {
+                await frame();
+                if(delay && ++frames==121)
+                {
+                    Check(pendingLessons is {IsCompleted:false} && lessonKey==traceKey,"delayed session replaced");
+                    GD.Print("Teaching read pending after 121 frame pairs");
+                    pendingLessons=read;
+                }
+            }
+            await WaitForReads(traceKey,Advance);
             Check(pendingLessons==null && lessonKey==traceKey,"matching session loaded");
         }
         await BeginLesson();
@@ -520,7 +562,7 @@ public partial class Studio
             LessonWinner(new(slow.Human,baseline)).winner>0,"corner winner, equality and missing reference");
         telemetry.SaveLine(traceKey,4,JsonSerializer.Serialize(slow));
         await BeginLesson();
-        for(int i=0;i<600 && coach!.PendingCount>0;i++) await frame();
+        await WaitFor(()=>coach!.PendingCount>0,frame,"private comparison");
         Check(coach!.Lesson(4) is {Simulated:true,Active:false,Reference:not null} &&
             race.BestLap==0 && race.DemonstrationCount==learned,"private trial cannot award a lap or teach a slow line");
         Check(JsonSerializer.Deserialize<CornerLesson>((await telemetry.Lines(traceKey))[4])!.Simulated,
@@ -578,7 +620,7 @@ public partial class Studio
         EndSession();
         ChooseRubber(TyreCompound.Soft);
         StartSession();
-        for(int i=0;i<180 && pendingLessons!=null;i++) await frame();
+        await WaitForReads(lessonKey,frame);
         Check(!changingWeather && pendingLessons==null && coach?.Lesson(5) is {FromPractice:true,Active:false} &&
             race.BestLap==0,"matching dry replay cannot promote the observation directly");
         EndSession();

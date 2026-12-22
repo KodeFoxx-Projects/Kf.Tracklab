@@ -6,6 +6,39 @@ using System.Threading.Tasks;
 namespace TrackLab;
 public partial class Studio
 {
+    void VerifySprayWake()
+    {
+        static void Check(bool ok,string detail)
+        {
+            if(!ok) throw new InvalidOperationException("Spray wake · "+detail);
+        }
+        foreach(var vehicle in Enum.GetValues<CarClass>())
+        {
+            int Sample(float time,float metres,Vector2 strength=default) =>
+                BuildSpray(new Transform3D(Basis.Identity,Vector3.Forward*metres),strength,time,vehicle);
+            Array.Clear(sprayTrail);
+            Check(Sample(0,0,new(.2f,1))==2,"two rear patches");
+            float left=sprayBuffer[3],right=sprayBuffer[15],z=sprayBuffer[11];
+            Check(left<0 && right>0 && z>0,"axle orientation");
+            Check(Sample(.1f,3)==2 && (sprayBuffer[10]-SprayTag) is >0 and <.2f &&
+                (sprayBuffer[22]-SprayTag) is >.7f and <1 && sprayBuffer[11]==z,"dry edge keeps the wake in place");
+            Check(Sample(.3f,9)==1 && sprayBuffer[3]>0 && Mathf.IsEqualApprox(sprayBuffer[10]-SprayTag,.5f),
+                "lighter side disperses first");
+            Check(Sample(.61f,18)==0,"elapsed time expires both sides");
+            Check(Sample(.7f,19,new(1,0))==1 && Sample(.74f,21,Vector2.One)==3 &&
+                Mathf.IsEqualApprox(sprayBuffer[6],2f) && sprayBuffer[18]==0,"connect only consecutive wet contacts");
+            Check(Sample(.78f,35,Vector2.One)==5 && sprayBuffer[6]==0,"no streak across a discontinuity");
+            Array.Clear(sprayTrail);
+            Check(Sample(1,20,Vector2.One)==2 && Sample(1.1f,150)==0 && Sample(1.2f,20)==0,
+                "no reappearance after relocation");
+            for(int i=0;i<120;i++)
+                Check(Sample(2+i/30f,20+i*.5f,Vector2.One)==2*Math.Min(i+1,SprayPairs),"bounded rolling wake");
+        }
+        Array.Clear(sprayTrail);
+        sprayIndex=0;
+        GD.Print("Spray wake passed · dry edge, asymmetric depth, time, relocation and ring capacity");
+    }
+
     bool recordRace,recordIncident;
     bool showingLineup;
     float captureLeft;
@@ -376,6 +409,12 @@ public partial class Studio
                 BeginShutdown();
                 return;
             }
+            if(OS.GetCmdlineUserArgs().Contains("--spray-probe"))
+            {
+                VerifySprayWake();
+                BeginShutdown();
+                return;
+            }
             if(OS.GetCmdlineUserArgs().Contains("--surface-probe"))
             {
                 await VerifySurface(Frame,Capture);
@@ -431,6 +470,13 @@ public partial class Studio
             if(OS.GetCmdlineUserArgs().Contains("--navigation-probe"))
             {
                 await VerifyNavigation(Frame,Capture);
+                return;
+            }
+            if(OS.GetCmdlineUserArgs().Contains("--edge-probe"))
+            {
+                try {await VerifyEdgeReferences(Frame,Capture);}
+                finally {SetProcess(true);}
+                BeginShutdown();
                 return;
             }
             if(OS.GetCmdlineUserArgs().Contains("--stand-probe"))

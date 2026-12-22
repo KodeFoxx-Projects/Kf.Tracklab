@@ -218,8 +218,8 @@ public partial class RaceCar
             float y=hatch?.894f:.876f;
             var mirror=m.Mirror(s);
             var mount=new Vector3(s*x,y,hatch?-.544f:-.479f);
-            var centre=mount+new Vector3(s*.145f,.054f,-.037f);
-            mirror.Beam(mount,centre,.021f,Black,6);
+            var centre=mount+new Vector3(s*.145f,.054f,-.157f);
+            mirror.Beam(mount+Vector3.Down*.036f,centre+Vector3.Down*.037f,.021f,Black,6);
             // A rounded teardrop housing and broad, recessed reflector.
             Vector3 Cap(float angle,float size,float z)=>centre+new Vector3(
                 .093f*size*MathF.Cos(angle),.05f*size*MathF.Sin(angle),z);

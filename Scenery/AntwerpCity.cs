@@ -18,8 +18,7 @@ public partial class CircuitWorld
         Strip(a,b,offset,offset,offset*1.04f,offset*1.04f,1.12f,0xe9e5db,WallPaint);
         if(!_coarse)
         {
-            _batch.Quad(At(p,h+1.12f),At(p,h+3.33f),At(q,k+3.33f),At(q,k+1.12f),
-                        0x46525b,-6,1,a.Distance,b.Distance);
+            CatchNet(At(p,h+1.12f),At(p,h+3.33f),At(q,k+3.33f),At(q,k+1.12f),a.Distance,b.Distance);
             _batch.Quad(At(p,h+3.33f),At(p,h+3.41f),At(q,k+3.41f),At(q,k+3.33f),0x445159);
         }
     }
@@ -218,8 +217,18 @@ public partial class CircuitWorld
             if(low || n%4==0) continue;
             V fans=p+r*1.4f;
             if(!_clearance.Fits(fans,f,14,4) || !ClearOfProps(fans,f,14,4)) continue;
-            _batch.Quad(_batch.Aligned(fans-f*6,-.38f),_batch.Aligned(fans-f*6,1.78f),
-                _batch.Aligned(fans+f*6,1.78f),_batch.Aligned(fans+f*6,-.38f),0x82333a,-2,from:n*24,to:n*24+18);
+            // The roadside spectators look toward approaching traffic.
+            // Keep each person in the same slot and turnout group. Fanning
+            // the poses avoids a single thin ribbon along the director lens.
+            for(int person=0;person<18;person++)
+            {
+                float seed=n*24+person;
+                var pivot=fans+f*((person-8.5f)*(2f/3))+r*(.16f*MathF.Sin(seed*1.72f));
+                var span=V.Normalize(f-r*(.83f+.24f*MathF.Cos(seed*2.35f)))/3;
+                _batch.Quad(_batch.Aligned(pivot-span,-.38f),_batch.Aligned(pivot-span,1.78f),
+                    _batch.Aligned(pivot+span,1.78f),_batch.Aligned(pivot+span,-.38f),
+                    0x82333a,-2,from:seed,to:seed+1);
+            }
             if(n%5==1) MainStands.Add(fans);
         }
         _batch.Align(default);

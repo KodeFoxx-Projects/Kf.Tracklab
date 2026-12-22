@@ -2,6 +2,14 @@
 
 ## TrackLab 0.5 development
 
+Build `0.5-20261222.151219` · Preview 89
+
+- At the pit box, look for a wheel gunner settling onto one knee with the other boot planted. Both hands follow the tool through the change.
+- Onboard mirrors and shift lights stay clear of the HUD at 960 × 600. Replay frame dips are recorded even with the FPS counter hidden.
+- Look for the new braking boards, marshal posts, fence supports and access gates at Spa and Antwerp. Boards follow the road when you edit a turn.
+- Spray now trails behind the car as it leaves a wet patch. Each rear tyre follows the water under its own contact point.
+- Teaching checks now wait for the saved session with an elapsed time limit. Windows also tests a delayed read before a private AI comparison.
+
 Build `0.5-20261222.144642` · Preview 88
 
 - Grandstands now mix seated and standing spectators. Attendance changes with the event, including at stands you place in the designer.

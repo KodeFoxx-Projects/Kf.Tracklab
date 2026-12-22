@@ -16,7 +16,8 @@ public partial class Studio
     bool frameDip;
     int stableFrames;
     string FrameScene => bootStep!=0?"Startup":loadingVenue!=null?"Loading":circuitFlyover?"Flyover":
-        tvTest || benchmarking?"Benchmark":inRecovery?"Recovery":racePaused?"Pause":
+        tvTest || benchmarking?"Benchmark":libraryOpen?"ReplayLibrary":playback!=null?"Replay":
+        inRecovery?"Recovery":racePaused?"Pause":
         home?(opening<Reveal?"Intro":"Menu"):view==View.Race?"Driving":dialog==Dialog.Library?"Library":"Designer";
     string FrameSettings => $"scene={FrameScene} renderer={device.Method} api={device.Api} quality={quality} msaa={edgeMode} limit={renderLimit}";
     int windowFrames, slowFrames, markerCount;

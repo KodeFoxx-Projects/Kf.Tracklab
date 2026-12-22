@@ -239,12 +239,16 @@ public partial class Studio
         Dot(p,9,new Color(Shade,.78f));
         Dot(p,7.3f,White); Dot(p,5.4f,Accent);
     }
+    const float WheelClearance=122;
     void Dash(float cx,float y)
     {
-        var c=new Vector2(cx,y);
-        const float left=214;
-        // The circular tach overlaps both wings of the lower dash.
-        for(int sign=-1;sign<=1;sign+=2)
+        bool onboard=angle==Chase.Onboard;
+        // Onboard, put the speed and tach to the left of the driver's
+        // physical shift lights and keep both pedals in the right wing.
+        float dial=onboard?cx-WheelClearance-57:cx;
+        var c=new Vector2(dial,y);
+        float left=onboard?208:214;
+        for(int sign=-1;sign<=(onboard?-1:1);sign+=2)
         {
             Vector2 Point(float dx,float dy)=>c+new Vector2(sign*dx,dy);
             Color inboard=new(Shade,.81f),edge=new(Shade,.42f);
@@ -252,8 +256,8 @@ public partial class Studio
             DrawPolygon(vertices,new Color[]{inboard,edge,edge,inboard});
             DrawLine(vertices[0],vertices[1],GlassEdge,1,true);
         }
-        Label(Number(race.Speed*3.6f,"0"),cx-119,y-4,46,White,display,1);
-        Label("km/h",cx-108,y+8,15,Soft,bold);
+        Label(Number(race.Speed*3.6f,"0"),dial-119,y-4,46,White,display,1);
+        Label("km/h",dial-108,y+8,15,Soft,bold);
         Dot(c,57,new Color(Shade,.78f));
         DrawArc(c,57,-Mathf.Pi,Mathf.Pi,96,GlassEdge,1,true);
         for(int i=0;i<29;i++)
@@ -263,13 +267,16 @@ public partial class Studio
             var u=new Vector2(MathF.Cos(a),MathF.Sin(a));
             DrawLine(c+u*42,c+u*51,race.Rpm*29>i?color:new Color(White,.17f),4.4f,true);
         }
-        Label(race.Gear<0?"R":race.Gear.ToString(),cx-1,y-6,52,White,display,.5f);
-        Label("GEAR",cx,y+29,10,Soft,bold,.5f);
+        Label(race.Gear<0?"R":race.Gear.ToString(),dial-1,y-6,52,White,display,.5f);
+        Label("GEAR",dial,y+29,10,Soft,bold,.5f);
+        float pedal=onboard?cx+WheelClearance+16:cx+70;
+        float width=onboard?115:70;
+        if(onboard) Glass(cx+WheelClearance,y-32,196,64,.81f,.52f);
         void Pedal(float by,string title,float ratio,Color color)
         {
-            Label(title,cx+70,by,11,White,bold);
-            Box(new(cx+119,by-4,70,8),new Color(White,.19f));
-            if(ratio>.01f) Box(new(cx+119,by-4,70*ratio,8),color);
+            Label(title,pedal,by,11,White,bold);
+            Box(new(pedal+49,by-4,width,8),new Color(White,.19f));
+            if(ratio>.01f) Box(new(pedal+49,by-4,width*ratio,8),color);
         }
         Pedal(y-11,race.TractionLimited?"TC":"GAS",race.Throttle,GoColor);
         Pedal(y+11,race.BrakeLimited?"ABS":"BRAKE",race.Brake,SlowColor);

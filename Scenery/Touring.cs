@@ -108,9 +108,9 @@ public partial class RaceCar
             m.Front.Box(s*.918f,.491f,-2.971f,.261f,.049f,.018f,Gold);
             m.Beam(new(s*1.082f,1.391f,-2.703f),new(s*1.004f,2.372f,-2.443f),.077f,Red);
             m.Beam(new(s*1.092f,1.344f,-1.314f),new(s*1.014f,2.345f,-1.312f),.074f,Red);
-            m.Mirror(s).Beam(new(s*1.106f,1.54f,-2.329f),new(s*1.258f,1.604f,-2.464f),.036f,Carbon);
-            m.Mirror(s).Box(s*1.276f,1.763f,-2.464f,.165f,.388f,.143f,Black);
-            m.Mirror(s).Box(s*1.278f,1.762f,-2.38f,.13f,.365f,.032f,Glass);
+            m.Mirror(s).Beam(new(s*1.106f,1.54f,-2.329f),new(s*1.258f,1.582f,-2.694f),.036f,Carbon);
+            m.Mirror(s).Box(s*1.276f,1.763f,-2.694f,.165f,.388f,.143f,Black);
+            m.Mirror(s).Box(s*1.278f,1.762f,-2.61f,.13f,.365f,.032f,Glass);
             m.Box(s*1.129f,.639f,.167f,.137f,.882f,2.207f,Red);
             m.Quad(new(s*1.201f,.912f,-.893f),new(s*1.201f,.499f,1.223f),
                 new(s*1.201f,.325f,1.223f),new(s*1.201f,.732f,-.893f),Detail);

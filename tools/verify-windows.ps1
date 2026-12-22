@@ -61,10 +61,14 @@ $probes = @{
     'auto-benchmark' = 'Auto tune probe passed'
     keyboard = 'Keyboard menus passed'
     session = 'Ghost states passed'
+    'pit-crew' = 'Pit crew probe passed'
 }
 foreach ($probe in $probes.Keys) {
     $probeLog = Join-Path $root "$probe.log"
-    & $env:GODOT --headless --path $PWD.Path --log-file $probeLog --quit-after 9000 -- --smoke "--$probe-probe"
+    $probeArgs = @('--', '--smoke', "--$probe-probe")
+    if ($probe -eq 'pit-crew') { $probeArgs += '--crew-height=189' }
+    if ($probe -eq 'development') { $probeArgs += '--delay-lessons' }
+    & $env:GODOT --headless --path $PWD.Path --log-file $probeLog --quit-after 9000 @probeArgs
     if ($LASTEXITCODE -or !(Select-String -Quiet -Path $probeLog -SimpleMatch $probes[$probe]) -or
         (Select-String -Quiet -Path $probeLog -SimpleMatch 'Handle is not initialized')) {
         throw "The Windows $probe checks failed."

@@ -111,7 +111,9 @@ public partial class CircuitWorld
             cap.Place(At(face.A,ha+height),At(face.B,hb+height),
                 At(Right(a.Tangent),BankGrade(a))*side,At(Right(b.Tangent),BankGrade(b))*side,depth,paint);
         }
-        if(edge.Fence && !_coarse) Band(height,3.33f,0x46525b,-6);
+        if(edge.Fence && !_coarse)
+            CatchNet(At(face.A,ha+height),At(face.A,ha+3.33f),At(face.B,hb+3.33f),At(face.B,hb+height),
+                a.Distance,b.Distance);
         // Close exposed ends instead of leaving a paper-thin silhouette.
         if(i==0 || _clearance.Edge(i-1,side).Material==BarrierMaterial.Open)
             End(a,face.A,ha);
