@@ -40,10 +40,11 @@ public partial class Studio
         Icon("power",new(x+13,y+41),High,25);
         if(returnToStart)
         {
-            Label("Return to start?",x+39,y+40,23,Text,bold);
-            Label("This ends your Hotlap and keeps your circuit.",x,y+88,16,Text,medium);
+            Label(saveFailed?"Autosave failed":"Return to start?",x+39,y+40,23,saveFailed?Warning:Text,bold);
+            Label(saveFailed?"Your circuit edits could not be saved.":"This ends your Hotlap and keeps your circuit.",x,y+88,16,Text,medium);
+            if(saveFailed) Label("Check free space and folder permissions, then retry.",x,y+114,14,Dim);
             Button(new(x,y+151,194,41),"Cancel",CancelExit,bare:true);
-            Button(new(x+204,y+151,202,41),"Start screen",CompleteHome,primary:true);
+            Button(new(x+204,y+151,202,41),saveFailed?"Retry":"Start screen",CompleteHome,primary:true);
             return;
         }
         if(saveFailed)

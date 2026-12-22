@@ -184,7 +184,9 @@ Try softs for a short attack or harder tyres for a longer run. Watch front and r
 1. Leave **AI driver** on. Press **E** during the out lap to pause at the pit wall.
 2. Choose **Prep + qualify**, set **Timed laps before boxing** to **2** and choose the fuel load for the next stop. Select **Issue order** and listen for the readback.
 3. Watch the car weave to build tyre temperature. The next clear crossing starts the attempt. Interrupted laps can extend the stint. Use **F** to watch the AI at up to 8×.
-4. After the second clean timed lap, follow the car into its bay. A routine stop takes four seconds. Repairs take longer.
+4. After the second clean timed lap, follow the car into its bay. A routine stop takes 3.2 seconds in Formula, 10 seconds in GT, Clio Cup or M2 CS, and 13 seconds in a truck. Repairs add up to eight seconds.
+
+The crew stages your chosen tyres on the approach. Watch the wheel exchange in Chase or TV, or switch cameras with **C**. Formula and truck teams pass the used wheels back towards the garage. The smaller GT and cup teams use one handler at each corner. Hold position until the engineer clears you to leave. The service clock stops when you pause.
 
 ![Pit wall at Zolder with front and rear temperatures, tyre choices, four stint plans, lap count and fuel target](docs/media/pit-strategy.png)
 
@@ -533,5 +535,6 @@ The real-world circuits are editable approximations for play. Heights and turn r
 - For background on exit priority, trajectory planning and repeated-lap learning, see [Driver61](https://driver61.com/uni/different-corner-technique/), [Kapania, Subosits and Gerdes](https://arxiv.org/abs/1902.00606) and [Rosolia and Borrelli](https://arxiv.org/abs/1901.08184). TrackLab uses simpler rules for interactive editing and driving.
 - [Kenney Interface Sounds](https://kenney.nl/assets/interface-sounds), [Racing Game Menu by MintoDog](https://opengameart.org/content/racing-game-menu) and the [garage recordings](Assets/Interface-LICENSE.txt) are CC0. The game also includes four original synchronized stems. See [team radio credits](Assets/Radio-LICENSE.txt) for the voices and [the generator](tools/radio/generate.py) for offline speech assembly.
 - [vinish.dev](https://vinish.dev/free-sound-effects) supplied [engine, skid and shift sounds](Assets/Audio-LICENSE.txt) under CC BY 4.0. TrackLab loops, pitches and layers the clips. [Freesound recordings](Assets/SurfaceAudio-LICENSE.txt) and [Kenney trackside models](Assets/Trackside-LICENSE.txt) are CC0.
+- [Joseph Sardin at BigSoundBank](Assets/Audio-LICENSE.txt) recorded the pneumatic wrench, falling metal and rain on a car roof. TrackLab uses edited excerpts under CC0.
 
 </details>

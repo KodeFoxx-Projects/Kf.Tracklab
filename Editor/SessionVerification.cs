@@ -120,7 +120,7 @@ public partial class Studio
                 DriveUntil(()=>rig!=null,150);
                 Check(replayedHit && reel>=TruckCut && !radioQueue.Any(call=>call.Cue=="flatbed"),
                     "replay and radio dispatch before the truck arrives");
-                DriveUntil(()=>backInPit,180);
+                VerifyCarrierDrive(rig!,Check);
                 Check(race.Damage==0 && !race.NeedsRecovery && race.Position==race.Bay.Position && rig!=null,
                     "tow, repair and garage placement");
                 RecoveryInput(Key.Enter);
@@ -368,6 +368,50 @@ public partial class Studio
             "mixed conditions clear playback and meshes");
         EndSession();
         GD.Print("Ghost states passed · controls, preparation, recording, handoff, overlap and reload");
+    }
+
+    void VerifyCarrierDrive(RecoveryRig carrier,Action<bool,string> check)
+    {
+        var tyres=carrier.Wheels.ToArray();
+        check(tyres.Length==6,"six recovery wheels");
+        static float Roll(Node3D wheel)=>MathF.Atan2(-wheel.Basis.Z.Y,wheel.Basis.Y.Y);
+        float left=0,right=0,contactError=0;
+        int rolling=0;
+        bool stopped=false,cut=false;
+        var old=new float[tyres.Length];
+        for(int frame=0;frame<180 && !backInPit;frame++)
+        {
+            float before=reel;
+            for(int i=0;i<tyres.Length;i++) old[i]=Roll(tyres[i]);
+            TickSession(.1);
+            bool transit=before<PitCut && reel>=PitCut;
+            bool loading=before>=LiftCut && reel<DriveCut;
+            bool unloading=before>=UnloadCut && reel<UnloadCut+(GarageCut-UnloadCut)*.76f;
+            cut|=transit;
+            stopped|=loading;
+            float a=tyres[0].Basis.X.Z,b=tyres[1].Basis.X.Z;
+            left=Math.Min(left,a);
+            right=Math.Max(right,b);
+            check(a<=b+.00001f && a*b>=0,"inside front wheel should steer more");
+            for(int i=0;i<tyres.Length;i++)
+            {
+                var wheel=tyres[i];
+                var axis=wheel.Basis.X;
+                check(Math.Abs(wheel.Position.X)+.192f*Math.Abs(axis.X)+.527f*Math.Abs(axis.Z)<1.6f,
+                    "steered tyre outside the carrier clearance envelope");
+                var foot=carrier.Transform*(wheel.Position-Vector3.Up*.527f);
+                float height=world.HeightAt(new V(foot.X,foot.Z))-(reel>=PitCut?.1f:0);
+                contactError=Math.Max(contactError,Math.Abs(foot.Y-height));
+                if(i>=2) check(wheel.Basis.X.IsEqualApprox(Vector3.Right),"rear axle must stay straight");
+                float turn=Mathf.AngleDifference(old[i],Roll(wheel));
+                if(transit || loading || unloading) check(Math.Abs(turn)<.0001f,"wheel spin during cut or lift");
+                if(turn<-.02f) rolling|=1<<i;
+            }
+        }
+        check(backInPit && cut && stopped && rolling==63,"six wheels roll, stationary lift and pit return");
+        check(left<-.01f && right>.01f,"pit steering must reverse through the offset");
+        check(contactError<.01f,"wheel contact on recovery route");
+        GD.Print(FormattableString.Invariant($"Carrier wheels · fleet {carrier.Fleet} · steering {Mathf.RadToDeg(MathF.Asin(left)):F1}° to {Mathf.RadToDeg(MathF.Asin(right)):F1}° · contact error {contactError:F3} m"));
     }
 
     void CheckClocks(Action<bool,string> check)

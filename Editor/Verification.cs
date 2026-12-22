@@ -129,6 +129,72 @@ public partial class Studio
         }
     }
 
+    void VerifyAutosave(Action<bool,string> Check)
+    {
+        Switch(examples[5].Copy());
+        StartSession();
+        TickAutosave(.5);
+        Check(raceSave!=null && saveDelay<0,"queue one race autosave");
+        string original=track.Name;
+        var knot=track.Points[0];
+        track.Name="Later edit";
+        track.Points[0]=knot with { X=knot.X+1 };
+        EndSession();
+        Check(raceSave==null && store.LoadSession() is {} snapshot && snapshot.Name==original &&
+            snapshot.Points[0]==knot,"drain detached circuit on return to editor");
+        Open(Dialog.Save);
+        nameBox.Text="Autosave probe";
+        Save();
+        Check(store.LoadSession()?.Name==track.Name && store.Load(track.Name)?.Points[0]==track.Points[0],
+            "manual save supersedes race snapshot");
+        Switch(new Circuit());
+        TickAutosave(.5);
+        Check(store.LoadSession()?.Points.Count==0 && raceSave==null,"new blank circuit");
+        Switch(store.Load("Autosave probe")!);
+        StartSession();
+        TickAutosave(.5);
+        _Notification((int)NotificationApplicationFocusOut);
+        _Notification((int)NotificationApplicationFocusIn);
+        Check(raceSave==null && !saveFailed && store.LoadSession()?.Name==track.Name,"open and drain on focus loss");
+        track.PreviewTitle="Private test";
+        track.Name="Private draft";
+        saveDelay=0;
+        TickAutosave(.1);
+        Check(raceSave==null && store.LoadSession()?.Name=="Autosave probe","private previews stay out of autosave");
+        track.PreviewTitle=null;
+        track.Name="Recovered";
+        var workingStore=store;
+        var workingLog=playtest!;
+        using(var faultLog=new RunLog(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(configPath)!,"fault-probe")))
+        {
+            try
+            {
+                store=new ProjectStore(workingLog.FilePath!);
+                playtest=faultLog;
+                saveDelay=0;
+                TickAutosave(.1);
+                GoHome();
+                CompleteHome();
+                Check(confirmExit && returnToStart && view==View.Race && saveFailed && raceSave==null,
+                    "failed autosave prevents returning home");
+                CancelExit();
+                BeginShutdown();
+                Check(confirmExit && !closing && saveFailed && raceSave==null,"failed autosave prevents exit");
+                CancelExit();
+            }
+            finally { store=workingStore; playtest=workingLog; }
+        }
+        FlushSession(force:false);
+        Check(!saveFailed && store.LoadSession()?.Name=="Recovered","retry after storage recovers");
+        track.Name="Final session";
+        saveDelay=0;
+        TickAutosave(.1);
+        BeginShutdown();
+        Check(closing && raceSave==null && store.LoadSession()?.Name==track.Name &&
+            store.ListRevisions().First().Circuit.Name==track.Name,"drain final race save and revision at shutdown");
+        GD.Print("Autosave passed · snapshot, manual, new, open, focus, private, retry and shutdown");
+    }
+
     // Only runs on explicit --smoke or --gallery, in a separate throwaway storage directory.
     async void Verify()
     {
@@ -160,6 +226,17 @@ public partial class Studio
             void Click(Vector2 pos,bool twice=false) { Mouse(pos,true,twice); Mouse(pos,false); }
             void Move(Vector2 pos) => _GuiInput(new InputEventMouseMotion { Position=pos });
             await Frame();
+            if(OS.GetCmdlineUserArgs().Contains("--autosave-probe"))
+            {
+                VerifyAutosave(Check);
+                return;
+            }
+            if(OS.GetCmdlineUserArgs().Contains("--pit-radio-probe"))
+            {
+                VerifyPitRadio();
+                BeginShutdown();
+                return;
+            }
             if(OS.GetCmdlineUserArgs().Contains("--vehicle-stress-probe"))
             {
                 VerifyVehicleStress();
@@ -212,6 +289,13 @@ public partial class Studio
             if(OS.GetCmdlineUserArgs().Contains("--hotlap-setup-probe"))
             {
                 try { await VerifyHotlapSetup(Frame,Capture); }
+                finally { SetProcess(true); }
+                BeginShutdown();
+                return;
+            }
+            if(OS.GetCmdlineUserArgs().Contains("--pit-crew-probe"))
+            {
+                try { await VerifyPitCrew(Capture); }
                 finally { SetProcess(true); }
                 BeginShutdown();
                 return;

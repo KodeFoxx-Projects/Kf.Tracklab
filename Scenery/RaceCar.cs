@@ -48,13 +48,18 @@ public partial class RaceCar : Node3D
     public void SetCompound(TyreCompound compound)
     {
         Compound=compound;
+        PaintTyre(_paint,compound);
+    }
+
+    static void PaintTyre(ShaderMaterial material, TyreCompound compound)
+    {
         var ink=new Color(compound switch
         {
             TyreCompound.Soft=>"ff2636", TyreCompound.Medium=>"ffdf20", TyreCompound.Hard=>"fffef5",
             TyreCompound.Intermediate=>"36ef65", TyreCompound.Wet=>"278bff", _=>"c7c7bb"
         });
-        _paint.SetShaderParameter("sidewall",new Vector3(ink.R,ink.G,ink.B));
-        _paint.SetShaderParameter("rain_tread",compound switch
+        material.SetShaderParameter("sidewall",new Vector3(ink.R,ink.G,ink.B));
+        material.SetShaderParameter("rain_tread",compound switch
         {
             TyreCompound.Wet=>1f, TyreCompound.Intermediate=>.72f, TyreCompound.Standard=>.52f, _=>0f
         });
@@ -66,6 +71,7 @@ public partial class RaceCar : Node3D
         _primary=primary;
         _secondary=secondary;
         _detail=detail;
+        if(_service?.Root.Visible==true) _service.Repaint();
         if (_paint.Shader == null) return;
         _paint.SetShaderParameter("scheme",_pattern);
         _paint.SetShaderParameter("primary",new Vector3(primary.R,primary.G,primary.B));
@@ -93,6 +99,7 @@ public partial class RaceCar : Node3D
             child.QueueFree();
         }
         _wheels.Clear();
+        _service=null;
         _wheelStates.Clear();
         _parts.Clear();
         _pilot=null;

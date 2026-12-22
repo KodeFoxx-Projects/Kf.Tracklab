@@ -21,6 +21,7 @@ public partial class Studio
     ];
     int impacts, damage, mistakes, lamps;
     bool pitCalled,cleaningDebris;
+    bool launchCallPending;
     TrackFlag lastFlag, sampleFlag;
     float previewTime, radioTime, latG, longG;
     string transmission="", speaker="";
@@ -33,6 +34,8 @@ public partial class Studio
         loggedCooling=warnedCooling=false;
         cleaningDebris=false;
         pitCalled=false;
+        pitPrompt="";
+        launchCallPending=true;
         phaseBefore=race.Phase;
         ResetRadio();
         previewTime=latG=longG=0;
@@ -58,7 +61,7 @@ public partial class Studio
         if(pitCalled || !race.PitRequested) return;
         StopStrategy();
         pitCalled=true;
-        if(race.NeedsRecovery) return;
+        if(race.NeedsRecovery || race.ArrivingAtPit || race.ServiceRemaining>0) return;
         if(race.Damage==0 && ServiceReason(race.Fuel,race.Wear,race.ConditionGrip) is string reason)
         {
             bool fuel=reason=="fuel";
@@ -94,6 +97,7 @@ public partial class Studio
 
     void ControlStep(V previous)
     {
+        bool completed=phaseBefore=="SERVICE" && race.CompletedStops>notedStops;
         ObserveStrategy();
         int board=details.StrikeBoard(previous,race.Position,race.Forward,carHalfWidth,carHalfLength,race.Speed);
         if (board!=0)
@@ -148,17 +152,23 @@ public partial class Studio
         else CallPit();
         if(race.Phase!=phaseBefore)
         {
+            // If a long frame spans the last part of the stop, finish any
+            // remaining repair before the first moving frame.
+            if(phaseBefore=="SERVICE" && race.ServiceRemaining<=0) model.Repair();
             phaseBefore=race.Phase;
             if(phaseBefore=="SERVICE")
             {
+                launchCallPending=false;
                 RecordService();
-                ResetRadio();
+                if(messagePriority<3 && pendingMarshal.Length==0) ResetRadio();
                 if(damage>0 || model.CrushAmount>0) Brief("Pit repair · Restoring bodywork, tyres, suspension and cooling");
-                model.Repair();
-                Radio(damage>0?"Repairs and tyres. Hold position.":"New tyres. Hold position.",damage>0?"repair":"service");
                 damage=0;
             }
-            else if(phaseBefore=="OUT LAP" && race.Lap==0 && race.Speed<1) Radio("Pit lane open. Go.","go");
+            else if(phaseBefore=="OUT LAP" && launchCallPending)
+            {
+                launchCallPending=false;
+                if(race.Lap==0 && race.Speed<1) Radio("Pit lane open. Go.","go");
+            }
         }
         if(lastFlag!=race.Flag)
         {
@@ -166,6 +176,7 @@ public partial class Studio
             FlagCall(lastFlag);
             playtest?.Write("flag",lastFlag+(race.YellowSector>0?" sector="+race.YellowSector:"")+" · "+DrivingContext());
         }
+        PitRadio(completed);
     }
 
     void ControlFrame(float dt)

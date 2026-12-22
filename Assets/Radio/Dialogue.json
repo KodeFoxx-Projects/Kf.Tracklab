@@ -820,5 +820,35 @@
     "Yeah, I see it. Backing off.",
     "Understood, I'll short shift.",
     "Okay, lifting early."
+  ],
+  "pitentry": [
+    "Pit lane. Watch your speed.",
+    "Easy into the box.",
+    "Pit entry. Keep it slow."
+  ],
+  "pithold": [
+    "Hold position.",
+    "Stay still.",
+    "Hold it there."
+  ],
+  "pitwheels": [
+    "Changing wheels.",
+    "New tyres going on.",
+    "Changing tyres."
+  ],
+  "pitrepair": [
+    "Still on repairs.",
+    "Fixing the damage.",
+    "More time for repairs."
+  ],
+  "pitwait": [
+    "Wait for green.",
+    "Hold for release.",
+    "Stand by. Hold it."
+  ],
+  "pitgo": [
+    "Go, go, go!",
+    "Green! Go, go, go!",
+    "Clear! Go, go, go!"
   ]
 }

@@ -244,13 +244,37 @@ public partial class Studio
             Pad(JoyButton.DpadLeft); Pad(JoyButton.A);
             Check(!race.ManualStopTyres && race.NextCompound==TyreCompound.Wet,"back to Auto in the lane");
             TogglePitPanel();
+            for(int i=0;i<5000 && !race.ArrivingAtPit;i++) Run(1);
+            for(int i=0;i<5000 && System.Numerics.Vector2.Distance(race.Position,race.Bay.Position)>65;i++) Run(1);
+            var waiting=model.GetNode<Node3D>("PitCrew");
+            var bay=waiting.GlobalPosition;
+            Run(3);
+            Check(waiting.IsVisibleInTree() && race.ArrivingAtPit &&
+                waiting.GlobalPosition.DistanceTo(bay)<.005f,"team stays at bay during approach");
             for(int i=0;i<5000 && race.Phase!="SERVICE";i++) Run(1);
             KeyPress(Key.P);
             Check(!racePaused && !pitPanel,"service remains locked");
             Check(race.Phase=="SERVICE" && race.LastService.NewSet==TyreCompound.Wet &&
                 race.Compound==TyreCompound.Medium && model.Compound==race.Compound,"wet service locked");
+            var crew=model.GetNode<Node3D>("PitCrew");
+            var spare=crew.GetNode<MeshInstance3D>("Incoming0");
+            Check(crew.IsVisibleInTree(),"pit team appears on service lock");
+            float scale=PitService.RoutineSeconds(carClass)/4;
+            for(int i=0;i<100 && race.ServiceRemaining>race.LastService.Duration-1.55f*scale;i++) Run(1);
+            var hold=(race.ServiceRemaining,spare.GlobalTransform,model.Transform);
+            PauseRace(true);
+            TickSession(.05);
+            await capture("Surface-Exchange");
+            Check(hold==(race.ServiceRemaining,spare.GlobalTransform,model.Transform) &&
+                model.GetNode<MeshInstance3D>("FrontLeftWheel").Layers==0,"paused with wheel removed");
+            PauseRace(false);
+            multiplier=8;
+            Run(3);
+            Check(race.ServiceRemaining>0 && spare.GlobalPosition.DistanceTo(
+                model.GetNode<MeshInstance3D>("FrontLeftWheel").GlobalPosition)<.001f,"8x seats the replacement");
             for(int i=0;i<300 && race.Phase=="SERVICE";i++) Run(1);
-            Check(race.Phase=="OUT LAP" && race.Compound==TyreCompound.Wet && model.Compound==race.Compound,
+            Check(!crew.Visible && model.GetNode<MeshInstance3D>("FrontLeftWheel").Layers!=0 &&
+                race.Phase=="OUT LAP" && race.Compound==TyreCompound.Wet && model.Compound==race.Compound,
                 "release updates the car and simulation together");
             GD.Print("Wet stop passed · keyboard override, pad Auto, mounted Medium to Wet on release");
             EndSession();

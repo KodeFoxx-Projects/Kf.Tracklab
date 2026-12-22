@@ -339,6 +339,14 @@ DIAGNOSTICS = {
     "coolcopy": ["Copy, taking it easy now.", "Yeah, I see it. Backing off.",
                  "Understood, I'll short shift.", "Okay, lifting early."],
 }
+SERVICE = {
+    "pitentry": ["Pit lane. Watch your speed.", "Easy into the box.", "Pit entry. Keep it slow."],
+    "pithold": ["Hold position.", "Stay still.", "Hold it there."],
+    "pitwheels": ["Changing wheels.", "New tyres going on.", "Changing tyres."],
+    "pitrepair": ["Still on repairs.", "Fixing the damage.", "More time for repairs."],
+    "pitwait": ["Wait for green.", "Hold for release.", "Stand by. Hold it."],
+    "pitgo": ["Go, go, go!", "Green! Go, go, go!", "Clear! Go, go, go!"],
+}
 DIALOGUE.update(FLAGS)
 DIALOGUE.update(IMPACT)
 DIALOGUE.update(EXCHANGES)
@@ -348,6 +356,7 @@ DIALOGUE.update(WEATHER)
 DIALOGUE.update(FORECAST)
 DIALOGUE.update(LESSONS)
 DIALOGUE.update(DIAGNOSTICS)
+DIALOGUE.update(SERVICE)
 for key, takes in DIALOGUE.items():
     if len(set(takes)) < 3:
         raise ValueError(f"{key} needs at least three distinct takes")
@@ -460,7 +469,7 @@ def generate(bank, download):
     voice = load_voice(bank, download)
     clips = {}
     for key, text in LINES.items():
-        if any(key.split("_")[0] in group for group in (EXCHANGES, COACHING, IMPACT, FLAGS, TECHNIQUE, WEATHER, FORECAST, LESSONS, DIAGNOSTICS)):
+        if any(key.split("_")[0] in group for group in (EXCHANGES, COACHING, IMPACT, FLAGS, TECHNIQUE, WEATHER, FORECAST, LESSONS, DIAGNOSTICS, SERVICE)):
             continue
         if bank == "EngineerF":
             # The isolated digits need a longer vowel in this voice.
@@ -513,6 +522,7 @@ def write_bank(bank, clips):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--service-only", action="store_true")
     parser.add_argument("--diagnostics-only", action="store_true")
     parser.add_argument("--lessons-only", action="store_true")
     parser.add_argument("--weather-only", action="store_true")
@@ -526,6 +536,14 @@ if __name__ == "__main__":
     parser.add_argument("--download", action="store_true", help="Download missing voice models")
     args = parser.parse_args()
     for name in args.voice or MODELS:
+        if args.service_only or not any((args.diagnostics_only, args.lessons_only, args.forecast_only, args.weather_only,
+                                        args.technique_only, args.flags_only, args.impact_only,
+                                        args.coaching_only, args.exchanges_only)):
+            voice = load_voice(name, args.download)
+            write_bank(name + "Service", {key: render(voice, key, text) for key, text in LINES.items()
+                                          if key.split("_")[0] in SERVICE})
+        if args.service_only:
+            continue
         if args.diagnostics_only or not any((args.lessons_only, args.forecast_only, args.weather_only,
                                             args.technique_only, args.flags_only, args.impact_only,
                                             args.coaching_only, args.exchanges_only)):

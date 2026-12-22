@@ -13,6 +13,13 @@ for (const cue of ['lapbest', 'firsttime', 'sector1', 'sector2', 'sector3', 'che
     assert(dialogue.some(([key]) => key === cue), 'Missing dialogue ' + cue);
 
 const spoken = new Set();
+const service = ['pitentry', 'pithold', 'pitwheels', 'pitrepair', 'pitwait', 'pitgo'];
+for (const cue of service) {
+    const takes = dialogue.find(([key]) => key === cue)?.[1];
+    assert.equal(takes?.length, 3, 'Pit variants for ' + cue);
+    for (const text of takes)
+        assert.equal(/\bgo, go, go!/i.test(text), cue === 'pitgo', 'Release phrase reserved for clearance');
+}
 for (const cue of ['impactcheck','impactreply','flatbed','takecare','carecopy','secured','garagecheck',
     'yellow1','yellow2','yellow3','double1','double2','double3','clearagain']) {
     const takes = dialogue.find(([key]) => key === cue)?.[1];
@@ -22,7 +29,7 @@ for (const cue of ['raineasing','rainreturn','dryingline','standingwater','drysu
     assert.equal(dialogue.find(([key]) => key === cue)?.[1].length, 4, 'Radio variants for ' + cue);
 for (const voice of ['Engineer', 'EngineerF', 'EngineerB', 'EngineerK', 'EngineerGP', 'EngineerGPF']) {
     const clips = new Map();
-    const suffixes = ['', 'Extra', 'Pit', 'Coach', 'Impact', 'Flags', 'Technique', 'Weather', 'Forecast', 'Lessons', 'Diagnostics'];
+    const suffixes = ['', 'Extra', 'Pit', 'Coach', 'Impact', 'Flags', 'Technique', 'Weather', 'Forecast', 'Lessons', 'Diagnostics', 'Service'];
     if (voice.startsWith('EngineerGP')) suffixes.push('More');
     for (const bank of suffixes.map(suffix => voice + suffix)) {
         assert.match(read(bank + '.wav.import').toString(), /^compress\/mode=0\s*$/m, bank + ' must stay PCM in Godot');
@@ -42,6 +49,11 @@ for (const voice of ['Engineer', 'EngineerF', 'EngineerB', 'EngineerK', 'Enginee
             assert.equal(start, cursor, bank + ' offset ' + key);
             assert(Number.isInteger(count) && count > 0 && 44 + 2 * (start + count) <= wav.length);
             const pcm = wav.subarray(44 + 2 * start, 44 + 2 * (start + count));
+            const cue = key.split('_')[0];
+            if (service.includes(cue)) {
+                assert.equal(bank, voice + 'Service');
+                assert(count < 2.5 * 16000, 'Pit call too long ' + voice + ' ' + key);
+            }
             if (voice === 'EngineerGPF' && ['go', 'go_2', 'go_3'].includes(key)) {
                 const seconds = count / 16000;
                 assert(seconds >= (key === 'go_2' ? 1.4 : 2) && seconds < 3, 'Pit release cadence ' + key);

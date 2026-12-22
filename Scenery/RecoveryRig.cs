@@ -2,6 +2,7 @@ using Godot;
 using System;
 using System.Collections.Generic;
 using Coachwork = TrackLab.RaceCar.Coachwork;
+using V = System.Numerics.Vector2;
 
 namespace TrackLab;
 
@@ -10,6 +11,8 @@ public partial class RecoveryRig : Node3D
 {
     public const float Deck=1.22f, SlingDrop=2.4f;
     private const float Radius=.527f;
+    private const float Front=-4.012f, Rear1=2.351f, Rear2=3.862f, HalfTrack=1.153f;
+    private const float Wheelbase=(Rear1+Rear2)*.5f-Front;
     public int Fleet { get; init; }
     public const int FleetCount=5;
     private uint Paint=>Fleet switch { 1=>0xe84226u, 2=>0x0d73b6u, 3=>0xf0f6efu, 4=>0x13346cu, _=>0xffb511u };
@@ -18,6 +21,7 @@ public partial class RecoveryRig : Node3D
     private const uint Ink=0x17202b, Iron=0x343e48, Silver=0xc4cfd3, Glass=0x15344a;
     private const uint Light=0xe9fcff, Tail=0xff2816, Black=0x0b121d;
     private readonly List<Node3D> wheels=new(6);
+    internal IReadOnlyList<Node3D> Wheels=>wheels;
     private readonly List<Node3D> rotors=new(2);
     private readonly float[] beaconPower=new float[2];
     private static readonly Color BeaconColour=new("ff790b");
@@ -27,6 +31,11 @@ public partial class RecoveryRig : Node3D
     private MeshInstance3D jib=null!, inner=null!, outer=null!, piston=null!, cylinder=null!;
     private MeshInstance3D hinge=null!, sheave=null!, cable=null!, pulley=null!;
     private float spin, time;
+    private readonly float[] roll=new float[6];
+    private readonly Vector3[] lastContact=new Vector3[6];
+    private V lastPoint, lastHeading;
+    private bool inPit;
+    private float steering, pitch, speed;
     private readonly ShaderMaterial finish=new();
 
     public override void _Ready()
@@ -55,12 +64,12 @@ public partial class RecoveryRig : Node3D
         FleetEquipment(body);
         AddMesh(body,"Recovery");
         var tire=RaceCar.Tire(Radius,.384f);
-        foreach(float z in new[] {-4.012f,2.351f,3.862f})
+        foreach(float z in new[] {Front,Rear1,Rear2})
         for(int s=-1;s<=1;s+=2)
         {
             var wheel=new MeshInstance3D
             {
-                Mesh=tire,MaterialOverride=finish,Position=new Vector3(s*1.153f,Radius,z)
+                Mesh=tire,MaterialOverride=finish,Position=new Vector3(s*HalfTrack,Radius,z)
             };
             wheels.Add(wheel);
             AddChild(wheel);
@@ -125,7 +134,7 @@ public partial class RecoveryRig : Node3D
             }
             for(int j=0;j<16;j++)
             {
-                Vector3 Arch(float a)=>new(s*1.332f,Radius+.621f*MathF.Sin(a),-4.012f+.621f*MathF.Cos(a));
+                Vector3 Arch(float a)=>new(s*1.332f,Radius+.621f*MathF.Sin(a),Front+.621f*MathF.Cos(a));
                 m.Beam(Arch(j*MathF.PI/16),Arch((j+1)*MathF.PI/16),.072f,Iron,6);
             }
         }
@@ -405,12 +414,70 @@ public partial class RecoveryRig : Node3D
         }
     }
 
+    // Called after placing the live carrier, before attaching its load.
+    // Never integrate distance across the cut from the circuit to the pits.
+    internal float Drive(float dt,V heading,CircuitWorld terrain,bool pit)
+    {
+        var point=new V(Position.X,Position.Z);
+        bool cut=lastHeading==default || inPit!=pit || dt<=0;
+        float distance=cut?0:V.Distance(point,lastPoint);
+        float velocity=distance>0?distance/dt:0;
+        float turn=MathF.Atan2(V.Dot(heading,SurfaceMap.Right(lastHeading)),V.Dot(heading,lastHeading));
+        float curvature=distance>.001f?turn/distance:0;
+        // The narrowest approach allows a 1.6 m half-width including the mirrors.
+        // Limit the inside front tyre to this envelope at full lock.
+        steering=cut?0:float.Lerp(steering,Math.Clamp(curvature,-.065f,.065f),1-MathF.Exp(-14*dt));
+        float acceleration=cut || speed==0?0:(velocity-speed)/dt;
+        pitch=cut?0:float.Lerp(pitch,Math.Clamp(acceleration*.001f,-.008f,.008f),1-MathF.Exp(-9*dt));
+        var lateral=SurfaceMap.Right(heading)*HalfTrack;
+        float bank=terrain.HeightAt(point+lateral)-terrain.HeightAt(point-lateral);
+        Rotation=new(Rotation.X+pitch,Rotation.Y,MathF.Atan2(bank,2*HalfTrack));
+        var pose=Transform;
+        Span<float> travel=stackalloc float[6];
+        float lift=0;
+        for(int i=0;i<wheels.Count;i++)
+        {
+            var axle=wheels[i].Position;
+            var ground=pose*new Vector3(axle.X,0,axle.Z);
+            float height=terrain.HeightAt(new V(ground.X,ground.Z))-(pit?.1f:0);
+            travel[i]=(height-ground.Y)/pose.Basis.Y.Y;
+            lift=Math.Max(lift,travel[i]-.05f);
+            // Measure each wheel's own path, including the slope. Suspension
+            // travel and steering at a standstill must not spin the wheels.
+            ground.Y=height;
+            if(distance>0)
+                roll[i]=(roll[i]-ground.DistanceTo(lastContact[i])/Radius)%MathF.Tau;
+            lastContact[i]=ground;
+        }
+        // After 5 cm of bump travel raise the chassis over the crest rather
+        // than letting the tyre pass through the arch.
+        lift=Math.Min(lift,.1f);
+        Position+=Vector3.Up*(lift*pose.Basis.Y.Y);
+        for(int i=0;i<wheels.Count;i++)
+        {
+            var wheel=wheels[i];
+            var axle=wheel.Position;
+            wheel.Position=new(axle.X,Radius+Math.Clamp(travel[i]-lift,-.16f,.05f),axle.Z);
+            // Ackermann steering about the middle of the tandem rear axles.
+            float angle=axle.Z==Front?MathF.Atan2(Wheelbase*steering,1-axle.X*steering):0;
+            wheel.Basis=new Basis(Vector3.Up,-angle)*new Basis(Vector3.Right,roll[i]);
+        }
+        lastPoint=point;
+        lastHeading=heading;
+        inPit=pit;
+        speed=velocity;
+        return velocity;
+    }
+
     public void Animate(float dt,float metres,Vector3 hookLocal,float halfWidth,float halfLength,float slingDrop=SlingDrop,Transform3D? load=null)
     {
         if(jib==null) return;
-        spin=(spin-metres/Radius)%MathF.Tau;
+        if(lastHeading==default)
+        {
+            spin=(spin-metres/Radius)%MathF.Tau;
+            foreach(var wheel in wheels) wheel.Rotation=new(spin,0,0);
+        }
         time=(time+dt)%20;
-        foreach(var wheel in wheels) wheel.Rotation=new(spin,0,0);
         for(int i=0;i<rotors.Count;i++)
         {
             float phase=time*MathF.Tau*(1.95f+.22f*(Fleet%3))+i*MathF.PI;

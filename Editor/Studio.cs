@@ -2,6 +2,7 @@ using Godot;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using V = System.Numerics.Vector2;
 
 namespace TrackLab;
@@ -36,6 +37,7 @@ public partial class Studio : Control
     double saveDelay = -1, toastTime, still;
     string toast = "";
     bool saveFailed;
+    Task<bool>? raceSave;
     string[] saved = Array.Empty<string>();
     int page;
     readonly LineEdit nameBox = new() { Visible = false, MaxLength = ProjectStore.EditorNameLimit, PlaceholderText = "Circuit name" };
@@ -139,7 +141,7 @@ public partial class Studio : Control
             if (store == null || track == null) return;
             FlushMapChange();
             StopAtmosphere(); music.Stop(); studioChime.Stop();
-            if (saveDelay >= 0 || draggingChanged || saveFailed) FlushSession();
+            FlushSession(force: draggingChanged);
             if (view==View.Race)
             {
                 if(practice==null) WriteRecords();
@@ -169,7 +171,7 @@ public partial class Studio : Control
             if(controllerOpen) ClearPadTest();
             ResetFrameWindow();
             FinishDrag();
-            if (saveDelay >= 0 || saveFailed) FlushSession();
+            FlushSession(force: false);
             if (view==View.Race && !isolated && !recordRace && !circuitFlyover) PauseRace(true);
         }
     }
@@ -180,7 +182,7 @@ public partial class Studio : Control
     {
         if(closing) return;
         FinishDrag();
-        if(saveDelay>=0 || saveFailed) FlushSession();
+        FlushSession(force: false);
         if(saveFailed && !discardOnExit)
         {
             if(benchmarking) CancelBenchmark();
@@ -243,16 +245,46 @@ public partial class Studio : Control
             QueueRedraw();
         }
         UpdateLensFlares();
-        if (saveDelay >= 0 && drag == Drag.None && (saveDelay -= delta) <= 0) FlushSession();
+        TickAutosave(delta);
         if (toastTime > 0 && (toastTime -= delta) <= 0) QueueRedraw();
         if (still < .48 && (still += delta) >= .48) QueueRedraw();
         frameTimings.End(Time.GetTicksUsec());
     }
 
-    void FlushSession()
+    // A race may start before the last editor debounce expires. Save one
+    // detached snapshot without blocking simulation on a durable disk flush.
+    void TickAutosave(double delta)
     {
+        if (raceSave is { IsCompleted: false }) return;
+        FinishRaceSave();
+        if (saveDelay < 0 || drag != Drag.None || (saveDelay -= delta) > 0) return;
+        if (view != View.Race || track.PrivatePreview) { FlushSession(); return; }
         saveDelay = -1;
-        saveFailed = !track.PrivatePreview && !store.SaveSession(track);
+        var snapshot = track.Copy();
+        var destination = store;
+        bool measure = tvTest;
+        raceSave = Task.Run(() => destination.SaveSession(snapshot, measure));
+    }
+
+    void FinishRaceSave()
+    {
+        if (raceSave == null) return;
+        bool saved = raceSave.GetAwaiter().GetResult();
+        raceSave = null;
+        ShowSaveResult(saved);
+    }
+
+    void FlushSession(bool force = true)
+    {
+        FinishRaceSave();
+        if (!force && saveDelay < 0 && !saveFailed) return;
+        saveDelay = -1;
+        ShowSaveResult(track.PrivatePreview || store.SaveSession(track));
+    }
+
+    void ShowSaveResult(bool saved)
+    {
+        saveFailed = !saved;
         if (saveFailed) Notify("Could not autosave this session");
         QueueRedraw();
     }

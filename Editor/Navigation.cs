@@ -27,7 +27,12 @@ public partial class Studio
 
     void CompleteHome()
     {
-        if(view==View.Race) EndSession();
+        if(view==View.Race)
+        {
+            FlushSession(force:false);
+            if(saveFailed) return;
+            EndSession();
+        }
         confirmExit=returnToStart=deskOpen=mixOpen=false;
         Open(Dialog.None);
         Welcome();

@@ -15,6 +15,7 @@ public partial class Studio
     readonly SubViewport showroom = new();
     RaceCar? previewCar;
     RaceCar model=null!;
+    readonly Mechanic.Library pitAssets=new();
     HotLap race=null!;
     CarClass carClass;
     RunPlan program=RunPlan.Push;
@@ -113,7 +114,7 @@ public partial class Studio
         BuildRaceMap();
         angle=Chase.Chase;
         route.Visible=CurrentGuide;
-        model=new RaceCar();
+        model=new RaceCar { PitAssets=pitAssets };
         AddChild(model);
         model.Setup(carClass,Variant,femaleDriver);
         model.SetCompound(race.Compound);
@@ -140,6 +141,7 @@ public partial class Studio
     }
     void EndSession()
     {
+        FinishRaceSave();
         CancelCircuitFlyover();
         confirmCrash=false;
         string result=changingWeather?"weather practice · untimed":$"fastest {TimeLabel(race.BestLap)}";
@@ -229,6 +231,7 @@ public partial class Studio
 
     void CameraMode(Chase mode)
     {
+        if(race.ServiceRemaining>0) manualPitView=true;
         angle=mode;
         if(mode!=Chase.Director) sound.ResetBroadcastSound();
         playtest?.Write("camera",DrivingContext());
@@ -260,6 +263,8 @@ public partial class Studio
         ResetRadio();
         ClearRecovery();
         playtest?.Write("pit", "Reset to box · "+DrivingContext());
+        bool cancelledService=race.ServiceRemaining>0;
+        sound.CancelPitAudio();
         ResetTelemetryLap(); race.ResetCar(); stamping=false; ResetDirector();
         model.Repair();
         model.SetCompound(race.Compound);
@@ -269,7 +274,7 @@ public partial class Studio
         pitCalled=false;
         latG=longG=previewTime=0;
         phaseBefore=race.Phase;
-        Radio("Back in the box. Car ready.","ready");
+        if(!cancelledService) Radio("Back in the box. Car ready.","ready");
         facing=race.Forward;
         UpdateVehicle(0); FollowCar(0);
         QueueRedraw();
@@ -451,6 +456,7 @@ public partial class Studio
             sound.BroadcastSound(race,camera,model.Position,dt*multiplier,tv,enclosure);
             sound.FollowStands(details,camera,tv,dt);
         }
+        else sound.FollowPitAudio(race,muted:true);
         ObserveTyres(peaks);
         if (practice==null && race.NeedsRecovery && race.Flag==TrackFlag.Red && race.Speed<.15f) BeginRecovery();
         QueueRedraw();
@@ -476,18 +482,54 @@ public partial class Studio
         PlaceCar(model,race.Position,race.Forward,altitude);
         model.Animate(dt*race.Speed*(race.Gear<0?-1:1),race.Steering*.39f,race.Brake>.1f);
         model.BrakeHeat(dt,race.Gear<0?0:race.Brake,race.Speed);
+        model.ServiceVariation=race.CompletedStops%3;
+        if(race.ArrivingAtPit && V.DistanceSquared(race.Position,race.Bay.Position)<80*80)
+        {
+            var bay=race.Bay;
+            var parked=new Transform3D(Basis.FromEuler(RoadRotation(bay.Position,bay.Forward)),
+                World(bay.Position,world.HeightAt(bay.Position)-.10f));
+            model.StageService(parked,layout.PitSide,quality==0,race.NextCompound);
+        }
+        else model.ServicePose(race.LastService,race.ServiceRemaining,layout.PitSide,quality==0);
     }
     void PlaceCar(RaceCar body,V position,V direction,float offset=0)
     {
-        float rise=world.HeightAt(position+direction*1.6f)-world.HeightAt(position-direction*1.6f);
         body.Position=World(position,world.HeightAt(position)+offset);
+        body.Rotation=RoadRotation(position,direction);
+    }
+    Vector3 RoadRotation(V position,V direction)
+    {
+        float rise=world.HeightAt(position+direction*1.6f)-world.HeightAt(position-direction*1.6f);
         V right=SurfaceMap.Right(direction);
         float crossfall=world.HeightAt(position+right)-world.HeightAt(position-right);
-        body.Rotation=new Vector3(MathF.Atan2(rise,3.2f),MathF.Atan2(-direction.X,-direction.Y),MathF.Atan2(crossfall,2));
+        return new Vector3(MathF.Atan2(rise,3.2f),MathF.Atan2(-direction.X,-direction.Y),MathF.Atan2(crossfall,2));
     }
     float chaseSpeed;
+    bool manualPitView;
+    // Keep the lens on the lane side. Follow the front axle into the
+    // change, pan towards the rear, then widen to show the release.
+    void PanService(PitService work,float remaining)
+    {
+        float u=1-Math.Clamp(remaining/work.Duration,0,1);
+        int take=model.ServiceVariation;
+        float pan=Mathf.SmoothStep(0,1,take==1?1-u:u);
+        float exchange=Mathf.Sin(MathF.PI*pan);
+        float size=carClass switch { CarClass.Formula=>1.04f, CarClass.Truck=>1.22f, _=>1.16f };
+        var eye=new Vector3(-layout.PitSide*(6.35f-.48f*exchange),4.15f+1.18f*exchange+(take==2?2.45f:0),
+            Mathf.Lerp(-5.65f,5.95f,pan))*size;
+        var aim=new Vector3(-layout.PitSide*.35f,.48f,Mathf.Lerp(-.86f,.72f,pan));
+        camera.SetPerspective(48+3*exchange,.12f,3000);
+        camera.LookAtFromPosition(model.ToGlobal(eye),model.ToGlobal(aim),model.Basis.Y);
+    }
+
     void FollowCar(float dt)
     {
+        if(race.ServiceRemaining<=0) manualPitView=false;
+        else if(angle==Chase.Director || angle==Chase.Chase && !manualPitView)
+        {
+            PanService(race.LastService,race.ServiceRemaining);
+            return;
+        }
         if (angle==Chase.Director) { DirectCar(dt); return; }
         if (angle==Chase.Circuit)
         {

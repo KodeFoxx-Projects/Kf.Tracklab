@@ -238,7 +238,8 @@ public partial class Studio
         await DriveUntil(()=>race.Lap>lap+1);
         Check(remainingLaps==1,"interrupted lap excluded");
         await DriveUntil(()=>race.Phase=="SERVICE");
-        Check(remainingLaps==0 && race.BestLap>0 && race.LastService is { Duration:4, FuelAfter:1 },"full attempt then box");
+        Check(remainingLaps==0 && race.BestLap>0 && race.LastService.FuelAfter==1 &&
+            race.LastService.Duration==PitService.RoutineSeconds(carClass),"full attempt then box");
         await DriveUntil(()=>race.Phase!="SERVICE");
         Check(race.Order==PaceOrder.Plan && race.Wear<.01f && race.Fuel>=.995f && notedStops==1,"pit service");
         Check(race.Compound==TyreCompound.Hard,"explicit choice respected at service");

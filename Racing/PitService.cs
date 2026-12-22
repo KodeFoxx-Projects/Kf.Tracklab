@@ -5,7 +5,16 @@ namespace TrackLab;
 public enum PitWork { Routine, Fuel, Wear, Grip, Repair, Puncture, Suspension, Recovery }
 
 public readonly record struct PitService(PitWork Reason, float Duration, int Damage, float FuelBefore,
-    float FuelAfter, TyreCompound OldSet, TyreCompound NewSet);
+    float FuelAfter, TyreCompound OldSet, TyreCompound NewSet)
+{
+    public static float RoutineSeconds(CarClass car) => car switch
+    {
+        CarClass.Formula => 3.2f,
+        CarClass.GT or CarClass.ClioCup or CarClass.M2CS => 10,
+        CarClass.Truck => 13,
+        _ => throw new ArgumentOutOfRangeException(nameof(car))
+    };
+}
 
 public sealed partial class HotLap
 {
@@ -14,6 +23,7 @@ public sealed partial class HotLap
     public float FuelTarget => FuelFor(_layout,NextFuelPlan);
     public PitService LastService { get; private set; }
     public int CompletedStops { get; private set; }
+    public bool ArrivingAtPit => _state == State.Arriving;
     public float ServiceRemaining => _state == State.Service ? _wait : 0;
 
     internal static float FuelFor(Layout layout, RunPlan plan) => plan switch
@@ -40,6 +50,6 @@ public sealed partial class HotLap
         // A normal set change runs concurrently with the fuel top-up.
         // Wheels, suspension and damaged panels add work to that stop.
         int extra = 2*Damage + (HasTornTyre?1:0) + (SuspensionWheel>=0?2:0);
-        return new(reason,4+Math.Min(8,extra),Damage,Fuel,FuelTarget,Compound,NextCompound);
+        return new(reason,PitService.RoutineSeconds(_class)+Math.Min(8,extra),Damage,Fuel,FuelTarget,Compound,NextCompound);
     }
 }

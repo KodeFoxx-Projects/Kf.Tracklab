@@ -130,7 +130,7 @@ public partial class TrackAudio
         PrepareRadio();
         string name=RadioBanks[speaker];
         var clips=new Dictionary<string,ReadOnlyMemory<byte>>();
-        foreach(string suffix in new[]{"","Extra","More","Pit","Coach","Impact","Flags","Technique","Weather","Forecast","Lessons","Diagnostics"})
+        foreach(string suffix in new[]{"","Extra","More","Pit","Coach","Impact","Flags","Technique","Weather","Forecast","Lessons","Diagnostics","Service"})
         {
             if(suffix=="More" && speaker<GpSpeaker) continue;
             string part=name+suffix;

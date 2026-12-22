@@ -7,10 +7,89 @@ namespace TrackLab;
 
 public partial class TrackAudio
 {
+    internal void VerifyPitAudio()
+    {
+        static void Check(bool success,string detail)
+        {
+            if(!success) throw new InvalidOperationException("Pit audio · "+detail);
+        }
+        var clock=new PitClock();
+        int stops=0;
+        foreach(var type in Enum.GetValues<CarClass>())
+        foreach(float extra in new[]{0f,8f})
+        foreach(float frame in new[]{1f/60,8f/60,.8f})
+        {
+            float scale=PitService.RoutineSeconds(type)/4;
+            float duration=4+extra/scale;
+            var heard=PitCue.None;
+            for(float t=0;t<duration;t+=frame/scale)
+            {
+                var due=clock.Advance(duration,duration-t,stops);
+                Check((heard&due)==0,"repeated cue");
+                heard|=due;
+                Check(clock.Advance(duration,duration-t,stops)==PitCue.None,"paused clock");
+                Check(heard.HasFlag(PitCue.Undo)==(duration-(duration-t)>=.72f) &&
+                    heard.HasFlag(PitCue.Latch)==(duration-(duration-t)>=2.15f) &&
+                    heard.HasFlag(PitCue.Tighten)==(duration-(duration-t)>=2.38f) &&
+                    heard.HasFlag(PitCue.Drop)==(duration-t<=.48f),"mistimed service");
+            }
+            var release=clock.Advance(duration,0,++stops);
+            Check((heard&release)==0 && (heard|release)==
+                (PitCue.Undo|PitCue.Latch|PitCue.Tighten|PitCue.Drop),"release across a large step");
+        }
+        Check(clock.Advance(4,1.4f,stops,muted:true)==PitCue.None && clock.Advance(4,.9f,stops)==PitCue.None,
+            "no catch-up after unmute");
+        Check(clock.Advance(4,0,stops)==PitCue.None,"cancel without a drop");
+        Check(clock.Advance(4,3,stops)==PitCue.Undo,"restart after cancel");
+        PreparePitAudio();
+        PrepareTrackRecordings();
+        model=CarClass.Formula;
+        FollowPitAudio(3.2f,1,0,false);
+        Check(pitPlayers[2].Playing && !pitPlayers[0].Playing,"tightening supersedes release gun");
+        FollowPitAudio(3.2f,0,1,false);
+        Check(!pitPlayers[2].Playing && pitPlayers[3].Playing,"only drop survives release");
+        CancelPitAudio();
+        FollowPitAudio(3.2f,1,1,true);
+        FollowPitAudio(3.2f,.7f,1,false);
+        foreach(var player in pitPlayers) Check(!player.Playing,"muted start stays silent");
+        CancelPitAudio();
+        Check(roofRain?.Stream is AudioStreamWav {LoopMode:AudioStreamWav.LoopModeEnum.Forward,LoopEnd:384000},
+            "eight second rain bed");
+        foreach(var recording in new[]{sheetMetal,iron,(AudioStreamWav)roofRain!.Stream,
+            (AudioStreamWav)pitPlayers[0].Stream,(AudioStreamWav)pitPlayers[2].Stream})
+        {
+            Check(recording.Format==AudioStreamWav.FormatEnum.Format16Bits && recording.MixRate==48000 &&
+                !recording.Stereo,"uncompressed mono effect");
+            var data=recording.Data;
+            int peak=0;
+            for(int i=0;i<data.Length;i+=2)
+                peak=Math.Max(peak,Math.Abs((int)BitConverter.ToInt16(data,i)));
+            Check(peak is >7000 and <32000,"missing or clipped recording");
+        }
+        Impact(true,25);
+        Check(fragments!.Stream==sheetMetal,"body panel strike");
+        Impact(true,35,WheelDamage.Detached);
+        Check(fragments.Stream==iron,"wheel strike");
+        CancelOneShots();
+        Check(!fragments.Playing,"mute clears debris");
+        foreach(var player in pitPlayers)
+        {
+            Check(player.Bus==EffectsBus && player.Stream is AudioStreamWav {LoopMode:AudioStreamWav.LoopModeEnum.Disabled},
+                "non-looping effects channel");
+            var pcm=((AudioStreamWav)player.Stream).Data;
+            int peak=0;
+            for(int i=0;i<pcm.Length;i+=2)
+                peak=Math.Max(peak,Math.Abs((int)BitConverter.ToInt16(pcm,i)));
+            Check(peak is >7000 and <32000,"missing or clipped transient");
+        }
+        GD.Print($"Pit audio passed · {stops} stops, four one-shots, pause, mute, cancel and retry");
+    }
+
     // --smoke --engine-probe isolates the motor fader. Measure after the
     // broadcast bus limiter, including both recorded and generated voices.
     internal async Task VerifyEngines(Func<string,string> probePath)
     {
+        VerifyPitAudio();
         int bus=AudioServer.GetBusIndex(RaceBus);
         int slot=AudioServer.GetBusEffectCount(bus);
         float rate=AudioServer.GetMixRate();

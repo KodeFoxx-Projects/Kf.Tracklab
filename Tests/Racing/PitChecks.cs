@@ -71,6 +71,7 @@ static class PitChecks
                 throw new Exception($"Missing pit bay at {track.Name}: {bay}");
             foreach (var type in Enum.GetValues<CarClass>())
             {
+                float routine=type switch { CarClass.Formula=>3.2f, CarClass.Truck=>13, _=>10 };
                 var race = new HotLap(track, layout, line, type, RunPlan.Push);
                 void Check(bool success, string label)
                 {
@@ -98,7 +99,8 @@ static class PitChecks
                         if(!serviced)
                         {
                             Check(speed<1.2f && race.Position==bay.Position && race.Forward==bay.Forward,"stop pose");
-                            Check(race.LastService is {Reason:PitWork.Routine, Duration:4, FuelAfter:1}
+                            Check(race.LastService is {Reason:PitWork.Routine, FuelAfter:1}
+                                && race.LastService.Duration==routine && race.ServiceRemaining==routine
                                 && !race.QueueFuel(RunPlan.Push) && !race.QueueTyres(TyreCompound.Wet),
                                 "work frozen during service");
                             worst=Math.Max(worst,V.Distance(previous,bay.Position));
@@ -117,7 +119,7 @@ static class PitChecks
                     if(serviced && d>bay.Reach+3 && Math.Abs(offset)<.3f) { merged=true; break; }
                 }
                 Check(incoming && serviced && leaving && merged,"arrival, service and rejoin");
-                Check(Math.Abs(serviceTicks*Step-4)<=Step && race.CompletedStops==1 && race.Fuel>.995f
+                Check(Math.Abs(serviceTicks-Math.Round(routine/Step))<=1 && race.CompletedStops==1 && race.Fuel>.995f
                     && race.Wear<.002f && !race.FlyingLap && race.TyreReadiness=="Preparing tyres",
                     "fresh set, load, clear timing and prepare after release");
                 race.ResetCar();

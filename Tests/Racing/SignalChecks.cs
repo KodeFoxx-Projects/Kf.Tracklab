@@ -167,7 +167,8 @@ static class SignalChecks
         Until(repair, () => repair.Flag == TrackFlag.Mechanical, 5);
         Until(repair, () => repair.Phase == "SERVICE", 180);
         Check(repair.Damage == 0 && repair.ImpactSpeed == 0 && repair.Flag == TrackFlag.None, "pit repair");
-        Check(repair.LastService is { Reason:PitWork.Repair, Duration:>4 },"damage adds workshop time");
+        Check(repair.LastService is { Reason:PitWork.Repair, Damage:1 } &&
+            repair.LastService.Duration==PitService.RoutineSeconds(CarClass.Formula)+2,"damage adds workshop time");
         Until(repair, () => repair.Phase == "OUT LAP", (int)repair.LastService.Duration+1);
         Check(!repair.PitRequested && repair.Damage == 0 && repair.GreenLight, "rejoin after repair");
 

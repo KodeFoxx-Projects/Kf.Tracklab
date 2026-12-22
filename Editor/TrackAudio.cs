@@ -135,6 +135,8 @@ public partial class TrackAudio : Node
     public void Start(CarClass car)
     {
         Stop();
+        PreparePitAudio();
+        PrepareTrackRecordings();
         Prepare(car);
         model=car;
         crowd ??= Ambience("crowd"); gravel ??= Ambience("gravel");
@@ -171,14 +173,18 @@ public partial class TrackAudio : Node
         {
             player.StreamPaused=false;
             player.VolumeDb=-80;
-            if(player!=shift && player!=bark && player!=kerb && player!=impact && player!=comms && player!=voice && player!=diesel && player!=crane) player.Play();
+            if(player!=shift && player!=bark && player!=kerb && player!=impact && player!=comms &&
+                player!=voice && player!=diesel && player!=crane && player!=fragments &&
+                Array.IndexOf(pitPlayers,player)<0) player.Play();
         }
     }
 
     public void CancelOneShots()
     {
+        foreach(var player in pitPlayers) player.Stop();
         StopVoice();
         impact.Stop();
+        fragments?.Stop();
         shift.Stop();
         bark.Stop();
         // The mixer is available during the intro, before the first race
@@ -201,6 +207,7 @@ public partial class TrackAudio : Node
 
     public void Stop()
     {
+        pitClock=default;
         ResetBroadcastSound();
         foreach(var player in channels) player.Stop();
         StopVoice();
@@ -210,6 +217,8 @@ public partial class TrackAudio : Node
 
     public void Follow(HotLap car,float delta,float audience,TyreContact tyres=default)
     {
+        FollowPitAudio(car);
+        FollowRain(car,delta);
         FollowRims(car,delta);
         float t=1-MathF.Exp(-15*delta);
         Surfaces(car,tyres==default ? car.Tyres : tyres,delta,t,audience);

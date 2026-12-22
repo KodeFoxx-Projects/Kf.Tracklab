@@ -589,8 +589,10 @@ public partial class Studio
         y=radioBounds.Position.Y;
         float width=radioBounds.Size.X,height=radioBounds.Size.Y;
         Glass(x,y,width,height,captionContrast?1:.92f,captionContrast?1:.7f);
-        Icon("sound",new(x+20,y+18),captionContrast?White:High,16);
-        Label(speaker,x+37,y+18,px/2+5,White,bold);
+        bool released=activeCue=="pitgo" && !captionContrast;
+        Color accent=released?new Color(Signals[(int)TrackFlag.Green].Colour):High;
+        Icon("sound",new(x+20,y+18),captionContrast?White:accent,16);
+        Label(speaker,x+37,y+18,px/2+5,released?accent:White,bold);
         if(activeSection.Length>0)
             Label(activeSection,x+width-103,y+18,px/2+5,White,bold,1);
         else if((clean || practice!=null && hudHidden && !inRecovery) && race.SectorStatus!=SplitStatus.Empty)
@@ -598,7 +600,7 @@ public partial class Studio
         for(int i=0;i<19;i++)
         {
             float dy=1.2f+4*Math.Abs(MathF.Sin(i*2.7f+radioTime*13));
-            Line(x+width-91+i*4,y+18-dy,x+width-91+i*4,y+18+dy,High,2);
+            Line(x+width-91+i*4,y+18-dy,x+width-91+i*4,y+18+dy,accent,2);
         }
         for(int i=0;i<radioLines.Count;i++)
             Label(radioLines[i],x+13,y+33+px*.5f+i*(px+5),px,White,bold);

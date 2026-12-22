@@ -24,7 +24,7 @@ public partial class Studio
     MeshInstance3D? wreckShadow;
     Transform3D originalShadow;
     V incidentPoint,approach,inward;
-    float reel,previousTravel;
+    float reel;
     // Let the impact settle and the welfare check play before the truck
     // enters. The tow, lift, transit and unload all use this same clock.
     const float ContactCut=3.1f,TruckCut=6.4f,LiftCut=9.1f,DriveCut=13.3f,PitCut=15.4f,
@@ -49,7 +49,7 @@ public partial class Studio
     {
         sound.ResetBroadcastSound();
         inRecovery=true; backInPit=replayedHit=false;
-        reel=accumulator=previousTravel=0;
+        reel=accumulator=0;
         multiplier=1;
         model.Visible=route.Visible=false;
         wreckAt=model.Transform;
@@ -257,13 +257,14 @@ public partial class Studio
         float lift=ProgressAt(reel,LiftCut,DriveCut);
         float exit=ProgressAt(reel,DriveCut,PitCut);
         float distance=carrierPath.Arrival;
-        float travel=distance*(1-MathF.Pow(1-approachT,2))+carrierPath.Departure*exit*exit;
-        float step=travel-previousTravel;
-        previousTravel=travel;
+        // Ease both speed and acceleration to zero while the crane is working.
+        static float PullAway(float t)=>t*t*t*(2-t);
+        float travel=distance*(1-PullAway(1-approachT))+carrierPath.Departure*PullAway(exit);
         var driver=carrierPath.At(travel-distance);
         var approach=carrierPath.Forward;
         var inward=carrierPath.Inward;
         PlaceCarrier(rig!,driver.Point,driver.Heading);
+        float velocity=rig!.Drive(dt,driver.Heading,world,false);
         var deck=OnDeck();
         float raise=Mathf.SmoothStep(0,.35f,lift);
         float slide=Mathf.SmoothStep(.25f+recoveryFleet*.024f,.76f,lift);
@@ -281,9 +282,9 @@ public partial class Studio
         GroundShadow(wreckShadow,model);
         float sling=truck?3.58f:2.4f;
         var hook=lift>0 && lift<.997f ? rig!.ToLocal(point+Vector3.Up*(sling+.31f)):Vector3.Zero;
-        rig!.Animate(dt,step,hook,carHalfWidth*.93f,carHalfLength*.60f,sling,rig.Transform.AffineInverse()*transform);
+        rig.Animate(dt,0,hook,carHalfWidth*.93f,carHalfLength*.60f,sling,rig.Transform.AffineInverse()*transform);
         model.BrakeHeat(dt,0,0);
-        if(!muted) sound.TowEngine(Math.Max(0,step/Math.Max(.001f,dt)),true);
+        if(!muted) sound.TowEngine(velocity,true);
         sound.CraneMotion(lift,muted);
         var centre=World(V.Lerp(incidentPoint,carrierPath.Park-approach*RecoveryPath.DeckOffset,.5f),point.Y);
         if(reel<LiftCut)
@@ -318,13 +319,13 @@ public partial class Studio
     {
         float t=ProgressAt(reel,PitCut,UnloadCut);
         float unload=ProgressAt(reel,UnloadCut,GarageCut);
-        float length=Math.Min(recoveryBay.Distance-1,22);
         var side=-layout.PitSide*SurfaceMap.Right(recoveryBay.Forward);
         float leave=ProgressAt(unload,.76f,1);
         var (p,f)=RecoveryPath.PitStop(layout.Pit,recoveryBay,t,leave);
         PlaceCarrier(rig!,p+f*RecoveryPath.DeckOffset,f,-.1f);
         var correction=World(p)-OnDeck().Origin;
         rig!.Position+=new Vector3(correction.X,0,correction.Z);
+        float velocity=rig.Drive(dt,f,world,true);
         var deck=OnDeck();
         float lift=ProgressAt(unload,0,.76f);
         if(lift==0) model.Transform=deck;
@@ -343,10 +344,9 @@ public partial class Studio
         }
         GroundShadow(wreckShadow,model);
         model.BrakeHeat(dt,0,0);
-        float velocity=length*1.5f*(1-t*t)/(UnloadCut-PitCut)+5*leave;
         float sling=carClass==CarClass.Truck?3.58f:2.4f;
         var hook=lift>0 && lift<1 ? rig.ToLocal(model.Position+Vector3.Up*(sling+.31f)):Vector3.Zero;
-        rig.Animate(dt,velocity*dt,hook,carHalfWidth*.93f,carHalfLength*.60f,sling,rig.Transform.AffineInverse()*model.Transform);
+        rig.Animate(dt,0,hook,carHalfWidth*.93f,carHalfLength*.60f,sling,rig.Transform.AffineInverse()*model.Transform);
         sound.CraneMotion(lift,muted);
         if(!muted) sound.TowEngine(velocity,!backInPit);
         // Behind and above the truck, with a clear view of both the deck

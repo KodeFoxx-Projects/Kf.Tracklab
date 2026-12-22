@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -36,16 +37,19 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
 
     public Circuit? LoadSession() => Read(Session, session: true);
 
-    public bool SaveSession(Circuit c)
+    public bool SaveSession(Circuit c, bool measure = false)
     {
         try
         {
-            Write(Session, c, session: true);
+            var elapsed = Write(Session, c, session: true);
+            long start = Stopwatch.GetTimestamp();
             try { KeepRevision(c); }
             catch (Exception ex) when (IsFileError(ex))
             {
                 Log("Autosaved, but could not keep a revision.", "warning");
             }
+            if (measure) runs?.Write("frame-time", FormattableString.Invariant(
+                $"autosave serializeMs={elapsed.Serialize:F2} flushMs={elapsed.Flush:F2} replaceMs={elapsed.Replace:F2} revisionMs={Stopwatch.GetElapsedTime(start).TotalMilliseconds:F2}"));
             return true;
         }
         catch (Exception ex) when (IsFileError(ex))
@@ -261,7 +265,7 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key))) + ".json";
     }
 
-    private static void Write(string path, Circuit c, bool session = false, bool replace = true)
+    private static (double Serialize, double Flush, double Replace) Write(string path, Circuit c, bool session = false, bool replace = true)
     {
         Validate(c, session);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -271,14 +275,22 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
         var stream = new FileStream(output, FileMode.CreateNew, FileAccess.Write, FileShare.None);
         try
         {
+            long start = Stopwatch.GetTimestamp(), serialized, flushed;
             using (stream)
             {
                 JsonSerializer.Serialize(stream, new Project(Version, c), Json);
+                serialized = Stopwatch.GetTimestamp();
                 stream.Flush(flushToDisk: true);
+                flushed = Stopwatch.GetTimestamp();
             }
-            if (!replace) return;
-            if (File.Exists(path)) File.Replace(output, path, path + ".bak");
-            else File.Move(output, path);
+            if (replace)
+            {
+                if (File.Exists(path)) File.Replace(output, path, path + ".bak");
+                else File.Move(output, path);
+            }
+            return (Stopwatch.GetElapsedTime(start, serialized).TotalMilliseconds,
+                Stopwatch.GetElapsedTime(serialized, flushed).TotalMilliseconds,
+                Stopwatch.GetElapsedTime(flushed).TotalMilliseconds);
         }
         catch
         {

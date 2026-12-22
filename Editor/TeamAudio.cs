@@ -6,6 +6,32 @@ namespace TrackLab;
 public partial class TrackAudio
 {
     AudioStreamPlayer comms=null!, impact=null!, rim=null!;
+    AudioStreamPlayer? fragments,roofRain;
+    AudioStreamWav sheetMetal=null!,iron=null!;
+    static AudioStreamWav Recording(string name) =>
+        GD.Load<AudioStreamWav>("res://Assets/Audio/"+name+".wav");
+
+    void PrepareTrackRecordings()
+    {
+        if(fragments!=null) return;
+        sheetMetal=Recording("panel_strike");
+        iron=Recording("rim_strike");
+        fragments=Channel(EffectsBus);
+        roofRain=Channel(EffectsBus);
+        var rain=Recording("roof_rain");
+        rain.LoopMode=AudioStreamWav.LoopModeEnum.Forward;
+        rain.LoopEnd=rain.Data.Length/2;
+        roofRain.Stream=rain;
+    }
+
+    void FollowRain(HotLap race,float dt)
+    {
+        if(roofRain==null) return;
+        float rain=Mathf.SmoothStep(0,.9f,race.Rainfall);
+        float exposed=model==CarClass.Formula?.45f:1;
+        float level=rain*exposed*Mathf.Lerp(.29f,.08f,Mathf.SmoothStep(0,40,race.Speed));
+        roofRain.VolumeLinear=Mathf.Lerp(roofRain.VolumeLinear,level,1-MathF.Exp(-5*dt));
+    }
     AudioStreamWav send=null!, copy=null!, crack=null!, crunch=null!, tear=null!, breakaway=null!;
 
     // Original two-way radio squelch and acknowledgements. Subtitles carry the
@@ -41,6 +67,14 @@ public partial class TrackAudio
         impact.PitchScale=(barrier?1.14f:1.04f)-force*.21f;
         impact.VolumeLinear=barrier ? .18f+.81f*force : .33f+.45f*force;
         impact.Play();
+        if(barrier && fragments!=null && force>.04f)
+        {
+            bool metal=wheel!=WheelDamage.Intact;
+            fragments.Stream=metal?iron:sheetMetal;
+            fragments.PitchScale=(metal?.91f:.81f)-force*.24f;
+            fragments.VolumeLinear=(metal?.38f:.61f)*force;
+            fragments.Play();
+        }
     }
 
     public void FollowRims(HotLap race, float dt)
