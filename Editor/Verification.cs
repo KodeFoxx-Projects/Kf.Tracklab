@@ -276,6 +276,44 @@ public partial class Studio
                 Check(previousPass.Fps>0 && latestPass.Fps>0 && previousPass.Mode=="Chase · Dry" &&
                     latestPass.Mode=="Chase · Heavy rain" && PassComparison().Contains("Weather"),"dry/rain comparison");
                 await Capture("Drive-Results");
+                SetProcessInput(false);
+                selectedPad=-1;
+                void BenchmarkKey(Key code)
+                {
+                    using var key=new InputEventKey{Keycode=code,Pressed=true};
+                    _Input(key);
+                }
+                void BenchmarkPad(JoyButton code)
+                {
+                    using var button=new InputEventJoypadButton{Device=3,ButtonIndex=code,Pressed=true};
+                    Check(HandlePad(button),"benchmark controller "+code);
+                }
+                for(int i=0;i<=targets.Count && (!keyboardFocus || !FocusedTarget().Hint.Contains(previousPass.Mode));i++)
+                    BenchmarkKey(Key.Tab);
+                foreach(var pass in new[]{previousPass,latestPass})
+                {
+                    bool pad=pass==latestPass;
+                    if(pad) { selectedPad=3; BenchmarkPad(JoyButton.DpadDown); }
+                    var row=FocusedTarget();
+                    Check(row.Area==padArea && row.Hint.Contains(pass.Mode),"focus GPU row "+pass.Mode);
+                    // A later device change must not replace the measured driver.
+                    var live=device;
+                    try
+                    {
+                        device=live with {Driver="Changed after measurement"};
+                        if(pad) BenchmarkPad(JoyButton.A); else BenchmarkKey(Key.Enter);
+                    }
+                    finally { device=live; }
+                    await Frame();
+                    Check(settingsPage==ResultDevicePage && resultDevice==pass.Device && deviceCaption.Contains(pass.Mode) &&
+                        FocusedTarget().Pad==PadFocus.Initial,"saved GPU and Back focus "+pass.Mode);
+                    if(pad) await Capture("Drive-GPU");
+                    if(pad) BenchmarkPad(JoyButton.B); else BenchmarkKey(Key.Escape);
+                    await Frame();
+                    Check(dialog==Dialog.Graphics && settingsPage==0 && padArea==row.Area &&
+                        FocusedTarget().Hint==row.Hint && (pad?usingPad:keyboardFocus),"restore GPU row "+pass.Mode);
+                }
+                selectedPad=-1;
                 GD.Print($"Driving benchmark passed · dry {previousPass.Fps:F1} fps · rain {latestPass.Fps:F1} fps");
                 BeginShutdown();
                 return;

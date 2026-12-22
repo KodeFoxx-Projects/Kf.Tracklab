@@ -22,6 +22,7 @@ public partial class Studio
     int passGpuSamples;
     readonly record struct PassStats(float Fps,float P95,int Slow,float GpuMs);
     PassStats pendingDry;
+    GraphicsDevice? pendingDryDevice;
     double recentStart;
     const int HeavyRainIndex=3;
     int PassWeather=>compareRain ? (tvConditions==0?1:2) : 0;
@@ -97,13 +98,14 @@ public partial class Studio
             {
                 // Commit both rows together. Cancelling during rain preserves the previous comparison.
                 pendingDry=stats;
+                pendingDryDevice=device;
                 tvConditions=HeavyRainIndex;
                 BeginMeasuredPass();
                 return;
             }
             else
             {
-                if(PassWeather==2) RecordBenchmark(pendingDry,"Chase · "+Conditions[0],tvSeconds);
+                if(PassWeather==2) RecordBenchmark(pendingDry,"Chase · "+Conditions[0],tvSeconds,pendingDryDevice);
                 RecordBenchmark(stats,(driveTest?"Chase":"TV")+" · "+Conditions[tvConditions],tvSeconds);
             }
         }

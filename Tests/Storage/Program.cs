@@ -134,6 +134,7 @@ try
     TestRaceDesigns(Path.Combine(root, "presets"));
     TestRunLog(Path.Combine(root, "playtest"));
     TestReadableLog(Path.Combine(root, "report-profile"));
+    TestBenchmarkReports(Path.Combine(root, "benchmark-profile"));
     TestRunFeed(Path.Combine(root, "feed"));
     MarkerReportChecks.Run(Path.Combine(root,"reports"));
     Console.WriteLine("Project storage, copying, recovery, logging, history, garage and playtest log tests passed.");
@@ -365,6 +366,41 @@ static void TestReadableLog(string profile)
     Check(!File.Exists(partial) && File.ReadAllText(unrelated)=="keep" && File.Exists(browser.ReportPath) &&
         Directory.GetFiles(directory,"tracklab-*.txt").Length<=22,
         "bounded report rotation excludes unrelated files and concurrent writers");
+}
+
+static void TestBenchmarkReports(string profile)
+{
+    const string first="Fixture GPU A · Vendor A · Forward+ · Vulkan 1.3 · Windows 10.0.26100 · 1.2.3 · Rendering active · Windows reports no device problem";
+    const string second="Fixture GPU B · Vendor B · Compatibility · OpenGL 4.6 · Windows 10.0.26100 · Version unavailable · Multiple matches · driver unconfirmed";
+    (string Kind,string Message)[] rows=[
+        ("benchmark-device",first), ("benchmark","fps=62.0 p95Ms=16.0 · Chase · Dry"),
+        ("benchmark-device",second), ("benchmark","fps=44.0 p95Ms=27.0 · Chase · Rain"),
+        ("benchmark-device",second), ("auto-tune","pass=1 quality=2 fps=52.00"),
+        ("benchmark-device",first), ("tv-benchmark","t=10.0 fps=59.9 p95Ms=17.00")
+    ];
+    string raw,report;
+    using(var log=new RunLog(profile,Path.Combine(profile,"Logs")))
+    {
+        raw=log.FilePath!;
+        report=log.ReportPath!;
+        log.Write("startup","TrackLab test");
+        log.Write("marker","#1 · driver=AI");
+        foreach(var row in rows) log.Write(row.Kind,row.Message);
+    }
+    var events=RunLog.ReadRecent(raw);
+    Check(events.Skip(2).Take(rows.Length).Select(e=>(e.Kind,e.Message)).SequenceEqual(rows),
+        "Saved JSONL pairs each benchmark with the adapter measured for that pass");
+    var lines=File.ReadAllLines(report);
+    int start=Array.FindIndex(lines,line=>line.Contains("benchmark-device"));
+    Check(start>=0 && lines.Length>=start+rows.Length,"Private benchmark report present");
+    foreach(var row in rows)
+    {
+        string line=lines[start++];
+        Check(line.Contains($" {row.Kind} ") && line.EndsWith(row.Message,StringComparison.Ordinal),
+            "Private text report retains each complete device snapshot and result in order");
+    }
+    Check(MarkerReport.Preview(raw,events,events[1]) is {} preview && !preview.Contains("Fixture GPU") &&
+        !MarkerReport.Playtest(raw,events).Contains("Fixture GPU"),"Shared reports exclude private benchmark hardware");
 }
 
 static void TestRunLog(string profile)

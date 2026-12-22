@@ -16,6 +16,8 @@ public partial class Studio
     {
         public readonly List<TuneProfile> Profiles=TuneProfiles(current);
         public readonly List<PassStats> Samples=new(3);
+        public readonly List<GraphicsDevice> Devices=new(3);
+        public bool MixedDevices=>Devices.Count>1 && Devices.Exists(d=>d!=Devices[0]);
         public readonly Vector2I Size=size;
         public readonly string Circuit=circuit;
         public int Pick;
@@ -75,9 +77,10 @@ public partial class Studio
         playtest?.Write("benchmark-device",device.Summary);
         var run=activeTune!;
         run.Samples.Add(stats);
+        run.Devices.Add(device);
         playtest?.Write("auto-tune",FormattableString.Invariant(
             $"pass={run.Samples.Count} quality={quality} limit={renderLimit} msaa={edgeMode} shadows={useShadows} focus={useFocus} flares={useFlares} drops={useLensDrops} economy={economyScenery} fps={stats.Fps:F2} p95Ms={stats.P95:F2} over50={stats.Slow} target={FrameGoal}"));
-        if(TuneMet(stats,FrameGoal) || run.Samples.Count==run.Profiles.Count) return false;
+        if(run.MixedDevices || TuneMet(stats,FrameGoal) || run.Samples.Count==run.Profiles.Count) return false;
         if(!TimeForTunePass(Time.GetTicksUsec()-benchmarkStarted))
         {
             run.Shortened=true;
@@ -94,15 +97,15 @@ public partial class Studio
         SetTestProfile(run.Profiles[0]);
         activeTune=null;
         if(cancel) return;
-        run.Pick=TunePick(run.Samples,FrameGoal);
+        run.Pick=run.MixedDevices?0:TunePick(run.Samples,FrameGoal);
         run.Elapsed=Time.GetTicksUsec()-benchmarkStarted;
         lastTune=run;
         playtest?.Write("auto-tune",FormattableString.Invariant(
-            $"tested={run.Samples.Count} recommended={run.Pick+1} elapsedMs={run.Elapsed/1000} restored=true"));
+            $"tested={run.Samples.Count} recommended={(run.MixedDevices?0:run.Pick+1)} elapsedMs={run.Elapsed/1000} restored=true"));
     }
 
     bool TuneCurrent(TuneRun run)=>CurrentTune==run.Profiles[run.Applied?run.Pick:0] &&
-        (run.Applied || run.Size==GetWindow().Size);
+        (run.Applied || !run.MixedDevices && run.Devices[0]==device && run.Size==GetWindow().Size);
 
     void UseTune(TuneRun run)
     {
@@ -125,35 +128,42 @@ public partial class Studio
         Label("AUTO TUNE",x,y+88,13,High,bold);
         Label($"Heavy rain   ·   Chase   ·   {run.Size.X} × {run.Size.Y}   ·   {run.Elapsed*.000001:F1} s",
             right,y+88,14,Dim,medium,1);
-        Label($"Target   {FrameGoal} FPS   /   {1000f/FrameGoal:F1} ms",x,y+121,21,Text,bold);
+        Label($"Target   {FrameGoal} FPS   /   {1000f/FrameGoal:F3} ms",x,y+121,21,Text,bold);
         Label("95% of frames rendered in the P95 time or less.",x,y+148,14,Dim);
-        Button(new(right-206,y+132,206,30),FitLabel("GPU & FPS  ·  "+device.Name,bold,14,190),()=>GraphicsPage(DevicePage),hint:device.Summary);
+        Label("Choose a setup for GPU details",right,y+148,13,High,medium,1);
         Label("TESTED SETUP",x+10,y+182,12,Dim,bold);
         Label("AVERAGE",right-181,y+182,12,Dim,bold,1);
         Label("P95",right-89,y+182,12,Dim,bold,1);
         Label("GOAL",right-10,y+182,12,Dim,bold,1);
+        bool changed=!run.Applied && (run.MixedDevices || run.Devices[0]!=device);
         for(int i=0;i<run.Samples.Count;i++)
         {
             var profile=run.Profiles[i];
             var stats=run.Samples[i];
             bool hit=TuneMet(stats,FrameGoal);
             float row=y+213+i*38;
-            if(i==run.Pick) Box(new(x,row-17,580,34),Active,6);
+            if(!changed && i==run.Pick) Box(new(x,row-17,580,34),Active,6);
             string label=i==0?"Your setup":profile.Limit+"p limit";
-            Label($"{label}   /   {QualityNames[profile.Quality]}",x+10,row,15,Text,bold);
+            int index=i;
+            var button=new Rect2(x+4,row-15,265,30);
+            Button(button,$"{label}  /  {QualityNames[profile.Quality]}  ·  GPU",
+                ()=>ShowResultDevice(run.Devices[index],$"Auto tune {index+1}  ·  {label}  ·  {stats.Fps:F2} FPS",button),
+                hint:"Benchmark hardware  ·  "+label);
             Label($"{MathF.Floor(stats.Fps*10)/10:F1} FPS",right-181,row,14,Text,bold,1);
-            Label($"{stats.P95:F1} ms",right-89,row,14,Text,medium,1);
+            Label($"{stats.P95:F3} ms",right-89,row,14,Text,medium,1);
             Label(hit?"Met":"Missed",right-10,row,13,hit?Text:Warning,bold,1);
         }
         if(run.Shortened) Label("Time limit reached. Only complete passes count.",x,y+291,14,Dim);
         var best=run.Profiles[run.Pick];
         bool met=TuneMet(run.Samples[run.Pick],FrameGoal);
-        if(run.Samples.Count==1 && met)
+        if(!changed && run.Samples.Count==1 && met)
             Label("No further tests needed at this resolution.",x+10,y+251,14,Dim);
         string title=run.Pick==0?"Keep your setup":run.Applied?"Applied":"Recommended";
         if(run.Pick!=0) title+=$"   /   {QualityNames[best.Quality]}   ·   {best.Limit}p limit";
-        Label(title,x,y+336,20,Text,bold,0,580);
-        if(run.Pick==0)
+        Label(changed?"Graphics device or driver changed":title,x,y+336,20,Text,bold,0,580);
+        if(changed)
+            Label("Run the test again on your current device.",x,y+368,15,Text);
+        else if(run.Pick==0)
         {
             Label(met?"Your current settings met both goals.":"No tested change gave a clear improvement.",x,y+368,15,Text);
             Label(met?"On a busier circuit, retest before turning down anti-aliasing or shadows.":
@@ -167,7 +177,7 @@ public partial class Studio
             Label(met?"The highlighted setup met both goals in this run.":
                 "Still below target. Try a smaller window or lower display resolution.",x,y+394,14,met?Dim:Warning);
         }
-        Label(!TuneCurrent(run)?"Settings or size changed. Test again.":
+        Label(changed?"Your original settings are still active.":!TuneCurrent(run)?"Settings or size changed. Test again.":
             run.Applied?"Saved. Restore to undo this change.":"Your original settings are still active.",x,y+444,14,Text,bold);
         Button(new(x,y+484,173,46),"Back to graphics",()=>GraphicsPage(0));
         Button(new(x+184,y+484,155,46),"Test again",StartAutoTune);
@@ -215,6 +225,8 @@ public partial class Studio
         }
         Check(isolated,"requires a disposable profile");
         VerifyTunePolicy();
+        ulong deadline=Time.GetTicksMsec()+5000;
+        while(deviceQuery!=null && Time.GetTicksMsec()<deadline) await frame();
         Welcome();
         GraphicsOptions();
         SetPowerProfile(false);
@@ -236,6 +248,29 @@ public partial class Studio
         Complete(12_000);
         Check(!tvInteractive && lastTune?.Pick==1 && CurrentTune==original &&
             System.IO.File.ReadAllText(configPath)==preferences,"recommend without saving");
+        Check(lastTune!.Devices.Count==2 && lastTune.Devices[0]==device && lastTune.Devices[1]==device,
+            "device retained with each tune result");
+        var measured=device;
+        device=measured with { Driver="Other driver" };
+        UseTune(lastTune);
+        Check(CurrentTune==original && !lastTune.Applied,"no stale recommendation after device switch");
+        lastTune.Devices[1]=device;
+        device=measured;
+        Check(lastTune.MixedDevices && !TuneCurrent(lastTune),"mixed devices cannot be compared");
+        lastTune.Devices[1]=measured;
+        await frame();
+        var hardware=targets.FindAll(t=>t.Hint.StartsWith("Benchmark hardware",StringComparison.Ordinal));
+        Check(hardware.Count==2,"GPU details for each tested profile");
+        for(int i=0;i<hardware.Count;i++)
+        {
+            hardware[i].Click!();
+            await frame();
+            Check(settingsPage==ResultDevicePage && resultDevice==lastTune.Devices[i] &&
+                deviceCaption.StartsWith($"Auto tune {i+1} ") && deviceOrigin==TuneResultsPage,
+                "GPU details opened from auto tune");
+            Check(BackToGraphics() && settingsPage==TuneResultsPage,"return to tune results");
+            await frame();
+        }
         UseTune(lastTune!);
         Check(CurrentTune!=original && System.IO.File.ReadAllText(configPath)!=preferences,"apply");
         UseTune(lastTune!);
@@ -261,6 +296,13 @@ public partial class Studio
                 state==(autopilot,program,muted,broadcast,conditions,tvConditions) &&
                 System.IO.File.ReadAllText(configPath)==preferences,"completed within one minute and restored");
             await capture("Tune-Results");
+            var details=targets.FindAll(t=>t.Hint.StartsWith("Benchmark hardware",StringComparison.Ordinal));
+            Check(details.Count==lastTune!.Samples.Count,"measured device rows");
+            details[lastTune.Pick].Click!();
+            await frame();
+            Check(resultDevice==lastTune.Devices[lastTune.Pick],"recommended device");
+            await capture("Tune-GPU");
+            Check(BackToGraphics() && settingsPage==TuneResultsPage,"return from recommended device");
         }
         GD.Print("Auto tune probe passed");
     }

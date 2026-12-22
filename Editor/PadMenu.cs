@@ -35,7 +35,7 @@ public partial class Studio
     bool BackToGraphics()
     {
         if(dialog!=Dialog.Graphics || controllerOpen || settingsPage<2 || deskOpen) return false;
-        GraphicsPage(0);
+        GraphicsPage(settingsPage==ResultDevicePage?deviceOrigin:0);
         return true;
     }
 
@@ -165,6 +165,9 @@ public partial class Studio
                 ? VoiceField(drawnPage.Voices) : default;
             if(page.Dialog==Dialog.Setup && drawnPage.Dialog is Dialog.StartWeather or Dialog.StartReview)
                 padArea=weatherButton;
+            if(page.Dialog==Dialog.Graphics && drawnPage.Dialog==Dialog.Graphics &&
+                drawnPage.Subpage==ResultDevicePage && page.Subpage==deviceOrigin)
+                padArea=deviceButton;
             if(drawnPage.Dialog==Dialog.Layouts && page.Dialog==Dialog.Library && venueOriginArea.HasArea())
             {
                 padArea=venueOriginArea;

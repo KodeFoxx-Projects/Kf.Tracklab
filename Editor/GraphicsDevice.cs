@@ -11,7 +11,7 @@ internal sealed record GraphicsDevice(string Name,string Vendor,string Method,st
     string Driver,string Status,string Help)
 {
     public string Summary=>$"{Name} · {Vendor} · {Method} · {Api} · {SystemVersion} · {Driver} · {Status}";
-    internal readonly record struct Adapter(string Name,string Version,bool Started,uint Problem);
+    internal readonly record struct Adapter(string Name,string Version,bool Started,uint Problem,bool StatusKnown=true);
 
     public static GraphicsDevice Current()
     {
@@ -48,6 +48,7 @@ internal sealed record GraphicsDevice(string Name,string Vendor,string Method,st
             match=candidate;
         }
         if(match is not {} device) return this with { Status="Rendering active · driver unconfirmed", Help=hint };
+        if(!device.StatusKnown) return this with { Status="Rendering active · device status unavailable", Help=hint };
         bool ok=device.Started && device.Problem==0;
         return this with {
             Driver=string.IsNullOrWhiteSpace(device.Version)?Driver:device.Version,
@@ -90,7 +91,13 @@ internal sealed record GraphicsDevice(string Name,string Vendor,string Method,st
                     return System.Text.Encoding.Unicode.GetString(buffer,0,(int)size).TrimEnd('\0');
                 }
                 string name=Read(0),driverKey=Read(9); // SPDRP_DEVICEDESC, SPDRP_DRIVER
-                if(name.Length==0 || CM_Get_DevNode_Status(out uint flags,out uint code,info.Instance,0)!=0) continue;
+                if(name.Length==0) continue;
+                if(CM_Get_DevNode_Status(out uint flags,out uint code,info.Instance,0)!=0)
+                {
+                    // This card still counts towards an ambiguous name match.
+                    result.Add(new(name,"",false,0,StatusKnown:false));
+                    continue;
+                }
                 string version="";
                 if(driverKey.StartsWith(display.ToString("B")+"\\",StringComparison.OrdinalIgnoreCase))
                 {

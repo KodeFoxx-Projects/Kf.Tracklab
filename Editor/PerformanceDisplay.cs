@@ -6,7 +6,20 @@ namespace TrackLab;
 
 public partial class Studio
 {
-    const int DevicePage=5;
+    const int DevicePage=5, ResultDevicePage=6;
+    GraphicsDevice resultDevice=null!;
+    string deviceCaption="";
+    int deviceOrigin;
+    Rect2 deviceButton;
+
+    void ShowResultDevice(GraphicsDevice measured,string caption,Rect2 origin)
+    {
+        resultDevice=measured;
+        deviceCaption=caption;
+        deviceOrigin=settingsPage;
+        deviceButton=origin;
+        GraphicsPage(ResultDevicePage);
+    }
     GraphicsDevice device=null!;
     Task<GraphicsDevice>? deviceQuery;
     ulong nextDeviceRead,counterStart,counterFrames;
@@ -84,6 +97,11 @@ public partial class Studio
             "opengl3 4.6","Windows","Version unavailable","","");
         var selected=new GraphicsDevice.Adapter("NVIDIA GeForce RTX 4080","32.0.15.9999",true,0);
         var other=new GraphicsDevice.Adapter("Intel Graphics","1.2.3.4",true,0);
+        var unreadable=selected with { StatusKnown=false };
+        check(gpu.Resolve([unreadable],false).Status.Contains("status unavailable") &&
+            gpu.Resolve([selected,unreadable],false).Driver==gpu.Driver &&
+            gpu.Resolve([unreadable,selected],false).Status.Contains("Multiple matches"),
+            "unreadable same-model card cannot make a driver match unique");
         check(gpu.Resolve([other,selected],false).Driver==selected.Version &&
             gpu.Resolve([other],false).Driver==gpu.Driver &&
             gpu.Resolve([selected,selected],false).Driver==gpu.Driver,"active and ambiguous GPU selection");
@@ -125,26 +143,30 @@ public partial class Studio
 
     void DeviceOptions(float x,float y,float right)
     {
-        Label("ACTIVE GRAPHICS DEVICE",x,y+89,12,High,bold);
-        Label(device.Name,x,y+121,21,Text,bold,0,580);
+        bool result=settingsPage==ResultDevicePage;
+        var gpu=result?resultDevice:device;
+        Label(result?"BENCHMARK GPU":"ACTIVE GRAPHICS DEVICE",x,y+89,12,High,bold);
+        if(result) Label(deviceCaption,right,y+89,14,Text,medium,1,415);
+        Label(gpu.Name,x,y+121,21,Text,bold,0,580);
         void Field(string title,string value,int row)
         {
             float top=y+161+34*row;
             Label(title,x,top,14,Dim);
             Label(value,x+132,top,14,Text,medium,0,448);
         }
-        Field("Vendor",device.Vendor,0);
-        Field("Renderer",device.Method+(device.Method=="forward_plus" && quality>=2?"   ·   Indirect light":""),1);
-        Field("Graphics API",device.Api,2);
-        Field("Operating system",device.SystemVersion,3);
-        Field("Driver",device.Driver,4);
+        Field("Vendor",gpu.Vendor,0);
+        Field("Renderer",gpu.Method+(!result && gpu.Method=="forward_plus" && quality>=2?"   ·   Indirect light":""),1);
+        Field("Graphics API",gpu.Api,2);
+        Field("Operating system",gpu.SystemVersion,3);
+        Field("Driver",gpu.Driver,4);
         Box(new(x,y+318,580,80),Ink,7);
-        Label(device.Status,x+14,y+339,15,Text,bold,0,550);
-        Label(device.Help,x+14,y+363,13,Dim,medium,0,550);
+        Label(gpu.Status,x+14,y+339,15,Text,bold,0,550);
+        Label(gpu.Help,x+14,y+363,13,Dim,medium,0,550);
         Label("Driver status does not measure speed or check for the latest version.",x+14,y+383,13,Dim);
         Toggle(x,y+427,580,"Show FPS during menus, loading and driving",showFps,ToggleFps);
         Label("Frame times are recorded locally even when the counter is off.",x,y+456,13,Dim);
-        Button(new(x,y+484,190,46),"Back to graphics",()=>GraphicsPage(0));
+        Button(new(x,y+484,190,46),result?"Back to results":"Back to graphics",
+            ()=>GraphicsPage(result?deviceOrigin:0),padDefault:result);
         Button(new(right-124,y+484,124,46),"Done",GraphicsOptions);
     }
 }

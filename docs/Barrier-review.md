@@ -16,6 +16,14 @@ Each of the six previews below matched its in-game plan at the sampled bend. The
 
 ![In-game Runoff and barriers panels for Antwerp Historic, Heathrow Runway, long and short approaches, a wide bend and a hairpin](media/05-barrier-designer.png)
 
+## New and saved circuit edits
+
+An isolated Windows probe on [preview 71](https://github.com/KodeFoxx-Projects/Kf.Tracklab/commit/136c7265b3dd75456bc9e827dbf29f19d633797237c6caa705b9fce5ffb880cb) called the editor methods on a new four-point circuit and a saved Meadow Club copy. The two columns show the initial plan, a longer straight, a shorter straight, a wider bend after undo, a moved layout and the reopened copy. The copy switched from modular protection to belted tyres when the bend opened up.
+
+![Runoff and barriers on the fresh circuit at left and the saved Meadow Club copy at right](media/05-barrier-edits.jpg)
+
+All 20 states agreed headlessly and offscreen at 960 × 600. Each run checked 35,002 intervals, 6,636 drawn road faces and 5,919 previous midpoints against car and loose-wheel contacts. All 4,566 midpoints expected to be clear were clear. On an RTX 4080 using OpenGL, the 16 synchronous edit and history calls took 7.93–20.00 ms with a median of 10.09 ms. This excludes file I/O, waiting for the next frame and display latency.
+
 ## Rendering measurements
 
 Windows x64 development snapshot based on `a093fa9` with the barrier changes, Godot 4.8 .NET, OpenGL 3.3 compatibility, RTX 4080, native 960 × 600, 2× MSAA. The isolated offscreen probe captured 168 images. Each of the 42 camera poses matched across dry and heavy rain with full and lighter scenery. The car was placed roughly 20 m before the protected point of highest predicted normal speed on each layout. All 14 selected sides and materials matched the inventory.

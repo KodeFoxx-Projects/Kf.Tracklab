@@ -33,7 +33,8 @@ public partial class Studio
     int resultSlow;
     readonly record struct PassResult(string Mode,string Track,CarClass Car,Vector2I Size,
         string Quality,string Edges,bool Shadow,bool Focus,bool Flare,bool Drops,
-        float Fps,float P95,int Slow,float GpuMs,float Seconds,int Filter,int Tape,int Limit,bool Economy,string Wind,int Crowd);
+        float Fps,float P95,int Slow,float GpuMs,float Seconds,int Filter,int Tape,int Limit,bool Economy,string Wind,int Crowd,
+        GraphicsDevice Device);
     PassResult latestPass,previousPass;
     string resultLabel="";
     // Frame-rate goals are review criteria, never caps on rendering or physics.
@@ -208,9 +209,10 @@ public partial class Studio
         Open(Dialog.Graphics);
     }
 
-    void RecordBenchmark(PassStats stats,string mode,float seconds)
+    void RecordBenchmark(PassStats stats,string mode,float seconds,GraphicsDevice? measured=null)
     {
-        playtest?.Write("benchmark-device",device.Summary);
+        measured??=device;
+        playtest?.Write("benchmark-device",measured.Summary);
         resultFps=stats.Fps;
         resultP95=stats.P95;
         resultSlow=stats.Slow;
@@ -218,13 +220,13 @@ public partial class Studio
         previousPass=latestPass;
         latestPass=new(mode,LapRecords.Key(track,layout,carClass),carClass,size,QualityNames[quality],EdgeLabel,
             useShadows,useFocus,useFlares,useLensDrops && quality>0,stats.Fps,stats.P95,stats.Slow,
-            stats.GpuMs,seconds,broadcast,tapeStrength,renderLimit,economyScenery,WindLabel,crowdLevel);
+            stats.GpuMs,seconds,broadcast,tapeStrength,renderLimit,economyScenery,WindLabel,crowdLevel,measured);
         resultLabel=$"{seconds:0.#} s / {QualityNames[quality]} / {EdgeLabel} / {size.X} × {size.Y}";
         string gpu=stats.GpuMs>0?Number(stats.GpuMs,"0.00"):"unavailable";
         float scale=GetWindow().Scaling3DScale;
         string render=$"{(int)(size.X*scale)}x{(int)(size.Y*scale)}";
         playtest?.Write("benchmark",FormattableString.Invariant(
-            $"fps={stats.Fps:F1} p95Ms={stats.P95:F1} over50={stats.Slow} gpuMs={gpu} · {mode} · {track.Name} · {resultLabel} car={carClass} filter={broadcast} tape={tapeStrength} shadows={useShadows} focus={useFocus} flares={useFlares} drops={latestPass.Drops} renderLimit={renderLimit} economy={economyScenery} crowd={crowdLevel} windLevel={windLevel} heading={WindHeadings[windHeading]} scale={scale:F3} targetFps={FrameGoal} meanMet={stats.Fps>=FrameGoal} p95Met={MeetsFrameBudget(stats.P95,FrameGoal)} output={size.X}x{size.Y} render={render} renderer={RenderingServer.GetCurrentRenderingMethod()} api={RenderingServer.GetCurrentRenderingDriverName()}"));
+            $"fps={stats.Fps:F1} p95Ms={stats.P95:F1} over50={stats.Slow} gpuMs={gpu} · {mode} · {track.Name} · {resultLabel} car={carClass} filter={broadcast} tape={tapeStrength} shadows={useShadows} focus={useFocus} flares={useFlares} drops={latestPass.Drops} renderLimit={renderLimit} economy={economyScenery} crowd={crowdLevel} windLevel={windLevel} heading={WindHeadings[windHeading]} scale={scale:F3} targetFps={FrameGoal} meanMet={stats.Fps>=FrameGoal} p95Met={MeetsFrameBudget(stats.P95,FrameGoal)} output={size.X}x{size.Y} render={render} renderer={measured.Method} api={measured.Api.Split(' ')[0]}"));
     }
 
     string PassComparison()
@@ -232,6 +234,7 @@ public partial class Studio
         var a=previousPass;
         var b=latestPass;
         if(a.Fps==0) return "Change one setting and run again to compare.";
+        if(a.Device!=b.Device) return "Graphics device or driver changed. Repeat this test to compare.";
         if(a.Seconds!=b.Seconds || a.Size!=b.Size || a.Car!=b.Car || a.Track!=b.Track || a.Mode.Split(' ')[0]!=b.Mode.Split(' ')[0])
             return "Different test, scene or resolution. Repeat this test to compare.";
         string changes="";
@@ -267,14 +270,15 @@ public partial class Studio
         if(settingsPage==2) { PowerOptions(x,y,r); return; }
         if(settingsPage==3) { WindOptions(x,y,r); return; }
         if(settingsPage==TuneResultsPage && lastTune!=null) { TuneResults(x,y,r,lastTune); return; }
-        if(settingsPage==DevicePage) { DeviceOptions(x,y,r); return; }
+        if(settingsPage is DevicePage or ResultDevicePage) { DeviceOptions(x,y,r); return; }
         Button(new(x,y+66,108,28),"GPU & FPS",()=>GraphicsPage(DevicePage),hint:"Hardware, graphics driver and FPS counter");
         Label(device.Name,x+120,y+80,13,Text,bold,0,226);
         var window=GetWindow();
         var size=window.Size;
         int scale=Mathf.RoundToInt(window.Scaling3DScale*100);
         var render=new Vector2I((int)(size.X*window.Scaling3DScale),(int)(size.Y*window.Scaling3DScale));
-        Label($"{size.X} × {size.Y}   /   3D {render.X} × {render.Y}   ·   {scale}%",r,y+80,13,Dim,medium,1,224);
+        string output=$"{size.X}×{size.Y} / 3D {render.X}×{render.Y} · {scale}%";
+        Label(output,r,y+80,Measure(output,13,medium)>224?12:13,Dim,medium,1,224);
         Choice(new(x,y+99,580,36),QualityNames,quality,SetQuality);
         Label("Anti-aliasing",x,y+161,15,Text,bold);
         Choice(new(x+170,y+143,410,36),EdgeNames,edgeMode,SetEdgeMode);
@@ -283,7 +287,7 @@ public partial class Studio
             quality>=3 && scale<(quality==3?125:150) ? "3D resolution capped for this display size." :
             edgeMode==4 ? "Your graphics card may limit the sample count." : quality switch {
                 0=>"Lower 3D resolution for smoother play.",
-                1=>"Up to 2.3 million pixels. Text stays sharp.",
+                1=>"Up to 2.3 MP. Text stays sharp.",
                 2=>"Matches the display resolution.",
                 _=>"Supersampling sharpens fine detail."
             };
@@ -314,8 +318,11 @@ public partial class Studio
                 Color ink=latest?Text:Dim;
                 Label(pass.Mode,x+10,top,14,ink,bold);
                 Label($"{MathF.Floor(pass.Fps*10)/10:F1} FPS",x+230,top,14,pass.Fps>=FrameGoal?ink:Warning,bold,1);
-                Label(pass.GpuMs>0?$"GPU {pass.GpuMs:F2} ms":"GPU —",x+340,top,13,ink,medium,1);
-                Label($"P95 {pass.P95:F1} ms",x+448,top,13,MeetsFrameBudget(pass.P95,FrameGoal)?ink:Warning,medium,1);
+                var button=new Rect2(x+239,top-14,115,28);
+                Button(button,pass.GpuMs>0?$"GPU {pass.GpuMs:F2} ms":"GPU details",
+                    ()=>ShowResultDevice(pass.Device,$"{pass.Mode}  ·  {pass.Fps:F2} FPS",button),
+                    hint:"Benchmark hardware  ·  "+pass.Mode);
+                Label($"P95 {pass.P95:F2} ms",x+462,top,13,MeetsFrameBudget(pass.P95,FrameGoal)?ink:Warning,medium,1);
                 Label($"{pass.Slow} slow",r-10,top,13,ink,medium,1);
             }
             if(previousPass.Fps>0) Stat(y+373,previousPass,false);
