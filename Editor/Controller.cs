@@ -357,7 +357,7 @@ public partial class Studio
         { if(InLogReport) CloseReport(); else Desk(deskTab); return true; }
         if (home && opening<Sting && dialog==Dialog.None && !deskOpen)
         {
-            if (code is JoyButton.A or JoyButton.B or JoyButton.Start) Skip();
+            if (code is JoyButton.A or JoyButton.B or JoyButton.Start) Skip(IntroSkip.Gamepad);
             return true;
         }
         if (home && dialog==Dialog.None && !deskOpen && code==JoyButton.Start)

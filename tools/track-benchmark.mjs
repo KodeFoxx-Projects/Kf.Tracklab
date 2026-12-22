@@ -29,6 +29,7 @@ for (const [venue,route] of [['Heathrow','--venue=heathrow'],['Antwerp','--venue
         const render=entry('TV_RENDER'), end=entry('TV_DONE');
         const samples=lines.filter(line=>line.startsWith('TV_SAMPLE ')).map(fields);
         const slowFrames=lines.filter(line=>line.startsWith('TV_SLOW ')).map(fields);
+        const effects=lines.filter(line=>line.startsWith('TV_EFFECT ')).map(fields);
         const build=lines.find(s=>s.startsWith('TV_START '))?.split(' ')[1];
         if (entry('TV_REJECT').reason==='noDraw' && build && render.camera===camera && render.rain===String(rain)) {
             rows.push({build,venue,camera,rain,car,profile,seconds,output:render.output,internal:render.resolution,
@@ -59,6 +60,25 @@ for (const [venue,route] of [['Heathrow','--venue=heathrow'],['Antwerp','--venue
             throw Error('Inconsistent frame detail in '+log);
         const row={build,venue,camera,rain,car,profile,seconds,output:render.output,internal:render.resolution,
             renderer:render.renderer,msaa:render.msaa,...end,maxMs,over50,valid,slowFrames};
+        // Earlier players never tracked first use. Preserve their original row shape.
+        if (end.warmWet!==undefined || end.glintBeforeTiming!==undefined || effects.length) {
+            const flag=x=>x==='True' || x==='False';
+            const number=x=>x!=='' && Number.isFinite(Number(x));
+            const duration=x=>number(x) && Number(x)>=0;
+            const whole=x=>number(x) && Number.isInteger(Number(x)) && Number(x)>=0;
+            // TV_DONE rounds the maximum to 0.1 ms, TV_EFFECT to 0.001 ms.
+            const validEffect=e=>['lens','spray','glint'].includes(e.name) && e.shot && flag(e.cut) &&
+                [e.frame,e.count,e.lap,e.taps,e.uploads,e.bytes,e.groundings,e.gc0,e.gc1,e.gc2].every(whole) &&
+                Number(e.count)>0 && Number(e.frame)>0 && Number(e.frame)<=Number(end.frames) &&
+                Number(e.t)>0 && Number(e.t)<=Number(end.elapsed) &&
+                Number(e.frameMs)>0 && Number(e.frameMs)<=maxMs+.05 &&
+                number(e.m) && duration(e.cpuMs) && (e.gpuMs==='unavailable' || duration(e.gpuMs));
+            if (!flag(end.warmWet) || !flag(end.glintBeforeTiming) ||
+                (end.warmWet==='True' && (!rain || render.renderer!=='gl_compatibility')) ||
+                new Set(effects.map(e=>e.name)).size!==effects.length || !effects.every(validEffect))
+                throw Error('Inconsistent effect detail in '+log);
+            row.effects=effects;
+        }
         if (rows.length && ['build','output','renderer','internal','msaa'].some(k=>row[k]!==rows[0][k]))
             throw Error('Build or render settings changed in '+log);
         rows.push(row);

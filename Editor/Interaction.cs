@@ -91,7 +91,7 @@ public partial class Studio
             click.ButtonIndex==MouseButton.Left)
         {
             targets.Clear();
-            Skip();
+            Skip(IntroSkip.Pointer);
             return;
         }
         if (!confirmExit && view==View.Race && !racePaused && controlsTime<=0 && !deskOpen && !inRecovery && Hit(pointer)==null)
@@ -292,7 +292,9 @@ public partial class Studio
         if(closing) return;
         if(bootStep!=0)
         {
-            if(focused && FlyoverSkipPressed(e)) skipAfterLoad=true;
+            if(focused && FlyoverSkipPressed(e))
+                Skip(e is InputEventKey ? IntroSkip.Keyboard :
+                    e is InputEventJoypadButton ? IntroSkip.Gamepad : IntroSkip.Pointer);
             GetViewport().SetInputAsHandled();
             return;
         }
@@ -387,7 +389,7 @@ public partial class Studio
             if (opening<Sting)
             {
                 // Alt+Enter and Ctrl+Cmd+F deliver their modifiers before the shortcut.
-                if (k.Keycode is not (Key.Alt or Key.Ctrl or Key.Meta or Key.Shift)) Skip();
+                if (k.Keycode is not (Key.Alt or Key.Ctrl or Key.Meta or Key.Shift)) Skip(IntroSkip.Keyboard);
             }
             else if (k.Keycode is Key.Enter or Key.Escape or Key.Space) EnterStudio();
             else if (k.Keycode is Key.F5) { EnterStudio(); PrepareRace(); }

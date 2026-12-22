@@ -83,4 +83,17 @@ Run this after building and importing with the Godot 4.8 .NET editor. Use a fres
 "$GODOT" --headless --audio-driver Dummy --path . -- --smoke --vehicle-stress-probe
 ```
 
-On Apple M5, development build 53 passed eight fresh Debug processes and eight more with the ExportRelease game assembly loaded in the same isolated headless editor host. Every run reported 30 setups, 4,710 markings, 30 wheel repairs and 11 lamp sets. The sandbox reported a macOS certificate lookup error. The process exited cleanly each time. This test leaves graphical performance and native Windows behavior to [#170](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/170).
+On Apple M5, development build 53 passed eight fresh Debug processes and eight more with the ExportRelease game assembly loaded in the same isolated headless editor host. Every run reported 30 setups, 4,710 markings, 30 wheel repairs and 11 lamp sets. The sandbox reported a macOS certificate lookup error. The process exited cleanly each time.
+
+### Checking shutdown across cold launches
+
+From the repository root in PowerShell, set `$game` to the extracted `TrackLab.exe`. The first command runs eight vehicle sweeps and eight intro-control checks. The second runs only the vehicle sweep in a prebuilt, imported project using the Godot .NET console executable.
+
+```powershell
+python -B tools/check_teardown.py "$game" --repeat 8
+python -B tools/check_teardown.py "$env:GODOT" --project . --repeat 8 --probe vehicle-stress
+```
+
+Each launch uses a fresh profile. The [checker](../tools/check_teardown.py) requires the expected workload, a clean shutdown record and exit code zero. It checks the console and engine log for errors even after PASS. Keep raw logs private. Record the published baseline, local export, Debug and optimised editor runs separately in [#189](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/189).
+
+Headless results cover [vehicle teardown](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/191) and [intro skips and audio controls](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/194). A passing series cannot rule out an intermittent crash. Intel Mac reproduction, controller feel, audio quality and graphics still require separate checks.

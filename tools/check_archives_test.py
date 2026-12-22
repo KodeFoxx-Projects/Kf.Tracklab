@@ -8,6 +8,7 @@ from unittest.mock import patch
 import zipfile
 
 from check_archives import MAC_APP, MAC_EXE, WIN_EXE, run_probe, sha256, verify_pair, verify_mac_minimum
+from check_teardown import verify
 
 
 class ArchiveChecks(unittest.TestCase):
@@ -179,6 +180,52 @@ class ArchiveChecks(unittest.TestCase):
         launch.side_effect = fake_game
         with self.assertRaisesRegex(ValueError, "gamepad failed"):
             run_probe(self.root/MAC_EXE, self.root/"gamepad", "Gamepad probe passed", "--gamepad-probe")
+
+    @patch("check_archives.subprocess.run")
+    def test_teardown_checks_after_pass(self, launch):
+        vehicle = ("Gantry, marshal panels, 11 vehicle lamp sets and recovery beacons passed\n"
+                   "Vehicle stress PASS · setups=30 markings=4710 wheel repairs=30\n")
+        intro = ("INTRO controls · pointer, Escape, F6, Space, music gain and persisted mute passed\n"
+                 "Intro controls probe passed\n")
+
+        def fake_game(args, **kwargs):
+            folder = Path(kwargs["env"]["TMP"])
+            self.assertEqual(args[-3:], ["--", "--smoke", f"--{probe}-probe"])
+            self.assertEqual(args[args.index("--audio-driver")+1], "Dummy")
+            self.assertEqual(args[args.index("--path")+1], self.root)
+            log = args[args.index("--log-file")+1]
+            self.assertEqual(log.parent, folder)
+            log.write_text(output, encoding="utf-8")
+            runs = folder/"TrackLab-test-123"/"runs"
+            runs.mkdir(parents=True)
+            (runs/"tracklab-test.jsonl").write_text(
+                '{"kind":"startup","message":"Release 0.4 (0.4-20261222.021519)"}\n'+exit_event,
+                encoding="utf-8")
+            return launch.return_value
+
+        launch.side_effect = fake_game
+        clean = '{"kind":"exit","message":"Clean shutdown"}'
+        for i, (output, code, console, exit_event, failure) in enumerate([
+            (vehicle, 0, b"", clean, None),
+            (intro, 0, b"", clean, None),
+            (vehicle, 1, b"", clean, "exit 1"),
+            (vehicle.replace("4710", "471"), 0, b"", clean, "workload"),
+            (vehicle.replace("11 vehicle", "10 vehicle"), 0, b"", clean, "workload"),
+            (vehicle, 0, b"", "", "clean shutdown"),
+            (intro, 0, b"", '{"kind":"warning"}\n'+clean, "diagnostic"),
+            (intro, 0, b"Handle is not initialized", clean, "uninitialized handle"),
+            (intro+"ERROR: late failure\n", 0, b"", clean, "checkpoint reached"),
+        ]):
+            probe = "intro-controls" if output.startswith("INTRO") else "vehicle-stress"
+            launch.return_value.returncode = code
+            launch.return_value.stdout = console
+            args = (self.root/"godot", self.root, self.root/str(i), probe)
+            with self.subTest(case=i):
+                if failure:
+                    with self.assertRaisesRegex(ValueError, failure):
+                        verify(*args)
+                else:
+                    self.assertEqual(verify(*args), "0.4-20261222.021519")
 
     def test_sqlite_required_per_runtime(self):
         for data, native in [(MAC_APP+"Resources/data_Kf.TrackLab_macos_arm64/","libe_sqlite3.dylib"),

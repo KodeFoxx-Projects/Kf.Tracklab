@@ -164,17 +164,24 @@ def verify_pair(folder, manifest):
     return files
 
 
-def run_probe(game, folder, marker, *probes):
+def launch_probe(game, folder, *probes, project=None):
     # A fresh profile per launch prevents a preceding probe or a player's
     # saved controller bindings from influencing the result.
     folder.mkdir()
     temporary = str(folder)+os.sep
     env = dict(os.environ, TMPDIR=temporary, TEMP=temporary, TMP=temporary)
     log = folder/"probe.log"
-    process = subprocess.run([game, "--headless", "--log-file", log, "--", "--smoke", *probes],
+    path = ["--path", project] if project is not None else []
+    process = subprocess.run([game, "--headless", "--audio-driver", "Dummy", *path,
+                              "--log-file", log, "--", "--smoke", *probes],
                              cwd=game.parent, env=env, timeout=150,
                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     output = log.read_text(encoding="utf-8") if log.is_file() else ""
+    return process, output
+
+
+def run_probe(game, folder, marker, *probes):
+    process, output = launch_probe(game, folder, *probes)
     # Godot may log a managed handle error and still exit successfully (#115).
     if "Handle is not initialized" in output or b"Handle is not initialized" in process.stdout:
         raise ValueError(f"Packaged game {folder.name} logged an uninitialized handle (#115)")
@@ -246,6 +253,11 @@ def smoke_native(files, manifest):
             if manifest.get("buildNumber", 0) >= 56:
                 run_probe(game, root/"loading", "Loading screen probe passed", "--loading-probe")
                 print("Passed packaged loading media, rotation and mixer on", sys.platform, flush=True)
+        # Reproduce #191 and #194 against the exact same staged binaries on
+        # Windows, Intel Mac and Apple silicon. Keep earlier release gates intact.
+        if manifest["buildId"].startswith("0.5-"):
+            checker = Path(__file__).with_name("check_teardown.py").resolve()
+            subprocess.run([sys.executable, "-B", checker, game, "--repeat", "8"], check=True)
 
 
 def main():

@@ -19,8 +19,9 @@ public partial class Studio
         }
         bool Silent()=>!studioChime.Playing && !music.Playing && !filmCrowd.Playing;
         void Press(Key key)=>_Input(new InputEventKey { Pressed=true, Keycode=key });
-        async Task ExpectMenu(string action)
+        async Task ExpectMenu(string action,IntroSkip source=IntroSkip.Keyboard)
         {
+            Check(introSkip==source,action+" skip source");
             Check(home && opening==Sting && studioAge==StudioDuration && warmupFrames==0 &&
                 !filmLook && !FilmLiftVisible && film==null && cast.Count==0 && displayCar is { Visible:true } && Silent(),action);
             Check(!weatherActive && rainLevel==0 && lensWater==0 && drops?.Visible!=true &&
@@ -33,7 +34,7 @@ public partial class Studio
             EnterStudio();
             StopAtmosphere();
             Welcome(true);
-            Check(fixedFilmClock && film!=null && opening==0 && studioAge==0 && NoVenueCover,"restart");
+            Check(fixedFilmClock && film!=null && opening==0 && studioAge==0 && NoVenueCover && introSkip==null,"restart");
         }
         void Handoff(bool audible)
         {
@@ -60,7 +61,9 @@ public partial class Studio
         }
         foreach(bool down in new[]{true,false})
             _GuiInput(new InputEventMouseButton { Pressed=down,ButtonIndex=MouseButton.Left,Position=Size*.5f });
-        await ExpectMenu("pointer skip on ident");
+        await ExpectMenu("pointer skip on ident",IntroSkip.Pointer);
+        Check(playtest!.Snapshot().Single(e=>e.Kind=="intro-skip").Message=="source=Pointer phase=ident",
+            "expected one pointer skip on ident");
 
         // Request a skip before the first live draw. Let the covered graphics passes finish.
         var window=GetWindow();
@@ -82,6 +85,7 @@ public partial class Studio
                 Welcome(true);
                 Check(home && !fixedFilmClock && warmupFrames>0 && film!=null && opening==0 && NoVenueCover &&
                     studioAge==0 && Silent() && practice==null,action+" did not enter warm-up");
+                int before=playtest.Snapshot().Count(e=>e.Kind=="intro-skip");
                 if(click)
                 {
                     // Cover both an empty first frame and a target left over from the menu.
@@ -91,6 +95,7 @@ public partial class Studio
                         _GuiInput(new InputEventMouseButton { Pressed=down,ButtonIndex=MouseButton.Left,Position=Size*.5f });
                 }
                 else Press(Key.Escape);
+                Press(Key.Space); // Another request must not replace the first or generate a second entry.
                 int firstDraw=Engine.GetFramesDrawn();
                 ulong deadline=Time.GetTicksMsec()+10000;
                 for(int tick=0;warmupFrames>0;tick++)
@@ -103,7 +108,11 @@ public partial class Studio
                 }
                 Check(display==(quality,useShadows,useFocus,useFlares,window.Scaling3DScale,window.Msaa3D) &&
                     restoreIntroZoom==null && carrierPreview==null,action+" left temporary display settings");
-                await ExpectMenu(action);
+                var source=click?IntroSkip.Pointer:IntroSkip.Keyboard;
+                await ExpectMenu(action,source);
+                var skips=playtest.Snapshot().Where(e=>e.Kind=="intro-skip").ToArray();
+                Check(skips.Length==before+1 && skips[^1].Message==$"source={source} phase=warmup",
+                    action+" duplicate or misclassified skip");
                 Check(effects==(sun.ShadowEnabled,focusScreen.Visible) && (!useFocus || currentFocusTaps==FocusTaps) &&
                     practice==null,action+" changed menu effects");
             }
@@ -185,7 +194,7 @@ public partial class Studio
         Handoff(true);
         Check(music.VolumeLinear<.0001f,"zero music level audible on score");
         Press(Key.F6);
-        await ExpectMenu("opening mixer during score");
+        await ExpectMenu("opening mixer during score",IntroSkip.Mixer);
         Check(mixOpen,"mixer unavailable");
         AdjustMix(1,.76f);
         Press(Key.M);
@@ -214,12 +223,14 @@ public partial class Studio
 
     // --smoke --intro-probe runs the player clock in a throwaway profile.
     // Add --hold-size for an otherwise identical fixed-window comparison.
-    async Task VerifyLiveIntro(bool holdSize)
+    async Task<bool> VerifyLiveIntro(bool holdSize)
     {
         var window=GetWindow();
         if(DisplayServer.GetName()=="headless" || !isolated || !holdSize && window.Mode!=Window.ModeEnum.Windowed)
             throw new InvalidOperationException("Run the intro probe in a graphical window with --windowed");
         GD.Print("TRACKLAB_RUN_LOG="+playtest?.FilePath);
+        string scenario=holdSize ? IsFullScreen?"fullscreen":"fixed" : "resize";
+        GD.Print($"INTRO scenario={scenario} initialMode={window.Mode} size={window.Size}");
         introProbe=true;
         ulong start=Time.GetTicksUsec(),previous=start;
         Welcome(true);
@@ -232,6 +243,7 @@ public partial class Studio
         while(opening<Sting)
         {
             await ToSignal(GetTree(),SceneTree.SignalName.ProcessFrame);
+            if(introSkip!=null) break;
             if(!NoVenueCover) throw new InvalidOperationException("Loading screen over the opening");
             ulong now=Time.GetTicksUsec();
             float ms=(now-previous)/1000f;
@@ -268,12 +280,20 @@ public partial class Studio
             }
             else if(full && opening<6.45f) fullscreenPeak=Math.Max(fullscreenPeak,ms);
         }
+        // A skip can occur before any measured frame or during the menu fade.
+        // It cannot establish the timing of an uninterrupted run.
+        if(introSkip!=null)
+        {
+            GD.Print($"INTRO skipped source={introSkip} scenario={scenario}");
+            return false;
+        }
         times.Sort();
         float Quantile(float fraction)=>times[(int)((times.Count-1)*fraction)];
         GD.Print(FormattableString.Invariant($"INTRO startToSplashMs={(studioStart-start)/1000f:F1} splashMs={(filmStart-studioStart)/1000f:F1} frames={times.Count} p95Ms={Quantile(.95f):F2} p99Ms={Quantile(.99f):F2} maxMs={times[^1]:F2} over50={times.Count(t=>t>=50)} over150={times.Count(t=>t>=150)} worstCueMs={maxLag:F2} maximizePeakMs={maximizePeak:F2} fullscreenPeakMs={fullscreenPeak:F2} maximized={switched} fullscreen={IsFullScreen} size={window.Size}"));
         if(nextShot!=OpeningShots.Length || !chime || !score || film!=null || !home || restoreIntroZoom!=null ||
             !holdSize && (!switched || !IsFullScreen) || Math.Abs(SceneScale(window.Size)-window.Scaling3DScale)>.001f)
             throw new InvalidOperationException("Incomplete intro, resize, audio handoff or menu reveal");
+        return true;
     }
 
     // The smoke test has already called Welcome(true) on its isolated profile.

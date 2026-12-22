@@ -16,6 +16,7 @@ public partial class Studio
         if (home) return;
         toastTime=0;
         home=true;
+        if(!skipAfterLoad) introSkip=null;
         opening=intro?0:Sting;
         orbitTime=0;
         route.Visible=false;
@@ -31,12 +32,23 @@ public partial class Studio
         if (intro) StartFilm(); else StageMenu();
         QueueRedraw();
     }
+    // Keep only the first input category, including requests queued before
+    // the first draw. Never log the input event, key, button or device ID.
+    enum IntroSkip { Keyboard, Pointer, Gamepad, Mixer, Probe }
+    IntroSkip? introSkip;
     bool skipAfterLoad;
-    void Skip()
+    void Skip(IntroSkip source=IntroSkip.Probe)
     {
+        if(introSkip==null)
+        {
+            introSkip=source;
+            string phase=bootStep!=0?"boot":warmupFrames>0?"warmup":studioAge<StudioDuration?"ident":
+                opening<Reveal?"film":"handoff";
+            playtest?.Write("intro-skip",$"source={source} phase={phase}");
+        }
         // A click during the loading draws skips both cues. Finish compiling
         // the scene here so the first shadow change won't stall a live lap.
-        if(warmupFrames>2)
+        if(bootStep!=0 || warmupFrames>2)
         {
             skipAfterLoad=true;
             QueueRedraw();
@@ -86,7 +98,7 @@ public partial class Studio
         {
             float previous=opening;
             opening=FilmTime(delta);
-            if(skipAfterLoad && warmupFrames<=2) { Skip(); return; }
+            if(skipAfterLoad && warmupFrames<=2) { Skip(introSkip!.Value); return; }
             if (warmupFrames>0 || studioAge<StudioDuration) { QueueRedraw(); return; }
             if (opening<Reveal) RunFilm(opening-previous);
             else
@@ -121,7 +133,7 @@ public partial class Studio
             Box(new Rect2(Vector2.Zero,Size),new Color(new Color("110f1c"),.93f*(1-reveal)));
             Wipe(Reveal,.68f);
             targets.Clear();
-            Register(new Rect2(Vector2.Zero,Size),Skip);
+            Register(new Rect2(Vector2.Zero,Size),()=>Skip(IntroSkip.Pointer));
         }
     }
 

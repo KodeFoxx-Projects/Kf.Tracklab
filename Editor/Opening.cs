@@ -675,6 +675,6 @@ public partial class Studio
         float cover=1-Ease(0,.35f)+.94f*Dip(AirportStart,.14f,.22f)+.92f*Dip(Incident,.12f,.15f);
         Box(new Rect2(Vector2.Zero,Size),new Color(FilmBlack,cover));
         if(cover>0) Icon("mark",center,new Color(SignalRed,cover),82+92*(1-cover));
-        Register(new Rect2(Vector2.Zero,Size),Skip);
+        Register(new Rect2(Vector2.Zero,Size),()=>Skip(IntroSkip.Pointer));
     }
 }

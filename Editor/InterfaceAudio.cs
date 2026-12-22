@@ -117,7 +117,7 @@ public partial class Studio
         hoverControl=null;
         if(mixOpen)
         {
-            if(home && opening<Sting) Skip();
+            if(home && opening<Sting) Skip(IntroSkip.Mixer);
             FinishDrag();
             deskOpen=false;
             restoreName=nameBox.Visible;

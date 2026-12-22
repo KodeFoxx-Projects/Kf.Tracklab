@@ -311,7 +311,11 @@ public partial class Studio
             if(OS.GetCmdlineUserArgs().Contains("--intro-probe"))
             {
                 var introArgs=OS.GetCmdlineUserArgs();
-                await VerifyLiveIntro(introArgs.Contains("--hold-size"));
+                if(!await VerifyLiveIntro(introArgs.Contains("--hold-size")))
+                {
+                    BeginShutdown();
+                    return;
+                }
                 GD.Print("Live intro probe passed");
                 // Exercise a first recovery with exactly the player's startup
                 // draws. A separate TV launch has its own carrier warm-up.

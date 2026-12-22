@@ -70,3 +70,39 @@ test('rejects mismatched, truncated, ambiguous or malformed probe logs', t => {
         summary + '\n' + summary, summary.replace('149.99', 'NaN'), summary.replace('over150=0', '')])
         assert.equal(check(value).status, 1);
 });
+
+test('skips before the first frame and during the final fade remain unscored', t => {
+    for (const [ms, source, phase] of [[50, 'Gamepad', 'boot'], [1200, 'Pointer', 'warmup'],
+        [2000, 'Keyboard', 'ident'], [5000, 'Mixer', 'film'], [30200, 'Keyboard', 'handoff']]) {
+        const { check, rows, summary } = fixture(t);
+        const log = summary.split('\r\n')[0] + `\nINTRO scenario=fullscreen initialMode=Fullscreen\nINTRO skipped source=${source} scenario=fullscreen`;
+        rows.push([ms, 'intro-skip', `source=${source} phase=${phase}`]);
+        for (const result of [check(), check(log)]) {
+            assert.equal(result.status, 3, result.stderr);
+            assert.match(result.stdout, /SKIP/);
+            assert.doesNotMatch(result.stdout, /PASS/);
+        }
+        assert.equal(check(summary).status, 1);
+        assert.equal(check(log.replace('run.jsonl', 'other.jsonl')).status, 1);
+    }
+});
+
+test('a malformed source never echoes typed content', t => {
+    const { check, rows } = fixture(t);
+    rows.push([5000, 'intro-skip', 'source=Keyboard phase=film private text']);
+    const result = check();
+    assert.equal(result.status, 1);
+    assert.doesNotMatch(result.stdout + result.stderr, /private text/);
+});
+
+test('resize peaks use the same 150 ms gate as uninterrupted fullscreen playback', t => {
+    const { check, summary } = fixture(t);
+    const log = 'INTRO scenario=resize initialMode=Windowed\n' +
+        summary.replace('over150=0', 'over150=0 maximizePeakMs=149.99 fullscreenPeakMs=21.1');
+    assert.equal(check(log).status, 0);
+    for (const metric of ['maximizePeakMs=149.99', 'fullscreenPeakMs=21.1']) {
+        const result = check(log.replace(metric, metric.split('=')[0] + '=150.0'));
+        assert.equal(result.status, 1);
+        assert.match(result.stderr, /Resize reached/);
+    }
+});

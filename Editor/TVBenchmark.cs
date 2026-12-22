@@ -167,6 +167,9 @@ public partial class Studio
     // Retain the first eight slow frames as values. Formatting and logging
     // happen after the timer stops, even in a long, overloaded session.
     readonly SlowTVFrame[] slowTVFrames=new SlowTVFrame[8];
+    readonly record struct TVEffect(int Frame,int Count,SlowTVFrame Sample);
+    TVEffect firstLens,firstSpray,firstGlint;
+    bool tvWarmWet,glintBeforeTiming;
     TVCounters tvBaseline,tvWindowCounters,tvLastCounters;
     int tvSlowCount,tvCutCount;
     int ActiveFocusTaps=>focusScreen.Visible?currentFocusTaps:0;
@@ -182,7 +185,11 @@ public partial class Studio
     // focused draws. A timeout always yields an unscored diagnostic.
     bool AwaitTVFocus(ulong now,bool hasFocus)
     {
-        if(tvFirstDraw==0) tvFirstDraw=now;
+        if(tvFirstDraw==0)
+        {
+            tvFirstDraw=now;
+            if(tvWarmWet) lensRain?.Hide();
+        }
         tvFocusWait=now-tvFirstDraw;
         tvFocusTimedOut=tvFocusWait>=FocusLimitUs;
         bool ready=tvPriorFocus && hasFocus && tvFocusWait>=FocusSettleUs;
@@ -241,6 +248,13 @@ public partial class Studio
 
     void FinishTVReport(double elapsed)
     {
+        void ReportEffect(string name,TVEffect effect)
+        {
+            if(effect.Frame==0) return;
+            string detail=Invariant($"name={name} frame={effect.Frame} count={effect.Count} ")+effect.Sample.Describe();
+            playtest?.Write("tv-effect",detail);
+            GD.Print("TV_EFFECT "+detail);
+        }
         string openingStats=tvInteractive ? "" : OpeningFrameStats();
         tvAll.Sort();
         float p95=tvAll[(95*tvAll.Count-1)/100]*.001f;
@@ -256,7 +270,12 @@ public partial class Studio
         string report=Invariant($"avgFps={tvTotal/elapsed:F1} p95Ms={p95:F2} targetFps={FrameGoal} meanMet={tvTotal/elapsed>=FrameGoal} p95Met={MeetsFrameBudget(p95,FrameGoal)}")+
             Invariant($" frames={tvTotal} elapsed={elapsed:F3} p99Ms={p99:F2} maxMs={tvAll[^1]*.001:F1} over50={tvSlowCount} cuts={tvCutCount} resized={tvResized} unfocusedMs={away*.001:F3} valid={!tvResized && away==0 && !tvFocusTimedOut} ")+totals.Describe();
         if(!tvInteractive)
-            report+=Invariant($" coldMs={tvFirstDraw*.001:F3} focusWaitMs={tvFocusWait*.001:F3} focusTimeout={tvFocusTimedOut}")+openingStats;
+        {
+            ReportEffect("lens",firstLens);
+            ReportEffect("spray",firstSpray);
+            ReportEffect("glint",firstGlint);
+            report+=Invariant($" coldMs={tvFirstDraw*.001:F3} focusWaitMs={tvFocusWait*.001:F3} focusTimeout={tvFocusTimedOut} warmWet={tvWarmWet} glintBeforeTiming={glintBeforeTiming}")+openingStats;
+        }
         playtest?.Write("tv-summary",report);
         GD.Print("TV_DONE "+report);
     }
@@ -287,6 +306,17 @@ public partial class Studio
         focusReference=args.Contains("--reference");
         RefreshDisplay();
         StartTVPassCore(args.Contains("--outlap"),Opt("--filter",1,3));
+        glintBeforeTiming=shown>0;
+        // CLI experiment only. Submit a clipped spray instance and transparent
+        // beads on the setup draw without advancing weather or tyre history.
+        tvWarmWet=!introProbe && args.Contains("--warm-wet") && rainLevel>0 &&
+            RenderingServer.GetCurrentRenderingMethod()=="gl_compatibility";
+        if(tvWarmWet)
+        {
+            MaterialWarmup.Submit(this,spray.Multimesh,spray.MaterialOverride);
+            UpdateLensRain(0,0,true);
+            if(lensRain?.Visible==true) lensPaint.SetShaderParameter(lensGlassParam,Vector4.Zero);
+        }
         tvIncident=args.Contains("--tow");
         tvBox=args.Contains("--box");
         if(tvIncident && !introProbe) WarmCarrier(model.Transform);
@@ -388,6 +418,19 @@ public partial class Studio
         double gpuMs=RenderingServer.ViewportGetMeasuredRenderTimeGpu(rid);
         renderGpu+=gpuMs;
         var counters=TVCounters.Read(world);
+        // TickTVTest runs before the next weather and camera updates. The
+        // interval describes the whole frame with the first active instances,
+        // including unrelated work. It cannot prove a shader cost or visibility.
+        if(!tvInteractive)
+        {
+            TVEffect Capture(int count)=>new(tvTotal,count,new(now-tvStart,dt,race.Progress,race.Lap,
+                tvShot,cut,ActiveFocusTaps,cpuMs,gpuMs,counters-tvLastCounters));
+            if(firstLens.Frame==0 && lensRain?.Visible==true)
+                firstLens=Capture(lensRain.Multimesh.VisibleInstanceCount);
+            if(firstSpray.Frame==0 && spray?.Visible==true)
+                firstSpray=Capture(spray.Multimesh.VisibleInstanceCount);
+            if(firstGlint.Frame==0 && shown>0) firstGlint=Capture(shown);
+        }
         if(dt>=50_000)
         {
             if(tvSlowCount<slowTVFrames.Length)

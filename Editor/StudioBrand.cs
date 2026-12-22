@@ -76,7 +76,7 @@ public partial class Studio
             DrawTextureRect(titleLogo,new Rect2(24,240,124,124),false);
         }
         DrawStudioIdent(studioAge);
-        Register(screen,Skip);
+        Register(screen,()=>Skip(IntroSkip.Pointer));
     }
 
     // The first pose is also the cover during scene creation and shader

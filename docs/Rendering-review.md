@@ -138,6 +138,10 @@ For [#193](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/193), run the
 
 The 0.5 command-line benchmark records `firstFrameMs` and `secondFrameMs` after the window settles. The first second includes the frame that crosses the one-second mark. Compare `firstSecondFrames`, `firstSecondP95Ms`, `firstSecondMaxMs` and `firstSecondOver50` against the full run. Both slow-frame counts include intervals of exactly 50 ms. Check `coldMs` and `focusWaitMs` separately for startup delays. The published 0.4 player only reports whole-run and interval statistics for measured frames.
 
+The 0.5 runner saves each `TV_EFFECT` line in the row’s `effects` array. The first active lens beads, tyre spray and glint each get one entry if observed. `frameMs` measures the entire frame. Other work can coincide, and an active emitter may be occluded. Check `glintBeforeTiming` for a glint already active during setup. Older players omit the array.
+
+For the wet warm-up experiment, run the player directly with `--windowed --resolution 1280x800 --audio-driver Dummy -- --tv-test --track=4 --car=0 --quality=1 --filter=0 --rain=3 --seconds=10`. Repeat with `--warm-wet` appended. On Compatibility this submits transparent beads and a clipped spray instance during setup. Confirm `warmWet=True`, then compare startup and the first measured second in off/on/on/off order. Add `--chase` for the chase camera. For the dry Spa TV glint check, use `--rain=0` and compare with and without `--no-flare`.
+
 ### 0.4 Mac preview observations
 
 Apple M5 at 1920 × 1080, 2× MSAA, 1980s chase view, Formula on Mediums at Meadow Club. An isolated manual-input fixture recorded a personal best and replayed it. The first visible ghost frame took 87.27 ms before warming the clipped mesh format and 8.34 ms afterwards. The first and second replay windows then measured p95 9.29 and 9.27 ms, peak 24.64 and 11.04 ms. Repeat on Windows with real input before signing off #159.

@@ -1,5 +1,14 @@
 # TrackLab release notes
 
+## TrackLab 0.5 development
+
+Build `0.5-20261222.085936` · Preview 59 · [Windows checks](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/189)
+
+- Use a separate `Preview-0.5` profile for development builds. The published 0.4 downloads stay available.
+- Distinguish skipped openings from slow playback. Diagnostics keep the input category and playback stage without recording the key or button.
+- Compare the opening second of a benchmark with the full run. Test wet material warm-up explicitly with `--warm-wet` in the command-line benchmark.
+- Repeat vehicle and intro checks in fresh processes and verify shutdown. The accelerated engineer test now checks the saved samples for each coaching run.
+
 ## TrackLab 0.4 · 22 December 2026
 
 Build `0.4-20261222.021519` · [Windows x64 and universal Mac](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.4)
