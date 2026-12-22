@@ -1,7 +1,8 @@
 // Run a matched matrix on the unpacked game. No changes to player profiles.
 import {spawnSync} from 'node:child_process';
-import {mkdtempSync, readFileSync, writeFileSync} from 'node:fs';
-import {resolve, join} from 'node:path';
+import {measuredDevice} from './benchmark-device.mjs';
+import {mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {basename, resolve, join} from 'node:path';
 
 const [game, size='1920x1080', profile='balanced', seconds='15', car='0', ...options] = process.argv.slice(2);
 const warmWet=options.includes('--warm-wet');
@@ -11,7 +12,8 @@ if (!game || options.length>1 || (options.length && !warmWet) ||
     throw Error('Usage: node tools/track-benchmark.mjs GAME [1920x1080] [balanced|low|native] [10–199 seconds] [0|1|2|3|4] [--warm-wet]');
 }
 const dir=mkdtempSync(resolve('TrackLab-benchmark-'));
-console.log('Local benchmark logs in',dir);
+console.log('Private local benchmark logs in',basename(dir));
+console.log('Keep raw logs local. Review summary.json before sharing.');
 const setting = profile==='low'?'--low-power':profile==='native'?'--quality=2':'--quality=1';
 const rows=[];
 for (const [venue,route] of [['Heathrow','--venue=heathrow'],['Antwerp','--venue=antwerp'],['Spa','--track=4']]) {
@@ -22,15 +24,24 @@ for (const [venue,route] of [['Heathrow','--venue=heathrow'],['Antwerp','--venue
             '--','--tv-test',route,'--layout=0','--car='+car,setting,'--filter=0','--rain='+rain,'--seconds='+seconds];
         if (camera==='chase') args.push('--chase');
         if (warmWet && rain) args.push('--warm-wet');
-        const run=spawnSync(resolve(game),args,{timeout:(Number(seconds)+100)*1000,encoding:'utf8'});
-        if (run.error) throw run.error;
-        const lines=readFileSync(log,'utf8').split(/\r?\n/);
-        if (run.status!==0 || lines.some(line=>/^\s*((SCRIPT )?ERROR:|FATAL:|Unhandled exception)/.test(line)))
-            throw Error('Check '+log+' before continuing');
+        const temp=mkdtempSync(join(dir,'private-'));
+        let lines,render,end,samples,device;
         const fields=line=>Object.fromEntries(line.split(' ').filter(x=>x.includes('=')).map(x=>x.split('=')));
         const entry=key=>fields(lines.find(line=>line.startsWith(key+' '))??'');
-        const render=entry('TV_RENDER'), end=entry('TV_DONE');
-        const samples=lines.filter(line=>line.startsWith('TV_SAMPLE ')).map(fields);
+        try {
+            const run=spawnSync(resolve(game),args,{timeout:(Number(seconds)+100)*1000,encoding:'utf8',
+                env:{...process.env,TMP:temp,TEMP:temp,TMPDIR:temp}});
+            if (run.error) throw run.error;
+            lines=readFileSync(log,'utf8').split(/\r?\n/);
+            if (run.status!==0 || lines.some(line=>/^\s*((SCRIPT )?ERROR:|FATAL:|Unhandled exception)/.test(line)))
+                throw Error('Check '+basename(log)+' before continuing');
+            render=entry('TV_RENDER'); end=entry('TV_DONE');
+            samples=lines.filter(line=>line.startsWith('TV_SAMPLE ')).map(fields);
+            if (samples.length) device=measuredDevice(temp,render.renderer,samples.length);
+        } finally {
+            // Only discard the throwaway profile created for this invocation.
+            rmSync(temp,{recursive:true,force:true,maxRetries:3});
+        }
         const slowFrames=lines.filter(line=>line.startsWith('TV_SLOW ')).map(fields);
         const effects=lines.filter(line=>line.startsWith('TV_EFFECT ')).map(fields);
         const build=lines.find(s=>s.startsWith('TV_START '))?.split(' ')[1];
@@ -42,12 +53,12 @@ for (const [venue,route] of [['Heathrow','--venue=heathrow'],['Antwerp','--venue
             continue;
         }
         if (warmWet && rain && end.warmWet!=='True')
-            throw Error('Wet warm-up was requested but not active in '+log);
+            throw Error('Wet warm-up was requested but not active in '+basename(log));
         const maxMs=Math.max(...samples.map(s=>Number(s.maxMs)));
         const over50=samples.reduce((n,s)=>n+Number(s.over50),0);
         if (!build || camera!==render.camera || render.rain!==String(rain) || !samples.length ||
             ![end.avgFps,end.p95Ms,end.targetFps,maxMs,over50].every(x=>Number.isFinite(Number(x))))
-            throw Error('Incomplete or mismatched measurement in '+log);
+            throw Error('Incomplete or mismatched measurement in '+basename(log));
         // Earlier 0.4 packages only printed interval totals. Keep them
         // readable, without claiming their window state was verified.
         const tracked=end.valid!==undefined;
@@ -62,9 +73,13 @@ for (const [venue,route] of [['Heathrow','--venue=heathrow'],['Antwerp','--venue
             slowFrames.length!==Math.min(over50,8) ||
             slowFrames.some(f=>!(Number(f.frameMs)>=50 && Number(f.t)>0 && Number(f.t)<=Number(end.elapsed) &&
                 Number.isFinite(Number(f.m)) && Number.isFinite(Number(f.lap))))))
-            throw Error('Inconsistent frame detail in '+log);
+            throw Error('Inconsistent frame detail in '+basename(log));
         const row={build,venue,camera,rain,car,profile,seconds,output:render.output,internal:render.resolution,
             renderer:render.renderer,msaa:render.msaa,...end,maxMs,over50,valid,slowFrames};
+        if (device) row.device=device;
+        const prior=rows.find(r=>r.reason!=='noDraw');
+        if (prior && JSON.stringify(prior.device)!==JSON.stringify(device))
+            throw Error('Benchmark hardware or driver changed between runs');
         // Earlier players never tracked first use. Preserve their original row shape.
         if (end.warmWet!==undefined || end.glintBeforeTiming!==undefined || effects.length) {
             const flag=x=>x==='True' || x==='False';
@@ -83,11 +98,11 @@ for (const [venue,route] of [['Heathrow','--venue=heathrow'],['Antwerp','--venue
                 (end.warmGlint==='True' && (camera!=='tv' || end.glintBeforeTiming==='True' || render.renderer!=='gl_compatibility')) ||
                 (end.warmWet==='True' && (!rain || render.renderer!=='gl_compatibility')) ||
                 new Set(effects.map(e=>e.name)).size!==effects.length || !effects.every(validEffect))
-                throw Error('Inconsistent effect detail in '+log);
+                throw Error('Inconsistent effect detail in '+basename(log));
             row.effects=effects;
         }
         if (rows.length && ['build','output','renderer','internal','msaa'].some(k=>row[k]!==rows[0][k]))
-            throw Error('Build or render settings changed in '+log);
+            throw Error('Build or render settings changed in '+basename(log));
         rows.push(row);
         console.log(name,render.output,render.resolution,end.avgFps,'FPS',end.p95Ms,'ms p95,',over50,'frames at least 50 ms');
         if (valid===false) console.warn(name,'excluded from the score. Resized:',end.resized,'unfocused ms:',end.unfocusedMs,
