@@ -10,6 +10,16 @@ public partial class Studio
 {
     Task<LineTrials.Result>? trials;
     CancellationTokenSource? trialStop;
+    sealed record LinePlan(HotLap Driver,HardPush.Setup Setup,string Key);
+    LinePlan? testingPlan;
+    sealed class AppliedPlan(LinePlan plan,LineTrials.Result result)
+    {
+        public readonly LinePlan Plan=plan;
+        public readonly LineTrials.Result Result=result;
+        public bool Compromised,Retire,Stored=result.Recalled;
+        public int Misses;
+    }
+    AppliedPlan? appliedPlan;
     Task<Dictionary<int,string>>? pendingLessons;
     Task<Dictionary<int,string>>? pendingObservations;
     LineCoach? weatherRecorder;
@@ -85,15 +95,27 @@ public partial class Studio
     void StartLineTrials()
     {
         StopLineTrials();
-        if (practice!=null || tvTest || recordRace || changingWeather || race.Wetness>0 || captureLeft>0) return;
+        if (practice!=null || tvTest || recordRace || changingWeather || captureLeft>0 ||
+            race.Wetness==0 && race.Compound is TyreCompound.Wet or TyreCompound.Intermediate) return;
         // Only immutable geometry and a private copy of the circuit cross threads.
         var circuit=track.Copy();
         var course=layout;
         var reference=guide!;
-        var car=carClass;
+        var setup=race.SnapshotForHardPush();
+        string key=$"{lineKey}-auto1-{setup.Lines.Plan}-{setup.Lines.Compound}";
+        testingPlan=new(race,setup,key);
+        var saved=recordTelemetry && telemetry is {Available:true}?telemetry.Lines(key):null;
         trialStop=new();
         var token=trialStop.Token;
-        trials=Task.Run(()=>LineTrials.Evaluate(circuit,course,reference,car,token),token);
+        trials=Task.Run(async ()=>{
+            Dictionary<int,LineChoice>? choices=null;
+            if(saved!=null && (await saved.ConfigureAwait(false)).TryGetValue(0,out var json))
+            {
+                try { choices=JsonSerializer.Deserialize<Dictionary<int,LineChoice>>(json); }
+                catch(JsonException) { } // An unreadable proposal is a cache miss.
+            }
+            return LineTrials.Automatic(circuit,course,reference,setup,choices,token);
+        },token);
     }
 
     void StopAutomaticLines()
@@ -102,6 +124,7 @@ public partial class Studio
         trialStop?.Dispose();
         trialStop=null;
         trials=null;
+        testingPlan=null;
     }
 
     void StopLineTrials()
@@ -110,6 +133,7 @@ public partial class Studio
         pushReport="";
         StopLessonTrials();
         StopAutomaticLines();
+        RetirePlan();
         coach=null;
         pendingLessons=null;
         pendingObservations=null;
@@ -317,14 +341,66 @@ public partial class Studio
         if ((lesson.Active && (practice!=null || hudHidden)) || lesson.Regressions>=2) Notify(note);
     }
 
+    bool SameConditions(LinePlan plan)=>plan.Driver==race && !changingWeather &&
+        race.TrackWetness==plan.Setup.Lines.Wetness && race.Rainfall==race.TrackWetness &&
+        race.Compound==plan.Setup.Lines.Compound && race.CompletedStops==plan.Setup.Stops;
+
+    void RetirePlan()
+    {
+        if(appliedPlan is not {} active) return;
+        appliedPlan=null;
+        active.Plan.Driver.RemoveAutomatic(active.Result.Choices);
+    }
+
+    void CheckAppliedPlan(AppliedPlan active,bool crossed)
+    {
+        var plan=active.Plan;
+        if(!SameConditions(plan)) active.Retire=true;
+        if(active.Retire && !HardPushActive && (crossed || race.HardPushBoundary))
+        {
+            RetirePlan();
+            return;
+        }
+        // A live comparison must cover the entire flying lap with the same
+        // AI order as the two private laps. Exclude overlays and handovers.
+        var expected=plan.Setup.Lines.Plan==RunPlan.LongRun?PaceOrder.Push:PaceOrder.Plan;
+        if(!race.AutoDrive || race.Order!=expected || HardPushActive || race.PitRequested ||
+            race.StagingCrash || race.Damage>0 || !race.LapValid || race.DemonstrationCount!=0 ||
+            race.Flag is not (TrackFlag.None or TrackFlag.Green) || race.FlyingLap && !race.WithinTrackLimits)
+            active.Compromised=true;
+        if(!crossed) return;
+        bool comparable=!active.Compromised && !active.Retire && race.LastCrossingTimed;
+        active.Compromised=false;
+        if(!comparable) { active.Misses=0; return; }
+        var result=active.Result;
+        bool store=recordTelemetry && runId.Length>0 && telemetry is {Available:true};
+        if(race.LastLap>Math.Max(result.Baseline,result.SecondBaseline)+.06f)
+        {
+            if(++active.Misses<2) return;
+            RetirePlan();
+            if(store && active.Stored) telemetry!.SaveLine(plan.Key,0,"{}");
+            Brief("AI reverted the tested line after two slower laps");
+            return;
+        }
+        active.Misses=0;
+        if(store && !active.Stored && race.LastLap<result.Baseline-.02f)
+        {
+            telemetry!.SaveLine(plan.Key,0,JsonSerializer.Serialize(result.Choices));
+            active.Stored=true;
+            Brief("AI retained the tested line for rechecking next session");
+        }
+    }
+
     void TickAutomaticLines(bool crossed)
     {
+        if(appliedPlan is {} active) CheckAppliedPlan(active,crossed);
         if(trials==null) return;
-        // A preset was tested against the unmodified dry line. Never layer
+        // A preset was tested against the unmodified line. Never layer
         // it over a player's choices or a separate lesson in progress.
-        if(changingWeather || race.Wetness>0 || race.TrackWetness>0 || race.Rainfall>0 ||
-            race.Compound is TyreCompound.Wet or TyreCompound.Intermediate ||
-            race.PitRequested || race.StagingCrash || race.Damage>0 || race.FlyingLap && !race.AutoDrive ||
+        if(testingPlan is not {} plan || !SameConditions(plan) ||
+            race.PitRequested || race.StagingCrash || race.Damage>0 ||
+            race.FlyingLap && (!race.AutoDrive || !race.LapValid || !race.WithinTrackLimits ||
+                race.Flag is not (TrackFlag.None or TrackFlag.Green)) ||
             learnedLines.Count>0 || race.DemonstrationCount>0 || coach?.HasStaged==true ||
             lessonTrials!=null || requestedTest || coach?.TrialRequested==true)
         {
@@ -339,11 +415,13 @@ public partial class Studio
         StopAutomaticLines();
         if(done.IsFaulted) playtest?.Write("warning","Line trials failed · "+done.Exception?.GetBaseException().Message);
         if(!done.IsCompletedSuccessfully || !race.LapValid || race.Flag is not (TrackFlag.None or TrackFlag.Green) ||
-            crossed && race.LastCrossingFlying && !race.LastCrossingTimed) return;
+            crossed && race.LastCrossingFlying && !race.LastCrossingTimed ||
+            !race.SamePushSetup(plan.Setup)) return;
         var result=done.Result;
         if(result.Choices.Count==0 || !(result.Trial<result.Baseline)) return;
         foreach(var pair in result.Choices) race.UseLine(pair.Key,pair.Value);
-        Brief($"AI tested {result.Choices.Count} line changes · {result.Baseline-result.Trial:F3} s faster in a dry Push lap");
+        appliedPlan=new(plan,result);
+        Brief($"AI {(result.Recalled?"rechecked":"tested")} {result.Choices.Count} line changes · {result.Baseline-result.Trial:F3} s faster · {race.Compound}");
     }
 
     void TickLineLearning(bool crossed)

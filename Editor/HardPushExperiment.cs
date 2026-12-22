@@ -120,7 +120,7 @@ public partial class Studio
     }
     void StartPushTest(SortedDictionary<int,CornerPass>? source,int? lap)
     {
-        // The explicit search supersedes the automatic dry preset scan.
+        // The explicit search supersedes the automatic preset scan.
         // It must not be fitted against a moving preset baseline.
         StopAutomaticLines();
         var test=pushTest=new PushExperiment(race,race.SnapshotForHardPush()){SourceLap=lap};
@@ -278,6 +278,7 @@ public partial class Studio
         Check(!HardPushActive && race.Order==PaceOrder.Plan,"prior order restored at crossing");
         EndSession();
         VerifyAutomaticLines();
+        await VerifyStoredAutomaticLines();
         Godot.GD.Print("Hard Push hotlap, cancellation, handover and rollback passed");
     }
 }

@@ -22,6 +22,7 @@ public partial class Studio
     ulong previewStarted;
     Transform3D wreckAt;
     PitBay recoveryBay;
+    float pitApproach;
     RecoveryPath carrierPath;
     MeshInstance3D? wreckShadow;
     Transform3D originalShadow;
@@ -218,6 +219,7 @@ public partial class Studio
     {
         ulong start=Time.GetTicksUsec();
         recoveryBay=PitBay.For(layout);
+        pitApproach=RecoveryPath.PitApproach(layout,world.Clearance,track.Width,recoveryBay);
         wreckShadow=CarShadow(model);
         if(wreckShadow!=null) originalShadow=wreckShadow.Transform;
         carrierPath=RecoveryPath.Plan(layout,world.Clearance,track.Width,incidentPoint,race.Forward,
@@ -273,7 +275,8 @@ public partial class Studio
         bool truck=carClass==CarClass.Truck;
         bool high=recoveryShot is 1 or 3 or 5;
         float approachT=ProgressAt(reel,TruckCut,LiftCut);
-        float lift=ProgressAt(reel,LiftCut,DriveCut);
+        float work=ProgressAt(reel,LiftCut,DriveCut);
+        float lift=ProgressAt(work,.12f,.88f);
         float exit=ProgressAt(reel,DriveCut,PitCut);
         float distance=carrierPath.Arrival;
         // Ease both speed and acceleration to zero while the crane is working.
@@ -285,7 +288,7 @@ public partial class Studio
         PlaceCarrier(rig!,driver.Point,driver.Heading);
         float velocity=rig!.Drive(dt,driver.Heading,world,false);
         float deploy=Mathf.SmoothStep(0,.29f,lift)*(1-Mathf.SmoothStep(.77f,.985f,lift));
-        rig.SetBed(deploy,lift>=.997f,carHalfWidth,carHalfLength);
+        rig.SetBed(deploy,lift>=1,carHalfWidth,carHalfLength);
         var deck=OnDeck();
         float raise=Mathf.SmoothStep(0,.35f,lift);
         float slide=Mathf.SmoothStep(.25f+recoveryFleet*.024f,.76f,lift);
@@ -302,8 +305,10 @@ public partial class Studio
         model.Transform=transform;
         GroundShadow(wreckShadow,model);
         float sling=truck?3.58f:2.4f;
-        var hook=lift>0 && lift<.997f ? rig!.ToLocal(point+Vector3.Up*(sling+.31f)):Vector3.Zero;
-        rig.Animate(dt,0,hook,carHalfWidth*.93f,carHalfLength*.60f,sling,rig.Transform.AffineInverse()*transform);
+        float extension=Mathf.SmoothStep(LiftCut-.46f,LiftCut+.47f,reel)*
+            (1-Mathf.SmoothStep(DriveCut-.45f,DriveCut+.52f,reel));
+        var hook=extension>0 ? rig!.ToLocal(point+Vector3.Up*(sling+.31f)):Vector3.Zero;
+        rig.Animate(dt,0,hook,carHalfWidth*.93f,carHalfLength*.60f,sling,rig.Transform.AffineInverse()*transform,extension);
         model.BrakeHeat(dt,0,0);
         if(!muted) sound.TowEngine(velocity,true);
         sound.CraneMotion(lift,muted);
@@ -338,16 +343,26 @@ public partial class Studio
     }
     void PitShot(float dt)
     {
+        if(pitApproach==0)
+        {
+            rig!.Hide();
+            PlaceCar(model,recoveryBay.Position,recoveryBay.Forward);
+            reel=GarageCut;
+            var target=model.Position+Vector3.Up;
+            Shot(target+model.Basis*new Vector3(-layout.PitSide*4,4,7),target,48);
+            return;
+        }
         float t=ProgressAt(reel,PitCut,UnloadCut);
         float unload=ProgressAt(reel,UnloadCut,GarageCut);
         var side=-layout.PitSide*SurfaceMap.Right(recoveryBay.Forward);
         float leave=ProgressAt(unload,.76f,1);
-        var (p,f)=RecoveryPath.PitStop(layout.Pit,recoveryBay,t,leave);
+        var (p,f)=RecoveryPath.PitStop(layout.Pit,recoveryBay,t,leave,pitApproach);
         PlaceCarrier(rig!,p+f*RecoveryPath.DeckOffset,f,-.1f);
         var correction=World(p)-CarrierDeck(rig!).Origin;
         rig!.Position+=new Vector3(correction.X,0,correction.Z);
         float velocity=rig.Drive(dt,f,world,true);
-        float lift=ProgressAt(unload,0,.76f);
+        float work=ProgressAt(unload,0,.76f);
+        float lift=ProgressAt(work,.14f,.83f);
         rig.SetBed(Mathf.SmoothStep(0,.27f,lift)*(1-Mathf.SmoothStep(.48f,.94f,lift)),
             lift==0,carHalfWidth,carHalfLength);
         var deck=OnDeck();
@@ -368,8 +383,10 @@ public partial class Studio
         GroundShadow(wreckShadow,model);
         model.BrakeHeat(dt,0,0);
         float sling=carClass==CarClass.Truck?3.58f:2.4f;
-        var hook=lift>0 && lift<1 ? rig.ToLocal(model.Position+Vector3.Up*(sling+.31f)):Vector3.Zero;
-        rig.Animate(dt,0,hook,carHalfWidth*.93f,carHalfLength*.60f,sling,rig.Transform.AffineInverse()*model.Transform);
+        float extension=Mathf.SmoothStep(UnloadCut-.66f,UnloadCut+.24f,reel)*
+            (1-Mathf.SmoothStep(GarageCut-.86f,GarageCut,reel));
+        var hook=extension>0 ? rig.ToLocal(model.Position+Vector3.Up*(sling+.31f)):Vector3.Zero;
+        rig.Animate(dt,0,hook,carHalfWidth*.93f,carHalfLength*.60f,sling,rig.Transform.AffineInverse()*model.Transform,extension);
         sound.CraneMotion(lift,muted);
         if(!muted) sound.TowEngine(velocity,!backInPit);
         // Behind and above the truck, with a clear view of both the deck

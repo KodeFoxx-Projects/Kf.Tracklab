@@ -8,7 +8,48 @@ namespace TrackLab;
 // record writer or user profile is involved in the background simulation.
 internal static class LineTrials
 {
-    internal sealed record Result(Dictionary<int,LineChoice> Choices,float Baseline,float Trial);
+    internal sealed record Result(Dictionary<int,LineChoice> Choices,float Baseline,float Trial)
+    {
+        internal bool Recalled {get;init;}
+        internal float SecondBaseline {get;init;}
+    }
+
+    // Re-drive a saved proposal against an unchanged baseline. The key
+    // identifies the circuit and conditions, never the current pace memory.
+    // The dry corner scan proposes lines only, then both real timed laps
+    // must improve with the selected tyres and starting fuel.
+    internal static Result Automatic(Circuit track,Layout layout,RaceLine guide,HardPush.Setup start,
+        Dictionary<int,LineChoice>? saved,CancellationToken cancel=default)
+    {
+        cancel.ThrowIfCancellationRequested();
+        var setup=start.Lines;
+        var empty=new Result(new(),0,0);
+        if(setup.Active.Count>0 || setup.Choices.Count>0) return empty;
+        start=start with {Automatic=true};
+        bool wet=setup.Wetness>0;
+        Result Confirm(Dictionary<int,LineChoice> changes,bool recalled)
+        {
+            if(changes.Count==0 || changes.Count>layout.Radii.Length) return empty;
+            foreach(var (k,choice) in changes)
+                if(!CornerPractice.CanStart(layout,k) || !Enum.IsDefined(choice) || choice==LineChoice.Reference ||
+                   choice==LineChoice.Kerb && wet || choice==LineChoice.VLine && !CornerPractice.VLineCandidate(layout,k))
+                    return empty;
+            var before=HardPush.RunPair(track,layout,guide,start,cancel,new());
+            if(!before.Clean) return empty;
+            var trial=HardPush.RunPair(track,layout,guide,start,cancel,new(changes));
+            return trial.Improves(before)?new(changes,before.First,trial.First)
+                {SecondBaseline=before.Second,Recalled=recalled}:empty;
+        }
+        if(saved!=null && Confirm(saved,true) is {Recalled:true} restored) return restored;
+        if(!wet) return Confirm(Evaluate(track,layout,guide,setup.Car,cancel).Choices,false);
+        // A rolling dry drill cannot reproduce water displaced on the out
+        // lap. Search matched two-lap stints with a fresh water map instead.
+        var test=HardPush.Search(track,layout,guide,start,cancel);
+        if(!test.Improved) return empty;
+        var choices=new Dictionary<int,LineChoice>();
+        foreach(var move in test.Changes) if(move.Choice!=LineChoice.Reference) choices.Add(move.Knot,move.Choice);
+        return new(choices,test.Baseline.First,test.Winner.First){SecondBaseline=test.Baseline.Second};
+    }
     internal sealed record Snapshot(CarClass Car,RunPlan Plan,TyreCompound Compound,float Wetness,float[] Pace,
         SortedDictionary<int,LineChoice> Choices,SortedDictionary<int,CornerLesson> Active);
     internal sealed record Decision(int Knot,CornerLesson Original,CornerPass Reference,float LapGain,float ExitBaseline=0,

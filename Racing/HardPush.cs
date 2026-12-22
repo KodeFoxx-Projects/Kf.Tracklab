@@ -8,7 +8,12 @@ namespace TrackLab;
 // a fresh car and starts from the same saved pace, fuel plan and tyres.
 internal static partial class HardPush
 {
-    internal sealed record Setup(LineTrials.Snapshot Lines,float Fuel,int Stops);
+    internal sealed record Setup(LineTrials.Snapshot Lines,float Fuel,int Stops)
+    {
+        // Automatic trials keep the session's programme. Explicit Hard
+        // Push still requests Push pace and the full search budget.
+        internal bool Automatic {get;init;}
+    }
     internal readonly record struct Pair(float First,float Second)
     {
         internal bool Clean=>First>0 && Second>0 && float.IsFinite(First+Second);
@@ -96,6 +101,7 @@ internal static partial class HardPush
     {
         if(chase!=null) return ChaseSearch(circuit,layout,guide,start,cancel,report,chase);
         var setup=start.Lines;
+        int budget=start.Automatic?12:LineBudget;
         var choices=new SortedDictionary<int,LineChoice>(setup.Choices);
         Pair Run(PacePlan pace=PacePlan.Standard)=>RunPair(circuit,layout,guide,start,cancel,choices,pace);
 
@@ -125,7 +131,7 @@ internal static partial class HardPush
         }
         void Try(int k,LineChoice choice,int next=-1)
         {
-            if(tried>=LineBudget) return;
+            if(tried>=budget) return;
             var old=choices.GetValueOrDefault(k);
             var partner=choices.GetValueOrDefault(next);
             if(old==choice && (next<0 || partner==LineChoice.LateApex)) return;
@@ -150,12 +156,12 @@ internal static partial class HardPush
             if(gap>0 && gap<220 && !setup.Active.ContainsKey(next.Knot))
                 Try(k,LineChoice.Compromise,next.Knot);
             if(CornerPractice.VLineCandidate(layout,k)) Try(k,LineChoice.VLine);
-            if(tried>=LineBudget/3) break;
+            if(tried>=budget/3) break;
         }
         foreach(var option in new[]{LineChoice.LateApex,LineChoice.WideEntry,LineChoice.Kerb,LineChoice.Compromise,LineChoice.Reference})
         foreach(int i in ranked)
         {
-            if(tried>=LineBudget) break;
+            if(tried>=budget) break;
             int k=turns[i].Knot;
             if(option==LineChoice.Kerb && (setup.Wetness>0 || setup.Compound is TyreCompound.Wet or TyreCompound.Intermediate ||
                 CornerPractice.InsideKerb(layout,k)==0)) continue;
@@ -170,7 +176,7 @@ internal static partial class HardPush
         var beforePace=best;
         var pace=PacePlan.Standard;
         int paceTests=0;
-        if(CanTestPace(setup))
+        if(!start.Automatic && CanTestPace(setup))
         foreach(var option in new[]{PacePlan.LaterBraking,PacePlan.EarlierPower,PacePlan.ExitPriority,PacePlan.Attack})
         {
             var trial=Run(option);
@@ -208,6 +214,12 @@ public sealed partial class HotLap
     // Snapshot the fuel actually aboard. NextFuelPlan is a future request.
     internal HardPush.Setup SnapshotForHardPush()=>new(SnapshotForTrials(),Fuel,CompletedStops);
 
+    internal void RemoveAutomatic(Dictionary<int,LineChoice> applied)
+    {
+        foreach(var (k,choice) in applied)
+            if(_lines.GetValueOrDefault(k)==choice) UseLine(k,LineChoice.Reference);
+    }
+
     internal static HotLap? PrivatePushCar(Circuit circuit,Layout layout,RaceLine guide,HardPush.Setup start,
         HardPush.PacePlan pace=HardPush.PacePlan.Standard)
     {
@@ -216,7 +228,7 @@ public sealed partial class HotLap
         if(start.Fuel is not (>0 and <=1) || !Enum.IsDefined(pace) ||
             pace!=HardPush.PacePlan.Standard && !HardPush.CanTestPace(setup) ||
             !car.ConfigureTyres(setup.Compound,setup.Wetness) ||
-            !car.SetPaceOrder(PaceOrder.Push)) return null;
+            !car.SetPaceOrder(start.Automatic && setup.Plan!=RunPlan.LongRun?PaceOrder.Plan:PaceOrder.Push)) return null;
         car.PushPace=pace;
         car.Fuel=start.Fuel;
         car.LoadLearning(setup.Pace);

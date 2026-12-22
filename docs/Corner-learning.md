@@ -72,7 +72,13 @@ Once you clear that stretch, a later mistake leaves the lesson intact. You can d
 - **Applying the result.** The AI smooths sampled offsets, fades the change toward the entry and exit, and adjusts its target pace. Its own steering and braking controller still drives the car. Two consecutive comparable failures or losses over 0.060 s trigger a rollback. A clean split followed by a track-limit violation during the exit check counts as a failure. The AI compares ordinary splits between the original gates and verified exit gains through the extended gate.
 - **Engineer advice.** On a clear dry run at normal speed the engineer can name an upcoming turn, compare recorded AI and human passes, or suggest an experiment. A faster recorded AI exit can prompt an earlier unwind. If your saved exit works better, the AI receives the line and the engineer can call it out. Safety messages take priority. There are no driver replies during manual control.
 
-The coach stores matching corner evidence locally. Turning recording off skips recalling and saving player demonstrations and collecting new traces. The separate dry AI planner can still test its own alternatives.
+The coach stores matching corner evidence locally. Turning recording off skips recalling and saving player demonstrations and collecting new traces. The AI can still test its own alternatives privately.
+
+## What the AI keeps
+
+On a fixed surface, the AI checks a proposed line against two timed laps with matching tyres, fuel, pace memory and weather. It needs more than 0.020 s on **each** lap. In rain it tries up to 12 changes using a fresh water map for each run. Changing weather skips the test. Saved practice lines and player lessons have priority. A result arriving mid-lap waits for the timing line.
+
+With recording on, a clean solo AI lap more than 0.020 s faster than the first reference lap saves a proposal for that layout, class, water level, programme and tyre. The next session must beat both reference laps again before reuse. Two consecutive comparable laps more than 0.060 s slower than the slower reference restore the original line and clear the proposal. A takeover, pit visit, caution or invalid lap breaks the comparison. Look in the engineer notes for the decision.
 
 ## When to clip a kerb
 

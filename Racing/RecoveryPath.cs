@@ -25,9 +25,9 @@ internal readonly record struct RecoveryPath(V Park,V Forward,V Inward,float Cur
 
     // Keep the entire bed on the straight until it pulls over. The deck
     // stops alongside the service square, with space for a truck to land.
-    internal static Pose PitStop(Sample[] pit,PitBay bay,float travel,float leave)
+    internal static Pose PitStop(Sample[] pit,PitBay bay,float travel,float leave,float run=22)
     {
-        float approach=Math.Min(22,Math.Max(1,bay.Distance-1));
+        float approach=Math.Min(run,Math.Max(1,bay.Distance-1));
         float d=bay.Distance-approach*(1-travel)*(1-travel)*(1+.5f*travel);
         V Centre(float metres)
         {
@@ -37,6 +37,28 @@ internal readonly record struct RecoveryPath(V Park,V Forward,V Inward,float Cur
         }
         var f=travel>=1?bay.Forward:V.Normalize(Centre(d+.5f)-Centre(d-.5f));
         return new(Centre(d)+f*(1.2f*leave*leave),f);
+    }
+
+    // Trace the complete loaded vehicle and sliding tail before dispatch.
+    // On a short pit straight, shorten the shot instead of crossing a return
+    // wall. Zero means the garage transition must omit the carrier.
+    internal static float PitApproach(Layout layout,ClearanceMap map,float trackWidth,PitBay bay)
+    {
+        if(layout.Pit.Length<2) return 0;
+        var obstacles=Nearby(layout,map,trackWidth*.5f,bay.Position);
+        foreach(float run in (ReadOnlySpan<float>)[22,16,11,7])
+        {
+            bool clear=true;
+            for(int i=0;i<=108 && clear;i++)
+            {
+                var (deck,f)=PitStop(layout.Pit,bay,Math.Min(1,i*.01f),Math.Max(0,(i-100)*.125f),run);
+                var rig=new Pose(deck+f*DeckOffset,f);
+                foreach(var obstacle in obstacles)
+                    if(obstacle.Touches(rig,1.81f,5.91f)) { clear=false; break; }
+            }
+            if(clear) return run;
+        }
+        return 0;
     }
 
     private readonly record struct Wall(V A,V B,float Padding)
@@ -112,6 +134,15 @@ internal readonly record struct RecoveryPath(V Park,V Forward,V Inward,float Cur
             var doors=center+outwards*9.85f;
             var end=axis*((bays%2==0?bays-1:bays)*6);
             walls.Add(new(doors-end,doors+end,.55f));
+            // GarageBay puts a post and a workbench at each side of the
+            // working door. Include their finite width even on low detail.
+            for(int sign=-1;sign<=1;sign+=2)
+            {
+                var pillar=center+outwards*10.4f+axis*(sign*4.85f);
+                walls.Add(new(pillar-axis*.12f,pillar+axis*.12f,.16f));
+                var bench=center+outwards*16+axis*(sign*3.48f);
+                walls.Add(new(bench-axis*1.415f,bench+axis*1.415f,.86f));
+            }
         }
         return walls;
     }

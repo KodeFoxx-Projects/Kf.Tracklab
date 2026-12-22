@@ -34,6 +34,8 @@ public partial class RecoveryRig : Node3D
     private readonly MeshInstance3D[] ties=new MeshInstance3D[4];
     internal Transform3D BedPose=>bed.Transform;
     internal bool Secured=>ties[0].Visible;
+    internal Vector3 HookPosition=>pulley.Position;
+    internal bool SlingsAttached=>slings[0].Visible;
     private float spin, time;
     private readonly float[] roll=new float[6];
     private readonly Vector3[] lastContact=new Vector3[6];
@@ -497,7 +499,7 @@ public partial class RecoveryRig : Node3D
         return velocity;
     }
 
-    public void Animate(float dt,float metres,Vector3 hookLocal,float halfWidth,float halfLength,float slingDrop=SlingDrop,Transform3D? load=null)
+    public void Animate(float dt,float metres,Vector3 hookLocal,float halfWidth,float halfLength,float slingDrop=SlingDrop,Transform3D? load=null,float extension=1)
     {
         if(jib==null) return;
         if(lastHeading==default)
@@ -520,6 +522,20 @@ public partial class RecoveryRig : Node3D
         var reach=tip-Mast;
         var elbow=active?new Vector3(Mast.X+reach.X*.26f,tip.Y+.631f,Mast.Z+reach.Z*.26f):
             new Vector3(-.861f,3.748f,-2.681f);
+        // Swing clear of the cab before lowering the pulley onto the load.
+        // Retract on the same arc after securing it. No straps in free air.
+        if(active && extension<1)
+        {
+            hook=new Vector3(1.05f,2.41f,-2.68f).Lerp(hook,extension);
+            tip=new Vector3(1.054f,3.162f,-2.681f).Lerp(tip,extension);
+            elbow=new Vector3(-.861f,3.748f,-2.681f).Lerp(elbow,extension);
+            var arc=Vector3.Up*(3.6f*extension*(1-extension));
+            hook+=arc;
+            tip+=arc;
+            elbow+=arc;
+            reach=tip-Mast;
+            active=false;
+        }
         float yaw=MathF.Atan2(reach.X,reach.Z);
         var direction=new Vector3(MathF.Sin(yaw),0,MathF.Cos(yaw));
         hinge.Position=elbow;sheave.Position=tip;

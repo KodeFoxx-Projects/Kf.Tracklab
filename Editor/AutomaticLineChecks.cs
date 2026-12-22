@@ -21,6 +21,11 @@ public partial class Studio
         var result=LineTrials.Evaluate(track,layout,line,CarClass.Formula);
         Check(result.Choices.Count>0 && result.Trial<result.Baseline,"dry winner");
         int knot=result.Choices.Keys.First();
+        void Release()
+        {
+            testingPlan=new(race,race.SnapshotForHardPush(),"");
+            trials=Task.FromResult(result);
+        }
         try
         {
             var control=Driver();
@@ -35,7 +40,7 @@ public partial class Studio
             for(int i=0;i<120*180 && !(race.FlyingLap && race.LapTime>1);i++) Step();
             Check(race.FlyingLap,"first attack");
             var path=race.DrivingLine;
-            trials=Task.FromResult(result);
+            Release();
             Step();
             Check(trials!=null && race.DrivingLine==path,"late result lost or fitted mid-lap");
             int before=race.Lap;
@@ -55,7 +60,7 @@ public partial class Studio
             void Reject(string reason)
             {
                 var previous=race.PlannedTrajectory();
-                trials=Task.FromResult(result);
+                Release();
                 TickLineLearning(false);
                 Check(trials==null && race.PlannedTrajectory().Line==previous.Line,reason);
             }
@@ -63,7 +68,7 @@ public partial class Studio
             race.AutoDrive=false;
             Reject("takeover");
             race.AutoDrive=true;
-            trials=Task.FromResult(result);
+            Release();
             TickLineLearning(false);
             Check(trials!=null,"deferred before reset");
             ResetTelemetryLap();
@@ -73,7 +78,7 @@ public partial class Studio
 
             race=Driver();
             pendingLines=Task.FromResult(new System.Collections.Generic.Dictionary<int,string>());
-            trials=Task.FromResult(result);
+            Release();
             TickLineLearning(false);
             Check(trials!=null && race.SnapshotForTrials().Choices.Count==0,"wait for saved lines");
             pendingLines=null;
@@ -89,12 +94,12 @@ public partial class Studio
             race.SetRain(.2f);
             Reject("weather");
             race=Driver();
-            trials=Task.FromResult(result);
+            Release();
             StopLineTrials();
             TickLineLearning(false);
             Check(trials==null && race.SnapshotForTrials().Choices.Count==0,"session cancellation");
             race.AutoDrive=false;
-            trials=Task.FromResult(result);
+            Release();
             TickLineLearning(false);
             Check(trials==null && race.SnapshotForTrials().Choices.Count==result.Choices.Count,"initial manual guide");
         }
@@ -105,5 +110,65 @@ public partial class Studio
             pendingLines=null;
             race=saved;
         }
+    }
+
+    async Task VerifyStoredAutomaticLines()
+    {
+        static void Check(bool ok,string detail)
+        {
+            if(!ok) throw new InvalidOperationException("Automatic line storage · "+detail);
+        }
+        Check(isolated && recordTelemetry && telemetry is {Available:true} && runId=="","isolated recorder");
+        Switch(examples.Single(c=>c.Name=="Circuit Zolder").Copy());
+        carClass=CarClass.Formula;
+        program=RunPlan.Push;
+        if(guide==null) BuildLine();
+        async Task<AppliedPlan> Prepare(bool recalled)
+        {
+            race=new(track,layout,guide!,carClass,program);
+            Check(race.ConfigureTyres(TyreCompound.Wet,1),"wet starting set");
+            ReadRecords();
+            BeginTelemetry();
+            var proposal=await trials!;
+            Check(proposal.Choices.Count>0 && proposal.Recalled==recalled,"private comparison or reload");
+            await telemetry!.Runs();
+            TickTelemetry(false);
+            TickTelemetry(false);
+            Check(appliedPlan!=null && race.SnapshotForTrials().Choices.Count==proposal.Choices.Count,"fitted");
+            return appliedPlan!;
+        }
+        void Fly()
+        {
+            for(int i=0;i<120*300;i++)
+            {
+                int lap=race.Lap;
+                race.Step(StepTime,0,0,0);
+                bool crossed=race.Lap!=lap;
+                TickAutomaticLines(crossed);
+                if(crossed && race.LastCrossingTimed) return;
+            }
+            throw new InvalidOperationException("Automatic line storage · timed lap");
+        }
+        var first=await Prepare(false);
+        var path=race.PlannedTrajectory().Line;
+        Fly();
+        Check(first.Stored && race.LastLap==first.Result.Trial,"AI drove the retained line");
+        EndTelemetry();
+        telemetry!.Dispose();
+        telemetry=null;
+        InitTelemetry(System.IO.Path.GetDirectoryName(configPath)!);
+        var again=await Prepare(true);
+        Check(again.Plan.Key==first.Plan.Key && race.PlannedTrajectory().Line.SequenceEqual(path),"reopened trajectory");
+        Fly();
+        Check(race.LastLap==first.Result.Trial,"same timed lap after reopen");
+        // A deliberately unattainable baseline forces two live misses.
+        appliedPlan=new(again.Plan,again.Result with {Baseline=1,SecondBaseline=1});
+        Fly();
+        Check(appliedPlan is {Misses:1},"first miss held");
+        Fly();
+        Check(appliedPlan==null && race.SnapshotForTrials().Choices.Count==0 &&
+            (await telemetry!.Lines(again.Plan.Key))[0]=="{}","second miss rolled back");
+        EndTelemetry();
+        Godot.GD.Print($"Automatic line · Zolder Wet {first.Result.Baseline:F3} → {first.Result.Trial:F3} s · fitted, reopened, revalidated and rolled back");
     }
 }

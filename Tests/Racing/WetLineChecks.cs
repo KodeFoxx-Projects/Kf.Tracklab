@@ -10,6 +10,7 @@ static class WetLineChecks
 
     public static void Run()
     {
+        VerifyAutomatic();
         int pairs=0;
         var trace=new List<Tick>();
         foreach(var track in Examples.All().Concat(Heathrow.Create()).Concat(Antwerp.Create()).Append(TeachingChecks.Foundry()))
@@ -75,5 +76,30 @@ static class WetLineChecks
             }
         }
         Console.WriteLine($"{pairs} dry/wet AI pairs, identical physics and controls at 1× and 8×.");
+    }
+
+    static void VerifyAutomatic()
+    {
+        var track=Examples.All().Single(t=>t.Name=="Circuit Zolder");
+        var layout=Geometry.Build(track);
+        var guide=new RaceLine(track,layout);
+        foreach(float water in new[]{1f,.45f})
+        {
+            var car=new HotLap(track,layout,guide,CarClass.Formula,RunPlan.Push);
+            var tyre=water==1?TyreCompound.Wet:TyreCompound.Intermediate;
+            if(!car.ConfigureTyres(tyre,water)) throw new Exception("wet programme");
+            var setup=car.SnapshotForHardPush();
+            var result=LineTrials.Automatic(track,layout,guide,setup,new(){{-1,LineChoice.Kerb}});
+            if(result.Recalled || result.Choices.Count==0 || result.Choices.ContainsValue(LineChoice.Kerb) ||
+                car.SnapshotForTrials().Choices.Count!=0) throw new Exception("private wet trial");
+            var recalled=LineTrials.Automatic(track,layout,guide,setup,result.Choices);
+            if(!recalled.Recalled || result.Baseline!=recalled.Baseline || result.Trial!=recalled.Trial ||
+                result.SecondBaseline!=recalled.SecondBaseline || result.Trial+.02f>=result.Baseline)
+                throw new Exception("stored wet proposal did not repeat");
+            var pair=HardPush.RunPair(track,layout,guide,setup with {Automatic=true},default,new(result.Choices));
+            if(pair.First!=result.Trial || pair.Second+.02f>=result.SecondBaseline)
+                throw new Exception("second wet lap did not improve");
+            Console.WriteLine($"Zolder {tyre} {result.Baseline:F3}/{result.SecondBaseline:F3} → {pair.First:F3}/{pair.Second:F3}, {result.Choices.Count} revalidated changes");
+        }
     }
 }

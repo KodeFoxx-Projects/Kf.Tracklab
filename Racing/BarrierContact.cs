@@ -34,6 +34,50 @@ internal sealed class BarrierGrid
         }
     }
 
+    // The swept discs cover the rounded ends of the car against a wall
+    // face. A wall tip can also pass between them and enter a straight
+    // flank. Test the reverse motion of each tip in the vehicle frame.
+    internal void SweepFlanks(V from,V to,V before,V after,float halfLength,float width,ref BarrierContact hit)
+    {
+        float reach=MathF.Sqrt(halfLength*halfLength+width*width);
+        V min=V.Min(from,to)-new V(reach), max=V.Max(from,to)+new V(reach);
+        var right=SurfaceMap.Right(before);
+        var next=SurfaceMap.Right(after);
+        for(int y=Cell(min.Y);y<=Cell(max.Y);y++)
+        for(int x=Cell(min.X);x<=Cell(max.X);x++)
+        {
+            if(!cells.TryGetValue((x,y),out var list)) continue;
+            foreach(var face in list)
+            for(int end=0;end<2;end++)
+            {
+                V p=end==0?face.A:face.B, a=from-p, b=to-p;
+                float initial=V.Dot(a,right), side=initial<0?-1:1;
+                float start=Math.Abs(initial), finish=V.Dot(b,next)*side;
+                float distance=width+face.Radius;
+                if(finish>distance || finish>=start-1e-6f) continue;
+                float t=Math.Max(0,(start-distance)/(start-finish));
+                // With yaw, the separating axis moves during the tick.
+                if(t>0 && before!=after)
+                {
+                    float lo=0, hi=1;
+                    for(int i=0;i<14;i++)
+                    {
+                        t=(lo+hi)*.5f;
+                        V n=V.Normalize(V.Lerp(right,next,t));
+                        if(V.Dot(V.Lerp(a,b,t),n)*side>distance) lo=t;
+                        else hi=t;
+                    }
+                }
+                if(t+.0001f>=hit.Time) continue;
+                var forward=V.Normalize(V.Lerp(before,after,t));
+                var normal=SurfaceMap.Right(forward)*side;
+                if(Math.Abs(V.Dot(V.Lerp(a,b,t),forward))>halfLength ||
+                    V.Dot(normal,face.B-face.A)*(end==0?1:-1)>.0001f) continue;
+                hit=new(t,p+normal*face.Radius,normal,distance-finish,face.Material);
+            }
+        }
+    }
+
     internal bool Sweep(V from,V to,float radius,out BarrierContact hit)
     {
         hit=new(float.PositiveInfinity,default,default,0,BarrierMaterial.Open);
@@ -124,6 +168,7 @@ public sealed partial class HotLap
             Check(end*axle,width-.27f,.27f);
             Check(end*axle,.27f-width,.27f);
         }
+        _map.Barriers.SweepFlanks(previous,Position,_beforeHeading,Forward,axle-.25f,width,ref best);
         contact=best;
         return best.Material!=BarrierMaterial.Open;
     }

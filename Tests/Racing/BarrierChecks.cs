@@ -202,7 +202,7 @@ namespace TrackLab
     {
         internal static void CheckBarrierBody(bool details)
         {
-            int sweeps=0, contacts=0, severe=0;
+            int sweeps=0, contacts=0, severe=0, repeats=0, flanks=0;
             foreach(var material in Enum.GetValues<BarrierMaterial>().Skip(1))
             {
                 var track=new Circuit
@@ -220,6 +220,39 @@ namespace TrackLab
                 {
                     var race=new HotLap(track,layout,line,type,RunPlan.Push);
                     var car=race._car;
+                    // Drive the gap between the centre and axle discs into
+                    // an exposed end, on both flanks and in both directions.
+                    for(int side=-1;side<=1;side+=2)
+                    {
+                        V tip=new(900,side*100), normal=-side*V.UnitY;
+                        float radius=material==BarrierMaterial.PitEnd?.35f:0;
+                        race._map.Barriers.Add(new(tip,tip-normal*4,material,radius));
+                        for(int end=-1;end<=1;end+=2)
+                        {
+                            race.Forward=race._beforeHeading=V.UnitX;
+                            var touch=tip+normal*(car.HalfWidth+radius)+V.UnitX*(end*(car.Wheelbase*.5f-.25f)*.5f);
+                            race.Position=touch-normal*.04f;
+                            if(!race.BodyContact(touch+normal*.04f,out var flank) || flank.Material!=material ||
+                                V.Dot(flank.Normal,normal)<.999f || Math.Abs(flank.Time-.5f)>.001f ||
+                                V.Distance(flank.Point,tip+normal*radius)>.001f || Math.Abs(flank.Depth-.04f)>.001f)
+                                throw new Exception($"Flank at exposed end {type} {material}, side {side}, end {end}: {flank}");
+                            race.Position=touch+normal*.04f;
+                            if(race.BodyContact(touch-normal*.04f,out _) ||
+                                race.BodyContact(race.Position+V.UnitX*.5f,out _))
+                                throw new Exception("Departing or clear side hit");
+                            race.Position=touch-normal*4;
+                            if(!race.BodyContact(touch+normal*4,out flank) || Math.Abs(flank.Time-.5f)>.001f)
+                                throw new Exception("Tunnelling at a wall tip");
+                            // Yaw alone swings the flank across the tip.
+                            var (s,c)=MathF.SinCos(side*end*.01f);
+                            race.Position=touch;
+                            race._beforeHeading=new(c,s);
+                            race.Forward=new(c,-s);
+                            if(!race.BodyContact(touch,out flank) || Math.Abs(flank.Time-.5f)>.002f)
+                                throw new Exception($"Rotating flank {type} {material}: {flank}");
+                            flanks++;
+                        }
+                    }
                     foreach(float wet in new[]{0f,1f})
                     foreach(float speed in new[]{10f,32f,72f})
                     foreach(int degrees in new[]{7,40,90})
@@ -282,12 +315,28 @@ namespace TrackLab
                         (race._velocity,race.SideSpeed,race.YawRate,race._beforeHeading)=incoming;
                         race.ResolveImpact(previous);
                         Check(state==(race.Damage,race.DamageEvent,race.LastBarrierHit,race.ImpactCount),"duplicate contact");
+                        if(degrees==40 && speed==10)
+                        {
+                            // A scrape should not suppress a new, damaging strike
+                            // at the same corner once the incident timer expires.
+                            Check(race.Damage==0 && race.Flag==TrackFlag.Yellow,"warning after scrape");
+                            for(int i=0;i<55;i++) race.UpdateSignals(1f/120);
+                            race.Position=position+motion/120;
+                            (race._velocity,race.SideSpeed,race.YawRate,race._beforeHeading)=incoming;
+                            race._velocity*=3;
+                            race.SideSpeed*=3;
+                            race.ResolveImpact(previous-motion/120);
+                            Check(race.ImpactCount==before+2 && race.ImpactCorner==corner && race.Damage>0 &&
+                                race.Flag==TrackFlag.DoubleYellow && race.LastBarrierHit.ClosingSpeed>2*response.ClosingSpeed,
+                                "distinct second strike");
+                            repeats++;
+                        }
                         sweeps++;
                         contacts+=count;
                     }
                 }
             }
-            Console.WriteLine($"Body checks passed: {sweeps} graded sweeps, {contacts} recorded impacts, {severe} severe direct hits.");
+            Console.WriteLine($"Body checks passed: {sweeps} graded sweeps, {contacts} recorded impacts, {severe} severe direct hits, {repeats} follow-up strikes, {flanks} exposed ends.");
         }
     }
 }

@@ -248,18 +248,42 @@ public partial class Studio
                 Check(shot!=recoveryShot && truck!=recoveryFleet,"vary camera and flatbed");
                 shots.Add(recoveryShot); trucks.Add(recoveryFleet);
                 Check(memory.SequenceEqual(race.ExportLearning()) && JsonSerializer.Serialize(times)==records,"impact cannot teach or score");
-                // Delay the welfare check once to exercise slower voice takes.
-                if(tests==0) radioTime+=4;
-                DriveUntil(()=>rig!=null,150);
-                var calls=playtest!.Snapshot().Where(e=>e.Kind=="radio").Select(e=>e.Message).ToArray();
-                int ask=Array.FindLastIndex(calls,s=>s.Contains("impactcheck") || s.Contains("checkdriver"));
-                Check(ask>=0 && ask+2<calls.Length && calls[ask+1].StartsWith("DRIVER") &&
-                    (calls[ask+1].Contains("impactreply") || calls[ask+1].Contains("okay")) &&
-                    calls[ask+2].Contains("flatbed"),"driver answers before dispatch");
-                GD.Print($"Incident response · {(manual?"manual":"AI")} {incidentSpeed}x to 1x · welfare, reply, dispatch");
-                Check(replayedHit && reel>=TruckCut && !radioQueue.Any(call=>call.Cue=="flatbed"),
-                    "replay and radio dispatch before the truck arrives");
-                VerifyCarrierDrive(rig!,Check);
+                if(OS.GetCmdlineUserArgs().Contains("--skip-recovery"))
+                {
+                    float target=(tests%5) switch
+                    {
+                        0=>0,1=>TruckCut+.4f,2=>LiftCut+2,3=>DriveCut+.5f,_=>UnloadCut+.7f
+                    };
+                    DriveUntil(()=>reel>=target,300);
+                    Check(!backInPit,"skip before automatic return");
+                    // Exercise the blocked custom-pit cut after dispatch.
+                    if(tests==1) pitApproach=0;
+                    RecoveryInput(Key.Space);
+                    Check(backInPit && model.Visible && doubleCar==null && rig!=null && !rig.Secured &&
+                        !rig.SlingsAttached && model.DetachedWheelCount==0 && !race.EngineCut,"skip restores vehicle");
+                    var bay=race.Bay.Position;
+                    Check(model.Position.DistanceTo(World(bay,world.HeightAt(bay)))<.01f &&
+                        (tests!=1 || !rig!.Visible),"garage landing including blocked return");
+                    var parked=model.Transform;
+                    RecoveryInput(Key.Space);
+                    Check(parked==model.Transform && backInPit,"repeated skip leaves garage stable");
+                    GD.Print($"Skip recovery · class {type} · fleet {recoveryFleet} · phase {tests%5}");
+                }
+                else
+                {
+                    // Delay the welfare check once to exercise slower voice takes.
+                    if(tests==0) radioTime+=4;
+                    DriveUntil(()=>rig!=null,150);
+                    var calls=playtest!.Snapshot().Where(e=>e.Kind=="radio").Select(e=>e.Message).ToArray();
+                    int ask=Array.FindLastIndex(calls,s=>s.Contains("impactcheck") || s.Contains("checkdriver"));
+                    Check(ask>=0 && ask+2<calls.Length && calls[ask+1].StartsWith("DRIVER") &&
+                        (calls[ask+1].Contains("impactreply") || calls[ask+1].Contains("okay")) &&
+                        calls[ask+2].Contains("flatbed"),"driver answers before dispatch");
+                    GD.Print($"Incident response · {(manual?"manual":"AI")} {incidentSpeed}x to 1x · welfare, reply, dispatch");
+                    Check(replayedHit && reel>=TruckCut && !radioQueue.Any(call=>call.Cue=="flatbed"),
+                        "replay and radio dispatch before the truck arrives");
+                    VerifyCarrierDrive(rig!,Check);
+                }
                 Check(race.Damage==0 && !race.NeedsRecovery && race.Position==race.Bay.Position && rig!=null,
                     "tow, repair and garage placement");
                 ExpectRun();
@@ -523,18 +547,37 @@ public partial class Studio
         static float Roll(Node3D wheel)=>MathF.Atan2(-wheel.Basis.Z.Y,wheel.Basis.Y.Y);
         float left=0,right=0,contactError=0;
         int rolling=0;
-        bool stopped=false,cut=false,tilted=false,secured=false;
+        bool stopped=false,cut=false,tilted=false,secured=false,raised=false,lowered=false;
+        float hookPeak=0,loadPeak=0,roadPeak=0;
         var old=new float[tyres.Length];
-        for(int frame=0;frame<180 && !backInPit;frame++)
+        const float dt=1f/30;
+        for(int frame=0;frame<540 && !backInPit;frame++)
         {
             float before=reel;
+            var oldHook=carrier.HookPosition;
+            var oldLoad=model.Position;
+            var oldCab=carrier.Position;
             for(int i=0;i<tyres.Length;i++) old[i]=Roll(tyres[i]);
-            TickSession(.1);
+            TickSession(dt);
             bool transit=before<PitCut && reel>=PitCut;
             bool loading=before>=LiftCut && reel<DriveCut;
             bool unloading=before>=UnloadCut && reel<UnloadCut+(GarageCut-UnloadCut)*.76f;
             cut|=transit;
             stopped|=loading;
+            if(!transit)
+            {
+                hookPeak=Math.Max(hookPeak,oldHook.DistanceTo(carrier.HookPosition)/dt);
+                loadPeak=Math.Max(loadPeak,oldLoad.DistanceTo(model.Position)/dt);
+                roadPeak=Math.Max(roadPeak,oldCab.DistanceTo(carrier.Position)/dt);
+            }
+            if(carrier.SlingsAttached)
+            {
+                raised|=loading;
+                lowered|=unloading;
+                var hook=carrier.ToGlobal(carrier.HookPosition);
+                float height=carClass==CarClass.Truck?3.89f:2.71f;
+                check(hook.DistanceTo(model.Position+Vector3.Up*height)<.01f,"sling follows load");
+            }
             tilted|=loading && carrier.BedPose.Basis.Z.Y<-.02f;
             if(before>=DriveCut && reel<PitCut)
             {
@@ -567,6 +610,9 @@ public partial class Studio
             model.LooseTyreCount+model.TornTyreCount==0 && model.Compound==race.Compound,"all components restored");
         check(left<-.01f && right>.01f,"pit steering must reverse through the offset");
         check(contactError<.01f,"wheel contact on recovery route");
+        check(raised && lowered && hookPeak<18 && loadPeak<25 && roadPeak<25,
+            $"discontinuous recovery · hook {hookPeak:F2} · load {loadPeak:F2} · cab {roadPeak:F2} m/s");
+        GD.Print($"Carrier sweep · fleet {carrier.Fleet} · peak m/s hook {hookPeak:F2} load {loadPeak:F2} cab {roadPeak:F2}");
         GD.Print(FormattableString.Invariant($"Carrier wheels · fleet {carrier.Fleet} · steering {Mathf.RadToDeg(MathF.Asin(left)):F1}° to {Mathf.RadToDeg(MathF.Asin(right)):F1}° · contact error {contactError:F3} m"));
     }
 

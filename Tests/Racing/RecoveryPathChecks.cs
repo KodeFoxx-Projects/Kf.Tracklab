@@ -97,9 +97,36 @@ static class RecoveryPathChecks
         {
             var bay=PitBay.For(layout);
             V outside=SurfaceMap.Right(bay.Forward)*bay.Side;
+            float run=RecoveryPath.PitApproach(layout,map,track.Width,bay);
+            if(run<=0) throw new Exception($"No safe pit return for {track.Name}");
+            var lane=bay.Position-outside*bay.Offset;
+            void Equipment(V centre,V forward,float halfLength,float halfWidth)
+            {
+                var right=SurfaceMap.Right(forward);
+                void Obstacle(V obstacle,float length,float width)
+                {
+                    var offset=centre-obstacle;
+                    bool Separated(V axis)=>Math.Abs(V.Dot(offset,axis))>
+                        halfLength*Math.Abs(V.Dot(forward,axis))+halfWidth*Math.Abs(V.Dot(right,axis))+
+                        length*Math.Abs(V.Dot(bay.Forward,axis))+width*Math.Abs(V.Dot(outside,axis));
+                    if(!Separated(forward) && !Separated(right) && !Separated(bay.Forward) && !Separated(outside))
+                        throw new Exception($"Recovery intersected pit equipment at {track.Name}");
+                }
+                for(int sign=-1;sign<=1;sign+=2)
+                {
+                    Obstacle(lane+outside*10.4f+bay.Forward*(sign*4.85f),.12f,.16f);
+                    Obstacle(lane+outside*16+bay.Forward*(sign*3.48f),1.415f,.86f);
+                }
+            }
             for(int i=0;i<=120;i++)
             {
-                var (deck,f)=RecoveryPath.PitStop(layout.Pit,bay,Math.Min(1,i*.01f),Math.Max(0,(i-100)*.05f));
+                var (deck,f)=RecoveryPath.PitStop(layout.Pit,bay,Math.Min(1,i*.01f),Math.Max(0,(i-100)*.05f),run);
+                Equipment(deck+f*RecoveryPath.DeckOffset,f,5.7f,1.6f);
+                Equipment(deck-f*.22f,f,3.92f,1.48f);
+                Equipment(deck,f,3.16f,Vehicle.For(CarClass.Truck).HalfWidth);
+                if(i==100)
+                    for(int step=0;step<=40;step++)
+                        Equipment(V.Lerp(deck,bay.Position,step/40f),f,3.16f,Vehicle.For(CarClass.Truck).HalfWidth);
                 for(int j=0;j<4;j++)
                 {
                     var point=deck+f*((j&1)==0?7f:-4.3f)+SurfaceMap.Right(f)*((j&2)==0?1.6f:-1.6f);
