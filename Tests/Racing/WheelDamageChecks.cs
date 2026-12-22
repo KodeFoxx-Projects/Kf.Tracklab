@@ -133,6 +133,7 @@ public sealed partial class HotLap
         }
         if(strikes.Count<3) throw new Exception("Repeated staging reused the same strike");
         Console.WriteLine($"Stunt seeds passed · 4 matched pairs · {strikes.Count} distinct impacts");
+        CheckRecoverableSpin();
         CheckDrivingIncidents(track);
     }
 

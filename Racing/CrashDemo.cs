@@ -11,7 +11,16 @@ public sealed partial class HotLap
     [ThreadStatic] private static V? previousDemoImpact;
     private int _crashTicks;
     private const int ApproachLimit = 18 * 120;
-    private bool _approaching;
+    private bool _approaching,_predictingCrash;
+    // Forecasts share the live wheel arrays with the original. Skip the
+    // visual slip and rotation accumulators during speculative steps.
+    private HotLap CrashProbe()
+    {
+        var probe=(HotLap)MemberwiseClone();
+        probe._predictingCrash=true;
+        return probe;
+    }
+
     private float _missSteer, _breakaway;
     private float _firstSlide;
     private enum Miss { LateCorrection, LockedFront, LiftOff }
@@ -50,7 +59,7 @@ public sealed partial class HotLap
             InvalidateSplits();
             return true;
         }
-        var probe = (HotLap)MemberwiseClone();
+        var probe = CrashProbe();
         int best = 0, ticks = 0, launch = 0;
         V heading = default, impact = default;
         int offset = choices.Next(48);
@@ -99,6 +108,8 @@ public sealed partial class HotLap
         ResetOrders();
         CrashSeed=selected;
         previousDemoImpact=impact;
+        Array.Clear(_patches);
+        Array.Clear(_wheelTravel);
         LaunchDemo(launch, heading, launchSpeed);
         _state = State.Running;
         _crashTicks = ticks;
@@ -122,6 +133,7 @@ public sealed partial class HotLap
         Damage = 0;
         HasLostWheel = HasTornTyre = false;
         _wheelPull = _reverseHold = Steering = Brake = Slip = Wear = 0;
+        _spinning=false;
         _pitchLoad = YawRate = SideSpeed = _frontBias = 0;
         TyreTemp = 85;
         Fuel = .5f;
@@ -137,7 +149,7 @@ public sealed partial class HotLap
     // turn-in too. Never move the car to the probe's predicted position.
     private bool TryMissedTurn(float steer, int elapsed, float loss)
     {
-        var probe = (HotLap)MemberwiseClone();
+        var probe = CrashProbe();
         for (int tick = 1; tick <= 360; ++tick)
         {
             var before = probe.Position;

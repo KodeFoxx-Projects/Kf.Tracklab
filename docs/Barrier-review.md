@@ -1,6 +1,6 @@
 # TrackLab 0.5 · Windows barrier review
 
-The [built-in inventory](barrier-inventory.csv) covers both sides of all 14 layouts in 617 continuous runs. Distances follow the centreline from the geometry origin. Offsets measure from the road edge. Each row gives the highest estimated normal speed, widest gravel bed and whether the run includes fencing or a space constraint. The pit divider is separate, with a concrete centre and an attenuator at each end.
+The [built-in inventory](https://github.com/KodeFoxx-Projects/Kf.Tracklab/blob/e49b612f3f5ccf67d94cbdccb4f1208c384c11f68bc9a73bdfd050905af298a4/docs/barrier-inventory.csv) covers both sides of all 14 layouts in 617 continuous runs. Distances follow the centreline from the geometry origin. Offsets measure from the road edge. Each row gives the highest estimated normal speed, widest gravel bed and whether the run includes fencing or a space constraint. The pit divider is separate, with a concrete centre and an attenuator at each end.
 
 Weighted by centreline distance on both sides, Heathrow leaves 88.7–95.9% open. Antwerp uses concrete along 77.0–84.5% and tyre protection at selected bends. Highbank uses steel and foam along 87.2%. Silver Basin leaves the inside open. The [designer guide](Track-barriers.md) lists interval counts by layout.
 

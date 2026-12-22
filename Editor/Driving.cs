@@ -118,6 +118,7 @@ public partial class Studio
         serviceView=null;
         beforeService=null;
         releaseTick=activeStop=-1;
+        pitDeparture=false;
         AddChild(model);
         model.Setup(carClass,Variant,femaleDriver);
         model.SetCompound(race.Compound);
@@ -135,6 +136,9 @@ public partial class Studio
         altitude=-.1f;
         PauseRace(false);
         UpdateVehicle(0);
+        if(practice==null && layout.Pit.Length>1 && DisplayServer.GetName()!="headless" &&
+            !(isolated && OS.GetCmdlineUserArgs().Contains("--cold-crew")))
+            model.WarmService(layout.PitSide,quality==0);
         details.WarmVenueMaterials();
         FollowCar(0);
         LogStint();
@@ -153,6 +157,7 @@ public partial class Studio
         if(practice==null) WriteRecords();
         CloseGhost();
         EndTelemetry();
+        bool drill=practice!=null;
         practice=null;
         if(guide!=null && displayedLine!=guide.Positions) DrawRoute(guide.Positions);
         ClearRecovery();
@@ -169,6 +174,7 @@ public partial class Studio
         route.Visible=showGuide;
         view=returnView;
         UpdateCamera();
+        LeaveFirstDrive(drill);
         QueueRedraw();
     }
     void PauseRace(bool value)
@@ -277,6 +283,7 @@ public partial class Studio
         // temporary pit lenses below never change the return view.
         serviceView=null;
         beforeService=null;
+        pitDeparture=false;
         angle=mode;
         if(mode!=Chase.Director) sound.ResetBroadcastSound();
         playtest?.Write("camera",DrivingContext());
@@ -309,6 +316,7 @@ public partial class Studio
         ClearRecovery();
         playtest?.Write("pit", "Reset to box · "+DrivingContext());
         bool cancelledService=race.ServiceRemaining>0;
+        pitDeparture=false;
         sound.CancelPitAudio();
         ResetTelemetryLap(); race.ResetCar(); stamping=false; ResetDirector();
         model.Repair();
@@ -562,6 +570,7 @@ public partial class Studio
     static readonly string[] PitViews=["TV pan","Wheel","Onboard","Overhead"];
     PitView? serviceView;
     int releaseTick=-1,activeStop=-1;
+    bool pitDeparture;
     int ActiveRaceCamera=>race.ServiceRemaining<=0?(int)angle:
         serviceView.HasValue?(int)serviceView.Value:-1;
 
@@ -619,27 +628,75 @@ public partial class Studio
         camera.SetPerspective(fov,.045f,3000);
         camera.LookAtFromPosition(model.ToGlobal(eye),model.ToGlobal(aim),model.Basis.Y);
     }
-    // Keep the lens on the lane side. Follow the front axle into the
-    // change, pan towards the rear, then widen to show the release.
-    void PanService(PitService work,float remaining)
+    // One continuous shot per stop. Time comes from the same clock as the
+    // hands and wheels, so pausing or seeking a pose cannot advance the pan.
+    readonly record struct PitLens(Vector3 Eye,Vector3 Aim,float Fov);
+    static PitLens ServiceLens(CarClass type,int side,int take,float duration,float remaining)
     {
-        float u=1-Math.Clamp(remaining/work.Duration,0,1);
-        int take=model.ServiceVariation;
-        float pan=Mathf.SmoothStep(0,1,take==1?1-u:u);
-        float exchange=Mathf.Sin(MathF.PI*pan);
-        float size=carClass switch { CarClass.Formula=>1.04f, CarClass.Truck=>1.22f, _=>1.16f };
-        var eye=new Vector3(-layout.PitSide*(6.35f-.48f*exchange),4.15f+1.18f*exchange+(take==2?2.45f:0),
-            Mathf.Lerp(-5.65f,5.95f,pan))*size;
-        var aim=new Vector3(-layout.PitSide*.35f,.48f,Mathf.Lerp(-.86f,.72f,pan));
-        camera.SetPerspective(48+3*exchange,.12f,3000);
-        camera.LookAtFromPosition(model.ToGlobal(eye),model.ToGlobal(aim),model.Basis.Y);
+        float routine=PitService.RoutineSeconds(type);
+        float elapsed=duration-remaining;
+        float phase=Mathf.SmoothStep(0,duration,elapsed);
+        float exchange=Mathf.SmoothStep(0,.35f*routine,elapsed)*(1-Mathf.SmoothStep(.43f*routine,.76f*routine,elapsed));
+        float work=Mathf.SmoothStep(0,.34f*routine,elapsed)*Mathf.SmoothStep(0,.28f*routine,remaining);
+        float repair=Mathf.SmoothStep(.42f*routine,.77f*routine,elapsed)*Mathf.SmoothStep(0,.3f*routine,remaining)
+            *Mathf.SmoothStep(0,2,duration-routine);
+        // Keep the lens on the lane side. The first shot passes the front
+        // jack, the second tracks low from the rear and the third descends
+        // from the crane to see both crews during the exchange.
+        var (scale,height,lead)=type switch
+        {
+            CarClass.Formula=>(1.05f,0f,.45f),
+            CarClass.GT=>(1.05f,.24f,.06f),
+            CarClass.Truck=>(1.21f,.54f,.38f),
+            CarClass.ClioCup=>(1.01f,.31f,-.37f),
+            _=>(1.05f,.14f,-.16f)
+        };
+        var (reach,rise,along,focus)=take switch
+        {
+            1=>(8.75f-.25f*work,3.55f-.48f*exchange,5.75f-11.9f*phase,1.1f-1.96f*phase+.61f*exchange),
+            2=>(7.2f+.65f*work,7.9f-3.8f*work,3.3f-9.4f*phase-1.86f*exchange,.8f-1.78f*phase-.54f*exchange),
+            _=>(8.15f-.16f*work,4.24f+.29f*exchange,-6.47f+12.1f*phase,-1.13f+2.01f*phase-.44f*exchange)
+        };
+        var eye=new Vector3(-side*reach,rise+height,along-lead)*scale;
+        var aim=new Vector3(-side*(.25f+.78f*work),.62f+height*.56f,focus-lead*.5f-1.2f*repair);
+        return new(eye,aim,46+4*work+2*repair+(take==1?3:0));
+    }
+
+    void FramePitLens(PitLens lens)
+    {
+        camera.SetPerspective(lens.Fov,.12f,3000);
+        camera.LookAtFromPosition(model.ToGlobal(lens.Eye),model.ToGlobal(lens.Aim),model.Basis.Y);
+    }
+
+    void PanService(PitService work,float remaining)=>
+        FramePitLens(ServiceLens(carClass,layout.PitSide,model.ServiceVariation,work.Duration,remaining));
+
+    // Only the TV director sees the approach and pull-away. Other driving
+    // views retain control until lock and return immediately on release.
+    bool PitTransit()
+    {
+        bool entry=race.ArrivingAtPit;
+        if(!entry && (!pitDeparture || releaseTick<0 || runTick-releaseTick is <0 or >216)) return false;
+        float distance=V.Distance(race.Position,race.Bay.Position);
+        if(distance>22) return false;
+        float blend=Mathf.SmoothStep(0,entry?22:14,distance);
+        int take=entry?model.ServiceVariation:(race.CompletedStops+2)%3;
+        float duration=PitService.RoutineSeconds(carClass);
+        var lens=ServiceLens(carClass,layout.PitSide,take,duration,entry?duration:0);
+        var track=new Vector3(-layout.PitSide*8.6f,4.6f,entry?-7:7);
+        FramePitLens(new(lens.Eye.Lerp(track,blend),lens.Aim.Lerp(new(0,.8f,-2.5f),blend),lens.Fov+5*blend));
+        return true;
     }
 
     void FollowCar(float dt)
     {
         if(race.ServiceRemaining<=0)
         {
-            if(activeStop>=0 && race.CompletedStops>activeStop) releaseTick=runTick;
+            if(activeStop>=0 && race.CompletedStops>activeStop)
+            {
+                releaseTick=runTick;
+                pitDeparture=beforeService==Chase.Director && serviceView==PitView.Wide;
+            }
             activeStop=-1;
             serviceView=null;
             if(beforeService is { } restore)
@@ -660,6 +717,7 @@ public partial class Studio
             {
                 activeStop=race.CompletedStops;
                 releaseTick=-1;
+                pitDeparture=false;
                 if(!hudHidden) controlsTime=Math.Max(controlsTime,3.2f);
                 beforeService=angle;
                 angle=Chase.Director;
@@ -676,7 +734,7 @@ public partial class Studio
                 return;
             }
         }
-        if (angle==Chase.Director) { DirectCar(dt); return; }
+        if (angle==Chase.Director) { if(!PitTransit()) DirectCar(dt); return; }
         if (angle==Chase.Circuit)
         {
             var (low,high)=Bounds(layout);

@@ -7,7 +7,7 @@ namespace TrackLab;
 // A and B are the actual front edge in plan view. Pit walls are two-sided
 // with their half thickness supplied explicitly. All dimensions in metres.
 internal readonly record struct BarrierFace(V A,V B,BarrierMaterial Material,float Radius=0);
-internal readonly record struct Protection(BarrierMaterial Material,float Offset,float Approach,float Residual,
+internal readonly record struct Protection(BarrierMaterial Material,float Offset,float Approach,float Residual,float Strength,
     bool Limited,bool Manual,bool Fence);
 
 public sealed partial class ClearanceMap
@@ -37,7 +37,6 @@ public sealed partial class ClearanceMap
         PitWalls=[];
         int n=alignment.Length;
         if(n<2) return;
-        if(_strength.Length<n) _strength=new float[n+n/4];
         if(plan.Length<2*n) plan=new Protection[2*(n+n/4)];
         bool closed=alignment[0].Position==alignment[^1].Position;
         bool airport=layout.VenueId==Heathrow.Id;
@@ -76,8 +75,12 @@ public sealed partial class ClearanceMap
             float d=s.Distance;
             var before=Tangent(alignment,d-reach,closed);
             var after=Tangent(alignment,d+reach,closed);
-            float turn=MathF.Atan2(before.Y*after.X-before.X*after.Y,V.Dot(before,after));
-            float bend=Math.Abs(turn);
+            // The entry and exit of a chicane can have the same heading.
+            // Keep each change of direction as a separate escape path.
+            static float Turn(V a,V b)=>MathF.Atan2(a.Y*b.X-a.X*b.Y,V.Dot(a,b));
+            float turn=Turn(before,after);
+            float entry=Turn(before,s.Tangent), exit=Turn(s.Tangent,after);
+            float curvature=Math.Max(Math.Abs(turn),Math.Max(Math.Abs(entry),Math.Abs(exit)));
             // Follow the incoming tangent back to the last significant turn.
             // A long run into a hairpin stores more energy than a chicane.
             float run=0;
@@ -87,14 +90,10 @@ public sealed partial class ClearanceMap
                 run=back;
             }
             float approach=Math.Min(88,MathF.Sqrt(30*30+11*run));
-            float corner=Math.Min(approach,MathF.Sqrt(14*2*reach/Math.Max(.01f,bend)));
+            float corner=Math.Min(approach,MathF.Sqrt(14*2*reach/Math.Max(.01f,curvature)));
             float crest=Math.Max(0,alignment[Math.Max(0,i-8)].Grade-alignment[Math.Min(n-1,i+8)].Grade);
             float braking=Math.Max(0,approach-corner);
             float demand=Math.Clamp(.68f+braking/67+crest-s.Grade,1,1.35f);
-            // Preserve usable existing escape space. Extend shallow entries
-            // for a long braking zone rather than shortening the exit bed.
-            float target=Street || oval?0:Math.Min(1,bend*1.12f*demand);
-            _strength[i]=0;
             bool pitZone=false;
             if(pit.Length>1)
             {
@@ -107,7 +106,9 @@ public sealed partial class ClearanceMap
             for(int side=-1;side<=1;side+=2)
             {
                 var manual=side<0?knot.LeftBarrier:knot.RightBarrier;
-                bool outside=turn*side>0;
+                float bend=Math.Max(0,Math.Max(side*turn,Math.Max(side*entry,side*exit)));
+                bool outside=bend>0;
+                float target=Street || oval?0:Math.Min(1,bend*1.12f*demand);
                 bool pitGap=pitZone && side==layout.PitSide;
                 float wanted=outside && !pitGap?target:0;
                 float maxOffset=_halfWidth+Math.Max(WallGap+1,7.5f+21*wanted);
@@ -116,19 +117,26 @@ public sealed partial class ClearanceMap
                 if(layout.Objects.Length>0) land=ObjectLimit(layout.Objects,s,side,land);
                 if(banks.Count>0) land=BankLimit(s,side,land);
                 float strength=Math.Clamp((land-_halfWidth-7.5f)/21,0,wanted);
-                if(strength>.001f) _strength[i]=strength*side;
                 bool bed=strength>4f/21;
                 float offset=_halfWidth+(bed?6.5f+21*strength:WallGap);
-                // Wet escape is the conservative design case. The live car
-                // still loses speed on the actual patches before any strike.
-                float angle=outside?Math.Min(1.48f,bend*.8f+.12f):.12f;
-                float normal=(corner+braking*.82f)*MathF.Sin(angle);
-                float gravel=18*strength;
-                float residual=MathF.Sqrt(Math.Max(0,normal*normal-2*(gravel*5.4f+
-                    Math.Max(0,offset-_halfWidth-gravel)*(Street?4.6f:2.9f))));
+                // Evaluate the missed turn and a smaller countersteer slide.
+                // Both use the same wet escape across the actual verge widths.
+                bool kerb=side<0?s.LeftKerb:s.RightKerb;
+                float escape=offset-_halfWidth;
+                var (start,stop)=GravelProfile(strength);
+                float paved=Street?escape:Math.Min(escape,start>0?start-_halfWidth:kerb?4.4f:1.5f);
+                float gravel=Math.Min(stop-start,escape-paved);
+                float grass=escape-paved-gravel;
+                float work=paved*4.6f+gravel*5.4f+grass*2.9f;
+                // Cars that made the first turn into an S have already shed
+                // some speed before they can miss the second apex.
+                bool second=entry*side<-.01f && exit*side>.01f;
+                float missed=Remaining(corner+braking*(second?.46f:.82f),bend*.8f+.12f,work,escape,s,side);
+                float slide=Remaining(corner+braking*.32f,curvature*.34f+.12f,work,escape,s,side);
+                float residual=Math.Max(missed,slide);
                 var auto=Street ? outside && residual>21?BarrierMaterial.BeltedTyres:BarrierMaterial.Concrete :
                     oval ? BarrierMaterial.SteelFoam :
-                    airport ? bed && residual>14?BarrierMaterial.BeltedTyres:BarrierMaterial.Open :
+                    airport ? bed && residual>16?BarrierMaterial.BeltedTyres:BarrierMaterial.Open :
                     bed ? residual>30?BarrierMaterial.Modular:BarrierMaterial.BeltedTyres :
                     forest && strength<=.001f && !pitZone ? BarrierMaterial.SteelRail : BarrierMaterial.Open;
                 var material=manual??auto;
@@ -140,15 +148,25 @@ public sealed partial class ClearanceMap
                     limited=true;
                     material=BarrierMaterial.Open;
                 }
-                plan[Slot(i,side)]=new(material,offset,approach,residual,limited,manual.HasValue,Street || oval);
+                plan[Slot(i,side)]=new(material,offset,approach,residual,strength,limited,manual.HasValue,Street || oval);
             }
         }
         if(closed)
         {
-            _strength[n-1]=_strength[0];
             plan[2*n-2]=plan[0];
             plan[2*n-1]=plan[1];
         }
+    }
+
+    // Distance along a trajectory is normal distance / sin(angle).
+    // Project the braking work back onto the normal before testing exposure.
+    static float Remaining(float speed,float angle,float work,float escape,Sample sample,int side)
+    {
+        var (sin,cos)=MathF.SinCos(Math.Min(angle,1.48f));
+        float bank=sample.Banking==0?0:-MathF.Tan(sample.Banking*(MathF.PI/180));
+        float slope=sample.Grade*cos+bank*side*sin;
+        float normal=speed*sin;
+        return MathF.Sqrt(Math.Max(0,normal*normal-2*sin*Math.Max(0,work+9.81f*escape*slope)));
     }
 
     // Sample the same varying-width watercourse as the terrain editor.

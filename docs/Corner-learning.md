@@ -1,5 +1,15 @@
 # How to trade lines with the AI
 
+## Take a first drive
+
+Choose **First drive · Teach the AI** on the start screen. Try a 30, 48 or 72 m radius at the first corner on a temporary copy of Meadow Club. The designer keeps your current circuit. **Practise privately** opens the two-line experiment below. Leave it to return to the radius choice.
+
+![First drive with a 30 m first turn and separate options for private practice and a recorded hotlap](media/05-first-drive.png)
+
+**Start recorded hotlap** uses your current car on a dry Push run. The AI drives at 4× and pauses after a clean timed lap. Take the wheel and stay in bounds from before entry to 80 m past the exit. Use **Tab** or your mapped **AI / manual** button to hand back.
+
+Open **Pause → First drive**. A negative time means you reached the downstream gate sooner. A shared or invalid lap can contain a clean corner. An interrupted corner is excluded. **Compare lines** opens the saved paths, which can include a better earlier attempt. **Retry** starts the same layout again with saved learning. **Leave** restores your previous circuit and setup.
+
 ## Try a private lesson
 
 In **Design**, select a rounded turn and choose **Lesson**. Left and Right or the controller shoulder buttons step through eligible turns. **U** or the bottom face button starts the lesson. The regular **Practise** button still opens the drill that can teach the AI.

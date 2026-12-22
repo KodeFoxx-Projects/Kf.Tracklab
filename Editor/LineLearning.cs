@@ -160,7 +160,8 @@ public partial class Studio
         // The layout key already includes car class and water level. Keep the
         // 0.2 preset evidence separate from sampled offsets and tyre compounds.
         lessonKey=lineKey+"-trace1-"+lessonCompound;
-        coach=new(layout,track.Width,practice?.Knot??-1,car:carClass);
+        coach=new(layout,track.Width,practice?.Knot??-1,measureExits:firstDrive!=null,car:carClass);
+        if(firstDrive!=null) firstDrive.Observe(coach);
         coach.Changed+=SaveLesson;
         coach.Reviewed+=Brief;
         chaseLines.Clear();

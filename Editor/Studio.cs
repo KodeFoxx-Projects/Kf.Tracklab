@@ -14,7 +14,7 @@ public partial class Studio : Control
     enum View { Plan, Orbit, Lap, Race }
     enum Drag { None, Knot, Pan, Orbit, Width, Radius, Seek, Elevation, Graph, Turntable, PaintHue, PaintTone, Chicane, Banking, Align }
     enum Dialog { None, Library, Save, Help, Themes, Setup, Graphics, About, Telemetry, Tyres, KerbPaint, TestTracks, Layouts,
-        StartWeather, StartTyres, StartReview, Barriers }
+        StartWeather, StartTyres, StartReview, Barriers, FirstDrive }
     const float Header = 68, Footer = 38, Dock = 292;
     readonly CircuitWorld world = new();
     readonly Trackside details = new();
@@ -242,7 +242,7 @@ public partial class Studio : Control
         if (dialog==Dialog.Setup) RotateGarageCar((float)Math.Min(delta,.1));
         if(selectedPad>=0 && !isolated && focused && (racePaused || dialog==Dialog.Telemetry))
             ScrubTelemetry(Input.GetJoyAxis(selectedPad,JoyAxis.RightX),(float)Math.Min(delta,.1));
-        if (view==View.Race) { TickSession(delta); UpdateWeather((float)delta); }
+        if (view==View.Race) { TickSession(delta); UpdateWeather((float)delta); CheckFirstDrive(); }
         if (pendingScene)
         {
             world.Rebuild(track, layout, true);

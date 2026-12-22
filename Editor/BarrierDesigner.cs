@@ -106,18 +106,20 @@ public partial class Studio
             Dot(At(road[start].Position),4,Text);
         }
         else Center("No outgoing span at this point",plan,14,Warning,bold);
+        bool needsGap=false;
         void Row(int side,float top,BarrierMaterial? choice)
         {
             string label=side<0?"LEFT":"RIGHT";
             Label(label,x,top+14,12,side<0?High:Warning,bold);
             if(start<0) return;
             int peak=start;
-            bool limited=false;
+            bool limited=false,gap=false;
             for(int i=start;i<=end;i++)
             {
                 var sample=barrierPreview.Edge(i,side);
                 if(sample.Residual>barrierPreview.Edge(peak,side).Residual) peak=i;
                 limited|=sample.Limited;
+                gap|=choice is not (null or BarrierMaterial.Open) && sample.Material==BarrierMaterial.Open;
             }
             var p=barrierPreview.Edge(peak,side);
             string material=BarrierChoice[1+(int)p.Material];
@@ -125,13 +127,15 @@ public partial class Studio
             string offset=p.Material==BarrierMaterial.Open?"":$" {p.Offset-barrierDraft.Width*.5f:0.#} m out";
             string reason=$"{material}{offset}  ·  {outer-inner:0.#} m gravel  ·  {p.Approach*3.6f:0} km/h in  ·  {p.Residual*3.6f:0} km/h normal";
             Label(reason,x+62,top+14,13,Text,medium,0,w-156);
-            if(limited) Label("Space limited",x+w,top+14,12,Warning,bold,1);
+            if(gap || limited) Label(gap?"Gap required":"Space limited",x+w,top+14,12,Warning,bold,1);
+            needsGap|=gap;
             Choice(new(x,top+30,w,36),BarrierChoice,choice.HasValue?(int)choice.Value+1:0,n=>SetBarrier(side,n),side<0);
         }
         Row(-1,y+205,knot.LeftBarrier);
         Row(1,y+284,knot.RightBarrier);
         Label("Peak risk on the outgoing section. Auto estimates a wet escape and keeps pit access open.",x,y+373,13,Dim);
-        Label("The normal speed is the predicted speed into the wall. Limited sections may keep a gap.",x,y+394,13,Dim);
+        Label(needsGap?"Apply keeps your choice. Gaps leave room for nearby roads, pits, water or objects.":
+            "The normal speed is the predicted speed into the wall. Limited sections may keep a gap.",x,y+394,13,needsGap?Warning:Dim);
         Button(new(x+w-225,y+418,100,38),"Cancel",CancelDialog);
         Button(new(x+w-112,y+418,112,38),"Apply",ApplyBarriers,primary:true);
     }

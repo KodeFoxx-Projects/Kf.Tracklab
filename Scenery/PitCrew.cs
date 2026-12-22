@@ -30,6 +30,16 @@ public partial class RaceCar
     internal void StageService(Transform3D bay,int side,bool low,TyreCompound set) =>
         GetTeam(low).WaitAt(bay,side,set);
 
+    // Build the real roster while the venue is loading. Keep the waiting
+    // pose out of gameplay until the driver reaches the 80 m approach.
+    internal void WarmService(int side,bool low)
+    {
+        var team=GetTeam(low);
+        team.WaitAt(Transform,side,Compound);
+        team.Finish();
+        team.WarmMaterials();
+    }
+
     ServiceTeam GetTeam(bool low)
     {
         if(_service==null || _service.Low!=low)
@@ -131,6 +141,25 @@ public partial class RaceCar
             }
         }
 
+        public void WarmMaterials()
+        {
+            if(RenderingServer.GetCurrentRenderingMethod()!="gl_compatibility") return;
+            MaterialWarmup.SubmitMesh(car,(MeshInstance3D)tools[0]);
+            MaterialWarmup.SubmitMesh(car,(MeshInstance3D)jacks[0]);
+            // A plain mesh proxy misses the skinning shader. Use the same
+            // rig and suit as a gunner, clipped below all camera planes.
+            var proxy=new Mechanic { Assets=car.PitAssets, Position=Vector3.Down*20000 };
+            car.AddChild(proxy);
+            proxy.Setup(Low,car._primary,car._secondary,car._detail);
+            foreach(MeshInstance3D mesh in proxy.FindChildren("*","MeshInstance3D",true,false))
+            {
+                mesh.CastShadow=GeometryInstance3D.ShadowCastingSetting.Off;
+                RenderingServer.InstanceSetIgnoreCulling(mesh.GetInstance(),true);
+            }
+            RenderingServer.Singleton.Connect(RenderingServer.SignalName.FramePostDraw,
+                new Callable(proxy,Node.MethodName.QueueFree),(uint)GodotObject.ConnectFlags.OneShot);
+        }
+
         void Begin(PitService work,int pitSide)
         {
             repaired=false;
@@ -145,6 +174,15 @@ public partial class RaceCar
                 hasWheel[i]=!car._wheelStates[i].Detached;
             }
             PrepareRepair(work,pitSide);
+            // Plan each boot contact once per stop from the same paths used
+            // by the crew. Include the repair interval and the final retreat.
+            int frames=Mathf.CeilToInt(work.Duration*24);
+            sampleRate=frames/work.Duration;
+            for(int frame=0;frame<=frames;frame++)
+            {
+                float seconds=frame/sampleRate;
+                PositionTeam(seconds,work.Duration-seconds,0,pitSide,frame);
+            }
             Root.Show();
         }
 
@@ -211,6 +249,16 @@ public partial class RaceCar
                 car.Repair();
                 repaired=true;
             }
+            PositionTeam(t*scale,remaining*scale,lift,pitSide,-1);
+        }
+
+        float sampleRate;
+        void PositionTeam(float seconds,float remaining,float lift,int pitSide,int frame)
+        {
+            float scale=PitService.RoutineSeconds(car._model)/4;
+            float t=seconds/scale;
+            remaining/=scale;
+            int variation=car.ServiceVariation;
             for(int i=0;i<2;i++)
             {
                 float end=i==0?-1:1;
@@ -222,16 +270,25 @@ public partial class RaceCar
                 float move=i==0?1-Ramp(remaining,0,.85f):1-Ramp(t,0,.58f);
                 float lateral=pitSide*move*(car._model==CarClass.Truck?1.82f:1.55f);
                 var saddle=new Vector3(lateral,.125f+lift,end*(length+.36f*move));
+                var place=new Vector3(lateral,0,saddle.Z+end*1.68f);
+                float yaw=i==0?MathF.PI:0;
+                if(frame>=0)
+                {
+                    operators[i].PlanStep(place,yaw,1-move,variation,frame==0);
+                    continue;
+                }
                 jacks[i].Position=saddle;
-                operators[i].Position=new(lateral,0,saddle.Z+end*1.68f);
+                operators[i].Position=place;
                 operators[i].Rotation=jacks[i].Rotation=new(0,i==0?MathF.PI:0,0);
                 operators[i].Pose("brace","lift",.2f*lift/.085f);
+                operators[i].Walk(seconds*sampleRate);
+                operators[i].Act(seconds,variation,saddle,1-move);
                 operators[i].HoldJack(jacks[i]);
             }
-            for(int i=0;i<4;i++) Corner(i,t-.03f*((i+car.ServiceVariation)%4),remaining,lift,pitSide);
+            for(int i=0;i<4;i++) Corner(i,t-.03f*((i+variation)%4),remaining,lift,pitSide,seconds,frame);
         }
 
-        void Corner(int i,float t,float remaining,float lift,int pitSide)
+        void Corner(int i,float t,float remaining,float lift,int pitSide,float seconds,int frame)
         {
             var state=car._wheelStates[i];
             var hub=state.Seat+Vector3.Up*lift;
@@ -248,18 +305,30 @@ public partial class RaceCar
             float yaw=side*MathF.PI/2;
             bool single=car._model is CarClass.GT or CarClass.ClioCup or CarClass.M2CS;
             float space=single?1.86f:car._model==CarClass.Truck?1.17f:.88f;
-            technician.Position=new(hub.X+side*(state.Width*.5f+.9f+space*(1-reach)),0,hub.Z);
-            technician.Rotation=new(0,yaw,0);
-            technician.Pose("kneel","reach",reach);
-            tools[i].Position=technician.Position-outwards*(.64f+.26f*reach)
-                +Vector3.Up*Mathf.Lerp(.6f,hub.Y,reach);
-            tools[i].Rotation=new(0,yaw,0);
-            technician.HoldGun(tools[i]);
-
-            var wheel=car._wheels[i];
-            // Hide only the tyre mesh. Its brake rotor stays at the hub.
-            wheel.Layers=t>=1?0u:layers[i];
-            outgoing[i].Visible=hasWheel[i] && t>=1;
+            int variation=car.ServiceVariation;
+            float sample=seconds*sampleRate;
+            float ready=Ramp(t,0,.50f)*(1-clear);
+            float withdraw=gap*(single?.74f:.44f);
+            float bend=ready*(1-withdraw);
+            var gunPosition=new Vector3(hub.X+side*(state.Width*.5f+.9f+space*(1-reach)),0,hub.Z);
+            if(frame>=0) technician.PlanStep(gunPosition,yaw,bend,variation,frame==0);
+            else
+            {
+                technician.Position=gunPosition;
+                technician.Rotation=new(0,yaw,0);
+                if(ready<1) technician.Pose("clear","reach",ready);
+                else technician.Pose("brace","reach",Mathf.Lerp(.18f,1,reach));
+                tools[i].Position=gunPosition-outwards*(.64f+.26f*reach)
+                    +Vector3.Up*Mathf.Lerp(Mathf.Lerp(.98f,.6f,ready),hub.Y,reach);
+                tools[i].Rotation=new(0,yaw,0);
+                technician.Walk(sample);
+                technician.AimGun(tools[i],seconds,variation,reach,t);
+                technician.Act(seconds,variation,hub,reach);
+                technician.HoldGun(tools[i]);
+                // Hide only the tyre mesh. Its brake rotor stays at the hub.
+                car._wheels[i].Layers=t>=1?0u:layers[i];
+                outgoing[i].Visible=hasWheel[i] && t>=1;
+            }
             var along=Vector3.Back*end;
             float offset=car._model==CarClass.Truck?1.26f:1.01f;
             // Pull clear of the hub before rolling along the apron. The
@@ -276,57 +345,74 @@ public partial class RaceCar
             old.Y-=lift*pull;
             next.Y-=lift*(1-fit);
             float roll=relay?returnToBox*(.98f+.11f*car.ServiceVariation):0;
+            var remove=removers[i];
+            var install=fitters[i];
+            float removeYaw=end<0?MathF.PI:0,installYaw=end<0?0:MathF.PI;
+            float take=Ramp(t,.81f,1.18f);
+            float stepBack=.66f*Ramp(t,2.24f+delay,2.5f+delay);
+            var remover=new Vector3(old.X+side*(.58f*(1-pull)+.72f*(1-inPlace)-.30f*pass),0,
+                old.Z+end*(.59f+.65f*(1-take)+stepBack));
+            float back=Ramp(t,2.05f,2.59f);
+            var fitter=new Vector3(next.X+side*(.56f*fit+.77f*back),0,next.Z-end*(.58f+.48f*back+.29f*Ramp(t,1.88f,2.25f)));
+            if(single)
+            {
+                // One handler sets the old wheel down, plants and turns to
+                // meet the new tyre. The stance follows the same turn.
+                var grip=old.Lerp(next,Ramp(t,1.25f,1.83f));
+                float standBack=1-Ramp(t,.82f,1.14f)+Ramp(t,1.99f,2.38f);
+                remover=grip+outwards*(.55f+clear*.5f)-Vector3.Up*grip.Y+along*(standBack*.95f);
+                removeYaw=yaw-side*end*standBack*.89f;
+            }
+            var receiver=receivers[i/2];
+            var point=(hub+outwards*(2.18f+roll)+along*(offset+.29f)) with {Y=0};
+            float release=single?Ramp(t,2.14f,2.87f):Ramp(t,2.4f+delay,3.2f+delay);
+            float crouch=Ramp(t,.06f+delay,.75f)*(1-release);
+            float fitBend=Ramp(t,.14f+delay,1.01f)*(1-Ramp(t,2.14f,2.87f));
+            float collect=Ramp(t,1+delay,1.89f+delay);
+            if(frame>=0)
+            {
+                remove.PlanStep(remover,removeYaw,crouch,variation,frame==0);
+                if(!single) install.PlanStep(fitter,installYaw,fitBend,variation,frame==0);
+                if(relay) receiver.PlanStep(point,yaw,collect,variation+1,frame==0);
+                return;
+            }
             outgoing[i].Position=old+outwards*roll;
             float turn=relay?Ramp(t,2.04f+delay,2.49f+delay):0;
             outgoing[i].Basis=new Basis(Vector3.Up,side*end*turn*MathF.PI/2)*
                 new Basis(Vector3.Right,end*(distance+roll)/car._radius);
             incoming[i].Position=next;
             incoming[i].Rotation=new(end*spareGap*(Ramp(t,1.37f,1.92f)-1)/car._radius,0,0);
-            var remove=removers[i];
-            var install=fitters[i];
-            remove.Rotation=new(0,end<0?MathF.PI:0,0);
-            install.Rotation=new(0,end<0?0:MathF.PI,0);
-            float take=Ramp(t,.81f,1.18f);
-            float stepBack=.66f*Ramp(t,2.24f+delay,2.5f+delay);
-            remove.Position=new(old.X+side*(.58f*(1-pull)+.72f*(1-inPlace)-.30f*pass),0,
-                old.Z+end*(.59f+.65f*(1-take)+stepBack));
-            float back=Ramp(t,2.05f,2.59f);
-            install.Position=new(next.X+side*(.56f*fit+.77f*back),0,next.Z-end*(.58f+.48f*back+.29f*Ramp(t,1.88f,2.25f)));
-            remove.Pose("kneel","lift",Ramp(t,.6f,1.15f));
-            install.Pose("lift","retreat",Ramp(t,2.14f,2.87f));
+            remove.Position=remover;
+            remove.Rotation=new(0,removeYaw,0);
+            remove.Pose("clear","lift",crouch);
+            remove.Walk(sample);
+            remove.Act(seconds,variation,single?old.Lerp(next,Ramp(t,1.25f,1.83f)):old,crouch);
             if(relay)
             {
-                var receiver=receivers[i/2];
-                var point=hub+outwards*(2.18f+roll)+along*(offset+.29f);
-                receiver.Position=point with {Y=0};
+                receiver.Position=point;
                 receiver.Rotation=new(0,yaw,0);
-                receiver.Pose("lift","carry",.3f*(1-Ramp(t,1.75f,2.35f)));
+                receiver.Pose("clear","lift",collect);
+                receiver.Walk(sample);
+                receiver.Act(seconds,variation+1,outgoing[i].Position,collect);
                 receiver.HoldWheel(outgoing[i],state.Width,car._radius,hasWheel[i]?Ramp(t,1.93f+delay,2.29f+delay):0);
-                if(t>=2.4f+delay) remove.Pose("lift","clear",Ramp(t,2.4f+delay,3.2f+delay));
             }
-            // GT crews use one handler per corner. Set the used wheel down
-            // before stepping around the gun to pick up its replacement.
             if(single)
             {
                 install.Hide();
-                float swap=Ramp(t,1.25f,1.83f);
-                // Stand outboard of the two sets and turn towards the hub.
-                // Keep a clear corridor between the tyres and withdrawn gun.
-                var grip=old.Lerp(next,swap);
-                float standBack=1-Ramp(t,.82f,1.14f)+Ramp(t,1.99f,2.38f);
-                remove.Position=grip+outwards*(.55f+clear*.5f)-Vector3.Up*grip.Y
-                    +along*(standBack*.95f);
-                remove.Rotation=new(0,yaw-side*end*standBack*.89f,0);
-                remove.Pose("lift","retreat",Ramp(t,2.14f,2.87f));
                 float grasp=t<1.53f?(hasWheel[i]?take*(1-Ramp(t,1.26f,1.55f)):0):
                     Ramp(t,1.55f,1.8f)*(1-Ramp(t,2.03f,2.26f));
                 remove.HoldWheel(t<1.53f?outgoing[i]:incoming[i],state.Width,car._radius,grasp);
             }
             else
             {
+                install.Position=fitter;
+                install.Rotation=new(0,installYaw,0);
+                install.Pose("clear","lift",fitBend);
+                install.Walk(sample);
+                install.Act(seconds,variation,next,fitBend);
                 float grasp=hasWheel[i]?take*(1-Ramp(t,2.24f+delay,2.49f+delay)):0;
                 remove.HoldWheel(outgoing[i],state.Width,car._radius,grasp);
-                install.HoldWheel(incoming[i],state.Width,car._radius,1-Ramp(t,1.88f,2.25f));
+                install.HoldWheel(incoming[i],state.Width,car._radius,Ramp(t,.4f,1.01f)*(1-Ramp(t,1.88f,2.25f)));
             }
         }
     }

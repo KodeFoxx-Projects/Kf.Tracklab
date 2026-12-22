@@ -375,42 +375,53 @@ public sealed partial class HotLap
         demand=Math.Max(demand,Math.Min(1.35f,Math.Max(FrontUtilisation,RearUtilisation))*.78f);
         float slip = Math.Clamp((demand - .79f) * 1.85f, 0, 1) * Math.Min(1, Speed / 4);
         Slip += (slip - Slip) * Math.Min(1, dt * 15);
-        float next = _velocity + (longitudinal + gravity) * dt;
-        // Braking must not turn into reverse until the driver deliberately holds it.
-        if (!reverse && _velocity >= 0) next = Math.Max(0, next);
-        if (!reverse && _velocity < 0 && Throttle == 0) next = _velocity + Math.Min(-_velocity, Brake * grip * dt);
-        // Even an extreme custom downhill must settle before the tow starts.
-        if (RedStop) next = Math.Clamp(next, 0, Math.Max(0, _velocity - 2*dt));
-        float limit = Surface == Surface.Pit ? 16.67f : _car.TopSpeed;
-        if (HasTornTyre) limit = Math.Min(limit, 22);
-        if (next > limit) next = Math.Max(limit, _velocity - 6 * dt);
-        _velocity = Math.Max(-6f, MathF.CopySign(Math.Max(0, Math.Abs(next) - drag * dt), next));
+        float lateral;
+        if(RedStop) _spinning=false;
+        if(_spinning)
+        {
+            SlideAfterImpact(dt,front,cosine,gravity,downhill,drag,frontGrip,rearGrip,curvature,ref fx,ref fy,ref rx,ref ry);
+            longitudinal=fx+rx;
+            lateral=fy+ry;
+        }
+        else
+        {
+            float next = _velocity + (longitudinal + gravity) * dt;
+            // Braking must not turn into reverse until the driver deliberately holds it.
+            if (!reverse && _velocity >= 0) next = Math.Max(0, next);
+            if (!reverse && _velocity < 0 && Throttle == 0) next = _velocity + Math.Min(-_velocity, Brake * grip * dt);
+            // Even an extreme custom downhill must settle before the tow starts.
+            if (RedStop) next = Math.Clamp(next, 0, Math.Max(0, _velocity - 2*dt));
+            float limit = Surface == Surface.Pit ? 16.67f : _car.TopSpeed;
+            if (HasTornTyre) limit = Math.Min(limit, 22);
+            if (next > limit) next = Math.Max(limit, _velocity - 6 * dt);
+            _velocity = Math.Max(-6f, MathF.CopySign(Math.Max(0, Math.Abs(next) - drag * dt), next));
 
-        float horizontal = _velocity * cosine;
-        // A saturated front washes wide. Rear saturation frees the nose, but
-        // cannot generate more cornering force than both patches together.
-        float desiredYaw=horizontal*curvature*available*(1+.38f*(fs-rs));
-        // Only a saturated tyre lets the car slide down the bank. Static
-        // friction holds it in place at rest, including on an adverse camber.
-        if (downhill != 0 && available < 1)
-            desiredYaw += horizontal * downhill * (1 - available) / (roadCos * Math.Max(4, Speed * Speed));
-        YawRate+=(desiredYaw-YawRate)*Math.Min(1,dt/yawTime);
-        if (Speed<.25f) YawRate=desiredYaw;
-        // The velocity need not point along the nose. In the rotating car frame
-        // dv_side/dt = lateral tyre acceleration - forward speed * yaw rate.
-        // Restore alignment as the tyres recover, without snapping out of a slide.
-        float lateral=(fy*fs+ry*rs+downhill)/roadCos;
-        float previousSide=SideSpeed;
-        float relaxation=yawTime*(2+4*Slip);
-        float slide=Math.Clamp((Speed-8)/10,0,1);
-        SideSpeed=(SideSpeed+dt*slide*(lateral-horizontal*YawRate))/(1+dt/relaxation);
-        if (Speed<1) SideSpeed=0;
-        float yaw=YawRate*dt;
-        var (s, c) = MathF.SinCos(yaw);
-        V forward = Forward * c + SurfaceMap.Right(Forward) * s;
-        Position += (horizontal * dt * .5f) * (Forward + forward);
-        Position += (.5f*dt)*(previousSide*SurfaceMap.Right(Forward)+SideSpeed*SurfaceMap.Right(forward));
-        Forward = V.Normalize(forward);
+            float horizontal = _velocity * cosine;
+            // A saturated front washes wide. Rear saturation frees the nose, but
+            // cannot generate more cornering force than both patches together.
+            float desiredYaw=horizontal*curvature*available*(1+.38f*(fs-rs));
+            // Only a saturated tyre lets the car slide down the bank. Static
+            // friction holds it in place at rest, including on an adverse camber.
+            if (downhill != 0 && available < 1)
+                desiredYaw += horizontal * downhill * (1 - available) / (roadCos * Math.Max(4, Speed * Speed));
+            YawRate+=(desiredYaw-YawRate)*Math.Min(1,dt/yawTime);
+            if (Speed<.25f) YawRate=desiredYaw;
+            // The velocity need not point along the nose. In the rotating car frame
+            // dv_side/dt = lateral tyre acceleration - forward speed * yaw rate.
+            // Restore alignment as the tyres recover, without snapping out of a slide.
+            lateral=(fy*fs+ry*rs+downhill)/roadCos;
+            float previousSide=SideSpeed;
+            float relaxation=yawTime*(2+4*Slip);
+            float slide=Math.Clamp((Speed-8)/10,0,1);
+            SideSpeed=(SideSpeed+dt*slide*(lateral-horizontal*YawRate))/(1+dt/relaxation);
+            if (Speed<1) SideSpeed=0;
+            float yaw=YawRate*dt;
+            var (s, c) = MathF.SinCos(yaw);
+            V forward = Forward * c + SurfaceMap.Right(Forward) * s;
+            Position += (horizontal * dt * .5f) * (Forward + forward);
+            Position += (.5f*dt)*(previousSide*SurfaceMap.Right(Forward)+SideSpeed*SurfaceMap.Right(forward));
+            Forward = V.Normalize(forward);
+        }
         UpdateWheelPatches(dt,mass,normal,height,lateral,curvature,fx,fy,rx,ry,frontGrip,rearGrip,.5f*(left+right));
         float load = Math.Min(1, demand);
         HeatTyres(dt, load, longitudinal / grip);
@@ -421,7 +432,8 @@ public sealed partial class HotLap
         Fuel = Math.Max(0, Fuel - dt * (.000012f + Speed * (.0000016f + .0000032f * Throttle)));
 
         float upshift = _car.TopSpeed / (_car.Gears + 1);
-        int nextGear = _velocity < -.1f ? -1 : Math.Clamp((int)(Speed / upshift), 1, _car.Gears);
+        // Rolling backwards in a spin does not engage reverse.
+        int nextGear = _spinning ? Gear : _velocity < -.1f ? -1 : Math.Clamp((int)(Speed / upshift), 1, _car.Gears);
         // A shallow dip through the shift point shouldn't blip the engine twice.
         // Leave reverse and multi-gear speed changes (e.g. after a hit) immediate.
         if (nextGear > 0 && nextGear == Gear - 1 && Speed >= Gear * upshift - .5f)
@@ -488,6 +500,10 @@ public sealed partial class HotLap
             _velocity=V.Dot(Forward,impact.Outgoing);
             SideSpeed=V.Dot(side,impact.Outgoing);
             YawRate=impact.Yaw;
+            // A glancing impact can spin a still-driveable car. A missing
+            // or stripped tyre needs the damaged-wheel and limp-home model.
+            _spinning=!RedStop && Damage>0 && !HasTornTyre && !HasLostWheel &&
+                Math.Abs(YawRate)>2.5f && impact.Outgoing.LengthSquared()>15*15;
             Slip=1;
             LapValid=false;
         }

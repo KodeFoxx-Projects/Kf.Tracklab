@@ -186,6 +186,7 @@ internal sealed partial class LineCoach
     internal int? SourceLap { get; set; }
     internal event Action<int>? Started,Completed;
     internal event Action<int,CornerPass>? Demonstrated;
+    internal event Action<int,CornerPass,float,bool>? MeasuredExit;
     internal event Action<string>? Reviewed;
 
     internal float ThroughTime(int knot)=>windows[knot].ThroughTime;
@@ -309,6 +310,7 @@ internal sealed partial class LineCoach
                             // through the extended exit, even for an otherwise valid split.
                             if(complete)
                             {
+                                MeasuredExit?.Invoke(w.Knot,demo,(float)(clear-w.EntryTime),false);
                                 Demonstrated?.Invoke(w.Knot,demo);
                                 if(!ObserveOnly) CompleteSection(w,demo,clear,exit,false);
                             }
@@ -317,7 +319,11 @@ internal sealed partial class LineCoach
                         }
                         w.Following=false;
                         w.ThroughTime=(float)(clear-w.EntryTime);
-                        if(w.Continuous && w.AiPass is {} recorded) CompleteSection(w,recorded,clear,exit,true);
+                        if(w.Continuous && w.AiPass is {} recorded)
+                        {
+                            MeasuredExit?.Invoke(w.Knot,recorded,w.ThroughTime,true);
+                            CompleteSection(w,recorded,clear,exit,true);
+                        }
                         if(w.Lesson.Linked is {} link && link.Last==w.Knot) liveSections.Remove(link);
                         if(w.Comparable && w.Lesson is {Active:true,Linked:null})
                         {

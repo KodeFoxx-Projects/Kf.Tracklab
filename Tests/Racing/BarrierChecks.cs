@@ -74,8 +74,57 @@ static class BarrierChecks
         Points=[new(-98,180,45),new(400,180,48),new(400,-180,45),new(-98,-180,45)]
     });
 
+    static void CheckEscapes()
+    {
+        // A single heading comparison misses the tight S entirely.
+        foreach(int sign in new[]{-1,1})
+        foreach(float leg in new[]{24f,35f,50f})
+        {
+            var c=new Circuit { Width=12, Points=[new(-320,0,15),new(0,0,15),
+                new(leg,leg*sign,15),new(320,leg*sign,15)] };
+            var map=Plan(c,out var route);
+            var grip=new SurfaceMap(c,route);
+            var mid=new V(leg,sign*leg)*.5f;
+            int i=Enumerable.Range(0,route.Road.Length).MinBy(j=>V.DistanceSquared(route.Road[j].Position,mid));
+            string label=$"S bend {leg} m sign {sign}";
+            Check(!route.Intersects,label+" geometry");
+            var entry=map.Edge(i,-sign);
+            var exit=map.Edge(i,sign);
+            Check(exit.Material==BarrierMaterial.BeltedTyres && (leg>40?
+                entry.Material==BarrierMaterial.BeltedTyres && entry.Residual<12:
+                entry.Material==BarrierMaterial.Modular && entry.Residual>exit.Residual+5),label+" exposure");
+            var s=route.Road[i];
+            foreach(int side in new[]{-1,1})
+            {
+                var (start,stop)=map.Gravel(i,side);
+                var dir=SurfaceMap.Right(s.Tangent)*side;
+                Check(stop>start && stop<map.Edge(i,side).Offset && grip.At(s.Position+dir*((start+stop)*.5f))==Surface.Gravel,
+                    label+" live gravel");
+                var f=map.Face(i,side);
+                Check(f.Material==map.Edge(i,side).Material && grip.Barriers.Sweep(f.A-dir*.5f,f.A+dir*.5f,.05f,out _),
+                    label+" missing face");
+            }
+        }
+        // Keep the approach fixed while changing only the escape surface or slope.
+        float Risk(float grade=0,float bank=0,bool street=false)
+        {
+            var c=new Circuit { Width=12,Points=[new(-600,0,20),new(600,0,20),new(600,300,40)] };
+            var route=Geometry.Build(c);
+            for(int j=0;j<route.Road.Length;j++)
+                route.Road[j]=route.Road[j] with { Grade=grade,Banking=bank };
+            var map=new ClearanceMap();
+            map.Build(route,6,street:street);
+            return map.Edge(220,1).Residual;
+        }
+        float flat=Risk();
+        Check(Risk(grade:-.08f)>flat && Risk(grade:.08f)<flat && Risk(bank:10)>flat &&
+            Risk(bank:-10)<flat && Risk(street:true)<flat,"slope, crossfall and wet paving change residual speed");
+        Console.WriteLine("Escape checks passed: six mirrored chicanes and six straight profiles.");
+    }
+
     public static void Run(bool details=false)
     {
+        CheckEscapes();
         HotLap.CheckBarrierBody(details);
         HotLap.CheckBarrierEnds();
         HotLap.CheckRunoff(details);

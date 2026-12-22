@@ -174,7 +174,8 @@ internal partial class Mechanic : Node3D
     public void Pose(string from,string to,float mix)
     {
         float weight=Math.Clamp(mix,0,1);
-        if(lastPose==(from,to,weight)) return;
+        if(lastPose==(from,to,weight) && !acted) return;
+        acted=false;
         var a=stances![from];
         var b=stances[to];
         for(int i=0;i<a.Length;i++)
@@ -266,7 +267,7 @@ internal partial class Mechanic : Node3D
         skeleton.SetBoneGlobalPose(boot,ankle);
     }
 
-    void SolveLimb(int end,Vector3 target,float weight=1,float tyre=0)
+    void SolveLimb(int end,Vector3 target,float weight=1,float tyre=0,int kneeSide=0)
     {
         int lower=skeleton.GetBoneParent(end),upper=skeleton.GetBoneParent(lower);
         var start=skeleton.GetBoneGlobalPose(upper);
@@ -282,11 +283,12 @@ internal partial class Mechanic : Node3D
         float distance=Mathf.Clamp(span.Length(),Math.Abs(a.Length()-b.Length())+.0001f,a.Length()+b.Length());
         float along=(a.LengthSquared()-b.LengthSquared()+distance*distance)/(2*distance);
         float bend=Mathf.Sqrt(Math.Max(0,a.LengthSquared()-along*along));
-        var pole=a.Normalized();
+        var pole=kneeSide==0?a.Normalized():new Vector3(kneeSide*.48f,0,-1).Normalized();
         if(tyre>0)
         {
-            // Bend away from the tread, including as the axle turns.
-            var outward=new Vector3(end==leftHand?-1:1,.25f,0).Normalized();
+            // Wrap around the tread with the elbow below the shoulder.
+            // The local pole follows the forearm as the axle turns.
+            var outward=new Vector3(end==leftHand?-1:1,-.60f,0).Normalized();
             pole=pole.Lerp(new Quaternion(Vector3.Forward,axis)*outward,weight);
         }
         var joint=axis*along+pole.Slide(axis).Normalized()*bend;

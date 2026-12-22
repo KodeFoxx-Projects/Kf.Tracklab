@@ -63,6 +63,12 @@ public sealed partial class HotLap
                 if(lockTicks==5) break;
             }
             Check(lockTicks==5,type+" no single lock on split surface");
+            // Live crash planning tries several trajectories before the
+            // next physics step. None may rotate or unlock a real wheel.
+            var contact=painted.Patch(1);
+            double distance=painted.WheelTravel(1);
+            painted.TryMissedTurn(0,360,1);
+            Check(painted.Patch(1)==contact && painted.WheelTravel(1)==distance,type+" prediction changed a wheel");
             for(int i=0;i<36;i++) painted.Step(dt,0,0,0);
             Check(painted.Tyres.Scrub<.1f && painted._patches.All(w=>!w.Locked),type+" brake release");
             var slide=Start();

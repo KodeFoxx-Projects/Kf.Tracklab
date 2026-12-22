@@ -2,6 +2,13 @@
 
 ## TrackLab 0.5 development
 
+Build `0.5-20261222.124704` · Preview 81
+
+- First drive lets you change one corner on a copy of Meadow Club, watch the AI set a baseline and compare your own exit 80 metres farther on. A clean corner can still teach the AI something on an invalid lap.
+- Pit crews now step into position, lower their weight, move tyres and carry panels with individually timed poses. Three TV paths vary the stop while keeping manual views and the previous driving camera.
+- Barrier planning considers both legs of a chicane and the surfaces along the escape path. The editor explains when clearance prevents a saved barrier from appearing.
+- A glancing impact can spin a supported car before the tyres regain grip. Speculative crash calculations leave wheel angles and slip untouched.
+
 Build `0.5-20261222.122917` · Preview 80
 
 - Compare a Formula car and a Clio Cup through three dry practice examples. Guess which line will win, then check the time 80 metres past the exit.

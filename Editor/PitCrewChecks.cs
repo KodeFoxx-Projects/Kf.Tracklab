@@ -17,6 +17,7 @@ public partial class Studio
     async Task VerifyPitCrew(Func<string,Task> capture)
     {
         if(!isolated) throw new InvalidOperationException("Pit crew checks require a test profile");
+        VerifyServicePan();
         SetProcess(false);
         if(OS.GetCmdlineUserArgs().Contains("--pit-damaged-motion"))
         {
@@ -25,7 +26,8 @@ public partial class Studio
         }
         var car=new RaceCar { PitAssets=pitAssets };
         AddChild(car);
-        int checks=0;
+        int checks=0,steps=0;
+        float maxDrift=0;
         float maxHubError=0,maxGunError=0,maxJackError=0;
         int panelGrips=0,crewSweeps=0;
         float maxPanelError=0,minHelmetGap=float.MaxValue;
@@ -145,6 +147,9 @@ public partial class Studio
                         Math.Abs(offset.Y)<.03f && Math.Abs(offset.Z)<.03f,"gun aligned with hub "+i);
                 }
                 Check(maxGunError<.002f && maxJackError<.002f,"glove placement on guns and jacks");
+                if(!repair && variant==0)
+                    CheckFootwork(crew,scale,Pose,Check,ref steps,ref maxDrift);
+                if(!repair) CheckCrewActing(car,crew,scale,Pose,Check,ref maxGunError);
                 Pose(1.55f*scale);
                 var paused=crew.GetNode<Node3D>("Incoming0").GlobalTransform;
                 Pose(1.55f*scale);
@@ -277,10 +282,62 @@ public partial class Studio
         GD.Print($"Pit repair passed · {checks/2} folded noses and missing rear panels · pickup, fit and release");
         GD.Print($"Pit crew tyre clearance passed · {crewSweeps} individual sweeps");
         GD.Print($"Pit repair grips · {panelGrips} hands · maximum gap {maxPanelError*1000:F3} mm · helmet centres at least {minHelmetGap*1000:F1} mm clear");
+        GD.Print($"Pit footwork passed · {steps} support samples · peak planted drift {maxDrift*1000:F3} mm");
         GD.Print($"Pit crew peak grip offsets · wheel gun {maxGunError*1000:F3} mm · jack {maxJackError*1000:F3} mm");
         if(DisplayServer.GetName()!="headless") await CapturePitCrew(capture);
         await VerifyPitViews(capture);
         GD.Print($"Pit crew probe passed · {checks} stops · both pit sides and detail levels · routine and extended repair · max hub offset {maxHubError*1000:F4} mm");
+    }
+
+    // Sample the imported, animated skeleton in the bay, independent of the
+    // raised car. Compare against the start of each stance, not the last tick.
+    static void CheckFootwork(Node3D crew,float scale,Action<float> pose,Action<bool,string> check,
+        ref int samples,ref float maxDrift)
+    {
+        var workers=crew.GetChildren().OfType<Mechanic>().Where(w=>w.Visible).Select(w=>
+        {
+            var rig=(Skeleton3D)w.FindChildren("*","Skeleton3D",true,false).Single();
+            return (w,rig,left:rig.FindBone("BootL"),right:rig.FindBone("BootR"),hips:rig.FindBone("Pelvis"));
+        }).ToArray();
+        var anchors=new Vector3?[workers.Length*2];
+        var rises=new float[workers.Length];
+        var lifts=new int[workers.Length];
+        var inverse=crew.GlobalTransform.AffineInverse();
+        for(int frame=0;frame<192;frame++)
+        {
+            pose(frame*scale/48);
+            for(int i=0;i<workers.Length;i++)
+            {
+                var (worker,rig,l,r,hips)=workers[i];
+                var toBay=inverse*rig.GlobalTransform;
+                float height=(toBay*rig.GetBoneGlobalPose(hips).Origin).Y;
+                if(frame==0) rises[i]=height;
+                if(frame==38 && worker.Name.ToString().StartsWith("Gunner"))
+                    check(rises[i]-height>.29f,"gun operator lowers into stance");
+                check(worker.LeftLift<.0001f || worker.RightLift<.0001f,"both boots airborne");
+                for(int f=0;f<2;f++)
+                {
+                    int slot=i*2+f;
+                    if((f==0?worker.LeftLift:worker.RightLift)>.00001f)
+                    {
+                        if(anchors[slot]!=null) lifts[i]++;
+                        anchors[slot]=null;
+                        continue;
+                    }
+                    var point=toBay*rig.GetBoneGlobalPose(f==0?l:r).Origin;
+                    if(anchors[slot] is {} planted)
+                    {
+                        float drift=point.DistanceTo(planted);
+                        maxDrift=Math.Max(maxDrift,drift);
+                        if(drift>.001f) check(false,$"{worker.Name} boot {f} shifted {drift*1000:F2} mm at {frame}");
+                        samples++;
+                    }
+                    else anchors[slot]=point;
+                }
+            }
+        }
+        check(lifts.All(n=>n>0),"all crew members take a step");
+        pose(.8f*scale);
     }
 
     // The pit straight is level across its width. Stage the same service on
@@ -383,7 +440,31 @@ public partial class Studio
         int corner=race.SuspensionWheel;
         ResetRadio();
         phaseBefore=race.Phase;
-        for(int i=0;i<120*80 && race.ServiceRemaining==0;i++) TickSession(StepTime);
+        // A direct jump to a locked service defers the first Chase draw to
+        // release. Render the approach separately when measuring that cut.
+        bool approach=render && !movie && OS.GetCmdlineUserArgs().Contains("--pit-approach");
+        bool focused=true;
+        ulong previous=Time.GetTicksUsec(),staging=0,stagingCpu=0,peak=0,cpu=0,first=0;
+        int approachFrames=0;
+        for(int i=0;i<120*80 && race.ServiceRemaining==0;i++)
+        {
+            ulong start=approach?Time.GetTicksUsec():0;
+            TickSession(StepTime);
+            if(!approach || race.ServiceRemaining>0) continue;
+            cpu+=Time.GetTicksUsec()-start;
+            if(i%2!=0) continue;
+            bool waiting=model.GetNodeOrNull<Node3D>("PitCrew")?.Visible==true;
+            Check(waiting==(V.DistanceSquared(race.Position,race.Bay.Position)<80*80),"waiting crew at "+i);
+            await ToSignal(RenderingServer.Singleton,RenderingServer.SignalName.FramePostDraw);
+            ulong now=Time.GetTicksUsec(),duration=now-previous;
+            if(approachFrames++==0) first=duration;
+            else peak=Math.Max(peak,duration);
+            if(waiting && staging==0) { staging=duration; stagingCpu=cpu; }
+            previous=now;
+            cpu=0;
+            focused&=GetWindow().HasFocus();
+        }
+        if(approach) Check(staging>0 && approachFrames>0,"approach draw");
         var work=race.LastService;
         Check(work.Reason==PitWork.Suspension && work.Duration==14 && work.OldSet==TyreCompound.Hard &&
             work.NewSet==TyreCompound.Soft && beforeService==Chase.Chase,"lock and work order");
@@ -395,8 +476,7 @@ public partial class Studio
         int frames=0,release=-1,checks=0;
         float min=float.MaxValue,max=float.MinValue;
         var intervals=new List<double>();
-        ulong last=0;
-        bool focused=true;
+        ulong last=0,holdFrame=0,releaseFrame=0;
         for(int tick=0;tick<=120*15;tick++)
         {
             if(tick>0) TickSession(StepTime);
@@ -440,6 +520,8 @@ public partial class Studio
             {
                 ulong now=Time.GetTicksUsec();
                 if(last!=0) intervals.Add((now-last)*.001);
+                else holdFrame=now-previous;
+                if(release>=0 && releaseFrame==0) releaseFrame=now-last;
                 last=now;
                 focused&=GetWindow().HasFocus();
             }
@@ -447,6 +529,8 @@ public partial class Studio
         Check(release>=0 && max-min>.1f && checks>=4*1679,"full repair travel and release");
         if(intervals.Count>0)
         {
+            if(approach)
+                GD.Print($"Pit damaged approach · focused {focused} · {approachFrames} draws · first Chase ms {first*.001:F2} · after first peak {peak*.001:F2} · staging {staging*.001:F2} (CPU {stagingCpu*.001:F2}) · lock {holdFrame*.001:F2} · release {releaseFrame*.001:F2}");
             int worst=intervals.IndexOf(intervals.Max())+1;
             intervals.Sort();
             GD.Print($"Pit damaged frames · focused {focused} · {intervals.Count} intervals ms mean {intervals.Average():F2} p95 {intervals[(95*intervals.Count-1)/100]:F2} max {intervals[^1]:F2} at tick {worst*2} · over 50 ms {intervals.Count(x=>x>50)}");

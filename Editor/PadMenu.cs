@@ -165,6 +165,8 @@ public partial class Studio
                 ? VoiceField(drawnPage.Voices) : default;
             if(page.Dialog==Dialog.Setup && drawnPage.Dialog is Dialog.StartWeather or Dialog.StartReview)
                 padArea=weatherButton;
+            if(page.Dialog==Dialog.None && drawnPage.Dialog==Dialog.FirstDrive && (page.Home || page.Paused))
+                padArea=firstDriveButton;
             if(ReviewingCorner && example==null && drawnPage is {Dialog:Dialog.None,Subpage:2,Desk:false})
                 padArea=examplesButton;
             if(page.Dialog==Dialog.Graphics && drawnPage.Dialog==Dialog.Graphics &&

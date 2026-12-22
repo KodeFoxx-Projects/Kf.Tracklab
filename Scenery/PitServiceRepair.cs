@@ -47,7 +47,7 @@ public partial class RaceCar
         {
             if(extra<=0) return;
             float phase=Math.Clamp((elapsed-repairStart)/repairSpan,0,1);
-            foreach(var pair in bodywork) pair?.Sample(phase,lift);
+            foreach(var pair in bodywork) pair?.Sample(phase,lift,elapsed,car.ServiceVariation);
         }
 
         void ClearRepair()
@@ -132,6 +132,7 @@ public partial class RaceCar
             public void Begin(int pitSide)
             {
                 active=true;
+                planSteps=false;
                 pit=pitSide;
                 layers=panel.Mesh.Layers;
                 attached=!panel.Detached;
@@ -156,19 +157,44 @@ public partial class RaceCar
                 oldPart.Mesh=null;
             }
 
-            public void Sample(float phase,float lift)
+            bool planSteps;
+            float clock,sample;
+            int variant;
+            const int Intervals=64;
+
+            public void Sample(float phase,float lift,float elapsed,int variation)
             {
                 if(!active) return;
+                variant=variation;
+                clock=elapsed;
+                if(!planSteps)
+                {
+                    for(int i=0;i<=Intervals;i++)
+                    {
+                        sample=i;
+                        Position(i/(float)Intervals,lift);
+                    }
+                    planSteps=true;
+                }
+                sample=phase*Intervals;
+                Position(phase,lift);
+            }
+
+            void Position(float phase,float lift)
+            {
                 float exchange=attached?phase:phase*.5f+.5f;
                 bool removed=exchange>=.19f;
                 if(attached)
                 {
-                    panel.Mesh.Layers=removed?0u:layers;
-                    oldPart.Visible=removed;
+                    if(planSteps)
+                    {
+                        panel.Mesh.Layers=removed?0u:layers;
+                        oldPart.Visible=removed;
+                    }
                     Carry(oldPart,Remove,oldGrip,pit,Ramp(exchange,.19f,.52f),
                         1-Ramp(exchange,0,.18f),Ramp(exchange,.08f,.18f),lift);
                 }
-                newPart.Show();
+                if(planSteps) newPart.Show();
                 Carry(newPart,Install,newGrip,-pit,1-Ramp(exchange,.50f,.82f),
                     Ramp(exchange,.84f,1),1-Ramp(exchange,.84f,.95f),lift);
             }
@@ -186,18 +212,27 @@ public partial class RaceCar
                 // that row. Lift over a crouching technician on the way.
                 float raised=(relay?1.60f:1.04f)-box.Position.Y;
                 float offset=relay?.23f:Math.Max(.35f,2.94f-end*box.GetCenter().Z+box.Size.Z*.5f);
-                part.Position=new Vector3(side*2.35f*slide,Mathf.Lerp(lift,raised,raise),
+                var location=new Vector3(side*2.35f*slide,Mathf.Lerp(lift,raised,raise),
                     end*offset*raise);
-                var centre=part.Position+(grip.Left+grip.Right)*.5f;
+                var centre=location+(grip.Left+grip.Right)*.5f;
                 var reach=Mathf.SmoothStep(.56f,1.14f,centre.Y);
                 float across=Math.Max(.33f,side*centre.X);
-                float lip=end*(part.Position.Z+box.GetCenter().Z)+box.Size.Z*.5f;
-                worker.Position=new Vector3(side*(across+.24f*stepBack),0,
+                float lip=end*(location.Z+box.GetCenter().Z)+box.Size.Z*.5f;
+                var station=new Vector3(side*(across+.24f*stepBack),0,
                     end*(Math.Max(end*centre.Z+.53f-.21f*reach,lip+.31f)+.82f*stepBack));
+                if(!planSteps)
+                {
+                    worker.PlanStep(station,worker.Rotation.Y,1-reach,variant,sample==0);
+                    return;
+                }
+                part.Position=location;
+                worker.Position=station;
                 worker.Show();
                 if(centre.Y>1.14f) worker.Pose("carry","clear",Mathf.SmoothStep(1.14f,1.45f,centre.Y));
                 else if(centre.Y<.56f) worker.Pose("reach","kneel",Mathf.SmoothStep(.32f,.56f,centre.Y));
                 else worker.Pose("kneel","carry",reach);
+                worker.Walk(sample,weight);
+                worker.Act(clock,variant,centre,weight,panel:true);
                 // Preserve space for shell and visor even when the mechanic
                 // leans over a tall bumper. Step back before solving the arms.
                 var helmet=worker.HelmetCentre-part.Position-box.GetCenter();

@@ -482,6 +482,7 @@ public partial class Studio
     }
     void RestartSession()
     {
+        if(firstDrive!=null) { RestartFirstDrive(); return; }
         EndSession();
         StartSession();
     }

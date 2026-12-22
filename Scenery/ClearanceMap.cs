@@ -13,7 +13,6 @@ public sealed partial class ClearanceMap
     private Probe[] _probes = [];
     private int _count;
     private float _maxRadius;
-    private float[] _strength = [];
     public bool Street {get; private set;}
     public float WallGap => Street ? 6f : 8;
     private float _halfWidth;
@@ -49,8 +48,10 @@ public sealed partial class ClearanceMap
     }
 
     public (float start, float stop) Gravel(int index, int side)
+        => GravelProfile(Edge(index,side).Strength);
+
+    private (float start,float stop) GravelProfile(float strength)
     {
-        float strength = _strength[index]*side;
         if (strength <= .001f) return (0,0);
         float start = _halfWidth+4.5f;
         return (start+3*strength,start+21*strength);

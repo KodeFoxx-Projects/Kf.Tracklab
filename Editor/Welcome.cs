@@ -157,6 +157,8 @@ public partial class Studio
         Button(designer,"Open designer",EnterStudio,"draw",keyboardFocus?padArea==designer:!usingPad);
         Button(hotlap,"Hotlap",()=>{EnterStudio(); PrepareRace();},"flag",keyboardFocus?padArea==hotlap:usingPad,padDefault:true);
         Button(new(x,y+183,336,52),"Circuit library",()=>Open(Dialog.Library),"open");
+        firstDriveButton=new(x,y+1,336,36);
+        Button(firstDriveButton,"First drive   ·   Teach the AI",OpenFirstDrive,hint:"Try a copy of Meadow Club");
         Button(new(x-9,Size.Y-85,106,42),"Theme",()=>Open(Dialog.Themes),"palette",bare:true);
         IconButton(new(x+95,Size.Y-84,40,40),muted?"mute":"sound",()=>{muted=!muted;SavePreferences();},"Sound");
         Button(new(x+138,Size.Y-84,79,40),"Mix desk",ToggleMix,bare:true,hint:"Mix desk  ·  F6");

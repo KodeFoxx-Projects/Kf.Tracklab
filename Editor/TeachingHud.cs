@@ -74,10 +74,21 @@ public partial class Studio
     float TeachingHud()
     {
         var cue=TeachingStatus();
-        if(cue.State==TeachingState.Hidden) return 0;
+        if(cue.State==TeachingState.Hidden && (firstDrive==null || changingWeather || race.PitRequested ||
+            race.StagingCrash || race.NeedsRecovery || racePaused || inRecovery || hudHidden)) return 0;
         float x=Size.X-261,h=TeachingHeight(Size.Y);
         const float y=228;
         Glass(x,y,237,h,.95f,.84f);
+        if(cue.State==TeachingState.Hidden && firstDrive is {} intro)
+        {
+            string titleText=intro.Baseline==0?"FIRST DRIVE   /   AI LAP":
+                intro.Interrupted>=0?"TRY A CLEAN EXIT":intro.Knot>=0?$"T{layout.TurnNumber(intro.Knot)}   /   CLEAN":"FIRST DRIVE";
+            string instruction=intro.Baseline==0?(race.AutoDrive?"Pauses after a timed lap":"Hand back for a baseline"):
+                "Pause → First drive";
+            Label(titleText,x+13,y+h*.29f,12,CoastColor,bold);
+            Label(instruction,x+13,y+h*.66f,14,White,bold,0,211);
+            return y+h+6;
+        }
         if(cue.State==TeachingState.Pending)
         {
             Box(new(x,y,3,h),CoastColor);

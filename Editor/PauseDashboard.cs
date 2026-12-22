@@ -12,6 +12,7 @@ public partial class Studio
 
     void PauseDashboard()
     {
+        if(dialog==Dialog.FirstDrive) { DrawFirstDrive(); return; }
         if(lapScreen) { DrawLapReview(); return; }
         float left=PauseLeft,y=PauseTop,right=Size.X-left;
         var panel=new Rect2(left,y,right-left,532);
@@ -21,7 +22,12 @@ public partial class Studio
         Box(panel,Panel,16);
         Line(left+264,y+22,left+264,y+510,Divider);
         float x=left+22;
-        Label("Paused",x,y+40,26,Text,bold);
+        if(firstDrive!=null && practice==null)
+        {
+            firstDriveButton=new(x,y+20,134,38);
+            Button(firstDriveButton,"First drive",()=>Open(Dialog.FirstDrive),hint:"Review your corner");
+        }
+        else Label("Paused",x,y+40,26,Text,bold);
         IconButton(new(x+141,y+20,38,38),"settings",GraphicsOptions,"Graphics, captions and controller setup   ·   F10");
         IconButton(new(x+182,y+20,38,38),DisplayIcon,ToggleFullScreen,DisplayHint);
         Button(new(x,y+80,110,46),"Resume",()=>PauseRace(false),"play",true,padDefault:!pauseHelp);

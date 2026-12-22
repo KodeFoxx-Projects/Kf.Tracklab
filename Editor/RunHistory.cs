@@ -218,6 +218,7 @@ public partial class Studio
     void FinishTraceLap()
     {
         bool valid=!changingWeather && race.LastCrossingTimed;
+        firstDrive?.Crossing(valid,owners,race.LastLap,runLap);
         if(valid)
         {
             timingResults[0]=GateResult(0,race.LastLap,owners);

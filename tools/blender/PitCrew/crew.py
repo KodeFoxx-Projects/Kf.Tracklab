@@ -203,9 +203,16 @@ def uniform(m, rest, style):
         depth = 1 if name.startswith(("Shin","Boot")) else width
         m.base = m.base @ Matrix.Diagonal((width,depth,1,1))
     part('Pelvis')
-    m.loft([(-.107,.10,.082),(-.081,.144*hips,.111),(-.048,.184*hips,.130,-.009),
-            (.006,.195*hips,.134,-.008),(.054,.182*hips,.125),(.108,.155*waist,.116)],
-           PRIMARY,22,exponent=.87)
+    # Keep the rise inside the waistband. The two trouser legs carry
+    # the outer volume as the wearer moves from standing into a squat.
+    m.loft([(-.077,.078,.050,.009),(-.063,.118*hips,.077,.006),
+            (-.042,.149*hips,.094,.004),(-.01,.167*hips,.103),
+            (.024,.173*hips,.107),(.052,.170*hips,.108),(.076,.165*waist,.106),
+            (.106,.153*waist,.102)],PRIMARY,22,exponent=.98)
+    # A stretch panel under the belt bridges the lumbar fold at full reach.
+    # The belt follows the pelvis at its lower edge, then turns with the back.
+    m.loft([(.018,.158*hips,.099),(.036,.170*hips,.119),(.065,.167*hips,.121),
+            (.086,.154*waist,.105)],PRIMARY,22,exponent=.92)
     part('Chest')
     # Cut the side panels into the suit surface. Slightly irregular rings
     # give the fireproof fabric some slack above and below the belt.
@@ -336,8 +343,8 @@ def uniform(m, rest, style):
                 m.tube((sign*.048,(j-1.5)*.018,-.045),(sign*.048,(j-1.5)*.018,-.009),
                        .004,DARK,6)
         part('Thigh'+side)
-        m.loft([(-.071,.058,.066),(-.041,.087,.103),(.008,.101,.117),(.068,.106,.125),
-                (.131,.103,.119),(.183,.098,.113),(.251,.091,.102),
+        m.loft([(-.052,.049,.048),(-.03,.069,.074),(.008,.081,.090),(.068,.091,.103),
+                (.131,.094,.108),(.183,.093,.106),(.251,.091,.102),
                 (.274,.093,.106),(.301,.088,.098),(.346,.08,.09),(.371,.084,.093),
                 (.388,.078,.086),(.408,.081,.088),(.441,.072,.077),(.476,.063,.055)],
                [panel]*10+[PRIMARY]*2+[DARK]*3,20)
@@ -379,6 +386,28 @@ def bone_matrix(m):
     return m @ Matrix.Rotation(pi/2,4,'X')
 
 
+def tailor(body, parts, rest):
+    # Blend skin weights across the waist and the tops of the sleeves,
+    # thighs and shins. Local coordinates keep both detail levels identical.
+    for limb, parent, start, end, influence in [
+            ("Chest", "Pelvis", .056, .214, .98),
+            ("ThighL", "Pelvis", -.04, .149, .65),
+            ("ThighR", "Pelvis", -.04, .149, .65),
+            ("ShinL", "ThighL", -.025, .078, .38),
+            ("ShinR", "ThighR", -.025, .078, .38),
+            ("ForearmL", "UpperArmL", -.053, .070, .46),
+            ("ForearmR", "UpperArmR", -.053, .070, .46)]:
+        local = rest[limb][1].inverted()
+        for i in parts.groups[limb]:
+            t = (end - (local @ parts.vertices[i]).z) / (end-start)
+            if t <= 0:
+                continue
+            t = min(1.,t)
+            w = influence*t*t*(3-2*t)
+            body.vertex_groups[limb].add([i], 1-w, 'REPLACE')
+            body.vertex_groups[parent].add([i], w, 'REPLACE')
+
+
 def crew(low, mats):
     rest = pose('clear')
     bodies=[]
@@ -386,6 +415,7 @@ def crew(low, mats):
         mesh = Parts(low)
         uniform(mesh, rest, style)
         bodies.append(mesh.make(cut[0], mats))
+        tailor(bodies[-1], mesh, rest)
     rig = bpy.data.objects.new("Crew", bpy.data.armatures.new("PitSkeleton"))
     bpy.context.collection.objects.link(rig)
     bpy.context.view_layer.objects.active = rig
@@ -607,8 +637,9 @@ def main():
             target=Path(sys.argv[sys.argv.index('--review')+1]).resolve()
             target.mkdir(parents=True,exist_ok=True)
             review(low,rig,body,actions,target)
-        tools(low, reset())
-        export('ToolsLow' if low else 'Tools', False)
+        if '--crew-only' not in sys.argv:
+            tools(low, reset())
+            export('ToolsLow' if low else 'Tools', False)
 
 
 if __name__ == '__main__':

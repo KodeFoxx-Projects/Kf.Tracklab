@@ -28,7 +28,7 @@ public sealed partial class HotLap
     public bool AutoDrive { get; set; } = true;
     public V Position { get; private set; }
     public V Forward { get; private set; }
-    public float Speed => Math.Abs(_velocity);
+    public float Speed => _spinning?float.Hypot(_velocity,SideSpeed):Math.Abs(_velocity);
     public float Slip { get; private set; }
     public float Rpm { get; private set; }
     public float TyreTemp { get; private set; }

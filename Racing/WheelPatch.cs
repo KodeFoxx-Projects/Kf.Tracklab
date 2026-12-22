@@ -28,7 +28,8 @@ public sealed partial class HotLap
     void UpdateWheelPatches(float dt,float mass,float normal,float height,float lateral,
         float curvature,float fx,float fy,float rx,float ry,float frontGrip,float rearGrip,float roadGrip)
     {
-        float speed=Math.Abs(_velocity);
+        if(_predictingCrash) return;
+        float speed=Speed;
         float spacing=.84f*_car.HalfWidth;
         float transfer=Math.Clamp(lateral*height/(2*spacing*normal),-.43f,.43f);
         var right=SurfaceMap.Right(Forward);

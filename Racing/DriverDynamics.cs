@@ -16,6 +16,54 @@ public sealed partial class HotLap
     public int DriverMistakes { get; private set; }
     private bool _missingApex;
 
+    private bool _spinning;
+
+    // Solve the two slipping axles in ground coordinates while the body
+    // turns across its trajectory. Each lateral force opposes the motion
+    // at its axle, including rotation about the centre of mass.
+    void SlideAfterImpact(float dt,float front,float cosine,float gravity,float downhill,float coast,
+        float frontGrip,float rearGrip,float curvature,ref float fx,ref float fy,ref float rx,ref float ry)
+    {
+        float speed=_velocity*cosine;
+        float initialYaw=YawRate;
+        float arm=(1-front)*_car.Wheelbase, tail=front*_car.Wheelbase;
+        float angle=curvature*_car.Wheelbase;
+        float c=1/MathF.Sqrt(1+angle*angle),s=c*angle;
+        float frontSide=SideSpeed+initialYaw*arm;
+        float along=speed*c+frontSide*s;
+        float across=frontSide*c-speed*s;
+        // Each pedal force consumes part of that axle’s grip circle.
+        static float Force(float slip,float speed,float capacity,ref float pedal)
+        {
+            if(pedal<0) pedal*=Math.Clamp(speed,-1,1);
+            pedal=Math.Clamp(pedal,-capacity,capacity);
+            float lateral=MathF.Sqrt(Math.Max(0,capacity*capacity-pedal*pedal));
+            return -lateral*Math.Clamp(slip/(.8f+.075f*Math.Abs(speed)),-1,1);
+        }
+        float lateral=Force(across,along,frontGrip,ref fx);
+        fy=fx*s+lateral*c;
+        fx=fx*c-lateral*s;
+        ry=Force(SideSpeed-initialYaw*tail,speed,rearGrip,ref rx);
+        float inertia=(_car.Wheelbase*_car.Wheelbase+4*_car.HalfWidth*_car.HalfWidth)/12;
+        float torque=arm*fy-tail*ry;
+        YawRate+=dt*torque/inertia;
+        float heading=(initialYaw+YawRate)*dt*.5f;
+        var (sn,cs)=MathF.SinCos(heading);
+        var right=SurfaceMap.Right(Forward);
+        var previous=Forward*speed+right*SideSpeed;
+        var velocity=previous+dt*(Forward*((fx+rx+gravity)*cosine)+right*(fy+ry+downhill));
+        velocity*=Math.Max(0,1-dt*coast/Math.Max(.01f,velocity.Length()));
+        Position+=dt*.5f*(previous+velocity);
+        Forward=Vector2.Normalize(Forward*cs+right*sn);
+        SideSpeed=Vector2.Dot(velocity,SurfaceMap.Right(Forward));
+        _velocity=Vector2.Dot(velocity,Forward)/cosine;
+        Slip=Math.Max(Slip,Math.Clamp(Math.Abs(SideSpeed)/4,0,1));
+        // Return to the ordinary tyre model only once the rear aligns
+        // or the car is almost stopped. A backwards slide keeps its momentum.
+        if(velocity.LengthSquared()<1 || Math.Abs(SideSpeed)<1 && Math.Abs(YawRate)<.35f && _velocity>=-5)
+            _spinning=false;
+    }
+
     private float SteeringResponse(float target)
     {
         if (AutoDrive) return 52;
@@ -37,6 +85,7 @@ public sealed partial class HotLap
     private void ResetDynamics()
     {
         LateralG = LongitudinalG = PeakG = DriverError = 0;
+        _spinning=false;
         _pitchLoad = YawRate = SideSpeed = FrontUtilisation = RearUtilisation = 0;
         GamepadDriving = BrakeLimited = TractionLimited = false;
         Array.Clear(_patches);
