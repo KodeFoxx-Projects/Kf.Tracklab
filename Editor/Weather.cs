@@ -14,7 +14,7 @@ public partial class Studio
     readonly StringName rainDensityParam=new("density"),rainClockParam=new("clock"),
         rainRushParam=new("rush"),rainAspectParam=new("aspect");
     readonly float[] sprayBuffer=new float[SprayPairs*2*12];
-    readonly (Vector3 centre,Vector3 side,float strength)[] sprayTrail=new (Vector3,Vector3,float)[SprayPairs];
+    readonly (Vector3 centre,Vector3 side,Vector2 strength)[] sprayTrail=new (Vector3,Vector3,Vector2)[SprayPairs];
     int sprayIndex;
 
     void SetWeather(float amount)
@@ -67,7 +67,7 @@ public partial class Studio
         }
         if(racePaused) return;
         float water=race.Wetness>0 || changingWeather?race.LocalWetness:rainLevel;
-        if(water<=0 || inRecovery || race.Surface is Surface.Gravel or Surface.Grass)
+        if(water<=0 || inRecovery)
         {
             if(spray.Visible) Array.Clear(sprayTrail);
             spray.Hide();
@@ -78,7 +78,14 @@ public partial class Studio
         sprayClock+=dt;
         if(sprayClock<1f/30) return;
         sprayClock%=1f/30;
-        float strength=Mathf.SmoothStep(3,56,race.Speed)*water;
+        float Strength(int corner)
+        {
+            var patch=race.Patch(corner);
+            if(!patch.Rubber || patch.Load<=0 || patch.Surface is Surface.Gravel or Surface.Grass ||
+                race.Wheel(corner) is WheelDamage.Detached or WheelDamage.Hanging) return 0;
+            return Mathf.SmoothStep(3,56,race.Speed)*(race.Wetness>0 || changingWeather?patch.Water:water);
+        }
+        var strength=new Vector2(Strength(2),Strength(3));
         var transform=model.GlobalTransform;
         bool truck=carClass==CarClass.Truck;
         float axle=carClass switch {CarClass.GT=>1.38f,CarClass.ClioCup=>1.29f,CarClass.M2CS=>1.35f,_=>1.8f};
@@ -87,12 +94,14 @@ public partial class Studio
         int n=0;
         for(int i=0;i<SprayPairs;i++)
         {
-            var (point,side,power)=sprayTrail[(sprayIndex+SprayPairs-i)%SprayPairs];
-            if(power<=.001f || point.DistanceSquaredTo(transform.Origin)>50*50) continue;
+            var (point,side,powers)=sprayTrail[(sprayIndex+SprayPairs-i)%SprayPairs];
+            if(point.DistanceSquaredTo(transform.Origin)>50*50) continue;
             float age=(float)i/SprayPairs;
-            float spread=.45f+age*(1.5f+2.6f*power);
             for(int sign=-1;sign<=1;sign+=2)
             {
+                float power=sign<0?powers.X:powers.Y;
+                if(power<=.001f) continue;
+                float spread=.45f+age*(1.5f+2.6f*power);
                 var p=point+side*(sign*((truck?1.02f:.84f)+age*1.1f));
                 p.Y+=age*(.72f+1.23f*power);
                 sprayBuffer[n]=spread;

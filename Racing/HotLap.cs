@@ -36,6 +36,7 @@ public sealed partial class HotLap
     public float Fuel { get; private set; }
     public int Gear { get; private set; }
     public float Steering { get; private set; }
+    internal float RequestedSteering { get; private set; }
     public float Throttle { get; private set; }
     public float Brake { get; private set; }
     public Surface Surface { get; private set; }
@@ -178,7 +179,7 @@ public sealed partial class HotLap
         RefreshContacts();
         _state = State.Box;
         _wait = 2;
-        _reverseHold = _velocity = Steering = Brake = Throttle = TargetSpeed = Slip = 0;
+        _reverseHold = _velocity = RequestedSteering = Steering = Brake = Throttle = TargetSpeed = Slip = 0;
         ResetDynamics();
         ResetSignals();
         ResetOrders();
@@ -239,6 +240,7 @@ public sealed partial class HotLap
         }
         else if (AutoDrive) (steer, throttle, brake) = Drive(dt);
         else TargetSpeed = _weave = 0;
+        RequestedSteering=steer;
         Integrate(dt, steer, throttle, brake);
         UpdateCooling(dt,AppliedThrottle,Rpm);
         RefreshContacts();

@@ -231,6 +231,13 @@ def run_probe(game, folder, marker, *probes, project=None):
         # ExceptionUtils and the bridge can repeat before the first game
         # frame. Preserve the getter and its caller in both Windows and Mac logs.
         frames = list(dict.fromkeys(re.findall(r"\b(?:Godot|TrackLab|System)\.[\w.]{1,120}(?=\()", combined)))
+        # A first-chance trace can be the only place where the caller still
+        # exists. Only pass known symbol formats from this one diagnostic.
+        trace = re.search(r"^INTRO_HANDLE (.+)$", console, re.M)
+        if trace and "--intro-controls-probe" in probes:
+            symbols = [name for name in trace.group(1).strip().split(" -> ")
+                       if re.fullmatch(r"(?:Godot|TrackLab)\.[\w.]{1,120}", name)]
+            frames = list(dict.fromkeys(symbols + frames))
         reason = "probe failure"
         if "handle is not initialized" in combined.lower():
             reason = "uninitialized handle (#115)"

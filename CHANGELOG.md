@@ -2,6 +2,13 @@
 
 ## TrackLab 0.5 development
 
+Build `0.5-20261222.122917` · Preview 80
+
+- Compare a Formula car and a Clio Cup through three dry practice examples. Guess which line will win, then check the time 80 metres past the exit.
+- Wheels now show individual slip and leave different marks during controlled braking, a lockup and a slide. A small drop in speed near a shift point no longer triggers an immediate downshift and upshift.
+- Escape terrain follows the barrier height where roads pass close together. This keeps the car visible on the raised sections at Eifel GP.
+- [Measured AI choices](docs/Automatic-lines.md) cover both a built-in circuit and a new drawing in dry and wet conditions.
+
 Build `0.5-20261222.121153` · Preview 78 · [Windows checks](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/189#issuecomment-7948633106)
 
 - Cars sliding sideways can now hit the exposed end of a wall between the axle and the centre of the car. The recovery truck checks the space for its bed and load before moving in.

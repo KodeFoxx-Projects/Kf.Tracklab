@@ -47,6 +47,7 @@ public sealed partial class CornerPractice
     internal float? DownstreamTime { get; private set; }
     internal float DownstreamSpeed { get; private set; }
     internal float DownstreamGate => Math.Min(_exit + 80, _finish);
+    internal (float Exit,float Gate) DistancesFromApex => (_exit-_apex,DownstreamGate-_apex);
     public float Time { get; private set; }
     public bool HasReference => _evidence[0].Runs > 0;
     public bool HasInsideKerb => _insideKerb!=0;

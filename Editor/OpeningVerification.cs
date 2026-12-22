@@ -73,7 +73,28 @@ public partial class Studio
 
     // --smoke --intro-controls-probe runs in a temporary profile, including
     // with the dummy audio driver. Use actual input and both channel players.
+    // Godot catches bridge exceptions before the probe sees them. Capture
+    // the managed caller at throw time, without paths, messages or arguments.
     async Task VerifyIntroControls(Func<Task> frame)
+    {
+        int failures=0;
+        void Observe(object? sender, System.Runtime.ExceptionServices.FirstChanceExceptionEventArgs args)
+        {
+            if(args.Exception is not InvalidOperationException error ||
+                !error.Message.Contains("Handle is not initialized", StringComparison.Ordinal) ||
+                Interlocked.Increment(ref failures)!=1) return;
+            var stack=new System.Diagnostics.StackTrace(false).GetFrames()
+                .Select(f=>f.GetMethod()).Where(m=>m?.DeclaringType!=null)
+                .Take(32).Select(m=>m!.DeclaringType!.FullName+"."+m.Name);
+            Console.Error.WriteLine("INTRO_HANDLE "+string.Join(" -> ",stack));
+        }
+        AppDomain.CurrentDomain.FirstChanceException+=Observe;
+        try { await CheckIntroSequence(frame); }
+        finally { AppDomain.CurrentDomain.FirstChanceException-=Observe; }
+        if(failures!=0) throw new InvalidOperationException("Handle is not initialized during intro");
+    }
+
+    async Task CheckIntroSequence(Func<Task> frame)
     {
         void Check(bool ok,string reason)
         {

@@ -78,8 +78,42 @@ public sealed partial class HotLap
             Strike(41,corner);
             Check(car.HasLostWheel && !car.BareRim(corner) && car.BrakeDamage>0 &&
                 (corner<2 ? car.SteeringDamage==1 : car.EngineDamage>0),"direct separation");
+            // Repeat a complete stop with the built-in recovery clock. The
+            // scene owns the truck in game, but the same flags and repair
+            // state must survive until the recovery service in simulation.
+            (int red,int service,int release,V position,V heading) Recover(bool retained)
+            {
+                car=new HotLap(track,layout,line,type,RunPlan.Push);
+                if(wet) Check(car.ConfigureTyres(TyreCompound.Wet,1),"wet road");
+                Launch();
+                car.AutoDrive=true;
+                Strike(retained?(car._car.OpenWheel?31:38)/1.1f:41,corner);
+                Check(car.Flag==TrackFlag.DoubleYellow && car.HasHangingWheel==retained &&
+                    car.HasLostWheel!=retained && car.NeedsRecovery,"initial stop");
+                int red=0,service=0;
+                for(int tick=1;tick<=120*40;tick++)
+                {
+                    car.Step(dt,0,0,0);
+                    if(car.Flag==TrackFlag.Red && red==0) red=tick;
+                    if(car.ServiceRemaining>0 && service==0)
+                    {
+                        Check(red>0 && tick-red>=599 && car.LastService.Reason==PitWork.Recovery &&
+                            car.Damage==0 && !car.EngineCut && !car.NeedsRecovery,"garage clearance");
+                        service=tick;
+                    }
+                    if(car.CompletedStops==0) continue;
+                    Check(service>0 && Math.Abs((tick-service)*dt-car.LastService.Duration)<.01f &&
+                        car.Flag==TrackFlag.Green && car.CompletedStops==1 && !car.UnsafeComponents &&
+                        car.Wheel(corner)==WheelDamage.Intact && car.LapValid,"release and restart");
+                    return (red,service,tick,car.Position,car.Forward);
+                }
+                throw new Exception($"Wheel recovery timed out · {type} · {corner}");
+            }
+            foreach(bool retained in new[]{true,false})
+                Check(Recover(retained)==Recover(retained),"recovery replay changed");
             checks++;
         }
+        Console.WriteLine($"Wheel recovery passed · {checks*2} matched pairs · grip, flags, automatic service and restart");
         Console.WriteLine($"Wheel damage passed · {checks} wet/dry corner cases · puncture, tyre loss, rim fracture, hanging, detach, stop and repair");
         var strikes=new HashSet<BarrierImpact>();
         foreach(int seed in new[]{211,212,213,224})

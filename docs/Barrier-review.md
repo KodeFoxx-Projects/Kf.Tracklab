@@ -89,6 +89,20 @@ A separate set of 60 approaches starts the car's nose 10 m from concrete at 40 m
 
 These are game tuning checks. The approaches cover different distances on each surface and do not estimate real-world braking or crash safety.
 
+## Elevation and service roads
+
+The two straights by the Eifel GP hairpin are close together at different heights. The old landscape could place the car under the gravel. The protected verge now extends the road grade and banking to the barrier. A spatial index lets the car and cameras query the same two triangles drawn under each section.
+
+The Windows x64 check used the [preview 77 source](https://github.com/KodeFoxx-Projects/Kf.Tracklab/commit/68ad50c7a9132dcc85ea4e73443ea49e79e2e407f3a947b2b85b27e5ed6c7680) with the [preview 79 wall changes](https://github.com/KodeFoxx-Projects/Kf.Tracklab/commit/e49b612f3f5ccf67d94cbdccb4f1208c384c11f68bc9a73bdfd050905af298a4), the new verge and an isolated camera. Among 211,110 endpoints and midpoints, 901 previously differed from the wall grade by more than 40 cm. The largest error was 9.397 m in the fast rebuild. The [permanent check](../Editor/CircuitChecks.cs) adds a sample 1.6 m inside every face. Run `--smoke --circuit-probe` with an isolated profile. All 281,480 samples passed in full and fast rebuilds of the 14 layouts and a graded four-point circuit. Maximum error was 0.008 mm against a 2 mm limit.
+
+The three rows show Eifel GP road samples 445, 456 and 661. Each row pairs the old and corrected full rebuild, followed by the old and corrected fast rebuild with lighter scenery. The car previously sat 2.25–6.97 m below its intended height at these six poses.
+
+![Formula car sinking below Eifel GP gravel in the old views and resting beside the tyre belt in the corrected views](media/05-barrier-terrain.jpg)
+
+Godot 4.8 .NET, RTX 4080, OpenGL, dry, 960 × 600. Four warm-up draws preceded 31 synchronized draws per pose. The median of the three median draw times changed from 2.276 to 1.495 ms at full detail and from 0.902 to 0.793 ms in fast rebuilds. The corrected views used 261–262 draws at full detail and 261 in fast rebuilds. The old version ran first, and the change in visibility affects the work submitted. These stationary shots exclude loading, driving and presentation.
+
+The same isolated check tested the 16 rendered service roads at each of Heathrow GP, Club and Runway in both rebuilds. All 44,832 road and wall bounds comparisons cleared the pit and course barriers by at least 80.44 m after reserving 1.12 m for the barrier and allowing for pit wall thickness.
+
 ## Surface marks and compression
 
 The latest strike leaves a scuff along the sliding direction. Its strength follows closing speed. The solver's compression controls a local visual crease of up to 18 cm. Concrete has zero compression and keeps its shape. The physical collision face stays fixed. A later impact replaces the mark. The replay hides it until the contact frame, and ending the session clears it.

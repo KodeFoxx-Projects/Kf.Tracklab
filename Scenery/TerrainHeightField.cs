@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Godot;
 using V = System.Numerics.Vector2;
 
@@ -34,6 +35,8 @@ internal sealed class TerrainHeightField
 
     public void Build(Circuit c, Layout l, bool fast, ClearanceMap clearance)
     {
+        _shoulders.Clear();
+        _links.Clear();
         _layout = l;
         _half = c.Width*.5f;
         V lo = default, hi = default;
@@ -76,6 +79,8 @@ internal sealed class TerrainHeightField
             _origin = lo - new V(pad*_step);
             int Count(float extent) => ((int)MathF.Ceiling(extent/_step) + pad*2 + 15)/16*16 + 1;
             Allocate(Count(size.X),Count(size.Y));
+            if (_first.Length < _points.Length) _first = new int[_points.Length];
+            else Array.Clear(_first,0,_points.Length);
             ShapeLandscape(l.Road);
             Array.Fill(_dist,float.MaxValue);
             Array.Clear(_sum);
@@ -278,6 +283,46 @@ internal sealed class TerrainHeightField
         return d+(c-d)*(1-u)+(b-d)*(1-v)+.5f;
     }
 
+    // The low-resolution grass mesh can dip well below runoff when two
+    // adjacent bends sit at different elevations. Index the two triangles
+    // of each protected verge so wheels, camera and the belt agree there.
+    private readonly List<(Vector3 A,Vector3 B,Vector3 C,Vector3 D)> _shoulders=new();
+    private readonly List<(int Face,int Next)> _links=new();
+    private int[] _first=[];
+
+    public bool Shoulder(Vector3 a,Vector3 b,Vector3 c,Vector3 d)
+    {
+        if(_flat || _cols<3) return false;
+        int id=_shoulders.Count;
+        _shoulders.Add((a,b,c,d));
+        Vector3 min=a.Min(b).Min(c).Min(d), max=a.Max(b).Max(c).Max(d);
+        V lo=(new V(min.X,min.Z)-_origin)/_step;
+        V hi=(new V(max.X,max.Z)-_origin)/_step;
+        for(int y=Math.Max(0,(int)lo.Y);y<=Math.Min(_rows-1,(int)hi.Y);y++)
+        for(int x=Math.Max(0,(int)lo.X);x<=Math.Min(_cols-1,(int)hi.X);x++)
+        {
+            int bin=y*_cols+x;
+            _links.Add((id,_first[bin]));
+            _first[bin]=_links.Count;
+        }
+        return true;
+    }
+
+    private static bool OnTriangle(Vector3 a,Vector3 b,Vector3 c,V p,out float h)
+    {
+        var x=b-a;
+        var y=c-a;
+        p-=new V(a.X,a.Z);
+        float det=x.X*y.Z-x.Z*y.X;
+        h=0;
+        if(Math.Abs(det)<1e-6f) return false;
+        float u=(p.X*y.Z-p.Y*y.X)/det;
+        float v=(p.Y*x.X-p.X*x.Z)/det;
+        if(u<-.0002f || v<-.0002f || u+v>1.0002f) return false;
+        h=a.Y+u*x.Y+v*y.Y;
+        return true;
+    }
+
     public float HeightAt(V p)
     {
         float h=Ground(p,out _);
@@ -285,6 +330,13 @@ internal sealed class TerrainHeightField
         V grid=(p-_origin)/_step;
         int x=(int)MathF.Round(grid.X), y=(int)MathF.Round(grid.Y);
         if (x<=0 || x>=_cols-1 || y<=0 || y>=_rows-1) return h;
+        for(int link=_first[(int)grid.Y*_cols+(int)grid.X];link>0;)
+        {
+            var (id,next)=_links[link-1];
+            var (a,b,c,d)=_shoulders[id];
+            if(OnTriangle(a,b,c,p,out float height) || OnTriangle(a,c,d,p,out height)) return height;
+            link=next;
+        }
         int cell=y*_cols+x;
         if (_weight[cell]<=0) return h;
         int index=_nearest[cell];

@@ -411,6 +411,7 @@ public sealed partial class HotLap
         Position += (horizontal * dt * .5f) * (Forward + forward);
         Position += (.5f*dt)*(previousSide*SurfaceMap.Right(Forward)+SideSpeed*SurfaceMap.Right(forward));
         Forward = V.Normalize(forward);
+        UpdateWheelPatches(dt,mass,normal,height,lateral,curvature,fx,fy,rx,ry,frontGrip,rearGrip,.5f*(left+right));
         float load = Math.Min(1, demand);
         HeatTyres(dt, load, longitudinal / grip);
         // The slip cue starts before saturation. Mild scrub generates much
@@ -420,7 +421,12 @@ public sealed partial class HotLap
         Fuel = Math.Max(0, Fuel - dt * (.000012f + Speed * (.0000016f + .0000032f * Throttle)));
 
         float upshift = _car.TopSpeed / (_car.Gears + 1);
-        Gear = _velocity < -.1f ? -1 : Math.Clamp((int)(Speed / upshift), 1, _car.Gears);
+        int nextGear = _velocity < -.1f ? -1 : Math.Clamp((int)(Speed / upshift), 1, _car.Gears);
+        // A shallow dip through the shift point shouldn't blip the engine twice.
+        // Leave reverse and multi-gear speed changes (e.g. after a hit) immediate.
+        if (nextGear > 0 && nextGear == Gear - 1 && Speed >= Gear * upshift - .5f)
+            nextGear = Gear;
+        Gear = nextGear;
         Rpm = EngineCut ? 0 : Math.Clamp(Speed / (upshift * (Math.Abs(Gear) + 1)) + Throttle * .045f, .14f, 1);
     }
 

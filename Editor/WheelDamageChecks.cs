@@ -12,6 +12,11 @@ public partial class Studio
     {
         if(!isolated) throw new InvalidOperationException("Wheel damage requires an isolated profile");
         SetProcess(false);
+        if(OS.GetCmdlineUserArgs().Contains("--patch-motion"))
+        {
+            await VerifyPatchMotion(capture);
+            return;
+        }
         if(OS.GetCmdlineUserArgs().Contains("--incident-motion"))
         {
             await VerifyIncidentMotion(capture);
@@ -117,6 +122,91 @@ public partial class Studio
         live.Free(); replay.Free();
         if(DisplayServer.GetName()!="headless") await CaptureWheelDamage(capture);
         GD.Print($"Wheel damage passed · {models} models · {incidents} corner cycles · tyre, rim, link, hub, replay and repair");
+    }
+
+    async Task VerifyPatchMotion(Func<string,Task> capture)
+    {
+        static void Check(bool success,string detail)
+        {
+            if(!success) throw new InvalidOperationException("Wheel patches · "+detail);
+        }
+        bool render=DisplayServer.GetName()!="headless";
+        float dryOpacity=0;
+        foreach(string name in new[]{"Controlled","Lock","Wet","Slide","Runoff"})
+        {
+            bool wet=name=="Wet";
+            Switch(examples.Single(t=>t.Name=="Highbank Oval").Copy());
+            carClass=CarClass.GT;
+            PrepareRace();
+            conditions=wet?3:0;
+            selectedTyres=wet?TyreCompound.Wet:TyreCompound.Hard;
+            StartSession();
+            CancelCircuitFlyover();
+            muted=hudHidden=true;
+            controlsTime=captionMode=0;
+            ResetRadio();
+            fpsText.Hide();
+            route.Hide();
+            SetBroadcast(0);
+            SetCinematicFocus(0,0,0);
+            var centre=layout.Road.Select(s=>s.Position).ToArray();
+            if(name=="Runoff")
+                for(int i=0;i<centre.Length;i++)
+                    centre[i]+=SurfaceMap.Right(layout.Road[i].Tangent)*(track.Width*.5f+5.3f);
+            race.RollingStart(new(centre,new RaceLine(track,layout).Speeds),layout.Length*.5f,36);
+            race.AutoDrive=false;
+            CameraMode(Chase.Chase);
+            route.Hide();
+            int locks=0;
+            float peak=0,gain=0;
+            for(int tick=0;tick<136;tick++)
+            {
+                float brake=name switch {"Controlled"=>.70f,"Slide"=>.43f,"Runoff"=>0,_=>1};
+                race.Step(StepTime,name=="Slide"?(tick<75?.98f:-.66f):0,0,brake);
+                UpdateVehicle(StepTime);
+                FollowCar(StepTime);
+                var contact=race.Tyres;
+                LeaveMarks(contact);
+                if(wet) UpdateWeather(StepTime);
+                peak=Math.Max(peak,contact.Scrub);
+                sound.Follow(race,StepTime,0,contact);
+                gain=Math.Max(gain,sound.Gains.Scrub);
+                for(int i=0;i<4;i++) if(race.Patch(i).Locked) locks++;
+            }
+            var mm=rubber.Multimesh;
+            int samples=mm.VisibleInstanceCount;
+            Check((samples==0)==(name=="Controlled"),name+" mark count "+samples);
+            Check(name is not ("Lock" or "Wet") || locks>0,name+" missing lock");
+            Check(name is "Controlled" or "Runoff" || gain>.25f,name+" scrub audio");
+            float opacity=0;
+            // The headless renderer has no instance data readback.
+            for(int i=0;render && i<samples;i++)
+            {
+                var transform=mm.GetInstanceTransform(i);
+                var data=mm.GetInstanceCustomData(i);
+                Check(transform.IsFinite() && transform.Basis.Z.Length() is >.22f and <2.1f,name+" continuity");
+                Check((data.B>0)==(name=="Runoff") && data.G>0,name+" material");
+                if(name is "Lock" or "Wet")
+                    Check(transform.Basis.Z.Normalized().Dot(World(race.Forward))<-.9f,name+" direction");
+                opacity=Math.Max(opacity,data.G);
+            }
+            if(name=="Lock") dryOpacity=opacity;
+            if(render && wet) Check(opacity<dryOpacity && spray.Visible,"water and spray");
+            await capture("Patches-"+name+"-Chase");
+            CameraMode(Chase.Director);
+            route.Hide();
+            await capture("Patches-"+name+"-TV");
+            var target=model.Position+model.Basis.Z*9;
+            Shot(target+model.Basis*new Vector3(3,14,9),target,58);
+            await capture("Patches-"+name+"-Detail");
+            Check(mm.VisibleInstanceCount==samples,name+" duplicate marks on camera change");
+            for(int i=0;i<40*120;i++) LeaveMarks(default);
+            Check(mm.VisibleInstanceCount==0 && !stamping,name+" stale marks");
+            GD.Print($"Patch motion {name} · {samples} segments · {locks} locked wheel ticks · scrub {peak:F3} · gain {gain:F3} · opacity {(render?opacity.ToString("F3"):"not rendered")}");
+            EndSession();
+        }
+        GD.Print(render?"Patch motion passed · five approaches · Chase, TV and detail":
+            "Patch motion passed · five approaches · headless simulation");
     }
 
     static void VerifyLooseClearance()

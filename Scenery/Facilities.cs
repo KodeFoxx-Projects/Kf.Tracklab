@@ -25,7 +25,7 @@ public partial class CircuitWorld
             for(int side=-1;side<=1;side+=2)
             {
                 var face=_clearance.Face(i,side);
-                if(face.Material!=BarrierMaterial.Open) DrawBarrier(a,b,i,side,face);
+                if(face.Material!=BarrierMaterial.Open) DrawBarrier(a,b,i,side,face,half);
                 var (ia,wa) = _clearance.Gravel(i,side);
                 var (ib,wb) = _clearance.Gravel(i+1,side);
                 if (wa == 0 && wb == 0) continue;
@@ -41,16 +41,28 @@ public partial class CircuitWorld
 
     // Keep the drivable face fixed across detail levels. Rails, the belt
     // covering a tyre pack and the debris net are separate visual layers.
-    private void DrawBarrier(Sample a,Sample b,int i,int side,BarrierFace face)
+    private void DrawBarrier(Sample a,Sample b,int i,int side,BarrierFace face,float half)
     {
         var edge=_clearance.Edge(i,side);
         float oa=side*edge.Offset,ob=side*_clearance.Edge(i+1,side).Offset;
+        float ha=EdgeHeight(a,oa),hb=EdgeHeight(b,ob);
+        float start=side*(half+1.5f);
+        var innerA=a.Position+Right(a.Tangent)*start;
+        var innerB=b.Position+Right(b.Tangent)*start;
+        var a0=At(innerA,EdgeHeight(a,start));
+        var b0=At(innerB,EdgeHeight(b,start));
+        var a1=At(face.A,ha);
+        var b1=At(face.B,hb);
+        if(_terrain.Shoulder(a0,a1,b1,b0))
+        {
+            var below=Vector3.Down*.41f;
+            _batch.Quad(a0+below,a1+below,b1+below,b0+below,0x658e61,2);
+        }
         if(_clearance.Street && face.Material==BarrierMaterial.Concrete && oa==ob)
         {
             StreetWall(a,b,oa);
             return;
         }
-        float ha=EdgeHeight(a,oa),hb=EdgeHeight(b,ob);
         void Band(float low,float high,uint colour,float texture=WallPaint)=>
             _batch.Quad(At(face.A,ha+low),At(face.A,ha+high),At(face.B,hb+high),At(face.B,hb+low),
                 colour,texture,.86f,a.Distance,b.Distance);

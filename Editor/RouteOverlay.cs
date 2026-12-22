@@ -10,7 +10,11 @@ public partial class Studio
     readonly MultiMeshInstance3D rubber = new() { Name="TyreMarks" };
     const int MarkLimit=4096;
     int mark;
-    V oldTyres, oldRight;
+    readonly V[] lastPatch=new V[4];
+    readonly Surface[] lastSurface=new Surface[4];
+    int patchMask,markTick,lastMarkTick;
+    readonly ShaderMaterial markMaterial=new();
+    readonly StringName markClock=new("mark_clock");
     bool stamping;
     bool showGuide, raceGuide=true, tvGuide;
     bool CurrentGuide=>!comparisonMesh.Visible && (angle==Chase.Director?tvGuide:raceGuide);
@@ -56,10 +60,44 @@ public partial class Studio
             Mesh=new PlaneMesh { Size=Vector2.One, Material=Paint() }
         };
         AddChild(rubber);
+        // Use the simulation clock so pause and replay cannot age the marks.
+        // Instance data carries birth time, opacity and the loose surface.
+        markMaterial.Shader=new Shader { Code="""
+            shader_type spatial;
+            render_mode unshaded, cull_disabled, depth_draw_never, skip_vertex_transform;
+            uniform float mark_clock;
+            varying vec4 tread;
+            void vertex() {
+                tread=INSTANCE_CUSTOM;
+                float age=max(0.,mark_clock-tread.x);
+                if (tread.z>0.) {
+                    float t=min(1.,age/.62);
+                    vec3 centre=MODELVIEW_MATRIX[3].xyz+VIEW_MATRIX[1].xyz*(.15+.52*t);
+                    VERTEX=centre+vec3(VERTEX.xz*(.51+1.5*t),0.);
+                    tread.y*=(1.-t)*(1.-t);
+                } else {
+                    VERTEX=(MODELVIEW_MATRIX*vec4(VERTEX,1.)).xyz;
+                    tread.y*=1.-smoothstep(12.,38.,age);
+                }
+            }
+            void fragment() {
+                vec2 p=2.*UV-1.;
+                if (tread.z>0.) {
+                    float edge=max(0.,1.-dot(p,p));
+                    ALPHA=tread.y*edge*edge;
+                    ALBEDO=tread.z>1.5 ? vec3(.67,.54,.39) : vec3(.48,.43,.26);
+                } else {
+                    float edge=1.-smoothstep(.72,1.,abs(p.x));
+                    float grooves=.88+.12*sin(p.x*19.);
+                    ALPHA=tread.y*edge*grooves;
+                    ALBEDO=vec3(.024,.027,.031);
+                }
+            }
+            """ };
         rubber.Multimesh=new MultiMesh
         {
-            TransformFormat=MultiMesh.TransformFormatEnum.Transform3D, UseColors=true,
-            Mesh=new PlaneMesh { Size=Vector2.One, Material=Paint(true) },
+            TransformFormat=MultiMesh.TransformFormatEnum.Transform3D, UseCustomData=true,
+            Mesh=new PlaneMesh { Size=Vector2.One, Material=markMaterial },
             InstanceCount=MarkLimit, VisibleInstanceCount=0
         };
         MaterialWarmup.Submit(this,rubber.Multimesh);
@@ -157,29 +195,57 @@ public partial class Studio
     void LeaveMarks() => LeaveMarks(race.Tyres);
     void LeaveMarks(TyreContact contact)
     {
-        if (contact.Scrub<.24f || race.Surface is Surface.Grass or Surface.Gravel or Surface.Pit)
-        { stamping=false; return; }
-        var dir=race.Forward;
-        V right=SurfaceMap.Right(dir)*(carClass==CarClass.Truck?1f:.82f);
-        V tyres=race.Position-dir*(carClass switch {CarClass.Truck=>1.8f,CarClass.ClioCup=>1.29f,CarClass.M2CS=>1.35f,_=>1.38f});
-        if (stamping && V.DistanceSquared(oldTyres,tyres)<.16f) return;
-        if (stamping && V.DistanceSquared(oldTyres,tyres)<64)
+        if(!stamping) patchMask=0;
+        int previous=patchMask;
+        patchMask=0;
+        var mm=rubber.Multimesh;
+        if(++markTick%12==0 && mm.VisibleInstanceCount>0)
         {
-            var mm=rubber.Multimesh;
-            for (int side=-1;side<=1;side+=2)
+            markMaterial.SetShaderParameter(markClock,markTick*StepTime);
+            if(markTick-lastMarkTick>38*120) mm.VisibleInstanceCount=mark=0;
+        }
+        if(contact.Speed<3 || inRecovery || race.ServiceRemaining>0 ||
+            contact.Scrub<.24f && contact.Grass+contact.Gravel==0)
+        { stamping=false; return; }
+        var vehicle=Vehicle.For(carClass);
+        float staticLoad=vehicle.Mass*Vehicle.Gravity*.25f;
+        for(int i=0;i<4;i++)
+        {
+            var patch=race.Patch(i);
+            if(race.Wheel(i) is WheelDamage.Detached or WheelDamage.Hanging || patch.Load<=0) continue;
+            bool loose=patch.Surface is Surface.Grass or Surface.Gravel;
+            if(!loose && (patch.Scrub<.24f || !patch.Rubber || race.BareRim(i))) continue;
+            float relative=Math.Clamp(patch.Load/staticLoad,.15f,1.35f);
+            float strength=loose ? .42f*Mathf.SmoothStep(3,34,contact.Speed)*(1-patch.Water) :
+                .74f*Mathf.SmoothStep(.22f,.96f,patch.Scrub)*(1-.91f*patch.Water);
+            float opacity=Math.Min(.85f,strength*relative);
+            if(opacity<.012f) continue;
+            int bit=1<<i;
+            patchMask|=bit;
+            var a=lastPatch[i];
+            var b=patch.Position;
+            var delta=b-a;
+            float length=delta.LengthSquared();
+            if((previous&bit)!=0 && patch.Surface==lastSurface[i] && length<4)
             {
-                V a=oldTyres+oldRight*side,b=tyres+right*side;
-                V delta=b-a;
-                if (delta.LengthSquared()<.0001f) continue;
-                V x=V.Normalize(SurfaceMap.Right(delta))*(carClass==CarClass.Truck?.43f:.31f);
-                float h1=world.HeightAt(a), h2=world.HeightAt(b);
-                var basis=new Basis(World(x,world.HeightAt(a+x)-h1),Vector3.Up,World(-delta,h1-h2)*1.06f);
-                mm.SetInstanceTransform(mark,new Transform3D(basis,World((a+b)*.5f,.108f+(h1+h2)*.5f)));
-                mm.SetInstanceColor(mark,new Color(.035f,.04f,.05f,Math.Clamp(.25f+race.Slip*.5f+race.Brake*.22f,.2f,.85f)));
+                if(length<(loose?1.44f:.09f)) continue;
+                float width=carClass switch {
+                    CarClass.Formula=>i>=2?.4f:Variant==1?.235f:.34f,
+                    CarClass.GT=>i>=2?.305f:.285f, CarClass.Truck=>i>=2?.42f:.36f,
+                    CarClass.ClioCup=>.205f,_=>.27f };
+                V across=V.Normalize(SurfaceMap.Right(delta))*(width*(.72f+.24f*relative));
+                float h1=world.HeightAt(a),h2=world.HeightAt(b);
+                float rise=patch.Surface switch {Surface.Kerb=>.085f, Surface.WhiteLine=>.045f, _=>0};
+                var basis=new Basis(World(across,world.HeightAt(a+across)-h1),Vector3.Up,World(-delta,h1-h2)*1.04f);
+                mm.SetInstanceTransform(mark,new Transform3D(basis,World((a+b)*.5f,.024f+rise+(h1+h2)*.5f)));
+                mm.SetInstanceCustomData(mark,new Color(markTick*StepTime,opacity,loose?patch.Surface==Surface.Gravel?2:1:0,0));
                 mm.VisibleInstanceCount=Math.Max(mm.VisibleInstanceCount,mark+1);
                 mark=(mark+1)%MarkLimit;
+                lastMarkTick=markTick;
             }
+            lastPatch[i]=b;
+            lastSurface[i]=patch.Surface;
         }
-        oldTyres=tyres; oldRight=right; stamping=true;
+        stamping=patchMask!=0;
     }
 }

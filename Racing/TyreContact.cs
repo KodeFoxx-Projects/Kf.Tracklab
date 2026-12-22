@@ -75,13 +75,7 @@ public sealed partial class HotLap
     {
         get
         {
-            // Use the same tyre load for visible rubber and audible scrub.
-            float corner=Math.Abs(Steering)*Math.Clamp((Speed-10)/15,0,1);
-            // Pad assists regulate the actual tyre forces. A held trigger
-            // alone should not play a lock-up or paint a pair of skids.
-            float scrub=GamepadDriving && !AutoDrive ? TreadScrub :
-                Math.Clamp(Math.Max(Slip,Math.Max(Brake*.84f,corner*.76f)),0,1);
-            if (Surface==Surface.Pit || Speed<3) scrub=0;
+            float scrub=Speed<3?0:PatchScrub();
             return TyreContact.Sample(_map,_layout,_car,_halfWidth,_road,Position,Forward,Speed,scrub,
                 HasTornTyre || HasLostWheel ? _wheels : default);
         }

@@ -78,6 +78,27 @@ public partial class RaceCar
         finally { root.Free(); }
     }
 
+    // The simulation integrates tread travel in metres. Convert once using
+    // this variant's real radius, then interpolate through the angle wrap.
+    internal Vector4 WheelAngles(HotLap race)
+    {
+        float Angle(int corner)=>(float)(-race.WheelTravel(corner)/_radius%Math.Tau);
+        return new(Angle(0),Angle(1),Angle(2),Angle(3));
+    }
+
+    Vector4? patchRoll;
+    internal void ApplyRecordedSpin(Vector4 from,Vector4 to,float amount)
+    {
+        Vector4 angles=default;
+        for(int i=0;i<4;i++)
+        {
+            angles[i]=amount==0?from[i]:Mathf.LerpAngle(from[i],to[i],amount);
+            if(_wheelStates[i].Stage!=WheelDamage.Intact) continue;
+            _wheels[i].Basis*=new Basis(Vector3.Right,angles[i]-_spin);
+        }
+        patchRoll=angles;
+    }
+
     internal void MatchWheel(int index,WheelDamage next,bool bare,bool cracked,float speed,BarrierImpact hit)
     {
         var state=_wheelStates[index];
@@ -114,7 +135,7 @@ public partial class RaceCar
             piece.Mesh.Transform=frame*wheel.Transform;
             piece.Shadow?.Show();
             if(piece.Shadow!=null) piece.Shadow.Position=piece.Mesh.Position-Vector3.Up*(_radius-.04f);
-            piece.Phase=_spin;
+            piece.Phase=patchRoll?[index]??_spin;
             piece.Yaw=MathF.Atan2(frame.Basis.Z.X,frame.Basis.Z.Z);
             piece.Lean=piece.Age=0;
             piece.Resting=false;
@@ -241,6 +262,7 @@ public partial class RaceCar
         _seatHome=_pilot!.Transform;
         DetachedHubCount=DetachedWheelCount=TornTyreCount=DetachedLinkCount=0;
         LooseTyreCount=BrokenRimCount=HangingCount=0;
+        patchRoll=null;
         _damageMeshes.Clear();
         _sparks=null;
         DebrisTrack=null;
@@ -311,7 +333,7 @@ public partial class RaceCar
                 state.Velocity-=wallNormal*(1.38f*Math.Max(0,state.Velocity.Dot(wallNormal)));
             state.Yaw=MathF.Atan2(frame.Basis.Z.X,frame.Basis.Z.Z);
             state.RollSpeed=-impact/_radius;
-            if(!state.Torn) state.Phase=_spin;
+            if(!state.Torn) state.Phase=patchRoll?[index]??_spin;
             state.Lean=0;
             var at=frame*wheel.Transform;
             wheel.TopLevel=true;

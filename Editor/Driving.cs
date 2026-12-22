@@ -532,6 +532,7 @@ public partial class Studio
         altitude=Mathf.Lerp(altitude,roadHeight,dt==0?1:1-MathF.Exp(-34*dt));
         PlaceCar(model,race.Position,race.Forward,altitude);
         model.Animate(dt*race.Speed*(race.Gear<0?-1:1),race.Steering*.39f,race.Brake>.1f);
+        model.ApplyRecordedSpin(model.WheelAngles(race),default,0);
         model.BrakeHeat(dt,race.Gear<0?0:race.Brake,race.Speed);
         model.ServiceVariation=race.CompletedStops%3;
         if(race.ArrivingAtPit && V.DistanceSquared(race.Position,race.Bay.Position)<80*80)

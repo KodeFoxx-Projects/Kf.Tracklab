@@ -199,6 +199,8 @@ class ArchiveChecks(unittest.TestCase):
             ('INTRO_STAGE mesh-upload\nERROR: Condition "!success" is true.\n'
              '   at: _ref (core/variant/array.cpp:67)\nINTRO_STAGE ident\n'+marker, "", "mesh-upload"),
             (marker, "INTRO_STAGE city\r\n"+error, "city"),
+            (marker, "INTRO_STAGE airport\nINTRO_HANDLE Godot.MeshInstance3D.get_Mesh -> "
+             f"TrackLab.RaceCar.InitDamage -> {private}\n"+error, "airport"),
             ("INTRO_STAGE muted-replay\n"+error+"\n"+
              ("Godot.Bridge.ScriptManagerBridge.SwapGCHandleForType()\n"
               "Godot.NativeInterop.ExceptionUtils.LogException()\n")*2+
@@ -217,7 +219,7 @@ class ArchiveChecks(unittest.TestCase):
             if expected=="mesh-upload":
                 self.assertIn("array reference failure (#194)", str(failed.exception))
                 self.assertNotIn("array.cpp", str(failed.exception))
-            if expected=="muted-replay":
+            if expected in ("airport","muted-replay"):
                 self.assertIn("TrackLab.RaceCar.InitDamage", str(failed.exception))
                 self.assertIn("Godot.MeshInstance3D.get_Mesh", str(failed.exception))
             self.assertNotIn(private, str(failed.exception))

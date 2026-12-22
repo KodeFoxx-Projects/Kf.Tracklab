@@ -7,6 +7,52 @@ using V=System.Numerics.Vector2;
 namespace TrackLab;
 public partial class Studio
 {
+    // At Eifel the two sides of the hairpin differ in height by several
+    // metres. Check both the contact plane and where the car actually sits.
+    void VerifyBarrierGround()
+    {
+        var study=new Circuit { Name="Grade study", Closed=true, Width=16,
+            Points=[new(-98,180,45),new(400,180,48,Elevation:24),
+                new(400,-180,45,Elevation:34),new(-98,-180,45,Elevation:14)] };
+        int samples=0;
+        float worst=0;
+        foreach(var c in examples.Concat(airfield).Concat(city).Append(study))
+        {
+            var course=Geometry.Build(c);
+            foreach(bool quick in new[]{false,true})
+            {
+                world.Rebuild(c,course,quick);
+                var map=world.Clearance;
+                int start=samples;
+                for(int i=0;i<course.Road.Length-1;i++)
+                for(int side=-1;side<=1;side+=2)
+                {
+                    var face=map.Face(i,side);
+                    if(face.Material==BarrierMaterial.Open) continue;
+                    var a=course.Road[i];
+                    var b=course.Road[i+1];
+                    float grade=CircuitWorld.BankGrade(a);
+                    float ha=a.Height+side*map.Edge(i,side).Offset*grade;
+                    float hb=b.Height+side*map.Edge(i+1,side).Offset*CircuitWorld.BankGrade(b);
+                    Check(face.A,ha);
+                    Check((face.A+face.B)*.5f,(ha+hb)*.5f);
+                    Check(face.B,hb);
+                    Check(face.A-SurfaceMap.Right(a.Tangent)*(side*1.6f),ha-side*1.6f*grade);
+                    void Check(V p,float expected)
+                    {
+                        float error=Math.Abs(world.HeightAt(p)-expected);
+                        if(!(error<.002f)) throw new InvalidOperationException(
+                            $"{c.Name} barrier {i} side {side} quick={quick} ground error {error:F4} m");
+                        worst=Math.Max(worst,error);
+                        samples++;
+                    }
+                }
+                if(start==samples) throw new InvalidOperationException($"{c.Name} no protected verge");
+            }
+        }
+        GD.Print($"Barrier ground passed · {samples} samples · max {worst*1000:F3} mm");
+    }
+
     async Task VerifyCircuitFeatures(Func<string,Task> capture)
     {
         if(!isolated) throw new InvalidOperationException("Isolated profile required.");
@@ -37,6 +83,7 @@ public partial class Studio
             Check(bay.Offset>5 && layout.Pit.Length>1,"bay too close to the fast lane");
             GD.Print($"{track.Name} · {details.PostCount} marshal posts · {details.Boards.Length} boards · bay offset {bay.Offset:F2} m");
         }
+        VerifyBarrierGround();
         Switch(examples.Single(t=>t.Name=="Circuit Zolder").Copy());
         carClass=CarClass.Formula;
         StartSession();
