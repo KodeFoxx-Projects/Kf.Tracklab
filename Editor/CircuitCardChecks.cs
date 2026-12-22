@@ -53,6 +53,14 @@ public partial class Studio
         }
         store.Save(copy);
         Open(Dialog.Library);
+        if(!headless && PrepareCardTerrain)
+        {
+            ulong deadline=Time.GetTicksMsec()+15000;
+            while(cardBuild?.Current!=2 && PostcardRenders==0 && Time.GetTicksMsec()<deadline)
+                await ToSignal(GetTree(),SceneTree.SignalName.ProcessFrame);
+            Check(cardBuild?.Current==2 && !drawingCard && cardWriter==null &&
+                !cardImages.ContainsKey(PostcardCache.Key(copy)),"terrain frame remains private");
+        }
         await Draw("Circuit-Library");
         await frame();
         Check(libraryOpened==0,"populated library timings");

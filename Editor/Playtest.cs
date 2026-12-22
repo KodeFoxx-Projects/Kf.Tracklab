@@ -145,6 +145,9 @@ public partial class Studio
         int lap=i==2?race.Lap-1:race.Lap;
         bool mixed=mixedWeatherSector;
         mixedWeatherSector=false;
+        timingResults[i+1]=!mixed && !changingWeather && practice==null &&
+            race.LatestStatus[i] is SplitStatus.Provisional or SplitStatus.Valid
+            ? GateResult(i+1,race.LatestSectors[i],owners) : TimingResult.None;
         if(practice==null)
             sessionTimes.Split(i,race.LatestSectors[i],!mixed && race.LatestStatus[i] is not (SplitStatus.Partial or SplitStatus.Empty),
                 i==2 ? race.LastCrossingFlying : race.FlyingLap);

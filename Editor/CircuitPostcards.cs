@@ -33,11 +33,13 @@ public partial class Studio
     int PostcardRenders { get; set; }
     ulong libraryOpened,libraryDrawn,libraryUi,cardRequested;
     int libraryOpens,libraryHits,libraryMisses;
-    ulong slowestFetch,slowestReadback;
+    ulong slowestFetch,slowestReadback,slowestBuild,slowestPreviewFrame,previewSubmitted;
+    bool PrepareCardTerrain=>PostcardRenders==0 && !bakeCards && OperatingSystem.IsWindows() &&
+        RenderingServer.GetCurrentRenderingMethod()=="gl_compatibility";
     void BeginLibraryTiming(ulong opened,ulong scan)
     {
         libraryOpened=opened;
-        libraryDrawn=libraryUi=slowestFetch=slowestReadback=0;
+        libraryDrawn=libraryUi=slowestFetch=slowestReadback=slowestBuild=slowestPreviewFrame=0;
         libraryHits=libraryMisses=0;
         playtest?.Write("library",FormattableString.Invariant(
             $"open={++libraryOpens} setupMs={(scan-opened)*.001:F2} scanMs={(Time.GetTicksUsec()-scan)*.001:F2} saved={saved.Length} cached={cardImages.Count}"));
@@ -56,7 +58,7 @@ public partial class Studio
         }
         if(libraryDrawn!=ulong.MaxValue || !PostcardsReady) return;
         playtest?.Write("library",FormattableString.Invariant(
-            $"open={libraryOpens} readyMs={(now-libraryOpened)*.001:F2} diskHits={libraryHits} generated={libraryMisses} maxFetchMs={slowestFetch*.001:F2} maxReadbackMs={slowestReadback*.001:F2}"));
+            $"open={libraryOpens} readyMs={(now-libraryOpened)*.001:F2} diskHits={libraryHits} generated={libraryMisses} maxFetchMs={slowestFetch*.001:F2} maxReadbackMs={slowestReadback*.001:F2} maxBuildMs={slowestBuild*.001:F2} maxPreviewFrameMs={slowestPreviewFrame*.001:F2}"));
         libraryOpened=0;
     }
     bool drawingCard;
@@ -128,7 +130,8 @@ public partial class Studio
         }
         if(cardBuild!=null)
         {
-            try { BuildPostcard(); }
+            ulong start=Time.GetTicksUsec();
+            try { BuildPostcard(); slowestBuild=Math.Max(slowestBuild,Time.GetTicksUsec()-start); }
             catch(Exception e) { ReleasePostcardWorld(); FailedPostcard(e.GetType().Name); }
             return;
         }
@@ -136,6 +139,8 @@ public partial class Studio
         {
             if(Engine.GetFramesDrawn()==cardFrame) return;
             cardView!.RenderTargetUpdateMode=SubViewport.UpdateMode.Disabled;
+            // Includes frame scheduling and other rendering before readback.
+            slowestPreviewFrame=Math.Max(slowestPreviewFrame,Time.GetTicksUsec()-previewSubmitted);
             ulong readback=Time.GetTicksUsec();
             using var image=cardView!.GetTexture().GetImage();
             slowestReadback=Math.Max(slowestReadback,Time.GetTicksUsec()-readback);
@@ -216,7 +221,16 @@ public partial class Studio
                 cardBuild=null;
                 cardShot=null;
                 cardFrame=Engine.GetFramesDrawn();
+                previewSubmitted=Time.GetTicksUsec();
                 drawingCard=true;
+                cardView!.RenderTargetUpdateMode=SubViewport.UpdateMode.Once;
+                return;
+            }
+            // The first uncached OpenGL draw can stall while preparing both
+            // terrain and scenery. Give terrain a separate frame. Only the
+            // completed scene above enables readback, publication and caching.
+            if(cardBuild.Current==2 && PrepareCardTerrain)
+            {
                 cardView!.RenderTargetUpdateMode=SubViewport.UpdateMode.Once;
                 return;
             }

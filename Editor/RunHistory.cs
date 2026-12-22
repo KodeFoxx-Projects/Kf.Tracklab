@@ -66,6 +66,8 @@ public partial class Studio
         mixedWeatherSector=changingWeather && race.SectorTime>0 && race.SectorStatus!=SplitStatus.Empty;
         limitEvent=null;
         sessionTimes=new();
+        Array.Clear(timingResults);
+        Array.Clear(timingLeaders);
         sessionMap=null;
         lastDriver=fastestDriver=0;
         learnedLines.Clear();
@@ -217,8 +219,13 @@ public partial class Studio
         bool valid=!changingWeather && race.LastCrossingTimed;
         if(valid)
         {
+            timingResults[0]=GateResult(0,race.LastLap,owners);
+            if(owners==3) Array.Clear(timingResults);
             lastDriver=owners;
-            if(race.LastLap==race.BestLap) fastestDriver=owners;
+            if(fastestDriver==0 || ClockMs(race.BestLap)<ClockMs(timingLeaders[0]))
+                fastestDriver=owners;
+            timingLeaders[0]=race.BestLap;
+            race.BestSectors.CopyTo(timingLeaders,1);
         }
         string status=changingWeather?"Weather":owners==3?"Shared":valid?"Timed":
             race.PitRequested?"Pit":race.LastCrossingFlying?"Invalid":race.Lap==1?"Out lap":"Warm-up";

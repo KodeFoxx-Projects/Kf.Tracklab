@@ -3,10 +3,26 @@ using System.Globalization;
 
 namespace TrackLab;
 
+internal enum TimingResult { None, Fastest, Personal, Equal, Slower }
+
 // Keep sub-millisecond timing in the simulation and records. At presentation
 // time, only count elapsed whole milliseconds, including across minute gates.
 internal static class LapClock
 {
+    // Compare before updating the two session columns. Saved personal records
+    // from other sessions and sub-millisecond differences do not set the colour.
+    internal static TimingResult Compare(float time,float personal,float rival)
+    {
+        if(!(time is >0 and <86400)) return TimingResult.None;
+        long value=Milliseconds(time);
+        long own=personal>0?Milliseconds(personal):long.MaxValue;
+        long other=rival>0?Milliseconds(rival):long.MaxValue;
+        if(value<Math.Min(own,other)) return TimingResult.Fastest;
+        if(value==own || value==other && other<own) return TimingResult.Equal;
+        if(own==long.MaxValue) return TimingResult.None;
+        return value<own?TimingResult.Personal:TimingResult.Slower;
+    }
+
     internal static long Milliseconds(float seconds) =>
         TimeSpan.FromSeconds(seconds).Ticks / TimeSpan.TicksPerMillisecond;
 

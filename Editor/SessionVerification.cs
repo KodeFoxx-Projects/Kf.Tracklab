@@ -9,6 +9,47 @@ using V=System.Numerics.Vector2;
 namespace TrackLab;
 public partial class Studio
 {
+    async Task VerifyTimingHud(Action<bool,string> check,Func<string,Task> capture)
+    {
+        check(isolated,"Timing HUD requires an isolated profile");
+        Switch(examples.Single(t=>t.Name=="Circuit Zolder").Copy());
+        var codes=new[]{"S","M","H","I","W","ST"};
+        foreach(var set in Enum.GetValues<TyreCompound>())
+        {
+            carClass=set==TyreCompound.Standard?CarClass.Truck:CarClass.Formula;
+            program=RunPlan.Push;
+            autopilot=set!=TyreCompound.Hard;
+            PrepareRace();
+            conditions=set==TyreCompound.Wet?3:set==TyreCompound.Intermediate?2:0;
+            selectedTyres=set;
+            StartSession();
+            muted=true;
+            sound.Silence(true);
+            controlsTime=0;
+            check(race.Compound==set && model.Compound==set && CompoundCode(set)==codes[(int)set],
+                $"wrong fitted badge for {set}");
+            check(timingResults.All(t=>t==TimingResult.None) && timingLeaders.All(t=>t==0),"session colours reset");
+            if(set==TyreCompound.Medium)
+            {
+                multiplier=8;
+                for(int i=0;i<650 && race.BestLap==0;i++) TickSession(.05);
+                check(race.BestLap>0 && fastestDriver==1 && timingResults.All(t=>t==TimingResult.Fastest),
+                    "first eligible AI lap and each sector lead");
+                check(GateResult(0,race.LastLap,1)==TimingResult.Equal &&
+                    GateResult(0,race.LastLap-1,3)==TimingResult.None,"tie or shared fastest");
+                check(race.QueueTyres(TyreCompound.Soft) && race.NextCompound==TyreCompound.Soft &&
+                    race.Compound==set && model.Compound==set,"selection is not a fitted set");
+                race.UseAutomaticTyres();
+                check(!race.ManualStopTyres && race.Compound==set,"cancelled selection");
+                multiplier=1;
+                ResetRadio();
+            }
+            await capture("Timing-"+set);
+            EndSession();
+        }
+        GD.Print("Timing HUD passed · 6 compounds, first session best, all splits, tie, shared, queue, cancel, reset");
+    }
+
     // --headless -- --smoke --session-probe. No changes to player records,
     // settings, audio output or the garage used by the normal executable.
     async Task VerifySessions(Func<Task> frame)

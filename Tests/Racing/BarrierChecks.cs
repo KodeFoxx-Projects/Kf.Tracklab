@@ -19,6 +19,7 @@ static class BarrierChecks
 
     public static void Run(bool details=false)
     {
+        HotLap.CheckBarrierBody(details);
         var grid=new BarrierGrid();
         grid.Add(new(new(0,-5),V.Zero,BarrierMaterial.SteelRail));
         grid.Add(new(V.Zero,new(0,5),BarrierMaterial.SteelRail));
@@ -132,5 +133,103 @@ static class BarrierChecks
         var timer=Stopwatch.StartNew();
         for(int i=0;i<50;i++) Plan(custom,out _);
         Console.WriteLine($"Barrier checks passed: {contacts} strikes, {faces} matched faces including both ends, {joins} joins, {centre} clear centreline segments on {venues.Length} layouts, rebuild {timer.Elapsed.TotalMilliseconds/50:F2} ms/edit.");
+    }
+}
+
+namespace TrackLab
+{
+    // Exercise the real swept body, contact solver, wheel damage and flags.
+    // The test assembly sets the last 1/120 s of travel into the same wall.
+    public sealed partial class HotLap
+    {
+        internal static void CheckBarrierBody(bool details)
+        {
+            int sweeps=0, contacts=0, severe=0;
+            foreach(var material in Enum.GetValues<BarrierMaterial>().Skip(1))
+            {
+                var track=new Circuit
+                {
+                    Name="Graded test straight",Closed=true,Width=16,PitSegment=2,
+                    Points=[new(-300,0,45,Elevation:0){LeftBarrier=material,RightBarrier=material},
+                        new(300,0,45,Elevation:24),new(300,260,45,Elevation:24),new(-300,260,45)]
+                };
+                var layout=Geometry.Build(track);
+                var walls=new ClearanceMap();
+                walls.Build(layout,track.Width*.5f,track.Forest);
+                int middle=Enumerable.Range(0,layout.Road.Length-1).MinBy(i=>layout.Road[i].Position.LengthSquared());
+                var line=new RaceLine(track,layout);
+                foreach(var type in Enum.GetValues<CarClass>())
+                {
+                    var race=new HotLap(track,layout,line,type,RunPlan.Push);
+                    var car=race._car;
+                    foreach(float wet in new[]{0f,1f})
+                    foreach(float speed in new[]{10f,32f,72f})
+                    foreach(int degrees in new[]{7,40,90})
+                    for(int corner=0;corner<4;corner++)
+                    {
+                        void Check(bool ok,string reason)
+                        {
+                            if(!ok) throw new Exception($"Body sweep {material} {type} wet={wet} {speed} m/s {degrees} deg corner {corner}: {reason}");
+                        }
+                        int side=corner%2==0?-1:1, end=corner<2?1:-1;
+                        var face=walls.Face(middle,side);
+                        Check(face.Material==material && walls.Face(middle+1,side).A==face.B,"straight wall join");
+                        var normal=-side*V.UnitY;
+                        var heading=new V(.96f,.28f*side*end);
+                        V Patch(V h)=>h*(end*car.Wheelbase*.5f)+SurfaceMap.Right(h)*(side*(car.HalfWidth-.27f));
+                        var (sin,cos)=MathF.SinCos(degrees*MathF.PI/180);
+                        V motion=speed*new V(cos,side*sin);
+                        float yaw=.1f*side*end;
+                        race.ResetCar();
+                        race._state=State.Running;
+                        race._beforeHeading=V.Normalize(heading-SurfaceMap.Right(heading)*(yaw/120));
+                        // Place the wheel patch exactly at the join halfway through the step.
+                        race.Position=face.B+normal*.27f-(Patch(heading)+Patch(race._beforeHeading))*.5f+motion/240;
+                        race.Forward=heading;
+                        race.RefreshContacts();
+                        race.LocalWetness=wet;
+                        race._velocity=V.Dot(motion,heading)*MathF.Sqrt(1+race.Grade*race.Grade);
+                        race.SideSpeed=V.Dot(motion,SurfaceMap.Right(heading));
+                        race.YawRate=yaw;
+                        var previous=race.Position-motion/120;
+                        Check(race.BodyContact(previous,out var hit) && hit.Material==material &&
+                            V.Dot(hit.Normal,normal)>.999f && V.Distance(hit.Point,face.B)<.004f &&
+                            hit.Time is >.4f and <.6f,"corner contact "+hit);
+                        var response=race.Response(hit,out float load);
+                        int before=race.ImpactCount;
+                        var position=race.Position;
+                        var incoming=(race._velocity,race.SideSpeed,race.YawRate,race._beforeHeading);
+                        race.ResolveImpact(previous);
+                        Check(response.Corner==corner && V.Distance(response.Incoming,motion)<.001f &&
+                            Math.Abs(race.Grade)>.02f && Math.Abs(response.ClosingSpeed+
+                            V.Dot(motion+yaw*SurfaceMap.Right(hit.Point-position),normal))<.005f,"orientation and yaw");
+                        float inertia=(car.Wheelbase*car.Wheelbase+4*car.HalfWidth*car.HalfWidth)/12;
+                        Check(V.Dot(response.Outgoing,normal)>=-.005f && response.Outgoing.LengthSquared()+
+                            inertia*response.Yaw*response.Yaw<=motion.LengthSquared()+inertia*yaw*yaw+.01f,"impact energy");
+                        race._beforeHeading=heading;
+                        Check(!race.BodyContact(race.Position+normal,out _),"separation after contact");
+                        int count=response.ClosingSpeed>=1.6f?1:0;
+                        Check(race.ImpactCount==before+count && !race.LapValid,"impact threshold");
+                        if(count==1)
+                        {
+                            Check(race.LastBarrierHit==response && race.ImpactCorner==corner,"damage corner");
+                            Check(race.Damage==car.Impact(load,side*.96f).damage,"damage");
+                        }
+                        if(degrees==90 && speed==72) { Check(race.NeedsRecovery,"high speed"); severe++; }
+                        if(details) Console.WriteLine(FormattableString.Invariant(
+                            $"BODY {material} {type} wet={wet} deg={degrees} in={response.Incoming} n={hit.Normal} out={response.Outgoing} loss={speed-response.Outgoing.Length():F2} grade={race.Grade:F3} compression={response.Compression:F3} yaw={response.Yaw:F2} corner={response.Corner} damage={race.Damage} wheel={race.Wheel(corner)}"));
+                        // Replaying the same overlap within the cooldown must not add damage.
+                        var state=(race.Damage,race.DamageEvent,race.LastBarrierHit,race.ImpactCount);
+                        race.Position=position;
+                        (race._velocity,race.SideSpeed,race.YawRate,race._beforeHeading)=incoming;
+                        race.ResolveImpact(previous);
+                        Check(state==(race.Damage,race.DamageEvent,race.LastBarrierHit,race.ImpactCount),"duplicate contact");
+                        sweeps++;
+                        contacts+=count;
+                    }
+                }
+            }
+            Console.WriteLine($"Body checks passed: {sweeps} graded sweeps, {contacts} recorded impacts, {severe} severe direct hits.");
+        }
     }
 }

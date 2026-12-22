@@ -91,6 +91,17 @@ static class SectorChecks
 
     static void ClockPrecision()
     {
+        foreach(var (time,own,leader,result) in new[]
+        {
+            (0f,0f,0f,TimingResult.None), (float.NaN,0f,0f,TimingResult.None),
+            (30f,0f,0f,TimingResult.Fastest), (30f,0f,31f,TimingResult.Fastest),
+            (30f,0f,29f,TimingResult.None), (30f,31f,29f,TimingResult.Personal),
+            (30f,29f,28f,TimingResult.Slower), (30f,31f,30f,TimingResult.Equal),
+            (27.99101f,27.99199f,26f,TimingResult.Equal),
+            (59.9999f,60.0001f,60f,TimingResult.Fastest)
+        })
+            if(LapClock.Compare(time,own,leader)!=result)
+                throw new Exception($"Incorrect timing colour for {time} vs {own} and {leader}");
         if(LapClock.Gain(27.99199f,27.99101f)!="0.000" ||
             LapClock.Gain(60.0001f,59.9999f)!="0.001")
             throw new Exception("Displayed differences must agree with the two recorded clocks");

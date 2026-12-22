@@ -51,13 +51,14 @@ public partial class RaceCar : Node3D
         PaintTyre(_paint,compound);
     }
 
-    static void PaintTyre(ShaderMaterial material, TyreCompound compound)
-    {
-        var ink=new Color(compound switch
+    internal static Color SidewallInk(TyreCompound compound)=>new(compound switch
         {
             TyreCompound.Soft=>"ff2636", TyreCompound.Medium=>"ffdf20", TyreCompound.Hard=>"fffef5",
             TyreCompound.Intermediate=>"36ef65", TyreCompound.Wet=>"278bff", _=>"c7c7bb"
         });
+    static void PaintTyre(ShaderMaterial material, TyreCompound compound)
+    {
+        var ink=SidewallInk(compound);
         material.SetShaderParameter("sidewall",new Vector3(ink.R,ink.G,ink.B));
         material.SetShaderParameter("rain_tread",compound switch
         {
