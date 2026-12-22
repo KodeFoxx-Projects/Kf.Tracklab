@@ -1,6 +1,6 @@
 # TrackLab development
 
-Work on `release/0.4` for the Windows x64 and universal macOS release. Use an isolated test profile for probes and keep personal circuit files, telemetry, local map references, logs and credentials out of commits. Use `logging.md` for local run diagnostics. Confirm Windows behaviour on Windows before claiming a Windows playtest.
+Work on `release/0.5` for Windows x64 and universal macOS. Leave the closed 0.4 release intact. Use an isolated test profile for probes and keep personal circuit files, telemetry, local map references, logs and credentials out of commits. Use `logging.md` for local run diagnostics. Confirm Windows behaviour on Windows before claiming a Windows playtest.
 
 ## Blender and Codex
 
@@ -19,11 +19,19 @@ Use Blender for assets that need a smooth silhouette or detailed form. Review cu
 
 When Yves asks to swarm, split the release into independent areas, name the owners, agree shared interfaces and review their changes together. Assign available agents to remaining tasks or independent verification while useful work remains. The lead integrates, tests and publishes to the requested branch.
 
-During active work give short **bullet-point updates** roughly every minute and at milestones. This applies to every release and every development machine, even when work moves between Windows and Mac.
+In every TrackLab session on Windows and Mac, use the following nested bullet format for progress updates and the final status. During active work update roughly every minute and at milestones. Give the actual agent or team name, including the lead. Only list people or agents doing the work.
+
+- Overall 0.5 progress 8/60 (13%) — current work and blockers
+  - `windows_qa`: Verified 120/120 images. Describe the finding and next step.
+  - `runtime`: Verified 5/5 workflow tests. Describe the finding and next step.
+  - `suites`: Verified 41/41 records. Describe the finding and next step.
+  - `root` (lead): Integration, verification and push status.
+
+The numbers and names above are examples. Use live counts from all scoped GitHub issues and their comments. Include each open issue’s verified count and percentage in the update, compactly if needed. Count transferred player tests once and leave them unchecked until verified. Explain any denominator change. Keep checklist progress separate from issue closure and automated test totals.
 
 - Show the release number and percentage with its denominator, such as closed issues out of total scoped issues. Explain changes to scope.
 - Give each agent or team its own bullet with its name, task, percentage or verified check count, findings and next action. Label estimates as estimates. Identify completed work and how the lead integrated it.
-- Include the lead’s work, tests run, branch pushes and remaining blockers. Distinguish automated results from Windows hands-on checks. Put the latter in the release testing issue, currently #189.
+- Include the lead’s work, tests run, branch pushes and remaining blockers. Keep Windows engineering evidence in #189 and hands-on results in #195.
 
 ## GitHub progress
 
@@ -34,6 +42,8 @@ Post a short comment naming what shipped, including the individual layouts or se
 For a visual change, consider adding an in-game screenshot to the GitHub comment or closing note. Prioritise new models, track designs, menus and effects where seeing the result helps someone review it later. Link to the exact commit’s image with descriptive alt text and the tested settings. Use a disposable profile. Exclude private maps, player names, local paths and logs. A screenshot is optional for routine fixes.
 
 ### Windows handoff on every development machine
+
+For 0.5, #189 holds Windows engineering evidence and #195 is the single manual player-testing checklist for Windows and Mac. Move hands-on items into #195 with source links and stable test IDs. Link back from the original issue, preserve the requested test and report its status. Keep unresolved defects, automated tests and profiling work with engineering. Use this split for the handoff instructions below.
 
 Before implementation, sort new feedback into the relevant release issues, preserve the original requests and reread the updated tasks and comments. Keep a single Windows build and hands-on QA issue per release. For 0.4, [#189](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/189) supersedes #170. Give the tester the exact build, commit, setup, linked source issues, hardware, repeatable steps, expected result and a place to record a failure.
 

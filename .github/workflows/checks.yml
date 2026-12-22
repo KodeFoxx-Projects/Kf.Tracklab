@@ -14,7 +14,7 @@ jobs:
   tests:
     name: Tests on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: ${{ matrix.os == 'macos-26-intel' && github.ref == 'refs/heads/release/0.5' && 20 || 15 }}
     strategy:
       fail-fast: false
       matrix:
@@ -70,6 +70,61 @@ jobs:
             "$GODOT" --path . --headless --audio-driver Dummy --quit-after 3000 -- --smoke "--$probe-probe" | tee "$RUNNER_TEMP/$probe.log"
             grep -F 'probe passed' "$RUNNER_TEMP/$probe.log"
           done
+      - name: Download the published 0.4 Mac baseline
+        if: matrix.os == 'macos-26-intel' && github.event_name == 'push' && github.ref == 'refs/heads/release/0.5'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v0.4 --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP" \
+            --pattern TrackLab-0.4-20261222.021519-macOS.zip
+      - name: Repeat vehicle teardown with the published 0.4 player on Intel Mac
+        if: matrix.os == 'macos-26-intel' && github.event_name == 'push' && github.ref == 'refs/heads/release/0.5'
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/TrackLab-0.4-20261222.021519-macOS.zip"
+          echo "6e9ca6d520aaecfb7625d5b6225f653297346bf42fb459651d4746a8f5ed88dc  $archive" | shasum -a 256 -c -
+          baseline=$(mktemp -d "$RUNNER_TEMP/tracklab-baseline.XXXXXX")
+          ditto -x -k "$archive" "$baseline"
+          codesign --verify --deep --strict "$baseline/TrackLab.app"
+          python3 -B tools/check_teardown.py "$baseline/TrackLab.app/Contents/MacOS/Kf.TrackLab" \
+            --repeat 8 --probe vehicle-stress
+      - name: Repeat vehicle teardown with Debug and ExportRelease on Intel Mac
+        if: matrix.os == 'macos-26-intel' && github.event_name == 'push' && github.ref == 'refs/heads/release/0.5'
+        shell: bash
+        run: |
+          set -euo pipefail
+          # preview.sh already built Debug and imported this checkout. Keep the
+          # same editor host and dependencies for both sets of eight launches.
+          editor="$RUNNER_TEMP/editor/Godot_mono.app/Contents/MacOS/Godot"
+          assemblies=.godot/mono/temp/bin
+          debug="$assemblies/Debug/Kf.TrackLab.dll"
+          optimized="$assemblies/ExportRelease/Kf.TrackLab.dll"
+          sweep() {
+            echo "Vehicle teardown with $1"
+            python3 -B tools/check_teardown.py "$editor" --project . --repeat 8 --probe vehicle-stress
+          }
+          test -s "$debug"
+          sweep Debug
+          dotnet build Kf.TrackLab.csproj -c ExportRelease --disable-build-servers -p:UseSharedCompilation=false
+          test -s "$optimized"
+          if cmp -s "$debug" "$optimized"; then
+            echo "Expected distinct Debug and ExportRelease assemblies"
+            exit 1
+          fi
+          backup=$(mktemp "$RUNNER_TEMP/tracklab-debug.XXXXXX")
+          cp -p "$debug" "$backup"
+          cmp "$debug" "$backup"
+          restore_debug() {
+            cp -p "$backup" "$debug"
+            cmp "$backup" "$debug"
+          }
+          trap restore_debug EXIT
+          cp "$optimized" "$debug"
+          cmp "$optimized" "$debug"
+          sweep ExportRelease
+          cmp "$optimized" "$debug"
       - name: Smoke-test the Windows editor and exported game
         if: runner.os == 'Windows' && github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/')
         shell: pwsh

@@ -4,6 +4,7 @@ namespace TrackLab;
 
 public partial class Studio
 {
+    const string CrashApproachNotice="AI driving to the next suitable turn  ·  Timing stopped";
     bool confirmCrash;
     bool CanStageCrash => practice==null && racePaused && !inRecovery && !race.NeedsRecovery && !race.StagingCrash;
 
@@ -69,13 +70,15 @@ public partial class Studio
         CameraMode(Chase.Chase);
         playtest?.Write("stunt", "Force crash confirmed · " + DrivingContext());
         PauseRace(false);
-        if(race.ApproachingCrash) Notify("AI driving to the next suitable turn  ·  Timing stopped");
+        if(race.ApproachingCrash) Notify(CrashApproachNotice);
     }
 
     void StepCrashDemo()
     {
         bool approach=race.ApproachingCrash;
         race.StepCrash(StepTime);
+        // The simulation can reach the impact before the wall-clock banner expires.
+        if(approach && !race.ApproachingCrash && toast==CrashApproachNotice) toastTime=0;
         if(race.NeedsRecovery) return;
         if(!race.StagingCrash)
         {

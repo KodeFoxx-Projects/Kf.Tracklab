@@ -95,8 +95,15 @@ public partial class Studio
                 AskCrash(); ConfirmCrash();
                 Check(!racePaused && race.StagingCrash && race.AutoDrive!=manual && !race.LapValid,"explicit staged crash");
                 Check(LapNotice=="Crash demo  ·  Untimed","demo must not blame track limits");
-                if(!manual) Check(race.ApproachingCrash && race.Position==position,"stunt continues from live lap");
+                if(!manual)
+                {
+                    Check(race.ApproachingCrash && race.Position==position,"stunt continues from live lap");
+                    Check(toastTime>0 && toast==CrashApproachNotice,"missing approach notice");
+                    if(tests==0) Notify("Moment marked");
+                }
                 DriveUntil(()=>inRecovery,350);
+                Check(toastTime<=0 || toast!=CrashApproachNotice,"approach notice visible during recovery");
+                if(tests==0) Check(toastTime>0 && toast=="Moment marked","recovery cleared a newer notice");
                 Check(race.NeedsRecovery && race.ImpactCount>0 && historyCount>0 && doubleCar!=null,"real impact and replay");
                 Check(shot!=recoveryShot && truck!=recoveryFleet,"vary camera and flatbed");
                 shots.Add(recoveryShot); trucks.Add(recoveryFleet);
