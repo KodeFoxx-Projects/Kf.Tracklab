@@ -29,6 +29,7 @@ function validOpening(build,end) {
 const [game, size='1920x1080', profile='balanced', seconds='15', car='0', ...options] = process.argv.slice(2);
 const warmWet=options.includes('--warm-wet');
 const stopOnInvalid=options.includes('--stop-on-invalid');
+const targetFps=process.platform==='darwin'?30:60;
 if (!game || options.length!==Number(warmWet)+Number(stopOnInvalid) ||
     !/^\d{3,5}x\d{3,5}$/.test(size) || !['balanced','low','native'].includes(profile)
     || !/^(?:[1-9]\d|1[0-9]{2})$/.test(seconds) || !/^[0-4]$/.test(car)) {
@@ -80,16 +81,22 @@ matrix: for (const [venue,route] of [['Heathrow','--venue=heathrow'],['Antwerp',
             if (stopOnInvalid) break matrix;
             continue;
         }
-        if (warmWet && rain && end.warmWet!=='True')
-            throw Error('Wet warm-up was requested but not active in '+basename(log));
+        if ((end.warmWet==='True')!==(warmWet && rain>0))
+            throw Error('Wet warm-up did not match the request in '+basename(log));
         const maxMs=Math.max(...samples.map(s=>Number(s.maxMs)));
         const over50=samples.reduce((n,s)=>n+Number(s.over50),0);
         if (!build || camera!==render.camera || render.rain!==String(rain) || !samples.length ||
-            ![end.avgFps,end.p95Ms,end.targetFps,maxMs,over50].every(x=>Number.isFinite(Number(x))))
+            Number(end.targetFps)!==targetFps ||
+            ![end.avgFps,end.p95Ms,maxMs,over50].every(x=>Number.isFinite(Number(x))))
             throw Error('Incomplete or mismatched measurement in '+basename(log));
         // Earlier 0.4 packages only printed interval totals. Keep them
         // readable, without claiming their window state was verified.
         const tracked=end.valid!==undefined;
+        const duration=entry('TV_START').duration;
+        const elapsed=Number(end.elapsed);
+        if (duration!==undefined && duration!==seconds ||
+            tracked && (!Number.isFinite(elapsed) || elapsed<Number(seconds)))
+            throw Error('Benchmark duration did not match the request in '+basename(log));
         const valid=tracked ? end.valid==='True' : null;
         const startup=end.focusTimeout!==undefined;
         if (tracked && (!['True','False'].includes(end.valid) || !['True','False'].includes(end.resized) ||
