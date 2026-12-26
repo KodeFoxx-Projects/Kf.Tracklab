@@ -289,6 +289,7 @@ public partial class Studio
 
     void FinishFilm()
     {
+        PauseOpening(false);
         EndIntroZoom();
         CloseFilmPit();
         StopFilmEffects();
@@ -450,7 +451,7 @@ public partial class Studio
         if (filmIndex!=index) BeginShot(index);
         var cue=OpeningShots[index];
         float age=opening-cue.At;
-        if(cue.Camera!=FilmCamera.Contact) MixFilmEffects(dt);
+        if(cue.Camera is not (FilmCamera.Contact or FilmCamera.Kerb)) MixFilmEffects(dt);
         lensEffect.SetShaderParameter("clock",opening);
         float next = index+1<OpeningShots.Length ? OpeningShots[index+1].At : Reveal;
         float hit = 1-Mathf.SmoothStep(0,.19f,age) + Mathf.SmoothStep(next-.1f,next,opening);
@@ -494,6 +495,7 @@ public partial class Studio
         if(cue.Camera==FilmCamera.Kerb)
         {
             FilmKerb(cue,age,next-cue.At,Math.Min(age,dt));
+            MixFilmEffects(dt);
             return;
         }
         float d=shotOrigin+age*cue.Speed;

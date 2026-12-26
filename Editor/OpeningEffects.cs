@@ -38,6 +38,7 @@ public partial class Studio
         float pass=1-Fade(StormPass,StormPass+.66f);
         float gt=Fade(RainPeak-.08f,RainPeak+.04f)*(1-Fade(Incident-.08f,Incident));
         float cabin=Fade(Incident-.04f,Incident+.04f)*(1-Fade(Incident+CockpitDuration-.04f,Incident+CockpitDuration+.04f));
+        if(t>=RainPeak && t<Incident) cabin=1-Fade(RainPeak+KerbCabin-.04f,RainPeak+KerbCabin+.04f);
         float rain=Fade(RainIn,RainPeak);
         float splash=1-Mathf.SmoothStep(.04f,.42f,Math.Abs(t-RainPeak-KerbApex));
         float slide=Fade(Incident+.09f,Incident+.64f);
@@ -46,7 +47,7 @@ public partial class Studio
         float fade=1-Fade(Reveal-.36f,Reveal);
         float motor=t<Incident ? (.09f+.08f*pass)*(1-gt) : (.15f+.09f*cabin)*(1-.59f*slide);
         float pitch=t<Incident ? 1.01f+.31f*Fade(StormStart,StormPass)-.48f*(1-pass) : .48f+.88f*slideRpm;
-        sound.FilmMotors(motor*throttle,pitch,.17f*gt,.98f-.25f*splash);
+        sound.FilmMotors(motor*throttle,pitch,.17f*gt,t<RainPeak?.98f:.48f+.88f*kerbRpm);
         sound.FilmWater(rain*(.12f+.10f*cabin)*fade,
             rain*(.07f+.13f*splash+.08f*cabin)*(1-Fade(Incident+.5f,Incident+1.16f)),
             slide*(1-Fade(hit-.08f,hit+.19f)));

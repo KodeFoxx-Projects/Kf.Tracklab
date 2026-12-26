@@ -62,7 +62,8 @@ public partial class Studio
                 if(warmupFrames>0 || (uint)filmIndex>=(uint)filmCars.Length) return false;
                 var cue=OpeningShots[filmIndex];
                 if(cue.Cars.Length==0) return false;
-                if(cue.Camera==FilmCamera.Contact && opening-cue.At<CockpitDuration)
+                if(cue.Camera==FilmCamera.Contact && opening-cue.At<CockpitDuration ||
+                   cue.Camera==FilmCamera.Kerb && opening-cue.At<KerbCabin)
                 {
                     // Inside the cockpit focus through the visor, not on it.
                     (metres,band,aperture)=(17,13,.29f);

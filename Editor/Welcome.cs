@@ -104,8 +104,34 @@ public partial class Studio
         camera.SetPerspective(39,.2f,4100);
         camera.LookAtFromPosition(eye,aim-right*(carClass==CarClass.Truck?3.04f:2.35f));
     }
+    ulong? filmPausedAt;
+
+    // The opening follows wall time. Hold both clocks and all its audio
+    // while the player is away so the cut on return cannot skip a cue.
+    void PauseOpening(bool pause)
+    {
+        if(pause==filmPausedAt.HasValue) return;
+        ulong now=Time.GetTicksUsec();
+        if(pause)
+        {
+            if(!home || film==null || warmupFrames>0 || captureLeft>0) return;
+            filmPausedAt=now;
+        }
+        else
+        {
+            ulong away=now-filmPausedAt!.Value;
+            if(studioAge<StudioDuration) studioStart+=away;
+            else filmStart+=away;
+            filmPausedAt=null;
+        }
+        studioChime.StreamPaused=music.StreamPaused=filmCrowd.StreamPaused=pause;
+        menuTrack.StreamPaused=fullSong.StreamPaused=pause;
+        sound.Silence(pause);
+    }
+
     void UpdateWelcome(float delta)
     {
+        if(filmPausedAt.HasValue) return;
         if(benchmarking) { TickBenchmark(delta); return; }
         if (opening<Sting)
         {

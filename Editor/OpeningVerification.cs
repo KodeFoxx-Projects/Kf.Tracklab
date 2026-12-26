@@ -371,7 +371,17 @@ public partial class Studio
         Restart();
         Handoff(true);
         var weather=(conditions,useLensDrops);
-        UpdateWelcome(19.42f);
+        UpdateWelcome(RainPeak+.5f);
+        var wetCar=filmCars[filmIndex][0];
+        Check(wetCar.InCabin && wetCar.RevLights>0,"GT cockpit and shift lights");
+        float held=opening;
+        PauseOpening(true);
+        UpdateWelcome(1);
+        Check(opening==held && music.StreamPaused,"opening advanced while suspended");
+        PauseOpening(false);
+        UpdateWelcome(KerbApex-.5f);
+        Check(!music.StreamPaused && !wetCar.InCabin && wetCar==filmCars[filmIndex][0],
+            "GT cockpit did not cut to the same car after resuming");
         MixAmbience(.06f);
         Check(filmCrowd.Playing,"crowd at wet kerb");
         Check(rainLevel>0 && spray.Visible && drops?.Visible==true,"rainy pass");

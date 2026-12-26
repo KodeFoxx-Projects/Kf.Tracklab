@@ -6,7 +6,9 @@ namespace TrackLab;
 
 public partial class Studio
 {
-    const float KerbApex=1.2f;
+    const float KerbApex=1.2f, KerbCabin=1;
+    float kerbRpm;
+    int kerbGear;
     float kerbSide,kerbSplash;
 
     void StageKerb()
@@ -17,6 +19,7 @@ public partial class Studio
         var right=SurfaceMap.Right(apex-OnTrack(shot,shotOrigin-8));
         kerbSide=V.Dot(right,OnTrack(shot,shotOrigin+8)-apex)<0 ? -1 : 1;
         kerbSplash=0;
+        kerbGear=0;
     }
 
     V KerbPath(float metres)
@@ -44,9 +47,30 @@ public partial class Studio
         car.RotateObjectLocal(Vector3.Back,kerbSide*MathF.Atan2(lift,1.66f));
         car.RotateObjectLocal(Vector3.Right,MathF.Atan2((front-rear)*.5f,2.79f));
         float steer=V.Dot(V.Normalize(KerbPath(d+5)-centre),SurfaceMap.Right(forward));
-        car.Animate(dt*cue.Speed*chord.Length()/3.2f,steer,false);
+        // The inside line shortens the distance travelled per metre of centreline.
+        // Match the vehicle's downshift margin so the lamps and sound shift once.
+        float speed=cue.Speed*chord.Length()/3.2f;
+        var engine=Vehicle.For(cue.Cars[0].Class);
+        float shift=engine.TopSpeed/(engine.Gears+1);
+        int gear=Math.Clamp((int)(speed/shift),1,engine.Gears);
+        if(gear!=kerbGear-1 || speed<kerbGear*shift-.5f) kerbGear=gear;
+        kerbRpm=Math.Clamp(speed/(shift*(kerbGear+1)),.14f,1);
+        car.SetRevLights(RaceCar.LightCount(kerbRpm));
+        car.Animate(dt*speed,steer,false);
         car.PoseDriver(steer*6,steer*23,.24f,dt);
 
+        bool onboard=age<KerbCabin;
+        car.CabinView(onboard);
+        if(onboard) car.MountLens(camera);
+        else KerbExterior(car,age,duration);
+
+        FilmShower(dt,onboard ? Mathf.SmoothStep(4,74,speed) : 0);
+        kerbSplash=1-Mathf.SmoothStep(.16f,.45f,Math.Abs(age-KerbApex));
+        KerbSpray(car.GlobalTransform,age);
+    }
+
+    void KerbExterior(RaceCar car,float age,float duration)
+    {
         // Look ahead over the bend, dropping quickly at altitude and
         // levelling out at the apex. Leave a lateral offset even at the
         // highest point so the camera never flips through vertical.
@@ -65,10 +89,6 @@ public partial class Studio
         float angle=Mathf.DegToRad(30+11*dive+19*high);
         Shot(eye,aim,Mathf.RadToDeg(2*MathF.Atan(frame*MathF.Tan(.5f*angle))));
         camera.RotateObjectLocal(Vector3.Back,kerbSide*(.15f-.28f*u+.13f*high+.1f*exit));
-
-        FilmShower(dt);
-        kerbSplash=1-Mathf.SmoothStep(.16f,.45f,Math.Abs(age-KerbApex));
-        KerbSpray(car.GlobalTransform,age);
     }
 
     void KerbSpray(Transform3D pose,float age)

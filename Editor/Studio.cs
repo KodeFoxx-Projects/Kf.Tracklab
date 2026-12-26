@@ -177,12 +177,14 @@ public partial class Studio : Control
         if (what == NotificationApplicationFocusIn && !focused)
         {
             focused=true;
+            PauseOpening(false);
             playtest?.Write("focus","Resumed frame sampling");
             ResetFrameWindow();
         }
         if (what == NotificationApplicationFocusOut && track != null)
         {
             focused=false;
+            PauseOpening(true);
             frameDip=false;
             stableFrames=0;
             playtest?.Write("focus","Suspended frame sampling");
@@ -259,7 +261,7 @@ public partial class Studio : Control
         }
         PollDesk((float)delta);
         if(captureLeft>0) TickCapture((float)delta);
-        MixAmbience((float)delta);
+        if(!filmPausedAt.HasValue) MixAmbience((float)delta);
         if(controllerOpen && driftAxis>=0 && selectedPad>=0 && !isolated && focused)
             SampleDrift(CalibratedValues(Input.GetJoyAxis(selectedPad,JoyAxis.LeftX),RawTriggers())[driftAxis],(float)delta);
         if (home) UpdateWelcome((float)delta);

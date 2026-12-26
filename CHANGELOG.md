@@ -2,6 +2,11 @@
 
 ## TrackLab 0.5 development
 
+Build `0.5-20261226.140820` · Preview 119
+
+- Ride through the wet corner in the GT cockpit, then watch the same car mount the kerb from trackside. Speed along the actual line now drives the shift lights, engine note and wheel rotation.
+- Switching away during the opening pauses the picture and sound together. Return to continue from the same shot.
+
 Build `0.5-20261226.140040` · Preview 118
 
 - Replaying or skipping the opening now reuses the Kyalami building and tree models across scenes. This addresses a Windows crash during repeated restarts.
