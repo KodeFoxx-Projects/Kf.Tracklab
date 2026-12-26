@@ -15,7 +15,7 @@ Check the build ID in **About** against `buildId` in the extracted `manifest.jso
 
 ## Try a lap
 
-Choose **First drive · Teach the AI** to reshape a corner on a copy of Meadow Club. Watch the AI set a reference, then compare your speed 80 metres past the exit.
+Choose **First drive · Teach the AI** to reshape a corner on a copy of Meadow Club. Watch the AI set a reference, then compare exit speeds and elapsed times through the checkpoint 80 metres beyond the corner.
 
 For a full session, open **Hotlap** and pick Kyalami or one of Snetterton’s three layouts. Choose a car, leave **AI driver** on and select **Next · Weather**. Fixed conditions allow timed laps. Changing weather starts untimed practice.
 

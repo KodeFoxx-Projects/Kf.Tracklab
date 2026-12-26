@@ -4,18 +4,22 @@ Use one branch per release series, such as `release/0.1`. Build IDs use Brussels
 
 1. Create the release branch from the reviewed development commit. Keep every release branch. After publishing and verifying the downloads, lock the packaged branch read-only at the tagged commit. Leave deletion and force pushes disabled. Start the next series from that commit. Update the series in [version.mjs](../tools/version.mjs) when the release number changes.
 2. Run `node tools/version.mjs stamp` once for a new build. Commit the generated [BuildInfo.cs](../Editor/BuildInfo.cs), [project.godot](../project.godot) and [export presets](../export_presets.cfg) together. Verify with `node tools/version.mjs check`. Record the ID and user-facing changes in [the changelog](../CHANGELOG.md).
-3. Run the [test suites and isolated game checks](../README.md#check-a-change). Inspect the file printed after `TRACKLAB_RUN_LOG=` with `node tools/review-run.mjs <file>`. Confirm that normal smoke tests report a clean exit with no warnings or errors. Keep diagnostic probes separate from regular playtests. Verify the intro credit, pit launch, manual takeover, AI handover, sector timer and reloading the saved circuit.
-4. Review the [intro shot list](../Editor/OpeningShots.cs). If the editor, car models, paint, HUD or cameras changed, refresh the corresponding README media. On a Mac, run the commands below from the repository root.
+3. Run the [isolated smoke test](../README.md#run-from-source) and [test suites](../README.md#check-a-change). Inspect the file printed after `TRACKLAB_RUN_LOG=` with `node tools/review-run.mjs <file>`. Confirm that normal smoke tests report a clean exit with no warnings or errors. Keep diagnostic probes separate from regular playtests. Verify the intro credit, pit launch, manual takeover, AI handover, sector timer and reloading the saved circuit.
+4. Review the [intro shot list](../Editor/OpeningShots.cs). If the editor, car models, paint, HUD or cameras changed, [refresh the corresponding README media](#updating-the-gallery).
 5. Export on macOS with `bash tools/export.sh`. Extract each versioned ZIP into an empty directory, launch on the corresponding platform and compare the build ID with the manifest. Record any missing platform coverage as an open issue.
 6. Review the staged files, excluding the SDK, local profiles, logs and export directory. Push the release branch and link checks to the relevant issues. For the initial 0.1 release, fast-forward `main` to the same tested commit and verify both branch heads. For later changes, open a pull request for review. Keep signed distribution and publication separate from branch review.
 
 ## 0.5 candidate review
 
-On Windows, run `$env:TRACKLAB_CAPTURE_DIR='Builds/Intro-review'` and `.\tools\capture-intro.ps1 intro` from the repository root in PowerShell. Use Python 3 and FFmpeg 7 with libx264 on PATH, or set `$env:FFMPEG` to the executable. The recorder encodes 903 frames with the game's stereo mix. Review the picture, transitions and sound before replacing `docs/media/TrackLab-Intro.mp4`. Check [live playback](../logging.md) separately because fixed-frame capture cannot measure stutters.
+On Windows, run `$env:TRACKLAB_CAPTURE_DIR='Builds/Intro-review'` and `.\tools\capture-intro.ps1 intro` from the repository root in PowerShell. Use Python 3 and FFmpeg 7 with libx264 on PATH, or set `$env:FFMPEG` to the executable. On macOS, run `TRACKLAB_CAPTURE_DIR=Builds/Intro-review bash tools/capture-intro.sh intro`.
 
-Download the TrackLab artifact from the exact `release/0.5` run under review. Extract it into an empty folder. Keep the two original ZIPs together with their versioned checksum file. The [preview notes](Release-0.5.md) and standalone film have a separate `REVIEW-SHA256SUMS.txt`. From that folder run `shasum -a 256 -c REVIEW-SHA256SUMS.txt` on macOS or compare both files with `Get-FileHash Release-0.5.md,TrackLab-Intro.mp4` on Windows.
+The film runs for 903 frames at 30 fps (30.10 s), including the studio logo and menu tail. Start the shot clock after the 2.4 s logo. Check Kyalami at 10.48 s, pit service at 12.02 s, the wet GT shot at 18.22 s, impact at 22.52 s, the title at 23.49 s and the menu reveal at 25.60 s. Review the picture, transitions and stereo mix before replacing `docs/media/TrackLab-Intro.mp4`. Check [live playback](#real-time-intro-check) separately because fixed-frame capture cannot measure stutters.
 
-From the matching checkout run `python tools/check_archives.py <folder>` on each target platform. This verifies the pair and launches the native package in an isolated profile. Record the run, commit, build ID and hardware results separately. Staging a preview does not publish it. Refresh these notes after the opening film and README are complete.
+Download `TrackLab-<commit SHA>-<run attempt>` from the exact `release/0.5` run under review. Extract it into an empty folder. Keep the two original ZIPs together with their versioned checksum file. The [preview notes](Release-0.5.md) and standalone film have a separate `REVIEW-SHA256SUMS.txt`. From that folder run `shasum -a 256 -c REVIEW-SHA256SUMS.txt` on macOS or compare both files with `Get-FileHash Release-0.5.md,TrackLab-Intro.mp4` on Windows.
+
+From the matching checkout run `python tools/check_archives.py <folder>` on Windows or `python3 tools/check_archives.py <folder>` on macOS. This verifies the pair and launches the native package in an isolated profile. Record the run, commit, build ID and hardware results separately.
+
+Development builds use the `Preview-0.5` profile and link to the published 0.4 downloads. For stable publication, set the release version in [version.mjs](../tools/version.mjs), stamp a fresh build and update the README downloads and release notes. Promote the ZIP pair, checksums and film from the [successful checks run](#check-the-exact-release-candidates) for that exact commit. The workflow stages 0.5 for review only.
 
 ## Desktop interaction review for every release
 
@@ -36,6 +40,33 @@ Use the [CircuitDesigner lessons](CircuitDesigner.md) when changing racing lines
 Run `./tools/preview.ps1 --headless --audio-driver Dummy -- --smoke --engine-probe` from PowerShell. Listen to the five `Builds/Engine-*.wav` files at the same volume on headphones and speakers. Compare cruise and full throttle at matched RPM, then the shift and lift. The Clio Cup and M2 CS share recordings with Formula and GT, so check that pitch and shifts make each car recognisable. Repeat with `--radio-stint-probe` in place of `--engine-probe` for the full mix and subtitles in `.tools/radio-stint`. During a live drive, take over mid-reply. The driver should stop immediately and the engineer should remain audible over the engine.
 
 ## Updating the gallery
+
+For 0.5, run the three probes below from the repository root with the window visible. Each uses an isolated profile. The editor saves `First-Shape.png`, `Lesson-Compare.png` and `Replay-PitWheel.png` in `Builds`. Review the captures before refreshing the README.
+
+**Windows PowerShell**
+
+```powershell
+foreach ($probe in 'first-drive', 'practice-lesson', 'director-replay') {
+    .\tools\preview.ps1 --windowed --resolution 1280x800 --audio-driver Dummy '--' --smoke "--$probe-probe"
+    if ($LASTEXITCODE) { throw "Capture failed for $probe" }
+}
+```
+
+**macOS Terminal**
+
+```bash
+(
+    set -e
+    for probe in first-drive practice-lesson director-replay; do
+        bash tools/preview.sh --windowed --resolution 1280x800 --audio-driver Dummy -- --smoke "--$probe-probe"
+    done
+)
+```
+
+After all three pass, run `node tools/release-media.mjs refresh` in a fresh shell with `TRACKLAB_CAPTURE_DIR` unset or pointing to `Builds`. This copies the three screenshots. Choose the banner GIF, its still and the Kyalami chase view separately. Run `node tools/release-media.mjs check` and inspect the README on the release branch.
+
+<details>
+<summary>Earlier releases · gallery commands and timing references for their original checkouts</summary>
 
 ```bash
 bash tools/preview.sh --headless -- --smoke --tyre-probe
@@ -65,6 +96,8 @@ Leave the capture window visible. The encoder checks for repeated frames before 
 ### Ghost capture
 
 The ghost still and loop come from a separate session. Stage a clean reference on the same layout, class and weather, enable **G** and choose a chase view where the two cars separate. Save the still as `Builds/Ghost.png` before refreshing the gallery and the animation as `docs/media/ghost.gif`. Check the HUD delta against the caption and look for a solid rectangle beneath the ghost. The 0.2 example compares two AI push laps at Zolder in an isolated profile. Normal player ghosts require a clean manual best.
+
+</details>
 
 ## Graphics and pit wall checks
 
@@ -96,7 +129,7 @@ Use the [first-drive sheet](First-drive-test.md) with someone who has never used
 
 ## Real-time intro check
 
-Keep the exported Mac game visible. The live probe maximizes the window and enters full screen during the film. The checker verifies the 14 shots and fails if either log reports an opening frame of 150 ms or longer.
+Keep the exported Mac game visible. The live probe maximizes the window and enters full screen during the film. The checker verifies the 15 shots and menu reveal and fails if either log reports an opening frame of 150 ms or longer.
 
 ```bash
 folder=$(mktemp -d) &&

@@ -114,10 +114,10 @@ public partial class Studio
     }
 
     // Only the explicit headless lifetime test forces collection. Rebuild
-    // both actual film worlds, preserving imports but no nodes across cuts.
+    // all three film venues, preserving imports but no nodes across cuts.
     async Task VerifyVenueImports(Func<Task> frame)
     {
-        WeakReference<PackedScene>? jet=null,crane=null;
+        WeakReference<PackedScene>? jet=null,crane=null,convention=null,eucalyptus=null;
         static void Remember(PackedScene? scene,ref WeakReference<PackedScene>? first)
         {
             if(scene==null) throw new InvalidOperationException("Film asset missing");
@@ -131,25 +131,29 @@ public partial class Studio
             PrepareFilmVenues();
             var airport=filmAirport!.World;
             var city=filmCity!.World;
+            var highveld=filmHighveld!.World;
             try
             {
                 if(airport==city || airport==world || city==world ||
+                    highveld==airport || highveld==city || highveld==world ||
                     airport.GetNodeOrNull<MultiMeshInstance3D>("Comet")?.Multimesh is not { InstanceCount:>0 } ||
                     city.GetNodeOrNull<MultiMeshInstance3D>("Rijnkaai")?.Multimesh is not { InstanceCount:>0 })
                     throw new InvalidOperationException("Expected separate populated film venues");
                 Remember(airport.Imports.Airliner,ref jet);
                 Remember(city.Imports.Crane,ref crane);
+                Remember(highveld.Imports.Convention,ref convention);
+                Remember(highveld.Imports.Eucalyptus,ref eucalyptus);
             }
             finally { introOperation="venue-queue"; CloseFilmVenues(); }
             introOperation="venue-free";
             await frame();
-            if(IsInstanceValid(airport) || IsInstanceValid(city) || !IsInstanceValid(world))
+            if(IsInstanceValid(airport) || IsInstanceValid(city) || IsInstanceValid(highveld) || !IsInstanceValid(world))
                 throw new InvalidOperationException("Film venue teardown did not isolate the main world");
             introOperation="venue-collect";
             GC.Collect();
             GC.WaitForPendingFinalizers();
         }
-        GD.Print("Film imports passed · two scenes reused across four temporary worlds");
+        GD.Print("Film imports passed · four scenes reused across six temporary worlds");
     }
 
     // --smoke --intro-controls-probe runs in a temporary profile, including
@@ -233,7 +237,11 @@ public partial class Studio
             introOperation="sequence";
         }
         GD.Print("INTRO_STAGE ident");
+        _Notification((int)NotificationApplicationFocusOut);
         Welcome(true);
+        UpdateWelcome(.5f);
+        Check(studioAge==0 && studioChime.StreamPaused,"opening started while unfocused");
+        _Notification((int)NotificationApplicationFocusIn);
         Check(NoVenueCover && loadingIndex==-1 && studioChime.Playing && !music.Playing &&
             Math.Abs(studioChime.Stream.GetLength()-StudioDuration-StudioTail)<.01,"ident length or startup");
         Check(music.Stream is AudioStreamWav { MixRate:48000,Stereo:true,LoopMode:AudioStreamWav.LoopModeEnum.Disabled }
@@ -375,10 +383,10 @@ public partial class Studio
         var wetCar=filmCars[filmIndex][0];
         Check(wetCar.InCabin && wetCar.RevLights>0,"GT cockpit and shift lights");
         float held=opening;
-        PauseOpening(true);
+        _Notification((int)NotificationApplicationFocusOut);
         UpdateWelcome(1);
         Check(opening==held && music.StreamPaused,"opening advanced while suspended");
-        PauseOpening(false);
+        _Notification((int)NotificationApplicationFocusIn);
         UpdateWelcome(KerbApex-.5f);
         Check(!music.StreamPaused && !wetCar.InCabin && wetCar==filmCars[filmIndex][0],
             "GT cockpit did not cut to the same car after resuming");

@@ -389,11 +389,12 @@ public partial class Studio
             RenderingServer.GetCurrentRenderingMethod()=="gl_compatibility";
         tvWarmGlint=directLaunch && !driveTest && useFlares && !glintBeforeTiming && !args.Contains("--cold-glint");
         if(tvWarmGlint) DrawDarkFlare();
-        // CLI experiment only. Submit a clipped spray instance and transparent
-        // beads on the setup draw without advancing weather or tyre history.
+        // CLI experiment only. Prime all three wet effects on the setup draw
+        // without advancing the simulation or tyre history.
         tvWarmWet=directLaunch && args.Contains("--warm-wet") && rainLevel>0;
         if(tvWarmWet)
         {
+            ShowRain(0,0);
             MaterialWarmup.Submit(this,spray.Multimesh,spray.MaterialOverride);
             UpdateLensRain(0,0,true);
             if(lensRain?.Visible==true) lensPaint.SetShaderParameter(lensGlassParam,Vector4.Zero);

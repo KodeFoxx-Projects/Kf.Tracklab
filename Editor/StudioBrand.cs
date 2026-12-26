@@ -41,6 +41,8 @@ public partial class Studio
             studioChime.VolumeLinear=.5623f*MusicGain;
             studioChime.Play();
         }
+        // Focus may have gone away before the covered loading draws finished.
+        if(!focused) PauseOpening(true);
         playtest?.Write("event","KodeFoxx splash");
     }
 

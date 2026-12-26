@@ -2,6 +2,11 @@
 
 ## TrackLab 0.5 development
 
+Build `0.5-20261226.141542` · Preview 120
+
+- If you switch away during loading, the opening waits for you at the studio logo. Offline recording keeps its complete mix even when the capture window is in the background.
+- The optional `--warm-wet` benchmark now prepares airborne rain as well as lens drops and spray. Normal driving and benchmark defaults are unchanged.
+
 Build `0.5-20261226.140820` · Preview 119
 
 - Ride through the wet corner in the GT cockpit, then watch the same car mount the kerb from trackside. Speed along the actual line now drives the shift lights, engine note and wheel rotation.

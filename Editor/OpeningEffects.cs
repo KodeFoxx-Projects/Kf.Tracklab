@@ -23,7 +23,7 @@ public partial class Studio
         float t=opening,previous=lastEffectTime;
         lastEffectTime=t;
         if(t<StormStart) return; // the pit shot owns the engine up to release
-        if(muted || !focused || confirmExit || t>=Reveal)
+        if(muted || (!focused && captureLeft<=0) || confirmExit || t>=Reveal)
         {
             if(filmEffectsPlaying) sound.Stop();
             filmEffectsPlaying=false;

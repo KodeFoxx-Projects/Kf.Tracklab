@@ -37,7 +37,7 @@ public partial class Studio
         PlaceCar(car,filmBay.Position,filmBay.Forward,-.1f);
         car.ServicePose(filmService,remaining,filmBay.Side,quality==0);
         car.PoseDriver(0,0,0,dt);
-        sound.FilmPitAudio(filmService.Duration,remaining,muted || !focused || confirmExit);
+        sound.FilmPitAudio(filmService.Duration,remaining,muted || (!focused && captureLeft<=0) || confirmExit);
 
         // Cross above the axle as the old tyre clears. The fitter brings
         // the spare from behind, so watch the handoff from the front.
