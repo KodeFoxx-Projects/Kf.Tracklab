@@ -14,7 +14,7 @@ public partial class Studio
         internal Transform3D Camera;
         internal Camera3D.ProjectionType Projection;
         internal float Fov,Near,Far,Size;
-        internal float Rain;
+        internal float Rain,Rush;
         internal bool Weather, Spray, Lens, Scrubbing;
         internal bool Model,Double,Truck,Ghost,Route,Playing=true,KeyFocus,Pad;
         internal Rect2 Focus;
@@ -49,6 +49,7 @@ public partial class Studio
             Model=model.Visible,Double=doubleCar?.Visible==true,Truck=rig?.Visible==true,
             Ghost=ghostCar?.Visible==true,Route=route.Visible,
             Rain=rainLevel,Weather=weatherActive,Spray=spray?.Visible==true,Lens=lensRain?.Visible==true,
+            Rush=rainLevel>0?rainPaint.GetShaderParameter(rainRushParam).AsSingle():0,
             KeyFocus=keyboardFocus,Pad=usingPad,Focus=padArea
         };
         sound.Silence(true);
@@ -82,6 +83,7 @@ public partial class Studio
         route.Visible=p.Route;
         SetRainIntensity(p.Rain);
         CabinRain(model.InCabin);
+        ShowRain(rainTime,p.Rush);
         weatherActive=p.Weather;
         world.UpdateTrackWater(race,changingWeather);
         world.RoadLights(race.TrackWetness>0 && !inRecovery?model:null);
@@ -179,6 +181,16 @@ public partial class Studio
                 camera.SetPerspective(p.Angle==ReplayView.Chase?58:48,.12f,4500);
                 camera.LookAtFromPosition(eye,aim);
                 break;
+        }
+        // The clip owns its own clock. Seeking or changing replay speed must
+        // move the streaks without advancing the live weather behind it.
+        if(rainLevel>0)
+        {
+            bool moving=p.Angle is ReplayView.Chase or ReplayView.Onboard ||
+                p.Angle==ReplayView.Recorded && (recordedOnboard || a.Camera==(int)Chase.Chase);
+            float speed=moving && b.At>a.At && !b.Events.HasFlag(ClipEvent.Cut)
+                ?a.Car.Origin.DistanceTo(b.Car.Origin)/(float)(b.At-a.At):0;
+            ShowRain((float)p.Time,Mathf.SmoothStep(4,74,speed));
         }
         if(p.Time>=tape[last].At) p.Playing=false;
         QueueRedraw();

@@ -55,6 +55,18 @@ public partial class Studio
         drops.Multimesh.VisibleInstanceCount=(int)(drops.Multimesh.InstanceCount*rain);
     }
 
+    // Both live and recorded cameras project streaks over the perspective
+    // view. The circuit map and orthographic aerial camera stay unobscured.
+    void ShowRain(float clock,float rush)
+    {
+        if(drops==null) return;
+        drops.Visible=rainLevel>0 && camera.Projection==Camera3D.ProjectionType.Perspective;
+        if(!drops.Visible) return;
+        rainPaint.SetShaderParameter(rainClockParam,clock);
+        rainPaint.SetShaderParameter(rainRushParam,rush);
+        rainPaint.SetShaderParameter(rainAspectParam,Math.Max(1f,Size.Y)/Math.Max(1f,Size.X));
+    }
+
     void UpdateWeather(float delta)
     {
         if(!weatherActive || drops==null) return;
@@ -65,19 +77,13 @@ public partial class Studio
         float rush=(angle==Chase.Chase || mounted) && !inRecovery ? Mathf.SmoothStep(4,74,race.Speed):0;
         CabinRain(mounted && model.InCabin);
         UpdateLensRain(dt,rush,perspective && !cabinRain);
-        drops.Visible=perspective && rainLevel>0;
+        if(perspective) rainTime+=dt;
+        ShowRain(rainTime,rush);
         if(!perspective)
         {
             if(spray.Visible) Array.Clear(sprayTrail);
             spray.Hide();
             return;
-        }
-        rainTime+=dt;
-        if(rainLevel>0)
-        {
-            rainPaint.SetShaderParameter(rainClockParam,rainTime);
-            rainPaint.SetShaderParameter(rainRushParam,rush);
-            rainPaint.SetShaderParameter(rainAspectParam,Math.Max(1f,Size.Y)/Math.Max(1f,Size.X));
         }
         if(racePaused) return;
         float water=race.Wetness>0 || changingWeather?race.LocalWetness:rainLevel;
@@ -224,7 +230,11 @@ public partial class Studio
                 // Use the active projection for the closed-car rain plane.
                 // The roof, dash and driver hide the streaks behind them.
                 vec4 glass=PROJECTION_MATRIX*vec4(0.,0.,-2.4,1.);
-                POSITION=vec4(anchor+offset*vec2(aspect,1.),cabin?glass.z/glass.w:1.,1.);
+                // POSITION bypasses the camera transform. Apply its vertical
+                // orientation so wind and gravity follow the rendered view.
+                vec2 clip=anchor+offset*vec2(aspect,1.);
+                clip.y*=sign(PROJECTION_MATRIX[1][1]);
+                POSITION=vec4(clip,cabin?glass.z/glass.w:1.,1.);
                 strength=(.14+.26*near_drop)*(.58+.42*density)*(.52+.70*random_at(seed+61.));
             }
             void fragment() {
