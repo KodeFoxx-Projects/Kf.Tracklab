@@ -2,6 +2,10 @@
 
 ## TrackLab 0.5 development
 
+Build `0.5-20261226.181013` · Preview 125
+
+- Pausing, resuming and staging a crash now use the same background log queue as camera changes. A slow log write can no longer block these actions while there is room in the queue.
+
 Build `0.5-20261226.175808` · Preview 124
 
 - Returning to the menu after the opening film now keeps the original track meshes, sky and road shader alive through scene changes. This addresses an intermittent Windows error when rebuilding circuits.
