@@ -100,6 +100,8 @@ public partial class Studio
         if(practice==null && !race.ConfigureTyres(set,water))
             throw new InvalidOperationException("Cannot fit selected tyres at session start");
         ulong prepared=Time.GetTicksUsec();
+        race.StartClimate(plan?.Time??TrackTime.Day);
+        world.SetTimeOfDay(race.TimeOfDay);
         StartSurface();
         if(plan is { Variable:true }) StartPlannedWeather(plan);
         ulong surfaceReady=Time.GetTicksUsec();
@@ -172,6 +174,7 @@ public partial class Studio
         ResetRadio();
         SetWeather(0);
         world.ClearTrackWater();
+        world.SetTimeOfDay(TrackTime.Day);
         changingWeather=clearingSky=false;
         model.QueueFree();
         sound.Stop();
@@ -341,6 +344,7 @@ public partial class Studio
         playtest?.Write("pit", "Reset to box · "+DrivingContext());
         bool cancelledService=race.ServiceRemaining>0;
         pitDeparture=false;
+        model.CancelService();
         sound.CancelPitAudio();
         ResetTelemetryLap(); race.ResetCar(); stamping=false; livePlume.Clear(); ResetDirector();
         model.Repair();
@@ -569,14 +573,16 @@ public partial class Studio
         model.SetRevLights(RaceCar.LightCount(race.Rpm));
         model.BrakeHeat(dt,race.Gear<0?0:race.Brake,race.Speed);
         model.ServiceVariation=race.CompletedStops%3;
+        model.GarageRadio(radioTime>0 && speaker=="PIT WALL");
         if(race.ArrivingAtPit && V.DistanceSquared(race.Position,race.Bay.Position)<80*80)
         {
             var bay=race.Bay;
             var parked=new Transform3D(Basis.FromEuler(RoadRotation(bay.Position,bay.Forward)),
                 World(bay.Position,world.HeightAt(bay.Position)-.10f));
-            model.StageService(parked,layout.PitSide,quality==0,race.NextCompound);
+            model.StageService(parked,layout.PitSide,quality==0,race.NextCompound,runTick*StepTime,bay.Offset);
         }
-        else model.ServicePose(race.LastService,race.ServiceRemaining,layout.PitSide,quality==0);
+        else model.ServicePose(race.LastService,race.ServiceRemaining,layout.PitSide,quality==0,
+            race.CompletedStops,runTick,race.Bay.Offset);
     }
     void PlaceCar(RaceCar body,V position,V direction,float offset=0)
     {

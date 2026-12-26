@@ -211,7 +211,7 @@ public partial class Studio
         if(DisplayServer.GetName()=="headless") throw new InvalidOperationException("Venue grid requires rendering");
         var window=GetWindow();
         var output=window.Size;
-        var venues=examples.Concat(airfield).Concat(city).Concat(snetterton).ToArray();
+        var venues=examples.Concat(airfield).Concat(city).Concat(snetterton).Append(kyalami).ToArray();
         var poses=new Dictionary<string,(Transform3D Car,Transform3D Camera,float Fov)>();
         int pairs=0;
         renderLimit=0;

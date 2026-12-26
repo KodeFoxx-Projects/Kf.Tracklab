@@ -16,7 +16,7 @@ public partial class Studio
                 new(400,-180,45,Elevation:34),new(-98,-180,45,Elevation:14)] };
         int samples=0;
         float worst=0;
-        foreach(var c in examples.Concat(airfield).Concat(city).Concat(snetterton).Append(study))
+        foreach(var c in examples.Concat(airfield).Concat(city).Concat(snetterton).Append(kyalami).Append(study))
         {
             var course=Geometry.Build(c);
             foreach(bool quick in new[]{false,true})

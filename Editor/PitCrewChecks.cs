@@ -128,7 +128,7 @@ public partial class Studio
                 var uniforms=crew.FindChildren("Uniform*","MeshInstance3D",true,false)
                     .Cast<MeshInstance3D>().Where(s=>s.IsVisibleInTree()).ToArray();
                 bool fullTeam=type is CarClass.Formula or CarClass.Truck;
-                Check(uniforms.Length==(fullTeam?16:10)+(repair?3:0),"complete team");
+                Check(uniforms.Length==(fullTeam?17:11)+(repair?3:0),"complete team");
                 Check(uniforms.Select(s=>s.Name).Distinct().Count()==4,"four crew builds");
                 foreach(var suit in uniforms)
                 {
@@ -499,7 +499,7 @@ public partial class Studio
         {
             if(tick>0) TickSession(StepTime);
             bool working=race.ServiceRemaining>0;
-            Check(working==crew.Visible && model.Compound==race.Compound &&
+            Check((!working || crew.Visible) && model.Compound==race.Compound &&
                 race.Compound==(working?work.OldSet:work.NewSet),"mount and crew at "+tick);
             if(working)
             {
@@ -523,7 +523,7 @@ public partial class Studio
             {
                 release=tick;
                 Check(race.CompletedStops==1 && race.Damage==0 && race.SuspensionWheel<0 &&
-                    wheels.All(w=>w.Visible && w.Layers!=0) && !crew.Visible && angle==Chase.Chase &&
+                    wheels.All(w=>w.Visible && w.Layers!=0) && crew.Visible && angle==Chase.Chase &&
                     Math.Abs((releaseTick-serviceStartTick)*StepTime-work.Duration)<.01f,"clear release");
             }
             if(!render || tick%(movie?8:2)!=0) continue;
@@ -599,6 +599,12 @@ public partial class Studio
             beforeService==Chase.Chase && tvShot==TvShot.Pit && race.AutoDrive,"TV cut at lock");
         await capture("PitCrew-HudLock");
         var crew=model.GetNode<Node3D>("PitCrew");
+        var marshal=crew.GetNode<Mechanic>("Lollipop");
+        var disc=marshal.GetNode<MeshInstance3D>("PitSignal");
+        var paint=(StandardMaterial3D)disc.GetActiveMaterial(0);
+        bool Green()=>paint.AlbedoColor.G>paint.AlbedoColor.R;
+        var stop=disc.GlobalPosition;
+        Check(!Green(),"hold board at lock");
         void KeyCamera()
         {
             using var key=new InputEventKey{Keycode=Key.C,Pressed=true};
@@ -635,16 +641,24 @@ public partial class Studio
         KeyCamera();
         Check(serviceView==PitView.Wide && camera.Transform.IsEqualApprox(wide),"wide view wraps");
         int frames=0;
-        bool released=false;
+        bool released=false,signalled=false;
         for(int tick=0;tick<120*6;tick+=2)
         {
             if(tick>0) TickSession(2*StepTime);
             bool working=race.ServiceRemaining>0;
-            Check(crew.Visible==working && model.Compound==race.Compound &&
+            Check(crew.Visible && model.Compound==race.Compound &&
                 race.Compound==(working?work.OldSet:work.NewSet),"mounted set and release at tick "+tick);
             if(working)
             {
                 Check(Math.Abs(work.Duration-race.ServiceRemaining-tick*StepTime)<.001f,"service clock drift");
+                Check(race.Speed==0 && race.Position==race.Bay.Position,"car moved before release");
+                if(Green() && !signalled)
+                {
+                    Check(disc.GlobalPosition.Y>stop.Y+1 && crew.GetChildren().OfType<Mechanic>()
+                        .Where(person=>person.Visible).All(person=>Math.Abs(person.Position.X)>1.3f),
+                        "raise signal only after the crew steps clear");
+                    signalled=true;
+                }
                 if(tick==48 || tick==120 || tick==216 || tick==288) KeyCamera();
                 if(tick==88 || tick==168 || tick==240 || tick==336)
                 {
@@ -670,11 +684,29 @@ public partial class Studio
             }
             if(!movie || tick>=work.Duration*120+48) break;
         }
-        Check(released && releaseTick>=0 && race.ServiceRemaining==0 && !crew.Visible,"released without crew");
+        Check(released && signalled && Green() && releaseTick>=0 && race.ServiceRemaining==0 && crew.Visible,
+            "raised green before release and crew held at bay");
         KeyCamera();
         Check(angle==Chase.Aerial,"driving camera shortcut restored");
         PadCamera();
         Check(angle==Chase.Circuit,"mapped control restored");
+        var bay=crew.GlobalPosition;
+        var station=marshal.GlobalPosition;
+        race.AutoDrive=false;
+        for(int i=0;i<30;i++) TickSession(.1);
+        Check(crew.Visible && marshal.GlobalPosition.DistanceTo(station)<.002f,"wait for manual pull-away");
+        race.AutoDrive=true;
+        bool walking=false,inside=false;
+        for(int i=0;i<200 && crew.Visible;i++)
+        {
+            TickSession(.1);
+            if(!crew.Visible) break;
+            Check(crew.GlobalPosition.DistanceTo(bay)<.002f,"crew moved with departing car");
+            if(marshal.Position.X*layout.PitSide>1 && marshal.Visible) walking=true;
+            if(marshal.Position.X*layout.PitSide+race.Bay.Offset>11)
+                inside=crew.GetChildren().OfType<Mechanic>().Count(person=>person.Visible)==18;
+        }
+        Check(walking && inside,"marshal enters the garage with the entire crew still present");
         GD.Print($"Pit timeline passed · {work.Duration:F2} s · {work.OldSet} → {model.Compound} · {(releaseTick-serviceStartTick)} ticks · {frames} frames");
         VerifyPitPaint(Check);
         EndSession();
@@ -789,7 +821,7 @@ public partial class Studio
                 if(suit) suits++; else tools++;
                 count++;
             }
-            check(count==(carClass==CarClass.Formula?22:16),phase+" full visible team");
+            check(count==(carClass==CarClass.Formula?23:17),phase+" full visible team");
             check(roster.Values.Distinct().Count()>=14,phase+" varied crew");
         }
         void Stage()=>model.StageService(model.Transform,layout.PitSide,false,TyreCompound.Wet);

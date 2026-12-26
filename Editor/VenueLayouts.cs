@@ -8,6 +8,7 @@ namespace TrackLab;
 public partial class Studio
 {
     readonly Circuit[] airfield=Heathrow.Create(),city=Antwerp.Create(),snetterton=Snetterton.Create();
+    readonly Circuit kyalami=Kyalami.Create();
     readonly record struct VenueRoute(Circuit Design,string Source);
     VenueRoute[] venueRoutes=[];
     readonly Dictionary<Circuit,Layout> venueMaps=new();
@@ -26,7 +27,7 @@ public partial class Studio
         venueOriginArea=dialog==Dialog.Library && (keyboardFocus || usingPad) ? padArea : default;
         var routes=new List<VenueRoute>();
         string venue=ProjectStore.VenueKey(source);
-        foreach(var c in venue==Heathrow.Id?airfield:venue==Antwerp.Id?city:venue==Snetterton.Id?snetterton:examples)
+        foreach(var c in venue==Heathrow.Id?airfield:venue==Antwerp.Id?city:venue==Snetterton.Id?snetterton:venue==Kyalami.Id?[kyalami]:examples)
             if(ProjectStore.VenueKey(c)==venue)
                 routes.Add(new(c,"ORIGINAL"));
         foreach(var c in store.LayoutsAt(source))
@@ -79,7 +80,8 @@ public partial class Studio
         float x=body.Position.X+26,y=body.Position.Y,r=body.End.X-26;
         IconButton(new(x,y+21,36,36),"back",CancelDialog,"Back to library  ·  Esc");
         Label(venue,x+48,y+38,23,Text,bold,0,540);
-        Label(airport?"LONDON   /   CLOSED AIRFIELD":source.VenueId==Antwerp.Id?"BELGIUM   /   CITY STREETS":source.VenueId==Snetterton.Id?"NORFOLK   /   ENGLAND":"CIRCUIT LAYOUTS",r,y+39,12,High,bold,1);
+        Label(airport?"LONDON   /   CLOSED AIRFIELD":source.VenueId==Antwerp.Id?"BELGIUM   /   CITY STREETS":source.VenueId==Snetterton.Id?"NORFOLK   /   ENGLAND":
+            source.VenueId==Kyalami.Id?"MIDRAND   /   SOUTH AFRICA":"CIRCUIT LAYOUTS",r,y+39,12,High,bold,1);
         Label(airport?"One pit straight, three routes. Pick a layout or design your own across the apron.":
             source.VenueId==Antwerp.Id?"From the Scheldt quays to the old town and the docks. Start on the south quay.":
             source.VenueId==Snetterton.Id?"Choose the full circuit, the shorter 200 or the independent 100 infield loop.":
@@ -116,6 +118,7 @@ public partial class Studio
                     "Snetterton 300"=>"Full course with infield",
                     "Snetterton 200"=>"Wilson to Chapman shortcut",
                     _=>"Infield loop via Firmans" }
+                : row.Source=="ORIGINAL" && c.VenueId==Kyalami.Id ? "Leeukop crest to Mineshaft"
                 : !c.Closed?"Open draft":l.Conflict!=null?"Check course in Design":"Closed circuit";
             Label(caption,left,y+324,13,Dim,null,0,246);
             var open=new Rect2(left,y+352,103,40);

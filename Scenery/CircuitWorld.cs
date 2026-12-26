@@ -114,9 +114,9 @@ public partial class CircuitWorld : Node3D
         _perspective = perspective;
         _sun.ShadowEnabled = perspective && _shadows;
         _air.FogEnabled = perspective;
-        UpdateDaylight();
         // The visible disk and woodland shafts share this direction.
-        _sun.RotationDegrees = perspective ? new Vector3(-12.51f,-141.52f,0) : new Vector3(-52,-38,0);
+        _sun.RotationDegrees = perspective ? _raceTilt : new Vector3(-52,-38,0);
+        UpdateDaylight();
     }
 
     public override void _Ready()
@@ -135,6 +135,9 @@ public partial class CircuitWorld : Node3D
             uniform int crowd_level=2;
             uniform bool airfield;
             uniform bool city;
+            uniform bool highveld;
+            uniform float darkness;
+            uniform vec3 light_direction = vec3(-.62,.221,-.78);
             uniform vec3 kerb_stripe = vec3(.94,.19,.16);
             uniform vec3 kerb_band = vec3(.99,.97,.92);
             uniform vec3 kerb_accent = vec3(1.,.847,.2);
@@ -317,6 +320,7 @@ public partial class CircuitWorld : Node3D
                     rgb += (stripe * 0.030 + noise(xz * .19) * 0.032) * (1.-smoothstep(3.,16.,px));
                     float dry = smoothstep(.18,.48,noise(xz*.012 + 13.));
                     rgb += dry*vec3(.09,.043,-.004);
+                    if(highveld) rgb+=mix(vec3(.155,.012,-.093),vec3(-.072,-.025,-.054),wetness);
                     if (forest) {
                         float shadow = smoothstep(-.4,.29,noise(xz*.005 + 31.)+.5*meadow);
                         rgb *= 1.-shadow*.29;
@@ -428,7 +432,7 @@ public partial class CircuitWorld : Node3D
                 }
                 if (!plan) {
                     vec3 eye = normalize(mat3(INV_VIEW_MATRIX) * VIEW);
-                    vec3 sun = normalize(vec3(-.62,.221,-.78));
+                    vec3 sun = normalize(light_direction);
                     if (UV.x > 3.5 && UV.x < 4.5) {
                         vec3 up = normalize(mat3(INV_VIEW_MATRIX) * cross(dFdx(VERTEX),dFdy(VERTEX)));
                         vec3 ray = reflect(-eye,up);
@@ -508,12 +512,20 @@ public partial class CircuitWorld : Node3D
                     // Mix haze once here. Otherwise Compatibility applies fog to
                     // a separate lighting pass and bleaches distant tree crowns.
                     float distance_m = max(0.,length(VERTEX)-12.-.89*flight_height);
-                    float mist = 1.-exp(-distance_m*(city ? .00155 : forest ? .0034 : .0026));
+                    float mist = 1.-exp(-distance_m*(highveld ? .00135 : city ? .00155 : forest ? .0034 : .0026));
                     float forward = pow(max(0.,dot(-eye,sun)),7.);
                     vec3 veil = vec3(.697,.704,.772)+vec3(.29,.052,-.128)*forward;
                     if(wetness>0.) {
                         veil=mix(veil,vec3(.56,.64,.71),min(1.,wetness*2.));
                         mist=1.-(1.-mist)*exp(-distance_m*wetness*.003);
+                    }
+                    if(highveld) veil=mix(veil,vec3(.46,.59,.70),.55);
+                    if(darkness>0.) {
+                        veil+=vec3(.33,.05,-.13)*forward*(1.-abs(2.*darkness-1.));
+                        rgb*=mix(vec3(1.),vec3(.26,.35,.53),darkness);
+                        // Keep the road, white lines and striped kerbs legible in a night shower.
+                        if(UV.x>2.5 && UV.x<4.5) rgb+=vec3(.094,.10,.12)*darkness;
+                        veil*=mix(vec3(1.),vec3(.14,.20,.31),darkness);
                     }
                     rgb = mix(rgb,veil,mist);
                 }
@@ -559,9 +571,11 @@ public partial class CircuitWorld : Node3D
         _finish.SetShaderParameter("city",city);
         _venue=Architecture(c);
         _finish.SetShaderParameter("airfield",airfield);
-        SetFlatHorizon(airfield || city || c.VenueId==Snetterton.Id);
+        SetFlatHorizon(airfield || city || c.VenueId is Snetterton.Id or Kyalami.Id);
+        SetTimeOfDay(TrackTime.Day);
+        PrepareHighveld(c.VenueId==Kyalami.Id);
         SetKerbPaint(c.KerbStripe,c.KerbBand,c.KerbAccent,c.Pattern,c.KerbEmblem,c.KerbMark);
-        _air.FogDepthEnd = c.Forest ? 680 : 820;
+        _air.FogDepthEnd = _highveld ? 1500 : c.Forest ? 680 : 820;
         _coarse = fast && layout.Road.Length > 3000;
         _clearance.Build(layout,c.Width*.5f,c.Forest,city);
         if(postcard) yield return 1;
@@ -584,6 +598,7 @@ public partial class CircuitWorld : Node3D
         DrawProps(c,layout);
         FlyoverSite=null;
         DrawFacilities(c, layout);
+        if(c.VenueId==Kyalami.Id) DrawHighveld(layout,fast && !postcard);
         DrawVenueBanners(c,layout);
         // The landmark fills the library shot. Keep its full detail even
         // when distant terrain and road geometry use the interactive LOD.
@@ -716,7 +731,9 @@ public partial class CircuitWorld : Node3D
                     // The Norfolk combination kerbs at Nelson and Murrays
                     // have a paved apron. Keep its limits identical to the
                     // contact map, including the final white edge paint.
-                    if(c.VenueId==Snetterton.Id)
+                    if(c.VenueId==Kyalami.Id)
+                        KyalamiApron(a,b,i,j,side,half);
+                    else if(c.VenueId==Snetterton.Id)
                     {
                         bool paved=V.DistanceSquared(a.Position,Snetterton.Point(777,419))<85*85 ||
                             V.DistanceSquared(a.Position,Snetterton.Point(711,604))<85*85;

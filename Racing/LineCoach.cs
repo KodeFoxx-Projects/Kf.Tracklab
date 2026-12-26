@@ -507,7 +507,7 @@ public sealed partial class HotLap
 {
     readonly SortedDictionary<int,CornerLesson> _demonstrations=new();
     internal LineTrials.Snapshot SnapshotForTrials() =>
-        new(_class,_plan,Compound,Wetness,ExportLearning(),new(_lines),new(_demonstrations));
+        new(_class,_plan,Compound,Wetness,ExportLearning(),new(_lines),new(_demonstrations),TimeOfDay);
     internal int DemonstrationCount => _demonstrations.Count;
     float[]? _paceHints;
     internal V[] DrivingLine => Attacking ? PlannedTrajectory().Line : PreparationLine;

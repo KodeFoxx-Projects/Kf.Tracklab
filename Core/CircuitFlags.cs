@@ -11,7 +11,7 @@ public enum CircuitFlag
     Apex, Wings, Split, Bullseye, Chicane, Podium, Launch, Compass,
     Spain, Monaco, Poland, Ukraine, Norway, Iceland, England, Scotland, Hungary,
     Romania, Estonia, Latvia, Lithuania, Bulgaria, Luxembourg, Czechia, Thailand,
-    UAE, Peru, Colombia, Bahrain, Qatar, Nigeria, Bangladesh, Argentina, Bolivia, Mali
+    UAE, Peru, Colombia, Bahrain, Qatar, Nigeria, Bangladesh, Argentina, Bolivia, Mali, SouthAfrica
 }
 
 // Normalised shapes shared by the designer badge and the gantry. National
@@ -242,6 +242,18 @@ public static class CircuitFlags
             case CircuitFlag.Argentina: Stripes(false,0x6cace4,white,0x6cace4); break;
             case CircuitFlag.Bolivia: Stripes(false,0xd52b1e,0xf9e300,0x007934); break;
             case CircuitFlag.Mali: Stripes(true,0x14b53a,0xfcd116,0xce1126); break;
+            case CircuitFlag.SouthAfrica:
+                Ground(0x007749);
+                void Fields(float x,float y,float inset,uint top,uint bottom,uint hoist)
+                {
+                    quad(new(x,0),new(1,0),new(1,y),new(x+y,y),top);
+                    quad(new(x,1),new(x+y,1-y),new(1,1-y),new(1,1),bottom);
+                    quad(new(0,inset),new(.5f-inset,.5f),new(0,1-inset),new(0,.5f),hoist);
+                }
+                Fields(.12f,.4f,.12f,white,white,0xffb81c);
+                layer?.Invoke(2);
+                Fields(.2f,1f/3,.2f,0xde3831,0x001489,0x101010);
+                break;
         }
     }
 }

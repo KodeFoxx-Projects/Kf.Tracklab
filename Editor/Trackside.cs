@@ -49,6 +49,7 @@ public partial class Trackside : Node3D
         uniform sampler2D decal : source_color, hint_default_white;
         uniform float haze;
         uniform float cloud;
+        uniform float darkness;
         void fragment() {
             // Compatibility applies environment fog again in the light pass.
             // Blend one layer, at the same distance as the adjoining circuit.
@@ -57,6 +58,7 @@ public partial class Trackside : Node3D
             vec3 base=paint.rgb*texture(decal,UV).rgb;
             if(coloured) base*=OUTPUT_IS_SRGB?pow(COLOR.rgb,vec3(1./2.2)):COLOR.rgb;
             ALBEDO=mix(base,OUTPUT_IS_SRGB?veil:pow(veil,vec3(2.2)),mist);
+            ALBEDO*=mix(vec3(1.),vec3(.26,.35,.53),darkness);
         }
         void light() {
             if(LIGHT_IS_DIRECTIONAL) {
@@ -78,6 +80,7 @@ public partial class Trackside : Node3D
             propPaint.Add(paint);
             paint.SetShaderParameter("haze",propHaze);
             paint.SetShaderParameter("cloud",propCloud);
+            paint.SetShaderParameter("darkness",propDarkness);
             paint.SetShaderParameter("paint",original.AlbedoColor.SrgbToLinear());
             if(original.AlbedoTexture!=null) paint.SetShaderParameter("decal",original.AlbedoTexture);
             mesh.SurfaceSetMaterial(i,paint);
@@ -85,10 +88,16 @@ public partial class Trackside : Node3D
         return mesh;
     }
     readonly List<ShaderMaterial> propPaint=new();
-    float propHaze,propCloud;
+    float propHaze,propCloud,propDarkness;
     public override void _Process(double delta)
     {
-        if(terrain==null || !Visible || Math.Abs(terrain.StandCloud-propCloud)<.01f) return;
+        if(terrain==null || !Visible) return;
+        if(propDarkness!=terrain.Darkness)
+        {
+            propDarkness=terrain.Darkness;
+            foreach(var paint in propPaint) paint.SetShaderParameter("darkness",propDarkness);
+        }
+        if(Math.Abs(terrain.StandCloud-propCloud)<.01f) return;
         propCloud=terrain.StandCloud;
         foreach(var paint in propPaint) paint.SetShaderParameter("cloud",propCloud);
     }
@@ -182,7 +191,7 @@ public partial class Trackside : Node3D
         int bays=Math.Min(18,(int)(len*.46f/12));
         float half=bays*6;
         foreach(var p in terrain.MainStands) crowds.Add(Point(p,terrain.HeightAt(p)+4));
-        if(c.VenueId==Snetterton.Id) return; // Fixed sites respect all three layouts.
+        if(c.VenueId is Snetterton.Id or Kyalami.Id) return; // Fixed sites around the pits and stands.
         // Keep a gap beside the active service bay and its approach.
         if (len>145)
         {

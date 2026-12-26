@@ -221,12 +221,13 @@ public partial class CircuitWorld
         var garage = center.Position + r*19;
         _batch.Flat(garage + new V(5,5),f,length+2,18,-.12f,0x515e58);
         bool snet=c.VenueId==Snetterton.Id && !Snetterton.IsInfield(c) && SnettertonPits(garage,f,r,bays);
-        if(!snet) GarageDetails(c,garage,f,r,length);
+        bool convention=c.VenueId==Kyalami.Id && KyalamiPits(garage,f,r,length);
+        if(!snet && !convention) GarageDetails(c,garage,f,r,length);
         for (int i = 0; i < bays; ++i)
         {
             var p = garage + f*((i - (bays-1)*.5f)*12);
             if(snet && i>=bays-2) continue;
-            if(!snet)
+            if(!snet && !convention)
             {
                 GarageBay(p,f,r,i,bays);
                 Box(p + r*4,f,7,3,5,5.45f,0x7e8e91);

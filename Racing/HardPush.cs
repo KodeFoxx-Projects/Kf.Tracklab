@@ -229,6 +229,7 @@ public sealed partial class HotLap
             pace!=HardPush.PacePlan.Standard && !HardPush.CanTestPace(setup) ||
             !car.ConfigureTyres(setup.Compound,setup.Wetness) ||
             !car.SetPaceOrder(start.Automatic && setup.Plan!=RunPlan.LongRun?PaceOrder.Plan:PaceOrder.Push)) return null;
+        car.StartClimate(setup.Time);
         car.PushPace=pace;
         car.Fuel=start.Fuel;
         car.LoadLearning(setup.Pace);
@@ -243,7 +244,7 @@ public sealed partial class HotLap
         var setup=start.Lines;
         if(_chase!=null || PushPace!=HardPush.PacePlan.Standard || start.Stops!=CompletedStops || Fuel>start.Fuel ||
             setup.Car!=_class || setup.Plan!=_plan || setup.Wetness==0 && (TrackWetness>0 || Rainfall>0) ||
-            setup.Compound!=Compound || setup.Wetness!=Wetness ||
+            setup.Compound!=Compound || setup.Wetness!=Wetness || setup.Time!=TimeOfDay ||
             setup.Active.Count!=_demonstrations.Count || setup.Choices.Count!=_lines.Count) return false;
         foreach(var pair in setup.Active)
             if(!ReferenceEquals(_demonstrations.GetValueOrDefault(pair.Key),pair.Value)) return false;

@@ -179,7 +179,8 @@ public sealed partial class ClearanceMap
                     limited=true;
                     material=BarrierMaterial.Open;
                 }
-                plan[Slot(i,side)]=new(material,offset,approach,residual,strength,limited,manual.HasValue,Street || oval);
+                plan[Slot(i,side)]=new(material,offset,approach,residual,strength,limited,manual.HasValue,
+                    Street || oval || layout.VenueId==Kyalami.Id);
             }
         }
         if(closed)

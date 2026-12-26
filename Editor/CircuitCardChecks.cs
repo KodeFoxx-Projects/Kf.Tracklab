@@ -12,7 +12,7 @@ public partial class Studio
         if(!isolated) throw new InvalidOperationException("Requires an isolated profile");
         SetProcessInput(false);
         bool headless=DisplayServer.GetName()=="headless";
-        var originals=examples.Concat(airfield).Concat(city).Concat(snetterton).ToArray();
+        var originals=examples.Concat(airfield).Concat(city).Concat(snetterton).Append(kyalami).ToArray();
         foreach(var course in originals)
         {
             ulong key=PostcardCache.Key(course);
@@ -75,10 +75,10 @@ public partial class Studio
         Check(libraryOpened==0,"warm library timings");
         var cards=targets.Where(t=>t.Hint.StartsWith("Open circuit  ·  ",StringComparison.Ordinal) ||
             t.Hint.StartsWith("Explore ",StringComparison.Ordinal)).ToArray();
-        Check(cards.Length==11 && cards.All(t=>GetViewportRect().Encloses(t.Area) &&
+        Check(cards.Length==12 && cards.All(t=>GetViewportRect().Encloses(t.Area) &&
             t.Area.Size==cards[0].Area.Size) && cards.Select(t=>t.Area.Position.X).Distinct().Count()==6 &&
-            cards.Select(t=>t.Area.Position.Y).Distinct().Count()==2,"eleven venue cards in two rows");
-        Check(targets.Count(t=>t.Hint.StartsWith("Copy track  ·  ",StringComparison.Ordinal))==examples.Length,
+            cards.Select(t=>t.Area.Position.Y).Distinct().Count()==2,"twelve venue cards in two rows");
+        Check(targets.Count(t=>t.Hint.StartsWith("Copy track  ·  ",StringComparison.Ordinal))==examples.Length+1,
             "copy available for each single circuit");
         void KeyPress(Key key)
         {
@@ -110,7 +110,7 @@ public partial class Studio
         usingPad=true;
         PadMenuButton(JoyButton.DpadRight);
         Check(padArea==norfolk.Area,"D-pad reaches Snetterton");
-        foreach(var card in cards)
+        foreach(var card in cards.TakeLast(1).Concat(cards.SkipLast(1)))
         {
             PadMenuButton(JoyButton.RightShoulder);
             Check(padArea==card.Area && page==0,"RB cycles built-in circuits in grid order");

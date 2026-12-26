@@ -13,9 +13,9 @@ public partial class Studio
     string forecastCall="";
     string SkyLabel=>changingWeather && schedule!=null?
         (race.Rainfall>.74f?"Heavy rain":race.Rainfall>.24f?"Rain":race.Rainfall>.01f?"Drizzle":
-            race.Sunlight>.6f?"Sunshine":"Cloudy"):
+            race.Sunlight>.6f?ClearSky:"Cloudy"):
         !changingWeather?Conditions[practice!=null?0:conditions]:
-        clearingSky?(race.Rainfall>0?"Clearing":race.TrackWetness>0?"Drying":"Sunshine"):
+        clearingSky?(race.Rainfall>0?"Clearing":race.TrackWetness>0?"Drying":ClearSky):
         race.Rainfall<race.Wetness?"Rain returning":Conditions[conditions];
 
     void StartSurface()
@@ -25,7 +25,6 @@ public partial class Studio
         schedule=null;
         forecastOpen=false;
         tyreAdvice="";
-        trackTempC=34-16*MathF.Sqrt(race.Wetness);
         reportedWater=reportedLine=reportedDry=false;
         hadWater=announcedRain=race.TrackWetness>0;
         forecastCall="";
@@ -179,9 +178,7 @@ public partial class Studio
         bool bright=schedule==null?clearingSky:sky==0;
         float sunlight=Math.Clamp(race.Sunlight+(bright?1:-1)*StepTime/60f,0,1);
         race.SetRain(race.Rainfall+change,sunlight);
-        // Approximate surface temperature, with thermal lag after showers.
-        float equilibrium=23+20*sunlight-5*race.TrackWetness;
-        trackTempC+=(equilibrium-trackTempC)*(StepTime/55f);
+        race.AdvanceTemperature(StepTime);
     }
 
     void RefreshSurface(float dt)

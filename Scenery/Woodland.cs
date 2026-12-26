@@ -508,6 +508,7 @@ public partial class CircuitWorld
         bool city = c.VenueId == Antwerp.Id;
         bool airfield = c.VenueId == Heathrow.Id;
         bool snetterton = c.VenueId == Snetterton.Id;
+        bool highveld = c.VenueId == Kyalami.Id;
         V nw = snetterton ? Snetterton.Point(50,350) : default;
         V se = snetterton ? Snetterton.Point(973,740) : default;
         if (_cleared.Length < area) _cleared = new bool[area];
@@ -546,10 +547,13 @@ public partial class CircuitWorld
                     return (state & 0x00ffffff) / 16777216f;
                 }
                 var point = new V(x*Cell,y*Cell);
+                // Keep the grassland in front of the Leeukop overlook open.
+                if(highveld && point.X< -220 && point.Y>95 && point.Y<460) continue;
                 float outside = V.Distance(point,V.Clamp(point,min,max))/(Cell*margin);
                 bool outfield = outside > 0;
                 float density = c.Forest ? (outfield ? .73f : extensive ? .63f : .38f)
                     : outfield ? .28f : -.03f;
+                if(highveld) density-=.44f;
                 density -= 2.1f * Mathf.SmoothStep(.35f,1, outside);
                 if (Jitter() > patch+density) continue;
                 float size = (.59f + Jitter()*.85f)*(c.Forest ? 1.26f : 1);
@@ -561,6 +565,7 @@ public partial class CircuitWorld
                     : type < .815f ? 4 + (int)(Jitter()*4)
                     : type < .972f ? 8 + (int)(Jitter()*3)
                     : 11 + (int)(Jitter()*2);
+                if(highveld) species=species%4;
                 _trees[species].Plant(new Seed(px,pz,size*spread,height,index));
             }
         }

@@ -13,11 +13,12 @@ public partial class CircuitWorld
     // Keep sibling layouts recognisably part of one venue. A custom circuit
     // uses its own paint on the buildings, including any user-placed stands.
     private static VenueStyle Architecture(Circuit c) =>
-        (c.VenueId is Heathrow.Id or Antwerp.Id or Snetterton.Id ? c.VenueId : c.VenueName??c.Name) switch
+        (c.VenueId is Heathrow.Id or Antwerp.Id or Snetterton.Id or Kyalami.Id ? c.VenueId : c.VenueName??c.Name) switch
     {
         Heathrow.Id => new(Canopy.Barrel,0x214374,0xe73944,0xa9977f,"LHR"),
         Antwerp.Id => new(Canopy.Folded,0x751d31,0xe7be58,0xaa9587,"ANTWERPEN"),
         Snetterton.Id => new(Canopy.Open,0xc72830,0xf3eee1,0xb7a075,"SNETTERTON"),
+        Kyalami.Id => new(Canopy.Open,0xb62b32,0xf4eee2,0xb79873,"KYALAMI"),
         "Spa-Francorchamps" => new(Canopy.Folded,0x304355,0xffbc22,0xc3ac7f,"SPA"),
         "Circuit Zolder" => new(Canopy.Sloped,0x275947,0xf3c035,0xb5a481,"ZOLDER"),
         "Highbank Oval" => new(Canopy.Open,0x2555a4,0xde3743,0xd1bb93,"HIGHBANK"),

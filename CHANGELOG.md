@@ -2,6 +2,12 @@
 
 ## TrackLab 0.5 development
 
+Build `0.5-20261226.103645` · Preview 103
+
+- Drive or copy Kyalami from the circuit library. Climb through the Esses to Leeukop, then watch the skyline open over Mineshaft. The modern 4.522 km layout includes a modelled pit complex and an approximate 43 m elevation range.
+- Choose morning, day, sunset or night on the Hotlap review screen on any circuit. Rain plans remain independent. Time affects lighting, track temperature, drying and tyre cooling. Timed runs and learned lines stay separate for each time of day.
+- Watch the pit crew step clear and wait for the release signal. After the car leaves, mechanics return to their stations with their equipment and the engineer responds to pit-wall calls.
+
 Build `0.5-20261226.100530` · Preview 102
 
 - Back from GPU & FPS returns keyboard and controller focus to the button that opened it. Benchmark hardware views still return to the selected result.

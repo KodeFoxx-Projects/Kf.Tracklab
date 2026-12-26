@@ -30,6 +30,10 @@ public partial class Studio
     {
         internal static KerbStyle From(Circuit c)=>new(c.KerbStripe,c.KerbBand,c.KerbAccent,c.Pattern,c.KerbEmblem,c.Flag,c.KerbMark);
     }
+    static string FlagLabel(CircuitFlag flag)=>flag switch
+    {
+        CircuitFlag.None=>"No flag", CircuitFlag.SouthAfrica=>"South Africa", _=>flag.ToString()
+    };
     static bool ClubFlag(CircuitFlag flag)=>flag is >=CircuitFlag.Vertical and <=CircuitFlag.Chequer
         or >=CircuitFlag.Apex and <=CircuitFlag.Compass;
     static readonly CircuitFlag[] FlagOptions=Enum.GetValues<CircuitFlag>()
@@ -139,7 +143,7 @@ public partial class Studio
             ()=>{ browsingFlags=!browsingFlags; QueueRedraw(); },primary:browsingFlags);
         DrawBadge(new(x+120,y-15,48,30),kerbStyle);
         Button(new(x+204,y-18,44,36),"‹",()=>Step(-1),hint:"Previous circuit flag");
-        Label(flag==CircuitFlag.None?"No flag":flag.ToString(),x+267,y,15,Text,bold);
+        Label(FlagLabel(flag),x+267,y,15,Text,bold);
         Label($"{index+1} / {FlagOptions.Length}",x+497,y,13,Dim,medium,1);
         Button(new(x+516,y-18,44,36),"›",()=>Step(1),hint:"Next circuit flag");
     }
@@ -149,7 +153,7 @@ public partial class Studio
         for(int i=0;i<FlagOptions.Length;i++)
         {
             CircuitFlag flag=FlagOptions[i];
-            var area=new Rect2(x+i%8*70,y+i/8*41,67,38);
+            var area=new Rect2(x+i%9*62,y+i/9*41,59,38);
             bool selected=flag==kerbStyle.Flag;
             Box(area,selected?Accent:Hot(area)?Divider:Hover,6);
             DrawBadge(new(area.GetCenter()-new Vector2(21,14),new Vector2(42,28)),kerbStyle with {Flag=flag});
@@ -157,7 +161,7 @@ public partial class Studio
             {
                 browsingFlags=false;
                 PreviewPaint(kerbStyle with {Flag=flag});
-            },flag==CircuitFlag.None?"No flag":flag.ToString(),PadFocus.Item);
+            },FlagLabel(flag),PadFocus.Item);
         }
     }
 

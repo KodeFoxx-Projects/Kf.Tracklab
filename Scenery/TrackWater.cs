@@ -127,11 +127,8 @@ public partial class CircuitWorld
             sky.SetShaderParameter(_cloudParam,cloud);
             sky.SetShaderParameter(_sunParam,sunshine??0);
         }
-        _air.FogLightColor=new Color("abc2d3").Lerp(new Color("94a4b4"),rain)
-            .Lerp(new Color("eadac3"),.34f*(sunshine??0));
         _air.FogDensity=.94f+.06f*rain;
         _canopyLight??=GetNode<MultiMeshInstance3D>("CanopyLight");
-        _canopyLight.Visible=cloud<.2f;
         UpdateDaylight();
     }
 }

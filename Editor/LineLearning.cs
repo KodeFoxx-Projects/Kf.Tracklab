@@ -194,7 +194,7 @@ public partial class Studio
         if(weatherRecorder==null || observationTyre!=race.Compound)
         {
             observationTyre=race.Compound;
-            observationKey=LapRecords.Key(track,layout,carClass)+"-observed1-"+observationTyre;
+            observationKey=DryTimingKey+"-observed1-"+observationTyre;
             weatherRecorder=new(layout,track.Width,car:carClass){ObserveOnly=true};
             weatherRecorder.Started+=k=>attemptLaps[k]=runLap;
             weatherRecorder.Interrupted+=(k,reason)=>

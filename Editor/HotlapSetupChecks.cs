@@ -1,5 +1,6 @@
 using Godot;
 using System;
+using System.Linq;
 using System.Threading.Tasks;
 
 namespace TrackLab;
@@ -120,7 +121,27 @@ public partial class Studio
         Check(!changingWeather && schedule==null && race.Wetness==0 && race.Compound==TyreCompound.Medium &&
             ghostCar!=null && !lineKey.Contains("-variable-"),"retry in fixed weather restores records and ghosts");
         EndSession();
+        // The review choice must survive the loading cover but end with the session.
+        Welcome();
+        ChooseHotlap();
+        await frame();
+        Click(targets.Single(t=>t.Hint=="Open circuit  ·  Kyalami").Area.GetCenter());
+        await frame();
+        if(loadingVenue!=null) await frame();
+        Check(dialog==Dialog.Setup && track.VenueId==Kyalami.Id,"Kyalami from Hotlap");
+        StopLoadingVisual();
+        Click(weatherButton.GetCenter()); await frame();
+        await Choose(572,198);
+        await Choose(474,510);
+        await Choose(474,510);
+        await Choose(565,405);
+        await capture("Kyalami-Review");
+        await Launch();
+        Check(world.SolarGlare==0 && race.TrackWetness==1,"Kyalami night in heavy rain");
+        await capture("Kyalami-Night");
+        EndSession();
+        Check(world.SolarGlare==1,"daylight restored on return");
         flyoverProbe=false;
-        GD.Print("Hotlap setup passed · fixed, timed, random, override, cancel, retry and three flyovers");
+        GD.Print("Hotlap setup passed · fixed, timed, random, override, cancel, retry and Kyalami night");
     }
 }

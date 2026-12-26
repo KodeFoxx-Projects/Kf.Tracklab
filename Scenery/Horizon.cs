@@ -63,6 +63,7 @@ public partial class CircuitWorld
                     uniform vec3 sun_direction;
                     uniform float overcast;
                     uniform float sunshine;
+                    uniform float darkness;
                     uniform bool detailed_light;
                     uniform bool airfield;
                     global uniform vec2 tracklab_cloud_drift;
@@ -134,7 +135,16 @@ public partial class CircuitWorld
                             storm-=vec3(.17,.16,.15)*smoothstep(.48,.79,ceiling)*smoothstep(.07,.37,y);
                         }
                         storm*=.75+.25*smoothstep(low-.002,low+.002,y);
-                        COLOR = mix(rgb,storm,overcast);
+                        rgb=mix(rgb,storm,overcast);
+                        if(darkness>0.) {
+                            float dusk=1.-abs(2.*darkness-1.);
+                            vec3 amber=vec3(.86,.32,.11)*west*(1.-smoothstep(.0,.32,y))*(1.-.85*overcast);
+                            rgb=mix(rgb,rgb*vec3(.84,.59,.65)+amber,dusk);
+                            vec3 night=mix(vec3(.073,.104,.186),vec3(.011,.026,.067),smoothstep(.01,.53,y));
+                            night+=cloud*smoothstep(.04,.18,y)*vec3(.057,.066,.094)+overcast*vec3(.037,.045,.072);
+                            rgb=mix(rgb,night,smoothstep(.5,1.,darkness));
+                        }
+                        COLOR = rgb;
                     }
                     """
             }

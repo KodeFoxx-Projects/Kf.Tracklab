@@ -11,7 +11,7 @@ internal partial class Mechanic
     readonly record struct Mark(Vector3 Point, float Facing, float Bend, float Travel);
     readonly List<Mark> route=new(160);
     readonly List<(float Start,float End)> moves=new();
-    float pace,spread,clearance;
+    float pace,spread,clearance,stride;
     int firstFoot;
     bool kneelTake;
     internal float LeftLift { get; private set; }
@@ -66,7 +66,7 @@ internal partial class Mechanic
     // One alternate support interval per step. The foot on the floor stays
     // fixed through the weight transfer. Seeking the clock in either direction
     // yields the same footprints without integrating velocity frame by frame.
-    internal void Walk(float sample,float steady=0)
+    internal void Walk(float sample,float steady=0,float waiting=0,float seconds=0,bool returning=false)
     {
         int index=Math.Clamp((int)sample,0,route.Count-2);
         float s=Mathf.Lerp(route[index].Travel,route[index+1].Travel,Math.Clamp(sample-index,0,1));
@@ -78,11 +78,23 @@ internal partial class Mechanic
             total=move.End-start;
             if(s<=move.End) break;
         }
-        int n=Math.Max(2,Mathf.CeilToInt(total/pace)+1);
-        float phase=total>.00001f?Math.Clamp((s-start)/total,0,1)*n:0;
+        // The small lateral shuffles at a wheel are much shorter than a
+        // walking step. Scale the walk to the person's leg length and load.
+        float length=returning?Stature*(.34f+.65f*(pace-.32f))*(member>=12?.91f:1):pace;
+        int n=Math.Max(2,Mathf.CeilToInt(total/length)+1);
+        float fraction=total>.00001f?Math.Clamp((s-start)/total,0,1):0;
+        float phase=fraction*n;
+        if(returning)
+        {
+            // Both starting shoes are together. Take a half step to
+            // transfer weight onto the first supporting leg, and mirror it
+            // at the far end so neither leg has to extend a full stride.
+            float distance=fraction*(n-1);
+            phase=distance<.5f?2*distance:distance>n-1.5f?n-2*(n-1-distance):distance+.5f;
+        }
         int step=Math.Min(n-1,(int)phase);
         float u=Math.Clamp(phase-step,0,1);
-        float x=Mathf.SmoothStep(.04f,.96f,u);
+        float x=returning?Mathf.SmoothStep(0,1,u):Mathf.SmoothStep(.04f,.96f,u);
         float height=Mathf.Sin(Mathf.Pi*x);
         int swing=(step+firstFoot)%2;
         var world=Transform*rigSpace;
@@ -96,8 +108,20 @@ internal partial class Mechanic
         // A wide panel held overhead uses the full arm span. Steady the
         // shoulders under load while the feet keep their planned stride.
         float sway=height*(1-steady);
-        hips.Origin.X+=(swing==0?1:-1)*.035f*sway;
-        hips.Origin.Y-=.022f*sway;
+        stride=returning?Math.Clamp((right.Origin.Z-left.Origin.Z)/.58f,-1,1):0;
+        hips.Origin.X+=(swing==0?1:-1)*(returning?.026f:.035f)*sway;
+        // Rise over the supporting boot and turn the advancing hip forward.
+        // The shoulders counter this rotation when the upper body is posed.
+        hips.Origin.Y+=(returning?.013f:-.022f)*sway;
+        if(returning) hips.Basis=new Basis(Vector3.Up,-.078f*stride)*hips.Basis;
+        // Settle onto one leg before the return walk. Move the hips before
+        // solving both legs so neither planted boot slides on the apron.
+        if(waiting>0)
+        {
+            float lean=waiting*WeightShift(seconds);
+            hips.Origin.X+=.038f*lean;
+            hips.Origin.Y-=.012f*Math.Abs(lean);
+        }
         skeleton.SetBoneGlobalPose(pelvis,hips);
         // Keep the planted ankle reachable when taking a long sideways step.
         float sink=Math.Max(Sink(leftBoot,left.Origin),Sink(rightBoot,right.Origin));
@@ -129,13 +153,20 @@ internal partial class Mechanic
                 // Keep carriers’ boots behind the rolling tread at full reach.
                 if(member>=4 && member<12) stagger+=.13f*m.Bend;
                 float width=spread+.053f*m.Bend-(side==rear?.055f:0)*lunge;
+                if(returning)
+                {
+                    float walk=Mathf.SmoothStep(0,.82f,Math.Min(m.Travel-start,start+total-m.Travel));
+                    width*=1-.40f*walk;
+                    stagger*=1-walk;
+                }
                 return m.Point+new Basis(Vector3.Up,m.Facing)*new Vector3(side*width,0,stagger);
             }
             var p=Sole(a);
             var q=Sole(b);
-            lift=foot==swing?height*clearance*Math.Min(1,p.DistanceTo(q)/.25f):0;
+            lift=foot==swing?height*clearance*(returning?.74f:1)*Math.Min(1,p.DistanceTo(q)/.25f):0;
             var ankle=local*p.Lerp(q,x);
             float lean=side==rear?Mathf.Lerp(Lunge(a),Lunge(b),x)*1.46f:0;
+            if(returning && foot==swing) lean=.43f*height*(1-x);
             float bottom=Math.Max(.105f*MathF.Cos(lean)+.196f*MathF.Sin(lean),
                 .085f*MathF.Cos(lean)+.202f*MathF.Sin(lean));
             ankle.Y=bottom+lift/rigSpace.Basis.X.Length();

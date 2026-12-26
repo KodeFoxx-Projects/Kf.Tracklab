@@ -21,8 +21,8 @@ static class TeachingChecks
 
     public static void Trials()
     {
-        var tracks=Examples.All().Concat(Heathrow.Create()).Concat(Antwerp.Create()).Concat(Snetterton.Create()).Append(Foundry()).ToArray();
-        Check(tracks.Select(t=>t.Name).Distinct().Count()==18,"17 built-in layouts and one custom circuit");
+        var tracks=Examples.All().Concat(Heathrow.Create()).Concat(Antwerp.Create()).Concat(Snetterton.Create()).Append(Kyalami.Create()).Append(Foundry()).ToArray();
+        Check(tracks.Select(t=>t.Name).Distinct().Count()==19,"18 built-in layouts and one custom circuit");
         int accepted=0,pairs=0,comparisons=0;
         foreach (var track in tracks)
         {

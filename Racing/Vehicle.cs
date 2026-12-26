@@ -476,7 +476,9 @@ public sealed partial class HotLap
         {
             // Increase heat loss with both airflow and temperature above the
             // working window. Retain the stronger loss on prolonged slides.
-            float ambient = (temperature - 26) * (.009f + Speed * (.00035f + .00021f * LocalWetness));
+            // Preserve daytime tuning. Cooler asphalt draws more heat from the tread.
+            float sink=TimeOfDay==TrackTime.Day?26:26+.35f*(TrackTempC-StartingTemperature(TrackTime.Day,Wetness));
+            float ambient = (temperature - sink) * (.009f + Speed * (.00035f + .00021f * LocalWetness));
             temperature += 89 - _rubber.Optimum;
             float excess = Math.Max(0, temperature - 85);
             float slide = Math.Max(0, temperature - 125);

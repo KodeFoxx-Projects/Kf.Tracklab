@@ -43,7 +43,7 @@ public partial class CircuitWorld
     {
         // National colours are fixed. A kerb palette from the pit tower
         // must not allocate a second copy of the same national design.
-        if(art.Flag is CircuitFlag.Belgium or CircuitFlag.UK or CircuitFlag.England)
+        if(art.Flag is CircuitFlag.Belgium or CircuitFlag.UK or CircuitFlag.England or CircuitFlag.SouthAfrica)
             art=new(art.Flag);
         int slot=_flagArt.IndexOf(art);
         if (slot<0)

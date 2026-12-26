@@ -54,7 +54,7 @@ public partial class Studio
         void Post()=>post=Time.GetTicksUsec();
         Welcome();
         for(int i=0;i<15;i++) await frame();
-        Check(stockCards.Count==examples.Length+airfield.Length+city.Length+snetterton.Length,"stock previews");
+        Check(stockCards.Count==examples.Length+airfield.Length+city.Length+snetterton.Length+1,"stock previews");
         RenderingServer.Singleton.FramePreDraw+=Pre;
         RenderingServer.Singleton.FramePostDraw+=Post;
         results.Add($"LIBRARY_TIMING input={(pad?"pad":"keys")} window={win.Size} viewport={GetViewportRect().Size} mode={win.Mode} stock={stockCards.Count}");
@@ -117,7 +117,7 @@ public partial class Studio
                 await Sample(phase+"-open",250,true);
                 Check(PostcardsReady && failedCards.Count==0 && PostcardRenders==(pass<=1?0:1),"card readiness");
                 Check(targets.Count(t=>t.Hint.StartsWith("Open circuit  ·  ",StringComparison.Ordinal) ||
-                     t.Hint.StartsWith("Explore ",StringComparison.Ordinal))==11,"eleven visible venue cards");
+                     t.Hint.StartsWith("Explore ",StringComparison.Ordinal))==12,"twelve visible venue cards");
                 await Sample(phase+"-idle",pass==1?(soak?65500:10400):2400);
                 Check(dialog==Dialog.Library && PostcardRenders==(pass<=1?0:1),"stable idle");
                 Press(Key.Escape,JoyButton.B);

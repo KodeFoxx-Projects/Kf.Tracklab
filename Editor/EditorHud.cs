@@ -1,6 +1,7 @@
 using Godot;
 using System;
 using System.Globalization;
+using System.Linq;
 using V = System.Numerics.Vector2;
 
 namespace TrackLab;
@@ -360,7 +361,12 @@ public partial class Studio
         }
         if(drills)
         {
-            Button(new(r-182,cy-16,72,32),"Practise",StartCornerPractice,hint:"Practise the selected corner");
+            string hint="Practise the selected corner";
+            if(track.VenueId==Kyalami.Id && track.PitSegment==kyalami.PitSegment &&
+                track.Points.SequenceEqual(kyalami.Points) &&
+                Kyalami.TurnName(turn) is {} name)
+                hint=$"Practise T{turn}  ·  {name}";
+            Button(new(r-182,cy-16,72,32),"Practise",StartCornerPractice,hint:hint);
             Button(new(r-104,cy-16,66,32),"Lesson",StartGuidedCorner,hint:"Compare lines and drive a private drill  ·  U / A");
         }
         IconButton(new(r-30,cy-16,32,32),"trash",()=>Delete(selected),"Delete point  ·  Backspace");

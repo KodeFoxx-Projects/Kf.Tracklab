@@ -364,13 +364,14 @@ public partial class Studio
         driveTest=args.Contains("--chase");
         carClass=(CarClass)Opt("--car",0,Garage.Cars-1);
         var venue=args.FirstOrDefault(x=>x.StartsWith("--venue=",StringComparison.Ordinal))?[8..];
-        var routes=venue switch
+        Circuit[] routes=venue switch
         {
             "snetterton"=>snetterton,
+            "kyalami"=>[kyalami],
             "antwerp"=>city,
             "heathrow"=>airfield,
             null=>examples,
-            _=>throw new ArgumentException("Expected --venue=antwerp, --venue=heathrow or --venue=snetterton")
+            _=>throw new ArgumentException("Expected --venue=antwerp, --venue=heathrow, --venue=snetterton or --venue=kyalami")
         };
         int route=venue==null?Opt("--track",5,routes.Length-1):Opt("--layout",0,routes.Length-1);
         tvConditions=Opt("--rain",0,Conditions.Length-1);

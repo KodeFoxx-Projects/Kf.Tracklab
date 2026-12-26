@@ -215,7 +215,7 @@ public sealed partial class HotLap
         if (dt <= 0) return;
         if (_water != null)
         {
-            _water.Advance(dt,Rainfall,Sunlight);
+            _water.Advance(dt,Rainfall,SolarHeat);
             UpdateWaterContact(dt);
         }
         if (_state == State.Service)

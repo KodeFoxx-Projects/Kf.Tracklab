@@ -79,8 +79,8 @@ public partial class Studio
             float glare=1-Mathf.SmoothStep(StormStart,StormPass,opening);
             if(glare>0) SubmitLight(camera.GlobalPosition+world.FilmSun*1000,Vector3.Zero,new(1,.79f,.51f),glare,-11.8f);
         }
-        else if(rainLevel<.12f && (!changingWeather || race.Sunlight>.7f))
-            SubmitLight(camera.GlobalPosition+CircuitWorld.SunDirection*1000,Vector3.Zero,new(1,.79f,.51f),1,-11.8f);
+        else if(world.SolarGlare>0 && rainLevel<.12f && (!changingWeather || race.Sunlight>.7f))
+            SubmitLight(camera.GlobalPosition+world.RaceSun*1000,Vector3.Zero,new(1,.79f,.51f),world.SolarGlare,-11.8f);
         if(activeFilmVenue==null) details.CollectLensLights(emitLight);
         if(home)
         {

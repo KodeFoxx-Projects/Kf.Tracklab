@@ -187,6 +187,7 @@ internal partial class Mechanic : Node3D
         float weight=Math.Clamp(mix,0,1);
         if(lastPose==(from,to,weight) && !acted) return;
         acted=false;
+        stride=0;
         var a=stances![from];
         var b=stances[to];
         for(int i=0;i<a.Length;i++)
@@ -278,7 +279,7 @@ internal partial class Mechanic : Node3D
         skeleton.SetBoneGlobalPose(boot,ankle);
     }
 
-    void SolveLimb(int end,Vector3 target,float weight=1,float tyre=0,int kneeSide=0,float kneel=0)
+    void SolveLimb(int end,Vector3 target,float weight=1,float tyre=0,int kneeSide=0,float kneel=0,Vector3 elbow=default)
     {
         int lower=skeleton.GetBoneParent(end),upper=skeleton.GetBoneParent(lower);
         var start=skeleton.GetBoneGlobalPose(upper);
@@ -295,6 +296,7 @@ internal partial class Mechanic : Node3D
         float along=(a.LengthSquared()-b.LengthSquared()+distance*distance)/(2*distance);
         float bend=Mathf.Sqrt(Math.Max(0,a.LengthSquared()-along*along));
         var pole=kneeSide==0?a.Normalized():new Vector3(kneeSide*.48f,0,-1).Normalized();
+        if(elbow!=default) pole=elbow;
         if(tyre>0)
         {
             // Wrap around the tread with the elbow below the shoulder.

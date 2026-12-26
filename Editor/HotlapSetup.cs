@@ -10,6 +10,7 @@ public partial class Studio
     sealed class HotlapPlan
     {
         public int Condition, Mode, Draw;
+        public TrackTime Time;
         public TyreCompound? Manual;
         public readonly Forecast Weather=new();
         public bool Variable=>Mode!=0;
@@ -17,13 +18,14 @@ public partial class Studio
         public float Water=>Variable?RainTargets[FirstSky]:SurfaceWater[Condition];
         public string Start=>Variable?SkyNames[FirstSky]:Conditions[Condition];
         public string Preview=>!Variable?"Fixed throughout the session":
-            (Weather.Randomise?$"Random   ·   Rain {25*Weather.Rain}%   ·   Sunshine {25*Weather.Sun}%":
+            (Weather.Randomise?$"Random   ·   Rain {25*Weather.Rain}%   ·   Clear {25*Weather.Sun}%":
                 string.Join("   →   ",Array.ConvertAll(Weather.Slots,i=>SkyNames[i])))+
             $"   /   {SlotSeconds[Weather.Duration]/60} min per slot";
         public void RedrawSky()=>Draw=Weather.Pick(0);
     }
 
     HotlapPlan hotlapPlan=new();
+    static readonly TrackTime[] StartTimes=[TrackTime.Morning,TrackTime.Day,TrackTime.Sunset,TrackTime.Night];
     Rect2 weatherButton;
 
     void PlanHotlap()
@@ -71,6 +73,7 @@ public partial class Studio
                 Choice(new(x,y+178,640,43),Conditions,plan.Condition,i=>plan.Condition=i);
                 Label("Fixed conditions keep lap records, ghosts and lessons available.",x,y+261,15,Text);
                 Label("Choose timed slots or random weather to practise on a changing surface.",x,y+292,15,Dim);
+                Label("Choose the time of day on the review screen.",x,y+328,15,Dim);
             }
             Line(x,y+405,r,y+405,Divider);
             Label($"Start   /   {plan.Start}   ·   Track water {plan.Water:P0}   ·   {suggested} recommended",x,y+430,16,Text,bold);
@@ -78,7 +81,7 @@ public partial class Studio
         }
         else
         {
-            Label($"{plan.Start}   ·   Track water {plan.Water:P0}",x,y+93,19,Text,bold);
+            Label($"{plan.Start}   ·   Track water {plan.Water:P0}   ·   Track {HotLap.StartingTemperature(plan.Time,plan.Water):F0} °C",x,y+93,19,Text,bold);
             Label(plan.Preview,x,y+124,15,Dim,medium,0,640);
             if(tyres)
             {
@@ -92,7 +95,7 @@ public partial class Studio
                 Line(x,y+161,r,y+161,Divider);
                 void Row(int index,string name,string value)
                 {
-                    float cy=y+201+index*48;
+                    float cy=y+197+index*39;
                     Label(name,x,cy,15,Dim);
                     Label(value,r,cy,17,Text,bold,1,444);
                 }
@@ -101,6 +104,9 @@ public partial class Studio
                 Row(2,"Driver",autopilot?"AI driver":"Manual");
                 Row(3,"Starting tyres",set+(plan.Manual.HasValue?"   ·   Selected":"   ·   Automatic"));
                 Row(4,"Timing",plan.Variable?"Changing weather   ·   Practice only":"Fixed conditions   ·   Timed laps");
+                Label("Time of day",x,y+407,15,Dim);
+                Choice(new(x+120,y+388,520,38),["07:00 Morning","13:00 Day","18:00 Sunset","22:00 Night"],
+                    Array.IndexOf(StartTimes,plan.Time),i=>plan.Time=StartTimes[i]);
             }
             Label(!ready?"Pit lane too steep to launch on this set. Choose another tyre or car.":
                 warning?$"Reduced grip in these conditions. Consider {suggested} tyres.":

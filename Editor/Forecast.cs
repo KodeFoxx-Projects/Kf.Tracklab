@@ -6,8 +6,9 @@ namespace TrackLab;
 public partial class Studio
 {
     bool forecastOpen;
-    float trackTempC;
-    static readonly string[] SkyNames=["Sunshine","Cloudy","Drizzle","Rain","Heavy rain"];
+    float trackTempC=>race.TrackTempC;
+    string ClearSky=>race.TimeOfDay==TrackTime.Night?"Clear":"Sunshine";
+    static readonly string[] SkyNames=["Clear","Cloudy","Drizzle","Rain","Heavy rain"];
     static readonly float[] RainTargets=[0,0,.2f,.55f,1];
     static readonly int[] SlotSeconds=[60,120,300,600];
     static readonly string[] Chances=["0%","25%","50%","75%","100%"];
@@ -107,7 +108,7 @@ public partial class Studio
                 Label(i==0?"Start":$"+{i*SlotSeconds[draft.Duration]/60} min",x,sy+19,15,Text,bold);
                 Choice(new(x+94,sy,546,38),SkyNames,draft.Slots[i],v=>draft.Slots[index]=v);
             }
-            Label("These three slots repeat. Rain and sunlight change gradually.",x,y+382,15,Dim,medium);
+            Label("These three slots repeat. Rain and cloud cover change gradually.",x,y+382,15,Dim,medium);
         }
         else
         {
@@ -116,7 +117,7 @@ public partial class Studio
                 draft.Rain=i; draft.Sun=Math.Min(4-i,draft.Sun);
                 probabilitiesChanged?.Invoke();
             });
-            Label("Sunshine",x,y+274,15,Text,bold);
+            Label("Clear sky",x,y+274,15,Text,bold);
             Choice(new(x+127,y+255,513,38),Chances,draft.Sun,i=>{
                 draft.Sun=i; draft.Rain=Math.Min(4-i,draft.Rain);
                 probabilitiesChanged?.Invoke();
@@ -128,7 +129,7 @@ public partial class Studio
                 left+=amount*160;
             }
             Share(draft.Rain,AiPaint); Share(draft.Sun,CoastColor); Share(4-draft.Rain-draft.Sun,Dim);
-            Label($"Rain {25*draft.Rain}%      Sunshine {25*draft.Sun}%      Cloudy {25*(4-draft.Rain-draft.Sun)}%",
+            Label($"Rain {25*draft.Rain}%      Clear {25*draft.Sun}%      Cloudy {25*(4-draft.Rain-draft.Sun)}%",
                 x,y+348,14,Text,bold);
             Label("Each rainy slot can bring drizzle, rain or heavy rain.",x,y+382,15,Dim,medium);
         }

@@ -3,6 +3,8 @@ using V = System.Numerics.Vector2;
 
 namespace TrackLab;
 
+public enum TrackTime { Day, Morning, Sunset, Night }
+
 // Road station zero is the first mesh sample, independent of the timing line.
 // The rain reservoir and refill clock are global. Only tyre contact changes
 // cells, so a physics step costs the same on a short oval and a long circuit.
@@ -106,6 +108,33 @@ public sealed partial class HotLap
     WetTrack? _water;
     public float Rainfall { get; private set; }
     public float Sunlight { get; private set; }
+    public TrackTime TimeOfDay { get; private set; }
+    public float TrackTempC { get; private set; }=34;
+    // The forecast controls cloud cover. A clear night supplies no solar heat.
+    float SolarHeat=>Sunlight*(TimeOfDay switch
+    {
+        TrackTime.Morning=>.36f, TrackTime.Sunset=>.16f, TrackTime.Night=>0, _=>1
+    });
+
+    // Relative game temperatures. Wet asphalt has a smaller day/night range.
+    public static float StartingTemperature(TrackTime time,float water)
+    {
+        float cooling=time switch { TrackTime.Morning=>12,TrackTime.Sunset=>6,TrackTime.Night=>17,_=>0 };
+        return 34-cooling-(16-.7f*cooling)*MathF.Sqrt(water);
+    }
+
+    public void StartClimate(TrackTime time)
+    {
+        TimeOfDay=time;
+        TrackTempC=StartingTemperature(time,Wetness);
+    }
+
+    public void AdvanceTemperature(float dt)
+    {
+        float air=TimeOfDay switch { TrackTime.Morning=>18,TrackTime.Sunset=>21,TrackTime.Night=>16,_=>23 };
+        float equilibrium=air+20*SolarHeat-5*TrackWetness;
+        TrackTempC+=(equilibrium-TrackTempC)*(dt/55f);
+    }
     /// <summary>Bulk water level before local drainage and traffic. Zero means completely dry.</summary>
     public float TrackWetness => _water?.Level ?? 0;
     /// <summary>Mean water under the two tyre paths at the last physics step.</summary>

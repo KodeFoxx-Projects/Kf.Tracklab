@@ -123,7 +123,7 @@ public partial class Studio
     LapResult OpenLap(string status)=>new(runLap,owners==0?(race.AutoDrive?"AI":"Manual"):Ownership,
         0,false,sessionTimes.CompletedSector(0),sessionTimes.CompletedSector(1),sessionTimes.CompletedSector(2))
     {
-        Timing=sessionTimes.Timing,Status=status,Weather=SkyLabel,Tyre=race.Compound.ToString(),
+        Timing=sessionTimes.Timing,Status=status,Weather=race.TimeOfDay==TrackTime.Day?SkyLabel:SkyLabel+" · "+race.TimeOfDay,Tyre=race.Compound.ToString(),
         FinishLimit=limitEvent?.Metres,Stint=liveLaps.Stint,Progress=race.Progress
     };
 

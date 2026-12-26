@@ -35,7 +35,7 @@ public partial class Studio
     {
         // Keep the indexed race and benchmark routes stable. The first routes
         // supply the artwork for venues with several layouts.
-        libraryCircuits??=[..examples,airfield[0],city[0],snetterton[0]];
+        libraryCircuits??=[..examples,airfield[0],city[0],snetterton[0],kyalami];
         circuitChoices.Clear();
         for(int i=0;i<libraryCircuits.Length;i++)
         {
@@ -65,7 +65,7 @@ public partial class Studio
                 i==0?PadFocus.Initial:PadFocus.Item);
             Button(new(card.End.X-47,bottom-28,42,24),"Copy",()=>CopyTrack(course),hint:"Copy track  ·  "+course.Name);
         }
-        var create=new Rect2(x+5*154,y+162-trim,146,150-trim);
+        var create=new Rect2(x+289,y-91,136,36);
         Button(create,"New circuit",BlankCircuit,"plus",true,"Start a blank circuit");
     }
 

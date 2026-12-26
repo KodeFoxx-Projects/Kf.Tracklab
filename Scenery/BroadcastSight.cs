@@ -82,6 +82,11 @@ public partial class CircuitWorld
             if(x==xe && z==ze) break;
             if(z==ze || x!=xe && tx<tz) {x+=sx;tx+=rx;} else {z+=sz;tz+=rz;}
         }
+        if(_convention is { Visible:true } hall)
+        {
+            var local=hall.Transform.AffineInverse();
+            if(new Aabb(-114,0,-10,228,14,20).IntersectsSegment(local*from,local*to)) return false;
+        }
         // The compound's offset tower is taller than the trackside wall.
         foreach(var local in BayInverses)
             if(new Aabb(-3.4f,0,-1.3f,7,4.35f,2.5f).IntersectsSegment(local*from,local*to)) return false;

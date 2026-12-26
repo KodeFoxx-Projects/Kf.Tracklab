@@ -44,13 +44,14 @@ public partial class Studio
 
     string timingFile="";
     // A rename keeps the car's knowledge. A geometric edit starts a new leaderboard.
+    string DryTimingKey=>LapRecords.Key(track,layout,carClass)+(race.TimeOfDay==TrackTime.Day?"":"-"+race.TimeOfDay);
     void ReadRecords()
     {
         recordWriter.Finish();
         CloseGhost();
         times=new LapRecords();
         times.Prepare();
-        string hash=LapRecords.Key(track,layout,carClass);
+        string hash=DryTimingKey;
         if(race.Wetness>0) hash+="-water"+(int)Math.Round(race.Wetness*100);
         timingFile=Path.Combine(Path.GetDirectoryName(configPath)!,"timing",hash+".json");
         if (race.IsPractice || tvTest || changingWeather) return;

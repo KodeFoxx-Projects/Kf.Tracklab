@@ -37,7 +37,7 @@ var compact = new Circuit
     Width = 12,
     Points = [new(0, 0, 22), new(108, 0, 22), new(108, -78, 22), new(0, -78, 22)]
 };
-foreach (var track in Examples.All().Concat(Heathrow.Create()).Concat(Antwerp.Create()).Concat(Snetterton.Create()).Append(compact))
+foreach (var track in Examples.All().Concat(Heathrow.Create()).Concat(Antwerp.Create()).Concat(Snetterton.Create()).Append(Kyalami.Create()).Append(compact))
 {
     var layout = Geometry.Build(track);
     var line = new RaceLine(track, layout);
