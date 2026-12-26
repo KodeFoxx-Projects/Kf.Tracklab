@@ -2,6 +2,10 @@
 
 ## TrackLab 0.5 development
 
+Build `0.5-20261226.140040` · Preview 118
+
+- Replaying or skipping the opening now reuses the Kyalami building and tree models across scenes. This addresses a Windows crash during repeated restarts.
+
 Build `0.5-20261226.134737` · Preview 117
 
 - The new opening sweeps past Kyalami at sunset, follows a Formula wheel change from the gun to the green signal, then puts you in the cockpit as grip gives way in the rain.

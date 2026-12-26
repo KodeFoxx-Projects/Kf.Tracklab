@@ -12,7 +12,7 @@ public partial class CircuitWorld
     // Instances, lighting and transforms remain local to each venue.
     internal sealed class VenueImports
     {
-        internal PackedScene? Airliner,Crane,Seats;
+        internal PackedScene? Airliner,Crane,Seats,Convention,Eucalyptus;
     }
     internal VenueImports Imports { get; init; } = new();
 

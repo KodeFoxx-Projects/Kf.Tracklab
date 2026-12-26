@@ -72,7 +72,8 @@ public partial class CircuitWorld
         if(length<180 || !ResourceLoader.Exists(file)) return false;
         if(_convention==null)
         {
-            _convention=GD.Load<PackedScene>(file).Instantiate<Node3D>();
+            Imports.Convention??=GD.Load<PackedScene>(file);
+            _convention=Imports.Convention.Instantiate<Node3D>();
             AddChild(_convention);
             foreach(var node in _convention.FindChildren("*","MeshInstance3D",true,false))
             {
@@ -114,7 +115,8 @@ public partial class CircuitWorld
         if(editing || !ResourceLoader.Exists(file)) return;
         if(_eucalyptus==null)
         {
-            var tree=GD.Load<PackedScene>(file).Instantiate<Node3D>();
+            Imports.Eucalyptus??=GD.Load<PackedScene>(file);
+            var tree=Imports.Eucalyptus.Instantiate<Node3D>();
             var part=(MeshInstance3D)tree.FindChildren("*","MeshInstance3D",true,false)[0];
             _eucalyptus=new MultiMeshInstance3D { Name="HighveldGums", Multimesh=new MultiMesh {
                 TransformFormat=MultiMesh.TransformFormatEnum.Transform3D,Mesh=part.Mesh,InstanceCount=96 } };
