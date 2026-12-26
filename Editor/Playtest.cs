@@ -66,8 +66,8 @@ public partial class Studio
         else
         {
             string contact=view==View.Race ? " · "+ContactContext(race.Tyres) : "";
-            playtest.Write("marker", $"#{++markerCount} · {RunContext()}{contact}");
-            Notify($"Moment {markerCount} marked in this playtest");
+            bool saved=playtest.TryMark($"#{++markerCount} · {RunContext()}{contact}");
+            Notify(saved ? $"Moment {markerCount} marked in this playtest" : "Moment in live history only. Log full or unavailable.");
         }
     }
 

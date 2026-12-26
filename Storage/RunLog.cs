@@ -18,10 +18,12 @@ public sealed class RunLog : IDisposable
 {
     private const int Capacity = 500;
     private const int MaxBytes = 4 * 1024 * 1024;
-    private const int ErrorReserve = 64 * 1024, ExitReserve = 512;
+    private const int MarkerReserve = 64 * 1024, ErrorReserve = 64 * 1024, ExitReserve = 512;
     private static readonly Regex OwnName = new(
         @"\Atracklab-[0-9]{8}T[0-9]{6}\.[0-9]{7}Z-[0-9a-f]{32}\.jsonl\z");
     private static readonly string Home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+    private static readonly string ForwardHome = Home.Replace('\\', '/');
+    private static readonly string EscapedHome = Home.Replace("\\", "\\\\");
     private readonly object _gate = new();
     private readonly Stopwatch _elapsed = Stopwatch.StartNew();
     private readonly Queue<LogEntry> _entries = new(Capacity);
@@ -33,6 +35,7 @@ public sealed class RunLog : IDisposable
     private readonly Queue<(DateTime utc, LogEntry entry)> _pending = new();
     private readonly object _sink = new();
     private bool _scheduled;
+    private bool _routineFull;
     private volatile bool _failed;
     internal bool Failed => _failed;
 
@@ -178,9 +181,14 @@ public sealed class RunLog : IDisposable
         lock (_gate) Append(kind, message);
     }
 
-    private void Append(string kind, string message, bool closing = false)
+    public bool TryMark(string message)
     {
-        if (_disposed) return;
+        lock (_gate) return Append("marker", message);
+    }
+
+    private bool Append(string kind, string message, bool closing = false)
+    {
+        if (_disposed) return false;
         long ms = _elapsed.ElapsedMilliseconds;
         kind = Clean(kind, 48);
         message = Clean(message, 1024);
@@ -201,14 +209,14 @@ public sealed class RunLog : IDisposable
                         _scheduled = true;
                         _ = Task.Run(() => Drain(background: true));
                     }
-                    return;
+                    return true;
                 }
             }
         }
         // All other events, a full queue and shutdown are ordered barriers.
         // Producers hold _gate, but the worker never takes that lock.
         Drain();
-        Persist(utc, entry, closing);
+        return Persist(utc, entry, closing);
     }
 
     // Keep an incident, its phase changes and recovery together on the FIFO.
@@ -257,27 +265,36 @@ public sealed class RunLog : IDisposable
         }
     }
 
-    private void Persist(DateTime utc, LogEntry entry, bool closing)
+    private bool Persist(DateTime utc, LogEntry entry, bool closing)
     {
-        if (_file is null) return;
+        if (_file is null) return false;
         var (ms,kind,message) = entry;
         try
         {
             bool error = kind.ToLowerInvariant() is "error" or "exception" or "fatal" or "crash";
+            bool routine = !closing && !error && kind != "marker";
+            if (routine && _routineFull) return false;
             int limit = MaxBytes - (closing ? 0 : error ? ExitReserve : ErrorReserve);
-            if (_file.Position >= limit) return;
-            var line = JsonSerializer.SerializeToUtf8Bytes(new
+            var line = JsonSerializer.SerializeToUtf8Bytes(new { utc, ms, kind, message });
+            // Write the notice in FIFO order in both reports. Leave room for
+            // manual bookmarks, then errors and a final clean shutdown.
+            if (routine && _file.Position + line.Length + 1 > limit - MarkerReserve)
             {
-                utc, ms, kind, message
-            });
-            if (_file.Position + line.Length + 1 > limit) return;
+                _routineFull = true;
+                kind = "warning";
+                message = "Run log size limit reached. Routine recording stopped. Space reserved for F8 marks, errors and exit.";
+                entry = new(ms, kind, message);
+                line = JsonSerializer.SerializeToUtf8Bytes(new { utc, ms, kind, message });
+            }
+            if (_file.Position + line.Length + 1 > limit) return false;
             _file.Write(line);
             _file.WriteByte((byte)'\n');
             // Flush every record to the OS in FIFO order. Force durable writes on errors and clean exit.
             _file.Flush(flushToDisk: error || closing);
             report?.Append(entry);
+            return true;
         }
-        catch (Exception ex) when (FileError(ex)) { _failed = true; Close(); }
+        catch (Exception ex) when (FileError(ex)) { _failed = true; Close(); return false; }
     }
 
     private static string Clean(string text, int limit)
@@ -286,9 +303,9 @@ public sealed class RunLog : IDisposable
         if (Home.Length > 1)
         {
             text = text.Replace(Home, "~", StringComparison.OrdinalIgnoreCase);
-            if (Home.Contains('\\'))
-                text = text.Replace(Home.Replace('\\', '/'), "~", StringComparison.OrdinalIgnoreCase)
-                    .Replace(Home.Replace("\\", "\\\\"), "~", StringComparison.OrdinalIgnoreCase);
+            if (ForwardHome != Home)
+                text = text.Replace(ForwardHome, "~", StringComparison.OrdinalIgnoreCase)
+                    .Replace(EscapedHome, "~", StringComparison.OrdinalIgnoreCase);
         }
         text = text.ReplaceLineEndings(" ");
         return text.Length <= limit ? text : text[..(limit - 1)] + "…";

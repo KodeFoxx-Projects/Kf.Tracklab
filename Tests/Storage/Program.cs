@@ -479,13 +479,15 @@ static void TestRunLog(string profile)
     Check(large.Revision == 750 && large.Snapshot().Length == 500,
         "A capped on-disk log keeps accepting live events");
     const int cap = 4 * 1024 * 1024;
-    Check(ordinary > cap - 80 * 1024 && ordinary <= cap - 64 * 1024, "Ordinary events respect the reserve");
+    Check(ordinary > cap - 144 * 1024 && ordinary <= cap - 127 * 1024, "Ordinary events respect the reserve");
+    Check(large.TryMark("Late F8") && RunLog.ReadRecent(large.FilePath!).Count(e=>e.Kind=="warning")==1,
+        "A capped log warns once and keeps late bookmarks");
     large.Write("error", "Storage failure");
     for (int i = 0; i < 20; i++) large.Write("fatal", manyBytes);
     large.Dispose();
     Check(new FileInfo(large.FilePath!).Length <= cap, "All records including errors respect the byte cap");
     var lines = File.ReadAllLines(large.FilePath!);
-    Check(lines.Any(x => x.Contains("Storage failure")) && lines[^1].Contains("\"kind\":\"exit\""),
+    Check(lines.Any(x => x.Contains("Late F8")) && lines.Any(x => x.Contains("Storage failure")) && lines[^1].Contains("\"kind\":\"exit\""),
         "Errors and clean exit survive a full log");
 }
 

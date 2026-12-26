@@ -16,6 +16,8 @@ Press **F9** in the start screen, designer or Hotlap. Choose **Pin live log** to
 
 Press **F8** when something feels wrong. **Shift + F8** reveals the current launch in Finder or Explorer. Where the operating system reserves function keys, hold **Fn** as well.
 
+Near the 4 MiB limit, a warning in the detailed and readable files marks where routine recording stopped. The log sets aside 64 KiB for later F8 marks and another 64 KiB for errors and shutdown. If an F8 mark cannot be saved, the game tells you it is in live history only. Restart the game to begin a full recording again.
+
 In 0.5 the live feed updates immediately. A background writer records library timings, tyre contacts, radio calls, opening cues, frame statistics and benchmark samples in order. Up to 64 samples can wait behind one write. The writer drains pending samples before recording other events, opening a report or closing a session. A full queue makes the next write wait. A forced stop can lose pending samples. Check for the final `exit` event before treating a run as complete.
 
 ## Reviewing a run
