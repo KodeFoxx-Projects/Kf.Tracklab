@@ -1,15 +1,98 @@
 using Godot;
 using System;
+using System.Collections.Generic;
 
 namespace TrackLab;
 
 public partial class RaceCar
 {
+    internal const float GarageRepairTime=2.4f;
+
+    // Sample after the carrier has set the car down. The recovery timeline
+    // owns the actual repair, including instantaneous skips.
+    internal void GarageRepair(int side,bool low,float seconds,bool speaking,bool damaged) =>
+        GetTeam(low).GarageWork(side,seconds,speaking,damaged);
+
     sealed partial class ServiceTeam
     {
         readonly BodyExchange?[] bodywork=new BodyExchange?[2];
         readonly bool[] checkHub=new bool[4];
         float repairStart,repairSpan,extra;
+        List<Node3D>? stowed;
+
+        public void GarageWork(int side,float seconds,bool speaking,bool damaged)
+        {
+            if(stowed==null)
+            {
+                Finish();
+                // Borrow the existing roster. Keep the spare wheels, jacks
+                // and release board off the apron during a garage inspection.
+                stowed=new();
+                foreach(Node3D child in Root.GetChildren())
+                    if(child.Visible) { stowed.Add(child); child.Hide(); }
+                Root.Show();
+                PitWall.Transform=car.GlobalTransform;
+                PitWall.Show();
+                analyst.Hide();
+                desk.Hide();
+                Dress(engineer);
+                engineer.Position=new(side*3.25f,0,0);
+                engineer.Rotation=new(0,side*Mathf.Pi/2,0);
+                if(damaged && seconds<GarageRepairTime) PrepareBodywork(side);
+                for(int i=0;i<4;i++)
+                {
+                    Dress(guns[i]);
+                    guns[i].Show();
+                    tools[i].Visible=damaged;
+                    if(damaged) guns[i].DressTool(tools[i]);
+                    for(int frame=0;frame<=84;frame++) GarageCorner(i,frame/24f,damaged,frame);
+                }
+            }
+            engineer.Gesture(seconds,speaking);
+            if(seconds>=GarageRepairTime) ClearRepair();
+            else foreach(var pair in bodywork)
+                pair?.Sample(seconds/GarageRepairTime,0,seconds,car.ServiceVariation);
+            for(int i=0;i<4;i++) GarageCorner(i,seconds,damaged,-1);
+        }
+
+        void GarageCorner(int i,float seconds,bool damaged,int frame)
+        {
+            var wheel=car._wheelStates[i];
+            var hub=wheel.Seat;
+            int side=Math.Sign(hub.X);
+            float yaw=side*Mathf.Pi/2;
+            var person=guns[i];
+            int take=(car.ServiceVariation+i)%3;
+            float t=seconds-.085f*((i+car.ServiceVariation)%4);
+            float bend=Ramp(t,0,.68f)*(1-Ramp(t,2.25f,3.1f));
+            // Withdraw the socket briefly to check the seating before the
+            // tightening pulse. A healthy return gets a hands-only check.
+            float check=Ramp(t,1.08f,1.36f)*(1-Ramp(t,1.42f,1.78f));
+            float reach=bend*(1-.38f*check);
+            float distance=(damaged?.9f:.64f)+.68f*(1-bend);
+            var outside=Vector3.Right*side;
+            var place=new Vector3(hub.X+side*(wheel.Width*.5f+distance),0,hub.Z);
+            if(frame>=0)
+            {
+                person.PlanStep(place,yaw,bend,take,frame==0);
+                return;
+            }
+            person.Position=place;
+            person.Rotation=new(0,yaw,0);
+            person.Pose("clear",damaged?"reach":"lift",bend);
+            float idle=Ramp(t,3.1f,3.24f);
+            person.Walk(seconds*24,waiting:idle,seconds:seconds);
+            person.Act(seconds,take,hub,reach,waiting:idle,parked:idle,handsFree:!damaged);
+            if(damaged)
+            {
+                var tool=tools[i];
+                tool.Position=place-outside*(.64f+.26f*reach)+Vector3.Up*Mathf.Lerp(.98f,hub.Y,reach);
+                tool.Rotation=new(0,yaw,0);
+                person.AimGun(tool,seconds,take,reach,t+.5f*Ramp(t,1,1.78f));
+                person.HoldGun(tool);
+            }
+            else person.HoldWheel(car._wheels[i],wheel.Width,car._radius,reach);
+        }
 
         void PrepareRepair(PitService work,int pitSide)
         {
@@ -26,6 +109,11 @@ public partial class RaceCar
                 var wheel=car._wheelStates[i];
                 checkHub[i]=wheel.Stage!=WheelDamage.Intact || wheel.Camber!=0 || car._parts[4+i].Detached;
             }
+            PrepareBodywork(pitSide);
+        }
+
+        void PrepareBodywork(int pitSide)
+        {
             for(int end=0;end<2;end++)
             {
                 var panel=car._parts[end];

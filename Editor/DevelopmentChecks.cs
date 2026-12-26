@@ -884,16 +884,19 @@ public partial class Studio
         check(selectedPad==chosen && padGuid=="probe-selected" && padSlot==1 &&
             stickDead==.25f && PadValues(.22f,new(.125f,.25f))==Vector3.Zero &&
             PadValues(1,new(.875f,1))==Vector3.One,"saved pad slot, dead zone and trigger endpoints");
-        check(padButtons.SequenceEqual(new[]{JoyButton.Start,JoyButton.Back,JoyButton.Y,JoyButton.X,JoyButton.LeftShoulder}),
-            "five remapped buttons after reloading");
+        check(padButtons.SequenceEqual(new[]{JoyButton.Start,JoyButton.Back,JoyButton.Y,JoyButton.X,JoyButton.LeftShoulder,JoyButton.RightShoulder}),
+            "six remapped buttons after reloading");
         check(racePaused && Send(JoyButton.Y) && !racePaused,"remapped resume");
         FastForward(); FastForward(); FastForward();
-        for(int i=0;i<100 && race.SectorStatus==SplitStatus.Empty;i++) TickSession(.1);
-        check(race.SectorStatus!=SplitStatus.Empty && race.AutoDrive && multiplier==8 &&
+        for(int i=0;i<100 && !race.CanRequestFlatbed;i++) TickSession(.1);
+        check(race.CanRequestFlatbed && race.SectorStatus!=SplitStatus.Empty && race.AutoDrive && multiplier==8 &&
             !race.PitRequested && angle==Chase.Chase,"AI on track for controller actions");
         foreach(var button in padButtons)
             check(!Send(button,other) && !Send(button,pressed:false),"ignore alternate pad and release "+button);
-        check(!Send(JoyButton.RightShoulder) && Send(JoyButton.LeftShoulder) && ghostEnabled &&
+        check(Send(JoyButton.RightShoulder) && racePaused && recoveryPrompt==RecoveryPrompt.Tow &&
+            Send(JoyButton.B) && !ConfirmingRecovery && racePaused && Send(JoyButton.Y) && !racePaused &&
+            !race.DriverRequestedTow,"swapped flatbed shortcut cancels without dispatch");
+        check(Send(JoyButton.LeftShoulder) && ghostEnabled &&
             race.AutoDrive && multiplier==8 && !race.PitRequested && !racePaused,"remapped ghost while spectating");
         check(Send(JoyButton.LeftShoulder) && !ghostEnabled && ghostCar==null,"remapped ghost off");
         check(Send(JoyButton.Start) && angle==Chase.Aerial && !racePaused,"remapped camera");

@@ -99,8 +99,8 @@ public partial class Studio
         void Row(int index,string action,string control,string key)
         {
             bool header=index==0;
-            float cy=y+135+index*26;
-            if(index%2==1) Box(new(x,cy-13,width,26),Dark,4);
+            float cy=y+135+index*24;
+            if(index%2==1) Box(new(x,cy-12,width,24),Dark,4);
             Label(action,x+10,cy,header?12:15,header?Dim:Text,bold,0,width*.35f-16);
             Label(control,x+width*.35f,cy,header?12:15,header?Dim:Text,bold,0,width*.36f-6);
             Label(key,x+width*.71f,cy,header?12:15,header?Dim:Text,medium,0,width*.29f-10);
@@ -114,7 +114,11 @@ public partial class Studio
         if(practice==null) Row(6,"Pit request",PadButtonName(padButtons[1]),"P");
         else Row(6,"Retry drill","—","R");
         Row(7,"Pause",PadButtonName(padButtons[2]),practice==null?"Esc":"—");
-        if(practice==null) Row(8,"Toggle ghost",PadButtonName(padButtons[4]),"G");
+        if(practice==null)
+        {
+            Row(8,"Toggle ghost",PadButtonName(padButtons[4]),"G");
+            Row(9,"Call flatbed…",PadButtonName(padButtons[5]),"T");
+        }
         Line(x,y+369,right,y+369,Divider);
         void Hint(int row,string message)=>Label(message,x+10,y+391+row*27,14,Dim,medium,0,width-20);
         Hint(0,"Controller     D-pad   Move     A   Select     B   "+(pauseHelp?"Back to timing":"Resume"));
@@ -355,9 +359,9 @@ public partial class Studio
         for(int i=0;i<padButtons.Length;i++)
         {
             int k=i;
-            float top=y+307+i*40;
-            Label(PadActions[i],x,top+18,15,Text,bold);
-            Button(new(x+160,top,270,36),bindAction==i?"Press a button…":PadButtonName(padButtons[i]),
+            float top=y+307+i*34;
+            Label(PadActions[i],x,top+15,15,Text,bold);
+            Button(new(x+160,top,270,30),bindAction==i?"Press a button…":PadButtonName(padButtons[i]),
                 connected && !padTesting?()=>{bindAction=k;QueueRedraw();}:null,primary:bindAction==i);
         }
         float left=x+460;

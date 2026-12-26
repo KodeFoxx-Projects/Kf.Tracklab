@@ -97,10 +97,14 @@ public partial class Studio
         string status=loss!="" && temp!=""?loss+"   /   "+temp:loss+temp;
         if(status=="") status=race.NeedsRecovery?"Await recovery":"Box for repairs";
         var colour=race.NeedsRecovery || race.ThermalWarning?SignalRed:CoastColor;
-        Glass(x,y,237,56,.91f,.8f);
-        Box(new(x,y,3,56),colour);
+        // Keep the G meter clear even when a teaching card is above us.
+        bool shortcut=TowAvailable && sceneLab==null && !deskOpen && y+78<=Size.Y-259;
+        float height=shortcut?78:56;
+        Glass(x,y,237,height,.91f,.8f);
+        Box(new(x,y,3,height),colour);
         Label(DamageRegion(),x+12,y+16,12,colour,bold,0,147);
         Label(race.NeedsRecovery?"STOP":race.PitRequested?"BOX":"DAMAGE",x+224,y+16,12,White,bold,1);
         Label(status,x+12,y+38,13,White,medium,0,212);
+        if(shortcut) Label(DrivingHint("Call flatbed…",5,212,"Call flatbed…   T"),x+12,y+61,13,High,bold);
     }
 }

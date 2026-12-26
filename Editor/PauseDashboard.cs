@@ -42,7 +42,7 @@ public partial class Studio
         Button(PauseBoxButton,"Pit now",practice==null?()=>{RecoverCar();PauseRace(false);}:null,
             hint:"Return to the pit box immediately");
         Button(PauseTowButton,"Flatbed…",CanCallTow?AskTow:null,
-            hint:CanCallTow?"Stop and call a flatbed to the garage":"Available on track during a Hotlap");
+            hint:CanCallTow?$"On track   ·   T or {PadHint(padButtons[5])} to request a flatbed":"Available on track during a Hotlap");
         Button(new(x,y+171,220,33),pauseHelp?"Back to timing":"Driving controls",practice==null?()=>pauseHelp=!pauseHelp:null);
         Button(PauseWeatherButton,"Weather",CanChangeWeather?()=>PreviewWeather(conditions):null,
             hint:CanChangeWeather?"Plan weather changes on this lap or restart in different conditions":

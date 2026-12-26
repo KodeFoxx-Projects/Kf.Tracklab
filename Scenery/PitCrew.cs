@@ -247,6 +247,18 @@ public partial class RaceCar
             if(!Root.Visible && release<0) return;
             Root.Hide();
             ClearRepair();
+            if(stowed!=null)
+            {
+                foreach(var child in stowed) child.Show();
+                stowed=null;
+                PitWall.Hide();
+                analyst.Show();
+                desk.Show();
+                lastUpdate=-1;
+                // Recovery never hides the mounted wheels. Restoring the
+                // layers saved by a previous tyre change could hide them.
+                return;
+            }
             Stop=-1;
             release=-1;
             walking=-1;
@@ -279,7 +291,7 @@ public partial class RaceCar
 
         public void Sample(PitService work,float remaining,int pitSide,int stops=-1)
         {
-            if(waiting || release>=0) Finish();
+            if(waiting || release>=0 || stowed!=null) Finish();
             if(!Root.Visible) Begin(work,pitSide);
             Stop=stops;
             parked=car.Transform;

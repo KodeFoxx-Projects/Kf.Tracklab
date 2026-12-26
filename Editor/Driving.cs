@@ -440,6 +440,9 @@ public partial class Studio
                 if(pitPanel && focusPitTyres && !fromPad) keyboardFocus=true;
                 break;
             case Key.X: if(!racePaused) FinishThisLap(); break;
+            case Key.T:
+                if(!key.CtrlPressed && !key.AltPressed && !key.MetaPressed && !key.ShiftPressed) TowShortcut();
+                break;
             case Key.R: RecoverCar(); break;
             case Key.F: FastForward(); break;
             case Key.G: ToggleGhost(); break;

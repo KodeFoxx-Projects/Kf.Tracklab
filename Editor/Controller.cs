@@ -8,9 +8,9 @@ namespace TrackLab;
 
 public partial class Studio
 {
-    static readonly string[] PadActions=["Camera","Pit request","Pause","AI / manual","Ghost"];
-    static readonly Key[] PadKeys=[Key.C,Key.P,Key.Escape,Key.Tab,Key.G];
-    static readonly JoyButton[] DefaultButtons=[JoyButton.Y,JoyButton.X,JoyButton.Start,JoyButton.Back,JoyButton.RightShoulder];
+    static readonly string[] PadActions=["Camera","Pit request","Pause","AI / manual","Ghost","Call flatbed"];
+    static readonly Key[] PadKeys=[Key.C,Key.P,Key.Escape,Key.Tab,Key.G,Key.T];
+    static readonly JoyButton[] DefaultButtons=[JoyButton.Y,JoyButton.X,JoyButton.Start,JoyButton.Back,JoyButton.RightShoulder,JoyButton.LeftShoulder];
     readonly JoyButton[] padButtons=(JoyButton[])DefaultButtons.Clone();
     readonly HashSet<JoyButton> heldShortcuts=[];
     int selectedPad=-1,padSlot=0,bindAction=-1,calibrationIndex=-1;
@@ -44,8 +44,8 @@ public partial class Studio
             calibrationIndex=Math.Clamp(settings.GetValue("pad","instance",-1).AsInt32(),-1,15);
             // Older profiles only stored the last selected pad's endpoints.
             ReadAxes(settings,settings.HasSection(AxisSection)?AxisSection:"pad");
-            // Older profiles have four actions. If one already uses RB,
-            // keep the button freed by that swap for Ghost.
+            // Older profiles can already use RB or LB. Give the newer
+            // actions the buttons freed by those swaps.
             for (int i=0;i<padButtons.Length;i++)
                 if (settings.HasSectionKey("pad",$"button{i}"))
                     AssignButton(i,(JoyButton)settings.GetValue("pad",$"button{i}").AsInt32());
@@ -442,8 +442,8 @@ public partial class Studio
             return true;
         }
         if (practice!=null && PadKeys[action]==Key.Escape) { PauseRace(!racePaused); return true; }
-        // A held button cannot flip control or ghost visibility back on the next event.
-        if (PadKeys[action] is Key.Tab or Key.G && !heldShortcuts.Add(code)) return true;
+        // A held shortcut must not fire again until released.
+        if (PadKeys[action] is Key.Tab or Key.G or Key.T && !heldShortcuts.Add(code)) return true;
         using var key=new InputEventKey{Keycode=PadKeys[action],Pressed=true};
         bool hadRequest=race.PitRequested;
         RaceInput(key,fromPad:true);

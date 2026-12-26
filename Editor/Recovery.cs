@@ -17,6 +17,9 @@ public partial class Studio
     int recoveryShot=-1, recoveryFleet=-1;
     const int RecoveryShots=7;
     bool inRecovery,backInPit,replayedHit,skipDriverTow;
+    bool garageDamage;
+    float garageTime;
+    const float GarageReady=3.5f;
     RaceCar? doubleCar;
     RecoveryRig? rig, stagedRig, carrierPreview;
     ulong previewStarted;
@@ -453,8 +456,24 @@ public partial class Studio
                 Radio("","secured",priority:3);
             if(reel>=GarageCut) FinishTow(false);
         }
-        else rig?.Animate(dt,0,Vector3.Zero,1,1);
+        else GarageShot(garageTime+dt);
         QueueRedraw();
+    }
+    void GarageShot(float seconds)
+    {
+        // The lap has ended. Keep this visual clock separate from race time.
+        if(garageTime<RaceCar.GarageRepairTime && seconds>=RaceCar.GarageRepairTime)
+        {
+            model.Repair();
+            model.SetCompound(race.Compound);
+            if(garageDamage) Brief("Garage repair · Suspension, bodywork, aerodynamics and cooling restored");
+        }
+        garageTime=seconds;
+        model.GarageRepair(layout.PitSide,quality==0,seconds,radioTime>0 && speaker=="PIT WALL",garageDamage);
+        float pan=Mathf.SmoothStep(0,4,seconds);
+        var eye=new Vector3(-layout.PitSide*(5.6f+pan),2.65f-.4f*pan,4.7f-2*pan);
+        if(carClass==CarClass.Truck) eye*=1.24f;
+        Shot(model.Transform*eye,model.Transform*new Vector3(layout.PitSide*.35f,.86f,0),45);
     }
     void FinishTow(bool skip)
     {
@@ -473,6 +492,9 @@ public partial class Studio
         if(rig==null) SetupRig();
         route.Visible=false;
         PitShot(0);
+        // Cut to the bay after the carrier has left. The deck would
+        // otherwise sit between the pit-lane camera and the mechanics.
+        rig!.Hide();
         if(wreckShadow!=null) wreckShadow.Transform=originalShadow;
         wreckShadow=null;
         sound.Stop();
@@ -480,18 +502,19 @@ public partial class Studio
         bool requested=race.DriverRequestedTow, voluntary=requested || race.ParkedByEngineer;
         lastRacingLap=race.Lap;
         playtest?.Write("recovery","Before garage reset · "+DrivingContext());
+        garageDamage=race.Damage>0 || race.KerbFailure || model.DetachedPartCount>0;
         race.ResetCar();
-        model.Repair();
-        model.SetCompound(race.Compound);
-        Brief(requested?"Driver requested flatbed · Back in the garage":
-            "Garage repair · Suspension, bodywork, aerodynamics and cooling restored");
+        garageTime=0;
+        Brief(requested?"Driver requested flatbed · Back in the garage":"Back in the garage");
         playtest?.Write("recovery",skip?"Skipped to garage":"Back in garage");
         Radio("",skip || voluntary?"pitready":"garagecheck",priority:3);
         if(!skip && !requested) Radio("","carecopy",true,3);
+        GarageShot(skip?GarageReady:0);
         QueueRedraw();
     }
     void ClearRecovery()
     {
+        if(backInPit) model.CancelService();
         IncidentMarks(-1);
         world.ShowBarrierHit();
         if(GodotObject.IsInstanceValid(wreckShadow)) wreckShadow!.Transform=originalShadow;
@@ -527,30 +550,27 @@ public partial class Studio
         Box(new(0,h-51,w,51),FilmBlack);
         float inset=fpsText.Visible?fpsText.GetRect().End.X:0;
         Icon("mark",new(inset+42,27),SignalRed,34);
-        string title=backInPit?"PIT LANE":reel<TruckCut?(race.KerbFailure?"MECHANICAL REPLAY":"IMPACT REPLAY"):
+        string title=backInPit?(garageTime>=GarageReady?"CAR READY":garageDamage?"GARAGE REPAIR":"GARAGE CHECK"):
+            reel<TruckCut?(race.KerbFailure?"MECHANICAL REPLAY":"IMPACT REPLAY"):
             reel<LiftCut?"RECOVERY":reel<DriveCut?"VEHICLE LIFT":reel<UnloadCut?"RETURN TO PITS":"PIT BOX UNLOAD";
         Label(title,inset+77,27,23,White,display);
         // The garage adds Start screen and Exit game to the top right.
         float right=w-(backInPit?146:28);
         Label(track.Name.ToUpperInvariant(),right,27,14,White,bold,1,right-340);
-        Box(new(0,h-53,w*reel/GarageCut,3),SignalRed);
+        Box(new(0,h-53,w*(backInPit?Math.Min(1,garageTime/GarageReady):reel/GarageCut),3),SignalRed);
         DrawRadio(24,h-126);
-        Label("RED FLAG    /    SESSION STOPPED",25,h-24,13,White,bold);
         if(!backInPit)
         {
+            Label("RED FLAG    /    SESSION STOPPED",25,h-24,13,White,bold);
             Button(new(w-206,h-46,186,38),usingPad?"Skip    /    A":"Skip    /    Space",()=>FinishTow(true));
             foreach(float cut in recoveryCuts) Wipe(cut,.33f,reel);
         }
         else
         {
-            float top=h*.49f;
-            Glass(cx-264,top-115,528,230,.95f,.89f,8);
-            Label("CAR RECOVERED",cx,top-80,14,SignalRed,bold,.5f);
-            Label("Start another session?",cx,top-33,35,White,display,.5f);
-            Button(new(cx-232,top+9,226,45),usingPad?"Start again    /    A":"Start again    /    Enter",RestartSession,"play",true);
-            Button(new(cx+6,top+9,226,45),usingPad?"Watch replay    /    Y":"Watch replay    /    R",CanReplay?WatchReplay:null);
-            Button(new(cx-232,top+65,226,36),"Hotlap setup",()=>{EndSession();PrepareRace();});
-            Button(new(cx+6,top+65,226,36),"Exit to editor",EndSession);
+            Button(new(cx-456,h-45,230,39),usingPad?"Start again    /    A":"Start again    /    Enter",RestartSession,"play",true);
+            Button(new(cx-218,h-45,220,39),usingPad?"Watch replay    /    Y":"Watch replay    /    R",CanReplay?WatchReplay:null);
+            Button(new(cx+10,h-45,219,39),"Hotlap setup",()=>{EndSession();PrepareRace();});
+            Button(new(cx+237,h-45,219,39),"Exit to editor",EndSession);
         }
         MouseDefaultCursorShape=Hit(pointer)?.Click!=null?CursorShape.PointingHand:CursorShape.Arrow;
     }

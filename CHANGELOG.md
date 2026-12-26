@@ -2,6 +2,12 @@
 
 ## TrackLab 0.5 development
 
+Build `0.5-20261226.130842` · Preview 114
+
+- Press T or Xbox LB on track to open the flatbed confirmation. Cancel is selected first. You can remap the controller button. Existing bindings take priority.
+- Back at the garage, watch the engineer and crew check the wheels and replace damaged panels. The camera moves along the car and the restart controls stay below the action. Skipping recovery still gets the car ready immediately.
+- Benchmark comparisons reject the wrong platform target, a shortened timed pass or an unexpected wet warm-up.
+
 Build `0.5-20261226.125611` · Preview 113
 
 - Driving benchmarks cancel if the window briefly loses focus or changes size, even if it recovers between frames. The automated TV run waits for the circuit to draw after the menu.

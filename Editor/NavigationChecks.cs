@@ -129,11 +129,14 @@ public partial class Studio
         await capture("Nav-Lift");
         for(int i=0;i<300 && !backInPit;i++) TickSession(.05);
         Check(backInPit && !race.DriverRequestedTow && race.Phase=="PIT BOX","tow returned to garage");
+        for(int i=0;i<24;i++) TickSession(.05);
         await capture("Nav-Recovered");
         RestartSession();
         PauseRace(true); AskCrash(); ConfirmCrash();
         for(int i=0;i<700 && !backInPit;i++) TickSession(.1);
         Check(backInPit,"recovery");
+        for(int i=0;i<18;i++) TickSession(.05);
+        await capture("Nav-GarageRepair");
         await TestExit(w-65,60);
         await ClickAt(w-66,28);
         Check(confirmExit && returnToStart,"garage return confirmation");

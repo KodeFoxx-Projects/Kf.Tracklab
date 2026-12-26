@@ -8,7 +8,8 @@ public partial class Studio
     enum RecoveryPrompt { None, Crash, Tow }
     RecoveryPrompt recoveryPrompt;
     bool ConfirmingRecovery => recoveryPrompt!=RecoveryPrompt.None;
-    bool CanCallTow => practice==null && racePaused && !inRecovery && race.CanRequestFlatbed;
+    bool TowAvailable => practice==null && !inRecovery && race.CanRequestFlatbed;
+    bool CanCallTow => racePaused && TowAvailable;
     bool CanStageCrash => practice==null && racePaused && !inRecovery && !race.NeedsRecovery && !race.StagingCrash;
 
     void AskCrash()
@@ -25,6 +26,19 @@ public partial class Studio
         recoveryPrompt = RecoveryPrompt.Tow;
         targets.Clear();
         QueueRedraw();
+    }
+
+    void TowShortcut()
+    {
+        if(racePaused || deskOpen || sceneLab!=null || !focused && !isolated) return;
+        if(!TowAvailable)
+        {
+            Notify("Flatbed available on track during a Hotlap.");
+            return;
+        }
+        PauseRace(true);
+        AskTow();
+        keyboardFocus=!usingPad;
     }
 
     void ConfirmTow()
@@ -63,7 +77,7 @@ public partial class Studio
         Label("Your lap records and circuit stay safe.", cx, cy+33, 14, Dim, medium, .5f);
         // The pause button is on the right. A double-click cannot confirm.
         Button(new(cx-219, cy+60, 211, 44), tow?"Call flatbed":"Force crash", tow?ConfirmTow:ConfirmCrash, primary:true);
-        Button(new(cx+8, cy+60, 211, 44), "Cancel   Esc", DismissRecoveryPrompt,padDefault:true);
+        Button(new(cx+8, cy+60, 211, 44), usingPad?"Cancel   B":"Cancel   Esc", DismissRecoveryPrompt,padDefault:true);
         MouseDefaultCursorShape = Hit(pointer)?.Click != null ? CursorShape.PointingHand : CursorShape.Arrow;
     }
 

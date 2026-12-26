@@ -28,9 +28,10 @@ Choose tyres, then try **Sunset** on **Review hotlap**. Select **Start hotlap** 
 | Accelerate / brake | ↑ / ↓ | RT / LT |
 | Change camera | C | Y |
 | Call for a stop | P | X |
+| Request a flatbed | T | LB |
 | Pause | Esc | Menu |
 
-At a stop, watch the crew step clear before the green signal rises. To end a lap on track and return by truck, choose **Pause → Flatbed… → Call flatbed**.
+At a stop, watch the crew step clear before the green signal rises. To end a lap on track and return by truck, press **T** or **LB**, or choose **Pause → Flatbed…**. Select **Call flatbed** to confirm. The car stops before pickup. If the engineer has already dispatched recovery, the same truck takes you back. The garage crew checks the car and repairs any damage.
 
 ## Review status
 

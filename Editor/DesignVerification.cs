@@ -749,10 +749,11 @@ public partial class Studio
             Check(old.Load(PadConfig)==Error.Ok,"load legacy button fixture");
             old.SetValue("pad","button0",(int)JoyButton.RightShoulder);
             old.EraseSectionKey("pad","button4");
+            old.EraseSectionKey("pad","button5");
             Check(old.Save(PadConfig)==Error.Ok,"save legacy button fixture");
         }
         LoadControllerProfile(pair);
-        Check(padButtons.SequenceEqual(new[]{JoyButton.RightShoulder,JoyButton.Start,JoyButton.X,JoyButton.Back,JoyButton.Y}),
+        Check(padButtons.SequenceEqual(new[]{JoyButton.RightShoulder,JoyButton.Start,JoyButton.X,JoyButton.Back,JoyButton.Y,JoyButton.LeftShoulder}),
             "legacy RB camera must leave its free Y button for the ghost");
         EndSession();
         GD.Print("Simulated controller handoff and disconnect passed · Bluetooth reorder, neutral and calibration");

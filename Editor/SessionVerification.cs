@@ -630,6 +630,7 @@ public partial class Studio
         }
         check(backInPit && cut && stopped && rolling==63 && tilted && secured && !carrier.Secured,
             "six wheels roll, stationary lift, bed tilt, secure and pit return");
+        for(int i=0;i<50 && garageTime<RaceCar.GarageRepairTime;i++) TickSession(.05);
         check(!race.EngineCut && model.DetachedWheelCount+model.HangingCount+model.BrokenRimCount+
             model.LooseTyreCount+model.TornTyreCount==0 && model.Compound==race.Compound,"all components restored");
         check(left<-.01f && right>.01f,"pit steering must reverse through the offset");
