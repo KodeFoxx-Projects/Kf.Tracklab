@@ -214,7 +214,7 @@ jobs:
       matrix:
         os: [macos-26-intel, macos-26, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
+    timeout-minutes: ${{ matrix.os == 'macos-26-intel' && github.ref == 'refs/heads/release/0.5' && 15 || 10 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
