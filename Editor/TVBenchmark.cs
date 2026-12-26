@@ -439,7 +439,7 @@ public partial class Studio
         var window=GetWindow();
         var pixels=tvOutput=window.Size;
         var scale=window.Scaling3DScale;
-        GD.Print($"TV_RENDER renderer={RenderingServer.GetCurrentRenderingMethod()} resolution={(int)(pixels.X*scale)}x{(int)(pixels.Y*scale)} msaa={window.Msaa3D} weather={Conditions[tvConditions]} tyres={race.Compound} camera={(driveTest?"chase":"tv")} output={pixels.X}x{pixels.Y} rain={tvConditions}");
+        GD.Print($"TV_RENDER renderer={RenderingServer.GetCurrentRenderingMethod()} resolution={(int)(pixels.X*scale)}x{(int)(pixels.Y*scale)} msaa={window.Msaa3D} weather={Conditions[tvConditions]} tyres={race.Compound} camera={(driveTest?"chase":"tv")} output={pixels.X}x{pixels.Y} rain={tvConditions} vsync={DisplayServer.WindowGetVsyncMode()}");
         GD.Print($"TV_START {BuildInfo.Id} {track.Name} {carClass} {GetWindow().Size} {QualityNames[quality]} scale={GetWindow().Scaling3DScale} focus={useFocus} shadows={useShadows} flares={useFlares} filter={BroadcastNames[broadcast]} duration={tvSeconds}");
         if(!introProbe) GD.Print("TRACKLAB_RUN_LOG="+playtest?.FilePath);
     }

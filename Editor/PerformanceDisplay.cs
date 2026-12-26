@@ -23,7 +23,7 @@ public partial class Studio
     GraphicsDevice device=null!;
     Task<GraphicsDevice>? deviceQuery;
     ulong nextDeviceRead,counterStart,counterFrames;
-    bool showFps=true;
+    bool showFps=true, syncPreference=true;
     readonly Godot.Label fpsText=new()
     {
         MouseFilter=MouseFilterEnum.Ignore,FocusMode=FocusModeEnum.None,Text="— FPS",
@@ -87,6 +87,22 @@ public partial class Studio
         fpsText.Text=$"{counterFrames*1_000_000d/(now-counterStart):F0} FPS";
         counterFrames=0;
         counterStart=now;
+    }
+
+    static bool VSyncOn=>DisplayServer.WindowGetVsyncMode()!=DisplayServer.VSyncMode.Disabled;
+
+    void ToggleVSync()
+    {
+        bool enable=!VSyncOn;
+        DisplayServer.WindowSetVsyncMode(enable?DisplayServer.VSyncMode.Enabled:DisplayServer.VSyncMode.Disabled);
+        if(VSyncOn!=enable)
+        {
+            Notify("The current display could not switch VSync.");
+            return;
+        }
+        syncPreference=enable;
+        SavePreferences();
+        QueueRedraw();
     }
 
     void ToggleFps()
@@ -207,8 +223,10 @@ public partial class Studio
         Label(gpu.Status,x+14,y+339,15,Text,bold,0,550);
         Label(gpu.Help,x+14,y+363,13,Dim,medium,0,550);
         Label("Driver status does not measure speed or check for the latest version.",x+14,y+383,13,Dim);
-        Toggle(x,y+427,580,"Show FPS during menus, loading and driving",showFps,ToggleFps);
-        Label("Frame times are recorded locally even when the counter is off.",x,y+456,13,Dim);
+        Toggle(x,y+427,260,"Show FPS everywhere",showFps,ToggleFps);
+        Label("Frame logging stays on.",x,y+456,13,Dim);
+        Toggle(x+290,y+427,290,"VSync",VSyncOn,ToggleVSync);
+        Label("Off allows up to 120 FPS but may tear.",x+290,y+456,13,Dim);
         Button(new(x,y+484,190,46),result?"Back to results":"Back to graphics",
             ()=>GraphicsPage(result?deviceOrigin:0),padDefault:result);
         Button(new(right-124,y+484,124,46),"Done",GraphicsOptions);

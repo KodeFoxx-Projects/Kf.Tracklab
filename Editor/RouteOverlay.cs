@@ -145,27 +145,9 @@ public partial class Studio
         AddChild(route);
         route.Mesh=trace;
         route.CastShadow=GeometryInstance3D.ShadowCastingSetting.Off;
-        route.MaterialOverride=new ShaderMaterial { Shader=new Shader { Code="""
-            shader_type spatial;
-            render_mode unshaded, cull_disabled, depth_draw_never;
-            void fragment() {
-                ALBEDO=OUTPUT_IS_SRGB?COLOR.rgb:pow(COLOR.rgb,vec3(2.2));
-                // Leave plan and sector bars solid. In chase view let the
-                // asphalt show through under the car and outline the path
-                // ahead. Keep brake and coast cues stronger than green.
-                float opacity=1.;
-                if(PROJECTION_MATRIX[3][3]<.5 && UV.y<1.5) {
-                    float metres=length(VERTEX);
-                    float near_fade=smoothstep(2.8,11.,metres);
-                    float far_fill=smoothstep(12.,36.,metres);
-                    float edge=abs(UV.x);
-                    float rail=smoothstep(.48,.71,edge)*(1.-smoothstep(.76,1.,edge));
-                    float fill=.26+.19*UV.y+.32*rail;
-                    opacity=near_fade*mix(fill,.76+.14*UV.y,far_fill);
-                }
-                ALPHA=opacity;
-            }
-            """ }};
+        var line=new ShaderMaterial { Shader=RaceCar.GroundOverlayShader(this) };
+        line.SetShaderParameter("racing_line",true);
+        route.MaterialOverride=line;
         AddChild(comparisonMesh);
         comparisonMesh.Multimesh=new MultiMesh
         {

@@ -2,6 +2,11 @@
 
 ## TrackLab 0.5 development
 
+Build `0.5-20261226.133759` · Preview 116
+
+- The racing line now shares the car shadow shader, removing one new shader from the first Chase view.
+- Settings → Graphics → GPU & FPS now lets you compare performance with VSync on or off. VSync stays on by default. Turning it off keeps the 120 FPS limit and can cause tearing.
+
 Build `0.5-20261226.131845` · Preview 115
 
 - Releasing a driving shortcut while browsing saved clips or watching a replay clears the held button. Your next press works when you resume driving.

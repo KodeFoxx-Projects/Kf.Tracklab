@@ -28,12 +28,13 @@ function validOpening(build,end) {
 
 const [game, size='1920x1080', profile='balanced', seconds='15', car='0', ...options] = process.argv.slice(2);
 const warmWet=options.includes('--warm-wet');
+const disableSync=options.includes('--disable-vsync');
 const stopOnInvalid=options.includes('--stop-on-invalid');
 const targetFps=process.platform==='darwin'?30:60;
-if (!game || options.length!==Number(warmWet)+Number(stopOnInvalid) ||
+if (!game || options.length!==Number(warmWet)+Number(stopOnInvalid)+Number(disableSync) ||
     !/^\d{3,5}x\d{3,5}$/.test(size) || !['balanced','low','native'].includes(profile)
     || !/^(?:[1-9]\d|1[0-9]{2})$/.test(seconds) || !/^[0-4]$/.test(car)) {
-    throw Error('Usage: node tools/track-benchmark.mjs GAME [1920x1080] [balanced|low|native] [10–199 seconds] [0|1|2|3|4] [--warm-wet] [--stop-on-invalid]');
+    throw Error('Usage: node tools/track-benchmark.mjs GAME [1920x1080] [balanced|low|native] [10–199 seconds] [0|1|2|3|4] [--warm-wet] [--stop-on-invalid] [--disable-vsync]');
 }
 const dir=mkdtempSync(resolve('TrackLab-benchmark-'));
 console.log('Private local benchmark logs in',basename(dir));
@@ -46,6 +47,7 @@ matrix: for (const [venue,route] of [['Heathrow','--venue=heathrow'],['Antwerp',
         const log = join(dir,name+'.log');
         const args=['--windowed','--resolution',size,'--audio-driver','Dummy','--log-file',log,
             '--','--tv-test',route,'--layout=0','--car='+car,setting,'--filter=0','--rain='+rain,'--seconds='+seconds];
+        if (disableSync) args.unshift('--disable-vsync');
         if (camera==='chase') args.push('--chase');
         if (warmWet && rain) args.push('--warm-wet');
         if (stopOnInvalid) args.push('--stop-on-invalid');
@@ -81,6 +83,8 @@ matrix: for (const [venue,route] of [['Heathrow','--venue=heathrow'],['Antwerp',
             if (stopOnInvalid) break matrix;
             continue;
         }
+        if (disableSync && render.vsync!=='Disabled')
+            throw Error('Player did not confirm VSync off in '+basename(log));
         if ((end.warmWet==='True')!==(warmWet && rain>0))
             throw Error('Wet warm-up did not match the request in '+basename(log));
         const maxMs=Math.max(...samples.map(s=>Number(s.maxMs)));
@@ -114,6 +118,7 @@ matrix: for (const [venue,route] of [['Heathrow','--venue=heathrow'],['Antwerp',
         const row={build,venue,camera,rain,car,profile,seconds,output:render.output,internal:render.resolution,
             renderer:render.renderer,msaa:render.msaa,...end,maxMs,over50,valid,slowFrames};
         if (device) row.device=device;
+        if (render.vsync) row.vsync=render.vsync;
         const prior=rows.find(r=>r.reason!=='noDraw');
         if (prior && JSON.stringify(prior.device)!==JSON.stringify(device))
             throw Error('Benchmark hardware or driver changed between runs');
@@ -146,7 +151,7 @@ matrix: for (const [venue,route] of [['Heathrow','--venue=heathrow'],['Antwerp',
             row.requestedOutput=size;
         }
         const baseline=rows.find(r=>r.valid!==false);
-        if (row.valid!==false && baseline && ['build','output','renderer','internal','msaa'].some(k=>row[k]!==baseline[k]))
+        if (row.valid!==false && baseline && ['build','output','renderer','internal','msaa','vsync'].some(k=>row[k]!==baseline[k]))
             throw Error('Build or render settings changed in '+basename(log));
         rows.push(row);
         console.log(name,render.output,render.resolution,end.avgFps,'FPS',end.p95Ms,'ms p95,',over50,'frames at least 50 ms');

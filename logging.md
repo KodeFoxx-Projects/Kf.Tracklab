@@ -131,6 +131,8 @@ In 0.5 the JSONL file records each `tv-benchmark` interval during the pass. Cons
 
 For timing only, append `--stop-on-invalid` to the game arguments above or to `node tools/track-benchmark.mjs GAME 1280x800 balanced 10 0`. A focus timeout, loss of focus or resize stops the pass with `TV_REJECT`. The matrix runner keeps the partial summary and exits with a failure. Leave the option off to watch recovery through to the garage even if focus is lost. Exclude unfocused runs from performance comparisons.
 
+To check rendering headroom, repeat the matrix with `--disable-vsync`. The runner requires the player to report `vsync=Disabled` in `TV_RENDER`. Keep this comparison separate from the default run. The 120 FPS limit and the scoring thresholds stay in place. In game, use Settings → Graphics → GPU & FPS → VSync. Turning it off can cause tearing.
+
 ### Log and shutdown checks
 
 Run the following from the checkout on macOS. The [build guide](README.md#run-from-source) includes Windows commands. Substitute the isolated path printed after `TRACKLAB_RUN_LOG=` to inspect a test. Running the reviewer without a filename reads the most recent normal launch.

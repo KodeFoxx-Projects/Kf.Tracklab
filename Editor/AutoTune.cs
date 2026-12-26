@@ -176,7 +176,7 @@ public partial class Studio
         else if(!met && DisplayPaced(run.Samples[run.Pick],FrameGoal))
         {
             Label("Frame rate matches your display with VSync on.",x,y+368,15,Text);
-            Label("The strict frame budget was missed. Retest uncapped to check headroom.",x,y+394,14,Dim);
+            Label("Missed the strict budget. To compare, turn off VSync in GPU & FPS.",x,y+394,14,Dim);
         }
         else if(run.Pick==0)
         {

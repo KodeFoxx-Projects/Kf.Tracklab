@@ -522,20 +522,43 @@ public partial class RaceCar : Node3D
         }
     }
 
-    private PlaneMesh? _footprint;
-    private ShaderMaterial? _shade;
-    private void Shadow(float width, float length)
-    {
-        var material = _shade = new ShaderMaterial { Shader = SharedShader("_tracklab_car_contact", """
-            shader_type spatial;
-            render_mode unshaded, cull_disabled, depth_draw_never, blend_mix;
-            void fragment() {
+    // Both overlays blend over the road without writing depth. Select the
+    // effect per material so the racing line reuses the car's first draw.
+    internal static Shader GroundOverlayShader(Node owner) => SharedShader(owner,"_tracklab_ground_overlay", """
+        shader_type spatial;
+        render_mode unshaded, cull_disabled, depth_draw_never, blend_mix;
+        uniform bool racing_line = false;
+        void fragment() {
+            if (racing_line) {
+                ALBEDO=OUTPUT_IS_SRGB?COLOR.rgb:pow(COLOR.rgb,vec3(2.2));
+                // Leave plan and sector bars solid. In chase view let the
+                // asphalt show through under the car and outline the path
+                // ahead. Keep brake and coast cues stronger than green.
+                float opacity=1.;
+                if(PROJECTION_MATRIX[3][3]<.5 && UV.y<1.5) {
+                    float metres=length(VERTEX);
+                    float near_fade=smoothstep(2.8,11.,metres);
+                    float far_fill=smoothstep(12.,36.,metres);
+                    float edge=abs(UV.x);
+                    float rail=smoothstep(.48,.71,edge)*(1.-smoothstep(.76,1.,edge));
+                    float fill=.26+.19*UV.y+.32*rail;
+                    opacity=near_fade*mix(fill,.76+.14*UV.y,far_fill);
+                }
+                ALPHA=opacity;
+            } else {
                 vec2 p = abs(UV*2.-1.);
                 float footprint = pow(pow(p.x,4.)+pow(p.y,6.),.25);
                 ALBEDO = vec3(.018,.021,.028);
                 ALPHA = .8*(1.-smoothstep(.42,.93,footprint));
             }
-            """) };
+        }
+        """);
+
+    private PlaneMesh? _footprint;
+    private ShaderMaterial? _shade;
+    private void Shadow(float width, float length)
+    {
+        var material = _shade = new ShaderMaterial { Shader = GroundOverlayShader(this) };
         AddChild(new MeshInstance3D
         {
             Name = "Contact",
