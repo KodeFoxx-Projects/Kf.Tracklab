@@ -70,7 +70,8 @@ static class TelemetryChecks
     {
         string[] labels=["Formula","GT","Truck","Clio Cup","M2 CS"];
         var warnings=new List<string>();
-        using(var db=new TelemetryStore(path,warnings.Add))
+        var db=new TelemetryStore(path,warnings.Add);
+        try
         {
             for(int i=0;i<labels.Length;i++)
             {
@@ -81,9 +82,16 @@ static class TelemetryChecks
                 db.SaveLine(stint.Layout,2,"line-"+i);
             }
         }
+        finally
+        {
+            // Reopen only after all five runs are committed and the writer has closed.
+            db.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
+        }
+        if(warnings.Count!=0) throw new Exception($"Class history write failed · warnings {warnings.Count}");
         using var saved=TelemetryStore.OpenExisting(path,warnings.Add) ?? throw new Exception("Missing class history");
         var all=saved.Runs().Result;
-        if(all.Length!=labels.Length) throw new Exception("Incomplete class history");
+        if(all.Length!=labels.Length || warnings.Count!=0)
+            throw new Exception($"Incomplete class history · {all.Length}/{labels.Length} runs · warnings {warnings.Count}");
         for(int i=0;i<labels.Length;i++)
         {
             var info=all.Single(s=>s.Car==labels[i]);
