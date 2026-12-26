@@ -17,7 +17,7 @@ public partial class Studio
     int recoveryShot=-1, recoveryFleet=-1;
     const int RecoveryShots=7;
     bool inRecovery,backInPit,replayedHit,skipDriverTow;
-    bool garageDamage;
+    bool garageDamage,garageReadyCall;
     float garageTime;
     const float GarageReady=3.5f;
     RaceCar? doubleCar;
@@ -468,6 +468,8 @@ public partial class Studio
             model.SetCompound(race.Compound);
             if(garageDamage) Brief("Garage repair · Suspension, bodywork, aerodynamics and cooling restored");
         }
+        if(garageReadyCall && garageTime<GarageReady && seconds>=GarageReady)
+            Radio("","pitready",priority:3);
         garageTime=seconds;
         model.GarageRepair(layout.PitSide,quality==0,seconds,radioTime>0 && speaker=="PIT WALL",garageDamage);
         float pan=Mathf.SmoothStep(0,4,seconds);
@@ -507,8 +509,12 @@ public partial class Studio
         garageTime=0;
         Brief(requested?"Driver requested flatbed · Back in the garage":"Back in the garage");
         playtest?.Write("recovery",skip?"Skipped to garage":"Back in garage");
-        Radio("",skip || voluntary?"pitready":"garagecheck",priority:3);
-        if(!skip && !requested) Radio("","carecopy",true,3);
+        garageReadyCall=skip || voluntary;
+        if(!garageReadyCall)
+        {
+            Radio("","garagecheck",priority:3);
+            Radio("","carecopy",true,3);
+        }
         GarageShot(skip?GarageReady:0);
         QueueRedraw();
     }

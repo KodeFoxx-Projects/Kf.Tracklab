@@ -2,6 +2,11 @@
 
 ## TrackLab 0.5 development
 
+Build `0.5-20261226.131845` · Preview 115
+
+- Releasing a driving shortcut while browsing saved clips or watching a replay clears the held button. Your next press works when you resume driving.
+- After a voluntary tow the engineer waits until the garage crew steps clear before calling the car ready. Skipping recovery still gives the ready call immediately.
+
 Build `0.5-20261226.130842` · Preview 114
 
 - Press T or Xbox LB on track to open the flatbed confirmation. Cancel is selected first. You can remap the controller button. Existing bindings take priority.

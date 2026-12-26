@@ -295,6 +295,9 @@ public partial class Studio
     public override void _Input(InputEvent e)
     {
         if(closing) return;
+        // Replay and other overlays can consume the release of a driving shortcut.
+        if(selectedPad>=0 && e is InputEventJoypadButton { Pressed:false } released && released.Device==selectedPad)
+            heldShortcuts.Remove(released.ButtonIndex);
         if(!confirmExit && (playback!=null || libraryOpen))
         {
             if((isolated || focused) && !ReplayLibraryInput(e) && playback is {} player)
