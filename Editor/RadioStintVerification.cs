@@ -168,7 +168,7 @@ public partial class Studio
             Save();
 
             // Recreate a fast TV stint followed by a confirmed screen takeover.
-            // Record the manual driver's welfare reply on the real voice bus.
+            // The engineer should go straight from the welfare check to dispatch.
             Prepare(CarClass.Formula,2,TrackAudio.GpSpeaker,true);
             race.AutoDrive=false;
             ScreenDriver();
@@ -194,7 +194,6 @@ public partial class Studio
                 await ToSignal(GetTree(),SceneTree.SignalName.ProcessFrame);
             await Listen("red");
             await Listen(race.ImpactSpeed>=18?"impactcheck":"checkdriver");
-            await Listen(race.ImpactSpeed>=18?"impactreply":"okay",true);
             await Listen("flatbed");
             Save("-Handover");
 

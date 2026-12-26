@@ -1829,8 +1829,8 @@ public partial class Studio
             Check(Logged("marker","camera=Chase"),"logged F8 marker in driving context");
             Check(Logged("sector","S2") && Logged("tyres","scrub="),"live splits and tyre feedback logged");
             Check(Logged("impact","parts=") && Logged("driver-error","offsetM="),"logged impact and driver corrections");
-            Check(Logged("recovery","Back in garage") && Logged("radio","impactcheck") && Logged("radio","impactreply") &&
-                Logged("radio","flatbed") && Logged("radio","garagecheck"),"manual recovery includes the driver's safety reply");
+            Check(Logged("recovery","Back in garage") && Logged("radio","impactcheck") &&
+                Logged("radio","flatbed") && Logged("radio","garagecheck"),"engineer stays on the radio through recovery");
             Check(Logged("radio","· box") && Logged("radio","· copy") && Logged("flag","Green")
                 && Logged("marker","peakG="),"radio, flags and G readings");
             Check(Logged("lap","Lap 2 · valid") && Logged("lap","splits ") && Logged("pit","phase=SERVICE"),

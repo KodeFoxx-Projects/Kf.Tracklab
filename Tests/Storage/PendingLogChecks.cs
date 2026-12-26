@@ -38,6 +38,7 @@ internal static class PendingLogChecks
                     log.Write("radio","Double yellow");
                     log.Write("flag","DoubleYellow");
                     log.Write("event","driver=AI phase=STOPPING lap=1");
+                    log.Write("ghost","state=Off · source=none · lap=1");
                     log.Write("recovery","Flatbed prepared");
                     log.Write("pit","service complete");
                     log.Write("pit","driver=AI phase=OUT LAP");
@@ -45,7 +46,7 @@ internal static class PendingLogChecks
                     log.Write("camera","Pit TV ended · Chase");
                 });
                 Check(incident.Wait(2000),"incident waits for disk");
-                for(int i=11;i<64;i++) log.Write("sample",i.ToString());
+                for(int i=12;i<64;i++) log.Write("sample",i.ToString());
                 Check(log.Revision==65 && log.Snapshot()[1].Kind=="library" && log.Snapshot().Last().Message=="63","live feed while blocked");
                 var full=Task.Run(()=>log.Write("fps-dip","65"));
                 Check(!full.Wait(50),"pressure bounded");

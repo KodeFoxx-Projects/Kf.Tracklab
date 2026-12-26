@@ -50,12 +50,14 @@ public partial class Studio
         if(carClass!=type) SelectEstimateCar(type);
         // Setup replaces geometry only when the class or body changes.
         // Keep the showroom root and its materials across garage visits.
+        var driver=DriverIdentity;
         if(previewCar==null)
         {
             previewCar=new RaceCar();
             showroom.AddChild(previewCar);
+            previewCar.SetDriver(driver);
         }
-        previewCar.Setup(type,Variant,DriverIdentity.Female);
+        previewCar.Setup(type,Variant,driver.Female);
         previewCar.SetCompound(SelectedCompound);
         ApplyPaint(previewCar);
         AimShowroom();

@@ -239,8 +239,9 @@ public partial class Studio
                 Check(multiplier==1 && accumulator<StepTime && (incidentSpeed==1 || coastCount<=1),
                     "return to 1x at first contact without extra accelerated ticks");
                 DriveUntil(()=>inRecovery,350);
-                Check(radioQueue.Any(call=>call.Driver && call.Cue is "impactreply" or "okay"),
-                    "safety reply scheduled for both driving modes");
+                Check(manual ? !radioQueue.Any(call=>call.Driver || call.Cue=="takecare") :
+                    radioQueue.Any(call=>call.Driver && call.Cue is "impactreply" or "okay"),
+                    "only AI drivers answer a welfare call");
                 PauseRace(true);
                 float heldRadio=radioTime;
                 TickSession(.1);
@@ -287,13 +288,17 @@ public partial class Studio
                     DriveUntil(()=>rig!=null,150);
                     var calls=playtest!.Snapshot().Where(e=>e.Kind=="radio").Select(e=>e.Message).ToArray();
                     int ask=Array.FindLastIndex(calls,s=>s.Contains("impactcheck") || s.Contains("checkdriver"));
-                    Check(ask>=0 && ask+2<calls.Length && calls[ask+1].StartsWith("DRIVER") &&
-                        (calls[ask+1].Contains("impactreply") || calls[ask+1].Contains("okay")) &&
-                        calls[ask+2].Contains("flatbed"),"driver answers before dispatch");
-                    GD.Print($"Incident response · {(manual?"manual":"AI")} {incidentSpeed}x to 1x · welfare, reply, dispatch");
+                    int dispatch=ask+(manual?1:2);
+                    Check(ask>=0 && dispatch<calls.Length && calls[dispatch].Contains("flatbed") &&
+                        (manual || calls[ask+1].StartsWith("DRIVER") &&
+                        (calls[ask+1].Contains("impactreply") || calls[ask+1].Contains("okay"))),
+                        "only an AI reply may intervene before dispatch");
+                    GD.Print($"Incident response · {(manual?"manual":"AI")} {incidentSpeed}x to 1x · welfare, {(manual?"":"reply, ")}dispatch");
                     Check(replayedHit && reel>=TruckCut && !radioQueue.Any(call=>call.Cue=="flatbed"),
                         "replay and radio dispatch before the truck arrives");
                     VerifyCarrierDrive(rig!,Check);
+                    if(manual) Check(speaker!="DRIVER" && !radioQueue.Any(call=>call.Driver),
+                        "no driver reply at the garage after manual recovery");
                 }
                 Check(race.Damage==0 && !race.NeedsRecovery && race.Position==race.Bay.Position && rig!=null,
                     "tow, repair and garage placement");

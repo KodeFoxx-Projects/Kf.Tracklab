@@ -2,6 +2,11 @@
 
 ## TrackLab 0.5 development
 
+Build `0.5-20261226.164435` · Preview 121
+
+- When you crash while driving, the engineer checks on you and calls the flatbed. The AI driver only speaks when it has control.
+- The opening and garage build your selected driver directly. Ghost status updates use the existing log queue so they can be written in the background.
+
 Build `0.5-20261226.141542` · Preview 120
 
 - If you switch away during loading, the opening waits for you at the studio logo. Offline recording keeps its complete mix even when the capture window is in the background.
