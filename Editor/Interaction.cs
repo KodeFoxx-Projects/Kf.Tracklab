@@ -333,7 +333,8 @@ public partial class Studio
         }
         bool pointerInput=e is InputEventMouseButton {Pressed:true} ||
             e is InputEventMouseMotion motion && motion.Relative.LengthSquared()>4;
-        if (usingPad && e is InputEventKey {Pressed:true} || (usingPad || keyboardFocus) && pointerInput)
+        if (usingPad && e is InputEventKey {Pressed:true} && sceneLab is not { Live:true } ||
+            (usingPad || keyboardFocus) && pointerInput)
         {
             usingPad=keyboardFocus=false;
             padArea=default;
@@ -356,11 +357,28 @@ public partial class Studio
             if(sceneLab==null) OpenLab(); else CloseLab(false);
             GetViewport().SetInputAsHandled(); return;
         }
-        if(!confirmExit && sceneLab!=null)
+        if(!confirmExit && sceneLab is { Live:true })
+        {
+            // These panels replace the lab. Let their usual shortcuts open them.
+            if(k.Keycode is Key.F6 or Key.F7 or Key.F9 or Key.F10)
+            {
+                if(k.Keycode==Key.F9) { logSource=0; logFilter=4; }
+                CloseLab(false);
+            }
+            else
+            {
+                if(DisplayKey(k)) ToggleFullScreen();
+                else if(k.Keycode==Key.F8 && k.ShiftPressed) Bookmark(true);
+                else if(k.Keycode==Key.F8) MarkLabSample();
+                else if(!LiveLabKey(k.Keycode)) RaceInput(k);
+                GetViewport().SetInputAsHandled(); return;
+            }
+        }
+        else if(!confirmExit && sceneLab!=null)
         {
             if(k.Keycode==Key.Escape) CloseLab(false);
             else if(DisplayKey(k)) ToggleFullScreen();
-            else if(k.Keycode==Key.F8) Bookmark(false);
+            else if(k.Keycode==Key.F8) Bookmark(k.ShiftPressed);
             else MenuKey(k);
             GetViewport().SetInputAsHandled(); return;
         }

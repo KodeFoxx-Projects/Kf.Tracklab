@@ -151,7 +151,7 @@ public partial class Studio
             saved==(runId,race.Position,race.TimeOfDay,race.Rainfall,camera.Transform),"scene preview restores stint");
         LabKey(); await frame();
         Click(targets.Single(t=>t.Hint=="Weather").Area.GetCenter());
-        Click(targets.Single(t=>t.Hint=="Drive untimed").Area.GetCenter());
+        Click(targets.Single(t=>t.Hint=="Drive live").Area.GetCenter());
         Check(!racePaused && changingWeather && race.Rainfall==0 && race.TrackWetness==1 &&
             race.Compound==TyreCompound.Wet && race.Position==saved.Position,"practice keeps wet road and tyres");
         EndSession();
@@ -171,7 +171,8 @@ public partial class Studio
             await frame();
             Click(targets.Single(t=>t.Hint=="Time of day").Area.GetCenter());
             await frame();
-            Click(targets.Single(t=>t.Hint=="Drive untimed").Area.GetCenter());
+            Click(targets.Single(t=>t.Hint=="Drive live").Area.GetCenter());
+            LabKey();
             await frame();
             Check(race.TimeOfDay==TrackTime.Night && race.TrackWetness==1 && world.SolarGlare==0 &&
                 (!rendered || world.GetNodeOrNull<MeshInstance3D>("Floodlights") is {Visible:true,Mesh:not null}),

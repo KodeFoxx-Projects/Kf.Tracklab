@@ -2,6 +2,12 @@
 
 ## TrackLab 0.5 development
 
+Build `0.5-20261226.113101` · Preview 108
+
+- Press Ctrl + F3 during a Hotlap and choose **Drive live**. Change the sun, rain, lights and camera while you or the AI drive. Drive live starts untimed practice. Closing the panel keeps the weather and restores your graphics preferences.
+- Choose **Pin road** to watch the same stretch dry as the car moves on. **F8** marks the car and road readings. **F9** opens the current session’s marks.
+- Use Page Up and Page Down with Enter, or the D-pad and A. Steering and pedals stay available. Ctrl + F3 or B closes the panel. Escape or Start pauses.
+
 Build `0.5-20261226.111620` · Preview 107
 
 Previews 105 and 106 were withheld after navigation checks caught a skipped row and a conflict with timing shortcuts. The Pause menu now follows the visible button order and keeps the timing controls.

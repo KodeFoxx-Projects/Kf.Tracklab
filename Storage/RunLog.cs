@@ -11,7 +11,12 @@ using System.Threading.Tasks;
 
 namespace TrackLab;
 
-public readonly record struct LogEntry(long Ms, string Kind, string Message);
+public readonly record struct LogEntry(long Ms, string Kind, string Message)
+{
+    internal const string LabPrefix = "Scene lab · ";
+    internal bool IsLabMark => Kind == "frame-time" && Message.StartsWith(LabPrefix, StringComparison.Ordinal);
+    internal bool IsMark => Kind == "marker" || IsLabMark;
+}
 
 /// <summary>One local, append-only playtest log per launch. Logging is best effort.</summary>
 public sealed class RunLog : IDisposable
@@ -186,6 +191,13 @@ public sealed class RunLog : IDisposable
         lock (_gate) return Append("marker", message);
     }
 
+    // Lab samples share the F8 reserve but stay on the frame-time FIFO.
+    // Success means accepted for writing, not necessarily on disk yet.
+    internal bool TryLabMark(string message)
+    {
+        lock (_gate) return Append("frame-time", LogEntry.LabPrefix + message);
+    }
+
     private bool Append(string kind, string message, bool closing = false)
     {
         if (_disposed) return false;
@@ -272,7 +284,7 @@ public sealed class RunLog : IDisposable
         try
         {
             bool error = kind.ToLowerInvariant() is "error" or "exception" or "fatal" or "crash";
-            bool routine = !closing && !error && kind != "marker";
+            bool routine = !closing && !error && !entry.IsMark;
             if (routine && _routineFull) return false;
             int limit = MaxBytes - (closing ? 0 : error ? ExitReserve : ErrorReserve);
             var line = JsonSerializer.SerializeToUtf8Bytes(new { utc, ms, kind, message });

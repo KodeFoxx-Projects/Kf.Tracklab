@@ -397,6 +397,17 @@ public partial class Studio
         // A remapped Pause can open the menu, but must never steal the
         // menu's own selection and navigation controls once it is open.
         bool mappedPause=view==View.Race && dialog==Dialog.None && !confirmCrash && action==2;
+        if(sceneLab is { Live:true })
+        {
+            if(code is JoyButton.DpadUp or JoyButton.DpadDown)
+            {
+                StepLabFocus(code==JoyButton.DpadUp);
+                return true;
+            }
+            if(code==JoyButton.A) { ActivateMenuFocus(); return true; }
+            if(code==JoyButton.B) { CloseLab(false); return true; }
+            if(code==JoyButton.Start) { PauseRace(true); return true; }
+        }
         if (PadMenuOpen)
         {
             if (PadMenuButton(code)) return true;

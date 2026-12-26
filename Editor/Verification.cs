@@ -401,6 +401,14 @@ public partial class Studio
                 BeginShutdown();
                 return;
             }
+            if(OS.GetCmdlineUserArgs().Contains("--scene-lab-probe"))
+            {
+                SetProcess(false);
+                try { await VerifySceneLab(Frame,Capture); }
+                finally { SetProcess(true); }
+                BeginShutdown();
+                return;
+            }
             if(OS.GetCmdlineUserArgs().Contains("--hotlap-setup-probe"))
             {
                 try { await VerifyHotlapSetup(Frame,Capture); }

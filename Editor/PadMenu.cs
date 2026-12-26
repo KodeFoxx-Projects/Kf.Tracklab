@@ -152,7 +152,9 @@ public partial class Studio
 
     void DrawPadFocus()
     {
-        if(usingPad || !KeyboardMenuOpen && !mixOpen) keyboardFocus=false;
+        // The live lab shows menu focus without turning the steering stick into a menu stick.
+        bool live=sceneLab is { Live:true };
+        if(usingPad || !KeyboardMenuOpen && !mixOpen && !live) keyboardFocus=false;
         var page=CurrentPage;
         // Arrive in History ready to scrub, even from a focused launcher.
         if(page.Dialog==Dialog.Telemetry && !page.Laps && drawnPage.Dialog!=Dialog.Telemetry) keyboardFocus=false;
@@ -166,7 +168,10 @@ public partial class Studio
             if(page.Dialog==Dialog.Setup && drawnPage.Dialog is Dialog.StartWeather or Dialog.StartReview)
                 padArea=weatherButton;
             if(drawnPage.Subpage==-100 && page.Paused && !confirmExit && sceneLab==null)
+            {
                 padArea=PauseLabButton;
+                if(!drawnPage.Paused) keyboardFocus=!usingPad;
+            }
             if(page.Dialog==Dialog.None && drawnPage.Dialog==Dialog.FirstDrive && (page.Home || page.Paused))
                 padArea=firstDriveButton;
             if(page.Home && page.Dialog==Dialog.None && drawnPage.Dialog==Dialog.About)
@@ -196,7 +201,7 @@ public partial class Studio
             }
         }
         drawnPage=page;
-        if (!keyboardFocus && (selectedPad<0 || !PadMenuOpen)) { padArea=default; return; }
+        if (!keyboardFocus && (selectedPad<0 || !PadMenuOpen && !live)) { padArea=default; return; }
         if(EditingPaint)
         {
             padArea=paintButton;
@@ -228,6 +233,25 @@ public partial class Studio
             PlayCue(Cue.Focus);
             return;
         }
+    }
+
+    bool LiveLabKey(Key code)
+    {
+        if(code is not (Key.Bracketleft or Key.Bracketright or Key.Pageup or Key.Pagedown or Key.Enter or Key.KpEnter))
+            return false;
+        usingPad=false;
+        keyboardFocus=true;
+        if(code is Key.Enter or Key.KpEnter) ActivateMenuFocus();
+        else StepLabFocus(code is Key.Bracketleft or Key.Pageup);
+        QueueRedraw();
+        return true;
+    }
+
+    void StepLabFocus(bool backwards)
+    {
+        if(drawnPage!=CurrentPage || targets.Count==0) return;
+        if(padArea==default) padArea=FocusedTarget().Area;
+        else CycleMenuFocus(backwards);
     }
 
     bool MenuKey(InputEventKey key)

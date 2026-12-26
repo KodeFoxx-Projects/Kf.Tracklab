@@ -4,6 +4,16 @@
 
 Development and Beta builds use `Preview-0.5` under the TrackLab profile. Godot opens its engine log before the game selects a profile. The version stamp sends that log to `user://Preview-0.5/logs/godot.log` so starting a preview leaves the stable player's log history intact. Stable builds use `user://logs/godot.log`. Keep both sets of logs local. Record redacted Windows engineering results in #189 and player observations in #195.
 
+## Scene lab in 0.5
+
+From Hotlap use **Ctrl + F3** or **Pause → Scene lab**. Compare a frozen view first. Choose **Drive live** for an untimed experiment. This ends the timed stint and keeps the car, tyres and water in place. Close the panel to continue practice. Start a new timed session for records and AI lessons.
+
+Use **Pin road** to hold a section of asphalt while the car moves. The pinned readings compare left, centre and right using the mounted tyre and its current condition. The tyre contact readout always follows the car. Blue represents water. Gold identifies where tyres have displaced water relative to the same road without traffic.
+
+Press **F8** twice at different moments. **F9** opens this session’s **Marks** and closes the live panel. Compare the entries beginning with `Scene lab ·`. The detailed local rows include the simulation time, lap, camera, tyre temperatures, weather, lighting selections, renderer, grip and water. A queued sample can still be lost to a later disk failure. **Shift + F8** reveals the local report. Keep raw reports private.
+
+For a repeatable comparison, run the player with `-- --smoke --scene-lab-probe`. The isolated run drives Kyalami, pins the road, varies time and rain, checks lighting and hands control to the player and back. Look for `Scene lab passed` and the `Scene-Live-` captures on a graphical run. The fixed simulation steps exercise controls and water evolution. Use a separate real-time run for performance.
+
 ## Readable session logs in 0.4
 
 Each normal launch writes a dated UTF-8 text report alongside the detailed JSONL recording. Open **F9 → Show file** on the live log or press **Shift + F8**. The report includes session, timing, coaching, radio and performance events. It ends with totals on a clean shutdown.

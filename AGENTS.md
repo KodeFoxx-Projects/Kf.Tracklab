@@ -6,6 +6,7 @@ Work on `release/0.5` for Windows x64 and universal macOS. Leave the closed 0.4 
 
 These rules apply to every model and team on Windows and macOS.
 
+- Track the process IDs and launch paths of TrackLab players and Godot test instances you start. Close them promptly when each probe or capture finishes, including on failure, and verify they exited. Preserve the player's own sessions and unrelated editor work.
 - Solve the current problem with the smallest clear change. Avoid speculative abstractions, unrelated cleanup and tooling detours unless they unblock the work. Use type safety where it prevents invalid states or catches mistakes. Propose bold ideas when the benefit is concrete and explain how to measure it.
 - Prove every fix. Reproduce the problem where possible and repeat the same scenario after the change. Matched before-and-after captures, redacted measurements or a focused reproduction are valid evidence. Record what changed, the setup, the result and any limits in the issue.
 - Start with existing checks. Use temporary scripts, probes or tests for one-off verification. Preserve the evidence, then delete those temporary files and remove diagnostic hooks before committing.

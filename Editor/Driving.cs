@@ -165,6 +165,7 @@ public partial class Studio
     }
     void EndSession()
     {
+        if(sceneLab!=null) CloseLab(false);
         FinishRaceSave();
         CancelCircuitFlyover();
         confirmCrash=false;
@@ -197,6 +198,7 @@ public partial class Studio
     }
     void PauseRace(bool value)
     {
+        if(value && sceneLab is { Live:true }) CloseLab(false);
         if(value && sceneLab!=null) sceneLab.Resume=false;
         ulong resumeAt=racePaused && !value?Time.GetTicksUsec():0;
         // A later focus loss or pad disconnect owns the pause even if

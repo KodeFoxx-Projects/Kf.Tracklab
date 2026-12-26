@@ -158,12 +158,15 @@ public sealed partial class HotLap
     /// <summary>Wrapped distance from road sample zero, signed right offset, both in metres.</summary>
     public float WaterAt(float distance,float offset) => _water?.Sample(distance,offset) ?? 0;
 
-    /// <summary>At the car's road station, metres right of centre. Water is
+    internal float SceneStation=>_road.Distance;
+
+    /// <summary>At the selected road station, metres right of centre. Water is
     /// saturation (0–1) and grip is the mounted tyre's dry-reference multiplier.</summary>
-    internal (float Water,float Grip,float Cleared) SceneSurface(float lateral)
+    internal (float Water,float Grip,float Cleared) SceneSurface(float lateral,float? station=null)
     {
-        float water=WaterAt(_road.Distance,lateral);
-        float undriven=_water?.Sample(_road.Distance,lateral,untouched:true) ?? 0;
+        float distance=station??SceneStation;
+        float water=WaterAt(distance,lateral);
+        float undriven=_water?.Sample(distance,lateral,untouched:true) ?? 0;
         return (water,TyreSetup.Select(_class,Compound,water).Grip*ConditionGrip,undriven-water);
     }
 

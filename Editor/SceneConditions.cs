@@ -6,10 +6,10 @@ public partial class Studio
 
     void ApplySceneConditions(TrackTime time,int skyIndex)
     {
-        if(!CanChangeWeather || (uint)skyIndex>=RainTargets.Length) return;
+        if((!CanChangeWeather && sceneLab is not {Live:true}) || (uint)skyIndex>=RainTargets.Length) return;
         // Finish the timed stint under its original conditions before moving
         // the sun. Keep the tyres and existing drainage and wheel tracks.
-        BeginVariableWeather();
+        if(!holdSceneSky) BeginVariableWeather();
         schedule=null;
         holdSceneSky=true;
         sky=skyIndex;
