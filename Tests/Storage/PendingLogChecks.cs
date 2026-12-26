@@ -30,7 +30,17 @@ internal static class PendingLogChecks
                 log.Write("tyres","on kerb");
                 Check(slow.Started.Wait(TimeSpan.FromSeconds(5)),"writer started");
                 log.Write("library","open=1 firstDrawMs=3.13");
-                for(int i=1;i<64;i++) log.Write("sample",i.ToString());
+                // A slow disk must not stall the impact or its marshal call.
+                var incident=Task.Run(()=>
+                {
+                    log.Write("briefing","Damage");
+                    log.Write("impact","Front left");
+                    log.Write("radio","Double yellow");
+                    log.Write("flag","DoubleYellow");
+                    log.Write("event","driver=AI phase=STOPPING lap=1");
+                });
+                Check(incident.Wait(2000),"incident waits for disk");
+                for(int i=6;i<64;i++) log.Write("sample",i.ToString());
                 Check(log.Revision==65 && log.Snapshot()[1].Kind=="library" && log.Snapshot().Last().Message=="63","live feed while blocked");
                 var full=Task.Run(()=>log.Write("fps-dip","65"));
                 Check(!full.Wait(50),"pressure bounded");

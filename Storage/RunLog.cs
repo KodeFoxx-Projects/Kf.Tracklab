@@ -211,14 +211,18 @@ public sealed class RunLog : IDisposable
         Persist(utc, entry, closing);
     }
 
-    // Only routine observations. Preserve the existing "event" format for
-    // opening cues, without classifying unrelated events by their contents.
+    // Keep an incident and the ensuing phase change together on the FIFO.
+    // A synchronous flag or phase row would wait for the preceding impact.
+    // Application crashes, errors and explicit markers still drain the queue.
     private static bool CanDefer(LogEntry entry) => entry.Kind switch
     {
+        "briefing" or "impact" or "flag" or "board" or "driver-error" or "speed" or
         "library" or "tyres" or "radio" or "fps-dip" or "fps-recovery" or "stall" or "sample" or
         "frame-time" or "benchmark-device" or "tv-benchmark" => true,
-        "event" => entry.Message.StartsWith("Intro ", StringComparison.Ordinal) &&
-                   entry.Message.Contains(" · cue ", StringComparison.Ordinal),
+        "event" => entry.Message.StartsWith("driver=", StringComparison.Ordinal) ||
+                   entry.Message.StartsWith("Lap invalidated · ", StringComparison.Ordinal) ||
+                   (entry.Message.StartsWith("Intro ", StringComparison.Ordinal) &&
+                    entry.Message.Contains(" · cue ", StringComparison.Ordinal)),
         _ => false
     };
 

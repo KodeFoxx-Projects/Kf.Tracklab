@@ -127,6 +127,7 @@ public partial class Studio
                 voiceLoadUs+=elapsed;
                 slowestVoiceUs=Math.Max(slowestVoiceUs,elapsed);
                 voicesLoaded++;
+                QueueRedraw();
                 ScheduleVenueLoad();
                 return;
             }

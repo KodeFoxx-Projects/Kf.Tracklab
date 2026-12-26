@@ -123,7 +123,9 @@ public partial class Studio
         releaseTick=activeStop=-1;
         pitDeparture=false;
         AddChild(model);
-        model.Setup(carClass,Variant,DriverIdentity.Female);
+        // Fit the selected pilot once, before the cockpit builds its meshes.
+        model.SetDriver(DriverIdentity);
+        model.Setup(carClass,Variant);
         model.SetCompound(race.Compound);
         model.DebrisHeight=world.HeightAt;
         ApplyPaint(model);

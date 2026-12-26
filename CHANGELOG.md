@@ -2,6 +2,11 @@
 
 ## TrackLab 0.5 development
 
+Build `0.5-20261222.192406` · Preview 101
+
+- Impact, flag and driving phase messages now use the same ordered background log queue as radio calls. A slow write can no longer hold up that sequence while the queue has room. Markers, errors and exit still flush earlier messages.
+- Hotlap builds the selected driver once when fitting the cockpit and refreshes the pit loading screen between voice loads.
+
 Build `0.5-20261222.191354` · Preview 100
 
 - The optional venue check now compares normal and lighter scenery in dry and rainy conditions on all 17 layouts. It checks matching viewpoints, the Heathrow pit display and Antwerp clock hands.
