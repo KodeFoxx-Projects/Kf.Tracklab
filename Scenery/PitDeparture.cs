@@ -68,8 +68,9 @@ public partial class RaceCar
                 var receiver=receivers[i/2];
                 bool relay=receiver!=null && inside;
                 if(fitters[i].Visible) Send(fitters[i],inside?13.5f:11.25f,end*.53f);
-                Send(removers[i],inside?relay?12.96f:13.6f:11.3f,end*2.78f,relay?null:outgoing[i],i);
-                if(relay) Send(receiver!,14.05f,end*2.78f,outgoing[i],i);
+                // Allow space for a rolling tyre ahead of each handler.
+                Send(removers[i],inside?relay?12.96f:13.6f:11.03f,end*2.78f,relay?null:outgoing[i],i);
+                if(relay) Send(receiver!,13.65f,end*2.78f,outgoing[i],i);
             }
             Send(operators[0],12.85f,-3.94f,jacks[0]);
             Send(operators[1],12.85f,3.94f,jacks[1]);
@@ -81,7 +82,7 @@ public partial class RaceCar
             readonly Mechanic person;
             readonly Node3D? gear;
             readonly Transform3D grip;
-            readonly Vector3 start,goal;
+            readonly Vector3 start,goal,tyreOffset;
             readonly float facing,turn,delay,travel,arc,rest,turnTime;
             readonly int wheel,style;
             const int Rate=24;
@@ -94,6 +95,7 @@ public partial class RaceCar
                 style=take;
                 if(gear!=null) grip=person.Transform.AffineInverse()*gear.Transform;
                 start=person.Position;
+                if(wheel>=0 && gear!=null) tyreOffset=(gear.Position-start).Slide(Vector3.Up);
                 goal=destination;
                 facing=person.Rotation.Y;
                 turn=Mathf.AngleDifference(facing,-side*Mathf.Pi/2);
@@ -102,6 +104,8 @@ public partial class RaceCar
                 // through the vacant box in the same lanes.
                 float phase=index*2.4f+take*2.09f;
                 delay=(side*start.X<0?1.1f:0)+.34f*(1+MathF.Sin(phase));
+                // Let the receiver roll the tyre clear before following.
+                if(gear==null && wheel>=0) delay+=.42f;
                 if(worker.Member>=12) delay+=gear==null?1.6f:.95f;
                 travel=start.DistanceTo(goal)/(1.46f+.16f*MathF.Cos(phase));
                 arc=.15f*MathF.Sin(phase+1);
@@ -142,7 +146,7 @@ public partial class RaceCar
                 float stand=Ramp(parked,.4f,1);
                 float hold=1-Ramp(parked,.08f,.52f);
                 if(wheel>=0 && gear!=null)
-                    person.Pose("clear","lift",forward*(team.car._model==CarClass.Truck?.39f:.74f)*(1-stand));
+                    person.Pose("clear","lift",forward*(team.car._model==CarClass.Truck?.59f:1f)*(1-stand));
                 else person.Pose(jack?"brace":"clear","clear",stand);
                 person.Walk(time*Rate,waiting:idle,seconds:clock,returning:true);
                 person.Act(clock,style,p-person.Basis.Z*3+Vector3.Up*1.3f,waiting:idle,parked:parked,
@@ -164,8 +168,15 @@ public partial class RaceCar
                     {
                         var tyre=(MeshInstance3D)gear;
                         float radius=team.car._radius;
-                        var position=p-person.Basis.Z*.62f+Vector3.Up*radius;
-                        tyre.Position=tyre.Position.Lerp(position,forward);
+                        // Keep the tread ahead of the boots, with extra clearance
+                        // for the turn. A solo handler starts beside the tyre and
+                        // rolls it around their legs, a receiver starts behind it.
+                        float reach=radius+.46f+.07f*Mathf.SmoothStep(1.63f,1.89f,person.Stature)
+                            +.34f*MathF.Sin(forward*Mathf.Pi);
+                        if(team.car._model is CarClass.Formula or CarClass.Truck)
+                            tyre.Position=tyre.Position.Lerp(p-person.Basis.Z*reach+Vector3.Up*radius,forward);
+                        else
+                            tyre.Position=p+tyreOffset.Slerp(Vector3.Right*side*reach,forward)+Vector3.Up*radius;
                         tyre.Basis=tyre.Basis.Slerp(person.Basis,forward)*
                             new Basis(Vector3.Right,-start.DistanceTo(p)/radius);
                         person.HoldWheel(tyre,team.car._wheelStates[wheel].Width,radius,forward*hold);
