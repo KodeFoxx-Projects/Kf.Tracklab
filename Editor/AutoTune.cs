@@ -39,7 +39,7 @@ public partial class Studio
         return profiles;
     }
 
-    static bool TuneMet(PassStats sample,int goal)=>float.IsFinite(sample.Fps) &&
+    static bool TuneMet(PassStats sample,int goal)=>double.IsFinite(sample.Fps) &&
         sample.Fps>=goal && MeetsFrameBudget(sample.P95,goal);
 
     // At a matching fixed refresh, presentation includes a little scheduling
@@ -52,7 +52,7 @@ public partial class Studio
     {
         // If no preset fits, rank the weaker of throughput and frame pacing.
         // A small noisy gain alone should never cost the player visual detail.
-        static float Score(PassStats s)=>s.P95>0 && float.IsFinite(s.Fps) && float.IsFinite(s.P95)
+        static double Score(PassStats s)=>s.P95>0 && double.IsFinite(s.Fps) && float.IsFinite(s.P95)
             ? Math.Min(s.Fps,1000f/s.P95) : 0;
         int best=0;
         for(int i=0;i<samples.Count;i++)
@@ -85,7 +85,7 @@ public partial class Studio
         run.Samples.Add(stats);
         run.Devices.Add(device);
         playtest?.Write("auto-tune",FormattableString.Invariant(
-            $"pass={run.Samples.Count} quality={quality} limit={renderLimit} msaa={edgeMode} shadows={useShadows} focus={useFocus} flares={useFlares} drops={useLensDrops} economy={economyScenery} fps={stats.Fps:F2} p95Ms={stats.P95:F2} over50={stats.Slow} target={FrameGoal}"));
+            $"pass={run.Samples.Count} quality={quality} limit={renderLimit} msaa={edgeMode} shadows={useShadows} focus={useFocus} flares={useFlares} drops={useLensDrops} economy={economyScenery} fps={stats.Fps:F2} p95Ms={stats.P95:F3} over50={stats.Slow} target={FrameGoal}"));
         if(DisplayPaced(stats,FrameGoal) && !TuneMet(stats,FrameGoal))
             playtest?.Write("auto-tune",FormattableString.Invariant(
                 $"displayPaced=true syncHz={stats.SyncHz:F2} strictGoalMet=false"));
@@ -138,7 +138,7 @@ public partial class Studio
         Label("AUTO TUNE",x,y+88,13,High,bold);
         Label($"Heavy rain   ·   Chase   ·   {run.Size.X} × {run.Size.Y}   ·   {run.Elapsed*.000001:F1} s",
             right,y+88,14,Dim,medium,1);
-        Label($"Target   {FrameGoal} FPS   /   {1000f/FrameGoal:F3} ms",x,y+121,21,Text,bold);
+        Label($"Target   {FrameGoal} FPS   /   {FrameBudgetMs(FrameGoal):F3} ms",x,y+121,21,Text,bold);
         Label("95% of frames rendered in the P95 time or less.",x,y+148,14,Dim);
         Label("Choose a setup for GPU details",right,y+148,13,High,medium,1);
         Label("TESTED SETUP",x+10,y+182,12,Dim,bold);
@@ -159,7 +159,7 @@ public partial class Studio
             Button(button,$"{label}  /  {QualityNames[profile.Quality]}  ·  GPU",
                 ()=>ShowResultDevice(run.Devices[index],$"Auto tune {index+1}  ·  {label}  ·  {stats.Fps:F2} FPS",button),
                 hint:"Benchmark hardware  ·  "+label);
-            Label($"{MathF.Floor(stats.Fps*10)/10:F1} FPS",right-181,row,14,Text,bold,1);
+            Label($"{Math.Floor(stats.Fps*10)/10:F1} FPS",right-181,row,14,Text,bold,1);
             Label($"{stats.P95:F3} ms",right-89,row,14,Text,medium,1);
             Label(hit?"Met":DisplayPaced(stats,FrameGoal)?"VSync":"Missed",right-10,row,13,hit?Text:Warning,bold,1);
         }

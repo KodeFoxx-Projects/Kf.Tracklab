@@ -145,7 +145,7 @@ public partial class Studio
             ulong elapsed=Time.GetTicksUsec()-launch;
             playtest?.Write("frame-time",FormattableString.Invariant(
                 $"pit-load stagedVoices={voicesLoaded} stagedVoiceMs={voiceLoadUs*.001:F2} slowestVoiceMs={slowestVoiceUs*.001:F2} requestToLaunchMs={(launch-pitRequestedAt)*.001:F2} launchMs={elapsed*.001:F2} earlySkip={skipOnArrival}"));
-            if(circuitFlyover && skipOnArrival) { FinishCircuitFlyover(true); return; }
+            if(circuitFlyover && skipOnArrival) { FinishCircuitFlyover(true,prepareChase:true); return; }
             if(view!=View.Race) UpdateCamera();
         }
         else

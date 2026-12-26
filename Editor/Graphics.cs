@@ -29,26 +29,31 @@ public partial class Studio
     bool economyScenery;
     int settingsPage;
     bool useFocus=true, useFlares=true, useShadows=true, useLensDrops=true;
-    float resultFps, resultP95;
+    double resultFps;
+    float resultP95;
     int resultSlow;
     readonly record struct PassResult(string Mode,string Track,CarClass Car,Vector2I Size,
         string Quality,string Edges,bool Shadow,bool Focus,bool Flare,bool Drops,
-        float Fps,float P95,int Slow,float GpuMs,float Seconds,int Filter,int Tape,int Limit,bool Economy,string Wind,int Crowd,
+        double Fps,float P95,int Slow,float GpuMs,float Seconds,int Filter,int Tape,int Limit,bool Economy,string Wind,int Crowd,
         GraphicsDevice Device);
     PassResult latestPass,previousPass;
     string resultLabel="";
     // Frame-rate goals are review criteria, never caps on rendering or physics.
     static int TargetFps(bool mac)=>mac?30:60;
     static int FrameGoal=>TargetFps(OperatingSystem.IsMacOS());
-    static bool MeetsFrameBudget(float p95,int target)=>p95>0 && p95<=MathF.Ceiling(1_000_000f/target)/1000f;
-    static string BenchmarkVerdict(float mean,float p95,int target,string adjustment)
+    static double MeasuredFps(int frames,ulong us)=>frames*1_000_000d/us;
+    // Multiplying by .001f rounds an exact 16,667 or 33,334 µs sample above the budget.
+    static float FrameMilliseconds(ulong us)=>us/1000f;
+    static float FrameBudgetMs(int target)=>MathF.Ceiling(1_000_000f/target)/1000f;
+    static bool MeetsFrameBudget(float p95,int target)=>p95>0 && p95<=FrameBudgetMs(target);
+    static string BenchmarkVerdict(double mean,float p95,int target,string adjustment)
     {
         string prefix=$"Goal {target}+ FPS";
         if(mean<target) return $"{prefix}   ·   Average below target. {adjustment}";
         if(p95<=0) return $"{prefix}   ·   Average met. Frame pacing unavailable.";
         return MeetsFrameBudget(p95,target)
-            ? $"{prefix}   ·   Average met. P95 within the {1000f/target:F1} ms frame budget."
-            : $"{prefix}   ·   Average met. P95 exceeds {1000f/target:F1} ms. {adjustment}";
+            ? $"{prefix}   ·   Average met. P95 within the {FrameBudgetMs(target):F3} ms frame budget."
+            : $"{prefix}   ·   Average met. P95 exceeds {FrameBudgetMs(target):F3} ms. {adjustment}";
     }
 
     string BenchmarkAdvice() => latestPass.Limit==0 || latestPass.Limit>720?"Try Low power & scale.":
@@ -203,7 +208,7 @@ public partial class Studio
         StartBenchmark();
     }
 
-    void FinishBenchmark(float fps,float p95Ms,int slowFrames)
+    void FinishBenchmark(double fps,float p95Ms,int slowFrames)
     {
         if(fps>0) RecordBenchmark(new(fps,p95Ms,slowFrames,0),"Showroom",SampleUs*.000001f);
         else playtest?.Write("benchmark","Cancelled");
@@ -227,7 +232,7 @@ public partial class Studio
         float scale=GetWindow().Scaling3DScale;
         string render=$"{(int)(size.X*scale)}x{(int)(size.Y*scale)}";
         playtest?.Write("benchmark",FormattableString.Invariant(
-            $"fps={stats.Fps:F1} p95Ms={stats.P95:F1} over50={stats.Slow} gpuMs={gpu} · {mode} · {track.Name} · {resultLabel} car={carClass} filter={broadcast} tape={tapeStrength} shadows={useShadows} focus={useFocus} flares={useFlares} drops={latestPass.Drops} renderLimit={renderLimit} economy={economyScenery} crowd={crowdLevel} windLevel={windLevel} heading={WindHeadings[windHeading]} scale={scale:F3} targetFps={FrameGoal} meanMet={stats.Fps>=FrameGoal} p95Met={MeetsFrameBudget(stats.P95,FrameGoal)} output={size.X}x{size.Y} render={render} renderer={measured.Method} api={measured.Api.Split(' ')[0]}"));
+            $"fps={stats.Fps:F1} p95Ms={stats.P95:F3} over50={stats.Slow} gpuMs={gpu} · {mode} · {track.Name} · {resultLabel} car={carClass} filter={broadcast} tape={tapeStrength} shadows={useShadows} focus={useFocus} flares={useFlares} drops={latestPass.Drops} renderLimit={renderLimit} economy={economyScenery} crowd={crowdLevel} windLevel={windLevel} heading={WindHeadings[windHeading]} scale={scale:F3} targetFps={FrameGoal} meanMet={stats.Fps>=FrameGoal} p95Met={MeetsFrameBudget(stats.P95,FrameGoal)} output={size.X}x{size.Y} render={render} renderer={measured.Method} api={measured.Api.Split(' ')[0]}"));
     }
 
     string PassComparison()
@@ -319,12 +324,12 @@ public partial class Studio
             {
                 Color ink=latest?Text:Dim;
                 Label(pass.Mode,x+10,top,14,ink,bold);
-                Label($"{MathF.Floor(pass.Fps*10)/10:F1} FPS",x+230,top,14,pass.Fps>=FrameGoal?ink:Warning,bold,1);
+                Label($"{Math.Floor(pass.Fps*10)/10:F1} FPS",x+230,top,14,pass.Fps>=FrameGoal?ink:Warning,bold,1);
                 var button=new Rect2(x+239,top-14,115,28);
                 Button(button,pass.GpuMs>0?$"GPU {pass.GpuMs:F2} ms":"GPU details",
                     ()=>ShowResultDevice(pass.Device,$"{pass.Mode}  ·  {pass.Fps:F2} FPS",button),
                     hint:"Benchmark hardware  ·  "+pass.Mode);
-                Label($"P95 {pass.P95:F2} ms",x+462,top,13,MeetsFrameBudget(pass.P95,FrameGoal)?ink:Warning,medium,1);
+                Label($"P95 {pass.P95:F3} ms",x+470,top,13,MeetsFrameBudget(pass.P95,FrameGoal)?ink:Warning,medium,1);
                 Label($"{pass.Slow} slow",r-10,top,13,ink,medium,1);
             }
             if(previousPass.Fps>0) Stat(y+373,previousPass,false);
@@ -337,7 +342,7 @@ public partial class Studio
         }
         else
         {
-            Label($"Aim for {FrameGoal}+ FPS   ·   {1000f/FrameGoal:F1} ms per frame",x,y+377,20,Text,bold);
+            Label($"Aim for {FrameGoal}+ FPS   ·   {FrameBudgetMs(FrameGoal):F3} ms per frame",x,y+377,20,Text,bold);
             Label("Drive or TV runs for 30 s. Dry + rain compares two 15 s chase runs.",x,y+410,14,Text);
             Label("Auto tune tests up to three settings in heavy rain in under a minute.",x,y+435,14,Dim);
             Label("Esc or B cancels. Your settings stay unchanged until you apply a result.",x,y+459,13,Dim);

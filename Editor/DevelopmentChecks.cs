@@ -699,8 +699,9 @@ public partial class Studio
             SceneScale(new(1920,1080))==1 && RequestedSamples==Viewport.Msaa.Msaa2X,"restore original Balanced graphics");
         GD.Print("Low power, Retina scaling, preferences and Balanced restore passed");
         Check(TargetFps(true)==30 && TargetFps(false)==60 &&
-            MeetsFrameBudget(16.667f,60) && !MeetsFrameBudget(16.668f,60) &&
-            MeetsFrameBudget(33.334f,30) && !MeetsFrameBudget(33.335f,30) &&
+            MeasuredFps(603,10_050_000)==60 && MeasuredFps(1800,30_000_001)<60 &&
+            MeetsFrameBudget(FrameMilliseconds(16_667),60) && !MeetsFrameBudget(FrameMilliseconds(16_668),60) &&
+            MeetsFrameBudget(FrameMilliseconds(33_334),30) && !MeetsFrameBudget(FrameMilliseconds(33_335),30) &&
             BenchmarkVerdict(59.99f,14,60,"Try lower").Contains("below target") &&
             BenchmarkVerdict(45,34,30,"Try lower").Contains("P95 exceeds") &&
             BenchmarkVerdict(100,14,60,"Try lower").Contains("P95 within"),

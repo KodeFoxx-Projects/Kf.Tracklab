@@ -525,10 +525,11 @@ public partial class Studio
         float w=Size.X,h=Size.Y,cx=w/2;
         Box(new(0,0,w,54),FilmBlack);
         Box(new(0,h-51,w,51),FilmBlack);
-        Icon("mark",new(42,27),SignalRed,34);
+        float inset=fpsText.Visible?fpsText.GetRect().End.X:0;
+        Icon("mark",new(inset+42,27),SignalRed,34);
         string title=backInPit?"PIT LANE":reel<TruckCut?(race.KerbFailure?"MECHANICAL REPLAY":"IMPACT REPLAY"):
             reel<LiftCut?"RECOVERY":reel<DriveCut?"VEHICLE LIFT":reel<UnloadCut?"RETURN TO PITS":"PIT BOX UNLOAD";
-        Label(title,77,27,23,White,display);
+        Label(title,inset+77,27,23,White,display);
         // The garage adds Start screen and Exit game to the top right.
         float right=w-(backInPit?146:28);
         Label(track.Name.ToUpperInvariant(),right,27,14,White,bold,1,right-340);

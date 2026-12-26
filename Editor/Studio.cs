@@ -263,6 +263,18 @@ public partial class Studio : Control
             if(focused && !confirmExit) lab.Clock+=(float)Math.Min(delta,.1);
             ShowRain(lab.Clock,0);
         }
+        else if(view==View.Race && firstChaseDraw is int drawn)
+        {
+            // Draw the real weather and HUD without stepping the car. The
+            // callback after the first picture still carries its loading time.
+            UpdateWeather(0);
+            if(focused && !racePaused && Engine.GetFramesDrawn()!=drawn)
+            {
+                firstChaseDraw=null;
+                StartDriving();
+                QueueRedraw();
+            }
+        }
         else if (view==View.Race)
         {
             TickSession(delta);

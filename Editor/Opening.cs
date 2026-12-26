@@ -664,7 +664,8 @@ public partial class Studio
         float letterbox=h*.054f;
         Box(new Rect2(0,0,w,letterbox),FilmBlack);
         Box(new Rect2(0,h-letterbox,w,letterbox),FilmBlack);
-        Icon("mark",new(39,letterbox*.5f),SignalRed,26);
+        float inset=fpsText.Visible?fpsText.GetRect().End.X:0;
+        Icon("mark",new(inset+39,letterbox*.5f),SignalRed,26);
         Label("Skip   ›",w-32,h-letterbox*.5f,14,new Color("c9cbd8"),bold,1);
         Box(new Rect2(0,h-3,w*t/Sting,3),SignalRed);
         foreach (var cut in OpeningShots) if (cut.Wipe>0) Wipe(cut.At,cut.Wipe);

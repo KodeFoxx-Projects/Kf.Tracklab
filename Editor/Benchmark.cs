@@ -75,18 +75,18 @@ public partial class Studio
             benchmarkTimes.Add(delta);
             benchmarkTime+=delta;
             if(delta>=50_000) benchmarkSlow++;
-            float fps=benchmarkTimes.Count*1_000_000f/benchmarkTime;
+            double fps=MeasuredFps(benchmarkTimes.Count,benchmarkTime);
             if(benchmarkTime>=SampleUs)
             {
                 benchmarkTimes.Sort();
                 int rank=(benchmarkTimes.Count*95+99)/100;
-                EndBenchmark(fps,benchmarkTimes[rank-1]*.001f,benchmarkSlow);
+                EndBenchmark(fps,FrameMilliseconds(benchmarkTimes[rank-1]),benchmarkSlow);
                 return;
             }
             if(benchmarkTime>=benchmarkRefresh)
             {
                 benchmarkRefresh=benchmarkTime+250_000;
-                benchmarkRate=Number(fps,"0.0")+" FPS";
+                benchmarkRate=Number((float)fps,"0.0")+" FPS";
             }
         }
         BenchmarkCamera();
@@ -157,7 +157,7 @@ public partial class Studio
 
     void CancelBenchmark() => EndBenchmark(0,0,0);
 
-    void EndBenchmark(float fps,float p95Ms,int slowFrames)
+    void EndBenchmark(double fps,float p95Ms,int slowFrames)
     {
         if(!benchmarking) return;
         benchmarking=false;

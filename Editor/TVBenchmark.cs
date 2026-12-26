@@ -31,7 +31,7 @@ public partial class Studio
     int recentFrames;
     double passGpuTime;
     int passGpuSamples;
-    readonly record struct PassStats(float Fps,float P95,int Slow,float GpuMs,float SyncHz=0);
+    readonly record struct PassStats(double Fps,float P95,int Slow,float GpuMs,float SyncHz=0);
     PassStats pendingDry;
     GraphicsDevice? pendingDryDevice;
     double recentStart;
@@ -99,11 +99,11 @@ public partial class Studio
         if(!cancelled && tvAll.Count>0)
         {
             tvAll.Sort();
-            float fps=1e6f*tvAll.Count/(tvPrevious-tvStart);
+            double fps=MeasuredFps(tvAll.Count,tvPrevious-tvStart);
             float syncHz=tuning && DisplayServer.GetName()!="headless" &&
                 DisplayServer.WindowGetVsyncMode()==DisplayServer.VSyncMode.Enabled
                 ?DisplayServer.ScreenGetRefreshRate(DisplayServer.WindowGetCurrentScreen()):0;
-            var stats=new PassStats(fps,tvAll[(95*tvAll.Count-1)/100]*.001f,tvAll.Count(v=>v>=50000),
+            var stats=new PassStats(fps,FrameMilliseconds(tvAll[(95*tvAll.Count-1)/100]),tvAll.Count(v=>v>=50000),
                 passGpuSamples==0?0:(float)(passGpuTime/passGpuSamples),syncHz);
             if(tuning)
             {
@@ -244,7 +244,7 @@ public partial class Studio
     Vector2I tvOutput;
     ulong tvFocusLost,tvAway;
     ulong tvFirstDraw,tvFocusWait,tvReady;
-    bool tvFocusTimedOut,tvPriorFocus;
+    bool tvFocusTimedOut,tvPriorFocus,tvStopOnInvalid;
     const ulong FocusSettleUs=100_000, FocusLimitUs=1_800_000;
 
     // On a fresh CLI launch a drawable window can precede OS activation.
@@ -330,7 +330,7 @@ public partial class Studio
         }
         string openingStats=tvInteractive ? "" : OpeningFrameStats();
         tvAll.Sort();
-        float p95=tvAll[(95*tvAll.Count-1)/100]*.001f;
+        float p95=FrameMilliseconds(tvAll[(95*tvAll.Count-1)/100]);
         double p99=tvAll[(99*tvAll.Count-1)/100]*.001;
         ulong away=tvAway+(tvFocusLost==0?0:tvPrevious-tvFocusLost);
         var totals=tvLastCounters-tvBaseline;
@@ -340,7 +340,8 @@ public partial class Studio
             playtest?.Write("tv-slow",detail);
             GD.Print("TV_SLOW "+detail);
         }
-        string report=Invariant($"avgFps={tvTotal/elapsed:F1} p95Ms={p95:F2} targetFps={FrameGoal} meanMet={tvTotal/elapsed>=FrameGoal} p95Met={MeetsFrameBudget(p95,FrameGoal)}")+
+        double fps=MeasuredFps(tvTotal,tvPrevious-tvStart);
+        string report=Invariant($"avgFps={fps:F1} p95Ms={p95:F3} targetFps={FrameGoal} meanMet={fps>=FrameGoal} p95Met={MeetsFrameBudget(p95,FrameGoal)}")+
             Invariant($" frames={tvTotal} elapsed={elapsed:F3} p99Ms={p99:F2} maxMs={tvAll[^1]*.001:F1} over50={tvSlowCount} cuts={tvCutCount} resized={tvResized} unfocusedMs={away*.001:F3} valid={!tvResized && away==0 && !tvFocusTimedOut} ")+totals.Describe();
         if(!tvInteractive)
         {
@@ -359,6 +360,7 @@ public partial class Studio
         if(DisplayServer.GetName()=="headless") throw new InvalidOperationException("TV tests require a real display");
         int Opt(string k,int def,int max) => int.TryParse(args.FirstOrDefault(x=>x.StartsWith(k+"="))?.Split('=')[1],out int v) ? Math.Clamp(v,0,max):def;
         tvSeconds=Math.Max(10,Opt("--seconds",40,3600));
+        tvStopOnInvalid=args.Contains("--stop-on-invalid");
         bool switches=args.Contains("--switch-cameras") && !introProbe && !args.Contains("--tow");
         if(switches || args.Contains("--render-stats")) tvRenderStats=new(switches);
         driveTest=args.Contains("--chase");
@@ -444,12 +446,27 @@ public partial class Studio
     }
 
     double elapsedAtRefresh;
+    void RejectTVPass(string reason)
+    {
+        string report=$"reason={reason} valid=False";
+        GD.Print("TV_REJECT "+report);
+        playtest?.Write("tv-summary",report);
+        StopTVPass(true);
+    }
+
     void TickTVTest()
     {
         if(tvInteractive && (BenchmarkExpired || !focused || GetWindow().Size!=benchmarkSize || racePaused))
         {
             playtest?.Write("benchmark",$"Stop · timeout={BenchmarkExpired} focused={focused} resized={GetWindow().Size!=benchmarkSize} paused={racePaused}");
             StopTVPass(true);
+            return;
+        }
+        // A performance run can stop as soon as its score is invalid.
+        // Full diagnostics still run through the garage by default.
+        if(tvStopOnInvalid && tvTracking && (tvResized || tvFocusLost!=0 || tvAway!=0))
+        {
+            RejectTVPass(tvResized?"resized":"focusLost");
             return;
         }
         int f=Engine.GetFramesDrawn();
@@ -461,13 +478,7 @@ public partial class Studio
             {
                 ulong deadline=tvStart==0 ? (tvFirstDraw==0?tvReady:tvFirstDraw)+FocusLimitUs :
                     tvStart+(ulong)tvSeconds*1_000_000+2_000_000;
-                if(Time.GetTicksUsec()>=deadline)
-                {
-                    const string reason="reason=noDraw valid=False";
-                    GD.Print("TV_REJECT "+reason);
-                    playtest?.Write("tv-summary",reason);
-                    StopTVPass(true);
-                }
+                if(Time.GetTicksUsec()>=deadline) RejectTVPass("noDraw");
             }
             return;
         }
@@ -481,6 +492,11 @@ public partial class Studio
                 if(now-driveWarmup<WarmupUs) return;
             }
             else if(AwaitTVFocus(now,GetWindow().HasFocus())) return;
+            if(tvStopOnInvalid && tvFocusTimedOut)
+            {
+                RejectTVPass("focusTimeout");
+                return;
+            }
             EndCarrierWarmup();
             tvPrevious=tvWindow=tvStart=now;
             StartTVTracking(now);
@@ -552,7 +568,7 @@ public partial class Studio
             double Quantile(int q)=>tvIntervals[(q*n+99)/100-1]*.001;
             string trees=" "+(counters-tvWindowCounters).Describe()+$" trees={world.TreeInstances} taps={ActiveFocusTaps} managedMB={GC.GetTotalMemory(false)/(1024*1024)}";
             tvWindowCounters=counters;
-            string result=Invariant($"t={elapsed:F1} fps={1e6*n/(now-tvWindow):F1} p95Ms={Quantile(95):F2} p99Ms={Quantile(99):F2} maxMs={tvIntervals[^1]*.001:F1} over50={tvSlow} cpuMs={renderCpu/n:F2} gpuMs={renderGpu/n:F2} cuts={tvCuts} shot={tvShot} lap={race.Lap} kmh={race.Speed*3.6:F0} scale={GetWindow().Scaling3DScale:F2}")+trees;
+            string result=Invariant($"t={elapsed:F1} fps={1e6*n/(now-tvWindow):F1} p95Ms={Quantile(95):F3} p99Ms={Quantile(99):F2} maxMs={tvIntervals[^1]*.001:F1} over50={tvSlow} cpuMs={renderCpu/n:F2} gpuMs={renderGpu/n:F2} cuts={tvCuts} shot={tvShot} lap={race.Lap} kmh={race.Speed*3.6:F0} scale={GetWindow().Scaling3DScale:F2}")+trees;
             if(renderGpu==0) result=result.Replace("gpuMs=0.00","gpuMs=unavailable");
             playtest?.Write("benchmark-device",device.Summary);
             playtest?.Write("tv-benchmark",result);

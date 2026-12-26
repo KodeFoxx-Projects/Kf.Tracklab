@@ -224,7 +224,7 @@ public partial class Studio
         if(!value) { recoveryPrompt=RecoveryPrompt.None; pitPanel=padArmed=false; }
         racePaused=value;
         if(!value) controlsTime=Math.Max(controlsTime,3.5f);
-        sound.Silence(value||muted);
+        sound.Silence(value||muted||firstChaseDraw!=null);
         QueueRedraw();
         if(resumeAt!=0)
         {
@@ -339,7 +339,7 @@ public partial class Studio
         muted=!muted;
         // A paused lap can resume a call. A muted lap continues on the clock.
         if(muted) sound.CancelOneShots();
-        sound.Silence(muted||racePaused);
+        sound.Silence(muted||racePaused||firstChaseDraw!=null);
         if(practice is {Finished:true}) sound.PauseDriving();
         SavePreferences();
         QueueRedraw();

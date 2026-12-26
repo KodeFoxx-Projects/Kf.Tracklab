@@ -28,17 +28,18 @@ function validOpening(build,end) {
 
 const [game, size='1920x1080', profile='balanced', seconds='15', car='0', ...options] = process.argv.slice(2);
 const warmWet=options.includes('--warm-wet');
-if (!game || options.length>1 || (options.length && !warmWet) ||
+const stopOnInvalid=options.includes('--stop-on-invalid');
+if (!game || options.length!==Number(warmWet)+Number(stopOnInvalid) ||
     !/^\d{3,5}x\d{3,5}$/.test(size) || !['balanced','low','native'].includes(profile)
     || !/^(?:[1-9]\d|1[0-9]{2})$/.test(seconds) || !/^[0-4]$/.test(car)) {
-    throw Error('Usage: node tools/track-benchmark.mjs GAME [1920x1080] [balanced|low|native] [10–199 seconds] [0|1|2|3|4] [--warm-wet]');
+    throw Error('Usage: node tools/track-benchmark.mjs GAME [1920x1080] [balanced|low|native] [10–199 seconds] [0|1|2|3|4] [--warm-wet] [--stop-on-invalid]');
 }
 const dir=mkdtempSync(resolve('TrackLab-benchmark-'));
 console.log('Private local benchmark logs in',basename(dir));
 console.log('Keep raw logs local. Review summary.json before sharing.');
 const setting = profile==='low'?'--low-power':profile==='native'?'--quality=2':'--quality=1';
 const rows=[];
-for (const [venue,route] of [['Heathrow','--venue=heathrow'],['Antwerp','--venue=antwerp'],['Spa','--track=4']]) {
+matrix: for (const [venue,route] of [['Heathrow','--venue=heathrow'],['Antwerp','--venue=antwerp'],['Spa','--track=4']]) {
     for (const camera of ['chase','tv']) for (const rain of [0,3]) {
         const name = [venue,camera,rain?'wet':'dry'].join('-');
         const log = join(dir,name+'.log');
@@ -46,6 +47,7 @@ for (const [venue,route] of [['Heathrow','--venue=heathrow'],['Antwerp','--venue
             '--','--tv-test',route,'--layout=0','--car='+car,setting,'--filter=0','--rain='+rain,'--seconds='+seconds];
         if (camera==='chase') args.push('--chase');
         if (warmWet && rain) args.push('--warm-wet');
+        if (stopOnInvalid) args.push('--stop-on-invalid');
         const temp=mkdtempSync(join(dir,'private-'));
         let lines,render,end,samples,device;
         const fields=line=>Object.fromEntries(line.split(' ').filter(x=>x.includes('=')).map(x=>x.split('=')));
@@ -67,11 +69,15 @@ for (const [venue,route] of [['Heathrow','--venue=heathrow'],['Antwerp','--venue
         const slowFrames=lines.filter(line=>line.startsWith('TV_SLOW ')).map(fields);
         const effects=lines.filter(line=>line.startsWith('TV_EFFECT ')).map(fields);
         const build=lines.find(s=>s.startsWith('TV_START '))?.split(' ')[1];
-        if (entry('TV_REJECT').reason==='noDraw' && build && render.camera===camera && render.rain===String(rain)) {
+        const rejected=entry('TV_REJECT');
+        if ((rejected.reason==='noDraw' || stopOnInvalid && rejected.valid==='False' &&
+            ['focusTimeout','focusLost','resized'].includes(rejected.reason)) &&
+            build && render.camera===camera && render.rain===String(rain)) {
             rows.push({build,venue,camera,rain,car,profile,seconds,output:render.output,internal:render.resolution,
-                renderer:render.renderer,msaa:render.msaa,valid:false,reason:'noDraw'});
-            console.warn(name,'excluded from the score. The window stopped drawing.');
+                renderer:render.renderer,msaa:render.msaa,valid:false,reason:rejected.reason});
+            console.warn(name,'excluded from the score.',rejected.reason);
             writeFileSync(join(dir,'summary.json'),JSON.stringify(rows,null,2)+'\n');
+            if (stopOnInvalid) break matrix;
             continue;
         }
         if (warmWet && rain && end.warmWet!=='True')
@@ -141,6 +147,7 @@ for (const [venue,route] of [['Heathrow','--venue=heathrow'],['Antwerp','--venue
         else if (valid===false) console.warn(name,'excluded from the score. Resized:',end.resized,'unfocused ms:',end.unfocusedMs,
             'focus timeout:',end.focusTimeout??'unknown');
         writeFileSync(join(dir,'summary.json'),JSON.stringify(rows,null,2)+'\n');
+        if (stopOnInvalid && row.valid===false) break matrix;
     }
 }
 const invalid=rows.filter(r=>r.valid===false).length;

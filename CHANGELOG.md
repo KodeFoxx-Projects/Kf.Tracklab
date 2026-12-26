@@ -2,6 +2,12 @@
 
 ## TrackLab 0.5 development
 
+Build `0.5-20261226.120755` · Preview 110
+
+- Skip the flyover during loading and the simulation waits for the first driving view. The pit radio starts once the view is ready.
+- The FPS counter keeps clear of the TrackLab mark during the opening and recovery. Benchmark results show p95 to the nearest microsecond and score exact frame budgets consistently.
+- Use `--stop-on-invalid` for focused TV measurements to stop early on lost focus or a resize. The default still records the full run.
+
 Build `0.5-20261226.114426` · Preview 109
 
 - On track in a Hotlap, choose **Pause → Flatbed… → Call flatbed**. The car stops, the crew picks it up and the truck takes you back to the garage. Cancelling leaves the lap untouched. Confirming ends it without staging a crash.

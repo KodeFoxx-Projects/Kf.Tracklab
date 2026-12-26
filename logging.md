@@ -129,6 +129,8 @@ node tools/review-run.mjs "<path printed after TRACKLAB_RUN_LOG=>"
 
 In 0.5 the JSONL file records each `tv-benchmark` interval during the pass. Console `TV_SAMPLE` rows print together after timing stops, including completed intervals on cancellation. Confirm `TV_DONE` and a recorded exit. The review counts consecutive ten-second averages below 40 FPS, even if no frame took 50 ms. The reported p95 and p99 are each the worst interval for that measure. A shorter final interval still contributes its cuts and long frames. Check the pit, impact and recovery entries separately to confirm the events actually occurred.
 
+For timing only, append `--stop-on-invalid` to the game arguments above or to `node tools/track-benchmark.mjs GAME 1280x800 balanced 10 0`. A focus timeout, loss of focus or resize stops the pass with `TV_REJECT`. The matrix runner keeps the partial summary and exits with a failure. Leave the option off to watch recovery through to the garage even if focus is lost. Exclude unfocused runs from performance comparisons.
+
 ### Log and shutdown checks
 
 Run the following from the checkout on macOS. The [build guide](README.md#run-from-source) includes Windows commands. Substitute the isolated path printed after `TRACKLAB_RUN_LOG=` to inspect a test. Running the reviewer without a filename reads the most recent normal launch.

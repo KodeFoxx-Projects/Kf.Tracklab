@@ -51,6 +51,7 @@ public partial class Studio
         flyoverScore.Play(Math.Max(0,Sting-flyoverEnd-.25f));
     }
     bool requestFlyover,circuitFlyover,flyoverProbe;
+    int? firstChaseDraw;
     bool flyoverGuide;
     float flyoverClock,flyoverFov,flyoverNear,flyoverFar,flyoverDistance;
     int flyoverTurn;
@@ -209,6 +210,7 @@ public partial class Studio
 
     void CancelCircuitFlyover()
     {
+        firstChaseDraw=null;
         if(!circuitFlyover) return;
         circuitFlyover=false;
         world.AerialHaze(0);
@@ -221,16 +223,24 @@ public partial class Studio
         QueueRedraw();
     }
 
-    void FinishCircuitFlyover(bool skipped)
+    void FinishCircuitFlyover(bool skipped,bool prepareChase=false)
     {
         if(!circuitFlyover) return;
         CancelCircuitFlyover();
         if(skipped) { StopLoadingVisual(); SkipCue(); }
         waitForNeutral=selectedPad>=0;
-        sound.Silence(muted || racePaused);
-        StartControl();
+        // A skip queued on the cover can restore Chase before the race
+        // scene has drawn once. Keep the radio quiet until that draw lands.
+        if(prepareChase) firstChaseDraw=Engine.GetFramesDrawn();
+        else StartDriving();
         playtest?.Write("flyover",FormattableString.Invariant(
             $"elapsed={flyoverClock:F2} duration={flyoverEnd:F2} landmark={flyoverSite.HasValue} skipped={skipped} turn={flyoverTurn} car={carClass}"));
+    }
+
+    void StartDriving()
+    {
+        sound.Silence(muted || racePaused);
+        StartControl();
     }
 
     bool FlyoverSkipPressed(InputEvent e) =>
