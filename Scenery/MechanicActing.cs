@@ -112,7 +112,9 @@ internal partial class Mechanic
             // one in helmet space so that the microphone follows every nod.
             microphone=new Node3D { Name="Headset" };
             AddChild(microphone);
-            var rubber=new StandardMaterial3D { AlbedoColor=new Color("19212a") };
+            // Match the crew and PitPole so the first garage view can reuse their shader.
+            var rubber=new StandardMaterial3D { AlbedoColor=new Color("19212a"),
+                CullMode=BaseMaterial3D.CullModeEnum.Disabled };
             var cheek=new Vector3(.16f,.068f,-.15f);
             var mouth=new Vector3(.07f,.052f,-.21f);
             void Boom(Vector3 from,Vector3 to)=>microphone.AddChild(new MeshInstance3D {

@@ -296,13 +296,13 @@ public partial class Studio
         Label("Anti-aliasing",x,y+161,15,Text,bold);
         Choice(new(x+170,y+143,410,36),EdgeNames,edgeMode,SetEdgeMode);
         string hint=renderLimit!=0 ? $"{renderLimit}p limit selected" :
-            window.Msaa3D!=RequestedSamples ? "Reduced at this resolution to save memory." :
-            quality>=3 && scale<(quality==3?125:150) ? "3D resolution capped for this display size." :
-            edgeMode==4 ? "Your graphics card may limit the sample count." : quality switch {
-                0=>"Lower 3D resolution for smoother play.",
+            window.Msaa3D!=RequestedSamples ? "Reduced to save memory" :
+            quality>=3 && scale<(quality==3?125:150) ? "3D resolution capped" :
+            edgeMode==4 ? "GPU may limit samples" : quality switch {
+                0=>"Lower 3D resolution",
                 1=>"2.3 MP max · Sharp text",
-                2=>"Matches the display resolution.",
-                _=>"Supersampling sharpens fine detail."
+                2=>"Matches display resolution",
+                _=>"Sharper fine detail"
             };
         Label($"{EdgeLabel}   ·   {hint}",x,y+195,13,Dim,medium,0,274);
         Button(new(r-296,y+181,131,27),"Wind & crowd",()=>GraphicsPage(3),hint:$"{WindLabel}  ·  Direction and strength");

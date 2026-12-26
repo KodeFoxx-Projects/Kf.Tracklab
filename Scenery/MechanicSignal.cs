@@ -11,7 +11,8 @@ internal partial class Mechanic
     {
         signalPole=new MeshInstance3D { Name="PitPole", Mesh=new CylinderMesh {
             TopRadius=.024f,BottomRadius=.024f,Height=3,RadialSegments=8,Rings=1,
-            Material=new StandardMaterial3D { AlbedoColor=new Color("cdd2d7"), Metallic=.4f } } };
+            Material=new StandardMaterial3D { AlbedoColor=new Color("cdd2d7"), Metallic=.4f,
+                CullMode=BaseMaterial3D.CullModeEnum.Disabled } } };
         AddChild(signalPole);
         // Repeat the active indication on the reverse for TV views from
         // beyond the marshal. Swap at the edge of the physical half-turn.

@@ -2,6 +2,11 @@
 
 ## TrackLab 0.5 development
 
+Build `0.5-20261226.123306` · Preview 112
+
+- The pit signal pole and engineer headset now use the same shader variant as the crew. This reduces first-use compilation when entering a circuit in Compatibility mode.
+- Graphics settings show the complete anti-aliasing hint beside Wind & crowd.
+
 Build `0.5-20261226.121952` · Preview 111
 
 - Driving and showroom benchmarks explain when FPS follows the display refresh with VSync. A missed frame-time target still shows up in the results. The Performance preset leaves room for both screen dimensions.
