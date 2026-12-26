@@ -43,7 +43,9 @@ public partial class CircuitWorld
     }
 
     // Distant ridges are drawn into the sky, independent of track location or viewing angle.
-    private static Sky CreateSky()
+    private Sky? _sky;
+    private ShaderMaterial? _skyMaterial;
+    private Sky CreateSky()
     {
         if(!cloudDriftRegistered)
         {
@@ -54,9 +56,9 @@ public partial class CircuitWorld
             cloudDriftRegistered=true;
         }
         AdvanceCloudWind();
-        var sky = new ShaderMaterial
+        var sky = _skyMaterial = new ShaderMaterial
         {
-            Shader = new Shader
+            Shader = Imports.SkyShader ??= new Shader
             {
                 Code = """
                     shader_type sky;
@@ -154,6 +156,6 @@ public partial class CircuitWorld
             }
         };
         sky.SetShaderParameter("sun_direction",SunDirection);
-        return new Sky { SkyMaterial=sky };
+        return _sky = new Sky { SkyMaterial=sky };
     }
 }

@@ -122,7 +122,7 @@ public partial class CircuitWorld
         _sunshine=sunshine;
         _finish.SetShaderParameter(_rainParam,rain);
         _finish.SetShaderParameter(_cloudParam,cloud);
-        if(_air.Sky.SkyMaterial is ShaderMaterial sky)
+        if(_skyMaterial is {} sky)
         {
             sky.SetShaderParameter(_cloudParam,cloud);
             sky.SetShaderParameter(_sunParam,sunshine??0);

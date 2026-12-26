@@ -47,7 +47,7 @@ public partial class CircuitWorld
             """ } };
         ApplyDecorations(_mirrorPaint);
         _mirrorMesh=new MeshInstance3D {
-            Mesh=_surface.Mesh, MaterialOverride=_mirrorPaint,
+            Mesh=_surfaceShape, MaterialOverride=_mirrorPaint,
             CastShadow=GeometryInstance3D.ShadowCastingSetting.Off
         };
         _mirror.AddChild(_mirrorMesh);

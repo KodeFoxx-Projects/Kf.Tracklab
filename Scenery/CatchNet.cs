@@ -8,6 +8,7 @@ public partial class CircuitWorld
     // Wire is one depth-tested transparent batch across the entire route.
     readonly Batch webbing=new();
     MeshInstance3D? meshFence;
+    Mesh? fenceShape;
 
     void CatchNet(Vector3 a,Vector3 b,Vector3 c,Vector3 d,float start,float end)
     {
@@ -24,7 +25,7 @@ public partial class CircuitWorld
             {
                 Name="SafetyMesh",
                 CastShadow=GeometryInstance3D.ShadowCastingSetting.Off,
-                MaterialOverride=new ShaderMaterial { Shader=new Shader {Code="""
+                MaterialOverride=new ShaderMaterial { Shader=Imports.FenceShader??=new Shader {Code="""
                     shader_type spatial;
                     render_mode unshaded, cull_disabled, depth_draw_never;
                     varying vec2 cell;
@@ -46,8 +47,8 @@ public partial class CircuitWorld
             };
             AddChild(meshFence);
         }
-        var previous=meshFence.Mesh;
-        meshFence.Mesh=webbing.Flush();
+        var previous=fenceShape;
+        meshFence.Mesh=fenceShape=webbing.Flush();
         previous?.Dispose();
     }
 }

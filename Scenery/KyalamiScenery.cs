@@ -8,6 +8,7 @@ public partial class CircuitWorld
 {
     Node3D? _convention;
     MultiMeshInstance3D? _eucalyptus;
+    MultiMesh? _grove;
     StandardMaterial3D? _sunsetGlass;
     bool _highveld;
 
@@ -24,7 +25,7 @@ public partial class CircuitWorld
     void HighveldLighting()
     {
         if(_sunsetGlass!=null) _sunsetGlass.EmissionEnergyMultiplier=Darkness*.72f;
-        if(_midrand?.MaterialOverride is ShaderMaterial city)
+        if(_midrandPaint is {} city)
         {
             city.SetShaderParameter("darkness",Darkness);
             city.SetShaderParameter("rain",_rain);
@@ -118,12 +119,12 @@ public partial class CircuitWorld
             Imports.Eucalyptus??=GD.Load<PackedScene>(file);
             var tree=Imports.Eucalyptus.Instantiate<Node3D>();
             var part=(MeshInstance3D)tree.FindChildren("*","MeshInstance3D",true,false)[0];
-            _eucalyptus=new MultiMeshInstance3D { Name="HighveldGums", Multimesh=new MultiMesh {
+            _eucalyptus=new MultiMeshInstance3D { Name="HighveldGums", Multimesh=_grove=new MultiMesh {
                 TransformFormat=MultiMesh.TransformFormatEnum.Transform3D,Mesh=part.Mesh,InstanceCount=96 } };
             AddChild(_eucalyptus);
             tree.Free();
         }
-        var trees=_eucalyptus.Multimesh;
+        var trees=_grove!;
         int count=0;
         var random=new Random(4522);
         // Cover the full circuit, including the last sector, at both budgets.

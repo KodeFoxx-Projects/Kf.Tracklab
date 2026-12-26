@@ -9,6 +9,7 @@ public partial class CircuitWorld
     Layout? _lightLayout;
     float _lightHalfWidth;
     MeshInstance3D? _towers;
+    Mesh? _towerShape;
     ImageTexture? _floodMap;
     bool _previewLamps=true;
     bool? _previewIndirect;
@@ -33,8 +34,9 @@ public partial class CircuitWorld
         if(_towers!=null)
         {
             _towers.Hide();
-            _towers.Mesh?.Dispose();
             _towers.Mesh=null;
+            _towerShape?.Dispose();
+            _towerShape=null;
         }
         if(_floodMap==null) return;
         _finish.SetShaderParameter("flood_map",default);
@@ -171,7 +173,7 @@ public partial class CircuitWorld
         _floodMap=ImageTexture.CreateFromImage(image);
         _finish.SetShaderParameter("flood_map",_floodMap);
         _finish.SetShaderParameter("flood_bounds",new Vector4(min.X,min.Y,1/(width*pitch),1/(height*pitch)));
-        _towers!.Mesh=mesh.Flush();
+        _towers!.Mesh=_towerShape=mesh.Flush();
     }
 
     static void Mast(Batch mesh,V p,V aim,float ground,float top)

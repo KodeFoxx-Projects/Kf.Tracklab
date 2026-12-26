@@ -77,7 +77,8 @@ public partial class Studio
     }
     void SavePreferences()
     {
-        if(tvInteractive) return;
+        // Both CLI and interactive benchmarks apply temporary graphics settings.
+        if(tvTest) return;
         var config=new ConfigFile();
         config.SetValue("app","palette",paletteIndex);
         config.SetValue("app","muted",muted);

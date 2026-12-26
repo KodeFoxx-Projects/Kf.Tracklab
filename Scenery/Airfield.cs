@@ -13,6 +13,11 @@ public partial class CircuitWorld
     internal sealed class VenueImports
     {
         internal PackedScene? Airliner,Crane,Seats,Convention,Eucalyptus;
+        // A material can release its last native shader reference on the
+        // finalizer thread. Keep immutable programs with the venue imports
+        // while each world owns its lighting, weather and crowd parameters.
+        internal Shader? SkyShader,RoadShader,CometShader,FenceShader,FlagShader,CityShader,SeatProgram,ShaftShader;
+        internal ImageTexture? Windows;
     }
     internal VenueImports Imports { get; init; } = new();
 
@@ -380,7 +385,7 @@ public partial class CircuitWorld
                 for (Node? node=part.GetParent();node is Node3D parent;node=parent.GetParent())
                     _aircraftLocal = parent.Transform*_aircraftLocal;
                 _aircraft = new MultiMesh { TransformFormat=MultiMesh.TransformFormatEnum.Transform3D, Mesh=part.Mesh };
-                _aircraftPaint=new ShaderMaterial { Shader = new Shader { Code=CometPaint } };
+                _aircraftPaint=new ShaderMaterial { Shader = Imports.CometShader ??= new Shader { Code=CometPaint } };
                 ApplyDecorations(_aircraftPaint);
                 AddChild(new MultiMeshInstance3D {
                     Name="Comet", Multimesh=_aircraft,

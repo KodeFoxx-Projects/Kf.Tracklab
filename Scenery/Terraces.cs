@@ -190,7 +190,7 @@ public partial class CircuitWorld
         var root=Imports.Seats.Instantiate<Node3D>();
         try
         {
-            var shader=new Shader { Code=SeatShader };
+            var shader=Imports.SeatProgram??=new Shader { Code=SeatShader };
             ShaderMaterial Paint(int kind)
             {
                 var m=new ShaderMaterial { Shader=shader };

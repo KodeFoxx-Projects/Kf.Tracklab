@@ -2,6 +2,11 @@
 
 ## TrackLab 0.5 development
 
+Build `0.5-20261226.175808` · Preview 124
+
+- Returning to the menu after the opening film now keeps the original track meshes, sky and road shader alive through scene changes. This addresses an intermittent Windows error when rebuilding circuits.
+- Command-line benchmarks now keep temporary graphics settings in memory. This removes a preferences file write from the transition into the timed run.
+
 Build `0.5-20261226.170848` · Preview 122
 
 - In the opening film the flatbed now secures the wreck before moving off. The lift and departure follow the same clearance checks as a recovery on track.

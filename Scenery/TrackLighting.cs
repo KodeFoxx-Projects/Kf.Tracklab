@@ -29,7 +29,7 @@ public partial class CircuitWorld
         _finish.SetShaderParameter("darkness",Darkness);
         UpdateFloodlights();
         _finish.SetShaderParameter("light_direction",RaceSun);
-        if(_air.Sky.SkyMaterial is ShaderMaterial sky)
+        if(_skyMaterial is {} sky)
         {
             sky.SetShaderParameter("darkness",Darkness);
             sky.SetShaderParameter("sun_direction",RaceSun);
@@ -45,7 +45,7 @@ public partial class CircuitWorld
         if(_detailedLight==detailed) return;
         _detailedLight=detailed;
         _finish.SetShaderParameter("detailed_light",detailed);
-        if(_air.Sky.SkyMaterial is ShaderMaterial sky) sky.SetShaderParameter("detailed_light",detailed);
+        _skyMaterial?.SetShaderParameter("detailed_light",detailed);
         SetShadowRange();
         UpdateDaylight();
     }

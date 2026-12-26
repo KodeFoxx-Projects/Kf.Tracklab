@@ -16,6 +16,7 @@ public partial class Studio
     Knot originalBend;
     ColorRect grade=null!;
     ShaderMaterial lensEffect=null!;
+    Shader? filmShader;
     float editTime, shotOrigin;
     const int FilmWarmupFrames=12;
     int warmupFrames;
@@ -127,7 +128,7 @@ public partial class Studio
             return car;
         }
         filmCars=OpeningShots.Select(Prepare).ToArray();
-        lensEffect=new ShaderMaterial { Shader=new Shader { Code="""
+        lensEffect=new ShaderMaterial { Shader=filmShader??=new Shader { Code="""
             shader_type canvas_item;
             render_mode unshaded, blend_disabled;
             uniform sampler2D capture : hint_screen_texture, filter_linear, repeat_disable;

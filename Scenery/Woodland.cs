@@ -229,10 +229,10 @@ public partial class CircuitWorld
         private float[] _buffer = new float[96*12];
         private int _count;
 
-        public void Attach(Node parent)
+        public void Attach(CircuitWorld parent)
         {
             _mesh.Mesh = new QuadMesh();
-            var material = new ShaderMaterial { Shader = new Shader { Code = """
+            var material = new ShaderMaterial { Shader = parent.Imports.ShaftShader ??= new Shader { Code = """
                 shader_type spatial;
                 render_mode unshaded, cull_disabled, world_vertex_coords, blend_add, depth_draw_never, fog_disabled;
                 varying float scatter;

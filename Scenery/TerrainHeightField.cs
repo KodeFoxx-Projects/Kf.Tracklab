@@ -13,6 +13,7 @@ namespace TrackLab;
 internal sealed class TerrainHeightField
 {
     private const int BaseStride = 10;
+    private Mesh? _lawnShape;
     private readonly MeshInstance3D _lawn = new() { Name = "Grass" };
     private V _origin;
     private float _step, _datum, _half;
@@ -260,8 +261,8 @@ internal sealed class TerrainHeightField
     private void Upload()
     {
         var mesh = CircuitWorld.UploadMesh(_points,_colors,_types,_indices);
-        var old = _lawn.Mesh;
-        _lawn.Mesh = mesh;
+        var old = _lawnShape;
+        _lawn.Mesh = _lawnShape = mesh;
         old?.Dispose();
     }
 

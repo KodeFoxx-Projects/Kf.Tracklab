@@ -20,6 +20,7 @@ public partial class CircuitWorld
     private readonly List<FlagArt> _flagArt=new();
     private readonly List<FlagArt> _previousArt=new();
     private MeshInstance3D? _fabric;
+    private Mesh? _fabricShape;
     private ShaderMaterial? _clothMaterial;
     private ImageTexture? _flagTexture;
 
@@ -122,7 +123,7 @@ public partial class CircuitWorld
         }
         if (_fabric==null)
         {
-            _clothMaterial=new ShaderMaterial { Shader=new Shader { Code=FabricShader } };
+            _clothMaterial=new ShaderMaterial { Shader=Imports.FlagShader??=new Shader { Code=FabricShader } };
             _fabric=new MeshInstance3D {
                 Name="Venue fabric", MaterialOverride=_clothMaterial,
                 ExtraCullMargin=14, CastShadow=GeometryInstance3D.ShadowCastingSetting.Off
@@ -131,8 +132,8 @@ public partial class CircuitWorld
         }
         if (_flagTexture==null || !System.Linq.Enumerable.SequenceEqual(_flagArt,_previousArt))
             UpdateFlagArt();
-        var old=_fabric.Mesh;
-        _fabric.Mesh=UploadMesh(_clothPoints.ToArray(),_clothInfo.ToArray(),_clothUv.ToArray(),_clothIndices.ToArray());
+        var old=_fabricShape;
+        _fabric.Mesh=_fabricShape=UploadMesh(_clothPoints.ToArray(),_clothInfo.ToArray(),_clothUv.ToArray(),_clothIndices.ToArray());
         _fabric.Visible=true;
         old?.Dispose();
     }

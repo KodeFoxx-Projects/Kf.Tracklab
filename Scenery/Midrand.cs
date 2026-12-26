@@ -7,6 +7,7 @@ namespace TrackLab;
 public partial class CircuitWorld
 {
     MeshInstance3D? _midrand;
+    ShaderMaterial? _midrandPaint;
 
     // At chase distance one pixel can cover several office windows. Filter
     // the glass area and its illuminated fraction together across mip levels.
@@ -91,7 +92,7 @@ public partial class CircuitWorld
         }
         var horizon=new MeshInstance3D { Name="Midrand",Mesh=land.Flush(),
             CastShadow=GeometryInstance3D.ShadowCastingSetting.Off,
-            MaterialOverride=new ShaderMaterial { Shader=new Shader { Code="""
+            MaterialOverride=_midrandPaint=new ShaderMaterial { Shader=Imports.CityShader??=new Shader { Code="""
                 shader_type spatial;
                 render_mode unshaded, cull_disabled, fog_disabled;
                 uniform float darkness;
@@ -121,7 +122,7 @@ public partial class CircuitWorld
                     ALBEDO=OUTPUT_IS_SRGB?rgb:pow(max(rgb,vec3(0.)),vec3(2.2));
                 }
                 """ } } };
-        ((ShaderMaterial)horizon.MaterialOverride).SetShaderParameter("offices",OfficeWindows());
+        _midrandPaint.SetShaderParameter("offices",Imports.Windows??=OfficeWindows());
         AddChild(horizon);
         return horizon;
     }

@@ -95,9 +95,9 @@ public partial class Studio
     void CloseFilmVenues()
     {
         SelectFilmVenue(null);
-        filmAirport?.World.QueueFree();
-        filmCity?.World.QueueFree();
-        filmHighveld?.World.QueueFree();
+        filmAirport?.World.RetireFilmVenue();
+        filmCity?.World.RetireFilmVenue();
+        filmHighveld?.World.RetireFilmVenue();
         filmAirport=filmCity=filmHighveld=null;
         runwayEditShot=null;
         runwayEditTime=-1;

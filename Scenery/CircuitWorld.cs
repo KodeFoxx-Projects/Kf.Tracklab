@@ -7,6 +7,9 @@ namespace TrackLab;
 /// <summary>One batch for the circuit, one per species for the nearby woodland.</summary>
 public partial class CircuitWorld : Node3D
 {
+    // Retain the original managed mesh across rebuilds. Reading it back from
+    // the native node can race finalization during a scene change (#115).
+    private Mesh? _surfaceShape;
     private readonly MeshInstance3D _surface = new() { Name = "Track" };
     private readonly Batch _full = new(), _overview = new();
     private bool _coarse;
@@ -35,7 +38,7 @@ public partial class CircuitWorld : Node3D
         int next=Math.Clamp(level,0,3);
         if (_crowdLevel==next) return;
         _crowdLevel=next;
-        if (_finish.Shader!=null) _finish.SetShaderParameter("crowd_level",_crowdLevel);
+        if (IsNodeReady()) _finish.SetShaderParameter("crowd_level",_crowdLevel);
     }
 
     public void WetSurface(float rain)=>UpdateAtmosphere(rain,Mathf.SmoothStep(0,.42f,rain));
@@ -51,7 +54,7 @@ public partial class CircuitWorld : Node3D
         if(_sun.RotationDegrees.IsEqualApprox(tilt)) return;
         _sun.RotationDegrees=tilt;
         FilmSun=_sun.Basis.Z;
-        if(_air.Sky.SkyMaterial is ShaderMaterial sky) sky.SetShaderParameter("sun_direction",FilmSun);
+        _skyMaterial?.SetShaderParameter("sun_direction",FilmSun);
     }
 
     internal void EndFilmWeather()
@@ -59,7 +62,7 @@ public partial class CircuitWorld : Node3D
         if(FilmSun==SunDirection) return;
         FilmSun=SunDirection;
         if(_sun!=null && _perspective) _sun.RotationDegrees=new(-12.51f,-141.52f,0);
-        if(_air.Sky.SkyMaterial is ShaderMaterial sky) sky.SetShaderParameter("sun_direction",SunDirection);
+        _skyMaterial?.SetShaderParameter("sun_direction",SunDirection);
         WetSurface(0);
     }
 
@@ -81,7 +84,7 @@ public partial class CircuitWorld : Node3D
     internal bool ShareFilmSky { get; init; }
     internal void SetFlatHorizon(bool enabled)
     {
-        if(_air.Sky.SkyMaterial is ShaderMaterial sky) sky.SetShaderParameter("airfield",enabled);
+        _skyMaterial?.SetShaderParameter("airfield",enabled);
     }
     (float Begin,float End)? roadFog;
     internal void AerialHaze(float height)
@@ -121,12 +124,25 @@ public partial class CircuitWorld : Node3D
         UpdateDaylight();
     }
 
+    // These guest worlds never return to the tree. Drop the managed material
+    // references on the main thread while the native nodes still own them.
+    internal void RetireFilmVenue()
+    {
+        QueueFree();
+        _skyMaterial?.Dispose();
+        _aircraftPaint?.Dispose();
+        _midrandPaint?.Dispose();
+        _clothMaterial?.Dispose();
+        foreach(var material in _seatPaint) material.Dispose();
+        _finish.Dispose();
+    }
+
     public override void _Ready()
     {
         _air.BackgroundMode = Godot.Environment.BGMode.Sky;
         _air.Sky = CreateSky();
         if(!ShareFilmSky) AddChild(new WorldEnvironment { Environment = _air });
-        _finish.Shader = new Shader { Code = """
+        _finish.Shader = Imports.RoadShader ??= new Shader { Code = """
             shader_type spatial;
             render_mode ambient_light_disabled, cull_disabled, fog_disabled;
             varying vec2 xz;
@@ -655,10 +671,10 @@ public partial class CircuitWorld : Node3D
         UploadFabric();
         ParkAircraft();
         if(postcard) yield return 6;
-        var old = _surface.Mesh;
-        _surface.Mesh = _batch.Flush();
+        var old = _surfaceShape;
+        _surface.Mesh = _surfaceShape = _batch.Flush();
         FinishFence();
-        if(_mirrorMesh!=null) _mirrorMesh.Mesh=_waterSites.Count==0?null:_surface.Mesh;
+        if(_mirrorMesh!=null) _mirrorMesh.Mesh=_waterSites.Count==0?null:_surfaceShape;
         old?.Dispose();
         if(postcard) yield return 7;
         if (!fast || postcard) SeedTrees(c,layout);
