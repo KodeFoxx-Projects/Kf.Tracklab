@@ -1,26 +1,66 @@
-# TrackLab 0.5
+[![TrackLab 0.5 preview. A GT slides across a wet kerb, a corner takes shape in the editor and a Formula car races past the Kyalami pits.](docs/media/05-hero.gif)](docs/media/TrackLab-Intro.mp4)
 
-**What if you opened up that last corner?** Change its radius, let the AI put down a lap, then take the wheel. Compare exit speeds, then see who was ahead 80 metres down the straight.
+# TrackLab 0.5 · Can you teach the AI a faster line?
 
-[![TrackLab in motion, from circuit design to the Kyalami pit straight and a Formula tyre change](docs/media/05-hero.gif)](docs/media/TrackLab-Intro.mp4)
+**[Get the game](#get-the-game) · [Watch the 30-second opening](docs/media/TrackLab-Intro.mp4) · [First drive](#first-drive) · [Controls](#controls) · [Build from source](#run-from-source)**
 
-[Watch the opening film](docs/media/TrackLab-Intro.mp4) · [Still image](docs/media/05-hero.png) · [Get the game](#get-the-game) · [Build from source](#run-from-source) · [Changelog](CHANGELOG.md)
+You’ve built a hairpin at the end of a long straight. The AI brakes early. You think you can brake later. **Take the wheel for one corner** and find out who’s ahead 80 metres past the exit.
+
+Miss the next bend? You can lose the lap and still give the AI a clean corner to try. Or go back to the editor, move the apex and see if your idea works better in a racing truck.
+
+Offline single-player · Windows x64 and macOS · Keyboard and Xbox controller · [Still banner](docs/media/05-hero.png) · [Changelog](CHANGELOG.md)
 
 ## First drive
 
-### Draw it
+### 01 Draw a corner worth racing twice
 
-Choose **First drive · Teach the AI**. You get a copy of Meadow Club and one decision. Tighten the bend to 30 m, keep the original 48 m or open it to 72 m. Pick **Start recorded hotlap** and let the AI set a clean reference. It runs at 4× and pauses when it has a timed lap.
+Choose **First drive · Teach the AI** for a copy of Meadow Club. Tighten the bend to **30 m**, keep it at **48 m** or open it to **72 m**. Select **Start recorded hotlap**. The AI runs at 4× and pauses after setting a timed lap.
 
-![Meadow Club with three corner radii to try in First drive](docs/media/05-first-drive.png)
+[See the three Meadow Club choices](docs/media/05-first-drive.png)
 
-Want a blank canvas? Choose **Open designer → New**. Place points, leaving a long straight for the pits. Press **Enter** or click the first point to close the loop. Press **V**, select a point, then move it or adjust **Radius**. **F5** opens the garage for your design.
+![A four-turn circuit gains a chicane. The designer shows the new eight-turn layout and the truck braking guide.](docs/media/05-draw.gif)
 
-### Drive it
+Want to start from scratch? Choose **Open designer → New**. Place points and leave a long straight for the pits. Press **Enter** to close the loop, then **V** to select a point. Move it or change its **Radius**. Press **F5** to take your design to the garage.
 
-For a ready-made circuit, start at **Hotlap**. Try Kyalami at sunset or pick one of Snetterton’s three layouts. Choose a car, leave **AI driver** on, select **Next · Weather** and try fixed, dry conditions. Choose automatic tyres, set the time of day on the review screen and start the hotlap. Watch how the road drops out of sight over a crest. Take over before the next bend.
+### 02 Take the wheel
 
-![Chase view over the crest at Kyalami with the skyline lit at dusk](docs/media/05-kyalami-crest.png)
+Choose **Take the wheel** when First drive pauses. In a regular hotlap, press **Tab** or **View** on Xbox before the braking zone. Try moving your braking point by a car length. Turn in late, straighten the car and get back on the power. Stay inside the limits through the exit and for another 80 metres.
+
+![Two Formula cars run side by side past the Ardenne Park grandstand as the rain arrives in the opening film.](docs/media/05-drive.gif)
+
+*Ardenne Park in the opening film.* For a solo run, choose **Hotlap**, pick a circuit and car, then leave **AI driver** on. Select **Next · Weather**, fixed dry conditions and automatic tyres. Choose the time of day on **Review hotlap** and start. Try all three Snetterton layouts with the same car.
+
+### 03 Find the missing tenth
+
+Open **Pause → First drive → Compare lines** when both passes are ready. Follow the cyan reference and the orange attempt. Where did the gap open up?
+
+![A private Formula lesson at Zolder goes from selecting turn 5 to driving the reference and comparing both lines.](docs/media/05-teach.gif)
+
+In [this private lesson at Zolder](docs/media/05-lesson-compare.png), the reference reaches the checkpoint **0.092 seconds sooner**. Move along the graph to see where the second line starts to lose time. Try a wider entry and run it again.
+
+In a recorded session, **hand back with Tab or View**. The AI can evaluate a saved pass, try an uncertain line privately or stick with its old line if yours costs time. **Retry** shows what it kept. Choose **Practise privately** to experiment without saving a lesson.
+
+### 04 Bring the rain to Kyalami
+
+![Kyalami in Scene lab. The sun sets, the lights come on and the road stays wet after the rain stops.](docs/media/05-weather.gif)
+
+Start a regular **Hotlap** at [Kyalami](docs/media/05-kyalami-crest.png) with rain at sunset. Open **Pause → Scene lab** or press **Ctrl + F3**. Choose **Drive live**, pin a patch of road and stop the rain. Watch how much water is left when you come past again. The clip speeds up the weather controls.
+
+Live experiments and changing weather are untimed. Use fixed conditions for records and AI adoption.
+
+### 05 Watch it back
+
+| A clean stop | A wet exit |
+| --- | --- |
+| ![A Formula wheel change ends as the crew step back and the release signal turns green.](docs/media/05-pit.gif) | ![The view cuts from the cockpit to a slide across the gravel and a wheel separating at the barrier.](docs/media/05-impact.gif) |
+
+*Two cuts from the [opening film](docs/media/TrackLab-Intro.mp4).* In a hotlap, press **P** to call for tyres. If you need a lift back, choose **Pause → Flatbed** and confirm. The garage crew checks the car and repairs the damage.
+
+Caught a moment you want to keep? Open **Pause → Watch replay** within 30 seconds. **Space** pauses, **← / →** step a quarter second and **Page Up / Page Down** jump between events. Press **C** for a different angle. Choose **Set start**, **Set end** and **Save clip**.
+
+![Trimming a Zolder replay with the camera beside the pit wheel.](docs/media/05-replay92-PitWheel.png)
+
+## Controls
 
 | On track | Keyboard | Xbox defaults |
 | --- | --- | --- |
@@ -31,22 +71,6 @@ For a ready-made circuit, start at **Hotlap**. Try Kyalami at sunset or pick one
 | Request a pit stop | P | X |
 | Call a flatbed | T, then confirm | LB, then confirm |
 | Pause | Esc | Menu |
-
-### Teach it a corner
-
-Back at Meadow Club, take the wheel **before** the turn. Try braking a little earlier and turning a little later. Keep the car inside the limits through the exit and for another 80 metres. Open **Pause → First drive → Compare lines** when a comparison is available.
-
-![Zolder turns 5 and 6 with the reference and attempted lines, exit speeds and time difference](docs/media/05-lesson-compare.png)
-
-At Zolder the reference wins this comparison by **0.092 seconds**. Look at where the lines separate and how fast each car leaves the corner. Try again with a wider entry. A faster apex can cost time all the way down the straight.
-
-A clean corner can still count on a shared or invalid lap. Saving a pass gives the AI an example to evaluate. An uncertain line can go through a private trial, and a slower attempt can leave the old line in place. **Retry** lets you see what the AI kept. Changing weather pauses timed records and adoption. Choose **Practise privately** to experiment without saving a lesson.
-
-### Watch it back
-
-Open **Pause → Watch replay** while the moment is still in the last half minute of driving. Press **Space** to pause, use **← / →** to step a quarter second, or jump between events with **Page Up / Page Down**. Press **C** to change the view. Choose **Set start**, **Set end** and **Save clip**.
-
-![Trimming a Zolder replay at the pit wheel with the clip controls open](docs/media/05-replay92-PitWheel.png)
 
 For a playtest, **F8** marks a moment and **Shift + F8** reveals the local log. [Review the run](logging.md) before sharing a result. Keep personal circuits and raw logs private.
 
