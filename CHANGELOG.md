@@ -2,6 +2,11 @@
 
 ## TrackLab 0.5 development
 
+Build `0.5-20261226.170848` · Preview 122
+
+- In the opening film the flatbed now secures the wreck before moving off. The lift and departure follow the same clearance checks as a recovery on track.
+- Turning the FPS counter back on shows a dash until the first fresh reading.
+
 Build `0.5-20261226.164435` · Preview 121
 
 - When you crash while driving, the engineer checks on you and calls the flatbed. The AI driver only speaks when it has control.

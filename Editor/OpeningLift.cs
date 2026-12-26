@@ -57,13 +57,15 @@ public partial class Studio
         float shift=Mathf.SmoothStep(.15f,.7f,t);
         float lower=Mathf.SmoothStep(.62f,.82f,t);
         float extension=1-Mathf.SmoothStep(.82f,1,t);
-        float travel=1.6f*Mathf.SmoothStep(.83f,1,t);
+        float travel=Math.Min(1.6f,filmLiftPath.Departure)*Mathf.SmoothStep(.83f,1,t);
         var pose=filmLiftPath.At(travel);
         PlaceCarrier(carrier,pose.Point,pose.Heading);
         carrier.Drive(dt,pose.Heading,world,false);
+        // Secure the wreck at touchdown, before the carrier pulls away.
+        carrier.SetBed(0,t>=.82f,1,2.63f);
         var deck=carrier.Transform*carrier.BedPose*
             new Transform3D(Basis.Identity,new Vector3(0,RecoveryRig.Deck,RecoveryPath.DeckOffset));
-        var load=filmLiftStart.InterpolateWith(deck,Mathf.SmoothStep(.21f,.9f,shift));
+        var load=filmLiftStart.InterpolateWith(deck,Mathf.SmoothStep(.32f,.96f,shift));
         var origin=filmLiftStart.Origin.Lerp(deck.Origin,shift);
         float top=Math.Max(filmLiftStart.Origin.Y,deck.Origin.Y)+1.2f;
         origin.Y=Mathf.Lerp(Mathf.Lerp(filmLiftStart.Origin.Y,top,lift),deck.Origin.Y,lower);

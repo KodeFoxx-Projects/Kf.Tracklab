@@ -108,6 +108,7 @@ public partial class Studio
     void ToggleFps()
     {
         fpsText.Visible=showFps=!showFps;
+        if(showFps) fpsText.Text="— FPS";
         counterStart=0;
         SavePreferences();
         QueueRedraw();
