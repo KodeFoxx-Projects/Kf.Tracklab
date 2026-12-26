@@ -20,6 +20,8 @@ public partial class Studio
             FilmCamera.Helmet=>1.15f+.28f*FocusBeat(t),
             FilmCamera.RunwayDive or FilmCamera.CityOrbit=>.12f+.17f*Mathf.SmoothStep(.35f,1,t),
             FilmCamera.RunwayPan or FilmCamera.StreetPass=>.73f+.58f*FocusBeat(t,.31f,.70f),
+            FilmCamera.Kyalami=>.10f+.19f*Mathf.SmoothStep(.35f,1,t),
+            FilmCamera.PitService=>.36f+.25f*FocusBeat(t),
             FilmCamera.Braking=>.92f+.44f*FocusBeat(t,.62f,.84f),
             FilmCamera.Approach=>.62f+.79f*FocusBeat(t,.65f,.84f),
             FilmCamera.TracksidePass=>.62f+.48f*FocusBeat(t,.25f,.31f)-.34f*Mathf.SmoothStep(.35f,.86f,t),

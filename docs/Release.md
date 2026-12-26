@@ -11,6 +11,8 @@ Use one branch per release series, such as `release/0.1`. Build IDs use Brussels
 
 ## 0.5 candidate review
 
+On Windows, run `$env:TRACKLAB_CAPTURE_DIR='Builds/Intro-review'` and `.\tools\capture-intro.ps1 intro` from the repository root in PowerShell. Use Python 3 and FFmpeg 7 with libx264 on PATH, or set `$env:FFMPEG` to the executable. The recorder encodes 903 frames with the game's stereo mix. Review the picture, transitions and sound before replacing `docs/media/TrackLab-Intro.mp4`. Check [live playback](../logging.md) separately because fixed-frame capture cannot measure stutters.
+
 Download the TrackLab artifact from the exact `release/0.5` run under review. Extract it into an empty folder. Keep the two original ZIPs together with their versioned checksum file. The [preview notes](Release-0.5.md) and standalone film have a separate `REVIEW-SHA256SUMS.txt`. From that folder run `shasum -a 256 -c REVIEW-SHA256SUMS.txt` on macOS or compare both files with `Get-FileHash Release-0.5.md,TrackLab-Intro.mp4` on Windows.
 
 From the matching checkout run `python tools/check_archives.py <folder>` on each target platform. This verifies the pair and launches the native package in an isolated profile. Record the run, commit, build ID and hardware results separately. Staging a preview does not publish it. Refresh these notes after the opening film and README are complete.

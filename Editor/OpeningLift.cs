@@ -10,7 +10,7 @@ public partial class Studio
     Transform3D filmLiftStart;
     RecoveryPath filmLiftPath;
     MeshInstance3D? filmContactShadow;
-    float filmLiftAge,filmLiftTravel;
+    float filmLiftAge;
     bool FilmLiftVisible=>filmCarrier?.Visible==true;
 
     // Share the replay's rig and paint shader. Prepare the hidden carrier
@@ -23,11 +23,16 @@ public partial class Studio
             AddChild(filmCarrier);
         }
         filmCarrier.Hide();
-        filmLiftAge=filmLiftTravel=0;
+        filmLiftAge=0;
     }
 
     void FrameFilmLift(float age,float duration)
     {
+        float dt=Math.Max(0,age-filmLiftAge);
+        filmLiftAge=age;
+        FilmShower(dt);
+        spray.Hide();
+        spray.Multimesh.VisibleInstanceCount=0;
         var car=filmCars[filmIndex][0];
         if(filmCarrier==null) PrepareFilmLift();
         var carrier=filmCarrier!;
@@ -45,30 +50,31 @@ public partial class Studio
             filmContactShadow=CarShadow(car);
             carrier.Show();
         }
-        float dt=Math.Max(0,age-filmLiftAge);
-        filmLiftAge=age;
         float t=ProgressAt(age,0,duration);
         // Match cut to slings already taut. The same damaged car and loose
         // parts stay at the impact location until the hook raises the chassis.
         float lift=Mathf.SmoothStep(0,.35f,t);
         float shift=Mathf.SmoothStep(.15f,.7f,t);
-        float lower=Mathf.SmoothStep(.62f,.855f,t);
+        float lower=Mathf.SmoothStep(.62f,.82f,t);
+        float extension=1-Mathf.SmoothStep(.82f,1,t);
         float travel=1.6f*Mathf.SmoothStep(.83f,1,t);
         var pose=filmLiftPath.At(travel);
         PlaceCarrier(carrier,pose.Point,pose.Heading);
-        var deck=CarrierDeck(carrier);
+        carrier.Drive(dt,pose.Heading,world,false);
+        var deck=carrier.Transform*carrier.BedPose*
+            new Transform3D(Basis.Identity,new Vector3(0,RecoveryRig.Deck,RecoveryPath.DeckOffset));
         var load=filmLiftStart.InterpolateWith(deck,Mathf.SmoothStep(.21f,.9f,shift));
         var origin=filmLiftStart.Origin.Lerp(deck.Origin,shift);
         float top=Math.Max(filmLiftStart.Origin.Y,deck.Origin.Y)+1.2f;
         origin.Y=Mathf.Lerp(Mathf.Lerp(filmLiftStart.Origin.Y,top,lift),deck.Origin.Y,lower);
         load.Origin=origin;
         car.Transform=load;
-        car.TickDebris(dt*.6f);
+        car.TickDebris(dt*FilmRate);
         car.BrakeHeat(dt,0,0);
         GroundShadow(filmContactShadow,car);
-        var hook=lower<1?carrier.ToLocal(origin+Vector3.Up*(RecoveryRig.SlingDrop+.31f)):Vector3.Zero;
-        carrier.Animate(dt,travel-filmLiftTravel,hook,.93f,1.58f,RecoveryRig.SlingDrop,carrier.Transform.AffineInverse()*load);
-        filmLiftTravel=travel;
+        // Release the slings on touchdown, then retract along the live crane's arc.
+        var hook=carrier.ToLocal(origin+Vector3.Up*(RecoveryRig.SlingDrop+.31f));
+        carrier.Animate(dt,0,hook,.93f,1.58f,RecoveryRig.SlingDrop,carrier.Transform.AffineInverse()*load,extension);
         // Move up and back on the roadway side. Leave the centre clear for
         // the title, while keeping the damaged car and cab in the last third.
         var f=filmLiftPath.Forward;
@@ -82,6 +88,7 @@ public partial class Studio
 
     void CloseFilmLift()
     {
+        if(filmStruck) world.ShowBarrierHit();
         filmContactShadow=null;
         filmCarrier?.Hide();
         filmCarrier?.QueueFree();

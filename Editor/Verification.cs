@@ -1178,14 +1178,17 @@ public partial class Studio
                     await Capture(name);
                 }
                 await Scene(1.37f,"Intro-Design");
-                await Scene(3.30f,"Intro-Livery");
-                await Scene(5.14f,"Intro-Helmet");
-                await Scene(6.34f,"Intro-Brakes");
-                await Scene(7.21f,"Intro-Airport");
-                await Scene(8.15f,"Intro-Corner");
-                await Scene(9.48f,"Intro-Pass");
-                await Scene(11.57f,"Intro-Overhead");
-                await Scene(13.30f,"Intro-Truck");
+                await Scene(2.95f,"Intro-Livery");
+                await Scene(4.06f,"Intro-Helmet");
+                await Scene(4.98f,"Intro-Brakes");
+                await Scene(5.86f,"Intro-Airport");
+                await Scene(6.64f,"Intro-Corner");
+                await Scene(7.74f,"Intro-Pass");
+                await Scene(8.92f,"Intro-Overhead");
+                await Scene(10.03f,"Intro-Truck");
+                await Scene(11.36f,"Intro-Kyalami");
+                await Scene(12.58f,"Intro-PitHub");
+                await Scene(13.79f,"Intro-PitRelease");
                 await Scene(14.41f,"Intro-Sunset");
                 await Scene(16.34f,"Intro-Approach");
                 await Scene(17.33f,"Intro-Trackside");

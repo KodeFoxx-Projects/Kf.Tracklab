@@ -45,7 +45,7 @@ public partial class Studio
     void UpdateRunwayEdit(float age)
     {
         if(age<.88f) return;
-        float a=Mathf.SmoothStep(1.17f,1.95f,age);
+        float a=Mathf.SmoothStep(1.04f,1.72f,age);
         if(a==runwayEditTime || a<1 && a-runwayEditTime<.042f) return;
         runwayEditTime=a;
         if(a==1) runwayEditShot=shot;
@@ -63,7 +63,7 @@ public partial class Studio
     void DrawRunwayEdit(float age)
     {
         if(runwayEditShot==null || runwayApex<0) return;
-        float fade=Mathf.SmoothStep(1.04f,1.32f,age)*(1-Mathf.SmoothStep(1.96f,2.25f,age));
+        float fade=Mathf.SmoothStep(1.04f,1.32f,age)*(1-Mathf.SmoothStep(1.73f,2.03f,age));
         if(fade<=0) return;
         var road=runwayEditShot.Road;
         var apex=road[runwayApex];
@@ -77,7 +77,7 @@ public partial class Studio
         float half=filmAirport!.Course.Width*.5f;
         int first=Math.Max(0,runwayApex-60),last=Math.Min(road.Length-1,runwayApex+60);
         var prev=road[first];
-        float pulse=apex.Distance-55+110*Mathf.SmoothStep(1.12f,2.09f,age);
+        float pulse=apex.Distance-55+110*Mathf.SmoothStep(1.09f,1.91f,age);
         for(int i=first+1;i<=last;i++)
         {
             var point=road[i];

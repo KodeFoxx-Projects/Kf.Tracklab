@@ -82,6 +82,7 @@ public partial class Studio : Control
         referenceMaps = new(path);
         garage=new Garage(path);
         Preferences(path);
+        if(record && !recordRace) showFps=false;
         InitTelemetry(path);
         InitController();
         InitDisplay();
@@ -115,6 +116,13 @@ public partial class Studio : Control
         }
         void Launch()
         {
+            // Exercise the same opening with the player's saved graphics
+            // profile on either side of the temporary cinematic settings.
+            if(introProbe || (record && !recordRace))
+            {
+                if(args.Contains("--low-power")) SetPowerProfile(true);
+                else if(args.Contains("--quality=2")) SetQuality(2);
+            }
             if(tvTest) BeginTVTest(args);
             else if (recordRace) StartRecording();
             else if (isolated)

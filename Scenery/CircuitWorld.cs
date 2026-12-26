@@ -16,6 +16,7 @@ public partial class CircuitWorld : Node3D
     private readonly StringName _forestParam = new("forest");
     private readonly TerrainHeightField _terrain = new();
     private readonly Godot.Environment _air = new();
+    internal Godot.Environment FilmEnvironment => _air;
     private DirectionalLight3D? _sun;
     private bool _perspective;
     private float _rain;

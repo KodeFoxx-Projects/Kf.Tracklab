@@ -74,13 +74,14 @@ public partial class Studio
         }
         // Negative radius identifies the solar disc. Its depth is the sky
         // plane, independent of how far the current shot can see.
+        var skyWorld=activeFilmVenue?.World ?? world;
         if(filmLook && opening>=StormStart && opening<RainPeak)
         {
             float glare=1-Mathf.SmoothStep(StormStart,StormPass,opening);
             if(glare>0) SubmitLight(camera.GlobalPosition+world.FilmSun*1000,Vector3.Zero,new(1,.79f,.51f),glare,-11.8f);
         }
-        else if(world.SolarGlare>0 && rainLevel<.12f && (!changingWeather || race.Sunlight>.7f))
-            SubmitLight(camera.GlobalPosition+world.RaceSun*1000,Vector3.Zero,new(1,.79f,.51f),world.SolarGlare,-11.8f);
+        else if(skyWorld.SolarGlare>0 && rainLevel<.12f && (!changingWeather || race.Sunlight>.7f))
+            SubmitLight(camera.GlobalPosition+skyWorld.RaceSun*1000,Vector3.Zero,new(1,.79f,.51f),skyWorld.SolarGlare,-11.8f);
         if(activeFilmVenue==null) details.CollectLensLights(emitLight);
         if(home)
         {

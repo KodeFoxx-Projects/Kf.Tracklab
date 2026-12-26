@@ -2,6 +2,11 @@
 
 ## TrackLab 0.5 development
 
+Build `0.5-20261226.134737` · Preview 117
+
+- The new opening sweeps past Kyalami at sunset, follows a Formula wheel change from the gun to the green signal, then puts you in the cockpit as grip gives way in the rain.
+- The wet impact uses the barrier and wheel response from the game. Follow the debris through the pickup, with pit tools, spray, engine cut and an engineer response mixed into the film.
+
 Build `0.5-20261226.133759` · Preview 116
 
 - The racing line now shares the car shadow shader, removing one new shader from the first Chase view.

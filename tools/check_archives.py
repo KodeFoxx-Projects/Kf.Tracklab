@@ -190,7 +190,7 @@ FAULT = re.compile(r"Handle is not initialized|^\s*(?:(?:SCRIPT )?ERROR:|FATAL:|
 
 
 INTRO_STAGES = {"mesh-upload", "mesh-repair", "display-lifetime", "ident", "warmup-pointer", "warmup-escape", "score", "garage", "reload", "rain",
-                "warmup-pointer-gc", "warmup-escape-gc", "slide", "airport", "city", "menu-track", "full-song", "mixer", "muted-replay"}
+                "warmup-pointer-gc", "warmup-escape-gc", "slide", "pit", "airport", "city", "kyalami", "menu-track", "full-song", "mixer", "muted-replay"}
 INTRO_OPERATIONS = {"sequence", "mesh", "display-build", "display-retire", "venue-build", "venue-queue", "venue-free", "venue-collect", "menu-frame",
                     "menu-queue", "atmosphere", "film-build", "quality", "quality-frame", "input", "covered-settings",
                     "covered-venues", "covered-effects", "covered-skip", "restore"}

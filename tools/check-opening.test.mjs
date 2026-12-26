@@ -17,8 +17,8 @@ function fixture(t) {
         [19659, 'sample', 'fps=73.8 maxFrameMs=118 framesOver50ms=1']
     ];
     for (const [name, ms] of [
-        ['Livery', 2400], ['Helmet', 4600], ['Braking', 5750],
-        ['RunwayDive', 6550], ['RunwayPan', 9050], ['CityOrbit', 10500], ['StreetPass', 12770],
+        ['Livery', 1940], ['Helmet', 3680], ['Braking', 4400],
+        ['RunwayDive', 5180], ['RunwayPan', 7310], ['CityOrbit', 8210], ['StreetPass', 9600], ['Kyalami', 10480], ['PitService', 12020],
         ['Approach', 14020], ['TracksidePass', 17040], ['Kerb', 18220],
         ['Contact', 20620], ['TitleBoom', 23490], ['Menu reveal', 25600]
     ]) {

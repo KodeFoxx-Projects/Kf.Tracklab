@@ -1,6 +1,6 @@
 # TrackLab 0.5 · Candidate review
 
-**In development.** [TrackLab 0.4](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.4) remains the published release. The current opening and the standalone `TrackLab-Intro.mp4` beside the game are [scheduled for replacement](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/203).
+**In development.** [TrackLab 0.4](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.4) remains the published release. Watch Kyalami at dusk, the Formula crew at work and a wet recovery in the opening. The standalone `TrackLab-Intro.mp4` beside the game uses the same camera sequence.
 
 ## Install a preview
 
@@ -32,6 +32,8 @@ Choose tyres, then try **Sunset** on **Review hotlap**. Select **Start hotlap** 
 | Pause | Esc | Menu |
 
 At a stop, watch the crew step clear before the green signal rises. To end a lap on track and return by truck, press **T** or **LB**, or choose **Pause → Flatbed…**. Select **Call flatbed** to confirm. The car stops before pickup. If the engineer has already dispatched recovery, the same truck takes you back. The garage crew checks the car and repairs any damage.
+
+If Auto Tune reports VSync, your display may be limiting the frame rate. Compare another run with **Settings → Graphics → GPU & FPS → VSync** turned off. This can cause tearing. Turn it back on for synchronized playback.
 
 ## Review status
 

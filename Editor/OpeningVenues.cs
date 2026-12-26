@@ -6,14 +6,16 @@ namespace TrackLab;
 
 public partial class Studio
 {
-    // Prepare the two flat guest venues behind the opaque studio slate.
-    // They share the main sky, lens and film cast. No venue geometry is
-    // rebuilt on a music cue and no scene from a player save is modified.
+    // Prepare guest venues behind the opaque studio slate. Only Kyalami
+    // needs a separate sunset sky. Work from private circuit copies and
+    // keep the geometry builds off the playback clock.
     sealed record FilmLocation(Circuit Course,Layout Layout,CircuitWorld World);
-    FilmLocation? filmAirport,filmCity,activeFilmVenue;
+    FilmLocation? filmAirport,filmCity,filmHighveld,activeFilmVenue;
+    Godot.Environment? beforeSunset;
 
     FilmLocation? FilmVenue(string name)=>
-        name==filmAirport?.Course.Name ? filmAirport : name==filmCity?.Course.Name ? filmCity : null;
+        name==filmAirport?.Course.Name ? filmAirport : name==filmCity?.Course.Name ? filmCity :
+        name==Kyalami.Venue ? filmHighveld : null;
 
     void PrepareFilmVenues()
     {
@@ -34,6 +36,8 @@ public partial class Studio
         }
         filmAirport=Build(airfield[0]);
         filmCity=Build(city[0]);
+        filmHighveld=Build(kyalami);
+        filmHighveld.World.SetTimeOfDay(TrackTime.Sunset);
     }
 
     void SelectFilmVenue(FilmLocation? set)
@@ -41,6 +45,11 @@ public partial class Studio
         if(set==activeFilmVenue) return;
         if(activeFilmVenue is {} previous)
         {
+            if(previous==filmHighveld)
+            {
+                camera.Environment=beforeSunset;
+                beforeSunset=null;
+            }
             previous.World.Visible=false;
             previous.World.ProcessMode=ProcessModeEnum.Disabled;
         }
@@ -48,14 +57,30 @@ public partial class Studio
         world.Visible=details.Visible=set==null;
         activeFilmVenue=set;
         if(set==null) return;
+        if(set==filmHighveld)
+        {
+            beforeSunset=camera.Environment;
+            camera.Environment=set.World.FilmEnvironment;
+        }
         set.World.ProcessMode=ProcessModeEnum.Inherit;
         set.World.Show();
     }
 
     void PrimeFilmVenue(string id,bool trackside=false)
     {
-        var venue=id==Heathrow.Id?filmAirport:filmCity;
+        var venue=id==Heathrow.Id?filmAirport:id==Kyalami.Id?filmHighveld:filmCity;
         SelectFilmVenue(venue);
+        if(venue!=null && venue==filmHighveld)
+        {
+            // Draw the same pit facade, floodlights, horizon and sky behind
+            // the slate. An aerial view alone can miss the street-level glass.
+            var cue=Array.Find(OpeningShots,s=>s.Camera==FilmCamera.Kyalami)!;
+            float d=venue.Layout.StartDistance+cue.Offset;
+            var f=V.Normalize(OnTrack(venue.Layout,d+2)-OnTrack(venue.Layout,d-2));
+            var p=OnTrack(venue.Layout,d)+SurfaceMap.Right(f)*cue.Cars[0].Lane;
+            HighveldPass(World(p,venue.World.HeightAt(p)),f,0);
+            return;
+        }
         if(venue?.World.FlyoverSite is not {} site) return;
         camera.SetPerspective(50,.25f,4500);
         if(trackside)
@@ -72,9 +97,26 @@ public partial class Studio
         SelectFilmVenue(null);
         filmAirport?.World.QueueFree();
         filmCity?.World.QueueFree();
-        filmAirport=filmCity=null;
+        filmHighveld?.World.QueueFree();
+        filmAirport=filmCity=filmHighveld=null;
         runwayEditShot=null;
         runwayEditTime=-1;
+    }
+
+    void HighveldPass(Vector3 car,V f,float linear,Vector3 hub=default)
+    {
+        // Hold the lit bays over the rear wing, then follow the sidepod
+        // to the front axle. The right edge of the road is 6 m out.
+        var right=SurfaceMap.Right(f);
+        float u=Mathf.SmoothStep(0,.83f,linear);
+        var eye=car+World(right*4.45f-f*(18-14.2f*u),5.8f-4.7f*u);
+        var target=car+World(f*(6-5.45f*u)-right*(7.4f-6.9f*u),1.5f-.82f*u);
+        // Centre the hub before arriving at the pit shot's opening
+        // distance and field of view. Leave the wipe a steady target.
+        float sweep=Mathf.SmoothStep(.59f,.93f,linear);
+        eye=eye.Lerp(hub+World(right*.76f-f*.69f,.31f),sweep);
+        target=target.Lerp(hub+World(right*.19f),Mathf.SmoothStep(.59f,.84f,linear));
+        Shot(eye,target,45-3*u+sweep);
     }
 
     void FrameFilmAction(FilmShot cue,RaceCar[] cars,float age,float duration,V f)
@@ -82,6 +124,11 @@ public partial class Studio
         var car=cars[0];
         float linear=Math.Clamp(age/duration,0,1);
         float u=Mathf.SmoothStep(0,1,linear);
+        if(cue.Camera==FilmCamera.Kyalami)
+        {
+            HighveldPass(car.Position,f,linear,car.ToGlobal(car.ServiceWheel(1)));
+            return;
+        }
         if(cue.Camera==FilmCamera.Helmet)
         {
             // Arc across the visor while the driver's head reacts to load.
@@ -95,8 +142,8 @@ public partial class Studio
         {
             // Cross the terminal and tilt down into a matched plan view.
             // The projected designer then hands off to the real racing pair.
-            float a=Mathf.SmoothStep(.25f,1.58f,age);
-            float exit=Mathf.SmoothStep(1.95f,duration,age);
+            float a=Mathf.SmoothStep(.21f,1.35f,age);
+            float exit=Mathf.SmoothStep(1.35f,1.82f,age);
             Vector3 tower=activeFilmVenue!.World.FlyoverSite!.Value.Target;
             var pair=(car.Position+cars[1].Position)*.5f;
             var bend=World(OnTrack(shot,shotOrigin-AirportOffset));

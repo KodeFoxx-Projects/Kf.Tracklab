@@ -114,7 +114,7 @@ TV samples include the director shot name and its age in viewer seconds. Driving
 
 Real-time playback records the soundtrack start, each cut with its intended and actual timestamp, and the menu reveal. The opening gets a fresh frame sample when the music starts. During playback every frame of 150 ms or longer gets a stall entry. Preloading before the music can generate a separate startup entry.
 
-Use `node tools/check-opening.mjs <path-to-run.jsonl>` after a full real-time launch with the intro left running. It compares all ten cuts and the reveal with the score. The fixed-clock movie capture and skipped intros omit timing events. The [release checklist](docs/Release.md) includes an isolated playback command.
+Use `node tools/check-opening.mjs <path-to-run.jsonl>` after a full real-time launch with the intro left running. It checks 14 cuts and the menu reveal against the film clock. For a live player comparison, use `-- --smoke --intro-probe --hold-size` and append `--low-power` or `--quality=2`. Pass the run file and the matching engine log to the checker. The fixed-clock movie capture and skipped intros omit timing events. The [release checklist](docs/Release.md) includes an isolated playback command.
 
 ## Verification
 

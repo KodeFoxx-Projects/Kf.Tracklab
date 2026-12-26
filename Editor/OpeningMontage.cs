@@ -9,13 +9,13 @@ public partial class Studio
     // Both trackside cameras look at the same pair on the straight.
     // Use the race materials without constructing a race or advancing
     // its weather, timing or spray history.
-    void FilmShower(float dt)
+    void FilmShower(float dt,float rush=0)
     {
         drops!.Show();
         rainPaint.SetShaderParameter(rainClockParam,opening);
-        rainPaint.SetShaderParameter(rainRushParam,0f);
+        rainPaint.SetShaderParameter(rainRushParam,rush);
         rainPaint.SetShaderParameter(rainAspectParam,Math.Max(1f,Size.Y)/Math.Max(1f,Size.X));
-        UpdateLensRain(dt,0,true);
+        UpdateLensRain(dt,rush,true);
     }
 
     void FilmRain(RaceCar[] cars,float dt)
@@ -134,17 +134,29 @@ public partial class Studio
 
     // Stage a strike at an actual outer tyre wall. This shot uses its own
     // vehicle and debris physics, isolated from the player's race and records.
-    const float FilmHit=1.90f;
-    V filmWall,filmTangent,filmOut,slideStart,slideAxis;
+    const float FilmHit=1.90f, FilmRate=.57f;
+    V filmTangent,filmOut,slideStart,slideAxis,filmHitCentre;
+    BarrierImpact filmImpact;
+    WheelDamage filmWheel;
+    float slideRpm;
+    int slideGear;
     bool filmStruck;
     void StageContact()
     {
         filmStruck=false;
+        slideGear=0;
         var car=filmCars[filmIndex][0];
         car.DebrisHeight=world.HeightAt;
-        var edges=new ClearanceMap();
-        edges.Build(shot,film!.Width*.5f,film.Forest);
-        float best=0,station=shotOrigin;
+        // The loose wheel and fragments use the same swept faces as a race.
+        // Never advance this private map or attach it to the player's car.
+        var course=film!;
+        car.DebrisTrack=new HotLap(course,shot,new RaceLine(course,shot),CarClass.Formula,RunPlan.Push);
+        Array.Clear(sprayTrail);
+        sprayIndex=0;
+        sprayClock=1f/30;
+        var edges=world.Clearance;
+        float best=float.NegativeInfinity,station=shotOrigin;
+        BarrierFace wall=default;
         for(int i=1;i<shot.Road.Length-1;i++)
         {
             var sample=shot.Road[i];
@@ -152,91 +164,129 @@ public partial class Studio
             {
                 float stop=edges.Gravel(i,side).stop;
                 float score=stop-.035f*Math.Abs(sample.Distance-shotOrigin);
-                if(stop<film.Width*.5f+9 || score<=best) continue;
+                if(stop<course.Width*.5f+9) score-=1000;
+                if(score<=best) continue;
+                var face=edges.Face(i,side);
+                if(face.Material==BarrierMaterial.Open || V.DistanceSquared(face.A,face.B)<.001f) continue;
+                var axis=V.Normalize(face.B-face.A);
+                if(V.Dot(axis,sample.Tangent)<.94f) continue;
                 best=score;
                 station=sample.Distance;
-                filmOut=SurfaceMap.Right(sample.Tangent)*side;
-                filmTangent=sample.Tangent;
-                filmWall=sample.Position+filmOut*(stop+2);
+                filmOut=SurfaceMap.Right(axis)*side;
+                filmTangent=axis;
+                wall=face;
             }
         }
-        // Future shot lists can also use a circuit with guardrails only.
-        if(best==0)
-        {
-            filmTangent=V.Normalize(OnTrack(shot,shotOrigin+1)-OnTrack(shot,shotOrigin-1));
-            filmOut=SurfaceMap.Right(filmTangent);
-            filmWall=OnTrack(shot,shotOrigin)+filmOut*(film.Width*.5f+8);
-        }
+        // Aim the outside front wing tip at the rendered face. Use the same
+        // wet barrier response and exposed upright thresholds as live driving.
+        var point=(wall.A+wall.B)*.5f;
+        var inbound=V.Normalize(filmTangent*.54f+filmOut*.84f);
+        float sideLoad=V.Dot(SurfaceMap.Right(inbound),filmOut);
+        // The Formula's end plate extends to z=-2.68 and x=±.986.
+        filmHitCentre=point-inbound*2.68f-SurfaceMap.Right(inbound)*Math.Sign(sideLoad)*.986f;
+        var vehicle=Vehicle.For(CarClass.Formula);
+        float inertia=(vehicle.Wheelbase*vehicle.Wheelbase+4*vehicle.HalfWidth*vehicle.HalfWidth)/12;
+        filmImpact=BarrierResponse.For(wall.Material).Resolve(new(1,point,-filmOut,0,wall.Material),
+            filmHitCentre,inbound*46,0,vehicle.Mass+vehicle.FuelMass*.5f,inertia,rainLevel,sideLoad>0?1:0,out float load);
+        filmWheel=vehicle.Impact(load,sideLoad).wheel;
         // Start on asphalt, following the bend. Break traction gradually
         // rather than spawning on the gravel already aimed at the wall.
         slideStart=OnTrack(shot,station-43);
         slideAxis=V.Normalize(OnTrack(shot,station-41)-OnTrack(shot,station-45));
     }
 
-    V SlidePath(float u,V hit,V inbound)
+    V SlidePath(float u)
     {
-        // Cubic Hermite tangents in metres per shot. Gravel scrubs speed
-        // from 38 m/s on entry down to 21 m/s at the barrier.
+        // The endpoint derivative is the collision solver's incoming velocity.
         float v=1-u;
-        return slideStart*(v*v*(1+2*u))+hit*(u*u*(1+2*v))
-            +FilmHit*u*v*(slideAxis*(38*v)-inbound*(21*u));
+        return slideStart*(v*v*(1+2*u))+filmHitCentre*(u*u*(1+2*v))
+            +FilmHit*FilmRate*u*v*(slideAxis*(62*v)-filmImpact.Incoming*u);
+    }
+
+    void SlideRain(RaceCar car,float age,float dt,float speed)
+    {
+        FilmShower(dt,age<CockpitDuration?Mathf.SmoothStep(4,74,speed):0);
+        sprayClock+=dt;
+        if(sprayClock<1f/30) return;
+        sprayClock%=1f/30;
+        float Water(float side)
+        {
+            var tyre=car.ToGlobal(new(side*.84f,0,1.8f));
+            var road=SurfaceMap.Project(shot.Road,new(tyre.X,tyre.Z));
+            return Math.Abs(road.Offset)<=film!.Width*.5f ? rainLevel*Mathf.SmoothStep(3,56,speed) : 0;
+        }
+        // Stop feeding each trail when its tyre leaves the wet asphalt.
+        int count=BuildSpray(car.GlobalTransform,new(Water(-1),Water(1)),age,CarClass.Formula);
+        spray.Visible=count>0;
+        spray.Multimesh.VisibleInstanceCount=count;
+        if(count>0) spray.Multimesh.Buffer=sprayBuffer;
     }
 
     void FilmContact(float age,float delta)
     {
         var car=filmCars[filmIndex][0];
         float t=age-FilmHit, after=Math.Max(0,t);
-        var inbound=V.Normalize(filmTangent*.78f+filmOut*.625f);
-        var hit=filmWall-filmOut*2.18f;
+        var inbound=V.Normalize(filmImpact.Incoming);
         float skid=1-MathF.Exp(-3.6f*after);
         float rebound=MathF.Sin(Math.Min(1,after/.44f)*Mathf.Pi);
         float spin=1-MathF.Exp(-3.1f*after);
         float u=Math.Min(1,age/FilmHit);
-        var p=SlidePath(u,hit,inbound)+filmTangent*(5.6f*skid)-filmOut*(3.25f*skid);
+        var p=SlidePath(u)+(filmImpact.Outgoing*.39f-filmOut*1.9f)*skid;
         // The rear steps out first. The driver catches some of the yaw
         // with opposite lock but the centre of mass continues outwards.
-        var travel=(SlidePath(u+.001f,hit,inbound)-SlidePath(u-.001f,hit,inbound))/(.002f*FilmHit);
+        var travel=(SlidePath(u+.001f)-SlidePath(u-.001f))/(.002f*FilmHit*FilmRate);
         float sideSign=V.Dot(SurfaceMap.Right(inbound),filmOut)>0?1:-1;
-        float loose=Mathf.SmoothStep(.13f,.61f,u)*(1-Mathf.SmoothStep(.61f,1,u));
-        float correction=Mathf.SmoothStep(.39f,.68f,u)*(1-Mathf.SmoothStep(.75f,1,u));
+        float loose=Mathf.SmoothStep(.05f,.52f,u)*(1-Mathf.SmoothStep(.61f,1,u));
+        float correction=Mathf.SmoothStep(.16f,.36f,u)*(1-Mathf.SmoothStep(.75f,1,u));
         var nose=V.Normalize(travel-SurfaceMap.Right(travel)*(sideSign*(1.18f*loose-.23f*correction)));
         // The front corner catches first. A broadside rebound carries the
         // damaged chassis clear of the wall as the rear swings around.
-        float yaw=2.28f*spin;
-        var heading=nose*MathF.Cos(yaw)-sideSign*SurfaceMap.Right(nose)*MathF.Sin(yaw);
+        float yaw=filmImpact.Yaw*.60f*spin;
+        var heading=nose*MathF.Cos(yaw)+SurfaceMap.Right(nose)*MathF.Sin(yaw);
         if(t>=0 && !filmStruck)
         {
             filmStruck=true;
-            PlaceCar(car,hit,inbound);
-            int side=V.Dot(SurfaceMap.Right(inbound),filmOut)>0?1:-1;
-            car.BreakParts(0,56);
-            car.Crush(side,56,side>0?1:0);
-            car.DamageWheel(side>0?1:0,true,46,World(filmOut,0));
+            PlaceCar(car,filmHitCentre,inbound);
+            world.ShowBarrierHit(filmImpact);
+            int corner=filmImpact.Corner;
+            float closing=filmImpact.ClosingSpeed;
+            car.StrikeShell(new(sideSign,closing,corner,true,true,false,corner,filmWheel==WheelDamage.Detached,closing));
+            car.MatchWheel(corner,filmWheel,false,false,closing,filmImpact);
         }
         PlaceCar(car,p,heading,.34f*rebound);
         car.RotateObjectLocal(Vector3.Back,-sideSign*.245f*rebound);
         car.RotateObjectLocal(Vector3.Right,.112f*rebound);
         FilmDust(car,age,delta);
         float steer=sideSign*(.34f*correction-.13f*loose);
-        float speed=t<0?travel.Length():14*(1-skid);
-        car.Animate(delta*speed*(1-.48f*loose),steer,true);
+        float speed=t<0?travel.Length():filmImpact.Outgoing.Length()*(1-skid);
+        // Match the racing gearbox on the approach, then stay in gear
+        // through the spin. The wheel LEDs and engine follow the same revs.
+        var engine=Vehicle.For(CarClass.Formula);
+        float shift=engine.TopSpeed/(engine.Gears+1);
+        if(slideGear==0 || u<.36f)
+            slideGear=Math.Clamp((int)(speed/shift),1,engine.Gears);
+        slideRpm=filmStruck?0:Math.Clamp(speed/(shift*(slideGear+1)),.14f,1);
+        car.SetRevLights(RaceCar.LightCount(slideRpm));
+        SlideRain(car,age,delta,speed);
+        car.Animate(delta*FilmRate*speed*(1-.48f*loose),steer,t<0);
         car.BrakeHeat(delta,t<0?Mathf.SmoothStep(0,.35f,u):0,speed);
         car.PoseDriver(steer*3,sideSign*(skid*2-loose),-2.3f*(1-skid),delta);
         if(filmStruck)
         {
             // Debris and the trackside response share the slow-motion clock.
-            float step=Math.Min(after,delta)*.57f;
+            float step=Math.Min(after,delta)*FilmRate;
             car.TickDebris(step);
             details.UpdateEquipment(step,0,false,"double yellow");
         }
 
         if(age<CockpitDuration)
         {
-            // Just ahead of the animated visor. Looking down the nose makes
-            // the first loss of rear grip visible before we cut to the wall.
-            var head=car.ToGlobal(car.DriverHead+new Vector3(.033f,-.036f,-.10f));
-            var road=head+car.GlobalBasis*new Vector3(sideSign*loose*.7f,-1.05f,-7);
-            Shot(head,road,70+5*loose);
+            // Look over the wheel and under the halo. Clip the animated
+            // visor but keep the grips as the driver leans forward.
+            var head=car.ToGlobal(car.DriverHead+new Vector3(.04f,.018f,-.10f));
+            var road=head+car.GlobalBasis*new Vector3(sideSign*loose*.7f,-.74f,-7);
+            Shot(head,road,74+5*loose);
+            camera.Near=.14f;
             camera.RotateObjectLocal(Vector3.Back,sideSign*.073f*loose);
             return;
         }

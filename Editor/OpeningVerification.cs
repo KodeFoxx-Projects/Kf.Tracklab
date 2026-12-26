@@ -382,19 +382,28 @@ public partial class Studio
         GD.Print("Intro garage reload and replay skip passed");
         Check(weather==(conditions,useLensDrops),"intro changed race weather or lens preference");
 
+        GD.Print("INTRO_STAGE pit");
+        Restart();
+        Handoff(true);
+        UpdateWelcome(FilmPitStart+.8f);
+        Check(filmPitCar?.IsVisibleInTree()==true,"missing Formula service");
+        Press(Key.Space);
+        await ExpectMenu("skip during pit stop");
+        Check(filmPitCar==null,"pit crew left in menu");
+
         GD.Print("INTRO_STAGE slide");
         Restart();
         Handoff(true);
         UpdateWelcome(22.15f);
-        Check(filmDust?.Visible==true && !weatherActive,"gravel before impact");
+        Check(filmDust?.Visible==true && rainLevel>0 && drops?.Visible==true,"rain and gravel before impact");
         Press(Key.Space);
         await ExpectMenu("skip during slide");
 
         // The guest venue hides Ardenne in a separate world. Skipping while
         // that guest is also the saved circuit must restore its own scenery.
-        foreach(var (course,at) in new[]{(airfield[0],AirportStart),(city[0],CityStart)})
+        foreach(var (course,at) in new[]{(airfield[0],AirportStart),(city[0],CityStart),(kyalami,KyalamiStart)})
         {
-            GD.Print(at==AirportStart?"INTRO_STAGE airport":"INTRO_STAGE city");
+            GD.Print(at==AirportStart?"INTRO_STAGE airport":at==CityStart?"INTRO_STAGE city":"INTRO_STAGE kyalami");
             Switch(course.Copy());
             var expected=world.FlyoverSite;
             Restart();
@@ -615,6 +624,12 @@ public partial class Studio
                         spray.Multimesh.VisibleInstanceCount==SprayPairs*2 &&
                         cars.All(car=>car.Compound==TyreCompound.Wet),"rain and spray across camera cut");
                     Check((lensRain?.Visible==true)==(filmLook || useLensDrops && quality>0),"rain lens preference");
+                }
+                else if(cue.Camera is FilmCamera.Contact or FilmCamera.TitleBoom)
+                {
+                    Check(rainLevel>0 && drops?.Visible==true && cars[0].Compound==TyreCompound.Wet,
+                        "rain and wet tyres through recovery");
+                    if(cue.Camera==FilmCamera.TitleBoom) Check(spray?.Visible!=true,"stationary wreck spray");
                 }
                 else Check(rainLevel==0 && !weatherActive && spray?.Visible!=true &&
                     lensRain?.Visible!=true && drops?.Visible!=true,"rain leaked into another shot");

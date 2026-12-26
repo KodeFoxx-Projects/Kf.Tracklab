@@ -5,7 +5,7 @@ public partial class Studio
     enum FilmCamera
     {
         CornerEdit, Livery, Helmet, RunwayDive, RunwayPan, CityOrbit, StreetPass,
-        Braking, Approach, TracksidePass, Kerb, Contact, TitleBoom
+        Braking, Kyalami, PitService, Approach, TracksidePass, Kerb, Contact, TitleBoom
     }
 
     // Positive lane offsets move right, positive leads move ahead of the camera car.
@@ -20,7 +20,8 @@ public partial class Studio
         public float Rain { get; init; }
     }
 
-    const float AirportStart=6.55f, AirportCut=9.05f, CityStart=10.50f, CityCut=12.77f;
+    const float AirportStart=5.18f, AirportCut=7.31f, CityStart=8.21f, CityCut=9.60f;
+    const float KyalamiStart=10.48f, FilmPitStart=12.02f;
     const float StormStart=14.02f, StormPan=17.04f, StormPass=17.36f;
     const float RainIn=15.15f, RainPeak=18.22f, Incident=20.62f, CockpitDuration=.62f;
     const float AirportOffset=-112;
@@ -32,16 +33,16 @@ public partial class Studio
     {
         new(0,0,"Ardenne Park",4,0,0,FilmCamera.CornerEdit,"",""),
 
-        new(2.40f,.33f,"Ardenne Park",null,-115,18,FilmCamera.Livery,
+        new(1.94f,.33f,"Ardenne Park",null,-115,18,FilmCamera.Livery,
             "02     /     M2 CS RACING","MAKE IT YOURS",
             new FilmCar(CarClass.M2CS,0,0,0),
             new FilmCar(CarClass.M2CS,0,5,0),
             new FilmCar(CarClass.M2CS,0,8,0)),
 
-        new(4.60f,0,"Ardenne Park",null,-65,38,FilmCamera.Helmet,"","",
+        new(3.68f,0,"Ardenne Park",null,-65,38,FilmCamera.Helmet,"","",
             new FilmCar(CarClass.Formula,1,2,-1.65f)),
 
-        new(5.75f,0,"Ardenne Park",1,-56,76,FilmCamera.Braking,"","",
+        new(4.40f,0,"Ardenne Park",1,-56,76,FilmCamera.Braking,"","",
             new FilmCar(CarClass.Formula,0,0,1.8f)),
 
         new(AirportStart,0,"Heathrow GP",2,AirportOffset,54,FilmCamera.RunwayDive,
@@ -60,6 +61,13 @@ public partial class Studio
         new(CityCut,0,"Antwerp GP",20,12+32*(CityCut-CityStart),32,FilmCamera.StreetPass,"","",
             new FilmCar(CarClass.Truck,1,0,0)),
 
+        new(KyalamiStart,.22f,Kyalami.Venue,null,-96,54,FilmCamera.Kyalami,
+            "05     /     SOUTH AFRICA","KYALAMI",
+            new FilmCar(CarClass.Formula,0,1,1.35f)),
+
+        new(FilmPitStart,.13f,"Ardenne Park",null,0,0,FilmCamera.PitService,"","",
+            new FilmCar(CarClass.Formula,0,1,1.65f)),
+
         // The same pass lasts 4.20 s through sunset, cloud and rain. Work
         // backwards from the gantry so both trajectories are continuous.
         new(StormStart,.19f,"Ardenne Park",null,-81-75*(StormPan-StormStart),75,FilmCamera.Approach,"","",
@@ -74,10 +82,10 @@ public partial class Studio
             new FilmCar(CarClass.GT,1,9,0)) { Rain=.88f },
 
         new(Incident,0,"Ardenne Park",1,0,0,FilmCamera.Contact,"","",
-            new FilmCar(CarClass.Formula,0,0,0)),
+            new FilmCar(CarClass.Formula,0,0,0)) { Rain=.88f },
 
         new(23.49f,.31f,"Ardenne Park",1,0,0,FilmCamera.TitleBoom,
             "TRACKLAB",StudioCredit,
-            new FilmCar(CarClass.Formula,0,0,0)),
+            new FilmCar(CarClass.Formula,0,0,0)) { Rain=.88f },
     };
 }
