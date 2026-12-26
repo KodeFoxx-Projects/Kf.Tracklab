@@ -9,6 +9,12 @@ Use one branch per release series, such as `release/0.1`. Build IDs use Brussels
 5. Export on macOS with `bash tools/export.sh`. Extract each versioned ZIP into an empty directory, launch on the corresponding platform and compare the build ID with the manifest. Record any missing platform coverage as an open issue.
 6. Review the staged files, excluding the SDK, local profiles, logs and export directory. Push the release branch and link checks to the relevant issues. For the initial 0.1 release, fast-forward `main` to the same tested commit and verify both branch heads. For later changes, open a pull request for review. Keep signed distribution and publication separate from branch review.
 
+## 0.5 candidate review
+
+Download the TrackLab artifact from the exact `release/0.5` run under review. Extract it into an empty folder. Keep the two original ZIPs together with their versioned checksum file. The [preview notes](Release-0.5.md) and standalone film have a separate `REVIEW-SHA256SUMS.txt`. From that folder run `shasum -a 256 -c REVIEW-SHA256SUMS.txt` on macOS or compare both files with `Get-FileHash Release-0.5.md,TrackLab-Intro.mp4` on Windows.
+
+From the matching checkout run `python tools/check_archives.py <folder>` on each target platform. This verifies the pair and launches the native package in an isolated profile. Record the run, commit, build ID and hardware results separately. Staging a preview does not publish it. Refresh these notes after the opening film and README are complete.
+
 ## Desktop interaction review for every release
 
 Use the [desktop interaction checklist](Desktop-UX.md) in each release test issue. Preserve all menu details and game systems, record input coverage and name the screens that changed. Keep real Windows and Mac hardware results separate from simulated menu checks. TrackLab targets desktop computers only.

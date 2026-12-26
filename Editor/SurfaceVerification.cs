@@ -503,7 +503,11 @@ public partial class Studio
                 }
                 if(crossings>=4) Check(race.TrackWetness==1 && on>clearing,"rain did not return");
                 float Grip(float depth)=>TyreSetup.Select(CarClass.GT,TyreCompound.Wet,depth).Grip;
-                GD.Print($"WetTrack {id} pass={crossings} bulk={race.TrackWetness:F3} offset={offset:F2} on={on:F3} control={untouched:F3} edge={margin:F3} runoff={runoff:F3} low={hollow:F3} grip={Grip(on):F3}/{Grip(margin):F3}");
+                GD.Print(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                    $"WetTrack {id} pass={crossings} bulk={race.TrackWetness:F3} offset={offset:F2} " +
+                    $"on={on:F3} control={untouched:F3} edge={margin:F3} runoff={runoff:F3} low={hollow:F3} " +
+                    $"grip={Grip(on):F3}/{Grip(margin):F3} controlGrip={Grip(untouched):F3} " +
+                    $"runoffGrip={Grip(runoff):F3} lowGrip={Grip(hollow):F3}"));
                 string stage=crossings switch {1=>"First",2=>"Repeat",3=>"Clearing",4=>"Return",_=>"Refilled"};
                 await Stage(stage);
                 if(crossings==2) {race.SetRain(0,.35f);SetRainIntensity(0);}

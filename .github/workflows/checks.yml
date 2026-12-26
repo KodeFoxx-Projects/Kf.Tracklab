@@ -180,6 +180,14 @@ jobs:
           cp "Builds/TrackLab-$id-macOS.zip" "Builds/TrackLab-$id-Windows.zip" "$RUNNER_TEMP/candidate/"
           (cd "$RUNNER_TEMP/candidate" && shasum -a 256 "TrackLab-$id-macOS.zip" "TrackLab-$id-Windows.zip" > "TrackLab-$id-SHA256SUMS.txt")
           python3 tools/check_archives.py "$RUNNER_TEMP/candidate" --inspect-only
+      - name: Include 0.5 preview notes and the film verified against both archives
+        if: github.ref == 'refs/heads/release/0.5'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp docs/Release-0.5.md docs/media/TrackLab-Intro.mp4 "$RUNNER_TEMP/candidate/"
+          cd "$RUNNER_TEMP/candidate"
+          shasum -a 256 Release-0.5.md TrackLab-Intro.mp4 > REVIEW-SHA256SUMS.txt
       - name: Keep the exact ZIPs and checksums for review
         id: upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

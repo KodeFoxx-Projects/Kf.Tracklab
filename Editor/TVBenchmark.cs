@@ -401,6 +401,8 @@ public partial class Studio
         tvIncident=args.Contains("--tow");
         tvBox=args.Contains("--box");
         if(tvIncident && !introProbe) WarmCarrier(model.Transform);
+        // After the intro, wait for a venue draw beyond the last menu frame.
+        tvFrame=Engine.GetFramesDrawn();
         tvReady=Time.GetTicksUsec();
     }
     void StartTVPassCore(bool outLap,int filter)
@@ -459,11 +461,12 @@ public partial class Studio
             StopTVPass(true);
             return;
         }
-        // A performance run can stop as soon as its score is invalid.
-        // Full diagnostics still run through the garage by default.
-        if(tvStopOnInvalid && tvTracking && (tvResized || tvFocusLost!=0 || tvAway!=0))
+        // Focus or size can recover between ticks. Only a full CLI
+        // diagnostic should continue after a recorded interruption.
+        if((tvInteractive || tvStopOnInvalid) && tvTracking && (tvResized || tvFocusLost!=0 || tvAway!=0))
         {
-            RejectTVPass(tvResized?"resized":"focusLost");
+            if(tvInteractive) StopTVPass(true);
+            else RejectTVPass(tvResized?"resized":"focusLost");
             return;
         }
         int f=Engine.GetFramesDrawn();

@@ -2,6 +2,12 @@
 
 ## TrackLab 0.5 development
 
+Build `0.5-20261226.125611` · Preview 113
+
+- Driving benchmarks cancel if the window briefly loses focus or changes size, even if it recovers between frames. The automated TV run waits for the circuit to draw after the menu.
+- Wet-track reports include grip on the untouched road, runoff and low ground alongside the racing line and edge. The physics are unchanged.
+- The 0.5 review bundle includes preview instructions and a standalone copy of the opening film checked against both desktop packages.
+
 Build `0.5-20261226.123306` · Preview 112
 
 - The pit signal pole and engineer headset now use the same shader variant as the crew. This reduces first-use compilation when entering a circuit in Compatibility mode.
