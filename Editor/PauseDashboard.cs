@@ -8,6 +8,8 @@ public partial class Studio
     int comparisonChannel;
     float PauseLeft => (Size.X-Math.Min(Size.X-32,1010))/2;
     float PauseTop => (Size.Y-532)/2;
+    Rect2 PauseWeatherButton => new(PauseLeft+22,PauseTop+210,108,33);
+    Rect2 PauseLabButton => new(PauseLeft+136,PauseTop+210,106,33);
     Rect2 PauseCrashButton => new(PauseLeft+22,PauseTop+249,220,33);
     Rect2 PauseHomeButton => new(PauseLeft+22,PauseTop+380,220,33);
     Rect2 PauseExitButton => new(PauseLeft+22,PauseTop+419,220,33);
@@ -37,9 +39,11 @@ public partial class Studio
         Button(new(x+118,y+80,102,46),"Pit wall",practice==null?TogglePitPanel:null);
         Button(new(x,y+132,220,33),"Return to pit box",practice==null?()=>{RecoverCar();PauseRace(false);}:null);
         Button(new(x,y+171,220,33),pauseHelp?"Back to timing":"Driving controls",practice==null?()=>pauseHelp=!pauseHelp:null);
-        Button(new(x,y+210,220,33),"Weather   ·   "+SkyLabel,CanChangeWeather?()=>PreviewWeather(conditions):null,
+        Button(PauseWeatherButton,"Weather",CanChangeWeather?()=>PreviewWeather(conditions):null,
             hint:CanChangeWeather?"Plan weather changes on this lap or restart in different conditions":
                 "Unavailable during practice or recovery");
+        Button(PauseLabButton,"Scene lab",CanOpenLab?OpenLab:null,
+            hint:"Compare lighting and weather   ·   Ctrl+F3");
         Button(PauseCrashButton,"Force crash…",CanStageCrash?AskCrash:null,
             hint:CanStageCrash?"Stage a crash and recovery":"Unavailable during practice or recovery");
         Button(new(x,y+288,116,33),"Watch replay",CanReplay?WatchReplay:null);

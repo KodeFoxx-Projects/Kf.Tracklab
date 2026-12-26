@@ -139,8 +139,48 @@ public partial class Studio
         await Launch();
         Check(world.SolarGlare==0 && race.TrackWetness==1,"Kyalami night in heavy rain");
         await capture("Kyalami-Night");
+        // A preview must not change the active stint. Only an explicit drive
+        // may retire the timed session, with the original wet road intact.
+        var saved=(runId,race.Position,race.TimeOfDay,race.Rainfall,camera.Transform);
+        void LabKey()=>_Input(new InputEventKey{Keycode=Key.F3,CtrlPressed=true,Pressed=true});
+        LabKey(); await frame();
+        await capture("Scene-Lab");
+        Click(targets.Single(t=>t.Hint=="Time of day").Area.GetCenter());
+        KeyPress(Key.Escape);
+        Check(!racePaused && !changingWeather && world.SolarGlare==0 &&
+            saved==(runId,race.Position,race.TimeOfDay,race.Rainfall,camera.Transform),"scene preview restores stint");
+        LabKey(); await frame();
+        Click(targets.Single(t=>t.Hint=="Weather").Area.GetCenter());
+        Click(targets.Single(t=>t.Hint=="Drive untimed").Area.GetCenter());
+        Check(!racePaused && changingWeather && race.Rainfall==0 && race.TrackWetness==1 &&
+            race.Compound==TyreCompound.Wet && race.Position==saved.Position,"practice keeps wet road and tyres");
         EndSession();
         Check(world.SolarGlare==1,"daylight restored on return");
+        // A newly drawn circuit needs its own lighting after leaving a lit venue.
+        foreach(bool low in new[]{false,true})
+        {
+            SetQuality(low?0:2);
+            world.SetEconomyScenery(economyScenery=low);
+            Switch(new Circuit {Closed=true,Width=12,Points=[
+                new(12,9,65),new(390,20,63),new(320,217,46),new(0,243,48)]});
+            PrepareRace();
+            conditions=3;
+            StartSession();
+            LabKey(); await frame();
+            Click(targets.Single(t=>t.Hint=="Time of day").Area.GetCenter());
+            await frame();
+            Click(targets.Single(t=>t.Hint=="Time of day").Area.GetCenter());
+            await frame();
+            Click(targets.Single(t=>t.Hint=="Drive untimed").Area.GetCenter());
+            await frame();
+            Check(race.TimeOfDay==TrackTime.Night && race.TrackWetness==1 && world.SolarGlare==0 &&
+                (!rendered || world.GetNodeOrNull<MeshInstance3D>("Floodlights") is {Visible:true,Mesh:not null}),
+                "custom circuit lights in heavy rain");
+            await capture(low?"Custom-Night-Low":"Custom-Night-Full");
+            EndSession();
+            Check(world.SolarGlare==1 && world.GetNodeOrNull<MeshInstance3D>("Floodlights")?.Visible!=true,
+                "custom lights off on return");
+        }
         flyoverProbe=false;
         GD.Print("Hotlap setup passed · fixed, timed, random, override, cancel, retry and Kyalami night");
     }

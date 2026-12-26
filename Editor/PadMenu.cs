@@ -19,7 +19,7 @@ public partial class Studio
     PadPage CurrentPage => new(dialog,home,controllerOpen,view==View.Race && racePaused,
         pitPanel,confirmCrash,confirmExit,mixOpen,deskOpen,pauseHelp,weatherChoice>=0,forecastOpen,voiceList,
         lapScreen,lapScreen && lapList,backInPit,MenuSubpage);
-    int MenuSubpage => deskOpen ? (deskTab!=0?1:InLogReport?2:0) : ReviewingCorner ? (example==null?1:2) : dialog switch {
+    int MenuSubpage => sceneLab!=null ? -100 : deskOpen ? (deskTab!=0?1:InLogReport?2:0) : ReviewingCorner ? (example==null?1:2) : dialog switch {
         Dialog.Graphics=>settingsPage,
         Dialog.Library=>importPreview!=null?int.MinValue:revisions!=null?-1-revisionPage:page,
         Dialog.Layouts=>venuePage,
@@ -165,6 +165,8 @@ public partial class Studio
                 ? VoiceField(drawnPage.Voices) : default;
             if(page.Dialog==Dialog.Setup && drawnPage.Dialog is Dialog.StartWeather or Dialog.StartReview)
                 padArea=weatherButton;
+            if(drawnPage.Subpage==-100 && page.Paused && !confirmExit && sceneLab==null)
+                padArea=PauseLabButton;
             if(page.Dialog==Dialog.None && drawnPage.Dialog==Dialog.FirstDrive && (page.Home || page.Paused))
                 padArea=firstDriveButton;
             if(page.Home && page.Dialog==Dialog.None && drawnPage.Dialog==Dialog.About)
@@ -246,7 +248,7 @@ public partial class Studio
         // A pointer can hide focus even when a connected pad retains an area.
         if(lapScreen && !confirmExit && !deskOpen && !mixOpen && code!=Key.Tab)
             return LapInput(code,key.ShiftPressed);
-        if(code==Key.L && CanOpenLaps) { OpenLapReview(); return true; }
+        if(sceneLab==null && code==Key.L && CanOpenLaps) { OpenLapReview(); return true; }
         if(EditingPaint) return PaintKey(code,key.ShiftPressed);
         if(code==Key.Escape)
         {
@@ -275,9 +277,10 @@ public partial class Studio
                 if(code==Key.Tab) { keyboardFocus=false; return false; }
                 if(code is Key.Left or Key.Right && (!keyboardFocus || key.ShiftPressed)) return false;
             }
-            if(dialog==Dialog.None && view==View.Race && racePaused && !pitPanel && !pauseHelp && !forecastOpen)
+            if(sceneLab==null && dialog==Dialog.None && view==View.Race && racePaused && !pitPanel && !pauseHelp && !forecastOpen)
             {
-                if(weatherChoice<0 && code is Key.Left or Key.Right) return false;
+                if(weatherChoice<0 && code is (Key.Left or Key.Right) &&
+                    (!keyboardFocus || key.ShiftPressed || padArea!=PauseWeatherButton && padArea!=PauseLabButton)) return false;
                 if(weatherChoice>=0 && code is (Key.Left or Key.Right or Key.Enter or Key.KpEnter) &&
                     (!keyboardFocus || drawnPage==CurrentPage && FocusedTarget().Pad==PadFocus.Initial)) return false;
             }
@@ -332,10 +335,15 @@ public partial class Studio
     {
         float score=float.PositiveInfinity;
         var next=current;
+        // A split row must not pull Down past a nearer full-width button.
+        bool pauseColumn=direction.Y!=0 && view==View.Race && racePaused && dialog==Dialog.None &&
+            !confirmExit && !confirmCrash && !mixOpen && !deskOpen && !pitPanel && !lapScreen &&
+            !forecastOpen && weatherChoice<0 && sceneLab==null && current.End.X<=PauseLeft+264;
         for(int i=FirstMenuTarget();i<targets.Count;i++)
         {
             var target=targets[i];
             if (target.Pad==PadFocus.None) continue;
+            if(pauseColumn && target.Area.End.X>PauseLeft+264) continue;
             var delta=target.Area.GetCenter()-current.GetCenter();
             float forward=delta.Dot(direction);
             if (forward<1) continue;
@@ -347,7 +355,7 @@ public partial class Studio
                 dialog is Dialog.KerbPaint or Dialog.Barriers || dialog==Dialog.Graphics && !controllerOpen ||
                 weatherChoice>=0 && dialog==Dialog.None && !confirmExit && !deskOpen);
             if(rows && direction.X!=0 && side>=1) continue;
-            float cost=forward+(rows?side/Math.Max(1f,Size.X):side*2);
+            float cost=forward+(rows || pauseColumn?side/Math.Max(1f,Size.X):side*2);
             if (cost>=score) continue;
             score=cost;
             next=target.Area;
@@ -397,6 +405,12 @@ public partial class Studio
 
     bool PadMenuButton(JoyButton button)
     {
+        if(!confirmExit && sceneLab!=null && button is not (JoyButton.A or JoyButton.DpadLeft or
+            JoyButton.DpadRight or JoyButton.DpadUp or JoyButton.DpadDown))
+        {
+            if(button==JoyButton.B || button==padButtons[2]) CloseLab(false);
+            return true;
+        }
         if(ReviewingCorner && button is JoyButton.LeftShoulder or JoyButton.RightShoulder)
         { MoveLessonCursor(button==JoyButton.LeftShoulder?-1:1); return true; }
         if(WorkshopButton(button)) return true;

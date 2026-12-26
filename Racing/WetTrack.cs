@@ -79,7 +79,7 @@ internal sealed class WetTrack
 
     // Sample before sweeping. Distance weighting prevents a slow car or
     // locked stationary wheel from draining a whole patch by waiting there.
-    public float Sample(float distance,float offset,float travel=0)
+    public float Sample(float distance,float offset,float travel=0,bool untouched=false)
     {
         float x=distance%_length;
         if(x<0) x+=_length;
@@ -91,7 +91,7 @@ internal sealed class WetTrack
         float amount=Math.Abs(offset)<=_halfWidth ? .18f*travel*_perMetre : 0;
         float Corner(int k,float weight)
         {
-            float depth=Depth(k);
+            float depth=untouched?Math.Min(1,Level*_drainage[k]):Depth(k);
             // Tread moves standing water much more readily than the thin
             // film left in asphalt pores. A damp line never dries instantly.
             if(amount>0 && depth>0)
@@ -126,7 +126,7 @@ public sealed partial class HotLap
     public void StartClimate(TrackTime time)
     {
         TimeOfDay=time;
-        TrackTempC=StartingTemperature(time,Wetness);
+        TrackTempC=StartingTemperature(time,TrackWetness);
     }
 
     public void AdvanceTemperature(float dt)
@@ -157,6 +157,15 @@ public sealed partial class HotLap
     public int WaterRows => WetTrack.Rows(_halfWidth);
     /// <summary>Wrapped distance from road sample zero, signed right offset, both in metres.</summary>
     public float WaterAt(float distance,float offset) => _water?.Sample(distance,offset) ?? 0;
+
+    /// <summary>At the car's road station, metres right of centre. Water is
+    /// saturation (0–1) and grip is the mounted tyre's dry-reference multiplier.</summary>
+    internal (float Water,float Grip,float Cleared) SceneSurface(float lateral)
+    {
+        float water=WaterAt(_road.Distance,lateral);
+        float undriven=_water?.Sample(_road.Distance,lateral,untouched:true) ?? 0;
+        return (water,TyreSetup.Select(_class,Compound,water).Grip*ConditionGrip,undriven-water);
+    }
 
     /// <summary>R8 rows from left edge to right edge. Column i is at i * length / columns.</summary>
     public void CopyWater(Span<byte> pixels)

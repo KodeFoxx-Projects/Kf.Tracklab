@@ -442,7 +442,7 @@ public partial class Studio
         await frame();
         Check(racePaused && weatherChoice<0 && race==dry && runId==dryRun && lineKey==dryKey,"cancel or recovery ended the run");
         foreach(bool down in new[]{true,false})
-            _GuiInput(new InputEventMouseButton{Position=new(PauseLeft+132,PauseTop+226),ButtonIndex=MouseButton.Left,Pressed=down});
+            _GuiInput(new InputEventMouseButton{Position=PauseWeatherButton.GetCenter(),ButtonIndex=MouseButton.Left,Pressed=down});
         _Input(new InputEventKey{Keycode=Key.Right,Pressed=true});
         Check(weatherChoice==1 && conditions==0,"mouse and keyboard preview");
         _Input(new InputEventKey{Keycode=Key.Escape,Pressed=true});

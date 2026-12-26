@@ -109,6 +109,9 @@ public partial class Studio
         {
             Press(Key.Tab);
             for(int i=0;i<3;i++) Press(Key.Down);
+            Press(Key.Right);
+            Check(padArea==PauseLabButton,"scene lab beside weather");
+            Press(Key.Left);
             Press(Key.Enter); await frame();
             Check(weatherChoice==conditions && racePaused,"open weather");
         }

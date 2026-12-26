@@ -70,7 +70,7 @@ public partial class CircuitWorld
 
     void UpdateDaylight()
     {
-        SetIndirectLighting(_detailedLight && _perspective);
+        SetIndirectLighting((_previewIndirect ?? _detailedLight) && _perspective);
         if(_sun==null) return;
         float rain=_perspective?_rain:0;
         float cloud=(_detailedLight || _sunshine.HasValue) && _perspective?_overcast:0;

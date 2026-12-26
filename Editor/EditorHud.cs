@@ -47,6 +47,7 @@ public partial class Studio
         if (layout == null) return;
         targets.Clear();
         if(confirmExit) { DrawExitPrompt(); return; }
+        if(sceneLab!=null) { DrawSceneLab(sceneLab); return; }
         if(playback is {} player) { DrawDirectorReplay(player); return; }
         if(loadingVenue!=null) { DrawVenueLoad(); return; }
         if(circuitFlyover) { DrawCircuitFlyover(); return; }

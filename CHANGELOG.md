@@ -2,6 +2,14 @@
 
 ## TrackLab 0.5 development
 
+Build `0.5-20261226.111620` · Preview 107
+
+Previews 105 and 106 were withheld after navigation checks caught a skipped row and a conflict with timing shortcuts. The Pause menu now follows the visible button order and keeps the timing controls.
+
+- Press Ctrl + F3 while driving or choose Scene lab from Pause. Compare four cameras, time, sky, shadows, floodlights and Forward+ indirect lighting with the car held in place. Blue shows water across the road and gold marks where tyres have cleared it.
+- Back restores the shot and session. Drive untimed changes the time and weather while keeping the road, tyres and position. Watch the line dry without updating records or teaching the AI from the experiment.
+- Returning pit crews keep used wheels clear of other workers. The release sign and pole now warm up before the first stop.
+
 Build `0.5-20261226.105321` · Preview 104
 
 - At sunset and night, floodlights pick out the road and pit lane, including on circuits you draw or edit. Restarting a session or changing the rain keeps the selected time. Escape keeps keyboard focus during setup.

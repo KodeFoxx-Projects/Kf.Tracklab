@@ -170,6 +170,10 @@ public partial class RaceCar
             if(RenderingServer.GetCurrentRenderingMethod()!="gl_compatibility") return;
             MaterialWarmup.SubmitMesh(car,(MeshInstance3D)tools[0]);
             MaterialWarmup.SubmitMesh(car,(MeshInstance3D)jacks[0]);
+            // Compile the marshal's unshaded sign and lit pole before the
+            // crew becomes visible on the 80 m approach.
+            MaterialWarmup.SubmitMesh(car,marshal.GetNode<MeshInstance3D>("PitSignal"));
+            MaterialWarmup.SubmitMesh(car,marshal.GetNode<MeshInstance3D>("PitPole"));
             // A plain mesh proxy misses the skinning shader. Use the same
             // rig and suit as a gunner, clipped below all camera planes.
             var proxy=new Mechanic { Assets=car.PitAssets, Position=Vector3.Down*20000 };

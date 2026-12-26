@@ -351,6 +351,19 @@ public partial class Studio
             if(k.Keycode==Key.Escape) CancelBenchmark();
             GetViewport().SetInputAsHandled(); return;
         }
+        if(!confirmExit && k.CtrlPressed && k.Keycode==Key.F3 && (sceneLab!=null || CanOpenLab))
+        {
+            if(sceneLab==null) OpenLab(); else CloseLab(false);
+            GetViewport().SetInputAsHandled(); return;
+        }
+        if(!confirmExit && sceneLab!=null)
+        {
+            if(k.Keycode==Key.Escape) CloseLab(false);
+            else if(DisplayKey(k)) ToggleFullScreen();
+            else if(k.Keycode==Key.F8) Bookmark(false);
+            else MenuKey(k);
+            GetViewport().SetInputAsHandled(); return;
+        }
         if (MenuKey(k))
         {
             GetViewport().SetInputAsHandled(); return;

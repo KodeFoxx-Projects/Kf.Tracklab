@@ -11,7 +11,7 @@ public partial class Studio
     float weatherQuiet;
     bool reportedWater,reportedLine,reportedDry,hadWater,announcedRain;
     string forecastCall="";
-    string SkyLabel=>changingWeather && schedule!=null?
+    string SkyLabel=>changingWeather && (schedule!=null || holdSceneSky)?
         (race.Rainfall>.74f?"Heavy rain":race.Rainfall>.24f?"Rain":race.Rainfall>.01f?"Drizzle":
             race.Sunlight>.6f?ClearSky:"Cloudy"):
         !changingWeather?Conditions[practice!=null?0:conditions]:
@@ -20,6 +20,7 @@ public partial class Studio
 
     void StartSurface()
     {
+        holdSceneSky=false;
         firstForecastUpdate=false;
         changingWeather=clearingSky=false;
         schedule=null;
@@ -49,6 +50,7 @@ public partial class Studio
     const string WeatherPracticeNotice="Weather practice · Compare in All laps · Records and lessons paused";
     void BeginVariableWeather()
     {
+        holdSceneSky=false;
         firstForecastUpdate=true;
         if(!changingWeather)
         {
@@ -169,6 +171,11 @@ public partial class Studio
         // Remember actual water independently of any standing-water warning.
         if(race.TrackWetness>0) hadWater=true;
         if(race.TrackWetness<.7f) reportedWater=false;
+        if(holdSceneSky)
+        {
+            race.AdvanceTemperature(StepTime);
+            return;
+        }
         // Simulation time, including fast forward. Reversing the forecast
         // picks up at the current intensity instead of resetting the road.
         if(schedule!=null && --slotTicks<=0) NextWeatherSlot();

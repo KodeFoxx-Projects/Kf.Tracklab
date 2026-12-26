@@ -10,6 +10,21 @@ public partial class CircuitWorld
     float _lightHalfWidth;
     MeshInstance3D? _towers;
     ImageTexture? _floodMap;
+    bool _previewLamps=true;
+    bool? _previewIndirect;
+
+    internal void PreviewLights(bool shadows,bool? indirect,bool lamps)
+    {
+        Shadows(shadows);
+        _previewIndirect=indirect;
+        SetIndirectLighting((indirect ?? _detailedLight) && _perspective);
+        if(lamps==_previewLamps) return;
+        _previewLamps=lamps;
+        UpdateFloodlights();
+        _finish.SetShaderParameter("flood_map",lamps && _floodMap!=null?(Variant)_floodMap:default);
+    }
+
+    internal void PreviewSky(float rain,float sunshine)=>UpdateAtmosphere(rain,1-sunshine,sunshine);
 
     void ResetFloodlights(Layout? layout,float halfWidth)
     {
@@ -29,7 +44,7 @@ public partial class CircuitWorld
 
     void UpdateFloodlights()
     {
-        if(!_perspective || _timeOfDay is not (TrackTime.Sunset or TrackTime.Night) ||
+        if(!_previewLamps || !_perspective || _timeOfDay is not (TrackTime.Sunset or TrackTime.Night) ||
             _lightLayout is not {Length:>0} layout)
         {
             _towers?.Hide();

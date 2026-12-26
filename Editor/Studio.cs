@@ -258,7 +258,12 @@ public partial class Studio : Control
         if (dialog==Dialog.Setup) RotateGarageCar((float)Math.Min(delta,.1));
         if(selectedPad>=0 && !isolated && focused && (racePaused || dialog==Dialog.Telemetry))
             ScrubTelemetry(Input.GetJoyAxis(selectedPad,JoyAxis.RightX),(float)Math.Min(delta,.1));
-        if (view==View.Race) { TickSession(delta); UpdateWeather((float)delta); CheckFirstDrive(); }
+        if(sceneLab is {} lab)
+        {
+            if(focused && !confirmExit) lab.Clock+=(float)Math.Min(delta,.1);
+            ShowRain(lab.Clock,0);
+        }
+        else if (view==View.Race) { TickSession(delta); UpdateWeather((float)delta); CheckFirstDrive(); }
         if (pendingScene)
         {
             world.Rebuild(track, layout, true);

@@ -197,6 +197,7 @@ public partial class Studio
     }
     void PauseRace(bool value)
     {
+        if(value && sceneLab!=null) sceneLab.Resume=false;
         ulong resumeAt=racePaused && !value?Time.GetTicksUsec():0;
         // A later focus loss or pad disconnect owns the pause even if
         // the player subsequently cancels the return-to-start prompt.
