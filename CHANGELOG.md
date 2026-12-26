@@ -2,6 +2,13 @@
 
 ## TrackLab 0.5 development
 
+Build `0.5-20261226.105321` · Preview 104
+
+- At sunset and night, floodlights pick out the road and pit lane, including on circuits you draw or edit. Restarting a session or changing the rain keeps the selected time. Escape keeps keyboard focus during setup.
+- Rain falls down the screen and follows the replay clock when you pause, rewind or change speed. Overhead maps hide the streaks.
+- The pit board stays red during service, turns to green and lifts before release. Both sides show the same signal. A radio engineer and a colleague at the computer stay in the garage as the crew return.
+- Long recordings now warn when routine logging stops and reserve space for F8 bookmarks. The game tells you when a mark is only available in live history.
+
 Build `0.5-20261226.103645` · Preview 103
 
 - Drive or copy Kyalami from the circuit library. Climb through the Esses to Leeukop, then watch the skyline open over Mineshaft. The modern 4.522 km layout includes a modelled pit complex and an approximate 43 m elevation range.

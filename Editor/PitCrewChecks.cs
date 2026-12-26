@@ -600,9 +600,11 @@ public partial class Studio
         await capture("PitCrew-HudLock");
         var crew=model.GetNode<Node3D>("PitCrew");
         var marshal=crew.GetNode<Mechanic>("Lollipop");
+        var pitWall=model.GetNode<Node3D>("PitWall");
+        Check(pitWall.IsVisibleInTree() && pitWall.GetChildren().OfType<Mechanic>().Count()==2 &&
+            pitWall.GetNode<MeshInstance3D>("Workstation").IsVisibleInTree(),"engineers on duty");
         var disc=marshal.GetNode<MeshInstance3D>("PitSignal");
-        var paint=(StandardMaterial3D)disc.GetActiveMaterial(0);
-        bool Green()=>paint.AlbedoColor.G>paint.AlbedoColor.R;
+        bool Green()=>disc.Basis.Y.Z<-.999f;
         var stop=disc.GlobalPosition;
         Check(!Green(),"hold board at lock");
         void KeyCamera()
@@ -654,10 +656,10 @@ public partial class Studio
                 Check(race.Speed==0 && race.Position==race.Bay.Position,"car moved before release");
                 if(Green() && !signalled)
                 {
-                    Check(disc.GlobalPosition.Y>stop.Y+1 && crew.GetChildren().OfType<Mechanic>()
+                    Check(crew.GetChildren().OfType<Mechanic>()
                         .Where(person=>person.Visible).All(person=>Math.Abs(person.Position.X)>1.3f),
-                        "raise signal only after the crew steps clear");
-                    signalled=true;
+                        "turn signal only after the crew steps clear");
+                    signalled=disc.GlobalPosition.Y>stop.Y+1;
                 }
                 if(tick==48 || tick==120 || tick==216 || tick==288) KeyCamera();
                 if(tick==88 || tick==168 || tick==240 || tick==336)
@@ -704,7 +706,7 @@ public partial class Studio
             Check(crew.GlobalPosition.DistanceTo(bay)<.002f,"crew moved with departing car");
             if(marshal.Position.X*layout.PitSide>1 && marshal.Visible) walking=true;
             if(marshal.Position.X*layout.PitSide+race.Bay.Offset>11)
-                inside=crew.GetChildren().OfType<Mechanic>().Count(person=>person.Visible)==18;
+                inside=crew.GetChildren().OfType<Mechanic>().Count(person=>person.Visible)==17;
         }
         Check(walking && inside,"marshal enters the garage with the entire crew still present");
         GD.Print($"Pit timeline passed · {work.Duration:F2} s · {work.OldSet} → {model.Compound} · {(releaseTick-serviceStartTick)} ticks · {frames} frames");

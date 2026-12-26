@@ -492,8 +492,9 @@ public partial class Studio
     void RestartSession()
     {
         if(firstDrive!=null) { RestartFirstDrive(); return; }
+        var time=race.TimeOfDay;
         EndSession();
-        StartSession();
+        StartSession(time);
     }
     void RecoveryInput(Key key)
     {

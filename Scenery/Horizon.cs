@@ -143,6 +143,10 @@ public partial class CircuitWorld
                             vec3 night=mix(vec3(.073,.104,.186),vec3(.011,.026,.067),smoothstep(.01,.53,y));
                             night+=cloud*smoothstep(.04,.18,y)*vec3(.057,.066,.094)+overcast*vec3(.037,.045,.072);
                             rgb=mix(rgb,night,smoothstep(.5,1.,darkness));
+                            // Match the painted low-light palette to the circuit shader.
+                            #if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+                                rgb=pow(max(rgb,vec3(0.)),vec3(2.2));
+                            #endif
                         }
                         COLOR = rgb;
                     }

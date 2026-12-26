@@ -6,9 +6,6 @@ namespace TrackLab;
 
 public partial class RaceCar
 {
-    bool speaking;
-    internal void GarageRadio(bool active)=>speaking=active;
-
     sealed partial class ServiceTeam
     {
         public int Stop { get; private set; }=-1;
@@ -17,14 +14,6 @@ public partial class RaceCar
         readonly List<ReturnTrip> home=new(17);
         bool settled;
         int lastIdle=-1;
-
-        void Engineer(int side,float offset,float clock)
-        {
-            engineer.Show();
-            engineer.Position=new(side*(15.45f-offset),0,0);
-            engineer.Rotation=new(0,side*Mathf.Pi/2,0);
-            engineer.Gesture(clock,car.speaking);
-        }
 
         // Keep the crew in the original bay, including while a manual driver
         // waits on green. Only cross the lane once the whole car has cleared it.
@@ -44,8 +33,7 @@ public partial class RaceCar
             float distance=car.Position.DistanceSquaredTo(parked.Origin);
             // Idle between visits. Keep the same people and equipment, but
             // stop drawing and solving the rigs out on the circuit.
-            if(settled && distance>135*135 && car.GetViewport().GetCamera3D() is {} camera
-                && camera.GlobalPosition.DistanceSquaredTo(parked.Origin)>135*135)
+            if(settled && !PitWall.Visible)
             {
                 if(Root.Visible) Root.Hide();
                 return;
@@ -57,7 +45,6 @@ public partial class RaceCar
             if(walking<0 && distance>10*10) walking=tick;
             float elapsed=walking<0?0:(tick-walking)/120f;
             float clock=work.Duration+(tick-release)/120f;
-            Engineer(side,bayOffset,clock);
             settled=true;
             foreach(var trip in home)
                 settled&=trip.Sample(this,elapsed,clock,side);
@@ -150,12 +137,16 @@ public partial class RaceCar
                 person.Position=p;
                 person.Rotation=new(0,yaw,0);
                 bool jack=gear!=null && wheel<0 && person.Member>=12;
+                // Park rolling equipment before releasing the grip and
+                // rising to the relaxed standing pose.
+                float stand=Ramp(parked,.4f,1);
+                float hold=1-Ramp(parked,.08f,.52f);
                 if(wheel>=0 && gear!=null)
-                    person.Pose("clear","lift",forward*(team.car._model==CarClass.Truck?.39f:.74f));
-                else person.Pose(jack?"brace":"clear","clear",0);
+                    person.Pose("clear","lift",forward*(team.car._model==CarClass.Truck?.39f:.74f)*(1-stand));
+                else person.Pose(jack?"brace":"clear","clear",stand);
                 person.Walk(time*Rate,waiting:idle,seconds:clock,returning:true);
                 person.Act(clock,style,p-person.Basis.Z*3+Vector3.Up*1.3f,waiting:idle,parked:parked,
-                    handsFree:gear==null && person!=team.marshal);
+                    handsFree:(gear==null || stand>0) && person!=team.marshal);
                 if(gear==null)
                 {
                     if(person==team.marshal) person.Signal(1,side,forward,parked);
@@ -163,7 +154,7 @@ public partial class RaceCar
                 else
                 {
                     gear.Transform=person.Transform*grip;
-                    if(jack) person.HoldJack(gear);
+                    if(jack) person.HoldJack(gear,hold);
                     else if(wheel<0)
                     {
                         gear.Position+=(person.Basis.Z*.04f+Vector3.Up*.025f)*forward;
@@ -177,7 +168,7 @@ public partial class RaceCar
                         tyre.Position=tyre.Position.Lerp(position,forward);
                         tyre.Basis=tyre.Basis.Slerp(person.Basis,forward)*
                             new Basis(Vector3.Right,-start.DistanceTo(p)/radius);
-                        person.HoldWheel(tyre,team.car._wheelStates[wheel].Width,radius,forward);
+                        person.HoldWheel(tyre,team.car._wheelStates[wheel].Width,radius,forward*hold);
                     }
                 }
                 return parked>=1;

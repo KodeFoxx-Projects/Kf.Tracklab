@@ -5,9 +5,7 @@ namespace TrackLab;
 internal partial class Mechanic
 {
     MeshInstance3D? signalPole;
-    MeshInstance3D paddle=null!,stripe=null!,arrow=null!;
-    StandardMaterial3D signalPaint=null!;
-    bool? released;
+    MeshInstance3D paddle=null!,stopFace=null!,goFace=null!;
 
     void MakeSignal()
     {
@@ -15,31 +13,52 @@ internal partial class Mechanic
             TopRadius=.024f,BottomRadius=.024f,Height=3,RadialSegments=8,Rings=1,
             Material=new StandardMaterial3D { AlbedoColor=new Color("cdd2d7"), Metallic=.4f } } };
         AddChild(signalPole);
-        signalPaint=new StandardMaterial3D { ShadingMode=BaseMaterial3D.ShadingModeEnum.Unshaded };
-        paddle=new MeshInstance3D { Name="PitSignal", Rotation=new(Mathf.Pi/2,0,0),
-            Mesh=new CylinderMesh { TopRadius=.33f,BottomRadius=.33f,Height=.06f,
-                RadialSegments=36,Rings=1,Material=signalPaint } };
+        // Repeat the active indication on the reverse for TV views from
+        // beyond the marshal. Swap at the edge of the physical half-turn.
+        static StandardMaterial3D Paint(string hex)=>new() {
+            AlbedoColor=new Color(hex),ShadingMode=BaseMaterial3D.ShadingModeEnum.Unshaded };
+        static CylinderMesh Disc(float radius,float depth,string colour)=>new() {
+            TopRadius=radius,BottomRadius=radius,Height=depth,
+            RadialSegments=36,Rings=1,Material=Paint(colour) };
+        paddle=new MeshInstance3D { Name="PitSignal",Mesh=Disc(.33f,.05f,"212831") };
         AddChild(paddle);
-        // The white mark reads on either face, even when colour is hard to see.
-        var bar=new BoxMesh { Size=new(.43f,.074f,.095f),
-            Material=new StandardMaterial3D { ShadingMode=BaseMaterial3D.ShadingModeEnum.Unshaded } };
-        stripe=new MeshInstance3D { Mesh=bar };
-        arrow=new MeshInstance3D { Mesh=bar };
-        paddle.AddChild(stripe);
-        paddle.AddChild(arrow);
+        stopFace=new MeshInstance3D { Name="Stop",Mesh=Disc(.308f,.062f,"e31e2f") };
+        goFace=new MeshInstance3D { Name="Go",Mesh=Disc(.308f,.062f,"00995c"),Visible=false };
+        paddle.AddChild(stopFace);
+        paddle.AddChild(goFace);
+        var bar=new BoxMesh { Size=new(.43f,.012f,.095f),Material=Paint("ffffff") };
+        foreach(int face in new[]{-1,1})
+        {
+            stopFace.AddChild(new MeshInstance3D { Mesh=bar,Position=Vector3.Up*(face*.036f) });
+            foreach(int side in new[]{-1,1})
+                goFace.AddChild(new MeshInstance3D { Mesh=bar,Scale=new(.68f,1,1),
+                    Position=new(side*.096f,face*.036f,0),Rotation=new(0,side*.71f,0) });
+        }
     }
 
-    // Local -Z faces the approaching driver. Rotate the shaft about the grip,
-    // keeping the disc upright and both hands attached on either side of the lane.
+    // Local -Z faces the approaching driver. The service clock supplies a
+    // linear phase after the crew steps clear. Finish the turn before lifting.
     internal void Signal(float go,int pitSide,float carry=0,float parked=0)
     {
         if(signalPole==null) MakeSignal();
-        float angle=Mathf.Lerp(.04f+1.09f*go,Mathf.Pi/2,carry);
+        float turn=Mathf.SmoothStep(0,.44f,go);
+        bool clear=turn>.5f && parked<.5f;
+        if(goFace.Visible!=clear)
+        {
+            goFace.Visible=clear;
+            stopFace.Visible=!clear;
+        }
+        float lift=Mathf.SmoothStep(.44f,1,go);
+        float angle=Mathf.Lerp(.04f+1.09f*lift,Mathf.Pi/2,carry);
         // Tip the long pole forward before walking under the garage lintel.
-        signalPole!.Basis=new Basis(Vector3.Right,-1.03f*carry*(1-parked))*
-            new Basis(Vector3.Back,pitSide*(Mathf.Pi/2-angle));
+        var tip=new Basis(Vector3.Right,-1.03f*carry*(1-parked));
+        signalPole!.Basis=tip*new Basis(Vector3.Back,pitSide*(Mathf.Pi/2-angle));
+        // Roll about the low shaft, then keep the chevron pointing up.
+        // Turn back to STOP about the upright shaft at the garage.
+        paddle.Basis=tip*new Basis(Vector3.Up,pitSide*Mathf.Pi*parked)*
+            new Basis(Vector3.Back,-pitSide*.04f)*new Basis(Vector3.Right,Mathf.Pi*(.5f-turn));
         var axis=signalPole.Basis.Y;
-        var grip=new Vector3(-pitSide*.15f*go,Stature*(.73f+.07f*go-.12f*carry),-.36f);
+        var grip=new Vector3(-pitSide*.15f*lift,Stature*(.73f+.07f*lift-.12f*carry),-.36f);
         // Slide the shaft through the palms as it comes upright. Set the
         // butt on the floor before the disc reaches the garage ceiling.
         float slide=parked>0?(grip.Y/axis.Y-.36f)*parked*(2-parked):0;
@@ -48,17 +67,5 @@ internal partial class Mechanic
         var hand=axis*(pitSide*.153f);
         var local=rigSpace.AffineInverse();
         Hold(local*(grip+hand),local*(grip-hand),1);
-
-        bool clear=go>=.999f;
-        if(released==clear) return;
-        released=clear;
-        signalPaint.AlbedoColor=clear?new Color("00995c"):new Color("e31e2f");
-        arrow.Visible=clear;
-        stripe.Scale=new(clear?.72f:1,1,1);
-        stripe.Position=clear?new(-.1f,0,0):Vector3.Zero;
-        stripe.Rotation=clear?new(0,.71f,0):Vector3.Zero;
-        arrow.Scale=stripe.Scale;
-        arrow.Position=-stripe.Position;
-        arrow.Rotation=-stripe.Rotation;
     }
 }

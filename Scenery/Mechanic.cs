@@ -202,7 +202,7 @@ internal partial class Mechanic : Node3D
     }
 
     public void HoldGun(Node3D gun) => Grip(gun,new(-.08f,-.045f,.1f),new(0,-.10f,.205f));
-    public void HoldJack(Node3D jack) => Grip(jack,new(-.185f,.625f,1),new(.185f,.625f,1));
+    public void HoldJack(Node3D jack,float weight=1) => Grip(jack,new(-.185f,.625f,1),new(.185f,.625f,1),weight);
     internal Vector3 HelmetCentre=>Transform*rigSpace*skeleton.GetBoneGlobalPose(head)*(Vector3.Up*.135f);
     internal void HoldPanel(Vector3 left,Vector3 right,float weight)
     {
@@ -241,10 +241,10 @@ internal partial class Mechanic : Node3D
 
     // Both tools and crew live under the same service root. Solve in rig space
     // to retain millimetre precision even at the far end of a circuit.
-    void Grip(Node3D tool,Vector3 left,Vector3 right)
+    void Grip(Node3D tool,Vector3 left,Vector3 right,float weight=1)
     {
         var target=(Transform*rigSpace).AffineInverse()*tool.Transform;
-        Hold(target*left,target*right,1);
+        Hold(target*left,target*right,weight);
     }
 
     void Hold(Vector3 left,Vector3 right,float weight,float tyre=0)

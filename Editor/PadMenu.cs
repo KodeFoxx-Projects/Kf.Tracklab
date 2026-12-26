@@ -252,7 +252,8 @@ public partial class Studio
         {
             if(!confirmExit && !deskOpen && voiceList!=VoiceList.Closed) { SetVoiceList(VoiceList.Closed); return true; }
             bool back=keyboardFocus && dialog==Dialog.None && !confirmExit && !confirmCrash && !deskOpen;
-            keyboardFocus=false;
+            if(dialog is not (Dialog.StartWeather or Dialog.StartTyres or Dialog.StartReview))
+                keyboardFocus=false;
             QueueRedraw();
             if(back && view==View.Race && racePaused && weatherChoice<0 && (pitPanel || pauseHelp))
                 return PadMenuButton(JoyButton.B);

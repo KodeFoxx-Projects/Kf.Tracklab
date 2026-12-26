@@ -27,6 +27,7 @@ public partial class CircuitWorld
         RaceSun=time==TrackTime.Day?SunDirection:Basis.FromEuler(_raceTilt*(Mathf.Pi/180)).Z;
         if(_sun!=null && _perspective) _sun.RotationDegrees=_raceTilt;
         _finish.SetShaderParameter("darkness",Darkness);
+        UpdateFloodlights();
         _finish.SetShaderParameter("light_direction",RaceSun);
         if(_air.Sky.SkyMaterial is ShaderMaterial sky)
         {

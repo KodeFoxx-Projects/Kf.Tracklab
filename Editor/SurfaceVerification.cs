@@ -293,9 +293,9 @@ public partial class Studio
             Check(race.ServiceRemaining>0 && spare.GlobalPosition.DistanceTo(
                 model.GetNode<MeshInstance3D>("FrontLeftWheel").GlobalPosition)<.001f,"8x seats the replacement");
             for(int i=0;i<300 && race.Phase=="SERVICE";i++) Run(1);
-            Check(!crew.Visible && model.GetNode<MeshInstance3D>("FrontLeftWheel").Layers!=0 &&
+            Check(crew.IsVisibleInTree() && model.GetNode<MeshInstance3D>("FrontLeftWheel").Layers!=0 &&
                 race.Phase=="OUT LAP" && race.Compound==TyreCompound.Wet && model.Compound==race.Compound,
-                "release updates the car and simulation together");
+                "release keeps the team visible and updates the car and simulation together");
             GD.Print("Wet stop passed · keyboard override, pad Auto, mounted Medium to Wet on release");
             EndSession();
             GD.Print("Surface probe passed · wet, paused, clearing, sunny, rain returns and timing isolation");

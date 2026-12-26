@@ -112,6 +112,7 @@ public partial class CircuitWorld : Node3D
     {
         if (_sun == null || _perspective == perspective) return;
         _perspective = perspective;
+        UpdateFloodlights();
         _sun.ShadowEnabled = perspective && _shadows;
         _air.FogEnabled = perspective;
         // The visible disk and woodland shafts share this direction.
@@ -137,6 +138,8 @@ public partial class CircuitWorld : Node3D
             uniform bool city;
             uniform bool highveld;
             uniform float darkness;
+            uniform sampler2D flood_map : hint_default_black, filter_linear, repeat_disable;
+            uniform vec4 flood_bounds;
             uniform vec3 light_direction = vec3(-.62,.221,-.78);
             uniform vec3 kerb_stripe = vec3(.94,.19,.16);
             uniform vec3 kerb_band = vec3(.99,.97,.92);
@@ -233,15 +236,25 @@ public partial class CircuitWorld : Node3D
                         bool storefront=facade_y<3.36;
                         vec2 size=storefront?vec2(.395,.38):vec2(.238,.324);
                         vec2 rim=gap-size;
-                        float opening=max(rim.x,rim.y);
-                        if(opening<.034) {
+                        // Integrate the Antwerp window trim and thin mullions
+                        // over a pixel, including oblique views down the quay.
+                        vec2 pixel=max(screen_step,vec2(.0001));
+                        vec2 outer=clamp(.5+(.034-rim)/pixel,0.,1.);
+                        if(outer.x*outer.y>0.) {
                             vec3 glass=light>.91?vec3(.94,.77,.48):
                                 mix(vec3(.085,.135,.17),vec3(.37,.51,.59),.34*light+.44*fract(pane.y));
-                            if(gap.x<.012 || abs(fract(pane.y)-.63)<.014) glass*=.35;
-                            if(opening>-.02) glass=vec3(.17,.18,.18);
-                            if(opening>0.) glass=vec3(.83,.78,.70);
-                            if(rim.y>0. && fract(pane.y)<.5) glass=vec3(.44,.39,.33);
-                            rgb=mix(rgb,glass,strength);
+                            vec2 bar=abs(fract(pane)-vec2(.5,.63));
+                            vec2 width=vec2(.012,.014);
+                            vec2 bars=clamp(.5+(width-bar)/pixel,vec2(0.),min(vec2(1.),2.*width/pixel));
+                            glass*=1.-.65*max(bars.x,bars.y);
+                            vec2 frame=clamp(.5-rim/pixel,0.,1.);
+                            vec2 inner=clamp(.5-(rim+.02)/pixel,0.,1.);
+                            vec3 trim=vec3(.83,.78,.70);
+                            float sill=fract(pane.y)<.5 ? outer.x*(outer.y-frame.y) : 0.;
+                            vec3 colour=(outer.x*outer.y-frame.x*frame.y)*trim+
+                                sill*(vec3(.44,.39,.33)-trim)+
+                                (frame.x*frame.y-inner.x*inner.y)*vec3(.17,.18,.18)+inner.x*inner.y*glass;
+                            rgb+=strength*(colour-rgb*outer.x*outer.y);
                         }
                         if(facade_y>3.32 && facade_y<3.58) rgb*=.52;
                     }
@@ -522,9 +535,16 @@ public partial class CircuitWorld : Node3D
                     if(highveld) veil=mix(veil,vec3(.46,.59,.70),.55);
                     if(darkness>0.) {
                         veil+=vec3(.33,.05,-.13)*forward*(1.-abs(2.*darkness-1.));
+                        vec3 surface=rgb;
                         rgb*=mix(vec3(1.),vec3(.26,.35,.53),darkness);
                         // Keep the road, white lines and striped kerbs legible in a night shower.
                         if(UV.x>2.5 && UV.x<4.5) rgb+=vec3(.094,.10,.12)*darkness;
+                        if(darkness>=.5) {
+                            float pool=texture(flood_map,(xz-flood_bounds.xy)*flood_bounds.zw).r;
+                            // Lift diffuse detail without amplifying the wet road's reflected sky.
+                            vec3 diffuse=min(surface,vec3(.52))*(1.-.32*wetness);
+                            rgb+=pool*darkness*vec3(.93,.97,1.)*(.08+diffuse*.92);
+                        }
                         veil*=mix(vec3(1.),vec3(.14,.20,.31),darkness);
                     }
                     rgb = mix(rgb,veil,mist);
@@ -573,6 +593,7 @@ public partial class CircuitWorld : Node3D
         _finish.SetShaderParameter("airfield",airfield);
         SetFlatHorizon(airfield || city || c.VenueId is Snetterton.Id or Kyalami.Id);
         SetTimeOfDay(TrackTime.Day);
+        ResetFloodlights(postcard?null:layout,c.Width*.5f);
         PrepareHighveld(c.VenueId==Kyalami.Id);
         SetKerbPaint(c.KerbStripe,c.KerbBand,c.KerbAccent,c.Pattern,c.KerbEmblem,c.KerbMark);
         _air.FogDepthEnd = _highveld ? 1500 : c.Forest ? 680 : 820;

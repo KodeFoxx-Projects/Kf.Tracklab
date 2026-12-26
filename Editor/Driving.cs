@@ -73,7 +73,7 @@ public partial class Studio
         showroomYaw=.85f; showroomPitch=.40f;
         ShowCar(carClass);
     }
-    void StartSession()
+    void StartSession(TrackTime time=TrackTime.Day)
     {
         var plan=dialog==Dialog.StartReview?hotlapPlan:null;
         float water=plan?.Water??wetness;
@@ -100,7 +100,7 @@ public partial class Studio
         if(practice==null && !race.ConfigureTyres(set,water))
             throw new InvalidOperationException("Cannot fit selected tyres at session start");
         ulong prepared=Time.GetTicksUsec();
-        race.StartClimate(plan?.Time??TrackTime.Day);
+        race.StartClimate(plan?.Time??time);
         world.SetTimeOfDay(race.TimeOfDay);
         StartSurface();
         if(plan is { Variable:true }) StartPlannedWeather(plan);
@@ -145,6 +145,12 @@ public partial class Studio
         facing=race.Forward;
         altitude=-.1f;
         PauseRace(false);
+        if(practice==null && layout.Pit.Length>1)
+        {
+            var bay=race.Bay;
+            model.ServiceBay=new Transform3D(Basis.FromEuler(RoadRotation(bay.Position,bay.Forward)),
+                World(bay.Position,world.HeightAt(bay.Position)-.10f));
+        }
         UpdateVehicle(0);
         if(practice==null && layout.Pit.Length>1 && DisplayServer.GetName()!="headless" &&
             !(isolated && OS.GetCmdlineUserArgs().Contains("--cold-crew")))
@@ -573,14 +579,10 @@ public partial class Studio
         model.SetRevLights(RaceCar.LightCount(race.Rpm));
         model.BrakeHeat(dt,race.Gear<0?0:race.Brake,race.Speed);
         model.ServiceVariation=race.CompletedStops%3;
-        model.GarageRadio(radioTime>0 && speaker=="PIT WALL");
+        if(practice==null && race.Bay.Offset>0)
+            model.StaffGarage(layout.PitSide,quality==0,race.Bay.Offset,runTick,radioTime>0 && speaker=="PIT WALL");
         if(race.ArrivingAtPit && V.DistanceSquared(race.Position,race.Bay.Position)<80*80)
-        {
-            var bay=race.Bay;
-            var parked=new Transform3D(Basis.FromEuler(RoadRotation(bay.Position,bay.Forward)),
-                World(bay.Position,world.HeightAt(bay.Position)-.10f));
-            model.StageService(parked,layout.PitSide,quality==0,race.NextCompound,runTick*StepTime,bay.Offset);
-        }
+            model.StageService(model.ServiceBay,layout.PitSide,quality==0,race.NextCompound,runTick*StepTime);
         else model.ServicePose(race.LastService,race.ServiceRemaining,layout.PitSide,quality==0,
             race.CompletedStops,runTick,race.Bay.Offset);
     }

@@ -41,8 +41,13 @@ public partial class Studio
         if (inRecovery && !racePaused) { RecoveryHud(); if(backInPit) MenuNavigation(); return; }
         if(!racePaused && !hudHidden)
         {
-            Tower(24,22);
-            Locator();
+            // Timing is stopped in the box. Leave both sides clear for the
+            // marshal as the pit camera pans across left and right garages.
+            if(race.ServiceRemaining<=0)
+            {
+                Tower(24,22);
+                Locator();
+            }
             Dash(cx,h-77);
             Instruments(w,h-119);
             SignalHud(); GhostHud();

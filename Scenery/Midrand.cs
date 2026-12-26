@@ -8,6 +8,30 @@ public partial class CircuitWorld
 {
     MeshInstance3D? _midrand;
 
+    // At chase distance one pixel can cover several office windows. Filter
+    // the glass area and its illuminated fraction together across mip levels.
+    static ImageTexture OfficeWindows()
+    {
+        const int size=256;
+        var pixels=new byte[size*size*2];
+        var lights=new Random(1532);
+        for(int y=0;y<size;y+=4)
+        for(int x=0;x<size;x+=4)
+        {
+            byte lit=lights.NextSingle()<.31f?(byte)255:(byte)0;
+            for(int j=1;j<=2;j++)
+            for(int i=1;i<=2;i++)
+            {
+                int p=2*((y+j)*size+x+i);
+                pixels[p]=255;
+                pixels[p+1]=lit;
+            }
+        }
+        using var image=Image.CreateFromData(size,size,false,Image.Format.Rg8,pixels);
+        image.GenerateMipmaps();
+        return ImageTexture.CreateFromImage(image);
+    }
+
     // Three world-space ridges give the descent out of Leeukop parallax.
     // Fit them inside the onboard camera's 3 km far plane, even at T2.
     // The frontage, heights and roadside lights are an impression of Midrand.
@@ -72,6 +96,7 @@ public partial class CircuitWorld
                 render_mode unshaded, cull_disabled, fog_disabled;
                 uniform float darkness;
                 uniform float rain;
+                uniform sampler2D offices : repeat_enable, filter_linear_mipmap;
                 varying float height;
                 void vertex() {
                     height=VERTEX.y;
@@ -83,22 +108,20 @@ public partial class CircuitWorld
                     if(UV.x>1.5) {
                         float white=abs(mod(UV.y-TIME*23.,102.)-51.);
                         float red=abs(mod(UV.y+TIME*18.,74.)-37.);
-                        rgb+=glow*(vec3(1.,.89,.63)*(1.-smoothstep(.2,4.3,white))
-                            +vec3(.94,.22,.07)*(1.-smoothstep(.2,3.8,red)));
+                        float blur=.5*fwidth(UV.y);
+                        float head=max(4.3,blur);
+                        float tail=max(3.8,blur);
+                        rgb+=glow*(vec3(1.,.89,.63)*(4.3/head)*(1.-smoothstep(.2,head,white))
+                            +vec3(.94,.22,.07)*(3.8/tail)*(1.-smoothstep(.2,tail,red)));
                     } else if(UV.x>.5) {
-                        vec2 pane=vec2(UV.y/5.,height/4.);
-                        vec2 mask=abs(fract(pane)-.5);
-                        vec2 aa=clamp(fwidth(pane)*.4,vec2(.02),vec2(.27));
-                        vec2 glass=1.-smoothstep(vec2(.29)-aa,vec2(.29)+aa,mask);
-                        vec3 seed=fract(floor(pane).xyx*vec3(.1031,.103,.0973));
-                        seed+=dot(seed,seed.yzx+33.33);
-                        float light=fract((seed.x+seed.y)*seed.z);
-                        rgb+=glass.x*glass.y*mix(vec3(-.052),vec3(.91,.67,.39),glow*step(.69,light));
+                        vec2 pane=texture(offices,vec2(UV.y/5.,height/4.)/64.).rg;
+                        rgb+=vec3(-.052)*pane.r+vec3(.96,.72,.44)*glow*pane.g;
                     }
                     rgb=mix(rgb,mix(vec3(.58,.65,.71),vec3(.09,.13,.21),darkness),.72*rain);
                     ALBEDO=OUTPUT_IS_SRGB?rgb:pow(max(rgb,vec3(0.)),vec3(2.2));
                 }
                 """ } } };
+        ((ShaderMaterial)horizon.MaterialOverride).SetShaderParameter("offices",OfficeWindows());
         AddChild(horizon);
         return horizon;
     }
