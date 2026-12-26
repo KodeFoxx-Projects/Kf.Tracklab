@@ -272,7 +272,8 @@ public partial class Studio
         if(settingsPage==3) { WindOptions(x,y,r); return; }
         if(settingsPage==TuneResultsPage && lastTune!=null) { TuneResults(x,y,r,lastTune); return; }
         if(settingsPage is DevicePage or ResultDevicePage) { DeviceOptions(x,y,r); return; }
-        Button(new(x,y+66,108,28),"GPU & FPS",()=>GraphicsPage(DevicePage),hint:"Hardware, graphics driver and FPS counter");
+        graphicsDeviceButton=new(x,y+66,108,28);
+        Button(graphicsDeviceButton,"GPU & FPS",()=>GraphicsPage(DevicePage),hint:"Hardware, graphics driver and FPS counter");
         Label(device.Name,x+120,y+80,13,Text,bold,0,226);
         var window=GetWindow();
         var size=window.Size;

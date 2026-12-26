@@ -2,6 +2,11 @@
 
 ## TrackLab 0.5 development
 
+Build `0.5-20261226.100530` · Preview 102
+
+- Back from GPU & FPS returns keyboard and controller focus to the button that opened it. Benchmark hardware views still return to the selected result.
+- Flatbed and recovery messages use the same background queue as the incident that triggered them.
+
 Build `0.5-20261222.192406` · Preview 101
 
 - Impact, flag and driving phase messages now use the same ordered background log queue as radio calls. A slow write can no longer hold up that sequence while the queue has room. Markers, errors and exit still flush earlier messages.

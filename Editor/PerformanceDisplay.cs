@@ -10,7 +10,7 @@ public partial class Studio
     GraphicsDevice resultDevice=null!;
     string deviceCaption="";
     int deviceOrigin;
-    Rect2 deviceButton;
+    Rect2 deviceButton,graphicsDeviceButton;
 
     void ShowResultDevice(GraphicsDevice measured,string caption,Rect2 origin)
     {

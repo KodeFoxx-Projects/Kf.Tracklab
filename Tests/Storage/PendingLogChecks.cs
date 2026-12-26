@@ -38,9 +38,10 @@ internal static class PendingLogChecks
                     log.Write("radio","Double yellow");
                     log.Write("flag","DoubleYellow");
                     log.Write("event","driver=AI phase=STOPPING lap=1");
+                    log.Write("recovery","Flatbed prepared");
                 });
                 Check(incident.Wait(2000),"incident waits for disk");
-                for(int i=6;i<64;i++) log.Write("sample",i.ToString());
+                for(int i=7;i<64;i++) log.Write("sample",i.ToString());
                 Check(log.Revision==65 && log.Snapshot()[1].Kind=="library" && log.Snapshot().Last().Message=="63","live feed while blocked");
                 var full=Task.Run(()=>log.Write("fps-dip","65"));
                 Check(!full.Wait(50),"pressure bounded");

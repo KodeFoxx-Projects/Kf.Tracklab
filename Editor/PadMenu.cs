@@ -180,9 +180,13 @@ public partial class Studio
             }
             if(ReviewingCorner && example==null && drawnPage is {Dialog:Dialog.None,Subpage:2,Desk:false})
                 padArea=examplesButton;
-            if(page.Dialog==Dialog.Graphics && drawnPage.Dialog==Dialog.Graphics &&
-                drawnPage.Subpage==ResultDevicePage && page.Subpage==deviceOrigin)
-                padArea=deviceButton;
+            if(page.Dialog==Dialog.Graphics && drawnPage.Dialog==Dialog.Graphics)
+            {
+                if(drawnPage.Subpage==DevicePage && page.Subpage==0)
+                    padArea=graphicsDeviceButton;
+                if(drawnPage.Subpage==ResultDevicePage && page.Subpage==deviceOrigin)
+                    padArea=deviceButton;
+            }
             if(drawnPage.Dialog==Dialog.Layouts && page.Dialog==Dialog.Library && venueOriginArea.HasArea())
             {
                 padArea=venueOriginArea;

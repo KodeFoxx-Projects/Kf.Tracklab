@@ -1035,9 +1035,10 @@ public partial class Studio
                 Press(JoyButton.Start);
                 await Frame();
                 Check(dialog==Dialog.Graphics && padArea!=default,"open graphics via pad");
-                // Start on the Graphics tab. Down lands on Balanced.
+                // Down visits GPU & FPS, then the first quality option.
                 Press(JoyButton.DpadDown);
-                Press(JoyButton.DpadLeft);
+                Check(FocusedTarget().Area==graphicsDeviceButton,"D-pad reaches GPU & FPS");
+                Press(JoyButton.DpadDown);
                 for(int i=0;i<QualityNames.Length;i++)
                 {
                     if(i>0) Press(JoyButton.DpadRight);

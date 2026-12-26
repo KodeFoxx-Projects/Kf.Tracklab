@@ -211,12 +211,12 @@ public sealed class RunLog : IDisposable
         Persist(utc, entry, closing);
     }
 
-    // Keep an incident and the ensuing phase change together on the FIFO.
+    // Keep an incident, its phase changes and recovery together on the FIFO.
     // A synchronous flag or phase row would wait for the preceding impact.
     // Application crashes, errors and explicit markers still drain the queue.
     private static bool CanDefer(LogEntry entry) => entry.Kind switch
     {
-        "briefing" or "impact" or "flag" or "board" or "driver-error" or "speed" or
+        "briefing" or "impact" or "flag" or "board" or "driver-error" or "speed" or "recovery" or
         "library" or "tyres" or "radio" or "fps-dip" or "fps-recovery" or "stall" or "sample" or
         "frame-time" or "benchmark-device" or "tv-benchmark" => true,
         "event" => entry.Message.StartsWith("driver=", StringComparison.Ordinal) ||

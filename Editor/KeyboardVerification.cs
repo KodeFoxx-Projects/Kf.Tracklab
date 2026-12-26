@@ -134,7 +134,8 @@ public partial class Studio
             Pad(JoyButton.A); await frame();
             Check(settingsPage==DevicePage,"GPU and FPS page");
             Pad(JoyButton.B); await frame();
-            Check(dialog==Dialog.Graphics && settingsPage==0 && racePaused,"back from device to graphics");
+            Check(dialog==Dialog.Graphics && settingsPage==0 && racePaused &&
+                FocusedTarget().Area==graphicsDeviceButton,"back to GPU & FPS in graphics");
             Pad(JoyButton.DpadDown);
             if(FocusedTarget().Hint.Contains("Hardware")) Pad(JoyButton.DpadDown);
         }
