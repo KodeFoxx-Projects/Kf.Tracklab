@@ -16,7 +16,7 @@ public partial class Studio
     int historyNext,historyCount,coastCount,shotNumber;
     int recoveryShot=-1, recoveryFleet=-1;
     const int RecoveryShots=7;
-    bool inRecovery,backInPit,replayedHit;
+    bool inRecovery,backInPit,replayedHit,skipDriverTow;
     RaceCar? doubleCar;
     RecoveryRig? rig, stagedRig, carrierPreview;
     ulong previewStarted;
@@ -66,12 +66,15 @@ public partial class Studio
 
     void BeginRecovery()
     {
+        // The general recovery gate allows a little residual motion. A
+        // requested tow has full braking until the car is stationary.
+        if(race.DriverRequestedTow && race.Speed>0) return;
         model.CabinView(false);
         sound.ResetBroadcastSound();
         inRecovery=true; backInPit=replayedHit=false;
         reel=accumulator=0;
         multiplier=1;
-        model.Visible=route.Visible=false;
+        model.Visible=route.Visible=comparisonMesh.Visible=false;
         wreckAt=model.Transform;
         incidentPoint=race.Position;
         var road=SurfaceMap.Project(layout.Road,incidentPoint);
@@ -87,14 +90,16 @@ public partial class Studio
         recoveryShot=Next(recoveryShot,seed,RecoveryShots);
         recoveryFleet=Next(recoveryFleet,seed/RecoveryShots,RecoveryRig.FleetCount);
         shotNumber++;
-        if(race.ParkedByEngineer || race.ThermalFailure)
+        if(race.DriverRequestedTow || race.ParkedByEngineer || race.ThermalFailure)
         {
-            // Cooling can fail long after the radiator strike. Preserve the
-            // actual wreck, without replaying that old impact at a new site.
+            // A deliberate stop or delayed cooling failure has no new
+            // impact to replay. Load the actual car where it stopped.
             reel=TruckCut;
-            string reason=race.ThermalFailure?"Engine overheated":"Parked on instruction";
+            string reason=race.DriverRequestedTow?"Driver requested flatbed":
+                race.ThermalFailure?"Engine overheated":"Parked on instruction";
             playtest?.Write("recovery",reason+" · "+DrivingContext());
-            TowShot(0);
+            if(skipDriverTow) FinishTow(true);
+            else TowShot(0);
             return;
         }
         world.ShowBarrierHit();
@@ -240,7 +245,7 @@ public partial class Studio
         sound.ShutDownWreck();
         doubleCar?.QueueFree(); doubleCar=null;
         model.ClearDebris(); model.Visible=true;
-        if(stagedRig==null) PrepareCarrier(); // parked by the engineer, or replay skipped
+        if(stagedRig==null) PrepareCarrier(); // no impact replay, or replay skipped
         rig=stagedRig!;
         stagedRig=null;
         rig.Show();
@@ -454,6 +459,13 @@ public partial class Studio
     void FinishTow(bool skip)
     {
         if(backInPit) return;
+        // A keyboard skip can arrive during braking, before the pickup
+        // position and carrier have been chosen. Honour it at the stop.
+        if(skip && race.DriverRequestedTow && !inRecovery)
+        {
+            skipDriverTow=true;
+            return;
+        }
         model.CabinView(false);
         inRecovery=backInPit=true;
         reel=GarageCut;
@@ -465,16 +477,17 @@ public partial class Studio
         wreckShadow=null;
         sound.Stop();
         WriteRecords();
-        bool voluntary=race.ParkedByEngineer;
+        bool requested=race.DriverRequestedTow, voluntary=requested || race.ParkedByEngineer;
         lastRacingLap=race.Lap;
         playtest?.Write("recovery","Before garage reset · "+DrivingContext());
         race.ResetCar();
         model.Repair();
         model.SetCompound(race.Compound);
-        Brief("Garage repair · Suspension, bodywork, aerodynamics and cooling restored");
+        Brief(requested?"Driver requested flatbed · Back in the garage":
+            "Garage repair · Suspension, bodywork, aerodynamics and cooling restored");
         playtest?.Write("recovery",skip?"Skipped to garage":"Back in garage");
         Radio("",skip || voluntary?"pitready":"garagecheck",priority:3);
-        if(!skip) Radio("","carecopy",true,3);
+        if(!skip && !requested) Radio("","carecopy",true,3);
         QueueRedraw();
     }
     void ClearRecovery()
@@ -485,7 +498,7 @@ public partial class Studio
         wreckShadow=null;
         rig?.QueueFree(); stagedRig?.QueueFree(); doubleCar?.QueueFree();
         rig=stagedRig=null; doubleCar=null;
-        inRecovery=backInPit=false;
+        inRecovery=backInPit=skipDriverTow=false;
         historyNext=historyCount=coastCount=0;
         reel=0;
     }

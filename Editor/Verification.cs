@@ -1686,9 +1686,9 @@ public partial class Studio
             var beforeDemo=race.ExportLearning();
             float bestBefore=times.Best[0];
             PauseRace(true); AskCrash();
-            Check(confirmCrash,"force crash requires confirmation");
+            Check(recoveryPrompt==RecoveryPrompt.Crash,"force crash requires confirmation");
             RaceInput(new InputEventKey{Keycode=Key.Escape});
-            Check(!confirmCrash && racePaused && !race.StagingCrash,"cancel stunt without changing run");
+            Check(!ConfirmingRecovery && racePaused && !race.StagingCrash,"cancel stunt without changing run");
             AskCrash(); ConfirmCrash();
             Check(!racePaused && race.StagingCrash && race.Phase=="STUNT","stage crash");
             for(int i=0;i<140 && !inRecovery;i++) TickSession(.1);

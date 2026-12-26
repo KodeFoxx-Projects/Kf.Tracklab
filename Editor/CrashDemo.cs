@@ -5,25 +5,46 @@ namespace TrackLab;
 public partial class Studio
 {
     const string CrashApproachNotice="AI driving to the next suitable turn  ·  Timing stopped";
-    bool confirmCrash;
+    enum RecoveryPrompt { None, Crash, Tow }
+    RecoveryPrompt recoveryPrompt;
+    bool ConfirmingRecovery => recoveryPrompt!=RecoveryPrompt.None;
+    bool CanCallTow => practice==null && racePaused && !inRecovery && race.CanRequestFlatbed;
     bool CanStageCrash => practice==null && racePaused && !inRecovery && !race.NeedsRecovery && !race.StagingCrash;
 
     void AskCrash()
     {
         if (!CanStageCrash) return;
-        confirmCrash = true;
+        recoveryPrompt = RecoveryPrompt.Crash;
         targets.Clear();
         QueueRedraw();
     }
 
-    void CancelCrash()
+    void AskTow()
     {
-        confirmCrash = false;
+        if(!CanCallTow) return;
+        recoveryPrompt = RecoveryPrompt.Tow;
         targets.Clear();
         QueueRedraw();
     }
 
-    void CrashPrompt()
+    void ConfirmTow()
+    {
+        if(recoveryPrompt!=RecoveryPrompt.Tow || !CanCallTow || !race.RequestFlatbed()) return;
+        DismissRecoveryPrompt();
+        stamping=pitCalled=false;
+        PauseRace(false);
+        DriverTowRadio();
+        playtest?.Write("recovery","Driver confirmed flatbed · "+DrivingContext());
+    }
+
+    void DismissRecoveryPrompt()
+    {
+        recoveryPrompt = RecoveryPrompt.None;
+        targets.Clear();
+        QueueRedraw();
+    }
+
+    void DrawRecoveryPrompt()
     {
         targets.Clear();
         float cx = Size.X / 2, cy = Size.Y / 2;
@@ -31,22 +52,25 @@ public partial class Studio
         Box(new Rect2(Vector2.Zero, Size), new Color("080b11bf"));
         FloatBox(body, 16);
         Box(body, Panel, 16);
-        Label("STUNT  /  IMPACT REPLAY", cx, cy-95, 13, Warning, bold, .5f);
-        Label("Force a crash?", cx, cy-58, 25, Text, bold, .5f);
-        Label(race.CanApproachCrash ? "The AI will drive on and miss a turn ahead." :
+        bool tow=recoveryPrompt==RecoveryPrompt.Tow;
+        Label(tow?"PIT WALL  /  RECOVERY":"STUNT  /  IMPACT REPLAY", cx, cy-95, 13, Warning, bold, .5f);
+        Label(tow?"Call a flatbed?":"Force a crash?", cx, cy-58, 25, Text, bold, .5f);
+        Label(tow ? "This ends your current lap and stops the car." :
+            race.CanApproachCrash ? "The AI will drive on and miss a turn ahead." :
             "Start a rolling crash demo at a suitable barrier.", cx, cy-19, 15, Text, medium, .5f);
-        Label("Watch the impact replay and tow back to the garage.", cx, cy+5, 15, Text, medium, .5f);
+        Label(tow?"The flatbed will take you back to the garage.":
+            "Watch the impact replay and tow back to the garage.", cx, cy+5, 15, Text, medium, .5f);
         Label("Your lap records and circuit stay safe.", cx, cy+33, 14, Dim, medium, .5f);
         // The pause button is on the right. A double-click cannot confirm.
-        Button(new(cx-219, cy+60, 211, 44), "Force crash", ConfirmCrash, primary:true);
-        Button(new(cx+8, cy+60, 211, 44), "Cancel   Esc", CancelCrash,padDefault:true);
+        Button(new(cx-219, cy+60, 211, 44), tow?"Call flatbed":"Force crash", tow?ConfirmTow:ConfirmCrash, primary:true);
+        Button(new(cx+8, cy+60, 211, 44), "Cancel   Esc", DismissRecoveryPrompt,padDefault:true);
         MouseDefaultCursorShape = Hit(pointer)?.Click != null ? CursorShape.PointingHand : CursorShape.Arrow;
     }
 
     void ConfirmCrash()
     {
-        if (!confirmCrash || !CanStageCrash) return;
-        CancelCrash();
+        if (recoveryPrompt!=RecoveryPrompt.Crash || !CanStageCrash) return;
+        DismissRecoveryPrompt();
         if (!race.TryStageCrash())
         {
             Notify("No clear run to a barrier on this circuit. Your lap is still paused.");

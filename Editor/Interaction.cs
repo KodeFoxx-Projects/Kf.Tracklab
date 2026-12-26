@@ -386,9 +386,9 @@ public partial class Studio
         {
             GetViewport().SetInputAsHandled(); return;
         }
-        if (!confirmExit && confirmCrash)
+        if (!confirmExit && ConfirmingRecovery)
         {
-            if(k.Keycode==Key.Escape) CancelCrash();
+            if(k.Keycode==Key.Escape) DismissRecoveryPrompt();
             GetViewport().SetInputAsHandled(); return;
         }
         if (DisplayKey(k))

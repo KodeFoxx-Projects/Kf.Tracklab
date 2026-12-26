@@ -74,10 +74,10 @@ public partial class Studio
             // Spectate past the auto-hide timeout in every view.
             controlsTime=0;
             await ClickAt(cx+126,81);
-            Check(confirmCrash && racePaused,"stunt confirmation "+angle);
+            Check(recoveryPrompt==RecoveryPrompt.Crash && racePaused,"stunt confirmation "+angle);
             if(angle==Chase.Chase) await capture("Nav-Confirm");
             await ClickAt(cx+115,cy+81);
-            Check(!confirmCrash && racePaused,"cancel stunt "+angle);
+            Check(!ConfirmingRecovery && racePaused,"cancel stunt "+angle);
             var exit=PauseExitButton.GetCenter();
             await TestExit(exit.X,exit.Y);
             Esc();
@@ -86,9 +86,9 @@ public partial class Studio
             Check(racePaused,"visible pause "+angle);
             var crash=PauseCrashButton.GetCenter();
             await ClickAt(crash.X,crash.Y);
-            Check(confirmCrash && racePaused && !race.StagingCrash,"pause menu opens confirmation "+angle);
+            Check(recoveryPrompt==RecoveryPrompt.Crash && racePaused && !race.StagingCrash,"pause menu opens confirmation "+angle);
             Esc();
-            Check(!confirmCrash && racePaused && !race.StagingCrash,"Esc cancels without resuming "+angle);
+            Check(!ConfirmingRecovery && racePaused && !race.StagingCrash,"Esc cancels without resuming "+angle);
             if(angle==Chase.Chase)
             {
                 await capture("Nav-Paused");
@@ -110,6 +110,27 @@ public partial class Studio
         }
         CameraMode(Chase.Chase);
         await capture("Nav-Hotlap");
+        // The two prompts share a confirmation button. A tow must never stage a crash.
+        if(!race.AutoDrive) SwitchDriver();
+        for(int i=0;i<600 && (!race.CanRequestFlatbed || race.Speed<15);i++) TickSession(.05);
+        SwitchDriver();
+        PauseRace(true);
+        await frame();
+        Check(NextMenuFocus(PauseBoxButton,Vector2.Right)==PauseTowButton,"pit row stays horizontal");
+        var tow=PauseTowButton.GetCenter();
+        await ClickAt(tow.X,tow.Y);
+        await capture("Nav-Flatbed");
+        Check(recoveryPrompt==RecoveryPrompt.Tow && FocusedTarget().Click==DismissRecoveryPrompt,"safe tow prompt");
+        await ClickAt(cx-115,cy+81);
+        Check(race.DriverRequestedTow && !race.StagingCrash && !race.LapValid,"manual tow ends the lap");
+        for(int i=0;i<400 && !inRecovery;i++) TickSession(.05);
+        Check(inRecovery && race.Speed==0 && race.ImpactCount==0 && doubleCar==null,"stationary pickup without impact");
+        for(int i=0;i<180 && reel<(LiftCut+DriveCut)*.5f;i++) TickSession(.05);
+        await capture("Nav-Lift");
+        for(int i=0;i<300 && !backInPit;i++) TickSession(.05);
+        Check(backInPit && !race.DriverRequestedTow && race.Phase=="PIT BOX","tow returned to garage");
+        await capture("Nav-Recovered");
+        RestartSession();
         PauseRace(true); AskCrash(); ConfirmCrash();
         for(int i=0;i<700 && !backInPit;i++) TickSession(.1);
         Check(backInPit,"recovery");

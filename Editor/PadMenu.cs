@@ -13,11 +13,11 @@ public partial class Studio
     // Targets are rebuilt on every draw. Never activate a callback from
     // the previous screen if another button arrives before the next draw.
     readonly record struct PadPage(Dialog Dialog, bool Home, bool Controller, bool Paused,
-        bool Pit, bool Crash, bool Exit, bool Mix, bool Desk, bool Help, bool Weather, bool Forecast, VoiceList Voices,
+        bool Pit, RecoveryPrompt Prompt, bool Exit, bool Mix, bool Desk, bool Help, bool Weather, bool Forecast, VoiceList Voices,
         bool Laps,bool List,bool Recovery,int Subpage);
     PadPage drawnPage;
     PadPage CurrentPage => new(dialog,home,controllerOpen,view==View.Race && racePaused,
-        pitPanel,confirmCrash,confirmExit,mixOpen,deskOpen,pauseHelp,weatherChoice>=0,forecastOpen,voiceList,
+        pitPanel,recoveryPrompt,confirmExit,mixOpen,deskOpen,pauseHelp,weatherChoice>=0,forecastOpen,voiceList,
         lapScreen,lapScreen && lapList,backInPit,MenuSubpage);
     int MenuSubpage => sceneLab!=null ? -100 : deskOpen ? (deskTab!=0?1:InLogReport?2:0) : ReviewingCorner ? (example==null?1:2) : dialog switch {
         Dialog.Graphics=>settingsPage,
@@ -62,7 +62,7 @@ public partial class Studio
     {
         if(input is not (InputEventPanGesture or InputEventMouseButton { Pressed:true,
             ButtonIndex:MouseButton.WheelDown or MouseButton.WheelUp })) return false;
-        if(confirmExit || confirmCrash || mixOpen || deskOpen || drag!=Drag.None || drawnPage!=CurrentPage) return false;
+        if(confirmExit || ConfirmingRecovery || mixOpen || deskOpen || drag!=Drag.None || drawnPage!=CurrentPage) return false;
         var area=lapScreen?listRect:dialog is Dialog.Library or Dialog.Layouts or Dialog.Telemetry?menuList:default;
         if(!area.HasArea()) return false;
         int direction;
@@ -167,6 +167,11 @@ public partial class Studio
                 ? VoiceField(drawnPage.Voices) : default;
             if(page.Dialog==Dialog.Setup && drawnPage.Dialog is Dialog.StartWeather or Dialog.StartReview)
                 padArea=weatherButton;
+            if(drawnPage.Prompt!=RecoveryPrompt.None && page.Prompt==RecoveryPrompt.None && page.Paused)
+            {
+                padArea=drawnPage.Prompt==RecoveryPrompt.Tow?PauseTowButton:PauseCrashButton;
+                keyboardFocus=!usingPad;
+            }
             if(drawnPage.Subpage==-100 && page.Paused && !confirmExit && sceneLab==null)
             {
                 padArea=PauseLabButton;
@@ -260,7 +265,7 @@ public partial class Studio
         if(!confirmExit && controllerOpen && (padTesting || bindAction>=0 || tuneDrag>=0)) return false;
         var code=key.Keycode;
         if(WorkshopKey(key)) return true;
-        if(!confirmExit && !confirmCrash)
+        if(!confirmExit && !ConfirmingRecovery)
         {
             if(ReviewingCorner && key.ShiftPressed && code is Key.Left or Key.Right)
             { MoveLessonCursor(code==Key.Left?-1:1); return true; }
@@ -277,7 +282,7 @@ public partial class Studio
         if(code==Key.Escape)
         {
             if(!confirmExit && !deskOpen && voiceList!=VoiceList.Closed) { SetVoiceList(VoiceList.Closed); return true; }
-            bool back=keyboardFocus && dialog==Dialog.None && !confirmExit && !confirmCrash && !deskOpen;
+            bool back=keyboardFocus && dialog==Dialog.None && !confirmExit && !ConfirmingRecovery && !deskOpen;
             if(dialog is not (Dialog.StartWeather or Dialog.StartTyres or Dialog.StartReview))
                 keyboardFocus=false;
             QueueRedraw();
@@ -285,14 +290,14 @@ public partial class Studio
                 return PadMenuButton(JoyButton.B);
             return back && home;
         }
-        if(code==Key.Space && keyboardFocus && !confirmExit && !confirmCrash)
+        if(code==Key.Space && keyboardFocus && !confirmExit && !ConfirmingRecovery)
         {
             ActivateMenuFocus();
             return true;
         }
         if(code is not (Key.Tab or Key.Left or Key.Right or Key.Up or Key.Down or Key.Enter or Key.KpEnter))
             return false;
-        if(!confirmExit && !confirmCrash && !deskOpen)
+        if(!confirmExit && !ConfirmingRecovery && !deskOpen)
         {
             // Timing views own their shortcuts. In History, Up/Down moves
             // focus to controls and Tab returns to the graph.
@@ -304,7 +309,8 @@ public partial class Studio
             if(sceneLab==null && dialog==Dialog.None && view==View.Race && racePaused && !pitPanel && !pauseHelp && !forecastOpen)
             {
                 if(weatherChoice<0 && code is (Key.Left or Key.Right) &&
-                    (!keyboardFocus || key.ShiftPressed || padArea!=PauseWeatherButton && padArea!=PauseLabButton)) return false;
+                    (!keyboardFocus || key.ShiftPressed || padArea!=PauseWeatherButton && padArea!=PauseLabButton &&
+                        padArea!=PauseBoxButton && padArea!=PauseTowButton)) return false;
                 if(weatherChoice>=0 && code is (Key.Left or Key.Right or Key.Enter or Key.KpEnter) &&
                     (!keyboardFocus || drawnPage==CurrentPage && FocusedTarget().Pad==PadFocus.Initial)) return false;
             }
@@ -361,7 +367,7 @@ public partial class Studio
         var next=current;
         // A split row must not pull Down past a nearer full-width button.
         bool pauseColumn=direction.Y!=0 && view==View.Race && racePaused && dialog==Dialog.None &&
-            !confirmExit && !confirmCrash && !mixOpen && !deskOpen && !pitPanel && !lapScreen &&
+            !confirmExit && !ConfirmingRecovery && !mixOpen && !deskOpen && !pitPanel && !lapScreen &&
             !forecastOpen && weatherChoice<0 && sceneLab==null && current.End.X<=PauseLeft+264;
         for(int i=FirstMenuTarget();i<targets.Count;i++)
         {
@@ -375,7 +381,8 @@ public partial class Studio
             float side=Math.Abs(delta.Cross(direction));
             // These panels mix wide and narrow rows. Left/right stays on a
             // single row. Up/down visits the next row, then the closest column.
-            bool rows=!mixOpen && (!confirmExit && (playback!=null || libraryOpen) ||
+            bool rows=direction.X!=0 && racePaused && (current==PauseBoxButton || current==PauseTowButton) ||
+                !mixOpen && (!confirmExit && (playback!=null || libraryOpen) ||
                 dialog is Dialog.KerbPaint or Dialog.Barriers || dialog==Dialog.Graphics && !controllerOpen ||
                 weatherChoice>=0 && dialog==Dialog.None && !confirmExit && !deskOpen);
             if(rows && direction.X!=0 && side>=1) continue;
@@ -438,7 +445,7 @@ public partial class Studio
         if(ReviewingCorner && button is JoyButton.LeftShoulder or JoyButton.RightShoulder)
         { MoveLessonCursor(button==JoyButton.LeftShoulder?-1:1); return true; }
         if(WorkshopButton(button)) return true;
-        if(!confirmExit && !confirmCrash && button is JoyButton.LeftShoulder or JoyButton.RightShoulder &&
+        if(!confirmExit && !ConfirmingRecovery && button is JoyButton.LeftShoulder or JoyButton.RightShoulder &&
             (deskOpen || dialog is Dialog.Library or Dialog.Layouts))
         {
             int step=button==JoyButton.LeftShoulder?-1:1;
@@ -466,7 +473,7 @@ public partial class Studio
         if (button==JoyButton.B)
         {
             if (confirmExit) CancelExit();
-            else if (confirmCrash) CancelCrash();
+            else if (ConfirmingRecovery) DismissRecoveryPrompt();
             else if (controllerOpen && driftAxis>=0) ClearPadTest();
             else if (controllerOpen) ControllerOptions();
             else if (dialog==Dialog.Graphics) { if(!BackToGraphics()) GraphicsOptions(); }
@@ -483,13 +490,13 @@ public partial class Studio
             else return false;
             return true;
         }
-        if(!confirmExit && !confirmCrash && dialog==Dialog.None && weatherChoice>=0 &&
+        if(!confirmExit && !ConfirmingRecovery && dialog==Dialog.None && weatherChoice>=0 &&
             button is JoyButton.LeftShoulder or JoyButton.RightShoulder)
         {
             if(!forecastOpen) StepWeather(button==JoyButton.LeftShoulder?-1:1);
             return true;
         }
-        if(!confirmExit && !confirmCrash && !pitPanel && !pauseHelp && practice==null &&
+        if(!confirmExit && !ConfirmingRecovery && !pitPanel && !pauseHelp && practice==null &&
             dialog==Dialog.None && view==View.Race && racePaused && sessionMap!=null &&
             button is JoyButton.LeftShoulder or JoyButton.RightShoulder)
         {

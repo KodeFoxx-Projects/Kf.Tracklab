@@ -233,7 +233,8 @@ public sealed partial class HotLap
         float progress = Progress;
         V previous = Position;
         var previousVelocity = CarVelocity();
-        if (RedStop)
+        if (DriverRequestedTow && Speed>1) (steer, throttle, brake) = Drive(dt);
+        else if (RedStop)
         {
             steer = throttle = TargetSpeed = DriverError = 0;
             brake = 1;

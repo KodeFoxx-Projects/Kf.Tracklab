@@ -373,6 +373,15 @@ public partial class Studio
         Radio("",answer,true,order:command);
     }
 
+    void DriverTowRadio()
+    {
+        ResetRadio();
+        multiplier=1;
+        previewTime=0;
+        if(race.Speed>0) Radio("","park",priority:3);
+        Brief("Driver requested a flatbed · Current lap cancelled");
+    }
+
     void FlagCall(TrackFlag flag)
     {
         if(flag is TrackFlag.Red or TrackFlag.Black or TrackFlag.Chequered || race.Phase is "PIT BOX" or "SERVICE")
@@ -382,9 +391,9 @@ public partial class Studio
         }
         if(flag==TrackFlag.Red)
         {
-            if(race.ParkedByEngineer)
+            if(race.DriverRequestedTow || race.ParkedByEngineer)
             {
-                // A deliberate retirement already has a park order and readback.
+                // Only confirm dispatch. There was no accident to check on.
                 Radio("","flatbed",priority:3);
                 return;
             }
@@ -418,7 +427,7 @@ public partial class Studio
         }
         if(flag is TrackFlag.Yellow or TrackFlag.DoubleYellow)
         {
-            if(!race.ParkedByEngineer && (!underCaution || flag==TrackFlag.DoubleYellow))
+            if(!race.DriverRequestedTow && !race.ParkedByEngineer && (!underCaution || flag==TrackFlag.DoubleYellow))
             {
                 underCaution=true;
                 MarshalCall((flag==TrackFlag.DoubleYellow?"double":"yellow")+race.YellowSector);

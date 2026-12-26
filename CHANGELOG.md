@@ -2,6 +2,11 @@
 
 ## TrackLab 0.5 development
 
+Build `0.5-20261226.114426` · Preview 109
+
+- On track in a Hotlap, choose **Pause → Flatbed… → Call flatbed**. The car stops, the crew picks it up and the truck takes you back to the garage. Cancelling leaves the lap untouched. Confirming ends it without staging a crash.
+- Choose **Pit now** for an immediate return. During pickup, press Space or A to skip to the garage.
+
 Build `0.5-20261226.113101` · Preview 108
 
 - Press Ctrl + F3 during a Hotlap and choose **Drive live**. Change the sun, rain, lights and camera while you or the AI drive. Drive live starts untimed practice. Closing the panel keeps the weather and restores your graphics preferences.

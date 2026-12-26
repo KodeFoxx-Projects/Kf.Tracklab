@@ -285,8 +285,8 @@ public partial class Studio
         GD.Print("All laps, shared comparison, keyboard and controller passed");
         GD.Print("Session comparison, clean sectors and untimed fallback passed");
         AskCrash();
-        Check(confirmCrash,"force crash visible");
-        CancelCrash(); Check(!confirmCrash && racePaused,"force crash cancelled");
+        Check(recoveryPrompt==RecoveryPrompt.Crash,"force crash visible");
+        DismissRecoveryPrompt(); Check(!ConfirmingRecovery && racePaused,"force crash cancelled");
         GoHome(); Check(returnToStart && confirmExit,"start confirmation");
         CancelExit(); Check(view==View.Race && racePaused,"cancel preserves paused run");
         GoHome(); KeyPress(Key.Enter);

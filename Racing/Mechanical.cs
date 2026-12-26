@@ -52,6 +52,7 @@ public sealed partial class HotLap
     public int SuspensionWheel { get; private set; } = -1;
     public bool SuspensionBroken { get; private set; }
     public bool ParkedByEngineer { get; private set; }
+    public bool DriverRequestedTow { get; private set; }
     public bool KerbFailure { get; private set; }
     public bool DriverRequestsHelp { get; private set; }
     public int DamageEvent { get; private set; }
@@ -111,7 +112,7 @@ public sealed partial class HotLap
         CoolingDamaged=ThermalWarning=ThermalFailure=false;
         CoolantTempC=88;
         SuspensionWheel = -1;
-        SuspensionBroken = DriverRequestsHelp = KerbFailure = ParkedByEngineer = false;
+        SuspensionBroken = DriverRequestsHelp = KerbFailure = ParkedByEngineer = DriverRequestedTow = false;
     }
 
     private void ReportDamage(bool kerb)
@@ -199,19 +200,35 @@ public sealed partial class HotLap
         SuspensionBroken = severe || MechanicalRisk >= 1;
     }
 
-    /// <summary>Retire a damaged car in place. The normal red-flag deceleration
-    /// keeps slowing the car to a stop before dispatching recovery.</summary>
+    public bool CanRequestFlatbed => _state == State.Running && Surface != Surface.Pit &&
+        !IsPractice && !RedStop && !StagingCrash;
+
+    /// <summary>Commit a confirmed request without adding damage. Red-flag braking
+    /// brings the car to rest from its current speed.</summary>
+    public bool RequestFlatbed()
+    {
+        if (!CanRequestFlatbed) return false;
+        DriverRequestedTow = true;
+        LastCrossingTimed = false;
+        StopForRecovery();
+        return true;
+    }
+
+    /// <summary>Retire a damaged car on the engineer's instruction.</summary>
     public bool ParkForRecovery()
     {
         if (IsPractice || RedStop || StagingCrash || Damage == 0 ||
             _state is not (State.Running or State.Departing)) return false;
         ParkedByEngineer = true;
-        LapValid = FinishRequested = false;
-        InvalidateSplits();
+        StopForRecovery();
+        return true;
+    }
+
+    private void StopForRecovery()
+    {
         Hazard(TrackFlag.DoubleYellow, 3);
         _stoppage = TrackFlag.Red;
         CutDrive();
-        return true;
     }
 
     // Gameplay loads are relative to the class impact resistance. A torn

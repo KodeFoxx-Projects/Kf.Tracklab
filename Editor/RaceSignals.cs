@@ -268,9 +268,13 @@ public partial class Studio
         return flag is TrackFlag.Yellow or TrackFlag.DoubleYellow && race.YellowSector>0
             ? title+"   /   SECTOR "+race.YellowSector : title;
     }
-    string FlagInstruction(TrackFlag flag) =>
-        previewTime<=0 && flag==TrackFlag.Red && race.NeedsRecovery
+    string FlagInstruction(TrackFlag flag)
+    {
+        if(previewTime<=0 && race.DriverRequestedTow && flag is TrackFlag.DoubleYellow or TrackFlag.Red)
+            return race.Speed>0?"Flatbed requested · Stopping":"Flatbed requested · Hold position";
+        return previewTime<=0 && flag==TrackFlag.Red && race.NeedsRecovery
             ? "Stop safely and wait for recovery" : Signals[(int)flag].Instruction;
+    }
 
     void SignalHud()
     {

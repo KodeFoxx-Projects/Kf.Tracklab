@@ -235,7 +235,7 @@ public partial class Studio
 
     void ScrubTelemetry(float axis,float dt)
     {
-        if(controllerOpen || confirmCrash || confirmExit || mixOpen || deskOpen || drag!=Drag.None || Math.Abs(axis)<=.2f) return;
+        if(controllerOpen || ConfirmingRecovery || confirmExit || mixOpen || deskOpen || drag!=Drag.None || Math.Abs(axis)<=.2f) return;
         // A small deflection makes metre-scale corrections possible on a long lap.
         float strength=(Math.Abs(axis)-.2f)/.8f;
         if(lapScreen)

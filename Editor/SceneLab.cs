@@ -22,7 +22,7 @@ public partial class Studio
     SceneLab? sceneLab;
     bool CanOpenLab=>view==View.Race && dialog==Dialog.None && practice==null && firstDrive==null &&
         !recordRace && !tvTest && !inRecovery && !race.NeedsRecovery && !race.StagingCrash &&
-        !backInPit && !deskOpen && !mixOpen && !confirmCrash && !pitPanel && !lapScreen &&
+        !backInPit && !deskOpen && !mixOpen && !ConfirmingRecovery && !pitPanel && !lapScreen &&
         weatherChoice<0 && !pauseHelp && !benchmarking;
     static bool LabIndirect=>RenderingServer.GetCurrentRenderingMethod()=="forward_plus";
 

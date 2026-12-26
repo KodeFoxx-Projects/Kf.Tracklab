@@ -168,7 +168,7 @@ public partial class Studio
         if(sceneLab!=null) CloseLab(false);
         FinishRaceSave();
         CancelCircuitFlyover();
-        confirmCrash=false;
+        recoveryPrompt=RecoveryPrompt.None;
         string result=changingWeather?"weather practice · untimed":$"fastest {TimeLabel(race.BestLap)}";
         store.Log($"Finished {carClass} / lap {(backInPit?lastRacingLap:race.Lap)} / {result}", "end");
         if(practice==null) WriteRecords();
@@ -221,7 +221,7 @@ public partial class Studio
         }
         // A fresh start and every resume need a new neutral sample before
         // a pedal held in a menu can take the wheel from the AI.
-        if(!value) confirmCrash=pitPanel=padArmed=false;
+        if(!value) { recoveryPrompt=RecoveryPrompt.None; pitPanel=padArmed=false; }
         racePaused=value;
         if(!value) controlsTime=Math.Max(controlsTime,3.5f);
         sound.Silence(value||muted);
@@ -384,7 +384,7 @@ public partial class Studio
             PracticeInput(key.Keycode);
             return;
         }
-        if (confirmCrash) { if(key.Keycode==Key.Escape) CancelCrash(); return; }
+        if (ConfirmingRecovery) { if(key.Keycode==Key.Escape) DismissRecoveryPrompt(); return; }
         if(racePaused && weatherChoice>=0 && forecastOpen)
         {
             if(key.Keycode==Key.Escape) OpenForecast(false);
@@ -410,7 +410,12 @@ public partial class Studio
             return;
         }
         if (race.StagingCrash && key.Keycode is not (Key.Escape or Key.C or Key.V or Key.H or Key.M)) return;
-        if (!racePaused && (inRecovery || race.NeedsRecovery)) { RecoveryInput(key.Keycode); return; }
+        if (inRecovery || race.NeedsRecovery)
+        {
+            if(!racePaused) RecoveryInput(key.Keycode);
+            else if(key.Keycode==Key.Escape) PauseRace(false);
+            return;
+        }
         switch(key.Keycode)
         {
             case Key.Up: case Key.Left: case Key.Right: case Key.Down: case Key.Space:

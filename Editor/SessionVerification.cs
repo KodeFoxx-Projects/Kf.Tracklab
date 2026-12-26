@@ -219,10 +219,10 @@ public partial class Studio
                 Check(race.Learned>0 && times.Best[0]>0 && times.ByOwner![1][0]>0,"real timing and learning to protect");
                 RaceInput(new InputEventKey{Keycode=Key.Escape});
                 AskCrash();
-                Check(confirmCrash && racePaused,"stunt confirmation");
+                Check(recoveryPrompt==RecoveryPrompt.Crash && racePaused,"stunt confirmation");
                 var position=race.Position;
                 RaceInput(new InputEventKey{Keycode=Key.Escape});
-                Check(racePaused && !confirmCrash && !race.StagingCrash && race.Position==position,"cancel stunt");
+                Check(racePaused && !ConfirmingRecovery && !race.StagingCrash && race.Position==position,"cancel stunt");
                 int shot=recoveryShot, truck=recoveryFleet;
                 AskCrash(); ConfirmCrash();
                 Check(!racePaused && race.StagingCrash && race.AutoDrive!=manual && !race.LapValid,"explicit staged crash");

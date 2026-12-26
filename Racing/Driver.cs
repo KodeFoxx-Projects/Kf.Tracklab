@@ -277,7 +277,14 @@ public sealed partial class HotLap
         if (_apexMiss == null || _linesChanged) PlannedTrajectory();
         V target;
         float steeringDistance = 3.2f + Speed * .32f;
-        if (_state is State.Arriving or State.Departing)
+        if (DriverRequestedTow)
+        {
+            // Stay on the driving line through the bend instead of aiming
+            // straight at the outside wall or turning into the pits.
+            target = AimAt(Wrap(_road.Distance + steeringDistance));
+            TargetSpeed = 0;
+        }
+        else if (_state is State.Arriving or State.Departing)
         {
             float s = _pit.Distance;
             target = Bay.Point(_layout.Pit, s + 2.5f + Speed * .22f);
@@ -367,6 +374,12 @@ public sealed partial class HotLap
         }
         float turn = Math.Abs(sideDemand) / (capacity * TyreGrip);
         float reserve = MathF.Sqrt(Math.Max(.05f, 1 - turn * turn));
+        if (DriverRequestedTow)
+        {
+            // Reserve tyre force for steering, adding brake as the car straightens.
+            float available = GripWithDamage(Speed) * TyreGrip * reserve;
+            return (steer, 0, Math.Clamp(.9f * available / (_car.GripAt(Speed) * 1.04f), 0, 1));
+        }
         if (HasTornTyre) TargetSpeed=Math.Min(TargetSpeed,16);
         else if (_stoppage!=TrackFlag.None) TargetSpeed=Math.Min(TargetSpeed,22);
         else if (Damage>0) TargetSpeed=Math.Min(TargetSpeed,38);

@@ -11,7 +11,7 @@ public partial class Studio
     TraceMap? localMap;
     Rect2 listRect,lapTraceFocus,lapPickerFocus;
     bool SavedLaps=>dialog==Dialog.Telemetry;
-    bool CanOpenLaps=>!lapScreen && !confirmExit && !confirmCrash && !deskOpen && !mixOpen &&
+    bool CanOpenLaps=>!lapScreen && !confirmExit && !ConfirmingRecovery && !deskOpen && !mixOpen &&
         (SavedLaps && detail!=null && !loadingHistory && historyLaps.Rows.Count>0 ||
          dialog==Dialog.None && view==View.Race && racePaused && practice==null && !pitPanel && !pauseHelp && weatherChoice<0);
     string AllLapsTitle=>usingPad?padButtons[2]==JoyButton.Y?"All laps   ›":"All laps    Y":"All laps    L";

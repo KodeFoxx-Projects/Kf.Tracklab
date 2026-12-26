@@ -396,7 +396,7 @@ public partial class Studio
         int action=Array.IndexOf(padButtons,code);
         // A remapped Pause can open the menu, but must never steal the
         // menu's own selection and navigation controls once it is open.
-        bool mappedPause=view==View.Race && dialog==Dialog.None && !confirmCrash && action==2;
+        bool mappedPause=view==View.Race && dialog==Dialog.None && !ConfirmingRecovery && action==2;
         if(sceneLab is { Live:true })
         {
             if(code is JoyButton.DpadUp or JoyButton.DpadDown)

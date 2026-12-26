@@ -518,6 +518,9 @@ public sealed partial class HotLap
 
     internal void RecordLine(LineCoach coach,float dt)
     {
+        // A voluntary stop can carry the car past the white line under braking.
+        // Discard the interrupted sample without penalising the learned line.
+        if (DriverRequestedTow) { coach.Break(reason:"Flatbed requested"); return; }
         if (AutoDrive && Attacking && !PitRequested && !StagingCrash &&
             (Damage>0 || !WithinTrackLimits))
         { coach.Break(failedLine:true,reason:Damage>0?"Damage":"Track limits"); return; }

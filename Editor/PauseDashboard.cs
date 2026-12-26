@@ -8,6 +8,8 @@ public partial class Studio
     int comparisonChannel;
     float PauseLeft => (Size.X-Math.Min(Size.X-32,1010))/2;
     float PauseTop => (Size.Y-532)/2;
+    Rect2 PauseBoxButton => new(PauseLeft+22,PauseTop+132,108,33);
+    Rect2 PauseTowButton => new(PauseLeft+136,PauseTop+132,106,33);
     Rect2 PauseWeatherButton => new(PauseLeft+22,PauseTop+210,108,33);
     Rect2 PauseLabButton => new(PauseLeft+136,PauseTop+210,106,33);
     Rect2 PauseCrashButton => new(PauseLeft+22,PauseTop+249,220,33);
@@ -37,7 +39,10 @@ public partial class Studio
         IconButton(new(x+182,y+20,38,38),DisplayIcon,ToggleFullScreen,DisplayHint);
         Button(new(x,y+80,110,46),"Resume",()=>PauseRace(false),"play",true,padDefault:!pauseHelp);
         Button(new(x+118,y+80,102,46),"Pit wall",practice==null?TogglePitPanel:null);
-        Button(new(x,y+132,220,33),"Return to pit box",practice==null?()=>{RecoverCar();PauseRace(false);}:null);
+        Button(PauseBoxButton,"Pit now",practice==null?()=>{RecoverCar();PauseRace(false);}:null,
+            hint:"Return to the pit box immediately");
+        Button(PauseTowButton,"Flatbed…",CanCallTow?AskTow:null,
+            hint:CanCallTow?"Stop and call a flatbed to the garage":"Available on track during a Hotlap");
         Button(new(x,y+171,220,33),pauseHelp?"Back to timing":"Driving controls",practice==null?()=>pauseHelp=!pauseHelp:null);
         Button(PauseWeatherButton,"Weather",CanChangeWeather?()=>PreviewWeather(conditions):null,
             hint:CanChangeWeather?"Plan weather changes on this lap or restart in different conditions":

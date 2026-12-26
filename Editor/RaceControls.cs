@@ -31,6 +31,7 @@ public partial class Studio
     }
 
     string LapNotice => race.StagingCrash ? "Crash demo  ·  Untimed" :
+        race.DriverRequestedTow ? "Flatbed  ·  Lap cancelled" :
         !race.LapValid && race.FlyingLap && !race.PitRequested ? "Lap invalid  ·  Track limits" : "";
 
     void RaceHud()
@@ -94,7 +95,7 @@ public partial class Studio
         {
             if(pitPanel) { PitWallPanel(); return; }
             targets.Clear();
-            if(confirmCrash) { CrashPrompt(); return; }
+            if(ConfirmingRecovery) { DrawRecoveryPrompt(); return; }
             PauseDashboard();
         }
         var hovered=Hit(pointer);
