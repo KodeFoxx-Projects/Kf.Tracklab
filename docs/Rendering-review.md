@@ -173,7 +173,7 @@ wet=(-- --smoke --surface-probe --wet-cycle --wet-lamps --wet-profile)
 probe --disable-vsync --rendering-method gl_compatibility "${wet[@]}"
 probe --disable-vsync --rendering-method forward_plus "${wet[@]}"
 probe --disable-vsync --rendering-method gl_compatibility "${wet[@]}" --low-power
-for check in surface weather development drive-benchmark loading director-replay gamepad; do
+for check in surface weather development drive-benchmark auto-benchmark loading director-replay gamepad; do
     probe -- --smoke "--$check-probe"
 done
 python3 -B "$repo/tools/check_fps.py" "$game" --renderer gl_compatibility --captures fps-window
@@ -184,6 +184,7 @@ python3 -B "$repo/tools/check_fps.py" "$game" --renderer forward_plus --fullscre
 - **#193** Require 12 valid 1280 × 800 Compatibility rows per `summary.json` on the same build and adapter. Compare startup, first lens and spray frames, opening second and full pass against the Mac 30 FPS target. Check `warmWet` only activates on wet rows in the middle two runs.
 - **#202** Check the actual renderer, size and low-power flag in `Surface settings`. Each [wet cycle](Wet-road.md) should yield 21 focused `WetCost` samples, 15 crossings, three dry resets and 48 PNGs. Repeat interrupted runs.
 - **#223** Inspect the FPS on/off pairs at 960 × 600 and fullscreen, the GPU and benchmark result pages, loading, replay and pause. Compare the reported GPU and API with the active renderer. Record the Mac model, macOS version, display scaling and actual pixel sizes. The 150% 3D preset does not test desktop scaling.
+  - For Auto Tune, match the highlighted row in `Tune-Results.png` to the measured GPU in `Tune-GPU.png`. Look for `Auto tune probe passed` in `run.log`. In the final `auto-tune` summary in the private JSONL log, check that `elapsedMs` is below 60,000 and `restored=true` confirms the original settings were restored. If `run.log` says `Functional check only`, repeat in the foreground before reporting timings.
 
 ### 0.4 Mac preview observations
 

@@ -100,11 +100,8 @@ public partial class Studio
         {
             tvAll.Sort();
             double fps=MeasuredFps(tvAll.Count,tvPrevious-tvStart);
-            float syncHz=tuning && DisplayServer.GetName()!="headless" &&
-                DisplayServer.WindowGetVsyncMode()==DisplayServer.VSyncMode.Enabled
-                ?DisplayServer.ScreenGetRefreshRate(DisplayServer.WindowGetCurrentScreen()):0;
             var stats=new PassStats(fps,FrameMilliseconds(tvAll[(95*tvAll.Count-1)/100]),tvAll.Count(v=>v>=50000),
-                passGpuSamples==0?0:(float)(passGpuTime/passGpuSamples),syncHz);
+                passGpuSamples==0?0:(float)(passGpuTime/passGpuSamples),BenchmarkSyncHz());
             if(tuning)
             {
                 if(ContinueTune(stats)) return;

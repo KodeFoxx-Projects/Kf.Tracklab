@@ -35,7 +35,7 @@ public partial class Studio
     readonly record struct PassResult(string Mode,string Track,CarClass Car,Vector2I Size,
         string Quality,string Edges,bool Shadow,bool Focus,bool Flare,bool Drops,
         double Fps,float P95,int Slow,float GpuMs,float Seconds,int Filter,int Tape,int Limit,bool Economy,string Wind,int Crowd,
-        GraphicsDevice Device);
+        GraphicsDevice Device,bool DisplayPaced);
     PassResult latestPass,previousPass;
     string resultLabel="";
     // Frame-rate goals are review criteria, never caps on rendering or physics.
@@ -56,7 +56,12 @@ public partial class Studio
             : $"{prefix}   ·   Average met. P95 exceeds {FrameBudgetMs(target):F3} ms. {adjustment}";
     }
 
-    string BenchmarkAdvice() => latestPass.Limit==0 || latestPass.Limit>720?"Try Low power & scale.":
+    static float BenchmarkSyncHz()=>DisplayServer.GetName()!="headless" &&
+        DisplayServer.WindowGetVsyncMode()==DisplayServer.VSyncMode.Enabled
+        ?DisplayServer.ScreenGetRefreshRate(DisplayServer.WindowGetCurrentScreen()):0;
+
+    string BenchmarkAdvice() => latestPass.DisplayPaced?"FPS matches your display (VSync).":
+        latestPass.Limit==0 || latestPass.Limit>720?"Try Low power & scale.":
         latestPass.Shadow?"Try disabling track shadows.":
         !latestPass.Economy?"Try lighter scenery.":
         latestPass.Limit>540?"Try the 540p limit.":"Try a smaller window.";
@@ -210,7 +215,7 @@ public partial class Studio
 
     void FinishBenchmark(double fps,float p95Ms,int slowFrames)
     {
-        if(fps>0) RecordBenchmark(new(fps,p95Ms,slowFrames,0),"Showroom",SampleUs*.000001f);
+        if(fps>0) RecordBenchmark(new(fps,p95Ms,slowFrames,0,BenchmarkSyncHz()),"Showroom",SampleUs*.000001f);
         else playtest?.Write("benchmark","Cancelled");
         Open(Dialog.Graphics);
     }
@@ -226,7 +231,8 @@ public partial class Studio
         previousPass=latestPass;
         latestPass=new(mode,LapRecords.Key(track,layout,carClass),carClass,size,QualityNames[quality],EdgeLabel,
             useShadows,useFocus,useFlares,useLensDrops && quality>0,stats.Fps,stats.P95,stats.Slow,
-            stats.GpuMs,seconds,broadcast,tapeStrength,renderLimit,economyScenery,WindLabel,crowdLevel,measured);
+            stats.GpuMs,seconds,broadcast,tapeStrength,renderLimit,economyScenery,WindLabel,crowdLevel,measured,
+            DisplayPaced(stats,FrameGoal));
         resultLabel=$"{seconds:0.#} s / {QualityNames[quality]} / {EdgeLabel} / {size.X} × {size.Y}";
         string gpu=stats.GpuMs>0?Number(stats.GpuMs,"0.00"):"unavailable";
         float scale=GetWindow().Scaling3DScale;
@@ -319,7 +325,7 @@ public partial class Studio
                 primary:true,hint:lastTune==null?"Test settings in heavy rain":"Review or repeat auto tune");
         if(resultFps>0)
         {
-            Label(resultLabel,home?r-141:r,y+342,13,Dim,medium,1,home?270:406);
+            Label(resultLabel,home?r-141:r,y+342,13,Dim,medium,1,home?292:406);
             void Stat(float top,PassResult pass,bool latest)
             {
                 Color ink=latest?Text:Dim;

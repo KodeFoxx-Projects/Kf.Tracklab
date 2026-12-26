@@ -2,6 +2,10 @@
 
 ## TrackLab 0.5 development
 
+Build `0.5-20261226.121952` · Preview 111
+
+- Driving and showroom benchmarks explain when FPS follows the display refresh with VSync. A missed frame-time target still shows up in the results. The Performance preset leaves room for both screen dimensions.
+
 Build `0.5-20261226.120755` · Preview 110
 
 - Skip the flyover during loading and the simulation waits for the first driving view. The pit radio starts once the view is ready.
