@@ -1,5 +1,12 @@
 # TrackLab release notes
 
+## TrackLab 0.5 · Release candidate
+
+Build `0.5-20261226.205758` · Release 0.5 · Build 126
+
+- This review build uses your regular TrackLab saves and settings. [Back up your profile](docs/Release-0.5.md#back-up-before-first-launch) before launching. Earlier 0.5 previews keep their own saves.
+- The Windows and macOS packages include the opening film. [Check your build and transfer a circuit](docs/Release-0.5.md) before trying your first lap.
+
 ## TrackLab 0.5 development
 
 Build `0.5-20261226.181013` · Preview 125

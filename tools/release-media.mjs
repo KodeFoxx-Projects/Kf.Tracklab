@@ -38,14 +38,16 @@ for(const doc of ['README.md','CHANGELOG.md','docs/Release.md','logging.md']){
 const readme=readFileSync(resolve(root,'README.md'),'utf8');
 const downloads=[...readme.matchAll(/\]\(https:\/\/github\.com\/KodeFoxx-Projects\/Kf\.Track[lL]ab\/releases\/download\/([^\s)]+)\)/g)]
     .map(match=>match[1]);
-// The 0.5 tour uses new local media while development downloads still point to Build 58.
-// On a stable branch every package must match its committed build stamp.
+// A release binary can be in review before its downloads are public.
+// Removing the review notice restores the exact current-stamp check.
 const development=readFileSync(resolve(root,'Editor/BuildInfo.cs'),'utf8').includes('Development ');
-const downloadId=development ? downloads.find(file=>file.endsWith('-Windows.zip'))
+const reviewing=tour && readme.includes('**0.5 is in review.**') &&
+    readme.includes('**0.4 is the published release.**');
+const downloadId=development || reviewing ? downloads.find(file=>file.endsWith('-Windows.zip'))
     ?.match(/\/TrackLab-(\d+\.\d+-\d{8}\.\d{6})-Windows\.zip$/)?.[1] : id;
 if(!downloadId) throw new Error('Missing published Windows build ID');
-if(development && tour && downloadId!=='0.4-20261222.021519')
-    throw new Error('Development 0.5 must link to the published 0.4 build');
+if((development || reviewing) && tour && downloadId!=='0.4-20261222.021519')
+    throw new Error('Unpublished 0.5 must link to the published 0.4 build');
 const series=downloadId.split('-')[0];
 const olderFilms=['0.1','0.2','0.3'].includes(series);
 const releaseFiles=[downloadId+'-Windows.zip',downloadId+'-SHA256SUMS.txt'];

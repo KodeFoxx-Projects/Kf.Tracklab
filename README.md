@@ -76,7 +76,9 @@ For a playtest, **F8** marks a moment and **Shift + F8** reveals the local log. 
 
 ## Get the game
 
-**0.5 is in review.** The tour above shows the preview. For a test build, sign in to GitHub, open a successful [0.5 checks run](https://github.com/KodeFoxx-Projects/Kf.Tracklab/actions/workflows/checks.yml?query=branch%3Arelease%2F0.5) and download the artifact whose name starts with `TrackLab-` while it’s available. Extract the artifact, then extract the ZIP for your platform into a fresh folder. Check **About** against the build in `manifest.json`. [Preview notes and save transfer](docs/Release-0.5.md) · [Report a playtest](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/195)
+**0.5 is in review.** The candidate labelled **Release 0.5** (build 126) shares saves and settings with 0.4. [Back up your profile and verify the ZIP](docs/Release-0.5.md) before first launch. Earlier development builds used a separate `Preview-0.5` folder.
+
+For review builds, sign in to GitHub and open a successful [0.5 checks run](https://github.com/KodeFoxx-Projects/Kf.Tracklab/actions/workflows/checks.yml?query=branch%3Arelease%2F0.5). Download the artifact whose name starts with `TrackLab-` while it’s available. Extract it, verify your platform ZIP, then extract that ZIP into a fresh folder. Check `manifest.json` for the version and build number. [Transfer a circuit](docs/Release-0.5.md#transfer-a-circuit) · [Report a playtest](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/195)
 
 **0.4 is the published release.** Both packages include the runtime. Extract the entire ZIP before starting.
 
@@ -97,20 +99,20 @@ cd Kf.Tracklab
 dotnet build Kf.TrackLab.csproj -c Release
 ```
 
-The preview scripts build the debug project, import assets and start the game. Use the second command on each platform for an isolated smoke test.
+The preview scripts build the debug project, import assets and start the game. A normal launch from a **Release 0.5** checkout also uses the stable profile. Use the second command on each platform for a smoke test with temporary saves and a separate engine log.
 
 **Windows x64 · PowerShell**
 
 ```powershell
 .\tools\preview.ps1
-.\tools\preview.ps1 --headless '--' --smoke
+.\tools\preview.ps1 --headless --log-file (New-TemporaryFile).FullName '--' --smoke
 ```
 
 **macOS 14 or later · Terminal**
 
 ```bash
 bash tools/preview.sh
-bash tools/preview.sh --headless -- --smoke
+bash tools/preview.sh --headless --log-file "$(mktemp)" -- --smoke
 ```
 
 ### Check a change
