@@ -1,10 +1,11 @@
 # TrackLab release notes
 
-## TrackLab 0.5 · Release candidate
+## [TrackLab 0.5](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.5) · Draw it, drive it, teach it, watch it
 
 Build `0.5-20261226.205758` · Release 0.5 · Build 126
 
-- This review build uses your regular TrackLab saves and settings. [Back up your profile](docs/Release-0.5.md#back-up-before-first-launch) before launching. Earlier 0.5 previews keep their own saves.
+- Reshape a corner, compare driving lines beyond the exit and replay the result. Try Kyalami and three Snetterton layouts with separate weather and time-of-day controls.
+- This release uses your regular TrackLab saves and settings. [Back up your profile](docs/Release-0.5.md#back-up-before-first-launch) before launching. Earlier 0.5 previews keep their own saves.
 - The Windows and macOS packages include the opening film. [Check your build and transfer a circuit](docs/Release-0.5.md) before trying your first lap.
 
 ## TrackLab 0.5 development

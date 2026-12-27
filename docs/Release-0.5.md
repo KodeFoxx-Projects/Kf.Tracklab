@@ -1,6 +1,14 @@
-# TrackLab 0.5 · Candidate review
+# TrackLab 0.5 · Draw it, drive it, teach it, watch it
 
-**0.5 is in review.** Build 126 carries the label **Release 0.5**. [TrackLab 0.4](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.4) remains the published release.
+Build 126 · `0.5-20261226.205758` · Windows x64 and universal macOS
+
+Tighten a corner, take the wheel and show the AI a different line. Compare your times 80 metres past the exit, then rewind the replay to see where you gained ground.
+
+- Drive Kyalami at sunset or explore all three Snetterton layouts.
+- Choose the time of day, weather and tyres. Watch a drying line form as cars clear water.
+- Follow the pit crew through a tyre change, then call a flatbed if you need a ride back.
+
+Download the **Windows.zip** or **macOS.zip** for your system under [release assets](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.5). Both include the runtime and opening film.
 
 ## Back up before first launch
 
@@ -54,7 +62,9 @@ At a stop, watch the crew step clear before the green signal rises. To end a lap
 
 If Auto Tune reports VSync, your display may be limiting the frame rate. Compare another run with **Settings → Graphics → GPU & FPS → VSync** turned off. This can cause tearing. Turn it back on for synchronized playback.
 
-## Review status
+## Known issues and verification
+
+The [automated package checks](https://github.com/KodeFoxx-Projects/Kf.Tracklab/actions/runs/52085536634) passed on Windows, Intel Mac and Apple silicon. Hands-on Mac verification, high display scaling and the physical Xbox flatbed shortcut remain open. On Windows, **Pause → Flatbed** also calls the truck.
 
 See the [Windows engineering checks](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/189). The [first driving view can take several seconds](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/141). [Frame pacing and Mac testing](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/193) remain under review.
 

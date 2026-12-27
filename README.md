@@ -1,4 +1,4 @@
-[![TrackLab 0.5 preview. A GT slides across a wet kerb, a corner takes shape in the editor and a Formula car races past the Kyalami pits.](docs/media/05-hero.gif)](docs/media/TrackLab-Intro.mp4)
+[![TrackLab 0.5. A GT slides across a wet kerb, a corner takes shape in the editor and a Formula car races past the Kyalami pits.](docs/media/05-hero.gif)](docs/media/TrackLab-Intro.mp4)
 
 # TrackLab 0.5 · Can you teach the AI a faster line?
 
@@ -76,18 +76,16 @@ For a playtest, **F8** marks a moment and **Shift + F8** reveals the local log. 
 
 ## Get the game
 
-**0.5 is in review.** The candidate labelled **Release 0.5** (build 126) shares saves and settings with 0.4. [Back up your profile and verify the ZIP](docs/Release-0.5.md) before first launch. Earlier development builds used a separate `Preview-0.5` folder.
+**[TrackLab 0.5 · Build 126](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.5)** includes the game, runtime and opening film. Download your platform ZIP below and extract the entire archive into a new folder.
 
-For review builds, sign in to GitHub and open a successful [0.5 checks run](https://github.com/KodeFoxx-Projects/Kf.Tracklab/actions/workflows/checks.yml?query=branch%3Arelease%2F0.5). Download the artifact whose name starts with `TrackLab-` while it’s available. Extract it, verify your platform ZIP, then extract that ZIP into a fresh folder. Check `manifest.json` for the version and build number. [Transfer a circuit](docs/Release-0.5.md#transfer-a-circuit) · [Report a playtest](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/195)
-
-**0.4 is the published release.** Both packages include the runtime. Extract the entire ZIP before starting.
+**Upgrading from 0.4?** Both versions use the same saves and settings. [Back up your profile](docs/Release-0.5.md#back-up-before-first-launch) before launching. Coming from a 0.5 preview? [Transfer your circuits](docs/Release-0.5.md#transfer-a-circuit) from the separate preview profile.
 
 | Download | First launch |
 | --- | --- |
-| [Windows x64](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.4/TrackLab-0.4-20261222.021519-Windows.zip) | Open **TrackLab → TrackLab.exe**. Keep the pack and data folder beside the unsigned executable. |
-| [Mac · Apple silicon and Intel](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.4/TrackLab-0.4-20261222.021519-macOS.zip) | On macOS 14 or newer, open **TrackLab.app**. The app is ad hoc signed and unnotarized. macOS may block it. |
+| [Windows x64](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.5/TrackLab-0.5-20261226.205758-Windows.zip) | Open **TrackLab → TrackLab.exe**. Keep the pack and data folder beside the unsigned executable. |
+| [Mac · Apple silicon and Intel](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.5/TrackLab-0.5-20261226.205758-macOS.zip) | On macOS 14 or newer, open **TrackLab.app**. The app is ad hoc signed and unnotarized. macOS may block it. |
 
-[0.4 checksums](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.4/TrackLab-0.4-20261222.021519-SHA256SUMS.txt) · [0.4 film](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.4/TrackLab-Intro.mp4)
+[0.5 checksums](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.5/TrackLab-0.5-20261226.205758-SHA256SUMS.txt) · [0.5 film](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.5/TrackLab-Intro.mp4) · [Installation and known issues](docs/Release-0.5.md) · [Report a playtest](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/195)
 
 ## Run from source
 

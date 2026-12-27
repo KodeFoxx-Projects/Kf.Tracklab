@@ -1,0 +1,62 @@
+name: Publish TrackLab 0.5
+on:
+  push:
+    branches: [release/0.5]
+    paths: ['.github/workflows/publish-05.yml']
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    if: github.repository == 'KodeFoxx-Projects/Kf.Tracklab' && github.event.before == '308408290b65cca420e03937e8615a61b54e8d9200cafcd3d632b560ac3c8034'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      SOURCE: ${{ github.event.before }}
+      RUN: '52085536634'
+      ARTIFACT: '17966965507'
+    steps:
+      - name: Require only publication changes after the tested commit
+        run: |
+          set -euo pipefail
+          repo="repos/$GH_REPO"
+          gh api "$repo/commits/$GITHUB_SHA" > commit.json
+          test "$(jq -r '.parents[].sha' commit.json)" = "$SOURCE"
+          jq -e '([.files[].filename] | sort) == [".github/workflows/publish-05.yml","CHANGELOG.md","README.md","docs/Release-0.5.md"]' commit.json
+          gh api "$repo/actions/runs/$RUN" | jq -e --arg sha "$SOURCE" '.head_sha == $sha and .head_branch == "release/0.5" and .conclusion == "success"'
+          gh api "$repo/actions/runs/$RUN/jobs" | jq -e '[.jobs[] | select(.conclusion == "success") | .name] | length == 8 and (map(select(startswith("Smoke-test staged ZIP on "))) | length) == 3'
+          gh api "$repo/contents/docs/Release-0.5.md?ref=$GITHUB_SHA" -H 'Accept: application/vnd.github.raw+json' > notes.md
+          grep -F '0.5-20261226.205758' notes.md
+      - name: Retrieve the exact Windows and universal Mac archives and film
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/actions/artifacts/$ARTIFACT/zip" > verified.zip
+          echo '554dc40dda6a2068b6c90037f341d439f1586c61a1d94c302a4c58eff7eb343b  verified.zip' | sha256sum -c -
+          unzip -q verified.zip -d packages
+          cd packages
+          id=TrackLab-0.5-20261226.205758
+          sha256sum "$id-macOS.zip" "$id-Windows.zip" | cmp - "$id-SHA256SUMS.txt"
+          echo '27de207c544e284ff730aba214d6eb045b9911a71e0df04dae4807513f4c346c  TrackLab-Intro.mp4' | sha256sum -c -
+          unzip -p "$id-macOS.zip" TrackLab-Intro.mp4 | cmp - TrackLab-Intro.mp4
+          unzip -p "$id-Windows.zip" TrackLab/TrackLab-Intro.mp4 | cmp - TrackLab-Intro.mp4
+      - name: Verify the draft downloads before making v0.5 public
+        run: |
+          set -euo pipefail
+          cd packages
+          id=TrackLab-0.5-20261226.205758
+          files=("$id-Windows.zip" "$id-macOS.zip" "$id-SHA256SUMS.txt" TrackLab-Intro.mp4)
+          if gh release view v0.5 --json isDraft,targetCommitish > ../existing.json 2>/dev/null; then
+            jq -e --arg sha "$GITHUB_SHA" '.isDraft and .targetCommitish == $sha' ../existing.json
+          else
+            gh release create v0.5 "${files[@]}" --draft --target "$GITHUB_SHA" --notes-file ../notes.md --title "TrackLab 0.5 · Draw it, drive it, teach it, watch it"
+          fi
+          gh release download v0.5 --dir ../verify
+          test "$(find ../verify -type f | wc -l)" -eq 4
+          for file in "${files[@]}"; do cmp "$file" "../verify/$file"; done
+          test "$(gh api "repos/$GH_REPO/git/ref/heads/release/0.5" --jq .object.sha)" = "$GITHUB_SHA"
+          gh release edit v0.5 --draft=false --latest
+          gh release view v0.5 --json url,isDraft,assets | jq -er 'select(.isDraft==false and (.assets | length)==4) | .url' | tee -a "$GITHUB_STEP_SUMMARY"
