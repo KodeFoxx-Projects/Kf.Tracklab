@@ -18,6 +18,7 @@ public partial class CircuitWorld
         // while each world owns its lighting, weather and crowd parameters.
         internal Shader? SkyShader,RoadShader,CometShader,FenceShader,FlagShader,CityShader,SeatProgram,ShaftShader;
         internal ImageTexture? Windows;
+        internal Texture2D? Aggregate, Slabs, Cracks, Grass;
     }
     internal VenueImports Imports { get; init; } = new();
 

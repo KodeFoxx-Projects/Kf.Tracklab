@@ -40,8 +40,13 @@ internal sealed class LapRecords
         // Preserve the exact historic bytes for normal circuits. Antwerp has a
         // different collision envelope and paved shoulders on identical geometry.
         int version=track.VenueId==Antwerp.Id ? 2 : 1;
-        var key = JsonSerializer.SerializeToUtf8Bytes(new { version, track.Width, track.Points,
-            track.Forest, track.AutoKerbs, layout.PitSide, layout.PitSegment, carClass });
+        var design=new { version, track.Width, track.Points,
+            track.Forest, track.AutoKerbs, layout.PitSide, layout.PitSegment, carClass };
+        // Only a changed surface gets a new identity. Existing ghosts, clips
+        // and line lessons on unedited roads must still resolve to their old key.
+        var key=track.Paving==RoadFinish.Auto && track.PatchSeed==0
+            ? JsonSerializer.SerializeToUtf8Bytes(design)
+            : JsonSerializer.SerializeToUtf8Bytes(new { design, track.Paving, track.PatchSeed });
         return Convert.ToHexString(SHA256.HashData(key));
     }
 

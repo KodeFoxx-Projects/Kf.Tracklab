@@ -12,6 +12,7 @@ public partial class CircuitWorld
     public static float WindStrength=>CloudWind.Length()/DefaultCloudWind.Length();
     static readonly StringName TrackWind=new("tracklab_wind");
     static readonly StringName CloudDrift=new("tracklab_cloud_drift");
+    static readonly StringName ClockSun=new("tracklab_clock_sun");
     static bool cloudDriftRegistered;
     static Vector2 windOrigin;
     static ulong windStart;
@@ -53,6 +54,8 @@ public partial class CircuitWorld
                 RenderingServer.GlobalShaderParameterType.Vec2,windOrigin);
             RenderingServer.GlobalShaderParameterAdd(TrackWind,
                 RenderingServer.GlobalShaderParameterType.Vec2,CloudWind/DefaultCloudWind.Length());
+            RenderingServer.GlobalShaderParameterAdd(ClockSun,
+                RenderingServer.GlobalShaderParameterType.Vec4,Vector4.Zero);
             cloudDriftRegistered=true;
         }
         AdvanceCloudWind();
@@ -68,6 +71,8 @@ public partial class CircuitWorld
                     uniform float darkness;
                     uniform bool detailed_light;
                     uniform bool airfield;
+                    uniform bool live_clock;
+                    global uniform vec4 tracklab_clock_sun;
                     global uniform vec2 tracklab_cloud_drift;
 
                     float hash(vec2 p) {
@@ -86,9 +91,13 @@ public partial class CircuitWorld
                         return .61*noise(p) + .25*noise(p*2.7) + .1*noise(p*6.2) + .04*noise(p*23.);
                     }
                     void sky() {
+                        // Keep the radiance cubemap stable as the visible sun moves.
+                        bool live=live_clock && !AT_CUBEMAP_PASS;
+                        vec3 sun=live ? tracklab_clock_sun.xyz : sun_direction;
+                        float dark=live ? tracklab_clock_sun.w : darkness;
                         vec2 side = EYEDIR.xz / max(.0001,length(EYEDIR.xz));
                         float y = EYEDIR.y;
-                        float glow = clamp(dot(EYEDIR,sun_direction),0.,1.);
+                        float glow = clamp(dot(EYEDIR,sun),0.,1.);
                         float west = pow(glow,6.);
                         vec3 horizon = mix(vec3(.84,.79,.80),vec3(1.,.61,.34),west);
                         horizon+=sunshine*vec3(.055,.016,-.024);
@@ -109,7 +118,7 @@ public partial class CircuitWorld
                             vec2 p=clouds*1.4;
                             float edge=noise(p*11.)-.5;
                             field+=.072*edge;
-                            relief=clamp((field-ridge(p+sun_direction.xz*.19))*3.,-.35,.42);
+                            relief=clamp((field-ridge(p+sun.xz*.19))*3.,-.35,.42);
                             cloud=smoothstep(.48-cover,.73-cover,field);
                             lit+=relief*vec3(.39,.34,.30)-vec3(.10,.09,.07)*cloud;
                             rgb=mix(rgb,vec3(.16,.36,.63),.65*smoothstep(.16,.88,y));
@@ -138,16 +147,16 @@ public partial class CircuitWorld
                         }
                         storm*=.75+.25*smoothstep(low-.002,low+.002,y);
                         rgb=mix(rgb,storm,overcast);
-                        if(darkness>0.) {
-                            float dusk=1.-abs(2.*darkness-1.);
+                        if(dark>0.) {
+                            float dusk=1.-abs(2.*dark-1.);
                             vec3 amber=vec3(.86,.32,.11)*west*(1.-smoothstep(.0,.32,y))*(1.-.85*overcast);
                             rgb=mix(rgb,rgb*vec3(.84,.59,.65)+amber,dusk);
                             vec3 night=mix(vec3(.073,.104,.186),vec3(.011,.026,.067),smoothstep(.01,.53,y));
                             night+=cloud*smoothstep(.04,.18,y)*vec3(.057,.066,.094)+overcast*vec3(.037,.045,.072);
-                            rgb=mix(rgb,night,smoothstep(.5,1.,darkness));
+                            rgb=mix(rgb,night,smoothstep(.5,1.,dark));
                             // Match the painted low-light palette to the circuit shader.
                             #if CURRENT_RENDERER != RENDERER_COMPATIBILITY
-                                rgb=pow(max(rgb,vec3(0.)),vec3(2.2));
+                                rgb=mix(rgb,pow(max(rgb,vec3(0.)),vec3(2.2)),smoothstep(.0,.22,dark));
                             #endif
                         }
                         COLOR = rgb;

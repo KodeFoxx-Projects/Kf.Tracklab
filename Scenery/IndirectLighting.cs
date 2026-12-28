@@ -4,11 +4,13 @@ namespace TrackLab;
 
 public partial class CircuitWorld
 {
+    readonly string _renderer=RenderingServer.GetCurrentRenderingMethod();
+
     // The Windows Forward+ launcher opts in. Keep the compatibility renderer,
     // plan view and lower presets free of screen-space lighting passes.
     void SetIndirectLighting(bool detailed)
     {
-        if(RenderingServer.GetCurrentRenderingMethod()!="forward_plus") return;
+        if(_renderer!="forward_plus") return;
         if(_air.SsilEnabled==detailed) return;
         _air.SsilRadius=2.2f;
         _air.SsilIntensity=.62f;

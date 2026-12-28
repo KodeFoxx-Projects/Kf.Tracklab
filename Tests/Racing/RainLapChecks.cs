@@ -19,7 +19,7 @@ static class RainLapChecks
                 if(!ok) throw new Exception($"Rain cycle {c.Name} {detail}");
             }
             Check(driver.ConfigureTyres(TyreCompound.Wet,0) && driver.TrackWetness==0,"dry start");
-            var control=new WetTrack(layout,c.Width*.5f,0);
+            var control=new WetTrack(c,layout,0);
             float rain=1,sun=0;
             driver.SetRain(rain,sun);
             float d=layout.StartDistance+45,offset=0,clearing=0;

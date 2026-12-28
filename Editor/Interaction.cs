@@ -523,6 +523,7 @@ public partial class Studio
                 case Key.K when k.ShiftPressed: OpenKerbPaint(); break;
                 case Key.K: SetMode(Mode.Kerbs); break;
                 case Key.J: OpenBarriers(); break;
+                case Key.S: OpenPaving(); keyboardFocus=dialog==Dialog.Paving; break;
                 case Key.U: StartGuidedCorner(); break;
                 case Key.Pageup when EstimateVisible: StepEstimate(-1); break;
                 case Key.Pagedown when EstimateVisible: StepEstimate(1); break;

@@ -49,15 +49,10 @@ public partial class Studio
     void RestartWeather()
     {
         if(!CanRestartWeather()) return;
-        int next=weatherChoice;
-        var time=race.TimeOfDay;
         var cameraMode=beforeService??angle;
         autopilot=race.AutoDrive;
         keepStint=true;
-        EndSession(); // Flush the old recording, records and lessons under the original conditions.
-        conditions=next;
-        ChooseRubber(SuggestedCompound);
-        StartSession(time);
+        RestartTrack(weatherChoice);
         CameraMode(cameraMode);
         PauseRace(true);
         waitForNeutral=selectedPad>=0;

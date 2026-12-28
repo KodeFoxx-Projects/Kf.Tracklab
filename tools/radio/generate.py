@@ -6,6 +6,7 @@
 
 Use --voice EngineerB --voice EngineerK to rebuild just the new speakers.
 Use --cooling-only for the truck brake and spray water calls.
+Use --rubber-only for the wet and dry line advice.
 
 Tested with Python 3.9.6 on Apple silicon. Omit --download to work offline
 with cached models. Synthesis is local. Regenerate the audio and its matching
@@ -354,6 +355,10 @@ COOLING = {
     "brakeclear": ["Brakes back in range.", "Disc temps look good.", "Brakes cool again."],
     "sprayout": ["No brake water, box now.", "Spray tank empty, box.", "Out of spray, pit now."],
 }
+RUBBER = {
+    "offrubber": ["Wet rubber, try a little wider.", "Try just outside the wet rubber.", "Try a touch wider off the rubber."],
+    "userubber": ["More grip on the dry rubber.", "The rubber's dry, try that line.", "There's grip on the rubbered line."],
+}
 DIALOGUE.update(FLAGS)
 DIALOGUE.update(IMPACT)
 DIALOGUE.update(EXCHANGES)
@@ -365,6 +370,7 @@ DIALOGUE.update(LESSONS)
 DIALOGUE.update(DIAGNOSTICS)
 DIALOGUE.update(SERVICE)
 DIALOGUE.update(COOLING)
+DIALOGUE.update(RUBBER)
 for key, takes in DIALOGUE.items():
     if len(set(takes)) < 3:
         raise ValueError(f"{key} needs at least three distinct takes")
@@ -477,7 +483,7 @@ def generate(bank, download):
     voice = load_voice(bank, download)
     clips = {}
     for key, text in LINES.items():
-        if any(key.split("_")[0] in group for group in (EXCHANGES, COACHING, IMPACT, FLAGS, TECHNIQUE, WEATHER, FORECAST, LESSONS, DIAGNOSTICS, SERVICE, COOLING)):
+        if any(key.split("_")[0] in group for group in (EXCHANGES, COACHING, IMPACT, FLAGS, TECHNIQUE, WEATHER, FORECAST, LESSONS, DIAGNOSTICS, SERVICE, COOLING, RUBBER)):
             continue
         if bank == "EngineerF":
             # The isolated digits need a longer vowel in this voice.
@@ -530,6 +536,7 @@ def write_bank(bank, clips):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--rubber-only", action="store_true")
     parser.add_argument("--cooling-only", action="store_true")
     parser.add_argument("--service-only", action="store_true")
     parser.add_argument("--diagnostics-only", action="store_true")
@@ -545,6 +552,12 @@ if __name__ == "__main__":
     parser.add_argument("--download", action="store_true", help="Download missing voice models")
     args = parser.parse_args()
     for name in args.voice or MODELS:
+        if args.rubber_only or not any(value for key, value in vars(args).items() if key.endswith("_only")):
+            voice = load_voice(name, args.download)
+            write_bank(name + "Rubber", {key: render(voice, key, text) for key, text in LINES.items()
+                                         if key.split("_")[0] in RUBBER})
+        if args.rubber_only:
+            continue
         if args.cooling_only or not any((args.service_only, args.diagnostics_only, args.lessons_only,
                                         args.forecast_only, args.weather_only, args.technique_only,
                                         args.flags_only, args.impact_only, args.coaching_only, args.exchanges_only)):

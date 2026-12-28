@@ -16,9 +16,12 @@ public partial class Studio
         clearingSky=RainTargets[sky]==0;
         forecastCall="";
         if(!clearingSky) reportedDry=reportedLine=false;
-        if(time!=race.TimeOfDay) race.StartClimate(time);
+        if(time!=race.TimeOfDay)
+        {
+            race.StartClimate(time);
+            StartSessionClock(SessionClockRate);
+        }
         race.SetRain(RainTargets[sky],sky==0?1:0);
-        world.SetTimeOfDay(time);
         world.UpdateTrackWater(race,true);
         SetRainIntensity(race.Rainfall);
         UpdateWeather(0);

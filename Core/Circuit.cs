@@ -7,6 +7,8 @@ namespace TrackLab;
 
 public enum KerbMode { Auto, None, Left, Right, Both }
 public enum RunoffMode { Auto, Paved, Gravel }
+public enum RoadFinish { Auto, Asphalt, Fresh, Worn, Patched, Concrete }
+public enum RoadStrip { Full, Left, Centre, Right }
 // A missing setting means Auto. Open is an explicit request to leave a gap.
 public enum BarrierMaterial { Open, Concrete, SteelRail, BeltedTyres, Modular, SteelFoam, PitEnd }
 public enum KerbPattern { Classic, Tricolour, Grouped }
@@ -42,6 +44,10 @@ public record struct Knot(float X, float Y, float Radius, KerbMode Kerb = KerbMo
     public BarrierMaterial? RightBarrier { get; init; }
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)]
     public RunoffMode Runoff { get; init; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)]
+    public RoadFinish Paving { get; init; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)]
+    public RoadStrip Strip { get; init; }
 }
 
 public class Circuit
@@ -65,6 +71,13 @@ public class Circuit
     public bool Forest { get; set; }
     public float Width { get; set; } = 16f;
     public bool AutoKerbs { get; set; } = true;
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)]
+    public RoadFinish Paving { get; set; }
+    // Standalone templates retain their Auto finish through copies and renames.
+    [JsonInclude,JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)]
+    public RoadFinish VenuePaving { get; internal set; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)]
+    public byte PatchSeed { get; set; }
     // Paint is cosmetic. Leave the geometry and timing record key unchanged.
     public const uint DefaultStripe = 0xf03029, DefaultBand = 0xfcf7eb, DefaultAccent = 0xffd833;
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
@@ -95,6 +108,69 @@ public class Circuit
     }
 }
 
+// Shared by the road mesh, surface editor, water model and suspension.
+// The bank joints and repair dimensions are design values in metres.
+internal static class RoadPaving
+{
+    public const float SlabLength=6;
+    internal static float JointDistance(float station)=>MathF.Abs(MathF.IEEERemainder(station,SlabLength));
+    // Vary the sequence across venues without tying it to a mutable title.
+    // Keep this small enough for exact integers in the Compatibility shader.
+    public static int Pattern(Circuit c)=>c.PatchSeed+256*(c.VenueId switch
+    {
+        Heathrow.Id=>1, Antwerp.Id=>2, _=>3+c.Points.Count%29
+    });
+
+    public static RoadFinish Base(Circuit c,Sample s)
+    {
+        if(c.Paving!=RoadFinish.Auto) return c.Paving;
+        return c.VenueId switch
+        {
+            Monza.Id => Math.Abs(s.Banking)>3 ? RoadFinish.Concrete : RoadFinish.Asphalt,
+            Heathrow.Id => Math.Abs(s.Position.Y)>385 ? RoadFinish.Worn :
+                Math.Abs(s.Position.Y)>280 ? RoadFinish.Concrete : RoadFinish.Patched,
+            Antwerp.Id => s.Position.Y< -400 ? RoadFinish.Worn : RoadFinish.Patched,
+            Lommel.Id => Math.Abs(s.Banking)>5 ? RoadFinish.Fresh : RoadFinish.Asphalt,
+            Kestrel.Id => s.OnBridge ? RoadFinish.Fresh : RoadFinish.Worn,
+            Suzuka.Id or Fiorano.Id => RoadFinish.Fresh,
+            Kyalami.Id => RoadFinish.Asphalt,
+            Snetterton.Id => s.Segment%5==1 ? RoadFinish.Worn : RoadFinish.Asphalt,
+            _ => c.VenuePaving==RoadFinish.Auto ? RoadFinish.Asphalt : c.VenuePaving
+        };
+    }
+
+    public static RoadFinish At(Circuit c,Sample s,float distance,float signedOffset)
+    {
+        var knot=(uint)s.Segment<c.Points.Count ? c.Points[s.Segment] : default;
+        float u=2*signedOffset/c.Width;
+        var strip=u< -1f/3 ? RoadStrip.Left : u>1f/3 ? RoadStrip.Right : RoadStrip.Centre;
+        bool painted=knot.Paving!=RoadFinish.Auto && (knot.Strip==RoadStrip.Full || strip==knot.Strip);
+        var finish=painted?knot.Paving:Base(c,s);
+        if(finish!=RoadFinish.Patched) return finish;
+        // Same small integer sequence as the road shader. Never use a frame RNG.
+        int cell=(int)MathF.Floor(distance/36);
+        int key=cell%251*37+Pattern(c)*17;
+        int kind=key/11%7;
+        float along=(distance-cell*36-(12+key%12))/(3+key%5);
+        float across=painted && knot.Strip!=RoadStrip.Full ? 3*u-2*((int)strip-2) : u;
+        float side=(across-(key%11-5)*.11f)/(.18f+.04f*(key%6))-along*(key%7-3)*.10f;
+        // Signed outlines shared with CircuitWorld. Negative means resurfaced.
+        // Keep jagged centimetre-scale sealant and chips visual only.
+        float x=Math.Abs(along), y=Math.Abs(side);
+        float edge=kind switch
+        {
+            0 => Math.Max(x*.63f,y*2.7f), // narrow utility trench
+            1 => Math.Max(x,Math.Abs(side+(along<.14f?.51f:-.36f))*.87f), // stepped cut
+            2 => along*along*2.4f+side*side*1.6f, // isolated fill
+            3 => Math.Min(Math.Max(x*1.24f,y), Math.Max(Math.Abs(along-.68f)*2,Math.Abs(side-.55f)*1.75f)),
+            4 => Math.Max(x*.74f,Math.Abs(across-(key%3-1)*.52f)*1.67f), // broad overlay
+            5 => Math.Max(x*.9f,Math.Abs(y-.86f)*2.65f), // two wheel ruts
+            _ => Math.Max(Math.Abs(along+.13f*side),y+x*x*(.25f+.09f*(key%6)))
+        };
+        return edge<1 ? RoadFinish.Patched : RoadFinish.Worn;
+    }
+}
+
 /// <summary>
 /// Positions and accumulated distances in metres. +Y points down the plan (+Z in Godot).
 /// Segment is the source knot of the span and kerb flags describe the following interval.
@@ -108,6 +184,8 @@ public readonly record struct Sample(
     public float Grade { get; init; }
     /// <summary>Road roll in degrees. Positive raises the left edge for a right turn.</summary>
     public float Banking { get; init; }
+    // Paved shoulder inside the nominal envelope, per side.
+    internal float EdgeInset { get; init; }
     // Derived from the profile on each build. No bridge state in saved circuits.
     public bool OnBridge { get; init; }
     public bool UnderBridge { get; init; }

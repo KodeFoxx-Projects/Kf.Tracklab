@@ -80,7 +80,7 @@ public partial class Trackside : Node3D
             propPaint.Add(paint);
             paint.SetShaderParameter("haze",propHaze);
             paint.SetShaderParameter("cloud",propCloud);
-            paint.SetShaderParameter("darkness",propDarkness);
+            paint.SetShaderParameter(CircuitWorld.DarknessParam,propDarkness);
             paint.SetShaderParameter("paint",original.AlbedoColor.SrgbToLinear());
             if(original.AlbedoTexture!=null) paint.SetShaderParameter("decal",original.AlbedoTexture);
             mesh.SurfaceSetMaterial(i,paint);
@@ -95,7 +95,7 @@ public partial class Trackside : Node3D
         if(propDarkness!=terrain.Darkness)
         {
             propDarkness=terrain.Darkness;
-            foreach(var paint in propPaint) paint.SetShaderParameter("darkness",propDarkness);
+            foreach(var paint in propPaint) paint.SetShaderParameter(CircuitWorld.DarknessParam,propDarkness);
         }
         if(Math.Abs(terrain.StandCloud-propCloud)<.01f) return;
         propCloud=terrain.StandCloud;

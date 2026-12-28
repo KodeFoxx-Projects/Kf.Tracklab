@@ -870,5 +870,15 @@
     "No brake water, box now.",
     "Spray tank empty, box.",
     "Out of spray, pit now."
+  ],
+  "offrubber": [
+    "Wet rubber, try a little wider.",
+    "Try just outside the wet rubber.",
+    "Try a touch wider off the rubber."
+  ],
+  "userubber": [
+    "More grip on the dry rubber.",
+    "The rubber's dry, try that line.",
+    "There's grip on the rubbered line."
   ]
 }

@@ -35,7 +35,7 @@ public sealed partial class HotLap
         float spacing=.84f*_car.HalfWidth;
         float transfer=Math.Clamp(lateral*height/(2*spacing*normal),-.43f,.43f);
         var right=SurfaceMap.Right(Forward);
-        bool centre=Math.Abs(_road.Offset)+_car.TyreReach+SurfaceMap.WhiteLineInner<_halfWidth && Surface==Surface.Asphalt;
+        bool centre=Math.Abs(_road.Offset)+_car.TyreReach+SurfaceMap.WhiteLineInner<_halfWidth-SurfaceMap.Inset(_layout,_road) && Surface==Surface.Asphalt;
         float rolling=Math.Clamp((speed-2)/4,0,1);
         for(int i=0;i<4;i++)
         {
@@ -47,9 +47,10 @@ public sealed partial class HotLap
             var velocity=Forward*along+right*across;
             Surface surface=Surface.Asphalt;
             float water=0;
-            if(!centre || _water!=null)
+            Contact road=default;
+            if(!centre || _water!=null || RubberActive)
             {
-                var road=SurfaceMap.Project(_layout.Road,point,_road.Index);
+                road=SurfaceMap.Project(_layout.Road,point,_road.Index);
                 if(!centre) surface=_map.At(road,_map.PitContact(point,_pit.Index));
                 water=WaterAt(road.Distance,road.Offset);
             }
@@ -61,7 +62,7 @@ public sealed partial class HotLap
             if(load>0 && rolling>0)
             {
                 float scale=_car.Patch(surface).grip/Math.Max(.1f,roadGrip);
-                if(_water!=null) scale*=TyreSetup.Select(_class,Compound,water).Grip/_rubber.Grip;
+                if(_water!=null || RubberActive) scale*=SurfaceGrip(water,RubberAt(road.Distance,road.Offset))/_rubber.Grip;
                 float limit=Math.Max(.01f,(front?frontGrip:rearGrip)*fraction*scale);
                 float lateralUse=(front?fy:ry)*fraction/limit;
                 // Distribute usable axle force by load and split any excess
@@ -96,6 +97,7 @@ public sealed partial class HotLap
             }
             if(load>0) _wheelTravel[i]+=along*dt*(1+longitudinal);
             _patches[i]=new(point,velocity,load,longitudinal,slip,water,surface,damage);
+            if(RubberActive) LeaveDeposit(road,_patches[i],dt);
         }
     }
 

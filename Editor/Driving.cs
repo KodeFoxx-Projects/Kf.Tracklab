@@ -27,7 +27,8 @@ public partial class Studio
     float accumulator;
     V facing;
     float altitude;
-    const float StepTime=1f/120;
+    const int SimulationHz=120;
+    const float StepTime=1f/SimulationHz;
 
     void InitSession()
     {
@@ -74,7 +75,7 @@ public partial class Studio
         showroomYaw=.85f; showroomPitch=.40f;
         ShowCar(carClass);
     }
-    void StartSession(TrackTime time=TrackTime.Day)
+    void StartSession(TrackTime time=TrackTime.Day,int clockRate=0,bool? rubberedIn=null)
     {
         var plan=dialog==Dialog.StartReview?hotlapPlan:null;
         float water=plan?.Water??wetness;
@@ -102,7 +103,8 @@ public partial class Studio
             throw new InvalidOperationException("Cannot fit selected tyres at session start");
         ulong prepared=Time.GetTicksUsec();
         race.StartClimate(plan?.Time??time);
-        world.SetTimeOfDay(race.TimeOfDay);
+        StartSessionClock(plan?.ClockMultiplier??clockRate);
+        if((plan?.RubberedIn??rubberedIn) is {} preparedSurface) race.StartRubber(preparedSurface);
         StartSurface();
         if(plan is { Variable:true }) StartPlannedWeather(plan);
         ulong surfaceReady=Time.GetTicksUsec();
@@ -164,6 +166,19 @@ public partial class Studio
             $"session setupMs={(prepared-sessionStart)*.001:F2} surfaceMs={(surfaceReady-prepared)*.001:F2} recordsMs={(recordsReady-surfaceReady)*.001:F2} telemetryMs={(telemetryReady-recordsReady)*.001:F2} sceneMs={(carReady-telemetryReady)*.001:F2} voicesMs={(voicesReady-carReady)*.001:F2} audioMs={(soundReady-voicesReady)*.001:F2} controlMs={(Time.GetTicksUsec()-soundReady)*.001:F2}"));
         store.Log($"Started {carClass} / {program} / {(autopilot?"AI":"manual")} / {track.Name}");
     }
+    void RestartTrack(int? weather=null)
+    {
+        var time=race.TimeOfDay;
+        int rate=SessionClockRate;
+        bool? prepared=race.RubberActive?race.StartedRubberedIn:null;
+        EndSession(); // Flush the old recording, records and lessons under the original conditions.
+        if(weather is {} next)
+        {
+            conditions=next;
+            ChooseRubber(SuggestedCompound);
+        }
+        StartSession(time,rate,prepared);
+    }
     void EndSession()
     {
         if(sceneLab!=null) CloseLab(false);
@@ -182,6 +197,7 @@ public partial class Studio
         ResetRadio();
         SetWeather(0);
         world.ClearTrackWater();
+        SessionClockRate=0;
         world.SetTimeOfDay(TrackTime.Day);
         changingWeather=clearingSky=false;
         model.QueueFree();
@@ -483,7 +499,7 @@ public partial class Studio
         accumulator+=dt*multiplier;
         int previous=race.Lap;
         TyreContact peaks=default;
-        bool stepped=false;
+        int steps=0;
         while(accumulator>=StepTime)
         {
             var oldPosition=race.Position;
@@ -513,7 +529,7 @@ public partial class Studio
             if(race.NeedsRecovery) CaptureCoast();
             var contact=race.Tyres;
             peaks=peaks.Peak(contact);
-            stepped=true;
+            steps++;
             LeaveMarks(contact);
             bool split=race.SplitCount!=recordedGates;
             if(split) RecordSplit();
@@ -531,6 +547,7 @@ public partial class Studio
             accumulator-=StepTime;
             if(practice is {Finished:true}) { FinishDrill(); break; }
         }
+        AdvanceSessionClock(steps);
         RefreshSurface(dt);
         if (practice==null && race.Lap!=previous)
         {
@@ -555,7 +572,7 @@ public partial class Studio
         }
         FollowCar(dt*multiplier);
         RecordDirector(dt);
-        if (!stepped) peaks=race.Tyres;
+        if (steps==0) peaks=race.Tyres;
         if (!muted)
         {
             float crowd=details.CrowdGain(race.Position);

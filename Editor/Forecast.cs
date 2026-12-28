@@ -7,7 +7,7 @@ public partial class Studio
 {
     bool forecastOpen;
     float trackTempC=>race.TrackTempC;
-    string ClearSky=>race.TimeOfDay==TrackTime.Night?"Clear":"Sunshine";
+    string ClearSky=>world.Darkness>=.95f?"Clear":"Sunshine";
     static readonly string[] SkyNames=["Clear","Cloudy","Drizzle","Rain","Heavy rain"];
     static readonly float[] RainTargets=[0,0,.2f,.55f,1];
     static readonly int[] SlotSeconds=[60,120,300,600];

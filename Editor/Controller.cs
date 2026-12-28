@@ -425,6 +425,7 @@ public partial class Studio
             if (code==JoyButton.Start) PrepareRace();
             else if (Plan && code==JoyButton.Y) OpenKerbPaint();
             else if (Plan && code==JoyButton.X) OpenBarriers();
+            else if (Plan && code==JoyButton.DpadDown) OpenPaving();
             else if (Plan && code==JoyButton.A) StartGuidedCorner();
             else if (Plan && code is JoyButton.LeftShoulder or JoyButton.RightShoulder)
                 SelectLessonTurn(code==JoyButton.LeftShoulder?-1:1);

@@ -5,45 +5,78 @@ namespace TrackLab;
 
 public enum TrackTime { Day, Morning, Sunset, Night }
 
+// Water, rubber and grass wear share the same wrapped station and row order.
+internal readonly struct TrackGrid
+{
+    readonly float _length;
+    internal readonly float HalfWidth, PerMetre;
+    internal readonly int Columns, Rows;
+
+    internal TrackGrid(float length,float halfWidth)
+    {
+        _length=length;
+        HalfWidth=halfWidth;
+        Columns=WetTrack.Columns(length);
+        Rows=WetTrack.Rows(halfWidth);
+        PerMetre=Columns/length;
+    }
+
+    internal (int,int,float,float) Cells(float distance,float offset)
+    {
+        float x=distance%_length;
+        if(x<0) x+=_length;
+        x*=PerMetre;
+        float y=Math.Clamp(.5f+.5f*offset/HalfWidth,0,1)*(Rows-1);
+        int i=Math.Min((int)x,Columns-1), j=Math.Min((int)y,Rows-2);
+        return (j*Columns+i,j*Columns+(i+1==Columns?0:i+1),x-i,y-j);
+    }
+}
+
 // Road station zero is the first mesh sample, independent of the timing line.
 // The rain reservoir and refill clock are global. Only tyre contact changes
 // cells, so a physics step costs the same on a short oval and a long circuit.
 internal sealed class WetTrack
 {
-    readonly int _columns, _rows;
-    readonly float _halfWidth, _length, _perMetre;
+    readonly TrackGrid _grid;
     readonly float[] _drainage, _tracks;
     double _level, _refill;
     public float Level => (float)_level;
 
-    public WetTrack(Layout layout, float halfWidth, float level)
+    public WetTrack(Circuit circuit, Layout layout, float level)
     {
         _level=level;
-        _halfWidth=halfWidth;
-        _length=layout.Length;
-        _columns=Columns(_length);
-        _rows=Rows(halfWidth);
-        _perMetre=_columns/_length;
-        _drainage=new float[_columns*_rows];
+        _grid=new(layout.Length,circuit.Width*.5f);
+        _drainage=new float[_grid.Columns*_grid.Rows];
         _tracks=new float[_drainage.Length];
-        for(int i=0;i<_columns;i++)
+        for(int i=0;i<_grid.Columns;i++)
         {
-            float d=i/_perMetre;
+            float d=i/_grid.PerMetre;
+            var sample=layout.Road[SurfaceMap.Interval(layout.Road,d)];
             // Low points collect water. Positive banking drains to the right.
             float hollow=Math.Clamp(Geometry.HeightAt(layout,d-25)+Geometry.HeightAt(layout,d+25)
                 -2*Geometry.HeightAt(layout,d),-1,1);
             float bank=Math.Clamp(Geometry.BankingAt(layout,d)/6,-1,1);
-            float phase=MathF.Tau*i/_columns;
-            float patch=phase*Math.Max(1,MathF.Round(_length/87));
-            float ripple=phase*Math.Max(1,MathF.Round(_length/43));
-            for(int j=0;j<_rows;j++)
+            float phase=MathF.Tau*i/_grid.Columns;
+            float patch=phase*Math.Max(1,MathF.Round(layout.Length/87));
+            float ripple=phase*Math.Max(1,MathF.Round(layout.Length/43));
+            for(int j=0;j<_grid.Rows;j++)
             {
-                float side=2f*j/(_rows-1)-1;
+                float side=2f*j/(_grid.Rows-1)-1;
                 float camber=.055f*bank*side+.04f*hollow;
                 // Small undulations below the resolution of the centreline.
                 // Integer cycles close both patterns across the mesh seam.
                 float texture=.058f*MathF.Sin(patch+side*2)+.04f*MathF.Sin(ripple-side*5);
-                _drainage[j*_columns+i]=1+Math.Clamp(camber+texture,-.14f,.14f);
+                // Modest design adjustments to retained water. Bilinear
+                // sampling blends the same film for grip, AI and rendering.
+                float retention=RoadPaving.At(circuit,sample,d,side*_grid.HalfWidth) switch
+                {
+                    RoadFinish.Fresh=>-.04f,
+                    RoadFinish.Concrete=>.02f,
+                    RoadFinish.Patched=>.03f,
+                    RoadFinish.Worn=>.05f,
+                    _=>0
+                };
+                _drainage[j*_grid.Columns+i]=1+Math.Clamp(camber+texture+retention,-.14f,.14f);
             }
         }
     }
@@ -81,14 +114,8 @@ internal sealed class WetTrack
     // locked stationary wheel from draining a whole patch by waiting there.
     public float Sample(float distance,float offset,float travel=0,bool untouched=false)
     {
-        float x=distance%_length;
-        if(x<0) x+=_length;
-        x*=_perMetre;
-        float y=Math.Clamp(.5f+.5f*offset/_halfWidth,0,1)*(_rows-1);
-        int i=Math.Min((int)x,_columns-1), j=Math.Min((int)y,_rows-2);
-        float u=x-i,v=y-j;
-        int a=j*_columns+i, b=j*_columns+(i+1==_columns?0:i+1);
-        float amount=Math.Abs(offset)<=_halfWidth ? .18f*travel*_perMetre : 0;
+        var (a,b,u,v)=_grid.Cells(distance,offset);
+        float amount=Math.Abs(offset)<=_grid.HalfWidth ? .18f*travel*_grid.PerMetre : 0;
         float Corner(int k,float weight)
         {
             float depth=untouched?Math.Min(1,Level*_drainage[k]):Depth(k);
@@ -99,7 +126,7 @@ internal sealed class WetTrack
             return depth*weight;
         }
         return Corner(a,(1-u)*(1-v))+Corner(b,u*(1-v))+
-            Corner(a+_columns,(1-u)*v)+Corner(b+_columns,u*v);
+            Corner(a+_grid.Columns,(1-u)*v)+Corner(b+_grid.Columns,u*v);
     }
 }
 
@@ -149,7 +176,7 @@ public sealed partial class HotLap
         if(Rainfall>0 && _water==null)
         {
             ClearKerbLines();
-            _water=new WetTrack(_layout,_halfWidth,0);
+            _water=new WetTrack(_circuit,_layout,0);
         }
     }
 
@@ -167,7 +194,7 @@ public sealed partial class HotLap
         float distance=station??SceneStation;
         float water=WaterAt(distance,lateral);
         float undriven=_water?.Sample(distance,lateral,untouched:true) ?? 0;
-        return (water,TyreSetup.Select(_class,Compound,water).Grip*ConditionGrip,undriven-water);
+        return (water,SurfaceGrip(water,RubberAt(distance,lateral))*ConditionGrip,undriven-water);
     }
 
     /// <summary>R8 rows from left edge to right edge. Column i is at i * length / columns.</summary>
@@ -181,16 +208,23 @@ public sealed partial class HotLap
     void UpdateWaterContact(float dt)
     {
         LocalWetness=TrackWetness;
-        if(LocalWetness>0 && _state==State.Running && Surface!=Surface.Pit && WithinTrackLimits)
+        float rubber=0;
+        if((LocalWetness>0 || RubberActive) && _state==State.Running && Surface!=Surface.Pit && WithinTrackLimits)
         {
             // Match the two side contact patches in Vehicle.Integrate.
             float alignment=Math.Abs(V.Dot(Forward,_road.Forward));
             float side=.84f*_car.HalfWidth*alignment;
             float travel=Speed*dt*alignment;
-            float left=_water!.Sample(_road.Distance,_road.Offset-side,travel);
-            float right=_water.Sample(_road.Distance,_road.Offset+side,travel);
-            LocalWetness=.5f*(left+right);
+            if(LocalWetness>0)
+            {
+                float left=_water!.Sample(_road.Distance,_road.Offset-side,travel);
+                float right=_water.Sample(_road.Distance,_road.Offset+side,travel);
+                LocalWetness=.5f*(left+right);
+            }
+            if(RubberActive)
+                rubber=.5f*(RubberAt(_road.Distance,_road.Offset-side)+RubberAt(_road.Distance,_road.Offset+side));
         }
         _rubber=TyreSetup.Select(_class,Compound,LocalWetness);
+        if(rubber>0) _rubber=_rubber with { Grip=_rubber.Grip*RubberFactor(LocalWetness,rubber) };
     }
 }

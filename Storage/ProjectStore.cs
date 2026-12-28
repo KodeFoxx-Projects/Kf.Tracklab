@@ -23,6 +23,7 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
     private const int MaxFileBytes = 1024 * 1024;
     private const int MaxLogBytes = 256 * 1024;
     private static readonly object LogLock = new();
+    private static readonly Circuit[] PavedTemplates = Examples.All().Where(c=>c.VenuePaving!=RoadFinish.Auto).ToArray();
     private static readonly JsonSerializerOptions Json = CreateOptions();
     private static readonly JsonSerializerOptions PortableJson = new(Json)
     {
@@ -305,8 +306,19 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
         if (stream.Length > MaxFileBytes) throw new InvalidDataException("File exceeds 1 MiB.");
         var project = JsonSerializer.Deserialize<Project>(stream, portable ? PortableJson : Json);
         if (project?.Version != Version) throw new InvalidDataException("Unsupported project version.");
-        Validate(project.Circuit, session);
-        return project.Circuit;
+        var c=project.Circuit;
+        Validate(c, session);
+        // Old copies share their original's timing key, even after a rename.
+        // Restore the missing Auto finish only for an exact template layout.
+        if(c.Closed && c.VenuePaving==RoadFinish.Auto && c.Paving==RoadFinish.Auto && c.PatchSeed==0 &&
+            (c.VenueId==null || c.VenueId.StartsWith("local-",StringComparison.Ordinal)))
+            foreach(var template in PavedTemplates)
+                if(c.Width==template.Width && c.Points.SequenceEqual(template.Points))
+                {
+                    c.VenuePaving=template.VenuePaving;
+                    break;
+                }
+        return c;
     }
 
     private Circuit? Read(string path, bool session = false)
@@ -361,6 +373,7 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
             || c.PitSegment < -1 || c.PitSegment >= c.Points.Count)
             throw new InvalidDataException("Invalid road width or pit lane settings.");
 
+        if (!Enum.IsDefined(c.Paving) || !Enum.IsDefined(c.VenuePaving)) throw new InvalidDataException("Unknown road finish.");
         if (!Enum.IsDefined(c.Pattern)) throw new InvalidDataException("Unknown kerb pattern.");
         if (!Enum.IsDefined(c.KerbMark)) throw new InvalidDataException("Unknown kerb emblem.");
         if (!Enum.IsDefined(c.Flag)) throw new InvalidDataException("Unknown circuit flag.");
@@ -370,6 +383,8 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
         for (int i = 0; i < c.Points.Count; ++i)
         {
             var knot = c.Points[i];
+            if (!Enum.IsDefined(knot.Paving) || !Enum.IsDefined(knot.Strip))
+                throw new InvalidDataException("Unknown road finish or strip.");
             if (!Enum.IsDefined(knot.Runoff) || knot.LeftBarrier is { } left && !Enum.IsDefined(left) ||
                 knot.RightBarrier is { } right && !Enum.IsDefined(right))
                 throw new InvalidDataException("Unknown barrier material.");
@@ -397,9 +412,10 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
                 // Older v1 tracks predate forest, kerb colours, elevation and banking.
                 if (type.Type == typeof(Circuit) && property.Name is "forest" or "kerbStripe" or "kerbBand"
                     or "kerbAccent" or "pattern" or "kerbEmblem" or "kerbMark" or "flag" or "venueId" or "venueName"
-                    or "props" or "rivers") continue;
+                    or "props" or "rivers" or "venuePaving" or "paving" or "patchSeed") continue;
                 if (type.Type == typeof(TrackProp) && property.Name is "width" or "length") continue;
-                if (type.Type == typeof(Knot) && property.Name is "elevation" or "banking" or "leftBarrier" or "rightBarrier" or "runoff") continue;
+                if (type.Type == typeof(Knot) && property.Name is "elevation" or "banking" or "leftBarrier"
+                    or "rightBarrier" or "runoff" or "paving" or "strip") continue;
                 if (property.Get is not null) property.IsRequired = true;
             }
         });
@@ -411,6 +427,8 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
             Converters = {
                 new JsonStringEnumConverter<KerbMode>(JsonNamingPolicy.CamelCase, allowIntegerValues: false),
                 new JsonStringEnumConverter<RunoffMode>(JsonNamingPolicy.CamelCase, allowIntegerValues: false),
+                new JsonStringEnumConverter<RoadFinish>(JsonNamingPolicy.CamelCase, allowIntegerValues: false),
+                new JsonStringEnumConverter<RoadStrip>(JsonNamingPolicy.CamelCase, allowIntegerValues: false),
                 new JsonStringEnumConverter<BarrierMaterial>(JsonNamingPolicy.CamelCase, allowIntegerValues: false),
                 new JsonStringEnumConverter<KerbPattern>(JsonNamingPolicy.CamelCase, allowIntegerValues: false),
                 new JsonStringEnumConverter<KerbMark>(JsonNamingPolicy.CamelCase, allowIntegerValues: false),

@@ -310,6 +310,7 @@ public partial class Studio
             film.Forest==track.Forest && film.Width==track.Width && film.AutoKerbs==track.AutoKerbs &&
             film.PitEnabled==track.PitEnabled && film.PitSide==track.PitSide &&
             film.PitSegment==track.PitSegment && film.Points.SequenceEqual(track.Points) &&
+            film.VenuePaving==track.VenuePaving && film.Paving==track.Paving && film.PatchSeed==track.PatchSeed &&
             film.VenueId==track.VenueId && film.VenueName==track.VenueName &&
             film.KerbBand==track.KerbBand && film.KerbStripe==track.KerbStripe && film.KerbAccent==track.KerbAccent &&
             film.KerbEmblem==track.KerbEmblem && film.Pattern==track.Pattern && film.KerbMark==track.KerbMark &&

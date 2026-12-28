@@ -307,8 +307,9 @@ public partial class Studio
         Line(x,y,x,Size.Y,Divider);
         void Rule(float at)=>Line(l,at,r,at,Divider);
         if (mode is Mode.Props or Mode.Align or Mode.Calibrate) { DrawMapPanel(l,y,w); return; }
-        Button(new(l,y+17,w-110,36),"Map & objects",()=>SetMode(Mode.Align),hint:"Trace a map or add objects  ·  M");
-        Button(new(r-100,y+17,100,36),"Barriers",OpenBarriers,hint:"Inspect runoff and change barriers  ·  J / X");
+        Button(new(l,y+17,w-160,36),"Map tools",()=>SetMode(Mode.Align),hint:"Trace a map or add objects  ·  M");
+        Button(new(r-154,y+17,74,36),"Barriers",OpenBarriers,hint:"Inspect runoff and change barriers  ·  J / X");
+        Button(new(r-74,y+17,74,36),"Surface",OpenPaving,hint:"Road finish and repairs  ·  S / D-pad down");
         bool closed=track.Closed;
         string badge=layout.Conflict!=null?"Check":closed?"Closed":"Open";
         Color state=layout.Conflict!=null?Warning:closed?High:Text;

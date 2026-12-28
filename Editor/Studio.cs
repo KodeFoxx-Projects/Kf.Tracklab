@@ -14,7 +14,7 @@ public partial class Studio : Control
     enum View { Plan, Orbit, Lap, Race }
     enum Drag { None, Knot, Pan, Orbit, Width, Radius, Seek, Elevation, Graph, Turntable, PaintHue, PaintTone, Chicane, Banking, Align, Prop, River }
     enum Dialog { None, Library, Save, Help, Themes, Setup, Graphics, About, Telemetry, Tyres, KerbPaint, TestTracks, Layouts,
-        StartWeather, StartTyres, StartReview, Barriers, FirstDrive, ObjectTools }
+        StartWeather, StartTyres, StartReview, Barriers, FirstDrive, ObjectTools, Paving }
     const float Header = 68, Footer = 38, Dock = 292;
     readonly CircuitWorld world = new();
     readonly Trackside details = new();
@@ -145,6 +145,7 @@ public partial class Studio : Control
     {
         FlushTVSamples();
         DisposePostcards();
+        pavingImage?.Dispose();
         if(historyRead!=null) CloseHistory();
         EndIntroZoom();
         Input.JoyConnectionChanged-=PadConnection;
@@ -490,6 +491,7 @@ public partial class Studio : Control
         }
         searchDraft=null;
         if(panel is not (Dialog.Library or Dialog.Layouts or Dialog.Save)) choosingHotlap=false;
+        if(dialog==Dialog.Paving) { pavingImage?.Dispose(); pavingImage=null; }
         if(dialog==Dialog.KerbPaint)
             world.SetKerbPaint(track.KerbStripe,track.KerbBand,track.KerbAccent,track.Pattern,track.KerbEmblem,track.KerbMark);
         if(dialog==Dialog.Telemetry && panel!=dialog) CloseHistory();

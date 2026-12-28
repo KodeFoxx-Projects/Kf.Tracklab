@@ -109,6 +109,7 @@ public sealed partial class HotLap
         LateralG = LongitudinalG = PeakG = DriverError = 0;
         _spinning=false;
         _pitchLoad = YawRate = SideSpeed = FrontUtilisation = RearUtilisation = 0;
+        JointImpact=_jointPitch=0;
         GamepadDriving = BrakeLimited = TractionLimited = false;
         Array.Clear(_patches);
         Array.Clear(_wheelTravel);

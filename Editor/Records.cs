@@ -44,7 +44,8 @@ public partial class Studio
 
     string timingFile="";
     // A rename keeps the car's knowledge. A geometric edit starts a new leaderboard.
-    string DryTimingKey=>LapRecords.Key(track,layout,carClass)+(race.TimeOfDay==TrackTime.Day?"":"-"+race.TimeOfDay);
+    string DryTimingKey=>LapRecords.Key(track,layout,carClass)+(race.TimeOfDay==TrackTime.Day?"":"-"+race.TimeOfDay)
+        +(race.StartedRubberedIn?"-rubbered":"");
     void ReadRecords()
     {
         recordWriter.Finish();

@@ -145,6 +145,14 @@ public static class Geometry
 
         var samples = road.ToArray();
         Elevate(samples, corners, count, closed);
+        if(c.VenueId==Monza.Id && Array.Exists(samples,s=>s.Banking>10))
+            for(int i=0;i<samples.Length;i++)
+            {
+                // Narrower asphalt approaches flare out to the full 12 m bank.
+                // The original envelope still protects the pit and bridge clearances.
+                float t=Math.Clamp((samples[i].Banking-1)/13,0,1);
+                samples[i]=samples[i] with {EdgeInset=Math.Min(.6f,width*.05f)*(1-t*t*(3-2*t))};
+            }
         bool bridge=false;
         TrackConflict? roadConflict = folded < 0 ? Overlap(samples, width, closed,out bridge)
             : new TrackConflict(ConflictKind.FoldedCorner, corners[folded].Index, corners[folded].Entry,

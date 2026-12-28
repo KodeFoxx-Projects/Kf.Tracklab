@@ -93,6 +93,7 @@ public partial class Studio
             return true;
         }
         if(lapScreen) return false;
+        if(dialog==Dialog.Paving) { StepPaving(direction); return true; }
         if(dialog==Dialog.Telemetry)
         {
             int next=runIndex+direction;
@@ -390,7 +391,8 @@ public partial class Studio
             // single row. Up/down visits the next row, then the closest column.
             bool rows=direction.X!=0 && racePaused && (current==PauseBoxButton || current==PauseTowButton) ||
                 !mixOpen && (!confirmExit && (playback!=null || libraryOpen) ||
-                dialog is Dialog.KerbPaint or Dialog.Barriers || dialog==Dialog.Graphics && !controllerOpen ||
+                dialog is Dialog.KerbPaint or Dialog.Barriers or Dialog.Paving or Dialog.StartReview ||
+                dialog==Dialog.Graphics && !controllerOpen ||
                 weatherChoice>=0 && dialog==Dialog.None && !confirmExit && !deskOpen);
             if(rows && direction.X!=0 && side>=1) continue;
             float cost=forward+(rows || pauseColumn?side/Math.Max(1f,Size.X):side*2);
@@ -463,10 +465,10 @@ public partial class Studio
             else if(button==JoyButton.B && libraryQuery.Length>0) { ClearLibrarySearch(); return true; }
         }
         if(!confirmExit && !ConfirmingRecovery && button is JoyButton.LeftShoulder or JoyButton.RightShoulder &&
-            (deskOpen || dialog is Dialog.Library or Dialog.Layouts))
+            (deskOpen || dialog is Dialog.Library or Dialog.Layouts or Dialog.Paving))
         {
             int step=button==JoyButton.LeftShoulder?-1:1;
-            if(StepCircuitFocus(step) || PageMenu(step)) return true;
+            if(dialog!=Dialog.Paving && StepCircuitFocus(step) || PageMenu(step)) return true;
         }
         if(deskOpen && !confirmExit && button is not (JoyButton.A or JoyButton.DpadLeft or JoyButton.DpadRight or JoyButton.DpadUp or JoyButton.DpadDown))
             return false; // The controller maps B and Pause before forwarding other desk controls.

@@ -9,7 +9,67 @@ public partial class Studio
     readonly Dictionary<int,int> sectionEnds=new();
     readonly Dictionary<(int knot,bool ai),int> discussed=new();
     int nextTechniqueTick;
+    int nextSurfaceCheck;
+    readonly HashSet<(int knot,string call)> surfaceCalls=new();
     string techniqueNote="";
+
+    // Sample the upcoming apex rather than recommending the wet line from
+    // the car's current grip on the preceding straight. Compare a car-width
+    // outside only when there is still space for the car on the asphalt.
+    string SurfaceCue(int knot)
+    {
+        float distance=apexDistance[knot];
+        var road=layout.Road;
+        int i=SurfaceMap.Interval(road,distance);
+        var right=SurfaceMap.Right(road[i].Tangent);
+        int turn=Math.Sign(System.Numerics.Vector2.Dot(right,road[i+1].Tangent));
+        if(turn==0 || guide==null) return "";
+        float line=System.Numerics.Vector2.Dot(guide.Positions[i]-road[i].Position,right);
+        float outside=line-2.6f*turn;
+        if(Math.Max(Math.Abs(line),Math.Abs(outside))>track.Width*.5f-1.4f) return "";
+        float water=race.WaterAt(distance,line);
+        float grip=race.LineGripAt(distance,line);
+        float alternative=race.LineGripAt(distance,outside);
+        float rubber=race.RubberAt(distance,line);
+        // A bank can drain without a single pass. Only announce wheel tracks
+        // where cars have actually displaced water.
+        if(grip>alternative*1.008f && race.WaterAt(distance,outside)>water+.055f &&
+           race.SceneSurface(line,distance).Cleared>.01f)
+            return "dryingline";
+        if(rubber<.28f || rubber<race.RubberAt(distance,outside)+.18f) return "";
+        if(water>.20f && alternative>grip*1.006f) return "offrubber";
+        if(water<.035f && grip>alternative*1.005f) return "userubber";
+        return "";
+    }
+
+    bool OfferSurfaceAdvice()
+    {
+        if(!race.RubberActive || runTick<nextSurfaceCheck || runTick<nextAdviceTick ||
+           !ClearRadio || racePaused || race.ManagingHeat || race.CorrectingLine ||
+           race.Speed<18 || race.Surface!=Surface.Asphalt || !race.WithinTrackLimits) return false;
+        nextSurfaceCheck=runTick+30;
+        float nearest=8;
+        int selected=-1;
+        string cue="";
+        for(int k=0;k<apexDistance.Length;k++)
+        {
+            if(layout.TurnNumber(k)==0) continue;
+            float seconds=((apexDistance[k]-race.SceneStation+layout.Length)%layout.Length)/race.Speed;
+            if(seconds<4.5f || seconds>=nearest) continue;
+            string candidate=SurfaceCue(k);
+            if(candidate=="" || surfaceCalls.Contains((k,candidate))) continue;
+            nearest=seconds;
+            selected=k;
+            cue=candidate;
+        }
+        if(selected<0) return false;
+        surfaceCalls.Add((selected,cue));
+        nextSurfaceCheck=runTick+120*42;
+        nextTechniqueTick=Math.Max(nextTechniqueTick,runTick+120*18);
+        Radio("",cue,turn:layout.TurnNumber(selected));
+        Brief("Surface · "+transmission);
+        return true;
+    }
 
     // Match the advice to evidence from this layout, class, water and compound.
     // The human's clean comparison pass need not have qualified as a lesson.

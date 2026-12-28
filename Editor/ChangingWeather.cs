@@ -30,10 +30,13 @@ public partial class Studio
         hadWater=announcedRain=race.TrackWetness>0;
         forecastCall="";
         weatherQuiet=6;
+        nextSurfaceCheck=120*14;
+        surfaceCalls.Clear();
         surfaceClock=0;
         ulong setupAt=Time.GetTicksUsec();
         bool firstRain=drops==null;
         SetWeather(race.Wetness);
+        if(race.RubberActive && race.Wetness<=0) world.UpdateTrackWater(race);
         if(race.Wetness>0)
         {
             frameTimings.First(FrameEvent.Wet);
@@ -190,7 +193,7 @@ public partial class Studio
 
     void RefreshSurface(float dt)
     {
-        if(race.Wetness<=0 && !changingWeather) return;
+        if(race.Wetness<=0 && !changingWeather && !race.RubberActive) return;
         bool firstRain=changingWeather && rainLevel==0 && race.Rainfall>0;
         ulong rainAt=firstRain?Time.GetTicksUsec():0;
         if(changingWeather) SetRainIntensity(race.Rainfall);

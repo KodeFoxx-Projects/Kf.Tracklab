@@ -1,0 +1,14 @@
+TrackLab road and verge materials
+
+These are the 1k JPG diffuse maps from Poly Haven, released under CC0.
+https://polyhaven.com/license
+https://creativecommons.org/publicdomain/zero/1.0/
+
+dirty_concrete.jpg   https://polyhaven.com/a/dirty_concrete
+cracked_concrete.jpg https://polyhaven.com/a/cracked_concrete
+worn_asphalt.jpg     https://polyhaven.com/a/worn_asphalt
+sparse_grass.jpg     https://polyhaven.com/a/sparse_grass
+
+The original diffuse images are included without site thumbnails or branding.
+TrackLab combines their detail in the track shader with road distance, venue
+colours, procedural wear masks and live tyre contact.

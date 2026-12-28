@@ -101,7 +101,7 @@ public sealed partial class HotLap
         if(Wetness!=wetness)
         {
             Wetness=wetness;
-            _water=wetness>0 ? new WetTrack(_layout,_halfWidth,wetness) : null;
+            _water=wetness>0 ? new WetTrack(_circuit,_layout,wetness) : null;
             SetRain(wetness);
         }
         FitTyres(compound);

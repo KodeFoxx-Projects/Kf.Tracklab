@@ -145,7 +145,7 @@ public partial class CircuitWorld
             if((!span && !_clearance.Fits(mid,a.Tangent,24,42)) || !ClearOfProps(mid,a.Tangent,24,18)) continue;
             _monzaGlades.Add(mid);
             a=Deck(a); b=Deck(b);
-            Ribbon(a,b,-8,8,0,i%(step*4)==0?0x929187u:0xa7a699u,1);
+            Ribbon(a,b,-8,8,0,0x3b403eu,4,paving:(int)RoadFinish.Concrete);
             Ribbon(a,b,8,-8,-.94f,0x645f56);
             for(int sign=-1;sign<=1;sign+=2)
             {

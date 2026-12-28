@@ -117,17 +117,21 @@ public sealed class SurfaceMap
         return (a.start + (b.start - a.start) * road.Fraction, a.stop + (b.stop - a.stop) * road.Fraction);
     }
 
+    internal static float Inset(Layout layout,Contact road)=>
+        float.Lerp(layout.Road[road.Index].EdgeInset,layout.Road[road.Index+1].EdgeInset,road.Fraction);
+
     internal Surface At(Contact road, Contact pit, float wheel = 0)
     {
         float signed = road.Offset + wheel, offset = Math.Abs(signed);
-        if (offset <= _half)
-            return offset >= _half - WhiteLineInner && offset <= _half - WhiteLineOuter ? Surface.WhiteLine : Surface.Asphalt;
+        float edge=_half-Inset(_layout,road);
+        if (offset <= edge)
+            return offset >= edge - WhiteLineInner && offset <= edge - WhiteLineOuter ? Surface.WhiteLine : Surface.Asphalt;
         float pitOffset = pit.Offset + wheel;
         if (Math.Abs(pitOffset) <= 4 || (Math.Abs(pit.Distance - Bay.Distance) <= Bay.Reach + 8 &&
             pitOffset * Bay.Side > 4 && pitOffset * Bay.Side <= Bay.Offset + 2.8f)) return Surface.Pit;
         var segment = _layout.Road[road.Index];
         bool kerb = signed < 0 ? segment.LeftKerb : segment.RightKerb;
-        if (kerb && offset <= _half + 2.25f) return Surface.Kerb;
+        if (kerb && offset <= edge + 2.25f) return Surface.Kerb;
         if(_clearance.Street) return Surface.Asphalt;
         var gravel = Gravel(road, Math.Sign(signed));
         if (offset >= gravel.start && offset <= gravel.stop) return Surface.Gravel;

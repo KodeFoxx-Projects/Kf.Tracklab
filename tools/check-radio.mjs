@@ -15,6 +15,9 @@ for (const cue of ['lapbest', 'firsttime', 'sector1', 'sector2', 'sector3', 'che
 const spoken = new Set();
 const service = ['pitentry', 'pithold', 'pitwheels', 'pitrepair', 'pitwait', 'pitgo'];
 const cooling = ['brakehot', 'spraylow', 'brakeclear', 'sprayout'];
+const rubber = ['offrubber', 'userubber'];
+for (const cue of rubber)
+    assert.equal(dialogue.find(([key]) => key === cue)?.[1].length, 3, 'Rubber line variants for ' + cue);
 for (const cue of cooling)
     assert.equal(dialogue.find(([key]) => key === cue)?.[1].length, 3, 'Truck brake variants for ' + cue);
 for (const cue of service) {
@@ -32,7 +35,7 @@ for (const cue of ['raineasing','rainreturn','dryingline','standingwater','drysu
     assert.equal(dialogue.find(([key]) => key === cue)?.[1].length, 4, 'Radio variants for ' + cue);
 for (const voice of ['Engineer', 'EngineerF', 'EngineerB', 'EngineerK', 'EngineerGP', 'EngineerGPF']) {
     const clips = new Map();
-    const suffixes = ['', 'Extra', 'Pit', 'Coach', 'Impact', 'Flags', 'Technique', 'Weather', 'Forecast', 'Lessons', 'Diagnostics', 'Service', 'Cooling'];
+    const suffixes = ['', 'Extra', 'Pit', 'Coach', 'Impact', 'Flags', 'Technique', 'Weather', 'Forecast', 'Lessons', 'Diagnostics', 'Service', 'Cooling', 'Rubber'];
     if (voice.startsWith('EngineerGP')) suffixes.push('More');
     for (const bank of suffixes.map(suffix => voice + suffix)) {
         assert.match(read(bank + '.wav.import').toString(), /^compress\/mode=0\s*$/m, bank + ' must stay PCM in Godot');
@@ -53,6 +56,7 @@ for (const voice of ['Engineer', 'EngineerF', 'EngineerB', 'EngineerK', 'Enginee
             assert(Number.isInteger(count) && count > 0 && 44 + 2 * (start + count) <= wav.length);
             const pcm = wav.subarray(44 + 2 * start, 44 + 2 * (start + count));
             const cue = key.split('_')[0];
+            if (rubber.includes(cue)) assert.equal(bank, voice + 'Rubber');
             if (cooling.includes(cue)) {
                 assert.equal(bank, voice + 'Cooling');
                 assert(count < 2.5 * 16000, 'Truck brake call too long ' + voice + ' ' + key);

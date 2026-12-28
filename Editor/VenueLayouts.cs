@@ -42,6 +42,7 @@ public partial class Studio
             r.Design.Width==source.Width && r.Design.Closed==source.Closed &&
             r.Design.PitSegment==source.PitSegment && r.Design.PitSide==source.PitSide &&
             r.Design.Forest==source.Forest && r.Design.AutoKerbs==source.AutoKerbs &&
+            r.Design.VenuePaving==source.VenuePaving && r.Design.Paving==source.Paving && r.Design.PatchSeed==source.PatchSeed &&
             KerbStyle.From(r.Design)==KerbStyle.From(source) && r.Design.Points.SequenceEqual(source.Points) &&
             (r.Design.Props??[]).SequenceEqual(source.Props??[]) &&
             PostcardCache.Key(r.Design)==PostcardCache.Key(source)))

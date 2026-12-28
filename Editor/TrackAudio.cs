@@ -25,6 +25,8 @@ public partial class TrackAudio : Node
     AudioStreamPlayer low=null!, high=null!, skid=null!, shift=null!, texture=null!, exhaust=null!, bark=null!;
     AudioStreamPlayer crowd=null!, grass=null!, gravel=null!, kerb=null!, wind=null!, overrun=null!;
     AudioStreamPlayer ridges=null!, stones=null!, brush=null!, rubber=null!;
+    AudioStreamPlayer joint=null!;
+    float jointStation=float.NaN, roadTone=1;
     Envelope kerbLevel, grassLevel, gravelLevel, scrubLevel;
     const float SkidOnset=.12f;
     float skidPitch=1, skidWeight=1, skidMix=.4f, skidPhase;
@@ -75,6 +77,9 @@ public partial class TrackAudio : Node
         shift.Stream=Wave(MotorSynth.Coupling(),false);
         PrepareCues();
         InitRadioMix();
+        joint=Channel(EffectsBus);
+        joint.Stream=Wave(MotorSynth.SlabJoint(),false);
+        joint.MaxPolyphony=2;
         InitBroadcastAudio();
     }
 
@@ -186,7 +191,7 @@ public partial class TrackAudio : Node
         {
             player.StreamPaused=false;
             player.VolumeDb=-80;
-            if(player!=shift && player!=bark && player!=kerb && player!=impact && player!=comms &&
+            if(player!=shift && player!=bark && player!=kerb && player!=joint && player!=impact && player!=comms &&
                 player!=voice && player!=diesel && player!=crane && player!=fragments && player!=pitAir &&
                 Array.IndexOf(pitPlayers,player)<0) player.Play();
         }
@@ -201,6 +206,8 @@ public partial class TrackAudio : Node
         fragments?.Stop();
         shift.Stop();
         bark.Stop();
+        joint.Stop();
+        jointStation=float.NaN;
         gear=0;
         shiftAge=attackAge=1;
         // The mixer is available during the intro, before the first race
@@ -237,6 +244,8 @@ public partial class TrackAudio : Node
         kerbLevel=grassLevel=gravelLevel=scrubLevel=default;
         skidPitch=skidWeight=1;
         skidMix=.4f; skidPhase=0;
+        jointStation=float.NaN;
+        roadTone=1;
         Gains=default;
     }
 
@@ -454,10 +463,41 @@ public partial class TrackAudio : Node
         float airspeed=Math.Clamp(car.Speed/85,0,1.2f);
         wind.VolumeLinear=Mathf.Lerp(wind.VolumeLinear,airspeed*(.07f+.315f*airspeed),t);
         wind.PitchScale=.65f+.6f*airspeed;
-        float gain=car.Surface==Surface.WhiteLine?.29f:.125f;
-        float water=SprayLevel(car.LocalWetness,tyres);
-        texture.VolumeLinear=Mathf.Lerp(texture.VolumeLinear,gain*Mathf.SmoothStep(0,29,car.Speed)+.16f*water,t);
-        texture.PitchScale=.43f+Math.Min(2f,car.Speed/52f)+.42f*water;
+        FollowRoad(car,SprayLevel(car.LocalWetness,tyres),t);
+    }
+
+    void FollowRoad(HotLap car,float water,float t)
+    {
+        float speed=car.Speed;
+        var finish=car.RoadFinish;
+        var (level,pitch)=finish switch {
+            RoadFinish.Fresh=>(.098f,.93f),
+            RoadFinish.Worn=>(.166f,1.12f),
+            RoadFinish.Patched=>(.208f,.81f),
+            RoadFinish.Concrete=>(.141f,1.04f),
+            _=>(.125f,1f)
+        };
+        if(car.Surface==Surface.WhiteLine) level=.29f;
+        texture.VolumeLinear=Mathf.Lerp(texture.VolumeLinear,level*Mathf.SmoothStep(0,29,speed)+.16f*water,t);
+        roadTone=Mathf.Lerp(roadTone,pitch,t);
+        texture.PitchScale=(.43f+Math.Min(2f,speed/52f))*roadTone+.42f*water;
+
+        // A seam can fall entirely between pictures. Detect each axle crossing
+        // by distance, keeping the suspension's sampled impact as the accent.
+        float previous=jointStation,station=car.SceneStation;
+        jointStation=finish==RoadFinish.Concrete && speed>2 && texture.Playing && !texture.StreamPaused
+            ? station : float.NaN;
+        if(!float.IsFinite(jointStation) || !float.IsFinite(previous) ||
+            Math.Abs(station-previous)>2*RoadPaving.SlabLength) return;
+        bool Crossed(float axle)=>MathF.Floor((previous+axle)/RoadPaving.SlabLength)!=
+            MathF.Floor((station+axle)/RoadPaving.SlabLength);
+        float reach=car.JointReach;
+        bool front=Crossed(reach);
+        if(!front && !Crossed(-reach)) return;
+        float weight=.78f+.22f*car.JointImpact;
+        joint.VolumeLinear=(front?.13f:.10f)*weight*Mathf.SmoothStep(2,20,speed);
+        joint.PitchScale=(front?.91f:.83f)+.19f*Mathf.SmoothStep(4,78,speed);
+        joint.Play();
     }
 }
 
@@ -654,6 +694,24 @@ internal static class MotorSynth
             samples[i]=(1.28f*(mid-low)+.18f*(hiss-mid))*gust;
         }
         return Loop(samples,length);
+    }
+
+    // Short, damped tyre compression. A soft attack keeps concrete joints
+    // distinct from the metallic shift and collision transients.
+    public static byte[] SlabJoint()
+    {
+        var samples=new float[Rate/20];
+        var random=new Random(1451);
+        float grain=0;
+        for(int i=0;i<samples.Length;i++)
+        {
+            float t=(float)i/Rate;
+            grain+=.055f*(2*random.NextSingle()-1-grain);
+            float body=MathF.Sin(Tau*(64*t+.48f*(1-MathF.Exp(-112*t))));
+            samples[i]=(.76f*body+.48f*grain)*(1-MathF.Exp(-1150*t))*
+                MathF.Exp(-95*t)*Math.Min(1,(.05f-t)*240);
+        }
+        return Pcm(samples);
     }
 
     public static byte[] Road()

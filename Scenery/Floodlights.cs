@@ -9,6 +9,7 @@ public partial class CircuitWorld
     Layout? _lightLayout;
     float _lightHalfWidth;
     MeshInstance3D? _towers;
+    StandardMaterial3D? _towerPaint;
     Mesh? _towerShape;
     ImageTexture? _floodMap;
     bool _previewLamps=true;
@@ -46,7 +47,9 @@ public partial class CircuitWorld
 
     void UpdateFloodlights()
     {
-        if(!_previewLamps || !_perspective || _timeOfDay is not (TrackTime.Sunset or TrackTime.Night) ||
+        // Build the masts and mask at launch for a moving session. Only the
+        // light on the road fades in at dusk, with no mid-lap geometry work.
+        if(!_previewLamps || !_perspective || (!_movingClock && Darkness<.5f) ||
             _lightLayout is not {Length:>0} layout)
         {
             _towers?.Hide();
@@ -56,14 +59,21 @@ public partial class CircuitWorld
         {
             _towers=new MeshInstance3D { Name="Floodlights",
                 CastShadow=GeometryInstance3D.ShadowCastingSetting.Off,
-                MaterialOverride=new StandardMaterial3D {
+                MaterialOverride=_towerPaint=new StandardMaterial3D {
                     ShadingMode=BaseMaterial3D.ShadingModeEnum.Unshaded,
                     CullMode=BaseMaterial3D.CullModeEnum.Disabled,
                     VertexColorUseAsAlbedo=true,VertexColorIsSrgb=true } };
             AddChild(_towers);
         }
         if(_floodMap==null) BuildFloodlights(layout);
+        FadeFloodlights();
         _towers.Show();
+    }
+
+    void FadeFloodlights()
+    {
+        if(_towerPaint!=null)
+            _towerPaint.AlbedoColor=new Color(.58f,.64f,.69f).Lerp(Colors.White,Mathf.SmoothStep(.32f,.5f,Darkness));
     }
 
     // Bake overlapping beams into one metre-scale mask on first use. Follow

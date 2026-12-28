@@ -38,6 +38,11 @@ public partial class Studio
             await frame();
             if(loadingVenue!=null) await frame();
             Check(loadingVenue==null && circuitFlyover && view==View.Race && runTick==0,"flyover before racing");
+            Check(race.RubberActive && race.StartedRubberedIn==hotlapPlan.RubberedIn &&
+                SessionClockRate==hotlapPlan.ClockMultiplier,"review choices reach the session");
+            var surface=new byte[race.WaterColumns*race.WaterRows];
+            race.CopyRubber(surface);
+            Check(surface.Any(b=>b!=0)==hotlapPlan.RubberedIn,"starting rubber matches the review");
             var before=(slotTicks,race.TrackWetness,race.Position,runId);
             TickCircuitFlyover(.05);
             Check(before==(slotTicks,race.TrackWetness,race.Position,runId) && runTick==0,"hold plan during flyover");
@@ -67,8 +72,12 @@ public partial class Studio
         Check(hotlapPlan.Manual==TyreCompound.Soft,"deliberate slicks in rain");
         await capture("Setup-Override");
         await Choose(474,511);
+        await Choose(530,292);
+        await Choose(160,361);
+        Check(hotlapPlan.RubberedIn && hotlapPlan.ClockMultiplier==0,"pre-rubbered track and fixed clock");
         KeyPress(Key.Escape); await frame();
-        Check(dialog==Dialog.StartTyres && hotlapPlan.Manual==TyreCompound.Soft,"Back retains tyre");
+        Check(dialog==Dialog.StartTyres && hotlapPlan.Manual==TyreCompound.Soft &&
+            hotlapPlan.RubberedIn && hotlapPlan.ClockMultiplier==0,"Back retains tyre, surface and clock");
         KeyPress(Key.Escape); await frame();
         Check(dialog==Dialog.StartWeather && hotlapPlan.Water==1,"Back retains weather");
         KeyPress(Key.Escape); await frame();
@@ -76,6 +85,7 @@ public partial class Studio
             "cancel preserves garage and leaves session unopened");
 
         Click(weatherButton.GetCenter()); await frame();
+        Check(!hotlapPlan.RubberedIn && hotlapPlan.ClockMultiplier==1,"new setup starts green in real time");
         await Choose(321,87);
         await Choose(167,142);
         await Choose(593,221);
@@ -84,6 +94,9 @@ public partial class Studio
         await Choose(470,510);
         await capture("Setup-Automatic");
         await Choose(470,510);
+        await Choose(530,292);
+        await Choose(480,361);
+        Check(hotlapPlan.RubberedIn && hotlapPlan.ClockMultiplier==30,"opening rubber and clock selection");
         await capture("Setup-Review");
         await Launch();
         Check(changingWeather && schedule!=null && sky==4 && slotTicks==7200 && race.TrackWetness==1 &&
@@ -166,6 +179,7 @@ public partial class Studio
             PrepareRace();
             conditions=3;
             StartSession();
+            Check(!race.RubberActive && SessionClockRate==0,"direct launch stays fixed");
             LabKey(); await frame();
             Click(targets.Single(t=>t.Hint=="Time of day").Area.GetCenter());
             await frame();
@@ -183,6 +197,6 @@ public partial class Studio
                 "custom lights off on return");
         }
         flyoverProbe=false;
-        GD.Print("Hotlap setup passed · fixed, timed, random, override, cancel, retry and Kyalami night");
+        GD.Print("Hotlap setup passed · weather, tyres, surface, clock, cancel, retry and Kyalami night");
     }
 }

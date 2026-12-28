@@ -22,6 +22,7 @@ public partial class Studio
         if (dialog==Dialog.Themes) { ThemePicker(); return; }
         if (dialog==Dialog.KerbPaint) { DrawKerbPaint(); return; }
         if (dialog==Dialog.Barriers) { DrawBarriers(); return; }
+        if (dialog==Dialog.Paving) { DrawPaving(); return; }
         if (dialog==Dialog.TestTracks) { DrawTestTracks(); return; }
         if (dialog==Dialog.Layouts) { DrawVenueLayouts(); return; }
         if (dialog==Dialog.Tyres) { TyrePanel(); return; }
@@ -64,7 +65,7 @@ public partial class Studio
             {
                 Label(key,x,row,14,High,bold);
                 Label(action,x+178,row,14,Text);
-                row+=24;
+                row+=22;
             }
             Help("V   /   Drag","Select or move a control point");
             Help("D   /   Click","Draw a new circuit or insert a point");
@@ -72,6 +73,7 @@ public partial class Studio
             Help("Enter","Join the last point to the first");
             Help("Delete","Remove the selected point");
             Help("K   /   Click an edge","Set kerbs on the nearest corner");
+            Help("J   /   S","Edit barriers or road surfaces");
             Help("E   /   Drag a dot","Change height on the elevation profile");
             Help("P   /   Click a straight","Place the pit lane and starting grid");
             Help("Shift   /   G","Snap to 10 m while dragging or toggle grid");

@@ -11,6 +11,8 @@ public partial class Studio
     {
         public int Condition, Mode, Draw;
         public TrackTime Time;
+        public int ClockMultiplier=1;
+        public bool RubberedIn;
         public TyreCompound? Manual;
         public readonly Forecast Weather=new();
         public bool Variable=>Mode!=0;
@@ -26,6 +28,7 @@ public partial class Studio
 
     HotlapPlan hotlapPlan=new();
     static readonly TrackTime[] StartTimes=[TrackTime.Morning,TrackTime.Day,TrackTime.Sunset,TrackTime.Night];
+    static readonly int[] ClockRates=[0,1,10,30,60];
     Rect2 weatherButton;
 
     void PlanHotlap()
@@ -81,8 +84,8 @@ public partial class Studio
         }
         else
         {
-            Label($"{plan.Start}   ·   Track water {plan.Water:P0}   ·   Track {HotLap.StartingTemperature(plan.Time,plan.Water):F0} °C",x,y+93,19,Text,bold);
-            Label(plan.Preview,x,y+124,15,Dim,medium,0,640);
+            Label($"{plan.Start}   ·   Track water {plan.Water:P0}   ·   Track {HotLap.StartingTemperature(plan.Time,plan.Water):F0} °C",x,y+(tyres?93:78),19,Text,bold);
+            Label(plan.Preview,x,y+(tyres?124:105),15,Dim,medium,0,640);
             if(tyres)
             {
                 Label(plan.Manual.HasValue?"SELECTED SET":"AUTOMATIC SET",x,y+173,12,High,bold);
@@ -92,26 +95,35 @@ public partial class Studio
             }
             else
             {
-                Line(x,y+161,r,y+161,Divider);
+                Line(x,y+125,r,y+125,Divider);
                 void Row(int index,string name,string value)
                 {
-                    float cy=y+197+index*39;
+                    float cy=y+145+index*27;
                     Label(name,x,cy,15,Dim);
-                    Label(value,r,cy,17,Text,bold,1,444);
+                    Label(value,r,cy,16,Text,bold,1,444);
                 }
                 Row(0,"Circuit",track.DisplayTitle);
                 Row(1,"Car",CarNames[ClassId]+"   /   "+CurrentModel);
                 Row(2,"Driver",autopilot?"AI driver":"Manual");
                 Row(3,"Starting tyres",set+(plan.Manual.HasValue?"   ·   Selected":"   ·   Automatic"));
                 Row(4,"Timing",plan.Variable?"Changing weather   ·   Practice only":"Fixed conditions   ·   Timed laps");
-                Label("Time of day",x,y+407,15,Dim);
+                Label("Track surface",x,y+292,15,Text,bold);
+                Choice(new(x+120,y+273,520,38),["Green","Rubbered in"],plan.RubberedIn?1:0,i=>plan.RubberedIn=i==1);
+                Label(plan.RubberedIn?"The racing line starts with rubber. Rain can wash it away.":
+                    "The track starts clean. Rubber builds up along the path you drive.",x,y+326,14,Dim);
+                Label("Clock rate",x,y+361,15,Text,bold);
+                Choice(new(x+120,y+342,520,38),["Fixed","1× real time","10×","30×","60×"],
+                    Array.IndexOf(ClockRates,plan.ClockMultiplier),i=>plan.ClockMultiplier=ClockRates[i]);
+                Label("Start time",x,y+407,15,Text,bold);
                 Choice(new(x+120,y+388,520,38),["07:00 Morning","13:00 Day","18:00 Sunset","22:00 Night"],
                     Array.IndexOf(StartTimes,plan.Time),i=>plan.Time=StartTimes[i]);
+                Label(plan.ClockMultiplier==0?"The sky stays at the chosen start time.":
+                    "The clock controls the sky. Lap timing stays unchanged.",x,y+441,14,Dim);
             }
             Label(!ready?"Pit lane too steep to launch on this set. Choose another tyre or car.":
                 warning?$"Reduced grip in these conditions. Consider {suggested} tyres.":
                 tyres?"Select a set or keep the recommendation.":"You can select the next set on the pit wall.",
-                x,y+458,15,!ready||warning?Warning:Dim);
+                x,y+(tyres?458:465),15,!ready||warning?Warning:Dim);
         }
         Button(new(x,y+489,140,42),weather?"Garage":"Back",CancelDialog);
         if(!weather && !tyres) Button(new(x+153,y+489,149,42),"Cancel",()=>Open(Dialog.Setup));

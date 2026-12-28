@@ -32,6 +32,7 @@ public static class Examples
         new Circuit
         {
             Name = "Porto Mare",
+            VenuePaving = RoadFinish.Worn,
             Closed = true,
             Width = 16f,
             PitSide = -1,
@@ -72,6 +73,7 @@ public static class Examples
         new Circuit
         {
             Name = "Eifel GP",
+            VenuePaving = RoadFinish.Worn,
             Closed = true,
             Forest = true,
             Width = 17f,
@@ -105,6 +107,7 @@ public static class Examples
         new Circuit
         {
             Name = "Spa-Francorchamps",
+            VenuePaving = RoadFinish.Fresh,
             Closed = true,
             Forest = true,
             Width = 15f,
@@ -147,6 +150,7 @@ public static class Examples
         new Circuit
         {
             Name = "Circuit Zolder",
+            VenuePaving = RoadFinish.Patched,
             Closed = true,
             Forest = true,
             Width = 14f,
@@ -183,6 +187,7 @@ public static class Examples
         new Circuit
         {
             Name="Highbank Oval", Closed=true, Width=15, PitSegment=0, PitSide=-1,
+            VenuePaving = RoadFinish.Fresh,
             Points=new()
             {
                 new(-532,196,195,Banking:-14), new(532,196,195,Banking:-14),
@@ -192,6 +197,7 @@ public static class Examples
         new Circuit
         {
             Name="Meadow Club", Closed=true, Width=15, PitSegment=0, PitSide=-1,
+            VenuePaving = RoadFinish.Patched,
             Points=new()
             {
                 new(-249,126,56), new(249,126,48), new(249,-95,64),

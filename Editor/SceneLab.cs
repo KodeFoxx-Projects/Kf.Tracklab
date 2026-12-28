@@ -90,7 +90,8 @@ public partial class Studio
             }
         }
         float rain=RainTargets[lab.Sky];
-        world.SetTimeOfDay(lab.Time);
+        if(lab.Time==race.TimeOfDay) ApplySessionClock();
+        else world.SetTimeOfDay(lab.Time);
         world.PreviewSky(rain,lab.Sky==0?1:0);
         world.PreviewLights(lab.Shadows,lab.Indirect,lab.Lamps);
         SetRainIntensity(rain);
@@ -114,7 +115,7 @@ public partial class Studio
             return;
         }
         OriginalCamera(lab);
-        world.SetTimeOfDay(race.TimeOfDay);
+        ApplySessionClock();
         world.WetSurface(lab.Rain);
         world.UpdateTrackWater(race,changingWeather);
         world.PreviewLights(useShadows,null,true);

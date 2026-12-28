@@ -5,35 +5,58 @@ namespace TrackLab;
 public partial class CircuitWorld
 {
     bool _detailedLight;
-    TrackTime _timeOfDay;
+    internal static readonly StringName DarknessParam=new("darkness");
+    static readonly StringName SunParam=new("light_direction");
+    ShaderMaterial? _canopyPaint;
+    float _hour=13;
+    bool _movingClock;
     Vector3 _raceTilt=new(-12.51f,-141.52f,0);
     internal Vector3 RaceSun { get; private set; }=SunDirection;
     internal float Darkness { get; private set; }
     internal float SolarGlare=>1-Darkness;
 
-    // The race clock selects a light rig. Rain changes the cloud cover and
-    // surface independently, without turning or resetting the light.
-    internal void SetTimeOfDay(TrackTime time)
+    internal static int StartHour(TrackTime time)=>time switch
     {
-        if(time==_timeOfDay) return;
-        _timeOfDay=time;
-        (_raceTilt,Darkness)=time switch
-        {
-            TrackTime.Morning=>(new Vector3(-7,76,0),.22f),
-            TrackTime.Sunset=>(new Vector3(-2.58f,-116,0),.5f),
-            TrackTime.Night=>(new Vector3(-36,-116,0),1f),
-            _=>(new Vector3(-12.51f,-141.52f,0),0f)
-        };
-        RaceSun=time==TrackTime.Day?SunDirection:Basis.FromEuler(_raceTilt*(Mathf.Pi/180)).Z;
+        TrackTime.Morning=>7, TrackTime.Sunset=>18, TrackTime.Night=>22, _=>13
+    };
+
+    // Keep the four authored light rigs as anchors. Carry the night fill
+    // through midnight to the east, with the sun and its shadows faded out.
+    static readonly (float Hour,float Pitch,float Yaw,float Dark)[] LightKeys=[
+        (-2,-36,-116,1), (5,-1,76,1), (7,-7,76,.22f), (10,-23,147,0),
+        (13,-12.51f,218.48f,0), (18,-2.58f,244,.5f), (19,-1,244,1), (22,-36,244,1)
+    ];
+
+    internal void SetTimeOfDay(TrackTime time)=>SetClockHour(StartHour(time),false);
+
+    internal void SetClockHour(float hour,bool moving)
+    {
+        if(hour==_hour && moving==_movingClock) return;
+        bool changed=moving!=_movingClock;
+        _movingClock=moving;
+        _hour=hour;
+        if(hour>=22) hour-=24;
+        int i=1;
+        while(LightKeys[i].Hour<=hour) i++;
+        var a=LightKeys[i-1];
+        var b=LightKeys[i];
+        float t=Mathf.InverseLerp(a.Hour,b.Hour,hour);
+        _raceTilt=new(Mathf.Lerp(a.Pitch,b.Pitch,t),Mathf.Lerp(a.Yaw,b.Yaw,t),0);
+        Darkness=Mathf.Lerp(a.Dark,b.Dark,Mathf.SmoothStep(0,1,t));
+        RaceSun=hour==13?SunDirection:Basis.FromEuler(_raceTilt*(Mathf.Pi/180)).Z;
         if(_sun!=null && _perspective) _sun.RotationDegrees=_raceTilt;
-        _finish.SetShaderParameter("darkness",Darkness);
-        UpdateFloodlights();
-        _finish.SetShaderParameter("light_direction",RaceSun);
-        if(_skyMaterial is {} sky)
+        _finish.SetShaderParameter(DarknessParam,Darkness);
+        _finish.SetShaderParameter(SunParam,RaceSun);
+        if(moving)
+            RenderingServer.GlobalShaderParameterSet(ClockSun,new Vector4(RaceSun.X,RaceSun.Y,RaceSun.Z,Darkness));
+        if(!moving || changed)
         {
-            sky.SetShaderParameter("darkness",Darkness);
-            sky.SetShaderParameter("sun_direction",RaceSun);
+            UpdateFloodlights();
+            _skyMaterial?.SetShaderParameter("live_clock",moving);
+            _skyMaterial?.SetShaderParameter(DarknessParam,Darkness);
+            _skyMaterial?.SetShaderParameter("sun_direction",RaceSun);
         }
+        else FadeFloodlights();
         UpdateDaylight();
     }
 
@@ -84,18 +107,27 @@ public partial class CircuitWorld
         if(dark>0)
         {
             _sun.LightEnergy*=1-.76f*dark;
-            _sun.LightColor=dark==1?new Color("baccf7"):_sun.LightColor.Lerp(new Color("ffac73"),dark*(1-cloud));
+            _sun.LightColor=_sun.LightColor.Lerp(new Color("ffac73"),dark*(1-cloud))
+                .Lerp(new Color("baccf7"),Mathf.SmoothStep(.5f,1,dark));
             _sun.ShadowOpacity*=1-dark;
         }
         _air.FogLightColor=new Color("abc2d3").Lerp(new Color("94a4b4"),rain)
             .Lerp(new Color("eadac3"),.34f*sun).Lerp(new Color("192843"),dark);
-        if(_canopyLight!=null) _canopyLight.Visible=dark==0 && _overcast<.2f;
+        if(_canopyLight!=null)
+        {
+            _canopyLight.Visible=dark<.18f && _overcast<.2f;
+            if(_canopyLight.Visible)
+            {
+                float strength=(1-Mathf.SmoothStep(0,.18f,dark))*(1-Mathf.SmoothStep(0,.2f,_overcast));
+                _canopyPaint?.SetShaderParameter(SunParam,new Vector4(RaceSun.X,RaceSun.Y,RaceSun.Z,strength));
+            }
+        }
         _sun.ShadowBlur=_detailedLight?1.15f+cloud:1.45f;
         float scatter=(_detailedLight?.19f:.11f)*(1-cloud)+.045f*sun;
         // Godot 4.8 GLES3 switches shader variants at scatter > 0.001.
         // Keep the dry shader active through full cloud cover.
         const float minimumScatter=.0011f;
-        if(_perspective && scatter<minimumScatter && RenderingServer.GetCurrentRenderingMethod()=="gl_compatibility")
+        if(_perspective && scatter<minimumScatter && _renderer=="gl_compatibility")
             scatter=minimumScatter;
         _air.FogSunScatter=scatter;
         if(_highveld) HighveldLighting();

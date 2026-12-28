@@ -86,12 +86,19 @@ public partial class CircuitWorld
                 if (world._cleared[t.Index]) continue;
                 float y=world._terrain.Ground(new V(t.X,t.Z),out var slope)+.45f*(t.Height-1);
                 int n=Count*12;
-                Transforms[n]=Transforms[n+10]=t.Size;
+                // Use the existing scatter's fractional metres to vary the silhouette
+                // without moving roots or rotating the plan view's baked sun shadows.
+                float oval=.36f*(t.X+t.Z-MathF.Round(t.X+t.Z));
+                float width=t.Size*(1+oval), depth=t.Size*(1-oval);
+                Transforms[n]=width;
+                Transforms[n+1]=t.Height*.15f*(t.X-MathF.Round(t.X));
+                Transforms[n+9]=t.Height*.15f*(t.Z-MathF.Round(t.Z));
+                Transforms[n+10]=depth;
                 Transforms[n+3]=t.X;
                 Transforms[n+5]=t.Height;
                 // The sheared contact patch follows the ground in the plan view.
-                Transforms[n+4]=t.Size*Math.Clamp(slope.X,-.28f,.28f);
-                Transforms[n+6]=t.Size*Math.Clamp(slope.Y,-.28f,.28f);
+                Transforms[n+4]=width*Math.Clamp(slope.X,-.28f,.28f);
+                Transforms[n+6]=depth*Math.Clamp(slope.Y,-.28f,.28f);
                 Transforms[n+7]=y;
                 Transforms[n+11]=t.Z;
                 var origin=new Vector3(t.X,y,t.Z);
@@ -232,20 +239,21 @@ public partial class CircuitWorld
         public void Attach(CircuitWorld parent)
         {
             _mesh.Mesh = new QuadMesh();
-            var material = new ShaderMaterial { Shader = parent.Imports.ShaftShader ??= new Shader { Code = """
+            var material = parent._canopyPaint = new ShaderMaterial { Shader = parent.Imports.ShaftShader ??= new Shader { Code = """
                 shader_type spatial;
                 render_mode unshaded, cull_disabled, world_vertex_coords, blend_add, depth_draw_never, fog_disabled;
+                uniform vec4 light_direction=vec4(-.62,.221,-.78,1.);
                 varying float scatter;
 
                 void vertex() {
                     vec3 origin = MODEL_MATRIX[3].xyz;
-                    vec3 beam = normalize(vec3(.62,-.221,.78));
+                    vec3 beam = normalize(-light_direction.xyz);
                     vec3 eye = normalize(CAMERA_POSITION_WORLD-origin);
                     vec3 span = normalize(cross(eye,beam)+vec3(.00001));
                     float width = length(MODEL_MATRIX[0].xyz);
                     float reach = length(MODEL_MATRIX[1].xyz);
                     VERTEX = origin + beam*(UV.y*reach) + span*((UV.x-.5)*width*(1.+.45*UV.y));
-                    scatter = .18+.82*smoothstep(-.26,.94,dot(eye,beam));
+                    scatter = light_direction.w*(.18+.82*smoothstep(-.26,.94,dot(eye,beam)));
                 }
                 void fragment() {
                     float d = length(VERTEX);
@@ -257,7 +265,7 @@ public partial class CircuitWorld
                     ALPHA = .12*scatter*range_fade*falloff*(width_fade+.48*strand);
                 }
                 """ }};
-            parent.AddChild(new MultiMeshInstance3D
+            parent.AddChild(parent._canopyLight=new MultiMeshInstance3D
             {
                 Name="CanopyLight", Multimesh=_mesh, MaterialOverride=material,
                 ExtraCullMargin=90, CastShadow=GeometryInstance3D.ShadowCastingSetting.Off
@@ -322,15 +330,17 @@ public partial class CircuitWorld
                 }
                 else if (poplar)
                 {
+                    float shoulder=14+1.5f*(i-8), taper=radius*(.80f-.10f*(i-8));
                     Crown(default,2.4f,7,1.1f,radius,Leaves[i],rotation,.68f);
-                    Crown(default,7,15,radius,radius*.81f,Leaves[i],rotation,.95f);
-                    Crown(default,15,height,radius*.81f,0,Leaves[i],rotation,1.12f);
+                    Crown(default,7,shoulder,radius,taper,Leaves[i],rotation,.95f);
+                    Crown(default,shoulder,height,taper,0,Leaves[i],rotation,1.12f);
                 }
                 else
                 {
+                    float shoulder=i%2==0?11.5f:9.5f;
                     Crown(default,2.4f,6,1.2f,radius,Leaves[i],rotation,.65f);
-                    Crown(default,6,10,radius,radius*.76f,Leaves[i],rotation,.92f);
-                    Crown(default,10,height,radius*.76f,0,Leaves[i],rotation,1.16f);
+                    Crown(default,6,shoulder,radius,radius*.76f,Leaves[i],rotation,.92f);
+                    Crown(default,shoulder,height,radius*.76f,0,Leaves[i],rotation,1.16f);
                 }
                 return _batch.Flush()!;
             }

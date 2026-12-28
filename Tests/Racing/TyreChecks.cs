@@ -163,9 +163,18 @@ static class TyreChecks
     {
         var race = SlidingCar();
         float bias = race.FrontTyreTemp - race.RearTyreTemp;
-        race.Step(Step, 0, 0, 1);
-        Check(race.Speed > 3 && race.Tyres.Scrub > .8f, "moving lock-up produces scrub");
-        for (int i = 0; i < 120 * 10 && race.Speed > 0; ++i) race.Step(Step, 0, 0, 1);
+        bool locked=false;
+        for (int i = 0; i < 120 * 10 && race.Speed > 0; ++i)
+        {
+            race.Step(Step, 0, 0, 1);
+            // Wheel inertia delays lock. Check the actual moving lock, not the pedal edge.
+            if (race.Speed > 3 && (race.Patch(0).Locked || race.Patch(1).Locked))
+            {
+                Check(race.Tyres.Scrub > .8f, "moving lock-up produces scrub");
+                locked=true;
+            }
+        }
+        Check(locked, "sustained braking locks a front wheel");
         Check(race.Speed == 0 && race.Surface == Surface.Asphalt && race.Brake == 1 && race.Tyres.Scrub == 0,
             $"hard stop mutes scrub on asphalt ({race.Surface} at {race.Speed:F1} m/s)");
         float hot = race.TyreTemp;

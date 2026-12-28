@@ -10,6 +10,7 @@ public enum SplitStatus { Empty, Partial, Practice, Provisional, Valid, Invalid 
 public sealed partial class HotLap
 {
     private enum State { Box, Departing, Running, Arriving, Service }
+    private readonly Circuit _circuit;
     private readonly Layout _layout;
     private readonly RaceLine _line;
     private readonly Vehicle _car;
@@ -114,6 +115,7 @@ public sealed partial class HotLap
     {
         if (!track.Closed || layout.Length <= 0 || layout.Road.Length < 3)
             throw new ArgumentException("Hot laps require a closed circuit.");
+        _circuit = track;
         _layout = layout;
         _line = line;
         _car = Vehicle.For(car);
@@ -214,9 +216,10 @@ public sealed partial class HotLap
     public void Step(float dt, float steer, float throttle, float brake)
     {
         if (dt <= 0) return;
-        if (_water != null)
+        if (_water != null || RubberActive)
         {
-            _water.Advance(dt,Rainfall,SolarHeat);
+            _water?.Advance(dt,Rainfall,SolarHeat);
+            _deposits?.Wash(dt,Rainfall);
             UpdateWaterContact(dt);
         }
         if (_class==CarClass.Truck && _state is State.Service or State.Box) UpdateTruckBrakes(dt,0);
@@ -247,6 +250,7 @@ public sealed partial class HotLap
         Integrate(dt, steer, throttle, brake);
         UpdateCooling(dt,AppliedThrottle,Rpm);
         RefreshContacts();
+        UpdateJoints(dt);
         // The meter measures sustained driving loads. A one-tick barrier
         // correction is not a physical impact-duration or injury model.
         MeasureDynamics(previousVelocity, dt);

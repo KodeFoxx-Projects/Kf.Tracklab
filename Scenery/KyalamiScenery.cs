@@ -11,6 +11,7 @@ public partial class CircuitWorld
     MultiMesh? _grove;
     StandardMaterial3D? _sunsetGlass;
     bool _highveld;
+    static readonly StringName CityRain=new("rain");
 
     void PrepareHighveld(bool enabled)
     {
@@ -27,8 +28,8 @@ public partial class CircuitWorld
         if(_sunsetGlass!=null) _sunsetGlass.EmissionEnergyMultiplier=Darkness*.72f;
         if(_midrandPaint is {} city)
         {
-            city.SetShaderParameter("darkness",Darkness);
-            city.SetShaderParameter("rain",_rain);
+            city.SetShaderParameter(DarknessParam,Darkness);
+            city.SetShaderParameter(CityRain,_rain);
         }
     }
 

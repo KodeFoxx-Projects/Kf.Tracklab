@@ -168,9 +168,35 @@ public sealed partial class HotLap
         return .985f*grip*MathF.Sqrt(1-reserve*use*use);
     }
     public float FrontLoadShare { get; private set; }
-    // Signed fraction of load moving rearwards, before aerodynamic damage
-    // shifts the balance. A stationary car on the pit jacks sits level.
-    internal float PitchLoad => _state==State.Service ? 0 : _pitchLoad;
+    // Chassis and mounted camera only. Tyre force uses _pitchLoad directly.
+    internal float PitchLoad => _state==State.Service ? 0 : _pitchLoad+_jointPitch;
+    internal RoadFinish RoadFinish => _state==State.Running && Surface is (Surface.Asphalt or Surface.WhiteLine) &&
+        Math.Abs(_road.Offset)<=_halfWidth
+        ? RoadPaving.At(_circuit,_layout.Road[_road.Index],_road.Distance,_road.Offset) : RoadFinish.Asphalt;
+    internal float JointImpact { get; private set; }
+    internal float JointReach => .5f*_car.Wheelbase*V.Dot(Forward,_road.Forward);
+    float _jointPitch;
+
+    void UpdateJoints(float dt)
+    {
+        if(Speed<2 || RoadFinish!=RoadFinish.Concrete)
+        {
+            JointImpact=_jointPitch=0;
+            return;
+        }
+        // The axles cross the same transverse seam in turn. Sample at the
+        // fixed physics rate so a change of camera or frame rate cannot add hits.
+        static float Pulse(float distance)
+        {
+            float t=Math.Max(0,1-RoadPaving.JointDistance(distance)/.55f);
+            return t*t*(3-2*t);
+        }
+        float reach=JointReach;
+        float front=Pulse(Wrap(_road.Distance+reach)),rear=Pulse(Wrap(_road.Distance-reach));
+        float strength=Math.Min(1,(Speed-2)/18);
+        JointImpact=strength*Math.Max(front,rear);
+        _jointPitch+=((front-rear)*strength*.03f-_jointPitch)*Math.Min(1,dt*34);
+    }
     public float YawRate { get; private set; }
     public float SideSpeed { get; private set; }
     public float FrontUtilisation { get; private set; }

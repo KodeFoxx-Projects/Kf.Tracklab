@@ -344,6 +344,7 @@ public partial class Studio
         // A static dry run can still start on wet tyres or intermediates.
         if(WeatherAdvice()) return;
         if(SpeakLesson()) return;
+        if(OfferSurfaceAdvice()) return;
         tyreCheckDelay-=dt;
         if(tyreCheckDelay>0 && ClearRadio && !race.ManagingHeat && !race.CorrectingLine)
             OfferLineAdvice();

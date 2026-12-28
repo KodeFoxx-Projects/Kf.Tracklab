@@ -342,7 +342,7 @@ public partial class Studio
             route.Hide();
             Check(race.TrackWetness==0 && race.Compound==TyreCompound.Wet,"dry start on wets");
             float half=track.Width*.5f,d=layout.StartDistance+45,offset=0,clearing=0;
-            var control=new WetTrack(layout,half,0);
+            var control=new WetTrack(track,layout,0);
             var lowSpot=layout.Road.MinBy(s=>s.Height);
             int crossings=0,motionFrames=0;
             bool approach=false;
