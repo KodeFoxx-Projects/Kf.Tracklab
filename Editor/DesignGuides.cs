@@ -217,8 +217,7 @@ public partial class Studio
             }
             return;
         }
-        if (showGuide && guide!=null && mode==Mode.Edit && drag==Drag.None && toastTime<=0)
-            EstimatePanel(guide);
+        if (EstimateVisible) EstimatePanel(guide!);
     }
 
     void DrawChicane(Layout preview)
@@ -273,6 +272,9 @@ public partial class Studio
         Banner($"{direction}   ·   {Radius(a)} / {Radius(b)}   ·   Height {Elevation(a)} → {Elevation(b)}",High);
     }
 
+    bool EstimateVisible=>Plan && showGuide && guide!=null && mode==Mode.Edit && drag==Drag.None && toastTime<=0;
+    void StepEstimate(int step)=>SelectEstimateCar(ClassOrder[(ClassTab+step+ClassOrder.Length)%ClassOrder.Length]);
+
     void SelectEstimateCar(CarClass type)
     {
         if(carClass!=type) selectedTyres=null;
@@ -290,9 +292,9 @@ public partial class Studio
         var panel=new Rect2(MapCentre.X-356,Header+15,712,46);
         FloatBox(panel);
         Register(panel);
-        Choice(new(panel.Position+new Vector2(6,5),new(398,36)),CarNames,(int)carClass,
-            n=>SelectEstimateCar((CarClass)n));
-        string caption="Select a bend for braking estimates";
+        Choice(new(panel.Position+new Vector2(6,5),new(398,36)),ClassLabels,ClassTab,
+            n=>SelectEstimateCar(ClassOrder[n]));
+        string caption=usingPad?"D-pad ← →  Car   ·   LB / RB  Bend":"PgUp / PgDn  Car   ·   ← →  Bend";
         if (Selected && layout.Radii[selected]>0)
         {
             int target=ProfileSample(knotDistance[selected]);

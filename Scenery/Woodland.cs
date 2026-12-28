@@ -416,10 +416,12 @@ public partial class CircuitWorld
         foreach(var p in Watercourse.Sample(river,8))
             Reserve(_cleared,p.Position,p.Width*.5f+10);
         ReserveLandmark();
+        if(c.VenueId==Fiorano.Id) Reserve(_cleared,FioranoPad,72);
+        if(c.VenueId==Monza.Id) ClearMonzaTrees();
         if(c.VenueId==Suzuka.Id)
             foreach(var p in MainStands) Reserve(_cleared,p,32);
         ReserveSpaTrees();
-        if ((c.VenueId ?? c.Name)=="Circuit Zolder") ClearZolderTrees();
+        if(Geometry.IsZolder(c)) ClearZolderTrees();
         RefreshTrees(true);
     }
 

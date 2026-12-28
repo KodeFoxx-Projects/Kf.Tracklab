@@ -342,6 +342,9 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
                 !(c.VenueId == Heathrow.Id ? c.VenueName == Heathrow.Venue :
                   c.VenueId == Kyalami.Id ? c.VenueName == Kyalami.Venue :
                   c.VenueId == Suzuka.Id ? c.VenueName == Suzuka.Venue :
+                  c.VenueId == Fiorano.Id ? c.VenueName == Fiorano.Venue :
+                  c.VenueId == Monza.Id ? c.VenueName == Monza.Venue :
+                  c.VenueId == Lommel.Id ? c.VenueName == Lommel.Venue :
                   c.VenueId == Kestrel.Id ? c.VenueName == Kestrel.Venue :
                   c.VenueId == Snetterton.Id ? c.VenueName == Snetterton.Venue :
                   c.VenueId == Antwerp.Id ? c.VenueName == Antwerp.Venue :
@@ -367,7 +370,7 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
         for (int i = 0; i < c.Points.Count; ++i)
         {
             var knot = c.Points[i];
-            if (knot.LeftBarrier is { } left && !Enum.IsDefined(left) ||
+            if (!Enum.IsDefined(knot.Runoff) || knot.LeftBarrier is { } left && !Enum.IsDefined(left) ||
                 knot.RightBarrier is { } right && !Enum.IsDefined(right))
                 throw new InvalidDataException("Unknown barrier material.");
             if (knot.X is not (>= -100_000 and <= 100_000) || knot.Y is not (>= -100_000 and <= 100_000)
@@ -396,7 +399,7 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
                     or "kerbAccent" or "pattern" or "kerbEmblem" or "kerbMark" or "flag" or "venueId" or "venueName"
                     or "props" or "rivers") continue;
                 if (type.Type == typeof(TrackProp) && property.Name is "width" or "length") continue;
-                if (type.Type == typeof(Knot) && property.Name is "elevation" or "banking" or "leftBarrier" or "rightBarrier") continue;
+                if (type.Type == typeof(Knot) && property.Name is "elevation" or "banking" or "leftBarrier" or "rightBarrier" or "runoff") continue;
                 if (property.Get is not null) property.IsRequired = true;
             }
         });
@@ -407,6 +410,7 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
             WriteIndented = true,
             Converters = {
                 new JsonStringEnumConverter<KerbMode>(JsonNamingPolicy.CamelCase, allowIntegerValues: false),
+                new JsonStringEnumConverter<RunoffMode>(JsonNamingPolicy.CamelCase, allowIntegerValues: false),
                 new JsonStringEnumConverter<BarrierMaterial>(JsonNamingPolicy.CamelCase, allowIntegerValues: false),
                 new JsonStringEnumConverter<KerbPattern>(JsonNamingPolicy.CamelCase, allowIntegerValues: false),
                 new JsonStringEnumConverter<KerbMark>(JsonNamingPolicy.CamelCase, allowIntegerValues: false),

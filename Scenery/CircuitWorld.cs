@@ -608,7 +608,7 @@ public partial class CircuitWorld : Node3D
         _finish.SetShaderParameter("city",city);
         _venue=Architecture(c);
         _finish.SetShaderParameter("airfield",airfield);
-        SetFlatHorizon(airfield || city || c.VenueId is Snetterton.Id or Kyalami.Id);
+        SetFlatHorizon(airfield || city || c.VenueId is Snetterton.Id or Kyalami.Id or Fiorano.Id or Monza.Id or Lommel.Id);
         SetTimeOfDay(TrackTime.Day);
         ResetFloodlights(postcard?null:layout,c.Width*.5f);
         PrepareHighveld(c.VenueId==Kyalami.Id);
@@ -646,6 +646,9 @@ public partial class CircuitWorld : Node3D
         DrawZolderLandmarks(c,layout,lowDetail);
         DrawFictionalLandmarks(lowDetail);
         DrawSuzuka(c,layout,lowDetail);
+        if(c.VenueId==Fiorano.Id && layout.Road.Length>2) BuildFiorano();
+        if(c.VenueId==Lommel.Id && layout.Road.Length>2) BuildLommel(c,layout,lowDetail);
+        if(c.VenueId==Monza.Id && layout.Road.Length>2) BuildMonza(c,layout,lowDetail);
         if(postcard) yield return 4;
         if (airfield) DrawAirfield(fast && !postcard);
         if (city) DrawAntwerp(layout,lowDetail,c.Name=="Antwerp Docks");
@@ -755,7 +758,7 @@ public partial class CircuitWorld : Node3D
                     ++j;
             var b = road[j];
             if(a.OnBridge || b.OnBridge) DrawBridgeSpan(a,b,half);
-            Ribbon(a,b,-half,half,0,0x32383d,4);
+            Ribbon(a,b,-half,half,0,c.VenueId==Monza.Id && Math.Abs(a.Banking)>3 ? 0x8c8d86u : 0x32383du,4);
             for (int side = -1; side <= 1; side += 2)
             {
                 bool nearPit = hasPit && side == layout.PitSide && Math.Abs(V.Dot(a.Position-pitOrigin,offset)) < 1f
@@ -797,7 +800,7 @@ public partial class CircuitWorld : Node3D
     void DrawBridgeSpan(Sample a,Sample b,float half)
     {
         float reach=half+Geometry.BridgeShoulder+.24f;
-        const float slab=.86f;
+        const float slab=.56f;
         static Vector3 Point(Sample s,float d,float depth)=>
             At(s.Position+Right(s.Tangent)*d,EdgeHeight(s,d)-depth);
         Ribbon(a,b,-reach,reach,-.09f,0x63696c,1);
@@ -808,12 +811,46 @@ public partial class CircuitWorld : Node3D
             void Web(float d,float from,float to,uint colour)=>
                 _batch.Quad(Point(a,d,from),Point(a,d,to),Point(b,d,to),Point(b,d,from),colour);
             Web(edge,.09f,.32f,0xc3c7c7);
-            Web(edge,.32f,slab,0x577780);
-            Web(edge+.01f*sign,.74f,slab,0x99a9aa);
-            if(!_coarse)
+            Web(edge,.32f,slab,0x678083);
+            Web(edge+.01f*sign,.47f,slab,0x99a9aa);
+            // Continuous steel girders follow the crown and banking of the
+            // deck. Keep the space underneath free of freestanding columns.
+            void Girder(float fraction)
             {
-                Web(edge*.70f,slab,1.05f,0x313d44);
-                Web(edge*.24f,slab,1.05f,0x313d44);
+                float centre=edge*fraction;
+                Web(centre+.08f,slab,1.12f,0x344953);
+                Web(centre-.08f,slab,1.12f,0x405b63);
+                Ribbon(a,b,centre+.30f,centre-.30f,-1.16f,0x738a8d);
+                Web(centre+.30f,1.07f,1.16f,0x96a6a4);
+                Web(centre-.30f,1.07f,1.16f,0x96a6a4);
+            }
+            Girder(.88f);
+            Girder(.20f);
+            if(!_coarse && !_economy) Girder(.54f);
+        }
+        bool support=a.OnBridge!=b.OnBridge;
+        if(support || (int)(a.Distance/5)!=(int)(b.Distance/5))
+        {
+            var centre=support && a.OnBridge?b:a;
+            Vector3 axis=At(centre.Tangent,centre.Grade);
+            float span=reach*.96f,thick=support?.57f:.13f,depth=support?1.32f:1.04f;
+            var l=Point(centre,-span,depth);
+            var r=Point(centre,span,depth);
+            var lift=Vector3.Up*(depth-slab);
+            var arm=axis*thick;
+            uint paint=support?0xa9a89fu:0x516a70u;
+            _batch.Quad(l-arm,l-arm+lift,r-arm+lift,r-arm,paint);
+            _batch.Quad(r+arm,r+arm+lift,l+arm+lift,l+arm,paint);
+            _batch.Quad(l-arm,r-arm,r+arm,l+arm,0x344750);
+            if(!_economy)
+            {
+                // High-contrast bearing blocks and fascia stiffeners.
+                for(int sign=-1;sign<=1;sign+=2)
+                {
+                    var q=Point(centre,sign*(reach+.02f),slab);
+                    var h=Vector3.Up*(slab-.1f);
+                    _batch.Quad(q-arm,q+arm,q+arm+h,q-arm+h,support?0xe1b855u:0xbfc6bf);
+                }
             }
         }
         if(a.OnBridge==b.OnBridge) return;

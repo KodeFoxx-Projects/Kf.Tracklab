@@ -8,7 +8,7 @@ namespace TrackLab;
 // with their half thickness supplied explicitly. All dimensions in metres.
 internal readonly record struct BarrierFace(V A,V B,BarrierMaterial Material,float Radius=0,int Deck=0);
 internal readonly record struct Protection(BarrierMaterial Material,float Offset,float Approach,float Residual,float Strength,
-    bool Limited,bool Manual,bool Fence);
+    bool Limited,bool Manual,bool Fence,bool Portal=false);
 
 public sealed partial class ClearanceMap
 {
@@ -57,6 +57,38 @@ public sealed partial class ClearanceMap
     public bool Guardrail(int index,int side)=>Edge(index,side).Offset==_halfWidth+WallGap &&
         Edge(index+1,side).Offset==_halfWidth+WallGap && Face(index,side).Material!=BarrierMaterial.Open;
 
+    // Measure along the lap, never in plan distance. A fast road directly
+    // overhead must not inherit the runoff on the lower approach.
+    static float[]? PortalDistances(Sample[] road,bool closed)
+    {
+        int n=road.Length-(closed?1:0);
+        float[]? distances=null;
+        for(int i=0;i<n;i++)
+        {
+            if(!road[i].Covered) continue;
+            if(distances==null)
+            {
+                distances=new float[road.Length];
+                Array.Fill(distances,float.PositiveInfinity);
+            }
+            distances[i]=0;
+            for(int direction=-1;direction<=1;direction+=2)
+            for(int step=1;step<n;step++)
+            {
+                int j=i+direction*step;
+                if(!closed && (j<0 || j>=n)) break;
+                j=(j+n)%n;
+                if(road[j].Covered || road[j].OnBridge) break;
+                float d=Math.Abs(road[j].Distance-road[i].Distance);
+                if(closed) d=Math.Min(d,road[^1].Distance-d);
+                if(d>105) break;
+                distances[j]=Math.Min(distances[j],d);
+            }
+        }
+        if(closed && distances!=null) distances[^1]=distances[0];
+        return distances;
+    }
+
     private void PlanProtection(Layout layout,bool forest)
     {
         alignment=layout.Road;
@@ -66,6 +98,7 @@ public sealed partial class ClearanceMap
         if(n<2) return;
         if(plan.Length<2*n) plan=new Protection[2*(n+n/4)];
         bool closed=alignment[0].Position==alignment[^1].Position;
+        var portals=PortalDistances(alignment,closed);
         bool airport=layout.VenueId==Heathrow.Id;
         banks.Clear();
         foreach(var river in layout.Rivers)
@@ -126,6 +159,8 @@ public sealed partial class ClearanceMap
             float crest=Math.Max(0,alignment[Math.Max(0,i-8)].Grade-alignment[Math.Min(n-1,i+8)].Grade);
             float braking=Math.Max(0,approach-corner);
             float demand=Math.Clamp(.68f+braking/67+crest-s.Grade,1,1.35f);
+            float distance=portals?[i]??float.PositiveInfinity;
+            bool portal=distance<=42+.65f*approach;
             bool pitZone=false;
             if(pit.Length>1)
             {
@@ -148,22 +183,40 @@ public sealed partial class ClearanceMap
                 float bend=Math.Max(0,Math.Max(side*turn,Math.Max(side*entry,side*exit)));
                 bool outside=bend>0;
                 float target=Street || oval?0:Math.Min(1,bend*1.12f*demand);
+                if(portal && !Street)
+                {
+                    // Keep the throat paved. Open a progressively wider bed
+                    // back towards the outside of the preceding bend.
+                    float room=Math.Clamp((distance-9)/55,0,1);
+                    target=knot.Runoff switch {
+                        RunoffMode.Paved=>0,
+                        RunoffMode.Gravel=>room*.55f,
+                        _=>room*Math.Max(target,outside?.24f:approach>55?.13f:0)
+                    };
+                }
                 bool pitGap=pitZone && side==layout.PitSide;
-                float wanted=outside && !pitGap?target:0;
+                float wanted=(outside || portal) && !pitGap?target:0;
                 float maxOffset=_halfWidth+Math.Max(WallGap+1,7.5f+21*wanted);
-                bool checkLand=wanted>0 || Street || oval || forest || manual!=null;
-                float land=checkLand?Limit(s,side,_halfWidth,maxOffset):maxOffset;
+                bool checkLand=portal || wanted>0 || Street || oval || forest || manual!=null;
+                float land=checkLand?Limit(s,side,_halfWidth,maxOffset,portal):maxOffset;
                 if(layout.Objects.Length>0) land=ObjectLimit(layout.Objects,s,side,land);
                 if(banks.Count>0) land=BankLimit(s,side,land);
                 float strength=Math.Clamp((land-_halfWidth-7.5f)/21,0,wanted);
                 bool bed=strength>4f/21;
                 float offset=_halfWidth+(bed?6.5f+21*strength:WallGap);
+                if(portal && !pitGap)
+                {
+                    float verge=5.1f+Math.Min(2.9f,distance*.09f)+21*strength;
+                    offset=Math.Min(land-1.25f,_halfWidth+verge);
+                    offset=Math.Max(_halfWidth+3,offset);
+                    strength=Math.Min(strength,Math.Max(0,(offset-_halfWidth-5.1f)/21));
+                }
                 // Evaluate the missed turn and a smaller countersteer slide.
                 // Both use the same wet escape across the actual verge widths.
                 bool kerb=side<0?s.LeftKerb:s.RightKerb;
                 float escape=offset-_halfWidth;
                 var (start,stop)=GravelProfile(strength);
-                float paved=Street?escape:Math.Min(escape,start>0?start-_halfWidth:kerb?4.4f:1.5f);
+                float paved=Street?escape:Math.Min(escape,start>0?start-_halfWidth:kerb?4.4f:portal?3:1.5f);
                 float gravel=Math.Min(stop-start,escape-paved);
                 float grass=escape-paved-gravel;
                 float work=paved*4.6f+gravel*5.4f+grass*2.9f;
@@ -179,16 +232,41 @@ public sealed partial class ClearanceMap
                     bed ? residual>30?BarrierMaterial.Modular:BarrierMaterial.BeltedTyres :
                     forest && strength<=.001f && !pitZone ? BarrierMaterial.SteelRail : BarrierMaterial.Open;
                 var material=manual??auto;
+                if(portal && !pitGap && manual is null or BarrierMaterial.Open)
+                    material=residual>=23?BarrierMaterial.Modular:
+                        residual>=12 || outside && braking>10?BarrierMaterial.BeltedTyres:
+                        approach>=57?BarrierMaterial.SteelFoam:BarrierMaterial.SteelRail;
                 bool limited=strength+.001f<wanted;
                 var point=s.Position+new V(-s.Tangent.Y,s.Tangent.X)*(offset*side);
                 if(material!=BarrierMaterial.Open && (pitGap || land+.01f<offset+1 ||
-                    !Fits(point,s.Tangent,2,Street || bed?3.5f:6)))
+                    !portal && !Fits(point,s.Tangent,2,Street || bed?3.5f:6)))
                 {
                     limited=true;
                     material=BarrierMaterial.Open;
                 }
                 plan[Slot(i,side)]=new(material,offset,approach,residual,strength,limited,manual.HasValue,
-                    Street || oval || layout.VenueId==Kyalami.Id);
+                    Street || oval || layout.VenueId==Kyalami.Id,portal && !pitGap);
+            }
+        }
+        // A wide gravel trap must feed into the throat gradually. Constrain
+        // both sides of each width change, never widening into an obstacle.
+        if(portals!=null)
+        for(int side=-1;side<=1;side+=2)
+        for(int direction=-1;direction<=1;direction+=2)
+        {
+            int count=closed?n-1:n;
+            int first=closed?Array.FindIndex(alignment,r=>r.Covered):direction>0?0:count-1;
+            for(int step=1;step<count;step++)
+            {
+                int j=(first+direction*step+count)%count;
+                int k=(j-direction+count)%count;
+                if(portals[j]>105 || alignment[j].OnBridge || alignment[k].OnBridge) continue;
+                var previous=Edge(k,side);
+                ref var edge=ref plan[Slot(j,side)];
+                if(previous.Material==BarrierMaterial.Open || edge.Material==BarrierMaterial.Open) continue;
+                float max=previous.Offset+.29f*V.Distance(alignment[k].Position,alignment[j].Position);
+                if(edge.Offset<=max) continue;
+                edge=edge with {Offset=max,Strength=Math.Min(edge.Strength,Math.Max(0,(max-_halfWidth-5.1f)/21))};
             }
         }
         if(closed)

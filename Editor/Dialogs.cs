@@ -27,6 +27,7 @@ public partial class Studio
         if (dialog==Dialog.Tyres) { TyrePanel(); return; }
         if (dialog is Dialog.StartWeather or Dialog.StartTyres or Dialog.StartReview) { DrawHotlapSetup(); return; }
         if (dialog==Dialog.Setup) { SessionSetup(); return; }
+        if (dialog==Dialog.Library && searchDraft!=null) { DrawLibrarySearch(); return; }
         if (dialog==Dialog.Library && (importPreview!=null || revisions!=null)) { DrawExchange(); return; }
         var size=dialog switch { Dialog.Save=>new Vector2(462,252), Dialog.Library=>new(Math.Min(1114,Size.X-10),Math.Min(662,Size.Y-20)), _=>new(565,544) };
         Rect2 body=new((Size-size)/2,size);
@@ -91,8 +92,7 @@ public partial class Studio
         Button(new(r-276,y+23,85,36),"Export",()=>ChooseCircuitFile(true),hint:"Save only the current circuit to a .tracklab file");
         Button(new(r-184,y+23,142,36),"Copy current",()=>CopyTrack(track),
             hint:"Copy the current design, including unsaved edits  ·  Ctrl / Cmd + D");
-        Label(choosingHotlap?"CHOOSE A CIRCUIT OR START A NEW DESIGN":"CIRCUITS",x,y+91,12,Dim,bold);
-        if(usingPad) Label("LB / RB   Change circuit",r-483,y+91,12,Dim,medium,1);
+        DrawLibraryFilters(x,y+72,r);
         if(choosingHotlap && track.Closed)
             Button(new(r-467,y+72,270,34),"Drive current design",()=>{
                 EnterStudio();
@@ -132,8 +132,9 @@ public partial class Studio
                     libraryPageMaps[index]=plan=Geometry.Build(savedCircuit);
                 }
                 DrawCircuitArt(savedCircuit,plan,new(line.Position+new Vector2(4,3),new(101,42)),Hot(line));
+                Label($"{Number(plan.Length/1000,"0.000")} km",r-274,line.GetCenter().Y,13,Dim,medium,1);
             }
-            Label(entry,x+120,line.GetCenter().Y,15,Text,bold,0,r-x-388);
+            Label(entry,x+120,line.GetCenter().Y,15,Text,bold,0,r-x-484);
             Icon("next",new(r-24,line.GetCenter().Y),Dim,16);
             void LoadEntry(bool copy)
             {
@@ -141,7 +142,8 @@ public partial class Studio
                 if (copy) CopyTrack(c);
                 else OpenVenueCircuit(c);
             }
-            Register(line,()=>LoadEntry(false),choosingHotlap?"Choose saved circuit  ·  "+entry:"",PadFocus.Item);
+            Register(line,()=>LoadEntry(false),choosingHotlap?"Choose saved circuit  ·  "+entry:"",
+                i==0 && visibleVenues.Length==0?PadFocus.Initial:PadFocus.Item);
             Button(new(r-254,line.Position.Y+7,93,34),"Layouts",()=>
             {
                 if(store.Load(entry) is Circuit c) ShowVenue(c);
@@ -153,8 +155,10 @@ public partial class Studio
         {
             Box(new Rect2(x,y+350,r-x,156),Ink,10);
             Icon("save",new(Size.X/2,y+396),Dim,24);
-            Label("No saved circuits yet",Size.X/2,y+432,16,Text,bold,.5f);
-            Label("Pick a circuit above or choose New circuit to start drawing.",Size.X/2,y+461,14,Dim,null,.5f);
+            bool filtered=libraryFiles.Length>0;
+            Label(filtered?"No matching saved circuits":"No saved circuits yet",Size.X/2,y+432,16,Text,bold,.5f);
+            Label(filtered?"Clear the search to see all your saved circuits.":"Pick a circuit above or choose New circuit to start drawing.",
+                Size.X/2,y+461,14,Dim,null,.5f);
         }
     }
 }

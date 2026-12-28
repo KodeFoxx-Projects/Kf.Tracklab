@@ -6,6 +6,7 @@ using System.Text.Json.Serialization;
 namespace TrackLab;
 
 public enum KerbMode { Auto, None, Left, Right, Both }
+public enum RunoffMode { Auto, Paved, Gravel }
 // A missing setting means Auto. Open is an explicit request to leave a gap.
 public enum BarrierMaterial { Open, Concrete, SteelRail, BeltedTyres, Modular, SteelFoam, PitEnd }
 public enum KerbPattern { Classic, Tricolour, Grouped }
@@ -39,6 +40,8 @@ public record struct Knot(float X, float Y, float Radius, KerbMode Kerb = KerbMo
     public BarrierMaterial? LeftBarrier { get; init; }
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
     public BarrierMaterial? RightBarrier { get; init; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)]
+    public RunoffMode Runoff { get; init; }
 }
 
 public class Circuit
@@ -108,6 +111,8 @@ public readonly record struct Sample(
     // Derived from the profile on each build. No bridge state in saved circuits.
     public bool OnBridge { get; init; }
     public bool UnderBridge { get; init; }
+    // The compact overhead footprint, excluding approaches and the upper road.
+    internal bool Covered { get; init; }
     internal int Deck => OnBridge?1:UnderBridge?-1:0;
 }
 

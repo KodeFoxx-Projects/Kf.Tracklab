@@ -131,6 +131,7 @@ public sealed class SurfaceMap
         if(_clearance.Street) return Surface.Asphalt;
         var gravel = Gravel(road, Math.Sign(signed));
         if (offset >= gravel.start && offset <= gravel.stop) return Surface.Gravel;
+        if (offset<=_half+3 && _clearance.Edge(road.Index,Math.Sign(signed)).Portal) return Surface.Asphalt;
         if (offset <= _half + (kerb ? 4.4f : 1.5f) || offset < gravel.start) return Surface.Asphalt;
         return Surface.Grass;
     }

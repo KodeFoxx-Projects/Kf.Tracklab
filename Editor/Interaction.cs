@@ -524,6 +524,8 @@ public partial class Studio
                 case Key.K: SetMode(Mode.Kerbs); break;
                 case Key.J: OpenBarriers(); break;
                 case Key.U: StartGuidedCorner(); break;
+                case Key.Pageup when EstimateVisible: StepEstimate(-1); break;
+                case Key.Pagedown when EstimateVisible: StepEstimate(1); break;
                 case Key.Left when !profile: SelectLessonTurn(-1); break;
                 case Key.Right when !profile: SelectLessonTurn(1); break;
                 case Key.P: SetMode(Mode.Pit); break;

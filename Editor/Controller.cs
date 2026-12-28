@@ -420,6 +420,8 @@ public partial class Studio
             if(BridgeKey(code switch {JoyButton.DpadLeft=>Key.Left,JoyButton.DpadRight=>Key.Right,
                 JoyButton.A=>Key.Enter,_=>Key.None})) return true;
             if(Plan && code==JoyButton.DpadUp) { OpenObjectTools(); return true; }
+            if(EstimateVisible && code is JoyButton.DpadLeft or JoyButton.DpadRight)
+            { StepEstimate(code==JoyButton.DpadLeft?-1:1); return true; }
             if (code==JoyButton.Start) PrepareRace();
             else if (Plan && code==JoyButton.Y) OpenKerbPaint();
             else if (Plan && code==JoyButton.X) OpenBarriers();

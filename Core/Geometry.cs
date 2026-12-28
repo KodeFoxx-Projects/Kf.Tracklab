@@ -149,6 +149,9 @@ public static class Geometry
         TrackConflict? roadConflict = folded < 0 ? Overlap(samples, width, closed,out bridge)
             : new TrackConflict(ConflictKind.FoldedCorner, corners[folded].Index, corners[folded].Entry,
                 corners[folded].Index, corners[folded].Exit);
+        if(c.VenueId==Monza.Id && !bridge)
+            for(int i=0;i<samples.Length;i++)
+                if(Monza.BelowHistoricSpan(samples[i])) samples[i]=samples[i] with {Covered=true};
         var (selected, side, pit, pitConflict) = PlanPit(c, corners, runs, samples, width, step, roadConflict.HasValue);
         float start=closed && distance>0 ? (selected.Distance+.6f*selected.Length)%distance : 0f;
         var numbers=new int[radii.Length];
@@ -179,7 +182,45 @@ public static class Geometry
             Conflict = roadConflict ?? pitConflict
         };
         ElevatePit(result);
+        if(IsZolder(c))
+        {
+            var bridges=ZolderBridges(result);
+            foreach(var anchor in new[]{bridges.Main,bridges.Terlaemen,bridges.Limburg})
+            {
+                if(anchor is not { } centre) continue;
+                for(int i=0;i<samples.Length;i++)
+                    if(!samples[i].OnBridge && Vector2.DistanceSquared(samples[i].Position,centre.Position)<=2.1f*2.1f)
+                        samples[i]=samples[i] with {Covered=true};
+            }
+        }
         return result;
+    }
+
+    internal static bool IsZolder(Circuit c) => (c.VenueName??c.Name)=="Circuit Zolder";
+
+    // Keep the 4.2 m footbridge roofs over the same samples as their
+    // approaches and reflections, including on an edited venue layout.
+    internal static (Sample? Main,Sample? Terlaemen,Sample? Limburg) ZolderBridges(Layout layout)
+    {
+        var pit=layout.Pit;
+        if(pit.Length<2 || layout.Intersects) return default;
+        Sample? Anchor(Vector2 target)
+        {
+            Sample? match=null;
+            float nearest=12*12;
+            foreach(var s in layout.Road)
+            {
+                float d=Vector2.DistanceSquared(s.Position,target);
+                if(d>=nearest) continue;
+                nearest=d;
+                match=s;
+            }
+            return match is { OnBridge:false } road && Math.Abs(road.Grade)<=.07f ? road : null;
+        }
+        var centre=TrackEquipment.At(pit,pit[^1].Distance*.5f);
+        var f=centre.Tangent;
+        var straight=pit[0].Position+f*Vector2.Dot(centre.Position-pit[0].Position,f);
+        return (Anchor(straight-f*177),Anchor(new(-391,0)),Anchor(new(377,0)));
     }
 
     static void ElevatePit(Layout layout)
@@ -561,6 +602,9 @@ public static class Geometry
                     levels??=new byte[road.Length];
                     levels[top]=1;
                     levels[bottom]=2;
+                    float roof=width*.5f+BridgeShoulder;
+                    if(!lower.Covered && Vector2.DistanceSquared(upper.Position,lower.Position)<=roof*roof)
+                        road[bottom]=lower with { Covered=true };
                 }
             }
         }

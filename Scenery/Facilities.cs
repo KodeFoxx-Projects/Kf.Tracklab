@@ -27,6 +27,15 @@ public partial class CircuitWorld
             {
                 var face=_clearance.Face(i,side);
                 if(face.Material!=BarrierMaterial.Open) DrawBarrier(a,b,i,side,face,half);
+                if(_clearance.Edge(i,side).Portal)
+                {
+                    // A continuous paved escape strip, including straight exits
+                    // without an apex kerb. Leave any raised kerb unobstructed.
+                    bool kerb=side<0?a.LeftKerb:a.RightKerb;
+                    float inner=side*(half+(kerb?2.25f:1.5f)),outer=side*(half+3);
+                    Strip(a,b,inner,inner,outer,outer,-.016f,0x347a71,1);
+                    Strip(a,b,outer-side*.14f,outer-side*.14f,outer,outer,-.009f,Edge,1);
+                }
                 var (ia,wa) = _clearance.Gravel(i,side);
                 var (ib,wb) = _clearance.Gravel(i+1,side);
                 if (wa == 0 && wb == 0) continue;
@@ -105,6 +114,8 @@ public partial class CircuitWorld
         }
         Strip(a,b,oa,ob,oa+side*depth,ob+side*depth,height,
             face.Material==BarrierMaterial.BeltedTyres?0x292c30u:paint,WallPaint);
+        if(edge.Portal && face.Material==BarrierMaterial.SteelRail && (int)(a.Distance/4)%3==0)
+            Strip(a,b,oa,ob,oa+side*depth,ob+side*depth,height+.012f,0xffc653);
         if(face.Material is BarrierMaterial.BeltedTyres or BarrierMaterial.Modular)
         {
             var cap=face.Material==BarrierMaterial.BeltedTyres?_tyreCaps:_moduleCaps;
@@ -205,7 +216,7 @@ public partial class CircuitWorld
         }
         bays=_clearance.GarageBays(center.Position,f,r);
         if (bays > 0) DrawGarages(c,center,r,bays);
-        if (c.VenueId==Snetterton.Id) return; // Jim Russell and Oliver Sear stands are venue landmarks.
+        if (c.VenueId is Snetterton.Id or Fiorano.Id or Lommel.Id) return; // Fixed stands or private test sites.
         V straight = center.Position - r*V.Dot(center.Position - pit[0].Position,r);
         DrawStands(straight,f,r,c.Width,length);
     }

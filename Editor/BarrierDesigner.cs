@@ -106,7 +106,7 @@ public partial class Studio
             Dot(At(road[start].Position),4,Text);
         }
         else Center("No outgoing span at this point",plan,14,Warning,bold);
-        bool needsGap=false;
+        bool needsGap=false,portal=false;
         void Row(int side,float top,BarrierMaterial? choice)
         {
             string label=side<0?"LEFT":"RIGHT";
@@ -117,7 +117,9 @@ public partial class Studio
             for(int i=start;i<=end;i++)
             {
                 var sample=barrierPreview.Edge(i,side);
-                if(sample.Residual>barrierPreview.Edge(peak,side).Residual) peak=i;
+                portal|=sample.Portal;
+                var previous=barrierPreview.Edge(peak,side);
+                if(sample.Portal!=previous.Portal?sample.Portal:sample.Residual>previous.Residual) peak=i;
                 limited|=sample.Limited;
                 gap|=choice is not (null or BarrierMaterial.Open) && sample.Material==BarrierMaterial.Open;
             }
@@ -133,9 +135,19 @@ public partial class Studio
         }
         Row(-1,y+205,knot.LeftBarrier);
         Row(1,y+284,knot.RightBarrier);
-        Label("Peak risk on the outgoing section. Auto estimates a wet escape and keeps pit access open.",x,y+373,13,Dim);
-        Label(needsGap?"Apply keeps your choice. Gaps leave room for nearby roads, pits, water or objects.":
+        Label(portal?"Underpass · Auto protects both sides using approach speed, turn direction and space.":
+            "Peak risk on the outgoing section. Auto estimates a wet escape and keeps pit access open.",x,y+373,13,Dim);
+        Label(portal?"Open keeps protection under the bridge. Gravel tapers into a paved strip. Pit access stays clear.":
+            needsGap?"Apply keeps your choice. Gaps leave room for nearby roads, pits, water or objects.":
             "The normal speed is the predicted speed into the wall. Limited sections may keep a gap.",x,y+394,13,needsGap?Warning:Dim);
+        if(portal)
+        {
+            Label("Runoff",x,y+437,13,Text,bold);
+            Choice(new(x+61,y+418,302,38),["Auto","Paved","Gravel"],(int)knot.Runoff,n=>{
+                points[barrierKnot]=knot with {Runoff=(RunoffMode)n};
+                PreviewBarrier();
+            });
+        }
         Button(new(x+w-225,y+418,100,38),"Cancel",CancelDialog);
         Button(new(x+w-112,y+418,112,38),"Apply",ApplyBarriers,primary:true);
     }

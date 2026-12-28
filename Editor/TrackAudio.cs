@@ -208,6 +208,7 @@ public partial class TrackAudio : Node
 
     public void PauseDriving()
     {
+        ResetBridge();
         ResetBroadcastSound();
         foreach(var player in channels)
             if(player!=voice && player!=comms) player.StreamPaused=true;
@@ -215,7 +216,11 @@ public partial class TrackAudio : Node
 
     public void Silence(bool pause)
     {
-        if(pause) ResetBroadcastSound();
+        if(pause)
+        {
+            ResetBridge();
+            ResetBroadcastSound();
+        }
         foreach(var player in channels) player.StreamPaused=pause;
     }
 
@@ -223,6 +228,7 @@ public partial class TrackAudio : Node
     {
         StopReplayContact();
         pitClock=default;
+        ResetBridge();
         ResetBroadcastSound();
         foreach(var player in channels) player.Stop();
         StopVoice();

@@ -10,7 +10,7 @@ internal sealed record PostcardScene(Circuit Course,Layout Layout)
     // Older examples lack venue IDs. Preserve their original landmarks
     // through a rename without putting the user's title into the cache key.
     static readonly Circuit[] templates=[..Examples.All(),..Heathrow.Create(),..Antwerp.Create(),..Snetterton.Create(),
-        Kyalami.Create(),Suzuka.Create(),Kestrel.GrandPrix(),Kestrel.Club()];
+        Kyalami.Create(),Suzuka.Create(),Kestrel.GrandPrix(),Kestrel.Club(),..Monza.Create(),..Fiorano.Create(),..Lommel.Create()];
 
     internal static PostcardScene? Build(Circuit course)
     {
@@ -18,7 +18,7 @@ internal sealed record PostcardScene(Circuit Course,Layout Layout)
         if(layout.Road.Length<2 || layout.Length<1) return null;
         course.Name="";
         course.VenueName=null;
-        if(course.VenueId is not (Heathrow.Id or Antwerp.Id or Snetterton.Id or Kyalami.Id or Suzuka.Id or Kestrel.Id)) course.VenueId=null;
+        if(course.VenueId is not (Heathrow.Id or Antwerp.Id or Snetterton.Id or Kyalami.Id or Suzuka.Id or Kestrel.Id or Monza.Id or Fiorano.Id or Lommel.Id)) course.VenueId=null;
         foreach(var template in templates)
         {
             if(template.Points.Count!=course.Points.Count || !course.Closed || template.VenueId!=course.VenueId)
@@ -62,6 +62,13 @@ internal sealed record PostcardScene(Circuit Course,Layout Layout)
                 "Heathrow GP" => (.98f,.15f,169,.36f),
                 "Heathrow Club" => (1.86f,.25f,167,-.36f),
                 "Heathrow Runway" => (1.48f,.05f,179,-.36f),
+                "Monza GP" => (.74f,.26f,141,.30f),
+                "Monza 1955" => (-1.6f,.37f,196,-.27f),
+                "Monza Oval" => (2.35f,.48f,238,.18f),
+                "Fiorano Veloce" => (.47f,.32f,122,.35f),
+                "Fiorano Lenta" => (2.1f,.42f,152,-.33f),
+                Lommel.Handling => (1.3f,.19f,160,.28f),
+                Lommel.HighSpeed => (.84f,.47f,215,-.24f),
                 Suzuka.Venue => (2.17f,.27f,124,.34f),
                 Kyalami.Venue => (.26f,.34f,118,.09f),
                 "Snetterton 300" => (-1.04f,.16f,79,.32f),

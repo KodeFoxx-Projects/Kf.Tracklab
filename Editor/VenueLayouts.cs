@@ -10,8 +10,9 @@ public partial class Studio
     readonly Circuit[] airfield=Heathrow.Create(),city=Antwerp.Create(),snetterton=Snetterton.Create();
     readonly Circuit kyalami=Kyalami.Create(),suzuka=Suzuka.Create();
     readonly Circuit[] kestrel=[Kestrel.GrandPrix(),Kestrel.Club()];
+    readonly Circuit[] monza=Monza.Create(), fiorano=Fiorano.Create(), lommel=Lommel.Create();
     IEnumerable<Circuit> StockCircuits=>examples.Concat(airfield).Concat(city).Concat(snetterton)
-        .Append(kyalami).Append(suzuka).Concat(kestrel);
+        .Append(kyalami).Append(suzuka).Concat(kestrel).Concat(monza).Concat(fiorano).Concat(lommel);
     readonly record struct VenueRoute(Circuit Design,string Source);
     VenueRoute[] venueRoutes=[];
     readonly Dictionary<Circuit,Layout> venueMaps=new();
@@ -85,10 +86,15 @@ public partial class Studio
         Label(venue,x+48,y+38,23,Text,bold,0,540);
         Label(airport?"LONDON   /   CLOSED AIRFIELD":source.VenueId==Antwerp.Id?"BELGIUM   /   CITY STREETS":source.VenueId==Snetterton.Id?"NORFOLK   /   ENGLAND":
             source.VenueId==Kyalami.Id?"MIDRAND   /   SOUTH AFRICA":source.VenueId==Suzuka.Id?"MIE   /   JAPAN":
+            source.VenueId==Monza.Id?"LOMBARDY   /   ITALY":source.VenueId==Fiorano.Id?"MARANELLO   /   ITALY":
+            source.VenueId==Lommel.Id?"LIMBURG   /   BELGIUM":
             source.VenueId==Kestrel.Id?"FICTIONAL   /   FOREST CIRCUIT":"CIRCUIT LAYOUTS",r,y+39,12,High,bold,1);
         Label(airport?"One pit straight, three routes. Pick a layout or design your own across the apron.":
             source.VenueId==Antwerp.Id?"From the Scheldt quays to the old town and the docks. Start on the south quay.":
             source.VenueId==Snetterton.Id?"Choose the full circuit, the shorter 200 or the independent 100 infield loop.":
+            source.VenueId==Monza.Id?"Race through the park, climb the banking or link both in a ten-kilometre lap.":
+            source.VenueId==Fiorano.Id?"Try both entries to the private test course. The pit straight runs under the bridge.":
+            source.VenueId==Lommel.Id?"Choose a precision run through the woods or settle into the four-lane speed bowl.":
             source.VenueId==Kestrel.Id?"Both routes pass under the bridge after Turn 1 and cross it on the way back.":
             "Open a route to edit it, or create a layout to try a different course at this venue.",x,y+80,15,Dim);
         int start=venuePage*RoutesPerPage;
@@ -125,6 +131,10 @@ public partial class Studio
                     _=>"Infield loop via Firmans" }
                 : row.Source=="ORIGINAL" && c.VenueId==Kyalami.Id ? "Leeukop crest to Mineshaft"
                 : row.Source=="ORIGINAL" && c.VenueId==Suzuka.Id ? "The Esses, Spoon and 130R"
+                : row.Source=="ORIGINAL" && c.VenueId==Monza.Id ? i switch {
+                    0=>"Lesmo, Ascari and Parabolica", 1=>"Road course and banked ring", _=>"High-speed ring only" }
+                : row.Source=="ORIGINAL" && c.VenueId==Lommel.Id ? (i==0?"Track 7 · Forest handling":"Track 5 · Banked test oval")
+                : row.Source=="ORIGINAL" && c.VenueId==Fiorano.Id ? (i==0?"Fast opening sweep":"Tighter first hairpin")
                 : row.Source=="ORIGINAL" && c.VenueId==Kestrel.Id ?
                     (c==kestrel[0]?"Summit hairpin and forest esses":"Valley loop and banked return")
                 : !c.Closed?"Open draft":l.Conflict!=null?"Check course in Design":"Closed circuit";

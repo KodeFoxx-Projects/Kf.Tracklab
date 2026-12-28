@@ -9,7 +9,7 @@ public sealed partial class ClearanceMap
 {
     private const float Tile = 32;
     private readonly Dictionary<(int,int),int> _tiles = new();
-    private record struct Probe(V Position, float Radius, int Next);
+    private record struct Probe(V Position, float Radius, int Next, bool Elevated);
     private Probe[] _probes = [];
     private int _count;
     private float _maxRadius;
@@ -64,7 +64,7 @@ public sealed partial class ClearanceMap
             V p = samples[i].Position;
             var key = (Cell(p.X),Cell(p.Y));
             _tiles.TryGetValue(key,out int head);
-            _probes[_count] = new Probe(p,radius,head);
+            _probes[_count] = new Probe(p,radius,head,samples[i].OnBridge);
             _tiles[key] = ++_count;
         }
     }
@@ -72,7 +72,7 @@ public sealed partial class ClearanceMap
     private static int Cell(float p) => (int)MathF.Floor(p/Tile);
 
     /// <summary>Distance to a second stretch of pavement along the outward normal.</summary>
-    private float Limit(Sample sample, int side, float halfWidth, float reach)
+    private float Limit(Sample sample, int side, float halfWidth, float reach,bool below=false)
     {
         var normal = new V(-sample.Tangent.Y,sample.Tangent.X)*side;
         V a = sample.Position + normal*halfWidth;
@@ -88,6 +88,7 @@ public sealed partial class ClearanceMap
             {
                 var probe = _probes[id-1];
                 id = probe.Next;
+                if(below && probe.Elevated) continue;
                 V delta = probe.Position - sample.Position;
                 float along = V.Dot(delta,normal);
                 if (along <= halfWidth || along > reach*2+1) continue;

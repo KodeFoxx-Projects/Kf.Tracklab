@@ -78,6 +78,8 @@ Include an in-engine screenshot or a short redacted measurement when it helps re
 
 ## Desktop menus in every release
 
+Review [sound and interface sources](docs/Sound-and-interface.md) for all changes to menus, editor tools, driving, replay and presentation. Check the existing mix and interface first, then compare reusable resources including ccMixter. Record the individual asset, licence, credit, edits and where it plays. Verify short cues at several volumes, loss of focus, mute, overlapping effects and clear radio speech. Separate mixer measurements from listening tests.
+
 TrackLab is a desktop game. Windows is the primary target and macOS is supported. Do not plan mobile versions. Carry this through 0.4, 0.5, 0.6 and every later release.
 
 - Treat usability as part of feature development. Preserve access to existing settings, explanations, saved data and simulation systems. If a page becomes crowded, group related actions and disclose detail on request.

@@ -21,7 +21,7 @@ public partial class Studio
         lapScreen,lapScreen && lapList,backInPit,MenuSubpage);
     int MenuSubpage => sceneLab!=null ? -100 : deskOpen ? (deskTab!=0?1:InLogReport?2:0) : ReviewingCorner ? (example==null?1:2) : dialog switch {
         Dialog.Graphics=>settingsPage,
-        Dialog.Library=>importPreview!=null?int.MinValue:revisions!=null?-1-revisionPage:page,
+        Dialog.Library=>searchDraft!=null?int.MinValue+1:importPreview!=null?int.MinValue:revisions!=null?-1-revisionPage:page,
         Dialog.Layouts=>venuePage,
         _=>0
     };
@@ -113,7 +113,7 @@ public partial class Studio
             }
             return true;
         }
-        if(dialog!=Dialog.Library || importPreview!=null) return false;
+        if(dialog!=Dialog.Library || importPreview!=null || searchDraft!=null) return false;
         if(revisions!=null)
             revisionPage=Math.Clamp(revisionPage+direction,0,Math.Max(0,(revisions.Length-1)/RevisionsPerPage));
         else page=Math.Clamp(page+direction,0,Math.Max(0,(saved.Length-1)/3));
@@ -184,6 +184,11 @@ public partial class Studio
             if(page.Dialog==Dialog.Library && drawnPage.Dialog==Dialog.Library && page.Subpage>=0 &&
                 drawnPage.Subpage>=0 && page.Subpage!=drawnPage.Subpage)
                 padArea=firstSavedCircuit;
+            if(page.Dialog==Dialog.Library && page.Subpage>=0 && drawnPage.Subpage==int.MinValue+1 && searchCancelled)
+            {
+                padArea=searchArea;
+                keyboardFocus=!usingPad;
+            }
             if(page.Home && page.Dialog==Dialog.None && drawnPage.Dialog==Dialog.Library && returnToHotlap)
             {
                 padArea=hotlapButton;
@@ -261,6 +266,8 @@ public partial class Studio
 
     bool MenuKey(InputEventKey key)
     {
+        if(dialog==Dialog.Library && !confirmExit && !deskOpen && !mixOpen && revisions==null && importPreview==null &&
+            LibrarySearchKey(key)) return true;
         if(!KeyboardMenuOpen || drag!=Drag.None || key.CtrlPressed || key.MetaPressed || key.AltPressed) return false;
         if(!confirmExit && controllerOpen && (padTesting || bindAction>=0 || tuneDrag>=0)) return false;
         var code=key.Keycode;
@@ -445,6 +452,16 @@ public partial class Studio
         if(ReviewingCorner && button is JoyButton.LeftShoulder or JoyButton.RightShoulder)
         { MoveLessonCursor(button==JoyButton.LeftShoulder?-1:1); return true; }
         if(WorkshopButton(button)) return true;
+        if(!confirmExit && !deskOpen && dialog==Dialog.Library && revisions==null && importPreview==null)
+        {
+            if(searchDraft!=null)
+            {
+                if(button==JoyButton.X) { EditLibrarySearch(""); return true; }
+                if(button==JoyButton.Start) { AcceptLibrarySearch(); return true; }
+                if(button is JoyButton.LeftShoulder or JoyButton.RightShoulder) return true;
+            }
+            else if(button==JoyButton.B && libraryQuery.Length>0) { ClearLibrarySearch(); return true; }
+        }
         if(!confirmExit && !ConfirmingRecovery && button is JoyButton.LeftShoulder or JoyButton.RightShoulder &&
             (deskOpen || dialog is Dialog.Library or Dialog.Layouts))
         {
@@ -520,7 +537,7 @@ public partial class Studio
             if (button is JoyButton.LeftShoulder or JoyButton.RightShoulder)
             {
                 int step=button==JoyButton.LeftShoulder?-1:1;
-                ShowCar((CarClass)((ClassId+step+CarNames.Length)%CarNames.Length));
+                ShowCar(ClassOrder[(ClassTab+step+ClassOrder.Length)%ClassOrder.Length]);
                 return true;
             }
         }

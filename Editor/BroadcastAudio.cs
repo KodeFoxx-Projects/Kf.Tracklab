@@ -27,6 +27,38 @@ public partial class TrackAudio
         Dry=1, Wet=0, RoomSize=.59f, Damping=.67f, Spread=.91f, Hipass=.24f,
         PredelayMsec=31, PredelayFeedback=.08f
     };
+    // Close concrete reflections follow the car, upstream of the camera
+    // microphone. Radio, crowd, weather and tyre cues bypass this return.
+    readonly AudioEffectReverb bridge=new()
+    {
+        Dry=1, Wet=0, RoomSize=.16f, Damping=.65f, Spread=.61f, Hipass=.18f,
+        PredelayMsec=8, PredelayFeedback=.04f
+    };
+    int bridgeSlot=-1;
+
+    internal void FollowBridge(bool covered,bool cabin,float dt)
+    {
+        if(engineStopped || !covered && bridgeSlot<0) return;
+        if(bridgeSlot<0)
+        {
+            int bus=AudioServer.GetBusIndex(MotorBus);
+            bridgeSlot=AudioServer.GetBusEffectCount(bus);
+            AudioServer.AddBusEffect(bus,bridge);
+        }
+        float target=covered?(cabin?.18f:.34f):0;
+        bridge.Wet=Mathf.MoveToward(bridge.Wet,target,dt*(covered?5.5f:2.5f));
+        if(!covered && bridge.Wet==0) ResetBridge();
+    }
+
+    void ResetBridge()
+    {
+        if(bridgeSlot<0) return;
+        // Removing the instance discards its delay line between sessions.
+        bridge.Wet=0;
+        AudioServer.RemoveBusEffect(AudioServer.GetBusIndex(MotorBus),bridgeSlot);
+        bridgeSlot=-1;
+    }
+
     AudioStreamPlayer brakeAir=null!, brakeTone=null!;
     int micBus=-1, firstEffect, effectCount;
     bool micLive, cutPending;

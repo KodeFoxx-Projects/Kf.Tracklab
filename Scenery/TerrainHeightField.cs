@@ -207,6 +207,13 @@ internal sealed class TerrainHeightField
             var normal=new V(-sample.Tangent.Y,sample.Tangent.X);
             float left=pit ? 5 : Math.Max(_half+4.5f,clearance.Gravel(i,-1).stop+2);
             float right=pit ? 5 : Math.Max(_half+4.5f,clearance.Gravel(i,1).stop+2);
+            // Keep the banks behind the lower guardrails, including at the
+            // deck ends where the upper road pulls the hillside sharply up.
+            if(sample.UnderBridge)
+            {
+                left=Math.Max(left,clearance.Edge(i,-1).Offset+1);
+                right=Math.Max(right,clearance.Edge(i,1).Offset+1);
+            }
             float grade=pit ? sample.Grade*V.Dot(normal,axis)/Math.Max(.1f,V.Dot(sample.Tangent,axis)) : CircuitWorld.BankGrade(sample);
             int count=(int)MathF.Ceiling((left+right)/spacing);
             for (int k=0;k<=count;++k)

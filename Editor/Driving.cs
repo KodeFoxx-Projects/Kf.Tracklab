@@ -10,7 +10,6 @@ public partial class Studio
     // Persisted replay IDs. Pit cameras occupy 0–3 only during a stop.
     enum Chase { Chase=0, Aerial=1, Circuit=2, Director=3, Onboard=4 }
     bool reduceOnboardMotion;
-    static readonly string[] CarNames = { "Formula", "GT", "Truck", "Clio Cup", "M2 CS" };
     Garage garage=null!;
     static readonly string[] PlanNames = { "Long run", "Push lap", "Qualifying" };
     readonly TrackAudio sound = new();
@@ -561,6 +560,8 @@ public partial class Studio
         {
             float crowd=details.CrowdGain(race.Position);
             sound.Follow(race,dt,crowd,peaks,multiplier);
+            var road=layout.Road;
+            sound.FollowBridge(road[SurfaceMap.Interval(road,race.SceneStation)].Covered,model.InCabin,dt);
             bool tv=angle==Chase.Director;
             float enclosure=tv ? Surroundings(crowd) : 0;
             sound.BroadcastSound(race,camera,model.Position,dt*multiplier,tv,enclosure,model.InCabin);

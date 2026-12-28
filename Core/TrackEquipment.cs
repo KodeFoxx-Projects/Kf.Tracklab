@@ -123,11 +123,16 @@ public static class TrackEquipment
 
     private static bool Nearby(Sample[] samples, V p, float clearance)
     {
-        // A four-metre stride still includes a margin around the two-metre samples.
-        float sq = clearance * clearance;
+        // The narrow parapets and portal rails leave no room for a verge
+        // board. Include their approaches and the cone 8 m before a board.
+        bool Blocks(Sample s)
+        {
+            float radius = s.Deck != 0 || s.Covered ? clearance + 8 : clearance;
+            return V.DistanceSquared(s.Position, p) < radius * radius;
+        }
         for (int i = 0; i < samples.Length; i += 2)
-            if (V.DistanceSquared(samples[i].Position, p) < sq) return true;
-        return samples.Length != 0 && V.DistanceSquared(samples[^1].Position, p) < sq;
+            if (Blocks(samples[i])) return true;
+        return samples.Length != 0 && Blocks(samples[^1]);
     }
 
     /// <summary>Short pit straights keep the bridge nearer the grid, before the exit ramp.</summary>

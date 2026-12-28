@@ -13,15 +13,18 @@ public partial class CircuitWorld
     // Keep sibling layouts recognisably part of one venue. A custom circuit
     // uses its own paint on the buildings, including any user-placed stands.
     private static VenueStyle Architecture(Circuit c) =>
-        (c.VenueId is Heathrow.Id or Antwerp.Id or Snetterton.Id or Kyalami.Id or Suzuka.Id ? c.VenueId : c.VenueName??c.Name) switch
+        (c.VenueId is Heathrow.Id or Antwerp.Id or Snetterton.Id or Kyalami.Id or Suzuka.Id or Fiorano.Id or Monza.Id or Lommel.Id ? c.VenueId : c.VenueName??c.Name) switch
     {
         Heathrow.Id => new(Canopy.Barrel,0x214374,0xe73944,0xa9977f,"LHR"),
         Antwerp.Id => new(Canopy.Folded,0x751d31,0xe7be58,0xaa9587,"ANTWERPEN"),
         Snetterton.Id => new(Canopy.Open,0xc72830,0xf3eee1,0xb7a075,"SNETTERTON"),
         Kyalami.Id => new(Canopy.Open,0xb62b32,0xf4eee2,0xb79873,"KYALAMI"),
+        Monza.Id => new(Canopy.Barrel,0x164537,0xf9eee1,0xaca18a,"MONZA"),
+        Lommel.Id => new(Canopy.Open,0x163765,0xeaeef7,0xb5a98b,"LOMMEL"),
+        Fiorano.Id => new(Canopy.Open,0xd52332,0xfaeee3,0xba9974,"FIORANO"),
         Suzuka.Id => new(Canopy.Sloped,0xcb2639,0xf4f3ec,0xbbaa89,"SUZUKA"),
         "Spa-Francorchamps" => new(Canopy.Folded,0x304355,0xffbc22,0xc3ac7f,"SPA"),
-        "Circuit Zolder" => new(Canopy.Sloped,0x275947,0xf3c035,0xb5a481,"ZOLDER"),
+        _ when Geometry.IsZolder(c) => new(Canopy.Sloped,0x275947,0xf3c035,0xb5a481,"ZOLDER"),
         "Highbank Oval" => new(Canopy.Open,0x2555a4,0xde3743,0xd1bb93,"HIGHBANK"),
         "Meadow Club" => new(Canopy.Open,0x466749,0xf4f3d9,0xcdb081,"MEADOW"),
         "Porto Mare" => new(Canopy.Barrel,0x108ba8,0xff7c40,0xdec89e,"PORTO"),

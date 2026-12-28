@@ -73,7 +73,8 @@ public partial class Studio
         alternateEngineerVoice=cfg.GetValue("app","alternate_engineer",false).AsBool();
         femaleDriver=cfg.GetValue("app","female_driver",false).AsBool();
         broadcast=Math.Clamp(cfg.GetValue("app","broadcast",2).AsInt32(),0,BroadcastNames.Length-1);
-        carClass=(CarClass)Math.Clamp(cfg.GetValue("app","class",0).AsInt32(),0,Garage.Cars-1);
+        int savedClass=cfg.GetValue("app","class",(int)CarClass.ClioCup).AsInt32();
+        carClass=(uint)savedClass<Garage.Cars?(CarClass)savedClass:CarClass.ClioCup;
     }
     void SavePreferences()
     {

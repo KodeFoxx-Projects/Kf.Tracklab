@@ -368,11 +368,14 @@ public partial class Studio
             "snetterton"=>snetterton,
             "kyalami"=>[kyalami],
             "suzuka"=>[suzuka],
-            Kestrel.Id=>[Kestrel.GrandPrix(),Kestrel.Club()],
+            Kestrel.Id=>kestrel,
+            Monza.Id=>monza,
+            Fiorano.Id=>fiorano,
+            Lommel.Id=>lommel,
             "antwerp"=>city,
             "heathrow"=>airfield,
             null=>examples,
-            _=>throw new ArgumentException("Expected --venue=antwerp, heathrow, snetterton, kyalami, suzuka or kestrel-ridge")
+            _=>throw new ArgumentException("Expected --venue=antwerp, heathrow, snetterton, kyalami, suzuka, kestrel-ridge, monza, fiorano or lommel")
         };
         int route=venue==null?Opt("--track",5,routes.Length-1):Opt("--layout",0,routes.Length-1);
         tvConditions=Opt("--rain",0,Conditions.Length-1);

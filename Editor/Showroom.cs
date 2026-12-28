@@ -24,6 +24,12 @@ public partial class Studio
     static readonly string[] Channels = ["Primary","Secondary","Detail"];
     static readonly string[] Swatches = ["131627","f6f7fb","c0c6d6","ff302e","ff8714","ffdc13","adff31","00a876","03e3ec","187bff","3c35b9","9751ff","ff61ae"];
     int ClassId=>(int)carClass;
+    // Order by driving challenge. The IDs used by saved garages, laps and
+    // replay files stay independent of the order shown in the selector.
+    static readonly string[] CarNames = { "Formula", "GT", "Truck", "Clio Cup", "M2 CS" };
+    static readonly CarClass[] ClassOrder=[CarClass.ClioCup,CarClass.M2CS,CarClass.Truck,CarClass.GT,CarClass.Formula];
+    static readonly string[] ClassLabels=Array.ConvertAll(ClassOrder,car=>CarNames[(int)car]);
+    int ClassTab=>Array.IndexOf(ClassOrder,carClass);
     int Variant=>garage.Variant(ClassId);
     int Pattern=>garage.Pattern(ClassId);
     string CurrentModel=>ModelNames[ClassId][Variant];
@@ -340,7 +346,7 @@ public partial class Studio
         IconButton(new(r-28,y+23,36,36),"close",()=>Open(Dialog.None),"Close  ·  Esc");
         Line(x,y+78,r,y+78,Divider);
         const float left=548;
-        Choice(new Rect2(x,y+96,left,42),CarNames,ClassId,i=>ShowCar((CarClass)i));
+        Choice(new Rect2(x,y+96,left,42),ClassLabels,ClassTab,i=>ShowCar(ClassOrder[i]));
         var stage=new Rect2(x,y+151,left,311);
         Box(stage,Ink,10);
         DrawTextureRect(showroom.GetTexture(),new Rect2(x,y+174,left,281),false);

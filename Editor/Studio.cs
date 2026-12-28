@@ -483,6 +483,12 @@ public partial class Studio : Control
     void Open(Dialog panel)
     {
         ulong opened=Time.GetTicksUsec();
+        if(panel==Dialog.Library && dialog is not (Dialog.Layouts or Dialog.Save))
+        {
+            libraryQuery="";
+            libraryOrder=LibraryOrder.Name;
+        }
+        searchDraft=null;
         if(panel is not (Dialog.Library or Dialog.Layouts or Dialog.Save)) choosingHotlap=false;
         if(dialog==Dialog.KerbPaint)
             world.SetKerbPaint(track.KerbStripe,track.KerbBand,track.KerbAccent,track.Pattern,track.KerbEmblem,track.KerbMark);
@@ -502,14 +508,15 @@ public partial class Studio : Control
         page = 0;
         confirmName = "";
         libraryPageMaps.Clear();
-        libraryEntries=[];
+        libraryEntries=libraryFiles=[];
+        savedLengths.Clear();
         if(panel==Dialog.Library)
         {
             // The library scan already reads each document. Keep these snapshots
             // only while browsing. Activation still loads the latest version.
             ulong scan=Time.GetTicksUsec();
-            libraryEntries=store.Library().OrderBy(c=>c.Name,StringComparer.OrdinalIgnoreCase).ToArray();
-            saved=libraryEntries.Select(c=>c.Name).ToArray();
+            libraryFiles=store.Library().ToArray();
+            FilterLibrary();
             BeginLibraryTiming(opened,scan);
         }
         else if(panel==Dialog.Save) saved=store.ListNames();
@@ -534,6 +541,14 @@ public partial class Studio : Control
     }
     void CancelDialog()
     {
+        if(dialog==Dialog.Library && searchDraft!=null)
+        {
+            searchDraft=null;
+            searchCancelled=true;
+            targets.Clear();
+            QueueRedraw();
+            return;
+        }
         if(dialog==Dialog.ObjectTools) { ReturnToMap(); return; }
         if(dialog==Dialog.StartReview) { Open(Dialog.StartTyres); return; }
         if(dialog==Dialog.StartTyres) { Open(Dialog.StartWeather); return; }

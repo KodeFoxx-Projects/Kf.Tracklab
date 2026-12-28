@@ -1462,7 +1462,7 @@ public partial class Studio
             DefaultMix();
             Click(origin+new Vector2(431,438)); await Frame();
             // Select the GT tab by its place in the current class list.
-            Click(origin+new Vector2(548f*((int)CarClass.GT+.5f)/CarNames.Length,116)); await Frame();
+            Click(origin+new Vector2(548f*(Array.IndexOf(ClassOrder,CarClass.GT)+.5f)/ClassOrder.Length,116)); await Frame();
             Click(origin+new Vector2(478,527)); await Frame();
             Click(origin+new Vector2(775,400)); await Frame();
             Check(carClass==CarClass.GT && Variant==2 && Pattern==1,"garage model and pattern");

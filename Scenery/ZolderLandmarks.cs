@@ -47,9 +47,11 @@ public partial class CircuitWorld
             _batch.Align(new Sample { Height=_terrain.Ground(control,out _) });
             ZolderRaceControl(control,f,r,low);
         }
-        ZolderBridge(layout,straight-f*177,layout.PitSide,"ZOLDER",0x182d3e,low);
-        ZolderBridge(layout,new(-391,0),0,"TERLAEMEN",0x994034,low);
-        ZolderBridge(layout,new(377,0),0,"LIMBURG",0x175963,low);
+        var bridges=Geometry.ZolderBridges(layout);
+        ZolderBridge(bridges.Main,layout.PitSide,"ZOLDER",0x182d3e,low);
+        ZolderBridge(bridges.Terlaemen,0,"TERLAEMEN",0x994034,low,true);
+        ZolderBridge(bridges.Limburg,0,"LIMBURG",0x175963,low);
+        ZolderEntrance(layout,low);
         CanalTurbines();
         _batch.Align(default);
     }
@@ -112,44 +114,151 @@ public partial class CircuitWorld
 
     // Keep spans aligned to the actual road. A moved straight, a prop in
     // the way or another layout leg at a footing suppresses the crossing.
-    private void ZolderBridge(Layout layout,V target,int pitSide,string text,uint paint,bool low)
+    private void ZolderBridge(Sample? anchor,int pitSide,string text,uint paint,bool low,bool gate=false)
     {
-        Sample road=default;
-        float nearest=12*12;
-        foreach (var s in layout.Road)
-        {
-            float d=V.DistanceSquared(s.Position,target);
-            if (d>=nearest) continue;
-            nearest=d;
-            road=s;
-        }
-        if(nearest==12*12 || Math.Abs(road.Grade)>.07f) return;
+        if(anchor is not { } road) return;
         V p=road.Position,f=road.Tangent,r=Right(f);
         float a=pitSide<0?-50:-24,b=pitSide>0?50:24;
         V mid=p+r*((a+b)/2);
         if(!ClearOfProps(mid,f,8,b-a+8) || !_clearance.Fits(p+r*a,f,7,7) ||
             !_clearance.Fits(p+r*b,f,7,7)) return;
         _batch.Align(new Sample { Height=road.Height });
-        Box(mid,r,b-a+3,4,6.7f,7.2f,0x474e51);
-        Box(mid,r,b-a+3,3.7f,7.2f,9.45f,paint);
-        Box(mid,r,b-a+3,3.9f,9.45f,9.68f,0xe2e1d7);
-        Box(mid,r,b-a+3,4,6.46f,6.7f,0xe6a13d);
+        const uint ink=0x20343e,pale=0xf5f2e7,gold=0xf2ba27;
+        float span=b-a+3;
+        Box(mid,r,span,4.2f,6.46f,7.2f,ink);
+        _batch.Flat(mid,r,span,4.2f,6.46f,0x343b40);
+        Box(mid,r,span,4.2f,10.26f,10.48f,pale);
         for(int side=-1;side<=1;side+=2)
         {
             V post=p+r*(side<0?a:b);
             _zolderSites.Add((post,16));
             float h=_terrain.Ground(post,out _)-road.Height;
-            Box(post,f,4.1f,2.8f,Math.Min(h-1,4),6.6f,0x949493);
-            Box(post,f,4.3f,3.3f,5.7f,6.6f,0x616668);
-            Box(post,f,4.1f,2.8f,9.68f,10.8f,paint);
-            Stencil(p-f*(1.9f*side),f*side,7.39f,1.84f,text,0xfffcf4);
-            if(low) continue;
-            for(int k=-3;k<=3;k++)
+            Box(post,f,4.1f,2.8f,Math.Min(h-1,4),6.5f,0xbcb8a9);
+            Box(post,f,4.3f,3.3f,5.7f,6.46f,ink);
+            ZolderSteps(post,r*side,road.Height,low);
+            V view=f*side, edge=mid-view*1.98f;
+            Box(edge,r,span,.19f,6.74f,8.94f,paint);
+            Box(edge,r,span,.23f,6.64f,6.83f,gold);
+            Box(edge,r,span,.23f,8.94f,9.08f,pale);
+            Stencil(p-view*2.12f,view,7.15f,1.55f,text,pale);
+            if(gate)
             {
-                var edge=mid-f*(1.8f*side)+r*(k*(b-a)/7);
-                Box(edge,r,(b-a)/7-.22f,.13f,9.67f,10.65f,0x456071);
+                V sign=post-view*2.1f;
+                Box(sign,r,6,.16f,6.76f,8.94f,gold);
+                Stencil(sign-view*.1f,view,7.34f,1.08f,"GATE 4",ink);
             }
-            Box(mid-f*(1.8f*side),r,b-a,.16f,10.64f,10.79f,0x73787b);
+            int bays=pitSide==0?12:18;
+            for(int i=0;i<=bays;i++)
+            {
+                V mullion=edge+r*((i/(float)bays-.5f)*(span-.3f));
+                Box(mullion,r,.18f,.18f,9.08f,10.26f,ink);
+                if(low || i==bays) continue;
+                V next=mullion+r*((span-.3f)/bays);
+                Brace(mullion,i%2==0?9.08f:10.26f,next,i%2==0?10.26f:9.08f,.22f,pale);
+            }
+            if(!low) Brace(post,3.2f,post-r*side*4,6.5f,.88f,0x929184);
+        }
+    }
+
+    // Two flights, with the bottom landing tied to local ground.
+    private void ZolderSteps(V pier,V outwards,float datum,bool low)
+    {
+        V mid=pier+outwards*9, foot=pier+outwards*16.5f;
+        if(!_clearance.Fits(mid,outwards,20,6) || !ClearOfProps(mid,outwards,20,6)) return;
+        _zolderSites.Add((mid,16));
+        float end=_terrain.Ground(foot,out _)-datum-.31f;
+        float landing=(7.2f+end)*.5f;
+        Box(mid,outwards,1.4f,3,-2,landing,0xb7b5a7);
+        Box(foot+outwards,outwards,2,3.6f,end-1,end,0xb7b5a7);
+        V cross=Right(outwards);
+        for(int flight=0;flight<2;flight++)
+        {
+            V start=pier+outwards*(1.5f+8.2f*flight);
+            float high=flight==0?7.2f:landing, drop=7.2f-landing;
+            int steps=low?8:22;
+            for(int i=0;i<steps;i++)
+            {
+                float y=high-drop*(i+1)/steps;
+                Box(start+outwards*(6.8f*(i+.5f)/steps),outwards,6.8f/steps,3,
+                    y-drop/steps-.18f,y,0xd1d0c0);
+            }
+            for(int side=-1;side<=1;side+=2)
+            {
+                V rail=start+cross*(side*1.5f);
+                Brace(rail,high-.16f,rail+outwards*6.8f,high-drop-.16f,.45f,0x33474b);
+                Brace(rail,high+1,rail+outwards*6.8f,high-drop+1,.16f,0xe7b42a);
+                if(flight==0) Box(rail+outwards*7.5f,outwards,1.4f,.1f,landing+.91f,landing+1,0xe7b42a);
+                for(int i=0;i<=4;i++)
+                {
+                    float y=high-drop*i/4;
+                    Box(rail+outwards*(1.7f*i),outwards,.11f,.11f,y-.4f,y+1,0x33474b);
+                }
+            }
+        }
+    }
+
+    // Gate 1 is the vehicle entrance, separate from spectator bridge 4.
+    // Show its outer portal in the bank at the crest before Bolderberg.
+    private void ZolderEntrance(Layout layout,bool low)
+    {
+        V target=new(626,-248.5f);
+        foreach(var road in layout.Road)
+        {
+            if(V.DistanceSquared(road.Position,target)>4 || Math.Abs(road.Grade)>.04f) continue;
+            V f=road.Tangent, outwards=-Right(f), site=road.Position+outwards*37;
+            if(!_clearance.Fits(site,f,44,46) || !ClearOfProps(site,f,44,46)) return;
+            _zolderSites.Add((site,32));
+            _batch.Align(new Sample {Height=road.Height});
+            V mouth=site-outwards*10, tunnel=mouth-outwards*4;
+            const uint concrete=0xc6c2b5, green=0x1d5644, gold=0xf5bd29, pale=0xfffaeb;
+            Box(tunnel,f,12,8,4.2f,5.1f,concrete);
+            _batch.Flat(tunnel,f,12,8,5.13f,0x6a9556,2);
+            _batch.Flat(tunnel,f,10,8,4.2f,0x444642);
+            Box(mouth-outwards*7.9f,f,10,.3f,-1,4.2f,0x0d1518);
+            Box(mouth+outwards*11,outwards,37,10,-1.7f,-.2f,0x555753);
+            Box(mouth+outwards*.1f,f,12.4f,.3f,4.17f,5.65f,green);
+            Stencil(mouth+outwards*.29f,-outwards,4.4f,.98f,"GATE 1",pale);
+            for(int i=0;i<5;i++)
+                _batch.Flat(mouth+outwards*(2+6*i),outwards,3,.14f,-.17f,pale);
+            // Taper the sod to the terrain beyond the road fence, leaving
+            // the deep recess and the service lane open on the outside.
+            Vector3 Verge(V p)=>At(p,_terrain.Ground(p,out _)-.65f);
+            V back=mouth-outwards*8, bank=back-outwards*4;
+            _batch.Quad(_batch.Aligned(back-f*6,5.1f),_batch.Aligned(back+f*6,5.1f),
+                Verge(bank+f*19),Verge(bank-f*19),0x6a9556,2);
+            for(int side=-1;side<=1;side+=2)
+            {
+                V flank=f*side;
+                V edge=mouth+flank*6, foot=mouth+flank*19;
+                _batch.Quad(_batch.Aligned(edge,5.1f),_batch.Aligned(back+flank*6,5.1f),
+                    Verge(bank+flank*19),Verge(foot),0x6a9556,2);
+                _batch.Quad(_batch.Aligned(edge,-1),_batch.Aligned(edge,5.1f),
+                    Verge(foot),_batch.Aligned(foot,-1),concrete,shade:.79f);
+                Box(mouth+flank*5.45f,f,1.18f,.18f,-1,4.2f,gold);
+                Box(mouth+flank*5.18f+outwards*5,outwards,10,.4f,-1,.6f,concrete);
+                Box(tunnel+flank*6.05f,f,.3f,7,5.1f,6.35f,green);
+                Stencil(tunnel+flank*6.23f,-flank,5.29f,.83f,"ZOLDER",pale);
+                _batch.Flat(mouth+flank*4.4f+outwards*14,outwards,28,.14f,-.17f,pale);
+                Stencil(mouth+flank*2.35f+outwards*10,flank,-.17f,1.7f,">",pale,true);
+                for(int i=0;i<4;i++)
+                {
+                    V bay=mouth-outwards*(1+2*i);
+                    uint tint=i switch { 0=>0x777974,1=>0x4a5050,2=>0x31383c,_=>0x1d2123 };
+                    Box(bay+flank*5.45f,f,1.1f,2,-1,4.2f,tint);
+                    _batch.Flat(bay+flank*2.5f,outwards,2,5,-.15f,tint);
+                    Box(mouth+flank*5.45f,f,1.2f,.21f,.1f+i,.46f+i,0x233440);
+                    if(!low) Box(bay+flank*4.86f,outwards,.68f,.12f,2.7f,2.91f,0xffd686);
+                }
+                V pole=tunnel+flank*5.45f;
+                Box(pole,f,.12f,.12f,5.1f,10.3f,concrete);
+                VenueFlag(pole,10.25f,3,CircuitFlag.Belgium);
+            }
+            V hut=mouth-f*7.4f+outwards*7;
+            Box(hut,f,3.4f,4,-1,1,green);
+            Box(hut,f,3.4f,4,1,2.5f,0x365568);
+            Box(hut,f,4.6f,5.3f,2.5f,2.84f,gold);
+            Stencil(hut+outwards*2.04f,-outwards,.12f,.63f,"INFO",pale);
+            return;
         }
     }
 

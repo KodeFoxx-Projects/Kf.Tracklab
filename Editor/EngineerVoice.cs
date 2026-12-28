@@ -88,6 +88,7 @@ public partial class TrackAudio
     internal void CutEngine()
     {
         if(engineStopped) return;
+        ResetBridge();
         engineStopped=true;
         low.Stop(); high.Stop(); exhaust.Stop(); intake.Stop(); overrun.Stop();
         shift.Stop(); bark.Stop();

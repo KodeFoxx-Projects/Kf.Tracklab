@@ -120,7 +120,7 @@ public partial class Studio
         var classes=targets.Where(t=>t.Click!=null && t.Area.GetCenter().Y==Header+38 &&
             t.Area.Size.Y==30).OrderBy(t=>t.Area.Position.X).ToArray();
         Check(classes.Length==CarNames.Length,"braking estimate class row");
-        Click(classes[(int)CarClass.Truck].Area.GetCenter());
+        Click(classes[Array.IndexOf(ClassOrder,CarClass.Truck)].Area.GetCenter());
         Check(carClass==CarClass.Truck && brakeSpeeds[ProfileSample(knotDistance[selected])]<speed &&
             sectors.SequenceEqual(guide.Sectors),"class or sector update");
         await Shot("Braking");
