@@ -38,6 +38,12 @@ static void CheckSamples(Sample[] samples, Circuit c)
 }
 
 var examples = Examples.All();
+var suzuka=Geometry.Build(Suzuka.Create());
+Check(suzuka.Conflict==null && suzuka.HasBridge && suzuka.Corners==18 &&
+    MathF.Abs(suzuka.Length-5807)<1 && suzuka.Pit.Length>1 &&
+    suzuka.Road.Any(p=>p.UnderBridge && suzuka.TurnNumber(p.Segment)==9) &&
+    suzuka.Road.Any(p=>p.OnBridge && suzuka.TurnNumber(p.Segment)==14),
+    "Suzuka needs the West Straight above the exit of Degner 2");
 Check(examples.Length >= 6, "Missing presets");
 Check(examples.Any(c => c.Forest && Geometry.Build(c).Length is > 5000 and < 5300), "Missing GP layout");
 Check(examples.Any(c => c.Name == "Spa-Francorchamps"), "Missing Spa");
@@ -368,6 +374,29 @@ Check(Geometry.Build(crossing).Conflict is { Kind:ConflictKind.Overlap } cross &
 var folded=new Circuit { Points=[new(0,0,20),new(100,0,20),new(0,8,20)] };
 Check(Geometry.Build(folded).Conflict is { Kind:ConflictKind.FoldedCorner, First:1 }, "Missed folded hairpin");
 Check(TrackEquipment.Markers(crossing,Geometry.Build(crossing)).Length == 0, "Skip intersecting circuits");
+{
+    var raised=crossing.Copy();
+    void Raise(float height)
+    {
+        for(int i=0;i<2;i++) raised.Points[i]=raised.Points[i] with {Elevation=height};
+    }
+    Raise(5.9f);
+    Check(Geometry.Build(raised).Intersects,"A low bridge must still block driving");
+    Raise(8);
+    var flyover=Geometry.Build(raised);
+    Check(flyover.HasBridge && flyover.Conflict==null && flyover.Road.Any(p=>p.OnBridge) &&
+        flyover.Road.Any(p=>p.UnderBridge),"Elevated figure eight with a separate pit lane");
+    raised.PitSegment=0;
+    Check(Geometry.Build(raised).Conflict is {Kind:ConflictKind.PitLane},"No pit lane on the crossing");
+
+    // The centre clears the threshold, but rolling the elevated corner
+    // lowers one parapet into the space reserved for the lower road.
+    var banked=new Circuit { Closed=true,Points=[new(0,120,45,Elevation:6.25f),
+        new(200,200,65,Elevation:6.25f),new(400,400,45,Elevation:6.25f),new(400,0,45),new(0,400,45)] };
+    Check(Geometry.Build(banked).HasBridge,"Unbanked bridge clearance");
+    banked.Points[1]=banked.Points[1] with {Banking=9};
+    Check(Geometry.Build(banked).Intersects,"Banking must consume edge clearance");
+}
 
 // A chicane remains a regular editable road. The start straight and all
 // existing handles retain their identity after the four extra control points.
@@ -435,6 +464,12 @@ foreach (bool closed in new[]{true,false})
     for(int k=0;k<c.Points.Count;k++)
     {
         c.Points[k]=c.Points[k] with { Elevation=c.Points[k].Elevation+(k%2==0?4.3f:-2.7f) };
+        if(live.HasBridge || live.Conflict is {Kind:ConflictKind.Overlap})
+        {
+            Check(!Geometry.PreviewHeight(c,live,distances,k),"Crossing needs a fresh clearance check");
+            live=Geometry.Build(c);
+            continue;
+        }
         Check(Geometry.PreviewHeight(c,live,distances,k),"Missing incremental preview");
         var fresh=Geometry.Build(c);
         Check(live.Road.SequenceEqual(fresh.Road) && live.Pit.SequenceEqual(fresh.Pit),

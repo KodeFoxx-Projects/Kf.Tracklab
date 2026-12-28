@@ -6,7 +6,7 @@ namespace TrackLab;
 
 // A and B are the actual front edge in plan view. Pit walls are two-sided
 // with their half thickness supplied explicitly. All dimensions in metres.
-internal readonly record struct BarrierFace(V A,V B,BarrierMaterial Material,float Radius=0);
+internal readonly record struct BarrierFace(V A,V B,BarrierMaterial Material,float Radius=0,int Deck=0);
 internal readonly record struct Protection(BarrierMaterial Material,float Offset,float Approach,float Residual,float Strength,
     bool Limited,bool Manual,bool Fence);
 
@@ -50,7 +50,8 @@ public sealed partial class ClearanceMap
         var b=Edge(index+1,side);
         if(a.Material==BarrierMaterial.Open || b.Material==BarrierMaterial.Open) return default;
         static V At(Sample p,float offset)=>p.Position+new V(-p.Tangent.Y,p.Tangent.X)*offset;
-        return new(At(alignment[index],a.Offset*side),At(alignment[index+1],b.Offset*side),a.Material);
+        return new(At(alignment[index],a.Offset*side),At(alignment[index+1],b.Offset*side),a.Material,
+            Deck:alignment[index].Deck);
     }
 
     public bool Guardrail(int index,int side)=>Edge(index,side).Offset==_halfWidth+WallGap &&
@@ -136,6 +137,13 @@ public sealed partial class ClearanceMap
             var knot=(uint)s.Segment<(uint)layout.Knots.Length?layout.Knots[s.Segment]:default;
             for(int side=-1;side<=1;side+=2)
             {
+                // The lower road must not punch a hole in the upper rail.
+                if(s.OnBridge)
+                {
+                    plan[Slot(i,side)]=new(BarrierMaterial.SteelRail,_halfWidth+Geometry.BridgeShoulder,
+                        approach,approach,0,false,false,false);
+                    continue;
+                }
                 var manual=side<0?knot.LeftBarrier:knot.RightBarrier;
                 float bend=Math.Max(0,Math.Max(side*turn,Math.Max(side*entry,side*exit)));
                 bool outside=bend>0;

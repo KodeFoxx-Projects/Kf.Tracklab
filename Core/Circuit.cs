@@ -105,6 +105,10 @@ public readonly record struct Sample(
     public float Grade { get; init; }
     /// <summary>Road roll in degrees. Positive raises the left edge for a right turn.</summary>
     public float Banking { get; init; }
+    // Derived from the profile on each build. No bridge state in saved circuits.
+    public bool OnBridge { get; init; }
+    public bool UnderBridge { get; init; }
+    internal int Deck => OnBridge?1:UnderBridge?-1:0;
 }
 
 public enum ConflictKind { Overlap, FoldedCorner, PitLane, ShortPit }
@@ -132,6 +136,7 @@ public class Layout
     public float StartDistance { get; internal init; }
     public TrackConflict? Conflict { get; internal init; }
     public bool Intersects => Conflict is { Kind: not ConflictKind.ShortPit };
+    public bool HasBridge { get; internal init; }
     /// <summary>Actual radius at each knot, after fitting to available space.</summary>
     public float[] Radii { get; internal init; } = Array.Empty<float>();
 }

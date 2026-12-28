@@ -9,6 +9,8 @@ public static class Geometry
 {
     public const float MinPitStraight = 72f;
     public const float MaxBanking = 18f;
+    public const float BridgeClearance = 6f;
+    public const float BridgeShoulder = 3f;
     const float Epsilon = 0.01f;
     const float BendThreshold = MathF.PI / 24f; // 7.5 degrees
     const float Step = 2f;
@@ -143,7 +145,8 @@ public static class Geometry
 
         var samples = road.ToArray();
         Elevate(samples, corners, count, closed);
-        TrackConflict? roadConflict = folded < 0 ? Overlap(samples, width, closed)
+        bool bridge=false;
+        TrackConflict? roadConflict = folded < 0 ? Overlap(samples, width, closed,out bridge)
             : new TrackConflict(ConflictKind.FoldedCorner, corners[folded].Index, corners[folded].Entry,
                 corners[folded].Index, corners[folded].Exit);
         var (selected, side, pit, pitConflict) = PlanPit(c, corners, runs, samples, width, step, roadConflict.HasValue);
@@ -164,6 +167,7 @@ public static class Geometry
             Rivers = c.Rivers?.ConvertAll(path=>path.ToArray()).ToArray() ?? [],
             VenueId = c.VenueId,
             Road = samples,
+            HasBridge = bridge,
             Radii = radii,
             Corners = bends,
             TurnNumbers = numbers,
@@ -196,6 +200,8 @@ public static class Geometry
     // missing, use a full rebuild rather than inferring a correspondence.
     internal static bool PreviewHeight(Circuit c, Layout layout, ReadOnlySpan<float> distance, int edited)
     {
+        // A height edit can create or invalidate a crossing and move the pit.
+        if(layout.HasBridge || layout.Conflict is {Kind:ConflictKind.Overlap}) return false;
         int n = c.Points.Count;
         if (n is <2 or >256 || distance.Length != n || edited < 0 || edited >= n ||
             layout.Length <= 0 || distance[0] != 0 || c.Closed && n < 3) return false;
@@ -509,8 +515,10 @@ public static class Geometry
     readonly record struct Block(int Start, int End, Vector2 Min, Vector2 Max);
 
     // Sweep bounds of short runs of samples. Only nearby blocks need clearance checks.
-    static TrackConflict? Overlap(Sample[] road, float width, bool closed)
+    static TrackConflict? Overlap(Sample[] road, float width, bool closed,out bool bridge)
     {
+        bridge=false;
+        byte[]? levels=null;
         const int run = 16;
         var blocks = new Block[(road.Length + run - 1) / run];
         for (int i = 0; i < blocks.Length; ++i)
@@ -540,10 +548,47 @@ public static class Geometry
                 {
                     float separation = MathF.Abs(road[u].Distance - road[v].Distance);
                     if (separation <= local || closed && road[^1].Distance - separation <= local) continue;
-                    if (Vector2.DistanceSquared(road[u].Position, road[v].Position) < width * width)
+                    if (Vector2.DistanceSquared(road[u].Position, road[v].Position) >= width * width) continue;
+                    int top=road[u].Height>road[v].Height?u:v, bottom=top==u?v:u;
+                    var upper=road[top]; var lower=road[bottom];
+                    // Test every non-local pair in the footprint, including
+                    // the high edge below and low edge above on banked roads.
+                    static float Roll(Sample p)=>MathF.Tan(MathF.Abs(p.Banking)*MathF.PI/180);
+                    float gap=upper.Height-lower.Height-(width*.5f+BridgeShoulder)*(Roll(upper)+Roll(lower));
+                    if(!(gap>=BridgeClearance) || Math.Abs(Vector2.Dot(upper.Tangent,lower.Tangent))>.94f ||
+                       levels!=null && (levels[top]==2 || levels[bottom]==1))
                         return new(ConflictKind.Overlap, road[u].Segment, road[u].Position, road[v].Segment, road[v].Position);
+                    levels??=new byte[road.Length];
+                    levels[top]=1;
+                    levels[bottom]=2;
                 }
             }
+        }
+        if(levels!=null)
+        {
+            // Continue both decks past the footprint for parapets and
+            // abutments. Use metres, including across the lap seam.
+            int n=closed?road.Length-1:road.Length;
+            for(int i=0;i<n;i++)
+            {
+                if(levels[i]==0) continue;
+                bool top=levels[i]==1;
+                for(int direction=-1;direction<=1;direction+=2)
+                for(int d=0;d<n;d++)
+                {
+                    int j=i+d*direction;
+                    if(!closed && (j<0 || j>=n)) break;
+                    j=(j+n)%n;
+                    float distance=Math.Abs(road[j].Distance-road[i].Distance);
+                    if(closed) distance=Math.Min(distance,road[^1].Distance-distance);
+                    if(distance>15 || d>0 && levels[j]==levels[i]) break;
+                    if(top?road[j].UnderBridge:road[j].OnBridge)
+                        return new(ConflictKind.Overlap,road[i].Segment,road[i].Position,road[j].Segment,road[j].Position);
+                    road[j]=road[j] with {OnBridge=top,UnderBridge=!top};
+                }
+            }
+            if(closed) road[^1]=road[0] with {Distance=road[^1].Distance};
+            bridge=true;
         }
         return null;
     }

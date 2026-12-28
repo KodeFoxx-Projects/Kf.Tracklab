@@ -363,9 +363,10 @@ public partial class Studio
         if(drills)
         {
             string hint="Practise the selected corner";
-            if(track.VenueId==Kyalami.Id && track.PitSegment==kyalami.PitSegment &&
-                track.Points.SequenceEqual(kyalami.Points) &&
-                Kyalami.TurnName(turn) is {} name)
+            var original=track.VenueId switch { Kyalami.Id=>kyalami,Suzuka.Id=>suzuka,_=>null };
+            if(original!=null && track.PitSegment==original.PitSegment &&
+                track.Points.SequenceEqual(original.Points) &&
+                (original==suzuka?Suzuka.TurnName(turn):Kyalami.TurnName(turn)) is {} name)
                 hint=$"Practise T{turn}  ·  {name}";
             Button(new(r-182,cy-16,72,32),"Practise",StartCornerPractice,hint:hint);
             Button(new(r-104,cy-16,66,32),"Lesson",StartGuidedCorner,hint:"Compare lines and drive a private drill  ·  U / A");

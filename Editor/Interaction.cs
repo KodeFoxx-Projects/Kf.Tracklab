@@ -510,6 +510,7 @@ public partial class Studio
         else if (Plan)
         {
             if(mode==Mode.Props && PropKey(k.Keycode)) { GetViewport().SetInputAsHandled(); return; }
+            if(BridgeKey(k.Keycode)) { GetViewport().SetInputAsHandled(); return; }
             switch (k.Keycode)
             {
                 case Key.Delete: case Key.Backspace: if(mode is not (Mode.Align or Mode.Calibrate)) Delete(selected); break;

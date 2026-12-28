@@ -5,6 +5,7 @@
     .tools/radio-venv/bin/python tools/radio/generate.py --download
 
 Use --voice EngineerB --voice EngineerK to rebuild just the new speakers.
+Use --cooling-only for the truck brake and spray water calls.
 
 Tested with Python 3.9.6 on Apple silicon. Omit --download to work offline
 with cached models. Synthesis is local. Regenerate the audio and its matching
@@ -347,6 +348,12 @@ SERVICE = {
     "pitwait": ["Wait for green.", "Hold for release.", "Stand by. Hold it."],
     "pitgo": ["Go, go, go!", "Green! Go, go, go!", "Clear! Go, go, go!"],
 }
+COOLING = {
+    "brakehot": ["Brakes hot, lift and coast.", "Hot discs, lift early.", "Brakes too hot, coast in."],
+    "spraylow": ["Brake water low, box soon.", "Low on spray, box this lap.", "Pit for brake water soon."],
+    "brakeclear": ["Brakes back in range.", "Disc temps look good.", "Brakes cool again."],
+    "sprayout": ["No brake water, box now.", "Spray tank empty, box.", "Out of spray, pit now."],
+}
 DIALOGUE.update(FLAGS)
 DIALOGUE.update(IMPACT)
 DIALOGUE.update(EXCHANGES)
@@ -357,6 +364,7 @@ DIALOGUE.update(FORECAST)
 DIALOGUE.update(LESSONS)
 DIALOGUE.update(DIAGNOSTICS)
 DIALOGUE.update(SERVICE)
+DIALOGUE.update(COOLING)
 for key, takes in DIALOGUE.items():
     if len(set(takes)) < 3:
         raise ValueError(f"{key} needs at least three distinct takes")
@@ -469,7 +477,7 @@ def generate(bank, download):
     voice = load_voice(bank, download)
     clips = {}
     for key, text in LINES.items():
-        if any(key.split("_")[0] in group for group in (EXCHANGES, COACHING, IMPACT, FLAGS, TECHNIQUE, WEATHER, FORECAST, LESSONS, DIAGNOSTICS, SERVICE)):
+        if any(key.split("_")[0] in group for group in (EXCHANGES, COACHING, IMPACT, FLAGS, TECHNIQUE, WEATHER, FORECAST, LESSONS, DIAGNOSTICS, SERVICE, COOLING)):
             continue
         if bank == "EngineerF":
             # The isolated digits need a longer vowel in this voice.
@@ -522,6 +530,7 @@ def write_bank(bank, clips):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cooling-only", action="store_true")
     parser.add_argument("--service-only", action="store_true")
     parser.add_argument("--diagnostics-only", action="store_true")
     parser.add_argument("--lessons-only", action="store_true")
@@ -536,6 +545,19 @@ if __name__ == "__main__":
     parser.add_argument("--download", action="store_true", help="Download missing voice models")
     args = parser.parse_args()
     for name in args.voice or MODELS:
+        if args.cooling_only or not any((args.service_only, args.diagnostics_only, args.lessons_only,
+                                        args.forecast_only, args.weather_only, args.technique_only,
+                                        args.flags_only, args.impact_only, args.coaching_only, args.exchanges_only)):
+            # John inserts long pauses at commas. Short sentences keep the
+            # warning and instruction together without changing the words.
+            pace = {"Engineer": 0.86, "EngineerB": 0.78, "EngineerK": 0.80}.get(name)
+            voice = load_voice(name, args.download)
+            write_bank(name + "Cooling", {
+                key: render(voice, key, text.replace(",", ".") if name == "Engineer" else text, length_scale=pace)
+                for key, text in LINES.items() if key.split("_")[0] in COOLING
+            })
+        if args.cooling_only:
+            continue
         if args.service_only or not any((args.diagnostics_only, args.lessons_only, args.forecast_only, args.weather_only,
                                         args.technique_only, args.flags_only, args.impact_only,
                                         args.coaching_only, args.exchanges_only)):

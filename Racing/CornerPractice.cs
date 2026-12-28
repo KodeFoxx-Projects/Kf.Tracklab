@@ -377,7 +377,8 @@ public sealed partial class HotLap
         V At(float d) => SurfaceMap.AtDistance(_layout.Road, Wrap(d), trajectory.Line);
         Position = At(distance);
         Forward = V.Normalize(At(distance + 1) - At(distance - 1));
-        _road = SurfaceMap.Project(_layout.Road, Position);
+        int hint=_layout.HasBridge?SurfaceMap.Interval(_layout.Road,Wrap(distance)):-1;
+        _road = SurfaceMap.Project(_layout.Road, Position,hint);
         RefreshContacts();
         _velocity = speed;
         TyreTemp = 89;

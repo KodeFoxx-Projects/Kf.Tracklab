@@ -168,6 +168,9 @@ public sealed partial class HotLap
         return .985f*grip*MathF.Sqrt(1-reserve*use*use);
     }
     public float FrontLoadShare { get; private set; }
+    // Signed fraction of load moving rearwards, before aerodynamic damage
+    // shifts the balance. A stationary car on the pit jacks sits level.
+    internal float PitchLoad => _state==State.Service ? 0 : _pitchLoad;
     public float YawRate { get; private set; }
     public float SideSpeed { get; private set; }
     public float FrontUtilisation { get; private set; }
@@ -285,19 +288,13 @@ public sealed partial class HotLap
         BrakeLimited=TractionLimited=false;
         AppliedBrake=Brake*(1-.18f*assist*(1-Brake));
         AppliedThrottle=Throttle;
-        float brakeForce=_car.GripAt(Speed)*1.04f*(1-.62f*BrakeDamage);
+        float brakeForce=_car.GripAt(Speed)*1.04f*(1-.62f*BrakeDamage)*BrakeEfficiency;
         float acceleration = reverse ? -Brake * 3.4f :
             Throttle * drive * power - AppliedBrake * brakeForce - overrun;
-        // Longitudinal weight transfer, expressed as a fraction of normal load.
-        // Aero adds vertical load without raising the centre of mass.
+        // All drivers start this step on the loads established by the previous
+        // tyre forces. Aero adds vertical load without raising the centre of mass.
         var (front,height,yawTime)=Vehicle.Balance(_class);
         float normal=Gravity*Math.Max(.4f,normalGrip/_car.Grip);
-        void Transfer(float force)
-        {
-            float pitch=Math.Clamp(force,-grip,grip)*height/(_car.Wheelbase*normal);
-            _pitchLoad+=(pitch-_pitchLoad)*Math.Min(1,dt/(yawTime*2));
-        }
-        if (!pad) Transfer(acceleration);
         float aeroShift=DownforceLoss>0 ? _aero.FrontBias(_car,Speed,front) : 0;
         FrontLoadShare=Math.Clamp(front-_pitchLoad+aeroShift,.18f,.82f);
         float axleGrip=grip/ConditionGrip;
@@ -379,15 +376,12 @@ public sealed partial class HotLap
         RearUtilisation=MathF.Sqrt(rx*rx+ry*ry)/rearGrip;
         float fs=1/Math.Max(1,FrontUtilisation), rs=1/Math.Max(1,RearUtilisation);
         float longitudinal=fx*fs+rx*rs;
-        // The pad regulator works with the previous step's axle loads.
-        if (pad) Transfer(longitudinal);
         float available=frontTurnShare*fs+(1-frontTurnShare)*rs;
         float demand=MathF.Sqrt(turn*turn+acceleration*acceleration)/grip;
         demand=Math.Max(demand,Math.Min(1.35f,Math.Max(FrontUtilisation,RearUtilisation))*.78f);
         float slip = Math.Clamp((demand - .79f) * 1.85f, 0, 1) * Math.Min(1, Speed / 4);
         Slip += (slip - Slip) * Math.Min(1, dt * 15);
         float lateral;
-        if(RedStop) _spinning=false;
         if(_spinning)
         {
             SlideAfterImpact(dt,front,cosine,gravity,downhill,drag,frontGrip,rearGrip,curvature,ref fx,ref fy,ref rx,ref ry);
@@ -398,8 +392,17 @@ public sealed partial class HotLap
         {
             float next = _velocity + (longitudinal + gravity) * dt;
             // Braking must not turn into reverse until the driver deliberately holds it.
-            if (!reverse && _velocity >= 0) next = Math.Max(0, next);
-            if (!reverse && _velocity < 0 && Throttle == 0) next = _velocity + Math.Min(-_velocity, Brake * grip * dt);
+            if (!reverse && _velocity >= 0 && next < 0)
+            {
+                // A held brake cannot keep pitching a stationary car forward.
+                if (longitudinal < 0) longitudinal = Math.Min(0, -_velocity / dt - gravity);
+                next = 0;
+            }
+            if (!reverse && _velocity < 0 && Throttle == 0)
+            {
+                next = _velocity + Math.Min(-_velocity, Brake * grip * dt);
+                longitudinal = (next - _velocity) / dt;
+            }
             // Even an extreme custom downhill must settle before the tow starts.
             if (RedStop) next = Math.Clamp(next, 0, Math.Max(0, _velocity - 2*dt));
             float limit = Surface == Surface.Pit ? 16.67f : _car.TopSpeed;
@@ -433,7 +436,20 @@ public sealed partial class HotLap
             Position += (.5f*dt)*(previousSide*SurfaceMap.Right(Forward)+SideSpeed*SurfaceMap.Right(forward));
             Forward = V.Normalize(forward);
         }
+        // Pitch follows the longitudinal force the tyres actually delivered
+        // after combined braking and cornering, including a post-impact slide.
+        // Gravity, aerodynamic drag and the pit speed cap are separate forces.
+        float pitch=longitudinal*height/(_car.Wheelbase*normal);
+        _pitchLoad+=(pitch-_pitchLoad)*Math.Min(1,dt/(yawTime*2));
         UpdateWheelPatches(dt,mass,normal,height,lateral,curvature,fx,fy,rx,ry,frontGrip,rearGrip,.5f*(left+right));
+        if(_class==CarClass.Truck && !_predictingCrash)
+        {
+            // Only count delivered pedal braking after the axle limits.
+            // Overrun, aerodynamic drag, grade and limiter losses bypass the discs.
+            float delivered=AppliedBrake>0 && _velocity>0 && !_spinning && !RedStop
+                ? Math.Clamp(-longitudinal-overrun,0,AppliedBrake*brakeForce) : 0;
+            UpdateTruckBrakes(dt,mass*delivered);
+        }
         float load = Math.Min(1, demand);
         HeatTyres(dt, load, longitudinal / grip);
         // The slip cue starts before saturation. Mild scrub generates much
@@ -513,10 +529,13 @@ public sealed partial class HotLap
             _velocity=V.Dot(Forward,impact.Outgoing);
             SideSpeed=V.Dot(side,impact.Outgoing);
             YawRate=impact.Yaw;
-            // A glancing impact can spin a still-driveable car. A missing
-            // or stripped tyre needs the damaged-wheel and limp-home model.
-            _spinning=!RedStop && Damage>0 && !HasTornTyre && !HasLostWheel &&
-                Math.Abs(YawRate)>2.5f && impact.Outgoing.LengthSquared()>15*15;
+            // A terminal strike cuts the engine, but the body can still
+            // rebound backwards or slide broadside. Staged crashes call
+            // the red immediately after this step. Driveable cars with a
+            // damaged wheel keep their limp-home steering model.
+            _spinning=RedStop || Damage>0 && (StagingCrash ||
+                !HasTornTyre && !HasLostWheel && Math.Abs(YawRate)>2.5f &&
+                impact.Outgoing.LengthSquared()>15*15);
             Slip=1;
             LapValid=false;
         }

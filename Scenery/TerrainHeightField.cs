@@ -136,6 +136,7 @@ internal sealed class TerrainHeightField
             float weights = 0, total = 0;
             for (int k=0; k<road.Length; k+=stride)
             {
+                if(road[k].OnBridge) continue;
                 float w = 1000/(V.DistanceSquared(p,road[k].Position)+1200);
                 weights += w*w;
                 total += road[k].Height*w*w;
@@ -154,6 +155,13 @@ internal sealed class TerrainHeightField
         for (int k=0;; k=Math.Min(k+stride,path.Length-1))
         {
             var s=path[k];
+            // Only the lower road shapes the earth. The upper one is
+            // supported by the deck, even in a coarse editor preview.
+            if(s.OnBridge)
+            {
+                if(k==path.Length-1) break;
+                continue;
+            }
             V rel=s.Position-_origin;
             int column=(int)MathF.Round(rel.X/_step), row=(int)MathF.Round(rel.Y/_step);
             V slope = pit ? axis*(s.Grade/Math.Max(.1f,V.Dot(axis,s.Tangent))) : s.Tangent*s.Grade+SurfaceMap.Right(s.Tangent)*CircuitWorld.BankGrade(s);
@@ -195,6 +203,7 @@ internal sealed class TerrainHeightField
         for (int i=0; i<path.Length; ++i)
         {
             var sample=path[i];
+            if(sample.OnBridge) continue;
             var normal=new V(-sample.Tangent.Y,sample.Tangent.X);
             float left=pit ? 5 : Math.Max(_half+4.5f,clearance.Gravel(i,-1).stop+2);
             float right=pit ? 5 : Math.Max(_half+4.5f,clearance.Gravel(i,1).stop+2);

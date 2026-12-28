@@ -169,6 +169,7 @@ public sealed partial class HotLap
     public void ResetCar()
     {
         bool serviced = _state == State.Service;
+        if(_class==CarClass.Truck) RefillBrakes(serviced);
         var tyres = NextCompound;
         _crashTicks=0;
         CrashSeed=null;
@@ -218,6 +219,7 @@ public sealed partial class HotLap
             _water.Advance(dt,Rainfall,SolarHeat);
             UpdateWaterContact(dt);
         }
+        if (_class==CarClass.Truck && _state is State.Service or State.Box) UpdateTruckBrakes(dt,0);
         if (_state == State.Service)
         {
             if ((_wait -= dt) > 0) return;
@@ -281,7 +283,7 @@ public sealed partial class HotLap
         if (AutoDrive && !PitRequested) Observe(previous);
         else _observing = -1;
         UpdateClock(progress, dt);
-        if (AutoDrive && (Fuel < .09f || Wear > .80f)) RequestPit();
+        if (AutoDrive && (Fuel < .09f || Wear > .80f || SprayLow)) RequestPit();
     }
 
     private void UpdatePit()
@@ -340,6 +342,7 @@ public sealed partial class HotLap
         Position = _boxPosition;
         Forward = _boxHeading;
         _velocity = Brake = Throttle = Steering = TargetSpeed = Slip = 0;
+        Spraying=false;
         Rpm = .14f;
         Gear = 1;
         RefreshContacts();

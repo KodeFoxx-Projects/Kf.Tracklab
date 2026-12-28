@@ -17,6 +17,23 @@ public partial class Studio
             for (float x=Mathf.PosMod(origin.X,step);x<MapWidth;x+=step) Line(x,Header,x,Size.Y-Footer,tint);
             for (float y=Mathf.PosMod(origin.Y,step);y<Size.Y;y+=step) Line(0,y,MapWidth,y,tint);
         }
+        if(layout.HasBridge)
+        {
+            // Trace the upper parapets across the lower road in plan view.
+            float offset=track.Width*.5f+Geometry.BridgeShoulder;
+            for(int i=1;i<layout.Road.Length;i++)
+            {
+                var a=layout.Road[i-1]; var b=layout.Road[i];
+                if(!a.OnBridge || !b.OnBridge) continue;
+                for(int sign=-1;sign<=1;sign+=2)
+                {
+                    var from=Project(a.Position+SurfaceMap.Right(a.Tangent)*(sign*offset));
+                    var to=Project(b.Position+SurfaceMap.Right(b.Tangent)*(sign*offset));
+                    DrawLine(from,to,Shade,4,true);
+                    DrawLine(from,to,AiPaint,1.8f,true);
+                }
+            }
+        }
         if (hidePoints) return;
         bool onMap=Canvas.HasPoint(pointer) && dialog==Dialog.None && drag==Drag.None && Hit(pointer)==null;
         int hover = onMap ? Handle(pointer) : -1;

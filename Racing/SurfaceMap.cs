@@ -65,15 +65,17 @@ public sealed class SurfaceMap
 
     // At 120 Hz the car travels less than one metre per tick. Scan near the
     // previous segment, falling back to a global search at seams or large jumps.
-    internal static Contact Project(Sample[] path, V point, int hint = -1)
+    internal static Contact Project(Sample[] path, V point, int hint = -1,int deck=0)
     {
         if (path.Length < 2) return new(0, 0, 0, float.PositiveInfinity, V.UnitX);
+        if((uint)hint<(uint)path.Length) deck=path[hint].Deck;
         int first = hint < 0 ? 0 : Math.Max(0, hint - 6);
         int last = hint < 0 ? path.Length - 2 : Math.Min(path.Length - 2, hint + 6);
         int best = first;
         float fraction = 0, closest = float.PositiveInfinity;
         for (int i = first; i <= last; ++i)
         {
+            if(deck!=0 && path[i].Deck==-deck) continue;
             V delta = path[i + 1].Position - path[i].Position;
             V rel = point - path[i].Position;
             float t = Math.Clamp(V.Dot(rel, delta) / Math.Max(1e-8f, delta.LengthSquared()), 0, 1);
@@ -85,7 +87,7 @@ public sealed class SurfaceMap
         }
         if (hint >= 0 && ((best == first && first > 0) || (best == last && last < path.Length - 2)
             || (best == 0 && fraction == 0) || (best == path.Length - 2 && fraction == 1)))
-            return Project(path, point);
+            return Project(path, point,deck:deck);
         var a = path[best];
         var b = path[best + 1];
         V tangent = V.Normalize(V.Lerp(a.Tangent, b.Tangent, fraction));
@@ -134,5 +136,5 @@ public sealed class SurfaceMap
     }
 
     internal V Collision(V previous,V next,Contact road,float halfWidth)=>
-        Barriers.Sweep(previous,next,halfWidth,out var hit)?-hit.Normal*hit.Depth:default;
+        Barriers.Sweep(previous,next,halfWidth,out var hit,_layout.Road[road.Index].Deck)?-hit.Normal*hit.Depth:default;
 }

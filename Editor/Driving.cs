@@ -131,7 +131,7 @@ public partial class Studio
         model.SetDriver(DriverIdentity);
         model.Setup(carClass,Variant);
         model.SetCompound(race.Compound);
-        model.DebrisHeight=world.HeightAt;
+        model.DebrisHeight=DebrisGround;
         ApplyPaint(model);
         multiplier=1; accumulator=0; stamping=false; mark=0;
         confirmTakeoverUntil=0;
@@ -589,7 +589,7 @@ public partial class Studio
             Surface.Pit=>-.10f, Surface.Kerb=>.08f, Surface.Grass=>-.42f, Surface.Gravel=>-.315f, _=>0
         };
         altitude=Mathf.Lerp(altitude,roadHeight,dt==0?1:1-MathF.Exp(-34*dt));
-        PlaceCar(model,race.Position,race.Forward,altitude);
+        PlaceCar(model,race.Position,race.Forward,altitude,VehicleRoadIndex);
         model.Animate(dt*race.Speed*(race.Gear<0?-1:1),race.Steering*.39f,race.Brake>.1f);
         model.ApplyRecordedSpin(model.WheelAngles(race),default,0);
         model.PoseSuspension(race.PitchLoad);
@@ -603,16 +603,30 @@ public partial class Studio
         else model.ServicePose(race.LastService,race.ServiceRemaining,layout.PitSide,quality==0,
             race.CompletedStops,runTick,race.Bay.Offset);
     }
-    void PlaceCar(RaceCar body,V position,V direction,float offset=0)
+    int VehicleRoadIndex=>layout.HasBridge?SurfaceMap.Interval(layout.Road,race.SceneStation):-1;
+    float DebrisGround(V point)=>DrivingHeight(point,VehicleRoadIndex);
+    float DrivingHeight(V position,int road)
     {
-        body.Position=World(position,world.HeightAt(position)+offset);
-        body.Rotation=RoadRotation(position,direction);
+        if(road<0) return world.HeightAt(position);
+        // Terrain describes only one surface at an XY coordinate. Project
+        // wheels and the camera onto the same branch as the current car.
+        var contact=SurfaceMap.Project(layout.Road,position,road);
+        var a=layout.Road[contact.Index];
+        var b=layout.Road[contact.Index+1];
+        if(a.Deck==0 && b.Deck==0) return world.HeightAt(position);
+        return Mathf.Lerp(a.Height,b.Height,contact.Fraction)+contact.Offset*
+            Mathf.Lerp(CircuitWorld.BankGrade(a),CircuitWorld.BankGrade(b),contact.Fraction);
     }
-    Vector3 RoadRotation(V position,V direction)
+    void PlaceCar(RaceCar body,V position,V direction,float offset=0,int road=-1)
     {
-        float rise=world.HeightAt(position+direction*1.6f)-world.HeightAt(position-direction*1.6f);
+        body.Position=World(position,DrivingHeight(position,road)+offset);
+        body.Rotation=RoadRotation(position,direction,road);
+    }
+    Vector3 RoadRotation(V position,V direction,int road=-1)
+    {
+        float rise=DrivingHeight(position+direction*1.6f,road)-DrivingHeight(position-direction*1.6f,road);
         V right=SurfaceMap.Right(direction);
-        float crossfall=world.HeightAt(position+right)-world.HeightAt(position-right);
+        float crossfall=DrivingHeight(position+right,road)-DrivingHeight(position-right,road);
         return new Vector3(MathF.Atan2(rise,3.2f),MathF.Atan2(-direction.X,-direction.Y),MathF.Atan2(crossfall,2));
     }
     float chaseSpeed;
@@ -841,8 +855,9 @@ public partial class Studio
             var eye=race.Position-facing*((truck?10.5f:cup?7.8f:8.4f)-.74f*chaseSpeed);
             var look=race.Position+facing*(6+3*chaseSpeed)+race.Forward*3;
             float height=(truck?4.48f:cup?3.5f:3.26f)-.64f*chaseSpeed;
-            camera.LookAtFromPosition(World(eye,world.HeightAt(eye)+height),
-                World(look,world.HeightAt(look)+(truck?-.15f:cup?-.29f:-.51f)));
+            int road=VehicleRoadIndex;
+            camera.LookAtFromPosition(World(eye,DrivingHeight(eye,road)+height),
+                World(look,DrivingHeight(look,road)+(truck?-.15f:cup?-.29f:-.51f)));
         }
     }
 }

@@ -84,13 +84,16 @@ public partial class Studio
             int slot=i%MarkLimit;
             replayPatches.SetInstanceTransform(slot,mark.Pose);
             replayPatches.SetInstanceCustomData(slot,TreadData(mark.Tick,mark.Opacity,mark.Surface));
-            if(i>=plumeStart && mark.Surface==0)
+            if(i<plumeStart) continue;
+            if(mark.Surface!=0)
+                replayPlume.Emit(mark.Tick,mark.Pose,mark.Opacity,mark.Surface==2?Wake.Gravel:Wake.Grass);
+            else
             {
                 while(sample>0 && tape[sample-1].MarkTick>=mark.Tick) sample--;
                 while(sample<tape.Count-1 && tape[sample].MarkTick<mark.Tick) sample++;
                 float water=tape[sample].Wetness;
                 float strength=Mathf.SmoothStep(.11f,.62f,mark.Opacity/(1-.91f*water));
-                replayPlume.Emit(mark.Tick,mark.Pose,strength,water>.12f);
+                replayPlume.Emit(mark.Tick,mark.Pose,strength,water>.12f?Wake.Spray:Wake.Smoke);
             }
         }
         replayPlume.ShowAt(tick);

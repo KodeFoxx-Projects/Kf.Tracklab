@@ -145,8 +145,9 @@ public partial class Studio
         {
             impacts=race.ImpactCount;
             world.ShowBarrierHit(race.LastBarrierHit);
-            if(!muted) sound.Impact(true,race.ImpactSpeed,HitWheel,race.LastBarrierHit.Material);
-            if(race.Damage>damage || HitWheel==WheelDamage.Detached && model.HangingCount>0)
+            bool damaged=race.Damage>damage || HitWheel==WheelDamage.Detached && model.HangingCount>0;
+            if(!muted) sound.Impact(true,race.ImpactSpeed,HitWheel,race.LastBarrierHit.Material,damaged);
+            if(damaged)
             {
                 damage=race.Damage;
                 // Bring the chassis to the collision tick even at 8x playback.

@@ -11,11 +11,25 @@ public partial class TrackAudio
     static AudioStreamWav Recording(string name) =>
         GD.Load<AudioStreamWav>("res://Assets/Audio/"+name+".wav");
 
+    // Both strike recordings ship as mono PCM16. Pad once so the audio
+    // mixer can schedule the lighter knock independently of frame rate.
+    // Pause, mute and skip still control the same one-shot player.
+    const float KnockLead=.25f;
+    static AudioStreamWav Knock(string name)
+    {
+        var source=Recording(name);
+        var pcm=source.Data;
+        int offset=2*(int)(source.MixRate*KnockLead);
+        var padded=new byte[pcm.Length+offset];
+        pcm.CopyTo(padded,offset);
+        return new AudioStreamWav { MixRate=source.MixRate, Format=source.Format, Data=padded };
+    }
+
     void PrepareTrackRecordings()
     {
         if(fragments!=null) return;
-        sheetMetal=Recording("panel_strike");
-        iron=Recording("rim_strike");
+        sheetMetal=Knock("panel_strike");
+        iron=Knock("rim_strike");
         fragments=Channel(EffectsBus);
         roofRain=Channel(EffectsBus);
         var rain=Recording("roof_rain");
@@ -56,18 +70,18 @@ public partial class TrackAudio
     }
 
     public void Impact(bool barrier, float speed=20, WheelDamage wheel=WheelDamage.Intact,
-        BarrierMaterial material=BarrierMaterial.Concrete)
+        BarrierMaterial material=BarrierMaterial.Concrete,bool damaged=true)
     {
         float force=Mathf.SmoothStep(1,barrier?34:52,speed);
         // The same contact selects the resonant body, its level and how much
         // loose metal cuts through. Use exactly the same mix on the replay.
-        var (tone,body,ring)=material switch {
-            BarrierMaterial.SteelRail => (1.23f,.91f,1.3f),
-            BarrierMaterial.BeltedTyres => (.69f,.67f,.18f),
-            BarrierMaterial.Modular => (.81f,.78f,.36f),
-            BarrierMaterial.SteelFoam => (.92f,.84f,.72f),
-            BarrierMaterial.PitEnd => (.76f,.7f,.45f),
-            _ => (1f,1f,1f)
+        var (tone,body,ring,delay)=material switch {
+            BarrierMaterial.SteelRail => (1.23f,.91f,1.3f,.145f),
+            BarrierMaterial.BeltedTyres => (.69f,.67f,.18f,.235f),
+            BarrierMaterial.Modular => (.81f,.78f,.36f,.205f),
+            BarrierMaterial.SteelFoam => (.92f,.84f,.72f,.175f),
+            BarrierMaterial.PitEnd => (.76f,.7f,.45f,.215f),
+            _ => (1f,1f,1f,.125f)
         };
         impact.Stream=!barrier?crack:wheel switch
         {
@@ -78,13 +92,13 @@ public partial class TrackAudio
         impact.PitchScale=barrier ? (1.14f-force*.21f)*tone : 1.04f-force*.21f;
         impact.VolumeLinear=barrier ? (.18f+.81f*force)*body : .33f+.45f*force;
         impact.Play();
-        if(barrier && fragments!=null && force>.04f)
+        if(barrier && damaged && fragments!=null && force>.04f)
         {
             bool metal=wheel is WheelDamage.Cracked or WheelDamage.Hanging or WheelDamage.Detached;
             fragments.Stream=metal?iron:sheetMetal;
             fragments.PitchScale=(metal?.91f:.81f)-force*.24f;
-            fragments.VolumeLinear=(metal?.38f*Math.Max(.65f,ring):.61f*ring)*force;
-            fragments.Play();
+            fragments.VolumeLinear=(metal?.31f*Math.Max(.65f,ring):.48f*ring)*force;
+            fragments.Play(KnockLead-delay*fragments.PitchScale);
         }
     }
 

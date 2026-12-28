@@ -44,7 +44,7 @@ public partial class CircuitWorld
     {
         // National colours are fixed. A kerb palette from the pit tower
         // must not allocate a second copy of the same national design.
-        if(art.Flag is CircuitFlag.Belgium or CircuitFlag.UK or CircuitFlag.England or CircuitFlag.SouthAfrica)
+        if(art.Flag is CircuitFlag.Belgium or CircuitFlag.UK or CircuitFlag.England or CircuitFlag.SouthAfrica or CircuitFlag.Japan)
             art=new(art.Flag);
         int slot=_flagArt.IndexOf(art);
         if (slot<0)
@@ -66,7 +66,8 @@ public partial class CircuitWorld
     {
         bool london=c.VenueId==Heathrow.Id,antwerp=c.VenueId==Antwerp.Id;
         bool norfolk=c.VenueId==Snetterton.Id;
-        if (!(london || antwerp || norfolk || _venue.Sign=="ZOLDER") || layout.Pit.Length<2 ||
+        bool suzuka=c.VenueId==Suzuka.Id;
+        if (!(london || antwerp || norfolk || suzuka || _venue.Sign=="ZOLDER") || layout.Pit.Length<2 ||
             PitDisplay is not {} mount) return;
         var pit=layout.Pit;
         var centre=SampleAt(pit,pit[^1].Distance*.5f);
@@ -87,7 +88,8 @@ public partial class CircuitWorld
             V pole=centre.Position+r*14+f*(i*reach/perSide);
             Box(pole,f,.2f,.2f,norfolk && RaceControl.HasValue?7.37f:8.5f,18.75f,0xafbec6);
             Box(pole,f,.29f,.29f,18.75f,19,0xe5cc80);
-            var design=norfolk ? index%2==0?new FlagArt(CircuitFlag.None,Local:Emblem.Snetterton):new FlagArt(CircuitFlag.UK) :
+            var design=suzuka ? new FlagArt(index%3==1?CircuitFlag.Chequer:CircuitFlag.Japan) :
+                norfolk ? index%2==0?new FlagArt(CircuitFlag.None,Local:Emblem.Snetterton):new FlagArt(CircuitFlag.UK) :
                 london ? new FlagArt(index%2==0?CircuitFlag.UK:CircuitFlag.England) :
                 RegionalFlag(index,antwerp?Emblem.AntwerpCity:Emblem.HeusdenZolder);
             AddFlag(pole,18.65f,4.4f,design);

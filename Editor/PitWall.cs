@@ -225,7 +225,9 @@ public partial class Studio
         bool box=race.Phase=="PIT BOX";
         Label(service?$"{race.LastService.Reason.ToString().ToUpperInvariant()}   ·   {race.ServiceRemaining:F1} s":box?"FIT NOW":$"NEXT STOP   ·   {race.NextCompound}",x,y+137,12,High,bold);
         Label("On car    /    "+race.Compound,r,y+137,14,Dim,medium,1);
-        if(service) Label($"Fitting {race.NextCompound} tyres and setting fuel to {race.FuelTarget*100:F0}%",x,y+169,15,Text,bold);
+        if(service) Label(carClass==CarClass.Truck
+            ? $"{race.NextCompound} tyres · fuel {race.FuelTarget*100:F0}% · refill brake spray"
+            : $"Fitting {race.NextCompound} tyres and setting fuel to {race.FuelTarget*100:F0}%",x,y+169,15,Text,bold);
         else if(box) Choice(new(x,y+151,580,36),fitLabels,Array.IndexOf(choicesForStop,race.Compound),i=>PickStopTyres(choicesForStop[i]),focusPitTyres);
         else Choice(new(x,y+151,580,36),stopLabels,race.ManualStopTyres?1+Array.IndexOf(choicesForStop,race.NextCompound):0,i=>
         {

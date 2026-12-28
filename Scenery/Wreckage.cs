@@ -321,6 +321,7 @@ public partial class RaceCar
     private void InitDamage()
     {
         strikeCount=0;
+        _suspensionPitch=0;
         _seatedDriver=_pilot;
         _seatHome=_pilot!.Transform;
         DetachedHubCount=DetachedWheelCount=TornTyreCount=DetachedLinkCount=0;
@@ -492,6 +493,18 @@ public partial class RaceCar
         return shade;
     }
 
+    // Cosmetic travel only. At 20% load transfer the truck moves about
+    // 4 cm at each axle, the saloons 2 cm and the Formula car under 1 cm.
+    private float _suspensionPitch;
+    internal void PoseSuspension(float pitchLoad)
+    {
+        float travel=_model switch { CarClass.Truck=>.11f, CarClass.Formula=>.025f, _=>.065f };
+        float pitch=Math.Clamp(pitchLoad,-.25f,.25f)*travel;
+        if(Math.Abs(pitch-_suspensionPitch)<.0001f) return;
+        _suspensionPitch=pitch;
+        SetStance();
+    }
+
     // Suspension collapses at the damaged corner. Wheels that still have
     // contact retain their own road height while body, cockpit and hubs lean.
     private void SetStance()
@@ -499,7 +512,7 @@ public partial class RaceCar
         float Loss(int i) => _wheelStates[i].Detached?1:
             Math.Max(_wheelStates[i].Torn?.58f:0,Math.Abs(_wheelStates[i].Camber));
         float fl=Loss(0),fr=Loss(1),rl=Loss(2),rr=Loss(3);
-        float pitch=(rl+rr-fl-fr)*.036f;
+        float pitch=_suspensionPitch+(rl+rr-fl-fr)*.036f;
         float roll=(fl+rl-fr-rr)*.079f;
         float drop=_radius*.108f*(fl+fr+rl+rr);
         var pose=new Transform3D(Basis.FromEuler(new Vector3(pitch,0,roll)),Vector3.Down*drop);
@@ -699,6 +712,7 @@ public partial class RaceCar
         LooseTyreCount=BrokenRimCount=HangingCount=0;
         DebrisTrack=null;
         DrawRimSparks();
+        _suspensionPitch=0;
         SetStance();
     }
 }

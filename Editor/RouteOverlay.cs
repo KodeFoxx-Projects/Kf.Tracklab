@@ -18,12 +18,13 @@ public partial class Studio
     int incidentMarkTick=-1;
     TyrePlume livePlume=null!;
 
-    // Keep the 182 approach ticks and 84 coast ticks for a rewind, plus
-    // the particles already airborne at the start. At most four per tick.
+    // Keep the replay window, including airborne dust at the start and
+    // the half-second between the coast window and the usual red flag.
+    enum Wake { Smoke, Spray, Grass, Gravel }
     sealed class TyrePlume
     {
-        const int Capacity=1536;
-        internal const int Life=96;
+        internal const int Life=192;
+        const int Capacity=4*(ApproachFrames+CoastFrames+Life+60);
         internal readonly MultiMesh Particles;
         internal int Count { get; private set; }
         readonly StringName timeParam=new("now_tick");
@@ -40,7 +41,7 @@ public partial class Studio
                 Mesh=new QuadMesh { Material=haze },InstanceCount=Capacity,VisibleInstanceCount=0
             };
             cloud=new MultiMeshInstance3D { Name="TyrePlume",Multimesh=Particles,Visible=false,
-                ExtraCullMargin=3,CastShadow=GeometryInstance3D.ShadowCastingSetting.Off };
+                ExtraCullMargin=5,CastShadow=GeometryInstance3D.ShadowCastingSetting.Off };
             parent.AddChild(cloud);
         }
 
@@ -52,11 +53,11 @@ public partial class Studio
             cloud.Hide();
         }
 
-        internal void Emit(int tick,Transform3D pose,float strength,bool wet)
+        internal void Emit(int tick,Transform3D pose,float strength,Wake wake)
         {
             if(strength<.025f) return;
             Particles.SetInstanceTransform(next,pose);
-            Particles.SetInstanceCustomData(next,TreadData(tick,strength,wet?1:0));
+            Particles.SetInstanceCustomData(next,TreadData(tick,strength,(int)wake));
             next=(next+1)%Capacity;
             Count=Math.Min(Count+1,Capacity);
             latest=tick;
@@ -78,37 +79,44 @@ public partial class Studio
         }
     }
 
-    // Birth positions come from the contact strip, never the current car.
-    // Wet mist hugs the road. Smoke rises and expands as the car moves on.
+    // A little carry in the direction of the contact strip, then drift
+    // independently of the car. Never attach old dust to the next patch.
     readonly Shader plumeShader=new() { Code="""
         shader_type spatial;
         render_mode unshaded, cull_disabled, depth_draw_never, skip_vertex_transform;
         uniform int now_tick;
-        varying vec3 puff;
+        varying vec4 puff;
+        varying vec3 tint;
         void vertex() {
             vec4 d=INSTANCE_CUSTOM;
             int birth=int(d.x)+(int(d.w)<<11)+((int(d.z)>>2)<<22);
-            float t=float(now_tick-birth)/96.;
-            float wet=float(int(d.z)&1);
-            float age=t*(1.+wet*.55);
-            puff=vec3(0.,wet,d.x);
+            int kind=int(d.z)&3;
+            bool spray=kind==1, grass=kind==2, gravel=kind==3;
+            float age=float(now_tick-birth)/(spray?66.:grass?115.:gravel?192.:148.);
+            puff=vec4(0.);
+            tint=spray?vec3(.69,.78,.85):grass?vec3(.53,.48,.29):
+                 gravel?vec3(.78,.65,.48):vec3(.84,.85,.86);
             if(age<0. || age>=1.) {
                 VERTEX=vec3(0.,0.,1.);
             } else {
                 float phase=d.x*1.73+MODEL_MATRIX[3].x*2.;
                 vec3 centre=MODELVIEW_MATRIX[3].xyz;
-                centre+=VIEW_MATRIX[1].xyz*(.20+age*mix(1.45,.64,wet));
-                centre.x+=sin(phase)*age*.34;
-                VERTEX=centre+vec3(VERTEX.xy*vec2(1.,.79)*(.73+2.5*age),0.);
-                puff.x=d.y*(1.-age)*(1.-age)*mix(.54,.36,wet);
+                centre+=VIEW_MATRIX[1].xyz*(.18+age*(spray?.6:grass?.83:gravel?1.7:1.55));
+                centre-=MODELVIEW_MATRIX[2].xyz*age*(2.-age)*1.3;
+                centre+=MODELVIEW_MATRIX[0].xyz*sin(phase)*age*2.;
+                float width=(grass||gravel?1.45:.73)+(gravel?3.9:2.55)*age;
+                VERTEX=centre+vec3(VERTEX.xy*vec2(1.,.79)*width,0.);
+                // Thin close to the camera so the cockpit stays readable.
+                puff=vec4(d.y*(1.-age)*(1.-age)*smoothstep(1.,4.,-centre.z),
+                    phase,age,spray?.36:grass?.49:gravel?.65:.42);
             }
         }
         void fragment() {
             vec2 p=2.*UV-1.;
             float w=max(0.,1.-dot(p,p));
-            float eddy=.87+.13*sin(7.*p.x+puff.z)*cos(8.*p.y);
-            ALPHA=puff.x*w*w*eddy;
-            ALBEDO=mix(vec3(.82,.83,.85),vec3(.69,.78,.85),puff.y);
+            float eddy=.83+.17*sin(7.*p.x+puff.y+puff.z*4.)*cos(8.*p.y-puff.z*3.);
+            ALPHA=puff.x*puff.w*w*w*eddy;
+            ALBEDO=tint;
         }
         """ };
 
@@ -170,22 +178,19 @@ public partial class Studio
                 if(incident_clock>=0 && birth>incident_clock) tread.y=0.;
                 int now=incident_clock>=0 ? incident_clock : mark_clock;
                 float age=max(0.,float(now-birth)/120.);
-                if (tread.z>0.) {
-                    float t=min(1.,age/.62);
-                    vec3 centre=MODELVIEW_MATRIX[3].xyz+VIEW_MATRIX[1].xyz*(.15+.52*t);
-                    VERTEX=centre+vec3(VERTEX.xz*(.51+1.5*t),0.);
-                    tread.y*=(1.-t)*(1.-t);
-                } else {
-                    VERTEX=(MODELVIEW_MATRIX*vec4(VERTEX,1.)).xyz;
-                    tread.y*=1.-smoothstep(12.,38.,age);
-                }
+                VERTEX=(MODELVIEW_MATRIX*vec4(VERTEX,1.)).xyz;
+                tread.y*=1.-(tread.z>0.?smoothstep(3.,16.,age):smoothstep(12.,38.,age));
             }
             void fragment() {
                 vec2 p=2.*UV-1.;
                 if (tread.z>0.) {
-                    float edge=max(0.,1.-dot(p,p));
-                    ALPHA=tread.y*edge*edge;
-                    ALBEDO=tread.z>1.5 ? vec3(.67,.54,.39) : vec3(.48,.43,.26);
+                    // The compressed strip stays on the terrain after
+                    // the airborne wake has dispersed.
+                    float edge=1.-smoothstep(.42,1.,abs(p.x));
+                    float ridges=.72+.28*sin(p.x*13.+.8*sin(p.y*8.));
+                    // Feather the 4% overlap between adjacent strips.
+                    ALPHA=tread.y*edge*ridges*(1.-smoothstep(.92,1.,abs(p.y)));
+                    ALBEDO=tread.z>1.5 ? vec3(.26,.19,.12) : vec3(.13,.17,.06);
                 } else {
                     float edge=1.-smoothstep(.72,1.,abs(p.x));
                     float grooves=.88+.12*sin(p.x*19.);
@@ -348,17 +353,20 @@ public partial class Studio
                     CarClass.GT=>i>=2?.305f:.285f, CarClass.Truck=>i>=2?.42f:.36f,
                     CarClass.ClioCup=>.205f,_=>.27f };
                 V across=V.Normalize(SurfaceMap.Right(delta))*(width*(.72f+.24f*relative));
-                float h1=world.HeightAt(a),h2=world.HeightAt(b);
+                int road=VehicleRoadIndex;
+                float h1=DrivingHeight(a,road),h2=DrivingHeight(b,road);
                 float rise=patch.Surface switch {Surface.Kerb=>.085f, Surface.WhiteLine=>.045f, _=>0};
-                var basis=new Basis(World(across,world.HeightAt(a+across)-h1),Vector3.Up,World(-delta,h1-h2)*1.04f);
+                var basis=new Basis(World(across,DrivingHeight(a+across,road)-h1),Vector3.Up,World(-delta,h1-h2)*1.04f);
                 var pose=new Transform3D(basis,World((a+b)*.5f,.024f+rise+(h1+h2)*.5f));
                 int surface=loose?patch.Surface==Surface.Gravel?2:1:0;
                 mm.SetInstanceTransform(mark,pose);
                 mm.SetInstanceCustomData(mark,TreadData(markTick,opacity,surface));
-                if(!loose)
+                if(loose)
+                    livePlume.Emit(markTick,pose,opacity,surface==2?Wake.Gravel:Wake.Grass);
+                else
                 {
                     float heat=Mathf.SmoothStep(.39f,.88f,patch.Scrub)*Mathf.SmoothStep(4,23,contact.Speed);
-                    livePlume.Emit(markTick,pose,heat*Math.Min(1,relative+.16f),patch.Water>.12f);
+                    livePlume.Emit(markTick,pose,heat*Math.Min(1,relative+.16f),patch.Water>.12f?Wake.Spray:Wake.Smoke);
                 }
                 if(practice==null && !recordRace) liveTape?.Stamp(new(markTick,pose,opacity,surface));
                 mm.VisibleInstanceCount=Math.Max(mm.VisibleInstanceCount,mark+1);

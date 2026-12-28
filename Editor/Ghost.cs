@@ -178,7 +178,8 @@ public partial class Studio
         bool visible=V.DistanceSquared(pose.Position, race.Position) > 1.5f;
         ghostCar.Visible = visible;
         if(visible) frameTimings.First(FrameEvent.GhostVisible);
-        PlaceCar(ghostCar, pose.Position, pose.Heading, .03f);
+        int road=layout.HasBridge?SurfaceMap.Interval(layout.Road,(layout.StartDistance+pose.Metres)%layout.Length):-1;
+        PlaceCar(ghostCar,pose.Position,pose.Heading,.03f,road);
     }
 
     Rect2 ghostBounds;

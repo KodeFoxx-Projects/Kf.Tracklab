@@ -645,6 +645,7 @@ public partial class CircuitWorld : Node3D
         if (c.VenueId==Snetterton.Id) DrawSnetterton(c,lowDetail);
         DrawZolderLandmarks(c,layout,lowDetail);
         DrawFictionalLandmarks(lowDetail);
+        DrawSuzuka(c,layout,lowDetail);
         if(postcard) yield return 4;
         if (airfield) DrawAirfield(fast && !postcard);
         if (city) DrawAntwerp(layout,lowDetail,c.Name=="Antwerp Docks");
@@ -747,11 +748,13 @@ public partial class CircuitWorld : Node3D
             // combine shallow arcs while preserving exact starts and ends of kerbs.
             if (!nearMerge)
                 while (j+1 < road.Length && j-i < 12 && road[j].Segment == a.Segment
+                    && !a.OnBridge && !road[j].OnBridge && !road[j+1].OnBridge
                     && Math.Abs(road[j+1].Grade-a.Grade)<(_coarse ? .035f : .005f)
                     && road[j].LeftKerb == a.LeftKerb && road[j].RightKerb == a.RightKerb
                     && V.DistanceSquared(road[j+1].Tangent,a.Tangent) < (_coarse ? .007f : 1e-10f))
                     ++j;
             var b = road[j];
+            if(a.OnBridge || b.OnBridge) DrawBridgeSpan(a,b,half);
             Ribbon(a,b,-half,half,0,0x32383d,4);
             for (int side = -1; side <= 1; side += 2)
             {
@@ -778,13 +781,48 @@ public partial class CircuitWorld : Node3D
                         Ribbon(a,b,side*(half+2.25f),side*(half+4.27f),-.035f,paved?0x595c5eu:0x28845eu,1);
                         Ribbon(a,b,side*(half+4.27f),side*(half+4.4f),-.035f,Edge,1);
                     }
-                    else Ribbon(a,b,side*(half+2.25f),side*(half+4.4f),-.035f,Teal,1);
+                    else Ribbon(a,b,side*(half+2.25f),side*(half+
+                        (a.OnBridge || b.OnBridge?Geometry.BridgeShoulder:4.4f)),-.035f,Teal,1);
                 }
             }
             i = j;
         }
         if (!c.Closed) return;
         DrawGrid(c,layout);
+    }
+
+    // Sample both edges of the deck so a banked crossover has no gaps
+    // between the road, its shoulders and the steel parapets. Keep the
+    // opening column-free, including for oblique player-built spans.
+    void DrawBridgeSpan(Sample a,Sample b,float half)
+    {
+        float reach=half+Geometry.BridgeShoulder+.24f;
+        const float slab=.86f;
+        static Vector3 Point(Sample s,float d,float depth)=>
+            At(s.Position+Right(s.Tangent)*d,EdgeHeight(s,d)-depth);
+        Ribbon(a,b,-reach,reach,-.09f,0x63696c,1);
+        Ribbon(a,b,reach,-reach,-slab,0x42494e);
+        foreach(int sign in new[]{-1,1})
+        {
+            float edge=sign*reach;
+            void Web(float d,float from,float to,uint colour)=>
+                _batch.Quad(Point(a,d,from),Point(a,d,to),Point(b,d,to),Point(b,d,from),colour);
+            Web(edge,.09f,.32f,0xc3c7c7);
+            Web(edge,.32f,slab,0x577780);
+            Web(edge+.01f*sign,.74f,slab,0x99a9aa);
+            if(!_coarse)
+            {
+                Web(edge*.70f,slab,1.05f,0x313d44);
+                Web(edge*.24f,slab,1.05f,0x313d44);
+            }
+        }
+        if(a.OnBridge==b.OnBridge) return;
+        var end=a.OnBridge?b:a;
+        var left=Point(end,-reach,slab);
+        var right=Point(end,reach,slab);
+        var baseLeft=left with {Y=Math.Min(left.Y,_terrain.HeightAt(end.Position-Right(end.Tangent)*reach)-1)};
+        var baseRight=right with {Y=Math.Min(right.Y,_terrain.HeightAt(end.Position+Right(end.Tangent)*reach)-1)};
+        _batch.Quad(left,right,baseRight,baseLeft,0x747979);
     }
 
     private void DrawPitBox(Sample center)

@@ -28,12 +28,13 @@ public partial class Studio
         if (dialog is Dialog.StartWeather or Dialog.StartTyres or Dialog.StartReview) { DrawHotlapSetup(); return; }
         if (dialog==Dialog.Setup) { SessionSetup(); return; }
         if (dialog==Dialog.Library && (importPreview!=null || revisions!=null)) { DrawExchange(); return; }
-        var size=dialog switch { Dialog.Save=>new Vector2(462,252), Dialog.Library=>new(972,Math.Min(662,Size.Y-20)), _=>new(565,544) };
+        var size=dialog switch { Dialog.Save=>new Vector2(462,252), Dialog.Library=>new(Math.Min(1114,Size.X-10),Math.Min(662,Size.Y-20)), _=>new(565,544) };
         Rect2 body=new((Size-size)/2,size);
         Register(body);
         FloatBox(body,15);
         Box(body,Panel,15);
-        float x=body.Position.X+28,y=body.Position.Y,r=body.End.X-28;
+        float margin=dialog==Dialog.Library?Math.Clamp((size.X-916)*.5f,14,22):28;
+        float x=body.Position.X+margin,y=body.Position.Y,r=body.End.X-margin;
         Label(dialog switch {Dialog.Save=>addingLayout?"Create layout":copySource==null?"Save circuit":"Copy track",Dialog.Library=>choosingHotlap?"Hotlap  ·  Choose a circuit":"Circuit library",_=>"Editor controls"},
            x,y+41,23,Text,bold);
         IconButton(new(r-28,y+23,36,36),"close",CancelDialog,"Close  ·  Esc");
@@ -102,7 +103,7 @@ public partial class Studio
             CanBranch(track)?()=>ShowVenue(track,true):track.Points.Count>0?()=>Open(Dialog.Save):null,
             hint:CanBranch(track)?"Open or add a layout at your current venue":"Name and save this circuit to create alternate layouts");
         float trim=(662-size.Y)*.5f;
-        DrawLibraryCircuits(x,y+114,trim);
+        DrawLibraryCircuits(x,y+114,trim,r-x);
         y+=126-2*trim;
         Label("SAVED CIRCUITS",x,y+327,12,Dim,bold);
         menuList=new(x,y+311,r-x,195);

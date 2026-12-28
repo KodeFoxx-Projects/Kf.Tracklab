@@ -105,7 +105,7 @@ internal readonly record struct RecoveryPath(V Park,V Forward,V Inward,float Cur
 
     // Match the barriers rendered in DrawFacilities and DrawPaddock. Check
     // adjacent stretches too, especially across hairpins and the pit wall.
-    private static List<Wall> Nearby(Layout layout,ClearanceMap map,float half,V wreck)
+    private static List<Wall> Nearby(Layout layout,ClearanceMap map,float half,V wreck,int deck=0)
     {
         var walls=new List<Wall>(96);
         var road=layout.Road;
@@ -116,6 +116,7 @@ internal readonly record struct RecoveryPath(V Park,V Forward,V Inward,float Cur
             for(int side=-1;side<=1;side+=2)
             {
                 var face=map.Face(i,side);
+                if(deck!=0 && face.Deck==-deck) continue;
                 if(face.Material!=BarrierMaterial.Open && V.DistanceSquared(face.A,wreck)<41*41)
                     walls.Add(new(face.A,face.B,face.Material==BarrierMaterial.SteelRail?.25f:.6f));
             }
@@ -147,10 +148,10 @@ internal readonly record struct RecoveryPath(V Park,V Forward,V Inward,float Cur
     }
 
     internal static RecoveryPath Plan(Layout layout,ClearanceMap map,float trackWidth,V wreck,
-        V heading,float halfWidth,float halfLength,int fleet)
+        V heading,float halfWidth,float halfLength,int fleet,int roadIndex=-1)
     {
-        var walls=Nearby(layout,map,trackWidth*.5f,wreck);
-        var road=SurfaceMap.Project(layout.Road,wreck);
+        var road=SurfaceMap.Project(layout.Road,wreck,roadIndex);
+        var walls=Nearby(layout,map,trackWidth*.5f,wreck,layout.Road[road.Index].Deck);
         var pit=SurfaceMap.Project(layout.Pit,wreck);
         bool inPit=Math.Abs(pit.Offset)<Math.Min(Math.Abs(road.Offset),11);
         var location=inPit?pit:road;

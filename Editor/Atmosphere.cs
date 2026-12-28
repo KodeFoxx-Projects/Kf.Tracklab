@@ -59,6 +59,15 @@ public partial class Studio
         InitInterfaceAudio();
         ApplyLevels();
     }
+
+    void BridgeCue()
+    {
+        // A short switch snap under the confirmation. PlayCue also suppresses
+        // the extra click that mouse activation would otherwise add.
+        PlayCue(Cue.Click);
+        PlayCue(Cue.Confirm);
+    }
+
     void StopAtmosphere()
     {
         if(mixOpen) { SavePreferences(); mixOpen=false; }

@@ -75,7 +75,7 @@ public partial class Studio
             OS.GetCmdlineUserArgs().Contains("--bake-postcards");
         if(bakeCards) return;
         ulong start=Time.GetTicksUsec();
-        foreach(var course in examples.Concat(airfield).Concat(city).Concat(snetterton).Append(kyalami))
+        foreach(var course in StockCircuits)
         {
             if(course.PrivatePreview) continue;
             ulong key=PostcardCache.Key(course);

@@ -46,8 +46,58 @@ public partial class Studio
         ConflictKind.PitLane => "Pit crosses road  ·  Flip the pit side or move the start",
         ConflictKind.FoldedCorner => "Folded corner  ·  Open the turn or narrow the track",
         ConflictKind.ShortPit => "Pit needs 72 m  ·  Lengthen or change the straight",
-        _ => "Road overlap  ·  Move these two stretches apart"
+        _ => "Overlap  ·  Separate roads or bridge with 6 m clearance"
     };
+
+    bool BridgeKey(Key code)
+    {
+        if(!Plan || !track.Closed || profile || drag!=Drag.None || toastTime>0 ||
+           layout.Conflict is not {Kind:ConflictKind.Overlap} clash || clash.First==clash.Second) return false;
+        if(code is Key.Left or Key.Right)
+        {
+            selected=code==Key.Left?clash.First:clash.Second;
+            QueueRedraw();
+            return true;
+        }
+        if(code is not (Key.Enter or Key.KpEnter) || selected!=clash.First && selected!=clash.Second) return false;
+        BuildBridge(selected,selected==clash.First?clash.Second:clash.First);
+        return true;
+    }
+
+    void BuildBridge(int upper,int lower)
+    {
+        int next=(upper+1)%track.Points.Count, opposite=(lower+1)%track.Points.Count;
+        var points=track.Points;
+        float target=Math.Max(points[lower].Elevation,points[opposite].Elevation)+Geometry.BridgeClearance+2;
+        if(target>MaxElevation || upper==opposite || next==lower)
+        {
+            Notify("Use separate spans with room to raise both ends");
+            return;
+        }
+        var candidate=track.Copy();
+        foreach(int k in new[]{upper,next})
+            candidate.Points[k]=points[k] with {Elevation=Math.Max(target,points[k].Elevation)};
+        var proposed=Geometry.Build(candidate);
+        if(proposed.Intersects || !proposed.HasBridge)
+        {
+            Notify(proposed.Conflict is {Kind:ConflictKind.PitLane} pit?ConflictAdvice(pit):
+                "Open the crossing angle or adjust elevations for 6 m clearance");
+            return;
+        }
+        int before=(upper+points.Count-1)%points.Count;
+        if(Array.Exists(proposed.Road,s=>(s.Segment==before || s.Segment==upper || s.Segment==next) &&
+            Math.Abs(s.Grade)>.15f))
+        {
+            Notify("Bridge ramp too steep  ·  Lengthen the approaches or raise nearby points");
+            return;
+        }
+        history.Push(track);
+        track=candidate;
+        selected=upper;
+        Commit(proposed);
+        BridgeCue();
+        Notify($"Bridge {upper+1:00}–{next+1:00}  ·  Adjust heights in the elevation profile");
+    }
 
     // Include a handle as well as the actual clash in the focused viewport.
     // Zooming to the centre of a long crossing alone can leave no draggable point.
@@ -67,6 +117,11 @@ public partial class Studio
     void ConflictBanner(TrackConflict problem)
     {
         bool both=problem.First!=problem.Second;
+        if(both && problem.Kind==ConflictKind.Overlap)
+        {
+            FlyoverChoices(problem);
+            return;
+        }
         string advice=ConflictAdvice(problem);
         float w=Measure(advice,13,bold)+(both?155:95);
         Rect2 panel=new(MapCentre.X-w/2,Header+16,w,44);
@@ -79,6 +134,44 @@ public partial class Studio
         }
         Focus(problem.First,both?63:0);
         if (both) Focus(problem.Second,0);
+    }
+
+    void FlyoverChoices(TrackConflict crossing)
+    {
+        Rect2 panel=new(MapCentre.X-266,Header+12,532,62);
+        FloatBox(panel);
+        Register(panel);
+        float x=panel.Position.X,y=panel.Position.Y;
+        Label("Build a flyover",x+14,y+16,15,Text,bold);
+        Label("6 m min. clearance",x+14,y+33,11,Dim);
+        string keys=track.Closed && !profile ? usingPad?"← →   /   A":"← →   /   Enter":"Choose upper road";
+        Label(keys,x+14,y+48,11,High,bold);
+
+        // Use the bearing of each actual span. The continuous rail and labels
+        // still explain the choice when the two colours are hard to distinguish.
+        Vector2 Bearing(int k) => Screen(track.Points[(k+1)%track.Points.Count].Position-
+            track.Points[k].Position).Normalized();
+        void Option(int upper,int lower,float left)
+        {
+            var area=new Rect2(left,y+6,144,50);
+            if(selected==upper || Hot(area)) Box(area.Grow(2),High,8);
+            Box(area,Hot(area)?Divider:Hover,6);
+            var c=new Vector2(left+26,y+31);
+            Dot(c,21,Shade);
+            var a=Bearing(upper);
+            var b=Bearing(lower);
+            DrawLine(c-b*17,c+b*17,new Color("ffc068"),5,true);
+            DrawLine(c-a*17,c+a*17,Shade,11,true);
+            DrawLine(c-a*17,c+a*17,AiPaint,6,true);
+            DrawDashedLine(c-a*16,c+a*16,Shade,1,3);
+            Label($"Raise {upper+1:00}–{(upper+1)%track.Points.Count+1:00}",left+54,y+22,13,Text,bold);
+            Label($"Over span {lower+1:00}",left+54,y+40,11,Dim);
+            Register(area,()=>BuildBridge(upper,lower),$"Raise span from point {upper+1:00} · 6 m clearance required",PadFocus.Item);
+            Button(new(left+148,y+6,42,50),$"→{upper+1:00}",()=>FocusConflict(crossing,upper),
+                hint:$"Focus point {upper+1:00}");
+        }
+        Option(crossing.First,crossing.Second,x+136);
+        Option(crossing.Second,crossing.First,x+336);
     }
 
     void MarkConflict(TrackConflict problem)

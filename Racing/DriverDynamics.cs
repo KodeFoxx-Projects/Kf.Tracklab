@@ -33,8 +33,16 @@ public sealed partial class HotLap
         float along=speed*c+frontSide*s;
         float across=frontSide*c-speed*s;
         // Each pedal force consumes part of that axle’s grip circle.
-        static float Force(float slip,float speed,float capacity,ref float pedal)
+        float Force(float slip,float speed,float capacity,ref float pedal)
         {
+            if(RedStop)
+            {
+                // With the wheels locked, friction opposes the actual
+                // motion of this axle, including the car's rotation.
+                float drag=capacity/Math.Max(.5f,float.Hypot(speed,slip));
+                pedal=-speed*drag;
+                return -slip*drag;
+            }
             if(pedal<0) pedal*=Math.Clamp(speed,-1,1);
             pedal=Math.Clamp(pedal,-capacity,capacity);
             float lateral=MathF.Sqrt(Math.Max(0,capacity*capacity-pedal*pedal));
@@ -53,6 +61,20 @@ public sealed partial class HotLap
         var previous=Forward*speed+right*SideSpeed;
         var velocity=previous+dt*(Forward*((fx+rx+gravity)*cosine)+right*(fy+ry+downhill));
         velocity*=Math.Max(0,1-dt*coast/Math.Max(.01f,velocity.Length()));
+        if(RedStop)
+        {
+            // Keep the normal recovery guarantee on extreme downhill
+            // layouts without clamping the sign of a backwards rebound.
+            float limit=Math.Max(0,previous.Length()-2*dt);
+            float next=velocity.Length();
+            if(next>limit) velocity*=limit/next;
+            if(velocity.LengthSquared()<.01f && Math.Abs(YawRate)<.1f)
+            {
+                velocity=Vector2.Zero;
+                YawRate=0;
+                _spinning=false;
+            }
+        }
         Position+=dt*.5f*(previous+velocity);
         Forward=Vector2.Normalize(Forward*cs+right*sn);
         SideSpeed=Vector2.Dot(velocity,SurfaceMap.Right(Forward));
@@ -60,7 +82,7 @@ public sealed partial class HotLap
         Slip=Math.Max(Slip,Math.Clamp(Math.Abs(SideSpeed)/4,0,1));
         // Return to the ordinary tyre model only once the rear aligns
         // or the car is almost stopped. A backwards slide keeps its momentum.
-        if(velocity.LengthSquared()<1 || Math.Abs(SideSpeed)<1 && Math.Abs(YawRate)<.35f && _velocity>=-5)
+        if(!RedStop && (velocity.LengthSquared()<1 || Math.Abs(SideSpeed)<1 && Math.Abs(YawRate)<.35f && _velocity>=-5))
             _spinning=false;
     }
 

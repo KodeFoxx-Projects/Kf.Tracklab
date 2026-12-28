@@ -54,7 +54,7 @@ public partial class CircuitWorld
         var b0=At(innerB,EdgeHeight(b,start));
         var a1=At(face.A,ha);
         var b1=At(face.B,hb);
-        if(_terrain.Shoulder(a0,a1,b1,b0))
+        if(!a.OnBridge && !b.OnBridge && _terrain.Shoulder(a0,a1,b1,b0))
         {
             var below=Vector3.Down*.41f;
             _batch.Quad(a0+below,a1+below,b1+below,b0+below,0x658e61,2);

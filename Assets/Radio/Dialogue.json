@@ -850,5 +850,25 @@
     "Go, go, go!",
     "Green! Go, go, go!",
     "Clear! Go, go, go!"
+  ],
+  "brakehot": [
+    "Brakes hot, lift and coast.",
+    "Hot discs, lift early.",
+    "Brakes too hot, coast in."
+  ],
+  "spraylow": [
+    "Brake water low, box soon.",
+    "Low on spray, box this lap.",
+    "Pit for brake water soon."
+  ],
+  "brakeclear": [
+    "Brakes back in range.",
+    "Disc temps look good.",
+    "Brakes cool again."
+  ],
+  "sprayout": [
+    "No brake water, box now.",
+    "Spray tank empty, box.",
+    "Out of spray, pit now."
   ]
 }

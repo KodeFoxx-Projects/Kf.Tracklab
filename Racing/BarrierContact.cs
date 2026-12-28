@@ -37,7 +37,7 @@ internal sealed class BarrierGrid
     // The swept discs cover the rounded ends of the car against a wall
     // face. A wall tip can also pass between them and enter a straight
     // flank. Test the reverse motion of each tip in the vehicle frame.
-    internal void SweepFlanks(V from,V to,V before,V after,float halfLength,float width,ref BarrierContact hit)
+    internal void SweepFlanks(V from,V to,V before,V after,float halfLength,float width,ref BarrierContact hit,int deck=0)
     {
         float reach=MathF.Sqrt(halfLength*halfLength+width*width);
         V min=V.Min(from,to)-new V(reach), max=V.Max(from,to)+new V(reach);
@@ -50,6 +50,7 @@ internal sealed class BarrierGrid
             foreach(var face in list)
             for(int end=0;end<2;end++)
             {
+                if(deck!=0 && face.Deck==-deck) break;
                 V p=end==0?face.A:face.B, a=from-p, b=to-p;
                 float initial=V.Dot(a,right), side=initial<0?-1:1;
                 float start=Math.Abs(initial), finish=V.Dot(b,next)*side;
@@ -78,7 +79,7 @@ internal sealed class BarrierGrid
         }
     }
 
-    internal bool Sweep(V from,V to,float radius,out BarrierContact hit)
+    internal bool Sweep(V from,V to,float radius,out BarrierContact hit,int deck=0)
     {
         hit=new(float.PositiveInfinity,default,default,0,BarrierMaterial.Open);
         V delta=to-from, min=V.Min(from,to)-new V(radius), max=V.Max(from,to)+new V(radius);
@@ -90,6 +91,7 @@ internal sealed class BarrierGrid
             if(!cells.TryGetValue((x,y),out var list)) continue;
             foreach(var face in list)
             {
+                if(deck!=0 && face.Deck==-deck) continue;
                 V axis=face.B-face.A;
                 float length=axis.Length();
                 axis/=length;
@@ -141,7 +143,7 @@ public sealed partial class HotLap
 
     internal bool DebrisContact(V previous,V next,float radius,out V normal,out V corrected)
     {
-        bool struck=_map.Barriers.Sweep(previous,next,radius,out var hit);
+        bool struck=_map.Barriers.Sweep(previous,next,radius,out var hit,_layout.Road[_road.Index].Deck);
         normal=hit.Normal;
         corrected=next+normal*(hit.Depth+.005f);
         return struck;
@@ -153,12 +155,13 @@ public sealed partial class HotLap
     private bool BodyContact(V previous,out BarrierContact contact)
     {
         var best=new BarrierContact(float.PositiveInfinity,default,default,0,BarrierMaterial.Open);
+        int deck=_layout.Road[_road.Index].Deck;
         float axle=_car.Wheelbase*.5f, width=_car.HalfWidth;
         void Check(float x,float y,float radius)
         {
             V from=previous+_beforeHeading*x+SurfaceMap.Right(_beforeHeading)*y;
             V to=Position+Forward*x+SurfaceMap.Right(Forward)*y;
-            if(_map.Barriers.Sweep(from,to,radius,out var hit) && hit.Time<best.Time)
+            if(_map.Barriers.Sweep(from,to,radius,out var hit,deck) && hit.Time<best.Time)
                 best=hit;
         }
         Check(0,0,width);
@@ -168,7 +171,7 @@ public sealed partial class HotLap
             Check(end*axle,width-.27f,.27f);
             Check(end*axle,.27f-width,.27f);
         }
-        _map.Barriers.SweepFlanks(previous,Position,_beforeHeading,Forward,axle-.25f,width,ref best);
+        _map.Barriers.SweepFlanks(previous,Position,_beforeHeading,Forward,axle-.25f,width,ref best,deck);
         contact=best;
         return best.Material!=BarrierMaterial.Open;
     }

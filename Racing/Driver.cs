@@ -326,7 +326,7 @@ public sealed partial class HotLap
             // as the vehicle, leaving some grip for turning into the corner.
             float slope = Grade;
             float braking = Attacking ? GripWithDamage(Speed*.7f)*.92f : _car.Grip*.78f;
-            float safeBrake = Math.Max(2, braking * TyreGrip
+            float safeBrake = Math.Max(2, braking * TyreGrip * BrakeEfficiency
                 + Gravity * slope / MathF.Sqrt(1 + slope * slope));
             // Look beyond the immediate target for slower entries, especially
             // when a past lap identified a poor grip section.
@@ -414,6 +414,10 @@ public sealed partial class HotLap
             // Softer initial traction and a slower pedal ramp after release.
             float coaching = CornerRelief(_road.Distance);
             lift = Math.Max(lift, .12f * coaching);
+            // Coast into the next braking zone when the truck's discs are
+            // hot. Never reduce required brake pressure or delay a pit stop.
+            if(BrakeHot && Speed>20 && SpeedAt(_road.Distance+1.15f*Speed)<Speed-1)
+                lift=1;
             throttle *= 1 - Math.Max(lift, .18f * _lineRelief);
             if (coaching > 0) throttle = Math.Min(throttle, Throttle + dt * (5 - 3.5f * coaching));
         }

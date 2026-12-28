@@ -31,36 +31,48 @@ public partial class Studio
         return false;
     }
 
-    void DrawLibraryCircuits(float x,float y,float trim)
+    void DrawLibraryCircuits(float x,float y,float trim,float width)
     {
         // Keep the indexed race and benchmark routes stable. The first routes
         // supply the artwork for venues with several layouts.
-        libraryCircuits??=[..examples,airfield[0],city[0],snetterton[0],kyalami];
+        libraryCircuits??=[..examples,airfield[0],city[0],snetterton[0],kyalami,suzuka,kestrel[0]];
+        const int columns=7;
+        float step=(width+8)/columns;
         circuitChoices.Clear();
         for(int i=0;i<libraryCircuits.Length;i++)
         {
             var course=libraryCircuits[i];
             if(!miniatures.TryGetValue(course.Name,out var road))
                 miniatures[course.Name]=road=Geometry.Build(course);
-            Rect2 card=new(x+i%6*154,y+i/6*(162-trim),146,150-trim);
+            Rect2 card=new(x+i%columns*step,y+i/columns*(162-trim),step-8,150-trim);
             circuitChoices.Add((card,card));
             bool lit=Hot(card) || (keyboardFocus || usingPad) && card.Encloses(padArea);
             Box(card,lit?Hover:Ink,10);
             DrawCircuitArt(course,road,new(card.Position+new Vector2(3,3),new(card.Size.X-6,card.Size.Y-56)),lit);
             float left=card.Position.X+9,bottom=card.End.Y;
-            if(course.VenueId is Heathrow.Id or Antwerp.Id or Snetterton.Id)
+            var (routes,hint)=course.VenueId switch
             {
-                bool airport=course.VenueId==Heathrow.Id;
-                bool norfolk=course.VenueId==Snetterton.Id;
+                Heathrow.Id=>("GP  ·  Club  ·  Runway","Explore Heathrow GP, Club and Runway"),
+                Antwerp.Id=>("GP  ·  Historic  ·  Docks","Explore Antwerp GP, Historic and Docks"),
+                Snetterton.Id=>("300  ·  200  ·  100","Explore Snetterton 300, 200 and 100"),
+                Kestrel.Id=>("GP  ·  Club","Explore Kestrel Ridge GP and Club"),
+                _=>("","")
+            };
+            if(routes.Length!=0)
+            {
                 Label(course.VenueName!,left,bottom-37,14,Text,bold);
                 Icon("next",new(card.End.X-13,bottom-37),High,14);
-                Label(norfolk?"300  ·  200  ·  100":airport?"GP  ·  Club  ·  Runway":"GP  ·  Historic  ·  Docks",left,bottom-16,11,Dim);
-                Register(card,()=>ShowVenue(course),norfolk?"Explore Snetterton 300, 200 and 100":airport?"Explore Heathrow GP, Club and Runway":
-                    "Explore Antwerp GP, Historic and Docks",PadFocus.Item);
+                Label(routes,left,bottom-16,card.Size.X<140?10:11,Dim);
+                Register(card,()=>ShowVenue(course),hint,PadFocus.Item);
                 continue;
             }
-            Label(course.Name,left,bottom-37,13,Text,bold,0,130);
-            Label($"{Number(road.Length/1000,"0.000")} km · {road.Corners}T",left,bottom-16,10,Dim,medium,0,90);
+            Label(course.Name,left,bottom-37,13,Text,bold,0,card.Size.X-16);
+            if(course.VenueId==Suzuka.Id)
+            {
+                DrawBadge(new(card.End.X-67,bottom-44,21,14),KerbStyle.From(course));
+                Label("JAPAN",card.End.X-40,bottom-37,10,Dim,bold);
+            }
+            Label($"{Number(road.Length/1000,"0.000")} km · {road.Corners}T",left,bottom-16,10,Dim,medium,0,card.Size.X-58);
             Register(card,()=>OpenVenueCircuit(course.Copy()),"Open circuit  ·  "+course.Name,
                 i==0?PadFocus.Initial:PadFocus.Item);
             Button(new(card.End.X-47,bottom-28,42,24),"Copy",()=>CopyTrack(course),hint:"Copy track  ·  "+course.Name);
@@ -87,7 +99,8 @@ public partial class Studio
         var night=new Color("07122b");
         DrawPolygon([area.Position,new(area.End.X,y),area.End,new(x,area.End.Y)],
             [new(night,.04f),new(night,.02f),new(night,.46f),new(night,.72f)]);
-        Color tint=course.VenueId switch { Heathrow.Id=>new("4be6ee"),Antwerp.Id=>new("ffad54"), Snetterton.Id=>new("b4ed73"),
+        Color tint=course.VenueId switch { Heathrow.Id=>new("4be6ee"),Antwerp.Id=>new("ffad54"), Snetterton.Id=>new("b4ed73"), Suzuka.Id=>new("ff7069"),
+            Kestrel.Id=>new("51e8d4"),
             _=>course.Forest?new("84ffc4"):new("ffdf67") };
         if(full)
         {

@@ -316,6 +316,17 @@ namespace TrackLab
                         }
                         if(details) Console.WriteLine(FormattableString.Invariant(
                             $"RUNOFF {label} ticks={patches} in={speed:F3} out={hit.Outgoing.Length():F3}"));
+                        if(group==CarClass.Formula && brake==0 && surface!=Surface.Gravel)
+                        {
+                            // A red flag disables the pedals, not the rebound.
+                            var start=race.Position;
+                            race.Step(1f/120,1,1,0);
+                            if(!race.RedStop || race.Throttle!=0 || race.Speed<hit.Outgoing.Length()*.9f ||
+                                V.Dot(race.Position-start,hit.Normal)<=0)
+                                throw new Exception(label+" lost rebound");
+                            for(int i=0;i<360 && race.Speed>0;i++) race.Step(1f/120,1,1,0);
+                            if(race.Speed!=0 || race.ImpactCount!=1) throw new Exception(label+" failed to settle");
+                        }
                         cases++;
                     }
                 }

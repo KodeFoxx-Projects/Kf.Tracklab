@@ -21,6 +21,8 @@ public partial class Studio
     float flagCooldown,tyreCheckDelay,reportedBest,voiceDeadline;
     int messagePriority;
     bool timingCall, heatAdvicePending;
+    bool reportedBrakeHeat;
+    int reportedSpray;
     int observedCorrection;
     float heatAdviceCooldown;
     float adviceCooldown;
@@ -100,6 +102,8 @@ public partial class Studio
 
     void RadioCheck()
     {
+        reportedBrakeHeat=false;
+        reportedSpray=0;
         lessonCooldown=0;
         reportedBest=0;
         tyreCheckDelay=14;
@@ -252,6 +256,29 @@ public partial class Studio
     }
 
     bool ClearRadio => radioTime<=0 && radioQueue.Count==0 && pendingMarshal.Length==0;
+
+    void ReportTruckBrakes()
+    {
+        // Re-evaluate the live state after a higher-priority transmission.
+        // A completed refill rearms both tank warnings, even at 8x playback.
+        if(!race.SprayLow) reportedSpray=0;
+        if(!ClearRadio || practice!=null || multiplier!=1 || changingWeather || inRecovery ||
+           race.NeedsRecovery || race.StagingCrash || race.FinishRequested || race.Speed<5 ||
+           race.ArrivingAtPit || race.ServiceRemaining>0 || race.Flag is not (TrackFlag.None or TrackFlag.Green)) return;
+        int reserve=race.SprayWater<=0?2:race.SprayLow?1:0;
+        if(reserve>reportedSpray)
+        {
+            reportedSpray=reserve;
+            Radio("",reserve==2?"sprayout":"spraylow",priority:2);
+        }
+        else if(race.BrakeHot!=reportedBrakeHeat)
+        {
+            reportedBrakeHeat=race.BrakeHot;
+            if(reportedBrakeHeat || reserve==0)
+                Radio("",reportedBrakeHeat?"brakehot":"brakeclear");
+        }
+    }
+
     void RadioFrame(float dt)
     {
         flagCooldown=Math.Max(0,flagCooldown-dt);
@@ -277,6 +304,7 @@ public partial class Studio
         weatherQuiet=Math.Max(0,weatherQuiet-dt);
         if(!race.ManagingHeat || race.PitRequested || race.NeedsRecovery) heatAdvicePending=false;
         if(multiplier!=1 || adviceCooldown>0 || !race.CorrectingLine) observedCorrection=race.CorrectionNumber;
+        if(carClass==CarClass.Truck) ReportTruckBrakes();
         if(practice!=null || multiplier!=1 || inRecovery || race.NeedsRecovery || race.StagingCrash || race.PitRequested ||
             race.FinishRequested || race.Speed<12 || race.Flag is not (TrackFlag.None or TrackFlag.Green)) return;
         // A flag or a lap call may own the channel when the warning first

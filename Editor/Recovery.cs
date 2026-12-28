@@ -8,8 +8,8 @@ public partial class Studio
 {
     // One short pose history at physics frequency. Replays never step the
     // vehicle, lap clock, learning model, or a second set of timing gates.
-    readonly record struct Pose(V Point,V Heading,float Speed,float Steering,float Brake,float Lateral,float Longitudinal,float Height,int WheelFrame,Vector4 Angles,int MarkTick,byte RevLights);
-    const int ApproachFrames=182, CoastFrames=84;
+    readonly record struct Pose(V Point,V Heading,float Speed,float Steering,float Brake,float Lateral,float Longitudinal,float Height,int WheelFrame,Vector4 Angles,int MarkTick,byte RevLights,float PitchLoad,int RoadIndex);
+    const int ApproachFrames=182, CoastFrames=300;
     readonly Pose[] historyFrames=new Pose[ApproachFrames];
     readonly Pose[] afterContact=new Pose[CoastFrames];
     RaceCar.WheelPose[]? wheelReplay;
@@ -48,7 +48,7 @@ public partial class Studio
         }
         else frame=-1;
         return new(race.Position,race.Forward,race.Gear<0?-race.Speed:race.Speed,race.Steering,race.Brake,
-            race.LateralG,race.LongitudinalG,altitude,frame,model.WheelAngles(race),tick,RaceCar.LightCount(race.Rpm));
+            race.LateralG,race.LongitudinalG,altitude,frame,model.WheelAngles(race),tick,RaceCar.LightCount(race.Rpm),race.PitchLoad,VehicleRoadIndex);
     }
     void SampleReplay()
     {
@@ -80,7 +80,7 @@ public partial class Studio
         model.Visible=route.Visible=comparisonMesh.Visible=false;
         wreckAt=model.Transform;
         incidentPoint=race.Position;
-        var road=SurfaceMap.Project(layout.Road,incidentPoint);
+        var road=SurfaceMap.Project(layout.Road,incidentPoint,VehicleRoadIndex);
         approach=road.Forward;
         inward=SurfaceMap.Right(approach)*(road.Offset<0?1:-1);
         // Vary the very first call-out too. Use reproducible cuts in captures.
@@ -106,7 +106,7 @@ public partial class Studio
             return;
         }
         world.ShowBarrierHit();
-        doubleCar=new RaceCar { DebrisHeight=world.HeightAt };
+        doubleCar=new RaceCar { DebrisHeight=DebrisGround };
         AddChild(doubleCar);
         doubleCar.Setup(carClass,Variant,DriverIdentity.Female);
         doubleCar.SetCompound(model.Compound);
@@ -116,8 +116,15 @@ public partial class Studio
     }
     // SampleReplay records each pre-step pose. Coast frame zero is the
     // result of the impact step, exactly one tick after the last approach pose.
-    float ReplayFrame(float seconds)=>ProgressAt(seconds,0,ContactCut)*historyCount
-        +ProgressAt(seconds,ContactCut,TruckCut)*Math.Max(0,coastCount-1);
+    float ReplayFrame(float seconds)
+    {
+        // Carry the approach's slow motion through the strike and ease
+        // back towards real time as the wreck and its debris separate.
+        // The extra recorded slide fits inside the original tow clock.
+        float coast=ProgressAt(seconds,ContactCut,TruckCut);
+        return ProgressAt(seconds,0,ContactCut)*historyCount
+            +coast*(.64f+.36f*coast)*Math.Max(0,coastCount-1);
+    }
 
     void ReplayShot(float dt)
     {
@@ -155,36 +162,48 @@ public partial class Studio
         {
             replayedHit=true;
             var hit=afterContact[0];
-            PlaceCar(car,hit.Point,hit.Heading,hit.Height);
+            PlaceCar(car,hit.Point,hit.Heading,hit.Height,hit.RoadIndex);
             car.Animate(approachTravel,hit.Steering*.39f,hit.Brake>.1f);
             DamageBody(car,replay:true);
             if(!race.KerbFailure) world.ShowBarrierHit(race.LastBarrierHit);
-            if(!muted && !race.KerbFailure) sound.Impact(true,race.ImpactSpeed,HitWheel,race.LastBarrierHit.Material);
+            if(!muted && !race.KerbFailure) sound.Impact(true,race.ImpactSpeed,HitWheel,race.LastBarrierHit.Material,race.Damage>0);
         }
-        PlaceCar(car,p,f,Mathf.Lerp(a.Height,b.Height,amount));
+        PlaceCar(car,p,f,Mathf.Lerp(a.Height,b.Height,amount),a.RoadIndex);
         car.Animate(replayedHit?coastTravel:approachTravel,steering*.39f,brake>.1f);
         car.ApplyRecordedSpin(a.Angles,b.Angles,amount);
+        car.PoseSuspension(Mathf.Lerp(a.PitchLoad,b.PitchLoad,amount));
         car.SetRevLights(a.RevLights);
         car.PoseDriver(steering,a.Lateral,a.Longitudinal,(to-from)*StepTime);
         if(replayedHit) car.TickDebris((to-Math.Max(from,historyCount))*StepTime,wheels:false);
         if(a.WheelFrame>=0 && wheelReplay!=null) car.ReplayWheels(wheelReplay.AsSpan(4*a.WheelFrame,4));
         float arc=reel/TruckCut;
-        var tangent=SurfaceMap.Project(layout.Road,p);
-        var side=SurfaceMap.Right(tangent.Forward)*Math.Sign(V.Dot(inward,SurfaceMap.Right(approach)));
-        // Keep the lens over the track, on the safe side of the barrier.
+        // Keep the impact in shot as long as possible without losing the
+        // moving car. Anchor the pan to the strike side, not the resting
+        // position or the spinning chassis, even if it crosses the road.
+        V strike=coastCount>0?afterContact[0].Point:incidentPoint;
+        var tangent=SurfaceMap.Project(layout.Road,strike,coastCount>0?afterContact[0].RoadIndex:VehicleRoadIndex);
+        var side=SurfaceMap.Right(tangent.Forward)*(tangent.Offset<0?1:-1);
+        V gap=strike-p;
+        V centre=p+gap*(.46f/(1+gap.Length()/14));
         var (across,along,h,fov)=recoveryShot switch
         {
-            1=>(11f,-6+arc*14,9-arc*5,33f),               // crane descending
-            2=>(5+arc*6,-12+arc*6,3.8f+arc*3,35f),       // trailing dolly
-            3=>(8-arc*4,7-arc*11,15-arc*5,30f),          // high crossing
-            4=>(6+arc*2,16-arc*5,4.6f-arc*2,29f),        // low long lens
-            5=>(8-arc*5,-3-arc*8,23-arc*7,25f),          // overhead pullback
-            6=>(9-arc*3,-9+arc*11,2.6f+arc*4,43f),       // swing past the broken corner
-            _=>(7.4f,8-arc*12,2.45f+arc,37f)             // trackside pass
+            1=>(16f,-7+arc*10,13-arc*5,39f),           // crane descending
+            2=>(10+arc*5,-17+arc*4,7+arc*4,38f),       // trailing dolly
+            3=>(12-arc*3,8-arc*8,18-arc*3,38f),        // high crossing
+            4=>(12+arc*2,23-arc*5,6-arc,33f),          // low long lens
+            5=>(9-arc*3,-4-arc*6,24+arc*5,35f),        // overhead pullback
+            6=>(15-arc*2,-9+arc*10,5+arc*5,43f),       // rising trackside
+            _=>(15f,8-arc*11,5+arc,42f)                // trackside pass
         };
-        V eye=p+side*across+tangent.Forward*along;
+        V eye=centre+side*across+tangent.Forward*along;
         bool truck=carClass==CarClass.Truck;
-        var target=car.Position+Vector3.Up*(truck?1.26f:.66f);
+        var target=World(centre,car.Position.Y+(truck?1.26f:.66f));
+        if(tangent.Index>=0 && layout.Road[tangent.Index].UnderBridge)
+        {
+            // Inside the underpass, a high crane would see the deck instead of the wreck.
+            eye=centre-tangent.Forward*15+side*2;
+            h=truck?3.7f:2.55f;
+        }
         Shot(World(eye,Math.Max(world.HeightAt(eye),car.Position.Y)+h),target,truck?fov+6:fov);
     }
     void Shot(Vector3 eye,Vector3 target,float fov)
@@ -244,7 +263,7 @@ public partial class Studio
         wreckShadow=CarShadow(model);
         if(wreckShadow!=null) originalShadow=wreckShadow.Transform;
         carrierPath=RecoveryPath.Plan(layout,world.Clearance,track.Width,incidentPoint,race.Forward,
-            carHalfWidth,carHalfLength,recoveryFleet);
+            carHalfWidth,carHalfLength,recoveryFleet,VehicleRoadIndex);
         sound.ShutDownWreck();
         doubleCar?.QueueFree(); doubleCar=null;
         model.ClearDebris(); model.Visible=true;
@@ -261,19 +280,19 @@ public partial class Studio
         return car.GetNodeOrNull<MeshInstance3D>(path);
     }
 
-    void GroundShadow(MeshInstance3D? shadow,RaceCar load)
+    void GroundShadow(MeshInstance3D? shadow,RaceCar load,int road=-1)
     {
         if(shadow==null) return;
         var p=new V(load.Position.X,load.Position.Z);
         var forward=-load.Basis.Z;
         var flat=new Basis(Vector3.Up,MathF.Atan2(-forward.X,-forward.Z));
-        shadow.Transform=load.Transform.AffineInverse()*new Transform3D(flat,World(p,world.HeightAt(p)+.057f));
+        shadow.Transform=load.Transform.AffineInverse()*new Transform3D(flat,World(p,DrivingHeight(p,road)+.057f));
     }
 
-    void PlaceCarrier(RecoveryRig carrier,V p,V f,float offset=0)
+    void PlaceCarrier(RecoveryRig carrier,V p,V f,float offset=0,int road=-1)
     {
-        float rise=world.HeightAt(p+f*2.7f)-world.HeightAt(p-f*2.7f);
-        carrier.Position=World(p,world.HeightAt(p)+offset);
+        float rise=DrivingHeight(p+f*2.7f,road)-DrivingHeight(p-f*2.7f,road);
+        carrier.Position=World(p,DrivingHeight(p,road)+offset);
         carrier.Rotation=new(MathF.Atan2(rise,5.4f),MathF.Atan2(-f.X,-f.Y),0);
     }
     static Transform3D CarrierDeck(RecoveryRig carrier)=>carrier.Transform*
@@ -306,7 +325,7 @@ public partial class Studio
         var driver=carrierPath.At(travel-distance);
         var approach=carrierPath.Forward;
         var inward=carrierPath.Inward;
-        PlaceCarrier(rig!,driver.Point,driver.Heading);
+        PlaceCarrier(rig!,driver.Point,driver.Heading,road:VehicleRoadIndex);
         float velocity=rig!.Drive(dt,driver.Heading,world,false);
         float deploy=Mathf.SmoothStep(0,.29f,lift)*(1-Mathf.SmoothStep(.77f,.985f,lift));
         rig.SetBed(deploy,lift>=1,carHalfWidth,carHalfLength);
@@ -324,7 +343,7 @@ public partial class Studio
         float sway=MathF.Sin(lift*Mathf.Tau*2)*.036f*raise*(1-lower);
         transform.Basis=transform.Basis.Rotated(World(approach),sway);
         model.Transform=transform;
-        GroundShadow(wreckShadow,model);
+        GroundShadow(wreckShadow,model,VehicleRoadIndex);
         float sling=truck?3.58f:2.4f;
         float extension=Mathf.SmoothStep(LiftCut-.46f,LiftCut+.47f,reel)*
             (1-Mathf.SmoothStep(DriveCut-.45f,DriveCut+.52f,reel));

@@ -12,7 +12,7 @@ public partial class Studio
         if(!isolated) throw new InvalidOperationException("Requires an isolated profile");
         SetProcessInput(false);
         bool headless=DisplayServer.GetName()=="headless";
-        var originals=examples.Concat(airfield).Concat(city).Concat(snetterton).Append(kyalami).ToArray();
+        var originals=StockCircuits.ToArray();
         foreach(var course in originals)
         {
             ulong key=PostcardCache.Key(course);
@@ -75,10 +75,12 @@ public partial class Studio
         Check(libraryOpened==0,"warm library timings");
         var cards=targets.Where(t=>t.Hint.StartsWith("Open circuit  ·  ",StringComparison.Ordinal) ||
             t.Hint.StartsWith("Explore ",StringComparison.Ordinal)).ToArray();
-        Check(cards.Length==12 && cards.All(t=>GetViewportRect().Encloses(t.Area) &&
-            t.Area.Size==cards[0].Area.Size) && cards.Select(t=>t.Area.Position.X).Distinct().Count()==6 &&
-            cards.Select(t=>t.Area.Position.Y).Distinct().Count()==2,"twelve venue cards in two rows");
-        Check(targets.Count(t=>t.Hint.StartsWith("Copy track  ·  ",StringComparison.Ordinal))==examples.Length+1,
+        Check(cards.Length==14 && cards.All(t=>GetViewportRect().Encloses(t.Area) &&
+            t.Area.Size==cards[0].Area.Size) &&
+            cards.GroupBy(t=>t.Area.Position.Y).Select(row=>row.Count()).SequenceEqual(new[]{7,7}) &&
+            cards.All(t=>!cards.Any(other=>t.Area!=other.Area && t.Area.Intersects(other.Area))) &&
+            cards[^2].Hint=="Open circuit  ·  Suzuka","fourteen equal-size venue cards in two rows");
+        Check(targets.Count(t=>t.Hint.StartsWith("Copy track  ·  ",StringComparison.Ordinal))==examples.Length+2,
             "copy available for each single circuit");
         void KeyPress(Key key)
         {
@@ -95,6 +97,15 @@ public partial class Studio
         KeyPress(Key.Escape);
         await frame();
         Check(dialog==Dialog.Library && keyboardFocus && padArea==norfolk.Area,"Back restores Snetterton");
+        var ridge=cards.Single(t=>t.Hint=="Explore Kestrel Ridge GP and Club");
+        for(int i=0;i<targets.Count && padArea!=ridge.Area;i++) KeyPress(Key.Tab);
+        Check(padArea==ridge.Area,"keyboard reaches Kestrel Ridge");
+        KeyPress(Key.Enter);
+        await Draw("Circuit-Kestrel");
+        Check(venueRoutes.Select(v=>v.Design).SequenceEqual(kestrel),"Kestrel Ridge route order");
+        KeyPress(Key.Escape);
+        await frame();
+        Check(dialog==Dialog.Library && keyboardFocus && padArea==ridge.Area,"Back restores Kestrel Ridge");
         var antwerp=cards.Single(t=>t.Hint.StartsWith("Explore Antwerp",StringComparison.Ordinal));
         for(int i=0;i<targets.Count && (!keyboardFocus || padArea!=antwerp.Area);i++) KeyPress(Key.Tab);
         Check(keyboardFocus && padArea==antwerp.Area,"keyboard reaches Antwerp");
@@ -110,7 +121,8 @@ public partial class Studio
         usingPad=true;
         PadMenuButton(JoyButton.DpadRight);
         Check(padArea==norfolk.Area,"D-pad reaches Snetterton");
-        foreach(var card in cards.TakeLast(1).Concat(cards.SkipLast(1)))
+        int next=Array.IndexOf(cards,norfolk)+1;
+        foreach(var card in cards.Skip(next).Concat(cards.Take(next)))
         {
             PadMenuButton(JoyButton.RightShoulder);
             Check(padArea==card.Area && page==0,"RB cycles built-in circuits in grid order");

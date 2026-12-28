@@ -25,8 +25,8 @@ public partial class RaceCar
         public readonly int Side = side;
         public readonly bool Rear = rear;
         public readonly int Corner = corner;
-        public bool Detached;
-        public float Time;
+        public bool Detached, Resting;
+        public float PartialStep;
         public Transform3D Origin;
         public Vector3 Offset, Velocity, Spin;
         public Basis Rotation;
@@ -140,7 +140,8 @@ public partial class RaceCar
         float energy=Math.Clamp(Math.Abs(speed)/60f,.18f,1.3f);
         part.Detached=true;
         DetachedPartCount++;
-        part.Time=0;
+        part.Resting=false;
+        part.PartialStep=0;
         part.Origin=IsInsideTree() ? part.Mesh.GlobalTransform : Transform*part.Mesh.Transform;
         part.Offset=part.Centre;
         part.Rotation=Basis.Identity;
@@ -180,7 +181,7 @@ public partial class RaceCar
         part.Spin*=.81f;
     }
 
-    /// <summary>Advance only while driving. Debris tumbles about its centre in the impact road plane.</summary>
+    /// <summary>Advance only while driving. Tumble on the same clock as impacts and replays.</summary>
     public void TickDebris(float delta,bool wheels=true)
     {
         if(delta<=0) return;
@@ -188,13 +189,19 @@ public partial class RaceCar
         if(DetachedPartCount==0) return;
         foreach(var part in _parts)
         {
-            if(!part.Detached || part.Time>=3.5f || !part.Mesh.Visible) continue;
-            part.Time+=delta;
-            int steps = Math.Max(1,(int)MathF.Ceiling(delta*90));
-            float dt = delta/steps;
+            if(!part.Detached || part.Resting || !part.Mesh.Visible) continue;
+            const float dt=1f/120;
+            part.PartialStep+=delta*120;
+            int steps=(int)part.PartialStep;
+            part.PartialStep-=steps;
+            // Dense suspension arms carry further than fluttering shell
+            // fragments and mirrors. Drag grows with the square of speed.
+            float drag=part.Corner>=0 ? .009f : part.Side!=0 ? .07f : .026f;
+            var up=DebrisHeight==null ? Vector3.Up : part.Origin.Basis.Transposed()*Vector3.Up;
             for(int i=0;i<steps;i++)
             {
-                part.Velocity.Y-=9.81f*dt;
+                part.Velocity/=1+drag*part.Velocity.Length()*dt;
+                part.Velocity-=up*(9.81f*dt);
                 var previous=part.Offset;
                 part.Offset+=part.Velocity*dt;
                 if(DebrisTrack!=null) SweepPanel(part,part.Origin*previous);
@@ -203,19 +210,30 @@ public partial class RaceCar
                 // Hold settled parts until the track is cleared or repaired.
                 var rot=part.Origin.Basis*part.Rotation;
                 float floor=.015f+part.Extent.Dot(new Vector3(rot.X.Y,rot.Y.Y,rot.Z.Y).Abs());
-                if(DebrisHeight!=null)
+                var position=part.Origin*part.Offset;
+                float depth=DebrisHeight==null ? floor-part.Offset.Y :
+                    DebrisHeight(new(position.X,position.Z))+floor-position.Y;
+                if(depth<=0) continue;
+                part.Offset+=up*depth;
+                float impact=-part.Velocity.Dot(up);
+                if(impact<=0) continue;
+                var (bounce,braking)=DebrisTrack?.DebrisSurface(new(position.X,position.Z)) switch
                 {
-                    var position=part.Origin*part.Offset;
-                    float difference=DebrisHeight(new(position.X,position.Z))+floor-position.Y;
-                    floor=part.Offset.Y+difference/Math.Max(.25f,part.Origin.Basis.Y.Y);
-                }
-                if(part.Offset.Y>=floor) continue;
-                part.Offset.Y=floor;
-                if(part.Velocity.Y<0)
+                    Surface.Gravel => (.05f,17f),
+                    Surface.Grass => (.14f,9f),
+                    _ => (.31f,5.5f)
+                };
+                // Lose speed on each landing, then skid until friction
+                // brings the fragment to rest. Never freeze in mid-air.
+                part.Velocity+=up*impact;
+                float loss=braking*(dt+Math.Max(0,impact-.72f)*.075f);
+                part.Velocity*=Math.Max(0,1-loss/Math.Max(.001f,part.Velocity.Length()));
+                part.Spin/=1+.7f*loss;
+                if(impact>.72f) part.Velocity+=up*(impact*bounce);
+                if(part.Velocity.LengthSquared()<.01f && part.Spin.LengthSquared()<.01f)
                 {
-                    part.Velocity.Y = part.Velocity.Y<-.72f ? -part.Velocity.Y*.32f : 0;
-                    part.Velocity*=.79f;
-                    part.Spin*=.74f;
+                    part.Resting=true;
+                    break;
                 }
             }
             var tumble = new Transform3D(part.Rotation,part.Offset-part.Rotation*part.Centre);

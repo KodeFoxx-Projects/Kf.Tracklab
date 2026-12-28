@@ -9,7 +9,8 @@ internal sealed record PostcardScene(Circuit Course,Layout Layout)
 {
     // Older examples lack venue IDs. Preserve their original landmarks
     // through a rename without putting the user's title into the cache key.
-    static readonly Circuit[] templates=[..Examples.All(),..Heathrow.Create(),..Antwerp.Create(),..Snetterton.Create(),Kyalami.Create()];
+    static readonly Circuit[] templates=[..Examples.All(),..Heathrow.Create(),..Antwerp.Create(),..Snetterton.Create(),
+        Kyalami.Create(),Suzuka.Create(),Kestrel.GrandPrix(),Kestrel.Club()];
 
     internal static PostcardScene? Build(Circuit course)
     {
@@ -17,7 +18,7 @@ internal sealed record PostcardScene(Circuit Course,Layout Layout)
         if(layout.Road.Length<2 || layout.Length<1) return null;
         course.Name="";
         course.VenueName=null;
-        if(course.VenueId is not (Heathrow.Id or Antwerp.Id or Snetterton.Id or Kyalami.Id)) course.VenueId=null;
+        if(course.VenueId is not (Heathrow.Id or Antwerp.Id or Snetterton.Id or Kyalami.Id or Suzuka.Id or Kestrel.Id)) course.VenueId=null;
         foreach(var template in templates)
         {
             if(template.Points.Count!=course.Points.Count || !course.Closed || template.VenueId!=course.VenueId)
@@ -42,6 +43,14 @@ internal sealed record PostcardScene(Circuit Course,Layout Layout)
             world.AerialHaze(reach*1.35f);
             camera.LookAtFromPosition(target+new Vector3(-.25f,1.08f,.75f)*reach,target+Vector3.Right*(reach*.17f));
         }
+        else if(Course.VenueId==Kestrel.Id && Course.Name.Length>0 && Layout.HasBridge)
+        {
+            // The two stock layouts share the crossing. Look along the
+            // valley for the GP and down from the ridge for the Club.
+            var centre=new Vector3(-16,17,42);
+            var offset=Course.Name==Kestrel.Venue+" GP"?new Vector3(21,12,56):new Vector3(-42,36,-47);
+            camera.LookAtFromPosition(centre+offset,centre);
+        }
         else if(world.FlyoverSite is {} site)
         {
             // Aim slightly to one side to leave room for the original
@@ -53,6 +62,7 @@ internal sealed record PostcardScene(Circuit Course,Layout Layout)
                 "Heathrow GP" => (.98f,.15f,169,.36f),
                 "Heathrow Club" => (1.86f,.25f,167,-.36f),
                 "Heathrow Runway" => (1.48f,.05f,179,-.36f),
+                Suzuka.Venue => (2.17f,.27f,124,.34f),
                 Kyalami.Venue => (.26f,.34f,118,.09f),
                 "Snetterton 300" => (-1.04f,.16f,79,.32f),
                 "Snetterton 200" => (1.76f,.25f,98,-.32f),

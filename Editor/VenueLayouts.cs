@@ -8,7 +8,10 @@ namespace TrackLab;
 public partial class Studio
 {
     readonly Circuit[] airfield=Heathrow.Create(),city=Antwerp.Create(),snetterton=Snetterton.Create();
-    readonly Circuit kyalami=Kyalami.Create();
+    readonly Circuit kyalami=Kyalami.Create(),suzuka=Suzuka.Create();
+    readonly Circuit[] kestrel=[Kestrel.GrandPrix(),Kestrel.Club()];
+    IEnumerable<Circuit> StockCircuits=>examples.Concat(airfield).Concat(city).Concat(snetterton)
+        .Append(kyalami).Append(suzuka).Concat(kestrel);
     readonly record struct VenueRoute(Circuit Design,string Source);
     VenueRoute[] venueRoutes=[];
     readonly Dictionary<Circuit,Layout> venueMaps=new();
@@ -27,7 +30,7 @@ public partial class Studio
         venueOriginArea=dialog==Dialog.Library && (keyboardFocus || usingPad) ? padArea : default;
         var routes=new List<VenueRoute>();
         string venue=ProjectStore.VenueKey(source);
-        foreach(var c in venue==Heathrow.Id?airfield:venue==Antwerp.Id?city:venue==Snetterton.Id?snetterton:venue==Kyalami.Id?[kyalami]:examples)
+        foreach(var c in StockCircuits)
             if(ProjectStore.VenueKey(c)==venue)
                 routes.Add(new(c,"ORIGINAL"));
         foreach(var c in store.LayoutsAt(source))
@@ -81,10 +84,12 @@ public partial class Studio
         IconButton(new(x,y+21,36,36),"back",CancelDialog,"Back to library  ·  Esc");
         Label(venue,x+48,y+38,23,Text,bold,0,540);
         Label(airport?"LONDON   /   CLOSED AIRFIELD":source.VenueId==Antwerp.Id?"BELGIUM   /   CITY STREETS":source.VenueId==Snetterton.Id?"NORFOLK   /   ENGLAND":
-            source.VenueId==Kyalami.Id?"MIDRAND   /   SOUTH AFRICA":"CIRCUIT LAYOUTS",r,y+39,12,High,bold,1);
+            source.VenueId==Kyalami.Id?"MIDRAND   /   SOUTH AFRICA":source.VenueId==Suzuka.Id?"MIE   /   JAPAN":
+            source.VenueId==Kestrel.Id?"FICTIONAL   /   FOREST CIRCUIT":"CIRCUIT LAYOUTS",r,y+39,12,High,bold,1);
         Label(airport?"One pit straight, three routes. Pick a layout or design your own across the apron.":
             source.VenueId==Antwerp.Id?"From the Scheldt quays to the old town and the docks. Start on the south quay.":
             source.VenueId==Snetterton.Id?"Choose the full circuit, the shorter 200 or the independent 100 infield loop.":
+            source.VenueId==Kestrel.Id?"Both routes pass under the bridge after Turn 1 and cross it on the way back.":
             "Open a route to edit it, or create a layout to try a different course at this venue.",x,y+80,15,Dim);
         int start=venuePage*RoutesPerPage;
         circuitChoices.Clear();
@@ -119,6 +124,9 @@ public partial class Studio
                     "Snetterton 200"=>"Wilson to Chapman shortcut",
                     _=>"Infield loop via Firmans" }
                 : row.Source=="ORIGINAL" && c.VenueId==Kyalami.Id ? "Leeukop crest to Mineshaft"
+                : row.Source=="ORIGINAL" && c.VenueId==Suzuka.Id ? "The Esses, Spoon and 130R"
+                : row.Source=="ORIGINAL" && c.VenueId==Kestrel.Id ?
+                    (c==kestrel[0]?"Summit hairpin and forest esses":"Valley loop and banked return")
                 : !c.Closed?"Open draft":l.Conflict!=null?"Check course in Design":"Closed circuit";
             Label(caption,left,y+324,13,Dim,null,0,246);
             var open=new Rect2(left,y+352,103,40);

@@ -30,11 +30,19 @@ internal readonly record struct BarrierResponse(float Stroke,float Capacity,floa
         float absorbed=Math.Min(energy*.40f,Capacity*.36f);
         load=MathF.Sqrt(Math.Max(0,closing*closing-2*absorbed/mass));
         float bounce=Rebound*closing*(1-.45f*fraction);
-        var tangent=incoming-speed*n;
-        float friction=Friction*(1-.32f*wetness);
-        tangent*=Math.Max(0,1-friction*closing/Math.Max(.001f,tangent.Length()));
-        V outgoing=tangent+Math.Max(speed,bounce)*n;
-        float turn=Math.Clamp(yaw*.56f+leverage*closing*.34f/inertia,-3.6f,3.6f);
+        // Friction opposes the motion at the contact patch. A dragging
+        // corner can turn the car even if its centre has no lateral slip.
+        // Tangential scraping through bodywork couples less strongly to
+        // the chassis than the normal blow. Limit friction to sticking.
+        V tangent=SurfaceMap.Right(n);
+        float armAlongNormal=V.Dot(arm,n);
+        float along=V.Dot(incoming,tangent);
+        float slip=along+yaw*armAlongNormal;
+        float scrape=.12f*armAlongNormal/inertia;
+        float friction=Friction*(1-.32f*wetness)*closing;
+        float impulse=Math.Clamp(-slip/(1+armAlongNormal*scrape),-friction,friction);
+        V outgoing=tangent*(along+impulse)+Math.Max(speed,bounce)*n;
+        float turn=Math.Clamp(yaw*.56f+leverage*closing*.34f/inertia+impulse*scrape,-3.6f,3.6f);
         // Cap combined translational and rotational energy even when the
         // contact is driven primarily by yaw. Inertia here is I / mass.
         float before=incoming.LengthSquared()+inertia*yaw*yaw;

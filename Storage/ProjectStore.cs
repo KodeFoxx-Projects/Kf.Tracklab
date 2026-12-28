@@ -341,6 +341,8 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
             if (!ValidName(c.VenueName) || c.VenueId is null ||
                 !(c.VenueId == Heathrow.Id ? c.VenueName == Heathrow.Venue :
                   c.VenueId == Kyalami.Id ? c.VenueName == Kyalami.Venue :
+                  c.VenueId == Suzuka.Id ? c.VenueName == Suzuka.Venue :
+                  c.VenueId == Kestrel.Id ? c.VenueName == Kestrel.Venue :
                   c.VenueId == Snetterton.Id ? c.VenueName == Snetterton.Venue :
                   c.VenueId == Antwerp.Id ? c.VenueName == Antwerp.Venue :
                   c.VenueId.Length == 70 && c.VenueId.StartsWith("local-",StringComparison.Ordinal) &&
