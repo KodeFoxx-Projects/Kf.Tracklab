@@ -8,7 +8,7 @@ const mode=process.argv[2] ?? 'check';
 if(!['check','refresh'].includes(mode)) throw new Error('Use check or refresh');
 const id=readFileSync(resolve(root,'project.godot'),'utf8').match(/^config\/build_id="(\d+\.\d+-\d{8}\.\d{6})"$/m)?.[1];
 if(!id) throw new Error('Missing or invalid project build ID');
-const tour=id.startsWith('0.5-');
+const tour=/^0\.[56]-/.test(id);
 // The banner, still and Kyalami chase are selected by hand. Refresh only probe captures.
 const shots=tour ? {'05-first-drive':'First-Shape','05-lesson-compare':'Lesson-Compare','05-replay92-PitWheel':'Replay-PitWheel'}
     : {about:'About','intro-brakes':'Intro-Brakes',brakes:'Brakes',library:'Library',graphics:'Graphics','pit-wall':'Pit-wall',overhead:'Intro-Overhead',approach:'Intro-Approach',sun:'Intro-Pass',grid:'Intro-Grid',livery:'Intro-Livery',elevation:'Elevation',garage:'Setup',hotlap:'Hotlap',
@@ -41,19 +41,19 @@ const downloads=[...readme.matchAll(/\]\(https:\/\/github\.com\/KodeFoxx-Project
 // A release binary can be in review before its downloads are public.
 // Removing the review notice restores the exact current-stamp check.
 const development=readFileSync(resolve(root,'Editor/BuildInfo.cs'),'utf8').includes('Development ');
-const reviewing=tour && readme.includes('**0.5 is in review.**') &&
-    readme.includes('**0.4 is the published release.**');
+const reviewing=id.startsWith('0.6-') && readme.includes('**0.6 is in review.**') &&
+    readme.includes('**0.5 is the published release.**');
 const downloadId=development || reviewing ? downloads.find(file=>file.endsWith('-Windows.zip'))
     ?.match(/\/TrackLab-(\d+\.\d+-\d{8}\.\d{6})-Windows\.zip$/)?.[1] : id;
 if(!downloadId) throw new Error('Missing published Windows build ID');
-if((development || reviewing) && tour && downloadId!=='0.4-20261222.021519')
-    throw new Error('Unpublished 0.5 must link to the published 0.4 build');
+if((development || reviewing) && id.startsWith('0.6-') && downloadId!=='0.5-20261226.205758')
+    throw new Error('Unpublished 0.6 must link to the published 0.5 build');
 const series=downloadId.split('-')[0];
 const olderFilms=['0.1','0.2','0.3'].includes(series);
 const releaseFiles=[downloadId+'-Windows.zip',downloadId+'-SHA256SUMS.txt'];
 if(series!=='0.3') releaseFiles.push(downloadId+'-macOS.zip');
 if(olderFilms) releaseFiles.push('Intro.mp4','Broadcast.mp4','Incident.mp4');
-if(series==='0.4' || series==='0.5') {
+if(!olderFilms) {
     releaseFiles.push('Intro.mp4');
     const film=resolve(root,'docs/media/TrackLab-Intro.mp4');
     const header=Buffer.alloc(16);

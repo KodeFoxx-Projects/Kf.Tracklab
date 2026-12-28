@@ -1,5 +1,12 @@
 # TrackLab release notes
 
+## TrackLab 0.6 development
+
+Build `0.6-20261228.220434` · Preview 127
+
+- Development builds keep saves, settings and engine logs in `Preview-0.6`. The public downloads remain on 0.5 build 126.
+- Developers can run isolated Godot checks through the optional [local Codex bridge](docs/Godot-MCP.md).
+
 ## [TrackLab 0.5](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.5) · Draw it, drive it, teach it, watch it
 
 Build `0.5-20261226.205758` · Release 0.5 · Build 126

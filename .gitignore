@@ -1,5 +1,6 @@
 .godot/
 .tools/
+/.codex/config.toml
 Builds/*
 !Builds/.gdignore
 **/bin/

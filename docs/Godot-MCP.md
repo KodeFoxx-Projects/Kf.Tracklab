@@ -1,0 +1,33 @@
+# Godot checks in Codex
+
+Use this optional bridge when a change needs a repeatable run of the actual C# game. Most of the scene is assembled by `Studio.cs` at runtime. Looking at `Main.tscn` alone misses the menus and driving systems.
+
+For live scene inspection, consider [OREBRON's editor bridge](https://github.com/OREBRON/godot-mcp). For C# script introspection, evaluate [blentz/godot-mcp](https://github.com/blentz/godot-mcp) against our pinned .NET build first. Neither external server is required here.
+
+## Set up one checkout
+
+Install Python 3.9 or newer, Codex CLI and the [source build prerequisites](../README.md#run-from-source). From the repository root, build and import once with the smoke command for your platform. Repeat after changing C# or assets.
+
+| Platform | Register the project tools |
+| --- | --- |
+| macOS | `python3 -B tools/godot_mcp.py --setup` |
+| Windows | `python -B tools/godot_mcp.py --setup` |
+
+The setup creates a local, Git-ignored `.codex/config.toml` with absolute paths. If a config already exists it prints the section to merge and leaves your file alone. Use `codex mcp get tracklab_godot` from this checkout to verify the command. Open a new Codex session in the trusted checkout. If you move it, update the paths. To disconnect, remove only the `[mcp_servers.tracklab_godot]` section.
+
+The server looks for the Godot .NET executable in `GODOT`, the same local `.tools` location as the preview scripts, then `godot` on PATH. If your desktop app has a different PATH, add `env = { GODOT = 'absolute path to the executable' }` inside the server section. Use the console executable on Windows.
+
+## Pick the smallest useful check
+
+Ask Codex to run `godot_project` and report the editor version, build ID and Debug assembly status. Then ask for `godot_probe` with one of these names.
+
+| Probe | Use it for |
+| --- | --- |
+| `smoke` | Launch and basic circuit editor behavior |
+| `keyboard`, `gamepad` | Keyboard navigation or simulated controller input |
+| `intro-controls`, `loading` | Opening controls, loading transitions and audio handoff |
+| `pit-crew` | Pit service behavior |
+
+The [server](../tools/godot_mcp.py) uses [MCP over standard input and output](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports). No listener, editor add-on or Python packages are needed. It accepts fixed checks only. Each runs in a fresh headless process through the same [probe runner](../tools/check_archives.py) used for package verification. It checks the runtime build ID, engine diagnostics, success marker and clean shutdown. Temporary logs and saves are deleted on exit.
+
+For a failure, repeat the corresponding [preview command](../README.md#run-from-source) with a fresh log and append e.g. `--loading-probe` after `--smoke`. Follow [logging.md](../logging.md) for private local review. Use a real display for visuals and frame pacing, speakers for audio and a physical controller for device checks. This bridge does not modify a running editor or a player's game.

@@ -57,6 +57,10 @@ def is_04_or_later(manifest):
     return not manifest["buildId"].startswith(("0.1-", "0.2-", "0.3-"))
 
 
+def is_05_or_later(manifest):
+    return is_04_or_later(manifest) and not manifest["buildId"].startswith("0.4-")
+
+
 def verify_intro(archive, name):
     # Compare against the validated film in the release checkout, not a second
     # ZIP or an untrusted checksum supplied inside the archive.
@@ -125,7 +129,7 @@ def inspect_archive(path, target, manifest):
         if not manifest["buildId"].startswith("0.1-"):
             needed(prefix+"Licenses/SQLite-LICENSE.txt")
             needed(prefix+"Licenses/Radio-LICENSE.txt")
-        if manifest["buildId"].startswith("0.5-") and manifest.get("buildNumber",0)>=67:
+        if is_05_or_later(manifest) and manifest.get("buildNumber",0)>=67:
             credits=archive.read(needed(prefix+"Licenses/Audio-LICENSE.txt")).decode("utf-8-sig")
             for item in ("Joseph SARDIN", "CC0 1.0", "s0965.html", "s1776.html", "s0235.html", "s1293.html",
                          "gun_release.wav", "gun_tighten.wav", "panel_strike.wav", "rim_strike.wav", "roof_rain.wav"):
@@ -296,7 +300,7 @@ def repeat_teardown(game, manifest):
 
 
 def check_mesh_lifetime(game, root, manifest):
-    if not manifest["buildId"].startswith("0.5-") or manifest.get("buildNumber", 0) < 73:
+    if not is_05_or_later(manifest) or manifest.get("buildNumber", 0) < 73:
         return
     # The Intel failure surfaced after ordinary restarts had all passed.
     # Run the same strict workload twice on each native Mac architecture.
@@ -328,7 +332,7 @@ def verify_mesh_lifetime_run(game, folder, manifest):
 
 
 def check_fps_preferences(game, manifest):
-    if manifest["buildId"].startswith("0.5-") and manifest.get("buildNumber", 0) >= 90:
+    if is_05_or_later(manifest) and manifest.get("buildNumber", 0) >= 90:
         # check_fps shares the archive fault detector. Import it only for
         # eligible native runs. This tests persistence without a display.
         from check_fps import verify
@@ -391,7 +395,7 @@ def smoke_native(files, manifest):
                 print("Passed packaged loading media, rotation and mixer on", sys.platform, flush=True)
         # Reproduce #191 and #194 against the exact same staged binaries on
         # Windows, Intel Mac and Apple silicon. Keep earlier release gates intact.
-        if manifest["buildId"].startswith("0.5-"):
+        if is_05_or_later(manifest):
             if manifest.get("buildNumber", 0) >= 69:
                 cards = 18 if manifest["buildNumber"] >= 103 else 17 if manifest["buildNumber"] >= 85 else 14
                 run_probe(game, root/"cards", f"Circuit cards passed · built-in={cards} ", "--cards-probe")

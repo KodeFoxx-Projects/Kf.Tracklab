@@ -7,7 +7,7 @@ Use one branch per release series, such as `release/0.1`. Build IDs use Brussels
 3. Run the [isolated smoke test](../README.md#run-from-source) and [test suites](../README.md#check-a-change). Inspect the file printed after `TRACKLAB_RUN_LOG=` with `node tools/review-run.mjs <file>`. Confirm that normal smoke tests report a clean exit with no warnings or errors. Keep diagnostic probes separate from regular playtests. Verify the intro credit, pit launch, manual takeover, AI handover, sector timer and reloading the saved circuit.
 4. Review the [intro shot list](../Editor/OpeningShots.cs). If the editor, car models, paint, HUD or cameras changed, [refresh the corresponding README media](#updating-the-gallery).
 5. Export on macOS with `bash tools/export.sh`. Extract each versioned ZIP into an empty directory, launch on the corresponding platform and compare the build ID with the manifest. Record any missing platform coverage as an open issue.
-6. Review the staged files, excluding the SDK, local profiles, logs and export directory. Push the release branch and link checks to the relevant issues. For the initial 0.1 release, fast-forward `main` to the same tested commit and verify both branch heads. For later changes, open a pull request for review. Keep signed distribution and publication separate from branch review.
+6. Review the staged files, excluding the SDK, local profiles, logs and export directory. Push the release branch and link checks to the relevant issues. For 0.6, fast-forward `main` to the same verified commit and check both remote branch heads. Integrate and retest concurrent work before syncing. Use a pull request if protection requires one. Keep signed distribution and publication separate from branch review.
 
 ## 0.5 candidate review
 

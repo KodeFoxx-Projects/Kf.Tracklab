@@ -7,7 +7,7 @@ import {basename, resolve, join} from 'node:path';
 function validOpening(build,end) {
     // Release 0.4 logged focus before it logged opening frames. The first
     // opening diagnostics also carried a 0.4 ID, so check the fields too.
-    if (!build.startsWith('0.5-') && end.warmWet===undefined &&
+    if (/^0\.[1-4]-/.test(build) && end.warmWet===undefined &&
         !Object.keys(end).some(k=>k.startsWith('firstSecond') || k==='firstFrameMs' || k==='secondFrameMs')) return true;
     const total=Number(end.frames), count=Number(end.firstSecondFrames), slow=Number(end.firstSecondOver50);
     const first=Number(end.firstFrameMs), second=Number(end.secondFrameMs);

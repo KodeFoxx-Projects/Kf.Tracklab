@@ -42,7 +42,7 @@ class ArchiveChecks(unittest.TestCase):
             MAC_APP+"Info.plist": plistlib.dumps(metadata),
             "manifest.json": stamp, "Licenses/TrackLab-LICENSE.txt": "licence",
         }
-        if self.manifest["buildId"].startswith(("0.3-", "0.4-", "0.5-")):
+        if self.manifest["buildId"].startswith(("0.3-", "0.4-", "0.5-", "0.6-")):
             mac["Xbox-controller.txt"] = "pair and test"
         for arch in ("arm64","x86_64"):
             data = MAC_APP+"Resources/data_Kf.TrackLab_macos_"+arch+"/"
@@ -67,7 +67,7 @@ class ArchiveChecks(unittest.TestCase):
                 entries[data+name] = "managed"
         hashes = []
         for target, entries in [("macOS",mac),("Windows",win)]:
-            if self.manifest["buildId"].startswith(("0.4-", "0.5-")):
+            if self.manifest["buildId"].startswith(("0.4-", "0.5-", "0.6-")):
                 movie = self.film.read_bytes()
                 if target == wrong_film:
                     movie = movie[:-1] + bytes([movie[-1] ^ 1])
@@ -379,7 +379,7 @@ class ArchiveChecks(unittest.TestCase):
     @patch("check_archives.run_probe")
     def test_native_mesh_lifetime_gate(self, run):
         game = self.root/"game"
-        for version, number in (("0.4", 73), ("0.5", 72), ("0.6", 73)):
+        for version, number in (("0.4", 73), ("0.5", 72)):
             check_mesh_lifetime(game, self.root, {"buildId": version+"-test", "buildNumber": number})
         run.assert_not_called()
         current = {"buildId": "0.5-test", "buildNumber": 73}
@@ -445,11 +445,12 @@ class ArchiveChecks(unittest.TestCase):
                "Intro lifetime passed · warmups=4 collections=57\n"
                "Display lifetime passed · direct=120 queued=120\n")
         for platform, number, repeats in (("darwin", 89, 1), ("win32", 90, 1),
-                                          ("darwin", 90, 2), ("darwin", 91, 2)):
+                                          ("darwin", 90, 2), ("darwin", 91, 2), ("darwin", 127, 2)):
             with self.subTest(platform=platform, number=number), patch("check_archives.sys.platform", platform):
                 run.reset_mock()
-                run.return_value = (log, "0.5-test")
-                check_mesh_lifetime(game, self.root, {"buildId": "0.5-test", "buildNumber": number})
+                build = "0.6-test" if number == 127 else "0.5-test"
+                run.return_value = (log, build)
+                check_mesh_lifetime(game, self.root, {"buildId": build, "buildNumber": number})
                 self.assertEqual(run.call_count, repeats)
                 folders = ["mesh-lifetime", "mesh-lifetime-repeat"][:repeats]
                 for call, folder in zip(run.call_args_list, folders):
@@ -466,13 +467,14 @@ class ArchiveChecks(unittest.TestCase):
     @patch("check_fps.verify")
     def test_native_fps_preferences_from_preview_90(self, verify_fps):
         game = self.root/"game"
-        for version, number in (("0.4", 90), ("0.5", 89), ("0.6", 90)):
+        for version, number in (("0.4", 90), ("0.5", 89)):
             check_fps_preferences(game, {"buildId": version+"-test", "buildNumber": number})
         verify_fps.assert_not_called()
-        for platform, number in (("darwin", 90), ("win32", 90), ("darwin", 91)):
+        for platform, number in (("darwin", 90), ("win32", 90), ("darwin", 91), ("win32", 127)):
             with self.subTest(platform=platform, number=number), patch("check_archives.sys.platform", platform):
                 verify_fps.reset_mock()
-                check_fps_preferences(game, {"buildId": "0.5-test", "buildNumber": number})
+                build = "0.6-test" if number == 127 else "0.5-test"
+                check_fps_preferences(game, {"buildId": build, "buildNumber": number})
                 verify_fps.assert_called_once_with(game)
         verify_fps.side_effect = ValueError("FPS restart failed")
         with self.assertRaisesRegex(ValueError, "FPS restart failed"):

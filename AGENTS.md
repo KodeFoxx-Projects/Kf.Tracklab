@@ -1,6 +1,6 @@
 # TrackLab development
 
-Work on `release/0.5` for Windows x64 and universal macOS. Leave the closed 0.4 release intact. Use an isolated test profile for probes and keep personal circuit files, telemetry, local map references, logs and credentials out of commits. Use `logging.md` for local run diagnostics. Confirm Windows behaviour on Windows before claiming a Windows playtest.
+Work on `release/0.6` for Windows x64 and universal macOS. Keep `main` in sync with verified changes. Leave published branches and tags through 0.5 intact. Use an isolated test profile for probes and keep personal circuit files, telemetry, local map references, logs and credentials out of commits. Use `logging.md` for local run diagnostics. Confirm Windows behaviour on Windows before claiming a Windows playtest.
 
 ## YAGNI and verification
 
@@ -12,6 +12,12 @@ These rules apply to every model and team on Windows and macOS.
 - Start with existing checks. Use temporary scripts, probes or tests for one-off verification. Preserve the evidence, then delete those temporary files and remove diagnostic hooks before committing.
 - **Zero new permanent tests is normal.** Commit a regression test only when it catches a realistic failure that types, lint and existing coverage miss. Keep it small and deterministic. Add it to CI only when the recurring protection justifies the runtime and maintenance cost.
 - Save time and tokens across agents. Share verified results, read relevant changes and rerun checks when the code, environment or risk warrants it.
+
+## Godot and Codex
+
+For engine, UI or gameplay checks, prefer the [local Godot MCP tools](docs/Godot-MCP.md) when a listed probe covers the change. Check `godot_project` first. Build the Debug assembly and import assets after changes, then use `godot_probe` with the matching check. Report the build and separate headless evidence from display, sound and hardware tests. Use the existing scripts for unsupported checks or if MCP is unavailable. No MCP dependency belongs in the player, export or CI.
+
+On a new development checkout, check `codex mcp get tracklab_godot`. If absent, run `python3 -B tools/godot_mcp.py --setup` on macOS or `python -B tools/godot_mcp.py --setup` on Windows. Preserve existing settings. Keep machine-specific paths local. Reopen Codex to pick up a new registration.
 
 ## Blender and Codex
 
@@ -34,7 +40,7 @@ When Yves asks to swarm, split the release into independent areas, name the owne
 
 In every TrackLab session on Windows and Mac, use the following nested bullet format for progress updates and the final status. During active work update roughly every minute and at milestones. Give the actual agent or team name, including the lead. Only list people or agents doing the work.
 
-- Overall 0.5 progress 8/60 (13%) — current work and blockers
+- Overall 0.6 progress 8/60 (13%) — current work and blockers
   - `windows_qa`: Verified 120/120 images. Describe the finding and next step.
   - `runtime`: Verified 5/5 workflow tests. Describe the finding and next step.
   - `suites`: Verified 41/41 records. Describe the finding and next step.
@@ -46,13 +52,13 @@ The numbers and names above are examples. Use live counts from all scoped GitHub
 
 - Show the release number and percentage with its denominator, such as closed issues out of total scoped issues. Explain changes to scope.
 - Give each agent or team its own bullet with its name, task, percentage or verified check count, findings and next action. Label estimates as estimates. Identify completed work and how the lead integrated it.
-- Include the lead’s work, tests run, branch pushes and remaining blockers. Keep Windows engineering evidence in #189 and hands-on results in #195.
+- Include the lead’s work, tests run, branch pushes and remaining blockers. Keep engineering evidence in the relevant 0.6 issue and hands-on results in #195.
 
 ## GitHub progress
 
-When a new bug surfaces, check existing issues first. Update the matching issue or file a new 0.5 bug with the affected build, observed and expected behaviour, reproduction steps and redacted evidence. Record the priority, link related tests and distinguish confirmed facts from suspected causes. Include the issue in the release totals.
+When a new bug surfaces, check existing issues first. Update the matching issue or file a new 0.6 bug with the affected build, observed and expected behaviour, reproduction steps and redacted evidence. Record the priority, link related tests and distinguish confirmed facts from suspected causes. Include the issue in the release totals.
 
-Push each verified checkpoint to `origin/release/0.5` and compare the remote branch tip with the local commit. Do this throughout the session so work can continue on another machine. Fetch and integrate concurrent changes without force-pushing. Report any unpublished work and the reason it is pending.
+Push each verified checkpoint to `origin/release/0.6`, then fast-forward `origin/main` to that same tested commit. Read both tips back. If either has advanced independently, integrate the new work and verify again before syncing. Respect branch protection and use a pull request where required. Do this throughout the session so work can continue on another machine. Fetch and integrate concurrent changes without force-pushing. Report any unpublished work and the reason it is pending.
 
 Before closing an issue, read its live description and every comment. Check for additional task lists in both. Update each original checklist, including follow-up lists in comments, and read back the changed entries. Check each verified item in the body, preserving the author's wording and unrelated edits. Leave partial or untested work unchecked. For a hardware check, link the outstanding item to the current release testing issue and specify the device, setup and expected result.
 
@@ -62,11 +68,11 @@ Close completed issues once the evidence is verified. Explain why the issue is r
 
 ### Windows handoff on every development machine
 
-For 0.5, #189 holds Windows engineering evidence and #195 is the single manual player-testing checklist for Windows and Mac. Move hands-on items into #195 with source links and stable test IDs. Link back from the original issue, preserve the requested test and report its status. Keep unresolved defects, automated tests and profiling work with engineering. Use this split for the handoff instructions below.
+For 0.6, keep engineering evidence on the relevant issue. #189 is the closed 0.5 engineering record. [#195](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/195) is the single manual player-testing checklist for Windows and Mac. Move hands-on items into #195 with source links and stable test IDs. Link back from the original issue, preserve the requested test and report its status. Keep unresolved defects, automated tests and profiling work with engineering. Use this split for the handoff instructions below.
 
-Before implementation, sort new feedback into the relevant release issues, preserve the original requests and reread the updated tasks and comments. Keep a single Windows build and hands-on QA issue per release. For 0.4, [#189](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/189) supersedes #170. Give the tester the exact build, commit, setup, linked source issues, hardware, repeatable steps, expected result and a place to record a failure.
+Before implementation, sort new feedback into the relevant release issues, preserve the original requests and reread the updated tasks and comments. Keep one hands-on QA checklist per release. Give the tester the exact build, commit, setup, linked source issues, hardware, repeatable steps, expected result and a place to record a failure.
 
-When implementation and local verification are complete and only Windows gameplay or hardware checks remain, move those pending checks to the Windows QA issue. Keep them unchecked there and link back to each original. Replace each transferred source checkbox with a labelled link describing what was moved. Record the transfer, checked work, proof and outstanding tests in the source issue, then close the completed implementation issue. Read both sides back. Do not mark an unperformed test as passed. Leave unresolved defects or incomplete changes open, and reopen the relevant issue on regression.
+When implementation and local verification are complete and only Windows gameplay or hardware checks remain, move those pending checks to #195. Keep them unchecked there and link back to each original. Replace each transferred source checkbox with a labelled link describing what was moved. Record the transfer, checked work, proof and outstanding tests in the source issue, then close the completed implementation issue. Read both sides back. Do not mark an unperformed test as passed. Leave unresolved defects or incomplete changes open, and reopen the relevant issue on regression.
 
 Include an in-engine screenshot or a short redacted measurement when it helps review a visual or performance change. Use fixed commit links and isolated profiles. Never attach a private screenshot underlay, raw log, player trace or machine path. Include the build and platform in written results. Keep Mac, GitHub Actions and hands-on Windows evidence separate.
 

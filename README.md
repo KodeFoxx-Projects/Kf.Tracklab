@@ -92,12 +92,12 @@ For a playtest, **F8** marks a moment and **Shift + F8** reveals the local log. 
 Install Git with SHA-256 support, [Godot 4.8 .NET](https://godotengine.org/download/archive/4.8-stable/) and the [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0) specified by [global.json](global.json). Put `dotnet` on your PATH. For the preview scripts, put `godot` on your PATH or set `GODOT` to the editor executable. The first restore needs NuGet access.
 
 ```sh
-git clone --branch release/0.5 https://github.com/KodeFoxx-Projects/Kf.Tracklab.git
+git clone --branch release/0.6 https://github.com/KodeFoxx-Projects/Kf.Tracklab.git
 cd Kf.Tracklab
 dotnet build Kf.TrackLab.csproj -c Release
 ```
 
-The preview scripts build the debug project, import assets and start the game. A normal launch from a **Release 0.5** checkout also uses the stable profile. Use the second command on each platform for a smoke test with temporary saves and a separate engine log.
+The preview scripts build the debug project, import assets and start the game. **Development 0.6** keeps its saves and logs in `Preview-0.6`. The [published 0.5 source](https://github.com/KodeFoxx-Projects/Kf.Tracklab/tree/v0.5) uses the stable profile. Use the second command on each platform for a smoke test with temporary saves and a separate engine log.
 
 **Windows x64 · PowerShell**
 
@@ -114,6 +114,8 @@ bash tools/preview.sh --headless --log-file "$(mktemp)" -- --smoke
 ```
 
 ### Check a change
+
+For isolated Godot checks in Codex, see the optional [Godot MCP setup](docs/Godot-MCP.md).
 
 ```sh
 dotnet run -c Release --project Tests/GeometryTests.csproj

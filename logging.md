@@ -1,8 +1,8 @@
 # TrackLab playtest logging
 
-## 0.5 preview isolation
+## 0.6 preview isolation
 
-Development and Beta builds use `Preview-0.5` under the TrackLab profile. Godot opens its engine log before the game selects a profile. The version stamp sends that log to `user://Preview-0.5/logs/godot.log` so starting a preview leaves the stable player's log history intact. Stable builds use `user://logs/godot.log`. Keep both sets of logs local. Record redacted Windows engineering results in #189 and player observations in #195.
+Development and Beta builds use `Preview-0.6` under the TrackLab profile. Godot opens its engine log before the game selects a profile. The version stamp sends that log to `user://Preview-0.6/logs/godot.log` so starting a preview leaves the stable player's log history intact. Stable builds use `user://logs/godot.log`. Keep both sets of logs local. Record redacted engineering results in the relevant 0.6 issue and player observations in #195.
 
 ## Scene lab in 0.5
 
