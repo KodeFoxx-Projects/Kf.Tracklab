@@ -1,5 +1,13 @@
 # TrackLab playtest logging
 
+## macOS startup and shutdown
+
+Use `bash tools/preview.sh` for desktop launches. For direct windowed tests run `source tools/env.sh && require_godot_display` in the same shell first. An isolated command can have an Aqua manager but no access to the desktop. Use the headless MCP for supported checks, or an approved graphical session for a real window. Never loop a launch that failed before the engine banner.
+
+1. Match the launch time, binary and PID with the macOS crash report in Console, the engine log and the isolated session. A missing log alone does not identify a cause.
+2. A main-thread abort at `_RegisterApplication` during `NSApplication` initialization happened before game startup in #276. Check desktop access first. A managed exception after the banner or a .NET finalizer fault on shutdown is a different failure. Capture the first failing stage and stack before changing code.
+3. Check both output streams and the exit code after the last success marker. For a suspected teardown fault use `python3 tools/check_teardown.py "$GODOT" --project "$PWD"` after a Debug build and import. Record the workload, clean exits and any new report count. Keep identifiers, profiles and raw reports local.
+
 ## 0.6 preview isolation
 
 Development and Beta builds use `Preview-0.6` under the TrackLab profile. Godot opens its engine log before the game selects a profile. The version stamp sends that log to `user://Preview-0.6/logs/godot.log` so starting a preview leaves the stable player's log history intact. Stable builds use `user://logs/godot.log`. Keep both sets of logs local. Record redacted engineering results in the relevant 0.6 issue and player observations in #195.

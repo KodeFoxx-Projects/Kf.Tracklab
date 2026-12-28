@@ -10,6 +10,7 @@ if [[ $# -gt 1 || ( $mode != intro && $mode != broadcast && $mode != incident ) 
     echo "Usage: bash tools/capture-intro.sh [intro|broadcast|incident]" >&2
     exit 64
 fi
+require_godot_display
 if [[ $mode == incident ]]; then
     frames=750
     movie=Builds/TrackLab-Incident.mp4

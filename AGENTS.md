@@ -15,6 +15,8 @@ These rules apply to every model and team on Windows and macOS.
 
 ## Godot and Codex
 
+On macOS, use headless probes wherever possible. Before any direct windowed Godot launch, source `tools/env.sh` and run `require_godot_display` in the same execution context. If it fails, do not start a graphical process there. Use an approved desktop session for display checks. A failed AppKit registration can abort before the first Godot log line. Compare the native crash thread and timestamp with the probe PID, engine log and session exit before attributing a crash to the game. See [launch diagnostics](logging.md#macos-startup-and-shutdown).
+
 For engine, UI or gameplay checks, prefer the [local Godot MCP tools](docs/Godot-MCP.md) when a listed probe covers the change. Check `godot_project` first. Build the Debug assembly and import assets after changes, then use `godot_probe` with the matching check. Report the build and separate headless evidence from display, sound and hardware tests. Use the existing scripts for unsupported checks or if MCP is unavailable. No MCP dependency belongs in the player, export or CI.
 
 On a new development checkout, check `codex mcp get tracklab_godot`. If absent, run `python3 -B tools/godot_mcp.py --setup` on macOS or `python -B tools/godot_mcp.py --setup` on Windows. Preserve existing settings. Keep machine-specific paths local. Reopen Codex to pick up a new registration.
