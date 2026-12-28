@@ -511,6 +511,8 @@ public sealed partial class HotLap
     internal int DemonstrationCount => _demonstrations.Count;
     float[]? _paceHints;
     internal V[] DrivingLine => Attacking ? PlannedTrajectory().Line : PreparationLine;
+    internal V[]? DrivingReference => Attacking && _baseTrajectory is {} original &&
+        original.Line!=_attackLine ? original.Line : null;
     internal void ClearDemonstrations()
     {
         if (_demonstrations.Count>0) { _demonstrations.Clear(); _linesChanged=true; }

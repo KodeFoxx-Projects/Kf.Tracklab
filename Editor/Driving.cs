@@ -308,9 +308,12 @@ public partial class Studio
     {
         // AI changes can arrive at the very same crossing as a manual
         // best. A hidden guide needs no brake estimate or mesh upload.
-        if(practice!=null || recordRace || tvTest || !CurrentGuide || displayedLine==race.DrivingLine) return;
+        if(practice!=null || recordRace || tvTest || !CurrentGuide) return;
+        var active=race.DrivingLine;
+        var reference=WatchingPlan?race.DrivingReference:null;
+        if(displayedLine==active && displayedReference==reference) return;
         ulong started=Time.GetTicksUsec();
-        DrawRoute(race.DrivingLine);
+        DrawRoute(active,reference);
         frameTimings.First(FrameEvent.Guide);
         frameTimings.Current.Guide+=Time.GetTicksUsec()-started;
     }
@@ -589,6 +592,7 @@ public partial class Studio
         PlaceCar(model,race.Position,race.Forward,altitude);
         model.Animate(dt*race.Speed*(race.Gear<0?-1:1),race.Steering*.39f,race.Brake>.1f);
         model.ApplyRecordedSpin(model.WheelAngles(race),default,0);
+        model.PoseSuspension(race.PitchLoad);
         model.SetRevLights(RaceCar.LightCount(race.Rpm));
         model.BrakeHeat(dt,race.Gear<0?0:race.Brake,race.Speed);
         model.ServiceVariation=race.CompletedStops%3;

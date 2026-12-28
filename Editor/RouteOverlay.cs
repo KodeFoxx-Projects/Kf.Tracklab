@@ -231,11 +231,12 @@ public partial class Studio
         guide = new RaceLine(track,layout);
         DrawRoute(guide.Positions);
     }
-    V[]? displayedLine;
-    void DrawRoute(V[] p)
+    V[]? displayedLine,displayedReference;
+    void DrawRoute(V[] p,V[]? reference=null)
     {
         if(guide==null) return;
         displayedLine=p;
+        displayedReference=reference;
         var car=Vehicle.For(carClass);
         brakeSpeeds=HotLap.BrakingFor(car).Estimate(layout,p,car.Power,car.DriveForce,car.Mass+.5f*car.FuelMass);
         trace.ClearSurfaces();
@@ -257,11 +258,21 @@ public partial class Studio
             if (i%5==4) continue;
             float acc=(brakeSpeeds[i+1]-brakeSpeeds[i])*brakeSpeeds[i]/Math.Max(.1f,b.Distance-a.Distance);
             Color tint=acc< -2? SlowColor : acc<1 && brakeSpeeds[i]<50 ? CoastColor : GoColor;
-            V r1=SurfaceMap.Right(a.Tangent)*.54f, r2=SurfaceMap.Right(b.Tangent)*.54f;
+            V rightA=SurfaceMap.Right(a.Tangent),rightB=SurfaceMap.Right(b.Tangent);
             float da=CircuitWorld.BankGrade(a),db=CircuitWorld.BankGrade(b);
-            Quad(p[i]-r1,p[i]+r1,p[i+1]+r2,p[i+1]-r2,tint,
-                a.Height+V.Dot(p[i]-a.Position,SurfaceMap.Right(a.Tangent))*da,
-                b.Height+V.Dot(p[i+1]-b.Position,SurfaceMap.Right(b.Tangent))*db,da*.54f,db*.54f,tint==GoColor?0:1);
+            void Ribbon(V[] path,float radius,Color color,float zone)
+            {
+                V from=path[i],to=path[i+1],r1=rightA*radius,r2=rightB*radius;
+                Quad(from-r1,from+r1,to+r2,to-r2,color,
+                    a.Height+V.Dot(from-a.Position,rightA)*da,b.Height+V.Dot(to-b.Position,rightB)*db,
+                    da*radius,db*radius,zone);
+            }
+            Ribbon(p,.54f,tint,tint==GoColor?0:1);
+            // Same mesh and bank as the live line. Only paint the previous
+            // line where there is room for a distinct, thin dashed stroke.
+            if(reference!=null && i%5 is 0 or 2 &&
+               V.DistanceSquared(reference[i],p[i])>.5f && V.DistanceSquared(reference[i+1],p[i+1])>.5f)
+                Ribbon(reference,.15f,AiPaint,1);
         }
         for(int i=0;i<guide.Sectors.Length;i++)
         {

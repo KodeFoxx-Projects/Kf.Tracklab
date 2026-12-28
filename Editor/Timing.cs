@@ -242,7 +242,7 @@ public partial class Studio
         if(cue.State!=TeachingState.Hidden && (uint)cue.Knot<(uint)apexDistance.Length)
         {
             var turn=origin+MapPoint(OnLap(apexDistance[cue.Knot]))*scale;
-            Color tint=cue.State switch {TeachingState.Learned=>GoColor,TeachingState.Trying=>AiPaint,_=>HumanPaint};
+            Color tint=cue.State switch {TeachingState.Learned=>GoColor,TeachingState.Trying or TeachingState.Adopted=>AiPaint,_=>HumanPaint};
             DrawArc(turn,11,0,Mathf.Tau,32,Shade,5,true);
             DrawArc(turn,11,0,Mathf.Tau,32,tint,2.5f,true);
         }

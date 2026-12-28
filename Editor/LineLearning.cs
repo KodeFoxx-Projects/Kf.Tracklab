@@ -23,6 +23,9 @@ public partial class Studio
         public int Misses;
     }
     AppliedPlan? appliedPlan;
+    ulong? referenceKeptAt;
+    bool WatchingPlan=>appliedPlan is {Retire:false} && race.AutoDrive && !HardPushActive &&
+        race.DemonstrationCount==0 && !race.PitRequested && !race.StagingCrash && race.Damage==0;
     Task<Dictionary<int,string>>? pendingLessons;
     Task<Dictionary<int,string>>? pendingObservations;
     LineCoach? weatherRecorder;
@@ -132,6 +135,7 @@ public partial class Studio
 
     void StopLineTrials()
     {
+        referenceKeptAt=null;
         EndHardPush("");
         pushReport="";
         StopLessonTrials();
@@ -427,7 +431,11 @@ public partial class Studio
             crossed && race.LastCrossingFlying && !race.LastCrossingTimed ||
             !race.SamePushSetup(plan.Setup)) return;
         var result=done.Result;
-        if(result.Choices.Count==0 || !(result.Trial<result.Baseline)) return;
+        if(result.Choices.Count==0 || !(result.Trial<result.Baseline))
+        {
+            referenceKeptAt=Godot.Time.GetTicksMsec();
+            return;
+        }
         foreach(var pair in result.Choices) race.UseLine(pair.Key,pair.Value);
         appliedPlan=new(plan,result);
         Brief($"AI {(result.Recalled?"rechecked":"tested")} {result.Choices.Count} line changes · {result.Baseline-result.Trial:F3} s faster · {race.Compound}");

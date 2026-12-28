@@ -1,4 +1,24 @@
-# Automatic racing lines in 0.5
+# Automatic racing lines
+
+## What changed in 0.6
+
+Watch an AI Push run with the guide on. The map rings the next changed turn. The speed colours follow the AI’s plan. Cyan dashes show the original path where the two lines separate enough to read. **Test lap** is the gain for the whole first private lap, including all changed turns. The **Learned pace** percentage tracks a separate speed adjustment from grip and tracking errors. Taking control removes the extra stroke and gives your own corner lessons priority.
+
+![Circuit Zolder from the chase camera. The AI stays left of the original cyan line for a later T10 apex.](media/06-line-chase.jpg)
+
+[See the same pass from above](media/06-line-aerial.jpg) · [See Meadow Club retain its reference](media/06-line-retained.jpg)
+
+The [background worker](../Racing/LineTrials.cs) checks a saved plan first. If the dry corner drills fail to find a repeatable gain, it now tries up to twelve alternative plans, including linked corners. The wet search already did this. Each candidate and reference starts with matching fuel, tyres, weather and pace. **Both clean flying laps must improve by more than 20 ms each.** The driver waits for a timing crossing if the result arrives mid-lap. Private results never enter the timing tower. With recording enabled a faster comparable live lap can save the proposal for rechecking. Two consecutive comparable laps more than 60 ms slower than the slower reference restore the original.
+
+### Matched check for [#260](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/260)
+
+On macOS, a disposable Release simulation called `LineTrials.Automatic` from fresh dry Push starts across five classes and the 19 circuits in the preview 127 teaching matrix. Against preview 127 physics the fallback raised accepted plans from **71/95 to 74/95**. A separate comparison with 0.6 load transfer enabled went from **69/95 to 75/95**, keeping all 69 original winners. The ordinary `--teaching` scan measures drill proposals before this fallback.
+
+The six additional plans with load transfer were Spa GT and Clio Cup at T1, Snetterton 100 Clio Cup at T5, Kyalami Formula at T5 and Kyalami GT and M2 CS at T16. The first four used a late apex, the final two a V-line. At Spa the GT reference laps of 141.882 and 140.280 s became 141.840 and 140.238 s.
+
+The captures above use an isolated macOS Godot 4.8 Debug session at 960 × 600, dry Push with the default compound. At Circuit Zolder the Formula car changed five turns. The first private lap fell from 70.074 to 69.413 s and the paths separated by up to 1.55 m near T10. The probe checked manual handover and AI return. At Meadow Club the GT kept the reference and the extra stroke remained absent.
+
+## 0.5 adoption checks
 
 Windows x64, Godot 4.8 .NET, Release, headless. Tested in the packaged preview 80 (`0.5-20261222.122917`) with the [adoption probe](../Editor/LineAdoptionChecks.cs). Run `--headless -- --smoke --line-adoption-probe` with the preview executable. This creates a disposable profile.
 

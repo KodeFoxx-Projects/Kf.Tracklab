@@ -8,7 +8,7 @@ public partial class Studio
     int latestLearned=-1;
     ulong learnedAt;
 
-    enum TeachingState { Hidden, Approach, Showing, Learned, Trying, Pending, Feedback }
+    enum TeachingState { Hidden, Approach, Showing, Learned, Trying, Pending, Feedback, Testing, Queued, Retained, Adopted }
     readonly record struct TeachingCue(TeachingState State,int Knot,float Progress,float Metres=0,int Pending=0);
 
     string TeachingBlock => changingWeather?"Weather practice":coach==null?"Recording off":pendingLessons!=null?"Loading lines":
@@ -27,8 +27,36 @@ public partial class Studio
 
     TeachingCue TeachingStatus()
     {
-        if(coach==null || pendingLessons!=null || practice!=null || racePaused || hudHidden ||
+        if(practice!=null || racePaused || hudHidden ||
             race.StagingCrash || race.NeedsRecovery || inRecovery) return default;
+        var cue=PlayerTeachingStatus();
+        if(cue.State!=TeachingState.Hidden || firstDrive!=null || !race.AutoDrive ||
+           changingWeather || race.PitRequested || race.Damage>0 || HardPushActive ||
+           race.DemonstrationCount!=0 || race.Flag is not (TrackFlag.None or TrackFlag.Green)) return cue;
+        if(trials!=null)
+            return new(trials.IsCompletedSuccessfully && trials.Result.Choices.Count>0?
+                TeachingState.Queued:TeachingState.Testing,-1,0);
+        if(referenceKeptAt is {} at && Time.GetTicksMsec()-at<6500) return new(TeachingState.Retained,-1,0);
+        if(!WatchingPlan) return default;
+
+        // Keep the turn highlighted briefly after the apex, including
+        // across the start line. The measured gain belongs to the whole lap.
+        float road=(layout.StartDistance+race.Progress)%layout.Length;
+        int next=-1;
+        float best=layout.Length;
+        foreach(int knot in appliedPlan!.Result.Choices.Keys)
+        {
+            float delta=(apexDistance[knot]-road+25+layout.Length)%layout.Length;
+            if(delta>=best) continue;
+            next=knot;
+            best=delta;
+        }
+        return next<0?default:new(TeachingState.Adopted,next,0);
+    }
+
+    TeachingCue PlayerTeachingStatus()
+    {
+        if(coach==null || pendingLessons!=null) return default;
         TeachingCue Pending()
         {
             int count=coach.PendingCount;
@@ -97,6 +125,33 @@ public partial class Studio
                 requestedTest?"AI push queued":program==RunPlan.LongRun?"Pause · Test my corners":
                 coach?.NeedsReference==true?"Waiting for an AI push":"Waiting for an exit test";
             Label(status,x+13,y+h*.66f,15,White,bold,0,211);
+            return y+h+6;
+        }
+        if(cue.State is TeachingState.Testing or TeachingState.Queued or TeachingState.Retained)
+        {
+            var (heading,note)=cue.State switch {
+                TeachingState.Testing=>("AI   /   TESTING LINES","Two private laps to beat"),
+                TeachingState.Queued=>("AI   /   FASTER LINE","Waiting for the start line"),
+                _=>("AI   /   REFERENCE KEPT","No repeatable lap gain")
+            };
+            Label(heading,x+13,y+h*.29f,12,AiPaint,bold);
+            Label(note,x+13,y+h*.66f,14,White,bold,0,211);
+            return y+h+6;
+        }
+        if(cue.State==TeachingState.Adopted)
+        {
+            var result=appliedPlan!.Result;
+            string choice=LineNames[(int)result.Choices[cue.Knot]].ToUpperInvariant();
+            bool usingLine=race.DrivingReference!=null;
+            string phase=usingLine?"AI":program==RunPlan.LongRun?"AI PUSH":"AI NEXT LAP";
+            Label($"T{layout.TurnNumber(cue.Knot)}   /   {phase}   ·   {choice}",x+13,y+h*.23f,12,AiPaint,bold,0,211);
+            Label($"Test lap   −{Number(result.Baseline-result.Trial,"0.000")} s",x+13,y+h*.52f,15,White,bold,0,211);
+            if(CurrentGuide && usingLine)
+            {
+                for(int n=0;n<3;n++) Box(new(x+13+11*n,y+h*.81f-1,7,2),AiPaint);
+                Label("Original line",x+53,y+h*.81f,11,White,bold);
+            }
+            else Label("Faster on both test laps",x+13,y+h*.81f,11,White,bold);
             return y+h+6;
         }
         var lesson=coach!.Lesson(cue.Knot)!;

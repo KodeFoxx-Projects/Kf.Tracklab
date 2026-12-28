@@ -109,6 +109,8 @@ public partial class Studio
             coach?.Lesson(latestLearned) is {Active:true} lesson?LessonDetail(layout.TurnNumber(latestLearned),lesson):
             techniqueNote.Length>0?techniqueNote:
               lessonTrials!=null?"Testing your saved corners on a private AI lap…":
+              WatchingPlan?"The AI beat both private laps by over 0.020 s each. Cyan dashes mark the original line on attack.":
+              referenceKeptAt!=null?"AI kept the original line. A new line must beat both private laps by over 0.020 s each.":
               runId.Length==0?"Enable recording in Run history before starting your next session.":
               "Clean corners can teach the AI even when the lap is invalid.";
         if(CanTestMyCorners)

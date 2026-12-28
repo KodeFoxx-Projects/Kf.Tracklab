@@ -41,9 +41,14 @@ internal static class LineTrials
                 {SecondBaseline=before.Second,Recalled=recalled}:empty;
         }
         if(saved!=null && Confirm(saved,true) is {Recalled:true} restored) return restored;
-        if(!wet) return Confirm(Evaluate(track,layout,guide,setup.Car,cancel).Choices,false);
-        // A rolling dry drill cannot reproduce water displaced on the out
-        // lap. Search matched two-lap stints with a fresh water map instead.
+        if(!wet)
+        {
+            var proposal=Confirm(Evaluate(track,layout,guide,setup.Car,cancel).Choices,false);
+            if(proposal.Choices.Count!=0) return proposal;
+        }
+        // A rolling drill can miss a linked exit or fail to reproduce the
+        // session's fuel, tyres and surface. Try the same capped line-only
+        // search used in the wet. Both matched flying laps must still win.
         var test=HardPush.Search(track,layout,guide,start,cancel);
         if(!test.Improved) return empty;
         var choices=new Dictionary<int,LineChoice>();
