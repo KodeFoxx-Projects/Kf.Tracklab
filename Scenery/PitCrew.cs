@@ -138,9 +138,9 @@ public partial class RaceCar
             marshal=Child(new Mechanic(),"Lollipop");
             marshal.SetMember(12);
             engineer=Child(new Mechanic(),"Engineer",PitWall);
-            engineer.SetMember(13);
+            engineer.SetMember(CrewLook.Engineer);
             analyst=Child(new Mechanic(),"Analyst",PitWall);
-            analyst.SetMember(10);
+            analyst.SetMember(CrewLook.Analyst);
             PitWall.AddChild(desk);
             for(int i=0;i<4;i++)
             {

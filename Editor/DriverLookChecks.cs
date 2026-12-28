@@ -71,6 +71,9 @@ public partial class Studio
             return Hit(point)?.Area??throw new InvalidOperationException("Driver option missing");
         }
         femaleDriver=true;
+        garage.SelectVoices(DriverSpeaker,EngineerSpeaker);
+        int originalVoice=DriverSpeaker;
+        CrewLook OriginalMember(int i)=>i==CrewLook.Engineer?Garage.DefaultEngineer(EngineerSpeaker):CrewLook.Default(i);
         garage.SelectHelmetDesign(ClassId,5);
         garage.PaintHelmet(ClassId,1,"f1c277");
         Check(garage.Save(),"legacy garage");
@@ -122,6 +125,7 @@ public partial class Studio
         TabTo(Control("Save driver appearance")); KeyDown(Key.Enter); await frame();
         Check(driverDraft==null && previewCar!.CurrentDriver==look && workshopHelmet,"saved driver preview");
         var saved=new Garage(System.IO.Path.GetDirectoryName(configPath)!);
+        saved.SelectVoices(DriverSpeaker,EngineerSpeaker);
         Check(saved.Driver==look && saved.HelmetDesign(ClassId)==5 && saved.HelmetColour(ClassId,1)=="f1c277",
             "reopened identity and legacy helmet");
         garage=saved;
@@ -155,7 +159,7 @@ public partial class Studio
         Check(crewDraft!=null && crewPreview!=null && !previewCar!.Visible,"crew draft");
         for(int i=0;i<CrewLook.Count;i++)
         {
-            Check(crewMember==i && crewPreview!.Member==i && crewDraft![i]==CrewLook.Default(i),"legacy member "+i);
+            Check(crewMember==i && crewPreview!.Member==i && crewDraft![i]==OriginalMember(i),"legacy member "+i);
             Pad(JoyButton.RightShoulder); await frame();
         }
         Check(crewMember==0 && workshopHelmet,"roster wrap");
@@ -211,10 +215,11 @@ public partial class Studio
         TabTo(Control("Save pit crew")); Pad(JoyButton.A); await frame();
         Check(crewDraft==null && crewPreview==null && garage.Driver==look && padArea==crewButton,"save crew");
         garage=new Garage(System.IO.Path.GetDirectoryName(configPath)!);
+        garage.SelectVoices(DriverSpeaker,EngineerSpeaker);
         for(int i=0;i<CrewLook.Count;i++)
         {
-            var expected=i==0?firstMember:CrewLook.Default(i);
-            if(i==CrewLook.Count-1) expected=expected with{Height=184};
+            var expected=i==0?firstMember:OriginalMember(i);
+            if(i==CrewLook.Count-1) expected=expected with{Height=expected.Height+1};
             Check(garage.Crew(i)==expected,"reopened crew member "+i);
         }
         await Click(crewButton);
@@ -223,11 +228,14 @@ public partial class Studio
         Check(garage.Crew(0)==firstMember && garage.Driver==look && workshopHelmet,"B cancels crew reset");
         Pad(JoyButton.B); await frame();
         PickSpeaker(0,true);
-        Check(!femaleDriver && DriverIdentity==look && previewCar!.CurrentDriver==look,"voice independent of appearance");
+        Check(!femaleDriver && DriverIdentity==Garage.DefaultDriver(0) && previewCar!.CurrentDriver==DriverIdentity,
+            "new voice uses its own portrait");
+        PickSpeaker(originalVoice,true);
+        Check(DriverIdentity==look && previewCar!.CurrentDriver==look,"voice restores customized appearance");
         StartSession();
         Check(view==View.Race && model.CurrentDriver==look && model.CrewGarage?.Crew(0)==firstMember,"in-car identity and crew");
         EndSession();
         VerifySeatedDrivers();
-        GD.Print("Driver look passed · legacy helmet, build, face, suit, save, reopen, cancel, radio, cockpit and 14 crew slots plus six shape/detail combinations");
+        GD.Print($"Driver look passed · legacy helmet, build, face, suit, save, reopen, cancel, radio, cockpit and {CrewLook.Count} crew slots plus six shape/detail combinations");
     }
 }

@@ -22,7 +22,7 @@ public partial class Studio
         if(mixing) Label(CurrentModel,x+200,y+43,16,Dim,medium,0,176);
         else
         {
-            Button(crewButton,"Pit crew",OpenCrew,hint:"Edit pit crew");
+            Button(crewButton,"Team",OpenCrew,hint:"Edit pit crew");
             Button(driverButton,"Edit driver",OpenDriver,hint:"Edit driver appearance");
         }
         Choice(new(col,y+21,w-59,41),Surfaces,workshopHelmet?1:0,ChangeSurface);

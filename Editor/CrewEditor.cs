@@ -11,6 +11,7 @@ public partial class Studio
     int crewMember;
     bool crewClose;
     static readonly string[] CrewCuts=["Standard","Sprint","Heavy","Endurance"];
+    static readonly string[] GarageHair=["Side part","Tied back","Curls","Waves"];
     static readonly string[] CrewCorners=["Front left","Front right","Rear left","Rear right"];
 
     void OpenCrew()
@@ -93,12 +94,21 @@ public partial class Studio
         Box(panel,Panel,16);
         float x=panel.Position.X+30,y=panel.Position.Y,r=panel.End.X-30;
         float col=x+490,w=r-col;
-        Label("Pit crew",x,y+41,27,Text,bold);
-        Label($"Member {crewMember+1} of {CrewLook.Count}",x+152,y+43,16,Dim,medium);
+        bool staff=crewMember>=CrewLook.PitCount;
+        Label(staff?"Garage":"Pit crew",x,y+41,27,Text,bold);
+        Label($"{crewMember+1} / {CrewLook.Count}",x+121,y+43,15,Dim,medium);
+        Button(new(x+198,y+21,125,41),crewMember==CrewLook.Engineer?"Pit crew":"Engineer",
+            ()=>ChangeMember((crewMember==CrewLook.Engineer?0:CrewLook.Engineer)-crewMember),
+            hint:crewMember==CrewLook.Engineer?"Show pit crew":"Edit race engineer");
+        Button(new(x+332,y+21,124,41),crewMember==CrewLook.Analyst?"Pit crew":"Analyst",
+            ()=>ChangeMember((crewMember==CrewLook.Analyst?0:CrewLook.Analyst)-crewMember),
+            hint:crewMember==CrewLook.Analyst?"Show pit crew":"Edit data analyst");
         string role=crewMember switch {
-            <4=>"Wheel gun", <8=>"Tyre removal", <12=>"Tyre fitting", _=>"Jack"
+            <4=>"Wheel gun", <8=>"Tyre removal", <12=>"Tyre fitting", <CrewLook.PitCount=>"Jack",
+            CrewLook.Engineer=>"Race engineer", _=>"Data analyst"
         };
-        string station=crewMember<12?CrewCorners[crewMember%4]:crewMember==12?"Front":"Rear";
+        string station=crewMember==CrewLook.Engineer?RadioNames[EngineerSpeaker]:staff?"Garage":
+            crewMember<12?CrewCorners[crewMember%4]:crewMember==12?"Front":"Rear";
         Button(new(col,y+21,46,41),"‹",()=>ChangeMember(-1),hint:"Previous crew member");
         Label(role+"   ·   "+station,col+w/2,y+41,16,Text,bold,.5f,w-108);
         Button(new(r-46,y+21,46,41),"›",()=>ChangeMember(1),hint:"Next crew member",padDefault:true);
@@ -116,7 +126,7 @@ public partial class Studio
         Label(usingPad?"Right stick    Rotate     ·     X    Change view":"Drag or Q / E    Rotate",
             x+228,y+580,14,Dim,medium,.5f);
 
-        Label("Build",col,y+112,16,Text,bold);
+        Label(staff?"Build & hair":"Build",col,y+112,16,Text,bold);
         float cutWidth=(w-18)/CrewCuts.Length;
         for(int i=0;i<CrewCuts.Length;i++)
         {
@@ -125,8 +135,9 @@ public partial class Studio
             string body=i is 1 or 3?"Female":"Male";
             Box(cell,d.Cut==i?Divider:Hot(cell)?Hover:Ink,7);
             Label(body,cell.GetCenter().X,y+146,14,Text,bold,.5f);
-            Label(CrewCuts[i],cell.GetCenter().X,y+168,13,d.Cut==i?High:Dim,bold,.5f);
-            Register(cell,()=>EditCrew(d with{Cut=cut}),body+" · "+CrewCuts[i],PadFocus.Item);
+            string style=staff?GarageHair[i]:CrewCuts[i];
+            Label(style,cell.GetCenter().X,y+168,13,d.Cut==i?High:Dim,bold,.5f);
+            Register(cell,()=>EditCrew(d with{Cut=cut}),body+" · "+style,PadFocus.Item);
         }
         Label("Chest shape",col,y+205,16,Text,bold);
         Choice(new(col,y+227,w,44),["Flat","Medium","Full"],d.Chest,i=>{
@@ -158,8 +169,9 @@ public partial class Studio
         }
         Swatch(y+369,"Skin",SkinTones,d.Skin,c=>EditCrew(d with{Skin=c}));
         Swatch(y+460,"Hair colour",HairTones,d.HairColour,c=>EditCrew(d with{HairColour=c}));
-        Button(new(col,y+548,150,38),"Reset member",()=>EditCrew(CrewLook.Default(crewMember)),hint:"Reset this member");
-        Label("Suit colours follow the car.",r,y+567,14,Dim,medium,1,w-165);
+        Button(new(col,y+548,150,38),"Reset member",()=>EditCrew(crewMember==CrewLook.Engineer
+            ?Garage.DefaultEngineer(EngineerSpeaker):CrewLook.Default(crewMember)),hint:"Reset this member");
+        Label(crewMember==CrewLook.Engineer?"Edits follow this voice.":"Team colours follow the car.",r,y+567,14,Dim,medium,1,w-165);
 
         Line(x,y+606,r,y+606,Divider);
         Label(usingPad?"LB / RB   Member     ·     A   Select     ·     B   Cancel":

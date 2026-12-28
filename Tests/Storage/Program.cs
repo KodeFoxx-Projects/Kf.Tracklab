@@ -818,6 +818,30 @@ static void TestDriverAppearance(string directory)
     garage=new Garage(directory);
     Check(garage.Crew(13)==fitted && garage.Crew(12)==roster[12] && garage.Driver==chosen,"Individual crew roundtrip");
     json=System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(file))!.AsObject();
+    garage.SelectVoices(2,0);
+    garage.SelectVoices(1,5);
+    var team=Enumerable.Range(0,CrewLook.Count).Select(garage.Crew).ToArray();
+    team[CrewLook.Engineer]=team[CrewLook.Engineer] with{Height=187};
+    team[CrewLook.Analyst]=team[CrewLook.Analyst] with{Cut=0};
+    Check(garage.Driver==null && garage.SaveDriver(Garage.DefaultDriver(1)) && garage.SaveCrew(team),
+        "Save a second pair of voices");
+    garage=new Garage(directory);
+    garage.SelectVoices(1,5);
+    Check(garage.Driver==Garage.DefaultDriver(1) && garage.Crew(CrewLook.Engineer)==team[CrewLook.Engineer],
+        "Voice edits survive a restart");
+    garage.SelectVoices(2,0);
+    Check(garage.Driver==chosen && garage.Crew(CrewLook.Engineer)==roster[CrewLook.Engineer] &&
+        garage.Crew(CrewLook.Analyst)==team[CrewLook.Analyst] && garage.Crew(13)==fitted,
+        "Legacy portraits belong to their first voices and the rest of the crew is shared");
+    var legacyCrew=json["Crew"]!.AsArray();
+    while(legacyCrew.Count>14) legacyCrew.RemoveAt(14);
+    File.WriteAllText(file,json.ToJsonString());
+    var upgraded=new Garage(directory);
+    Check(upgraded.Crew(13)==fitted && upgraded.Crew(CrewLook.Engineer)==CrewLook.Default(CrewLook.Engineer) &&
+        upgraded.Crew(CrewLook.Analyst)==CrewLook.Default(CrewLook.Analyst),"0.5 crew survives adding garage staff");
+    upgraded.SelectVoices(2,0);
+    Check(upgraded.Driver==chosen && upgraded.Crew(CrewLook.Engineer)==Garage.DefaultEngineer(0),
+        "A 14-member roster has no legacy engineer to bind");
     json["Crew"]![0]=null;
     json["Crew"]![13]!["Height"]=190;
     json["Crew"]![13]!["HairColour"]=null;

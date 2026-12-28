@@ -116,7 +116,7 @@ public partial class Studio
             AddChild(car);
             cast.Add(car);
             Color Paint(int channel) => new(garage.Colour((int)spec.Class,spec.Variant,spec.Pattern,channel));
-            car.SetDriver(spec.Lane>0?!femaleDriver:femaleDriver);
+            car.SetDriver(spec.Lane>0?Garage.DefaultDriver((DriverSpeaker+2)%SharedVoices.Length):DriverIdentity);
             car.Setup(spec.Class,spec.Variant);
             if(spec.Class==CarClass.Formula)
                 car.SetCompound(spec.Lane<0 ? TyreCompound.Hard : spec.Variant==0?TyreCompound.Soft:TyreCompound.Medium);

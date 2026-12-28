@@ -5,7 +5,7 @@ namespace TrackLab;
 
 public partial class Studio
 {
-    DriverLook DriverIdentity=>garage.Driver??new DriverLook{Female=femaleDriver};
+    DriverLook DriverIdentity=>garage.Driver??Garage.DefaultDriver(DriverSpeaker);
     DriverLook? driverDraft;
     DriverPortrait? portrait;
     Rect2 driverButton;
@@ -116,7 +116,7 @@ public partial class Studio
         float x=panel.Position.X+30,y=panel.Position.Y,r=panel.End.X-30;
         float col=x+490,w=r-col;
         Label("Your driver",x,y+41,27,Text,bold);
-        Label("All cars",x+200,y+43,16,Dim,medium);
+        Label(RadioNames[DriverSpeaker]+"   ·   All cars",x+188,y+43,16,Dim,medium);
         Choice(new(col,y+21,w,41),DriverPages,driverPage,DriverPage,true);
         Line(x,y+81,r,y+81,Divider);
         var stage=new Rect2(x,y+101,456,456);
@@ -163,7 +163,9 @@ public partial class Studio
                 EditDriver(d with{Chest=i});
             });
             Options(3,"Height",["164 cm","176 cm","188 cm"],d.Height,i=>EditDriver(d with{Height=i}));
-            Label("Your radio voice is set separately in the garage.",col,y+577,14,Dim);
+            Button(new(col,y+548,150,38),"Reset driver",()=>EditDriver(Garage.DefaultDriver(DriverSpeaker)),
+                hint:"Restore this voice’s original appearance");
+            Label("Edits follow this voice.",r,y+567,14,Dim,medium,1,w-165);
         }
         else if(driverPage==1)
         {

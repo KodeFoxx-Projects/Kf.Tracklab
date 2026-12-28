@@ -5,17 +5,18 @@ namespace TrackLab;
 
 internal partial class Mechanic
 {
-    // The operator keeps one glove over the keyboard while listening on
+    // The operator keeps one hand over the keyboard while listening on
     // the headset. Use the same desk height and local axes as the equipment.
     internal void UseComputer(float seconds,bool speaking)
     {
         Gesture(seconds,speaking);
-        float tap=MathF.Sin(seconds*15);
-        var keyboard=new Vector3(-.14f+.065f*MathF.Sin(seconds*2),1.095f+.012f*tap,-.42f);
+        float phase=seconds+member*.37f;
+        float tap=MathF.Sin(phase*15);
+        var keyboard=new Vector3(-.14f+.065f*MathF.Sin(phase*2),1.095f+.012f*tap,-.42f);
         SolveLimb(leftHand,rigSpace.AffineInverse()*keyboard);
         if(listen<1)
         {
-            var mouse=rigSpace.AffineInverse()*new Vector3(.26f,1.10f,-.41f+.032f*MathF.Cos(seconds*2));
+            var mouse=rigSpace.AffineInverse()*new Vector3(.26f,1.10f,-.41f+.032f*MathF.Cos(phase*2));
             SolveLimb(rightHand,mouse,1-Mathf.SmoothStep(0,.35f,listen));
         }
     }
@@ -37,34 +38,56 @@ public partial class RaceCar
         GetTeam(low).Monitor(side,offset,tick,speaking);
     }
 
+    internal void UpdateGarageScreens(Layout layout,RaceLine? guide,HotLap race,int tick)
+    {
+        if(_service==null || !_service.PitWall.Visible || GetViewport().GetCamera3D() is not {} camera ||
+            camera.GlobalPosition.DistanceSquaredTo(ServiceBay.Origin)>36*36) return;
+        _service.UpdateScreens(layout,guide,race,tick);
+    }
+
     sealed partial class ServiceTeam
     {
         public readonly Node3D PitWall=new(){ Name="PitWall",TopLevel=true,Visible=false };
-        readonly MeshInstance3D desk=Workstation();
+        readonly MeshInstance3D desk=Workstation(true);
+        MeshInstance3D? engineerDesk;
+        GarageScreen? screens;
         int lastUpdate=-1;
+
+        public void UpdateScreens(Layout layout,RaceLine? guide,HotLap race,int tick)
+        {
+            if(!desk.Visible || engineerDesk==null || layout.Road.Length<2) return;
+            screens??=new GarageScreen(desk,engineerDesk);
+            screens.Update(layout,guide,race,tick);
+        }
 
         public void Monitor(int side,float offset,int tick,bool speaking)
         {
-            if(lastUpdate<0)
+            if(lastUpdate<0 || tick<lastUpdate || PitWall.Transform!=car.ServiceBay)
             {
                 PitWall.Transform=car.ServiceBay;
-                engineer.Position=new(side*(15.45f-offset),0,-.8f);
-                engineer.Rotation=new(0,side*Mathf.Pi/2,0);
-                analyst.Position=new(side*(15.53f-offset),0,1.56f);
-                analyst.Rotation=new(0,-side*.60f,0);
+                // Between the returning crew and the two fixed benches.
+                engineer.Position=new(side*(14.8f-offset),0,-1.03f);
+                analyst.Position=new(side*(14.8f-offset),0,1.02f);
+                engineer.Rotation=analyst.Rotation=new(0,-side*Mathf.Pi/2,0);
                 desk.Transform=analyst.Transform;
+                if(engineerDesk==null)
+                {
+                    // The repair sequence stows the entire workstation.
+                    engineerDesk=Workstation(false);
+                    desk.AddChild(engineerDesk);
+                }
+                engineerDesk.Transform=desk.Transform.AffineInverse()*engineer.Transform;
                 Dress(engineer);
                 Dress(analyst);
             }
             if(PitWall.Visible && tick>=lastUpdate && tick-lastUpdate<4) return;
             PitWall.Show();
             lastUpdate=tick;
-            engineer.Gesture(tick/120f,speaking);
-            analyst.UseComputer(tick/120f,speaking);
+            engineer.UseComputer(tick/120f,speaking);
+            analyst.UseComputer(tick/120f,false);
         }
 
-        // A single mesh for the rolling console, keyboard and timing display.
-        static MeshInstance3D Workstation()
+        static MeshInstance3D Workstation(bool large)
         {
             var desk=new Coachwork();
             const uint steel=0x9ca9b5,rail=0x354250,black=0x18202b,cyan=0x2ad9e2;
@@ -86,22 +109,12 @@ public partial class RaceCar
                     desk.Box(-.25f+key*.034f,1.066f,-.36f-row*.04f,.029f,.01f,.026f,steel);
             desk.Box(.26f,1.056f,-.41f,.085f,.06f,.135f,black);
             desk.Box(0,1.21f,-.80f,.074f,.35f,.052f,steel);
-            desk.Box(0,1.49f,-.77f,1.12f,.56f,.06f,black);
-            desk.Box(0,1.49f,-.734f,1.06f,.50f,.015f,0x102e45);
-            desk.Box(0,1.70f,-.72f,1.02f,.022f,.008f,cyan);
-            for(int i=0;i<8;i++)
-            {
-                float y=1.64f-.047f*i;
-                desk.Box(-.46f,y,-.72f,.06f,.023f,.008f,i==1?0xffae28u:cyan);
-                desk.Box(-.29f,y,-.72f,.19f,.015f,.008f,0xe5faff);
-                desk.Box(-.093f,y,-.72f,.11f,.015f,.008f,i%3==0?0xffae28u:0x72ffa3u);
-            }
-            for(int i=0;i<24;i++)
-            {
-                float h=.075f+.23f*MathF.Abs(MathF.Sin(i*.21f));
-                desk.Box(.03f+i*.02f,1.29f+h*.5f,-.72f,.014f,h,.008f,i<14?cyan:0xf8c34cu);
-            }
-            return new MeshInstance3D { Name="Workstation", Mesh=desk.Mesh(),
+            var size=GarageScreen.Size(large);
+            float y=GarageScreen.Height(large);
+            desk.Box(0,y,-.77f,size.X+.06f,size.Y+.06f,.06f,black);
+            desk.Box(0,y,-.737f,size.X,size.Y,.008f,0x102e45);
+            desk.Box(0,y-size.Y*.5f-.014f,-.735f,.09f,.009f,.009f,cyan);
+            return new MeshInstance3D { Name=large?"Workstation":"EngineerStation", Mesh=desk.Mesh(),
                 MaterialOverride=new StandardMaterial3D { VertexColorUseAsAlbedo=true,CullMode=BaseMaterial3D.CullModeEnum.Disabled,
                     ShadingMode=BaseMaterial3D.ShadingModeEnum.Unshaded } };
         }

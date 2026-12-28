@@ -844,6 +844,7 @@ public partial class Studio
         CheckTeam("AI driver");
         check(garage.Save(),"save garage");
         garage=new Garage(System.IO.Path.GetDirectoryName(configPath)!);
+        garage.SelectVoices(DriverSpeaker,EngineerSpeaker);
         check(garage.Colour(ClassId,0)=="142343","reloaded garage");
         RestartSession();
         Stage();

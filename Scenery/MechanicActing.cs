@@ -51,16 +51,16 @@ internal partial class Mechanic
 
         // The visor follows the working point independently of the chest.
         // Share the look with the eyes and limit neck travel near the hub.
-        var helmet=skeleton.GetBoneGlobalPose(head);
-        var look=target-helmet.Origin;
+        var headPose=skeleton.GetBoneGlobalPose(head);
+        var look=target-headPose.Origin;
         float yaw=-MathF.Atan2(look.X,Math.Max(.28f,-look.Z));
         float down=MathF.Atan2(look.Y,Math.Max(.32f,look.Slide(Vector3.Up).Length()));
-        var facing=helmet.Basis*Vector3.Forward;
+        var facing=headPose.Basis*Vector3.Forward;
         float aim=Math.Clamp(down-Mathf.Asin(Math.Clamp(facing.Y,-1,1)),-.5f,.38f);
         float search=1-.76f*brace;
-        helmet.Basis=Basis.FromEuler(new((.71f*aim*(1-.65f*waiting)+.036f*breath-.32f*inspect)*freedom,0,.052f*lead*freedom))
-            *helmet.Basis*new Basis(Vector3.Up,.52f*yaw+.12f*search*glance+.48f*scan);
-        skeleton.SetBoneGlobalPose(head,helmet);
+        headPose.Basis=Basis.FromEuler(new((.71f*aim*(1-.65f*waiting)+.036f*breath-.32f*inspect)*freedom,0,.052f*lead*freedom))
+            *headPose.Basis*new Basis(Vector3.Up,.52f*yaw+.12f*search*glance+.48f*scan);
+        skeleton.SetBoneGlobalPose(head,headPose);
 
         // Lead with one elbow and roll the wrists into the grip. Keep the
         // palm origins and bone lengths intact for the subsequent IK pass.
@@ -100,44 +100,22 @@ internal partial class Mechanic
     }
 
     float radioTime=-1,listen;
-    Node3D? microphone;
 
     internal void Gesture(float seconds,bool speaking)
     {
         Pose("clear","clear",0);
         Act(seconds,0,Position-Basis.Z*4+Vector3.Up*1.4f,waiting:1);
-        if(microphone==null)
-        {
-            // The helmet already has ear cups. Attach the boom to the right
-            // one in helmet space so that the microphone follows every nod.
-            microphone=new Node3D { Name="Headset" };
-            AddChild(microphone);
-            // Match the crew and PitPole so the first garage view can reuse their shader.
-            var rubber=new StandardMaterial3D { AlbedoColor=new Color("19212a"),
-                CullMode=BaseMaterial3D.CullModeEnum.Disabled };
-            var cheek=new Vector3(.16f,.068f,-.15f);
-            var mouth=new Vector3(.07f,.052f,-.21f);
-            void Boom(Vector3 from,Vector3 to)=>microphone.AddChild(new MeshInstance3D {
-                Position=(from+to)*.5f,Basis=new Basis(new Quaternion(Vector3.Up,(to-from).Normalized())),
-                Mesh=new CylinderMesh { Height=from.DistanceTo(to)+.008f,TopRadius=.009f,BottomRadius=.009f,
-                    RadialSegments=8,Rings=1,Material=rubber } });
-            Boom(new(.151f,.137f,0),cheek);
-            Boom(cheek,mouth);
-            microphone.AddChild(new MeshInstance3D { Position=mouth,
-                Mesh=new SphereMesh { Radius=.026f,Height=.052f,RadialSegments=12,Rings=6,Material=rubber } });
-        }
         if(seconds<radioTime) listen=0;
         float elapsed=radioTime<0?0:Math.Max(0,seconds-radioTime);
         radioTime=seconds;
         listen=Mathf.MoveToward(listen,speaking?1:0,elapsed*(speaking?2.45f:1.55f));
         float press=Mathf.SmoothStep(0,1,listen);
-        var helmet=skeleton.GetBoneGlobalPose(head);
-        helmet.Basis=Basis.FromEuler(new(-press*(.11f+.045f*MathF.Sin(seconds*8)),0,-.074f*press))*helmet.Basis;
-        skeleton.SetBoneGlobalPose(head,helmet);
-        microphone.Transform=rigSpace*helmet;
-        // Bring the glove up outside the helmet and press the ear cup.
+        var headPose=skeleton.GetBoneGlobalPose(head);
+        headPose.Basis=Basis.FromEuler(new(-press*(.11f+.045f*MathF.Sin(seconds*8)),0,-.074f*press))*headPose.Basis;
+        skeleton.SetBoneGlobalPose(head,headPose);
+        // Raise the hand outside the headset and press the ear cup.
         var palm=skeleton.GetBoneGlobalPose(rightHand).Origin;
-        var target=palm.Lerp(helmet*new Vector3(.209f,.135f,0),press);
+        var target=palm.Lerp(headPose*new Vector3(.161f,.132f,-.008f),press);
         target+=new Vector3(.12f,0,-.27f)*(4*press*(1-press));
         SolveLimb(rightHand,target,elbow:new Vector3(.84f,-1,-.63f));
         SolveLimb(leftHand,new Vector3(-.23f,.985f,-.09f));

@@ -142,7 +142,7 @@ internal partial class Mechanic : Node3D
         {
             if(body!=null) { RemoveChild(body); body.Free(); }
             reduced=low;
-            body=(Assets??=new()).Create("Crew",low);
+            body=(Assets??=new()).Create(member>=CrewLook.PitCount?"Garage":"Crew",low);
             skeleton=(Skeleton3D)body.FindChildren("*","Skeleton3D",true,false)[0];
             fitted=member;
             currentCut=look.Cut;
@@ -170,7 +170,10 @@ internal partial class Mechanic : Node3D
         uniform.SetBlendShapeValue(uniform.FindBlendShapeByName("Full"),look.Chest==2?1:0);
         // Keep a member's eye spacing and brow shape through changes of
         // clothing and detail. Three is coprime to this 14-person roster.
-        float portrait=(member*3%CrewLook.Count)/(CrewLook.Count-1f);
+        float portrait=member switch {
+            CrewLook.Engineer=>.22f, CrewLook.Analyst=>.88f,
+            _=>(member*3%CrewLook.PitCount)/(CrewLook.PitCount-1f)
+        };
         uniform.SetBlendShapeValue(uniform.FindBlendShapeByName("Portrait"),portrait);
         var key=(primary,secondary,accent);
         if(lastOutfit==null || !lastOutfit.TryGetTarget(out var shared) || shared.Colours!=key)

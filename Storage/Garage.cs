@@ -111,6 +111,8 @@ public sealed class Garage(string directory)
         public string?[] HelmetPaint { get; init; } = new string?[HelmetSlots];
         public DriverLook? Driver { get; set; }
         public CrewLook[]? Crew { get; set; }
+        public DriverLook?[]? Drivers { get; set; }
+        public CrewLook?[]? Engineers { get; set; }
     }
 
     private static int[] Filled(int count,int value)
@@ -122,35 +124,85 @@ public sealed class Garage(string directory)
 
     private readonly Profile _data = Load(directory);
 
-    public DriverLook? Driver=>_data.Driver;
-    public CrewLook Crew(int member)=>_data.Crew?[member]??CrewLook.Default(member);
-
-    static CrewLook[]? CleanCrew(CrewLook[]? input)
+    // Radio bank order is stable. The four shared voices start with matching
+    // features, but each role keeps its own edits.
+    static readonly DriverLook[] DriverDefaults=[
+        new() { Face=2,Hair=0,Skin="b97850",HairColour="2b201b" }, // John
+        new() { Build=2,Height=2,Chest=0,Hair=1,Skin="482a20",HairColour="18171a",Eyes="38231e" }, // Bryce
+        new() { Female=true,Build=0,Height=0,Hair=2,Face=1,Skin="eac099",HairColour="984c2e",Eyes="78884f" }, // Cori
+        new() { Female=true,Hair=1,Chest=2,Face=2,Skin="8d5033",HairColour="6d442f",Eyes="916135" } // Kristin
+    ];
+    static CrewLook SharedEngineer(int index,int cut)
     {
-        if(input is not {Length:CrewLook.Count}) return null;
-        var result=new CrewLook[CrewLook.Count];
+        var d=DriverDefaults[index];
+        return new(cut,164+12*d.Height,d.Chest,d.Skin,d.HairColour);
+    }
+    static readonly CrewLook[] EngineerDefaults=[
+        SharedEngineer(0,0),SharedEngineer(1,2),SharedEngineer(2,1),SharedEngineer(3,3),
+        new(0,182,0,"ce9269","8f8e93"),new(3,169,1,"d9a77f","d9b979")
+    ];
+    internal static DriverLook DefaultDriver(int index)=>DriverDefaults[index];
+    internal static CrewLook DefaultEngineer(int index)=>EngineerDefaults[index];
+    int driverVoice=-1,engineerVoice=-1;
+
+    public void SelectVoices(int driver,int engineer)
+    {
+        if((uint)driver>=DriverDefaults.Length) throw new ArgumentOutOfRangeException(nameof(driver));
+        if((uint)engineer>=EngineerDefaults.Length) throw new ArgumentOutOfRangeException(nameof(engineer));
+        // The preferences file identifies the owner of the previous single
+        // portrait. Bind it once in memory, leaving the next save explicit.
+        if(_data.Drivers==null)
+        {
+            _data.Drivers=new DriverLook?[DriverDefaults.Length];
+            _data.Drivers[driver]=_data.Driver;
+        }
+        if(_data.Engineers==null)
+        {
+            _data.Engineers=new CrewLook?[EngineerDefaults.Length];
+            if(_data.Crew is {Length:CrewLook.Count} roster)
+                _data.Engineers[engineer]=roster[CrewLook.Engineer];
+        }
+        driverVoice=driver;
+        engineerVoice=engineer;
+    }
+
+    public DriverLook? Driver=>driverVoice<0?_data.Driver:_data.Drivers![driverVoice];
+    public CrewLook Crew(int member)=>member==CrewLook.Engineer && engineerVoice>=0
+        ? _data.Engineers![engineerVoice]??DefaultEngineer(engineerVoice)
+        : _data.Crew is {} roster && member<roster.Length?roster[member]:CrewLook.Default(member);
+
+    static CrewLook CleanMember(CrewLook item,CrewLook fallback)=>item with {
+        Cut=(uint)item.Cut<4?item.Cut:fallback.Cut,
+        Height=item.Height is >=163 and <=189?item.Height:fallback.Height,
+        Chest=(uint)item.Chest<3?item.Chest:fallback.Chest,
+        Skin=IsHex(item.Skin)?item.Skin.ToLowerInvariant():fallback.Skin,
+        HairColour=IsHex(item.HairColour)?item.HairColour.ToLowerInvariant():fallback.HairColour
+    };
+
+    static CrewLook[]? CleanCrew(CrewLook[]? input,CrewLook? engineer=null)
+    {
+        if(input is not {Length:CrewLook.Count or CrewLook.PitCount}) return null;
+        // Keep 14-entry rosters distinguishable until voices are selected.
+        var result=new CrewLook[input.Length];
         for(int i=0;i<result.Length;i++)
         {
-            var fallback=CrewLook.Default(i);
-            var item=input[i]??fallback;
-            result[i]=item with {
-                Cut=(uint)item.Cut<4?item.Cut:fallback.Cut,
-                Height=item.Height is >=163 and <=189?item.Height:fallback.Height,
-                Chest=(uint)item.Chest<3?item.Chest:fallback.Chest,
-                Skin=IsHex(item.Skin)?item.Skin.ToLowerInvariant():fallback.Skin,
-                HairColour=IsHex(item.HairColour)?item.HairColour.ToLowerInvariant():fallback.HairColour
-            };
+            var fallback=i==CrewLook.Engineer && engineer!=null?engineer:CrewLook.Default(i);
+            result[i]=input[i] is {} item?CleanMember(item,fallback):fallback;
         }
         return result;
     }
 
     public bool SaveCrew(CrewLook[] choices)
     {
-        if(CleanCrew(choices) is not {} roster) return false;
+        var fallback=engineerVoice<0?null:DefaultEngineer(engineerVoice);
+        if(choices is not {Length:CrewLook.Count} || CleanCrew(choices,fallback) is not {} roster) return false;
         var old=_data.Crew;
+        var prior=engineerVoice<0?null:_data.Engineers![engineerVoice];
+        if(engineerVoice>=0) _data.Engineers![engineerVoice]=roster[CrewLook.Engineer];
         _data.Crew=roster;
         if(Save()) return true;
         _data.Crew=old;
+        if(engineerVoice>=0) _data.Engineers![engineerVoice]=prior;
         return false;
     }
 
@@ -159,15 +211,18 @@ public sealed class Garage(string directory)
     public bool SaveDriver(DriverLook choice)
     {
         var old=_data.Driver;
-        _data.Driver=CleanDriver(choice);
+        var prior=Driver;
+        _data.Driver=CleanDriver(choice,driverVoice<0?null:DefaultDriver(driverVoice));
+        if(driverVoice>=0) _data.Drivers![driverVoice]=_data.Driver;
         if(Save()) return true;
         _data.Driver=old;
+        if(driverVoice>=0) _data.Drivers![driverVoice]=prior;
         return false;
     }
 
-    static DriverLook CleanDriver(DriverLook d)
+    static DriverLook CleanDriver(DriverLook d,DriverLook? defaults=null)
     {
-        var defaults=new DriverLook();
+        defaults??=new DriverLook();
         static string Colour(string? s,string fallback)=>IsHex(s)?s!.ToLowerInvariant():fallback;
         return d with
         {
@@ -335,6 +390,18 @@ public sealed class Garage(string directory)
                 saved.Paint?.Length!=rows*patterns*Channels) return defaults;
             // Do not trust a file-supplied count in any allocation or row offset.
             int designs=saved.DesignCount>0 && saved.DesignCount<=RaceDesigns.Count ? saved.DesignCount : 0;
+            if(saved.Drivers?.Length==DriverDefaults.Length)
+            {
+                defaults.Drivers=saved.Drivers;
+                for(int i=0;i<saved.Drivers.Length;i++)
+                    if(saved.Drivers[i] is {} d) defaults.Drivers[i]=CleanDriver(d,DefaultDriver(i));
+            }
+            if(saved.Engineers?.Length==EngineerDefaults.Length)
+            {
+                defaults.Engineers=saved.Engineers;
+                for(int i=0;i<saved.Engineers.Length;i++)
+                    if(saved.Engineers[i] is {} e) defaults.Engineers[i]=CleanMember(e,DefaultEngineer(i));
+            }
             var profile=defaults with
             {
                 Driver=saved.Driver is {} look?CleanDriver(look):null,

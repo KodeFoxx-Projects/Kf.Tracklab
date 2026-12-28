@@ -62,7 +62,7 @@ Push each verified checkpoint to `origin/release/0.6`, then fast-forward `origin
 
 Before closing an issue, read its live description and every comment. Check for additional task lists in both. Update each original checklist, including follow-up lists in comments, and read back the changed entries. Check each verified item in the body, preserving the author's wording and unrelated edits. Leave partial or untested work unchecked. For a hardware check, link the outstanding item to the current release testing issue and specify the device, setup and expected result.
 
-Post a short comment naming what shipped, including the individual layouts or settings, the commit, the checks run and any outstanding work. Reopen or keep the issue open when implementation is missing. Read the issue back to verify its state and checklist. Apply this on every development machine.
+Before ticking any boxes or closing an issue, post a comment naming what shipped, including the individual models, layouts or settings, the commit, checks run, evidence and any outstanding work. Do this for partial progress too. Reopen or keep the issue open when implementation is missing. Read the issue back to verify its state and checklist. Apply this on every development machine.
 
 Close completed issues once the evidence is verified. Explain why the issue is ready to close and include an in-game screenshot for visual work. Link to the exact commit’s image with descriptive alt text and the tested settings. Use a disposable profile. Exclude private maps, player names, local paths and logs. For issues a screenshot cannot demonstrate, include a redacted test result, measurement or trace instead.
 

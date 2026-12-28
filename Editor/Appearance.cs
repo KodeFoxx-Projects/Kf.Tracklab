@@ -75,6 +75,7 @@ public partial class Studio
         broadcast=Math.Clamp(cfg.GetValue("app","broadcast",2).AsInt32(),0,BroadcastNames.Length-1);
         int savedClass=cfg.GetValue("app","class",(int)CarClass.ClioCup).AsInt32();
         carClass=(uint)savedClass<Garage.Cars?(CarClass)savedClass:CarClass.ClioCup;
+        garage.SelectVoices(DriverSpeaker,EngineerSpeaker);
     }
     void SavePreferences()
     {

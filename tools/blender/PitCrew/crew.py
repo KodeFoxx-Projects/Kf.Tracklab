@@ -240,6 +240,10 @@ def eye_port(m, style):
         m.bridge(last,ring,DARK)
         last=ring
 
+    eyes(m,style,point,covered=True)
+
+
+def eyes(m, style, point, covered=False):
     # Follow the same face contour for the eyelids, brow and temples. Vary
     # the eye spacing and brow arch by member while keeping the gaze level.
     count=12 if m.low else 24
@@ -292,6 +296,8 @@ def eye_port(m, style):
                 m.face(ids if side>0 else tuple(reversed(ids)),HAIR)
             previous=pair
 
+        if not covered:
+            continue
         # A continuous swept hairline tucked into the upper seam.
         last=None
         for i in range(7):
@@ -558,12 +564,12 @@ def chest_shapes(body, mesh, rest, style):
             key.data[i].co+=chest.to_3x3() @ shift
 
 
-def crew(low, mats):
+def crew(low, mats, build=uniform):
     rest = pose('clear')
     bodies=[]
     for style,cut in enumerate(CUTS):
         mesh = Parts(low)
-        uniform(mesh, rest, style)
+        build(mesh, rest, style)
         bodies.append(mesh.make(cut[0], mats))
         tailor(bodies[-1], mesh, rest)
         chest_shapes(bodies[-1],mesh,rest,style)

@@ -60,22 +60,24 @@ public partial class Studio
         gpEngineer=index>=TrackAudio.GpSpeaker;
         femaleEngineer=index is 2 or 3 or TrackAudio.GpFemaleSpeaker;
         alternateEngineerVoice=index is 1 or 3;
+        garage.SelectVoices(DriverSpeaker,EngineerSpeaker);
     }
 
     void PickSpeaker(int index,bool driver)
     {
+        if((uint)index>=(driver?SharedVoices.Length:RadioNames.Length)) return;
+        // Commit the legacy portrait under the original voice before its
+        // owner changes in preferences, including after an app restart.
+        if(index!=(driver?DriverSpeaker:EngineerSpeaker) && !garage.Save())
+        {
+            Notify("Could not save garage identities");
+            return;
+        }
         if(driver)
         {
-            if((uint)index>=SharedVoices.Length) return;
-            // Legacy profiles derived the driver's build from the radio voice.
-            // Preserve that identity before changing the voice independently.
-            if(garage.Driver==null && femaleDriver!=(index>=2) && !garage.SaveDriver(DriverIdentity))
-            {
-                Notify("Could not save your driver");
-                return;
-            }
             femaleDriver=index>=2;
             alternateDriverVoice=index%2==1;
+            garage.SelectVoices(DriverSpeaker,EngineerSpeaker);
             previewCar!.SetDriver(DriverIdentity);
             inspectDriver=true; showroomYaw=.34f; showroomPitch=carClass==CarClass.Formula?.42f:.11f; AimShowroom();
         }

@@ -598,7 +598,10 @@ public partial class Studio
         model.BrakeHeat(dt,race.Gear<0?0:race.Brake,race.Speed);
         model.ServiceVariation=race.CompletedStops%3;
         if(practice==null && race.Bay.Offset>0)
+        {
             model.StaffGarage(layout.PitSide,quality==0,race.Bay.Offset,runTick,radioTime>0 && speaker=="PIT WALL");
+            model.UpdateGarageScreens(layout,guide,race,runTick);
+        }
         if(race.ArrivingAtPit && V.DistanceSquared(race.Position,race.Bay.Position)<80*80)
             model.StageService(model.ServiceBay,layout.PitSide,quality==0,race.NextCompound,runTick*StepTime);
         else model.ServicePose(race.LastService,race.ServiceRemaining,layout.PitSide,quality==0,

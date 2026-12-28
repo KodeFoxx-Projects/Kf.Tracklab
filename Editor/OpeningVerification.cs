@@ -370,6 +370,7 @@ public partial class Studio
         await frame();
         GD.Print("INTRO_STAGE reload");
         garage=new Garage(System.IO.Path.GetDirectoryName(configPath)!);
+        garage.SelectVoices(DriverSpeaker,EngineerSpeaker);
         PrepareRace();
         await frame();
         Check(dialog==Dialog.Setup && Variant==body && Pattern==paint && previewCar==showroomCar &&
