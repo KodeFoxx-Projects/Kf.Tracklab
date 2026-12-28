@@ -53,6 +53,7 @@ public partial class Studio
             KeyFocus=keyboardFocus,Pad=usingPad,Focus=padArea
         };
         sound.Silence(true);
+        model.StopExhaust();
         // Clips store camera poses, but no focus plane or flare sources.
         // The live lens pass is suspended during playback, including seeks.
         SetCinematicFocus(0,0,0);

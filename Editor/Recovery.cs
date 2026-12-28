@@ -72,6 +72,7 @@ public partial class Studio
         // The general recovery gate allows a little residual motion. A
         // requested tow has full braking until the car is stationary.
         if(race.DriverRequestedTow && race.Speed>0) return;
+        model.StopExhaust();
         model.CabinView(false);
         sound.ResetBroadcastSound();
         inRecovery=true; backInPit=replayedHit=false;
@@ -506,6 +507,7 @@ public partial class Studio
             skipDriverTow=true;
             return;
         }
+        model.StopExhaust();
         model.CabinView(false);
         inRecovery=backInPit=true;
         reel=GarageCut;

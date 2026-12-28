@@ -186,6 +186,19 @@ public partial class CircuitWorld : Node3D
             uniform vec4 wet_lamp_c;
             uniform vec4 wet_lamp_d;
             uniform vec2 wet_lamp_back;
+            uniform vec4 exhaust_a;
+            uniform vec4 exhaust_b;
+
+            // Tight diffuse pool on dry tarmac and a longer reflection
+            // along the sightline where the actual road cell is wet.
+            float exhaust_pool(vec4 jet,vec3 point,vec3 ray,float gloss) {
+                vec3 delta=jet.xyz-point;
+                float rr=dot(delta,delta);
+                if(jet.w==0. || rr>4.) return 0.;
+                vec3 miss=delta-max(0.,dot(delta,ray))*ray;
+                float streak=gloss*(1.-smoothstep(.5,4.,rr))/(1.+32.*dot(miss,miss));
+                return jet.w*(.28*(1.-smoothstep(.03,1.,rr))+.62*streak);
+            }
 
             // Intersect the reflected viewing ray with the area of each
             // lamp. A rough road broadens the highlight along the sightline.
@@ -576,6 +589,10 @@ public partial class CircuitWorld : Node3D
                 if (!plan) {
                     vec3 eye = normalize(mat3(INV_VIEW_MATRIX) * VIEW);
                     vec3 sun = normalize(light_direction);
+                    // The diffuse edge of the pool crosses white paint,
+                    // kerbs and aprons. Only the road has a water grid.
+                    vec3 exhaust_ray=vec3(0.);
+                    float exhaust_gloss=0.;
                     if (UV.x > 3.5 && UV.x < 4.5) {
                         vec3 up = normalize(mat3(INV_VIEW_MATRIX) * cross(dFdx(VERTEX),dFdy(VERTEX)));
                         vec3 ray = reflect(-eye,up);
@@ -645,6 +662,8 @@ public partial class CircuitWorld : Node3D
                                 rgb+=vec3(.39,.46,.54)*gloss*(.15+(.85+.54*swell)*fresnel);
                             }
                         }
+                        exhaust_ray=ray;
+                        exhaust_gloss=gloss;
                         if(gloss>0. && wet_lamp_a.w!=0.) {
                             vec3 point=(INV_VIEW_MATRIX*vec4(VERTEX,1.)).xyz;
                             vec3 lamps=road_lamp(wet_lamp_a,point,ray)+road_lamp(wet_lamp_b,point,ray)
@@ -677,6 +696,12 @@ public partial class CircuitWorld : Node3D
                             rgb+=pool*darkness*vec3(.93,.97,1.)*(.08+diffuse*.92);
                         }
                         veil*=mix(vec3(1.),vec3(.14,.20,.31),darkness);
+                    }
+                    if(exhaust_a.w+exhaust_b.w>0. && UV.x>=0. && UV.x<4.5) {
+                        vec3 point=(INV_VIEW_MATRIX*vec4(VERTEX,1.)).xyz;
+                        float spill=exhaust_pool(exhaust_a,point,exhaust_ray,exhaust_gloss)
+                            +exhaust_pool(exhaust_b,point,exhaust_ray,exhaust_gloss);
+                        rgb+=vec3(1.,.39,.09)*spill;
                     }
                     rgb = mix(rgb,veil,mist);
                 }

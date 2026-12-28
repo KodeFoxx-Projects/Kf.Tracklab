@@ -23,6 +23,7 @@ public partial class Studio
         if (dialog==Dialog.KerbPaint) { DrawKerbPaint(); return; }
         if (dialog==Dialog.Barriers) { DrawBarriers(); return; }
         if (dialog==Dialog.Paving) { DrawPaving(); return; }
+        if (dialog==Dialog.GhostLibrary) { DrawGhostPicker(); return; }
         if (dialog==Dialog.TestTracks) { DrawTestTracks(); return; }
         if (dialog==Dialog.Layouts) { DrawVenueLayouts(); return; }
         if (dialog==Dialog.Tyres) { TyrePanel(); return; }

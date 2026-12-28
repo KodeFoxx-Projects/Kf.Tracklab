@@ -102,6 +102,7 @@ public partial class RaceCar : Node3D
         _female=femaleDriver;
         _variant=variant;
         _model=car;
+        ResetExhaust();
         foreach (var child in GetChildren())
         {
             RemoveChild(child);
@@ -121,6 +122,8 @@ public partial class RaceCar : Node3D
             uniform bool cabin = false;
             uniform bool braking = false;
             uniform float rev_lights = 0.;
+            uniform vec4 exhaust_a;
+            uniform vec4 exhaust_b;
             uniform vec3 primary;
             uniform vec3 secondary;
             uniform vec3 detail;
@@ -292,6 +295,12 @@ public partial class RaceCar : Node3D
                 if(h<.0384 || (h>=.0626 && h<.0818)) return vec3(1.,.973,.925);
                 return h<.0515?helmet_band:shell;
             }
+            float exhaust_spill(vec4 jet,vec3 point,vec3 normal) {
+                vec3 delta=jet.xyz-point;
+                float rr=dot(delta,delta);
+                float facing=clamp(dot(delta,normal)*inversesqrt(max(rr,.001)),0.,1.);
+                return jet.w*(1.-smoothstep(.0,.32,rr))*(.36+.64*facing);
+            }
             void fragment() {
                 vec3 n = normalize(mat3(INV_VIEW_MATRIX) * NORMAL);
                 vec3 eye = normalize(mat3(INV_VIEW_MATRIX) * VIEW);
@@ -380,6 +389,11 @@ public partial class RaceCar : Node3D
                 // Lift shadow detail in the local cockpit without brightening
                 // the road, mirrors' highlights or other vehicles.
                 if (cabin) rgb += .12*max(vec3(.32)-rgb,vec3(0.));
+                if(exhaust_a.w+exhaust_b.w>0.) {
+                    vec3 point=(INV_VIEW_MATRIX*vec4(VERTEX,1.)).xyz;
+                    float heat=exhaust_spill(exhaust_a,point,n)+exhaust_spill(exhaust_b,point,n);
+                    rgb+=vec3(.58,.235,.05)*heat;
+                }
                 vec3 colour = OUTPUT_IS_SRGB ? rgb : pow(max(rgb,vec3(0.)),vec3(2.2));
                 bool display_only = showroom || PROJECTION_MATRIX[3][3]>.5 || (UV.x>4.5 && UV.x<9.5);
                 ALBEDO=display_only?vec3(0.):colour;

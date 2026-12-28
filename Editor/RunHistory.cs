@@ -83,6 +83,7 @@ public partial class Studio
         var metadata=new RunInfo(runId,lineKey,track.Name,CarNames[ClassId],changingWeather?"Changing weather · Practice":
             practice!=null?$"Corner {layout.TurnNumber(practice.Knot)}":PlanNames[(int)program]+" · "+TyreSetupLabel,
             DateTimeOffset.UtcNow.ToString("O"),BuildInfo.Id){Turns=Gates(layout),Length=layout.Length,Width=track.Width,
+                StartConditions=race.TimeOfDay+" · "+(!race.RubberActive?"Fixed surface":race.StartedRubberedIn?"Rubbered in":"Green"),
                 Sectors=guide?.Sectors.ToArray(),Centreline=CoursePoints(layout)};
         sessionMap=new(metadata);
         telemetry.Start(metadata);
@@ -369,6 +370,18 @@ public partial class Studio
         QueueRedraw();
     }
 
+    static string HistoryStart(RunInfo info)
+    {
+        if(!string.IsNullOrEmpty(info.StartConditions)) return "Start  "+info.StartConditions;
+        string key=info.Layout??"";
+        bool prepared=key.Contains("-rubbered",StringComparison.Ordinal);
+        string time=key.Contains("-Morning",StringComparison.Ordinal)?"Morning":
+            key.Contains("-Sunset",StringComparison.Ordinal)?"Sunset":
+            key.Contains("-Night",StringComparison.Ordinal)?"Night":prepared?"Day":"";
+        return time==""?"Earlier run   ·   Start unknown":
+            "Start  "+time+(prepared?" · Rubbered in":" · Grip unknown");
+    }
+
     void HistoryPanel()
     {
         if(lapScreen) { DrawLapReview(); return; }
@@ -383,7 +396,7 @@ public partial class Studio
         IconButton(new(r-37,y+15,36,36),"close",CancelDialog,"Close  ·  Esc");
         Button(new(r-199,y+15,151,36),recordTelemetry?"Recording on":"Recording off",ToggleRecording,
             hint:"Collect driving data and AI lessons during your next session");
-        Label(detail==null?"LOCAL TELEMETRY":$"LOCAL   /   {detail.Info.Build}   /   10 Hz",x,y+66,12,Dim,bold);
+        Label(detail==null?"LOCAL TELEMETRY":$"LOCAL / {detail.Info.Build} / 10 Hz",x,y+66,12,Dim,bold,0,234);
         if(detail!=null && !loadingHistory)
             Button(new(r-152,y+55,152,29),AllLapsTitle,historyLaps.Rows.Count>0?OpenLapReview:null);
         if(loadingHistory || detail==null)
@@ -392,7 +405,8 @@ public partial class Studio
             return;
         }
         var info=detail.Info;
-        Label(usingPad?"LB / RB   Switch view":"Tab   Switch view     ↑ ↓   Controls",x+374,y+66,12,Dim,medium,.5f);
+        Label(HistoryStart(info),x+346,y+66,13,Text,bold,.5f,208);
+        Label(usingPad?"LB / RB   Switch view":"Tab   Switch view     ↑ ↓   Controls",r-169,y+66,12,Dim,medium,1,206);
         string stamp=DateTimeOffset.TryParse(info.Started,out var when)?when.ToLocalTime().ToString("dd MMM  HH:mm"):"";
         menuList=new(x,y+88,r-x,36);
         Button(new(x,y+88,98,36),"Newer",runIndex==0?null:()=>SelectRun(runIndex-1),hint:"Newer run  ·  PgUp");
@@ -415,6 +429,9 @@ public partial class Studio
         Label($"RUN {runIndex+1}   /   ENGINEER NOTES"+(count>0?$"     {briefIndex+1} / {count}":""),x,y+463,12,High,bold);
         if(reviewTab is ReviewTab.Corners or ReviewTab.Lines && (humanSource!=runIndex || aiSource!=runIndex))
             Label($"You   {runHistory[humanSource].Plan}     /     AI   {runHistory[aiSource].Plan}",r,y+463,12,Dim,medium,1,535);
+        else if(reviewTab is ReviewTab.Corners or ReviewTab.Lines)
+            Label(info.Layout?.Contains("-variable-",StringComparison.Ordinal)==true?"Changing weather limits comparisons to this run.":
+                "Only runs with the same layout, car class and starting conditions can be compared.",r,y+463,12,Dim,medium,1,535);
         string note=count>0?detail.Briefings[briefIndex]:"No notes for this run";
         int cut=note.Length;
         while(cut>0 && Measure(note[..cut],15,medium)>716) cut=Math.Max(0,note.LastIndexOf(' ',cut-1));

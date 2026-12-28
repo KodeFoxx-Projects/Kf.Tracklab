@@ -88,6 +88,7 @@ internal readonly record struct GhostPose(float Time, float Metres, V Position, 
 internal sealed class GhostLap
 {
     const int MaxSamples = 16384, Stride = 20;
+    internal const int MaxBytes=MaxSamples*Stride;
     readonly List<GhostPose> _poses = new();
     public float Seconds=>_poses[^1].Time;
     public bool Append(GhostPose p)

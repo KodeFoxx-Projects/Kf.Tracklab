@@ -13,6 +13,8 @@ public partial class Studio
         public TrackTime Time;
         public int ClockMultiplier=1;
         public bool RubberedIn;
+        public GhostEntry? Target;
+        public bool? RecordGhost;
         public TyreCompound? Manual;
         public readonly Forecast Weather=new();
         public bool Variable=>Mode!=0;
@@ -84,8 +86,18 @@ public partial class Studio
         }
         else
         {
-            Label($"{plan.Start}   ·   Track water {plan.Water:P0}   ·   Track {HotLap.StartingTemperature(plan.Time,plan.Water):F0} °C",x,y+(tyres?93:78),19,Text,bold);
-            Label(plan.Preview,x,y+(tyres?124:105),15,Dim,medium,0,640);
+            Label($"{plan.Start}   ·   Track water {plan.Water:P0}   ·   Track {HotLap.StartingTemperature(plan.Time,plan.Water):F0} °C",x,y+(tyres?93:78),tyres?19:17,Text,bold);
+            string preview=plan.Preview;
+            if(!tyres)
+            {
+                string state=plan.Variable?"Paused":!(plan.RecordGhost??ghostEnabled)?"Off":
+                    plan.Target is {} lap?TimeLabel(lap.Seconds):"Auto";
+                ghostPickerButton=new(r-201,y+59,201,36);
+                Button(ghostPickerButton,"Ghost laps   ·   "+state,OpenGhostPicker,hint:"Choose a lap to beat");
+                if(!plan.Variable && plan.Target is {} target)
+                    preview+=$"   ·   Reference lap   {target.Condition}   ·   {GhostStart(target)}";
+            }
+            Label(preview,x,y+(tyres?124:105),15,Dim,medium,0,640);
             if(tyres)
             {
                 Label(plan.Manual.HasValue?"SELECTED SET":"AUTOMATIC SET",x,y+173,12,High,bold);

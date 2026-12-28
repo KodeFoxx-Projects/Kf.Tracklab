@@ -45,6 +45,9 @@ public readonly record struct TurnGate(int Number,float Apex,float Reach,int Kno
 public readonly record struct RunInfo(string Id, string Layout, string Track, string Car,
     string Plan, string Started, string Build)
 {
+    // Display only. Older timing keys cannot distinguish Green from a run before rubber simulation.
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? StartConditions { get; init; }
     // Keep comparisons available even if a custom circuit is later edited.
     public TurnGate[]? Turns { get; init; }
     public float Length { get; init; }

@@ -31,9 +31,16 @@ public partial class Studio
             }
             else
             {
-                if(ghostRecorder.Candidate is {} lap && (ghostBest==null || lap.Seconds<ghostBest.Seconds))
-                    ghostBest=lap;
-                times.SaveReplay(ghostBest);
+                var best=times.Replay(layout.Length);
+                if(ghostRecorder.Candidate is {} lap)
+                {
+                    if(!tvTest && archive!=null)
+                        recordWriter.KeepGhost(archive,timingFile,ghostRun,runLap,lap,store.Log);
+                    if(best==null || lap.Seconds<best.Seconds) best=lap;
+                    if(pinnedGhost==null && (ghostBest==null || lap.Seconds<ghostBest.Seconds)) ghostBest=lap;
+                }
+                // A pinned comparison from different conditions never enters the PB.
+                times.SaveReplay(best);
             }
         }
         if(!improved) return;

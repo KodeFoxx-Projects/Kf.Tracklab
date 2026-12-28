@@ -14,7 +14,7 @@ public partial class Studio : Control
     enum View { Plan, Orbit, Lap, Race }
     enum Drag { None, Knot, Pan, Orbit, Width, Radius, Seek, Elevation, Graph, Turntable, PaintHue, PaintTone, Chicane, Banking, Align, Prop, River }
     enum Dialog { None, Library, Save, Help, Themes, Setup, Graphics, About, Telemetry, Tyres, KerbPaint, TestTracks, Layouts,
-        StartWeather, StartTyres, StartReview, Barriers, FirstDrive, ObjectTools, Paving }
+        StartWeather, StartTyres, StartReview, Barriers, FirstDrive, ObjectTools, Paving, GhostLibrary }
     const float Header = 68, Footer = 38, Dock = 292;
     readonly CircuitWorld world = new();
     readonly Trackside details = new();
@@ -492,6 +492,7 @@ public partial class Studio : Control
         searchDraft=null;
         if(panel is not (Dialog.Library or Dialog.Layouts or Dialog.Save)) choosingHotlap=false;
         if(dialog==Dialog.Paving) { pavingImage?.Dispose(); pavingImage=null; }
+        if(dialog==Dialog.GhostLibrary) { ghostOptions=matchingGhosts=[]; deletingGhost=null; }
         if(dialog==Dialog.KerbPaint)
             world.SetKerbPaint(track.KerbStripe,track.KerbBand,track.KerbAccent,track.Pattern,track.KerbEmblem,track.KerbMark);
         if(dialog==Dialog.Telemetry && panel!=dialog) CloseHistory();
@@ -552,6 +553,7 @@ public partial class Studio : Control
             return;
         }
         if(dialog==Dialog.ObjectTools) { ReturnToMap(); return; }
+        if(dialog==Dialog.GhostLibrary) { BackFromGhostPicker(); return; }
         if(dialog==Dialog.StartReview) { Open(Dialog.StartTyres); return; }
         if(dialog==Dialog.StartTyres) { Open(Dialog.StartWeather); return; }
         if(dialog==Dialog.StartWeather) { Open(Dialog.Setup); return; }

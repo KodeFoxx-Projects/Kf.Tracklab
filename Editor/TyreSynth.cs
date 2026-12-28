@@ -2,6 +2,8 @@ using System;
 
 namespace TrackLab;
 
+internal enum StoneStrike { Entry, Scatter, Exit }
+
 /// <summary>Short mono loops for contact detail underneath the field recordings.</summary>
 internal static class TyreSynth
 {
@@ -50,6 +52,32 @@ internal static class TyreSynth
             }
         }
         return Render(pcm, .28f);
+    }
+
+    // Impacts on the arch ring longer than the loose stone bed. On exit,
+    // a few stones still fall out of the tread, increasingly far apart.
+    public static byte[] Scatter(StoneStrike kind)
+    {
+        int count=kind switch { StoneStrike.Entry=>26, StoneStrike.Scatter=>9, _=>6 };
+        var random=new Random(8435+(int)kind);
+        var pcm=new float[kind==StoneStrike.Exit ? Rate/4 : Rate/8];
+        for(int i=0;i<count;i++)
+        {
+            float u=(i+.32f*random.NextSingle())/count;
+            int start=(int)(pcm.Length*.84f*u*(.3f+.7f*u));
+            float size=random.NextSingle();
+            float pitch=475+1470*size;
+            float gain=(1-.63f*u)*(.58f+.42f*random.NextSingle());
+            for(int j=0;j<Rate/32 && start+j<pcm.Length;j++)
+            {
+                float t=(float)j/Rate;
+                float click=(2*random.NextSingle()-1)*MathF.Exp(-1650*t);
+                float ring=.56f*MathF.Sin(Tau*pitch*t)*MathF.Exp(-(230+210*size)*t);
+                float arch=.39f*MathF.Sin(Tau*(138+85*size)*t)*MathF.Exp(-141*t);
+                pcm[start+j]+=gain*(click+ring+arch)*(1-MathF.Exp(-12500*t));
+            }
+        }
+        return Render(pcm,kind==StoneStrike.Exit ? .105f : .195f);
     }
 
     // Narrow bands of friction noise give the tread a pitch that breaks up

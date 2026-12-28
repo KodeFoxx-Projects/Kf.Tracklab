@@ -67,6 +67,8 @@ public partial class RaceCar
         m.Loft(0,Secondary,new(.308f,.033f,.828f,.954f),new(.992f,.055f,.589f,.922f),
             new(1.853f,.041f,.392f,.679f),new(2.141f,.032f,.281f,.45f));
         m.Box(0,.339f,2.328f,.4f,.056f,.083f,Brake);
+        m.Beam(new(0,.394f,1.873f),new(0,.468f,2.394f),.074f,Alloy,12);
+        m.Beam(new(0,.468f,2.391f),new(0,.47f,2.404f),.058f,Black,12);
         for(int s=-1;s<=1;s+=2)
         {
             Wishbones(m,s);

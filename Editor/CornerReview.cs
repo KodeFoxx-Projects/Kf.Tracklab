@@ -223,7 +223,7 @@ public partial class Studio
             return;
         }
         loadingHistory=false;
-        Notify(ai?"No other AI trace for this layout and car":"No other human trace for this layout and car");
+        Notify($"No other {(ai?"AI":"human")} trace matches this layout, car class and starting conditions");
         QueueRedraw();
     }
 

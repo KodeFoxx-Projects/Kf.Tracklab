@@ -14,7 +14,7 @@ public partial class Studio
     GhostState? lastGhostState;
     GhostLap? lastGhostSource;
     bool PracticeGhost=>ghostBest!=null && ghostBest.Seconds!=times.ByOwner![2][0];
-    string GhostSource=>PracticeGhost?"Manual practice":"Manual best";
+    string GhostSource=>pinnedGhost!=null?"Selected lap":PracticeGhost?"Manual practice":"Manual best";
 
     GhostState GhostStatus()
     {
@@ -56,6 +56,7 @@ public partial class Studio
         GhostPhase.Paused=>"Retry at the next full timed lap after a clean crossing.",
         GhostPhase.Recording=>"Finish cleanly without handing over or pitting.",
         GhostPhase.Finished=>"Playback restarts at the next timed crossing.",
+        _ when pinnedGhost!=null=>"Your selected lap stays pinned. Faster laps save separately.",
         _ when PracticeGhost=>"Practice replay only. Your faster personal best stays on record.",
         GhostPhase.Playing=>"The replay car hides at close range. The delta stays live.",
         _=>"Playback starts at the next timed crossing."
@@ -88,7 +89,8 @@ public partial class Studio
     {
         if (race.IsPractice || times.ByOwner == null) return;
         ulong loadAt=Time.GetTicksUsec();
-        ghostBest = times.Replay(layout.Length);
+        ghostBest = pinnedGhost ?? times.Replay(layout.Length);
+        if(pinnedGhost==null && archive!=null) ghostBest=archive.Best(timingFile,ghostBest);
         ulong replayReady=Time.GetTicksUsec();
         // Build and tint the complete car at session setup or explicit enable.
         // The first recorded crossing must only change its pose and visibility.

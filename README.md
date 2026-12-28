@@ -10,6 +10,20 @@ Miss the next bend? You can lose the lap and still give the AI a clean corner to
 
 Offline single-player · Windows x64 and macOS · Keyboard and Xbox controller · [Still banner](docs/media/05-hero.png) · [Changelog](CHANGELOG.md)
 
+## In the 0.6 preview · Race yesterday’s lap on today’s track
+
+| Follow the concrete onto Monza’s banking | Pick a ghost to beat |
+| --- | --- |
+| ![A Formula car rides the weathered concrete on Monza Oval.](docs/media/06-monza-slab.jpg) | ![Zolder ghost picker with a sunset lap selected and two faster alternatives.](docs/media/06-ghost-picker.jpg) |
+
+[Build the preview](#run-from-source) to try these features. The packaged downloads below are still 0.5.
+
+1. **Make a patch of road your own.** In Design, open **Surface** with **S** or D-pad Down. Pick a section on the map, repave one strip and shuffle the repairs. Try the [Zolder chicane](docs/media/06-zolder-repairs.jpg) or compare the asphalt GP course at Monza with the [transition onto the historic banks](docs/media/06-monza-transition.jpg).
+2. **Leave a line.** Start a Hotlap on **Green**. Compare [the first pass](docs/media/06-green.jpg) with [the same view after repeated laps](docs/media/06-evolved.jpg). Rain gradually washes away the rubber. Start at sunset with the clock at **60×** and watch [the lights take over](docs/media/06-clock-night.jpg). Your lap timer still runs in real seconds.
+3. **Choose your target.** In **Review hotlap → Ghost laps**, choose **Automatic best** and drive a complete, clean manual lap in fixed weather. Next time, filter by **Matching** or select a run from a different time, wetness or starting grip. That lap stays your target even if you beat it. Deleting a recording leaves your best time and telemetry intact. The game can recover earlier recordings that still exist, though older versions did not keep every lap.
+
+4. **Listen for the shift.** Watch a GT light up the [damp road at Zolder](docs/media/06-exhaust-night.jpg), then try the [truck’s twin stacks](docs/media/06-exhaust-diesel.jpg). Hear the [six GT exhaust bursts](docs/media/06-afterfire-variants.wav) or compare the old and new mixes for [gear changes](docs/media/06-engine-ab.wav) and [gravel](docs/media/06-gravel-ab.wav). Each comparison plays the old mix first.
+
 ## First drive
 
 ### 01 Draw a corner worth racing twice

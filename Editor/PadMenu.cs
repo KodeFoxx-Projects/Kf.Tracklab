@@ -23,6 +23,7 @@ public partial class Studio
         Dialog.Graphics=>settingsPage,
         Dialog.Library=>searchDraft!=null?int.MinValue+1:importPreview!=null?int.MinValue:revisions!=null?-1-revisionPage:page,
         Dialog.Layouts=>venuePage,
+        Dialog.GhostLibrary=>deletingGhost!=null?-1:ghostPage,
         _=>0
     };
     bool PadMenuOpen => confirmExit || mixOpen || !benchmarking && (deskOpen
@@ -63,7 +64,7 @@ public partial class Studio
         if(input is not (InputEventPanGesture or InputEventMouseButton { Pressed:true,
             ButtonIndex:MouseButton.WheelDown or MouseButton.WheelUp })) return false;
         if(confirmExit || ConfirmingRecovery || mixOpen || deskOpen || drag!=Drag.None || drawnPage!=CurrentPage) return false;
-        var area=lapScreen?listRect:dialog is Dialog.Library or Dialog.Layouts or Dialog.Telemetry?menuList:default;
+        var area=lapScreen?listRect:dialog is Dialog.Library or Dialog.Layouts or Dialog.Telemetry or Dialog.GhostLibrary?menuList:default;
         if(!area.HasArea()) return false;
         int direction;
         if(input is InputEventPanGesture pan)
@@ -94,6 +95,7 @@ public partial class Studio
         }
         if(lapScreen) return false;
         if(dialog==Dialog.Paving) { StepPaving(direction); return true; }
+        if(dialog==Dialog.GhostLibrary) { StepGhostPage(direction); return true; }
         if(dialog==Dialog.Telemetry)
         {
             int next=runIndex+direction;
@@ -168,6 +170,10 @@ public partial class Studio
                 ? VoiceField(drawnPage.Voices) : default;
             if(page.Dialog==Dialog.Setup && drawnPage.Dialog is Dialog.StartWeather or Dialog.StartReview)
                 padArea=weatherButton;
+            if(page.Dialog==Dialog.StartReview && drawnPage.Dialog==Dialog.GhostLibrary)
+                padArea=ghostPickerButton;
+            if(page.Dialog==Dialog.GhostLibrary && drawnPage.Dialog==Dialog.GhostLibrary && drawnPage.Subpage==-1)
+                padArea=ghostReturnArea;
             if(drawnPage.Prompt!=RecoveryPrompt.None && page.Prompt==RecoveryPrompt.None && page.Paused)
             {
                 padArea=drawnPage.Prompt==RecoveryPrompt.Tow?PauseTowButton:PauseCrashButton;
@@ -291,7 +297,7 @@ public partial class Studio
         {
             if(!confirmExit && !deskOpen && voiceList!=VoiceList.Closed) { SetVoiceList(VoiceList.Closed); return true; }
             bool back=keyboardFocus && dialog==Dialog.None && !confirmExit && !ConfirmingRecovery && !deskOpen;
-            if(dialog is not (Dialog.StartWeather or Dialog.StartTyres or Dialog.StartReview))
+            if(dialog is not (Dialog.StartWeather or Dialog.StartTyres or Dialog.StartReview or Dialog.GhostLibrary))
                 keyboardFocus=false;
             QueueRedraw();
             if(back && view==View.Race && racePaused && weatherChoice<0 && (pitPanel || pauseHelp))
@@ -391,7 +397,7 @@ public partial class Studio
             // single row. Up/down visits the next row, then the closest column.
             bool rows=direction.X!=0 && racePaused && (current==PauseBoxButton || current==PauseTowButton) ||
                 !mixOpen && (!confirmExit && (playback!=null || libraryOpen) ||
-                dialog is Dialog.KerbPaint or Dialog.Barriers or Dialog.Paving or Dialog.StartReview ||
+                dialog is Dialog.KerbPaint or Dialog.Barriers or Dialog.Paving or Dialog.StartReview or Dialog.GhostLibrary ||
                 dialog==Dialog.Graphics && !controllerOpen ||
                 weatherChoice>=0 && dialog==Dialog.None && !confirmExit && !deskOpen);
             if(rows && direction.X!=0 && side>=1) continue;
@@ -465,10 +471,10 @@ public partial class Studio
             else if(button==JoyButton.B && libraryQuery.Length>0) { ClearLibrarySearch(); return true; }
         }
         if(!confirmExit && !ConfirmingRecovery && button is JoyButton.LeftShoulder or JoyButton.RightShoulder &&
-            (deskOpen || dialog is Dialog.Library or Dialog.Layouts or Dialog.Paving))
+            (deskOpen || dialog is Dialog.Library or Dialog.Layouts or Dialog.Paving or Dialog.GhostLibrary))
         {
             int step=button==JoyButton.LeftShoulder?-1:1;
-            if(dialog!=Dialog.Paving && StepCircuitFocus(step) || PageMenu(step)) return true;
+            if(dialog is Dialog.Library or Dialog.Layouts && StepCircuitFocus(step) || PageMenu(step)) return true;
         }
         if(deskOpen && !confirmExit && button is not (JoyButton.A or JoyButton.DpadLeft or JoyButton.DpadRight or JoyButton.DpadUp or JoyButton.DpadDown))
             return false; // The controller maps B and Pause before forwarding other desk controls.

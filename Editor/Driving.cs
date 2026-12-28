@@ -109,6 +109,7 @@ public partial class Studio
         if(plan is { Variable:true }) StartPlannedWeather(plan);
         ulong surfaceReady=Time.GetTicksUsec();
         ResetStrategy();
+        StartGhostRun(plan);
         ReadRecords();
         ulong recordsReady=Time.GetTicksUsec();
         BeginTelemetry();
@@ -196,6 +197,7 @@ public partial class Studio
         ClearRecovery();
         ResetRadio();
         SetWeather(0);
+        model.StopExhaust();
         world.ClearTrackWater();
         SessionClockRate=0;
         world.SetTimeOfDay(TrackTime.Day);
@@ -227,6 +229,7 @@ public partial class Studio
             {
                 if(ConfirmingTakeover) toastTime=0;
                 confirmTakeoverUntil=0;
+                model.StopExhaust();
                 sessionTimes.Pause();
                 sessionMap?.ResetCursor();
             }
@@ -395,6 +398,7 @@ public partial class Studio
         if(ConfirmingTakeover) toastTime=0;
         confirmTakeoverUntil=0;
         multiplier=multiplier>=8?1:multiplier*2;
+        model.StopExhaust();
     }
     void RaceInput(InputEventKey key,bool fromPad=false)
     {
@@ -584,7 +588,12 @@ public partial class Studio
             sound.BroadcastSound(race,camera,model.Position,dt*multiplier,tv,enclosure,model.InCabin);
             sound.FollowStands(details,camera,tv,dt);
         }
-        else sound.FollowPitAudio(race,muted:true);
+        else
+        {
+            sound.FollowMutedShift(race,dt,multiplier);
+            sound.FollowPitAudio(race,muted:true);
+        }
+        model.FollowExhaust(race,multiplier==1?dt:0,world,sound.ExhaustPulse,sound.ExhaustVariant);
         ObserveTyres(peaks);
         if (practice==null && race.NeedsRecovery && race.Flag==TrackFlag.Red && race.Speed<.15f) BeginRecovery();
         QueueRedraw();
@@ -613,6 +622,7 @@ public partial class Studio
         model.PoseSuspension(race.PitchLoad);
         model.SetRevLights(RaceCar.LightCount(race.Rpm));
         model.BrakeHeat(dt,race.Gear<0?0:race.Brake,race.Speed);
+        if(dt<=0) model.PrepareExhaust();
         model.ServiceVariation=race.CompletedStops%3;
         if(practice==null && race.Bay.Offset>0)
         {

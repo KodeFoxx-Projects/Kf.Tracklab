@@ -12,6 +12,18 @@ internal sealed class RecordWriter
 {
     Task pending = Task.CompletedTask;
 
+    internal void KeepGhost(GhostArchive archive,string file,DateTime run,int lap,GhostLap candidate,Action<string,string> log)
+    {
+        var previous=pending;
+        pending=Task.Run(async ()=>
+        {
+            await previous.ConfigureAwait(false);
+            try { archive.Keep(file,run,lap,candidate); }
+            catch(Exception e) when(e is IOException or UnauthorizedAccessException or JsonException)
+            { log("Could not save this ghost lap.","warning"); }
+        });
+    }
+
     public void Queue(string file, LapRecords source, Action<string,string> log, float length=0)
     {
         var snapshot = new LapRecords
@@ -69,6 +81,12 @@ internal sealed class RecordWriter
         using var guard = File.Open(file + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
         if (!snapshot.Prepare()) throw new JsonException("Invalid lap record.");
         if (Read(file) is { } previous) Merge(snapshot, previous,length);
+        Replace(file,snapshot);
+    }
+
+    // Caller holds the record lock. Also used to remove only replay data.
+    internal static void Replace(string file,LapRecords snapshot)
+    {
         string temporary = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
