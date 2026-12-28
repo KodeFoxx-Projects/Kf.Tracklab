@@ -247,16 +247,32 @@ public partial class Studio
         ResetRadio();
         CameraMode(Chase.Chase);
         liveTape=new();
-        int left=0,right=0,steps=0,segments=0;
+        int left=0,right=0,steps=0,segments=0,slide=0;
         double? comparison=null;
         float cue=0;
-        while(!drill.Finished && ++steps<120*90)
+        while(++steps<120*90 && slide<54)
         {
             var before=race.Position;
-            drill.Step(StepTime,0,0,0);
-            if(!drill.Running && !drill.Finished) continue;
-            if(race.Steering<-.03f) left++;
-            if(race.Steering>.03f) right++;
+            if(!drill.Finished)
+            {
+                drill.Step(StepTime,0,0,0);
+                if(!drill.Running && !drill.Finished) continue;
+                if(race.Steering<-.03f) left++;
+                if(race.Steering>.03f) right++;
+            }
+            else
+            {
+                // The reference run should leave the road clean. Force a
+                // braking slide on exit to check stamp direction and replay.
+                if(slide==0)
+                {
+                    Check(segments==0,"routine cornering left rubber");
+                    race.AutoDrive=false;
+                    cue=0;
+                }
+                slide++;
+                race.Step(StepTime,.85f,0,1);
+            }
             var contact=race.Tyres;
             int first=liveTape.MarkCount;
             LeaveMarks(contact);

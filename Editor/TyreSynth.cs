@@ -52,22 +52,40 @@ internal static class TyreSynth
         return Render(pcm, .28f);
     }
 
-    // Soft, irregular clumps and short bright swishes in the grass. On the
-    // tyre loop, two slightly different rubber resonances ride the friction noise.
+    // Narrow bands of friction noise give the tread a pitch that breaks up
+    // naturally. Vary the centre frequency without retriggering an oscillator.
+    struct Resonance
+    {
+        float band, low;
+        public float Filter(float noise,float frequency,float damping)
+        {
+            float step=Tau*frequency/Rate;
+            low+=step*band;
+            band+=step*(noise-low-damping*band);
+            return band;
+        }
+    }
+
     public static byte[] Friction(bool grass)
     {
         const int fade = Rate / 50;
-        var pcm = new float[Rate*2 + fade];
+        int length = grass ? Rate*2 : Rate*6;
+        var pcm = new float[length + fade];
         var random = new Random(grass ? 5617 : 143);
         float low = 0, mid = 0, high = 0, pressure = 0, target = 0;
-        float phase = 0, other = 0;
+        Resonance tread=default, shoulder=default;
+        int next=0;
         for (int i = 0; i < pcm.Length; ++i)
         {
             float input = 2 * random.NextSingle() - 1;
             low += .015f * (input-low);
             mid += .109f * (input-mid);
             high += .471f * (input-high);
-            if (i % 1449 == 0) target = random.NextSingle();
+            if (i==next)
+            {
+                target = random.NextSingle();
+                next+=grass ? 1449 : random.Next(680,3650);
+            }
             pressure += .002f * (target-pressure);
             if (grass)
             {
@@ -76,18 +94,17 @@ internal static class TyreSynth
             }
             else
             {
-                phase += Tau * (884 + pressure*142 + 177*mid) / Rate;
-                other += Tau * (1286 - pressure*192 + 185*high) / Rate;
-                float squeal = .31f * MathF.Sin(phase) + .17f * MathF.Sin(other);
-                pcm[i] = .86f * (high-low) + squeal * (.64f + pressure);
+                float body=tread.Filter(input,760+245*pressure,.072f);
+                float edge=shoulder.Filter(input,1470-272*pressure,.115f);
+                pcm[i]=.63f*(high-low)+(.20f+.26f*pressure)*body+.19f*edge;
             }
         }
         for (int i = 0; i < fade; ++i)
         {
             float fraction = (float)i / fade;
-            pcm[i] = pcm[Rate*2+i] * (1 - fraction) + pcm[i] * fraction;
+            pcm[i] = pcm[length+i] * (1 - fraction) + pcm[i] * fraction;
         }
-        return Render(pcm[..(Rate*2)], grass ? .238f : .224f);
+        return Render(pcm[..length], grass ? .238f : .224f);
     }
 
     static byte[] Render(float[] pcm, float level)

@@ -9,6 +9,7 @@ public partial class Studio
     enum ReplayView { Recorded, Chase, Overhead, Onboard, Circuit, TV, PitPan, PitWheel }
     static readonly string[] ReplayViews=["Recorded","Chase","Overhead","Onboard","Circuit","TV","Pit pan","Pit wheel"];
     static int ReplayViewCount(Playback p)=>p.Tape[p.Index].Remaining>0?ReplayViews.Length:(int)ReplayView.PitPan;
+    static string ReplayTime(double seconds)=>TimeSpan.FromMilliseconds(Math.Round(seconds*100)*10).ToString(@"m\:ss\.ff");
 
     void CycleReplayCamera(Playback p)
     {
@@ -45,7 +46,7 @@ public partial class Studio
         }
         Box(new(x-16,y-10,912,174),Panel,12);
         Label("REPLAY",x,y+11,16,Accent,bold);
-        Label($"{p.Time-start:0.00}  /  {span:0.00} s",x+90,y+11,14,Text,bold);
+        Label($"{ReplayTime(p.Time-start)}  /  {ReplayTime(span)}",x+90,y+11,14,Text,bold);
         var sample=tape[p.Index];
         Label($"Lap {sample.Lap}    ·    {(sample.Auto?"AI":"Driver")}    ·    {sample.Compound}",x+256,y+11,14,Text,bold);
         int eventIndex=p.Index;
@@ -75,7 +76,7 @@ public partial class Studio
         Button(new(x,y+101,114,32),"Set start",p.Index<p.Last?()=>p.First=p.Index:null);
         Button(new(x+121,y+101,106,32),"Set end",p.Index>p.First?()=>p.Last=p.Index:null);
         Button(new(x+234,y+101,94,32),"Reset trim",()=>{p.First=0;p.Last=last;});
-        Button(new(x+335,y+101,162,32),$"Save clip · {ReplayDuration:0.00} s",()=>OpenReplayLibrary(true));
+        Button(new(x+335,y+101,162,32),$"Save clip · {ReplayTime(ReplayDuration)}",()=>OpenReplayLibrary(true));
         Label(usingPad?"LB / RB   Seek     Y   Camera     A   Choose     B   Return":"← →  Seek    C  Camera    Space  Play/pause    Esc  Return",
             x+880,y+117,13,Dim,medium,1);
         if(!libraryOpen) padArea=FocusedTarget().Area;

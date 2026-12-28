@@ -26,6 +26,8 @@ public partial class TrackAudio : Node
     AudioStreamPlayer crowd=null!, grass=null!, gravel=null!, kerb=null!, wind=null!, overrun=null!;
     AudioStreamPlayer ridges=null!, stones=null!, brush=null!, rubber=null!;
     Envelope kerbLevel, grassLevel, gravelLevel, scrubLevel;
+    const float SkidOnset=.12f;
+    float skidPitch=1, skidWeight=1, skidMix=.4f, skidPhase;
     float rev, load, shiftAge, attackAge;
     bool upshift;
     int gear;
@@ -233,6 +235,8 @@ public partial class TrackAudio : Node
         foreach(var player in channels) player.Stop();
         StopVoice();
         kerbLevel=grassLevel=gravelLevel=scrubLevel=default;
+        skidPitch=skidWeight=1;
+        skidMix=.4f; skidPhase=0;
         Gains=default;
     }
 
@@ -354,6 +358,62 @@ public partial class TrackAudio : Node
     internal static float SprayLevel(float water,TyreContact tyres)=>
         water*Mathf.SmoothStep(3,56,tyres.Speed)*Math.Clamp(1-tyres.Gravel-tyres.Grass,0,1);
 
+    // Keep the frame peak for brief contacts at 8x. Use the current patches
+    // for the tone so an unloaded inside wheel cannot voice the whole axle.
+    void FollowSkid(HotLap car,float speed,float delta)
+    {
+        float gain=Gains.Scrub;
+        if(gain<=0)
+        {
+            skid.VolumeLinear=rubber.VolumeLinear=0;
+            // TV applies Doppler after this update, even on a silent straight.
+            skid.PitchScale=rubber.PitchScale=1;
+            skidPitch=skidWeight=1;
+            skidMix=.4f;
+            return;
+        }
+        float load=0, force=0, peak=0, front=0, lockup=0, spin=0, corner=0, wet=0;
+        for(int i=0;i<4;i++)
+        {
+            var patch=car.Patch(i);
+            load+=patch.Load;
+            float slip=patch.Scrub-SkidOnset;
+            if(slip<=0) continue;
+            float weight=patch.Load*slip;
+            force+=weight;
+            peak=Math.Max(peak,slip);
+            if(i<2) front+=weight;
+            lockup+=weight*(patch.Locked?1:Mathf.SmoothStep(.26f,.96f,-patch.LongitudinalSlip));
+            spin+=weight*Mathf.SmoothStep(.16f,.86f,patch.LongitudinalSlip);
+            corner+=weight*Mathf.SmoothStep(.035f,.2f,Math.Abs(patch.LateralSlip));
+            wet+=weight*patch.Water;
+        }
+        if(force>0)
+        {
+            front/=force; lockup/=force; spin/=force; corner/=force; wet/=force;
+            float carried=force/(load*peak);
+            float t=1-MathF.Exp(-delta*32);
+            // A lateral slide rings. Locked tread drags with a lower, rougher
+            // sound. Positive slip follows the driven axle, including FWD.
+            float tone=.93f+.13f*front+.10f*spin+.06f*corner-.16f*lockup-.09f*wet;
+            float mix=.35f+.29f*corner+.14f*spin-.16f*lockup;
+            skidPitch=Mathf.Lerp(skidPitch,tone,t);
+            skidMix=Mathf.Lerp(skidMix,mix*(1-.46f*wet),t);
+            skidWeight=Mathf.Lerp(skidWeight,(.35f+.65f*MathF.Sqrt(carried))*(1-.43f*wet),t);
+        }
+        // Independent, shallow pitch movement breaks the repeated recording
+        // on long slides. Keep advancing from the last contact on re-entry.
+        skidPhase+=delta*(9+Math.Min(speed,90)*.22f);
+        float variation=MathF.Sin(skidPhase)+.54f*MathF.Sin(skidPhase*1.713f);
+        float size=model switch {CarClass.Truck=>.78f,CarClass.ClioCup=>1.1f,CarClass.Formula=>1.05f,_=>1};
+        float pitch=size*skidPitch*(.77f+.15f*gain+.09f*Mathf.SmoothStep(4,64,speed));
+        float level=gain*skidWeight;
+        skid.VolumeLinear=level*skidMix*(1+.055f*variation);
+        skid.PitchScale=pitch*(1+.021f*variation);
+        rubber.VolumeLinear=level*(.65f-.22f*skidMix);
+        rubber.PitchScale=pitch*(1.025f-.014f*variation);
+    }
+
     void Surfaces(HotLap car,TyreContact tyres,float delta,float t,float audience)
     {
         float speed=tyres.Speed;
@@ -362,7 +422,7 @@ public partial class TrackAudio : Node
         // A single tyre should be audible against the engine. Four tyres add
         // weight without quadrupling the amplitude when the whole car runs wide.
         float Weight(float fraction) => rolling*MathF.Pow(Math.Clamp(fraction,0,1),.3f);
-        float slide=Mathf.SmoothStep(.12f,.8f,tyres.Scrub)*rolling;
+        float slide=Mathf.SmoothStep(SkidOnset,.8f,tyres.Scrub)*rolling;
         Gains=new(kerbLevel.Update(Weight(tyres.Kerb),delta,stopped),
             grassLevel.Update(Weight(tyres.Grass),delta,stopped),
             gravelLevel.Update(Weight(tyres.Gravel),delta,stopped),
@@ -389,10 +449,7 @@ public partial class TrackAudio : Node
         }
         else if(kerb.Playing) kerb.Stop();
 
-        skid.VolumeLinear=.55f*Gains.Scrub;
-        skid.PitchScale=.65f+.23f*Gains.Scrub+.12f*rolling;
-        rubber.VolumeLinear=.59f*Gains.Scrub;
-        rubber.PitchScale=(model==CarClass.Truck?.58f:.73f)+.21f*Gains.Scrub+.11f*rolling;
+        FollowSkid(car,speed,delta);
 
         float airspeed=Math.Clamp(car.Speed/85,0,1.2f);
         wind.VolumeLinear=Mathf.Lerp(wind.VolumeLinear,airspeed*(.07f+.315f*airspeed),t);

@@ -104,8 +104,17 @@ public partial class Studio
         int last=tape.Count-1;
         p.Time=Math.Clamp(time,tape[0].At,tape[last].At);
         int i=Math.Max(0,p.Index);
-        while(i<last && tape[i+1].At<=p.Time) i++;
-        while(i>0 && tape[i].At>p.Time) i--;
+        if(tape[i].At>p.Time || i<last && tape[i+1].At<=p.Time)
+        {
+            int lo=0,hi=tape.Count;
+            while(lo+1<hi)
+            {
+                int mid=(lo+hi)/2;
+                if(tape[mid].At<=p.Time) lo=mid;
+                else hi=mid;
+            }
+            i=lo;
+        }
         ref readonly var a=ref tape[i];
         ref readonly var b=ref tape[Math.Min(i+1,last)];
         float u=i==last?0:(float)((p.Time-a.At)/(b.At-a.At));

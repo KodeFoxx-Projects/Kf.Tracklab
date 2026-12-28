@@ -56,7 +56,7 @@ Live experiments and changing weather are untimed. Use fixed conditions for reco
 
 *Two cuts from the [opening film](docs/media/TrackLab-Intro.mp4).* In a hotlap, press **P** to call for tyres. If you need a lift back, choose **Pause → Flatbed** and confirm. The garage crew checks the car and repairs the damage.
 
-Caught a moment you want to keep? Open **Pause → Watch replay** within 30 seconds. **Space** pauses, **← / →** step a quarter second and **Page Up / Page Down** jump between events. Press **C** for a different angle. Choose **Set start**, **Set end** and **Save clip**.
+Caught a moment you want to keep? Open **Pause → Watch replay**. The 0.6 preview keeps the last five minutes of action in memory. The published 0.5 build keeps 30 seconds. **Space** pauses, **← / →** step a quarter second and **Page Up / Page Down** jump between events. Press **C** for a different angle. Choose **Set start**, **Set end** and **Save clip** to keep a local replay.
 
 ![Trimming a Zolder replay with the camera beside the pit wheel.](docs/media/05-replay92-PitWheel.png)
 

@@ -31,7 +31,7 @@ public partial class Studio
         clipRows.Clear();
         if(!save) { RefreshClips(); return; }
         ClipPage(ClipView.Browse);
-        if(ReplayDuration is not (>0 and <=100)) clipNotice="Choose an interval to save in replay.";
+        if(ReplayDuration is not (>0 and <=ReplayClips.MaxSeconds)) clipNotice="Choose an interval to save in replay.";
         else
         {
             try
@@ -221,7 +221,7 @@ public partial class Studio
             {
                 Label(info.Track,x+316,rect.GetCenter().Y,14,Dim,limit:200);
                 Label(info.Car,x+526,rect.GetCenter().Y,14,Dim,limit:116);
-                Label($"{info.Duration:F1} s",x+726,rect.GetCenter().Y,14,Dim,bold,1);
+                Label(ReplayTime(info.Duration),x+726,rect.GetCenter().Y,14,Dim,bold,1);
             }
             Register(rect,()=>{clipRow=row;padArea=rect;clipNotice="";QueueRedraw();},
                 "Select replay "+(row+1),row==clipRow?PadFocus.Initial:PadFocus.Item);
@@ -242,7 +242,7 @@ public partial class Studio
 
     void DrawClipName(float x,float y)
     {
-        string subtitle=clipView==ClipView.Save?$"{CurrentModel}   ·   {track.DisplayTitle}   ·   {ReplayDuration:F1} s"
+        string subtitle=clipView==ClipView.Save?$"{CurrentModel}   ·   {track.DisplayTitle}   ·   {ReplayTime(ReplayDuration)}"
             :"Change the name of this local clip.";
         Label(subtitle,x,y+94,15,Dim,limit:730);
         Box(new(x,y+123,740,51),Dark,6);

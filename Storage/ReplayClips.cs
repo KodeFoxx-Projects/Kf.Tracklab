@@ -11,7 +11,7 @@ namespace TrackLab;
 // Browsing reads only a bounded header. Verify the payload before playback or rename.
 internal sealed class ReplayClips(string profile)
 {
-    internal const int NameLength=32, MaxBytes=8*1024*1024, Capacity=128;
+    internal const int NameLength=32, MaxBytes=8*1024*1024, Capacity=128, MaxSeconds=300;
     const int Version=1, HeaderLimit=4096;
     const uint Magic=0x50524C54; // TLRP
     readonly string folder=Path.Combine(profile,"Replays");
@@ -30,7 +30,7 @@ internal sealed class ReplayClips(string profile)
 
     static bool Valid(Header h)=>ValidName(h.Name) && Hex(h.Layout) && Label(h.Track,128) &&
         Label(h.Car,48) && h.Variant is >=0 and <32 && Label(h.Model,80) &&
-        h.Duration is >0 and <=100 && h.CreatedUtc.Kind==DateTimeKind.Utc &&
+        h.Duration is >0 and <=MaxSeconds && h.CreatedUtc.Kind==DateTimeKind.Utc &&
         h.Bytes is >0 and <=MaxBytes && Hex(h.Digest);
 
     string FileName(Guid id)=>Path.Combine(folder,id.ToString("N")+".tlclip");

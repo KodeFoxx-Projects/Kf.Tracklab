@@ -29,7 +29,7 @@ internal static class ReplayClipChecks
         Reject(()=>Save(writer," ",2,[1]),"empty label");
         Reject(()=>Save(writer,new string('x',ReplayClips.NameLength+1),2,[1]),"oversized label");
         Reject(()=>Save(writer,"empty",2,[]),"empty tape");
-        Reject(()=>Save(writer,"too long",100.01,[1]),"excessive interval");
+        Reject(()=>Save(writer,"too long",300.01,[1]),"excessive interval");
         Reject(()=>Save(writer,"invalid",double.NaN,[1]),"non-finite interval");
         Reject(()=>Save(writer,"huge",2,new byte[ReplayClips.MaxBytes+1]),"oversized tape");
         string blocked=Path.Combine(root,"blocked-replay-folder");
@@ -38,12 +38,12 @@ internal static class ReplayClipChecks
 
         byte[] bytes=new byte[ReplayClips.MaxBytes];
         new Random(209).NextBytes(bytes);
-        var first=Save(writer,"Départ",100,bytes);
+        var first=Save(writer,"Départ",300,bytes);
         var reader=new ReplayClips(profile);
         var item=reader.Browse().Single();
         Check(item.Id==first && item.Info is {Name:"Départ",Track:"Silver Narrows",Car:"GT",Model:"Mirage LM",
-            Variant:2,Duration:100,Bytes:ReplayClips.MaxBytes} && item.Info.Layout==layout &&
-            reader.Load(item).SequenceEqual(bytes),"8 MiB / 100 second boundary, metadata and byte identity");
+            Variant:2,Duration:300,Bytes:ReplayClips.MaxBytes} && item.Info.Layout==layout &&
+            reader.Load(item).SequenceEqual(bytes),"8 MiB / 300 second boundary, metadata and byte identity");
         string file=Directory.GetFiles(gallery).Single();
         Check(Path.GetFileName(file)==first.ToString("N")+".tlclip","opaque filename");
         using(var stream=File.OpenRead(file))

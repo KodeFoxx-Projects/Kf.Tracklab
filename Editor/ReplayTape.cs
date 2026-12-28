@@ -19,23 +19,51 @@ public partial class Studio
 
     sealed partial class ReplayTape
     {
-        internal const int Capacity=900;
+        // Keep 30 pictures per second with spare slots for cuts and incidents.
+        // Expire by elapsed presentation time even at low frame rates.
+        internal const int Capacity=32*ReplayClips.MaxSeconds;
         readonly ClipFrame[] frames=new ClipFrame[Capacity];
         // TLR1 never stored revs. Keep these with the live ring only.
         readonly byte[] revLights=new byte[Capacity];
         internal byte RevLights(int i)=>revLights[Index(i)];
-        readonly RaceCar.WheelPose[] wheels=new RaceCar.WheelPose[4*Capacity];
-        readonly RaceCar.ShellStrike[] hits=new RaceCar.ShellStrike[RaceCar.StrikeLimit*Capacity];
-        readonly Transform3D[] panels=new Transform3D[RaceCar.PanelLimit*Capacity];
+        // Most frames have no damaged parts. Allocate a small block on the first
+        // hit in that second, then reuse it as the circular buffer wraps.
+        sealed class Parts<T>(int stride) where T:struct,IEquatable<T>
+        {
+            const int Block=32;
+            readonly T[] empty=new T[stride];
+            readonly T[]?[] blocks=new T[(Capacity+Block-1)/Block][];
+            internal int Slots
+            {
+                get
+                {
+                    int slots=empty.Length;
+                    foreach(var block in blocks) slots+=block?.Length??0;
+                    return slots;
+                }
+            }
+            internal ReadOnlySpan<T> Get(int slot)=>blocks[slot/Block] is {} data
+                ? data.AsSpan(slot%Block*stride,stride) : empty;
+            internal void Store(int slot,ReadOnlySpan<T> values)
+            {
+                ref var block=ref blocks[slot/Block];
+                if(block==null && !values.ContainsAnyExcept(default(T))) return;
+                block??=new T[Block*stride];
+                values.CopyTo(block.AsSpan(slot%Block*stride,stride));
+            }
+        }
+        readonly Parts<RaceCar.WheelPose> wheels=new(4);
+        readonly Parts<RaceCar.ShellStrike> hits=new(RaceCar.StrikeLimit);
+        readonly Parts<Transform3D> panels=new(RaceCar.PanelLimit);
         int next;
         internal int Count { get; private set; }
         internal double Clock;
         internal void Clear() { Count=next=MarkCount=stampCursor=0; Clock=0; }
         int Index(int i)=>(next+Capacity-Count+i)%Capacity;
         internal ref readonly ClipFrame this[int i]=>ref frames[Index(i)];
-        internal ReadOnlySpan<RaceCar.WheelPose> Wheels(int i)=>wheels.AsSpan(Index(i)*4,4);
-        internal ReadOnlySpan<RaceCar.ShellStrike> Strikes(int i)=>hits.AsSpan(Index(i)*RaceCar.StrikeLimit,this[i].Strikes);
-        internal ReadOnlySpan<Transform3D> Panels(int i)=>panels.AsSpan(Index(i)*RaceCar.PanelLimit,RaceCar.PanelLimit);
+        internal ReadOnlySpan<RaceCar.WheelPose> Wheels(int i)=>wheels.Get(Index(i));
+        internal ReadOnlySpan<RaceCar.ShellStrike> Strikes(int i)=>hits.Get(Index(i))[..this[i].Strikes];
+        internal ReadOnlySpan<Transform3D> Panels(int i)=>panels.Get(Index(i));
         internal void AppendFrame(in ClipFrame frame,ReadOnlySpan<RaceCar.WheelPose> poses,
             ReadOnlySpan<RaceCar.ShellStrike> impacts,ReadOnlySpan<Transform3D> parts)
         {
@@ -44,9 +72,9 @@ public partial class Studio
                 throw new System.IO.InvalidDataException();
             frames[next]=frame;
             revLights[next]=0;
-            poses.CopyTo(wheels.AsSpan(next*4,4));
-            impacts.CopyTo(hits.AsSpan(next*RaceCar.StrikeLimit));
-            parts.CopyTo(panels.AsSpan(next*RaceCar.PanelLimit));
+            wheels.Store(next,poses);
+            hits.Store(next,impacts);
+            panels.Store(next,parts);
             Clock=frame.At;
             next=(next+1)%Capacity;
             Count++;
@@ -71,15 +99,32 @@ public partial class Studio
                 bool jump=travel.LengthSquared()>400 && (travel-(frame.Car.Origin-prev.Car.Origin)).LengthSquared()>400;
                 if(prev.Camera!=frame.Camera || (prev.OrthoSize>0)!=(frame.OrthoSize>0) || jump ||
                     frame.Lens.Basis.Z.Dot(prev.Lens.Basis.Z)<.6f) events|=ClipEvent.Cut;
-                if(Clock<=prev.At || events==ClipEvent.None && Clock-prev.At<1d/30-.0001) return;
+                if(Clock<=prev.At) return;
+                if(Clock-prev.At<1d/30-.0001)
+                {
+                    if(events==ClipEvent.None) return;
+                    // A continuous flurry of cuts must not evict minutes of driving.
+                    // Beyond the spare event budget, merge sub-frame changes.
+                    if(Count>30*(Clock-this[0].At)+ReplayClips.MaxSeconds)
+                    {
+                        events|=prev.Events;
+                        next=Index(Count-1);
+                        Count--;
+                    }
+                }
             }
             frames[next]=frame with {Events=events,Strikes=body.ShellStrikes.Length};
             revLights[next]=body.RevLights;
-            body.RecordWheels(wheels.AsSpan(4*next,4));
-            body.ShellStrikes.CopyTo(hits.AsSpan(RaceCar.StrikeLimit*next));
-            body.RecordPanels(panels.AsSpan(RaceCar.PanelLimit*next,RaceCar.PanelLimit));
+            Span<RaceCar.WheelPose> poses=stackalloc RaceCar.WheelPose[4];
+            Span<Transform3D> parts=stackalloc Transform3D[RaceCar.PanelLimit];
+            body.RecordWheels(poses);
+            body.RecordPanels(parts);
+            wheels.Store(next,poses);
+            hits.Store(next,body.ShellStrikes);
+            panels.Store(next,parts);
             next=(next+1)%Capacity;
             Count=Math.Min(Count+1,Capacity);
+            while(Count>1 && frame.At-this[0].At>ReplayClips.MaxSeconds) Count--;
         }
     }
 

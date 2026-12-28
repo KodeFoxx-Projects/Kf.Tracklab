@@ -11,8 +11,10 @@ internal readonly record struct WheelPatch(V Position,V Velocity,float Load,floa
 {
     internal bool Locked=>LongitudinalSlip<=-.92f && Load>0;
     internal bool Rubber=>Damage is WheelDamage.Intact or WheelDamage.Punctured;
+    // Let the tread flex under normal load. At full lateral grip the
+    // .063 slip ratio gives a faint .18 cue, below the .24 mark threshold.
     internal float Scrub=>!Rubber || Load<=0 || Surface is Surface.Grass or Surface.Gravel or Surface.Pit ? 0 :
-        Math.Clamp(Math.Max(Math.Abs(LongitudinalSlip)*1.24f,Math.Abs(LateralSlip)*5.5f),0,1);
+        Math.Clamp(Math.Max((Math.Abs(LongitudinalSlip)-.06f)*1.5f,(Math.Abs(LateralSlip)-.045f)*10),0,1);
 }
 
 public sealed partial class HotLap
@@ -58,26 +60,39 @@ public sealed partial class HotLap
             float longitudinal=0,slip=0;
             if(load>0 && rolling>0)
             {
-                // Brake torque is shared across the axle even when the inside
-                // tyre unloads. Surface friction and the tyre's remaining
-                // lateral budget determine how much it can transmit.
                 float scale=_car.Patch(surface).grip/Math.Max(.1f,roadGrip);
                 if(_water!=null) scale*=TyreSetup.Select(_class,Compound,water).Grip/_rubber.Grip;
                 float limit=Math.Max(.01f,(front?frontGrip:rearGrip)*fraction*scale);
                 float lateralUse=(front?fy:ry)*fraction/limit;
-                float drive=(front?fx:rx)*.5f;
-                float capacity=limit*MathF.Sqrt(Math.Max(0,1-lateralUse*lateralUse));
-                float excess=Math.Max(0,Math.Abs(drive)-capacity);
+                // Distribute usable axle force by load and split any excess
+                // evenly. Brake pressure stays equal across the axle, so the
+                // unloaded tyre can still lock on a kerb or painted stripe.
+                float axle=front?fx:rx;
+                float utilisation=front?FrontUtilisation:RearUtilisation;
+                bool braking=axle<0 && AppliedBrake>0;
+                float drive=axle*(braking ? .5f : .5f+(fraction-.5f)/Math.Max(1,utilisation));
+                float use=drive/limit;
+                float demand=MathF.Sqrt(use*use+lateralUse*lateralUse);
+                float excess=braking ? Math.Max(0,-drive-limit*MathF.Sqrt(Math.Max(0,1-lateralUse*lateralUse))) :
+                    Math.Abs(drive)*(1-1/Math.Max(1,demand));
                 float previous=_patches[i].LongitudinalSlip;
-                float target=Math.Clamp(drive/limit,-1,1)*.11f;
-                // Tyre inertia delays a lock, and the wheel spins back up
-                // after the driver releases the brake.
-                longitudinal=excess>.001f ? previous+MathF.CopySign(dt*excess*30/Math.Max(5,speed),drive) :
-                    float.Lerp(previous,target,Math.Min(1,dt*22));
+                float target=Math.Clamp(use,-1,1)*.11f;
+                float response=Math.Min(1,dt*22);
+                if(excess<=.001f) longitudinal=float.Lerp(previous,target,response);
+                else
+                {
+                    // Inertia delays lockup. Under power the wheel can only
+                    // overspeed by the ratio of requested to available force.
+                    float change=dt*excess*30/Math.Max(5,speed);
+                    longitudinal=drive<0?previous-change:
+                        Math.Min(previous+change,float.Lerp(previous,target+demand-1,response));
+                }
                 longitudinal=Math.Clamp(longitudinal,-1,1)*rolling;
-                float rack=front?curvature*_car.Wheelbase:0;
+                // The bicycle model advances at the chassis centre. Each
+                // patch rolls tangent to its own arc about the turn centre.
+                float rack=curvature*z/(1-curvature*x);
                 float sideSpeed=(across-along*rack)/MathF.Sqrt(1+rack*rack);
-                slip=rolling*Math.Clamp(sideSpeed/Math.Max(4,Math.Abs(along))-.063f*Math.Clamp(lateralUse,-1,1),-1,1);
+                slip=rolling*Math.Clamp(sideSpeed/Math.Max(4,Math.Abs(along))-.063f*lateralUse,-1,1);
             }
             if(load>0) _wheelTravel[i]+=along*dt*(1+longitudinal);
             _patches[i]=new(point,velocity,load,longitudinal,slip,water,surface,damage);

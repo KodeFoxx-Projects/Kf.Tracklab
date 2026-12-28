@@ -1,6 +1,9 @@
 using Godot;
 using System;
+using System.Buffers;
+using System.Buffers.Binary;
 using System.IO;
+using System.IO.Compression;
 
 namespace TrackLab;
 
@@ -81,7 +84,7 @@ public partial class Studio
         ClipFrame Frame(in ClipFrame f,double time,double previous)
         {
             time=input?.ReadDouble()??time;
-            Require(time is >=0 and <=100 && (previous<0?time==0:time>previous));
+            Require(time is >=0 and <=ReplayClips.MaxSeconds && (previous<0?time==0:time>previous));
             output?.Write(time);
             var car=Pose(f.Car);
             var lens=Pose(f.Lens);
@@ -161,20 +164,47 @@ public partial class Studio
         }
     }
 
+    // Long clips wrap the same lossless TLR1 fields in Brotli. Bound both
+    // sides independently, including a full wreck with all parts visible.
+    const uint PackedReplay=0x5a524c54; // TLRZ
+    const int MaxUnpacked=48+ReplayTape.Capacity*2560+ReplayTape.StampLimit*60;
+
     byte[] SaveReplayBytes()
     {
         if(playback is not {} p || p.First<0 || p.Last>=p.Tape.Count || p.First>=p.Last) return [];
-        using var buffer=new MemoryStream();
+        using var buffer=new MemoryStream((p.Last-p.First+1)*260+48);
         using var output=new BinaryWriter(buffer);
         new ReplayCodec(output,null).Transfer(p.Tape,LapRecords.Key(track,layout,carClass),Variant,p.First,p.Last);
+        if(buffer.Length>1024*1024)
+        {
+            int length=checked((int)buffer.Length);
+            byte[] packed=new byte[Math.Min(length,ReplayClips.MaxBytes)];
+            if(BrotliEncoder.TryCompress(buffer.GetBuffer().AsSpan(0,length),packed.AsSpan(8),out int size,1,20))
+            {
+                BinaryPrimitives.WriteUInt32LittleEndian(packed,PackedReplay);
+                BinaryPrimitives.WriteInt32LittleEndian(packed.AsSpan(4),length);
+                return packed[..(8+size)];
+            }
+            if(length>ReplayClips.MaxBytes) throw new InvalidDataException("Replay exceeds the local clip limit.");
+        }
         return buffer.ToArray();
     }
 
     ReplayTape? ReadReplayBytes(byte[] data)
     {
-        if(data.Length is 0 or >ReplayClips.MaxBytes) return null;
+        if(data.Length is <8 or >ReplayClips.MaxBytes) return null;
         try
         {
+            if(BinaryPrimitives.ReadUInt32LittleEndian(data)==PackedReplay)
+            {
+                int length=BinaryPrimitives.ReadInt32LittleEndian(data.AsSpan(4));
+                if(length is <=0 or >MaxUnpacked) return null;
+                var raw=new byte[length];
+                using var decoder=new BrotliDecoder();
+                if(decoder.Decompress(data.AsSpan(8),raw,out int read,out int written)!=OperationStatus.Done ||
+                    read!=data.Length-8 || written!=length) return null;
+                data=raw;
+            }
             using var buffer=new MemoryStream(data,false);
             using var input=new BinaryReader(buffer);
             var tape=new ReplayTape();

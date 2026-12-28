@@ -9,6 +9,13 @@ namespace TrackLab;
 
 public partial class Studio
 {
+    sealed partial class ReplayTape
+    {
+        internal int SampleBytes=>Capacity*(sizeof(byte)+Unsafe.SizeOf<ClipFrame>())+
+            wheels.Slots*Unsafe.SizeOf<RaceCar.WheelPose>()+hits.Slots*Unsafe.SizeOf<RaceCar.ShellStrike>()+
+            panels.Slots*Unsafe.SizeOf<Transform3D>()+StampLimit*Unsafe.SizeOf<TreadMark>();
+    }
+
     void VerifyReplayDamage(ClipFrame sample)
     {
         static void Check(bool success,string detail)
@@ -75,6 +82,23 @@ public partial class Studio
                 Check(p.Body.GetNode<Node3D>("FrontLeftWheel").Visible==(i==0),"wheel hidden on pickup");
             }
             GD.Print("Replay damage passed · 8x chase, true cut, two strikes, trimmed history, hidden debris, rev lamps and rewind");
+            ReturnToLive();
+            source.Repair();
+            tape.Clear();
+            // Frequent cuts bypass the normal 30 Hz sampler. Exercise both
+            // time expiry and physical ring wrap with a compressed clip.
+            for(int i=0;i<=60*321;i++)
+            {
+                tape.Clock=i/60d;
+                tape.Record(source,sample with {At=tape.Clock,Camera=i%2});
+            }
+            StartReplay(tape);
+            Check(ReplayDuration is >299.9 and <=300 && tape[0].At>=21,"five minutes after rollover");
+            byte[] data=SaveReplayBytes();
+            Check(PlayReplayBytes(data) && playback!.Tape.Count==tape.Count &&
+                ReplayDuration is >299.9 and <=300,"reopen long clip");
+            Check(ReadReplayBytes(data[..^1])==null && ReadReplayBytes([..data,0])==null,"packed clip bounds");
+            GD.Print($"Replay rollover passed · {tape.Count} frames · {ReplayDuration:F3} s · {data.Length} bytes");
         }
         finally { ReturnToLive(); source.Free(); }
     }
@@ -353,13 +377,10 @@ public partial class Studio
             SeekReplay(p,tape[end].At);
             Check(impact<recovery && p.Rig?.Visible==true && p.Rig.Fleet==tape[end].Fleet,"recovery appears");
             await capture("Replay-Recovery");
-            int bytes=ReplayTape.Capacity*(sizeof(byte)+Unsafe.SizeOf<ClipFrame>()+4*Unsafe.SizeOf<RaceCar.WheelPose>()+
-                RaceCar.StrikeLimit*Unsafe.SizeOf<RaceCar.ShellStrike>()+RaceCar.PanelLimit*Unsafe.SizeOf<Transform3D>())+
-                ReplayTape.StampLimit*Unsafe.SizeOf<TreadMark>();
             ulong start=Time.GetTicksUsec();
             for(int i=0;i<tape.Count;i++) SeekReplay(p,tape[i].At);
             double us=(Time.GetTicksUsec()-start)/(double)tape.Count;
-            GD.Print(FormattableString.Invariant($"Replay storage · fixed arrays {bytes} bytes · seek CPU {us:F1} us/frame over {tape.Count} frames"));
+            GD.Print(FormattableString.Invariant($"Replay storage · sample arrays {tape.SampleBytes} bytes · seek CPU {us:F1} us/frame over {tape.Count} frames"));
             p.First=Math.Max(0,impact-6);
             p.Last=end;
             Check(SaveReplayBytes().Length>0,"impact tape encoding");
