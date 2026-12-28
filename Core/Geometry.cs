@@ -198,13 +198,16 @@ public static class Geometry
 
     internal static bool IsZolder(Circuit c) => (c.VenueName??c.Name)=="Circuit Zolder";
 
+    internal static (float Left,float Right) ZolderFootings(int pitSide) =>
+        (pitSide<0?-50:-24,pitSide>0?50:24);
+
     // Keep the 4.2 m footbridge roofs over the same samples as their
     // approaches and reflections, including on an edited venue layout.
     internal static (Sample? Main,Sample? Terlaemen,Sample? Limburg) ZolderBridges(Layout layout)
     {
         var pit=layout.Pit;
         if(pit.Length<2 || layout.Intersects) return default;
-        Sample? Anchor(Vector2 target)
+        Sample? Anchor(Vector2 target,int pitSide=0)
         {
             Sample? match=null;
             float nearest=12*12;
@@ -215,12 +218,19 @@ public static class Geometry
                 nearest=d;
                 match=s;
             }
-            return match is { OnBridge:false } road && Math.Abs(road.Grade)<=.07f ? road : null;
+            if(match is not { OnBridge:false } road || Math.Abs(road.Grade)>.07f) return null;
+            // A player object takes precedence over the whole span, including
+            // its audio and approach protection. The pit bridge is asymmetric.
+            var (left,right)=ZolderFootings(pitSide);
+            var mid=road.Position+Right(road.Tangent)*((left+right)*.5f);
+            foreach(var prop in layout.Objects)
+                if(prop.Valid() && PropPlacement.Overlaps(prop,mid,road.Tangent,8,right-left+8)) return null;
+            return road;
         }
         var centre=TrackEquipment.At(pit,pit[^1].Distance*.5f);
         var f=centre.Tangent;
         var straight=pit[0].Position+f*Vector2.Dot(centre.Position-pit[0].Position,f);
-        return (Anchor(straight-f*177),Anchor(new(-391,0)),Anchor(new(377,0)));
+        return (Anchor(straight-f*177,layout.PitSide),Anchor(new(-391,0)),Anchor(new(377,0)));
     }
 
     static void ElevatePit(Layout layout)

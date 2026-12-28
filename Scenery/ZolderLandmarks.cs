@@ -118,10 +118,9 @@ public partial class CircuitWorld
     {
         if(anchor is not { } road) return;
         V p=road.Position,f=road.Tangent,r=Right(f);
-        float a=pitSide<0?-50:-24,b=pitSide>0?50:24;
+        var (a,b)=Geometry.ZolderFootings(pitSide);
         V mid=p+r*((a+b)/2);
-        if(!ClearOfProps(mid,f,8,b-a+8) || !_clearance.Fits(p+r*a,f,7,7) ||
-            !_clearance.Fits(p+r*b,f,7,7)) return;
+        if(!_clearance.Fits(p+r*a,f,7,7) || !_clearance.Fits(p+r*b,f,7,7)) return;
         _batch.Align(new Sample { Height=road.Height });
         const uint ink=0x20343e,pale=0xf5f2e7,gold=0xf2ba27;
         float span=b-a+3;
