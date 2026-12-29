@@ -1,6 +1,7 @@
 using TrackLab;
 using V = System.Numerics.Vector2;
 
+if (args is ["--bot-survey", ..]) { BotSurvey.Run(args[1..]); return; }
 if (args.Contains("--snetterton")) { SnettertonChecks.Run(); return; }
 if (args.Contains("--matched-controls")) { HotLap.CheckMatchedControls(); return; }
 if (args.Contains("--wheel-patches")) { HotLap.CheckWheelPatches(); return; }

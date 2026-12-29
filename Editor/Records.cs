@@ -55,7 +55,7 @@ public partial class Studio
     // the same physics, session, starting tyre, fuel and clock settings.
     string SessionKey(SessionMode mode,float fuel,TyreCompound tyre,int clock,DriveAssist assist)=>
         LapRecords.Key(track,layout,carClass)+FormattableString.Invariant(
-            $"-v07d-{mode}-a{(int)assist}-f{BitConverter.SingleToInt32Bits(fuel):X8}-{tyre}-c{clock}-p{(int)program}");
+            $"-v07e-{mode}-a{(int)assist}-f{BitConverter.SingleToInt32Bits(fuel):X8}-{tyre}-c{clock}-p{(int)program}");
     string startKey="",sessionStartLabel="";
     string DryTimingKey=>startKey+(race.TimeOfDay==TrackTime.Day?"":"-"+race.TimeOfDay)
         +(race.StartedRubberedIn?"-rubbered":race.RubberActive?"-green":"");

@@ -429,7 +429,7 @@ public sealed partial class HotLap
                 traction=MathF.Sqrt(Math.Max(0,traction*traction-lateral*lateral));
             }
             float slope=road[i].Grade;
-            float acceleration=Math.Min(drive,traction)-drag*v*v-.16f-Gravity*slope/MathF.Sqrt(1+slope*slope);
+            float acceleration=Math.Min(drive,traction)-drag*v*v-.16f-WetLineDrag(path,i,v)-Gravity*slope/MathF.Sqrt(1+slope*slope);
             float v2=v*v+2*acceleration*V.Distance(path[i],path[j]);
             speed[j]=Math.Min(speed[j],MathF.Sqrt(Math.Max(1,v2)));
         }
@@ -460,7 +460,7 @@ public sealed partial class HotLap
         float drag=_car.Power/(mass*_car.TopSpeed*_car.TopSpeed*_car.TopSpeed);
         float slope=_layout.Road[i].Grade;
         float acceleration=(end*end-v*v)/Math.Max(.1f,2*length);
-        float effort=acceleration+drag*v*v+.16f+Gravity*slope/MathF.Sqrt(1+slope*slope);
+        float effort=acceleration+drag*v*v+.16f+WetLineDrag(path,i,v)+Gravity*slope/MathF.Sqrt(1+slope*slope);
         if(cue==GuideCue.Brake && effort< -2) return cue;
         float drive=Math.Min(_car.DriveForce,_car.Power/Math.Max(1,v))/mass;
         return effort>=.75f*drive ? GuideCue.Power : GuideCue.Coast;
@@ -619,7 +619,7 @@ public sealed partial class HotLap
             // correction dominant and include grade and aerodynamic drag.
             float mass=_car.Mass+_car.FuelMass*Fuel;
             float drive=Math.Min(_car.DriveForce,_car.Power/Speed)/mass;
-            float drag=_car.Power*Speed*Speed/(mass*_car.TopSpeed*_car.TopSpeed*_car.TopSpeed)+.16f;
+            float drag=_car.Power*Speed*Speed/(mass*_car.TopSpeed*_car.TopSpeed*_car.TopSpeed)+.16f+WetContactDrag();
             float slope=Grade;
             float braking=_car.GripAt(Speed)*1.04f*BrakeEfficiency;
             float d=_road.Distance+Speed*.16f;

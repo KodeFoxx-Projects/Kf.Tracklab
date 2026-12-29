@@ -7,6 +7,7 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../tools/BotSurvey.cs" />
     <Compile Include="../../Core/*.cs" />
     <Compile Include="../../Racing/*.cs" />
     <Compile Include="../../Scenery/ClearanceMap.cs" />

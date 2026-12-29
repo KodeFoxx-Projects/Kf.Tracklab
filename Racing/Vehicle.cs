@@ -248,6 +248,40 @@ public sealed partial class HotLap
         }
     }
 
+    // Approximate water displacement from local wetness (0..1). Extra drag
+    // saturates at 80 km/h at most .035 m/s² above the dry rolling term.
+    static float WaterDrag(float speed,float filmSquared)
+    {
+        float v=Math.Min(1,speed*.045f);
+        return .035f*v*(2-v)*filmSquared;
+    }
+
+    // Use the last completed contact sample. A bare rim still carries load,
+    // but no longer displaces water through a tyre contact patch.
+    float WetContactDrag()
+    {
+        if(TrackWetness<=0)return 0;
+        float loaded=0,wet=0;
+        foreach(ref readonly var p in _patches.AsSpan())
+        {
+            if(p.Load<=0)continue;
+            loaded+=p.Load;
+            if(p.Rubber && p.Surface is Surface.Asphalt or Surface.WhiteLine)
+                wet+=p.Load*p.Water*p.Water;
+        }
+        return loaded>0?WaterDrag(Speed,wet/loaded):0;
+    }
+
+    float WetLineDrag(V[] path,int i,float speed)
+    {
+        if(TrackWetness<=0)return 0;
+        var s=_layout.Road[i];
+        float offset=V.Dot(path[i]-s.Position,SurfaceMap.Right(s.Tangent));
+        float halfTrack=.84f*_car.HalfWidth;
+        float left=WaterAt(s.Distance,offset-halfTrack),right=WaterAt(s.Distance,offset+halfTrack);
+        return WaterDrag(speed,.5f*(left*left+right*right));
+    }
+
     // A bicycle model with a combined tyre force limit. Both the human driver
     // and the line follower have to share grip between steering and pedals.
     private void Integrate(float dt, float steer, float throttle, float brake, float rearSlide=0, float frontSlide=0)
@@ -263,6 +297,7 @@ public sealed partial class HotLap
         drive*=EngineCut?0:1-.55f*EngineDamage;
         float drag = _car.Power / (_car.TopSpeed * _car.TopSpeed * _car.TopSpeed) * Speed * Speed / mass
             + (dragLeft + dragRight) * .5f * Math.Min(1, Speed / 10);
+        drag+=WetContactDrag();
         if (HasTornTyre || HasLostWheel)
         {
             // Extra drag grows with road speed. A damaged front pulls more strongly
