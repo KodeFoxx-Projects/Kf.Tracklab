@@ -117,8 +117,9 @@ public partial class Studio
     // all three film venues, preserving imports but no nodes across cuts.
     async Task VerifyVenueImports(Func<Task> frame)
     {
-        WeakReference<PackedScene>? jet=null,crane=null,convention=null,eucalyptus=null;
-        static void Remember(PackedScene? scene,ref WeakReference<PackedScene>? first)
+        WeakReference<Texture2D>? slabs=null;
+        WeakReference<PackedScene>? crane=null,convention=null,eucalyptus=null;
+        static void Remember<T>(T? scene,ref WeakReference<T>? first) where T:Resource
         {
             if(scene==null) throw new InvalidOperationException("Film asset missing");
             first??=new(scene);
@@ -129,17 +130,17 @@ public partial class Studio
         {
             introOperation="venue-build";
             PrepareFilmVenues();
-            var airport=filmAirport!.World;
+            var bank=filmMonza!.World;
             var city=filmCity!.World;
             var highveld=filmHighveld!.World;
             try
             {
-                if(airport==city || airport==world || city==world ||
-                    highveld==airport || highveld==city || highveld==world ||
-                    airport.GetNodeOrNull<MultiMeshInstance3D>("Comet")?.Multimesh is not { InstanceCount:>0 } ||
+                if(bank==city || bank==world || city==world ||
+                    highveld==bank || highveld==city || highveld==world ||
+                    !filmMonza.Layout.HasBridge || bank.GetNodeOrNull<MeshInstance3D>("Track")==null ||
                     city.GetNodeOrNull<MultiMeshInstance3D>("Rijnkaai")?.Multimesh is not { InstanceCount:>0 })
                     throw new InvalidOperationException("Expected separate populated film venues");
-                Remember(airport.Imports.Airliner,ref jet);
+                Remember(bank.Imports.Slabs,ref slabs);
                 Remember(city.Imports.Crane,ref crane);
                 Remember(highveld.Imports.Convention,ref convention);
                 Remember(highveld.Imports.Eucalyptus,ref eucalyptus);
@@ -147,13 +148,13 @@ public partial class Studio
             finally { introOperation="venue-queue"; CloseFilmVenues(); }
             introOperation="venue-free";
             await frame();
-            if(IsInstanceValid(airport) || IsInstanceValid(city) || IsInstanceValid(highveld) || !IsInstanceValid(world))
+            if(IsInstanceValid(bank) || IsInstanceValid(city) || IsInstanceValid(highveld) || !IsInstanceValid(world))
                 throw new InvalidOperationException("Film venue teardown did not isolate the main world");
             introOperation="venue-collect";
             GC.Collect();
             GC.WaitForPendingFinalizers();
         }
-        GD.Print("Film imports passed · four scenes reused across six temporary worlds");
+        GD.Print("Film imports passed · four assets reused across six temporary worlds");
     }
 
     // --smoke --intro-controls-probe runs in a temporary profile, including
@@ -388,7 +389,7 @@ public partial class Studio
         UpdateWelcome(1);
         Check(opening==held && music.StreamPaused,"opening advanced while suspended");
         _Notification((int)NotificationApplicationFocusIn);
-        UpdateWelcome(KerbApex-.5f);
+        UpdateWelcome(FilmShiftAt+.04f-opening);
         Check(!music.StreamPaused && !wetCar.InCabin && wetCar==filmCars[filmIndex][0],
             "GT cockpit did not cut to the same car after resuming");
         MixAmbience(.06f);
@@ -420,9 +421,9 @@ public partial class Studio
 
         // The guest venue hides Ardenne in a separate world. Skipping while
         // that guest is also the saved circuit must restore its own scenery.
-        foreach(var (course,at) in new[]{(airfield[0],AirportStart),(city[0],CityStart),(kyalami,KyalamiStart)})
+        foreach(var (course,at) in new[]{(monza[1],BankStart),(city[0],CityStart),(kyalami,KyalamiStart)})
         {
-            GD.Print(at==AirportStart?"INTRO_STAGE airport":at==CityStart?"INTRO_STAGE city":"INTRO_STAGE kyalami");
+            GD.Print(at==BankStart?"INTRO_STAGE monza":at==CityStart?"INTRO_STAGE city":"INTRO_STAGE kyalami");
             Switch(course.Copy());
             var expected=world.FlyoverSite;
             Restart();
@@ -583,7 +584,7 @@ public partial class Studio
         Check(bend!=originalBend && !ReferenceEquals(film.Points,track.Points),"private animated bend");
 
         Check(Math.Abs(StudioDuration+Sting-29)<.001f && filmLook,"film duration and quality override");
-        bool runwayEdited=false,runwayAligned=false,lifted=false;
+        bool banked=false,underpass=false,lifted=false;
         int paintBeats=0;
         float previousRain=0;
         float rotorPeak=0;
@@ -624,10 +625,15 @@ public partial class Studio
                 }
 
                 var cars=filmCars[i];
-                if(cue.Camera==FilmCamera.RunwayDive)
+                if(cue.Camera==FilmCamera.Banking)
                 {
-                    runwayEdited|=runwayEditTime is >0 and <1 && runwayEditShot!=null && !ReferenceEquals(runwayEditShot,shot);
-                    runwayAligned|=runwayEditTime==1 && ReferenceEquals(runwayEditShot,shot);
+                    Check(camera.IsPositionInFrustum(cars[0].ToGlobal(cars[0].ServiceWheel(1))),"lost front wheel on banking");
+                    banked|=cars[0].Rotation.Z<Mathf.DegToRad(-17);
+                }
+                if(cue.Camera==FilmCamera.Underpass)
+                {
+                    var road=shot.Road[SurfaceMap.Interval(shot.Road,shotOrigin+(opening-cue.At)*cue.Speed)];
+                    underpass|=road.Covered && road.UnderBridge && Math.Abs(cars[0].Position.Y-road.Height)<.1f;
                 }
                 if(cue.Camera is FilmCamera.Approach or FilmCamera.TracksidePass)
                 {
@@ -734,7 +740,7 @@ public partial class Studio
             high=Math.Max(high,shotHigh);
         }
         Check(lifted,"title did not lift the wreck");
-        Check(runwayEdited && runwayAligned,"overhead edit did not settle on the road");
+        Check(banked && underpass,"missing Monza banking or lower deck");
         Check(paintBeats==15 && previousRain>.87f,"paint sequence or storm incomplete");
         Check(rotorPeak>.52f,$"missing brake heat ({rotorPeak:P0})");
         Check(edited,"second bend did not change radius");

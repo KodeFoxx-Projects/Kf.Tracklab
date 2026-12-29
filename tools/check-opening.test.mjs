@@ -18,7 +18,7 @@ function fixture(t) {
     ];
     for (const [name, ms] of [
         ['Livery', 1940], ['Helmet', 3680], ['Braking', 4400],
-        ['RunwayDive', 5180], ['RunwayPan', 7310], ['CityOrbit', 8210], ['StreetPass', 9600], ['Kyalami', 10480], ['PitService', 12020],
+        ['Banking', 5180], ['Underpass', 7310], ['CityOrbit', 8210], ['StreetPass', 9600], ['Kyalami', 10480], ['PitService', 12020],
         ['Approach', 14020], ['TracksidePass', 17040], ['Kerb', 18220],
         ['Contact', 20620], ['TitleBoom', 23490], ['Menu reveal', 25600]
     ]) {

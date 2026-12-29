@@ -5,8 +5,8 @@ config_version=5
 
 config/name="Kf.TrackLab"
 config/version="0.6.0"
-config/build_id="0.6-20261228.220434"
-config/build_number=127
+config/build_id="0.6-20261229.013519"
+config/build_number=128
 run/main_scene="res://Main.tscn"
 config/features=PackedStringArray("4.8", "C#", "GL Compatibility")
 config/icon="res://Assets/TrackLab.svg"

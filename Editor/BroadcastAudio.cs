@@ -38,7 +38,12 @@ public partial class TrackAudio
 
     internal void FollowBridge(bool covered,bool cabin,float dt)
     {
-        if(engineStopped || !covered && bridgeSlot<0) return;
+        if(!engineStopped) BlendBridge(covered,cabin,dt);
+    }
+
+    void BlendBridge(bool covered,bool cabin,float dt)
+    {
+        if(!covered && bridgeSlot<0) return;
         if(bridgeSlot<0)
         {
             int bus=AudioServer.GetBusIndex(MotorBus);

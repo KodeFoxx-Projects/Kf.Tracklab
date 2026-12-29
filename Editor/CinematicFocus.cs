@@ -18,8 +18,9 @@ public partial class Studio
         {
             FilmCamera.Livery=>.87f+.53f*FocusBeat(t,.45f,.77f),
             FilmCamera.Helmet=>1.15f+.28f*FocusBeat(t),
-            FilmCamera.RunwayDive or FilmCamera.CityOrbit=>.12f+.17f*Mathf.SmoothStep(.35f,1,t),
-            FilmCamera.RunwayPan or FilmCamera.StreetPass=>.73f+.58f*FocusBeat(t,.31f,.70f),
+            FilmCamera.Banking or FilmCamera.CityOrbit=>.12f+.17f*Mathf.SmoothStep(.35f,1,t),
+            FilmCamera.Underpass=>.16f+.28f*Mathf.SmoothStep(.47f,1,t),
+            FilmCamera.StreetPass=>.73f+.58f*FocusBeat(t,.31f,.70f),
             FilmCamera.Kyalami=>.10f+.19f*Mathf.SmoothStep(.35f,1,t),
             FilmCamera.PitService=>.36f+.25f*FocusBeat(t),
             FilmCamera.Braking=>.92f+.44f*FocusBeat(t,.62f,.84f),
@@ -67,6 +68,13 @@ public partial class Studio
                 {
                     // Inside the cockpit focus through the visor, not on it.
                     (metres,band,aperture)=(17,13,.29f);
+                    return true;
+                }
+                if(cue.Camera==FilmCamera.PitService && opening-cue.At>=DeskCut)
+                {
+                    // The pit car is behind this lens. Hold the engineer and
+                    // monitor together as the hand reaches the headset.
+                    (metres,band,aperture)=(deskFocus,.61f,FilmAperture(cue));
                     return true;
                 }
                 int i=cue.Camera==FilmCamera.Livery ? PaintBeat(opening-cue.At) : 0;

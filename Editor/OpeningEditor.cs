@@ -18,7 +18,7 @@ public partial class Studio
     {
         // Start tight and drag out to the exact bend the next camera flies over.
         // Keep the expensive scenery pass out of the intermediate drag frames.
-        float drag=Mathf.SmoothStep(.69f,1.67f,age);
+        float drag=Mathf.SmoothStep(.62f,1.26f,age);
         if (drag!=editTime && (drag==1 || drag-editTime>=.025f))
         {
             film!.Points[editIndex]=drag==1 ? originalBend :
@@ -29,12 +29,38 @@ public partial class Studio
             editTime=drag;
         }
 
-        float zoom=Mathf.SmoothStep(.30f,1.92f,age);
+        float zoom=Mathf.SmoothStep(.30f,1.71f,age);
         var bend=originalBend.Position;
         var pair=V.Lerp(film!.Points[editIndex-1].Position,bend,.5f);
-        camera.SetOrthogonal(Mathf.Lerp(427,167,zoom),1,4000);
-        camera.Position=World(V.Lerp(pair,bend+new V(-82,59),zoom),1250);
+        var apex=Array.Find(shot.Road,p=>p.Segment==editIndex);
+        camera.SetOrthogonal(Mathf.Lerp(427,82,zoom),1,4000);
+        camera.Position=World(V.Lerp(pair,apex.Position-apex.Tangent*5,zoom),1250);
         camera.Rotation=new Vector3(-Mathf.Pi/2,.20f+.055f*zoom,0);
+    }
+
+    void TraceRepairs(Sample apex,float reveal)
+    {
+        // Sample the final seal shapes from the very same road station and
+        // offset that the asphalt shader and the tyre contacts use.
+        float half=film!.Width*.5f;
+        var ink=new Color(new Color("73f3e0"),.54f*reveal);
+        float thickness=.42f*Size.Y/camera.Size;
+        for(float d=apex.Distance-23;d<apex.Distance+25;d+=.4f)
+        {
+            var sample=shot.Road[SurfaceMap.Interval(shot.Road,d)];
+            var centre=OnTrack(shot,d);
+            var right=SurfaceMap.Right(sample.Tangent);
+            Vector2 Point(float x)=>camera.UnprojectPosition(World(centre+right*x));
+            float start=-half;
+            bool painting=false;
+            for(float x=-half;x<=half+.25f;x+=.25f)
+            {
+                bool patched=x<=half && RoadPaving.At(film,sample,d,x)==RoadFinish.Patched;
+                if(patched && !painting) start=x;
+                if(!patched && painting) DrawLine(Point(start),Point(x),ink,thickness);
+                painting=patched;
+            }
+        }
     }
 
     void CornerRaster(float age,float s,float opacity=1)
@@ -121,6 +147,8 @@ public partial class Studio
         float radius=shot.Radii[apex.Segment];
         float s=Math.Min(Size.X/1280,Size.Y/720);
         CornerRaster(age,s);
+        float reveal=Mathf.SmoothStep(1.26f,1.49f,age);
+        if(reveal>0) TraceRepairs(apex,reveal);
         CornerTrace(age,road[first].Distance,road[next].Distance,s);
 
         // Recolour just the selected inside kerb over the blue camera grade.
@@ -157,13 +185,18 @@ public partial class Studio
         var card=Size*new Vector2(.075f,.15f);
         Box(new Rect2(card,new Vector2(256,112)*s),FilmBlack);
         Box(new Rect2(card,new Vector2(6,112)*s),SignalRed);
-        Label($"BEND  {apex.Segment+1:00}     /     RADIUS",card.X+24*s,card.Y+26*s,
+        string field=reveal>.1f?"SURFACE":"RADIUS";
+        Label($"BEND  {apex.Segment+1:00}     /     {field}",card.X+24*s,card.Y+26*s,
             Mathf.RoundToInt(16*s),Colors.White,bold);
-        Label(Number(radius,"0.0")+" m",card.X+22*s,card.Y+72*s,
-            Mathf.RoundToInt(53*s),Colors.White,display);
+        if(reveal>.1f)
+            Label("PATCHED",card.X+22*s,card.Y+72*s,Mathf.RoundToInt(43*s),new Color("73f3e0"),display);
+        else
+            Label(Number(radius,"0.0")+" m",card.X+22*s,card.Y+72*s,
+                Mathf.RoundToInt(53*s),Colors.White,display);
 
         var tip=a.Lerp(b,Mathf.SmoothStep(.09f,PickBendAt,age));
-        tip+=new Vector2(4,4)*s+new Vector2(55,32)*s*Mathf.SmoothStep(1.69f,1.90f,age);
+        tip=tip.Lerp(Project(OnTrack(shot,apex.Distance-14)),Mathf.SmoothStep(1.24f,1.49f,age));
+        tip+=new Vector2(4,4)*s;
         Vector2 Point(float x,float y)=>tip+new Vector2(x,y)*(s*(1-.18f*pulse));
         Vector2[] arrow={tip,Point(2,34),Point(11,26),Point(19,42),Point(27,38),
             Point(19,22),Point(31,21)};

@@ -1,4 +1,4 @@
-// Slipstream • original TrackLab overture in F-sharp minor.
+// Slipstream • banked reprise • original TrackLab overture in F-sharp minor.
 // All times refer to the end of the KodeFoxx ident. See OpeningShots.cs.
 import { writeFileSync } from 'node:fs';
 import { orchestra } from './orchestra.mjs';
@@ -138,21 +138,18 @@ for(const [at,end,note,count] of [[2.4,3.75,38,2],[3.75,4.60,40,2],[4.60,5.75,37
     }
 }
 // The crest of each pass sits at the nearest point to the moving camera.
-pass(2.42,3.74,4.65,6,3650,6550,28,12,-.64,.18);
-pass(4.62,5.86,6.62,8,7340,11560,60,8,.74,.36);
-pass(7.46,9.53,10.66,4,4330,6310,54,8,.86,.37);
-pass(7.97,9.76,10.67,6,3900,6920,57,7,.69,.3);
-pass(11.62,13.28,14.17,6,1690,2920,33,10,-.79,.44);
+// The live Formula, joint, tunnel and truck layers now carry the bridge
+// and city cuts. Keep the two distant cars only in the storm panorama.
+pass(1.94,3.18,3.77,6,3650,6550,24,9,-.64,.20);
 pass(14.03,17.36,18.41,8,7560,11900,67,9,.83,.44);
 pass(15.07,17.58,18.38,8,7130,11060,62,7,.58,.21);
-pass(18.14,19.42,20.74,8,4120,7340,48,8,-.81,.42);
 pass(20.51,21.54,22.51,8,7860,10870,35,18,.27,.39);
 for (const side of [-.74,.74]) {
     const road=band(650,6350), gravel=band(380,3450);
     voice(air,15.15,5.62,side,t=>.128*road(noise())*gate(t,5.62,3.07,.23));
     voice(air,19.1,.81,side,t=>gate(t,.81,.19,.54)*(.36*road(noise())+.091*sin(tau*81*t)));
     voice(air,21.21,1.34,side,t=>gate(t,1.34,.27,.07)*(.37*gravel(noise())+.065*sin(tau*(980*t-103*t*t)+3*sin(48*t))));
-    for(const at of [2.4,4.6,6.55,10.5,14.02,18.22,20.62,23.49]) {
+    for(const at of [1.94,4.4,5.18,8.21,10.48,14.02,18.22,20.62,23.49]) {
         const wind=band(180,2400);
         voice(air,at-.39,.65,side,t=>.16*wind(noise())*gate(t,.65,.38,.27));
     }
@@ -173,7 +170,10 @@ for(let ch=0;ch<2;ch++) {
         const echo=i>=5808?engines[1-ch][i-5808]*.095:0;
         const drive=drums[ch][i]+bass[ch][i]*duck[i]+air[ch][i]+engines[ch][i]+echo;
         const rise=.6+.32*ease(t/7)+.15*ease((t-14)/6);
-        const breath=1-.77*gate(t-22.24,.28,.112,.012);
+        // Brief spaces leave the deck echo, gear cut and radio intelligible.
+        const breath=(1-.77*gate(t-22.24,.28,.112,.012))*(1-.41*gate(t-7.59,.49,.11,.14))*
+            (1-.57*gate(t-19.04,.42,.14,.19))*(1-.29*gate(t-21.49,1.03,.12,.08))*
+            (1-.37*gate(t-22.76,.86,.09,.16));
         const fade=gate(t,seconds,.43,.63)*(1-.56*ease((t-25.62)/.90));
         mix[2*i+ch]=.89*tanh(rise*(bow+drive)*breath)*fade;
     }

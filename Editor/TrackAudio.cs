@@ -512,19 +512,23 @@ public partial class TrackAudio : Node
         roadTone=Mathf.Lerp(roadTone,pitch,t);
         texture.PitchScale=(.43f+Math.Min(2f,speed/52f))*roadTone+.42f*water;
 
+        FollowJoints(finish,car.SceneStation,speed,car.JointReach,car.JointImpact);
+    }
+
+    void FollowJoints(RoadFinish finish,float station,float speed,float reach,float impact)
+    {
         // A seam can fall entirely between pictures. Detect each axle crossing
         // by distance, keeping the suspension's sampled impact as the accent.
-        float previous=jointStation,station=car.SceneStation;
+        float previous=jointStation;
         jointStation=finish==RoadFinish.Concrete && speed>2 && texture.Playing && !texture.StreamPaused
             ? station : float.NaN;
         if(!float.IsFinite(jointStation) || !float.IsFinite(previous) ||
             Math.Abs(station-previous)>2*RoadPaving.SlabLength) return;
         bool Crossed(float axle)=>MathF.Floor((previous+axle)/RoadPaving.SlabLength)!=
             MathF.Floor((station+axle)/RoadPaving.SlabLength);
-        float reach=car.JointReach;
         bool front=Crossed(reach);
         if(!front && !Crossed(-reach)) return;
-        float weight=.78f+.22f*car.JointImpact;
+        float weight=.78f+.22f*impact;
         joint.VolumeLinear=(front?.13f:.10f)*weight*Mathf.SmoothStep(2,20,speed);
         joint.PitchScale=(front?.91f:.83f)+.19f*Mathf.SmoothStep(4,78,speed);
         joint.Play();
@@ -641,7 +645,7 @@ internal static class MotorSynth
         return Pcm(samples);
     }
 
-    static byte[] Shift(CarClass model,GearAccent accent)
+    internal static byte[] Shift(CarClass model,GearAccent accent)
     {
         // A dog-box cut drops the pressure quickly. On a downshift the
         // inlet opens and the engine briefly climbs to the lower gear.

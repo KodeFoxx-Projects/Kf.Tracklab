@@ -127,6 +127,12 @@ public partial class Studio
         var body = new RaceCar();
         AddChild(body);
         body.Setup(carClass, Variant);
+        TintGhost(body);
+        return body;
+    }
+
+    void TintGhost(RaceCar body)
+    {
         var tint = new StandardMaterial3D
         {
             Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
@@ -162,7 +168,6 @@ public partial class Studio
             foreach (var child in root.GetChildren()) Paint(child);
         }
         Paint(body);
-        return body;
     }
 
     void RenderGhost()

@@ -82,6 +82,18 @@ public partial class RaceCar
         else Burn(road,phase);
     }
 
+    // Film playback may skip over the first frame of the burst. Sample the
+    // same physical outlet and light envelope at the absolute shot time.
+    internal void FilmExhaust(CircuitWorld road,float age,int variant,int pipe)
+    {
+        if(age<0 || age>=FlashLength[variant]) { StopExhaust(); return; }
+        _strength=1;
+        _burst=variant;
+        _leadPipe=pipe;
+        _outlets!.Show();
+        Burn(road,age/FlashLength[variant]);
+    }
+
     void Burn(CircuitWorld road,float phase)
     {
         // The lead pipe changes with each event. A short bang can come

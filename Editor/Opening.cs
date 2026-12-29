@@ -104,9 +104,15 @@ public partial class Studio
                        (spec.Lane>0)==(other.Lane>0)) copy++;
                 }
                 var key=(spec.Class,spec.Variant,spec.Pattern,spec.Lane>0,copy);
-                if(cue.Camera is FilmCamera.Contact or FilmCamera.PitService) cars[i]=Painted(spec);
+                if(cue.Camera==FilmCamera.Kyalami && i==1)
+                {
+                    cars[i]=Painted(spec);
+                    TintGhost(cars[i]);
+                }
+                else if(cue.Camera is FilmCamera.Contact or FilmCamera.PitService) cars[i]=Painted(spec);
                 else if(pool.TryGetValue(key,out var existing)) cars[i]=existing;
                 else pool[key]=cars[i]=Painted(spec);
+                if(cue.Camera==FilmCamera.Kerb) cars[i].PrepareExhaust();
             }
             return cars;
         }
@@ -250,7 +256,7 @@ public partial class Studio
                 }
             }
             if(warmupFrames==10) ApplySceneProfile(GetWindow());
-            if(warmupFrames is 9 or 8) PrimeFilmVenue(warmupFrames==9?Heathrow.Id:Antwerp.Id,true);
+            if(warmupFrames is 9 or 8) PrimeFilmVenue(warmupFrames==9?Monza.Id:Antwerp.Id,true);
             if(warmupFrames==7) PrimeFilmVenue(Kyalami.Id);
             if(warmupFrames==6)
             {
@@ -264,7 +270,7 @@ public partial class Studio
             if (warmupFrames>=3)
             {
                 PrimeGraphics();
-                if(warmupFrames is 4 or 3) PrimeFilmVenue(warmupFrames==4?Heathrow.Id:Antwerp.Id);
+                if(warmupFrames is 4 or 3) PrimeFilmVenue(warmupFrames==4?Monza.Id:Antwerp.Id);
             }
             else if (warmupFrames==2)
             {
@@ -299,6 +305,7 @@ public partial class Studio
         // Ardenne, even when the player chose the same venue as the shot.
         bool mainScene=activeFilmVenue==null;
         CloseFilmVenues();
+        world.SetTimeOfDay(TrackTime.Day);
         world.EndFilmWeather();
         SetFilmLook(false);
         EndGraphicsWarmup();
@@ -315,8 +322,9 @@ public partial class Studio
             film.KerbBand==track.KerbBand && film.KerbStripe==track.KerbStripe && film.KerbAccent==track.KerbAccent &&
             film.KerbEmblem==track.KerbEmblem && film.Pattern==track.Pattern && film.KerbMark==track.KerbMark &&
             film.Flag==track.Flag && track.Props is not { Count:>0 } && track.Rivers is not { Count:>0 };
+        EndFilmSurface();
         film=null;
-        foreach (var car in cast) { car.Hide(); car.QueueFree(); }
+        foreach (var car in cast) { car.StopExhaust(); car.Hide(); car.QueueFree(); }
         cast.Clear();
         filmCars=Array.Empty<RaceCar[]>();
         grade.Hide(); grade.QueueFree();
@@ -335,6 +343,7 @@ public partial class Studio
             foreach(var car in filmCars[filmIndex])
             {
                 if(contact && OpeningShots[index].Camera!=FilmCamera.TitleBoom) car.ClearDebris();
+                car.StopExhaust();
                 car.Hide();
             }
         }
@@ -346,11 +355,13 @@ public partial class Studio
         if(cue.Camera==FilmCamera.Approach) stormPaintBeat=-1;
         if(cue.Camera is FilmCamera.Kerb or FilmCamera.Contact or FilmCamera.TitleBoom)
         {
+            world.SetTimeOfDay(TrackTime.Night);
             SetRainIntensity(cue.Rain);
             world.FilmWeather(cue.Rain,1);
         }
         else if(!passing)
         {
+            world.SetTimeOfDay(TrackTime.Day);
             world.EndFilmWeather();
             if(cue.Rain!=rainLevel) SetWeather(cue.Rain);
         }
@@ -372,6 +383,7 @@ public partial class Studio
         SelectFilmVenue(stage);
         var source=stage?.Course ?? examples.First(c=>c.Name==cue.Circuit);
         film=source.Copy();
+        PrepareFilmSurface();
         if(edit)
         {
             editTime=-1;
@@ -420,7 +432,7 @@ public partial class Studio
         if(i<0) return;
         var cue=OpeningShots[i];
         var car=filmCars[i][0];
-        float d=shot.StartDistance+cue.Offset+cue.Cars[0].Lead;
+        float d=shot.Road.First(s=>s.Segment==cue.Section).Distance+cue.Offset+cue.Cars[0].Lead;
         V f=V.Normalize(OnTrack(shot,d+2)-OnTrack(shot,d-2));
         displayCar!.Hide();
         foreach(var other in cast) other.Hide();
@@ -511,6 +523,11 @@ public partial class Studio
             V forward=V.Normalize(OnTrack(shot,distance+1.6f)-OnTrack(shot,distance-1.6f));
             var position=OnTrack(shot,distance)+SurfaceMap.Right(forward)*spec.Lane;
             if(activeFilmVenue==null) PlaceCar(car,position,forward);
+            else if(activeFilmVenue==filmMonza)
+            {
+                PlaceMonzaCar(car,distance,spec.Lane);
+                car.BrakeHeat(dt,0,cue.Speed);
+            }
             else
             {
                 // Guest shots run on level sections at their own asphalt datum.
@@ -535,6 +552,7 @@ public partial class Studio
             details.UpdateEquipment(dt,Math.Min(5,1+(int)(age/.39f)),false,"");
             // Track one rolling car from rear quarter to nose. Animate all the
             // wheels together so the paint changes without jumping the wheels.
+            FilmGroove(d);
             LiveryCamera(carCenter,f,age/(next-cue.At));
             return;
         }
@@ -621,7 +639,7 @@ public partial class Studio
         }
         else if(cue.Camera!=FilmCamera.TitleBoom)
         {
-            bool location=cue.Camera is FilmCamera.RunwayDive or FilmCamera.CityOrbit or FilmCamera.Kyalami;
+            bool location=cue.Camera is FilmCamera.Banking or FilmCamera.CityOrbit or FilmCamera.Kyalami;
             float leave=location?Ease(cue.At+.86f,cue.At+1.23f):0;
             float slide=1-Ease(cue.At+.02f,cue.At+.33f)+leave*1.35f;
             float x=w*.072f-slide*(w*.072f+Math.Max(390,Measure(cue.Caption,68,display))+10),y=h*.782f;
@@ -674,10 +692,9 @@ public partial class Studio
             DrawTextureRect(titleLogo,new Rect2(p.X-62,p.Y+102+12*(1-text),124,124),false,new Color(Colors.White,text));
             Label(cue.Caption,p.X,p.Y+251+18*(1-text),22,new Color(Colors.White,text),medium,.5f);
         }
-        if(cue.Camera==FilmCamera.RunwayDive) DrawRunwayEdit(t-cue.At);
         OpeningSweep(1.94f,.48f);
         OpeningSweep(3.68f,.29f,-1);
-        OpeningSweep(AirportCut,.33f);
+        OpeningSweep(BridgeCut,.33f);
         OpeningSweep(CityStart,.44f,-1);
         OpeningSweep(CityCut,.27f);
         OpeningSweep(FilmPitStart,.23f,-1);
@@ -698,7 +715,7 @@ public partial class Studio
         // Let the side-on helmet shot breathe into the wide airfield.
         // Keep the rain visible as we cross into the cockpit.
         float Dip(float cut,float down,float up)=>Ease(cut-down,cut)*(1-Ease(cut,cut+up));
-        float cover=1-Ease(0,.35f)+.94f*Dip(AirportStart,.14f,.22f)+.25f*Dip(Incident,.08f,.1f);
+        float cover=1-Ease(0,.35f)+.94f*Dip(BankStart,.14f,.22f)+.25f*Dip(Incident,.08f,.1f);
         Box(new Rect2(Vector2.Zero,Size),new Color(FilmBlack,cover));
         if(cover>0) Icon("mark",center,new Color(SignalRed,cover),82+92*(1-cover));
         DrawFilmResponse();

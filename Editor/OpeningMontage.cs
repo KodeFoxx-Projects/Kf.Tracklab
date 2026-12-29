@@ -87,6 +87,7 @@ public partial class Studio
         float cloud=Mathf.SmoothStep(StormStart,RainPeak,opening);
         float wetness=.88f*Mathf.SmoothStep(15.45f,RainPeak,opening);
         SetRainIntensity(rain);
+        world.SetClockHour(17+2*Mathf.SmoothStep(StormStart,RainPeak,opening),false);
         world.FilmWeather(wetness,cloud);
         StormLivery();
 

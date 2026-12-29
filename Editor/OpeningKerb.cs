@@ -6,7 +6,7 @@ namespace TrackLab;
 
 public partial class Studio
 {
-    const float KerbApex=1.2f, KerbCabin=1;
+    const float KerbApex=1.2f, KerbCabin=.75f;
     float kerbRpm;
     int kerbGear;
     float kerbSide,kerbSplash;
@@ -55,6 +55,10 @@ public partial class Studio
         int gear=Math.Clamp((int)(speed/shift),1,engine.Gears);
         if(gear!=kerbGear-1 || speed<kerbGear*shift-.5f) kerbGear=gear;
         kerbRpm=Math.Clamp(speed/(shift*(kerbGear+1)),.14f,1);
+        float sinceShift=opening-FilmShiftAt;
+        float loaded=.79f+.20f*Mathf.SmoothStep(-.72f,0,sinceShift)-.2f*Mathf.SmoothStep(0,.068f,sinceShift);
+        kerbRpm=Mathf.Lerp(loaded,kerbRpm,Mathf.SmoothStep(.15f,.76f,sinceShift));
+        car.FilmExhaust(world,sinceShift,FilmShiftVariant,kerbSide>0?1:0);
         car.SetRevLights(RaceCar.LightCount(kerbRpm));
         car.Animate(dt*speed,steer,false);
         car.PoseDriver(steer*6,steer*23,.24f,dt);
@@ -74,6 +78,8 @@ public partial class Studio
         // Look ahead over the bend, dropping quickly at altitude and
         // levelling out at the apex. Leave a lateral offset even at the
         // highest point so the camera never flips through vertical.
+        // The GT has side exits. Track the loaded pipe low across the wet
+        // road before opening out to the full car as the suspension settles.
         float u=Mathf.SmoothStep(0,duration,age);
         float dive=MathF.Sin(Mathf.Pi*u);
         float high=MathF.Pow(1-Math.Clamp(age/KerbApex,0,1),2.4f);
@@ -87,6 +93,11 @@ public partial class Studio
         // pull away beneath the camera as the exit opens up ahead.
         float frame=Math.Max(1f,1.6f*Size.Y/Math.Max(1,Size.X));
         float angle=Mathf.DegToRad(30+11*dive+19*high);
+        float widen=Mathf.SmoothStep(.96f,1.34f,age);
+        var low=car.ToGlobal(new(kerbSide*(2.45f+.55f*age),.38f,2.52f-.54f*age));
+        var pipe=car.ToGlobal(new(kerbSide,.25f,.91f));
+        eye=low.Lerp(eye,widen);
+        aim=pipe.Lerp(aim,widen);
         Shot(eye,aim,Mathf.RadToDeg(2*MathF.Atan(frame*MathF.Tan(.5f*angle))));
         camera.RotateObjectLocal(Vector3.Back,kerbSide*(.15f-.28f*u+.13f*high+.1f*exit));
     }

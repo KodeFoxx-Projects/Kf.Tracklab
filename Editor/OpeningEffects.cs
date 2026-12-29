@@ -7,6 +7,8 @@ namespace TrackLab;
 
 public partial class Studio
 {
+    const float FilmShiftAt=19.20f;
+    internal const int FilmShiftVariant=(int)GearAccent.Blade-(int)GearAccent.Jet;
     const float FilmReplyAt=Incident+FilmHit+.28f;
     float lastEffectTime;
     bool filmEffectsPlaying;
@@ -22,8 +24,11 @@ public partial class Studio
     {
         float t=opening,previous=lastEffectTime;
         lastEffectTime=t;
-        if(t<StormStart) return; // the pit shot owns the engine up to release
-        if(muted || (!focused && captureLeft<=0) || confirmExit || t>=Reveal)
+        var cue=OpeningShots[filmIndex];
+        if(previous<CityStart && t>=CityStart) sound.EndFilmRoad();
+        // The pit crew runs its own clock and takes over the Formula loop.
+        if(muted || (!focused && captureLeft<=0) || confirmExit || t>=Reveal ||
+            cue.Camera is FilmCamera.CornerEdit or FilmCamera.Livery or FilmCamera.PitService)
         {
             if(filmEffectsPlaying) sound.Stop();
             filmEffectsPlaying=false;
@@ -35,6 +40,33 @@ public partial class Studio
         // A seek or lost focus must not replay old impacts or engineer calls.
         bool Crossed(float at)=>previous<at && t>=at && t-at<.15f;
         float Fade(float start,float end)=>Mathf.SmoothStep(start,end,t);
+        if(t<FilmPitStart)
+        {
+            float age=t-cue.At;
+            bool monza=t>=BankStart && t<CityStart;
+            bool truck=t>=CityStart && t<KyalamiStart;
+            float brake=cue.Camera==FilmCamera.Braking ? 1-Fade(cue.At+.58f,cue.At+.75f) : 0;
+            float rpm=cue.Camera switch
+            {
+                FilmCamera.Helmet=>.81f+.45f*Fade(cue.At,OpeningShots[filmIndex+1].At),
+                FilmCamera.Braking=>1.26f-.39f*Math.Min(1,age/.66f),
+                FilmCamera.Kyalami=>.92f+.32f*Fade(KyalamiStart,FilmPitStart),
+                _=>1.02f+.19f*Fade(BankStart,CityStart)
+            };
+            // The truck passes the fixed lens 58% of the way through its pan.
+            float near=CityCut+.58f*(KyalamiStart-CityCut);
+            float diesel=truck ? (.04f+.21f*Fade(CityStart,near))*(1-Fade(near,KyalamiStart)) : 0;
+            float formula=truck ? 0 : .17f*(1-.48f*brake)*(1-Fade(FilmPitStart-.14f,FilmPitStart));
+            sound.FilmPass(formula,rpm,diesel,.82f+.15f*Fade(CityStart,near)-.28f*Fade(near-.13f,near+.19f),brake);
+            if(monza)
+            {
+                float station=shotOrigin+age*cue.Speed;
+                var sample=shot.Road[SurfaceMap.Interval(shot.Road,station)];
+                sound.FilmRoad(RoadPaving.At(film!,sample,station,cue.Cars[0].Lane),station,cue.Speed,
+                    Vehicle.For(cue.Cars[0].Class).Wheelbase*.5f,sample.Covered,dt);
+            }
+            return;
+        }
         float pass=1-Fade(StormPass,StormPass+.66f);
         float gt=Fade(RainPeak-.08f,RainPeak+.04f)*(1-Fade(Incident-.08f,Incident));
         float cabin=Fade(Incident-.04f,Incident+.04f)*(1-Fade(Incident+CockpitDuration-.04f,Incident+CockpitDuration+.04f));
@@ -47,10 +79,13 @@ public partial class Studio
         float fade=1-Fade(Reveal-.36f,Reveal);
         float motor=t<Incident ? (.09f+.08f*pass)*(1-gt) : (.15f+.09f*cabin)*(1-.59f*slide);
         float pitch=t<Incident ? 1.01f+.31f*Fade(StormStart,StormPass)-.48f*(1-pass) : .48f+.88f*slideRpm;
-        sound.FilmMotors(motor*throttle,pitch,.17f*gt,t<RainPeak?.98f:.48f+.88f*kerbRpm);
+        float cut=t<FilmShiftAt ? 1 : .26f+.74f*Fade(FilmShiftAt+.038f,FilmShiftAt+.126f);
+        sound.FilmMotors(motor*throttle,pitch,.17f*gt*cut,t<RainPeak?.98f:.48f+.88f*kerbRpm);
+        if(Crossed(FilmShiftAt)) sound.FilmShift();
+        float gravel=Fade(Incident+.87f,Incident+1.08f);
         sound.FilmWater(rain*(.12f+.10f*cabin)*fade,
             rain*(.07f+.13f*splash+.08f*cabin)*(1-Fade(Incident+.5f,Incident+1.16f)),
-            slide*(1-Fade(hit-.08f,hit+.19f)));
+            slide*(1-gravel),gravel*(1-Fade(hit-.04f,hit+.18f)));
         if(Crossed(hit)) sound.FilmStrike(filmImpact,filmWheel);
         if(Crossed(FilmReplyAt)) sound.FilmReply();
         sound.MixVoice(dt);
@@ -74,13 +109,15 @@ public partial class Studio
 
 public partial class TrackAudio
 {
-    AudioStreamWav? filmReply;
+    AudioStreamWav? filmReply,filmShift;
     readonly List<(AudioStreamPlayer player,AudioStream stream,float db,float pitch,bool paused)> filmLevels=new();
 
     internal void PrepareFilmMix()
     {
         PreparePitAudio();
         PrepareTrackRecordings();
+        gravel??=Ambience("gravel");
+        filmShift??=Wave(MotorSynth.Shift(CarClass.GT,GearAccent.Jet+Studio.FilmShiftVariant),false);
         // Keep the intro independent of the selected race voices. Read just
         // this take from the existing team recording, without loading a crew.
         if(filmReply==null)
@@ -98,6 +135,8 @@ public partial class TrackAudio
         }
         high.Stream=LoadClip("v12_supercar_loop");
         low.Stream=LoadClip("v8_rev_loop");
+        exhaust.Stream=LoadClip("diesel_truck_drive_loop");
+        bark.Stream=filmShift;
     }
 
     internal void EndFilmMix()
@@ -131,20 +170,55 @@ public partial class TrackAudio
         FilmLoop(low,gt,gtPitch);
     }
 
-    internal void FilmWater(float rain,float spray,float slide)
+    internal void FilmPass(float formula,float rpm,float truck,float dieselPitch,float brake)
+    {
+        FilmLoop(high,formula,rpm);
+        FilmLoop(exhaust,truck,dieselPitch);
+        FilmLoop(brakeAir,.18f*brake,1.05f);
+        FilmLoop(brakeTone,.065f*brake,1.16f);
+    }
+
+    internal void FilmRoad(RoadFinish finish,float station,float speed,float reach,bool covered,float dt)
+    {
+        bool slab=finish==RoadFinish.Concrete;
+        FilmLoop(texture,slab?.12f:.08f,(.43f+speed/52f)*(slab?1.04f:1));
+        FollowJoints(finish,station,speed,reach,1);
+        BlendBridge(covered,false,dt);
+    }
+
+    internal void FilmShift()
+    {
+        shift.PitchScale=bark.PitchScale=1;
+        shift.VolumeLinear=.12f;
+        bark.VolumeLinear=.43f;
+        shift.Play();
+        bark.Play();
+    }
+
+    internal void EndFilmRoad()
+    {
+        texture.Stop();
+        joint.Stop();
+        jointStation=float.NaN;
+        ResetBridge();
+    }
+
+    internal void FilmWater(float rain,float spray,float slide,float stones)
     {
         FilmLoop(roofRain!,rain,.97f);
         FilmLoop(wind,spray,1.3f);
         FilmLoop(skid,.24f*slide,.83f+.18f*slide);
+        // The quiet gravel field recording runs at 2.9× in live driving.
+        FilmLoop(gravel,2.1f*stones,1.12f);
     }
 
     internal void FilmStrike(BarrierImpact hit,WheelDamage wheel)
     {
         Impact(true,hit.ClosingSpeed,wheel,hit.Material);
-        // The score joins after the race limiter. Leave 4 dB of headroom
+        // The score joins after the race limiter. Leave nearly 5 dB of headroom
         // on the two coincident strikes in this shot only.
-        impact.VolumeLinear*=.63f;
-        fragments!.VolumeLinear*=.63f;
+        impact.VolumeLinear*=.58f;
+        fragments!.VolumeLinear*=.58f;
     }
 
     internal void FilmReply()
