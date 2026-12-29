@@ -600,7 +600,11 @@ public partial class Studio : Control
             }
             else confirmName="Name already in use. Choose another for your copy.";
         }
-        catch (System.IO.IOException) { confirmName="Could not save this copy. Check the log and retry."; }
+        catch (System.IO.IOException ex)
+        {
+            confirmName=ex.InnerException is System.IO.InvalidDataException ? ex.Message :
+                "Could not save this copy. Check the log and retry.";
+        }
         nameBox.GrabFocus();
         nameBox.SelectAll();
         QueueRedraw();
@@ -622,7 +626,12 @@ public partial class Studio : Control
         var copy = track.Copy();
         copy.Name = name;
         try { store.Save(copy); }
-        catch (System.IO.IOException) { Notify("Could not save this circuit. Check the log."); return; }
+        catch (System.IO.IOException ex)
+        {
+            Notify(ex.InnerException is System.IO.InvalidDataException ? ex.Message :
+                "Could not save this circuit. Check the log.");
+            return;
+        }
         track.Name = name;
         track.PreviewTitle = null;
         if(mapTexture!=null && mapVenue!=ProjectStore.VenueKey(track)) PersistReference();

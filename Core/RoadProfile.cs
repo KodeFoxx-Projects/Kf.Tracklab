@@ -19,16 +19,23 @@ public static partial class Geometry
             if(layout.Pit.Length<2 || layout.Conflict is { Kind: ConflictKind.PitLane or ConflictKind.ShortPit })
                 return "Leave at least 72 m between pit entry and exit and keep the lane clear.";
         }
-        if(c.Points.Exists(p=>p.Width.HasValue))
+        bool tapered=c.Points.Exists(p=>p.Width.HasValue);
+        if(tapered && layout.Intersects) return "The selected widths leave too little clearance.";
+        if(tapered || c.Points.Exists(p=>p.Banking!=0))
         {
-            if(layout.Intersects) return "The selected widths leave too little clearance.";
             for(int i=1;i<layout.Road.Length;i++)
             {
                 var a=layout.Road[i-1];
                 var b=layout.Road[i];
+                float span=b.Distance-a.Distance;
+                // Match the fastest fitted fillet: .30 degrees per metre
+                // over half the arc, times smoothstep's 1.5 peak slope.
+                // Straight control points bypass that fit. Check the seam too.
+                if(Math.Abs(a.Banking-b.Banking)>.9f*span+.001f)
+                    return "Allow a longer run for the change in banking.";
                 // A maximum 1:6 taper per edge. Short fillets can otherwise
                 // consume the entire shoulder in a single mesh interval.
-                if(Math.Abs(a.Width-b.Width)>(b.Distance-a.Distance)/3+.001f)
+                if(tapered && Math.Abs(a.Width-b.Width)>span/3+.001f)
                     return "Allow a longer run for the change in road width.";
             }
         }

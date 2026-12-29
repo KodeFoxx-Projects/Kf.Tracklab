@@ -404,7 +404,7 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
         }
         if (length > 300_000) throw new InvalidDataException("Track exceeds 300 km.");
         if (!session && (c.StartDistance.HasValue || c.PitEntryDistance.HasValue ||
-            c.PitExitDistance.HasValue || c.Points.Exists(p=>p.Width.HasValue)) &&
+            c.PitExitDistance.HasValue || c.Points.Exists(p=>p.Width.HasValue || p.Banking!=0)) &&
             Geometry.ProfileError(c,Geometry.Build(c)) is { } problem)
             throw new InvalidDataException(problem);
     }
