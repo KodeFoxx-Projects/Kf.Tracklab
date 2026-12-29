@@ -87,7 +87,7 @@ public partial class RaceCar
     }
 
     Vector4? patchRoll;
-    internal void ApplyRecordedSpin(Vector4 from,Vector4 to,float amount)
+    internal Vector4 ApplyRecordedSpin(Vector4 from,Vector4 to,float amount)
     {
         Vector4 angles=default;
         for(int i=0;i<4;i++)
@@ -97,6 +97,7 @@ public partial class RaceCar
             _wheels[i].Basis*=new Basis(Vector3.Right,angles[i]-_spin);
         }
         patchRoll=angles;
+        return angles;
     }
 
     internal void MatchWheel(int index,WheelDamage next,bool bare,bool cracked,float speed,BarrierImpact hit)
@@ -228,6 +229,11 @@ public partial class RaceCar
     int strikeCount;
     internal ReadOnlySpan<ShellStrike> ShellStrikes=>shellStrikes.AsSpan(0,strikeCount);
 
+    // A ninth hit can evict an older one without changing the count.
+    // Share an immutable copy between recovery poses until the next impact.
+    ShellStrike[]? retainedHits;
+    internal ReadOnlyMemory<ShellStrike> StrikeSnapshot=>strikeCount==0?default:retainedHits??=ShellStrikes.ToArray();
+
     internal void StrikeShell(in ShellStrike hit)
     {
         if(hit.Break)
@@ -247,6 +253,7 @@ public partial class RaceCar
             Array.Copy(shellStrikes,drop+1,shellStrikes,drop,--strikeCount-drop);
         }
         shellStrikes[strikeCount++]=hit;
+        retainedHits=null;
     }
 
     internal void RecordPanels(Span<Transform3D> poses)
@@ -321,7 +328,7 @@ public partial class RaceCar
     private void InitDamage()
     {
         strikeCount=0;
-        _suspensionPitch=0;
+        _suspensionPitch=CabRoll=0;
         _seatedDriver=_pilot;
         _seatHome=_pilot!.Transform;
         DetachedHubCount=DetachedWheelCount=TornTyreCount=DetachedLinkCount=0;
@@ -496,12 +503,19 @@ public partial class RaceCar
     // Cosmetic travel only. At 20% load transfer the truck moves about
     // 4 cm at each axle, the saloons 2 cm and the Formula car under 1 cm.
     private float _suspensionPitch;
-    internal void PoseSuspension(float pitchLoad)
+    internal float TruckPitch=>_model==CarClass.Truck?_suspensionPitch:0;
+    internal float CabRoll { get; private set; }
+    internal void PoseSuspension(float pitchLoad,float roll)
     {
         float travel=_model switch { CarClass.Truck=>.11f, CarClass.Formula=>.025f, _=>.065f };
-        float pitch=Math.Clamp(pitchLoad,-.25f,.25f)*travel;
-        if(Math.Abs(pitch-_suspensionPitch)<.0001f) return;
+        ReplaySuspension(Math.Clamp(pitchLoad,-.25f,.25f)*travel,roll);
+    }
+
+    internal void ReplaySuspension(float pitch,float roll)
+    {
+        if(Math.Abs(pitch-_suspensionPitch)<.0001f && Math.Abs(roll-CabRoll)<.0001f) return;
         _suspensionPitch=pitch;
+        CabRoll=roll;
         SetStance();
     }
 
@@ -513,7 +527,7 @@ public partial class RaceCar
             Math.Max(_wheelStates[i].Torn?.58f:0,Math.Abs(_wheelStates[i].Camber));
         float fl=Loss(0),fr=Loss(1),rl=Loss(2),rr=Loss(3);
         float pitch=_suspensionPitch+(rl+rr-fl-fr)*.036f;
-        float roll=(fl+rl-fr-rr)*.079f;
+        float roll=CabRoll+(fl+rl-fr-rr)*.079f;
         float drop=_radius*.108f*(fl+fr+rl+rr);
         var pose=new Transform3D(Basis.FromEuler(new Vector3(pitch,0,roll)),Vector3.Down*drop);
         _chassis.Transform=pose;
@@ -712,7 +726,7 @@ public partial class RaceCar
         LooseTyreCount=BrokenRimCount=HangingCount=0;
         DebrisTrack=null;
         DrawRimSparks();
-        _suspensionPitch=0;
+        _suspensionPitch=CabRoll=0;
         SetStance();
     }
 }

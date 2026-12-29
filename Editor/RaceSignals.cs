@@ -83,13 +83,12 @@ public partial class Studio
     }
 
     WheelDamage HitWheel=>race.ImpactWheel<0 ? WheelDamage.Intact : race.Wheel(race.ImpactWheel);
-    void DamageBody(RaceCar body,bool replay=false)
+    void DamageBody(RaceCar body)
     {
         body.DebrisTrack=race;
         body.StrikeShell(new(race.ImpactSide,race.KerbFailure?0:race.ImpactSpeed,race.ImpactCorner,
             !race.KerbFailure,race.FrontPanelLost,race.RearPanelLost,race.SuspensionWheel,race.SuspensionBroken,
             Math.Max(race.ImpactSpeed,race.Speed)));
-        if(replay) return;
         for(int i=0;i<4;i++)
             if(race.Wheel(i)!=WheelDamage.Intact)
                 body.MatchWheel(i,race.Wheel(i),race.BareRim(i),race.CrackedRim(i),
@@ -98,7 +97,7 @@ public partial class Studio
 
     void ControlStep(V previous)
     {
-        model.RollWheels(StepTime);
+        model.TickDebris(StepTime);
         if(race.ImpactCount!=impacts || race.NeedsRecovery && damageEvent!=race.DamageEvent)
         {
             if(ConfirmingTakeover) toastTime=0;
@@ -214,7 +213,6 @@ public partial class Studio
         latG=Mathf.Lerp(latG,Math.Clamp(race.LateralG,-6,6),blend);
         longG=Mathf.Lerp(longG,Math.Clamp(race.LongitudinalG,-6,6),blend);
         model.PoseDriver(race.Steering,latG,longG,dt);
-        model.TickDebris(dt*multiplier,wheels:false);
         var flag=previewTime>0?sampleFlag:race.Flag;
         string colour=flag switch
         {

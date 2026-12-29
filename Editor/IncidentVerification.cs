@@ -10,13 +10,13 @@ public partial class Studio
 {
     async Task CaptureCarrierMotion(string id,int fleet,Func<string,Task> capture,bool render)
     {
-        for(int tick=0;tick<15*120 && (race.Flag!=TrackFlag.Red || race.Speed>.15f);tick++)
+        for(int tick=0;tick<15*120 && (race.Flag!=TrackFlag.Red || race.Speed>0);tick++)
         {
             race.Step(StepTime,0,0,1);
             model.TickDebris(StepTime);
             UpdateVehicle(StepTime);
         }
-        if(race.Flag!=TrackFlag.Red || race.Speed>.15f)
+        if(race.Flag!=TrackFlag.Red || race.Speed>0)
             throw new InvalidOperationException("Wreck still moving "+id);
         BeginRecovery();
         // Select all five liveries deterministically, keeping the normal shot selection.
@@ -124,7 +124,7 @@ public partial class Studio
             for(int tick=1;tick<CoastFrames;tick++)
             {
                 race.Step(StepTime,0,1,0);
-                model.RollWheels(StepTime);
+                model.TickDebris(StepTime);
                 UpdateVehicle(StepTime);
                 CaptureCoast();
                 Contact();

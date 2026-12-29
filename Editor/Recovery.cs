@@ -8,19 +8,26 @@ public partial class Studio
 {
     // One short pose history at physics frequency. Replays never step the
     // vehicle, lap clock, learning model, or a second set of timing gates.
-    readonly record struct Pose(V Point,V Heading,float Speed,float Steering,float Brake,float Lateral,float Longitudinal,float Height,int WheelFrame,Vector4 Angles,int MarkTick,byte RevLights,float PitchLoad,int RoadIndex);
+    readonly record struct Pose(V Point,V Heading,float Speed,float Steering,float Brake,float Lateral,float Longitudinal,float Height,int WheelFrame,Vector4 Angles,int MarkTick,byte RevLights,float PitchLoad,float CabRoll,int RoadIndex,ReadOnlyMemory<RaceCar.ShellStrike> Strikes);
     const int ApproachFrames=182, CoastFrames=300;
+    // Keep twelve seconds at physics frequency. For exceptionally long
+    // slides on custom tracks double the sample interval, retaining both
+    // the impact and the most recent pose in the same fixed memory budget.
+    const int CoastCapacity=12*SimulationHz+1;
+    int coastTicks,coastStride=1;
     readonly Pose[] historyFrames=new Pose[ApproachFrames];
-    readonly Pose[] afterContact=new Pose[CoastFrames];
+    readonly Pose[] afterContact=new Pose[CoastCapacity];
+    Transform3D[]? panelReplay;
     RaceCar.WheelPose[]? wheelReplay;
     int historyNext,historyCount,coastCount,shotNumber;
-    int recoveryShot=-1, recoveryFleet=-1;
+    int recoveryShot=-1, recoveryFleet=-1,clearAngle,clearPhase;
     const int RecoveryShots=7;
     bool inRecovery,backInPit,replayedHit,skipDriverTow;
     bool garageDamage,garageReadyCall;
     float garageTime;
     const float GarageReady=3.5f;
     RaceCar? doubleCar;
+    (float Steering,bool Brake,Vector4 Angles) replayControls;
     RecoveryRig? rig, stagedRig, carrierPreview;
     ulong previewStarted;
     Transform3D wreckAt;
@@ -43,12 +50,17 @@ public partial class Studio
         int tick=frame>=ApproachFrames?markTick+1:markTick;
         if(race.Damage>0)
         {
-            wheelReplay??=new RaceCar.WheelPose[(ApproachFrames+CoastFrames)*4];
+            wheelReplay??=new RaceCar.WheelPose[(ApproachFrames+CoastCapacity)*4];
             model.RecordWheels(wheelReplay.AsSpan(4*frame,4));
+            if(model.DetachedPartCount>0)
+            {
+                panelReplay??=new Transform3D[(ApproachFrames+CoastCapacity)*RaceCar.PanelLimit];
+                model.RecordPanels(panelReplay.AsSpan(frame*RaceCar.PanelLimit,RaceCar.PanelLimit));
+            }
         }
         else frame=-1;
         return new(race.Position,race.Forward,race.Gear<0?-race.Speed:race.Speed,race.Steering,race.Brake,
-            race.LateralG,race.LongitudinalG,altitude,frame,model.WheelAngles(race),tick,RaceCar.LightCount(race.Rpm),race.PitchLoad,VehicleRoadIndex);
+            race.LateralG,race.LongitudinalG,altitude,frame,model.WheelAngles(race),tick,RaceCar.LightCount(race.Rpm),race.PitchLoad,race.CabRoll,VehicleRoadIndex,model.StrikeSnapshot);
     }
     void SampleReplay()
     {
@@ -60,22 +72,33 @@ public partial class Studio
 
     void CaptureCoast()
     {
-        if(coastCount<afterContact.Length)
+        if(coastTicks>(CoastCapacity-1)*coastStride)
         {
-            afterContact[coastCount]=LivePose(ApproachFrames+coastCount);
-            coastCount++;
+            for(int i=1;i<=CoastCapacity/2;i++)
+            {
+                int src=ApproachFrames+2*i,dst=ApproachFrames+i;
+                var pose=afterContact[2*i];
+                afterContact[i]=pose with { WheelFrame=pose.WheelFrame<0?-1:dst };
+                if(wheelReplay!=null) Array.Copy(wheelReplay,4*src,wheelReplay,4*dst,4);
+                if(panelReplay!=null) Array.Copy(panelReplay,src*RaceCar.PanelLimit,panelReplay,dst*RaceCar.PanelLimit,RaceCar.PanelLimit);
+            }
+            coastStride*=2;
         }
+        int index=(coastTicks+coastStride-1)/coastStride;
+        afterContact[index]=LivePose(ApproachFrames+index);
+        coastTicks++;
+        coastCount=index+1;
     }
 
     void BeginRecovery()
     {
-        // The general recovery gate allows a little residual motion. A
-        // requested tow has full braking until the car is stationary.
+        // A requested tow has full braking until the car is stationary.
         if(race.DriverRequestedTow && race.Speed>0) return;
         model.StopExhaust();
         model.CabinView(false);
         sound.ResetBroadcastSound();
         inRecovery=true; backInPit=replayedHit=false;
+        clearAngle=clearPhase=0;
         reel=accumulator=0;
         multiplier=1;
         model.Visible=route.Visible=comparisonMesh.Visible=false;
@@ -121,8 +144,8 @@ public partial class Studio
     {
         // Carry the approach's slow motion through the strike and ease
         // back towards real time as the wreck and its debris separate.
-        // The extra recorded slide fits inside the original tow clock.
-        float coast=ProgressAt(seconds,ContactCut,TruckCut);
+        // Show the actual rest position before the cut to the flatbed.
+        float coast=ProgressAt(seconds,ContactCut,TruckCut-.2f);
         return ProgressAt(seconds,0,ContactCut)*historyCount
             +coast*(.64f+.36f*coast)*Math.Max(0,coastCount-1);
     }
@@ -153,7 +176,11 @@ public partial class Studio
             float seconds=(Math.Min(to,tick)-Math.Max(from,tick-1))*StepTime;
             var pose=tick<historyCount || coastCount==0 ? Sample(tick) : afterContact[tick-historyCount];
             if(tick<=historyCount) approachTravel+=seconds*pose.Speed;
-            else coastTravel+=seconds*pose.Speed;
+            else
+            {
+                seconds*=coastStride;
+                coastTravel+=seconds*pose.Speed;
+            }
             car.BrakeHeat(seconds,pose.Speed<0?0:pose.Brake,Math.Abs(pose.Speed));
         }
         IncidentMarks(Math.Min(a.MarkTick,markTick));
@@ -165,18 +192,28 @@ public partial class Studio
             var hit=afterContact[0];
             PlaceCar(car,hit.Point,hit.Heading,hit.Height,hit.RoadIndex);
             car.Animate(approachTravel,hit.Steering*.39f,hit.Brake>.1f);
-            DamageBody(car,replay:true);
+
             if(!race.KerbFailure) world.ShowBarrierHit(race.LastBarrierHit);
             if(!muted && !race.KerbFailure) sound.Impact(true,race.ImpactSpeed,HitWheel,race.LastBarrierHit.Material,race.Damage>0);
         }
         PlaceCar(car,p,f,Mathf.Lerp(a.Height,b.Height,amount),a.RoadIndex);
+        var strikes=a.Strikes.Span;
+        if(!strikes.StartsWith(car.ShellStrikes)) car.Repair();
         car.Animate(replayedHit?coastTravel:approachTravel,steering*.39f,brake>.1f);
-        car.ApplyRecordedSpin(a.Angles,b.Angles,amount);
-        car.PoseSuspension(Mathf.Lerp(a.PitchLoad,b.PitchLoad,amount));
+        var angles=car.ApplyRecordedSpin(a.Angles,b.Angles,amount);
+        // The live car has stopped. Record the replay double's motion instead.
+        replayControls=(steering,brake>.1f,angles%Mathf.Tau);
+        for(int i=car.ShellStrikes.Length;i<strikes.Length;i++)
+            car.StrikeShell(strikes[i]);
+        car.PoseSuspension(Mathf.Lerp(a.PitchLoad,b.PitchLoad,amount),Mathf.Lerp(a.CabRoll,b.CabRoll,amount));
         car.SetRevLights(a.RevLights);
         car.PoseDriver(steering,a.Lateral,a.Longitudinal,(to-from)*StepTime);
-        if(replayedHit) car.TickDebris((to-Math.Max(from,historyCount))*StepTime,wheels:false);
-        if(a.WheelFrame>=0 && wheelReplay!=null) car.ReplayWheels(wheelReplay.AsSpan(4*a.WheelFrame,4));
+        if(a.WheelFrame>=0 && wheelReplay!=null)
+        {
+            car.ReplayWheels(wheelReplay.AsSpan(4*a.WheelFrame,4));
+            if(panelReplay!=null && car.DetachedPartCount>0)
+                car.ReplayPanels(panelReplay.AsSpan(a.WheelFrame*RaceCar.PanelLimit,RaceCar.PanelLimit));
+        }
         float arc=reel/TruckCut;
         // Keep the impact in shot as long as possible without losing the
         // moving car. Anchor the pan to the strike side, not the resting
@@ -213,6 +250,7 @@ public partial class Studio
         // overhead opening views have their own lens movement.
         if(inRecovery)
         {
+            if(reel<PitCut) ClearIncidentView(ref eye,ref target,ref fov);
             float tighten=Mathf.SmoothStep(.68f,1.3f,RecoveryAperture());
             fov*=1.02f-.067f*tighten;
         }
@@ -222,6 +260,32 @@ public partial class Studio
         camera.RotateObjectLocal(Vector3.Up,.00072f*MathF.Sin(clock*3.1f));
         camera.RotateObjectLocal(Vector3.Right,.00054f*MathF.Sin(clock*4.3f));
     }
+    // A long slide can put a wall or finish gantry between the planned
+    // shot and the car. Hold a clear angle until the next editorial cut.
+    void ClearIncidentView(ref Vector3 eye,ref Vector3 target,ref float fov)
+    {
+        int phase=reel<TruckCut?1:reel<LiftCut?2:reel<DriveCut?3:4;
+        if(clearPhase!=phase) { clearAngle=0; clearPhase=phase; }
+        var hero=(doubleCar??model).Position+Vector3.Up*(carClass==CarClass.Truck?1.32f:.64f);
+        var carrier=rig==null?hero:rig.Position+Vector3.Up*1.35f;
+        bool Clear(Vector3 lens)=>world.InSight(lens,hero) && (rig==null || world.InSight(lens,carrier));
+        if(clearAngle==0 && Clear(eye)) return;
+        var centre=hero.Lerp(carrier,.5f);
+        float span=rig==null?14:15+.51f*hero.DistanceTo(carrier);
+        for(int i=0;i<5;i++)
+        {
+            int side=(Math.Max(1,clearAngle)-1+i)%5+1;
+            var dir=side switch {1=>inward,2=>-inward,3=>approach,4=>-approach,_=>.12f*inward};
+            var candidate=centre+World(dir*span*.8f,span);
+            if(!Clear(candidate)) continue;
+            clearAngle=side;
+            eye=candidate;
+            target=centre;
+            fov=rig==null?40:55;
+            return;
+        }
+    }
+
     static float ProgressAt(float t,float from,float to)=>Math.Clamp((t-from)/(to-from),0,1);
     // Building the mesh does not compile the driver's light variants. Put
     // the real lamps in view during one covered frame of the intro.
@@ -444,6 +508,10 @@ public partial class Studio
         if(!backInPit)
         {
             float prev=reel;
+            // Keep the approach, short incidents and tow on their normal
+            // clocks. Only extend a slide that exceeds the playback window.
+            if(reel>=ContactCut && reel<TruckCut-.2f)
+                dt*=Math.Min(1,(TruckCut-.2f-ContactCut)/(Math.Max(1,coastTicks-1)*StepTime));
             // A longer voice take may still have the dispatch call queued.
             // Ease the last second of slow motion until the call starts.
             // RadioFrame runs on real time and Skip remains immediate.
@@ -549,7 +617,8 @@ public partial class Studio
         rig?.QueueFree(); stagedRig?.QueueFree(); doubleCar?.QueueFree();
         rig=stagedRig=null; doubleCar=null;
         inRecovery=backInPit=skipDriverTow=false;
-        historyNext=historyCount=coastCount=0;
+        historyNext=historyCount=coastCount=coastTicks=0;
+        coastStride=1;
         reel=0;
     }
     void RestartSession()

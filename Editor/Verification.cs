@@ -1652,7 +1652,8 @@ public partial class Studio
             Check(race.NeedsRecovery && model.DetachedWheelCount>0 && model.TornTyreCount>0 && model.CrushAmount>.3f,"severe crash, wheel loss and deformation");
             if(OS.GetCmdlineUserArgs().Contains("--gallery")) await Capture("Wreck");
             for(int i=0;i<82 && !inRecovery;i++) TickSession(.1);
-            Check(inRecovery && doubleCar!=null && historyCount==historyFrames.Length && coastCount==afterContact.Length,"physics replay");
+            Check(inRecovery && doubleCar!=null && historyCount==historyFrames.Length && coastCount>0 &&
+                afterContact[coastCount-1].Point==race.Position && afterContact[coastCount-1].Speed==0,"physics replay to rest");
             int firstShot=recoveryShot,firstFleet=recoveryFleet;
             float stopped=race.LapTime;
             while(reel<ContactCut*.78f) TickSession(.05);

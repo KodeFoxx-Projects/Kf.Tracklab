@@ -271,6 +271,9 @@ public partial class CircuitWorld
     private void StandBlock(V p,V f,V r,int i,StandType kind=StandType.Main,float width=1,float depth=1)
     {
         RegisterSeats(p,f,r,kind,_venue.Roof!=Canopy.Open,width,depth);
+        // Keep both the front wall (+10.3 m) and the rear canopy supports
+        // (-8.26 m) clear of the flatbed on either side of the grandstand.
+        _clearance.Grandstands.Add((p+r*depth,f*(25*width),r*(9.5f*depth)));
         _batch.Flat(p + new V(4,4),f,50,21,-.26f,0x415944);
         Box(p+r*10,f,50,.6f,-.4f,1.5f,0xcdcec5);
         for (int row = 0; row < 9; ++row)

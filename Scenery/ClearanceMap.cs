@@ -16,11 +16,13 @@ public sealed partial class ClearanceMap
     public bool Street {get; private set;}
     public float WallGap => Street ? 6f : 8;
     private float _halfWidth;
+    internal readonly List<(V Centre,V Span,V Depth)> Grandstands=[];
 
     public void Build(Layout layout, float halfWidth, bool forest = false, bool street = false)
     {
         Street=street || layout.VenueId==Antwerp.Id;
         _tiles.Clear();
+        Grandstands.Clear();
         _count = 0;
         int n = layout.Road.Length + layout.Pit.Length;
         if (_probes.Length < n) _probes = new Probe[n + n/4];

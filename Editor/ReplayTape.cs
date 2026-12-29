@@ -15,7 +15,7 @@ public partial class Studio
         float Steering,float Roll,Vector4 Angles,bool Brake,float Rain,float Wetness,TyreCompound Compound,PitService Service,
         float Remaining,int Stops,int Hits,float Side,float ImpactSpeed,int Lap,bool Auto,
         int Camera,int Fleet,Transform3D Truck,Transform3D Bed,ClipEvent Events,int MarkTick=0,
-        float OrthoSize=0,float Far=4500,int Strikes=0);
+        float OrthoSize=0,float Far=4500,int Strikes=0,float TruckPitch=0,float CabRoll=0);
 
     sealed partial class ReplayTape
     {
@@ -113,7 +113,8 @@ public partial class Studio
                     }
                 }
             }
-            frames[next]=frame with {Events=events,Strikes=body.ShellStrikes.Length};
+            frames[next]=frame with {Events=events,Strikes=body.ShellStrikes.Length,
+                TruckPitch=body.TruckPitch,CabRoll=body.CabRoll};
             revLights[next]=body.RevLights;
             Span<RaceCar.WheelPose> poses=stackalloc RaceCar.WheelPose[4];
             Span<Transform3D> parts=stackalloc Transform3D[RaceCar.PanelLimit];
@@ -136,8 +137,9 @@ public partial class Studio
         var tape=liveTape??=new();
         tape.Clock+=Math.Min(.1,dt);
         bool beforeHit=inRecovery && doubleCar!=null && !replayedHit;
+        var (steer,brake,angles)=body==doubleCar?replayControls:(race.Steering,race.Brake>.1f,body.WheelAngles(race));
         tape.Record(body,new(tape.Clock,body.Transform,camera.Transform,camera.Fov,camera.Near,
-            race.Steering,body.RecordedRoll,body.WheelAngles(race),race.Brake>.1f,rainLevel,race.TrackWetness,body.Compound,race.LastService,
+            steer,body.RecordedRoll,angles,brake,rainLevel,race.TrackWetness,body.Compound,race.LastService,
             race.ServiceRemaining,race.CompletedStops,beforeHit?0:race.ImpactCount,race.ImpactSide,
             race.ImpactSpeed,race.Lap,race.AutoDrive,inRecovery?-10:ActiveRaceCamera,
             rig==null?-1:recoveryFleet,rig?.Transform??default,rig?.BedPose??default,ClipEvent.None,markTick,

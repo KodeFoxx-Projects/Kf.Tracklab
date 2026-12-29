@@ -595,7 +595,7 @@ public partial class Studio
         }
         model.FollowExhaust(race,multiplier==1?dt:0,world,sound.ExhaustPulse,sound.ExhaustVariant);
         ObserveTyres(peaks);
-        if (practice==null && race.NeedsRecovery && race.Flag==TrackFlag.Red && race.Speed<.15f) BeginRecovery();
+        if (practice==null && race.NeedsRecovery && race.Flag==TrackFlag.Red && race.Speed==0 && race.YawRate==0) BeginRecovery();
         QueueRedraw();
     }
     // Estimate how much sound comes back to the microphone. Grandstands,
@@ -619,7 +619,7 @@ public partial class Studio
         PlaceCar(model,race.Position,race.Forward,altitude,VehicleRoadIndex);
         model.Animate(dt*race.Speed*(race.Gear<0?-1:1),race.Steering*.39f,race.Brake>.1f);
         model.ApplyRecordedSpin(model.WheelAngles(race),default,0);
-        model.PoseSuspension(race.PitchLoad);
+        model.PoseSuspension(race.PitchLoad,race.CabRoll);
         model.SetRevLights(RaceCar.LightCount(race.Rpm));
         model.BrakeHeat(dt,race.Gear<0?0:race.Brake,race.Speed);
         if(dt<=0) model.PrepareExhaust();

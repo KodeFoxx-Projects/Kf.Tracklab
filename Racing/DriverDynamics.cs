@@ -16,6 +16,31 @@ public sealed partial class HotLap
     public int DriverMistakes { get; private set; }
     private bool _missingApex;
 
+    // Visual travel of the sprung truck body about the axle line. The
+    // kerb lifts the loaded wheels on one side. A barrier impulse gives
+    // the body angular velocity, then the mounts damp the rebound.
+    internal float CabRoll { get; private set; }
+    float _cabVelocity;
+    int _cabImpact;
+
+    void TruckSuspension(float dt)
+    {
+        float Raised(int i)=>Patch(i) is { Surface:Surface.Kerb, Load:>0 } ? 1 : 0;
+        float kerb=Raised(1)-Raised(0)+Raised(3)-Raised(2);
+        float target=Math.Clamp(.015f*LateralG+.009f*kerb,-.028f,.028f);
+        if(ImpactCount!=_cabImpact)
+        {
+            _cabImpact=ImpactCount;
+            var change=LastBarrierHit.Outgoing-LastBarrierHit.Incoming;
+            float lateral=Vector2.Dot(change,SurfaceMap.Right(Forward));
+            _cabVelocity+=Math.Clamp(lateral*.063f,-1.45f,1.45f);
+        }
+        // About 6 cm maximum movement per side, separate from a broken
+        // suspension corner. None of this changes tyre loads or steering.
+        _cabVelocity+=(180*(target-CabRoll)-15*_cabVelocity)*dt;
+        CabRoll=Math.Clamp(CabRoll+dt*_cabVelocity,-.056f,.056f);
+    }
+
     private bool _spinning;
 
     // Solve the two slipping axles in ground coordinates while the body
@@ -110,6 +135,8 @@ public sealed partial class HotLap
         _spinning=false;
         _pitchLoad = YawRate = SideSpeed = FrontUtilisation = RearUtilisation = 0;
         JointImpact=_jointPitch=0;
+        CabRoll=_cabVelocity=0;
+        _cabImpact=ImpactCount;
         GamepadDriving = BrakeLimited = TractionLimited = false;
         Array.Clear(_patches);
         Array.Clear(_wheelTravel);
@@ -138,6 +165,7 @@ public sealed partial class HotLap
             var (sin,cos) = MathF.SinCos(roll);
             LateralG = LateralG * cos - (1 + acceleration.Z) * sin;
         }
+        if(_class==CarClass.Truck) TruckSuspension(dt);
         PeakG = Math.Max(PeakG, MathF.Sqrt(LongitudinalG * LongitudinalG + LateralG * LateralG));
 
         // A single correction spans many physics steps. Count the onset only.

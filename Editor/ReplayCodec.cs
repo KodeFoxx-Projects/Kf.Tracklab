@@ -111,10 +111,13 @@ public partial class Studio
                 remaining,stops,hits,side,speed,lap,auto,camera,fleet,truck,bed,events,tick,ortho,far);
         }
 
-        internal void Transfer(ReplayTape tape,string key,int variant,int first=0,int last=0)
+        internal void Transfer(ReplayTape tape,string key,int variant,bool truck,int first=0,int last=0)
         {
-            const int signature=0x31524c54; // TLR1
-            Integer(signature,signature,signature);
+            // TLR2 adds the truck's sprung-body angles. Other classes
+            // keep their original bytes. Prior truck clips have zero tilt.
+            const int original=0x31524c54, suspension=0x32524c54;
+            int format=Integer(truck?suspension:original,original,suspension);
+            Require(format==original || truck && format==suspension);
             byte[] fingerprint=Convert.FromHexString(key);
             if(input!=null) Require(input.ReadBytes(fingerprint.Length).AsSpan().SequenceEqual(fingerprint));
             else output!.Write(fingerprint);
@@ -129,6 +132,11 @@ public partial class Studio
             {
                 var f=input==null?tape[first+i]:default;
                 var frame=Frame(f,f.At-origin,previous);
+                if(format==suspension) frame=frame with
+                {
+                    TruckPitch=Number(f.TruckPitch,-.028f,.028f),
+                    CabRoll=Number(f.CabRoll,-.056f,.056f)
+                };
                 Require(frame.MarkTick>=endTick);
                 if(i==0) startTick=frame.MarkTick;
                 endTick=frame.MarkTick;
@@ -164,7 +172,7 @@ public partial class Studio
         }
     }
 
-    // Long clips wrap the same lossless TLR1 fields in Brotli. Bound both
+    // Long clips wrap the same lossless fields in Brotli. Bound both
     // sides independently, including a full wreck with all parts visible.
     const uint PackedReplay=0x5a524c54; // TLRZ
     const int MaxUnpacked=48+ReplayTape.Capacity*2560+ReplayTape.StampLimit*60;
@@ -174,7 +182,7 @@ public partial class Studio
         if(playback is not {} p || p.First<0 || p.Last>=p.Tape.Count || p.First>=p.Last) return [];
         using var buffer=new MemoryStream((p.Last-p.First+1)*260+48);
         using var output=new BinaryWriter(buffer);
-        new ReplayCodec(output,null).Transfer(p.Tape,LapRecords.Key(track,layout,carClass),Variant,p.First,p.Last);
+        new ReplayCodec(output,null).Transfer(p.Tape,LapRecords.Key(track,layout,carClass),Variant,carClass==CarClass.Truck,p.First,p.Last);
         if(buffer.Length>1024*1024)
         {
             int length=checked((int)buffer.Length);
@@ -208,7 +216,7 @@ public partial class Studio
             using var buffer=new MemoryStream(data,false);
             using var input=new BinaryReader(buffer);
             var tape=new ReplayTape();
-            new ReplayCodec(null,input).Transfer(tape,LapRecords.Key(track,layout,carClass),Variant);
+            new ReplayCodec(null,input).Transfer(tape,LapRecords.Key(track,layout,carClass),Variant,carClass==CarClass.Truck);
             return buffer.Position==buffer.Length?tape:null;
         }
         catch(Exception e) when(e is IOException or InvalidDataException) { return null; }
