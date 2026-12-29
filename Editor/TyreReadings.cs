@@ -9,6 +9,25 @@ public partial class Studio
     TyreHud hotlapHud=TyreHud.Compact,practiceHud=TyreHud.Compact;
     TyreHud TyreDisplay=>race.FixedConsumables?hotlapHud:practiceHud;
 
+    // Let the driver read a short slide without changing physics or recorded
+    // motion. A fresh lock or spin replaces it immediately on that wheel.
+    readonly (int Tick,TyreMotion Motion)[] recentSlip=new (int,TyreMotion)[4];
+
+    TyreMotion DisplayMotion(int i,TyreState tyre,WheelDamage fault)
+    {
+        ref var last=ref recentSlip[i];
+        if(fault!=WheelDamage.Intact || tyre.Grip<=0 || tyre.Motion==TyreMotion.Unknown)
+            last=default;
+        else if(tyre.Motion is TyreMotion.Locked or TyreMotion.Spinning)
+        {
+            if(last.Motion!=tyre.Motion) last=(runTick,tyre.Motion);
+        }
+        else if(last.Motion!=TyreMotion.Unknown && runTick-last.Tick<SimulationHz*3/20)
+            return last.Motion; // At least 150 ms from onset, in simulation time.
+        else last=default;
+        return tyre.Motion;
+    }
+
     static string TyreCorner(int wheel)=>wheel switch {0=>"FL",1=>"FR",2=>"RL",3=>"RR",_=>""};
     static string WheelLabel(WheelDamage fault)=>fault switch
     {
@@ -115,8 +134,9 @@ public partial class Studio
                 };
                 string thermal=delta switch { < -11=>"Cold", >26=>"Hot", >13=>"Warm",
                     _=>tyre.Motion==TyreMotion.Unknown?"Temp OK":"Ready" };
+                var motion=live?DisplayMotion(i,tyre,fault):tyre.Motion;
                 string state=!loaded || fault!=WheelDamage.Intact?WheelLabel(fault):
-                    tyre.Motion==TyreMotion.Locked?"Lock":tyre.Motion==TyreMotion.Spinning?"Spin":
+                    motion==TyreMotion.Locked?"Lock":motion==TyreMotion.Spinning?"Spin":
                     tyre.LockDamage>.05f?"Flat spot":
                     tyre.Pickup>.18f?"Dirty":tyre.Health<.2f?"Worn":thermal;
                 float wheel=left?-24:24,dy=i<2?-axle:axle;

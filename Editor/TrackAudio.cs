@@ -503,56 +503,57 @@ public partial class TrackAudio : Node
         float speed=car.Speed;
         // Blend the road microphone by supported load. A single tyre
         // brushing a line should not switch the entire car to painted tarmac.
-        float supported=0,road=0,rolling=0,paint=0,wet=0;
-        bool frontOnRoad=false,rearOnRoad=false;
+        float supported=0,road=0,rolling=0,level=0,pitch=0,wet=0;
+        bool frontSlab=false,rearSlab=false;
         for(int i=0;i<4;i++)
         {
             var patch=car.Patch(i);
             supported+=patch.Load;
             if(patch.Load<=0) continue;
             // A loaded rim or locked tyre still strikes the slab.
-            if(patch.Surface is Surface.Asphalt or Surface.WhiteLine)
+            var finish=car.WheelFinish(i);
+            if(finish==RoadFinish.Concrete)
             {
-                if(i<2) frontOnRoad=true; else rearOnRoad=true;
+                if(i<2) frontSlab=true; else rearSlab=true;
             }
             if(!patch.Rubber || patch.Surface is Surface.Grass or Surface.Gravel) continue;
             road+=patch.Load;
             wet+=patch.Water*patch.Load;
             if(patch.Locked) continue; // drag comes from the scrub layer
             rolling+=patch.Load;
-            if(patch.Surface==Surface.WhiteLine) paint+=patch.Load;
+            var (amplitude,tone)=finish switch {
+                RoadFinish.Fresh=>(.098f,.93f),
+                RoadFinish.Worn=>(.166f,1.12f),
+                RoadFinish.Patched=>(.208f,.81f),
+                RoadFinish.Concrete=>(.141f,1.04f),
+                _=>(.125f,1f)
+            };
+            level+=(patch.Surface==Surface.WhiteLine?.29f:amplitude)*patch.Load;
+            pitch+=tone*patch.Load;
         }
         float water=SprayLevel(road>0 ? wet/road : 0,tyres);
-        var finish=car.RoadFinish;
-        var (level,pitch)=finish switch {
-            RoadFinish.Fresh=>(.098f,.93f),
-            RoadFinish.Worn=>(.166f,1.12f),
-            RoadFinish.Patched=>(.208f,.81f),
-            RoadFinish.Concrete=>(.141f,1.04f),
-            _=>(.125f,1f)
-        };
-        level=supported>0 ? (level*(rolling-paint)+.29f*paint)/supported : 0;
+        level=supported>0 ? level/supported : 0;
+        pitch=rolling>0 ? pitch/rolling : 1;
         texture.VolumeLinear=Mathf.Lerp(texture.VolumeLinear,level*Mathf.SmoothStep(0,29,speed)+.16f*water,t);
         roadTone=Mathf.Lerp(roadTone,pitch,t);
         texture.PitchScale=(.43f+Math.Min(2f,speed/52f))*roadTone+.42f*water;
 
-        FollowJoints(finish,car.SceneStation,speed,car.JointReach,car.JointImpact,frontOnRoad,rearOnRoad);
+        FollowJoints(car.SceneStation,speed,car.JointReach,car.JointImpact,frontSlab,rearSlab);
     }
 
-    void FollowJoints(RoadFinish finish,float station,float speed,float reach,float impact,
-        bool frontOnRoad=true,bool rearOnRoad=true)
+    void FollowJoints(float station,float speed,float reach,float impact,bool frontSlab,bool rearSlab)
     {
         // A seam can fall entirely between pictures. Detect each axle crossing
         // by distance, keeping the suspension's sampled impact as the accent.
         float previous=jointStation;
-        jointStation=finish==RoadFinish.Concrete && speed>2 && texture.Playing && !texture.StreamPaused
+        jointStation=(frontSlab || rearSlab) && speed>2 && texture.Playing && !texture.StreamPaused
             ? station : float.NaN;
         if(!float.IsFinite(jointStation) || !float.IsFinite(previous) ||
             Math.Abs(station-previous)>2*RoadPaving.SlabLength) return;
         bool Crossed(float axle)=>MathF.Floor((previous+axle)/RoadPaving.SlabLength)!=
             MathF.Floor((station+axle)/RoadPaving.SlabLength);
-        bool front=frontOnRoad && Crossed(reach);
-        if(!front && (!rearOnRoad || !Crossed(-reach))) return;
+        bool front=frontSlab && Crossed(reach);
+        if(!front && (!rearSlab || !Crossed(-reach))) return;
         float weight=.78f+.22f*impact;
         joint.VolumeLinear=(front?.13f:.10f)*weight*Mathf.SmoothStep(2,20,speed);
         joint.PitchScale=(front?.91f:.83f)+.19f*Mathf.SmoothStep(4,78,speed);

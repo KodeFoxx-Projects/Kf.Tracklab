@@ -85,10 +85,19 @@ public partial class Studio
         QueueRedraw();
     }
 
+    Rect2 PavingPanel
+    {
+        get
+        {
+            Vector2 size=new(736,Math.Clamp(Size.Y-24,510,568));
+            return new((Size-size)/2,size);
+        }
+    }
+
     void DrawPaving()
     {
-        Vector2 size=new(736,568);
-        Rect2 panel=new((Size-size)/2,size);
+        Rect2 panel=PavingPanel;
+        Vector2 size=panel.Size;
         Register(panel);
         FloatBox(panel,15);
         Box(panel,Panel,15);
@@ -101,7 +110,8 @@ public partial class Studio
         var road=layout.Road;
         var points=pavingDraft.Points;
         var knot=points[PavingKnot];
-        Rect2 map=new(x,y+64,374,170),sample=new(x+386,y+64,298,170);
+        float previewHeight=size.Y-398;
+        Rect2 map=new(x,y+64,374,previewHeight),sample=new(x+386,y+64,298,previewHeight);
         Box(map,Ink,8);
         Box(sample,Ink,8);
         var (lo,hi)=Bounds(layout);
@@ -138,6 +148,7 @@ public partial class Studio
             strip=new(swatch.Position.X+((int)knot.Strip-1)*third,swatch.Position.Y,third,swatch.Size.Y);
         DrawRect(strip,Accent,false,3);
         float metres=road[pavingEnd].Distance-road[pavingStart].Distance;
+        y+=previewHeight-170;
         Label($"{metres:0} m    ·    "+(usingPad?"LB / RB":"PgUp / PgDn")+"   Change section",x,y+253,13,Dim);
         Label("Travel ↑    ·    Left   /   Centre   /   Right",sample.GetCenter().X,y+253,13,Dim,medium,.5f);
 
@@ -166,7 +177,7 @@ public partial class Studio
         Button(new(x,y+506,158,40),"Shuffle repairs",()=>{
             pavingDraft.PatchSeed=unchecked((byte)(pavingDraft.PatchSeed+1));
             PreviewPaving();
-        },hint:"Move repairs. This changes grip and starts separate lap records.");
+        },hint:"Move repairs. This changes wet grip and starts separate lap records.");
         Button(new(x+170,y+506,150,40),"Shuffle look",()=>{
             pavingDraft.DressingSeed=unchecked((byte)(pavingDraft.DressingSeed+1));
             PreviewPaving();
@@ -176,7 +187,7 @@ public partial class Studio
             int look=RoadPaving.Dressing(pavingDraft);
             int section=(int)(road[pavingStart].Distance/109);
             int swatchId=look+section*3;
-            bool slab=RoadPaving.Base(pavingDraft,road[pavingStart])==RoadFinish.Concrete;
+            bool slab=(knot.Paving==RoadFinish.Auto?RoadPaving.Base(pavingDraft,road[pavingStart]):knot.Paving)==RoadFinish.Concrete;
             DrawTextureRectRegion(atlas,new(x+330,y+506,48,40),new(swatchId%(slab?5:8)*256+16,(slab?2:0)*256+16,224,224));
             DrawTextureRectRegion(atlas,new(x+384,y+506,48,40),new(look%8*256+16,3*256+16,224,224));
         }

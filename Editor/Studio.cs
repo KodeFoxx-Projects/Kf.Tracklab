@@ -466,7 +466,9 @@ public partial class Studio : Control
         Change(() =>
         {
             if (track.PitSegment >= index) track.PitSegment++;
-            track.Points.Insert(index, new Knot(p.X, p.Y, 45,Elevation:elevation??(track.Land!=null || track.Sculpt!=null?LandRecipe.Ground(track,p):index>0?track.Points[index-1].Elevation:0)));
+            var knot=new Knot(p.X,p.Y,45,Elevation:elevation??(track.Land!=null || track.Sculpt!=null?LandRecipe.Ground(track,p):index>0?track.Points[index-1].Elevation:0));
+            if(elevation.HasValue && index>0) knot=RoadPaving.Split(track,index-1,knot);
+            track.Points.Insert(index,knot);
             selected = index;
         });
         return true;

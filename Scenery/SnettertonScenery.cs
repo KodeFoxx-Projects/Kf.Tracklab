@@ -6,6 +6,21 @@ namespace TrackLab;
 
 public partial class CircuitWorld
 {
+    static readonly V BentleySpan=Snetterton.Point(690,467);
+    static readonly V BentleyAxis=V.Normalize(Snetterton.Point(691,467.035f)-BentleySpan);
+    const float BentleyWidth=10, BentleyLength=56, BentleyUnderside=5.89f;
+    float? _bentleyCeiling;
+
+    // This access bridge is scenery, not a second drivable deck. Only
+    // return reflections inside the actual span when the piers fit.
+    internal bool BeneathSceneryBridge(Circuit c,V position,float height)
+    {
+        if(c.VenueId!=Snetterton.Id || _bentleyCeiling is not float ceiling || height>=ceiling) return false;
+        var delta=position-BentleySpan;
+        return Math.Abs(V.Dot(delta,BentleyAxis))<=BentleyWidth*.5f &&
+               Math.Abs(V.Dot(delta,Right(BentleyAxis)))<=BentleyLength*.5f;
+    }
+
     // Fixed sites in the venue's map coordinates. Respect both the active
     // layout (including edits) and the tarmac of the other two circuits.
     bool SnettertonSite(V p,V f,float length,float width)
@@ -45,13 +60,15 @@ public partial class CircuitWorld
         SnetBank(Map(219,697),Map(353,688),17,3.2f,low); // Senna
         SnetBank(Map(236,649),Map(316,627),23,3.2f,low); // Palmer
 
-        V span=Map(690,467);
-        V along=V.Normalize(Map(691,467.035f)-span);
+        V span=BentleySpan, along=BentleyAxis;
+        _bentleyCeiling=null;
         if(SnettertonSite(span+Right(along)*26,along,14,9) &&
            SnettertonSite(span-Right(along)*26,along,14,9) &&
-           ClearOfProps(span,along,14,56))
+           ClearOfProps(span,along,14,BentleyLength))
         {
-            _batch.Align(new Sample { Height=HeightAt(span) });
+            float baseHeight=HeightAt(span);
+            _bentleyCeiling=baseHeight+BentleyUnderside;
+            _batch.Align(new Sample { Height=baseHeight });
             BentleyBridge(span,along,low);
             SetFlyoverSite("Bentley Bridge",span,9);
         }
@@ -78,9 +95,9 @@ public partial class CircuitWorld
     void BentleyBridge(V p,V f,bool low)
     {
         V r=Right(f);
-        Box(p,r,56,10,5.9f,6.7f,0x737473);
-        _batch.Flat(p,r,56,8,6.73f,0x434847);
-        _batch.Flat(p,r,56,10,5.89f,0x444942);
+        Box(p,r,BentleyLength,BentleyWidth,5.9f,6.7f,0x737473);
+        _batch.Flat(p,r,BentleyLength,8,6.73f,0x434847);
+        _batch.Flat(p,r,BentleyLength,BentleyWidth,BentleyUnderside,0x444942);
         BentleyWalkway(p,f,r,low);
         for(int side=-1;side<=1;side+=2)
         {

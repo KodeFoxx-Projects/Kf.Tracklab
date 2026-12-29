@@ -62,6 +62,7 @@ public partial class Studio
         keepStint=breakBefore=false;
         lastOwner=0;
         runTick=runLap=runCrossings=owners=0;
+        Array.Clear(recentSlip);
         liftSamples=liftTick=0;
         liftLap=liftReported=-1;
         // A live forecast can begin halfway through a sector. The simulation

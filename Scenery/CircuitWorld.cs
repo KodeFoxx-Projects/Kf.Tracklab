@@ -810,7 +810,8 @@ public partial class CircuitWorld : Node3D
         _venue=Architecture(c);
         _daytona=c.VenueId==Daytona.Id;
         _finish.SetShaderParameter("airfield",airfield);
-        SetVenueSky(c.VenueId,airfield || city || c.VenueId is Snetterton.Id or Kyalami.Id or Fiorano.Id or Monza.Id or Lommel.Id);
+        SetVenueSky(c.VenueId,airfield || city || Geometry.IsZolder(c) ||
+            c.VenueId is Snetterton.Id or Kyalami.Id or Fiorano.Id or Monza.Id or Lommel.Id);
         SetTimeOfDay(TrackTime.Day);
         ResetFloodlights(postcard?null:layout,c.Width*.5f);
         PrepareHighveld(c.VenueId==Kyalami.Id);

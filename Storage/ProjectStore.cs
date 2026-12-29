@@ -388,7 +388,7 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
         for (int i = 0; i < c.Points.Count; ++i)
         {
             var knot = c.Points[i];
-            if (!Enum.IsDefined(knot.Paving) || !Enum.IsDefined(knot.Strip))
+            if (!Enum.IsDefined(knot.Paving) || !Enum.IsDefined(knot.VenuePaving) || !Enum.IsDefined(knot.Strip))
                 throw new InvalidDataException("Unknown road finish or strip.");
             if (!Enum.IsDefined(knot.Runoff) || knot.LeftBarrier is { } left && !Enum.IsDefined(left) ||
                 knot.RightBarrier is { } right && !Enum.IsDefined(right))
@@ -427,7 +427,7 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
                     or "startDistance" or "pitEntryDistance" or "pitExitDistance") continue;
                 if (type.Type == typeof(TrackProp) && property.Name is "width" or "length") continue;
                 if (type.Type == typeof(Knot) && property.Name is "elevation" or "banking" or "leftBarrier"
-                    or "rightBarrier" or "runoff" or "paving" or "strip" or "waterBridge" or "width") continue;
+                    or "rightBarrier" or "runoff" or "paving" or "venuePaving" or "strip" or "waterBridge" or "width") continue;
                 if (property.Get is not null) property.IsRequired = true;
             }
         });

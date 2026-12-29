@@ -614,7 +614,9 @@ public partial class Studio
             float crowd=details.CrowdGain(race.Position);
             sound.Follow(race,dt,crowd,peaks,multiplier,model.RimContacts,rimOnset);
             var road=layout.Road;
-            sound.FollowBridge(road[SurfaceMap.Interval(road,race.SceneStation)].Covered,model.InCabin,dt);
+            bool covered=road[SurfaceMap.Interval(road,race.SceneStation)].Covered ||
+                world.BeneathSceneryBridge(track,race.Position,model.Position.Y);
+            sound.FollowBridge(covered,model.InCabin,dt);
             bool tv=angle==Chase.Director;
             float enclosure=tv ? Surroundings(crowd) : 0;
             sound.BroadcastSound(race,camera,model.Position,dt*multiplier,tv,enclosure,model.InCabin);

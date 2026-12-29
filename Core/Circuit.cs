@@ -49,6 +49,9 @@ public record struct Knot(float X, float Y, float Radius, KerbMode Kerb = KerbMo
     public RunoffMode Runoff { get; init; }
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)]
     public RoadFinish Paving { get; init; }
+    // The automatic surface of an edited span, underneath any strip paint.
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)]
+    public RoadFinish VenuePaving { get; init; }
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)]
     public RoadStrip Strip { get; init; }
     // Outgoing span. A lake bridge has no artificial lower roadway.
@@ -146,6 +149,22 @@ internal static class RoadPaving
     public static int Pattern(Circuit c)=>c.PatchSeed+256*Venue(c);
     public static int Dressing(Circuit c)=>((c.Land?.Seed??0)&255)+Venue(c)*17+c.DressingSeed;
 
+    static RoadFinish SnettertonFinish(Circuit c,int section) =>
+        (uint)section<c.Points.Count && c.Points[section].VenuePaving!=RoadFinish.Auto
+            ? c.Points[section].VenuePaving
+            : section%5==1 ? RoadFinish.Worn : RoadFinish.Asphalt;
+
+    public static Knot Split(Circuit c,int section,Knot added)
+    {
+        // Snetterton's authored wear pattern uses the original section numbers.
+        // Bind it to the knots before a split renumbers the rest of the circuit.
+        if(c.VenueId==Snetterton.Id)
+            for(int i=section;i<c.Points.Count;i++)
+                c.Points[i]=c.Points[i] with {VenuePaving=SnettertonFinish(c,i)};
+        var source=c.Points[section];
+        return added with { Paving=source.Paving, Strip=source.Strip, VenuePaving=source.VenuePaving };
+    }
+
     public static RoadFinish Base(Circuit c,Sample s)
     {
         if(c.Paving!=RoadFinish.Auto) return c.Paving;
@@ -159,7 +178,7 @@ internal static class RoadPaving
             Kestrel.Id => s.OnBridge ? RoadFinish.Fresh : RoadFinish.Worn,
             Suzuka.Id or Fiorano.Id => RoadFinish.Fresh,
             Kyalami.Id => RoadFinish.Asphalt,
-            Snetterton.Id => s.Segment%5==1 ? RoadFinish.Worn : RoadFinish.Asphalt,
+            Snetterton.Id => SnettertonFinish(c,s.Segment),
             _ => c.VenuePaving==RoadFinish.Auto ? RoadFinish.Asphalt : c.VenuePaving
         };
     }

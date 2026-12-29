@@ -182,7 +182,7 @@ public partial class TrackAudio
     {
         bool slab=finish==RoadFinish.Concrete;
         FilmLoop(texture,slab?.12f:.08f,(.43f+speed/52f)*(slab?1.04f:1));
-        FollowJoints(finish,station,speed,reach,1);
+        FollowJoints(station,speed,reach,1,slab,slab);
         BlendBridge(covered,false,dt);
     }
 

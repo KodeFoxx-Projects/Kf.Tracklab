@@ -55,6 +55,7 @@ internal static class PostcardCache
             Add(p.RightBarrier is { } right?(uint)right+1:0);
             if(p.Runoff!=RunoffMode.Auto) Add(0x100u+(uint)p.Runoff);
             if(p.Paving!=RoadFinish.Auto) Add(0x300u+(uint)p.Paving+6*(uint)p.Strip);
+            if(p.VenuePaving!=RoadFinish.Auto) Add(0x500u+(uint)p.VenuePaving);
         }
         Add((uint)(course.Props?.Count??0));
         if(course.Props is {Count:>0} || course.Rivers is {Count:>0}) Add(1); // Designer surfaces and framing.

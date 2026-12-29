@@ -27,6 +27,7 @@ Ask Codex to run `godot_project` and report the editor version, build ID and Deb
 | `keyboard`, `gamepad` | Keyboard navigation or simulated controller input |
 | `intro-controls`, `loading` | Opening controls, loading transitions and audio handoff |
 | `pit-crew` | Pit service behavior |
+| `autosave` | Queue an editor and race snapshot, supersede with a manual save, check focus changes, private previews, failure, retry and shutdown |
 | `landscape` | Generate 20 previews, recover a seed, cancel safely, accept from the editor and undo a terrain stroke |
 | `hotlap-setup` | Weather, tyre and starting conditions, session modes and navigation |
 

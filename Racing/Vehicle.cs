@@ -175,9 +175,15 @@ public sealed partial class HotLap
     public float FrontLoadShare { get; private set; }
     // Chassis and mounted camera only. Tyre force uses _pitchLoad directly.
     internal float PitchLoad => _state==State.Service ? 0 : _pitchLoad+_jointPitch+TreadPitch;
-    internal RoadFinish RoadFinish => _state==State.Running && Surface is (Surface.Asphalt or Surface.WhiteLine) &&
-        Math.Abs(_road.Offset)<=RoadHalf
-        ? RoadPaving.At(_circuit,_layout.Road[_road.Index],_road.Distance,_road.Offset) : RoadFinish.Asphalt;
+    RoadFinish FinishAt(Contact contact) =>
+        RoadPaving.At(_circuit,_layout.Road[contact.Index] with { Width=contact.Width },contact.Distance,contact.Offset);
+
+    // Sample at audio cadence. Dry, uniform surfaces can skip projecting the
+    // wheels during integration, so use the last actual contact positions.
+    internal RoadFinish WheelFinish(int i) =>
+        _state==State.Running && _patches[i].Surface is (Surface.Asphalt or Surface.WhiteLine)
+        ? FinishAt(SurfaceMap.Project(_layout.Road,_patches[i].Position,_road.Index))
+        : RoadFinish.Asphalt;
     internal float JointImpact { get; private set; }
     internal float JointReach => .5f*_car.Wheelbase*V.Dot(Forward,_road.Forward);
     readonly bool _jointed;
@@ -186,7 +192,7 @@ public sealed partial class HotLap
     float SlabPulse(Contact road,float speed)
     {
         float t=1-RoadPaving.JointDistance(road.Distance)/.55f;
-        if(t<=0 || RoadPaving.At(_circuit,_layout.Road[road.Index],road.Distance,road.Offset)!=RoadFinish.Concrete) return 0;
+        if(t<=0 || FinishAt(road)!=RoadFinish.Concrete) return 0;
         return t*t*(3-2*t)*Math.Min(1,(speed-2)/18);
     }
 

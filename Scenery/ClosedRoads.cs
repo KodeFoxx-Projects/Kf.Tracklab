@@ -40,13 +40,16 @@ public partial class CircuitWorld
         }
     }
 
-    void ClosedSpan(Sample a,Sample b,float start,float end,bool lines)
+    void ClosedSpan(Sample a,Sample b,float start,float end,bool lines,bool approach=false)
     {
         // The lawn surface sits 0.5 m below its datum.
         Vector3 Surface(Sample s,float lateral,float lift)
         {
             V p=s.Position+Right(s.Tangent)*lateral;
-            return At(p,_terrain.Ground(p,out _)-.39f+lift);
+            float ground=_terrain.Ground(p,out _);
+            // A steep bank can cut below the coarse terrain near the shoulder.
+            if(approach) ground=Math.Min(ground,_terrain.HeightAt(p));
+            return At(p,ground-.39f+lift);
         }
         void Band(float left,float right,float farLeft,float farRight,float lift,uint paint)=>
             _batch.Quad(Surface(a,left,lift),Surface(a,right,lift),
@@ -103,11 +106,10 @@ public partial class CircuitWorld
 
         void Inactive(Sample[] road,int lastSegment=-1)
         {
-            bool Open(Sample s)
+            bool Available(Sample s)
             {
                 if(lastSegment>=0 && (s.Segment<4 || s.Segment>lastSegment)) return false;
-                if(!_clearance.Fits(s.Position,s.Tangent,3,s.Width+6) ||
-                    !ClearOfProps(s.Position,s.Tangent,3,s.Width+2)) return false;
+                if(!ClearOfProps(s.Position,s.Tangent,3,s.Width+2)) return false;
                 foreach(var (site,span,depth) in _clearance.Grandstands)
                 {
                     float reach=MathF.Sqrt(span.LengthSquared()+depth.LengthSquared())+s.Width*.5f+2;
@@ -119,6 +121,30 @@ public partial class CircuitWorld
                     if(V.DistanceSquared(s.Position,new(centre.X,centre.Z))<reach*reach) return false;
                 }
                 return true;
+            }
+            bool Open(Sample s)=>_clearance.Fits(s.Position,s.Tangent,3,s.Width+6) && Available(s);
+            // Leave the physical blocks outside the racing runoff. Continue
+            // the unused approach under the shoulder, without a second face
+            // or painted edge leading a driver into the closed branch.
+            void Approach(int gate,int step)
+            {
+                var previous=road[gate];
+                float half=previous.Width*.5f;
+                float stop=78;
+                for(int i=gate+step;(uint)i<road.Length;i+=step)
+                {
+                    var s=road[i];
+                    float d=Math.Abs(s.Distance-road[gate].Distance);
+                    if(d>stop || !Available(s)) break;
+                    float next=s.Width*.5f*(1-.38f*Math.Min(1,d/20));
+                    ClosedSpan(previous,s,half,next,false,approach:true);
+                    if((i-gate)%4==0) _closedLanes.Add(s.Position);
+                    // Fits includes a 2 m shoulder allowance. Run beneath
+                    // it for two more samples so diagonal joins have no gap.
+                    if(!_clearance.Fits(s.Position,s.Tangent,1,1)) stop=Math.Min(stop,d+4.1f);
+                    previous=s;
+                    half=next;
+                }
             }
             int begin=0;
             while(begin<road.Length)
@@ -139,6 +165,8 @@ public partial class CircuitWorld
                     MarkClosedEnds(road.AsSpan(begin,end-begin+1));
                     Gate(road[begin]);
                     Gate(road[end]);
+                    Approach(begin,-1);
+                    Approach(end,1);
                 }
                 begin=stop+1;
             }

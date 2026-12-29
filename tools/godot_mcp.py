@@ -23,6 +23,7 @@ PROBES = {
     "director-replay": "Director replay passed",
     "line-adoption": "Line adoption passed",
     "landscape": "Landscape probe passed",
+    "autosave": "Autosave passed",
     "surface": "Surface probe passed",
     "session": "Session checks passed",
     "layouts": "Venue layouts passed",

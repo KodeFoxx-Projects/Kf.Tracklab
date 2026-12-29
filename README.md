@@ -2,7 +2,7 @@
 
 # TrackLab 0.6 · Race yesterday’s lap on today’s track
 
-> **Building 0.7 from source?** Development builds start with a fresh 0.7 preview profile. Older tracks, drivers, controls, ghosts and settings stay in their previous folders. The 0.7 release profile will also start separately. The downloads below are for the published 0.6 game.
+> **Building 0.7 from source?** [Read the profile changes](docs/Release-0.7.md) before your first launch. Development builds start with a fresh 0.7 preview profile. Older tracks, drivers, controls, ghosts and settings stay in their previous folders. The 0.7 release profile will also start separately. The downloads below are for the published 0.6 game.
 
 **[Get the game](#get-the-game) · [Watch the 30-second opening](docs/media/TrackLab-Intro.mp4) · [First drive](#first-drive) · [Controls](#controls) · [Build from source](#run-from-source)**
 
