@@ -64,11 +64,8 @@ public partial class CircuitWorld
             float height = _terrain.Ground(p,out _);
             if (prop.Kind == PropKind.Tree)
             {
-                float yaw = Mathf.DegToRad(-prop.Angle);
-                Crown(p,-.6f,8,.63f,.41f,0x795b43,0,.7f,baseHeight:height);
-                Crown(p,2,6,1.2f,4.9f,Leaves[1],yaw,.68f,baseHeight:height);
-                Crown(p,6,10,4.9f,4,Leaves[1],yaw,.94f,baseHeight:height);
-                Crown(p,10,14,4,0,Leaves[1],yaw,1.14f,baseHeight:height);
+                // Preserve the original footprint even for the widest crowns.
+                TreeShape(PlantedTree(circuit,prop),p,height,Mathf.DegToRad(-prop.Angle),radiusLimit:4.9f);
                 _batch.FitProp(start,prop);
                 continue;
             }

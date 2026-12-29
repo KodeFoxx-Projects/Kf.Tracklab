@@ -406,7 +406,8 @@ public partial class Studio
                 (current==hotlapButton || current==practiceDayButton || target.Area==hotlapButton || target.Area==practiceDayButton) ||
                 direction.X!=0 && racePaused && (current==PauseBoxButton || current==PauseTowButton) ||
                 !mixOpen && (!confirmExit && (playback!=null || libraryOpen) ||
-                dialog is Dialog.KerbPaint or Dialog.Barriers or Dialog.Paving or Dialog.StartReview or Dialog.GhostLibrary ||
+                dialog is Dialog.KerbPaint or Dialog.Barriers or Dialog.Paving or Dialog.StartReview or Dialog.GhostLibrary
+                    or Dialog.ObjectTools ||
                 dialog==Dialog.Graphics && !controllerOpen ||
                 weatherChoice>=0 && dialog==Dialog.None && !confirmExit && !deskOpen);
             if(rows && direction.X!=0 && side>=1) continue;

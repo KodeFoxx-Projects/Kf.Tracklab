@@ -32,6 +32,17 @@ The [speedway specifications](https://www.daytonainternationalspeedway.com/wp-co
 
 The [IMSA course map](https://www.imsa.com/wp-content/uploads/sites/32/2026/01/07/Daytona-Roar-2026-Track-Map.pdf) and [NASCAR turn guide](https://www.nascar.com/news-media/2020/08/12/daytona-road-course-turn-by-turn-analysis/) identify the two chicanes. The front chicane adds 11.02 m in this reconstruction. The published distances differ by 80.47 m. The cause remains unresolved. The routes share an infield and banking geometry, so stretching the entire NASCAR route would separate common landmarks. The editor counts individual fitted bends, including the tri-oval sweep and several parts of each horseshoe, so its counts differ from event turn numbers.
 
+## Editing a route
+
+The saved `speedway` field identifies the source route. Editing the name or moving the infield preserves the opposite layout, closed gates and period kerb choice. The actual gate positions still follow clearance around the edited course and pit lane. Moving the whole circuit away from the venue also leaves its old junctions behind.
+
+| Venue | IDs in table order |
+|---|---|
+| Indianapolis | `indyOval`, `indyGrandPrix`, `indyUsGp`, `indySportsCar`, `indyRunoffs` |
+| Daytona | `daytonaOval`, `daytonaSportsCar`, `daytonaNascar2021` |
+
+The Runoffs years share a single geometry. Only the layouts in the tables are in scope. Opening an earlier 0.7 preview without an ID infers the route once from the remaining control points. A heavily edited old preview may have lost the identifying corners. The next save records the inferred route.
+
 ### Map credit and limits
 
 Location checks used [Indianapolis](https://www.openstreetmap.org/#map=16/39.795/-86.235) and [Daytona](https://www.openstreetmap.org/#map=16/29.18553/-81.0695) map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/). The layouts are game approximations. Pit access, drainage, kerb profiles, elevation and protective barriers still require independent driving and visual checks. No survey accuracy is claimed.

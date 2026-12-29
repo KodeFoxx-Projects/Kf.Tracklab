@@ -5,6 +5,11 @@ using System.Text.Json.Serialization;
 
 namespace TrackLab;
 
+public enum SpeedwayRoute
+{
+    None, IndyOval, IndyGrandPrix, IndyUsGp, IndySportsCar, IndyRunoffs,
+    DaytonaOval, DaytonaSportsCar, DaytonaNascar2021
+}
 public enum KerbMode { Auto, None, Left, Right, Both }
 public enum RunoffMode { Auto, Paved, Gravel }
 public enum RoadFinish { Auto, Asphalt, Fresh, Worn, Patched, Concrete }
@@ -14,17 +19,23 @@ public enum BarrierMaterial { Open, Concrete, SteelRail, BeltedTyres, Modular, S
 public enum KerbPattern { Classic, Tricolour, Grouped }
 public enum KerbMark { Slashes, Chevron, Diamond, Bolt, Chequer, Ring }
 public enum PropKind { Aircraft, Hangar, Tower, Grandstand, Tree, Pond, Lake }
+public enum TreeStyle { Auto, Broadleaf, Pine, Poplar, Autumn, Palm }
 public readonly record struct TrackProp(PropKind Kind, float X, float Y, float Angle)
 {
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
     public float? Width { get; init; }
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
     public float? Length { get; init; }
+    // Null selects the planted cell's tree. Pin the exact crown and colour
+    // together, so moving a pinned tree won't select another variant.
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public byte? TreeVariant { get; init; }
 
     public const float Minimum=2, Maximum=512;
     internal bool Valid() => Enum.IsDefined(Kind) && X is >= -100_000 and <= 100_000 &&
         Y is >= -100_000 and <= 100_000 && Angle is >= -360 and <= 360 &&
-        Width is null or (>= Minimum and <= Maximum) && Length is null or (>= Minimum and <= Maximum);
+        Width is null or (>= Minimum and <= Maximum) && Length is null or (>= Minimum and <= Maximum) &&
+        (TreeVariant==null || Kind==PropKind.Tree && TreeVariant<=13);
 }
 
 public readonly record struct RiverPoint(float X,float Y,float Width)
@@ -71,6 +82,28 @@ public class Circuit
     public string? VenueId { get; set; }
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
     public string? VenueName { get; set; }
+    [JsonInclude,JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)]
+    public SpeedwayRoute Speedway { get; internal set; }
+
+    // Only for loading pre-ID previews and retaining their cache keys.
+    // Once loaded, edits must never reassign the venue's inactive roads.
+    internal SpeedwayRoute LegacySpeedway()
+    {
+        if(VenueId==Daytona.Id)
+        {
+            if(!Points.Exists(p=>Math.Abs(p.X)<200 && Math.Abs(p.Y)<150)) return SpeedwayRoute.DaytonaOval;
+            return Points.Exists(p=>p.X is >-450 and <-340 && p.Y is >210 and <310)
+                ? SpeedwayRoute.DaytonaNascar2021 : SpeedwayRoute.DaytonaSportsCar;
+        }
+        if(VenueId!=Indianapolis.Id) return SpeedwayRoute.None;
+        if(!Points.Exists(p=>Math.Abs(p.X)<150 && Math.Abs(p.Y)<520)) return SpeedwayRoute.IndyOval;
+        if(Points.Exists(p=>p.X is >-120 and <0 && p.Y is >520 and <650))
+            return Points.Exists(p=>p.X< -220 && p.Y is >-330 and <-200)
+                ? SpeedwayRoute.IndyRunoffs : SpeedwayRoute.IndyGrandPrix;
+        return Points.Exists(p=>p.X>160 && p.Y is >200 and <290)
+            ? SpeedwayRoute.IndyUsGp : SpeedwayRoute.IndySportsCar;
+    }
+
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
     public List<TrackProp>? Props { get; set; }
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
@@ -82,6 +115,8 @@ public class Circuit
     public List<Knot> Points { get; set; } = new();
     public bool Closed { get; set; }
     public bool Forest { get; set; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)]
+    public TreeStyle WoodlandStyle { get; set; }
     public float Width { get; set; } = 16f;
     public bool AutoKerbs { get; set; } = true;
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)]

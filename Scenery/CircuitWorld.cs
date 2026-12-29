@@ -902,7 +902,7 @@ public partial class CircuitWorld : Node3D
         var road = layout.Road;
         if (road.Length < 2) return;
         // Identify the event by its front link, independent of title or knot numbering.
-        bool stockCar=_daytona && c.Points.Exists(p=>p.X is >-450 and <-340 && p.Y is >210 and <310);
+        bool stockCar=c.Speedway==SpeedwayRoute.DaytonaNascar2021;
         // Regional aggregate tones. An explicit overall finish uses a neutral base.
         uint roadTint=c.Paving!=RoadFinish.Auto ? 0x32383du : c.VenueId switch
         {

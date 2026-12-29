@@ -308,6 +308,7 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
         if (project?.Version != Version) throw new InvalidDataException("Unsupported project version.");
         var c=project.Circuit;
         Validate(c, session);
+        if(c.Speedway==SpeedwayRoute.None) c.Speedway=c.LegacySpeedway();
         // Old copies share their original's timing key, even after a rename.
         // Restore the missing Auto finish only for an exact template layout.
         if(c.Closed && c.VenuePaving==RoadFinish.Auto && c.Paving==RoadFinish.Auto && c.PatchSeed==0 &&
@@ -368,6 +369,10 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
         }
         if (c.Points is null || c.Points.Count > 1024 || (c.Closed && c.Points.Count < 3))
             throw new InvalidDataException("A loop requires 3–1024 points. Open layouts allow 0–1024.");
+        if(c.Speedway!=SpeedwayRoute.None && (!Enum.IsDefined(c.Speedway) ||
+            c.VenueId!=(c.Speedway>=SpeedwayRoute.DaytonaOval ? Daytona.Id : Indianapolis.Id)))
+            throw new InvalidDataException("Invalid speedway route for this venue.");
+        if (!Enum.IsDefined(c.WoodlandStyle)) throw new InvalidDataException("Unknown woodland style.");
         if (c.Props is { } props && (props.Count>64 || props.Any(p=>!p.Valid())))
             throw new InvalidDataException("Invalid scenery. Use up to 64 objects, each 2–512 m wide and long.");
         if (Watercourse.Error(c.Rivers) is { } error) throw new InvalidDataException(error);
@@ -409,6 +414,22 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
             throw new InvalidDataException(problem);
     }
 
+    // The standard enum converter combines comma-separated names as flags.
+    // "indyOval, indyGrandPrix" would silently select a third route, IndyUsGp.
+    private sealed class SpeedwayJson : JsonConverter<SpeedwayRoute>
+    {
+        public override SpeedwayRoute Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options)
+        {
+            if (reader.TokenType == JsonTokenType.String && reader.GetString() is string name &&
+                Enum.TryParse<SpeedwayRoute>(name, true, out var route) && route != SpeedwayRoute.None &&
+                name.Equals(Enum.GetName(route), StringComparison.OrdinalIgnoreCase)) return route;
+            throw new JsonException("Expected a single speedway route name.");
+        }
+
+        public override void Write(Utf8JsonWriter writer, SpeedwayRoute value, JsonSerializerOptions options) =>
+            writer.WriteStringValue(JsonNamingPolicy.CamelCase.ConvertName(value.ToString()));
+    }
+
     private static JsonSerializerOptions CreateOptions()
     {
         // A truncated object must not silently acquire the defaults for a new circuit.
@@ -422,10 +443,10 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
             {
                 // Older v1 tracks predate forest, kerb colours, elevation and banking.
                 if (type.Type == typeof(Circuit) && property.Name is "forest" or "kerbStripe" or "kerbBand"
-                    or "kerbAccent" or "pattern" or "kerbEmblem" or "kerbMark" or "flag" or "venueId" or "venueName"
+                    or "kerbAccent" or "pattern" or "kerbEmblem" or "kerbMark" or "flag" or "venueId" or "venueName" or "speedway"
                     or "props" or "rivers" or "land" or "sculpt" or "venuePaving" or "paving" or "patchSeed" or "dressingSeed"
-                    or "startDistance" or "pitEntryDistance" or "pitExitDistance") continue;
-                if (type.Type == typeof(TrackProp) && property.Name is "width" or "length") continue;
+                    or "startDistance" or "pitEntryDistance" or "pitExitDistance" or "woodlandStyle") continue;
+                if (type.Type == typeof(TrackProp) && property.Name is "width" or "length" or "treeVariant") continue;
                 if (type.Type == typeof(Knot) && property.Name is "elevation" or "banking" or "leftBarrier"
                     or "rightBarrier" or "runoff" or "paving" or "venuePaving" or "strip" or "waterBridge" or "width") continue;
                 if (property.Get is not null) property.IsRequired = true;
@@ -437,6 +458,7 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
             PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
             WriteIndented = true,
             Converters = {
+                new SpeedwayJson(),
                 new JsonStringEnumConverter<LandPreset>(JsonNamingPolicy.CamelCase, allowIntegerValues: false),
                 new JsonStringEnumConverter<LandTool>(JsonNamingPolicy.CamelCase, allowIntegerValues: false),
                 new JsonStringEnumConverter<KerbMode>(JsonNamingPolicy.CamelCase, allowIntegerValues: false),

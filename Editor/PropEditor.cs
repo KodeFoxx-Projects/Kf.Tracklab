@@ -294,6 +294,37 @@ public partial class Studio
         });
     }
 
+    void TreePicker(float x,float y,float width,TrackProp? tree)
+    {
+        int variant=tree is {} p ? CircuitWorld.PlantedTree(track,p) : -1;
+        var style=tree!=null ? CircuitWorld.TreeFamily(variant) : track.WoodlandStyle;
+        bool pinned=tree!=null ? tree.Value.TreeVariant!=null : style!=TreeStyle.Auto;
+        bool enabled=!movingProp && (tree!=null || track.Land?.Trees!=0);
+        string title=tree==null?"Woodland":"Tree style";
+        string status=!enabled && tree==null?"None":pinned?$"{style} · Pinned":tree==null?"Auto · Mixed":$"Auto · {style}";
+        Label(title,x,y+11,13,Text,bold);
+        Label(status,x+width,y+11,13,pinned?High:Dim,bold,1);
+        void Set(TreeStyle choice)
+        {
+            if(tree is {} item)
+                StoreProp(item with {TreeVariant=choice==TreeStyle.Auto?null:(byte)CircuitWorld.PlantedTree(track,item,choice)});
+            else Change(()=>track.WoodlandStyle=choice);
+        }
+        float half=(width-8)/2;
+        Button(new(x,y+27,half,30),"Next style",
+            enabled?()=>Set(style==TreeStyle.Palm?TreeStyle.Broadleaf:style+1):null,
+            hint:tree==null?"Choose and pin a style for generated trees":"Choose and pin the next tree style");
+        void TogglePin()
+        {
+            if(pinned) Set(TreeStyle.Auto);
+            else if(tree is {} current) StoreProp(current with {TreeVariant=(byte)variant});
+        }
+        bool pin=tree!=null && !pinned;
+        Button(new(x+half+8,y+27,half,30),pin?"Pin":"Auto",
+            enabled && (pinned || pin)?TogglePin:null,
+            hint:pin?"Keep this tree’s shape and colour when moving it":"Restore automatic tree selection");
+    }
+
     void DrawPropPanel(float x,float y,float width)
     {
         var current=SelectedProp;
@@ -338,6 +369,11 @@ public partial class Studio
                 if(tools) OpenObjectTools();
             });
             Button(new(x+half+8,y+222,half,30),"Delete",DeleteProp,hint:"Remove object  ·  Delete");
+            if(p.Kind==PropKind.Tree)
+            {
+                TreePicker(x,y+260,width,p);
+                y+=65;
+            }
             bool clash=value.Valid() && PropOverlap(value);
             Label(!value.Valid()?"Size limit · 2 to 512 m":movingProp?"Choose the new centre":clash?"Overlap · placement allowed":"Drag centre, W, L or turn handle",
                 x,y+272,13,clash || !value.Valid()?Warning:Text,bold,limit:width);
@@ -354,6 +390,8 @@ public partial class Studio
                     hint:kind==null?"Select object":"Place "+kind,padDefault:kind==propBrush);
             }
             Button(new(x,y+179,width,34),"River",NewRiver,hint:"Draw or edit rivers");
+            TreePicker(x,y+221,width,null);
+            y+=65;
             Label(propBrush==null?"Click again to reach lower layers":"Click the map to place",x,y+232,14,Text,bold,limit:width);
             Label("Orange · overlap allowed",x,y+255,13,Warning,medium,limit:width);
             Label("Roads and pits stay clear.",x,y+274,13,Dim,medium,limit:width);

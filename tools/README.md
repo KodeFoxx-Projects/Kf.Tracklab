@@ -12,6 +12,7 @@ Run from the checkout with Python 3. Use `python3` on macOS. No Python packages 
 | Saving a circuit or editing terrain | `python -B tools/verify.py storage landscape layouts` |
 | Changing rain, pit tyre override and simulated pad return to Auto | `python -B tools/verify.py surface` |
 | Circuit thumbnails and library | `python -B tools/verify.py cards` |
+| Check audio changes through the Dummy mixer. Use the affected probe alone for faster feedback. | `python -B tools/verify.py tyre engine incident-audio` |
 | Editor and race saves, failed writes, retry and safe shutdown | `python -B tools/verify.py autosave` |
 | AI playback, takeovers, 20 crash recoveries, ghost and telemetry | `python -B tools/verify.py timing-hud session` |
 | Session records, service and pit wall | `python -B tools/verify.py development engineer` |

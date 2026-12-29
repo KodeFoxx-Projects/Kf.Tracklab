@@ -128,22 +128,26 @@ public partial class CircuitWorld
                 highest=Math.Max(highest,s.Height+(half+Geometry.BridgeShoulder)*Math.Abs(BankGrade(s)));
         float minimum=highest+Geometry.BridgeClearance+4;
         float crest=Math.Clamp(11,minimum,minimum+2);
-        int step=low?10:5;
+        const int stride=5;
+        int step=low?2*stride:stride;
         Sample Deck(Sample s)
         {
             float distance=V.Distance(s.Position,Monza.Underpass);
             float rise=Mathf.SmoothStep(24,128,distance);
             return s with {Height=Mathf.Lerp(crest,HeightAt(s.Position)+1.2f,rise)};
         }
-        for(int i=0;i<ring.Length-1;i+=step)
+        for(int i=0;i<ring.Length-1;i+=stride)
         {
             var a=ring[i];
             if (a.Banking<5) continue;
+            // Reserve the same glade along the old banking even when
+            // neighbouring deck panels are merged for economy scenery.
+            _monzaGlades.Add((a.Position+ring[Math.Min(i+stride,ring.Length-1)].Position)*.5f);
+            if(i%step!=0) continue;
             var b=ring[Math.Min(i+step,ring.Length-1)];
             V mid=(a.Position+b.Position)*.5f;
             bool span=V.DistanceSquared(mid,Monza.Underpass)<42*42;
             if((!span && !_clearance.Fits(mid,a.Tangent,24,42)) || !ClearOfProps(mid,a.Tangent,24,18)) continue;
-            _monzaGlades.Add(mid);
             a=Deck(a); b=Deck(b);
             Ribbon(a,b,-8,8,0,0x3b403eu,4,paving:(int)RoadFinish.Concrete);
             Ribbon(a,b,8,-8,-.94f,0x645f56);

@@ -84,19 +84,19 @@ public partial class CircuitWorld
         if(_clearance.Fits(stripe.Position,stripe.Tangent,3,stripe.Width+6)) return;
         if(_daytona)
         {
-            bool infield=c.Points.Exists(p=>Math.Abs(p.X)<200 && Math.Abs(p.Y)<150);
+            bool infield=c.Speedway!=SpeedwayRoute.DaytonaOval;
             Inactive(DaytonaLinks.Value[infield?0:1]);
         }
         else
         {
             // The pre-2014 layouts had the banked finish. Do not overlay a
             // newer infield or the superseded double hairpin on those events.
-            bool oval=!c.Points.Exists(p=>Math.Abs(p.X)<150 && Math.Abs(p.Y)<520);
+            bool oval=c.Speedway==SpeedwayRoute.IndyOval;
             var links=IndyLinks.Value;
             Inactive(links[oval?1:0]);
-            if(!oval && c.Points.Exists(p=>p.X is >-120 and <0 && p.Y is >520 and <650))
+            if(c.Speedway is SpeedwayRoute.IndyGrandPrix or SpeedwayRoute.IndyRunoffs)
             {
-                bool longLoop=c.Points.Exists(p=>p.X< -220 && p.Y is >-330 and <-200);
+                bool longLoop=c.Speedway==SpeedwayRoute.IndyRunoffs;
                 // At the T5 split the short cut and the Runoffs loop meet
                 // again on Hulman. Reuse just that section of the other lap.
                 Inactive(links[longLoop?1:2],longLoop?6:7);

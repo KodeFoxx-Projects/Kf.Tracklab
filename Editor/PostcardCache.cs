@@ -24,6 +24,9 @@ internal static class PostcardCache
         Add(6); // Road slabs, repairs and different aggregates.
         Add(course.VenueId switch { Antwerp.Id=>1, Heathrow.Id=>2, Snetterton.Id=>3, Kyalami.Id=>4, Suzuka.Id=>5, Kestrel.Id=>6, Monza.Id=>7, Fiorano.Id=>8, Lommel.Id=>9, Daytona.Id=>10, Indianapolis.Id=>11, _=>0 });
         Add(course.Closed?1u:0); Add(course.Forest?1u:0); Float(course.Width);
+        if(course.Speedway!=SpeedwayRoute.None && course.Speedway!=course.LegacySpeedway())
+            Add(0x700u+(uint)course.Speedway);
+        if(course.WoodlandStyle!=TreeStyle.Auto) Add(0x600u+(uint)course.WoodlandStyle);
         // Geometry.Build still places pit lanes on legacy PitEnabled=false saves.
         if(course.Closed) { Add((uint)course.PitSide); Add((uint)course.PitSegment); }
         if(course.StartDistance is float start) { Add(0x71); Float(start); }
@@ -64,6 +67,7 @@ internal static class PostcardCache
             {
                 Add((uint)p.Kind); Float(p.X); Float(p.Y); Float(p.Angle);
                 Float(p.Width??0); Float(p.Length??0);
+                if(p.Kind==PropKind.Tree) Add(0x700u+(p.TreeVariant??255u));
             }
         if(course.Rivers!=null)
             foreach(var river in course.Rivers)

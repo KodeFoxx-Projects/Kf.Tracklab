@@ -223,9 +223,10 @@ public partial class Studio
             cold|=delta< -11;
             warm|=delta>13;
             worn|=tyre.Health<.2f || tyre.LockDamage>.05f;
-            string state=wheel!=WheelDamage.Intact?WheelLabel(wheel):
+            string state=wheel!=WheelDamage.Intact || tyre.Grip<=0?WheelLabel(wheel):
                 tyre.LockDamage>.48f?"Refit":tyre.LockDamage>.05f?"Flat spot":tyre.Pickup>.18f?"Dirty":$"{tyre.Health*100:F0}% life";
-            Label($"{TyreCorner(i)}  {tyre.TempC:F0}°  {state}",x+145*i,y+80,13,
+            string reading=wheel==WheelDamage.Detached?$"{TyreCorner(i)}  {state}":$"{TyreCorner(i)}  {tyre.TempC:F0}°  {state}";
+            Label(reading,x+145*i,y+80,13,
                 wheel!=WheelDamage.Intact||tyre.LockDamage>.05f||tyre.Health<.2f?CoastColor:
                 delta>26?SlowColor:delta< -11?new Color("71d5ff"):delta>13?CoastColor:Text,bold);
         }

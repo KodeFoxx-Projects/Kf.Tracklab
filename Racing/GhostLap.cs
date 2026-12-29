@@ -64,6 +64,9 @@ internal sealed class LapRecords
         if(finish==RoadFinish.Asphalt) finish=RoadFinish.Auto;
         if(track.VenueId!=null || finish!=RoadFinish.Auto)
             key=JsonSerializer.SerializeToUtf8Bytes(new { key, track.VenueId, finish });
+        // An edited layout can have the same knots but different closed-road gates.
+        if(track.Speedway!=SpeedwayRoute.None && track.Speedway!=track.LegacySpeedway())
+            key=JsonSerializer.SerializeToUtf8Bytes(new { key, track.Speedway });
         if(track.Land is { Hills: >0 } land)
             key=JsonSerializer.SerializeToUtf8Bytes(new { key, land.Version, land.Seed, land.Hills, ridge=land.Preset==LandPreset.Ridge });
         if(track.Sculpt is {Count: >0})
@@ -71,7 +74,9 @@ internal sealed class LapRecords
         // The protection planner clips walls against placed objects and river
         // banks even away from bridges. Generated dressing has no such effect.
         if(track.Props is {Count: >0} || track.Rivers is {Count: >0})
-            key=JsonSerializer.SerializeToUtf8Bytes(new { key, props=track.Props??[], rivers=track.Rivers??[] });
+            key=JsonSerializer.SerializeToUtf8Bytes(new {
+                key, props=track.Props?.ConvertAll(p=>p with {TreeVariant=null})??[], rivers=track.Rivers??[]
+            });
         return Convert.ToHexString(SHA256.HashData(key));
     }
 

@@ -183,10 +183,12 @@ def launch_probe(game, folder, *probes, project=None):
     env = dict(os.environ, TMPDIR=temporary, TEMP=temporary, TMP=temporary)
     log = folder/"probe.log"
     path = ["--path", project] if project is not None else []
+    # The incident mix records full pit stops in real time, even headlessly.
+    timeout = 900 if "--line-adoption-probe" in probes else 300 if "--incident-audio-probe" in probes else 150
     process = subprocess.run([game, "--headless", "--audio-driver", "Dummy", *path,
                               "--log-file", log, "--", "--smoke", *probes],
                              cwd=game.parent, env=env,
-                             timeout=900 if "--line-adoption-probe" in probes else 150,
+                             timeout=timeout,
                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     output = log.read_text(encoding="utf-8") if log.is_file() else ""
     return process, output

@@ -17,6 +17,7 @@ public static class Daytona
         var c=new Circuit
         {
             Name=!road?"Daytona Speedway":nascar?"Daytona NASCAR Road 2021":"Daytona Sports Car",
+            Speedway=!road?SpeedwayRoute.DaytonaOval:nascar?SpeedwayRoute.DaytonaNascar2021:SpeedwayRoute.DaytonaSportsCar,
             VenueId=Id,VenueName=Venue,Closed=true,Width=12.192f,PitSide=-1,PitSegment=0,
             StartDistance=0,Flag=CircuitFlag.Chequer,VenuePaving=RoadFinish.Asphalt,
             KerbStripe=road && !nascar?Blue:Yellow,KerbBand=road && !nascar?Yellow:Circuit.DefaultBand,

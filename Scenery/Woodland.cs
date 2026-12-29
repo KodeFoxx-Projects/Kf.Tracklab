@@ -305,15 +305,60 @@ public partial class CircuitWorld
         0xa9993d,0xc17a36                       // early autumn
     };
 
+    static uint GroveSeed(Circuit c,int x,int y)=>
+        unchecked((uint)(x*73856093 ^ y*19349663 ^ 776923 ^ (c.Land?.Seed??0)));
+
+    static uint Scatter(ref uint state)
+    {
+        state ^= state << 13;
+        state ^= state >> 17;
+        state ^= state << 5;
+        return state;
+    }
+
+    // Positions, not insertion order, select the unpinned tree. Adjacent
+    // 12 m planting cells alternate between two pairs of silhouettes.
+    internal static int PlantedTree(Circuit c,TrackProp prop,TreeStyle style=TreeStyle.Auto)
+    {
+        if(style==TreeStyle.Auto && prop.TreeVariant is byte pinned) return pinned;
+        int x=(int)MathF.Floor(prop.X/12),y=(int)MathF.Floor(prop.Y/12);
+        uint state=GroveSeed(c,x,y);
+        int seed=unchecked((int)(Scatter(ref state)*0x9e3779b9u>>9));
+        if(style==TreeStyle.Auto)
+        {
+            bool alternate=((x^y)&1)!=0;
+            style=c.VenueId switch {
+                Daytona.Id=>alternate ? TreeStyle.Palm:TreeStyle.Broadleaf,
+                Kyalami.Id=>TreeStyle.Broadleaf,
+                Indianapolis.Id=>alternate ? TreeStyle.Poplar:TreeStyle.Broadleaf,
+                _=>(TreeStyle)(1+((x^y)&1)+((seed>>9)&2))
+            };
+        }
+        return TreeSpecies(style,seed>>4);
+    }
+
+    internal static TreeStyle TreeFamily(int species)=>species switch {
+        <4=>TreeStyle.Broadleaf, <8=>TreeStyle.Pine, <11=>TreeStyle.Poplar,
+        <13=>TreeStyle.Autumn, _=>TreeStyle.Palm
+    };
+
+    static int TreeSpecies(TreeStyle style,int tint)=>style switch {
+        TreeStyle.Broadleaf=>tint%4, TreeStyle.Pine=>4+tint%4,
+        TreeStyle.Poplar=>8+tint%3, TreeStyle.Autumn=>11+tint%2,
+        TreeStyle.Palm=>Leaves.Length, _=>throw new ArgumentOutOfRangeException(nameof(style))
+    };
+
+    static (float radius,float height) TreeSize(int species)=>TreeFamily(species) switch {
+        TreeStyle.Pine=>(4.2f,18), TreeStyle.Poplar=>(3.35f,20), _=>(5.6f,13)
+    };
+
     private void CreateTrees()
     {
         _shafts.Attach(this);
         for (int i = 0; i <= Leaves.Length; i++)
         {
             bool palm=i==Leaves.Length;
-            bool pine = i is >= 4 and < 8, poplar = i is >= 8 and < 11;
-            float radius = pine ? 4.2f : poplar ? 3.35f : 5.6f;
-            float height = pine ? 18 : poplar ? 20 : 13;
+            var (radius,height)=TreeSize(i);
             float rotation = i * .76f;
             Mesh BuildTree(bool contact)
             {
@@ -324,32 +369,7 @@ public partial class CircuitWorld
                     Crown(new V(3.9f,4.7f),-.45f,-.45f,0,radius*1.35f,0x385d47,0,1,true);
                     Crown(new V(.9f,1.3f),-.435f,-.435f,0,radius*.98f,0x2c4f3d,0,1,true);
                 }
-                if(palm)
-                {
-                    FanPalm();
-                    return _batch.Flush()!;
-                }
-                Crown(default,-.5f,height*.6f,.63f,.41f,0x795b43,0,.7f);
-                if (pine)
-                {
-                    Crown(default,1.4f,11,radius,.65f,Leaves[i],rotation,.81f);
-                    Crown(default,5.5f,14,radius*.88f,.55f,Leaves[i],rotation+.3f,1);
-                    Crown(default,9,height,radius*.69f,0,Leaves[i],rotation+.8f,1.15f);
-                }
-                else if (poplar)
-                {
-                    float shoulder=14+1.5f*(i-8), taper=radius*(.80f-.10f*(i-8));
-                    Crown(default,2.4f,7,1.1f,radius,Leaves[i],rotation,.68f);
-                    Crown(default,7,shoulder,radius,taper,Leaves[i],rotation,.95f);
-                    Crown(default,shoulder,height,taper,0,Leaves[i],rotation,1.12f);
-                }
-                else
-                {
-                    float shoulder=i%2==0?11.5f:9.5f;
-                    Crown(default,2.4f,6,1.2f,radius,Leaves[i],rotation,.65f);
-                    Crown(default,6,shoulder,radius,radius*.76f,Leaves[i],rotation,.92f);
-                    Crown(default,shoulder,height,radius*.76f,0,Leaves[i],rotation,1.16f);
-                }
+                TreeShape(i,default,0,0);
                 return _batch.Flush()!;
             }
             var plan=BuildTree(true);
@@ -377,25 +397,60 @@ public partial class CircuitWorld
         }
     }
 
+    // Sink the lowest ring into the grass. Short trees would otherwise
+    // float above the contact shadow and banks can expose one side.
+    const float RootBase=-1.25f;
+
+    // Share the grove silhouette with individually planted trees.
+    void TreeShape(int i,V p,float ground,float yaw,float radiusLimit=float.MaxValue)
+    {
+        if(i==Leaves.Length) { FanPalm(p,ground,yaw); return; }
+        var (radius,height)=TreeSize(i);
+        radius=Math.Min(radius,radiusLimit);
+        void Ring(float bottom,float top,float r0,float r1,float shade,float turn=0) =>
+            Crown(p,bottom,top,r0,r1,Leaves[i],i*.76f+yaw+turn,shade,baseHeight:ground);
+        Crown(p,RootBase,height*.6f,.63f,.41f,0x795b43,yaw,.7f,baseHeight:ground);
+        if(TreeFamily(i)==TreeStyle.Pine)
+        {
+            Ring(1.4f,11,radius,.65f,.81f);
+            Ring(5.5f,14,radius*.88f,.55f,1,.3f);
+            Ring(9,height,radius*.69f,0,1.15f,.8f);
+        }
+        else if(TreeFamily(i)==TreeStyle.Poplar)
+        {
+            float shoulder=14+1.5f*(i-8), taper=radius*(.80f-.10f*(i-8));
+            Ring(2.4f,7,1.1f,radius,.68f);
+            Ring(7,shoulder,radius,taper,.95f);
+            Ring(shoulder,height,taper,0,1.12f);
+        }
+        else
+        {
+            float shoulder=i%2==0?11.5f:9.5f;
+            Ring(2.4f,6,1.2f,radius,.65f);
+            Ring(6,shoulder,radius,radius*.76f,.92f);
+            Ring(shoulder,height,radius*.76f,0,1.16f);
+        }
+    }
+
     // Two folded panels per frond. The same instanced mesh is used for
     // sunlight and shadow, with variation from the planted tree transforms.
-    private void FanPalm()
+    private void FanPalm(V p,float ground,float yaw)
     {
-        Crown(default,-.5f,9.8f,.42f,.26f,0x856445,0,.88f);
-        Crown(default,9.25f,10.48f,.36f,.69f,0x65513a,0,.79f);
+        Crown(p,RootBase,9.8f,.42f,.26f,0x856445,yaw,.88f,baseHeight:ground);
+        Crown(p,9.25f,10.48f,.36f,.69f,0x65513a,yaw,.79f,baseHeight:ground);
         for(int i=0;i<15;i++)
         {
-            float angle=i*2.4f;
+            float angle=i*2.4f+yaw;
             V axis=new(MathF.Cos(angle),MathF.Sin(angle));
             V edge=Right(axis);
             float tier=i%3, reach=4.2f-.72f*tier;
-            var root=At(default,10.36f);
-            var spine=At(axis*(reach*.63f),11.53f+tier*.77f);
-            var tip=At(axis*reach,9.6f+tier*1.72f);
+            var root=At(p,ground+10.36f);
+            var spine=At(p+axis*(reach*.63f),ground+11.53f+tier*.77f);
+            var tip=At(p+axis*reach,ground+9.6f+tier*1.72f);
             uint leaf=tier==0 ? 0x426b39u : tier==1 ? 0x668d38u : 0x91aa43u;
             for(int side=-1;side<=1;side+=2)
             {
-                var blade=At(axis*(reach*.68f)+edge*(side*.79f),spine.Y-.48f);
+                var blade=At(p+axis*(reach*.68f)+edge*(side*.79f),spine.Y-.48f);
                 _batch.Quad(root,spine,tip,blade,leaf,shade:side<0?.85f:1);
             }
         }
@@ -607,14 +662,8 @@ public partial class CircuitWorld
                 float patch = .36f*MathF.Sin(x*.37f + y*.16f) + .27f*MathF.Cos(y*.49f - x*.1f)
                     + .28f*MathF.Sin(x*.18f-y*.21f) + .18f*MathF.Cos(y*.13f + x*.09f);
                 // A fixed spatial seed keeps trees still when the circuit bounds change.
-                uint state = unchecked((uint)(x*73856093 ^ y*19349663 ^ 776923 ^ (c.Land?.Seed??0)));
-                float Jitter()
-                {
-                    state ^= state << 13;
-                    state ^= state >> 17;
-                    state ^= state << 5;
-                    return (state & 0x00ffffff) / 16777216f;
-                }
+                uint state=GroveSeed(c,x,y);
+                float Jitter() => (Scatter(ref state) & 0x00ffffff) / 16777216f;
                 var point = new V(x*Cell,y*Cell);
                 // Keep the grassland in front of the Leeukop overlook open.
                 if(highveld && point.X< -220 && point.Y>95 && point.Y<460) continue;
@@ -655,6 +704,8 @@ public partial class CircuitWorld
                     species=!canopy && type<.66f ? Leaves.Length : species%4;
                     if(species!=Leaves.Length) height*=.6f;
                 }
+                if(c.WoodlandStyle!=TreeStyle.Auto)
+                    species=TreeSpecies(c.WoodlandStyle,(int)(state&0xffff));
                 _trees[species].Plant(new Seed(px,pz,size*spread,height,index));
             }
         }

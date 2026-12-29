@@ -27,6 +27,9 @@ Ask Codex to run `godot_project` and report the editor version, build ID and Deb
 | `keyboard`, `gamepad` | Keyboard navigation or simulated controller input |
 | `intro-controls`, `loading` | Opening controls, loading transitions and audio handoff |
 | `pit-crew` | Pit service behavior |
+| `tyre` | Check rolling, kerb, grass, gravel, scrub, stopped contact and mute through the tyre limiter |
+| `engine` | Compare engine loops and levels across classes |
+| `incident-audio` | Record service, rain, release, impact, pause and replay at 1× and 8×. Allow several minutes. All audio probes use Dummy and cannot test your speakers. |
 | `autosave` | Queue an editor and race snapshot, supersede with a manual save, check focus changes, private previews, failure, retry and shutdown |
 | `landscape` | Generate 20 previews, recover a seed, cancel safely, accept from the editor and undo a terrain stroke |
 | `hotlap-setup` | Weather, tyre and starting conditions, session modes and navigation |

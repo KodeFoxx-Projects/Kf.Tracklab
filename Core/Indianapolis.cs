@@ -9,12 +9,12 @@ public static class Indianapolis
     // short chute and 5/8 mile per straight. 9°12' is 9.2 decimal degrees.
     const float Radius=402.336f/(.5f*System.MathF.PI);
     const float X=Radius+100.584f,Y=Radius+502.92f,Stripe=200;
-    public static Circuit[] All()=>[Oval(),Infield(Route.GrandPrix),Infield(Route.UnitedStates),
-        Infield(Route.SportsCar),Infield(Route.Runoffs)];
+    public static Circuit[] All()=>[Oval(),Infield(SpeedwayRoute.IndyGrandPrix),Infield(SpeedwayRoute.IndyUsGp),
+        Infield(SpeedwayRoute.IndySportsCar),Infield(SpeedwayRoute.IndyRunoffs)];
 
-    static Circuit Course(string name,float width,int side,params Knot[] knots)=>new()
+    static Circuit Course(SpeedwayRoute route,string name,float width,int side,params Knot[] knots)=>new()
     {
-        Name="Indianapolis "+name,VenueName=Venue,VenueId=Id,Flag=CircuitFlag.Chequer,
+        Speedway=route,Name="Indianapolis "+name,VenueName=Venue,VenueId=Id,Flag=CircuitFlag.Chequer,
         Closed=true,Width=width,StartDistance=0,PitSegment=0,PitSide=side,
         Points=[..knots],VenuePaving=RoadFinish.Asphalt
     };
@@ -22,22 +22,21 @@ public static class Indianapolis
     static Circuit Oval()
     {
         static Knot End(float x,float y)=>new(x,y,Radius,KerbMode.None,Banking:-9.2f){ Width=18.288f };
-        return Course("Oval",15.24f,-1,new(-X,Stripe,0,KerbMode.None),
+        return Course(SpeedwayRoute.IndyOval,"Oval",15.24f,-1,new(-X,Stripe,0,KerbMode.None),
             End(-X,Y),End(X,Y),End(X,-Y),End(-X,-Y));
     }
 
-    enum Route { GrandPrix,UnitedStates,SportsCar,Runoffs }
-    static Circuit Infield(Route route)
+    static Circuit Infield(SpeedwayRoute route)
     {
-        bool bankedFinish=route is Route.UnitedStates or Route.SportsCar;
-        var c=Course(route switch {
-            Route.GrandPrix=>"Grand Prix",
-            Route.UnitedStates=>"US GP 2002–07",
-            Route.SportsCar=>"Sports Car 2008–13",
+        bool bankedFinish=route is SpeedwayRoute.IndyUsGp or SpeedwayRoute.IndySportsCar;
+        var c=Course(route,route switch {
+            SpeedwayRoute.IndyGrandPrix=>"Grand Prix",
+            SpeedwayRoute.IndyUsGp=>"US GP 2002–07",
+            SpeedwayRoute.IndySportsCar=>"Sports Car 2008–13",
             _=>"Runoffs 2017 / 2021"
         },13,1,new(-X,Stripe,0,KerbMode.None){Width=15.24f},
             new(-X,-462,18),new(-253,-462,40),new(-256,-636,122),new(-62,-725,68));
-        if(route==Route.GrandPrix)
+        if(route==SpeedwayRoute.IndyGrandPrix)
         {
             // The fast cut through turns 5 and 6.
             c.Points.AddRange([new(-62,-500,28),new(-27,-476,28)]);
@@ -47,14 +46,14 @@ public static class Indianapolis
             // The infield loop and its second right (6a), then Hulman.
             c.Points.AddRange([new(-62,-493,63),new(-303,-265,26),new(-27,-345,44)]);
         }
-        if(route==Route.UnitedStates)
+        if(route==SpeedwayRoute.IndyUsGp)
         {
             // Tight double hairpin before the southeastern sweeper.
             c.Points.AddRange([new(-27,340,56),new(177,254,22),new(78,388,24)]);
         }
         else
         {
-            c.Points.AddRange([new(-27,307,route==Route.GrandPrix?17:66),
+            c.Points.AddRange([new(-27,307,route==SpeedwayRoute.IndyGrandPrix?17:66),
                 new(127,307,45),new(156,386,44)]);
         }
         c.Points.AddRange([new(319,386,55),new(272,Y,172)]);
