@@ -26,6 +26,8 @@ Ask Codex to run `godot_project` and report the editor version, build ID and Deb
 | `smoke` | Launch and basic circuit editor behavior |
 | `keyboard`, `gamepad` | Keyboard navigation or simulated controller input |
 | `intro-controls`, `loading` | Opening controls, loading transitions and audio handoff |
+| `session` | AI speed cycling through 20×, takeover and session controls |
+| `scene-lab` | Kyalami live driving, rain clearing over wet tarmac, pinned road, F8 mark, F9 and AI handback |
 | `pit-crew` | Pit service behavior |
 | `tyre` | Check rolling, kerb, grass, gravel, scrub, stopped contact and mute through the tyre limiter |
 | `engine` | Compare engine loops and levels across classes |

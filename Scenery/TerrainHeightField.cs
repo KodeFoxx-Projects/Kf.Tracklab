@@ -106,7 +106,7 @@ internal sealed class TerrainHeightField
             Array.Clear(_weight);
             Project(l.Road,false,fast);
             Project(l.Pit,true,fast);
-            Conform(pad,authored,authored && c.Props!=null && l.HasBridge);
+            Conform(pad,clearance,authored,authored && c.Props!=null && l.HasBridge);
             CutPavement(l.Road,false,clearance);
             CutPavement(l.Pit,true,clearance);
         }
@@ -322,7 +322,7 @@ internal sealed class TerrainHeightField
         return Mathf.Lerp(high,low,v);
     }
 
-    private void Conform(int pad,bool authored,bool waterDeck)
+    private void Conform(int pad,ClearanceMap clearance,bool authored,bool waterDeck)
     {
         for (int y=0; y<_rows; ++y)
         for (int x=0; x<_cols; ++x)
@@ -338,6 +338,28 @@ internal sealed class TerrainHeightField
                 h=Mathf.Lerp(_near[i],blended,Mathf.SmoothStep(13,44,d));
                 // Keep terrain clear of the pavement and the near edge of gravel traps.
                 if (d < Math.Max(26,_step*1.5f)) h=Math.Min(h,_near[i]);
+                // The downhill apron follows the crossfall. Beyond it, ease the
+                // slope into the surrounding field instead of extending a bank
+                // all the way to the gravel clearance limit.
+                int k=_nearest[i];
+                if(k>=0 && d>8 && Math.Abs(_layout.Road[k].Banking)>2)
+                {
+                    var s=_layout.Road[k];
+                    int side=Math.Sign(s.Banking);
+                    float across=side*V.Dot(_origin+new V(x*_step,y*_step)-s.Position,SurfaceMap.Right(s.Tangent));
+                    var face=clearance.Edge(k,side);
+                    // Protect one full grid diagonal and the guardrail verge.
+                    float beyond=across-s.Width*.5f-Math.Max(8,_step*1.42f);
+                    if(beyond>0 && face.Strength<.35f)
+                    {
+                        // Ease the grade to zero. A wide downhill gravel bed
+                        // still needs its original supporting plane.
+                        float rise=Math.Abs(CircuitWorld.BankGrade(s))*beyond*beyond/(beyond+3);
+                        float shelf=Mathf.Lerp(_near[i]+rise,blended,Mathf.SmoothStep(13,44,d));
+                        float ease=Mathf.SmoothStep(2,8,Math.Abs(s.Banking));
+                        h=Mathf.Lerp(h,shelf,ease*(1-Mathf.SmoothStep(0,.35f,face.Strength)));
+                    }
+                }
                 if(waterDeck && _bankBlend[i]<1)
                     h=Mathf.Lerp(h,_points[i].Y,(1-_bankBlend[i])*Mathf.SmoothStep(2,10,d));
             }

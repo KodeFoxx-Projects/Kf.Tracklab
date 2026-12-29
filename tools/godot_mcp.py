@@ -29,6 +29,7 @@ PROBES = {
     "incident-audio": "Incident mix passed",
     "surface": "Surface probe passed",
     "session": "Session checks passed",
+    "scene-lab": "Scene lab passed",
     "layouts": "Venue layouts passed",
     "development": "Telemetry storage, service, AI records, navigation and pit wall passed",
     "engineer": "Engineer checks passed",

@@ -14,11 +14,15 @@ TrackLab 0.7 starts fresh. It leaves older profiles untouched and imports nothin
 
 The version stamp sets Godot's `user://` directory before the first log and cache access. Look there for `logs/godot.log`, `runs`, and the optional preview-only `PrivateTracks` folder. With no arguments, `node tools/review-run.mjs` reads only the checkout's stamped channel. Pass a specific file or folder to review a different run. Keep both sets of logs local.
 
-## Scene lab in 0.5
+## Scene lab
 
-From Hotlap use **Ctrl + F3** or **Pause → Scene lab**. Compare a frozen view first. Choose **Drive live** for an untimed experiment. This ends the timed stint and keeps the car, tyres and water in place. Close the panel to continue practice. Start a new timed session for records and AI lessons.
+During a session use **Ctrl + F3** or **Pause → Scene lab**. Compare a frozen view first. Choose **Drive live** for an untimed experiment. This ends the timed stint and keeps the car, tyres and water in place. Close the panel to continue practice. Start a new timed session for records and AI lessons.
 
 Use **Pin road** to hold a section of asphalt while the car moves. The pinned readings compare left, centre and right using the mounted tyre and its current condition. The tyre contact readout always follows the car. Blue represents water. Gold identifies where tyres have displaced water relative to the same road without traffic.
+
+In 0.7, **Drive live** shows four tyre rows. **Load** is the vertical force in newtons. **Available** compares grip with a fresh, warm default tyre on dry asphalt at the same load. A softer compound can exceed 1×. **Used** estimates how much of the available grip the wheel is using. It reaches 100% at the limit and fades at very low speed. A tyre can have 98% of its life left and still use 100% of its grip while braking.
+
+In an F8 sample, `FL=5840/0.880/0.840` means 5,840 N on the front left, 0.88× reference grip and 84% used. An unloaded or missing wheel shows its state instead. Pinning the road leaves these four readings attached to the car.
 
 Press **F8** twice at different moments. **F9** opens this session’s **Marks** and closes the live panel. Compare the entries beginning with `Scene lab ·`. The detailed local rows include the simulation time, lap, camera, tyre temperatures, weather, lighting selections, renderer, grip and water. A queued sample can still be lost to a later disk failure. **Shift + F8** reveals the local report. Keep raw reports private.
 

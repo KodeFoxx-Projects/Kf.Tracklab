@@ -209,6 +209,7 @@ public partial class Studio
                 Box(new(16,Size.Y-138,248,40),Panel,10);
                 Label($"Pin centre   {lab.InitialWater*100:F0}%  →  {current*100:F0}% wet",30,Size.Y-118,14,Text,medium);
             }
+            DrawLabTyres(Size.Y-(lab.Station.HasValue?310:264));
             Box(new(16,Size.Y-92,248,76),Panel,12);
             Label($"{race.Speed*3.6f:F0} km/h    ·    {(race.Gear<0?"R":race.Gear.ToString())}",30,Size.Y-66,20,Text,bold);
             Label(race.AutoDrive?$"AI  {multiplier}×":"Manual",249,Size.Y-66,15,High,bold,1);

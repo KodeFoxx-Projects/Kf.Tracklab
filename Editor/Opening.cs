@@ -180,7 +180,9 @@ public partial class Studio
         grade=new ColorRect{Material=lensEffect,MouseFilter=MouseFilterEnum.Ignore,ShowBehindParent=true};
         AddChild(grade);
         grade.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        PrepareFilmVenues();
+        // A skip queued on the boot slate still warms the car, rain and pits.
+        // Skip() clears the request before a later replay prepares these sets.
+        if(!skipAfterLoad) PrepareFilmVenues();
         PrepareFilmEffects();
         RunFilm(0);
         warmupFrames = fixedFilmClock ? 0 : FilmWarmupFrames;
