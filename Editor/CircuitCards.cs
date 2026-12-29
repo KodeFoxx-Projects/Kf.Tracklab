@@ -33,7 +33,7 @@ public partial class Studio
 
     void DrawLibraryCircuits(float x,float y,float trim,float width)
     {
-        const int columns=6;
+        const int columns=7;
         float row=(320-2*trim)/3;
         float step=(width+8)/columns;
         circuitChoices.Clear();
@@ -57,6 +57,8 @@ public partial class Studio
                 Heathrow.Id=>("GP  ·  Club  ·  Runway","Explore Heathrow GP, Club and Runway"),
                 Antwerp.Id=>("GP  ·  Historic  ·  Docks","Explore Antwerp GP, Historic and Docks"),
                 Snetterton.Id=>("300  ·  200  ·  100","Explore Snetterton 300, 200 and 100"),
+                Daytona.Id=>("Oval  ·  2 road layouts","Explore "+Daytona.Venue),
+                Indianapolis.Id=>("Oval  ·  GP  ·  3 more","Explore "+Indianapolis.Venue),
                 Monza.Id=>("GP  ·  1955  ·  Oval","Explore Monza GP, 1955 and Oval"),
                 Fiorano.Id=>("Veloce  ·  Lenta","Explore Fiorano Veloce and Lenta"),
                 Lommel.Id=>("Handling  ·  High Speed","Explore Ford Lommel Handling and High Speed"),
@@ -65,7 +67,9 @@ public partial class Studio
             };
             if(routes.Length!=0)
             {
-                Label(course.VenueName!,left,bottom-29,13,Text,bold);
+                string shortName=course.VenueId switch {
+                    Daytona.Id=>"Daytona",Indianapolis.Id=>"Indianapolis",_=>course.VenueName! };
+                Label(shortName,left,bottom-29,13,Text,bold,0,card.Size.X-29);
                 Icon("next",new(card.End.X-13,bottom-29),High,14);
                 if(libraryOrder!=LibraryOrder.Name)
                 {
@@ -73,7 +77,7 @@ public partial class Studio
                     Box(length,new Color("071124dd"),4);
                     Center($"{Number(road.Length/1000,"0.000")} km",length,10,White,medium);
                 }
-                Label(routes,left,bottom-13,card.Size.X<140?10:11,Dim);
+                Label(routes,left,bottom-13,card.Size.X<140?10:11,Dim,medium,0,card.Size.X-14);
                 Register(card,()=>ShowVenue(course),hint,initial?PadFocus.Initial:PadFocus.Item);
                 continue;
             }

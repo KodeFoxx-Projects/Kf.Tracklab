@@ -352,6 +352,8 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
         {
             if (!ValidName(c.VenueName) || c.VenueId is null ||
                 !(c.VenueId == Heathrow.Id ? c.VenueName == Heathrow.Venue :
+                  c.VenueId == Indianapolis.Id ? c.VenueName == Indianapolis.Venue :
+                  c.VenueId == Daytona.Id ? c.VenueName == Daytona.Venue :
                   c.VenueId == Kyalami.Id ? c.VenueName == Kyalami.Venue :
                   c.VenueId == Suzuka.Id ? c.VenueName == Suzuka.Venue :
                   c.VenueId == Fiorano.Id ? c.VenueName == Fiorano.Venue :
@@ -421,7 +423,7 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
                 // Older v1 tracks predate forest, kerb colours, elevation and banking.
                 if (type.Type == typeof(Circuit) && property.Name is "forest" or "kerbStripe" or "kerbBand"
                     or "kerbAccent" or "pattern" or "kerbEmblem" or "kerbMark" or "flag" or "venueId" or "venueName"
-                    or "props" or "rivers" or "land" or "sculpt" or "venuePaving" or "paving" or "patchSeed"
+                    or "props" or "rivers" or "land" or "sculpt" or "venuePaving" or "paving" or "patchSeed" or "dressingSeed"
                     or "startDistance" or "pitEntryDistance" or "pitExitDistance") continue;
                 if (type.Type == typeof(TrackProp) && property.Name is "width" or "length") continue;
                 if (type.Type == typeof(Knot) && property.Name is "elevation" or "banking" or "leftBarrier"

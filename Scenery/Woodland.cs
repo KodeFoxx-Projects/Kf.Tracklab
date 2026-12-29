@@ -34,6 +34,7 @@ public partial class CircuitWorld
     {
         if (_economy==enabled) return;
         _economy=enabled;
+        _finish.SetShaderParameter("surface_detail",!enabled);
         _seatsChanged=true;
         _nearCentre=null;
     }

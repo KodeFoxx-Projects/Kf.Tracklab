@@ -1,0 +1,48 @@
+ID	Treatment	SourceFile	SourcePage	Credit	License	SHA256
+01	fresh fine	ambientCG/Asphalt028A_1K-JPG_Color.jpg	https://ambientcg.com/a/Asphalt028A	ambientCG	CC0-1.0	bc3d56282c606d14720da7877e8b7f34271b289a975ddc46031177343ea08c42
+02	coarse open grade	ambientCG/Asphalt033_1K-JPG_Color.jpg	https://ambientcg.com/a/Asphalt033	ambientCG	CC0-1.0	126edfd31019dcc0e108ce6966eb0c23f772f130a3abcc3be6daedc590cbb7f8
+02	coarse open grade	PolyHaven/tarred_gravel_diff_1k.jpg	https://polyhaven.com/a/tarred_gravel	Dimitrios Savva	CC0-1.0	7b866b32d73f74f2e493f98828391587aed5b2cd24c47619ce7188b40079e627
+03	polished	PolyHaven/asphalt_track_diff_1k.jpg	https://polyhaven.com/a/asphalt_track	Dimitrios Savva	CC0-1.0	05c4e79cd99160075969d37bfc6ef72be262153a410bb45510b2c23f7303894c
+04	bleached	ambientCG/Asphalt014_1K-JPG_Color.jpg	https://ambientcg.com/a/Asphalt014	ambientCG	CC0-1.0	6aa07d8ee103dd3301bc40045fd7b36ac91615ca9b746a95fed44814fc17bccf
+05	exposed aggregate	ambientCG/Concrete049_1K-JPG_Color.jpg	https://ambientcg.com/a/Concrete049	ambientCG	CC0-1.0	23a477f55b07c12be10eac862a84b7287ad74133f3c3dc640e8e604dc9fde797
+06	milled	PolyHaven/asphalt_05_diff_1k.jpg	https://polyhaven.com/a/asphalt_05	Amal Kumar	CC0-1.0	70a7dbe208f8872f6f38ae2e336823fe368688b2f63142584ef7805a3f29960c
+07	weathered	TextureCan/ground_0003_color_1k.jpg	https://www.texturecan.com/details/16/	TextureCan	CC0-1.0	5a67de8323bcc5739b39da41912aaab6e044dfd55f01fb5be705befc5f8bbef7
+08	rolled seam	PolyHaven/asphalt_06_diff_1k.jpg	https://polyhaven.com/a/asphalt_06	Jan Martens	CC0-1.0	eb513e6d769aa1b43850826b6eb75a4f361b80ce7694153beacc0ea1a0399c26
+09	square infill	cgbookcase/Patch01_1K_BaseColor.png	https://www.cgbookcase.com/textures/patch-01	cgbookcase	CC0-1.0	42c839e1dedee338a62c684bdd647b73d71564383333a91b17775434695385c7
+10	irregular infill	cgbookcase/Patch06_1K_BaseColor.png	https://www.cgbookcase.com/textures/patch-06	cgbookcase	CC0-1.0	2bd493e42bb3a8acdb8fec75787837bc024ee26f955315747f8eeb21bcbe31e8
+11	wheel-track strip	ambientCG/Road003_1K-JPG_Color.jpg	https://ambientcg.com/a/Road003	ambientCG	CC0-1.0	22859278107ced86c4080299bd1e4abb8b04d45bb5f92c36f62589e196e8a096
+12	tar snakes	TextureCan/asphalt_0003_color_1k.jpg	https://www.texturecan.com/details/263/	TextureCan	CC0-1.0	020dbca686c5d17846c9ab78f9fc1f4759197c633b3e88194f1118db6713121a
+13	crack network	ambientCG/Asphalt026C_1K-JPG_Color.jpg	https://ambientcg.com/a/Asphalt026C	ambientCG	CC0-1.0	a9fffb174c90abf72533fb2a17a261d0602595c7da564d64acbc31797fbcce50
+14	saw cut	PolyHaven/asphalt_02_diff_1k.jpg	https://polyhaven.com/a/asphalt_02	Rob Tuytel	CC0-1.0	1aa5ce99f58a625c71d48cfc3e68b65ca85ccb00f39e045c0a928608a0ea25ed
+15	full-lane resurface	PolyHaven/asphalt_pit_lane_diff_1k.jpg	https://polyhaven.com/a/asphalt_pit_lane	Dimitrios Savva	CC0-1.0	8aad5097f6de913aebc33f2b9b9271834b55c6942359955722db3196a9ce9bca
+15	full-lane resurface	ambientCG/Asphalt024A_1K-JPG_Color.jpg	https://ambientcg.com/a/Asphalt024A	ambientCG	CC0-1.0	8453e5b4e49d241e1e2d019025dbd1f5ba634177b10856ba66c28defd66f574c
+16	drain surround	cgbookcase/ManholeCover06_1K_BaseColor.png	https://www.cgbookcase.com/textures/manhole-cover-06	cgbookcase	CC0-1.0	f0168bdb8a79efca233e35e1e8bd37c55ccb8eb0ef7f3d0f23bf737b71236543
+16	drain surround	ambientCG/Concrete047B_1K-JPG_Color.jpg	https://ambientcg.com/a/Concrete047B	ambientCG	CC0-1.0	e2538d2b4ea5b877db2a27c33c31ea68a13c4672748a343ff7ca048fb5349d79
+17	brushed slab	PolyHaven/brushed_concrete_03_diff_1k.jpg	https://polyhaven.com/a/brushed_concrete_03	Amal Kumar	CC0-1.0	1b76a9867b410e295e5df09fe2b667a9280ac1145bf4b66e96015594421fc6a0
+18	scored joint	PolyHaven/concrete_panels_diff_1k.jpg	https://polyhaven.com/a/concrete_panels	Amal Kumar	CC0-1.0	f7f9d5102b2daa199b42cae7d67d0b7a2977d98d80f45c302f93454224ebd140
+19	spalling edge	PolyHaven/chipped_concrete_diff_1k.jpg	https://polyhaven.com/a/chipped_concrete	Amal Kumar	CC0-1.0	2adf65fe5b702c8882480b04f1802b81d1e8868a03e7047504f5a77a726fd6ff
+20	expansion seal	ambientCG/Concrete042A_1K-JPG_Color.jpg	https://ambientcg.com/a/Concrete042A	ambientCG	CC0-1.0	22986233ff2b78703bc6808a351cafea0da80bfb76a932675034722a356f691c
+21	patched apron	PolyHaven/damaged_concrete_floor_02_diff_1k.jpg	https://polyhaven.com/a/damaged_concrete_floor_02	Rob Tuytel	CC0-1.0	788bc65f5042c834b5832098d67effd311553ebf8590bf235fc6a62f078bbef6
+21	patched apron	cgbookcase/Patch02_1K_BaseColor.png	https://www.cgbookcase.com/textures/patch-02	cgbookcase	CC0-1.0	a29375aa7ed4b25337f82842c570818350bdaa18ce8f1ebc59dbcd6767ae14a5
+22	abraded painted runoff	PolyHaven/concrete_floor_painted_diff_1k.jpg	https://polyhaven.com/a/concrete_floor_painted	Rob Tuytel	CC0-1.0	f99ff99ed191e924d3bcbf4f345bb9973467ae18dceddee34bc013f01702c358
+23	chipped kerb	ambientCG/Concrete044D_1K-JPG_Color.jpg	https://ambientcg.com/a/Concrete044D	ambientCG	CC0-1.0	afc1e15fb74bb9d8c946e8dc7bc65e938fe678f74af430a1f67fc6966a87f90e
+24	rough shoulder	PolyHaven/gravel_concrete_02_diff_1k.jpg	https://polyhaven.com/a/gravel_concrete_02	Dario Barresi, Charlotte Baglioni	CC0-1.0	33b2e975dee169d7c8e994415d3957d6c311698f72106ac664880d9e0b5021bf
+25	short cut	ambientCG/Grass005_1K-JPG_Color.jpg	https://ambientcg.com/a/Grass005	ambientCG	CC0-1.0	5fd8edc1a04e2b9b093229dd0ec41f29668dda9fc698f6610b12cdd83b7690cb
+26	long tuft	PolyHaven/grass_ground_diff_1k.jpg	https://polyhaven.com/a/grass_ground	Charlotte Baglioni	CC0-1.0	a79cc5ed65af0f80261b39a383b64a8c5272c5144d724deb43dbc29f0e4cd19b
+27	mixed weeds	ambientCG/Grass007_1K-JPG_Color.jpg	https://ambientcg.com/a/Grass007	ambientCG	CC0-1.0	6dd286ae898027012d9a773896607229e1802b4c13b0f4a4d47a05b01092a9c3
+27	mixed weeds	PolyHaven/leafy_grass_diff_1k.jpg	https://polyhaven.com/a/leafy_grass	Charlotte Baglioni	CC0-1.0	cfa40bc9d9417d1852db8753a8d5917f110c40101179f63543c382e39bc05e4a
+28	stripped muddy edge	ambientCG/Ground030_1K-JPG_Color.jpg	https://ambientcg.com/a/Ground030	ambientCG	CC0-1.0	f1d61ddac2078631b4648b63682affbd458d1a8c060bb9df96e0e25fe2b47750
+28	stripped muddy edge	PolyHaven/brown_mud_diff_1k.jpg	https://polyhaven.com/a/brown_mud	Rob Tuytel	CC0-1.0	df3f135c899f10a3b018738343b222cbc67d13e7c76c5d8da834a3d34c984417
+29	tyre rut	PolyHaven/muddy_tracks_diff_1k.jpg	https://polyhaven.com/a/muddy_tracks	Amal Kumar	CC0-1.0	7867c9bfc6f6e85d51debddda3974ed68225e96b2cdb385a5518616102710730
+30	churned damp soil	ambientCG/Ground106_1K-JPG_Color.jpg	https://ambientcg.com/a/Ground106	ambientCG	CC0-1.0	2d72b660e7dd604f2df359b33e3a2778c5398bf593df606e1c3a8031b4650d26
+31	dusty bare strip	ambientCG/Ground109_1K-JPG_Color.jpg	https://ambientcg.com/a/Ground109	ambientCG	CC0-1.0	b4449b688a772f033383b049b2be69fda9b4eede0cd9cde823c1be8cdc73ce05
+32	gravel-to-grass transition	ambientCG/Gravel043_1K-JPG_Color.jpg	https://ambientcg.com/a/Gravel043	ambientCG	CC0-1.0	8213c9929bcaa64cc1953c85bc2c87bc6e62a7f23c4b0109db52b07fb22a9203
+32	gravel-to-grass transition	ambientCG/Grass003_1K-JPG_Color.jpg	https://ambientcg.com/a/Grass003	ambientCG	CC0-1.0	6beecbfe11d1c7e75784e5357d2ddd300024988e4028eb8a21838824ca80da2b
+33	mown bands	ambientCG/Grass004_1K-JPG_Color.jpg	https://ambientcg.com/a/Grass004	ambientCG	CC0-1.0	9e1c60da44b34a9738b1256ba827541f097dc583521b1d281e61b5f4b4217bc5
+34	dry straw	PolyHaven/dry_ground_01_diff_1k.jpg	https://polyhaven.com/a/dry_ground_01	Rob Tuytel	CC0-1.0	75222fc97a82b635a09cf8f2891dd58bc42e49599b9fda920b2c50193fe85e9f
+35	lush meadow	ambientCG/Grass001_1K-JPG_Color.jpg	https://ambientcg.com/a/Grass001	ambientCG	CC0-1.0	b9b6d61bc3b6137b868a3447eef18737896acd26d58fe2f4b83ce8c0e9d3f8ad
+36	wildflowers	ambientCG/Ground013_1K-JPG_Color.jpg	https://ambientcg.com/a/Ground013	ambientCG	CC0-1.0	4c771dd6974f44781ea46e3acd6f84135425cc81ff1c7313d6500011b662740c
+37	harvested stubble	PolyHaven/farm_soil_diff_1k.jpg	https://polyhaven.com/a/farm_soil	Amal Kumar	CC0-1.0	bfa2850109d1018ecb25342d9f17a5a81e826f7c67edfcaa7c878b60e62cc010
+38	furrows	PolyHaven/raked_dirt_diff_1k.jpg	https://polyhaven.com/a/raked_dirt	Dario Barresi, Dimitrios Savva	CC0-1.0	edc0d6b5d7532fc3e4db4086cd3612b7267ddfb3cc509c34793aa774964520a6
+39	scrub	PolyHaven/aerial_grass_rock_diff_1k.jpg	https://polyhaven.com/a/aerial_grass_rock	Rob Tuytel	CC0-1.0	57b8041bfe0d0f01430e4dbaad45e7ddddf0a9fc97317f90dbc51f7b0d9e1b5d
+40	leaf litter	PolyHaven/forest_leaves_04_diff_1k.jpg	https://polyhaven.com/a/forest_leaves_04	Rob Tuytel	CC0-1.0	a898e6ef0668a40faaf1bcbc6b024f6ef437ec424a10fa47aa6d35d013c9dade

@@ -75,11 +75,11 @@ public partial class Studio
         Check(libraryOpened==0,"warm library timings");
         var cards=targets.Where(t=>t.Hint.StartsWith("Open circuit  ·  ",StringComparison.Ordinal) ||
             t.Hint.StartsWith("Explore ",StringComparison.Ordinal)).ToArray();
-        Check(cards.Length==17 && cards.All(t=>GetViewportRect().Encloses(t.Area) &&
+        Check(cards.Length==19 && cards.All(t=>GetViewportRect().Encloses(t.Area) &&
             t.Area.Size==cards[0].Area.Size) &&
-            cards.GroupBy(t=>t.Area.Position.Y).Select(row=>row.Count()).SequenceEqual(new[]{6,6,5}) &&
+            cards.GroupBy(t=>t.Area.Position.Y).Select(row=>row.Count()).SequenceEqual(new[]{7,7,5}) &&
             cards.All(t=>!cards.Any(other=>t.Area!=other.Area && t.Area.Intersects(other.Area))) &&
-            cards.Any(c=>c.Hint=="Open circuit  ·  Suzuka"),"seventeen equal-size venue cards in three rows");
+            cards.Any(c=>c.Hint=="Open circuit  ·  Suzuka"),"nineteen equal-size venue cards in three rows");
         Check(targets.Count(t=>t.Hint.StartsWith("Copy track  ·  ",StringComparison.Ordinal))==examples.Length+2,
             "copy available for each single circuit");
         void KeyPress(Key key)
@@ -97,7 +97,7 @@ public partial class Studio
         KeyPress(Key.Escape);
         await frame();
         Check(dialog==Dialog.Library && keyboardFocus && padArea==norfolk.Area,"Back restores Snetterton");
-        foreach(var routes in new[]{monza,fiorano,lommel})
+        foreach(var routes in new[]{monza,fiorano,lommel,indianapolis,daytona})
         {
             string venue=routes[0].VenueName!;
             var tile=cards.Single(t=>t.Hint.StartsWith("Explore "+venue,StringComparison.Ordinal));
@@ -106,6 +106,12 @@ public partial class Studio
             KeyPress(Key.Enter);
             await Draw("Circuit-"+routes[0].VenueId);
             Check(venueRoutes.Select(v=>v.Design).SequenceEqual(routes),venue+" route order");
+            if(routes.Length>RoutesPerPage)
+            {
+                KeyPress(Key.Pagedown);
+                await Draw("Circuit-"+routes[0].VenueId+"-2");
+                Check(venuePage==1 && venueMaps.ContainsKey(routes[^1]),"last layout accessible");
+            }
             KeyPress(Key.Escape);
             await frame();
             Check(dialog==Dialog.Library && keyboardFocus && padArea==tile.Area,"Back restores "+venue);

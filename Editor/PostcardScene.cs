@@ -10,7 +10,7 @@ internal sealed record PostcardScene(Circuit Course,Layout Layout)
     // Older examples lack venue IDs. Preserve their original landmarks
     // through a rename without putting the user's title into the cache key.
     static readonly Circuit[] templates=[..Examples.All(),..Heathrow.Create(),..Antwerp.Create(),..Snetterton.Create(),
-        Kyalami.Create(),Suzuka.Create(),Kestrel.GrandPrix(),Kestrel.Club(),..Monza.Create(),..Fiorano.Create(),..Lommel.Create()];
+        Kyalami.Create(),Suzuka.Create(),Kestrel.GrandPrix(),Kestrel.Club(),..Monza.Create(),..Fiorano.Create(),..Lommel.Create(),..Daytona.All(),..Indianapolis.All()];
 
     internal static PostcardScene? Build(Circuit course)
     {
@@ -18,7 +18,7 @@ internal sealed record PostcardScene(Circuit Course,Layout Layout)
         if(layout.Road.Length<2 || layout.Length<1) return null;
         course.Name="";
         course.VenueName=null;
-        if(course.VenueId is not (Heathrow.Id or Antwerp.Id or Snetterton.Id or Kyalami.Id or Suzuka.Id or Kestrel.Id or Monza.Id or Fiorano.Id or Lommel.Id)) course.VenueId=null;
+        if(course.VenueId is not (Heathrow.Id or Antwerp.Id or Snetterton.Id or Kyalami.Id or Suzuka.Id or Kestrel.Id or Monza.Id or Fiorano.Id or Lommel.Id or Daytona.Id or Indianapolis.Id)) course.VenueId=null;
         foreach(var template in templates)
         {
             if(template.Points.Count!=course.Points.Count || !course.Closed || template.VenueId!=course.VenueId)

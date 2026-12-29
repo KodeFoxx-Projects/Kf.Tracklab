@@ -112,7 +112,17 @@ public sealed partial class ClearanceMap
                 list.Add(point);
             }
         }
-        bool oval=closed && layout.Knots.Length>=3 && Array.TrueForAll(layout.Knots,k=>Math.Abs(k.Banking)>=9);
+        // A timing, width or pit anchor on a flat straight isn't a turn.
+        // A road course with opposing banks isn't a speedway either.
+        bool oval=closed && !Street && layout.Corners>=3;
+        int bankSign=0;
+        for(int i=0;oval && i<layout.Knots.Length;i++)
+        {
+            if(layout.TurnNumber(i)==0) continue;
+            float bank=layout.Knots[i].Banking;
+            if(Math.Abs(bank)<9 || bankSign*bank<0) oval=false;
+            bankSign=Math.Sign(bank);
+        }
         float reach=Math.Min(34,layout.Length*.16f);
         var pit=layout.Pit;
         if(pit.Length>1)

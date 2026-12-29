@@ -35,11 +35,13 @@ public partial class Studio
     {
         selected=PavingKnot;
         if(track.Paving!=pavingDraft.Paving || track.PatchSeed!=pavingDraft.PatchSeed ||
+            track.DressingSeed!=pavingDraft.DressingSeed ||
             !track.Points.SequenceEqual(pavingDraft.Points))
             Change(()=>
             {
                 track.Paving=pavingDraft.Paving;
                 track.PatchSeed=pavingDraft.PatchSeed;
+                track.DressingSeed=pavingDraft.DressingSeed;
                 track.Points=pavingDraft.Points;
             });
         Open(Dialog.None);
@@ -63,7 +65,7 @@ public partial class Studio
             while(at+1<pavingEnd && road[at+1].Distance<=distance) at++;
             for(int col=0;col<across;col++)
             {
-                float offset=((col+.5f)/across-.5f)*pavingDraft.Width;
+                float offset=((col+.5f)/across-.5f)*road[at].Width;
                 var surface=RoadPaving.At(pavingDraft,road[at],distance,offset);
                 float tone=surface switch
                 {
@@ -161,11 +163,23 @@ public partial class Studio
                 PreviewPaving();
             });
         Line(x,y+491,r,y+491,Divider);
-        Button(new(x,y+506,153,40),"Shuffle repairs",()=>{
+        Button(new(x,y+506,158,40),"Shuffle repairs",()=>{
             pavingDraft.PatchSeed=unchecked((byte)(pavingDraft.PatchSeed+1));
             PreviewPaving();
-        },hint:"Change the patch pattern on this circuit");
-        Label($"Pattern {pavingDraft.PatchSeed+1} of 256",x+170,y+526,13,Dim);
+        },hint:"Move repairs. This changes grip and starts separate lap records.");
+        Button(new(x+170,y+506,150,40),"Shuffle look",()=>{
+            pavingDraft.DressingSeed=unchecked((byte)(pavingDraft.DressingSeed+1));
+            PreviewPaving();
+        },hint:"Change textures without moving repairs or changing grip and lap records.");
+        if(world.Imports.Surfaces is {} atlas)
+        {
+            int look=RoadPaving.Dressing(pavingDraft);
+            int section=(int)(road[pavingStart].Distance/109);
+            int swatchId=look+section*3;
+            bool slab=RoadPaving.Base(pavingDraft,road[pavingStart])==RoadFinish.Concrete;
+            DrawTextureRectRegion(atlas,new(x+330,y+506,48,40),new(swatchId%(slab?5:8)*256+16,(slab?2:0)*256+16,224,224));
+            DrawTextureRectRegion(atlas,new(x+384,y+506,48,40),new(look%8*256+16,3*256+16,224,224));
+        }
         Button(new(r-226,y+506,100,40),"Cancel",CancelDialog);
         Button(new(r-112,y+506,112,40),"Apply",ApplyPaving,primary:true);
     }

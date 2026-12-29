@@ -22,7 +22,7 @@ internal static class PostcardCache
         void Add(uint x)=>hash=unchecked((hash^x)*1099511628211);
         void Float(float x)=>Add(BitConverter.SingleToUInt32Bits(x));
         Add(6); // Road slabs, repairs and different aggregates.
-        Add(course.VenueId switch { Antwerp.Id=>1, Heathrow.Id=>2, Snetterton.Id=>3, Kyalami.Id=>4, Suzuka.Id=>5, Kestrel.Id=>6, Monza.Id=>7, Fiorano.Id=>8, Lommel.Id=>9, _=>0 });
+        Add(course.VenueId switch { Antwerp.Id=>1, Heathrow.Id=>2, Snetterton.Id=>3, Kyalami.Id=>4, Suzuka.Id=>5, Kestrel.Id=>6, Monza.Id=>7, Fiorano.Id=>8, Lommel.Id=>9, Daytona.Id=>10, Indianapolis.Id=>11, _=>0 });
         Add(course.Closed?1u:0); Add(course.Forest?1u:0); Float(course.Width);
         // Geometry.Build still places pit lanes on legacy PitEnabled=false saves.
         if(course.Closed) { Add((uint)course.PitSide); Add((uint)course.PitSegment); }
@@ -37,6 +37,7 @@ internal static class PostcardCache
         Add((uint)course.Flag);
         Add((uint)(course.Paving==RoadFinish.Auto ? course.VenuePaving : course.Paving));
         if(course.PatchSeed!=0) Add(0x200u+course.PatchSeed);
+        if(course.DressingSeed!=0) Add(0x400u+course.DressingSeed);
         if(course.Land is {} land) foreach(char c in land.Code) Add(c);
         if(course.Sculpt!=null) foreach(var edit in course.Sculpt)
         {

@@ -88,6 +88,9 @@ public class Circuit
     public RoadFinish VenuePaving { get; internal set; }
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)]
     public byte PatchSeed { get; set; }
+    // Artwork only. Never include it in lap, grip or lesson identities.
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)]
+    public byte DressingSeed { get; set; }
     // Paint is cosmetic. Leave the geometry and timing record key unchanged.
     public const uint DefaultStripe = 0xf03029, DefaultBand = 0xfcf7eb, DefaultAccent = 0xffd833;
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
@@ -134,10 +137,14 @@ internal static class RoadPaving
     internal static float JointDistance(float station)=>MathF.Abs(MathF.IEEERemainder(station,SlabLength));
     // Vary the sequence across venues without tying it to a mutable title.
     // Keep this small enough for exact integers in the Compatibility shader.
-    public static int Pattern(Circuit c)=>c.PatchSeed+256*(c.VenueId switch
+    // A straight split adds a handle but must not re-roll the whole lap.
+    static int Venue(Circuit c)=>c.VenueId switch
     {
-        Heathrow.Id=>1, Antwerp.Id=>2, _=>3+c.Points.Count%29
-    });
+        Heathrow.Id=>1, Antwerp.Id=>2, Snetterton.Id=>3, Kyalami.Id=>4,
+        Monza.Id=>5, Kestrel.Id=>6, Lommel.Id=>7, Suzuka.Id=>8, Fiorano.Id=>9, _=>10
+    };
+    public static int Pattern(Circuit c)=>c.PatchSeed+256*Venue(c);
+    public static int Dressing(Circuit c)=>((c.Land?.Seed??0)&255)+Venue(c)*17+c.DressingSeed;
 
     public static RoadFinish Base(Circuit c,Sample s)
     {

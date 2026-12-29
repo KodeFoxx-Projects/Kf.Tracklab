@@ -8,11 +8,12 @@ namespace TrackLab;
 public partial class Studio
 {
     readonly Circuit[] airfield=Heathrow.Create(),city=Antwerp.Create(),snetterton=Snetterton.Create();
+    readonly Circuit[] indianapolis=Indianapolis.All(),daytona=Daytona.All();
     readonly Circuit kyalami=Kyalami.Create(),suzuka=Suzuka.Create();
     readonly Circuit[] kestrel=[Kestrel.GrandPrix(),Kestrel.Club()];
     readonly Circuit[] monza=Monza.Create(), fiorano=Fiorano.Create(), lommel=Lommel.Create();
     IEnumerable<Circuit> StockCircuits=>examples.Concat(airfield).Concat(city).Concat(snetterton)
-        .Append(kyalami).Append(suzuka).Concat(kestrel).Concat(monza).Concat(fiorano).Concat(lommel);
+        .Append(kyalami).Append(suzuka).Concat(kestrel).Concat(monza).Concat(fiorano).Concat(lommel).Concat(indianapolis).Concat(daytona);
     readonly record struct VenueRoute(Circuit Design,string Source);
     VenueRoute[] venueRoutes=[];
     readonly Dictionary<Circuit,Layout> venueMaps=new();
@@ -88,6 +89,7 @@ public partial class Studio
         Label(airport?"LONDON   /   CLOSED AIRFIELD":source.VenueId==Antwerp.Id?"BELGIUM   /   CITY STREETS":source.VenueId==Snetterton.Id?"NORFOLK   /   ENGLAND":
             source.VenueId==Kyalami.Id?"MIDRAND   /   SOUTH AFRICA":source.VenueId==Suzuka.Id?"MIE   /   JAPAN":
             source.VenueId==Monza.Id?"LOMBARDY   /   ITALY":source.VenueId==Fiorano.Id?"MARANELLO   /   ITALY":
+            source.VenueId==Indianapolis.Id?"INDIANA   /   USA":source.VenueId==Daytona.Id?"FLORIDA   /   USA":
             source.VenueId==Lommel.Id?"LIMBURG   /   BELGIUM":
             source.VenueId==Kestrel.Id?"FICTIONAL   /   FOREST CIRCUIT":"CIRCUIT LAYOUTS",r,y+39,12,High,bold,1);
         Label(airport?"One pit straight, three routes. Pick a layout or design your own across the apron.":
@@ -96,6 +98,8 @@ public partial class Studio
             source.VenueId==Monza.Id?"Race through the park, climb the banking or link both in a ten-kilometre lap.":
             source.VenueId==Fiorano.Id?"Try both entries to the private test course. The pit straight runs under the bridge.":
             source.VenueId==Lommel.Id?"Choose a precision run through the woods or settle into the four-lane speed bowl.":
+            source.VenueId==Indianapolis.Id?"Cross the Yard of Bricks on the oval or explore four infield routes over two pages.":
+            source.VenueId==Daytona.Id?"Try the 31° banking or head into the infield. The 2021 route adds a frontstretch chicane.":
             source.VenueId==Kestrel.Id?"Both routes pass under the bridge after Turn 1 and cross it on the way back.":
             "Open a route to edit it, or create a layout to try a different course at this venue.",x,y+80,15,Dim);
         int start=venuePage*RoutesPerPage;
@@ -111,7 +115,9 @@ public partial class Studio
             if(lit) Box(card.Grow(2),Accent,14);
             Box(card,Ink,12);
             DrawCircuitArt(c,l,new(card.Position+new Vector2(4,4),new(268,133)),lit,row.Source,start+i+1);
-            Label(c.Name,left,y+268,22,Text,bold,0,246);
+            string name=c.VenueId==Indianapolis.Id && c.Name.StartsWith("Indianapolis ",StringComparison.Ordinal)
+                ? c.Name[13..] : c.Name;
+            Label(name,left,y+268,name.Length>19?17:22,Text,bold,0,246);
             // Some named turns span several geometry knots and AI braking zones.
             string turns=row.Source=="ORIGINAL" && c.VenueId==Snetterton.Id ? c.Name switch {
                 "Snetterton 300"=>"12 named corners",
@@ -122,6 +128,11 @@ public partial class Studio
                 "Heathrow GP"=>"Linked turns around the terminal",
                 "Heathrow Club"=>"A tight infield sprint",
                 _=>"Two long straights, fast sweepers" }
+                : row.Source=="ORIGINAL" && c.VenueId==Indianapolis.Id ? (start+i) switch {
+                    0=>"Four turns with 9.2° banking",1=>"Grand Prix course from 2014",
+                    2=>"US Grand Prix • 2002–07",3=>"Sports cars • 2008–13",_=>"Club racing • 2017 and 2021" }
+                : row.Source=="ORIGINAL" && c.VenueId==Daytona.Id ? i switch {
+                    0=>"High banks around Lake Lloyd",1=>"Endurance course",_=>"Two chicanes • 2021" }
                 : row.Source=="ORIGINAL" && c.VenueId==Antwerp.Id ? i switch {
                     0=>"Quays, old town and harbour",
                     1=>"A sprint beneath the cathedral",

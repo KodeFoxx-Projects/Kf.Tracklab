@@ -12,3 +12,16 @@ sparse_grass.jpg     https://polyhaven.com/a/sparse_grass
 The original diffuse images are included without site thumbnails or branding.
 TrackLab combines their detail in the track shader with road distance, venue
 colours, procedural wear masks and live tyre contact.
+
+surface_atlas.jpg contains 40 TrackLab treatments derived from 47 CC0 maps.
+The complete numbered credits, source URLs and SHA-256 digests are in
+tools/PavingSources.tsv. The sources are distributed by these libraries.
+https://polyhaven.com/license
+https://docs.ambientcg.com/license/
+https://www.cgbookcase.com/textures?category=All
+https://www.texturecan.com/terms/
+
+tools/BakeSurfaces.cs creates directional milling, overlapping rolls, cuts,
+seals, collars, cracks, chipped edges, wear, tufts, stems and field rows.
+It packs the results with wrapped borders. The player reads the finished
+atlas only. See docs/Surface-Studies.jpg for the numbered sheet.

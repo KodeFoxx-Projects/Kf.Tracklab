@@ -329,9 +329,11 @@ internal sealed class TerrainHeightField
         {
             int i=y*_cols+x;
             float h=authored?_points[i].Y:RoadLandscape(x,y);
+            _types[i].Y=72;
             if (_weight[i]>0)
             {
                 float d=MathF.Sqrt(_dist[i])-(_nearest[i]<0 ? _half : _layout.Road[_nearest[i]].Width*.5f);
+                _types[i].Y=Math.Max(0,d);
                 float blended=Mathf.Lerp(_sum[i]/_weight[i],h,Mathf.SmoothStep(30,60,d));
                 h=Mathf.Lerp(_near[i],blended,Mathf.SmoothStep(13,44,d));
                 // Keep terrain clear of the pavement and the near edge of gravel traps.

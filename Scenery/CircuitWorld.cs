@@ -155,6 +155,9 @@ public partial class CircuitWorld : Node3D
             uniform sampler2D slab_map : filter_linear_mipmap, repeat_enable;
             uniform sampler2D fracture_map : filter_linear_mipmap, repeat_enable;
             uniform sampler2D verge_map : filter_linear_mipmap, repeat_enable;
+            uniform sampler2D surface_atlas : filter_linear_mipmap, repeat_disable;
+            uniform bool surface_detail = true;
+            uniform float dressing;
             uniform sampler2D rubber_grid : filter_linear, repeat_enable;
             uniform vec3 rubber_coords;
             uniform sampler2D verge_grid : filter_linear, repeat_disable;
@@ -229,6 +232,19 @@ public partial class CircuitWorld : Node3D
                 f = f*f*(3.0-2.0*f);
                 return mix(mix(rand2(i),rand2(i+vec2(1,0)),f.x),
                            mix(rand2(i+vec2(0,1)),rand2(i+vec2(1)),f.x), f.y) - 0.5;
+            }
+            // 8 columns, 5 families. Wrap the inner 224 pixels and clamp the
+            // last mip to the 16-pixel gutter before fading to the base pass.
+            vec3 swatch(float family,float style,vec2 metres,float size,float px) {
+                vec2 cell=vec2(mod(style,8.),family);
+                vec2 uv=(cell+(.0625+.875*fract(metres/size)))/vec2(8.,5.);
+                float mip=clamp(log2(max(1.,px*224./size)),0.,4.);
+                return textureLod(surface_atlas,uv,mip).rgb;
+            }
+            // Delimit broad work areas, with a quiet edge on either side of
+            // the cut. The material underneath remains continuous.
+            float work_area(float key) {
+                return smoothstep(.0,.13,.5-abs(fract(key)-.5));
             }
             """ + "\n" + DecorationShader + "\n" + WaterShader + "\n" + BarrierShader + "\n" + """
             void vertex() {
@@ -386,6 +402,16 @@ public partial class CircuitWorld : Node3D
                         float tuft=mix(stubble.g,thatch.g,.5+.42*meadow);
                         rgb+=clamp(tuft-.21,-.18,.27)*vec3(.44,.69,.32);
                         rgb+=clamp(stubble.g-stubble.r,-.14,.20)*vec3(-.25,.25,-.1);
+                        if(surface_detail && px<.85) {
+                            float region=4.*meadow+2.*dry+.41*noise(xz*.046);
+                            float style=dressing+floor(region)*3.;
+                            vec2 farm=vec2(.8*xz.x+.6*xz.y,-.6*xz.x+.8*xz.y);
+                            vec3 turf=swatch(3.,style,xz,6.,px);
+                            vec3 field=swatch(4.,style+1.,farm,12.,px);
+                            float far_bank=UV.y>0.?smoothstep(12.,42.,UV.y+meadow*8.):smoothstep(.17,.55,abs(meadow));
+                            vec3 cover=mix(turf,field,far_bank);
+                            rgb=mix(rgb,cover,.29*work_area(region)*(1.-smoothstep(.24,.85,px)));
+                        }
                         if(verge_coords.z>0.) {
                             float wear=texture(verge_grid,(xz-verge_coords.xy)*verge_coords.zw).r;
                             float cut=smoothstep(.055,.92,wear*(.90+.42*noise(xz*2.7)));
@@ -409,6 +435,8 @@ public partial class CircuitWorld : Node3D
                     float bed = noise(xz*.035)*.12 + noise(xz*.12)*.048;
                     float pebble = noise(xz*4.8)*.21*(1.-smoothstep(.1,.55,px));
                     rgb += vec3(bed*.7,bed,bed*.9) + pebble;
+                    if(surface_detail && !plan)
+                        rgb+=.14*(swatch(2.,7.,xz,6.,px)-.5)*(1.-smoothstep(.18,.56,px));
                 } else if (UV.x > 3.5) {
                     // One road mesh even when a strip has been repaved. The
                     // simulation uses the same thirds and repair cells in RoadPaving.
@@ -424,6 +452,7 @@ public partial class CircuitWorld : Node3D
                     float grains=texture(aggregate_map,xz*.34).g-.19;
                     float fleck=noise(xz*1.25);
                     float mottling=noise(xz*.073);
+                    float repair=0.;
                     if(finish==5.) {
                         vec3 asphalt=rgb+grains*.51+.023*mottling;
                         // Three unequal pours follow the arc. Sealed joints wander
@@ -482,6 +511,7 @@ public partial class CircuitWorld : Node3D
                             else outline=max(abs(along+.13*off),ay+ax*ax*(.25+.09*mod(key,6.)));
                             float border=outline-1.+.135*fleck+.06*noise(xz*4.);
                             float cut=1.-smoothstep(-.04-px*.5,.035+px*.5,border);
+                            repair=cut;
                             float age=rand2(vec2(cell,pavement.z));
                             rgb*=1.-cut*(vec3(.42,.39,.33)-.17*age);
                             rgb-=.046*detail*(1.-smoothstep(.015,.083,abs(border)));
@@ -489,6 +519,21 @@ public partial class CircuitWorld : Node3D
                         }
                     }
                     if(finish<5.) rgb+=grains*.51+.023*mottling;
+                    if(surface_detail && !plan && px<.6) {
+                        float section=road_distance/109.;
+                        float roll=dressing+3.*floor(section);
+                        float family=finish==5.?2.:0.;
+                        float style=family==2.?mod(roll,5.):roll;
+                        vec3 chip=swatch(family,style,local,family==2.?6.:4.,px);
+                        if(repair>0.) {
+                            float cell=floor(road_distance/36.);
+                            vec3 fill=swatch(1.,dressing+5.*cell,local,8.,px);
+                            chip=mix(chip,fill,repair);
+                        }
+                        // Offset aggregate and directional marks remain visible
+                        // under rubber and rain without moving a contact edge.
+                        rgb+=clamp(chip.g-.37,-.29,.29)*.16*work_area(section)*(1.-smoothstep(.18,.6,px));
+                    }
                     float side = abs(UV.y);
                     rgb += 0.029 * smoothstep(.57,.86,side);
                     if(rubber_coords.x>0.) {
@@ -563,11 +608,17 @@ public partial class CircuitWorld : Node3D
                     // Rubber and chipped paint follow distance and offset on
                     // each fitted kerb, including hand-edited grades and radii.
                     float acrossEdge=(UV.x-2.75)*4.5;
+                    if(surface_detail && !plan) {
+                        float chips=swatch(2.,6.,vec2(UV.y,acrossEdge),6.,px).g;
+                        rgb*=1.-.27*(1.-smoothstep(.11,.29,chips))*(1.-smoothstep(.14,.46,px));
+                    }
                     float line=.39+.13*sin(UV.y*.31);
                     float worn=1.-smoothstep(.043,.235,abs(acrossEdge-line));
                     float patch=noise(vec2(acrossEdge*6.,UV.y*.49));
                     rgb*=1.-(.17+.22*patch)*worn*(1.-smoothstep(.06,.32,px));
                     rgb += rib*.042;
+                } else if(UV.x>.5 && surface_detail && !plan) {
+                    rgb+=.12*(swatch(2.,5.,xz,6.,px).g-.45)*(1.-smoothstep(.11,.53,px));
                 }
                 if (UV.x > 0.5) {
                     float grain = noise(xz*.68) * .028 + noise(xz*9.) * .074 * (1.-smoothstep(.045,.22,px));
@@ -727,6 +778,8 @@ public partial class CircuitWorld : Node3D
         _finish.SetShaderParameter("slab_map",Imports.Slabs??=GD.Load<Texture2D>("res://Assets/Paving/dirty_concrete.jpg"));
         _finish.SetShaderParameter("fracture_map",Imports.Cracks??=GD.Load<Texture2D>("res://Assets/Paving/cracked_concrete.jpg"));
         _finish.SetShaderParameter("verge_map",Imports.Grass??=GD.Load<Texture2D>("res://Assets/Paving/sparse_grass.jpg"));
+        _finish.SetShaderParameter("surface_atlas",Imports.Surfaces??=GD.Load<Texture2D>("res://Assets/Paving/surface_atlas.jpg"));
+        _finish.SetShaderParameter("surface_detail",!_economy);
         _surface.MaterialOverride = _finish;
         _finish.SetShaderParameter("crowd_level",_crowdLevel);
         _surface.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
@@ -747,6 +800,7 @@ public partial class CircuitWorld : Node3D
         _roadLength=layout.Length;
         _wearRoad=layout.Road;
         _finish.SetShaderParameter("pavement",new Vector3(c.Width*.5f,RoadPaving.SlabLength,RoadPaving.Pattern(c)));
+        _finish.SetShaderParameter("dressing",(float)RoadPaving.Dressing(c));
         _finish.SetShaderParameter(_forestParam,c.Forest);
         bool airfield = c.VenueId == Heathrow.Id;
         bool city = c.VenueId == Antwerp.Id;
@@ -962,7 +1016,7 @@ public partial class CircuitWorld : Node3D
             i = j;
         }
         if (!c.Closed) return;
-        DrawGrid(layout);
+        DrawGrid(layout,c.VenueId==Indianapolis.Id);
     }
 
     // Sample both edges of the deck so a banked crossover has no gaps
@@ -1099,17 +1153,39 @@ public partial class CircuitWorld : Node3D
             Height=Mathf.Lerp(a.Height,b.Height,t), Grade=Mathf.Lerp(a.Grade,b.Grade,t), Banking=Mathf.Lerp(a.Banking,b.Banking,t), Width=Mathf.Lerp(a.Width,b.Width,t), Distance=distance };
     }
 
-    private void DrawGrid(Layout layout)
+    private void DrawGrid(Layout layout,bool bricks)
     {
         var start = SampleAt(layout.Road,layout.StartDistance);
         _batch.Align(start);
         var right = Right(start.Tangent);
-        int cols = Math.Max(6,(int)start.Width);
-        float tile = start.Width / cols;
-        for (int row = 0; row < 3; ++row)
-            for (int col = 0; col < cols; ++col)
-                _batch.Flat(start.Position + start.Tangent*tile*(row-1) + right*((col+.5f)*tile - start.Width/2),
-                    start.Tangent,tile,tile,.08f,(row + col) % 2 == 0 ? Edge : 0x1d2123);
+        if(bricks)
+        {
+            // One yard across the timing line, with staggered joints. Use the existing
+            // static paint batch so the stripe inherits the actual grade and crossfall.
+            const float yard=.9144f, rowDepth=yard/9;
+            ReadOnlySpan<uint> clay=[0x9a513c,0x854431,0xb36a4c,0x954a34,0xa65f48,0xb26a52];
+            float half=start.Width*.5f;
+            _batch.Flat(start.Position,start.Tangent,yard,start.Width,.073f,0x604e47);
+            for(int row=0;row<9;row++)
+            for(int col=0;;col++)
+            {
+                float x=(col-(row%2)*.5f)*.21f-half;
+                if(x>=half) break;
+                float lo=Math.Max(-half,x),hi=Math.Min(half,x+.21f);
+                if(hi-lo<.012f) continue;
+                var p=start.Position+start.Tangent*((row-4)*rowDepth)+right*((lo+hi)*.5f);
+                _batch.Flat(p,start.Tangent,rowDepth-.007f,hi-lo-.008f,.08f,clay[(row*37+col*13+col/7)%clay.Length]);
+            }
+        }
+        else
+        {
+            int cols = Math.Max(6,(int)start.Width);
+            float tile = start.Width / cols;
+            for (int row = 0; row < 3; ++row)
+                for (int col = 0; col < cols; ++col)
+                    _batch.Flat(start.Position + start.Tangent*tile*(row-1) + right*((col+.5f)*tile - start.Width/2),
+                        start.Tangent,tile,tile,.08f,(row + col) % 2 == 0 ? Edge : 0x1d2123);
+        }
         for (int i = 0; i < 20; ++i)
         {
             float distance = layout.StartDistance - 10 - 8*i;
