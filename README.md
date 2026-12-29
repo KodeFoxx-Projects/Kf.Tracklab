@@ -1,90 +1,82 @@
-[![TrackLab 0.6. Edit a bend, climb Monza’s banking, chase a ghost, visit the pit crew and catch a GT exhaust flash.](docs/media/06-hero.gif)](docs/media/TrackLab-Intro.mp4)
+# TrackLab · Can you teach the AI a faster corner?
 
-# TrackLab 0.6 · Race yesterday’s lap on today’s track
+Draw a hairpin. Watch the AI brake for it, take the wheel and try a later apex. Compare your speed **80 metres past the exit**. Sometimes the quickest way down the straight starts with a slower turn.
 
-> **Building 0.7 from source?** [Read the profile changes](docs/Release-0.7.md) before your first launch. Development builds start with a fresh 0.7 preview profile. Older tracks, drivers, controls, ghosts and settings stay in their previous folders. The 0.7 release profile will also start separately. The downloads below are for the published 0.6 game.
+**[Download 0.6](#get-the-game) · [Run the 0.7 preview](#run-from-source) · [First drive](#first-drive) · [Controls](#controls) · [Watch the 0.6 opening](docs/media/TrackLab-Intro.mp4)**
 
-**[Get the game](#get-the-game) · [Watch the 30-second opening](docs/media/TrackLab-Intro.mp4) · [First drive](#first-drive) · [Controls](#controls) · [Build from source](#run-from-source)**
+[![TrackLab 0.6 in motion. Edit a bend, climb Monza’s banking, chase a ghost and call the pit crew.](docs/media/06-hero.gif)](docs/media/TrackLab-Intro.mp4)
 
-Draw a circuit, take the wheel and teach the AI a faster line. Or pick one of **28 layouts at 17 venues** and chase your own ghost. Can you beat a dry lap as the light fades and the racing line fills with rubber?
+Offline single-player · Windows x64 · macOS · Keyboard, mouse and Xbox controller
 
-Try braking a car length later at the hairpin. Even if you miss the next bend, you can still give the AI a clean corner to try. Compare both lines 80 metres past the exit to find out who gained time.
+> **0.6 is the published release.** The tour below follows **0.7 in development**. The animation clips come from earlier releases. Build it locally for Practice Day, terrain generation and the new speedways. It uses a fresh [Preview profile](docs/Release-0.7.md) and leaves earlier saves alone. A future stable 0.7 build will start separately again.
 
-Offline single-player · Windows x64 and macOS · Keyboard and Xbox controller · [Still from Monza](docs/media/06-film-269.jpg) · [Changelog](CHANGELOG.md)
+## Two ways to spend a Sunday
 
-## What’s new in 0.6
-
-| Follow the concrete onto Monza’s banking | Pick a ghost to beat |
+| [Hotlap](docs/media/07-setup-hotlap.png) | [Practice Day](docs/media/07-setup-practice-day.png) |
 | --- | --- |
-| ![A Formula car rides the weathered concrete on Monza Oval.](docs/media/06-monza-slab.jpg) | ![Zolder ghost picker with a sunset lap selected and two faster alternatives.](docs/media/06-ghost-picker.jpg) |
+| Pick your starting fuel and tyres. Fuel stays fixed and routine wear is off. Set a clean solo lap and chase your ghost. | Fuel burns off and each tyre wears separately. Watch the temperatures, decide when to pit and see what the next set can do. |
 
-**Find your circuit.** [Search the library](docs/media/06-library-search.jpg) by venue, layout or saved name. Sort by length to find a quick lap. Try the [Suzuka crossing](docs/media/06-suzuka-bridge.jpg), the [Kestrel Ridge forest](docs/media/06-kestrel-layouts.jpg), [Fiorano’s two test routes](docs/media/06-fiorano-layouts.jpg) or [Ford Lommel’s handling and high-speed courses](docs/media/06-lommel-layouts.jpg). At [Monza](docs/media/06-monza-layouts.jpg), choose GP, Oval or the 10 km 1955 layout that joins the road course to the banking.
+Damage matters in both modes. If you hit the wall, open **Pause → Pit wall** to [check the engine and coolant](docs/media/07-pit-repair.png). Press **P** to request a stop. If you can’t make it back, press **T** and confirm the flatbed.
 
-**Build a flyover or repair a corner.** Draw a crossing and choose which road goes over the other. In Design, open [Surface](docs/media/06-surface-editor.jpg) with **S** or D-pad Down. Pick a section, repave one strip and shuffle the repairs. Try it at the [Zolder chicane](docs/media/06-zolder-repairs.jpg), then drive across the patch in a Clio Cup or an M2 CS.
-
-**Watch the track change.** Start a Hotlap on **Green**. Compare [the first pass](docs/media/06-green.jpg) with [the same view after repeated laps](docs/media/06-evolved.jpg), or choose **Rubbered in** to start with rubber already on the racing line. Rain gradually washes it away. Set the [clock rate](docs/media/06-hotlap-setup.jpg) to **60×** at sunset and watch [the lights take over](docs/media/06-clock-night.jpg). Your lap timer still runs in real seconds.
-
-**Race a ghost.** In **Review hotlap → Ghost laps**, choose **Automatic best** and drive a complete, clean manual lap in fixed weather. Return with the same layout, road finish and car class. Use **Matching** for the same conditions or **All laps** to try another time of day, wetness or starting grip. A lap you select stays your target even if you beat it. Deleting a recording leaves your best time and telemetry intact.
-
-### The new opening film
-
-| [Chase a ghost at Kyalami](docs/media/TrackLab-Intro.mp4) | [Hear six GT exhaust bursts](docs/media/06-afterfire-variants.wav) |
+| Call the crew | Miss the braking point |
 | --- | --- |
-| ![A Formula car follows a translucent blue ghost down Kyalami’s pit straight at sunset.](docs/media/06-film-398.jpg) | ![A flash from the GT side exhaust reflects off the wet road during an upshift.](docs/media/06-film-649.jpg) |
-
-[Watch the film with sound](docs/media/TrackLab-Intro.mp4). Follow a [repair in the designer](docs/media/06-film-123.jpg) into [the same bend at speed](docs/media/06-film-169.jpg). Listen for the concrete joints on Monza’s banks, the wheel guns in the pits and the engineer’s call after a trip through the gravel.
-
-In the game, compare the [GT on a damp night](docs/media/06-exhaust-night.jpg) with the [truck’s twin stacks](docs/media/06-exhaust-diesel.jpg). Hear the old and new mixes for [gear changes](docs/media/06-engine-ab.wav) and [gravel](docs/media/06-gravel-ab.wav). Each comparison plays the old mix first.
+| ![A Formula tyre change ends as the crew step back and signal green.](docs/media/05-pit.gif) | ![A car slides across the gravel and loses a wheel on impact.](docs/media/05-impact.gif) |
 
 ## First drive
 
-### 01 Draw a corner worth racing twice
+1. Choose **First drive · Teach the AI**. Pick a [30, 48 or 72 m corner](docs/media/05-first-drive.png) on a copy of Meadow Club. Choose **Start recorded hotlap**. The AI runs at 4× and pauses after a clean timed lap.
+2. Take the wheel before turn-in. Try braking a car length earlier so you can straighten the wheel sooner. Stay inside the limits through the exit and for another 80 m.
+3. Open **Pause → First drive → Compare lines**. Look for the point where the gap opens. Hand back with **Tab** or **View** and watch the AI test your line.
 
-Choose **First drive · Teach the AI** for a copy of Meadow Club. Tighten the bend to **30 m**, keep it at **48 m** or open it to **72 m**. Select **Start recorded hotlap**. The AI runs at 4× and pauses after setting a timed lap.
+![Circuit Zolder, turn one. The human pass is 0.150 s quicker with the same exit speed. The AI is retrying the lesson.](docs/media/07-line-review.png)
 
-[See the three Meadow Club choices](docs/media/05-first-drive.png)
+In this Zolder example the driver gained **0.150 s** and both passes ended at **153 km/h**. A quick corner can still cost time through the next bend. Watch for [a retry](docs/media/07-line-retry.png) or [a return to the previous line](docs/media/07-line-revert.png) after two consecutive slower or invalid trials. A shared lap can teach a clean corner. Solo records require a full lap under your control.
 
-![A four-turn circuit gains a chicane. The designer shows the new eight-turn layout and the truck braking guide.](docs/media/05-draw.gif)
+The coach compares your steering, braking, throttle and acceleration at 21 points through the corner. On linked turns, the AI can try your line first and then test a different pedal rhythm. It keeps the change only if it saves time past the exit and over the lap.
 
-Want to start from scratch? Choose **Open designer → New**. Place points and leave a long straight for the pits. Press **Enter** to close the loop, then **V** to select a point. Move it or change its **Radius**. Press **F5** to take your design to the garage.
+Prefer to experiment without saving a lesson? Choose **Practise privately**. [Compare two lines at Zolder](docs/media/05-lesson-compare.png) or read [how the AI evaluates a pass](docs/Corner-learning.md).
 
-### 02 Take the wheel
+## Build a circuit around two lakes
 
-Choose **Take the wheel** when First drive pauses. In a regular hotlap, press **Tab** or **View** on Xbox before the braking zone. Try moving your braking point by a car length. Turn in late, straighten the car and get back on the power. Stay inside the limits through the exit and for another 80 metres.
+| Choose the landscape | Turn a loop into a chicane |
+| --- | --- |
+| ![Terrain generator with two lakes, gentle hills and a grove.](docs/media/07-landscape.png) | ![A four-turn circuit gains a chicane and a braking guide.](docs/media/05-draw.gif) |
 
-![Two Formula cars run side by side past the Ardenne Park grandstand as the rain arrives in the opening film.](docs/media/05-drive.gif)
+Choose **Open designer → New**. Copy `TL1-1200-00000029-21223` and select **Paste → Use this terrain** to start with the landscape above. The code shares the starting land. You decide where the road goes.
 
-*Ardenne Park in the rain.* For a solo run, choose **Hotlap**, pick a circuit and car, then leave **AI driver** on. Select **Next · Weather**, fixed dry conditions and automatic tyres. Choose the time of day on **Review hotlap** and start. Try all three Snetterton layouts with the same car.
+- Leave a long straight for the pits. Draw around the water or put both ends of a [bridge](docs/media/07-bridge-upper.png) on dry land. Press **Enter** to close the loop.
+- Select a bend. Try [more banking](docs/media/07-bank-edit.png), widen the exit or [repave one strip](docs/media/07-paving-strip.png). Press **F5** to take the design to the garage.
+- Compare the braking guide in [dry conditions](docs/media/07-brake-dry.png) and [on a drying track](docs/media/07-brake-drying.png). Listen for the change as your tyres [cross different surfaces](docs/media/07-road-comparison.wav).
 
-### 03 Find the missing tenth
+### What happens if you make that hill steeper?
 
-Open **Pause → First drive → Compare lines** when both passes are ready. Follow the cyan reference and the orange attempt. Where did the gap open up?
+| Enter at 144 km/h | Enter at 234 km/h |
+| --- | --- |
+| ![The GT stays on the road as it passes the crest.](docs/media/07-crest-ground.png) | ![The same GT clears the road after the crest at higher speed.](docs/media/07-crest-flight.png) |
 
-![A private Formula lesson at Zolder goes from selecting turn 5 to driving the reference and comparing both lines.](docs/media/05-teach.gif)
+Same car, same hill. On this custom circuit the road rises 8 m in 70 m. In the faster run the tyres lose contact, the GT clears the road by 2.19 m and the [suspension compresses on landing](docs/media/07-crest-landing.png). The editor can add [gravel and barriers](docs/media/07-crest-protection.png) where the car could run wide.
 
-In [this private lesson at Zolder](docs/media/05-lesson-compare.png), the reference reaches the checkpoint **0.092 seconds sooner**. Move along the graph to see where the second line starts to lose time. Try a wider entry and run it again.
+## Find your circuit
 
-In a recorded session, **hand back with Tab or View**. The AI can evaluate a saved pass, try an uncertain line privately or stick with its old line if yours costs time. **Retry** shows what it kept. Choose **Practise privately** to experiment without saving a lesson.
+[36 layouts at 19 venues](docs/Circuit-cards.md) · Formula · GT · Truck · Clio Cup · M2 CS
 
-### 04 Bring the rain to Kyalami
+| Indianapolis · Yard of Bricks | Daytona · Infield kerbs |
+| --- | --- |
+| ![A GT car approaches the brick timing strip at sunset.](docs/media/07-bricks-chase.png) | ![Yellow kerbs and pale runoff mark a bend at Daytona.](docs/media/07-daytona-wider-entry.png) |
+
+Cross the [weathered bricks](docs/media/07-clay-tyre-paths.png) heading south on the [Indianapolis oval](docs/media/07-picker-indianapolis.png), then head north on one of four road courses. At [Daytona](docs/media/07-daytona.png), try the 31° banking before tackling the Sports Car course. The 2021 route adds a frontstretch chicane. [Compare all eight routes](docs/Speedway-Layouts.md).
+
+Choose **New layout** to edit a copy. Try the same car on [Monza’s concrete](docs/media/06-monza-slab.jpg) or crest the hill at [Kyalami](docs/media/05-kyalami-crest.png) as the sun drops.
+
+## Run it again
 
 ![Kyalami in Scene lab. The sun sets, the lights come on and the road stays wet after the rain stops.](docs/media/05-weather.gif)
 
-Start a regular **Hotlap** at [Kyalami](docs/media/05-kyalami-crest.png) with rain at sunset. Open **Pause → Scene lab** or press **Ctrl + F3**. Choose **Drive live**, pin a patch of road and stop the rain. Watch how much water is left when you come past again. The clip speeds up the weather controls.
+**Change the weather.** Open **Pause → Scene lab** or press **Ctrl + F3**. Choose **Drive live**, pin a patch of road and stop the rain. How much water is left when you come past again? Use fixed conditions for records and AI adoption.
 
-Live experiments and changing weather are untimed. Use fixed conditions for records and AI adoption.
+**Set a target.** Choose a [ghost lap](docs/media/06-ghost-picker.jpg) in Hotlap. For a like-for-like comparison, match the layout, car, starting tyres, fuel and assists. Hotlap and Practice Day keep separate records.
 
-### 05 Watch it back
-
-| A clean stop | A wet exit |
-| --- | --- |
-| ![A Formula wheel change ends as the crew step back and the release signal turns green.](docs/media/05-pit.gif) | ![The view cuts from the cockpit to a slide across the gravel and a wheel separating at the barrier.](docs/media/05-impact.gif) |
-
-Press **P** in a hotlap to call for tyres. Watch the [crew at work](docs/media/06-film-473.jpg) and the [engineer at the garage monitor](docs/media/06-film-487.jpg). If you need a lift back, choose **Pause → Flatbed** and confirm. The garage crew checks the car and repairs the damage.
-
-Caught a moment you want to keep? Open **Pause → Watch replay**. TrackLab keeps the [last five minutes of action](docs/media/06-replay-long.jpg) in memory. **Space** pauses, **← / →** step a quarter second and **Page Up / Page Down** jump between events. Press **C** for a different angle. Choose **Set start**, **Set end** and **Save clip** to keep a local replay.
-
-![Trimming a Zolder replay with the camera beside the pit wheel.](docs/media/05-replay92-PitWheel.png)
+**Watch the replay.** Choose **Pause → Watch replay**. Press **C** to change cameras, **Space** to pause and **← / →** to step a quarter second. [Trim the clip](docs/media/05-replay92-PitWheel.png) with **Set start** and **Set end**, then choose **Save clip**.
 
 ## Controls
 
@@ -97,6 +89,8 @@ Caught a moment you want to keep? Open **Pause → Watch replay**. TrackLab keep
 | Request a pit stop | P | X |
 | Call a flatbed | T, then confirm | LB, then confirm |
 | Pause | Esc | Menu |
+
+While the AI drives, press **F** or click [the speed control](docs/media/07-speed-20.png) to cycle from 1× up to 20×. Taking the wheel returns to 1×. The speed reached depends on your computer and the scene.
 
 In the designer’s braking guide, use **Page Up / Page Down** or **D-pad ← / →** to change the car. In Hotlap setup, use **LB / RB** to switch car classes.
 
@@ -113,21 +107,23 @@ For a playtest, **F8** marks a moment and **Shift + F8** reveals the local log. 
 | [Windows x64](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.6/TrackLab-0.6-20261229.014648-Windows.zip) | Open **TrackLab → TrackLab.exe**. Keep the pack and data folder beside the unsigned executable. |
 | [Mac · Apple silicon and Intel](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.6/TrackLab-0.6-20261229.014648-macOS.zip) | On macOS 14 or newer, open **TrackLab.app**. The app is ad hoc signed and unnotarized. macOS may block it. |
 
-[0.6 checksums](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.6/TrackLab-0.6-20261229.014648-SHA256SUMS.txt) · [Download the film](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.6/TrackLab-Intro.mp4) · [Installation and known issues](docs/Release-0.6.md)
+[0.6 checksums](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.6/TrackLab-0.6-20261229.014648-SHA256SUMS.txt) · [Still from Monza](docs/media/06-film-269.jpg) · [Download the film](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.6/TrackLab-Intro.mp4) · [Installation and known issues](docs/Release-0.6.md)
 
 On Windows, the first driving view can take several seconds to appear. An intermittent pause in the Rear camera during wet driving is [under investigation in #141](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/141). [Hands-on checks for Windows and Mac](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/195) continue in 0.7.
 
 ## Run from source
 
-Install Git with SHA-256 support, [Godot 4.8 .NET](https://godotengine.org/download/archive/4.8-stable/) and the [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0) specified by [global.json](global.json). Put `dotnet` on your PATH. For the preview scripts, put `godot` on your PATH or set `GODOT` to the editor executable. The first restore needs NuGet access.
+These instructions build the **0.7 preview**. For the source matching the downloadable game, replace `release/0.7` with `v0.6` in the clone command. The tag uses the same profile as the published game.
+
+Install Git with SHA-256 support, [Godot 4.8 .NET](https://godotengine.org/download/archive/4.8-stable/) and the [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0) specified by [global.json](global.json). Put `dotnet` on your PATH. For the preview scripts, put `godot` on your PATH or set `GODOT` to the editor executable. The first restore needs NuGet access. The Mac preview script also uses Python 3 to check the desktop session.
 
 ```sh
-git clone --branch v0.6 https://github.com/KodeFoxx-Projects/Kf.Tracklab.git
+git clone --branch release/0.7 https://github.com/KodeFoxx-Projects/Kf.Tracklab.git
 cd Kf.Tracklab
 dotnet build Kf.TrackLab.csproj -c Release
 ```
 
-The preview scripts build the Debug project, import assets and start the game. **The v0.6 source uses the same profile as the packaged release.** [Back up your profile](docs/Release-0.6.md#back-up-before-first-launch) before running it. Use the second command on each platform for a smoke test with temporary saves and a separate engine log.
+The preview scripts build the Debug project, import assets and start the game. Look for **Development 0.7** in About. [Find your profile and backup instructions](docs/Release-0.7.md#where-your-work-goes). Use the second command on each platform for a smoke test with temporary saves and a separate engine log.
 
 **Windows x64 · PowerShell**
 
@@ -165,6 +161,8 @@ godot --headless --path . --export-release "Windows Desktop" Builds/Windows/Trac
 
 For the versioned Windows and universal Mac archives, install Node.js and the Apple command line tools on macOS and run `bash tools/export.sh all`. Follow the [release checklist](docs/Release.md) to verify the pair. [Blender setup](tools/blender/README.md) is optional for artists. The game and build use the exported assets already in this repository.
 
+[Changelog](CHANGELOG.md) · [Menu navigation](docs/Menu-navigation.md)
+
 ## Credits and licences
 
 **Designed by Yves Schelpe and Codex · KodeFoxx**
@@ -178,13 +176,14 @@ The real-world circuits are editable approximations for play. Heights and turn r
 
 - The engine and data layer include [Godot](Assets/Godot-LICENSE.txt), [Godot third-party](Assets/GodotThirdParty-LICENSE.txt), [.NET](Assets/DotNet-LICENSE.txt), [.NET third-party](Assets/DotNetThirdParty-LICENSE.txt) and [SQLite provider](Assets/SQLite-LICENSE.txt) notices. Keep these with redistributed builds.
 - [Inter](Assets/Inter-LICENSE.txt) and [Barlow](Assets/Barlow-LICENSE.txt) use the SIL Open Font License.
-- The width controls draw on [FIA Appendix O, §7.3](https://www.fia.com/system/files/documents/appendix_o_2026_published_03112026_3.pdf#page=18). TrackLab applies one width throughout, including the grid.
+- The width controls draw on [FIA Appendix O, §7.3](https://www.fia.com/system/files/documents/appendix_o_2026_published_03112026_3.pdf#page=18). In 0.7, road widths can vary along a circuit.
 - Flag colours and meanings draw on [Formula 1’s guide to flags](https://www.formula1.com/en/latest/article/the-beginners-guide-to-formula-1-flags.T5DqOqbWI6S4Va8Y5yMld). TrackLab uses simplified rules for a single car.
 - Livery research included [Andy Werner on designing in 3D](https://prod.pdg-pcom-contenthub.pdcp.porsche.digital/stories/design/how-to-design-a-porsche-racecar-livery-with-andy-werner/) and [Andy Blackmore on fitting graphics around bodywork](https://www.fcpeuro.com/blog/qa-with-andy-blackmore-the-man-behind-fcp-euros-2019-livery). The fictional vehicles and patterns in TrackLab are original.
 - Circuit references include the [Spa-Francorchamps map](https://www.spa-francorchamps.be/assets/e70cff50-ae5d-4aaa-896b-54c8a953a357/all-plan-acces.pdf#page=3), [Nürburgring GP profile for Eifel GP](https://overcut.gg/tracks/nurburgring), [Zolder elevation profile](https://overcut.gg/tracks/zolder), [Lotus on Track's Zolder guide](https://www.lotus-on-track.com/circuit-guides/zolder/) and [Gridtime's Zolder layout](https://gridtime.aluxzenlabs.com/en/circuits/be/circuit-zolder).
 - For background on exit priority, trajectory planning and repeated-lap learning, see [Driver61](https://driver61.com/uni/different-corner-technique/), [Kapania, Subosits and Gerdes](https://arxiv.org/abs/1902.00606) and [Rosolia and Borrelli](https://arxiv.org/abs/1901.08184). TrackLab uses simpler rules for interactive editing and driving.
 - [Kenney Interface Sounds](https://kenney.nl/assets/interface-sounds), [Racing Game Menu by MintoDog](https://opengameart.org/content/racing-game-menu) and the [garage recordings](Assets/Interface-LICENSE.txt) are CC0. The game also includes four original synchronized stems. See [team radio credits](Assets/Radio-LICENSE.txt) for the voices and [the generator](tools/radio/generate.py) for offline speech assembly.
 - [vinish.dev](https://vinish.dev/free-sound-effects) supplied [engine, skid and shift sounds](Assets/Audio-LICENSE.txt) under CC BY 4.0. TrackLab loops, pitches and layers the clips. [Freesound recordings](Assets/SurfaceAudio-LICENSE.txt) and [Kenney trackside models](Assets/Trackside-LICENSE.txt) are CC0.
+- [Road and verge textures](Assets/Paving/License.txt) come from Poly Haven under CC0. See the [flag credits](Assets/Flags-LICENSE.txt) and [sponsor marks](Assets/Sponsors-LICENSE.txt) for individual sources.
 - [Joseph Sardin at BigSoundBank](Assets/Audio-LICENSE.txt) recorded the pneumatic wrench, falling metal and rain on a car roof. TrackLab uses edited excerpts under CC0.
 
 </details>

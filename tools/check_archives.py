@@ -238,6 +238,17 @@ def run_probe(game, folder, marker, *probes, project=None):
     # Only report recognized symbols. Raw logs can contain local paths and player data.
     combined = output + "\n" + console
     if process.returncode or marker not in output or FAULT.search(combined):
+        if "--session-probe" in probes:
+            # DrivingContext can contain player data. Report only the location
+            # of a matching fixed assertion label in this checkout.
+            source = Path(__file__).resolve().parents[1]/"Editor"/"SessionVerification.cs"
+            label = re.search(r"Session · ([^\r\n·\"]{1,160}) · ", combined)
+            if label and source.is_file():
+                literal = '"' + label[1] + '"'
+                lines = source.read_text(encoding="utf-8").splitlines()
+                hits = [i for i, line in enumerate(lines, 1) if literal in line]
+                if len(hits) == 1:
+                    context += f", matching label at SessionVerification.cs:{hits[0]}"
         if "--intro-controls-probe" in probes:
             context += f", intro stage={intro_failure_stage(output, console)}"
             detail = re.search(r"^INTRO_CONTEXT ([a-z-]+) (main|background)\r?$", console, re.M)

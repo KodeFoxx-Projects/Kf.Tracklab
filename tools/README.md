@@ -4,6 +4,16 @@ The hidden `.tools/` directory holds local software such as the .NET SDK and God
 
 Run from the checkout with Python 3. Use `python3` on macOS. No Python packages or MCP server are required.
 
+### Package an already tested Windows preview
+
+On Windows, run `python -B tools/package_windows.py Builds/QA07/Windows130AE Builds/Release-0.7/Preview-130AE-Windows` with a clean export from this checkout and a new destination. This needs Node and Windows PowerShell. It verifies the executable version, bundles the notices, film and manifest, inspects the ZIP and compares every extracted game file with the export. Keep the tested commit and ZIP checksum with the handoff. Several previews can share one version stamp.
+
+Run `python -B tools/verify.py --player "<extracted TrackLab.exe>" session director-replay autosave` against the extracted player. The preview helper never publishes a release. Use the paired Windows and Mac archive checks for release candidates.
+
+### Choose a check
+
+If a session check fails, the archive verifier looks up the fixed assertion text in the local `Editor/SessionVerification.cs`. A unique match gives a line number in this checkout. Use the same commit as the player. Dynamic messages and the driving context stay private.
+
 | What changed | Smallest useful command |
 |---|---|
 | Inspect per-wheel grip, pin a road sample and verify rain transitions | `python -B tools/verify.py scene-lab` (see [live controls](../logging.md)) |

@@ -79,7 +79,11 @@ The board prefers official values. Where those are missing, it uses a clean sect
 
 At 120 physics steps per second the game checks whether any intact tyre reaches the track, including the painted edge. It projects the tyre shoulders using the wheelbase and the car's heading. Riding a kerb is legal while a tyre still touches the line or road. All four beyond the line invalidates the lap. Pit entries, damage and safety rules still apply. New recordings log the first track-limits loss and store boundary status with the 10 Hz trace.
 
-The coach samples lateral position and speed at 21 equally spaced points from entry through exit. On normal tracks the gates sit 55–78 metres on either side of the apex. Drive the whole split yourself. A handoff inside the gates breaks the sample.
+The coach compares passes at 21 equally spaced points from entry through exit. At each point it can record your line, speed, applied throttle and brake, steering request, steering response and acceleration both along and across the car. Steering is a signed fraction of available lock. The acceleration readings use g. On normal tracks the gates sit 55–78 metres on either side of the apex. Drive the whole split yourself. A handoff inside the gates breaks the sample.
+
+On linked turns, the AI tests the line first. If it wins and every pass was unassisted, the AI can test a second version with small pace changes. For example, unwinding the wheel sooner while accelerating harder can suggest an earlier throttle pickup. The AI checks that the car is turning and loading in the same direction. It still drives with its own steering and grip limits.
+
+The second version has to beat the line alone by more than 0.010 s on each of two flying laps and at both downstream checks. It also has to beat the original plan. If only the line wins, the AI keeps that line without the pedal adjustment.
 
 After you cross the exit gate, the split time is fixed. The coach waits for the car to clear another 80 m, capped at a tenth of the lap on short tracks. Either driver can finish this stretch. Leaving the track, pitting, a safety interruption or a recovery during the check discards the attempt. For example, a fast Turn 11 at Zolder that sends the car off at Turn 12 just 24 m later cannot replace a good line.
 
