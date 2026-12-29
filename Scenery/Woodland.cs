@@ -18,6 +18,7 @@ public partial class CircuitWorld
     private Vector3 _eye3D, _direction;
     private float _halfAngle;
     private int _left, _top, _columns, _rows, _stride;
+    private LandRecipe? _treeLand;
     private const float Cell = 9;
     private const float TileWidth = 144;
     // Keep the same minimum coverage after moving 90m. The full view,
@@ -411,10 +412,10 @@ public partial class CircuitWorld
     // Recheck the exclusion zone during a drag, without regenerating the forest.
     private void CullTrees(Circuit c, Layout layout)
     {
-        if (_stride == 0) SeedTrees(c,layout);
+        if (_stride == 0 || _treeLand!=c.Land) SeedTrees(c,layout);
         Array.Clear(_cleared);
         for (int i=0; i < layout.Road.Length; i += 4)
-            Reserve(_cleared,layout.Road[i].Position,c.Width/2+38);
+            Reserve(_cleared,layout.Road[i].Position,layout.Road[i].Width/2+38);
         for (int i=0; i < layout.Pit.Length; i += 4)
             Reserve(_cleared,layout.Pit[i].Position,53);
         foreach (var prop in _placed)
@@ -497,6 +498,7 @@ public partial class CircuitWorld
 
     private void SeedTrees(Circuit c, Layout layout)
     {
+        _treeLand=c.Land;
         V min = new(-440,-280), max = new(440,280);
         if (c.Points.Count >= 3)
         {
@@ -506,6 +508,11 @@ public partial class CircuitWorld
                 min = V.Min(min,k.Position);
                 max = V.Max(max,k.Position);
             }
+        }
+        if(c.Land!=null)
+        {
+            min=V.Min(min,new(-600));
+            max=V.Max(max,new(600));
         }
         foreach (var grove in _trees) grove.Clear();
 
@@ -526,6 +533,7 @@ public partial class CircuitWorld
         V nw = snetterton ? Snetterton.Point(50,350) : default;
         V se = snetterton ? Snetterton.Point(973,740) : default;
         if (_cleared.Length < area) _cleared = new bool[area];
+        if(c.Land?.Trees==0) return;
         bool extensive = area > 78000;
         if (extensive)
         {
@@ -552,7 +560,7 @@ public partial class CircuitWorld
                 float patch = .36f*MathF.Sin(x*.37f + y*.16f) + .27f*MathF.Cos(y*.49f - x*.1f)
                     + .28f*MathF.Sin(x*.18f-y*.21f) + .18f*MathF.Cos(y*.13f + x*.09f);
                 // A fixed spatial seed keeps trees still when the circuit bounds change.
-                uint state = unchecked((uint)(x*73856093 ^ y*19349663 ^ 776923));
+                uint state = unchecked((uint)(x*73856093 ^ y*19349663 ^ 776923 ^ (c.Land?.Seed??0)));
                 float Jitter()
                 {
                     state ^= state << 13;
@@ -567,6 +575,8 @@ public partial class CircuitWorld
                 bool outfield = outside > 0;
                 float density = c.Forest ? (outfield ? .73f : extensive ? .63f : .38f)
                     : outfield ? .28f : -.03f;
+                if(c.Land is {} land)
+                    density=land.Trees switch {1=>-.33f,2=>-.03f,_=>.45f};
                 if(highveld) density-=.44f;
                 density -= 2.1f * Mathf.SmoothStep(.35f,1, outside);
                 if (Jitter() > patch+density) continue;

@@ -6,6 +6,61 @@ using System.Threading.Tasks;
 namespace TrackLab;
 public partial class Studio
 {
+    async Task VerifyLandscape(Action<bool,string> Check,Func<Task> Frame,Func<string,Task> Capture)
+    {
+        EnterStudio();
+        var original=track;
+        double delay=saveDelay;
+        Open(Dialog.Library);
+        await Frame();
+        Activate(targets.Single(t=>t.Click==BlankCircuit));
+        await Frame();
+        Check(dialog==Dialog.Landscape && landDraft.Preset==LandPreset.Flat,"library terrain preview");
+        PreviewLand(LandRecipe.Create(LandPreset.Lakeside,41));
+        var first=landDraft;
+        selectedPad=3;
+        usingPad=true;
+        await Frame();
+        ulong start=Time.GetTicksUsec();
+        for(int i=0;i<20;i++)
+        {
+            var last=landDraft;
+            using var a=new InputEventJoypadButton {Device=3,Pressed=true,ButtonIndex=JoyButton.A};
+            HandlePad(a);
+            a.Pressed=false;
+            HandlePad(a);
+            Check(last.Seed!=landDraft.Seed && last==landDraft with {Seed=last.Seed},"seed only, press "+i);
+            if(i<10) await Frame();
+        }
+        GD.Print($"20 previews incl. 10 redraws in {(Time.GetTicksUsec()-start)/1000} ms");
+        await Frame();
+        Check(landHistory.Count==21 && FocusedTarget().Click==RerollLand,"reroll history and focus");
+        for(int i=0;i<20;i++) PreviousLand();
+        Check(landDraft==first,"recover initial choice");
+        await Capture("Landscape-Lakes");
+        CancelDialog();
+        await Frame();
+        Check(dialog==Dialog.Library && original==track && saveDelay==delay && FocusedTarget().Click==BlankCircuit,
+            "cancel touched original or lost focus");
+        CancelDialog();
+        _Input(new InputEventKey{CtrlPressed=true,Keycode=Key.N,Pressed=true});
+        Check(dialog==Dialog.Landscape,"editor terrain preview");
+        PreviewLand(first);
+        UseLand();
+        Check(track.Land==first && track.Points.Count==0,"accept before road");
+        StartSculpt();
+        System.Numerics.Vector2 p=new(325,340);
+        float before=LandRecipe.Ground(track,p);
+        SculptAt(p);
+        Check(LandRecipe.Ground(track,p)>before,"raise");
+        Undo();
+        Check(LandRecipe.Ground(track,p)==before,"undo stroke");
+        Undo(true);
+        Check(LandRecipe.Ground(track,p)>before,"redo stroke");
+        await Capture("Landscape-Brush");
+        GD.Print("Landscape probe passed");
+    }
+
     void VerifySprayWake()
     {
         static void Check(bool ok,string detail)
@@ -259,6 +314,17 @@ public partial class Studio
             void Click(Vector2 pos,bool twice=false) { Mouse(pos,true,twice); Mouse(pos,false); }
             void Move(Vector2 pos) => _GuiInput(new InputEventMouseMotion { Position=pos });
             await Frame();
+            if(OS.GetCmdlineUserArgs().Contains("--landscape-probe"))
+            {
+                SetProcess(false);
+                try
+                {
+                    await VerifyLandscape(Check,Frame,Capture);
+                }
+                finally { SetProcess(true); }
+                BeginShutdown();
+                return;
+            }
             if(OS.GetCmdlineUserArgs().Contains("--fps-probe"))
             {
                 await VerifyPerformanceDisplay(Frame,Capture);

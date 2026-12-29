@@ -74,6 +74,7 @@ public partial class Studio
         {
             if (Plan)
             {
+                if(mode==Mode.Sculpt) DrawBrush();
                 DrawReference();
                 DrawMap();
                 SectorPins();
@@ -116,7 +117,7 @@ public partial class Studio
             else if (layout.Conflict is { } problem) ConflictBanner(problem);
             else if (mode == Mode.Chicane) Banner("Drag sideways from a straight to shape a chicane",High);
             else if (mode == Mode.Draw && !track.Closed)
-                Banner(track.Points.Count < 3 ? "Click to place each point" : "Click the first point or press Enter to close",High);
+                Banner(TerrainPrompt(),High);
             else if (mode == Mode.Pit) Banner("Choose the start and pit straight",High);
             else if (mode == Mode.Kerbs) Banner("Click a road edge to place kerbs",Accent);
         }
@@ -180,7 +181,7 @@ public partial class Studio
         IconButton(new(w-326,15,38,38),"undo",history.CanUndo ? ()=>Undo():null,"Undo  ·  Ctrl / Cmd + Z");
         IconButton(new(w-284,15,38,38),"redo",history.CanRedo ? ()=>Undo(true):null,"Redo  ·  Ctrl / Cmd + Shift + Z");
         Line(w-231,20,w-231,48,Divider);
-        Button(new(w-215,15,88,38),"New",()=>Switch(new Circuit()),"plus",false,"Start a blank circuit",true);
+        Button(new(w-215,15,88,38),"New",BlankCircuit,"plus",false,"Start a blank circuit",true);
         Button(new(w-114,15,94,38),"Save",()=>Open(Dialog.Save),"save",true,"Save a copy to the library");
     }
     void StatusBar()
@@ -219,6 +220,7 @@ public partial class Studio
         {
             if (view==View.Orbit) Tip("Drag","Orbit");
             else if (mode==Mode.Draw) { Tip("Click",track.Closed?"Insert corner":"Place point"); if (!track.Closed) Tip("Enter","Close circuit"); }
+            else if (mode==Mode.Sculpt) { Tip("Click","Shape land"); }
             else if (mode==Mode.Kerbs) { Tip("Click","Add / remove"); Tip("Shift + click","Restore auto"); }
             else if (mode==Mode.Pit) Tip("Click","Place pit lane");
             else if (mode==Mode.Pan) Tip("Drag","Move map");
@@ -306,7 +308,8 @@ public partial class Studio
         Box(new Rect2(x,y,Dock,Size.Y-y),Panel);
         Line(x,y,x,Size.Y,Divider);
         void Rule(float at)=>Line(l,at,r,at,Divider);
-        if (mode is Mode.Props or Mode.Align or Mode.Calibrate) { DrawMapPanel(l,y,w); return; }
+        if (mode is Mode.Props or Mode.Align or Mode.Calibrate or Mode.Sculpt) { DrawMapPanel(l,y,w); return; }
+        if(EditingRoad) { DrawRoadTools(l,y,w); return; }
         Button(new(l,y+17,w-160,36),"Map tools",()=>SetMode(Mode.Align),hint:"Trace a map or add objects  ·  M");
         Button(new(r-154,y+17,74,36),"Barriers",OpenBarriers,hint:"Inspect runoff and change barriers  ·  J / X");
         Button(new(r-74,y+17,74,36),"Surface",OpenPaving,hint:"Road finish and repairs  ·  S / D-pad down");
@@ -331,7 +334,7 @@ public partial class Studio
         Label("Paint",r-55,y+258,13,Text,bold);
         Register(paint,OpenKerbPaint,"Kerb paint, emblem and circuit flag   ·   Shift + K   /   Y",pad:PadFocus.Item);
         Rule(y+284);
-        Label("Pit lane",l,y+310,17,Text,bold);
+        Button(new(l,y+293,149,34),"Road & pit tools",ToggleRoadTools,hint:"Point width, banking and timing line  ·  R / RS");
         Label(layout.Pit.Length>0?Number(layout.Pit[^1].Distance,"0")+" m":"Pending",r,y+310,14,layout.Pit.Length>0?Dim:Warning,bold,1);
 
         float cy=y+333;

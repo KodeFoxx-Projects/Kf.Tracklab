@@ -19,11 +19,6 @@ public partial class Studio
         Open(Dialog.Library);
     }
 
-    void BlankCircuit()
-    {
-        Open(Dialog.None);
-        Switch(new Circuit());
-    }
     float opening, orbitTime;
     readonly AudioStreamPlayer music=new();
     RaceCar? displayCar;

@@ -18,6 +18,8 @@ PROBES = {
     "keyboard": "Keyboard menus passed",
     "intro-controls": "Intro controls probe passed",
     "loading": "Loading screen probe passed",
+    "landscape": "Landscape probe passed",
+    "hotlap-setup": "Hotlap setup passed",
     "pit-crew": "Pit crew probe passed",
 }
 TOOLS = [
@@ -94,12 +96,16 @@ def respond(req):
     return {"result": result}
 
 
-def serve():
+def prepare():
     os.chdir(ROOT)
     dotnet = LOCAL / "dotnet"
     if (dotnet / ("dotnet.exe" if os.name == "nt" else "dotnet")).is_file():
         os.environ["DOTNET_ROOT"] = str(dotnet)
         os.environ["PATH"] = str(dotnet) + os.pathsep + os.environ.get("PATH", "")
+
+
+def serve():
+    prepare()
     for line in sys.stdin.buffer:
         try:
             req = json.loads(line)
@@ -127,7 +133,18 @@ if __name__ == "__main__":
             with config.open("x", encoding="utf-8") as file:
                 file.write(section)
         print("TrackLab Godot MCP configured for this checkout. Restart Codex to load it.")
+    elif len(sys.argv) > 2 and sys.argv[1] == "--check":
+        names = sys.argv[2:]
+        if any(name not in PROBES for name in names):
+            sys.exit("Choose from " + ", ".join(PROBES))
+        prepare()
+        try:
+            print(tool("godot_project", {}))
+            for name in names:
+                print(tool("godot_probe", {"probe": name}))
+        except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as error:
+            sys.exit(str(error))
     elif len(sys.argv) == 1:
         serve()
     else:
-        sys.exit("Usage: godot_mcp.py [--setup]")
+        sys.exit("Usage: godot_mcp.py [--setup | --check PROBE ...]")

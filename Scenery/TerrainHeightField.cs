@@ -21,6 +21,7 @@ internal sealed class TerrainHeightField
     private bool _flat;
     private Layout _layout = null!;
     private float[] _base = [], _dist = [], _near = [], _sum = [], _weight = [];
+    private float[] _bankBlend = [];
     private int[] _nearest = [], _indices = [];
     private Vector3[] _points = [];
     private Vector2[] _types = [];
@@ -50,17 +51,32 @@ internal sealed class TerrainHeightField
             {
                 lo = V.Min(lo,sample.Position);
                 hi = V.Max(hi,sample.Position);
-                float rise=Math.Abs(CircuitWorld.BankGrade(sample))*_half;
+                _half=Math.Max(_half,sample.Width*.5f);
+                float rise=Math.Abs(CircuitWorld.BankGrade(sample))*sample.Width*.5f;
                 min = Math.Min(min,sample.Height-rise);
                 max = Math.Max(max,sample.Height+rise);
             }
         }
         else if (c.Points.Count > 0) min = max = c.Points[0].Elevation;
 
-        float datum = (min+max)*.5f;
-        if (_flat && min==max && datum==_datum) return;
+        bool authored=c.Land!=null || c.Sculpt is {Count:>0} || c.Points.Exists(k=>k.WaterBridge);
+        if(authored)
+        {
+            lo=V.Min(lo,new(-600)); hi=V.Max(hi,new(600));
+            if(DecorationField.Bounds(c) is {} bounds)
+            {
+                lo=V.Min(lo,bounds.Low); hi=V.Max(hi,bounds.High);
+            }
+            if(c.Sculpt!=null) foreach(var edit in c.Sculpt)
+            {
+                V centre=new(edit.X,edit.Y);
+                lo=V.Min(lo,centre-new V(edit.Radius)); hi=V.Max(hi,centre+new V(edit.Radius));
+            }
+        }
+        float datum = c.Land!=null?0:(min+max)*.5f;
+        if (!authored && _flat && min==max && datum==_datum) return;
         _datum = datum;
-        _flat = min == max;
+        _flat = !authored && min == max;
         if (_flat)
         {
             Allocate(2,2);
@@ -78,17 +94,19 @@ internal sealed class TerrainHeightField
             // Quantise grid sizes to reuse buffers across adjacent pointer positions.
             int pad = fast ? 16 : 38;
             _origin = lo - new V(pad*_step);
+            if(authored) _origin=new(MathF.Floor(_origin.X/_step)*_step,MathF.Floor(_origin.Y/_step)*_step);
             int Count(float extent) => ((int)MathF.Ceiling(extent/_step) + pad*2 + 15)/16*16 + 1;
             Allocate(Count(size.X),Count(size.Y));
             if (_first.Length < _points.Length) _first = new int[_points.Length];
             else Array.Clear(_first,0,_points.Length);
-            ShapeLandscape(l.Road);
+            if(c.Land==null) ShapeLandscape(l.Road);
+            if(authored) ShapeLand(c);
             Array.Fill(_dist,float.MaxValue);
             Array.Clear(_sum);
             Array.Clear(_weight);
             Project(l.Road,false,fast);
             Project(l.Pit,true,fast);
-            Conform(pad);
+            Conform(pad,authored,authored && c.Props!=null && l.HasBridge);
             CutPavement(l.Road,false,clearance);
             CutPavement(l.Pit,true,clearance);
         }
@@ -123,6 +141,61 @@ internal sealed class TerrainHeightField
             _indices[offset++] = k+1;
             _indices[offset++] = k+columns;
             _indices[offset++] = k+columns+1;
+        }
+    }
+
+    // Sample the seed at fixed world positions even before a road exists.
+    // Stamp only the grid cells touched by each brush, in authoring order.
+    private void ShapeLand(Circuit c)
+    {
+        for(int i=0;i<_points.Length;i++)
+        {
+            int x=i%_cols,y=i/_cols;
+            V p=_origin+new V(x,y)*_step;
+            _points[i]=new Vector3(p.X,c.Land?.Height(p)??RoadLandscape(x,y),p.Y);
+        }
+        if(c.Sculpt!=null) foreach(var edit in c.Sculpt)
+        {
+            int x0=Math.Max(0,(int)((edit.X-edit.Radius-_origin.X)/_step));
+            int x1=Math.Min(_cols-1,(int)((edit.X+edit.Radius-_origin.X)/_step));
+            int y0=Math.Max(0,(int)((edit.Y-edit.Radius-_origin.Y)/_step));
+            int y1=Math.Min(_rows-1,(int)((edit.Y+edit.Radius-_origin.Y)/_step));
+            for(int y=y0;y<=y1;y++)
+            for(int x=x0;x<=x1;x++)
+            {
+                ref var v=ref _points[y*_cols+x];
+                v.Y=edit.Apply(new(v.X,v.Z),v.Y);
+            }
+        }
+        if(c.Props==null) return;
+        if(_layout.HasBridge)
+        {
+            if(_bankBlend.Length<_points.Length) _bankBlend=new float[_points.Length];
+            Array.Fill(_bankBlend,1f,0,_points.Length);
+        }
+        foreach(var prop in c.Props)
+        {
+            if(!PropPlacement.IsWater(prop.Kind)) continue;
+            var lake=new LandRecipe.Basin(c,prop);
+            var (width,length)=PropPlacement.Size(prop);
+            float radius=.5f*MathF.Sqrt(width*width+length*length)+72;
+            int x0=Math.Max(0,(int)((prop.X-radius-_origin.X)/_step));
+            int x1=Math.Min(_cols-1,(int)((prop.X+radius-_origin.X)/_step));
+            int y0=Math.Max(0,(int)((prop.Y-radius-_origin.Y)/_step));
+            int y1=Math.Min(_rows-1,(int)((prop.Y+radius-_origin.Y)/_step));
+            for(int y=y0;y<=y1;y++)
+            for(int x=x0;x<=x1;x++)
+            {
+                ref var v=ref _points[y*_cols+x];
+                V p=new(v.X,v.Z);
+                v.Y=lake.Shape(p,v.Y);
+                // A raised landing must not pull the lake up with it.
+                if(_layout.HasBridge && lake.Covers(p,18))
+                {
+                    int i=y*_cols+x;
+                    _bankBlend[i]=Math.Min(_bankBlend[i],lake.Covers(p,6)?0:lake.Covers(p,12)?.5f:1);
+                }
+            }
         }
     }
 
@@ -164,7 +237,7 @@ internal sealed class TerrainHeightField
             }
             V rel=s.Position-_origin;
             int column=(int)MathF.Round(rel.X/_step), row=(int)MathF.Round(rel.Y/_step);
-            V slope = pit ? axis*(s.Grade/Math.Max(.1f,V.Dot(axis,s.Tangent))) : s.Tangent*s.Grade+SurfaceMap.Right(s.Tangent)*CircuitWorld.BankGrade(s);
+            V slope = pit && !_layout.PitEntryDistance.HasValue ? axis*(s.Grade/Math.Max(.1f,V.Dot(axis,s.Tangent))) : s.Tangent*s.Grade+SurfaceMap.Right(s.Tangent)*CircuitWorld.BankGrade(s);
             int x0=Math.Max(0,column-r), x1=Math.Min(_cols-1,column+r);
             int y0=Math.Max(0,row-r), y1=Math.Min(_rows-1,row+r);
             for (int y=y0; y<=y1; ++y)
@@ -205,8 +278,8 @@ internal sealed class TerrainHeightField
             var sample=path[i];
             if(sample.OnBridge) continue;
             var normal=new V(-sample.Tangent.Y,sample.Tangent.X);
-            float left=pit ? 5 : Math.Max(_half+4.5f,clearance.Gravel(i,-1).stop+2);
-            float right=pit ? 5 : Math.Max(_half+4.5f,clearance.Gravel(i,1).stop+2);
+            float left=pit ? 5 : Math.Max(sample.Width*.5f+4.5f,clearance.Gravel(i,-1).stop+2);
+            float right=pit ? 5 : Math.Max(sample.Width*.5f+4.5f,clearance.Gravel(i,1).stop+2);
             // Keep the banks behind the lower guardrails, including at the
             // deck ends where the upper road pulls the hillside sharply up.
             if(sample.UnderBridge)
@@ -214,7 +287,7 @@ internal sealed class TerrainHeightField
                 left=Math.Max(left,clearance.Edge(i,-1).Offset+1);
                 right=Math.Max(right,clearance.Edge(i,1).Offset+1);
             }
-            float grade=pit ? sample.Grade*V.Dot(normal,axis)/Math.Max(.1f,V.Dot(sample.Tangent,axis)) : CircuitWorld.BankGrade(sample);
+            float grade=pit && !_layout.PitEntryDistance.HasValue ? sample.Grade*V.Dot(normal,axis)/Math.Max(.1f,V.Dot(sample.Tangent,axis)) : CircuitWorld.BankGrade(sample);
             int count=(int)MathF.Ceiling((left+right)/spacing);
             for (int k=0;k<=count;++k)
             {
@@ -239,25 +312,32 @@ internal sealed class TerrainHeightField
         }
     }
 
-    private void Conform(int pad)
+    private float RoadLandscape(int x,int y)
     {
         int columns = _cols/BaseStride+2;
+        int k=(y/BaseStride)*columns + x/BaseStride;
+        float u=(float)(x%BaseStride)/BaseStride, v=(float)(y%BaseStride)/BaseStride;
+        float high=Mathf.Lerp(_base[k],_base[k+1],u);
+        float low=Mathf.Lerp(_base[k+columns],_base[k+columns+1],u);
+        return Mathf.Lerp(high,low,v);
+    }
+
+    private void Conform(int pad,bool authored,bool waterDeck)
+    {
         for (int y=0; y<_rows; ++y)
         for (int x=0; x<_cols; ++x)
         {
             int i=y*_cols+x;
-            int k=(y/BaseStride)*columns + x/BaseStride;
-            float u=(float)(x%BaseStride)/BaseStride, v=(float)(y%BaseStride)/BaseStride;
-            float high=Mathf.Lerp(_base[k],_base[k+1],u);
-            float low=Mathf.Lerp(_base[k+columns],_base[k+columns+1],u);
-            float h=Mathf.Lerp(high,low,v);
+            float h=authored?_points[i].Y:RoadLandscape(x,y);
             if (_weight[i]>0)
             {
-                float d=MathF.Sqrt(_dist[i])-_half;
+                float d=MathF.Sqrt(_dist[i])-(_nearest[i]<0 ? _half : _layout.Road[_nearest[i]].Width*.5f);
                 float blended=Mathf.Lerp(_sum[i]/_weight[i],h,Mathf.SmoothStep(30,60,d));
                 h=Mathf.Lerp(_near[i],blended,Mathf.SmoothStep(13,44,d));
                 // Keep terrain clear of the pavement and the near edge of gravel traps.
                 if (d < Math.Max(26,_step*1.5f)) h=Math.Min(h,_near[i]);
+                if(waterDeck && _bankBlend[i]<1)
+                    h=Mathf.Lerp(h,_points[i].Y,(1-_bankBlend[i])*Mathf.SmoothStep(2,10,d));
             }
             int border=Math.Min(Math.Min(x,_cols-1-x),Math.Min(y,_rows-1-y));
             h=Mathf.Lerp(_datum,h,Mathf.SmoothStep(1,pad-4,border));
@@ -374,22 +454,24 @@ internal sealed class TerrainHeightField
             }
             var a=path[i];
             var b=path[i+1];
+            if(a.OnBridge || b.OnBridge) continue;
             V axis=b.Position-a.Position, delta=p-a.Position;
             float t=Math.Clamp(V.Dot(axis,delta)/Math.Max(.000001f,axis.LengthSquared()),0,1);
             float distance=(delta-axis*t).LengthSquared();
             if (distance>=nearest) continue;
             nearest=distance;
             exact=Mathf.Lerp(a.Height,b.Height,t);
-            if(!pit && (a.Banking!=0 || b.Banking!=0))
+            bool ramp=pit && !_layout.PitEntryDistance.HasValue;
+            if(!ramp && (a.Banking!=0 || b.Banking!=0))
                 exact+=V.Dot(delta-axis*t,SurfaceMap.Right(V.Lerp(a.Tangent,b.Tangent,t)))*
                     Mathf.Lerp(CircuitWorld.BankGrade(a),CircuitWorld.BankGrade(b),t);
-            if (pit)
+            if (ramp)
             {
                 V f=path[0].Tangent;
                 exact+=V.Dot(delta-axis*t,f)*Mathf.Lerp(a.Grade,b.Grade,t)/Math.Max(.1f,V.Dot(a.Tangent,f));
             }
         }
-        float edge=pit ? 10 : _half+3;
+        float edge=pit ? 10 : path[index].Width*.5f+3;
         return Mathf.Lerp(exact,h,Mathf.SmoothStep(edge,edge+8,MathF.Sqrt(nearest)));
     }
 }

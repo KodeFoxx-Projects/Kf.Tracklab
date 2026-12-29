@@ -416,7 +416,20 @@ public partial class Studio
         if (view!=View.Race)
         {
             if (home || deskOpen || dialog!=Dialog.None) return false;
+            if(Plan && code==JoyButton.LeftStick && mode is not (Mode.Props or Mode.Sculpt)) { StartSculpt(); return true; }
+            if(Plan && mode==Mode.Sculpt && SculptKey(code switch {
+                JoyButton.DpadLeft=>Key.Left,JoyButton.DpadRight=>Key.Right,JoyButton.DpadUp=>Key.Up,JoyButton.DpadDown=>Key.Down,
+                JoyButton.LeftShoulder=>Key.Bracketleft,JoyButton.RightShoulder=>Key.Bracketright,
+                JoyButton.LeftStick=>Key.End,JoyButton.A=>Key.Enter,JoyButton.B=>Key.V,JoyButton.X=>Key.Space,JoyButton.Y=>Key.J,
+                _=>Key.None })) return true;
             if(Plan && mode==Mode.Props && PropButton(code)) return true;
+            if(Plan && RoadToolKey(code switch {
+                JoyButton.RightStick=>Key.R, JoyButton.B when EditingRoad=>Key.R,
+                JoyButton.LeftShoulder=>Key.Pageup, JoyButton.RightShoulder=>Key.Pagedown,
+                JoyButton.DpadLeft=>Key.Left, JoyButton.DpadRight=>Key.Right,
+                JoyButton.DpadUp=>Key.Up, JoyButton.DpadDown=>Key.Down,
+                JoyButton.A=>Key.Enter, JoyButton.X=>Key.Space, JoyButton.Y=>Key.Delete,
+                _=>Key.None })) return true;
             if(BridgeKey(code switch {JoyButton.DpadLeft=>Key.Left,JoyButton.DpadRight=>Key.Right,
                 JoyButton.A=>Key.Enter,_=>Key.None})) return true;
             if(Plan && code==JoyButton.DpadUp) { OpenObjectTools(); return true; }

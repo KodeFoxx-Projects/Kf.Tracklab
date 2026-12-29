@@ -43,6 +43,7 @@ public partial class Studio
 
     static string ConflictAdvice(TrackConflict problem) => problem.Kind switch
     {
+        ConflictKind.WaterSpan => "Water crossing  ·  Open Map tools → Land and bridge the span",
         ConflictKind.PitLane => "Pit crosses road  ·  Flip the pit side or move the start",
         ConflictKind.FoldedCorner => "Folded corner  ·  Open the turn or narrow the track",
         ConflictKind.ShortPit => "Pit needs 72 m  ·  Lengthen or change the straight",

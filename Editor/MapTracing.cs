@@ -196,8 +196,11 @@ public partial class Studio
     void DrawMapPanel(float x,float y,float w)
     {
         float half=(w-8)/2;
-        Button(new(x,y+14,half,34),"Map",()=>SetMode(Mode.Align),primary:mode!=Mode.Props);
-        Button(new(x+half+8,y+14,half,34),"Objects",()=>SetMode(Mode.Props),primary:mode==Mode.Props,hint:"Place trackside objects");
+        float tab=(w-12)/3;
+        Button(new(x,y+14,tab,34),"Map",()=>SetMode(Mode.Align),primary:mode is Mode.Align or Mode.Calibrate);
+        Button(new(x+tab+6,y+14,tab,34),"Objects",()=>SetMode(Mode.Props),primary:mode==Mode.Props,hint:"Place trackside objects");
+        Button(new(x+2*tab+12,y+14,tab,34),"Land",StartSculpt,primary:mode==Mode.Sculpt,hint:"Sculpt hills or bridge a lake");
+        if(mode==Mode.Sculpt) { DrawSculpt(x,y+65,w); return; }
         y+=66;
         if(mode==Mode.Props) { if(dialog!=Dialog.ObjectTools) DrawPropPanel(x,y,w); return; }
         Label("LOCAL REFERENCE",x,y+10,12,High,bold);

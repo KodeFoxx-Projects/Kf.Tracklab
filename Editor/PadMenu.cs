@@ -191,6 +191,11 @@ public partial class Studio
             if(page.Dialog==Dialog.Library && drawnPage.Dialog==Dialog.Library && page.Subpage>=0 &&
                 drawnPage.Subpage>=0 && page.Subpage!=drawnPage.Subpage)
                 padArea=firstSavedCircuit;
+            if(page.Dialog==Dialog.Library && drawnPage.Dialog==Dialog.Landscape)
+            {
+                foreach(var target in targets) if(target.Click==BlankCircuit) padArea=target.Area;
+                keyboardFocus=!usingPad;
+            }
             if(page.Dialog==Dialog.Library && page.Subpage>=0 && drawnPage.Subpage==int.MinValue+1 && searchCancelled)
             {
                 padArea=searchArea;

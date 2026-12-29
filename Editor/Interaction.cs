@@ -29,14 +29,14 @@ public partial class Studio
     }
     int PickRoad(Vector2 pos, float range = 15)
     {
-        float limit = Math.Max(range,zoom * (track.Width / 2 + 3));
-        float best = limit*limit/(zoom*zoom);
+        float best = float.PositiveInfinity;
         V p = Ground(pos);
         int found = -1;
         for (int i=0; i<layout.Road.Length-1; i++)
         {
             float d = V.DistanceSquared(layout.Road[i].Position,p);
-            if (d < best) { best = d; found = i; }
+            float radius=Math.Max(range/zoom,layout.Road[i].Width/2+3);
+            if (d < best && d<radius*radius) { best = d; found = i; }
         }
         return found;
     }
@@ -124,6 +124,7 @@ public partial class Studio
         }
         if (Input.IsKeyPressed(Key.Space) || (Plan && mode == Mode.Pan)) { drag = Drag.Pan; return; }
         if (view == View.Orbit) { drag = Drag.Orbit; return; }
+        if(mode==Mode.Sculpt) { SculptAt(Ground(pointer)); return; }
         if (mode==Mode.Props) { PropPress(); return; }
         if (mode==Mode.Calibrate) { MeasureReference(); return; }
         if (mode==Mode.Align)
@@ -142,7 +143,7 @@ public partial class Studio
         if (mode == Mode.Pit)
         {
             if (segment < 0 || !track.Closed) { Notify("Select a straight on a closed circuit"); return; }
-            Change(() => { track.PitSegment = segment; track.PitEnabled = true; });
+            Change(() => { track.PitSegment = segment; track.PitEntryDistance=track.PitExitDistance=null; track.PitEnabled = true; });
             SetMode(Mode.Edit);
             if (layout.Pit.Length == 0) Notify("Lengthen the straight for the pit lane");
             return;
@@ -256,7 +257,7 @@ public partial class Studio
                 track.Points[selected] = track.Points[selected] with { Radius = radius };
                 break;
             case Drag.Banking:
-                float roll=MathF.Round((fraction*2-1)*Geometry.MaxBanking*2)*.5f;
+                float roll=MathF.Round((fraction*2-1)*Geometry.MaxBanking,1);
                 if(roll==track.Points[selected].Banking) return;
                 track.Points[selected]=track.Points[selected] with { Banking=roll };
                 break;
@@ -457,6 +458,7 @@ public partial class Studio
             if (dialog==Dialog.Setup && mixing) { FinishDrag(); mixing=false; QueueRedraw(); }
             else if (dialog != Dialog.None) CancelDialog();
             else if (drag != Drag.None) FinishDrag(true);
+            else if (EditingRoad) ToggleRoadTools();
             else if (Plan && mode==Mode.Props) CancelScenery();
             else if (view == View.Lap) SetView(beforeLap);
             else if (view == View.Orbit) SetView(View.Plan);
@@ -492,7 +494,7 @@ public partial class Studio
                 case Key.S: Open(Dialog.Save); break;
                 case Key.D: CopyTrack(track); break;
                 case Key.O: Open(Dialog.Library); break;
-                case Key.N: Switch(new Circuit()); break;
+                case Key.N: BlankCircuit(); break;
                 default: return;
             }
         }
@@ -509,7 +511,9 @@ public partial class Studio
         else if (k.Keycode == Key.L) SetView(View.Lap);
         else if (Plan)
         {
+            if(SculptKey(k.Keycode)) { GetViewport().SetInputAsHandled(); return; }
             if(mode==Mode.Props && PropKey(k.Keycode)) { GetViewport().SetInputAsHandled(); return; }
+            if(RoadToolKey(k.Keycode,k.ShiftPressed)) { GetViewport().SetInputAsHandled(); return; }
             if(BridgeKey(k.Keycode)) { GetViewport().SetInputAsHandled(); return; }
             switch (k.Keycode)
             {

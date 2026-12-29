@@ -858,7 +858,8 @@ public partial class CircuitWorld : Node3D
         bool hasPit = pit.Length > 1;
         V pitOrigin = hasPit ? pit[0].Position : default;
         V axis = hasPit ? V.Normalize(pit[^1].Position - pitOrigin) : V.UnitX;
-        _pitAxis = axis;
+        bool custom=layout.PitEntryDistance.HasValue;
+        _pitAxis = custom ? default : axis;
         V offset = Right(axis) * layout.PitSide;
         float openAt = float.PositiveInfinity, closeAt = float.NegativeInfinity;
         float mergeAt = 0, returnAt = 0;
@@ -882,7 +883,7 @@ public partial class CircuitWorld : Node3D
             Ribbon(a,b,-4,4,-.14f,0x4c5156,1,true);
             for (int side = -1; side <= 1; side += 2)
                 Ribbon(a,b,side*3.55f,side*3.92f,-.1f,Edge,pit:true);
-            if (away > half + 4 && (int)(a.Distance / 5) % 2 == 0)
+            if ((custom ? Math.Min(a.Distance,pit[^1].Distance-a.Distance)>Math.Min(95,pit[^1].Distance*.3f) : away > half + 4) && (int)(a.Distance / 5) % 2 == 0)
                 Ribbon(a,b,-.14f,.14f,-.1f,0xe3cd73,pit:true);
         }
         if (hasPit)
@@ -892,7 +893,7 @@ public partial class CircuitWorld : Node3D
             _batch.Align(centre,pit);
             // Custom pits without room for a building still need an apron.
             if(bay.Offset>0)
-                _batch.Flat(centre.Position+offset*(bay.Offset*.5f+2.9f),axis,
+                _batch.Flat(centre.Position+Right(bay.Forward)*layout.PitSide*(bay.Offset*.5f+2.9f),bay.Forward,
                     Math.Max(16,bay.Reach*1.52f),bay.Offset+.6f,-.175f,0x939b95,1);
             DrawPitBox(centre with {Position=bay.Position,Tangent=bay.Forward});
         }
@@ -900,8 +901,10 @@ public partial class CircuitWorld : Node3D
         for (int i = 0; i + 1 < road.Length;)
         {
             var a = road[i];
+            half=a.Width*.5f;
+            float? pitOffset=custom && hasPit ? Geometry.PitOffset(layout,a.Distance) : null;
             float along = V.Dot(a.Position - pitOrigin, axis);
-            bool nearMerge = hasPit && Math.Abs(V.Dot(a.Position-pitOrigin,offset)) < 1f
+            bool nearMerge = custom ? pitOffset.HasValue : hasPit && Math.Abs(V.Dot(a.Position-pitOrigin,offset)) < 1f
                 && along >= openAt-25 && along <= closeAt+25
                 && (along < mergeAt+25 || along > returnAt-25);
             int j = i+1;
@@ -909,6 +912,8 @@ public partial class CircuitWorld : Node3D
             // combine shallow arcs while preserving exact starts and ends of kerbs.
             if (!nearMerge)
                 while (j+1 < road.Length && j-i < 12 && road[j].Segment == a.Segment
+                    && road[j].Width==a.Width && road[j+1].Width==a.Width
+                    && road[j].Banking==a.Banking && road[j+1].Banking==a.Banking
                     && road[j].EdgeInset==a.EdgeInset && road[j+1].EdgeInset==a.EdgeInset
                     && RoadPaving.Base(c,road[j])==RoadPaving.Base(c,a)
                     && !a.OnBridge && !road[j].OnBridge && !road[j+1].OnBridge
@@ -928,7 +933,8 @@ public partial class CircuitWorld : Node3D
             {
                 bool nearPit = hasPit && side == layout.PitSide && Math.Abs(V.Dot(a.Position-pitOrigin,offset)) < 1f
                     && along >= openAt && along <= closeAt;
-                bool merge = nearPit && (along < mergeAt || along > returnAt);
+                bool merge = custom ? side==layout.PitSide && pitOffset is {} lane && Math.Abs(lane)<=half+5
+                    : nearPit && (along < mergeAt || along > returnAt);
                 bool kerb = side == -1 ? a.LeftKerb : a.RightKerb;
                 if (!merge || (i % 3 == 0))
                     Ribbon(a,b,side*(half-SurfaceMap.WhiteLineInner),side*(half-SurfaceMap.WhiteLineOuter),.045f,Edge,inset:side);
@@ -956,7 +962,7 @@ public partial class CircuitWorld : Node3D
             i = j;
         }
         if (!c.Closed) return;
-        DrawGrid(c,layout);
+        DrawGrid(layout);
     }
 
     // Sample both edges of the deck so a banked crossover has no gaps
@@ -965,6 +971,7 @@ public partial class CircuitWorld : Node3D
     void DrawBridgeSpan(Sample a,Sample b,float half)
     {
         float reach=half+Geometry.BridgeShoulder+.24f;
+        float delta=(b.Width-a.Width)*.5f;
         const float slab=.56f;
         static Vector3 Point(Sample s,float d,float depth)=>
             At(s.Position+Right(s.Tangent)*d,EdgeHeight(s,d)-depth);
@@ -973,8 +980,11 @@ public partial class CircuitWorld : Node3D
         foreach(int sign in new[]{-1,1})
         {
             float edge=sign*reach;
-            void Web(float d,float from,float to,uint colour)=>
-                _batch.Quad(Point(a,d,from),Point(a,d,to),Point(b,d,to),Point(b,d,from),colour);
+            void Web(float d,float from,float to,uint colour,float fraction=1)
+            {
+                float e=d+sign*delta*fraction;
+                _batch.Quad(Point(a,d,from),Point(a,d,to),Point(b,e,to),Point(b,e,from),colour);
+            }
             Web(edge,.09f,.32f,0xc3c7c7);
             Web(edge,.32f,slab,0x678083);
             Web(edge+.01f*sign,.47f,slab,0x99a9aa);
@@ -983,11 +993,11 @@ public partial class CircuitWorld : Node3D
             void Girder(float fraction)
             {
                 float centre=edge*fraction;
-                Web(centre+.08f,slab,1.12f,0x344953);
-                Web(centre-.08f,slab,1.12f,0x405b63);
-                Ribbon(a,b,centre+.30f,centre-.30f,-1.16f,0x738a8d);
-                Web(centre+.30f,1.07f,1.16f,0x96a6a4);
-                Web(centre-.30f,1.07f,1.16f,0x96a6a4);
+                Web(centre+.08f,slab,1.12f,0x344953,fraction);
+                Web(centre-.08f,slab,1.12f,0x405b63,fraction);
+                Ribbon(a,b,centre+.30f,centre-.30f,-1.16f,0x738a8d,edgeWeight:fraction);
+                Web(centre+.30f,1.07f,1.16f,0x96a6a4,fraction);
+                Web(centre-.30f,1.07f,1.16f,0x96a6a4,fraction);
             }
             Girder(.88f);
             Girder(.20f);
@@ -998,7 +1008,7 @@ public partial class CircuitWorld : Node3D
         {
             var centre=support && a.OnBridge?b:a;
             Vector3 axis=At(centre.Tangent,centre.Grade);
-            float span=reach*.96f,thick=support?.57f:.13f,depth=support?1.32f:1.04f;
+            float span=(centre.Width*.5f+Geometry.BridgeShoulder+.24f)*.96f,thick=support?.57f:.13f,depth=support?1.32f:1.04f;
             var l=Point(centre,-span,depth);
             var r=Point(centre,span,depth);
             var lift=Vector3.Up*(depth-slab);
@@ -1012,7 +1022,7 @@ public partial class CircuitWorld : Node3D
                 // High-contrast bearing blocks and fascia stiffeners.
                 for(int sign=-1;sign<=1;sign+=2)
                 {
-                    var q=Point(centre,sign*(reach+.02f),slab);
+                    var q=Point(centre,sign*(centre.Width*.5f+Geometry.BridgeShoulder+.26f),slab);
                     var h=Vector3.Up*(slab-.1f);
                     _batch.Quad(q-arm,q+arm,q+arm+h,q-arm+h,support?0xe1b855u:0xbfc6bf);
                 }
@@ -1020,6 +1030,7 @@ public partial class CircuitWorld : Node3D
         }
         if(a.OnBridge==b.OnBridge) return;
         var end=a.OnBridge?b:a;
+        reach=end.Width*.5f+Geometry.BridgeShoulder+.24f;
         var left=Point(end,-reach,slab);
         var right=Point(end,reach,slab);
         var baseLeft=left with {Y=Math.Min(left.Y,_terrain.HeightAt(end.Position-Right(end.Tangent)*reach)-1)};
@@ -1054,17 +1065,18 @@ public partial class CircuitWorld : Node3D
     static float EdgeHeight(Sample sample,float offset)=>sample.Height+BankGrade(sample)*offset;
 
     private void Ribbon(Sample a, Sample b, float from, float to, float y, uint color, float texture = 0, bool pit=false,
-        int paving=0,int inset=0,bool apron=false)
+        int paving=0,int inset=0,bool apron=false,float edgeWeight=1)
     {
         V r = Right(a.Tangent), s = Right(b.Tangent);
         float ay=a.Height+y, by=b.Height+y;
         // The ramps turn across the grade of the main straight. Retain its longitudinal
         // slope at both edges so the pit surface joins the road without a step.
-        float da=pit ? a.Grade*V.Dot(r,_pitAxis)/Math.Max(.1f,V.Dot(a.Tangent,_pitAxis)) : BankGrade(a);
-        float db=pit ? b.Grade*V.Dot(s,_pitAxis)/Math.Max(.1f,V.Dot(b.Tangent,_pitAxis)) : BankGrade(b);
+        float da=pit && _pitAxis!=default ? a.Grade*V.Dot(r,_pitAxis)/Math.Max(.1f,V.Dot(a.Tangent,_pitAxis)) : BankGrade(a);
+        float db=pit && _pitAxis!=default ? b.Grade*V.Dot(s,_pitAxis)/Math.Max(.1f,V.Dot(b.Tangent,_pitAxis)) : BankGrade(b);
         float shade=Math.Clamp(1+a.Grade*(a.Tangent.X*.51f+a.Tangent.Y*.42f),.7f,1.3f);
         float af=from-inset*a.EdgeInset,at=to-inset*a.EdgeInset;
-        float bf=from-inset*b.EdgeInset,bt=to-inset*b.EdgeInset;
+        float taper=pit?0:(b.Width-a.Width)*.5f*edgeWeight;
+        float bf=from-inset*b.EdgeInset+Math.Sign(from)*taper,bt=to-inset*b.EdgeInset+Math.Sign(to)*taper;
         static float Blend(Sample point)=>.6f+.4f*Math.Clamp((point.Banking-2)/3,0,1);
         _batch.Quad(At(a.Position+r*af,ay+af*da),At(a.Position+r*at,ay+at*da),
             At(b.Position+s*bt,by+bt*db),At(b.Position+s*bf,by+bf*db),color,texture,shade,
@@ -1084,19 +1096,19 @@ public partial class CircuitWorld : Node3D
         var b = road[hi];
         float t = Mathf.Clamp((distance - a.Distance) / Math.Max(.001f, b.Distance - a.Distance),0,1);
         return a with { Position = V.Lerp(a.Position,b.Position,t), Tangent = V.Lerp(a.Tangent,b.Tangent,t),
-            Height=Mathf.Lerp(a.Height,b.Height,t), Grade=Mathf.Lerp(a.Grade,b.Grade,t), Banking=Mathf.Lerp(a.Banking,b.Banking,t), Distance=distance };
+            Height=Mathf.Lerp(a.Height,b.Height,t), Grade=Mathf.Lerp(a.Grade,b.Grade,t), Banking=Mathf.Lerp(a.Banking,b.Banking,t), Width=Mathf.Lerp(a.Width,b.Width,t), Distance=distance };
     }
 
-    private void DrawGrid(Circuit c, Layout layout)
+    private void DrawGrid(Layout layout)
     {
         var start = SampleAt(layout.Road,layout.StartDistance);
         _batch.Align(start);
         var right = Right(start.Tangent);
-        int cols = Math.Max(6,(int)c.Width);
-        float tile = c.Width / cols;
+        int cols = Math.Max(6,(int)start.Width);
+        float tile = start.Width / cols;
         for (int row = 0; row < 3; ++row)
             for (int col = 0; col < cols; ++col)
-                _batch.Flat(start.Position + start.Tangent*tile*(row-1) + right*((col+.5f)*tile - c.Width/2),
+                _batch.Flat(start.Position + start.Tangent*tile*(row-1) + right*((col+.5f)*tile - start.Width/2),
                     start.Tangent,tile,tile,.08f,(row + col) % 2 == 0 ? Edge : 0x1d2123);
         for (int i = 0; i < 20; ++i)
         {
@@ -1107,7 +1119,7 @@ public partial class CircuitWorld : Node3D
             _batch.Align(frame);
             if (V.Dot(frame.Tangent, start.Tangent) < .99f) break;
             var normal = Right(frame.Tangent);
-            var p = frame.Position + normal * ((i % 2 == 0 ? 1 : -1) * c.Width * .21f);
+            var p = frame.Position + normal * ((i % 2 == 0 ? 1 : -1) * frame.Width * .21f);
             _batch.Flat(p,frame.Tangent,.38f,3.2f,.07f,Edge);
             for (int side = -1; side <= 1; side += 2)
                 _batch.Flat(p - frame.Tangent + normal*side*1.41f,frame.Tangent,2,.38f,.07f,Edge);

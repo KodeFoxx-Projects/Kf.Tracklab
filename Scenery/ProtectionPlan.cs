@@ -54,8 +54,8 @@ public sealed partial class ClearanceMap
             Deck:alignment[index].Deck);
     }
 
-    public bool Guardrail(int index,int side)=>Edge(index,side).Offset==_halfWidth+WallGap &&
-        Edge(index+1,side).Offset==_halfWidth+WallGap && Face(index,side).Material!=BarrierMaterial.Open;
+    public bool Guardrail(int index,int side)=>Edge(index,side).Offset==HalfWidth(index)+WallGap &&
+        Edge(index+1,side).Offset==HalfWidth(index+1)+WallGap && Face(index,side).Material!=BarrierMaterial.Open;
 
     // Measure along the lap, never in plan distance. A fast road directly
     // overhead must not inherit the runoff on the lower approach.
@@ -119,8 +119,9 @@ public sealed partial class ClearanceMap
         {
             float length=pit[^1].Distance;
             int bays=Math.Min(18,(int)(length*.46f/12));
-            var axis=pit[0].Tangent;
-            var centre=TrackEquipment.At(pit,length*.5f).Position-new V(-axis.Y,axis.X)*(6.5f*layout.PitSide);
+            var mid=TrackEquipment.At(pit,length*.5f);
+            var axis=layout.PitEntryDistance.HasValue ? V.Normalize(mid.Tangent) : pit[0].Tangent;
+            var centre=mid.Position-new V(-axis.Y,axis.X)*(6.5f*layout.PitSide);
             // A merge ramp can obstruct one end of the longest wall even
             // when the centre bays have space. Keep both end cushions and
             // shorten the straight section until the full footprint clears.
@@ -137,6 +138,7 @@ public sealed partial class ClearanceMap
         for(int i=0;i<n;i++)
         {
             var s=alignment[i];
+            float half=HalfWidth(i);
             float d=s.Distance;
             var before=Tangent(alignment,d-reach,closed);
             var after=Tangent(alignment,d+reach,closed);
@@ -162,7 +164,12 @@ public sealed partial class ClearanceMap
             float distance=portals?[i]??float.PositiveInfinity;
             bool portal=distance<=42+.65f*approach;
             bool pitZone=false;
-            if(pit.Length>1)
+            if(pit.Length>1 && layout.PitEntryDistance is {} from && layout.PitExitDistance is {} to)
+            {
+                float travelled=(d-from+layout.Length)%layout.Length;
+                pitZone=travelled<=(to-from+layout.Length)%layout.Length+20 || layout.Length-travelled<=20;
+            }
+            else if(pit.Length>1)
             {
                 var rel=s.Position-pit[0].Position;
                 var dir=pit[0].Tangent;
@@ -175,7 +182,7 @@ public sealed partial class ClearanceMap
                 // The lower road must not punch a hole in the upper rail.
                 if(s.OnBridge)
                 {
-                    plan[Slot(i,side)]=new(BarrierMaterial.SteelRail,_halfWidth+Geometry.BridgeShoulder,
+                    plan[Slot(i,side)]=new(BarrierMaterial.SteelRail,half+Geometry.BridgeShoulder,
                         approach,approach,0,false,false,false);
                     continue;
                 }
@@ -196,27 +203,27 @@ public sealed partial class ClearanceMap
                 }
                 bool pitGap=pitZone && side==layout.PitSide;
                 float wanted=(outside || portal) && !pitGap?target:0;
-                float maxOffset=_halfWidth+Math.Max(WallGap+1,7.5f+21*wanted);
+                float maxOffset=half+Math.Max(WallGap+1,7.5f+21*wanted);
                 bool checkLand=portal || wanted>0 || Street || oval || forest || manual!=null;
-                float land=checkLand?Limit(s,side,_halfWidth,maxOffset,portal):maxOffset;
+                float land=checkLand?Limit(s,side,half,maxOffset,portal):maxOffset;
                 if(layout.Objects.Length>0) land=ObjectLimit(layout.Objects,s,side,land);
                 if(banks.Count>0) land=BankLimit(s,side,land);
-                float strength=Math.Clamp((land-_halfWidth-7.5f)/21,0,wanted);
+                float strength=Math.Clamp((land-half-7.5f)/21,0,wanted);
                 bool bed=strength>4f/21;
-                float offset=_halfWidth+(bed?6.5f+21*strength:WallGap);
+                float offset=half+(bed?6.5f+21*strength:WallGap);
                 if(portal && !pitGap)
                 {
                     float verge=5.1f+Math.Min(2.9f,distance*.09f)+21*strength;
-                    offset=Math.Min(land-1.25f,_halfWidth+verge);
-                    offset=Math.Max(_halfWidth+3,offset);
-                    strength=Math.Min(strength,Math.Max(0,(offset-_halfWidth-5.1f)/21));
+                    offset=Math.Min(land-1.25f,half+verge);
+                    offset=Math.Max(half+3,offset);
+                    strength=Math.Min(strength,Math.Max(0,(offset-half-5.1f)/21));
                 }
                 // Evaluate the missed turn and a smaller countersteer slide.
                 // Both use the same wet escape across the actual verge widths.
                 bool kerb=side<0?s.LeftKerb:s.RightKerb;
-                float escape=offset-_halfWidth;
-                var (start,stop)=GravelProfile(strength);
-                float paved=Street?escape:Math.Min(escape,start>0?start-_halfWidth:kerb?4.4f:portal?3:1.5f);
+                float escape=offset-half;
+                var (start,stop)=GravelProfile(strength,half);
+                float paved=Street?escape:Math.Min(escape,start>0?start-half:kerb?4.4f:portal?3:1.5f);
                 float gravel=Math.Min(stop-start,escape-paved);
                 float grass=escape-paved-gravel;
                 float work=paved*4.6f+gravel*5.4f+grass*2.9f;
@@ -266,7 +273,7 @@ public sealed partial class ClearanceMap
                 if(previous.Material==BarrierMaterial.Open || edge.Material==BarrierMaterial.Open) continue;
                 float max=previous.Offset+.29f*V.Distance(alignment[k].Position,alignment[j].Position);
                 if(edge.Offset<=max) continue;
-                edge=edge with {Offset=max,Strength=Math.Min(edge.Strength,Math.Max(0,(max-_halfWidth-5.1f)/21))};
+                edge=edge with {Offset=max,Strength=Math.Min(edge.Strength,Math.Max(0,(max-HalfWidth(j)-5.1f)/21))};
             }
         }
         if(closed)

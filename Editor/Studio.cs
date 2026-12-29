@@ -10,11 +10,11 @@ namespace TrackLab;
 /// <summary>Editor state and edit transactions. Domain and storage use metres independent of screen scale.</summary>
 public partial class Studio : Control
 {
-    enum Mode { Edit, Draw, Pan, Kerbs, Pit, Chicane, Props, Align, Calibrate }
+    enum Mode { Edit, Draw, Pan, Kerbs, Pit, Chicane, Props, Align, Calibrate, Sculpt }
     enum View { Plan, Orbit, Lap, Race }
     enum Drag { None, Knot, Pan, Orbit, Width, Radius, Seek, Elevation, Graph, Turntable, PaintHue, PaintTone, Chicane, Banking, Align, Prop, River }
     enum Dialog { None, Library, Save, Help, Themes, Setup, Graphics, About, Telemetry, Tyres, KerbPaint, TestTracks, Layouts,
-        StartWeather, StartTyres, StartReview, Barriers, FirstDrive, ObjectTools, Paving, GhostLibrary }
+        StartWeather, StartTyres, StartReview, Barriers, FirstDrive, ObjectTools, Paving, GhostLibrary, Landscape }
     const float Header = 68, Footer = 38, Dock = 292;
     readonly CircuitWorld world = new();
     readonly Trackside details = new();
@@ -466,7 +466,7 @@ public partial class Studio : Control
         Change(() =>
         {
             if (track.PitSegment >= index) track.PitSegment++;
-            track.Points.Insert(index, new Knot(p.X, p.Y, 45,Elevation:elevation??(index>0?track.Points[index-1].Elevation:0)));
+            track.Points.Insert(index, new Knot(p.X, p.Y, 45,Elevation:elevation??(track.Land!=null || track.Sculpt!=null?LandRecipe.Ground(track,p):index>0?track.Points[index-1].Elevation:0)));
             selected = index;
         });
         return true;
@@ -480,13 +480,14 @@ public partial class Studio : Control
     void Open(Dialog panel)
     {
         ulong opened=Time.GetTicksUsec();
-        if(panel==Dialog.Library && dialog is not (Dialog.Layouts or Dialog.Save))
+        if(dialog==Dialog.Landscape) { landPreview?.Dispose(); landPreview=null; }
+        if(panel==Dialog.Library && dialog is not (Dialog.Layouts or Dialog.Save or Dialog.Landscape))
         {
             libraryQuery="";
             libraryOrder=LibraryOrder.Name;
         }
         searchDraft=null;
-        if(panel is not (Dialog.Library or Dialog.Layouts or Dialog.Save)) choosingHotlap=false;
+        if(panel is not (Dialog.Library or Dialog.Layouts or Dialog.Save or Dialog.Landscape)) choosingHotlap=false;
         if(dialog==Dialog.Paving) { pavingImage?.Dispose(); pavingImage=null; }
         if(dialog==Dialog.GhostLibrary) { ghostOptions=matchingGhosts=[]; deletingGhost=null; }
         if(dialog==Dialog.KerbPaint)
@@ -540,6 +541,12 @@ public partial class Studio : Control
     }
     void CancelDialog()
     {
+        if(dialog==Dialog.Landscape)
+        {
+            Open(landPage<0?Dialog.None:Dialog.Library);
+            if(landPage>=0) page=landPage;
+            return;
+        }
         if(dialog==Dialog.Library && searchDraft!=null)
         {
             searchDraft=null;

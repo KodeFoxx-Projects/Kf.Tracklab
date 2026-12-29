@@ -16,6 +16,7 @@ public sealed partial class ClearanceMap
     public bool Street {get; private set;}
     public float WallGap => Street ? 6f : 8;
     private float _halfWidth;
+    private float HalfWidth(int index)=>alignment[index].Width>0 ? alignment[index].Width*.5f : _halfWidth;
     internal readonly List<(V Centre,V Span,V Depth)> Grandstands=[];
 
     public void Build(Layout layout, float halfWidth, bool forest = false, bool street = false)
@@ -50,12 +51,12 @@ public sealed partial class ClearanceMap
     }
 
     public (float start, float stop) Gravel(int index, int side)
-        => GravelProfile(Edge(index,side).Strength);
+        => GravelProfile(Edge(index,side).Strength,HalfWidth(index));
 
-    private (float start,float stop) GravelProfile(float strength)
+    private static (float start,float stop) GravelProfile(float strength,float halfWidth)
     {
         if (strength <= .001f) return (0,0);
-        float start = _halfWidth+4.5f;
+        float start = halfWidth+4.5f;
         return (start+3*strength,start+21*strength);
     }
 
@@ -66,7 +67,9 @@ public sealed partial class ClearanceMap
             V p = samples[i].Position;
             var key = (Cell(p.X),Cell(p.Y));
             _tiles.TryGetValue(key,out int head);
-            _probes[_count] = new Probe(p,radius,head,samples[i].OnBridge);
+            float local=samples[i].Width>0 ? samples[i].Width*.5f+2 : radius;
+            _maxRadius=Math.Max(_maxRadius,local);
+            _probes[_count] = new Probe(p,local,head,samples[i].OnBridge);
             _tiles[key] = ++_count;
         }
     }

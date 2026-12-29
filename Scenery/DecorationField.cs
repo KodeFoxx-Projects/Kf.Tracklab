@@ -127,6 +127,8 @@ internal sealed class DecorationField
         Func<V,float> mark=Stamp;
         foreach(var point in samples)
         {
+            if(point.OnBridge) continue;
+            if(pitSide==0 && point.Width>0) range=point.Width*.5f+1+step;
             centre=point.Position;
             V extent=new(range);
             Paint(centre-extent,centre+extent,0,mark);

@@ -38,6 +38,7 @@ internal readonly struct TrackGrid
 internal sealed class WetTrack
 {
     readonly TrackGrid _grid;
+    readonly Layout? _variableWidth;
     readonly float[] _drainage, _tracks;
     double _level, _refill;
     public float Level => (float)_level;
@@ -46,6 +47,7 @@ internal sealed class WetTrack
     {
         _level=level;
         _grid=new(layout.Length,circuit.Width*.5f);
+        if(circuit.Points.Exists(p=>p.Width.HasValue)) _variableWidth=layout;
         _drainage=new float[_grid.Columns*_grid.Rows];
         _tracks=new float[_drainage.Length];
         for(int i=0;i<_grid.Columns;i++)
@@ -55,7 +57,12 @@ internal sealed class WetTrack
             // Low points collect water. Positive banking drains to the right.
             float hollow=Math.Clamp(Geometry.HeightAt(layout,d-25)+Geometry.HeightAt(layout,d+25)
                 -2*Geometry.HeightAt(layout,d),-1,1);
-            float bank=Math.Clamp(Geometry.BankingAt(layout,d)/6,-1,1);
+            // Model drainage by the cross-slope component of gravity. Keep
+            // steep banks distinct instead of flattening everything past 6°.
+            float slope=MathF.Sin(Geometry.BankingAt(layout,d)*(MathF.PI/180));
+            float bank=slope/MathF.Sqrt(.012f+slope*slope);
+            float half=_variableWidth==null?_grid.HalfWidth:Geometry.WidthAt(layout,d)*.5f;
+            if(_variableWidth!=null) sample=sample with { Width=2*half };
             float phase=MathF.Tau*i/_grid.Columns;
             float patch=phase*Math.Max(1,MathF.Round(layout.Length/87));
             float ripple=phase*Math.Max(1,MathF.Round(layout.Length/43));
@@ -68,7 +75,7 @@ internal sealed class WetTrack
                 float texture=.058f*MathF.Sin(patch+side*2)+.04f*MathF.Sin(ripple-side*5);
                 // Modest design adjustments to retained water. Bilinear
                 // sampling blends the same film for grip, AI and rendering.
-                float retention=RoadPaving.At(circuit,sample,d,side*_grid.HalfWidth) switch
+                float retention=RoadPaving.At(circuit,sample,d,side*half) switch
                 {
                     RoadFinish.Fresh=>-.04f,
                     RoadFinish.Concrete=>.02f,
@@ -114,6 +121,9 @@ internal sealed class WetTrack
     // locked stationary wheel from draining a whole patch by waiting there.
     public float Sample(float distance,float offset,float travel=0,bool untouched=false)
     {
+        // The texture stretches edge to edge. Convert plan metres to that
+        // same coordinate so the outside lane leaves a visible dry line.
+        if(_variableWidth!=null) offset*=2*_grid.HalfWidth/Math.Max(1,Geometry.WidthAt(_variableWidth,distance));
         var (a,b,u,v)=_grid.Cells(distance,offset);
         float amount=Math.Abs(offset)<=_grid.HalfWidth ? .18f*travel*_grid.PerMetre : 0;
         float Corner(int k,float weight)

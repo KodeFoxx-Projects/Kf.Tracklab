@@ -23,6 +23,7 @@ public partial class Studio
     void Fit()
     {
         var (low, high) = Bounds(layout);
+        if(track.Land!=null && track.Points.Count==0) { low=new(-600); high=new(600); }
         var scenery=DecorationField.Bounds(track);
         if(scenery is {} area)
         {

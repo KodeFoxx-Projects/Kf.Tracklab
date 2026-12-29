@@ -18,11 +18,11 @@ public partial class CircuitWorld
         _moduleCaps.Clear();
         if (layout.Road.Length < 2) return;
         var road = layout.Road;
-        float half = c.Width / 2;
         for (int i = 0; i + 1 < road.Length; ++i)
         {
             var a=road[i];
             var b=road[i+1];
+            float half=a.Width*.5f,end=b.Width*.5f;
             for(int side=-1;side<=1;side+=2)
             {
                 var face=_clearance.Face(i,side);
@@ -32,17 +32,17 @@ public partial class CircuitWorld
                     // A continuous paved escape strip, including straight exits
                     // without an apex kerb. Leave any raised kerb unobstructed.
                     bool kerb=side<0?a.LeftKerb:a.RightKerb;
-                    float inner=side*(half+(kerb?2.25f:1.5f)),outer=side*(half+3);
-                    Strip(a,b,inner,inner,outer,outer,-.016f,0x347a71,1);
-                    Strip(a,b,outer-side*.14f,outer-side*.14f,outer,outer,-.009f,Edge,1);
+                    float inner=side*(half+(kerb?2.25f:1.5f)),outer=side*(half+3),delta=side*(end-half);
+                    Strip(a,b,inner,inner+delta,outer,outer+delta,-.016f,0x347a71,1);
+                    Strip(a,b,outer-side*.14f,outer+delta-side*.14f,outer,outer+delta,-.009f,Edge,1);
                 }
                 var (ia,wa) = _clearance.Gravel(i,side);
                 var (ib,wb) = _clearance.Gravel(i+1,side);
                 if (wa == 0 && wb == 0) continue;
                 if (wa == 0) ia = wa = half+1.5f;
-                if (wb == 0) ib = wb = half+1.5f;
-                Strip(a,b,side*(half+.5f),side*(half+.5f),side*wa,side*wb,-.34f,_venue.Gravel,5);
-                Strip(a,b,side*half,side*half,side*ia,side*ib,-.29f,0x538582,1);
+                if (wb == 0) ib = wb = end+1.5f;
+                Strip(a,b,side*(half+.5f),side*(end+.5f),side*wa,side*wb,-.34f,_venue.Gravel,5);
+                Strip(a,b,side*half,side*end,side*ia,side*ib,-.29f,0x538582,1);
             }
         }
         if (layout.Pit.Length > 1) DrawPaddock(c,layout);
@@ -56,11 +56,11 @@ public partial class CircuitWorld
         var edge=_clearance.Edge(i,side);
         float oa=side*edge.Offset,ob=side*_clearance.Edge(i+1,side).Offset;
         float ha=EdgeHeight(a,oa),hb=EdgeHeight(b,ob);
-        float start=side*(half+1.5f);
+        float start=side*(half+1.5f),stop=side*(b.Width*.5f+1.5f);
         var innerA=a.Position+Right(a.Tangent)*start;
-        var innerB=b.Position+Right(b.Tangent)*start;
+        var innerB=b.Position+Right(b.Tangent)*stop;
         var a0=At(innerA,EdgeHeight(a,start));
-        var b0=At(innerB,EdgeHeight(b,start));
+        var b0=At(innerB,EdgeHeight(b,stop));
         var a1=At(face.A,ha);
         var b1=At(face.B,hb);
         if(!a.OnBridge && !b.OnBridge && _terrain.Shoulder(a0,a1,b1,b0))
@@ -154,7 +154,7 @@ public partial class CircuitWorld
         var p = frame.Position;
         var f = frame.Tangent;
         var r = Right(f);
-        float span = c.Width+6;
+        float span = Geometry.WidthAt(layout,frame.Distance)+6;
         Box(p,f,1.3f,span+1,5.7f,7.1f,0x29343b);
         Box(p,f,1.5f,span+1,7.1f,7.3f,0xd3dbda);
         for (int side = -1; side <= 1; side+=2)

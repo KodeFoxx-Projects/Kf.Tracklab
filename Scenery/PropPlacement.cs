@@ -7,17 +7,6 @@ public static partial class PropPlacement
 {
     public const int Limit = 64;
 
-    public static bool IsWater(PropKind kind) => kind is PropKind.Pond or PropKind.Lake;
-
-    // Both the 2D editor and the 3D banks use this bounded shoreline.
-    public static V Shore(PropKind kind,float angle)
-    {
-        var (s,c)=MathF.SinCos(angle);
-        float phase=kind==PropKind.Lake ? 1.65f : -.62f;
-        float radius=.86f+.09f*MathF.Sin(3*angle+phase)+.043f*MathF.Sin(5*angle-phase);
-        return new V(c,s)*radius;
-    }
-
     // Sample the whole rectangle in the prop's frame, not just the centre
     // and banks. Reject steep sites instead of levelling the driving surface.
     public static bool WaterLevel(TrackProp prop,Func<V,float> ground,out float surface)

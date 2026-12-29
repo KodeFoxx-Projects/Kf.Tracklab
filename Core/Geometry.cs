@@ -5,10 +5,10 @@ using System.Numerics;
 namespace TrackLab;
 
 /// <summary>Converts a polygonal design into tangent straights and circular fillets.</summary>
-public static class Geometry
+public static partial class Geometry
 {
     public const float MinPitStraight = 72f;
-    public const float MaxBanking = 18f;
+    public const float MaxBanking = 31f;
     public const float BridgeClearance = 6f;
     public const float BridgeShoulder = 3f;
     const float Epsilon = 0.01f;
@@ -22,6 +22,7 @@ public static class Geometry
         public Vector2 In, Out;
         public float Angle, HalfTan, Requested, Trim, Radius, ExitDistance, ApexDistance;
         public float Bank, EntryBank, ExitBank;
+        public float Width, EntryWidth, ExitWidth;
         public readonly Vector2 Entry => Knot.Position - Trim * In;
         public readonly Vector2 Exit => Knot.Position + Trim * Out;
     }
@@ -50,7 +51,15 @@ public static class Geometry
         bool closed = c.Closed && count >= 3;
         int spans = closed ? count : count - 1;
         float width = float.IsFinite(c.Width) ? MathF.Max(1f, c.Width) : 16f;
-        float minRadius = width * .5f + .5f;
+        float maxWidth=width;
+        for(int i=0;i<count;i++)
+        {
+            ref var k=ref corners[i];
+            k.Width=k.Knot.Width is >=1 and <=100 ? k.Knot.Width.Value : width;
+            maxWidth=Math.Max(maxWidth,k.Width);
+            k.EntryWidth=k.ExitWidth=width;
+        }
+        float minRadius = maxWidth * .5f + .5f;
         float perimeter = 0f;
         for (int i = 0; i < spans; ++i)
         {
@@ -93,14 +102,20 @@ public static class Geometry
         }
 
         var runs = closed ? PitRuns(corners, count, c.PitSegment) : Array.Empty<Run>();
-        ReservePitStraight(corners, runs, c.PitSegment, minRadius);
+        if(c.PitEntryDistance==null) ReservePitStraight(corners, runs, c.PitSegment, minRadius);
         int folded = -1;
         for (int i = 0; i < count; ++i)
         {
             ref Corner k = ref corners[i];
-            if (k.HalfTan == 0f) continue;
+            if (k.HalfTan == 0f)
+            {
+                k.EntryWidth=k.ExitWidth=k.Width;
+                if(float.IsFinite(k.Knot.Banking))
+                    k.EntryBank=k.ExitBank=k.Bank=Math.Clamp(k.Knot.Banking,-MaxBanking,MaxBanking);
+                continue;
+            }
             k.Radius = k.Trim / k.HalfTan;
-            if (k.Radius <= width * .5f && folded < 0) folded = i;
+            if (k.Radius <= Math.Max(k.Width,width) * .5f && folded < 0) folded = i;
             if (k.Radius * MathF.Abs(k.Angle) < 2f * Epsilon) k.Trim = k.Radius = 0f;
             radii[k.Index] = k.Radius;
             // Limit the roll rate on a short fillet. It cannot safely carry
@@ -112,11 +127,14 @@ public static class Geometry
         {
             ref var a=ref corners[i];
             ref var b=ref corners[(i+1)%count];
+            if(a.Radius==0 || b.Radius==0) continue;
+            float gap=Vector2.Distance(a.Exit,b.Entry);
+            float weight=1-Math.Clamp((gap-4)/24,0,1);
+            if(a.Width!=width || b.Width!=width)
+                a.ExitWidth=b.EntryWidth=float.Lerp(width,(a.Width+b.Width)*.5f,weight);
             if(a.Bank*b.Bank<=0) continue;
             // Hold the camber through a compound bend. The pit straight
             // always has at least 72 m of tangent, so both merges stay flat.
-            float gap=Vector2.Distance(a.Exit,b.Entry);
-            float weight=1-Math.Clamp((gap-4)/24,0,1);
             a.ExitBank=b.EntryBank=MathF.CopySign(Math.Min(Math.Abs(a.Bank),Math.Abs(b.Bank))*weight,a.Bank);
         }
 
@@ -141,7 +159,8 @@ public static class Geometry
             road.Add(road[0] with { Distance = distance });
         else
             road.Add(new Sample(corners[count - 1].Knot.Position, corners[count - 1].In, distance,
-                corners[spans - 1].Index, false, false));
+                corners[spans - 1].Index, false, false)
+                { Width=corners[count-1].Width, Banking=corners[count-1].Bank });
 
         var samples = road.ToArray();
         Elevate(samples, corners, count, closed);
@@ -154,14 +173,17 @@ public static class Geometry
                 samples[i]=samples[i] with {EdgeInset=Math.Min(.6f,width*.05f)*(1-t*t*(3-2*t))};
             }
         bool bridge=false;
-        TrackConflict? roadConflict = folded < 0 ? Overlap(samples, width, closed,out bridge)
+        TrackConflict? roadConflict = folded < 0 ? Overlap(samples, maxWidth, closed,out bridge)
             : new TrackConflict(ConflictKind.FoldedCorner, corners[folded].Index, corners[folded].Entry,
                 corners[folded].Index, corners[folded].Exit);
+        if (roadConflict==null && c.Props!=null && (c.Land!=null || c.Points.Exists(k=>k.WaterBridge)))
+            roadConflict=WaterBridge.Apply(c,samples,ref bridge);
         if(c.VenueId==Monza.Id && !bridge)
             for(int i=0;i<samples.Length;i++)
                 if(Monza.BelowHistoricSpan(samples[i])) samples[i]=samples[i] with {Covered=true};
-        var (selected, side, pit, pitConflict) = PlanPit(c, corners, runs, samples, width, step, roadConflict.HasValue);
-        float start=closed && distance>0 ? (selected.Distance+.6f*selected.Length)%distance : 0f;
+        var (selected, side, pit, pitConflict) = PlanPit(c, corners, runs, samples, maxWidth, step, roadConflict.HasValue);
+        float start=closed && distance>0 ? (c.StartDistance is >=0 && c.StartDistance<distance
+            ? c.StartDistance.Value : (selected.Distance+.6f*selected.Length)%distance) : 0f;
         var numbers=new int[radii.Length];
         int bends=0, first=0;
         while(first<count && corners[first].ApexDistance<start) first++;
@@ -185,6 +207,8 @@ public static class Geometry
             PitSegment = runs.Length == 0 ? -1 : selected.Index,
             PitSide = side,
             StartDistance = start,
+            PitEntryDistance = c.PitEntryDistance,
+            PitExitDistance = c.PitExitDistance,
             Pit = pit,
             PitReference = (selected.Start, selected.Tangent, selected.Distance),
             Conflict = roadConflict ?? pitConflict
@@ -243,6 +267,7 @@ public static class Geometry
 
     static void ElevatePit(Layout layout)
     {
+        if(layout.PitEntryDistance.HasValue) return;
         var reference = layout.PitReference;
         var pit = layout.Pit;
         for (int i = 0; i < pit.Length; ++i)
@@ -260,7 +285,7 @@ public static class Geometry
     internal static bool PreviewHeight(Circuit c, Layout layout, ReadOnlySpan<float> distance, int edited)
     {
         // A height edit can create or invalidate a crossing and move the pit.
-        if(layout.HasBridge || layout.Conflict is {Kind:ConflictKind.Overlap}) return false;
+        if(layout.HasBridge || layout.PitEntryDistance.HasValue || layout.Conflict is {Kind:ConflictKind.Overlap}) return false;
         int n = c.Points.Count;
         if (n is <2 or >256 || distance.Length != n || edited < 0 || edited >= n ||
             layout.Length <= 0 || distance[0] != 0 || c.Closed && n < 3) return false;
@@ -279,10 +304,13 @@ public static class Geometry
     /// <summary>Height relative to the circuit datum, using wrapped plan distance from sample zero.</summary>
     public static float HeightAt(Layout layout, float roadDistance) => ProfileAt(layout.Road, roadDistance).height;
 
-    public static float BankingAt(Layout layout,float roadDistance)
+    public static float BankingAt(Layout layout,float roadDistance) => CrossSection(layout,roadDistance).Bank;
+    public static float WidthAt(Layout layout,float roadDistance) => CrossSection(layout,roadDistance).Width;
+
+    static (float Bank,float Width) CrossSection(Layout layout,float roadDistance)
     {
         var road=layout.Road;
-        if(road.Length<2 || layout.Length<=0) return 0;
+        if(road.Length<2 || layout.Length<=0) return default;
         if(road[0].Position==road[^1].Position)
         {
             roadDistance%=layout.Length;
@@ -296,7 +324,7 @@ public static class Geometry
             if(road[m].Distance<=roadDistance)lo=m; else hi=m;
         }
         float u=(roadDistance-road[lo].Distance)/Math.Max(.00001f,road[hi].Distance-road[lo].Distance);
-        return float.Lerp(road[lo].Banking,road[hi].Banking,u);
+        return (float.Lerp(road[lo].Banking,road[hi].Banking,u),float.Lerp(road[lo].Width,road[hi].Width,u));
     }
 
     static (float height, float grade) ProfileAt(Sample[] samples, float distance)
@@ -438,6 +466,11 @@ public static class Geometry
             ? b.Length.CompareTo(a.Length) : a.Index.CompareTo(b.Index));
         int manual = Array.FindIndex(lines, line => line.Index == c.PitSegment);
         var preferred = lines[Math.Max(0, manual)];
+        if(c.PitEntryDistance is { } entry && c.PitExitDistance is { } exit)
+        {
+            var lane=FollowRoad(road,entry,exit,c.PitSide,step,out var problem);
+            return (preferred,c.PitSide,lane,problem ?? WaterBridge.PitConflict(c,lane,preferred.Index));
+        }
         if (preferred.Length < MinPitStraight)
         {
             var run = Array.Find(runs, r => r.Index == preferred.Index);
@@ -445,7 +478,7 @@ public static class Geometry
                 corners[run.First].Index, preferred.Start, corners[run.Last].Index, corners[run.Last].Entry));
         }
         var pit = BuildPit(preferred, c.PitSide, width, step);
-        var conflict = invalidRoad ? null : PitConflict(road, pit, preferred, width);
+        var conflict = invalidRoad ? null : PitConflict(road, pit, preferred, width) ?? WaterBridge.PitConflict(c,pit,preferred.Index);
         if (conflict == null) return (preferred, c.PitSide, pit, null);
         // A manually pinned pit stays where it was placed and reports the conflict.
         if (manual < 0)
@@ -456,7 +489,8 @@ public static class Geometry
                 if (line.Length < MinPitStraight) break;
                 int side = i%2 == 0 ? c.PitSide : -c.PitSide;
                 var candidate = BuildPit(line, side, width, step);
-                if (PitConflict(road, candidate, line, width) == null) return (line, side, candidate, null);
+                if (PitConflict(road, candidate, line, width) == null && WaterBridge.PitConflict(c,candidate,line.Index)==null)
+                    return (line, side, candidate, null);
             }
         }
         return (preferred, c.PitSide, pit, conflict);
@@ -493,7 +527,10 @@ public static class Geometry
             float ramp=Math.Min(length,Math.Max(24,Math.Abs(k.Bank-edge)*4));
             float blend=Math.Clamp(length*(firstHalf?u:1-u)/ramp,0,1);
             float bank=float.Lerp(edge,k.Bank,blend*blend*(3-2*blend));
-            road.Add(MakeSample(pos, tangent, distance + length * u, segment, mode) with { Banking=bank });
+            float shoulder=firstHalf?k.EntryWidth:k.ExitWidth;
+            float widthBlend=Math.Clamp(length*(firstHalf?u:1-u)/Math.Max(.001f,Math.Min(length,Math.Max(24,Math.Abs(k.Width-shoulder)*6))),0,1);
+            float width=shoulder==k.Width?shoulder:float.Lerp(shoulder,k.Width,widthBlend*widthBlend*(3-2*widthBlend));
+            road.Add(MakeSample(pos, tangent, distance + length * u, segment, mode) with { Banking=bank, Width=width });
         }
         distance += length;
     }
@@ -512,8 +549,11 @@ public static class Geometry
                 mode = b.Knot.Kerb;
             else if (a.Knot.Kerb == KerbMode.Auto && auto && MathF.Abs(a.Angle) > .5f && mid < 18f)
                 mode = a.Angle > 0 ? KerbMode.Left : KerbMode.Right;
+            float t=d/Math.Max(.001f,line.Length);
+            t=t*t*(3-2*t);
             road.Add(MakeSample(line.Start + d * line.Tangent, line.Tangent, line.Distance + d, line.Index, mode)
-                with { Banking=a.ExitBank });
+                with { Banking=a.ExitBank==b.EntryBank?a.ExitBank:float.Lerp(a.ExitBank,b.EntryBank,t),
+                    Width=a.ExitWidth==b.EntryWidth?a.ExitWidth:float.Lerp(a.ExitWidth,b.EntryWidth,t) });
         }
     }
 
@@ -593,7 +633,6 @@ public static class Geometry
         }
         Array.Sort(blocks, static (a, b) => a.Min.X.CompareTo(b.Min.X));
         // A semicircle of minimum radius spans pi * width / 2 along the road.
-        float local = .5f * MathF.PI * width;
         for (int i = 0; i < blocks.Length; ++i)
         {
             var a = blocks[i];
@@ -606,21 +645,24 @@ public static class Geometry
                 for (int v = i == j ? u + 1 : b.Start; v < b.End; ++v)
                 {
                     float separation = MathF.Abs(road[u].Distance - road[v].Distance);
+                    float clearance=.5f*(road[u].Width+road[v].Width);
+                    float local=.5f*MathF.PI*clearance;
                     if (separation <= local || closed && road[^1].Distance - separation <= local) continue;
-                    if (Vector2.DistanceSquared(road[u].Position, road[v].Position) >= width * width) continue;
+                    if (Vector2.DistanceSquared(road[u].Position, road[v].Position) >= clearance * clearance) continue;
                     int top=road[u].Height>road[v].Height?u:v, bottom=top==u?v:u;
                     var upper=road[top]; var lower=road[bottom];
                     // Test every non-local pair in the footprint, including
                     // the high edge below and low edge above on banked roads.
                     static float Roll(Sample p)=>MathF.Tan(MathF.Abs(p.Banking)*MathF.PI/180);
-                    float gap=upper.Height-lower.Height-(width*.5f+BridgeShoulder)*(Roll(upper)+Roll(lower));
+                    float gap=upper.Height-lower.Height-(upper.Width*.5f+BridgeShoulder)*Roll(upper)
+                        -(lower.Width*.5f+BridgeShoulder)*Roll(lower);
                     if(!(gap>=BridgeClearance) || Math.Abs(Vector2.Dot(upper.Tangent,lower.Tangent))>.94f ||
                        levels!=null && (levels[top]==2 || levels[bottom]==1))
                         return new(ConflictKind.Overlap, road[u].Segment, road[u].Position, road[v].Segment, road[v].Position);
                     levels??=new byte[road.Length];
                     levels[top]=1;
                     levels[bottom]=2;
-                    float roof=width*.5f+BridgeShoulder;
+                    float roof=upper.Width*.5f+BridgeShoulder;
                     if(!lower.Covered && Vector2.DistanceSquared(upper.Position,lower.Position)<=roof*roof)
                         road[bottom]=lower with { Covered=true };
                 }

@@ -26,6 +26,8 @@ internal static class PostcardCache
         Add(course.Closed?1u:0); Add(course.Forest?1u:0); Float(course.Width);
         // Geometry.Build still places pit lanes on legacy PitEnabled=false saves.
         if(course.Closed) { Add((uint)course.PitSide); Add((uint)course.PitSegment); }
+        if(course.StartDistance is float start) { Add(0x71); Float(start); }
+        if(course.PitEntryDistance is float entry) { Add(0x72); Float(entry); Float(course.PitExitDistance??0); }
         Add(course.AutoKerbs?1u:0); Add((uint)course.Pattern);
         Add(course.KerbStripe??Circuit.DefaultStripe);
         Add(course.KerbBand??Circuit.DefaultBand);
@@ -35,10 +37,18 @@ internal static class PostcardCache
         Add((uint)course.Flag);
         Add((uint)(course.Paving==RoadFinish.Auto ? course.VenuePaving : course.Paving));
         if(course.PatchSeed!=0) Add(0x200u+course.PatchSeed);
+        if(course.Land is {} land) foreach(char c in land.Code) Add(c);
+        if(course.Sculpt!=null) foreach(var edit in course.Sculpt)
+        {
+            Add((uint)edit.Tool); Float(edit.X); Float(edit.Y); Float(edit.Radius);
+            Float(edit.Strength); Float(edit.Target);
+        }
         Add((uint)course.Points.Count);
         foreach(var p in course.Points)
         {
             Float(p.X); Float(p.Y); Float(p.Radius); Float(p.Elevation); Float(p.Banking);
+            if(p.Width is float width) { Add(0x73); Float(width); }
+            if(p.WaterBridge) Add(0x74);
             Add((uint)p.Kerb);
             Add(p.LeftBarrier is { } left?(uint)left+1:0);
             Add(p.RightBarrier is { } right?(uint)right+1:0);

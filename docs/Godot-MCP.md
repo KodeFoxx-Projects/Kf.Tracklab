@@ -27,6 +27,12 @@ Ask Codex to run `godot_project` and report the editor version, build ID and Deb
 | `keyboard`, `gamepad` | Keyboard navigation or simulated controller input |
 | `intro-controls`, `loading` | Opening controls, loading transitions and audio handoff |
 | `pit-crew` | Pit service behavior |
+| `landscape` | Generate 20 previews, recover a seed, cancel safely, accept from the editor and undo a terrain stroke |
+| `hotlap-setup` | Weather, tyre and starting conditions, session modes and navigation |
+
+### Run the same checks from a terminal
+
+After building Debug and importing assets, run `python -B tools/godot_mcp.py --check landscape hotlap-setup keyboard gamepad smoke loading` from the checkout. Use `python3` on macOS. Pick one or more probe names from the table. The command stops at the first failure and shares the same build freshness check, isolation and cleanup as MCP. No running Codex session is required.
 
 The [server](../tools/godot_mcp.py) uses [MCP over standard input and output](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports). No listener, editor add-on or Python packages are needed. It accepts fixed checks only. Each runs in a fresh headless process through the same [probe runner](../tools/check_archives.py) used for package verification. It checks the runtime build ID, engine diagnostics, success marker and clean shutdown. Temporary logs and saves are deleted on exit.
 

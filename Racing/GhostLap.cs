@@ -47,6 +47,16 @@ internal sealed class LapRecords
         var key=track.Paving==RoadFinish.Auto && track.PatchSeed==0
             ? JsonSerializer.SerializeToUtf8Bytes(design)
             : JsonSerializer.SerializeToUtf8Bytes(new { design, track.Paving, track.PatchSeed });
+        if(track.StartDistance.HasValue || track.PitEntryDistance.HasValue)
+            key=JsonSerializer.SerializeToUtf8Bytes(new { key, track.StartDistance, track.PitEntryDistance, track.PitExitDistance });
+        // Preserve timing through cosmetic rerolls. The bridge rail endpoints
+        // depend on the shoreline as well as on the elevated road knots.
+        if(track.Land is { Hills: >0 } land)
+            key=JsonSerializer.SerializeToUtf8Bytes(new { key, land.Version, land.Seed, land.Hills, ridge=land.Preset==LandPreset.Ridge });
+        if(track.Sculpt is {Count: >0})
+            key=JsonSerializer.SerializeToUtf8Bytes(new { key,track.Sculpt });
+        if(track.Points.Exists(k=>k.WaterBridge))
+            key=JsonSerializer.SerializeToUtf8Bytes(new { key, lakes=track.Props?.FindAll(p=>PropPlacement.IsWater(p.Kind)) });
         return Convert.ToHexString(SHA256.HashData(key));
     }
 

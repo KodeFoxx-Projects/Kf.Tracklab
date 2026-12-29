@@ -38,6 +38,9 @@ public record struct Knot(float X, float Y, float Radius, KerbMode Kerb = KerbMo
 {
     [JsonIgnore]
     public readonly Vector2 Position => new(X, Y);
+    /// <summary>Optional full horizontal road width at this apex, in metres.</summary>
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public float? Width { get; init; }
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
     public BarrierMaterial? LeftBarrier { get; init; }
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
@@ -48,6 +51,9 @@ public record struct Knot(float X, float Y, float Radius, KerbMode Kerb = KerbMo
     public RoadFinish Paving { get; init; }
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)]
     public RoadStrip Strip { get; init; }
+    // Outgoing span. A lake bridge has no artificial lower roadway.
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)]
+    public bool WaterBridge { get; init; }
 }
 
 public class Circuit
@@ -66,6 +72,10 @@ public class Circuit
     public List<TrackProp>? Props { get; set; }
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
     public List<List<RiverPoint>>? Rivers { get; set; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public LandRecipe? Land { get; set; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public List<LandStroke>? Sculpt { get; set; }
     public List<Knot> Points { get; set; } = new();
     public bool Closed { get; set; }
     public bool Forest { get; set; }
@@ -97,6 +107,13 @@ public class Circuit
     public bool PitEnabled { get; set; } = true;
     public int PitSide { get; set; } = 1;
     public int PitSegment { get; set; } = -1;
+    // Plan metres from knot zero, independently of the selected pit straight.
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public float? StartDistance { get; set; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public float? PitEntryDistance { get; set; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public float? PitExitDistance { get; set; }
 
     public Circuit Copy()
     {
@@ -104,6 +121,7 @@ public class Circuit
         copy.Points = new List<Knot>(Points);
         if (Props != null) copy.Props = new List<TrackProp>(Props);
         if (Rivers != null) copy.Rivers = Rivers.ConvertAll(path=>new List<RiverPoint>(path));
+        if (Sculpt != null) copy.Sculpt = new List<LandStroke>(Sculpt);
         return copy;
     }
 }
@@ -142,7 +160,7 @@ internal static class RoadPaving
     public static RoadFinish At(Circuit c,Sample s,float distance,float signedOffset)
     {
         var knot=(uint)s.Segment<c.Points.Count ? c.Points[s.Segment] : default;
-        float u=2*signedOffset/c.Width;
+        float u=2*signedOffset/(s.Width>0?s.Width:c.Width);
         var strip=u< -1f/3 ? RoadStrip.Left : u>1f/3 ? RoadStrip.Right : RoadStrip.Centre;
         bool painted=knot.Paving!=RoadFinish.Auto && (knot.Strip==RoadStrip.Full || strip==knot.Strip);
         var finish=painted?knot.Paving:Base(c,s);
@@ -184,6 +202,10 @@ public readonly record struct Sample(
     public float Grade { get; init; }
     /// <summary>Road roll in degrees. Positive raises the left edge for a right turn.</summary>
     public float Banking { get; init; }
+    /// <summary>Full projected width in plan metres, before shoulder insets.</summary>
+    public float Width { get; init; }
+    public float SurfaceWidth => Width/MathF.Cos(Banking*(MathF.PI/180));
+    public float HeightAtOffset(float right) => Height-right*MathF.Tan(Banking*(MathF.PI/180));
     // Paved shoulder inside the nominal envelope, per side.
     internal float EdgeInset { get; init; }
     // Derived from the profile on each build. No bridge state in saved circuits.
@@ -194,7 +216,7 @@ public readonly record struct Sample(
     internal int Deck => OnBridge?1:UnderBridge?-1:0;
 }
 
-public enum ConflictKind { Overlap, FoldedCorner, PitLane, ShortPit }
+public enum ConflictKind { Overlap, FoldedCorner, PitLane, ShortPit, WaterSpan }
 
 /// <summary>First detected obstruction, with the two affected handles and map positions.</summary>
 public readonly record struct TrackConflict(ConflictKind Kind, int First, Vector2 A, int Second, Vector2 B);
@@ -217,6 +239,8 @@ public class Layout
     public int PitSegment { get; internal init; } = -1;
     public int PitSide { get; internal init; } = 1;
     public float StartDistance { get; internal init; }
+    public float? PitEntryDistance { get; internal init; }
+    public float? PitExitDistance { get; internal init; }
     public TrackConflict? Conflict { get; internal init; }
     public bool Intersects => Conflict is { Kind: not ConflictKind.ShortPit };
     public bool HasBridge { get; internal init; }

@@ -44,7 +44,6 @@ public static class TrackEquipment
         var result = new List<DistanceBoard>();
         var road = layout.Road;
         var gantry = Gantry(layout);
-        float half = circuit.Width * .5f;
         int last = -1;
         for (int j = 0; j < road.Length - 1; ++j)
         {
@@ -77,6 +76,7 @@ public static class TrackEquipment
             {
                 if (metres+32 >= layout.Length || generalBend && metres>100) continue;
                 var sample = At(road, entry - metres);
+                float half=(sample.Width>0?sample.Width:circuit.Width)*.5f;
                 if (Math.Abs(sample.Grade) > .25f || !Approach(road,entry,metres,sample) ||
                     V.DistanceSquared(gantry.Position,sample.Position)<100) continue;
                 V normal=new(-sample.Tangent.Y,sample.Tangent.X);
@@ -84,7 +84,7 @@ public static class TrackEquipment
                 {
                     int facing=attempt==0?side:-side;
                     V position=sample.Position+normal*(facing*(half+Verge));
-                    if (Nearby(layout.Pit,position,9) || Nearby(road,position,half+3.9f)) continue;
+                    if (Nearby(layout.Pit,position,9) || Nearby(road,position,3.9f,half)) continue;
                     bool crowded=false;
                     foreach(var existing in result)
                         if(V.DistanceSquared(existing.Position,position)<22*22) { crowded=true; break; }
@@ -121,13 +121,14 @@ public static class TrackEquipment
         return true;
     }
 
-    private static bool Nearby(Sample[] samples, V p, float clearance)
+    private static bool Nearby(Sample[] samples, V p, float clearance,float fallback=0)
     {
         // The narrow parapets and portal rails leave no room for a verge
         // board. Include their approaches and the cone 8 m before a board.
         bool Blocks(Sample s)
         {
-            float radius = s.Deck != 0 || s.Covered ? clearance + 8 : clearance;
+            float radius=(s.Deck != 0 || s.Covered ? clearance + 8 : clearance)
+                +(fallback>0 && s.Width>0?s.Width*.5f:fallback);
             return V.DistanceSquared(s.Position, p) < radius * radius;
         }
         for (int i = 0; i < samples.Length; i += 2)
@@ -160,6 +161,7 @@ public static class TrackEquipment
         float t = (d - a.Distance) / Math.Max(.001f, b.Distance - a.Distance);
         return a with { Position = V.Lerp(a.Position,b.Position,t), Tangent = V.Normalize(V.Lerp(a.Tangent,b.Tangent,t)),
             Height = float.Lerp(a.Height,b.Height,t), Grade = float.Lerp(a.Grade,b.Grade,t),
+            Width=a.Width==b.Width?a.Width:float.Lerp(a.Width,b.Width,t),
             Banking = float.Lerp(a.Banking,b.Banking,t), Distance = d };
     }
 }

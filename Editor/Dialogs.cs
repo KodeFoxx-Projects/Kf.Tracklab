@@ -16,6 +16,7 @@ public partial class Studio
         }
         Box(new Rect2(Vector2.Zero,Size),new Color("080b11b5"));
         Register(new Rect2(Vector2.Zero,Size),CancelDialog);
+        if(dialog==Dialog.Landscape) { DrawLandscape(); return; }
         if(dialog==Dialog.FirstDrive) { DrawFirstDrive(); return; }
         if (dialog==Dialog.Telemetry) { HistoryPanel(); return; }
         if (dialog==Dialog.About) { AboutPanel(); return; }

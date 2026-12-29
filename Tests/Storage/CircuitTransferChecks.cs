@@ -211,7 +211,7 @@ static class CircuitTransferChecks
         foreach (string invalid in new[] { "{", raw.Replace("\"version\": 1","\"version\": 99"),
             raw.Replace("\"version\": 1","\"version\": 1, \"version\": 1"),
             raw.Replace("\"both\"","\"missing\""), raw.Replace("\"closed\": true","\"driver\": true"),
-            raw.Replace("\"banking\": -12.5","\"banking\": 18.5"),
+            raw.Replace("\"banking\": -12.5","\"banking\": 31.1"),
             raw.Replace("\"pitSide\": -1","\"pitSide\": 0"), raw + new string(' ',1024*1024) })
         {
             File.WriteAllText(file,invalid);

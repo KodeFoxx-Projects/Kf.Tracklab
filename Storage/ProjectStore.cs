@@ -369,6 +369,9 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
         if (c.Props is { } props && (props.Count>64 || props.Any(p=>!p.Valid())))
             throw new InvalidDataException("Invalid scenery. Use up to 64 objects, each 2–512 m wide and long.");
         if (Watercourse.Error(c.Rivers) is { } error) throw new InvalidDataException(error);
+        if (c.Land is { Valid:false } || c.Sculpt is { } edits &&
+            (edits.Count>LandRecipe.StrokeLimit || edits.Any(e=>!e.Valid)))
+            throw new InvalidDataException("Invalid or unsupported terrain recipe or brush stroke.");
         if (c.Width is not (>= 1 and <= 100) || c.PitSide is not (-1 or 1)
             || c.PitSegment < -1 || c.PitSegment >= c.Points.Count)
             throw new InvalidDataException("Invalid road width or pit lane settings.");
@@ -391,12 +394,17 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
             if (knot.X is not (>= -100_000 and <= 100_000) || knot.Y is not (>= -100_000 and <= 100_000)
                 || knot.Elevation is not (>= -10_000 and <= 10_000)
                 || knot.Banking is not (>= -Geometry.MaxBanking and <= Geometry.MaxBanking)
+                || knot.Width is not (null or (>= 1 and <= 100))
                 || knot.Radius is not (>= 0 and <= 10_000) || !Enum.IsDefined(knot.Kerb))
                 throw new InvalidDataException("Invalid corner coordinates, elevation, banking, radius or kerb.");
             if (i > 0 || c.Closed)
                 length += Vector2.Distance(c.Points[i > 0 ? i - 1 : c.Points.Count - 1].Position, knot.Position);
         }
         if (length > 300_000) throw new InvalidDataException("Track exceeds 300 km.");
+        if (!session && (c.StartDistance.HasValue || c.PitEntryDistance.HasValue ||
+            c.PitExitDistance.HasValue || c.Points.Exists(p=>p.Width.HasValue)) &&
+            Geometry.ProfileError(c,Geometry.Build(c)) is { } problem)
+            throw new InvalidDataException(problem);
     }
 
     private static JsonSerializerOptions CreateOptions()
@@ -406,16 +414,18 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
         resolver.Modifiers.Add(type =>
         {
             if (type.Type != typeof(Project) && type.Type != typeof(Circuit) && type.Type != typeof(Knot) &&
+                type.Type != typeof(LandRecipe) && type.Type != typeof(LandStroke) &&
                 type.Type != typeof(TrackProp) && type.Type != typeof(RiverPoint)) return;
             foreach (var property in type.Properties)
             {
                 // Older v1 tracks predate forest, kerb colours, elevation and banking.
                 if (type.Type == typeof(Circuit) && property.Name is "forest" or "kerbStripe" or "kerbBand"
                     or "kerbAccent" or "pattern" or "kerbEmblem" or "kerbMark" or "flag" or "venueId" or "venueName"
-                    or "props" or "rivers" or "venuePaving" or "paving" or "patchSeed") continue;
+                    or "props" or "rivers" or "land" or "sculpt" or "venuePaving" or "paving" or "patchSeed"
+                    or "startDistance" or "pitEntryDistance" or "pitExitDistance") continue;
                 if (type.Type == typeof(TrackProp) && property.Name is "width" or "length") continue;
                 if (type.Type == typeof(Knot) && property.Name is "elevation" or "banking" or "leftBarrier"
-                    or "rightBarrier" or "runoff" or "paving" or "strip") continue;
+                    or "rightBarrier" or "runoff" or "paving" or "strip" or "waterBridge" or "width") continue;
                 if (property.Get is not null) property.IsRequired = true;
             }
         });
@@ -425,6 +435,8 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
             PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
             WriteIndented = true,
             Converters = {
+                new JsonStringEnumConverter<LandPreset>(JsonNamingPolicy.CamelCase, allowIntegerValues: false),
+                new JsonStringEnumConverter<LandTool>(JsonNamingPolicy.CamelCase, allowIntegerValues: false),
                 new JsonStringEnumConverter<KerbMode>(JsonNamingPolicy.CamelCase, allowIntegerValues: false),
                 new JsonStringEnumConverter<RunoffMode>(JsonNamingPolicy.CamelCase, allowIntegerValues: false),
                 new JsonStringEnumConverter<RoadFinish>(JsonNamingPolicy.CamelCase, allowIntegerValues: false),
