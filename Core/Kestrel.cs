@@ -5,6 +5,10 @@ public static class Kestrel
 {
     public const string Id = "kestrel-ridge", Venue = "Kestrel Ridge";
 
+    // Both descents face the same 33 m shelf. Keep the strokes editable
+    // within the same 10 m strength limit as the terrain brush.
+    static readonly LandStroke Shelf = new(LandTool.Raise,542,238,200,10,0);
+
     static Knot K(float x, float y, float radius, float height, float bank) =>
         new(x, y, radius, Elevation: height, Banking: bank);
 
@@ -12,8 +16,8 @@ public static class Kestrel
     {
         Name = $"{Venue} {name}", VenueId = Id, VenueName = Venue,
         Closed = true, Forest = true, Width = 14, PitSegment = 0, PitSide = -1,
-        Sculpt = [new(LandTool.Raise,314,270,200,5,0)],
-        Props = [new(PropKind.Lake,314,270,0) { Width=360, Length=170 }],
+        Sculpt = [Shelf,Shelf,Shelf,Shelf with {Strength=3}],
+        Props = [new(PropKind.Lake,542,238,0) { Width=366, Length=196 }],
         Flag = CircuitFlag.Wings, KerbEmblem = true, KerbMark = KerbMark.Chevron,
         Pattern = KerbPattern.Tricolour, KerbStripe = stripe, KerbBand = 0xfff9e8, KerbAccent = accent,
         Points =
@@ -40,6 +44,6 @@ public static class Kestrel
         ]);
 
     public static Circuit Club() => Course("Club", 0xf46d17, 0x00b8bc,
-        [K(180,-317,105,25,5), K(466,-230,90,38,8)],
+        [K(180,-317,105,25,5), K(466,-230,90,46,8)],
         [K(-562,230,110,17,4), K(-925,95,59,12,-8)]);
 }

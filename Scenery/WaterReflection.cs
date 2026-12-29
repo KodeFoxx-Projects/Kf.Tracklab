@@ -166,7 +166,7 @@ public partial class CircuitWorld
             float cloud=noise(ray.xz/(max(ray.y,.06)+.09)-tracklab_cloud_drift);
             vec3 sun=normalize(vec3(-.62,.221,-.78));
             float glint=max(0.,dot(ray,sun));
-            vec3 dusk=mix(vec3(.82,.78,.81),vec3(1.,.61,.34),pow(glint,6.));
+            vec3 dusk=mix(vec3(.24,.57,.82),vec3(1.,.61,.34),pow(glint,24.));
             vec3 sky=mix(dusk,vec3(.24,.43,.66),smoothstep(.0,.68,ray.y));
             sky=mix(sky,vec3(.50,.58,.64),overcast)+cloud*(.13-.064*overcast);
             vec3 shine=vec3(1.,.88,.62)*(.24*pow(glint,40.)+1.08*pow(glint,560.))*(1.-overcast);

@@ -24,9 +24,9 @@ public partial class CircuitWorld
         bool ridge=circuit.VenueId==Kestrel.Id;
         if(!ridge && _venue.Sign!="BRIARFALL") return;
         var random=new Random(ridge?93:37);
-        V shore=ridge?new(408,530):new(-40,-657);
-        V along=ridge?V.Normalize(new V(1,-.28f)):V.UnitX;
-        V back=Right(along)*(ridge?1:-1);
+        V shore=ridge?new(620,430):new(-885,148);
+        V along=ridge?V.Normalize(new V(1,-.28f)):V.UnitY;
+        V back=Right(along);
         var land=new Batch();
         for(int row=0;row<2;row++)
         for(int i=-9;i<=9;i++)
@@ -37,7 +37,7 @@ public partial class CircuitWorld
             V u=along*random.Next(8,16),v=back*random.Next(7,14);
             float h=_terrain.Ground(p,out _);
             float roof=h+random.Next(8,21)+row*8;
-            if(row==1 && Math.Abs(i-(ridge?3:-2))<=1) roof+=random.Next(17,42);
+            if(row==1 && Math.Abs(i-(ridge?-3:-2))<=1) roof+=random.Next(17,42);
             uint paint=random.Next(3) switch {0=>0x82929a,1=>0xb3a99b,_=>0x879597};
             void Wall(V l,V r,float shade)=>land.Quad(At(l,h-10),At(l,roof),At(r,roof),At(r,h-10),
                 paint,1,shade,from:i*40,to:i*40+V.Distance(l,r));

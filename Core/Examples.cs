@@ -10,10 +10,9 @@ public static class Examples
             Name = "Briarfall Park",
             Closed = true,
             Width = 17f,
-            // A raised shore below the north-west ridge. Let the road
-            // profile shape the surrounding hills rather than a random seed.
-            Sculpt = [new(LandTool.Raise,-40,-476,200,7,0)],
-            Props = [new(PropKind.Lake,-40,-476,0) { Width=304, Length=142 }],
+            // The western descent after the concrete bowl looks over this shelf.
+            Sculpt = [new(LandTool.Raise,-664,58,200,10,0), new(LandTool.Raise,-664,58,200,9,0)],
+            Props = [new(PropKind.Lake,-664,58,0) { Width=168, Length=312 }],
             Points = new()
             {
                 new(-394, 273, 52, Elevation: 7),

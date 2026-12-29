@@ -459,6 +459,13 @@ public partial class CircuitWorld
         foreach(var p in Watercourse.Sample(river,8))
             Reserve(_cleared,p.Position,p.Width*.5f+10);
         ReserveLandmark();
+        // Two narrow sightlines from the GP and Club descents to the same lake.
+        if(c.VenueId==Kestrel.Id)
+            for(int j=0;j<6;j++)
+            {
+                Reserve(_cleared,new(796-j*32,-188+j*50),59);
+                Reserve(_cleared,new(470+j*7,-100+j*32),48);
+            }
         if(c.VenueId==Fiorano.Id) Reserve(_cleared,FioranoPad,72);
         if(c.VenueId==Monza.Id) ClearMonzaTrees();
         if(c.VenueId==Suzuka.Id)
