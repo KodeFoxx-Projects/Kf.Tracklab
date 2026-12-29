@@ -20,6 +20,9 @@ public sealed partial class HotLap
     private readonly RunPlan _plan;
     private readonly SurfaceMap _map;
     private readonly float _halfWidth, _boxDistance, _pitEntry, _pitLimit;
+    private readonly float _traceLimit, _maxHalfWidth;
+    private float RoadHalf => _road.HalfWidth(_halfWidth);
+    private float LineLimit(int i) => Math.Max(0,SurfaceMap.HalfWidth(_layout.Road[i],_halfWidth)-.32f);
     private readonly V _boxPosition, _boxHeading;
     public PitBay Bay => _map.Bay;
     private readonly float[] _splits = new float[3];
@@ -136,6 +139,8 @@ public sealed partial class HotLap
         NextFuelPlan = plan;
         _map = new SurfaceMap(track, layout);
         _halfWidth = track.Width * .5f;
+        _maxHalfWidth = SurfaceMap.MaxHalfWidth(layout,_halfWidth);
+        _traceLimit = _car.TrackLimit(_maxHalfWidth);
         _memory = new Section[Math.Max(1, (int)Math.Ceiling(layout.Length / 24))];
         var pit = layout.Pit;
         _boxDistance = HasPit ? Bay.Distance : layout.StartDistance;
@@ -327,14 +332,14 @@ public sealed partial class HotLap
             if (!PitRequested)
             {
                 LapValid = false;
-                if (Math.Abs(_road.Offset) <= _halfWidth + _car.HalfWidth) return;
+                if (Math.Abs(_road.Offset) <= RoadHalf + _car.HalfWidth) return;
             }
             _state = State.Arriving;
             InvalidateSplits();
         }
         if (_state != State.Arriving) return;
         if (Math.Abs(_pit.Offset) > 8 || _pit.Distance > _boxDistance + 7 ||
-            (!_pitOrdered && Math.Abs(_road.Offset) <= _halfWidth))
+            (!_pitOrdered && Math.Abs(_road.Offset) <= RoadHalf))
         {
             _state = State.Running;
             LapValid = false;

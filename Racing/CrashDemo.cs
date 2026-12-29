@@ -12,11 +12,12 @@ public sealed partial class HotLap
     private int _crashTicks;
     private const int ApproachLimit = 18 * 120;
     private bool _approaching,_predictingCrash,_shortRun;
-    // Forecasts share the live wheel arrays with the original. Skip the
-    // visual slip and rotation accumulators during speculative steps.
+    // Brake grip depends on the preceding contact. Advance a private copy
+    // while predicting, leaving the live wheel rotation and deposits alone.
     private HotLap CrashProbe()
     {
         var probe=(HotLap)MemberwiseClone();
+        probe._patches=(WheelPatch[])_patches.Clone();
         probe._predictingCrash=true;
         return probe;
     }
@@ -113,7 +114,6 @@ public sealed partial class HotLap
         ResetOrders();
         CrashSeed=selected;
         previousDemoImpact=impact;
-        Array.Clear(_patches);
         Array.Clear(_wheelTravel);
         LaunchDemo(launch, heading, launchSpeed);
         _state = State.Running;
@@ -129,6 +129,7 @@ public sealed partial class HotLap
 
     private void LaunchDemo(int index, V heading, float speed)
     {
+        Array.Clear(_patches);
         RepairMechanics();
         Position = _layout.Road[index].Position;
         Forward = heading;

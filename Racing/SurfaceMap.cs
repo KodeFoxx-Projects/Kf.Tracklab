@@ -5,7 +5,11 @@ namespace TrackLab;
 
 public enum Surface { Asphalt, WhiteLine, Kerb, Grass, Gravel, Pit }
 
-internal readonly record struct Contact(int Index, float Fraction, float Distance, float Offset, V Forward);
+internal readonly record struct Contact(int Index, float Fraction, float Distance, float Offset, V Forward)
+{
+    internal float Width { get; init; }
+    internal float HalfWidth(float fallback) => Width > 0 ? Width * .5f : fallback;
+}
 
 /// <summary>Road, runoffs and pit walls use the same metre coordinates as the rendered meshes.</summary>
 public sealed class SurfaceMap
@@ -14,10 +18,20 @@ public sealed class SurfaceMap
     internal const float WhiteLineInner = .71f, WhiteLineOuter = .05f;
     // Allow one millimetre for float projection at kilometre-scale coordinates.
     internal static float TrackEdge(float halfWidth) => halfWidth - WhiteLineOuter + .001f;
+    internal static float HalfWidth(in Sample sample,float fallback) => sample.Width>0 ? sample.Width*.5f : fallback;
+    // Recorded lines span multiple cross-sections. Validate the storage
+    // envelope here, and actual legality at the wheel contacts.
+    internal static float MaxHalfWidth(Layout layout,float fallback)
+    {
+        float width=0;
+        foreach (ref readonly var sample in layout.Road.AsSpan()) width=Math.Max(width,sample.Width);
+        return width>0 ? width*.5f : fallback;
+    }
     private readonly ClearanceMap _clearance = new();
     private readonly Layout _layout;
     private readonly float _half;
     private readonly V _pitCenter, _pitNormal, _pitAxis;
+    private readonly float _pitAcross, _pitAlong;
     internal BarrierGrid Barriers { get; }=new();
     internal PitBay Bay { get; }
 
@@ -36,8 +50,19 @@ public sealed class SurfaceMap
         Bay = PitBay.For(layout);
         float length = layout.Pit[^1].Distance;
         _pitCenter = AtDistance(layout.Pit, length * .5f);
-        _pitAxis = layout.Pit[0].Tangent;
+        _pitAxis = layout.PitEntryDistance.HasValue ? Bay.Forward : layout.Pit[0].Tangent;
         _pitNormal = Right(_pitAxis) * layout.PitSide;
+        _pitAlong=length*.5f+6;
+        _pitAcross=65;
+        // A curved pit can turn outside the straight lane's projection.
+        // Reserve the entire lane and service apron in the bay's frame.
+        if(layout.PitEntryDistance.HasValue)
+            foreach(var p in layout.Pit)
+            {
+                var rel=p.Position-_pitCenter;
+                _pitAcross=Math.Max(_pitAcross,Math.Abs(V.Dot(rel,_pitNormal))+12);
+                _pitAlong=Math.Max(_pitAlong,Math.Abs(V.Dot(rel,_pitAxis))+12);
+            }
     }
 
     internal static V Right(V tangent) => new(-tangent.Y, tangent.X);
@@ -93,14 +118,14 @@ public sealed class SurfaceMap
         V tangent = V.Normalize(V.Lerp(a.Tangent, b.Tangent, fraction));
         float sign = V.Dot(point - a.Position, Right(b.Position - a.Position));
         return new(best, fraction, a.Distance + (b.Distance - a.Distance) * fraction,
-            MathF.CopySign(MathF.Sqrt(closest), sign), tangent);
+            MathF.CopySign(MathF.Sqrt(closest), sign), tangent) { Width=a.Width+(b.Width-a.Width)*fraction };
     }
 
     internal Contact PitContact(V p, int hint = -1)
     {
         var lane = _layout.Pit;
-        if (lane.Length < 2 || Math.Abs(V.Dot(p - _pitCenter, _pitNormal)) > 65
-            || Math.Abs(V.Dot(p - _pitCenter, _pitAxis)) > lane[^1].Distance * .5f + 6)
+        if (lane.Length < 2 || Math.Abs(V.Dot(p - _pitCenter, _pitNormal)) > _pitAcross
+            || Math.Abs(V.Dot(p - _pitCenter, _pitAxis)) > _pitAlong)
             return new(-1, 0, 0, float.PositiveInfinity, V.UnitX);
         return Project(lane, p, hint);
     }
@@ -112,8 +137,9 @@ public sealed class SurfaceMap
         var a = _clearance.Gravel(road.Index, side);
         var b = _clearance.Gravel(road.Index + 1, side);
         if (a.stop == 0 && b.stop == 0) return default;
-        if (a.stop == 0) a = (_half + 1.5f, _half + 1.5f);
-        if (b.stop == 0) b = (_half + 1.5f, _half + 1.5f);
+        float edge = road.HalfWidth(_half) + 1.5f;
+        if (a.stop == 0) a = (edge, edge);
+        if (b.stop == 0) b = (edge, edge);
         return (a.start + (b.start - a.start) * road.Fraction, a.stop + (b.stop - a.stop) * road.Fraction);
     }
 
@@ -123,7 +149,8 @@ public sealed class SurfaceMap
     internal Surface At(Contact road, Contact pit, float wheel = 0)
     {
         float signed = road.Offset + wheel, offset = Math.Abs(signed);
-        float edge=_half-Inset(_layout,road);
+        float half=road.HalfWidth(_half);
+        float edge=half-Inset(_layout,road);
         if (offset <= edge)
             return offset >= edge - WhiteLineInner && offset <= edge - WhiteLineOuter ? Surface.WhiteLine : Surface.Asphalt;
         float pitOffset = pit.Offset + wheel;
@@ -135,8 +162,8 @@ public sealed class SurfaceMap
         if(_clearance.Street) return Surface.Asphalt;
         var gravel = Gravel(road, Math.Sign(signed));
         if (offset >= gravel.start && offset <= gravel.stop) return Surface.Gravel;
-        if (offset<=_half+3 && _clearance.Edge(road.Index,Math.Sign(signed)).Portal) return Surface.Asphalt;
-        if (offset <= _half + (kerb ? 4.4f : 1.5f) || offset < gravel.start) return Surface.Asphalt;
+        if (offset<=half+3 && _clearance.Edge(road.Index,Math.Sign(signed)).Portal) return Surface.Asphalt;
+        if (offset <= half + (kerb ? 4.4f : 1.5f) || offset < gravel.start) return Surface.Asphalt;
         return Surface.Grass;
     }
 

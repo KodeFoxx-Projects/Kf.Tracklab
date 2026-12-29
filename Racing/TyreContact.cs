@@ -12,7 +12,7 @@ public readonly record struct TyreContact(float Kerb, float Grass, float Gravel,
     internal static bool WithinLimits(Layout layout, Vehicle car, float halfWidth, Contact road,
         V position, V forward, ReadOnlySpan<WheelDamage> wheels=default)
     {
-        float boundary = SurfaceMap.TrackEdge(halfWidth)-SurfaceMap.Inset(layout,road);
+        float boundary = SurfaceMap.TrackEdge(road.HalfWidth(halfWidth))-SurfaceMap.Inset(layout,road);
         float offset = Math.Abs(road.Offset);
         float reach = car.TyreReach;
         if (wheels.IsEmpty && offset <= boundary - reach) return true;
@@ -24,7 +24,7 @@ public readonly record struct TyreContact(float Kerb, float Grass, float Gravel,
             if (!wheels.IsEmpty && wheels[i] != WheelDamage.Intact) continue;
             V point = position + (i < 2 ? axle : -axle) + ((i & 1) == 0 ? -shoulder : shoulder);
             var wheel=SurfaceMap.Project(layout.Road, point, road.Index);
-            if (Math.Abs(wheel.Offset) <= SurfaceMap.TrackEdge(halfWidth)-SurfaceMap.Inset(layout,wheel)) return true;
+            if (Math.Abs(wheel.Offset) <= SurfaceMap.TrackEdge(wheel.HalfWidth(halfWidth))-SurfaceMap.Inset(layout,wheel)) return true;
         }
         return false;
     }
@@ -39,7 +39,7 @@ public readonly record struct TyreContact(float Kerb, float Grass, float Gravel,
     {
         float kerb=0, grass=0, gravel=0, rubber=1;
         // Don't run four projections in the middle of a wide straight.
-        bool nearEdge=Math.Abs(road.Offset) >= halfWidth - SurfaceMap.Inset(layout,road) - car.Wheelbase*.5f - car.HalfWidth;
+        bool nearEdge=Math.Abs(road.Offset) >= road.HalfWidth(halfWidth) - SurfaceMap.Inset(layout,road) - car.Wheelbase*.5f - car.HalfWidth;
         if (nearEdge || !wheels.IsEmpty)
         {
             V axle=forward*(car.Wheelbase*.5f);
@@ -53,7 +53,7 @@ public readonly record struct TyreContact(float Kerb, float Grass, float Gravel,
                 if (!nearEdge || wheel==WheelDamage.Detached) continue;
                 var point=position+(i<2?axle:-axle)+((i&1)==0?-shoulder:shoulder);
                 var contact=SurfaceMap.Project(layout.Road,point,road.Index);
-                if (Math.Abs(contact.Offset)<=halfWidth-SurfaceMap.Inset(layout,contact)) continue;
+                if (Math.Abs(contact.Offset)<=contact.HalfWidth(halfWidth)-SurfaceMap.Inset(layout,contact)) continue;
                 var surface=map.At(contact,map.PitContact(point));
                 if (wheel==WheelDamage.Intact && surface is Surface.Grass or Surface.Gravel) rubber-=.25f;
                 switch (surface)

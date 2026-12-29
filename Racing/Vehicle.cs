@@ -173,7 +173,7 @@ public sealed partial class HotLap
     // Chassis and mounted camera only. Tyre force uses _pitchLoad directly.
     internal float PitchLoad => _state==State.Service ? 0 : _pitchLoad+_jointPitch;
     internal RoadFinish RoadFinish => _state==State.Running && Surface is (Surface.Asphalt or Surface.WhiteLine) &&
-        Math.Abs(_road.Offset)<=_halfWidth
+        Math.Abs(_road.Offset)<=RoadHalf
         ? RoadPaving.At(_circuit,_layout.Road[_road.Index],_road.Distance,_road.Offset) : RoadFinish.Asphalt;
     internal float JointImpact { get; private set; }
     internal float JointReach => .5f*_car.Wheelbase*V.Dot(Forward,_road.Forward);
@@ -209,18 +209,20 @@ public sealed partial class HotLap
     private const float DegreesToRadians = MathF.PI / 180;
 
     // Positive roll lowers the right edge in the forward track direction.
-    // The effect reverses if the driver turns around and vanishes in the pits.
+    // At a pit merge follow the apron as it transitions to the banked road.
+    private bool OnPitLane => Surface == Surface.Pit && _pit.Index >= 0;
     public float Banking
     {
         get
         {
-            if (Surface == Surface.Pit || Math.Abs(_road.Offset) > _halfWidth + 2.25f) return 0;
-            var road = _layout.Road;
-            return float.Lerp(road[_road.Index].Banking, road[_road.Index+1].Banking, _road.Fraction);
+            if (!OnPitLane && Math.Abs(_road.Offset) > RoadHalf + 2.25f) return 0;
+            var contact = OnPitLane ? _pit : _road;
+            var samples = OnPitLane ? _layout.Pit : _layout.Road;
+            return float.Lerp(samples[contact.Index].Banking, samples[contact.Index+1].Banking, contact.Fraction);
         }
     }
 
-    private float CarRoll => Banking * DegreesToRadians * V.Dot(Forward, _road.Forward);
+    private float CarRoll => Banking * DegreesToRadians * V.Dot(Forward, OnPitLane ? _pit.Forward : _road.Forward);
 
     // Grade is measured along the track. Steering across the slope reduces
     // its longitudinal component, and driving the other way reverses its sign.
@@ -228,9 +230,8 @@ public sealed partial class HotLap
     {
         get
         {
-            bool pit = Surface == Surface.Pit && _pit.Index >= 0;
-            var contact = pit ? _pit : _road;
-            var samples = pit ? _layout.Pit : _layout.Road;
+            var contact = OnPitLane ? _pit : _road;
+            var samples = OnPitLane ? _layout.Pit : _layout.Road;
             float start = samples[contact.Index].Grade;
             float slope = start + (samples[contact.Index + 1].Grade - start) * contact.Fraction;
             float grade = slope * V.Dot(Forward, contact.Forward);
@@ -317,8 +318,9 @@ public sealed partial class HotLap
         AppliedBrake=Brake*(1-.18f*assist*(1-Brake));
         AppliedThrottle=Throttle;
         float brakeForce=_car.GripAt(Speed)*1.04f*(1-.62f*BrakeDamage)*BrakeEfficiency;
-        float acceleration = reverse ? -Brake * 3.4f :
-            Throttle * drive * power - AppliedBrake * brakeForce - overrun;
+        float engine = reverse ? -Brake * 3.4f : Throttle * drive * power - overrun;
+        float service = reverse ? 0 : AppliedBrake * brakeForce;
+        float acceleration = engine - service;
         // All drivers start this step on the loads established by the previous
         // tyre forces. Aero adds vertical load without raising the centre of mass.
         var (front,height,yawTime)=Vehicle.Balance(_class);
@@ -332,14 +334,21 @@ public sealed partial class HotLap
         // below still decide how much that axle can turn, brake and slide.
         frontGrip*=1-.8f*frontSlide;
         rearGrip*=1-.8f*rearSlide;
-        // Brake distribution follows axle load. The driven wheels must share
-        // their remaining traction with the cornering force. Blend the clutch
-        // model out of the low-speed pit launch and reversing manoeuvre.
+        // Baseline brake split at a nominal 0.8 g stop. Model load-sensitive
+        // distribution as a blend towards the current front load. Keep the
+        // driveline on its own axle, even on lift-off and overlapping pedals.
         float driven=reverse ? 0 : Math.Clamp((Speed-5)/10,0,1);
-        float brakeBias=Math.Clamp(FrontLoadShare+.025f,.35f,.83f);
-        float split=acceleration<0 && !reverse ? brakeBias : FrontLoadShare*(1-driven);
-        if(_car.FrontDrive && acceleration>0) split+=driven;
-        float fx=acceleration*split, rx=acceleration-fx;
+        float baseline=front+.8f*height/_car.Wheelbase;
+        float brakeBias=Math.Clamp(float.Lerp(baseline,FrontLoadShare,.85f)+.025f,.35f,.83f);
+        // Account for engine drag already braking the driven axle. Hydraulic
+        // pressure stays non-negative and cannot exceed the pedal request.
+        float frontBrake=Math.Clamp((service+overrun)*brakeBias-(_car.FrontDrive ? overrun : 0),0,service);
+        // Keep the low speed clutch blend for manoeuvring and hill starts.
+        // Lift-off drag only acts on the driven wheels at every speed.
+        float driveShare=_car.FrontDrive ? 1 : 0;
+        if (engine>0 || reverse) driveShare=float.Lerp(FrontLoadShare,driveShare,driven);
+        float fx=engine*driveShare-frontBrake;
+        float rx=engine*(1-driveShare)-(service-frontBrake);
         float frontTurnShare=front;
         float fy=turn*front, ry=turn-fy;
         if(!pad || driven<=0 || Throttle<=0 || acceleration<=0) _tractionCeiling=1;
@@ -403,6 +412,12 @@ public sealed partial class HotLap
         FrontUtilisation=MathF.Sqrt(fx*fx+fy*fy)/frontGrip;
         RearUtilisation=MathF.Sqrt(rx*rx+ry*ry)/rearGrip;
         float fs=1/Math.Max(1,FrontUtilisation), rs=1/Math.Max(1,RearUtilisation);
+        float splitForce=0;
+        if (AppliedBrake > 0 && _velocity > 0 && !_spinning)
+        {
+            if (fx<0) fs=BrakingScale(0,FrontUtilisation,fx,left,right,ref splitForce);
+            if (rx<0) rs=BrakingScale(2,RearUtilisation,rx,left,right,ref splitForce);
+        }
         float longitudinal=fx*fs+rx*rs;
         float available=frontTurnShare*fs+(1-frontTurnShare)*rs;
         float demand=MathF.Sqrt(turn*turn+acceleration*acceleration)/grip;
@@ -442,6 +457,11 @@ public sealed partial class HotLap
             // A saturated front washes wide. Rear saturation frees the nose, but
             // cannot generate more cornering force than both patches together.
             float desiredYaw=horizontal*curvature*available*(1+.38f*(fs-rs));
+            if (splitForce!=0)
+            {
+                float inertia=(_car.Wheelbase*_car.Wheelbase+4*_car.HalfWidth*_car.HalfWidth)/12;
+                desiredYaw+=splitForce*.84f*_car.HalfWidth/inertia*yawTime*Math.Clamp(_velocity/6,0,1);
+            }
             // Only a saturated tyre lets the car slide down the bank. Static
             // friction holds it in place at rest, including on an adverse camber.
             if (downhill != 0 && available < 1)

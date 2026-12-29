@@ -15,7 +15,7 @@ internal static partial class HardPush
     {
         var choices=start.Lines.Choices;
         var baseline=RunPair(circuit,layout,guide,start,cancel,choices);
-        float half=Vehicle.For(start.Lines.Car).TrackLimit(circuit.Width*.5f);
+        float half=Vehicle.For(start.Lines.Car).TrackLimit(SurfaceMap.MaxHalfWidth(layout,circuit.Width*.5f));
         var turns=source.Where(p=>layout.TurnNumber(p.Key)>0 && p.Value.Valid(half))
             .OrderBy(p=>layout.TurnNumber(p.Key)).ToArray();
         if(!baseline.Clean || turns.Length==0) return new(baseline,baseline,[],0,0,0);
@@ -102,10 +102,10 @@ public sealed partial class HotLap
                 weight[i]+=w;
             }
         }
-        float limit=Math.Max(0,_halfWidth-.32f);
         for(int i=0;i<n;i++)
         {
             if(weight[i]<=0) continue;
+            float limit=LineLimit(i);
             var right=SurfaceMap.Right(road[i].Tangent);
             float original=Vector2.Dot(line[i]-road[i].Position,right);
             float delta=Math.Clamp(sum[i]/weight[i]-original,-4,4);

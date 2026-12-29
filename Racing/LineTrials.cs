@@ -173,20 +173,30 @@ internal static class LineTrials
                 baseline=test;
             }
         }
-        // On a heavy fuel load an early correction can invalidate the
-        // first approaches. Allow the private car to settle at push pace.
+        // A heavy car may still be correcting the same approach after
+        // three laps. Only extend a clean run missing a requested split,
+        // then give every candidate the same number of flying laps.
         int flying=setup.Plan==RunPlan.LongRun?3:1;
         var best=Run(flying);
         if(!float.IsFinite(best.time)) return decisions;
+        if(setup.Plan==RunPlan.LongRun)
+            foreach(var (k,lesson) in pending)
+                if(lesson.Pending && !lesson.FromPractice && !accepted.ContainsKey(k) && best.data.Lesson(k)?.Reference==null)
+                {
+                    var settled=Run(5);
+                    if(float.IsFinite(settled.time)) { best=settled; flying=5; }
+                    break;
+                }
         // Test linked corners cumulatively. A locally fast human exit may
         // make the blended AI line worse through the following bend.
+        float limit=Vehicle.For(setup.Car).TrackLimit(SurfaceMap.MaxHalfWidth(layout,circuit.Width*.5f));
         foreach(var (k,original) in pending)
         {
             cancel.ThrowIfCancellationRequested();
             if(original.FromPractice || best.data.Lesson(k)?.Reference is not {} reference || accepted.ContainsKey(k) ||
                 !original.Pending) continue;
             var human=original.Human??original.Proposal?.Turns[^1].Pass;
-            if(human?.Valid(Vehicle.For(setup.Car).TrackLimit(circuit.Width*.5f))!=true) continue;
+            if(human?.Valid(limit)!=true) continue;
             var candidate=original with {Reference=reference,Human=human,Active=true,Proposal=null};
             float gain=0,exitBaseline=0;
             float through=best.data.ThroughTime(k);

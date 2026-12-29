@@ -19,23 +19,43 @@ internal readonly record struct WheelPatch(V Position,V Velocity,float Load,floa
 
 public sealed partial class HotLap
 {
-    readonly WheelPatch[] _patches=new WheelPatch[4];
+    WheelPatch[] _patches=new WheelPatch[4];
     internal WheelPatch Patch(int corner)=>_patches[corner];
     readonly double[] _wheelTravel=new double[4];
     internal double WheelTravel(int corner)=>_wheelTravel[corner];
 
-    // Resolve the bicycle model's two axle budgets into four contact patches
-    // after pedal assistance. The wheel-speed estimate drives sound and
-    // rubber only, so it cannot change the path or double-count a grip loss.
+    // Past the peak of the slip curve, sliding rubber loses grip. Use last
+    // tick's signed wheel speed so releasing the brake can spin it up again.
+    // The dry and wet tails are gameplay estimates, not measured tyre data.
+    static float SlidingGrip(in WheelPatch patch)
+    {
+        if (!patch.Rubber || patch.Load <= 0) return 1;
+        float slide = Math.Clamp((-patch.LongitudinalSlip - .14f) / .78f, 0, 1);
+        return 1 - (.12f + .08f * patch.Water) * slide * slide * (3 - 2 * slide);
+    }
+
+    // The axle budget already contains mean road grip. Split it back into
+    // left/right limits before saturation, then return the net force scale.
+    // An imbalance produces a moment even under a straight steering rack.
+    float BrakingScale(int first, float use, float demand, float left, float right, ref float yaw)
+    {
+        float mean = (left + right) * .5f;
+        float required = Math.Max(.0001f, use * mean);
+        float l = Math.Min(1, left * SlidingGrip(_patches[first]) / required);
+        float r = Math.Min(1, right * SlidingGrip(_patches[first+1]) / required);
+        yaw += .5f * demand * (l - r);
+        return .5f * (l + r);
+    }
+
+    // Resolve the bicycle model's two axle budgets into four contacts.
     void UpdateWheelPatches(float dt,float mass,float normal,float height,float lateral,
         float curvature,float fx,float fy,float rx,float ry,float frontGrip,float rearGrip,float roadGrip)
     {
-        if(_predictingCrash) return;
         float speed=Speed;
         float spacing=.84f*_car.HalfWidth;
         float transfer=Math.Clamp(lateral*height/(2*spacing*normal),-.43f,.43f);
         var right=SurfaceMap.Right(Forward);
-        bool centre=Math.Abs(_road.Offset)+_car.TyreReach+SurfaceMap.WhiteLineInner<_halfWidth-SurfaceMap.Inset(_layout,_road) && Surface==Surface.Asphalt;
+        bool centre=Math.Abs(_road.Offset)+_car.TyreReach+SurfaceMap.WhiteLineInner<RoadHalf-SurfaceMap.Inset(_layout,_road) && Surface==Surface.Asphalt;
         float rolling=Math.Clamp((speed-2)/4,0,1);
         for(int i=0;i<4;i++)
         {
@@ -65,13 +85,13 @@ public sealed partial class HotLap
                 if(_water!=null || RubberActive) scale*=SurfaceGrip(water,RubberAt(road.Distance,road.Offset))/_rubber.Grip;
                 float limit=Math.Max(.01f,(front?frontGrip:rearGrip)*fraction*scale);
                 float lateralUse=(front?fy:ry)*fraction/limit;
-                // Distribute usable axle force by load and split any excess
-                // evenly. Brake pressure stays equal across the axle, so the
-                // unloaded tyre can still lock on a kerb or painted stripe.
+                // Equal direct brake pressure lets the unloaded tyre lock.
+                // The pedal regulator biases pressure towards the loaded wheel.
                 float axle=front?fx:rx;
                 float utilisation=front?FrontUtilisation:RearUtilisation;
                 bool braking=axle<0 && AppliedBrake>0;
-                float drive=axle*(braking ? .5f : .5f+(fraction-.5f)/Math.Max(1,utilisation));
+                float drive=axle*(braking ? (BrakeLimited ? fraction : .5f) :
+                    .5f+(fraction-.5f)/Math.Max(1,utilisation));
                 float use=drive/limit;
                 float demand=MathF.Sqrt(use*use+lateralUse*lateralUse);
                 float excess=braking ? Math.Max(0,-drive-limit*MathF.Sqrt(Math.Max(0,1-lateralUse*lateralUse))) :
@@ -79,7 +99,8 @@ public sealed partial class HotLap
                 float previous=_patches[i].LongitudinalSlip;
                 float target=Math.Clamp(use,-1,1)*.11f;
                 float response=Math.Min(1,dt*22);
-                if(excess<=.001f) longitudinal=float.Lerp(previous,target,response);
+                // Lift-off drag alone cannot keep a released brake locked.
+                if(excess<=.001f || drive<0 && !braking) longitudinal=float.Lerp(previous,target,response);
                 else
                 {
                     // Inertia delays lockup. Under power the wheel can only
@@ -95,9 +116,9 @@ public sealed partial class HotLap
                 float sideSpeed=(across-along*rack)/MathF.Sqrt(1+rack*rack);
                 slip=rolling*Math.Clamp(sideSpeed/Math.Max(4,Math.Abs(along))-.063f*lateralUse,-1,1);
             }
-            if(load>0) _wheelTravel[i]+=along*dt*(1+longitudinal);
+            if(load>0 && !_predictingCrash) _wheelTravel[i]+=along*dt*(1+longitudinal);
             _patches[i]=new(point,velocity,load,longitudinal,slip,water,surface,damage);
-            if(RubberActive) LeaveDeposit(road,_patches[i],dt);
+            if(RubberActive && !_predictingCrash) LeaveDeposit(road,_patches[i],dt);
         }
     }
 

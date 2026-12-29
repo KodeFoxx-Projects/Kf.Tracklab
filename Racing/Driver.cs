@@ -94,8 +94,8 @@ public sealed partial class HotLap
         V[] line = Attacking && _attackLine != null ? _attackLine : PreparationLine;
         var point = V.Lerp(line[_road.Index], line[_road.Index + 1], _road.Fraction);
         float error = V.Distance(point, Position);
-        if (Surface is Surface.Grass or Surface.Gravel) error += _halfWidth;
-        float risk = Math.Max(Slip, (error - _weave) / Math.Max(1f, _halfWidth * .32f));
+        if (Surface is Surface.Grass or Surface.Gravel) error += RoadHalf;
+        float risk = Math.Max(Slip, (error - _weave) / Math.Max(1f, RoadHalf * .32f));
         _peakRisk = Math.Max(_peakRisk, risk);
     }
 
@@ -134,7 +134,6 @@ public sealed partial class HotLap
     {
         var road = _layout.Road;
         int n = road.Length - 1;
-        float limit = _halfWidth - .32f;
         var depth = new V[n];
         var offset = new float[n];
         _apexMiss = new float[road.Length];
@@ -150,7 +149,8 @@ public sealed partial class HotLap
             float turn = V.Dot(road[next].Tangent-road[prev].Tangent, SurfaceMap.Right(road[i].Tangent));
             if (turn*sign <= .001f) continue;
             bool painted = sign > 0 ? road[i].RightKerb : road[i].LeftKerb;
-            float move = painted && Math.Abs(offset[i]) >= _halfWidth - 3.5f ? limit - Math.Abs(offset[i]) : 0;
+            float half=SurfaceMap.HalfWidth(road[i],_halfWidth);
+            float move = painted && Math.Abs(offset[i]) >= half - 3.5f ? LineLimit(i) - Math.Abs(offset[i]) : 0;
             // Some apexes are harder to judge on a first visit. A fixed per-bend
             // seed gives repeatable mistakes independent of frame rate or replay speed.
             uint key = unchecked((uint)(i + road[i].Segment * 31) * 2654435761u);
@@ -185,8 +185,11 @@ public sealed partial class HotLap
         }
         var line = new V[road.Length];
         for (int i = 0; i < n; ++i)
+        {
+            float limit=LineLimit(i);
             line[i] = road[i].Position + SurfaceMap.Right(road[i].Tangent)*
                 Math.Clamp(offset[i]+depth[i].X-depth[i].Y, -limit, limit);
+        }
         line[n] = line[0];
         _apexMiss[n] = _apexMiss[0];
         _apexSeed[n] = _apexSeed[0];
@@ -201,7 +204,7 @@ public sealed partial class HotLap
         float u = Math.Clamp((look - road[i].Distance) / Math.Max(.0001f, road[i+1].Distance-road[i].Distance), 0, 1);
         var line = Attacking ? _attackLine! : PreparationLine;
         V target = V.Lerp(line[i], line[i+1], u);
-        if (IsPractice || PitRequested || !LapValid || Math.Abs(_road.Offset) > _halfWidth || _apexMiss == null)
+        if (IsPractice || PitRequested || !LapValid || Math.Abs(_road.Offset) > RoadHalf || _apexMiss == null)
             return target;
         float miss = _apexMiss[i] + u*(_apexMiss[i+1]-_apexMiss[i]);
         if (miss == 0) return target;
@@ -314,13 +317,23 @@ public sealed partial class HotLap
             target = AimAt(look);
             if (Lap == 0) target = WarmTarget(target, look, dt);
             else _weave = 0;
-            // Only a clean pass at speed can justify moving the braking
-            // point a few hundredths later. Keep the full safety preview.
+            // A learned speed gain and adverse camber both need time to
+            // release an unloaded wheel before tipping into the corner.
             ref var section = ref _memory[Cell(d)];
-            float trust = Attacking && !PitRequested && Order != PaceOrder.Conserve
+            float gain = Attacking && !PitRequested && Order != PaceOrder.Conserve
                 ? Math.Clamp((section.Confidence - .9f) * 10, 0, 1) * Math.Clamp(section.Adjustment / .075f, 0, 1)
                 : 0;
-            float ahead = Math.Max(2, Speed * (.16f - .06f * trust + .12f * _heatRelief));
+            float bankPreview=0;
+            if(Attacking)
+            {
+                var road=_layout.Road;
+                int i=SurfaceMap.Interval(road,Wrap(d+Speed*2));
+                float bend=V.Dot(road[i+1].Tangent,SurfaceMap.Right(road[i].Tangent));
+                bankPreview=Math.Clamp(-road[i].Banking*Math.Clamp(bend*800,-1,1)/9,0,1);
+            }
+            // Qualifying accepts a shorter recovery margin than a stint.
+            float settle=(Order==PaceOrder.Qualifying?1.5f:3f)*Vehicle.Balance(_class).yawTime;
+            float ahead = Math.Max(2, Speed * (.16f + settle * gain + .12f * bankPreview + .12f * _heatRelief));
             TargetSpeed = SpeedAt(d + ahead);
             // Descents lengthen the braking zone. Use the same slope force
             // as the vehicle, leaving some grip for turning into the corner.
@@ -343,7 +356,7 @@ public sealed partial class HotLap
                 TargetSpeed = Math.Min(TargetSpeed,
                     MathF.Sqrt(PitTarget * PitTarget + 2 * safeBrake * Math.Max(0, remaining - 8)));
             }
-            if (Math.Abs(_road.Offset) > _halfWidth + 1)
+            if (Math.Abs(_road.Offset) > RoadHalf + 1)
             {
                 TargetSpeed = Math.Min(TargetSpeed, 7);
                 target = SurfaceMap.AtDistance(_layout.Road, Wrap(d + 10));

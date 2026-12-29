@@ -196,7 +196,7 @@ internal sealed partial class LineCoach
         length=layout.Length;
         // A legal tyre contact can put the chassis beyond the painted edge.
         // RecordLine checks each wheel. This is the outer bound for saved traces.
-        half=Vehicle.For(car).TrackLimit(width*.5f);
+        half=Vehicle.For(car).TrackLimit(SurfaceMap.MaxHalfWidth(layout,width*.5f));
         this.onlyKnot=onlyKnot;
         this.measureExits=measureExits;
         foreach(var point in layout.Road)
@@ -546,7 +546,7 @@ public sealed partial class HotLap
         if (IsPractice || !CornerPractice.CanStart(_layout,knot)) return;
         if (lesson.Active && (lesson.Faster || lesson.ExitVerified || lesson.Linked?.Verified==true ||
                 privateTrial && (lesson.ExitCandidate || lesson.Proposal!=null)) &&
-            lesson.Human!.Valid(_car.TrackLimit(_halfWidth)) && lesson.Reference!.Valid(_car.TrackLimit(_halfWidth)))
+            lesson.Human!.Valid(_traceLimit) && lesson.Reference!.Valid(_traceLimit))
             _demonstrations[knot]=lesson;
         else if (!_demonstrations.Remove(knot)) return;
         _linesChanged=true;
@@ -590,7 +590,7 @@ public sealed partial class HotLap
             var right=SurfaceMap.Right(road[i].Tangent);
             float original=V.Dot(line[i]-road[i].Position,right);
             float move=Math.Clamp(sum[i]/weight[i]-original,-2,2);
-            float limit=Math.Max(0,_halfWidth-.32f);
+            float limit=LineLimit(i);
             line[i]=road[i].Position+right*Math.Clamp(original+move*.55f*Math.Min(1,weight[i]),-limit,limit);
             _paceHints[i]/=Math.Max(1,weight[i]);
         }

@@ -8,13 +8,15 @@ namespace TrackLab;
 internal sealed class TyreDeposits
 {
     readonly TrackGrid _grid;
+    readonly Layout? _variableWidth;
     readonly float[] _cells;
     double _wash;
     internal int ContactRevision { get; private set; }
 
-    internal TyreDeposits(float length,float halfWidth)
+    internal TyreDeposits(float length,float halfWidth,Layout? variableWidth=null)
     {
         _grid=new(length,halfWidth);
+        _variableWidth=variableWidth;
         _cells=new float[_grid.Columns*_grid.Rows];
     }
 
@@ -30,9 +32,10 @@ internal sealed class TyreDeposits
             int k=SurfaceMap.Interval(road,d);
             float t=(d-road[k].Distance)/Math.Max(.0001f,road[k+1].Distance-road[k].Distance);
             float centre=float.Lerp(Offset(k),Offset(k+1),t);
+            float half=_variableWidth==null?_grid.HalfWidth:Geometry.WidthAt(layout,d)*.5f;
             for(int j=0;j<_grid.Rows;j++)
             {
-                float side=(2f*j/(_grid.Rows-1)-1)*_grid.HalfWidth;
+                float side=(2f*j/(_grid.Rows-1)-1)*half;
                 float u=Math.Clamp((2.8f-Math.Abs(side-centre))*.5f,0,1);
                 _cells[j*_grid.Columns+i]=.72f*u*u*(3-2*u);
             }
@@ -45,6 +48,8 @@ internal sealed class TyreDeposits
 
     internal float Sample(float distance,float offset,float deposit=0)
     {
+        // Rubber and water share normalised road UVs. Grass uses world metres.
+        if(_variableWidth!=null) offset*=2*_grid.HalfWidth/Math.Max(1,Geometry.WidthAt(_variableWidth,distance));
         if(Math.Abs(offset)>_grid.HalfWidth) return 0;
         var (a,b,u,v)=_grid.Cells(distance,offset);
         float amount=Math.Min(1,deposit*_grid.PerMetre);
@@ -73,7 +78,7 @@ public sealed partial class HotLap
     TyreDeposits? _deposits, _grassWear;
     public bool RubberActive=>_deposits!=null;
     public bool StartedRubberedIn { get; private set; }
-    public float GrassHalfWidth=>_halfWidth+12;
+    public float GrassHalfWidth=>_maxHalfWidth+12;
     public int GrassRows=>WetTrack.Rows(GrassHalfWidth);
     public int GrassWearRevision=>_grassWear?.ContactRevision ?? 0;
 
@@ -81,7 +86,7 @@ public sealed partial class HotLap
     public void StartRubber(bool rubberedIn)
     {
         StartedRubberedIn=rubberedIn;
-        _deposits=new(_layout.Length,_halfWidth);
+        _deposits=new(_layout.Length,_halfWidth,_circuit.Points.Exists(p=>p.Width.HasValue)?_layout:null);
         _grassWear=new(_layout.Length,GrassHalfWidth);
         if(rubberedIn) _deposits.Seed(_layout,_line);
     }

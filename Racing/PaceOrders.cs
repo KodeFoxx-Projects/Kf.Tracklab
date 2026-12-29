@@ -220,7 +220,7 @@ public sealed partial class HotLap
             var road = _layout.Road;
             int ahead = SurfaceMap.Interval(road, Wrap(look + Speed * .95f + 6));
             float offset = _road.Offset + V.Dot(target - Position, right);
-            float clearance = _halfWidth - _car.HalfWidth - Math.Max(Math.Abs(_road.Offset), Math.Abs(offset));
+            float clearance = RoadHalf - _car.HalfWidth - Math.Max(Math.Abs(_road.Offset), Math.Abs(offset));
             // Settle onto the normal line first after a merge from the pits.
             if (clearance > 2 && (_weave > 0 || PreparationOffset() < .75f) &&
                 road[_road.Index].Segment == road[ahead].Segment &&

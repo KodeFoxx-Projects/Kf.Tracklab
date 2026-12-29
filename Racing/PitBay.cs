@@ -12,7 +12,8 @@ public readonly record struct PitBay(V Position, V Forward, float Distance, floa
         if (pit.Length < 2) return default;
         float middle = pit[^1].Distance * .5f;
         V lane = SurfaceMap.AtDistance(pit, middle);
-        V forward = V.Normalize(pit[^1].Position - pit[0].Position);
+        V forward = layout.PitEntryDistance.HasValue ? TrackEquipment.At(pit,middle).Tangent :
+            V.Normalize(pit[^1].Position - pit[0].Position);
         V outward = SurfaceMap.Right(forward) * layout.PitSide;
         // Never bend the entry/exit ramps to make space for the garage.
         // Tight custom straights get a shallower bay and a tighter apron.

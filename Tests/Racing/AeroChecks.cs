@@ -89,8 +89,16 @@ static class AeroChecks
                 float distance=0;
                 for(int i=0;i<1200 && race.Speed>.05f;i++)
                 {
-                    distance+=race.Speed*dt;
+                    float speed=race.Speed;
+                    float drag=car.Power*speed*speed/((car.Mass+car.FuelMass*race.Fuel)*top*top*top)
+                        +Vehicle.ContactPatch(Surface.Asphalt).drag;
+                    float peak=car.GripAt(speed)*race.TyreGripFactor;
+                    distance+=speed*dt;
                     race.Step(dt,0,0,1);
+                    // Locked tyres now slide past peak grip. A regulator may
+                    // shorten the stop, but cannot create extra tyre force.
+                    if(speed-race.Speed>(peak+drag)*dt+.0001f)
+                        throw new Exception($"{type} exceeded braking grip at {speed:F1} m/s");
                 }
                 if(race.Speed>.05f || race.Gear<0 || race.Surface!=Surface.Asphalt)
                     throw new Exception($"{type} failed straight stop");
@@ -100,7 +108,7 @@ static class AeroChecks
             Console.WriteLine($"{type} straight stop {original:F2} → {regulated:F2} m");
             if(type==CarClass.Formula && regulated>=65 || type==CarClass.GT && regulated>=96)
                 throw new Exception($"{type} needs shorter braking from 216 km/h");
-            if(regulated>original*1.04f || regulated<original*.98f) throw new Exception("Straight braking changed too much");
+            if(regulated>original*1.04f) throw new Exception("Regulated braking lost too much grip");
             for(int i=0;i<100;i++) race.Step(dt,0,0,1);
             if(race.Gear>=0 || race.BrakeLimited) throw new Exception("Reverse after brake hold");
             float previous=0;

@@ -140,7 +140,7 @@ public sealed partial class HotLap
     private void CheckKerbLoad(float dt)
     {
         if (!MechanicalTrouble || IsPractice || _state != State.Running || RedStop || PitRequested ||
-            Speed < 16 || Math.Abs(_road.Offset) < _halfWidth - _car.HalfWidth - .5f * _car.Wheelbase) return;
+            Speed < 16 || Math.Abs(_road.Offset) < RoadHalf - _car.HalfWidth - .5f * _car.Wheelbase) return;
         float contact = Tyres.Kerb;
         if (contact == 0) return;
         float speed = Speed / _car.TopSpeed;

@@ -440,7 +440,6 @@ public sealed partial class HotLap
             int exit = SurfaceMap.Interval(road, Wrap(centre + gap + nextReach * .35f));
             linked = V.Dot(SurfaceMap.Right(road[entry].Tangent), road[exit].Tangent) * inside < 0;
         }
-        float limit = Math.Max(0, _halfWidth - .32f);
         // A hairpin can tolerate a shorter rotation phase than a medium bend.
         float turnIn = Math.Clamp((_layout.Radii[knot] - 25) / 22, 0, 1);
         float clip = float.Lerp(.4f,-.2f,Math.Clamp((_layout.Radii[knot]-40)/20,0,1));
@@ -450,6 +449,7 @@ public sealed partial class HotLap
             if (d < -_layout.Length / 2) d += _layout.Length;
             if (d > _layout.Length / 2) d -= _layout.Length;
             if (d < -2 * reach || d > (linked ? gap + 2 * nextReach : 2 * reach)) continue;
+            float limit = LineLimit(i);
             float x = d / reach;
             static float Blend(float u)
             {

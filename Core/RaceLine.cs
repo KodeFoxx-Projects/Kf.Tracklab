@@ -27,6 +27,8 @@ public sealed class RaceLine
         var centers = new Vector2[n];
         var normals = new Vector2[n];
         var bend = new float[n];
+        var margin = new float[n];
+        float Available(float width) => MathF.Max(0, .5f * (width > 0 ? width : c.Width) - 1.45f);
         int j = 0;
         for (int i = 0; i < n; ++i)
         {
@@ -37,8 +39,8 @@ public sealed class RaceLine
             float t = (s - a.Distance) / Math.Max(.001f, b.Distance - a.Distance);
             centers[i] = Vector2.Lerp(a.Position, b.Position, t);
             normals[i] = Right(Vector2.Lerp(a.Tangent, b.Tangent, t));
+            margin[i] = Available(a.Width + (b.Width-a.Width)*t);
         }
-        float margin = MathF.Max(0, .5f * c.Width - 1.45f);
         var offsets = new float[n];
         // A coarse full-lap pass moves the line through long sweepers before
         // resolving short chicanes on the fine grid.
@@ -61,10 +63,11 @@ public sealed class RaceLine
             float s = road[i].Distance / ds;
             int k = Math.Min((int)s, n-1);
             float t = s-k, u = 1-t;
-            // A periodic cubic B-spline stays inside the allowed lateral offsets.
+            // A narrow section may lie between knots of the periodic spline.
             float d = (u*u*u*offsets[(k+n-1)%n] + (4-6*t*t+3*t*t*t)*offsets[k]
                 + (4-6*u*u+3*u*u*u)*offsets[(k+1)%n] + t*t*t*offsets[(k+2)%n]) / 6f;
-            Positions[i] += d * Right(road[i].Tangent);
+            float limit = Available(road[i].Width);
+            Positions[i] += Math.Clamp(d,-limit,limit) * Right(road[i].Tangent);
         }
         Positions[^1] = Positions[0];
         PlanSpeed();
@@ -82,9 +85,10 @@ public sealed class RaceLine
     // Minimise weighted squared curvature along the entire loop. For a small lateral
     // offset d, curvature changes by d'' + k² d. Here bend = k * ds². Each coordinate
     // update accounts for the two neighbouring bends as well as the current one.
-    static void SmoothLine(float[] bend, float ds, float limit, float[] offset)
+    static void SmoothLine(float[] bend, float ds, float[] margin, float[] offset)
     {
         int n = bend.Length;
+        int stride = margin.Length / n;
         var diagonal = new float[n];
         var weight = new float[n];
         float straight = 0;
@@ -125,6 +129,7 @@ public sealed class RaceLine
                     + weight[b]*(bend[b] + offset[(b+1)%n] + diagonal[b]*offset[b])
                     - slew*(offset[a] + offset[b]);
                 float old = offset[i];
+                float limit = margin[i*stride];
                 offset[i] = Math.Clamp(old + 1.55f*(-rhs/lhs-old), -limit, limit);
                 change = Math.Max(change, MathF.Abs(offset[i]-old));
             }

@@ -263,7 +263,7 @@ public sealed partial class HotLap
         {
             if(chase.Count==0 || result.Changes.Length!=0 || result.Pace!=HardPush.PacePlan.Standard) return false;
             foreach(var (k,pass) in chase)
-                if(_layout.TurnNumber(k)<=0 || pass==null || !pass.Valid(_car.TrackLimit(_halfWidth))) return false;
+                if(_layout.TurnNumber(k)<=0 || pass==null || !pass.Valid(_traceLimit)) return false;
         }
         foreach(var change in result.Changes)
             if(!CornerPractice.CanStart(_layout,change.Knot) || !Enum.IsDefined(change.Choice) ||

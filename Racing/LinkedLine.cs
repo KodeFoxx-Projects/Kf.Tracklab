@@ -66,7 +66,7 @@ internal static class LinkedLine
                 float Bend(float h)=>V.Dot(.5f*(At(d-h)+At(d+h))-p,right);
                 float shift=Math.Clamp(.4f*(4*Bend(Step)-Bend(2*Step))/3,-.8f,.8f);
                 float offset=V.Dot(p-road[i].Position,right);
-                float limit=Math.Max(Math.Abs(offset),halfWidth-1.45f);
+                float limit=Math.Max(Math.Abs(offset),SurfaceMap.HalfWidth(road[i],halfWidth)-1.45f);
                 float target=Math.Clamp(offset+shift,-limit,limit);
                 result[i]=p+right*(blend[i]*(target-offset));
             }
@@ -86,7 +86,7 @@ internal static class LinkedLine
             float side=Math.Sign(V.Dot(bend,SurfaceMap.Right(road[i].Tangent)));
             float offset=V.Dot(path[i]-road[i].Position,SurfaceMap.Right(road[i].Tangent))*side;
             if(side==0 || offset>2) continue;
-            float amplitude=Math.Min(8,halfWidth-1.25f-offset);
+            float amplitude=Math.Min(8,SurfaceMap.HalfWidth(road[i],halfWidth)-1.25f-offset);
             if(amplitude<=0) continue;
             int j=SurfaceMap.Interval(road,Wrap(centre-90));
             for(int k=0;k<n;k++,j=(j+1)%n)
@@ -95,7 +95,7 @@ internal static class LinkedLine
                 if(k>0 && u>=1) break;
                 if(Math.Abs(u)>=1) continue;
                 var inside=side*SurfaceMap.Right(road[j].Tangent);
-                float room=halfWidth-1.2f-V.Dot(path[j]-road[j].Position,inside);
+                float room=SurfaceMap.HalfWidth(road[j],halfWidth)-1.2f-V.Dot(path[j]-road[j].Position,inside);
                 path[j]+=inside*Math.Clamp(amplitude*(1-u*u)*(1-u*u),0,Math.Max(0,room));
             }
         }
