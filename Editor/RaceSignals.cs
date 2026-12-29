@@ -330,7 +330,7 @@ public partial class Studio
         }
         float right=Size.X-24;
         x=right-208;
-        y=TyreDisplay==TyreHud.Off?Size.Y-253:TyreTop(Size.Y)-87;
+        y=TyreDisplay==TyreHud.Off?Size.Y-253:TyreTop(Size.Y)-98;
         // A warning must remain readable even when the coach and all
         // four tyres are visible on the smallest desktop window.
         if(y<adviceY+85 && TyreDisplay!=TyreHud.Off)

@@ -55,7 +55,7 @@ public partial class Studio
     // the same physics, session, starting tyre, fuel and clock settings.
     string SessionKey(SessionMode mode,float fuel,TyreCompound tyre,int clock,DriveAssist assist)=>
         LapRecords.Key(track,layout,carClass)+FormattableString.Invariant(
-            $"-v07c-{mode}-a{(int)assist}-f{BitConverter.SingleToInt32Bits(fuel):X8}-{tyre}-c{clock}-p{(int)program}");
+            $"-v07d-{mode}-a{(int)assist}-f{BitConverter.SingleToInt32Bits(fuel):X8}-{tyre}-c{clock}-p{(int)program}");
     string startKey="",sessionStartLabel="";
     string DryTimingKey=>startKey+(race.TimeOfDay==TrackTime.Day?"":"-"+race.TimeOfDay)
         +(race.StartedRubberedIn?"-rubbered":race.RubberActive?"-green":"");
@@ -89,12 +89,13 @@ public partial class Studio
     void WriteRecords()
     {
         if (race.IsPractice || tvTest || changingWeather || (race.Learned==0 && race.BestLap==0)) return;
+        var priorLearning=times.Learned;
         times.Learned=race.ExportLearning();
         for(int i=0;i<4;i++)
         {
             float t=i==0 ? race.BestLap : race.BestSectors[i-1];
             if (t>0 && (times.Best[i]<=0 || t<times.Best[i])) times.Best[i]=t;
         }
-        recordWriter.Queue(timingFile,times,store.Log,layout.Length);
+        recordWriter.Queue(timingFile,times,store.Log,layout.Length,priorLearning);
     }
 }

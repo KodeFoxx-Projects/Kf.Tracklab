@@ -205,38 +205,55 @@ public partial class Studio
     {
         targets.Clear();
         Box(new Rect2(Vector2.Zero,Size),new Color("080b11b5"));
-        var b=new Rect2((Size-new Vector2(632,580))/2,new(632,580));
+        var b=new Rect2((Size-new Vector2(892,580))/2,new(892,580));
         FloatBox(b,16); Box(b,Panel,16);
-        float x=b.Position.X+26,y=b.Position.Y,r=b.End.X-26;
+        float x=b.Position.X+26,y=b.Position.Y,r=x+580;
         Label("Pit wall",x,y+38,25,Text,bold);
         Label(PlanNames[(int)program]+"    /    "+race.Order+"    /    "+race.Phase,r,y+38,14,High,bold,1);
-        bool rimRepair=race.HasTornTyre && race.Wheel(race.ServiceWheel)==WheelDamage.Cracked;
-        string readiness=race.NeedsRecovery?"Recovery":rimRepair?"Repair rim":race.HasTornTyre || race.NeedsTyres?"Replace tyres":
-            race.CleaningTyres?"Clean tyres on track":race.TyreReadiness;
-        Label($"{readiness}   ·   Wear {race.Wear:P0}   ·   Fuel {race.Fuel:P0}",x,y+59,14,Text,bold);
+        bool service=race.Phase=="SERVICE";
+        bool box=race.Phase=="PIT BOX";
+        bool hot=race.TyreReadiness=="Cool down",cold=false,warm=false,worn=false;
         for(int i=0;i<4;i++)
         {
             var tyre=race.TyreAt(i);
             var wheel=race.Wheel(i);
+            // Match the HUD's compound-relative bands. Axle extremes can cancel in the mean.
+            float delta=tyre.TempC-race.TyreOptimum;
+            hot|=delta>26;
+            cold|=delta< -11;
+            warm|=delta>13;
+            worn|=tyre.Health<.2f || tyre.LockDamage>.05f;
             string state=wheel!=WheelDamage.Intact?WheelLabel(wheel):
-                tyre.LockDamage>.48f?"Refit":tyre.Pickup>.18f?"Dirty":$"{tyre.Health*100:F0}% life";
+                tyre.LockDamage>.48f?"Refit":tyre.LockDamage>.05f?"Flat spot":tyre.Pickup>.18f?"Dirty":$"{tyre.Health*100:F0}% life";
             Label($"{TyreCorner(i)}  {tyre.TempC:F0}°  {state}",x+145*i,y+80,13,
-                wheel!=WheelDamage.Intact||tyre.LockDamage>.48f?CoastColor:Text,bold);
+                wheel!=WheelDamage.Intact||tyre.LockDamage>.05f||tyre.Health<.2f?CoastColor:
+                delta>26?SlowColor:delta< -11?new Color("71d5ff"):delta>13?CoastColor:Text,bold);
         }
-        bool hot=race.TyreReadiness=="Cool down";
-        string hint=race.NeedsRecovery?"Wait for recovery.":rimRepair?"Box for rim repair and a new tyre.":
-            race.PitRequested?"Returning to the pits for service.":resumePace!=null?"Preparing tyres. Resume "+resumePace+" at a clear crossing.":
-            race.HasTornTyre || race.NeedsTyres?"Box for replacement tyres.":race.CleaningTyres?"Stay on clean tarmac to clear tyre pickup.":
-            hot?"A slower lap restores grip and reduces wear.":race.TyreReadiness=="Preparing tyres"?
-            "Another warm-up lap can improve grip.":"Ready for a timed run.";
-        bool choice=!changingWeather && race.CanChooseFirstLap;
-        Label(choice ? TimingStatusText : changingWeather ? TimingReasonText : hint,x,y+105,14,Dim,medium,0,choice||OfferPreparation?410:580);
+        bool choice=!service && !changingWeather && race.CanChooseFirstLap;
+        bool rimRepair=race.HasTornTyre && race.Wheel(race.ServiceWheel)==WheelDamage.Cracked;
+        var (readiness,hint)=service?("Service in progress","Resume to let the crew finish."):
+            race.NeedsRecovery || race.EngineCut?("Recovery","Wait for recovery."):
+            race.ThermalWarning?("Engine overheating","Lift off and pit for repairs."):
+            race.CoolingDamaged || race.EngineDamage>0?("Engine repairs needed","Take it easy and pit for repairs."):
+            rimRepair?("Repair rim","Box for rim repair and a new tyre."):
+            race.HasTornTyre || race.NeedsTyres?("Replace tyres",box?"Fit a fresh set.":"Box for replacement tyres."):
+            race.Damage>0?("Repairs needed","Take it easy and pit for repairs."):
+            race.PitRequested?("In lap","Returning to the pits for service."):
+            hot && cold?("Uneven tyre temperatures","Ease off. Let hot tyres cool before pushing."):
+            hot?("Cool down","A slower lap helps the hottest tyres cool."):
+            worn?("Check tyres","Grip is reduced. Consider a fresh set."):
+            race.CleaningTyres?("Clean tyres on track","Stay on clean tarmac to clear tyre pickup."):
+            cold?("Cold tyres","Build up speed gradually until all four tyres warm up."):
+            warm?("Warm tyres","Watch tyre temperatures on your next push."):
+            resumePace!=null?("Preparing tyres","Resume "+resumePace+" at a clear crossing."):
+            ("Ready",choice?TimingStatusText:changingWeather?TimingReasonText:"Ready for a timed run.");
+        Label($"{readiness}   ·   Wear {race.Wear:P0}   ·   Fuel {race.Fuel:P0}",x,y+59,14,Text,bold);
+        bool prepare=OfferPreparation && !changingWeather && hot==(race.TyreReadiness=="Cool down");
+        Label(hint,x,y+105,14,Dim,medium,0,choice||prepare?410:580);
         if(choice)
             Button(new(r-162,y+90,162,30),race.NextLapTimed?"Add warm-up lap":"Time next lap",ToggleFirstLap);
-        else if(OfferPreparation && !changingWeather)
+        else if(prepare)
             Button(new(r-162,y+90,162,30),hot?"Cool down":"Add warm-up lap",AddPreparation);
-        bool service=race.Phase=="SERVICE";
-        bool box=race.Phase=="PIT BOX";
         string work=race.LastService.Reason switch
         {
             PitWork.TornTyre=>"TORN TYRE", PitWork.CrackedRim=>"CRACKED RIM",
@@ -297,5 +314,90 @@ public partial class Studio
         Button(new(r-187,y+426,187,43),"Resume   E",TogglePitPanel,"play");
         Label(GhostStatusText,x,y+482,13,High,bold,0,580);
         Label(GhostHelp(ghost),x,y+500,12,Dim,medium,0,580);
+
+        y=b.Position.Y;
+        Line(r+17,y+20,r+17,b.End.Y-20,Divider);
+        DrawEngineSummary(r+34,y);
+        Line(r+34,y+264,r+272,y+264,Divider);
+        DrawLearningSummary(r+34,y+280,238);
+    }
+
+    (float SpeedDelta,long LeadMs)? SoloComparison=>changingWeather || race.IsPractice ? null : times.SoloPace();
+    static string PacePercent(float pace)=>Number(100*pace,"+0.0;-0.0;0.0")+"%";
+
+    void DrawLearningSummary(float x,float y,float width)
+    {
+        Label("AI pace adjustment",x,y+10,16,Text,bold);
+        Label(PacePercent(race.LearnedPace),x+width,y+10,15,High,bold,1);
+        Label("Average change to target speeds.",x,y+33,13,Text);
+        Label(race.LoadedPace?"Started from saved AI experience.":"Started from the calculated line.",x,y+51,13,Dim);
+        Label("Slip and line errors slow the AI.",x,y+69,13,Dim);
+        if(race.LocalLearning is {} local)
+        {
+            Label($"Here   {PacePercent(local.Adjustment)}   ·   {local.Familiarity:P0} familiar",x,y+94,13,Text,bold);
+            Label($"{(HotLap.PaceCeiling-local.Adjustment)*100:F1} points to the {PacePercent(HotLap.PaceCeiling)} limit",x,y+112,13,Dim);
+        }
+        else
+        {
+            Label("Familiarity grows on clean passes.",x,y+94,13,Text);
+            Label("Drive with AI to see local limits.",x,y+112,13,Dim);
+        }
+        var map=sessionMap;
+        var turn=map?.TurnAt(race.Progress);
+        bool hasLines=map!=null && coach!=null && Array.Exists(map.Turns,t=>Reviewable(coach.Lesson(t.Knot)));
+        bool here=turn is {} t && Reviewable(coach?.Lesson(t.Knot));
+        string title=here?$"Compare T{turn!.Value.Number}":hasLines?"Compare saved lines":"Explore corner map";
+        if(SoloComparison is {} laps)
+        {
+            Label($"AI vs you   {PacePercent(laps.SpeedDelta)}",x,y+144,14,Text,bold);
+            Label(laps.LeadMs==0?"Solo bests tied to the millisecond":
+                $"{(laps.LeadMs<0?"You lead":"AI leads")} by {Math.Abs(laps.LeadMs)/1000d:F3} s on solo bests",
+                x,y+163,13,Dim);
+        }
+        else
+        {
+            Label(changingWeather?"Use fixed weather for line tests.":!recordTelemetry||runId.Length==0?
+                "Enable recording to save a line.":hasLines?"Your lines get a separate AI test.":"Drive a clean corner to save a line.",
+                x,y+144,13,Text,bold);
+            Label("Compare after both set a solo lap.",x,y+163,13,Dim);
+        }
+        Button(new(x,y+181,width,40),title,map==null?null:()=>{
+            pitPanel=pauseHelp=false;
+            map.ResetCursor();
+            map.Inspect(race.Progress);
+            map.Scrub(0);
+            if(here) map.OpenLesson(turn!.Value);
+            else if(hasLines) map.NextLesson(coach!);
+            targets.Clear();
+            QueueRedraw();
+        },hint:"Review corners on the paused circuit map");
+        Button(new(x,y+230,width,40),requestedTest || lessonTrials!=null?"AI test queued":"Test my corners",
+            CanTestMyCorners?()=>TestMyCorners():null,hint:"Try all pending lines on a private AI lap");
+    }
+
+    void DrawEngineSummary(float x,float y)
+    {
+        float right=x+238;
+        Label("Engine & coolant",x,y+37,17,Text,bold);
+        Button(new(right-74,y+20,74,34),"Back",()=>pitPanel=false,hint:"Back to pause menu");
+        void Reading(int offset,string name,string value,Color tint)
+        {
+            Label(name,x,y+offset,14,Dim);
+            Label(value,right,y+offset,14,tint,bold,1);
+        }
+        bool damaged=race.EngineDamage>0;
+        Reading(72,"Engine damage",race.EngineDamage.ToString("P0"),damaged?CoastColor:Text);
+        Reading(94,"Drive available",race.EngineCut?"Off":$"{1-.55f*race.EngineDamage:P0}",
+            race.EngineCut?SlowColor:damaged?CoastColor:GoColor);
+        Reading(116,"Radiator",race.CoolingDamaged?"Damaged":"OK",race.CoolingDamaged?CoastColor:Text);
+        Reading(138,"Coolant",$"{race.CoolantTempC:F1} °C",race.ThermalWarning?SlowColor:race.CoolingDamaged?CoastColor:Text);
+        Label(race.EngineCut?"Engine off. Wait for recovery.":race.Phase=="SERVICE"&&race.Damage>0?"Repairs in progress.":
+            race.ThermalWarning?"Lift off and pit for repairs.":
+            race.CoolingDamaged||damaged?"Take it easy and pit for repairs.":"Coolant carries engine heat away.",
+            x,y+162,13,Text,bold);
+        Label("Amber coolant · radiator damage",x,y+187,13,CoastColor);
+        Label("Red at 113 °C. Clears below 105 °C.",x,y+207,13,SlowColor);
+        Label("Above 120 °C, the engine loses",x,y+227,13,Dim);
+        Label("power. At 133 °C, it shuts down.",x,y+245,13,Dim);
     }
 }

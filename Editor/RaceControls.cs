@@ -107,6 +107,9 @@ public partial class Studio
             var bounds=tip.Area.Position.Y<=actionY
                 ? new Rect2(cx+193,actionY,width,32)
                 : GtOnboard || FormulaOnboard ? new Rect2(cx-width*.5f,h*.62f,width,29)
+                // Keep the inspection hint beside the car diagram, clear of all four tyre readings.
+                : tip.Click==TogglePitPanel && tip.Area.Position.X>cx
+                    ? new Rect2(tip.Area.Position.X-width-8,h-208,width,29)
                 : new Rect2(Math.Clamp(pointer.X-width*.5f,6,w-width-6),h-208,width,29);
             if(!hudHidden) bounds=AboveOverlay(bounds,new(w-232,h-253,208,80));
             bounds=AboveOverlay(AboveOverlay(bounds,radioBounds),ghostBounds);

@@ -168,6 +168,22 @@ public sealed class SurfaceMap
         return Surface.Grass;
     }
 
+    // The protected shoulder follows the road plane up to the barrier (Facilities.DrawBarrier).
+    // Open ground blends out over the next 8 m as in TerrainHeightField.HeightAt.
+    internal float VergeBank(Contact road,float bank)
+    {
+        int side=Math.Sign(road.Offset),i=road.Index;
+        float inner=road.HalfWidth(_half)+3;
+        var a=_clearance.Edge(i,side);
+        var b=_clearance.Edge(i+1,side);
+        float edge=float.Lerp(a.Material==BarrierMaterial.Open?inner:Math.Max(inner,a.Offset),
+            b.Material==BarrierMaterial.Open?inner:Math.Max(inner,b.Offset),road.Fraction);
+        float u=(Math.Abs(road.Offset)-edge)/8;
+        if(u<=0) return bank;
+        if(u>=1) return 0;
+        return bank*(1-u*u*(3-2*u));
+    }
+
     internal V Collision(V previous,V next,Contact road,float halfWidth)=>
         Barriers.Sweep(previous,next,halfWidth,out var hit,_layout.Road[road.Index].Deck)?-hit.Normal*hit.Depth:default;
 }

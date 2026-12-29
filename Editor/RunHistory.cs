@@ -243,16 +243,16 @@ public partial class Studio
         }
         sessionTimes.Finish(owners,runLap,valid,race.LastCrossingFlying,race.LastLap);
         float aiBest=times.ByOwner?[1][0]??0;
-        bool beatAI=valid && owners==2 && aiBest>0 && race.LastLap<aiBest;
+        bool beatAI=valid && owners==2 && race.LastLap>0 && aiBest>0 && ClockMs(race.LastLap)<ClockMs(aiBest);
         ulong learningAt=Time.GetTicksUsec();
         coach?.FinishLap(beatAI);
+        winningLap=beatAI ? runLap : null;
         frameTimings.Current.Teaching+=Time.GetTicksUsec()-learningAt;
         if(valid)
         {
-            if (beatAI && coach!=null && (times.ByOwner![2][0]==0 || race.LastLap<times.ByOwner[2][0]))
+            if (beatAI && coach!=null && (times.ByOwner![2][0]==0 || ClockMs(race.LastLap)<ClockMs(times.ByOwner[2][0])))
             {
-                string margin=ClockMs(aiBest)==ClockMs(race.LastLap)?"Level with AI to the millisecond":
-                    $"{LapClock.Gain(aiBest,race.LastLap)} s faster than AI";
+                string margin=$"{LapClock.Gain(aiBest,race.LastLap)} s faster than AI";
                 string report=$"Manual best · {margin} · {taughtThisLap} new lines";
                 Brief(report); Notify(report);
             }

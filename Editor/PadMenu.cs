@@ -186,6 +186,8 @@ public partial class Studio
             }
             if(page.Dialog==Dialog.None && drawnPage.Dialog==Dialog.FirstDrive && (page.Home || page.Paused))
                 padArea=firstDriveButton;
+            if(drawnPage.Pit && !page.Pit && page.Paused && page.Dialog==Dialog.None)
+                foreach(var target in targets) if(target.Click==TogglePitPanel) padArea=target.Area;
             if(page.Home && page.Dialog==Dialog.None && drawnPage.Dialog==Dialog.About)
                 padArea=aboutButton;
             if(page.Dialog==Dialog.Library && drawnPage.Dialog==Dialog.Library && page.Subpage>=0 &&

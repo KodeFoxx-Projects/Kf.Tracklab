@@ -44,10 +44,13 @@ public partial class Studio
             sound.Silence(true);
             CameraMode(Chase.Chase);
             SetBroadcast(0);
+            // Use the rendered tyre row so a new pit-wall column cannot shift these probes to another compound.
+            Vector2 TyreSlot(int index)=>targets.Where(t=>Math.Abs(t.Area.GetCenter().Y-(Size.Y/2-121))<.5f)
+                .OrderBy(t=>t.Area.Position.X).ElementAt(index).Area.GetCenter();
             KeyPress(Key.P);
             await frame();
             Check(race.Phase=="PIT BOX" && !race.PitRequested && pitPanel && racePaused &&
-                keyboardFocus && padArea.HasPoint(Size/2+new Vector2(230,-121)),"pit key focuses fitted Wet in box");
+                keyboardFocus && padArea.HasPoint(TyreSlot(4)),"pit key focuses fitted Wet in box");
             KeyPress(Key.Left); KeyPress(Key.Enter);
             Check(race.Compound==TyreCompound.Intermediate && race.Compound==model.Compound,"fit now from keyboard");
             await frame();
@@ -210,7 +213,7 @@ public partial class Studio
             // Pin the currently mounted set with the keyboard, then cancel
             // that override on the pad. Neither action fits anything yet.
             void KeyPress(Key key)=>_Input(new InputEventKey{Keycode=key,Pressed=true});
-            var medium=Size/2+new Vector2(-48,-121);
+            var medium=TyreSlot(2);
             for(int i=0;i<targets.Count && (!keyboardFocus || !padArea.HasPoint(medium));i++) KeyPress(Key.Tab);
             Check(keyboardFocus && padArea.HasPoint(medium),"keyboard reaches Medium");
             KeyPress(Key.Enter);
@@ -236,7 +239,7 @@ public partial class Studio
             Check(race.PitRequested && !racePaused && race.AutoDrive,"first box call keeps driving");
             KeyPress(Key.P);
             await frame();
-            var auto=Size/2+new Vector2(-239,-121);
+            var auto=TyreSlot(0);
             Check(pitPanel && racePaused && keyboardFocus && padArea.HasPoint(auto),"repeat pit key focuses Auto");
             KeyPress(Key.E);
             for(int i=0;i<5000 && race.Surface!=Surface.Pit;i++) Run(1);

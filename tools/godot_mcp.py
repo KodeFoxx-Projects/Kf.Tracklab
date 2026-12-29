@@ -23,6 +23,7 @@ PROBES = {
     "director-replay": "Director replay passed",
     "line-adoption": "Line adoption passed",
     "landscape": "Landscape probe passed",
+    "surface": "Surface probe passed",
     "layouts": "Venue layouts passed",
     "development": "Telemetry storage, service, AI records, navigation and pit wall passed",
     "engineer": "Engineer checks passed",

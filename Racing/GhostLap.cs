@@ -14,6 +14,15 @@ internal sealed class LapRecords
     public float[] Best { get; set; } = new float[4];
     public float[] Learned { get; set; } = [];
     public float[][]? ByOwner { get; set; }
+    // Same setup key, solo owners only. Compare the times displayed on the tower.
+    internal (float SpeedDelta,long LeadMs)? SoloPace()
+    {
+        if(ByOwner is not {Length:4} rows) return null;
+        long ai=LapClock.Milliseconds(rows[1][0]),human=LapClock.Milliseconds(rows[2][0]);
+        if(ai<=0 || human<=0) return null;
+        return ((human-ai)/(float)ai,human-ai);
+    }
+
     public byte[]? Ghost { get; set; }
     // At most one replay per layout/class/weather. Older versions only read
     // Ghost, so never put a slower reference in that official slot.

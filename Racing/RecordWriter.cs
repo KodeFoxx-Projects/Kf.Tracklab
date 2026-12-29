@@ -24,8 +24,10 @@ internal sealed class RecordWriter
         });
     }
 
-    public void Queue(string file, LapRecords source, Action<string,string> log, float length=0)
+    public void Queue(string file, LapRecords source, Action<string,string> log, float length=0,
+        float[]? priorLearning=null)
     {
+        var basis = (float[]?)priorLearning?.Clone();
         var snapshot = new LapRecords
         {
             Best = (float[])source.Best.Clone(),
@@ -42,7 +44,7 @@ internal sealed class RecordWriter
             {
                 for (int attempt = 0; ; ++attempt)
                 {
-                    try { Save(file, snapshot,length); break; }
+                    try { Save(file,snapshot,length,basis); break; }
                     // Release every handle before sleeping. At most 465 ms
                     // total delay on a persistently locked record.
                     catch (IOException) when (attempt < 5)
@@ -73,14 +75,14 @@ internal sealed class RecordWriter
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { return null; }
     }
 
-    static void Save(string file, LapRecords snapshot,float length)
+    static void Save(string file, LapRecords snapshot,float length,float[]? basis)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         // Keep this empty lock file. Deleting it would let another writer
         // open a different inode while an earlier process still holds it.
         using var guard = File.Open(file + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
         if (!snapshot.Prepare()) throw new JsonException("Invalid lap record.");
-        if (Read(file) is { } previous) Merge(snapshot, previous,length);
+        if (Read(file) is { } previous) Merge(snapshot,previous,length,basis);
         Replace(file,snapshot);
     }
 
@@ -97,7 +99,7 @@ internal sealed class RecordWriter
         finally { File.Delete(temporary); }
     }
 
-    static void Merge(LapRecords snapshot, LapRecords previous,float length)
+    static void Merge(LapRecords snapshot, LapRecords previous,float length,float[]? basis)
     {
         static void Best(float[] target, float[] old)
         {
@@ -114,14 +116,19 @@ internal sealed class RecordWriter
             Best(snapshot.ByOwner[i], previous.ByOwner![i]);
         snapshot.SaveReplay(saved!=null && (current==null || saved.Seconds<=current.Seconds) ? saved : current);
 
-        // Confidence only grows. Keep the corresponding pace adjustment
-        // with each section, allowing fresh evidence to win equal confidence.
-        if (snapshot.Learned.Length == previous.Learned.Length)
-            for (int i = 1; i < snapshot.Learned.Length; i += 2)
-                if (previous.Learned[i] > snapshot.Learned[i])
-                {
-                    snapshot.Learned[i-1] = previous.Learned[i-1];
-                    snapshot.Learned[i] = previous.Learned[i];
-                }
+        // Coaching can lower confidence. Accept the new pair unless another
+        // writer changed this section since our last read or queued snapshot.
+        // Without a matching baseline keep the stronger pair, preferring disk on ties.
+        if (snapshot.Learned.Length == 0) snapshot.Learned = previous.Learned;
+        if (snapshot.Learned.Length != previous.Learned.Length) return;
+        for (int i = 1; i < snapshot.Learned.Length; i += 2)
+        {
+            bool keepDisk = basis?.Length == snapshot.Learned.Length
+                ? previous.Learned[i-1] != basis[i-1] || previous.Learned[i] != basis[i]
+                : previous.Learned[i] >= snapshot.Learned[i];
+            if (!keepDisk) continue;
+            snapshot.Learned[i-1] = previous.Learned[i-1];
+            snapshot.Learned[i] = previous.Learned[i];
+        }
     }
 }

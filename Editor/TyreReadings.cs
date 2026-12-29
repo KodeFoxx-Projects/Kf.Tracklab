@@ -17,8 +17,10 @@ public partial class Studio
         WheelDamage.Punctured=>"Flat", _=>"No load"
     };
 
+    bool CanInspectCar=>practice==null && !inRecovery && !race.StagingCrash && !race.NeedsRecovery &&
+        sceneLab==null && !deskOpen;
     static float TyreBottom(float height)=>height-52;
-    float TyreHeight(TyreHud mode)=> (mode switch { TyreHud.Detail=>238, TyreHud.Compact=>202, _=>64 })
+    float TyreHeight(TyreHud mode)=> (mode switch { TyreHud.Detail=>264, TyreHud.Compact=>230, _=>64 })
         +(carClass==CarClass.Truck?22:0);
     float TyreTop(float height)=>TyreBottom(height)-TyreHeight(TyreDisplay);
 
@@ -38,7 +40,7 @@ public partial class Studio
         var frame=replay==null?default:replay.Tape[replay.Index];
         if(!live && (mode==TyreHud.Off || frame.Tyres==null)) return;
         bool detail=mode==TyreHud.Detail;
-        float h=live?TyreHeight(mode):detail?204:168;
+        float h=live?TyreHeight(mode):detail?226:192;
         float x=right-208,y=bottom-h,cx=x+104;
         Glass(x,y,208,h,.69f,.86f);
         var compound=live?race.Compound:frame.Compound;
@@ -52,7 +54,7 @@ public partial class Studio
         Line(x+7,y+31,right-7,y+31,GlassEdge);
         if(mode!=TyreHud.Off)
         {
-            float row=detail?71:53,mid=y+37+row;
+            float row=detail?82:65,mid=y+40+row;
             var metal=new Color("a6b8c8");
             var glass=new Color("22374c");
             // Schematic with two axles, front splitter, cabin, engine and rear wing.
@@ -83,7 +85,13 @@ public partial class Studio
                 Label(race.EngineCut?"OFF":"ENG",cx,mid+axle-2,10,engine && !race.EngineCut?Shade:White,bold,.5f);
                 string part=MechanicalWarning;
                 if(part=="") part=race.FrontAeroLost?"FRONT AERO":race.RearAeroLost?"REAR AERO":"";
-                float statusY=mid+row+12;
+                float statusY=mid+row+11;
+                if(CanInspectCar)
+                {
+                    var area=new Rect2(x,y+32,208,statusY-y-20);
+                    if(Hot(area)) Box(area,new Color("ffffff12"),4);
+                    Register(area,TogglePitPanel,"Engine health, coolant and driving advice");
+                }
                 string status=race.EngineCut?"ENGINE OFF":race.EngineDamage>0?$"ENG DMG {race.EngineDamage:P0}":
                     part.Length>0?part:"ENGINE OK";
                 Label(status,x+8,statusY,11,race.EngineCut?SlowColor:part.Length>0?CoastColor:Soft,bold);
@@ -94,7 +102,7 @@ public partial class Studio
             for(int i=0;i<4;i++)
             {
                 bool left=(i&1)==0;
-                float l=left?x+7:right-72,top=y+35+row*(i/2);
+                float l=left?x+8:right-73,top=y+40+row*(i/2);
                 var tyre=frame.Tyres is {} saved?saved[i]:race.TyreAt(i);
                 var fault=replay==null?race.Wheel(i):replay.Tape.Wheels(replay.Index)[i].Stage;
                 var patch=live?race.Patch(i):default;
@@ -119,10 +127,10 @@ public partial class Studio
                 if(loaded)
                     Label(Number(100*tyre.Health,"0")+"%",l+65,top+8,15,tyre.Health<.25f?CoastColor:White,bold,1);
                 if(fault!=WheelDamage.Detached)
-                    Label(Number(tyre.TempC,"0")+"°C",l,top+24,14,heat,bold);
-                Label(state,l,top+39,12,state==thermal?heat:CoastColor,bold);
+                    Label(Number(tyre.TempC,"0")+"°C",l,top+27,15,heat,bold);
+                Label(state,l,top+46,13,state==thermal?heat:CoastColor,bold);
                 if(detail && loaded)
-                    Label("Grip ~"+Number(tyre.Grip,"0.00")+"×",l,top+56,10,Soft,bold);
+                    Label("Grip ~"+Number(tyre.Grip,"0.00")+"×",l,top+64,11,Soft,bold);
                 if(i<2) Line(l,mid-2,l+65,mid-2,GlassEdge);
             }
         }

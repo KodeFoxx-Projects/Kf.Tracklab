@@ -32,6 +32,18 @@ public sealed partial class HotLap
     /// <summary>Mean signed correction across the lap, as a fraction of reference speed.</summary>
     public float LearnedPace => (float)(_paceSum / _memory.Length);
     public float TargetSpeed { get; private set; }
+    // Read the physical section under the car, not lap progress relative to the timing line.
+    internal const float PaceCeiling=.09f;
+    internal bool LoadedPace { get; private set; }
+    internal (float Familiarity,float Adjustment)? LocalLearning
+    {
+        get
+        {
+            if(!AutoDrive || _state!=State.Running || OnPitLane || RedStop || StagingCrash || _road.Index<0) return null;
+            ref var section=ref _memory[Cell(_road.Distance)];
+            return (section.Confidence,section.Adjustment);
+        }
+    }
 
     public string DriverStatus => _state switch
     {
@@ -71,10 +83,11 @@ public sealed partial class HotLap
     {
         if (values.Length != _memory.Length * 2 || Array.Exists(values, v => !float.IsFinite(v))) return;
         ForgetPendingBraking();
+        LoadedPace=Array.Exists(values,v=>v!=0);
         _confidenceSum = _paceSum = 0;
         for (int i = 0; i < _memory.Length; ++i)
         {
-            _memory[i].Adjustment = Math.Clamp(values[i * 2], -.18f, .09f);
+            _memory[i].Adjustment = Math.Clamp(values[i * 2], -.18f, PaceCeiling);
             _memory[i].Confidence = Math.Clamp(values[i * 2 + 1], 0, 1);
             _confidenceSum += _memory[i].Confidence;
             _paceSum += _memory[i].Adjustment;
@@ -166,7 +179,7 @@ public sealed partial class HotLap
         section.BrakingLap=_braked && !_scriptedMiss ? Lap : 0;
         section.OverrunLap=overrun ? Lap : 0;
         float confidence = Math.Min(1, section.Confidence + (Lap switch { 0 => .55f, 1 => .35f, _ => .25f }));
-        float adjustment = Math.Clamp(section.Adjustment + change, -.18f, .09f);
+        float adjustment = Math.Clamp(section.Adjustment + change, -.18f, PaceCeiling);
         _confidenceSum += (double)confidence - section.Confidence;
         _paceSum += (double)adjustment - section.Adjustment;
         section.Confidence = confidence;

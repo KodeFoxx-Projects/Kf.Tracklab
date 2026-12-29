@@ -214,10 +214,11 @@ public sealed partial class HotLap
     {
         get
         {
-            if (!OnPitLane && Math.Abs(_road.Offset) > RoadHalf + 2.25f) return 0;
-            var contact = OnPitLane ? _pit : _road;
-            var samples = OnPitLane ? _layout.Pit : _layout.Road;
-            return float.Lerp(samples[contact.Index].Banking, samples[contact.Index+1].Banking, contact.Fraction);
+            bool pit=OnPitLane;
+            var contact=pit?_pit:_road;
+            var samples=pit?_layout.Pit:_layout.Road;
+            float bank=float.Lerp(samples[contact.Index].Banking,samples[contact.Index+1].Banking,contact.Fraction);
+            return pit || bank==0 || Math.Abs(contact.Offset)<=RoadHalf+3 ? bank : _map.VergeBank(contact,bank);
         }
     }
 

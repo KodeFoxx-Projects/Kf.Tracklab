@@ -307,19 +307,19 @@ public partial class Studio
         Label(driverLabel,left+13,y+15,12,White,bold);
         Label(race.DriverStatus,left+204,y+15,11,White,bold,1);
         Line(left+12,y+30,left+204,y+30,GlassEdge);
-        Label(race.AutoDrive?"Learned pace":"Grip surface",left+13,y+46,13,Soft);
-        Label(race.AutoDrive?Number(race.LearnedPace*100,"+0.0;-0.0;0.0")+"%":surface,left+204,y+46,13,White,bold,1);
-        Label(race.AutoDrive?"Planned speed":"Run plan",left+13,y+69,13,Soft);
+        var comparison=SoloComparison;
+        Label(!race.AutoDrive?"Grip surface":comparison.HasValue?"AI vs you · best laps":"AI pace adjustment",left+13,y+46,13,Soft);
+        Label(race.AutoDrive?PacePercent(comparison?.SpeedDelta??race.LearnedPace):surface,left+204,y+46,13,White,bold,1);
+        Label(race.AutoDrive?"Target speed":"Run plan",left+13,y+69,13,Soft);
         Label(race.AutoDrive?Number(race.TargetSpeed*3.6f,"0")+" km/h":PlanNames[(int)program],left+204,y+69,13,White,bold,1);
         if (race.AutoDrive)
         {
-            Label("Confidence",left+13,y+91,13,Soft);
+            Label("Familiarity",left+13,y+91,13,Soft);
             Box(new(left+103,y+89,52,4),GlassEdge,2);
             if(race.Learned>.01f) Box(new(left+103,y+89,52*race.Learned,4),GoColor,2);
             Label(Number(race.Learned*100,"0")+"%",left+204,y+91,13,White,bold,1);
-            Register(new(left,y+82,218,26),null,"How well the AI knows this layout. Clean sections build confidence as you drive.");
-            Register(new(left,y+31,218,26),null,"Average speed adjustment across the lap. Slip and line errors reduce it.");
-            Register(new(left,y+57,218,28),null,"Speed the AI aims for here, including braking for the next turn.");
+            if(CanInspectCar)
+                Register(new(left,y+31,218,77),TogglePitPanel,"See how the AI learns and compare your lines");
         }
         else
         {

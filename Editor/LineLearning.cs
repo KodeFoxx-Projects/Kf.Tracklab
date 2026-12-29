@@ -43,6 +43,7 @@ public partial class Studio
     readonly Dictionary<int,int> attemptLaps=new(),sampleLaps=new();
     readonly HashSet<int> testingTurns=new();
     bool requestedTest;
+    int? winningLap;
     string lastTest="";
     partial void LessonRadio(int knot,string intent);
 
@@ -156,6 +157,7 @@ public partial class Studio
         StopLessonTrials();
         lastTest="";
         requestedTest=false;
+        winningLap=null;
         sampleLaps.Clear();
         attemptLaps.Clear();
         feedbackKnot=-1;
@@ -244,6 +246,17 @@ public partial class Studio
         testingTurns.Clear();
     }
 
+    bool PendingWin(LineCoach current)
+    {
+        // An exit gate can clear after the stripe. Only a still-pending
+        // demonstration from that lap can release a manual Long Run test.
+        if(winningLap is not int lap || runLap!=lap+1) return false;
+        foreach(var (knot,source) in sampleLaps)
+            if(current.Lesson(knot) is {Pending:true} line &&
+               (source==lap || line.Proposal?.Turns[0].Pass.SourceLap==lap)) return true;
+        return false;
+    }
+
     void CheckSavedLines(LineCoach current)
     {
         if(HardPushActive) return;
@@ -279,13 +292,14 @@ public partial class Studio
                 }
             }
         }
-        if(lessonTrials!=null || !current.TrialRequested ||
+        if(lessonTrials!=null || pendingLessons!=null || !current.TrialRequested ||
            (!requestedTest && (pendingLines!=null || trials!=null || current.HasStaged || current.CompletingSection))) return;
         if(practice!=null || changingWeather ||
            tvTest || recordRace || runId.Length==0 || !recordTelemetry) return;
         // Keep a human stint together so a partial trial cannot supersede
         // the next bend. The pause action can explicitly run at any time.
-        if(program==RunPlan.LongRun && !requestedTest && !race.AutoDrive) return;
+        if(program==RunPlan.LongRun && !requestedTest && !race.AutoDrive && !PendingWin(current)) return;
+        winningLap=null;
         requestedTest=false;
         var saved=current.TakePending();
         if(saved.Count==0) return;
