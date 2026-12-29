@@ -504,11 +504,18 @@ public partial class TrackAudio : Node
         // Blend the road microphone by supported load. A single tyre
         // brushing a line should not switch the entire car to painted tarmac.
         float supported=0,road=0,rolling=0,paint=0,wet=0;
+        bool frontOnRoad=false,rearOnRoad=false;
         for(int i=0;i<4;i++)
         {
             var patch=car.Patch(i);
             supported+=patch.Load;
-            if(!patch.Rubber || patch.Load<=0 || patch.Surface is Surface.Grass or Surface.Gravel) continue;
+            if(patch.Load<=0) continue;
+            // A loaded rim or locked tyre still strikes the slab.
+            if(patch.Surface is Surface.Asphalt or Surface.WhiteLine)
+            {
+                if(i<2) frontOnRoad=true; else rearOnRoad=true;
+            }
+            if(!patch.Rubber || patch.Surface is Surface.Grass or Surface.Gravel) continue;
             road+=patch.Load;
             wet+=patch.Water*patch.Load;
             if(patch.Locked) continue; // drag comes from the scrub layer
@@ -524,15 +531,16 @@ public partial class TrackAudio : Node
             RoadFinish.Concrete=>(.141f,1.04f),
             _=>(.125f,1f)
         };
-        if(supported>0) level=(level*(rolling-paint)+.29f*paint)/supported;
+        level=supported>0 ? (level*(rolling-paint)+.29f*paint)/supported : 0;
         texture.VolumeLinear=Mathf.Lerp(texture.VolumeLinear,level*Mathf.SmoothStep(0,29,speed)+.16f*water,t);
         roadTone=Mathf.Lerp(roadTone,pitch,t);
         texture.PitchScale=(.43f+Math.Min(2f,speed/52f))*roadTone+.42f*water;
 
-        FollowJoints(finish,car.SceneStation,speed,car.JointReach,car.JointImpact);
+        FollowJoints(finish,car.SceneStation,speed,car.JointReach,car.JointImpact,frontOnRoad,rearOnRoad);
     }
 
-    void FollowJoints(RoadFinish finish,float station,float speed,float reach,float impact)
+    void FollowJoints(RoadFinish finish,float station,float speed,float reach,float impact,
+        bool frontOnRoad=true,bool rearOnRoad=true)
     {
         // A seam can fall entirely between pictures. Detect each axle crossing
         // by distance, keeping the suspension's sampled impact as the accent.
@@ -543,8 +551,8 @@ public partial class TrackAudio : Node
             Math.Abs(station-previous)>2*RoadPaving.SlabLength) return;
         bool Crossed(float axle)=>MathF.Floor((previous+axle)/RoadPaving.SlabLength)!=
             MathF.Floor((station+axle)/RoadPaving.SlabLength);
-        bool front=Crossed(reach);
-        if(!front && !Crossed(-reach)) return;
+        bool front=frontOnRoad && Crossed(reach);
+        if(!front && (!rearOnRoad || !Crossed(-reach))) return;
         float weight=.78f+.22f*impact;
         joint.VolumeLinear=(front?.13f:.10f)*weight*Mathf.SmoothStep(2,20,speed);
         joint.PitchScale=(front?.91f:.83f)+.19f*Mathf.SmoothStep(4,78,speed);
