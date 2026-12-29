@@ -58,14 +58,20 @@ internal sealed class LapRecords
             : JsonSerializer.SerializeToUtf8Bytes(new { design, track.Paving, track.PatchSeed });
         if(track.StartDistance.HasValue || track.PitEntryDistance.HasValue)
             key=JsonSerializer.SerializeToUtf8Bytes(new { key, track.StartDistance, track.PitEntryDistance, track.PitExitDistance });
-        // Preserve timing through cosmetic rerolls. The bridge rail endpoints
-        // depend on the shoreline as well as on the elevated road knots.
+        // Venue rules can change grip and protection on identical road knots.
+        // Explicit paint overrides the template finish. Auto defaults to asphalt.
+        var finish=track.Paving==RoadFinish.Auto ? track.VenuePaving : RoadFinish.Auto;
+        if(finish==RoadFinish.Asphalt) finish=RoadFinish.Auto;
+        if(track.VenueId!=null || finish!=RoadFinish.Auto)
+            key=JsonSerializer.SerializeToUtf8Bytes(new { key, track.VenueId, finish });
         if(track.Land is { Hills: >0 } land)
             key=JsonSerializer.SerializeToUtf8Bytes(new { key, land.Version, land.Seed, land.Hills, ridge=land.Preset==LandPreset.Ridge });
         if(track.Sculpt is {Count: >0})
             key=JsonSerializer.SerializeToUtf8Bytes(new { key,track.Sculpt });
-        if(track.Points.Exists(k=>k.WaterBridge))
-            key=JsonSerializer.SerializeToUtf8Bytes(new { key, lakes=track.Props?.FindAll(p=>PropPlacement.IsWater(p.Kind)) });
+        // The protection planner clips walls against placed objects and river
+        // banks even away from bridges. Generated dressing has no such effect.
+        if(track.Props is {Count: >0} || track.Rivers is {Count: >0})
+            key=JsonSerializer.SerializeToUtf8Bytes(new { key, props=track.Props??[], rivers=track.Rivers??[] });
         return Convert.ToHexString(SHA256.HashData(key));
     }
 

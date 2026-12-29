@@ -298,7 +298,9 @@ public partial class Studio
         {
             var a=layout.Road[i]; var b=layout.Road[i+1];
             if (i%5==4) continue;
-            var cue=HotLap.Cue(brakeSpeeds[i],brakeSpeeds[i+1],V.Distance(p[i],p[i+1]),car.TopSpeed);
+            var cue=live==null
+                ? HotLap.Cue(brakeSpeeds[i],brakeSpeeds[i+1],V.Distance(p[i],p[i+1]),car.TopSpeed)
+                : live.LiveCue(p,brakeSpeeds,i);
             Color tint=cue==HotLap.GuideCue.Brake?SlowColor:cue==HotLap.GuideCue.Coast?CoastColor:GoColor;
             V rightA=SurfaceMap.Right(a.Tangent),rightB=SurfaceMap.Right(b.Tangent);
             float da=CircuitWorld.BankGrade(a),db=CircuitWorld.BankGrade(b);

@@ -88,7 +88,8 @@ public sealed partial class HotLap
     /// <summary>Temperature relative to this compound's working range, on the dry reference scale.</summary>
     internal float WindowTemp => TyreTemp + (89 - _rubber.Optimum);
     public float TyreOptimum => _rubber.Optimum;
-    private float PitTarget => _pitLimit * MathF.Sqrt(Math.Min(1, _rubber.Grip));
+    private float PitGripScale => MathF.Sqrt(Math.Min(1, _rubber.Grip));
+    private float PitTarget => _pitLimit * PitGripScale;
 
     /// <summary>Set garage tyres and surface conditions before leaving the box.</summary>
     public bool ConfigureTyres(TyreCompound compound, float wetness)

@@ -377,7 +377,9 @@ public partial class Studio
         string source=lesson.Simulated?"Simulated AI":"Recorded AI";
         Label(other==null?"Awaiting AI reference":source+"   "+Sample(other),
             x+(map.End.X-x)*.47f,graph.End.Y+14,13,ai,bold);
-        string state=lesson.Pending?"PENDING":lesson.Active?"ACTIVE LINE":"AI KEPT LINE";
+        string state=lesson.Pending?"PENDING":lesson.Active
+            ? lesson.Regressions==1?"AI RETRYING":"ACTIVE LINE"
+            : lesson.Regressions>=2?"AI REVERTED":"AI KEPT LINE";
         string location=selected==steps/2?"Apex":$"{Math.Abs(offset):0} m {(offset<0?"before":"after")} apex";
         string hint=usingPad?"Right stick":"Hover";
         course.Summary=$"{state}   ·   {location}   ·   {hint} to scrub";

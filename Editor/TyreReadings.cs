@@ -105,7 +105,6 @@ public partial class Studio
                 float l=left?x+8:right-73,top=y+40+row*(i/2);
                 var tyre=frame.Tyres is {} saved?saved[i]:race.TyreAt(i);
                 var fault=replay==null?race.Wheel(i):replay.Tape.Wheels(replay.Index)[i].Stage;
-                var patch=live?race.Patch(i):default;
                 bool loaded=tyre.Grip>0;
                 float delta=tyre.TempC-optimum;
                 // Fixed colour bands also bound the number of cached drawing styles.
@@ -114,9 +113,11 @@ public partial class Studio
                     < -25=>new Color("50aaff"), < -11=>new Color("71d5ff"),
                     > 26=>new Color("ff5454"), > 13=>CoastColor, _=>GoColor
                 };
-                string thermal=delta switch { < -11=>"Cold", >26=>"Hot", >13=>"Warm", _=>"Ready" };
+                string thermal=delta switch { < -11=>"Cold", >26=>"Hot", >13=>"Warm",
+                    _=>tyre.Motion==TyreMotion.Unknown?"Temp OK":"Ready" };
                 string state=!loaded || fault!=WheelDamage.Intact?WheelLabel(fault):
-                    tyre.LockDamage>.05f?"Flat spot":patch.Locked?"Lock":patch.LongitudinalSlip>.18f?"Spin":
+                    tyre.Motion==TyreMotion.Locked?"Lock":tyre.Motion==TyreMotion.Spinning?"Spin":
+                    tyre.LockDamage>.05f?"Flat spot":
                     tyre.Pickup>.18f?"Dirty":tyre.Health<.2f?"Worn":thermal;
                 float wheel=left?-24:24,dy=i<2?-axle:axle;
                 Part(wheel,dy,13,28,Shade,3);
@@ -144,8 +145,12 @@ public partial class Studio
         }
         Line(x+7,bottom-29,right-7,bottom-29,GlassEdge);
         Label($"FUEL {race.Fuel:P0}",x+8,bottom-15,11,!race.FixedConsumables && race.Fuel<.12f?CoastColor:White,bold);
-        Label($"TRACK {trackTempC:F0}°C",cx,bottom-15,11,White,bold,.5f);
-        string sky=SkyLabel switch { "Heavy rain"=>"Heavy", "Rain returning"=>"Rain", var label=>label };
+        Label($"TRACK {trackTempC:F0}°C",cx+6,bottom-15,11,White,bold,.5f);
+        string sky=SkyLabel switch
+        {
+            "Heavy rain"=>"Heavy", "Rain returning"=>"Rain",
+            "Sunshine"=>"Sunny", "Clearing"=>"Easing", var label=>label
+        };
         Label(sky.ToUpperInvariant(),right-7,bottom-15,11,Soft,bold,1,55);
     }
 }

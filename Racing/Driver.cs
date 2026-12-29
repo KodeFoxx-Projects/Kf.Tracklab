@@ -19,7 +19,7 @@ public sealed partial class HotLap
     private int _observing = -1;
     private float _observedMetres, _peakRisk;
     private bool _managedSection;
-    private bool _scriptedMiss, _brakeOverrun, _braked;
+    private bool _scriptedMiss, _brakeOverrun, _braked, _sawEntry;
     private V[]? _attackLine;
     private V[]? _preparationLine;
     private V[] PreparationLine=>_preparationLine??=LinkedLine.Plan(_layout,_line.Positions,_halfWidth);
@@ -117,16 +117,19 @@ public sealed partial class HotLap
         {
             // Ignore jumps, reverse crossings and partial observations after
             // a pit exit or a change of driver.
-            if (_observing >= 0 && cell == (_observing + 1) % _memory.Length &&
-                _observedMetres >= .5f * _layout.Length / _memory.Length)
+            bool adjacent = _observing >= 0 && cell == (_observing + 1) % _memory.Length;
+            if (adjacent && _observedMetres >= .5f * _layout.Length / _memory.Length)
                 Learn(ref _memory[_observing]);
+            // Partial sections can still build familiarity. They cannot link a
+            // braking event to an overrun across an interruption or a handoff.
+            _sawEntry = adjacent;
             _observing = cell;
             _observedMetres = _peakRisk = 0;
             _managedSection = false;
             _scriptedMiss=_brakeOverrun=_braked=false;
         }
         _managedSection |= _heatRelief > .75f || _lineRelief > .05f || CoachingActive || DebrisSeconds>0;
-        _scriptedMiss |= Math.Abs(DriverError)>.43f;
+        _scriptedMiss |= _missingApex;
         _braked |= FlyingLap && Brake>.18f && LongitudinalG<-.22f;
         _brakeOverrun |= _braked && Correction==LineAdvice.BrakeEntry && _overshootTime>0 &&
             Speed>SpeedAt(_road.Distance)+2;
@@ -164,7 +167,7 @@ public sealed partial class HotLap
         // is wrong. Retain the section's familiarity without slowing it.
         if(_scriptedMiss) change=Math.Max(0,change);
         bool wet=TrackWetness>=.18f;
-        bool overrun=_brakeOverrun && !_scriptedMiss && !CoachingActive;
+        bool overrun=_sawEntry && _brakeOverrun && !_scriptedMiss && !CoachingActive;
         if(overrun && Lap>1 && section.OverrunLap==Lap-1 && section.Wet==wet && _memory.Length>1)
         {
             ref var approach=ref _memory[(_observing+_memory.Length-1)%_memory.Length];
@@ -176,7 +179,7 @@ public sealed partial class HotLap
             }
         }
         section.Wet=wet;
-        section.BrakingLap=_braked && !_scriptedMiss ? Lap : 0;
+        section.BrakingLap=_sawEntry && _braked && !_scriptedMiss ? Lap : 0;
         section.OverrunLap=overrun ? Lap : 0;
         float confidence = Math.Min(1, section.Confidence + (Lap switch { 0 => .55f, 1 => .35f, _ => .25f }));
         float adjustment = Math.Clamp(section.Adjustment + change, -.18f, PaceCeiling);
@@ -288,7 +291,7 @@ public sealed partial class HotLap
         return new(car.TopSpeed,car.Grip,car.Downforce,Gravity);
     }
 
-    private float SpeedAt(float d)
+    internal float SpeedAt(float d)
     {
         d = Wrap(d);
         int i = SurfaceMap.Interval(_layout.Road, d);
@@ -442,6 +445,27 @@ public sealed partial class HotLap
         return GuideCue.Power;
     }
 
+    // Sample one segment either side of the painted segment, including at the seam.
+    // A car slowing uphill or against drag can still be asking for power.
+    internal GuideCue LiveCue(V[] path,float[] speeds,int i)
+    {
+        int n=path.Length-1;
+        if(n<4) return Cue(speeds[i],speeds[i+1],V.Distance(path[i],path[i+1]),_car.TopSpeed);
+        int a=i==0?n-1:i-1,b=(i+2)%n;
+        float v=speeds[a],end=speeds[b];
+        float length=V.Distance(path[a],path[b]);
+        var cue=Cue(v,end,length,_car.TopSpeed);
+        if(cue==GuideCue.Power) return cue;
+        float mass=_car.Mass+_car.FuelMass*Fuel;
+        float drag=_car.Power/(mass*_car.TopSpeed*_car.TopSpeed*_car.TopSpeed);
+        float slope=_layout.Road[i].Grade;
+        float acceleration=(end*end-v*v)/Math.Max(.1f,2*length);
+        float effort=acceleration+drag*v*v+.16f+Gravity*slope/MathF.Sqrt(1+slope*slope);
+        if(cue==GuideCue.Brake && effort< -2) return cue;
+        float drive=Math.Min(_car.DriveForce,_car.Power/Math.Max(1,v))/mass;
+        return effort>=.75f*drive ? GuideCue.Power : GuideCue.Coast;
+    }
+
     private (float steer, float throttle, float brake) Drive(float dt)
     {
         DriverError = 0;
@@ -521,8 +545,11 @@ public sealed partial class HotLap
                 float remaining = Wrap(_pitEntry - d);
                 float blend = Math.Clamp((60 + steeringDistance - remaining) / 60, 0, 1);
                 target = V.Lerp(target, SurfaceMap.AtDistance(_layout.Road, look), blend);
+                // Allow one lookahead to settle onto the entry line and one
+                // to turn onto the ramp. Fast approaches need a longer lead.
+                float brakingRoom = Math.Max(0, remaining - 2 * steeringDistance);
                 TargetSpeed = Math.Min(TargetSpeed,
-                    MathF.Sqrt(PitTarget * PitTarget + 2 * safeBrake * Math.Max(0, remaining - 8)));
+                    MathF.Sqrt(PitTarget * PitTarget + 2 * safeBrake * PitGripScale * brakingRoom));
             }
             if (Math.Abs(_road.Offset) > RoadHalf + 1)
             {
@@ -571,6 +598,16 @@ public sealed partial class HotLap
         else if (Damage>0) TargetSpeed=Math.Min(TargetSpeed,38);
         float error = TargetSpeed - _velocity;
         float request=error*.46f+.035f, pressure=-error*.31f;
+        // The powertrain ceiling is not a braking target. Let drag set the
+        // terminal speed while two full preview steps of straight remain.
+        // Axle, traction and cooling limits below still have the final say.
+        if(Attacking && TargetSpeed>=_car.TopSpeed && _velocity<_car.TopSpeed && !PitRequested &&
+            Order!=PaceOrder.Conserve && _state==State.Running && !ManagingHeat &&
+            (LocalWetness<.4f || Compound==TyreCompound.Wet))
+        {
+            if(_straightPath!=_attackLine) StraightMargins();
+            if(_straightRoom![_road.Index]>32) request=1;
+        }
         // Front-drive cars share steering and propulsion at the nose.
         // On rear drive, anticipate low-grip entries but leave the proven
         // dry exit response alone while the tyres have sufficient purchase.
@@ -610,8 +647,8 @@ public sealed partial class HotLap
         float throttle = Math.Clamp(request, 0, Math.Min(1, reserve * 1.65f));
         float brake = Math.Clamp(pressure, 0, Math.Min(1, reserve + .12f));
         // Even a gentle out lap can lock a cold tyre on a soaked banked
-        // entry. Keep the pressure limit as the track dries on the same set.
-        if ((Attacking || _water != null) && _state == State.Running && (!PitRequested || ManagingHeat))
+        // entry. Keep the pressure limit on wet in-laps as well.
+        if (_state == State.Running && (_water != null || Attacking && (!PitRequested || ManagingHeat)))
         {
             float available = GripWithDamage(Speed) * TyreGrip * reserve;
             if (Attacking)

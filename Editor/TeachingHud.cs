@@ -171,6 +171,13 @@ public partial class Studio
                 tint=HumanPaint;
                 break;
             case TeachingState.Trying:
+                if(lesson.Regressions==1)
+                {
+                    title="AI RETRYING YOUR LINE";
+                    detail="One miss · Retesting";
+                    tint=CoastColor;
+                    break;
+                }
                 title="AI TRYING YOUR LINE";
                 detail=lesson.Linked is {} replay?$"{replay.Label(layout)} · {replay.ReplayGain:F3} s":
                     lesson.ExitVerified?"Lap gain  "+Number(lesson.VerifiedLapGain,"0.000")+" s":"Your gain  "+Number(lesson.Gain,"0.000")+" s";

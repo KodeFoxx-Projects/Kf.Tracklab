@@ -24,7 +24,7 @@ public partial class Studio
     View returnView;
     bool autopilot=true, racePaused, muted;
     int multiplier=1, lastRacingLap;
-    float accumulator;
+    double pendingTicks;
     V facing;
     float altitude;
     const int SimulationHz=120;
@@ -143,7 +143,7 @@ public partial class Studio
         model.SetCompound(race.Compound);
         model.DebrisHeight=DebrisGround;
         ApplyPaint(model);
-        multiplier=1; accumulator=0; stamping=false; mark=0;
+        multiplier=1; pendingTicks=0; stamping=false; mark=0;
         confirmTakeoverUntil=0;
         rubber.Multimesh.VisibleInstanceCount=0;
         livePlume.Clear();
@@ -415,7 +415,10 @@ public partial class Studio
         if (!race.AutoDrive || race.NeedsRecovery || inRecovery) return;
         if(ConfirmingTakeover) toastTime=0;
         confirmTakeoverUntil=0;
-        multiplier=multiplier>=8?1:multiplier*2;
+        multiplier=multiplier switch
+        {
+            1=>2, 2=>4, 4=>8, 8=>10, 10=>12, 12=>20, _=>1
+        };
         model.StopExhaust();
     }
     void RaceInput(InputEventKey key,bool fromPad=false)
@@ -521,12 +524,14 @@ public partial class Studio
             padBrake=0;
             gasKey=brakeKey=false;
         }
-        accumulator+=dt*multiplier;
+        // Accumulate fractional ticks once. Subtracting a float duration
+        // up to 240 times per frame can lose a step at high playback rates.
+        pendingTicks+=Math.Min(delta,.1)*SimulationHz*multiplier;
         int previous=race.Lap;
         TyreContact peaks=default;
         int rimOnset=0;
         int steps=0;
-        while(accumulator>=StepTime)
+        while(pendingTicks>=1)
         {
             var oldPosition=race.Position;
             if(practice==null && !race.NeedsRecovery) SampleReplay();
@@ -551,7 +556,7 @@ public partial class Studio
                 GhostStep();
                 if(crossed) frameTimings.Current.Ghost+=Time.GetTicksUsec()-crossingStart;
                 ComparisonStep();
-                // A short touch and lift can fall within one 8× frame.
+                // A short touch and lift can fall within one accelerated frame.
                 // Retain the attack separately from sustained contact.
                 int previousRims=model.RimContacts;
                 ControlStep(oldPosition);
@@ -575,7 +580,7 @@ public partial class Studio
             }
             if(split && outside) sessionTimes.Step(race.AutoDrive,false);
             if(race.Lap<lapBeforeStep) ResetTelemetryLap();
-            accumulator-=StepTime;
+            pendingTicks--;
             if(practice is {Finished:true}) { FinishDrill(); break; }
         }
         AdvanceSessionClock(steps);

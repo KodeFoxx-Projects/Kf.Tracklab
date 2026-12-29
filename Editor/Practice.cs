@@ -36,7 +36,7 @@ public partial class Studio
         rubber.Multimesh.VisibleInstanceCount=0;
         livePlume.Clear();
         model.Repair(); details.ResetEquipment();
-        accumulator=0; multiplier=1;
+        pendingTicks=0; multiplier=1;
         racePaused=false;
         sound.Silence(muted);
         facing=race.Forward;

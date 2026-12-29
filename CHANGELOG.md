@@ -4,6 +4,8 @@
 
 - Start with a new driver and a separate preview profile. Previous versions and their saves stay untouched.
 - Choose fixed fuel and fresh tyres in Hotlap or run a changing stint in Practice Day. Damage stays active in both modes.
+- Watch the AI try your line. It compares braking, throttle, steering and acceleration through linked turns, then checks the result at the exit and over two laps. Two consecutive slower or invalid attempts restore the previous line.
+- Press F or click the AI speed control to cycle through 1×, 2×, 4×, 8×, 10×, 12× and 20×. Taking control or hitting a barrier returns playback to 1×.
 
 ## [TrackLab 0.6](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.6) · Race yesterday’s lap on today’s track
 

@@ -88,10 +88,13 @@ internal sealed record LinkedSection(SectionTurn[] Turns,float Seconds,float Exi
 
 internal sealed record LinkedResult(int First,int Last,float Entry,float Baseline,float HumanGain,float ReplayGain)
 {
+    // Minimum additional time saved at the same exit over the line alone.
+    public float PedalGain {get;init;}
     internal bool Verified=>HumanGain>.02f && ReplayGain>.01f;
     internal string Label(Layout layout)=>LinkedSection.TurnLabel(layout,First,Last);
     internal string Verdict(Layout layout,bool active)=>active
-        ? $"{Label(layout)} · AI adopted · You gained {HumanGain:F3} s · AI gained {ReplayGain:F3} s"
+        ? PedalGain>.01f ? $"{Label(layout)} · Line and pedals · AI gained {ReplayGain:F3} s ({PedalGain:F3} s from pedals)"
+        : $"{Label(layout)} · AI adopted · You gained {HumanGain:F3} s · AI gained {ReplayGain:F3} s"
         : $"{Label(layout)} · AI kept its line · No repeatable gain through the exit";
 }
 

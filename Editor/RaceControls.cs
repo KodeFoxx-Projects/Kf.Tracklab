@@ -168,7 +168,7 @@ public partial class Studio
         float top=h-163;
         string driver=ConfirmingTakeover?"Confirm drive":DrivingHint(race.AutoDrive?"Take over":"AI drive",3,116);
         ControlPlate(new(24,top,116,34),driver,ScreenDriver,"Switch driver  ·  Tab",active:ConfirmingTakeover);
-        if(race.AutoDrive) ControlPlate(new(146,top,96,34),multiplier+"×",FastForward,"Simulation speed  ·  F","next");
+        if(race.AutoDrive) ControlPlate(new(146,top,96,34),multiplier+"×",FastForward,"AI speed up to 20×  ·  F","next");
         string pitTitle=service?"Fitting tyres":PitTyreChoice?DrivingHint("Tyres",1,104,"Choose tyres"):DrivingHint("Box",1,104,"Box this lap");
         float rightY=h-45;
         ControlPlate(new(w-232,rightY,104,34),pitTitle,service?null:PitAction,

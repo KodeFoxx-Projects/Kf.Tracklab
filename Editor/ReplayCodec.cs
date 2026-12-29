@@ -78,8 +78,16 @@ public partial class Studio
         }
 
         TyreCompound Set(TyreCompound value)=>(TyreCompound)Integer((int)value,0,(int)TyreCompound.Standard);
-        TyreState Tread(TyreState t)=>new(Number(t.TempC,-100,1000),Number(t.Wear),Number(t.Grip,0,4),
-            Number(t.Health),Number(t.Pickup),Number(t.Utilisation),Number(t.LockDamage));
+        TyreState Tread(TyreState t,bool motion)
+        {
+            var state=new TyreState(Number(t.TempC,-100,1000),Number(t.Wear),Number(t.Grip,0,4),
+                Number(t.Health),Number(t.Pickup),Number(t.Utilisation),Number(t.LockDamage));
+            if(!motion) return state;
+            var code=input?.ReadByte()??(byte)t.Motion;
+            Require(code<=(byte)TyreMotion.Spinning);
+            output?.Write(code);
+            return state with { Motion=(TyreMotion)code };
+        }
         PitService Service(PitService s)=>new((PitWork)Integer((int)s.Reason,0,(int)PitWork.CrackedRim),
             Number(s.Duration,0,30),Integer(s.Damage,0,4),Number(s.FuelBefore),Number(s.FuelAfter),Set(s.OldSet),Set(s.NewSet));
 
@@ -118,9 +126,10 @@ public partial class Studio
             // TLR3 adds tyre readings and contact cues. Old clips retain
             // absent measurements when trimmed or saved again.
             // TLR4 keeps timing eligibility and mixed-control laps through trims.
-            const int original=0x31524c54, suspension=0x32524c54, contacts=0x33524c54, timing=0x34524c54;
-            int format=Integer(timing,original,timing);
-            Require(format==original || truck && format==suspension || format==contacts || format==timing);
+            // TLR5 adds one motion byte per recorded tyre. Older clips have no lock/spin sample.
+            const int original=0x31524c54, suspension=0x32524c54, contacts=0x33524c54, timing=0x34524c54, motion=0x35524c54;
+            int format=Integer(motion,original,motion);
+            Require(format==original || truck && format==suspension || format==contacts || format==timing || format==motion);
             byte[] fingerprint=Convert.FromHexString(key);
             if(input!=null) Require(input.ReadBytes(fingerprint.Length).AsSpan().SequenceEqual(fingerprint));
             else output!.Write(fingerprint);
@@ -145,7 +154,8 @@ public partial class Studio
                     if(Flag(f.Tyres.HasValue))
                     {
                         var t=f.Tyres.GetValueOrDefault();
-                        frame=frame with { Tyres=new(Tread(t.FL),Tread(t.FR),Tread(t.RL),Tread(t.RR)) };
+                        bool slip=format>=motion;
+                        frame=frame with { Tyres=new(Tread(t.FL,slip),Tread(t.FR,slip),Tread(t.RL,slip),Tread(t.RR,slip)) };
                     }
                     frame=frame with { RimMask=Integer(f.RimMask,-1,15), RimOnset=Integer(f.RimOnset,0,15) };
                     if((frame.Events&ClipEvent.Impact)!=0)
@@ -153,7 +163,7 @@ public partial class Studio
                             (WheelDamage)Integer((int)f.Cue.Wheel,0,(int)WheelDamage.Detached),
                             Flag(f.Cue.Damaged),Flag(f.Cue.Glancing)) };
                 }
-                if(format==timing)
+                if(format>=timing)
                 {
                     int status=Integer((int?)f.Timing??-1,-1,(int)SplitStatus.Invalid);
                     frame=frame with { Timing=status<0?null:(SplitStatus)status, Owners=Integer(f.Owners,0,3) };

@@ -163,9 +163,33 @@ internal static class LineTrials
                     foreach(var turn in changes) accepted.Remove(turn.Knot);
                     continue;
                 }
+                // First prove the line. Compare pedal timing on the same pair
+                // of flying laps against both the line and the original plan.
+                float pedalGain=0;
+                if(changes.TrueForAll(t=>t.Pass.Pedals is {Assist:DriveAssist.Off} &&
+                    accepted[t.Knot].Reference!.Pedals!=null))
+                {
+                    foreach(var turn in changes)
+                        accepted[turn.Knot]=accepted[turn.Knot] with {TestingPedals=true};
+                    var pedals=Run(repeats);
+                    var exits=pedals.data.Sections(section.First,section.Last);
+                    if(float.IsFinite(pedals.time) && exits.Count==2 &&
+                        pedals.time+.01f<test.time && pedals.previous+.01f<test.previous &&
+                        exits[0].Beats(replay[0],.01f) && exits[1].Beats(replay[1],.01f) &&
+                        exits[0].Beats(runs[0],.01f) && exits[1].Beats(runs[1],.01f))
+                    {
+                        pedalGain=Math.Min(replay[0].Seconds-exits[0].Seconds,replay[1].Seconds-exits[1].Seconds);
+                        test=pedals;
+                        replay=exits;
+                        lapGain=Math.Min(baseline.time-test.time,baseline.previous-test.previous);
+                    }
+                    else foreach(var turn in changes)
+                        accepted[turn.Knot]=accepted[turn.Knot] with {TestingPedals=false};
+                }
                 var link=new LinkedResult(section.First,section.Last,runs[1].Entry,runs[1].Seconds,
                     Math.Min(runs[0].Seconds,runs[1].Seconds)-section.Seconds,
-                    Math.Min(runs[0].Seconds-replay[0].Seconds,runs[1].Seconds-replay[1].Seconds));
+                    Math.Min(runs[0].Seconds-replay[0].Seconds,runs[1].Seconds-replay[1].Seconds))
+                    {PedalGain=pedalGain};
                 foreach(var turn in section.Turns) claimed.Add(turn.Knot);
                 foreach(var turn in changes)
                     decisions.Add(new(turn.Knot,pending[turn.Knot],accepted[turn.Knot].Reference!,lapGain,

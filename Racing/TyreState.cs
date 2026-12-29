@@ -2,10 +2,12 @@ using System;
 
 namespace TrackLab;
 
+internal enum TyreMotion : byte { Unknown, Rolling, Locked, Spinning }
+
 // FL, FR, RL, RR. Grip is a multiplier on the dry reference, not a percent.
 // The remaining values except tread temperature are fractions in [0,1].
 internal readonly record struct TyreState(float TempC,float Wear,float Grip,float Health,
-    float Pickup,float Utilisation,float LockDamage);
+    float Pickup,float Utilisation,float LockDamage,TyreMotion Motion=TyreMotion.Unknown);
 
 public sealed partial class HotLap
 {
@@ -15,20 +17,53 @@ public sealed partial class HotLap
     }
 
     Tread[] _treads=new Tread[4];
-    public float FrontTyreTemp => .5f*(_treads[0].TempC+_treads[1].TempC);
-    public float RearTyreTemp => .5f*(_treads[2].TempC+_treads[3].TempC);
+    bool HasTread(int i) => Wheel(i) is WheelDamage.Intact or WheelDamage.Punctured;
+    bool AllIntact => !HasTornTyre && !HasLostWheel && !HasHangingWheel;
+
+    // Keep the last reading on each damaged corner, but do not feed a
+    // missing tyre's old temperature, wear or pickup into the remaining set.
+    enum TreadReading { Temperature, Wear, Grip }
+    float RemainingMean(TreadReading reading,int first=0,int end=4)
+    {
+        float sum=0;
+        int count=0;
+        for(int i=first;i<end;i++)
+        {
+            if(!HasTread(i)) continue;
+            sum+=reading switch
+            {
+                TreadReading.Temperature=>_treads[i].TempC,
+                TreadReading.Wear=>_treads[i].Wear,
+                _=>TreadGrip(i)
+            };
+            count++;
+        }
+        // The axle solver divides by this multiplier. WheelGrip separately
+        // gives a bare rim its own limit and an absent wheel zero force.
+        return count>0 ? sum/count : reading==TreadReading.Grip ? 1 : 0;
+    }
+
+    public float FrontTyreTemp => AllIntact ? .5f*(_treads[0].TempC+_treads[1].TempC)
+        : RemainingMean(TreadReading.Temperature,0,2);
+    public float RearTyreTemp => AllIntact ? .5f*(_treads[2].TempC+_treads[3].TempC)
+        : RemainingMean(TreadReading.Temperature,2);
     public float TyreTemp
     {
-        get => .5f*(FrontTyreTemp+RearTyreTemp);
+        get => AllIntact ? .5f*(FrontTyreTemp+RearTyreTemp) : RemainingMean(TreadReading.Temperature);
         private set { for(int i=0;i<4;i++) _treads[i].TempC=value; }
     }
-    public float Wear => .25f*(_treads[0].Wear+_treads[1].Wear+_treads[2].Wear+_treads[3].Wear);
+    public float Wear => AllIntact ? .25f*(_treads[0].Wear+_treads[1].Wear+_treads[2].Wear+_treads[3].Wear)
+        : RemainingMean(TreadReading.Wear);
     internal bool NeedsTyres
     {
         get
         {
-            foreach(var t in _treads)
+            for(int i=0;i<4;i++)
+            {
+                if(!HasTread(i)) continue;
+                ref var t=ref _treads[i];
                 if((1-t.Wear)*(1-t.LockDamage)<.08f || t.LockDamage>.48f) return true;
+            }
             return Wear>.8f;
         }
     }
@@ -37,7 +72,7 @@ public sealed partial class HotLap
     {
         get
         {
-            foreach(var t in _treads) if(t.Pickup>.18f) return true;
+            for(int i=0;i<4;i++) if(HasTread(i) && _treads[i].Pickup>.18f) return true;
             return false;
         }
     }
@@ -74,7 +109,8 @@ public sealed partial class HotLap
         float grip=Vehicle.TyreFactor(t.TempC+(89-TyreOptimum),t.Wear);
         return grip*(1-.13f*t.Pickup-.08f*t.LockDamage);
     }
-    internal float ConditionGrip => .25f*(TreadGrip(0)+TreadGrip(1)+TreadGrip(2)+TreadGrip(3));
+    internal float ConditionGrip => AllIntact ? .25f*(TreadGrip(0)+TreadGrip(1)+TreadGrip(2)+TreadGrip(3))
+        : RemainingMean(TreadReading.Grip);
     public float TyreGripFactor => _rubber.Grip * ConditionGrip;
 
     // Gentle unloading over a transverse seam. Cap the reduction at 3.5%
@@ -93,9 +129,11 @@ public sealed partial class HotLap
         ref var p=ref _patches[i];
         float life=(1-t.Wear)*(1-t.LockDamage);
         float health=Wheel(i) switch { WheelDamage.Intact=>life, WheelDamage.Punctured=>.25f*life, _=>0 };
-        bool loaded=p.Load>0 && Wheel(i) is WheelDamage.Intact or WheelDamage.Punctured;
+        bool loaded=p.Load>0 && HasTread(i);
         float grip=loaded ? WheelGrip(i)*p.SurfaceFactor*SlidingGrip(p) : 0;
-        return new(t.TempC,t.Wear,grip,health,t.Pickup,loaded?p.Utilisation:0,t.LockDamage);
+        var motion=!loaded?TyreMotion.Unknown:p.Locked?TyreMotion.Locked:
+            p.LongitudinalSlip>.18f?TyreMotion.Spinning:TyreMotion.Rolling;
+        return new(t.TempC,t.Wear,grip,health,t.Pickup,loaded?p.Utilisation:0,t.LockDamage,motion);
     }
 
     // Game tuning. Distribute load and slip work locally while preserving

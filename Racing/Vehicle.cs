@@ -263,7 +263,6 @@ public sealed partial class HotLap
             // at the steering rack, even when the driver is trying to go straight.
             float rolling = Math.Min(1, Speed / 8);
             if(HasLostWheel) drag+=rolling*4;
-            else if(_bareRims!=0) drag+=rolling*(1.05f+Speed*.055f);
             if (!RedStop) steer += rolling * _wheelPull;
         }
         if (SuspensionWheel >= 0 && !RedStop)
@@ -400,23 +399,26 @@ public sealed partial class HotLap
         }
         FrontUtilisation=MathF.Sqrt(fx*fx+fy*fy)/Math.Max(.0001f,frontGrip);
         RearUtilisation=MathF.Sqrt(rx*rx+ry*ry)/Math.Max(.0001f,rearGrip);
-        // A flat tyre can add rolling resistance only while the contact
-        // still has capacity. Adding drag after lock gave a punctured
-        // rear wheel more stopping power than a fresh one.
-        if(HasTornTyre && _bareRims==0 && !HasLostWheel)
+        // A puncture or bare rim can resist rolling only within its
+        // remaining contact budget. A spin already solves sliding friction.
+        float rollingDrag=0;
+        if(HasTornTyre && !HasLostWheel && !_spinning)
         {
-            float rolling=.3f*(1.05f+Speed*.055f)*Math.Min(1,Speed/8);
+            float rolling=(1.05f+Speed*.055f)*Math.Min(1,Speed/8);
             for(int i=0;i<4;i++)
             {
                 ref var patch=ref _patches[i];
-                if(Wheel(i)!=WheelDamage.Punctured || patch.Load<=0) continue;
+                var damage=Wheel(i);
+                if(damage is not (WheelDamage.Punctured or WheelDamage.Torn or WheelDamage.Cracked) || patch.Load<=0) continue;
                 float fraction=patch.Load/(mass*normal);
                 float limit=axleGrip*fraction*WheelGrip(i)*SlidingGrip(patch);
                 float turnForce=(i<2?fy:ry)*.5f;
-                float braking=Math.Max(0,-(i<2?fx:rx)*.5f);
+                float braking=Math.Max(0,-MathF.CopySign(.5f,_velocity)*(i<2?fx:rx));
                 float reserve=MathF.Sqrt(Math.Max(0,limit*limit-turnForce*turnForce))-braking;
-                drag+=Math.Clamp(reserve,0,rolling);
+                rollingDrag+=Math.Clamp(reserve,0,damage==WheelDamage.Punctured ? .3f*rolling : rolling);
             }
+            drag+=rollingDrag;
+            rollingDrag=MathF.CopySign(rollingDrag,_velocity);
         }
         float fs=1/Math.Max(1,FrontUtilisation), rs=1/Math.Max(1,RearUtilisation);
         float splitForce=0;
@@ -496,15 +498,16 @@ public sealed partial class HotLap
         // Pitch follows the longitudinal force the tyres actually delivered
         // after combined braking and cornering, including a post-impact slide.
         // Gravity, aerodynamic drag and the pit speed cap are separate forces.
-        float pitch=longitudinal*height/(_car.Wheelbase*normal);
+        // Contact drag shifts load without putting heat into the brake discs.
+        float pitch=(longitudinal-rollingDrag)*height/(_car.Wheelbase*normal);
         _pitchLoad+=(pitch-_pitchLoad)*Math.Min(1,dt/(yawTime*2));
         UpdateWheelPatches(dt,mass,normal,height,lateral,curvature,fx,fy,rx,ry,frontGrip,rearGrip,.5f*(left+right));
         if(_class==CarClass.Truck && !_predictingCrash)
         {
-            // Only count delivered pedal braking after the axle limits.
-            // Overrun, aerodynamic drag, grade and limiter losses bypass the discs.
+            // Net deceleration misses brake work opposing throttle. Subtract
+            // axle output from signed engine demand so overrun stays separate.
             float delivered=AppliedBrake>0 && _velocity>0 && !_spinning && !RedStop
-                ? Math.Clamp(-longitudinal-overrun,0,AppliedBrake*brakeForce) : 0;
+                ? Math.Clamp(engine-longitudinal,0,AppliedBrake*brakeForce) : 0;
             UpdateTruckBrakes(dt,mass*delivered);
         }
         if (!FixedConsumables)
@@ -520,6 +523,11 @@ public sealed partial class HotLap
         // A shallow dip through the shift point shouldn't blip the engine twice.
         // Leave reverse and multi-gear speed changes (e.g. after a hit) immediate.
         if (nextGear > 0 && nextGear == Gear - 1 && Speed >= Gear * upshift - .5f)
+            nextGear = Gear;
+        // When easing off, a brief crest can just touch the next ratio.
+        // Require 1% more speed at part throttle. A fixed margin would
+        // hold the lower gears too long on a slow corner exit.
+        if (Gear > 0 && nextGear == Gear + 1 && Throttle < 1 && Speed < nextGear * upshift * 1.01f)
             nextGear = Gear;
         Gear = nextGear;
         Rpm = EngineCut ? 0 : Math.Clamp(Speed / (upshift * (Math.Abs(Gear) + 1)) + Throttle * .045f, .14f, 1);

@@ -116,7 +116,7 @@ public partial class Studio
                 multiplier=1;
                 // Discard the rest of the accelerated frame. The loop will
                 // debit the current physics tick after recording this contact.
-                accumulator=Math.Min(accumulator,StepTime);
+                pendingTicks=1;
                 playtest?.Write("speed",$"Incident · previousSpeed={previousSpeed}x · {DrivingContext()}");
             }
         }
@@ -311,7 +311,9 @@ public partial class Studio
         DrawRadio(24,FormulaOnboard?Size.Y*.7f-58:Size.Y-230);
         float adviceY=Math.Max(247,TeachingHud());
         if(race.Damage>0) DamageHud(adviceY);
-        else if((race.ManagingHeat || race.Correction!=LineAdvice.None) && !race.PitRequested && !race.NeedsRecovery && !race.StagingCrash)
+        else if((race.ManagingHeat || race.Correction!=LineAdvice.None ||
+            liftReported==runLap && runTick-liftTick<240 && StraightEligible && ClearRadio && !racePaused &&
+            previewTime<=0 && race.Brake<=.01f && runId.Length>0) && !race.PitRequested && !race.NeedsRecovery && !race.StagingCrash)
         {
             bool heat=race.ManagingHeat;
             bool ai=race.AutoDrive;
@@ -320,6 +322,7 @@ public partial class Studio
                     LineAdvice.ColdTyres=>("COLD TYRES",ai?"AI easing off for grip":"Build grip gradually"),
                     LineAdvice.Throttle=>("REAR SLIP",ai?"AI easing off the power":"Feed in power gradually"),
                     LineAdvice.Steering=>("FRONT SLIP",ai?"AI reducing corner speed":"Ease the steering lock"),
+                    LineAdvice.None=>("PIT WALL  /  STRAIGHT","You 100% · AI ≤80% throttle"),
                     _=>("CORNER ENTRY",ai?"AI lowering entry speed":"Brake earlier for the apex")
                 };
             float ax=Size.X-261;

@@ -99,7 +99,7 @@ public partial class Studio
         sound.ResetBroadcastSound();
         inRecovery=true; backInPit=replayedHit=false;
         clearAngle=clearPhase=0;
-        reel=accumulator=0;
+        reel=0; pendingTicks=0;
         multiplier=1;
         model.Visible=route.Visible=comparisonMesh.Visible=false;
         wreckAt=model.Transform;

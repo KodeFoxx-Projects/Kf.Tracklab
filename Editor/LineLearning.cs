@@ -357,7 +357,8 @@ public partial class Studio
         else if(lesson.Active)
             LessonRadio(knot,lesson.Simulated && lesson.VerifiedLapGain>.01f?"lineadopt":"linegain");
         else if(lesson.Pending) LessonRadio(knot,"linesaved");
-        else TeachingFeedback(knot,"AI KEPT ITS LINE",lesson.Regressions>=2?"Two slower attempts":
+        else if(lesson.Regressions>=2) TeachingFeedback(knot,"AI REVERTED","Two failed attempts");
+        else TeachingFeedback(knot,"AI KEPT ITS LINE",
             lesson.Faster || lesson.ExitCandidate?"No test lap gain":"No clean advantage");
         if(lesson.Linked is not {} section || section.Last==knot) Brief(note);
         if ((lesson.Active && (practice!=null || hudHidden)) || lesson.Regressions>=2) Notify(note);

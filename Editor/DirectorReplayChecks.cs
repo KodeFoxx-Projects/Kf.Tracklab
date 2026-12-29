@@ -156,7 +156,7 @@ public partial class Studio
         {
             var live=(race.Position,race.Forward,race.Speed,race.Lap,race.BestLap,race.Compound,
                 race.CompletedStops,race.Fuel,race.Wear,race.ImpactCount,race.AutoDrive,autopilot,racePaused,
-                multiplier,accumulator,model.Transform,runId,runTick,runLap,owners,radioTime,inRecovery,reel,backInPit);
+                multiplier,pendingTicks,model.Transform,runId,runTick,runLap,owners,radioTime,inRecovery,reel,backInPit);
             var visual=(camera.Transform,camera.Fov,camera.Near,camera.Far,camera.Projection,model.Visible,
                 doubleCar?.Visible,rig?.Visible,route.Visible,ghostCar?.Visible,rubber.Visible,mark,markTick,
                 rubber.Multimesh.VisibleInstanceCount,liveTape!.Count,liveTape.Clock);
@@ -174,7 +174,7 @@ public partial class Studio
                 Check(FrameScene==previousScene && fpsText.IsVisibleInTree(),"FPS after replay");
                 Check(playback==null && live==(race.Position,race.Forward,race.Speed,race.Lap,race.BestLap,race.Compound,
                     race.CompletedStops,race.Fuel,race.Wear,race.ImpactCount,race.AutoDrive,autopilot,racePaused,
-                    multiplier,accumulator,model.Transform,runId,runTick,runLap,owners,radioTime,inRecovery,reel,backInPit),
+                    multiplier,pendingTicks,model.Transform,runId,runTick,runLap,owners,radioTime,inRecovery,reel,backInPit),
                     "live simulation, telemetry and input state restored");
                 Check(visual==(camera.Transform,camera.Fov,camera.Near,camera.Far,camera.Projection,model.Visible,
                     doubleCar?.Visible,rig?.Visible,route.Visible,ghostCar?.Visible,rubber.Visible,mark,markTick,

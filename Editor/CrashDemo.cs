@@ -98,7 +98,8 @@ public partial class Studio
         model.Repair();
         stamping = pitCalled = false;
         damage = lamps = 0;
-        previewTime = latG = longG = accumulator = 0;
+        previewTime = latG = longG = 0;
+        pendingTicks=0;
         lastFlag = TrackFlag.None;
         phaseBefore = race.Phase;
         wasValid = false;
@@ -121,7 +122,7 @@ public partial class Studio
         if(!race.StagingCrash)
         {
             playtest?.Write("stunt", "No suitable impact · " + DrivingContext());
-            accumulator=StepTime;
+            pendingTicks=1;
             PauseRace(true);
             Notify("No clear barrier ahead. Demo stopped and lap paused.");
         }

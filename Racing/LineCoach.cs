@@ -5,6 +5,30 @@ using V = System.Numerics.Vector2;
 
 namespace TrackLab;
 
+// Steering demand and response are signed fractions of lock. G is measured
+// in the car frame, so braking and sideways load remain separate.
+[method: JsonConstructor]
+internal readonly record struct CornerMotion(float Demand=float.NaN,float Steering=float.NaN,
+    float LateralG=float.NaN,float LongitudinalG=float.NaN)
+{
+    internal bool Valid=>Demand is >=-1 and <=1 && Steering is >=-1 and <=1 &&
+        float.IsFinite(LateralG) && float.IsFinite(LongitudinalG);
+    internal CornerMotion Toward(CornerMotion next,float t)=>new(
+        float.Lerp(Demand,next.Demand,t),float.Lerp(Steering,next.Steering,t),
+        float.Lerp(LateralG,next.LateralG,t),float.Lerp(LongitudinalG,next.LongitudinalG,t));
+}
+
+// Pedals after assists, at the same gates as the trajectory.
+internal sealed record CornerPedals(float[] Throttle,float[] Brake,DriveAssist Assist=(DriveAssist)255)
+{
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public CornerMotion[]? Motion {get;init;}
+    static bool Valid(float[] values) => values is {Length:CornerPass.Steps+1} &&
+        Array.TrueForAll(values,value=>value is >=0 and <=1);
+    internal bool Complete => Enum.IsDefined(Assist) && Valid(Throttle) && Valid(Brake) &&
+        (Motion==null || Motion.Length==CornerPass.Steps+1 && Array.TrueForAll(Motion,m=>m.Valid));
+}
+
 // Equal-distance samples, independent of render FPS and the 10 Hz history chart.
 // Times include the exit. Offsets are signed metres from the road centre.
 internal sealed record CornerPass(float Seconds, float Entry, float Exit, float[] Offsets, float[] Speeds)
@@ -12,6 +36,9 @@ internal sealed record CornerPass(float Seconds, float Entry, float Exit, float[
     // Lap numbers belong to a stint. Historical lessons must not claim
     // a lap in the session that reloads them.
     [JsonIgnore] internal int? SourceLap { get; init; }
+    // Missing or malformed optional channels never invalidate a usable line.
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public CornerPedals? Pedals { get; init => field=value is {Complete:true}?value:null; }
     internal const int Steps=20;
     internal bool Valid(float half) => Seconds is >0 and <120 && Entry is >0 and <150 && Exit is >0 and <150 &&
         Offsets is {Length:Steps+1} && Speeds is {Length:Steps+1} &&
@@ -27,6 +54,7 @@ internal sealed record CornerLesson(CornerPass? Reference=null, CornerPass? Huma
     // A weather observation can enter a private dry trial, never a live
     // benchmark. Only a verified result is eligible for the saved line.
     [JsonIgnore] internal bool FromPractice {get;init;}
+    [JsonIgnore] internal bool TestingPedals {get;init;}
     internal float Gain => (Reference?.Seconds??0)-(Human?.Seconds??0);
     // Exit speed is a reason to run a trial, never enough to adopt the line.
     internal bool ExitCandidate => Human!=null && Reference!=null && !Faster && Gain>=-.15f &&
@@ -69,6 +97,7 @@ internal sealed partial class LineCoach
         internal CornerPass? ThisLap, AwaitingExit, AiPass;
         internal bool? ExitLapWin;
         internal readonly float[] Offsets=new float[CornerPass.Steps+1], Speeds=new float[CornerPass.Steps+1];
+        internal CornerPedals? Pedals;
         internal int Next;
         internal int? SourceLap;
         internal double EntryTime;
@@ -86,6 +115,9 @@ internal sealed partial class LineCoach
     internal bool ObserveOnly {get;init;}
     CornerPass? drillPass;
     float previous,offset,speed;
+    float lastThrottle,lastBrake;
+    CornerMotion? lastMotion;
+    DriveAssist lastAssist;
     double clock;
     bool continuity,wasAI,recording;
     int awaitingExits;
@@ -262,6 +294,7 @@ internal sealed partial class LineCoach
             if(failedLine && wasAI && w.LiveLine && (w.Next>0 || w.Following) &&
                 w.Lesson is {Active:true,Linked:null}) Review(w,true,reason);
             w.Next=0;
+            w.Pedals=null;
             w.Continuous=false;
             w.LiveLine=w.Comparable=false;
             w.Following=false;
@@ -272,7 +305,8 @@ internal sealed partial class LineCoach
         Demonstrating=-1;
     }
 
-    internal void Sample(float distance,float lateral,float velocity,bool ai,float dt,bool record=true)
+    internal void Sample(float distance,float lateral,float velocity,bool ai,float dt,bool record=true,
+        float throttle=float.NaN,float brake=float.NaN,DriveAssist assist=DriveAssist.Off,CornerMotion? motion=null)
     {
         // An ineligible AI lap can finish a human exit after handback.
         // Otherwise skip the gate scan during preparation and cool-down.
@@ -283,6 +317,8 @@ internal sealed partial class LineCoach
         else if(ai!=wasAI || !record && recording) SwitchDriver();
         if (continuity && advance>0)
         {
+            bool paired=throttle is >=0 and <=1 && brake is >=0 and <=1 && assist==lastAssist &&
+                lastThrottle is >=0 and <=1 && lastBrake is >=0 and <=1;
             if(recording) approachMetres+=advance;
             foreach(var w in windows.Values)
             {
@@ -304,6 +340,7 @@ internal sealed partial class LineCoach
                             w.AwaitingExit=null;
                             awaitingExits--;
                             bool complete=w.Continuous && !ai && demo.Valid(half);
+                            if(!complete && demo.Pedals!=null) demo=demo with {Pedals=null};
                             if(ObserveOnly && !complete) Interrupted?.Invoke(w.Knot,"Incomplete clean approach");
                             if(!ObserveOnly) Compare(w,demo,false,w.ExitLapWin==true,complete && HasLinkedEntry(w));
                             // Chasing a line requires the same driver from the approach
@@ -336,6 +373,8 @@ internal sealed partial class LineCoach
                     }
                 }
                 if (!recording || d> w.Width || d+advance<0) continue;
+                bool motionPair=motion is {Valid:true} && lastMotion is {Valid:true};
+                if(!paired || !motionPair && w.Pedals?.Motion!=null) w.Pedals=null;
                 while(w.Next<=CornerPass.Steps)
                 {
                     float gate=w.Width*w.Next/CornerPass.Steps;
@@ -348,6 +387,9 @@ internal sealed partial class LineCoach
                         // before linking this entry to another demonstration.
                         w.Continuous=approachMetres-(1-t)*advance>=
                             (ObserveOnly?Math.Min(100,length*.2f):Math.Min(25,length*.05f));
+                        if(paired && w.Continuous)
+                            w.Pedals=new(new float[CornerPass.Steps+1],new float[CornerPass.Steps+1],assist)
+                                {Motion=motionPair?new CornerMotion[CornerPass.Steps+1]:null};
                         w.EntryTime=time;
                         w.SourceLap=ai?null:SourceLap;
                         w.LiveLine=ai && onlyKnot<0 && w.Lesson.Active && !staged.Contains(w.Knot);
@@ -357,11 +399,19 @@ internal sealed partial class LineCoach
                     }
                     w.Offsets[w.Next]=float.Lerp(offset,lateral,t);
                     w.Speeds[w.Next]=float.Lerp(speed,velocity,t);
+                    if(w.Pedals is {} pedals)
+                    {
+                        pedals.Throttle[w.Next]=float.Lerp(lastThrottle,throttle,t);
+                        pedals.Brake[w.Next]=float.Lerp(lastBrake,brake,t);
+                        if(pedals.Motion is {} samples)
+                            samples[w.Next]=lastMotion!.Value.Toward(motion!.Value,t);
+                    }
                     if (++w.Next<=CornerPass.Steps) continue;
                     w.Next=0;
                     if (Demonstrating==w.Knot) Demonstrating=-1;
                     var pass=new CornerPass((float)(time-w.EntryTime),w.Speeds[0],w.Speeds[^1],
-                        (float[])w.Offsets.Clone(),(float[])w.Speeds.Clone()) {SourceLap=w.SourceLap};
+                        (float[])w.Offsets.Clone(),(float[])w.Speeds.Clone()) {SourceLap=w.SourceLap,Pedals=w.Pedals};
+                    w.Pedals=null;
                     if (onlyKnot>=0) drillPass=pass;
                     else if(ai)
                     {
@@ -381,6 +431,7 @@ internal sealed partial class LineCoach
                 }
             }
         }
+        lastThrottle=throttle; lastBrake=brake; lastAssist=assist; lastMotion=motion;
         previous=distance; offset=lateral; speed=velocity; wasAI=ai; recording=record; continuity=true; clock+=dt;
     }
 
@@ -523,22 +574,27 @@ public sealed partial class HotLap
         // A voluntary stop can carry the car past the white line under braking.
         // Discard the interrupted sample without penalising the learned line.
         if (DriverRequestedTow) { coach.Break(reason:"Flatbed requested"); return; }
-        if (AutoDrive && Attacking && !PitRequested && !StagingCrash &&
-            (Damage>0 || !WithinTrackLimits))
-        { coach.Break(failedLine:true,reason:Damage>0?"Damage":"Track limits"); return; }
-        // A track-limits mistake breaks the current sample, not the next
-        // clean demonstration. Keep invalid AI laps out of the benchmarks.
+        // A car leaving the asphalt can raise its own yellow on this tick.
+        // External cautions and damaged cars cannot judge a learned line.
+        bool ownYellow=Flag==TrackFlag.Yellow && _offTrack && _hazardTime<=0 && DebrisSeconds<=0 && _wrongWay<=.4f;
         if (_state!=State.Running || PitRequested || Damage>0 || StagingCrash ||
-            Gear<0 || Speed<2 || !WithinTrackLimits ||
-            Flag is not (TrackFlag.None or TrackFlag.Green) || Surface==Surface.Pit)
+            Gear<0 || Speed<2 || Surface==Surface.Pit ||
+            Flag is not (TrackFlag.None or TrackFlag.Green) && !ownYellow)
         {
-            coach.Break(reason:!WithinTrackLimits?"Track limits":PitRequested || Surface==Surface.Pit?"Pit lane":
+            coach.Break(reason:PitRequested || Surface==Surface.Pit?"Pit lane":Damage>0?"Damage":
                 Flag is not (TrackFlag.None or TrackFlag.Green)?"Unsafe flag":"Interrupted section");
             return;
         }
-        bool record=!AutoDrive || (LapValid && Attacking && !ManagingHeat && _lineRelief<=.05f &&
-            !CoachingActive && Order!=PaceOrder.Conserve);
-        coach.Sample(_road.Distance,_road.Offset,Speed,AutoDrive,dt,record);
+        bool judging=AutoDrive && Attacking && !_missingApex && !ManagingHeat && !CoachingActive && Order!=PaceOrder.Conserve;
+        if(!WithinTrackLimits)
+        {
+            coach.Break(failedLine:judging,reason:"Track limits");
+            return;
+        }
+        bool record=!AutoDrive || (LapValid && judging && _lineRelief<=.05f);
+        coach.Sample(_road.Distance,_road.Offset,Speed,AutoDrive,dt,record,
+            AppliedThrottle,AppliedBrake,AutoDrive?DriveAssist.Off:Assist,
+            new CornerMotion(Math.Clamp(RequestedSteering,-1,1),Steering,LateralG,LongitudinalG));
     }
 
     internal void UseDemonstration(int knot,CornerLesson lesson,bool privateTrial=false)
@@ -581,7 +637,32 @@ public sealed partial class HotLap
                 sum[i]+=w*Smooth(human.Offsets);
                 weight[i]+=w;
                 float advantage=Smooth(human.Speeds)/Math.Max(1,Smooth(lesson.Reference!.Speeds))-1;
-                _paceHints[i]+=w*Math.Clamp(advantage*.25f,-.035f,.018f);
+                // Learn the location and strength of pedal changes, never replay
+                // raw commands. The normal braking, grip and heat limits still apply.
+                float hint=advantage*.25f;
+                if((lesson.TestingPedals || lesson.Linked is {Verified:true,PedalGain:>.01f}) &&
+                    human.Pedals is {Assist:DriveAssist.Off} player && lesson.Reference.Pedals is {} ai)
+                {
+                    float throttle=Smooth(player.Throttle)-Smooth(ai.Throttle);
+                    float brake=Smooth(player.Brake)-Smooth(ai.Brake);
+                    float correction=.012f*throttle-.018f*brake;
+                    if(player.Motion is {} demonstrated && ai.Motion is {} simulated)
+                    {
+                        var p=demonstrated[j].Toward(demonstrated[j+1],t);
+                        var a=simulated[j].Toward(simulated[j+1],t);
+                        // Only compare loading in the same bend direction. More
+                        // lock under braking suggests easing in. A straighter,
+                        // accelerating exit can justify earlier pickup.
+                        if(p.Steering*a.Steering>=0 && p.LateralG*a.LateralG>=0)
+                        {
+                            float freed=Math.Abs(a.Steering)-Math.Abs(p.Steering);
+                            float accel=p.LongitudinalG-a.LongitudinalG;
+                            if(freed*accel>0) correction+=Math.Clamp(.012f*freed,-.004f,.004f);
+                        }
+                    }
+                    hint+=Math.Clamp(correction,-.018f,.012f);
+                }
+                _paceHints[i]+=w*Math.Clamp(hint,-.035f,.018f);
             }
         }
         for(int i=0;i<n;i++)

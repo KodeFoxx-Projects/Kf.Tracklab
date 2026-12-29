@@ -31,7 +31,12 @@ public partial class Studio
             check(timingResults.All(t=>t==TimingResult.None) && timingLeaders.All(t=>t==0),"session colours reset");
             if(set==TyreCompound.Medium)
             {
-                multiplier=8;
+                foreach(int rate in new[]{2,4,8,10,12,20,1})
+                {
+                    FastForward();
+                    check(multiplier==rate,"AI speed cycle");
+                }
+                multiplier=20;
                 for(int i=0;i<650 && race.BestLap==0;i++) TickSession(.05);
                 check(race.BestLap>0 && fastestDriver==1 && timingResults.All(t=>t==TimingResult.Fastest),
                     "first eligible AI lap and each sector lead");
@@ -233,10 +238,10 @@ public partial class Studio
                     Check(toastTime>0 && toast==CrashApproachNotice,"missing approach notice");
                     if(tests==0) Notify("Moment marked");
                 }
-                multiplier=tests%4<2?8:1;
+                multiplier=(tests%5) switch {0=>20,1=>12,2=>10,3=>8,_=>1};
                 int incidentSpeed=multiplier;
                 DriveUntil(()=>race.ImpactCount>0,350);
-                Check(multiplier==1 && accumulator<StepTime && (incidentSpeed==1 || coastCount<=1),
+                Check(multiplier==1 && pendingTicks<1 && (incidentSpeed==1 || coastCount<=1),
                     "return to 1x at first contact without extra accelerated ticks");
                 DriveUntil(()=>inRecovery,350);
                 Check(manual ? !radioQueue.Any(call=>call.Driver || call.Cue=="takecare") :

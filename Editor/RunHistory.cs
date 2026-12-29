@@ -33,6 +33,7 @@ public partial class Studio
     bool keepStint,breakBefore;
     int lastOwner;
     int lastDriver, fastestDriver;
+    int liftSamples,liftGear,liftLap=-1,liftReported=-1,liftTick;
     ReviewTab reviewTab;
     HistoryPass[] humanPasses=[],aiPasses=[];
     int humanPass,aiPass;
@@ -61,6 +62,8 @@ public partial class Studio
         keepStint=breakBefore=false;
         lastOwner=0;
         runTick=runLap=runCrossings=owners=0;
+        liftSamples=liftTick=0;
+        liftLap=liftReported=-1;
         // A live forecast can begin halfway through a sector. The simulation
         // keeps its clock, but the new recording did not see the whole gate.
         mixedWeatherSector=changingWeather && race.SectorTime>0 && race.SectorStatus!=SplitStatus.Empty;
@@ -211,8 +214,52 @@ public partial class Studio
         {
             sessionTimes.Sample(traceBatch[^1]);
             liveLaps.Sample(traceBatch[^1]);
+            CompareStraight(traceBatch[^1]);
         }
         if(traceBatch.Count==50) FlushTelemetry();
+    }
+
+    // Compare pedals at the same distance. Eleven uninterrupted 10 Hz samples
+    // span one second. This is a difference to review, not a proven time gain.
+    bool StraightEligible=>race.AutoDrive && owners==1 && race.SectorStatus==SplitStatus.Provisional &&
+        !race.FinishRequested && !race.NeedsRecovery && !race.StagingCrash &&
+        multiplier==1 && !changingWeather && race.Damage==0 && race.DebrisSeconds==0 &&
+        race.Flag is (TrackFlag.None or TrackFlag.Green) && !race.ManagingHeat && !race.BrakeHot &&
+        !race.CoachingActive && !race.CorrectingLine && !race.TractionLimited && !race.BrakeLimited &&
+        (race.Order is PaceOrder.Push or PaceOrder.Qualifying || race.Order==PaceOrder.Plan && program!=RunPlan.LongRun);
+
+    void CompareStraight(in TracePoint ai)
+    {
+        var you=sessionTimes.You;
+        if(liftReported==runLap || liftTick>0 && runTick-liftTick<28*120 || you.Best[0]<=0 || you.Partial ||
+            !StraightEligible || !ai.AI || ai.BreakBefore || ai.LimitAt!=null || ai.Surface!="Asphalt" || ai.WithinTrackLimits!=true ||
+            ai.Speed<20 || ai.Gas>.8f || ai.Brake>.01f || Math.Abs(ai.Steering)>.08f || Math.Abs(ai.LateralG)>.18f ||
+            ai.Slip>.1f || race.TargetSpeed<=ai.Speed+.25f || sessionMap?.TurnAt(ai.Metres)!=null ||
+            AtMetres(you.Trace,ai.Metres) is not {AI:false,Gas:>=.995f,Brake:<=.01f,Surface:"Asphalt",
+                WithinTrackLimits:true,BreakBefore:false,LimitAt:null,Slip:<=.1f} human ||
+            Math.Abs(human.LateralG)>.18f || human.Speed<=ai.Speed || human.Speed-ai.Speed>5 ||
+            human.Compound!=ai.Compound || Math.Abs(human.Grip-ai.Grip)>.03f || Math.Abs(human.Fuel-ai.Fuel)>.05f ||
+            Math.Abs(human.Wear-ai.Wear)>.05f || Math.Abs(human.LocalWater.GetValueOrDefault()-race.LocalWetness)>.02f)
+        {
+            liftSamples=0;
+            return;
+        }
+        if(liftLap!=runLap || liftGear!=race.Gear) liftSamples=0;
+        liftGear=race.Gear;
+        liftLap=runLap;
+        // Check the driver's actual targets, even when the guide is hidden.
+        float decel=Math.Max(2,Vehicle.For(carClass).Grip*ai.Grip*race.BrakeEfficiency*.68f+Vehicle.Gravity*Math.Min(0,race.Grade));
+        float horizon=ai.Speed*.35f+ai.Speed*ai.Speed/(2*decel);
+        for(float d=16;d<horizon+16;d+=16)
+            if(race.SpeedAt(layout.StartDistance+ai.Metres+d)<race.TargetSpeed)
+            {
+                liftSamples=0;
+                return;
+            }
+        if(++liftSamples<11 || !ClearRadio || hudHidden) return;
+        liftTick=runTick;
+        liftReported=runLap;
+        Brief(Invariant($"Straight at {ai.Metres:F0} m · Your solo lap held full throttle · AI at or below 80% for 1 s"));
     }
 
     string Ownership=>owners switch { 1=>"AI", 2=>"Manual", 3=>"Assisted", _=>"Unclassified" };

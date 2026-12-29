@@ -130,6 +130,8 @@ public partial class Studio
             return prefix+(testingTurns.Count>0?"Testing weather observation · Two dry laps":"Weather observation · Awaiting dry replay");
         if(lesson is {FromPractice:true,Active:false,Regressions:0,Simulated:true})
             return prefix+"AI kept its line · No repeatable gain through the exit and lap.";
+        if(lesson is {Active:true,Regressions:1})
+            return prefix+"One miss. A second in a row restores the previous line.";
         if(lesson is {Active:true,Linked:not null}) return prefix+lesson.TrialVerdict(layout);
         if(lesson?.Proposal is {} link) return prefix+link.Label(layout)+" saved · Waiting for a private AI push";
         if(lesson is {Active:true})

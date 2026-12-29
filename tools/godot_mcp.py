@@ -24,6 +24,7 @@ PROBES = {
     "line-adoption": "Line adoption passed",
     "landscape": "Landscape probe passed",
     "surface": "Surface probe passed",
+    "session": "Session checks passed",
     "layouts": "Venue layouts passed",
     "development": "Telemetry storage, service, AI records, navigation and pit wall passed",
     "engineer": "Engineer checks passed",
