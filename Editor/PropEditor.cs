@@ -397,9 +397,12 @@ public partial class Studio
             else if(PropPlacement.IsWater(p.Kind))
             {
                 Label("Shoreline shape",x,y+262,13,Text,bold);
-                Choice(new(x,y+278,width,32),["Classic","Round","Crescent","Bay","Long"],(int)p.Shape,
+                int si=(int)p.Shape;
+                Choice(new(x,y+278,width,30),["Classic","Round","Crescent","Bay"],si<4?si:-1,
                     s=>StoreProp(p with {Shape=(WaterShape)s}));
-                y+=56;
+                Choice(new(x,y+312,width,30),["Long","Twin","Elbow"],si>=4?si-4:-1,
+                    s=>StoreProp(p with {Shape=(WaterShape)(s+4)}));
+                y+=90;
             }
             bool clash=value.Valid() && PropOverlap(value);
             Label(!value.Valid()?"Size limit · 2 to 512 m":movingProp?"Choose the new centre":clash?"Overlap · placement allowed":"Drag centre, W, L or turn handle",

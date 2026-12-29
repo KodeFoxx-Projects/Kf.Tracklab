@@ -32,19 +32,21 @@ public readonly record struct LandStroke(LandTool Tool,float X,float Y,float Rad
 public sealed record LandRecipe(LandPreset Preset,int Seed,int Hills,int Trees,int Lakes,int Size)
 {
     public int Version { get; init; }=1;
-    // 0 = Varied, 1 = Round, 2 = Crescent, 3 = Bay, 4 = Long
+    // Shape: 0 = Varied, 1 = Round, 2 = Crescent, 3 = Bay, 4 = Long, 5 = Twin, 6 = Elbow
+    // Lakes: 0 = None, 1..3 = exact count, 4 = 4-5 lakes, 5 = 6-8 lakes, 6 = Varied (1-7)
+    // Size:  0 = Pond, 1 = Medium, 2 = Large, 3 = Mixed (kept at 3 for TL1 compatibility), 4 = Vast
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)]
     public int Shape { get; init; }
     internal bool Valid=>Version==1 && Enum.IsDefined(Preset) && Hills is >=0 and <=3 &&
-        Trees is >=0 and <=3 && Lakes is >=0 and <=3 && Size is >=0 and <=3 && Shape is >=0 and <=4;
+        Trees is >=0 and <=3 && Lakes is >=0 and <=6 && Size is >=0 and <=4 && Shape is >=0 and <=6;
     public const int StrokeLimit=512;
 
     public static LandRecipe Create(LandPreset preset,int seed)=>preset switch {
         LandPreset.Flat=>new(preset,seed,0,0,0,0),
         LandPreset.Rolling=>new(preset,seed,1,1,0,1),
-        LandPreset.Lakeside=>new(preset,seed,1,2,2,3),
+        LandPreset.Lakeside=>new(preset,seed,1,2,6,3),
         LandPreset.Ridge=>new(preset,seed,3,1,0,1),
-        LandPreset.Forest=>new(preset,seed,2,3,1,0),
+        LandPreset.Forest=>new(preset,seed,2,3,2,3),
         _=>throw new ArgumentOutOfRangeException(nameof(preset))
     };
 
@@ -80,38 +82,134 @@ public sealed record LandRecipe(LandPreset Preset,int Seed,int Hills,int Trees,i
         }
     }
 
+    public int LakeCount() => Lakes switch {
+        0 => 0,
+        1 or 2 or 3 => Lakes,
+        4 => 4 + (int)(Hash(7,41)%2),
+        5 => 6 + (int)(Hash(9,43)%3),
+        _ => 2 + (int)(Hash(13,47)%6), // Varied: 2 to 7 lakes per seed
+    };
+
     WaterShape LakeShapeFor(int index)
     {
-        if(Shape is >=1 and <=4) return (WaterShape)Shape;
-        // Varied: pick distinct organic shorelines per lake and seed.
-        int pick=(int)((Hash(index+29,17)+(uint)index)%4)+1;
-        return (WaterShape)pick;
+        if(Shape is >=1 and <=6) return (WaterShape)Shape;
+        // Varied: cycle with seed-driven permutation across all 6 distinct silhouettes,
+        // biasing lake 0 toward dramatic non-round forms so seeds feel immediately rich.
+        uint h=Hash(index+29,17);
+        if(index==0) return (WaterShape)(2+(int)(h%5)); // Crescent, Bay, Long, Twin, Elbow
+        return (WaterShape)(1+(int)((h+(uint)index*5)%6));
+    }
+
+    (float Width,float Length) LakeFootprint(int index,int tier,WaterShape shape)
+    {
+        float scale=.84f+(Hash(index+23,11)%33)*.01f; // 0.84..1.16
+        var (baseW,baseL)=tier switch {
+            0 => (78f,56f),    // Pond
+            1 => (182f,128f),  // Medium
+            2 => (312f,214f),  // Large
+            _ => (438f,296f),  // Vast (tier 4)
+        };
+        float width=baseW*scale, length=baseL*scale;
+        switch(shape)
+        {
+            case WaterShape.Long:
+                width*=1.34f; length*=.52f;
+                break;
+            case WaterShape.Twin:
+                width*=1.24f; length*=.78f;
+                break;
+            case WaterShape.Round:
+                float avg=(width+length)*.5f;
+                width=avg*1.06f; length=avg*.94f;
+                break;
+            case WaterShape.Crescent:
+                width*=1.14f; length*=1.06f;
+                break;
+            case WaterShape.Bay:
+                width*=1.12f; length*=1.10f;
+                break;
+            case WaterShape.Elbow:
+                width*=1.18f; length*=1.14f;
+                break;
+        }
+        return (MathF.Round(Math.Clamp(width,42,496)),MathF.Round(Math.Clamp(length,34,420)));
     }
 
     public Circuit NewCircuit()
     {
         if(!Valid) throw new InvalidOperationException("Unsupported landscape settings.");
         var c=new Circuit {Land=this};
-        for(int i=0;i<Lakes;i++)
+        int count=LakeCount();
+        if(count==0) return c;
+        var props=c.Props??=[];
+        c.Props=props;
+
+        // Pre-planned anchor sectors spread lakes cleanly across the 1.2 km valley
+        // while keeping a wide dry strip along the south edge for starting straights.
+        ReadOnlySpan<(int X,int Y)> anchors=[
+            (0,30), (-340,-240), (340,-240), (-360,210), (360,210), (0,-370), (-170,-160), (210,-120)
+        ];
+
+        for(int i=0;i<count;i++)
         {
-            // Independent, separated sites, leaving a broad dry strip along the southern edge.
-            int Offset(int key)=>(int)(Hash(i+11,key)%121)-60;
-            int tier=Size==3 ? (int)((Hash(i+19,7)+(uint)i*2)%3) : Size;
-            float scale=.88f+(Hash(i+23,11)%25)*.01f;
-            var (baseW,baseL)=tier switch { 0=>(72f,52f), 1=>(166f,114f), _=>(298f,204f) };
+            int tier;
+            if(Size==3) // Mixed: rich spread from Pond through Vast
+            {
+                if(i==0) tier=Hash(i+19,7)%3==0?4:2; // Hero lake is Large or Vast
+                else tier=(int)((Hash(i+19,7)+(uint)i*3)%4) switch { 0=>0, 1=>1, 2=>2, _=>i<3?4:0 };
+            }
+            else tier=Size;
+
             var shape=LakeShapeFor(i);
-            float width=baseW*scale, length=baseL*scale;
-            if(shape==WaterShape.Long) { width*=1.38f; length*=.58f; }
-            else if(shape==WaterShape.Round) { float avg=(width+length)*.5f; width=avg*1.05f; length=avg*.95f; }
-            else if(shape==WaterShape.Crescent) { width*=1.16f; length*=1.04f; }
-            else if(shape==WaterShape.Bay) { width*=1.12f; length*=1.08f; }
-            width=MathF.Round(Math.Clamp(width,36,410));
-            length=MathF.Round(Math.Clamp(length,30,310));
-            int x=(i==0 ? 0 : i==1 ? -360 : 360)+Offset(2);
-            int y=(i==0 ? 35 : -255)+Offset(3);
+            var (width,length)=LakeFootprint(i,tier,shape);
             int angle=(int)(Hash(i+31,5)%360);
-            (c.Props??=[]).Add(new TrackProp(Math.Max(width,length)<110?PropKind.Pond:PropKind.Lake,x,y,angle)
-                { Width=width, Length=length, Shape=shape });
+
+            bool Placed(int cx,int cy,float w,float l,int ang)
+            {
+                // Keep hero lake 0 clear of ±520 bridge-end test banks when Lakeside is used.
+                if(i==0 && Math.Abs(cx)+Math.Max(w,l)*.5f>455) return false;
+                if(Math.Abs(cx)+w*.42f>585 || cy-l*.42f<-575 || cy+l*.42f>540) return false;
+                float myR=.46f*MathF.Sqrt(w*w+l*l);
+                foreach(var other in props)
+                {
+                    var (ow,ol)=PropPlacement.Size(other);
+                    float otherR=.46f*MathF.Sqrt(ow*ow+ol*ol);
+                    float gap=count>=6?24f:36f;
+                    if(V.Distance(new(cx,cy),new(other.X,other.Y))<myR+otherR+gap) return false;
+                }
+                props.Add(new TrackProp(Math.Max(w,l)<115?PropKind.Pond:PropKind.Lake,cx,cy,ang)
+                    { Width=w, Length=l, Shape=shape });
+                return true;
+            }
+
+            bool added=false;
+            // Try anchor jitter first, then wider valley search; shrink satellite tier if crowded.
+            for(int shrink=0;shrink<3 && !added;shrink++)
+            {
+                float factor=shrink==0?1f:shrink==1?.74f:.52f;
+                float w=MathF.Round(Math.Clamp(width*factor,42,496));
+                float l=MathF.Round(Math.Clamp(length*factor,34,420));
+                int attempts=i==0?12:26;
+                for(int attempt=0;attempt<attempts;attempt++)
+                {
+                    int cx,cy;
+                    if(attempt<4 && i<anchors.Length)
+                    {
+                        var anchor=anchors[(i+(int)(Hash(5,19)%anchors.Length))%anchors.Length];
+                        if(i==0) anchor=anchors[0];
+                        int jx=(int)(Hash(i*37+attempt,2)%141)-70;
+                        int jy=(int)(Hash(i*37+attempt,3)%141)-70;
+                        cx=anchor.X+jx; cy=anchor.Y+jy;
+                    }
+                    else
+                    {
+                        cx=(int)(Hash(i*53+attempt,61)%921)-460;
+                        cy=(int)(Hash(i*53+attempt,67)%861)-460;
+                    }
+                    int ang=(angle+attempt*47)%360;
+                    if(Placed(cx,cy,w,l,ang)) { added=true; break; }
+                }
+            }
         }
         return c;
     }
@@ -128,7 +226,8 @@ public sealed record LandRecipe(LandPreset Preset,int Seed,int Hills,int Trees,i
             return Row(iy)*(1-v)+Row(iy+1)*v;
         }
         double h=Preset==LandPreset.Ridge ? Field(p.X/290d,p.Y/720d,13) : Field(p.X/430d,p.Y/430d,13);
-        h+=.17*Field(p.X/155d,p.Y/155d,97);
+        h+=.20*Field(p.X/155d,p.Y/155d,97);
+        h+=.08*Field(p.X/84d,p.Y/84d,211);
         return (float)(Math.Round(h*Hills*800)/100);
     }
 
@@ -159,10 +258,10 @@ public sealed record LandRecipe(LandPreset Preset,int Seed,int Hills,int Trees,i
             var (w,d)=PropPlacement.Size(prop);
             extent=new(w*.5f,d*.5f);
             avgRadius=MathF.Sqrt(extent.X*extent.Y);
-            maxDepth=Math.Clamp(MathF.Min(extent.X,extent.Y)*.085f,2.4f,6.2f);
+            maxDepth=Math.Clamp(MathF.Min(extent.X,extent.Y)*.085f,2.4f,6.8f);
             float centreH=Soil(c,centre);
             float minRim=centreH, sumRim=0;
-            const int samples=16;
+            const int samples=24;
             for(int i=0;i<samples;i++)
             {
                 V uv=PropPlacement.Shore(kind,shape,i*MathF.Tau/samples);

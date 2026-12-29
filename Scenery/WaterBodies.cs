@@ -27,7 +27,7 @@ public partial class CircuitWorld
         else if(!LevelShore(prop,out y)) y=ReadTerrain(p)-.44f;
 
         RegisterWater(p,y,.5f*MathF.Sqrt(width*width+depth*depth));
-        int n=(lake?56:40)/(_coarse || _economy ? 2 : 1);
+        int n=(lake?64:44)/(_coarse || _economy ? 2 : 1);
         float maxFetch=lake?.72f:.28f;
         uint deepTint=lake?0x133c4eu:0x1b454eu;
         uint midTint=lake?0x215b6au:0x27595eu;

@@ -19,7 +19,7 @@ public enum BarrierMaterial { Open, Concrete, SteelRail, BeltedTyres, Modular, S
 public enum KerbPattern { Classic, Tricolour, Grouped }
 public enum KerbMark { Slashes, Chevron, Diamond, Bolt, Chequer, Ring }
 public enum PropKind { Aircraft, Hangar, Tower, Grandstand, Tree, Pond, Lake }
-public enum WaterShape { Classic, Round, Crescent, Bay, Long }
+public enum WaterShape { Classic, Round, Crescent, Bay, Long, Twin, Elbow }
 public enum TreeStyle { Auto, Broadleaf, Pine, Poplar, Autumn, Palm }
 public readonly record struct TrackProp(PropKind Kind, float X, float Y, float Angle)
 {

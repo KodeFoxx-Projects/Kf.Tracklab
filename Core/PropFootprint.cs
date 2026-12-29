@@ -23,20 +23,39 @@ public static partial class PropPlacement
                 break;
             case WaterShape.Crescent:
             {
-                // Pronounced curved crescent/horseshoe bay with sweeping outer horns.
+                // Deep U-shaped horseshoe cove on -Y with wide sweeping horns and broad outer arc.
                 float cove=MathF.Max(0,-s);
-                float horns=MathF.Pow(MathF.Abs(c),1.6f);
-                radius=.74f-.42f*MathF.Pow(cove,1.25f)+.22f*horns+.05f*MathF.Max(0,s)+.025f*MathF.Sin(3*angle+.3f);
+                float horns=MathF.Pow(MathF.Abs(c),1.35f);
+                float back=MathF.Max(0,s);
+                radius=.54f-.31f*MathF.Pow(cove,1.15f)+.38f*horns+.24f*back+.03f*MathF.Sin(3*angle+.3f);
                 break;
             }
             case WaterShape.Bay:
-                // Distinct multi-lobed coastline with prominent headlands and coves.
-                radius=.73f+.16f*MathF.Sin(3*angle+.85f)+.095f*MathF.Cos(4*angle-.35f)+.04f*MathF.Sin(6*angle+.2f);
+                // Dramatic 3-arm archipelago bay with deep sheltered inlets and prominent headlands.
+                radius=.62f+.26f*MathF.Sin(3*angle+.85f)+.11f*MathF.Cos(5*angle-.35f)+.04f*MathF.Sin(6*angle+.2f);
                 break;
             case WaterShape.Long:
-                // Tapered elongated glacial finger lake with gentle S-curve waist.
-                radius=.74f+.20f*MathF.Cos(2*angle)+.045f*MathF.Sin(3*angle+.5f)-.055f*MathF.Cos(4*angle);
+                // Sweeping elongated glacial fjord/channel with tapered ends and gentle S-bend.
+                radius=.66f+.28f*MathF.Cos(2*angle)+.045f*MathF.Sin(3*angle+.5f)-.045f*MathF.Cos(4*angle);
                 break;
+            case WaterShape.Twin:
+            {
+                // Dramatic hourglass / twin-basin lake pinched into a natural bridge strait at the centre.
+                float lobes=c*c;
+                radius=.27f+.66f*lobes+.04f*MathF.Sin(3*angle+.4f)+.03f*MathF.Cos(4*angle);
+                break;
+            }
+            case WaterShape.Elbow:
+            {
+                // Asymmetric L-bend / boomerang canyon lake with two bold arms ~105° apart.
+                static float Lobe(float a,float target,float spread)
+                {
+                    float d=MathF.Atan2(MathF.Sin(a-target),MathF.Cos(a-target));
+                    return MathF.Exp(-(d*d)/spread);
+                }
+                radius=.36f+.59f*Lobe(angle,.18f,.44f)+.56f*Lobe(angle,2.02f,.42f)+.16f*Lobe(angle,1.1f,.6f)+.03f*MathF.Sin(4*angle);
+                break;
+            }
             default:
             {
                 float phase=kind==PropKind.Lake ? 1.65f : -.62f;
@@ -44,7 +63,7 @@ public static partial class PropPlacement
                 break;
             }
         }
-        return new V(c,s)*Math.Clamp(radius,.34f,.97f);
+        return new V(c,s)*Math.Clamp(radius,.24f,.97f);
     }
 
     public static (float Width,float Depth) Size(TrackProp prop)

@@ -38,24 +38,34 @@ public partial class Studio
         for(int i=0;i<20;i++) PreviousLand();
         Check(landDraft==first,"recover initial choice");
         await Capture("07-lake-dialog-960");
-        // #311: verify distinct shapes, sizes, TL1 backward compatibility, and preservation across reroll/previous.
+        // #311: verify rich lake counts (up to 6-8 and Varied), Vast sizes, all 7 shapes, TL1 backward compatibility, and preservation.
         Check(LandRecipe.TryParse("TL1-1200-00000029-21223",out var legacyCode) &&
-            legacyCode.Preset==LandPreset.Lakeside && legacyCode.Seed==41 && legacyCode.Shape==0,"legacy 23-char TL1 code");
-        var crescent=first with { Size=2, Shape=2 };
-        Check(crescent.Code.Length==24 && LandRecipe.TryParse(crescent.Code,out var parsedCrescent) && parsedCrescent==crescent,
-            "24-char shape TL1 code round-trip");
-        var smallC=LandRecipe.Create(LandPreset.Lakeside,41) with { Size=0, Shape=1 };
-        var largeC=LandRecipe.Create(LandPreset.Lakeside,41) with { Size=2, Shape=4 };
+            legacyCode.Preset==LandPreset.Lakeside && legacyCode.Seed==41 && legacyCode.Lakes==2 && legacyCode.Size==3 && legacyCode.Shape==0,
+            "legacy 23-char TL1 code");
+        var twinVast=new LandRecipe(LandPreset.Lakeside,41,1,2,5,4){Shape=5};
+        Check(twinVast.Code.Length==24 && LandRecipe.TryParse(twinVast.Code,out var parsedTwin) && parsedTwin==twinVast,
+            "24-char shape/vast/multi-lake TL1 code round-trip");
+        var smallC=LandRecipe.Create(LandPreset.Lakeside,41) with { Lakes=1, Size=0, Shape=1 };
+        var vastC=LandRecipe.Create(LandPreset.Lakeside,41) with { Lakes=1, Size=4, Shape=4 };
         var smallProp=smallC.NewCircuit().Props![0];
-        var largeProp=largeC.NewCircuit().Props![0];
-        Check(PropPlacement.Size(largeProp).Width>PropPlacement.Size(smallProp).Width*2,"small vs large lake footprint");
-        var shapeRadii=Enumerable.Range(0,5).Select(s=>PropPlacement.Shore(PropKind.Lake,(WaterShape)s,-MathF.PI*.5f).Length()).ToArray();
-        Check(shapeRadii.Distinct().Count()==5,"distinct shoreline profiles");
+        var vastProp=vastC.NewCircuit().Props![0];
+        Check(PropPlacement.Size(vastProp).Width>PropPlacement.Size(smallProp).Width*3.5f,"pond vs vast lake footprint");
+        var manyLakes=new LandRecipe(LandPreset.Lakeside,77,2,2,5,3){Shape=0}.NewCircuit();
+        Check((manyLakes.Props?.Count??0)>=6,"6-8 lakes mode generates rich multi-lake cluster");
+        var variedCounts=Enumerable.Range(10,12).Select(s=>new LandRecipe(LandPreset.Lakeside,s,1,2,6,3).NewCircuit().Props!.Count).Distinct().Count();
+        Check(variedCounts>=3,"varied lake count changes across seeds");
+        var shapeRadii=Enumerable.Range(0,7).Select(s=>
+            PropPlacement.Shore(PropKind.Lake,(WaterShape)s,-MathF.PI*.5f).Length()+
+            PropPlacement.Shore(PropKind.Lake,(WaterShape)s,.2f).Length()*10f).ToArray();
+        Check(shapeRadii.Distinct().Count()==7,"all 7 shoreline silhouettes are distinct");
+        var crescent=first with { Lakes=5, Size=3, Shape=0 };
         PreviewLand(crescent,action:"option");
+        await Capture("07-lake-dialog-rich");
         RerollLand();
-        Check(landDraft.Shape==2 && landDraft.Size==2 && landDraft.Seed!=crescent.Seed,"reroll preserves lake shape and size");
+        Check(landDraft.Shape==crescent.Shape && landDraft.Size==crescent.Size && landDraft.Lakes==crescent.Lakes && landDraft.Seed!=crescent.Seed,
+            "reroll preserves lake count, size and shape");
         PreviousLand();
-        Check(landDraft==crescent,"previous restores lake shape and size");
+        Check(landDraft==crescent,"previous restores lake count, size and shape");
         CancelDialog();
         await Frame();
         Check(dialog==Dialog.Library && original==track && saveDelay==delay && FocusedTarget().Click==BlankCircuit,
@@ -65,7 +75,8 @@ public partial class Studio
         Check(dialog==Dialog.Landscape,"editor terrain preview");
         PreviewLand(first,action:"option");
         UseLand();
-        Check(track.Land==first && track.Points.Count==0 && world.WaterBodyCount==first.Lakes,"accept before road");
+        int expectedLakes=track.Props?.Count(pr=>PropPlacement.IsWater(pr.Kind))??0;
+        Check(track.Land==first && track.Points.Count==0 && expectedLakes>=2 && world.WaterBodyCount==expectedLakes,"accept before road");
         StartSculpt();
         var lake0=track.Props![0];
         var basin0=new LandRecipe.Basin(track,lake0);
@@ -201,6 +212,15 @@ public partial class Studio
         UpdateCamera();
         await Capture("07-lake-ridge-low");
         SetQuality(2);
+
+        // Capture a sweeping 3D overview of a rich 6-8 lake varied-shape archipelago.
+        Switch(manyLakes);
+        toastTime=0;
+        SetView(View.Orbit);
+        orbitCentre=default;
+        yaw=-.42f; pitch=.48f; orbitScale=.58f;
+        UpdateCamera();
+        await Capture("07-lake-archipelago-3d");
 
         // #312: Verify actionable editor entries in JSONL and readable report.
         string? flushed=playtest?.FlushedPath();

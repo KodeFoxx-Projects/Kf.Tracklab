@@ -1,6 +1,7 @@
 using Godot;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using V=System.Numerics.Vector2;
 
 namespace TrackLab;
@@ -36,8 +37,9 @@ public partial class Studio
         // One small, synchronous relief map per change. No document edits or queued jobs.
         const int n=120;
         byte[] rgb=new byte[n*n*3];
-        Span<LandRecipe.Basin> lakes=stackalloc LandRecipe.Basin[recipe.Lakes];
-        for(int i=0;i<lakes.Length;i++) lakes[i]=new(c,c.Props![i]);
+        int lakeCount=c.Props?.Count??0;
+        Span<LandRecipe.Basin> lakes=stackalloc LandRecipe.Basin[lakeCount];
+        for(int i=0;i<lakeCount;i++) lakes[i]=new(c,c.Props![i]);
         Span<float> previous=stackalloc float[n];
         Color low=new("537e53"),high=new("cebe82"),shallow=new("5aa8b0"),deep=new("184f68");
         float min=100,max=-100;
@@ -68,7 +70,9 @@ public partial class Studio
         using var img=Image.CreateFromData(n,n,false,Image.Format.Rgb8,rgb);
         if(landPreview==null) landPreview=ImageTexture.CreateFromImage(img);
         else landPreview.Update(img);
-        landHint=$"1.2 km square   ·   {Number(min)} to {Number(max)} m   ·   Tree cover preview";
+        string waterSummary=lakeCount==0?"No lakes":
+            $"{lakeCount} {(lakeCount==1?"lake":"lakes")} ({string.Join(", ",c.Props!.ConvertAll(p=>p.Shape.ToString()).Distinct().Take(3))})";
+        landHint=$"1.2 km square   ·   {Number(min)} to {Number(max)} m   ·   {waterSummary}";
         QueueRedraw();
     }
 
@@ -95,7 +99,8 @@ public partial class Studio
         Switch(circuit);
     }
 
-    Rect2 LandscapePanel => new((Size-new Vector2(840,544))*.5f,new Vector2(840,544));
+    static readonly int[] SizeOrder=[0,1,2,4,3];
+    Rect2 LandscapePanel => new((Size-new Vector2(896,552))*.5f,new Vector2(896,552));
 
     void DrawLandscape()
     {
@@ -103,38 +108,39 @@ public partial class Studio
         float x=panel.Position.X,y=panel.Position.Y;
         Box(panel,Panel,14);
         Register(panel);
-        Label("New circuit",x+26,y+33,23,Text,bold);
-        Label("Choose your starting terrain",x+195,y+34,15,Dim);
-        IconButton(new(x+780,y+15,36,36),"close",CancelDialog,"Cancel");
+        Label("New circuit",x+24,y+33,23,Text,bold);
+        Label("Choose your starting terrain",x+192,y+34,15,Dim);
+        IconButton(new(x+836,y+15,36,36),"close",CancelDialog,"Cancel");
         var d=landDraft;
-        Choice(new(x+26,y+62,788,40),["Flat","Rolling","Lakeside","Ridge","Forest"],(int)d.Preset,
+        Choice(new(x+24,y+62,848,40),["Flat","Rolling","Lakeside","Ridge","Forest"],(int)d.Preset,
             v=>PreviewLand(LandRecipe.Create((LandPreset)v,d.Seed),action:"preset"));
-        Box(new Rect2(x+24,y+114,292,292),Ink,8);
-        DrawTextureRect(landPreview!,new(x+28,y+118,284,284),false);
-        float l=x+336;
+        Box(new Rect2(x+24,y+114,296,296),Ink,8);
+        DrawTextureRect(landPreview!,new(x+28,y+118,288,288),false);
+        float l=x+338;
         void Row(int index,string title,string[] choices,int value,Action<int> change)
         {
             float top=y+116+index*46;
             Label(title,l,top+18,14,Text,bold);
-            Choice(new(l+94,top,384,36),choices,value,change);
+            Choice(new(l+84,top,450,36),choices,value,change);
         }
         Row(0,"Hills",["None","Gentle","Rolling","Steep"],d.Hills,i=>PreviewLand(d with {Hills=i},action:"option"));
         Row(1,"Trees",["None","Sparse","Grove","Dense"],d.Trees,i=>PreviewLand(d with {Trees=i},action:"option"));
-        Row(2,"Lakes",["None","1","2","3"],d.Lakes,i=>PreviewLand(d with {Lakes=i},action:"option"));
-        Row(3,"Lake size",["Small","Medium","Large","Mixed"],d.Size,i=>PreviewLand(d with {Size=i},action:"option"));
-        Row(4,"Lake shape",["Varied","Round","Crescent","Bay","Long"],d.Shape,i=>PreviewLand(d with {Shape=i},action:"option"));
+        Row(2,"Lakes",["None","1","2","3","4–5","6–8","Varied"],d.Lakes,i=>PreviewLand(d with {Lakes=i},action:"option"));
+        int sizeIndex=Array.IndexOf(SizeOrder,d.Size);
+        Row(3,"Lake size",["Pond","Medium","Large","Vast","Mixed"],sizeIndex<0?4:sizeIndex,i=>PreviewLand(d with {Size=SizeOrder[i]},action:"option"));
+        Row(4,"Lake shape",["Varied","Round","Crescent","Bay","Long","Twin","Elbow"],d.Shape,i=>PreviewLand(d with {Shape=i},action:"option"));
         Label("TERRAIN CODE",l,y+360,12,High,bold);
         Label(d.Code,l,y+387,15,Text,bold);
-        Button(new(l+270,y+366,98,38),"Copy",()=>{ DisplayServer.ClipboardSet(landDraft.Code); landHint="Terrain code copied"; });
-        Button(new(l+376,y+366,102,38),"Paste",()=>{
+        Button(new(l+326,y+366,98,38),"Copy",()=>{ DisplayServer.ClipboardSet(landDraft.Code); landHint="Terrain code copied"; });
+        Button(new(l+432,y+366,102,38),"Paste",()=>{
             if(LandRecipe.TryParse(DisplayServer.ClipboardGet(),out var parsed)) PreviewLand(parsed,action:"paste");
             else { landHint="Invalid terrain code. Copy a full TL1 code and try again."; LogDesign("Terrain code rejected · invalid TL1 code"); }
         });
-        Label(landHint,x+26,y+434,14,Dim);
-        Button(new(x+26,y+474,104,44),"Cancel",CancelDialog,bare:true);
-        Button(new(x+148,y+474,124,44),"Previous",landHistory.Count>0?PreviousLand:null);
-        Button(new(x+284,y+474,238,44),"Generate another",RerollLand,padDefault:d.Preset!=LandPreset.Flat);
-        Button(new(x+534,y+474,280,44),d.Preset==LandPreset.Flat?"Draw track":"Use this terrain",UseLand,"draw",true,padDefault:d.Preset==LandPreset.Flat);
+        Label(landHint,x+24,y+438,14,Dim);
+        Button(new(x+24,y+478,104,44),"Cancel",CancelDialog,bare:true);
+        Button(new(x+148,y+478,128,44),"Previous",landHistory.Count>0?PreviousLand:null);
+        Button(new(x+288,y+478,266,44),"Generate another",RerollLand,padDefault:d.Preset!=LandPreset.Flat);
+        Button(new(x+566,y+478,306,44),d.Preset==LandPreset.Flat?"Draw track":"Use this terrain",UseLand,"draw",true,padDefault:d.Preset==LandPreset.Flat);
     }
 
     V brushCentre;
