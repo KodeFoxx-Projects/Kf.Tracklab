@@ -807,7 +807,7 @@ public partial class CircuitWorld : Node3D
         _finish.SetShaderParameter("city",city);
         _venue=Architecture(c);
         _finish.SetShaderParameter("airfield",airfield);
-        SetFlatHorizon(airfield || city || c.VenueId is Snetterton.Id or Kyalami.Id or Fiorano.Id or Monza.Id or Lommel.Id);
+        SetVenueSky(c.VenueId,airfield || city || c.VenueId is Snetterton.Id or Kyalami.Id or Fiorano.Id or Monza.Id or Lommel.Id);
         SetTimeOfDay(TrackTime.Day);
         ResetFloodlights(postcard?null:layout,c.Width*.5f);
         PrepareHighveld(c.VenueId==Kyalami.Id);
@@ -844,6 +844,7 @@ public partial class CircuitWorld : Node3D
         if (c.VenueId==Snetterton.Id) DrawSnetterton(c,lowDetail);
         DrawZolderLandmarks(c,layout,lowDetail);
         DrawFictionalLandmarks(lowDetail);
+        DrawLakeTown(c);
         DrawSuzuka(c,layout,lowDetail);
         if(c.VenueId==Fiorano.Id && layout.Road.Length>2) BuildFiorano();
         if(c.VenueId==Lommel.Id && layout.Road.Length>2) BuildLommel(c,layout,lowDetail);
@@ -899,10 +900,11 @@ public partial class CircuitWorld : Node3D
         {
             Monza.Id => 0x353838u, Lommel.Id => 0x353b3fu, Heathrow.Id => 0x363938u,
             Kyalami.Id => 0x403d3bu, Fiorano.Id => 0x393c40u, Snetterton.Id => 0x393b3cu,
+            Indianapolis.Id => 0x383c41u, Daytona.Id => 0x46484bu,
             Kestrel.Id => 0x333632u, Antwerp.Id => 0x373a3cu, Suzuka.Id => 0x343a42u,
             _ => (c.VenueName??c.Name) switch
             {
-                "Circuit Zolder" => 0x333635u, "Ardenne Park" => 0x323735u, "Eifel GP" => 0x303536u,
+                "Circuit Zolder" => 0x333635u, "Briarfall Park" => 0x323735u, "Eifel GP" => 0x303536u,
                 "Silver Basin" => 0x414347u, "Highbank Oval" => 0x3c4041u, "Meadow Club" => 0x393933u,
                 "Porto Mare" => 0x403f3bu, _ => 0x32383du
             }

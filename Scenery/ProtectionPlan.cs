@@ -16,6 +16,8 @@ public sealed partial class ClearanceMap
     private Sample[] alignment=[];
     private readonly Dictionary<(int,int),List<RiverPoint>> banks=new();
     internal BarrierFace[] PitWalls { get; private set; }=[];
+    internal readonly List<BarrierFace> Fixtures=[];
+    internal bool Matches(Layout layout)=>ReferenceEquals(alignment,layout.Road);
     internal int ProtectedBays { get; private set; }
 
     // The carrier planner and the rendered garage must agree on the end
@@ -92,6 +94,7 @@ public sealed partial class ClearanceMap
     private void PlanProtection(Layout layout,bool forest)
     {
         alignment=layout.Road;
+        Fixtures.Clear();
         PitWalls=[];
         ProtectedBays=0;
         int n=alignment.Length;

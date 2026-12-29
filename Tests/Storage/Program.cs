@@ -240,7 +240,8 @@ static void TestMissingPrimary(string profile)
 static void TestVenueLayouts(string path)
 {
     var projects=new ProjectStore(path);
-    var source=Examples.All()[0];
+    var source=Examples.All().Single(c=>c.Name=="Briarfall Park");
+    var originalLake=source.Props!.Single();
     source.Name="Café racing";
     projects.Save(source);
     var variant=ProjectStore.NewLayout(source);
@@ -278,7 +279,7 @@ static void TestVenueLayouts(string path)
     Check(!maps.Exists(venueKey) && library.Load("Short")!=null,"Forget the map without touching the design");
     var independent=sibling.Copy();
     independent.Props!.Clear();
-    Check(sibling.Props!.Count==4 && source.Props==null,"Props preserve undo isolation");
+    Check(sibling.Props!.Count==4 && source.Props!.Single()==originalLake,"Props preserve undo isolation");
     var portable=Path.Combine(path,"Short.tracklab");
     ProjectStore.ExportCircuit(sibling,portable);
     Check(File.ReadAllText(portable).Contains("\"pond\"") && File.ReadAllText(portable).Contains("\"lake\""),

@@ -106,6 +106,7 @@ public partial class Studio
         }
         Open(Dialog.None);
         race=practice?.Race??new HotLap(track,layout,guide!,carClass,program,mode,fuel){Assist=driveAssist,AutoDrive=autopilot, ExternalRecovery=true,MechanicalTrouble=mechanicalTrouble};
+        race.InstallTrackside(world.Clearance);
         if(practice==null && !race.ConfigureTyres(set,water))
             throw new InvalidOperationException("Cannot fit selected tyres at session start");
         ulong prepared=Time.GetTicksUsec();

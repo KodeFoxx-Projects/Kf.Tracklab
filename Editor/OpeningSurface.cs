@@ -12,7 +12,7 @@ public partial class Studio
     {
         if(film!.Name!=OpeningShots[0].Circuit) return;
         // The two spans meet at the apex. Keep the same private finish through
-        // every Ardenne cut, including a seek that skips the last edit frame.
+        // every Briarfall cut, including a seek that skips the last edit frame.
         int bend=OpeningShots[0].Section!.Value;
         film.PatchSeed=7;
         for(int i=bend-1;i<=bend;i++)

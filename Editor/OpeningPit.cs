@@ -14,7 +14,7 @@ public partial class Studio
     void PrepareFilmPit(RaceCar car)
     {
         filmPitCar=car;
-        filmBay=PitBay.For(miniatures["Ardenne Park"]);
+        filmBay=PitBay.For(miniatures["Briarfall Park"]);
         filmService=new(PitWork.Routine,PitService.RoutineSeconds(CarClass.Formula),0,.4f,.56f,
             car.Compound,TyreCompound.Medium);
         car.PitAssets=pitAssets;
@@ -29,7 +29,7 @@ public partial class Studio
         foreach(var other in cast) other.Hide();
         car.Show();
         FramePitLens(new(new(-filmBay.Side*8,4,4),new(0,.8f,-1.5f),52),car);
-        car.UpdateGarageScreens(miniatures["Ardenne Park"],null,filmSurface!,0);
+        car.UpdateGarageScreens(miniatures["Briarfall Park"],null,filmSurface!,0);
     }
 
     void FilmPit(float age,float dt)

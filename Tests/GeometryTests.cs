@@ -219,7 +219,9 @@ foreach (var circuit in examples.Concat(heathrow).Concat(antwerp))
         Check(layout.Road.All(p => Vector2.Distance(p.Position, b.Position) > circuit.Width/2 + 3.5f),
             "Marker intrudes on another road");
     }
-    Check(layout.Corners == (circuit.Name == "Circuit Zolder" ? 16 : circuit.Points.Count), "Unexpected number of bends");
+    // Two collinear knots bound Briarfall's concrete strip without adding bends.
+    int expectedTurns=circuit.Name switch { "Circuit Zolder"=>16, "Briarfall Park"=>15, _=>circuit.Points.Count };
+    Check(layout.Corners == expectedTurns, "Unexpected number of bends");
     float relief = layout.Road.Max(p => p.Height) - layout.Road.Min(p => p.Height);
     float steepest = layout.Road.Max(p => MathF.Abs(p.Grade));
     Console.WriteLine($"Elevation range {relief:F1} m, peak grade {steepest:P1}");

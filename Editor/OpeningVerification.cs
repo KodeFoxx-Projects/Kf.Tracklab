@@ -419,7 +419,7 @@ public partial class Studio
         Press(Key.Space);
         await ExpectMenu("skip during slide");
 
-        // The guest venue hides Ardenne in a separate world. Skipping while
+        // The guest venue hides Briarfall in a separate world. Skipping while
         // that guest is also the saved circuit must restore its own scenery.
         foreach(var (course,at) in new[]{(monza[1],BankStart),(city[0],CityStart),(kyalami,KyalamiStart)})
         {
@@ -428,7 +428,7 @@ public partial class Studio
             var expected=world.FlyoverSite;
             Restart();
             Handoff(true);
-            UpdateWelcome(3f); // complete the Ardenne bend before the cut
+            UpdateWelcome(3f); // complete the Briarfall bend before the cut
             UpdateWelcome(at+.5f-opening);
             Check(editTime==1 && activeFilmVenue?.Course.Name==course.Name && expected.HasValue &&
                 world.FlyoverSite!=expected,"guest venue setup "+course.Name);

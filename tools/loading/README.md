@@ -48,7 +48,7 @@ Each silent Ogg Theora stream uses limited-range YCbCr 4:2:0 and contains 108 fr
 
 | ID | View |
 | --- | --- |
-| 0 | Ardenne Park Formula duel |
+| 0 | Briarfall Park Formula duel |
 | 1 | Zolder GT in rain |
 | 2 | Antwerp cathedral |
 | 3 | Heathrow runway and apron |
@@ -58,7 +58,7 @@ Each silent Ogg Theora stream uses limited-range YCbCr 4:2:0 and contains 108 fr
 | 7 | Porto Mare M2 after rain |
 | 8 | Spa Formula duel from above |
 | 9 | Meadow Club wet Formula |
-| 10 | Ardenne Park sunrise panorama |
+| 10 | Briarfall Park sunrise panorama |
 
 ## Snetterton in 0.5
 

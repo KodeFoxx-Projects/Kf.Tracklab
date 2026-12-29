@@ -303,7 +303,7 @@ public partial class Studio
         StopFilmEffects();
         CloseFilmLift();
         // A guest shot occupies a separate world. Closing it uncovers
-        // Ardenne, even when the player chose the same venue as the shot.
+        // Briarfall, even when the player chose the same venue as the shot.
         bool mainScene=activeFilmVenue==null;
         CloseFilmVenues();
         world.SetTimeOfDay(TrackTime.Day);
@@ -380,7 +380,7 @@ public partial class Studio
         lensEffect.SetShaderParameter("blueprint",edit);
 
         // A film set has its own scene and private layout. The editor and
-        // all later scenes share the same Ardenne mesh behind those shots.
+        // all later scenes share the same Briarfall mesh behind those shots.
         var stage=FilmVenue(cue.Circuit);
         SelectFilmVenue(stage);
         var source=stage?.Course ?? examples.First(c=>c.Name==cue.Circuit);

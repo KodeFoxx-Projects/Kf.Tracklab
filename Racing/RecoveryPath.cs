@@ -121,6 +121,14 @@ internal readonly record struct RecoveryPath(V Park,V Forward,V Inward,float Cur
                     walls.Add(new(face.A,face.B,face.Material==BarrierMaterial.SteelRail?.25f:.6f));
             }
         }
+        foreach(var face in map.Fixtures)
+        {
+            if(deck!=0 && face.Deck==-deck) continue;
+            V edge=face.B-face.A;
+            float t=Math.Clamp(V.Dot(wreck-face.A,edge)/Math.Max(.0001f,edge.LengthSquared()),0,1);
+            if(V.DistanceSquared(face.A+t*edge,wreck)<41*41)
+                walls.Add(new(face.A,face.B,face.Radius));
+        }
         foreach(var (centre,span,depth) in map.Grandstands)
         {
             if(V.Distance(wreck,centre)>42+span.Length()+depth.Length()) continue;

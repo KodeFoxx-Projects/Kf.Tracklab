@@ -16,7 +16,7 @@ function Test-GridLog([string] $File, [int] $Code) {
     $inOrder = $true
     $failures = 0
     $phase = ''
-    $circuits = 'Ardenne Park','Porto Mare','Silver Basin','Eifel GP','Spa-Francorchamps','Circuit Zolder','Highbank Oval','Meadow Club'
+    $circuits = 'Briarfall Park','Porto Mare','Silver Basin','Eifel GP','Spa-Francorchamps','Circuit Zolder','Highbank Oval','Meadow Club'
     $classes = 'Formula','GT','Truck','ClioCup','M2CS'
     for ($i = 0; $i -lt $lines.Count; $i++) {
         $line = $lines[$i]

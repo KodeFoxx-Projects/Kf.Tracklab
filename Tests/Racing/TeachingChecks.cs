@@ -21,6 +21,24 @@ static class TeachingChecks
 
     public static void Trials()
     {
+        // The linked late-apex regression relies on the old inclines and
+        // exit lengths. Keep a fixed fixture while Briarfall evolves.
+        var linked=new Circuit
+        {
+            Closed=true, Width=17,
+            Points=[
+                new(-394,273,52,Elevation:7),new(345,273,80,Elevation:7),new(483,123,51,Elevation:5),
+                new(257,18,60,Elevation:11),new(455,-241,53,Elevation:22),new(183,-285,100,Elevation:25),
+                new(92,-220,70,Elevation:24),new(145,-32,90,Elevation:18),new(62,74,62,Elevation:12),
+                new(-99,39,43,Elevation:10),new(-40,-271,57,Elevation:16),new(-274,-235,88,Elevation:24),
+                new(-480,-58,95,Elevation:17),new(-450,52,48,Elevation:11),new(-232,107,40,Elevation:8)
+            ]
+        };
+        var route=Geometry.Build(linked);
+        var gt=LineTrials.Evaluate(linked,route,new RaceLine(linked,route),CarClass.GT);
+        Check(gt.Choices.GetValueOrDefault(7)==LineChoice.LateApex &&
+            gt.Choices.GetValueOrDefault(9)==LineChoice.LateApex &&
+            gt.Baseline-gt.Trial>.1f,"T7 and T9 late apex improve the GT lap together");
         var tracks=Examples.All().Concat(Heathrow.Create()).Concat(Antwerp.Create()).Concat(Snetterton.Create()).Append(Kyalami.Create()).Append(Foundry()).ToArray();
         Check(tracks.Select(t=>t.Name).Distinct().Count()==19,"18 built-in layouts and one custom circuit");
         int accepted=0,pairs=0,comparisons=0;
@@ -65,10 +83,6 @@ static class TeachingChecks
                         test.Choices.GetValueOrDefault(6)==LineChoice.Kerb &&
                         !test.Choices.ContainsKey(10) && test.Baseline-test.Trial>.5f,
                         "T6 kerb and T10 late apex improve Zolder without stacking T9");
-                if(track.Name=="Ardenne Park" && car==CarClass.GT)
-                    Check(test.Choices.GetValueOrDefault(7)==LineChoice.LateApex &&
-                        test.Choices.GetValueOrDefault(9)==LineChoice.LateApex &&
-                        test.Baseline-test.Trial>.1f,"T7 and T9 late apex improve the GT lap together");
                 // Time the reference even when no drill earned a full-lap
                 // trial. A skipped comparison should never print a zero lap.
                 (float third,float total) LearnedStint(bool trial)

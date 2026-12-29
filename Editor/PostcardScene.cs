@@ -80,7 +80,7 @@ internal sealed record PostcardScene(Circuit Course,Layout Layout)
                 "Porto Mare" => (-.7f,.20f,107,.37f),
                 "Meadow Club" => (-1.10f,.22f,93,.32f),
                 "Silver Basin" => (.5f,.19f,102,-.32f),
-                "Ardenne Park" => (-.7f,.23f,124,.35f),
+                "Briarfall Park" => (-.7f,.23f,124,.35f),
                 _ => (-.7f,.26f,Math.Clamp(2.1f*site.Height,58,224),.35f)
             };
             var orbit=new Vector3(Mathf.Sin(angle),pitch,Mathf.Cos(angle));

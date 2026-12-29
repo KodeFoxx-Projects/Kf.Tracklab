@@ -209,6 +209,13 @@ static class BarrierChecks
             }
             Check(sides.Sum()>0 && map.PitWalls.Length==3 && map.PitWalls[0].Material==BarrierMaterial.PitEnd,
                 track.Name+" active protection");
+            var bay=TrackEquipment.At(layout.Pit,layout.Pit[^1].Distance*.5f);
+            var outwards=SurfaceMap.Right(bay.Tangent)*layout.PitSide;
+            V Door(float along,float depth)=>bay.Position+bay.Tangent*along+outwards*depth;
+            Check(surface.Barriers.Sweep(Door(12,6),Door(12,14),.85f,out _) &&
+                !surface.Barriers.Sweep(Door(0,6),Door(0,14),.85f,out _) &&
+                surface.Barriers.Sweep(Door(0,14),Door(0,20),.85f,out _),
+                track.Name+" closed shutter, open service door and solid back wall");
             if(track.VenueId==Antwerp.Id) Check(counts[1]>counts[0],"street enclosure");
             if(track.VenueId==Heathrow.Id) Check(counts[0]>counts[3]*3 && counts[3]>0,"open runway with local packs");
             if(track.Name=="Highbank Oval") Check(counts[5]==sides.Sum(),"oval protection");

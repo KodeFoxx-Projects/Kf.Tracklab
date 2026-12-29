@@ -11,8 +11,48 @@ public partial class CircuitWorld
     private V _landmarkCentre;
     private float _landmarkRadius;
 
+    MeshInstance3D? _lakeTown;
+    readonly System.Collections.Generic.List<V> _townSites=new();
+
+    // Two staggered streets on the far shore. Rebuild when edits move the
+    // terrain or the raceway. Reuse filtered office glass at night.
+    void DrawLakeTown(Circuit circuit)
+    {
+        _lakeTown?.QueueFree();
+        _lakeTown=null;
+        _townSites.Clear();
+        bool ridge=circuit.VenueId==Kestrel.Id;
+        if(!ridge && _venue.Sign!="BRIARFALL") return;
+        var random=new Random(ridge?93:37);
+        V shore=ridge?new(408,530):new(-40,-657);
+        V along=ridge?V.Normalize(new V(1,-.28f)):V.UnitX;
+        V back=Right(along)*(ridge?1:-1);
+        var land=new Batch();
+        for(int row=0;row<2;row++)
+        for(int i=-9;i<=9;i++)
+        {
+            V p=shore+along*(i*39+row*18)+back*(row*52+random.Next(10));
+            if(!_clearance.Fits(p,along,68,68) || !ClearOfProps(p,along,43,43)) continue;
+            _townSites.Add(p);
+            V u=along*random.Next(8,16),v=back*random.Next(7,14);
+            float h=_terrain.Ground(p,out _);
+            float roof=h+random.Next(8,21)+row*8;
+            if(row==1 && Math.Abs(i-(ridge?3:-2))<=1) roof+=random.Next(17,42);
+            uint paint=random.Next(3) switch {0=>0x82929a,1=>0xb3a99b,_=>0x879597};
+            void Wall(V l,V r,float shade)=>land.Quad(At(l,h-10),At(l,roof),At(r,roof),At(r,h-10),
+                paint,1,shade,from:i*40,to:i*40+V.Distance(l,r));
+            Wall(p-u-v,p+u-v,1);
+            Wall(p-u+v,p+u+v,.74f);
+            Wall(p-u-v,p-u+v,.8f);
+            Wall(p+u-v,p+u+v,.91f);
+            land.Quad(At(p-u-v,roof),At(p+u-v,roof),At(p+u+v,roof),At(p-u+v,roof),0xb2b4b1);
+        }
+        if(_townSites.Count!=0) _lakeTown=CityMesh("LakeTown",land);
+    }
+
     private void ReserveLandmark()
     {
+        foreach(var p in _townSites) Reserve(_cleared,p,23);
         if (_landmarkRadius>0) Reserve(_cleared,_landmarkCentre,_landmarkRadius);
         if (_basinLake) Reserve(_cleared,new V(BasinLake.X,BasinLake.Y),105);
     }
@@ -23,7 +63,7 @@ public partial class CircuitWorld
         if (_roadLength<100) return;
         (V p,float width,float depth)=_venue.Sign switch
         {
-            "ARDENNE" => (new V(-215,-152),44,38),
+            "BRIARFALL" => (new V(-215,-152),44,38),
             "PORTO" => (new V(-205,72),70,98),
             "SILVER" => (new V(45,-138),78,60),
             "HIGHBANK" => (new V(113,-95),86,30),
@@ -46,11 +86,11 @@ public partial class CircuitWorld
         _batch.Align(new Sample { Height=high });
         Box(p,V.UnitX,width,depth,low-high-.8f,-.35f,_venue.Sign switch
         {
-            "PORTO"=>0x918574, "MEADOW"=>0x969356, "ARDENNE"=>0x887963, _=>0x7d8480
+            "PORTO"=>0x918574, "MEADOW"=>0x969356, "BRIARFALL"=>0x887963, _=>0x7d8480
         });
         switch (_venue.Sign)
         {
-            case "ARDENNE": ForestLookout(p,fast); break;
+            case "BRIARFALL": ForestLookout(p,fast); break;
             case "PORTO": Marina(p,fast); break;
             case "SILVER": Observatory(p,fast); break;
             case "HIGHBANK": Fairground(p,fast); break;
@@ -99,7 +139,7 @@ public partial class CircuitWorld
     // deep, pitched eaves. Brace pairs on each face follow the taper.
     private void ForestLookout(V p,bool fast)
     {
-        SetFlyoverSite("Ardenne fire lookout",p,55);
+        SetFlyoverSite("Briarfall fire lookout",p,55);
         for (int i=0;i<4;i++)
         {
             V a=Axis(i,4),b=Right(a);

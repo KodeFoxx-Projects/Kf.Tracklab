@@ -195,16 +195,15 @@ public partial class CircuitWorld
     // The Blender meshes carry unique quad/corner addresses in UV0.
     // Read the immutable panels once. Fold them into the same wet-weather
     // batch and pit profile as the apron, including the director sight test.
-    readonly record struct NorfolkPanel(Vector3 A,Vector3 B,Vector3 C,Vector3 D,uint Paint);
-    static System.Collections.Generic.Dictionary<string,NorfolkPanel[]>? _norfolk;
+    readonly record struct VenuePanel(Vector3 A,Vector3 B,Vector3 C,Vector3 D,uint Paint);
+    static System.Collections.Generic.Dictionary<string,VenuePanel[]>? _norfolk;
     internal int PaddockTriangles { get; private set; }
     internal V? RaceControl { get; private set; }
     internal V? Restaurant { get; private set; }
 
-    static System.Collections.Generic.Dictionary<string,NorfolkPanel[]> ReadNorfolk()
+    static System.Collections.Generic.Dictionary<string,VenuePanel[]> ReadPanels(string path)
     {
-        const string path="res://Assets/Snetterton/Paddock.glb";
-        System.Collections.Generic.Dictionary<string,NorfolkPanel[]> parts=new();
+        System.Collections.Generic.Dictionary<string,VenuePanel[]> parts=new();
         if(!ResourceLoader.Exists(path)) return parts;
         var scene=GD.Load<PackedScene>(path).Instantiate<Node3D>();
         try
@@ -233,7 +232,7 @@ public partial class CircuitWorld
                     corners[index]=part.Transform*points[i];
                     if((index&3)==0) tints[panel]=colours[i].LinearToSrgb().ToRgba32()>>8;
                 }
-                var panels=new NorfolkPanel[tints.Length];
+                var panels=new VenuePanel[tints.Length];
                 for(int i=0;i<tints.Length;i++)
                     panels[i]=new(corners[i*4],corners[i*4+1],corners[i*4+2],corners[i*4+3],tints[i]);
                 parts[part.Name.ToString()]=panels;
@@ -244,8 +243,11 @@ public partial class CircuitWorld
     }
 
     bool Norfolk(string name,V p,V along,V front)
+        => AddPanels(_norfolk??=ReadPanels("res://Assets/Snetterton/Paddock.glb"),name,p,along,front);
+
+    bool AddPanels(System.Collections.Generic.Dictionary<string,VenuePanel[]> kit,string name,V p,V along,V front)
     {
-        if(!(_norfolk??=ReadNorfolk()).TryGetValue(name,out var panels)) return false;
+        if(!kit.TryGetValue(name,out var panels)) return false;
         Vector3 Point(Vector3 q)=>_batch.Aligned(p+along*q.X+front*q.Z,q.Y);
         foreach(var face in panels)
         {

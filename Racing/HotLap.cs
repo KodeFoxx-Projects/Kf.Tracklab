@@ -129,6 +129,8 @@ public sealed partial class HotLap
         if (StartingFuel is not (> 0 and <= 1)) throw new ArgumentOutOfRangeException(nameof(startingFuel));
         _circuit = track;
         _layout = layout;
+        _jointed=track.Points.Exists(k=>k.Paving==RoadFinish.Concrete) ||
+            Array.Exists(layout.Road,s=>RoadPaving.Base(track,s)==RoadFinish.Concrete);
         _line = line;
         _car = Vehicle.For(car);
         _class = car;

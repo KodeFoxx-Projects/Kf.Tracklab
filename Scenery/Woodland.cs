@@ -308,8 +308,9 @@ public partial class CircuitWorld
     private void CreateTrees()
     {
         _shafts.Attach(this);
-        for (int i = 0; i < Leaves.Length; i++)
+        for (int i = 0; i <= Leaves.Length; i++)
         {
+            bool palm=i==Leaves.Length;
             bool pine = i is >= 4 and < 8, poplar = i is >= 8 and < 11;
             float radius = pine ? 4.2f : poplar ? 3.35f : 5.6f;
             float height = pine ? 18 : poplar ? 20 : 13;
@@ -322,6 +323,11 @@ public partial class CircuitWorld
                 {
                     Crown(new V(3.9f,4.7f),-.45f,-.45f,0,radius*1.35f,0x385d47,0,1,true);
                     Crown(new V(.9f,1.3f),-.435f,-.435f,0,radius*.98f,0x2c4f3d,0,1,true);
+                }
+                if(palm)
+                {
+                    FanPalm();
+                    return _batch.Flush()!;
                 }
                 Crown(default,-.5f,height*.6f,.63f,.41f,0x795b43,0,.7f);
                 if (pine)
@@ -348,7 +354,8 @@ public partial class CircuitWorld
             }
             var plan=BuildTree(true);
             var detailed=BuildTree(false);
-            Crown(default,1,height,1.18f*radius,0,Leaves[i],rotation,.9f,distant:true);
+            if(palm) Crown(default,7,13,4,0,0x618346,rotation,.9f,distant:true);
+            else Crown(default,1,height,1.18f*radius,0,Leaves[i],rotation,.9f,distant:true);
             var distant = _batch.Flush()!;
             var multi = new MultiMesh
             {
@@ -367,6 +374,30 @@ public partial class CircuitWorld
                 Multimesh = casters, Name = $"TreeShadows{i}",
                 CastShadow = GeometryInstance3D.ShadowCastingSetting.ShadowsOnly
             });
+        }
+    }
+
+    // Two folded panels per frond. The same instanced mesh is used for
+    // sunlight and shadow, with variation from the planted tree transforms.
+    private void FanPalm()
+    {
+        Crown(default,-.5f,9.8f,.42f,.26f,0x856445,0,.88f);
+        Crown(default,9.25f,10.48f,.36f,.69f,0x65513a,0,.79f);
+        for(int i=0;i<15;i++)
+        {
+            float angle=i*2.4f;
+            V axis=new(MathF.Cos(angle),MathF.Sin(angle));
+            V edge=Right(axis);
+            float tier=i%3, reach=4.2f-.72f*tier;
+            var root=At(default,10.36f);
+            var spine=At(axis*(reach*.63f),11.53f+tier*.77f);
+            var tip=At(axis*reach,9.6f+tier*1.72f);
+            uint leaf=tier==0 ? 0x426b39u : tier==1 ? 0x668d38u : 0x91aa43u;
+            for(int side=-1;side<=1;side+=2)
+            {
+                var blade=At(axis*(reach*.68f)+edge*(side*.79f),spine.Y-.48f);
+                _batch.Quad(root,spine,tip,blade,leaf,shade:side<0?.85f:1);
+            }
         }
     }
 
@@ -432,6 +463,9 @@ public partial class CircuitWorld
         if(c.VenueId==Monza.Id) ClearMonzaTrees();
         if(c.VenueId==Suzuka.Id)
             foreach(var p in MainStands) Reserve(_cleared,p,32);
+        if(c.VenueId is Indianapolis.Id or Daytona.Id)
+            foreach(var site in _clearance.Grandstands)
+                Reserve(_cleared,site.Centre,MathF.Sqrt(site.Span.LengthSquared()+site.Depth.LengthSquared())+10);
         ReserveSpaTrees();
         if(Geometry.IsZolder(c)) ClearZolderTrees();
         RefreshTrees(true);
@@ -531,6 +565,8 @@ public partial class CircuitWorld
         bool airfield = c.VenueId == Heathrow.Id;
         bool snetterton = c.VenueId == Snetterton.Id;
         bool highveld = c.VenueId == Kyalami.Id;
+        bool indy = c.VenueId == Indianapolis.Id;
+        bool daytona = c.VenueId == Daytona.Id;
         V nw = snetterton ? Snetterton.Point(50,350) : default;
         V se = snetterton ? Snetterton.Point(973,740) : default;
         if (_cleared.Length < area) _cleared = new bool[area];
@@ -579,6 +615,11 @@ public partial class CircuitWorld
                 if(c.Land is {} land)
                     density=land.Trees switch {1=>-.33f,2=>-.03f,_=>.45f};
                 if(highveld) density-=.44f;
+                if(c.Land==null && !outfield)
+                {
+                    if(indy) density-=.17f;
+                    if(daytona) density-=.36f;
+                }
                 density -= 2.1f * Mathf.SmoothStep(.35f,1, outside);
                 if (Jitter() > patch+density) continue;
                 float size = (.59f + Jitter()*.85f)*(c.Forest ? 1.26f : 1);
@@ -591,6 +632,19 @@ public partial class CircuitWorld
                     : type < .972f ? 8 + (int)(Jitter()*3)
                     : 11 + (int)(Jitter()*2);
                 if(highveld) species=species%4;
+                if(indy)
+                {
+                    // Broad infield shade trees and occasional taller perimeter rows.
+                    species=outfield && type>.82f ? 8+species%3 : species%4;
+                    size*=1.24f;
+                    height*=.86f;
+                }
+                if(daytona)
+                {
+                    // Individual palms by the lake, low broadleaf scrub beyond.
+                    species=!canopy && type<.66f ? Leaves.Length : species%4;
+                    if(species!=Leaves.Length) height*=.6f;
+                }
                 _trees[species].Plant(new Seed(px,pz,size*spread,height,index));
             }
         }

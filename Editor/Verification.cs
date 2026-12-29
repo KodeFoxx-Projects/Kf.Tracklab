@@ -796,9 +796,9 @@ public partial class Studio
                 Open(Dialog.Library);
                 await Choose("Open or add a layout at your current venue");
                 await Choose("New layout from "+track.Name);
-                nameBox.Text="Ardenne Short";
+                nameBox.Text="Briarfall Short";
                 Save();
-                Check(track.Name=="Ardenne Short" && track.VenueName==examples[0].Name &&
+                Check(track.Name=="Briarfall Short" && track.VenueName==examples[0].Name &&
                     store.LayoutsAt(examples[0]).Single().Name==track.Name,"alternate at a different venue");
                 await Choose("Trace a map or add objects  ·  M");
                 Check(mode==Mode.Align,"visible map tool");
@@ -972,7 +972,7 @@ public partial class Studio
                     using var input=new InputEventJoypadButton {Device=3,Pressed=true,ButtonIndex=button};
                     Check(HandlePad(input),$"kerb paint input {button}");
                 }
-                foreach(string circuit in new[]{"Circuit Zolder","Ardenne Park"})
+                foreach(string circuit in new[]{"Circuit Zolder","Briarfall Park"})
                 {
                     Switch(examples.Single(c=>c.Name==circuit).Copy());
                     var road=layout.Road;

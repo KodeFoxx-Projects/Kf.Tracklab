@@ -182,7 +182,7 @@ static class WeatherChecks
 
     static void CheckClearingLaps()
     {
-        foreach(var track in Examples.All().Where(t=>t.Name is "Ardenne Park" or "Circuit Zolder"))
+        foreach(var track in Examples.All().Where(t=>t.Name is "Briarfall Park" or "Circuit Zolder"))
         {
             var layout=Geometry.Build(track);
             var line=new RaceLine(track,layout);

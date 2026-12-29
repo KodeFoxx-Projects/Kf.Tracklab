@@ -77,14 +77,15 @@ public sealed partial class HotLap
     internal float ConditionGrip => .25f*(TreadGrip(0)+TreadGrip(1)+TreadGrip(2)+TreadGrip(3));
     public float TyreGripFactor => _rubber.Grip * ConditionGrip;
 
-    // An exposed rim still rubs against the ground. It has no tread.
-    private float WheelGrip(int i) => Wheel(i) switch
+    // Gentle unloading over a transverse seam. Cap the reduction at 3.5%
+    // and restore the tread budget as soon as the contact clears the slab.
+    private float WheelGrip(int i) => (1-.035f*_patches[i].Joint)*(Wheel(i) switch
     {
         WheelDamage.Intact => TreadGrip(i),
         WheelDamage.Punctured => .55f*TreadGrip(i),
         WheelDamage.Torn or WheelDamage.Cracked => .2f,
         _ => 0
-    };
+    });
 
     internal TyreState TyreAt(int i)
     {

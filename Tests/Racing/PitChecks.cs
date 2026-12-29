@@ -7,7 +7,7 @@ static class PitChecks
 
     static void BrushEntry()
     {
-        var track=Examples.All().Single(c=>c.Name=="Ardenne Park");
+        var track=Examples.All().Single(c=>c.Name=="Briarfall Park");
         var layout=Geometry.Build(track);
         var line=new RaceLine(track,layout);
         HotLap Manual()=>new(track,layout,line,CarClass.Formula,RunPlan.Push){AutoDrive=false};

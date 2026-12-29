@@ -35,6 +35,7 @@ public partial class CircuitWorld
         var terminal = new V(-56,0);
         if (AirfieldSite(terminal,480,276))
         {
+            RegisterBuilding(terminal,V.UnitX*211,V.UnitY*34);
             _batch.Flat(terminal,V.UnitX,480,276,-.39f,0x87908e,1);
             if (!fast && !_economy) ApronSeams(terminal);
             Concourse(terminal,fast || _economy);
@@ -42,6 +43,9 @@ public partial class CircuitWorld
         var tower = new V(271,8);
         if (AirfieldSite(tower,96,88))
         {
+            V Base(int i)=>tower+18*new V(MathF.Cos(i*MathF.Tau/12),MathF.Sin(i*MathF.Tau/12));
+            for(int i=0;i<12;i++)
+                _clearance.Fixtures.Add(new(Base(i),Base(i+1),BarrierMaterial.Concrete,Deck:-1));
             ControlTower(tower);
             SetFlyoverSite("Heathrow control tower",tower,86);
         }
@@ -274,11 +278,22 @@ public partial class CircuitWorld
         }
     }
 
+    void RegisterBuilding(V p,V x,V y)
+    {
+        for(int s=-1;s<=1;s+=2)
+        {
+            _clearance.Fixtures.Add(new(p+s*x-y,p+s*x+y,BarrierMaterial.Concrete,Deck:-1));
+            _clearance.Fixtures.Add(new(p+s*y-x,p+s*y+x,BarrierMaterial.Concrete,Deck:-1));
+        }
+    }
+
     private void Hangar(V p,int side,bool occupied)
     {
         V outwards = V.UnitY*side;
         _batch.Flat(p,V.UnitX,242,116,-.39f,0x8c9393,1);
-        HangarBuilding(p+outwards*17-V.UnitX*46,-outwards,occupied);
+        V centre=p+outwards*17-V.UnitX*46;
+        RegisterBuilding(centre-outwards*.5f,V.UnitX*66,outwards*36.5f);
+        HangarBuilding(centre,-outwards,occupied);
         if (!_economy) Refueller(p-V.UnitX*54-outwards*40,V.UnitX*side);
         if (occupied) JetStand(p+V.UnitX*66,V.UnitX);
         else RegionalStand(p+V.UnitX*61,V.Normalize(-outwards-V.UnitX*.42f));

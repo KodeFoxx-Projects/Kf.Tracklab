@@ -191,9 +191,9 @@ public partial class Trackside : Node3D
         int bays=Math.Min(18,(int)(len*.46f/12));
         float half=bays*6;
         foreach(var p in terrain.MainStands) crowds.Add(Point(p,terrain.HeightAt(p)+4));
-        if(c.VenueId is Snetterton.Id or Kyalami.Id or Fiorano.Id or Lommel.Id) return; // Fixed sites around the pits and stands.
+        if(c.VenueId is Snetterton.Id or Kyalami.Id or Fiorano.Id or Lommel.Id or Daytona.Id) return; // Fixed sites around the pits and stands.
         // Keep a gap beside the active service bay and its approach.
-        if (len>145)
+        if (len>145 && c.VenueId!=Indianapolis.Id)
         {
             for(int i=-1;i<=1;i+=2)
             {
@@ -229,6 +229,7 @@ public partial class Trackside : Node3D
                 int sign=(number+j)%2==0?1:-1;
                 V outwards=SurfaceMap.Right(s.Tangent)*sign;
                 V p=s.Position+outwards*(c.Width/2+21);
+                if(c.VenueId==Indianapolis.Id && terrain.RaceControl is V tower && V.DistanceSquared(p,tower)<75*75) continue;
                 if (!terrain.ClearOfProps(p,s.Tangent,91,31)) continue;
                 if (!clear.Fits(p,s.Tangent,91,31) || clear.Gravel(i,sign).stop>0 ||
                     clear.Gravel(i-14,sign).stop>0 || clear.Gravel(i+14,sign).stop>0) continue;

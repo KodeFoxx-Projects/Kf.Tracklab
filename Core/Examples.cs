@@ -7,24 +7,35 @@ public static class Examples
     {
         new Circuit
         {
-            Name = "Ardenne Park",
+            Name = "Briarfall Park",
             Closed = true,
             Width = 17f,
+            // A raised shore below the north-west ridge. Let the road
+            // profile shape the surrounding hills rather than a random seed.
+            Sculpt = [new(LandTool.Raise,-40,-476,200,7,0)],
+            Props = [new(PropKind.Lake,-40,-476,0) { Width=304, Length=142 }],
             Points = new()
             {
                 new(-394, 273, 52, Elevation: 7),
                 new(345, 273, 80, Elevation: 7),
                 new(483, 123, 51, Elevation: 5),
-                new(257, 18, 60, Elevation: 11),
-                new(455, -241, 53, Elevation: 22),
-                new(183, -285, 100, Elevation: 25),
-                new(92, -220, 70, Elevation: 24),
+                // Climb through the right-left, crest between T4 and T5.
+                new(257, 18, 60, Elevation: 20, Banking: 6),
+                new(455, -241, 53, Elevation: 41, Banking: -10),
+                new(183, -285, 100, Elevation: 43, Banking: -3),
+                new(92, -220, 70, Elevation: 35, Banking: -4),
                 new(145, -32, 90, Elevation: 18),
                 new(62, 74, 62, Elevation: 12),
                 new(-99, 39, 43, Elevation: 10),
-                new(-40, -271, 57, Elevation: 16),
-                new(-274, -235, 88, Elevation: 24),
-                new(-480, -58, 95, Elevation: 17),
+                // Straight markers bound the slabs on the low side of
+                // the bowl, leaving a continuous asphalt line above.
+                new(-60.65f, -162.5f, 45, Elevation: 26)
+                    { Paving=RoadFinish.Concrete, Strip=RoadStrip.Left },
+                new(-40, -271, 57, Elevation: 30, Banking: -15)
+                    { Paving=RoadFinish.Concrete, Strip=RoadStrip.Left },
+                new(-145.3f, -254.8f, 45, Elevation: 31),
+                new(-274, -235, 88, Elevation: 33, Banking: -3),
+                new(-480, -58, 95, Elevation: 18, Banking: -5),
                 new(-450, 52, 48, Elevation: 11),
                 new(-232, 107, 40, Elevation: 8)
             }

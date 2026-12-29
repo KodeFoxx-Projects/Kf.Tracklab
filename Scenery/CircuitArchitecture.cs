@@ -13,8 +13,10 @@ public partial class CircuitWorld
     // Keep sibling layouts recognisably part of one venue. A custom circuit
     // uses its own paint on the buildings, including any user-placed stands.
     private static VenueStyle Architecture(Circuit c) =>
-        (c.VenueId is Heathrow.Id or Antwerp.Id or Snetterton.Id or Kyalami.Id or Suzuka.Id or Fiorano.Id or Monza.Id or Lommel.Id ? c.VenueId : c.VenueName??c.Name) switch
+        (c.VenueId is Heathrow.Id or Antwerp.Id or Snetterton.Id or Kyalami.Id or Suzuka.Id or Fiorano.Id or Monza.Id or Lommel.Id or Indianapolis.Id or Daytona.Id ? c.VenueId : c.VenueName??c.Name) switch
     {
+        Indianapolis.Id => new(Canopy.Sloped,0x263e57,0xf2eee6,0xb6ab92,"INDIANAPOLIS"),
+        Daytona.Id => new(Canopy.Open,0x214996,0xffcb38,0xc9bb90,"DAYTONA"),
         Heathrow.Id => new(Canopy.Barrel,0x214374,0xe73944,0xa9977f,"LHR"),
         Antwerp.Id => new(Canopy.Folded,0x751d31,0xe7be58,0xaa9587,"ANTWERPEN"),
         Snetterton.Id => new(Canopy.Open,0xc72830,0xf3eee1,0xb7a075,"SNETTERTON"),
@@ -30,7 +32,7 @@ public partial class CircuitWorld
         "Porto Mare" => new(Canopy.Barrel,0x108ba8,0xff7c40,0xdec89e,"PORTO"),
         "Eifel GP" => new(Canopy.Folded,0x434956,0xe13230,0xa9a498,"EIFEL"),
         "Silver Basin" => new(Canopy.Sloped,0x285e9a,0xe8eeeb,0xb7afa2,"SILVER"),
-        "Ardenne Park" => new(Canopy.Folded,0xae3539,0xece7cc,0xc3ac7f,"ARDENNE"),
+        "Briarfall Park" => new(Canopy.Folded,0xae3539,0xece7cc,0xc3ac7f,"BRIARFALL"),
         _ => new(c.Forest?Canopy.Sloped:Canopy.Barrel,c.KerbStripe??0xb64539,c.KerbAccent??0x3a6d83,
             c.Forest?0xb7a887u:0xc3ac7fu)
     };
@@ -159,7 +161,7 @@ public partial class CircuitWorld
             "EIFEL" => CircuitFlag.Germany,
             "HIGHBANK" => CircuitFlag.Chequer,
             "PORTO" => CircuitFlag.Wings,
-            "ARDENNE" => CircuitFlag.Chevron,
+            "BRIARFALL" => CircuitFlag.Chevron,
             "MEADOW" => CircuitFlag.Horizontal,
             _ => CircuitFlag.Slashes
         },_venue.Accent,c.KerbBand,_venue.Trim);
@@ -306,7 +308,7 @@ public partial class CircuitWorld
                         _batch.Aligned(q+f*11-r*6,14),s==1?Edge:_venue.Trim);
                 }
                 break;
-            case "ARDENNE":
+            case "BRIARFALL":
                 for(int i=-2;i<=2;i++)
                 {
                     V truss=p+f*(11*i);

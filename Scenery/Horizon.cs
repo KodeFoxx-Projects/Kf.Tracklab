@@ -46,6 +46,14 @@ public partial class CircuitWorld
     // Distant ridges are drawn into the sky, independent of track location or viewing angle.
     private Sky? _sky;
     private ShaderMaterial? _skyMaterial;
+    private void SetVenueSky(string? venue,bool flat)
+    {
+        SetFlatHorizon(flat || venue is Indianapolis.Id or Daytona.Id);
+        // Reset on every rebuild, including editor copies and unbranded tracks.
+        _skyMaterial?.SetShaderParameter("speedway",venue switch {
+            Indianapolis.Id=>1, Daytona.Id=>2, _=>0 });
+    }
+
     private Sky CreateSky()
     {
         if(!cloudDriftRegistered)
@@ -71,6 +79,7 @@ public partial class CircuitWorld
                     uniform float darkness;
                     uniform bool detailed_light;
                     uniform bool airfield;
+                    uniform int speedway;
                     uniform bool live_clock;
                     global uniform vec4 tracklab_clock_sun;
                     global uniform vec2 tracklab_cloud_drift;
@@ -102,6 +111,10 @@ public partial class CircuitWorld
                         vec3 horizon = mix(vec3(.84,.79,.80),vec3(1.,.61,.34),west);
                         horizon+=sunshine*vec3(.055,.016,-.024);
                         vec3 rgb = mix(horizon,vec3(.24,.43,.66), smoothstep(.005,.55,y));
+                        // Broad Midwestern haze and a cooler, higher coastal cloud
+                        // base. Keep weather, moving sun and night in control.
+                        if(speedway==1) rgb+=vec3(.075,.054,.008)*(1.-smoothstep(.0,.45,y));
+                        if(speedway==2) rgb+=vec3(-.052,.065,.094)*smoothstep(.0,.43,y);
                         vec2 clouds = EYEDIR.xz / (max(y,.05) + .025);
                         if(!AT_CUBEMAP_PASS) clouds-=tracklab_cloud_drift;
                         float field = ridge(clouds*1.4);
@@ -125,7 +138,7 @@ public partial class CircuitWorld
                         }
                         float rim=4.*cloud*(1.-cloud);
                         lit+=vec3(.23,.115,.048)*rim*(.44+west);
-                        rgb = mix(rgb,lit,cloud*.84*smoothstep(.03,.16,y));
+                        rgb = mix(rgb,lit,cloud*.84*smoothstep(.03,speedway==2?.25:.16,y));
                         float halo=detailed_light ? .62+.38*(1.-cloud) : 1.;
                         halo+=sunshine*.18;
                         rgb += halo*(vec3(.23,.086,.02)*west + vec3(.38,.23,.09)*pow(glow,90.));
@@ -136,7 +149,8 @@ public partial class CircuitWorld
                         if (airfield) { high *= .19; low *= .16; }
                         rgb = mix(vec3(.55,.65,.74)+west*vec3(.26,.14,.04),rgb,smoothstep(high-.001,high+.001,y));
                         rgb = mix(vec3(.38,.53,.59)+west*vec3(.2,.08,.04),rgb,smoothstep(low-.001,low+.001,y));
-                        rgb = mix(vec3(.72,.72,.78)+west*vec3(.26,.004,-.18),rgb,smoothstep(.0,.13,y));
+                        float mist=speedway==1?.2:(speedway==2?.105:.13);
+                        rgb = mix(vec3(.72,.72,.78)+west*vec3(.26,.004,-.18),rgb,smoothstep(.0,mist,y));
                         vec3 storm=mix(vec3(.61,.67,.73),vec3(.26,.32,.4),smoothstep(.0,.48,y));
                         storm+=(vec3(.115,.12,.125)+relief*.29)*cloud*smoothstep(.04,.21,y);
                         if(detailed_light && overcast>0.) {

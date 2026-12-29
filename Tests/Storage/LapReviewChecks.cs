@@ -10,7 +10,7 @@ static class LapReviewChecks
     public static void Run()
     {
         WeatherPractice();
-        foreach(var venue in new[]{"Highbank Oval","Circuit Zolder","Ardenne Park"})
+        foreach(var venue in new[]{"Highbank Oval","Circuit Zolder","Briarfall Park"})
             CompareStints(Examples.All().Single(c=>c.Name==venue));
         var browser=new LapReview();
         TracePoint Point(int lap,int n,float speed)=>new() {Lap=lap,AI=lap==6,Tick=12*n,

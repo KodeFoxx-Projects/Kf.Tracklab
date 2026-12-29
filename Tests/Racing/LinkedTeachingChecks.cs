@@ -133,8 +133,8 @@ static class LinkedTeachingChecks
         Sequences(zolder,2,5);
         Sequences(zolder,15,17);
         Sequences(zolder,0,2); // Start/finish is between the final turn and T1.
-        var ardenne=Examples.All().Single(c=>c.Name=="Ardenne Park");
-        Sequences(ardenne,2,5);
+        var briarfall=Examples.All().Single(c=>c.Name=="Briarfall Park");
+        Sequences(briarfall,2,5);
         var layout=Geometry.Build(zolder);
         ZolderRecovery(zolder,layout);
         ChaseDemonstrations(layout,zolder.Width);

@@ -140,7 +140,7 @@ public partial class Studio
         usingPad=true;
         Check(cards[0].Area==antwerp.Area,"A–Z starts at Antwerp");
         PadMenuButton(JoyButton.DpadRight);
-        Check(padArea==cards[1].Area && FocusedTarget().Hint=="Open circuit  ·  Ardenne Park","D-pad reaches Ardenne Park");
+        Check(padArea==cards[1].Area && FocusedTarget().Hint=="Open circuit  ·  Briarfall Park","D-pad reaches Briarfall Park");
         int next=2;
         foreach(var card in cards.Skip(next).Concat(cards.Take(next)))
         {

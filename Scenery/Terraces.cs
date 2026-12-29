@@ -91,6 +91,7 @@ public partial class CircuitWorld
         render_mode cull_disabled, ambient_light_disabled;
         uniform int kind;
         uniform float cloud;
+        uniform float darkness;
         varying flat vec3 group_info;
         float random_colour(float seed) {
             return fract(sin(seed*127.1+10.31)*14376.75);
@@ -149,6 +150,7 @@ public partial class CircuitWorld
                 if(b>=256.) tint=shirt(seed+group_info.z);
             }
             float occlusion=1.-.24*group_info.y;
+            tint*=mix(vec3(1.),vec3(.31,.41,.58),darkness);
             ALBEDO=(OUTPUT_IS_SRGB?tint:pow(tint,vec3(2.2)))*occlusion;
         }
         void light() {
@@ -195,6 +197,7 @@ public partial class CircuitWorld
             {
                 var m=new ShaderMaterial { Shader=shader };
                 m.SetShaderParameter("kind",kind);
+                m.SetShaderParameter(DarknessParam,Darkness);
                 _seatPaint.Add(m);
                 return m;
             }

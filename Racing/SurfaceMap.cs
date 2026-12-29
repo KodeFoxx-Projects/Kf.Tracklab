@@ -46,6 +46,7 @@ public sealed class SurfaceMap
             Barriers.Add(_clearance.Face(i,1));
         }
         foreach(var wall in _clearance.PitWalls) Barriers.Add(wall);
+        Barriers.AddStructures(track,layout,_clearance);
         if (layout.Pit.Length < 2) return;
         Bay = PitBay.For(layout);
         float length = layout.Pit[^1].Distance;

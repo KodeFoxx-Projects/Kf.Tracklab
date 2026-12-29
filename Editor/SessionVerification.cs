@@ -183,7 +183,7 @@ public partial class Studio
         await frame();
 
         var stock=examples.Single(t=>t.Name=="Circuit Zolder").Copy();
-        var edited=examples.Single(t=>t.Name=="Ardenne Park").Copy();
+        var edited=examples.Single(t=>t.Name=="Briarfall Park").Copy();
         edited.Name="Session probe · altered geometry";
         var k=edited.Points[2];
         edited.Points[2]=k with { X=k.X+12, Radius=k.Radius+4, Elevation=k.Elevation+1 };

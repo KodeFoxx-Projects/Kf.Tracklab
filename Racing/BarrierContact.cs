@@ -16,7 +16,7 @@ internal readonly record struct BarrierContact(float Time,V Point,V Normal,float
 
 // Sweep each disc against finite faces and round ends, including contacts from
 // behind a wall after crossing an opening. Normals point back at the vehicle.
-internal sealed class BarrierGrid
+internal sealed partial class BarrierGrid
 {
     const int Tile=16;
     readonly Dictionary<(int,int),List<BarrierFace>> cells=new();

@@ -301,7 +301,7 @@ static class SignalChecks
             var clearance=RecoveryPathChecks.CheckVenue(circuit,course);
             // #214. The randomized stunt rarely leaves the Clio this close to
             // the tyre wall. A Formula-sized overhang blocks the pickup here.
-            if(circuit.Name=="Ardenne Park")
+            if(circuit.Name=="Briarfall Park")
                 RecoveryPathChecks.CheckPickup(circuit,course,clearance,
                     new(422.15308f,67.59084f),new(-.42006978f,-.90749186f),CarClass.ClioCup);
             foreach (var car in classes) CheckStunt(circuit, course, reference, car,clearance);

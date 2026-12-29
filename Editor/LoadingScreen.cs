@@ -6,7 +6,7 @@ namespace TrackLab;
 public partial class Studio
 {
     static readonly (string Name,string Note)[] LoadingReels=[
-        ("Ardenne Park","Fifteen turns link the ridgeline to the pit straight."),
+        ("Briarfall Park","Climb the ridge, then pick a line through the banked bowl."),
         ("Circuit Zolder","In the wet, unwind the steering before getting back on the power."),
         ("Antwerp","All three layouts share the run along the Scheldt quays."),
         ("Heathrow","The Runway layout gives you a clear run down the northern straight."),
@@ -16,7 +16,7 @@ public partial class Studio
         ("Porto Mare","The M2 sends power to the rear wheels. Feed in the throttle as you exit."),
         ("Spa-Francorchamps","Eau Rouge sits at the bottom of the climb to Raidillon."),
         ("Meadow Club","Use a wider line in the rain to stay off the slippery inside kerb."),
-        ("Ardenne Park","The road is 17 metres wide, with room for several lines through a turn."),
+        ("Briarfall Park","The inside of the bowl is bumpier. Try the smoother outside line."),
         ("Snetterton","The 300 and 200 share Bentley Straight. The 100 stays in the infield.")
     ];
     const string LoadingPath="res://Assets/Loading/shot";

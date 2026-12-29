@@ -90,9 +90,14 @@ public partial class CircuitWorld
                 }
             }
         }
-        var horizon=new MeshInstance3D { Name="Midrand",Mesh=land.Flush(),
+        return CityMesh("Midrand",land);
+    }
+
+    MeshInstance3D CityMesh(string name,Batch land)
+    {
+        var horizon=new MeshInstance3D { Name=name,Mesh=land.Flush(),
             CastShadow=GeometryInstance3D.ShadowCastingSetting.Off,
-            MaterialOverride=_midrandPaint=new ShaderMaterial { Shader=Imports.CityShader??=new Shader { Code="""
+            MaterialOverride=_midrandPaint??=new ShaderMaterial { Shader=Imports.CityShader??=new Shader { Code="""
                 shader_type spatial;
                 render_mode unshaded, cull_disabled, fog_disabled;
                 uniform float darkness;

@@ -177,27 +177,24 @@ public sealed partial class HotLap
         ? RoadPaving.At(_circuit,_layout.Road[_road.Index],_road.Distance,_road.Offset) : RoadFinish.Asphalt;
     internal float JointImpact { get; private set; }
     internal float JointReach => .5f*_car.Wheelbase*V.Dot(Forward,_road.Forward);
+    readonly bool _jointed;
     float _jointPitch;
+
+    float SlabPulse(Contact road,float speed)
+    {
+        float t=1-RoadPaving.JointDistance(road.Distance)/.55f;
+        if(t<=0 || RoadPaving.At(_circuit,_layout.Road[road.Index],road.Distance,road.Offset)!=RoadFinish.Concrete) return 0;
+        return t*t*(3-2*t)*Math.Min(1,(speed-2)/18);
+    }
 
     void UpdateJoints(float dt)
     {
-        if(Speed<2 || RoadFinish!=RoadFinish.Concrete)
-        {
-            JointImpact=_jointPitch=0;
-            return;
-        }
-        // The axles cross the same transverse seam in turn. Sample at the
-        // fixed physics rate so a change of camera or frame rate cannot add hits.
-        static float Pulse(float distance)
-        {
-            float t=Math.Max(0,1-RoadPaving.JointDistance(distance)/.55f);
-            return t*t*(3-2*t);
-        }
-        float reach=JointReach;
-        float front=Pulse(Wrap(_road.Distance+reach)),rear=Pulse(Wrap(_road.Distance-reach));
-        float strength=Math.Min(1,(Speed-2)/18);
-        JointImpact=strength*Math.Max(front,rear);
-        _jointPitch+=((front-rear)*strength*.03f-_jointPitch)*Math.Min(1,dt*34);
+        if(!_jointed) return;
+        // A wheel straddling a painted strip must not shake both sides.
+        float front=.5f*(_patches[0].Joint+_patches[1].Joint);
+        float rear=.5f*(_patches[2].Joint+_patches[3].Joint);
+        JointImpact=Math.Max(front,rear);
+        _jointPitch+=((front-rear)*.03f-_jointPitch)*Math.Min(1,dt*34);
     }
     public float YawRate { get; private set; }
     public float SideSpeed { get; private set; }

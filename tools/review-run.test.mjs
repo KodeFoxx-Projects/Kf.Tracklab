@@ -89,7 +89,7 @@ test('reports stints, laps, F8 markers and context while bounding diagnostic spa
 test('a later stint and final pit events preserve lap history', t => {
     const { run, save } = fixture(t);
     const path = save('stints.jsonl', [
-        event(0, 'design', 'Ardenne Park'), event(1, 'session', 'Formula'),
+        event(0, 'design', 'Briarfall Park'), event(1, 'session', 'Formula'),
         event(1000, 'lap', 'Out lap'), event(2000, 'end', 'Finished Formula'),
         event(3000, 'session', 'Truck'), event(4000, 'lap', 'Lap 2 · valid'),
         event(5000, 'pit', 'In lap'), event(6000, 'pit', 'Service'),
@@ -98,7 +98,7 @@ test('a later stint and final pit events preserve lap history', t => {
     ]);
     const { stdout } = run(path);
     assert.match(stdout, /2 stints.*2 lap events.*3 pit events/);
-    assert.match(stdout, /Ardenne Park.*Formula.*Finished Formula.*Truck.*Lap 2 · valid.*Service.*Finished Truck/s);
+    assert.match(stdout, /Briarfall Park.*Formula.*Finished Formula.*Truck.*Lap 2 · valid.*Service.*Finished Truck/s);
 });
 
 test('ordinary frame windows accept current and legacy layouts and keep menu samples out of stints', t => {

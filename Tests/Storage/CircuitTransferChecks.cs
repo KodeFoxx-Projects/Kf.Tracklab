@@ -12,7 +12,11 @@ static class CircuitTransferChecks
 
     static Circuit Fixture()
     {
-        var circuit=Examples.All().Single(c=>c.Name=="Ardenne Park");
+        var circuit=Examples.All().Single(c=>c.Name=="Briarfall Park");
+        // Keep this a legacy file with no land, prop or paving extensions.
+        circuit.Sculpt=null;
+        circuit.Props=null;
+        circuit.Points=circuit.Points.Select(k=>k with { Paving=default,Strip=default }).ToList();
         circuit.Name="Café de Spa";
         circuit.Forest=true;
         circuit.AutoKerbs=false;
@@ -181,7 +185,7 @@ static class CircuitTransferChecks
         CheckScenery(Path.Combine(root,"scenery"));
         var a = new ProjectStore(Path.Combine(root,"Mac"));
         var b = new ProjectStore(Path.Combine(root,"Windows"));
-        var flat = Examples.All()[0].Points;
+        var flat = Fixture().Points.Select(k=>k with { Banking=0 }).ToArray();
         // The layout record key includes raw point JSON. A 0° design must
         // serialize identically to 0.1 so existing best laps remain discoverable.
         var old=flat.Select(k=>new{k.X,k.Y,k.Radius,k.Kerb,k.Elevation}).ToArray();

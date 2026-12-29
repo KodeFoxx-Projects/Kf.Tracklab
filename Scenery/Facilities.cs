@@ -216,6 +216,10 @@ public partial class CircuitWorld
         }
         bays=_clearance.GarageBays(center.Position,f,r);
         if (bays > 0) DrawGarages(c,center,r,bays);
+        if(c.VenueId==Indianapolis.Id) DrawPagoda(layout);
+        bool stadium=c.VenueId==Daytona.Id && DrawSpeedwayStands(layout);
+        _batch.Align(center,pit);
+        if(stadium) return;
         if (c.VenueId is Snetterton.Id or Fiorano.Id or Lommel.Id) return; // Fixed stands or private test sites.
         V straight = center.Position - r*V.Dot(center.Position - pit[0].Position,r);
         DrawStands(straight,f,r,c.Width,length);
@@ -251,6 +255,8 @@ public partial class CircuitWorld
                 Box(van,f,8,2.7f,-.1f,3.1f,i%3 == 0 ? 0xc04938u : 0xd8d9cfu);
                 Box(van+f*5.1f,f,2,2.6f,-.1f,2.7f,0xe5e8e3);
             }
+            else if(!ReducedTrackside && !snet && !convention && ClearOfProps(p+r*14,f,3,2))
+                SpeedwayPart("Cabinet",p+r*14,f,r);
         }
 
     }

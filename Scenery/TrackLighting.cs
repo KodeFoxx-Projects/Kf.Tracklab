@@ -46,6 +46,7 @@ public partial class CircuitWorld
         RaceSun=hour==13?SunDirection:Basis.FromEuler(_raceTilt*(Mathf.Pi/180)).Z;
         if(_sun!=null && _perspective) _sun.RotationDegrees=_raceTilt;
         _finish.SetShaderParameter(DarknessParam,Darkness);
+        foreach(var material in _seatPaint) material.SetShaderParameter(DarknessParam,Darkness);
         _finish.SetShaderParameter(SunParam,RaceSun);
         if(moving)
             RenderingServer.GlobalShaderParameterSet(ClockSun,new Vector4(RaceSun.X,RaceSun.Y,RaceSun.Z,Darkness));
@@ -130,6 +131,6 @@ public partial class CircuitWorld
         if(_perspective && scatter<minimumScatter && _renderer=="gl_compatibility")
             scatter=minimumScatter;
         _air.FogSunScatter=scatter;
-        if(_highveld) HighveldLighting();
+        if(_highveld || _lakeTown!=null) HighveldLighting();
     }
 }

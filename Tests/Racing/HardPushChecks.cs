@@ -20,7 +20,7 @@ static class HardPushChecks
                 plan==HardPush.PacePlan.EarlierPower && gradient<=0)
                 Check(delta==0,"a targeted pace change affected the wrong phase");
         }
-        foreach(var circuit in Examples.All().Where(c=>c.Name is "Meadow Club" or "Circuit Zolder" or "Ardenne Park"))
+        foreach(var circuit in Examples.All().Where(c=>c.Name is "Meadow Club" or "Circuit Zolder" or "Briarfall Park"))
         {
             var layout=Geometry.Build(circuit);
             var line=new RaceLine(circuit,layout);

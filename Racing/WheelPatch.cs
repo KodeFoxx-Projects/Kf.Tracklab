@@ -11,6 +11,7 @@ internal readonly record struct WheelPatch(V Position,V Velocity,float Load,floa
 {
     internal float Utilisation { get; init; }
     internal float SurfaceFactor { get; init; }
+    internal float Joint { get; init; }
     internal bool Locked=>LongitudinalSlip<=-.92f && Load>0;
     internal bool Rubber=>Damage is WheelDamage.Intact or WheelDamage.Punctured;
     // Let the tread flex under normal load. At full lateral grip the
@@ -59,9 +60,13 @@ public sealed partial class HotLap
         var right=SurfaceMap.Right(Forward);
         bool centre=Math.Abs(_road.Offset)+_car.TyreReach+SurfaceMap.WhiteLineInner<RoadHalf-SurfaceMap.Inset(_layout,_road) && Surface==Surface.Asphalt;
         float rolling=Math.Clamp((speed-2)/4,0,1);
+        bool slabs=_jointed && _state==State.Running && speed>2;
+        float pairGrip=0;
         for(int i=0;i<4;i++)
         {
             bool front=i<2;
+            // Both wheels use the previous step's joint response.
+            if((i&1)==0) pairGrip=WheelGrip(i)+WheelGrip(i+1);
             float side=(i&1)==0?-1:1;
             float x=spacing*side,z=(front?.5f:-.5f)*_car.Wheelbase;
             var point=Position+Forward*z+right*x;
@@ -70,7 +75,7 @@ public sealed partial class HotLap
             Surface surface=Surface.Asphalt;
             float water=0;
             Contact road=default;
-            if(!centre || _water!=null || RubberActive)
+            if(!centre || _water!=null || RubberActive || slabs)
             {
                 road=SurfaceMap.Project(_layout.Road,point,_road.Index);
                 if(!centre) surface=_map.At(road,_map.PitContact(point,_pit.Index));
@@ -87,7 +92,7 @@ public sealed partial class HotLap
             if(load>0 && rolling>0)
             {
                 float local=WheelGrip(i);
-                float ratio=2*local/Math.Max(.01f,local+WheelGrip(i^1));
+                float ratio=2*local/Math.Max(.01f,pairGrip);
                 float scale=ratio*factor/Math.Max(.01f,roadGrip*_rubber.Grip);
                 float limit=Math.Max(.01f,(front?frontGrip:rearGrip)*fraction*scale);
                 float lateralUse=(front?fy:ry)*fraction/limit;
@@ -124,8 +129,9 @@ public sealed partial class HotLap
                 slip=rolling*Math.Clamp(sideSpeed/Math.Max(4,Math.Abs(along))-.063f*lateralUse,-1,1);
             }
             if(load>0 && !_predictingCrash) _wheelTravel[i]+=along*dt*(1+longitudinal);
+            float joint=slabs && load>0 && surface is Surface.Asphalt or Surface.WhiteLine ? SlabPulse(road,speed) : 0;
             _patches[i]=new(point,velocity,load,longitudinal,slip,water,surface,damage)
-                { Utilisation=used, SurfaceFactor=factor };
+                { Utilisation=used, SurfaceFactor=factor, Joint=joint };
             if(RubberActive && !_predictingCrash) LeaveDeposit(road,_patches[i],dt);
         }
     }
