@@ -22,7 +22,7 @@ public partial class Studio
     const string LoadingPath="res://Assets/Loading/shot";
     int bootStep;
     Action[]? startupWork;
-    bool bootSubmitted;
+    bool bootSubmitted,skipDrawn;
     readonly int[] loadingOrder=new int[LoadingReels.Length];
     int loadingIndex=-1,loadingRemaining;
     Texture2D? loadingPoster;
@@ -44,6 +44,7 @@ public partial class Studio
     {
         if(bootStep<0) { DrawLoadingSample(); return; }
         DrawStudioIdent(0);
+        skipDrawn=skipAfterLoad;
         if(bootSubmitted) return;
         bootSubmitted=true;
         GetTree().Connect(SceneTree.SignalName.ProcessFrame,Callable.From(NextBootStep),(uint)ConnectFlags.OneShot);
@@ -51,6 +52,14 @@ public partial class Studio
     void NextBootStep()
     {
         if(closing || !IsInsideTree() || startupWork==null) return;
+        // A skip can arrive between the last slate and the first costly 3D draw.
+        // Show its acknowledgement before shader compilation can block input.
+        if(bootStep==startupWork.Length && skipAfterLoad && !skipDrawn)
+        {
+            bootSubmitted=false;
+            QueueRedraw();
+            return;
+        }
         startupWork[bootStep-1]();
         if(++bootStep>startupWork.Length)
         {

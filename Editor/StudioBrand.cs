@@ -92,6 +92,18 @@ public partial class Studio
         float side=Math.Min(400,Size.Y*.43f)*(.93f+.054f*enter+.016f*age/StudioDuration);
         var region=new Rect2((Size-Vector2.One*side)*.5f+new Vector2(0,-side*.065f+14*(1-enter)),Vector2.One*side);
         DrawTextureRect(studioLogo,region,false,new Color(Colors.White,opacity));
+        if(bootStep>0 || home && warmupFrames>0)
+        {
+            string step=bootStep>0?"Preparing graphics":warmupFrames>6?"Preparing the circuit":"Getting the pits ready";
+            Label(step,Size.X*.5f,region.End.Y+30,18,Colors.White,bold,.5f);
+            if(focused && !closing && !confirmExit && !mixOpen && !deskOpen && dialog==Dialog.None)
+            {
+                string hint=skipAfterLoad?"Intro skipped  ·  Menu opens when ready":
+                    selectedPad>=0?"Skip intro  ·  Esc, click or controller A":"Skip intro  ·  Esc or click";
+                Label(hint,Size.X*.5f,region.End.Y+58,16,new Color("d6cbc3"),medium,.5f);
+            }
+            return;
+        }
         Label(StudioCredit,Size.X*.5f,region.End.Y+36,16,new Color(new Color("e4dbd3"),enter*opacity),medium,.5f);
     }
 }

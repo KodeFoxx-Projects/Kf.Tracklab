@@ -278,8 +278,10 @@ internal sealed class TerrainHeightField
             var sample=path[i];
             if(sample.OnBridge) continue;
             var normal=new V(-sample.Tangent.Y,sample.Tangent.X);
-            float left=pit ? 5 : Math.Max(sample.Width*.5f+4.5f,clearance.Gravel(i,-1).stop+2);
-            float right=pit ? 5 : Math.Max(sample.Width*.5f+4.5f,clearance.Gravel(i,1).stop+2);
+            float apron=sample.Width*.5f+4.5f;
+            float left=pit ? 5 : Math.Max(apron,clearance.Gravel(i,-1).stop+2);
+            float right=pit ? 5 : Math.Max(apron,clearance.Gravel(i,1).stop+2);
+            bool leftBed=left>apron, rightBed=right>apron;
             // Keep the banks behind the lower guardrails, including at the
             // deck ends where the upper road pulls the hillside sharply up.
             if(sample.UnderBridge)
@@ -288,6 +290,7 @@ internal sealed class TerrainHeightField
                 right=Math.Max(right,clearance.Edge(i,1).Offset+1);
             }
             float grade=pit && !_layout.PitEntryDistance.HasValue ? sample.Grade*V.Dot(normal,axis)/Math.Max(.1f,V.Dot(sample.Tangent,axis)) : CircuitWorld.BankGrade(sample);
+            bool steep=!pit && (leftBed || rightBed) && (Math.Abs(grade)>.04f || Math.Abs(sample.Grade)>.04f);
             int count=(int)MathF.Ceiling((left+right)/spacing);
             for (int k=0;k<=count;++k)
             {
@@ -301,6 +304,21 @@ internal sealed class TerrainHeightField
                 {
                     a+=_cols+1;
                     (u,v)=(1-v,1-u);
+                }
+                // A coarse corner can pierce steep gravel between two cut
+                // samples. Limit all three vertices over the bed, stopping
+                // the crossfall just behind the protective wall.
+                if(steep && (leftBed && d<=-apron || rightBed && d>=apron))
+                {
+                    void Trim(int j)
+                    {
+                        ref var p=ref _points[j];
+                        var delta=new V(p.X,p.Z)-sample.Position;
+                        float lateral=Math.Clamp(V.Dot(delta,normal),-left-2,right+2);
+                        float ground=sample.Height+V.Dot(delta,sample.Tangent)*sample.Grade+lateral*grade;
+                        p.Y=Math.Min(p.Y,ground-.43f);
+                    }
+                    Trim(a); Trim(b); Trim(c);
                 }
                 float height=_points[a].Y*(1-u-v)+_points[b].Y*u+_points[c].Y*v;
                 float intrusion=height-(sample.Height+d*grade-.43f);
