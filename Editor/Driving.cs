@@ -67,7 +67,7 @@ public partial class Studio
     void PrepareRace()
     {
         if (!track.Closed || layout.Length<10) { Notify("Close the circuit before starting a hotlap"); return; }
-        if (layout.Intersects) { Notify("Resolve the road or pit overlap before driving"); return; }
+        if (layout.Conflict is { } problem) { Notify(ConflictAdvice(problem)); return; }
         if (layout.Pit.Length<2) { Notify("Give the pit lane a straight of at least 72 m"); return; }
         autopilot=true;
         Open(Dialog.Setup);

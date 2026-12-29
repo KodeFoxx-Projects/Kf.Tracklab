@@ -6,6 +6,14 @@ namespace TrackLab;
 
 public static partial class Geometry
 {
+    internal const string PitBankAdvice="Move pit entry and exit to flatter sections.";
+
+    // Match the fastest fitted fillet: .30 degrees per metre over half the
+    // arc, times smoothstep's 1.5 peak slope. Check the pit's own distance
+    // too, since its apron can flatten much faster than the main circuit.
+    static bool AbruptBank(Sample a,Sample b) =>
+        Math.Abs(a.Banking-b.Banking)>.9f*(b.Distance-a.Distance)+.001f;
+
     // The automatic layout still uses the original straight. Explicit anchors
     // are measured from knot zero, so a change of timing line cannot move a bay.
     public static string? ProfileError(Circuit c,Layout layout)
@@ -16,6 +24,7 @@ public static partial class Geometry
         {
             if(!c.Closed || c.PitEntryDistance==null || c.PitExitDistance==null)
                 return "Place both pit entry and exit on the closed circuit.";
+            if(layout.Conflict is { Kind: ConflictKind.PitBank }) return PitBankAdvice;
             if(layout.Pit.Length<2 || layout.Conflict is { Kind: ConflictKind.PitLane or ConflictKind.ShortPit })
                 return "Leave at least 72 m between pit entry and exit and keep the lane clear.";
         }
@@ -28,10 +37,7 @@ public static partial class Geometry
                 var a=layout.Road[i-1];
                 var b=layout.Road[i];
                 float span=b.Distance-a.Distance;
-                // Match the fastest fitted fillet: .30 degrees per metre
-                // over half the arc, times smoothstep's 1.5 peak slope.
-                // Straight control points bypass that fit. Check the seam too.
-                if(Math.Abs(a.Banking-b.Banking)>.9f*span+.001f)
+                if(AbruptBank(a,b))
                     return "Allow a longer run for the change in banking.";
                 // A maximum 1:6 taper per edge. Short fillets can otherwise
                 // consume the entire shoulder in a single mesh interval.
@@ -104,6 +110,11 @@ public static partial class Geometry
             if(a.OnBridge || a.UnderBridge || i>0 && Vector2.Dot(p-pit[i-1].Position,along)<=0)
             {
                 problem=new(ConflictKind.PitLane,a.Segment,p,b.Segment,centre);
+                return [];
+            }
+            if(i>0 && AbruptBank(pit[i-1],pit[i]))
+            {
+                problem=new(ConflictKind.PitBank,a.Segment,p,b.Segment,centre);
                 return [];
             }
         }

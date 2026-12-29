@@ -45,6 +45,7 @@ public partial class Studio
     {
         ConflictKind.WaterSpan => "Water crossing  ·  Open Map tools → Land and bridge the span",
         ConflictKind.PitLane => "Pit crosses road  ·  Flip the pit side or move the start",
+        ConflictKind.PitBank => Geometry.PitBankAdvice,
         ConflictKind.FoldedCorner => "Folded corner  ·  Open the turn or narrow the track",
         ConflictKind.ShortPit => "Pit needs 72 m  ·  Lengthen or change the straight",
         _ => "Overlap  ·  Separate roads or bridge with 6 m clearance"
@@ -81,7 +82,7 @@ public partial class Studio
         var proposed=Geometry.Build(candidate);
         if(proposed.Intersects || !proposed.HasBridge)
         {
-            Notify(proposed.Conflict is {Kind:ConflictKind.PitLane} pit?ConflictAdvice(pit):
+            Notify(proposed.Conflict is {Kind:ConflictKind.PitLane or ConflictKind.PitBank} pit?ConflictAdvice(pit):
                 "Open the crossing angle or adjust elevations for 6 m clearance");
             return;
         }

@@ -152,6 +152,31 @@ function sampleSummary(stats) {
     return parts.join('  ·  ');
 }
 
+// Sum consecutive phases within one event only. A pit launch already includes
+// the session, and its request interval includes staged voice reads.
+const loadPhases = new Map([
+    ['startup', ['setup', 'circuit', 'launch']],
+    ['session', ['setup', 'surface', 'records', 'telemetry', 'scene', 'voices', 'audio', 'control']],
+    ['pit-load', ['requestToLaunch', 'launch']]
+]);
+function observeLoad(loads, message) {
+    const [kind, ...parts] = message.split(/\s+/);
+    const phases = loadPhases.get(kind);
+    if (!phases) return;
+    const fields = new Map(parts.map(part => part.split('=')));
+    const times = phases.map(phase => reading(fields.get(phase + 'Ms'), Number.MAX_SAFE_INTEGER));
+    if (times.includes(undefined)) return;
+    const total = times.reduce((a, b) => a + b, 0);
+    const peak = Math.max(...times);
+    const label = `${total.toFixed(2)} ms (${phases[times.indexOf(peak)]} ${peak.toFixed(2)} ms)`;
+    const prior = loads.get(kind);
+    if (!prior) loads.set(kind, { first: label, later: 0 });
+    else {
+        prior.later++;
+        if (!prior.slowest || total > prior.slowest.total) prior.slowest = { total, label };
+    }
+}
+
 function newStint(start) {
     return { start, laps: [], events: [], samples: {}, notes: [], trials: [], turns: [], live: [],
         decisions: [], saved: [], gains: [], kept: [], summaries: [], rollbacks: [], reverted: [] };
@@ -206,6 +231,7 @@ async function report(file) {
     const issues = new Map([['error', []], ['warning', []], ['stall', []]]);
     let first, startup, last, design, sample, action, skipped = 0, brokenTail = false;
     const samples = {};
+    const loads = new Map();
     let stint;
     for await (const line of lines(file)) {
         const raw = line.trim();
@@ -218,6 +244,7 @@ async function report(file) {
         const kind = ['exception', 'fatal', 'crash'].includes(e.kind) ? 'error' : e.kind;
         counts[kind] = (counts[kind] || 0) + 1;
         if (kind === 'startup') startup ??= e;
+        if (kind === 'frame-time') observeLoad(loads, e.message);
         if (kind === 'design') design = e;
         if (kind === 'display') keep(display, e, 1);
         if (kind === 'benchmark' || kind === 'tv-benchmark') keep(benchmarks, e, 3);
@@ -285,6 +312,9 @@ async function report(file) {
         [count('error'), count('warning'), count('stall')].join('  ·  ')
     ];
     if (samples.low !== undefined) output.push(sampleSummary(samples));
+    for (const [kind, load] of loads)
+        output.push(`Load · ${kind}  first ${load.first}` +
+            (load.later ? `  ·  slowest of ${load.later} later ${load.slowest.label}` : ''));
     if (skipped) output.push('Skipped ' + skipped + ' malformed or incomplete line(s).');
     if (peakG !== undefined)
         output.push('Peak driving load  ' + peakG.toFixed(2) + ' g  ·  ' +

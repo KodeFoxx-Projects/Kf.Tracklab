@@ -223,7 +223,7 @@ public readonly record struct Sample(
     internal int Deck => OnBridge?1:UnderBridge?-1:0;
 }
 
-public enum ConflictKind { Overlap, FoldedCorner, PitLane, ShortPit, WaterSpan }
+public enum ConflictKind { Overlap, FoldedCorner, PitLane, ShortPit, WaterSpan, PitBank }
 
 /// <summary>First detected obstruction, with the two affected handles and map positions.</summary>
 public readonly record struct TrackConflict(ConflictKind Kind, int First, Vector2 A, int Second, Vector2 B);

@@ -1,9 +1,8 @@
 """Chain local Debug checks. See tools/README.md for scope and output."""
 import argparse
 import json
-import os
+from itertools import groupby
 from pathlib import Path
-import re
 import subprocess
 import sys
 import tempfile
@@ -11,18 +10,14 @@ import time
 
 from check_archives import run_probe
 from godot_mcp import PROBES, ROOT, prepare, tool
-
-RACING = ROOT / "Tests/Racing"
-PROJECT = RACING / "RacingTests.csproj"
-SUITES = re.findall(r'^if \(args\.Contains\("--([a-z-]+)"\)\)',
-                    (RACING / "Program.cs").read_text(encoding="utf-8"), re.M)
-CHECKS = {"geometry": "Tests/GeometryTests.csproj", "storage": "Tests/Storage/StorageTests.csproj",
-          "racing": PROJECT, **dict.fromkeys(SUITES, PROJECT)}
+from sim_checks import CHECKS, run_checks
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("checks", nargs="*")
+    parser.add_argument("--jobs", type=int, default=1, choices=range(1, 5),
+                        help="parallel simulation processes (1–4). Godot stays serial")
     parser.add_argument("--list", action="store_true", help="show supported checks")
     parser.add_argument("--player", type=Path, help="run headless probes in an exported TrackLab executable")
     parser.add_argument("--jsonl", action="store_true", help="one JSON object per check")
@@ -44,12 +39,23 @@ def main():
         if args.player and name not in PROBES:
             parser.error(f"{name} requires source. Run separately without --player")
 
+    if args.jobs > 1 and not args.keep_going:
+        parser.error("--jobs above 1 requires --keep-going to report all started checks")
     prepare()
-    built = set()
+    built = {}
     failed = False
     directory = ROOT / "Builds/checks"
     directory.mkdir(parents=True, exist_ok=True)
-    for name in args.checks:
+
+    def results():
+        for simulation, names in groupby(args.checks, key=CHECKS.__contains__):
+            if simulation:
+                yield from run_checks(names, directory, args.jobs, built)
+            else:
+                for name in names:
+                    yield engine(name)
+
+    def engine(name):
         start = time.monotonic()
         result = {"check": name, "ok": False}
         try:
@@ -58,34 +64,20 @@ def main():
                 with tempfile.TemporaryDirectory(dir=directory) as tmp:
                     _, stamp = run_probe(args.player, Path(tmp)/name, PROBES[name], *flags)
                 result["summary"] = f"Player {stamp}, clean shutdown"
-            elif name in PROBES:
-                result["summary"] = tool("godot_probe", {"probe": name})
             else:
-                project = CHECKS[name]
-                cmd = ["dotnet", "run", "--project", str(project), "-c", "Debug"]
-                if project in built:
-                    cmd.append("--no-build")
-                if name in SUITES:
-                    cmd.extend(["--", "--" + name])
-                with tempfile.TemporaryDirectory(dir=directory) as tmp, tempfile.NamedTemporaryFile(
-                        dir=directory, prefix=name+"-", suffix=".log", delete=False) as log:
-                    env = dict(os.environ, TEMP=tmp, TMP=tmp, TMPDIR=tmp)
-                    run = subprocess.run(cmd, env=env, stdout=log, stderr=subprocess.STDOUT, timeout=600)
-                path = Path(log.name)
-                if run.returncode:
-                    raise ValueError(f"Exit {run.returncode}. Inspect Builds/checks/{path.name} locally")
-                built.add(project)
-                result["bytes"] = path.stat().st_size
-                path.unlink()
+                result["summary"] = tool("godot_probe", {"probe": name})
             result["ok"] = True
         except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as error:
-            failed = True
             result["summary"] = str(error) if isinstance(error, ValueError) else type(error).__name__
         result["seconds"] = round(time.monotonic() - start, 2)
+        return result
+
+    for result in results():
+        failed |= not result["ok"]
         if args.jsonl:
             print(json.dumps(result), flush=True)
         else:
-            print("PASS" if result["ok"] else "FAIL", name, str(result["seconds"])+"s",
+            print("PASS" if result["ok"] else "FAIL", result["check"], str(result["seconds"])+"s",
                   result.get("summary", ""), flush=True)
         if failed and not args.keep_going:
             break

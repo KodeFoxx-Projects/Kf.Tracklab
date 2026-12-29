@@ -1,5 +1,7 @@
 # TrackLab checks
 
+The hidden `.tools/` directory holds local software such as the .NET SDK and Godot, installer archives and sometimes old test copies. It is ignored by Git. Keep reusable scripts in this tracked `tools/` folder. Use `godot_project` to check the engine and assembly or `.\.tools\dotnet\dotnet.exe --list-sdks` on Windows to check the local SDK.
+
 Run from the checkout with Python 3. Use `python3` on macOS. No Python packages or MCP server are required.
 
 | What changed | Smallest useful command |
@@ -13,6 +15,10 @@ Run from the checkout with Python 3. Use `python3` on macOS. No Python packages 
 | Session records, service and pit wall | `python -B tools/verify.py development engineer` |
 | Radio timing and mix levels without saving recordings | `python -B tools/verify.py radio-stint` (Dummy audio, listening still required) |
 | Setup, flyovers or menus | `python -B tools/verify.py hotlap-setup flyover keyboard gamepad` |
+
+For a quick driving comparison run `python -B tools/verify.py --keep-going --jobs 3 timing banks matched-controls wheel-patches practice oval-lines`. [sim_checks.py](sim_checks.py) builds once and runs the first check for each project alone. Later checks for that project share the compiled DLL and use separate processes, logs and temporary directories. Choose 1–4 workers. Parallel runs require `--keep-going` so every started check is reported in request order. Keep Godot, player probes and timing benchmarks serial. Avoid starting multiple builds in the same checkout.
+
+To investigate first-use delays without launching the game, use `node tools/review-run.mjs <run.jsonl>` with a private run file. It reports the first and slowest repeat for startup, session setup and pit launch, including the largest phase. Pit launch includes session setup. Never add nested totals. The first launch in a log can still use a warm shader cache.
 
 Simulation checks build their .NET Debug project once per invocation. Run `racing` for the default racing suite. It does not include every optional matrix. Headless checks use [the Godot runner](../docs/Godot-MCP.md). Build the game in Debug and import changed assets first. Each probe checks the build stamp, expected marker, diagnostics and clean shutdown in a disposable profile. A headless gamepad or audio pass covers simulated input or mixer logic only.
 
