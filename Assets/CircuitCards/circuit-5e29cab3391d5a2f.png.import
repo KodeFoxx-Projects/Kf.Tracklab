@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dkclk731n7moa"
-path="res://.godot/imported/circuit-dc19d463e4a9c6ca.png-ee52bbc0a273a8b72c969c0c48f03e87.ctex"
+uid="uid://d38ypi1vw7mj6"
+path="res://.godot/imported/circuit-5e29cab3391d5a2f.png-55f37d848482c3aaffffc5a9633b923f.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://Assets/CircuitCards/circuit-dc19d463e4a9c6ca.png"
-dest_files=["res://.godot/imported/circuit-dc19d463e4a9c6ca.png-ee52bbc0a273a8b72c969c0c48f03e87.ctex"]
+source_file="res://Assets/CircuitCards/circuit-5e29cab3391d5a2f.png"
+dest_files=["res://.godot/imported/circuit-5e29cab3391d5a2f.png-55f37d848482c3aaffffc5a9633b923f.ctex"]
 
 [params]
 

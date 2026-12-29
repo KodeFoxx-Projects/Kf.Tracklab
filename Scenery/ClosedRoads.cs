@@ -99,7 +99,7 @@ public partial class CircuitWorld
                 bool longLoop=c.Speedway==SpeedwayRoute.IndyRunoffs;
                 // At the T5 split the short cut and the Runoffs loop meet
                 // again on Hulman. Reuse just that section of the other lap.
-                Inactive(links[longLoop?1:2],longLoop?6:7);
+                Inactive(links[longLoop?1:2],longLoop?7:8);
             }
         }
         _batch.Align(default);
@@ -108,7 +108,7 @@ public partial class CircuitWorld
         {
             bool Available(Sample s)
             {
-                if(lastSegment>=0 && (s.Segment<4 || s.Segment>lastSegment)) return false;
+                if(lastSegment>=0 && (s.Segment<5 || s.Segment>lastSegment)) return false;
                 if(!ClearOfProps(s.Position,s.Tangent,3,s.Width+2)) return false;
                 foreach(var (site,span,depth) in _clearance.Grandstands)
                 {

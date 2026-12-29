@@ -340,9 +340,9 @@ public partial class Studio
         Register(body);
         FloatBox(body,14); Box(body,Panel,14);
         float x=body.Position.X+30,y=body.Position.Y,r=body.End.X-30;
-        Label("Hotlap",x,y+42,27,Text,bold);
-        Label(track.Name,x+122,y+31,16,Text,medium,0,188);
-        Label(Number(layout.Length/1000,"0.000")+" km",x+122,y+54,14,Dim,medium);
+        Label(ModeLabel,x,y+28,26,Text,bold);
+        Label(track.Name,x,y+57,16,Text,medium,0,200);
+        Label(Number(layout.Length/1000,"0.000")+" km",x+306,y+57,14,Dim,medium,1);
         VoiceSelector(VoiceList.Driver);
         VoiceSelector(VoiceList.Engineer);
         IconButton(new(r-28,y+23,36,36),"close",()=>Open(Dialog.None),"Close  ·  Esc");

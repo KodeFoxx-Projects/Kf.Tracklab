@@ -31,12 +31,12 @@ public static class Daytona
             // Leave the tri-oval for the flat first turn and the dogleg into
             // the broad International Horseshoe. The shorter bike link is absent.
             c.Points.AddRange([
-                Turn(321,311,57,14),Turn(410,197,54,14),Turn(337,156,90),
-                Turn(248,140,75),Turn(201,105,66),Turn(-57,105,44,14),
-                Turn(-61,42,44,14),Turn(15,18,202),
+                Turn(321,311,57,14),Turn(410,197,54,15),Turn(337,156,90,13.5f),
+                Turn(248,140,75),Turn(201,105,66),Turn(-57,105,44,15),
+                Turn(-61,42,44,15),Turn(15,18,202,13.5f),
                 // Kink, West Horseshoe, then the left back up to Speedway 1.
-                Turn(405,18,103),Turn(596,-154,53,13),Turn(682,-154,49,13),
-                Turn(654,-77,73),Turn(415,154,33,13),Turn(520,228,92),
+                Turn(405,18,103),Turn(596,-154,53,14.5f),Turn(682,-154,49,14.5f),
+                Turn(654,-77,73),Turn(415,154,33,14),Turn(520,228,92,15),
                 Bank(814.8f,139,radius)
             ]);
         }
