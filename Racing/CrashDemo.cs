@@ -67,6 +67,12 @@ public sealed partial class HotLap
             return true;
         }
         var probe = CrashProbe();
+        // This is a separate rolling launch, with the same fresh wheels and
+        // cleared service request as the accepted run, never the live array.
+        probe._wheels=new WheelDamage[4];
+        probe.ResetSignals();
+        probe.ResetOrders();
+        probe.PitRequested=false;
         int best = 0, ticks = 0, launch = 0;
         V heading = default, impact = default;
         int offset = choices.Next(48);
@@ -96,6 +102,7 @@ public sealed partial class HotLap
                 {
                     var previous = probe.Position;
                     probe.MissStep(CrashStep,n,0,loss);
+                    if (probe.MechanicalRisk >= 1) break;
                     probe.RefreshContacts();
                     if(!probe.BodyContact(previous,out var contact)) continue;
                     var strike=probe.Response(contact,out float speed);
@@ -135,6 +142,7 @@ public sealed partial class HotLap
     private void LaunchDemo(int index, V heading, float speed)
     {
         RepairMechanics();
+        ResetSuspension();
         Position = _layout.Road[index].Position;
         Forward = heading;
         _road = _road with { Index = index };
@@ -164,6 +172,7 @@ public sealed partial class HotLap
         {
             var before = probe.Position;
             probe.MissStep(CrashStep,tick,steer,loss);
+            if (probe.MechanicalRisk >= 1) return false;
             probe.RefreshContacts();
             if(!probe.BodyContact(before,out var contact)) continue;
             if (tick < 96) return false;

@@ -34,7 +34,7 @@ public sealed partial class HotLap
     public bool NeedsRecovery => RedStop;
     /// <summary>Leave an immobilised car in place until the scene completes its tow and calls ResetCar.</summary>
     public bool ExternalRecovery { get; set; }
-    readonly WheelDamage[] _wheels = new WheelDamage[4];
+    private WheelDamage[] _wheels = new WheelDamage[4];
     float _wheelPull, _redTime;
     public int RedLights => _state==State.Box ? Math.Clamp(1+(int)((2-_wait)*2.8f),1,5) : 0;
     public bool GreenLight => Flag==TrackFlag.Green;

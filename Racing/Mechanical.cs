@@ -156,7 +156,9 @@ public sealed partial class HotLap
         if (!MechanicalTrouble || KerbFailure || RedStop || IsPractice || _state != State.Running ||
             PitRequested || stress <= 0) return;
         MechanicalRisk = Math.Min(1, MechanicalRisk + stress / _car.ImpactResistance);
-        if (MechanicalRisk < 1) return;
+        // Stunt candidates reject a suspension failure before the wall.
+        // Their shallow copies must never update live wheels or split times.
+        if (MechanicalRisk < 1 || _predictingCrash) return;
         // Repeated strikes with a heavily slipping driven tyre tear its
         // carcass. At lower slip the leading suspension takes the blow.
         ImpactSide = side == 0 ? -1 : 1;

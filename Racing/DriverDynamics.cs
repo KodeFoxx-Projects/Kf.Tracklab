@@ -129,14 +129,19 @@ public sealed partial class HotLap
         return float.Lerp(turnIn, unwind, fine * Math.Clamp((Speed - 12) / 16, 0, 1)*AssistStrength);
     }
 
+    private void ResetSuspension()
+    {
+        FlightPitch=FlightRoll=Lift=Compression=_verticalSpeed=_bumpSpeed=0;
+        _flightVelocity=default;
+    }
+
     private void ResetDynamics()
     {
         LateralG = LongitudinalG = PeakG = DriverError = 0;
         _spinning=false;
         _pitchLoad = YawRate = SideSpeed = FrontUtilisation = RearUtilisation = 0;
         JointImpact=_jointPitch=0;
-        FlightPitch=FlightRoll=Lift=Compression=_verticalSpeed=_bumpSpeed=0;
-        _flightVelocity=default;
+        ResetSuspension();
         CabRoll=_cabVelocity=0;
         _cabImpact=ImpactCount;
         GamepadDriving = BrakeLimited = TractionLimited = false;
