@@ -2,7 +2,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const series = '0.6';
-const version = `Development ${series}`;
+const version = `Release ${series}`;
 // Keep this in sync with Studio.IsTestBuild. Godot opens its file before Studio starts.
 const engineLog = /^(Development|Beta) /.test(version)
     ? `user://Preview-${series}/logs/godot.log` : 'user://logs/godot.log';

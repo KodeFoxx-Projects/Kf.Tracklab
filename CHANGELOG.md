@@ -1,10 +1,24 @@
 # TrackLab release notes
 
+## [TrackLab 0.6](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.6) · Race yesterday’s lap on today’s track
+
+Build `0.6-20261229.014648` · Release 0.6 · Build 129
+
+- Ten new layouts bring the total to 28. Ride Monza’s historic banking, cross over at Suzuka and try both routes at Fiorano, Ford Lommel and Kestrel Ridge.
+- Build a flyover, repave one strip through a bend and drive it in the wet. Dry laps lay down rubber where you drive. Rain gradually washes it away.
+- Pick a ghost to chase at sunset and save up to five minutes of replay. Listen for changes in grip, gear shifts and gravel, then follow a damaged car all the way to rest and recovery.
+- Release 0.6 shares the stable 0.5 and 0.4 profile. [Back up before first launch](docs/Release-0.6.md#back-up-before-first-launch). To bring over a preview design, [transfer a circuit](docs/Release-0.6.md#transfer-a-circuit).
+- See the [installation guide and known issues](docs/Release-0.6.md) for Windows startup and Rear camera timing, plus hands-on checks continuing in 0.7.
+
 ## TrackLab 0.6 development
+
+Build `0.6-20261229.013519` · Preview 128
+
+- The new opening film follows a repaired bend onto the racing line, climbs the Monza banking and follows a wet incident through pickup. The game supplies the cars, crew, weather and effects.
 
 Build `0.6-20261228.220434` · Preview 127
 
-- Development builds keep saves, settings and engine logs in `Preview-0.6`. The public downloads remain on 0.5 build 126.
+- Development builds keep saves, settings and engine logs in `Preview-0.6`.
 - Developers can run isolated Godot checks through the optional [local Codex bridge](docs/Godot-MCP.md).
 
 ## [TrackLab 0.5](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.5) · Draw it, drive it, teach it, watch it

@@ -31,7 +31,7 @@ for(const doc of ['README.md','CHANGELOG.md','docs/Release.md','logging.md']){
     for(const [,target] of text.matchAll(/\]\(([^)#]+)(?:#[^)]*)?\)/g)){
         if(!target.startsWith('https://') && !existsSync(resolve(dirname(file),target)))
             throw new Error('Missing link in '+doc+' to '+target);
-        if(doc==='README.md' && /^docs\/media\/.+\.(png|gif)$/.test(target))
+        if(doc==='README.md' && /^docs\/media\/.+\.(png|jpg|gif)$/.test(target))
             images.add(target.slice('docs/media/'.length));
     }
 }
@@ -72,20 +72,27 @@ for(const file of downloads)
     if((tour || /-(Windows\.zip|macOS\.zip|SHA256SUMS\.txt)$/.test(file)) && !expected.includes(file))
         throw new Error('Unexpected README download '+file);
 const featured=olderFilms ? ['hero-03'] : ['04-hero','04-editor','04-livery','04-heathrow','04-antwerp','04-spray'];
-const loops=tour ? ['05-hero'] : [...featured,'intro-rain','garage-03','teaching-03','tracklab','design','racing','incident','workshop','garage','tow','marshals','ghost'];
-const stills=tour ? ['05-hero','05-kyalami-crest',...Object.keys(shots)] : [...Object.keys(shots),'controller','benchmark','wet-zolder'];
-const required=[...loops.map(name=>name+'.gif'),...stills.map(name=>name+'.png')];
+const current=series==='0.6';
+const loops=tour ? [current?'06-hero':'05-hero'] : [...featured,'intro-rain','garage-03','teaching-03','tracklab','design','racing','incident','workshop','garage','tow','marshals','ghost'];
+const stills=tour ? ['05-kyalami-crest',...Object.keys(shots)] : [...Object.keys(shots),'controller','benchmark','wet-zolder'];
+const banner=tour ? current ? ['06-film-269.jpg','06-monza-slab.jpg','06-ghost-picker.jpg'] : ['05-hero.png'] : [];
+const required=[...loops.map(name=>name+'.gif'),...stills.map(name=>name+'.png'),...banner];
 for(const name of required)
     if((tour || name.endsWith('.gif')) && !images.has(name)) throw new Error('Missing README media '+name);
 const media=tour ? [...images] : required;
 for(const name of media){
     const path=resolve(root,'docs/media',name);
     const size=statSync(path).size;
-    if(size<10000 || size>(['04-hero.gif','05-hero.gif'].includes(name)?8:6)*1024*1024) throw new Error('Check size of '+name);
+    if(size<10000 || size>(['04-hero.gif','05-hero.gif','06-hero.gif'].includes(name)?8:6)*1024*1024) throw new Error('Check size of '+name);
     const data=readFileSync(path);
+    if(name.endsWith('.jpg')){
+        if(data.readUInt16BE(0)!==0xffd8 || data.readUInt16BE(size-2)!==0xffd9)
+            throw new Error('Invalid JPEG '+name);
+        continue;
+    }
     if(name.endsWith('.gif') ? !/^GIF8[79]a/.test(data.toString('ascii',0,6)) ||
         !data.includes('NETSCAPE2.0\x03\x01\x00\x00\x00') : data.readUInt32BE(0)!==0x89504e47)
         throw new Error('Invalid PNG or non-looping GIF '+name);
 }
 const gifs=media.filter(name=>name.endsWith('.gif')).length;
-console.log('Verified README downloads for '+downloadId+', local guide links, '+(media.length-gifs)+' PNGs and '+gifs+' looping GIF'+(gifs===1?'.':'s.'));
+console.log('Verified README downloads for '+downloadId+', local guide links, '+(media.length-gifs)+' stills and '+gifs+' looping GIF'+(gifs===1?'.':'s.'));
