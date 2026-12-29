@@ -78,6 +78,8 @@ static class AeroChecks
             Console.WriteLine($"{type} measured braking grip {slowGrip:F2} → {fastGrip:F2} m/s² at 10 → {fast:F1} m/s");
             void Begin(bool assisted,float speed)
             {
+                race=new HotLap(track,layout,line,type,RunPlan.Push)
+                    { Assist=assisted?DriveAssist.Assisted:DriveAssist.Off };
                 race.RollingStart(new(centre,line.Speeds),180,speed);
                 race.AutoDrive=false;
                 race.GamepadDriving=assisted;
@@ -167,7 +169,7 @@ static class AeroChecks
             race.Step(dt,0,0,0);
             if(race.TractionLimited || race.BrakeLimited || race.AppliedBrake!=race.Brake || race.AppliedThrottle!=race.Throttle)
                 throw new Exception("Pad modulation leaked into AI driving");
-            var wet=new HotLap(track,layout,line,type,RunPlan.Push);
+            var wet=new HotLap(track,layout,line,type,RunPlan.Push){Assist=DriveAssist.Assisted};
             if(!wet.ConfigureTyres(TyreCompound.Wet,1)) throw new Exception("Wet setup");
             wet.RollingStart(new(centre,line.Speeds),180,30);
             wet.AutoDrive=false;

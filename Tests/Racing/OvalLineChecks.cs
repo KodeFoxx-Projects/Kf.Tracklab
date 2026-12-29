@@ -124,7 +124,7 @@ static class OvalLineChecks
         (float fuel,float wear,float grip,V position,float speed)? initial=null;
         Pass[] Trial(PaceOrder order,float blend=0,bool pulse=false)
         {
-            var car=new HotLap(track,layout,guide,CarClass.Formula,RunPlan.Push);
+            var car=new HotLap(track,layout,guide,CarClass.Formula,RunPlan.Push){ Assist=DriveAssist.Assisted };
             Check(car.ConfigureTyres(TyreCompound.Soft,0),"Soft setup");
             for(int i=0;i<120*120 && car.Lap==0;i++) car.Step(Dt,0,0,0);
             var setup=(car.Fuel,car.Wear,car.TyreGripFactor,car.Position,car.Speed);

@@ -39,6 +39,8 @@ public partial class Studio
         bool loaded=settings.Load(PadConfig)==Error.Ok;
         if (loaded)
         {
+            int policy=settings.GetValue("driving","assist",(int)DriveAssist.Assisted).AsInt32();
+            driveAssist=Enum.IsDefined((DriveAssist)policy)?(DriveAssist)policy:DriveAssist.Assisted;
             padSlot=Math.Clamp(settings.GetValue("pad","slot",0).AsInt32(),-1,15);
             padGuid=settings.GetValue("pad","guid","").AsString();
             calibrationIndex=Math.Clamp(settings.GetValue("pad","instance",-1).AsInt32(),-1,15);
@@ -159,6 +161,7 @@ public partial class Studio
     void SaveController(ConfigFile settings,bool selection=false,bool tuning=false)
     {
         WriteAxes(settings);
+        settings.SetValue("driving","assist",(int)driveAssist);
         settings.SetValue("pad","slot",padSlot);
         settings.SetValue("pad","guid",padGuid);
         settings.SetValue("pad","instance",calibrationIndex);
@@ -334,7 +337,9 @@ public partial class Studio
         // The F7/F9 panels leave the clock running. Continue the manual
         // driver's steering and pedal inputs even on the first takeover step.
         var input=PadValues(unit);
-        race.GamepadDriving=steer==0 && throttle==0 && brake==0;
+        // Device provenance is telemetry only. A keyboard steering tap must
+        // not disengage pressure regulation while a trigger is held.
+        race.GamepadDriving=(steer==0 && input.X!=0) || input.Y>brake || input.Z>throttle;
         if (race.GamepadDriving && pressure>=.16f) usingPad=true;
         race.PadStick=input.X;
         if (steer==0) steer=Vehicle.For(carClass).PadSteering(input.X,race.Speed,race.TyreGripFactor);

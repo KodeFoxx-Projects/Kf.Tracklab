@@ -18,7 +18,7 @@ public partial class Studio
         { Notify("Choose a rounded corner on a clear circuit."); return; }
         if(guide==null) BuildLine();
         example=null;
-        practice=new(track,layout,guide!,carClass,selected);
+        practice=new(track,layout,guide!,carClass,selected,driveAssist);
         if(guided) practice.Guide();
         wantManual=false;
         StartSession();

@@ -22,7 +22,7 @@ public partial class Studio
     {
         recordWriter.Finish();
         ghostFiles.Clear();
-        var key=SessionKey(plan.Session,plan.Fuel,plan.Manual??SuggestedAt(plan.Water),plan.ClockMultiplier);
+        var key=SessionKey(plan.Session,plan.Fuel,plan.Manual??SuggestedAt(plan.Water),plan.ClockMultiplier,driveAssist);
         var rows=new List<GhostEntry>();
         foreach(var file in CurrentArchive(key).List())
         {
@@ -53,12 +53,12 @@ public partial class Studio
     {
         recordWriter.Finish();
         return ghostFiles.TryGetValue(lap.Id,out var file) &&
-            CurrentArchive(SessionKey(hotlapPlan.Session,hotlapPlan.Fuel,hotlapPlan.Manual??SuggestedAt(hotlapPlan.Water),hotlapPlan.ClockMultiplier)).Delete(file);
+            CurrentArchive(SessionKey(hotlapPlan.Session,hotlapPlan.Fuel,hotlapPlan.Manual??SuggestedAt(hotlapPlan.Water),hotlapPlan.ClockMultiplier,driveAssist)).Delete(file);
     }
 
     void StartGhostRun(HotlapPlan? plan)
     {
-        startKey=SessionKey(race.Mode,race.StartingFuel,race.Compound,SessionClockRate);
+        startKey=SessionKey(race.Mode,race.StartingFuel,race.Compound,SessionClockRate,race.Assist);
         pinnedGhost=null;
         ghostRun=DateTime.UtcNow;
         archive=null;

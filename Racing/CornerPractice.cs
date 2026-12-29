@@ -92,10 +92,10 @@ public sealed partial class CornerPractice
         return true;
     }
 
-    public CornerPractice(Circuit track, Layout layout, RaceLine line, CarClass car, int knot)
+    public CornerPractice(Circuit track, Layout layout, RaceLine line, CarClass car, int knot, DriveAssist assist=DriveAssist.Off)
     {
         if (!CanStart(layout, knot)) throw new ArgumentOutOfRangeException(nameof(knot));
-        Race = new HotLap(track, layout, line, car, RunPlan.Push);
+        Race = new HotLap(track, layout, line, car, RunPlan.Push) { Assist=assist };
         Knot = knot;
         _layout = layout;
         _insideKerb = InsideKerb(layout,knot);

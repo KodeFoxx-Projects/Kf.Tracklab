@@ -23,7 +23,7 @@ static class PadGripChecks
                     if (!success) throw new Exception($"{label} pad: {detail}");
                 }
                 var car = Vehicle.For(type);
-                var race = new HotLap(track, layout, line, type, RunPlan.Push);
+                var race = new HotLap(track, layout, line, type, RunPlan.Push){ Assist=DriveAssist.Assisted };
                 if (wet) Check(race.ConfigureTyres(TyreCompound.Wet, 1), "wet setup");
                 float speed = Math.Min(50, .85f * car.TopSpeed);
                 void Begin(float initial, float distance)

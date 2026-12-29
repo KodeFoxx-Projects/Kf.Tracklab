@@ -118,7 +118,7 @@ public sealed partial class HotLap
         const float unwind = 16;
         if (Math.Abs(target) < Math.Abs(Steering)) return unwind;
         float turnIn = 13 - 4 * Math.Min(1, Speed / 55);
-        if (!GamepadDriving || RedStop || StagingCrash) return turnIn;
+        if (Assist==DriveAssist.Off || RedStop || StagingCrash) return turnIn;
 
         // A slower turn-in than unwind biases small stick corrections toward
         // straight ahead. Match the rates for fine adjustments, tapering back
@@ -126,7 +126,7 @@ public sealed partial class HotLap
         // manoeuvring speed. Full stick keeps the original load build-up.
         float margin = Math.Min(.375f - Math.Abs(target - Steering), .55f - Math.Abs(target));
         float fine = Math.Clamp(margin / .30f, 0, 1);
-        return float.Lerp(turnIn, unwind, fine * Math.Clamp((Speed - 12) / 16, 0, 1));
+        return float.Lerp(turnIn, unwind, fine * Math.Clamp((Speed - 12) / 16, 0, 1)*AssistStrength);
     }
 
     private void ResetDynamics()
@@ -138,6 +138,7 @@ public sealed partial class HotLap
         CabRoll=_cabVelocity=0;
         _cabImpact=ImpactCount;
         GamepadDriving = BrakeLimited = TractionLimited = false;
+        keyGas=keyBrake=PadStick=0;
         Array.Clear(_patches);
         Array.Clear(_wheelTravel);
         _tractionCeiling=1;

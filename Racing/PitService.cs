@@ -52,7 +52,7 @@ public sealed partial class HotLap
         PitWork reason = RedStop ? PitWork.Recovery :
             SuspensionWheel>=0 ? PitWork.Suspension : HasTornTyre ? PitWork.Puncture :
             Damage>0 ? PitWork.Repair : FixedConsumables ? PitWork.Routine :
-            Fuel<=.115f ? PitWork.Fuel : Wear>=.74f ? PitWork.Wear :
+            Fuel<=.115f ? PitWork.Fuel : NeedsTyres || Wear>=.74f ? PitWork.Wear :
             Wear>=.55f && ConditionGrip<.84f ? PitWork.Grip : PitWork.Routine;
         // A normal set change runs concurrently with the fuel top-up.
         // Wheels, suspension and damaged panels add work to that stop.

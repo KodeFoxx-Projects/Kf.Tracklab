@@ -18,6 +18,11 @@ public sealed partial class HotLap
     {
         var probe=(HotLap)MemberwiseClone();
         probe._patches=(WheelPatch[])_patches.Clone();
+        probe._treads=(Tread[])_treads.Clone();
+        // A prediction starting in the garage must already use the same
+        // unassisted inputs as the staged run, even before a hit is found.
+        probe._state=State.Running;
+        probe._crashTicks=ApproachLimit;
         probe._predictingCrash=true;
         return probe;
     }
@@ -129,7 +134,6 @@ public sealed partial class HotLap
 
     private void LaunchDemo(int index, V heading, float speed)
     {
-        Array.Clear(_patches);
         RepairMechanics();
         Position = _layout.Road[index].Position;
         Forward = heading;
@@ -138,10 +142,10 @@ public sealed partial class HotLap
         RefreshContacts();
         Damage = 0;
         HasLostWheel = HasTornTyre = false;
-        _wheelPull = _reverseHold = Steering = Brake = Slip = Wear = 0;
+        _wheelPull = _reverseHold = Steering = Brake = Slip = 0;
         _spinning=false;
-        _pitchLoad = YawRate = SideSpeed = _frontBias = 0;
-        TyreTemp = FixedConsumables ? TyreOptimum : 85;
+        _pitchLoad = YawRate = SideSpeed = 0;
+        FreshTreads(FixedConsumables ? TyreOptimum : 85);
         if (!FixedConsumables) Fuel = .5f;
         // A rolling stunt start. Give the speed-limited truck a downhill
         // overspeed, then let its regular governor, drag and grade slow it.

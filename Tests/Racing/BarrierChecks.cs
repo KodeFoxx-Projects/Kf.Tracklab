@@ -40,7 +40,10 @@ static class BarrierChecks
                 string label=$"{track.Name} {type} {tyres} seed {seed}";
                 foreach(int rate in new[]{1,8})
                 {
-                    var race=new HotLap(track,layout,line,type,RunPlan.Push){ExternalRecovery=true};
+                    // The garage predictor and playback must apply the same
+                    // controls even with driver assists enabled before staging.
+                    var race=new HotLap(track,layout,line,type,RunPlan.Push)
+                        { ExternalRecovery=true, AutoDrive=false, Assist=DriveAssist.Assisted };
                     Check(race.ConfigureTyres(tyres,wet) && race.TryStageCrash(seed),label+" launch");
                     int ticks=0;
                     while(ticks<360 && race.StagingCrash)

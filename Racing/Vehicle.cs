@@ -171,7 +171,7 @@ public sealed partial class HotLap
     }
     public float FrontLoadShare { get; private set; }
     // Chassis and mounted camera only. Tyre force uses _pitchLoad directly.
-    internal float PitchLoad => _state==State.Service ? 0 : _pitchLoad+_jointPitch;
+    internal float PitchLoad => _state==State.Service ? 0 : _pitchLoad+_jointPitch+TreadPitch;
     internal RoadFinish RoadFinish => _state==State.Running && Surface is (Surface.Asphalt or Surface.WhiteLine) &&
         Math.Abs(_road.Offset)<=RoadHalf
         ? RoadPaving.At(_circuit,_layout.Road[_road.Index],_road.Distance,_road.Offset) : RoadFinish.Asphalt;
@@ -203,8 +203,7 @@ public sealed partial class HotLap
     public float SideSpeed { get; private set; }
     public float FrontUtilisation { get; private set; }
     public float RearUtilisation { get; private set; }
-    private float TyreGrip => TyreGripFactor
-        * (1-.025f*Damage) * (HasLostWheel ? .8f : HasTornTyre ? .72f : 1f);
+    private float TyreGrip => TyreGripFactor * (1-.025f*Damage);
     private const float Gravity = Vehicle.Gravity;
     private const float DegreesToRadians = MathF.PI / 180;
 
@@ -249,20 +248,6 @@ public sealed partial class HotLap
         _beforeHeading=Forward;
         var (left, dragLeft) = _car.Patch(_map.At(_road, _pit, -.84f * _car.HalfWidth));
         var (right, dragRight) = _car.Patch(_map.At(_road, _pit, .84f * _car.HalfWidth));
-        if (HasLostWheel || RedStop && HasHangingWheel)
-        {
-            // Each side represents two wheel patches in the bicycle model.
-            float Load(int wheel) => Wheel(wheel) switch
-            {
-                WheelDamage.Detached or WheelDamage.Hanging => 0,
-                WheelDamage.Torn or WheelDamage.Cracked => .1f,
-                WheelDamage.Punctured => .31f,
-                _ => .5f
-            };
-            float l = Load(0) + Load(2), r = Load(1) + Load(3);
-            left *= l; dragLeft *= l;
-            right *= r; dragRight *= r;
-        }
         float grade = Grade;
         float cosine = 1 / MathF.Sqrt(1 + grade * grade);
         float gravity = -Gravity * grade * cosine;
@@ -276,7 +261,9 @@ public sealed partial class HotLap
             // Extra drag grows with road speed. A damaged front pulls more strongly
             // at the steering rack, even when the driver is trying to go straight.
             float rolling = Math.Min(1, Speed / 8);
-            drag += rolling * (HasLostWheel ? 4 : 1.05f + Speed * .055f);
+            bool puncture=HasTornTyre && Array.IndexOf(_wheels,WheelDamage.Torn)<0 &&
+                Array.IndexOf(_wheels,WheelDamage.Cracked)<0;
+            drag += rolling * (HasLostWheel ? 4 : (puncture?.3f:1f)*(1.05f + Speed * .055f));
             if (!RedStop) steer += rolling * _wheelPull;
         }
         if (SuspensionWheel >= 0 && !RedStop)
@@ -312,8 +299,8 @@ public sealed partial class HotLap
         bool reverse = _reverseHold > .6f;
         float power = Fuel > 0 ? 1f : .23f;
         float overrun = (1 - Throttle) * Rpm * Math.Clamp(_velocity / 8, 0, 1);
-        bool pad=GamepadDriving && !AutoDrive && !RedStop && !StagingCrash && !reverse && _velocity>0;
-        float assist=pad?Math.Clamp((_velocity-2)/6,0,1):0;
+        bool manual=!AutoDrive && !RedStop && !StagingCrash && !reverse && _velocity>0;
+        float assist=manual?AssistStrength*Math.Clamp((_velocity-2)/6,0,1):0;
         BrakeLimited=TractionLimited=false;
         AppliedBrake=Brake*(1-.18f*assist*(1-Brake));
         AppliedThrottle=Throttle;
@@ -327,9 +314,10 @@ public sealed partial class HotLap
         float normal=Gravity*Math.Max(.4f,normalGrip/_car.Grip);
         float aeroShift=DownforceLoss>0 ? _aero.FrontBias(_car,Speed,front) : 0;
         FrontLoadShare=Math.Clamp(front-_pitchLoad+aeroShift,.18f,.82f);
+        float fl=WheelGrip(0),fr=WheelGrip(1),rl=WheelGrip(2),rr=WheelGrip(3);
         float axleGrip=grip/ConditionGrip;
-        float frontGrip=axleGrip*FrontLoadShare*Vehicle.TyreFactor(WindowTemp+_frontBias,Wear);
-        float rearGrip=axleGrip*(1-FrontLoadShare)*Vehicle.TyreFactor(WindowTemp-_frontBias,Wear);
+        float frontGrip=axleGrip*FrontLoadShare*.5f*(fl+fr);
+        float rearGrip=axleGrip*(1-FrontLoadShare)*.5f*(rl+rr);
         // Only a requested miss reduces an axle's grip. The force budgets
         // below still decide how much that axle can turn, brake and slide.
         frontGrip*=1-.8f*frontSlide;
@@ -351,7 +339,7 @@ public sealed partial class HotLap
         float rx=engine*(1-driveShare)-(service-frontBrake);
         float frontTurnShare=front;
         float fy=turn*front, ry=turn-fy;
-        if(!pad || driven<=0 || Throttle<=0 || acceleration<=0) _tractionCeiling=1;
+        if(assist<=0 || driven<=0 || Throttle<=0 || acceleration<=0) _tractionCeiling=1;
         if (assist>0 && acceleration<0 && Brake>0)
         {
             // Bound pressure independently as the rear unloads under braking.
@@ -397,7 +385,7 @@ public sealed partial class HotLap
             float corner=_class==CarClass.M2CS ? .96f*Math.Min(1,Math.Abs(turn)/grip) : 0;
             float capacity=_car.FrontDrive ? PedalLimit(frontGrip,fy,reserve) : PedalLimit(rearGrip,ry,reserve,corner);
             float traction=_car.FrontDrive?fx:rx;
-            float cut=driven*Math.Max(0,traction-capacity);
+            float cut=driven*Math.Max(0,traction-capacity)*AssistStrength;
             // A small correction or the edge of a kerb can suddenly free
             // grip. Restore only previously limited torque over ~45 ms.
             // A lift, a new loss of grip or releasing the trigger is immediate.
@@ -409,14 +397,14 @@ public sealed partial class HotLap
             TractionLimited=cut>.01f*drive*power;
             acceleration=fx+rx;
         }
-        FrontUtilisation=MathF.Sqrt(fx*fx+fy*fy)/frontGrip;
-        RearUtilisation=MathF.Sqrt(rx*rx+ry*ry)/rearGrip;
+        FrontUtilisation=MathF.Sqrt(fx*fx+fy*fy)/Math.Max(.0001f,frontGrip);
+        RearUtilisation=MathF.Sqrt(rx*rx+ry*ry)/Math.Max(.0001f,rearGrip);
         float fs=1/Math.Max(1,FrontUtilisation), rs=1/Math.Max(1,RearUtilisation);
         float splitForce=0;
         if (AppliedBrake > 0 && _velocity > 0 && !_spinning)
         {
-            if (fx<0) fs=BrakingScale(0,FrontUtilisation,fx,left,right,ref splitForce);
-            if (rx<0) rs=BrakingScale(2,RearUtilisation,rx,left,right,ref splitForce);
+            if (fx<0) fs=BrakingScale(0,FrontUtilisation,fx,left*fl,right*fr,ref splitForce);
+            if (rx<0) rs=BrakingScale(2,RearUtilisation,rx,left*rl,right*rr,ref splitForce);
         }
         float longitudinal=fx*fs+rx*rs;
         float available=frontTurnShare*fs+(1-frontTurnShare)*rs;
@@ -450,7 +438,9 @@ public sealed partial class HotLap
             if (RedStop) next = Math.Clamp(next, 0, Math.Max(0, _velocity - 2*dt));
             float limit = Surface == Surface.Pit ? 16.67f : _car.TopSpeed;
             if (HasTornTyre) limit = Math.Min(limit, 22);
-            if (next > limit) next = Math.Max(limit, _velocity - 6 * dt);
+            // A speed limiter must neither override service braking nor
+            // add invisible stopping power on a wet or damaged wheel.
+            if (next > limit) next = Math.Min(next, Math.Max(limit, AppliedBrake>0 ? _velocity : _velocity-6*dt));
             _velocity = Math.Max(-6f, MathF.CopySign(Math.Max(0, Math.Abs(next) - drag * dt), next));
 
             float horizontal = _velocity * cosine;
@@ -501,11 +491,7 @@ public sealed partial class HotLap
         if (!FixedConsumables)
         {
             float load = Math.Min(1, demand);
-            HeatTyres(dt, load, longitudinal / grip);
-            // The slip cue starts before saturation. Mild scrub generates much
-            // less wear per metre than a sustained slide or locked wheel.
-            float scrub=TreadScrub;
-            Wear = Math.Min(1, Wear + _rubber.Wear * dt * Speed * (.000003f + .000009f * load * load + scrub * .00002f));
+            WorkTyres(dt,load,longitudinal/grip);
             Fuel = Math.Max(0, Fuel - FuelBurn(dt, Speed, Throttle));
         }
 
@@ -520,41 +506,6 @@ public sealed partial class HotLap
         Rpm = EngineCut ? 0 : Math.Clamp(Speed / (upshift * (Math.Abs(Gear) + 1)) + Throttle * .045f, .14f, 1);
     }
 
-    // The bicycle model represents each axle as a pair. Keep the existing
-    // average for the dashboard, but let each end lose grip independently.
-    private float _frontBias;
-    public float FrontTyreTemp => TyreTemp + _frontBias;
-    public float RearTyreTemp => TyreTemp - _frontBias;
-    internal float ConditionGrip => .5f * (Vehicle.TyreFactor(WindowTemp + _frontBias, Wear) +
-                                          Vehicle.TyreFactor(WindowTemp - _frontBias, Wear));
-    public float TyreGripFactor => _rubber.Grip * ConditionGrip;
-
-    private void HeatTyres(float dt, float load, float longitudinal)
-    {
-        // Slip is also an audio cue which starts before the tyre reaches
-        // its limit. Separate that mild scrub from a sustained locked wheel.
-        float tread = Speed * (.058f * load + Slip * (.04f + .085f * Slip));
-        float heating = _rubber.Heating * (Speed * .014f + tread);
-        // Positive bias works the front tyres harder under braking. Reverse
-        // the sign on rear-driven traction. A front-drive car puts both
-        // braking and traction heat into its front tyres.
-        float bias = -longitudinal * (longitudinal < 0 ? .22f : _car.FrontDrive ? -.30f : .30f);
-        float Cooling(float temperature)
-        {
-            // Increase heat loss with both airflow and temperature above the
-            // working window. Retain the stronger loss on prolonged slides.
-            // Preserve daytime tuning. Cooler asphalt draws more heat from the tread.
-            float sink=TimeOfDay==TrackTime.Day?26:26+.35f*(TrackTempC-StartingTemperature(TrackTime.Day,Wetness));
-            float ambient = (temperature - sink) * (.009f + Speed * (.00035f + .00021f * LocalWetness));
-            temperature += 89 - _rubber.Optimum;
-            float excess = Math.Max(0, temperature - 85);
-            float slide = Math.Max(0, temperature - 125);
-            return ambient + excess * (.015f + Speed * .0007f) + slide * (.035f + Speed * .0003f);
-        }
-        float front = Cooling(FrontTyreTemp), rear = Cooling(RearTyreTemp);
-        TyreTemp += dt * (heating - .5f * (front + rear));
-        _frontBias += dt * (tread * bias - .5f * (front - rear));
-    }
 
     private BarrierImpact Response(BarrierContact hit,out float load)
     {

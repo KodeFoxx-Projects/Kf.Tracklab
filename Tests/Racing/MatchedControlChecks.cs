@@ -39,16 +39,18 @@ public sealed partial class HotLap
                 }
                 List<StopSample> State(int batch)
                 {
-                    var r=new HotLap(track,layout,guide,type,RunPlan.Push);
+                    var r=new HotLap(track,layout,guide,type,RunPlan.Push)
+                        { Assist=pad?DriveAssist.Assisted:DriveAssist.Off };
                     if(wet) Check(r.ConfigureTyres(TyreCompound.Wet,1),"fit wet");
                     r.RollingStart(new(centre,guide.Speeds),420,36);
                     r.AutoDrive=false;
-                    r.GamepadDriving=pad;
                     Check(r.Speed==36 && r.WithinTrackLimits,"entry");
                     List<StopSample> samples=[new(r.Speed,r.Position,0,0,0,0,r.Gear,r.Rpm,0)];
                     for(int i=0;i<120*15 && r.Speed>0;i+=batch)
                     for(int j=0;j<batch && r.Speed>0;j++)
                     {
+                        // Mixed input changes provenance, never braking policy.
+                        r.GamepadDriving=batch==8 && i+j==20 ? !pad : pad;
                         r.Step(dt,0,0,request);
                         Check(r.WithinTrackLimits && r.Damage==0 && r.ImpactCount==0 &&
                             r._patches.All(p=>p.Surface==Surface.Asphalt && p.Load>0),"contact");
@@ -99,7 +101,8 @@ public sealed partial class HotLap
             foreach(string proxy in new[]{"AI","Binary","NormalPad"})
             {
                 string key=$"{bend}/{type}/{(wet?"wet":"dry")}/{proxy}";
-                var drill=new CornerPractice(track,layout,guide,type,1);
+                var drill=new CornerPractice(track,layout,guide,type,1,
+                    proxy=="NormalPad"?DriveAssist.Assisted:DriveAssist.Off);
                 var r=drill.Race;
                 if(wet) r.PrepareWetTrace();
                 drill.Retry(LineChoice.Reference,proxy!="AI");

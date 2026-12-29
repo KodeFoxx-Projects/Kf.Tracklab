@@ -36,6 +36,8 @@ public sealed partial class HotLap
         _ when HasTornTyre => "TORN TYRE",
         _ when Gear < 0 => "REVERSE",
         _ when Surface is Surface.Grass or Surface.Gravel => "RECOVERING",
+        _ when NeedsTyres => "REPLACE TYRES",
+        _ when CleaningTyres => "CLEANING TYRES",
         _ when AutoDrive && CorrectingLine => "CORRECTING LINE",
         _ when AutoDrive && ManagingHeat && !PitRequested => "COOLING TYRES",
         _ when WarmingTyres => "PREPARING TYRES",
@@ -360,6 +362,11 @@ public sealed partial class HotLap
             {
                 TargetSpeed = Math.Min(TargetSpeed, 7);
                 target = SurfaceMap.AtDistance(_layout.Road, Wrap(d + 10));
+                // A long recovery vector can demand almost no steering and
+                // leave a damaged car crawling along the outside barrier.
+                // Aim down the same bearing but turn within the runoff.
+                float distance=V.Distance(Position,target);
+                if(distance>15) target=V.Lerp(Position,target,15/distance);
             }
         }
 

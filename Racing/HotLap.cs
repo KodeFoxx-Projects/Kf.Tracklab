@@ -38,8 +38,6 @@ public sealed partial class HotLap
     public float Speed => _spinning?float.Hypot(_velocity,SideSpeed):Math.Abs(_velocity);
     public float Slip { get; private set; }
     public float Rpm { get; private set; }
-    public float TyreTemp { get; private set; }
-    public float Wear { get; private set; }
     public float Fuel { get; private set; }
     public SessionMode Mode { get; }
     public bool FixedConsumables => Mode == SessionMode.Hotlap;
@@ -303,7 +301,7 @@ public sealed partial class HotLap
         if (AutoDrive && !PitRequested) Observe(previous);
         else _observing = -1;
         UpdateClock(progress, dt);
-        if (AutoDrive && !FixedConsumables && (Fuel < .09f || Wear > .80f || SprayLow)) RequestPit();
+        if (AutoDrive && !FixedConsumables && (Fuel < .09f || NeedsTyres || SprayLow)) RequestPit();
     }
 
     private void UpdatePit()

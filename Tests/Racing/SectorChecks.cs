@@ -167,7 +167,7 @@ static class SectorChecks
             foreach (bool legal in new[] { false, true })
             {
                 var race = new HotLap(track, layout, line, type, RunPlan.Push)
-                    { AutoDrive = false, GamepadDriving = true };
+                    { AutoDrive = false, GamepadDriving = true, Assist=DriveAssist.Assisted };
                 var car = Vehicle.For(type);
                 var forward = V.Normalize(tangent + (leaving ? .15f : -.15f) * outside);
                 // Cross the stripe on the second step with the last tyre

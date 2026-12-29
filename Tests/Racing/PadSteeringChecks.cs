@@ -18,7 +18,7 @@ static class PadSteeringChecks
         {
             var car = Vehicle.For(type);
             float speed = .8f * car.TopSpeed;
-            var race = new HotLap(track, layout, line, type, RunPlan.Push);
+            var race = new HotLap(track, layout, line, type, RunPlan.Push){ Assist=DriveAssist.Assisted };
             string label = $"{type} {(wet ? "wet" : "dry")}";
             void Check(bool success, string reason)
             {

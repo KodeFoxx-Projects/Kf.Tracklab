@@ -122,7 +122,7 @@ public partial class Studio
                 if(data.Length==0) { ClipError("Choose an interval with recorded frames."); return; }
                 var title=track.DisplayTitle.Replace('/','·').Replace('\\','·').Replace(':','·');
                 id=clips.Save(clipName,clipLayout,title,CarNames[ClassId],Variant,CurrentModel,duration,data,
-                    $"{(race.FixedConsumables?"Hotlap":"Practice Day")} · {race.StartingFuel:P0} · {race.TimeOfDay} · {Ownership} · v07a");
+                    $"{(race.FixedConsumables?"Hotlap":"Practice Day")} · {race.StartingFuel:P0} · {race.TimeOfDay} · {Ownership} · Aids {race.Assist} · v07b");
             }
             else if(clipView==ClipView.Rename && ChosenClip is {Info:not null} entry)
             {

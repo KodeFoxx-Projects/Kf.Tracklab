@@ -61,7 +61,7 @@ public sealed partial class HotLap
         Correction = LineAdvice.None;
         _overshootTime = 0;
         _weave = _heatRelief = _errorTime = _correctionTime = _lineRelief = _hotTime = _coolTime = 0;
-        WeaveSeconds = PeakWeaveMetres = _weavePhase = _frontBias = 0;
+        WeaveSeconds = PeakWeaveMetres = _weavePhase = 0;
     }
 
     public int CoachedKnot { get; private set; } = -1;

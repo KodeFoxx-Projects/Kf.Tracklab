@@ -134,7 +134,6 @@ public sealed partial class HotLap
         Compound = compound;
         if(!CanClipKerbs) ClearKerbLines();
         UpdateWaterContact(0);
-        Wear = 0;
-        TyreTemp = FixedConsumables ? TyreOptimum : 52;
+        FreshTreads(FixedConsumables ? TyreOptimum : 52);
     }
 }

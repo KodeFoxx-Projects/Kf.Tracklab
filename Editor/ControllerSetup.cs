@@ -52,6 +52,7 @@ public partial class Studio
     void ClearPadTest()
     {
         FinishTune();
+        assistOptions=false;
         driftAxis=-1;
         padTesting=false;
         testedButton=JoyButton.Invalid;
@@ -206,9 +207,10 @@ public partial class Studio
         FloatBox(panel,15); Box(panel,Panel,15);
         float x=panel.Position.X+28,y=panel.Position.Y,r=panel.End.X-28;
         Label("Controller",x,y+40,26,Text,bold);
-        Choice(new(x+250,y+19,320,42),["Test & tune","Buttons"],padBindings?1:0,i=>{
+        Choice(new(x+208,y+19,455,42),["Test & tune","Buttons","Driving aids"],assistOptions?2:padBindings?1:0,i=>{
             ClearPadTest();
             padBindings=i==1;
+            assistOptions=i==2;
             calibrating=false;
             bindAction=-1;
             targets.Clear();
@@ -216,6 +218,12 @@ public partial class Studio
         });
         IconButton(new(r-32,y+21,38,38),"close",ControllerOptions,returnToDrivingControls?
             "Back to driving controls  ·  Esc":"Back to settings  ·  Esc");
+        if(assistOptions)
+        {
+            DrawDrivingAids(x,y,r);
+            Button(new(r-119,y+530,119,42),"Done",ControllerOptions,primary:true);
+            return;
+        }
         var pads=Input.GetConnectedJoypads();
         bool connected=selectedPad>=0;
         bool fixture=isolated && testPadInput.HasValue;

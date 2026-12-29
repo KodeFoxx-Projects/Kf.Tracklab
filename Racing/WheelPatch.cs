@@ -9,6 +9,8 @@ namespace TrackLab;
 internal readonly record struct WheelPatch(V Position,V Velocity,float Load,float LongitudinalSlip,
     float LateralSlip,float Water,Surface Surface,WheelDamage Damage)
 {
+    internal float Utilisation { get; init; }
+    internal float SurfaceFactor { get; init; }
     internal bool Locked=>LongitudinalSlip<=-.92f && Load>0;
     internal bool Rubber=>Damage is WheelDamage.Intact or WheelDamage.Punctured;
     // Let the tread flex under normal load. At full lateral grip the
@@ -78,11 +80,15 @@ public sealed partial class HotLap
             float fraction=.5f-side*transfer;
             float load=mass*normal*(front?FrontLoadShare:1-FrontLoadShare)*fraction;
             if(damage is WheelDamage.Detached or WheelDamage.Hanging) load=0;
-            float longitudinal=0,slip=0;
+            float longitudinal=0,slip=0,used=0;
+            float factor=_car.Patch(surface).grip;
+            if(_water!=null || RubberActive) factor*=SurfaceGrip(water,RubberAt(road.Distance,road.Offset));
+            else factor*=_rubber.Grip;
             if(load>0 && rolling>0)
             {
-                float scale=_car.Patch(surface).grip/Math.Max(.1f,roadGrip);
-                if(_water!=null || RubberActive) scale*=SurfaceGrip(water,RubberAt(road.Distance,road.Offset))/_rubber.Grip;
+                float local=WheelGrip(i);
+                float ratio=2*local/Math.Max(.01f,local+WheelGrip(i^1));
+                float scale=ratio*factor/Math.Max(.01f,roadGrip*_rubber.Grip);
                 float limit=Math.Max(.01f,(front?frontGrip:rearGrip)*fraction*scale);
                 float lateralUse=(front?fy:ry)*fraction/limit;
                 // Equal direct brake pressure lets the unloaded tyre lock.
@@ -94,6 +100,7 @@ public sealed partial class HotLap
                     .5f+(fraction-.5f)/Math.Max(1,utilisation));
                 float use=drive/limit;
                 float demand=MathF.Sqrt(use*use+lateralUse*lateralUse);
+                used=Math.Min(1,demand)*rolling;
                 float excess=braking ? Math.Max(0,-drive-limit*MathF.Sqrt(Math.Max(0,1-lateralUse*lateralUse))) :
                     Math.Abs(drive)*(1-1/Math.Max(1,demand));
                 float previous=_patches[i].LongitudinalSlip;
@@ -117,7 +124,8 @@ public sealed partial class HotLap
                 slip=rolling*Math.Clamp(sideSpeed/Math.Max(4,Math.Abs(along))-.063f*lateralUse,-1,1);
             }
             if(load>0 && !_predictingCrash) _wheelTravel[i]+=along*dt*(1+longitudinal);
-            _patches[i]=new(point,velocity,load,longitudinal,slip,water,surface,damage);
+            _patches[i]=new(point,velocity,load,longitudinal,slip,water,surface,damage)
+                { Utilisation=used, SurfaceFactor=factor };
             if(RubberActive && !_predictingCrash) LeaveDeposit(road,_patches[i],dt);
         }
     }

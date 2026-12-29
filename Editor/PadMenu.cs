@@ -497,7 +497,7 @@ public partial class Studio
             },FinePaint);
             return true;
         }
-        if(controllerOpen && !padBindings && button is JoyButton.LeftShoulder or JoyButton.RightShoulder)
+        if(controllerOpen && !padBindings && !assistOptions && button is JoyButton.LeftShoulder or JoyButton.RightShoulder)
         {
             SelectTuneAxis((tuneAxis+(button==JoyButton.LeftShoulder?2:1))%3);
             return true;

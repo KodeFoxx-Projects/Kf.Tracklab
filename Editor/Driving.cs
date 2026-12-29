@@ -105,7 +105,7 @@ public partial class Studio
             selectedTyres=plan.Manual;
         }
         Open(Dialog.None);
-        race=practice?.Race??new HotLap(track,layout,guide!,carClass,program,mode,fuel){AutoDrive=autopilot, ExternalRecovery=true,MechanicalTrouble=mechanicalTrouble};
+        race=practice?.Race??new HotLap(track,layout,guide!,carClass,program,mode,fuel){Assist=driveAssist,AutoDrive=autopilot, ExternalRecovery=true,MechanicalTrouble=mechanicalTrouble};
         if(practice==null && !race.ConfigureTyres(set,water))
             throw new InvalidOperationException("Cannot fit selected tyres at session start");
         ulong prepared=Time.GetTicksUsec();
@@ -172,7 +172,7 @@ public partial class Studio
         if(!BeginCircuitFlyover()) StartControl();
         playtest?.Write("frame-time",FormattableString.Invariant(
             $"session setupMs={(prepared-sessionStart)*.001:F2} surfaceMs={(surfaceReady-prepared)*.001:F2} recordsMs={(recordsReady-surfaceReady)*.001:F2} telemetryMs={(telemetryReady-recordsReady)*.001:F2} sceneMs={(carReady-telemetryReady)*.001:F2} voicesMs={(voicesReady-carReady)*.001:F2} audioMs={(soundReady-voicesReady)*.001:F2} controlMs={(Time.GetTicksUsec()-soundReady)*.001:F2}"));
-        store.Log($"Started {race.Mode} at {race.StartingFuel:P0} / {carClass} / {program} / {(autopilot?"AI":"manual")} / {track.Name}");
+        store.Log($"Started {race.Mode} with {race.Assist} aids at {race.StartingFuel:P0} / {carClass} / {program} / {(autopilot?"AI":"manual")} / {track.Name}");
     }
     void RestartTrack(int? weather=null)
     {
@@ -498,16 +498,19 @@ public partial class Studio
         float dt=(float)Math.Min(delta,.1);
         if (inRecovery) { TickRecovery(dt); RecordDirector(dt); return; }
         float steer=KeyAxis(Key.D,Key.Right)-KeyAxis(Key.A,Key.Left);
-        float throttle=KeyAxis(Key.W,Key.Up), brake=Math.Max(KeyAxis(Key.S,Key.Down),Input.IsKeyPressed(Key.Space)?1:0);
+        bool gasKey=KeyAxis(Key.W,Key.Up)>0, brakeKey=KeyAxis(Key.S,Key.Down)>0 || Input.IsKeyPressed(Key.Space);
+        float padGas=0,padBrake=0;
         race.GamepadDriving=false;
+        race.PadStick=0;
         if (selectedPad>=0 && !tvTest && !isolated && !recordRace && !race.StagingCrash && !race.NeedsRecovery && !mixOpen)
-            DriveWithPad(CalibratedValues(Input.GetJoyAxis(selectedPad,JoyAxis.LeftX),RawTriggers()),ref steer,ref throttle,ref brake);
+            DriveWithPad(CalibratedValues(Input.GetJoyAxis(selectedPad,JoyAxis.LeftX),RawTriggers()),ref steer,ref padGas,ref padBrake);
         if (recordIncident && !race.AutoDrive)
         {
             // Repeatable high-speed run-off demonstration, only in the isolated movie profile.
             steer=0;
-            throttle=1;
-            brake=0;
+            padGas=1;
+            padBrake=0;
+            gasKey=brakeKey=false;
         }
         accumulator+=dt*multiplier;
         int previous=race.Lap;
@@ -520,6 +523,7 @@ public partial class Studio
             int lapBeforeStep=race.Lap;
             bool validBeforeStep=race.LapValid;
             if(changingWeather) AdvanceSky();
+            var (throttle,brake)=race.Pedals(StepTime,gasKey,brakeKey,padGas,padBrake);
             if(practice!=null) practice.Step(StepTime,steer,throttle,brake);
             else if (race.StagingCrash) StepCrashDemo();
             else race.Step(StepTime,steer,throttle,brake);
