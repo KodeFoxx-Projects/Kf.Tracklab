@@ -149,7 +149,9 @@ public partial class Studio : Control
         {
             if (store == null || track == null) return;
             FlushMapChange();
-            StopAtmosphere(); music.Stop(); studioChime.Stop();
+            sound.Stop(); StopAtmosphere(); music.Stop(); studioChime.Stop();
+            music.Stream=null; studioChime.Stream=null;
+            if(!closing) System.Threading.Thread.Sleep(120);
             FlushSession(force: draggingChanged);
             if (view==View.Race)
             {
