@@ -327,8 +327,11 @@ public partial class CircuitWorld : Node3D
                     if (plan) discard;
                     if(abs(fract(UV.y*.25)-.5)>.017) discard;
                 } else if (UV.x < -4.5) {
-                    if(!plan) rgb=water_colour(rgb,xz,facade_y,UV.y,px,
-                        normalize(mat3(INV_VIEW_MATRIX)*VIEW),SCREEN_UV);
+                    bool top_plan = plan && abs(INV_VIEW_MATRIX[2].y) > .98;
+                    if(!top_plan) {
+                        vec3 view_dir = plan ? normalize(INV_VIEW_MATRIX[2].xyz) : normalize(mat3(INV_VIEW_MATRIX)*VIEW);
+                        rgb=water_colour(rgb,xz,facade_y,UV.y,px,view_dir,SCREEN_UV);
+                    }
                 } else if (UV.x < -1.5) {
                     if (plan) discard;
                     // Families reserve adjacent seats. Stable seeds preserve
@@ -1467,6 +1470,21 @@ public partial class CircuitWorld : Node3D
                 _types[n] = _types[n+1] = new Vector2(texture,from);
                 _types[n+2] = _types[n+3] = new Vector2(texture,to);
             }
+            _count += 4;
+        }
+
+        public void WaterQuad(Vector3 innerA, Vector3 outerA, Vector3 outerB, Vector3 innerB,
+            uint innerTint, uint outerTint, float innerFetch, float outerFetch)
+        {
+            int n = _count;
+            if (n == _points.Length) Resize(n/4 + Math.Max(16,n/32));
+            _points[n] = innerA; _points[n+1] = outerA; _points[n+2] = outerB; _points[n+3] = innerB;
+            Color inner = new((innerTint << 8) | 255u);
+            Color outer = new((outerTint << 8) | 255u);
+            _colors[n] = _colors[n+3] = inner;
+            _colors[n+1] = _colors[n+2] = outer;
+            _types[n] = _types[n+3] = new Vector2(-5, innerFetch);
+            _types[n+1] = _types[n+2] = new Vector2(-5, outerFetch);
             _count += 4;
         }
 

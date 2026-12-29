@@ -179,7 +179,9 @@ public partial class CircuitWorld
                 shine*=1.-mask;
             }
             vec3 deep=tint*(.73+.16*noise(p*.051)+.12*roll);
-            return mix(deep,sky,.24+.63*fresnel)+shine;
+            float shallow=1.-smoothstep(.08,.36,fetch);
+            float reflect_mix=(.24-.09*shallow)+(.63-.22*shallow)*fresnel;
+            return mix(deep,sky,reflect_mix)+shine*(1.-.35*shallow);
         }
         """;
 }

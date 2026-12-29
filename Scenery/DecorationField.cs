@@ -88,16 +88,21 @@ internal sealed class DecorationField
             if(!prop.Valid() || !PropPlacement.IsWater(prop.Kind)) continue;
             var (width,length)=PropPlacement.Size(prop);
             V f=PropPlacement.Forward(prop.Angle),r=new(-f.Y,f.X),centre=new(prop.X,prop.Y);
-            V extent=Extent(prop);
+            V extent=Extent(prop)+new V(6);
             Paint(centre-extent,centre+extent,1,p=>
             {
                 V q=p-centre;
                 V uv=new(2*V.Dot(q,r)/width,2*V.Dot(q,f)/length);
-                float d=uv.LengthSquared();
-                if(d>=1) return 0;
-                if(d<=.27f) return 1;
-                float edge=PropPlacement.Shore(prop.Kind,MathF.Atan2(uv.Y,uv.X)).Length();
-                return 5*(edge-MathF.Sqrt(d));
+                float len=uv.Length();
+                if(len>=1.12f) return 0;
+                float edge=PropPlacement.Shore(prop,MathF.Atan2(uv.Y,uv.X)).Length();
+                float ratio=len/Math.Max(edge,.25f);
+                // Full coverage under the 3D water surface; drop below 0.42 right at the
+                // waterline so only the damp sand/pebble bank collar shows on rising slopes.
+                if(ratio<=.90f) return 1f;
+                if(ratio<=1f) return 1f-.58f*((ratio-.90f)/.10f);
+                if(ratio>=1.08f) return 0f;
+                return .42f*(1f-(ratio-1f)/.08f);
             });
         }
         foreach(var path in paths)

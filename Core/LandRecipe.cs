@@ -32,8 +32,11 @@ public readonly record struct LandStroke(LandTool Tool,float X,float Y,float Rad
 public sealed record LandRecipe(LandPreset Preset,int Seed,int Hills,int Trees,int Lakes,int Size)
 {
     public int Version { get; init; }=1;
+    // 0 = Varied, 1 = Round, 2 = Crescent, 3 = Bay, 4 = Long
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)]
+    public int Shape { get; init; }
     internal bool Valid=>Version==1 && Enum.IsDefined(Preset) && Hills is >=0 and <=3 &&
-        Trees is >=0 and <=3 && Lakes is >=0 and <=3 && Size is >=0 and <=3;
+        Trees is >=0 and <=3 && Lakes is >=0 and <=3 && Size is >=0 and <=3 && Shape is >=0 and <=4;
     public const int StrokeLimit=512;
 
     public static LandRecipe Create(LandPreset preset,int seed)=>preset switch {
@@ -46,16 +49,19 @@ public sealed record LandRecipe(LandPreset Preset,int Seed,int Hills,int Trees,i
     };
 
     [JsonIgnore]
-    public string Code=>FormattableString.Invariant($"TL{Version}-1200-{Seed:X8}-{(int)Preset}{Hills}{Trees}{Lakes}{Size}");
+    public string Code=>Shape==0
+        ? FormattableString.Invariant($"TL{Version}-1200-{Seed:X8}-{(int)Preset}{Hills}{Trees}{Lakes}{Size}")
+        : FormattableString.Invariant($"TL{Version}-1200-{Seed:X8}-{(int)Preset}{Hills}{Trees}{Lakes}{Size}{Shape}");
 
     public static bool TryParse(string? code,out LandRecipe recipe)
     {
         recipe=Create(LandPreset.Flat,0);
         if(code==null || code.Length>64) return false;
         string value=code.Trim();
-        if(value.Length!=23 || !value.StartsWith("TL1-1200-",StringComparison.OrdinalIgnoreCase) || value[17]!='-' ||
+        if((value.Length is not (23 or 24)) || !value.StartsWith("TL1-1200-",StringComparison.OrdinalIgnoreCase) || value[17]!='-' ||
             !int.TryParse(value.AsSpan(9,8),NumberStyles.AllowHexSpecifier,CultureInfo.InvariantCulture,out int seed)) return false;
-        var parsed=new LandRecipe((LandPreset)(value[18]-'0'),seed,value[19]-'0',value[20]-'0',value[21]-'0',value[22]-'0');
+        int shape=value.Length==24?value[23]-'0':0;
+        var parsed=new LandRecipe((LandPreset)(value[18]-'0'),seed,value[19]-'0',value[20]-'0',value[21]-'0',value[22]-'0'){Shape=shape};
         if(!parsed.Valid) return false;
         recipe=parsed;
         return true;
@@ -74,6 +80,14 @@ public sealed record LandRecipe(LandPreset Preset,int Seed,int Hills,int Trees,i
         }
     }
 
+    WaterShape LakeShapeFor(int index)
+    {
+        if(Shape is >=1 and <=4) return (WaterShape)Shape;
+        // Varied: pick distinct organic shorelines per lake and seed.
+        int pick=(int)((Hash(index+29,17)+(uint)index)%4)+1;
+        return (WaterShape)pick;
+    }
+
     public Circuit NewCircuit()
     {
         if(!Valid) throw new InvalidOperationException("Unsupported landscape settings.");
@@ -82,11 +96,22 @@ public sealed record LandRecipe(LandPreset Preset,int Seed,int Hills,int Trees,i
         {
             // Independent, separated sites, leaving a broad dry strip along the southern edge.
             int Offset(int key)=>(int)(Hash(i+11,key)%121)-60;
-            var (width,length)=(Size==3 ? (i+1)%3 : Size) switch { 0=>(68,50), 1=>(164,112), _=>(300,206) };
-            int x=(i==0 ? 0 : i==1 ? -370 : 370)+Offset(2);
-            int y=(i==0 ? 40 : -270)+Offset(3);
-            (c.Props??=[]).Add(new TrackProp(width<100?PropKind.Pond:PropKind.Lake,x,y,Offset(4))
-                { Width=width, Length=length });
+            int tier=Size==3 ? (int)((Hash(i+19,7)+(uint)i*2)%3) : Size;
+            float scale=.88f+(Hash(i+23,11)%25)*.01f;
+            var (baseW,baseL)=tier switch { 0=>(72f,52f), 1=>(166f,114f), _=>(298f,204f) };
+            var shape=LakeShapeFor(i);
+            float width=baseW*scale, length=baseL*scale;
+            if(shape==WaterShape.Long) { width*=1.38f; length*=.58f; }
+            else if(shape==WaterShape.Round) { float avg=(width+length)*.5f; width=avg*1.05f; length=avg*.95f; }
+            else if(shape==WaterShape.Crescent) { width*=1.16f; length*=1.04f; }
+            else if(shape==WaterShape.Bay) { width*=1.12f; length*=1.08f; }
+            width=MathF.Round(Math.Clamp(width,36,410));
+            length=MathF.Round(Math.Clamp(length,30,310));
+            int x=(i==0 ? 0 : i==1 ? -360 : 360)+Offset(2);
+            int y=(i==0 ? 35 : -255)+Offset(3);
+            int angle=(int)(Hash(i+31,5)%360);
+            (c.Props??=[]).Add(new TrackProp(Math.Max(width,length)<110?PropKind.Pond:PropKind.Lake,x,y,angle)
+                { Width=width, Length=length, Shape=shape });
         }
         return c;
     }
@@ -114,40 +139,102 @@ public sealed record LandRecipe(LandPreset Preset,int Seed,int Hills,int Trees,i
         return h;
     }
 
-    // A lake is a level patch of the grass mesh. Keep its transition outside
-    // the painted shore, including a cell of padding for bilinear sampling.
+    // A lake carves a real recessed basin below a strictly horizontal water plane.
+    // Anchor the water level near the lower rim so hills wrap naturally around it
+    // instead of creating a perched mesa or letting water spill downhill.
     internal readonly struct Basin
     {
-        readonly V centre,forward,extent;
+        readonly V centre,forward,right,extent;
         readonly PropKind kind;
+        readonly WaterShape shape;
+        readonly float avgRadius,maxDepth;
         internal readonly float Level;
         internal Basin(Circuit c,TrackProp prop)
         {
             kind=prop.Kind;
+            shape=prop.Shape;
             centre=new(prop.X,prop.Y);
             forward=PropPlacement.Forward(prop.Angle);
+            right=new(-forward.Y,forward.X);
             var (w,d)=PropPlacement.Size(prop);
             extent=new(w*.5f,d*.5f);
-            Level=Soil(c,centre);
+            avgRadius=MathF.Sqrt(extent.X*extent.Y);
+            maxDepth=Math.Clamp(MathF.Min(extent.X,extent.Y)*.085f,2.4f,6.2f);
+            float centreH=Soil(c,centre);
+            float minRim=centreH, sumRim=0;
+            const int samples=16;
+            for(int i=0;i<samples;i++)
+            {
+                V uv=PropPlacement.Shore(kind,shape,i*MathF.Tau/samples);
+                V rim=centre+right*(uv.X*extent.X)+forward*(uv.Y*extent.Y);
+                float rh=Soil(c,rim);
+                minRim=Math.Min(minRim,rh);
+                sumRim+=rh;
+            }
+            float avgRim=sumRim/samples;
+            float anchor=Math.Min(centreH,minRim+.6f);
+            Level=MathF.Round(Math.Clamp(anchor,minRim-1.5f,avgRim)*100f)/100f;
         }
         V Offset(V p)
         {
             V delta=p-centre;
-            return new(V.Dot(delta,new(-forward.Y,forward.X)),V.Dot(delta,forward));
+            return new(V.Dot(delta,right),V.Dot(delta,forward));
         }
-        internal bool Covers(V p,float margin)=> (Offset(p)/(extent+new V(margin))).LengthSquared()<=1;
-        internal bool Wet(V p)=>WetAt(kind,Offset(p)/extent);
+        internal float ShoreRatio(V p)
+        {
+            V uv=Offset(p)/extent;
+            float len=uv.Length();
+            if(len<1e-5f) return 0;
+            float edge=PropPlacement.Shore(kind,shape,MathF.Atan2(uv.Y,uv.X)).Length();
+            return len/Math.Max(edge,.25f);
+        }
+        internal bool Covers(V p,float margin)
+        {
+            V q=Offset(p);
+            V expanded=extent+new V(margin);
+            V uv=q/expanded;
+            float len=uv.Length();
+            if(len>=1) return false;
+            if(len<1e-5f) return true;
+            float edge=PropPlacement.Shore(kind,shape,MathF.Atan2(uv.Y,uv.X)).Length();
+            // Account for the margin evenly around the organic shoreline.
+            float shoreAt=edge+margin/Math.Max(avgRadius,1f)*(1-edge);
+            return len<=Math.Min(1f,shoreAt);
+        }
+        internal bool Wet(V p)=>ShoreRatio(p)<.97f;
         internal bool CrossedBy(Sample sample)
         {
             if(!Covers(sample.Position,sample.Width)) return false;
             V edge=new V(-sample.Tangent.Y,sample.Tangent.X)*(sample.Width*.5f);
             return Wet(sample.Position) || Wet(sample.Position-edge) || Wet(sample.Position+edge);
         }
+        static float Smooth(float a,float b,float x)
+        {
+            float t=Math.Clamp((x-a)/(b-a),0,1);
+            return t*t*(3-2*t);
+        }
+        internal float Depth(V p)
+        {
+            float ratio=ShoreRatio(p);
+            if(ratio>=1) return 0;
+            float shallow=Smooth(1f,.80f,ratio)*.95f;
+            float deep=Smooth(.86f,.14f,ratio)*(maxDepth-.95f);
+            return shallow+deep;
+        }
         internal float Shape(V p,float h)
         {
-            V edge=V.Max(V.Zero,V.Abs(Offset(p))-extent);
-            float t=Math.Clamp((edge.Length()-12)/60,0,1);
-            return Level+(h-Level)*(t*t*(3-2*t));
+            float ratio=ShoreRatio(p);
+            if(ratio<=1) return Level-Depth(p);
+            float outMetres=(ratio-1f)*avgRadius;
+            // Guarantee a natural rising bank collar around the waterline so the
+            // horizontal 3D water surface meets solid earth without gaps or downhill cliffs.
+            float bankRise=.95f*Smooth(0f,14f,outMetres);
+            float rimTarget=Level+bankRise;
+            float hillBlend=Smooth(0f,78f,outMetres);
+            if(h>=rimTarget)
+                return Math.Max(rimTarget,Level+(h-Level)*hillBlend);
+            float collar=Smooth(14f,88f,outMetres);
+            return rimTarget+(h-rimTarget)*collar;
         }
     }
 
@@ -155,13 +242,31 @@ public sealed record LandRecipe(LandPreset Preset,int Seed,int Hills,int Trees,i
     {
         float h=Soil(c,p);
         if(c.Props!=null)
+        {
+            float? waterBed=null;
             foreach(var prop in c.Props)
-                if(PropPlacement.IsWater(prop.Kind)) h=new Basin(c,prop).Shape(p,h);
+            {
+                if(!PropPlacement.IsWater(prop.Kind)) continue;
+                var basin=new Basin(c,prop);
+                if(basin.ShoreRatio(p)<=1)
+                {
+                    float bed=basin.Shape(p,h);
+                    waterBed=waterBed.HasValue?Math.Min(waterBed.Value,bed):bed;
+                }
+                else h=basin.Shape(p,h);
+            }
+            if(waterBed.HasValue) return waterBed.Value;
+        }
         return h;
     }
 
-    static bool WetAt(PropKind kind,V uv)=>uv.LengthSquared()<1 &&
-        uv.Length()<PropPlacement.Shore(kind,MathF.Atan2(uv.Y,uv.X)).Length()-.1f;
+    static bool WetAt(TrackProp prop,V uv)
+    {
+        float len=uv.Length();
+        if(len>=1) return false;
+        if(len<1e-5f) return true;
+        return len<PropPlacement.Shore(prop,MathF.Atan2(uv.Y,uv.X)).Length()*.97f;
+    }
 
     public static bool OnWater(Circuit c,V p)
     {
@@ -172,7 +277,7 @@ public sealed record LandRecipe(LandPreset Preset,int Seed,int Hills,int Trees,i
             var (w,d)=PropPlacement.Size(prop);
             V offset=p-new V(prop.X,prop.Y),f=PropPlacement.Forward(prop.Angle);
             V uv=new(2*V.Dot(offset,new(-f.Y,f.X))/w,2*V.Dot(offset,f)/d);
-            if(WetAt(prop.Kind,uv)) return true;
+            if(WetAt(prop,uv)) return true;
         }
         return false;
     }

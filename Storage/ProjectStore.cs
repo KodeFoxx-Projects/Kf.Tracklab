@@ -446,7 +446,8 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
                     or "kerbAccent" or "pattern" or "kerbEmblem" or "kerbMark" or "flag" or "venueId" or "venueName" or "speedway"
                     or "props" or "rivers" or "land" or "sculpt" or "venuePaving" or "paving" or "patchSeed" or "dressingSeed"
                     or "startDistance" or "pitEntryDistance" or "pitExitDistance" or "woodlandStyle") continue;
-                if (type.Type == typeof(TrackProp) && property.Name is "width" or "length" or "treeVariant") continue;
+                if (type.Type == typeof(TrackProp) && property.Name is "width" or "length" or "treeVariant" or "shape") continue;
+                if (type.Type == typeof(LandRecipe) && property.Name is "shape") continue;
                 if (type.Type == typeof(Knot) && property.Name is "elevation" or "banking" or "leftBarrier"
                     or "rightBarrier" or "runoff" or "paving" or "venuePaving" or "strip" or "waterBridge" or "width") continue;
                 if (property.Get is not null) property.IsRequired = true;
@@ -469,6 +470,7 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
                 new JsonStringEnumConverter<KerbPattern>(JsonNamingPolicy.CamelCase, allowIntegerValues: false),
                 new JsonStringEnumConverter<KerbMark>(JsonNamingPolicy.CamelCase, allowIntegerValues: false),
                 new JsonStringEnumConverter<PropKind>(JsonNamingPolicy.CamelCase, allowIntegerValues: false),
+                new JsonStringEnumConverter<WaterShape>(JsonNamingPolicy.CamelCase, allowIntegerValues: false),
                 new JsonStringEnumConverter<CircuitFlag>(JsonNamingPolicy.CamelCase, allowIntegerValues: false)
             }
         };

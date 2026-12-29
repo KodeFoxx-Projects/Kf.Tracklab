@@ -68,6 +68,10 @@ Before ticking any boxes or closing an issue, post a comment naming what shipped
 
 Close completed issues once the evidence is verified. Explain why the issue is ready to close and include an in-game screenshot for visual work. Link to the exact commit’s image with descriptive alt text and the tested settings. Use a disposable profile. Exclude private maps, player names, local paths and logs. For issues a screenshot cannot demonstrate, include a redacted test result, measurement or trace instead.
 
+### Changelogs
+
+Keep [CHANGELOG.md](CHANGELOG.md) as the general release and development changelog for TrackLab. Maintain a separate [CHANGELOG-Antigravity.md](CHANGELOG-Antigravity.md) for work carried out with Gemini in Antigravity, recording the issues addressed, design decisions, verification checks and evidence. Keep both changelogs in sync and push them alongside every verified checkpoint on `release/0.7` and `main`.
+
 ### Windows handoff on every development machine
 
 For 0.7, keep engineering evidence on the relevant issue. #189 is the closed 0.5 engineering record. [#195](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/195) is the single manual player-testing checklist for Windows and Mac. Move hands-on items into #195 with source links and stable test IDs. Link back from the original issue, preserve the requested test and report its status. Keep unresolved defects, automated tests and profiling work with engineering. Use this split for the handoff instructions below.

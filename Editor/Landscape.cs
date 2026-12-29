@@ -18,10 +18,10 @@ public partial class Studio
         landPage=dialog==Dialog.Library?page:-1;
         landHistory.Clear();
         Open(Dialog.Landscape);
-        PreviewLand(LandRecipe.Create(LandPreset.Flat,Random.Shared.Next()),false);
+        PreviewLand(LandRecipe.Create(LandPreset.Flat,Random.Shared.Next()),false,"open");
     }
 
-    void PreviewLand(LandRecipe recipe,bool remember=true)
+    void PreviewLand(LandRecipe recipe,bool remember=true,string action="preview")
     {
         if(remember && recipe!=landDraft)
         {
@@ -31,6 +31,7 @@ public partial class Studio
         if(recipe.Preset!=landDraft.Preset) padArea=default;
         landDraft=recipe;
         landHint="";
+        LogDesign($"Terrain preview · action={action} · code={recipe.Code} · preset={recipe.Preset} hills={recipe.Hills} trees={recipe.Trees} lakes={recipe.Lakes} size={recipe.Size} shape={recipe.Shape}");
         var c=recipe.NewCircuit();
         // One small, synchronous relief map per change. No document edits or queued jobs.
         const int n=120;
@@ -38,7 +39,7 @@ public partial class Studio
         Span<LandRecipe.Basin> lakes=stackalloc LandRecipe.Basin[recipe.Lakes];
         for(int i=0;i<lakes.Length;i++) lakes[i]=new(c,c.Props![i]);
         Span<float> previous=stackalloc float[n];
-        Color low=new("537e53"),high=new("cebe82"),water=new("3b9eb6");
+        Color low=new("537e53"),high=new("cebe82"),shallow=new("5aa8b0"),deep=new("184f68");
         float min=100,max=-100;
         var rng=new Random(recipe.Seed);
         for(int j=0;j<n;j++)
@@ -46,11 +47,12 @@ public partial class Studio
         {
             V p=new(i*10-595,j*10-595);
             float h=recipe.Height(p);
+            float depth=0;
             bool wet=false;
             foreach(var lake in lakes)
             {
                 h=lake.Shape(p,h);
-                wet|=lake.Wet(p);
+                if(lake.Wet(p)) { wet=true; depth=Math.Max(depth,lake.Depth(p)); }
             }
             min=Math.Min(min,h);
             max=Math.Max(max,h);
@@ -59,7 +61,7 @@ public partial class Studio
             Color color=low.Lerp(high,Math.Clamp(.42f+h/38,0,1))*Math.Clamp(1+.2f*slope,.55f,1.3f);
             if(i>0 && j>0 && MathF.Floor(h/4)!=MathF.Floor(previous[i-1]/4)) color=color.Darkened(.22f);
             if(rng.Next(24)<recipe.Trees*recipe.Trees) color=color.Darkened(.38f);
-            if(wet) color=water;
+            if(wet) color=shallow.Lerp(deep,Math.Clamp(depth/5f,0,1));
             int k=(j*n+i)*3;
             rgb[k]=(byte)color.R8; rgb[k+1]=(byte)color.G8; rgb[k+2]=(byte)color.B8;
         }
@@ -74,7 +76,7 @@ public partial class Studio
     {
         int seed;
         do seed=Random.Shared.Next(); while(seed==landDraft.Seed || landHistory.Exists(r=>r.Seed==seed));
-        PreviewLand(landDraft with {Seed=seed});
+        PreviewLand(landDraft with {Seed=seed},action:"reroll");
     }
 
     void PreviousLand()
@@ -82,17 +84,18 @@ public partial class Studio
         if(landHistory.Count==0) return;
         var previous=landHistory[^1];
         landHistory.RemoveAt(landHistory.Count-1);
-        PreviewLand(previous,false);
+        PreviewLand(previous,false,"previous");
     }
 
     void UseLand()
     {
         var circuit=landDraft.NewCircuit();
+        LogDesign($"Terrain accepted · code={landDraft.Code} · preset={landDraft.Preset} lakes={circuit.Props?.Count??0}");
         Open(Dialog.None);
         Switch(circuit);
     }
 
-    Rect2 LandscapePanel => new((Size-new Vector2(800,510))*.5f,new Vector2(800,510));
+    Rect2 LandscapePanel => new((Size-new Vector2(840,544))*.5f,new Vector2(840,544));
 
     void DrawLandscape()
     {
@@ -100,36 +103,38 @@ public partial class Studio
         float x=panel.Position.X,y=panel.Position.Y;
         Box(panel,Panel,14);
         Register(panel);
-        Label("New circuit",x+26,y+34,23,Text,bold);
-        Label("Choose your starting terrain",x+195,y+35,15,Dim);
-        IconButton(new(x+740,y+15,36,36),"close",CancelDialog,"Cancel");
+        Label("New circuit",x+26,y+33,23,Text,bold);
+        Label("Choose your starting terrain",x+195,y+34,15,Dim);
+        IconButton(new(x+780,y+15,36,36),"close",CancelDialog,"Cancel");
         var d=landDraft;
-        Choice(new(x+26,y+64,748,40),["Flat","Rolling","Lakeside","Ridge","Forest"],(int)d.Preset,
-            v=>PreviewLand(LandRecipe.Create((LandPreset)v,d.Seed)));
-        DrawTextureRect(landPreview!,new(x+26,y+120,268,268),false);
-        float l=x+316;
+        Choice(new(x+26,y+62,788,40),["Flat","Rolling","Lakeside","Ridge","Forest"],(int)d.Preset,
+            v=>PreviewLand(LandRecipe.Create((LandPreset)v,d.Seed),action:"preset"));
+        Box(new Rect2(x+24,y+114,292,292),Ink,8);
+        DrawTextureRect(landPreview!,new(x+28,y+118,284,284),false);
+        float l=x+336;
         void Row(int index,string title,string[] choices,int value,Action<int> change)
         {
-            float top=y+120+index*51;
-            Label(title,l,top+19,14,Text,bold);
-            Choice(new(l+90,top,368,38),choices,value,change);
+            float top=y+116+index*46;
+            Label(title,l,top+18,14,Text,bold);
+            Choice(new(l+94,top,384,36),choices,value,change);
         }
-        Row(0,"Hills",["None","Gentle","Rolling","Steep"],d.Hills,i=>PreviewLand(d with {Hills=i}));
-        Row(1,"Trees",["None","Sparse","Grove","Dense"],d.Trees,i=>PreviewLand(d with {Trees=i}));
-        Row(2,"Lakes",["None","1","2","3"],d.Lakes,i=>PreviewLand(d with {Lakes=i}));
-        Row(3,"Lake size",["Pond","Medium","Large","Mixed"],d.Size,i=>PreviewLand(d with {Size=i}));
-        Label("TERRAIN CODE",l,y+339,12,High,bold);
-        Label(d.Code,l,y+367,15,Text,bold);
-        Button(new(l+250,y+346,96,39),"Copy",()=>{ DisplayServer.ClipboardSet(landDraft.Code); landHint="Terrain code copied"; });
-        Button(new(l+356,y+346,102,39),"Paste",()=>{
-            if(LandRecipe.TryParse(DisplayServer.ClipboardGet(),out var parsed)) PreviewLand(parsed);
-            else landHint="Invalid terrain code. Copy a full TL1 code and try again.";
+        Row(0,"Hills",["None","Gentle","Rolling","Steep"],d.Hills,i=>PreviewLand(d with {Hills=i},action:"option"));
+        Row(1,"Trees",["None","Sparse","Grove","Dense"],d.Trees,i=>PreviewLand(d with {Trees=i},action:"option"));
+        Row(2,"Lakes",["None","1","2","3"],d.Lakes,i=>PreviewLand(d with {Lakes=i},action:"option"));
+        Row(3,"Lake size",["Small","Medium","Large","Mixed"],d.Size,i=>PreviewLand(d with {Size=i},action:"option"));
+        Row(4,"Lake shape",["Varied","Round","Crescent","Bay","Long"],d.Shape,i=>PreviewLand(d with {Shape=i},action:"option"));
+        Label("TERRAIN CODE",l,y+360,12,High,bold);
+        Label(d.Code,l,y+387,15,Text,bold);
+        Button(new(l+270,y+366,98,38),"Copy",()=>{ DisplayServer.ClipboardSet(landDraft.Code); landHint="Terrain code copied"; });
+        Button(new(l+376,y+366,102,38),"Paste",()=>{
+            if(LandRecipe.TryParse(DisplayServer.ClipboardGet(),out var parsed)) PreviewLand(parsed,action:"paste");
+            else { landHint="Invalid terrain code. Copy a full TL1 code and try again."; LogDesign("Terrain code rejected · invalid TL1 code"); }
         });
-        Label(landHint,x+26,y+411,14,Dim);
-        Button(new(x+26,y+444,102,42),"Cancel",CancelDialog,bare:true);
-        Button(new(x+151,y+444,119,42),"Previous",landHistory.Count>0?PreviousLand:null);
-        Button(new(x+280,y+444,223,42),"Generate another",RerollLand,padDefault:d.Preset!=LandPreset.Flat);
-        Button(new(x+516,y+444,258,42),d.Preset==LandPreset.Flat?"Draw track":"Use this terrain",UseLand,"draw",true,padDefault:d.Preset==LandPreset.Flat);
+        Label(landHint,x+26,y+434,14,Dim);
+        Button(new(x+26,y+474,104,44),"Cancel",CancelDialog,bare:true);
+        Button(new(x+148,y+474,124,44),"Previous",landHistory.Count>0?PreviousLand:null);
+        Button(new(x+284,y+474,238,44),"Generate another",RerollLand,padDefault:d.Preset!=LandPreset.Flat);
+        Button(new(x+534,y+474,280,44),d.Preset==LandPreset.Flat?"Draw track":"Use this terrain",UseLand,"draw",true,padDefault:d.Preset==LandPreset.Flat);
     }
 
     V brushCentre;
@@ -146,17 +151,37 @@ public partial class Studio
     {
         var next=track.Copy();
         if(!LandRecipe.Stamp(next,p,brushTool,BrushRadii[brushSize],BrushSteps[brushStrength]))
-        { Notify("Choose dry land and check the terrain edit limit"); return; }
+        {
+            string reason=next.Sculpt?.Count>=LandRecipe.StrokeLimit ? "stroke limit reached" :
+                LandRecipe.OnWater(next,p) ? "point is on water" : "invalid terrain bounds";
+            LogDesign($"Terrain edit rejected · tool={brushTool} · reason={reason}");
+            Notify("Choose dry land and check the terrain edit limit");
+            return;
+        }
         brushCentre=p;
         Change(()=>track=next);
+        LogDesign($"Terrain edit · tool={brushTool} radius={Number(BrushRadii[brushSize])}m step={Number(BrushSteps[brushStrength])}m · strokes={next.Sculpt?.Count??0}");
     }
 
     int LakeSpan=>layout.Conflict is {Kind:ConflictKind.WaterSpan} conflict?conflict.First:selected;
     void BridgeLake()
     {
-        if(!WaterBridge.TryBuild(track,LakeSpan,out var next,out string error)) { Notify(error); return; }
+        int span=LakeSpan;
+        bool repair=span>=0 && span<track.Points.Count && track.Points[span].WaterBridge;
+        string modeLabel=repair?"repair":"manual";
+        if(!WaterBridge.TryBuild(track,span,out var next,out string error,out int adjusted))
+        {
+            LogDesign($"Bridge rejected · span={span+1} · mode={modeLabel} · reason={error}");
+            Notify(error);
+            return;
+        }
+        int end=(span+1)%next.Points.Count;
         Change(()=>track=next);
-        Notify("Bridge built · Check both approaches in 3D");
+        BridgeCue();
+        LogDesign($"Bridge {(repair?"repaired":"built")} · span={span+1}-{end+1} · mode={modeLabel} · deck={Number(next.Points[span].Elevation)}m · adjusted={adjusted}");
+        Notify(repair
+            ? $"Bridge {span+1:00}–{end+1:00} repaired · {adjusted} point(s) adjusted (single Undo)"
+            : $"Bridge {span+1:00}–{end+1:00} built · Check both approaches in 3D");
     }
 
     bool SculptKey(Key key)
@@ -186,16 +211,39 @@ public partial class Studio
 
     string TerrainPrompt()
     {
-        if(track.Land==null || !Canvas.HasPoint(pointer)) return track.Points.Count<3
+        if(track.Land==null && track.Props is not {Count:>0} || !Canvas.HasPoint(pointer)) return track.Points.Count<3
             ?"Click to place each point":"Click the first point or press Enter to close";
         var p=Snap(Ground(pointer),Input.IsKeyPressed(Key.Shift));
-        if(LandRecipe.OnWater(track,p)) return "Water · Place bridge ends on dry land either side";
+        if(LandRecipe.OnWater(track,p)) return "Water · Move onto dry land on the far bank to build a bridge";
         float h=LandRecipe.Ground(track,p);
         if(track.Points.Count==0) return $"First point  ·  {Number(h)} m elevation";
         var from=track.Points[^1];
         float run=V.Distance(from.Position,p);
         if(run<6) return "Keep points at least 6 m apart";
+        if(WaterBridge.CrossesLine(track,from.Position,p,track.Width,out string? warning))
+            return warning ?? "Lake bridge ready  ·  Click to build elevated crossing automatically";
         return $"Next point   {Number(h)} m    ·    Grade   {(h-from.Elevation)/run:+0.0%;-0.0%;0%}";
+    }
+
+    void DrawLakeCrossingPreview()
+    {
+        if(mode!=Mode.Draw || track.Closed || track.Points.Count==0 || !Canvas.HasPoint(pointer) || drag!=Drag.None) return;
+        var p=Snap(Ground(pointer),Input.IsKeyPressed(Key.Shift));
+        var from=track.Points[^1].Position;
+        if(V.DistanceSquared(from,p)<36) return;
+        Vector2 a=Project(from), b=Project(p);
+        bool crosses=WaterBridge.CrossesLine(track,from,p,track.Width,out string? warning);
+        bool onWater=LandRecipe.OnWater(track,p);
+        if(!crosses && !onWater)
+        {
+            DrawDashedLine(a,b,new Color(Text,.35f),1.6f,7);
+            return;
+        }
+        bool ok=crosses && !onWater && warning==null;
+        Color tint=ok?new Color("5ce2f2"):Warning;
+        DrawLine(a,b,Shade,ok?7f:5f,true);
+        DrawDashedLine(a,b,tint,ok?3.5f:2.5f,8);
+        Dot(b,ok?7:6,tint);
     }
 
     void DrawBrush()

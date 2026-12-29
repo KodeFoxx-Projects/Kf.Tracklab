@@ -142,9 +142,15 @@ public partial class Studio
         }
         if (mode == Mode.Pit)
         {
-            if (segment < 0 || !track.Closed) { Notify("Select a straight on a closed circuit"); return; }
+            if (segment < 0 || !track.Closed)
+            {
+                LogDesign("Road edit rejected · pit straight · reason=select a straight on a closed circuit");
+                Notify("Select a straight on a closed circuit");
+                return;
+            }
             Change(() => { track.PitSegment = segment; track.PitEntryDistance=track.PitExitDistance=null; track.PitEnabled = true; });
             SetMode(Mode.Edit);
+            LogDesign($"Road edit · pit straight span={segment+1} pitLength={Number(layout.Pit.Length>0?layout.Pit[^1].Distance:0)}m");
             if (layout.Pit.Length == 0) Notify("Lengthen the straight for the pit lane");
             return;
         }
@@ -274,6 +280,7 @@ public partial class Studio
         if (drag == Drag.Align) { if(cancel) mapState=mapBefore; else PersistReference(); }
         if (drag == Drag.Chicane) FinishChicane(cancel);
         if(drag is Drag.PaintHue or Drag.PaintTone) SaveGarage();
+        Drag finished = drag;
         bool heightEdit=drag is Drag.Elevation or Drag.Graph;
         drag = Drag.None;
         if (draggingChanged && beforeDrag != null)
@@ -287,6 +294,9 @@ public partial class Studio
             {
                 history.Push(beforeDrag);
                 Commit();
+                if(finished!=Drag.Chicane)
+                    LogDesign($"Road edit · {finished} · point={selected+1} points={track.Points.Count}" +
+                        (layout.Conflict is {} conflict ? $" · conflict={conflict.Kind}" : ""));
             }
         }
         beforeDrag = null;

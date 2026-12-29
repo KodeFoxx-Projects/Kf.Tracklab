@@ -67,6 +67,14 @@ internal sealed class TerrainHeightField
             {
                 lo=V.Min(lo,bounds.Low); hi=V.Max(hi,bounds.High);
             }
+            if(c.Props!=null) foreach(var prop in c.Props)
+            {
+                if(!prop.Valid() || !PropPlacement.IsWater(prop.Kind)) continue;
+                var (w,d)=PropPlacement.Size(prop);
+                float r=.5f*MathF.Sqrt(w*w+d*d)+96;
+                V centre=new(prop.X,prop.Y);
+                lo=V.Min(lo,centre-new V(r)); hi=V.Max(hi,centre+new V(r));
+            }
             if(c.Sculpt!=null) foreach(var edit in c.Sculpt)
             {
                 V centre=new(edit.X,edit.Y);
@@ -106,7 +114,7 @@ internal sealed class TerrainHeightField
             Array.Clear(_weight);
             Project(l.Road,false,fast);
             Project(l.Pit,true,fast);
-            Conform(pad,clearance,authored,authored && c.Props!=null && l.HasBridge);
+            Conform(pad,clearance,authored,authored && c.Props!=null && c.Props.Exists(p=>p.Valid() && PropPlacement.IsWater(p.Kind)));
             CutPavement(l.Road,false,clearance);
             CutPavement(l.Pit,true,clearance);
         }
@@ -168,17 +176,19 @@ internal sealed class TerrainHeightField
             }
         }
         if(c.Props==null) return;
-        if(_layout.HasBridge)
-        {
-            if(_bankBlend.Length<_points.Length) _bankBlend=new float[_points.Length];
-            Array.Fill(_bankBlend,1f,0,_points.Length);
-        }
+        bool hasWater=c.Props.Exists(p=>p.Valid() && PropPlacement.IsWater(p.Kind));
+        if(!hasWater) return;
+        if(_bankBlend.Length<_points.Length) _bankBlend=new float[_points.Length];
+        Array.Fill(_bankBlend,1f,0,_points.Length);
+        var lakeBasins=new List<(LandRecipe.Basin Basin,TrackProp Prop,float Radius)>();
         foreach(var prop in c.Props)
         {
-            if(!PropPlacement.IsWater(prop.Kind)) continue;
-            var lake=new LandRecipe.Basin(c,prop);
+            if(!prop.Valid() || !PropPlacement.IsWater(prop.Kind)) continue;
             var (width,length)=PropPlacement.Size(prop);
-            float radius=.5f*MathF.Sqrt(width*width+length*length)+72;
+            lakeBasins.Add((new LandRecipe.Basin(c,prop),prop,.5f*MathF.Sqrt(width*width+length*length)+100));
+        }
+        foreach(var (lake,prop,radius) in lakeBasins)
+        {
             int x0=Math.Max(0,(int)((prop.X-radius-_origin.X)/_step));
             int x1=Math.Min(_cols-1,(int)((prop.X+radius-_origin.X)/_step));
             int y0=Math.Max(0,(int)((prop.Y-radius-_origin.Y)/_step));
@@ -186,14 +196,23 @@ internal sealed class TerrainHeightField
             for(int y=y0;y<=y1;y++)
             for(int x=x0;x<=x1;x++)
             {
-                ref var v=ref _points[y*_cols+x];
+                int i=y*_cols+x;
+                ref var v=ref _points[i];
                 V p=new(v.X,v.Z);
-                v.Y=lake.Shape(p,v.Y);
-                // A raised landing must not pull the lake up with it.
-                if(_layout.HasBridge && lake.Covers(p,18))
+                float ratio=lake.ShoreRatio(p);
+                float shaped=lake.Shape(p,v.Y);
+                // Keep carved basins intact when another lake's outer skirt overlaps.
+                if(ratio<=1f)
                 {
-                    int i=y*_cols+x;
-                    _bankBlend[i]=Math.Min(_bankBlend[i],lake.Covers(p,6)?0:lake.Covers(p,12)?.5f:1);
+                    v.Y=_bankBlend[i]==0f?Math.Min(v.Y,shaped):shaped;
+                    _bankBlend[i]=0f;
+                }
+                else
+                {
+                    if(_bankBlend[i]>0f) v.Y=shaped;
+                    // Never let nearby road projection tilt a lake bed or waterline.
+                    if(ratio<1.18f)
+                        _bankBlend[i]=Math.Min(_bankBlend[i],Mathf.SmoothStep(1.03f,1.18f,ratio));
                 }
             }
         }
@@ -379,7 +398,7 @@ internal sealed class TerrainHeightField
                     }
                 }
                 if(waterDeck && _bankBlend[i]<1)
-                    h=Mathf.Lerp(h,_points[i].Y,(1-_bankBlend[i])*Mathf.SmoothStep(2,10,d));
+                    h=Mathf.Lerp(h,_points[i].Y,1-_bankBlend[i]);
             }
             int border=Math.Min(Math.Min(x,_cols-1-x),Math.Min(y,_rows-1-y));
             h=Mathf.Lerp(_datum,h,Mathf.SmoothStep(1,pad-4,border));

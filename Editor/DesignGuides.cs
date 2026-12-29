@@ -43,7 +43,7 @@ public partial class Studio
 
     static string ConflictAdvice(TrackConflict problem) => problem.Kind switch
     {
-        ConflictKind.WaterSpan => "Water crossing  ·  Open Map tools → Land and bridge the span",
+        ConflictKind.WaterSpan => "Water crossing  ·  Build or repair the bridge for 6 m clearance",
         ConflictKind.PitLane => "Pit crosses road  ·  Flip the pit side or move the start",
         ConflictKind.PitBank => Geometry.PitBankAdvice,
         ConflictKind.FoldedCorner => "Folded corner  ·  Open the turn or narrow the track",
@@ -53,8 +53,13 @@ public partial class Studio
 
     bool BridgeKey(Key code)
     {
-        if(!Plan || !track.Closed || profile || drag!=Drag.None || toastTime>0 ||
-           layout.Conflict is not {Kind:ConflictKind.Overlap} clash || clash.First==clash.Second) return false;
+        if(!Plan || profile || drag!=Drag.None || toastTime>0) return false;
+        if(layout.Conflict is {Kind:ConflictKind.WaterSpan} water && code is Key.J or Key.Enter or Key.KpEnter)
+        {
+            BridgeLake();
+            return true;
+        }
+        if(!track.Closed || layout.Conflict is not {Kind:ConflictKind.Overlap} clash || clash.First==clash.Second) return false;
         if(code is Key.Left or Key.Right)
         {
             selected=code==Key.Left?clash.First:clash.Second;
@@ -73,7 +78,9 @@ public partial class Studio
         float target=Math.Max(points[lower].Elevation,points[opposite].Elevation)+Geometry.BridgeClearance+2;
         if(target>MaxElevation || upper==opposite || next==lower)
         {
-            Notify("Use separate spans with room to raise both ends");
+            string reason="Use separate spans with room to raise both ends";
+            LogDesign($"Flyover bridge rejected · upper={upper+1} over={lower+1} · reason={reason}");
+            Notify(reason);
             return;
         }
         var candidate=track.Copy();
@@ -82,15 +89,19 @@ public partial class Studio
         var proposed=Geometry.Build(candidate);
         if(proposed.Intersects || !proposed.HasBridge)
         {
-            Notify(proposed.Conflict is {Kind:ConflictKind.PitLane or ConflictKind.PitBank} pit?ConflictAdvice(pit):
-                "Open the crossing angle or adjust elevations for 6 m clearance");
+            string reason=proposed.Conflict is {Kind:ConflictKind.PitLane or ConflictKind.PitBank} pit?ConflictAdvice(pit):
+                "Open the crossing angle or adjust elevations for 6 m clearance";
+            LogDesign($"Flyover bridge rejected · upper={upper+1} over={lower+1} · reason={reason}");
+            Notify(reason);
             return;
         }
         int before=(upper+points.Count-1)%points.Count;
         if(Array.Exists(proposed.Road,s=>(s.Segment==before || s.Segment==upper || s.Segment==next) &&
             Math.Abs(s.Grade)>.15f))
         {
-            Notify("Bridge ramp too steep  ·  Lengthen the approaches or raise nearby points");
+            string reason="Bridge ramp too steep  ·  Lengthen the approaches or raise nearby points";
+            LogDesign($"Flyover bridge rejected · upper={upper+1} over={lower+1} · reason={reason}");
+            Notify(reason);
             return;
         }
         history.Push(track);
@@ -98,6 +109,7 @@ public partial class Studio
         selected=upper;
         Commit(proposed);
         BridgeCue();
+        LogDesign($"Flyover bridge built · span={upper+1}-{next+1} over={lower+1} · deck={Number(track.Points[upper].Elevation)}m");
         Notify($"Bridge {upper+1:00}–{next+1:00}  ·  Adjust heights in the elevation profile");
     }
 
@@ -122,6 +134,25 @@ public partial class Studio
         if(both && problem.Kind==ConflictKind.Overlap)
         {
             FlyoverChoices(problem);
+            return;
+        }
+        if(problem.Kind==ConflictKind.WaterSpan)
+        {
+            bool repair=problem.First>=0 && problem.First<track.Points.Count && track.Points[problem.First].WaterBridge;
+            string title=repair?"Lake bridge needs clearance":"Road crosses water";
+            string action=repair?"Repair bridge":"Build bridge";
+            float actionW=Measure(action,13,bold)+28;
+            float bannerW=Math.Max(Measure(title,13,bold)+actionW+172,380);
+            Rect2 banner=new(MapCentre.X-bannerW/2,Header+16,bannerW,44);
+            FloatBox(banner);
+            Register(banner);
+            Label(title,banner.Position.X+14,banner.GetCenter().Y,13,Warning,bold);
+            Button(new(banner.End.X-130-actionW,banner.Position.Y+6,actionW,32),action,BridgeLake,primary:true,
+                hint:repair?"Raise deck and ease approaches in one undo step (J / Enter)":"Auto-elevate crossing and ease approaches (J / Enter)");
+            Button(new(banner.End.X-124,banner.Position.Y+6,58,32),$"→ {problem.First+1:00}",
+                ()=>FocusConflict(problem,problem.First),hint:$"Focus point {problem.First+1:00}");
+            Button(new(banner.End.X-62,banner.Position.Y+6,56,32),$"→ {problem.Second+1:00}",
+                ()=>FocusConflict(problem,problem.Second),hint:$"Focus point {problem.Second+1:00}");
             return;
         }
         string advice=ConflictAdvice(problem);

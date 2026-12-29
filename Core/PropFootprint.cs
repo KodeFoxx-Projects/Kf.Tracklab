@@ -8,12 +8,43 @@ public static partial class PropPlacement
 {
     public static bool IsWater(PropKind kind) => kind is PropKind.Pond or PropKind.Lake;
 
-    public static V Shore(PropKind kind,float angle)
+    public static V Shore(PropKind kind,float angle) => Shore(kind,WaterShape.Classic,angle);
+
+    public static V Shore(TrackProp prop,float angle) => Shore(prop.Kind,prop.Shape,angle);
+
+    public static V Shore(PropKind kind,WaterShape shape,float angle)
     {
         var (s,c)=MathF.SinCos(angle);
-        float phase=kind==PropKind.Lake ? 1.65f : -.62f;
-        float radius=.86f+.09f*MathF.Sin(3*angle+phase)+.043f*MathF.Sin(5*angle-phase);
-        return new V(c,s)*radius;
+        float radius;
+        switch(shape)
+        {
+            case WaterShape.Round:
+                radius=.90f+.03f*MathF.Sin(2*angle+.55f)+.02f*MathF.Sin(3*angle-.75f);
+                break;
+            case WaterShape.Crescent:
+            {
+                // Pronounced curved crescent/horseshoe bay with sweeping outer horns.
+                float cove=MathF.Max(0,-s);
+                float horns=MathF.Pow(MathF.Abs(c),1.6f);
+                radius=.74f-.42f*MathF.Pow(cove,1.25f)+.22f*horns+.05f*MathF.Max(0,s)+.025f*MathF.Sin(3*angle+.3f);
+                break;
+            }
+            case WaterShape.Bay:
+                // Distinct multi-lobed coastline with prominent headlands and coves.
+                radius=.73f+.16f*MathF.Sin(3*angle+.85f)+.095f*MathF.Cos(4*angle-.35f)+.04f*MathF.Sin(6*angle+.2f);
+                break;
+            case WaterShape.Long:
+                // Tapered elongated glacial finger lake with gentle S-curve waist.
+                radius=.74f+.20f*MathF.Cos(2*angle)+.045f*MathF.Sin(3*angle+.5f)-.055f*MathF.Cos(4*angle);
+                break;
+            default:
+            {
+                float phase=kind==PropKind.Lake ? 1.65f : -.62f;
+                radius=.86f+.09f*MathF.Sin(3*angle+phase)+.043f*MathF.Sin(5*angle-phase);
+                break;
+            }
+        }
+        return new V(c,s)*Math.Clamp(radius,.34f,.97f);
     }
 
     public static (float Width,float Depth) Size(TrackProp prop)

@@ -68,6 +68,7 @@ internal static class PostcardCache
             {
                 Add((uint)p.Kind); Float(p.X); Float(p.Y); Float(p.Angle);
                 Float(p.Width??0); Float(p.Length??0);
+                if(p.Shape!=WaterShape.Classic) Add(0x750u+(uint)p.Shape);
                 if(p.Kind==PropKind.Tree) Add(0x700u+(p.TreeVariant??255u));
             }
         if(course.Rivers!=null)

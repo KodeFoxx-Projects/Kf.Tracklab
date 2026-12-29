@@ -85,7 +85,7 @@ public partial class Studio
             {
                 if(Math.Abs(x)>1 || Math.Abs(y)>1) continue;
                 if(PropPlacement.IsWater(prop.Kind) && x*x+y*y>
-                    PropPlacement.Shore(prop.Kind,MathF.Atan2(y,x)).LengthSquared()) continue;
+                    PropPlacement.Shore(prop,MathF.Atan2(y,x)).LengthSquared()) continue;
             }
             if(first<0) first=i;
             if(passed) return i;
@@ -107,16 +107,34 @@ public partial class Studio
 
     void StoreProp(TrackProp next)
     {
-        if(!next.Valid()) { Notify("Use 2–512 m dimensions and stay within 100 km of the origin"); return; }
+        string group=PropPlacement.IsWater(next.Kind)?"Water":"Scenery";
+        if(!next.Valid())
+        {
+            string reason="Use 2–512 m dimensions and stay within 100 km of the origin";
+            LogDesign($"{group} edit rejected · {next.Kind} · reason={reason}");
+            Notify(reason);
+            return;
+        }
+        var (w,l)=PropPlacement.Size(next);
         if(SelectedProp is {} old)
         {
-            if(old!=next) Change(()=>track.Props![propIndex]=next);
+            if(old!=next)
+            {
+                Change(()=>track.Props![propIndex]=next);
+                LogDesign($"{group} edit · updated {next.Kind} · size={Number(w)}x{Number(l)}m angle={Number(next.Angle)}°");
+            }
         }
         else
         {
-            if(track.Props?.Count>=PropPlacement.Limit) { Notify("Object limit reached"); return; }
+            if(track.Props?.Count>=PropPlacement.Limit)
+            {
+                LogDesign($"{group} edit rejected · {next.Kind} · reason=object limit reached");
+                Notify("Object limit reached");
+                return;
+            }
             Change(()=>(track.Props??=[]).Add(next));
             propIndex=track.Props!.Count-1;
+            LogDesign($"{group} edit · added {next.Kind} · size={Number(w)}x{Number(l)}m angle={Number(next.Angle)}°");
         }
         propBrush=null;
         movingProp=false;
@@ -150,8 +168,10 @@ public partial class Studio
 
     void DeleteProp()
     {
-        if(SelectedProp==null) return;
+        if(SelectedProp is not {} removed) return;
+        string group=PropPlacement.IsWater(removed.Kind)?"Water":"Scenery";
         Change(()=>track.Props!.RemoveAt(propIndex));
+        LogDesign($"{group} edit · deleted {removed.Kind}");
         PickProp(null);
     }
 
@@ -374,6 +394,13 @@ public partial class Studio
                 TreePicker(x,y+260,width,p);
                 y+=65;
             }
+            else if(PropPlacement.IsWater(p.Kind))
+            {
+                Label("Shoreline shape",x,y+262,13,Text,bold);
+                Choice(new(x,y+278,width,32),["Classic","Round","Crescent","Bay","Long"],(int)p.Shape,
+                    s=>StoreProp(p with {Shape=(WaterShape)s}));
+                y+=56;
+            }
             bool clash=value.Valid() && PropOverlap(value);
             Label(!value.Valid()?"Size limit · 2 to 512 m":movingProp?"Choose the new centre":clash?"Overlap · placement allowed":"Drag centre, W, L or turn handle",
                 x,y+272,13,clash || !value.Valid()?Warning:Text,bold,limit:width);
@@ -466,7 +493,7 @@ public partial class Studio
                 outline=new Vector2[segments];
                 for (int i=0;i<segments;i++)
                 {
-                    var shore=PropPlacement.Shore(prop.Kind,i*MathF.Tau/segments);
+                    var shore=PropPlacement.Shore(prop,i*MathF.Tau/segments);
                     outline[i]=p+r*shore.X+f*shore.Y;
                 }
                 if (valid) tint=active ? High : new Color("72d3df");

@@ -37,7 +37,25 @@ public partial class Studio
         Check(landHistory.Count==21 && FocusedTarget().Click==RerollLand,"reroll history and focus");
         for(int i=0;i<20;i++) PreviousLand();
         Check(landDraft==first,"recover initial choice");
-        await Capture("Landscape-Lakes");
+        await Capture("07-lake-dialog-960");
+        // #311: verify distinct shapes, sizes, TL1 backward compatibility, and preservation across reroll/previous.
+        Check(LandRecipe.TryParse("TL1-1200-00000029-21223",out var legacyCode) &&
+            legacyCode.Preset==LandPreset.Lakeside && legacyCode.Seed==41 && legacyCode.Shape==0,"legacy 23-char TL1 code");
+        var crescent=first with { Size=2, Shape=2 };
+        Check(crescent.Code.Length==24 && LandRecipe.TryParse(crescent.Code,out var parsedCrescent) && parsedCrescent==crescent,
+            "24-char shape TL1 code round-trip");
+        var smallC=LandRecipe.Create(LandPreset.Lakeside,41) with { Size=0, Shape=1 };
+        var largeC=LandRecipe.Create(LandPreset.Lakeside,41) with { Size=2, Shape=4 };
+        var smallProp=smallC.NewCircuit().Props![0];
+        var largeProp=largeC.NewCircuit().Props![0];
+        Check(PropPlacement.Size(largeProp).Width>PropPlacement.Size(smallProp).Width*2,"small vs large lake footprint");
+        var shapeRadii=Enumerable.Range(0,5).Select(s=>PropPlacement.Shore(PropKind.Lake,(WaterShape)s,-MathF.PI*.5f).Length()).ToArray();
+        Check(shapeRadii.Distinct().Count()==5,"distinct shoreline profiles");
+        PreviewLand(crescent,action:"option");
+        RerollLand();
+        Check(landDraft.Shape==2 && landDraft.Size==2 && landDraft.Seed!=crescent.Seed,"reroll preserves lake shape and size");
+        PreviousLand();
+        Check(landDraft==crescent,"previous restores lake shape and size");
         CancelDialog();
         await Frame();
         Check(dialog==Dialog.Library && original==track && saveDelay==delay && FocusedTarget().Click==BlankCircuit,
@@ -45,10 +63,19 @@ public partial class Studio
         CancelDialog();
         _Input(new InputEventKey{CtrlPressed=true,Keycode=Key.N,Pressed=true});
         Check(dialog==Dialog.Landscape,"editor terrain preview");
-        PreviewLand(first);
+        PreviewLand(first,action:"option");
         UseLand();
-        Check(track.Land==first && track.Points.Count==0,"accept before road");
+        Check(track.Land==first && track.Points.Count==0 && world.WaterBodyCount==first.Lakes,"accept before road");
         StartSculpt();
+        var lake0=track.Props![0];
+        var basin0=new LandRecipe.Basin(track,lake0);
+        // #309: verify carved underwater basin and rising shoreline bank around the perimeter.
+        Check(basin0.Depth(new(lake0.X,lake0.Y))>=2.4f,"lake centre depth");
+        Check(world.HeightAt(new(lake0.X,lake0.Y))<basin0.Level-1.5f,"terrain mesh carved below water surface");
+        // #312: rejected sculpt on water + valid sculpt on dry land + undo/redo.
+        int strokesBefore=track.Sculpt?.Count??0;
+        SculptAt(new(lake0.X,lake0.Y));
+        Check((track.Sculpt?.Count??0)==strokesBefore,"sculpt on water must be rejected");
         System.Numerics.Vector2 p=new(325,340);
         float before=LandRecipe.Ground(track,p);
         SculptAt(p);
@@ -58,6 +85,150 @@ public partial class Studio
         Undo(true);
         Check(LandRecipe.Ground(track,p)>before,"redo stroke");
         await Capture("Landscape-Brush");
+
+        // #310: auto-build lake bridge during normal drawing (including single undo/redo),
+        // unsafe endpoint rejection, closing-edge auto-bridge, and one-step crossing repair.
+        SetMode(Mode.Draw);
+        float ly=lake0.Y;
+        var (lw,ld)=PropPlacement.Size(lake0);
+        float bankOff=Math.Max(lw,ld)*.5f+135f;
+        Check(AddPoint(0,new(lake0.X-bankOff,ly)),"first dry bank point");
+        Check(AddPoint(1,new(lake0.X+bankOff,ly)),"second dry bank point across lake");
+        Check(track.Points[0].WaterBridge && layout.Road.Any(s=>s.OnBridge && LandRecipe.OnWater(track,s.Position)),
+            "auto-bridge built during normal drawing");
+        Undo();
+        Check(track.Points.Count==1 && !track.Points[0].WaterBridge,"single undo removes point and auto-bridge");
+        Undo(true);
+        Check(track.Points.Count==2 && track.Points[0].WaterBridge,"single redo restores point and auto-bridge");
+        // Unsafe landing inside water produces an explicit rejection in the log, then undo cleanly.
+        Check(AddPoint(2,new(lake0.X,ly)),"place unsafe point on water");
+        Check(!track.Points[1].WaterBridge,"unsafe water endpoint must not build a bridge");
+        Undo();
+        // Complete loop with a dry southern straight and close; verify save/reload preserves bridge & shapes.
+        Check(AddPoint(2,new(lake0.X+bankOff,ly+360)),"south-east point");
+        Check(AddPoint(3,new(lake0.X-bankOff,ly+360)),"south-west point");
+        CloseLoop();
+        Check(track.Closed && layout.Conflict==null && layout.HasBridge,"closed loop with auto-built lake bridge");
+        // Show 3D orbit view AND a true perspective low-bank view of the auto-built bridge and horizontal lake.
+        toastTime=0;
+        SetView(View.Orbit);
+        orbitCentre=new(lake0.X,ly);
+        yaw=-.55f; pitch=.42f; orbitScale=.95f;
+        UpdateCamera();
+        await Capture("07-lake-bridge-auto");
+        // True perspective low-bank camera beside the water looking across shallows, deep water and bridge.
+        camera.SetPerspective(50,.2f,3500);
+        float eyeY=Math.Max(basin0.Level+3.4f,world.HeightAt(new(lake0.X-lw*.42f,ly+ld*.68f))+2.4f);
+        camera.LookAtFromPosition(new Vector3(lake0.X-lw*.42f,eyeY,ly+ld*.68f),
+            new Vector3(lake0.X+lw*.12f,basin0.Level+1.8f,ly-ld*.12f));
+        await Frame();
+        await Capture("07-lake-bank-lowcam");
+
+        // Test closing-edge auto-bridge on a fresh Lakeside layout.
+        var closeTest=first.NewCircuit();
+        Switch(closeTest);
+        SetMode(Mode.Draw);
+        Check(AddPoint(0,new(lake0.X-bankOff,ly)),"close-test p1");
+        Check(AddPoint(1,new(lake0.X-bankOff,ly+340)),"close-test p2");
+        Check(AddPoint(2,new(lake0.X+bankOff,ly+340)),"close-test p3");
+        Check(AddPoint(3,new(lake0.X+bankOff,ly)),"close-test p4");
+        Check(!track.Points.Any(k=>k.WaterBridge),"dry edges must not mark water bridge");
+        CloseLoop();
+        Check(track.Closed && track.Points[3].WaterBridge && layout.Conflict==null,"closing edge auto-builds lake bridge");
+
+        // Test crossing repair on a low deck + steep short approach + higher road preservation.
+        float highBench=basin0.Level+18f;
+        Change(()=>{
+            track.Points[3]=track.Points[3] with { Elevation=basin0.Level+1f };
+            track.Points[0]=track.Points[0] with { Elevation=basin0.Level+1f };
+            track.Points[2]=track.Points[2] with { Elevation=highBench };
+            track.Points[1]=track.Points[1] with { Elevation=basin0.Level-20f };
+        });
+        Check(layout.Conflict is { Kind:ConflictKind.WaterSpan },"low bridge deck triggers WaterSpan conflict");
+        toastTime=0;
+        SetView(View.Plan);
+        Fit();
+        await Capture("07-lake-bridge-banner");
+        BridgeLake();
+        Check(layout.Conflict==null && track.Points[3].Elevation>=basin0.Level+Geometry.BridgeClearance+2f &&
+            track.Points[2].Elevation>=highBench,"repair raises low deck, eases approach and preserves higher road");
+        Undo();
+        Check(layout.Conflict is { Kind:ConflictKind.WaterSpan },"single undo reverts bridge repair");
+        Undo(true);
+        Check(layout.Conflict==null,"redo restores bridge repair");
+        // Verify save/reload round-trip with shapes and bridge.
+        track.Name="Probe Lakeside";
+        store.Save(track);
+        var reloaded=store.Load("Probe Lakeside");
+        Check(reloaded!=null && reloaded.Land==first && reloaded.Props!.SequenceEqual(track.Props!) &&
+            Geometry.Build(reloaded).HasBridge && Geometry.Build(reloaded).Conflict==null,"save/reload preserves lakes and bridge");
+
+        // #309: Steep Ridge seed with lakes checked from low downhill bank at High and Reduced detail.
+        var ridgeRecipe=new LandRecipe(LandPreset.Ridge,97,3,1,2,2){Shape=2};
+        var ridgeTrack=ridgeRecipe.NewCircuit();
+        Switch(ridgeTrack);
+        var ridgeLake=ridgeTrack.Props![0];
+        var ridgeBasin=new LandRecipe.Basin(ridgeTrack,ridgeLake);
+        var (rw,rd)=PropPlacement.Size(ridgeLake);
+        var rf=PropPlacement.Forward(ridgeLake.Angle);
+        var rr=new System.Numerics.Vector2(-rf.Y,rf.X);
+        float minBank=float.MaxValue;
+        for(int k=0;k<16;k++)
+        {
+            var uv=PropPlacement.Shore(ridgeLake,k*MathF.Tau/16f)*1.08f;
+            var bankPt=new System.Numerics.Vector2(ridgeLake.X,ridgeLake.Y)+rr*(uv.X*rw*.5f)+rf*(uv.Y*rd*.5f);
+            minBank=Math.Min(minBank,LandRecipe.Ground(ridgeTrack,bankPt));
+        }
+        Check(minBank>=ridgeBasin.Level+.1f,"ridge lake perimeter bank stays above water level");
+        Check(world.HeightAt(new(ridgeLake.X,ridgeLake.Y))<ridgeBasin.Level-2f,"ridge lake bed carved below water level");
+        SetQuality(2);
+        toastTime=0;
+        SetView(View.Orbit);
+        orbitCentre=new(ridgeLake.X,ridgeLake.Y);
+        yaw=1.1f; pitch=.32f; orbitScale=.85f;
+        UpdateCamera();
+        await Capture("07-lake-ridge-high");
+        // Also capture a true low-side perspective view on the steep Ridge hillside.
+        camera.SetPerspective(48,.2f,3500);
+        var lowCamXZ=new System.Numerics.Vector2(ridgeLake.X+rw*.52f,ridgeLake.Y+rd*.75f);
+        float lowCamY=Math.Max(ridgeBasin.Level+4.8f,world.HeightAt(lowCamXZ)+3.2f);
+        camera.LookAtFromPosition(new Vector3(lowCamXZ.X,lowCamY,lowCamXZ.Y),
+            new Vector3(ridgeLake.X,ridgeBasin.Level,ridgeLake.Y));
+        await Frame();
+        await Capture("07-lake-ridge-bank");
+        SetQuality(0);
+        world.Rebuild(track,layout);
+        UpdateCamera();
+        await Capture("07-lake-ridge-low");
+        SetQuality(2);
+
+        // #312: Verify actionable editor entries in JSONL and readable report.
+        string? flushed=playtest?.FlushedPath();
+        Check(flushed!=null,"flushed run log path");
+        var logged=RunLog.ReadForReport(flushed!);
+        var designEvents=logged.Where(e=>e.Kind=="design").Select(e=>e.Message).ToArray();
+        Check(designEvents.Any(m=>m.StartsWith("Terrain preview",StringComparison.Ordinal)),"log terrain preview");
+        Check(designEvents.Any(m=>m.StartsWith("Terrain cancelled",StringComparison.Ordinal)),"log terrain cancel");
+        Check(designEvents.Any(m=>m.StartsWith("Terrain accepted",StringComparison.Ordinal)),"log terrain accept");
+        Check(designEvents.Any(m=>m.StartsWith("Terrain edit ·",StringComparison.Ordinal)),"log terrain sculpt");
+        Check(designEvents.Any(m=>m.StartsWith("Terrain edit rejected",StringComparison.Ordinal) && m.Contains("on water")),"log rejected terrain sculpt");
+        Check(designEvents.Any(m=>m.StartsWith("Road edit ·",StringComparison.Ordinal)),"log road edit");
+        Check(designEvents.Any(m=>m.StartsWith("Bridge built",StringComparison.Ordinal) && m.Contains("mode=auto")),"log auto bridge built");
+        Check(designEvents.Any(m=>m.StartsWith("Bridge built",StringComparison.Ordinal) && m.Contains("mode=auto-close")),"log closing bridge built");
+        Check(designEvents.Any(m=>m.StartsWith("Bridge repaired",StringComparison.Ordinal)),"log bridge repaired");
+        Check(designEvents.Any(m=>m.StartsWith("Bridge rejected",StringComparison.Ordinal) && m.Contains("reason=")),"log rejected bridge with reason");
+        Check(designEvents.Any(m=>m.StartsWith("Editor undo",StringComparison.Ordinal)),"log editor undo");
+        Check(designEvents.Any(m=>m.StartsWith("Editor redo",StringComparison.Ordinal)),"log editor redo");
+        string reportDir=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(configPath)!,"reports");
+        using(var readable=ReadableRunLog.Open(System.IO.Path.GetDirectoryName(configPath)!,reportDir,flushed!)!)
+        {
+            foreach(var entry in logged) readable.Append(entry);
+        }
+        string reportFile=System.IO.Path.Combine(reportDir,System.IO.Path.GetFileNameWithoutExtension(flushed!)+".txt");
+        string reportText=System.IO.File.ReadAllText(reportFile);
+        Check(reportText.Contains("Terrain accepted") && reportText.Contains("Bridge rejected") && reportText.Contains("Bridge built"),
+            "readable report contains actionable design entries");
+        GD.Print(FormattableString.Invariant($"Design log summary: total={designEvents.Length}, ridgeLevel={ridgeBasin.Level:F2}m, ridgeDepth={ridgeBasin.Depth(new(ridgeLake.X,ridgeLake.Y)):F2}m, minBank={minBank:F2}m"));
         GD.Print("Landscape probe passed");
     }
 

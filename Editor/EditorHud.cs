@@ -77,6 +77,7 @@ public partial class Studio
                 if(mode==Mode.Sculpt) DrawBrush();
                 DrawReference();
                 DrawMap();
+                DrawLakeCrossingPreview();
                 SectorPins();
                 if (mode==Mode.Props) DrawPropMarkers();
                 else if (mode is not (Mode.Align or Mode.Calibrate)) DrawDesignGuides();

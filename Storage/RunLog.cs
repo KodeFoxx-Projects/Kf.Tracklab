@@ -238,7 +238,7 @@ public sealed class RunLog : IDisposable
     {
         "briefing" or "pit" or "camera" or "stunt" or "impact" or "flag" or "board" or "driver-error" or "speed" or "recovery" or
         "library" or "ghost" or "tyres" or "radio" or "lights" or "fps-dip" or "fps-recovery" or "stall" or "sample" or
-        "preparation" or "sector" or "lap" or "frame-time" or "benchmark-device" or "tv-benchmark" => true,
+        "preparation" or "sector" or "lap" or "frame-time" or "benchmark-device" or "tv-benchmark" or "design" => true,
         "event" => entry.Message is "Paused" or "Resumed" ||
                    entry.Message.StartsWith("driver=", StringComparison.Ordinal) ||
                    entry.Message.StartsWith("Lap invalidated · ", StringComparison.Ordinal) ||

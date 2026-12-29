@@ -19,6 +19,7 @@ public enum BarrierMaterial { Open, Concrete, SteelRail, BeltedTyres, Modular, S
 public enum KerbPattern { Classic, Tricolour, Grouped }
 public enum KerbMark { Slashes, Chevron, Diamond, Bolt, Chequer, Ring }
 public enum PropKind { Aircraft, Hangar, Tower, Grandstand, Tree, Pond, Lake }
+public enum WaterShape { Classic, Round, Crescent, Bay, Long }
 public enum TreeStyle { Auto, Broadleaf, Pine, Poplar, Autumn, Palm }
 public readonly record struct TrackProp(PropKind Kind, float X, float Y, float Angle)
 {
@@ -30,12 +31,15 @@ public readonly record struct TrackProp(PropKind Kind, float X, float Y, float A
     // together, so moving a pinned tree won't select another variant.
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
     public byte? TreeVariant { get; init; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)]
+    public WaterShape Shape { get; init; }
 
     public const float Minimum=2, Maximum=512;
     internal bool Valid() => Enum.IsDefined(Kind) && X is >= -100_000 and <= 100_000 &&
         Y is >= -100_000 and <= 100_000 && Angle is >= -360 and <= 360 &&
         Width is null or (>= Minimum and <= Maximum) && Length is null or (>= Minimum and <= Maximum) &&
-        (TreeVariant==null || Kind==PropKind.Tree && TreeVariant<=13);
+        (TreeVariant==null || Kind==PropKind.Tree && TreeVariant<=13) &&
+        Enum.IsDefined(Shape) && (Shape==WaterShape.Classic || PropPlacement.IsWater(Kind));
 }
 
 public readonly record struct RiverPoint(float X,float Y,float Width)

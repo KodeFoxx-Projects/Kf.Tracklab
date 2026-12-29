@@ -1,5 +1,12 @@
 # TrackLab release notes
 
+## TrackLab 0.7 development
+
+- **3D recessed lakes and natural hillside banks (#309):** Generated and placed lakes now render as strictly horizontal multi-ring 3D water meshes over genuinely carved underwater basins (2.4–6.2 m deep) with sunlit shallow-to-deep bathymetry, wind ripples, sun glint and planar reflections in both 3D Orbit and perspective cameras. Water levels anchor to the lower perimeter rim so lakes on steep Ridge terrain sit naturally into the hillside without downhill cliffs, holes or road-induced tilting.
+- **Automatic lake bridges and one-step crossing repair (#310):** Drawing a road from dry bank to dry bank across a lake—including the closing edge—now automatically builds an elevated bridge in a single undo/redo step, with a live cyan/amber crossing preview while drawing. Low decks or steep short approaches can be fixed in one click from the conflict banner (`Build bridge` / `Repair bridge`, or `J` / `Enter`), automatically easing adjacent approaches while preserving higher existing road heights.
+- **Seeded lake shapes and sizes in New circuit (#311):** Added distinct shoreline profiles (`Varied`, `Round`, `Crescent`, `Bay`, `Long`) and size controls (`Small`, `Medium`, `Large`, `Mixed`) to the enlarged `New circuit` dialog (plus per-lake shape switching in object tools). Choices persist across `Preview`, `Generate another` and `Previous`, and both 23-character legacy and 24-character `TL1` terrain codes stay readable.
+- **Actionable editor and bridge diagnostics (#312):** Local JSONL and readable `.txt` session logs now record discrete `design` events for terrain generation, acceptance/cancellation, terrain sculpts and rejections, road and water edits, bridge builds/repairs/rejections (with explicit reasons) and undo/redo, without per-frame noise or private paths.
+
 ## [TrackLab 0.7 Preview 130AG](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.7-preview.130AG) · Windows x64
 
 - Start with a new driver and a separate preview profile. Previous versions and their saves stay untouched.

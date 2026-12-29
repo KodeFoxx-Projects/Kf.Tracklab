@@ -425,6 +425,7 @@ public partial class Studio : Control
         if (track.Closed && mode == Mode.Draw) mode = Mode.Edit;
         Commit();
         if (track.Name != previous) Fit();
+        LogDesign($"Editor {(redo?"redo":"undo")} · points={track.Points.Count} closed={track.Closed} strokes={track.Sculpt?.Count??0} bridges={track.Points.Count(k=>k.WaterBridge)}");
     }
     void SetMode(Mode next)
     {
@@ -436,10 +437,43 @@ public partial class Studio : Control
     }
     void CloseLoop()
     {
-        if (track.Closed || track.Points.Count < 3) { Notify("Place at least three points to close the circuit"); return; }
-        Change(() => track.Closed = true);
+        if (track.Closed || track.Points.Count < 3)
+        {
+            LogDesign("Road edit rejected · close circuit · reason=fewer than 3 points");
+            Notify("Place at least three points to close the circuit");
+            return;
+        }
+        var candidate=track.Copy();
+        candidate.Closed=true;
+        int closingSpan=candidate.Points.Count-1;
+        bool autoBridged=false;
+        string? bridgeWarning=null;
+        int adjusted=0;
+        if(candidate.Props!=null && !candidate.Points[closingSpan].WaterBridge && WaterBridge.Crosses(candidate,closingSpan))
+        {
+            if(WaterBridge.TryBuild(candidate,closingSpan,out var bridged,out string reason,out adjusted))
+            {
+                candidate=bridged;
+                autoBridged=true;
+            }
+            else bridgeWarning=reason;
+        }
+        Change(() => track = candidate);
         SetMode(Mode.Edit);
         selected = 0;
+        if(autoBridged)
+        {
+            BridgeCue();
+            LogDesign($"Bridge built · span={closingSpan+1}-1 · mode=auto-close · deck={Number(track.Points[closingSpan].Elevation)}m · adjusted={adjusted}");
+            Notify($"Circuit closed with lake bridge ({closingSpan+1:00}–01) · Press Tab for 3D view");
+        }
+        else if(bridgeWarning!=null)
+        {
+            LogDesign($"Bridge rejected · span={closingSpan+1} · mode=auto-close · reason={bridgeWarning}");
+            Notify(bridgeWarning);
+        }
+        LogDesign($"Road edit · circuit closed · points={track.Points.Count} length={Number(layout.Length)}m" +
+            (layout.Conflict is {} conflict ? $" · conflict={conflict.Kind}" : ""));
     }
     void Delete(int index)
     {
@@ -453,6 +487,7 @@ public partial class Studio : Control
             selected = -1;
         });
         if (!track.Closed) SetMode(Mode.Draw);
+        LogDesign($"Road edit · point deleted · removed={index+1} remaining={track.Points.Count} closed={track.Closed}");
     }
     V Snap(V p, bool shift)
     {
@@ -461,22 +496,74 @@ public partial class Studio : Control
     }
     bool AddPoint(int index, V p,float? elevation=null)
     {
-        if (track.Points.Count >= 256) { Notify("This design has reached 256 control points"); return false; }
-        if (track.Points.Any(k => V.DistanceSquared(k.Position, p) < 36)) { Notify("Leave at least 6 m between control points"); return false; }
+        if (track.Points.Count >= 256)
+        {
+            LogDesign("Road edit rejected · add point · reason=256-point limit reached");
+            Notify("This design has reached 256 control points");
+            return false;
+        }
+        if (track.Points.Any(k => V.DistanceSquared(k.Position, p) < 36))
+        {
+            LogDesign("Road edit rejected · add point · reason=less than 6 m from existing point");
+            Notify("Leave at least 6 m between control points");
+            return false;
+        }
+        var candidate=track.Copy();
+        if (candidate.PitSegment >= index) candidate.PitSegment++;
+        var knot=new Knot(p.X,p.Y,45,Elevation:elevation??(candidate.Land!=null || candidate.Sculpt!=null?LandRecipe.Ground(candidate,p):index>0?candidate.Points[index-1].Elevation:0));
+        if(elevation.HasValue && index>0) knot=RoadPaving.Split(candidate,index-1,knot);
+        candidate.Points.Insert(index,knot);
+
+        int autoSpan=-1, adjusted=0;
+        string? bridgeWarning=null;
+        int failedSpan=-1;
+        if(candidate.Props!=null && candidate.Points.Count>=2)
+        {
+            int[] spans=candidate.Closed
+                ? [(index-1+candidate.Points.Count)%candidate.Points.Count, index]
+                : index>0 ? [index-1] : [];
+            foreach(int span in spans)
+            {
+                if(candidate.Points[span].WaterBridge || !WaterBridge.Crosses(candidate,span)) continue;
+                if(WaterBridge.TryBuild(candidate,span,out var bridged,out string reason,out int adj))
+                {
+                    candidate=bridged;
+                    autoSpan=span;
+                    adjusted+=adj;
+                }
+                else
+                {
+                    failedSpan=span;
+                    bridgeWarning=reason;
+                }
+            }
+        }
         Change(() =>
         {
-            if (track.PitSegment >= index) track.PitSegment++;
-            var knot=new Knot(p.X,p.Y,45,Elevation:elevation??(track.Land!=null || track.Sculpt!=null?LandRecipe.Ground(track,p):index>0?track.Points[index-1].Elevation:0));
-            if(elevation.HasValue && index>0) knot=RoadPaving.Split(track,index-1,knot);
-            track.Points.Insert(index,knot);
-            selected = index;
+            track=candidate;
+            selected=index;
         });
+        if(autoSpan>=0)
+        {
+            int end=(autoSpan+1)%track.Points.Count;
+            BridgeCue();
+            LogDesign($"Bridge built · span={autoSpan+1}-{end+1} · mode=auto · deck={Number(track.Points[autoSpan].Elevation)}m · adjusted={adjusted}");
+            Notify($"Lake bridge built ({autoSpan+1:00}–{end+1:00}) · Press Tab for 3D view");
+        }
+        else if(bridgeWarning!=null)
+        {
+            LogDesign($"Bridge rejected · span={failedSpan+1} · mode=auto · reason={bridgeWarning}");
+            Notify(bridgeWarning);
+        }
+        LogDesign($"Road edit · point added · point={index+1}/{track.Points.Count} elev={Number(track.Points[index].Elevation)}m" +
+            (layout.Conflict is {} conflict ? $" · conflict={conflict.Kind}" : ""));
         return true;
     }
     void SetKerb(int i, KerbMode kerb)
     {
         if (i < 0 || i >= track.Points.Count || track.Points[i].Kerb == kerb) return;
         Change(() => track.Points[i] = track.Points[i] with { Kerb = kerb });
+        LogDesign($"Road edit · kerb point={i+1} kerb={kerb}");
     }
 
     void Open(Dialog panel)
@@ -545,6 +632,7 @@ public partial class Studio : Control
     {
         if(dialog==Dialog.Landscape)
         {
+            LogDesign($"Terrain cancelled · code={landDraft.Code} · previews={landHistory.Count}");
             Open(landPage<0?Dialog.None:Dialog.Library);
             if(landPage>=0) page=landPage;
             return;

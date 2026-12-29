@@ -57,6 +57,8 @@ public partial class Studio
     string RunContext() => view == View.Race ? DrivingContext() :
         $"{(home ? (opening < Reveal ? "intro" : "menu") : view.ToString())} · {dialog} · {track.Name} · points={track.Points.Count} · tool={mode} · selected={selected+1}";
 
+    void LogDesign(string message) => playtest?.Write("design", message);
+
     void Bookmark(bool reveal)
     {
         if (playtest?.FilePath is not string file || playtest.Failed) Notify("Playtest log unavailable");

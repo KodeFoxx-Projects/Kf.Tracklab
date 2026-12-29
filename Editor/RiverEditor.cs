@@ -84,6 +84,7 @@ public partial class Studio
         if(add) candidate.Add(points);
         else candidate[riverIndex]=points;
         if(Watercourse.Error(candidate) is not {} error) return true;
+        LogDesign($"Water edit rejected · river · reason={error}");
         Notify(error);
         return false;
     }
@@ -114,11 +115,13 @@ public partial class Studio
         {
             riverStarts.Push(riverDraft.Count);
             riverDraft.AddRange(segment);
+            LogDesign($"Editor redo · river draft points={riverDraft.Count}");
         }
         else if(!redo && riverStarts.TryPop(out int count))
         {
             riverRedo.Push(riverDraft.GetRange(count,riverDraft.Count-count));
             riverDraft.RemoveRange(count,riverDraft.Count-count);
+            LogDesign($"Editor undo · river draft points={riverDraft.Count}");
         }
         else return riverDraft.Count!=0;
         QueueRedraw();
@@ -128,8 +131,10 @@ public partial class Studio
     bool SaveRiver()
     {
         if(!ValidRiver(riverDraft,true)) return false;
+        int count=riverDraft.Count;
         Change(()=>(track.Rivers??=[]).Add([..riverDraft]));
-        SelectPoint(track.Rivers!.Count-1,riverDraft.Count-1);
+        LogDesign($"Water edit · river added · points={count} rivers={track.Rivers!.Count}");
+        SelectPoint(track.Rivers!.Count-1,count-1);
         return true;
     }
 
@@ -138,7 +143,11 @@ public partial class Studio
         if(River is not {} path || bankIndex<0) return;
         var copy=new List<RiverPoint>(path){[bankIndex]=next};
         if(!ValidRiver(copy,false)) return;
-        if(path[bankIndex]!=next) Change(()=>path[bankIndex]=next);
+        if(path[bankIndex]!=next)
+        {
+            Change(()=>path[bankIndex]=next);
+            LogDesign($"Water edit · river {riverIndex+1} point {bankIndex+1} width={Number(next.Width)}m");
+        }
         riverWidth=next.Width;
         moveRiverPoint=false;
         QueueRedraw();
@@ -162,11 +171,14 @@ public partial class Studio
             next.RemoveAt(bankIndex);
             if(!ValidRiver(next,false)) return;
             Change(()=>path.RemoveAt(bankIndex));
+            LogDesign($"Water edit · river {riverIndex+1} point removed · remaining={path.Count}");
             SelectPoint(riverIndex,Math.Min(bankIndex,path.Count-1));
         }
         else
         {
+            int removed=riverIndex+1;
             Change(()=>track.Rivers!.RemoveAt(riverIndex));
+            LogDesign($"Water edit · river {removed} erased · remaining={track.Rivers!.Count}");
             SelectPoint(-1,-1);
         }
     }

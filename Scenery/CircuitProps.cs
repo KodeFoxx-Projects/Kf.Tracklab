@@ -56,7 +56,7 @@ public partial class CircuitWorld
             _placed.Add(prop);
             if (PropPlacement.IsWater(prop.Kind))
             {
-                RegisterWater(p,ReadTerrain(p)-.5f,.5f*MathF.Sqrt(width*width+depth*depth));
+                DrawLakeBody(circuit,prop);
                 continue;
             }
             int start=_batch.Count;
