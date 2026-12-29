@@ -207,12 +207,42 @@ public static class SponsorMarks
             using var cached=tree.GetMeta(key);
             if(cached.AsGodotObject() is Texture2D existing) return existing;
         }
-        // Keep the source as vector paths. Rasterize just once, without an
-        // installed font, disk writes, HTTP, or additional game dependencies.
+        using var image=ReadAtlas()??DrawAtlas();
+        var atlas=ImageTexture.CreateFromImage(image);
+        tree?.SetMeta(key,atlas);
+        return atlas;
+    }
+
+    const string AtlasPath="res://Assets/Sponsors/Atlas.res";
+
+    static Image? ReadAtlas()
+    {
+        if(!ResourceLoader.Exists(AtlasPath) || ResourceLoader.Load(AtlasPath) is not Image image)
+            return null;
+        if(image.GetSize()==new Vector2I(1536,1344) && image.GetFormat()==Image.Format.Rgba8 && image.HasMipmaps())
+            return image;
+        image.Dispose();
+        return null;
+    }
+
+    // Rebuild only on explicit request in the editor workshop check.
+    internal static void VerifyAtlas(bool bake)
+    {
+        using var source=DrawAtlas(requireLogos:true);
+        if(bake && ResourceSaver.Save(source,AtlasPath,ResourceSaver.SaverFlags.Compress)!=Error.Ok)
+            throw new InvalidOperationException("Could not save the livery atlas.");
+        using var packed=ReadAtlas();
+        if(packed==null || !source.GetData().AsSpan().SequenceEqual(packed.GetData()))
+            throw new InvalidOperationException("Refresh the sponsor atlas with --workshop-probe --bake-sponsors.");
+    }
+
+    static Image DrawAtlas(bool requireLogos=false)
+    {
         const string sheet="res://Assets/Sponsors/Marks.svg";
         using var logos=ResourceLoader.Exists(sheet)?ResourceLoader.Load<Texture2D>(sheet)?.GetImage():null;
         bool branded=logos!=null && logos.GetSize()==new Vector2I(1536,832) &&
             (!logos.IsCompressed() || logos.Decompress()==Error.Ok);
+        if(requireLogos && !branded) throw new InvalidOperationException("Missing sponsor source artwork.");
         var svg=new StringBuilder("<svg xmlns='http://www.w3.org/2000/svg' width='1536' height='1344'>");
         for(int i=0;i<Names.Length+10;i++)
         {
@@ -237,9 +267,12 @@ public static class SponsorMarks
             }
             svg.Append("</g>");
         }
-        using var image=new Image();
+        var image=new Image();
         if(image.LoadSvgFromString(svg.Append("</svg>").ToString())!=Error.Ok)
+        {
+            image.Dispose();
             throw new InvalidOperationException("The livery atlas could not be rasterized.");
+        }
         if(branded)
         {
             logos!.Convert(image.GetFormat());
@@ -253,9 +286,7 @@ public static class SponsorMarks
         // Dilate RGB only, so minification never picks up a black fringe.
         image.FixAlphaEdges();
         image.GenerateMipmaps();
-        var atlas=ImageTexture.CreateFromImage(image);
-        tree?.SetMeta(key,atlas);
-        return atlas;
+        return image;
     }
 
     private static void Emblem(StringBuilder svg,Mark mark)

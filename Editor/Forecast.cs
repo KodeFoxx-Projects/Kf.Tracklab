@@ -17,6 +17,7 @@ public partial class Studio
         public int[] Slots=[0,4,0];
         public bool Randomise;
         public int Rain=2,Sun=1,Duration=1;
+        public bool CanRain=>Randomise?Rain>0:Array.Exists(Slots,s=>RainTargets[s]>0);
         public Forecast Copy()=>new() {Slots=(int[])Slots.Clone(),Randomise=Randomise,Rain=Rain,Sun=Sun,Duration=Duration};
         public int Pick(int index)
         {
@@ -50,6 +51,7 @@ public partial class Studio
         bool fromDryPreset=!changingWeather && race.Wetness==0;
         BeginVariableWeather();
         schedule=draft.Copy();
+        if(schedule.CanRain) PrepareWetDraw();
         slot=0;
         nextSky=schedule.Pick(0);
         // The fixed dry preset has a clear sky but no simulated sunlight.

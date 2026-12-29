@@ -1,5 +1,6 @@
 using Godot;
 using System;
+using System.Linq;
 using System.Threading.Tasks;
 
 namespace TrackLab;
@@ -10,6 +11,8 @@ public partial class Studio
     // including the normal save path, in the smoke run's disposable profile.
     async Task VerifyWorkshop(Func<Task> frame,Func<string,Task> capture)
     {
+        if(OS.HasFeature("editor"))
+            SponsorMarks.VerifyAtlas(OS.GetCmdlineUserArgs().Contains("--bake-sponsors"));
         static void Check(bool ok,string context)
         {
             if(!ok) throw new InvalidOperationException("Workshop · "+context);

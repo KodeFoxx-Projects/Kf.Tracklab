@@ -52,6 +52,9 @@ public partial class RaceCar
         if(_outlets!=null) return;
         if(_model==CarClass.Truck) FitDiesel();
         else FitOutlets();
+        // All outlets share a shader. Submit one clipped copy on the setup
+        // draw so the first loaded shift doesn't compile it while racing.
+        MaterialWarmup.SubmitMesh(this,_outlets!.GetChild<MeshInstance3D>(0));
     }
 
     internal void FollowExhaust(HotLap car,float dt,CircuitWorld road,float pulse,int variant)

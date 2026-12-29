@@ -21,8 +21,10 @@ The following source table includes the corresponding Wikimedia Commons
 file pages. Their descriptions do not establish trademark clearance.
 
 The studio, game and fictional racing emblems, lettering and race numerals
-were created for TrackLab. See docs/Sponsors.md in the source repository
-for vector file links, digests and technical details.
+were created for TrackLab. Assets/Sponsors/Atlas.res combines them with the
+artwork from Assets/Sponsors/Marks.svg. The same source notices apply to
+that texture. See docs/Sponsors.md in the source repository for vector
+file links, digests and technical details.
 
 0 Apple
 https://www.apple.com

@@ -43,6 +43,7 @@ public partial class Studio
     {
         changingWeather=true;
         schedule=plan.Weather.Copy();
+        if(schedule.CanRain) PrepareWetDraw();
         slot=0;
         nextSky=plan.FirstSky;
         race.SetRain(plan.Water,nextSky==0?1:0);

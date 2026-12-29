@@ -39,6 +39,8 @@ public partial class Studio
         if(race.RubberActive && race.Wetness<=0) world.UpdateTrackWater(race);
         if(race.Wetness>0)
         {
+            // Direct CLI runs retain their explicit cold / --warm-wet comparison.
+            if(!tvTest || tvInteractive) PrepareWetDraw();
             frameTimings.First(FrameEvent.Wet);
             ulong uploadAt=Time.GetTicksUsec();
             world.UpdateTrackWater(race);

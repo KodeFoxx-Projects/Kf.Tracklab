@@ -24,7 +24,8 @@ The Simple Icons npm archive was checked against its registry digest `sha512-29n
 ## Save and rendering notes
 
 - Preserve IDs 0–153 in [catalogue order](../Scenery/SponsorMarks.cs). An empty slot is −1. The source sheet contains IDs 0–2 followed by 54–153, eight columns of 192 × 64 pixels.
-- Godot reads the local vector sheet as a lossless imported texture. It assembles the sheet and procedural marks into a shared 1536 × 1344 mipmapped texture once per scene tree. Atlas cells 154–163 hold the digits. If the sheet is absent or has the wrong dimensions, the local stencil lettering and earlier badges provide a fallback. No network request or installed font is required.
+- Godot loads the [precomputed atlas](../Assets/Sponsors/Atlas.res) once per scene tree. It contains the original artwork and ten mip levels in a 1536 × 1344 RGBA8 image. Cells 154–163 hold the digits. If the atlas is missing or has the wrong size or format, the game rebuilds it in memory from the vector sheet and procedural marks. If the sheet is unavailable, the local stencil lettering and earlier badges provide a fallback.
+- After editing the sheet, badge shapes or lettering, build Debug and import the assets. Run the Godot .NET editor from the project root with `--headless --path . -- --smoke --workshop-probe --bake-sponsors`. Repeat without `--bake-sponsors` to check every pixel and mip level against the sources. Commit the updated atlas with its sources.
 - [CarMarkings.cs](../Scenery/CarMarkings.cs) maps each placement onto the same mesh and material as the painted part. A wing carries its decals when it comes off. [DriverHelmet.cs](../Scenery/DriverHelmet.cs) follows the shell’s profile so the marks move with the driver’s head.
 - Changing a selection updates two shader uniforms. Empty placements collapse to zero-area triangles, keeping the opaque paint material and its draw count.
 

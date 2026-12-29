@@ -400,9 +400,7 @@ public partial class Studio
         if(tvWarmWet)
         {
             ShowRain(0,0);
-            MaterialWarmup.Submit(this,spray.Multimesh,spray.MaterialOverride);
-            UpdateLensRain(0,0,true);
-            if(lensRain?.Visible==true) lensPaint.SetShaderParameter(lensGlassParam,Vector4.Zero);
+            PrepareWetDraw();
         }
         tvIncident=args.Contains("--tow");
         tvBox=args.Contains("--box");

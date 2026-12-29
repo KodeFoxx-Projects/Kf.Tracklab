@@ -19,6 +19,39 @@ public partial class Studio
     int sprayIndex;
     bool cabinRain;
 
+    // Prime the Compatibility pipelines during wet setup. No synthetic rain,
+    // water samples or tyre contacts enter the simulation or replay.
+    bool primedSpray;
+    void PrepareWetDraw()
+    {
+        if(DisplayServer.GetName()=="headless" ||
+            RenderingServer.GetCurrentRenderingMethod()!="gl_compatibility") return;
+        if(drops==null)
+        {
+            PrepareRain();
+            // Screen-space rain bypasses the normal camera clip planes.
+            MaterialWarmup.Submit(this,drops!.Multimesh,rainPaint);
+        }
+        if(!primedSpray)
+        {
+            MaterialWarmup.Submit(this,spray.Multimesh,spray.MaterialOverride);
+            primedSpray=true;
+        }
+        if(lensRain==null && useLensDrops && quality>0)
+        {
+            // A transparent first draw avoids the screen-copy pipeline
+            // compiling at the first visible bead. Leave the live lens hidden.
+            var lens=CreateRainLens();
+            var dry=new ShaderMaterial { Shader=lensPaint.Shader };
+            dry.SetShaderParameter(lensSizeParam,Size);
+            dry.SetShaderParameter(lensGlassParam,Vector4.Zero);
+            var proxy=new MultiMeshInstance2D { Multimesh=lens.Multimesh,Material=dry };
+            AddChild(proxy);
+            RenderingServer.Singleton.Connect(RenderingServer.SignalName.FramePostDraw,
+                new Callable(proxy,Node.MethodName.QueueFree),(uint)GodotObject.ConnectFlags.OneShot);
+        }
+    }
+
     void CabinRain(bool inside)
     {
         if(drops==null || cabinRain==inside) return;
@@ -234,7 +267,7 @@ public partial class Studio
                 // orientation so wind and gravity follow the rendered view.
                 vec2 clip=anchor+offset*vec2(aspect,1.);
                 clip.y*=sign(PROJECTION_MATRIX[1][1]);
-                POSITION=vec4(clip,cabin?glass.z/glass.w:1.,1.);
+                POSITION=vec4(density>0. ? clip : vec2(2.),cabin?glass.z/glass.w:1.,1.);
                 strength=(.14+.26*near_drop)*(.58+.42*density)*(.52+.70*random_at(seed+61.));
             }
             void fragment() {
