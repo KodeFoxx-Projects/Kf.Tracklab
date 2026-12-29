@@ -82,6 +82,13 @@ matrix: for (const [venue,route] of venues) {
             // Only discard the throwaway profile created for this invocation.
             rmSync(temp,{recursive:true,force:true,maxRetries:3});
         }
+        if (recovery && entry('INTRO_REJECT').reason==='focusLost') {
+            rows.push({venue,camera,pass,rain,car,profile,seconds,valid:false,reason:'introFocusLost'});
+            console.warn(name,'excluded from the score. Opening lost focus.');
+            writeFileSync(join(dir,'summary.json'),JSON.stringify(rows,null,2)+'\n');
+            if (stopOnInvalid) break matrix;
+            continue;
+        }
         const slowFrames=lines.filter(line=>line.startsWith('TV_SLOW ')).map(fields);
         const effects=lines.filter(line=>line.startsWith('TV_EFFECT ')).map(fields);
         const build=lines.find(s=>s.startsWith('TV_START '))?.split(' ')[1];
@@ -142,7 +149,7 @@ matrix: for (const [venue,route] of venues) {
         }
         if (device) row.device=device;
         if (render.vsync) row.vsync=render.vsync;
-        const prior=rows.find(r=>r.reason!=='noDraw');
+        const prior=rows.find(r=>r.reason!=='noDraw' && r.reason!=='introFocusLost');
         if (prior && JSON.stringify(prior.device)!==JSON.stringify(device))
             throw Error('Benchmark hardware or driver changed between runs');
         // Earlier players never tracked first use. Preserve their original row shape.

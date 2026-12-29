@@ -495,6 +495,8 @@ public partial class Studio
 
     // --smoke --intro-probe runs the player clock in a throwaway profile.
     // Add --hold-size for an otherwise identical fixed-window comparison.
+    ulong introPauseUs;
+
     async Task<bool> VerifyLiveIntro(bool holdSize)
     {
         var window=GetWindow();
@@ -504,6 +506,8 @@ public partial class Studio
         string scenario=holdSize ? IsFullScreen?"fullscreen":"fixed" : "resize";
         GD.Print($"INTRO scenario={scenario} initialMode={window.Mode} size={window.Size}");
         introProbe=true;
+        introPauseUs=0;
+        bool stopOnInvalid=OS.GetCmdlineUserArgs().Contains("--stop-on-invalid");
         ulong start=Time.GetTicksUsec(),previous=start;
         Welcome(true);
         if(fixedFilmClock) throw new InvalidOperationException("Live intro needs the real clock");
@@ -517,10 +521,25 @@ public partial class Studio
             await ToSignal(GetTree(),SceneTree.SignalName.ProcessFrame);
             if(introSkip!=null) break;
             if(!NoVenueCover) throw new InvalidOperationException("Loading screen over the opening");
-            ulong now=Time.GetTicksUsec();
+            ulong wall=Time.GetTicksUsec();
+            ulong paused=introPauseUs+(filmPausedAt is ulong since ? wall-since : 0);
+            // The score and film stop together. Keep the active watchdog and
+            // bound a forgotten background probe independently.
+            ulong now=wall-Math.Min(paused,wall-previous);
+            if(stopOnInvalid && (filmPausedAt.HasValue || paused>0))
+            {
+                GD.Print("INTRO_REJECT reason=focusLost valid=False");
+                return false;
+            }
+            if(now-start>40_000_000 || wall-start>90_000_000)
+            {
+                string phase=warmupFrames>0?"warmup":studioAge<StudioDuration?"ident":"film";
+                GD.Print($"INTRO_TIMEOUT phase={phase} shot={filmIndex} activeMs={(now-start)/1000} pauseMs={paused/1000}");
+                throw new InvalidOperationException("Intro timeout");
+            }
+            if(filmPausedAt.HasValue) continue;
             float ms=(now-previous)/1000f;
             previous=now;
-            if(now-start>40_000_000) throw new InvalidOperationException("Intro timeout");
             if(warmupFrames>0) continue;
             chime|=studioChime.Playing && !music.Playing;
             if(studioAge<StudioDuration) continue;
@@ -559,12 +578,17 @@ public partial class Studio
             GD.Print($"INTRO skipped source={introSkip} scenario={scenario}");
             return false;
         }
-        times.Sort();
-        float Quantile(float fraction)=>times[(int)((times.Count-1)*fraction)];
-        GD.Print(FormattableString.Invariant($"INTRO startToSplashMs={(studioStart-start)/1000f:F1} splashMs={(filmStart-studioStart)/1000f:F1} frames={times.Count} p95Ms={Quantile(.95f):F2} p99Ms={Quantile(.99f):F2} maxMs={times[^1]:F2} over50={times.Count(t=>t>=50)} over150={times.Count(t=>t>=150)} worstCueMs={maxLag:F2} maximizePeakMs={maximizePeak:F2} fullscreenPeakMs={fullscreenPeak:F2} maximized={switched} fullscreen={IsFullScreen} size={window.Size}"));
         if(nextShot!=OpeningShots.Length || !chime || !score || film!=null || !home || restoreIntroZoom!=null ||
             !holdSize && (!switched || !IsFullScreen) || Math.Abs(SceneScale(window.Size)-window.Scaling3DScale)>.001f)
             throw new InvalidOperationException("Incomplete intro, resize, audio handoff or menu reveal");
+        if(introPauseUs>0)
+        {
+            GD.Print($"INTRO_REJECT reason=focusLost valid=False pauseMs={introPauseUs/1000}");
+            return true; // Handoff verified, interrupted timing excluded.
+        }
+        times.Sort();
+        float Quantile(float fraction)=>times[(int)((times.Count-1)*fraction)];
+        GD.Print(FormattableString.Invariant($"INTRO startToSplashMs={(studioStart-start)/1000f:F1} splashMs={(filmStart-studioStart)/1000f:F1} frames={times.Count} p95Ms={Quantile(.95f):F2} p99Ms={Quantile(.99f):F2} maxMs={times[^1]:F2} over50={times.Count(t=>t>=50)} over150={times.Count(t=>t>=150)} worstCueMs={maxLag:F2} maximizePeakMs={maximizePeak:F2} fullscreenPeakMs={fullscreenPeak:F2} maximized={switched} fullscreen={IsFullScreen} size={window.Size}"));
         return true;
     }
 

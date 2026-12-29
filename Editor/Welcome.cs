@@ -120,6 +120,7 @@ public partial class Studio
         else
         {
             ulong away=now-filmPausedAt!.Value;
+            if(introProbe) introPauseUs+=away;
             if(studioAge<StudioDuration) studioStart+=away;
             else filmStart+=away;
             filmPausedAt=null;
