@@ -61,7 +61,10 @@ public partial class Trackside
             if(board.Metres!=100) continue;
             // Keep the gate closed, behind the actual protection, even
             // when the user has replaced the default wall or moved a bend.
-            float d=(board.Distance+layout.Length-15)%layout.Length;
+            // The Highveld approaches have open grass at the boards.
+            // Look 15 m past turn-in where the runoff has a barrier.
+            float offsetAlong=c.VenueId==Kyalami.Id?board.Metres+15:-15;
+            float d=(board.Distance+layout.Length+offsetAlong)%layout.Length;
             int index=SurfaceMap.Interval(layout.Road,d);
             var s=layout.Road[index];
             var edge=clear.Edge(index,board.Side);

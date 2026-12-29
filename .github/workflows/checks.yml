@@ -227,6 +227,9 @@ jobs:
           path: ${{ runner.temp }}/candidate
           merge-multiple: true
           digest-mismatch: error
+      - name: Check native 0.7 Mac first launch and restart before smoke profiles
+        if: runner.os == 'macOS' && runner.environment == 'github-hosted' && github.ref == 'refs/heads/release/0.7'
+        run: python3 -B tools/check_mac_profile.py "$RUNNER_TEMP/candidate"
       - name: Verify manifest and binaries and launch the selected ZIP
         shell: bash
         run: |

@@ -6,6 +6,7 @@ Run from the checkout with Python 3. Use `python3` on macOS. No Python packages 
 
 | What changed | Smallest useful command |
 |---|---|
+| Inspect per-wheel grip, pin a road sample and verify rain transitions | `python -B tools/verify.py scene-lab` (see [live controls](../logging.md)) |
 | Locate available checks | `python -B tools/verify.py --list` |
 | Braking, steering or assists | `python -B tools/verify.py wheel-patches matched-controls pad-grip` |
 | Road profile, pits or barriers | `python -B tools/verify.py geometry banks barriers pit-bays` |
@@ -39,5 +40,7 @@ python -B tools/verify.py --jsonl --keep-going geometry storage gamepad |
     Where-Object { !$_.ok }
 if ($LASTEXITCODE) { throw 'TrackLab checks failed' }
 ```
+
+On GitHub-hosted Mac package jobs for `release/0.7`, [check_mac_profile.py](check_mac_profile.py) verifies the signed app’s first launch and two restarts before smoke tests redirect storage. It checks default settings, a saved design, the engine log and untouched legacy and sibling profiles. It refuses to run on a developer machine. Read the native launch step separately from the archive and display checks.
 
 Add a headless check to `PROBES` in `godot_mcp.py` with its exact success marker. Both runners use that registry. Racing options declared as `if (args.Contains("--name"))` in `Tests/Racing/Program.cs` are discovered automatically. Keep raw logs private. Post the commit, conditions, matched measurements and limitations on the issue, with a fixed-commit player screenshot for visual work.

@@ -53,7 +53,10 @@ public partial class Trackside
 
     private void BuildEquipment(Circuit c, Layout layout)
     {
-        bool fitted=c.Name=="Spa-Francorchamps" || c.VenueId==Antwerp.Id;
+        // Use the fitted two-piece boards and closed service shelters at the
+        // modern venues. The live Monza banking belongs to other editions.
+        bool fitted=c.Name=="Spa-Francorchamps" || c.VenueId is Antwerp.Id or Kyalami.Id ||
+            c.VenueId==Monza.Id && !layout.HasBridge && Array.Exists(layout.Road,s=>s.Covered);
         if(fitted) ReadEquipment();
         fitted&=shells.Count==3 && bays.Count==3;
         bool styleChanged=fitted!=FittedBoards || StripedBoards!=(c.VenueId==Snetterton.Id);
