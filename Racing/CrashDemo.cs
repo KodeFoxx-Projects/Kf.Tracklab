@@ -140,8 +140,8 @@ public sealed partial class HotLap
         _wheelPull = _reverseHold = Steering = Brake = Slip = Wear = 0;
         _spinning=false;
         _pitchLoad = YawRate = SideSpeed = _frontBias = 0;
-        TyreTemp = 85;
-        Fuel = .5f;
+        TyreTemp = FixedConsumables ? TyreOptimum : 85;
+        if (!FixedConsumables) Fuel = .5f;
         // A rolling stunt start. Give the speed-limited truck a downhill
         // overspeed, then let its regular governor, drag and grade slow it.
         _velocity = speed;

@@ -198,7 +198,7 @@ public partial class Studio
             }
             if(page.Home && page.Dialog==Dialog.None && drawnPage.Dialog==Dialog.Library && returnToHotlap)
             {
-                padArea=hotlapButton;
+                padArea=chosenMode==SessionMode.Hotlap?hotlapButton:practiceDayButton;
                 keyboardFocus=!usingPad;
                 returnToHotlap=false;
             }
@@ -395,7 +395,9 @@ public partial class Studio
             float side=Math.Abs(delta.Cross(direction));
             // These panels mix wide and narrow rows. Left/right stays on a
             // single row. Up/down visits the next row, then the closest column.
-            bool rows=direction.X!=0 && racePaused && (current==PauseBoxButton || current==PauseTowButton) ||
+            bool rows=home && dialog==Dialog.None && !mixOpen && !confirmExit && !deskOpen &&
+                (current==hotlapButton || current==practiceDayButton || target.Area==hotlapButton || target.Area==practiceDayButton) ||
+                direction.X!=0 && racePaused && (current==PauseBoxButton || current==PauseTowButton) ||
                 !mixOpen && (!confirmExit && (playback!=null || libraryOpen) ||
                 dialog is Dialog.KerbPaint or Dialog.Barriers or Dialog.Paving or Dialog.StartReview or Dialog.GhostLibrary ||
                 dialog==Dialog.Graphics && !controllerOpen ||

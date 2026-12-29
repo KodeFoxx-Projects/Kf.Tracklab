@@ -10,6 +10,8 @@ public partial class Studio
     sealed class HotlapPlan
     {
         public int Condition, Mode, Draw;
+        public SessionMode Session;
+        public float Fuel=.10f;
         public TrackTime Time;
         public int ClockMultiplier=1;
         public bool RubberedIn;
@@ -33,9 +35,13 @@ public partial class Studio
     static readonly int[] ClockRates=[0,1,10,30,60];
     Rect2 weatherButton;
 
+    float DefaultLoad(SessionMode mode)=>mode==SessionMode.PracticeDay && program==RunPlan.Qualifying
+        ? .25f : HotLap.FuelFor(layout,program,mode);
+
     void PlanHotlap()
     {
-        hotlapPlan=new HotlapPlan { Condition=conditions,Manual=selectedTyres };
+        hotlapPlan=new HotlapPlan { Condition=conditions,Manual=selectedTyres,Session=chosenMode,
+            Fuel=DefaultLoad(chosenMode) };
         Open(Dialog.StartWeather);
     }
 
@@ -61,9 +67,9 @@ public partial class Studio
         var suggested=SuggestedAt(plan.Water);
         var set=plan.Manual??suggested;
         bool weather=dialog==Dialog.StartWeather,tyres=dialog==Dialog.StartTyres;
-        bool ready=Vehicle.CanLaunch(layout,carClass,program,set,plan.Water);
+        bool ready=Vehicle.CanLaunch(layout,carClass,program,set,plan.Water,plan.Session,plan.Fuel);
         bool warning=set!=suggested && (plan.Water>0 || set is TyreCompound.Intermediate or TyreCompound.Wet);
-        Label(weather?"1   /   Weather":tyres?"2   /   Tyres":"3   /   Review hotlap",x,y+39,23,Text,bold);
+        Label(weather?"1   /   Weather":tyres?"2   /   Tyres":"3   /   Review",x,y+39,23,Text,bold);
         Label(track.DisplayTitle+"   ·   "+CarNames[ClassId]+"   /   "+PlanNames[(int)program],r,y+39,14,Dim,bold,1,382);
         if(weather)
         {
@@ -98,35 +104,44 @@ public partial class Studio
                 if(!plan.Variable && plan.Target is {} target)
                     preview+=$"   ·   Reference lap   {target.Condition}   ·   {GhostStart(target)}";
             }
-            Label(preview,x,y+(tyres?124:105),15,Dim,medium,0,640);
+            Label(tyres?preview:$"{set}   ·   {(autopilot?"AI driver":"Manual")}   ·   {preview}",
+                x,y+(tyres?124:105),15,Dim,medium,0,640);
             if(tyres)
             {
                 Label(plan.Manual.HasValue?"SELECTED SET":"AUTOMATIC SET",x,y+173,12,High,bold);
                 Label("Recommended    /    "+suggested,r,y+173,14,Dim,bold,1);
-                DrawTyreList(x,y,set,tyre=>plan.Manual=tyre);
-                Button(new(x+153,y+489,149,42),"Use automatic",()=>plan.Manual=null);
+                DrawTyreList(x,y,set,tyre=>{plan.Manual=tyre; plan.Target=null;});
+                Button(new(x+153,y+489,149,42),"Use automatic",()=>{plan.Manual=null; plan.Target=null;});
             }
             else
             {
                 Line(x,y+125,r,y+125,Divider);
-                void Row(int index,string name,string value)
-                {
-                    float cy=y+145+index*27;
-                    Label(name,x,cy,15,Dim);
-                    Label(value,r,cy,16,Text,bold,1,444);
-                }
-                Row(0,"Circuit",track.DisplayTitle);
-                Row(1,"Car",CarNames[ClassId]+"   /   "+CurrentModel);
-                Row(2,"Driver",autopilot?"AI driver":"Manual");
-                Row(3,"Starting tyres",set+(plan.Manual.HasValue?"   ·   Selected":"   ·   Automatic"));
-                Row(4,"Timing",plan.Variable?"Changing weather   ·   Practice only":"Fixed conditions   ·   Timed laps");
+                Label("Session",x,y+152,15,Text,bold);
+                Choice(new(x+120,y+133,520,38),["Hotlap","Practice Day"],(int)plan.Session,i=>{
+                    if(i==(int)plan.Session) return;
+                    plan.Session=(SessionMode)i;
+                    plan.Fuel=DefaultLoad(plan.Session);
+                    plan.Target=null;
+                });
+                bool fixedLoad=plan.Session==SessionMode.Hotlap;
+                Label(fixedLoad?"Fresh tyres and fixed fuel. Damage stays until repaired or reset.":
+                    $"Tyres wear. Fuel burns at about {HotLap.EstimatedLapFuel(layout):P1} per lap. Pit for service.",
+                    x,y+188,14,Dim);
+                Label("Starting fuel",x,y+224,15,Text,bold);
+                float[] loads=[.1f,.25f,.5f,.75f,1f];
+                if(!fixedLoad) loads[2]=HotLap.FuelFor(layout,RunPlan.Push);
+                Choice(new(x+120,y+205,520,38),["Low 10%","25%",fixedLoad?"50%":"56%","75%","100%"],Array.IndexOf(loads,plan.Fuel),
+                    i=>{plan.Fuel=loads[i]; plan.Target=null;});
+                var car=Vehicle.For(carClass);
+                Label($"{plan.Fuel:P0} fuel   ·   {car.Mass+plan.Fuel*car.FuelMass:F1} kg start   ·   {CurrentModel}",
+                    x,y+258,14,Dim,medium,0,640);
                 Label("Track surface",x,y+292,15,Text,bold);
                 Choice(new(x+120,y+273,520,38),["Green","Rubbered in"],plan.RubberedIn?1:0,i=>plan.RubberedIn=i==1);
                 Label(plan.RubberedIn?"The racing line starts with rubber. Rain can wash it away.":
                     "The track starts clean. Rubber builds up along the path you drive.",x,y+326,14,Dim);
                 Label("Clock rate",x,y+361,15,Text,bold);
                 Choice(new(x+120,y+342,520,38),["Fixed","1× real time","10×","30×","60×"],
-                    Array.IndexOf(ClockRates,plan.ClockMultiplier),i=>plan.ClockMultiplier=ClockRates[i]);
+                    Array.IndexOf(ClockRates,plan.ClockMultiplier),i=>{plan.ClockMultiplier=ClockRates[i]; plan.Target=null;});
                 Label("Start time",x,y+407,15,Text,bold);
                 Choice(new(x+120,y+388,520,38),["07:00 Morning","13:00 Day","18:00 Sunset","22:00 Night"],
                     Array.IndexOf(StartTimes,plan.Time),i=>plan.Time=StartTimes[i]);
@@ -142,6 +157,6 @@ public partial class Studio
         if(!weather && !tyres) Button(new(x+153,y+489,149,42),"Cancel",()=>Open(Dialog.Setup));
         if(weather) Button(new(x+318,y+489,322,42),"Next   ·   Tyres",()=>Open(Dialog.StartTyres),primary:true,padDefault:true);
         else if(tyres) Button(new(x+318,y+489,322,42),"Next   ·   Review",ready?()=>Open(Dialog.StartReview):null,primary:ready,padDefault:true);
-        else Button(new(x+318,y+489,322,42),"Start hotlap",ready?StartHotlap:null,"play",ready,padDefault:true);
+        else Button(new(x+318,y+489,322,42),plan.Session==SessionMode.Hotlap?"Start hotlap":"Start practice day",ready?StartHotlap:null,"play",ready,padDefault:true);
     }
 }

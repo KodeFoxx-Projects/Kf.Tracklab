@@ -29,7 +29,7 @@ public partial class Studio
     RaceCar? doubleCar;
     (float Steering,bool Brake,Vector4 Angles) replayControls;
     RecoveryRig? rig, stagedRig, carrierPreview;
-    ulong previewStarted;
+    ulong previewStarted, firstCarrierDraw;
     Transform3D wreckAt;
     PitBay recoveryBay;
     float pitApproach;
@@ -293,6 +293,7 @@ public partial class Studio
     void WarmCarrier(Transform3D transform)
     {
         previewStarted=Time.GetTicksUsec();
+        firstCarrierDraw=0;
         carrierPreview=new RecoveryRig{Transform=transform};
         AddChild(carrierPreview);
     }
@@ -303,8 +304,12 @@ public partial class Studio
         carrierPreview.QueueFree();
         carrierPreview=null;
         float ms=(Time.GetTicksUsec()-previewStarted)/1000f;
-        playtest?.Write("warmup",FormattableString.Invariant($"First draw including flatbed · elapsedMs={ms:F1}"));
-        if(tvTest) GD.Print(FormattableString.Invariant($"TOW_WARMUP firstDrawMs={ms:F1}"));
+        // The historical elapsedMs includes several covered film draws, or
+        // focus settling in a standalone TV pass. Report draw one separately.
+        string first=firstCarrierDraw==0 ? "unavailable" :
+            FormattableString.Invariant($"{(firstCarrierDraw-previewStarted)*.001:F3}");
+        playtest?.Write("warmup",FormattableString.Invariant($"Flatbed warmup · elapsedMs={ms:F1} firstDrawMs={first}"));
+        if(tvTest) GD.Print(FormattableString.Invariant($"TOW_WARMUP firstDrawMs={first} elapsedMs={ms:F1}"));
     }
 
     void PrepareCarrier()

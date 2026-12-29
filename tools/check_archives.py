@@ -94,8 +94,10 @@ def inspect_archive(path, target, manifest):
                     "Unexpected ZIP path " + item.filename)
             key = item.filename.casefold()
             name = parts[-1].casefold().rstrip(" .")
-            private = any(p.casefold().rstrip(" .") in {"privatetracks", "logs", "runs", "revisions", "circuits", "timing"}
+            private = any(p.casefold().rstrip(" .") in {"privatetracks", "logs", "runs", "revisions", "circuits", "timing",
+                                                       "mapreferences", "replays", "circuit-postcards"}
                           for p in parts)
+            private |= name in {"controller.cfg", "preferences.cfg"} or name.endswith(".tlclip")
             private |= name.endswith(".tracklab") and not (mac and item.filename == MAC_EXE)
             private |= name.endswith((".tracklab.bak", ".json.bak", ".jsonl", ".log",
                                       ".sqlite3", ".sqlite3-shm", ".sqlite3-wal"))

@@ -8,9 +8,11 @@ Use `bash tools/preview.sh` for desktop launches. For direct windowed tests run 
 2. A main-thread abort at `_RegisterApplication` during `NSApplication` initialization happened before game startup in #276. Check desktop access first. A managed exception after the banner or a .NET finalizer fault on shutdown is a different failure. Capture the first failing stage and stack before changing code.
 3. Check both output streams and the exit code after the last success marker. For a suspected teardown fault use `python3 tools/check_teardown.py "$GODOT" --project "$PWD"` after a Debug build and import. Record the workload, clean exits and any new report count. Keep identifiers, profiles and raw reports local.
 
-## 0.6 preview isolation
+## 0.7 profile isolation
 
-Development and Beta builds use `Preview-0.6` under the TrackLab profile. Godot opens its engine log before the game selects a profile. The version stamp sends that log to `user://Preview-0.6/logs/godot.log` so starting a preview leaves the stable player's log history intact. Stable builds use `user://logs/godot.log`. Keep both sets of logs local. Record redacted engineering results in the relevant 0.6 issue and player observations in #195.
+TrackLab 0.7 starts fresh. It leaves older profiles untouched and imports nothing automatically. Development and Beta builds share `TrackLab-0.7/Preview`. Published builds use `TrackLab-0.7/Release`. Look under `%APPDATA%` on Windows or `~/Library/Application Support` on macOS. Saves persist across builds in the same channel.
+
+The version stamp sets Godot's `user://` directory before the first log and cache access. Look there for `logs/godot.log`, `runs`, and the optional preview-only `PrivateTracks` folder. With no arguments, `node tools/review-run.mjs` reads only the checkout's stamped channel. Pass a specific file or folder to review a different run. Keep both sets of logs local.
 
 ## Scene lab in 0.5
 
@@ -26,7 +28,7 @@ For a repeatable comparison, run the player with `-- --smoke --scene-lab-probe`.
 
 Each normal launch writes a dated UTF-8 text report alongside the detailed JSONL recording. Open **F9 → Show file** on the live log or press **Shift + F8**. The report includes session, timing, coaching, radio and performance events. It ends with totals on a clean shutdown.
 
-Development builds write to `Builds/Logs`. Windows exports use `Logs` next to the executable if writable. Other platforms and protected installations use `Logs/Sessions` under the TrackLab profile. Sort by filename to see the newest launch. Each folder retains the latest 20 reports and skips files in use. Automated tests and recordings keep their isolated profiles. Reports are local and may contain your track names.
+The editor writes readable reports to `Builds/Logs/TrackLab-0.7/Preview`. Windows exports use `Logs/TrackLab-0.7/Preview` next to the executable if writable. For a stable build substitute `Release` for `Preview`. Other platforms and protected installations use `Logs/Sessions` under the TrackLab profile. Sort by filename to see the newest launch. Each folder retains the latest 20 reports and skips files in use. Automated tests and recordings keep their isolated profiles. Reports are local and may contain your track names.
 
 ## During a test
 
@@ -78,7 +80,7 @@ Run `node tools/review-run.mjs "<path-to-run.jsonl>"` for a local summary of the
 1. Keep all diagnostics local. Never commit a profile, log, private path or a player's saved learning data. Share a small redacted excerpt only when authorised. Avoid personal details, free-form inputs, raw keys, microphone audio and video.
 2. Use [RunLog](Storage/RunLog.cs) for one JSON object per line. Keep the UTC timestamp, monotonic elapsed milliseconds, lowercase event kind and message. Use kebab-case for multiword kinds. Keep machine-readable numbers in invariant culture. The writer strips line breaks and masks the user's home path. Messages are limited to 1,024 characters.
 3. Record transitions and bounded samples. Do no string formatting or disk work on every simulation step. Poll the log revision before refreshing the UI. Let recording failures degrade to the in-memory feed. Preserve the final space for errors and exit.
-4. Keep 20 launches, at most 4 MiB each, in the Godot user data folder under `Kf.TrackLab/runs/`. Leave unrelated files and active writers alone. Read older files off the render thread. A missing exit can mean a live process, forced quit or failure. Inspect context before drawing conclusions.
+4. Keep 20 launches, at most 4 MiB each, in `user://runs/`. Leave unrelated files and active writers alone. Read older files off the render thread. A missing exit can mean a live process, forced quit or failure. Inspect context before drawing conclusions.
 5. On each change, run the storage and racing tests, the review script tests and the isolated Godot smoke test. Use a throwaway profile for diagnostics. Confirm the relevant event appears in the live panel, JSONL and command-line report. Verify older logs remain readable.
 
 ## Events to check

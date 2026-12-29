@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -28,9 +28,10 @@ test('TV review catches sustained slowdown without hitches and counts a short fi
 function fixture(t) {
     const root = mkdtempSync(join(tmpdir(), 'tracklab-review-'));
     t.after(() => rmSync(root, { recursive: true, force: true }));
-    const base = process.platform === 'win32' ? 'Godot' : process.platform === 'darwin'
-        ? join('Library', 'Application Support', 'Godot') : 'godot';
-    const profile = join(root, base, 'app_userdata', 'Kf.TrackLab');
+    const base = process.platform === 'darwin' ? join('Library', 'Application Support') : '';
+    const info = readFileSync(new URL('../Editor/BuildInfo.cs', import.meta.url), 'utf8');
+    const channel = info.includes('Version = "Release ') ? 'Release' : 'Preview';
+    const profile = join(root, base, 'TrackLab-0.7', channel);
     const runs = join(profile, 'runs');
     mkdirSync(runs, { recursive: true });
     const run = (...args) => spawnSync(process.execPath, [script, ...args], {

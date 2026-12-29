@@ -56,7 +56,8 @@ internal static class LineTrials
         return new(choices,test.Baseline.First,test.Winner.First){SecondBaseline=test.Baseline.Second};
     }
     internal sealed record Snapshot(CarClass Car,RunPlan Plan,TyreCompound Compound,float Wetness,float[] Pace,
-        SortedDictionary<int,LineChoice> Choices,SortedDictionary<int,CornerLesson> Active,TrackTime Time=TrackTime.Day);
+        SortedDictionary<int,LineChoice> Choices,SortedDictionary<int,CornerLesson> Active,TrackTime Time=TrackTime.Day,
+        SessionMode Mode=SessionMode.PracticeDay,float? StartingFuel=null);
     internal sealed record Decision(int Knot,CornerLesson Original,CornerPass Reference,float LapGain,float ExitBaseline=0,
         LinkedResult? Linked=null,CornerPass? Human=null,bool Repeated=false);
 
@@ -71,7 +72,7 @@ internal static class LineTrials
         var accepted=new SortedDictionary<int,CornerLesson>(setup.Active);
         (float time,LineCoach data,float previous,LineCoach? prior) Run(int laps=1,bool separate=false)
         {
-            var car=new HotLap(circuit,layout,guide,setup.Car,setup.Plan);
+            var car=new HotLap(circuit,layout,guide,setup.Car,setup.Plan,setup.Mode,setup.StartingFuel);
             var log=new LineCoach(layout,circuit.Width,measureExits:true,car:setup.Car);
             float previous=0;
             LineCoach? prior=null;

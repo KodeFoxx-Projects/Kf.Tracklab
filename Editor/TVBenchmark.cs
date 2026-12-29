@@ -177,18 +177,21 @@ public partial class Studio
     }
 
     readonly record struct SlowTVFrame(ulong Elapsed,ulong Duration,float Metres,int Lap,TvShot Shot,
-        bool Cut,int Taps,double Cpu,double Gpu,TVCounters Delta)
+        bool Cut,int Taps,double Cpu,double Gpu,TVCounters Delta,Chase Camera,int Recovery)
     {
         public string Describe()
         {
             string gpu=Gpu>0?Invariant($"{Gpu:F2}"):"unavailable";
-            return Invariant($"t={Elapsed*.000001:F3} frameMs={Duration*.001:F3} lap={Lap} m={Metres:F1} shot={Shot} cut={Cut} taps={Taps} cpuMs={Cpu:F2} gpuMs={gpu} ")+Delta.Describe();
+            return Invariant($"t={Elapsed*.000001:F3} frameMs={Duration*.001:F3} lap={Lap} m={Metres:F1} shot={Shot} cut={Cut} taps={Taps} cpuMs={Cpu:F2} gpuMs={gpu} ")+Delta.Describe()+
+                Invariant($" camera={Camera} recoveryShot={Recovery}");
         }
     }
 
     // Retain the first eight slow frames as values. Formatting and logging
     // happen after the timer stops, even in a long, overloaded session.
     readonly SlowTVFrame[] slowTVFrames=new SlowTVFrame[8];
+    SlowTVFrame peakFrame,firstRear;
+    TvShot venueDrawShot;
     readonly record struct TVEffect(int Frame,int Count,SlowTVFrame Sample);
     TVEffect firstLens,firstSpray,firstGlint,firstYellow;
     bool tvWarmWet,tvWarmGlint,glintBeforeTiming;
@@ -252,6 +255,8 @@ public partial class Studio
         if(tvFirstDraw==0)
         {
             tvFirstDraw=now;
+            venueDrawShot=tvShot;
+            if(carrierPreview!=null) firstCarrierDraw=now;
             if(tvWarmWet) lensRain?.Hide();
             if(tvWarmGlint)
             {
@@ -283,6 +288,7 @@ public partial class Studio
         measuredCutSerial=tvCutNumber;
         tvBaseline=tvWindowCounters=tvLastCounters=TVCounters.Read(world);
         tvSlowCount=tvCutCount=0;
+        peakFrame=firstRear=default;
         var window=GetWindow();
         tvResized=window.Size!=tvOutput;
         tvAway=0;
@@ -342,11 +348,21 @@ public partial class Studio
             Invariant($" frames={tvTotal} elapsed={elapsed:F3} p99Ms={p99:F2} maxMs={tvAll[^1]*.001:F1} over50={tvSlowCount} cuts={tvCutCount} resized={tvResized} unfocusedMs={away*.001:F3} valid={!tvResized && away==0 && !tvFocusTimedOut} ")+totals.Describe();
         if(!tvInteractive)
         {
+            void ReportFrame(string name,SlowTVFrame sample)
+            {
+                if(sample.Duration==0) return;
+                string detail=$"name={name} "+sample.Describe();
+                playtest?.Write("tv-frame",detail);
+                GD.Print("TV_FRAME "+detail);
+            }
+            ReportFrame("peak",peakFrame);
+            ReportFrame("firstRear",firstRear);
             ReportEffect("lens",firstLens);
             ReportEffect("spray",firstSpray);
             ReportEffect("glint",firstGlint);
             ReportEffect("yellow",firstYellow);
             report+=Invariant($" coldMs={tvFirstDraw*.001:F3} focusWaitMs={tvFocusWait*.001:F3} focusTimeout={tvFocusTimedOut} warmWet={tvWarmWet} glintBeforeTiming={glintBeforeTiming} warmGlint={tvWarmGlint}")+openingStats;
+            report+=Invariant($" venueDrawMs={(tvFirstDraw-tvReady)*.001:F3} venueDrawShot={venueDrawShot}");
             report+=tvRenderStats?.Describe();
         }
         playtest?.Write("tv-summary",report);
@@ -390,13 +406,12 @@ public partial class Studio
         RefreshDisplay();
         StartTVPassCore(args.Contains("--outlap"),Opt("--filter",1,3));
         glintBeforeTiming=shown>0;
-        bool directLaunch=!introProbe && DisplayServer.GetName()!="headless" &&
-            RenderingServer.GetCurrentRenderingMethod()=="gl_compatibility";
-        tvWarmGlint=directLaunch && !driveTest && useFlares && !glintBeforeTiming && !args.Contains("--cold-glint");
+        bool compatibility=RenderingServer.GetCurrentRenderingMethod()=="gl_compatibility";
+        tvWarmGlint=!introProbe && compatibility && !driveTest && useFlares && !glintBeforeTiming && !args.Contains("--cold-glint");
         if(tvWarmGlint) DrawDarkFlare();
-        // CLI experiment only. Prime all three wet effects on the setup draw
-        // without advancing the simulation or tyre history.
-        tvWarmWet=directLaunch && args.Contains("--warm-wet") && rainLevel>0;
+        // Keep the historical cold path unless explicitly requested. Allow
+        // the same wet setup comparison after the film as on a direct launch.
+        tvWarmWet=compatibility && args.Contains("--warm-wet") && rainLevel>0;
         if(tvWarmWet)
         {
             ShowRain(0,0);
@@ -523,10 +538,14 @@ public partial class Studio
         // TickTVTest runs before the next weather and camera updates. The
         // interval describes the whole frame with the first active instances,
         // including unrelated work. It cannot prove a shader cost or visibility.
+        SlowTVFrame Sample()=>new(now-tvStart,dt,race.Progress,race.Lap,tvShot,cut,
+            ActiveFocusTaps,cpuMs,gpuMs,counters-tvLastCounters,angle,inRecovery?recoveryShot:-1);
         if(!tvInteractive)
         {
-            TVEffect Capture(int count)=>new(tvTotal,count,new(now-tvStart,dt,race.Progress,race.Lap,
-                tvShot,cut,ActiveFocusTaps,cpuMs,gpuMs,counters-tvLastCounters));
+            TVEffect Capture(int count)=>new(tvTotal,count,Sample());
+            if(dt>peakFrame.Duration) peakFrame=Sample();
+            // A run can open on Rear during setup, before the timed cuts begin.
+            if(tvShot==TvShot.Rear && firstRear.Duration==0) firstRear=Sample();
             if(firstLens.Frame==0 && lensRain?.Visible==true)
                 firstLens=Capture(lensRain.Multimesh.VisibleInstanceCount);
             if(firstSpray.Frame==0 && spray?.Visible==true)
@@ -538,8 +557,7 @@ public partial class Studio
         if(dt>=50_000)
         {
             if(tvSlowCount<slowTVFrames.Length)
-                slowTVFrames[tvSlowCount]=new(now-tvStart,dt,race.Progress,race.Lap,tvShot,cut,
-                    ActiveFocusTaps,cpuMs,gpuMs,counters-tvLastCounters);
+                slowTVFrames[tvSlowCount]=Sample();
             tvSlow++;
             tvSlowCount++;
         }

@@ -477,7 +477,8 @@ public partial class Studio
                 model.Compound==race.Compound && (water==0 ? race.TyreGripFactor==dry.TyreGripFactor :
                 race.TyreGripFactor<dry.TyreGripFactor),"grip and tyres "+next);
             Check(drops?.Visible==(water>0) && !spray.Visible,"rain and spray "+next);
-            Check(sessionTimes!=oldTimes && race.BestLap==0 && lineKey==dryKey+(next==0?"":"-water"+(int)(100*water)),
+            Check(sessionTimes!=oldTimes && race.BestLap==0 &&
+                lineKey==dryKey.Replace($"-{dry.Compound}-c",$"-{SuggestedCompound}-c")+(next==0?"":"-water"+(int)(100*water)),
                 "separate session timing "+next);
             Check(runId!="" && runId!=oldId && (await telemetry!.Runs()).Any(run=>run.Id==oldId),"retain recorded run "+next);
         }

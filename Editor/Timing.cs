@@ -366,7 +366,7 @@ public partial class Studio
         Label(CompoundCode(race.Compound),badge.X,badge.Y,12,White,bold,.5f);
         Detail(right-155,"TYRES",Number(race.TyreTemp,"0")+" °C",race.WindowTemp>112);
         Detail(right-100,"WEAR",Number(race.Wear*100,"0.0")+"%",race.Wear>.7f);
-        Detail(right-39,"FUEL",Number(race.Fuel*100,"0")+"%",race.Fuel<.12f);
+        Detail(right-39,race.FixedConsumables?"FIXED":"FUEL",Number(race.Fuel*100,"0")+"%",!race.FixedConsumables && race.Fuel<.12f);
         Line(right-195,y+80,right-14,y+80,GlassEdge);
         if(truck)
         {

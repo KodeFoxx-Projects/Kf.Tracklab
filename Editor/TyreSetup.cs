@@ -45,7 +45,7 @@ public partial class Studio
     }
     void StepWeather(int step)=>PreviewWeather((weatherChoice+step+Conditions.Length)%Conditions.Length);
     bool CanRestartWeather()=>CanChangeWeather && weatherChoice>=0 && (weatherChoice!=conditions || changingWeather) &&
-        Vehicle.CanLaunch(layout,carClass,program,SuggestedAt(SurfaceWater[weatherChoice]),SurfaceWater[weatherChoice]);
+        Vehicle.CanLaunch(layout,carClass,program,SuggestedAt(SurfaceWater[weatherChoice]),SurfaceWater[weatherChoice],race.Mode,race.StartingFuel);
     void RestartWeather()
     {
         if(!CanRestartWeather()) return;

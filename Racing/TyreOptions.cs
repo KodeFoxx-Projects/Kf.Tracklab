@@ -79,7 +79,7 @@ public sealed partial class HotLap
             // Match the engineer's dry threshold while a wet track drains.
             if (next == _drySet && TrackWetness > .04f && Compound is TyreCompound.Intermediate or TyreCompound.Wet)
                 return Compound;
-            return next == Compound || Vehicle.CanLaunch(_layout, _class, NextFuelPlan, next, TrackWetness)
+            return next == Compound || Vehicle.CanLaunch(_layout, _class, NextFuelPlan, next, TrackWetness, Mode, FuelTarget)
                 ? next : Compound;
         }
     }
@@ -125,8 +125,8 @@ public sealed partial class HotLap
 
     private bool CanFit(TyreCompound compound, float wetness) =>
         !IsPractice && _state != State.Service && Array.IndexOf(TyreOptions.For(_class), compound) >= 0 &&
-        (!HasPit || Vehicle.CanLaunch(_layout, _class, NextFuelPlan, compound, wetness) &&
-            (_state != State.Box || Vehicle.CanLaunch(_layout, _class, _plan, compound, wetness)));
+        (!HasPit || Vehicle.CanLaunch(_layout, _class, NextFuelPlan, compound, wetness, Mode, FuelTarget) &&
+            (_state != State.Box || Vehicle.CanLaunch(_layout, _class, _plan, compound, wetness, Mode, Fuel)));
 
     private void FitTyres(TyreCompound compound)
     {
@@ -135,6 +135,6 @@ public sealed partial class HotLap
         if(!CanClipKerbs) ClearKerbLines();
         UpdateWaterContact(0);
         Wear = 0;
-        TyreTemp = 52;
+        TyreTemp = FixedConsumables ? TyreOptimum : 52;
     }
 }

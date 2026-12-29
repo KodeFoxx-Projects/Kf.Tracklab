@@ -2,6 +2,8 @@
 
 # TrackLab 0.6 · Race yesterday’s lap on today’s track
 
+> **Building 0.7 from source?** Development builds start with a fresh 0.7 preview profile. Older tracks, drivers, controls, ghosts and settings stay in their previous folders. The 0.7 release profile will also start separately. The downloads below are for the published 0.6 game.
+
 **[Get the game](#get-the-game) · [Watch the 30-second opening](docs/media/TrackLab-Intro.mp4) · [First drive](#first-drive) · [Controls](#controls) · [Build from source](#run-from-source)**
 
 Draw a circuit, take the wheel and teach the AI a faster line. Or pick one of **28 layouts at 17 venues** and chase your own ghost. Can you beat a dry lap as the light fades and the racing line fills with rubber?

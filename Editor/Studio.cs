@@ -69,14 +69,10 @@ public partial class Studio : Control
         if(record) captureLeft=recordIncident?24.96f:recordRace?32f:StudioDuration+Sting+1.05f;
         string path = isolated || record ? System.IO.Path.Combine(System.IO.Path.GetTempPath(), "TrackLab-test-" + Guid.NewGuid().ToString("N"))
             : ProjectSettings.GlobalizePath("user://");
-        // A preview can be played alongside the stable game without changing its
-        // autosave, timing records, controller settings or learned lines.
-        if(!isolated && !record && IsTestBuild(BuildInfo.Version))
-            path=System.IO.Path.Combine(path,"Preview-"+BuildInfo.Id.Split('-')[0]);
+        // The stamped user:// root already includes both series and channel.
         StartLog(path,isolated || record);
         if(!isolated && !record)
-            DiscoverTestTracks(System.IO.Path.Combine(System.Environment.GetFolderPath(
-                System.Environment.SpecialFolder.LocalApplicationData),"Kf.TrackLab","PrivateTracks"),BuildInfo.Version);
+            DiscoverTestTracks(System.IO.Path.Combine(path,"PrivateTracks"),BuildInfo.Version);
         store = new ProjectStore(path,playtest);
         InitPostcards(path);
         referenceMaps = new(path);

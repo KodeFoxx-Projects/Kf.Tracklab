@@ -225,7 +225,7 @@ public partial class Studio
         bool box=race.Phase=="PIT BOX";
         Label(service?$"{race.LastService.Reason.ToString().ToUpperInvariant()}   ·   {race.ServiceRemaining:F1} s":box?"FIT NOW":$"NEXT STOP   ·   {race.NextCompound}",x,y+137,12,High,bold);
         Label("On car    /    "+race.Compound,r,y+137,14,Dim,medium,1);
-        if(service) Label(carClass==CarClass.Truck
+        if(service) Label(race.FixedConsumables?$"{race.NextCompound} tyres · fuel fixed at {race.StartingFuel:P0}":carClass==CarClass.Truck
             ? $"{race.NextCompound} tyres · fuel {race.FuelTarget*100:F0}% · refill brake spray"
             : $"Fitting {race.NextCompound} tyres and setting fuel to {race.FuelTarget*100:F0}%",x,y+169,15,Text,bold);
         else if(box) Choice(new(x,y+151,580,36),fitLabels,Array.IndexOf(choicesForStop,race.Compound),i=>PickStopTyres(choicesForStop[i]),focusPitTyres);
@@ -255,7 +255,8 @@ public partial class Studio
         Button(new(x,y+320,188,42),remainingLaps>0?"Revise order":"Issue order",enabled?ScheduleStint:null,primary:enabled);
         Button(new(x+198,y+320,182,42),"Cancel order",remainingLaps>0?()=>{PauseRace(false); GiveOrder(PaceOrder.Plan);}:null);
         Button(new(x+390,y+320,190,42),"Box this lap",race.PitRequested || race.Phase is "PIT BOX" or "SERVICE"?null:()=>{PauseRace(false); Box();});
-        if(service) Label("Service in progress. Resume to continue.",x,y+391,14,Dim);
+        if(race.FixedConsumables) Label($"Hotlap   ·   Fuel fixed at {race.StartingFuel:P0}. Damage repairs available.",x,y+391,14,Dim);
+        else if(service) Label("Service in progress. Resume to continue.",x,y+391,14,Dim);
         else
         {
             Label("FUEL AT NEXT STOP",x,y+391,12,High,bold);

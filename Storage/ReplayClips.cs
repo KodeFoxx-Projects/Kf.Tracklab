@@ -17,7 +17,7 @@ internal sealed class ReplayClips(string profile)
     readonly string folder=Path.Combine(profile,"Replays");
 
     internal sealed record Header(string Name,string Layout,string Track,string Car,int Variant,
-        string Model,double Duration,DateTime CreatedUtc,int Bytes,string Digest);
+        string Model,double Duration,DateTime CreatedUtc,int Bytes,string Digest,string Session="");
     internal sealed record Entry(Guid Id,Header? Info,string Error);
 
     public static bool CanReadError(Exception error)=>error is IOException or UnauthorizedAccessException
@@ -28,7 +28,7 @@ internal sealed class ReplayClips(string profile)
     internal static bool ValidName(string? name)=>Label(name,NameLength);
     static bool Hex(string? value)=>value?.Length==64 && value.All(Uri.IsHexDigit);
 
-    static bool Valid(Header h)=>ValidName(h.Name) && Hex(h.Layout) && Label(h.Track,128) &&
+    static bool Valid(Header h)=>ValidName(h.Name) && (h.Session=="" || Label(h.Session,128)) && Hex(h.Layout) && Label(h.Track,128) &&
         Label(h.Car,48) && h.Variant is >=0 and <32 && Label(h.Model,80) &&
         h.Duration is >0 and <=MaxSeconds && h.CreatedUtc.Kind==DateTimeKind.Utc &&
         h.Bytes is >0 and <=MaxBytes && Hex(h.Digest);
@@ -90,11 +90,11 @@ internal sealed class ReplayClips(string profile)
         return clip.data;
     }
 
-    public Guid Save(string name,string layout,string track,string car,int variant,string model,double duration,byte[] data)
+    public Guid Save(string name,string layout,string track,string car,int variant,string model,double duration,byte[] data,string session="")
     {
         if(data.Length is 0 or >MaxBytes || Full()) throw new InvalidDataException();
         var info=new Header(name.Trim(),layout,track,car,variant,model,duration,
-            DateTime.UtcNow,data.Length,Convert.ToHexString(SHA256.HashData(data)));
+            DateTime.UtcNow,data.Length,Convert.ToHexString(SHA256.HashData(data)),session);
         var id=Guid.NewGuid();
         Write(id,info,data,false);
         return id;

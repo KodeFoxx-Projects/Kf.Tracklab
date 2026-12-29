@@ -1,14 +1,17 @@
 // Local, read-only summaries of Storage/RunLog.cs output. No game or SDK required.
-import { createReadStream, readdirSync, statSync } from 'node:fs';
+import { createReadStream, readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 
 const usage = 'Usage: node tools/review-run.mjs [--last N] [profile-directory | runs-directory | run.jsonl]';
 const env = process.env;
-const root = process.platform === 'win32' ? join(env.APPDATA || join(homedir(), 'AppData', 'Roaming'), 'Godot')
-    : process.platform === 'darwin' ? join(homedir(), 'Library', 'Application Support', 'Godot')
-    : join(env.XDG_DATA_HOME || join(homedir(), '.local', 'share'), 'godot');
-const defaultRuns = join(root, 'app_userdata', 'Kf.TrackLab', 'runs');
+const root = process.platform === 'win32' ? env.APPDATA || join(homedir(), 'AppData', 'Roaming')
+    : process.platform === 'darwin' ? join(homedir(), 'Library', 'Application Support')
+    : env.XDG_DATA_HOME || join(homedir(), '.local', 'share');
+const project = readFileSync(new URL('../project.godot', import.meta.url), 'utf8');
+const profile = project.match(/^config\/custom_user_dir_name="(TrackLab-\d+\.\d+\/(?:Release|Preview))"$/m)?.[1];
+if (!profile) throw new Error('Missing versioned TrackLab profile in project.godot');
+const defaultRuns = join(root, profile, 'runs');
 
 function safe(text, limit = 220) {
     // Include ANSI escapes, C1 controls, bidi overrides and Unicode line breaks.

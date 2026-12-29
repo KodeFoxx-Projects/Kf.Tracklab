@@ -391,9 +391,9 @@ public partial class Studio
             Choice(new Rect2(col,y+121,width,42),PlanNames,(int)program,i=>SelectRunPlan((RunPlan)i));
             Label(program switch
             {
-                RunPlan.LongRun=>"More fuel and gentler tyre use.",
-                RunPlan.Push=>"Fast laps with a medium fuel load.",
-                _=>"Light fuel and the most aggressive pace."
+                RunPlan.LongRun=>"Smoother inputs for consistent laps.",
+                RunPlan.Push=>"Fast laps at a sustained pace.",
+                _=>"Maximum pace for a flying lap."
             },col,y+181,14,Dim);
             Button(new(col,y+201,151,36),"Tyres & weather",OpenTyreSetup);
             Label(TyreSetupLabel,col+171,y+219,14,Text,bold,0,width-171);
@@ -406,13 +406,13 @@ public partial class Studio
         Line(col,y+332,r,y+332,Divider);
         LiveryEditor(col,y+341,width);
         Line(x,y+583,r,y+583,Divider);
-        bool canLaunch=Vehicle.CanLaunch(layout,carClass,program,SelectedCompound,wetness);
+        bool canLaunch=Vehicle.CanLaunch(layout,carClass,program,SelectedCompound,wetness,chosenMode,DefaultLoad(chosenMode));
         bool canPlan=canLaunch || Array.Exists(TyreOptions.For(carClass),tyre=>
-            Array.Exists(SurfaceWater,water=>Vehicle.CanLaunch(layout,carClass,program,tyre,water)));
-        float fuel=program switch {RunPlan.LongRun=>1,RunPlan.Push=>.56f,_=>Math.Clamp(.22f+layout.Length*.000013f,.31f,.55f)};
+            Array.Exists(SurfaceWater,water=>Vehicle.CanLaunch(layout,carClass,program,tyre,water,chosenMode) || Vehicle.CanLaunch(layout,carClass,program,tyre,water,SessionMode.Hotlap,.1f)));
+        float fuel=DefaultLoad(chosenMode);
         if(canLaunch && wetness>0 && SelectedCompound!=SuggestedCompound)
             Label($"Reduced grip   /   Consider {SuggestedCompound} tyres for {Conditions[conditions].ToLowerInvariant()}.",x,y+619,15,Warning,bold);
-        else if(canLaunch) Label($"{fuel*100:F0}% fuel   /   Out lap + warm-up   /   Timed lap next   ·   E for pit wall",x,y+619,15,Text,bold);
+        else if(canLaunch) Label($"{ModeLabel}   /   {fuel:P0} fuel   /   Adjust fuel on Review",x,y+619,15,Text,bold);
         else Label(canPlan?"Choose different weather or tyres to launch on this pit slope.":
             "Pit too steep. Flatten the straight or choose another vehicle.",x,y+619,15,Warning,bold);
         string controls=voiceList!=VoiceList.Closed

@@ -121,7 +121,8 @@ public partial class Studio
                 var data=SaveReplayBytes();
                 if(data.Length==0) { ClipError("Choose an interval with recorded frames."); return; }
                 var title=track.DisplayTitle.Replace('/','·').Replace('\\','·').Replace(':','·');
-                id=clips.Save(clipName,clipLayout,title,CarNames[ClassId],Variant,CurrentModel,duration,data);
+                id=clips.Save(clipName,clipLayout,title,CarNames[ClassId],Variant,CurrentModel,duration,data,
+                    $"{(race.FixedConsumables?"Hotlap":"Practice Day")} · {race.StartingFuel:P0} · {race.TimeOfDay} · {Ownership} · v07a");
             }
             else if(clipView==ClipView.Rename && ChosenClip is {Info:not null} entry)
             {
@@ -230,7 +231,7 @@ public partial class Studio
         bool play=selected?.Info is {} h && MatchClip(h);
         if(selected?.Info is {} meta)
         {
-            string reason=play?$"{meta.CreatedUtc.ToLocalTime():yyyy-MM-dd HH:mm}    ·    {meta.Model}"
+            string reason=play?$"{meta.CreatedUtc.ToLocalTime():yyyy-MM-dd HH:mm}    ·    {meta.Model}  {meta.Session}"
                 :$"To play, load the same layout of {meta.Track} with {meta.Model}.";
             Label(reason,x,y+404,14,play?Dim:Warning,medium,limit:740);
         }

@@ -42,7 +42,7 @@ class ArchiveChecks(unittest.TestCase):
             MAC_APP+"Info.plist": plistlib.dumps(metadata),
             "manifest.json": stamp, "Licenses/TrackLab-LICENSE.txt": "licence",
         }
-        if self.manifest["buildId"].startswith(("0.3-", "0.4-", "0.5-", "0.6-")):
+        if self.manifest["buildId"].startswith(("0.3-", "0.4-", "0.5-", "0.6-", "0.7-")):
             mac["Xbox-controller.txt"] = "pair and test"
         for arch in ("arm64","x86_64"):
             data = MAC_APP+"Resources/data_Kf.TrackLab_macos_"+arch+"/"
@@ -67,7 +67,7 @@ class ArchiveChecks(unittest.TestCase):
                 entries[data+name] = "managed"
         hashes = []
         for target, entries in [("macOS",mac),("Windows",win)]:
-            if self.manifest["buildId"].startswith(("0.4-", "0.5-", "0.6-")):
+            if self.manifest["buildId"].startswith(("0.4-", "0.5-", "0.6-", "0.7-")):
                 movie = self.film.read_bytes()
                 if target == wrong_film:
                     movie = movie[:-1] + bytes([movie[-1] ^ 1])
@@ -136,6 +136,8 @@ class ArchiveChecks(unittest.TestCase):
     def test_rejects_private_data_even_with_valid_checksums(self):
         for target, root in (("Windows", "TrackLab/"), ("macOS", MAC_APP+"Resources/")):
             for name in ("Logs/session.txt", "PrivateTracks/project.bin", "seCreT.TRACKLAB", "Secret.json",
+                         "Preferences.cfg", "controller.cfg", "clip.tlclip", "MapReferences/source.map",
+                         "Replays/clip.tmp", "cache/circuit-postcards/private.png",
                          "backup.JSON.bak", "runs/play.jsonl", "tracklab-20261217.txt", "telemetry.sqlite3-wal"):
                 self.candidates(extra=(target, root+name))
                 with self.subTest(target=target, name=name), self.assertRaisesRegex(ValueError, "Unexpected private") as error:

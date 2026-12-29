@@ -1,5 +1,10 @@
 # TrackLab release notes
 
+## 0.7 in development
+
+- Start with a new driver and a separate preview profile. Previous versions and their saves stay untouched.
+- Choose fixed fuel and fresh tyres in Hotlap or run a changing stint in Practice Day. Damage stays active in both modes.
+
 ## [TrackLab 0.6](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.6) · Race yesterday’s lap on today’s track
 
 Build `0.6-20261229.014648` · Release 0.6 · Build 129

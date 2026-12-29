@@ -45,7 +45,8 @@ internal readonly record struct Vehicle(float Mass, float FuelMass, float Wheelb
 
     /// <summary>Can full throttle overcome gravity at the pit box on fresh tyres?</summary>
     public static bool CanLaunch(Layout layout, CarClass type, RunPlan plan,
-        TyreCompound? compound = null, float wetness = 0)
+        TyreCompound? compound = null, float wetness = 0,
+        SessionMode mode = SessionMode.PracticeDay, float? startingFuel = null)
     {
         var pit = layout.Pit;
         if (pit.Length < 2 || pit[^1].Distance <= 0) return false;
@@ -57,12 +58,13 @@ internal readonly record struct Vehicle(float Mass, float FuelMass, float Wheelb
 
         // Match ResetCar's fuel and tyre temperature. At rest there is no
         // aerodynamic or rolling drag, and steering uses no lateral grip.
-        float fuel = HotLap.FuelFor(layout, plan);
+        float fuel = startingFuel ?? HotLap.FuelFor(layout, plan, mode);
         var car = For(type);
         float cosine = 1 / MathF.Sqrt(1 + grade * grade);
         float drive = Math.Min(car.DriveForce, car.Power) / (car.Mass + car.FuelMass * fuel);
         var rubber = TyreSetup.Select(type, compound ?? TyreOptions.Default(type), Math.Clamp(wetness, 0, 1));
-        float grip = car.Grip * cosine * TyreFactor(52 + (89 - rubber.Optimum), 0) * ContactPatch(Surface.Pit).grip * rubber.Grip;
+        float grip = car.Grip * cosine * (mode == SessionMode.Hotlap ? 1 : TyreFactor(52 + (89 - rubber.Optimum), 0))
+            * ContactPatch(Surface.Pit).grip * rubber.Grip;
         return Math.Min(drive, grip) > Gravity * grade * cosine;
     }
 
@@ -476,13 +478,16 @@ public sealed partial class HotLap
                 ? Math.Clamp(-longitudinal-overrun,0,AppliedBrake*brakeForce) : 0;
             UpdateTruckBrakes(dt,mass*delivered);
         }
-        float load = Math.Min(1, demand);
-        HeatTyres(dt, load, longitudinal / grip);
-        // The slip cue starts before saturation. Mild scrub generates much
-        // less wear per metre than a sustained slide or locked wheel.
-        float scrub=TreadScrub;
-        Wear = Math.Min(1, Wear + _rubber.Wear * dt * Speed * (.000003f + .000009f * load * load + scrub * .00002f));
-        Fuel = Math.Max(0, Fuel - dt * (.000012f + Speed * (.0000016f + .0000032f * Throttle)));
+        if (!FixedConsumables)
+        {
+            float load = Math.Min(1, demand);
+            HeatTyres(dt, load, longitudinal / grip);
+            // The slip cue starts before saturation. Mild scrub generates much
+            // less wear per metre than a sustained slide or locked wheel.
+            float scrub=TreadScrub;
+            Wear = Math.Min(1, Wear + _rubber.Wear * dt * Speed * (.000003f + .000009f * load * load + scrub * .00002f));
+            Fuel = Math.Max(0, Fuel - FuelBurn(dt, Speed, Throttle));
+        }
 
         float upshift = _car.TopSpeed / (_car.Gears + 1);
         // Rolling backwards in a spin does not engage reverse.

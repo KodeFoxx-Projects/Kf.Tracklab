@@ -38,7 +38,7 @@ public partial class Studio
         Box(body,Panel,15);
         float margin=dialog==Dialog.Library?Math.Clamp((size.X-916)*.5f,14,22):28;
         float x=body.Position.X+margin,y=body.Position.Y,r=body.End.X-margin;
-        Label(dialog switch {Dialog.Save=>addingLayout?"Create layout":copySource==null?"Save circuit":"Copy track",Dialog.Library=>choosingHotlap?"Hotlap  ·  Choose a circuit":"Circuit library",_=>"Editor controls"},
+        Label(dialog switch {Dialog.Save=>addingLayout?"Create layout":copySource==null?"Save circuit":"Copy track",Dialog.Library=>choosingHotlap?ModeLabel+"  ·  Choose a circuit":"Circuit library",_=>"Editor controls"},
            x,y+41,23,Text,bold);
         IconButton(new(r-28,y+23,36,36),"close",CancelDialog,"Close  ·  Esc");
         if (dialog==Dialog.Save)

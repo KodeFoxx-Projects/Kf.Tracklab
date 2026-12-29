@@ -239,8 +239,9 @@ public partial class Studio
             if(DisplayServer.GetName()!="headless" && (drawn==lastWarmupDraw || !DisplayServer.WindowCanDraw())) return 0;
             lastWarmupDraw=drawn;
             warmupFrames--;
-            if(warmupFrames==11)
+            if(warmupFrames==FilmWarmupFrames-1)
             {
+                if(carrierPreview!=null) firstCarrierDraw=Time.GetTicksUsec();
                 ClearFilmDust();
                 PlaceCar(displayCar!,anchor,front);
                 WelcomeCamera();

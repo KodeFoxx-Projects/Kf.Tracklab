@@ -1,11 +1,11 @@
 // Stamp once per release. Checks and exports only read the committed stamp.
 import { readFileSync, writeFileSync } from 'node:fs';
 
-const series = '0.6';
-const version = `Release ${series}`;
-// Keep this in sync with Studio.IsTestBuild. Godot opens its file before Studio starts.
-const engineLog = /^(Development|Beta) /.test(version)
-    ? `user://Preview-${series}/logs/godot.log` : 'user://logs/godot.log';
+const series = '0.7';
+const version = `Development ${series}`;
+// Give Godot a clean root before its first log or cache access. Build numbers
+// change within a series, but saves must survive the next preview or patch.
+const profile = `TrackLab-${series}/${version.startsWith('Release ') ? 'Release' : 'Preview'}`;
 const timeZone = 'Europe/Brussels';
 const command = process.argv[2] ?? 'check';
 if (!['stamp', 'check', 'manifest'].includes(command) || process.argv.length > 3) {
@@ -61,7 +61,8 @@ function settings(contents, fields) {
 const files = {
     'project.godot': settings(project, {
         'config/version': shortVersion, 'config/build_id': id, 'config/build_number': number,
-        'file_logging/log_path': engineLog
+        'config/use_custom_user_dir': true, 'config/custom_user_dir_name': profile,
+        'file_logging/log_path': 'user://logs/godot.log'
     }),
     'export_presets.cfg': settings(presets, {
         'application/short_version': shortVersion,
@@ -78,6 +79,7 @@ public static class BuildInfo
 {
     public const string Version = "${version}";
     public const string Id = "${id}";
+    public const string Profile = "${profile}";
 }
 `
 };

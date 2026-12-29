@@ -20,22 +20,28 @@ public sealed partial class HotLap
 {
     /// <summary>The selected garage load for the next stop. Independent of driving pace.</summary>
     public RunPlan NextFuelPlan { get; private set; }
-    public float FuelTarget => FuelFor(_layout,NextFuelPlan);
+    public float FuelTarget => FixedConsumables ? StartingFuel : FuelFor(_layout,NextFuelPlan);
     public PitService LastService { get; private set; }
     public int CompletedStops { get; private set; }
     public bool ArrivingAtPit => _state == State.Arriving;
     public float ServiceRemaining => _state == State.Service ? _wait : 0;
 
-    internal static float FuelFor(Layout layout, RunPlan plan) => plan switch
+    internal static float FuelFor(Layout layout, RunPlan plan, SessionMode mode = SessionMode.PracticeDay) =>
+        mode == SessionMode.Hotlap ? .10f : plan switch
     {
         RunPlan.LongRun => 1,
         RunPlan.Push => .56f,
         _ => Math.Clamp(.22f + layout.Length * .000013f, .31f, .55f)
     };
 
+    // Fraction of tank at 30 m/s and 62.5% throttle, using the same burn law as Integrate.
+    public static float EstimatedLapFuel(Layout layout) => FuelBurn(layout.Length / 30, 30, .625f);
+    static float FuelBurn(float seconds, float speed, float throttle) =>
+        seconds * (.000012f + speed * (.0000016f + .0000032f * throttle));
+
     public bool QueueFuel(RunPlan plan)
     {
-        if (!HasPit || IsPractice || _state == State.Service || !Enum.IsDefined(plan) ||
+        if (FixedConsumables || !HasPit || IsPractice || _state == State.Service || !Enum.IsDefined(plan) ||
             !Vehicle.CanLaunch(_layout,_class,plan,NextCompound,TrackWetness)) return false;
         NextFuelPlan=plan;
         return true;
@@ -45,7 +51,8 @@ public sealed partial class HotLap
     {
         PitWork reason = RedStop ? PitWork.Recovery :
             SuspensionWheel>=0 ? PitWork.Suspension : HasTornTyre ? PitWork.Puncture :
-            Damage>0 ? PitWork.Repair : Fuel<=.115f ? PitWork.Fuel : Wear>=.74f ? PitWork.Wear :
+            Damage>0 ? PitWork.Repair : FixedConsumables ? PitWork.Routine :
+            Fuel<=.115f ? PitWork.Fuel : Wear>=.74f ? PitWork.Wear :
             Wear>=.55f && ConditionGrip<.84f ? PitWork.Grip : PitWork.Routine;
         // A normal set change runs concurrently with the fuel top-up.
         // Wheels, suspension and damaged panels add work to that stop.

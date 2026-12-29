@@ -224,14 +224,14 @@ public sealed partial class HotLap
         HardPush.PacePlan pace=HardPush.PacePlan.Standard)
     {
         var setup=start.Lines;
-        var car=new HotLap(circuit,layout,guide,setup.Car,setup.Plan);
-        if(start.Fuel is not (>0 and <=1) || !Enum.IsDefined(pace) ||
+        if(start.Fuel is not (>0 and <=1)) return null;
+        var car=new HotLap(circuit,layout,guide,setup.Car,setup.Plan,setup.Mode,start.Fuel);
+        if(!Enum.IsDefined(pace) ||
             pace!=HardPush.PacePlan.Standard && !HardPush.CanTestPace(setup) ||
             !car.ConfigureTyres(setup.Compound,setup.Wetness) ||
             !car.SetPaceOrder(start.Automatic && setup.Plan!=RunPlan.LongRun?PaceOrder.Plan:PaceOrder.Push)) return null;
         car.StartClimate(setup.Time);
         car.PushPace=pace;
-        car.Fuel=start.Fuel;
         car.LoadLearning(setup.Pace);
         return car;
     }
@@ -243,7 +243,8 @@ public sealed partial class HotLap
     {
         var setup=start.Lines;
         if(_chase!=null || PushPace!=HardPush.PacePlan.Standard || start.Stops!=CompletedStops || Fuel>start.Fuel ||
-            setup.Car!=_class || setup.Plan!=_plan || setup.Wetness==0 && (TrackWetness>0 || Rainfall>0) ||
+            setup.Car!=_class || setup.Plan!=_plan || setup.Mode!=Mode || setup.StartingFuel!=StartingFuel ||
+            setup.Wetness==0 && (TrackWetness>0 || Rainfall>0) ||
             setup.Compound!=Compound || setup.Wetness!=Wetness || setup.Time!=TimeOfDay ||
             setup.Active.Count!=_demonstrations.Count || setup.Choices.Count!=_lines.Count) return false;
         foreach(var pair in setup.Active)

@@ -64,7 +64,7 @@ public partial class Studio
         StopStrategy();
         pitCalled=true;
         if(race.NeedsRecovery || race.ArrivingAtPit || race.ServiceRemaining>0) return;
-        if(race.Damage==0 && ServiceReason(race.Fuel,race.Wear,race.ConditionGrip) is string reason)
+        if(race.Damage==0 && !race.FixedConsumables && ServiceReason(race.Fuel,race.Wear,race.ConditionGrip) is string reason)
         {
             bool fuel=reason=="fuel";
             Brief(FormattableString.Invariant($"Box for {reason} · fuel {race.Fuel:P0} · wear {race.Wear:P0} · grip {race.TyreGripFactor:P0}"));

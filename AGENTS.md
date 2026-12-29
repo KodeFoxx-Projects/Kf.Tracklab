@@ -1,6 +1,6 @@
 # TrackLab development
 
-Work on `release/0.6` for Windows x64 and universal macOS. Keep `main` in sync with verified changes. Leave published branches and tags through 0.5 intact. Use an isolated test profile for probes and keep personal circuit files, telemetry, local map references, logs and credentials out of commits. Use `logging.md` for local run diagnostics. Confirm Windows behaviour on Windows before claiming a Windows playtest.
+Work on `release/0.7` for Windows x64 and universal macOS. Keep `main` in sync with verified changes. Leave published branches and tags through 0.6 intact. Use an isolated test profile for probes and keep personal circuit files, telemetry, local map references, logs and credentials out of commits. Use `logging.md` for local run diagnostics. Confirm Windows behaviour on Windows before claiming a Windows playtest.
 
 ## YAGNI and verification
 
@@ -42,7 +42,7 @@ When Yves asks to swarm, split the release into independent areas, name the owne
 
 In every TrackLab session on Windows and Mac, use the following nested bullet format for progress updates and the final status. During active work update roughly every minute and at milestones. Give the actual agent or team name, including the lead. Only list people or agents doing the work.
 
-- Overall 0.6 progress 8/60 (13%) — current work and blockers
+- Overall 0.7 progress 8/60 (13%) — current work and blockers
   - `windows_qa`: Verified 120/120 images. Describe the finding and next step.
   - `runtime`: Verified 5/5 workflow tests. Describe the finding and next step.
   - `suites`: Verified 41/41 records. Describe the finding and next step.
@@ -54,13 +54,13 @@ The numbers and names above are examples. Use live counts from all scoped GitHub
 
 - Show the release number and percentage with its denominator, such as closed issues out of total scoped issues. Explain changes to scope.
 - Give each agent or team its own bullet with its name, task, percentage or verified check count, findings and next action. Label estimates as estimates. Identify completed work and how the lead integrated it.
-- Include the lead’s work, tests run, branch pushes and remaining blockers. Keep engineering evidence in the relevant 0.6 issue and hands-on results in #195.
+- Include the lead’s work, tests run, branch pushes and remaining blockers. Keep engineering evidence in the relevant 0.7 issue and hands-on results in #195.
 
 ## GitHub progress
 
-When a new bug surfaces, check existing issues first. Update the matching issue or file a new 0.6 bug with the affected build, observed and expected behaviour, reproduction steps and redacted evidence. Record the priority, link related tests and distinguish confirmed facts from suspected causes. Include the issue in the release totals.
+When a new bug surfaces, check existing issues first. Update the matching issue or file a new 0.7 bug with the affected build, observed and expected behaviour, reproduction steps and redacted evidence. Record the priority, link related tests and distinguish confirmed facts from suspected causes. Include the issue in the release totals.
 
-Push each verified checkpoint to `origin/release/0.6`, then fast-forward `origin/main` to that same tested commit. Read both tips back. If either has advanced independently, integrate the new work and verify again before syncing. Respect branch protection and use a pull request where required. Do this throughout the session so work can continue on another machine. Fetch and integrate concurrent changes without force-pushing. Report any unpublished work and the reason it is pending.
+Push each verified checkpoint to `origin/release/0.7`, then fast-forward `origin/main` to that same tested commit. Read both tips back. If either has advanced independently, integrate the new work and verify again before syncing. Respect branch protection and use a pull request where required. Do this throughout the session so work can continue on another machine. Fetch and integrate concurrent changes without force-pushing. Report any unpublished work and the reason it is pending.
 
 Before closing an issue, read its live description and every comment. Check for additional task lists in both. Update each original checklist, including follow-up lists in comments, and read back the changed entries. Check each verified item in the body, preserving the author's wording and unrelated edits. Leave partial or untested work unchecked. For a hardware check, link the outstanding item to the current release testing issue and specify the device, setup and expected result.
 
@@ -70,7 +70,7 @@ Close completed issues once the evidence is verified. Explain why the issue is r
 
 ### Windows handoff on every development machine
 
-For 0.6, keep engineering evidence on the relevant issue. #189 is the closed 0.5 engineering record. [#195](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/195) is the single manual player-testing checklist for Windows and Mac. Move hands-on items into #195 with source links and stable test IDs. Link back from the original issue, preserve the requested test and report its status. Keep unresolved defects, automated tests and profiling work with engineering. Use this split for the handoff instructions below.
+For 0.7, keep engineering evidence on the relevant issue. #189 is the closed 0.5 engineering record. [#195](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/195) is the single manual player-testing checklist for Windows and Mac. Move hands-on items into #195 with source links and stable test IDs. Link back from the original issue, preserve the requested test and report its status. Keep unresolved defects, automated tests and profiling work with engineering. Use this split for the handoff instructions below.
 
 Before implementation, sort new feedback into the relevant release issues, preserve the original requests and reread the updated tasks and comments. Keep one hands-on QA checklist per release. Give the tester the exact build, commit, setup, linked source issues, hardware, repeatable steps, expected result and a place to record a failure.
 

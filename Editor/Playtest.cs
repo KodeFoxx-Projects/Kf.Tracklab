@@ -39,8 +39,8 @@ public partial class Studio
     void StartLog(string profile,bool testRun)
     {
         string? reports = testRun ? null : OS.HasFeature("editor") ?
-            ProjectSettings.GlobalizePath("res://Builds/Logs") :
-            OperatingSystem.IsWindows() ? Path.Combine(Path.GetDirectoryName(OS.GetExecutablePath())!, "Logs") :
+            ProjectSettings.GlobalizePath("res://Builds/Logs/"+BuildInfo.Profile) :
+            OperatingSystem.IsWindows() ? Path.Combine(Path.GetDirectoryName(OS.GetExecutablePath())!, "Logs", BuildInfo.Profile) :
             Path.Combine(profile, "Logs", "Sessions");
         playtest = new RunLog(profile,reports,deferSamples:true);
         string gpu = RenderingServer.GetVideoAdapterName();

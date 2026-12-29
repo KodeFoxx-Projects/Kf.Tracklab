@@ -97,9 +97,13 @@ public partial class Studio
         await Choose(530,292);
         await Choose(480,361);
         Check(hotlapPlan.RubberedIn && hotlapPlan.ClockMultiplier==30,"opening rubber and clock selection");
+        Check(hotlapPlan.Session==SessionMode.Hotlap && hotlapPlan.Fuel==.1f,"fixed low start");
+        await Choose(514,151);
+        await Choose(315,223);
+        Check(hotlapPlan.Session==SessionMode.PracticeDay && hotlapPlan.Fuel==.25f,"day fuel choice");
         await capture("Setup-Review");
         await Launch();
-        Check(changingWeather && schedule!=null && sky==4 && slotTicks==7200 && race.TrackWetness==1 &&
+        Check(race.Mode==SessionMode.PracticeDay && race.StartingFuel==.25f && changingWeather && schedule!=null && sky==4 && slotTicks==7200 && race.TrackWetness==1 &&
             race.Compound==TyreCompound.Wet && model.Compound==race.Compound,"wet start, timer and automatic set");
         Check(ghostCar==null && ghostBest==null && lineKey.Contains("-variable-") && pendingLines==null &&
             coach==null && times.Best[0]==0,"no fixed leaderboard, lessons or ghost");
@@ -150,7 +154,7 @@ public partial class Studio
         await Choose(565,405);
         await capture("Kyalami-Review");
         await Launch();
-        Check(world.SolarGlare==0 && race.TrackWetness==1,"Kyalami night in heavy rain");
+        Check(race.FixedConsumables && race.Fuel==.1f && world.SolarGlare==0 && race.TrackWetness==1,"Kyalami night in heavy rain");
         await capture("Kyalami-Night");
         // A preview must not change the active stint. Only an explicit drive
         // may retire the timed session, with the original wet road intact.

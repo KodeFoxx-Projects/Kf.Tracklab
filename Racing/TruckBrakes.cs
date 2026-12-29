@@ -43,7 +43,7 @@ public sealed partial class HotLap
             {
                 // About 0.55 L/s during typical Zolder braking events.
                 float litres=Math.Min(SprayWater,dt*(.40f+.51f*AppliedBrake));
-                SprayWater-=litres;
+                if (!FixedConsumables) SprayWater-=litres;
                 BrakeTemperature-=litres*9.5f;
                 Spraying=SprayWater>0;
             }

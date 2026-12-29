@@ -51,7 +51,13 @@ public partial class Studio
 
     string timingFile="";
     // A rename keeps the car's knowledge. A geometric edit starts a new leaderboard.
-    string DryTimingKey=>LapRecords.Key(track,layout,carClass)+(race.TimeOfDay==TrackTime.Day?"":"-"+race.TimeOfDay)
+    // The track prefix still identifies the map in history. Comparisons require
+    // the same physics, session, starting tyre, fuel and clock settings.
+    string SessionKey(SessionMode mode,float fuel,TyreCompound tyre,int clock)=>
+        LapRecords.Key(track,layout,carClass)+FormattableString.Invariant(
+            $"-v07a-{mode}-f{BitConverter.SingleToInt32Bits(fuel):X8}-{tyre}-c{clock}-p{(int)program}");
+    string startKey="";
+    string DryTimingKey=>startKey+(race.TimeOfDay==TrackTime.Day?"":"-"+race.TimeOfDay)
         +(race.StartedRubberedIn?"-rubbered":"");
     void ReadRecords()
     {

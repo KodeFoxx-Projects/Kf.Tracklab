@@ -75,12 +75,19 @@ public partial class Studio
         showroomYaw=.85f; showroomPitch=.40f;
         ShowCar(carClass);
     }
-    void StartSession(TrackTime time=TrackTime.Day,int clockRate=0,bool? rubberedIn=null)
+    void StartSession(TrackTime time=TrackTime.Day,int clockRate=0,bool? rubberedIn=null,
+        SessionMode mode=SessionMode.PracticeDay,float? fuel=null)
     {
         var plan=dialog==Dialog.StartReview?hotlapPlan:null;
+        if(plan!=null)
+        {
+            mode=plan.Session;
+            fuel=plan.Fuel;
+            chosenMode=mode;
+        }
         float water=plan?.Water??wetness;
         var set=plan==null?SelectedCompound:plan.Manual??SuggestedAt(water);
-        if(practice==null && !Vehicle.CanLaunch(layout,carClass,program,set,water))
+        if(practice==null && !Vehicle.CanLaunch(layout,carClass,program,set,water,mode,fuel))
         {
             Notify("Pit lane too steep. Flatten the pit straight or choose another car.");
             return;
@@ -98,7 +105,7 @@ public partial class Studio
             selectedTyres=plan.Manual;
         }
         Open(Dialog.None);
-        race=practice?.Race??new HotLap(track,layout,guide!,carClass,program){AutoDrive=autopilot, ExternalRecovery=true,MechanicalTrouble=mechanicalTrouble};
+        race=practice?.Race??new HotLap(track,layout,guide!,carClass,program,mode,fuel){AutoDrive=autopilot, ExternalRecovery=true,MechanicalTrouble=mechanicalTrouble};
         if(practice==null && !race.ConfigureTyres(set,water))
             throw new InvalidOperationException("Cannot fit selected tyres at session start");
         ulong prepared=Time.GetTicksUsec();
@@ -165,11 +172,13 @@ public partial class Studio
         if(!BeginCircuitFlyover()) StartControl();
         playtest?.Write("frame-time",FormattableString.Invariant(
             $"session setupMs={(prepared-sessionStart)*.001:F2} surfaceMs={(surfaceReady-prepared)*.001:F2} recordsMs={(recordsReady-surfaceReady)*.001:F2} telemetryMs={(telemetryReady-recordsReady)*.001:F2} sceneMs={(carReady-telemetryReady)*.001:F2} voicesMs={(voicesReady-carReady)*.001:F2} audioMs={(soundReady-voicesReady)*.001:F2} controlMs={(Time.GetTicksUsec()-soundReady)*.001:F2}"));
-        store.Log($"Started {carClass} / {program} / {(autopilot?"AI":"manual")} / {track.Name}");
+        store.Log($"Started {race.Mode} at {race.StartingFuel:P0} / {carClass} / {program} / {(autopilot?"AI":"manual")} / {track.Name}");
     }
     void RestartTrack(int? weather=null)
     {
         var time=race.TimeOfDay;
+        var mode=race.Mode;
+        float fuel=race.StartingFuel;
         int rate=SessionClockRate;
         bool? prepared=race.RubberActive?race.StartedRubberedIn:null;
         EndSession(); // Flush the old recording, records and lessons under the original conditions.
@@ -178,7 +187,7 @@ public partial class Studio
             conditions=next;
             ChooseRubber(SuggestedCompound);
         }
-        StartSession(time,rate,prepared);
+        StartSession(time,rate,prepared,mode,fuel);
     }
     void EndSession()
     {

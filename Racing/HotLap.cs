@@ -6,6 +6,9 @@ namespace TrackLab;
 /// <summary>Partial begins at pit exit. Provisional becomes Valid only at a clean flying-lap finish.</summary>
 public enum SplitStatus { Empty, Partial, Practice, Provisional, Valid, Invalid }
 
+/// <summary>Full-session rules, independent of pace orders and single-corner drills.</summary>
+public enum SessionMode { Hotlap, PracticeDay }
+
 /// <summary>One fixed-step track session. Distances use metres and all clocks use seconds.</summary>
 public sealed partial class HotLap
 {
@@ -35,6 +38,9 @@ public sealed partial class HotLap
     public float TyreTemp { get; private set; }
     public float Wear { get; private set; }
     public float Fuel { get; private set; }
+    public SessionMode Mode { get; }
+    public bool FixedConsumables => Mode == SessionMode.Hotlap;
+    public float StartingFuel { get; }
     public int Gear { get; private set; }
     public float Steering { get; private set; }
     internal float RequestedSteering { get; private set; }
@@ -111,10 +117,15 @@ public sealed partial class HotLap
         _ => "LONG RUN"
     };
 
-    public HotLap(Circuit track, Layout layout, RaceLine line, CarClass car, RunPlan plan)
+    public HotLap(Circuit track, Layout layout, RaceLine line, CarClass car, RunPlan plan,
+        SessionMode mode = SessionMode.PracticeDay, float? startingFuel = null)
     {
         if (!track.Closed || layout.Length <= 0 || layout.Road.Length < 3)
             throw new ArgumentException("Hot laps require a closed circuit.");
+        if (!Enum.IsDefined(mode)) throw new ArgumentOutOfRangeException(nameof(mode));
+        Mode = mode;
+        StartingFuel = startingFuel ?? FuelFor(layout, plan, mode);
+        if (StartingFuel is not (> 0 and <= 1)) throw new ArgumentOutOfRangeException(nameof(startingFuel));
         _circuit = track;
         _layout = layout;
         _line = line;
@@ -196,7 +207,7 @@ public sealed partial class HotLap
         LapLimit = null;
         ClearSplits();
         FitTyres(tyres);
-        Fuel = serviced ? LastService.FuelAfter : FuelFor(_layout,_plan);
+        Fuel = serviced ? LastService.FuelAfter : StartingFuel;
         _observing = -1;
     }
 
@@ -287,7 +298,7 @@ public sealed partial class HotLap
         if (AutoDrive && !PitRequested) Observe(previous);
         else _observing = -1;
         UpdateClock(progress, dt);
-        if (AutoDrive && (Fuel < .09f || Wear > .80f || SprayLow)) RequestPit();
+        if (AutoDrive && !FixedConsumables && (Fuel < .09f || Wear > .80f || SprayLow)) RequestPit();
     }
 
     private void UpdatePit()
