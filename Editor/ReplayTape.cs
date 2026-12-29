@@ -22,7 +22,7 @@ public partial class Studio
         int Camera,int Fleet,Transform3D Truck,Transform3D Bed,ClipEvent Events,int MarkTick=0,
         float OrthoSize=0,float Far=4500,int Strikes=0,float TruckPitch=0,float CabRoll=0,
         ClipTyres? Tyres=null,int RimMask=-1,int RimOnset=0,ImpactCue Cue=default,
-        SplitStatus? Timing=null,int Owners=0);
+        SplitStatus? Timing=null,int Owners=0,CircuitWorld.SkyState? Sky=null);
 
     sealed partial class ReplayTape
     {
@@ -158,6 +158,6 @@ public partial class Studio
             camera.Projection==Camera3D.ProjectionType.Orthogonal?camera.Size:0,camera.Far,
             Tyres:body==doubleCar?null:new(race.TyreAt(0),race.TyreAt(1),race.TyreAt(2),race.TyreAt(3)),
             RimMask:body.RimContacts,RimOnset:rimOnset,Cue:wallCue,
-            Timing:changingWeather?SplitStatus.Practice:race.SectorStatus,Owners:owners));
+            Timing:changingWeather?SplitStatus.Practice:race.SectorStatus,Owners:owners,Sky:world.CurrentSky));
     }
 }

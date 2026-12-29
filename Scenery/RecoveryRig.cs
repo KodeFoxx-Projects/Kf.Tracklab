@@ -454,7 +454,7 @@ public partial class RecoveryRig : Node3D
 
     // Called after placing the live carrier, before attaching its load.
     // Never integrate distance across the cut from the circuit to the pits.
-    internal float Drive(float dt,V heading,CircuitWorld terrain,bool pit)
+    internal float Drive(float dt,V heading,CircuitWorld terrain,bool pit,Func<V,float>? deckHeight=null)
     {
         var point=new V(Position.X,Position.Z);
         bool cut=lastHeading==default || inPit!=pit || dt<=0;
@@ -467,8 +467,11 @@ public partial class RecoveryRig : Node3D
         steering=cut?0:float.Lerp(steering,Math.Clamp(curvature,-.065f,.065f),1-MathF.Exp(-14*dt));
         float acceleration=cut || speed==0?0:(velocity-speed)/dt;
         pitch=cut?0:float.Lerp(pitch,Math.Clamp(acceleration*.001f,-.008f,.008f),1-MathF.Exp(-9*dt));
+        // A bridge shares its plan coordinates with the lake or lower road.
+        // Keep suspension and roll on the same deck as the carrier body.
+        float Floor(V spot)=>deckHeight?.Invoke(spot)??terrain.HeightAt(spot);
         var lateral=SurfaceMap.Right(heading)*HalfTrack;
-        float bank=terrain.HeightAt(point+lateral)-terrain.HeightAt(point-lateral);
+        float bank=Floor(point+lateral)-Floor(point-lateral);
         Rotation=new(Rotation.X+pitch,Rotation.Y,MathF.Atan2(bank,2*HalfTrack));
         var pose=Transform;
         Span<float> travel=stackalloc float[6];
@@ -477,7 +480,7 @@ public partial class RecoveryRig : Node3D
         {
             var axle=wheels[i].Position;
             var ground=pose*new Vector3(axle.X,0,axle.Z);
-            float height=terrain.HeightAt(new V(ground.X,ground.Z))-(pit?.1f:0);
+            float height=Floor(new V(ground.X,ground.Z))-(pit?.1f:0);
             travel[i]=(height-ground.Y)/pose.Basis.Y.Y;
             lift=Math.Max(lift,travel[i]-.05f);
             // Measure each wheel's own path, including the slope. Suspension

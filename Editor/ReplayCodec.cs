@@ -128,8 +128,10 @@ public partial class Studio
             // TLR4 keeps timing eligibility and mixed-control laps through trims.
             // TLR5 adds one motion byte per recorded tyre. Older clips have no lock/spin sample.
             const int original=0x31524c54, suspension=0x32524c54, contacts=0x33524c54, timing=0x34524c54, motion=0x35524c54;
-            int format=Integer(motion,original,motion);
-            Require(format==original || truck && format==suspension || format==contacts || format==timing || format==motion);
+            // TLR6 keeps the observed light rig. No sky is inferred when resaving older tapes.
+            const int atmosphere=0x36524c54;
+            int format=Integer(atmosphere,original,atmosphere);
+            Require(format is original or contacts or timing or motion or atmosphere || truck && format==suspension);
             byte[] fingerprint=Convert.FromHexString(key);
             if(input!=null) Require(input.ReadBytes(fingerprint.Length).AsSpan().SequenceEqual(fingerprint));
             else output!.Write(fingerprint);
@@ -167,6 +169,13 @@ public partial class Studio
                 {
                     int status=Integer((int?)f.Timing??-1,-1,(int)SplitStatus.Invalid);
                     frame=frame with { Timing=status<0?null:(SplitStatus)status, Owners=Integer(f.Owners,0,3) };
+                }
+                if(format>=atmosphere && Flag(f.Sky.HasValue))
+                {
+                    var sky=f.Sky.GetValueOrDefault();
+                    float rain=Number(sky.Rain);
+                    float? sun=Flag(sky.Sun.HasValue)?Number(sky.Sun.GetValueOrDefault()):null;
+                    frame=frame with { Sky=new(rain,sun,Number(sky.Hour,0,24),Flag(sky.Moving)) };
                 }
                 Require(frame.MarkTick>=endTick);
                 if(i==0) startTick=frame.MarkTick;

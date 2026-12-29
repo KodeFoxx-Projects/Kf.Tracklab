@@ -396,7 +396,7 @@ public partial class Studio
         var approach=carrierPath.Forward;
         var inward=carrierPath.Inward;
         PlaceCarrier(rig!,driver.Point,driver.Heading,road:VehicleRoadIndex);
-        float velocity=rig!.Drive(dt,driver.Heading,world,false);
+        float velocity=rig!.Drive(dt,driver.Heading,world,false,layout.HasBridge?model.DebrisHeight:null);
         float deploy=Mathf.SmoothStep(0,.29f,lift)*(1-Mathf.SmoothStep(.77f,.985f,lift));
         rig.SetBed(deploy,lift>=1,carHalfWidth,carHalfLength);
         var deck=OnDeck();

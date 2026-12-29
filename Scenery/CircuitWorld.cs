@@ -650,7 +650,7 @@ public partial class CircuitWorld : Node3D
                         float glow = clamp(dot(ray,sun),0.,1.);
                         // The atmosphere follows the rain. The road can stay
                         // wet in sunshine, with drier grooves under the tyres.
-                        float water=wetness;
+                        float water=water_coords.x<0.?water_coords.w:wetness;
                         if(water_coords.x>0.) {
                             vec2 cell=vec2(road_distance*water_coords.x+water_coords.y,
                                            .5+clamp(UV.y,-1.,1.)*water_coords.z);
@@ -663,7 +663,7 @@ public partial class CircuitWorld : Node3D
                         if(water>0.) {
                             // Resolve the physics map's shallow depressions.
                             // Break up only the pool edges at sub-cell scales.
-                            float bulk=water_coords.x>0.?water_coords.w:wetness;
+                            float bulk=water_coords.x>0.?water_coords.w:water;
                             float relative=water/max(.08,bulk);
                             float edge=noise(xz*.72)*(1.-smoothstep(.15,.80,px));
                             pool=smoothstep(.90,1.04,relative+.16*edge);

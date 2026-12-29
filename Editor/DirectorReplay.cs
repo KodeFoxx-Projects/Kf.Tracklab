@@ -15,6 +15,7 @@ public partial class Studio
         internal Camera3D.ProjectionType Projection;
         internal float Fov,Near,Far,Size;
         internal float Rain,Rush;
+        internal CircuitWorld.SkyState Sky;
         internal bool Weather, Spray, Lens, Scrubbing;
         internal bool Model,Double,Truck,Ghost,Route,Playing=true,KeyFocus,Pad;
         internal Rect2 Focus;
@@ -48,7 +49,7 @@ public partial class Studio
             Near=camera.Near,Far=camera.Far,Size=camera.Size,
             Model=model.Visible,Double=doubleCar?.Visible==true,Truck=rig?.Visible==true,
             Ghost=ghostCar?.Visible==true,Route=route.Visible,
-            Rain=rainLevel,Weather=weatherActive,Spray=spray?.Visible==true,Lens=lensRain?.Visible==true,
+            Sky=world.CurrentSky,Rain=rainLevel,Weather=weatherActive,Spray=spray?.Visible==true,Lens=lensRain?.Visible==true,
             Rush=rainLevel>0?rainPaint.GetShaderParameter(rainRushParam).AsSingle():0,
             KeyFocus=keyboardFocus,Pad=usingPad,Focus=padArea
         };
@@ -86,7 +87,8 @@ public partial class Studio
         CabinRain(model.InCabin);
         ShowRain(rainTime,p.Rush);
         weatherActive=p.Weather;
-        world.UpdateTrackWater(race,changingWeather);
+        world.UpdateTrackWater(race);
+        world.ApplySky(p.Sky);
         world.RoadLights(race.TrackWetness>0 && !inRecovery?model:null);
         if(spray!=null) spray.Visible=p.Spray;
         if(lensRain!=null) lensRain.Visible=p.Lens;
@@ -129,7 +131,9 @@ public partial class Studio
         if(p.Index!=i)
         {
             SetRainIntensity(a.Rain);
-            if(p.Index<0 || tape[p.Index].Wetness!=a.Wetness) world.WetSurface(a.Wetness);
+            if(a.Sky is {} sky) world.ApplySky(sky);
+            else world.WetSurface(a.Wetness); // Legacy clips used bulk water as their lighting cue.
+            world.ReplayWater(a.Wetness);
             var history=tape.Strikes(i);
             if(p.Index<0 || !history.SequenceEqual(tape.Strikes(p.Index)) || tape[p.Index].Stops!=a.Stops ||
                 i<p.Index && !SameReplayWheels(tape.Wheels(p.Index),tape.Wheels(i)))

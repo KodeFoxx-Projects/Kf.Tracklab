@@ -191,6 +191,27 @@ public partial class CircuitWorld
         _finish.SetShaderParameter(_waterParams,_waterCoords);
     }
 
+    // The light rig samples the air at 8 Hz. Record what the camera saw,
+    // separately from the rain streaks and the water remaining on the road.
+    internal readonly record struct SkyState(float Rain,float? Sun,float Hour,bool Moving);
+    internal SkyState CurrentSky=>new(_rain,_sunshine,_hour,_movingClock);
+
+    internal void ApplySky(SkyState sky)
+    {
+        SetClockHour(sky.Hour,sky.Moving);
+        if(sky.Sun is float sun) UpdateAtmosphere(sky.Rain,1-sun,sun);
+        else WetSurface(sky.Rain);
+    }
+
+    internal void ReplayWater(float bulk)
+    {
+        // Clips store bulk water only. Never sample the live lap's tyre grooves.
+        var coords=new Vector4(-1,0,0,bulk);
+        if(_waterCoords==coords) return;
+        _waterCoords=coords;
+        _finish.SetShaderParameter(_waterParams,coords);
+    }
+
     void UpdateAtmosphere(float rain,float cloud,float? sunshine=null)
     {
         if(_rain==rain && _overcast==cloud && _sunshine==sunshine) return;
