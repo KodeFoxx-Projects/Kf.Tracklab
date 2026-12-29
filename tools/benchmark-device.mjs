@@ -26,34 +26,54 @@ function deviceFields(message, renderer) {
     return {name,vendor,method,api,os,driver,status};
 }
 
-export function measuredDevice(temp, renderer, samples) {
+const deviceError=()=>new Error('Missing, ambiguous or unsafe benchmark device data');
+
+function* benchmarkEvents(temp) {
     // Older builds do not emit these events. Leave those reports unchanged.
     const profiles=readdirSync(temp,{withFileTypes:true}).filter(p=>p.isDirectory() && /^TrackLab-test-[a-f0-9]{32}$/.test(p.name));
     if (!profiles.length) return;
-    const error=()=>new Error('Missing, ambiguous or unsafe benchmark device data');
-    if (profiles.length!==1) throw error();
+    if (profiles.length!==1) throw deviceError();
     const runs=join(temp,profiles[0].name,'runs');
     const info=lstatSync(runs,{throwIfNoEntry:false});
     if (!info) return;
-    if (!info.isDirectory()) throw error();
+    if (!info.isDirectory()) throw deviceError();
     const logs=readdirSync(runs).filter(n=>/^tracklab-\d{8}T\d{6}\.\d{7}Z-[a-f0-9]{32}\.jsonl$/.test(n));
     if (!logs.length) return;
-    if (logs.length!==1) throw error();
+    if (logs.length!==1) throw deviceError();
     const file=join(runs,logs[0]);
     const stat=lstatSync(file);
-    if (!stat.isFile() || stat.size>4*1024*1024) throw error();
-    const devices=[];
+    if (!stat.isFile() || stat.size>4*1024*1024) throw deviceError();
     for (const line of readFileSync(file,'utf8').split(/\r?\n/)) {
         if (!line) continue;
         let record;
-        try { record=JSON.parse(line); } catch { throw error(); }
+        try { record=JSON.parse(line); } catch { throw deviceError(); }
+        yield record;
+    }
+}
+
+// An unfocused opening pauses its clock. Report only fixed event counts
+// before the disposable profile is removed, never a private log line.
+export function introFocus(temp) {
+    let suspends=0, resumes=0, found=false;
+    for (const record of benchmarkEvents(temp)) {
+        found=true;
+        if (record?.kind!=='focus') continue;
+        if (record.message==='Suspended frame sampling') suspends++;
+        if (record.message==='Resumed frame sampling') resumes++;
+    }
+    return found ? `focus suspends ${suspends}, resumes ${resumes}` : 'focus unknown';
+}
+
+export function measuredDevice(temp, renderer, samples) {
+    const devices=[];
+    for (const record of benchmarkEvents(temp)) {
         if (record?.kind!=='benchmark-device') continue;
         const device=deviceFields(record.message,renderer);
-        if (!device) throw error();
+        if (!device) throw deviceError();
         devices.push(device);
     }
     if (!devices.length) return;
     if (devices.length!==samples || devices.some(d=>JSON.stringify(d)!==JSON.stringify(devices[0])))
-        throw error();
+        throw deviceError();
     return devices[0];
 }

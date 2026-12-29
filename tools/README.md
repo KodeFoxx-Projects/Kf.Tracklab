@@ -10,6 +10,19 @@ On Windows, run `python -B tools/package_windows.py Builds/QA07/Windows130AE Bui
 
 Run `python -B tools/verify.py --player "<extracted TrackLab.exe>" session director-replay autosave` against the extracted player. The preview helper never publishes a release. Use the paired Windows and Mac archive checks for release candidates.
 
+### Zolder GT frame pacing
+
+Run one command at a time from the repository. Use a visible desktop, leave the player in focus and keep other GPU jobs idle. Each command launches three isolated 62-second drives with Dummy audio. Replace `GAME` with the extracted executable.
+
+```text
+node tools/track-benchmark.mjs GAME 1280x800 native 62 1 --zolder-recovery --stop-on-invalid
+node tools/track-benchmark.mjs GAME 1280x800 native 62 1 --zolder-rear --stop-on-invalid
+```
+
+The recovery route plays the opening, checks the first garage return in heavy rain, repeats it, then changes to dry. Rear starts directly in the TV benchmark and compares wet, preloaded wet and dry. Local shader and driver caches can survive a launch. Compare runs within the same route. Append `--disable-vsync` for a separate display control.
+
+In the private benchmark folder, inspect `summary.json` for `valid`, `venueDrawMs`, `firstRear`, `peak`, `over50`, `meanMet` and `p95Met`. The recovery startup clock includes the movie. Only compare valid rows. A successful process can still miss a frame target. If the opening times out, the runner reports focus suspensions and resumes when available. Exclude that launch. Keep raw logs private. Without either Zolder option the [three-venue matrix](../docs/Rendering-review.md) is unchanged.
+
 ### Choose a check
 
 If a session check fails, the archive verifier looks up the fixed assertion text in the local `Editor/SessionVerification.cs`. A unique match gives a line number in this checkout. Use the same commit as the player. Dynamic messages and the driving context stay private.

@@ -1,6 +1,6 @@
 // Run a matched matrix on the unpacked game. No changes to player profiles.
 import {spawnSync} from 'node:child_process';
-import {measuredDevice} from './benchmark-device.mjs';
+import {introFocus, measuredDevice} from './benchmark-device.mjs';
 import {mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {basename, resolve, join} from 'node:path';
 
@@ -30,26 +30,36 @@ const [game, size='1920x1080', profile='balanced', seconds='15', car='0', ...opt
 const warmWet=options.includes('--warm-wet');
 const disableSync=options.includes('--disable-vsync');
 const stopOnInvalid=options.includes('--stop-on-invalid');
+const recovery=options.includes('--zolder-recovery');
+const rear=options.includes('--zolder-rear');
+const zolder=recovery || rear;
 const targetFps=process.platform==='darwin'?30:60;
-if (!game || options.length!==Number(warmWet)+Number(stopOnInvalid)+Number(disableSync) ||
+if (!game || options.length!==Number(warmWet)+Number(stopOnInvalid)+Number(disableSync)+Number(zolder) ||
+    zolder && (seconds!=='62' || car!=='1' || profile!=='native' || warmWet) ||
     !/^\d{3,5}x\d{3,5}$/.test(size) || !['balanced','low','native'].includes(profile)
     || !/^(?:[1-9]\d|1[0-9]{2})$/.test(seconds) || !/^[0-4]$/.test(car)) {
-    throw Error('Usage: node tools/track-benchmark.mjs GAME [1920x1080] [balanced|low|native] [10–199 seconds] [0|1|2|3|4] [--warm-wet] [--stop-on-invalid] [--disable-vsync]');
+    throw Error('Usage: node tools/track-benchmark.mjs GAME [1920x1080] [balanced|low|native] [10–199 seconds] [0|1|2|3|4] [--warm-wet] [--stop-on-invalid] [--disable-vsync]\nFor Zolder use GAME 1280x800 native 62 1 with --zolder-recovery or --zolder-rear instead of --warm-wet.');
 }
 const dir=mkdtempSync(resolve('TrackLab-benchmark-'));
 console.log('Private local benchmark logs in',basename(dir));
 console.log('Keep raw logs local. Review summary.json before sharing.');
 const setting = profile==='low'?'--low-power':profile==='native'?'--quality=2':'--quality=1';
 const rows=[];
-matrix: for (const [venue,route] of [['Heathrow','--venue=heathrow'],['Antwerp','--venue=antwerp'],['Spa','--track=4']]) {
-    for (const camera of ['chase','tv']) for (const rain of [0,3]) {
-        const name = [venue,camera,rain?'wet':'dry'].join('-');
+const venues=zolder ? [['Zolder','--track=5']] : [['Heathrow','--venue=heathrow'],['Antwerp','--venue=antwerp'],['Spa','--track=4']];
+matrix: for (const [venue,route] of venues) {
+    const weather=zolder ? ['wet',rear?'primed':'repeat','dry'] : ['dry','wet'];
+    for (const camera of zolder?['tv']:['chase','tv']) for (const pass of weather) {
+        const rain=pass==='dry'?0:3;
+        const prime=pass==='primed' || warmWet && rain>0;
+        const name = [venue,camera,pass].join('-');
         const log = join(dir,name+'.log');
         const args=['--windowed','--resolution',size,'--audio-driver','Dummy','--log-file',log,
-            '--','--tv-test',route,'--layout=0','--car='+car,setting,'--filter=0','--rain='+rain,'--seconds='+seconds];
+            '--',...(recovery ? ['--smoke','--intro-probe','--hold-size'] : ['--tv-test']),
+            route,'--layout=0','--car='+car,setting,'--filter='+(zolder?1:0),'--rain='+rain,'--seconds='+seconds];
+        if (zolder) args.push('--tow');
         if (disableSync) args.unshift('--disable-vsync');
         if (camera==='chase') args.push('--chase');
-        if (warmWet && rain) args.push('--warm-wet');
+        if (prime) args.push('--warm-wet');
         if (stopOnInvalid) args.push('--stop-on-invalid');
         const temp=mkdtempSync(join(dir,'private-'));
         let lines,render,end,samples,device;
@@ -57,9 +67,12 @@ matrix: for (const [venue,route] of [['Heathrow','--venue=heathrow'],['Antwerp',
         const entry=key=>fields(lines.find(line=>line.startsWith(key+' '))??'');
         try {
             const run=spawnSync(resolve(game),args,{timeout:(Number(seconds)+100)*1000,encoding:'utf8',
-                env:{...process.env,TMP:temp,TEMP:temp,TMPDIR:temp}});
+                windowsHide:true,env:{...process.env,TMP:temp,TEMP:temp,TMPDIR:temp,APPDATA:temp,LOCALAPPDATA:temp}});
+            console.log(name,'PID',run.pid,'exit',run.status);
             if (run.error) throw run.error;
             lines=readFileSync(log,'utf8').split(/\r?\n/);
+            if (recovery && lines.some(line=>line.includes('InvalidOperationException: Intro timeout')))
+                throw Error('Intro timeout in '+basename(log)+', '+introFocus(temp));
             if (run.status!==0 || lines.some(line=>/^\s*((SCRIPT )?ERROR:|FATAL:|Unhandled exception)/.test(line)))
                 throw Error('Check '+basename(log)+' before continuing');
             render=entry('TV_RENDER'); end=entry('TV_DONE');
@@ -85,7 +98,7 @@ matrix: for (const [venue,route] of [['Heathrow','--venue=heathrow'],['Antwerp',
         }
         if (disableSync && render.vsync!=='Disabled')
             throw Error('Player did not confirm VSync off in '+basename(log));
-        if ((end.warmWet==='True')!==(warmWet && rain>0))
+        if ((end.warmWet==='True')!==prime)
             throw Error('Wet warm-up did not match the request in '+basename(log));
         const maxMs=Math.max(...samples.map(s=>Number(s.maxMs)));
         const over50=samples.reduce((n,s)=>n+Number(s.over50),0);
@@ -117,6 +130,16 @@ matrix: for (const [venue,route] of [['Heathrow','--venue=heathrow'],['Antwerp',
             throw Error('Inconsistent first-second detail in '+basename(log));
         const row={build,venue,camera,rain,car,profile,seconds,output:render.output,internal:render.resolution,
             renderer:render.renderer,msaa:render.msaa,...end,maxMs,over50,valid,slowFrames};
+        if (zolder) {
+            const frame=name=>fields(lines.find(s=>s.startsWith('TV_FRAME name='+name+' '))??'');
+            const peak=frame('peak'), firstRear=frame('firstRear');
+            if (valid && (!lines.some(s=>s.startsWith('TV_START '+build+' Circuit Zolder GT ')) ||
+                !(Number(peak.frameMs)>0) || firstRear.shot!=='Rear' || !(Number(firstRear.frameMs)>0) ||
+                recovery && !lines.includes('First recovery returned to garage=True')))
+                throw Error('Missing Zolder GT timing or recovery evidence in '+basename(log));
+            Object.assign(row,{pass,peak,firstRear});
+            if (recovery) row.returnedToGarage=lines.includes('First recovery returned to garage=True');
+        }
         if (device) row.device=device;
         if (render.vsync) row.vsync=render.vsync;
         const prior=rows.find(r=>r.reason!=='noDraw');
