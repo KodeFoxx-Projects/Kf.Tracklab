@@ -13,6 +13,7 @@ public partial class CircuitWorld : Node3D
     private readonly MeshInstance3D _surface = new() { Name = "Track" };
     private readonly Batch _full = new(), _overview = new();
     private bool _coarse;
+    private bool _daytona;
     private Batch _batch => _coarse ? _overview : _full;
     private readonly ShaderMaterial _finish = new();
     private int _crowdLevel=2;
@@ -177,6 +178,7 @@ public partial class CircuitWorld : Node3D
             uniform vec3 kerb_accent = vec3(1.,.847,.2);
             uniform int kerb_pattern = 0;
             uniform bool kerb_emblem = false;
+            uniform bool daytona_kerbs = false;
             uniform int kerb_mark = 0;
             uniform bool detailed_light;
             uniform float wetness;
@@ -577,7 +579,7 @@ public partial class CircuitWorld : Node3D
                         emblem = m-8.5;
                     } else {
                         float light = smoothstep(-width*.45,width*.45,sin(UV.y*.785398));
-                        rgb = mix(kerb_stripe,kerb_band,light);
+                        rgb = daytona_kerbs ? mix(rgb,vec3(1.,.808,.133),light) : mix(kerb_stripe,kerb_band,light);
                     }
                     if (kerb_emblem) {
                         float across = (UV.x-3.)*4.5;
@@ -806,6 +808,7 @@ public partial class CircuitWorld : Node3D
         bool city = c.VenueId == Antwerp.Id;
         _finish.SetShaderParameter("city",city);
         _venue=Architecture(c);
+        _daytona=c.VenueId==Daytona.Id;
         _finish.SetShaderParameter("airfield",airfield);
         SetVenueSky(c.VenueId,airfield || city || c.VenueId is Snetterton.Id or Kyalami.Id or Fiorano.Id or Monza.Id or Lommel.Id);
         SetTimeOfDay(TrackTime.Day);
@@ -835,6 +838,8 @@ public partial class CircuitWorld : Node3D
         DrawProps(c,layout);
         FlyoverSite=null;
         DrawFacilities(c, layout);
+        _closedLanes.Clear();
+        if(c.VenueId is Indianapolis.Id or Daytona.Id && layout.Road.Length>1) DrawSpeedwayLinks(c);
         if(c.VenueId==Kyalami.Id) DrawHighveld(layout,fast && !postcard);
         DrawVenueBanners(c,layout);
         // The landmark fills the library shot. Keep its full detail even
@@ -895,6 +900,8 @@ public partial class CircuitWorld : Node3D
     {
         var road = layout.Road;
         if (road.Length < 2) return;
+        // Identify the event by its front link, independent of title or knot numbering.
+        bool stockCar=_daytona && c.Points.Exists(p=>p.X is >-450 and <-340 && p.Y is >210 and <310);
         // Regional aggregate tones. An explicit overall finish uses a neutral base.
         uint roadTint=c.Paving!=RoadFinish.Auto ? 0x32383du : c.VenueId switch
         {
@@ -993,11 +1000,24 @@ public partial class CircuitWorld : Node3D
                     : nearPit && (along < mergeAt || along > returnAt);
                 bool kerb = side == -1 ? a.LeftKerb : a.RightKerb;
                 if (!merge || (i % 3 == 0))
-                    Ribbon(a,b,side*(half-SurfaceMap.WhiteLineInner),side*(half-SurfaceMap.WhiteLineOuter),.045f,Edge,inset:side);
+                {
+                    if(_daytona && side<0 && DaytonaOval(a,b))
+                    {
+                        // Keep both yellow stripes inside the same painted contact band.
+                        Ribbon(a,b,-half+SurfaceMap.WhiteLineInner,-half+.46f,.045f,Daytona.Yellow,inset:side);
+                        Ribbon(a,b,-half+.30f,-half+SurfaceMap.WhiteLineOuter,.045f,Daytona.Yellow,inset:side);
+                    }
+                    else Ribbon(a,b,side*(half-SurfaceMap.WhiteLineInner),side*(half-SurfaceMap.WhiteLineOuter),.045f,Edge,inset:side);
+                }
                 if (merge) continue;
                 Ribbon(a,b,side*half,side*(half+1.5f),-.04f,0x93988a,1);
                 if (kerb)
                 {
+                    if(_daytona && !a.OnBridge && !b.OnBridge)
+                    {
+                        DaytonaKerb(a,b,side,half,stockCar);
+                        continue;
+                    }
                     Ribbon(a,b,side*half,side*(half+2.25f),.085f,Edge,3,inset:side);
                     // The Norfolk combination kerbs at Nelson and Murrays
                     // have a paved apron. Keep its limits identical to the
@@ -1019,6 +1039,41 @@ public partial class CircuitWorld : Node3D
         }
         if (!c.Closed) return;
         DrawGrid(layout,c.VenueId==Indianapolis.Id);
+    }
+
+    // The oval apron has a double yellow boundary. Keep the white edge through
+    // the infield and both diversions, including their flat entry transitions.
+    static bool DaytonaOval(Sample a,Sample b)
+    {
+        if(a.LeftKerb || a.RightKerb) return false;
+        var p=(a.Position+b.Position)*.5f;
+        return a.Banking<0 || b.Banking<0 || Math.Abs(p.X)>735 || p.Y< -397 ||
+            p.Y>437-.404f*Math.Abs(p.X) || p.X>620 && p.Y>0;
+    }
+
+    void DaytonaKerb(Sample a,Sample b,int side,float half,bool stockCar)
+    {
+        // The blue/yellow Le Mans paint and pale paving belong to the modern
+        // backstretch only. The 2021 event used yellow strips in both chicanes.
+        var p=(a.Position+b.Position)*.5f;
+        bool back=p.Y< -320 && p.X is >-405 and <-80;
+        bool modern=back && !stockCar;
+        Ribbon(a,b,side*half,side*(half+2.25f),.085f,modern?Daytona.Blue:Daytona.Yellow,3,inset:side);
+        if(!modern)
+        {
+            bool strip=stockCar && (back && p.X< -220 || p.X is >-540 and <-330 && p.Y>200);
+            Ribbon(a,b,side*(half+2.25f),side*(half+4.4f),-.035f,strip?0x434547u:0x888781u,1,inset:side);
+            return;
+        }
+
+        // Yellow triangular apron markings stop at the existing paved shoulder.
+        // Follow both road widths so the inner seam never shifts on approach.
+        float Offset(Sample s,float d)=>side*(s.Width*.5f-s.EdgeInset+d);
+        float Tip(Sample s)=>4.4f-1.96f*Math.Max(0,1-Math.Abs(MathF.IEEERemainder(s.Distance,10))/3);
+        float ta=Tip(a),tb=Tip(b);
+        Strip(a,b,Offset(a,2.25f),Offset(b,2.25f),Offset(a,ta),Offset(b,tb),-.035f,0xeee8d8,1);
+        if(ta<4.4f || tb<4.4f)
+            Strip(a,b,Offset(a,ta),Offset(b,tb),Offset(a,4.4f),Offset(b,4.4f),-.035f,Daytona.Yellow,1);
     }
 
     // Sample both edges of the deck so a banked crossover has no gaps

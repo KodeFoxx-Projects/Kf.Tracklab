@@ -33,7 +33,22 @@ internal sealed record PostcardScene(Circuit Course,Layout Layout)
     internal void Frame(CircuitWorld world,Camera3D camera)
     {
         camera.SetPerspective(38,.35f,4500);
-        if(DecorationField.Bounds(Course) is {} area && (area.High-area.Low).Length()<1500)
+        // Show the section that distinguishes each speedway route. Build
+        // restores these names only for a matching path. The oval at Indy
+        // keeps the landmark view of the pagoda.
+        (Vector3 eye,Vector3 target)? section=Course.Name switch {
+            "Daytona Speedway" => (new(-119,32,356),new(14,3,436)),
+            "Daytona Sports Car" => (new(-132,77,-244),new(-209,0,-365)),
+            "Daytona NASCAR Road 2021" => (new(-487,61,321),new(-407,0,254)),
+            "Indianapolis Grand Prix" => (new(49,56,-543),new(-51,0,-467)),
+            "Indianapolis US GP 2002–07" => (new(223,98,397),new(94,0,309)),
+            "Indianapolis Sports Car 2008–13" => (new(236,53,308),new(102,0,346)),
+            "Indianapolis Runoffs 2017 / 2021" => (new(-342,87,-399),new(-220,0,-314)),
+            _ => null
+        };
+        if(section is {} shot)
+            camera.LookAtFromPosition(shot.eye,shot.target);
+        else if(DecorationField.Bounds(Course) is {} area && (area.High-area.Low).Length()<1500)
         {
             // Frame a player's placed scenery, with enough pitch to see
             // streams passing under the road and space for the card label.

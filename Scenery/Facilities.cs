@@ -33,7 +33,7 @@ public partial class CircuitWorld
                     // without an apex kerb. Leave any raised kerb unobstructed.
                     bool kerb=side<0?a.LeftKerb:a.RightKerb;
                     float inner=side*(half+(kerb?2.25f:1.5f)),outer=side*(half+3),delta=side*(end-half);
-                    Strip(a,b,inner,inner+delta,outer,outer+delta,-.016f,0x347a71,1);
+                    Strip(a,b,inner,inner+delta,outer,outer+delta,-.016f,_daytona?0x696b6au:0x347a71u,1);
                     Strip(a,b,outer-side*.14f,outer+delta-side*.14f,outer,outer+delta,-.009f,Edge,1);
                 }
                 var (ia,wa) = _clearance.Gravel(i,side);
@@ -42,7 +42,7 @@ public partial class CircuitWorld
                 if (wa == 0) ia = wa = half+1.5f;
                 if (wb == 0) ib = wb = end+1.5f;
                 Strip(a,b,side*(half+.5f),side*(end+.5f),side*wa,side*wb,-.34f,_venue.Gravel,5);
-                Strip(a,b,side*half,side*end,side*ia,side*ib,-.29f,0x538582,1);
+                Strip(a,b,side*half,side*end,side*ia,side*ib,-.29f,_daytona?0x666969u:0x538582u,1);
             }
         }
         if (layout.Pit.Length > 1) DrawPaddock(c,layout);

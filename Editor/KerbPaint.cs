@@ -15,6 +15,9 @@ public partial class CircuitWorld
         _finish.SetShaderParameter("kerb_pattern",(int)pattern);
         _finish.SetShaderParameter("kerb_emblem",emblem);
         _finish.SetShaderParameter("kerb_mark",(int)mark);
+        // A custom palette, including an unsaved preview, replaces the venue markings.
+        _finish.SetShaderParameter("daytona_kerbs",_daytona && pattern==KerbPattern.Classic && !emblem &&
+            (stripe,band) is (Daytona.Blue,Daytona.Yellow) or (Daytona.Yellow,Circuit.DefaultBand));
     }
 }
 

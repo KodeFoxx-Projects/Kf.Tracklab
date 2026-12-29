@@ -167,7 +167,11 @@ public partial class TrackAudio
             gain=road*Mathf.SmoothStep(.15f,3,speed)*(.32f+.18f*race.Slip+.22f*Mathf.SmoothStep(3,18,speed));
         }
         float current=rim.VolumeLinear;
-        if (gain==0 && current<.0002f) return;
+        if(gain==0 && current<.0002f)
+        {
+            if(current>0) rim.VolumeLinear=0;
+            return;
+        }
         rim.VolumeLinear=Mathf.Lerp(current,gain,1-MathF.Exp((gain>0?-21:-90)*dt));
     }
 

@@ -1,3 +1,4 @@
+using System;
 using Godot;
 using V = System.Numerics.Vector2;
 
@@ -26,26 +27,7 @@ public partial class CircuitWorld
                 var b=road[i];
                 bool clear=Clear(b);
                 if(previous && clear)
-                {
-                    // The lawn surface sits 0.5 m below its datum.
-                    Vector3 Surface(Sample s,float lateral,float lift)
-                    {
-                        V p=s.Position+Right(s.Tangent)*lateral;
-                        return At(p,_terrain.Ground(p,out _)-.39f+lift);
-                    }
-                    void Band(float left,float right,float lift,uint paint)=>
-                        _batch.Quad(Surface(a,left,lift),Surface(a,right,lift),
-                            Surface(b,right,lift),Surface(b,left,lift),paint,1);
-                    Band(-half,half,0,0x535658);
-                    // Leave the two connector mouths unlined where they
-                    // meet the continuous 300 surface.
-                    if(route==0 && !Snetterton.LinkMouth(a.Position))
-                    {
-                        Band(-half+.22f,-half+.40f,.026f,0xd1d0c4);
-                        Band(half-.40f,half-.22f,.026f,0xd1d0c4);
-                    }
-                    ClosedRoadSpans++;
-                }
+                    ClosedSpan(a,b,half,half,route==0 && !Snetterton.LinkMouth(a.Position));
                 else if(clear) begin=i;
                 if(begin>=0 && (!clear || i==road.Length-1))
                 {
@@ -55,6 +37,121 @@ public partial class CircuitWorld
                 }
                 previous=clear;
             }
+        }
+    }
+
+    void ClosedSpan(Sample a,Sample b,float start,float end,bool lines)
+    {
+        // The lawn surface sits 0.5 m below its datum.
+        Vector3 Surface(Sample s,float lateral,float lift)
+        {
+            V p=s.Position+Right(s.Tangent)*lateral;
+            return At(p,_terrain.Ground(p,out _)-.39f+lift);
+        }
+        void Band(float left,float right,float farLeft,float farRight,float lift,uint paint)=>
+            _batch.Quad(Surface(a,left,lift),Surface(a,right,lift),
+                Surface(b,farRight,lift),Surface(b,farLeft,lift),paint,1);
+        Band(-start,start,-end,end,0,0x535658);
+        if(lines)
+        {
+            Band(-start+.22f,-start+.40f,-end+.22f,-end+.40f,.026f,0xd1d0c4);
+            Band(start-.40f,start-.22f,end-.40f,end-.22f,.026f,0xd1d0c4);
+        }
+        ClosedRoadSpans++;
+    }
+
+    static readonly Lazy<Sample[][]> IndyLinks=new(()=>
+    {
+        var roads=Indianapolis.All();
+        return [Geometry.Build(roads[0]).Road,Geometry.Build(roads[1]).Road,Geometry.Build(roads[4]).Road];
+    });
+    static readonly Lazy<Sample[][]> DaytonaLinks=new(()=>
+    {
+        var roads=Daytona.All();
+        return [Geometry.Build(roads[0]).Road,Geometry.Build(roads[1]).Road];
+    });
+    readonly System.Collections.Generic.List<V> _closedLanes=[];
+
+    void DrawSpeedwayLinks(Circuit c)
+    {
+        // All of a venue's routes share the same starting straight. A copy
+        // moved away from it must not inherit a detached loop and two gates
+        // at the old stripe.
+        var stripe=(_daytona?DaytonaLinks:IndyLinks).Value[0][0];
+        if(_clearance.Fits(stripe.Position,stripe.Tangent,3,stripe.Width+6)) return;
+        if(_daytona)
+        {
+            bool infield=c.Points.Exists(p=>Math.Abs(p.X)<200 && Math.Abs(p.Y)<150);
+            Inactive(DaytonaLinks.Value[infield?0:1]);
+        }
+        else
+        {
+            // The pre-2014 layouts had the banked finish. Do not overlay a
+            // newer infield or the superseded double hairpin on those events.
+            bool oval=!c.Points.Exists(p=>Math.Abs(p.X)<150 && Math.Abs(p.Y)<520);
+            var links=IndyLinks.Value;
+            Inactive(links[oval?1:0]);
+            if(!oval && c.Points.Exists(p=>p.X is >-120 and <0 && p.Y is >520 and <650))
+            {
+                bool longLoop=c.Points.Exists(p=>p.X< -220 && p.Y is >-330 and <-200);
+                // At the T5 split the short cut and the Runoffs loop meet
+                // again on Hulman. Reuse just that section of the other lap.
+                Inactive(links[longLoop?1:2],longLoop?6:7);
+            }
+        }
+        _batch.Align(default);
+
+        void Inactive(Sample[] road,int lastSegment=-1)
+        {
+            bool Open(Sample s)
+            {
+                if(lastSegment>=0 && (s.Segment<4 || s.Segment>lastSegment)) return false;
+                if(!_clearance.Fits(s.Position,s.Tangent,3,s.Width+6) ||
+                    !ClearOfProps(s.Position,s.Tangent,3,s.Width+2)) return false;
+                foreach(var (site,span,depth) in _clearance.Grandstands)
+                {
+                    float reach=MathF.Sqrt(span.LengthSquared()+depth.LengthSquared())+s.Width*.5f+2;
+                    if(V.DistanceSquared(s.Position,site)<reach*reach) return false;
+                }
+                foreach(var (centre,radius) in _waterSites)
+                {
+                    float reach=radius+s.Width*.5f;
+                    if(V.DistanceSquared(s.Position,new(centre.X,centre.Z))<reach*reach) return false;
+                }
+                return true;
+            }
+            int begin=0;
+            while(begin<road.Length)
+            {
+                while(begin<road.Length && !Open(road[begin])) begin++;
+                int stop=begin;
+                while(stop<road.Length && Open(road[stop])) stop++;
+                int end=stop-1;
+                while(begin<end && !_clearance.BeyondRunoff(road[begin].Position,road[begin].Width*.5f+1)) begin++;
+                while(end>begin && !_clearance.BeyondRunoff(road[end].Position,road[end].Width*.5f+1)) end--;
+                if(begin<end && road[end].Distance-road[begin].Distance>=16)
+                {
+                    for(int i=begin;i<end;i++)
+                    {
+                        ClosedSpan(road[i],road[i+1],road[i].Width*.5f,road[i+1].Width*.5f,true);
+                        if((i-begin)%4==0) _closedLanes.Add(road[i].Position);
+                    }
+                    MarkClosedEnds(road.AsSpan(begin,end-begin+1));
+                    Gate(road[begin]);
+                    Gate(road[end]);
+                }
+                begin=stop+1;
+            }
+        }
+        void Gate(Sample s)
+        {
+            var across=Right(s.Tangent);
+            var edge=across*(s.Width*.5f);
+            _clearance.Fixtures.Add(new(s.Position-edge,s.Position+edge,BarrierMaterial.Concrete,.4f,Deck:-1));
+            _batch.Align(new Sample{Height=_terrain.Ground(s.Position,out _)});
+            float span=s.Width/7;
+            for(int j=-3;j<=3;j++)
+                Box(s.Position+across*(j*span),across,span,.8f,-.85f,.7f,j%2==0?Edge:0xef5127);
         }
     }
 

@@ -92,10 +92,12 @@ public partial class Studio
         Switch(circuit);
     }
 
+    Rect2 LandscapePanel => new((Size-new Vector2(800,510))*.5f,new Vector2(800,510));
+
     void DrawLandscape()
     {
-        float x=(Size.X-800)/2,y=(Size.Y-510)/2;
-        Rect2 panel=new(x,y,800,510);
+        Rect2 panel=LandscapePanel;
+        float x=panel.Position.X,y=panel.Position.Y;
         Box(panel,Panel,14);
         Register(panel);
         Label("New circuit",x+26,y+34,23,Text,bold);

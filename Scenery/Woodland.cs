@@ -471,8 +471,11 @@ public partial class CircuitWorld
         if(c.VenueId==Suzuka.Id)
             foreach(var p in MainStands) Reserve(_cleared,p,32);
         if(c.VenueId is Indianapolis.Id or Daytona.Id)
+        {
+            foreach(var p in _closedLanes) Reserve(_cleared,p,18);
             foreach(var site in _clearance.Grandstands)
                 Reserve(_cleared,site.Centre,MathF.Sqrt(site.Span.LengthSquared()+site.Depth.LengthSquared())+10);
+        }
         ReserveSpaTrees();
         if(Geometry.IsZolder(c)) ClearZolderTrees();
         RefreshTrees(true);

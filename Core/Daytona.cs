@@ -6,6 +6,7 @@ namespace TrackLab;
 public static class Daytona
 {
     public const string Id="daytona", Venue="Daytona International Speedway";
+    internal const uint Yellow=0xffce22, Blue=0x1363ba;
     public static Circuit[] All()=>[Route(false,false),Route(true,false),Route(true,true)];
 
     static Circuit Route(bool road,bool nascar)
@@ -18,7 +19,7 @@ public static class Daytona
             Name=!road?"Daytona Speedway":nascar?"Daytona NASCAR Road 2021":"Daytona Sports Car",
             VenueId=Id,VenueName=Venue,Closed=true,Width=12.192f,PitSide=-1,PitSegment=0,
             StartDistance=0,Flag=CircuitFlag.Chequer,VenuePaving=RoadFinish.Asphalt,
-            KerbStripe=0x1363ba,KerbBand=0xffd83d,
+            KerbStripe=road && !nascar?Blue:Yellow,KerbBand=road && !nascar?Yellow:Circuit.DefaultBand,
             // A single editable watercourse represents the long basin of Lake Lloyd.
             Rivers=[[new(-430,-224,84),new(-338,-228,119),new(-120,-226,120),
                 new(170,-228,120),new(350,-230,111),new(410,-249,70)]],

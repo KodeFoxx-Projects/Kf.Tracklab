@@ -42,9 +42,14 @@ public partial class Studio
 
     void MenuNavigation()
     {
-        // Keep clear of the dialog, even when the designer is letterboxed.
-        float x=Size.X-127;
-        Button(new(x,9,119,33),"Start screen",GoHome);
-        Button(new(x,46,119,33),"Exit game",RequestExit,"power");
+        Vector2 start=new(Size.X-127,9), step=new(0,37), size=new(119,33);
+        // At high display scales, fit both actions in the terrain header beside Cancel.
+        if(dialog==Dialog.Landscape && LandscapePanel.Intersects(new Rect2(start,size+step)))
+        {
+            start=LandscapePanel.Position+new Vector2(486,16);
+            step=new(125,0);
+        }
+        Button(new(start,size),"Start screen",GoHome);
+        Button(new(start+step,size),"Exit game",RequestExit,"power");
     }
 }

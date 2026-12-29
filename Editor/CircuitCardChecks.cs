@@ -197,6 +197,7 @@ public partial class Studio
                     Check(!course.PrivatePreview && cardImages.ContainsKey(id),"stock preview missing");
                     using var png=cardImages[id].texture.GetImage();
                     Check(png.SavePng(ProbePath($"Builds/CircuitCards/circuit-{id:x16}.png"))==Error.Ok,"bake preview");
+                    GD.Print($"Stock card circuit-{id:x16}.png · {course.Name}");
                 }
             }
             ulong key=PostcardCache.Key(copy);
