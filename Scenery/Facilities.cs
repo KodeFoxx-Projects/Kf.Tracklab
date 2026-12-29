@@ -41,7 +41,19 @@ public partial class CircuitWorld
                 if (wa == 0 && wb == 0) continue;
                 if (wa == 0) ia = wa = half+1.5f;
                 if (wb == 0) ib = wb = end+1.5f;
-                Strip(a,b,side*(half+.5f),side*(end+.5f),side*wa,side*wb,-.34f,_venue.Gravel,5);
+                // A compacted lip catches loose gravel beside the asphalt.
+                // Taper it with the bed so neither edge crosses onto grass.
+                float startA=half+.5f,startB=end+.5f;
+                if(!ReducedTrackside && !a.OnBridge && !b.OnBridge)
+                {
+                    static float Lip(Sample s,float width)=>
+                        Math.Min(width*.28f,.42f+.16f*MathF.Sin(s.Distance*.51f));
+                    float lipA=ia+Lip(a,wa-ia),lipB=ib+Lip(b,wb-ib);
+                    Strip(a,b,side*startA,side*startB,side*lipA,side*lipB,-.34f,0x9c8565,5);
+                    startA=lipA;
+                    startB=lipB;
+                }
+                Strip(a,b,side*startA,side*startB,side*wa,side*wb,-.34f,_venue.Gravel,5);
                 Strip(a,b,side*half,side*end,side*ia,side*ib,-.29f,_daytona?0x666969u:0x538582u,1);
             }
         }

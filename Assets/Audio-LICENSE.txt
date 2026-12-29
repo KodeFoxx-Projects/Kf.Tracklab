@@ -28,3 +28,10 @@ https://bigsoundbank.com/rain-on-car-roof-s1293.html
 
 Edited to 48 kHz mono excerpts, filtered and level adjusted.
 Rain is crossfaded for looping. Pitch and mix vary in game.
+
+plate_damped.wav
+Kenney, Impact Sounds, impactPlate_heavy_000.ogg
+https://kenney.nl/assets/impact-sounds
+CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/
+First 250 ms, high-pass at 70 Hz, fade from 165 ms, 48 kHz mono PCM16.
+Secondary body knock on damaged hits against belted tyres and modular walls.

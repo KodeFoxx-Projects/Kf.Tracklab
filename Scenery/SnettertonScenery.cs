@@ -104,6 +104,14 @@ public partial class CircuitWorld
             V pier=p+r*(26*side);
             Box(pier,f,11,4,-4,6,0xa39e92);
             Box(pier,f,11.4f,5,5,6,0x777975);
+            Box(pier,f,11.16f,4.14f,-2,.92f,0x605e55);
+            if(!low)
+                for(int face=-1;face<=1;face+=2)
+                {
+                    var pipe=pier+f*(5.6f*face)+r*(1.55f*side);
+                    Box(pipe,f,.26f,.26f,-.5f,5.25f,0x434b47);
+                    Box(pipe,f,.34f,.34f,1.16f,1.34f,0x959995);
+                }
             // The former airfield's access road climbs on long grassy
             // embankments. Keep the pavement tucked inside the parapets.
             V outwards=r*side;
@@ -120,13 +128,15 @@ public partial class CircuitWorld
                 }
                 for(int i=0;i<8;i++)
                 {
-                    void Strip(float a,float b,uint paint)
-                        =>_batch.Quad(Approach(i,a),Approach(i,b),Approach(i+1,b),Approach(i+1,a),paint);
-                    Strip(-15,-5,0x768646);
+                    // The sides of the raised access road are mown grass.
+                    // Use the terrain material so rain and season match the field.
+                    void Strip(float a,float b,uint paint,float texture=0)
+                        =>_batch.Quad(Approach(i,a),Approach(i,b),Approach(i+1,b),Approach(i+1,a),paint,texture);
+                    Strip(-15,-5,0x768646,2);
                     Strip(-5,-4,0xaaa999);
                     Strip(-4,4,0x434847);
                     Strip(4,5,0xaaa999);
-                    Strip(5,15,0x889151);
+                    Strip(5,15,0x889151,2);
                 }
                 BentleyRamp(Approach,side,low);
                 if(side<0)
@@ -137,7 +147,7 @@ public partial class CircuitWorld
                 for(int s=-1;s<=1;s+=2)
                 {
                     var top=Approach(0,s*5);
-                    _batch.Quad(top,Approach(0,s*15),top-Vector3.Up*10,top-Vector3.Up*10,0x838449);
+                    _batch.Quad(top,Approach(0,s*15),top-Vector3.Up*10,top-Vector3.Up*10,0x838449,2);
                 }
             }
             V fascia=p-f*(5*side);

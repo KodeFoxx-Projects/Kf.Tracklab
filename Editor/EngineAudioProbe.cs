@@ -180,7 +180,7 @@ public partial class TrackAudio
         CancelPitAudio();
         Check(roofRain?.Stream is AudioStreamWav {LoopMode:AudioStreamWav.LoopModeEnum.Forward,LoopEnd:384000},
             "eight second rain bed");
-        foreach(var recording in new[]{sheetMetal,iron,(AudioStreamWav)roofRain!.Stream,
+        foreach(var recording in new[]{sheetMetal,iron,dampedPanel,(AudioStreamWav)roofRain!.Stream,
             (AudioStreamWav)pitPlayers[0].Stream,(AudioStreamWav)pitPlayers[2].Stream})
         {
             Check(recording.Format==AudioStreamWav.FormatEnum.Format16Bits && recording.MixRate==48000 &&

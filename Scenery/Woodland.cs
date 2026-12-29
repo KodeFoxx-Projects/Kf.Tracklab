@@ -413,7 +413,8 @@ public partial class CircuitWorld
         if(TreeFamily(i)==TreeStyle.Pine)
         {
             Ring(1.4f,11,radius,.65f,.81f);
-            Ring(5.5f,14,radius*.88f,.55f,1,.3f);
+            bool slender=(i&1)!=0;
+            Ring(5.5f,slender?12.5f:14,radius*(slender?.72f:.88f),.55f,1,.3f);
             Ring(9,height,radius*.69f,0,1.15f,.8f);
         }
         else if(TreeFamily(i)==TreeStyle.Poplar)
@@ -706,6 +707,17 @@ public partial class CircuitWorld
                 }
                 if(c.WoodlandStyle!=TreeStyle.Auto)
                     species=TreeSpecies(c.WoodlandStyle,(int)(state&0xffff));
+                else
+                {
+                    // Preserve the local species mix and root positions. Adjacent
+                    // cells get different crowns even after a road clears a row.
+                    int diagonal=(int)MathF.Floor((float)x/_stride)+(int)MathF.Floor((float)y/_stride);
+                    int alternate=diagonal&1;
+                    if(species<8) species=(species&~1)|alternate;
+                    else if(species<11) species=8+Mathf.PosMod(diagonal,3);
+                    else if(species<Leaves.Length) species=11+alternate;
+                    else height*=alternate==0?.90f:1.10f;
+                }
                 _trees[species].Plant(new Seed(px,pz,size*spread,height,index));
             }
         }

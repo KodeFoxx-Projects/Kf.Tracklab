@@ -1039,12 +1039,40 @@ public partial class CircuitWorld : Node3D
                     }
                     else Ribbon(a,b,side*(half+2.25f),side*(half+
                         (a.OnBridge || b.OnBridge?Geometry.BridgeShoulder:4.4f)),-.035f,Teal,1,inset:side);
+                    if(!nearMerge && !_clearance.Street && !a.OnBridge && !b.OnBridge &&
+                        a.EdgeInset==0 && b.EdgeInset==0 && !(side<0?b.LeftKerb:b.RightKerb))
+                        KerbOutlet(a,b,side);
                 }
             }
             i = j;
         }
         if (!c.Closed) return;
         DrawGrid(layout,c.VenueId==Indianapolis.Id);
+    }
+
+    // Fit a short repair and drain to the end of the actual kerb, including
+    // on a hand-drawn taper. Keep the grate entirely on the paved apron.
+    void KerbOutlet(Sample a,Sample b,int side)
+    {
+        float length=b.Distance-a.Distance;
+        if(length<.7f) return;
+        Vector3 EdgePoint(Sample s,float across,float height)
+        {
+            float d=side*(s.Width*.5f+across);
+            return At(s.Position+Right(s.Tangent)*d,EdgeHeight(s,d)+height);
+        }
+        Vector3 P(float back,float across,float height)=>
+            EdgePoint(b,across,height).Lerp(EdgePoint(a,across,height),back/length);
+        void Patch(float back,float front,float left,float right,float height,uint tint)=>
+            _batch.Quad(P(back,left,height),P(back,right,height),P(front,right,height),P(front,left,height),tint,1);
+        float reach=Math.Min(1.35f,length);
+        Patch(reach,0,3.10f,4.14f,-.012f,0x444540);
+        Patch(reach*.92f,.05f,3.17f,4.07f,.002f,0x948f82);
+        if(ReducedTrackside) return;
+        for(int i=1;i<=4;i++)
+            Patch(reach*(.2f*i+.05f),reach*(.2f*i-.05f),3.29f,3.95f,.016f,0x323837);
+        _batch.Quad(P(reach*.81f,2.13f,.10f),P(reach*.63f,2.25f,.10f),
+            P(0,2.25f,.10f),P(0,1.98f,.10f),0xb5ab96,1);
     }
 
     // The oval apron has a double yellow boundary. Keep the white edge through
@@ -1102,9 +1130,19 @@ public partial class CircuitWorld : Node3D
                 float e=d+sign*delta*fraction;
                 _batch.Quad(Point(a,d,from),Point(a,d,to),Point(b,e,to),Point(b,e,from),colour);
             }
-            Web(edge,.09f,.32f,0xc3c7c7);
-            Web(edge,.32f,slab,0x678083);
+            bool crossing=_venue.Sign=="SUZUKA";
+            Web(edge,.09f,.32f,crossing?WheelWhite:0xc3c7c7u);
+            Web(edge,.32f,slab,crossing?WheelRed:0x678083u);
             Web(edge+.01f*sign,.47f,slab,0x99a9aa);
+            // Carry the park colours into the figure-eight crossing. Mount
+            // the service duct under the outside girder, above its flange.
+            if(crossing && !ReducedTrackside)
+            {
+                float duct=edge*.96f;
+                Web(duct,slab,.86f,0x404b57,.96f);
+                Web(duct-.18f*sign,slab,.86f,0x7d878e,.96f);
+                Ribbon(a,b,duct,duct-.18f*sign,-.86f,0xa6afa8,edgeWeight:.96f);
+            }
             // Continuous steel girders follow the crown and banking of the
             // deck. Keep the space underneath free of freestanding columns.
             void Girder(float fraction)

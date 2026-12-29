@@ -13,14 +13,16 @@ public partial class TrackAudio
 {
     AudioStreamPlayer comms=null!, impact=null!, rim=null!;
     AudioStreamPlayer? fragments,roofRain;
-    AudioStreamWav sheetMetal=null!,iron=null!;
+    AudioStreamWav sheetMetal=null!,iron=null!,dampedPanel=null!;
     static AudioStreamWav Recording(string name) =>
         GD.Load<AudioStreamWav>("res://Assets/Audio/"+name+".wav");
 
-    // Both strike recordings ship as mono PCM16. Pad once so the audio
+    // Strike recordings ship as mono PCM16. Pad once so the audio
     // mixer can schedule the lighter knock independently of frame rate.
     // Pause, mute and skip still control the same one-shot player.
-    const float KnockLead=.25f;
+    // At 2× replay the longest 235 ms delay needs up to 346 ms
+    // of source silence (1.35 replay pitch × 1.09 strike pitch).
+    const float KnockLead=.35f;
     static AudioStreamWav Knock(string name)
     {
         var source=Recording(name);
@@ -36,6 +38,7 @@ public partial class TrackAudio
         if(fragments!=null) return;
         sheetMetal=Knock("panel_strike");
         iron=Knock("rim_strike");
+        dampedPanel=Knock("plate_damped");
         fragments=Channel(EffectsBus);
         roofRain=Channel(EffectsBus);
         var rain=Recording("roof_rain");
@@ -135,9 +138,12 @@ public partial class TrackAudio
         if(barrier && damaged && fragment!=null && force>.04f)
         {
             bool metal=wheel is WheelDamage.Cracked or WheelDamage.Hanging or WheelDamage.Detached;
-            fragment.Stream=metal?iron:sheetMetal;
-            fragment.PitchScale=pitch*((metal?.91f:.81f)-force*.24f);
-            fragment.VolumeLinear=(metal?.31f*Math.Max(.65f,ring):.48f*ring)*force;
+            // On deformable barriers a short body knock replaces the ringing
+            // secondary strike. The wheel break stays in the primary voice.
+            bool damped=material is BarrierMaterial.BeltedTyres or BarrierMaterial.Modular;
+            fragment.Stream=damped?dampedPanel:metal?iron:sheetMetal;
+            fragment.PitchScale=pitch*((damped?1.09f:metal?.91f:.81f)-force*.24f);
+            fragment.VolumeLinear=(damped?(metal?.53f:.41f)*ring:metal?.31f*Math.Max(.65f,ring):.48f*ring)*force;
             fragment.Play(Math.Max(0,KnockLead-delay*fragment.PitchScale));
         }
     }

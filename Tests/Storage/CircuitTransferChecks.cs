@@ -41,11 +41,53 @@ static class CircuitTransferChecks
                 "Unexpected fields in portable corner");
     }
 
-    // Each stage runs in a new disposable profile. Only the two .tracklab files
-    // cross machines. The return stage needs just windows.tracklab.
+    static Circuit Lakeside()
+    {
+        var c=LandRecipe.Create(LandPreset.Lakeside,41).NewCircuit();
+        c.Closed=true;
+        c.Width=16;
+        c.PitSegment=0;
+        float y=c.Props![0].Y;
+        Knot Point(float x,float z)=>new(x,z,85,Elevation:LandRecipe.Ground(c,new(x,z)));
+        c.Points=[Point(-520,y+400),Point(520,y+400),Point(520,y),Point(-520,y)];
+        Check(WaterBridge.TryBuild(c,2,out var built,out var error),error);
+        built.Name=LandscapeStamp(built,Geometry.Build(built));
+        return built;
+    }
+
+    // Carry the sender's sample results in the fixture name. Compare to the
+    // local generator without shipping a second format or requiring identical
+    // floating-point bits on Intel and Apple silicon.
+    static string LandscapeStamp(Circuit c,Layout layout)
+    {
+        uint hash=2166136261;
+        void Add(float value)=>hash=unchecked((hash^(uint)(int)MathF.Round(value*10))*16777619);
+        foreach(var prop in c.Props!)
+        {
+            Check(LandRecipe.OnWater(c,new(prop.X,prop.Y)),"Missing water at lake centre");
+            Add(LandRecipe.Ground(c,new(prop.X,prop.Y)));
+        }
+        Check(layout.Road.Any(s=>s.OnBridge && LandRecipe.OnWater(c,s.Position)),"Missing lake crossing");
+        Add(layout.Length);
+        for(int i=0;i<16;i++)
+        {
+            var s=layout.Road[i*(layout.Road.Length-1)/16];
+            Add(s.Position.X); Add(s.Position.Y); Add(s.Height);
+            Add(LandRecipe.Ground(c,s.Position));
+            Add(s.OnBridge?1:0);
+        }
+        return $"Lakeside {hash:X8}";
+    }
+
+    // Only the two portable circuits cross machines, never their profiles.
     public static void Exchange(string stage,string directory,string profile)
     {
-        var original=Fixture();
+        ExchangeCircuit(stage,directory,profile,Fixture(),"");
+        ExchangeCircuit(stage,directory,Path.Combine(profile,"seeded"),Lakeside(),"-lakeside");
+    }
+
+    static void ExchangeCircuit(string stage,string directory,string profile,Circuit original,string suffix)
+    {
         var store=new ProjectStore(profile);
         store.Save(original);
         static string Lookup(string name)=>name.ToUpperInvariant().Normalize(NormalizationForm.FormD);
@@ -59,6 +101,9 @@ static class CircuitTransferChecks
             var layout=Geometry.Build(actual);
             Check(layout.Conflict==null && layout.Pit.Length>1 && layout.PitSegment==original.PitSegment &&
                 layout.PitSide==original.PitSide,"Circuit or pinned pit lane invalid at "+stage);
+            if(original.Land!=null)
+                Check(actual.Land==original.Land && actual.Props?.SequenceEqual(original.Props!)==true &&
+                    LandscapeStamp(actual,layout)==original.Name,"Landscape changed at "+stage);
         }
         Circuit Reload(string name)
         {
@@ -69,7 +114,7 @@ static class CircuitTransferChecks
         Circuit Preview(string path,string name)
         {
             var preview=ProjectStore.PreviewImport(path);
-            CheckPortable(File.ReadAllText(path));
+            if(original.Land==null) CheckPortable(File.ReadAllText(path));
             Compare(preview,name);
             return preview;
         }
@@ -77,7 +122,7 @@ static class CircuitTransferChecks
         var outgoing=Reload(original.Name);
         if (stage!="create")
         {
-            string input=stage=="relay"?"mac.tracklab":"windows.tracklab";
+            string input=(stage=="relay"?"mac":"windows")+suffix+".tracklab";
             string path=Directory.EnumerateFiles(directory).SingleOrDefault(file=>
                 Path.GetFileName(file).Equals(input,StringComparison.OrdinalIgnoreCase))
                 ?? throw new FileNotFoundException("Missing "+input);
@@ -92,11 +137,12 @@ static class CircuitTransferChecks
         }
         if (stage!="verify")
         {
-            string path=Path.Combine(directory,stage=="create"?"mac.tracklab":"windows.tracklab");
+            string path=Path.Combine(directory,(stage=="create"?"mac":"windows")+suffix+".tracklab");
             ProjectStore.ExportCircuit(outgoing,path);
             Preview(path,outgoing.Name);
         }
-        Console.WriteLine($"Circuit exchange {stage} passed on {RuntimeInformation.RuntimeIdentifier} · {original.Points.Count} corners, signed banking, elevation, custom kerbs and pinned pit lane.");
+        Console.WriteLine($"Circuit exchange {stage} passed on {RuntimeInformation.RuntimeIdentifier} · "+
+            (original.Land==null?$"{original.Points.Count} corners, signed banking, elevation, custom kerbs and pinned pit lane.":$"{original.Name}, {original.Land.Code}, water and bridge."));
     }
 
 

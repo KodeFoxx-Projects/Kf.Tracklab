@@ -133,6 +133,16 @@ public partial class CircuitWorld
             _zolderSites.Add((post,16));
             float h=_terrain.Ground(post,out _)-road.Height;
             Box(post,f,4.1f,2.8f,Math.Min(h-1,4),6.5f,0xbcb8a9);
+            // Protected plinth and drain on the existing pier, away from the lane.
+            Box(post,f,4.18f,2.88f,Math.Min(h-1,1),1.4f,ink);
+            Box(post,f,4.18f,2.88f,1.4f,1.62f,gold);
+            if(!low)
+            {
+                var pipe=post-f*2.15f+r*side*1.04f;
+                Box(pipe,f,.23f,.23f,Math.Min(h-1,1),5.98f,0x47535d);
+                for(int j=0;j<3;j++)
+                    Box(pipe,f,.31f,.31f,1.7f+j*1.7f,1.88f+j*1.7f,pale);
+            }
             Box(post,f,4.3f,3.3f,5.7f,6.46f,ink);
             ZolderSteps(post,r*side,road.Height,low);
             V view=f*side, edge=mid-view*1.98f;

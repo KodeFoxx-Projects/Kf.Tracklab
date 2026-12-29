@@ -202,7 +202,9 @@ jobs:
         id: circuit
         with:
           name: Circuit-macOS-${{ github.run_attempt }}
-          path: exchange/mac.tracklab
+          path: |
+            exchange/mac.tracklab
+            exchange/mac-lakeside.tracklab
           if-no-files-found: error
           retention-days: 1
 
@@ -262,7 +264,9 @@ jobs:
         id: returned
         with:
           name: Circuit-Windows-${{ github.run_attempt }}
-          path: exchange/windows.tracklab
+          path: |
+            exchange/windows.tracklab
+            exchange/windows-lakeside.tracklab
           if-no-files-found: error
           retention-days: 1
 
