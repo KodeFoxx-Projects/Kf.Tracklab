@@ -238,7 +238,7 @@ public partial class Studio
         if (saveFailed) Label("Autosave failed",Size.X-66,y+19,13,Warning,bold,1);
         else
         {
-            string status=saveDelay>=0 || draggingChanged ? "Saving…" : "Autosave on";
+            string status=saveDelay>=0 || sessionSave!=null || draggingChanged ? "Saving…" : "Autosave on";
             Icon("check",new(Size.X-81-Measure(status,13),y+19),Accent,16);
             Label(status,Size.X-66,y+19,13,Dim,null,1);
         }

@@ -58,6 +58,7 @@ public partial class Studio
 
     void ViewRevisions()
     {
+        FinishSessionSave();
         revisions=store.ListRevisions();
         revisionPage=0;
         QueueRedraw();

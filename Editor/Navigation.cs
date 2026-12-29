@@ -20,7 +20,7 @@ public partial class Studio
             return;
         }
         FinishDrag();
-        if(saveDelay>=0 || saveFailed) FlushSession();
+        FlushSession(force:false);
         if(saveFailed) return;
         CompleteHome();
     }

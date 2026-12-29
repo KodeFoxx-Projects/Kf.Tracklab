@@ -37,7 +37,7 @@ public partial class Studio : Control
     double saveDelay = -1, toastTime, still;
     string toast = "";
     bool saveFailed;
-    Task<bool>? raceSave;
+    Task<bool>? sessionSave;
     string[] saved = Array.Empty<string>();
     int page;
     readonly LineEdit nameBox = new() { Visible = false, MaxLength = ProjectStore.EditorNameLimit, PlaceholderText = "Circuit name" };
@@ -307,32 +307,32 @@ public partial class Studio : Control
         frameTimings.End(Time.GetTicksUsec());
     }
 
-    // A race may start before the last editor debounce expires. Save one
-    // detached snapshot without blocking simulation on a durable disk flush.
+    // The editor and race share one working copy on disk. Keep one detached
+    // write in flight. Any later edits stay dirty until the next snapshot.
     void TickAutosave(double delta)
     {
-        if (raceSave is { IsCompleted: false }) return;
-        FinishRaceSave();
+        if (sessionSave is { IsCompleted: false }) return;
+        FinishSessionSave();
         if (saveDelay < 0 || drag != Drag.None || (saveDelay -= delta) > 0) return;
-        if (view != View.Race || track.PrivatePreview) { FlushSession(); return; }
+        if (track.PrivatePreview) { FlushSession(); return; }
         saveDelay = -1;
         var snapshot = track.Copy();
         var destination = store;
         bool measure = tvTest;
-        raceSave = Task.Run(() => destination.SaveSession(snapshot, measure));
+        sessionSave = Task.Run(() => destination.SaveSession(snapshot, measure));
     }
 
-    void FinishRaceSave()
+    void FinishSessionSave()
     {
-        if (raceSave == null) return;
-        bool saved = raceSave.GetAwaiter().GetResult();
-        raceSave = null;
+        if (sessionSave == null) return;
+        bool saved = sessionSave.GetAwaiter().GetResult();
+        sessionSave = null;
         ShowSaveResult(saved);
     }
 
     void FlushSession(bool force = true)
     {
-        FinishRaceSave();
+        FinishSessionSave();
         if (!force && saveDelay < 0 && !saveFailed) return;
         saveDelay = -1;
         ShowSaveResult(track.PrivatePreview || store.SaveSession(track));

@@ -193,7 +193,7 @@ public partial class Studio
     void EndSession()
     {
         if(sceneLab!=null) CloseLab(false);
-        FinishRaceSave();
+        FinishSessionSave();
         CancelCircuitFlyover();
         recoveryPrompt=RecoveryPrompt.None;
         string result=changingWeather?"weather practice · untimed":$"fastest {TimeLabel(race.BestLap)}";

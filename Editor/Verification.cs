@@ -222,13 +222,13 @@ public partial class Studio
         Switch(examples[5].Copy());
         StartSession();
         TickAutosave(.5);
-        Check(raceSave!=null && saveDelay<0,"queue one race autosave");
+        Check(sessionSave!=null && saveDelay<0,"queue one race autosave");
         string original=track.Name;
         var knot=track.Points[0];
         track.Name="Later edit";
         track.Points[0]=knot with { X=knot.X+1 };
         EndSession();
-        Check(raceSave==null && store.LoadSession() is {} snapshot && snapshot.Name==original &&
+        Check(sessionSave==null && store.LoadSession() is {} snapshot && snapshot.Name==original &&
             snapshot.Points[0]==knot,"drain detached circuit on return to editor");
         Open(Dialog.Save);
         nameBox.Text="Autosave probe";
@@ -237,18 +237,20 @@ public partial class Studio
             "manual save supersedes race snapshot");
         Switch(new Circuit());
         TickAutosave(.5);
-        Check(store.LoadSession()?.Points.Count==0 && raceSave==null,"new blank circuit");
+        Check(sessionSave!=null && saveDelay<0,"queue one editor autosave");
+        FinishSessionSave();
+        Check(store.LoadSession()?.Points.Count==0 && sessionSave==null,"new blank circuit");
         Switch(store.Load("Autosave probe")!);
         StartSession();
         TickAutosave(.5);
         _Notification((int)NotificationApplicationFocusOut);
         _Notification((int)NotificationApplicationFocusIn);
-        Check(raceSave==null && !saveFailed && store.LoadSession()?.Name==track.Name,"open and drain on focus loss");
+        Check(sessionSave==null && !saveFailed && store.LoadSession()?.Name==track.Name,"open and drain on focus loss");
         track.PreviewTitle="Private test";
         track.Name="Private draft";
         saveDelay=0;
         TickAutosave(.1);
-        Check(raceSave==null && store.LoadSession()?.Name=="Autosave probe","private previews stay out of autosave");
+        Check(sessionSave==null && store.LoadSession()?.Name=="Autosave probe","private previews stay out of autosave");
         track.PreviewTitle=null;
         track.Name="Recovered";
         var workingStore=store;
@@ -263,11 +265,11 @@ public partial class Studio
                 TickAutosave(.1);
                 GoHome();
                 CompleteHome();
-                Check(confirmExit && returnToStart && view==View.Race && saveFailed && raceSave==null,
+                Check(confirmExit && returnToStart && view==View.Race && saveFailed && sessionSave==null,
                     "failed autosave prevents returning home");
                 CancelExit();
                 BeginShutdown();
-                Check(confirmExit && !closing && saveFailed && raceSave==null,"failed autosave prevents exit");
+                Check(confirmExit && !closing && saveFailed && sessionSave==null,"failed autosave prevents exit");
                 CancelExit();
             }
             finally { store=workingStore; playtest=workingLog; }
@@ -278,7 +280,7 @@ public partial class Studio
         saveDelay=0;
         TickAutosave(.1);
         BeginShutdown();
-        Check(closing && raceSave==null && store.LoadSession()?.Name==track.Name &&
+        Check(closing && sessionSave==null && store.LoadSession()?.Name==track.Name &&
             store.ListRevisions().First().Circuit.Name==track.Name,"drain final race save and revision at shutdown");
         GD.Print("Autosave passed · snapshot, manual, new, open, focus, private, retry and shutdown");
     }

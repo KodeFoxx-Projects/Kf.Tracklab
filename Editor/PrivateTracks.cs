@@ -38,7 +38,7 @@ public partial class Studio
         try
         {
             var copy=ProjectStore.PreviewImport(testTracks[testTrackIndex]);
-            if(saveDelay>=0 && !track.PrivatePreview) FlushSession();
+            if(!track.PrivatePreview) FlushSession(force:false);
             if(saveFailed) return;
             copy.PreviewTitle=copy.Name;
             copy.Name=$"Private circuit {testTrackIndex+1}";
