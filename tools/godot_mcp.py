@@ -18,6 +18,7 @@ PROBES = {
     "keyboard": "Keyboard menus passed",
     "intro-controls": "Intro controls probe passed",
     "loading": "Loading screen probe passed",
+    "flyover": "Circuit flyover probe passed",
     "landscape": "Landscape probe passed",
     "hotlap-setup": "Hotlap setup passed",
     "pit-crew": "Pit crew probe passed",
