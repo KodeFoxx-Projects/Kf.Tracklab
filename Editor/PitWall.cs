@@ -210,9 +210,23 @@ public partial class Studio
         float x=b.Position.X+26,y=b.Position.Y,r=b.End.X-26;
         Label("Pit wall",x,y+38,25,Text,bold);
         Label(PlanNames[(int)program]+"    /    "+race.Order+"    /    "+race.Phase,r,y+38,14,High,bold,1);
-        Label($"{race.TyreReadiness}    ·    Front {race.FrontTyreTemp:F0}°   Rear {race.RearTyreTemp:F0}°   Wear {race.Wear:P0}   Fuel {race.Fuel:P0}",x,y+78,15,Text,bold);
+        bool rimRepair=race.HasTornTyre && race.Wheel(race.ServiceWheel)==WheelDamage.Cracked;
+        string readiness=race.NeedsRecovery?"Recovery":rimRepair?"Repair rim":race.HasTornTyre || race.NeedsTyres?"Replace tyres":
+            race.CleaningTyres?"Clean tyres on track":race.TyreReadiness;
+        Label($"{readiness}   ·   Wear {race.Wear:P0}   ·   Fuel {race.Fuel:P0}",x,y+59,14,Text,bold);
+        for(int i=0;i<4;i++)
+        {
+            var tyre=race.TyreAt(i);
+            var wheel=race.Wheel(i);
+            string state=wheel!=WheelDamage.Intact?WheelLabel(wheel):
+                tyre.LockDamage>.48f?"Refit":tyre.Pickup>.18f?"Dirty":$"{tyre.Health*100:F0}% life";
+            Label($"{TyreCorner(i)}  {tyre.TempC:F0}°  {state}",x+145*i,y+80,13,
+                wheel!=WheelDamage.Intact||tyre.LockDamage>.48f?CoastColor:Text,bold);
+        }
         bool hot=race.TyreReadiness=="Cool down";
-        string hint=race.PitRequested?"Returning to the pits for service.":resumePace!=null?"Preparing tyres. Resume "+resumePace+" at a clear crossing.":
+        string hint=race.NeedsRecovery?"Wait for recovery.":rimRepair?"Box for rim repair and a new tyre.":
+            race.PitRequested?"Returning to the pits for service.":resumePace!=null?"Preparing tyres. Resume "+resumePace+" at a clear crossing.":
+            race.HasTornTyre || race.NeedsTyres?"Box for replacement tyres.":race.CleaningTyres?"Stay on clean tarmac to clear tyre pickup.":
             hot?"A slower lap restores grip and reduces wear.":race.TyreReadiness=="Preparing tyres"?
             "Another warm-up lap can improve grip.":"Ready for a timed run.";
         bool choice=!changingWeather && race.CanChooseFirstLap;
@@ -223,7 +237,12 @@ public partial class Studio
             Button(new(r-162,y+90,162,30),hot?"Cool down":"Add warm-up lap",AddPreparation);
         bool service=race.Phase=="SERVICE";
         bool box=race.Phase=="PIT BOX";
-        Label(service?$"{race.LastService.Reason.ToString().ToUpperInvariant()}   ·   {race.ServiceRemaining:F1} s":box?"FIT NOW":$"NEXT STOP   ·   {race.NextCompound}",x,y+137,12,High,bold);
+        string work=race.LastService.Reason switch
+        {
+            PitWork.TornTyre=>"TORN TYRE", PitWork.CrackedRim=>"CRACKED RIM",
+            _=>race.LastService.Reason.ToString().ToUpperInvariant()
+        };
+        Label(service?$"{work}   ·   {race.ServiceRemaining:F1} s":box?"FIT NOW":$"NEXT STOP   ·   {race.NextCompound}",x,y+137,12,High,bold);
         Label("On car    /    "+race.Compound,r,y+137,14,Dim,medium,1);
         if(service) Label(race.FixedConsumables?$"{race.NextCompound} tyres · fuel fixed at {race.StartingFuel:P0}":carClass==CarClass.Truck
             ? $"{race.NextCompound} tyres · fuel {race.FuelTarget*100:F0}% · refill brake spray"

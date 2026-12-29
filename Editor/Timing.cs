@@ -350,7 +350,7 @@ public partial class Studio
         }
         bool truck=carClass==CarClass.Truck;
         if(truck) y-=22;
-        DrawTyreReadings(right,y-7);
+        DrawTyreReadings(right,TyreBottom(Size.Y));
         Glass(right-208,y,208,truck?130:108,.47f,.77f);
         Label(CurrentModel.ToUpperInvariant(),right-195,y+14,16,White,display);
         Label((race.Wetness>0 || changingWeather) && race.Surface==Surface.Asphalt?$"WATER {race.LocalWetness:P0}":surface.ToUpperInvariant(),

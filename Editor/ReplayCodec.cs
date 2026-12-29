@@ -80,7 +80,7 @@ public partial class Studio
         TyreCompound Set(TyreCompound value)=>(TyreCompound)Integer((int)value,0,(int)TyreCompound.Standard);
         TyreState Tread(TyreState t)=>new(Number(t.TempC,-100,1000),Number(t.Wear),Number(t.Grip,0,4),
             Number(t.Health),Number(t.Pickup),Number(t.Utilisation),Number(t.LockDamage));
-        PitService Service(PitService s)=>new((PitWork)Integer((int)s.Reason,0,(int)PitWork.Recovery),
+        PitService Service(PitService s)=>new((PitWork)Integer((int)s.Reason,0,(int)PitWork.CrackedRim),
             Number(s.Duration,0,30),Integer(s.Damage,0,4),Number(s.FuelBefore),Number(s.FuelAfter),Set(s.OldSet),Set(s.NewSet));
 
         ClipFrame Frame(in ClipFrame f,double time,double previous)

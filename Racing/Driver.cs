@@ -38,8 +38,10 @@ public sealed partial class HotLap
         State.Box => "IN BOX",
         State.Service => "TYRE CHANGE",
         _ when RedStop => Speed >= .15f ? "STOPPING" : "AWAITING TOW",
-        _ when HasTornTyre => Array.IndexOf(_wheels,WheelDamage.Cracked)>=0 ? "CRACKED RIM" :
-            Array.IndexOf(_wheels,WheelDamage.Torn)>=0 ? "TORN TYRE" : "PUNCTURE",
+        _ when HasTornTyre => Wheel(ServiceWheel) switch
+        {
+            WheelDamage.Cracked=>"CRACKED RIM", WheelDamage.Torn=>"TORN TYRE", _=>"PUNCTURE"
+        },
         _ when Gear < 0 => "REVERSE",
         _ when Surface is Surface.Grass or Surface.Gravel => "RECOVERING",
         _ when NeedsTyres => "REPLACE TYRES",

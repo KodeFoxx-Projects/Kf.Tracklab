@@ -2,7 +2,7 @@ using System;
 
 namespace TrackLab;
 
-public enum PitWork { Routine, Fuel, Wear, Grip, Repair, Puncture, Suspension, Recovery }
+public enum PitWork { Routine, Fuel, Wear, Grip, Repair, Puncture, Suspension, Recovery, TornTyre, CrackedRim }
 
 public readonly record struct PitService(PitWork Reason, float Duration, int Damage, float FuelBefore,
     float FuelAfter, TyreCompound OldSet, TyreCompound NewSet)
@@ -47,10 +47,29 @@ public sealed partial class HotLap
         return true;
     }
 
+    // Multiple corners can need work. Report the most severe repairable
+    // wheel first, using car order to break ties across the displays.
+    internal int ServiceWheel
+    {
+        get
+        {
+            if(!HasTornTyre) return -1;
+            int rim=Array.IndexOf(_wheels,WheelDamage.Cracked);
+            if(rim>=0) return rim;
+            int torn=Array.IndexOf(_wheels,WheelDamage.Torn);
+            return torn>=0?torn:Array.IndexOf(_wheels,WheelDamage.Punctured);
+        }
+    }
+
     private PitService PrepareService()
     {
         PitWork reason = RedStop ? PitWork.Recovery :
-            SuspensionWheel>=0 ? PitWork.Suspension : HasTornTyre ? PitWork.Puncture :
+            SuspensionWheel>=0 ? PitWork.Suspension : HasTornTyre ? Wheel(ServiceWheel) switch
+            {
+                WheelDamage.Cracked=>PitWork.CrackedRim,
+                WheelDamage.Torn=>PitWork.TornTyre,
+                _=>PitWork.Puncture
+            } :
             Damage>0 ? PitWork.Repair : FixedConsumables ? PitWork.Routine :
             Fuel<=.115f ? PitWork.Fuel : NeedsTyres || Wear>=.74f ? PitWork.Wear :
             Wear>=.55f && ConditionGrip<.84f ? PitWork.Grip : PitWork.Routine;

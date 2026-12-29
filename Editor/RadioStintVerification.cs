@@ -71,7 +71,7 @@ public partial class Studio
                 captionMode==2 && !hudHidden && sound.SpeechPlaying,"missing speech or caption for "+cue);
             string caption=transmission;
             string log=playtest!.Snapshot().Last(e=>e.Kind=="radio").Message;
-            string prefix=from+" · "+caption+" · ";
+            string prefix=from+" · "+(activeSection.Length>0?activeSection+" · ":"")+caption+" · ";
             Check(log.StartsWith(prefix,StringComparison.Ordinal),"caption differs from transcript");
             string take=log[prefix.Length..];
             Check(take==cue || take.StartsWith(cue+"_",StringComparison.Ordinal),"unexpected recorded take");
@@ -247,10 +247,11 @@ public partial class Studio
             }
             race.AutoDrive=true;
             Check(race.CoolingDamaged && race.HasTornTyre && race.Wheel(1)==WheelDamage.Torn &&
-                race.PitRequested && !race.NeedsRecovery && DamageRegion()=="FR TYRE","right-front puncture and cooling damage");
+                race.PitRequested && !race.NeedsRecovery && DamageRegion()=="FR TYRE","right-front torn tyre and cooling damage");
             SyncCapture();
             ControlStep(race.Position);
-            await Listen("puncture");
+            Check(activeSection=="FR · Torn","torn tyre corner in radio header");
+            await Listen("damage");
             await ListenAlerts();
             await Listen("copy",true);
             ResetRadio();
@@ -276,7 +277,7 @@ public partial class Studio
             for(int i=0;i<100 && !inRecovery;i++) TickSession(.1);
             Check(inRecovery && race.Flag==TrackFlag.Red && doubleCar==null && rig!=null &&
                 reel>=TruckCut && !replayedHit && race.ImpactCount==strikes && model.TornTyreCount==1,
-                "direct thermal recovery keeps the original puncture");
+                "direct thermal recovery keeps the original torn tyre");
             Check(activeCue=="red" && radioQueue.Select(call=>call.Cue).SequenceEqual(["parkreply","flatbed"]),
                 "red flag with stop confirmation and a tow, without collision calls");
             Check(playtest.Snapshot().Any(e=>e.Kind=="recovery" && e.Message.StartsWith("Engine overheated")),

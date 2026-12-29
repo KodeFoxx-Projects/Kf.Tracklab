@@ -8,8 +8,18 @@ public partial class Studio
     TyreHud hotlapHud=TyreHud.Compact,practiceHud=TyreHud.Compact;
     TyreHud TyreDisplay=>race.FixedConsumables?hotlapHud:practiceHud;
 
+    static string TyreCorner(int wheel)=>wheel switch {0=>"FL",1=>"FR",2=>"RL",3=>"RR",_=>""};
+    static string WheelLabel(WheelDamage fault)=>fault switch
+    {
+        WheelDamage.Detached=>"Missing", WheelDamage.Hanging=>"Loose",
+        WheelDamage.Torn=>"Torn", WheelDamage.Cracked=>"Rim",
+        WheelDamage.Punctured=>"Flat", _=>"No load"
+    };
+
     static float TyreHeight(TyreHud mode)=>mode==TyreHud.Detail?152:94;
-    float TyreTop(float height)=>height-126-(carClass==CarClass.Truck?22:0)-TyreHeight(TyreDisplay);
+    // Leave the Box and Show line controls below both tyre rows.
+    float TyreBottom(float height)=>height-(carClass==CarClass.Truck?180:170);
+    float TyreTop(float height)=>TyreBottom(height)-TyreHeight(TyreDisplay);
 
     void CycleTyres()
     {
@@ -45,17 +55,11 @@ public partial class Studio
             }
             var tyre=frame.Tyres is {} saved?saved[i]:race.TyreAt(i);
             var fault=replay==null?race.Wheel(i):replay.Tape.Wheels(replay.Index)[i].Stage;
-            string corner=i switch {0=>"FL",1=>"FR",2=>"RL",_=>"RR"};
+            string corner=TyreCorner(i);
             Label(corner,l,top+16,12,White,bold);
-            if(fault is not (WheelDamage.Intact or WheelDamage.Punctured) || tyre.Grip<=0)
+            if(tyre.Grip<=0 || fault!=WheelDamage.Intact && !(detail && fault==WheelDamage.Punctured))
             {
-                string problem=fault switch
-                {
-                    WheelDamage.Detached=>"Missing", WheelDamage.Hanging=>"Loose",
-                    WheelDamage.Torn=>"Torn", WheelDamage.Cracked=>"Rim",
-                    WheelDamage.Punctured=>"Flat", _=>"No load"
-                };
-                Label(problem,l+90,top+16,11,fault==WheelDamage.Intact?Soft:CoastColor,bold,1);
+                Label(WheelLabel(fault),l+90,top+16,11,fault==WheelDamage.Intact?Soft:CoastColor,bold,1);
                 continue;
             }
             Label(Number(100*tyre.Health,"0")+"%",l+55,top+16,11,tyre.Health<.25f?CoastColor:White,bold,1);

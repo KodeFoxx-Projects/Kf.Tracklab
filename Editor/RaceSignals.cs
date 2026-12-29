@@ -58,6 +58,13 @@ public partial class Studio
     // track. Ask for a replacement set only with significant degradation.
     static string? ServiceReason(float fuel,float wear,float grip,bool needsTyres=false)=>
         fuel<=.115f?"fuel":needsTyres || wear>=.74f?"wear":wear>=.55f && grip<.84f?"grip":null;
+    void WheelServiceCall(int i)
+    {
+        var fault=race.Wheel(i);
+        Radio("",fault==WheelDamage.Punctured?"puncture":"damage",priority:2,
+            section:TyreCorner(i)+" · "+WheelLabel(fault));
+    }
+
     void CallPit()
     {
         if(pitCalled || !race.PitRequested) return;
@@ -72,7 +79,7 @@ public partial class Studio
             Radio("",fuel?"fuelbox":"tyrebox",priority:2);
             return;
         }
-        if(race.HasTornTyre) Radio("Puncture. Take it easy and box.","puncture",priority:2);
+        if(race.HasTornTyre) WheelServiceCall(race.ServiceWheel);
         else if(race.Damage>0)
         {
             if(!race.KerbFailure) return; // Impact-specific advice was queued with the damage event.
@@ -154,10 +161,8 @@ public partial class Studio
                 // Bring the chassis to the collision tick even at 8x playback.
                 UpdateVehicle(0);
                 DamageBody(model);
-                if(!race.NeedsRecovery && pitCalled && HitWheel is WheelDamage.Torn or WheelDamage.Punctured)
-                    Radio("Puncture. Take it easy and box.","puncture",priority:2);
-                else if(!race.NeedsRecovery && pitCalled && HitWheel==WheelDamage.Cracked)
-                    Radio("","damage",priority:2);
+                if(!race.NeedsRecovery && pitCalled && HitWheel is WheelDamage.Torn or WheelDamage.Punctured or WheelDamage.Cracked)
+                    WheelServiceCall(race.ImpactWheel);
             }
             else if(race.ImpactSpeed>=3)
                 model.StrikeShell(new(race.ImpactSide,race.ImpactSpeed,race.ImpactCorner,false));
