@@ -83,7 +83,7 @@ public partial class Studio
         var metadata=new RunInfo(runId,lineKey,track.Name,CarNames[ClassId],changingWeather?"Changing weather · Practice":
             practice!=null?$"Corner {layout.TurnNumber(practice.Knot)}":PlanNames[(int)program]+" · "+TyreSetupLabel,
             DateTimeOffset.UtcNow.ToString("O"),BuildInfo.Id){Turns=Gates(layout),Length=layout.Length,Width=track.Width,
-                StartConditions=$"{(race.FixedConsumables?"Hotlap":"Practice Day")} · {race.StartingFuel:P0} fuel · {race.Compound} · Aids {race.Assist} · "+race.TimeOfDay+" · "+(!race.RubberActive?"Fixed surface":race.StartedRubberedIn?"Rubbered in":"Green"),
+                StartConditions=sessionStartLabel,
                 Sectors=guide?.Sectors.ToArray(),Centreline=CoursePoints(layout)};
         sessionMap=new(metadata);
         telemetry.Start(metadata);

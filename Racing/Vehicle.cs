@@ -258,9 +258,8 @@ public sealed partial class HotLap
             // Extra drag grows with road speed. A damaged front pulls more strongly
             // at the steering rack, even when the driver is trying to go straight.
             float rolling = Math.Min(1, Speed / 8);
-            bool puncture=HasTornTyre && Array.IndexOf(_wheels,WheelDamage.Torn)<0 &&
-                Array.IndexOf(_wheels,WheelDamage.Cracked)<0;
-            drag += rolling * (HasLostWheel ? 4 : (puncture?.3f:1f)*(1.05f + Speed * .055f));
+            if(HasLostWheel) drag+=rolling*4;
+            else if(_bareRims!=0) drag+=rolling*(1.05f+Speed*.055f);
             if (!RedStop) steer += rolling * _wheelPull;
         }
         if (SuspensionWheel >= 0 && !RedStop)
@@ -396,6 +395,24 @@ public sealed partial class HotLap
         }
         FrontUtilisation=MathF.Sqrt(fx*fx+fy*fy)/Math.Max(.0001f,frontGrip);
         RearUtilisation=MathF.Sqrt(rx*rx+ry*ry)/Math.Max(.0001f,rearGrip);
+        // A flat tyre can add rolling resistance only while the contact
+        // still has capacity. Adding drag after lock gave a punctured
+        // rear wheel more stopping power than a fresh one.
+        if(HasTornTyre && _bareRims==0 && !HasLostWheel)
+        {
+            float rolling=.3f*(1.05f+Speed*.055f)*Math.Min(1,Speed/8);
+            for(int i=0;i<4;i++)
+            {
+                ref var patch=ref _patches[i];
+                if(Wheel(i)!=WheelDamage.Punctured || patch.Load<=0) continue;
+                float fraction=patch.Load/(mass*normal);
+                float limit=axleGrip*fraction*WheelGrip(i)*SlidingGrip(patch);
+                float turnForce=(i<2?fy:ry)*.5f;
+                float braking=Math.Max(0,-(i<2?fx:rx)*.5f);
+                float reserve=MathF.Sqrt(Math.Max(0,limit*limit-turnForce*turnForce))-braking;
+                drag+=Math.Clamp(reserve,0,rolling);
+            }
+        }
         float fs=1/Math.Max(1,FrontUtilisation), rs=1/Math.Max(1,RearUtilisation);
         float splitForce=0;
         if (AppliedBrake > 0 && _velocity > 0 && !_spinning)

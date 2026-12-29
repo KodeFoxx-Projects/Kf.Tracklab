@@ -18,7 +18,7 @@ public partial class Studio
 
     static string GhostStart(GhostEntry lap)=>
         (lap.Time?.ToString()??"Time unknown")+"   ·   "+
-        (lap.RubberedIn switch { true=>"Rubbered in", false=>"Green", _=>"Grip unknown" });
+        (lap.RubberedIn switch { true=>"Rubbered in", false=>"Green", _=>"Fixed surface" });
 
     void OpenGhostPicker()
     {

@@ -135,5 +135,13 @@ public sealed partial class HotLap
         if(!CanClipKerbs) ClearKerbLines();
         UpdateWaterContact(0);
         FreshTreads(FixedConsumables ? TyreOptimum : 52);
+        // A tyre-only fit can fix a flat on an intact wheel. Rim and
+        // suspension faults require the separate workshop repair.
+        if(HasTornTyre)
+        {
+            for(int i=0;i<4;i++)
+                if(_wheels[i]==WheelDamage.Punctured) _wheels[i]=WheelDamage.Intact;
+            RecalculateWheels();
+        }
     }
 }

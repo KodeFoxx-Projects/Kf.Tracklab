@@ -99,7 +99,7 @@ public partial class Studio
         if(ChosenClip is not {Info:{} info} entry || !MatchClip(info)) return;
         try
         {
-            if(!PlayReplayBytes(clips.Load(entry))) clipNotice="This clip cannot be played in this version.";
+            if(!PlayReplayBytes(clips.Load(entry),info.Session)) clipNotice="This clip cannot be played in this version.";
         }
         catch(Exception e) when(ReplayClips.CanReadError(e))
         {
@@ -122,7 +122,7 @@ public partial class Studio
                 if(data.Length==0) { ClipError("Choose an interval with recorded frames."); return; }
                 var title=track.DisplayTitle.Replace('/','·').Replace('\\','·').Replace(':','·');
                 id=clips.Save(clipName,clipLayout,title,CarNames[ClassId],Variant,CurrentModel,duration,data,
-                    $"{(race.FixedConsumables?"Hotlap":"Practice Day")} · {race.StartingFuel:P0} · {race.TimeOfDay} · {Ownership} · Aids {race.Assist} · v07b");
+                    playback!.Tape.StartLabel);
             }
             else if(clipView==ClipView.Rename && ChosenClip is {Info:not null} entry)
             {
@@ -231,9 +231,10 @@ public partial class Studio
         bool play=selected?.Info is {} h && MatchClip(h);
         if(selected?.Info is {} meta)
         {
-            string reason=play?$"{meta.CreatedUtc.ToLocalTime():yyyy-MM-dd HH:mm}    ·    {meta.Model}  {meta.Session}"
+            string reason=play?$"{meta.CreatedUtc.ToLocalTime():yyyy-MM-dd HH:mm}    ·    {meta.Model}"
                 :$"To play, load the same layout of {meta.Track} with {meta.Model}.";
-            Label(reason,x,y+404,14,play?Dim:Warning,medium,limit:740);
+            Label(reason,x,y+396,14,play?Dim:Warning,medium,limit:740);
+            if(play) Label(meta.Session,x,y+416,13,Text,medium,limit:740);
         }
         Button(new(x,y+464,120,44),"Back",ClipBack,hint:"Close saved replays");
         Button(new(x+308,y+464,121,44),"Delete",selected!=null?()=>ClipPage(ClipView.Delete):null,hint:"Delete saved replay");

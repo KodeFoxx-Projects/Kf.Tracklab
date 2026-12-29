@@ -71,7 +71,7 @@ public sealed partial class HotLap
     public float SteeringDamage { get; private set; }
     public float BrakeDamage { get; private set; }
     public float EngineDamage { get; private set; }
-    public bool HasHangingWheel => Array.IndexOf(_wheels,WheelDamage.Hanging)>=0;
+    public bool HasHangingWheel { get; private set; }
     public bool UnsafeComponents => HasLostWheel || HasHangingWheel || SuspensionBroken ||
         SteeringDamage>=1 || BrakeDamage>=1 || EngineDamage>=1;
     int _bareRims, _crackedRims;
@@ -287,14 +287,27 @@ public sealed partial class HotLap
     private void RecalculateWheels()
     {
         HasLostWheel = Array.IndexOf(_wheels, WheelDamage.Detached) >= 0;
+        HasHangingWheel = Array.IndexOf(_wheels, WheelDamage.Hanging) >= 0;
         HasTornTyre = false;
         _wheelPull = 0;
         for (int i = 0; i < 4; ++i)
+        {
+            // Impacts follow the force step. Stop reporting the old tyre's
+            // contact, slip and vibration in the impact frame itself.
+            ref var patch=ref _patches[i];
+            if(patch.Damage!=_wheels[i])
+            {
+                patch=patch with { Damage=_wheels[i] };
+                if(!patch.Rubber)
+                    patch=patch with { Load=_wheels[i]>=WheelDamage.Hanging?0:patch.Load,
+                        LongitudinalSlip=0, LateralSlip=0, Utilisation=0, Joint=0 };
+            }
             if (_wheels[i] is WheelDamage.Punctured or WheelDamage.Torn or WheelDamage.Cracked)
             {
                 HasTornTyre=true;
                 _wheelPull += (i % 2 == 0 ? -1 : 1) * (i < 2 ? .04f : .018f) *
                     (_wheels[i] switch { WheelDamage.Punctured=>.5f, WheelDamage.Cracked=>1.5f, _=>1 });
             }
+        }
     }
 }

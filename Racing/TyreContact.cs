@@ -50,7 +50,7 @@ public readonly record struct TyreContact(float Kerb, float Grass, float Gravel,
                 // gravel. Only intact rubber on pavement makes a scrub sound.
                 var wheel=wheels.IsEmpty?WheelDamage.Intact:wheels[i];
                 if (wheel!=WheelDamage.Intact) rubber-=.25f;
-                if (!nearEdge || wheel==WheelDamage.Detached) continue;
+                if (!nearEdge || wheel is WheelDamage.Detached or WheelDamage.Hanging) continue;
                 var point=position+(i<2?axle:-axle)+((i&1)==0?-shoulder:shoulder);
                 var contact=SurfaceMap.Project(layout.Road,point,road.Index);
                 if (Math.Abs(contact.Offset)<=contact.HalfWidth(halfWidth)-SurfaceMap.Inset(layout,contact)) continue;
@@ -78,7 +78,7 @@ public sealed partial class HotLap
         {
             float scrub=Speed<3?0:PatchScrub();
             return TyreContact.Sample(_map,_layout,_car,_halfWidth,_road,Position,Forward,Speed,scrub,
-                HasTornTyre || HasLostWheel ? _wheels : default);
+                HasTornTyre || HasLostWheel || HasHangingWheel ? _wheels : default);
         }
     }
 }

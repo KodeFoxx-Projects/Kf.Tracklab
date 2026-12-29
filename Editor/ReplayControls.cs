@@ -49,7 +49,10 @@ public partial class Studio
         Label($"{ReplayTime(p.Time-start)}  /  {ReplayTime(span)}",x+90,y+11,14,Text,bold);
         var sample=tape[p.Index];
         DrawTyreReadings(Size.X-24,y-18,p);
-        Label($"Lap {sample.Lap}    ·    {(sample.Auto?"AI":"Driver")}    ·    {sample.Compound}",x+256,y+11,14,Text,bold);
+        string driver=sample.Auto?"AI":"Driver";
+        if(sample.Owners==3) driver+=" (shared)";
+        string timing=sample.Timing switch { null=>"", SplitStatus.Empty=>" · Untimed", _=>" · "+sample.Timing };
+        Label($"Lap {sample.Lap} · {driver} · {sample.Compound}{timing}",x+256,y+11,14,Text,bold,limit:316);
         int eventIndex=p.Index;
         while(eventIndex>0 && tape[eventIndex].Events==ClipEvent.None) eventIndex--;
         var reason=tape[eventIndex].Events;

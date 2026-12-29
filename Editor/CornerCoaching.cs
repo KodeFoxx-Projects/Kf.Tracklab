@@ -49,7 +49,7 @@ public partial class Studio
     void SampleCoaching()
     {
         if(practice!=null || race.Damage>0 || race.PitRequested || race.StagingCrash || race.NeedsRecovery) return;
-        if(race.FlyingLap && !race.FinishRequested && !race.FixedConsumables && ServiceReason(race.Fuel,race.Wear,race.ConditionGrip)!=null)
+        if(race.FlyingLap && !race.FinishRequested && !race.FixedConsumables && ServiceReason(race.Fuel,race.Wear,race.ConditionGrip,race.NeedsTyres)!=null)
         {
             Box(); // Flags the stop only. A manual driver still owns the car.
             return;

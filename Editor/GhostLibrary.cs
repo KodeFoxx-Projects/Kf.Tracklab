@@ -29,11 +29,12 @@ public partial class Studio
             string suffix=file.Timing[key.Length..];
             TrackTime time=TrackTime.Day;
             int water=0;
-            bool prepared=false;
+            bool? prepared=null;
             bool valid=true;
             foreach(string flag in suffix.Split('-',StringSplitOptions.RemoveEmptyEntries))
             {
                 if(flag=="rubbered") prepared=true;
+                else if(flag=="green") prepared=false;
                 else if(flag.StartsWith("water",StringComparison.Ordinal) && int.TryParse(flag.AsSpan(5),out int percent) &&
                     percent is >=0 and <=100) water=percent;
                 else if(Enum.TryParse<TrackTime>(flag,out var sky) && Enum.IsDefined(sky)) time=sky;
@@ -44,7 +45,7 @@ public partial class Studio
             string label=file.Run?.ToLocalTime().ToString("dd MMM yy · HH:mm",CultureInfo.InvariantCulture)??"Earlier lap";
             ghostFiles[file.Id]=file;
             rows.Add(new(file.Id,file.Seconds,label,file.Lap,water==0?"Dry":$"Water {water}%",time,
-                file.Legacy && !prepared?null:prepared,matches,file.Legacy));
+                prepared,matches,file.Legacy));
         }
         return rows.OrderBy(r=>r.Seconds).ThenByDescending(r=>ghostFiles[r.Id].Run).ToArray();
     }

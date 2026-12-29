@@ -55,16 +55,21 @@ public partial class Studio
     // the same physics, session, starting tyre, fuel and clock settings.
     string SessionKey(SessionMode mode,float fuel,TyreCompound tyre,int clock,DriveAssist assist)=>
         LapRecords.Key(track,layout,carClass)+FormattableString.Invariant(
-            $"-v07b-{mode}-a{(int)assist}-f{BitConverter.SingleToInt32Bits(fuel):X8}-{tyre}-c{clock}-p{(int)program}");
-    string startKey="";
+            $"-v07c-{mode}-a{(int)assist}-f{BitConverter.SingleToInt32Bits(fuel):X8}-{tyre}-c{clock}-p{(int)program}");
+    string startKey="",sessionStartLabel="";
     string DryTimingKey=>startKey+(race.TimeOfDay==TrackTime.Day?"":"-"+race.TimeOfDay)
-        +(race.StartedRubberedIn?"-rubbered":"");
+        +(race.StartedRubberedIn?"-rubbered":race.RubberActive?"-green":"");
     void ReadRecords()
     {
         recordWriter.Finish();
         CloseGhost();
         times=new LapRecords();
         times.Prepare();
+        // Snapshot once. The weather, active driver and fitted tyres can all
+        // change by the time the player saves a replay or reviews the stint.
+        string surface=!race.RubberActive?"Fixed":race.StartedRubberedIn?"Rubbered":"Green";
+        string sky=(changingWeather?"Variable ":"")+(race.Wetness>0?$"{race.Wetness:0%} water":"Dry");
+        sessionStartLabel=$"{(race.FixedConsumables?"Hotlap":"Practice Day")} · {race.StartingFuel:0%} fuel · {race.Compound} · Aids {race.Assist} · {race.TimeOfDay} {SessionClockRate}× · {surface} · {sky} · {program}";
         string hash=DryTimingKey;
         if(race.Wetness>0) hash+="-water"+(int)Math.Round(race.Wetness*100);
         timingFile=Path.Combine(Path.GetDirectoryName(configPath)!,"timing",hash+".json");

@@ -56,15 +56,15 @@ public partial class Studio
     }
     // Grip lost to cold rubber or a momentary slide is recoverable on
     // track. Ask for a replacement set only with significant degradation.
-    static string? ServiceReason(float fuel,float wear,float grip)=>
-        fuel<=.115f?"fuel":wear>=.74f?"wear":wear>=.55f && grip<.84f?"grip":null;
+    static string? ServiceReason(float fuel,float wear,float grip,bool needsTyres=false)=>
+        fuel<=.115f?"fuel":needsTyres || wear>=.74f?"wear":wear>=.55f && grip<.84f?"grip":null;
     void CallPit()
     {
         if(pitCalled || !race.PitRequested) return;
         StopStrategy();
         pitCalled=true;
         if(race.NeedsRecovery || race.ArrivingAtPit || race.ServiceRemaining>0) return;
-        if(race.Damage==0 && !race.FixedConsumables && ServiceReason(race.Fuel,race.Wear,race.ConditionGrip) is string reason)
+        if(race.Damage==0 && !race.FixedConsumables && ServiceReason(race.Fuel,race.Wear,race.ConditionGrip,race.NeedsTyres) is string reason)
         {
             bool fuel=reason=="fuel";
             Brief(FormattableString.Invariant($"Box for {reason} · fuel {race.Fuel:P0} · wear {race.Wear:P0} · grip {race.TyreGripFactor:P0}"));

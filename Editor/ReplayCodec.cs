@@ -117,9 +117,10 @@ public partial class Studio
         {
             // TLR3 adds tyre readings and contact cues. Old clips retain
             // absent measurements when trimmed or saved again.
-            const int original=0x31524c54, suspension=0x32524c54, contacts=0x33524c54;
-            int format=Integer(contacts,original,contacts);
-            Require(format==original || truck && format==suspension || format==contacts);
+            // TLR4 keeps timing eligibility and mixed-control laps through trims.
+            const int original=0x31524c54, suspension=0x32524c54, contacts=0x33524c54, timing=0x34524c54;
+            int format=Integer(timing,original,timing);
+            Require(format==original || truck && format==suspension || format==contacts || format==timing);
             byte[] fingerprint=Convert.FromHexString(key);
             if(input!=null) Require(input.ReadBytes(fingerprint.Length).AsSpan().SequenceEqual(fingerprint));
             else output!.Write(fingerprint);
@@ -139,7 +140,7 @@ public partial class Studio
                     TruckPitch=Number(f.TruckPitch,-.028f,.028f),
                     CabRoll=Number(f.CabRoll,-.056f,.056f)
                 };
-                if(format==contacts)
+                if(format>=contacts)
                 {
                     if(Flag(f.Tyres.HasValue))
                     {
@@ -151,6 +152,11 @@ public partial class Studio
                         frame=frame with { Cue=new((BarrierMaterial)Integer((int)f.Cue.Material,0,(int)BarrierMaterial.PitEnd),
                             (WheelDamage)Integer((int)f.Cue.Wheel,0,(int)WheelDamage.Detached),
                             Flag(f.Cue.Damaged),Flag(f.Cue.Glancing)) };
+                }
+                if(format==timing)
+                {
+                    int status=Integer((int?)f.Timing??-1,-1,(int)SplitStatus.Invalid);
+                    frame=frame with { Timing=status<0?null:(SplitStatus)status, Owners=Integer(f.Owners,0,3) };
                 }
                 Require(frame.MarkTick>=endTick);
                 if(i==0) startTick=frame.MarkTick;
@@ -237,9 +243,10 @@ public partial class Studio
         catch(Exception e) when(e is IOException or InvalidDataException) { return null; }
     }
 
-    bool PlayReplayBytes(byte[] data)
+    bool PlayReplayBytes(byte[] data,string startLabel="")
     {
         if(ReadReplayBytes(data) is not {} tape) return false;
+        tape.StartLabel=startLabel;
         // Restore the launcher focus before StartReplay snapshots the live UI.
         CloseReplayLibrary();
         StartReplay(tape);

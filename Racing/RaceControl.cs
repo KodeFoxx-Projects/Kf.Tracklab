@@ -60,7 +60,7 @@ public sealed partial class HotLap
         RepairMechanics();
         Array.Clear(_wheels);
         ImpactCorner=ImpactWheel=-1;
-        HasLostWheel=HasTornTyre=false;
+        HasLostWheel=HasTornTyre=HasHangingWheel=false;
         _wheelPull=_redTime=0;
         ImpactSpeed=ImpactSide=0;
     }
@@ -123,7 +123,15 @@ public sealed partial class HotLap
 
     private void BarrierHit(BarrierImpact impact,float normalSpeed)
     {
-        if(impact.ClosingSpeed<1.6f || _impactCooldown>0) return;
+        if(_impactCooldown>0)
+        {
+            // Keep a sustained scrape on the same face as one incident.
+            // Allow a new strike once contact actually clears.
+            if(impact.Material==LastBarrierHit.Material && V.Dot(impact.Normal,LastBarrierHit.Normal)>.95f)
+                _impactCooldown=Math.Max(_impactCooldown,.05f);
+            return;
+        }
+        if(impact.ClosingSpeed<1.6f) return;
         int index=impact.Corner;
         if(RedStop)
         {

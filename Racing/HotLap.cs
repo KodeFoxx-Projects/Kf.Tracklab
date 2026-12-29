@@ -224,7 +224,7 @@ public sealed partial class HotLap
         _pit = _map.PitContact(Position, _pit.Index);
         Surface = _map.At(_road, _pit);
         WithinTrackLimits = TyreContact.WithinLimits(_layout, _car, _halfWidth, _road, Position, Forward,
-            HasTornTyre || HasLostWheel || RedStop && HasHangingWheel ? _wheels : default);
+            HasTornTyre || HasLostWheel || HasHangingWheel ? _wheels : default);
         Progress = Wrap(_road.Distance - _layout.StartDistance);
     }
 
