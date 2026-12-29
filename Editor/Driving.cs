@@ -650,10 +650,16 @@ public partial class Studio
             Surface.Pit=>-.10f, Surface.Kerb=>.08f, Surface.Grass=>-.42f, Surface.Gravel=>-.315f, _=>0
         };
         altitude=Mathf.Lerp(altitude,roadHeight,dt==0?1:1-MathF.Exp(-34*dt));
-        PlaceCar(model,race.Position,race.Forward,altitude,VehicleRoadIndex);
+        PlaceCar(model,race.Position,race.Forward,altitude+race.Lift,VehicleRoadIndex);
+        model.ShowFlight(race.Lift>.06f);
+        if(race.Lift>0)
+        {
+            var r=model.Rotation;
+            model.Rotation=new Vector3(race.FlightPitch,r.Y,race.FlightRoll);
+        }
         model.Animate(dt*race.Speed*(race.Gear<0?-1:1),race.Steering*.39f,race.Brake>.1f);
         model.ApplyRecordedSpin(model.WheelAngles(race),default,0);
-        model.PoseSuspension(race.PitchLoad,race.CabRoll);
+        model.PoseSuspension(race.PitchLoad,race.CabRoll,race.Compression);
         model.SetRevLights(RaceCar.LightCount(race.Rpm));
         model.BrakeHeat(dt,race.Gear<0?0:race.Brake,race.Speed);
         if(dt<=0) model.PrepareExhaust();

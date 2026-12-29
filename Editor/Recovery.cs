@@ -8,7 +8,7 @@ public partial class Studio
 {
     // One short pose history at physics frequency. Replays never step the
     // vehicle, lap clock, learning model, or a second set of timing gates.
-    readonly record struct Pose(V Point,V Heading,float Speed,float Steering,float Brake,float Lateral,float Longitudinal,float Height,int WheelFrame,Vector4 Angles,int MarkTick,byte RevLights,float PitchLoad,float CabRoll,int RoadIndex,ReadOnlyMemory<RaceCar.ShellStrike> Strikes);
+    readonly record struct Pose(V Point,V Heading,float Speed,float Steering,float Brake,float Lateral,float Longitudinal,float Height,int WheelFrame,Vector4 Angles,int MarkTick,byte RevLights,float PitchLoad,float CabRoll,int RoadIndex,ReadOnlyMemory<RaceCar.ShellStrike> Strikes,float Compression,float Pitch,float Roll,bool Airborne);
     const int ApproachFrames=182, CoastFrames=300;
     // Keep twelve seconds at physics frequency. For exceptionally long
     // slides on custom tracks double the sample interval, retaining both
@@ -60,7 +60,7 @@ public partial class Studio
         }
         else frame=-1;
         return new(race.Position,race.Forward,race.Gear<0?-race.Speed:race.Speed,race.Steering,race.Brake,
-            race.LateralG,race.LongitudinalG,altitude,frame,model.WheelAngles(race),tick,RaceCar.LightCount(race.Rpm),race.PitchLoad,race.CabRoll,VehicleRoadIndex,model.StrikeSnapshot);
+            race.LateralG,race.LongitudinalG,altitude+race.Lift,frame,model.WheelAngles(race),tick,RaceCar.LightCount(race.Rpm),race.PitchLoad,race.CabRoll,VehicleRoadIndex,model.StrikeSnapshot,race.Compression,model.Rotation.X,model.Rotation.Z,model.Airborne);
     }
     void SampleReplay()
     {
@@ -205,7 +205,10 @@ public partial class Studio
         replayControls=(steering,brake>.1f,angles%Mathf.Tau);
         for(int i=car.ShellStrikes.Length;i<strikes.Length;i++)
             car.StrikeShell(strikes[i]);
-        car.PoseSuspension(Mathf.Lerp(a.PitchLoad,b.PitchLoad,amount),Mathf.Lerp(a.CabRoll,b.CabRoll,amount));
+        car.Rotation=new Vector3(Mathf.LerpAngle(a.Pitch,b.Pitch,amount),car.Rotation.Y,Mathf.LerpAngle(a.Roll,b.Roll,amount));
+        car.ShowFlight(amount<.5f?a.Airborne:b.Airborne);
+        car.PoseSuspension(Mathf.Lerp(a.PitchLoad,b.PitchLoad,amount),Mathf.Lerp(a.CabRoll,b.CabRoll,amount),
+            Mathf.Lerp(a.Compression,b.Compression,amount));
         car.SetRevLights(a.RevLights);
         car.PoseDriver(steering,a.Lateral,a.Longitudinal,(to-from)*StepTime);
         if(a.WheelFrame>=0 && wheelReplay!=null)

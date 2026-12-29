@@ -139,7 +139,7 @@ public sealed partial class HotLap
     // Stay off the four-patch sampler until the car is near a kerb.
     private void CheckKerbLoad(float dt)
     {
-        if (!MechanicalTrouble || IsPractice || _state != State.Running || RedStop || PitRequested ||
+        if (Lift>0 || !MechanicalTrouble || IsPractice || _state != State.Running || RedStop || PitRequested ||
             Speed < 16 || Math.Abs(_road.Offset) < RoadHalf - _car.HalfWidth - .5f * _car.Wheelbase) return;
         float contact = Tyres.Kerb;
         if (contact == 0) return;

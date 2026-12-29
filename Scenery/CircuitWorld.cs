@@ -1283,7 +1283,7 @@ public partial class CircuitWorld : Node3D
             const float yard=.9144f, rowDepth=yard/9;
             ReadOnlySpan<uint> clay=[0x9a513c,0x854431,0xb36a4c,0x954a34,0xa65f48,0xb26a52];
             float half=start.Width*.5f;
-            _batch.Flat(start.Position,start.Tangent,yard,start.Width,.073f,0x604e47);
+            _batch.Flat(start.Position,start.Tangent,yard,start.Width,.073f,0x604e47,1);
             for(int row=0;row<9;row++)
             for(int col=0;;col++)
             {
@@ -1292,7 +1292,17 @@ public partial class CircuitWorld : Node3D
                 float lo=Math.Max(-half,x),hi=Math.Min(half,x+.21f);
                 if(hi-lo<.012f) continue;
                 var p=start.Position+start.Tangent*((row-4)*rowDepth)+right*((lo+hi)*.5f);
-                _batch.Flat(p,start.Tangent,rowDepth-.007f,hi-lo-.008f,.08f,clay[(row*37+col*13+col/7)%clay.Length]);
+                // A mottled bed of clay. Two tyre paths in the racing lane and
+                // a softer second pair through the centre dull the exposed faces.
+                float centre=(lo+hi)*.5f;
+                float pass=Math.Abs(Math.Abs(centre+half*.27f)-.86f);
+                float mid=Math.Abs(Math.Abs(centre)-.86f);
+                float wear=.39f*Math.Max(0,1-pass/.66f)+.20f*Math.Max(0,1-mid/.53f);
+                int seed=(row*37+col*13+col/7)%clay.Length;
+                Color raw=new Color((clay[seed]<<8)|255);
+                float weather=.09f+.015f*((row*13+col*17+row*col)%11);
+                uint tint=raw.Lerp(new Color(0x584e45ffu),weather+wear).ToRgba32()>>8;
+                _batch.Flat(p,start.Tangent,rowDepth-.007f,hi-lo-.008f,.08f,tint,1);
             }
         }
         else

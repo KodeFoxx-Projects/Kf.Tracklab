@@ -20,9 +20,9 @@ public partial class Studio
         float Steering,float Roll,Vector4 Angles,bool Brake,float Rain,float Wetness,TyreCompound Compound,PitService Service,
         float Remaining,int Stops,int Hits,float Side,float ImpactSpeed,int Lap,bool Auto,
         int Camera,int Fleet,Transform3D Truck,Transform3D Bed,ClipEvent Events,int MarkTick=0,
-        float OrthoSize=0,float Far=4500,int Strikes=0,float TruckPitch=0,float CabRoll=0,
+        float OrthoSize=0,float Far=4500,int Strikes=0,float SuspensionPitch=0,float CabRoll=0,
         ClipTyres? Tyres=null,int RimMask=-1,int RimOnset=0,ImpactCue Cue=default,
-        SplitStatus? Timing=null,int Owners=0,CircuitWorld.SkyState? Sky=null);
+        SplitStatus? Timing=null,int Owners=0,CircuitWorld.SkyState? Sky=null,float Compression=0,bool Airborne=false);
 
     sealed partial class ReplayTape
     {
@@ -125,7 +125,7 @@ public partial class Studio
             }
             frames[next]=frame with {Events=events,Strikes=body.ShellStrikes.Length,RimOnset=onset,
                 Cue=(events&ClipEvent.Impact)!=0 ? frame.Cue : default,
-                TruckPitch=body.TruckPitch,CabRoll=body.CabRoll};
+                SuspensionPitch=body.SuspensionPitch,CabRoll=body.CabRoll,Compression=body.Compression,Airborne=body.Airborne};
             revLights[next]=body.RevLights;
             Span<RaceCar.WheelPose> poses=stackalloc RaceCar.WheelPose[4];
             Span<Transform3D> parts=stackalloc Transform3D[RaceCar.PanelLimit];

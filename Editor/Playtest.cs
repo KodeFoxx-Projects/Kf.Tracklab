@@ -202,7 +202,7 @@ public partial class Studio
                 !race.LastCrossingTimed ? "untimed" :
                 $"valid · {TimeLabel(race.LastLap)} · splits {TimeLabel(race.LastSectors[0])} / {TimeLabel(race.LastSectors[1])} / {TimeLabel(race.LastSectors[2])}";
             if(!changingWeather) result+=$" · best {TimeLabel(race.BestLap)}";
-            store.Log($"Lap {previous} · {result} · coverage {race.Learned*100:F0}% · average pace adjustment {race.LearnedPace*100:+0.0;-0.0;0.0}%", "lap");
+            playtest?.Write("lap", $"Lap {previous} · {result} · coverage {race.Learned*100:F0}% · average pace adjustment {race.LearnedPace*100:+0.0;-0.0;0.0}%");
         }
         if (race.Phase != lastPhase)
         {

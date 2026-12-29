@@ -16,6 +16,7 @@ if (args.Contains("--pit-bays")) { PitChecks.Run(); return; }
 if (args.Contains("--banks")) { BankChecks.Run(); return; }
 if (args.Contains("--oval-lines")) { OvalLineChecks.Run(); return; }
 if (args.Contains("--practice")) { PracticeChecks.Run(); return; }
+if (args.Contains("--teaching-trials")) { TeachingChecks.Trials(); return; }
 if (args.Contains("--teaching")) { TeachingChecks.Run(); TeachingChecks.Trials(); return; }
 if (args.Contains("--wet-lines")) { WetLineChecks.Run(); return; }
 if (args.Contains("--timing")) { SectorChecks.Run(); GhostChecks.Run(); return; }

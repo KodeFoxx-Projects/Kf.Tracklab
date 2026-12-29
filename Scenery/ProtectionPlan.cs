@@ -91,6 +91,111 @@ public sealed partial class ClearanceMap
         return distances;
     }
 
+    // Sideways motion acquired before takeoff cannot be steered away until
+    // touching down. Size the escape bed from the landing, not the takeoff.
+    float[]? CrestExits(float reach,bool closed)
+    {
+        float[]? exits=null;
+        int n=alignment.Length-(closed?1:0);
+        if(n<3) return null;
+        static V Right(V tangent)=>new(-tangent.Y,tangent.X);
+        int At(int i)=>closed?(i+n)%n:Math.Clamp(i,0,n-1);
+        V EdgeAt(int i,int side)=>alignment[i].Position+Right(alignment[i].Tangent)*(side*HalfWidth(i));
+        float Z(int i,int side)=>alignment[i].HeightAtOffset(side*HalfWidth(i));
+        int Beyond(int i,int dir)
+        {
+            for(int k=1;k<n;k++)
+            {
+                int j=At(i+dir*k);
+                if(V.DistanceSquared(alignment[j].Position,alignment[i].Position)>=64) return j;
+                if(!closed && (j==0 || j==n-1)) break;
+            }
+            return i;
+        }
+        const float gravity=9.81f;
+        for(int i=0;i<n;i++)
+        {
+            if(alignment[i].OnBridge) continue;
+            int a=Beyond(i,-1),b=Beyond(i,1);
+            if(a==i || b==i) continue;
+            for(int side=-1;side<=1;side+=2)
+            {
+                V origin=EdgeAt(i,side);
+                float da=V.Distance(origin,EdgeAt(a,side)),db=V.Distance(origin,EdgeAt(b,side));
+                if(da<1 || db<1) continue;
+                float z=Z(i,side);
+                float from=(z-Z(a,side))/da,to=(Z(b,side)-z)/db;
+                float slope=(from+to)*.5f,curve=2*(from-to)/(da+db);
+                if(curve*88*88<=gravity) continue;
+                curve/=MathF.Pow(1+slope*slope,1.5f);
+                for(int dir=-1;dir<=1;dir+=2)
+                {
+                    float d=alignment[i].Distance-dir*reach;
+                    var tangent=Tangent(alignment,d,closed);
+                    float speed=Approach(d,tangent,dir,closed);
+                    if(curve*speed*speed<=gravity) continue;
+                    var forward=V.Normalize(EdgeAt(b,side)-EdgeAt(a,side))*dir;
+                    // Same outward countersteer angle as the missed-turn model.
+                    var trajectory=V.Normalize(forward+Right(forward)*(.12f*dir*side));
+                    float lateral=V.Dot(trajectory,Right(alignment[i].Tangent));
+                    float grade=slope*dir+alignment[i].HeightAtOffset(lateral)-alignment[i].Height;
+                    bool aloft=false;
+                    for(int k=1;k<n;k++)
+                    {
+                        int j=At(i+k*dir);
+                        var road=alignment[j];
+                        float facing=V.Dot(road.Tangent,trajectory);
+                        if(facing*dir<=0 || road.OnBridge) break;
+                        float t=V.Dot(road.Position-origin,road.Tangent)/facing;
+                        if(t<=0) break;
+                        float offset=V.Dot(origin+trajectory*t-road.Position,Right(road.Tangent))*side;
+                        if(Math.Abs(offset)>HalfWidth(j)+6.5f+21) break; // outside even a full-width trap
+                        float rise=z+grade*t-gravity*t*t/(2*speed*speed)-road.HeightAtOffset(offset*side);
+                        if(rise>0)
+                        {
+                            aloft=true;
+                            if(!closed && (j==0 || j==n-1)) break;
+                            continue;
+                        }
+                        if(!aloft && t<8) continue;
+                        float escape=offset-HalfWidth(j);
+                        if(!aloft || escape<=WallGap) break;
+                        // Keep the 3.5 m obstacle margin through the landing
+                        // window and next approach length. Use the portal taper.
+                        float width=escape+3.5f;
+                        exits??=new float[2*n];
+                        for(int h=-1;h<=1;h+=2)
+                        for(int m=0;m<n;m++)
+                        {
+                            int l=At(j+h*m);
+                            float delta=Math.Abs(alignment[l].Distance-road.Distance);
+                            if(closed) delta=Math.Min(delta,alignment[^1].Distance-delta);
+                            float desired=(width-6.5f-.29f*Math.Max(0,delta-(h==dir?reach:8)))/21;
+                            if(desired<=0) break;
+                            int slot=Slot(l,side);
+                            exits[slot]=Math.Max(exits[slot],Math.Min(1,desired));
+                            if(!closed && (l==0 || l==n-1)) break;
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+        return exits;
+    }
+
+    float Approach(float d,V before,int dir,bool closed)
+    {
+        float run=0,length=alignment[^1].Distance;
+        for(float back=40;back<=Math.Min(640,length*.49f);back+=40)
+        {
+            float at=d-dir*back;
+            if(!closed && (at<0 || at>length) || V.Dot(before,Tangent(alignment,at,closed))<.98f) break;
+            run=back;
+        }
+        return Math.Min(88,MathF.Sqrt(30*30+11*run));
+    }
+
     private void PlanProtection(Layout layout,bool forest)
     {
         alignment=layout.Road;
@@ -127,6 +232,7 @@ public sealed partial class ClearanceMap
             bankSign=Math.Sign(bank);
         }
         float reach=Math.Min(34,layout.Length*.16f);
+        var exits=Street || oval ? null : CrestExits(reach,closed);
         var pit=layout.Pit;
         if(pit.Length>1)
         {
@@ -163,13 +269,7 @@ public sealed partial class ClearanceMap
             float curvature=Math.Max(Math.Abs(turn),Math.Max(Math.Abs(entry),Math.Abs(exit)));
             // Follow the incoming tangent back to the last significant turn.
             // A long run into a hairpin stores more energy than a chicane.
-            float run=0;
-            for(float back=40;back<=Math.Min(640,layout.Length*.49f);back+=40)
-            {
-                if(!closed && d-reach<back || V.Dot(before,Tangent(alignment,d-reach-back,closed))<.98f) break;
-                run=back;
-            }
-            float approach=Math.Min(88,MathF.Sqrt(30*30+11*run));
+            float approach=Approach(d-reach,before,1,closed);
             float corner=Math.Min(approach,MathF.Sqrt(14*2*reach/Math.Max(.01f,curvature)));
             float crest=Math.Max(0,alignment[Math.Max(0,i-8)].Grade-alignment[Math.Min(n-1,i+8)].Grade);
             float braking=Math.Max(0,approach-corner);
@@ -216,6 +316,8 @@ public sealed partial class ClearanceMap
                 }
                 bool pitGap=pitZone && side==layout.PitSide;
                 float wanted=(outside || portal) && !pitGap?target:0;
+                if(exits!=null && !portal && !pitGap && manual is null && knot.Runoff!=RunoffMode.Paved)
+                    wanted=Math.Max(wanted,exits[Slot(closed && i==n-1?0:i,side)]);
                 float maxOffset=half+Math.Max(WallGap+1,7.5f+21*wanted);
                 bool checkLand=portal || wanted>0 || Street || oval || forest || manual!=null;
                 float land=checkLand?Limit(s,side,half,maxOffset,portal):maxOffset;

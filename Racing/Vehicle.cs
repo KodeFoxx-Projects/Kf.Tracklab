@@ -332,6 +332,7 @@ public sealed partial class HotLap
             normalGrip += _car.Grip * (cosine * (cos - 1) + Math.Clamp(turn * sin / Gravity, -.35f, .35f));
             turn = turn * cos - downhill;
         }
+        if(VerticalStep(dt,cosine,roadCos,ref normalGrip)) return;
         float grip = normalGrip * TyreGrip * .5f * (left + right);
 
         if (!AutoDrive && !RedStop && Brake > .5f && Throttle == 0 && _velocity < .2f) _reverseHold += dt;
@@ -542,7 +543,7 @@ public sealed partial class HotLap
         // Contact drag shifts load without putting heat into the brake discs.
         float pitch=(longitudinal-rollingDrag)*height/(_car.Wheelbase*normal);
         _pitchLoad+=(pitch-_pitchLoad)*Math.Min(1,dt/(yawTime*2));
-        UpdateWheelPatches(dt,mass,normal,height,lateral,curvature,fx,fy,rx,ry,frontGrip,rearGrip,.5f*(left+right));
+        UpdateWheelPatches(dt,mass,Math.Max(.02f,normalGrip/_car.Grip)*Gravity,height,lateral,curvature,fx,fy,rx,ry,frontGrip,rearGrip,.5f*(left+right));
         if(_class==CarClass.Truck && !_predictingCrash)
         {
             // Net deceleration misses brake work opposing throttle. Subtract
@@ -599,6 +600,7 @@ public sealed partial class HotLap
             _velocity=V.Dot(Forward,impact.Outgoing);
             SideSpeed=V.Dot(side,impact.Outgoing);
             YawRate=impact.Yaw;
+            if(Lift>0) _flightVelocity=impact.Outgoing;
             // A terminal strike cuts the engine, but the body can still
             // rebound backwards or slide broadside. Staged crashes call
             // the red immediately after this step. Driveable cars with a

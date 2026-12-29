@@ -328,7 +328,7 @@ public partial class RaceCar
     private void InitDamage()
     {
         strikeCount=0;
-        _suspensionPitch=CabRoll=0;
+        _suspensionPitch=CabRoll=Compression=0;
         _seatedDriver=_pilot;
         _seatHome=_pilot!.Transform;
         DetachedHubCount=DetachedWheelCount=TornTyreCount=DetachedLinkCount=0;
@@ -503,17 +503,19 @@ public partial class RaceCar
     // Cosmetic travel only. At 20% load transfer the truck moves about
     // 4 cm at each axle, the saloons 2 cm and the Formula car under 1 cm.
     private float _suspensionPitch;
-    internal float TruckPitch=>_model==CarClass.Truck?_suspensionPitch:0;
+    internal float SuspensionPitch=>_suspensionPitch;
     internal float CabRoll { get; private set; }
-    internal void PoseSuspension(float pitchLoad,float roll)
+    internal float Compression { get; private set; }
+    internal void PoseSuspension(float pitchLoad,float roll,float compression=0)
     {
         float travel=_model switch { CarClass.Truck=>.11f, CarClass.Formula=>.025f, _=>.065f };
-        ReplaySuspension(Math.Clamp(pitchLoad,-.25f,.25f)*travel,roll);
+        ReplaySuspension(Math.Clamp(pitchLoad,-.25f,.25f)*travel,roll,compression);
     }
 
-    internal void ReplaySuspension(float pitch,float roll)
+    internal void ReplaySuspension(float pitch,float roll,float compression=0)
     {
-        if(Math.Abs(pitch-_suspensionPitch)<.0001f && Math.Abs(roll-CabRoll)<.0001f) return;
+        if(Math.Abs(pitch-_suspensionPitch)<.0001f && Math.Abs(roll-CabRoll)<.0001f && Math.Abs(compression-Compression)<.0001f) return;
+        Compression=compression;
         _suspensionPitch=pitch;
         CabRoll=roll;
         SetStance();
@@ -528,7 +530,7 @@ public partial class RaceCar
         float fl=Loss(0),fr=Loss(1),rl=Loss(2),rr=Loss(3);
         float pitch=_suspensionPitch+(rl+rr-fl-fr)*.036f;
         float roll=CabRoll+(fl+rl-fr-rr)*.079f;
-        float drop=_radius*.108f*(fl+fr+rl+rr);
+        float drop=Compression+_radius*.108f*(fl+fr+rl+rr);
         var pose=new Transform3D(Basis.FromEuler(new Vector3(pitch,0,roll)),Vector3.Down*drop);
         _chassis.Transform=pose;
         if(_glazing!=null) _glazing.Transform=pose;
@@ -738,7 +740,7 @@ public partial class RaceCar
         LooseTyreCount=BrokenRimCount=HangingCount=0;
         DebrisTrack=null;
         DrawRimSparks();
-        _suspensionPitch=CabRoll=0;
+        _suspensionPitch=CabRoll=Compression=0;
         SetStance();
     }
 }

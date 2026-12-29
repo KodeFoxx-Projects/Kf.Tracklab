@@ -293,8 +293,10 @@ static class TeachingChecks
         // A slower apex followed by a stronger exit at Kleine Chicane.
         // Use the real AI to check the path and both timing gates.
         var b=match.Reference;
-        var human=b with {Seconds=b.Seconds+.05f,Exit=b.Exit+2,
-            Speeds=b.Speeds.Select((v,i)=>v+(i<=10?-.15f*i:-1.5f+.35f*(i-10))).ToArray(),
+        // The second dry baseline can exit faster than the first. Keep
+        // the example above the 1.5 m/s trial threshold on both laps.
+        var human=b with {Seconds=b.Seconds+.05f,Exit=b.Exit+2.5f,
+            Speeds=b.Speeds.Select((v,i)=>v+(i<=10?-.15f*i:-1.5f+.40f*(i-10))).ToArray(),
             Offsets=b.Offsets.Select(v=>Math.Clamp(v+1.9f,-6,6)).ToArray()};
         var exit=new CornerLesson(b,human,CheckExit:true);
         PracticeObservations(track,layout,line,snapshot,human,b);

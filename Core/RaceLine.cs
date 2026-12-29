@@ -221,16 +221,38 @@ internal readonly record struct BrakeModel(float TopSpeed, float Grip, float Dow
             // Apply the powertrain speed limit only after tyre and driver margins.
             // Otherwise a cautious apex target also throttles the car on every straight.
             v2[i] = Math.Min(CeilingSquared, Grip / Math.Max(.0001f, bend[i] - Downforce/top2));
+            // Follow the height of the proposed line on a changing crossfall.
+            // Over a crest the available normal acceleration loses v² / R.
             float bank = layout.Road[i].Banking;
+            float crest=0;
+            int prev=(i+n-4)%n,next=(i+4)%n;
+            var road=layout.Road;
+            if(bank!=0 || road[prev].Banking!=0 || road[next].Banking!=0 ||
+               road[i].Height!=road[prev].Height || road[i].Height!=road[next].Height)
+            {
+                float Height(int j)
+                {
+                    ref readonly var s=ref road[j];
+                    return s.HeightAtOffset(Vector2.Dot(line[j]-s.Position,new(-s.Tangent.Y,s.Tangent.X)));
+                }
+                float da=a.Length(),db=b.Length(),z=Height(i);
+                if(da>1 && db>1)
+                    crest=Math.Max(0,2*((z-Height(prev))/da-(Height(next)-z)/db)/(da+db));
+            }
             if (bank != 0)
             {
                 // In the plane of the road, lateral tyre effort is
                 // a cos(bank) - g sin(bank). The normal load increases by
                 // a sin(bank). Carry the result back through the braking zone.
                 var (sin,cos) = MathF.SinCos(bank * Math.Sign(cross) * (MathF.PI / 180));
-                bend[i] *= cos - Grip / Gravity * sin;
+                bend[i] = bend[i]*(cos - Grip / Gravity * sin)+crest*cos*Grip/Gravity;
                 float supported = (Grip * cos + Gravity * sin) / Math.Max(.0001f, bend[i] - Downforce / top2);
                 v2[i] = Math.Min(Math.Min(CeilingSquared, v2[i]*1.24f), supported);
+            }
+            else if(crest>0)
+            {
+                bend[i]+=crest*Grip/Gravity;
+                v2[i]=Math.Min(v2[i],Grip/Math.Max(.0001f,bend[i]-Downforce/top2));
             }
         }
         for (int pass = 0; pass < 2; ++pass)

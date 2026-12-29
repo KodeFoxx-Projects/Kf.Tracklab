@@ -174,7 +174,10 @@ public sealed partial class HotLap
             // A truck can seldom reach the severe-impact threshold at
             // racing speed. A genuine damaging hit still warrants a demo tow.
             float minimum=elapsed<6*120?32:elapsed<9*120 && _class!=CarClass.Truck?24:14;
-            if (speed < minimum * _car.ImpactResistance) return false;
+            // On a broad speedway the governed truck may only glance the wall.
+            // In the final three seconds accept a real damaging hit.
+            if (speed < minimum * _car.ImpactResistance &&
+                (_class!=CarClass.Truck || elapsed<15*120 || _car.Impact(speed,0).damage==0)) return false;
             _missSteer = steer;
             _breakaway = loss;
             _crashTicks = tick;

@@ -135,6 +135,8 @@ public sealed partial class HotLap
         _spinning=false;
         _pitchLoad = YawRate = SideSpeed = FrontUtilisation = RearUtilisation = 0;
         JointImpact=_jointPitch=0;
+        FlightPitch=FlightRoll=Lift=Compression=_verticalSpeed=_bumpSpeed=0;
+        _flightVelocity=default;
         CabRoll=_cabVelocity=0;
         _cabImpact=ImpactCount;
         GamepadDriving = BrakeLimited = TractionLimited = false;

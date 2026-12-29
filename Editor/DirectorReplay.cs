@@ -155,8 +155,9 @@ public partial class Studio
         body.ApplyRecordedSpin(a.Angles,b.Angles,blend);
         body.ReplayWheels(tape.Wheels(i));
         body.ReplayPanels(tape.Panels(i));
-        if(carClass==CarClass.Truck)
-            body.ReplaySuspension(Mathf.Lerp(a.TruckPitch,b.TruckPitch,blend),Mathf.Lerp(a.CabRoll,b.CabRoll,blend));
+        body.ShowFlight(blend<.5f?a.Airborne:b.Airborne);
+        body.ReplaySuspension(Mathf.Lerp(a.SuspensionPitch,b.SuspensionPitch,blend),Mathf.Lerp(a.CabRoll,b.CabRoll,blend),
+            Mathf.Lerp(a.Compression,b.Compression,blend));
         world.RoadLights(a.Wetness>0?body:null);
         if(a.Fleet>=0)
         {

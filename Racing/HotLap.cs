@@ -15,6 +15,7 @@ public sealed partial class HotLap
     private enum State { Box, Departing, Running, Arriving, Service }
     private readonly Circuit _circuit;
     private readonly Layout _layout;
+    readonly bool _hasVerticalProfile;
     private readonly RaceLine _line;
     private readonly Vehicle _car;
     private readonly RunPlan _plan;
@@ -129,6 +130,7 @@ public sealed partial class HotLap
         if (StartingFuel is not (> 0 and <= 1)) throw new ArgumentOutOfRangeException(nameof(startingFuel));
         _circuit = track;
         _layout = layout;
+        _hasVerticalProfile=Array.Exists(layout.Road,s=>s.Banking!=0 || s.Grade!=0);
         _jointed=track.Points.Exists(k=>k.Paving==RoadFinish.Concrete) ||
             Array.Exists(layout.Road,s=>RoadPaving.Base(track,s)==RoadFinish.Concrete);
         _line = line;

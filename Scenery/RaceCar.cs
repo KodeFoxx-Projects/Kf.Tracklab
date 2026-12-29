@@ -281,17 +281,11 @@ public partial class RaceCar : Node3D
                 vec3 c=mix(coat,stripe,smoothstep(-.01,.01,track));
                 return mix(c,edge,max(band(track,.072),band(track+.184,.022)));
             }
-            vec3 helmet_paint(vec3 p) {
-                vec3 shell=p*dimensions/vec3(.15,.31,.17);
-                shell.y+=.5;
-                return paint(shell,helmet_scheme,helmet_main,helmet_band,helmet_trim);
-            }
-            vec3 helmet_backing(vec3 p) {
+            vec3 helmet_backing(vec3 p,vec3 shell) {
                 // DriverHelmet.Transfer crosses hoops 7 to 12. The two ivory
                 // strips and band are solid even on a patterned shell. Heights
                 // include the 1.6 mm normal offset of the curved transfer.
                 float h=p.y*dimensions.y;
-                vec3 shell=helmet_paint(p);
                 if(h<.0384 || (h>=.0626 && h<.0818)) return vec3(1.,.973,.925);
                 return h<.0515?helmet_band:shell;
             }
@@ -312,27 +306,13 @@ public partial class RaceCar : Node3D
                 float shine = pow(max(0.,dot(r,sun)),30.);
                 float sky = smoothstep(-.05,.16,r.y);
                 vec3 base=COLOR.rgb;
-                if (UV.x>9.5) {
-                    // Cut out the decal geometry, revealing the real panel
-                    // underneath. Keep glass, shadows and depth in the opaque pass.
-                    vec4 ink=texture(marking_atlas,decal_uv);
-                    base=ink.rgb;
-                    if (UV.x<15.5) {
-                        // Sample the stripe under this letter, before alpha discard
-                        // so paint's edge derivatives have the full pixel quad.
-                        vec3 backing=UV.x<12.5?paint(panel,scheme,primary,secondary,detail):helmet_backing(panel);
-                        // Reverse low-contrast neutrals and muted dark inks such
-                        // as Nord navy. Keep saturated partner colours intact.
-                        float hi=max(base.r,max(base.g,base.b));
-                        float lo=min(base.r,min(base.g,base.b));
-                        vec3 lum=vec3(.2126,.7152,.0722);
-                        float tone=dot(backing,lum);
-                        if((hi-lo<.11 || (lo>.08 && hi<.34)) && abs(dot(base,lum)-tone)<.31)
-                            base=tone>.5?vec3(.055,.067,.088):vec3(.97);
-                    }
-                    if (ink.a<.36) discard;
-                    if (UV.y>1.5) base=FRONT_FACING?
-                        mix(vec3(1.,.98,.08),vec3(.055,.078,.109),base.r):vec3(.055,.078,.109);
+                bool transfer=UV.x>9.5;
+                bool body=false;
+                bool helmet=false;
+                float shade=1.;
+                if (transfer) {
+                    body=UV.x<12.5;
+                    helmet=!body && UV.x<15.5;
                 }
                 else if (UV.y>8.5) {
                     // A continuous scuttle seam on the subdivided body,
@@ -341,11 +321,12 @@ public partial class RaceCar : Node3D
                     vec3 p=panel*dimensions;
                     bool deck=p.y<1.09 && abs(p.x)<.738 &&
                         p.z>(hatch?-.764:-.659) && p.z<(hatch?1.911:1.535);
-                    base=deck?vec3(.088,.109,.15):paint(panel,scheme,primary,secondary,detail);
+                    if (deck) base=vec3(.088,.109,.15);
+                    else body=true;
                 }
                 else if (UV.y > 7.5) base=helmet_trim;
                 else if (UV.y > 6.5) base=helmet_band;
-                else if (UV.y > 5.5) base=helmet_paint(panel);
+                else if (UV.y > 5.5) helmet=true;
                 else if (UV.y > 4.5) {
                     if (rain_tread>0.) {
                         vec3 local=panel*dimensions;
@@ -360,7 +341,40 @@ public partial class RaceCar : Node3D
                 else if (UV.y > 3.5) base=sidewall;
                 else if (UV.y > 2.5) base=secondary;
                 else if (UV.y > 1.5) base=detail;
-                else if (UV.y > .1) base=paint(panel,scheme,primary,secondary,detail)*UV.y;
+                else if (UV.y > .1) {body=true; shade=UV.y;}
+                // One call before decal discard keeps all 19 schemes from
+                // being inlined at five different branch sites.
+                if (body || helmet) {
+                    vec3 at=panel;
+                    if (helmet) {
+                        at=panel*dimensions/vec3(.15,.31,.17);
+                        at.y+=.5;
+                    }
+                    base=paint(at,helmet?helmet_scheme:scheme,helmet?helmet_main:primary,
+                        helmet?helmet_band:secondary,helmet?helmet_trim:detail)*shade;
+                }
+                if (transfer) {
+                    // Cut out the decal geometry, revealing the real panel
+                    // underneath. Keep glass, shadows and depth in the opaque pass.
+                    vec4 ink=texture(marking_atlas,decal_uv);
+                    if (UV.x<15.5) {
+                        // Sample the stripe under this letter, before alpha discard
+                        // so paint's edge derivatives have the full pixel quad.
+                        vec3 backing=helmet?helmet_backing(panel,base):base;
+                        // Reverse low-contrast neutrals and muted dark inks such
+                        // as Nord navy. Keep saturated partner colours intact.
+                        float hi=max(ink.r,max(ink.g,ink.b));
+                        float lo=min(ink.r,min(ink.g,ink.b));
+                        vec3 lum=vec3(.2126,.7152,.0722);
+                        float tone=dot(backing,lum);
+                        if((hi-lo<.11 || (lo>.08 && hi<.34)) && abs(dot(ink.rgb,lum)-tone)<.31)
+                            ink.rgb=tone>.5?vec3(.055,.067,.088):vec3(.97);
+                    }
+                    if (ink.a<.36) discard;
+                    base=ink.rgb;
+                    if (UV.y>1.5) base=FRONT_FACING?
+                        mix(vec3(1.,.98,.08),vec3(.055,.078,.109),base.r):vec3(.055,.078,.109);
+                }
                 vec3 rgb = base * (.62 + .25*diff + .18*n.y);
                 if (UV.x < .5 || UV.x > 9.5) {
                     rgb += vec3(.91,.97,1.)*(shine*.63+rim*.18+sky*.043);
@@ -570,10 +584,20 @@ public partial class RaceCar : Node3D
 
     private PlaneMesh? _footprint;
     private ShaderMaterial? _shade;
+    private MeshInstance3D _contactShadow = null!;
+    internal bool Airborne { get; private set; }
+
+    internal void ShowFlight(bool airborne)
+    {
+        if(Airborne==airborne) return;
+        Airborne=airborne;
+        _contactShadow.Visible=!airborne;
+    }
+
     private void Shadow(float width, float length)
     {
         var material = _shade = new ShaderMaterial { Shader = GroundOverlayShader(this) };
-        AddChild(new MeshInstance3D
+        AddChild(_contactShadow = new MeshInstance3D
         {
             Name = "Contact",
             Mesh = _footprint = new PlaneMesh { Size = new Vector2(width*1.72f,length*1.44f) },

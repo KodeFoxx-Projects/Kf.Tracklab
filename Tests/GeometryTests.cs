@@ -441,10 +441,14 @@ foreach (var car in new[] {
     Check(estimate[0]==estimate[^1] && estimate.All(v=>v>0 && v<=car.Model.TopSpeed),"Unbounded preview speeds");
     Check(BrakeModel.BrakePoint(original,estimate,0)>original.Road.Length/2,"Braking zone lost at seam");
     int apex=Array.FindIndex(original.Road,s=>s.Segment==1);
-    var descent=incline.Copy();
-    for(int k=0;k<descent.Points.Count;k++) descent.Points[k]=descent.Points[k] with {Elevation=-incline.Points[k].Elevation};
+    // Continue the 5% grade through the turn. Reversing a hilltop
+    // also turns an unloading crest into a compression at the apex.
+    var ascent=incline.Copy();
+    ascent.Points[2]=ascent.Points[2] with {Elevation=40};
+    var descent=ascent.Copy();
+    for(int k=0;k<descent.Points.Count;k++) descent.Points[k]=descent.Points[k] with {Elevation=-ascent.Points[k].Elevation};
     var downhill=Geometry.Build(descent);
-    var up=car.Model.AttackSpeeds(original,linePlan.Positions);
+    var up=car.Model.AttackSpeeds(Geometry.Build(ascent),linePlan.Positions);
     var down=car.Model.AttackSpeeds(downhill,linePlan.Positions);
     Check(up[apex-25] > down[apex-25],"Downhill should require earlier braking");
     Check(new RaceLine(incline,original).Sectors.SequenceEqual(linePlan.Sectors),"Estimate changed sector gates");

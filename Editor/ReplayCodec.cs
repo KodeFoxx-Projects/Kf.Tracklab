@@ -130,8 +130,9 @@ public partial class Studio
             const int original=0x31524c54, suspension=0x32524c54, contacts=0x33524c54, timing=0x34524c54, motion=0x35524c54;
             // TLR6 keeps the observed light rig. No sky is inferred when resaving older tapes.
             const int atmosphere=0x36524c54;
-            int format=Integer(atmosphere,original,atmosphere);
-            Require(format is original or contacts or timing or motion or atmosphere || truck && format==suspension);
+            const int heave=0x37524c54; // TLR7 adds chassis compression after landing.
+            int format=Integer(heave,original,heave);
+            Require(format is original or contacts or timing or motion or atmosphere or heave || truck && format==suspension);
             byte[] fingerprint=Convert.FromHexString(key);
             if(input!=null) Require(input.ReadBytes(fingerprint.Length).AsSpan().SequenceEqual(fingerprint));
             else output!.Write(fingerprint);
@@ -146,11 +147,12 @@ public partial class Studio
             {
                 var f=input==null?tape[first+i]:default;
                 var frame=Frame(f,f.At-origin,previous);
-                if(truck && format!=original) frame=frame with
+                if(format>=heave || truck && format!=original) frame=frame with
                 {
-                    TruckPitch=Number(f.TruckPitch,-.028f,.028f),
-                    CabRoll=Number(f.CabRoll,-.056f,.056f)
+                    SuspensionPitch=Number(f.SuspensionPitch,-.028f,.028f),
+                    CabRoll=truck?Number(f.CabRoll,-.056f,.056f):0
                 };
+                if(format>=heave) frame=frame with { Compression=Number(f.Compression,-.14f,.14f),Airborne=Flag(f.Airborne) };
                 if(format>=contacts)
                 {
                     if(Flag(f.Tyres.HasValue))
