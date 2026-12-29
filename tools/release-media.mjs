@@ -43,13 +43,13 @@ const downloads=[...readme.matchAll(/\]\(https:\/\/github\.com\/KodeFoxx-Project
 const development=readFileSync(resolve(root,'Editor/BuildInfo.cs'),'utf8').includes('Development ');
 const reviewing=id.startsWith('0.6-') && readme.includes('**0.6 is in review.**') &&
     readme.includes('**0.5 is the published release.**');
-const downloadId=development || reviewing ? downloads.find(file=>file.endsWith('-Windows.zip'))
+// The preview and stable Windows builds may appear in either order.
+const preview=development && id.startsWith('0.7-');
+const downloadId=preview ? '0.6-20261229.014648' : development || reviewing ? downloads.find(file=>file.endsWith('-Windows.zip'))
     ?.match(/\/TrackLab-(\d+\.\d+-\d{8}\.\d{6})-Windows\.zip$/)?.[1] : id;
 if(!downloadId) throw new Error('Missing published Windows build ID');
 if((development || reviewing) && id.startsWith('0.6-') && downloadId!=='0.5-20261226.205758')
     throw new Error('Unpublished 0.6 must link to the published 0.5 build');
-if(development && id.startsWith('0.7-') && downloadId!=='0.6-20261229.014648')
-    throw new Error('Unpublished 0.7 must link to the published 0.6 build');
 const series=downloadId.split('-')[0];
 const olderFilms=['0.1','0.2','0.3'].includes(series);
 const releaseFiles=[downloadId+'-Windows.zip',downloadId+'-SHA256SUMS.txt'];
@@ -68,6 +68,9 @@ if(!olderFilms) {
     } finally { closeSync(fd); }
 }
 const expected=releaseFiles.map(file=>'v'+series+'/TrackLab-'+file);
+if(preview) expected.push(
+    'v0.7-preview.130AG/TrackLab-0.7-20261229.141855-Windows.zip',
+    'v0.7-preview.130AG/Windows.sha256');
 for(const file of expected)
     if(!downloads.includes(file)) throw new Error('Missing or outdated README download '+file);
 for(const file of downloads)
@@ -97,4 +100,4 @@ for(const name of media){
         throw new Error('Invalid PNG or non-looping GIF '+name);
 }
 const gifs=media.filter(name=>name.endsWith('.gif')).length;
-console.log('Verified README downloads for '+downloadId+', local guide links, '+(media.length-gifs)+' stills and '+gifs+' looping GIF'+(gifs===1?'.':'s.'));
+console.log('Verified README downloads for '+downloadId+(preview?' and Preview 130AG':'')+', local guide links, '+(media.length-gifs)+' stills and '+gifs+' looping GIF'+(gifs===1?'.':'s.'));

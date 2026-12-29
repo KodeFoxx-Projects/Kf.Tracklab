@@ -119,11 +119,11 @@ Extract the entire ZIP into a new folder. Open **TrackLab → TrackLab.exe**. Lo
 
 [0.6 checksums](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.6/TrackLab-0.6-20261229.014648-SHA256SUMS.txt) · [Still from Monza](docs/media/06-film-269.jpg) · [Download the film](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.6/TrackLab-Intro.mp4) · [Installation and known issues](docs/Release-0.6.md)
 
-On Windows, the first driving view can take several seconds to appear. An intermittent pause in the Rear camera during wet driving is [under investigation in #141](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/141). [Hands-on checks for Windows and Mac](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/195) continue in 0.7.
+On Windows, the first driving view can take several seconds to appear. For timing measurements from wet driving in the Rear camera, see [the investigation in #141](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/141). [Hands-on checks for Windows and Mac](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/195) continue in 0.7.
 
 ## Run from source
 
-These instructions build the **0.7 preview**. For the source matching the downloadable game, replace `release/0.7` with `v0.6` in the clone command. The tag uses the same profile as the published game.
+These instructions build the **0.7 preview**. For the exact source of a download, replace `release/0.7` in the clone command with `v0.7-preview.130AG` for the Windows preview or `v0.6` for the stable release.
 
 Install Git with SHA-256 support, [Godot 4.8 .NET](https://godotengine.org/download/archive/4.8-stable/) and the [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0) specified by [global.json](global.json). Put `dotnet` on your PATH. For the preview scripts, put `godot` on your PATH or set `GODOT` to the editor executable. The first restore needs NuGet access. The Mac preview script also uses Python 3 to check the desktop session.
 
