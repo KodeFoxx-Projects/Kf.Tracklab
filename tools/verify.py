@@ -9,6 +9,7 @@ import sys
 import tempfile
 import time
 
+from check_archives import run_probe
 from godot_mcp import PROBES, ROOT, prepare, tool
 
 RACING = ROOT / "Tests/Racing"
@@ -23,6 +24,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("checks", nargs="*")
     parser.add_argument("--list", action="store_true", help="show supported checks")
+    parser.add_argument("--player", type=Path, help="run headless probes in an exported TrackLab executable")
     parser.add_argument("--jsonl", action="store_true", help="one JSON object per check")
     parser.add_argument("--keep-going", action="store_true", help="run independent checks after a failure")
     args = parser.parse_args()
@@ -32,9 +34,15 @@ def main():
         return 0
     if not args.checks:
         parser.error("Select checks with --list")
+    if args.player:
+        args.player = args.player.resolve()
+        if not args.player.is_file() or args.player.stem.casefold() != "tracklab":
+            parser.error("--player requires a TrackLab executable")
     for name in args.checks:
         if name not in CHECKS and name not in PROBES:
             parser.error(f"Unknown check {name!r}. See --list")
+        if args.player and name not in PROBES:
+            parser.error(f"{name} requires source. Run separately without --player")
 
     prepare()
     built = set()
@@ -45,7 +53,12 @@ def main():
         start = time.monotonic()
         result = {"check": name, "ok": False}
         try:
-            if name in PROBES:
+            if args.player:
+                flags = [] if name == "smoke" else [f"--{name}-probe"]
+                with tempfile.TemporaryDirectory(dir=directory) as tmp:
+                    _, stamp = run_probe(args.player, Path(tmp)/name, PROBES[name], *flags)
+                result["summary"] = f"Player {stamp}, clean shutdown"
+            elif name in PROBES:
                 result["summary"] = tool("godot_probe", {"probe": name})
             else:
                 project = CHECKS[name]

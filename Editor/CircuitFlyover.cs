@@ -14,6 +14,8 @@ public partial class Studio
     Vector2 flyoverStart;
     Color flyoverPaint;
     (string Name,Vector3 Target,float Height)? flyoverSite;
+    float orbitStart;
+    Vector3 pitArrival;
 
     // Most saved circuits get three shots. Only add the fourth when a
     // real object survived clearance checks on this exact edited layout.
@@ -24,6 +26,20 @@ public partial class Studio
     void PlanFlight()
     {
         flyoverSite=world.FlyoverSite;
+        if(flyoverSite.HasValue && !PlanOrbit()) flyoverSite=null;
+        pitArrival=flyoverChase.Origin;
+        foreach(float back in new[]{6.5f,0f})
+        {
+            var start=flyoverChase.Origin+Vector3.Up*8.6f-World(race.Forward)*back;
+            if(!world.InSight(start,flyoverChase.Origin)) continue;
+            bool clear=true;
+            for(int i=0;i<12 && clear;i++)
+            {
+                var eye=start.Lerp(flyoverChase.Origin,i/12f);
+                clear=world.ClearLens(eye) && world.InSight(eye,model.Position+Vector3.Up*.6f);
+            }
+            if(clear) { pitArrival=start; break; }
+        }
         flyoverEnd=FlightDuration;
         float siteSeconds=flyoverSite.HasValue?flyoverEnd*.262f:0;
         float remainder=flyoverEnd-siteSeconds;
@@ -40,6 +56,36 @@ public partial class Studio
             flyoverMap[i]=Screen(layout.Road[i*layout.Road.Length/count].Position-(lo+hi)*.5f)*scale;
         flyoverMap[count]=flyoverMap[0];
         flyoverStart=Screen(SurfaceMap.AtDistance(layout.Road,layout.StartDistance)-(lo+hi)*.5f)*scale;
+    }
+
+    Vector3 SiteEye(float a)
+    {
+        var site=flyoverSite!.Value;
+        float reach=Math.Clamp(75+site.Height*.98f,90,225);
+        float angle=orbitStart+.55f*a;
+        return site.Target+new Vector3(Mathf.Sin(angle),.47f-.17f*a,Mathf.Cos(angle))*reach;
+    }
+
+    // A landmark's centre can be inside the building. Sweep the actual
+    // flight path and the foreground, without rejecting the facade itself.
+    bool PlanOrbit()
+    {
+        for(int view=0;view<8;view++)
+        {
+            orbitStart=-.95f+view*Mathf.Tau/8;
+            var previous=SiteEye(0);
+            bool clear=true;
+            for(int i=0;i<=24;i++)
+            {
+                var eye=SiteEye(i/24f);
+                if(!world.ClearLens(eye,1) || !world.InSight(previous,eye) ||
+                    !world.InSight(eye,eye.Lerp(flyoverSite!.Value.Target,.35f)))
+                { clear=false; break; }
+                previous=eye;
+            }
+            if(clear) return true;
+        }
+        return false;
     }
 
     void StartFlightScore()
@@ -133,13 +179,15 @@ public partial class Studio
     // Reject a whole sweep instead of snapping to a different height mid-shot.
     bool ClearFlight(float distance)
     {
+        var previous=FlyoverPoint(distance-55,28);
         for(int i=0;i<=12;i++)
         {
             float a=i/12f;
             float eyeAt=distance-55+45*a,aimAt=distance-4+20*a;
             var eye=FlyoverPoint(eyeAt,28-21*a);
             var aim=FlyoverPoint(aimAt,.75f);
-            if(!world.InSight(eye,aim)) return false;
+            if(!world.ClearLens(eye,1) || !world.InSight(previous,eye) || !world.InSight(eye,aim)) return false;
+            previous=eye;
             for(float d=eyeAt-6;d<aimAt+8;d+=2)
                 if(layout.Road[SurfaceMap.Interval(layout.Road,Mathf.PosMod(d,layout.Length))].UnderBridge)
                     return false;
@@ -159,7 +207,7 @@ public partial class Studio
         overviewCentre=World((lo+hi)*.5f,rise);
         float span=Math.Max(hi.Y-lo.Y,(hi.X-lo.X)/Math.Max(1f,Size.Aspect()));
         overviewHeight=Math.Clamp(span*1.14f+60,190,2400);
-        overviewTarget=world.FlyoverSite?.Target??FlyoverPoint(flyoverDistance);
+        overviewTarget=flyoverSite?.Target??FlyoverPoint(flyoverDistance);
     }
 
     void PitOverview(float a)
@@ -186,11 +234,8 @@ public partial class Studio
         {
             world.AerialHaze(0);
             float a=(t-flyoverSiteAt)/(flyoverApex-flyoverSiteAt);
-            float reach=Math.Clamp(75+site.Height*.98f,90,225);
-            float angle=-.95f+.55f*a;
-            var orbit=new Vector3(Mathf.Sin(angle),.47f-.17f*a,Mathf.Cos(angle));
             camera.SetPerspective(47-3*a,.45f,4500);
-            camera.LookAtFromPosition(site.Target+orbit*reach,site.Target);
+            camera.LookAtFromPosition(SiteEye(a),site.Target);
         }
         else if(t<flyoverPit)
         {
@@ -211,8 +256,7 @@ public partial class Studio
             // Descend inside the pit lane. Finish at the exact lens and pose
             // FollowCar already calculated for this car, including truck height.
             float a=1-Mathf.SmoothStep(flyoverPit,flyoverEnd,t);
-            var raised=flyoverChase.Origin+Vector3.Up*8.6f-World(race.Forward)*6.5f;
-            var high=new Transform3D(Basis.Identity,raised).LookingAt(model.Position+Vector3.Up*.6f);
+            var high=new Transform3D(Basis.Identity,pitArrival).LookingAt(model.Position+Vector3.Up*.6f);
             camera.SetPerspective(Mathf.Lerp(flyoverFov,43,a),flyoverNear,flyoverFar);
             camera.Transform=flyoverChase.InterpolateWith(high,a);
         }
@@ -421,8 +465,13 @@ public partial class Studio
         muted=false;
         StartHotlap();
         await AwaitLoad(true);
-        Check(flyoverScore.Playing && flyoverScore.Stream?.ResourcePath=="res://Assets/CircuitArrival.wav" &&
-            Math.Abs(flyoverScore.Stream.GetLength()-flyoverEnd)<.1,"separate score fits the pit handoff");
+        // The exported pack can remap the WAV to its imported sample.
+        // Match the loaded resource, independent of how Godot names it.
+        var score=GD.Load<AudioStream>("res://Assets/CircuitArrival.wav");
+        Check(flyoverScore.Playing,"score playing after the venue cover");
+        Check(score!=null && flyoverScore.Stream==score,"dedicated circuit score");
+        Check(Math.Abs(flyoverScore.Stream.GetLength()-flyoverEnd)<.1,
+            $"score length {flyoverScore.Stream.GetLength():F3} s for {flyoverEnd:F3} s flight");
         TickCircuitFlyover(.1);
         Check(flyoverScore.VolumeLinear>0,"score fades up");
         CircuitFlyoverInput(new InputEventJoypadButton { Pressed=true,ButtonIndex=JoyButton.A,Device=Math.Max(0,selectedPad) });

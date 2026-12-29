@@ -213,7 +213,7 @@ public sealed partial class HotLap
         ClearSplits();
         FitTyres(tyres);
         Fuel = serviced ? LastService.FuelAfter : StartingFuel;
-        _observing = -1;
+        ForgetPendingBraking();
     }
 
     private float Wrap(float d) => d < 0 ? d + _layout.Length : d % _layout.Length;

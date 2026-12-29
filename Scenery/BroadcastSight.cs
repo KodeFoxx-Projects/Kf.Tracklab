@@ -7,7 +7,8 @@ namespace TrackLab;
 public partial class CircuitWorld
 {
     // Use the CPU geometry uploaded for this layout. No rendering readback,
-    // extra scene nodes or per-frame allocations. Ignore flat road decking.
+    // extra scene nodes or per-frame allocations. Retain horizontal surfaces
+    // above terrain, including the underside of an unbanked bridge.
     const int SightTile=32;
     readonly Dictionary<(int,int),int> sightTiles=new();
     readonly List<(int Quad,int Next)> sightFaces=new();
@@ -29,7 +30,12 @@ public partial class CircuitWorld
             var a=points[i];var b=points[i+1];var c=points[i+2];var d=points[i+3];
             var lo=a.Min(b).Min(c).Min(d);
             var hi=a.Max(b).Max(c).Max(d);
-            if(hi.Y-lo.Y<.55f || hi.X-lo.X+hi.Z-lo.Z<.55f) continue;
+            if(hi.X-lo.X+hi.Z-lo.Z<.55f) continue;
+            if(hi.Y-lo.Y<.55f)
+            {
+                var middle=(lo+hi)*.5f;
+                if(middle.Y<_terrain.Ground(new(middle.X,middle.Z),out _)+.45f) continue;
+            }
             for(int z=SightCell(lo.Z);z<=SightCell(hi.Z);z++)
             for(int x=SightCell(lo.X);x<=SightCell(hi.X);x++)
             {
@@ -39,6 +45,14 @@ public partial class CircuitWorld
             }
         }
         SightBuildTime=Time.GetTicksUsec()-start;
+    }
+
+    // Test the near plane as well as the centre ray. A camera inside a
+    // girder can otherwise see out through the wrong face of the deck.
+    internal bool ClearLens(Vector3 eye,float clearance=.4f)
+    {
+        var vertical=Vector3.Up*clearance;
+        return eye.Y>=HeightAt(new(eye.X,eye.Z))+clearance && InSight(eye-vertical,eye+vertical);
     }
 
     static bool Intercepts(Vector3 origin,Vector3 path,Vector3 a,Vector3 b,Vector3 c)

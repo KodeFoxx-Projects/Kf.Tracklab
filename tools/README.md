@@ -14,6 +14,10 @@ Simulation checks build their .NET Debug project once per invocation. Run `racin
 
 The runner validates all names before starting. It stops on the first failure unless you pass `--keep-going`. Combine checks in the order you want, including repeats. Exit 0 means every requested check passed, 1 means a failure and 2 means invalid arguments. On simulation failure, inspect the named private log in `Builds/checks`. Success deletes the verbose output. For full measurements run the individual suite directly, for example `dotnet run --project Tests/Racing/RacingTests.csproj -- --barriers`.
 
+For an exported player, run `python -B tools/verify.py --player Builds/TrackLab.exe flyover timing-hud director-replay`. Supply the actual executable path. On macOS use the executable inside the app bundle. This mode reports the player's own build stamp and rejects source-only suites. It runs headlessly with dummy audio. Test display, focus and physical sound separately.
+
+For AI changes use `python -B tools/verify.py --player Builds/TrackLab.exe line-adoption`. The two-circuit, five-class dry and wet check reopens saved choices at 8× and independently re-drives rejected plans. Allow up to 15 minutes for this slow probe, especially in Debug. Use the CLI if your MCP client has a shorter timeout. Other headless probes retain their 150-second limit.
+
 Use `--jsonl` for one record per check. In PowerShell, filter results while retaining the process status.
 
 ```powershell

@@ -93,11 +93,11 @@ public partial class Studio
                     world.HeightAt(ray)+.28f>Mathf.Lerp(model.Position.Y+.5f,station.Lens.Y,t))
                 {clear=false;break;}
             }
-            if(!clear || !world.InSight(station.Lens,model.Position+Vector3.Up*.75f)) continue;
+            if(!clear || !world.ClearLens(station.Lens) || !world.InSight(station.Lens,model.Position+Vector3.Up*.75f)) continue;
             for(int p=1;p<=6;p++)
             {
-                var ahead=OnLap(distance+Math.Min(lead,MathF.Max(12,race.Speed))*p/6);
-                if(!world.InSight(station.Lens,World(ahead,world.HeightAt(ahead)+.62f))) {clear=false;break;}
+                float d=distance+Math.Min(lead,MathF.Max(12,race.Speed))*p/6;
+                if(!world.InSight(station.Lens,FlyoverPoint(d,.62f))) {clear=false;break;}
             }
             if(!clear) continue;
             standId=i;
@@ -301,16 +301,28 @@ public partial class Studio
             tvFocusPhase=Mathf.SmoothStep(0,.37f,travel)*(1-Mathf.SmoothStep(.57f,1,travel));
             frame=((box?8.2f:rear?14.8f-2*u:11.2f+1.5f*u)-.55f*tvFocusPhase)*size;
         }
-        if(tvRail || !world.InSight(eye,target) || release && cause=="structure" ||
+        if(tvRail || !world.ClearLens(eye) || !world.InSight(eye,target) || release && cause=="structure" ||
             changed && !pit && (toBridge<100 || toBridge>layout.Length-18) && !OnTripod(tvShot))
         {
             if(!release && !tvRail && !changed) { DirectCar(0,true,"structure",from,hold); return; }
             tvRail=true;
             tvShot=TvShot.Rear;
             standId=-1;
+            // The fallback must stay on the same road as the car. A fixed
+            // world-space lift can miss a rising deck or hit the underside.
             eye=target+World(-tvHeading*12+SurfaceMap.Right(tvHeading)*2,3.8f);
+            if(!pit && layout.HasBridge)
+            {
+                var behind=FlyoverPoint(distance-12,truck?3.5f:2.9f);
+                eye.Y=behind.Y;
+            }
             frame=10.4f*size;
-            if(!world.InSight(eye,target)) eye=target+World(-tvHeading*7,2.1f);
+            if(!world.ClearLens(eye) || !world.InSight(eye,target))
+            {
+                eye=target+World(-tvHeading*7,2.1f);
+                if(!world.ClearLens(eye) || !world.InSight(eye,target))
+                    eye=target+Vector3.Up*(truck?2.45f:2.05f)-World(tvHeading*2);
+            }
         }
         // Frame in world metres so close-ups keep the same composition at every focal length.
         float rangeToCar=Math.Max(1,eye.DistanceTo(target));
@@ -513,7 +525,7 @@ public partial class Studio
                         break;
                     }
                 }
-                if (!clear || !world.InSight(World(stand,h),model.Position+Vector3.Up*.75f)) continue;
+                if (!clear || !world.ClearLens(World(stand,h)) || !world.InSight(World(stand,h),model.Position+Vector3.Up*.75f)) continue;
                 tvStand=World(stand,h);
                 tvPass=lead-(d-sample.Distance);
                 tvSide=sign;

@@ -185,7 +185,8 @@ def launch_probe(game, folder, *probes, project=None):
     path = ["--path", project] if project is not None else []
     process = subprocess.run([game, "--headless", "--audio-driver", "Dummy", *path,
                               "--log-file", log, "--", "--smoke", *probes],
-                             cwd=game.parent, env=env, timeout=150,
+                             cwd=game.parent, env=env,
+                             timeout=900 if "--line-adoption-probe" in probes else 150,
                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     output = log.read_text(encoding="utf-8") if log.is_file() else ""
     return process, output
@@ -226,8 +227,8 @@ def run_probe(game, folder, marker, *probes, project=None):
         process, output = launch_probe(game, folder, *probes, project=project)
         console = process.stdout.decode("utf-8", errors="replace")
         (folder/"console.log").write_text(console, encoding="utf-8")
-    except subprocess.TimeoutExpired:
-        raise ValueError(f"{folder.name} timed out after 150 seconds") from None
+    except subprocess.TimeoutExpired as timeout:
+        raise ValueError(f"{folder.name} timed out after {timeout.timeout} seconds") from None
     except (OSError, UnicodeError):
         raise ValueError(f"{folder.name} launch or log I/O failed") from None
     phase = "checkpoint reached" if marker in output else "checkpoint missing"

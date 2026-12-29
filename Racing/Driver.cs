@@ -8,6 +8,10 @@ public sealed partial class HotLap
     private struct Section
     {
         public float Adjustment, Confidence;
+        // A single overshoot is evidence for this stint only. Only a
+        // repeated clean observation may influence the saved approach.
+        public int OverrunLap, BrakingLap;
+        public bool Wet;
     }
 
     private readonly Section[] _memory;
@@ -15,6 +19,7 @@ public sealed partial class HotLap
     private int _observing = -1;
     private float _observedMetres, _peakRisk;
     private bool _managedSection;
+    private bool _scriptedMiss, _brakeOverrun, _braked;
     private V[]? _attackLine;
     private V[]? _preparationLine;
     private V[] PreparationLine=>_preparationLine??=LinkedLine.Plan(_layout,_line.Positions,_halfWidth);
@@ -62,7 +67,7 @@ public sealed partial class HotLap
     public void LoadLearning(float[] values)
     {
         if (values.Length != _memory.Length * 2 || Array.Exists(values, v => !float.IsFinite(v))) return;
-        _observing = -1;
+        ForgetPendingBraking();
         _confidenceSum = _paceSum = 0;
         for (int i = 0; i < _memory.Length; ++i)
         {
@@ -75,10 +80,22 @@ public sealed partial class HotLap
 
     private int Cell(float distance) => Math.Min(_memory.Length - 1, (int)(distance * _memory.Length / _layout.Length));
 
+    private void ForgetPendingBraking()
+    {
+        _observing=-1;
+        foreach(ref var cell in _memory.AsSpan()) cell.OverrunLap=cell.BrakingLap=0;
+    }
+
     // Close the section behind the car, so a change cannot move the current
     // steering target. Keep the evidence even if this stint ends before the line.
     private void Observe(V previous)
     {
+        if(Damage!=0 || StagingCrash || DriverRequestedTow || !WithinTrackLimits ||
+            Flag is not (TrackFlag.None or TrackFlag.Green))
+        {
+            _observing=-1;
+            return;
+        }
         int cell = Cell(_road.Distance);
         if (cell != _observing)
         {
@@ -90,8 +107,13 @@ public sealed partial class HotLap
             _observing = cell;
             _observedMetres = _peakRisk = 0;
             _managedSection = false;
+            _scriptedMiss=_brakeOverrun=_braked=false;
         }
         _managedSection |= _heatRelief > .75f || _lineRelief > .05f || CoachingActive || DebrisSeconds>0;
+        _scriptedMiss |= Math.Abs(DriverError)>.43f;
+        _braked |= FlyingLap && Brake>.18f && LongitudinalG<-.22f;
+        _brakeOverrun |= _braked && Correction==LineAdvice.BrakeEntry && _overshootTime>0 &&
+            Speed>SpeedAt(_road.Distance)+2;
         _observedMetres += V.Dot(Position - previous, _road.Forward);
         V[] line = Attacking && _attackLine != null ? _attackLine : PreparationLine;
         var point = V.Lerp(line[_road.Index], line[_road.Index + 1], _road.Fraction);
@@ -122,6 +144,24 @@ public sealed partial class HotLap
         // A managed section still teaches the route, but spare grip while
         // coasting isn't evidence that the racing speed should increase.
         if (_managedSection) change = Math.Min(0, change);
+        // A deliberately wide apex is not evidence that the braking point
+        // is wrong. Retain the section's familiarity without slowing it.
+        if(_scriptedMiss) change=Math.Max(0,change);
+        bool wet=TrackWetness>=.18f;
+        bool overrun=_brakeOverrun && !_scriptedMiss && !CoachingActive;
+        if(overrun && Lap>1 && section.OverrunLap==Lap-1 && section.Wet==wet && _memory.Length>1)
+        {
+            ref var approach=ref _memory[(_observing+_memory.Length-1)%_memory.Length];
+            if(approach.BrakingLap==Lap && approach.Wet==wet)
+            {
+                float corrected=Math.Max(-.18f,approach.Adjustment-.015f);
+                _paceSum+=(double)corrected-approach.Adjustment;
+                approach.Adjustment=corrected;
+            }
+        }
+        section.Wet=wet;
+        section.BrakingLap=_braked && !_scriptedMiss ? Lap : 0;
+        section.OverrunLap=overrun ? Lap : 0;
         float confidence = Math.Min(1, section.Confidence + (Lap switch { 0 => .55f, 1 => .35f, _ => .25f }));
         float adjustment = Math.Clamp(section.Adjustment + change, -.18f, .09f);
         _confidenceSum += (double)confidence - section.Confidence;
@@ -273,7 +313,57 @@ public sealed partial class HotLap
             float aero = _car.Downforce * (1-DownforceLoss) * Math.Min(1, speed*speed/(_car.TopSpeed*_car.TopSpeed));
             grip /= 1 + (1-grip)*aero/_car.Grip;
         }
-        return Math.Clamp(speed * (Attacking ? 1 : _car.Pace) * pace * MathF.Sqrt(grip), 5, _car.TopSpeed);
+        float target=Math.Clamp(speed * (Attacking ? 1 : _car.Pace) * pace * MathF.Sqrt(grip), 5, _car.TopSpeed);
+        // On a straight the tyres still limit drive, but there is no need
+        // to slow for lost lateral downforce. Preserve the existing approach
+        // profile, standing-water caution on slicks and deliberate lifts.
+        if(Attacking && _car.Downforce>0 && target<_car.TopSpeed && speed>=BrakingFor(_car).Ceiling &&
+            Damage==0 && !PitRequested && !ManagingHeat && Order!=PaceOrder.Conserve &&
+            (LocalWetness<.4f || Compound==TyreCompound.Wet))
+        {
+            if(_straightPath!=_attackLine) StraightMargins();
+            float room=float.Lerp(_straightRoom![i],_straightRoom[i+1],t);
+            if(room>0)
+            {
+                float decel=Math.Max(1,_car.Grip*TyreGrip*BrakeEfficiency*.68f+Gravity*Math.Min(0,road[i].Grade));
+                float upgraded=MathF.Sqrt(target*target+2*decel*room);
+                target=Math.Min(Math.Min(_car.TopSpeed,speed*pace*MathF.Sqrt(TyreGrip)),upgraded);
+            }
+        }
+        return target;
+    }
+
+    // Same four-station span as BrakeModel.AttackSpeeds.
+    private static float CurvatureAt(V[] path,int i)
+    {
+        int n=path.Length-1;
+        V a=path[i]-path[(i+n-4)%n],b=path[(i+4)%n]-path[i];
+        return 2*V.Dot(SurfaceMap.Right(a),b)/Math.Max(.0001f,a.Length()*b.Length()*(a+b).Length());
+    }
+
+    // Unused distance to the next bend or braking envelope in metres,
+    // measured on this path, including a straight that crosses the seam.
+    V[]? _straightPath;
+    float[]? _straightRoom;
+    void StraightMargins()
+    {
+        var path=_straightPath=_attackLine!;
+        int n=path.Length-1;
+        var room=_straightRoom??=new float[n+1];
+        Array.Clear(room);
+        for(int i=0;i<n;++i)
+        {
+            if(Math.Abs(CurvatureAt(path,i))*_car.TopSpeed*_car.TopSpeed<.25f*_car.Grip && _attackSpeeds![i]>=BrakingFor(_car).Ceiling)
+                room[i]=1;
+        }
+        float distance=0;
+        for(int pass=0;pass<2;pass++)
+        for(int i=n-1;i>=0;i--)
+        {
+            distance=room[i]>0?distance+V.Distance(path[i],path[i+1]):0;
+            room[i]=distance;
+        }
+        room[n]=room[0];
     }
 
     // Keep the ribbon read-only. The driver's target already incorporates
@@ -302,10 +392,23 @@ public sealed partial class HotLap
             int j=(i+1)%n;
             float v=speed[i],capacity=GripWithDamage(v);
             float drive=Math.Min(_car.DriveForce,_car.Power/Math.Max(1,v))/mass*(1-.55f*EngineDamage);
+            float turn=(grip<.9f || _car.FrontDrive || road[i].Banking!=0)?CurvatureAt(path,i)*v*v:0;
+            if(road[i].Banking!=0)
+            {
+                var (sin,cos)=MathF.SinCos(road[i].Banking*DegreesToRadians);
+                capacity+=_car.Grip*(cos-1+Math.Clamp(turn*sin/Gravity,-.35f,.35f));
+                turn=turn*cos-Gravity*sin;
+            }
             float normal=Gravity*capacity/_car.Grip;
             // Approximate partial weight transfer as throttle comes in.
             float transfer=.55f*drive*height/(_car.Wheelbase*normal);
             float traction=capacity*grip*(share+(_car.FrontDrive?-transfer:transfer));
+            // Estimate the portion of the driven axle already turning.
+            if(grip<.9f || _car.FrontDrive)
+            {
+                float lateral=share*turn;
+                traction=MathF.Sqrt(Math.Max(0,traction*traction-lateral*lateral));
+            }
             float slope=road[i].Grade;
             float acceleration=Math.Min(drive,traction)-drag*v*v-.16f-Gravity*slope/MathF.Sqrt(1+slope*slope);
             float v2=v*v+2*acceleration*V.Distance(path[i],path[j]);
@@ -451,8 +554,45 @@ public sealed partial class HotLap
         else if (_stoppage!=TrackFlag.None) TargetSpeed=Math.Min(TargetSpeed,22);
         else if (Damage>0) TargetSpeed=Math.Min(TargetSpeed,38);
         float error = TargetSpeed - _velocity;
-        float throttle = Math.Clamp(error * .46f + .035f, 0, Math.Min(1, reserve * 1.65f));
-        float brake = Math.Clamp(-error * .31f, 0, Math.Min(1, reserve + .12f));
+        float request=error*.46f+.035f, pressure=-error*.31f;
+        // Front-drive cars share steering and propulsion at the nose.
+        // On rear drive, anticipate low-grip entries but leave the proven
+        // dry exit response alone while the tyres have sufficient purchase.
+        float anticipation=_car.FrontDrive?1:Math.Clamp((.9f-TyreGrip)*10,0,1);
+        if(anticipation>0 && Attacking && _state==State.Running &&
+            Damage==0 && Speed>8 && (!PitRequested || TargetSpeed>PitTarget))
+        {
+            // Anticipate the upcoming speed gradient in m/s². Keep error
+            // correction dominant and include grade and aerodynamic drag.
+            float mass=_car.Mass+_car.FuelMass*Fuel;
+            float drive=Math.Min(_car.DriveForce,_car.Power/Speed)/mass;
+            float drag=_car.Power*Speed*Speed/(mass*_car.TopSpeed*_car.TopSpeed*_car.TopSpeed)+.16f;
+            float slope=Grade;
+            float braking=_car.GripAt(Speed)*1.04f*BrakeEfficiency;
+            float d=_road.Distance+Speed*.16f;
+            float v=SpeedAt(d),next=SpeedAt(d+6);
+            float force=(next*next-v*v)/12+drag+Gravity*slope/MathF.Sqrt(1+slope*slope);
+            float pedal=Math.Clamp(force/(force>=0?drive:braking),-1,1);
+            // At a steady target the ordinary speed servo remains in
+            // control, keeping the terminal speed independent of wear.
+            float feed=.18f*anticipation*Math.Min(1,Math.Abs(next-v));
+            request+=feed*(pedal-.035f);
+            pressure-=feed*pedal;
+            // Keep the driven axle within its combined force budget. The
+            // vehicle resolves individual contacts and final saturation.
+            float driven=_car.FrontDrive?FrontLoadShare:1-FrontLoadShare;
+            float front=Vehicle.Balance(_class).front;
+            float lateral=sideDemand*(_car.FrontDrive?front:1-front);
+            float limit=driven*capacity*TyreGrip;
+            float available=MathF.Sqrt(Math.Max(0,limit*limit-lateral*lateral));
+            // Integrate includes engine braking at partial throttle. Solve
+            // throttle × drive − (1 − throttle) × rpm = available.
+            float throttleLimit=(available+Rpm)/(drive+Rpm);
+            request=float.Lerp(Math.Min(1,request),Math.Min(request,throttleLimit),anticipation);
+            if(pressure>0) request=0;
+        }
+        float throttle = Math.Clamp(request, 0, Math.Min(1, reserve * 1.65f));
+        float brake = Math.Clamp(pressure, 0, Math.Min(1, reserve + .12f));
         // Even a gentle out lap can lock a cold tyre on a soaked banked
         // entry. Keep the pressure limit as the track dries on the same set.
         if ((Attacking || _water != null) && _state == State.Running && (!PitRequested || ManagingHeat))

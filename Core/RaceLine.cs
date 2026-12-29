@@ -199,6 +199,10 @@ public sealed class RaceLine
 /// <summary>Shared grade-aware attack limits for the driver and editor. Speeds are m/s.</summary>
 internal readonly record struct BrakeModel(float TopSpeed, float Grip, float Downforce, float Gravity)
 {
+    // Distinguish the unconstrained plateau from a real turn-in speed.
+    private float CeilingSquared => TopSpeed*TopSpeed*1.6f;
+    internal float Ceiling => MathF.Sqrt(CeilingSquared);
+
     // Solve v² / radius = mechanical grip + downforce * (v / top speed)²,
     // then work backwards from each apex to find the latest safe braking point.
     // On exit, let the actual powertrain determine how quickly the car can accelerate.
@@ -216,7 +220,7 @@ internal readonly record struct BrakeModel(float TopSpeed, float Grip, float Dow
             bend[i] = 2*Math.Abs(cross)/Math.Max(.0001f,denominator);
             // Apply the powertrain speed limit only after tyre and driver margins.
             // Otherwise a cautious apex target also throttles the car on every straight.
-            v2[i] = Math.Min(top2*1.6f, Grip / Math.Max(.0001f, bend[i] - Downforce/top2));
+            v2[i] = Math.Min(CeilingSquared, Grip / Math.Max(.0001f, bend[i] - Downforce/top2));
             float bank = layout.Road[i].Banking;
             if (bank != 0)
             {
@@ -226,7 +230,7 @@ internal readonly record struct BrakeModel(float TopSpeed, float Grip, float Dow
                 var (sin,cos) = MathF.SinCos(bank * Math.Sign(cross) * (MathF.PI / 180));
                 bend[i] *= cos - Grip / Gravity * sin;
                 float supported = (Grip * cos + Gravity * sin) / Math.Max(.0001f, bend[i] - Downforce / top2);
-                v2[i] = Math.Min(Math.Min(top2*1.6f, v2[i]*1.24f), supported);
+                v2[i] = Math.Min(Math.Min(CeilingSquared, v2[i]*1.24f), supported);
             }
         }
         for (int pass = 0; pass < 2; ++pass)

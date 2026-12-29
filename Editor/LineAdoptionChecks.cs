@@ -56,7 +56,7 @@ public partial class Studio
         muted=true;
         mechanicalTrouble=false;
         var keys=new HashSet<string>();
-        int fitted=0,recalled=0,reverted=0;
+        int fitted=0,recalled=0,rejected=0,reverted=0;
         foreach(var circuit in new[]{examples.Single(t=>t.Name=="Circuit Zolder").Copy(),custom})
         {
             Switch(circuit);
@@ -65,7 +65,7 @@ public partial class Studio
             foreach(int sky in new[]{0,3})
             {
                 string key="";
-                bool stored=false;
+                Dictionary<int,LineChoice>? stored=null;
                 foreach(int rate in new[]{1,8})
                 {
                     carClass=car;
@@ -79,8 +79,32 @@ public partial class Studio
                     var test=await trials!;
                     await telemetry!.Runs();
                     if(rate==1) { key=plan.Key; check(keys.Add(key),"unique proposal key"); }
-                    else check(key==plan.Key && test.Recalled==stored,"revalidation and proposal isolation");
                     var setup=plan.Setup with {Automatic=true};
+                    if(rate==8)
+                    {
+                        check(key==plan.Key,"proposal key after reopen");
+                        var rows=await telemetry.Lines(key);
+                        if(stored==null) check(!test.Recalled && !rows.ContainsKey(0),"no invented recall");
+                        else
+                        {
+                            var saved=System.Text.Json.JsonSerializer.Deserialize<Dictionary<int,LineChoice>>(rows[0]);
+                            bool Same(Dictionary<int,LineChoice>? other)=>other!=null && other.Count==stored.Count &&
+                                stored.All(p=>other.TryGetValue(p.Key,out var value) && value==p.Value);
+                            check(Same(saved),"saved line survived reopen");
+                            if(test.Recalled) check(Same(test.Choices),"recalled exactly the saved choices");
+                            else
+                            {
+                                // Pace memory can change between launches. A rejected proposal
+                                // must genuinely fail the two-lap test at the new pace.
+                                var beforePair=HardPush.RunPair(track,layout,guide!,setup,default,new());
+                                var savedPair=HardPush.RunPair(track,layout,guide!,setup,default,new(stored));
+                                check(beforePair.Clean && !savedPair.Improves(beforePair) && !Same(test.Choices),
+                                    "rejected plan failed revalidation");
+                                GD.Print(FormattableString.Invariant($"Rejected|{track.Name}|{car}|{sky}|{beforePair.First:F4}|{beforePair.Second:F4}|{savedPair.First:F4}|{savedPair.Second:F4}"));
+                                rejected++;
+                            }
+                        }
+                    }
                     HotLap Driver()=>HotLap.PrivatePushCar(track,layout,guide!,setup)!;
                     var baseline=Driver();
                     var target=Driver();
@@ -132,7 +156,7 @@ public partial class Studio
                     GD.Print(FormattableString.Invariant($"Adoption|{track.Name}|{car}|{sky}|{rate}|{verdict}|{baseline.LastLap:F3}|{race.LastLap:F3}|{layout.TurnNumber(knot)}|{test.Choices.GetValueOrDefault(knot)}|{a.Pickup:F1}|{b.Pickup:F1}|{a.ExitSpeed:F1}|{b.ExitSpeed:F1}|{a.GateSpeed:F1}|{b.GateSpeed:F1}|{b.Elapsed-a.Elapsed:+0.000;-0.000;0.000}|{samples}"));
                     if(rate==1)
                     {
-                        stored=changed;
+                        stored=changed?new(test.Choices):null;
                         if(changed) fitted++;
                     }
                     else if(changed)
@@ -166,9 +190,9 @@ public partial class Studio
                 }
             }
         }
-        check(keys.Count==20 && fitted is >0 and <20 && recalled==fitted && reverted==recalled,
+        check(keys.Count==20 && fitted is >0 and <20 && recalled>0 && recalled+rejected==fitted && reverted>=recalled,
             "both decisions, reopen and rollback");
-        GD.Print($"Line adoption passed · {keys.Count} combinations · {fitted} first choices · {recalled} recalled · {reverted} forced rollbacks");
+        GD.Print($"Line adoption passed · {keys.Count} combinations · {fitted} first choices · {recalled} recalled · {rejected} rejected on reopen · {reverted} forced rollbacks");
     }
 
     async Task CheckInterruptedPlan(Action<bool,string> check)
