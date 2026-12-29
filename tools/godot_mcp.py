@@ -23,6 +23,11 @@ PROBES = {
     "director-replay": "Director replay passed",
     "line-adoption": "Line adoption passed",
     "landscape": "Landscape probe passed",
+    "layouts": "Venue layouts passed",
+    "development": "Telemetry storage, service, AI records, navigation and pit wall passed",
+    "engineer": "Engineer checks passed",
+    "radio-stint": "Radio stint probe passed",
+    "cards": "Circuit cards passed",
     "hotlap-setup": "Hotlap setup passed",
     "pit-crew": "Pit crew probe passed",
 }
@@ -65,7 +70,7 @@ def tool(name, args):
     probe = args["probe"]
     flags = [] if probe == "smoke" else [f"--{probe}-probe"]
     with tempfile.TemporaryDirectory(prefix="tracklab-mcp-") as tmp:
-        _, actual = run_probe(game, Path(tmp) / probe, PROBES[probe], *flags, project=ROOT)
+        _, actual = run_probe(game, Path(tmp) / probe, PROBES[probe], *flags, "--temporary-captures", project=ROOT)
     if actual != build[1]:
         raise ValueError("Runtime and project build IDs differ. Rebuild before retrying.")
     return f"{PROBES[probe]} · {actual} · clean shutdown, isolated profile removed."

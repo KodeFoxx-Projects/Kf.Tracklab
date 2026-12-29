@@ -103,7 +103,7 @@ public partial class Studio
     string ProbePath(string relative)
     {
         if(!isolated) throw new InvalidOperationException("Captures require an isolated profile");
-        string file=OS.HasFeature("editor")
+        string file=OS.HasFeature("editor") && !OS.GetCmdlineUserArgs().Contains("--temporary-captures")
             ? ProjectSettings.GlobalizePath("res://"+relative)
             : System.IO.Path.Combine(System.IO.Path.GetDirectoryName(configPath)!,relative);
         System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(file)!);
@@ -835,25 +835,30 @@ public partial class Studio
                 SetMode(Mode.Align);
                 await Choose("Place trackside objects");
                 Check(mode==Mode.Props,"object panel");
+                // Built-in circuits can already contain user-editable scenery.
+                TrackProp[] originalProps=track.Props?.ToArray()??[];
+                int waterBefore=world.WaterBodyCount;
+                bool Added(PropKind kind)=>track.Props?.Count==originalProps.Length+1 && track.Props[^1].Kind==kind;
+                bool Restored()=>(track.Props??[]).SequenceEqual(originalProps) && world.WaterBodyCount==waterBefore;
                 PickProp(PropKind.Tree);
                 pointer=Project(layout.Road[0].Position+new System.Numerics.Vector2(3000,3000));
                 PropClick();
-                Check(track.Props?.Count==1 && PropKey(Key.Q) && track.Props[0].Angle==15,"placed tree rotation");
+                Check(Added(PropKind.Tree) && PropKey(Key.Q) && track.Props![^1].Angle==15,"placed tree rotation");
                 await Capture("Designer-Objects");
                 Undo();
-                Check(track.Props?[0].Angle==0,"undo rotation");
+                Check(Added(PropKind.Tree) && track.Props![^1].Angle==0,"undo rotation");
                 Undo();
-                Check(track.Props==null,"undo placement");
+                Check(Restored(),"undo placement");
                 foreach(var kind in new[]{PropKind.Pond,PropKind.Lake})
                 {
                     PickProp(kind);
                     pointer=Project(layout.Road[0].Position+new System.Numerics.Vector2(3000,3000));
                     PropClick();
-                    Check(track.Props?.Single().Kind==kind && world.WaterBodyCount==1,"placed "+kind);
-                    Check(PropKey(Key.Q) && track.Props![0].Angle==15 && world.WaterBodyCount==1,"rotated "+kind);
+                    Check(Added(kind) && world.WaterBodyCount==waterBefore+1,"placed "+kind);
+                    Check(PropKey(Key.Q) && track.Props![^1].Angle==15 && world.WaterBodyCount==waterBefore+1,"rotated "+kind);
                     Undo();
                     Undo();
-                    Check(track.Props==null && world.WaterBodyCount==0,"removed "+kind);
+                    Check(Restored(),"removed "+kind);
                 }
                 Switch(airfield[0].Copy());
                 Check(!mapVisible && !referenceMaps.Exists(Heathrow.Id),"private map does not cross venues");
@@ -920,6 +925,11 @@ public partial class Studio
                 Welcome();
                 ChooseHotlap();
                 await Choose("Start a blank circuit");
+                Check(dialog==Dialog.Landscape && landDraft.Preset==LandPreset.Flat,"new circuit offers flat terrain");
+                await Frame();
+                var drawTrack=targets.Single(t=>t.Click==UseLand);
+                Check(GetViewportRect().Encloses(drawTrack.Area),"clipped Draw track");
+                Click(drawTrack.Area.GetCenter());
                 Check(!home && dialog==Dialog.None && view==View.Plan && mode==Mode.Draw && track.Points.Count==0,
                     "new circuit opens blank designer");
                 Check(store.Load("Norfolk 100")!=null,"blank design keeps saved layouts");

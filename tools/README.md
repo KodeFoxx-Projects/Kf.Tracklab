@@ -7,7 +7,10 @@ Run from the checkout with Python 3. Use `python3` on macOS. No Python packages 
 | Locate available checks | `python -B tools/verify.py --list` |
 | Braking, steering or assists | `python -B tools/verify.py wheel-patches matched-controls pad-grip` |
 | Road profile, pits or barriers | `python -B tools/verify.py geometry banks barriers pit-bays` |
-| Saving a circuit or editing terrain | `python -B tools/verify.py storage landscape` |
+| Saving a circuit or editing terrain | `python -B tools/verify.py storage landscape layouts` |
+| Circuit thumbnails and library | `python -B tools/verify.py cards` |
+| Session records, service and pit wall | `python -B tools/verify.py development engineer` |
+| Radio timing and mix levels without saving recordings | `python -B tools/verify.py radio-stint` (Dummy audio, listening still required) |
 | Setup, flyovers or menus | `python -B tools/verify.py hotlap-setup flyover keyboard gamepad` |
 
 Simulation checks build their .NET Debug project once per invocation. Run `racing` for the default racing suite. It does not include every optional matrix. Headless checks use [the Godot runner](../docs/Godot-MCP.md). Build the game in Debug and import changed assets first. Each probe checks the build stamp, expected marker, diagnostics and clean shutdown in a disposable profile. A headless gamepad or audio pass covers simulated input or mixer logic only.

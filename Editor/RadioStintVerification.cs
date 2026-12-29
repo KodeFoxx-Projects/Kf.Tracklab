@@ -28,6 +28,9 @@ public partial class Studio
         var spoken=new HashSet<int>();
         var mix=new List<Vector2>();
         var subtitles=new StringBuilder();
+        // The reply may already be playing when Listen returns. A slow
+        // console write here adds mixer frames while the caption clock stalls.
+        var report=new List<string>();
         int number=0;
         void Check(bool success,string label)
         {
@@ -108,10 +111,11 @@ public partial class Studio
             double rms=10*Math.Log10(speech.Average(v=>(double)v.LengthSquared())*.5+1e-12);
             double seconds=(double)frames/rate;
             Check(double.IsFinite(rms) && rms is > -43 and < -8,"radio bus silent or overloaded");
-            Check(seconds>=duration-.055 && seconds<Math.Max(2,duration)+.85,"line cut short or excessive delay");
+            Check(seconds>=duration-.055 && seconds<Math.Max(2,duration)+.85,
+                FormattableString.Invariant($"{take} cut short or delayed (speech={duration:F3}s, mix={seconds:F3}s)"));
             subtitles.AppendLine((++number).ToString()).AppendLine(Stamp(start,rate)+" --> "+Stamp(mix.Count,rate))
                 .AppendLine(from+" · "+caption).AppendLine();
-            GD.Print(FormattableString.Invariant($"RADIO {carClass} {RadioNames[speakerIndex]} {take} speech={duration:F2}s caption={seconds:F2}s voice={rms:F1}dBFS · {caption}"));
+            report.Add(FormattableString.Invariant($"RADIO {carClass} {RadioNames[speakerIndex]} {take} speech={duration:F2}s caption={seconds:F2}s voice={rms:F1}dBFS · {caption}"));
         }
         async Task ListenAlerts()
         {
@@ -130,7 +134,7 @@ public partial class Studio
             File.WriteAllText(file+".srt",subtitles.ToString());
             double peak=mix.Max(v=>Math.Max(Math.Abs(v.X),Math.Abs(v.Y)));
             Check(double.IsFinite(peak) && peak>.05,"silent master mix");
-            GD.Print(FormattableString.Invariant($"RADIO mix {file}.wav · {mix.Count/(double)rate:F2}s · peak {peak:F3}"));
+            report.Add(FormattableString.Invariant($"RADIO mix {file}.wav · {mix.Count/(double)rate:F2}s · peak {peak:F3}"));
             EndSession();
         }
 
@@ -185,14 +189,17 @@ public partial class Studio
             AskCrash();
             ConfirmCrash();
             muted=true;
-            for(int i=0;i<350 && !inRecovery;i++) TickSession(.1);
-            Check(inRecovery && !race.AutoDrive && !sound.SpeechPlaying,"manual impact");
+            // The red call starts 0.48 s after the flag. The car can still
+            // be rotating then, before the recovery camera takes over.
+            for(int i=0;i<350 && race.Flag!=TrackFlag.Red;i++) TickSession(.1);
+            Check(race.Flag==TrackFlag.Red && !race.AutoDrive && !sound.SpeechPlaying,"manual impact");
             muted=false;
             master.ClearBuffer(); radio.ClearBuffer();
             ulong deadline=Time.GetTicksMsec()+3500;
             while(activeCue=="" && reel<2 && Time.GetTicksMsec()<deadline)
                 await ToSignal(GetTree(),SceneTree.SignalName.ProcessFrame);
             await Listen("red");
+            Check(inRecovery && !race.AutoDrive,"manual recovery");
             await Listen(race.ImpactSpeed>=18?"impactcheck":"checkdriver");
             await Listen("flatbed");
             Save("-Handover");
@@ -284,12 +291,13 @@ public partial class Studio
                 "thermal stop logged as a recovery");
             Save("-Cooling");
             Check(spoken.Count==RadioNames.Length,"not all voice banks were heard");
-            GD.Print("TRACKLAB_RUN_LOG="+playtest?.FilePath);
+            report.Add("TRACKLAB_RUN_LOG="+playtest?.FilePath);
         }
         finally
         {
             AudioServer.RemoveBusEffect(bus,voiceSlot);
             AudioServer.RemoveBusEffect(0,masterSlot);
+            if(report.Count>0) GD.Print(string.Join("\n",report));
         }
     }
 }
