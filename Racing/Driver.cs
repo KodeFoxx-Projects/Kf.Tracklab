@@ -276,6 +276,53 @@ public sealed partial class HotLap
         return Math.Clamp(speed * (Attacking ? 1 : _car.Pace) * pace * MathF.Sqrt(grip), 5, _car.TopSpeed);
     }
 
+    // Keep the ribbon read-only. The driver's target already incorporates
+    // upcoming corners, the chosen pace, coaching, aero and current tyres.
+    // A short preview gives the cue before the driver reaches that station.
+    internal void GuideSpeeds(V[] path,float[] speed)
+    {
+        int n=path.Length-1;
+        var road=_layout.Road;
+        float grip=TyreGrip;
+        float mass=_car.Mass+_car.FuelMass*Fuel;
+        float drag=_car.Power/(mass*_car.TopSpeed*_car.TopSpeed*_car.TopSpeed);
+        var (front,height,_)=Vehicle.Balance(_class);
+        float share=_car.FrontDrive?front:1-front;
+        float limit=HasTornTyre?16:_stoppage!=TrackFlag.None?22:Damage>0?38:_car.TopSpeed;
+        for(int i=0;i<n;++i)
+        {
+            float d=road[i].Distance;
+            speed[i]=Math.Min(limit,SpeedAt(d+.06f*SpeedAt(d)));
+        }
+        // A speed target can be much higher than the car can reach after
+        // the apex. Sweep twice to carry the driven axle limit over the seam.
+        for(int pass=0;pass<2;++pass)
+        for(int i=0;i<n;++i)
+        {
+            int j=(i+1)%n;
+            float v=speed[i],capacity=GripWithDamage(v);
+            float drive=Math.Min(_car.DriveForce,_car.Power/Math.Max(1,v))/mass*(1-.55f*EngineDamage);
+            float normal=Gravity*capacity/_car.Grip;
+            // Approximate partial weight transfer as throttle comes in.
+            float transfer=.55f*drive*height/(_car.Wheelbase*normal);
+            float traction=capacity*grip*(share+(_car.FrontDrive?-transfer:transfer));
+            float slope=road[i].Grade;
+            float acceleration=Math.Min(drive,traction)-drag*v*v-.16f-Gravity*slope/MathF.Sqrt(1+slope*slope);
+            float v2=v*v+2*acceleration*V.Distance(path[i],path[j]);
+            speed[j]=Math.Min(speed[j],MathF.Sqrt(Math.Max(1,v2)));
+        }
+        speed[n]=speed[0];
+    }
+
+    internal enum GuideCue { Power, Coast, Brake }
+    internal static GuideCue Cue(float entry,float exit,float length,float topSpeed)
+    {
+        float acceleration=(exit*exit-entry*entry)/Math.Max(.1f,2*length);
+        if(acceleration< -2) return GuideCue.Brake;
+        if(acceleration< -1 || acceleration<.3f && entry<.9f*topSpeed) return GuideCue.Coast;
+        return GuideCue.Power;
+    }
+
     private (float steer, float throttle, float brake) Drive(float dt)
     {
         DriverError = 0;

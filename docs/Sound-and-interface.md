@@ -1,4 +1,10 @@
-# Sound and interface review for 0.6
+# Sound and interface review
+
+## Circuit arrival in 0.7
+
+`Assets/CircuitArrival.wav` is an original nine-second instrumental generated with OpenAI Sound for TrackLab. The soft opening chord repeats under the arpeggio at three seconds. The hit lands near eight seconds as the camera settles into the pit lane. The edit uses a short crossfade, a gain adjustment and a final fade. It plays once on the Music channel during the skippable circuit introduction. The opening film retains its separate score.
+
+## Previous checks in 0.6
 
 The bridge changes in [#270](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/270) reuse the current sounds. The designer confirms a successful bridge edit with a switch click and a short confirmation. On track, the engine reflects off the underside as the car passes beneath the span.
 

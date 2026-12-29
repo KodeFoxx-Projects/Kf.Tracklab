@@ -32,6 +32,8 @@ Ask Codex to run `godot_project` and report the editor version, build ID and Deb
 
 ### Run the same checks from a terminal
 
+For combined physics and editor checks, see [the compact Debug runner](../tools/README.md). The `flyover` check covers shot timing, cue selection, skips and pit handoff.
+
 After building Debug and importing assets, run `python -B tools/godot_mcp.py --check landscape hotlap-setup keyboard gamepad smoke loading` from the checkout. Use `python3` on macOS. Pick one or more probe names from the table. The command stops at the first failure and shares the same build freshness check, isolation and cleanup as MCP. No running Codex session is required.
 
 The [server](../tools/godot_mcp.py) uses [MCP over standard input and output](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports). No listener, editor add-on or Python packages are needed. It accepts fixed checks only. Each runs in a fresh headless process through the same [probe runner](../tools/check_archives.py) used for package verification. It checks the runtime build ID, engine diagnostics, success marker and clean shutdown. Temporary logs and saves are deleted on exit.

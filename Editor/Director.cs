@@ -259,6 +259,7 @@ public partial class Studio
         {
             V right=SurfaceMap.Right(tvHeading);
             V spot;
+            float deck;
             bool box=tvShot==TvShot.Pit, rear=tvShot==TvShot.Rear;
             if (box)
             {
@@ -272,6 +273,7 @@ public partial class Studio
                 V lane=V.Lerp(layout.Pit[k].Position,layout.Pit[k+1].Position,index-k);
                 float side=V.Dot(spot-lane,outwards);
                 spot+=outwards*(Math.Clamp(side,-5,5)-side);
+                deck=world.HeightAt(spot);
             }
             else
             {
@@ -285,10 +287,14 @@ public partial class Studio
                 float t=(d-a.Distance)/Math.Max(.0001f,b.Distance-a.Distance);
                 V normal=SurfaceMap.Right(V.Lerp(a.Tangent,b.Tangent,t));
                 float side=V.Dot(spot-V.Lerp(a.Position,b.Position,t),normal);
-                float limit=track.Width*.5f+1;
-                spot+=normal*(Math.Clamp(side,-limit,limit)-side);
+                float limit=Mathf.Lerp(a.Width,b.Width,t)*.5f+1;
+                float offset=Math.Clamp(side,-limit,limit);
+                spot+=normal*(offset-side);
+                // Resolve the camera against its own road station at a crossover.
+                deck=Mathf.Lerp(a.Height,b.Height,t)+offset*Mathf.Lerp(
+                    CircuitWorld.BankGrade(a),CircuitWorld.BankGrade(b),t);
             }
-            eye=World(spot,world.HeightAt(spot)+(box?2.7f:rear?3.7f:1.85f)+u*.7f+(truck?.75f:0));
+            eye=World(spot,deck+(box?2.7f:rear?3.7f:1.85f)+u*.7f+(truck?.75f:0));
             // A short push towards the driver, then ease out as the rail
             // pulls ahead. The pit camera settles once, even during service.
             float travel=tvAge/tvDuration;

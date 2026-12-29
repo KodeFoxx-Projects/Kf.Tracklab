@@ -6,7 +6,14 @@ namespace TrackLab;
 public partial class Studio
 {
     readonly MeshInstance3D route = new() { Visible=false, Name="RacingLine" };
-    readonly ImmediateMesh trace = new();
+    ArrayMesh? routeMesh;
+    Vector3[] routePoints=[];
+    Vector2[] routeUV=[];
+    Color[] routeTints=[];
+    int[] routeFaces=[];
+    int guideLap,guideTick,guideDamage;
+    PaceOrder guideOrder;
+    TyreCompound guideCompound;
     readonly MultiMeshInstance3D rubber = new() { Name="TyreMarks" };
     const int MarkLimit=4096;
     int mark;
@@ -151,7 +158,6 @@ public partial class Studio
     void InitRoutes()
     {
         AddChild(route);
-        route.Mesh=trace;
         route.CastShadow=GeometryInstance3D.ShadowCastingSetting.Off;
         var line=new ShaderMaterial { Shader=RaceCar.GroundOverlayShader(this) };
         line.SetShaderParameter("racing_line",true);
@@ -237,32 +243,63 @@ public partial class Studio
         DrawRoute(guide.Positions);
     }
     V[]? displayedLine,displayedReference;
-    void DrawRoute(V[] p,V[]? reference=null)
+    void DrawRoute(V[] p,V[]? reference=null,HotLap? live=null,bool samePath=false)
     {
         if(guide==null) return;
         displayedLine=p;
         displayedReference=reference;
         var car=Vehicle.For(carClass);
-        brakeSpeeds=HotLap.BrakingFor(car).Estimate(layout,p,car.Power,car.DriveForce,car.Mass+.5f*car.FuelMass);
-        trace.ClearSurfaces();
-        trace.SurfaceBegin(Mesh.PrimitiveType.Triangles);
+        if(live==null)
+            brakeSpeeds=HotLap.BrakingFor(car).Estimate(layout,p,car.Power,car.DriveForce,car.Mass+.5f*car.FuelMass);
+        else
+        {
+            if(brakeSpeeds.Length!=p.Length) brakeSpeeds=new float[p.Length];
+            live.GuideSpeeds(p,brakeSpeeds);
+        }
+        bool ReferenceAt(int i)=>reference!=null && i%5 is 0 or 2 &&
+            V.DistanceSquared(reference[i],p[i])>.5f && V.DistanceSquared(reference[i+1],p[i+1])>.5f;
+        int segments=p.Length-1;
+        int quads=segments-segments/5+guide.Sectors.Length;
+        if(reference!=null)
+            for(int i=0;i<segments;i++) if(ReferenceAt(i)) ++quads;
+        // Reuse the banked ribbon. Repaint only when a cue actually changes,
+        // and upload the mesh in one batch instead of calling Godot per vertex.
+        if(routePoints.Length!=quads*4)
+        {
+            routePoints=new Vector3[quads*4];
+            routeUV=new Vector2[quads*4];
+            routeTints=new Color[quads*4];
+            routeFaces=new int[quads*6];
+            for(int k=0;k<quads;k++)
+            {
+                int j=k*6, v=k*4;
+                routeFaces[j]=routeFaces[j+3]=v;
+                routeFaces[j+1]=v+1;
+                routeFaces[j+2]=routeFaces[j+4]=v+2;
+                routeFaces[j+5]=v+3;
+            }
+            samePath=false;
+        }
+        int vertex=0;
+        bool changed=!samePath;
         void Point(V pos,Color c,float height,float side,float zone)
         {
-            trace.SurfaceSetColor(c);
-            trace.SurfaceSetUV(new(side,zone));
-            trace.SurfaceAddVertex(World(pos,height+.065f));
+            if(!samePath) routePoints[vertex]=World(pos,height+.065f);
+            if(c!=routeTints[vertex]) changed=true;
+            routeTints[vertex]=c;
+            routeUV[vertex++]=new(side,zone);
         }
         void Quad(V a,V b,V c,V d,Color color,float start,float end,float left,float right,float zone)
         {
             Point(a,color,start-left,-1,zone); Point(b,color,start+left,1,zone); Point(c,color,end+right,1,zone);
-            Point(a,color,start-left,-1,zone); Point(c,color,end+right,1,zone); Point(d,color,end-right,-1,zone);
+            Point(d,color,end-right,-1,zone);
         }
         for (int i=0;i<p.Length-1;i++)
         {
             var a=layout.Road[i]; var b=layout.Road[i+1];
             if (i%5==4) continue;
-            float acc=(brakeSpeeds[i+1]-brakeSpeeds[i])*brakeSpeeds[i]/Math.Max(.1f,b.Distance-a.Distance);
-            Color tint=acc< -2? SlowColor : acc<1 && brakeSpeeds[i]<50 ? CoastColor : GoColor;
+            var cue=HotLap.Cue(brakeSpeeds[i],brakeSpeeds[i+1],V.Distance(p[i],p[i+1]),car.TopSpeed);
+            Color tint=cue==HotLap.GuideCue.Brake?SlowColor:cue==HotLap.GuideCue.Coast?CoastColor:GoColor;
             V rightA=SurfaceMap.Right(a.Tangent),rightB=SurfaceMap.Right(b.Tangent);
             float da=CircuitWorld.BankGrade(a),db=CircuitWorld.BankGrade(b);
             void Ribbon(V[] path,float radius,Color color,float zone)
@@ -275,22 +312,23 @@ public partial class Studio
             Ribbon(p,.54f,tint,tint==GoColor?0:1);
             // Same mesh and bank as the live line. Only paint the previous
             // line where there is room for a distinct, thin dashed stroke.
-            if(reference!=null && i%5 is 0 or 2 &&
-               V.DistanceSquared(reference[i],p[i])>.5f && V.DistanceSquared(reference[i+1],p[i+1])>.5f)
-                Ribbon(reference,.15f,AiPaint,1);
+            if(ReferenceAt(i)) Ribbon(reference!,.15f,AiPaint,1);
         }
         for(int i=0;i<guide.Sectors.Length;i++)
         {
             float d=guide.Sectors[i];
             var a=OnLap(layout.StartDistance+d);
             var b=OnLap(layout.StartDistance+d+1);
-            V r=SurfaceMap.Right(b-a)*(track.Width*.5f+1);
+            V r=SurfaceMap.Right(b-a)*(Geometry.WidthAt(layout,layout.StartDistance+d)*.5f+1);
             Quad(a-r,a+r,b+r,b-r,SectorColours[i+1],Geometry.HeightAt(layout,layout.StartDistance+d),
                 Geometry.HeightAt(layout,layout.StartDistance+d+1),
                 -r.Length()*MathF.Tan(Mathf.DegToRad(Geometry.BankingAt(layout,layout.StartDistance+d))),
                 -r.Length()*MathF.Tan(Mathf.DegToRad(Geometry.BankingAt(layout,layout.StartDistance+d+1))),2);
         }
-        trace.SurfaceEnd();
+        if(!changed) return;
+        var old=routeMesh;
+        route.Mesh=routeMesh=CircuitWorld.UploadMesh(routePoints,routeTints,routeUV,routeFaces);
+        old?.Dispose();
         route.Visible=true;
     }
     void SectorPins()

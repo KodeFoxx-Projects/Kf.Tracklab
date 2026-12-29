@@ -338,9 +338,17 @@ public partial class Studio
         if(practice!=null || recordRace || tvTest || !CurrentGuide) return;
         var active=race.DrivingLine;
         var reference=WatchingPlan?race.DrivingReference:null;
-        if(displayedLine==active && displayedReference==reference) return;
+        bool samePath=displayedLine==active && displayedReference==reference;
+        if(samePath && guideLap==race.Lap && guideOrder==race.Order &&
+            guideCompound==race.Compound && guideDamage==race.Damage &&
+            runTick>=guideTick && runTick-guideTick<120) return;
+        guideTick=runTick;
+        guideLap=race.Lap;
+        guideOrder=race.Order;
+        guideCompound=race.Compound;
+        guideDamage=race.Damage;
         ulong started=Time.GetTicksUsec();
-        DrawRoute(active,reference);
+        DrawRoute(active,reference,race,samePath);
         frameTimings.First(FrameEvent.Guide);
         frameTimings.Current.Guide+=Time.GetTicksUsec()-started;
     }

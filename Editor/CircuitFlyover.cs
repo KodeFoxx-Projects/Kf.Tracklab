@@ -7,6 +7,7 @@ namespace TrackLab;
 
 public partial class Studio
 {
+    bool flyoverCorner;
     float flyoverSiteAt,flyoverApex,flyoverPit,flyoverEnd;
     readonly AudioStreamPlayer flyoverScore=new();
     Vector2[] flyoverMap=[];
@@ -16,14 +17,15 @@ public partial class Studio
 
     // Most saved circuits get three shots. Only add the fourth when a
     // real object survived clearance checks on this exact edited layout.
-    static float FlightDuration(float metres,bool hasSite) =>
-        Math.Clamp(5.68f+metres*.00112f+(hasSite?2.64f:0),6.4f,16);
+    // The final accent in CircuitArrival lands at eight seconds, during
+    // the descent to the pit lane. Keep one second for the tail.
+    const float FlightDuration=9;
 
     void PlanFlight()
     {
         flyoverSite=world.FlyoverSite;
-        flyoverEnd=FlightDuration(layout.Length,flyoverSite.HasValue);
-        float siteSeconds=flyoverSite.HasValue?Math.Min(4.16f,flyoverEnd*.262f):0;
+        flyoverEnd=FlightDuration;
+        float siteSeconds=flyoverSite.HasValue?flyoverEnd*.262f:0;
         float remainder=flyoverEnd-siteSeconds;
         flyoverSiteAt=remainder*.35f;
         flyoverApex=flyoverSiteAt+siteSeconds;
@@ -43,12 +45,10 @@ public partial class Studio
     void StartFlightScore()
     {
         if(muted || MusicGain<=0) return;
-        flyoverScore.Stream??=GD.Load<AudioStream>("res://Assets/Intro.wav");
+        flyoverScore.Stream??=GD.Load<AudioStream>("res://Assets/CircuitArrival.wav");
         flyoverScore.StreamPaused=false;
-        // Take the final crescendo of the original score, ending on the
-        // downbeat. Keep this transport independent of menu playback.
         flyoverScore.VolumeDb=-80;
-        flyoverScore.Play(Math.Max(0,Sting-flyoverEnd-.25f));
+        flyoverScore.Play();
     }
     bool requestFlyover,circuitFlyover,flyoverProbe;
     int? firstChaseDraw;
@@ -101,8 +101,8 @@ public partial class Studio
 
     Vector3 FlyoverPoint(float distance,float height=0)
     {
-        var p=SurfaceMap.AtDistance(layout.Road,Mathf.PosMod(distance,layout.Length));
-        return World(p,world.HeightAt(p)+height);
+        float d=Mathf.PosMod(distance,layout.Length);
+        return World(SurfaceMap.AtDistance(layout.Road,d),Geometry.HeightAt(layout,d)+height);
     }
 
     void FindFlyoverTurn()
@@ -110,6 +110,7 @@ public partial class Studio
         // Use the same turn numbers as the engineer. Prefer a visible change of
         // direction with elevation or banking, away from the pit straight.
         flyoverTurn=0;
+        flyoverCorner=false;
         flyoverDistance=layout.StartDistance+layout.Length*.4f;
         float best=float.NegativeInfinity;
         foreach(var turn in Gates(layout))
@@ -120,11 +121,30 @@ public partial class Studio
             float score=Math.Min(1.3f,bend)+Math.Min(.5f,Math.Abs(entry.Y+exit.Y)*.06f)+
                 Math.Min(.28f,Math.Abs(Geometry.BankingAt(layout,Mathf.PosMod(d,layout.Length)))*.02f);
             if(Math.Min(turn.Apex,layout.Length-turn.Apex)<110) score-=.75f;
-            if(score<=best) continue;
+            // Do not descend through an upper deck to showcase the road below.
+            if(score<=best || !ClearFlight(d)) continue;
+            flyoverCorner=true;
             best=score;
             flyoverTurn=turn.Number;
             flyoverDistance=d;
         }
+    }
+
+    // Reject a whole sweep instead of snapping to a different height mid-shot.
+    bool ClearFlight(float distance)
+    {
+        for(int i=0;i<=12;i++)
+        {
+            float a=i/12f;
+            float eyeAt=distance-55+45*a,aimAt=distance-4+20*a;
+            var eye=FlyoverPoint(eyeAt,28-21*a);
+            var aim=FlyoverPoint(aimAt,.75f);
+            if(!world.InSight(eye,aim)) return false;
+            for(float d=eyeAt-6;d<aimAt+8;d+=2)
+                if(layout.Road[SurfaceMap.Interval(layout.Road,Mathf.PosMod(d,layout.Length))].UnderBridge)
+                    return false;
+        }
+        return true;
     }
 
     Vector3 overviewCentre,overviewTarget;
@@ -176,11 +196,13 @@ public partial class Studio
         {
             world.AerialHaze(0);
             float u=(t-flyoverApex)/(flyoverPit-flyoverApex);
+            // A compact custom course may have no unobstructed descent.
+            if(!flyoverCorner) { PitOverview(.3f+.7f*u); return; }
             float a=u*(1.38f-.38f*u);
             // Both the camera and its target travel on this track's real
             // centreline, keeping trees, pit buildings and barriers to the side.
             var eye=FlyoverPoint(flyoverDistance-55+45*a,28-21*a);
-            var aim=FlyoverPoint(flyoverDistance-4+20*a);
+            var aim=FlyoverPoint(flyoverDistance-4+20*a,.75f);
             camera.SetPerspective(53-5*a,.35f,4500);
             camera.LookAtFromPosition(eye,aim);
         }
@@ -323,9 +345,7 @@ public partial class Studio
         hidden.PreviewTitle="Private test title";
         Check(LoadingShotFor(hidden)==null && LoadingShotFor(airfield[0]) is {} airportShot &&
             LoadingReels[airportShot].Name==Heathrow.Venue,"private preview and venue match");
-        Check(FlightDuration(120,false)==6.4f && FlightDuration(20000,true)==16 &&
-            Mathf.IsEqualApprox(FlightDuration(3000,true),11.68f) &&
-            Mathf.IsEqualApprox(FlightDuration(3000,false),9.04f),"short, long and typical flight durations");
+
         foreach(var (course,type,weather) in new[]{(airfield[0],CarClass.Formula,0),
             (examples[4],CarClass.GT,3),(city[0],CarClass.Truck,0),
             (airfield[1],CarClass.GT,0),(airfield[2],CarClass.Truck,3),
@@ -364,7 +384,7 @@ public partial class Studio
                 Check(camera.Transform.IsFinite() && camera.Projection==Camera3D.ProjectionType.Perspective,"finite shot");
             }
             bool featured=course==airfield[0] || course==city[0] || course==examples[4];
-            Check(flyoverEnd is >=6.4f and <=16 && flyoverSite.HasValue==(course!=custom) &&
+            Check(flyoverEnd is >=8 and <=10 && flyoverSite.HasValue==(course!=custom) &&
                 flyoverSiteAt>0 && flyoverApex<flyoverPit && flyoverPit<flyoverEnd &&
                 (flyoverSite.HasValue?flyoverApex-flyoverSiteAt is >=2 and <=4.17f:flyoverApex==flyoverSiteAt),
                 "duration and placed subject "+course.Name);
@@ -401,7 +421,8 @@ public partial class Studio
         muted=false;
         StartHotlap();
         await AwaitLoad(true);
-        Check(flyoverScore.Playing && flyoverScore.Stream!=null,"score starts with music enabled");
+        Check(flyoverScore.Playing && flyoverScore.Stream?.ResourcePath=="res://Assets/CircuitArrival.wav" &&
+            Math.Abs(flyoverScore.Stream.GetLength()-flyoverEnd)<.1,"separate score fits the pit handoff");
         TickCircuitFlyover(.1);
         Check(flyoverScore.VolumeLinear>0,"score fades up");
         CircuitFlyoverInput(new InputEventJoypadButton { Pressed=true,ButtonIndex=JoyButton.A,Device=Math.Max(0,selectedPad) });
