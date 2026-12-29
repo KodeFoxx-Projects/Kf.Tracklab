@@ -14,7 +14,7 @@ jobs:
   tests:
     name: Tests on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: ${{ matrix.os == 'macos-26-intel' && github.ref == 'refs/heads/release/0.5' && 30 || 15 }}
+    timeout-minutes: ${{ matrix.os == 'macos-26-intel' && startsWith(github.ref, 'refs/heads/release/') && 30 || 15 }}
     strategy:
       fail-fast: false
       matrix:
@@ -214,7 +214,7 @@ jobs:
       matrix:
         os: [macos-26-intel, macos-26, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: ${{ matrix.os == 'macos-26-intel' && github.ref == 'refs/heads/release/0.5' && 15 || 10 }}
+    timeout-minutes: ${{ matrix.os == 'macos-26-intel' && startsWith(github.ref, 'refs/heads/release/') && 15 || 10 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
