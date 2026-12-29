@@ -1,10 +1,12 @@
 # TrackLab release notes
 
-## 0.7 in development
+## [TrackLab 0.7 Preview 130AG](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.7-preview.130AG) · Windows x64
 
 - Start with a new driver and a separate preview profile. Previous versions and their saves stay untouched.
 - Choose fixed fuel and fresh tyres in Hotlap or run a changing stint in Practice Day. Damage stays active in both modes.
 - Watch the AI try your line. It compares braking, throttle, steering and acceleration through linked turns, then checks the result at the exit and over two laps. Two consecutive slower or invalid attempts restore the previous line.
+- Roll a new landscape seed, edit the height and banking, and watch the car unload over a crest. A hard landing can damage the suspension.
+- Race Daytona and Indianapolis on their ovals or try the road layouts. Follow each tyre's remaining life, temperature and condition on the car diagram.
 - Press F or click the AI speed control to cycle through 1×, 2×, 4×, 8×, 10×, 12× and 20×. Taking control or hitting a barrier returns playback to 1×.
 
 ## [TrackLab 0.6](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.6) · Race yesterday’s lap on today’s track

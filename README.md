@@ -2,13 +2,13 @@
 
 Draw a hairpin. Watch the AI brake for it, take the wheel and try a later apex. Compare your speed **80 metres past the exit**. Sometimes the quickest way down the straight starts with a slower turn.
 
-**[Download 0.6](#get-the-game) · [Run the 0.7 preview](#run-from-source) · [First drive](#first-drive) · [Controls](#controls) · [Watch the 0.6 opening](docs/media/TrackLab-Intro.mp4)**
+**[Try 0.7 on Windows](#get-the-game) · [Stable 0.6](#stable-06) · [Build from source](#run-from-source) · [First drive](#first-drive) · [Controls](#controls) · [Watch the 0.6 opening](docs/media/TrackLab-Intro.mp4)**
 
 [![TrackLab 0.6 in motion. Edit a bend, climb Monza’s banking, chase a ghost and call the pit crew.](docs/media/06-hero.gif)](docs/media/TrackLab-Intro.mp4)
 
 Offline single-player · Windows x64 · macOS · Keyboard, mouse and Xbox controller
 
-> **0.6 is the published release.** The tour below follows **0.7 in development**. The animation clips come from earlier releases. Build it locally for Practice Day, terrain generation and the new speedways. It uses a fresh [Preview profile](docs/Release-0.7.md) and leaves earlier saves alone. A future stable 0.7 build will start separately again.
+> **[0.7 Preview 130AG for Windows](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.7-preview.130AG)** lets you try Practice Day, generate terrain and race the new speedways. The screenshots follow 0.7. The animated clips come from earlier releases. **0.6 remains the stable version** for Windows and Mac.
 
 ## Two ways to spend a Sunday
 
@@ -97,6 +97,16 @@ In the designer’s braking guide, use **Page Up / Page Down** or **D-pad ← / 
 For a playtest, **F8** marks a moment and **Shift + F8** reveals the local log. [Review the run](logging.md) before sharing a result. Keep personal circuits and raw logs private.
 
 ## Get the game
+
+### Try 0.7 on Windows
+
+**[Download Preview 130AG · Windows x64 · 454 MB](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.7-preview.130AG/TrackLab-0.7-20261229.141855-Windows.zip)** · [Release notes](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.7-preview.130AG) · [SHA-256](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.7-preview.130AG/Windows.sha256)
+
+Extract the entire ZIP into a new folder. Open **TrackLab → TrackLab.exe**. Look for **Development 0.7** in About. This build uses a [separate preview profile](docs/Release-0.7.md). Your 0.6 driver, circuits and ghosts stay where they are. Stable 0.7 will also start fresh.
+
+[Report an issue](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/new) with the preview number and steps to reproduce it. Mac players can use the stable version below while preview testing continues.
+
+### Stable 0.6
 
 **[TrackLab 0.6 · Build 129](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.6)** · `0.6-20261229.014648`. Each ZIP includes the game, runtime and opening film. Extract the entire archive into a new folder.
 

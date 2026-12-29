@@ -2,6 +2,8 @@
 
 **0.7 starts fresh.** Your driver, bindings, settings, circuits, times, saved lines, ghosts, telemetry and replays from 0.6 and earlier stay in their original folders. TrackLab 0.7 starts with a new driver and the built-in circuits. It does not import or delete your earlier profile.
 
+**[Preview 130AG](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.7-preview.130AG)** · Windows x64 · `0.7-20261229.141855`. Extract the full ZIP and launch `TrackLab/TrackLab.exe`. Check the [published checksum](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.7-preview.130AG/Windows.sha256) if you have another preview with the same build stamp.
+
 The [current 0.6 downloads](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.6) use the earlier profile. Check the version and platform on the [releases page](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases) before downloading.
 
 For a packaged build, open `manifest.json` in the extracted Windows `TrackLab` folder or beside the Mac app. Check `version` and `buildId` against **About** in the game. Even an optimized export can be a development build. Look for **Release 0.7** to identify the stable profile.
