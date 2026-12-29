@@ -37,7 +37,7 @@ Use the [CircuitDesigner lessons](CircuitDesigner.md) when changing racing lines
 
 ### Windows listening check
 
-Run `./tools/preview.ps1 --headless --audio-driver Dummy -- --smoke --engine-probe` from PowerShell. Listen to the five `Builds/Engine-*.wav` files at the same volume on headphones and speakers. Compare cruise and full throttle at matched RPM, then the shift and lift. The Clio Cup and M2 CS share recordings with Formula and GT, so check that pitch and shifts make each car recognisable. Repeat with `--radio-stint-probe` in place of `--engine-probe` for the full mix and subtitles in `.tools/radio-stint`. During a live drive, take over mid-reply. The driver should stop immediately and the engineer should remain audible over the engine.
+Run `./tools/preview.ps1 --headless --audio-driver Dummy '--' --smoke --engine-probe` from PowerShell. Listen to the five `Builds/Engine-*.wav` files at the same volume on headphones and speakers. Compare cruise and full throttle at matched RPM, then the shift and lift. The Clio Cup and M2 CS share recordings with Formula and GT, so check that pitch and shifts make each car recognisable. Repeat with `--radio-stint-probe` in place of `--engine-probe` for the full mix and subtitles in `.tools/radio-stint`. During a live drive, take over mid-reply. The driver should stop immediately and the engineer should remain audible over the engine.
 
 ## Updating the gallery
 
@@ -111,17 +111,17 @@ This changes display mode in a temporary profile, benchmarks the current scene, 
 
 ## Render each track and car class
 
-Run the grid on Windows in a temporary profile with `./tools/preview.ps1 --resolution 960x600 --audio-driver Dummy -- --smoke --grid-probe`. It covers eight circuits with Formula, GT, Truck, Clio Cup and M2 CS, rotating through all 11 models and three graphics presets. It calls for qualifying on the out lap, checks the first timed lap and tests TV framing. Expect 40 captures in `Builds/Grid-*.png`. Inspect the ten recoveries across Porto Mare and Circuit Zolder for replay angles, truck variety, wheel clearance and final placement in the pit bay. Check the log for resource warnings as well as lap results.
+Run the grid on Windows in a temporary profile with `./tools/preview.ps1 --resolution 960x600 --audio-driver Dummy '--' --smoke --grid-probe`. It covers eight circuits with Formula, GT, Truck, Clio Cup and M2 CS, rotating through all 11 models and three graphics presets. It calls for qualifying on the out lap, checks the first timed lap and tests TV framing. Expect 40 captures in `Builds/Grid-*.png`. Inspect the ten recoveries across Porto Mare and Circuit Zolder for replay angles, truck variety, wheel clearance and final placement in the pit bay. Check the log for resource warnings as well as lap results.
 
 Use `./tools/check-windows-grid.ps1 -Game .\TrackLab\TrackLab.exe` on an extracted 0.4 package. Each run has a nine-minute timeout. The checker requires 40 ordered stints and one capture per circuit and class. For an existing rendered log, `./tools/check-windows-grid.ps1 -Log .\Builds\grid.log` also accepts 24-stint logs from three-class builds. Headless checks skip screenshots, so use a windowed run for this check.
 
-Run `./tools/preview.ps1 --headless --audio-driver Dummy -- --smoke --session-probe` to test 20 forced crashes across the five classes, AI and manual control, and two circuit configurations. Look for the ghost reload check and the final crash count.
+Run `./tools/preview.ps1 --headless --audio-driver Dummy '--' --smoke --session-probe` to test 20 forced crashes across the five classes, AI and manual control, and two circuit configurations. Look for the ghost reload check and the final crash count.
 
 ## Auto tune
 
 On the start screen, open **Settings → Graphics → Auto tune**. Keep the game visible at its intended resolution. The benchmark drives a heavy-rain chase and checks average FPS and P95 frame time against 60 FPS on Windows and 30 FPS on Mac. It starts with your settings, then tries up to two lighter profiles when needed. A shared 52-second budget covers loading, warm-up and all three samples, leaving time to restore the previous settings. Esc and controller B cancel the test. Verify that only **Use recommended** changes saved settings, and **Restore my settings** undoes that change.
 
-For an automated check, run `./tools/preview.ps1 --windowed --resolution 1280x800 --audio-driver Dummy -- --smoke --auto-benchmark-probe`. Keep the window in front. A background smoke run validates the controls only. Use `--tv-test --chase --car=3` or `--tv-test --chase --car=4` after the engine separator for separate Clio Cup or M2 CS driving measurements.
+For an automated check, run `./tools/preview.ps1 --windowed --resolution 1280x800 --audio-driver Dummy '--' --smoke --auto-benchmark-probe`. Keep the window in front. A background smoke run validates the controls only. Use `--tv-test --chase --car=3` or `--tv-test --chase --car=4` after the engine separator for separate Clio Cup or M2 CS driving measurements.
 
 ## Hands-on checks
 
