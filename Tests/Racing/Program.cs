@@ -74,7 +74,7 @@ foreach (var track in Examples.All().Concat(Heathrow.Create()).Concat(Antwerp.Cr
 Check(failures == 0, $"{failures} session(s) failed");
 
 // Check the setup verdict against the actual first physics step at full
-// throttle, including a slope where only the heavier fuel load stalls.
+// throttle, including a slope where the truck runs out of rear grip.
 void CheckLaunch(float rise, CarClass car, RunPlan plan, bool expected)
 {
     var track = new Circuit
@@ -99,8 +99,10 @@ void CheckLaunch(float rise, CarClass car, RunPlan plan, bool expected)
 CheckLaunch(50, CarClass.Truck, RunPlan.Push, false);
 CheckLaunch(50, CarClass.GT, RunPlan.Push, true);
 CheckLaunch(44, CarClass.Truck, RunPlan.LongRun, false);
-CheckLaunch(44, CarClass.Truck, RunPlan.Push, true);
-CheckLaunch(44, CarClass.Truck, RunPlan.Qualifying, true);
+CheckLaunch(44, CarClass.Truck, RunPlan.Push, false);
+CheckLaunch(44, CarClass.Truck, RunPlan.Qualifying, false);
+CheckLaunch(25, CarClass.Truck, RunPlan.Push, true);
+CheckLaunch(25, CarClass.Truck, RunPlan.Qualifying, true);
 CheckLaunch(125, CarClass.Formula, RunPlan.Qualifying, false);
 CheckLaunch(-50, CarClass.Truck, RunPlan.LongRun, true);
 Check(!Vehicle.CanLaunch(new Layout(), CarClass.GT, RunPlan.Push), "No pit box");

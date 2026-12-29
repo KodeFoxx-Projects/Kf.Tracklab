@@ -220,7 +220,8 @@ static class WeatherChecks
         {
             var race = new HotLap(straight, layout, line, car, RunPlan.Push) { AutoDrive = false };
             Check(race.ConfigureTyres(compound, water), "manual setup");
-            for (int i = 0; i < 120 * 20 && race.Speed < 30; i++) race.Step(Step, 0, 1, 0);
+            // The rear-drive truck on slicks in standing water needs ~23 s to reach 30 m/s.
+            for (int i = 0; i < 120 * 25 && race.Speed < 30; i++) race.Step(Step, 0, 1, 0);
             Check(race.Speed >= 30 && race.Surface == Surface.Asphalt, "braking approach");
             var start = race.Position;
             for (int i = 0; i < 120 * 20 && race.Speed > 0; i++) race.Step(Step, 0, 0, 1);

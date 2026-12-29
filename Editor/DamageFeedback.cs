@@ -86,8 +86,12 @@ public partial class Studio
         if(race.FrontPanelLost && race.RearPanelLost) return "FRONT + REAR";
         if(race.FrontPanelLost) return "FRONT PANEL";
         if(race.RearPanelLost) return "REAR PANEL";
+        if(MechanicalWarning is { Length: >0 } warning) return warning;
         return race.ImpactCorner>=0 ? Side(race.ImpactCorner)+" BODYWORK" : "BODYWORK";
     }
+
+    string MechanicalWarning=>race.EngineDamage>0?$"ENGINE DMG {race.EngineDamage:P0}":
+        race.CoolingDamaged?"COOLING":race.BrakeDamage>0?"BRAKES":race.SteeringDamage>0?"STEERING":"";
 
     void DamageHud(float y)
     {

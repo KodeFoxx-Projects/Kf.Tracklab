@@ -65,7 +65,10 @@ internal readonly record struct Vehicle(float Mass, float FuelMass, float Wheelb
         var rubber = TyreSetup.Select(type, compound ?? TyreOptions.Default(type), Math.Clamp(wetness, 0, 1));
         float grip = car.Grip * cosine * (mode == SessionMode.Hotlap ? 1 : TyreFactor(52 + (89 - rubber.Optimum), 0))
             * ContactPatch(Surface.Pit).grip * rubber.Grip;
-        return Math.Min(drive, grip) > Gravity * grade * cosine;
+        var (front,height,_) = Balance(type);
+        float loadedFront = Math.Clamp(front - grade * height / car.Wheelbase, .18f, .82f);
+        float drivenGrip = grip * (car.FrontDrive ? loadedFront : 1 - loadedFront);
+        return Math.Min(drive, drivenGrip) > Gravity * grade * cosine;
     }
 
     // Tuned game thresholds in equivalent m/s. The nose absorbs part of a head-on
@@ -309,6 +312,9 @@ public sealed partial class HotLap
         var (front,height,yawTime)=Vehicle.Balance(_class);
         float normal=Gravity*Math.Max(.4f,normalGrip/_car.Grip);
         float aeroShift=DownforceLoss>0 ? _aero.FrontBias(_car,Speed,front) : 0;
+        // A stationary uphill car already carries the load transfer from
+        // holding the slope. Once moving, delivered tyre forces take over.
+        if (_velocity==0 && grade>0) _pitchLoad=grade*height/_car.Wheelbase;
         FrontLoadShare=Math.Clamp(front-_pitchLoad+aeroShift,.18f,.82f);
         float fl=WheelGrip(0),fr=WheelGrip(1),rl=WheelGrip(2),rr=WheelGrip(3);
         float axleGrip=grip/ConditionGrip;
@@ -321,21 +327,19 @@ public sealed partial class HotLap
         // Baseline brake split at a nominal 0.8 g stop. Model load-sensitive
         // distribution as a blend towards the current front load. Keep the
         // driveline on its own axle, even on lift-off and overlapping pedals.
-        float driven=reverse ? 0 : Math.Clamp((Speed-5)/10,0,1);
+        float tractionRamp=reverse ? 0 : Math.Clamp((Speed-5)/10,0,1);
         float baseline=front+.8f*height/_car.Wheelbase;
         float brakeBias=Math.Clamp(float.Lerp(baseline,FrontLoadShare,.85f)+.025f,.35f,.83f);
         // Account for engine drag already braking the driven axle. Hydraulic
         // pressure stays non-negative and cannot exceed the pedal request.
         float frontBrake=Math.Clamp((service+overrun)*brakeBias-(_car.FrontDrive ? overrun : 0),0,service);
-        // Keep the low speed clutch blend for manoeuvring and hill starts.
-        // Lift-off drag only acts on the driven wheels at every speed.
+        // Reverse, launch and lift-off all use the same driven axle.
         float driveShare=_car.FrontDrive ? 1 : 0;
-        if (engine>0 || reverse) driveShare=float.Lerp(FrontLoadShare,driveShare,driven);
         float fx=engine*driveShare-frontBrake;
         float rx=engine*(1-driveShare)-(service-frontBrake);
         float frontTurnShare=front;
         float fy=turn*front, ry=turn-fy;
-        if(assist<=0 || driven<=0 || Throttle<=0 || acceleration<=0) _tractionCeiling=1;
+        if(assist<=0 || tractionRamp<=0 || Throttle<=0 || acceleration<=0) _tractionCeiling=1;
         if (assist>0 && acceleration<0 && Brake>0)
         {
             // Bound pressure independently as the rear unloads under braking.
@@ -381,7 +385,7 @@ public sealed partial class HotLap
             float corner=_class==CarClass.M2CS ? .96f*Math.Min(1,Math.Abs(turn)/grip) : 0;
             float capacity=_car.FrontDrive ? PedalLimit(frontGrip,fy,reserve) : PedalLimit(rearGrip,ry,reserve,corner);
             float traction=_car.FrontDrive?fx:rx;
-            float cut=driven*Math.Max(0,traction-capacity)*AssistStrength;
+            float cut=tractionRamp*Math.Max(0,traction-capacity)*AssistStrength;
             // A small correction or the edge of a kerb can suddenly free
             // grip. Restore only previously limited torque over ~45 ms.
             // A lift, a new loss of grip or releasing the trigger is immediate.

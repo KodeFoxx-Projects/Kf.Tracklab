@@ -1134,9 +1134,26 @@ public partial class CircuitWorld : Node3D
         float taper=pit?0:(b.Width-a.Width)*.5f*edgeWeight;
         float bf=from-inset*b.EdgeInset+Math.Sign(from)*taper,bt=to-inset*b.EdgeInset+Math.Sign(to)*taper;
         static float Blend(Sample point)=>.6f+.4f*Math.Clamp((point.Banking-2)/3,0,1);
-        _batch.Quad(At(a.Position+r*af,ay+af*da),At(a.Position+r*at,ay+at*da),
-            At(b.Position+s*bt,by+bt*db),At(b.Position+s*bf,by+bf*db),color,texture,shade,
-            from: a.Distance, to: b.Distance, paving:paving, startMix:apron?Blend(a):1,endMix:apron?Blend(b):1);
+        // One diagonal across a changing bank lifts the centre away from the contact
+        // surface. Limit twist per half-strip to 4 cm, keeping the centre on a seam.
+        int strips=1;
+        if(texture==4 && da!=db)
+            strips=2*Math.Clamp((int)MathF.Ceiling(Math.Abs(da-db)*Math.Max(a.Width,b.Width)/.08f),1,6);
+        float left=af,farLeft=bf,u=-1;
+        for(int i=1;i<=strips;i++)
+        {
+            float t=(float)i/strips;
+            float right=i==strips?at:af+(at-af)*t;
+            float farRight=i==strips?bt:bf+(bt-bf)*t;
+            float v=2*t-1;
+            _batch.Quad(At(a.Position+r*left,ay+left*da),At(a.Position+r*right,ay+right*da),
+                At(b.Position+s*farRight,by+farRight*db),At(b.Position+s*farLeft,by+farLeft*db),color,texture,shade,
+                from:a.Distance,to:b.Distance,paving:paving,startMix:apron?Blend(a):1,endMix:apron?Blend(b):1,
+                leftU:u,rightU:v);
+            left=right;
+            farLeft=farRight;
+            u=v;
+        }
     }
 
     private static Sample SampleAt(Sample[] road, float distance)
@@ -1300,7 +1317,7 @@ public partial class CircuitWorld : Node3D
 
         public void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, uint tint,
             float texture = 0, float shade = 1, float from = 0, float to = 0, int paving=0,
-            float startMix=1,float endMix=1)
+            float startMix=1,float endMix=1,float leftU=-1,float rightU=1)
         {
             int n = _count;
             if (n == _points.Length) Resize(n/4 + Math.Max(16,n/32));
@@ -1322,10 +1339,10 @@ public partial class CircuitWorld : Node3D
                 _colors[n+2].A=_colors[n+3].A=endMix;
                 // Material IDs end at 7. Pack road distance above that
                 // range instead of adding UV2 to every scenery vertex.
-                _types[n] = new Vector2(8+from,4*paving-1);
-                _types[n+1] = new Vector2(8+from,4*paving+1);
-                _types[n+2] = new Vector2(8+to,4*paving+1);
-                _types[n+3] = new Vector2(8+to,4*paving-1);
+                _types[n] = new Vector2(8+from,4*paving+leftU);
+                _types[n+1] = new Vector2(8+from,4*paving+rightU);
+                _types[n+2] = new Vector2(8+to,4*paving+rightU);
+                _types[n+3] = new Vector2(8+to,4*paving+leftU);
             }
             else if(texture==3)
             {

@@ -348,38 +348,7 @@ public partial class Studio
                 Label(split.Length>0?split:"Ready to learn",left+204,y+91,13,White,bold,1);
             }
         }
-        bool truck=carClass==CarClass.Truck;
-        if(truck) y-=22;
         DrawTyreReadings(right,TyreBottom(Size.Y));
-        Glass(right-208,y,208,truck?130:108,.47f,.77f);
-        Label(CurrentModel.ToUpperInvariant(),right-195,y+14,16,White,display);
-        Label((race.Wetness>0 || changingWeather) && race.Surface==Surface.Asphalt?$"WATER {race.LocalWetness:P0}":surface.ToUpperInvariant(),
-            right-14,y+15,11,White,bold,1);
-        Line(right-195,y+30,right-14,y+30,GlassEdge);
-        void Detail(float x,string label,string value,bool warn)
-        {
-            Label(label,x,y+46,10,Soft,bold,.5f);
-            Label(value,x,y+66,15,warn?CoastColor:White,bold,.5f);
-        }
-        var badge=new Vector2(right-193,y+56);
-        Dot(badge,13,Shade);
-        DrawArc(badge,10.5f,0,Mathf.Tau,32,RaceCar.SidewallInk(race.Compound),2.5f,true);
-        Label(CompoundCode(race.Compound),badge.X,badge.Y,12,White,bold,.5f);
-        Detail(right-155,"TYRES",Number(race.TyreTemp,"0")+" °C",race.WindowTemp>112);
-        Detail(right-100,"WEAR",Number(race.Wear*100,"0.0")+"%",race.Wear>.7f);
-        Detail(right-39,race.FixedConsumables?"FIXED":"FUEL",Number(race.Fuel*100,"0")+"%",!race.FixedConsumables && race.Fuel<.12f);
-        Line(right-195,y+80,right-14,y+80,GlassEdge);
-        if(truck)
-        {
-            Label($"BRAKES  {race.BrakeTemperature:F0} °C",right-195,y+93,11,race.BrakeHot?CoastColor:White,bold);
-            string spray=race.ServiceRemaining>0?"REFILL":race.Spraying?"JET ON":"SPRAY";
-            Label($"{spray}  {MathF.Ceiling(race.SprayWater):F0} L",right-14,y+93,11,
-                race.SprayLow?CoastColor:race.Spraying?GoColor:White,bold,1);
-            y+=22;
-            Line(right-195,y+80,right-14,y+80,GlassEdge);
-        }
-        Label($"TRACK  {trackTempC:F0} °C",right-195,y+94,11,White,bold);
-        Label(SkyLabel.ToUpperInvariant(),right-14,y+94,11,Soft,bold,1,100);
     }
 
     static string CompoundCode(TyreCompound compound)=>compound switch

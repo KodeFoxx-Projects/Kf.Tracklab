@@ -122,12 +122,11 @@ public partial class Studio
         float alpha=Mathf.SmoothStep(0,.42f,controlsTime);
         Color Fade(Color color,float amount=1)=>new(color,alpha*amount);
         // Flat quads avoid generating a new StyleBox for every fade step.
-        void ControlPlate(Rect2 area,string title,Action? action,string hint,string icon="",bool active=false,float inset=0)
+        void ControlPlate(Rect2 area,string title,Action? action,string hint,string icon="",bool active=false)
         {
             bool over=Hot(area) && action!=null;
             var center=area.GetCenter();
             var a=area.Position; var b=area.End;
-            a.Y+=inset; b.Y-=inset;
             var fill=Fade(Shade,over?.9f:.62f);
             DrawColoredPolygon(new Vector2[]{new(a.X+4,a.Y),new(b.X,a.Y),new(b.X,b.Y-4),new(b.X-4,b.Y),
                 new(a.X,b.Y),new(a.X,a.Y+4)},fill);
@@ -168,14 +167,11 @@ public partial class Studio
         ControlPlate(new(24,top,116,34),driver,ScreenDriver,"Switch driver  ·  Tab",active:ConfirmingTakeover);
         if(race.AutoDrive) ControlPlate(new(146,top,96,34),multiplier+"×",FastForward,"Simulation speed  ·  F","next");
         string pitTitle=service?"Fitting tyres":PitTyreChoice?DrivingHint("Tyres",1,104,"Choose tyres"):DrivingHint("Box",1,104,"Box this lap");
-        // The extra brake row leaves exactly 32 px between the G meter
-        // and truck instruments. Pad the paint, keep the full hit area.
-        bool truck=carClass==CarClass.Truck;
-        float rightY=truck?h-173:top,rightH=truck?32:34,inset=truck?3:0;
-        ControlPlate(new(w-232,rightY,104,rightH),pitTitle,service?null:PitAction,
-            service?"Service in progress":PitTyreChoice?"Choose tyres  ·  P":"Pit service  ·  P",active:race.PitRequested,inset:inset);
-        ControlPlate(new(w-122,rightY,98,rightH),CurrentGuide?"Hide line":"Show line",ToggleGuide,
-            comparison==null?"Racing line  ·  B":"B   Racing line     J   Compare this run",inset:inset);
+        float rightY=h-45;
+        ControlPlate(new(w-232,rightY,104,34),pitTitle,service?null:PitAction,
+            service?"Service in progress":PitTyreChoice?"Choose tyres  ·  P":"Pit service  ·  P",active:race.PitRequested);
+        ControlPlate(new(w-122,rightY,98,34),CurrentGuide?"Hide line":"Show line",ToggleGuide,
+            comparison==null?"Racing line  ·  B":"B   Racing line     J   Compare this run");
         // Onboard the usual order row crosses the rev lights and mirrors.
         // Reserve one row below the start lights, even while controls fade.
         bool mounted=GtOnboard || FormulaOnboard;

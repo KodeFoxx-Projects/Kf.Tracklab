@@ -1,3 +1,4 @@
+using Godot;
 using System;
 
 namespace TrackLab;
@@ -16,9 +17,9 @@ public partial class Studio
         WheelDamage.Punctured=>"Flat", _=>"No load"
     };
 
-    static float TyreHeight(TyreHud mode)=>mode==TyreHud.Detail?152:94;
-    // Leave the Box and Show line controls below both tyre rows.
-    float TyreBottom(float height)=>height-(carClass==CarClass.Truck?180:170);
+    static float TyreBottom(float height)=>height-52;
+    float TyreHeight(TyreHud mode)=> (mode switch { TyreHud.Detail=>238, TyreHud.Compact=>202, _=>64 })
+        +(carClass==CarClass.Truck?22:0);
     float TyreTop(float height)=>TyreBottom(height)-TyreHeight(TyreDisplay);
 
     void CycleTyres()
@@ -29,53 +30,114 @@ public partial class Studio
         SavePreferences();
     }
 
-    // FL/FR then RL/RR, looking in the direction of travel. The load
-    // gate is part of TyreAt. A wheel without contact has no grip reading.
+    // Nose up. Only use recorded values in replay, never the current car's faults.
     void DrawTyreReadings(float right,float bottom,Playback? replay=null)
     {
-        var mode=replay==null?TyreDisplay:practiceHud;
-        if(mode==TyreHud.Off) return;
+        bool live=replay==null;
+        var mode=live?TyreDisplay:practiceHud;
         var frame=replay==null?default:replay.Tape[replay.Index];
-        if(replay!=null && frame.Tyres==null) return;
+        if(!live && (mode==TyreHud.Off || frame.Tyres==null)) return;
         bool detail=mode==TyreHud.Detail;
-        float row=detail?59:30,h=TyreHeight(mode),x=right-208,y=bottom-h;
-        Glass(x,y,208,h,.58f,.85f);
-        Label(replay!=null?"REPLAY":race.FixedConsumables?"HOTLAP · FIXED":"PRACTICE DAY",
-            x+9,y+11,10,White,bold);
-        Label("FRONT ↑",right-9,y+11,10,Soft,bold,1);
-        Line(x+104,y+20,x+104,bottom-6,GlassEdge);
-        Line(x+7,y+31+row,right-7,y+31+row,GlassEdge);
-        for(int i=0;i<4;i++)
+        float h=live?TyreHeight(mode):detail?204:168;
+        float x=right-208,y=bottom-h,cx=x+104;
+        Glass(x,y,208,h,.69f,.86f);
+        var compound=live?race.Compound:frame.Compound;
+        var badge=new Vector2(x+17,y+16);
+        Dot(badge,13,Shade);
+        DrawArc(badge,10.5f,0,Mathf.Tau,32,RaceCar.SidewallInk(compound),2.5f,true);
+        Label(CompoundCode(compound),badge.X,badge.Y,12,White,bold,.5f);
+        Label(live?CurrentModel.ToUpperInvariant():"REPLAY",x+34,y+16,12,White,bold,limit:79);
+        Label(!live?"FRONT ↑":race.FixedConsumables?"HOTLAP · FIXED":"PRACTICE DAY",
+            right-7,y+16,10,Soft,bold,1);
+        Line(x+7,y+31,right-7,y+31,GlassEdge);
+        if(mode!=TyreHud.Off)
         {
-            float l=x+8+103*(i%2),top=y+24+row*(i/2);
-            if(i<2)
+            float row=detail?71:53,mid=y+37+row;
+            var metal=new Color("a6b8c8");
+            var glass=new Color("22374c");
+            // Schematic with two axles, front splitter, cabin, engine and rear wing.
+            void Part(float dx,float dy,float w,float height,Color ink,int radius=2)=>
+                Box(new(cx+dx-w/2,mid+dy-height/2,w,height),ink,radius);
+            float axle=row*.5f;
+            Part(0,-axle-15,37,4,live && race.FrontAeroLost?SlowColor:metal);
+            Part(0,axle+15,39,4,live && race.RearAeroLost?SlowColor:metal);
+            Part(0,-axle,48,4,live && race.SteeringDamage>0?CoastColor:metal);
+            Part(0,axle,48,4,metal);
+            bool formula=carClass==CarClass.Formula;
+            Part(0,0,formula?11:30,row+29,metal,7);
+            Part(0,3,formula?26:34,row-6,metal,7);
+            Part(0,-3,formula?14:26,33,glass,7);
+            Part(0,0,formula?8:20,15,metal,4);
+            if(!formula)
             {
-                Label("LIFE",l+55,top,10,Soft,bold,1);
-                Label("USE",l+91,top,10,Soft,bold,1);
+                Part(-11,-axle-9,6,3,White,1);
+                Part(11,-axle-9,6,3,White,1);
+                Part(-11,axle+10,6,3,SlowColor,1);
+                Part(11,axle+10,6,3,SlowColor,1);
             }
-            var tyre=frame.Tyres is {} saved?saved[i]:race.TyreAt(i);
-            var fault=replay==null?race.Wheel(i):replay.Tape.Wheels(replay.Index)[i].Stage;
-            string corner=TyreCorner(i);
-            Label(corner,l,top+16,12,White,bold);
-            if(tyre.Grip<=0 || fault!=WheelDamage.Intact && !(detail && fault==WheelDamage.Punctured))
+            Label("↑",cx,mid-axle-5,13,Shade,bold,.5f);
+            if(live)
             {
-                Label(WheelLabel(fault),l+90,top+16,11,fault==WheelDamage.Intact?Soft:CoastColor,bold,1);
-                continue;
+                bool engine=race.EngineDamage>0 || race.CoolingDamaged;
+                Part(0,axle-2,25,14,race.EngineCut?SlowColor:engine?CoastColor:glass);
+                Label(race.EngineCut?"OFF":"ENG",cx,mid+axle-2,10,engine && !race.EngineCut?Shade:White,bold,.5f);
+                string part=MechanicalWarning;
+                if(part=="") part=race.FrontAeroLost?"FRONT AERO":race.RearAeroLost?"REAR AERO":"";
+                float statusY=mid+row+12;
+                string status=race.EngineCut?"ENGINE OFF":race.EngineDamage>0?$"ENG DMG {race.EngineDamage:P0}":
+                    part.Length>0?part:"ENGINE OK";
+                Label(status,x+8,statusY,11,race.EngineCut?SlowColor:part.Length>0?CoastColor:Soft,bold);
+                Label($"COOLANT {race.CoolantTempC:F0}°C",right-8,statusY,11,
+                    race.ThermalWarning?SlowColor:race.CoolingDamaged?CoastColor:White,bold,1);
             }
-            Label(Number(100*tyre.Health,"0")+"%",l+55,top+16,11,tyre.Health<.25f?CoastColor:White,bold,1);
-            Label(Number(100*tyre.Utilisation,"0")+"%",l+91,top+16,11,tyre.Utilisation>=.95f?CoastColor:White,bold,1);
-            if(!detail) continue;
-            var patch=replay==null?race.Patch(i):default;
-            string state=fault==WheelDamage.Punctured?"Flat":
-                patch.Locked?"Lock":patch.LongitudinalSlip>.18f?"Spin":
-                tyre.LockDamage>.48f?"Refit":tyre.Pickup>.18f?"Dirty":tyre.Health<.2f?"Worn":
-                replay!=null?"Recorded":tyre.TempC<race.TyreOptimum-11?"Cold":
-                tyre.TempC>race.TyreOptimum+26?"Hot":"Ready";
-            Label(state,l,top+31,11,state is "Ready" or "Recorded"?Soft:CoastColor,bold);
-            Label(Number(tyre.TempC,"0")+"°C",l+90,top+31,11,White,bold,1);
-            string surface=replay!=null?"Grip":patch.Surface==Surface.WhiteLine?"Paint":patch.Surface.ToString();
-            Label(surface,l,top+45,10,Soft,bold);
-            Label("~"+Number(tyre.Grip,"0.00")+"×",l+90,top+45,11,White,bold,1);
+            float optimum=live?race.TyreOptimum:TyreSetup.Select(carClass,compound,frame.Wetness).Optimum;
+            for(int i=0;i<4;i++)
+            {
+                bool left=(i&1)==0;
+                float l=left?x+7:right-72,top=y+35+row*(i/2);
+                var tyre=frame.Tyres is {} saved?saved[i]:race.TyreAt(i);
+                var fault=replay==null?race.Wheel(i):replay.Tape.Wheels(replay.Index)[i].Stage;
+                var patch=live?race.Patch(i):default;
+                bool loaded=tyre.Grip>0;
+                float delta=tyre.TempC-optimum;
+                // Fixed colour bands also bound the number of cached drawing styles.
+                var heat=delta switch
+                {
+                    < -25=>new Color("50aaff"), < -11=>new Color("71d5ff"),
+                    > 26=>new Color("ff5454"), > 13=>CoastColor, _=>GoColor
+                };
+                string thermal=delta switch { < -11=>"Cold", >26=>"Hot", >13=>"Warm", _=>"Ready" };
+                string state=!loaded || fault!=WheelDamage.Intact?WheelLabel(fault):
+                    tyre.LockDamage>.05f?"Flat spot":patch.Locked?"Lock":patch.LongitudinalSlip>.18f?"Spin":
+                    tyre.Pickup>.18f?"Dirty":tyre.Health<.2f?"Worn":thermal;
+                float wheel=left?-24:24,dy=i<2?-axle:axle;
+                Part(wheel,dy,13,28,Shade,3);
+                if(fault!=WheelDamage.Detached) Part(wheel,dy,9,24,loaded?heat:Soft,3);
+                if(fault!=WheelDamage.Intact || tyre.LockDamage>.05f)
+                    Label("!",cx+wheel,mid+dy,14,fault==WheelDamage.Detached?White:Shade,bold,.5f);
+                Label(TyreCorner(i),l,top+8,12,Soft,bold);
+                if(loaded)
+                    Label(Number(100*tyre.Health,"0")+"%",l+65,top+8,15,tyre.Health<.25f?CoastColor:White,bold,1);
+                if(fault!=WheelDamage.Detached)
+                    Label(Number(tyre.TempC,"0")+"°C",l,top+24,14,heat,bold);
+                Label(state,l,top+39,12,state==thermal?heat:CoastColor,bold);
+                if(detail && loaded)
+                    Label("Grip ~"+Number(tyre.Grip,"0.00")+"×",l,top+56,10,Soft,bold);
+                if(i<2) Line(l,mid-2,l+65,mid-2,GlassEdge);
+            }
         }
+        if(!live) return;
+        if(carClass==CarClass.Truck)
+        {
+            Label($"BRAKES  {race.BrakeTemperature:F0} °C",x+8,bottom-41,11,race.BrakeHot?CoastColor:White,bold);
+            string spray=race.ServiceRemaining>0?"REFILL":race.Spraying?"JET ON":"SPRAY";
+            Label($"{spray}  {MathF.Ceiling(race.SprayWater):F0} L",right-8,bottom-41,11,
+                race.SprayLow?CoastColor:race.Spraying?GoColor:White,bold,1);
+        }
+        Line(x+7,bottom-29,right-7,bottom-29,GlassEdge);
+        Label($"FUEL {race.Fuel:P0}",x+8,bottom-15,11,!race.FixedConsumables && race.Fuel<.12f?CoastColor:White,bold);
+        Label($"TRACK {trackTempC:F0}°C",cx,bottom-15,11,White,bold,.5f);
+        string sky=SkyLabel switch { "Heavy rain"=>"Heavy", "Rain returning"=>"Rain", var label=>label };
+        Label(sky.ToUpperInvariant(),right-7,bottom-15,11,Soft,bold,1,55);
     }
 }
