@@ -113,6 +113,7 @@ public partial class CircuitWorld
         _midrand??=MidrandHorizon();
         _midrand.Visible=true;
         UpdateDaylight();
+        if(!editing) MineshaftBoundary(layout);
         const string file="res://Assets/Kyalami/Eucalyptus.glb";
         if(editing || !ResourceLoader.Exists(file)) return;
         if(_eucalyptus==null)
@@ -148,5 +149,44 @@ public partial class CircuitWorld
         }
         trees.VisibleInstanceCount=count;
         _eucalyptus.Visible=true;
+    }
+
+    // Low post-and-rail boundary on the open slope beyond Leeukop.
+    // Leave the long view down Mineshaft unobstructed.
+    void MineshaftBoundary(Layout layout)
+    {
+        var target=Kyalami.Point(190,670);
+        var road=layout.Road;
+        int index=0;
+        for(int i=1;i<road.Length;i++)
+            if(V.DistanceSquared(road[i].Position,target)<V.DistanceSquared(road[index].Position,target)) index=i;
+        var s=road[index];
+        if(V.DistanceSquared(s.Position,target)>24*24 || s.Tangent.X<.7f || s.OnBridge) return;
+        V f=s.Tangent;
+        var origin=s.Position+Right(f)*Math.Max(25,_clearance.Edge(index,1).Offset+5);
+        _batch.Align(default);
+        bool joined=false;
+        for(int i=-7;i<7;i++)
+        {
+            V a=origin+f*(6*i),b=a+f*6,mid=(a+b)*.5f;
+            if(!_clearance.Fits(mid,f,8,4) || !_clearance.BeyondRunoff(mid,3) ||
+                !ClearOfProps(mid,f,8,4))
+            {
+                joined=false;
+                continue;
+            }
+            float ha=_terrain.Ground(a,out _)-.5f,hb=_terrain.Ground(b,out _)-.5f;
+            bool gate=i==0;
+            const uint timber=0x5e493a;
+            uint rail=gate?0xd2452du:0xbdad8c;
+            if(!joined) Box(a,f,.23f,.23f,ha-.35f,ha+1.53f,timber);
+            Box(b,f,.23f,.23f,hb-.35f,hb+1.53f,timber);
+            joined=true;
+            void Plank(float start,float end)=>
+                _batch.Quad(At(a,ha+start),At(a,ha+start+.15f),At(b,hb+end+.15f),At(b,hb+end),rail);
+            Plank(.5f,.5f);
+            Plank(1.19f,1.19f);
+            if(gate) Plank(.5f,1.19f);
+        }
     }
 }

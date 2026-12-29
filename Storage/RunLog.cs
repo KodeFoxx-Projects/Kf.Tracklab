@@ -237,7 +237,7 @@ public sealed class RunLog : IDisposable
     private static bool CanDefer(LogEntry entry) => entry.Kind switch
     {
         "briefing" or "pit" or "camera" or "stunt" or "impact" or "flag" or "board" or "driver-error" or "speed" or "recovery" or
-        "library" or "ghost" or "tyres" or "radio" or "fps-dip" or "fps-recovery" or "stall" or "sample" or
+        "library" or "ghost" or "tyres" or "radio" or "lights" or "fps-dip" or "fps-recovery" or "stall" or "sample" or
         "frame-time" or "benchmark-device" or "tv-benchmark" => true,
         "event" => entry.Message is "Paused" or "Resumed" ||
                    entry.Message.StartsWith("driver=", StringComparison.Ordinal) ||

@@ -150,7 +150,23 @@ public partial class CircuitWorld
             if((!span && !_clearance.Fits(mid,a.Tangent,24,42)) || !ClearOfProps(mid,a.Tangent,24,18)) continue;
             a=Deck(a); b=Deck(b);
             Ribbon(a,b,-8,8,0,0x3b403eu,4,paving:(int)RoadFinish.Concrete);
-            Ribbon(a,b,8,-8,-.94f,0x645f56);
+            Ribbon(a,b,8,-8,-.64f,0x645f56);
+            // Serraglio's ribs stay inside the 1 m slab clearance allowance.
+            if(span)
+            {
+                for(int bay=-1;bay<=1;bay++)
+                {
+                    float edge=4*bay;
+                    Ribbon(a,b,edge+.25f,edge-.25f,-.99f,0x443f34);
+                    void BeamFace(float d)=>
+                        _batch.Quad(At(a.Position+Right(a.Tangent)*d,EdgeHeight(a,d)-.64f),
+                            At(a.Position+Right(a.Tangent)*d,EdgeHeight(a,d)-.99f),
+                            At(b.Position+Right(b.Tangent)*d,EdgeHeight(b,d)-.99f),
+                            At(b.Position+Right(b.Tangent)*d,EdgeHeight(b,d)-.64f),0x777368);
+                    BeamFace(edge+.25f);
+                    BeamFace(edge-.25f);
+                }
+            }
             for(int sign=-1;sign<=1;sign+=2)
             {
                 float edge=sign*8;
@@ -158,9 +174,14 @@ public partial class CircuitWorld
                 float ax=EdgeHeight(a,edge), by=EdgeHeight(b,edge);
                 void Side(float bottom,float top,uint paint) =>
                     _batch.Quad(At(x,ax+bottom),At(x,ax+top),At(y,by+top),At(y,by+bottom),paint);
-                Side(-1,.11f,0x837f70);
+                Side(-1,.11f,i/step%3==0?0x777669u:0x837f70u);
                 Side(.11f,.28f,0xc0bcae);
                 _batch.Align(new Sample {Height=ax});
+                if(span && !low)
+                {
+                    Box(x,a.Tangent,.19f,.32f,-1,.27f,0x57534a);
+                    Box(x,a.Tangent,.49f,.36f,-.2f,.15f,0x969184);
+                }
                 if(sign<0)
                 {
                     Side(.72f,.96f,0x727975);
@@ -169,8 +190,9 @@ public partial class CircuitWorld
                 if(_clearance.Fits(a.Position,a.Tangent,6,20))
                 {
                     var inward=-sign*Right(a.Tangent);
-                    Box(x+inward,a.Tangent,.86f,1.1f,-18,-.7f,0xa7a397);
-                    if(!low) Brace(x+inward,-6,a.Position,a.Height-ax-.88f,.56f,0x979586);
+                    float seat=EdgeHeight(a,edge-sign)-ax;
+                    Box(x+inward,a.Tangent,.86f,1.1f,-18,seat-.38f,0xa7a397);
+                    if(!low) Brace(x+inward,-6,a.Position,a.Height-ax-.53f,.56f,0x979586);
                 }
             }
         }

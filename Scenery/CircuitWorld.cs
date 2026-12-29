@@ -498,7 +498,10 @@ public partial class CircuitWorld : Node3D
                             float cell=floor(road_distance/36.);
                             float key=mod(cell,251.)*37.+pavement.z*17.;
                             float kind=mod(floor(key/11.),7.);
-                            float along=(mod(road_distance,36.)-12.-mod(key,12.))/(3.+mod(key,5.));
+                            // RoadPaving.RepairShift. The product is at most 21,952.
+                            int n=int(key);
+                            float jitter=float((n%197)*(n%113)%251%12);
+                            float along=(mod(road_distance,36.)-12.-jitter)/(3.+mod(key,5.));
                             bool narrow=paint && strip>0.;
                             float across=narrow?3.*UV.y-2.*(strip-2.):UV.y;
                             float off=(across-(mod(key,11.)-5.)*.11)/(.18+.04*mod(key,6.))-along*(mod(key,7.)-3.)*.1;
@@ -1025,6 +1028,8 @@ public partial class CircuitWorld : Node3D
                     // contact map, including the final white edge paint.
                     if(c.VenueId==Kyalami.Id)
                         KyalamiApron(a,b,i,j,side,half);
+                    else if(_venue.Sign=="SPA" && RaidillonApron(a,b,side,half))
+                        continue;
                     else if(c.VenueId==Snetterton.Id)
                     {
                         bool paved=V.DistanceSquared(a.Position,Snetterton.Point(777,419))<85*85 ||

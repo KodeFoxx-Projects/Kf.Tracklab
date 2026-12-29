@@ -118,6 +118,7 @@ public static class Examples
         {
             Name = "Spa-Francorchamps",
             VenuePaving = RoadFinish.Fresh,
+            KerbBand = Circuit.DefaultAccent,
             Closed = true,
             Forest = true,
             Width = 15f,

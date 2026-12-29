@@ -184,6 +184,22 @@ internal static class RoadPaving
     public static int Pattern(Circuit c)=>c.PatchSeed+256*Venue(c);
     public static int Dressing(Circuit c)=>((c.Land?.Seed??0)&255)+Venue(c)*17+c.DressingSeed;
 
+    // The old linear sequence placed eleven repairs exactly 37 m apart.
+    // Keep this small integer mix identical to the Compatibility road shader.
+    internal static int RepairShift(int key)=>(key%197)*(key%113)%251%12;
+
+    // Cards are keyed before the road mesh exists. Include the two automatic
+    // venue profiles with repair zones unless every section is painted over.
+    internal static bool UsesRepairs(Circuit c)
+    {
+        bool patched=c.Paving==RoadFinish.Patched || c.Paving==RoadFinish.Auto &&
+            (c.VenuePaving==RoadFinish.Patched || c.VenueId is Heathrow.Id or Antwerp.Id);
+        foreach(var knot in c.Points)
+            if(knot.Paving==RoadFinish.Patched || patched &&
+                (knot.Paving==RoadFinish.Auto || knot.Strip!=RoadStrip.Full)) return true;
+        return false;
+    }
+
     static RoadFinish SnettertonFinish(Circuit c,int section) =>
         (uint)section<c.Points.Count && c.Points[section].VenuePaving!=RoadFinish.Auto
             ? c.Points[section].VenuePaving
@@ -230,7 +246,7 @@ internal static class RoadPaving
         int cell=(int)MathF.Floor(distance/36);
         int key=cell%251*37+Pattern(c)*17;
         int kind=key/11%7;
-        float along=(distance-cell*36-(12+key%12))/(3+key%5);
+        float along=(distance-cell*36-(12+RepairShift(key)))/(3+key%5);
         float across=painted && knot.Strip!=RoadStrip.Full ? 3*u-2*((int)strip-2) : u;
         float side=(across-(key%11-5)*.11f)/(.18f+.04f*(key%6))-along*(key%7-3)*.10f;
         // Signed outlines shared with CircuitWorld. Negative means resurfaced.

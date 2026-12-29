@@ -11,6 +11,25 @@ public partial class CircuitWorld
     static readonly V EnduranceAxis=V.Normalize(new V(1,-.47f));
     static readonly V RaidillonFront=V.Normalize(new V(1,.17f));
 
+    // The Belgian colours change sides on the climb. Keep the existing
+    // shoulder width and camber, including where a designer moves an apex.
+    bool RaidillonApron(Sample a,Sample b,int side,float half)
+    {
+        if(a.OnBridge || b.OnBridge || a.EdgeInset!=0 || b.EdgeInset!=0 ||
+            a.Position.X is < -630 or > -260 || a.Position.Y is < -620 or > -395 ||
+            a.Tangent.X<=0 || side!=(a.Position.X< -525?-1:1)) return false;
+        void Paint(float from,float to,uint colour)=>
+            Ribbon(a,b,side*(half+from),side*(half+to),-.035f,colour,1);
+        Paint(2.25f,2.88f,0xcd2232);
+        Paint(2.88f,3.51f,0xffcb22);
+        Paint(3.51f,4.14f,0x242526);
+        // A pale concrete lip and the inset drain in the last 26 cm.
+        Paint(4.14f,4.4f,0xbeb9aa);
+        if(!ReducedTrackside && (int)(a.Distance/2)%6!=0)
+            Ribbon(a,b,side*(half+4.19f),side*(half+4.35f),-.021f,0x494945,1);
+        return true;
+    }
+
     void DrawSpaLandmarks(Layout layout,bool low)
     {
         _spaTowerSite=_raidillonSite=_enduranceGarages=null;

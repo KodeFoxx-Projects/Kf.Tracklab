@@ -64,6 +64,8 @@ internal sealed class LapRecords
         if(finish==RoadFinish.Asphalt) finish=RoadFinish.Auto;
         if(track.VenueId!=null || finish!=RoadFinish.Auto)
             key=JsonSerializer.SerializeToUtf8Bytes(new { key, track.VenueId, finish });
+        if(RoadPaving.UsesRepairs(track))
+            key=JsonSerializer.SerializeToUtf8Bytes(new { key,repairVersion=2 });
         // An edited layout can have the same knots but different closed-road gates.
         if(track.Speedway!=SpeedwayRoute.None && track.Speedway!=track.LegacySpeedway())
             key=JsonSerializer.SerializeToUtf8Bytes(new { key, track.Speedway });

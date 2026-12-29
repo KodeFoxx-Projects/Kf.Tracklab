@@ -40,6 +40,7 @@ internal static class PostcardCache
         Add((uint)course.Flag);
         Add((uint)(course.Paving==RoadFinish.Auto ? course.VenuePaving : course.Paving));
         if(course.PatchSeed!=0) Add(0x200u+course.PatchSeed);
+        if(RoadPaving.UsesRepairs(course)) Add(0x802u);
         if(course.DressingSeed!=0) Add(0x400u+course.DressingSeed);
         if(course.Land is {} land) foreach(char c in land.Code) Add(c);
         if(course.Sculpt!=null) foreach(var edit in course.Sculpt)
