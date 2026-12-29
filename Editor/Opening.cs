@@ -326,6 +326,7 @@ public partial class Studio
             film.KerbBand==track.KerbBand && film.KerbStripe==track.KerbStripe && film.KerbAccent==track.KerbAccent &&
             film.KerbEmblem==track.KerbEmblem && film.Pattern==track.Pattern && film.KerbMark==track.KerbMark &&
             film.Flag==track.Flag && track.Props is not { Count:>0 } && track.Rivers is not { Count:>0 };
+        reuse|=mainScene && !economyScenery && filmIndex==0 && ReferenceEquals(shot,layout);
         EndFilmSurface();
         film=null;
         foreach (var car in cast) { car.StopExhaust(); car.Hide(); car.QueueFree(); }
@@ -392,6 +393,16 @@ public partial class Studio
         {
             editTime=-1;
             BeginCornerEdit();
+            // If the player already skipped this shot, warm the actual stock
+            // layout. Keep the film's private bend and repairs out of the editor.
+            if (skipAfterLoad && !fixedFilmClock && !economyScenery && track.Name==source.Name &&
+                PostcardCache.Key(track)==PostcardCache.Key(source))
+            {
+                shot=layout;
+                world.Rebuild(track,layout);
+                details.Build(track,layout,world);
+                editTime=1;
+            }
             return;
         }
         shot=stage?.Layout ?? miniatures[source.Name];
