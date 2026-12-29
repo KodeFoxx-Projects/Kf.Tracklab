@@ -78,6 +78,7 @@ public partial class TrackAudio : Node
         shift.Stream=Wave(MotorSynth.Coupling(),false);
         PrepareCues();
         InitRadioMix();
+        rimTouch=Channel(EffectsBus);
         joint=Channel(EffectsBus);
         scatter=Channel(TyreBus);
         joint.Stream=Wave(MotorSynth.SlabJoint(),false);
@@ -195,7 +196,7 @@ public partial class TrackAudio : Node
         {
             player.StreamPaused=false;
             player.VolumeDb=-80;
-            if(player!=shift && player!=bark && player!=kerb && player!=joint && player!=scatter && player!=impact && player!=comms &&
+            if(player!=shift && player!=bark && player!=kerb && player!=joint && player!=scatter && player!=impact && player!=rimTouch && player!=comms &&
                 player!=voice && player!=diesel && player!=crane && player!=fragments && player!=pitAir &&
                 Array.IndexOf(pitPlayers,player)<0) player.Play();
         }
@@ -208,6 +209,7 @@ public partial class TrackAudio : Node
         foreach(var player in pitPlayers) player.Stop();
         StopVoice();
         impact.Stop();
+        rimTouch.Stop();
         fragments?.Stop();
         shift.Stop();
         bark.Stop();
@@ -259,12 +261,12 @@ public partial class TrackAudio : Node
         ResetScatter();
     }
 
-    public void Follow(HotLap car,float delta,float audience,TyreContact tyres=default,int rate=1)
+    public void Follow(HotLap car,float delta,float audience,TyreContact tyres=default,int rate=1,int rimMask=0,int rimOnset=0)
     {
         ExhaustPulse=0;
         FollowPitAudio(car);
         FollowRain(car.Rainfall,car.Speed,delta);
-        FollowRims(car,delta);
+        FollowRims(car,delta,rimMask,rimOnset);
         float t=1-MathF.Exp(-15*delta);
         Surfaces(car,tyres==default ? car.Tyres : tyres,delta,t,audience);
         FollowBrakes(car,delta);
@@ -493,12 +495,27 @@ public partial class TrackAudio : Node
         float airspeed=Math.Clamp(car.Speed/85,0,1.2f);
         wind.VolumeLinear=Mathf.Lerp(wind.VolumeLinear,airspeed*(.07f+.315f*airspeed),t);
         wind.PitchScale=.65f+.6f*airspeed;
-        FollowRoad(car,SprayLevel(car.LocalWetness,tyres),t);
+        FollowRoad(car,tyres,t);
     }
 
-    void FollowRoad(HotLap car,float water,float t)
+    void FollowRoad(HotLap car,TyreContact tyres,float t)
     {
         float speed=car.Speed;
+        // Blend the road microphone by supported load. A single tyre
+        // brushing a line should not switch the entire car to painted tarmac.
+        float supported=0,road=0,rolling=0,paint=0,wet=0;
+        for(int i=0;i<4;i++)
+        {
+            var patch=car.Patch(i);
+            supported+=patch.Load;
+            if(!patch.Rubber || patch.Load<=0 || patch.Surface is Surface.Grass or Surface.Gravel) continue;
+            road+=patch.Load;
+            wet+=patch.Water*patch.Load;
+            if(patch.Locked) continue; // drag comes from the scrub layer
+            rolling+=patch.Load;
+            if(patch.Surface==Surface.WhiteLine) paint+=patch.Load;
+        }
+        float water=SprayLevel(road>0 ? wet/road : 0,tyres);
         var finish=car.RoadFinish;
         var (level,pitch)=finish switch {
             RoadFinish.Fresh=>(.098f,.93f),
@@ -507,7 +524,7 @@ public partial class TrackAudio : Node
             RoadFinish.Concrete=>(.141f,1.04f),
             _=>(.125f,1f)
         };
-        if(car.Surface==Surface.WhiteLine) level=.29f;
+        if(supported>0) level=(level*(rolling-paint)+.29f*paint)/supported;
         texture.VolumeLinear=Mathf.Lerp(texture.VolumeLinear,level*Mathf.SmoothStep(0,29,speed)+.16f*water,t);
         roadTone=Mathf.Lerp(roadTone,pitch,t);
         texture.PitchScale=(.43f+Math.Min(2f,speed/52f))*roadTone+.42f*water;

@@ -3,6 +3,12 @@ using System;
 
 namespace TrackLab;
 
+internal readonly record struct ImpactCue(BarrierMaterial Material,WheelDamage Wheel,bool Damaged,bool Glancing)
+{
+    internal static ImpactCue From(BarrierImpact hit,WheelDamage wheel,bool damaged) =>
+        new(hit.Material,wheel,damaged,hit.ClosingSpeed<.32f*hit.Incoming.Length());
+}
+
 public partial class TrackAudio
 {
     AudioStreamPlayer comms=null!, impact=null!, rim=null!;
@@ -46,7 +52,29 @@ public partial class TrackAudio
         float level=rain*exposed*Mathf.Lerp(.29f,.08f,Mathf.SmoothStep(0,40,speed));
         roofRain.VolumeLinear=Mathf.Lerp(roofRain.VolumeLinear,level,1-MathF.Exp(-5*dt));
     }
-    AudioStreamWav send=null!, copy=null!, crack=null!, crunch=null!, tear=null!, breakaway=null!;
+    AudioStreamWav send=null!, copy=null!, crack=null!;
+    AudioStreamWav[] crunch=[],tear=[],breakaway=[],graze=[],tap=[];
+    AudioStreamPlayer rimTouch=null!;
+
+    // Prepare the three stereo positions once. Keep localisation on the
+    // individual event so it never pans the radio or a second simultaneous hit.
+    static AudioStreamWav[] Positions(byte[] pcm)
+    {
+        AudioStreamWav Side(int channel)
+        {
+            var pair=new byte[pcm.Length*2];
+            for(int i=0;i<pcm.Length;i+=2)
+            {
+                short value=System.Buffers.Binary.BinaryPrimitives.ReadInt16LittleEndian(pcm.AsSpan(i));
+                System.Buffers.Binary.BinaryPrimitives.WriteInt16LittleEndian(pair.AsSpan(i*2+channel),value);
+                System.Buffers.Binary.BinaryPrimitives.WriteInt16LittleEndian(pair.AsSpan(i*2+2-channel),(short)(value*.52f));
+            }
+            var stream=Wave(pair,false);
+            stream.Stereo=true;
+            return stream;
+        }
+        return [Side(0),Wave(pcm,false),Side(2)];
+    }
 
     // Original two-way radio squelch and acknowledgements. Subtitles carry the
     // words, including when muted. No voice service or microphone is involved.
@@ -56,9 +84,11 @@ public partial class TrackAudio
         send=Wave(Squelch(false),false);
         copy=Wave(Squelch(true),false);
         crack=Wave(CollisionSynth.Strike(false),false);
-        crunch=Wave(CollisionSynth.Strike(true),false);
-        tear=Wave(CollisionSynth.Strike(true,WheelDamage.Torn),false);
-        breakaway=Wave(CollisionSynth.Strike(true,WheelDamage.Detached),false);
+        crunch=Positions(CollisionSynth.Strike(true));
+        tear=Positions(CollisionSynth.Strike(true,WheelDamage.Torn));
+        breakaway=Positions(CollisionSynth.Strike(true,WheelDamage.Detached));
+        graze=Positions(CollisionSynth.SkidMetal(false));
+        tap=Positions(CollisionSynth.SkidMetal(true));
         rim=Detail(CollisionSynth.Rim());
     }
 
@@ -71,7 +101,14 @@ public partial class TrackAudio
 
     public void Impact(bool barrier, float speed=20, WheelDamage wheel=WheelDamage.Intact,
         BarrierMaterial material=BarrierMaterial.Concrete,bool damaged=true)
+        => PlayStrike(impact,fragments,barrier,speed,0,new(material,wheel,damaged,false),1);
+
+    internal void WallStrike(float speed,float side,ImpactCue cue)
+        => PlayStrike(impact,fragments,true,speed,side,cue,1);
+
+    void PlayStrike(AudioStreamPlayer voice,AudioStreamPlayer? fragment,bool barrier,float speed,float side,ImpactCue cue,float pitch)
     {
+        var (material,wheel,damaged,glancing)=cue;
         float force=Mathf.SmoothStep(1,barrier?34:52,speed);
         // The same contact selects the resonant body, its level and how much
         // loose metal cuts through. Use exactly the same mix on the replay.
@@ -83,29 +120,42 @@ public partial class TrackAudio
             BarrierMaterial.PitEnd => (.76f,.7f,.45f,.215f),
             _ => (1f,1f,1f,.125f)
         };
-        impact.Stream=!barrier?crack:wheel switch
+        int pan=side<-.18f?0:side>.18f?2:1;
+        voice.Stream=!barrier?crack:glancing?graze[pan]:wheel switch
         {
-            WheelDamage.Detached or WheelDamage.Hanging => breakaway,
-            WheelDamage.Torn or WheelDamage.Punctured => tear,
-            _ => crunch
+            WheelDamage.Detached or WheelDamage.Hanging => breakaway[pan],
+            WheelDamage.Torn or WheelDamage.Punctured => tear[pan],
+            _ => crunch[pan]
         };
-        impact.PitchScale=barrier ? (1.14f-force*.21f)*tone : 1.04f-force*.21f;
-        impact.VolumeLinear=barrier ? (.18f+.81f*force)*body : .33f+.45f*force;
-        impact.Play();
-        if(barrier && damaged && fragments!=null && force>.04f)
+        // A replay derives the same small variation from recorded inputs.
+        int take=((int)(speed*11)+pan*7+(int)material*3)&7;
+        voice.PitchScale=pitch*(barrier ? (1.105f+.01f*take-force*.21f)*tone : 1.04f-force*.21f);
+        voice.VolumeLinear=barrier ? (glancing?.33f+.43f*force:.18f+.81f*force)*body : .33f+.45f*force;
+        voice.Play();
+        if(barrier && damaged && fragment!=null && force>.04f)
         {
             bool metal=wheel is WheelDamage.Cracked or WheelDamage.Hanging or WheelDamage.Detached;
-            fragments.Stream=metal?iron:sheetMetal;
-            fragments.PitchScale=(metal?.91f:.81f)-force*.24f;
-            fragments.VolumeLinear=(metal?.31f*Math.Max(.65f,ring):.48f*ring)*force;
-            fragments.Play(KnockLead-delay*fragments.PitchScale);
+            fragment.Stream=metal?iron:sheetMetal;
+            fragment.PitchScale=pitch*((metal?.91f:.81f)-force*.24f);
+            fragment.VolumeLinear=(metal?.31f*Math.Max(.65f,ring):.48f*ring)*force;
+            fragment.Play(Math.Max(0,KnockLead-delay*fragment.PitchScale));
         }
     }
 
-    public void FollowRims(HotLap race, float dt)
+    void Touch(AudioStreamPlayer player,int mask,float pitch)
     {
+        int side=(mask&5)==0?2:(mask&10)==0?0:1;
+        player.Stream=tap[side];
+        player.PitchScale=pitch*((mask&3)!=0?1.09f:.89f);
+        player.VolumeLinear=.49f;
+        player.Play();
+    }
+
+    void FollowRims(HotLap race,float dt,int mask,int onset)
+    {
+        if(onset!=0) Touch(rimTouch,onset,1);
         float gain=0;
-        if (race.HasTornTyre || race.HasLostWheel)
+        if(mask!=0)
         {
             float speed=race.Speed;
             float road=race.Surface is Surface.Grass or Surface.Gravel ? .48f : 1;
@@ -118,7 +168,7 @@ public partial class TrackAudio
         }
         float current=rim.VolumeLinear;
         if (gain==0 && current<.0002f) return;
-        rim.VolumeLinear=Mathf.Lerp(current,gain,1-MathF.Exp(-21*dt));
+        rim.VolumeLinear=Mathf.Lerp(current,gain,1-MathF.Exp((gain>0?-21:-90)*dt));
     }
 
     static byte[] Squelch(bool reply)
@@ -158,6 +208,25 @@ internal static class CollisionSynth
         short sample=(short)(31400*MathF.Tanh(value));
         pcm[2*i]=(byte)sample;
         pcm[2*i+1]=(byte)(sample>>8);
+    }
+
+    public static byte[] SkidMetal(bool tap)
+    {
+        int frames=Rate*(tap?9:39)/100;
+        byte[] pcm=new byte[frames*2];
+        var noise=new Random(tap?248:824);
+        float low=0;
+        for(int i=0;i<frames;i++)
+        {
+            float t=(float)i/Rate;
+            float n=noise.NextSingle()*2-1;
+            low+=.35f*(n-low);
+            float strike=(.49f*Sin(1631*t)+.21f*Sin(2711*t)+.63f*(n-low))*MathF.Exp(-46*t);
+            float drag=(low+.11f*Sin(716*t))*(.8f+.2f*Sin(43*t))*MathF.Exp(-5*t);
+            float envelope=Math.Min(1,i/18f)*Math.Min(1,(frames-i-1)/420f);
+            Write(pcm,i,envelope*(tap?strike:.46f*strike+drag));
+        }
+        return pcm;
     }
 
     public static byte[] Strike(bool barrier,WheelDamage wheel=WheelDamage.Intact)

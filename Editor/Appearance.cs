@@ -38,6 +38,8 @@ public partial class Studio
         captionMode=Math.Clamp(cfg.GetValue("captions","visibility",2).AsInt32(),0,2);
         captionSize=Math.Clamp(cfg.GetValue("captions","size",0).AsInt32(),0,2);
         captionContrast=cfg.GetValue("captions","contrast",false).AsBool();
+        hotlapHud=(TyreHud)Math.Clamp(cfg.GetValue("hotlap","tyre_hud",1).AsInt32(),0,2);
+        practiceHud=(TyreHud)Math.Clamp(cfg.GetValue("practice","tyre_hud",1).AsInt32(),0,2);
         mechanicalTrouble=cfg.GetValue("hotlap","mechanical_trouble",false).AsBool();
         quality=cfg.GetValue("graphics","quality",1).AsInt32();
         showFps=cfg.GetValue("graphics","fps_counter",true).AsBool();
@@ -105,6 +107,8 @@ public partial class Studio
         config.SetValue("captions","size",captionSize);
         config.SetValue("captions","contrast",captionContrast);
         config.SetValue("hotlap","mechanical_trouble",mechanicalTrouble);
+        config.SetValue("hotlap","tyre_hud",(int)hotlapHud);
+        config.SetValue("practice","tyre_hud",(int)practiceHud);
         config.SetValue("graphics","focus",useFocus);
         config.SetValue("graphics","flares",useFlares);
         config.SetValue("graphics","lens_drops",useLensDrops);

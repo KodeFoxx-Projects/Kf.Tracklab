@@ -82,6 +82,7 @@ public partial class Studio
         Radio("Copy. Coming in.","copy",true,2);
     }
 
+    ImpactCue wallCue;
     WheelDamage HitWheel=>race.ImpactWheel<0 ? WheelDamage.Intact : race.Wheel(race.ImpactWheel);
     void DamageBody(RaceCar body)
     {
@@ -145,7 +146,8 @@ public partial class Studio
             impacts=race.ImpactCount;
             world.ShowBarrierHit(race.LastBarrierHit);
             bool damaged=race.Damage>damage || HitWheel==WheelDamage.Detached && model.HangingCount>0;
-            if(!muted) sound.Impact(true,race.ImpactSpeed,HitWheel,race.LastBarrierHit.Material,damaged);
+            wallCue=ImpactCue.From(race.LastBarrierHit,HitWheel,damaged);
+            if(!muted) sound.WallStrike(race.ImpactSpeed,race.ImpactSide,wallCue);
             if(damaged)
             {
                 damage=race.Damage;
@@ -322,7 +324,20 @@ public partial class Studio
             Label(advice,ax+13,adviceY+38,14,White,medium);
         }
         float right=Size.X-24;
-        x=right-208; y=Size.Y-253;
+        x=right-208;
+        y=TyreDisplay==TyreHud.Off?Size.Y-253:TyreTop(Size.Y)-87;
+        // A warning must remain readable even when the coach and all
+        // four tyres are visible on the smallest desktop window.
+        if(y<adviceY+85 && TyreDisplay!=TyreHud.Off)
+        {
+            y=TyreTop(Size.Y)-29;
+            if(y>=adviceY+62)
+            {
+                Glass(x,y,208,23,.64f,.8f);
+                Label($"G   LAT {latG:+0.00;-0.00;0.00}    LONG {longG:+0.00;-0.00;0.00}",x+104,y+12,11,White,bold,.5f);
+            }
+            return;
+        }
         Glass(x,y,208,80,.51f,.78f);
         var center=new Vector2(x+42,y+40);
         for(int i=1;i<=3;i++) DrawCircle(center,i*10,new Color(Soft,.35f),false,1,true);

@@ -98,7 +98,7 @@ public partial class Studio
         if(status=="") status=race.NeedsRecovery?"Await recovery":"Box for repairs";
         var colour=race.NeedsRecovery || race.ThermalWarning?SignalRed:CoastColor;
         // Keep the G meter clear even when a teaching card is above us.
-        bool shortcut=TowAvailable && sceneLab==null && !deskOpen && y+78<=Size.Y-259;
+        bool shortcut=TowAvailable && sceneLab==null && !deskOpen && y+78<=(TyreDisplay==TyreHud.Off?Size.Y-259:TyreTop(Size.Y)-36);
         float height=shortcut?78:56;
         Glass(x,y,237,height,.91f,.8f);
         Box(new(x,y,3,height),colour);

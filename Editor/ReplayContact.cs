@@ -5,7 +5,7 @@ namespace TrackLab;
 
 public partial class Studio
 {
-    // TLR1 contains contact births and wheel states, not microphone audio.
+    // Reconstruct from recorded contact births instead of microphone audio.
     // Reconstruct cues only on forward playback. Seeking never fires a hit.
     void AdvanceReplay(Playback p,double delta)
     {
@@ -25,9 +25,14 @@ public partial class Studio
         var tape=p.Tape;
         ref readonly var a=ref tape[p.Index];
         ref readonly var b=ref tape[p.Index+1];
-        float hit=0;
+        int onset=0;
+        ClipFrame hit=default;
         for(int i=prior+1;i<=p.Index;i++)
-            if((tape[i].Events&ClipEvent.Impact)!=0) hit=Math.Max(hit,tape[i].ImpactSpeed);
+        {
+            ref readonly var frame=ref tape[i];
+            if((frame.Events&ClipEvent.Impact)!=0 && frame.ImpactSpeed>hit.ImpactSpeed) hit=frame;
+            onset|=frame.RimOnset;
+        }
 
         float rubber=0,grass=0,gravel=0,rim=0;
         int ticks=b.MarkTick-a.MarkTick;
@@ -46,11 +51,13 @@ public partial class Studio
                 else gravel=Math.Max(gravel,gain);
             }
             float speed=a.Car.Origin.DistanceTo(b.Car.Origin)/(ticks*StepTime);
-            foreach(ref readonly var wheel in tape.Wheels(p.Index))
-                if(wheel.Bare || wheel.Stage is WheelDamage.Torn or WheelDamage.Hanging or WheelDamage.Detached)
-                    rim=Mathf.SmoothStep(1,16,speed);
+            if(a.RimMask>0) rim=Mathf.SmoothStep(1,16,speed);
+            else if(a.RimMask<0) // Pre-contact clips only recorded the wheel state.
+                foreach(ref readonly var wheel in tape.Wheels(p.Index))
+                    if(wheel.Bare || wheel.Stage is WheelDamage.Torn or WheelDamage.Hanging or WheelDamage.Detached)
+                        rim=Mathf.SmoothStep(1,16,speed);
         }
-        sound.ReplayContact(rubber,grass,gravel,rim,hit,rate);
+        sound.ReplayContact(rubber,grass,gravel,rim,hit.ImpactSpeed,rate,hit.Cue,hit.Side,onset);
     }
 }
 
@@ -58,12 +65,13 @@ public partial class TrackAudio
 {
     // Separate players leave every live voice and paused playback position
     // intact. Reuse the precomputed tyre loops and collision samples.
-    AudioStreamPlayer? replaySkid,replayGrass,replayGravel,replayRim,replayImpact;
+    AudioStreamPlayer? replaySkid,replayGrass,replayGravel,replayRim,replayImpact,replayTap,replayKnock;
     bool replayContactActive;
 
-    internal void ReplayContact(float skid,float grass,float gravel,float scrape,float hit,float rate)
+    internal void ReplayContact(float skid,float grass,float gravel,float scrape,float hit,float rate,
+        ImpactCue cue,float side,int onset)
     {
-        if(!replayContactActive && skid+grass+gravel+scrape+hit<=0) return;
+        if(!replayContactActive && skid+grass+gravel+scrape+hit+onset<=0) return;
         replayContactActive=true;
         float pitch=Math.Clamp(MathF.Sqrt(rate),.55f,1.35f);
         void Loop(ref AudioStreamPlayer? voice,AudioStreamPlayer? source,float gain)
@@ -86,15 +94,16 @@ public partial class TrackAudio
         Loop(ref replayGrass,brush,.6f*grass);
         Loop(ref replayGravel,stones,.75f*gravel);
         Loop(ref replayRim,rim,.38f*scrape);
-        if(hit<=1) return;
-        if(replayImpact==null)
+        AudioStreamPlayer Effect()
         {
-            replayImpact=new AudioStreamPlayer { Bus=EffectsBus,Stream=crunch };
-            AddChild(replayImpact);
+            var player=new AudioStreamPlayer { Bus=EffectsBus };
+            AddChild(player);
+            return player;
         }
-        replayImpact.VolumeLinear=.72f*Mathf.SmoothStep(1,34,hit);
-        replayImpact.PitchScale=pitch;
-        replayImpact.Play();
+        if(onset!=0) Touch(replayTap??=Effect(),onset,pitch);
+        if(hit<=1) return;
+        if(cue.Damaged && fragments!=null) replayKnock??=Effect();
+        PlayStrike(replayImpact??=Effect(),replayKnock,true,hit,side,cue,pitch);
     }
 
     internal void StopReplayContact()
@@ -106,5 +115,7 @@ public partial class TrackAudio
         replayGravel?.Stop();
         replayRim?.Stop();
         replayImpact?.Stop();
+        replayTap?.Stop();
+        replayKnock?.Stop();
     }
 }

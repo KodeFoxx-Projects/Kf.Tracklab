@@ -31,7 +31,8 @@ public partial class Studio
             pose.Origin+=Vector3.Right*(24*i);
             if(i==2) wheels[0]=wheels[0] with {Stage=WheelDamage.Torn,Bare=true,Wheel=Transform3D.Identity};
             tape.AppendFrame(sample with {At=i*.125,Car=pose,Camera=0,Hits=i>=2?1:0,ImpactSpeed=i>=2?23:0,
-                MarkTick=start+96*i,Remaining=0,Events=i==2?ClipEvent.Impact:ClipEvent.None,Strikes=0},
+                MarkTick=start+96*i,Remaining=0,Events=i==2?ClipEvent.Impact:ClipEvent.None,Strikes=0,
+                RimMask=i>=2?1:0,RimOnset=i==2?1:0},
                 wheels,[],panels);
         }
         bool render=DisplayServer.GetName()!="headless";

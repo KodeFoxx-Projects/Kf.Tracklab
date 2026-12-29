@@ -547,8 +547,12 @@ public partial class RaceCar
             if(state.Hub!=null) state.Hub.Transform=pose;
     }
 
+    // FL, FR, RL, RR contacts. This is separate from the visual spark
+    // lifetime, which may extend beyond the actual touch.
+    internal int RimContacts { get; private set; }
     internal void RollWheels(float delta)
     {
+        RimContacts=0;
         if(delta<=0 || DetachedWheelCount+LooseTyreCount+BrokenRimCount+HangingCount==0) return;
         int substeps=Math.Max(1,(int)MathF.Ceiling(delta*120));
         float dt=delta/substeps;
@@ -571,7 +575,10 @@ public partial class RaceCar
                 {
                     float floor=DebrisHeight?.Invoke(at)??car.Origin.Y;
                     if(rim.Y-floor<_radius*.8f)
+                    {
+                        RimContacts|=1<<i;
                         Strike(w,new(rim.X,floor+.015f,rim.Z),car.Basis.Z*race.Speed);
+                    }
                 }
             }
             if(w.Casing is {Resting:false} tyre) Roll(i,tyre,tyre.Mesh,_radius);
@@ -638,7 +645,10 @@ public partial class RaceCar
                     else if(w.Velocity.Y<0) w.Velocity.Y=0;
                     var surface=DebrisTrack?.DebrisSurface(new(point.X,point.Z));
                     if(w is WheelState { Torn:true } rim && surface is not (Surface.Grass or Surface.Gravel))
+                    {
+                        if(pace>4) RimContacts|=1<<i;
                         Strike(rim,new(point.X,ground+.015f,point.Z),w.Velocity);
+                    }
                     float friction=surface switch
                     {
                         Surface.Gravel=>2.8f, Surface.Grass=>1.48f, Surface.Kerb=>.94f, _=>.74f
@@ -668,6 +678,7 @@ public partial class RaceCar
     /// <summary>Clear the crash scene while keeping missing components off the recovered car.</summary>
     public void ClearDebris()
     {
+        RimContacts=0;
         foreach(var part in _parts)
             if(part.Detached) part.Mesh.Hide();
         for(int i=0;i<_wheelStates.Count;i++)
@@ -694,6 +705,7 @@ public partial class RaceCar
 
     private void RestoreDamage()
     {
+        RimContacts=0;
         strikeCount=0;
         if(_wheelStates.Count!=4) return;
         for(int i=0;i<_wheelStates.Count;i++)

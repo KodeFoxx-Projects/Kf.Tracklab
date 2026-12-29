@@ -194,7 +194,7 @@ public partial class Studio
             car.Animate(approachTravel,hit.Steering*.39f,hit.Brake>.1f);
 
             if(!race.KerbFailure) world.ShowBarrierHit(race.LastBarrierHit);
-            if(!muted && !race.KerbFailure) sound.Impact(true,race.ImpactSpeed,HitWheel,race.LastBarrierHit.Material,race.Damage>0);
+            if(!muted && !race.KerbFailure) sound.WallStrike(race.ImpactSpeed,race.ImpactSide,wallCue);
         }
         PlaceCar(car,p,f,Mathf.Lerp(a.Height,b.Height,amount),a.RoadIndex);
         var strikes=a.Strikes.Span;

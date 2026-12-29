@@ -524,6 +524,7 @@ public partial class Studio
         accumulator+=dt*multiplier;
         int previous=race.Lap;
         TyreContact peaks=default;
+        int rimOnset=0;
         int steps=0;
         while(accumulator>=StepTime)
         {
@@ -550,7 +551,11 @@ public partial class Studio
                 GhostStep();
                 if(crossed) frameTimings.Current.Ghost+=Time.GetTicksUsec()-crossingStart;
                 ComparisonStep();
+                // A short touch and lift can fall within one 8× frame.
+                // Retain the attack separately from sustained contact.
+                int previousRims=model.RimContacts;
                 ControlStep(oldPosition);
+                rimOnset|=model.RimContacts&~previousRims;
             }
             if(race.NeedsRecovery) CaptureCoast();
             var contact=race.Tyres;
@@ -597,12 +602,12 @@ public partial class Studio
             if(ghostEnabled) frameTimings.Current.Ghost+=Time.GetTicksUsec()-ghostAt;
         }
         FollowCar(dt*multiplier);
-        RecordDirector(dt);
+        RecordDirector(dt,rimOnset);
         if (steps==0) peaks=race.Tyres;
         if (!muted)
         {
             float crowd=details.CrowdGain(race.Position);
-            sound.Follow(race,dt,crowd,peaks,multiplier);
+            sound.Follow(race,dt,crowd,peaks,multiplier,model.RimContacts,rimOnset);
             var road=layout.Road;
             sound.FollowBridge(road[SurfaceMap.Interval(road,race.SceneStation)].Covered,model.InCabin,dt);
             bool tv=angle==Chase.Director;

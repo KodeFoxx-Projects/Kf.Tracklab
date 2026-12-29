@@ -62,7 +62,10 @@ public partial class Studio
         Button(new(x+158,y+464,62,36),"Mix",ToggleMix);
         float l=left+290,r=right-26;
         float badge=TrackBadge(l,y+38);
-        Label(track.DisplayTitle,l+badge,y+38,23,Text,bold,0,r-l-188-badge);
+        Label(track.DisplayTitle,l+badge,y+38,23,Text,bold,0,r-l-335-badge);
+        if(practice==null)
+            Button(new(r-319,y+19,137,32),"Tyres · "+TyreDisplay,CycleTyres,
+                hint:"Cycle Off, Compact and Detail for "+(race.FixedConsumables?"Hotlap":"Practice Day"));
         Label($"{CarNames[ClassId]}   /   LAP {race.Lap:00}",r,y+39,13,Dim,bold,1);
         if(pauseHelp || practice!=null)
         {

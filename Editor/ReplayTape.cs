@@ -9,13 +9,19 @@ public partial class Studio
     enum ClipEvent { None=0, Start=1, Cut=2, Impact=4, Service=8, Fitted=16, Release=32,
         Recovery=64, Lap=128, Takeover=256 }
 
+    readonly record struct ClipTyres(TyreState FL,TyreState FR,TyreState RL,TyreState RR)
+    {
+        internal TyreState this[int i]=>i switch {0=>FL,1=>FR,2=>RL,3=>RR,_=>throw new ArgumentOutOfRangeException(nameof(i))};
+    }
+
     // Sample the displayed vehicle and lens together. The clock follows the
     // picture even when the underlying simulation is running at 8x.
     readonly record struct ClipFrame(double At,Transform3D Car,Transform3D Lens,float Fov,float Near,
         float Steering,float Roll,Vector4 Angles,bool Brake,float Rain,float Wetness,TyreCompound Compound,PitService Service,
         float Remaining,int Stops,int Hits,float Side,float ImpactSpeed,int Lap,bool Auto,
         int Camera,int Fleet,Transform3D Truck,Transform3D Bed,ClipEvent Events,int MarkTick=0,
-        float OrthoSize=0,float Far=4500,int Strikes=0,float TruckPitch=0,float CabRoll=0);
+        float OrthoSize=0,float Far=4500,int Strikes=0,float TruckPitch=0,float CabRoll=0,
+        ClipTyres? Tyres=null,int RimMask=-1,int RimOnset=0,ImpactCue Cue=default);
 
     sealed partial class ReplayTape
     {
@@ -82,6 +88,7 @@ public partial class Studio
         internal void Record(RaceCar body,in ClipFrame frame)
         {
             var events=ClipEvent.None;
+            int onset=frame.RimOnset;
             if(Count==0) events=ClipEvent.Start;
             else
             {
@@ -102,18 +109,20 @@ public partial class Studio
                 if(Clock<=prev.At) return;
                 if(Clock-prev.At<1d/30-.0001)
                 {
-                    if(events==ClipEvent.None) return;
+                    if(events==ClipEvent.None && frame.RimMask==prev.RimMask && onset==0) return;
                     // A continuous flurry of cuts must not evict minutes of driving.
                     // Beyond the spare event budget, merge sub-frame changes.
                     if(Count>30*(Clock-this[0].At)+ReplayClips.MaxSeconds)
                     {
                         events|=prev.Events;
+                        onset|=prev.RimOnset;
                         next=Index(Count-1);
                         Count--;
                     }
                 }
             }
-            frames[next]=frame with {Events=events,Strikes=body.ShellStrikes.Length,
+            frames[next]=frame with {Events=events,Strikes=body.ShellStrikes.Length,RimOnset=onset,
+                Cue=(events&ClipEvent.Impact)!=0 ? frame.Cue : default,
                 TruckPitch=body.TruckPitch,CabRoll=body.CabRoll};
             revLights[next]=body.RevLights;
             Span<RaceCar.WheelPose> poses=stackalloc RaceCar.WheelPose[4];
@@ -130,7 +139,7 @@ public partial class Studio
     }
 
     ReplayTape? liveTape;
-    void RecordDirector(double dt)
+    void RecordDirector(double dt,int rimOnset=0)
     {
         if(practice!=null || racePaused || backInPit || dt<=0 || recordRace) return;
         var body=inRecovery && doubleCar!=null?doubleCar:model;
@@ -143,6 +152,8 @@ public partial class Studio
             race.ServiceRemaining,race.CompletedStops,beforeHit?0:race.ImpactCount,race.ImpactSide,
             race.ImpactSpeed,race.Lap,race.AutoDrive,inRecovery?-10:ActiveRaceCamera,
             rig==null?-1:recoveryFleet,rig?.Transform??default,rig?.BedPose??default,ClipEvent.None,markTick,
-            camera.Projection==Camera3D.ProjectionType.Orthogonal?camera.Size:0,camera.Far));
+            camera.Projection==Camera3D.ProjectionType.Orthogonal?camera.Size:0,camera.Far,
+            Tyres:body==doubleCar?null:new(race.TyreAt(0),race.TyreAt(1),race.TyreAt(2),race.TyreAt(3)),
+            RimMask:body.RimContacts,RimOnset:rimOnset,Cue:wallCue));
     }
 }

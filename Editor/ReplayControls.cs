@@ -48,6 +48,7 @@ public partial class Studio
         Label("REPLAY",x,y+11,16,Accent,bold);
         Label($"{ReplayTime(p.Time-start)}  /  {ReplayTime(span)}",x+90,y+11,14,Text,bold);
         var sample=tape[p.Index];
+        DrawTyreReadings(Size.X-24,y-18,p);
         Label($"Lap {sample.Lap}    ·    {(sample.Auto?"AI":"Driver")}    ·    {sample.Compound}",x+256,y+11,14,Text,bold);
         int eventIndex=p.Index;
         while(eventIndex>0 && tape[eventIndex].Events==ClipEvent.None) eventIndex--;

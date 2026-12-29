@@ -78,6 +78,8 @@ public partial class Studio
         }
 
         TyreCompound Set(TyreCompound value)=>(TyreCompound)Integer((int)value,0,(int)TyreCompound.Standard);
+        TyreState Tread(TyreState t)=>new(Number(t.TempC,-100,1000),Number(t.Wear),Number(t.Grip,0,4),
+            Number(t.Health),Number(t.Pickup),Number(t.Utilisation),Number(t.LockDamage));
         PitService Service(PitService s)=>new((PitWork)Integer((int)s.Reason,0,(int)PitWork.Recovery),
             Number(s.Duration,0,30),Integer(s.Damage,0,4),Number(s.FuelBefore),Number(s.FuelAfter),Set(s.OldSet),Set(s.NewSet));
 
@@ -113,11 +115,11 @@ public partial class Studio
 
         internal void Transfer(ReplayTape tape,string key,int variant,bool truck,int first=0,int last=0)
         {
-            // TLR2 adds the truck's sprung-body angles. Other classes
-            // keep their original bytes. Prior truck clips have zero tilt.
-            const int original=0x31524c54, suspension=0x32524c54;
-            int format=Integer(truck?suspension:original,original,suspension);
-            Require(format==original || truck && format==suspension);
+            // TLR3 adds tyre readings and contact cues. Old clips retain
+            // absent measurements when trimmed or saved again.
+            const int original=0x31524c54, suspension=0x32524c54, contacts=0x33524c54;
+            int format=Integer(contacts,original,contacts);
+            Require(format==original || truck && format==suspension || format==contacts);
             byte[] fingerprint=Convert.FromHexString(key);
             if(input!=null) Require(input.ReadBytes(fingerprint.Length).AsSpan().SequenceEqual(fingerprint));
             else output!.Write(fingerprint);
@@ -132,11 +134,24 @@ public partial class Studio
             {
                 var f=input==null?tape[first+i]:default;
                 var frame=Frame(f,f.At-origin,previous);
-                if(format==suspension) frame=frame with
+                if(truck && format!=original) frame=frame with
                 {
                     TruckPitch=Number(f.TruckPitch,-.028f,.028f),
                     CabRoll=Number(f.CabRoll,-.056f,.056f)
                 };
+                if(format==contacts)
+                {
+                    if(Flag(f.Tyres.HasValue))
+                    {
+                        var t=f.Tyres.GetValueOrDefault();
+                        frame=frame with { Tyres=new(Tread(t.FL),Tread(t.FR),Tread(t.RL),Tread(t.RR)) };
+                    }
+                    frame=frame with { RimMask=Integer(f.RimMask,-1,15), RimOnset=Integer(f.RimOnset,0,15) };
+                    if((frame.Events&ClipEvent.Impact)!=0)
+                        frame=frame with { Cue=new((BarrierMaterial)Integer((int)f.Cue.Material,0,(int)BarrierMaterial.PitEnd),
+                            (WheelDamage)Integer((int)f.Cue.Wheel,0,(int)WheelDamage.Detached),
+                            Flag(f.Cue.Damaged),Flag(f.Cue.Glancing)) };
+                }
                 Require(frame.MarkTick>=endTick);
                 if(i==0) startTick=frame.MarkTick;
                 endTick=frame.MarkTick;
@@ -175,7 +190,7 @@ public partial class Studio
     // Long clips wrap the same lossless fields in Brotli. Bound both
     // sides independently, including a full wreck with all parts visible.
     const uint PackedReplay=0x5a524c54; // TLRZ
-    const int MaxUnpacked=48+ReplayTape.Capacity*2560+ReplayTape.StampLimit*60;
+    const int MaxUnpacked=48+ReplayTape.Capacity*2700+ReplayTape.StampLimit*60;
 
     byte[] SaveReplayBytes()
     {
