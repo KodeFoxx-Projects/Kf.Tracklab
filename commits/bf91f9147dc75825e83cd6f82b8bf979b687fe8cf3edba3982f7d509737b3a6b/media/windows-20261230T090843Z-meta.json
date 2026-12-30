@@ -1,0 +1,23 @@
+{
+  "schema": "tracklab-qa-media-v1",
+  "sha": "bf91f9147dc75825e83cd6f82b8bf979b687fe8cf3edba3982f7d509737b3a6b",
+  "platform": "windows",
+  "recordedAtUtc": "20261230T090843Z",
+  "caption": "Windows Debug, Silver Basin dry dirt jump copy with AI Push. Ridgeback and Apex Runner across approach, flight, landing and settling, 1280x800.",
+  "files": [
+    "commits/bf91f9147dc75825e83cd6f82b8bf979b687fe8cf3edba3982f7d509737b3a6b/media/windows-20261230T090843Z-Jump-MonsterTruck-Approach.png",
+    "commits/bf91f9147dc75825e83cd6f82b8bf979b687fe8cf3edba3982f7d509737b3a6b/media/windows-20261230T090843Z-Jump-MonsterTruck-BeforeLanding.png",
+    "commits/bf91f9147dc75825e83cd6f82b8bf979b687fe8cf3edba3982f7d509737b3a6b/media/windows-20261230T090843Z-Jump-MonsterTruck-Chase.png",
+    "commits/bf91f9147dc75825e83cd6f82b8bf979b687fe8cf3edba3982f7d509737b3a6b/media/windows-20261230T090843Z-Jump-MonsterTruck-Rebound.png",
+    "commits/bf91f9147dc75825e83cd6f82b8bf979b687fe8cf3edba3982f7d509737b3a6b/media/windows-20261230T090843Z-Jump-MonsterTruck-Settling.png",
+    "commits/bf91f9147dc75825e83cd6f82b8bf979b687fe8cf3edba3982f7d509737b3a6b/media/windows-20261230T090843Z-Jump-MonsterTruck-Touchdown.png",
+    "commits/bf91f9147dc75825e83cd6f82b8bf979b687fe8cf3edba3982f7d509737b3a6b/media/windows-20261230T090843Z-Jump-MonsterTruck-Unloaded.png",
+    "commits/bf91f9147dc75825e83cd6f82b8bf979b687fe8cf3edba3982f7d509737b3a6b/media/windows-20261230T090843Z-Jump-StadiumTruck-Approach.png",
+    "commits/bf91f9147dc75825e83cd6f82b8bf979b687fe8cf3edba3982f7d509737b3a6b/media/windows-20261230T090843Z-Jump-StadiumTruck-BeforeLanding.png",
+    "commits/bf91f9147dc75825e83cd6f82b8bf979b687fe8cf3edba3982f7d509737b3a6b/media/windows-20261230T090843Z-Jump-StadiumTruck-Chase.png",
+    "commits/bf91f9147dc75825e83cd6f82b8bf979b687fe8cf3edba3982f7d509737b3a6b/media/windows-20261230T090843Z-Jump-StadiumTruck-Rebound.png",
+    "commits/bf91f9147dc75825e83cd6f82b8bf979b687fe8cf3edba3982f7d509737b3a6b/media/windows-20261230T090843Z-Jump-StadiumTruck-Settling.png",
+    "commits/bf91f9147dc75825e83cd6f82b8bf979b687fe8cf3edba3982f7d509737b3a6b/media/windows-20261230T090843Z-Jump-StadiumTruck-Touchdown.png",
+    "commits/bf91f9147dc75825e83cd6f82b8bf979b687fe8cf3edba3982f7d509737b3a6b/media/windows-20261230T090843Z-Jump-StadiumTruck-Unloaded.png"
+  ]
+}
