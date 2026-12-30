@@ -7,6 +7,10 @@ on:
   pull_request:
     branches: [main, 'release/**']
 
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -14,11 +18,11 @@ jobs:
   tests:
     name: Tests on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: ${{ matrix.os == 'macos-26-intel' && 30 || 15 }}
+    timeout-minutes: ${{ matrix.os == 'macos-26-intel' && 30 || 20 }}
     strategy:
       fail-fast: false
       matrix:
-        # Cover the second Mac architecture alongside local Apple Silicon exports.
+        # Cover the second Mac architecture alongside native Apple Silicon exports.
         os: [macos-26-intel, windows-latest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -28,7 +32,9 @@ jobs:
         env:
           DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
         with:
-          dotnet-version: '11.0.101'
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/*.csproj'
           skip-lts-prepass: true
       - name: Check release stamp and README media
         shell: bash
@@ -37,12 +43,13 @@ jobs:
           node tools/release-media.mjs check
           node tools/check-radio.mjs
           node --test tools/review-run.test.mjs tools/check-opening.test.mjs
-      - name: Verify the archive gate rejects broken packages
+      - name: Verify archive, privacy and lesson gates
         shell: bash
         run: |
           python=python3
           if [[ "$RUNNER_OS" == Windows ]]; then python=python; fi
           "$python" -B tools/check_archives_test.py
+          "$python" -B tools/privacy_gate_test.py
           "$python" -B tools/radio/check_lessons.py
       - name: Build the Godot project
         run: dotnet build Kf.TrackLab.csproj --configuration Release
@@ -55,87 +62,90 @@ jobs:
       # The Racing step already runs TeachingChecks.Run().
       - name: Compare repeated racing line trials
         run: dotnet run -c Release --no-build --project Tests/Racing/RacingTests.csproj -- --teaching-trials
-      - name: Run the Intel Mac editor smoke test
+      - name: Cache pinned Godot SDK for release smoke tests
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/')
+        uses: actions/cache@v4
+        with:
+          path: .tools/sdk
+          key: ${{ runner.os }}-${{ runner.arch }}-godot-sdk-${{ hashFiles('tools/toolchain.json') }}
+      - name: Cache imported Godot assets for release smoke tests
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/')
+        uses: actions/cache@v4
+        with:
+          path: .godot/imported
+          key: ${{ runner.os }}-${{ runner.arch }}-godot-imported-${{ hashFiles('tools/toolchain.json', 'Assets/**', 'project.godot') }}
+      - name: Run the Intel Mac editor smoke and probe suite
         if: runner.os == 'macOS' && github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/')
         shell: bash
         run: |
           set -euo pipefail
-          zipfile="$RUNNER_TEMP/godot.zip"
-          curl --retry 3 -fsSL https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_mono_macos.x86_64.zip -o "$zipfile"
-          echo "f3f4ef15a630ca09ab8fb10d33aa962e157e7a0db3b4ee4ed3131322905ea635  $zipfile" | shasum -a 256 -c -
-          ditto -x -k "$zipfile" "$RUNNER_TEMP/editor"
-          export GODOT="$RUNNER_TEMP/editor/Godot_mono.app/Contents/MacOS/Godot"
-          bash tools/preview.sh --headless --quit-after 3000 -- --smoke --tyre-probe | tee "$RUNNER_TEMP/smoke.log"
+          python3 -B tools/setup_toolchain.py --editor-only
+          bash tools/preview.sh --headless --audio-driver Dummy --quit-after 3000 -- --smoke --tyre-probe | tee "$RUNNER_TEMP/smoke.log"
           grep -F 'TrackLab editor smoke test passed' "$RUNNER_TEMP/smoke.log"
-          for probe in logbook intro-controls gamepad pit-crew; do
-            "$GODOT" --path . --headless --audio-driver Dummy --quit-after 3000 -- --smoke "--$probe-probe" | tee "$RUNNER_TEMP/$probe.log"
-            grep -F 'probe passed' "$RUNNER_TEMP/$probe.log"
-          done
-      - name: Download the published 0.4 Mac baseline
-        if: matrix.os == 'macos-26-intel' && github.event_name == 'push' && github.ref == 'refs/heads/release/0.5'
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release download v0.4 --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP" \
-            --pattern TrackLab-0.4-20261222.021519-macOS.zip
-      - name: Repeat vehicle teardown with the published 0.4 player on Intel Mac
-        if: matrix.os == 'macos-26-intel' && github.event_name == 'push' && github.ref == 'refs/heads/release/0.5'
-        shell: bash
-        run: |
-          set -euo pipefail
-          archive="$RUNNER_TEMP/TrackLab-0.4-20261222.021519-macOS.zip"
-          echo "6e9ca6d520aaecfb7625d5b6225f653297346bf42fb459651d4746a8f5ed88dc  $archive" | shasum -a 256 -c -
-          baseline=$(mktemp -d "$RUNNER_TEMP/tracklab-baseline.XXXXXX")
-          ditto -x -k "$archive" "$baseline"
-          codesign --verify --deep --strict "$baseline/TrackLab.app"
-          python3 -B tools/check_teardown.py "$baseline/TrackLab.app/Contents/MacOS/Kf.TrackLab" \
-            --repeat 8 --probe vehicle-stress
-      - name: Repeat vehicle teardown with Debug and ExportRelease on Intel Mac
-        if: matrix.os == 'macos-26-intel' && github.event_name == 'push' && github.ref == 'refs/heads/release/0.5'
-        shell: bash
-        run: |
-          set -euo pipefail
-          # preview.sh already built Debug and imported this checkout. Keep the
-          # same editor host and dependencies for both sets of eight launches.
-          editor="$RUNNER_TEMP/editor/Godot_mono.app/Contents/MacOS/Godot"
-          assemblies=.godot/mono/temp/bin
-          debug="$assemblies/Debug/Kf.TrackLab.dll"
-          optimized="$assemblies/ExportRelease/Kf.TrackLab.dll"
-          sweep() {
-            echo "Vehicle teardown with $1"
-            python3 -B tools/check_teardown.py "$editor" --project . --repeat 8 --probe vehicle-stress
-          }
-          test -s "$debug"
-          sweep Debug
-          dotnet build Kf.TrackLab.csproj -c ExportRelease --disable-build-servers -p:UseSharedCompilation=false
-          test -s "$optimized"
-          if cmp -s "$debug" "$optimized"; then
-            echo "Expected distinct Debug and ExportRelease assemblies"
-            exit 1
-          fi
-          backup=$(mktemp "$RUNNER_TEMP/tracklab-debug.XXXXXX")
-          cp -p "$debug" "$backup"
-          cmp "$debug" "$backup"
-          restore_debug() {
-            cp -p "$backup" "$debug"
-            cmp "$backup" "$debug"
-          }
-          trap restore_debug EXIT
-          cp "$optimized" "$debug"
-          cmp "$optimized" "$debug"
-          sweep ExportRelease
-          cmp "$optimized" "$debug"
+          python3 -B tools/verify.py --tier ci-mac --keep-going --jobs 2
       - name: Smoke-test the Windows editor and exported game
         if: runner.os == 'Windows' && github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/')
         shell: pwsh
-        run: ./tools/verify-windows.ps1
+        run: |
+          python -B tools/setup_toolchain.py --target windows
+          ./tools/verify-windows.ps1
 
-  stage:
-    name: Stage both packages once
+  stage-windows:
+    name: Stage native Windows package
+    needs: [tests]
     if: (github.event_name == 'workflow_dispatch' || github.event_name == 'push') && startsWith(github.ref, 'refs/heads/release/')
-    runs-on: macos-26-intel
-    timeout-minutes: 35
+    runs-on: windows-latest
+    timeout-minutes: 25
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/*.csproj'
+          skip-lts-prepass: true
+      - name: Cache pinned Godot SDK
+        uses: actions/cache@v4
+        with:
+          path: .tools/sdk
+          key: ${{ runner.os }}-${{ runner.arch }}-godot-sdk-${{ hashFiles('tools/toolchain.json') }}
+      - name: Cache imported Godot assets
+        uses: actions/cache@v4
+        with:
+          path: .godot/imported
+          key: ${{ runner.os }}-${{ runner.arch }}-godot-imported-${{ hashFiles('tools/toolchain.json', 'Assets/**', 'project.godot') }}
+      - name: Export and verify native Windows ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -B tools/setup_toolchain.py --target windows
+          id=$(node tools/version.mjs check)
+          test "release/${id%%-*}" = "$GITHUB_REF_NAME"
+          mkdir -p "$RUNNER_TEMP/out-win" "$RUNNER_TEMP/stage-win"
+          python -B tools/export.py --target windows --output "$RUNNER_TEMP/out-win"
+          cp "$RUNNER_TEMP/out-win/TrackLab-$id-Windows.zip" "$RUNNER_TEMP/stage-win/"
+      - name: Upload Windows candidate ZIP
+        id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: TrackLab-win-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/stage-win/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  stage-macos:
+    name: Stage universal macOS package
+    needs: [tests]
+    if: (github.event_name == 'workflow_dispatch' || github.event_name == 'push') && startsWith(github.ref, 'refs/heads/release/')
+    runs-on: macos-26
+    timeout-minutes: 25
     outputs:
       artifact: ${{ steps.upload.outputs.artifact-id }}
       circuit: ${{ steps.circuit.outputs.artifact-id }}
@@ -149,9 +159,21 @@ jobs:
           # hosts must resolve the SDK from the first path in global.json.
           DOTNET_INSTALL_DIR: ${{ github.workspace }}/.tools/dotnet
         with:
-          dotnet-version: '11.0.101'
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/*.csproj'
           skip-lts-prepass: true
-      - name: Verify tools and build the frozen ZIP pair
+      - name: Cache pinned Godot SDK
+        uses: actions/cache@v4
+        with:
+          path: .tools/sdk
+          key: ${{ runner.os }}-${{ runner.arch }}-godot-sdk-${{ hashFiles('tools/toolchain.json') }}
+      - name: Cache imported Godot assets
+        uses: actions/cache@v4
+        with:
+          path: .godot/imported
+          key: ${{ runner.os }}-${{ runner.arch }}-godot-imported-${{ hashFiles('tools/toolchain.json', 'Assets/**', 'project.godot') }}
+      - name: Export and verify universal macOS ZIP
         shell: bash
         run: |
           set -euo pipefail
@@ -159,45 +181,21 @@ jobs:
             /usr/local/share/dotnet/dotnet --list-sdks
             test "$(/usr/local/share/dotnet/dotnet --version)" = "$(dotnet --version)"
           fi
-          mkdir -p .tools/templates "$RUNNER_TEMP/candidate"
-          touch .tools/_sc_
-          base="https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_mono"
-          editor="$RUNNER_TEMP/godot.zip"
-          tpz="$RUNNER_TEMP/templates.tpz"
-          curl --retry 3 -fsSL "${base}_macos.x86_64.zip" -o "$editor"
-          echo "f3f4ef15a630ca09ab8fb10d33aa962e157e7a0db3b4ee4ed3131322905ea635  $editor" | shasum -a 256 -c -
-          ditto -x -k "$editor" .tools
-          curl --retry 3 -fsSL "${base}_export_templates.tpz" -o "$tpz"
-          echo "f2c760514f465d963bd50a213e3f13c8eac1dd225cd2ed1985f854e80ff79cfd  $tpz" | shasum -a 256 -c -
-          unzip -jq "$tpz" templates/macos.zip templates/windows_release_x86_64.exe templates/windows_release_x86_64_console.exe -d .tools/templates
+          python3 -B tools/setup_toolchain.py --target macos
           id=$(node tools/version.mjs check)
           test "release/${id%%-*}" = "$GITHUB_REF_NAME"
-          if ! bash tools/export.sh all; then
-            for issues in .tools/editor_data/mono/build_logs/*/msbuild_issues.csv; do
-              if [[ -s "$issues" ]]; then tail -30 "$issues"; fi
-            done
-            exit 1
-          fi
-          cp "Builds/TrackLab-$id-macOS.zip" "Builds/TrackLab-$id-Windows.zip" "$RUNNER_TEMP/candidate/"
-          (cd "$RUNNER_TEMP/candidate" && shasum -a 256 "TrackLab-$id-macOS.zip" "TrackLab-$id-Windows.zip" > "TrackLab-$id-SHA256SUMS.txt")
-          python3 tools/check_archives.py "$RUNNER_TEMP/candidate" --inspect-only
-      - name: Include 0.5 preview notes and the film verified against both archives
-        if: github.ref == 'refs/heads/release/0.5'
-        shell: bash
-        run: |
-          set -euo pipefail
-          cp docs/Release-0.5.md docs/media/TrackLab-Intro.mp4 "$RUNNER_TEMP/candidate/"
-          cd "$RUNNER_TEMP/candidate"
-          shasum -a 256 Release-0.5.md TrackLab-Intro.mp4 > REVIEW-SHA256SUMS.txt
-      - name: Keep the exact ZIPs and checksums for review
+          mkdir -p "$RUNNER_TEMP/out-mac" "$RUNNER_TEMP/stage-mac"
+          python3 -B tools/export.py --target macos --output "$RUNNER_TEMP/out-mac"
+          cp "$RUNNER_TEMP/out-mac/TrackLab-$id-macOS.zip" "$RUNNER_TEMP/stage-mac/"
+      - name: Upload macOS candidate ZIP
         id: upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: TrackLab-${{ github.sha }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/candidate/
+          name: TrackLab-mac-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/stage-mac/
           if-no-files-found: error
           compression-level: 0
-          retention-days: 14
+          retention-days: 1
       - run: dotnet run -c Release --project Tests/Storage/StorageTests.csproj -- --circuit-exchange create exchange
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: circuit
@@ -208,6 +206,50 @@ jobs:
             exchange/mac-lakeside.tracklab
           if-no-files-found: error
           retention-days: 1
+
+  stage:
+    name: Combine staged Windows and macOS packages
+    needs: [stage-windows, stage-macos]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+      circuit: ${{ needs.stage-macos.outputs.circuit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            project.godot
+            export_presets.cfg
+            Editor/BuildInfo.cs
+            tools/
+            docs/media/TrackLab-Intro.mp4
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: |
+            ${{ needs.stage-windows.outputs.artifact }}
+            ${{ needs.stage-macos.outputs.artifact }}
+          path: ${{ runner.temp }}/candidate
+          merge-multiple: true
+          digest-mismatch: error
+      - name: Generate SHA256SUMS and inspect frozen ZIP pair
+        shell: bash
+        run: |
+          set -euo pipefail
+          id=$(node tools/version.mjs check)
+          (cd "$RUNNER_TEMP/candidate" && sha256sum "TrackLab-$id-macOS.zip" "TrackLab-$id-Windows.zip" > "TrackLab-$id-SHA256SUMS.txt")
+          python3 -B tools/check_archives.py "$RUNNER_TEMP/candidate" --inspect-only
+      - name: Keep the exact ZIPs and checksums for review
+        id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: TrackLab-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/candidate/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
 
   packages:
     name: Smoke-test staged ZIP on ${{ matrix.os }}
@@ -222,21 +264,33 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          sparse-checkout: |
+            project.godot
+            export_presets.cfg
+            Editor/BuildInfo.cs
+            Editor/SessionVerification.cs
+            tools/
+            docs/media/TrackLab-Intro.mp4
+          sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.stage.outputs.artifact }}
           path: ${{ runner.temp }}/candidate
           merge-multiple: true
           digest-mismatch: error
-      - name: Check native 0.7 Mac first launch and restart before smoke profiles
-        if: runner.os == 'macOS' && runner.environment == 'github-hosted' && github.ref == 'refs/heads/release/0.7'
+      - name: Check native Mac first launch and restart before smoke profiles
+        if: runner.os == 'macOS' && runner.environment == 'github-hosted' && startsWith(github.ref, 'refs/heads/release/')
         run: python3 -B tools/check_mac_profile.py "$RUNNER_TEMP/candidate"
+      - name: Check native Windows first launch and restart before smoke profiles
+        if: runner.os == 'Windows' && runner.environment == 'github-hosted' && startsWith(github.ref, 'refs/heads/release/')
+        shell: bash
+        run: python -B tools/check_windows_profile.py "$RUNNER_TEMP/candidate"
       - name: Verify manifest and binaries and launch the selected ZIP
         shell: bash
         run: |
           python=python3
           if [[ "$RUNNER_OS" == Windows ]]; then python=python; fi
-          "$python" tools/check_archives.py "$RUNNER_TEMP/candidate"
+          "$python" -B tools/check_archives.py "$RUNNER_TEMP/candidate"
 
   # Keep the test track separate from the distributable ZIPs. Each hop
   # receives only a portable circuit, never the temporary player profile.
@@ -251,11 +305,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          sparse-checkout: |
+            Core
+            Storage
+            Tests/Storage
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         env:
           DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
         with:
-          dotnet-version: '11.0.101'
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/*.csproj'
           skip-lts-prepass: true
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -283,11 +343,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          sparse-checkout: |
+            Core
+            Storage
+            Tests/Storage
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         env:
           DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
         with:
-          dotnet-version: '11.0.101'
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/*.csproj'
           skip-lts-prepass: true
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -296,114 +362,3 @@ jobs:
           merge-multiple: true
           digest-mismatch: error
       - run: dotnet run -c Release --project Tests/Storage/StorageTests.csproj -- --circuit-exchange verify exchange
-
-  publish06:
-    name: Publish TrackLab 0.6 from the tested ZIPs
-    needs: [tests, stage, packages, exchange, roundtrip]
-    if: >-
-      github.event_name == 'push' && github.ref == 'refs/heads/release/0.6' &&
-      github.repository == 'KodeFoxx-Projects/Kf.Tracklab' &&
-      startsWith(github.event.head_commit.message, 'Publish TrackLab 0.6 build 129')
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    concurrency: release-tracklab-06
-    permissions:
-      actions: read
-      contents: write
-    steps:
-      - name: Fetch the artifact tested on Windows, Intel Mac and Apple silicon
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          artifact-ids: ${{ needs.stage.outputs.artifact }}
-          path: packages
-          merge-multiple: true
-          digest-mismatch: error
-      - name: Verify the shared film, both branch tips and all four release assets
-        working-directory: packages
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          id=TrackLab-0.6-20261229.014648
-          repo="repos/$GH_REPO"
-          verify_heads() {
-            for branch in main release/0.6; do
-              test "$(gh api "$repo/git/ref/heads/$branch" --jq .object.sha)" = "$GITHUB_SHA"
-            done
-          }
-          verify_heads
-          gh api "$repo/contents/docs/Release-0.6.md?ref=$GITHUB_SHA" -H 'Accept: application/vnd.github.raw+json' > ../notes.md
-          grep -F '0.6-20261229.014648' ../notes.md
-          sha256sum "$id-macOS.zip" "$id-Windows.zip" | cmp - "$id-SHA256SUMS.txt"
-          unzip -p "$id-macOS.zip" TrackLab-Intro.mp4 > TrackLab-Intro.mp4
-          unzip -p "$id-Windows.zip" TrackLab/TrackLab-Intro.mp4 | cmp - TrackLab-Intro.mp4
-          echo '260ba3538a34e1ed6ff5e67b538bd1a816bf80ad31a9b4eea267d68fd0c2c488  TrackLab-Intro.mp4' | sha256sum -c -
-          files=("$id-Windows.zip" "$id-macOS.zip" "$id-SHA256SUMS.txt" TrackLab-Intro.mp4)
-          if gh release view v0.6 --json isDraft,targetCommitish > ../existing.json 2>/dev/null; then
-            jq -e --arg sha "$GITHUB_SHA" '.isDraft and .targetCommitish == $sha' ../existing.json
-          else
-            gh release create v0.6 "${files[@]}" --draft --target "$GITHUB_SHA" --notes-file ../notes.md \
-              --title "TrackLab 0.6 · Race yesterday’s lap on today’s track"
-          fi
-          gh release download v0.6 --dir ../verify
-          test "$(find ../verify -type f | wc -l)" -eq 4
-          for file in "${files[@]}"; do cmp "$file" "../verify/$file"; done
-          verify_heads
-          gh release edit v0.6 --draft=false --latest
-          gh release view v0.6 --json url,isDraft,assets | jq -er 'select(.isDraft==false and (.assets | length)==4) | .url' | tee -a "$GITHUB_STEP_SUMMARY"
-
-  publish04:
-    name: Publish the verified TrackLab 0.4 packages
-    # Tests have already run on the identical release SHA, verified below.
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'KodeFoxx-Projects/Kf.Tracklab' && startsWith(github.event.head_commit.message, 'Publish TrackLab 0.4 from verified packages')
-    runs-on: ubuntu-latest
-    timeout-minutes: 12
-    concurrency: release-tracklab-04
-    permissions:
-      actions: read
-      contents: write
-    steps:
-      - name: Require this release, both matching heads and successful native checks
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SOURCE: 82e00ac44ece1853d1a615210f014e98889b9c205666cec6547b56209d414e4b
-        run: |
-          set -euo pipefail
-          repo="repos/$GITHUB_REPOSITORY"
-          test "$(gh api "$repo/commits/$GITHUB_SHA" --jq '.parents[].sha')" = "$SOURCE"
-          test "$(gh api "$repo/git/ref/heads/release/0.4" --jq .object.sha)" = "$GITHUB_SHA"
-          test "$(gh api "$repo/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
-          # Only ship the approved build after the branch has passed native checks.
-          gh api "$repo/contents/Editor/BuildInfo.cs?ref=$GITHUB_SHA" -H 'Accept: application/vnd.github.raw+json' | grep -F 'Id = "0.4-20261222.021519"'
-          run=$(gh api "$repo/actions/workflows/checks.yml/runs?branch=release%2F0.4&event=push&head_sha=$GITHUB_SHA&status=success" --jq '.workflow_runs[0].id // empty')
-          test -n "$run"
-          gh api "$repo/actions/runs/$run/jobs" --jq '[.jobs[] | select(.conclusion=="success") | .name]' > jobs.json
-          jq -e 'length == 8 and (map(select(startswith("Smoke-test staged ZIP on "))) | length == 3)' jobs.json
-          name=$(gh api "$repo/actions/runs/$run/artifacts" --jq ".artifacts[] | select(.expired==false and (.name | startswith(\"TrackLab-$GITHUB_SHA-\"))) | .name")
-          test -n "$name"
-          gh run download "$run" -R "$GITHUB_REPOSITORY" -n "$name" -D packages
-          gh api "$repo/contents/docs/Release-0.4.md?ref=$GITHUB_SHA" -H 'Accept: application/vnd.github.raw+json' > notes.md
-          test -s notes.md
-          echo "Verified release/0.4 run $run" >> "$GITHUB_STEP_SUMMARY"
-      - name: Match both ZIPs, verify the draft and publish
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          id=TrackLab-0.4-20261222.021519
-          cd packages
-          sha256sum "$id-macOS.zip" "$id-Windows.zip" | cmp - "$id-SHA256SUMS.txt"
-          unzip -p "$id-macOS.zip" TrackLab-Intro.mp4 > TrackLab-Intro.mp4
-          unzip -p "$id-Windows.zip" TrackLab/TrackLab-Intro.mp4 | cmp - TrackLab-Intro.mp4
-          echo "a9c83daecfce1fa30f203c5e54ece9710eee47d0b4debb79c3f8fb3bd7e7ae32  TrackLab-Intro.mp4" | sha256sum -c -
-          gh release create v0.4 TrackLab-Intro.mp4 "$id-macOS.zip" "$id-Windows.zip" "$id-SHA256SUMS.txt" \
-            --draft --target "$GITHUB_SHA" --title "TrackLab 0.4 · From the runway to the streets" --notes-file ../notes.md
-          gh release download v0.4 --dir ../verify
-          (cd ../verify && sha256sum "$id-macOS.zip" "$id-Windows.zip" | cmp - "$id-SHA256SUMS.txt")
-          cmp TrackLab-Intro.mp4 ../verify/TrackLab-Intro.mp4
-          cmp "$id-SHA256SUMS.txt" "../verify/$id-SHA256SUMS.txt"
-          test "$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
-          gh release edit v0.4 --draft=false --latest
-          gh release view v0.4 --json url,isDraft,assets | jq -er 'select(.isDraft==false and (.assets | length)==4) | .url' | tee -a "$GITHUB_STEP_SUMMARY"
