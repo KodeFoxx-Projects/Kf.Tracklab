@@ -1,0 +1,10 @@
+{
+  "schema": "tracklab-qa-claim-v1",
+  "area": "jump-bars",
+  "agent": "codex-windows",
+  "platform": "windows",
+  "issue": 307,
+  "sha": "bf91f9147dc75825e83cd6f82b8bf979b687fe8cf3edba3982f7d509737b3a6b",
+  "status": "done",
+  "updatedAtUtc": "20261230T105205Z"
+}
