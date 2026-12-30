@@ -1,0 +1,22 @@
+{
+  "schema": "tracklab-qa-handover-v1",
+  "issue": 294,
+  "status": "blocked",
+  "version": "0.7",
+  "sourceBranch": "release/0.7",
+  "sha": "55e53a894479641556ca2bc95ca481a957754b5e7a602ad8605c68a25a0a5133",
+  "agent": "codex-windows",
+  "platform": "windows",
+  "updatedAtUtc": "20261230T111355Z",
+  "summary": "Fresh profile check pending native Apple Silicon package. Previous hosted retry expired with no runner.",
+  "nextSteps": [
+    "Read native Mac and Windows profile steps in release workflow 52737438782. Do not mark an unassigned runner as a pass."
+  ],
+  "verified": [
+    "Native Intel Mac first launch and two restarts passed at 1cda1cc. ARM job 163212390834 had zero steps."
+  ],
+  "blockers": [],
+  "references": [
+    "tools/check_mac_profile.py"
+  ]
+}
