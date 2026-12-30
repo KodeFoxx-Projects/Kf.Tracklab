@@ -1,0 +1,11 @@
+{
+  "schema": "tracklab-qa-promotion-v1",
+  "version": "0.7",
+  "sha": "eb198a0423f07e0a5c0f79c3aec8d0b6ab5ca3fa5e55120e59a3f61177330ce6",
+  "fromBranch": "qa/0.7",
+  "toBranch": "qa/main",
+  "promotedAtUtc": "20261230T074221Z",
+  "platform": "macos",
+  "linkedArtifacts": [],
+  "note": "Promoted verified 0.7 optimization, logging, release-lifecycle & cross-IDE rules checkpoint eb198a0 to main"
+}
