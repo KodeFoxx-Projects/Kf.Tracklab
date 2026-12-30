@@ -10,7 +10,7 @@ handover via `tools/qa_sync.py handover` before ending a session or switching ma
 | [#294](issue-294/LATEST.md) | `handed-off` | `0.7` | `55e53a8944` | `codex-windows` | `20261230T114619Z` | Keep hands-on Mac launches and controls with 195. No remaining profile work. |
 | [#295](issue-295/LATEST.md) | `handed-off` | `0.7` | `bf91f9147d` | `codex-windows` | `20261230T091829Z` | Physical speaker and headphone QA remains in issue 195 P58. |
 | [#307](issue-307/LATEST.md) | `handed-off` | `0.7` | `89f777cf10` | `codex-windows` | `20261230T105215Z` | See issue 195 P57 and P58 for controller and listening checks. |
-| [#313](issue-313/LATEST.md) | `blocked` | `0.7` | `ac2b1f0026` | `codex-windows` | `20261230T114624Z` | Check hosted release workflow 52743154517. On a real Mac GPU compare 9606f42 and 321bce9 on Zolder, Kyalami and Woodland at 1280x800 Balanced. Post results to issue 313. Keep player evidence under 195. |
+| [#313](issue-313/LATEST.md) | `blocked` | `0.7` | `95422873ba` | `codex-windows` | `20261230T173549Z` | Compare 9606f42 and 321bce9 on a Mac GPU at 1280x800 Balanced on Zolder, Kyalami and Woodland. Post benchmarks to 313. Keep player evidence under 195. |
 | [#315](issue-315/LATEST.md) | `handed-off` | `0.7` | `60ee87c07a` | `codex-windows` | `20261230T105556Z` | Keep paired evidence from issue 315 as baseline when testing future driver changes. |
 | [#321](issue-321/LATEST.md) | `handed-off` | `0.7` | `95422873ba` | `codex-windows` | `20261230T173534Z` | Use stable 0.7 for listening feedback in 195. |
 | [#322](issue-322/LATEST.md) | `handed-off` | `0.7` | `95422873ba` | `codex-windows` | `20261230T173539Z` | Use v0.7 as the baseline for 0.8. |

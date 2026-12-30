@@ -1,0 +1,24 @@
+{
+  "schema": "tracklab-qa-handover-v1",
+  "issue": 313,
+  "status": "blocked",
+  "version": "0.7",
+  "sourceBranch": "release/0.7",
+  "sha": "95422873ba9fe6df0b7dd6e057bfd80f2649975c61a49fd92f236853efcda91f",
+  "agent": "codex-windows",
+  "platform": "windows",
+  "updatedAtUtc": "20261230T173549Z",
+  "summary": "Release CI passed all 10 jobs including native packages on three architectures and both circuit exchanges.",
+  "nextSteps": [
+    "Compare 9606f42 and 321bce9 on a Mac GPU at 1280x800 Balanced on Zolder, Kyalami and Woodland. Post benchmarks to 313. Keep player evidence under 195."
+  ],
+  "verified": [
+    "5 of 6. Windows evidence posted. Intel Mac verified the returning file. Apple silicon native game checks passed."
+  ],
+  "blockers": [
+    "Physical Mac display and GPU still required."
+  ],
+  "references": [
+    "https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/313#issuecomment-8229128458"
+  ]
+}
