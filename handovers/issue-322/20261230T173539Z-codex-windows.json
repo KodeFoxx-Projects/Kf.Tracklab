@@ -1,0 +1,22 @@
+{
+  "schema": "tracklab-qa-handover-v1",
+  "issue": 322,
+  "status": "handed-off",
+  "version": "0.7",
+  "sourceBranch": "release/0.7",
+  "sha": "95422873ba9fe6df0b7dd6e057bfd80f2649975c61a49fd92f236853efcda91f",
+  "agent": "codex-windows",
+  "platform": "windows",
+  "updatedAtUtc": "20261230T173539Z",
+  "summary": "README and stable publication complete, 3 of 3, closed.",
+  "nextSteps": [
+    "Use v0.7 as the baseline for 0.8."
+  ],
+  "verified": [
+    "5 GIFs, setup, launch, public links and asset hashes verified. Release build 131, v0.7, latest. Run 52803251948."
+  ],
+  "blockers": [],
+  "references": [
+    "https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/322#issuecomment-8229163371"
+  ]
+}
