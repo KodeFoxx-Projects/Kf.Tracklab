@@ -88,6 +88,8 @@ internal sealed record LinkedSection(SectionTurn[] Turns,float Seconds,float Exi
 
 internal sealed record LinkedResult(int First,int Last,float Entry,float Baseline,float HumanGain,float ReplayGain)
 {
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public LineConditions? Conditions {get;init;}
     // Minimum additional time saved at the same exit over the line alone.
     public float PedalGain {get;init;}
     internal bool Verified=>HumanGain>.02f && ReplayGain>.01f;
@@ -217,7 +219,8 @@ internal sealed partial class LineCoach
                     float entry=recent[i].Turn.Pass.Entry;
                     float seconds=(float)(clear-start);
                     bool slower=seconds>link.Baseline+.06f;
-                    if(Math.Abs(entry-link.Entry)<=3 && (slower || w.Lesson.Regressions!=0))
+                    if(Math.Abs(entry-link.Entry)<=3 && link.Conditions?.Matches(recent[i].Turn.Pass.Conditions)!=false &&
+                        (slower || w.Lesson.Regressions!=0))
                         ReviewSection(link,slower,FormattableString.Invariant(
                             $"Live AI {seconds:F3} vs private {link.Baseline:F3} s ({Delta(seconds-link.Baseline)})"));
                 }

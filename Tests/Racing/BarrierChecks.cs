@@ -146,6 +146,17 @@ static class BarrierChecks
                 ? race.ImpactCount==1 && race.ImpactCorner>=2 && race.Speed>12 && Math.Abs(race.YawRate)<.02f
                 : race.ImpactCount==0),$"{type} jump bar at {speed} m/s");
         }
+        // The GT catches its rear tyres hard enough to almost stop. The
+        // same axle used to kick the car back up to 1.36 m and 57° pitch.
+        var gt=new HotLap(track,layout,line,CarClass.GT,RunPlan.Push);
+        gt.RollingStart(new(centre,line.Speeds),crest-14,28);
+        gt.AutoDrive=false;
+        for(int i=0;i<240;i++)
+        {
+            gt.Step(1f/120,0,0,0);
+            Check(gt.Lift<.5f && Math.Abs(gt.FlightPitch)<.26f,"GT rear snag relaunched the car");
+        }
+        Check(gt.ImpactCount==1 && gt.ImpactCorner>=2 && gt.Lift==0,"GT rear snag touchdown");
     }
 
     public static void Run(bool details=false)

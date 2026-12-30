@@ -1,5 +1,13 @@
 # How to trade lines with the AI
 
+## See what the AI remembers
+
+In a recorded session, choose **Pause → AI memory**. Use the arrows to step through turns or scrub the graph. Taller bars show more experience. Orange means the AI has reduced its target in that section. Cyan means it is at or above the original plan. Grey sections have no observations. The white marker follows your selection. **Next lesson** shows the verdict on a saved demonstration.
+
+The AI keeps a speed adjustment and a familiarity score about every 24 metres. It can know a corner well and still be slower than you. It plans speeds for the whole circuit and checks ahead for braking. Repeated slides can make it slow down on the approach.
+
+Fixed-weather runs can restore those numbers on the same layout, vehicle class and starting setup. A different driver portrait or voice uses the same memory. A new layout, compound or run plan can start fresh. The caption below the graph tells you which happened. Your corner demonstrations are saved separately.
+
 ## Take a first drive
 
 Choose **First drive · Teach the AI** on the start screen. Try a 30, 48 or 72 m radius at the first corner on a temporary copy of Meadow Club. The designer keeps your current circuit. **Practise privately** opens the two-line experiment below. Leave it to return to the radius choice.
@@ -36,13 +44,19 @@ These are dry AI runs on three synthetic circuits. **Back to lesson** restores y
 
 ## A one-corner experiment
 
-1. Pick a **Push** or **Qualifying** session. Turn **Recording** on in Run history. Let the AI run a clean flying lap so the engineer has a reference.
-2. Take over with **View** or **Tab** before braking. Press **J** to compare paths. Watch for the ring around the bend and keep control until you clear the exit.
+1. Turn **Recording** on in Run history before starting a **Push** or **Qualifying** session in fixed weather. Let the AI run a clean flying lap to set a reference.
+2. Take over with **View** or **Tab** before braking. The coach records clean corners automatically. **J** only shows or hides this run’s paths, with yours in orange and the AI’s in cyan. Watch for the ring around the bend and keep control until you clear the exit.
 3. Try a later rotation. Leave the car straighter as you add throttle. A slower apex can work if the extra speed helps you down the following straight.
-4. Keep the next **80 m** clean. You can hand back to the AI as soon as you cross the exit gate. Watch for **AI trying your line** on a later pass. In the pause menu, compare **Speed**, **Throttle** and **Brake** at the same distance. The AI learning row shows active and pending counts. Check the engineer notes in Run history for the decision.
+4. Keep the next **80 m** clean to show how the exit pays off. For a pending line, open **Pit wall** with **E** and choose **Test my corners** to run a private AI comparison. Hand back with **Tab** and look for **AI trying your line** on a later push lap. Open **Pause → Next lesson** for the decision.
 5. For a repeatable test, select a rounded bend in Design and choose **Practise**. Run **Reference**, then **V-line** or **Kerb** where available. The approach is held constant. Check the exit speed and time to the following braking zone. Run the quicker alternative twice for a saved practice result.
 
 ## Reading the times
+
+**Solo bests** compares the average speeds of your saved solo best lap and the AI’s for the same setup. **AI 7.1% slower** means you lead. The gap changes when either driver sets a new solo best. A lesson can improve one corner while the best laps stay the same.
+
+**AI familiarity** averages the AI’s experience across short stretches of track. Clean AI passes build it toward 100%. The AI also adjusts its target speed in each stretch. A slide or a missed line can lower that target even as familiarity rises. Open **Pit wall** to see the average adjustment and the one here.
+
+**Your T3** shows how much quicker you were than the reference through turn 3. **AI test lap** shows the time the AI saved over a full private lap using your line. The AI can adopt a clean, faster corner before a lap gain is verified. Two consecutive failed attempts can make it revert.
 
 The live tower always shows **You** in orange and **AI** in cyan. Each column keeps the best official solo lap and independent sector records for that layout, car class and water level. The session best may be **Assisted** if control changed on that lap. A mixed lap never becomes either driver's solo record.
 

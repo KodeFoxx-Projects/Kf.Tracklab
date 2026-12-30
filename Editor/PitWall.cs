@@ -325,14 +325,20 @@ public partial class Studio
 
     (float SpeedDelta,long LeadMs)? SoloComparison=>changingWeather || race.IsPractice ? null : times.SoloPace();
     static string PacePercent(float pace)=>Number(100*pace,"+0.0;-0.0;0.0")+"%";
+    static string SoloPaceText(float delta)
+    {
+        if(delta==0) return "AI tied · 0.0%";
+        string gap=Math.Abs(delta)<.0005f?"<0.1":Number(100*Math.Abs(delta),"0.0");
+        return $"AI {gap}% {(delta>0?"faster":"slower")}";
+    }
 
     void DrawLearningSummary(float x,float y,float width)
     {
-        Label("AI pace adjustment",x,y+10,16,Text,bold);
+        Label("AI target speeds",x,y+10,16,Text,bold);
         Label(PacePercent(race.LearnedPace),x+width,y+10,15,High,bold,1);
-        Label("Average change to target speeds.",x,y+33,13,Text);
-        Label(race.LoadedPace?"Started from saved AI experience.":"Started from the calculated line.",x,y+51,13,Dim);
-        Label("Slip and line errors slow the AI.",x,y+69,13,Dim);
+        Label(race.LoadedPace?"Avg. change · Saved pace loaded":"Avg. change · Starting fresh",x,y+33,13,Text);
+        Label("Clean AI passes build familiarity.",x,y+51,13,Dim);
+        Label("Slip and line errors can slow the AI.",x,y+69,13,Dim);
         if(race.LocalLearning is {} local)
         {
             Label($"Here   {PacePercent(local.Adjustment)}   ·   {local.Familiarity:P0} familiar",x,y+94,13,Text,bold);
@@ -340,7 +346,7 @@ public partial class Studio
         }
         else
         {
-            Label("Familiarity grows on clean passes.",x,y+94,13,Text);
+            Label($"Track familiarity   {race.Learned:P0}",x,y+94,13,Text,bold);
             Label("Drive with AI to see local limits.",x,y+112,13,Dim);
         }
         var map=sessionMap;
@@ -350,15 +356,15 @@ public partial class Studio
         string title=here?$"Compare T{turn!.Value.Number}":hasLines?"Compare saved lines":"Explore corner map";
         if(SoloComparison is {} laps)
         {
-            Label($"AI vs you   {PacePercent(laps.SpeedDelta)}",x,y+144,14,Text,bold);
+            Label($"Solo bests · {SoloPaceText(laps.SpeedDelta)}",x,y+144,14,Text,bold,0,width);
             Label(laps.LeadMs==0?"Solo bests tied to the millisecond":
-                $"{(laps.LeadMs<0?"You lead":"AI leads")} by {Math.Abs(laps.LeadMs)/1000d:F3} s on solo bests",
-                x,y+163,13,Dim);
+                $"{(laps.LeadMs<0?"You lead":"AI leads")} by {Math.Abs(laps.LeadMs)/1000d:F3} s",
+                x,y+163,13,Dim,medium,0,width);
         }
         else
         {
             Label(changingWeather?"Use fixed weather for line tests.":!recordTelemetry||runId.Length==0?
-                "Enable recording to save a line.":hasLines?"Your lines get a separate AI test.":"Drive a clean corner to save a line.",
+                "Enable recording to save a line.":hasLines?"Review your saved corners below.":"Drive a clean corner to save a line.",
                 x,y+144,13,Text,bold);
             Label("Compare after both set a solo lap.",x,y+163,13,Dim);
         }
@@ -372,8 +378,10 @@ public partial class Studio
             targets.Clear();
             QueueRedraw();
         },hint:"Review corners on the paused circuit map");
-        Button(new(x,y+230,width,40),requestedTest || lessonTrials!=null?"AI test queued":"Test my corners",
-            CanTestMyCorners?()=>TestMyCorners():null,hint:"Try all pending lines on a private AI lap");
+        string test=lessonTrials!=null?"AI testing your corners":requestedTest?"AI test queued":
+            CanTestMyCorners?$"Test my corners ({coach!.PendingCount})":"Test my corners";
+        Button(new(x,y+230,width,40),test,CanTestMyCorners?()=>TestMyCorners():null,
+            hint:"Test pending lines against the AI’s own lap");
     }
 
     void DrawEngineSummary(float x,float y)

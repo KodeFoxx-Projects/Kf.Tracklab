@@ -364,6 +364,7 @@ public sealed partial class HotLap
 
     internal void Follow(Trajectory trajectory)
     {
+        if(_attackLine!=trajectory.Line) ForgetPendingBraking();
         _attackLine = trajectory.Line;
         _attackSpeeds = trajectory.Speeds;
     }

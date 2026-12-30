@@ -9,7 +9,7 @@ public partial class Studio
 {
     // Keep the latest traversal of each short stretch for each driver. These
     // are measured positions, independent of lap times, ghosts and AI plans.
-    readonly record struct Stroke(V From,V To,bool AI,int Slot);
+    readonly record struct Stroke(V From,V To,bool AI,int Slot,float Station);
     sealed class ComparisonTrace(float length)
     {
         readonly int cells=Math.Clamp((int)(length/2),1,16384);
@@ -24,7 +24,7 @@ public partial class Studio
 
         // Interpolate at fixed road distances so a later lap replaces the
         // same section even if it is faster. Never link unrelated endpoints.
-        public Stroke? Sample(float d,V position,bool ai)
+        public Stroke? Sample(float d,V position,bool ai,float station=0)
         {
             float step=d-progress;
             if(step< -length*.5f) step+=length;
@@ -39,11 +39,14 @@ public partial class Studio
                 {
                     float end=cell==cells-1?length:(cell+1)*spacing;
                     var point=V.Lerp(previous,position,Math.Clamp((end-progress)/step,0,1));
-                    if(haveGate && V.DistanceSquared(gate,point) is >.01f and <36)
+                    // The cell cap stretches each interval beyond 6 m on very long circuits.
+                    float maxChord=Math.Max(6,1.5f*spacing);
+                    float chord2=V.DistanceSquared(gate,point);
+                    if(haveGate && chord2>.01f && chord2<maxChord*maxChord)
                     {
                         int key=cell*2+(ai?1:0);
                         int slot=Strokes.TryGetValue(key,out var old)?old.Slot:Strokes.Count;
-                        var stroke=new Stroke(gate,point,ai,slot);
+                        var stroke=new Stroke(gate,point,ai,slot,station);
                         Strokes[key]=stroke;
                         HasAI|=ai;
                         HasHuman|=!ai;
@@ -82,14 +85,13 @@ public partial class Studio
     {
         if(comparison==null) return;
         if(!recordTelemetry || runId.Length==0) { ClearComparison(); return; }
-        // A clean out-lap section counts, including a partial manual stint.
-        // Break immediately at a pit entry, reset, track excursion or tow.
+        // Use the same legal boundary as the coach. One tyre can still
+        // hold the painted line while the outside pair touches grass.
         if(race.SectorStatus==SplitStatus.Empty ||
             race.StagingCrash || race.NeedsRecovery || race.Gear<0 || race.Speed<1 ||
-            race.Surface is Surface.Grass or Surface.Gravel or Surface.Pit ||
-            race.Tyres is { Grass:>0 } or { Gravel:>0 } or { Kerb:>.5f })
+            race.Surface==Surface.Pit || !race.WithinTrackLimits)
         { comparison.Break(); return; }
-        if(comparison.Sample(race.Progress,race.Position,race.AutoDrive) is { } stroke && comparisonMesh.Visible)
+        if(comparison.Sample(race.Progress,race.Position,race.AutoDrive,race.SceneStation) is { } stroke && comparisonMesh.Visible)
             PaintStroke(stroke);
     }
 
@@ -100,8 +102,10 @@ public partial class Studio
         var mid=(stroke.From+stroke.To)*.5f;
         // The narrow orange stroke leaves both cyan edges visible on overlap.
         var across=V.Normalize(SurfaceMap.Right(delta))*(stroke.AI?.85f:.43f);
-        float start=world.HeightAt(stroke.From),end=world.HeightAt(stroke.To);
-        float slope=world.HeightAt(mid+across*.5f)-world.HeightAt(mid-across*.5f);
+        // Paint may be switched on a lap later, on the other deck of a crossing.
+        int road=layout.HasBridge?SurfaceMap.Interval(layout.Road,stroke.Station):-1;
+        float start=DrivingHeight(stroke.From,road),end=DrivingHeight(stroke.To,road);
+        float slope=DrivingHeight(mid+across*.5f,road)-DrivingHeight(mid-across*.5f,road);
         var basis=new Basis(World(across,slope),Vector3.Up,World(-delta,start-end)*1.03f);
         mesh.SetInstanceTransform(stroke.Slot,new Transform3D(basis,World(mid,(start+end)*.5f+(stroke.AI?.13f:.16f))));
         mesh.SetInstanceColor(stroke.Slot,stroke.AI?AiPaint:HumanPaint);
@@ -122,9 +126,9 @@ public partial class Studio
             foreach(var stroke in comparison.Strokes.Values) PaintStroke(stroke);
             string human=comparison.HasHuman?"You · orange":"Awaiting you · orange";
             string ai=comparison.HasAI?"AI · cyan":"Awaiting AI · cyan";
-            Notify($"This run    /    {human}    /    {ai}    /    J to hide");
+            Notify($"{human}  /  {ai}  /  J hides lines only · still recording");
         }
-        else Notify("Line comparison off");
+        else Notify("Comparison hidden · still recording");
         QueueRedraw();
     }
 

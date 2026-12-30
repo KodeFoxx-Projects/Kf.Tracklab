@@ -120,7 +120,15 @@ public sealed partial class HotLap
         float delta=rise+(floor-FloorHeight(contact));
         _verticalSpeed-=gravity*dt;
         // Pitch follows the free trajectory rather than the road underneath.
-        FlightPitch=float.Lerp(FlightPitch,MathF.Atan2(_verticalSpeed,Math.Max(1,_flightVelocity.Length())),Math.Min(1,dt*4));
+        float pitchSpeed=Math.Max(1,_flightVelocity.Length());
+        // A wheel snag can stop forward motion in one tick. Keep some of
+        // the approach speed for pitch only, otherwise the near-vertical
+        // trajectory rotates the same axle back into the bar on every step.
+        if(_impactCooldown>0 && LastBarrierHit.Material==BarrierMaterial.Modular)
+            foreach(var bar in _layout.JumpBars)
+                if(V.Distance(LastBarrierHit.Point,bar.Center)<=bar.HalfWidth+JumpBar.HalfDepth)
+                    pitchSpeed=Math.Max(pitchSpeed,.5f*LastBarrierHit.Incoming.Length());
+        FlightPitch=float.Lerp(FlightPitch,MathF.Atan2(_verticalSpeed,pitchSpeed),Math.Min(1,dt*4));
         Lift=Math.Max(0,Lift+delta);
         AppliedThrottle=AppliedBrake=Slip=FrontUtilisation=RearUtilisation=0;
         BrakeLimited=TractionLimited=false;

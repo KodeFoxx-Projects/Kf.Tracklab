@@ -385,6 +385,56 @@ public partial class Studio
         course.Summary=$"{state}   ·   {location}   ·   {hint} to scrub";
     }
 
+    void DrawMemory(TraceMap course,Rect2 graph,Rect2 map,float y)
+    {
+        float x=graph.Position.X,left=x+14,width=graph.Size.X-28,top=graph.Position.Y;
+        var road=course.Fit(map);
+        if(course.Mouse && Hot(graph)) course.Inspect((pointer.X-left)/width*course.Length);
+        if(course.Mouse && Hot(map)) course.InspectMap(pointer,[],[]);
+        bool turns=course.Turns.Length>0;
+        Button(new(x,y,32,32),"‹",turns?()=>course.Step(-1):null,hint:"Previous turn");
+        Button(new(x+38,y,32,32),"›",turns?()=>course.Step(1):null,hint:"Next turn");
+        float cursor=course.Cursor<0?race.Progress:course.Cursor;
+        var turn=course.TurnAt(cursor);
+        var here=race.LearningAt(cursor);
+        string title=(turn is {} t?$"T{t.Number}   ·   ":"")+$"{cursor:0} m";
+        Label(title,x+82,y+16,14,Text,bold);
+        Label(here.Familiarity==0?"No AI pass here yet":$"{here.Familiarity:P0} familiar    ·    Target adjustment {PacePercent(here.Adjustment)}",
+            left,top+18,15,Text,bold);
+        Label(here.Slide?"Recent slide · check the approach":here.Overrun?"Recent overshoot · review braking":
+            here.Familiarity==0?"A clean AI pass builds experience here.":
+            here.Adjustment>=HotLap.PaceCeiling?"At the pace limit · try a different line":
+            here.Adjustment<0?"Below baseline · review entry speed":"Adjustment is relative to the speed plan.",
+            left,top+39,13,Dim);
+        // Fixed display work even on an exceptionally long custom circuit.
+        const int strips=160;
+        Color slow=new("ffae52"),unseen=new("526176");
+        for(int i=0;i<strips;i++)
+        {
+            var sample=race.LearningAt(course.Length*(i+.5f)/strips);
+            Color tint=sample.Familiarity==0?unseen:sample.Adjustment<0?slow:AiPaint;
+            float start=left+width*i/strips;
+            float height=4+sample.Familiarity*28;
+            Line(start,top+89,start,top+89-height,tint,width/strips+.3f);
+        }
+        float mark=left+width*cursor/course.Length;
+        Line(mark,top+54,mark,top+94,White,2);
+        Label("Height = familiarity",left,top+107,12,Text);
+        Label("Below plan",left+137,top+107,12,slow);
+        Label("At or above",left+226,top+107,12,AiPaint);
+        Label("Unseen",left+318,top+107,12,Dim);
+        if(road.Length>1) DrawPolyline(road,new Color("535f74"),4,true);
+        foreach(var gate in course.Turns)
+        {
+            var sample=race.LearningAt(gate.Apex);
+            if(course.At(gate.Apex) is {} p)
+                Dot(p,3,sample.Familiarity==0?unseen:sample.Adjustment<0?slow:AiPaint);
+        }
+        if(course.At(cursor) is {} point) Dot(point,5,White);
+        course.Summary=changingWeather?"Changing weather · this run only":
+            race.LoadedPace?"Started with saved pace for this layout and setup":"Started fresh for this layout and setup";
+    }
+
     void LinkedTelemetry(SessionComparison data,TraceMap? course,float x,float y,float right,bool history,Color human,Color ai)
     {
         float w=right-x,h=history?91:123;
@@ -400,7 +450,17 @@ public partial class Studio
             LessonTrace(course,selected,lesson,graph,map,human,ai);
             return;
         }
-        Choice(new(right-244,y,244,32),["Speed","Throttle","Brake"],comparisonChannel,i=>comparisonChannel=i);
+        bool live=!history && course!=null;
+        if(live)
+            Choice(new(right-336,y,336,32),["Speed","Throttle","Brake","AI memory"],comparisonChannel,i=>comparisonChannel=i);
+        else
+            Choice(new(right-244,y,244,32),["Speed","Throttle","Brake"],comparisonChannel==3?0:comparisonChannel,i=>comparisonChannel=i);
+        if(live && comparisonChannel==3)
+        {
+            DrawMemory(course!,graph,map,y);
+            return;
+        }
+        int channel=comparisonChannel==3?0:comparisonChannel;
         bool available=course!=null && data.LimitAt is >=0 && data.LimitAt<course.Length && data.Incident.Trace.Length>=2;
         if(course==null || !available && data.You.Trace.Length<2 && data.AI.Trace.Length<2)
         {
@@ -417,7 +477,7 @@ public partial class Studio
         if(available)
         {
             float at=data.LimitAt!.Value;
-            Button(new(right-386,y,134,32),reviewing?"Back to best":$"Limits  ·  L{data.Incident.TraceLap}",
+            Button(new(right-(live?478:386),y,134,32),reviewing?"Back to best":$"Limits  ·  L{data.Incident.TraceLap}",
                 ()=>course.ToggleIncident(at),hint:reviewing?"Return to the selected best traces":
                     $"Show the last lap lost to track limits at {at:0.0} m");
         }
@@ -432,17 +492,17 @@ public partial class Studio
         Button(new(x+38,y,32,32),"›",canStep?()=>course.Step(1):null,hint:"Next turn");
         string title=cursor<0?(usingPad?"Right stick · Scrub":available?"Explore graph or map":"Hover over the graph or map"):
             (turn is {} t?$"T{t.Number}   ·   ":"")+$"{cursor:0} m";
-        Label(title,x+82,y+16,13,Text,bold,0,w-(available?476:334));
+        Label(title,x+82,y+16,13,Text,bold,0,w-(available?476:334)-(live?92:0));
         if(reviewing) course.Summary=$"{(aiIncident?"AI":"You")}   ·   All tyres outside at {data.LimitAt:0.0} m   ·   L{data.Incident.TraceLap}";
         else if(turn is {} gate) course.Summary=TurnSummary(gate,you.Trace,robot.Trace);
-        float scale=comparisonChannel==0?Math.Max(50,MathF.Ceiling(Math.Max(you.TopSpeed,robot.TopSpeed)*3.6f/50)*50):100;
+        float scale=channel==0?Math.Max(50,MathF.Ceiling(Math.Max(you.TopSpeed,robot.TopSpeed)*3.6f/50)*50):100;
         for(int i=0;i<3;i++)
         {
             float row=baseY-i*.5f*gh;
             Line(gx,row,gx+gw,row,GlassEdge);
             Label(Number(scale*i/2,"0"),gx-6,row,10,Soft,medium,1);
         }
-        Label(comparisonChannel==0?"km/h":"%",gx-5,graph.Position.Y+9,10,Soft,bold,1);
+        Label(channel==0?"km/h":"%",gx-5,graph.Position.Y+9,10,Soft,bold,1);
         TurnTicks(course,gx,graph.Position.Y+1,gw,h-11,course.Length,turn?.Number??0);
         if(course.Sectors is {Length:2} gates && gates[0]>0 && gates[1]>gates[0] && gates[1]<course.Length)
         {
@@ -461,7 +521,7 @@ public partial class Studio
                 if(course.At(gate.Apex) is {} p) Dot(p,2,Soft);
             Dot(road[0],3,White);
         }
-        float Read(in TracePoint p)=>comparisonChannel switch {0=>p.Speed*3.6f,1=>p.Gas*100,_=>p.Brake*100};
+        float Read(in TracePoint p)=>channel switch {0=>p.Speed*3.6f,1=>p.Gas*100,_=>p.Brake*100};
         float Y(float value)=>baseY-gh*Math.Clamp(value/scale,0,1);
         void Plot(SessionComparison.Driver d,Color tint)
         {
@@ -508,7 +568,7 @@ public partial class Studio
                 if(AtMetres(d.Trace,cursor) is {} sample)
                 {
                     float value=Read(sample);
-                    info+="   ·   "+Number(value,"0")+(comparisonChannel==0?" km/h":"%");
+                    info+="   ·   "+Number(value,"0")+(channel==0?" km/h":"%");
                     Vector2 car=course.Project(new(sample.X,sample.Y));
                     Vector2 dot=new(px,Y(value));
                     // Two concentric marks keep close cars visible at map scale.
@@ -518,8 +578,8 @@ public partial class Studio
                 else info+="   ·   No sample";
             }
             else if(d.Trace.Length>=2)
-                info+="   ·   "+(comparisonChannel==0?"Peak "+Number(d.TopSpeed*3.6f,"0")+" km/h":
-                    "Avg "+Number(100*(comparisonChannel==1?d.AverageGas:d.AverageBrake),"0")+"%");
+                info+="   ·   "+(channel==0?"Peak "+Number(d.TopSpeed*3.6f,"0")+" km/h":
+                    "Avg "+Number(100*(channel==1?d.AverageGas:d.AverageBrake),"0")+"%");
             Label(manual?"You":"AI",left,ly,13,manual?human:ai,bold);
             Label(info,left+37,ly,12,Text,medium,0,w*.5f-42);
         }

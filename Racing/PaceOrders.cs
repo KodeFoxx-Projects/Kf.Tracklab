@@ -162,6 +162,7 @@ public sealed partial class HotLap
                 Throttle > .2f && Brake < .05f && RearUtilisation >= 1 ? LineAdvice.Throttle :
                 Math.Abs(Steering) > .35f && Brake < .05f && FrontUtilisation >= 1 ? LineAdvice.Steering :
                 LineAdvice.None;
+            if(sliding && Correction!=LineAdvice.BrakeEntry) NoteSlide();
         }
     }
 

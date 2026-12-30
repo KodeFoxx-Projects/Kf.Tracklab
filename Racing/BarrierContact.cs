@@ -331,7 +331,9 @@ public sealed partial class HotLap
             // correction and impulse onto the round edge, allowing a skim.
             V edge=V.UnitX;
             float depth=(endHit?approach:Math.Abs(delta.X))*(1-time);
-            if(!endHit && (Lift>0 || _beforeFlight.lift>0))
+            // Below the takeoff speed let gravity settle a stalled car.
+            // Repeated lift corrections can otherwise hold it over the bar.
+            if(!endHit && Speed>=4 && (Lift>0 || _beforeFlight.lift>0))
             {
                 edge=new(Math.Max(0,-Math.Sign(delta.X)*V.Dot(outward,tangent)),
                     Math.Max(0,V.Dot(outward,new V(-tangent.Y,tangent.X))));

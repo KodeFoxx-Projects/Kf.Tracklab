@@ -138,16 +138,22 @@ public sealed partial class HotLap
     private float SteeringResponse(float target)
     {
         if (AutoDrive) return 52;
-        if (target * Steering < 0) return 20;
-        const float unwind = 16;
+        // Build and release lock sooner in tight corners. Use current rack
+        // travel so a brief key tap or a small correction starts as before.
+        float low = RedStop || StagingCrash ? 0 :
+            Math.Clamp((26 - Speed) / 8, 0, 1) * Math.Clamp((Math.Abs(Steering) - .20f) / .22f, 0, 1);
+        float unwind = 16 + 14 * low;
+        // A nudge past centre must unwind at least as fast as letting go.
+        // Keep the existing rate for a large countersteer.
+        if (target * Steering < 0) return Math.Max(20, unwind * Steering / (Steering - target));
         if (Math.Abs(target) < Math.Abs(Steering)) return unwind;
-        float turnIn = 13 - 4 * Math.Min(1, Speed / 55);
+        float turnIn = 13 - 4 * Math.Min(1, Speed / 55) + 12 * low;
         if (Assist==DriveAssist.Off || RedStop || StagingCrash) return turnIn;
 
         // A slower turn-in than unwind biases small stick corrections toward
         // straight ahead. Match the rates for fine adjustments, tapering back
         // to the normal rate at large angles, on a sharp turn-in and at
-        // manoeuvring speed. Full stick keeps the original load build-up.
+        // manoeuvring speed.
         float margin = Math.Min(.375f - Math.Abs(target - Steering), .55f - Math.Abs(target));
         float fine = Math.Clamp(margin / .30f, 0, 1);
         return float.Lerp(turnIn, unwind, fine * Math.Clamp((Speed - 12) / 16, 0, 1)*AssistStrength);

@@ -57,7 +57,7 @@ internal static class LineTrials
     }
     internal sealed record Snapshot(CarClass Car,RunPlan Plan,TyreCompound Compound,float Wetness,float[] Pace,
         SortedDictionary<int,LineChoice> Choices,SortedDictionary<int,CornerLesson> Active,TrackTime Time=TrackTime.Day,
-        SessionMode Mode=SessionMode.PracticeDay,float? StartingFuel=null);
+        SessionMode Mode=SessionMode.PracticeDay,float? StartingFuel=null,PaceOrder Order=PaceOrder.Plan);
     internal sealed record Decision(int Knot,CornerLesson Original,CornerPass Reference,float LapGain,float ExitBaseline=0,
         LinkedResult? Linked=null,CornerPass? Human=null,bool Repeated=false);
 
@@ -79,15 +79,16 @@ internal static class LineTrials
             if(!car.ConfigureTyres(setup.Compound,setup.Wetness)) return (float.PositiveInfinity,log,0,null);
             car.StartClimate(setup.Time);
             car.LoadLearning(setup.Pace);
+            var order=setup.Order is PaceOrder.Push or PaceOrder.Qualifying ? setup.Order :
+                setup.Plan==RunPlan.LongRun ? PaceOrder.Push : PaceOrder.Plan;
             foreach(var pair in setup.Choices) car.UseLine(pair.Key,pair.Value);
             foreach(var pair in accepted) car.UseDemonstration(pair.Key,pair.Value,privateTrial:true);
             for(int i=0;i<120*(240+layout.Length*.15f*(2+laps));i++)
             {
                 if((i&255)==0) cancel.ThrowIfCancellationRequested();
-                // Same fuel plan, tyres and surface. Only the private driver
-                // pushes. Never borrow a normal long-run lap for evidence.
-                if(setup.Plan==RunPlan.LongRun && car.FlyingLap && car.Order!=PaceOrder.Push &&
-                    !car.SetPaceOrder(PaceOrder.Push)) break;
+                // Match an explicit attack order on both private runs. Never
+                // borrow a normal long-run or cooldown lap for evidence.
+                if(car.FlyingLap && car.Order!=order && !car.SetPaceOrder(order)) break;
                 int before=car.Lap;
                 car.Step(dt,0,0,0);
                 if(!car.LapValid || car.Damage!=0 || car.PitRequested ||
@@ -189,7 +190,7 @@ internal static class LineTrials
                 var link=new LinkedResult(section.First,section.Last,runs[1].Entry,runs[1].Seconds,
                     Math.Min(runs[0].Seconds,runs[1].Seconds)-section.Seconds,
                     Math.Min(runs[0].Seconds-replay[0].Seconds,runs[1].Seconds-replay[1].Seconds))
-                    {PedalGain=pedalGain};
+                    {PedalGain=pedalGain,Conditions=runs[1].Turns[0].Pass.Conditions};
                 foreach(var turn in section.Turns) claimed.Add(turn.Knot);
                 foreach(var turn in changes)
                     decisions.Add(new(turn.Knot,pending[turn.Knot],accepted[turn.Knot].Reference!,lapGain,

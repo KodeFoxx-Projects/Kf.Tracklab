@@ -29,6 +29,14 @@ internal sealed record CornerPedals(float[] Throttle,float[] Brake,DriveAssist A
         (Motion==null || Motion.Length==CornerPass.Steps+1 && Array.TrueForAll(Motion,m=>m.Valid));
 }
 
+// A private driver may already have several flying laps of learning. Match
+// the order, pace and grip at entry before treating a live time as a loss.
+internal readonly record struct LineConditions(PaceOrder Order,float Pace,float Grip)
+{
+    internal bool Matches(LineConditions? other)=>other is not {} run ||
+        Order==run.Order && Math.Abs(Pace-run.Pace)<=.015f && Math.Abs(Grip-run.Grip)<=.05f;
+}
+
 // Equal-distance samples, independent of render FPS and the 10 Hz history chart.
 // Times include the exit. Offsets are signed metres from the road centre.
 internal sealed record CornerPass(float Seconds, float Entry, float Exit, float[] Offsets, float[] Speeds)
@@ -36,6 +44,8 @@ internal sealed record CornerPass(float Seconds, float Entry, float Exit, float[
     // Lap numbers belong to a stint. Historical lessons must not claim
     // a lap in the session that reloads them.
     [JsonIgnore] internal int? SourceLap { get; init; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public LineConditions? Conditions {get;init;}
     // Missing or malformed optional channels never invalidate a usable line.
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
     public CornerPedals? Pedals { get; init => field=value is {Complete:true}?value:null; }
@@ -100,6 +110,7 @@ internal sealed partial class LineCoach
         internal CornerPedals? Pedals;
         internal int Next;
         internal int? SourceLap;
+        internal LineConditions? Conditions;
         internal double EntryTime;
         internal bool Following,LiveLine,Comparable;
         internal float MeasuredSplit;
@@ -281,6 +292,26 @@ internal sealed partial class LineCoach
     internal void SwitchDriver() => ResetSamples(false,true,"Driver changed");
     internal void Break(bool failedLine=false,string reason="Interrupted section") => ResetSamples(failedLine,false,reason);
 
+    V[]? installedLine;
+    PaceOrder installedOrder;
+    internal void CheckLine(V[]? line,PaceOrder order)
+    {
+        if(installedLine==line && installedOrder==order) return;
+        if(installedLine!=null)
+        {
+            // A partial run and a previous strike belong to the old setup.
+            if(wasAI) Break();
+            foreach(var w in windows.Values)
+                if(w.Lesson is {Active:true,Regressions:1})
+                {
+                    w.Lesson=w.Lesson with {Regressions=0};
+                    Changed?.Invoke(w.Knot,w.Lesson,"");
+                }
+        }
+        installedLine=line;
+        installedOrder=order;
+    }
+
     void ResetSamples(bool failedLine,bool handoff,string reason)
     {
         if(failedLine && wasAI)
@@ -306,7 +337,8 @@ internal sealed partial class LineCoach
     }
 
     internal void Sample(float distance,float lateral,float velocity,bool ai,float dt,bool record=true,
-        float throttle=float.NaN,float brake=float.NaN,DriveAssist assist=DriveAssist.Off,CornerMotion? motion=null)
+        float throttle=float.NaN,float brake=float.NaN,DriveAssist assist=DriveAssist.Off,CornerMotion? motion=null,
+        LineConditions? conditions=null)
     {
         // An ineligible AI lap can finish a human exit after handback.
         // Otherwise skip the gate scan during preparation and cool-down.
@@ -391,6 +423,7 @@ internal sealed partial class LineCoach
                             w.Pedals=new(new float[CornerPass.Steps+1],new float[CornerPass.Steps+1],assist)
                                 {Motion=motionPair?new CornerMotion[CornerPass.Steps+1]:null};
                         w.EntryTime=time;
+                        w.Conditions=conditions;
                         w.SourceLap=ai?null:SourceLap;
                         w.LiveLine=ai && onlyKnot<0 && w.Lesson.Active && !staged.Contains(w.Knot);
                         w.Comparable=false;
@@ -410,7 +443,7 @@ internal sealed partial class LineCoach
                     w.Next=0;
                     if (Demonstrating==w.Knot) Demonstrating=-1;
                     var pass=new CornerPass((float)(time-w.EntryTime),w.Speeds[0],w.Speeds[^1],
-                        (float[])w.Offsets.Clone(),(float[])w.Speeds.Clone()) {SourceLap=w.SourceLap,Pedals=w.Pedals};
+                        (float[])w.Offsets.Clone(),(float[])w.Speeds.Clone()) {SourceLap=w.SourceLap,Pedals=w.Pedals,Conditions=w.Conditions};
                     w.Pedals=null;
                     if (onlyKnot>=0) drillPass=pass;
                     else if(ai)
@@ -505,7 +538,7 @@ internal sealed partial class LineCoach
             // Practice runs follow the selected preset, never the learned trajectory.
             if (!w.LiveLine) return;
             var baseline=old.Reference!;
-            if (Math.Abs(pass.Entry-baseline.Entry)>3) return;
+            if (Math.Abs(pass.Entry-baseline.Entry)>3 || baseline.Conditions?.Matches(pass.Conditions)==false) return;
             // Count a downstream excursion even when the split itself won.
             w.MeasuredSplit=pass.Seconds;
             w.Comparable=true;
@@ -558,7 +591,7 @@ public sealed partial class HotLap
 {
     readonly SortedDictionary<int,CornerLesson> _demonstrations=new();
     internal LineTrials.Snapshot SnapshotForTrials() =>
-        new(_class,_plan,Compound,Wetness,ExportLearning(),new(_lines),new(_demonstrations),TimeOfDay,Mode,StartingFuel);
+        new(_class,_plan,Compound,Wetness,ExportLearning(),new(_lines),new(_demonstrations),TimeOfDay,Mode,StartingFuel,Order);
     internal int DemonstrationCount => _demonstrations.Count;
     float[]? _paceHints;
     internal V[] DrivingLine => _jumpRun?.Line ?? (Attacking ? PlannedTrajectory().Line : PreparationLine);
@@ -571,6 +604,7 @@ public sealed partial class HotLap
 
     internal void RecordLine(LineCoach coach,float dt)
     {
+        if(AutoDrive) coach.CheckLine(_attackLine,Order);
         // A voluntary stop can carry the car past the white line under braking.
         // Discard the interrupted sample without penalising the learned line.
         if (DriverRequestedTow) { coach.Break(reason:"Flatbed requested"); return; }
@@ -594,7 +628,8 @@ public sealed partial class HotLap
         bool record=!AutoDrive || (LapValid && judging && _lineRelief<=.05f);
         coach.Sample(_road.Distance,_road.Offset,Speed,AutoDrive,dt,record,
             AppliedThrottle,AppliedBrake,AutoDrive?DriveAssist.Off:Assist,
-            new CornerMotion(Math.Clamp(RequestedSteering,-1,1),Steering,LateralG,LongitudinalG));
+            new CornerMotion(Math.Clamp(RequestedSteering,-1,1),Steering,LateralG,LongitudinalG),
+            AutoDrive?new LineConditions(Order,PlannedPace()+LearnedPace,TyreGripFactor):null);
     }
 
     internal void UseDemonstration(int knot,CornerLesson lesson,bool privateTrial=false)

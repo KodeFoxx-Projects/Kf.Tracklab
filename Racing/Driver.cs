@@ -10,8 +10,9 @@ public sealed partial class HotLap
         public float Adjustment, Confidence;
         // A single overshoot is evidence for this stint only. Only a
         // repeated clean observation may influence the saved approach.
-        public int OverrunLap, BrakingLap;
-        public bool Wet;
+        public int OverrunLap, BrakingLap, SlideLap;
+        public PaceOrder SlideOrder;
+        public bool Wet, SlideWet;
     }
 
     private readonly Section[] _memory;
@@ -35,6 +36,13 @@ public sealed partial class HotLap
     // Read the physical section under the car, not lap progress relative to the timing line.
     internal const float PaceCeiling=.09f;
     internal bool LoadedPace { get; private set; }
+    // The map starts at the timing line, while the memory starts at road knot zero.
+    internal (float Familiarity,float Adjustment,bool Slide,bool Overrun) LearningAt(float lapMetres)
+    {
+        ref var section=ref _memory[Cell(Wrap(_layout.StartDistance+lapMetres))];
+        int recent=Math.Max(1,Lap-1);
+        return (section.Confidence,section.Adjustment,section.SlideLap>=recent,section.OverrunLap>=recent);
+    }
     internal (float Familiarity,float Adjustment)? LocalLearning
     {
         get
@@ -99,7 +107,34 @@ public sealed partial class HotLap
     private void ForgetPendingBraking()
     {
         _observing=-1;
-        foreach(ref var cell in _memory.AsSpan()) cell.OverrunLap=cell.BrakingLap=0;
+        foreach(ref var cell in _memory.AsSpan()) cell.OverrunLap=cell.BrakingLap=cell.SlideLap=0;
+    }
+
+    void EaseApproach(ref Section approach)
+    {
+        float corrected=Math.Max(-.18f,approach.Adjustment-.015f);
+        _paceSum+=(double)corrected-approach.Adjustment;
+        approach.Adjustment=corrected;
+    }
+
+    // A sustained slide can need a slower entry even without a braking
+    // overshoot. Count its onset once, before the corrective lift masks it.
+    void NoteSlide()
+    {
+        if(!AutoDrive || !Attacking || Lap<1 || !LapValid || IsPractice || StagingCrash ||
+            _missingApex || ManagingHeat || CoachingActive || WindowTemp<78 || DriverRequestedTow ||
+            _jumpRun!=null || _chase!=null || DebrisSeconds>0 || Order==PaceOrder.Conserve ||
+            Flag is not (TrackFlag.None or TrackFlag.Green) ||
+            !WithinTrackLimits || _memory.Length<2) return;
+        int i=Cell(_road.Distance);
+        ref var section=ref _memory[i];
+        if(section.SlideLap==Lap || i==_observing && _scriptedMiss) return;
+        bool wet=TrackWetness>=.18f;
+        if(Lap>1 && section.SlideLap==Lap-1 && section.SlideOrder==Order && section.SlideWet==wet)
+            EaseApproach(ref _memory[(i+_memory.Length-1)%_memory.Length]);
+        section.SlideLap=Lap;
+        section.SlideOrder=Order;
+        section.SlideWet=wet;
     }
 
     // Close the section behind the car, so a change cannot move the current
@@ -171,12 +206,7 @@ public sealed partial class HotLap
         if(overrun && Lap>1 && section.OverrunLap==Lap-1 && section.Wet==wet && _memory.Length>1)
         {
             ref var approach=ref _memory[(_observing+_memory.Length-1)%_memory.Length];
-            if(approach.BrakingLap==Lap && approach.Wet==wet)
-            {
-                float corrected=Math.Max(-.18f,approach.Adjustment-.015f);
-                _paceSum+=(double)corrected-approach.Adjustment;
-                approach.Adjustment=corrected;
-            }
+            if(approach.BrakingLap==Lap && approach.Wet==wet) EaseApproach(ref approach);
         }
         section.Wet=wet;
         section.BrakingLap=_sawEntry && _braked && !_scriptedMiss ? Lap : 0;
@@ -541,6 +571,7 @@ public sealed partial class HotLap
         DriverError = 0;
         if (_apexMiss == null || _linesChanged) PlannedTrajectory();
         if(_layout.JumpBars.Length!=0 && _car.TyreWidth>0) PlanJumpRun();
+        bool monsterPush=false;
         V target;
         float steeringDistance = 3.2f + Speed * .32f;
         if (DriverRequestedTow)
@@ -583,6 +614,12 @@ public sealed partial class HotLap
             // A learned speed gain and adverse camber both need time to
             // release an unloaded wheel before tipping into the corner.
             ref var section = ref _memory[Cell(d)];
+            monsterPush=_class==CarClass.MonsterTruck && _plan==RunPlan.Push && Order==PaceOrder.Push &&
+                Attacking && !IsPractice && LapValid && section.Confidence>=.9f && _state==State.Running &&
+                !PitRequested && !StagingCrash && _jumpRun==null && _chase==null && CoachedKnot<0 &&
+                PushPace==HardPush.PacePlan.Standard && Compound==TyreCompound.Standard && TrackWetness==0 &&
+                WindowTemp>=78 && !ManagingHeat && !BrakeHot && !CorrectingLine && Damage==0 &&
+                DebrisSeconds<=0 && Flag is TrackFlag.None or TrackFlag.Green;
             float gain = Attacking && !PitRequested && Order != PaceOrder.Conserve
                 ? Math.Clamp((section.Confidence - .9f) * 10, 0, 1) * Math.Clamp(section.Adjustment / .075f, 0, 1)
                 : 0;
@@ -596,6 +633,9 @@ public sealed partial class HotLap
             }
             // Qualifying accepts a shorter recovery margin than a stint.
             float settle=(Order==PaceOrder.Qualifying?1.5f:3f)*Vehicle.Balance(_class).yawTime;
+            // The tall truck needs its full settling margin under lateral
+            // load. On straights ease only that margin, keeping the braking scan.
+            if(monsterPush) settle*=.5f+.5f*Math.Clamp((Math.Abs(LateralG)-.05f)/.2f,0,1);
             float ahead = Math.Max(2, Speed * (.16f + settle * gain + .12f * bankPreview + .12f * _heatRelief));
             TargetSpeed = SpeedAt(d + ahead);
             // Descents lengthen the braking zone. Use the same slope force
@@ -670,15 +710,15 @@ public sealed partial class HotLap
         else if (Damage>0) TargetSpeed=Math.Min(TargetSpeed,38);
         float error = TargetSpeed - _velocity;
         float request=error*.46f+.035f, pressure=-error*.31f;
-        // The powertrain ceiling is not a braking target. Let drag set the
-        // terminal speed while two full preview steps of straight remain.
+        // The powertrain ceiling is not a braking target. Reserve two preview
+        // steps except during a dry monster push with straight left to use.
         // Axle, traction and cooling limits below still have the final say.
         if(Attacking && TargetSpeed>=_car.TopSpeed && _velocity<_car.TopSpeed && !PitRequested &&
             Order!=PaceOrder.Conserve && _state==State.Running && !ManagingHeat &&
             (LocalWetness<.4f || Compound==TyreCompound.Wet))
         {
             if(_straightPath!=_attackLine) StraightMargins();
-            if(_straightRoom![_road.Index]>32) request=1;
+            if(_straightRoom![_road.Index]>(monsterPush?0:32)) request=1;
         }
         // Front-drive cars share steering and propulsion at the nose.
         // On rear drive, anticipate low-grip entries but leave the proven

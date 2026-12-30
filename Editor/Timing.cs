@@ -342,18 +342,19 @@ public partial class Studio
         Label(race.DriverStatus,left+204,y+15,11,White,bold,1);
         Line(left+12,y+30,left+204,y+30,GlassEdge);
         var comparison=SoloComparison;
-        Label(!race.AutoDrive?"Grip surface":comparison.HasValue?"AI vs you · best laps":"AI pace adjustment",left+13,y+46,13,Soft);
-        Label(race.AutoDrive?PacePercent(comparison?.SpeedDelta??race.LearnedPace):surface,left+204,y+46,13,White,bold,1);
+        Label(!race.AutoDrive?"Grip surface":comparison.HasValue?"Solo bests":"AI pace adjustment",left+13,y+46,13,Soft);
+        Label(!race.AutoDrive?surface:comparison is {} laps?SoloPaceText(laps.SpeedDelta):PacePercent(race.LearnedPace),
+            left+204,y+46,13,White,bold,1,comparison.HasValue?115:0);
         Label(race.AutoDrive?"Target speed":"Run plan",left+13,y+69,13,Soft);
         Label(race.AutoDrive?Number(race.TargetSpeed*3.6f,"0")+" km/h":PlanNames[(int)program],left+204,y+69,13,White,bold,1);
         if (race.AutoDrive)
         {
-            Label("Familiarity",left+13,y+91,13,Soft);
-            Box(new(left+103,y+89,52,4),GlassEdge,2);
-            if(race.Learned>.01f) Box(new(left+103,y+89,52*race.Learned,4),GoColor,2);
+            Label("AI familiarity",left+13,y+91,13,Soft);
+            Box(new(left+109,y+89,46,4),GlassEdge,2);
+            if(race.Learned>.01f) Box(new(left+109,y+89,46*race.Learned,4),GoColor,2);
             Label(Number(race.Learned*100,"0")+"%",left+204,y+91,13,White,bold,1);
             if(CanInspectCar)
-                Register(new(left,y+31,218,77),TogglePitPanel,"See how the AI learns and compare your lines");
+                Register(new(left,y+31,218,77),TogglePitPanel,"Pit wall · E · See how the AI learns and test your corners");
         }
         else
         {
@@ -369,17 +370,24 @@ public partial class Studio
                 Label("AI coach",left+13,y+91,13,Soft);
                 Label($"Recording T{layout.TurnNumber(active.Demonstrating)}",left+204,y+91,13,HumanPaint,bold,1);
             }
+            else if(CanTestMyCorners)
+            {
+                Label($"{coach!.PendingCount} pending",left+13,y+91,13,Soft);
+                Label(usingPad?"Pit wall · Test":"E · Test corners",left+204,y+91,13,White,bold,1);
+            }
             else if(coach?.Lesson(latestLearned) is {Active:true} lesson)
             {
-                Label($"T{layout.TurnNumber(latestLearned)} learned",left+13,y+91,13,GoColor,bold);
-                Label(lesson.ExitVerified?"−"+Number(lesson.VerifiedLapGain,"0.000")+" s lap":
-                    "−"+Number(lesson.Gain,"0.000")+" s vs AI",left+204,y+91,13,White,bold,1);
+                bool lap=lesson.Simulated && lesson.VerifiedLapGain>.01f;
+                string scope=lap?"AI test lap":lesson.Linked!=null?"AI section":$"Your T{layout.TurnNumber(latestLearned)}";
+                float gain=lap?lesson.VerifiedLapGain:lesson.Linked?.ReplayGain??lesson.Gain;
+                Label(scope,left+13,y+91,13,GoColor,bold);
+                Label(Number(gain,"0.000")+" s faster",left+204,y+91,13,White,bold,1);
             }
             else
             {
                 string split=coach?.LastSplit??"";
                 Label(split.Length>0?"Last turn":"AI coach",left+13,y+91,13,Soft);
-                Label(split.Length>0?split:"Ready to learn",left+204,y+91,13,White,bold,1);
+                Label(split.Length>0?split:"Drive a clean exit",left+204,y+91,13,White,bold,1);
             }
         }
         DrawTyreReadings(right,TyreBottom(Size.Y));
