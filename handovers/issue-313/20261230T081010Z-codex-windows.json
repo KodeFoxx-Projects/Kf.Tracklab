@@ -1,0 +1,22 @@
+{
+  "schema": "tracklab-qa-handover-v1",
+  "issue": 313,
+  "status": "ready-for-qa",
+  "version": "0.7",
+  "sourceBranch": "release/0.7",
+  "sha": "321bce91656b736d657e4e5f44f58223668ef2b000bddfdf0094c2d0a2efaa76",
+  "agent": "codex-windows",
+  "platform": "windows",
+  "updatedAtUtc": "20261230T081010Z",
+  "summary": "Fixed Windows test fixtures, QA privacy and concurrent handovers, benchmark matching, release checks, radio frame validation and cleanup.",
+  "nextSteps": [
+    "Check release CI including Apple Silicon ZIP, compare matched GPU sessions against 9606f42 and finish radio DSP review."
+  ],
+  "verified": [
+    "Windows x64 Debug and Release builds clean. Both failing probes reproduced on eb198a0 then passed. Windows headless tier 21 of 21."
+  ],
+  "blockers": [],
+  "references": [
+    "docs/Release-and-QA-Lifecycle.md"
+  ]
+}
