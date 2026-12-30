@@ -16,6 +16,7 @@ public partial class Studio
     // Stock textures stay resident independently of the player's LRU.
     // Their names are derived from the exact same scene inputs as edits.
     readonly Dictionary<ulong,Texture2D> stockCards=new();
+    bool stockCardsLoaded;
     bool bakeCards;
     static string StockCardPath(ulong key)=>$"res://Assets/CircuitCards/circuit-{key:x16}.png";
     readonly Dictionary<ulong,Circuit> cardRequests=new();
@@ -73,7 +74,15 @@ public partial class Studio
         cardFolder=Path.Combine(path,"cache","circuit-postcards");
         bakeCards=isolated && OS.GetCmdlineUserArgs().Contains("--cards-probe") &&
             OS.GetCmdlineUserArgs().Contains("--bake-postcards");
-        if(bakeCards) return;
+        stockCardsLoaded=false;
+    }
+
+    // Load bundled 36 stock circuit card PNGs lazily on first library open instead
+    // of blocking cold startup and allocating 18 MiB VRAM before the player opens Library.
+    void EnsureStockCards()
+    {
+        if(stockCardsLoaded || bakeCards || DisplayServer.GetName()=="headless") return;
+        stockCardsLoaded=true;
         ulong start=Time.GetTicksUsec();
         foreach(var course in StockCircuits)
         {
@@ -91,6 +100,7 @@ public partial class Studio
 
     Texture2D? Postcard(Circuit course)
     {
+        EnsureStockCards();
         ulong frame=Engine.GetProcessFrames();
         if(requestFrame!=frame)
         {

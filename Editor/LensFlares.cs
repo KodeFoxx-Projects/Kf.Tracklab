@@ -5,17 +5,18 @@ namespace TrackLab;
 
 public partial class Studio
 {
-    // One draw per visible emitter, including the small internal reflections.
+    // Batch all visible emitters into a single instanced draw call.
     // Allocate once. A cut replaces the entire set before the next draw.
     const int LensLimit=12;
-    readonly MeshInstance3D[] lensSprites=new MeshInstance3D[LensLimit];
-    readonly ShaderMaterial[] lensMaterials=new ShaderMaterial[LensLimit];
+    MultiMesh lensMulti=null!;
+    MultiMeshInstance3D lensNode=null!;
+    ShaderMaterial lensMaterial=null!;
     readonly record struct Glint(Vector4 Position,Vector4 Light);
     readonly Glint[] glints=new Glint[LensLimit];
-    static readonly StringName SourceParam="source_view", LightParam="light_rgba";
     Action<Vector3,Vector3,Color,float,float> emitLight=null!;
     Transform3D lensView;
     Projection lensProjection;
+    Vector3 lastLensFocus=new(float.NaN,0,0);
     int submitted,shown;
     float lensNear;
 
@@ -33,16 +34,19 @@ public partial class Studio
             surface.AddVertex(new(-1,-1,i)); surface.AddVertex(new(1,1,i)); surface.AddVertex(new(1,-1,i));
         }
         var mesh=surface.Commit();
-        for(int i=0;i<LensLimit;i++)
-        {
-            lensMaterials[i]=new ShaderMaterial { Shader=shader, RenderPriority=120 };
-            lensSprites[i]=new MeshInstance3D {
-                Name="Lens"+i, Mesh=mesh, MaterialOverride=lensMaterials[i],
-                Visible=false, Position=Vector3.Forward*5,
-                CastShadow=GeometryInstance3D.ShadowCastingSetting.Off, IgnoreOcclusionCulling=true
-            };
-            camera.AddChild(lensSprites[i]);
-        }
+        lensMulti=new MultiMesh {
+            TransformFormat=MultiMesh.TransformFormatEnum.Transform3D,
+            UseColors=true, UseCustomData=true, Mesh=mesh,
+            InstanceCount=LensLimit, VisibleInstanceCount=0
+        };
+        for(int i=0;i<LensLimit;i++) lensMulti.SetInstanceTransform(i,Transform3D.Identity);
+        lensMaterial=new ShaderMaterial { Shader=shader, RenderPriority=120 };
+        lensNode=new MultiMeshInstance3D {
+            Name="LensFlares", Multimesh=lensMulti, MaterialOverride=lensMaterial,
+            Visible=false, Position=Vector3.Forward*5, ExtraCullMargin=100,
+            CastShadow=GeometryInstance3D.ShadowCastingSetting.Off, IgnoreOcclusionCulling=true
+        };
+        camera.AddChild(lensNode);
     }
 
     void UpdateLensFlares()
@@ -147,14 +151,30 @@ public partial class Studio
 
     void EndLensFrame()
     {
+        if(submitted==0)
+        {
+            if(shown>0)
+            {
+                lensMulti.VisibleInstanceCount=0;
+                lensNode.Hide();
+                shown=0;
+            }
+            return;
+        }
+        if(focusSettings!=lastLensFocus)
+        {
+            lastLensFocus=focusSettings;
+            lensMaterial.SetShaderParameter(FocusParam,focusSettings);
+        }
         for(int i=0;i<submitted;i++)
         {
-            lensMaterials[i].SetShaderParameter(FocusParam,focusSettings);
-            lensMaterials[i].SetShaderParameter(SourceParam,glints[i].Position);
-            lensMaterials[i].SetShaderParameter(LightParam,glints[i].Light);
-            if(i>=shown) lensSprites[i].Show();
+            var l=glints[i].Light;
+            var p=glints[i].Position;
+            lensMulti.SetInstanceColor(i,new Color(l.X,l.Y,l.Z,l.W));
+            lensMulti.SetInstanceCustomData(i,new Color(p.X,p.Y,p.Z,p.W));
         }
-        for(int i=submitted;i<shown;i++) lensSprites[i].Hide();
+        lensMulti.VisibleInstanceCount=submitted;
+        if(shown==0) lensNode.Show();
         shown=submitted;
     }
 
@@ -162,9 +182,9 @@ public partial class Studio
         shader_type spatial;
         render_mode unshaded, blend_add, depth_draw_never, depth_test_disabled, cull_disabled, fog_disabled, shadows_disabled;
         uniform sampler2D scene_depth : hint_depth_texture, filter_nearest, repeat_disable;
-        uniform vec4 source_view;
-        uniform vec4 light_rgba;
         uniform vec3 focus;
+        varying flat float source_radius;
+        varying flat vec4 light_rgba;
         varying flat float blur;
         varying vec2 local;
         varying flat float element;
@@ -174,15 +194,19 @@ public partial class Studio
         varying flat float axis;
 
         void vertex() {
-            vec4 clip=PROJECTION_MATRIX*vec4(source_view.xyz,1.);
+            vec4 src=INSTANCE_CUSTOM;
+            vec4 col=COLOR;
+            source_radius=src.w;
+            light_rgba=col;
+            vec4 clip=PROJECTION_MATRIX*vec4(src.xyz,1.);
             vec2 ndc=clip.xy/clip.w;
             vec2 aspect=vec2(VIEWPORT_SIZE.y/VIEWPORT_SIZE.x,1.);
             light_uv=ndc*.5+.5;
-            bool sun=source_view.w<0.;
-            float r=abs(source_view.w*PROJECTION_MATRIX[1][1])/clip.w;
+            bool sun=src.w<0.;
+            float r=abs(src.w*PROJECTION_MATRIX[1][1])/clip.w;
             sample_step=aspect*max(.35/VIEWPORT_SIZE.y,.225*r);
             // Compare against the near surface of the lens in reversed Z.
-            vec4 face=PROJECTION_MATRIX*vec4(0.,0.,min(-.001,source_view.z+max(.028,source_view.w*1.14)),1.);
+            vec4 face=PROJECTION_MATRIX*vec4(0.,0.,min(-.001,src.z+max(.028,src.w*1.14)),1.);
             depth_limit=face.z/face.w;
             #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
                 depth_limit=depth_limit*.5+.5;
@@ -200,30 +224,24 @@ public partial class Studio
                 origin=element<1.5?.52:(element<2.5?-.37:-.81);
                 float iris=element<1.5?.042:(element<2.5?.126:.067);
                 offset=aspect*iris*(sun?1.:size*2.35);
-                if(axis==0. || (!sun && light_rgba.w<.25)) offset=vec2(0.);
+                if(axis==0. || (!sun && col.w<.25)) offset=vec2(0.);
             }
             POSITION=vec4(ndc*origin+local*offset,1.,1.);
         }
 
         void fragment() {
-            // All elements sample the same disc, even the ghosts on the
-            // far side of the picture. No previous-frame visibility lag.
-            float visible=0.;
-            for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++) {
-                vec2 tap=light_uv+vec2(float(x),float(y))*sample_step;
-                float z=textureLod(scene_depth,tap,0.).r;
-                visible+=step(z,depth_limit+.0000001);
-            }
-            if(visible<.5) discard;
-            bool sun=source_view.w<0.;
+            // Compute the cheap analytic mask first so transparent quad corners
+            // skip all 9 scene_depth fetches.
+            bool sun=source_radius<0.;
             vec3 tint=light_rgba.rgb;
             vec3 rgb;
             if(element<.5) {
                 vec2 p=local*vec2(1.97,1.);
                 float r=length(p);
                 float falloff=1.-smoothstep(.51,1.,r);
-                float halo=exp(-4.3*r)*.32+exp(-11.*r)*.96;
                 float streak=exp(-abs(p.y)*65.-abs(p.x)*1.95)*(1.-smoothstep(1.,1.95,abs(p.x)));
+                if(falloff<=.0001 && streak<=.0005) discard;
+                float halo=exp(-4.3*r)*.32+exp(-11.*r)*.96;
                 vec2 rays=abs(vec2(p.x+p.y,p.x-p.y));
                 float star=exp(-min(rays.x,rays.y)*54.-r*4.6);
                 vec3 glass=mix(tint,vec3(.50,.73,1.),sun?.20:.12);
@@ -237,11 +255,22 @@ public partial class Studio
                 // A faint hexagonal iris, with a warmer outer reflection.
                 vec2 a=abs(local);
                 float r=max(a.y,dot(a,vec2(.866025,.5)));
+                if(r>.98) discard;
                 float rim=exp(-abs(r-.76)*16.);
                 float core=1.-smoothstep(.46,.93,r);
                 vec3 coat=element<1.5?vec3(.53,1.,.85):(element<2.5?vec3(.41,.70,1.):vec3(1.,.55,.29));
                 rgb=coat*(.076*core+.094*rim)*axis*(sun?1.12:.64*smoothstep(.25,.86,light_rgba.w));
             }
+            if(dot(rgb,rgb)<1e-7) discard;
+            // All elements sample the same disc, even the ghosts on the
+            // far side of the picture. No previous-frame visibility lag.
+            float visible=0.;
+            for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++) {
+                vec2 tap=light_uv+vec2(float(x),float(y))*sample_step;
+                float z=textureLod(scene_depth,tap,0.).r;
+                visible+=step(z,depth_limit+.0000001);
+            }
+            if(visible<.5) discard;
             ALBEDO=rgb*light_rgba.w*(visible/9.);
             ALPHA=1.;
         }

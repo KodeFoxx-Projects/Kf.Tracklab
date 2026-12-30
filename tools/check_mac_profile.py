@@ -1,4 +1,4 @@
-"""Verify first launch and restart of the exact 0.7 Mac package on hosted CI.
+"""Verify first launch and restart of the exact Mac package on hosted CI.
 
 Run before the archive smoke tests. Those redirect game storage to a scratch
 directory, but Godot can already have opened its own log under user://.
@@ -16,6 +16,15 @@ import tempfile
 
 from check_archives import FAULT, MAC_EXE, native_command, require, verify_pair
 
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def project_series():
+    project = (ROOT / "project.godot").read_text(encoding="utf-8")
+    match = re.search(r'^config/build_id="(\d+\.\d+)-\d{8}\.\d{6}"$', project, re.M)
+    require(match is not None, "Missing config/build_id in project.godot")
+    return match.group(1)
+
 
 def check_launch(result, current, previous, attempt):
     console = result.stdout.decode(errors="replace")
@@ -23,8 +32,8 @@ def check_launch(result, current, previous, attempt):
         return
     # Keep raw output and player identifiers on the runner. A signal before
     # the banner and a shutdown fault after opening storage need different fixes.
-    engine = current/"logs/godot.log"
-    runs = set((current/"runs").glob("tracklab-*.jsonl")) - previous
+    engine = current / "logs/godot.log"
+    runs = set((current / "runs").glob("tracklab-*.jsonl")) - previous
     stage = "before-banner"
     if "Godot Engine" in console:
         stage = "engine"
@@ -58,20 +67,21 @@ def seed(folder, name, limit):
     points = [dict(x=x, y=y, radius=35, kerb="auto") for x, y in ((0, 0), (500, 0), (500, 400), (0, 400))]
     session = {"version": 1, "circuit": {"name": name, "closed": True, "points": points,
                "width": 16, "autoKerbs": True, "pitEnabled": True, "pitSide": 1, "pitSegment": -1}}
-    files = {folder/"session.json": json.dumps(session).encode(),
-             folder/"preferences.cfg": f"[graphics]\nrender_limit={limit}\n".encode()}
+    files = {folder / "session.json": json.dumps(session).encode(),
+             folder / "preferences.cfg": f"[graphics]\nrender_limit={limit}\n".encode()}
     for path, data in files.items():
         with path.open("xb") as stream:
             stream.write(data)
     return files
 
 
-def exercise(game, support, manifest):
+def exercise(game, support, manifest, series=None):
+    series = series or project_series()
     channel = "Release" if manifest["version"].startswith("Release ") else "Preview"
-    base = support/"TrackLab-0.7"
-    current = base/channel
-    sibling = base/("Preview" if channel == "Release" else "Release")
-    legacy = support/"Godot/app_userdata/Kf.TrackLab"
+    base = support / f"TrackLab-{series}"
+    current = base / channel
+    sibling = base / ("Preview" if channel == "Release" else "Release")
+    legacy = support / "Godot/app_userdata/Kf.TrackLab"
     for folder in (current, sibling, legacy):
         require(folder.resolve() == folder and (not folder.exists() or
                 folder.is_dir() and not any(folder.iterdir())), "Expected a fresh Mac runner")
@@ -85,9 +95,9 @@ def exercise(game, support, manifest):
         result = subprocess.run([game, "--headless", "--audio-driver", "Dummy", "--quit-after", "12"],
                                 cwd=game.parent, timeout=90, stdout=subprocess.PIPE,
                                 stderr=subprocess.STDOUT)
-        check_launch(result, current, previous, number+1)
-        require((current/"logs/godot.log").is_file(), "Missing engine log in expected channel")
-        runs = set((current/"runs").glob("tracklab-*.jsonl"))
+        check_launch(result, current, previous, number + 1)
+        require((current / "logs/godot.log").is_file(), "Missing engine log in expected channel")
+        runs = set((current / "runs").glob("tracklab-*.jsonl"))
         require(len(runs - previous) == 1, "Expected one new native run")
         log, = runs - previous
         previous = runs
@@ -112,22 +122,24 @@ def exercise(game, support, manifest):
 
 
 def main():
+    series = project_series()
     require(sys.platform == "darwin" and os.getenv("GITHUB_ACTIONS") == "true" and
             os.getenv("RUNNER_ENVIRONMENT") == "github-hosted" and
-            os.getenv("GITHUB_REF") == "refs/heads/release/0.7", "Only for hosted 0.7 Mac CI")
+            os.getenv("GITHUB_REF") == f"refs/heads/release/{series}",
+            f"Only for hosted {series} Mac CI")
     import pwd
     home = Path(pwd.getpwuid(os.getuid()).pw_dir)
     require(home == Path.home() and home.name == "runner", "Expected an ephemeral runner account")
     script = Path(__file__).with_name("version.mjs").resolve()
     manifest = json.loads(subprocess.check_output(["node", script, "manifest"]))
-    require(manifest["buildId"].startswith("0.7-"), "Expected the 0.7 package")
+    require(manifest["buildId"].startswith(f"{series}-"), f"Expected the {series} package")
     files = verify_pair(Path(sys.argv[1]).resolve(), manifest)
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp).resolve()
         native_command("ditto", "-x", "-k", files["macOS"], root)
-        native_command("codesign", "--verify", "--deep", "--strict", root/"TrackLab.app")
-        channel = exercise(root/MAC_EXE, home/"Library/Application Support", manifest)
-        print(f"Native Mac 0.7 {channel} passed · fresh defaults, two restarts, intact markers")
+        native_command("codesign", "--verify", "--deep", "--strict", root / "TrackLab.app")
+        channel = exercise(root / MAC_EXE, home / "Library/Application Support", manifest, series=series)
+        print(f"Native Mac {series} {channel} passed · fresh defaults, two restarts, intact markers")
 
 
 if __name__ == "__main__":

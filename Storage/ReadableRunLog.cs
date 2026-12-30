@@ -108,7 +108,7 @@ internal sealed class ReadableRunLog : IDisposable
             output.WriteLine();
             output.Flush();
             TrimOldReports();
-            int errors = 0, warnings = 0, stalls = 0, laps = 0;
+            int errors = 0, warnings = 0, stalls = 0, laps = 0, designs = 0, designRejects = 0;
             await foreach (var e in queue.Reader.ReadAllAsync())
             {
                 switch (e.Kind)
@@ -117,6 +117,10 @@ internal sealed class ReadableRunLog : IDisposable
                     case "warning": warnings++; break;
                     case "stall": stalls++; break;
                     case "lap": laps++; break;
+                    case "design":
+                        designs++;
+                        if (e.Message.Contains("rejected", StringComparison.OrdinalIgnoreCase)) designRejects++;
+                        break;
                     case "tyres": continue;
                     case "session": output.WriteLine(); break;
                 }
@@ -132,7 +136,7 @@ internal sealed class ReadableRunLog : IDisposable
                 if (detail > 0) message = message[..detail];
                 output.WriteLine($"{e.Ms / 60000,3}:{e.Ms / 1000 % 60:00}.{e.Ms % 1000:000}   {e.Kind,-14} {message}");
                 if (e.Kind == "exit")
-                    output.WriteLine($"\nLap events {laps}   |   Errors {errors}   |   Warnings {warnings}   |   Stalls {stalls}");
+                    output.WriteLine($"\nLap events {laps}   |   Editor edits {designs} (rejected {designRejects})   |   Errors {errors}   |   Warnings {warnings}   |   Stalls {stalls}");
                 output.Flush();
             }
         }

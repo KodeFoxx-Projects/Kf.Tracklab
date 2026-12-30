@@ -268,7 +268,7 @@ public partial class Studio
         }
         if (!Plan) FloatBox(new Rect2(20,Header+20,54,54));
         IconButton(new(27,Header+(Plan?356:27),40,38),"line",ToggleGuide,"Racing line, braking estimates and sectors  ·  B",showGuide,true);
-        if (Plan) IconButton(new(27,Header+396,40,38),"forest",()=>Change(()=>track.Forest=!track.Forest),"Forest scenery and guardrails",track.Forest,true);
+        if (Plan) IconButton(new(27,Header+396,40,38),"forest",()=>{ bool on=!track.Forest; Change("Toggle forest",()=>track.Forest=on,$"forest={on}"); },"Forest scenery and guardrails",track.Forest,true);
         if (Plan) IconButton(new(27,Header+436,40,38),"height",ToggleElevation,"Edit elevation profile  ·  E",profile,true);
         float y=Size.Y-Footer-64;
         FloatBox(new Rect2(20,y,198,44));
@@ -328,7 +328,7 @@ public partial class Studio
         Label("TURNS",l+164,y+90,11,Dim,bold);
         Label(layout.Corners.ToString(),l+163,y+126,36,Text,display);
         Slider(l,y+190,w,"Track width",track.Width,12,22,Drag.Width);
-        Toggle(l,y+258,w-114,"Auto kerbs",track.AutoKerbs,()=>Change(()=>track.AutoKerbs=!track.AutoKerbs));
+        Toggle(l,y+258,w-114,"Auto kerbs",track.AutoKerbs,()=>{ bool on=!track.AutoKerbs; Change("Toggle auto kerbs",()=>track.AutoKerbs=on,$"autoKerbs={on}"); });
         var paint=new Rect2(r-104,y+241,104,34);
         Box(paint,Hot(paint)?Hover:Ink,6);
         KerbSample(new(paint.Position+new Vector2(7,8),new(32,18)),KerbStyle.From(track),1);
@@ -342,14 +342,14 @@ public partial class Studio
         {
             Label("Pit side",l,cy+17,14,Dim);
             Choice(new Rect2(r-148,cy,148,34),new[]{"Left","Right"},layout.PitSide<0?0:1,
-                n=>Change(()=>{ track.PitSide=n==0?-1:1; if(layout.PitSegment>=0) track.PitSegment=layout.PitSegment; }));
+                n=>{ int side=n==0?-1:1; Change("Set pit side",()=>{ track.PitSide=side; if(layout.PitSegment>=0) track.PitSegment=layout.PitSegment; },$"side={(side<0?"left":"right")}"); });
             string value=track.PitSegment<0?"Automatic":$"After {track.PitSegment+1:00}";
             Label("Start straight",l,cy+56,14,Dim);
             Rect2 select = new(r-126,cy+38,126,36);
             if (Hot(select)) Box(select,Hover,6);
             Label(value,r-24,cy+56,14,Text,bold,1);
             Icon(track.PitSegment<0?"draw":"close",new(r-9,cy+56),Dim,16);
-            Register(select,()=>{ if(track.PitSegment<0) SetMode(Mode.Pit); else Change(()=>track.PitSegment=-1); },
+            Register(select,()=>{ if(track.PitSegment<0) SetMode(Mode.Pit); else Change("Reset start straight",()=>track.PitSegment=-1); },
                 track.PitSegment<0?"Choose a start straight":"Reset to longest straight");
             cy+=83;
         }
@@ -418,7 +418,7 @@ public partial class Studio
         Center(number,label,13,actual.HasValue?Warning:Text,bold);
         if(banking)
         {
-            Register(label,()=>{ if(value!=0) Change(()=>track.Points[selected]=track.Points[selected] with { Banking=0 }); },
+            Register(label,()=>{ if(value!=0) Change("Reset banking",()=>track.Points[selected]=track.Points[selected] with { Banking=0 },$"point={selected+1}"); },
                 "Reset banking to level");
             if(!actual.HasValue) Label(value==0?"Level":value<0?"Left":"Right",label.Position.X-8,y,13,Dim,medium,1);
         }

@@ -46,13 +46,18 @@ public partial class CircuitWorld
         RaceSun=hour==13?SunDirection:Basis.FromEuler(_raceTilt*(Mathf.Pi/180)).Z;
         if(_sun!=null && _perspective) _sun.RotationDegrees=_raceTilt;
         _finish.SetShaderParameter(DarknessParam,Darkness);
+        _lawnPaint.SetShaderParameter(DarknessParam,Darkness);
+        _woodlandPaint.SetShaderParameter(DarknessParam,Darkness);
         foreach(var material in _seatPaint) material.SetShaderParameter(DarknessParam,Darkness);
         _finish.SetShaderParameter(SunParam,RaceSun);
+        _lawnPaint.SetShaderParameter(SunParam,RaceSun);
+        _woodlandPaint.SetShaderParameter(SunParam,RaceSun);
         if(moving)
             RenderingServer.GlobalShaderParameterSet(ClockSun,new Vector4(RaceSun.X,RaceSun.Y,RaceSun.Z,Darkness));
         if(!moving || changed)
         {
             UpdateFloodlights();
+            SyncFloodlights();
             _skyMaterial?.SetShaderParameter("live_clock",moving);
             _skyMaterial?.SetShaderParameter(DarknessParam,Darkness);
             _skyMaterial?.SetShaderParameter("sun_direction",RaceSun);
@@ -69,6 +74,8 @@ public partial class CircuitWorld
         if(_detailedLight==detailed) return;
         _detailedLight=detailed;
         _finish.SetShaderParameter("detailed_light",detailed);
+        _lawnPaint.SetShaderParameter("detailed_light",detailed);
+        _woodlandPaint.SetShaderParameter("detailed_light",detailed);
         _skyMaterial?.SetShaderParameter("detailed_light",detailed);
         SetShadowRange();
         UpdateDaylight();
@@ -87,7 +94,7 @@ public partial class CircuitWorld
         _sun.DirectionalShadowSplit2=.23f;
         _sun.DirectionalShadowSplit3=.49f;
         _sun.DirectionalShadowFadeStart=.72f;
-        _sun.DirectionalShadowBlendSplits=true;
+        _sun.DirectionalShadowBlendSplits=_detailedLight;
         _sun.ShadowBias=_detailedLight?.095f:.065f;
         _sun.ShadowNormalBias=_detailedLight?1.55f:1.25f;
     }
@@ -112,6 +119,7 @@ public partial class CircuitWorld
                 .Lerp(new Color("baccf7"),Mathf.SmoothStep(.5f,1,dark));
             _sun.ShadowOpacity*=1-dark;
         }
+        _sun.ShadowEnabled=_perspective && _shadows && _sun.ShadowOpacity>.01f;
         _air.FogLightColor=new Color("abc2d3").Lerp(new Color("94a4b4"),rain)
             .Lerp(new Color("eadac3"),.34f*sun).Lerp(new Color("192843"),dark);
         if(_canopyLight!=null)

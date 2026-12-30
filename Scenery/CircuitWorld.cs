@@ -16,6 +16,46 @@ public partial class CircuitWorld : Node3D
     private bool _daytona;
     private Batch _batch => _coarse ? _overview : _full;
     private readonly ShaderMaterial _finish = new();
+    private readonly ShaderMaterial _lawnPaint = new();
+    private readonly ShaderMaterial _woodlandPaint = new();
+    private ImageTexture? _syncedFloodMap;
+    private bool _syncedPreviewLamps = true;
+    private float? _lawnMirrorLevel;
+    private bool _lawnMirrorBound;
+
+    private void SyncFloodlights()
+    {
+        bool active = _previewLamps && _floodMap != null;
+        if (_syncedFloodMap == _floodMap && _syncedPreviewLamps == _previewLamps) return;
+        _syncedFloodMap = _floodMap;
+        _syncedPreviewLamps = _previewLamps;
+        Variant map = active ? Variant.From(_floodMap!) : default;
+        _lawnPaint.SetShaderParameter("flood_map", map);
+        _woodlandPaint.SetShaderParameter("flood_map", map);
+        if (active)
+        {
+            using var bounds = _finish.GetShaderParameter("flood_bounds");
+            _lawnPaint.SetShaderParameter("flood_bounds", bounds);
+            _woodlandPaint.SetShaderParameter("flood_bounds", bounds);
+        }
+    }
+
+    private void SyncMirror()
+    {
+        if (!_lawnMirrorBound && _mirror != null)
+        {
+            _lawnMirrorBound = true;
+            _lawnPaint.SetShaderParameter("water_view", _mirror.GetTexture());
+        }
+        if (_lawnMirrorLevel == _mirrorLevel) return;
+        _lawnMirrorLevel = _mirrorLevel;
+        if (_mirrorLevel is float y)
+        {
+            _lawnPaint.SetShaderParameter("water_level", y);
+            _lawnPaint.SetShaderParameter("water_reflect", true);
+        }
+        else _lawnPaint.SetShaderParameter("water_reflect", false);
+    }
     private int _crowdLevel=2;
     private readonly StringName _forestParam = new("forest");
     private readonly TerrainHeightField _terrain = new();
@@ -98,19 +138,23 @@ public partial class CircuitWorld : Node3D
             _air.FogDepthEnd=roadFog.Value.End+1.75f*height;
             _air.FogDepthBegin=roadFog.Value.Begin+.9f*height;
             _finish.SetShaderParameter("flight_height",height);
+            _lawnPaint.SetShaderParameter("flight_height",height);
+            _woodlandPaint.SetShaderParameter("flight_height",height);
         }
         else if(roadFog is {} fog)
         {
             _air.FogDepthBegin=fog.Begin;
             _air.FogDepthEnd=fog.End;
             _finish.SetShaderParameter("flight_height",0f);
+            _lawnPaint.SetShaderParameter("flight_height",0f);
+            _woodlandPaint.SetShaderParameter("flight_height",0f);
             roadFog=null;
         }
     }
     public void Shadows(bool enabled)
     {
         _shadows=enabled;
-        if(_sun!=null) _sun.ShadowEnabled=_perspective && enabled;
+        if(_sun!=null) _sun.ShadowEnabled=_perspective && enabled && _sun.ShadowOpacity>.01f;
     }
 
     private void Sunlight(bool perspective)
@@ -118,6 +162,7 @@ public partial class CircuitWorld : Node3D
         if (_sun == null || _perspective == perspective) return;
         _perspective = perspective;
         UpdateFloodlights();
+        SyncFloodlights();
         _sun.ShadowEnabled = perspective && _shadows;
         _air.FogEnabled = perspective;
         // The visible disk and woodland shafts share this direction.
@@ -135,6 +180,8 @@ public partial class CircuitWorld : Node3D
         _midrandPaint?.Dispose();
         _clothMaterial?.Dispose();
         foreach(var material in _seatPaint) material.Dispose();
+        _lawnPaint.Dispose();
+        _woodlandPaint.Dispose();
         _finish.Dispose();
     }
 
@@ -388,17 +435,21 @@ public partial class CircuitWorld : Node3D
                     }
                 } else if (!plan && UV.x < -.5) discard;
                 if (city && xz.x+.31*xz.y > -525. && UV.x > 1.5 && UV.x < 2.5) {
-                    vec2 block = fract(xz*vec2(.52,1.04));
-                    float seam = min(abs(block.x-.5),abs(block.y-.5));
-                    rgb = vec3(.55,.54,.51) + noise(xz*.4)*.06 -
-                        .08*(1.-smoothstep(.0,.026,seam))*(1.-smoothstep(.05,.5,px));
+                    rgb = vec3(.55,.54,.51) + noise(xz*.4)*.06;
+                    if (px < .5) {
+                        vec2 block = fract(xz*vec2(.52,1.04));
+                        float seam = min(abs(block.x-.5),abs(block.y-.5));
+                        rgb -= .08*(1.-smoothstep(.0,.026,seam))*(1.-smoothstep(.05,.5,px));
+                    }
                 } else if (UV.x > 1.5 && UV.x < 2.5) {
                     // Repeating mower passes under a broader, irregular sweep of colour.
-                    float swath = dot(xz, vec2(0.139, -0.066));
-                    float stripe = smoothstep(-0.15,0.15,sin(swath)) - 0.5;
                     float meadow = noise(xz * 0.007) + 0.6 * noise(xz * 0.021);
                     rgb += meadow * vec3(0.119,0.093,0.038);
-                    rgb += (stripe * 0.030 + noise(xz * .19) * 0.032) * (1.-smoothstep(3.,16.,px));
+                    if (px < 16.) {
+                        float swath = dot(xz, vec2(0.139, -0.066));
+                        float stripe = smoothstep(-0.15,0.15,sin(swath)) - 0.5;
+                        rgb += (stripe * 0.030 + noise(xz * .19) * 0.032) * (1.-smoothstep(3.,16.,px));
+                    }
                     float dry = smoothstep(.18,.48,noise(xz*.012 + 13.));
                     rgb += dry*vec3(.09,.043,-.004);
                     if(!plan) {
@@ -419,10 +470,12 @@ public partial class CircuitWorld : Node3D
                         }
                         if(verge_coords.z>0.) {
                             float wear=texture(verge_grid,(xz-verge_coords.xy)*verge_coords.zw).r;
-                            float cut=smoothstep(.055,.92,wear*(.90+.42*noise(xz*2.7)));
-                            vec3 straw=vec3(.37,.33,.18)+stubble*.27;
-                            vec3 soil=vec3(.27,.224,.15)+thatch*.29;
-                            rgb=mix(rgb,mix(straw,soil,cut),cut*.78);
+                            if(wear>.04) {
+                                float cut=smoothstep(.055,.92,wear*(.90+.42*noise(xz*2.7)));
+                                vec3 straw=vec3(.37,.33,.18)+stubble*.27;
+                                vec3 soil=vec3(.27,.224,.15)+thatch*.29;
+                                rgb=mix(rgb,mix(straw,soil,cut),cut*.78);
+                            }
                         }
                     }
                     if(highveld) rgb+=mix(vec3(.155,.012,-.093),vec3(-.072,-.025,-.054),wetness);
@@ -438,9 +491,9 @@ public partial class CircuitWorld : Node3D
                     rgb = elevation<.10 ? vec3(.32,.33,.32) : rgb+fold*.13;
                 } else if (UV.x > 4.5) {
                     float bed = noise(xz*.035)*.12 + noise(xz*.12)*.048;
-                    float pebble = noise(xz*4.8)*.21*(1.-smoothstep(.1,.55,px));
+                    float pebble = px<.55 ? noise(xz*4.8)*.21*(1.-smoothstep(.1,.55,px)) : 0.;
                     rgb += vec3(bed*.7,bed,bed*.9) + pebble;
-                    if(surface_detail && !plan)
+                    if(surface_detail && !plan && px<.56)
                         rgb+=.14*(swatch(2.,7.,xz,6.,px)-.5)*(1.-smoothstep(.18,.56,px));
                 } else if (UV.x > 3.5) {
                     // One road mesh even when a strip has been repaved. The
@@ -480,7 +533,7 @@ public partial class CircuitWorld : Node3D
                         vec2 fracture_uv=vec2(-xz.y,xz.x)*.109+.033*vec2(mottling,fleck);
                         float fracture=texture(fracture_map,fracture_uv).g;
                         float cracks=smoothstep(.15,.83,.33-tone+mottling)*max(0.,.41-fracture);
-                        float brush=noise(local*vec2(4.5,.38))*(1.-smoothstep(.03,.24,px));
+                        float brush=px<.24?noise(local*vec2(4.5,.38))*(1.-smoothstep(.03,.24,px)):0.;
                         float shoulder=smoothstep(.74,.99,abs(UV.y)+.08*mottling);
                         rgb=rgb*vec3(2.39,2.34,2.30)+tone*.036;
                         rgb+=(stone-.52)*vec3(.30,.34,.36)+grains*.23+.065*mottling+.029*brush;
@@ -550,7 +603,7 @@ public partial class CircuitWorld : Node3D
                         rgb*=1.-rubber*(.42+.04*fleck+.025*sin(local.y*23.));
                     }
                     rgb += 0.009 * noise(xz * 0.13);
-                    if (airfield) {
+                    if (airfield && px < 1.9) {
                         // Old centre dashes and paired aiming blocks survive the
                         // conversion to a circuit. Keep the timing grid legible.
                         float y = abs(abs(xz.y)-430.);
@@ -587,7 +640,7 @@ public partial class CircuitWorld : Node3D
                         float light = smoothstep(-width*.45,width*.45,sin(UV.y*.785398));
                         rgb = daytona_kerbs ? mix(rgb,vec3(1.,.808,.133),light) : mix(kerb_stripe,kerb_band,light);
                     }
-                    if (kerb_emblem) {
+                    if (kerb_emblem && px < .38) {
                         float across = (UV.x-3.)*4.5;
                         vec2 uv = vec2(emblem,across);
                         float mark = max(abs(abs(emblem+across*.42)-.31)-.18,abs(across)-.70);
@@ -603,7 +656,7 @@ public partial class CircuitWorld : Node3D
                         vec3 ink = dot(rgb,vec3(.21,.72,.07))>.55 ? vec3(.06,.08,.12) : vec3(.98);
                         rgb = mix(rgb,ink,(1.-smoothstep(-edge,edge,mark))*(1.-smoothstep(.11,.38,px)));
                     }
-                    if (airfield) {
+                    if (airfield && px < .2) {
                         // Bolted temporary modules follow the artist's paint
                         // and the same 2.25 m contact ribbon as a permanent kerb.
                         float joint = abs(mod(UV.y+.75,1.5)-.75);
@@ -616,21 +669,26 @@ public partial class CircuitWorld : Node3D
                     // Rubber and chipped paint follow distance and offset on
                     // each fitted kerb, including hand-edited grades and radii.
                     float acrossEdge=(UV.x-2.75)*4.5;
-                    if(surface_detail && !plan) {
+                    if(surface_detail && !plan && px < .46) {
                         float chips=swatch(2.,6.,vec2(UV.y,acrossEdge),6.,px).g;
                         rgb*=1.-.27*(1.-smoothstep(.11,.29,chips))*(1.-smoothstep(.14,.46,px));
                     }
-                    float line=.39+.13*sin(UV.y*.31);
-                    float worn=1.-smoothstep(.043,.235,abs(acrossEdge-line));
-                    float patch=noise(vec2(acrossEdge*6.,UV.y*.49));
-                    rgb*=1.-(.17+.22*patch)*worn*(1.-smoothstep(.06,.32,px));
+                    if(px < .32) {
+                        float line=.39+.13*sin(UV.y*.31);
+                        float worn=1.-smoothstep(.043,.235,abs(acrossEdge-line));
+                        if(worn > 0.) {
+                            float patch=noise(vec2(acrossEdge*6.,UV.y*.49));
+                            rgb*=1.-(.17+.22*patch)*worn*(1.-smoothstep(.06,.32,px));
+                        }
+                    }
                     rgb += rib*.042;
-                } else if(UV.x>.5 && surface_detail && !plan) {
+                } else if(UV.x>.5 && surface_detail && !plan && px < .53) {
                     rgb+=.12*(swatch(2.,5.,xz,6.,px).g-.45)*(1.-smoothstep(.11,.53,px));
                 }
-                if (UV.x > 0.5) {
-                    float grain = noise(xz*.68) * .028 + noise(xz*9.) * .074 * (1.-smoothstep(.045,.22,px));
-                    grain += noise(xz*37.)*.077*(1.-smoothstep(.006,.05,px));
+                if (UV.x > 0.5 && px < 4.) {
+                    float grain = noise(xz*.68) * .028;
+                    if (px < .22) grain += noise(xz*9.) * .074 * (1.-smoothstep(.045,.22,px));
+                    if (px < .05) grain += noise(xz*37.) * .077 * (1.-smoothstep(.006,.05,px));
                     rgb += grain * (1.-smoothstep(1.,4.,px));
                 }
                 if(scenery_grid.z>0. && UV.x>1.5 && UV.x<2.5) {
@@ -673,7 +731,7 @@ public partial class CircuitWorld : Node3D
                             // Break up only the pool edges at sub-cell scales.
                             float bulk=water_coords.x>0.?water_coords.w:water;
                             float relative=water/max(.08,bulk);
-                            float edge=noise(xz*.72)*(1.-smoothstep(.15,.80,px));
+                            float edge=px<.80?noise(xz*.72)*(1.-smoothstep(.15,.80,px)):0.;
                             pool=smoothstep(.90,1.04,relative+.16*edge);
                             // The same wheel groove can stay damp after a downpour.
                             // Keep its texture as the bulk reservoir drains away.
@@ -682,7 +740,7 @@ public partial class CircuitWorld : Node3D
                             film=smoothstep(.01,.72,water)*(.60+.40*pool)*(1.-.63*cleared);
                             rgb*=1.-film*(.33+.21*pool);
                             // Low cloud still reflects in patches under full cover.
-                            swell=noise(xz*.22)*(1.-smoothstep(.50,1.8,px));
+                            swell=px<1.8?noise(xz*.22)*(1.-smoothstep(.50,1.8,px)):0.;
                         }
                         if(detailed_light) {
                             // Catch the low sun along polished rubber. A broad dry
@@ -693,7 +751,7 @@ public partial class CircuitWorld : Node3D
                                 // Reflect the sky gradient in the banked surface.
                                 // Water gathers off the wheel paths. Fade the
                                 // short ripples before they can shimmer at speed.
-                                float ripple=noise(xz*2.7)*(1.-smoothstep(.03,.24,px))*(.18+.82*wetness)*gloss;
+                                float ripple=px<.24?noise(xz*2.7)*(1.-smoothstep(.03,.24,px))*(.18+.82*wetness)*gloss:0.;
                                 vec3 normal=normalize(up+vec3(ripple,0.,swell*gloss)*.043);
                                 ray=reflect(-eye,normal);
                                 float angle=clamp(1.-abs(dot(eye,normal)),0.,1.);
@@ -781,13 +839,250 @@ public partial class CircuitWorld : Node3D
                 }
             }
             """ };
-        _terrain.Attach(this,_finish);
+        // Dedicated opaque shaders for the terrain heightfield and woodland
+        // groves. Removing every discard restores hardware Early-Z/Hi-Z.
+        _lawnPaint.Shader = RaceCar.SharedShader(this, "_tracklab_lawn", """
+            shader_type spatial;
+            render_mode ambient_light_disabled, cull_disabled, fog_disabled;
+            varying vec2 xz;
+            uniform sampler2D verge_map : filter_linear_mipmap, repeat_enable;
+            uniform sampler2D surface_atlas : filter_linear_mipmap, repeat_disable;
+            uniform bool surface_detail = true;
+            uniform float dressing;
+            uniform sampler2D verge_grid : filter_linear, repeat_disable;
+            uniform vec4 verge_coords;
+            uniform bool forest;
+            uniform float flight_height = 0.;
+            uniform bool city;
+            uniform bool highveld;
+            uniform float darkness;
+            uniform sampler2D flood_map : hint_default_black, filter_linear, repeat_disable;
+            uniform vec4 flood_bounds;
+            uniform vec3 light_direction = vec3(-.62,.221,-.78);
+            uniform bool detailed_light;
+            uniform float wetness;
+            uniform float overcast;
+            global uniform vec2 tracklab_cloud_drift;
+
+            float rand2(vec2 p) {
+                vec3 a = fract(p.xyx * vec3(0.1031, 0.1030, 0.0973));
+                a += dot(a, a.yzx + 33.33);
+                return fract((a.x + a.y) * a.z);
+            }
+            float noise(vec2 p) {
+                vec2 i = floor(p);
+                vec2 f = fract(p);
+                f = f*f*(3.0-2.0*f);
+                return mix(mix(rand2(i),rand2(i+vec2(1,0)),f.x),
+                           mix(rand2(i+vec2(0,1)),rand2(i+vec2(1)),f.x), f.y) - 0.5;
+            }
+            vec3 swatch(float family,float style,vec2 metres,float size,float px) {
+                vec2 cell=vec2(mod(style,8.),family);
+                vec2 uv=(cell+(.0625+.875*fract(metres/size)))/vec2(8.,5.);
+                float mip=clamp(log2(max(1.,px*224./size)),0.,4.);
+                return textureLod(surface_atlas,uv,mip).rgb;
+            }
+            float work_area(float key) {
+                return smoothstep(.0,.13,.5-abs(fract(key)-.5));
+            }
+            """ + "\n" + DecorationShader + "\n" + WaterShader + "\n" + """
+            void vertex() {
+                xz = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
+            }
+            void fragment() {
+                vec3 rgb = COLOR.rgb;
+                float px = length(fwidth(xz));
+                bool plan = PROJECTION_MATRIX[3][3] > .5;
+                if (city && xz.x+.31*xz.y > -525.) {
+                    rgb = vec3(.55,.54,.51) + noise(xz*.4)*.06;
+                    if (px < .5) {
+                        vec2 block = fract(xz*vec2(.52,1.04));
+                        float seam = min(abs(block.x-.5),abs(block.y-.5));
+                        rgb -= .08*(1.-smoothstep(.0,.026,seam))*(1.-smoothstep(.05,.5,px));
+                    }
+                } else {
+                    float meadow = noise(xz * 0.007) + 0.6 * noise(xz * 0.021);
+                    rgb += meadow * vec3(0.119,0.093,0.038);
+                    if (px < 16.) {
+                        float swath = dot(xz, vec2(0.139, -0.066));
+                        float stripe = smoothstep(-0.15,0.15,sin(swath)) - 0.5;
+                        rgb += (stripe * 0.030 + noise(xz * .19) * 0.032) * (1.-smoothstep(3.,16.,px));
+                    }
+                    float dry = smoothstep(.18,.48,noise(xz*.012 + 13.));
+                    rgb += dry*vec3(.09,.043,-.004);
+                    if(!plan) {
+                        vec3 stubble=texture(verge_map,xz*.27).rgb;
+                        vec3 thatch=texture(verge_map,vec2(xz.y,-xz.x)*.084).rgb;
+                        float tuft=mix(stubble.g,thatch.g,.5+.42*meadow);
+                        rgb+=clamp(tuft-.21,-.18,.27)*vec3(.44,.69,.32);
+                        rgb+=clamp(stubble.g-stubble.r,-.14,.20)*vec3(-.25,.25,-.1);
+                        if(surface_detail && px<.85) {
+                            float region=4.*meadow+2.*dry+.41*noise(xz*.046);
+                            float style=dressing+floor(region)*3.;
+                            vec2 farm=vec2(.8*xz.x+.6*xz.y,-.6*xz.x+.8*xz.y);
+                            vec3 turf=swatch(3.,style,xz,6.,px);
+                            vec3 field=swatch(4.,style+1.,farm,12.,px);
+                            float far_bank=UV.y>0.?smoothstep(12.,42.,UV.y+meadow*8.):smoothstep(.17,.55,abs(meadow));
+                            vec3 cover=mix(turf,field,far_bank);
+                            rgb=mix(rgb,cover,.29*work_area(region)*(1.-smoothstep(.24,.85,px)));
+                        }
+                        if(verge_coords.z>0.) {
+                            float wear=texture(verge_grid,(xz-verge_coords.xy)*verge_coords.zw).r;
+                            if(wear>.04) {
+                                float cut=smoothstep(.055,.92,wear*(.90+.42*noise(xz*2.7)));
+                                vec3 straw=vec3(.37,.33,.18)+stubble*.27;
+                                vec3 soil=vec3(.27,.224,.15)+thatch*.29;
+                                rgb=mix(rgb,mix(straw,soil,cut),cut*.78);
+                            }
+                        }
+                    }
+                    if(highveld) rgb+=mix(vec3(.155,.012,-.093),vec3(-.072,-.025,-.054),wetness);
+                    if (forest) {
+                        float shadow = smoothstep(-.4,.29,noise(xz*.005 + 31.)+.5*meadow);
+                        rgb *= 1.-shadow*.29;
+                    }
+                }
+                if (px < 4.) {
+                    float grain = noise(xz*.68) * .028;
+                    if (px < .22) grain += noise(xz*9.) * .074 * (1.-smoothstep(.045,.22,px));
+                    if (px < .05) grain += noise(xz*37.) * .077 * (1.-smoothstep(.006,.05,px));
+                    rgb += grain * (1.-smoothstep(1.,4.,px));
+                }
+                if(scenery_grid.z>0.) {
+                    vec2 paint=scenery(xz);
+                    if(paint.y>.0 && paint.x<.25) {
+                        float shore=paint.y+.065*noise(xz*.68);
+                        vec3 bank=mix(vec3(.39,.47,.30),vec3(.57,.50,.37),smoothstep(.10,.48,shore));
+                        rgb=mix(rgb,bank,smoothstep(.02,.25,shore));
+                        vec3 pool=vec3(.17,.36,.39);
+                        if(!plan && shore>.45) {
+                            float facade_y=(INV_VIEW_MATRIX*vec4(VERTEX,1.)).y;
+                            pool=water_colour(pool,xz,facade_y,.69,px,
+                                normalize(mat3(INV_VIEW_MATRIX)*VIEW),SCREEN_UV);
+                        }
+                        rgb=mix(rgb,pool,smoothstep(.45,.69,shore));
+                    }
+                }
+                if (!plan) {
+                    vec3 eye = normalize(mat3(INV_VIEW_MATRIX) * VIEW);
+                    vec3 sun = normalize(light_direction);
+                    float distance_m = max(0.,length(VERTEX)-12.-.89*flight_height);
+                    float mist = 1.-exp(-distance_m*(highveld ? .00135 : city ? .00155 : forest ? .0034 : .0026));
+                    float forward = pow(max(0.,dot(-eye,sun)),7.);
+                    vec3 veil = vec3(.697,.704,.772)+vec3(.29,.052,-.128)*forward;
+                    if(wetness>0.) {
+                        veil=mix(veil,vec3(.56,.64,.71),min(1.,wetness*2.));
+                        mist=1.-(1.-mist)*exp(-distance_m*wetness*.003);
+                    }
+                    if(highveld) veil=mix(veil,vec3(.46,.59,.70),.55);
+                    if(darkness>0.) {
+                        veil+=vec3(.33,.05,-.13)*forward*(1.-abs(2.*darkness-1.));
+                        vec3 surface=rgb;
+                        rgb*=mix(vec3(1.),vec3(.26,.35,.53),darkness);
+                        if(darkness>.32) {
+                            float pool=texture(flood_map,(xz-flood_bounds.xy)*flood_bounds.zw).r;
+                            pool*=smoothstep(.32,.5,darkness);
+                            vec3 diffuse=min(surface,vec3(.52))*(1.-.32*wetness);
+                            rgb+=pool*darkness*vec3(.93,.97,1.)*(.08+diffuse*.92);
+                        }
+                        veil*=mix(vec3(1.),vec3(.14,.20,.31),darkness);
+                    }
+                    rgb = mix(rgb,veil,mist);
+                }
+                vec3 tint = OUTPUT_IS_SRGB ? rgb : pow(max(rgb, vec3(0.0)), vec3(2.2));
+                ALBEDO = plan ? vec3(0.) : tint;
+                EMISSION = plan ? tint : vec3(0.);
+            }
+            void light() {
+                if (LIGHT_IS_DIRECTIONAL) {
+                    vec3 light=mix(vec3(.39,.48,.62),vec3(1.16,1.035,.85),ATTENUATION);
+                    if(detailed_light) {
+                        vec3 fill=vec3(.51,.61,.77);
+                        vec3 sunlight=vec3(1.15,1.035,.88);
+                        light=mix(fill,sunlight,ATTENUATION);
+                    }
+                    DIFFUSE_LIGHT += mix(light,vec3(.73,.83,.94),wetness*.88);
+                }
+            }
+            """);
+        _woodlandPaint.Shader = RaceCar.SharedShader(this, "_tracklab_woodland", """
+            shader_type spatial;
+            render_mode ambient_light_disabled, cull_disabled, fog_disabled;
+            varying vec2 xz;
+            uniform bool forest;
+            uniform bool city;
+            uniform bool highveld;
+            uniform float flight_height = 0.;
+            uniform float darkness;
+            uniform sampler2D flood_map : hint_default_black, filter_linear, repeat_disable;
+            uniform vec4 flood_bounds;
+            uniform vec3 light_direction = vec3(-.62,.221,-.78);
+            uniform bool detailed_light;
+            uniform float wetness;
+
+            void vertex() {
+                xz = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
+            }
+            void fragment() {
+                vec3 rgb = COLOR.rgb;
+                bool plan = PROJECTION_MATRIX[3][3] > .5;
+                if (UV.x > 6.5) {
+                    rgb = mix(rgb, vec3(.33,.48,.29),.40);
+                }
+                if (!plan) {
+                    vec3 eye = normalize(mat3(INV_VIEW_MATRIX) * VIEW);
+                    vec3 sun = normalize(light_direction);
+                    float distance_m = max(0.,length(VERTEX)-12.-.89*flight_height);
+                    float mist = 1.-exp(-distance_m*(highveld ? .00135 : city ? .00155 : forest ? .0034 : .0026));
+                    float forward = pow(max(0.,dot(-eye,sun)),7.);
+                    vec3 veil = vec3(.697,.704,.772)+vec3(.29,.052,-.128)*forward;
+                    if(wetness>0.) {
+                        veil=mix(veil,vec3(.56,.64,.71),min(1.,wetness*2.));
+                        mist=1.-(1.-mist)*exp(-distance_m*wetness*.003);
+                    }
+                    if(highveld) veil=mix(veil,vec3(.46,.59,.70),.55);
+                    if(darkness>0.) {
+                        veil+=vec3(.33,.05,-.13)*forward*(1.-abs(2.*darkness-1.));
+                        vec3 surface=rgb;
+                        rgb*=mix(vec3(1.),vec3(.26,.35,.53),darkness);
+                        if(darkness>.32) {
+                            float pool=texture(flood_map,(xz-flood_bounds.xy)*flood_bounds.zw).r;
+                            pool*=smoothstep(.32,.5,darkness);
+                            vec3 diffuse=min(surface,vec3(.52))*(1.-.32*wetness);
+                            rgb+=pool*darkness*vec3(.93,.97,1.)*(.08+diffuse*.92);
+                        }
+                        veil*=mix(vec3(1.),vec3(.14,.20,.31),darkness);
+                    }
+                    rgb = mix(rgb,veil,mist);
+                }
+                vec3 tint = OUTPUT_IS_SRGB ? rgb : pow(max(rgb, vec3(0.0)), vec3(2.2));
+                ALBEDO = plan ? vec3(0.) : tint;
+                EMISSION = plan ? tint : vec3(0.);
+            }
+            void light() {
+                if (LIGHT_IS_DIRECTIONAL) {
+                    vec3 light=mix(vec3(.39,.48,.62),vec3(1.16,1.035,.85),ATTENUATION);
+                    if(detailed_light) {
+                        vec3 fill=vec3(.51,.61,.77);
+                        vec3 sunlight=vec3(1.15,1.035,.88);
+                        light=mix(fill,sunlight,ATTENUATION);
+                    }
+                    DIFFUSE_LIGHT += mix(light,vec3(.73,.83,.94),wetness*.88);
+                }
+            }
+            """);
+        _terrain.Attach(this,_lawnPaint);
+        var grassTex = Imports.Grass ??= GD.Load<Texture2D>("res://Assets/Paving/sparse_grass.jpg");
+        var surfaceAtlas = Imports.Surfaces ??= GD.Load<Texture2D>("res://Assets/Paving/surface_atlas.jpg");
         _finish.SetShaderParameter("aggregate_map",Imports.Aggregate??=GD.Load<Texture2D>("res://Assets/Paving/worn_asphalt.jpg"));
         _finish.SetShaderParameter("slab_map",Imports.Slabs??=GD.Load<Texture2D>("res://Assets/Paving/dirty_concrete.jpg"));
         _finish.SetShaderParameter("fracture_map",Imports.Cracks??=GD.Load<Texture2D>("res://Assets/Paving/cracked_concrete.jpg"));
-        _finish.SetShaderParameter("verge_map",Imports.Grass??=GD.Load<Texture2D>("res://Assets/Paving/sparse_grass.jpg"));
-        _finish.SetShaderParameter("surface_atlas",Imports.Surfaces??=GD.Load<Texture2D>("res://Assets/Paving/surface_atlas.jpg"));
+        _finish.SetShaderParameter("verge_map",grassTex);
+        _finish.SetShaderParameter("surface_atlas",surfaceAtlas);
         _finish.SetShaderParameter("surface_detail",!_economy);
+        _lawnPaint.SetShaderParameter("verge_map",grassTex);
+        _lawnPaint.SetShaderParameter("surface_atlas",surfaceAtlas);
+        _lawnPaint.SetShaderParameter("surface_detail",!_economy);
         _surface.MaterialOverride = _finish;
         _finish.SetShaderParameter("crowd_level",_crowdLevel);
         _surface.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
@@ -808,11 +1103,17 @@ public partial class CircuitWorld : Node3D
         _roadLength=layout.Length;
         _wearRoad=layout.Road;
         _finish.SetShaderParameter("pavement",new Vector3(c.Width*.5f,RoadPaving.SlabLength,RoadPaving.Pattern(c)));
-        _finish.SetShaderParameter("dressing",(float)RoadPaving.Dressing(c));
+        float dressing = (float)RoadPaving.Dressing(c);
+        _finish.SetShaderParameter("dressing",dressing);
+        _lawnPaint.SetShaderParameter("dressing",dressing);
         _finish.SetShaderParameter(_forestParam,c.Forest);
+        _lawnPaint.SetShaderParameter(_forestParam,c.Forest);
+        _woodlandPaint.SetShaderParameter(_forestParam,c.Forest);
         bool airfield = c.VenueId == Heathrow.Id;
         bool city = c.VenueId == Antwerp.Id;
         _finish.SetShaderParameter("city",city);
+        _lawnPaint.SetShaderParameter("city",city);
+        _woodlandPaint.SetShaderParameter("city",city);
         _venue=Architecture(c);
         _daytona=c.VenueId==Daytona.Id;
         _finish.SetShaderParameter("airfield",airfield);
@@ -820,7 +1121,11 @@ public partial class CircuitWorld : Node3D
             c.VenueId is Snetterton.Id or Kyalami.Id or Fiorano.Id or Monza.Id or Lommel.Id);
         SetTimeOfDay(TrackTime.Day);
         ResetFloodlights(postcard?null:layout,c.Width*.5f);
-        PrepareHighveld(c.VenueId==Kyalami.Id);
+        SyncFloodlights();
+        bool highveld = c.VenueId == Kyalami.Id;
+        PrepareHighveld(highveld);
+        _lawnPaint.SetShaderParameter("highveld",highveld);
+        _woodlandPaint.SetShaderParameter("highveld",highveld);
         SetKerbPaint(c.KerbStripe,c.KerbBand,c.KerbAccent,c.Pattern,c.KerbEmblem,c.KerbMark);
         _air.FogDepthEnd = _highveld ? 1500 : c.Forest ? 680 : 820;
         _coarse = fast && layout.Road.Length > 3000;
@@ -832,6 +1137,7 @@ public partial class CircuitWorld : Node3D
         _batch.Reserve(layout.Road.Length * quads + layout.Pit.Length * 5 + (city?27000:256));
         _batch.Align(default);
         StopMirror();
+        SyncMirror();
         _waterSites.Clear();
         ClearFabric();
         BayInverses.Clear();
@@ -840,6 +1146,7 @@ public partial class CircuitWorld : Node3D
         if(c.VenueId==Snetterton.Id) DrawClosedRoads();
         if(postcard) yield return 3;
         BuildDecorations(c,layout,fast && !postcard);
+        ApplyDecorations(_lawnPaint);
         MainStands.Clear();
         _seats.Clear();
         DrawProps(c,layout);

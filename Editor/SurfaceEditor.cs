@@ -17,7 +17,12 @@ public partial class Studio
 
     void OpenPaving()
     {
-        if(layout.Road.Length<2) { Notify("Place two points to choose a road surface"); return; }
+        if(layout.Road.Length<2)
+        {
+            LogDesign("Surface edit rejected · reason=fewer than 2 points");
+            Notify("Place two points to choose a road surface");
+            return;
+        }
         pavingDraft=track.Copy();
         pavingSections=layout.Road.SkipLast(1).Select(s=>s.Segment).Distinct().ToArray();
         pavingSection=Math.Max(0,Array.IndexOf(pavingSections,selected));
@@ -37,13 +42,16 @@ public partial class Studio
         if(track.Paving!=pavingDraft.Paving || track.PatchSeed!=pavingDraft.PatchSeed ||
             track.DressingSeed!=pavingDraft.DressingSeed ||
             !track.Points.SequenceEqual(pavingDraft.Points))
-            Change(()=>
+        {
+            int overrides=pavingDraft.Points.Count(k=>k.Paving!=RoadFinish.Auto);
+            Change("Surface edit",()=>
             {
                 track.Paving=pavingDraft.Paving;
                 track.PatchSeed=pavingDraft.PatchSeed;
                 track.DressingSeed=pavingDraft.DressingSeed;
                 track.Points=pavingDraft.Points;
-            });
+            },$"finish={pavingDraft.Paving} patchSeed={pavingDraft.PatchSeed} dressingSeed={pavingDraft.DressingSeed} overrides={overrides}");
+        }
         Open(Dialog.None);
     }
 

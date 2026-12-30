@@ -18,20 +18,36 @@ internal readonly record struct BarrierContact(float Time,V Point,V Normal,float
 // behind a wall after crossing an opening. Normals point back at the vehicle.
 internal sealed partial class BarrierGrid
 {
+    readonly record struct Entry(BarrierFace Face,V Axis,float Length,V Normal);
     const int Tile=16;
-    readonly Dictionary<(int,int),List<BarrierFace>> cells=new();
+    readonly Dictionary<(int,int),List<Entry>> cells=new();
     static int Cell(float value)=>(int)MathF.Floor(value/Tile);
 
     internal void Add(BarrierFace face)
     {
-        if(face.Material==BarrierMaterial.Open || V.DistanceSquared(face.A,face.B)<1e-8f) return;
+        if(face.Material==BarrierMaterial.Open) return;
+        V delta=face.B-face.A;
+        float len2=delta.LengthSquared();
+        if(len2<1e-8f) return;
+        float length=MathF.Sqrt(len2);
+        V axis=delta/length;
+        var entry=new Entry(face,axis,length,SurfaceMap.Right(axis));
         V min=V.Min(face.A,face.B)-new V(face.Radius), max=V.Max(face.A,face.B)+new V(face.Radius);
         for(int y=Cell(min.Y);y<=Cell(max.Y);y++)
         for(int x=Cell(min.X);x<=Cell(max.X);x++)
         {
             if(!cells.TryGetValue((x,y),out var list)) cells[(x,y)]=list=new();
-            list.Add(face);
+            list.Add(entry);
         }
+    }
+
+    internal bool HasNear(V from,V to,float radius)
+    {
+        V min=V.Min(from,to)-new V(radius), max=V.Max(from,to)+new V(radius);
+        for(int y=Cell(min.Y);y<=Cell(max.Y);y++)
+        for(int x=Cell(min.X);x<=Cell(max.X);x++)
+            if(cells.ContainsKey((x,y))) return true;
+        return false;
     }
 
     // The swept discs cover the rounded ends of the car against a wall
@@ -47,34 +63,37 @@ internal sealed partial class BarrierGrid
         for(int x=Cell(min.X);x<=Cell(max.X);x++)
         {
             if(!cells.TryGetValue((x,y),out var list)) continue;
-            foreach(var face in list)
-            for(int end=0;end<2;end++)
+            foreach(var entry in list)
             {
-                if(deck!=0 && face.Deck==-deck) break;
-                V p=end==0?face.A:face.B, a=from-p, b=to-p;
-                float initial=V.Dot(a,right), side=initial<0?-1:1;
-                float start=Math.Abs(initial), finish=V.Dot(b,next)*side;
-                float distance=width+face.Radius;
-                if(finish>distance || finish>=start-1e-6f) continue;
-                float t=Math.Max(0,(start-distance)/(start-finish));
-                // With yaw, the separating axis moves during the tick.
-                if(t>0 && before!=after)
+                var face=entry.Face;
+                if(deck!=0 && face.Deck==-deck) continue;
+                for(int end=0;end<2;end++)
                 {
-                    float lo=0, hi=1;
-                    for(int i=0;i<14;i++)
+                    V p=end==0?face.A:face.B, a=from-p, b=to-p;
+                    float initial=V.Dot(a,right), side=initial<0?-1:1;
+                    float start=Math.Abs(initial), finish=V.Dot(b,next)*side;
+                    float distance=width+face.Radius;
+                    if(finish>distance || finish>=start-1e-6f) continue;
+                    float t=Math.Max(0,(start-distance)/(start-finish));
+                    // With yaw, the separating axis moves during the tick.
+                    if(t>0 && before!=after)
                     {
-                        t=(lo+hi)*.5f;
-                        V n=V.Normalize(V.Lerp(right,next,t));
-                        if(V.Dot(V.Lerp(a,b,t),n)*side>distance) lo=t;
-                        else hi=t;
+                        float lo=0, hi=1;
+                        for(int i=0;i<14;i++)
+                        {
+                            t=(lo+hi)*.5f;
+                            V n=V.Normalize(V.Lerp(right,next,t));
+                            if(V.Dot(V.Lerp(a,b,t),n)*side>distance) lo=t;
+                            else hi=t;
+                        }
                     }
+                    if(t+.0001f>=hit.Time) continue;
+                    var forward=V.Normalize(V.Lerp(before,after,t));
+                    var normal=SurfaceMap.Right(forward)*side;
+                    if(Math.Abs(V.Dot(V.Lerp(a,b,t),forward))>halfLength ||
+                        V.Dot(normal,entry.Axis)*(end==0?1:-1)>.0001f) continue;
+                    hit=new(t,p+normal*face.Radius,normal,distance-finish,face.Material);
                 }
-                if(t+.0001f>=hit.Time) continue;
-                var forward=V.Normalize(V.Lerp(before,after,t));
-                var normal=SurfaceMap.Right(forward)*side;
-                if(Math.Abs(V.Dot(V.Lerp(a,b,t),forward))>halfLength ||
-                    V.Dot(normal,face.B-face.A)*(end==0?1:-1)>.0001f) continue;
-                hit=new(t,p+normal*face.Radius,normal,distance-finish,face.Material);
             }
         }
     }
@@ -89,13 +108,13 @@ internal sealed partial class BarrierGrid
         for(int x=Cell(min.X);x<=Cell(max.X);x++)
         {
             if(!cells.TryGetValue((x,y),out var list)) continue;
-            foreach(var face in list)
+            foreach(var entry in list)
             {
+                var face=entry.Face;
                 if(deck!=0 && face.Deck==-deck) continue;
-                V axis=face.B-face.A;
-                float length=axis.Length();
-                axis/=length;
-                V normal=SurfaceMap.Right(axis);
+                V axis=entry.Axis;
+                float length=entry.Length;
+                V normal=entry.Normal;
                 float height=V.Dot(from-face.A,normal);
                 if(height<0) normal=-normal;
                 float along=V.Dot(delta,normal);
@@ -154,9 +173,14 @@ public sealed partial class HotLap
     private V _beforeHeading;
     private bool BodyContact(V previous,out BarrierContact contact)
     {
+        float axle=_car.Wheelbase*.5f, width=_car.HalfWidth;
+        if(!_map.Barriers.HasNear(previous,Position,axle+width+.5f))
+        {
+            contact=new(float.PositiveInfinity,default,default,0,BarrierMaterial.Open);
+            return false;
+        }
         var best=new BarrierContact(float.PositiveInfinity,default,default,0,BarrierMaterial.Open);
         int deck=_layout.Road[_road.Index].Deck;
-        float axle=_car.Wheelbase*.5f, width=_car.HalfWidth;
         void Check(float x,float y,float radius)
         {
             V from=previous+_beforeHeading*x+SurfaceMap.Right(_beforeHeading)*y;

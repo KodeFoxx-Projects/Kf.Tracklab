@@ -136,6 +136,32 @@ internal static class MarkerReportChecks
         Check(invalid.Contains("Marker #unknown") && invalid.Contains("Camera unknown") &&
             invalid.Contains("Pace order unknown") && invalid.Contains("unknown km/h") &&
             invalid.Contains("Tyres unknown") && !invalid.Contains("Marie"),"Unbounded token accepted");
+
+        var editorMark=new LogEntry(50_000,"marker","#7 · Plan · None · SecretCircuit · points=8 · tool=Edit · selected=2");
+        LogEntry[] editorEvents=[
+            new(0,"startup",startup),
+            new(25_000,"design","Opened SecretCircuit (8 points)"),
+            new(31_000,"design","Opened SecretCircuit (8 points)"),
+            new(32_000,"design","Road edit · Knot · point=2 points=8"),
+            new(35_000,"design","Barrier edit rejected · reason=fewer than 2 points"),
+            new(40_000,"design","Bridge built · span=2-3 · mode=auto · deck=12m · adjusted=1"),
+            new(44_000,"design","Terrain edit · tool=Raise radius=40m step=2m · strokes=1"),
+            new(48_000,"design","Editor undo · points=8 closed=True strokes=0 bridges=1"),
+            editorMark,
+            new(51_000,"design","Saved SecretCircuit")
+        ];
+        string editorPreview=MarkerReport.Preview(null,editorEvents,editorMark)??"";
+        Check(editorPreview.Contains("View   /   Plan") &&
+            editorPreview.Contains("Editor actions 6   /   Rejected 1   /   Undos 1") &&
+            editorPreview.Contains("Recent edits   /   Barrier rejected, Bridge built, Terrain edit, Undo") &&
+            !editorPreview.Contains("SecretCircuit"),
+            "Editor F8 preview summarizes sanitized design actions and redacts circuit names");
+        string editorSummary=MarkerReport.Playtest(null,editorEvents);
+        Check(editorSummary.Contains("Editor actions 8   /   Rejected 1   /   Undos 1") &&
+            !editorSummary.Contains("SecretCircuit"),
+            "F9 playtest summary counts editor actions and redacts circuit names");
+        Check(!summary.Contains("Editor actions"),
+            "F9 playtest summary omits editor line when no design events occurred");
         Console.WriteLine("F8 reports pass private names, exception paths, malformed records and session boundaries.");
     }
 }

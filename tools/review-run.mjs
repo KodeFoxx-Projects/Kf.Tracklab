@@ -3,7 +3,7 @@ import { createReadStream, readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 
-const usage = 'Usage: node tools/review-run.mjs [--last N] [profile-directory | runs-directory | run.jsonl]';
+const usage = 'Usage: node tools/review-run.mjs [--last N] [--json] [profile-directory | runs-directory | run.jsonl]';
 const env = process.env;
 const root = process.platform === 'win32' ? env.APPDATA || join(homedir(), 'AppData', 'Roaming')
     : process.platform === 'darwin' ? join(homedir(), 'Library', 'Application Support')
@@ -219,17 +219,112 @@ function stintRows(s) {
     return lines;
 }
 
-async function report(file) {
+function observeRebuild(rebuilds, e) {
+    if (!e.message.startsWith('editor-rebuild ')) return;
+    const fields = new Map(e.message.slice('editor-rebuild '.length).split(/\s+/).map(part => part.split('=')));
+    const totalMs = reading(fields.get('totalMs'), Number.MAX_SAFE_INTEGER);
+    const geometryMs = reading(fields.get('geometryMs'), Number.MAX_SAFE_INTEGER);
+    const worldMs = reading(fields.get('worldMs'), Number.MAX_SAFE_INTEGER);
+    const detailsMs = reading(fields.get('detailsMs'), Number.MAX_SAFE_INTEGER);
+    const points = reading(fields.get('points'), Number.MAX_SAFE_INTEGER);
+    if ([totalMs, geometryMs, worldMs, detailsMs].includes(undefined) || !Number.isSafeInteger(points)) return;
+    rebuilds.count++;
+    const item = { totalMs, geometryMs, worldMs, detailsMs, points, ms: e.ms };
+    if (!rebuilds.worst || totalMs > rebuilds.worst.totalMs) rebuilds.worst = item;
+    keep(rebuilds.recent, item, 5);
+}
+
+function designCategory(message) {
+    if (message.startsWith('Editor undo')) return 'Undo';
+    if (message.startsWith('Editor redo')) return 'Redo';
+    if (message.startsWith('Road edit rejected')) return 'Road rejected';
+    if (message.startsWith('Road edit cancelled')) return 'Road cancelled';
+    if (message.startsWith('Road edit') || message.startsWith('Inserted chicane')) return 'Road edit';
+    if (message.startsWith('Bridge rejected') || message.startsWith('Flyover bridge rejected')) return 'Bridge rejected';
+    if (message.startsWith('Bridge ') || message.startsWith('Flyover bridge ')) return 'Bridge built';
+    if (message.startsWith('Barrier edit rejected')) return 'Barrier rejected';
+    if (message.startsWith('Barrier edit')) return 'Barrier edit';
+    if (message.startsWith('Surface edit rejected')) return 'Surface rejected';
+    if (message.startsWith('Surface edit')) return 'Surface edit';
+    if (message.startsWith('Kerb paint')) return 'Kerb paint';
+    if (message.startsWith('Terrain edit rejected') || message.startsWith('Terrain code rejected')) return 'Terrain rejected';
+    if (message.startsWith('Terrain ')) return 'Terrain edit';
+    if (message.startsWith('Water edit rejected')) return 'Water rejected';
+    if (message.startsWith('Water edit')) return 'Water edit';
+    if (message.startsWith('Scenery edit rejected')) return 'Scenery rejected';
+    if (message.startsWith('Scenery edit')) return 'Scenery edit';
+    if (message.startsWith('Map reference rejected')) return 'Map rejected';
+    if (message.startsWith('Map reference')) return 'Map reference';
+    if (message.startsWith('Crew edit rejected')) return 'Crew rejected';
+    if (message.startsWith('Crew edit')) return 'Crew edit';
+    if (message.startsWith('Driver edit rejected')) return 'Driver rejected';
+    if (message.startsWith('Driver edit')) return 'Driver edit';
+    if (message.startsWith('Garage paint')) return 'Garage paint';
+    if (message.startsWith('Toggle ') || message.startsWith('Set pit side') || message.startsWith('Reset ')) return 'Circuit setting';
+    if (message.startsWith('Circuit saved') || message.startsWith('Saved ')) return 'Circuit saved';
+    if (message.startsWith('Opened ') || message.startsWith('Copied ')) return 'Circuit opened';
+    if (message.startsWith('Editor mode')) return 'Mode switch';
+    if (message.startsWith('Editor view rejected')) return 'View rejected';
+    if (message.startsWith('Editor view')) return 'View switch';
+    if (message.startsWith('Dialog opened')) return 'Dialog opened';
+    if (message.startsWith('Dialog cancelled')) return 'Dialog cancelled';
+    if (/rejected/i.test(message)) return 'Edit rejected';
+    return 'Editor state';
+}
+
+function rejectionReason(message) {
+    const reason = message.match(/\breason=([^·]+)/)?.[1]?.trim();
+    if (reason) return safe(reason, 100);
+    const conflict = message.match(/\bconflict=([^\s·]+)/)?.[1]?.trim();
+    if (conflict) return 'conflict=' + safe(conflict, 60);
+    return designCategory(message);
+}
+
+function isUndoChurnTarget(message) {
+    return !/^(?:Editor (?:undo|redo|mode|view)|Dialog (?:opened|cancelled)|Opened |Saved |Circuit saved)/.test(message)
+        && !/rejected/i.test(message);
+}
+
+function observeDesign(editor, e) {
+    editor.total++;
+    const category = designCategory(e.message);
+    editor.categories.set(category, (editor.categories.get(category) || 0) + 1);
+    keep(editor.recent, e, 8);
+    if (/rejected/i.test(e.message)) {
+        editor.rejected++;
+        const reason = rejectionReason(e.message);
+        editor.rejectionReasons.set(reason, (editor.rejectionReasons.get(reason) || 0) + 1);
+    }
+    if (e.message.startsWith('Editor undo')) {
+        editor.undos++;
+        while (editor.editTimes.length) {
+            const at = editor.editTimes.pop();
+            if (e.ms >= at && e.ms - at <= 5000) {
+                editor.undoChurn++;
+                break;
+            }
+        }
+    } else if (e.message.startsWith('Editor redo')) {
+        editor.redos++;
+    } else if (isUndoChurnTarget(e.message)) {
+        keep(editor.editTimes, e.ms, 64);
+    }
+}
+
+async function analyze(file) {
     const counts = Object.create(null);
     const stints = [], markers = [], recent = [];
     const sectors = [], heat = [], peaks = new Map(), control = [], impacts = [], recovery = [], audio = [];
     const display = [], pace = [], benchmarks = [];
     const tv = { previous: 0, streak: 0, longest: 0, below: 0, windows: 0, invalid: 0,
         p95: 0, p99: 0, max: 0, slow: 0, cuts: 0 };
+    const editor = { total: 0, rejected: 0, undos: 0, redos: 0, undoChurn: 0,
+        editTimes: [], categories: new Map(), rejectionReasons: new Map(), recent: [] };
+    const rebuilds = { count: 0, worst: null, recent: [] };
     let peakG;
     let hottest;
     const issues = new Map([['error', []], ['warning', []], ['stall', []]]);
-    let first, startup, last, design, sample, action, skipped = 0, brokenTail = false;
+    let first, startup, last, sample, action, skipped = 0, brokenTail = false;
     const samples = {};
     const loads = new Map();
     let stint;
@@ -244,8 +339,11 @@ async function report(file) {
         const kind = ['exception', 'fatal', 'crash'].includes(e.kind) ? 'error' : e.kind;
         counts[kind] = (counts[kind] || 0) + 1;
         if (kind === 'startup') startup ??= e;
-        if (kind === 'frame-time') observeLoad(loads, e.message);
-        if (kind === 'design') design = e;
+        if (kind === 'frame-time') {
+            observeLoad(loads, e.message);
+            observeRebuild(rebuilds, e);
+        }
+        if (kind === 'design') observeDesign(editor, e);
         if (kind === 'display') keep(display, e, 1);
         if (kind === 'benchmark' || kind === 'tv-benchmark') keep(benchmarks, e, 3);
         if (kind === 'session') tv.previous = tv.streak = 0;
@@ -301,7 +399,20 @@ async function report(file) {
             keep(recent, e, 3);
         }
     }
-    const ended = !brokenTail && last?.kind === 'exit';
+    const topRejections = [...editor.rejectionReasons.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+    return {
+        file, counts, stints, markers, recent, sectors, heat, peaks, control, impacts, recovery, audio,
+        display, pace, benchmarks, tv, editor: { ...editor, topRejections }, rebuilds, peakG, hottest,
+        issues, first, startup, last, skipped, ended: !brokenTail && last?.kind === 'exit', samples, loads
+    };
+}
+
+function formatText(data) {
+    const {
+        file, counts, stints, markers, recent, sectors, heat, peaks, control, impacts, recovery, audio,
+        display, pace, benchmarks, tv, editor, rebuilds, peakG, hottest, issues, first, startup, last,
+        skipped, ended, samples, loads
+    } = data;
     const count = (key, label = key) => (counts[key] || 0) + ' ' + label + (counts[key] === 1 ? '' : 's');
     const output = [
         'Run  ' + safe(basename(file)) + (first ? '  ·  ' + new Date(first.utc).toISOString() : ''),
@@ -332,7 +443,25 @@ async function report(file) {
     if (recovery.length) output.push('Incident replay and recovery', ...recovery.map(row));
     if (audio.length) output.push('Last mix adjustment', ...audio.map(row));
     if (control.length) output.push('Race control and pit radio', ...control.map(row));
-    if (design) output.push('Latest design', row(design));
+    if (editor.total) {
+        const parts = [
+            `${editor.total} event${editor.total === 1 ? '' : 's'}`,
+            `${editor.rejected} rejected`,
+            `${editor.undos} undo${editor.undos === 1 ? '' : 's'}`,
+            `${editor.redos} redo${editor.redos === 1 ? '' : 's'}`
+        ];
+        if (editor.undoChurn) parts.push(`${editor.undoChurn} immediate undo${editor.undoChurn === 1 ? '' : 's'} (≤5 s)`);
+        output.push('Editor activity  ' + parts.join('  ·  '));
+        if (editor.topRejections.length)
+            output.push('Top editor rejections  ' + editor.topRejections.slice(0, 3)
+                .map(([reason, n]) => `${reason} (×${n})`).join('  ·  '));
+        output.push('Recent editor actions', ...editor.recent.map(row));
+    }
+    if (rebuilds.count) {
+        const w = rebuilds.worst;
+        output.push(`Slow editor rebuilds  ${rebuilds.count} (≥16 ms)  ·  worst ${w.totalMs.toFixed(2)} ms` +
+            ` (geom ${w.geometryMs.toFixed(2)} ms, world ${w.worldMs.toFixed(2)} ms, details ${w.detailsMs.toFixed(2)} ms, points=${w.points})`);
+    }
     if (stints.length) output.push('Recent stints', ...stints.flatMap(stintRows));
     if (sectors.length) output.push('Recent sector crossings  ·  ' + count('sector', 'split'), ...sectors.map(row));
     if (hottest) output.push('Highest logged tyre temperature  ' + hottest.temperature + ' °C  ·  ' +
@@ -361,15 +490,78 @@ async function report(file) {
     return output.join('\n');
 }
 
+function formatJson(data) {
+    const { file, counts, tv, editor, rebuilds, first, startup, last, skipped, ended, samples, loads } = data;
+    const build = startup?.message.match(/\(([0-9]{1,2}\.[0-9]{1,2}-[0-9]{8}\.[0-9]{6})\)/)?.[1] ?? null;
+    return {
+        file: safe(basename(file)),
+        startedUtc: first ? new Date(first.utc).toISOString() : null,
+        build,
+        elapsedMs: last ? last.ms : 0,
+        ended,
+        skipped,
+        counts: {
+            stints: counts.session || 0,
+            laps: counts.lap || 0,
+            pits: counts.pit || 0,
+            markers: counts.marker || 0,
+            errors: counts.error || 0,
+            warnings: counts.warning || 0,
+            stalls: counts.stall || 0,
+            design: counts.design || 0
+        },
+        fps: samples.low !== undefined ? {
+            low: samples.low,
+            longestFrameMs: samples.longest,
+            p95Ms: samples.p95Ms ?? null,
+            p99Ms: samples.p99Ms ?? null
+        } : null,
+        loads: Object.fromEntries([...loads.entries()].map(([k, v]) => [k, {
+            first: v.first,
+            later: v.later,
+            slowest: v.slowest?.label ?? null
+        }])),
+        tv: tv.windows ? {
+            windows: tv.windows,
+            below40: tv.below,
+            longestStreak: tv.longest,
+            lowestFps: tv.lowest.fps,
+            p95Ms: tv.p95,
+            p99Ms: tv.p99,
+            cuts: tv.cuts,
+            framesOver50ms: tv.slow,
+            maxFrameMs: tv.max
+        } : null,
+        editor: {
+            total: editor.total,
+            rejected: editor.rejected,
+            undos: editor.undos,
+            redos: editor.redos,
+            undoChurn: editor.undoChurn,
+            categories: Object.fromEntries(editor.categories),
+            topRejections: editor.topRejections.slice(0, 5).map(([reason, count]) => ({ reason, count })),
+            slowRebuilds: rebuilds.count ? {
+                count: rebuilds.count,
+                worstTotalMs: rebuilds.worst.totalMs,
+                worstGeometryMs: rebuilds.worst.geometryMs,
+                worstWorldMs: rebuilds.worst.worldMs,
+                worstDetailsMs: rebuilds.worst.detailsMs,
+                worstPoints: rebuilds.worst.points
+            } : null
+        }
+    };
+}
+
 async function main(args) {
-    let path, count = 1;
+    let path, count = 1, json = false;
     for (let i = 0; i < args.length; i++) {
         const arg = args[i];
         if (arg === '--help' || arg === '-h') {
             console.log(usage + '\nReads the newest local run by default in ' + safe(defaultRuns));
             return;
         }
-        if (arg === '--last' && /^[1-9]\d*$/.test(args[i + 1]) && Number.isSafeInteger(Number(args[i + 1])))
+        if (arg === '--json') json = true;
+        else if (arg === '--last' && /^[1-9]\d*$/.test(args[i + 1]) && Number.isSafeInteger(Number(args[i + 1])))
             count = Number(args[++i]);
         else if (!path && !arg.startsWith('-')) path = arg;
         else { console.error(usage); process.exitCode = 2; return; }
@@ -378,9 +570,20 @@ async function main(args) {
     if (!files.length) {
         console.error('No local playtest logs found at ' + safe(path || defaultRuns));
         process.exitCode = 1;
+        return;
+    }
+    if (json) {
+        const results = [];
+        for (const file of files) {
+            try { results.push(formatJson(await analyze(file))); }
+            catch (error) { failed(error); }
+        }
+        if (results.length)
+            console.log(JSON.stringify(count === 1 ? results[0] : results, null, 2));
+        return;
     }
     for (const file of files) {
-        try { console.log(await report(file) + '\n'); }
+        try { console.log(formatText(await analyze(file)) + '\n'); }
         catch (error) { failed(error); }
     }
 }

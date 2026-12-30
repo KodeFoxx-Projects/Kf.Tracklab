@@ -1,0 +1,51 @@
+{
+  "dotnetGlobalJson": "global.json",
+  "godot": {
+    "version": "4.8-stable",
+    "templateDir": "4.8.stable.mono",
+    "releaseBaseUrl": "https://github.com/godotengine/godot-builds/releases/download/4.8-stable",
+    "editors": {
+      "win64": {
+        "filename": "Godot_v4.8-stable_mono_win64.zip",
+        "url": "https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_mono_win64.zip",
+        "sha256": "b541d52f0da14d4e568d1bea2a60f3d3d35fd3598d9ccf18c831ba5b276dadf6",
+        "installDir": ".tools/sdk/godot-win64",
+        "binary": "Godot_v4.8-stable_mono_win64_console.exe"
+      },
+      "macos_x86_64": {
+        "filename": "Godot_v4.8-stable_mono_macos.x86_64.zip",
+        "url": "https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_mono_macos.x86_64.zip",
+        "sha256": "f3f4ef15a630ca09ab8fb10d33aa962e157e7a0db3b4ee4ed3131322905ea635",
+        "installDir": ".tools/sdk",
+        "binary": "Godot_mono.app/Contents/MacOS/Godot"
+      },
+      "macos_universal": {
+        "filename": "Godot_v4.8-stable_mono_macos.universal.zip",
+        "url": "https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_mono_macos.universal.zip",
+        "sha256": null,
+        "installDir": ".tools/sdk",
+        "binary": "Godot_mono.app/Contents/MacOS/Godot",
+        "note": "Godot 4.8-stable also publishes macos.universal.zip; macos_x86_64 is currently pinned with a verified SHA-256 and runs on both Intel and Apple Silicon (Rosetta 2) while exporting universal arm64+x86_64 TrackLab.app bundles. Pin sha256 here once verified."
+      }
+    },
+    "templates": {
+      "filename": "Godot_v4.8-stable_mono_export_templates.tpz",
+      "url": "https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_mono_export_templates.tpz",
+      "sha256": "f2c760514f465d963bd50a213e3f13c8eac1dd225cd2ed1985f854e80ff79cfd",
+      "requiredFiles": [
+        "macos.zip",
+        "windows_release_x86_64.exe",
+        "windows_release_x86_64_console.exe"
+      ],
+      "targetFiles": {
+        "macos": [
+          "macos.zip"
+        ],
+        "windows": [
+          "windows_release_x86_64.exe",
+          "windows_release_x86_64_console.exe"
+        ]
+      }
+    }
+  }
+}

@@ -93,7 +93,7 @@ public partial class Studio
             playtest.Write("radio","New event");
             PollDesk(0);
             Check(selectedLog>=0 && filtered[selectedLog]==selectedEntry && selectedLog==logOffset,"scroll anchor moved");
-            logFilter=4; ApplyFilter(true);
+            logFilter=MarksFilter; ApplyFilter(true);
             Check(filtered.Length>0 && filtered.All(e=>e.Kind=="marker"),"marker filter");
             logFilter=0;
             SelectLog(1);

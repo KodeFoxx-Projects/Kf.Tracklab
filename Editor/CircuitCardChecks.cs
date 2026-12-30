@@ -12,6 +12,7 @@ public partial class Studio
         if(!isolated) throw new InvalidOperationException("Requires an isolated profile");
         SetProcessInput(false);
         bool headless=DisplayServer.GetName()=="headless";
+        EnsureStockCards();
         var originals=StockCircuits.ToArray();
         foreach(var course in originals)
         {

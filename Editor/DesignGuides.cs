@@ -33,8 +33,19 @@ public partial class Studio
             playtest?.Write("design",$"Inserted chicane · span {chicane.After+1} · offset {Number(chicanePull)} m");
         }
         else if (!cancel && previewLayout?.Conflict is { } problem)
+        {
+            LogDesign($"Road edit rejected · chicane · span={chicane.After+1} offset={Number(chicanePull)}m · conflict={problem.Kind}");
             Notify(ConflictAdvice(problem));
-        else if (!cancel) Notify("Drag farther sideways, away from other corners");
+        }
+        else if (!cancel)
+        {
+            LogDesign($"Road edit rejected · chicane · span={chicane.After+1} offset={Number(chicanePull)}m · reason=insufficient offset");
+            Notify("Drag farther sideways, away from other corners");
+        }
+        else if (chicanePull != 0)
+        {
+            LogDesign($"Road edit cancelled · chicane · span={chicane.After+1} offset={Number(chicanePull)}m");
+        }
         previewEdit=null;
         previewLayout=null;
         chicanePull=0;

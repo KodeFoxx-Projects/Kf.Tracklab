@@ -53,7 +53,13 @@ public partial class Studio
     void CloseDriver(bool save)
     {
         if(driverDraft==null) return;
-        if(save && !garage.SaveDriver(driverDraft)) { Notify("Could not save your driver"); return; }
+        if(save && !garage.SaveDriver(driverDraft))
+        {
+            LogDesign("Driver edit rejected · reason=save failed");
+            Notify("Could not save your driver");
+            return;
+        }
+        LogDesign($"Driver edit · {(save?"saved":"cancelled")}");
         FinishDrag();
         driverDraft=null;
         portrait!.Free();

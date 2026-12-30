@@ -99,6 +99,7 @@ public partial class Studio
         }
         else if(track.Rivers?.Count>=Watercourse.Paths || track.Rivers?.Sum(r=>r.Count)>Watercourse.Points-2)
         {
+            LogDesign("Water edit rejected · river · reason=river limit reached");
             Notify("River limit reached. Erase a river or remove some points.");
             return;
         }
@@ -166,7 +167,12 @@ public partial class Studio
         if(River is not {} path || bankIndex<0) return;
         if(!entire)
         {
-            if(path.Count<=2) { Notify("Keep two points or choose Erase river"); return; }
+            if(path.Count<=2)
+            {
+                LogDesign($"Water edit rejected · river {riverIndex+1} · reason=keep at least two points");
+                Notify("Keep two points or choose Erase river");
+                return;
+            }
             var next=new List<RiverPoint>(path);
             next.RemoveAt(bankIndex);
             if(!ValidRiver(next,false)) return;

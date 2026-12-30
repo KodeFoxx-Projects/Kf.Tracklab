@@ -130,19 +130,27 @@ public partial class Studio
         Register(a,action,tip,PadFocus.Item);
     }
 
+    readonly Dictionary<int,Vector2[]> iconBuffers = new();
+    Vector2[] IconBuffer(int count)
+    {
+        if(!iconBuffers.TryGetValue(count,out var buffer))
+            iconBuffers[count]=buffer=new Vector2[count];
+        return buffer;
+    }
+
     void Icon(string name,Vector2 p,Color c,float size=20)
     {
         float s = size/24;
         Vector2 At(float x,float y) => p+new Vector2(x-12,y-12)*s;
-        void Path(params float[] pts)
+        void Path(params ReadOnlySpan<float> pts)
         {
-            var line = new Vector2[pts.Length/2];
+            var line = IconBuffer(pts.Length/2);
             for(int i=0;i<line.Length;i++) line[i]=At(pts[i*2],pts[i*2+1]);
             DrawPolyline(line,c,1.9f*s,true);
         }
-        void Fill(params float[] pts)
+        void Fill(params ReadOnlySpan<float> pts)
         {
-            var poly = new Vector2[pts.Length/2];
+            var poly = IconBuffer(pts.Length/2);
             for(int i=0;i<poly.Length;i++) poly[i]=At(pts[i*2],pts[i*2+1]);
             DrawColoredPolygon(poly,c);
         }

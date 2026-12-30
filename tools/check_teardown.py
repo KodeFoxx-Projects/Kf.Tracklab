@@ -2,6 +2,7 @@
 import argparse
 from pathlib import Path
 import re
+import shutil
 import tempfile
 
 from check_archives import MESH_WORKLOAD, run_probe, require
@@ -52,14 +53,20 @@ def main():
 
     root = Path(tempfile.mkdtemp(prefix="TrackLab-teardown-")).resolve()
     print(f"Private logs under the system temp folder in {root.name}", flush=True)
-    for probe in ([args.probe] if args.probe else PROBES):
-        for n in range(1, args.repeat + 1):
-            folder = root/f"{probe}-{n}"
-            try:
-                build = verify(game, project, folder, probe, args.require_garage_reload, args.mesh_lifetime)
-            except ValueError as exc:
-                raise SystemExit(str(exc)) from None
-            print(f"{probe} {n}/{args.repeat} passed, build {build}, clean exit", flush=True)
+    failed = False
+    try:
+        for probe in ([args.probe] if args.probe else PROBES):
+            for n in range(1, args.repeat + 1):
+                folder = root/f"{probe}-{n}"
+                try:
+                    build = verify(game, project, folder, probe, args.require_garage_reload, args.mesh_lifetime)
+                except ValueError as exc:
+                    failed = True
+                    raise SystemExit(str(exc)) from None
+                print(f"{probe} {n}/{args.repeat} passed, build {build}, clean exit", flush=True)
+    finally:
+        if not failed:
+            shutil.rmtree(root, ignore_errors=True)
 
 
 if __name__ == "__main__":

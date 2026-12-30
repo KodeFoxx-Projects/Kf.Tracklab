@@ -136,7 +136,11 @@ public partial class Studio
         int segment = sample >= 0 ? layout.Road[sample].Segment : -1;
         if (mode == Mode.Chicane)
         {
-            if (!Chicane.TryStart(track,layout,sample,out chicane,out string reason)) Notify(reason);
+            if (!Chicane.TryStart(track,layout,sample,out chicane,out string reason))
+            {
+                LogDesign($"Road edit rejected · chicane · reason={reason}");
+                Notify(reason);
+            }
             else { toastTime = 0; BeginDrag(Drag.Chicane); }
             return;
         }
@@ -277,9 +281,17 @@ public partial class Studio
     {
         if(drag==Drag.Prop) FinishProp(cancel);
         if(drag==Drag.River) FinishRiverDrag(cancel);
-        if (drag == Drag.Align) { if(cancel) mapState=mapBefore; else PersistReference(); }
+        if (drag == Drag.Align)
+        {
+            if(cancel) { mapState=mapBefore; LogDesign("Map reference · align cancelled"); }
+            else if(mapState!=mapBefore) { PersistReference(); LogMapAdjusted(); }
+        }
         if (drag == Drag.Chicane) FinishChicane(cancel);
-        if(drag is Drag.PaintHue or Drag.PaintTone) SaveGarage();
+        if(drag is Drag.PaintHue or Drag.PaintTone)
+        {
+            SaveGarage();
+            LogDesign($"Garage paint saved · class={carClass} channel={channel+1}");
+        }
         Drag finished = drag;
         bool heightEdit=drag is Drag.Elevation or Drag.Graph;
         drag = Drag.None;
@@ -289,14 +301,26 @@ public partial class Studio
             {
                 track = beforeDrag;
                 Rebuild();
+                if (cancel && finished != Drag.Chicane)
+                    LogDesign($"Road edit cancelled · {finished} · point={selected+1}");
             }
             else
             {
                 history.Push(beforeDrag);
                 Commit();
                 if(finished!=Drag.Chicane)
-                    LogDesign($"Road edit · {finished} · point={selected+1} points={track.Points.Count}" +
+                {
+                    string value = finished switch
+                    {
+                        Drag.Width => $" width={Number(track.Width)}m",
+                        Drag.Radius when Selected => $" radius={Number(track.Points[selected].Radius)}m",
+                        Drag.Elevation or Drag.Graph when Selected => $" elev={Number(track.Points[selected].Elevation,"0.0")}m",
+                        Drag.Banking when Selected => $" bank={Number(track.Points[selected].Banking,"0.0")}°",
+                        _ => ""
+                    };
+                    LogDesign($"Road edit · {finished} · point={selected+1} points={track.Points.Count}{value}" +
                         (layout.Conflict is {} conflict ? $" · conflict={conflict.Kind}" : ""));
+                }
             }
         }
         beforeDrag = null;
@@ -376,7 +400,7 @@ public partial class Studio
             // These panels replace the lab. Let their usual shortcuts open them.
             if(k.Keycode is Key.F6 or Key.F7 or Key.F9 or Key.F10)
             {
-                if(k.Keycode==Key.F9) { logSource=0; logFilter=4; }
+                if(k.Keycode==Key.F9) { logSource=0; logFilter=MarksFilter; }
                 CloseLab(false);
             }
             else

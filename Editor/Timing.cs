@@ -51,6 +51,20 @@ public partial class Studio
         TimingResult.Slower=>"+", TimingResult.Equal=>"=", _=>""
     };
     static readonly string[] CameraNames = ["Chase","Top-down","Circuit","TV","Onboard"];
+    static readonly string[] SectorLabels = ["S1","S2","S3"];
+    static readonly string[] GearLabels = ["0","1","2","3","4","5","6","7","8","9"];
+    readonly Vector2[] glassPoly = new Vector2[5];
+    readonly Color[] glassColors = new Color[5];
+    readonly Vector2[] quadPoly = new Vector2[4];
+    readonly Color[] quadColors = new Color[4];
+    readonly Vector2[] platePoly = new Vector2[6];
+    string? cachedTrackTitle, cachedTrackTitleUpper;
+    string UpperTrackTitle(string title)
+    {
+        if(ReferenceEquals(title,cachedTrackTitle)) return cachedTrackTitleUpper!;
+        cachedTrackTitle=title;
+        return cachedTrackTitleUpper=title.ToUpperInvariant();
+    }
     float controlsTime;
     bool hudHidden;
 
@@ -72,8 +86,17 @@ public partial class Studio
     {
         var a=new Color(Shade,from);
         var b=new Color(Shade,to);
-        DrawPolygon(new Vector2[]{new(x,y),new(x+width,y),new(x+width,y+height-cut),
-            new(x+width-cut,y+height),new(x,y+height)}, new Color[]{a,b,b,b,a});
+        glassPoly[0]=new(x,y);
+        glassPoly[1]=new(x+width,y);
+        glassPoly[2]=new(x+width,y+height-cut);
+        glassPoly[3]=new(x+width-cut,y+height);
+        glassPoly[4]=new(x,y+height);
+        glassColors[0]=a;
+        glassColors[1]=b;
+        glassColors[2]=b;
+        glassColors[3]=b;
+        glassColors[4]=a;
+        DrawPolygon(glassPoly,glassColors);
         Line(x,y,x+width,y,GlassEdge);
     }
 
@@ -89,7 +112,7 @@ public partial class Studio
         float r=x+width-14;
         Glass(x,y,width,36,.88f,.66f,0);
         Icon("mark",new(x+19,y+18),Accent,25);
-        Label(track.DisplayTitle.ToUpperInvariant(),x+40,y+16,20,White,display,0,width-49);
+        Label(UpperTrackTitle(track.DisplayTitle),x+40,y+16,20,White,display,0,width-49);
         Line(x,y+36,x+width,y+36,Accent,2);
         y+=40;
         float lapHeight=compact?54:69, title=y+(compact?11:15), clock=y+(compact?36:43);
@@ -102,8 +125,11 @@ public partial class Studio
         for(int i=0;i<3;i++)
         {
             float pos=r-i*8;
-            DrawColoredPolygon(new Vector2[]{new(pos-5,clock-7),new(pos,clock-7),new(pos-9,clock+12),new(pos-14,clock+12)},
-                new Color(active,.95f-.29f*i));
+            quadPoly[0]=new(pos-5,clock-7);
+            quadPoly[1]=new(pos,clock-7);
+            quadPoly[2]=new(pos-9,clock+12);
+            quadPoly[3]=new(pos-14,clock+12);
+            DrawColoredPolygon(quadPoly,new Color(active,.95f-.29f*i));
         }
         y+=lapHeight+2;
         float summary=compact?58:80, lastY=y+(compact?10:13), bestY=y+(compact?28:35);
@@ -169,7 +195,7 @@ public partial class Studio
             if(ticking && i==shown) Box(new(x,by-half,width,2*half),new Color(SectorColours[i],.14f));
             var status=race.LatestStatus[i];
             Box(new(x+9,by-10,27,20),SectorColours[i],3);
-            Label("S"+(i+1),x+22,by,12,Shade,bold,.5f);
+            Label(SectorLabels[i],x+22,by,12,Shade,bold,.5f);
             string tag=status switch {
                 SplitStatus.Partial=>"PIT", SplitStatus.Practice=>"PRAC",
                 SplitStatus.Provisional=>"LAP", SplitStatus.Invalid=>"INV", _=>"" };
@@ -263,9 +289,16 @@ public partial class Studio
         {
             Vector2 Point(float dx,float dy)=>c+new Vector2(sign*dx,dy);
             Color inboard=new(Shade,.81f),edge=new(Shade,.42f);
-            var vertices=new Vector2[]{Point(35,-32),Point(left,-32),Point(left-12,32),Point(35,32)};
-            DrawPolygon(vertices,new Color[]{inboard,edge,edge,inboard});
-            DrawLine(vertices[0],vertices[1],GlassEdge,1,true);
+            quadPoly[0]=Point(35,-32);
+            quadPoly[1]=Point(left,-32);
+            quadPoly[2]=Point(left-12,32);
+            quadPoly[3]=Point(35,32);
+            quadColors[0]=inboard;
+            quadColors[1]=edge;
+            quadColors[2]=edge;
+            quadColors[3]=inboard;
+            DrawPolygon(quadPoly,quadColors);
+            DrawLine(quadPoly[0],quadPoly[1],GlassEdge,1,true);
         }
         Label(Number(race.Speed*3.6f,"0"),dial-119,y-4,46,White,display,1);
         Label("km/h",dial-108,y+8,15,Soft,bold);
@@ -278,7 +311,8 @@ public partial class Studio
             var u=new Vector2(MathF.Cos(a),MathF.Sin(a));
             DrawLine(c+u*42,c+u*51,race.Rpm*29>i?color:new Color(White,.17f),4.4f,true);
         }
-        Label(race.Gear<0?"R":race.Gear.ToString(),dial-1,y-6,52,White,display,.5f);
+        string gearText=race.Gear<0?"R":(uint)race.Gear<GearLabels.Length?GearLabels[race.Gear]:race.Gear.ToString();
+        Label(gearText,dial-1,y-6,52,White,display,.5f);
         Label("GEAR",dial,y+29,10,Soft,bold,.5f);
         float pedal=onboard?cx+WheelClearance+16:cx+70;
         float width=onboard?115:70;

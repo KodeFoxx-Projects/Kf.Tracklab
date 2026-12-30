@@ -36,7 +36,7 @@ The editor writes readable reports to `Builds/Logs/TrackLab-0.7/Preview`. Window
 
 ## During a test
 
-Press **F9** in the start screen, designer or Hotlap. Choose **Pin live log** to keep the four newest entries in view while driving. Open the panel again to read the latest 500 events. Use the arrow buttons for previous launches, the wheel or paging buttons for older entries, and **Latest** to return to the newest entry. Click a row for detail. **Show file** opens the selected file's location. The JSONL file contains the full text if an entry exceeds the panel preview.
+Press **F9** in the start screen, designer or Hotlap. Use the **Editor** tab to isolate `design` actions from driving telemetry. Choose **Pin live log** to keep the four newest entries in view while driving. Open the panel again to read the latest 500 events. Use the arrow buttons for previous launches, the wheel or paging buttons for older entries, and **Latest** to return to the newest entry. Click a row for detail. **Show file** opens the selected file's location. The JSONL file contains the full text if an entry exceeds the panel preview.
 
 Press **F8** when something feels wrong. **Shift + F8** reveals the current launch in Finder or Explorer. Where the operating system reserves function keys, hold **Fn** as well.
 
@@ -71,7 +71,7 @@ The F9 desk lets you preview a redacted report around an F8 marker. Review the t
 
 ### Optional command-line review
 
-Run `node tools/review-run.mjs "<path-to-run.jsonl>"` for a local summary of the last three stints in a launch. Pass the JSONL file from the relevant profile. The plain text report beside a build can be opened directly.
+Run `node tools/review-run.mjs "<path-to-run.jsonl>"` for a local summary of editor activity and the last three stints in a launch. Pass `--json` for a redacted machine-readable summary safe to share across machines. Pass the JSONL file from the relevant profile. The plain text report beside a build can be opened directly.
 
 - **Hard Push** shows the matched private comparison, recent turns and fit decisions, then any logged live checks. In a row such as `Live AI 28.400 s · Private 28.311 s`, 28.400 s is the live lap. The private result is a simulation. Only lap events count towards the lap total.
 - **Corner lessons** distinguishes a saved line awaiting a test from an adoption or a decision to keep the current line. Check **Line rollbacks** for later reversals. The reviewer keeps separate short lists so repeated turn changes or weather calls cannot displace a rollback.
@@ -92,7 +92,7 @@ Run `node tools/review-run.mjs "<path-to-run.jsonl>"` for a local summary of the
 | Kind | Purpose |
 | --- | --- |
 | startup, exit, error, warning | Build ID, platform, hardware, shutdown and problems |
-| design, session, camera, driver | Layout, car and livery, run plan, view, AI or manual handover |
+| design, session, camera, driver | Layout, editor mutations/rejections/undo/mode/view/dialog transitions, car and livery, run plan, view, AI or manual handover |
 | controller | Selection, mapping, disconnect, connection and neutral release. Startup reports whether the settings file loaded. Save and selection report write success. Custom flags indicate a difference from defaults, without storing device identities, button codes or axis values. A reconnect means a pad matched the selection after a disconnect. Verify travel, exact bindings and two-pad isolation on the physical devices. |
 | tv-cut | Each director transition gets a new ID, even between shots of the same type. The event records the station index (−1 for moving or unplanned views), cut reason, previous hold in viewer seconds and outgoing and incoming shots. |
 | handover, speed | A pending screen takeover leaves the AI in control. Only a driver event records a completed handover. Incident speed changes include the previous multiplier. These events cannot establish player intent or fault. |
@@ -101,7 +101,7 @@ Run `node tools/review-run.mjs "<path-to-run.jsonl>"` for a local summary of the
 | library · custom cards | Compare viewport setup, slowest individual rebuild step (phase 1–8 follows the yields in CircuitWorld.RebuildPhases, 9 finishes culling), terrain and mesh staging intervals, final preview interval and texture readback. The waits include scheduling and other rendering. Zero means no measured work for that field. |
 | fps-dip, fps-recovery, sample | A focused frame taking at least 50 ms starts an episode, at most once per three seconds. Recovery requires 30 consecutive frames of 18 ms or less on Windows or 15 of 35 ms or less on Mac. Losing focus resets the episode and sampling window. Ten-second summaries continue when Show FPS is off. |
 | sample, stall, marker | Ten-second frame samples, stalls of at least 150 ms, marked context |
-| frame-time | Startup, session entry, weather, resume, lap crossing and first ghost frames, with throttled slow follow-ups |
+| frame-time | Startup, session entry, weather, resume, lap crossing, first ghost frames, slow `editor-rebuild` passes (`>= 16 ms`, reporting `totalMs`, `geometryMs`, `worldMs`, `detailsMs`, `points`) and slow `autosave` writes (`>= 25 ms`), with throttled slow follow-ups |
 | briefing | Weather and pit notes, damage and repair decisions, corner lessons, private Hard Push comparisons, live checks and line reversals |
 | display, benchmark | Window mode, resolution, quality profile, 3D scale, enabled effects, benchmark FPS, 95th percentile frame time and number of frames at or above 50 ms |
 | tv-benchmark | Moving laps in TV view. Each interval reports FPS, p95 and p99 frame times, maximum, frames ≥50 ms, camera cuts, scale, trees and CPU time. GPU time is marked unavailable when the renderer supplies no measurement. |
@@ -123,6 +123,14 @@ A replay uses `scene=Replay` while playing or paused. Its saved-clip browser use
 The Windows source check based on preview 88 used six runs of 100,000 synthetic 16 ms frames. It exercised the sampler, frame timing and local JSONL and text writers with the counter enabled and disabled. Each run wrote 159 summaries. Ordinary frames allocated no managed memory on the calling thread. Mean time including summary writes ranged from 0.077 to 0.131 µs per frame. The 95th percentile for summary frames ranged from 37 to 76.1 µs. This measures elapsed time in the logging code during an isolated headless run and excludes display rendering.
 
 TV samples include the director shot name and its age in viewer seconds. Driving samples include TV pan, pitch ratio, distance gain, reverb level and brake noise. The direct feed has centred pan, unit pitch and gain, and zero wet signal. Driving context includes lateral and longitudinal G and the peak combined driving load since the last reset. Right and forward are positive. The instantaneous barrier correction is excluded. Audio gains describe the game's requests to the mixer. The tyre probe measures the isolated tyre bus after its limiter. Neither measures speaker output.
+
+### Editor `design` events and privacy
+
+Editor commits, rejections, cancellations, mode/view transitions and dialog opens/cancels write structured `design` records on the deferred `RunLog` FIFO (zero per-frame logging during hover or mouse movement; map reference tweaks coalesce on flush/persist). Rejections include `rejected` plus a `reason=` or `conflict=` token so `ReadableRunLog`, **F9 → Run report**, F8 editor marker previews and `node tools/review-run.mjs` can aggregate totals, top rejection reasons and immediate undo churn (undos within 5 s of an edit).
+
+- **F9 → Editor** filters the live and archived session desk to `kind == "design"`.
+- **F8 marker preview** on non-driving views (`Plan`, `Orbit`, `Lap`) scans the 20 s pre-marker window and reports total editor actions, rejections, undos and up to 4 allow-listed category tokens (e.g. `Road edit`, `Bridge built`, `Barrier rejected`, `Terrain edit`, `Undo`).
+- **Privacy**: Map reference actions never log file paths or filenames; `Circuit saved` logs geometry counts only; shareable `MarkerReport` outputs and `review-run.mjs --json` emit only allow-listed categories and redacted tokens — never personal circuit names or local paths.
 
 ## Opening film
 

@@ -4,13 +4,14 @@ from io import StringIO
 import json
 from pathlib import Path
 import plistlib
+import struct
 import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
 import zipfile
 
-from check_archives import (MAC_APP, MAC_EXE, WIN_EXE, check_fps_preferences, check_mesh_lifetime, native_command, repeat_teardown,
+from check_archives import (MAC_APP, MAC_EXE, WIN_EXE, check_fps_preferences, check_mesh_lifetime, native_command, read_pe_version, repeat_teardown,
                             run_probe, sha256, verify_pair, verify_mac_minimum)
 from check_teardown import verify
 
@@ -492,6 +493,74 @@ class ArchiveChecks(unittest.TestCase):
                 self.candidates(omit=missing)
                 with self.subTest(missing=missing), self.assertRaisesRegex(ValueError,"Missing or empty"):
                     verify_pair(self.root,self.manifest)
+
+    @staticmethod
+    def _synthetic_pe(file_version, product_version):
+        """Build a minimal valid PE32+ executable with an RT_VERSION VS_FIXEDFILEINFO block."""
+        def pack_ver(text):
+            a, b, c, d = (int(x) for x in text.split("."))
+            return ((a << 16) | b, (c << 16) | d)
+
+        fv_ms, fv_ls = pack_ver(file_version)
+        pv_ms, pv_ls = pack_ver(product_version)
+        ffi = struct.pack("<IIIIIIIIIIIII", 0xFEEF04BD, 0x00010000, fv_ms, fv_ls, pv_ms, pv_ls,
+                          0x3F, 0, 0x40004, 1, 0, 0, 0)
+        rsrc_rva = 0x1000
+        # Three resource directories (24 bytes each) + 16-byte data entry = 88 bytes before blob.
+        dir1 = struct.pack("<IIHHHHII", 0, 0, 0, 0, 0, 1, 16, 0x80000000 | 24)
+        dir2 = struct.pack("<IIHHHHII", 0, 0, 0, 0, 0, 1, 1, 0x80000000 | 48)
+        dir3 = struct.pack("<IIHHHHII", 0, 0, 0, 0, 0, 1, 0x0409, 72)
+        data_entry = struct.pack("<IIII", rsrc_rva + 88, len(ffi), 0, 0)
+        rsrc = dir1 + dir2 + dir3 + data_entry + ffi
+
+        pe_off = 0x80
+        dos = bytearray(pe_off)
+        dos[0:2] = b"MZ"
+        struct.pack_into("<I", dos, 0x3C, pe_off)
+        opt_size = 240  # PE32+ optional header with 16 data directories
+        coff = struct.pack("<HHIIIHH", 0x8664, 1, 0, 0, 0, opt_size, 0x22)
+        opt = bytearray(opt_size)
+        struct.pack_into("<H", opt, 0, 0x20B)
+        struct.pack_into("<II", opt, 112 + 16, rsrc_rva, len(rsrc))
+        rsrc_file_off = 0x200
+        sec = struct.pack("<8sIIIIIIHHI", b".rsrc\x00\x00\x00", len(rsrc), rsrc_rva, len(rsrc),
+                          rsrc_file_off, 0, 0, 0, 0, 0x40000040)
+        headers = bytes(dos) + b"PE\x00\x00" + coff + bytes(opt) + sec
+        return headers.ljust(rsrc_file_off, b"\x00") + rsrc
+
+    def test_windows_pe_file_version_matches_manifest(self):
+        self.manifest["windows"] = {"fileVersion": "0.7.0.130", "productVersion": "0.7.0.130"}
+        good_pe = self._synthetic_pe("0.7.0.130", "0.7.0.130")
+        self.assertEqual(read_pe_version(good_pe), ("0.7.0.130", "0.7.0.130"))
+        self.candidates(extra=("Windows", WIN_EXE))
+        # Replace stub WIN_EXE with valid PE and update SHA256SUMS.
+        def write_win_exe(blob):
+            prefix = "TrackLab-" + self.manifest["buildId"] + "-"
+            win_zip = self.root / (prefix + "Windows.zip")
+            mac_zip = self.root / (prefix + "macOS.zip")
+            with zipfile.ZipFile(win_zip) as old:
+                items = [(info.filename, old.read(info.filename)) for info in old.infolist() if info.filename != WIN_EXE]
+            with zipfile.ZipFile(win_zip, "w") as new:
+                for name, payload in items:
+                    new.writestr(name, payload)
+                new.writestr(WIN_EXE, blob)
+            sums = "\n".join(f"{sha256(p)}  {p.name}" for p in (mac_zip, win_zip)) + "\n"
+            (self.root / (prefix + "SHA256SUMS.txt")).write_text(sums, encoding="utf-8")
+
+        write_win_exe(good_pe)
+        verify_pair(self.root, self.manifest)
+
+        write_win_exe(self._synthetic_pe("0.7.0.129", "0.7.0.130"))
+        with self.assertRaisesRegex(ValueError, "Windows FileVersion 0.7.0.129 does not match manifest 0.7.0.130"):
+            verify_pair(self.root, self.manifest)
+
+        write_win_exe(self._synthetic_pe("0.7.0.130", "0.7.0.999"))
+        with self.assertRaisesRegex(ValueError, "Windows ProductVersion 0.7.0.999 does not match manifest 0.7.0.130"):
+            verify_pair(self.root, self.manifest)
+
+        write_win_exe(b"MZ" + b"\x00" * 128)
+        with self.assertRaisesRegex(ValueError, "Missing PE version resource"):
+            verify_pair(self.root, self.manifest)
 
 
 if __name__ == "__main__":

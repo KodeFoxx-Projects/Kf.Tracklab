@@ -14,7 +14,8 @@ public partial class TrackAudio
     public const int GpFemaleSpeaker=5;
     static readonly string[] RadioBanks=["Engineer","EngineerB","EngineerF","EngineerK","EngineerGP","EngineerGPF"];
     const string RadioFolder="res://Assets/Radio/";
-    readonly Dictionary<string,ReadOnlyMemory<byte>>?[] speech=new Dictionary<string,ReadOnlyMemory<byte>>?[RadioBanks.Length];
+    readonly record struct VoiceClip(byte[] Buffer,int StartSample,int SampleCount,bool IsQoa);
+    readonly Dictionary<string,VoiceClip>?[] speech=new Dictionary<string,VoiceClip>?[RadioBanks.Length];
     Dictionary<string,string[]>? dialogue;
     readonly Dictionary<string,TakeCycle> takeCycles = new();
     float duck;
@@ -145,12 +146,12 @@ public partial class TrackAudio
         return true;
     }
 
-    Dictionary<string,ReadOnlyMemory<byte>> LoadVoice(int speaker)
+    Dictionary<string,VoiceClip> LoadVoice(int speaker)
     {
         if(speech[speaker] is {} loaded) return loaded;
         PrepareRadio();
         string name=RadioBanks[speaker];
-        var clips=new Dictionary<string,ReadOnlyMemory<byte>>();
+        var clips=new Dictionary<string,VoiceClip>();
         foreach(string suffix in new[]{"","Extra","More","Pit","Coach","Impact","Flags","Technique","Weather","Forecast","Lessons","Diagnostics","Service","Cooling","Rubber"})
         {
             if(suffix=="More" && speaker<GpSpeaker) continue;
@@ -158,14 +159,25 @@ public partial class TrackAudio
             string path=RadioFolder+part;
             using var stream=GD.Load<AudioStreamWav>(path+".wav");
             var index=JsonSerializer.Deserialize<Dictionary<string,int[]>>(Godot.FileAccess.GetFileAsString(path+".json"))!;
-            var pcm=stream.Data;
-            if(stream.Format!=AudioStreamWav.FormatEnum.Format16Bits || stream.MixRate!=RadioRate || stream.Stereo)
-                throw new InvalidOperationException("Radio bank "+part+" needs mono PCM16 at 16 kHz");
+            var raw=stream.Data;
+            bool qoa=stream.Format==AudioStreamWav.FormatEnum.Qoa;
+            int totalSamples;
+            if(qoa)
+            {
+                if(stream.Stereo || stream.MixRate!=RadioRate || !QoaDecoder.TryValidateMono(raw,RadioRate,out totalSamples))
+                    throw new InvalidOperationException("Radio bank "+part+" needs mono QOA at 16 kHz");
+            }
+            else if(stream.Format==AudioStreamWav.FormatEnum.Format16Bits && stream.MixRate==RadioRate && !stream.Stereo)
+            {
+                totalSamples=raw.Length/2;
+            }
+            else
+                throw new InvalidOperationException("Radio bank "+part+" needs mono PCM16 or QOA at 16 kHz");
             foreach(var (key,range) in index)
             {
-                if(range is not [>=0,>0] || range[0]>pcm.Length/2-range[1])
+                if(range is not [>=0,>0] || range[0]>totalSamples-range[1])
                     throw new InvalidOperationException("Bad radio cue "+key);
-                clips.Add(key,pcm.AsMemory(range[0]*2,range[1]*2));
+                clips.Add(key,new(raw,range[0],range[1],qoa));
             }
         }
         foreach(var (cue,takes) in dialogue!)
@@ -235,15 +247,18 @@ public partial class TrackAudio
         const int trim=RadioRate*32/1000;
         bool Number(string key)=>char.IsAsciiDigit(key[0]) || key=="point";
         int start=1760, end=1920, length=start+end;
-        foreach(var key in tokens) length+=bank[key].Length/2-(Number(key)?2*trim:0);
+        foreach(var key in tokens) length+=bank[key].SampleCount-(Number(key)?2*trim:0);
         var pcm=new byte[length*2];
         int cursor=start;
         foreach(var key in tokens)
         {
-            var clip=bank[key].Span;
-            if(Number(key)) clip=clip[(2*trim)..^(2*trim)];
-            clip.CopyTo(pcm.AsSpan(2*cursor));
-            cursor+=clip.Length/2;
+            var clip=bank[key];
+            int offset=clip.StartSample+(Number(key)?trim:0);
+            int samples=clip.SampleCount-(Number(key)?2*trim:0);
+            var dest=pcm.AsSpan(2*cursor,2*samples);
+            if(clip.IsQoa) QoaDecoder.DecodeMonoRange(clip.Buffer,offset,samples,dest);
+            else clip.Buffer.AsSpan(2*offset,2*samples).CopyTo(dest);
+            cursor+=samples;
         }
         // The handset and receiver share a narrow passband. Keep a little
         // carrier hiss under the voice, with short, irregular crackle bursts

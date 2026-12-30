@@ -148,6 +148,7 @@ internal partial class Mechanic : Node3D
             currentCut=look.Cut;
             string suit=Cuts[currentCut];
             uniform=(MeshInstance3D)body.FindChild(suit,true,false);
+            uniform.CastShadow=GeometryInstance3D.ShadowCastingSetting.Off;
             foreach(var mesh in body.FindChildren("*","MeshInstance3D",true,false))
                 if(mesh!=uniform) mesh.Free();
             var player=(AnimationPlayer)body.FindChildren("*","AnimationPlayer",true,false)[0];

@@ -7,6 +7,7 @@ from pathlib import Path, PurePosixPath
 import plistlib
 import re
 import stat
+import struct
 import subprocess
 import sys
 import tempfile
@@ -72,6 +73,90 @@ def verify_intro(archive, name):
         source.seek(0)
         for chunk in iter(lambda: source.read(1024 * 1024), b""):
             require(chunk == packaged.read(len(chunk)), mismatch)
+
+
+def read_pe_version(data):
+    """Read (FileVersion, ProductVersion) from a Windows PE RT_VERSION resource."""
+    if len(data) < 64 or data[:2] != b"MZ":
+        return None
+    pe_off = struct.unpack_from("<I", data, 0x3C)[0]
+    if pe_off + 24 > len(data) or data[pe_off:pe_off + 4] != b"PE\x00\x00":
+        return None
+    coff = pe_off + 4
+    num_sec, _, _, _, _, opt_size, _ = struct.unpack_from("<HHIIIHH", data, coff)
+    opt = coff + 20
+    if opt + opt_size > len(data) or opt_size < 2:
+        return None
+    magic = struct.unpack_from("<H", data, opt)[0]
+    dd_off = opt + (96 if magic == 0x10B else 112 if magic == 0x20B else -1)
+    if dd_off < opt or dd_off + 24 > opt + opt_size:
+        return None
+    rsrc_rva, rsrc_size = struct.unpack_from("<II", data, dd_off + 16)
+    if not rsrc_rva or not rsrc_size:
+        return None
+    sec_start = opt + opt_size
+    sections = []
+    for i in range(num_sec):
+        off = sec_start + i * 40
+        if off + 40 > len(data):
+            break
+        vsize, vaddr, rsize, rptr = struct.unpack_from("<IIII", data, off + 8)
+        sections.append((vaddr, max(vsize, rsize), rptr, rsize))
+
+    def rva_to_off(rva):
+        for vaddr, span, rptr, rsize in sections:
+            if vaddr <= rva < vaddr + span:
+                delta = rva - vaddr
+                if delta < rsize:
+                    return rptr + delta
+        return None
+
+    rsrc_base = rva_to_off(rsrc_rva)
+    if rsrc_base is None:
+        return None
+
+    def dir_entries(dir_off):
+        if dir_off + 16 > len(data):
+            return []
+        n_named, n_id = struct.unpack_from("<HH", data, dir_off + 12)
+        entries = []
+        pos = dir_off + 16
+        for _ in range(n_named + n_id):
+            if pos + 8 > len(data):
+                break
+            entries.append(struct.unpack_from("<II", data, pos))
+            pos += 8
+        return entries
+
+    ver_dir = None
+    for name_id, off_data in dir_entries(rsrc_base):
+        if name_id == 16 and (off_data & 0x80000000):
+            ver_dir = rsrc_base + (off_data & 0x7FFFFFFF)
+            break
+    if ver_dir is None:
+        return None
+    for _, off2 in dir_entries(ver_dir):
+        if not (off2 & 0x80000000):
+            continue
+        lang_dir = rsrc_base + (off2 & 0x7FFFFFFF)
+        for _, off3 in dir_entries(lang_dir):
+            if off3 & 0x80000000:
+                continue
+            entry_off = rsrc_base + off3
+            if entry_off + 16 > len(data):
+                continue
+            data_rva, data_size = struct.unpack_from("<II", data, entry_off)
+            raw_off = rva_to_off(data_rva)
+            if raw_off is None or raw_off + data_size > len(data):
+                continue
+            blob = data[raw_off:raw_off + data_size]
+            sig = blob.find(b"\xbd\x04\xef\xfe")
+            if sig != -1 and sig + 24 <= len(blob):
+                _, _, fv_ms, fv_ls, pv_ms, pv_ls = struct.unpack_from("<IIIIII", blob, sig)
+                fv = f"{(fv_ms >> 16) & 0xFFFF}.{fv_ms & 0xFFFF}.{(fv_ls >> 16) & 0xFFFF}.{fv_ls & 0xFFFF}"
+                pv = f"{(pv_ms >> 16) & 0xFFFF}.{pv_ms & 0xFFFF}.{(pv_ls >> 16) & 0xFFFF}.{pv_ls & 0xFFFF}"
+                return fv, pv
+    return None
 
 
 def inspect_archive(path, target, manifest):
@@ -152,7 +237,18 @@ def inspect_archive(path, target, manifest):
                     verify_mac_minimum(info, arch)
                 verify_runtime(MAC_APP+"Resources/data_Kf.TrackLab_macos_"+arch+"/")
         else:
-            needed(WIN_EXE)
+            exe_bytes = archive.read(needed(WIN_EXE))
+            if exe_bytes.startswith(b"MZ") and isinstance(manifest.get("windows"), dict):
+                versions = read_pe_version(exe_bytes)
+                require(versions is not None, "Missing PE version resource in " + WIN_EXE)
+                expected_file = manifest["windows"].get("fileVersion")
+                expected_product = manifest["windows"].get("productVersion")
+                if expected_file:
+                    require(versions[0] == expected_file,
+                            f"Windows FileVersion {versions[0]} does not match manifest {expected_file}")
+                if expected_product:
+                    require(versions[1] == expected_product,
+                            f"Windows ProductVersion {versions[1]} does not match manifest {expected_product}")
             needed(prefix+"TrackLab.pck")
             verify_runtime(prefix+"data_Kf.TrackLab_windows_x86_64/")
 
@@ -175,7 +271,7 @@ def verify_pair(folder, manifest):
     return files
 
 
-def launch_probe(game, folder, *probes, project=None):
+def launch_probe(game, folder, *probes, project=None, timeout=None):
     # A fresh profile per launch prevents a preceding probe or a player's
     # saved controller bindings from influencing the result.
     folder.mkdir()
@@ -184,7 +280,8 @@ def launch_probe(game, folder, *probes, project=None):
     log = folder/"probe.log"
     path = ["--path", project] if project is not None else []
     # The incident mix records full pit stops in real time, even headlessly.
-    timeout = 900 if "--line-adoption-probe" in probes else 300 if "--incident-audio-probe" in probes else 150
+    if timeout is None:
+        timeout = 900 if "--line-adoption-probe" in probes else 300 if "--incident-audio-probe" in probes else 150
     process = subprocess.run([game, "--headless", "--audio-driver", "Dummy", *path,
                               "--log-file", log, "--", "--smoke", *probes],
                              cwd=game.parent, env=env,
@@ -223,10 +320,10 @@ def intro_failure_stage(output, console):
     return stage
 
 
-def run_probe(game, folder, marker, *probes, project=None):
+def run_probe(game, folder, marker, *probes, project=None, timeout=None):
     """Wait for teardown, then check both streams and the isolated run, even after PASS."""
     try:
-        process, output = launch_probe(game, folder, *probes, project=project)
+        process, output = launch_probe(game, folder, *probes, project=project, timeout=timeout)
         console = process.stdout.decode("utf-8", errors="replace")
         (folder/"console.log").write_text(console, encoding="utf-8")
     except subprocess.TimeoutExpired as timeout:

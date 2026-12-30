@@ -62,6 +62,8 @@ public sealed partial class HotLap
         float rolling=Math.Clamp((speed-2)/4,0,1);
         bool slabs=_jointed && _state==State.Running && speed>2;
         float pairGrip=0;
+        var roadRight=SurfaceMap.Right(_road.Forward);
+        float trackLen=_layout.Length;
         for(int i=0;i<4;i++)
         {
             bool front=i<2;
@@ -75,11 +77,20 @@ public sealed partial class HotLap
             Surface surface=Surface.Asphalt;
             float water=0;
             Contact road=default;
-            if(!centre || _water!=null || RubberActive || slabs)
+            if(!centre || slabs)
             {
                 road=SurfaceMap.Project(_layout.Road,point,_road.Index);
                 if(!centre) surface=_map.At(road,_map.PitContact(point,_pit.Index));
                 water=WaterAt(road.Distance,road.Offset);
+            }
+            else if(_water!=null || RubberActive)
+            {
+                V rel=point-Position;
+                float dist=_road.Distance+V.Dot(rel,_road.Forward);
+                if(trackLen>0) dist=(dist%trackLen+trackLen)%trackLen;
+                float off=_road.Offset+V.Dot(rel,roadRight);
+                road=_road with { Distance=dist, Offset=off };
+                water=WaterAt(dist,off);
             }
             var damage=Wheel(i);
             float fraction=.5f-side*transfer;

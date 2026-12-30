@@ -131,8 +131,13 @@ public partial class Studio
             var center=area.GetCenter();
             var a=area.Position; var b=area.End;
             var fill=Fade(Shade,over?.9f:.62f);
-            DrawColoredPolygon(new Vector2[]{new(a.X+4,a.Y),new(b.X,a.Y),new(b.X,b.Y-4),new(b.X-4,b.Y),
-                new(a.X,b.Y),new(a.X,a.Y+4)},fill);
+            platePoly[0]=new(a.X+4,a.Y);
+            platePoly[1]=new(b.X,a.Y);
+            platePoly[2]=new(b.X,b.Y-4);
+            platePoly[3]=new(b.X-4,b.Y);
+            platePoly[4]=new(a.X,b.Y);
+            platePoly[5]=new(a.X,a.Y+4);
+            DrawColoredPolygon(platePoly,fill);
             if(active || over) Line(a.X+2,b.Y-1,b.X-3,b.Y-1,Fade(Accent),2);
             if (icon!="") Icon(icon,title==""?center:new(a.X+19,center.Y),Fade(White),18);
             if(title!="") Label(title,center.X+(icon==""?0:11),center.Y,13,Fade(White),bold,.5f);

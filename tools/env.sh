@@ -5,7 +5,9 @@ if [ -x "$PWD/.tools/dotnet/dotnet" ]; then
     export DOTNET_CLI_HOME="$PWD/.tools/home"
 fi
 export DOTNET_NOLOGO=1 DOTNET_CLI_TELEMETRY_OPTOUT=1
-if [ -x "$PWD/.tools/Godot_mono.app/Contents/MacOS/Godot" ]; then
+if [ -x "$PWD/.tools/sdk/Godot_mono.app/Contents/MacOS/Godot" ]; then
+    GODOT="${GODOT:-$PWD/.tools/sdk/Godot_mono.app/Contents/MacOS/Godot}"
+elif [ -x "$PWD/.tools/Godot_mono.app/Contents/MacOS/Godot" ]; then
     GODOT="${GODOT:-$PWD/.tools/Godot_mono.app/Contents/MacOS/Godot}"
 else
     GODOT="${GODOT:-godot}"

@@ -27,13 +27,27 @@ public partial class Trackside : Node3D
         public readonly List<(MultiMesh mesh,Transform3D local)> Parts=new();
         public readonly List<Transform3D> Instances=new();
         public Aabb Bounds;
+        float[] buffer=[];
         public void Flush()
         {
+            int count=Instances.Count;
             foreach (var (mesh,local) in Parts)
             {
-                if (mesh.InstanceCount<Instances.Count) mesh.InstanceCount=Instances.Count;
-                mesh.VisibleInstanceCount=Instances.Count;
-                for (int i=0;i<Instances.Count;i++) mesh.SetInstanceTransform(i,Instances[i]*local);
+                if (mesh.InstanceCount<count) mesh.InstanceCount=count;
+                mesh.VisibleInstanceCount=count;
+                if(count==0) continue;
+                int needed=mesh.InstanceCount*12;
+                if(buffer.Length!=needed) buffer=new float[needed];
+                for (int i=0;i<count;i++)
+                {
+                    var t=Instances[i]*local;
+                    int o=i*12;
+                    var b=t.Basis;
+                    buffer[o]=b.X.X; buffer[o+1]=b.Y.X; buffer[o+2]=b.Z.X; buffer[o+3]=t.Origin.X;
+                    buffer[o+4]=b.X.Y; buffer[o+5]=b.Y.Y; buffer[o+6]=b.Z.Y; buffer[o+7]=t.Origin.Y;
+                    buffer[o+8]=b.X.Z; buffer[o+9]=b.Y.Z; buffer[o+10]=b.Z.Z; buffer[o+11]=t.Origin.Z;
+                }
+                mesh.Buffer=buffer;
             }
             Instances.Clear();
         }
@@ -69,20 +83,27 @@ public partial class Trackside : Node3D
             }
         }
         """ };
+    readonly Dictionary<(bool Coloured,Color Paint,Texture2D? Decal),ShaderMaterial> sharedPropPaint=new();
     Mesh TracksideMesh(Mesh source,bool coloured=false)
     {
         var mesh=(Mesh)source.Duplicate();
         for(int i=0;i<mesh.GetSurfaceCount();i++)
         {
             if(mesh.SurfaceGetMaterial(i) is not StandardMaterial3D original) continue;
-            var paint=new ShaderMaterial { Shader=kitLight };
-            if(coloured) paint.SetShaderParameter("coloured",true);
-            propPaint.Add(paint);
-            paint.SetShaderParameter("haze",propHaze);
-            paint.SetShaderParameter("cloud",propCloud);
-            paint.SetShaderParameter(CircuitWorld.DarknessParam,propDarkness);
-            paint.SetShaderParameter("paint",original.AlbedoColor.SrgbToLinear());
-            if(original.AlbedoTexture!=null) paint.SetShaderParameter("decal",original.AlbedoTexture);
+            var linear=original.AlbedoColor.SrgbToLinear();
+            var key=(coloured,linear,original.AlbedoTexture);
+            if(!sharedPropPaint.TryGetValue(key,out var paint))
+            {
+                paint=new ShaderMaterial { Shader=kitLight };
+                if(coloured) paint.SetShaderParameter("coloured",true);
+                propPaint.Add(paint);
+                paint.SetShaderParameter("haze",propHaze);
+                paint.SetShaderParameter("cloud",propCloud);
+                paint.SetShaderParameter(CircuitWorld.DarknessParam,propDarkness);
+                paint.SetShaderParameter("paint",linear);
+                if(original.AlbedoTexture!=null) paint.SetShaderParameter("decal",original.AlbedoTexture);
+                sharedPropPaint[key]=paint;
+            }
             mesh.SurfaceSetMaterial(i,paint);
         }
         return mesh;

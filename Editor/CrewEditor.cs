@@ -34,7 +34,13 @@ public partial class Studio
     void CloseCrew(bool save)
     {
         if(crewDraft==null) return;
-        if(save && !garage.SaveCrew(crewDraft)) { Notify("Could not save your pit crew"); return; }
+        if(save && !garage.SaveCrew(crewDraft))
+        {
+            LogDesign("Crew edit rejected · reason=save failed");
+            Notify("Could not save your pit crew");
+            return;
+        }
+        LogDesign($"Crew edit · {(save?"saved":"cancelled")}");
         FinishDrag();
         crewDraft=null;
         crewPreview!.Free();

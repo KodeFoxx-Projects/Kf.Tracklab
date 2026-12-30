@@ -1,78 +1,109 @@
-# Release branch CI. Install the pinned editor and template only under RUNNER_TEMP.
+# Release branch CI. Uses tools/toolchain.json and tools/probes.json as the
+# single source of truth for pinned binaries, hashes and Windows probe checks.
 $ErrorActionPreference = 'Stop'
 if ($env:RUNNER_OS -ne 'Windows' -or !$env:RUNNER_TEMP) {
     throw 'Run this script on a Windows GitHub Actions runner.'
 }
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+
+$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$toolchain = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'toolchain.json') -Raw | ConvertFrom-Json
+$probesConfig = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'probes.json') -Raw | ConvertFrom-Json
+
 $root = Join-Path $env:RUNNER_TEMP ('tracklab-' + [guid]::NewGuid().ToString('N'))
 New-Item $root -ItemType Directory | Out-Null
-$version = '4.8-stable'
-function Get-GodotArchive([string]$suffix, [string]$digest) {
-    $filename = "Godot_v${version}_mono_$suffix"
+
+function Get-VerifiedArchive([string]$url, [string]$filename, [string]$digest) {
     $archive = Join-Path $root $filename
-    $url = "https://github.com/godotengine/godot-builds/releases/download/$version/$filename"
     curl.exe --fail --location --silent --show-error --retry 3 $url -o $archive
-    if ($LASTEXITCODE -or (Get-FileHash $archive -Algorithm SHA256).Hash -ne $digest) {
+    if ($LASTEXITCODE -or (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant() -ne $digest.ToLowerInvariant()) {
         throw "Download or checksum failure for $filename"
     }
     return $archive
 }
 
-$editorZip = Get-GodotArchive 'win64.zip' 'b541d52f0da14d4e568d1bea2a60f3d3d35fd3598d9ccf18c831ba5b276dadf6'
-Expand-Archive $editorZip -DestinationPath $root
-$editor = Get-ChildItem $root -Recurse -Filter '*_console.exe' | Select-Object -First 1
-if (!$editor) { throw 'No Godot console executable found.' }
+$winSpec = $toolchain.godot.editors.win64
+$tplSpec = $toolchain.godot.templates
+$templateDirName = $toolchain.godot.templateDir
+$requiredTemplates = @($tplSpec.targetFiles.windows)
+
+# Reuse cached SDK under .tools/sdk/godot-win64 (installed by setup_toolchain.py) when present.
+$cachedEditor = Join-Path $repoRoot ($winSpec.installDir + '\' + $winSpec.binary)
+if ($env:GODOT -and (Test-Path -LiteralPath $env:GODOT)) {
+    $editor = Get-Item -LiteralPath $env:GODOT
+} elseif (Test-Path -LiteralPath $cachedEditor) {
+    $editor = Get-Item -LiteralPath $cachedEditor
+} else {
+    $editorZip = Get-VerifiedArchive $winSpec.url $winSpec.filename $winSpec.sha256
+    $extractDir = Join-Path $root 'godot-editor'
+    [IO.Compression.ZipFile]::ExtractToDirectory($editorZip, $extractDir)
+    Remove-Item -LiteralPath $editorZip -Force -ErrorAction SilentlyContinue
+    $editor = Get-ChildItem $extractDir -Recurse -Filter '*_console.exe' | Select-Object -First 1
+    if (!$editor) { throw 'No Godot console executable found.' }
+}
+
 New-Item (Join-Path $editor.DirectoryName '_sc_') -ItemType File -Force | Out-Null
-$templates = Join-Path $editor.DirectoryName 'editor_data/export_templates/4.8.stable.mono'
+$templates = Join-Path $editor.DirectoryName ("editor_data\export_templates\$templateDirName")
 New-Item $templates -ItemType Directory -Force | Out-Null
-$tpz = Get-GodotArchive 'export_templates.tpz' 'f2c760514f465d963bd50a213e3f13c8eac1dd225cd2ed1985f854e80ff79cfd'
-$zip = [IO.Compression.ZipFile]::OpenRead($tpz)
-try {
-    foreach ($name in 'windows_release_x86_64.exe','windows_release_x86_64_console.exe') {
-        $entry = $zip.GetEntry("templates/$name")
-        [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, (Join-Path $templates $name))
+
+$missingTemplates = @($requiredTemplates | Where-Object { !(Test-Path -LiteralPath (Join-Path $templates $_)) })
+if ($missingTemplates.Count -gt 0) {
+    $tpz = Get-VerifiedArchive $tplSpec.url $tplSpec.filename $tplSpec.sha256
+    $zip = [IO.Compression.ZipFile]::OpenRead($tpz)
+    try {
+        foreach ($name in $missingTemplates) {
+            $entry = $zip.GetEntry("templates/$name")
+            if (!$entry) { throw "Missing template entry templates/$name" }
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, (Join-Path $templates $name), $true)
+        }
+    } finally {
+        $zip.Dispose()
+        Remove-Item -LiteralPath $tpz -Force -ErrorAction SilentlyContinue
     }
-} finally { $zip.Dispose() }
+}
 
 $env:GODOT = $editor.FullName
-# PowerShell consumes an unquoted -- when invoking another script. Godot
-# needs the separator to pass --smoke through to OS.GetCmdlineUserArgs().
-$editorLog = Join-Path $root 'editor-smoke.log'
-& ./tools/preview.ps1 --headless --log-file $editorLog --quit-after 600 '--' '--smoke'
-if ($LASTEXITCODE -or !(Select-String -Quiet -Path $editorLog -SimpleMatch 'TrackLab editor smoke test passed') -or
-    (Select-String -Quiet -Path $editorLog -SimpleMatch 'Handle is not initialized')) {
-    throw 'The Windows editor smoke test failed.'
-}
-$probes = @{
-    gamepad = 'Gamepad probe passed'
-    'intro-controls' = 'Intro controls probe passed'
-    loading = 'Loading screen probe passed'
-    development = 'Simulated human takeover, SQLite save, reload and recording opt-out passed'
-    engine = 'Engine audio probe passed'
-    engineer = 'Engineer checks passed'
-    'hard-push' = 'Hard Push hotlap, cancellation, handover and rollback passed'
-    'private-panel' = 'Private panel passed'
-    'kerb-paint' = 'Circuit kerb paint passed'
-    layouts = 'Venue layouts passed'
-    flyover = 'Circuit flyover probe passed'
-    workshop = 'Workshop probe passed'
-    'vehicle-stress' = 'Vehicle stress PASS'
-    cards = 'Circuit cards passed'
-    club = 'Club cars passed'
-    'auto-benchmark' = 'Auto tune probe passed'
-    keyboard = 'Keyboard menus passed'
-    session = 'Ghost states passed'
-    'pit-crew' = 'Pit crew probe passed'
-}
-foreach ($probe in $probes.Keys) {
-    $probeLog = Join-Path $root "$probe.log"
-    $probeArgs = @('--', '--smoke', "--$probe-probe")
-    if ($probe -eq 'pit-crew') { $probeArgs += '--crew-height=189' }
-    if ($probe -eq 'development') { $probeArgs += '--delay-lessons' }
-    & $env:GODOT --headless --path $PWD.Path --log-file $probeLog --quit-after 9000 @probeArgs
-    if ($LASTEXITCODE -or !(Select-String -Quiet -Path $probeLog -SimpleMatch $probes[$probe]) -or
-        (Select-String -Quiet -Path $probeLog -SimpleMatch 'Handle is not initialized')) {
-        throw "The Windows $probe checks failed."
+
+# Build Debug, import assets, and run initial editor smoke in an isolated temp folder.
+$smokeTmp = Join-Path $root 'editor-smoke-tmp'
+New-Item $smokeTmp -ItemType Directory | Out-Null
+$prevTemp = $env:TEMP
+$prevTmp = $env:TMP
+try {
+    $env:TEMP = $smokeTmp
+    $env:TMP = $smokeTmp
+    $editorLog = Join-Path $smokeTmp 'editor-smoke.log'
+    & ./tools/preview.ps1 --headless --audio-driver Dummy --log-file $editorLog --quit-after 600 '--' '--smoke'
+    if ($LASTEXITCODE -or !(Select-String -Quiet -Path $editorLog -SimpleMatch 'TrackLab editor smoke test passed') -or
+        (Select-String -Quiet -Path $editorLog -SimpleMatch 'Handle is not initialized')) {
+        throw 'The Windows editor smoke test failed.'
     }
+} finally {
+    $env:TEMP = $prevTemp
+    $env:TMP = $prevTmp
+}
+
+# Run all Windows CI probes declared in tools/probes.json via verify.py
+# (enforces --audio-driver Dummy, isolated per-probe TEMP/TMP, marker checks, and clean JSONL shutdown).
+$ciWinProbes = @()
+foreach ($prop in $probesConfig.probes.PSObject.Properties) {
+    if ($prop.Value.tiers -contains 'ci-win') {
+        $ciWinProbes += $prop.Name
+    }
+}
+if ($ciWinProbes.Count -eq 0) {
+    throw 'No ci-win probes configured in tools/probes.json.'
+}
+Write-Host "Running $($ciWinProbes.Count) Windows CI probes via tools/verify.py..."
+$failures = @()
+python -B tools/verify.py --tier ci-win --jsonl --keep-going --jobs 2 | ForEach-Object {
+    Write-Host $_
+    $row = $_ | ConvertFrom-Json
+    if (!$row.ok) { $failures += $row }
+}
+if ($LASTEXITCODE -or $failures.Count -gt 0) {
+    $names = ($failures | ForEach-Object { $_.check }) -join ', '
+    throw "Windows CI probes failed: $names"
 }
 
 # Test the exported runtime independently of the editor and its .godot directory.
@@ -87,16 +118,16 @@ $data = Join-Path $folder 'data_Kf.TrackLab_windows_x86_64'
 foreach ($file in 'Microsoft.Data.Sqlite.dll','SQLitePCLRaw.batteries_v2.dll','SQLitePCLRaw.core.dll','SQLitePCLRaw.provider.e_sqlite3.dll','e_sqlite3.dll') {
     if ((Get-Item -LiteralPath (Join-Path $data $file)).Length -eq 0) { throw "Empty package dependency $file" }
 }
-$gameLog = Join-Path $folder 'smoke.log'
-$gameArgs = '--headless --log-file "{0}" -- --smoke --tyre-probe --archive-probe' -f $gameLog
-$process = Start-Process -FilePath $game -WorkingDirectory $folder -PassThru -ArgumentList $gameArgs
-if (!$process.WaitForExit(90000)) {
-    $process.Kill()
-    throw 'Timed out waiting for the exported game.'
-}
-$log = Get-Content -Raw $gameLog
-Write-Host $log
-if ($process.ExitCode -ne 0 -or $log -match 'Handle is not initialized' -or $log -notmatch 'TrackLab editor smoke test passed' -or
-    $log -notmatch 'TRACKLAB_PACKAGED_CHECKS=radio-4,sqlite,save-reopen') {
+$pkgTmp = Join-Path $root 'exported-smoke'
+python -B -c @"
+import sys
+from pathlib import Path
+sys.path.insert(0, 'tools')
+from check_archives import run_probe, require
+output, _ = run_probe(Path(r'$game'), Path(r'$pkgTmp'), 'TrackLab editor smoke test passed', '--tyre-probe', '--archive-probe')
+require('TRACKLAB_PACKAGED_CHECKS=radio-4,sqlite,save-reopen' in output, 'Missing packaged SQLite, save or speech checks')
+print('Exported Windows smoke passed with clean JSONL shutdown.')
+"@
+if ($LASTEXITCODE) {
     throw 'The exported Windows game failed its smoke test.'
 }

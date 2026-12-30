@@ -35,6 +35,7 @@ public partial class CircuitWorld
         if (_economy==enabled) return;
         _economy=enabled;
         _finish.SetShaderParameter("surface_detail",!enabled);
+        _lawnPaint.SetShaderParameter("surface_detail",!enabled);
         _seatsChanged=true;
         _nearCentre=null;
     }
@@ -150,13 +151,26 @@ public partial class CircuitWorld
 
         public int Flush(CircuitWorld world, bool trim)
         {
-            // Do not keep uploading a full plan's capacity on narrow TV cuts.
-            if(trim && _data.Length>Math.Max(12*128,_used*3))
+            int count=_used/12;
+            if(count==0)
+            {
+                if(trim && _data.Length>12*128)
+                {
+                    _data=[];
+                    mesh.VisibleInstanceCount=0;
+                    mesh.InstanceCount=0;
+                }
+                else if(mesh.VisibleInstanceCount!=0) mesh.VisibleInstanceCount=0;
+                _changed=false;
+                _used=0;
+                return 0;
+            }
+            // Do not keep uploading a full plan's capacity on narrow TV cuts or sparse tiles.
+            if((trim || _changed) && _data.Length>Math.Max(12*128,_used*3))
             {
                 Array.Resize(ref _data,Math.Max(12*64,_used*2));
                 _changed=true;
             }
-            int count=_used/12;
             if(_changed)
             {
                 if(mesh.InstanceCount!=_data.Length/12)
@@ -386,7 +400,7 @@ public partial class CircuitWorld
             _trees.Add(new Grove(multi,casters,detailed,plan,distant));
             AddChild(new MultiMeshInstance3D
             {
-                Multimesh = multi, Name = $"Grove{i}", MaterialOverride = _finish,
+                Multimesh = multi, Name = $"Grove{i}", MaterialOverride = _woodlandPaint,
                 CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
             });
             AddChild(new MultiMeshInstance3D
@@ -542,6 +556,8 @@ public partial class CircuitWorld
         AdvanceCloudWind();
         RefreshTrees(false);
         UpdateMirror();
+        SyncMirror();
+        SyncFloodlights();
     }
 
     // Clip distant forest beyond the atmospheric haze. Avoid a buffer upload on every frame.

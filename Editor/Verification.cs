@@ -1829,7 +1829,7 @@ public partial class Studio
             _Input(new InputEventKey { Keycode=Key.F8, Pressed=true });
             Desk(0); await Frame();
             Click(DeskArea.Position+new Vector2(409,126)); await Frame();
-            Check(logFilter==4 && filtered.Length>0,"F9 marker list");
+            Check(logFilter==MarksFilter && filtered.Length>0,"F9 marker list");
             Click(DeskArea.End-new Vector2(200,34));
             if(pendingReport!=null) await pendingReport;
             PollDesk(0); await Frame();

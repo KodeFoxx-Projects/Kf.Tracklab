@@ -1,0 +1,146 @@
+{
+  "probes": {
+    "smoke": {
+      "marker": "TrackLab editor smoke test passed",
+      "tiers": ["ci-mac", "ci-win", "local"]
+    },
+    "gamepad": {
+      "marker": "Gamepad probe passed",
+      "tiers": ["ci-mac", "ci-win", "local"]
+    },
+    "keyboard": {
+      "marker": "Keyboard menus passed",
+      "tiers": ["ci-win", "local"]
+    },
+    "intro-controls": {
+      "marker": "Intro controls probe passed",
+      "tiers": ["ci-mac", "ci-win", "local"]
+    },
+    "loading": {
+      "marker": "Loading screen probe passed",
+      "tiers": ["ci-win", "local"]
+    },
+    "flyover": {
+      "marker": "Circuit flyover probe passed",
+      "tiers": ["ci-win", "local"]
+    },
+    "timing-hud": {
+      "marker": "Timing HUD passed",
+      "tiers": ["local"]
+    },
+    "director-replay": {
+      "marker": "Director replay passed",
+      "tiers": ["local"]
+    },
+    "line-adoption": {
+      "marker": "Line adoption passed",
+      "timeout": 900,
+      "tiers": ["local"]
+    },
+    "landscape": {
+      "marker": "Landscape probe passed",
+      "tiers": ["local"]
+    },
+    "autosave": {
+      "marker": "Autosave passed",
+      "tiers": ["local"]
+    },
+    "tyre": {
+      "marker": "Tyre audio mute",
+      "tiers": ["ci-mac", "local"]
+    },
+    "engine": {
+      "marker": "Engine audio probe passed",
+      "tiers": ["ci-win", "local"]
+    },
+    "incident-audio": {
+      "marker": "Incident mix passed",
+      "timeout": 300,
+      "tiers": ["local"]
+    },
+    "surface": {
+      "marker": "Surface probe passed",
+      "tiers": ["local"]
+    },
+    "session": {
+      "marker": "Session checks passed",
+      "extraMarkers": [
+        "Ghost states passed"
+      ],
+      "tiers": ["ci-win", "local"]
+    },
+    "scene-lab": {
+      "marker": "Scene lab passed",
+      "tiers": ["local"]
+    },
+    "layouts": {
+      "marker": "Venue layouts passed",
+      "tiers": ["ci-win", "local"]
+    },
+    "development": {
+      "marker": "Telemetry storage, service, AI records, navigation and pit wall passed",
+      "extraMarkers": [
+        "Simulated human takeover, SQLite save, reload and recording opt-out passed"
+      ],
+      "extraArgs": [
+        "--delay-lessons"
+      ],
+      "tiers": ["ci-win", "local"]
+    },
+    "engineer": {
+      "marker": "Engineer checks passed",
+      "tiers": ["ci-win", "local"]
+    },
+    "radio-stint": {
+      "marker": "Radio stint probe passed",
+      "tiers": ["local"]
+    },
+    "cards": {
+      "marker": "Circuit cards passed",
+      "tiers": ["ci-win", "local"]
+    },
+    "hotlap-setup": {
+      "marker": "Hotlap setup passed",
+      "tiers": ["local"]
+    },
+    "pit-crew": {
+      "marker": "Pit crew probe passed",
+      "extraArgs": [
+        "--crew-height=189"
+      ],
+      "tiers": ["ci-mac", "ci-win", "local"]
+    },
+    "logbook": {
+      "marker": "Logbook probe passed",
+      "tiers": ["ci-mac", "ci-win", "local"]
+    },
+    "hard-push": {
+      "marker": "Hard Push hotlap, cancellation, handover and rollback passed",
+      "tiers": ["ci-win", "local"]
+    },
+    "private-panel": {
+      "marker": "Private panel passed",
+      "tiers": ["ci-win", "local"]
+    },
+    "kerb-paint": {
+      "marker": "Circuit kerb paint passed",
+      "tiers": ["ci-win", "local"]
+    },
+    "workshop": {
+      "marker": "Workshop probe passed",
+      "tiers": ["ci-win", "local"]
+    },
+    "vehicle-stress": {
+      "marker": "Vehicle stress PASS",
+      "tiers": ["ci-win", "local"]
+    },
+    "club": {
+      "marker": "Club cars passed",
+      "tiers": ["ci-win", "local"]
+    },
+    "auto-benchmark": {
+      "marker": "Auto tune probe passed",
+      "tiers": ["ci-win", "local"]
+    }
+  }
+}

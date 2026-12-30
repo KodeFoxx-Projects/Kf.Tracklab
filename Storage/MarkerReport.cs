@@ -76,6 +76,8 @@ internal static class MarkerReport
 
         double low = double.MaxValue, high = 0;
         int stalls = 0, longest = 0, warnings = 0, errors = 0;
+        int designCount = 0, designRejected = 0, designUndos = 0;
+        var recentDesign = new List<string>(4);
         string? lastError = null, lastWarning = null;
         for (int i = start; i <= end; ++i)
         {
@@ -102,6 +104,13 @@ internal static class MarkerReport
                     ++warnings;
                     lastWarning = Diagnostic(entry,delta);
                     break;
+                case "design" when driver == "unknown" && delta <= 0:
+                    ++designCount;
+                    if (IsDesignRejected(entry.Message)) ++designRejected;
+                    if (IsDesignUndo(entry.Message)) ++designUndos;
+                    if (recentDesign.Count == 4) recentDesign.RemoveAt(0);
+                    recentDesign.Add(DesignCategory(entry.Message));
+                    break;
             }
         }
         lines.Add(low > high ? "FPS   /   No sample" :
@@ -111,6 +120,11 @@ internal static class MarkerReport
         lines.Add($"Errors {errors}   /   Warnings {warnings}");
         if (lastError != null) lines.Add("Last error   /   "+lastError);
         if (lastWarning != null) lines.Add("Last warning   /   "+lastWarning);
+        if (driver == "unknown" && designCount > 0)
+        {
+            lines.Add($"Editor actions {designCount}   /   Rejected {designRejected}   /   Undos {designUndos}");
+            lines.Add("Recent edits   /   "+string.Join(", ",recentDesign));
+        }
         return string.Join('\n',lines);
     }
 
@@ -123,6 +137,7 @@ internal static class MarkerReport
         string build="unknown";
         int stints=0,formula=0,gt=0,truck=0,clio=0,m2=0,takeovers=0,handbacks=0,pits=0,disconnects=0;
         int manual=0,ai=0,limits=0,markers=0,errors=0,warnings=0,stalls=0;
+        int designEdits=0,designRejected=0,designUndos=0;
         int accepted=0,tried=0;
         bool startup=false;
         foreach(var e in events)
@@ -163,6 +178,11 @@ internal static class MarkerReport
                         tried+=int.Parse(test.Groups[2].Value,Invariant);
                     }
                     break;
+                case "design":
+                    designEdits++;
+                    if (IsDesignRejected(e.Message)) designRejected++;
+                    if (IsDesignUndo(e.Message)) designUndos++;
+                    break;
                 case "marker": markers++; break;
                 case "error" or "exception" or "fatal" or "crash": errors++; break;
                 case "warning": warnings++; break;
@@ -170,7 +190,8 @@ internal static class MarkerReport
             }
         }
         string scope=startup?"Launch snapshot":"Recent events only";
-        return string.Join('\n',
+        var reportLines=new List<string>(9)
+        {
             $"TrackLab {build}   /   {scope}",
             $"Sessions {stints}   /   Formula {formula}   GT {gt}   Truck {truck}   Clio Cup {clio}   M2 CS {m2}",
             $"Pad takeovers {takeovers}   /   Handbacks to AI {handbacks}",
@@ -178,8 +199,65 @@ internal static class MarkerReport
             $"Sector crossings   /   You {manual}   AI {ai}",
             $"Private AI tests   /   {accepted} adopted from {tried} trials",
             $"Track limits {limits}   /   F8 markers {markers}",
-            $"Errors {errors}   /   Warnings {warnings}   /   Stalls {stalls}");
+            $"Errors {errors}   /   Warnings {warnings}   /   Stalls {stalls}"
+        };
+        if (designEdits > 0)
+            reportLines.Add($"Editor actions {designEdits}   /   Rejected {designRejected}   /   Undos {designUndos}");
+        return string.Join('\n',reportLines);
     }
+
+    static bool IsDesignRejected(string message) =>
+        message.Contains("rejected", StringComparison.OrdinalIgnoreCase);
+
+    static bool IsDesignUndo(string message) =>
+        message.StartsWith("Editor undo", StringComparison.Ordinal);
+
+    static string DesignCategory(string message) => message switch
+    {
+        _ when message.StartsWith("Editor undo", StringComparison.Ordinal) => "Undo",
+        _ when message.StartsWith("Editor redo", StringComparison.Ordinal) => "Redo",
+        _ when message.StartsWith("Road edit rejected", StringComparison.Ordinal) => "Road rejected",
+        _ when message.StartsWith("Road edit cancelled", StringComparison.Ordinal) => "Road cancelled",
+        _ when message.StartsWith("Road edit", StringComparison.Ordinal) ||
+               message.StartsWith("Inserted chicane", StringComparison.Ordinal) => "Road edit",
+        _ when message.StartsWith("Bridge rejected", StringComparison.Ordinal) ||
+               message.StartsWith("Flyover bridge rejected", StringComparison.Ordinal) => "Bridge rejected",
+        _ when message.StartsWith("Bridge ", StringComparison.Ordinal) ||
+               message.StartsWith("Flyover bridge ", StringComparison.Ordinal) => "Bridge built",
+        _ when message.StartsWith("Barrier edit rejected", StringComparison.Ordinal) => "Barrier rejected",
+        _ when message.StartsWith("Barrier edit", StringComparison.Ordinal) => "Barrier edit",
+        _ when message.StartsWith("Surface edit rejected", StringComparison.Ordinal) => "Surface rejected",
+        _ when message.StartsWith("Surface edit", StringComparison.Ordinal) => "Surface edit",
+        _ when message.StartsWith("Kerb paint", StringComparison.Ordinal) => "Kerb paint",
+        _ when message.StartsWith("Terrain edit rejected", StringComparison.Ordinal) ||
+               message.StartsWith("Terrain code rejected", StringComparison.Ordinal) => "Terrain rejected",
+        _ when message.StartsWith("Terrain ", StringComparison.Ordinal) => "Terrain edit",
+        _ when message.StartsWith("Water edit rejected", StringComparison.Ordinal) => "Water rejected",
+        _ when message.StartsWith("Water edit", StringComparison.Ordinal) => "Water edit",
+        _ when message.StartsWith("Scenery edit rejected", StringComparison.Ordinal) => "Scenery rejected",
+        _ when message.StartsWith("Scenery edit", StringComparison.Ordinal) => "Scenery edit",
+        _ when message.StartsWith("Map reference rejected", StringComparison.Ordinal) => "Map rejected",
+        _ when message.StartsWith("Map reference", StringComparison.Ordinal) => "Map reference",
+        _ when message.StartsWith("Crew edit rejected", StringComparison.Ordinal) => "Crew rejected",
+        _ when message.StartsWith("Crew edit", StringComparison.Ordinal) => "Crew edit",
+        _ when message.StartsWith("Driver edit rejected", StringComparison.Ordinal) => "Driver rejected",
+        _ when message.StartsWith("Driver edit", StringComparison.Ordinal) => "Driver edit",
+        _ when message.StartsWith("Garage paint", StringComparison.Ordinal) => "Garage paint",
+        _ when message.StartsWith("Toggle ", StringComparison.Ordinal) ||
+               message.StartsWith("Set pit side", StringComparison.Ordinal) ||
+               message.StartsWith("Reset ", StringComparison.Ordinal) => "Circuit setting",
+        _ when message.StartsWith("Circuit saved", StringComparison.Ordinal) ||
+               message.StartsWith("Saved ", StringComparison.Ordinal) => "Circuit saved",
+        _ when message.StartsWith("Opened ", StringComparison.Ordinal) ||
+               message.StartsWith("Copied ", StringComparison.Ordinal) => "Circuit opened",
+        _ when message.StartsWith("Editor mode", StringComparison.Ordinal) => "Mode switch",
+        _ when message.StartsWith("Editor view rejected", StringComparison.Ordinal) => "View rejected",
+        _ when message.StartsWith("Editor view", StringComparison.Ordinal) => "View switch",
+        _ when message.StartsWith("Dialog opened", StringComparison.Ordinal) => "Dialog opened",
+        _ when message.StartsWith("Dialog cancelled", StringComparison.Ordinal) => "Dialog cancelled",
+        _ when IsDesignRejected(message) => "Edit rejected",
+        _ => "Editor state"
+    };
 
     static string Token(string source,string pattern) =>
         Regex.Match(source,pattern) is { Success: true } match ? match.Groups[1].Value : "unknown";

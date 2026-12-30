@@ -177,10 +177,14 @@ public partial class RaceCar : Node3D
                     float t = p.z + .2*wrap;
                     vec3 c=mix(coat,stripe,smoothstep(-.71,.79,t));
                     vec2 grid=vec2(6.*(p.x-.49*p.y),14.*t);
-                    grid.x += .5*mod(floor(grid.y),2.);
-                    float d = length(fract(grid)-.5);
-                    float dot_size=.32*(1.-smoothstep(.07,.61,abs(t-.28)));
-                    float dots=(1.-smoothstep(dot_size,dot_size+.075,d))*(1.-smoothstep(.34,.8,fwidth(grid.y)));
+                    float grid_fw=fwidth(grid.y);
+                    float dots=0.;
+                    if (grid_fw<.8) {
+                        grid.x += .5*mod(floor(grid.y),2.);
+                        float d = length(fract(grid)-.5);
+                        float dot_size=.32*(1.-smoothstep(.07,.61,abs(t-.28)));
+                        dots=(1.-smoothstep(dot_size,dot_size+.075,d))*(1.-smoothstep(.34,.8,grid_fw));
+                    }
                     return mix(c,edge,max(dots,band(t+.69,.022)));
                 }
                 if (shape==4) {
@@ -290,8 +294,10 @@ public partial class RaceCar : Node3D
                 return h<.0515?helmet_band:shell;
             }
             float exhaust_spill(vec4 jet,vec3 point,vec3 normal) {
+                if(jet.w==0.) return 0.;
                 vec3 delta=jet.xyz-point;
                 float rr=dot(delta,delta);
+                if(rr>=.32) return 0.;
                 float facing=clamp(dot(delta,normal)*inversesqrt(max(rr,.001)),0.,1.);
                 return jet.w*(1.-smoothstep(.0,.32,rr))*(.36+.64*facing);
             }
@@ -330,12 +336,15 @@ public partial class RaceCar : Node3D
                 else if (UV.y > 4.5) {
                     if (rain_tread>0.) {
                         vec3 local=panel*dimensions;
-                        float arc=atan(local.z,local.y);
-                        float belt=abs(local.x);
-                        float groove=abs(fract(belt*19.)-.5);
-                        float notch=abs(fract(arc*6.3662+belt*4.)-.5);
-                        float cut=max(1.-smoothstep(.055,.105,groove),1.-smoothstep(.06,.13,notch));
-                        base*=1.-rain_tread*cut*.8*(1.-smoothstep(.003,.016,fwidth(local.x)));
+                        float tread_fw=fwidth(local.x);
+                        if (tread_fw<.016) {
+                            float arc=atan(local.z,local.y);
+                            float belt=abs(local.x);
+                            float groove=abs(fract(belt*19.)-.5);
+                            float notch=abs(fract(arc*6.3662+belt*4.)-.5);
+                            float cut=max(1.-smoothstep(.055,.105,groove),1.-smoothstep(.06,.13,notch));
+                            base*=1.-rain_tread*cut*.8*(1.-smoothstep(.003,.016,tread_fw));
+                        }
                     }
                 }
                 else if (UV.y > 3.5) base=sidewall;
@@ -690,7 +699,7 @@ public partial class RaceCar : Node3D
         if(model is CarClass.ClioCup or CarClass.M2CS)
         {
             CupSpokes(m,r,edge,model==CarClass.ClioCup);
-            return m.Mesh();
+            return m.Mesh(indexed:true);
         }
         for (int side=-1; side<=1; side+=2)
         for (int spoke=0; spoke<9; ++spoke)
@@ -698,7 +707,7 @@ public partial class RaceCar : Node3D
             float a = spoke*MathF.Tau/9;
             m.Beam(At(side*(edge-.012f),0,a),At(side*(edge-.012f),r*.64f,a+.15f),r*.054f,Alloy,5);
         }
-        return m.Mesh();
+        return m.Mesh(indexed:true);
     }
 
     // Original VEXOR stencil on both faces. Keep the letters in the wheel
@@ -880,19 +889,69 @@ public partial class RaceCar : Node3D
             }
         }
 
-        public ArrayMesh Mesh()
+        public ArrayMesh Mesh(bool indexed=false)
         {
-            // The Godot array takes its own references to these packed buffers.
-            using Variant vertices = _xyz.ToArray();
-            using Variant normals = _normal.ToArray();
-            using Variant colors = _color.ToArray();
-            using Variant uv = _style.ToArray();
             using var arrays = new Godot.Collections.Array();
             arrays.Resize((int)Godot.Mesh.ArrayType.Max);
-            arrays[(int)Godot.Mesh.ArrayType.Vertex] = vertices;
-            arrays[(int)Godot.Mesh.ArrayType.Normal] = normals;
-            arrays[(int)Godot.Mesh.ArrayType.Color] = colors;
-            arrays[(int)Godot.Mesh.ArrayType.TexUV] = uv;
+            if(!indexed || _xyz.Count<6)
+            {
+                // The Godot array takes its own references to these packed buffers.
+                using Variant vertices = _xyz.ToArray();
+                using Variant normals = _normal.ToArray();
+                using Variant colors = _color.ToArray();
+                using Variant uv = _style.ToArray();
+                arrays[(int)Godot.Mesh.ArrayType.Vertex] = vertices;
+                arrays[(int)Godot.Mesh.ArrayType.Normal] = normals;
+                arrays[(int)Godot.Mesh.ArrayType.Color] = colors;
+                arrays[(int)Godot.Mesh.ArrayType.TexUV] = uv;
+                return CircuitWorld.TriangleMesh(arrays);
+            }
+            // Collapse 6-vertex quads into 4 indexed vertices for non-deformed
+            // meshes (such as tyres), cutting vertex transforms by ~33%.
+            int n=_xyz.Count;
+            var pts=new List<Vector3>(n*2/3+4);
+            var nrm=new List<Vector3>(n*2/3+4);
+            var col=new List<Color>(n*2/3+4);
+            var st=new List<Vector2>(n*2/3+4);
+            var idx=new int[n];
+            int o=0;
+            for(int i=0;i<n;)
+            {
+                if(i+5<n &&
+                    _xyz[i]==_xyz[i+3] && _xyz[i+2]==_xyz[i+4] &&
+                    _normal[i]==_normal[i+3] && _normal[i+2]==_normal[i+4] &&
+                    _color[i]==_color[i+3] && _color[i+2]==_color[i+4] &&
+                    _style[i]==_style[i+3] && _style[i+2]==_style[i+4])
+                {
+                    int b=pts.Count;
+                    pts.Add(_xyz[i]); pts.Add(_xyz[i+1]); pts.Add(_xyz[i+2]); pts.Add(_xyz[i+5]);
+                    nrm.Add(_normal[i]); nrm.Add(_normal[i+1]); nrm.Add(_normal[i+2]); nrm.Add(_normal[i+5]);
+                    col.Add(_color[i]); col.Add(_color[i+1]); col.Add(_color[i+2]); col.Add(_color[i+5]);
+                    st.Add(_style[i]); st.Add(_style[i+1]); st.Add(_style[i+2]); st.Add(_style[i+5]);
+                    idx[o++]=b; idx[o++]=b+1; idx[o++]=b+2;
+                    idx[o++]=b; idx[o++]=b+2; idx[o++]=b+3;
+                    i+=6;
+                }
+                else
+                {
+                    int b=pts.Count;
+                    for(int k=0;k<3 && i<n;k++,i++)
+                    {
+                        pts.Add(_xyz[i]); nrm.Add(_normal[i]); col.Add(_color[i]); st.Add(_style[i]);
+                        idx[o++]=b+k;
+                    }
+                }
+            }
+            using Variant v = pts.ToArray();
+            using Variant nm = nrm.ToArray();
+            using Variant c = col.ToArray();
+            using Variant u = st.ToArray();
+            using Variant f = idx;
+            arrays[(int)Godot.Mesh.ArrayType.Vertex] = v;
+            arrays[(int)Godot.Mesh.ArrayType.Normal] = nm;
+            arrays[(int)Godot.Mesh.ArrayType.Color] = c;
+            arrays[(int)Godot.Mesh.ArrayType.TexUV] = u;
+            arrays[(int)Godot.Mesh.ArrayType.Index] = f;
             return CircuitWorld.TriangleMesh(arrays);
         }
     }

@@ -181,7 +181,9 @@ public partial class Studio
         if (!Selected) return;
         var k=track.Points[selected];
         float height=Math.Clamp(MathF.Round(k.Elevation*10+direction*(fine?1:5))/10,MinElevation,MaxElevation);
-        if (height!=k.Elevation) Change(()=>track.Points[selected]=k with { Elevation=height });
+        if (height!=k.Elevation)
+            Change("Road edit",()=>track.Points[selected]=k with { Elevation=height },
+                $"elevation · point={selected+1} elev={Number(height,"0.0")}m fine={fine}");
     }
     void ChangeHeight(float height)
     {

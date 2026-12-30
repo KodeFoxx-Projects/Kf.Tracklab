@@ -16,7 +16,8 @@ public partial class Studio
     Task<string?>? pendingReport;
     string? report;
     bool copiedReport;
-    static readonly string[] Filters=["All","On track","Radio","Issues","Marks"];
+    const int EditorFilter = 1, MarksFilter = 5;
+    static readonly string[] Filters=["All","Editor","On track","Radio","Issues","Marks"];
     Rect2 DeskArea => new(Size.X-500,71,478,Math.Min(604,Size.Y-176));
     Rect2 PinnedArea => new(Size.X-401,228,377,141);
 
@@ -54,9 +55,12 @@ public partial class Studio
         // Follow the visible event, not the change in buffer length.
         LogEntry? anchor=logOffset>0 && logOffset<filtered.Length?filtered[logOffset]:null;
         filtered=entries.Where(e=>logFilter switch {
-            1=>e.Kind is "session" or "sector" or "lap" or "pit" or "flag" or "driver" or "driver-error" or "tyres" or "impact" or "recovery" or "heat" or "board" or "lights" or "pace" or "stunt" or "coaching",
-            2=>e.Kind=="radio", 3=>e.Kind is "warning" or "error" or "exception" or "fatal" or "stall" or "crash",
-            4=>e.IsMark, _=>true
+            EditorFilter=>e.Kind=="design",
+            2=>e.Kind is "session" or "sector" or "lap" or "pit" or "flag" or "driver" or "driver-error" or "tyres" or "impact" or "recovery" or "heat" or "board" or "lights" or "pace" or "stunt" or "coaching",
+            3=>e.Kind=="radio",
+            4=>e.Kind is "warning" or "error" or "exception" or "fatal" or "stall" or "crash",
+            MarksFilter=>e.IsMark,
+            _=>true
         }).Reverse().ToArray();
         if(selected is LogEntry item) selectedLog=Array.IndexOf(filtered,item);
         if(anchor is LogEntry top)

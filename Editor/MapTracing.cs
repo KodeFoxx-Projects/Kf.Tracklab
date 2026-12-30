@@ -17,11 +17,18 @@ public partial class Studio
 
     ulong pendingMapSave;
 
+    void LogMapAdjusted() => LogDesign(
+        $"Map reference · adjusted opacity={Number(mapState.Opacity*100,"0")}% rot={Number(mapState.Rotation)}° scale={Number(mapState.MetresPerPixel,"0.###")}m/px");
+
     void FlushMapChange()
     {
         if(pendingMapSave==0) return;
         pendingMapSave=0;
-        if(mapVenue!=null && mapImage!=null) WriteReference(mapVenue);
+        if(mapVenue!=null && mapImage!=null)
+        {
+            WriteReference(mapVenue);
+            LogMapAdjusted();
+        }
     }
 
     void ClearReference()
@@ -72,6 +79,7 @@ public partial class Studio
                 if(mapVenue!=null) referenceMaps.Forget(mapVenue);
                 else if(mapImage==null && NamedMap) referenceMaps.Forget(ProjectStore.VenueKey(track));
                 ClearReference();
+                LogDesign("Map reference · forgotten");
                 QueueRedraw();
             }
             catch(Exception ex) when(ex is IOException or UnauthorizedAccessException)
@@ -132,10 +140,14 @@ public partial class Studio
             mapVisible=true;
             if(path!=null) PersistReference();
             else mapVenue=ProjectStore.VenueKey(track);
+            LogDesign($"Map reference · loaded size={image.GetWidth()}x{image.GetHeight()} source={(path==null?"saved":"file")} scale={Number(state.MetresPerPixel,"0.###")}m/px");
             SetMode(Mode.Align);
         }
         catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
-        { Notify("Use a PNG or JPEG up to 32 MiB and 4096 × 4096 pixels"); }
+        {
+            LogDesign($"Map reference rejected · load failed · source={(path==null?"saved":"file")}");
+            Notify("Use a PNG or JPEG up to 32 MiB and 4096 × 4096 pixels");
+        }
     }
 
     void DrawReference()
@@ -166,7 +178,7 @@ public partial class Studio
         mapVisible=true;
         // A series of rotation clicks should cause just one atomic write.
         if(mapVenue!=null) pendingMapSave=Time.GetTicksMsec()+450;
-        else PersistReference();
+        else { PersistReference(); if(mapVenue!=null) LogMapAdjusted(); }
         QueueRedraw();
     }
 
@@ -174,7 +186,12 @@ public partial class Studio
     {
         V b=Ground(pointer);
         if(mapAnchor is not V a) { mapAnchor=b; return; }
-        if((a-b).Length()*zoom<5) { Notify("Choose two points farther apart"); return; }
+        if((a-b).Length()*zoom<5)
+        {
+            LogDesign("Map reference rejected · calibrate · reason=points too close");
+            Notify("Choose two points farther apart");
+            return;
+        }
         SetMode(Mode.Align);
         var prompt=new ConfirmationDialog { Title="Calibrate map",DialogText="Known distance between the two points in metres",OkButtonText="Apply scale" };
         var distance=new SpinBox { MinValue=.1,MaxValue=100000,Step=.1,Value=100 };
@@ -183,8 +200,17 @@ public partial class Studio
         prompt.Confirmed+=()=>
         {
             distance.Apply();
-            try { mapState=mapState.Calibrate(a,b,(float)distance.Value); PersistReference(); }
-            catch(ArgumentOutOfRangeException) { Notify("Scale out of range. Try a longer reference distance."); }
+            try
+            {
+                mapState=mapState.Calibrate(a,b,(float)distance.Value);
+                PersistReference();
+                LogDesign($"Map reference · calibrated scale={Number(mapState.MetresPerPixel,"0.###")}m/px dist={Number((float)distance.Value,"0.#")}m");
+            }
+            catch(ArgumentOutOfRangeException)
+            {
+                LogDesign("Map reference rejected · calibrate · reason=scale out of range");
+                Notify("Scale out of range. Try a longer reference distance.");
+            }
             QueueRedraw();
         };
         prompt.VisibilityChanged+=()=>{ if(!prompt.Visible) prompt.QueueFree(); };

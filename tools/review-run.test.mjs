@@ -316,3 +316,69 @@ test('reports graphics results, pace commands and confirmed stunts separately fr
     for(const text of ['3D scale 0.56', 'p95Ms=11.6', 'Push · confidence=52.4%', 'Force crash confirmed', '0 impacts'])
         assert.ok(result.stdout.includes(text), text);
 });
+
+test('summarizes multi-event editor sessions, rejections, undo churn and slow rebuilds', t => {
+    const { save, run } = fixture(t);
+    const file = save('editor.jsonl', [
+        event(0, 'startup', 'Development 0.7 (0.7-20261229.225000) · macOS · Metal'),
+        event(1000, 'design', 'Opened SecretCircuit (12 points)'),
+        event(2000, 'design', 'Editor mode · Edit->Draw'),
+        event(3000, 'design', 'Road edit · point added · point=13/13 elev=0m'),
+        event(4500, 'design', 'Editor undo · points=12 closed=True strokes=0 bridges=0'),
+        event(5000, 'design', 'Editor redo · points=13 closed=True strokes=0 bridges=0'),
+        event(6000, 'design', 'Barrier edit rejected · reason=fewer than 2 points'),
+        event(7000, 'design', 'Barrier edit rejected · reason=fewer than 2 points'),
+        event(8000, 'design', 'Road edit rejected · chicane · span=3 offset=12m · conflict=Overlap'),
+        event(9000, 'design', 'Surface edit · finish=Worn patchSeed=2 dressingSeed=1 overrides=3'),
+        event(18000, 'design', 'Editor undo · points=13 closed=True strokes=0 bridges=0'),
+        event(19000, 'frame-time', 'editor-rebuild totalMs=24.50 geometryMs=4.10 worldMs=14.20 detailsMs=6.20 points=13'),
+        event(20000, 'frame-time', 'editor-rebuild totalMs=41.25 geometryMs=6.00 worldMs=25.00 detailsMs=10.25 points=18'),
+        event(21000, 'exit', 'Clean shutdown')
+    ]);
+    const text = run(file);
+    assert.equal(text.status, 0, text.stderr);
+    assert.match(text.stdout, /Editor activity  10 events  ·  3 rejected  ·  2 undos  ·  1 redo  ·  1 immediate undo \(≤5 s\)/);
+    assert.match(text.stdout, /Top editor rejections  fewer than 2 points \(×2\)  ·  conflict=Overlap \(×1\)/);
+    assert.match(text.stdout, /Recent editor actions/);
+    assert.match(text.stdout, /Slow editor rebuilds  2 \(≥16 ms\)  ·  worst 41\.25 ms \(geom 6\.00 ms, world 25\.00 ms, details 10\.25 ms, points=18\)/);
+
+    const jsonResult = run('--json', file);
+    assert.equal(jsonResult.status, 0, jsonResult.stderr);
+    assert.doesNotMatch(jsonResult.stdout, /SecretCircuit/);
+    const parsed = JSON.parse(jsonResult.stdout);
+    assert.equal(parsed.build, '0.7-20261229.225000');
+    assert.equal(parsed.ended, true);
+    assert.equal(parsed.counts.design, 10);
+    assert.equal(parsed.editor.total, 10);
+    assert.equal(parsed.editor.rejected, 3);
+    assert.equal(parsed.editor.undos, 2);
+    assert.equal(parsed.editor.redos, 1);
+    assert.equal(parsed.editor.undoChurn, 1);
+    assert.equal(parsed.editor.categories['Circuit opened'], 1);
+    assert.equal(parsed.editor.categories['Surface edit'], 1);
+    assert.deepEqual(parsed.editor.topRejections, [
+        { reason: 'fewer than 2 points', count: 2 },
+        { reason: 'conflict=Overlap', count: 1 }
+    ]);
+    assert.deepEqual(parsed.editor.slowRebuilds, {
+        count: 2,
+        worstTotalMs: 41.25,
+        worstGeometryMs: 6,
+        worstWorldMs: 25,
+        worstDetailsMs: 10.25,
+        worstPoints: 18
+    });
+});
+
+test('--json with --last returns a redacted array of runs', t => {
+    const { profile, save, run } = fixture(t);
+    save('first.jsonl', [event(0, 'startup', 'Dev (0.7-20261229.100000)'), event(10, 'design', 'Opened SecretOne'), event(20, 'exit', 'Clean')], 100);
+    save('second.jsonl', [event(0, 'startup', 'Dev (0.7-20261229.110000)'), event(10, 'design', 'Saved SecretTwo'), event(20, 'exit', 'Clean')], 200);
+    const result = run('--json', '--last', '2', profile);
+    assert.equal(result.status, 0, result.stderr);
+    assert.doesNotMatch(result.stdout, /SecretOne|SecretTwo/);
+    const runs = JSON.parse(result.stdout);
+    assert.equal(runs.length, 2);
+    assert.equal(runs[0].file, 'second.jsonl');
+    assert.equal(runs[1].file, 'first.jsonl');
+});

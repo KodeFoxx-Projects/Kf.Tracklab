@@ -13,7 +13,12 @@ public partial class Studio
     void ToggleRoadTools()
     {
         if(EditingRoad) { roadTools=false; QueueRedraw(); return; }
-        if(track.Points.Count<2 || layout.Length<=0) { Notify("Draw a road first"); return; }
+        if(track.Points.Count<2 || layout.Length<=0)
+        {
+            LogDesign("Road edit rejected · road tools · reason=fewer than 2 points");
+            Notify("Draw a road first");
+            return;
+        }
         SetMode(Mode.Edit);
         if(!Selected) selected=0;
         roadRow=0;
@@ -67,29 +72,44 @@ public partial class Studio
         float step=fine?1:10;
         float Move(float d)=>snap?knotDistance[selected]:((d+step*direction)%layout.Length+layout.Length)%layout.Length;
         float entry=PitStation(false),exit=PitStation(true);
+        string setting=row switch { 0=>"banking", 1=>"width", 2=>"start", 3=>"pit-entry", _=>"pit-exit" };
+        string modeTag=snap?"snap":direction==0?"reset":fine?"fine":"step";
+        string value="";
         Change(()=>
         {
             switch(row)
             {
                 case 0:
-                    track.Points[selected]=k with {Banking=direction==0?0:
-                        Math.Clamp(MathF.Round(k.Banking+direction*.1f,1),-Geometry.MaxBanking,Geometry.MaxBanking)};
+                    float bank=direction==0?0:
+                        Math.Clamp(MathF.Round(k.Banking+direction*.1f,1),-Geometry.MaxBanking,Geometry.MaxBanking);
+                    track.Points[selected]=k with {Banking=bank};
+                    value=$"bank={Number(bank,"0.0")}°";
                     break;
                 case 1:
-                    track.Points[selected]=k with {Width=direction==0?null:
-                        Math.Clamp(MathF.Round((k.Width??track.Width)+direction*(fine?.01f:.1f),2),1,100)};
+                    float? width=direction==0?null:
+                        Math.Clamp(MathF.Round((k.Width??track.Width)+direction*(fine?.01f:.1f),2),1,100);
+                    track.Points[selected]=k with {Width=width};
+                    value=width is {} w?$"width={Number(w,"0.00")}m":"width=auto";
                     break;
                 case 2:
-                    track.StartDistance=direction==0 && !snap?null:Move(layout.StartDistance);
+                    float? startDist=direction==0 && !snap?null:Move(layout.StartDistance);
+                    track.StartDistance=startDist;
+                    value=startDist is {} sd?$"dist={Number(sd)}m":"dist=auto";
                     break;
                 default:
                     bool reset=direction==0 && !snap;
                     track.PitEntryDistance=reset?null:row==3?Move(entry):entry;
                     track.PitExitDistance=reset?null:row==4?Move(exit):exit;
+                    value=reset?"pit=auto":$"entry={Number(track.PitEntryDistance??0)}m exit={Number(track.PitExitDistance??0)}m";
                     break;
             }
         });
-        if(Geometry.ProfileError(track,layout) is { } problem) Notify(problem);
+        LogDesign($"Road edit · profile {setting} · point={selected+1} mode={modeTag} {value}");
+        if(Geometry.ProfileError(track,layout) is { } problem)
+        {
+            LogDesign($"Road edit rejected · profile {setting} · point={selected+1} · reason={problem}");
+            Notify(problem);
+        }
     }
 
     void DrawRoadTools(float l,float y,float w)

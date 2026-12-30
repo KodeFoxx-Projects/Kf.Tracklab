@@ -149,12 +149,12 @@ public partial class Studio
         Drive(2);
         // A prior archive and radio-only filter must not hide this run's mark.
         logSource=1;
-        logFilter=2;
+        logFilter=3;
         Press(Key.F8);
         var mark=playtest!.Snapshot().Last(e=>e.IsLabMark);
         Press(Key.F9);
         await frame();
-        Check(sceneLab==null && deskOpen && deskTab==0 && logSource==0 && logFilter==4 &&
+        Check(sceneLab==null && deskOpen && deskTab==0 && logSource==0 && logFilter==MarksFilter &&
             logOffset==0 && filtered.Length>0 && filtered[0]==mark && filtered.All(e=>e.IsMark),
             "F9 opens the new live sample despite stale log filters");
         await capture("Scene-Live-Marks");

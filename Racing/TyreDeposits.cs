@@ -40,9 +40,15 @@ internal sealed class TyreDeposits
                 _cells[j*_grid.Columns+i]=.72f*u*u*(3-2*u);
             }
         }
+        ++ContactRevision;
     }
 
-    internal void Wash(float dt,float rain) => _wash+=dt*rain*.001;
+    internal void Wash(float dt,float rain)
+    {
+        int before=(int)(_wash*255);
+        _wash+=dt*rain*.001;
+        if((int)(_wash*255)!=before) ++ContactRevision;
+    }
     float Level(int i)=>Math.Clamp(_cells[i]-(float)_wash,0,1);
     static byte Pixel(float value)=>(byte)(value*255+.5f);
 
@@ -80,6 +86,7 @@ public sealed partial class HotLap
     public bool StartedRubberedIn { get; private set; }
     public float GrassHalfWidth=>_maxHalfWidth+12;
     public int GrassRows=>WetTrack.Rows(GrassHalfWidth);
+    public int RubberRevision=>_deposits?.ContactRevision ?? 0;
     public int GrassWearRevision=>_grassWear?.ContactRevision ?? 0;
 
     /// <summary>Initialise once at Hotlap launch. Pit stops and weather changes retain the surface.</summary>

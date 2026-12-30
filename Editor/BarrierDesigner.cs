@@ -15,7 +15,12 @@ public partial class Studio
 
     void OpenBarriers()
     {
-        if(layout.Road.Length<2) { Notify("Place two points to plan barriers"); return; }
+        if(layout.Road.Length<2)
+        {
+            LogDesign("Barrier edit rejected · reason=fewer than 2 points");
+            Notify("Place two points to plan barriers");
+            return;
+        }
         barrierDraft=track.Copy();
         barrierKnot=Selected?selected:0;
         PreviewBarrier();
@@ -40,8 +45,15 @@ public partial class Studio
     void ApplyBarriers()
     {
         selected=barrierKnot;
-        if(!track.Points.SequenceEqual(barrierDraft.Points))
-            Change(()=>track.Points=barrierDraft.Points);
+        int changed=0;
+        for(int i=0;i<Math.Min(track.Points.Count,barrierDraft.Points.Count);i++)
+            if(track.Points[i]!=barrierDraft.Points[i]) changed++;
+        if(changed>0 || track.Points.Count!=barrierDraft.Points.Count)
+        {
+            string conflict=barrierLayout.Conflict is {} c ? $" conflict={c.Kind}" : "";
+            Change("Barrier edit",()=>track.Points=barrierDraft.Points,
+                $"changedPoints={changed} point={barrierKnot+1}{conflict}");
+        }
         Open(Dialog.None);
     }
 

@@ -12,32 +12,9 @@ from check_archives import run_probe
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCAL = ROOT / ".tools"
-PROBES = {
-    "smoke": "TrackLab editor smoke test passed",
-    "gamepad": "Gamepad probe passed",
-    "keyboard": "Keyboard menus passed",
-    "intro-controls": "Intro controls probe passed",
-    "loading": "Loading screen probe passed",
-    "flyover": "Circuit flyover probe passed",
-    "timing-hud": "Timing HUD passed",
-    "director-replay": "Director replay passed",
-    "line-adoption": "Line adoption passed",
-    "landscape": "Landscape probe passed",
-    "autosave": "Autosave passed",
-    "tyre": "Tyre audio mute",
-    "engine": "Engine audio probe passed",
-    "incident-audio": "Incident mix passed",
-    "surface": "Surface probe passed",
-    "session": "Session checks passed",
-    "scene-lab": "Scene lab passed",
-    "layouts": "Venue layouts passed",
-    "development": "Telemetry storage, service, AI records, navigation and pit wall passed",
-    "engineer": "Engineer checks passed",
-    "radio-stint": "Radio stint probe passed",
-    "cards": "Circuit cards passed",
-    "hotlap-setup": "Hotlap setup passed",
-    "pit-crew": "Pit crew probe passed",
-}
+PROBES_PATH = Path(__file__).resolve().with_name("probes.json")
+PROBE_SPECS = json.loads(PROBES_PATH.read_text(encoding="utf-8"))["probes"]
+PROBES = {name: spec["marker"] for name, spec in PROBE_SPECS.items()}
 TOOLS = [
     {"name": "godot_project", "description": "Check the local Godot .NET editor, TrackLab build and Debug assembly.",
      "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False}},
@@ -47,14 +24,49 @@ TOOLS = [
 ]
 
 
-def tool(name, args):
-    if not ((name == "godot_project" and args == {}) or
-            (name == "godot_probe" and isinstance(args, dict) and set(args) == {"probe"}
-             and isinstance(args["probe"], str) and args["probe"] in PROBES)):
-        raise ValueError("Unknown tool or invalid arguments. See tools/list.")
-    editor = LOCAL / ("Godot_v4.8-stable_mono_win64/Godot_v4.8-stable_mono_win64_console.exe"
-                      if os.name == "nt" else "Godot_mono.app/Contents/MacOS/Godot")
-    binary = os.getenv("GODOT") or (editor if editor.is_file() else shutil.which("godot"))
+_CACHED_EDITOR = None
+
+
+def probe_flags(name):
+    spec = PROBE_SPECS[name]
+    flags = [] if name == "smoke" else [f"--{name}-probe"]
+    flags.extend(spec.get("extraArgs", ()))
+    return flags
+
+
+def probe_extra_markers(name):
+    return list(PROBE_SPECS[name].get("extraMarkers", ()))
+
+
+def probe_timeout(name):
+    return PROBE_SPECS[name].get("timeout")
+
+
+def probes_for_tier(tier):
+    return [name for name, spec in PROBE_SPECS.items() if tier in spec.get("tiers", ())]
+
+
+def available_tiers():
+    tiers = []
+    for spec in PROBE_SPECS.values():
+        for tier in spec.get("tiers", ()):
+            if tier not in tiers:
+                tiers.append(tier)
+    return tiers
+
+
+def _resolve_editor():
+    global _CACHED_EDITOR
+    if _CACHED_EDITOR is not None:
+        return _CACHED_EDITOR
+    candidates = [
+        LOCAL / ("sdk/godot-win64/Godot_v4.8-stable_mono_win64_console.exe"
+                 if os.name == "nt" else "sdk/Godot_mono.app/Contents/MacOS/Godot"),
+        LOCAL / ("Godot_v4.8-stable_mono_win64/Godot_v4.8-stable_mono_win64_console.exe"
+                 if os.name == "nt" else "Godot_mono.app/Contents/MacOS/Godot"),
+    ]
+    editor = next((p for p in candidates if p.is_file()), None)
+    binary = os.getenv("GODOT") or (editor if editor else shutil.which("godot"))
     if not binary or not Path(binary).is_file():
         raise ValueError("Set GODOT to the Godot .NET executable or install the local editor.")
     game = Path(binary).resolve()
@@ -62,6 +74,13 @@ def tool(name, args):
                                       timeout=10, text=True).strip()
     if not re.fullmatch(r"4\.8\.[\w.]*mono\.[\w.]+", version):
         raise ValueError("Use the Godot 4.8 .NET editor specified by TrackLab.")
+    _CACHED_EDITOR = (game, version)
+    return _CACHED_EDITOR
+
+
+def check_editor_ready():
+    """Validate editor, build stamp and Debug assembly freshness once before running probes."""
+    game, version = _resolve_editor()
     project = (ROOT / "project.godot").read_text(encoding="utf-8")
     build = re.search(r'^config/build_id="(\d+\.\d+-\d{8}\.\d{6})"$', project, re.M)
     if not build:
@@ -70,17 +89,39 @@ def tool(name, args):
     sources = (p for d in ("Core", "Editor", "Racing", "Scenery", "Storage") for p in (ROOT / d).rglob("*.cs"))
     ready = dll.is_file() and all(p.stat().st_mtime_ns <= dll.stat().st_mtime_ns
                                   for p in (ROOT / "Kf.TrackLab.csproj", *sources))
-    if name == "godot_project":
-        return f"Godot {version}, TrackLab {build[1]}, Debug assembly {'current' if ready else 'needs a build'}."
-    if not ready:
-        raise ValueError("Build the Debug project and import assets before running probes.")
-    probe = args["probe"]
-    flags = [] if probe == "smoke" else [f"--{probe}-probe"]
-    with tempfile.TemporaryDirectory(prefix="tracklab-mcp-") as tmp:
-        _, actual = run_probe(game, Path(tmp) / probe, PROBES[probe], *flags, "--temporary-captures", project=ROOT)
-    if actual != build[1]:
+    return game, version, build[1], ready
+
+
+def run_editor_probe(probe, game=None, expected_build=None, work_dir=None):
+    """Run a single headless editor probe in an isolated temporary directory."""
+    if game is None or expected_build is None:
+        game, _, expected_build, ready = check_editor_ready()
+        if not ready:
+            raise ValueError("Build the Debug project and import assets before running probes.")
+    flags = probe_flags(probe)
+    timeout = probe_timeout(probe)
+    with tempfile.TemporaryDirectory(prefix=f"tracklab-mcp-{probe}-", dir=work_dir) as tmp:
+        output, actual = run_probe(game, Path(tmp) / probe, PROBES[probe],
+                                   *flags, "--temporary-captures", project=ROOT, timeout=timeout)
+    for extra in probe_extra_markers(probe):
+        if extra not in output:
+            raise ValueError(f"{probe} missing secondary checkpoint")
+    if actual != expected_build:
         raise ValueError("Runtime and project build IDs differ. Rebuild before retrying.")
     return f"{PROBES[probe]} · {actual} · clean shutdown, isolated profile removed."
+
+
+def tool(name, args):
+    if not ((name == "godot_project" and args == {}) or
+            (name == "godot_probe" and isinstance(args, dict) and set(args) == {"probe"}
+             and isinstance(args["probe"], str) and args["probe"] in PROBES)):
+        raise ValueError("Unknown tool or invalid arguments. See tools/list.")
+    game, version, build_id, ready = check_editor_ready()
+    if name == "godot_project":
+        return f"Godot {version}, TrackLab {build_id}, Debug assembly {'current' if ready else 'needs a build'}."
+    if not ready:
+        raise ValueError("Build the Debug project and import assets before running probes.")
+    return run_editor_probe(args["probe"], game=game, expected_build=build_id)
 
 
 def respond(req):
@@ -118,6 +159,9 @@ def prepare():
     if (dotnet / ("dotnet.exe" if os.name == "nt" else "dotnet")).is_file():
         os.environ["DOTNET_ROOT"] = str(dotnet)
         os.environ["PATH"] = str(dotnet) + os.pathsep + os.environ.get("PATH", "")
+        os.environ.setdefault("DOTNET_CLI_HOME", str(LOCAL / "home"))
+    os.environ.setdefault("DOTNET_NOLOGO", "1")
+    os.environ.setdefault("DOTNET_CLI_TELEMETRY_OPTOUT", "1")
 
 
 def serve():

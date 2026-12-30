@@ -19,6 +19,10 @@ public partial class CircuitWorld
     ShaderMaterial? _mirrorPaint;
     float? _mirrorLevel;
     bool? _headless;
+    Transform3D _mirrorLastPose;
+    float _mirrorLastFov,_mirrorLastNear,_mirrorLastFar;
+    Camera3D.KeepAspectEnum _mirrorLastAspect;
+    bool _mirrorDirty;
     internal bool ReflectingWater => _mirrorLevel.HasValue;
 
     void CreateMirror()
@@ -101,22 +105,33 @@ public partial class CircuitWorld
         if(_mirror==null) CreateMirror();
         float scale=Math.Min(480/size.X,640/size.Y);
         var small=new Vector2I(Math.Max(1,Mathf.RoundToInt(size.X*scale)),Math.Max(1,Mathf.RoundToInt(size.Y*scale)));
-        if(_mirror!.Size!=small) _mirror.Size=small;
+        if(_mirror!.Size!=small) { _mirror.Size=small; _mirrorDirty=true; }
         if(_mirrorLevel!=y)
         {
             _mirrorPaint!.SetShaderParameter("level",y);
             _finish.SetShaderParameter("water_level",y);
             _finish.SetShaderParameter("water_reflect",true);
             _mirrorLevel=y;
-            _mirror.RenderTargetUpdateMode=SubViewport.UpdateMode.Always;
+            _mirrorDirty=true;
         }
         static Vector3 Flip(Vector3 v)=>new(v.X,-v.Y,v.Z);
         // Keep a right-handed camera basis and undo the vertical flip in UV space.
         var b=pose.Basis;
+        var mirrorPose=new Transform3D(new Basis(Flip(b.X),-Flip(b.Y),Flip(b.Z)),Flip(origin)+Vector3.Up*(2*y));
+        if(!_mirrorDirty && _mirrorLastPose==mirrorPose && _mirrorLastFov==cam.Fov &&
+            _mirrorLastNear==cam.Near && _mirrorLastFar==cam.Far && _mirrorLastAspect==cam.KeepAspect)
+            return;
+        _mirrorDirty=false;
+        _mirrorLastPose=mirrorPose;
+        _mirrorLastFov=cam.Fov;
+        _mirrorLastNear=cam.Near;
+        _mirrorLastFar=cam.Far;
+        _mirrorLastAspect=cam.KeepAspect;
         var lens=_mirrorCamera!;
         lens.KeepAspect=cam.KeepAspect;
         lens.SetPerspective(cam.Fov,cam.Near,cam.Far);
-        lens.Transform=new Transform3D(new Basis(Flip(b.X),-Flip(b.Y),Flip(b.Z)),Flip(origin)+Vector3.Up*(2*y));
+        lens.Transform=mirrorPose;
+        _mirror.RenderTargetUpdateMode=SubViewport.UpdateMode.Once;
     }
 
     // UV.y is exposed fetch, from sheltered ponds to broad rivers. Wind

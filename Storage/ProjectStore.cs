@@ -49,8 +49,10 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
             {
                 Log("Autosaved, but could not keep a revision.", "warning");
             }
-            if (measure) runs?.Write("frame-time", FormattableString.Invariant(
-                $"autosave serializeMs={elapsed.Serialize:F2} flushMs={elapsed.Flush:F2} replaceMs={elapsed.Replace:F2} revisionMs={Stopwatch.GetElapsedTime(start).TotalMilliseconds:F2}"));
+            double revisionMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+            double totalMs = elapsed.Serialize + elapsed.Flush + elapsed.Replace + revisionMs;
+            if (measure || totalMs >= 25.0) runs?.Write("frame-time", FormattableString.Invariant(
+                $"autosave serializeMs={elapsed.Serialize:F2} flushMs={elapsed.Flush:F2} replaceMs={elapsed.Replace:F2} revisionMs={revisionMs:F2}"));
             return true;
         }
         catch (Exception ex) when (IsFileError(ex))
@@ -247,7 +249,7 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
         {
             if (!ValidName(c.Name)) throw new InvalidDataException("Enter a name of 1–128 characters.");
             Write(Path.Combine(Circuits, FileName(c.Name)), c);
-            Log($"Saved {c.Name}");
+            Log($"Saved {c.Name}", "design");
         }
         catch (Exception ex) when (IsFileError(ex))
         {

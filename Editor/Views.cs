@@ -70,9 +70,15 @@ public partial class Studio
     void SetView(View next)
     {
         if (next == view) return;
+        View previous = view;
         if (next == View.Lap)
         {
-            if (!track.Closed || layout.Length < 10) { Notify("Close the circuit for a lap preview"); return; }
+            if (!track.Closed || layout.Length < 10)
+            {
+                LogDesign("Editor view rejected · Lap · reason=circuit not closed");
+                Notify("Close the circuit for a lap preview");
+                return;
+            }
             beforeLap = view;
             lapDistance = 0;
             paused = false;
@@ -81,6 +87,7 @@ public partial class Studio
         view = next;
         if (resetOrbit) Fit();
         else UpdateCamera();
+        LogDesign($"Editor view · {previous}->{next}");
         QueueRedraw();
     }
     void UpdateCamera()

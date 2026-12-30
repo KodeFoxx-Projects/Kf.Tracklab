@@ -15,9 +15,12 @@ public partial class CircuitWorld
     float _roadLength, _overcast;
     float? _sunshine;
     Sample[] _wearRoad=[];
+    Sample[]? _wearBoundsRoad;
+    V _wearLo,_wearHi;
+    Image? _rubberImage,_vergeImage;
     ImageTexture? _rubberMap,_vergeMap;
-    byte[] _rubberPixels=[],_grassPixels=[],_vergePixels=[];
-    int _grassRevision;
+    byte[] _rubberPixels=[],_grassPixels=[],_grassPrevPixels=[],_vergePixels=[];
+    int _rubberRevision=-1,_grassRevision,_vergeWidth,_vergeHeight;
     readonly StringName _rubberCoords=new("rubber_coords");
     readonly StringName _vergeCoords=new("verge_coords");
     readonly StringName _waterParams=new("water_coords");
@@ -110,9 +113,13 @@ public partial class CircuitWorld
 
     public void ClearTrackWater()
     {
+        _rubberRevision=-1;
         _grassRevision=0;
+        _vergeWidth=_vergeHeight=0;
+        Array.Clear(_grassPrevPixels);
         _finish.SetShaderParameter(_rubberCoords,Vector3.Zero);
         _finish.SetShaderParameter(_vergeCoords,Vector4.Zero);
+        _lawnPaint.SetShaderParameter(_vergeCoords,Vector4.Zero);
         DisableWaterMap();
         RoadLights(null);
         UpdateAtmosphere(0,0);
@@ -121,32 +128,74 @@ public partial class CircuitWorld
     void UpdateDeposits(HotLap race)
     {
         int cols=race.WaterColumns, rows=race.WaterRows;
-        if(_rubberPixels.Length!=cols*rows) _rubberPixels=new byte[cols*rows];
-        race.CopyRubber(_rubberPixels);
-        UploadWear(ref _rubberMap,"rubber_grid",cols,rows,_rubberPixels);
-        _finish.SetShaderParameter(_rubberCoords,new Vector3(1/_roadLength,.5f/cols,.5f-.5f/rows));
+        int rubberRev=race.RubberRevision;
+        if(_rubberRevision!=rubberRev || _rubberPixels.Length!=cols*rows)
+        {
+            _rubberRevision=rubberRev;
+            if(_rubberPixels.Length!=cols*rows) _rubberPixels=new byte[cols*rows];
+            race.CopyRubber(_rubberPixels);
+            UploadWear(ref _rubberImage,ref _rubberMap,"rubber_grid",cols,rows,_rubberPixels);
+            _finish.SetShaderParameter(_rubberCoords,new Vector3(1/_roadLength,.5f/cols,.5f-.5f/rows));
+        }
 
         if(_grassRevision==race.GrassWearRevision || _wearRoad.Length<2) return;
         _grassRevision=race.GrassWearRevision;
-        if(_grassRevision==0) { _finish.SetShaderParameter(_vergeCoords,Vector4.Zero); return; }
+        if(_grassRevision==0)
+        {
+            _vergeWidth=_vergeHeight=0;
+            Array.Clear(_grassPrevPixels);
+            _finish.SetShaderParameter(_vergeCoords,Vector4.Zero);
+            _lawnPaint.SetShaderParameter(_vergeCoords,Vector4.Zero);
+            return;
+        }
         // The grass can be one flat quad spanning the entire venue. Project
         // only changed off-road passes into a bounded world-space mask.
         rows=race.GrassRows;
-        if(_grassPixels.Length!=cols*rows) _grassPixels=new byte[cols*rows];
+        int cellCount=cols*rows;
+        if(_grassPixels.Length!=cellCount) _grassPixels=new byte[cellCount];
+        bool hadPrev=_grassPrevPixels.Length==cellCount;
+        if(!hadPrev) _grassPrevPixels=new byte[cellCount];
         race.CopyGrassWear(_grassPixels);
-        V lo=_wearRoad[0].Position,hi=lo;
-        foreach(var s in _wearRoad) { lo=V.Min(lo,s.Position); hi=V.Max(hi,s.Position); }
+        if(!ReferenceEquals(_wearBoundsRoad,_wearRoad))
+        {
+            V bLo=_wearRoad[0].Position,bHi=bLo;
+            foreach(var s in _wearRoad) { bLo=V.Min(bLo,s.Position); bHi=V.Max(bHi,s.Position); }
+            _wearLo=bLo;
+            _wearHi=bHi;
+            _wearBoundsRoad=_wearRoad;
+        }
         float margin=race.GrassHalfWidth+5;
-        lo-=new V(margin);
-        V size=hi+new V(margin)-lo;
+        V lo=_wearLo-new V(margin);
+        V size=_wearHi+new V(margin)-lo;
         // Half-metre texels resolve the gap between left and right wheels.
         // Keep the cap on large venues and only upload after contact changes.
         int width=Math.Clamp((int)(2*size.X),32,1536), height=Math.Clamp((int)(2*size.Y),32,1536);
-        if(_vergePixels.Length!=width*height) _vergePixels=new byte[width*height];
-        else Array.Clear(_vergePixels);
+        bool fullRebuild=!hadPrev || _vergeWidth!=width || _vergeHeight!=height || _vergePixels.Length!=width*height;
+        if(!fullRebuild)
+        {
+            for(int i=0;i<cellCount;i++)
+                if(_grassPixels[i]<_grassPrevPixels[i]) { fullRebuild=true; break; }
+        }
+        if(fullRebuild)
+        {
+            if(_vergePixels.Length!=width*height) _vergePixels=new byte[width*height];
+            else Array.Clear(_vergePixels);
+            _vergeWidth=width;
+            _vergeHeight=height;
+        }
         var scale=new V(width,height)/size;
         for(int x=0;x<cols;x++)
         {
+            bool colDirty=false;
+            if(!fullRebuild)
+            {
+                for(int y=0;y<rows;y++)
+                {
+                    int idx=y*cols+x;
+                    if(_grassPixels[idx]!=_grassPrevPixels[idx]) { colDirty=true; break; }
+                }
+                if(!colDirty) continue;
+            }
             float distance=x*_roadLength/cols;
             int i=SurfaceMap.Interval(_wearRoad,distance);
             var s=_wearRoad[i];
@@ -154,8 +203,9 @@ public partial class CircuitWorld
             var right=SurfaceMap.Right(s.Tangent);
             for(int y=0;y<rows;y++)
             {
-                byte wear=_grassPixels[y*cols+x];
-                if(wear==0) continue;
+                int idx=y*cols+x;
+                byte wear=_grassPixels[idx];
+                if(wear==0 || (!fullRebuild && wear==_grassPrevPixels[idx])) continue;
                 var p=centre+right*((2f*y/(rows-1)-1)*race.GrassHalfWidth);
                 // Fill the five-metre bin along the road, including diagonals.
                 for(int d=-6;d<=6;d++)
@@ -168,19 +218,25 @@ public partial class CircuitWorld
                 }
             }
         }
-        UploadWear(ref _vergeMap,"verge_grid",width,height,_vergePixels);
-        _finish.SetShaderParameter(_vergeCoords,new Vector4(lo.X,lo.Y,1/size.X,1/size.Y));
+        Buffer.BlockCopy(_grassPixels,0,_grassPrevPixels,0,cellCount);
+        UploadWear(ref _vergeImage,ref _vergeMap,"verge_grid",width,height,_vergePixels);
+        var vergeCoords=new Vector4(lo.X,lo.Y,1/size.X,1/size.Y);
+        _finish.SetShaderParameter(_vergeCoords,vergeCoords);
+        _lawnPaint.SetShaderParameter(_vergeCoords,vergeCoords);
     }
 
-    void UploadWear(ref ImageTexture? texture,string name,int width,int height,byte[] pixels)
+    void UploadWear(ref Image? image,ref ImageTexture? texture,string name,int width,int height,byte[] pixels)
     {
-        using var image=Image.CreateFromData(width,height,false,Image.Format.R8,pixels);
+        bool resize=image==null || image.GetWidth()!=width || image.GetHeight()!=height;
+        image??=new Image();
+        image.SetData(width,height,false,Image.Format.R8,pixels);
         if(texture==null)
         {
             texture=ImageTexture.CreateFromImage(image);
             _finish.SetShaderParameter(name,texture);
+            if(name=="verge_grid") _lawnPaint.SetShaderParameter(name,texture);
         }
-        else if(texture.GetWidth()!=width || texture.GetHeight()!=height) texture.SetImage(image);
+        else if(resize) texture.SetImage(image);
         else texture.Update(image);
     }
 
@@ -220,7 +276,10 @@ public partial class CircuitWorld
         SeatWeather();
         _sunshine=sunshine;
         _finish.SetShaderParameter(_rainParam,rain);
+        _lawnPaint.SetShaderParameter(_rainParam,rain);
+        _woodlandPaint.SetShaderParameter(_rainParam,rain);
         _finish.SetShaderParameter(_cloudParam,cloud);
+        _lawnPaint.SetShaderParameter(_cloudParam,cloud);
         if(_skyMaterial is {} sky)
         {
             sky.SetShaderParameter(_cloudParam,cloud);

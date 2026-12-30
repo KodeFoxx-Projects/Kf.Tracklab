@@ -86,7 +86,9 @@ public partial class CircuitWorld
         }
     }
 
-    const string SeatShader="""
+    // Split solid opaque terraces/3D crowds from distant cutout billboards so
+    // stands and near spectators keep hardware Early-Z/Hi-Z (zero discard).
+    const string SeatOpaqueShader="""
         shader_type spatial;
         render_mode cull_disabled, ambient_light_disabled;
         uniform int kind;
@@ -103,21 +105,11 @@ public partial class CircuitWorld
                 t<.91?vec3(.08,.51,.51):vec3(.96,.61,.12);
         }
         void vertex() {
-            group_info=vec3(INSTANCE_CUSTOM.xy,floor((VERTEX.x+1.5)/.75));
-            if(kind==2 && PROJECTION_MATRIX[3][3]<.5) {
-                // Keep each silhouette at its own seat, including along
-                // the row when a trackside TV lens sees the stand end-on.
-                vec3 eye=CAMERA_POSITION_WORLD-MODEL_MATRIX[3].xyz;
-                vec2 facing=vec2(dot(eye,normalize(MODEL_MATRIX[2].xyz)),
-                                -dot(eye,normalize(MODEL_MATRIX[0].xyz)));
-                float centre=(group_info.z-1.5)*.75;
-                if(dot(facing,facing)>.001)
-                    VERTEX.xz=vec2(centre,0.)+normalize(facing)*(VERTEX.x-centre);
-            }
+            float seat_index=floor((VERTEX.x+1.5)/.75);
+            group_info=vec3(INSTANCE_CUSTOM.xy,seat_index);
             if(kind==1) {
                 // A unique phase per person. Keep hips, feet and chairs fixed.
-                float i=floor((VERTEX.x+1.5)/.75);
-                float seed=group_info.x*167.+i;
+                float seed=group_info.x*167.+seat_index;
                 float phase=seed+TIME*(1.+fract(seed*7.31)*1.6);
                 float lift=smoothstep(.64,1.39,VERTEX.y);
                 VERTEX.x+=.037*lift*sin(phase);
@@ -129,26 +121,69 @@ public partial class CircuitWorld
             float a=floor(UV.x*1024.+.5);
             float b=floor(UV.y*512.+.5);
             vec3 tint=vec3(floor(a/16.)/63.,mod(a,16.)/15.,mod(b,256.)/255.);
-            float seed=floor(group_info.x*1023.+.5);
-            if(kind==2) {
-                // Four silhouettes in the same instanced draw. No alpha sorting.
-                float index=seed+floor(UV.x*4.);
-                float y=(1.-UV.y)*(1.08+random_colour(index+3.)*.21);
-                float lean=random_colour(index+9.)-.5;
-                float px=fract(UV.x*4.)-.5+.13*y*lean;
-                float x=abs(px);
-                bool head=length(vec2(x,(y-.87)*1.88))<.153;
-                bool torso=y>.31 && y<.78 && x<.279-max(0.,y-.692)*1.35;
-                bool leg=y<.36 && abs(x-.15)<.094;
-                bool arm=y>.42 && y<(lean>.22?.94:.69) && abs(x-.288)<.059;
-                if(!head && !torso && !leg && !arm) discard;
-                tint=leg?vec3(.16,.19,.23):shirt(index);
-                if(head || (arm && (y<.56 || y>.75)))
-                    tint=y>.92?vec3(.24,.17,.13):vec3(.81,.57,.42);
-            } else if(kind==1) {
+            if(kind==1 && b>=256.) {
                 // The shirt selector is independent of skin and hair colour.
-                if(b>=256.) tint=shirt(seed+group_info.z);
+                float seed=floor(group_info.x*1023.+.5);
+                tint=shirt(seed+group_info.z);
             }
+            float occlusion=1.-.24*group_info.y;
+            tint*=mix(vec3(1.),vec3(.31,.41,.58),darkness);
+            ALBEDO=(OUTPUT_IS_SRGB?tint:pow(tint,vec3(2.2)))*occlusion;
+        }
+        void light() {
+            if(LIGHT_IS_DIRECTIONAL) {
+                float key=max(0.,dot(NORMAL,LIGHT))*ATTENUATION;
+                vec3 rgb=mix(vec3(.58,.61,.67)+vec3(.44,.40,.32)*key,vec3(.67,.73,.81),cloud);
+                DIFFUSE_LIGHT+=OUTPUT_IS_SRGB?rgb:pow(rgb,vec3(2.2));
+            }
+        }
+        """;
+
+    const string SeatBillboardShader="""
+        shader_type spatial;
+        render_mode cull_disabled, ambient_light_disabled;
+        uniform float cloud;
+        uniform float darkness;
+        varying flat vec2 group_info;
+        float random_colour(float seed) {
+            return fract(sin(seed*127.1+10.31)*14376.75);
+        }
+        vec3 shirt(float index) {
+            float t=random_colour(index);
+            return t<.24?vec3(.77,.15,.19):t<.46?vec3(.16,.33,.62):
+                t<.62?vec3(.94,.91,.84):t<.82?vec3(.22,.27,.32):
+                t<.91?vec3(.08,.51,.51):vec3(.96,.61,.12);
+        }
+        void vertex() {
+            float seat_index=floor((VERTEX.x+1.5)/.75);
+            group_info=INSTANCE_CUSTOM.xy;
+            if(PROJECTION_MATRIX[3][3]<.5) {
+                // Keep each silhouette at its own seat, including along
+                // the row when a trackside TV lens sees the stand end-on.
+                vec3 eye=CAMERA_POSITION_WORLD-MODEL_MATRIX[3].xyz;
+                vec2 facing=vec2(dot(eye,normalize(MODEL_MATRIX[2].xyz)),
+                                -dot(eye,normalize(MODEL_MATRIX[0].xyz)));
+                float centre=(seat_index-1.5)*.75;
+                if(dot(facing,facing)>.001)
+                    VERTEX.xz=vec2(centre,0.)+normalize(facing)*(VERTEX.x-centre);
+            }
+        }
+        void fragment() {
+            float seed=floor(group_info.x*1023.+.5);
+            // Four silhouettes in the same instanced draw. No alpha sorting.
+            float index=seed+floor(UV.x*4.);
+            float y=(1.-UV.y)*(1.08+random_colour(index+3.)*.21);
+            float lean=random_colour(index+9.)-.5;
+            float px=fract(UV.x*4.)-.5+.13*y*lean;
+            float x=abs(px);
+            bool head=length(vec2(x,(y-.87)*1.88))<.153;
+            bool torso=y>.31 && y<.78 && x<.279-max(0.,y-.692)*1.35;
+            bool leg=y<.36 && abs(x-.15)<.094;
+            bool arm=y>.42 && y<(lean>.22?.94:.69) && abs(x-.288)<.059;
+            if(!head && !torso && !leg && !arm) discard;
+            vec3 tint=leg?vec3(.16,.19,.23):shirt(index);
+            if(head || (arm && (y<.56 || y>.75)))
+                tint=y>.92?vec3(.24,.17,.13):vec3(.81,.57,.42);
             float occlusion=1.-.24*group_info.y;
             tint*=mix(vec3(1.),vec3(.31,.41,.58),darkness);
             ALBEDO=(OUTPUT_IS_SRGB?tint:pow(tint,vec3(2.2)))*occlusion;
@@ -192,18 +227,19 @@ public partial class CircuitWorld
         var root=Imports.Seats.Instantiate<Node3D>();
         try
         {
-            var shader=Imports.SeatProgram??=new Shader { Code=SeatShader };
-            ShaderMaterial Paint(int kind)
+            var opaque=Imports.SeatProgram??=new Shader { Code=SeatOpaqueShader };
+            var billboard=RaceCar.SharedShader(this,"_tracklab_seat_billboard",SeatBillboardShader);
+            ShaderMaterial Paint(Shader shader,int? kind=null)
             {
                 var m=new ShaderMaterial { Shader=shader };
-                m.SetShaderParameter("kind",kind);
+                if(kind is int k) m.SetShaderParameter("kind",k);
                 m.SetShaderParameter(DarknessParam,Darkness);
                 _seatPaint.Add(m);
                 return m;
             }
-            var seats=Paint(0);
-            var crowd=Paint(1);
-            var distant=Paint(2);
+            var seats=Paint(opaque,0);
+            var crowd=Paint(opaque,1);
+            var distant=Paint(billboard);
             SeatBatch Batch(string name,ShaderMaterial material,Mesh? card=null)
             {
                 var shape=card ?? ((MeshInstance3D)root.FindChild(name,true,false)).Mesh;

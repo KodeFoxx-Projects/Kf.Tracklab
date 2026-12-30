@@ -38,7 +38,7 @@ for (const voice of ['Engineer', 'EngineerF', 'EngineerB', 'EngineerK', 'Enginee
     const suffixes = ['', 'Extra', 'Pit', 'Coach', 'Impact', 'Flags', 'Technique', 'Weather', 'Forecast', 'Lessons', 'Diagnostics', 'Service', 'Cooling', 'Rubber'];
     if (voice.startsWith('EngineerGP')) suffixes.push('More');
     for (const bank of suffixes.map(suffix => voice + suffix)) {
-        assert.match(read(bank + '.wav.import').toString(), /^compress\/mode=0\s*$/m, bank + ' must stay PCM in Godot');
+        assert.match(read(bank + '.wav.import').toString(), /^compress\/mode=2\s*$/m, bank + ' must use QOA compression in Godot');
         const wav = read(bank + '.wav');
         assert(wav.length <= 8_000_000, bank + ' too large for export');
         assert.equal(wav.toString('ascii', 0, 4), 'RIFF');

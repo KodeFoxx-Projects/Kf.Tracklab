@@ -367,7 +367,10 @@ public partial class Studio : Control
             QueueRedraw();
             return;
         }
+        bool measure = !fast && !deferScene;
+        ulong t0 = measure ? Time.GetTicksUsec() : 0;
         layout = prepared??Geometry.Build(track);
+        ulong t1 = measure ? Time.GetTicksUsec() : 0;
         RefreshLine(fast);
         apex = track.Points.Select(k => k.Position).ToArray();
         ProfileBounds();
@@ -383,7 +386,21 @@ public partial class Studio : Control
         // Coalesce a burst of pointer events into a single upload for the next frame.
         pendingScene = fast;
         if (fast) details.Visible=false;
-        else if (!deferScene) { world.Rebuild(track, layout); details.Build(track,layout,world); }
+        else if (!deferScene)
+        {
+            ulong t2 = Time.GetTicksUsec();
+            world.Rebuild(track, layout);
+            ulong t3 = Time.GetTicksUsec();
+            details.Build(track,layout,world);
+            ulong t4 = Time.GetTicksUsec();
+            double geom = (t1 - t0) * .001;
+            double worldMs = (t3 - t2) * .001;
+            double detailsMs = (t4 - t3) * .001;
+            double total = (t4 - t0) * .001;
+            if (total >= 16.0)
+                playtest?.Write("frame-time", FormattableString.Invariant(
+                    $"editor-rebuild totalMs={total:F2} geometryMs={geom:F2} worldMs={worldMs:F2} detailsMs={detailsMs:F2} points={track.Points.Count}"));
+        }
         QueueRedraw();
     }
     void Commit(Layout? prepared=null)
@@ -392,11 +409,14 @@ public partial class Studio : Control
         saveDelay = .45;
         saveFailed = false;
     }
-    void Change(Action edit)
+    void Change(Action edit) => Change("edit", edit);
+    void Change(string action, Action edit, string? detail = null)
     {
         history.Push(track);
         edit();
         Commit();
+        if (action != "edit")
+            LogDesign(detail is { Length: > 0 } ? $"{action} · {detail}" : action);
     }
 
     void Switch(Circuit next,Layout? prepared=null)
@@ -431,10 +451,12 @@ public partial class Studio : Control
     }
     void SetMode(Mode next)
     {
+        Mode previous = mode;
         if(mode==Mode.Props && next!=Mode.Props) PickProp(null);
         if (next!=Mode.Calibrate) mapAnchor=null;
         mode = next;
         hidePoints = false;
+        if (next != previous) LogDesign($"Editor mode · {previous}->{next}");
         QueueRedraw();
     }
     void CloseLoop()
@@ -594,7 +616,9 @@ public partial class Studio : Control
         addingLayout = false;
         if (panel is not (Dialog.Layouts or Dialog.Save)) ClearVenue();
         copyLibraryPage = -1;
+        Dialog previous = dialog;
         dialog = panel;
+        if (panel != Dialog.None && panel != previous) LogDesign($"Dialog opened · {panel}");
         if (panel == Dialog.Save) StyleNameBox();
         page = 0;
         confirmName = "";
@@ -647,6 +671,8 @@ public partial class Studio : Control
             QueueRedraw();
             return;
         }
+        if (dialog is Dialog.Barriers or Dialog.Paving or Dialog.KerbPaint or Dialog.Save or Dialog.ObjectTools or Dialog.GhostLibrary)
+            LogDesign($"Dialog cancelled · {dialog}");
         if(dialog==Dialog.ObjectTools) { ReturnToMap(); return; }
         if(dialog==Dialog.GhostLibrary) { BackFromGhostPicker(); return; }
         if(dialog==Dialog.StartReview) { Open(Dialog.StartTyres); return; }
@@ -728,6 +754,7 @@ public partial class Studio : Control
         track.PreviewTitle = null;
         if(mapTexture!=null && mapVenue!=ProjectStore.VenueKey(track)) PersistReference();
         FlushSession();
+        LogDesign($"Circuit saved · points={track.Points.Count} closed={track.Closed} length={Number(layout.Length)}m");
         Open(Dialog.None);
         if (!saveFailed) Notify("Circuit saved to library");
     }

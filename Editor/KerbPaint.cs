@@ -119,7 +119,7 @@ public partial class Studio
     void ApplyPaint()
     {
         if(KerbStyle.From(track)!=kerbStyle)
-            Change(()=>
+            Change("Kerb paint",()=>
             {
                 track.KerbStripe=kerbStyle.Stripe;
                 track.KerbBand=kerbStyle.Band;
@@ -128,7 +128,7 @@ public partial class Studio
                 track.KerbEmblem=kerbStyle.Emblem;
                 track.KerbMark=kerbStyle.Mark;
                 track.Flag=kerbStyle.Flag;
-            });
+            },$"pattern={kerbStyle.Pattern} emblem={kerbStyle.Emblem} mark={kerbStyle.Mark} flag={kerbStyle.Flag}");
         Open(Dialog.None);
     }
 
