@@ -1,0 +1,22 @@
+{
+  "schema": "tracklab-qa-media-v1",
+  "sha": "2d8263823ba66819168eab8cab7b92e11aa4402e4c0765e404ffa0fde2f850f8",
+  "platform": "windows",
+  "recordedAtUtc": "20261230T084213Z",
+  "caption": "307 Windows x64 exported ZIP, real fullscreen 1920x1080. Garage and cockpit in pit lane. Frame-stepped capture.",
+  "files": [
+    "commits/2d8263823ba66819168eab8cab7b92e11aa4402e4c0765e404ffa0fde2f850f8/media/windows-20261230T084213Z-ApexRunner-Garage.png",
+    "commits/2d8263823ba66819168eab8cab7b92e11aa4402e4c0765e404ffa0fde2f850f8/media/windows-20261230T084213Z-ApexRunner-Onboard.png",
+    "commits/2d8263823ba66819168eab8cab7b92e11aa4402e4c0765e404ffa0fde2f850f8/media/windows-20261230T084213Z-Breakwater-Garage.png",
+    "commits/2d8263823ba66819168eab8cab7b92e11aa4402e4c0765e404ffa0fde2f850f8/media/windows-20261230T084213Z-Copperhead-Garage.png",
+    "commits/2d8263823ba66819168eab8cab7b92e11aa4402e4c0765e404ffa0fde2f850f8/media/windows-20261230T084213Z-Firewatch-Garage.png",
+    "commits/2d8263823ba66819168eab8cab7b92e11aa4402e4c0765e404ffa0fde2f850f8/media/windows-20261230T084213Z-Icebreaker-Garage.png",
+    "commits/2d8263823ba66819168eab8cab7b92e11aa4402e4c0765e404ffa0fde2f850f8/media/windows-20261230T084213Z-Nightjar-Garage.png",
+    "commits/2d8263823ba66819168eab8cab7b92e11aa4402e4c0765e404ffa0fde2f850f8/media/windows-20261230T084213Z-Ridgeback-Garage.png",
+    "commits/2d8263823ba66819168eab8cab7b92e11aa4402e4c0765e404ffa0fde2f850f8/media/windows-20261230T084213Z-Sandcat-Garage.png",
+    "commits/2d8263823ba66819168eab8cab7b92e11aa4402e4c0765e404ffa0fde2f850f8/media/windows-20261230T084213Z-Sawtooth-Garage.png",
+    "commits/2d8263823ba66819168eab8cab7b92e11aa4402e4c0765e404ffa0fde2f850f8/media/windows-20261230T084213Z-Thunderhead-Garage.png",
+    "commits/2d8263823ba66819168eab8cab7b92e11aa4402e4c0765e404ffa0fde2f850f8/media/windows-20261230T084213Z-WildComet-Garage.png",
+    "commits/2d8263823ba66819168eab8cab7b92e11aa4402e4c0765e404ffa0fde2f850f8/media/windows-20261230T084213Z-WildComet-Onboard.png"
+  ]
+}
