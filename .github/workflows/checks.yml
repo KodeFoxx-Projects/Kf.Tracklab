@@ -50,6 +50,8 @@ jobs:
           if [[ "$RUNNER_OS" == Windows ]]; then python=python; fi
           "$python" -B tools/check_archives_test.py
           "$python" -B tools/privacy_gate_test.py
+          "$python" -B tools/release_cut.py check
+          "$python" -B tools/release_cut_test.py
           "$python" -B tools/radio/check_lessons.py
       - name: Build the Godot project
         run: dotnet build Kf.TrackLab.csproj --configuration Release
