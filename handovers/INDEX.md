@@ -5,4 +5,4 @@ handover via `tools/qa_sync.py handover` before ending a session or switching ma
 
 | Issue | Status | Version | Commit | Agent | Updated (UTC) | Next Step |
 | --- | --- | --- | --- | --- | --- | --- |
-| [#313](handovers/issue-313/LATEST.md) | `ready-for-qa` | `0.7` | `eb198a0423` | `antigravity-mac` | `20261230T074218Z` | Check CI run on eb198a0, run Windows/Mac GPU benchmarks via track-benchmark.mjs, update #195, and close #313 |
+| [#313](issue-313/LATEST.md) | `ready-for-qa` | `0.7` | `321bce9165` | `codex-windows` | `20261230T081017Z` | Check release CI including Apple Silicon ZIP, compare matched GPU sessions against 9606f42 and finish radio DSP review. |

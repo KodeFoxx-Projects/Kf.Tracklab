@@ -2,19 +2,17 @@
 
 - **Status:** `ready-for-qa`
 - **Version / Branch:** `0.7` (`release/0.7`)
-- **Commit:** `eb198a0423f0` (`eb198a0423f07e0a5c0f79c3aec8d0b6ab5ca3fa5e55120e59a3f61177330ce6`)
-- **Last updated by:** `antigravity-mac` on `macos` at `20261230T074218Z`
+- **Commit:** `321bce91656b` (`321bce91656b736d657e4e5f44f58223668ef2b000bddfdf0094c2d0a2efaa76`)
+- **Last updated by:** `codex-windows` on `windows` at `20261230T081017Z`
 
 ## What is done
-Mirrored mainline handover for #313 synced at eb198a0 (release/0.7 == main). All Phases 0-4, multi-part release lifecycle (2/3/4-part versions), qa/main + qa/<version> tooling, and cross-IDE rules are pushed and locally verified on macOS arm64.
+Fixed Windows test fixtures, QA privacy and concurrent handovers, benchmark matching, release checks, radio frame validation and cleanup.
 
 ## Next steps for the incoming model
-- [ ] Check CI run on eb198a0, run Windows/Mac GPU benchmarks via track-benchmark.mjs, update #195, and close #313
-- [ ] When moving to next version (e.g. 0.8, 0.7.1, 1.2.0.1), run tools/release_cut.py next <version> --dry-run and follow docs/Release-and-QA-Lifecycle.md
+- [ ] Check release CI including Apple Silicon ZIP, compare matched GPU sessions against 9606f42 and finish radio DSP review.
 
 ## Verified checks
-- release/0.7 and main aligned at eb198a0; macOS arm64 17/17 headless probes + all C# & Python suites PASS
+- Windows x64 Debug and Release builds clean. Both failing probes reproduced on eb198a0 then passed. Windows headless tier 21 of 21.
 
 ## Key files & links
-- `tools/release.json`
 - `docs/Release-and-QA-Lifecycle.md`
