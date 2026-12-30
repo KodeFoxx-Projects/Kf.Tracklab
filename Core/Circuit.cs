@@ -72,6 +72,9 @@ public record struct Knot(float X, float Y, float Radius, KerbMode Kerb = KerbMo
     // Outgoing span. A lake bridge has no artificial lower roadway.
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)]
     public bool WaterBridge { get; init; }
+    // Explicit event opt-in on a crest. Rebuild the footprint from the edited road.
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)]
+    public bool JumpBar { get; init; }
 }
 
 public class Circuit
@@ -304,8 +307,15 @@ public enum ConflictKind { Overlap, FoldedCorner, PitLane, ShortPit, WaterSpan, 
 /// <summary>First detected obstruction, with the two affected handles and map positions.</summary>
 public readonly record struct TrackConflict(ConflictKind Kind, int First, Vector2 A, int Second, Vector2 B);
 
+public readonly record struct JumpBar(Vector2 Center,Vector2 Forward,float HalfWidth,float Height,float Grade)
+{
+    public const float HalfDepth=.10f;
+    public float BaseHeight { get; init; }
+}
+
 public class Layout
 {
+    public JumpBar[] JumpBars { get; internal set; } = [];
     internal Knot[] Knots { get; init; } = [];
     internal TrackProp[] Objects { get; init; } = [];
     internal RiverPoint[][] Rivers { get; init; } = [];

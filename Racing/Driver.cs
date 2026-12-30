@@ -134,7 +134,7 @@ public sealed partial class HotLap
         _brakeOverrun |= _braked && Correction==LineAdvice.BrakeEntry && _overshootTime>0 &&
             Speed>SpeedAt(_road.Distance)+2;
         _observedMetres += V.Dot(Position - previous, _road.Forward);
-        V[] line = Attacking && _attackLine != null ? _attackLine : PreparationLine;
+        V[] line = _jumpRun?.Line ?? (Attacking && _attackLine != null ? _attackLine : PreparationLine);
         var point = V.Lerp(line[_road.Index], line[_road.Index + 1], _road.Fraction);
         float error = V.Distance(point, Position);
         if (Surface is Surface.Grass or Surface.Gravel) error += RoadHalf;
@@ -258,12 +258,77 @@ public sealed partial class HotLap
         _attackSpeeds = BrakingFor(_car).AttackSpeeds(_layout,_attackLine);
     }
 
+    Trajectory? _jumpRun;
+    float _barStation;
+    bool _bypassBar;
+
+    // Choose the line before turning in. A late swerve across the landing
+    // zone is more hazardous than continuing on the committed approach.
+    void PlanJumpRun()
+    {
+        if(_state!=State.Running || IsPractice || StagingCrash || RedStop || !AutoDrive)
+        {
+            _jumpRun=null;
+            return;
+        }
+        bool ready=!PitRequested && Damage==0 && !NeedsTyres && Rainfall==0 && TrackWetness<.04f &&
+            _velocity>=27 && WithinTrackLimits && V.Dot(Forward,_road.Forward)>.95f;
+        bool reconsider=_jumpRun!=null;
+        if(reconsider)
+        {
+            float ahead=MathF.IEEERemainder(_barStation-_road.Distance,_layout.Length);
+            if(ahead is >-125 and <150 && (_bypassBar || ready || ahead<100)) return;
+            _jumpRun=null;
+        }
+        var road=_layout.Road;
+        foreach(var bar in _layout.JumpBars)
+        {
+            var delta=bar.Center-Position;
+            var right=SurfaceMap.Right(bar.Forward);
+            float along=V.Dot(delta,bar.Forward);
+            if(along<(reconsider?98:136) || along>145 || Math.Abs(V.Dot(delta,right))>RoadHalf+2) continue;
+            float station=SurfaceMap.Project(road,bar.Center).Distance;
+            if(Wrap(station-_road.Distance) is <95 or >150) continue;
+            // Reserve enough straight for a gradual change of line. The
+            // standard 1.1 m crest drops about half its height by the bar.
+            bool Straight(float d)=>V.Distance(SurfaceMap.AtDistance(road,Wrap(station+d)),
+                bar.Center+d*bar.Forward)<.5f;
+            float crest=Wrap(station-8);
+            bool jump=ready && Straight(-120) && Straight(120) &&
+                Geometry.HeightAt(_layout,crest)-bar.BaseHeight is >=.5f and <=.6f;
+            var source=Attacking?_attackLine!:PreparationLine;
+            float offset=0;
+            if(!jump)
+            {
+                // Preserve an existing escape line. A central line needs
+                // enough room for both inner tyres to miss the end cap.
+                float current=V.Dot(SurfaceMap.AtDistance(road,station,source)-bar.Center,right);
+                float margin=bar.HalfWidth+_car.HalfWidth+.15f;
+                if(Math.Abs(current)>=margin) continue;
+                offset=MathF.CopySign(margin,current);
+            }
+            var line=(V[])source.Clone();
+            for(int i=0;i<line.Length;i++)
+            {
+                float d=Math.Abs(MathF.IEEERemainder(road[i].Distance-station,_layout.Length));
+                if(d>=120) continue;
+                float t=Math.Max(0,(d-30)/90);
+                var target=road[i].Position+SurfaceMap.Right(road[i].Tangent)*offset;
+                line[i]=V.Lerp(target,line[i],t*t*(3-2*t));
+            }
+            _barStation=station;
+            _bypassBar=!jump;
+            _jumpRun=new(line,BrakingFor(_car).AttackSpeeds(_layout,line,jump?crest:null));
+            return;
+        }
+    }
+
     private V AimAt(float look)
     {
         var road = _layout.Road;
         int i = SurfaceMap.Interval(road, look);
         float u = Math.Clamp((look - road[i].Distance) / Math.Max(.0001f, road[i+1].Distance-road[i].Distance), 0, 1);
-        var line = Attacking ? _attackLine! : PreparationLine;
+        var line = _jumpRun?.Line ?? (Attacking ? _attackLine! : PreparationLine);
         V target = V.Lerp(line[i], line[i+1], u);
         if (IsPractice || PitRequested || !LapValid || Math.Abs(_road.Offset) > RoadHalf || _apexMiss == null)
             return target;
@@ -302,7 +367,7 @@ public sealed partial class HotLap
         int i = SurfaceMap.Interval(_layout.Road, d);
         float span = _layout.Road[i + 1].Distance - _layout.Road[i].Distance;
         float t = (d - _layout.Road[i].Distance) / Math.Max(.0001f, span);
-        float[] speeds = Attacking ? _attackSpeeds! : _line.Speeds;
+        float[] speeds = Attacking ? _jumpRun?.Speeds ?? _attackSpeeds! : _line.Speeds;
         float speed = speeds[i] + t * (speeds[i + 1] - speeds[i]);
         float cooling = .032f * _heatRelief + .115f * Math.Max(0, _heatRelief - 1);
         float ease = Math.Max(cooling, .029f * _lineRelief);
@@ -475,6 +540,7 @@ public sealed partial class HotLap
     {
         DriverError = 0;
         if (_apexMiss == null || _linesChanged) PlannedTrajectory();
+        if(_layout.JumpBars.Length!=0 && _car.TyreWidth>0) PlanJumpRun();
         V target;
         float steeringDistance = 3.2f + Speed * .32f;
         if (DriverRequestedTow)

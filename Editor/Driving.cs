@@ -69,6 +69,11 @@ public partial class Studio
         if (!track.Closed || layout.Length<10) { Notify("Close the circuit before starting a hotlap"); return; }
         if (layout.Conflict is { } problem) { Notify(ConflictAdvice(problem)); return; }
         if (layout.Pit.Length<2) { Notify("Give the pit lane a straight of at least 72 m"); return; }
+        if (track.Points.Exists(p=>p.JumpBar) && Geometry.ProfileError(track,layout) is { } advice)
+        {
+            Notify(advice);
+            return;
+        }
         autopilot=true;
         Open(Dialog.Setup);
         inspectDriver=false;
@@ -652,7 +657,7 @@ public partial class Studio
         altitude=Mathf.Lerp(altitude,roadHeight,dt==0?1:1-MathF.Exp(-34*dt));
         PlaceDriverCar(model,race.Position,race.Forward,altitude,VehicleRoadIndex,race.Lift,race.FlightPitch,race.FlightRoll);
         model.ShowFlight(race.Lift>.06f);
-        model.Animate(dt*race.Speed*(race.Gear<0?-1:1),race.Steering*.39f,race.Brake>.1f);
+        model.DriveWheels(dt*race.Speed*(race.Gear<0?-1:1),race.Steering,race.Speed,race.Brake>.1f);
         model.ApplyRecordedSpin(model.WheelAngles(race),default,0);
         model.PoseSuspension(race.PitchLoad,race.CabRoll,race.Compression);
         model.SetRevLights(RaceCar.LightCount(race.Rpm));

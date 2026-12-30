@@ -186,7 +186,7 @@ public partial class Studio
         ghostCar.Visible = visible;
         if(visible) frameTimings.First(FrameEvent.GhostVisible);
         int road=layout.HasBridge?SurfaceMap.Interval(layout.Road,(layout.StartDistance+pose.Metres)%layout.Length):-1;
-        PlaceDriverCar(ghostCar,pose.Position,pose.Heading,.03f,road);
+        PlaceDriverCar(ghostCar,pose.Position,pose.Heading,.03f,road,pose.Lift,pose.Pitch,pose.Roll);
     }
 
     Rect2 ghostBounds;

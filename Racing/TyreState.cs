@@ -84,7 +84,7 @@ public sealed partial class HotLap
         get
         {
             if(Speed<3) return 0;
-            float radius=_class switch {CarClass.Truck=>.51f,CarClass.MonsterTruck=>.84f,CarClass.StadiumTruck=>.445f,_=>.33f};
+            float radius=_car.TyreWidth>0?Vehicle.TyreRadius(_class):_class==CarClass.Truck?.51f:.33f;
             float shake=0;
             for(int i=0;i<4;i++)
             {

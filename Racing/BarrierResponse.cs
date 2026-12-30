@@ -24,7 +24,7 @@ internal readonly record struct BarrierResponse(float Stroke,float Capacity,floa
         V arm=hit.Point-centre,n=hit.Normal;
         float leverage=V.Dot(SurfaceMap.Right(arm),n);
         float speed=V.Dot(incoming,n);
-        float closing=Math.Max(0,-speed-yaw*leverage);
+        float closing=hit.IsJumpBar?hit.EdgeSpeed:Math.Max(0,-speed-yaw*leverage);
         float energy=.5f*mass*closing*closing;
         float fraction=Capacity>0?Math.Min(1,energy/Capacity):0;
         float absorbed=Math.Min(energy*.40f,Capacity*.36f);
@@ -43,6 +43,13 @@ internal readonly record struct BarrierResponse(float Stroke,float Capacity,floa
         float impulse=Math.Clamp(-slip/(1+armAlongNormal*scrape),-friction,friction);
         V outgoing=tangent*(along+impulse)+Math.Max(speed,bounce)*n;
         float turn=Math.Clamp(yaw*.56f+leverage*closing*.34f/inertia+impulse*scrape,-3.6f,3.6f);
+        if(hit.Edge.Y>0)
+        {
+            // Only the horizontal projection arrests travel on a skim.
+            float push=(closing+bounce)*hit.Edge.X;
+            outgoing=incoming+n*push;
+            turn=Math.Clamp(yaw+leverage*push*.34f/inertia,-3.6f,3.6f);
+        }
         // Cap combined translational and rotational energy even when the
         // contact is driven primarily by yaw. Inertia here is I / mass.
         float before=incoming.LengthSquared()+inertia*yaw*yaw;
@@ -53,6 +60,7 @@ internal readonly record struct BarrierResponse(float Stroke,float Capacity,floa
             outgoing*=scale;
             turn*=scale;
         }
-        return new(hit.Point,n,hit.Material,incoming,outgoing,closing,Stroke*fraction,corner,turn) { IncomingYaw=yaw };
+        float stroke=hit.IsJumpBar?Math.Min(2*JumpBar.HalfDepth,Stroke):Stroke;
+        return new(hit.Point,n,hit.Material,incoming,outgoing,closing,stroke*fraction,corner,turn) { IncomingYaw=yaw };
     }
 }

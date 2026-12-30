@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using V = System.Numerics.Vector2;
+using V3 = System.Numerics.Vector3;
 
 namespace TrackLab;
 
@@ -12,7 +13,14 @@ public readonly record struct BarrierImpact(V Point,V Normal,BarrierMaterial Mat
     internal V PointVelocity(V offset)=>Incoming+IncomingYaw*SurfaceMap.Right(offset);
 }
 
-internal readonly record struct BarrierContact(float Time,V Point,V Normal,float Depth,BarrierMaterial Material);
+internal readonly record struct BarrierContact(float Time,V Point,V Normal,float Depth,BarrierMaterial Material)
+{
+    // Components of the edge normal opposing travel and lifting the tyre.
+    internal V Edge { get; init; }
+    internal float EdgeSpeed { get; init; }
+    internal float RiseLimit { get; init; }
+    internal bool IsJumpBar=>Edge!=default;
+}
 
 // Sweep each disc against finite faces and round ends, including contacts from
 // behind a wall after crossing an opening. Normals point back at the vehicle.
@@ -173,18 +181,44 @@ public sealed partial class HotLap
         return struck;
     }
 
+    private V _beforeHeading;
+    private (float lift,float pitch,float roll) _beforeFlight;
+    float _barStep,_barStall,_barGap;
+
+    void BeforeJumpStep(float dt)
+    {
+        _beforeFlight=(Lift,FlightPitch,FlightRoll);
+        _barStep=dt;
+        // A small rebound between successive contacts is still one stall.
+        // Approach time, driving away and manual manoeuvres never count.
+        if(!AutoDrive || Speed>1 || Math.Abs(SideSpeed)>1 || _barGap>.25f) _barGap=_barStall=0;
+        if(_barStall>0) { _barStall+=dt; _barGap+=dt; }
+    }
+
+    float RollingRadius(int i)=>Vehicle.TyreRadius(_class)*(Wheel(i) switch
+    {
+        WheelDamage.Punctured=>.89f,
+        WheelDamage.Torn or WheelDamage.Cracked=>.713f,
+        _=>1f
+    });
+
     // Centreline capsules cover the body, while smaller patches at the four
     // wheel corners catch a glancing strike that misses the centreline.
-    private V _beforeHeading;
     private bool BodyContact(V previous,out BarrierContact contact)
     {
         float axle=_car.Wheelbase*.5f, width=_car.HalfWidth;
+        var best=new BarrierContact(float.PositiveInfinity,default,default,0,BarrierMaterial.Open);
+        foreach(var bar in _layout.JumpBars)
+        {
+            V extent=new(bar.HalfWidth+axle+width+1);
+            if(V.Clamp(bar.Center,V.Min(previous,Position)-extent,V.Max(previous,Position)+extent)==bar.Center)
+                SweepJumpBar(previous,bar,ref best);
+        }
         if(!_map.Barriers.HasNear(previous,Position,axle+width+.5f))
         {
-            contact=new(float.PositiveInfinity,default,default,0,BarrierMaterial.Open);
-            return false;
+            contact=best;
+            return best.Material!=BarrierMaterial.Open;
         }
-        var best=new BarrierContact(float.PositiveInfinity,default,default,0,BarrierMaterial.Open);
         int deck=_layout.Road[_road.Index].Deck;
         // The lowest hanging tyre is the conservative clearance plane. Compare
         // its interpolated world height at each sweep hit, including end caps.
@@ -214,5 +248,137 @@ public sealed partial class HotLap
         _map.Barriers.SweepFlanks(previous,Position,_beforeHeading,Forward,shell,width,ref best,deck,flight);
         contact=best;
         return best.Material!=BarrierMaterial.Open;
+    }
+
+    // Match the supported axle pose used by PlaceDriverCar. Suspension travel
+    // moves the chassis relative to the hubs, not the tyres below the road.
+    void JumpHubs(Span<V3> hubs,V p,V forward,(float lift,float pitch,float roll) flight)
+    {
+        var (lift,pitch,roll)=flight;
+        V right=SurfaceMap.Right(forward);
+        float Height(V point)=>FloorHeight(SurfaceMap.Project(_layout.Road,point,_road.Index));
+        float centre=Height(p)+lift;
+        bool truck=_car.TyreWidth>0;
+        float axle=.5f*_car.Wheelbase, track=_car.HalfTrack;
+        float free=truck?Math.Clamp(lift/.35f,0,1):lift>0?1:0;
+        if(free<1)
+        {
+            free=free*free*(3-2*free);
+            float length=truck?axle:1.6f, width=truck?track:1;
+            float front=Height(p+forward*length), rear=Height(p-forward*length);
+            float bank=Height(p+right*width)-Height(p-right*width);
+            pitch=float.Lerp(MathF.Atan2(front-rear,2*length),pitch,free);
+            roll=float.Lerp(MathF.Atan2(bank,2*width),roll,free);
+            if(truck) centre+=Math.Max(0,(front+rear)*.5f-(centre-lift))*(1-free);
+        }
+        var (sp,cp)=MathF.SinCos(pitch);
+        var (sr,cr)=MathF.SinCos(roll);
+        for(int i=0;i<4;i++)
+        {
+            float radius=RollingRadius(i);
+            float x=i%2==0?-track:track, z=i<2?axle:-axle;
+            float up=x*sr+radius*cr;
+            hubs[i]=new(p+forward*(z*cp-up*sp)+right*(x*cr-radius*sr),centre+up*cp+z*sp);
+        }
+    }
+
+    void SweepJumpBar(V previous,JumpBar bar,ref BarrierContact best)
+    {
+        Span<V3> from=stackalloc V3[4], to=stackalloc V3[4];
+        JumpHubs(from,previous,_beforeHeading,_beforeFlight);
+        JumpHubs(to,Position,Forward,(Lift,FlightPitch,FlightRoll));
+        V side=SurfaceMap.Right(bar.Forward);
+        V slope=new(1,bar.Grade);
+        V tangent=V.Normalize(slope);
+        float width=bar.HalfWidth+(_car.HalfWidth-_car.HalfTrack);
+        float top=bar.BaseHeight+bar.Height;
+        int first=-1;
+        for(int i=0;i<4;i++)
+        {
+            if(Wheel(i) is WheelDamage.Detached or WheelDamage.Hanging) continue;
+            float radius=RollingRadius(i);
+            V a=new V(from[i].X,from[i].Y)-bar.Center,b=new V(to[i].X,to[i].Y)-bar.Center;
+            float across=V.Dot(a,side), end=V.Dot(b,side);
+            if(Math.Min(across,end)>width || Math.Max(across,end)<-width) continue;
+            float start=0, finish=1;
+            if(across!=end)
+            {
+                float t0=(-width-across)/(end-across), t1=(width-across)/(end-across);
+                start=Math.Max(0,Math.Min(t0,t1));
+                finish=Math.Min(1,Math.Max(t0,t1));
+            }
+            V initial=new(V.Dot(a,bar.Forward),from[i].Z-top);
+            V delta=new V(V.Dot(b,bar.Forward),to[i].Z-top)-initial;
+            float time=BarContactTime(initial,delta,bar.Grade,radius,start,finish);
+            // A sideways slide can enter through the end while already
+            // overlapping the longitudinal section of the bar.
+            float Along(V p)=>Math.Clamp(V.Dot(p,slope)/slope.LengthSquared(),-JumpBar.HalfDepth,JumpBar.HalfDepth);
+            V entry=initial+delta*start;
+            bool endHit=Math.Abs(across)>=width && across*(end-across)<0 &&
+                V.DistanceSquared(entry,slope*Along(entry))<radius*radius;
+            if(endHit) time=start;
+            if(!float.IsFinite(time)) continue;
+            V centre=initial+delta*time;
+            float x=Along(centre);
+            float y=Math.Clamp(float.Lerp(across,end,time),-bar.HalfWidth,bar.HalfWidth);
+            V point=bar.Center+bar.Forward*x+side*y;
+            V normal=endHit?Math.Sign(across)*side:delta.X>0?-bar.Forward:bar.Forward;
+            V arm=centre-slope*x;
+            V outward=arm.LengthSquared()>1e-10f?V.Normalize(arm):V.UnitY;
+            float approach=endHit?Math.Abs(end-across):-V.Dot(delta,outward);
+            if(approach<=0) continue;
+            // A loaded wheel is held by the road. In flight, project the
+            // correction and impulse onto the round edge, allowing a skim.
+            V edge=V.UnitX;
+            float depth=(endHit?approach:Math.Abs(delta.X))*(1-time);
+            if(!endHit && (Lift>0 || _beforeFlight.lift>0))
+            {
+                edge=new(Math.Max(0,-Math.Sign(delta.X)*V.Dot(outward,tangent)),
+                    Math.Max(0,V.Dot(outward,new V(-tangent.Y,tangent.X))));
+                depth=approach*(1-time)+Math.Max(0,radius-arm.Length());
+            }
+            // Share a simultaneous axle strike across both contact points.
+            // Allow one millimetre for float precision on large layouts.
+            if(first==(i^1) && V.Dot(normal,best.Normal)>.999f &&
+                Math.Abs(time-best.Time)*delta.Length()<.001f)
+                point=.5f*(best.Point+point);
+            else if(time>=best.Time) continue;
+            first=i;
+            float rate=_barStep>0?1/_barStep:0;
+            best=new(time,point,normal,depth,BarrierMaterial.Modular)
+            {
+                Edge=edge,EdgeSpeed=approach*rate,
+                // Cap the kick relative to the grade below the tyre.
+                RiseLimit=bar.Grade*delta.X*rate+MathF.Sqrt(2*Gravity*bar.Height)
+            };
+        }
+    }
+
+    // In a vertical section the sloping top is a finite segment. Sweep the
+    // round tyre against its face and both edges, including a touchdown in
+    // the middle of the tick when both sampled positions can be clear.
+    static float BarContactTime(V p,V delta,float grade,float radius,float start,float finish)
+    {
+        V edge=new(JumpBar.HalfDepth,JumpBar.HalfDepth*grade);
+        V up=V.Normalize(new V(-grade,1));
+        float best=float.PositiveInfinity, rate=V.Dot(delta,up);
+        if(rate<0)
+        {
+            float time=Math.Max(start,(radius-V.Dot(p,up))/rate);
+            if(time<=finish && Math.Abs(V.Dot(p+time*delta,edge))<=edge.LengthSquared()) best=time;
+        }
+        float speed2=delta.LengthSquared();
+        if(speed2<1e-12f) return best;
+        for(int sign=-1;sign<=1;sign+=2)
+        {
+            V arm=p-edge*sign;
+            float b=V.Dot(arm,delta);
+            if(b+start*speed2>=0) continue;
+            float disc=b*b-speed2*(arm.LengthSquared()-radius*radius);
+            if(disc<0) continue;
+            float time=Math.Max(start,(-b-MathF.Sqrt(disc))/speed2);
+            if(time<=finish && time<best) best=time;
+        }
+        return best;
     }
 }

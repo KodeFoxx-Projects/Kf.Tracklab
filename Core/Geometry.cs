@@ -225,6 +225,7 @@ public static partial class Geometry
                         samples[i]=samples[i] with {Covered=true};
             }
         }
+        result.JumpBars=FitJumpBars(c,samples,pit);
         return result;
     }
 

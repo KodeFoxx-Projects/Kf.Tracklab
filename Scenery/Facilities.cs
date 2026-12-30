@@ -17,6 +17,7 @@ public partial class CircuitWorld
         _tyreCaps.Clear();
         _moduleCaps.Clear();
         if (layout.Road.Length < 2) return;
+        foreach(var bar in layout.JumpBars) DrawJumpBar(bar);
         var road = layout.Road;
         for (int i = 0; i + 1 < road.Length; ++i)
         {
@@ -59,6 +60,33 @@ public partial class CircuitWorld
         }
         if (layout.Pit.Length > 1) DrawPaddock(c,layout);
         if (c.Closed && layout.Length > 100) DrawLights(c,layout);
+    }
+
+    private void DrawJumpBar(JumpBar bar)
+    {
+        var centre=At(bar.Center,bar.BaseHeight);
+        var right=At(Right(bar.Forward),0);
+        var depth=At(bar.Forward,bar.Grade)*JumpBar.HalfDepth;
+        var rise=Vector3.Up*bar.Height;
+        // Fit whole stripes between the collision edges, with a bright cap at each end.
+        const uint light=0xf0f0dd,red=0xc93732;
+        int stripes=2*Math.Max(1,(int)MathF.Round(bar.HalfWidth/.5f))+1;
+        var a=centre-right*bar.HalfWidth;
+        for(int i=1;i<=stripes;i++)
+        {
+            var b=centre+right*(bar.HalfWidth*(2f*i/stripes-1));
+            uint paint=i%2==1?light:red;
+            _batch.Quad(a-depth,b-depth,b-depth+rise,a-depth+rise,paint,WallPaint,.86f);
+            _batch.Quad(b+depth,a+depth,a+depth+rise,b+depth+rise,paint,WallPaint,.86f);
+            _batch.Quad(a-depth+rise,b-depth+rise,b+depth+rise,a+depth+rise,paint,WallPaint);
+            a=b;
+        }
+        for(int side=-1;side<=1;side+=2)
+        {
+            var end=centre+right*(side*bar.HalfWidth);
+            var d=depth*side;
+            _batch.Quad(end-d,end+d,end+d+rise,end-d+rise,light,WallPaint,.76f);
+        }
     }
 
     // Keep the drivable face fixed across detail levels. Rails, the belt

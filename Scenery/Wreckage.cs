@@ -515,8 +515,8 @@ public partial class RaceCar
         return shade;
     }
 
-    // Cosmetic travel only. At 20% load transfer the truck moves about
-    // 4 cm at each axle, the saloons 2 cm and the Formula car under 1 cm.
+    // Visual pitch in radians per unit of longitudinal load transfer.
+    // At 20% transfer the off-road bodies move 12 and 8.5 cm per axle.
     private float _suspensionPitch;
     internal float SuspensionPitch=>_suspensionPitch;
     internal float CabRoll { get; private set; }
@@ -524,7 +524,7 @@ public partial class RaceCar
     internal static float SuspensionPitchFor(CarClass type,float pitchLoad)
     {
         float travel=type switch { CarClass.Truck=>.11f, CarClass.Formula=>.025f,
-            CarClass.MonsterTruck=>.17f, CarClass.StadiumTruck=>.145f, _=>.065f };
+            CarClass.MonsterTruck=>.32f, CarClass.StadiumTruck=>.29f, _=>.065f };
         return Math.Clamp(pitchLoad,-.25f,.25f)*travel;
     }
 
@@ -555,6 +555,7 @@ public partial class RaceCar
         {
             var (min,max)=Vehicle.CompressionRange(_model);
             float reserve=Math.Max(0,Math.Min(Compression-min,max-Compression));
+            if(_model==CarClass.StadiumTruck) reserve*=6f/7;
             // Reserve travel for roll and dive until the bump stops are reached.
             var spec=Vehicle.For(_model);
             float demand=Math.Abs(_suspensionPitch)*spec.Wheelbase*.5f+Math.Abs(CabRoll)*spec.HalfTrack;

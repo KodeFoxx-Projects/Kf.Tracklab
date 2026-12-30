@@ -10,22 +10,38 @@ public partial class Studio
     int roadRow;
     bool EditingRoad=>roadTools && Plan && mode==Mode.Edit && Selected;
 
-    void MakeEventCopy(bool dirt)
+    enum EventCopy { Surface, Jump, JumpWithBar }
+
+    void MakeEventCopy(EventCopy action)
     {
         if(!EditingRoad || !track.Closed) return;
-        var next=dirt ? track.Copy() : Geometry.JumpCopy(track,layout,selected);
+        bool surface=action==EventCopy.Surface, bar=action==EventCopy.JumpWithBar;
+        var next=surface ? track.Copy() : Geometry.JumpCopy(track,layout,selected,bar);
         if(next==null)
         {
             LogDesign("Road edit rejected · jump · reason=no clear straight");
-            Notify("Jump needs a flat 180 m straight away from pits and bridges");
+            Notify(bar ? "Jump + bar needs a clear 180 m straight at least 12 m wide" :
+                "Jump needs a flat 180 m straight away from pits and bridges");
             return;
         }
-        if(dirt) next.DirtCourse=!track.DirtCourse;
+        if(surface) next.DirtCourse=!track.DirtCourse;
         next.Name=store.SuggestCopyName(track.Name,ReservedTrackNames());
+        int crest=bar?next.Points.FindIndex(k=>k.JumpBar && !track.Points.Contains(k)):-1;
         roadTools=false;
         Switch(next);
-        LogDesign(dirt ? "Road edit · changed course surface on copy" : "Road edit · jump added on copy");
-        Notify(dirt ? (next.DirtCourse?"Packed dirt copy":"Paved copy") : "Jump added · edit its three height points or Undo");
+        if(bar) selected=crest;
+        LogDesign(surface ? "Road edit · changed course surface on copy" :
+            bar ? "Road edit · jump with bar added on copy" : "Road edit · jump added on copy");
+        Notify(surface ? (next.DirtCourse?"Packed dirt copy":"Paved copy") :
+            bar ? "Jump added · too slow and you’ll hit the 14 cm bar" : "Jump added · edit its three height points or Undo");
+    }
+
+    void RemoveJumpBar()
+    {
+        if(!EditingRoad || !track.Points[selected].JumpBar) return;
+        var crest=track.Points[selected];
+        Change("Road edit",()=>track.Points[selected]=crest with { JumpBar=false },$"removed jump bar · point={selected+1}");
+        Notify("Bar removed · jump kept");
     }
 
     void ToggleRoadTools()
@@ -56,8 +72,9 @@ public partial class Studio
                 selected=(selected+(key==Key.Pageup?-1:1)+track.Points.Count)%track.Points.Count;
                 break;
             case Key.Down: case Key.Up: roadRow=(roadRow+(key==Key.Up?-1:1)+rows)%rows; break;
-            case Key.Left or Key.Right when roadRow==5: MakeEventCopy(key==Key.Left); break;
-            case Key.Space or Key.Delete when roadRow==5: break;
+            case Key.Left or Key.Right when roadRow==5: MakeEventCopy(key==Key.Left?EventCopy.Surface:EventCopy.Jump); break;
+            case Key.Space when roadRow==5: MakeEventCopy(EventCopy.JumpWithBar); break;
+            case Key.Delete when roadRow==5: RemoveJumpBar(); break;
             case Key.Left: case Key.Right: AdjustProfile(roadRow,key==Key.Left?-1:1,fine); break;
             case Key.Space: AdjustProfile(roadRow,0,snap:true); break;
             case Key.Delete: AdjustProfile(roadRow,0); break;
@@ -138,9 +155,10 @@ public partial class Studio
         IconButton(new(l,y+64,34,32),"minus",()=>RoadToolKey(Key.Pageup),"Previous point  ·  PgUp / LB");
         IconButton(new(l+w-34,y+64,34,32),"plus",()=>RoadToolKey(Key.Pagedown),"Next point  ·  PgDn / RB");
         Center($"Point {selected+1}   ·   {Number(knotDistance[selected])} m",new(l+36,y+64,w-72,32),14,Text,bold);
+        const int rowHeight=72;
         void Row(int id,string title,string value,bool auto)
         {
-            float top=y+118+id*80;
+            float top=y+118+id*rowHeight;
             Label(title,l,top,14,roadRow==id?High:Text,bold);
             if(auto) Label("Auto",l+w,top,12,Dim,medium,1);
             var field=new Rect2(l+44,top+14,w-88,36);
@@ -160,18 +178,24 @@ public partial class Studio
             Row(3,"Pit entry",Number(PitStation(false))+" m",track.PitEntryDistance==null);
             Row(4,"Pit exit",Number(PitStation(true))+" m",track.PitExitDistance==null);
         }
-        float bottom=y+118+80*rows;
+        float bottom=y+118+rowHeight*rows;
         Button(new(l,bottom,w*.56f-4,36),"Use point",roadRow is >=2 and <5?()=>AdjustProfile(roadRow,0,snap:true):null,hint:"Snap to selected point  ·  Space / X");
         Button(new(l+w*.56f+4,bottom,w*.44f-4,36),roadRow>=3?"Reset pits":"Reset",roadRow==5?null:()=>AdjustProfile(roadRow,0),hint:"Reset selection  ·  Delete / Y");
         Label(roadRow switch { 0 or 1=>"Arrows or D-pad · Shift for fine steps",
-            5=>"Select an action to create a copy", _=>"Distances start at point 1" },l,bottom+62,13,Dim);
+            5=>k.JumpBar?"Space/X adds · Del/Y removes":"Space / X adds a jump with a bar",
+            _=>"Distances start at point 1" },l,bottom+60,13,Dim);
         if(track.Closed)
         {
-            Label(roadRow==5?"Copy layout · choose ← or →":"Copy layout",l,bottom+84,13,roadRow==5?High:Text,bold);
-            Button(new(l,bottom+94,w*.5f-3,34),track.DirtCourse?"Paved copy":"Dirt copy",()=>MakeEventCopy(true),
+            Label(roadRow==5?"← Surface copy   ·   Jump copy →":"Layout copies",l,bottom+84,13,roadRow==5?High:Text,bold);
+            Button(new(l,bottom+94,w*.5f-3,34),track.DirtCourse?"Paved copy":"Dirt copy",()=>MakeEventCopy(EventCopy.Surface),
                 hint:"Left · change surface on a copy");
-            Button(new(l+w*.5f+3,bottom+94,w*.5f-3,34),"Add jump",()=>MakeEventCopy(false),
+            Button(new(l+w*.5f+3,bottom+94,w*.5f-3,34),"Add jump",()=>MakeEventCopy(EventCopy.Jump),
                 hint:"Right · find a clear straight for a jump on a copy");
+            Button(new(l,bottom+136,w*.5f-3,34),"Jump + bar",()=>MakeEventCopy(EventCopy.JumpWithBar),
+                hint:"Space / X · add a jump and a low bar on a copy");
+            Button(new(l+w*.5f+3,bottom+136,w*.5f-3,34),"Remove bar",k.JumpBar?RemoveJumpBar:null,
+                hint:k.JumpBar?"Delete / Y · keep the jump on this layout":"Select the crest marked ! to remove its bar");
+            Label("Too slow and you’ll hit the 14 cm bar",l,bottom+192,13,Warning);
         }
 
     }

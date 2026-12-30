@@ -350,6 +350,30 @@ public partial class Studio
         paintButton=new(x+w-67,y+190,67,34);
         Button(paintButton,"Mix",TogglePaintMixer,"palette",mixing,"Mix a custom colour");
     }
+    // Keep the circuit choice explicit. A short course must never get an
+    // obstacle on a blind corner or switch venues on the first click.
+    Layout? noStuntRoom;
+    void CreateTruckEvent()
+    {
+        if(dialog!=Dialog.Setup || layout.JumpBars.Length!=0 ||
+            carClass is not (CarClass.MonsterTruck or CarClass.StadiumTruck)) return;
+        var source=noStuntRoom==layout ? Array.Find(examples,c=>c.Name=="Silver Basin")! : track;
+        var next=Geometry.JumpCopy(source,source==track?layout:Geometry.Build(source),0,true);
+        if(next==null)
+        {
+            noStuntRoom=layout;
+            targets.Clear();
+            QueueRedraw();
+            return;
+        }
+        noStuntRoom=null;
+        next.Name=store.SuggestCopyName(source.Name,ReservedTrackNames());
+        Switch(next);
+        LogDesign("Garage · stunt copy · 1 jump with bar");
+        Open(Dialog.Setup);
+        ShowCar(carClass);
+    }
+
     void SessionSetup()
     {
         if(workshopOpen) { DrawWorkshop(); return; }
@@ -448,6 +472,18 @@ public partial class Studio
         float fuel=DefaultLoad(chosenMode);
         if(canLaunch && wetness>0 && SelectedCompound!=SuggestedCompound)
             Label($"Reduced grip   /   Consider {SuggestedCompound} tyres for {Conditions[conditions].ToLowerInvariant()}.",x,y+619,15,Warning,bold);
+        else if(canLaunch && !mixing && carClass is CarClass.MonsterTruck or CarClass.StadiumTruck)
+        {
+            if(layout.JumpBars.Length==0)
+            {
+                bool fallback=noStuntRoom==layout;
+                Button(new(x,y+600,190,36),fallback?"Silver Basin stunt copy":"Create stunt copy",CreateTruckEvent,
+                    hint:"Add a jump and a 14 cm bar to an editable copy. Keep the original.");
+                Label(fallback?"No safe straight here. Try Silver Basin.":"Optional jump + bar   ·   Original stays intact",
+                    x+202,y+618,14,Dim);
+            }
+            else Label("Stunt layout   ·   Jump the striped bar or pass on either side.",x,y+619,15,Text,bold);
+        }
         else if(canLaunch) Label($"{ModeLabel}   /   {fuel:P0} fuel   /   Adjust fuel on Review",x,y+619,15,Text,bold);
         else Label(canPlan?"Choose different weather or tyres to launch on this pit slope.":
             "Pit too steep. Flatten the straight or choose another vehicle.",x,y+619,15,Warning,bold);

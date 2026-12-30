@@ -23,6 +23,30 @@ public sealed partial class HotLap
     float _cabVelocity;
     int _cabImpact;
 
+    internal const float OffRoadRollLimit=.09f;
+    float _bodyPitchLoad, _bodyPitchVelocity;
+
+    // The chassis follows load transfer at physics frequency. Keep the
+    // sprung response separate from the tyre forces that caused it.
+    void OffRoadSuspension(float dt)
+    {
+        float fl=Patch(0).Load, fr=Patch(1).Load, rl=Patch(2).Load, rr=Patch(3).Load;
+        // Both axles share the same lateral transfer. Use an intact pair so
+        // a missing wheel doesn't counteract the broken corner's collapse.
+        float transfer=fl>0 && fr>0 ? fl/(fl+fr)-.5f : rl>0 && rr>0 ? rl/(rl+rr)-.5f : 0;
+        float roll=transfer*(_class==CarClass.MonsterTruck?.19f:.16f);
+        float pitch=fl+fr+rl+rr>0 ? Math.Clamp(Vehicle.Balance(_class).front-FrontLoadShare,-.25f,.25f) : 0;
+        var spring=Suspension;
+        float omega=2*MathF.PI*spring.Hz;
+        float Follow(float value,float target,ref float velocity)
+        {
+            velocity+=dt*omega*(omega*(target-value)-2*spring.Damping*velocity);
+            return value+dt*velocity;
+        }
+        _bodyPitchLoad=Follow(_bodyPitchLoad,pitch,ref _bodyPitchVelocity);
+        CabRoll=Math.Clamp(Follow(CabRoll,roll,ref _cabVelocity),-OffRoadRollLimit,OffRoadRollLimit);
+    }
+
     void TruckSuspension(float dt)
     {
         float Raised(int i)=>Patch(i) is { Surface:Surface.Kerb, Load:>0 } ? 1 : 0;
@@ -132,6 +156,9 @@ public sealed partial class HotLap
     private void ResetSuspension()
     {
         FlightPitch=FlightRoll=Lift=Compression=_verticalSpeed=_bumpSpeed=0;
+        _bodyPitchLoad=_bodyPitchVelocity=CabRoll=_cabVelocity=0;
+        _barStall=_barGap=0;
+        _jumpRun=null;
         _flightVelocity=default;
     }
 
@@ -142,7 +169,6 @@ public sealed partial class HotLap
         _pitchLoad = YawRate = SideSpeed = FrontUtilisation = RearUtilisation = 0;
         JointImpact=_jointPitch=0;
         ResetSuspension();
-        CabRoll=_cabVelocity=0;
         _cabImpact=ImpactCount;
         GamepadDriving = BrakeLimited = TractionLimited = false;
         keyGas=keyBrake=PadStick=0;
@@ -174,6 +200,7 @@ public sealed partial class HotLap
             LateralG = LateralG * cos - (1 + acceleration.Z) * sin;
         }
         if(_class==CarClass.Truck) TruckSuspension(dt);
+        else if(_car.TyreWidth>0) OffRoadSuspension(dt);
         PeakG = Math.Max(PeakG, MathF.Sqrt(LongitudinalG * LongitudinalG + LateralG * LateralG));
 
         // A single correction spans many physics steps. Count the onset only.

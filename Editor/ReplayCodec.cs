@@ -124,6 +124,7 @@ public partial class Studio
         internal void Transfer(ReplayTape tape,string key,int variant,CarClass type,int first=0,int last=0)
         {
             bool truck=type==CarClass.Truck;
+            bool offRoad=type is CarClass.MonsterTruck or CarClass.StadiumTruck;
             var compression=Vehicle.CompressionRange(type);
             // Preserve the original clip range and accept full suspension travel.
             float pitchLimit=Math.Max(.028f,RaceCar.SuspensionPitchFor(type,1));
@@ -135,8 +136,11 @@ public partial class Studio
             // TLR6 keeps the observed light rig. No sky is inferred when resaving older tapes.
             const int atmosphere=0x36524c54;
             const int heave=0x37524c54; // TLR7 adds chassis compression after landing.
-            int format=Integer(heave,original,heave);
-            Require(format is original or contacts or timing or motion or atmosphere or heave || truck && format==suspension);
+            // TLR8 adds off-road body roll and true vehicle speed for steering at any playback rate.
+            const int steering=0x38524c54;
+            int format=Integer(steering,original,steering);
+            Require(format is original or contacts or timing or motion or atmosphere or heave or steering ||
+                truck && format==suspension);
             byte[] fingerprint=Convert.FromHexString(key);
             if(input!=null) Require(input.ReadBytes(fingerprint.Length).AsSpan().SequenceEqual(fingerprint));
             else output!.Write(fingerprint);
@@ -154,8 +158,16 @@ public partial class Studio
                 if(format>=heave || truck && format!=original) frame=frame with
                 {
                     SuspensionPitch=Number(f.SuspensionPitch,-pitchLimit,pitchLimit),
-                    CabRoll=truck?Number(f.CabRoll,-.056f,.056f):0
+                    CabRoll=truck ? Number(f.CabRoll,-.056f,.056f) :
+                        offRoad && format>=steering ? Number(f.CabRoll,-HotLap.OffRoadRollLimit,HotLap.OffRoadRollLimit) : 0
                 };
+                if(format>=steering)
+                {
+                    // A trimmed legacy recording can still lack a measured speed.
+                    float speed=Number(f.Speed,-1,500);
+                    Require(speed==-1 || speed>=0);
+                    frame=frame with { Speed=speed };
+                }
                 if(format>=heave) frame=frame with { Compression=Number(f.Compression,compression.Min,compression.Max),Airborne=Flag(f.Airborne) };
                 if(format>=contacts)
                 {

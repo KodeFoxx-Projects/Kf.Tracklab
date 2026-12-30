@@ -125,8 +125,32 @@ static class BarrierChecks
         Console.WriteLine("Escape checks passed: six mirrored chicanes and six straight profiles.");
     }
 
+    static void CheckJumpBar()
+    {
+        var source=Examples.All().Single(c=>c.Name=="Porto Mare");
+        var track=Geometry.JumpCopy(source,Geometry.Build(source),0,true) ?? throw new Exception("Porto Mare jump");
+        var layout=Geometry.Build(track);
+        var bar=layout.JumpBars.Single();
+        var line=new RaceLine(track,layout);
+        var centre=layout.Road.Select(s=>s.Position).ToArray();
+        float crest=SurfaceMap.Project(layout.Road,track.Points.Single(p=>p.JumpBar).Position).Distance;
+        foreach(var type in new[]{CarClass.MonsterTruck,CarClass.StadiumTruck})
+        foreach(int speed in new[]{28,36})
+        {
+            var race=new HotLap(track,layout,line,type,RunPlan.Push);
+            race.RollingStart(new(centre,line.Speeds),crest-14,speed);
+            race.AutoDrive=false;
+            float Beyond()=>V.Dot(race.Position-bar.Center,bar.Forward);
+            for(int i=0;i<240 && Beyond()<4;i++) race.Step(1f/120,0,0,0);
+            Check(Beyond()>=4 && (speed==28
+                ? race.ImpactCount==1 && race.ImpactCorner>=2 && race.Speed>12 && Math.Abs(race.YawRate)<.02f
+                : race.ImpactCount==0),$"{type} jump bar at {speed} m/s");
+        }
+    }
+
     public static void Run(bool details=false)
     {
+        CheckJumpBar();
         CheckEscapes();
         HotLap.CheckBarrierBody(details);
         HotLap.CheckBarrierEnds();

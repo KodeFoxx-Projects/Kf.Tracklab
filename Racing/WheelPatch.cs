@@ -133,8 +133,9 @@ public sealed partial class HotLap
                         Math.Min(previous+change,float.Lerp(previous,target+demand-1,response));
                 }
                 longitudinal=Math.Clamp(longitudinal,-1,1)*rolling;
-                // The bicycle model advances at the chassis centre. Each
-                // patch rolls tangent to its own arc about the turn centre.
+                // Patch velocity is relative to the centre trajectory, so
+                // use the difference of the axle tangents (curvature times
+                // wheelbase). Rear countersteer is already included here.
                 float rack=curvature*z/(1-curvature*x);
                 float sideSpeed=(across-along*rack)/MathF.Sqrt(1+rack*rack);
                 slip=rolling*Math.Clamp(sideSpeed/Math.Max(4,Math.Abs(along))-.063f*lateralUse,-1,1);

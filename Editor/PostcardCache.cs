@@ -24,6 +24,7 @@ internal static class PostcardCache
         Add(6); // Road slabs, repairs and different aggregates.
         Add(course.VenueId switch { Antwerp.Id=>1, Heathrow.Id=>2, Snetterton.Id=>3, Kyalami.Id=>4, Suzuka.Id=>5, Kestrel.Id=>6, Monza.Id=>7, Fiorano.Id=>8, Lommel.Id=>9, Daytona.Id=>10, Indianapolis.Id=>11, _=>0 });
         Add(course.Closed?1u:0); Add(course.Forest?1u:0); Float(course.Width);
+        if(course.DirtCourse) Add(0x75);
         if(course.Speedway!=SpeedwayRoute.None && course.Speedway!=course.LegacySpeedway())
             Add(0x700u+(uint)course.Speedway);
         if(course.WoodlandStyle!=TreeStyle.Auto) Add(0x600u+(uint)course.WoodlandStyle);
@@ -54,6 +55,7 @@ internal static class PostcardCache
             Float(p.X); Float(p.Y); Float(p.Radius); Float(p.Elevation); Float(p.Banking);
             if(p.Width is float width) { Add(0x73); Float(width); }
             if(p.WaterBridge) Add(0x74);
+            if(p.JumpBar) Add(0x76);
             Add((uint)p.Kerb);
             Add(p.LeftBarrier is { } left?(uint)left+1:0);
             Add(p.RightBarrier is { } right?(uint)right+1:0);

@@ -18,6 +18,10 @@ public static partial class Geometry
     // are measured from knot zero, so a change of timing line cannot move a bay.
     public static string? ProfileError(Circuit c,Layout layout)
     {
+        int bars=0;
+        foreach(var knot in c.Points) if(knot.JumpBar) bars++;
+        if(bars!=layout.JumpBars.Length)
+            return "Keep the jump bar on a straight crest at least 12 m wide, or remove it.";
         if(c.StartDistance is { } start && (!c.Closed || !(start>=0 && start<layout.Length)))
             return "Place the timing line on the closed circuit.";
         if(c.PitEntryDistance.HasValue || c.PitExitDistance.HasValue)

@@ -152,7 +152,7 @@ public partial class Studio
             p.Index=i;
         }
         float steering=Mathf.Lerp(a.Steering,b.Steering,blend);
-        body.ReplayRoll(Mathf.LerpAngle(a.Roll,b.Roll,blend),steering*.39f,a.Brake);
+        body.ReplayRoll(Mathf.LerpAngle(a.Roll,b.Roll,blend),steering,Mathf.Lerp(a.Speed,b.Speed,blend),a.Brake);
         // Pose from the frame, independent of how fast or in which direction
         // it was reached. Legacy clips carry steering but no measured G load.
         body.PoseDriver(steering,0,0,1);

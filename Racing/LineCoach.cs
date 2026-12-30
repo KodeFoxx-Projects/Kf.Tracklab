@@ -561,7 +561,7 @@ public sealed partial class HotLap
         new(_class,_plan,Compound,Wetness,ExportLearning(),new(_lines),new(_demonstrations),TimeOfDay,Mode,StartingFuel);
     internal int DemonstrationCount => _demonstrations.Count;
     float[]? _paceHints;
-    internal V[] DrivingLine => Attacking ? PlannedTrajectory().Line : PreparationLine;
+    internal V[] DrivingLine => _jumpRun?.Line ?? (Attacking ? PlannedTrajectory().Line : PreparationLine);
     internal V[]? DrivingReference => Attacking && _baseTrajectory is {} original &&
         original.Line!=_attackLine ? original.Line : null;
     internal void ClearDemonstrations()

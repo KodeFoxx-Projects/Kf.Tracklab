@@ -105,28 +105,35 @@ internal sealed class LapRecords
     }
 }
 
-internal readonly record struct GhostPose(float Time, float Metres, V Position, float Yaw)
+internal readonly record struct GhostPose(float Time, float Metres, V Position, float Yaw,
+    float Lift=0, float Pitch=0, float Roll=0)
 {
     internal V Heading => new(MathF.Cos(Yaw), MathF.Sin(Yaw));
     internal static GhostPose Between(GhostPose a, GhostPose b, float t)
     {
         float angle = MathF.IEEERemainder(b.Yaw - a.Yaw, MathF.Tau);
         return new(a.Time + (b.Time - a.Time) * t, a.Metres + (b.Metres - a.Metres) * t,
-            V.Lerp(a.Position, b.Position, t), a.Yaw + angle * t);
+            V.Lerp(a.Position, b.Position, t), a.Yaw + angle * t,
+            float.Lerp(a.Lift,b.Lift,t),float.Lerp(a.Pitch,b.Pitch,t),float.Lerp(a.Roll,b.Roll,t));
     }
 }
 
-// One 20-byte pose every 100 ms. Time drives the car, distance drives
-// the delta. Both include the exact two timing gates with no lap wrap.
+// Grounded samples keep the original 20 bytes every 100 ms. A negative
+// timestamp tags a flight sample, so old readers reject it as an invalid lap.
 internal sealed class GhostLap
 {
-    const int MaxSamples = 16384, Stride = 20;
-    internal const int MaxBytes=MaxSamples*Stride;
+    const float FlightTag=-1;
+    const int Stride=20, FlightExtra=16;
+    internal const int MaxBytes=16384*Stride;
     readonly List<GhostPose> _poses = new();
+    int bytes;
     public float Seconds=>_poses[^1].Time;
     public bool Append(GhostPose p)
     {
-        if (_poses.Count >= MaxSamples || !float.IsFinite(p.Time) || !float.IsFinite(p.Metres) ||
+        int size=Stride+(p.Lift>0?FlightExtra:0);
+        if (bytes+size>MaxBytes ||
+            !(p.Lift is >=0 and <=1000 && Math.Abs(p.Pitch)<=MathF.PI && Math.Abs(p.Roll)<=MathF.PI) ||
+            !float.IsFinite(p.Time) || !float.IsFinite(p.Metres) ||
             !float.IsFinite(p.Yaw) || Math.Abs(p.Yaw) > 10 || !(Math.Abs(p.Position.X) < 20000) ||
             !(Math.Abs(p.Position.Y) < 20000)) return false;
         if (_poses.Count == 0)
@@ -139,6 +146,7 @@ internal sealed class GhostLap
             if (p.Time <= last.Time || p.Metres < last.Metres) return false;
         }
         _poses.Add(p);
+        bytes+=size;
         return true;
     }
 
@@ -161,10 +169,17 @@ internal sealed class GhostLap
 
     public byte[] Encode()
     {
-        using var stream = new MemoryStream(Stride * _poses.Count);
+        using var stream = new MemoryStream(bytes);
         using var writer = new BinaryWriter(stream);
         foreach (var p in _poses)
         {
+            if(p.Lift>0)
+            {
+                writer.Write(FlightTag);
+                writer.Write(p.Lift);
+                writer.Write(p.Pitch);
+                writer.Write(p.Roll);
+            }
             writer.Write(p.Time);
             writer.Write(p.Metres);
             writer.Write(p.Position.X);
@@ -176,14 +191,27 @@ internal sealed class GhostLap
 
     public static GhostLap? Decode(byte[]? data, float length, float? time=null)
     {
-        if (data == null || data.Length < 2 * Stride || data.Length > MaxSamples * Stride || data.Length % Stride != 0)
-            return null;
+        if (data == null || data.Length < 2 * Stride || data.Length > MaxBytes) return null;
         using var stream = new MemoryStream(data);
         using var reader = new BinaryReader(stream);
         var lap = new GhostLap();
         while (stream.Position < stream.Length)
-            if (!lap.Append(new(reader.ReadSingle(), reader.ReadSingle(),
-                new(reader.ReadSingle(), reader.ReadSingle()), reader.ReadSingle()))) return null;
+        {
+            long remaining=stream.Length-stream.Position;
+            if(remaining<Stride) return null;
+            float at=reader.ReadSingle(),lift=0,pitch=0,roll=0;
+            if(at==FlightTag)
+            {
+                if(remaining<Stride+FlightExtra) return null;
+                lift=reader.ReadSingle();
+                if(!(lift>0)) return null;
+                pitch=reader.ReadSingle();
+                roll=reader.ReadSingle();
+                at=reader.ReadSingle();
+            }
+            if (!lap.Append(new(at,reader.ReadSingle(),new(reader.ReadSingle(),reader.ReadSingle()),
+                reader.ReadSingle(),lift,pitch,roll))) return null;
+        }
         var last = lap._poses[^1];
         return last.Time<86400 && last.Metres>0 && (length==0 || Math.Abs(last.Metres-length)<.01f) &&
             (!time.HasValue || last.Time==time.Value) ? lap : null;
@@ -212,6 +240,7 @@ internal sealed class GhostRecorder
         if (race.IsPractice) return;
         var current = new GhostPose(race.LapTime, race.Progress, race.Position,
             MathF.Atan2(race.Forward.Y, race.Forward.X));
+        if(race.Lift>0) current=current with {Lift=race.Lift,Pitch=race.FlightPitch,Roll=race.FlightRoll};
         if (race.Lap != ghostLap)
         {
             Candidate = null;
@@ -227,7 +256,7 @@ internal sealed class GhostRecorder
                     !race.NeedsRecovery && !race.StagingCrash && race.Damage==0)
                 {
                     ghostRecording = new();
-                    ghostRecording.Append(gate with { Time = 0, Metres = 0 });
+                    if(!ghostRecording.Append(gate with { Time = 0, Metres = 0 })) ghostRecording=null;
                     nextGhostSample = .1f;
                 }
             }
@@ -239,10 +268,14 @@ internal sealed class GhostRecorder
             if (race.AutoDrive || !race.FlyingLap || !race.LapValid || race.PitRequested ||
                 race.NeedsRecovery || race.StagingCrash || race.Damage > 0)
                 ghostRecording = null;
-            else if (race.LapTime >= nextGhostSample)
+            // Bracket takeoff and touchdown at physics rate. A short hop can
+            // otherwise fall entirely between two ordinary ghost samples.
+            else if (race.LapTime >= nextGhostSample || current.Lift>0 || previousGhostPose.Lift>0)
             {
-                if (!ghostRecording.Append(current)) ghostRecording = null;
-                nextGhostSample += .1f;
+                bool takeoff=current.Lift>0 && previousGhostPose.Lift==0 && previousGhostPose.Time>ghostRecording.Seconds;
+                if ((takeoff && !ghostRecording.Append(previousGhostPose)) || !ghostRecording.Append(current))
+                    ghostRecording = null;
+                if(race.LapTime>=nextGhostSample) nextGhostSample += .1f;
             }
         }
         previousGhostPose = current;

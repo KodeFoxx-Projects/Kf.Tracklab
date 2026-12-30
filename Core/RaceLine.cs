@@ -206,7 +206,7 @@ internal readonly record struct BrakeModel(float TopSpeed, float Grip, float Dow
     // Solve v² / radius = mechanical grip + downforce * (v / top speed)²,
     // then work backwards from each apex to find the latest safe braking point.
     // On exit, let the actual powertrain determine how quickly the car can accelerate.
-    public float[] AttackSpeeds(Layout layout, Vector2[] line)
+    public float[] AttackSpeeds(Layout layout, Vector2[] line, float? jumpCrest=null)
     {
         int n = line.Length - 1;
         var v2 = new float[n+1];
@@ -249,7 +249,10 @@ internal readonly record struct BrakeModel(float TopSpeed, float Grip, float Dow
                 float supported = (Grip * cos + Gravity * sin) / Math.Max(.0001f, bend[i] - Downforce / top2);
                 v2[i] = Math.Min(Math.Min(CeilingSquared, v2[i]*1.24f), supported);
             }
-            else if(crest>0)
+            // Only a committed jump can release the tyres at its marked crest.
+            // Keep the ordinary corner and downhill braking limits.
+            else if(crest>0 && !(jumpCrest is float station &&
+                Math.Abs(MathF.IEEERemainder(road[i].Distance-station,layout.Length))<10))
             {
                 bend[i]+=crest*Grip/Gravity;
                 v2[i]=Math.Min(v2[i],Grip/Math.Max(.0001f,bend[i]-Downforce/top2));

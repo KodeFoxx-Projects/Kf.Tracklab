@@ -19,10 +19,11 @@ public partial class RaceCar : Node3D
     private readonly ShaderMaterial _paint = new();
     private float _radius, _spin;
     internal float RecordedRoll=>_spin;
-    internal void ReplayRoll(float radians,float steering,bool braking)
+    internal void ReplayRoll(float radians,float steering,float speed,bool braking)
     {
         _spin=radians;
-        Animate(0,steering,braking);
+        if(speed<0) Animate(0,steering*.39f,braking); // Legacy clips used a fixed front rack.
+        else DriveWheels(0,steering,speed,braking);
     }
     private ArrayMesh? _rotor;
     private bool _braking;
@@ -445,46 +446,47 @@ public partial class RaceCar : Node3D
             _ => new Vector3(.975f,1.28f,2.35f)
         });
         var body = new Coachwork();
+        float tyreRadius=Vehicle.TyreRadius(car);
         switch (car)
         {
             case CarClass.Formula:
                 if (variant == 1) Roadster(body);
                 else if (variant == 2) Delta(body);
                 else Formula(body);
-                Wheels(.36f,-1.59f,1.77f,variant == 1 ? .235f : .34f,.4f,2);
+                Wheels(tyreRadius,-1.59f,1.77f,variant == 1 ? .235f : .34f,.4f,2);
                 Shadow(2,5.3f);
                 break;
             case CarClass.GT:
                 if (variant == 1) Fastback(body);
                 else if (variant == 2) Prototype(body);
                 else GrandTourer(body);
-                Wheels(.335f,-1.41f,1.38f,.285f,.305f,1.95f);
+                Wheels(tyreRadius,-1.41f,1.38f,.285f,.305f,1.95f);
                 Shadow(1.95f,4.7f);
                 break;
             case CarClass.Truck:
                 if (variant == 1) Conventional(body);
                 else if (variant == 2) Streamliner(body);
                 else Truck(body);
-                Wheels(.5f,-1.76f,1.82f,.36f,.42f,2.4f);
+                Wheels(tyreRadius,-1.76f,1.82f,.36f,.42f,2.4f);
                 Shadow(2.4f,5.9f);
                 break;
             case CarClass.MonsterTruck:
             case CarClass.StadiumTruck:
                 bool stadium=car==CarClass.StadiumTruck;
-                if(stadium) Wheels(.445f,-1.47f,1.47f,.318f,.318f,2.25f);
-                else Wheels(.84f,-1.90f,1.90f,1.09f,1.09f,3.8f);
+                if(stadium) Wheels(tyreRadius,-1.47f,1.47f,.318f,.318f,2.25f);
+                else Wheels(tyreRadius,-1.90f,1.90f,1.09f,1.09f,3.8f);
                 OffRoadTruck(body,stadium?10:variant);
                 if(stadium) Shadow(2.25f,4.7f);
                 else Shadow(3.8f,5.7f);
                 break;
             case CarClass.ClioCup:
                 CupHatch(body);
-                Wheels(.309f,-1.195f,1.384f,.205f,.205f,1.755f,1.695f);
+                Wheels(tyreRadius,-1.195f,1.384f,.205f,.205f,1.755f,1.695f);
                 Shadow(1.8f,4.05f);
                 break;
             case CarClass.M2CS:
                 CupCoupe(body);
-                Wheels(.325f,-1.385f,1.308f,.27f,.27f,1.83f);
+                Wheels(tyreRadius,-1.385f,1.308f,.27f,.27f,1.83f);
                 Shadow(1.854f,4.461f);
                 break;
         }
@@ -497,24 +499,31 @@ public partial class RaceCar : Node3D
         ResetBrakes();
     }
 
-    public void Animate(float travelMetres, float steerRadians, bool braking)
+    internal void DriveWheels(float travelMetres,float steering,float speed,bool braking)
+    {
+        var (front,rear)=Vehicle.For(_model).SteerAngles(steering,speed);
+        Animate(travelMetres,front,braking,rear);
+    }
+
+    public void Animate(float travelMetres, float steerRadians, bool braking, float rearRadians=0)
     {
         if (_wheels.Count == 0) return;
         _spin = (_spin - travelMetres/_radius) % MathF.Tau;
         var spin = new Basis(Vector3.Right,_spin);
-        var steer = new Basis(Vector3.Up,-steerRadians) * spin;
+        var front = new Basis(Vector3.Up,-steerRadians);
+        var rear = rearRadians==0 ? Basis.Identity : new Basis(Vector3.Up,-rearRadians);
         for (int i=0; i<_wheels.Count; ++i)
         {
             var state=_wheelStates[i];
             if(state.Detached) continue;
+            var yaw=i<2 ? front : rear;
             if(state.Torn)
             {
                 state.Phase=(state.Phase-travelMetres/(_radius*.713f))%MathF.Tau;
                 var rim=new Basis(Vector3.Right,state.Phase);
-                var yaw=i<2 ? new Basis(Vector3.Up,-steerRadians) : Basis.Identity;
                 _wheels[i].Basis=yaw*new Basis(Vector3.Back,.042f*MathF.Sin(state.Phase))*rim;
             }
-            else _wheels[i].Basis = i < 2 ? steer : spin;
+            else _wheels[i].Basis = yaw * spin;
             if(state.Stage==WheelDamage.Punctured) _wheels[i].Basis*=Basis.FromScale(new Vector3(1,.89f,.89f));
             if(state.Camber!=0) _wheels[i].Basis=new Basis(Vector3.Back,state.Camber)*_wheels[i].Basis;
         }

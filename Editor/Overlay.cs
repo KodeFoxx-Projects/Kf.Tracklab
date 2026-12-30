@@ -34,6 +34,22 @@ public partial class Studio
                 }
             }
         }
+        foreach(var bar in layout.JumpBars)
+        {
+            var p=Project(bar.Center);
+            var side=Screen(SurfaceMap.Right(bar.Forward));
+            if(side.Dot(MapCentre-p)<0) side=-side;
+            var edge=side*(bar.HalfWidth*zoom);
+            DrawLine(p-edge,p+edge,Ink,6,true);
+            DrawDashedLine(p-edge,p+edge,Warning,4,5);
+            // Fit view can put the entire bar under a single point handle.
+            if(hidePoints) continue;
+            var tag=p+side*Math.Max(42,edge.Length()+24);
+            DrawLine(p+edge,tag,Ink,4,true);
+            DrawLine(p+edge,tag,Warning,1.5f,true);
+            Box(new(tag.X-19,tag.Y-10,38,20),Ink,4);
+            Label("BAR",tag.X,tag.Y,12,Warning,bold,.5f);
+        }
         if (hidePoints) return;
         bool onMap=Canvas.HasPoint(pointer) && dialog==Dialog.None && drag==Drag.None && Hit(pointer)==null;
         int hover = onMap ? Handle(pointer) : -1;
@@ -112,7 +128,8 @@ public partial class Studio
             if (!Canvas.Grow(22).HasPoint(p)) return;
             bool active=i==selected;
             bool highlighted=i==hover || (i==0 && mode==Mode.Draw && !track.Closed && apex.Length>=3);
-            if (!active && !highlighted && zoom<.32f)
+            bool crest=track.Points[i].JumpBar;
+            if (!active && !highlighted && !crest && zoom<.32f)
             {
                 Dot(p,4.6f,Ink); Dot(p,3,Text);
                 return;
@@ -127,10 +144,10 @@ public partial class Studio
             Dot(p,radius+1.5f,active||highlighted?Ink:Text);
             Dot(p,radius,active||highlighted?Accent:Panel);
             int turn=layout.TurnNumber(i);
-            string marker=track.Closed && mode is not Mode.Pit && layout.Conflict==null
+            string marker=crest?"!":track.Closed && mode is not Mode.Pit && layout.Conflict==null
                 ? turn>0?"T"+turn:"·" : (i+1).ToString();
             Label(marker,p.X,p.Y,marker.Length>=4?8:marker.Length==3?10:active?13:11,
-                active||highlighted?OnAccent:Text,bold,.5f);
+                active||highlighted?OnAccent:crest?Warning:Text,bold,.5f);
             if (track.Points[i].Kerb!=KerbMode.Auto) Dot(p+new Vector2(9,-9),3,Accent);
         }
         for (int i=0;i<apex.Length;i++) if (i!=selected) Marker(i);

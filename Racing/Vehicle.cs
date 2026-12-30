@@ -11,7 +11,7 @@ public enum RunPlan { LongRun, Push, Qualifying }
 internal readonly record struct Vehicle(float Mass, float FuelMass, float Wheelbase, float HalfWidth,
     float Power, float DriveForce, float TopSpeed, float Grip, float Downforce, int Gears, float Pace,
     float ImpactResistance, bool FrontDrive=false, float KerbCompliance=0, bool OpenWheel=false,
-    bool AllWheelDrive=false, float TyreWidth=0)
+    bool AllWheelDrive=false, float TyreWidth=0, float RearLock=0)
 {
     public static Vehicle For(CarClass car) => car switch
     {
@@ -20,7 +20,7 @@ internal readonly record struct Vehicle(float Mass, float FuelMass, float Wheelb
         // Original chassis. Reference engine outputs are 1,500 hp supercharged
         // and 600 hp naturally aspirated. Final drives and grip are game tuning.
         CarClass.MonsterTruck => new(5440, 110, 3.8f, 1.9f, 1118500, 56500, 40, 9.0f, 0, 2, .74f, 1.35f,
-            KerbCompliance:.85f, AllWheelDrive:true, TyreWidth:1.09f),
+            KerbCompliance:.85f, AllWheelDrive:true, TyreWidth:1.09f, RearLock:.35f),
         CarClass.StadiumTruck => new(1360, 65, 2.94f, 1.125f, 447400, 10300, 58, 10.6f, 0, 3, .82f, 1.19f,
             KerbCompliance:.72f, TyreWidth:.318f),
         // Cup trim with driver. The power limits are 200 bhp on the Clio V
@@ -45,6 +45,13 @@ internal readonly record struct Vehicle(float Mass, float FuelMass, float Wheelb
     };
 
     internal const float Gravity = 9.80665f;
+    internal static float TyreRadius(CarClass car) => car switch
+    {
+        CarClass.Formula=>.36f, CarClass.GT=>.335f, CarClass.Truck=>.5f,
+        CarClass.ClioCup=>.309f, CarClass.M2CS=>.325f,
+        CarClass.MonsterTruck=>.84f, CarClass.StadiumTruck=>.445f,
+        _=>throw new ArgumentOutOfRangeException(nameof(car))
+    };
     internal float HalfTrack => TyreWidth>0 ? HalfWidth-.5f*TyreWidth : .84f*HalfWidth;
     public static (float Min,float Max) CompressionRange(CarClass type) => type switch
     {
@@ -123,9 +130,28 @@ internal readonly record struct Vehicle(float Mass, float FuelMass, float Wheelb
     // Speed-sensitive steering lets a keyboard request full lock in a hairpin
     // without giving a single tap on a straight the same steering angle.
     const float SteeringReserve = 1.32f;
-    float LockCurvature => .70f / Wheelbase;
+    // Lock values are tangents. The monster's opposite rear rack adds
+    // about 19 degrees at parking speed and centres by 36 km/h.
+    const float FrontLock=.70f;
+    float RearLockAt(float speed)
+    {
+        if(RearLock==0) return 0;
+        float t=Math.Clamp((10-Math.Abs(speed))/5,0,1);
+        return RearLock*t*t*(3-2*t);
+    }
+
+    float LockCurvature(float speed)=>(FrontLock+RearLockAt(speed))/Wheelbase;
     public float MaxCurvature(float speed) =>
-        Math.Min(LockCurvature, SteeringReserve * GripAt(speed) / Math.Max(1f, speed * speed));
+        Math.Min(LockCurvature(speed), SteeringReserve * GripAt(speed) / Math.Max(1f, speed * speed));
+
+    // The same speed-limited demand steers the live and replay axles.
+    // tan(front) - tan(rear) = wheelbase * requested curvature.
+    internal (float Front,float Rear) SteerAngles(float steering,float speed)
+    {
+        float rear=RearLockAt(speed);
+        float scale=Math.Clamp(steering,-1,1)*MaxCurvature(speed)*Wheelbase/(FrontLock+rear);
+        return (MathF.Atan(scale*FrontLock),-MathF.Atan(scale*rear));
+    }
 
     // Keep fine inputs and parking lock. At speed the extra steering travel
     // for recovery would demand 132% grip even with both pedals released.
@@ -140,7 +166,7 @@ internal readonly record struct Vehicle(float Mass, float FuelMass, float Wheelb
         // the rack itself limits the available lateral acceleration.
         float blend=Math.Clamp((speed-8)/2.5f,0,1);
         blend*=blend*(3-2*blend);
-        float demand=Math.Min(SteeringReserve,LockCurvature*speed*speed/GripAt(speed));
+        float demand=Math.Min(SteeringReserve,LockCurvature(speed)*speed*speed/GripAt(speed));
         // A warm rain tyre at full water has about 0.78 of dry grip.
         // Keep full stick near that tyre's load instead of forcing dry
         // steering demand. A floor above half the reserve keeps the
@@ -202,7 +228,7 @@ public sealed partial class HotLap
     }
     public float FrontLoadShare { get; private set; }
     // Chassis and mounted camera only. Tyre force uses _pitchLoad directly.
-    internal float PitchLoad => _state==State.Service ? 0 : _pitchLoad+_jointPitch+TreadPitch;
+    internal float PitchLoad => _state==State.Service ? 0 : (_car.TyreWidth>0?_bodyPitchLoad:_pitchLoad)+_jointPitch+TreadPitch;
     RoadFinish FinishAt(Contact contact) =>
         RoadPaving.At(_circuit,_layout.Road[contact.Index] with { Width=contact.Width },contact.Distance,contact.Offset);
 
@@ -315,6 +341,7 @@ public sealed partial class HotLap
     private void Integrate(float dt, float steer, float throttle, float brake, float rearSlide=0, float frontSlide=0)
     {
         _beforeHeading=Forward;
+        if(_layout.JumpBars.Length!=0) BeforeJumpStep(dt);
         var (left, dragLeft) = _car.Patch(_map.At(_road, _pit, -_car.HalfTrack),_circuit.DirtCourse);
         var (right, dragRight) = _car.Patch(_map.At(_road, _pit, _car.HalfTrack),_circuit.DirtCourse);
         float grade = Grade;
@@ -619,7 +646,8 @@ public sealed partial class HotLap
         var arm=hit.Point-centre;
         int corner=(V.Dot(arm,Forward)<0?2:0)+(V.Dot(arm,side)<0?0:1);
         var linear=CarVelocity();
-        return BarrierResponse.For(hit.Material).Resolve(hit,centre,new(linear.X,linear.Y),YawRate,
+        V velocity=hit.IsJumpBar && Lift>0?_flightVelocity:new(linear.X,linear.Y);
+        return BarrierResponse.For(hit.Material).Resolve(hit,centre,velocity,YawRate,
             _car.Mass+Fuel*_car.FuelMass,(_car.Wheelbase*_car.Wheelbase+4*_car.HalfWidth*_car.HalfWidth)/12,
             LocalWetness,corner,out load);
     }
@@ -628,7 +656,13 @@ public sealed partial class HotLap
     {
         if(!BodyContact(previous,out var hit)) return;
         var impact=Response(hit,out float load);
-        Position+=hit.Normal*(hit.Depth+.012f);
+        if(hit.Edge.Y>0)
+        {
+            Position+=hit.Normal*(hit.Edge.X*hit.Depth);
+            Lift+=hit.Edge.Y*hit.Depth;
+            _verticalSpeed+=Math.Min(impact.ClosingSpeed*hit.Edge.Y,Math.Max(0,hit.RiseLimit-_verticalSpeed));
+        }
+        else Position+=hit.Normal*(hit.Depth+.012f);
         if(impact.ClosingSpeed>0)
         {
             BarrierHit(impact,load);
@@ -646,6 +680,13 @@ public sealed partial class HotLap
                 impact.Outgoing.LengthSquared()>15*15);
             Slip=1;
             LapValid=false;
+            // A short jump can leave the line follower pushing into the bar.
+            if(hit.IsJumpBar && AutoDrive && !IsPractice && !RedStop && Speed<1 && Math.Abs(SideSpeed)<1)
+            {
+                _barStall=Math.Max(_barStep,_barStall);
+                _barGap=0;
+                if(_barStall>2.5f && !ParkForRecovery()) RequestFlatbed();
+            }
         }
         RefreshContacts();
     }

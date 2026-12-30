@@ -27,7 +27,7 @@ public partial class Studio
     float garageTime;
     const float GarageReady=3.5f;
     RaceCar? doubleCar;
-    (float Steering,bool Brake,Vector4 Angles) replayControls;
+    (float Steering,bool Brake,Vector4 Angles,float Speed) replayControls;
     RecoveryRig? rig, stagedRig, carrierPreview;
     ulong previewStarted, firstCarrierDraw;
     Transform3D wreckAt;
@@ -191,7 +191,7 @@ public partial class Studio
             replayedHit=true;
             var hit=afterContact[0];
             PlaceDriverCar(car,hit.Point,hit.Heading,hit.Height,hit.RoadIndex,hit.Lift,hit.Pitch,hit.Roll);
-            car.Animate(approachTravel,hit.Steering*.39f,hit.Brake>.1f);
+            car.DriveWheels(approachTravel,hit.Steering,Math.Abs(hit.Speed),hit.Brake>.1f);
 
             if(!race.KerbFailure) world.ShowBarrierHit(race.LastBarrierHit);
             if(!muted && !race.KerbFailure) sound.WallStrike(race.ImpactSpeed,race.ImpactSide,wallCue);
@@ -201,10 +201,11 @@ public partial class Studio
             Mathf.LerpAngle(a.Pitch,b.Pitch,amount),Mathf.LerpAngle(a.Roll,b.Roll,amount));
         var strikes=a.Strikes.Span;
         if(!strikes.StartsWith(car.ShellStrikes)) car.Repair();
-        car.Animate(replayedHit?coastTravel:approachTravel,steering*.39f,brake>.1f);
+        float speed=Math.Abs(Mathf.Lerp(a.Speed,b.Speed,amount));
+        car.DriveWheels(replayedHit?coastTravel:approachTravel,steering,speed,brake>.1f);
         var angles=car.ApplyRecordedSpin(a.Angles,b.Angles,amount);
         // The live car has stopped. Record the replay double's motion instead.
-        replayControls=(steering,brake>.1f,angles%Mathf.Tau);
+        replayControls=(steering,brake>.1f,angles%Mathf.Tau,speed);
         for(int i=car.ShellStrikes.Length;i<strikes.Length;i++)
             car.StrikeShell(strikes[i]);
         car.ShowFlight(lift>.06f);
