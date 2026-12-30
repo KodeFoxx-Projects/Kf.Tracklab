@@ -2,17 +2,17 @@
 
 - **Status:** `ready-for-qa`
 - **Version / Branch:** `0.7` (`release/0.7`)
-- **Commit:** `321bce91656b` (`321bce91656b736d657e4e5f44f58223668ef2b000bddfdf0094c2d0a2efaa76`)
-- **Last updated by:** `codex-windows` on `windows` at `20261230T081017Z`
+- **Commit:** `c5e67ab1ee63` (`c5e67ab1ee63d7f3ec6a08e07a6e0e74970b9489fb50d223c67938cbc4fe35a5`)
+- **Last updated by:** `codex-windows` on `windows` at `20261230T085509Z`
 
 ## What is done
-Fixed Windows test fixtures, QA privacy and concurrent handovers, benchmark matching, release checks, radio frame validation and cleanup.
+Windows CI fixture updates, QA handovers and Intel editor staging for universal package.
 
 ## Next steps for the incoming model
-- [ ] Check release CI including Apple Silicon ZIP, compare matched GPU sessions against 9606f42 and finish radio DSP review.
+- [ ] Check run 52715567593 on both Mac architectures, verify the clean profile and repeat matched graphics measurements on Mac.
 
 ## Verified checks
-- Windows x64 Debug and Release builds clean. Both failing probes reproduced on eb198a0 then passed. Windows headless tier 21 of 21.
+- Local Windows Debug and Release compiled. 22 editor and six exported player checks passed. Matched benchmark links on issue 313.
 
 ## Key files & links
 - `docs/Release-and-QA-Lifecycle.md`
