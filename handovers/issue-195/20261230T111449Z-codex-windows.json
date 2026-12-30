@@ -1,0 +1,22 @@
+{
+  "schema": "tracklab-qa-handover-v1",
+  "issue": 195,
+  "status": "ready-for-qa",
+  "version": "0.7",
+  "sourceBranch": "release/0.7",
+  "sha": "55e53a894479641556ca2bc95ca481a957754b5e7a602ad8605c68a25a0a5133",
+  "agent": "codex-windows",
+  "platform": "windows",
+  "updatedAtUtc": "20261230T111449Z",
+  "summary": "Public Windows Preview 130AL with revised AI exits and recovery. Archive SHA256 prefix 668b0a78d653.",
+  "nextSteps": [
+    "Complete P01 P37 P40 P48 P57 P58 on the specified hardware. Keep Mac and Windows evidence distinct."
+  ],
+  "verified": [
+    "229 files, six packaged headless and three display checks. No physical input or listening claims."
+  ],
+  "blockers": [],
+  "references": [
+    "https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.7-preview.130AL"
+  ]
+}
