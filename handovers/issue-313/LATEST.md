@@ -1,18 +1,18 @@
 # Handover · Issue #313
 
-- **Status:** `ready-for-qa`
+- **Status:** `blocked`
 - **Version / Branch:** `0.7` (`release/0.7`)
-- **Commit:** `bf91f9147dc7` (`bf91f9147dc75825e83cd6f82b8bf979b687fe8cf3edba3982f7d509737b3a6b`)
-- **Last updated by:** `codex-windows` on `windows` at `20261230T091121Z`
+- **Commit:** `55e53a894479` (`55e53a894479641556ca2bc95ca481a957754b5e7a602ad8605c68a25a0a5133`)
+- **Last updated by:** `codex-windows` on `windows` at `20261230T111333Z`
 
 ## What is done
-Windows 130AJ compiled and profiled on the 0.7 development series. Windows comparison in 8214788407 and 8215446528.
+Posted Windows matched matrix, recovery and service timings. No claim of 60 Hz target or Mac GPU sign-off.
 
 ## Next steps for the incoming model
-- [ ] Check 52718109004 including Mac profile on both architectures. Match Zolder, Kyalami and Woodland on a real Mac and review sound with P58.
+- [ ] Compare 9606f42 and 321bce9 on a Mac GPU with identical Zolder, Kyalami and Woodland runs. Verify new CI 52737438782. Check P57 and P58 on issue 195.
 
 ## Verified checks
-- Windows editor 22/22, exported 6/6 and rendered garage. No native Mac GPU test here.
+- Three 62 second windows with zero frames at or above 50 ms. Formula service retest after rendered approach passed twice.
 
 ## Key files & links
-- `docs/Release-and-QA-Lifecycle.md`
+- `https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/313#issuecomment-8218825708`
