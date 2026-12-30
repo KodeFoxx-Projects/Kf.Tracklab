@@ -1,18 +1,18 @@
 # Handover · Issue #307
 
-- **Status:** `active`
+- **Status:** `handed-off`
 - **Version / Branch:** `0.7` (`release/0.7`)
-- **Commit:** `bf91f9147dc7` (`bf91f9147dc75825e83cd6f82b8bf979b687fe8cf3edba3982f7d509737b3a6b`)
-- **Last updated by:** `codex-windows` on `windows` at `20261230T091107Z`
+- **Commit:** `89f777cf1044` (`89f777cf10447fa0dedd021edb74bc90b5adaa7e7c2086a1dc5e366cbe1be43a`)
+- **Last updated by:** `codex-windows` on `windows` at `20261230T105209Z`
 
 ## What is done
-Ten Monster trucks and Apex Runner. Jump and dirt copies, corrected landing support and recovery replay. Ghosts have no recorded lift.
+Closed. Only Monster and Stadium get the ramp and jump bars. The editor keeps the design.
 
 ## Next steps for the incoming model
-- [ ] Finish deliberate barrier jumps. Verify overshoots, partial and damaged landings, recovery and sound. Keep 3 and 4 open.
+- [ ] See issue 195 P57 and P58 for controller and listening checks.
 
 ## Verified checks
-- See GitHub 8215989314 for 16 more matched images. No clipping in 118 airborne samples. 14 AI rate trials and 14 keyboard simulations passed. Windows 130AJ garage rendered for 11 trucks.
+- 8 classes at Silver Basin, 2912 truck stress simulations, 996 timed frames. See issue 307.
 
 ## Key files & links
-- `Editor/Driving.cs`
+- `Core/StuntLayout.cs`
