@@ -1,0 +1,22 @@
+{
+  "schema": "tracklab-qa-handover-v1",
+  "issue": 313,
+  "status": "ready-for-qa",
+  "version": "0.7",
+  "sourceBranch": "release/0.7",
+  "sha": "bf91f9147dc75825e83cd6f82b8bf979b687fe8cf3edba3982f7d509737b3a6b",
+  "agent": "codex-windows",
+  "platform": "windows",
+  "updatedAtUtc": "20261230T091138Z",
+  "summary": "Windows 130AJ compiled and profiled on the 0.7 development series. Windows comparison in 8214788407 and 8215446528.",
+  "nextSteps": [
+    "Check 52718109004 including Mac profile on both architectures. Match Zolder, Kyalami and Woodland on a real Mac and review sound with P58."
+  ],
+  "verified": [
+    "Windows editor 22/22, exported 6/6 and rendered garage. No native Mac GPU test here."
+  ],
+  "blockers": [],
+  "references": [
+    "docs/Release-and-QA-Lifecycle.md"
+  ]
+}
