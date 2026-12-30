@@ -1,0 +1,22 @@
+{
+  "schema": "tracklab-qa-handover-v1",
+  "issue": 313,
+  "status": "blocked",
+  "version": "0.7",
+  "sourceBranch": "release/0.7",
+  "sha": "ac2b1f002654a56f72d985da3660294bf27bfd1aebd02eb4978719b4a00400d2",
+  "agent": "codex-windows",
+  "platform": "windows",
+  "updatedAtUtc": "20261230T114612Z",
+  "summary": "Hosted packages at 55e53a8 emitted 40 layouts. Corrected strict archive check to 40 and added numeric mismatch diagnostics. Player unchanged.",
+  "nextSteps": [
+    "Check hosted release workflow 52743154517. On a real Mac GPU compare 9606f42 and 321bce9 on Zolder, Kyalami and Woodland at 1280x800 Balanced. Post results to issue 313. Keep player evidence under 195."
+  ],
+  "verified": [
+    "Windows 130AL full archive smoke and 24 archive tests passed. Windows benchmarks and pit shots posted."
+  ],
+  "blockers": [],
+  "references": [
+    "https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/313#issuecomment-8219808524"
+  ]
+}
