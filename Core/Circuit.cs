@@ -122,6 +122,8 @@ public class Circuit
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)]
     public TreeStyle WoodlandStyle { get; set; }
     public float Width { get; set; } = 16f;
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)]
+    public bool DirtCourse { get; set; }
     public bool AutoKerbs { get; set; } = true;
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)]
     public RoadFinish Paving { get; set; }

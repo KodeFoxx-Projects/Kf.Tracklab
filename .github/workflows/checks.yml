@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Cover the second Mac architecture alongside native Apple Silicon exports.
+        # The pinned macOS editor runs natively on Intel.
         os: [macos-26-intel, windows-latest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -146,7 +146,9 @@ jobs:
     name: Stage universal macOS package
     needs: [tests]
     if: (github.event_name == 'workflow_dispatch' || github.event_name == 'push') && startsWith(github.ref, 'refs/heads/release/')
-    runs-on: macos-26
+    # Match the pinned x86_64 Godot editor and .NET host. The exported
+    # universal ZIP is smoke-tested separately on Intel and Apple Silicon.
+    runs-on: macos-26-intel
     timeout-minutes: 25
     outputs:
       artifact: ${{ steps.upload.outputs.artifact-id }}
@@ -183,7 +185,7 @@ jobs:
             /usr/local/share/dotnet/dotnet --list-sdks
             test "$(/usr/local/share/dotnet/dotnet --version)" = "$(dotnet --version)"
           fi
-          python3 -B tools/setup_toolchain.py --target macos
+          python3 -B tools/setup_toolchain.py --target macos --json
           id=$(node tools/version.mjs check)
           test "release/${id%%-*}" = "$GITHUB_REF_NAME"
           mkdir -p "$RUNNER_TEMP/out-mac" "$RUNNER_TEMP/stage-mac"

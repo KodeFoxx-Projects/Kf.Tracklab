@@ -146,7 +146,8 @@ public partial class RaceCar
                 float stand=Ramp(parked,.4f,1);
                 float hold=1-Ramp(parked,.08f,.52f);
                 if(wheel>=0 && gear!=null)
-                    person.Pose("clear","lift",forward*(team.car._model==CarClass.Truck?.59f:1f)*(1-stand));
+                    person.Pose("clear","lift",forward*(team.car._model switch {
+                        CarClass.MonsterTruck=>.14f,CarClass.Truck=>.59f,_=>1f})*(1-stand));
                 else person.Pose(jack?"brace":"clear","clear",stand);
                 person.Walk(time*Rate,waiting:idle,seconds:clock,returning:true);
                 person.Act(clock,style,p-person.Basis.Z*3+Vector3.Up*1.3f,waiting:idle,parked:parked,
@@ -173,7 +174,7 @@ public partial class RaceCar
                         // rolls it around their legs, a receiver starts behind it.
                         float reach=radius+.46f+.07f*Mathf.SmoothStep(1.63f,1.89f,person.Stature)
                             +.34f*MathF.Sin(forward*Mathf.Pi);
-                        if(team.car._model is CarClass.Formula or CarClass.Truck)
+                        if(team.car.RelayCrew)
                             tyre.Position=tyre.Position.Lerp(p-person.Basis.Z*reach+Vector3.Up*radius,forward);
                         else
                             tyre.Position=p+tyreOffset.Slerp(Vector3.Right*side*reach,forward)+Vector3.Up*radius;

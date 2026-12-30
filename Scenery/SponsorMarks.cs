@@ -185,6 +185,7 @@ public static class SponsorMarks
             (CarClass.ClioCup,_)=>("Doors","Bonnet","Tail"),
             (CarClass.M2CS,_)=>("Doors","Rear wing","Bonnet"),
             (CarClass.Truck,1)=>("Doors","Bumper","Arches"),
+            (CarClass.MonsterTruck or CarClass.StadiumTruck,_)=>("Doors","Tailgate","Grille"),
             _=>("Sides","Rear wing","Bumper")
         };
         return slot switch { 0=>a,1=>b,2=>c,_=>"" };

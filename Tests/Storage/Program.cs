@@ -871,9 +871,9 @@ static void TestDriverAppearance(string directory)
 static void TestGarage(string directory)
 {
     var garage = new Garage(directory);
-    Check(Enumerable.Range(0,Garage.Cars).Select(Garage.ModelCount).SequenceEqual([3,3,3,1,1]),
-        "Only Clio Cup and M2 CS have a single model");
-    Check(Enumerable.Range(0,Garage.Cars).Select(Garage.PatternCount).SequenceEqual([9,10,9,9,9]),
+    Check(Enumerable.Range(0,Garage.Cars).Select(Garage.ModelCount).SequenceEqual([3,3,3,1,1,10,1]),
+        "Stable model counts including ten monster trucks and one stadium truck");
+    Check(Enumerable.Range(0,Garage.Cars).Select(Garage.PatternCount).SequenceEqual([9,10,9,9,9,9,9]),
         "Only GT models gain the tenth livery");
     var defaults = new string[Garage.Cars, Garage.PatternCount(1), 3];
     var palettes = new HashSet<string>();
@@ -894,6 +894,9 @@ static void TestGarage(string directory)
         }
     }
 
+    var untouched = new Garage(directory);
+    Check(Enumerable.Range(0,Garage.ModelCount(5)).Select(model=>untouched.Colour(5,model,0,0)).Distinct().Count()==10,
+        "Each monster truck has a distinct factory paint");
     static string Custom(int car, int model, int pattern, int channel) => $"ab{car}{model}{pattern}{channel}";
     for (int car = 0; car < Garage.Cars; car++)
     {
@@ -904,7 +907,7 @@ static void TestGarage(string directory)
             garage.SelectPattern(car, pattern);
             for (int channel = 0; channel < 3; channel++)
             {
-                Check(garage.Colour(car, channel) == defaults[car, pattern, channel], "New combination starts untouched");
+                Check(garage.Colour(car, channel) == untouched.Colour(car,model,pattern,channel), "New combination starts untouched");
                 garage.Paint(car, channel, Custom(car, model, pattern, channel).ToUpperInvariant());
             }
         }

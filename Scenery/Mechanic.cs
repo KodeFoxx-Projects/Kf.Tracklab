@@ -226,6 +226,16 @@ internal partial class Mechanic : Node3D
         var right=Vector3.Up.Cross(back);
         Vector3 Glove(float sign)
         {
+            if(radius>.7f)
+            {
+                // A monster tread is wider than a worker's arm span at
+                // working height. Follow the near shoulder as the axle turns.
+                var target=(Position-wheel.Position)+right*(sign*.19f);
+                float depth=Math.Clamp(target.Dot(tangent),-.92f*radius,.92f*radius);
+                float rise=MathF.Sqrt(Math.Max(.32f*.32f,.78f*.78f*radius*radius-depth*depth));
+                return wheel.Position+axle*Math.Clamp(target.Dot(axle),-sidewall,sidewall)
+                    +tangent*depth+Vector3.Up*rise;
+            }
             // Straddle the tread when rolling. At the hub both hands rest
             // on the exposed sidewall. During the turn slide the far hand
             // over the crown, never snapping through the tyre.
@@ -240,7 +250,9 @@ internal partial class Mechanic : Node3D
                 +Vector3.Up*(Mathf.Sqrt(lift-along*along)*radius);
         }
         var local=(Transform*rigSpace).AffineInverse();
-        Hold(local*Glove(-1),local*Glove(1),Math.Clamp(weight,0,1),radius);
+        // The tall tyre is held from the near side, so the wrist only
+        // needs to clear its shoulder rather than the whole tread.
+        Hold(local*Glove(-1),local*Glove(1),Math.Clamp(weight,0,1),radius>.7f?.31f:radius);
     }
 
     // Both tools and crew live under the same service root. Solve in rig space

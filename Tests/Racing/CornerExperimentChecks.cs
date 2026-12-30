@@ -125,6 +125,16 @@ static class CornerExperimentChecks
             Check(a.entry==b.entry && drill.Race.BestLap==0,"matched approach without a lap record");
             if(candidate==LineChoice.LateApex)
                 Check(drill.LearnedLine==LineChoice.Reference && b.time>=a.time,"preserve crest momentum");
+            else if(car==CarClass.MonsterTruck)
+            {
+                // The wide, short-geared 4×4 can recover a slower hairpin
+                // apex with later throttle. Its speed ceiling leaves too
+                // little straight to earn back the linked approach.
+                Check(b.apex<a.apex && b.exit>a.exit && b.gate>a.gate && b.pickup>a.pickup &&
+                    (candidate==LineChoice.VLine ? b.time<a.time && drill.LearnedLine==candidate
+                        : b.time>a.time && drill.LearnedLine==LineChoice.Reference),
+                    "monster truck keeps the faster measured route");
+            }
             else
                 Check(drill.LearnedLine==candidate && b.apex<a.apex && b.exit>a.exit && b.gate>a.gate &&
                     b.time<a.time && (candidate==LineChoice.VLine?b.pickup<a.pickup:b.pickup>a.pickup),

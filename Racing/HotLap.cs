@@ -23,7 +23,10 @@ public sealed partial class HotLap
     private readonly float _halfWidth, _boxDistance, _pitEntry, _pitLimit;
     private readonly float _traceLimit, _maxHalfWidth;
     private float RoadHalf => _road.HalfWidth(_halfWidth);
-    private float LineLimit(int i) => Math.Max(0,SurfaceMap.HalfWidth(_layout.Road[i],_halfWidth)-.32f);
+    // Keep the outside shoulder of a wider chassis within the kerb reach
+    // used by the 2.4 m road truck, even with a fully learned line.
+    private float LineLimit(int i) => Math.Max(0,SurfaceMap.HalfWidth(_layout.Road[i],_halfWidth)
+        -.32f-Math.Max(0,_car.HalfWidth-1.2f));
     private readonly V _boxPosition, _boxHeading;
     public PitBay Bay => _map.Bay;
     private readonly float[] _splits = new float[3];

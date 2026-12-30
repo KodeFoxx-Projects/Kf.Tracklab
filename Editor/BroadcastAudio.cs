@@ -165,7 +165,9 @@ public partial class TrackAudio
         micBlend=Mathf.MoveToward(micBlend,enabled?1:0,dt*7);
         if(micBlend<=0) { ResetBroadcastSound(); return; }
 
-        Vector3 ray=carPosition+Vector3.Up*(model==CarClass.Truck?1.15f:.59f)-camera.GlobalPosition;
+        float sourceHeight=model switch {CarClass.MonsterTruck=>1.59f,CarClass.StadiumTruck=>.85f,
+            CarClass.Truck=>1.15f,_=>.59f};
+        Vector3 ray=carPosition+Vector3.Up*sourceHeight-camera.GlobalPosition;
         float range=Math.Max(.15f,ray.Length());
         Vector3 line=ray/range;
         Vector3 motion=ray-previousRay;

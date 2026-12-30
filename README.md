@@ -194,6 +194,6 @@ The real-world circuits are editable approximations for play. Heights and turn r
 - [Kenney Interface Sounds](https://kenney.nl/assets/interface-sounds), [Racing Game Menu by MintoDog](https://opengameart.org/content/racing-game-menu) and the [garage recordings](Assets/Interface-LICENSE.txt) are CC0. The game also includes four original synchronized stems. See [team radio credits](Assets/Radio-LICENSE.txt) for the voices and [the generator](tools/radio/generate.py) for offline speech assembly.
 - [vinish.dev](https://vinish.dev/free-sound-effects) supplied [engine, skid and shift sounds](Assets/Audio-LICENSE.txt) under CC BY 4.0. TrackLab loops, pitches and layers the clips. [Freesound recordings](Assets/SurfaceAudio-LICENSE.txt) and [Kenney trackside models](Assets/Trackside-LICENSE.txt) are CC0.
 - [Road and verge textures](Assets/Paving/License.txt) come from Poly Haven under CC0. See the [flag credits](Assets/Flags-LICENSE.txt) and [sponsor marks](Assets/Sponsors-LICENSE.txt) for individual sources.
-- [Joseph Sardin at BigSoundBank](Assets/Audio-LICENSE.txt) recorded the pneumatic wrench, falling metal and rain on a car roof. TrackLab uses edited excerpts under CC0.
+- [BigSoundBank](Assets/Audio-LICENSE.txt) supplied CC0 recordings by Joseph Sardin (pneumatic wrench, sheet steel and rain on a car roof) and DenisChardonnet (iron bar).
 
 </details>

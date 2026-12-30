@@ -59,7 +59,8 @@ public partial class Studio
                 AddChild(car);
                 try
                 {
-                    car.Setup((CarClass)(i%5),i%3,i%2==1);
+                    int id=i%Garage.Cars;
+                    car.Setup((CarClass)id,i/Garage.Cars%Garage.ModelCount(id),i%2==1);
                     car.Crush(1,8,1);
                     car.Crush(1,8,1);
                     car.BreakParts(1,60);

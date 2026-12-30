@@ -2,6 +2,7 @@ using Godot;
 using System;
 using System.Collections.Generic;
 using System.Text.Json;
+using System.Threading.Tasks;
 
 namespace TrackLab;
 
@@ -61,9 +62,11 @@ public partial class TrackAudio
         }
         Set(MotorBus,engine); Set(TyreBus,tyres); Set(VoiceBus,radio); Set(EffectsBus,effects); Set(CrowdBus,crowd);
         voiceAudible=radio>.01f;
+        if(!voiceAudible && SpeechBusy) StopVoice();
     }
     bool voiceAudible=true;
     public bool SpeechPlaying => voice?.Playing==true;
+    internal bool SpeechBusy => requestedSpeech!=null || SpeechPlaying;
     internal static float RadioEnvelope(float current,bool speaking,float dt)
     {
         float target=speaking?-6.5f:0;
@@ -78,6 +81,7 @@ public partial class TrackAudio
     }
     public void StopVoice()
     {
+        requestedSpeech=null;
         voice?.Stop(); comms?.Stop();
         duck=0;
         standDuck.VolumeDb=0;
@@ -236,9 +240,15 @@ public partial class TrackAudio
         return (TakeId(cue,index),takes[index]);
     }
 
-    // One contiguous PCM buffer keeps number groups sample-accurate even during
-    // frame stalls. All banks include short handles around every word.
-    public AudioStreamWav RenderSpeech(string keys,int speaker)
+    const int LeadSamples=1760, TailSamples=1920;
+    sealed record SpeechPlan(VoiceClip[] Clips,int Samples,bool Driver);
+    SpeechPlan? requestedSpeech, renderingSpeech;
+    Task<byte[]>? speechTask;
+    bool speechPaused, speechFocused=true;
+
+    // Resolve the bank and exact duration on the main thread. The worker
+    // holds read-only ranges even if the garage evicts the speaker's bank.
+    SpeechPlan PlanSpeech(string keys,int speaker,bool driver)
     {
         var bank=LoadVoice(speaker);
         var tokens=keys.Split(' ',StringSplitOptions.RemoveEmptyEntries);
@@ -246,15 +256,27 @@ public partial class TrackAudio
         // internal pauses of spoken clocks without clipping any consonants.
         const int trim=RadioRate*32/1000;
         bool Number(string key)=>char.IsAsciiDigit(key[0]) || key=="point";
-        int start=1760, end=1920, length=start+end;
-        foreach(var key in tokens) length+=bank[key].SampleCount-(Number(key)?2*trim:0);
-        var pcm=new byte[length*2];
-        int cursor=start;
-        foreach(var key in tokens)
+        var clips=new VoiceClip[tokens.Length];
+        int length=LeadSamples+TailSamples;
+        for(int i=0;i<tokens.Length;i++)
         {
-            var clip=bank[key];
-            int offset=clip.StartSample+(Number(key)?trim:0);
-            int samples=clip.SampleCount-(Number(key)?2*trim:0);
+            var clip=bank[tokens[i]];
+            int cut=Number(tokens[i])?trim:0;
+            clips[i]=clip with { StartSample=clip.StartSample+cut, SampleCount=clip.SampleCount-2*cut };
+            length+=clips[i].SampleCount;
+        }
+        return new(clips,length,driver);
+    }
+
+    // A single contiguous PCM buffer keeps number groups sample-accurate.
+    static byte[] RenderPcm(SpeechPlan plan)
+    {
+        int length=plan.Samples;
+        var pcm=new byte[length*2];
+        int cursor=LeadSamples;
+        foreach(var clip in plan.Clips)
+        {
+            int offset=clip.StartSample, samples=clip.SampleCount;
             var dest=pcm.AsSpan(2*cursor,2*samples);
             if(clip.IsQoa) QoaDecoder.DecodeMonoRange(clip.Buffer,offset,samples,dest);
             else clip.Buffer.AsSpan(2*offset,2*samples).CopyTo(dest);
@@ -264,7 +286,7 @@ public partial class TrackAudio
         // carrier hiss under the voice, with short, irregular crackle bursts
         // that are quieter under consonants. Release the squelch after speech.
         float bass=0, mid=0, lowNoise=0, highNoise=0, burst=0, envelope=0;
-        var random=new Random(length+tokens.Length);
+        var random=new Random(length+plan.Clips.Length);
         for(int i=0;i<length;i++)
         {
             float x=(short)(pcm[i*2]|pcm[i*2+1]<<8)/32768f;
@@ -283,15 +305,66 @@ public partial class TrackAudio
             pcm[2*i]=(byte)v;
             pcm[2*i+1]=(byte)(v>>8);
         }
-        return new(){MixRate=RadioRate,Data=pcm,Format=AudioStreamWav.FormatEnum.Format16Bits};
+        return pcm;
     }
+    static AudioStreamWav SpeechWave(byte[] pcm) =>
+        new(){MixRate=RadioRate,Data=pcm,Format=AudioStreamWav.FormatEnum.Format16Bits};
+
+    // Synchronous reference for PCM comparisons in the audio probes.
+    internal AudioStreamWav RenderSpeech(string keys,int speaker) =>
+        SpeechWave(RenderPcm(PlanSpeech(keys,speaker,false)));
+
     public float Transmit(string keys,int speaker,bool driver)
     {
         if(driver && speaker>=GpSpeaker) throw new ArgumentException("GP voices are engineer only",nameof(speaker));
-        voice.Stream=RenderSpeech(keys,speaker);
-        voice.VolumeLinear=.63f;
-        Radio(driver);
-        voice.Play();
-        return (float)voice.Stream.GetLength();
+        var plan=PlanSpeech(keys,speaker,driver);
+        if(voiceAudible && speechFocused)
+        {
+            voice.Stop(); comms.Stop();
+            requestedSpeech=plan;
+            if(speechTask==null) StartSpeech(plan);
+        }
+        return (float)plan.Samples/RadioRate;
+    }
+
+    void StartSpeech(SpeechPlan plan)
+    {
+        renderingSpeech=plan;
+        speechTask=Task.Run(()=>RenderPcm(plan));
+        SetProcess(true);
+    }
+
+    // At most one render and one replacement. StopVoice invalidates even a
+    // finished render awaiting publication. Repeated keys are distinct calls.
+    public override void _Process(double delta)
+    {
+        if(speechTask is not { IsCompleted:true } done) return;
+        if(done.IsFaulted) GD.PushError("Radio PCM failed: "+done.Exception!.GetBaseException().Message);
+        if(requestedSpeech is {} plan && ReferenceEquals(plan,renderingSpeech))
+        {
+            if(speechPaused && done.IsCompletedSuccessfully) return;
+            requestedSpeech=null;
+            if(done.IsCompletedSuccessfully)
+            {
+                voice.Stream=SpeechWave(done.Result);
+                voice.VolumeLinear=.63f;
+                Radio(plan.Driver);
+                voice.Play();
+            }
+        }
+        speechTask=null;
+        renderingSpeech=null;
+        if(requestedSpeech is {} next) StartSpeech(next);
+        else SetProcess(false);
+    }
+
+    public override void _Notification(int what)
+    {
+        if(what==NotificationApplicationFocusIn) speechFocused=true;
+        if(what==NotificationApplicationFocusOut)
+        {
+            speechFocused=false;
+            if(voice!=null) StopVoice();
+        }
     }
 }

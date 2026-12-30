@@ -321,7 +321,13 @@ public partial class Studio
 
     void SelectEstimateCar(CarClass type)
     {
-        if(carClass!=type) selectedTyres=null;
+        if(carClass!=type)
+        {
+            selectedTyres=null;
+            // A second button can arrive before redraw. The previous body's
+            // variant and pattern indices need not exist in this class.
+            if(dialog==Dialog.Setup) targets.Clear();
+        }
         carClass=type;
         SavePreferences();
         if (guide==null) return;
@@ -336,14 +342,14 @@ public partial class Studio
         var panel=new Rect2(MapCentre.X-356,Header+15,712,46);
         FloatBox(panel);
         Register(panel);
-        Choice(new(panel.Position+new Vector2(6,5),new(398,36)),ClassLabels,ClassTab,
+        Choice(new(panel.Position+new Vector2(6,5),new(448,36)),ClassLabels,ClassTab,
             n=>SelectEstimateCar(ClassOrder[n]));
-        string caption=usingPad?"D-pad ← →  Car   ·   LB / RB  Bend":"PgUp / PgDn  Car   ·   ← →  Bend";
+        string caption=usingPad?"D-pad ← → Car  ·  LB/RB Bend":"PgUp/PgDn Car  ·  ← → Bend";
         if (Selected && layout.Radii[selected]>0)
         {
             int target=ProfileSample(knotDistance[selected]);
             int point=BrakeModel.BrakePoint(layout,brakeSpeeds,target);
-            string zone="No heavy braking";
+            string zone="No hard braking";
             if (point>=0)
             {
                 float distance=Mathf.PosMod(knotDistance[selected]-layout.Road[point].Distance,layout.Length);
@@ -354,8 +360,8 @@ public partial class Studio
                     Dot(marker,8,Shade); Dot(marker,6,SlowColor); Dot(marker,2.5f,Colors.White);
                 }
             }
-            caption=$"Est. apex {Number(brakeSpeeds[target]*3.6f,"0")} km/h   ·   {zone}";
+            caption=$"Apex {Number(brakeSpeeds[target]*3.6f,"0")} km/h  ·  {zone}";
         }
-        Label(caption,panel.Position.X+417,panel.GetCenter().Y,13,Text,bold,0,284);
+        Label(caption,panel.Position.X+464,panel.GetCenter().Y,13,Text,bold,0,240);
     }
 }

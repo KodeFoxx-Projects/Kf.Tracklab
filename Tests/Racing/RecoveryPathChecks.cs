@@ -19,7 +19,7 @@ static class RecoveryPathChecks
         foreach(int side in new[]{-1,1})
         foreach(var type in Enum.GetValues<CarClass>())
             CheckPickup(track,layout,map,apex.Position+SurfaceMap.Right(apex.Tangent)*side*5,apex.Tangent,type);
-        Console.WriteLine("Banked hairpin recovery passed · both sides × five vehicles");
+        Console.WriteLine($"Banked hairpin recovery passed · both sides × {Enum.GetValues<CarClass>().Length} classes");
     }
 
     internal static void CheckPickup(Circuit track,Layout layout,ClearanceMap clearance,

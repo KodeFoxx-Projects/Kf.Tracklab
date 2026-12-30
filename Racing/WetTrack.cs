@@ -223,7 +223,7 @@ public sealed partial class HotLap
         {
             // Match the two side contact patches in Vehicle.Integrate.
             float alignment=Math.Abs(V.Dot(Forward,_road.Forward));
-            float side=.84f*_car.HalfWidth*alignment;
+            float side=_car.HalfTrack*alignment;
             float travel=Speed*dt*alignment;
             if(LocalWetness>0)
             {

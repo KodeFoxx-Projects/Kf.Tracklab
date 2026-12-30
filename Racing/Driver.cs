@@ -291,6 +291,11 @@ public sealed partial class HotLap
         return new(car.TopSpeed,car.Grip,car.Downforce,Gravity);
     }
 
+    // The line models the running surface. Actual contacts can be split
+    // between that surface and the pit lane, kerbs or runoff.
+    float LineGrip => _circuit.DirtCourse ? TyreGrip*_car.Patch(Surface.Asphalt,true).grip : TyreGrip;
+    float LineDrag => _car.Patch(Surface.Asphalt,_circuit.DirtCourse).drag;
+
     internal float SpeedAt(float d)
     {
         d = Wrap(d);
@@ -314,7 +319,7 @@ public sealed partial class HotLap
             pace+=PushPaceAt((speeds[i+1]-speeds[i])/Math.Max(.0001f,span),learned);
         if(DebrisSeconds>0) pace*=.72f;
         if(DownforceLoss>0) speed=_aero.CornerSpeed(_car,speed);
-        float grip = TyreGrip;
+        float grip = LineGrip;
         var road = _layout.Road;
         float banking = float.Lerp(road[i].Banking, road[i+1].Banking, t);
         if (banking != 0 && !Attacking)
@@ -344,9 +349,9 @@ public sealed partial class HotLap
             float room=float.Lerp(_straightRoom![i],_straightRoom[i+1],t);
             if(room>0)
             {
-                float decel=Math.Max(1,_car.Grip*TyreGrip*BrakeEfficiency*.68f+Gravity*Math.Min(0,road[i].Grade));
+                float decel=Math.Max(1,_car.Grip*LineGrip*BrakeEfficiency*.68f+Gravity*Math.Min(0,road[i].Grade));
                 float upgraded=MathF.Sqrt(target*target+2*decel*room);
-                target=Math.Min(Math.Min(_car.TopSpeed,speed*pace*MathF.Sqrt(TyreGrip)),upgraded);
+                target=Math.Min(Math.Min(_car.TopSpeed,speed*pace*MathF.Sqrt(LineGrip)),upgraded);
             }
         }
         return target;
@@ -392,11 +397,11 @@ public sealed partial class HotLap
     {
         int n=path.Length-1;
         var road=_layout.Road;
-        float grip=TyreGrip;
+        float grip=LineGrip;
         float mass=_car.Mass+_car.FuelMass*Fuel;
         float drag=_car.Power/(mass*_car.TopSpeed*_car.TopSpeed*_car.TopSpeed);
         var (front,height,_)=Vehicle.Balance(_class);
-        float share=_car.FrontDrive?front:1-front;
+        float share=_car.AllWheelDrive?1:_car.FrontDrive?front:1-front;
         float limit=HasTornTyre?16:_stoppage!=TrackFlag.None?22:Damage>0?38:_car.TopSpeed;
         for(int i=0;i<n;++i)
         {
@@ -420,7 +425,7 @@ public sealed partial class HotLap
             }
             float normal=Gravity*capacity/_car.Grip;
             // Approximate partial weight transfer as throttle comes in.
-            float transfer=.55f*drive*height/(_car.Wheelbase*normal);
+            float transfer=_car.AllWheelDrive?0:.55f*drive*height/(_car.Wheelbase*normal);
             float traction=capacity*grip*(share+(_car.FrontDrive?-transfer:transfer));
             // Estimate the portion of the driven axle already turning.
             if(grip<.9f || _car.FrontDrive)
@@ -429,7 +434,7 @@ public sealed partial class HotLap
                 traction=MathF.Sqrt(Math.Max(0,traction*traction-lateral*lateral));
             }
             float slope=road[i].Grade;
-            float acceleration=Math.Min(drive,traction)-drag*v*v-.16f-WetLineDrag(path,i,v)-Gravity*slope/MathF.Sqrt(1+slope*slope);
+            float acceleration=Math.Min(drive,traction)-drag*v*v-LineDrag-WetLineDrag(path,i,v)-Gravity*slope/MathF.Sqrt(1+slope*slope);
             float v2=v*v+2*acceleration*V.Distance(path[i],path[j]);
             speed[j]=Math.Min(speed[j],MathF.Sqrt(Math.Max(1,v2)));
         }
@@ -460,7 +465,7 @@ public sealed partial class HotLap
         float drag=_car.Power/(mass*_car.TopSpeed*_car.TopSpeed*_car.TopSpeed);
         float slope=_layout.Road[i].Grade;
         float acceleration=(end*end-v*v)/Math.Max(.1f,2*length);
-        float effort=acceleration+drag*v*v+.16f+WetLineDrag(path,i,v)+Gravity*slope/MathF.Sqrt(1+slope*slope);
+        float effort=acceleration+drag*v*v+LineDrag+WetLineDrag(path,i,v)+Gravity*slope/MathF.Sqrt(1+slope*slope);
         if(cue==GuideCue.Brake && effort< -2) return cue;
         float drive=Math.Min(_car.DriveForce,_car.Power/Math.Max(1,v))/mass;
         return effort>=.75f*drive ? GuideCue.Power : GuideCue.Coast;
@@ -531,7 +536,7 @@ public sealed partial class HotLap
             // as the vehicle, leaving some grip for turning into the corner.
             float slope = Grade;
             float braking = Attacking ? GripWithDamage(Speed*.7f)*.92f : _car.Grip*.78f;
-            float safeBrake = Math.Max(2, braking * TyreGrip * BrakeEfficiency
+            float safeBrake = Math.Max(2, braking * LineGrip * BrakeEfficiency
                 + Gravity * slope / MathF.Sqrt(1 + slope * slope));
             // Look beyond the immediate target for slower entries, especially
             // when a past lap identified a poor grip section.
@@ -585,12 +590,13 @@ public sealed partial class HotLap
             capacity += _car.Grip * (cos - 1 + Math.Clamp(sideDemand * sin / Gravity, -.35f, .35f));
             sideDemand = sideDemand * cos - Gravity * sin;
         }
-        float turn = Math.Abs(sideDemand) / (capacity * TyreGrip);
+        float grip=OnPitLane ? TyreGrip : LineGrip;
+        float turn = Math.Abs(sideDemand) / (capacity * grip);
         float reserve = MathF.Sqrt(Math.Max(.05f, 1 - turn * turn));
         if (DriverRequestedTow)
         {
             // Reserve tyre force for steering, adding brake as the car straightens.
-            float available = GripWithDamage(Speed) * TyreGrip * reserve;
+            float available = GripWithDamage(Speed) * grip * reserve;
             return (steer, 0, Math.Clamp(.9f * available / (_car.GripAt(Speed) * 1.04f), 0, 1));
         }
         if (HasTornTyre) TargetSpeed=Math.Min(TargetSpeed,16);
@@ -611,7 +617,7 @@ public sealed partial class HotLap
         // Front-drive cars share steering and propulsion at the nose.
         // On rear drive, anticipate low-grip entries but leave the proven
         // dry exit response alone while the tyres have sufficient purchase.
-        float anticipation=_car.FrontDrive?1:Math.Clamp((.9f-TyreGrip)*10,0,1);
+        float anticipation=_car.FrontDrive?1:Math.Clamp((.9f-grip)*10,0,1);
         if(anticipation>0 && Attacking && _state==State.Running &&
             Damage==0 && Speed>8 && (!PitRequested || TargetSpeed>PitTarget))
         {
@@ -619,7 +625,7 @@ public sealed partial class HotLap
             // correction dominant and include grade and aerodynamic drag.
             float mass=_car.Mass+_car.FuelMass*Fuel;
             float drive=Math.Min(_car.DriveForce,_car.Power/Speed)/mass;
-            float drag=_car.Power*Speed*Speed/(mass*_car.TopSpeed*_car.TopSpeed*_car.TopSpeed)+.16f+WetContactDrag();
+            float drag=_car.Power*Speed*Speed/(mass*_car.TopSpeed*_car.TopSpeed*_car.TopSpeed)+LineDrag+WetContactDrag();
             float slope=Grade;
             float braking=_car.GripAt(Speed)*1.04f*BrakeEfficiency;
             float d=_road.Distance+Speed*.16f;
@@ -633,10 +639,10 @@ public sealed partial class HotLap
             pressure-=feed*pedal;
             // Keep the driven axle within its combined force budget. The
             // vehicle resolves individual contacts and final saturation.
-            float driven=_car.FrontDrive?FrontLoadShare:1-FrontLoadShare;
+            float driven=_car.AllWheelDrive?1:_car.FrontDrive?FrontLoadShare:1-FrontLoadShare;
             float front=Vehicle.Balance(_class).front;
-            float lateral=sideDemand*(_car.FrontDrive?front:1-front);
-            float limit=driven*capacity*TyreGrip;
+            float lateral=sideDemand*(_car.AllWheelDrive?1:_car.FrontDrive?front:1-front);
+            float limit=driven*capacity*grip;
             float available=MathF.Sqrt(Math.Max(0,limit*limit-lateral*lateral));
             // Integrate includes engine braking at partial throttle. Solve
             // throttle × drive − (1 − throttle) × rpm = available.
@@ -650,7 +656,7 @@ public sealed partial class HotLap
         // entry. Keep the pressure limit on wet in-laps as well.
         if (_state == State.Running && (_water != null || Attacking && (!PitRequested || ManagingHeat)))
         {
-            float available = GripWithDamage(Speed) * TyreGrip * reserve;
+            float available = GripWithDamage(Speed) * grip * reserve;
             if (Attacking)
             {
                 float drive = Math.Min(_car.DriveForce, _car.Power / Math.Max(Speed, 1)) / (_car.Mass + _car.FuelMass * Fuel);

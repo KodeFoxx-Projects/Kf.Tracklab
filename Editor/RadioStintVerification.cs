@@ -10,6 +10,14 @@ namespace TrackLab;
 
 public partial class Studio
 {
+    async Task WaitForSpeech()
+    {
+        ulong deadline=Time.GetTicksMsec()+1500;
+        while(!sound.SpeechPlaying && sound.SpeechBusy && Time.GetTicksMsec()<deadline)
+            await ToSignal(GetTree(),SceneTree.SignalName.ProcessFrame);
+        if(!sound.SpeechPlaying) throw new InvalidOperationException("Radio player did not start · "+activeCue);
+    }
+
     // --smoke --radio-stint-probe. Capture the game's master output, never a
     // microphone. A second tap measures speech on its way into the same mix.
     // Time-skip only the silent setup. Leave real-time driving and radio
@@ -70,6 +78,8 @@ public partial class Studio
         async Task Listen(string cue,bool reply=false)
         {
             string from=reply?"DRIVER":"PIT WALL";
+            float hold=radioTime;
+            await WaitForSpeech();
             Check(activeCue==cue && speaker==from && radioTime>0 && transmission.Length>0 &&
                 captionMode==2 && !hudHidden && sound.SpeechPlaying,"missing speech or caption for "+cue);
             string caption=transmission;
@@ -88,7 +98,7 @@ public partial class Studio
             Check(((AudioStreamWav)player.Stream).Data.AsSpan().SequenceEqual(expected.Data),
                 "voice or take differs from the caption");
             double duration=expected.GetLength();
-            Check(radioTime>=duration-.03 && radioTime<=Math.Max(1.95,duration+.1),"caption hold");
+            Check(hold>=duration-.03 && hold<=Math.Max(1.95,duration+.1),"caption hold");
             int start=mix.Count;
             ulong deadline=Time.GetTicksMsec()+6500;
             bool picture=DisplayServer.GetName()!="headless" && (cue is "cooling" or "aerofront");
@@ -150,12 +160,13 @@ public partial class Studio
             // Advance just the frame clock to simulate a lagging audio
             // device. A reply waits for speech, a safety override must not.
             SetDrill(LineChoice.WideEntry);
+            await WaitForSpeech();
             RadioFrame(radioTime);
             Check(activeCue=="wideentry" && radioTime>0 && sound.SpeechPlaying,"cut off a playing instruction");
             Radio("","red",priority:3);
             Check(activeCue=="red" && radioQueue.Count==0 && messagePriority==3,"safety call delayed");
             RadioFrame(radioTime+1);
-            Check(ClearRadio && !sound.SpeechPlaying,"stalled mixer retained expired audio");
+            Check(ClearRadio && !sound.SpeechBusy,"stalled mixer retained expired audio");
             Save();
 
             Prepare(CarClass.GT,3,1);
@@ -163,12 +174,13 @@ public partial class Studio
             await Listen("prepare");
             await Listen("prepdriver",true);
             Radio("","heard",true);
+            await WaitForSpeech();
             Check(sound.SpeechPlaying,"driver reply failed to start");
             RadioFrame(radioTime+1);
             Check(!sound.SpeechPlaying,"expired driver reply survived the mixer deadline");
             Radio("","heard",true);
             SwitchDriver();
-            Check(!sound.SpeechPlaying && !race.AutoDrive && radioQueue.Count==0,"driver audible after handoff");
+            Check(!sound.SpeechBusy && !race.AutoDrive && radioQueue.Count==0,"driver audible after handoff");
             Save();
 
             // Recreate a fast TV stint followed by a confirmed screen takeover.

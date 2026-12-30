@@ -11,18 +11,28 @@ public sealed class Garage(string directory)
     public const int Comet = Patterns;
     private const int GT = 1;
     private const int LegacyCars = 3, Models = 3, LegacyPatterns = 6, Channels = 3;
-    public const int Cars = 5;
-    private const int LegacyRows = LegacyCars * Models, ModelRows = LegacyRows + (Cars - LegacyCars);
+    private const int MonsterTruck = 5, MonsterModels = 10;
+    public const int Cars = 7;
+    private const int LegacyRows = LegacyCars * Models, CupRows = LegacyRows + 2;
+    private const int ModelRows = CupRows + MonsterModels + 1;
     private const int PaintSlots = ModelRows * Patterns * Channels;
     private static int CarId(int car) => (uint)car<Cars ? car : throw new ArgumentOutOfRangeException(nameof(car));
     public static int PatternCount(int car) => CarId(car) == GT ? Patterns + 1 : Patterns;
-    public static int ModelCount(int car) => CarId(car)<LegacyCars ? Models : 1;
-    // Keep the original nine model rows at their existing offsets. Each of the
-    // two cup cars has a single row shared by its standard and preset paints.
+    public static int ModelCount(int car) => CarId(car) switch
+    {
+        <LegacyCars => Models, MonsterTruck => MonsterModels, _ => 1
+    };
+    // Keep all eleven existing rows in place and append the two new categories.
     private static int ModelRow(int car,int model)
     {
         if ((uint)model>=ModelCount(car)) throw new ArgumentOutOfRangeException(nameof(model));
-        return car<LegacyCars ? car*Models+model : LegacyRows+car-LegacyCars;
+        return car switch
+        {
+            <LegacyCars => car*Models+model,
+            <MonsterTruck => LegacyRows+car-LegacyCars,
+            MonsterTruck => CupRows+model,
+            _ => CupRows+MonsterModels
+        };
     }
     public const int SponsorSlots = 3;
     public static int SponsorCount => RaceDesigns.SponsorCount;
@@ -30,7 +40,7 @@ public sealed class Garage(string directory)
     private static int HelmetSlots => Cars * (RaceDesigns.Count+1) * Channels;
     private const int SponsorSlotsTotal = Cars * 2 * SponsorSlots;
 
-    // Each pattern has primary, secondary and detail colours shared by a class's models.
+    // Each pattern has primary, secondary and detail colours.
     private static readonly string[,] Palettes =
     {
         // Formula
@@ -83,6 +93,41 @@ public sealed class Garage(string directory)
         { "163442", "f6f7ed", "76eac8" },
         { "3d2659", "d8cdff", "77bdee" },
         { "181818", "f44814", "c6cfd1" },
+        // Monster trucks
+        { "1353bb", "f5f8ff", "ef3926" },
+        { "ffc524", "2c1742", "ff4c74" },
+        { "1d272e", "b6fc42", "f7fbef" },
+        { "ea4c0d", "ffeabc", "23525c" },
+        { "4b2476", "d2fcff", "ff6731" },
+        { "c1ff00", "161b28", "fc4b30" },
+        { "f8efdb", "502f21", "e24125" },
+        { "007663", "ffc85c", "152739" },
+        { "c22950", "22242f", "85dff8" },
+        // Stadium trucks
+        { "ff5321", "111835", "f8ffc2" },
+        { "11b9ed", "fbfcff", "183168" },
+        { "7829a9", "fcd427", "1f172e" },
+        { "ce1536", "181c27", "f4e3bf" },
+        { "f0f3ff", "098788", "f45c14" },
+        { "ffc112", "2f394d", "146df9" },
+        { "354130", "e1ca9b", "ff570c" },
+        { "ff3270", "2c1f46", "4ed6df" },
+        { "092b5a", "ef4132", "f7faff" },
+    };
+
+    // The first livery identifies each show truck, even before a custom repaint.
+    private static readonly string[,] MonsterStripes =
+    {
+        { "1353bb", "f5f8ff", "ef3926" }, // Ridgeback
+        { "171227", "7334ac", "80fcce" }, // Nightjar
+        { "0188a2", "08294c", "acfff9" }, // Breakwater
+        { "cb2824", "fff0bd", "f8ba18" }, // Firewatch
+        { "ad5526", "211c21", "fbd684" }, // Copperhead
+        { "eafaff", "174584", "2de9f8" }, // Icebreaker
+        { "c58f4b", "302923", "ffcb52" }, // Sandcat
+        { "373d5d", "e2ecff", "eafa2d" }, // Thunderhead
+        { "225945", "ffe178", "fb611d" }, // Sawtooth
+        { "ed286a", "2f1e75", "fffdb2" }  // Wild Comet
     };
 
     // Keep the nine shared patterns at their original offsets. A v2 profile
@@ -94,10 +139,12 @@ public sealed class Garage(string directory)
         { "eff7ff", "143f6c", "ff512b" },
         { "143142", "f2ba2b", "ed3829" },
         { "222830", "ffcf12", "fffdf5" },
-        { "0963b7", "f8fbff", "ea2239" }
+        { "0963b7", "f8fbff", "ea2239" },
+        { "154fa3", "fafff2", "f85723" },
+        { "111835", "ff5321", "f8ffc2" }
     };
 
-    // Version 3 appends the two single-model classes to the v2 data.
+    // Version 4 appends ten monster trucks and one stadium truck to the v3 data.
     private sealed record Profile(int Version, int[] Variants, int[] Patterns, string?[] Paint)
     {
         public string?[] CometPaint { get; init; } = new string?[Models * Channels];
@@ -326,7 +373,9 @@ public sealed class Garage(string directory)
     /// <summary>Read paint for a preview or film without changing the garage selection.</summary>
     public string Colour(int car, int model, int pattern, int channel) =>
         Colours(car, model, pattern)[channel] ??
-        (pattern == Comet ? CometPalette[channel] : Palettes[car * Patterns + pattern, channel]);
+        (pattern == Comet ? CometPalette[channel] :
+            car == MonsterTruck && pattern == 0 ? MonsterStripes[model,channel] :
+            Palettes[car * Patterns + pattern, channel]);
 
     public void Paint(int car, int channel, string hex)
     {
@@ -372,7 +421,7 @@ public sealed class Garage(string directory)
 
     private static Profile Load(string directory)
     {
-        var defaults = new Profile(3, new int[Cars], new int[Cars], new string?[PaintSlots])
+        var defaults = new Profile(4, new int[Cars], new int[Cars], new string?[PaintSlots])
             { DesignCount=RaceDesigns.Count };
         try
         {
@@ -382,9 +431,9 @@ public sealed class Garage(string directory)
             // Each fully painted entry is a quoted six-digit hex triplet and a comma.
             if (file.Length > 8192L + 9L*(PaintSlots+Models*Channels+DesignSlots+HelmetSlots)) return defaults;
             var saved = JsonSerializer.Deserialize<Profile>(file);
-            if (saved is not { Version: 1 or 2 or 3 }) return defaults;
-            int classes=saved.Version<3 ? LegacyCars : Cars;
-            int rows=saved.Version<3 ? LegacyRows : ModelRows;
+            if (saved is not { Version: 1 or 2 or 3 or 4 }) return defaults;
+            int classes=saved.Version switch { <3=>LegacyCars, 3=>5, _=>Cars };
+            int rows=saved.Version switch { <3=>LegacyRows, 3=>CupRows, _=>ModelRows };
             int patterns=saved.Version==1 ? LegacyPatterns : Patterns;
             if (saved.Variants?.Length!=classes || saved.Patterns?.Length!=classes ||
                 saved.Paint?.Length!=rows*patterns*Channels) return defaults;

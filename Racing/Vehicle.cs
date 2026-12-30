@@ -3,19 +3,26 @@ using V = System.Numerics.Vector2;
 
 namespace TrackLab;
 
-public enum CarClass { Formula=0, GT=1, Truck=2, ClioCup=3, M2CS=4 }
+public enum CarClass { Formula=0, GT=1, Truck=2, ClioCup=3, M2CS=4, MonsterTruck=5, StadiumTruck=6 }
 public enum RunPlan { LongRun, Push, Qualifying }
 
 // SI units. Grip and downforce are expressed as available lateral acceleration
 // at rest and the additional acceleration available at top speed respectively.
 internal readonly record struct Vehicle(float Mass, float FuelMass, float Wheelbase, float HalfWidth,
     float Power, float DriveForce, float TopSpeed, float Grip, float Downforce, int Gears, float Pace,
-    float ImpactResistance, bool FrontDrive=false, float KerbCompliance=0, bool OpenWheel=false)
+    float ImpactResistance, bool FrontDrive=false, float KerbCompliance=0, bool OpenWheel=false,
+    bool AllWheelDrive=false, float TyreWidth=0)
 {
     public static Vehicle For(CarClass car) => car switch
     {
         CarClass.Formula => new(798, 100, 3.45f, 1, 745000, 13500, 96, 17.8f, 62, 8, 1.15f, 1, OpenWheel:true),
         CarClass.Truck => new(5300, 200, 3.7f, 1.2f, 810000, 24000, 46, 9.1f, 0, 10, .775f, 1.16f),
+        // Original chassis. Reference engine outputs are 1,500 hp supercharged
+        // and 600 hp naturally aspirated. Final drives and grip are game tuning.
+        CarClass.MonsterTruck => new(5440, 110, 3.8f, 1.9f, 1118500, 56500, 40, 9.0f, 0, 2, .74f, 1.35f,
+            KerbCompliance:.85f, AllWheelDrive:true, TyreWidth:1.09f),
+        CarClass.StadiumTruck => new(1360, 65, 2.94f, 1.125f, 447400, 10300, 58, 10.6f, 0, 3, .82f, 1.19f,
+            KerbCompliance:.72f, TyreWidth:.318f),
         // Cup trim with driver. The power limits are 200 bhp on the Clio V
         // and 365 PS on the F87, with less aero than the GT field.
         CarClass.ClioCup => new(1120, 45, 2.579f, .9f, 149000, 7500, 62, 12.35f, .65f, 5, .89f, 1.09f,
@@ -29,6 +36,8 @@ internal readonly record struct Vehicle(float Mass, float FuelMass, float Wheelb
     internal static float HalfLengthFor(CarClass car) => car switch
     {
         CarClass.Truck => 3.16f,
+        CarClass.MonsterTruck => 2.85f,
+        CarClass.StadiumTruck => 2.35f,
         CarClass.GT => 2.45f,
         CarClass.ClioCup => 2.03f,
         CarClass.M2CS => 2.23f,
@@ -36,6 +45,13 @@ internal readonly record struct Vehicle(float Mass, float FuelMass, float Wheelb
     };
 
     internal const float Gravity = 9.80665f;
+    internal float HalfTrack => TyreWidth>0 ? HalfWidth-.5f*TyreWidth : .84f*HalfWidth;
+    public static (float Min,float Max) CompressionRange(CarClass type) => type switch
+    {
+        CarClass.MonsterTruck => (-.30f,.45f),
+        CarClass.StadiumTruck => (-.2185f,.315f),
+        _ => (-.14f,.14f)
+    };
     // Maximum centre offset at which a yawed car could still have a tyre
     // on the line. The four actual contacts decide whether it does.
     internal float TyreReach => float.Hypot(Wheelbase * .5f, HalfWidth);
@@ -67,7 +83,7 @@ internal readonly record struct Vehicle(float Mass, float FuelMass, float Wheelb
             * ContactPatch(Surface.Pit).grip * rubber.Grip;
         var (front,height,_) = Balance(type);
         float loadedFront = Math.Clamp(front - grade * height / car.Wheelbase, .18f, .82f);
-        float drivenGrip = grip * (car.FrontDrive ? loadedFront : 1 - loadedFront);
+        float drivenGrip = grip * (car.AllWheelDrive ? 1 : car.FrontDrive ? loadedFront : 1 - loadedFront);
         return Math.Min(drive, drivenGrip) > Gravity * grade * cosine;
     }
 
@@ -97,6 +113,8 @@ internal readonly record struct Vehicle(float Mass, float FuelMass, float Wheelb
     {
         CarClass.Formula => (.455f,.30f,.026f),
         CarClass.Truck => (.585f,.94f,.054f),
+        CarClass.MonsterTruck => (.50f,1.18f,.070f),
+        CarClass.StadiumTruck => (.46f,.74f,.052f),
         CarClass.ClioCup => (.625f,.445f,.038f),
         CarClass.M2CS => (.516f,.495f,.039f),
         _ => (.51f,.51f,.035f)
@@ -142,10 +160,20 @@ internal readonly record struct Vehicle(float Mass, float FuelMass, float Wheelb
     };
 
     // More suspension travel keeps the tyre in contact across a kerb.
-    // Gravel, paint and grass retain their full penalty.
-    public (float grip,float drag) Patch(Surface surface)
+    // Wide off-road tread improves loose-surface traction without helping on paint.
+    public (float grip,float drag) Patch(Surface surface,bool dirtCourse=false)
     {
+        // Packed dirt replaces only the road bed. The pit apron, painted
+        // lines, kerbs and outside runoff retain their own contact values.
+        // Tuned friction multipliers and rolling deceleration in m/s².
+        if(dirtCourse && surface==Surface.Asphalt)
+            return AllWheelDrive ? (.88f,.51f) : TyreWidth>0 ? (.81f,.46f) : (.57f,.78f);
         var (grip,drag)=ContactPatch(surface);
+        if(TyreWidth>0 && surface is Surface.Grass or Surface.Gravel)
+        {
+            float tread=AllWheelDrive?.56f:.38f;
+            return (float.Lerp(grip,.93f,tread),float.Lerp(drag,.55f,tread));
+        }
         return surface==Surface.Kerb && KerbCompliance>0
             ? (float.Lerp(grip,1,KerbCompliance),float.Lerp(drag,.16f,KerbCompliance))
             : (grip,drag);
@@ -277,7 +305,7 @@ public sealed partial class HotLap
         if(TrackWetness<=0)return 0;
         var s=_layout.Road[i];
         float offset=V.Dot(path[i]-s.Position,SurfaceMap.Right(s.Tangent));
-        float halfTrack=.84f*_car.HalfWidth;
+        float halfTrack=_car.HalfTrack;
         float left=WaterAt(s.Distance,offset-halfTrack),right=WaterAt(s.Distance,offset+halfTrack);
         return WaterDrag(speed,.5f*(left*left+right*right));
     }
@@ -287,8 +315,8 @@ public sealed partial class HotLap
     private void Integrate(float dt, float steer, float throttle, float brake, float rearSlide=0, float frontSlide=0)
     {
         _beforeHeading=Forward;
-        var (left, dragLeft) = _car.Patch(_map.At(_road, _pit, -.84f * _car.HalfWidth));
-        var (right, dragRight) = _car.Patch(_map.At(_road, _pit, .84f * _car.HalfWidth));
+        var (left, dragLeft) = _car.Patch(_map.At(_road, _pit, -_car.HalfTrack),_circuit.DirtCourse);
+        var (right, dragRight) = _car.Patch(_map.At(_road, _pit, _car.HalfTrack),_circuit.DirtCourse);
         float grade = Grade;
         float cosine = 1 / MathF.Sqrt(1 + grade * grade);
         float gravity = -Gravity * grade * cosine;
@@ -371,12 +399,16 @@ public sealed partial class HotLap
         // driveline on its own axle, even on lift-off and overlapping pedals.
         float tractionRamp=reverse ? 0 : Math.Clamp((Speed-5)/10,0,1);
         float baseline=front+.8f*height/_car.Wheelbase;
-        float brakeBias=Math.Clamp(float.Lerp(baseline,FrontLoadShare,.85f)+.025f,.35f,.83f);
+        // The tall, rear-drive stadium truck unloads its rear tyres quickly.
+        // Add front bias as the chassis pitches, leaving initial bite intact.
+        float margin=.025f;
+        if(_class==CarClass.StadiumTruck) margin+=Math.Clamp((FrontLoadShare-front)*.2f,0,.02f);
+        float brakeBias=Math.Clamp(float.Lerp(baseline,FrontLoadShare,.85f)+margin,.35f,.83f);
         // Account for engine drag already braking the driven axle. Hydraulic
         // pressure stays non-negative and cannot exceed the pedal request.
-        float frontBrake=Math.Clamp((service+overrun)*brakeBias-(_car.FrontDrive ? overrun : 0),0,service);
-        // Reverse, launch and lift-off all use the same driven axle.
-        float driveShare=_car.FrontDrive ? 1 : 0;
+        // Split drive and lift-off by supported axle load on the four-wheel drive.
+        float driveShare=_car.AllWheelDrive ? FrontLoadShare : _car.FrontDrive ? 1 : 0;
+        float frontBrake=Math.Clamp((service+overrun)*brakeBias-driveShare*overrun,0,service);
         float fx=engine*driveShare-frontBrake;
         float rx=engine*(1-driveShare)-(service-frontBrake);
         float frontTurnShare=front;
@@ -390,7 +422,7 @@ public sealed partial class HotLap
             // demand while the rear is at its cornering limit.
             float corner=Math.Min(1,Math.Abs(turn)/grip);
             // A short, front-heavy hatch unloads its rear axle early on entry.
-            float reserve=_class switch { CarClass.Truck=>.80f,CarClass.ClioCup=>.82f,_=>.73f };
+            float reserve=_class switch { CarClass.Truck=>.80f,CarClass.MonsterTruck=>.85f,CarClass.ClioCup=>.82f,_=>.73f };
             fx=float.Lerp(fx,Math.Max(fx,-PedalLimit(frontGrip,fy,reserve,corner)),assist);
             rx=float.Lerp(rx,Math.Max(rx,-PedalLimit(rearGrip,ry,reserve,corner)),assist);
             // As braking unloads the rear, spend unused front grip on the
@@ -417,6 +449,7 @@ public sealed partial class HotLap
             float reserve=_class switch {
                 CarClass.ClioCup=>.955f, // Front axle also has to steer.
                 CarClass.Truck=>.80f,
+                CarClass.MonsterTruck=>.98f,
                 CarClass.GT=>.91f,
                 CarClass.M2CS=>1f,
                 _=>.875f
@@ -426,7 +459,8 @@ public sealed partial class HotLap
             // against the whole car's corner demand until the rack unwinds.
             float corner=_class==CarClass.M2CS ? .96f*Math.Min(1,Math.Abs(turn)/grip) : 0;
             float capacity=_car.FrontDrive ? PedalLimit(frontGrip,fy,reserve) : PedalLimit(rearGrip,ry,reserve,corner);
-            float traction=_car.FrontDrive?fx:rx;
+            if(_car.AllWheelDrive) capacity+=PedalLimit(frontGrip,fy,reserve);
+            float traction=_car.AllWheelDrive?fx+rx:_car.FrontDrive?fx:rx;
             float cut=tractionRamp*Math.Max(0,traction-capacity)*AssistStrength;
             // A small correction or the edge of a kerb can suddenly free
             // grip. Restore only previously limited torque over ~45 ms.
@@ -434,7 +468,8 @@ public sealed partial class HotLap
             _tractionCeiling+=Math.Min(1,dt/.045f)*(1-_tractionCeiling);
             if(cut>0) _tractionCeiling=Math.Min(_tractionCeiling,Throttle-cut/(drive*power));
             cut=Math.Clamp((Throttle-_tractionCeiling)*drive*power,cut,traction);
-            if(_car.FrontDrive) fx-=cut; else rx-=cut;
+            if(_car.AllWheelDrive) { fx-=cut*driveShare; rx-=cut*(1-driveShare); }
+            else if(_car.FrontDrive) fx-=cut; else rx-=cut;
             AppliedThrottle=Math.Max(0,Throttle-cut/(drive*power));
             TractionLimited=cut>.01f*drive*power;
             acceleration=fx+rx;
@@ -513,7 +548,8 @@ public sealed partial class HotLap
             if (splitForce!=0)
             {
                 float inertia=(_car.Wheelbase*_car.Wheelbase+4*_car.HalfWidth*_car.HalfWidth)/12;
-                desiredYaw+=splitForce*.84f*_car.HalfWidth/inertia*yawTime*Math.Clamp(_velocity/6,0,1);
+                float torque=_car.TyreWidth>0 ? splitForce*_car.HalfTrack : splitForce*.84f*_car.HalfWidth;
+                desiredYaw+=torque/inertia*yawTime*Math.Clamp(_velocity/6,0,1);
             }
             // Only a saturated tyre lets the car slide down the bank. Static
             // friction holds it in place at rest, including on an adverse camber.

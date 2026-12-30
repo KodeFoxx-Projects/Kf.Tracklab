@@ -21,7 +21,7 @@ static class WeatherChecks
             Check(race.Compound == baseline && race.Wetness == 0, "default fit");
             Check(!race.ConfigureTyres(TyreCompound.Wet, float.NaN), "reject NaN");
             Check(race.ConfigureTyres(TyreCompound.Wet, 2) && race.Wetness == 1, "wetness clamp");
-            Check(!race.QueueTyres(car == CarClass.Truck ? TyreCompound.Soft : TyreCompound.Standard), "wrong class");
+            Check(!race.QueueTyres(baseline == TyreCompound.Standard ? TyreCompound.Soft : TyreCompound.Standard), "wrong class");
             for (int tick = 0; tick < 120 * 700 && race.Lap < 1; ++tick) race.Step(Step, 0, 0, 0);
             Check(race.Lap == 1 && race.Wear > 0 && !race.ConfigureTyres(baseline, 0), "cannot hot-swap");
             Check(race.QueueTyres(baseline) && race.Compound == TyreCompound.Wet && race.NextCompound == baseline, "queued only");
@@ -289,7 +289,7 @@ static class WeatherChecks
             }
             foreach (var car in Enum.GetValues<CarClass>())
             {
-                var dry = car == CarClass.Truck ? TyreCompound.Standard : TyreCompound.Soft;
+                var dry = TyreOptions.Default(car) == TyreCompound.Standard ? TyreCompound.Standard : TyreCompound.Soft;
                 var drizzle = car == CarClass.Formula ? TyreCompound.Intermediate : dry;
                 var damp = car == CarClass.Formula ? TyreCompound.Intermediate : TyreCompound.Wet;
                 float previous = 0;

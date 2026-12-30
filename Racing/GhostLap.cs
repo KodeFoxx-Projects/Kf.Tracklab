@@ -56,6 +56,7 @@ internal sealed class LapRecords
         var key=track.Paving==RoadFinish.Auto && track.PatchSeed==0
             ? JsonSerializer.SerializeToUtf8Bytes(design)
             : JsonSerializer.SerializeToUtf8Bytes(new { design, track.Paving, track.PatchSeed });
+        if(track.DirtCourse) key=JsonSerializer.SerializeToUtf8Bytes(new { key, track.DirtCourse });
         if(track.StartDistance.HasValue || track.PitEntryDistance.HasValue)
             key=JsonSerializer.SerializeToUtf8Bytes(new { key, track.StartDistance, track.PitEntryDistance, track.PitExitDistance });
         // Venue rules can change grip and protection on identical road knots.

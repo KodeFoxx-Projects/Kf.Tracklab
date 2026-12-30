@@ -37,6 +37,7 @@ public partial class TrackAudio : Node
 
     public override void _Ready()
     {
+        SetProcess(false); // Only poll while a radio render is outstanding.
         // Generate only PCM in the background. All Godot resource and node
         // operations stay on the main thread, including first playback.
         tyreLoops=Task.Run(()=>(TyreSynth.Kerb(),TyreSynth.Gravel(),TyreSynth.Friction(true),TyreSynth.Friction(false),
@@ -175,7 +176,7 @@ public partial class TrackAudio : Node
         var (idle,drive)=car switch {
             CarClass.Formula=>("v6_sport_loop","v12_supercar_loop"),
             CarClass.ClioCup or CarClass.M2CS=>("v6_sport_loop","v8_rev_loop"),
-            CarClass.GT=>("v8_idle_loop","v8_rev_loop"),
+            CarClass.GT or CarClass.StadiumTruck or CarClass.MonsterTruck=>("v8_idle_loop","v8_rev_loop"),
             _=>("diesel_truck_idle_loop","diesel_truck_drive_loop")
         };
         low.Stream=LoadClip(idle); high.Stream=LoadClip(drive);
@@ -234,6 +235,7 @@ public partial class TrackAudio : Node
 
     public void Silence(bool pause)
     {
+        speechPaused=pause;
         if(pause)
         {
             ExhaustPulse=0;
@@ -245,6 +247,7 @@ public partial class TrackAudio : Node
 
     public void Stop()
     {
+        speechPaused=false;
         ExhaustPulse=0;
         StopReplayContact();
         pitClock=default;
@@ -261,14 +264,15 @@ public partial class TrackAudio : Node
         ResetScatter();
     }
 
-    public void Follow(HotLap car,float delta,float audience,TyreContact tyres=default,int rate=1,int rimMask=0,int rimOnset=0)
+    public void Follow(HotLap car,float delta,float audience,TyreContact tyres=default,int rate=1,int rimMask=0,
+        int rimOnset=0,bool dirtCourse=false)
     {
         ExhaustPulse=0;
         FollowPitAudio(car);
         FollowRain(car.Rainfall,car.Speed,delta);
         FollowRims(car,delta,rimMask,rimOnset);
         float t=1-MathF.Exp(-15*delta);
-        Surfaces(car,tyres==default ? car.Tyres : tyres,delta,t,audience);
+        Surfaces(car,tyres==default ? car.Tyres : tyres,delta,t,audience,dirtCourse);
         FollowBrakes(car,delta);
         if(car.EngineCut) CutEngine();
         if(!engineStopped) FollowMotor(car.Gear,car.Rpm,car.Throttle,car.Brake,car.Speed,delta,rate,car);
@@ -325,6 +329,8 @@ public partial class TrackAudio : Node
             CarClass.GT=>(28f,19f,.126f,.113f),
             CarClass.ClioCup=>(22f,16f,.144f,.095f),
             CarClass.M2CS=>(31f,21f,.097f,.104f),
+            CarClass.MonsterTruck=>(21f,16f,.158f,.095f),
+            CarClass.StadiumTruck=>(30f,22f,.109f,.121f),
             _=>(15f,11f,.195f,.059f)
         };
         float recovery=Mathf.SmoothStep(duration*.30f,duration,shiftAge);
@@ -340,9 +346,14 @@ public partial class TrackAudio : Node
             CarClass.GT=>.7f+.83f*rev,
             CarClass.ClioCup=>.62f+.67f*rev,
             CarClass.M2CS=>.56f+.77f*rev,
+            CarClass.MonsterTruck=>.57f+.74f*rev,
+            CarClass.StadiumTruck=>.68f+.87f*rev,
             _=>.72f+.55f*rev
         };
-        high.PitchScale=model==CarClass.Formula ? .42f+.64f*rev : .34f+.48f*rev;
+        high.PitchScale=model switch {
+            CarClass.Formula=>.42f+.64f*rev,CarClass.MonsterTruck=>.32f+.41f*rev,
+            CarClass.StadiumTruck=>.36f+.53f*rev,_=>.34f+.48f*rev
+        };
         // Keep the low intake audible under load. Let the contact layers
         // through on rough ground without a sudden change in engine note.
         float contact=Math.Max(Math.Max(Gains.Kerb,Gains.Scrub),Math.Max(Gains.Grass,Gains.Gravel));
@@ -351,13 +362,14 @@ public partial class TrackAudio : Node
         low.VolumeLinear=(club?.24f:.395f)*(1-.49f*rpm)*drive*space;
         high.VolumeLinear=(.01f+(model==CarClass.Truck?.15f:club?.068f:.11f)*rpm)*drive*space;
 
-        // The reference loops contain 30, 60 and 12 complete four-stroke
-        // cycles. Pitch tracks the crank, including the rev drop on upshifts.
+        // Pitch tracks the crank, including the rev drop on upshifts.
         exhaust.PitchScale=model switch
         {
             CarClass.GT=>Math.Max(.3f,1.63f*rev),
             CarClass.ClioCup=>Math.Max(.34f,1.51f*rev),
             CarClass.M2CS=>Math.Max(.32f,1.57f*rev),
+            CarClass.MonsterTruck=>Math.Max(.36f,1.69f*rev),
+            CarClass.StadiumTruck=>Math.Max(.31f,1.74f*rev),
             CarClass.Formula=>.22f+1.12f*rev,
             _=>.38f+1.13f*rev
         };
@@ -372,7 +384,8 @@ public partial class TrackAudio : Node
         // Closed throttle at speed drives the engine from the wheels. A lower
         // compression growl and irregular exhaust burbles replace the rev loop.
         float coast=(1-Mathf.SmoothStep(.04f,.4f,load))*Mathf.SmoothStep(5,20,speed);
-        overrun.PitchScale=(model switch {CarClass.Formula=>.61f,CarClass.GT=>.46f,CarClass.ClioCup=>.55f,CarClass.M2CS=>.49f,_=>.36f})+rev*.56f;
+        overrun.PitchScale=(model switch {CarClass.Formula=>.61f,CarClass.GT=>.46f,CarClass.ClioCup=>.55f,
+            CarClass.M2CS=>.49f,CarClass.MonsterTruck=>.39f,CarClass.StadiumTruck=>.51f,_=>.36f})+rev*.56f;
         overrun.VolumeLinear=coast*(.17f+.29f*rpm+.08f*brake)*cut;
     }
 
@@ -449,7 +462,8 @@ public partial class TrackAudio : Node
         // on long slides. Keep advancing from the last contact on re-entry.
         skidPhase+=delta*(9+Math.Min(speed,90)*.22f);
         float variation=MathF.Sin(skidPhase)+.54f*MathF.Sin(skidPhase*1.713f);
-        float size=model switch {CarClass.Truck=>.78f,CarClass.ClioCup=>1.1f,CarClass.Formula=>1.05f,_=>1};
+        float size=model switch {CarClass.Truck=>.78f,CarClass.ClioCup=>1.1f,CarClass.Formula=>1.05f,
+            CarClass.MonsterTruck=>.68f,CarClass.StadiumTruck=>.89f,_=>1};
         float pitch=size*skidPitch*(.77f+.15f*gain+.09f*Mathf.SmoothStep(4,64,speed));
         float level=gain*skidWeight;
         skid.VolumeLinear=level*skidMix*(1+.055f*variation);
@@ -458,7 +472,7 @@ public partial class TrackAudio : Node
         rubber.PitchScale=pitch*(1.025f-.014f*variation);
     }
 
-    void Surfaces(HotLap car,TyreContact tyres,float delta,float t,float audience)
+    void Surfaces(HotLap car,TyreContact tyres,float delta,float t,float audience,bool dirtCourse)
     {
         float speed=tyres.Speed;
         bool stopped=speed<.45f;
@@ -495,15 +509,15 @@ public partial class TrackAudio : Node
         float airspeed=Math.Clamp(car.Speed/85,0,1.2f);
         wind.VolumeLinear=Mathf.Lerp(wind.VolumeLinear,airspeed*(.07f+.315f*airspeed),t);
         wind.PitchScale=.65f+.6f*airspeed;
-        FollowRoad(car,tyres,t);
+        FollowRoad(car,tyres,t,dirtCourse);
     }
 
-    void FollowRoad(HotLap car,TyreContact tyres,float t)
+    void FollowRoad(HotLap car,TyreContact tyres,float t,bool dirtCourse)
     {
         float speed=car.Speed;
         // Blend the road microphone by supported load. A single tyre
         // brushing a line should not switch the entire car to painted tarmac.
-        float supported=0,road=0,rolling=0,level=0,pitch=0,wet=0;
+        float supported=0,road=0,rolling=0,level=0,pitch=0,wet=0,dirtLoad=0;
         bool frontSlab=false,rearSlab=false;
         for(int i=0;i<4;i++)
         {
@@ -512,15 +526,23 @@ public partial class TrackAudio : Node
             if(patch.Load<=0) continue;
             // A loaded rim or locked tyre still strikes the slab.
             var finish=car.WheelFinish(i);
-            if(finish==RoadFinish.Concrete)
+            bool dirt=dirtCourse && patch.Surface is Surface.Asphalt or Surface.WhiteLine;
+            if(!dirt && finish==RoadFinish.Concrete)
             {
                 if(i<2) frontSlab=true; else rearSlab=true;
             }
             if(!patch.Rubber || patch.Surface is Surface.Grass or Surface.Gravel) continue;
             road+=patch.Load;
             wet+=patch.Water*patch.Load;
+            if(dirt) dirtLoad+=patch.Load;
             if(patch.Locked) continue; // drag comes from the scrub layer
             rolling+=patch.Load;
+            if(dirt)
+            {
+                level+=.10f*patch.Load;
+                pitch+=.74f*patch.Load;
+                continue;
+            }
             var (amplitude,tone)=finish switch {
                 RoadFinish.Fresh=>(.098f,.93f),
                 RoadFinish.Worn=>(.166f,1.12f),
@@ -530,6 +552,16 @@ public partial class TrackAudio : Node
             };
             level+=(patch.Surface==Surface.WhiteLine?.29f:amplitude)*patch.Load;
             pitch+=tone*patch.Load;
+        }
+        // Packed dirt borrows the synthesized loose-stone bed, at a lower
+        // pitch than a trap. Only actual gravel entry triggers one-shots.
+        if(dirtLoad>0)
+        {
+            float fraction=dirtLoad/supported;
+            float motion=Mathf.SmoothStep(.6f,12,speed);
+            stones.VolumeLinear+=fraction*motion*(.21f+.13f*Gains.Scrub);
+            stones.PitchScale=Mathf.Lerp(stones.PitchScale,.51f+Math.Min(.84f,speed/69),fraction);
+            skid.VolumeLinear*=1-.73f*fraction;
         }
         float water=SprayLevel(road>0 ? wet/road : 0,tyres);
         level=supported>0 ? level/supported : 0;
@@ -583,12 +615,13 @@ internal static class MotorSynth
     {
         // An uneven sequence of left and right exhaust pulses gives the
         // cross-plane V8 its offbeat burble. The two banks differ in path length.
-        bool gt=model==CarClass.GT, formula=model==CarClass.Formula;
+        bool monster=model==CarClass.MonsterTruck, stadium=model==CarClass.StadiumTruck;
+        bool v8=model==CarClass.GT || monster || stadium, formula=model==CarClass.Formula;
         bool hatch=model==CarClass.ClioCup, coupe=model==CarClass.M2CS;
-        int cycles=gt?30:formula?60:hatch?36:coupe?38:12;
-        float[] banks=hatch ? [1,-1,1,-1] : gt ? [1,-1,-1,1,-1,1,1,-1] : [1,-1,1,-1,1,-1];
-        float ring=gt?122:formula?186:hatch?154:coupe?133:82;
-        float damp=gt?136:formula?205:hatch?184:coupe?152:93;
+        int cycles=monster?26:stadium?33:v8?30:formula?60:hatch?36:coupe?38:12;
+        float[] banks=hatch ? [1,-1,1,-1] : v8 ? [1,-1,-1,1,-1,1,1,-1] : [1,-1,1,-1,1,-1];
+        float ring=monster?97:stadium?142:v8?122:formula?186:hatch?154:coupe?133:82;
+        float damp=monster?115:stadium?151:v8?136:formula?205:hatch?184:coupe?152:93;
         var wave=new float[Rate];
         var induction=new float[Rate];
         var random=new Random(314+(int)model);
@@ -605,13 +638,13 @@ internal static class MotorSynth
         for(int n=0;n<events;n++)
         {
             bool near=banks[n%banks.Length]>0;
-            int start=n*Rate/events+(near?0:gt?37:11)+random.Next(5);
-            float strength=(near?1:gt?.59f:.82f)*(.72f+.48f*random.NextSingle());
+            int start=n*Rate/events+(near?0:v8?37:11)+random.Next(5);
+            float strength=(near?1:v8?.59f:.82f)*(.72f+.48f*random.NextSingle());
             for(int j=0;j<samples;j++)
                 wave[(start+j)%Rate]+=strength*pulse[j];
             // Stagger the short intake pulses by the same bank timing. The
             // Formula inlet rings higher, while the diesel knocks more slowly.
-            int width=formula?190:gt?270:470;
+            int width=formula?190:monster?317:stadium?248:v8?270:470;
             for(int j=0;j<width;j++)
             {
                 float t=(float)j/width;
@@ -622,9 +655,9 @@ internal static class MotorSynth
         // Reinforce the exhaust in the 60–100 Hz range at speed. This takes
         // half a crank order for Formula, one for GT and two for the diesel.
         // Vary the pressure slightly over the loop to break up steady tones.
-        float halfOrder=hatch?.35f:coupe?.52f:gt?.58f:formula?.61f:.25f;
-        float crank=hatch?.47f:coupe?.65f:gt?.58f:formula?.49f:.385f;
-        float second=hatch?.37f:coupe?.22f:gt?.252f:formula?.195f:.49f;
+        float halfOrder=hatch?.35f:coupe?.52f:v8?.58f:formula?.61f:.25f;
+        float crank=hatch?.47f:coupe?.65f:v8?.58f:formula?.49f:.385f;
+        float second=hatch?.37f:coupe?.22f:v8?.252f:formula?.195f:.49f;
         float mean=0, intakeMean=0;
         for(int i=0;i<Rate;i++)
         {
@@ -639,7 +672,7 @@ internal static class MotorSynth
             mean+=wave[i];
             // Keep the dominant bass order around 50–90 Hz under load. A
             // turbulent edge follows the pulses and recedes between firings.
-            float bass=hatch||coupe?MathF.Sin(2*phase):formula?MathF.Sin(phase):gt?.92f*MathF.Sin(2*phase+.2f)+.60f*MathF.Sin(phase):
+            float bass=hatch||coupe?MathF.Sin(2*phase):formula?MathF.Sin(phase):v8?.92f*MathF.Sin(2*phase+.2f)+.60f*MathF.Sin(phase):
                 MathF.Sin(4*phase+.75f);
             float pulseEdge=induction[i];
             float grain=(random.NextSingle()-.5f)*Math.Abs(pulseEdge);
@@ -681,6 +714,8 @@ internal static class MotorSynth
             CarClass.GT=>(126f,31f,.29f),
             CarClass.M2CS=>(156f,39f,.53f),
             CarClass.ClioCup=>(178f,35f,.31f),
+            CarClass.MonsterTruck=>(107f,27f,.39f),
+            CarClass.StadiumTruck=>(147f,36f,.32f),
             _=>(92f,23f,.65f)
         };
         var random=new Random(9364+11*(int)model+(int)accent);

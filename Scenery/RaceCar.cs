@@ -92,7 +92,11 @@ public partial class RaceCar : Node3D
 
     public void Setup(CarClass car, int variant, bool femaleDriver)
     {
-        variant=car is CarClass.ClioCup or CarClass.M2CS ? 0 : Math.Clamp(variant,0,2);
+        variant=car switch {
+            CarClass.MonsterTruck=>Math.Clamp(variant,0,9),
+            CarClass.ClioCup or CarClass.M2CS or CarClass.StadiumTruck=>0,
+            _=>Math.Clamp(variant,0,2)
+        };
         if (_variant==variant && _model==car)
         {
             SetDriver(femaleDriver);
@@ -114,6 +118,7 @@ public partial class RaceCar : Node3D
         _parts.Clear();
         _pilot=null;
         _spin = 0;
+        Airborne=false;
         _braking = false;
         _paint.Shader ??= SharedShader("_tracklab_car_paint", """
             shader_type spatial;
@@ -433,6 +438,8 @@ public partial class RaceCar : Node3D
         _paint.SetShaderParameter("dimensions",car switch {
             CarClass.Formula => new Vector3(.69f,1.04f,2.65f),
             CarClass.Truck => new Vector3(1.2f,2.55f,2.95f),
+            CarClass.MonsterTruck => new Vector3(1.15f,3.36f,2.85f),
+            CarClass.StadiumTruck => new Vector3(1.1f,2.12f,2.35f),
             CarClass.ClioCup => new Vector3(.9f,1.435f,2.025f),
             CarClass.M2CS => new Vector3(.927f,1.36f,2.23f),
             _ => new Vector3(.975f,1.28f,2.35f)
@@ -460,6 +467,15 @@ public partial class RaceCar : Node3D
                 else Truck(body);
                 Wheels(.5f,-1.76f,1.82f,.36f,.42f,2.4f);
                 Shadow(2.4f,5.9f);
+                break;
+            case CarClass.MonsterTruck:
+            case CarClass.StadiumTruck:
+                bool stadium=car==CarClass.StadiumTruck;
+                if(stadium) Wheels(.445f,-1.47f,1.47f,.318f,.318f,2.25f);
+                else Wheels(.84f,-1.90f,1.90f,1.09f,1.09f,3.8f);
+                OffRoadTruck(body,stadium?10:variant);
+                if(stadium) Shadow(2.25f,4.7f);
+                else Shadow(3.8f,5.7f);
                 break;
             case CarClass.ClioCup:
                 CupHatch(body);
@@ -645,6 +661,7 @@ public partial class RaceCar : Node3D
         var m = new Coachwork();
         const int steps = 32;
         float edge = w*.5f;
+        float crown=model is CarClass.MonsterTruck or CarClass.StadiumTruck?r*.945f:r;
         Vector3 At(float x,float radius,float t) => new(x,radius*MathF.Cos(t),radius*MathF.Sin(t));
         for (int i=0; i<steps; ++i)
         {
@@ -660,7 +677,7 @@ public partial class RaceCar : Node3D
                 Ring(-edge,r*.681f,edge,r*.681f,Alloy);
                 Ring(-edge*.68f,r*.686f,edge*.68f,r*.686f,Carbon);
             }
-            else Ring(-edge+.024f,r,edge-.024f,r,branded?Tread:Rubber);
+            else Ring(-edge+.024f,crown,edge-.024f,crown,branded?Tread:Rubber);
             foreach (int side in new [] { -1,1 })
             {
                 float x = side*edge;
@@ -683,7 +700,7 @@ public partial class RaceCar : Node3D
                 }
                 else
                 {
-                    Ring(x-side*.024f,r,x,r*.935f,Rubber);
+                    Ring(x-side*.024f,crown,x,r*.935f,Rubber);
                     Ring(x,r*.935f,x,r*.916f,Rubber);
                     Ring(x,r*.916f,x,r*.888f,branded?TyreInk:Rubber);
                     Ring(x,r*.888f,x,r*.69f,Rubber);
@@ -696,6 +713,11 @@ public partial class RaceCar : Node3D
             }
         }
         if(branded) StampSidewalls(m,r,edge);
+        if(model is CarClass.MonsterTruck or CarClass.StadiumTruck)
+        {
+            OffRoadTread(m,r,edge,torn,model==CarClass.StadiumTruck);
+            return m.Mesh(indexed:true);
+        }
         if(model is CarClass.ClioCup or CarClass.M2CS)
         {
             CupSpokes(m,r,edge,model==CarClass.ClioCup);

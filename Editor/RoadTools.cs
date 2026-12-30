@@ -10,6 +10,24 @@ public partial class Studio
     int roadRow;
     bool EditingRoad=>roadTools && Plan && mode==Mode.Edit && Selected;
 
+    void MakeEventCopy(bool dirt)
+    {
+        if(!EditingRoad || !track.Closed) return;
+        var next=dirt ? track.Copy() : Geometry.JumpCopy(track,layout,selected);
+        if(next==null)
+        {
+            LogDesign("Road edit rejected · jump · reason=no clear straight");
+            Notify("Jump needs a flat 180 m straight away from pits and bridges");
+            return;
+        }
+        if(dirt) next.DirtCourse=!track.DirtCourse;
+        next.Name=store.SuggestCopyName(track.Name,ReservedTrackNames());
+        roadTools=false;
+        Switch(next);
+        LogDesign(dirt ? "Road edit · changed course surface on copy" : "Road edit · jump added on copy");
+        Notify(dirt ? (next.DirtCourse?"Packed dirt copy":"Paved copy") : "Jump added · edit its three height points or Undo");
+    }
+
     void ToggleRoadTools()
     {
         if(EditingRoad) { roadTools=false; QueueRedraw(); return; }
@@ -31,13 +49,15 @@ public partial class Studio
         if(key==Key.R && mode is not (Mode.Align or Mode.Calibrate or Mode.Props))
         { ToggleRoadTools(); return true; }
         if(!EditingRoad) return false;
-        int rows=track.Closed?5:2;
+        int rows=track.Closed?6:2;
         switch(key)
         {
             case Key.Pageup: case Key.Pagedown:
                 selected=(selected+(key==Key.Pageup?-1:1)+track.Points.Count)%track.Points.Count;
                 break;
             case Key.Down: case Key.Up: roadRow=(roadRow+(key==Key.Up?-1:1)+rows)%rows; break;
+            case Key.Left or Key.Right when roadRow==5: MakeEventCopy(key==Key.Left); break;
+            case Key.Space or Key.Delete when roadRow==5: break;
             case Key.Left: case Key.Right: AdjustProfile(roadRow,key==Key.Left?-1:1,fine); break;
             case Key.Space: AdjustProfile(roadRow,0,snap:true); break;
             case Key.Delete: AdjustProfile(roadRow,0); break;
@@ -131,7 +151,7 @@ public partial class Studio
             IconButton(new(l+w-38,top+14,38,36),"plus",()=>AdjustProfile(id,1,Input.IsKeyPressed(Key.Shift)),"Increase");
         }
         int rows=track.Closed?5:2;
-        roadRow=Math.Min(roadRow,rows-1);
+        roadRow=Math.Min(roadRow,track.Closed?5:rows-1);
         Row(0,"Banking",Number(k.Banking,"0.0")+"°",false);
         Row(1,"Width at point",Number(k.Width??track.Width,"0.00")+" m",k.Width==null);
         if(track.Closed)
@@ -141,10 +161,18 @@ public partial class Studio
             Row(4,"Pit exit",Number(PitStation(true))+" m",track.PitExitDistance==null);
         }
         float bottom=y+118+80*rows;
-        Button(new(l,bottom,w*.56f-4,36),"Use point",roadRow>=2?()=>AdjustProfile(roadRow,0,snap:true):null,hint:"Snap to selected point  ·  Space / X");
-        Button(new(l+w*.56f+4,bottom,w*.44f-4,36),roadRow>=3?"Reset pits":"Reset",()=>AdjustProfile(roadRow,0),hint:"Reset selection  ·  Delete / Y");
-        Label("Arrows or D-pad to select and adjust",l,bottom+62,13,Dim);
-        Label("Shift for finer width and distance",l,bottom+84,13,Dim);
-        Label("Distances start at point 1",l,bottom+106,13,Dim);
+        Button(new(l,bottom,w*.56f-4,36),"Use point",roadRow is >=2 and <5?()=>AdjustProfile(roadRow,0,snap:true):null,hint:"Snap to selected point  ·  Space / X");
+        Button(new(l+w*.56f+4,bottom,w*.44f-4,36),roadRow>=3?"Reset pits":"Reset",roadRow==5?null:()=>AdjustProfile(roadRow,0),hint:"Reset selection  ·  Delete / Y");
+        Label(roadRow switch { 0 or 1=>"Arrows or D-pad · Shift for fine steps",
+            5=>"Select an action to create a copy", _=>"Distances start at point 1" },l,bottom+62,13,Dim);
+        if(track.Closed)
+        {
+            Label(roadRow==5?"Copy layout · choose ← or →":"Copy layout",l,bottom+84,13,roadRow==5?High:Text,bold);
+            Button(new(l,bottom+94,w*.5f-3,34),track.DirtCourse?"Paved copy":"Dirt copy",()=>MakeEventCopy(true),
+                hint:"Left · change surface on a copy");
+            Button(new(l+w*.5f+3,bottom+94,w*.5f-3,34),"Add jump",()=>MakeEventCopy(false),
+                hint:"Right · find a clear straight for a jump on a copy");
+        }
+
     }
 }

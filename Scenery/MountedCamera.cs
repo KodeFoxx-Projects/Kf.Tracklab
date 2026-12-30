@@ -19,6 +19,8 @@ public partial class RaceCar
         (CarClass.GT,_)=>new(new(-.169f,.893f,.051f),6,68,.08f),
         (CarClass.Truck,0)=>new(new(-.487f,2.035f,-1.757f),9,68,.09f),
         (CarClass.Truck,1)=>new(new(-.453f,2.091f,-.127f),9,68,.09f),
+        (CarClass.MonsterTruck,_)=>new(new(0,2.91f,.041f),10,72,.09f),
+        (CarClass.StadiumTruck,_)=>new(new(-.325f,1.834f,.041f),8,71,.08f),
         (CarClass.Truck,_)=>new(new(-.496f,2.175f,-.749f),9,68,.09f),
         (CarClass.ClioCup,_)=>new(new(-.341f,1.18f,.08f),6,68,.08f),
         _=>new(new(-.362f,1.125f,.154f),6,68,.08f)

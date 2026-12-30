@@ -193,8 +193,13 @@ public partial class Studio
                 break;
             default:
                 // A recorded telephoto shot must not crop the independent chase view.
-                var aim=body.Position+Vector3.Up;
-                var eye=p.Angle==ReplayView.Chase?body.Transform*new Vector3(0,3,8):aim+new Vector3(6,16,5);
+                var (height,chase)=carClass switch {
+                    CarClass.MonsterTruck=>(1.88f,new Vector3(0,5.47f,11.8f)),
+                    CarClass.StadiumTruck=>(1.17f,new Vector3(0,4.01f,9.3f)),
+                    _=>(1f,new Vector3(0,3,8))
+                };
+                var aim=body.Position+Vector3.Up*height;
+                var eye=p.Angle==ReplayView.Chase?body.Transform*chase:aim+new Vector3(6,16,5);
                 camera.SetPerspective(p.Angle==ReplayView.Chase?58:48,.12f,4500);
                 camera.LookAtFromPosition(eye,aim);
                 break;
@@ -239,14 +244,17 @@ public partial class Studio
             }
         }
         var body=p.Body;
-        var aim=body.Position+Vector3.Up*(carClass==CarClass.Truck?1.55f:.82f);
+        var (height,frame)=carClass switch {
+            CarClass.MonsterTruck=>(1.88f,15.2f),CarClass.StadiumTruck=>(1.12f,11.6f),
+            CarClass.Truck=>(1.55f,14f),_=>(.82f,10f)
+        };
+        var aim=body.Position+Vector3.Up*height;
         var eye=p.TvEye.GetValueOrDefault();
         if(!p.TvEye.HasValue || eye.DistanceTo(aim) is <8 or >175 || !world.InSight(eye,aim))
         {
             eye=body.Transform*new Vector3(4,4,12);
             if(!world.InSight(eye,aim)) eye=body.Transform*new Vector3(0,3,7);
         }
-        float frame=carClass==CarClass.Truck?14:10;
         float fov=Mathf.RadToDeg(2*MathF.Atan(frame*.5f/eye.DistanceTo(aim)));
         camera.SetPerspective(Math.Clamp(fov,2.1f,80),.24f,4500);
         camera.LookAtFromPosition(eye,aim);

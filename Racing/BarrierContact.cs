@@ -18,12 +18,17 @@ internal readonly record struct BarrierContact(float Time,V Point,V Normal,float
 // behind a wall after crossing an opening. Normals point back at the vehicle.
 internal sealed partial class BarrierGrid
 {
-    readonly record struct Entry(BarrierFace Face,V Axis,float Length,V Normal);
+    readonly record struct Entry(BarrierFace Face,V Axis,float Length,V Normal,float TopA,float TopB)
+    {
+        internal bool Clears(V? flight,float time,float distance) => flight is V path &&
+            float.IsFinite(TopA) && float.Lerp(path.X,path.Y,time)>float.Lerp(TopA,TopB,Math.Clamp(distance/Length,0,1));
+    }
     const int Tile=16;
     readonly Dictionary<(int,int),List<Entry>> cells=new();
     static int Cell(float value)=>(int)MathF.Floor(value/Tile);
 
-    internal void Add(BarrierFace face)
+    // Closed structures and the pit lane remain solid at all heights.
+    internal void Add(BarrierFace face,float topA=float.PositiveInfinity,float topB=float.PositiveInfinity)
     {
         if(face.Material==BarrierMaterial.Open) return;
         V delta=face.B-face.A;
@@ -31,7 +36,7 @@ internal sealed partial class BarrierGrid
         if(len2<1e-8f) return;
         float length=MathF.Sqrt(len2);
         V axis=delta/length;
-        var entry=new Entry(face,axis,length,SurfaceMap.Right(axis));
+        var entry=new Entry(face,axis,length,SurfaceMap.Right(axis),topA,topB);
         V min=V.Min(face.A,face.B)-new V(face.Radius), max=V.Max(face.A,face.B)+new V(face.Radius);
         for(int y=Cell(min.Y);y<=Cell(max.Y);y++)
         for(int x=Cell(min.X);x<=Cell(max.X);x++)
@@ -53,7 +58,7 @@ internal sealed partial class BarrierGrid
     // The swept discs cover the rounded ends of the car against a wall
     // face. A wall tip can also pass between them and enter a straight
     // flank. Test the reverse motion of each tip in the vehicle frame.
-    internal void SweepFlanks(V from,V to,V before,V after,float halfLength,float width,ref BarrierContact hit,int deck=0)
+    internal void SweepFlanks(V from,V to,V before,V after,float halfLength,float width,ref BarrierContact hit,int deck=0,V? flight=null)
     {
         float reach=MathF.Sqrt(halfLength*halfLength+width*width);
         V min=V.Min(from,to)-new V(reach), max=V.Max(from,to)+new V(reach);
@@ -87,7 +92,7 @@ internal sealed partial class BarrierGrid
                             else hi=t;
                         }
                     }
-                    if(t+.0001f>=hit.Time) continue;
+                    if(t+.0001f>=hit.Time || entry.Clears(flight,t,end*entry.Length)) continue;
                     var forward=V.Normalize(V.Lerp(before,after,t));
                     var normal=SurfaceMap.Right(forward)*side;
                     if(Math.Abs(V.Dot(V.Lerp(a,b,t),forward))>halfLength ||
@@ -98,7 +103,7 @@ internal sealed partial class BarrierGrid
         }
     }
 
-    internal bool Sweep(V from,V to,float radius,out BarrierContact hit,int deck=0)
+    internal bool Sweep(V from,V to,float radius,out BarrierContact hit,int deck=0,V? flight=null)
     {
         hit=new(float.PositiveInfinity,default,default,0,BarrierMaterial.Open);
         V delta=to-from, min=V.Min(from,to)-new V(radius), max=V.Max(from,to)+new V(radius);
@@ -128,7 +133,7 @@ internal sealed partial class BarrierGrid
                         // The face and its end cap project the same vertex
                         // from different origins. Allow 1 mm of overlap at
                         // kilometre-scale coordinates and keep the hit on it.
-                        if(offset>=-.001f && offset<=length+.001f)
+                        if(offset>=-.001f && offset<=length+.001f && !entry.Clears(flight,time,offset))
                             hit=new(time,face.A+axis*Math.Clamp(offset,0,length)+normal*face.Radius,normal,
                                 reach-V.Dot(to-face.A,normal),face.Material);
                     }
@@ -144,7 +149,7 @@ internal sealed partial class BarrierGrid
                     float disc=b*b-speed2*(initial.LengthSquared()-reach*reach);
                     if(disc<=0) continue;
                     float t=Math.Max(0,(-b-MathF.Sqrt(disc))/speed2);
-                    if(t>1 || t>=hit.Time) continue;
+                    if(t>1 || t>=hit.Time || entry.Clears(flight,t,end*length)) continue;
                     V arm=initial+t*delta;
                     if(V.Dot(arm,axis)*(end==0?1:-1)>0 || arm.LengthSquared()<1e-10f) continue;
                     V n=V.Normalize(arm);
@@ -181,21 +186,32 @@ public sealed partial class HotLap
         }
         var best=new BarrierContact(float.PositiveInfinity,default,default,0,BarrierMaterial.Open);
         int deck=_layout.Road[_road.Index].Deck;
+        // The lowest hanging tyre is the conservative clearance plane. Compare
+        // its interpolated world height at each sweep hit, including end caps.
+        V? flight=null;
+        if(_car.TyreWidth>0 && Lift>0)
+        {
+            float reach=Suspension.Droop+axle*Math.Abs(MathF.Sin(FlightPitch))+
+                _car.HalfTrack*Math.Abs(MathF.Sin(FlightRoll));
+            flight=_flightHeight-new V(reach);
+        }
         void Check(float x,float y,float radius)
         {
             V from=previous+_beforeHeading*x+SurfaceMap.Right(_beforeHeading)*y;
             V to=Position+Forward*x+SurfaceMap.Right(Forward)*y;
-            if(_map.Barriers.Sweep(from,to,radius,out var hit,deck) && hit.Time<best.Time)
+            if(_map.Barriers.Sweep(from,to,radius,out var hit,deck,flight) && hit.Time<best.Time)
                 best=hit;
         }
         Check(0,0,width);
+        float shell=_car.TyreWidth>0?Vehicle.HalfLengthFor(_class)-width:axle-.25f;
+        float shoulder=_car.TyreWidth>0?.5f*_car.TyreWidth:.27f;
         for(int end=-1;end<=1;end+=2)
         {
-            Check(end*(axle-.25f),0,width);
-            Check(end*axle,width-.27f,.27f);
-            Check(end*axle,.27f-width,.27f);
+            Check(end*shell,0,width);
+            Check(end*axle,width-shoulder,shoulder);
+            Check(end*axle,shoulder-width,shoulder);
         }
-        _map.Barriers.SweepFlanks(previous,Position,_beforeHeading,Forward,axle-.25f,width,ref best,deck);
+        _map.Barriers.SweepFlanks(previous,Position,_beforeHeading,Forward,shell,width,ref best,deck,flight);
         contact=best;
         return best.Material!=BarrierMaterial.Open;
     }

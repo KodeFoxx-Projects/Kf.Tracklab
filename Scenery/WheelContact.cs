@@ -62,7 +62,8 @@ public partial class RaceCar
         // The only physical racing vehicle in a time trial is the owner's.
         // A ghost and the slow-motion double must never deflect live debris.
         float width=Math.Abs(_wheelStates[0].Seat.X);
-        float height=_model switch {CarClass.Formula=>.81f,CarClass.Truck=>2.45f,_=>1.35f};
+        float height=_model switch {CarClass.Formula=>.81f,CarClass.Truck=>2.45f,
+            CarClass.MonsterTruck=>3.36f,CarClass.StadiumTruck=>2.12f,_=>1.35f};
         float front=_wheelStates[0].Seat.Z,rear=_wheelStates[2].Seat.Z;
         for(int i=0;i<5;i++)
         {

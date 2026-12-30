@@ -10,7 +10,7 @@ public static class TyreOptions
     {
         CarClass.Formula => [TyreCompound.Soft, TyreCompound.Medium, TyreCompound.Hard, TyreCompound.Intermediate, TyreCompound.Wet],
         CarClass.GT or CarClass.ClioCup or CarClass.M2CS => [TyreCompound.Soft, TyreCompound.Hard, TyreCompound.Wet],
-        CarClass.Truck => [TyreCompound.Standard, TyreCompound.Wet],
+        CarClass.Truck or CarClass.MonsterTruck or CarClass.StadiumTruck => [TyreCompound.Standard, TyreCompound.Wet],
         _ => throw new ArgumentOutOfRangeException(nameof(car))
     };
 
@@ -18,12 +18,12 @@ public static class TyreOptions
     {
         CarClass.Formula => TyreCompound.Medium,
         CarClass.GT or CarClass.ClioCup or CarClass.M2CS => TyreCompound.Hard,
-        CarClass.Truck => TyreCompound.Standard,
+        CarClass.Truck or CarClass.MonsterTruck or CarClass.StadiumTruck => TyreCompound.Standard,
         _ => throw new ArgumentOutOfRangeException(nameof(car))
     };
 
     internal static TyreCompound DrySet(CarClass car, RunPlan plan) =>
-        plan == RunPlan.Qualifying && car != CarClass.Truck ? TyreCompound.Soft : Default(car);
+        plan == RunPlan.Qualifying && Default(car) != TyreCompound.Standard ? TyreCompound.Soft : Default(car);
 
     // Use the surface across the circuit, independent of the forecast or
     // the two (often much drier) wheel tracks under the car.

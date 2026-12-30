@@ -431,7 +431,7 @@ public partial class Studio : Control
         SetMode(track.Closed ? Mode.Edit : Mode.Draw);
         Commit(prepared);
         Fit();
-        store.Log($"Opened {track.Name} ({track.Points.Count} points)", "design");
+        store.Log($"Circuit opened · points={track.Points.Count}", "design");
     }
     void Undo(bool redo = false)
     {

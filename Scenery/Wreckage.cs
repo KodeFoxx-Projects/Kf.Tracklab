@@ -508,7 +508,8 @@ public partial class RaceCar
     internal float Compression { get; private set; }
     internal void PoseSuspension(float pitchLoad,float roll,float compression=0)
     {
-        float travel=_model switch { CarClass.Truck=>.11f, CarClass.Formula=>.025f, _=>.065f };
+        float travel=_model switch { CarClass.Truck=>.11f, CarClass.Formula=>.025f,
+            CarClass.MonsterTruck=>.17f, CarClass.StadiumTruck=>.145f, _=>.065f };
         ReplaySuspension(Math.Clamp(pitchLoad,-.25f,.25f)*travel,roll,compression);
     }
 
@@ -531,6 +532,20 @@ public partial class RaceCar
         float pitch=_suspensionPitch+(rl+rr-fl-fr)*.036f;
         float roll=CabRoll+(fl+rl-fr-rr)*.079f;
         float drop=Compression+_radius*.108f*(fl+fr+rl+rr);
+        bool longTravel=_model is CarClass.MonsterTruck or CarClass.StadiumTruck;
+        if(longTravel)
+        {
+            var (min,max)=Vehicle.CompressionRange(_model);
+            float reserve=Math.Max(0,Math.Min(Compression-min,max-Compression));
+            // Reserve travel for roll and dive until the bump stops are reached.
+            var spec=Vehicle.For(_model);
+            float demand=Math.Abs(_suspensionPitch)*spec.Wheelbase*.5f+Math.Abs(CabRoll)*spec.HalfTrack;
+            float trim=demand>0?1-Math.Min(1,reserve/demand):0;
+            pitch-=_suspensionPitch*trim;
+            roll-=CabRoll*trim;
+            // Stadium front and rear move 6/7 and 8/7 of the mean travel.
+            if(_model==CarClass.StadiumTruck) pitch+=Compression/(7*1.47f);
+        }
         var pose=new Transform3D(Basis.FromEuler(new Vector3(pitch,0,roll)),Vector3.Down*drop);
         _chassis.Transform=pose;
         if(_glazing!=null) _glazing.Transform=pose;
@@ -544,7 +559,7 @@ public partial class RaceCar
             _pilot.Transform=pose*_seatHome;
         }
         foreach(var part in _parts)
-            if(!part.Detached) part.Mesh.Transform=pose;
+            if(!part.Detached) part.Mesh.Transform=longTravel && part.Corner>=0?LinkPose(part.Corner,pose):pose;
         foreach(var state in _wheelStates)
             if(state.Hub!=null) state.Hub.Transform=pose;
     }

@@ -230,17 +230,18 @@ public partial class TrackAudio
                 Start(type);
                 loops.Add(type,(new(low.Stream),new(high.Stream)));
                 playback.Clear();
-                var steady=await Measure("cruise",.2f,3,.84f);
-                var loaded=await Measure("loaded",1,3,.84f);
-                await Measure("shift",1,4,.63f,true);
-                await Measure("lift",0,4,.63f);
+                int upshift=Math.Min(4,Vehicle.For(type).Gears);
+                var steady=await Measure("cruise",.2f,upshift-1,.84f);
+                var loaded=await Measure("loaded",1,upshift-1,.84f);
+                await Measure("shift",1,upshift,.63f,true);
+                await Measure("lift",0,upshift,.63f);
                 if(loaded.rms<steady.rms*1.25 || loaded.bass<steady.bass*1.2 || loaded.edge<steady.edge*1.1)
                     throw new InvalidOperationException($"{type} engine lacks contrast at matched rpm");
                 string path=probePath($"Builds/Engine-{type}.wav");
                 SaveListeningCopy(path,playback,(int)rate,fadeEdges:true);
                 GD.Print($"Engine listening copy {path}");
                 Mix(0,0,0,0,0);
-                await Measure("muted",1,4,.84f);
+                await Measure("muted",1,upshift,.84f);
                 Mix(1,0,0,0,0);
             }
             // Only the isolated probe forces collection. Revisit each pairing

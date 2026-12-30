@@ -83,6 +83,20 @@ public partial class RaceCar
             part.Badge(slot,new(0,y,z),Vector3.Right,Vector3.Down,w,h);
         switch(_model,_variant)
         {
+            case (CarClass.MonsterTruck or CarClass.StadiumTruck,_):
+                bool stadium=_model==CarClass.StadiumTruck;
+                float x=stadium?1.10f:1.15f,y=stadium?1.04f:1.98f,z=stadium?2.28f:2.76f;
+                var cab=OffRoadCabs[stadium?10:_variant];
+                for(int s=-1;s<=1;s+=2)
+                {
+                    m.Box(s*x,y-.031f,0,.026f,.317f,1.016f,Ink);
+                    m.Box(s*x,y-.211f,0,.023f,.034f,1.016f,Detail);
+                }
+                Sides(0,x+.015f,y-.031f,0,.911f,.274f);
+                Rear(m.Rear,1,y+.055f,z+.055f,.923f,.277f);
+                m.Front.Badge(2,new(0,y+.056f,-z-.085f),Vector3.Left,Vector3.Down,.61f,.189f);
+                Number(m,new(0,cab.Height+.014f,(cab.Front+cab.Rear)/2),Vector3.Right,Vector3.Back,.407f);
+                break;
             case (CarClass.ClioCup,_):
                 Sides(0,.873f,.478f,-.187f,1.08f,.323f);
                 Top(m,1,.778f,-1.401f,.768f,.246f,.148f);

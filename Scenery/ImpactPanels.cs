@@ -107,7 +107,7 @@ public partial class RaceCar
     {
         var m=new Coachwork();
         bool formula=_model==CarClass.Formula, truck=_model==CarClass.Truck;
-        bool frontEngine=_model is CarClass.ClioCup or CarClass.M2CS or CarClass.Truck ||
+        bool frontEngine=_model is CarClass.ClioCup or CarClass.M2CS or CarClass.Truck or CarClass.StadiumTruck ||
             _model==CarClass.GT && _variant==1;
         bool engine=rear!=frontEngine;
         float dir=rear?1:-1;
@@ -115,9 +115,11 @@ public partial class RaceCar
         float end=_model switch
         {
             CarClass.ClioCup=>1.83f, CarClass.M2CS=>2.00f, CarClass.Truck=>2.48f,
+            CarClass.MonsterTruck=>2.39f,CarClass.StadiumTruck=>1.97f,
             CarClass.Formula=>rear?1.99f:2.08f, _=>2.04f
         };
-        float level=truck?.57f:formula?.26f:.29f;
+        float level=_model switch {CarClass.MonsterTruck=>1.34f, CarClass.StadiumTruck=>.65f,
+            _=>truck?.57f:formula?.26f:.29f};
         Vector3 P(float x,float y,float inset)=>new(width*x,level+y,dir*(end-inset));
         m.Box(0,level-.045f,dir*(end-.61f),width*1.72f,.08f,1.22f,Ink);
         // Bulkhead and diagonal stays remain connected to the passenger cell.

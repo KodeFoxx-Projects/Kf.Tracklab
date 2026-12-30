@@ -23,13 +23,15 @@ static class AeroChecks
                 // New cup models use a mechanical-only baseline.
                 CarClass.ClioCup => (12.35f, 0f, 62f),
                 CarClass.M2CS => (13.35f, 0f, 69.5f),
+                CarClass.MonsterTruck => (9f, 0f, 40f),
+                CarClass.StadiumTruck => (10.6f, 0f, 58f),
                 _ => (9.1f, 0f, 46f)
             };
             float Old(float v) => baseGrip + oldAero * (v / top) * (v / top);
             float fast = .85f * top;
             if (car.GripAt(0) != baseGrip || Math.Abs(car.GripAt(10) - Old(10)) > .02f * Old(10))
                 throw new Exception($"{type} mechanical grip or low-speed behaviour changed");
-            if (type == CarClass.Truck)
+            if (type is CarClass.Truck or CarClass.MonsterTruck or CarClass.StadiumTruck)
             {
                 if (car.GripAt(fast) != baseGrip || car.GripAt(top) != baseGrip)
                     throw new Exception("Truck gained aerodynamic grip");
@@ -161,7 +163,9 @@ static class AeroChecks
             race.Step(dt,0,0,0);
             if(race.AppliedThrottle!=0 || race.TractionLimited) throw new Exception("Delayed lift");
             Begin(true,fast);
-            float straight=type==CarClass.Truck?.8f:1;
+            // Both rear-drive trucks can be traction limited before the
+            // first step of rearward load transfer. Use a sub-limit request.
+            float straight=type is CarClass.Truck or CarClass.StadiumTruck?.8f:1;
             race.Step(dt,0,straight,0);
             if(race.AppliedThrottle!=straight) throw new Exception("Delayed straight throttle");
             Turn(true,false);
@@ -182,7 +186,7 @@ static class AeroChecks
             }
             if(!wet.BrakeLimited || wet.AppliedBrake>=race.AppliedBrake || wet.Speed<=race.Speed)
                 throw new Exception($"{type} braking did not respect reduced wet grip");
-            if(type==CarClass.Truck) continue;
+            if(top<50) continue;
             (float slip,float lateral) HoldTurn(bool pad)
             {
                 race.RollingStart(new(centre, line.Speeds),180,50);

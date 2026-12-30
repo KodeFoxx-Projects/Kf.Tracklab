@@ -26,7 +26,7 @@ static class MechanicalChecks
             var both=nose.Strike(type,25,true);
             Check(!clean.Strike(type,8,false).Front && nose.Front && !nose.Rear && tail.Rear && !tail.Front &&
                 both.Front && both.Rear && both.Grip(car,0)==car.Grip,$"{type} localised impact and static grip");
-            if(type==CarClass.Truck)
+            if(type is CarClass.Truck or CarClass.MonsterTruck or CarClass.StadiumTruck)
                 Check(both.Loss==0 && both.CornerSpeed(car,fast)==fast,"body panels carry no truck downforce");
             else
                 Check(both.Grip(car,fast)<nose.Grip(car,fast) && nose.Grip(car,fast)<car.GripAt(fast) &&

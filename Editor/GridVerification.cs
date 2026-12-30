@@ -23,14 +23,24 @@ public partial class Studio
             GD.Print(FormattableString.Invariant(
                 $"GRID_PROFILE build={BuildInfo.Id} renderer={RenderingServer.GetCurrentRenderingMethod()} output={output.X}x{output.Y} quality={QualityNames[quality]} scale={window.Scaling3DScale:F3} msaa={window.Msaa3D} economy={economyScenery} limit={renderLimit}"));
         }
-        for(int i=0;i<examples.Length;i++)
+        // A measured run also samples bodies beyond the eight circuit slots.
+        int rounds=examples.Length,expectedRuns=0;
+        for(int id=0;id<Garage.Cars;id++)
         {
+            int visits=lowPower.HasValue?Math.Max(examples.Length,Garage.ModelCount(id)):examples.Length;
+            rounds=Math.Max(rounds,visits);
+            expectedRuns+=visits;
+        }
+        for(int round=0;round<rounds;round++)
+        {
+            int i=round%examples.Length;
             GD.Print($"GRID_STAGE switch {examples[i].Name}");
             Switch(examples[i].Copy());
             foreach(var kind in Enum.GetValues<CarClass>())
             {
+                if(round>=examples.Length && round>=Garage.ModelCount((int)kind)) continue;
                 GD.Print($"GRID_STAGE garage {track.Name} {kind}");
-                int variant=(i+(int)kind)%Garage.ModelCount((int)kind);
+                int variant=(round+(int)kind)%Garage.ModelCount((int)kind);
                 garage.SelectVariant((int)kind,variant);
                 garage.SelectPattern((int)kind,(i+2*(int)kind)%6);
                 femaleDriver=(runs&1)==0; femaleEngineer=(runs&2)==0;
@@ -111,11 +121,11 @@ public partial class Studio
                     GD.Print(FormattableString.Invariant(
                         $"GRID_DRAW track={i} class={kind} variant={variant} first={first} shot={tvShot} m={race.Progress:F2} garageMs={garageUs*.001:F3} launchMs={launchUs*.001:F3} launchToDrawMs={firstDrawUs*.001:F3} transitionMs={transitionUs*.001:F3} warmP95Ms={times[18]*.001:F3} warmMaxMs={times[19]*.001:F3}"));
                 }
-                await capture($"Grid-{i}-{kind}");
+                await capture($"Grid-{round}-{kind}");
                 GD.Print($"Grid {++runs} · {track.Name} · {kind} · {CurrentModel} · {QualityNames[quality]} · {tvShot} · {TimeLabel(race.BestLap)} · confidence {race.Learned:P0}");
                 if(!camera.IsPositionInFrustum(model.Position))
                     throw new InvalidOperationException($"Camera missed {CurrentModel} at {track.Name} · {tvShot}");
-                if(i==1 || i==5)
+                if(round==1 || round==5)
                 {
                     PauseRace(true); AskCrash(); ConfirmCrash();
                     for(int step=0;step<350 && !inRecovery;step++) TickSession(.1);
@@ -141,7 +151,7 @@ public partial class Studio
                 GD.Print($"GRID_STAGE retired {track.Name} {kind}");
             }
         }
-        if(runs!=examples.Length*Garage.Cars)
+        if(runs!=expectedRuns)
             throw new InvalidOperationException($"Incomplete grid · {runs} stints");
         if(lowPower.HasValue)
         {

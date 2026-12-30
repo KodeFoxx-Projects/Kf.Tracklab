@@ -194,8 +194,13 @@ public partial class Studio
         if(changed) SelectTvShot(distance,toBridge,nearBridge,pit,release,stationCue);
         tvInPit=pit;
 
-        bool truck=carClass==CarClass.Truck;
-        float size=truck?1.32f:1;
+        bool truck=carClass is CarClass.Truck or CarClass.MonsterTruck;
+        var (size,centre)=carClass switch {
+            CarClass.MonsterTruck=>(1.52f,1.78f),
+            CarClass.StadiumTruck=>(1.16f,1.06f),
+            CarClass.Truck=>(1.32f,1.35f),
+            CarClass.Formula=>(1f,.55f),_=>(1f,.67f)
+        };
         // The tripod stays planted. Follow the vehicle horizontally without
         // lag, damping only the pan lead and the vertical judder over kerbs.
         float damping=tvAge==0?1:1-MathF.Exp(-11*dt);
@@ -203,7 +208,7 @@ public partial class Studio
         tvHeading=heading.LengthSquared()<.001f?race.Forward:V.Normalize(heading);
         tvHeight=Mathf.Lerp(tvHeight,model.Position.Y,damping);
         tvHeight=Math.Clamp(tvHeight,model.Position.Y-.22f,model.Position.Y+.22f);
-        var target=model.Position+Vector3.Up*(tvHeight-model.Position.Y+(truck?1.35f:carClass==CarClass.Formula?.55f:.67f));
+        var target=model.Position+Vector3.Up*(tvHeight-model.Position.Y+centre);
         float u=Mathf.SmoothStep(0,tvDuration,tvAge);
         Vector3 eye;
         float frame;

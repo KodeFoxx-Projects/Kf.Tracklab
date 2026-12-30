@@ -68,7 +68,9 @@ public sealed partial class HotLap
             Check(hard>trail && trail>coast && coast>feed,type+" progressive release");
             var driven=Start();
             Check(Hold(driven,0,.5f,0,42)<neutral &&
-                (driven._car.FrontDrive ? driven.FrontUtilisation>driven.RearUtilisation :
+                (driven._car.AllWheelDrive ? driven.FrontUtilisation>0 && driven.RearUtilisation>0 &&
+                    Math.Abs(driven.FrontUtilisation-driven.RearUtilisation)<.01f :
+                    driven._car.FrontDrive ? driven.FrontUtilisation>driven.RearUtilisation :
                     driven.RearUtilisation>driven.FrontUtilisation),type+" driven axle");
             Console.WriteLine($"Front share {type} · straight {straight:P2} · combined {full:P2} · entry {hard:P2} → {trail:P2} → {coast:P2} → {feed:P2}");
             if(type!=CarClass.Truck)
@@ -112,7 +114,7 @@ public sealed partial class HotLap
             // The right tyres follow the painted line. The front brake
             // demand reaches saturation there before the unloaded rear.
             var painted=Start();
-            painted.Position+=SurfaceMap.Right(painted.Forward)*(track.Width*.5f-.35f-.84f*painted._car.HalfWidth);
+            painted.Position+=SurfaceMap.Right(painted.Forward)*(track.Width*.5f-.35f-painted._car.HalfTrack);
             painted.RefreshContacts();
             int lockTicks=0;
             for(int i=0;i<120*3 && painted.Speed>6;i++)

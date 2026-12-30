@@ -569,7 +569,9 @@ public partial class Studio
             }
             if(OS.GetCmdlineUserArgs().Contains("--pit-radio-probe"))
             {
-                VerifyPitRadio();
+                SetProcess(false);
+                try { await VerifyPitRadio(); }
+                finally { SetProcess(true); }
                 BeginShutdown();
                 return;
             }
@@ -1686,7 +1688,7 @@ public partial class Studio
             {
                 Click(origin+new Vector2(613,47)); await Frame();
                 Click(origin+new Vector2(613,102+42*i));
-                if(i>=TrackAudio.GpSpeaker) Check(sound.SpeechPlaying,"preview selected "+RadioNames[i]);
+                if(i>=TrackAudio.GpSpeaker) await WaitForSpeech();
                 await Frame();
                 Check(EngineerSpeaker==i && DriverSpeaker==1 && femaleEngineer==(i is 2 or 3 or TrackAudio.GpFemaleSpeaker),
                     "engineer voice "+RadioNames[i]);
@@ -1703,6 +1705,7 @@ public partial class Studio
             {
                 sound.StopVoice();
                 Click(origin+new Vector2(listen,19));
+                await WaitForSpeech();
                 Check(sound.SpeechPlaying && DriverSpeaker==1 && EngineerSpeaker==3,
                     "listen to selected speaker without changing the garage");
             }
@@ -1761,6 +1764,7 @@ public partial class Studio
             ShowCar(CarClass.Formula);
             StartSession();
             Check(race.AutoDrive && race.Phase=="PIT BOX","automatic pit launch");
+            await WaitForSpeech();
             Check(sound.SpeechPlaying,"opening radio playing");
             int stands=AudioServer.GetBusIndex("TrackLab crowd");
             Check(stands>=0 && AudioServer.GetBusSend(stands)==TrackAudio.ProgramBus,"independent stand microphones");

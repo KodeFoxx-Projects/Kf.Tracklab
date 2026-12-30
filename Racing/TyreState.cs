@@ -84,7 +84,7 @@ public sealed partial class HotLap
         get
         {
             if(Speed<3) return 0;
-            float radius=_class==CarClass.Truck?.51f:.33f;
+            float radius=_class switch {CarClass.Truck=>.51f,CarClass.MonsterTruck=>.84f,CarClass.StadiumTruck=>.445f,_=>.33f};
             float shake=0;
             for(int i=0;i<4;i++)
             {
@@ -143,7 +143,7 @@ public sealed partial class HotLap
         float distance=dt*Speed;
         float tread=Speed*(.058f*demand+Slip*(.04f+.085f*Slip));
         float heating=_rubber.Heating*(Speed*.014f+tread);
-        float bias=-longitudinal*(longitudinal<0?.22f:_car.FrontDrive?-.30f:.30f);
+        float bias=-longitudinal*(longitudinal<0?.22f:_car.AllWheelDrive?0:_car.FrontDrive?-.30f:.30f);
         float sink=TimeOfDay==TrackTime.Day?26:26+.35f*(TrackTempC-StartingTemperature(TrackTime.Day,Wetness));
         float totalLoad=_patches[0].Load+_patches[1].Load+_patches[2].Load+_patches[3].Load;
         for(int i=0;i<4;i++)

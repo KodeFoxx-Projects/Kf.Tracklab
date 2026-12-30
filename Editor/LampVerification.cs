@@ -87,15 +87,24 @@ public partial class Studio
                     car.Animate(0,0,braking);
                     lights.Clear();
                     car.CollectLensLights(Collect);
-                    int front=0,rear=0;
+                    int front=0,rear=0,roofLeft=0,roofRight=0;
                     foreach (var lamp in lights)
                     {
-                        float z=car.ToLocal(lamp.Position).Z;
+                        var local=car.ToLocal(lamp.Position);
                         float facing=lamp.Axis.Dot(car.GlobalBasis.Z);
-                        if (z<0 && facing<0 && lamp.Tint.B>lamp.Tint.R) front++;
-                        if (z>0 && facing>0 && lamp.Tint.R>lamp.Tint.B) rear++;
+                        if (local.Z<0 && facing<0 && lamp.Tint.B>lamp.Tint.R) front++;
+                        if (local.Z>0 && facing>0 && lamp.Tint.R>lamp.Tint.B) rear++;
+                        // Ridgeback's roll bar sits behind the cab. Its two
+                        // white driving-light banks face forward above the roof.
+                        if (local.Z>0 && local.Y>3.36f && facing<-.99f && lamp.Tint.B>lamp.Tint.R)
+                        {
+                            if(local.X<0) roofLeft++;
+                            if(local.X>0) roofRight++;
+                        }
                     }
-                    Check(front+rear==lights.Count && front==(type==CarClass.Formula?0:2) &&
+                    int perSide=type==CarClass.MonsterTruck && variant==0?1:0;
+                    Check(roofLeft==perSide && roofRight==perSide && front+rear+roofLeft+roofRight==lights.Count &&
+                        front==(type==CarClass.Formula?0:2) &&
                         (braking?rear>0:rear==0),$"{type} variant {variant} brake step {step}");
                 }
             }

@@ -153,7 +153,8 @@ public partial class Studio
             float fastest=0,fastFov=0,slowFov=0,hardest=0,brakeFov=0;
             var lengths=new List<float>();
             var rect=GetViewport().GetVisibleRect();
-            float height=type switch { CarClass.Formula=>1.15f,CarClass.Truck=>3.37f,_=>1.4f };
+            float height=type switch { CarClass.Formula=>1.15f,CarClass.Truck=>3.37f,
+                CarClass.MonsterTruck=>3.76f,CarClass.StadiumTruck=>2.28f,_=>1.4f };
             const float dt=1f/30;
             for(int step=0;step<30*700 && race.Lap<2;step++)
             {

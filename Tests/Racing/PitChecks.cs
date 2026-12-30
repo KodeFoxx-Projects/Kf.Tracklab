@@ -71,7 +71,8 @@ static class PitChecks
                 throw new Exception($"Missing pit bay at {track.Name}: {bay}");
             foreach (var type in Enum.GetValues<CarClass>())
             {
-                float routine=type switch { CarClass.Formula=>3.2f, CarClass.Truck=>13, _=>10 };
+                float routine=type switch { CarClass.Formula=>3.2f, CarClass.Truck=>13,
+                    CarClass.MonsterTruck=>18, CarClass.StadiumTruck=>11, _=>10 };
                 var race = new HotLap(track, layout, line, type, RunPlan.Push);
                 void Check(bool success, string label)
                 {

@@ -190,7 +190,8 @@ public partial class Studio
                 }
             }
         }
-        check(keys.Count==20 && fitted is >0 and <20 && recalled>0 && recalled+rejected==fitted && reverted>=recalled,
+        int combinations=2*Garage.Cars*2; // Two circuits, dry and wet.
+        check(keys.Count==combinations && fitted>0 && fitted<combinations && recalled>0 && recalled+rejected==fitted && reverted>=recalled,
             "both decisions, reopen and rollback");
         GD.Print($"Line adoption passed · {keys.Count} combinations · {fitted} first choices · {recalled} recalled · {rejected} rejected on reopen · {reverted} forced rollbacks");
     }

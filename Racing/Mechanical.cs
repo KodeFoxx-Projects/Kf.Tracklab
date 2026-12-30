@@ -151,7 +151,7 @@ public sealed partial class HotLap
         AddKerbStress(stress*(1-_car.KerbCompliance), _road.Offset < 0 ? 0 : 1);
     }
 
-    internal void AddKerbStress(float stress, int side)
+    internal void AddKerbStress(float stress, int side, int landingCorner=-1)
     {
         if (!MechanicalTrouble || KerbFailure || RedStop || IsPractice || _state != State.Running ||
             PitRequested || stress <= 0) return;
@@ -164,7 +164,7 @@ public sealed partial class HotLap
         ImpactSide = side == 0 ? -1 : 1;
         ImpactSpeed = 0;
         ImpactWheel = -1;
-        if (Slip > .45f)
+        if (landingCorner<0 && Slip > .45f)
         {
             ImpactWheel = _car.FrontDrive ? side : side + 2;
             _wheels[ImpactWheel] = WheelDamage.Torn;
@@ -173,8 +173,9 @@ public sealed partial class HotLap
         }
         else
         {
-            SuspensionWheel = side;
-            SuspensionBroken = Speed > _car.TopSpeed * .78f || Math.Abs(LateralG) > 2.2f;
+            SuspensionWheel = landingCorner>=0 ? landingCorner : side;
+            SuspensionBroken = landingCorner>=0 ? stress>=_car.ImpactResistance :
+                Speed > _car.TopSpeed * .78f || Math.Abs(LateralG) > 2.2f;
         }
         Damage = Math.Min(4, Damage + (SuspensionBroken ? 2 : 1));
         LapValid = false;

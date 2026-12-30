@@ -2,12 +2,13 @@ using Godot;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 
 namespace TrackLab;
 
 public partial class Studio
 {
-    void VerifyPitRadio()
+    async Task VerifyPitRadio()
     {
         if(!isolated) throw new InvalidOperationException("Use an isolated test profile");
         void Check(bool ok,string label)
@@ -69,6 +70,7 @@ public partial class Studio
                     string log=playtest!.Snapshot().Last(e=>e.Kind=="radio").Message;
                     string prefix="PIT WALL · "+transmission+" · ";
                     Check(log.StartsWith(prefix+activeCue,StringComparison.Ordinal),"wrong caption "+activeCue);
+                    await WaitForSpeech();
                     var player=sound.GetChildren().OfType<AudioStreamPlayer>().Single(p=>p.Bus=="TrackLab voice" &&
                         p.Playing && p.Stream is AudioStreamWav { MixRate:16000 });
                     using var expected=sound.RenderSpeech(log[prefix.Length..],voice);
@@ -93,6 +95,8 @@ public partial class Studio
                 Check(transmission.Contains("Go, go, go!") && radioQueue.Count==0,"distinct release");
                 Radio("","red",priority:3);
                 Check(activeCue=="red" && radioQueue.Count==0,"red overrides clearance");
+                Check(sound.SpeechBusy && !sound.SpeechPlaying,"red must replace clearance before PCM publication");
+                await WaitForSpeech();
                 checks++;
             }
             var extended=race.LastService with { Duration=PitService.RoutineSeconds(type)+6,Reason=PitWork.Repair };
@@ -132,7 +136,7 @@ public partial class Studio
             if(variant=="mute")
             {
                 SoundToggle();
-                Check(!sound.SpeechPlaying,"unmute resumed old release");
+                Check(!sound.SpeechBusy,"unmute resumed old release");
             }
             multiplier=1;
             ResetRadio();
@@ -142,6 +146,15 @@ public partial class Studio
             inRecovery=false;
             Check(activeCue=="" && radioQueue.Count==0,"recovery blocked clearance");
         }
+        // Mute and restore within one frame. A completed worker result
+        // must stay invalid even after the channel is audible again.
+        Radio("","red",priority:3);
+        Check(sound.SpeechBusy && !sound.SpeechPlaying,"missing pending safety call");
+        SoundToggle(); SoundToggle();
+        ulong deadline=Time.GetTicksMsec()+1500;
+        while(sound.IsProcessing() && Time.GetTicksMsec()<deadline)
+            await ToSignal(GetTree(),SceneTree.SignalName.ProcessFrame);
+        Check(!muted && !sound.IsProcessing() && !sound.SpeechBusy,"stale safety call after mute");
         EndSession();
         GD.Print($"Pit radio passed · {checks} services · PCM, gain, captions, hold, repairs and release");
     }

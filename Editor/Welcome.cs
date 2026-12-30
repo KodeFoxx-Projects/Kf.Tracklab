@@ -97,12 +97,18 @@ public partial class Studio
     {
         float a=.69f+MathF.Sin(orbitTime*.23f)*.38f;
         var normal=SurfaceMap.Right(front);
-        V spot=anchor+(front*MathF.Cos(a)+normal*MathF.Sin(a))*(carClass==CarClass.Truck?13f:10.7f);
+        var (distance,height,offset)=carClass switch {
+            CarClass.MonsterTruck=>(14f,1.88f,3.55f),
+            CarClass.StadiumTruck=>(11.3f,1.13f,2.65f),
+            CarClass.Truck=>(13f,1.52f,3.04f),
+            _=>(10.7f,.7f,2.35f)
+        };
+        V spot=anchor+(front*MathF.Cos(a)+normal*MathF.Sin(a))*distance;
         Vector3 eye=World(spot,Math.Max(world.HeightAt(spot),displayCar!.Position.Y)+2.1f+.48f*MathF.Cos(orbitTime*.33f));
-        Vector3 aim=displayCar.Position+Vector3.Up*(carClass==CarClass.Truck?1.52f:.7f);
+        Vector3 aim=displayCar.Position+Vector3.Up*height;
         var right=(aim-eye).Normalized().Cross(Vector3.Up).Normalized();
         camera.SetPerspective(39,.2f,4100);
-        camera.LookAtFromPosition(eye,aim-right*(carClass==CarClass.Truck?3.04f:2.35f));
+        camera.LookAtFromPosition(eye,aim-right*offset);
     }
     ulong? filmPausedAt;
 

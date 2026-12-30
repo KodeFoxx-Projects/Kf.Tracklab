@@ -64,11 +64,13 @@ public partial class RaceCar
         // Dark trim below the belt line keeps the outer livery out of the cockpit.
         if(_model==CarClass.Formula) return;
         bool truck=_model==CarClass.Truck;
-        bool prototype=!truck && _variant==2;
+        bool prototype=_model==CarClass.GT && _variant==2;
         (float floor,float roof,float width,float front,float rear,float hoop)=(_model,_variant) switch
         {
             (CarClass.Truck,0)=>(1.427f,2.312f,2.021f,-2.632f,-.89f,-1.192f),
             (CarClass.Truck,1)=>(1.722f,2.298f,1.774f,-.981f,.641f,.32f),
+            (CarClass.MonsterTruck,_)=>(2.48f,3.065f,1.54f,-.94f,.57f,.44f),
+            (CarClass.StadiumTruck,_)=>(1.47f,1.99f,1.46f,-.84f,.55f,.42f),
             (CarClass.Truck,_)=>(1.567f,2.594f,1.959f,-2.162f,-.12f,-.294f),
             (CarClass.GT,0)=>(.835f,1.189f,1.362f,-.919f,1.44f,.53f),
             (CarClass.GT,1)=>(.888f,1.244f,1.328f,-.689f,1.474f,.541f),
@@ -110,6 +112,8 @@ public partial class RaceCar
             (CarClass.M2CS,_)=>new(-.362f,1.081f,.221f),
             (CarClass.Truck,0)=>new(-.487f,2.035f,-1.706f),
             (CarClass.Truck,1)=>new(-.453f,2.091f,-.076f),
+            (CarClass.MonsterTruck,_)=>new(0,2.866f,.108f),
+            (CarClass.StadiumTruck,_)=>new(-.325f,1.79f,.108f),
             _=>new(-.496f,2.175f,-.698f)
         };
         bool formula=_model==CarClass.Formula, truck=_model==CarClass.Truck;

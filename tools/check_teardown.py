@@ -9,8 +9,7 @@ from check_archives import MESH_WORKLOAD, run_probe, require
 
 
 PROBES = {
-    "vehicle-stress": ("Vehicle stress PASS", r"\b11 vehicle lamp sets\b",
-                       r"\bsetups=30 markings=4710 wheel repairs=30\b"),
+    "vehicle-stress": ("Vehicle stress PASS",),
     "intro-controls": ("Intro controls probe passed",
                        r"pointer, Escape, F6, Space, music gain and persisted mute passed"),
 }
@@ -24,6 +23,17 @@ def verify(game, project, folder, probe, require_garage_reload=False, mesh_lifet
         args.append("--mesh-lifetime")
         checks.append(MESH_WORKLOAD)
     log, build = run_probe(game, folder, marker, *args, project=project)
+    if probe == "vehicle-stress":
+        # A legacy player and a seven-class player must each complete their own
+        # workload. Mixed or truncated signatures cannot pass as either one.
+        lamps = re.findall(r"\b(\d+) vehicle lamp sets\b", log)
+        stress = re.findall(r"\bsetups=(\d+) markings=(\d+) wheel repairs=(\d+)\b", log)
+        if lamps == ["11"] and stress == [("30", "4710", "30")]:
+            print("Vehicle coverage: legacy 5 classes, 11 models")
+        elif lamps == ["22"] and stress == [("56", "8792", "56")]:
+            print("Vehicle coverage: 7 classes, 22 models")
+        else:
+            raise ValueError(f"{folder.name} incorrect vehicle workload")
     require(all(re.search(check, log) for check in checks), f"{folder.name} incorrect workload")
     if probe == "intro-controls" and require_garage_reload:
         require("Intro garage reload and replay skip passed" in log,

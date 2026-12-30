@@ -612,7 +612,7 @@ public partial class Studio
         if (!muted)
         {
             float crowd=details.CrowdGain(race.Position);
-            sound.Follow(race,dt,crowd,peaks,multiplier,model.RimContacts,rimOnset);
+            sound.Follow(race,dt,crowd,peaks,multiplier,model.RimContacts,rimOnset,track.DirtCourse);
             var road=layout.Road;
             bool covered=road[SurfaceMap.Interval(road,race.SceneStation)].Covered ||
                 world.BeneathSceneryBridge(track,race.Position,model.Position.Y);
@@ -729,11 +729,13 @@ public partial class Studio
     void FramePitWheel(RaceCar body)
     {
         int side=-layout.PitSide;
-        bool truck=carClass==CarClass.Truck;
         var hub=body.ServiceWheel(side);
         // The fitter kneels behind this axle. Look down from the front
         // quarter, above the handoff, with space below for replay controls.
-        float scale=truck?1.22f:1;
+        float scale=carClass switch {
+            CarClass.MonsterTruck=>1.77f,CarClass.StadiumTruck=>1.14f,
+            CarClass.Truck=>1.22f,_=>1
+        };
         var eye=hub+new Vector3(side*1.35f,2.1f,-1.34f)*scale;
         var aim=hub+new Vector3(side*.42f,-.08f,0)*scale;
         camera.SetPerspective(54,.045f,3000);
@@ -764,14 +766,18 @@ public partial class Studio
                 else
                 {
                     var axle=model.ServiceWheel(side);
-                    eye=new Vector3(side*(truck?1.06f:.72f),model.DriverHead.Y+(truck?.68f:.42f),
+                    var (outward,rise)=carClass switch {
+                        CarClass.MonsterTruck=>(1.31f,.82f),CarClass.StadiumTruck=>(1.15f,.51f),
+                        _=>truck?(1.06f,.68f):(.72f,.42f)
+                    };
+                    eye=new Vector3(side*outward,model.DriverHead.Y+rise,
                         model.DriverHead.Z-.33f);
                     aim=axle+new Vector3(side*.71f,.38f,-.42f);
                     fov=77;
                 }
                 break;
             default:
-                eye=new Vector3(0,truck?12.4f:10.6f,1);
+                eye=new Vector3(0,carClass==CarClass.MonsterTruck?15.6f:truck?12.4f:10.6f,1);
                 aim=Vector3.Zero;
                 fov=51;
                 break;
@@ -799,6 +805,8 @@ public partial class Studio
             CarClass.Formula=>(1.05f,0f,.45f),
             CarClass.GT=>(1.05f,.24f,.06f),
             CarClass.Truck=>(1.21f,.54f,.38f),
+            CarClass.MonsterTruck=>(1.49f,1.18f,.31f),
+            CarClass.StadiumTruck=>(1.13f,.39f,.08f),
             CarClass.ClioCup=>(1.01f,.31f,-.37f),
             _=>(1.05f,.14f,-.16f)
         };
@@ -920,15 +928,23 @@ public partial class Studio
         }
         else
         {
-            bool truck=carClass==CarClass.Truck;
-            bool cup=carClass is CarClass.ClioCup or CarClass.M2CS;
+            var (distance,rise,aim)=carClass switch
+            {
+                CarClass.MonsterTruck=>(11.8f,5.76f,.48f),
+                CarClass.StadiumTruck=>(9.2f,4.19f,.11f),
+                CarClass.Truck=>(10.5f,4.48f,-.15f),
+                CarClass.ClioCup or CarClass.M2CS=>(7.8f,3.5f,-.29f),
+                _=>(8.4f,3.26f,-.51f)
+            };
+            // Climb with a jump while keeping some landing area in sight.
+            float lift=carClass is CarClass.MonsterTruck or CarClass.StadiumTruck?race.Lift:0;
             camera.SetPerspective(59+chaseSpeed*17,.24f,4000);
-            var eye=race.Position-facing*((truck?10.5f:cup?7.8f:8.4f)-.74f*chaseSpeed);
+            var eye=race.Position-facing*(distance-.74f*chaseSpeed);
             var look=race.Position+facing*(6+3*chaseSpeed)+race.Forward*3;
-            float height=(truck?4.48f:cup?3.5f:3.26f)-.64f*chaseSpeed;
+            float height=rise-.64f*chaseSpeed+lift;
             int road=VehicleRoadIndex;
             camera.LookAtFromPosition(World(eye,DrivingHeight(eye,road)+height),
-                World(look,DrivingHeight(look,road)+(truck?-.15f:cup?-.29f:-.51f)));
+                World(look,DrivingHeight(look,road)+aim+.53f*lift));
         }
     }
 }

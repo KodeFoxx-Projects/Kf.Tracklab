@@ -288,9 +288,9 @@ public partial class Studio
         // audio driver. Urgent calls still preempt through Radio / MarshalCall.
         // A stalled mixer might resume after we release the channel. Retire
         // its playback too, or an old driver's voice can survive a takeover.
-        if(voiceDeadline>0 && dt>=voiceDeadline && sound.SpeechPlaying) sound.StopVoice();
+        if(voiceDeadline>0 && dt>=voiceDeadline && sound.SpeechBusy) sound.StopVoice();
         voiceDeadline=Math.Max(0,voiceDeadline-dt);
-        if(radioTime<=0 && voiceDeadline>0 && !muted && teamVoice && sound.SpeechPlaying)
+        if(radioTime<=0 && voiceDeadline>0 && !muted && teamVoice && sound.SpeechBusy)
             radioTime=Math.Min(.04f,voiceDeadline);
         if(radioTime<=0) NextCall();
         sound.MixVoice(dt);

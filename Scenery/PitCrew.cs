@@ -6,6 +6,7 @@ namespace TrackLab;
 public partial class RaceCar
 {
     ServiceTeam? _service;
+    private bool RelayCrew=>_model is CarClass.Formula or CarClass.Truck or CarClass.MonsterTruck;
     internal int ServiceVariation { get; set; }
     internal Mechanic.Library? PitAssets { get; set; }
     internal Garage? CrewGarage { get; set; }
@@ -156,7 +157,7 @@ public partial class RaceCar
                 if(i>=2) continue;
                 operators[i]=Child(new Mechanic(),"Operator"+i);
                 operators[i].SetMember(12+i);
-                if(car._model is CarClass.Formula or CarClass.Truck)
+                if(car.RelayCrew)
                 {
                     receivers[i]=Child(new Mechanic(),"Receiver"+i);
                     receivers[i].SetMember(5+i);
@@ -338,11 +339,13 @@ public partial class RaceCar
                 float end=i==0?-1:1;
                 float length=car._model switch {
                     CarClass.Formula=>i==0?2.63f:2.24f, CarClass.Truck=>2.79f,
+                    CarClass.MonsterTruck=>2.79f,
                     CarClass.ClioCup=>2.02f, _=>2.3f };
                 // Front jack is already waiting beyond the nose. Only the
                 // rear operator crosses in after the car has passed.
                 float move=i==0?retreat:Math.Max(retreat,1-Ramp(t,0,.58f));
-                float lateral=pitSide*move*(car._model==CarClass.Truck?1.82f:1.55f);
+                float lateral=pitSide*move*(car._model switch {
+                    CarClass.Truck=>1.82f,CarClass.MonsterTruck=>2.52f,_=>1.55f});
                 var saddle=new Vector3(lateral,.125f+lift,end*(length+.36f*move));
                 var place=new Vector3(lateral,0,saddle.Z+end*1.68f);
                 float yaw=i==0?MathF.PI:0;
@@ -377,13 +380,15 @@ public partial class RaceCar
             if(checkHub[i]) reach*=1-.37f*Inspection((t-2.57f)*PitService.RoutineSeconds(car._model)/4);
             var technician=guns[i];
             float yaw=side*MathF.PI/2;
-            bool single=car._model is CarClass.GT or CarClass.ClioCup or CarClass.M2CS;
-            float space=single?1.86f:car._model==CarClass.Truck?1.17f:.88f;
+            bool single=!car.RelayCrew, monster=car._model==CarClass.MonsterTruck;
+            bool stadium=car._model==CarClass.StadiumTruck;
+            float space=single?1.86f:monster?2.22f:car._model==CarClass.Truck?1.17f:.88f;
             float sample=seconds*sampleRate;
             float ready=Ramp(t,0,.50f)*(1-clear);
             float withdraw=gap*(single?.74f:.44f);
             float bend=ready*(1-withdraw);
             var gunPosition=new Vector3(hub.X+side*(state.Width*.5f+.9f+space*(1-reach)),0,hub.Z);
+            if(monster) gunPosition.Z+=end*.44f*Ramp(1-inPlace*(1-gap),0,.22f);
             if(frame>=0) technician.PlanStep(gunPosition,yaw,bend,variation,frame==0);
             else
             {
@@ -403,8 +408,8 @@ public partial class RaceCar
                 outgoing[i].Visible=hasWheel[i] && t>=1;
             }
             var along=Vector3.Back*end;
-            bool truck=car._model==CarClass.Truck;
-            float offset=truck?1.26f:1.01f;
+            bool truck=monster || car._model==CarClass.Truck;
+            float offset=monster?1.79f:truck?1.26f:1.01f;
             // Pull clear of the hub before rolling along the apron. The
             // spare waits wider so the two tyre cylinders never cross.
             bool relay=!single && side==pitSide;
@@ -412,9 +417,11 @@ public partial class RaceCar
             float pass=Ramp(t,1.64f+delay,2.4f+delay);
             float returnToBox=Ramp(t,2.35f+delay,3.54f+delay);
             float distance=offset*Ramp(t,1.18f,1.74f)+pass*(single?.17f:.29f);
-            var old=hub+outwards*(pull*.75f+pass*(single?.64f:.82f))+along*distance;
-            float waiting=single?.94f:truck?1.22f:1.15f;
-            float spareGap=single?.92f:truck?1f:.90f;
+            var old=hub+outwards*(pull*(monster?1.17f:.75f)+pass*(single?.64f:.82f))+along*distance;
+            // Stagger the tall tyres across two lanes until the old tread
+            // clears. Leave the front and rear spares on opposite sides of centre.
+            float waiting=single?.94f:monster?2.36f:truck?1.22f:1.15f;
+            float spareGap=single?.92f:monster?.98f:truck?1f:.90f;
             var next=hub+outwards*((1-fit)*waiting)-along*(spareGap*(1-Ramp(t,1.37f,1.92f)));
             old.Y-=lift*pull;
             next.Y-=lift*(1-fit);
@@ -434,35 +441,39 @@ public partial class RaceCar
                 // Walk around the spare on the way in, then step back
                 // inside the deposited tyre on the way out.
                 float around=Ramp(t,.88f,1.32f)*(1-Ramp(t,1.95f,2.14f));
-                remover=grip+outwards*(.55f+clear*.5f+.16f*around)-Vector3.Up*grip.Y
-                    +along*(standBack*.95f-.48f*Ramp(t,2.12f,2.62f));
+                float step=stadium?.62f+.07f*Ramp(t,2.2f,2.42f):.55f;
+                remover=grip+outwards*(step+clear*.5f+.16f*around)-Vector3.Up*grip.Y
+                    +along*(standBack*(stadium?.83f:.95f)-.48f*Ramp(t,2.12f,2.62f));
                 removeYaw=yaw-side*end*standBack*.89f;
             }
             else
             {
                 // In the relay, turn into the wheel shoulder. A straight
                 // reach puts the operator's knees in the rolling tread.
-                float arm=truck?.46f:.53f;
-                float standBack=truck?.74f+.20f*pull-.10f*pass:.76f;
+                float arm=monster?.84f:truck?.46f:.53f;
+                float standBack=monster?1.28f:truck?.74f+.20f*pull-.10f*pass:.76f;
                 // Stay within reach of the far shoulder as the receiver turns the tyre.
                 if(relay) standBack-=(truck?.03f:.05f)*pass;
                 remover=new(old.X+side*(arm*(1-pull)+.72f*(1-inPlace)-.30f*pass),0,
                     old.Z+end*(standBack+.65f*(1-take)+stepBack));
                 removeYaw+=side*end*(.35f*(1-pull)-(truck?.32f:0)*pass);
                 float back=Ramp(t,2.05f,2.59f);
-                float stand=truck?Mathf.Lerp(.66f,.73f,Mathf.SmoothStep(1.63f,1.89f,install.Stature)):.49f+.07f*fit;
+                float stature=Mathf.SmoothStep(1.63f,1.89f,install.Stature);
+                float stand=monster?Mathf.Lerp(1.015f,1.085f,stature):truck?Mathf.Lerp(.66f,.73f,stature):.49f+.07f*fit;
                 fitter=new(next.X+side*(stand+.77f*back),0,
                     next.Z-end*((truck?.46f:.45f)+.48f*back+.29f*Ramp(t,1.88f,2.25f)));
-                installYaw-=side*end*(truck?.88f:.76f);
+                installYaw-=side*end*(monster?1.14f:truck?.88f:.76f);
             }
             var receiver=receivers[i/2];
-            var point=(hub+outwards*((truck?2.43f:2.33f)+roll)+along*(offset+.29f)) with {Y=0};
+            float apron=monster?Mathf.Lerp(3.21f,3.29f,Mathf.SmoothStep(1.63f,1.89f,receiver.Stature)):truck?2.43f:2.33f;
+            var point=(hub+outwards*(apron+roll)+along*(offset+.29f)) with {Y=0};
             float release=single?Ramp(t,2.14f,2.87f):Ramp(t,2.4f+delay,3.2f+delay);
             float crouch=Ramp(t,.06f+delay,.75f)*(1-release);
             float fitBend=Ramp(t,.14f+delay,1.01f)*(1-Ramp(t,2.14f,2.87f));
             float collect=Ramp(t,1+delay,1.89f+delay);
             // The truck tread comes up to waist height.
-            if(truck) { crouch*=.68f; fitBend*=.58f; collect*=.62f; }
+            if(monster) { crouch*=.14f; fitBend*=.12f; collect*=.14f; }
+            else if(truck) { crouch*=.68f; fitBend*=.58f; collect*=.62f; }
             if(frame>=0)
             {
                 remove.PlanStep(remover,removeYaw,crouch,variation,frame==0);
@@ -470,11 +481,20 @@ public partial class RaceCar
                 if(relay) receiver.PlanStep(point,yaw,collect,variation+1,frame==0);
                 return;
             }
-            outgoing[i].Position=old+outwards*roll;
+            // The bay is tangent to the road at its centre. Follow the
+            // curved surface as large spares roll away from the raised hub.
+            Vector3 Ground(Vector3 centre,float free)
+            {
+                if(!monster || free==0 || car.DebrisHeight is not {} ground) return centre;
+                var contact=Root.ToGlobal(centre-Vector3.Up*centre.Y);
+                float error=ground(new(contact.X,contact.Z))-contact.Y;
+                return centre+Vector3.Up*(error*Root.GlobalBasis.Y.Y*free);
+            }
+            outgoing[i].Position=Ground(old+outwards*roll,pull);
             float turn=relay?Ramp(t,2.04f+delay,2.49f+delay):0;
             outgoing[i].Basis=new Basis(Vector3.Up,side*end*turn*MathF.PI/2)*
                 new Basis(Vector3.Right,end*(distance+roll)/car._radius);
-            incoming[i].Position=next;
+            incoming[i].Position=Ground(next,1-fit);
             incoming[i].Rotation=new(end*spareGap*(Ramp(t,1.37f,1.92f)-1)/car._radius,0,0);
             remove.Position=remover;
             remove.Rotation=new(0,removeYaw,0);

@@ -121,8 +121,10 @@ public partial class Studio
                 remaining,stops,hits,side,speed,lap,auto,camera,fleet,truck,bed,events,tick,ortho,far);
         }
 
-        internal void Transfer(ReplayTape tape,string key,int variant,bool truck,int first=0,int last=0)
+        internal void Transfer(ReplayTape tape,string key,int variant,CarClass type,int first=0,int last=0)
         {
+            bool truck=type==CarClass.Truck;
+            var compression=Vehicle.CompressionRange(type);
             // TLR3 adds tyre readings and contact cues. Old clips retain
             // absent measurements when trimmed or saved again.
             // TLR4 keeps timing eligibility and mixed-control laps through trims.
@@ -152,7 +154,7 @@ public partial class Studio
                     SuspensionPitch=Number(f.SuspensionPitch,-.028f,.028f),
                     CabRoll=truck?Number(f.CabRoll,-.056f,.056f):0
                 };
-                if(format>=heave) frame=frame with { Compression=Number(f.Compression,-.14f,.14f),Airborne=Flag(f.Airborne) };
+                if(format>=heave) frame=frame with { Compression=Number(f.Compression,compression.Min,compression.Max),Airborne=Flag(f.Airborne) };
                 if(format>=contacts)
                 {
                     if(Flag(f.Tyres.HasValue))
@@ -224,7 +226,7 @@ public partial class Studio
         if(playback is not {} p || p.First<0 || p.Last>=p.Tape.Count || p.First>=p.Last) return [];
         using var buffer=new MemoryStream((p.Last-p.First+1)*260+48);
         using var output=new BinaryWriter(buffer);
-        new ReplayCodec(output,null).Transfer(p.Tape,LapRecords.Key(track,layout,carClass),Variant,carClass==CarClass.Truck,p.First,p.Last);
+        new ReplayCodec(output,null).Transfer(p.Tape,LapRecords.Key(track,layout,carClass),Variant,carClass,p.First,p.Last);
         if(buffer.Length>1024*1024)
         {
             int length=checked((int)buffer.Length);
@@ -258,7 +260,7 @@ public partial class Studio
             using var buffer=new MemoryStream(data,false);
             using var input=new BinaryReader(buffer);
             var tape=new ReplayTape();
-            new ReplayCodec(null,input).Transfer(tape,LapRecords.Key(track,layout,carClass),Variant,carClass==CarClass.Truck);
+            new ReplayCodec(null,input).Transfer(tape,LapRecords.Key(track,layout,carClass),Variant,carClass);
             return buffer.Position==buffer.Length?tape:null;
         }
         catch(Exception e) when(e is IOException or InvalidDataException) { return null; }

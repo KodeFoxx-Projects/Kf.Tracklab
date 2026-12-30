@@ -123,6 +123,8 @@ public partial class Studio
         var size=type switch
         {
             CarClass.Truck=>new Vector3(1.2f,1.45f,3.16f),
+            CarClass.MonsterTruck=>new Vector3(1.9f,1.88f,2.85f),
+            CarClass.StadiumTruck=>new Vector3(1.125f,1.14f,2.35f),
             CarClass.GT=>new Vector3(.98f,.7f,2.45f),
             CarClass.ClioCup=>new Vector3(.9f,.73f,2.03f),
             CarClass.M2CS=>new Vector3(.94f,.7f,2.23f),

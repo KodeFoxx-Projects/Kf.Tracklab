@@ -78,7 +78,7 @@ function matrix(rows) {
             r.renderer, r.profile, r.output, r.internal, r.msaa, r.vsync, r.filter].every(v => typeof v === 'string' && v.trim()) ||
         ![r.focus, r.shadows, r.flares, r.warmWet, r.warmGlint, r.meanMet, r.p95Met].every(v => v === 'True' || v === 'False') ||
         ![r.seconds, r.targetFps, r.avgFps, r.p95Ms].every(v => Number.isFinite(Number(v)) && Number(v) > 0) ||
-        !Number.isSafeInteger(r.over50) || r.over50 < 0 || !/^[0-4]$/.test(r.car))) return null;
+        !Number.isSafeInteger(r.over50) || r.over50 < 0 || !/^[0-6]$/.test(r.car))) return null;
 
     const special = first.pass !== undefined;
     const venues = special ? ['Zolder'] : rows.some(r => r.venue === 'Kyalami')

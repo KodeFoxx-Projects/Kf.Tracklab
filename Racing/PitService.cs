@@ -12,6 +12,8 @@ public readonly record struct PitService(PitWork Reason, float Duration, int Dam
         CarClass.Formula => 3.2f,
         CarClass.GT or CarClass.ClioCup or CarClass.M2CS => 10,
         CarClass.Truck => 13,
+        CarClass.MonsterTruck => 18,
+        CarClass.StadiumTruck => 11,
         _ => throw new ArgumentOutOfRangeException(nameof(car))
     };
 }

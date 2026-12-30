@@ -55,7 +55,7 @@ public sealed partial class HotLap
         float curvature,float fx,float fy,float rx,float ry,float frontGrip,float rearGrip,float roadGrip)
     {
         float speed=Speed;
-        float spacing=.84f*_car.HalfWidth;
+        float spacing=_car.HalfTrack;
         float transfer=Math.Clamp(lateral*height/(2*spacing*normal),-.43f,.43f);
         var right=SurfaceMap.Right(Forward);
         bool centre=Math.Abs(_road.Offset)+_car.TyreReach+SurfaceMap.WhiteLineInner<RoadHalf-SurfaceMap.Inset(_layout,_road) && Surface==Surface.Asphalt;
@@ -97,7 +97,7 @@ public sealed partial class HotLap
             float load=mass*normal*(front?FrontLoadShare:1-FrontLoadShare)*fraction;
             if(damage is WheelDamage.Detached or WheelDamage.Hanging) load=0;
             float longitudinal=0,slip=0,used=0;
-            float factor=_car.Patch(surface).grip;
+            float factor=_car.Patch(surface,_circuit.DirtCourse).grip;
             if(_water!=null || RubberActive) factor*=SurfaceGrip(water,RubberAt(road.Distance,road.Offset));
             else factor*=_rubber.Grip;
             if(load>0 && rolling>0)

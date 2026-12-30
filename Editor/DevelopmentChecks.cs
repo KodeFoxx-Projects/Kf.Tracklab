@@ -395,7 +395,8 @@ public partial class Studio
             PrepareRace();
             ShowCar(type);
             SelectRunPlan(RunPlan.Qualifying);
-            var expectedSet=type==CarClass.Truck?TyreCompound.Standard:TyreCompound.Soft;
+            var expectedSet=type is CarClass.Truck or CarClass.MonsterTruck or CarClass.StadiumTruck
+                ? TyreCompound.Standard : TyreCompound.Soft;
             Check(SelectedCompound==expectedSet && previewCar!.Compound==expectedSet,"qualifying default "+type);
             OpenTyreSetup();
             conditions=3; ChooseRubber(null);

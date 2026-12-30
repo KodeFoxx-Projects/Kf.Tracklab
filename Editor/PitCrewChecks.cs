@@ -127,7 +127,7 @@ public partial class Studio
                 car.SetLivery(0,colour,colour,colour);
                 var uniforms=crew.FindChildren("Uniform*","MeshInstance3D",true,false)
                     .Cast<MeshInstance3D>().Where(s=>s.IsVisibleInTree()).ToArray();
-                bool fullTeam=type is CarClass.Formula or CarClass.Truck;
+                bool fullTeam=type is CarClass.Formula or CarClass.Truck or CarClass.MonsterTruck;
                 Check(uniforms.Length==(fullTeam?17:11)+(repair?3:0),"complete team");
                 Check(uniforms.Select(s=>s.Name).Distinct().Count()==4,"four crew builds");
                 foreach(var suit in uniforms)
@@ -364,6 +364,7 @@ public partial class Studio
     void VerifyBankedService(RaceCar car)
     {
         Switch(examples.Single(t=>t.Name=="Highbank Oval").Copy());
+        car.DebrisHeight=world.HeightAt;
         var bank=layout.Road.First(s=>Math.Abs(s.Banking)>13.9f);
         int stops=0;
         float maxError=0;

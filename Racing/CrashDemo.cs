@@ -182,11 +182,13 @@ public sealed partial class HotLap
             probe.Response(contact,out float speed);
             // A truck can seldom reach the severe-impact threshold at
             // racing speed. A genuine damaging hit still warrants a demo tow.
-            float minimum=elapsed<6*120?32:elapsed<9*120 && _class!=CarClass.Truck?24:14;
-            // On a broad speedway the governed truck may only glance the wall.
-            // In the final three seconds accept a real damaging hit.
+            bool truck=_class is CarClass.Truck or CarClass.MonsterTruck or CarClass.StadiumTruck;
+            float minimum=elapsed<6*120?32:elapsed<9*120 && !truck?24:14;
+            // On a broad speedway a truck may only glance the wall. The two
+            // off-road chassis need a longer window to find a damaging hit.
+            int glanceAfter=_class==CarClass.Truck?15*120:12*120;
             if (speed < minimum * _car.ImpactResistance &&
-                (_class!=CarClass.Truck || elapsed<15*120 || _car.Impact(speed,0).damage==0)) return false;
+                (!truck || elapsed<glanceAfter || _car.Impact(speed,0).damage==0)) return false;
             _missSteer = steer;
             _breakaway = loss;
             _crashTicks = tick;
@@ -252,7 +254,9 @@ public sealed partial class HotLap
                 elapsed>=11*120 && (TryMissedTurn(0,elapsed,-side*.44f) ||
                     TryMissedTurn(.65f,elapsed,.55f) || TryMissedTurn(-.65f,elapsed,-.55f) ||
                     TryMissedTurn(0,elapsed,.32f*side) ||
-                    TryMissedTurn(.65f,elapsed,.32f) || TryMissedTurn(-.65f,elapsed,-.32f)))
+                    TryMissedTurn(.65f,elapsed,.32f) || TryMissedTurn(-.65f,elapsed,-.32f)) ||
+                elapsed>=12*120 && _class is (CarClass.MonsterTruck or CarClass.StadiumTruck) &&
+                    (TryMissedTurn(.55f,elapsed,-.28f) || TryMissedTurn(-.55f,elapsed,.28f)))
                 _approaching=false;
         }
         var previous = Position;

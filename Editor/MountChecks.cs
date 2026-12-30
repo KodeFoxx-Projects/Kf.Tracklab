@@ -267,7 +267,7 @@ public partial class Studio
             }
         }
         foreach(var kind in Enum.GetValues<CarClass>())
-        for(int v=0;v<(kind is CarClass.ClioCup or CarClass.M2CS ? 1:3);v++)
+        for(int v=0;v<Garage.ModelCount((int)kind);v++)
         {
             Transform3D? expected=null;
             foreach(bool female in new[]{false,true})

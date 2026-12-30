@@ -411,7 +411,8 @@ namespace TrackLab
                         Check(face.Material==material && walls.Face(middle+1,side).A==face.B,"straight wall join");
                         var normal=-side*V.UnitY;
                         var heading=new V(.96f,.28f*side*end);
-                        V Patch(V h)=>h*(end*car.Wheelbase*.5f)+SurfaceMap.Right(h)*(side*(car.HalfWidth-.27f));
+                        float shoulder=type switch { CarClass.MonsterTruck=>.545f, CarClass.StadiumTruck=>.159f, _=>.27f };
+                        V Patch(V h)=>h*(end*car.Wheelbase*.5f)+SurfaceMap.Right(h)*(side*(car.HalfWidth-shoulder));
                         var (sin,cos)=MathF.SinCos(degrees*MathF.PI/180);
                         V motion=speed*new V(cos,side*sin);
                         float yaw=.1f*side*end;
@@ -419,7 +420,7 @@ namespace TrackLab
                         race._state=State.Running;
                         race._beforeHeading=V.Normalize(heading-SurfaceMap.Right(heading)*(yaw/120));
                         // Place the wheel patch exactly at the join halfway through the step.
-                        race.Position=face.B+normal*.27f-(Patch(heading)+Patch(race._beforeHeading))*.5f+motion/240;
+                        race.Position=face.B+normal*shoulder-(Patch(heading)+Patch(race._beforeHeading))*.5f+motion/240;
                         race.Forward=heading;
                         race.RefreshContacts();
                         race.LocalWetness=wet;

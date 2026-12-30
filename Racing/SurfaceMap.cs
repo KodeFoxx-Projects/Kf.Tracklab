@@ -40,10 +40,27 @@ public sealed class SurfaceMap
         _layout = layout;
         _half = track.Width / 2;
         _clearance.Build(layout, _half, track.Forest,track.VenueId==Antwerp.Id);
+        void RoadWall(int i,int side)
+        {
+            var face=_clearance.Face(i,side);
+            if(face.Material==BarrierMaterial.Open) return;
+            // Same road-edge datum and visible wall tops as Facilities.DrawBarrier.
+            float height=face.Material switch
+            {
+                BarrierMaterial.SteelRail=>.91f,
+                BarrierMaterial.SteelFoam=>1.22f,
+                BarrierMaterial.Modular=>1.24f,
+                BarrierMaterial.PitEnd=>1.18f,
+                BarrierMaterial.Concrete when _clearance.Street=>3.41f, // catch fence
+                _=>1.12f
+            };
+            float Top(int k)=>layout.Road[k].HeightAtOffset(side*_clearance.Edge(k,side).Offset)+height;
+            Barriers.Add(face,Top(i),Top(i+1));
+        }
         for(int i=0;i<layout.Road.Length-1;i++)
         {
-            Barriers.Add(_clearance.Face(i,-1));
-            Barriers.Add(_clearance.Face(i,1));
+            RoadWall(i,-1);
+            RoadWall(i,1);
         }
         foreach(var wall in _clearance.PitWalls) Barriers.Add(wall);
         Barriers.AddStructures(track,layout,_clearance);

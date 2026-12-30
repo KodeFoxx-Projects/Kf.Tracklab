@@ -10,7 +10,10 @@ public partial class Studio
         ["Aldera GT", "Volante RS", "Mirage LM"],
         ["Kessel T8", "Ironvale RT", "Boreal HX"],
         ["Renault Clio Cup"],
-        ["BMW M2 CS Racing"]
+        ["BMW M2 CS Racing"],
+        ["Ridgeback","Nightjar","Breakwater","Firewatch","Copperhead",
+         "Icebreaker","Sandcat","Thunderhead","Sawtooth","Wild Comet"],
+        ["Apex Runner"]
     };
     static readonly string[][] Bodies =
     {
@@ -18,17 +21,22 @@ public partial class Studio
         ["GT coupé", "Widebody fastback", "Endurance prototype"],
         ["Cab-over", "Long-nose tractor", "High-roof cab"],
         ["Front-drive hatchback"],
-        ["Rear-drive coupé"]
+        ["Rear-drive coupé"],
+        ["Lifted pickup","Custom panel wagon","Marine fastback","Rescue truck","Twin-stack hot rod",
+         "Armoured utility","Desert buggy","Aero coupé","Forestry cab","Jet-tail racer"],
+        ["Spec V8 racer"]
     };
     static readonly string[] Patterns = ["Twin stripe","Chevron","Diagonal","Apex fade","Checker","Lightning","Offset","Sweep","Pulse","Comet"];
     static readonly string[] Channels = ["Primary","Secondary","Detail"];
     static readonly string[] Swatches = ["131627","f6f7fb","c0c6d6","ff302e","ff8714","ffdc13","adff31","00a876","03e3ec","187bff","3c35b9","9751ff","ff61ae"];
     int ClassId=>(int)carClass;
-    // Order by driving challenge. The IDs used by saved garages, laps and
-    // replay files stay independent of the order shown in the selector.
-    static readonly string[] CarNames = { "Formula", "GT", "Truck", "Clio Cup", "M2 CS" };
-    static readonly CarClass[] ClassOrder=[CarClass.ClioCup,CarClass.M2CS,CarClass.Truck,CarClass.GT,CarClass.Formula];
-    static readonly string[] ClassLabels=Array.ConvertAll(ClassOrder,car=>CarNames[(int)car]);
+    // Keep saved class IDs and the five existing shortcut positions stable.
+    static readonly string[] CarNames = { "Formula", "GT", "Truck", "Clio Cup", "M2 CS", "Monster Truck", "Stadium Truck" };
+    static readonly CarClass[] ClassOrder=[CarClass.ClioCup,CarClass.M2CS,CarClass.Truck,CarClass.GT,CarClass.Formula,
+        CarClass.MonsterTruck,CarClass.StadiumTruck];
+    static readonly string[] ClassLabels=Array.ConvertAll(ClassOrder,car=>car switch {
+        CarClass.MonsterTruck=>"Monster", CarClass.StadiumTruck=>"Stadium", _=>CarNames[(int)car]
+    });
     int ClassTab=>Array.IndexOf(ClassOrder,carClass);
     int Variant=>garage.Variant(ClassId);
     int Pattern=>garage.Pattern(ClassId);
@@ -176,11 +184,20 @@ public partial class Studio
         if(driverDraft!=null) { AimPortrait(); return; }
         var lens=showroom.GetCamera3D();
         bool truck=carClass==CarClass.Truck;
-        var center=Vector3.Up*(truck?1.38f:carClass==CarClass.Formula?.55f:.69f);
+        var center=Vector3.Up*(carClass switch {
+            CarClass.MonsterTruck=>1.88f, CarClass.StadiumTruck=>1.13f, CarClass.Truck=>1.38f,
+            CarClass.Formula=>.55f, _=>.69f
+        });
         var position=new Vector3(MathF.Sin(showroomYaw)*MathF.Cos(showroomPitch),MathF.Sin(showroomPitch),
             -MathF.Cos(showroomYaw)*MathF.Cos(showroomPitch));
         float longitudinal=Math.Abs(MathF.Cos(showroomYaw))*MathF.Sin(showroomPitch);
-        float fit=truck?5.85f+.85f*longitudinal:carClass is CarClass.ClioCup or CarClass.M2CS?3.42f+2.18f*longitudinal*longitudinal:3.85f+2.55f*longitudinal*longitudinal;
+        float fit=carClass switch {
+            CarClass.MonsterTruck=>5.9f+2.5f*Math.Abs(MathF.Sin(showroomPitch)),
+            CarClass.StadiumTruck=>4.25f+2f*Math.Abs(MathF.Sin(showroomPitch)),
+            CarClass.Truck=>5.85f+.85f*longitudinal,
+            CarClass.ClioCup or CarClass.M2CS=>3.42f+2.18f*longitudinal*longitudinal,
+            _=>3.85f+2.55f*longitudinal*longitudinal
+        };
         if(workshopHelmet && previewCar!=null)
         {
             center=previewCar.DriverHead;
@@ -189,7 +206,7 @@ public partial class Studio
         else if (inspectDriver && previewCar!=null)
         {
             center=previewCar.DriverHead-Vector3.Up*.1f;
-            fit=truck?1.72f:1.28f;
+            fit=truck || carClass==CarClass.MonsterTruck?1.72f:1.28f;
         }
         lens.SetOrthogonal(fit,.1f,70);
         lens.LookAtFromPosition(center+position*11,center);
@@ -359,7 +376,10 @@ public partial class Studio
         }
         Box(new Rect2(x,y+173,5,30),Accent,2);
         Label(CurrentModel.ToUpperInvariant(),x+19,y+186,32,Text,display);
-        Label(Bodies[ClassId][Variant],stage.End.X-16,y+188,14,Dim,medium,1);
+        string bodyStyle=Bodies[ClassId][Variant];
+        if(carClass is CarClass.MonsterTruck or CarClass.StadiumTruck)
+            bodyStyle=$"{CarNames[ClassId]}   /   {bodyStyle}";
+        Label(bodyStyle,stage.End.X-16,y+188,14,Dim,medium,1,300);
         Register(stage,()=>drag=Drag.Turntable);
         Label(usingPad?"Right stick   Rotate":"Drag to rotate",x+17,y+439,13,Dim);
         Button(new(stage.End.X-173,y+421,120,33),inspectDriver?"Show car":"See driver",()=>{
@@ -374,15 +394,31 @@ public partial class Studio
         workshopButton=new(x+left-250,y+471,250,34);
         Button(workshopButton,"Designs, sponsors & helmet",OpenWorkshop,"palette",true,
             $"Edit driver, helmet and number  ·  {RaceDesigns.Count} designs, {Garage.SponsorCount} sponsors");
-        if(Garage.ModelCount(ClassId)==1)
-        {
-            Box(new(x,y+511,left,42),Ink,7);
-            Label(carClass==CarClass.ClioCup?"200 bhp   /   5-speed   ·   Forgiving over kerbs":"365 PS   /   7-speed DCT   ·   Power on corner exit",x+16,y+532,15,Text,bold);
-        }
-        else Choice(new Rect2(x,y+511,left,42),ModelNames[ClassId],Variant,i=>
+        void SelectBody(int i)
         {
             garage.SelectVariant(ClassId,i); ShowCar(carClass); SaveGarage();
-        });
+        }
+        if(carClass==CarClass.MonsterTruck)
+        {
+            // Ten reachable targets without a scrolling list or a second menu.
+            const float cell=(left-4*5)/5;
+            for(int i=0;i<ModelNames[ClassId].Length;i++)
+            {
+                int modelId=i;
+                var button=new Rect2(x+i%5*(cell+5),y+510+i/5*35,cell,31);
+                Button(button,ModelNames[ClassId][i],()=>SelectBody(modelId),primary:i==Variant);
+            }
+        }
+        else if(Garage.ModelCount(ClassId)==1)
+        {
+            Box(new(x,y+511,left,42),Ink,7);
+            Label(carClass switch {
+                CarClass.ClioCup=>"200 bhp   /   5-speed   ·   Forgiving over kerbs",
+                CarClass.StadiumTruck=>"Spec V8   /   Long-travel suspension   ·   Built for jumps",
+                _=>"365 PS   /   7-speed DCT   ·   Power on corner exit"
+            },x+16,y+532,15,Text,bold);
+        }
+        else Choice(new Rect2(x,y+511,left,42),ModelNames[ClassId],Variant,SelectBody);
         float col=x+left+32, width=r-col;
         if(mixing) PaintMixer(col,y+90,width);
         else

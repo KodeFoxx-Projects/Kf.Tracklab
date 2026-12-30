@@ -18,8 +18,8 @@ public partial class Studio
         try
         {
             foreach(var model in Enum.GetValues<CarClass>())
-            // Deliberately pass all three indices. Single-model classes normalize to 0.
-            for(int variant=0;variant<3;variant++)
+            // Exercise every body. Keep testing normalization on single-model classes.
+            for(int variant=0;variant<Math.Max(3,Garage.ModelCount((int)model));variant++)
             foreach(bool female in new[]{true,false})
             {
                 car.Setup(model,variant,female);

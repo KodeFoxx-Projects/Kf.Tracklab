@@ -445,7 +445,7 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
                 // Older v1 tracks predate forest, kerb colours, elevation and banking.
                 if (type.Type == typeof(Circuit) && property.Name is "forest" or "kerbStripe" or "kerbBand"
                     or "kerbAccent" or "pattern" or "kerbEmblem" or "kerbMark" or "flag" or "venueId" or "venueName" or "speedway"
-                    or "props" or "rivers" or "land" or "sculpt" or "venuePaving" or "paving" or "patchSeed" or "dressingSeed"
+                    or "dirtCourse" or "props" or "rivers" or "land" or "sculpt" or "venuePaving" or "paving" or "patchSeed" or "dressingSeed"
                     or "startDistance" or "pitEntryDistance" or "pitExitDistance" or "woodlandStyle") continue;
                 if (type.Type == typeof(TrackProp) && property.Name is "width" or "length" or "treeVariant" or "shape") continue;
                 if (type.Type == typeof(LandRecipe) && property.Name is "shape") continue;

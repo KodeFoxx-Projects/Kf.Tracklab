@@ -18,6 +18,8 @@ public partial class RaceCar
         {
             CarClass.Formula=>new Vector2(.88f,2.51f),
             CarClass.Truck=>new Vector2(1.18f,2.87f),
+            CarClass.MonsterTruck=>new Vector2(1.20f,2.82f),
+            CarClass.StadiumTruck=>new Vector2(1.10f,2.31f),
             CarClass.ClioCup=>new Vector2(.9f,2.025f),
             CarClass.M2CS=>new Vector2(.927f,2.23f),
             _=>new Vector2(.95f,2.27f)
@@ -68,7 +70,10 @@ public partial class RaceCar
         var target=panel?.Current??_currentBody;
         bool rear=hitZ>0;
         var centre=new Vector2(half.X*x,half.Y*hitZ*(1-.23f*Math.Abs(x)));
-        float roof=_model==CarClass.Truck?1.36f:_model==CarClass.Formula?.79f:.96f;
+        float roof=_model switch {
+            CarClass.Truck=>1.36f, CarClass.Formula=>.79f,
+            CarClass.MonsterTruck=>2.48f,CarClass.StadiumTruck=>1.47f,_=>.96f
+        };
         float scrape=Mathf.SmoothStep(.44f,.98f,Math.Abs(x));
         using var arrays=target.SurfaceGetArrays(0);
         using var sourceVertices=arrays[(int)Mesh.ArrayType.Vertex];

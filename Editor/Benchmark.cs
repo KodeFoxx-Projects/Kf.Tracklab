@@ -99,11 +99,16 @@ public partial class Studio
     {
         orbitTime=benchmarkTime*.000001f;
         float u=Mathf.SmoothStep(0,1,(benchmarkTime%ShotUs)/(float)ShotUs);
-        bool truck=carClass==CarClass.Truck;
-        float size=truck?1.42f:1;
+        var (size,widen)=carClass switch {
+            CarClass.MonsterTruck=>(1.7f,7f),
+            CarClass.StadiumTruck=>(1.19f,2f),
+            CarClass.Truck=>(1.42f,7f),
+            _=>(1f,0f)
+        };
         var side=SurfaceMap.Right(front);
         var centre=displayCar!.Position;
         var aim=centre+Vector3.Up*(carClass switch {
+            CarClass.MonsterTruck=>1.25f, CarClass.StadiumTruck=>.96f,
             CarClass.Truck=>1.03f, CarClass.ClioCup=>.73f, CarClass.M2CS=>.69f,
             CarClass.GT=>.59f, _=>.48f
         });
@@ -133,7 +138,7 @@ public partial class Studio
         var eye=World(spot,Math.Max(centre.Y,world.HeightAt(spot))+height);
         // Leave the bottom edge clear for the progress overlay, including
         // the taller cab and any narrow, vertically stretched windows.
-        if(truck) fov+=7;
+        fov+=widen;
         float fit=Math.Max(1,1.35f*Size.Y/Math.Max(1,Size.X));
         camera.SetPerspective(Mathf.RadToDeg(2*MathF.Atan(MathF.Tan(Mathf.DegToRad(fov*.5f))*fit)),.17f,4100);
         camera.LookAtFromPosition(eye,aim);

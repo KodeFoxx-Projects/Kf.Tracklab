@@ -128,7 +128,8 @@ public partial class RaceCar
     void FitOutlets()
     {
         _outlets=new Node3D { Name="Exhaust", Visible=false };
-        AddChild(_outlets);
+        if(_model is CarClass.MonsterTruck or CarClass.StadiumTruck) _chassis.AddChild(_outlets);
+        else AddChild(_outlets);
         _pipes=new(4);
         // Integrate light through a small depth-tested volume. The pipe
         // seen end-on still has a hot core and a fading outer edge.
@@ -203,7 +204,10 @@ public partial class RaceCar
             Mouth(_variant==2?new(0,.47f,2.404f):new(0,.477f,2.339f),new(0,.09f,1),.093f,.43f);
         else for(int side=-1;side<=1;side+=2)
         {
-            if(_model==CarClass.M2CS)
+            if(_model is CarClass.MonsterTruck or CarClass.StadiumTruck)
+                Mouth(new(side*.394f,_model==CarClass.MonsterTruck?1.74f:.8f,
+                    _model==CarClass.MonsterTruck?2.82f:2.34f),Vector3.Back,.103f,.47f);
+            else if(_model==CarClass.M2CS)
             {
                 Mouth(new(side*.373f,.196f,2.269f),Vector3.Back,.063f,.34f);
                 Mouth(new(side*.507f,.196f,2.269f),Vector3.Back,.061f,.27f);

@@ -7,7 +7,7 @@ public sealed partial class HotLap
 {
     // Game tuning. Effective heave frequency (Hz), damping ratio, usable bump
     // travel (m). Cab motion on the truck is separate from axle suspension.
-    readonly record struct Ride(float Hz,float Damping,float Travel);
+    readonly record struct Ride(float Hz,float Damping,float Travel,float Droop=0);
     Ride Suspension => _class switch
     {
         CarClass.Formula=>new(5,.78f,.035f),
@@ -15,6 +15,10 @@ public sealed partial class HotLap
         CarClass.M2CS=>new(2.8f,.68f,.080f),
         CarClass.ClioCup=>new(2.5f,.66f,.090f),
         CarClass.Truck=>new(2.1f,.60f,.135f),
+        // Effective wheel travel, not a measured damper motion ratio. The
+        // stadium heave combines .457 m front and .610 m rear wheel travel.
+        CarClass.MonsterTruck=>new(1.65f,.73f,.45f,.30f),
+        CarClass.StadiumTruck=>new(1.9f,.69f,.315f,.2185f),
         _=>throw new ArgumentOutOfRangeException(nameof(_class))
     };
 
@@ -23,7 +27,7 @@ public sealed partial class HotLap
     internal float FlightRoll { get; private set; }
     internal float Compression { get; private set; }
     float _verticalSpeed, _bumpSpeed;
-    V _flightVelocity;
+    V _flightVelocity, _flightHeight;
 
     // Filter the actual cross-section over an 8 m approach and departure.
     // Avoid deriving acceleration from individual ~2 m mesh joints. On a
@@ -58,7 +62,7 @@ public sealed partial class HotLap
         {
             float bump=omega*(omega*Compression+2*spring.Damping*_bumpSpeed);
             _bumpSpeed-=dt*bump;
-            Compression=Math.Clamp(Compression+dt*_bumpSpeed,-spring.Travel,spring.Travel);
+            Compression=Math.Clamp(Compression+dt*_bumpSpeed,spring.Droop>0?-spring.Droop:-spring.Travel,spring.Travel);
             if(Math.Abs(Compression)<.00005f && Math.Abs(_bumpSpeed)<.001f) Compression=_bumpSpeed=0;
             normalGrip+=_car.Grip*Math.Clamp(bump/Gravity,-.25f,1);
         }
@@ -111,7 +115,9 @@ public sealed partial class HotLap
         _velocity=V.Dot(_flightVelocity,Forward);
         SideSpeed=V.Dot(_flightVelocity,SurfaceMap.Right(Forward));
         var contact=SurfaceMap.Project(_layout.Road,Position,_road.Index);
-        float delta=dt*(_verticalSpeed-.5f*gravity*dt)+(floor-FloorHeight(contact));
+        float rise=dt*(_verticalSpeed-.5f*gravity*dt);
+        _flightHeight=new(floor+Lift,floor+Lift+rise);
+        float delta=rise+(floor-FloorHeight(contact));
         _verticalSpeed-=gravity*dt;
         // Pitch follows the free trajectory rather than the road underneath.
         FlightPitch=float.Lerp(FlightPitch,MathF.Atan2(_verticalSpeed,Math.Max(1,_flightVelocity.Length())),Math.Min(1,dt*4));
@@ -120,18 +126,66 @@ public sealed partial class HotLap
         BrakeLimited=TractionLimited=false;
         for(int i=0;i<4;i++)
         {
-            var arm=Forward*((i<2?.5f:-.5f)*_car.Wheelbase)+SurfaceMap.Right(Forward)*((i%2==0?-.84f:.84f)*_car.HalfWidth);
+            var arm=Forward*((i<2?.5f:-.5f)*_car.Wheelbase)+SurfaceMap.Right(Forward)*(i%2==0?-_car.HalfTrack:_car.HalfTrack);
             _patches[i]=_patches[i] with {Position=Position+arm,Velocity=_flightVelocity+SurfaceMap.Right(arm)*YawRate,
                 Load=0,Utilisation=0,LongitudinalSlip=0,LateralSlip=0,Joint=0};
             if(!_predictingCrash) _wheelTravel[i]+=dt*_velocity;
         }
-        if(Lift>0) return;
+        var spring=Suspension;
+        if(Lift>0)
+        {
+            // Unloaded long-travel axles extend towards the droop stop.
+            // Keep the extension on touchdown so short hops and landings
+            // share the same continuous spring pose as the airborne frame.
+            if(spring.Droop>0)
+            {
+                float omega=2*MathF.PI*spring.Hz;
+                _bumpSpeed-=dt*omega*(omega*(Compression+spring.Droop)+2*spring.Damping*_bumpSpeed);
+                Compression=Math.Clamp(Compression+dt*_bumpSpeed,-spring.Droop,spring.Travel);
+                if(Compression<=-spring.Droop) _bumpSpeed=0;
+            }
+            return;
+        }
 
         _bumpSpeed=Math.Max(0,-delta/dt);
         _verticalSpeed=0;
         // Only a landing that exhausts suspension energy capacity adds stress.
-        var spring=Suspension;
         float limit=2*MathF.PI*spring.Hz*spring.Travel*(1+spring.Damping);
+        if(spring.Droop>0)
+        {
+            // Compare the flying wheel plane with the road under each tyre.
+            // A missing corner cannot take the initial load. Transfer its
+            // share to the tyres within compression reach of first contact.
+            Span<float> gap=stackalloc float[4];
+            int first=-1;
+            float pitch=MathF.Sin(FlightPitch)*_car.Wheelbase*.5f;
+            float roll=MathF.Sin(FlightRoll)*_car.HalfTrack;
+            for(int i=0;i<4;i++)
+            {
+                if(Wheel(i) is WheelDamage.Detached or WheelDamage.Hanging)
+                {
+                    gap[i]=float.PositiveInfinity;
+                    continue;
+                }
+                var patch=SurfaceMap.Project(_layout.Road,_patches[i].Position,contact.Index);
+                gap[i]=(i<2?pitch:-pitch)+(i%2==0?-roll:roll)-FloorHeight(patch);
+                if(first<0 || gap[i]<gap[first]) first=i;
+            }
+            if(first<0) return;
+            float support=0;
+            for(int i=0;i<4;i++)
+            {
+                float travel=spring.Travel;
+                if(_class==CarClass.StadiumTruck) travel=i<2?.27f:.36f;
+                if(i==SuspensionWheel || Wheel(i)!=WheelDamage.Intact) travel*=.55f;
+                float usable=Math.Max(0,travel-(gap[i]-gap[first]));
+                support+=usable*usable;
+            }
+            float capacity=2*MathF.PI*spring.Hz*(1+spring.Damping)*.5f*MathF.Sqrt(support);
+            float overload=_bumpSpeed*_bumpSpeed/(capacity*capacity)-1;
+            if(overload>0) AddKerbStress(.42f*overload,first%2,first);
+            return;
+        }
         float excess=Math.Max(0,_bumpSpeed*_bumpSpeed/(limit*limit)-1);
         if(excess>0) AddKerbStress(.18f*excess,contact.Offset<0?0:1);
     }

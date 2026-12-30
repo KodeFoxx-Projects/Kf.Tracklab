@@ -197,6 +197,7 @@ public partial class CircuitWorld : Node3D
             varying float elevation;
             varying float road_distance;
             varying float paving;
+            uniform bool dirt_course = false;
             uniform vec3 pavement; // half width, concrete panel length, repair seed
             // Linear samples here are used as masks and luminance detail.
             uniform sampler2D aggregate_map : filter_linear_mipmap, repeat_enable;
@@ -594,6 +595,12 @@ public partial class CircuitWorld : Node3D
                         // Offset aggregate and directional marks remain visible
                         // under rubber and rain without moving a contact edge.
                         rgb+=clamp(chip.g-.37,-.29,.29)*.16*work_area(section)*(1.-smoothstep(.18,.6,px));
+                    }
+                    if(dirt_course) {
+                        float line = smoothstep(.08,.19,abs(abs(UV.y)-.23+.05*mottling));
+                        rgb = vec3(.34,.18,.085) * (.79+.33*line+.19*mottling+.28*grains+.12*fleck);
+                        if(surface_detail && !plan && px<.56)
+                            rgb+=.13*(swatch(2.,7.,local,5.,px)-.5)*(1.-smoothstep(.18,.56,px));
                     }
                     float side = abs(UV.y);
                     rgb += 0.029 * smoothstep(.57,.86,side);
@@ -1102,6 +1109,7 @@ public partial class CircuitWorld : Node3D
         if(postcard) AerialHaze(0);
         _roadLength=layout.Length;
         _wearRoad=layout.Road;
+        _finish.SetShaderParameter("dirt_course",c.DirtCourse);
         _finish.SetShaderParameter("pavement",new Vector3(c.Width*.5f,RoadPaving.SlabLength,RoadPaving.Pattern(c)));
         float dressing = (float)RoadPaving.Dressing(c);
         _finish.SetShaderParameter("dressing",dressing);

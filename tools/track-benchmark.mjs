@@ -40,8 +40,8 @@ if (!game || options.length!==[warmWet,stopOnInvalid,disableSync,zolder,woodland
     zolder && woodland ||
     zolder && (seconds!=='62' || car!=='1' || profile!=='native' || warmWet) ||
     !/^\d{3,5}x\d{3,5}$/.test(size) || !['balanced','low','native'].includes(profile)
-    || !/^(?:[1-9]\d|1[0-9]{2})$/.test(seconds) || !/^[0-4]$/.test(car)) {
-    throw Error('Usage: node tools/track-benchmark.mjs GAME [1920x1080] [balanced|low|native] [10–199 seconds] [0|1|2|3|4] [--warm-wet] [--stop-on-invalid] [--disable-vsync] [--render-stats] [--woodland-matrix]\nThe woodland matrix covers Circuit Zolder, Kyalami and Spa-Francorchamps. For the separate Zolder test use GAME 1280x800 native 62 1 with --zolder-recovery or --zolder-rear instead of --warm-wet.');
+    || !/^(?:[1-9]\d|1[0-9]{2})$/.test(seconds) || !/^[0-6]$/.test(car)) {
+    throw Error('Usage: node tools/track-benchmark.mjs GAME [1920x1080] [balanced|low|native] [10–199 seconds] [0|1|2|3|4|5|6] [--warm-wet] [--stop-on-invalid] [--disable-vsync] [--render-stats] [--woodland-matrix]\nThe woodland matrix covers Circuit Zolder, Kyalami and Spa-Francorchamps. For the separate Zolder test use GAME 1280x800 native 62 1 with --zolder-recovery or --zolder-rear instead of --warm-wet.');
 }
 const dir=mkdtempSync(resolve('TrackLab-benchmark-'));
 console.log('Private local benchmark logs in',basename(dir));
@@ -54,7 +54,7 @@ const routes={
     Spa:['--track=4','Spa-Francorchamps'], Heathrow:['--venue=heathrow','Heathrow GP'],
     Antwerp:['--venue=antwerp','Antwerp GP']
 };
-const carClass=['Formula','GT','Truck','ClioCup','M2CS'][car];
+const carClass=['Formula','GT','Truck','ClioCup','M2CS','MonsterTruck','StadiumTruck'][car];
 matrix: for (const venue of venues) {
     const [route,trackName]=routes[venue];
     const weather=zolder ? ['wet',rear?'primed':'repeat','dry'] : ['dry','wet'];

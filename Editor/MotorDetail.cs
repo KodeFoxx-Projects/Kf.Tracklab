@@ -21,7 +21,8 @@ public partial class TrackAudio
             car.Speed<18 || car.Rpm<.61f || car.Throttle<.74f || car.Brake>.1f) return 0;
         int chance=model switch
         {
-            CarClass.GT=>44, CarClass.Formula=>19, CarClass.M2CS=>32, CarClass.ClioCup=>16, _=>0
+            CarClass.GT=>44, CarClass.Formula=>19, CarClass.M2CS=>32, CarClass.ClioCup=>16,
+            CarClass.MonsterTruck=>53,CarClass.StadiumTruck=>37,_=>0
         };
         // Use the lap and road sector instead of consuming simulation RNG.
         int eventId=(int)(car.SceneStation/23)+car.Lap*113+previousGear*47+(int)model*17;
