@@ -1,18 +1,18 @@
 # Handover · Issue #321
 
-- **Status:** `blocked`
+- **Status:** `handed-off`
 - **Version / Branch:** `0.7` (`release/0.7`)
-- **Commit:** `55e53a894479` (`55e53a894479641556ca2bc95ca481a957754b5e7a602ad8605c68a25a0a5133`)
-- **Last updated by:** `codex-windows` on `windows` at `20261230T111456Z`
+- **Commit:** `95422873ba9f` (`95422873ba9fe6df0b7dd6e057bfd80f2649975c61a49fd92f236853efcda91f`)
+- **Last updated by:** `codex-windows` on `windows` at `20261230T173534Z`
 
 ## What is done
-Player wants a new 35 second cinematic with original score, returning favourites and fresh action from 0.7. Shot brief in comment 8218468465. Production has not begun.
+Opening complete, 3 of 3, closed. 35 seconds, 17 shots and an original score.
 
 ## Next steps for the incoming model
-- [ ] Finish 195 294 313 before producing the film. Use motion cuts linking the seeded bridge, Fun Cup, British circuits, truck landing and familiar pits, wet chase, recovery and Kyalami. Then 322 with GIF banner, then stable 0.7.
+- [ ] Use stable 0.7 for listening feedback in 195.
 
 ## Verified checks
-- Only the brief is posted. No footage or music approved.
+- Windows real time probe, decoded engineer line, eight control runs on Windows and both Mac architectures. Same film verified inside and outside both ZIPs.
 
 ## Key files & links
-- `https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/321#issuecomment-8218468465`
+- `https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/321#issuecomment-8223802921`
