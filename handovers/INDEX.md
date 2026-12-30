@@ -13,4 +13,5 @@ handover via `tools/qa_sync.py handover` before ending a session or switching ma
 | [#313](issue-313/LATEST.md) | `blocked` | `0.7` | `ac2b1f0026` | `codex-windows` | `20261230T114612Z` | Check hosted release workflow 52743154517. On a real Mac GPU compare 9606f42 and 321bce9 on Zolder, Kyalami and Woodland at 1280x800 Balanced. Post results to issue 313. Keep player evidence under 195. |
 | [#315](issue-315/LATEST.md) | `handed-off` | `0.7` | `60ee87c07a` | `codex-windows` | `20261230T105545Z` | Keep paired evidence from issue 315 as baseline when testing future driver changes. |
 | [#321](issue-321/LATEST.md) | `handed-off` | `0.7` | `95422873ba` | `codex-windows` | `20261230T173507Z` | Use stable 0.7 for listening feedback in 195. |
+| [#322](issue-322/LATEST.md) | `handed-off` | `0.7` | `95422873ba` | `codex-windows` | `20261230T173514Z` | Use v0.7 as the baseline for 0.8. |
 | [#323](issue-323/LATEST.md) | `handed-off` | `0.7` | `55e53a8944` | `codex-windows` | `20261230T111327Z` | Keep hands-on crash comparison open under 195 P48. |
