@@ -1,0 +1,11 @@
+{
+  "schema": "tracklab-qa-promotion-v1",
+  "version": "0.7",
+  "sha": "60ee87c07a324c3ddc2f3720c5ca282463099422276c8461f5e884d6eb4b809f",
+  "fromBranch": "qa/0.7",
+  "toBranch": "qa/main",
+  "promotedAtUtc": "20261230T105540Z",
+  "platform": "windows",
+  "linkedArtifacts": [],
+  "note": "AI correction after 130AK. Windows full racing, 366 matched trials and 22 checks passed. Hosted package jobs pending."
+}
