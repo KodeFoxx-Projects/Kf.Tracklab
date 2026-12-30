@@ -6,7 +6,7 @@ handover via `tools/qa_sync.py handover` before ending a session or switching ma
 | Issue | Status | Version | Commit | Agent | Updated (UTC) | Next Step |
 | --- | --- | --- | --- | --- | --- | --- |
 | [#115](issue-115/LATEST.md) | `handed-off` | `0.7` | `bf91f9147d` | `codex-windows` | `20261230T091114Z` | No open work. Keep engine error detection active and reopen on recurrence. |
-| [#195](issue-195/LATEST.md) | `ready-for-qa` | `0.7` | `55e53a8944` | `codex-windows` | `20261230T111435Z` | Complete P01 P37 P40 P48 P57 P58 on the specified hardware. Keep Mac and Windows evidence distinct. |
+| [#195](issue-195/LATEST.md) | `ready-for-qa` | `0.7` | `95422873ba` | `codex-windows` | `20261230T173520Z` | Keep P01, P37, P40, P48, P57 and P58 open until checked on actual hardware. |
 | [#294](issue-294/LATEST.md) | `handed-off` | `0.7` | `55e53a8944` | `codex-windows` | `20261230T114605Z` | Keep hands-on Mac launches and controls with 195. No remaining profile work. |
 | [#295](issue-295/LATEST.md) | `handed-off` | `0.7` | `bf91f9147d` | `codex-windows` | `20261230T091823Z` | Physical speaker and headphone QA remains in issue 195 P58. |
 | [#307](issue-307/LATEST.md) | `handed-off` | `0.7` | `89f777cf10` | `codex-windows` | `20261230T105209Z` | See issue 195 P57 and P58 for controller and listening checks. |

@@ -1,0 +1,22 @@
+{
+  "schema": "tracklab-qa-handover-v1",
+  "issue": 195,
+  "status": "ready-for-qa",
+  "version": "0.7",
+  "sourceBranch": "release/0.7",
+  "sha": "95422873ba9fe6df0b7dd6e057bfd80f2649975c61a49fd92f236853efcda91f",
+  "agent": "codex-windows",
+  "platform": "windows",
+  "updatedAtUtc": "20261230T173520Z",
+  "summary": "Public v0.7 build 131. Remaining physical tests move into the 0.8 player feedback round.",
+  "nextSteps": [
+    "Keep P01, P37, P40, P48, P57 and P58 open until checked on actual hardware."
+  ],
+  "verified": [
+    "52 of 58 physical checks complete. Automated native checks 10 of 10 recorded separately."
+  ],
+  "blockers": [],
+  "references": [
+    "https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/195#issuecomment-8229177341"
+  ]
+}
