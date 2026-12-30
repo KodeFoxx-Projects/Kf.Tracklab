@@ -1,0 +1,13 @@
+{
+  "schema": "tracklab-qa-media-v1",
+  "sha": "380e0d0748aa148b8f3b3d4c6388013da32041430853ad057815e47ffc7e3253",
+  "platform": "windows",
+  "recordedAtUtc": "20261230T101747Z",
+  "caption": "Windows 0.7 Debug. Zolder 960x600, Formula, synthetic untimed comparison fixture, paused. Mouse, keyboard and simulated pad.",
+  "files": [
+    "commits/380e0d0748aa148b8f3b3d4c6388013da32041430853ad057815e47ffc7e3253/media/windows-20261230T101747Z-Dev-AiMemory.png",
+    "commits/380e0d0748aa148b8f3b3d4c6388013da32041430853ad057815e47ffc7e3253/media/windows-20261230T101747Z-Dev-PauseTelemetry.png",
+    "commits/380e0d0748aa148b8f3b3d4c6388013da32041430853ad057815e47ffc7e3253/media/windows-20261230T101747Z-Dev-PauseTiming.png",
+    "commits/380e0d0748aa148b8f3b3d4c6388013da32041430853ad057815e47ffc7e3253/media/windows-20261230T101747Z-Dev-PauseTools.png"
+  ]
+}
