@@ -1,0 +1,14 @@
+{
+  "schema": "tracklab-qa-media-v1",
+  "sha": "bd0d558b2cb8699b9c6632bf37ef5d86173211b82607ba470e32899239fb743b",
+  "platform": "windows",
+  "recordedAtUtc": "20261230T101245Z",
+  "caption": "Five player-supplied Fun Cup modelling references for issue 317. External photographs for review, not game captures.",
+  "files": [
+    "commits/bd0d558b2cb8699b9c6632bf37ef5d86173211b82607ba470e32899239fb743b/media/windows-20261230T101245Z-FunCup-Ref-1.png",
+    "commits/bd0d558b2cb8699b9c6632bf37ef5d86173211b82607ba470e32899239fb743b/media/windows-20261230T101245Z-FunCup-Ref-2.png",
+    "commits/bd0d558b2cb8699b9c6632bf37ef5d86173211b82607ba470e32899239fb743b/media/windows-20261230T101245Z-FunCup-Ref-3.png",
+    "commits/bd0d558b2cb8699b9c6632bf37ef5d86173211b82607ba470e32899239fb743b/media/windows-20261230T101245Z-FunCup-Ref-4.png",
+    "commits/bd0d558b2cb8699b9c6632bf37ef5d86173211b82607ba470e32899239fb743b/media/windows-20261230T101245Z-FunCup-Ref-5.png"
+  ]
+}
