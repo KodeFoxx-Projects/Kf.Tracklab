@@ -1,0 +1,47 @@
+{
+  "schema": "tracklab-qa-verify-v1",
+  "sha": "55e53a894479641556ca2bc95ca481a957754b5e7a602ad8605c68a25a0a5133",
+  "platform": "windows",
+  "tag": "recovery-player",
+  "recordedAtUtc": "20261230T111048Z",
+  "passed": 6,
+  "failed": 0,
+  "checks": [
+    {
+      "check": "session",
+      "ok": true,
+      "summary": "Player 0.7-20261229.141855, clean shutdown",
+      "seconds": 29.23
+    },
+    {
+      "check": "director-replay",
+      "ok": true,
+      "summary": "Player 0.7-20261229.141855, clean shutdown",
+      "seconds": 8.76
+    },
+    {
+      "check": "autosave",
+      "ok": true,
+      "summary": "Player 0.7-20261229.141855, clean shutdown",
+      "seconds": 8.39
+    },
+    {
+      "check": "club",
+      "ok": true,
+      "summary": "Player 0.7-20261229.141855, clean shutdown",
+      "seconds": 7.45
+    },
+    {
+      "check": "pit-crew",
+      "ok": true,
+      "summary": "Player 0.7-20261229.141855, clean shutdown",
+      "seconds": 8.9
+    },
+    {
+      "check": "engine",
+      "ok": true,
+      "summary": "Player 0.7-20261229.141855, clean shutdown",
+      "seconds": 32.56
+    }
+  ]
+}
