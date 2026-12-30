@@ -17,15 +17,9 @@ import tempfile
 import zipfile
 
 from check_archives import MAC_EXE, WIN_EXE, inspect_archive, native_command, require, sha256
+from release_cut import project_series
 
 ROOT = Path(__file__).resolve().parents[1]
-
-
-def project_series() -> str:
-    project = (ROOT / "project.godot").read_text(encoding="utf-8")
-    match = re.search(r'^config/build_id="(\d+\.\d+)-\d{8}\.\d{6}"$', project, re.M)
-    require(match is not None, "Missing config/build_id in project.godot")
-    return match.group(1)
 
 
 def detect_repo(explicit: str | None) -> str:

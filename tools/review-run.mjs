@@ -9,7 +9,7 @@ const root = process.platform === 'win32' ? env.APPDATA || join(homedir(), 'AppD
     : process.platform === 'darwin' ? join(homedir(), 'Library', 'Application Support')
     : env.XDG_DATA_HOME || join(homedir(), '.local', 'share');
 const project = readFileSync(new URL('../project.godot', import.meta.url), 'utf8');
-const profile = project.match(/^config\/custom_user_dir_name="(TrackLab-\d+\.\d+\/(?:Release|Preview))"$/m)?.[1];
+const profile = project.match(/^config\/custom_user_dir_name="(TrackLab-\d+(?:\.\d+){1,3}\/(?:Release|Preview))"$/m)?.[1];
 if (!profile) throw new Error('Missing versioned TrackLab profile in project.godot');
 const defaultRuns = join(root, profile, 'runs');
 
@@ -492,7 +492,7 @@ function formatText(data) {
 
 function formatJson(data) {
     const { file, counts, tv, editor, rebuilds, first, startup, last, skipped, ended, samples, loads } = data;
-    const build = startup?.message.match(/\(([0-9]{1,2}\.[0-9]{1,2}-[0-9]{8}\.[0-9]{6})\)/)?.[1] ?? null;
+    const build = startup?.message.match(/\(([0-9]+(?:\.[0-9]+){1,3}-[0-9]{8}\.[0-9]{6})\)/)?.[1] ?? null;
     return {
         file: safe(basename(file)),
         startedUtc: first ? new Date(first.utc).toISOString() : null,

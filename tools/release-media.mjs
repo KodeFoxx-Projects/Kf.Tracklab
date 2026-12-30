@@ -6,9 +6,9 @@ import { fileURLToPath } from 'node:url';
 const root=resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const mode=process.argv[2] ?? 'check';
 if(!['check','refresh'].includes(mode)) throw new Error('Use check or refresh');
-const id=readFileSync(resolve(root,'project.godot'),'utf8').match(/^config\/build_id="(\d+\.\d+-\d{8}\.\d{6})"$/m)?.[1];
+const id=readFileSync(resolve(root,'project.godot'),'utf8').match(/^config\/build_id="(\d+(?:\.\d+){1,3}-\d{8}\.\d{6})"$/m)?.[1];
 if(!id) throw new Error('Missing or invalid project build ID');
-const tour=/^0\.[567]-/.test(id);
+const tour=!/^0\.[1-4]-/.test(id);
 // The banner, still and Kyalami chase are selected by hand. Refresh only probe captures.
 const shots=tour ? {'05-first-drive':'First-Shape','05-lesson-compare':'Lesson-Compare','05-replay92-PitWheel':'Replay-PitWheel'}
     : {about:'About','intro-brakes':'Intro-Brakes',brakes:'Brakes',library:'Library',graphics:'Graphics','pit-wall':'Pit-wall',overhead:'Intro-Overhead',approach:'Intro-Approach',sun:'Intro-Pass',grid:'Intro-Grid',livery:'Intro-Livery',elevation:'Elevation',garage:'Setup',hotlap:'Hotlap',
@@ -46,7 +46,7 @@ const reviewing=id.startsWith('0.6-') && readme.includes('**0.6 is in review.**'
 // The preview and stable Windows builds may appear in either order.
 const preview=development && id.startsWith('0.7-');
 const downloadId=preview ? '0.6-20261229.014648' : development || reviewing ? downloads.find(file=>file.endsWith('-Windows.zip'))
-    ?.match(/\/TrackLab-(\d+\.\d+-\d{8}\.\d{6})-Windows\.zip$/)?.[1] : id;
+    ?.match(/\/TrackLab-(\d+(?:\.\d+){1,3}-\d{8}\.\d{6})-Windows\.zip$/)?.[1] : id;
 if(!downloadId) throw new Error('Missing published Windows build ID');
 if((development || reviewing) && id.startsWith('0.6-') && downloadId!=='0.5-20261226.205758')
     throw new Error('Unpublished 0.6 must link to the published 0.5 build');

@@ -1,6 +1,15 @@
 # TrackLab development
 
-Work on `release/0.7` for Windows x64 and universal macOS. Keep `main` in sync with verified changes. Leave published branches and tags through 0.6 intact. Use an isolated test profile for probes and keep personal circuit files, telemetry, local map references, logs and credentials out of commits. Use `logging.md` for local run diagnostics. Confirm Windows behaviour on Windows before claiming a Windows playtest.
+Read [`tools/release.json`](tools/release.json) (or run `python3 -B tools/release_cut.py info`) at the start of every session to confirm the active version, release branch (`release/<version>`), QA branches (`qa/<version>` and `qa/main`), and manual testing issue. Currently active: `release/0.7` (`#195`) for Windows x64 and universal macOS. Keep `main` in sync with verified changes. Leave published branches, tags and archived QA branches intact. Use an isolated test profile for probes and keep personal circuit files, telemetry, local map references, logs and credentials out of commits. Use `logging.md` for local run diagnostics. Confirm Windows behaviour on Windows before claiming a Windows playtest.
+
+## Version lifecycle, QA branches and model handovers
+
+Follow [the release and QA lifecycle guide](docs/Release-and-QA-Lifecycle.md) for all version transitions, cross-PC QA artifacts and model handovers.
+
+- **Single source of truth:** Never hardcode release version numbers in scripts, CI or rules. Version metadata (`M.m`, `M.m.p`, or `M.m.p.r`, e.g. `0.7`, `0.8`, `0.7.1`, `1.2.0.1`) lives in `tools/release.json` and is validated by `python3 -B tools/release_cut.py check` and `node tools/version.mjs check`.
+- **Cutting a new version:** Use `python3 -B tools/release_cut.py next <version>` (supports 2-, 3- and 4-part versions) to update `tools/release.json`, create `release/<version>`, stamp native macOS/Windows versions, and bootstrap both `qa/<version>` and `qa/main` (`catalog/versions.json`).
+- **QA branches for every version and `main`:** Every release line has its own privacy-gated orphan branch `qa/<version>`, and `main` has `qa/main` (which also holds `catalog/versions.json` and promotion receipts). Always sync via `tools/qa_sync.py` (auto-resolves `main` → `qa/main`, `release/<ver>` → `qa/<ver>`). Never commit unredacted logs, private tracks or local paths; `tools/privacy_gate.py` enforces this automatically.
+- **Model & developer handovers:** At session start, run `python3 -B tools/qa_sync.py handover-show --all-branches` and `python3 -B tools/qa_sync.py status HEAD --all-branches` to see what another PC or model already verified. Before ending a session or handing off a ticket, update the handover note with `python3 -B tools/qa_sync.py handover --issue <N> ...` (and run `tools/qa_sync.py promote` when syncing `release/<version>` to `main`) so the next model (Antigravity, Codex, Cursor, Claude, Copilot) or human (Yves, KodeFoxx) can pick up with zero guesswork.
 
 ## YAGNI and verification
 
@@ -60,7 +69,7 @@ The numbers and names above are examples. Use live counts from all scoped GitHub
 
 When a new bug surfaces, check existing issues first. Update the matching issue or file a new 0.7 bug with the affected build, observed and expected behaviour, reproduction steps and redacted evidence. Record the priority, link related tests and distinguish confirmed facts from suspected causes. Include the issue in the release totals.
 
-Push each verified checkpoint to `origin/release/0.7`, then fast-forward `origin/main` to that same tested commit. Read both tips back. If either has advanced independently, integrate the new work and verify again before syncing. Respect branch protection and use a pull request where required. Do this throughout the session so work can continue on another machine. Fetch and integrate concurrent changes without force-pushing. Report any unpublished work and the reason it is pending.
+Push each verified checkpoint to `origin/release/<version>` (from `tools/release.json`, currently `origin/release/0.7`), then fast-forward `origin/main` to that same tested commit and record the promotion on `qa/main` via `tools/qa_sync.py promote`. Read both tips back. If either has advanced independently, integrate the new work and verify again before syncing. Respect branch protection and use a pull request where required. Do this throughout the session so work can continue on another machine. Fetch and integrate concurrent changes without force-pushing. Report any unpublished work and the reason it is pending.
 
 Before closing an issue, read its live description and every comment. Check for additional task lists in both. Update each original checklist, including follow-up lists in comments, and read back the changed entries. Check each verified item in the body, preserving the author's wording and unrelated edits. Leave partial or untested work unchecked. For a hardware check, link the outstanding item to the current release testing issue and specify the device, setup and expected result.
 

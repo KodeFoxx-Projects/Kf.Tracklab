@@ -1,0 +1,15 @@
+{
+  "schema": "tracklab-release-v1",
+  "version": "0.7",
+  "channel": "Development",
+  "profileSeries": "0.7",
+  "releaseBranch": "release/0.7",
+  "qaBranch": "qa/0.7",
+  "mainQaBranch": "qa/main",
+  "manualQaIssue": 195,
+  "modelReviewIssue": 171,
+  "previousPublishedVersion": "0.6",
+  "previousPublishedBuildId": "0.6-20261229.014648",
+  "notesPath": "docs/Release-0.7.md",
+  "timeZone": "Europe/Brussels"
+}

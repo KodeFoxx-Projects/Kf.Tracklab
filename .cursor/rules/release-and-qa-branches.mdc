@@ -1,0 +1,39 @@
+---
+description: Rules for TrackLab version bumps (M.m, M.m.p, M.m.p.r), release cuts, CI workflows, and qa/<version> + qa/main branches
+globs:
+  - "tools/**"
+  - ".github/**"
+  - "project.godot"
+  - "export_presets.cfg"
+  - "Editor/BuildInfo.cs"
+  - "CHANGELOG*.md"
+  - "docs/Release*"
+---
+
+# Release Versioning & QA Branch Rules
+
+## Single Source of Truth
+- `tools/release.json` owns `version`, `channel`, `profileSeries`, `releaseBranch`, `qaBranch`, `mainQaBranch`, `manualQaIssue`, `modelReviewIssue` and `notesPath`.
+- Never hardcode version numbers (such as `0.7`) or 2-segment regexes (`\d+\.\d+`) in tools or CI workflows. Always support 2-, 3-, and 4-part versions (`\d+(?:\.\d+){1,3}`, e.g. `0.7`, `0.8`, `0.7.1`, `1.2.0.1`).
+
+## Native Platform Version Mapping
+- `macOS CFBundleShortVersionString`: `major.minor.patch` (3 parts); `CFBundleVersion`: `<buildNumber>`; exact build ID in `TrackLabBuildID`.
+- `Windows FileVersion / ProductVersion`: `major.minor.patch.<buildNumber>` for 2- and 3-part versions; `major.minor.patch.revision` for 4-part versions (Windows PE supports 4 uint16 fields).
+- Player profile folder: `TrackLab-<profileSeries>/<Preview|Release>` where `profileSeries` defaults to `major.minor` so patches/hotfixes preserve player saves unless overridden.
+
+## Cutting a Next Version
+1. Dry-run first: `python3 -B tools/release_cut.py next <version> --channel Development|Release --dry-run`
+2. Apply with `--create-branch --stamp --init-qa` (creates `release/<version>`, stamps `project.godot`, `export_presets.cfg`, `Editor/BuildInfo.cs`, initializes `qa/<version>` and updates `qa/main`'s `catalog/versions.json`).
+3. Create the new version's manual QA GitHub issue and record `manualQaIssue` in `tools/release.json`.
+4. Verify before pushing:
+   - `python3 -B tools/release_cut.py check --strict-branch`
+   - `node tools/version.mjs check`
+   - `python3 -B tools/release_cut_test.py`
+   - `python3 -B tools/check_archives_test.py`
+   - `python3 -B tools/privacy_gate_test.py`
+
+## QA Branch Discipline (`qa/<version>` and `qa/main`)
+- Every release version gets its own orphan `qa/<version>` branch; `main` uses `qa/main`.
+- `tools/qa_sync.py` defaults to `--branch auto` (`main` -> `qa/main`, `release/<ver>` -> `qa/<ver>`).
+- Never force-push or overwrite append-only files under `commits/`, `claims/` or timestamped `handovers/issue-<N>/*.json`.
+- Always update `handovers/issue-<N>/LATEST.md` and `handovers/INDEX.md` via `tools/qa_sync.py handover` rather than editing QA branches by hand.

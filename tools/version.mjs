@@ -1,12 +1,39 @@
 // Stamp once per release. Checks and exports only read the committed stamp.
+// Version and channel live in tools/release.json (supports M.m, M.m.p, M.m.p.r).
 import { readFileSync, writeFileSync } from 'node:fs';
 
-const series = '0.7';
-const version = `Development ${series}`;
+const path = name => new URL('../' + name, import.meta.url);
+const read = name => readFileSync(path(name), 'utf8');
+
+function parseVersion(raw) {
+    if (typeof raw !== 'string' || !/^\d+(?:\.\d+){1,3}$/.test(raw))
+        throw new Error('Version must have 2 to 4 numeric segments (e.g. 0.7, 0.7.1, 1.2.0.1): ' + raw);
+    const parts = raw.split('.').map(Number);
+    if (parts.some(n => !Number.isInteger(n) || n < 0 || n > 65535))
+        throw new Error('Version segments must be integers in 0–65535: ' + raw);
+    const [major, minor, patch = 0, revision = null] = parts;
+    return { raw, parts, major, minor, patch, revision };
+}
+
+const release = JSON.parse(read('tools/release.json'));
+const parsed = parseVersion(release.version);
+const series = parsed.raw;
+if (!['Development', 'Release'].includes(release.channel))
+    throw new Error('tools/release.json channel must be Development or Release');
+if (release.releaseBranch !== 'release/' + series)
+    throw new Error(`tools/release.json releaseBranch must be release/${series}`);
+if (release.qaBranch !== 'qa/' + series)
+    throw new Error(`tools/release.json qaBranch must be qa/${series}`);
+if (release.mainQaBranch !== 'qa/main')
+    throw new Error('tools/release.json mainQaBranch must be qa/main');
+
+const version = `${release.channel} ${series}`;
+const profileSeries = release.profileSeries || `${parsed.major}.${parsed.minor}`;
+parseVersion(profileSeries);
 // Give Godot a clean root before its first log or cache access. Build numbers
 // change within a series, but saves must survive the next preview or patch.
-const profile = `TrackLab-${series}/${version.startsWith('Release ') ? 'Release' : 'Preview'}`;
-const timeZone = 'Europe/Brussels';
+const profile = `TrackLab-${profileSeries}/${release.channel === 'Release' ? 'Release' : 'Preview'}`;
+const timeZone = release.timeZone || 'Europe/Brussels';
 const command = process.argv[2] ?? 'check';
 if (!['stamp', 'check', 'manifest'].includes(command) || process.argv.length > 3) {
     console.error('Usage: node tools/version.mjs [stamp|check|manifest]');
@@ -22,8 +49,6 @@ function brusselsTime() {
     return `${p.year}${p.month}${p.day}.${p.hour}${p.minute}${p.second}`;
 }
 
-const path = name => new URL('../' + name, import.meta.url);
-const read = name => readFileSync(path(name), 'utf8');
 const project = read('project.godot');
 const presets = read('export_presets.cfg');
 const oldId = project.match(/^config\/build_id="([^"]*)"$/m)?.[1];
@@ -39,9 +64,13 @@ if (stamp && oldId?.startsWith(series + '-') && id <= oldId)
 if (!Number.isInteger(number) || number < 1 || number > 9999)
     throw new Error('Native build number must be in the range 1–9999');
 
-// Keep native package versions numeric. Carry the exact ID separately.
-const shortVersion = series + '.0';
-const windowsVersion = `${shortVersion}.${number}`;
+// Keep native package versions numeric. Carry the exact build ID separately.
+// macOS CFBundleShortVersionString accepts up to 3 numeric parts (M.m.p).
+// Windows PE VS_FIXEDFILEINFO accepts exactly 4 uint16 parts (M.m.p.build or M.m.p.r).
+const shortVersion = `${parsed.major}.${parsed.minor}.${parsed.patch}`;
+const windowsVersion = parsed.parts.length === 4
+    ? `${parsed.major}.${parsed.minor}.${parsed.patch}.${parsed.revision}`
+    : `${shortVersion}.${number}`;
 const manifest = {
     application: 'Kf.TrackLab', version, buildId: id, buildNumber: number,
     timeZone, releaseBranch: 'release/' + series,

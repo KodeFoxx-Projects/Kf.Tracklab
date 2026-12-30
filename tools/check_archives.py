@@ -255,7 +255,7 @@ def inspect_archive(path, target, manifest):
 
 def verify_pair(folder, manifest):
     build = manifest["buildId"]
-    require(re.fullmatch(r"[0-9]+\.[0-9]+-[0-9]{8}\.[0-9]{6}", build), "Invalid build ID")
+    require(re.fullmatch(r"[0-9]+(?:\.[0-9]+){1,3}-[0-9]{8}\.[0-9]{6}", build), "Invalid build ID")
     prefix = "TrackLab-"+build+"-"
     files = {target: folder/(prefix+target+".zip") for target in TARGETS}
     checksums = {}
@@ -382,7 +382,7 @@ def run_probe(game, folder, marker, *probes, project=None, timeout=None):
     require(not any(e["kind"] in ("error", "warning", "exception", "fatal") for e in events),
             f"{context}, runtime diagnostic")
     startup = next((e.get("message") for e in events if e["kind"] == "startup"), "")
-    build = re.search(r"\b\d+\.\d+-\d{8}\.\d{6}\b", startup) if isinstance(startup, str) else None
+    build = re.search(r"\b\d+(?:\.\d+){1,3}-\d{8}\.\d{6}\b", startup) if isinstance(startup, str) else None
     require(build, f"{context}, missing runtime build ID")
     return output, build[0]
 

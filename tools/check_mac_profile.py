@@ -15,15 +15,9 @@ import sys
 import tempfile
 
 from check_archives import FAULT, MAC_EXE, native_command, require, verify_pair
+from release_cut import profile_series, project_series
 
 ROOT = Path(__file__).resolve().parents[1]
-
-
-def project_series():
-    project = (ROOT / "project.godot").read_text(encoding="utf-8")
-    match = re.search(r'^config/build_id="(\d+\.\d+)-\d{8}\.\d{6}"$', project, re.M)
-    require(match is not None, "Missing config/build_id in project.godot")
-    return match.group(1)
 
 
 def check_launch(result, current, previous, attempt):
@@ -76,7 +70,7 @@ def seed(folder, name, limit):
 
 
 def exercise(game, support, manifest, series=None):
-    series = series or project_series()
+    series = series or profile_series()
     channel = "Release" if manifest["version"].startswith("Release ") else "Preview"
     base = support / f"TrackLab-{series}"
     current = base / channel
@@ -123,6 +117,7 @@ def exercise(game, support, manifest, series=None):
 
 def main():
     series = project_series()
+    profile_ver = profile_series()
     require(sys.platform == "darwin" and os.getenv("GITHUB_ACTIONS") == "true" and
             os.getenv("RUNNER_ENVIRONMENT") == "github-hosted" and
             os.getenv("GITHUB_REF") == f"refs/heads/release/{series}",
@@ -138,7 +133,7 @@ def main():
         root = Path(temp).resolve()
         native_command("ditto", "-x", "-k", files["macOS"], root)
         native_command("codesign", "--verify", "--deep", "--strict", root / "TrackLab.app")
-        channel = exercise(root / MAC_EXE, home / "Library/Application Support", manifest, series=series)
+        channel = exercise(root / MAC_EXE, home / "Library/Application Support", manifest, series=profile_ver)
         print(f"Native Mac {series} {channel} passed · fresh defaults, two restarts, intact markers")
 
 

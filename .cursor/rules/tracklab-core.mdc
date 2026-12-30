@@ -1,0 +1,27 @@
+---
+description: Core TrackLab engineering, versioning, QA branch and model handover rules
+alwaysApply: true
+---
+
+# TrackLab Core Rules
+
+Always follow [`AGENTS.md`](../../AGENTS.md) and [`docs/Release-and-QA-Lifecycle.md`](../../docs/Release-and-QA-Lifecycle.md).
+
+## Session Start (Mandatory)
+1. Read `tools/release.json` (or run `python3 -B tools/release_cut.py info`) to get the active `version`, `releaseBranch`, `qaBranch`, `mainQaBranch` (`qa/main`), and `manualQaIssue`. Never assume `0.7` or hardcode a release version.
+2. Check existing cross-PC handovers and verification artifacts before duplicating work:
+   - `python3 -B tools/qa_sync.py handover-show --all-branches`
+   - `python3 -B tools/qa_sync.py status HEAD --all-branches`
+
+## Engineering & Safety Rules
+- **Desktop only:** Windows x64 is primary; universal macOS is supported. Never add mobile targets. Keep menus operable with keyboard, gamepad, mouse and trackpad (`docs/Desktop-UX.md`).
+- **YAGNI & proof:** Make the smallest clear change and prove every fix with matched before/after evidence or focused checks. Separate macOS headless evidence, GitHub Actions evidence and hands-on Windows hardware checks.
+- **Process hygiene:** Track PIDs of Godot/TrackLab test processes you launch, close them promptly on pass or failure, and leave user sessions untouched.
+- **Privacy gate:** Never commit `PrivateTracks`, raw logs, local paths, player names, map underlays or credentials. All QA uploads must go through `tools/qa_sync.py` (which enforces `tools/privacy_gate.py`).
+
+## Checkpoints, Changelogs & Handovers
+- Keep `CHANGELOG.md` and `CHANGELOG-Antigravity.md` in sync with verified checkpoints.
+- Push verified checkpoints to `origin/release/<version>`, fast-forward `origin/main` to the same tested commit, and read both remote tips back.
+- Record verified promotions on `qa/main` (`python3 -B tools/qa_sync.py promote --sha HEAD`).
+- Before ending a session or switching machines/models, update the ticket's handover note (`python3 -B tools/qa_sync.py handover --issue <N> ...`) and post evidence on the GitHub issue.
+- Move pending hands-on Windows/Mac hardware checks to the active `manualQaIssue` from `tools/release.json` (currently `#195`) with source links before closing implementation issues.
