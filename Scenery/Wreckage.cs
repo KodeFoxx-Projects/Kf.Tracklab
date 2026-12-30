@@ -52,30 +52,45 @@ public partial class RaceCar
     public int DetachedHubCount { get; private set; }
     public float CrushAmount { get; private set; }
 
-    // Keep imported resources on the car, with one converted mesh per axle.
-    // The brake disc is a child of the wheel and must not inherit rim scaling.
-    PackedScene? _damageLibrary;
+    // Keep the source meshes and their shared materials alive across axle changes.
+    // A replay can request the same rim as the live car during a collection.
+    readonly Dictionary<string,(Mesh Mesh,Material[] Materials)> _damageSources=new();
     readonly Dictionary<(string,float),ArrayMesh> _damageMeshes=new();
+    void LoadDamageSources()
+    {
+        // Each car owns its wrappers, including when a previous car is retiring.
+        using var scene=ResourceLoader.Load<PackedScene>("res://Assets/WheelDamage.glb",
+            cacheMode:ResourceLoader.CacheMode.Ignore);
+        var root=scene.Instantiate<Node3D>();
+        try
+        {
+            foreach(MeshInstance3D part in root.FindChildren("*","MeshInstance3D",true,false))
+            {
+                var source=part.Mesh;
+                var materials=new Material[source.GetSurfaceCount()];
+                for(int i=0;i<materials.Length;i++) materials[i]=source.SurfaceGetMaterial(i);
+                _damageSources.Add(part.Name.ToString(),(source,materials));
+            }
+        }
+        finally { root.Free(); }
+    }
+
     Mesh WheelPart(string name,float width)
     {
         if(_damageMeshes.TryGetValue((name,width),out var mesh)) return mesh;
-        _damageLibrary??=GD.Load<PackedScene>("res://Assets/WheelDamage.glb");
-        var root=_damageLibrary.Instantiate<Node3D>();
-        try
+        if(_damageSources.Count==0) LoadDamageSources();
+        var (source,materials)=_damageSources[name];
+        // Scale the rim mesh only. The brake disc is a child of the wheel.
+        var scale=new Transform3D(Basis.FromScale(new Vector3(width,_radius,_radius)),Vector3.Zero);
+        mesh=new ArrayMesh();
+        for(int i=0;i<materials.Length;i++)
         {
-            var source=((MeshInstance3D)root.FindChild(name,true,false)).Mesh;
-            var scale=new Transform3D(Basis.FromScale(new Vector3(width,_radius,_radius)),Vector3.Zero);
-            mesh=new ArrayMesh();
-            for(int i=0;i<source.GetSurfaceCount();i++)
-            {
-                using var surface=new SurfaceTool();
-                surface.AppendFrom(source,i,scale);
-                surface.SetMaterial(source.SurfaceGetMaterial(i));
-                surface.Commit(mesh);
-            }
-            return _damageMeshes[(name,width)]=mesh;
+            using var surface=new SurfaceTool();
+            surface.AppendFrom(source,i,scale);
+            surface.SetMaterial(materials[i]);
+            surface.Commit(mesh);
         }
-        finally { root.Free(); }
+        return _damageMeshes[(name,width)]=mesh;
     }
 
     // The simulation integrates tread travel in metres. Convert once using
@@ -506,12 +521,15 @@ public partial class RaceCar
     internal float SuspensionPitch=>_suspensionPitch;
     internal float CabRoll { get; private set; }
     internal float Compression { get; private set; }
-    internal void PoseSuspension(float pitchLoad,float roll,float compression=0)
+    internal static float SuspensionPitchFor(CarClass type,float pitchLoad)
     {
-        float travel=_model switch { CarClass.Truck=>.11f, CarClass.Formula=>.025f,
+        float travel=type switch { CarClass.Truck=>.11f, CarClass.Formula=>.025f,
             CarClass.MonsterTruck=>.17f, CarClass.StadiumTruck=>.145f, _=>.065f };
-        ReplaySuspension(Math.Clamp(pitchLoad,-.25f,.25f)*travel,roll,compression);
+        return Math.Clamp(pitchLoad,-.25f,.25f)*travel;
     }
+
+    internal void PoseSuspension(float pitchLoad,float roll,float compression=0) =>
+        ReplaySuspension(SuspensionPitchFor(_model,pitchLoad),roll,compression);
 
     internal void ReplaySuspension(float pitch,float roll,float compression=0)
     {

@@ -75,7 +75,9 @@ Before closing an issue, read its live description and every comment. Check for 
 
 Before ticking any boxes or closing an issue, post a comment naming what shipped, including the individual models, layouts or settings, the commit, checks run, evidence and any outstanding work. Do this for partial progress too. Reopen or keep the issue open when implementation is missing. Read the issue back to verify its state and checklist. Apply this on every development machine.
 
-Close completed issues once the evidence is verified. Explain why the issue is ready to close and include an in-game screenshot for visual work. Link to the exact commit’s image with descriptive alt text and the tested settings. Use a disposable profile. Exclude private maps, player names, local paths and logs. For issues a screenshot cannot demonstrate, include a redacted test result, measurement or trace instead.
+Include a captioned gallery in visual progress updates throughout the issue. Show matching before and after views where available. For vehicles include the garage, cockpit, chase and TV views. For motion include the approach, action and recovery where possible. Label reference material, development captures and exported player screenshots separately. State the build, platform, actual resolution and settings. Put longer comparisons in collapsible sections.
+
+Use a disposable profile and review each image for private content. Exclude private maps, player names, local paths and logs. Run `python -B tools/qa_sync.py push-media <files> --sha <code-commit> --caption "<setup>"` and link to the immutable QA commit with descriptive alt text. Verify the images load. For timing, sound or other behaviour that a still cannot establish, include a redacted measurement or trace. Close completed issues once the evidence is verified and explain why the issue is ready to close.
 
 ### Changelogs
 

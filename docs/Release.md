@@ -41,7 +41,7 @@ Use the [CircuitDesigner lessons](CircuitDesigner.md) when changing racing lines
 
 ### Windows listening check
 
-Run `./tools/preview.ps1 --headless --audio-driver Dummy '--' --smoke --engine-probe` from PowerShell. Listen to the five `Builds/Engine-*.wav` files at the same volume on headphones and speakers. Compare cruise and full throttle at matched RPM, then the shift and lift. The Clio Cup and M2 CS share recordings with Formula and GT, so check that pitch and shifts make each car recognisable. Repeat with `--radio-stint-probe` in place of `--engine-probe` for the full mix and subtitles in `.tools/radio-stint`. During a live drive, take over mid-reply. The driver should stop immediately and the engineer should remain audible over the engine.
+Run `./tools/preview.ps1 --headless --audio-driver Dummy '--' --smoke --engine-probe` from PowerShell. Listen to the seven `Builds/Engine-*.wav` files at the same volume on headphones and speakers. Compare cruise and full throttle at matched RPM, then the shift and lift. Check the Monster 1→2 and Stadium 2→3 upshifts. The Clio Cup and M2 CS share recordings with Formula and GT, so check that pitch and shifts make each car recognisable. Repeat with `--radio-stint-probe` in place of `--engine-probe` for the full mix and subtitles in `.tools/radio-stint`. During a live drive, take over mid-reply. The driver should stop immediately and the engineer should remain audible over the engine.
 
 ## Updating the gallery
 
@@ -115,11 +115,13 @@ This changes display mode in a temporary profile, benchmarks the current scene, 
 
 ## Render each track and car class
 
-Run the grid on Windows in a temporary profile with `./tools/preview.ps1 --resolution 960x600 --audio-driver Dummy '--' --smoke --grid-probe`. It covers eight circuits with Formula, GT, Truck, Clio Cup and M2 CS, rotating through all 11 models and three graphics presets. It calls for qualifying on the out lap, checks the first timed lap and tests TV framing. Expect 40 captures in `Builds/Grid-*.png`. Inspect the ten recoveries across Porto Mare and Circuit Zolder for replay angles, truck variety, wheel clearance and final placement in the pit bay. Check the log for resource warnings as well as lap results.
+Run the grid on Windows in a temporary profile with `./tools/preview.ps1 --resolution 960x600 --audio-driver Dummy '--' --smoke --grid-probe`. The default grid runs all seven classes on eight circuits and rotates through three graphics presets. Expect 56 stints and 56 captures in `Builds/Grid-*.png`. The grid covers 20 distinct models, including eight of the ten Monster Trucks. It calls for qualifying on the out lap, checks the first timed lap and tests TV framing. Inspect the 14 recoveries at Porto Mare and Circuit Zolder for replay angles, truck variety, wheel clearance and final placement in the pit bay. Check the log for resource warnings as well as lap results.
 
-Use `./tools/check-windows-grid.ps1 -Game .\TrackLab\TrackLab.exe` on an extracted 0.4 package. Each run has a nine-minute timeout. The checker requires 40 ordered stints and one capture per circuit and class. For an existing rendered log, `./tools/check-windows-grid.ps1 -Log .\Builds\grid.log` also accepts 24-stint logs from three-class builds. Headless checks skip screenshots, so use a windowed run for this check.
+For all 22 models, append either `--quality=2` or `--low-power` to the grid command. Keep the rendered window focused and at a fixed size. Each run adds two Monster Truck stints. Look for `GRID_MODELS models=22` and 58 stints in the log.
 
-Run `./tools/preview.ps1 --headless --audio-driver Dummy '--' --smoke --session-probe` to test 20 forced crashes across the five classes, AI and manual control, and two circuit configurations. Look for the ghost reload check and the final crash count.
+Use `./tools/check-windows-grid.ps1 -Game .\TrackLab\TrackLab.exe` on an extracted Windows package. The checker allows 13 minutes per run and requires one capture per ordered stint. For a saved log, run `./tools/check-windows-grid.ps1 -Log .\Builds\grid.log`. It accepts the 56- and 58-stint grids and identifies older 24- and 40-stint grids by their class counts. Headless checks skip screenshots, so use a windowed run.
+
+Run `./tools/preview.ps1 --headless --audio-driver Dummy '--' --smoke --session-probe` to test 28 forced crashes across seven classes, AI and manual control, and two circuit configurations. Look for the ghost reload check and the final crash count.
 
 ## Auto tune
 

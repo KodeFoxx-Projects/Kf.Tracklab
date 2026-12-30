@@ -2,6 +2,10 @@
 
 ## TrackLab 0.7 development
 
+- **Damaged wheel parts (#115)** — Each car keeps its own damage meshes and materials across chassis changes. Live driving and replay can build replacement rims without repeatedly loading a shared scene.
+
+- **Truck replays (#307)** — Saved runs now accept the full nose movement of both new truck classes under braking. Replays restore rolling sound on packed dirt, including on clean lines that leave no skid marks.
+
 - **Monster and Stadium Trucks (#307)** — Pick one of ten Monster Trucks or the lighter Apex Runner Stadium Truck. Try a familiar circuit first, then make an editable dirt or jump copy from Road & Pit. The jump tool checks the approach and landing area. Suspension travel, tyres, body clearance and repair crew positions follow the vehicle class.
 - **Radio and packaging (#295, #313)** — Radio speech is assembled off the driving thread. A replacement call supersedes pending speech and mute cancels it. The Mac export job uses the Intel editor host and keeps both native smoke checks.
 

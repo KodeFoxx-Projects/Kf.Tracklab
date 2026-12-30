@@ -512,6 +512,14 @@ public partial class TrackAudio : Node
         FollowRoad(car,tyres,t,dirtCourse);
     }
 
+    // Packed dirt borrows the loose-stone bed. Only gravel entry triggers one-shots.
+    static (float bed,float pitch,float skid) DirtMix(float fraction,float speed,float scrub,float gravelPitch)
+    {
+        float motion=Mathf.SmoothStep(.6f,12,speed);
+        return (fraction*motion*(.21f+.13f*scrub),
+            Mathf.Lerp(gravelPitch,.51f+Math.Min(.84f,speed/69),fraction),1-.73f*fraction);
+    }
+
     void FollowRoad(HotLap car,TyreContact tyres,float t,bool dirtCourse)
     {
         float speed=car.Speed;
@@ -553,15 +561,12 @@ public partial class TrackAudio : Node
             level+=(patch.Surface==Surface.WhiteLine?.29f:amplitude)*patch.Load;
             pitch+=tone*patch.Load;
         }
-        // Packed dirt borrows the synthesized loose-stone bed, at a lower
-        // pitch than a trap. Only actual gravel entry triggers one-shots.
         if(dirtLoad>0)
         {
-            float fraction=dirtLoad/supported;
-            float motion=Mathf.SmoothStep(.6f,12,speed);
-            stones.VolumeLinear+=fraction*motion*(.21f+.13f*Gains.Scrub);
-            stones.PitchScale=Mathf.Lerp(stones.PitchScale,.51f+Math.Min(.84f,speed/69),fraction);
-            skid.VolumeLinear*=1-.73f*fraction;
+            var mix=DirtMix(dirtLoad/supported,speed,Gains.Scrub,stones.PitchScale);
+            stones.VolumeLinear+=mix.bed;
+            stones.PitchScale=mix.pitch;
+            skid.VolumeLinear*=mix.skid;
         }
         float water=SprayLevel(road>0 ? wet/road : 0,tyres);
         level=supported>0 ? level/supported : 0;

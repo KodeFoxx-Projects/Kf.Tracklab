@@ -125,6 +125,8 @@ public partial class Studio
         {
             bool truck=type==CarClass.Truck;
             var compression=Vehicle.CompressionRange(type);
+            // Preserve the original clip range and accept full suspension travel.
+            float pitchLimit=Math.Max(.028f,RaceCar.SuspensionPitchFor(type,1));
             // TLR3 adds tyre readings and contact cues. Old clips retain
             // absent measurements when trimmed or saved again.
             // TLR4 keeps timing eligibility and mixed-control laps through trims.
@@ -151,7 +153,7 @@ public partial class Studio
                 var frame=Frame(f,f.At-origin,previous);
                 if(format>=heave || truck && format!=original) frame=frame with
                 {
-                    SuspensionPitch=Number(f.SuspensionPitch,-.028f,.028f),
+                    SuspensionPitch=Number(f.SuspensionPitch,-pitchLimit,pitchLimit),
                     CabRoll=truck?Number(f.CabRoll,-.056f,.056f):0
                 };
                 if(format>=heave) frame=frame with { Compression=Number(f.Compression,compression.Min,compression.Max),Airborne=Flag(f.Airborne) };

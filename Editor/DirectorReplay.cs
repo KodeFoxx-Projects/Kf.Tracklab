@@ -21,6 +21,7 @@ public partial class Studio
         internal Rect2 Focus;
         internal ReplayView Angle;
         internal int Rate=2,Index=-1,TvInterval=-1;
+        internal int DirtRoadIndex=-1;
         internal Vector3? TvEye;
         internal double Time=tape[0].At;
     }
@@ -102,7 +103,11 @@ public partial class Studio
 
     void SeekReplay(Playback p,double time,bool advancing=false)
     {
-        if(!advancing) sound.StopReplayContact();
+        if(!advancing)
+        {
+            p.DirtRoadIndex=-1;
+            sound.StopReplayContact();
+        }
         var tape=p.Tape;
         int last=tape.Count-1;
         p.Time=Math.Clamp(time,tape[0].At,tape[last].At);

@@ -43,7 +43,7 @@ If a session check fails, the archive verifier looks up the fixed assertion text
 | Radio timing and mix levels without saving recordings | `python -B tools/verify.py radio-stint` (Dummy audio, listening still required) |
 | Setup, flyovers or menus | `python -B tools/verify.py hotlap-setup flyover keyboard gamepad` |
 
-For a wet/dry driving comparison, run `dotnet run -c Release --project Tests/Racing/RacingTests.csproj -- --bot-survey "Lommel High Speed" ClioCup`. Omit the car for every class or both filters for all built-in layouts. The name filter matches part of a circuit name. Car names are Formula, GT, Truck, ClioCup and M2CS. The full 36-layout run covers 720 combinations. This is an opt-in tool outside ordinary CI.
+For a wet/dry driving comparison, run `dotnet run -c Release --project Tests/Racing/RacingTests.csproj -- --bot-survey "Lommel High Speed" ClioCup`. Omit the car for every class or both filters for all built-in layouts. The name filter matches part of a circuit name. Use `Formula`, `GT`, `Truck`, `ClioCup`, `M2CS`, `MonsterTruck` or `StadiumTruck`. The full survey covers 1,008 combinations across 36 layouts, seven classes, two session modes and dry or wet conditions. This is an opt-in tool outside ordinary CI.
 
 Each JSON line reports one independent 120 Hz AI Push drive on the default compound in the dry or Wet in full water, with random mechanical trouble off. Compare `BestLap` in seconds by layout, car and mode. Both modes need two timed laps. Hotlap keeps fuel and wear fixed. Practice Day requests service and checks departure. Inspect failed rows for excursions, limit violations or damage. The summary goes to stderr and a failed drive sets a nonzero exit code. This tests the simulation without rendering or player saves.
 
@@ -57,7 +57,7 @@ The runner validates all names before starting. It stops on the first failure un
 
 For an exported player, run `python -B tools/verify.py --player Builds/TrackLab.exe flyover timing-hud director-replay`. Supply the actual executable path. On macOS use the executable inside the app bundle. This mode reports the player's own build stamp and rejects source-only suites. It runs headlessly with dummy audio. Test display, focus and physical sound separately.
 
-For AI changes use `python -B tools/verify.py --player Builds/TrackLab.exe line-adoption`. The two-circuit, five-class dry and wet check reopens saved choices at 8× and independently re-drives rejected plans. Allow up to 15 minutes for this slow probe, especially in Debug. Use the CLI if your MCP client has a shorter timeout. Other headless probes retain their 150-second limit.
+For AI changes use `python -B tools/verify.py --player Builds/TrackLab.exe line-adoption`. The probe checks 28 combinations across two circuits, seven classes and dry or wet conditions. It saves line choices at 1×, reopens them at 8× and independently re-drives rejected plans. Allow up to 15 minutes for this slow probe, especially in Debug. Use the CLI if your MCP client has a shorter timeout. Other headless probes retain their 150-second limit.
 
 Use `--jsonl` for one record per check. In PowerShell, filter results while retaining the process status.
 

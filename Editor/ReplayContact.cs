@@ -34,7 +34,7 @@ public partial class Studio
             onset|=frame.RimOnset;
         }
 
-        float rubber=0,grass=0,gravel=0,rim=0;
+        float rubber=0,grass=0,gravel=0,rim=0,dirt=0,speed=0;
         int ticks=b.MarkTick-a.MarkTick;
         if(ticks>0 && a.Camera!=-10 && a.Remaining<=0)
         {
@@ -50,14 +50,31 @@ public partial class Studio
                 else if(m.Surface==1) grass=Math.Max(grass,gain);
                 else gravel=Math.Max(gravel,gain);
             }
-            float speed=a.Car.Origin.DistanceTo(b.Car.Origin)/(ticks*StepTime);
+            speed=a.Car.Origin.DistanceTo(b.Car.Origin)/(ticks*StepTime);
+            // Steady rolling leaves no marks. The tape has motion per tyre
+            // but no normal load, so weight supported dirt contacts equally.
+            if(track.DirtCourse && speed>0 && !p.Body.Airborne && a.Tyres is {} tyres)
+            {
+                var pose=p.Body.Transform;
+                var road=SurfaceMap.Project(layout.Road,new(pose.Origin.X,pose.Origin.Z),p.DirtRoadIndex);
+                p.DirtRoadIndex=road.Index;
+                float edge=road.HalfWidth(track.Width*.5f)-SurfaceMap.Inset(layout,road);
+                var vehicle=Vehicle.For(carClass);
+                var right=new Vector3(-road.Forward.Y,0,road.Forward.X);
+                float side=right.Dot(pose.Basis.X)*vehicle.HalfTrack;
+                float axle=-right.Dot(pose.Basis.Z)*vehicle.Wheelbase*.5f;
+                for(int i=0;i<4;i++)
+                    if(tyres[i].Motion!=TyreMotion.Unknown &&
+                        Math.Abs(road.Offset+(i<2?axle:-axle)+(i%2==0?-side:side))<=edge)
+                        dirt+=.25f;
+            }
             if(a.RimMask>0) rim=Mathf.SmoothStep(1,16,speed);
             else if(a.RimMask<0) // Pre-contact clips only recorded the wheel state.
                 foreach(ref readonly var wheel in tape.Wheels(p.Index))
                     if(wheel.Bare || wheel.Stage is WheelDamage.Torn or WheelDamage.Hanging or WheelDamage.Detached)
                         rim=Mathf.SmoothStep(1,16,speed);
         }
-        sound.ReplayContact(rubber,grass,gravel,rim,hit.ImpactSpeed,rate,hit.Cue,hit.Side,onset);
+        sound.ReplayContact(rubber,grass,gravel,rim,hit.ImpactSpeed,rate,hit.Cue,hit.Side,onset,dirt,speed);
     }
 }
 
@@ -69,12 +86,12 @@ public partial class TrackAudio
     bool replayContactActive;
 
     internal void ReplayContact(float skid,float grass,float gravel,float scrape,float hit,float rate,
-        ImpactCue cue,float side,int onset)
+        ImpactCue cue,float side,int onset,float dirt,float speed)
     {
-        if(!replayContactActive && skid+grass+gravel+scrape+hit+onset<=0) return;
+        if(!replayContactActive && skid+grass+gravel+scrape+hit+onset+dirt<=0) return;
         replayContactActive=true;
         float pitch=Math.Clamp(MathF.Sqrt(rate),.55f,1.35f);
-        void Loop(ref AudioStreamPlayer? voice,AudioStreamPlayer? source,float gain)
+        void Loop(ref AudioStreamPlayer? voice,AudioStreamPlayer? source,float gain,float tone=1)
         {
             if(source==null || gain<=.001f)
             {
@@ -87,12 +104,13 @@ public partial class TrackAudio
                 AddChild(voice);
             }
             voice.VolumeLinear=gain;
-            voice.PitchScale=pitch;
+            voice.PitchScale=pitch*tone;
             if(!voice.Playing) voice.Play();
         }
-        Loop(ref replaySkid,rubber,.55f*skid);
+        var mix=DirtMix(dirt,speed,skid,1);
+        Loop(ref replaySkid,rubber,.55f*skid*mix.skid);
         Loop(ref replayGrass,brush,.6f*grass);
-        Loop(ref replayGravel,stones,.75f*gravel);
+        Loop(ref replayGravel,stones,.75f*gravel+mix.bed,mix.pitch);
         Loop(ref replayRim,rim,.38f*scrape);
         AudioStreamPlayer Effect()
         {
