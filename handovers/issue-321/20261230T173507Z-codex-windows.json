@@ -1,0 +1,22 @@
+{
+  "schema": "tracklab-qa-handover-v1",
+  "issue": 321,
+  "status": "handed-off",
+  "version": "0.7",
+  "sourceBranch": "release/0.7",
+  "sha": "95422873ba9fe6df0b7dd6e057bfd80f2649975c61a49fd92f236853efcda91f",
+  "agent": "codex-windows",
+  "platform": "windows",
+  "updatedAtUtc": "20261230T173507Z",
+  "summary": "Opening complete, 3 of 3, closed. 35 seconds, 17 shots and an original score.",
+  "nextSteps": [
+    "Use stable 0.7 for listening feedback in 195."
+  ],
+  "verified": [
+    "Windows real time probe, decoded engineer line, eight control runs on Windows and both Mac architectures. Same film verified inside and outside both ZIPs."
+  ],
+  "blockers": [],
+  "references": [
+    "https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/321#issuecomment-8223802921"
+  ]
+}
