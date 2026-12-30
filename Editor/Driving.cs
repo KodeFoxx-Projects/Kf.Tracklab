@@ -650,13 +650,8 @@ public partial class Studio
             Surface.Pit=>-.10f, Surface.Kerb=>.08f, Surface.Grass=>-.42f, Surface.Gravel=>-.315f, _=>0
         };
         altitude=Mathf.Lerp(altitude,roadHeight,dt==0?1:1-MathF.Exp(-34*dt));
-        PlaceCar(model,race.Position,race.Forward,altitude+race.Lift,VehicleRoadIndex);
+        PlaceDriverCar(model,race.Position,race.Forward,altitude,VehicleRoadIndex,race.Lift,race.FlightPitch,race.FlightRoll);
         model.ShowFlight(race.Lift>.06f);
-        if(race.Lift>0)
-        {
-            var r=model.Rotation;
-            model.Rotation=new Vector3(race.FlightPitch,r.Y,race.FlightRoll);
-        }
         model.Animate(dt*race.Speed*(race.Gear<0?-1:1),race.Steering*.39f,race.Brake>.1f);
         model.ApplyRecordedSpin(model.WheelAngles(race),default,0);
         model.PoseSuspension(race.PitchLoad,race.CabRoll,race.Compression);
@@ -676,6 +671,31 @@ public partial class Studio
     }
     int VehicleRoadIndex=>layout.HasBridge?SurfaceMap.Interval(layout.Road,race.SceneStation):-1;
     float DebrisGround(V point)=>DrivingHeight(point,VehicleRoadIndex);
+    // On a short hop the centre can still be airborne when the leading tyres
+    // reach the landing slope. Fit both axles to the road near contact and
+    // progressively release the pose to free flight. Physics owns airtime.
+    void PlaceDriverCar(RaceCar body,V p,V forward,float offset,int road,float lift=0,float flightPitch=0,float flightRoll=0)
+    {
+        if(carClass is not (CarClass.MonsterTruck or CarClass.StadiumTruck))
+        {
+            PlaceCar(body,p,forward,offset+lift,road);
+            if(lift>0) body.Rotation=new Vector3(flightPitch,body.Rotation.Y,flightRoll);
+            return;
+        }
+        var spec=Vehicle.For(carClass);
+        var axle=forward*(spec.Wheelbase*.5f);
+        var side=SurfaceMap.Right(forward)*spec.HalfTrack;
+        float front=DrivingHeight(p+axle,road), rear=DrivingHeight(p-axle,road);
+        float centre=DrivingHeight(p,road);
+        float pitch=MathF.Atan2(front-rear,spec.Wheelbase);
+        float roll=MathF.Atan2(DrivingHeight(p+side,road)-DrivingHeight(p-side,road),2*spec.HalfTrack);
+        float free=Mathf.SmoothStep(0,.35f,lift);
+        float support=Math.Max(0,(front+rear)*.5f-centre)*(1-free);
+        body.Position=World(p,centre+support+offset+lift);
+        body.Rotation=new Vector3(Mathf.LerpAngle(pitch,flightPitch,free),
+            MathF.Atan2(-forward.X,-forward.Y),Mathf.LerpAngle(roll,flightRoll,free));
+    }
+
     float DrivingHeight(V position,int road)
     {
         if(road<0) return world.HeightAt(position);
