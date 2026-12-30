@@ -1,0 +1,11 @@
+{
+  "schema": "tracklab-qa-promotion-v1",
+  "version": "0.7",
+  "sha": "95422873ba9fe6df0b7dd6e057bfd80f2649975c61a49fd92f236853efcda91f",
+  "fromBranch": "qa/0.7",
+  "toBranch": "qa/main",
+  "promotedAtUtc": "20261230T173501Z",
+  "platform": "windows",
+  "linkedArtifacts": [],
+  "note": "Stable v0.7 build 131 published as Latest. Checks 52775645619 attempt 7 passed 10 of 10. All four public assets verified."
+}
