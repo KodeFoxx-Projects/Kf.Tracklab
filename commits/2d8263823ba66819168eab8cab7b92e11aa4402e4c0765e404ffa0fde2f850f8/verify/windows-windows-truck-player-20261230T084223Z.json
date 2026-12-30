@@ -1,0 +1,47 @@
+{
+  "schema": "tracklab-qa-verify-v1",
+  "sha": "2d8263823ba66819168eab8cab7b92e11aa4402e4c0765e404ffa0fde2f850f8",
+  "platform": "windows",
+  "tag": "windows-truck-player",
+  "recordedAtUtc": "20261230T084223Z",
+  "passed": 6,
+  "failed": 0,
+  "checks": [
+    {
+      "check": "session",
+      "ok": true,
+      "summary": "Player 0.7-20261229.141855, clean shutdown",
+      "seconds": 16.22
+    },
+    {
+      "check": "director-replay",
+      "ok": true,
+      "summary": "Player 0.7-20261229.141855, clean shutdown",
+      "seconds": 4.08
+    },
+    {
+      "check": "autosave",
+      "ok": true,
+      "summary": "Player 0.7-20261229.141855, clean shutdown",
+      "seconds": 2.41
+    },
+    {
+      "check": "club",
+      "ok": true,
+      "summary": "Player 0.7-20261229.141855, clean shutdown",
+      "seconds": 5.13
+    },
+    {
+      "check": "pit-crew",
+      "ok": true,
+      "summary": "Player 0.7-20261229.141855, clean shutdown",
+      "seconds": 8.36
+    },
+    {
+      "check": "engine",
+      "ok": true,
+      "summary": "Player 0.7-20261229.141855, clean shutdown",
+      "seconds": 29.03
+    }
+  ]
+}
