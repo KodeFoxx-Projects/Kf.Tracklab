@@ -38,6 +38,7 @@ public partial class Studio
     {
         float w=Size.X,h=Size.Y,cx=w/2;
         radioBounds=ghostBounds=default;
+        if(race.FreeDrive) { TestGroundHud(); return; }
         if(practice!=null && !racePaused) { PracticeHud(); return; }
         if (inRecovery && !racePaused) { RecoveryHud(); if(backInPit) MenuNavigation(); return; }
         if(!racePaused && !hudHidden)

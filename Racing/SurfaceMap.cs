@@ -29,6 +29,7 @@ public sealed class SurfaceMap
     }
     private readonly ClearanceMap _clearance = new();
     private readonly Layout _layout;
+    private readonly bool _pad;
     private readonly float _half;
     private readonly V _pitCenter, _pitNormal, _pitAxis;
     private readonly float _pitAcross, _pitAlong;
@@ -39,6 +40,8 @@ public sealed class SurfaceMap
     {
         _layout = layout;
         _half = track.Width / 2;
+        _pad=Lommel.IsTestGround(track);
+        if(_pad) return;
         _clearance.Build(layout, _half, track.Forest,track.VenueId==Antwerp.Id);
         void RoadWall(int i,int side)
         {
@@ -148,7 +151,9 @@ public sealed class SurfaceMap
         return Project(lane, p, hint);
     }
 
-    public Surface At(V point) => At(Project(_layout.Road, point), PitContact(point));
+    public Surface At(V point) => _pad
+        ? V.DistanceSquared(point,Lommel.PadCenter)<=Lommel.PadRadius*Lommel.PadRadius?Surface.Asphalt:Surface.Grass
+        : At(Project(_layout.Road, point), PitContact(point));
 
     private (float start, float stop) Gravel(Contact road, int side)
     {
@@ -166,6 +171,7 @@ public sealed class SurfaceMap
 
     internal Surface At(Contact road, Contact pit, float wheel = 0)
     {
+        if(_pad) return Surface.Asphalt;
         float signed = road.Offset + wheel, offset = Math.Abs(signed);
         float half=road.HalfWidth(_half);
         float edge=half-Inset(_layout,road);

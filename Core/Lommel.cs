@@ -1,11 +1,32 @@
+using V=System.Numerics.Vector2;
+
 namespace TrackLab;
 
-/// <summary>Two driving approximations of the Ford Lommel Proving Ground.
+/// <summary>Two circuit layouts and the dynamics pad at Ford Lommel Proving Ground.
 /// The test roads gain separate pit lanes for TrackLab sessions.</summary>
 public static class Lommel
 {
     public const string Id="lommel", Venue="Ford Lommel";
     public const string Handling="Lommel Handling", HighSpeed="Lommel High Speed";
+    public const string Pad="Lommel Test Ground";
+    public const float PadRadius=165;
+    public static readonly V PadCenter=new(-486,194);
+
+    // A runtime-only marker keeps named copies and loaded tracks timed.
+    // A hidden loop supplies flat samples for existing vehicle systems.
+    // Its centreline never constrains the driver or defines a lap.
+    sealed class PadCircuit : Circuit { }
+    public static bool IsTestGround(Circuit c)=>c is PadCircuit;
+    public static Circuit TestGround()
+    {
+        Knot Corner(float x,float y)=>new(PadCenter.X+x,PadCenter.Y+y,89,KerbMode.None);
+        return new PadCircuit
+        {
+            Name=Pad,VenueId=Id,VenueName=Venue,Flag=CircuitFlag.Belgium,
+            Closed=true,Forest=true,Width=12,PitEnabled=false,AutoKerbs=false,Paving=RoadFinish.Asphalt,
+            Points=[Corner(-90,-90),Corner(90,-90),Corner(90,90),Corner(-90,90)]
+        };
+    }
 
     static Knot K(float x,float y,float radius,float height=0) =>
         new((x-300)*3.37f,(y-345)*3.37f,radius,Elevation:height);

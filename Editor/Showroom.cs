@@ -406,6 +406,9 @@ public partial class Studio
         Label(bodyStyle,stage.End.X-16,y+188,14,Dim,medium,1,300);
         Register(stage,()=>drag=Drag.Turntable);
         Label(usingPad?"Right stick   Rotate":"Drag to rotate",x+17,y+439,13,Dim);
+        if(track.VenueId==Lommel.Id)
+            Button(new(x+173,y+421,195,33),"Lommel test ground",StartTestGround,
+                hint:"Drive this car on a dry test pad. No timing or recording.");
         Button(new(stage.End.X-173,y+421,120,33),inspectDriver?"Show car":"See driver",()=>{
             inspectDriver=!inspectDriver;
             showroomYaw=inspectDriver?.34f:.85f;

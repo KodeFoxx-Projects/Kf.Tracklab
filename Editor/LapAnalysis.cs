@@ -13,7 +13,7 @@ public partial class Studio
     bool SavedLaps=>dialog==Dialog.Telemetry;
     bool CanOpenLaps=>!lapScreen && !confirmExit && !ConfirmingRecovery && !deskOpen && !mixOpen &&
         (SavedLaps && detail!=null && !loadingHistory && historyLaps.Rows.Count>0 ||
-         dialog==Dialog.None && view==View.Race && racePaused && practice==null && !pitPanel && !pauseHelp && weatherChoice<0);
+         dialog==Dialog.None && view==View.Race && !race.FreeDrive && racePaused && practice==null && !pitPanel && !pauseHelp && weatherChoice<0);
     string AllLapsTitle=>usingPad?padButtons[2]==JoyButton.Y?"All laps   ›":"All laps    Y":"All laps    L";
     LapReview Browser=>SavedLaps?historyLaps:liveLaps;
     TraceMap LapMap=>localMap!;

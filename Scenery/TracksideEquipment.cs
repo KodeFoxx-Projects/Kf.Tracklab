@@ -81,7 +81,8 @@ public partial class Trackside
         {
             for(int i=0;i<8;i++) _panels[i].Mesh=BoardPiece(i/2,i%2==0);
         }
-        Boards = TrackEquipment.Markers(c, layout);
+        bool testGround=Lommel.IsTestGround(c);
+        Boards = testGround ? [] : TrackEquipment.Markers(c, layout);
         ConePositions.Clear();
         foreach(var b in Boards)
         {
@@ -104,7 +105,7 @@ public partial class Trackside
         for (int i=0; i<Boards.Length; ++i) _panelSlots[i] = counts[Boards[i].Metres/100]++;
         for (int i=0; i<8; ++i) Reserve(_panels[i],counts[i/2]);
 
-        bool bridge = c.Closed && layout.Length > 100;
+        bool bridge = !testGround && c.Closed && layout.Length > 100;
         Reserve(_bridge, bridge ? 1 : 0);
         if (bridge)
         {

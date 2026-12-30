@@ -16,7 +16,7 @@ public partial class CircuitWorld
         RaceControl=Restaurant=null;
         _tyreCaps.Clear();
         _moduleCaps.Clear();
-        if (layout.Road.Length < 2) return;
+        if (layout.Road.Length < 2 || Lommel.IsTestGround(c)) return;
         foreach(var bar in layout.JumpBars) DrawJumpBar(bar);
         var road = layout.Road;
         for (int i = 0; i + 1 < road.Length; ++i)

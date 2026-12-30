@@ -197,6 +197,7 @@ public partial class Studio
     }
     void EndSession()
     {
+        if(race.FreeDrive) { LeaveTestGround(); return; }
         if(sceneLab!=null) CloseLab(false);
         FinishSessionSave();
         CancelCircuitFlyover();
@@ -369,7 +370,7 @@ public partial class Studio
         angle=mode;
         if(mode!=Chase.Director) sound.ResetBroadcastSound();
         playtest?.Write("camera",DrivingContext());
-        route.Visible=CurrentGuide;
+        route.Visible=!race.FreeDrive && CurrentGuide;
         ResetDirector();
         FollowCar(0);
         QueueRedraw();
@@ -428,6 +429,7 @@ public partial class Studio
     }
     void RaceInput(InputEventKey key,bool fromPad=false)
     {
+        if(race.FreeDrive) { TestGroundInput(key.Keycode,fromPad); return; }
         if(practice!=null)
         {
             if(racePaused) { if(key.Keycode==Key.Escape) PauseRace(false); return; }
@@ -504,7 +506,7 @@ public partial class Studio
     static float KeyAxis(Key key, Key alternate) => Input.IsKeyPressed(key)||Input.IsKeyPressed(alternate)?1:0;
     void TickSession(double delta)
     {
-        if(racePaused) { PollPausedLessons(); return; }
+        if(racePaused) { if(!race.FreeDrive) PollPausedLessons(); return; }
         if(practice is {Finished:true})
         {
             RadioFrame((float)delta);
@@ -532,6 +534,11 @@ public partial class Studio
         // Accumulate fractional ticks once. Subtracting a float duration
         // up to 240 times per frame can lose a step at high playback rates.
         pendingTicks+=Math.Min(delta,.1)*SimulationHz*multiplier;
+        if(race.FreeDrive)
+        {
+            DriveTestGround(dt,steer,gasKey,brakeKey,padGas,padBrake);
+            return;
+        }
         int previous=race.Lap;
         TyreContact peaks=default;
         int rimOnset=0;
@@ -663,6 +670,7 @@ public partial class Studio
         model.SetRevLights(RaceCar.LightCount(race.Rpm));
         model.BrakeHeat(dt,race.Gear<0?0:race.Brake,race.Speed);
         if(dt<=0) model.PrepareExhaust();
+        if(race.FreeDrive) return;
         model.ServiceVariation=race.CompletedStops%3;
         if(practice==null && race.Bay.Offset>0)
         {
@@ -674,7 +682,7 @@ public partial class Studio
         else model.ServicePose(race.LastService,race.ServiceRemaining,layout.PitSide,quality==0,
             race.CompletedStops,runTick,race.Bay.Offset);
     }
-    int VehicleRoadIndex=>layout.HasBridge?SurfaceMap.Interval(layout.Road,race.SceneStation):-1;
+    int VehicleRoadIndex=>layout.HasBridge && !race.FreeDrive?SurfaceMap.Interval(layout.Road,race.SceneStation):-1;
     float DebrisGround(V point)=>DrivingHeight(point,VehicleRoadIndex);
     // On a short hop the centre can still be airborne when the leading tyres
     // reach the landing slope. Fit both axles to the road near contact and

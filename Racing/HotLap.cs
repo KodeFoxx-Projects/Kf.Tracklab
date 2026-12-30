@@ -36,7 +36,10 @@ public sealed partial class HotLap
     private float _wait, _sectorStart;
     private double _clock;
     private bool HasPit => _layout.Pit.Length > 1;
-    public bool AutoDrive { get; set; } = true;
+    public bool FreeDrive { get; }
+    public int PadReturns { get; private set; }
+    bool _autoDrive=true;
+    public bool AutoDrive { get=>_autoDrive; set=>_autoDrive=value && !FreeDrive; }
     public V Position { get; private set; }
     public V Forward { get; private set; }
     public float Speed => _spinning?float.Hypot(_velocity,SideSpeed):Math.Abs(_velocity);
@@ -67,7 +70,7 @@ public sealed partial class HotLap
     /// <summary>Elapsed seconds in the current sector, excluding time on the pit lane.</summary>
     public float SectorTime => _state == State.Running ? Math.Max(0, LapTime - _sectorStart) : 0;
     public SplitStatus SectorStatus =>
-        _state != State.Running ? SplitStatus.Empty :
+        FreeDrive || _state != State.Running ? SplitStatus.Empty :
         !LapValid || PitRequested ? SplitStatus.Invalid :
         Lap == 0 && Sector == _partialSector ? SplitStatus.Partial :
         FlyingLap ? SplitStatus.Provisional : SplitStatus.Practice;
@@ -105,6 +108,7 @@ public sealed partial class HotLap
     }
     public string Phase => _state switch
     {
+        _ when FreeDrive => "FREE DRIVE",
         _ when IsPractice => "PRACTICE",
         State.Box => "PIT BOX",
         _ when RedStop => Speed >= .15f ? "STOPPING" : "STOPPED",
@@ -133,6 +137,8 @@ public sealed partial class HotLap
         if (StartingFuel is not (> 0 and <= 1)) throw new ArgumentOutOfRangeException(nameof(startingFuel));
         _circuit = track;
         _layout = layout;
+        FreeDrive=Lommel.IsTestGround(track);
+        if(FreeDrive) { IsPractice=true; AutoDrive=false; }
         _hasVerticalProfile=Array.Exists(layout.Road,s=>s.Banking!=0 || s.Grade!=0);
         _jointed=track.Points.Exists(k=>k.Paving==RoadFinish.Concrete) ||
             Array.Exists(layout.Road,s=>RoadPaving.Base(track,s)==RoadFinish.Concrete);
@@ -196,12 +202,12 @@ public sealed partial class HotLap
         var tyres = NextCompound;
         _crashTicks=0;
         CrashSeed=null;
-        Position = _boxPosition;
-        Forward = _boxHeading;
-        _road = SurfaceMap.Project(_layout.Road, Position);
+        Position = FreeDrive ? Lommel.PadCenter-135*V.UnitX : _boxPosition;
+        Forward = FreeDrive ? V.UnitX : _boxHeading;
+        if(!FreeDrive) _road = SurfaceMap.Project(_layout.Road, Position);
         _pit = _map.PitContact(Position);
         RefreshContacts();
-        _state = State.Box;
+        _state = FreeDrive ? State.Running : State.Box;
         _wait = 2;
         _reverseHold = _velocity = RequestedSteering = Steering = Brake = Throttle = TargetSpeed = Slip = 0;
         ResetDynamics();
@@ -225,6 +231,14 @@ public sealed partial class HotLap
 
     private void RefreshContacts()
     {
+        if(FreeDrive)
+        {
+            // Flat, uniform asphalt with no reference direction or pit lane.
+            _road=new(0,0,0,0,Forward) { Width=2*Lommel.PadRadius };
+            Surface=Surface.Asphalt;
+            WithinTrackLimits=true;
+            return;
+        }
         _road = SurfaceMap.Project(_layout.Road, Position, _road.Index);
         _pit = _map.PitContact(Position, _pit.Index);
         Surface = _map.At(_road, _pit);
@@ -275,6 +289,19 @@ public sealed partial class HotLap
         // The meter measures sustained driving loads. A one-tick barrier
         // correction is not a physical impact-duration or injury model.
         MeasureDynamics(previousVelocity, dt);
+        if(FreeDrive)
+        {
+            // Test the farthest body corner, including in reverse or a slide.
+            V delta=Position-Lommel.PadCenter;
+            float along=Math.Abs(V.Dot(delta,Forward))+Vehicle.HalfLengthFor(_class);
+            float across=Math.Abs(V.Dot(delta,SurfaceMap.Right(Forward)))+_car.HalfWidth;
+            if(along*along+across*across>=Lommel.PadRadius*Lommel.PadRadius)
+            {
+                PadReturns++;
+                ResetCar();
+            }
+            return;
+        }
         ResolveImpact(previous);
         CheckKerbLoad(dt);
         CheckFeedback(dt);

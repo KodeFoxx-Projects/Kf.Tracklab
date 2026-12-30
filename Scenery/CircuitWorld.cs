@@ -1107,7 +1107,10 @@ public partial class CircuitWorld : Node3D
     internal System.Collections.Generic.IEnumerable<byte> RebuildPhases(Circuit c, Layout layout, bool fast, bool postcard)
     {
         if(postcard) AerialHaze(0);
-        _roadLength=layout.Length;
+        // The pad's virtual loop locates the car but has no painted road,
+        // lane-based wear or lighting towers.
+        bool testGround=Lommel.IsTestGround(c);
+        _roadLength=testGround?0:layout.Length;
         _wearRoad=layout.Road;
         _finish.SetShaderParameter("dirt_course",c.DirtCourse);
         _finish.SetShaderParameter("pavement",new Vector3(c.Width*.5f,RoadPaving.SlabLength,RoadPaving.Pattern(c)));
@@ -1128,7 +1131,7 @@ public partial class CircuitWorld : Node3D
         SetVenueSky(c.VenueId,airfield || city || Geometry.IsZolder(c) ||
             c.VenueId is Snetterton.Id or Kyalami.Id or Fiorano.Id or Monza.Id or Lommel.Id);
         SetTimeOfDay(TrackTime.Day);
-        ResetFloodlights(postcard?null:layout,c.Width*.5f);
+        ResetFloodlights(postcard || testGround?null:layout,c.Width*.5f);
         SyncFloodlights();
         bool highveld = c.VenueId == Kyalami.Id;
         PrepareHighveld(highveld);
@@ -1149,7 +1152,7 @@ public partial class CircuitWorld : Node3D
         _waterSites.Clear();
         ClearFabric();
         BayInverses.Clear();
-        DrawRoad(c, layout);
+        if(!testGround) DrawRoad(c, layout);
         ClosedRoadSpans=ClosureMarks=0;
         if(c.VenueId==Snetterton.Id) DrawClosedRoads();
         if(postcard) yield return 3;

@@ -20,7 +20,7 @@ public partial class Studio
         public float Fov,Near,Far,Size;
     }
     SceneLab? sceneLab;
-    bool CanOpenLab=>view==View.Race && dialog==Dialog.None && practice==null && firstDrive==null &&
+    bool CanOpenLab=>view==View.Race && !race.FreeDrive && dialog==Dialog.None && practice==null && firstDrive==null &&
         !recordRace && !tvTest && !inRecovery && !race.NeedsRecovery && !race.StagingCrash &&
         !backInPit && !deskOpen && !mixOpen && !ConfirmingRecovery && !pitPanel && !lapScreen &&
         weatherChoice<0 && !pauseHelp && !benchmarking;

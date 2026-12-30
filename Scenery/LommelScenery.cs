@@ -20,10 +20,11 @@ public partial class CircuitWorld
 
         // Both layouts overlook the appraisal centre and the 330 m vehicle
         // dynamics area. Leave room for an edited road, pits and scenery.
-        V centre=new(-680,143),pad=new(-486,194);
-        bool hall=_clearance.Fits(centre,V.UnitY,80,54) && ClearOfProps(centre,V.UnitY,80,54);
+        V centre=new(-680,143),pad=Lommel.PadCenter;
+        bool driveable=Lommel.IsTestGround(c);
+        bool hall=driveable || _clearance.Fits(centre,V.UnitY,80,54) && ClearOfProps(centre,V.UnitY,80,54);
         bool circle=true;
-        for(int i=-8;i<=8 && circle;i++)
+        for(int i=-8;!driveable && i<=8 && circle;i++)
         {
             float dy=Math.Max(0,20*Math.Abs(i)-10);
             float width=MathF.Sqrt(170*170-dy*dy)*2;
@@ -33,25 +34,41 @@ public partial class CircuitWorld
         if(!hall && !circle) return;
         _landmarkCentre=circle?pad-V.UnitX*25:centre;
         _landmarkRadius=circle?230:58;
-        if(circle) LommelSkidPad(pad,low);
+        if(circle) LommelSkidPad(pad,low,driveable);
         if(hall) LommelAppraisalCentre(centre,low);
         _batch.Align(default);
     }
 
-    void LommelSkidPad(V p,bool low)
+    void LommelSkidPad(V p,bool low,bool driveable)
     {
-        int n=low?64:128;
-        float deck=HeightAt(p);
-        for(int i=0;i<32;i++) deck=Math.Max(deck,HeightAt(p+Axis(i,32)*165));
-        _batch.Align(new Sample {Height=deck-.25f});
+        int n=driveable?256:low?64:128;
+        float radius=Lommel.PadRadius;
+        // On the timed layouts this distant landmark sits on the hillside.
+        // In free driving the tyres and the entire deck share the zero datum.
+        float deck=0;
+        if(!driveable)
+        {
+            deck=HeightAt(p);
+            for(int i=0;i<32;i++) deck=Math.Max(deck,HeightAt(p+Axis(i,32)*radius));
+            deck-=.25f;
+        }
+        _batch.Align(new Sample {Height=deck});
         for(int i=0;i<n;i++)
         {
             V a=Axis(i,n),b=Axis(i+1,n);
             Vector3 Mark(V v,float r,float y)=>_batch.Aligned(p+v*r,y);
-            void Ring(float inner,float outer,float y,uint tint)=>
-                _batch.Quad(Mark(a,inner,y),Mark(b,inner,y),Mark(b,outer,y),Mark(a,outer,y),tint);
-            Ring(0,165,0,0x535960);
-            _batch.Quad(Mark(a,165,0),Mark(b,165,0),Mark(b,165,-5),Mark(a,165,-5),0x737572);
+            void Ring(float inner,float outer,float y,uint tint,float texture=0)=>
+                _batch.Quad(Mark(a,inner,y),Mark(b,inner,y),Mark(b,outer,y),Mark(a,outer,y),tint,texture);
+            Ring(0,radius,0,driveable?0x353b3fu:0x535960u,driveable?1:0);
+            if(driveable)
+            {
+                // The reset line is flush with a grass shoulder sloping to
+                // the surrounding lawn, half a metre below the driving plane.
+                Ring(radius-1,radius,.04f,0xfcc835);
+                _batch.Quad(Mark(a,radius,0),Mark(b,radius,0),
+                    Mark(b,radius+4,-.51f),Mark(a,radius+4,-.51f),0x658e61,2);
+            }
+            else _batch.Quad(Mark(a,radius,0),Mark(b,radius,0),Mark(b,radius,-5),Mark(a,radius,-5),0x737572);
             for(int r=20;r<=160;r+=20) Ring(r,r+.24f,.04f,Edge);
             if(i%2==0) Ring(90,90.34f,.04f,0xfcc835);
         }
@@ -59,7 +76,7 @@ public partial class CircuitWorld
         {
             float x=i*18;
             _batch.Flat(p+V.UnitX*x,V.UnitX,10,.3f,.05f,Edge);
-            if(low) continue;
+            if(low || driveable) continue;
             V cone=p+new V(x,i%2==0?4:-4);
             Box(cone,V.UnitX,.65f,.65f,0,.1f,0x222832);
             Band(cone,.1f,.88f,.28f,.05f,0xf1631d,8);

@@ -101,7 +101,8 @@ public static partial class Geometry
             b.Trim = MathF.Min(b.Trim, reserve * minB + extra * (b.Requested - minB));
         }
 
-        var runs = closed ? PitRuns(corners, count, c.PitSegment) : Array.Empty<Run>();
+        // Legacy circuits still get a pit lane even if PitEnabled is false.
+        var runs = closed && !Lommel.IsTestGround(c) ? PitRuns(corners, count, c.PitSegment) : Array.Empty<Run>();
         if(c.PitEntryDistance==null) ReservePitStraight(corners, runs, c.PitSegment, minRadius);
         int folded = -1;
         for (int i = 0; i < count; ++i)
