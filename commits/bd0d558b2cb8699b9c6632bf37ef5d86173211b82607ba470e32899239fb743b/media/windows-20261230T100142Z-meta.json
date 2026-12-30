@@ -1,0 +1,21 @@
+{
+  "schema": "tracklab-qa-media-v1",
+  "sha": "bd0d558b2cb8699b9c6632bf37ef5d86173211b82607ba470e32899239fb743b",
+  "platform": "windows",
+  "recordedAtUtc": "20261230T100142Z",
+  "caption": "Issue 316. Windows 960x600 isolated profile. Lommel Handling and High Speed test ground, Monster Truck and Stadium Truck, dry asphalt, both steering directions. Scripted inputs.",
+  "files": [
+    "commits/bd0d558b2cb8699b9c6632bf37ef5d86173211b82607ba470e32899239fb743b/media/windows-20261230T100142Z-Pad316-MonsterTruck-Chase.png",
+    "commits/bd0d558b2cb8699b9c6632bf37ef5d86173211b82607ba470e32899239fb743b/media/windows-20261230T100142Z-Pad316-MonsterTruck-Driver.png",
+    "commits/bd0d558b2cb8699b9c6632bf37ef5d86173211b82607ba470e32899239fb743b/media/windows-20261230T100142Z-Pad316-MonsterTruck-Garage.png",
+    "commits/bd0d558b2cb8699b9c6632bf37ef5d86173211b82607ba470e32899239fb743b/media/windows-20261230T100142Z-Pad316-MonsterTruck-High.png",
+    "commits/bd0d558b2cb8699b9c6632bf37ef5d86173211b82607ba470e32899239fb743b/media/windows-20261230T100142Z-Pad316-MonsterTruck-Low.png",
+    "commits/bd0d558b2cb8699b9c6632bf37ef5d86173211b82607ba470e32899239fb743b/media/windows-20261230T100142Z-Pad316-MonsterTruck-Pause.png",
+    "commits/bd0d558b2cb8699b9c6632bf37ef5d86173211b82607ba470e32899239fb743b/media/windows-20261230T100142Z-Pad316-StadiumTruck-Chase.png",
+    "commits/bd0d558b2cb8699b9c6632bf37ef5d86173211b82607ba470e32899239fb743b/media/windows-20261230T100142Z-Pad316-StadiumTruck-Driver.png",
+    "commits/bd0d558b2cb8699b9c6632bf37ef5d86173211b82607ba470e32899239fb743b/media/windows-20261230T100142Z-Pad316-StadiumTruck-Garage.png",
+    "commits/bd0d558b2cb8699b9c6632bf37ef5d86173211b82607ba470e32899239fb743b/media/windows-20261230T100142Z-Pad316-StadiumTruck-High.png",
+    "commits/bd0d558b2cb8699b9c6632bf37ef5d86173211b82607ba470e32899239fb743b/media/windows-20261230T100142Z-Pad316-StadiumTruck-Low.png",
+    "commits/bd0d558b2cb8699b9c6632bf37ef5d86173211b82607ba470e32899239fb743b/media/windows-20261230T100142Z-Pad316-StadiumTruck-Pause.png"
+  ]
+}
