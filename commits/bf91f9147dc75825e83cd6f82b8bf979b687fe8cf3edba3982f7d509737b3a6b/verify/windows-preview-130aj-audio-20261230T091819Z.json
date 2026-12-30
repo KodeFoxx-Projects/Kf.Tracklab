@@ -1,0 +1,29 @@
+{
+  "schema": "tracklab-qa-verify-v1",
+  "sha": "bf91f9147dc75825e83cd6f82b8bf979b687fe8cf3edba3982f7d509737b3a6b",
+  "platform": "windows",
+  "tag": "preview-130aj-audio",
+  "recordedAtUtc": "20261230T091819Z",
+  "passed": 3,
+  "failed": 0,
+  "checks": [
+    {
+      "check": "radio-stint",
+      "ok": true,
+      "summary": "Player 0.7-20261229.141855, clean shutdown",
+      "seconds": 58.53
+    },
+    {
+      "check": "incident-audio",
+      "ok": true,
+      "summary": "Player 0.7-20261229.141855, clean shutdown",
+      "seconds": 111.03
+    },
+    {
+      "check": "tyre",
+      "ok": true,
+      "summary": "Player 0.7-20261229.141855, clean shutdown",
+      "seconds": 24.1
+    }
+  ]
+}
