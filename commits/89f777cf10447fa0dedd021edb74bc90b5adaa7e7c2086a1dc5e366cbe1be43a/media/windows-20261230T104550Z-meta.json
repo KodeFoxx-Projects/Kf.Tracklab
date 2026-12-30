@@ -1,0 +1,21 @@
+{
+  "schema": "tracklab-qa-media-v1",
+  "sha": "89f777cf10447fa0dedd021edb74bc90b5adaa7e7c2086a1dc5e366cbe1be43a",
+  "platform": "windows",
+  "recordedAtUtc": "20261230T104550Z",
+  "caption": "Windows 130AK. Dry assisted 80 percent simulated stick, all eight right apexes plus left GT and Monster entry and pickup. 1280x800.",
+  "files": [
+    "commits/89f777cf10447fa0dedd021edb74bc90b5adaa7e7c2086a1dc5e366cbe1be43a/media/windows-20261230T104550Z-Hairpin314-ClioCup-Right-Apex.png",
+    "commits/89f777cf10447fa0dedd021edb74bc90b5adaa7e7c2086a1dc5e366cbe1be43a/media/windows-20261230T104550Z-Hairpin314-Formula-Right-Apex.png",
+    "commits/89f777cf10447fa0dedd021edb74bc90b5adaa7e7c2086a1dc5e366cbe1be43a/media/windows-20261230T104550Z-Hairpin314-FunCup-Right-Apex.png",
+    "commits/89f777cf10447fa0dedd021edb74bc90b5adaa7e7c2086a1dc5e366cbe1be43a/media/windows-20261230T104550Z-Hairpin314-GT-Left-Entry.png",
+    "commits/89f777cf10447fa0dedd021edb74bc90b5adaa7e7c2086a1dc5e366cbe1be43a/media/windows-20261230T104550Z-Hairpin314-GT-Left-Pickup.png",
+    "commits/89f777cf10447fa0dedd021edb74bc90b5adaa7e7c2086a1dc5e366cbe1be43a/media/windows-20261230T104550Z-Hairpin314-GT-Right-Apex.png",
+    "commits/89f777cf10447fa0dedd021edb74bc90b5adaa7e7c2086a1dc5e366cbe1be43a/media/windows-20261230T104550Z-Hairpin314-M2CS-Right-Apex.png",
+    "commits/89f777cf10447fa0dedd021edb74bc90b5adaa7e7c2086a1dc5e366cbe1be43a/media/windows-20261230T104550Z-Hairpin314-MonsterTruck-Left-Entry.png",
+    "commits/89f777cf10447fa0dedd021edb74bc90b5adaa7e7c2086a1dc5e366cbe1be43a/media/windows-20261230T104550Z-Hairpin314-MonsterTruck-Left-Pickup.png",
+    "commits/89f777cf10447fa0dedd021edb74bc90b5adaa7e7c2086a1dc5e366cbe1be43a/media/windows-20261230T104550Z-Hairpin314-MonsterTruck-Right-Apex.png",
+    "commits/89f777cf10447fa0dedd021edb74bc90b5adaa7e7c2086a1dc5e366cbe1be43a/media/windows-20261230T104550Z-Hairpin314-StadiumTruck-Right-Apex.png",
+    "commits/89f777cf10447fa0dedd021edb74bc90b5adaa7e7c2086a1dc5e366cbe1be43a/media/windows-20261230T104550Z-Hairpin314-Truck-Right-Apex.png"
+  ]
+}
