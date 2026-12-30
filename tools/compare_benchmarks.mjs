@@ -1,12 +1,12 @@
 // Compare a candidate track-benchmark.mjs summary.json against a baseline file or folder.
-// Matches valid rows by (os, gpu, renderer, quality, resolution, route) and flags FPS, p95 and over50 regressions.
+// Compare complete runs from a single baseline file, never a mix of different builds.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 function usage() {
     console.error(
         'Usage: node tools/compare_benchmarks.mjs <candidate.json> <baseline.json|dir> ' +
-        '[--fps-threshold 5] [--p95-threshold 10] [--over50-delta 2] [--allow-unmatched] [--json]'
+        '[--fps-threshold 5] [--p95-threshold 10] [--over50-delta 2] [--json]'
     );
     process.exit(2);
 }
@@ -17,20 +17,18 @@ function parseArgs(argv) {
         fpsThreshold: 5,
         p95Threshold: 10,
         over50Delta: 2,
-        allowUnmatched: false,
         asJson: false,
     };
     for (let i = 0; i < argv.length; i++) {
         const arg = argv[i];
         if (arg === '--json') opts.asJson = true;
-        else if (arg === '--allow-unmatched') opts.allowUnmatched = true;
         else if (arg === '--fps-threshold' && i + 1 < argv.length) opts.fpsThreshold = Number(argv[++i]);
         else if (arg === '--p95-threshold' && i + 1 < argv.length) opts.p95Threshold = Number(argv[++i]);
         else if (arg === '--over50-delta' && i + 1 < argv.length) opts.over50Delta = Number(argv[++i]);
         else if (arg.startsWith('--')) usage();
         else positional.push(arg);
     }
-    if (positional.length !== 2 || ![opts.fpsThreshold, opts.p95Threshold, opts.over50Delta].every(Number.isFinite)) {
+    if (positional.length !== 2 || ![opts.fpsThreshold, opts.p95Threshold, opts.over50Delta].every(n => Number.isFinite(n) && n >= 0)) {
         usage();
     }
     return { candidatePath: resolve(positional[0]), baselinePath: resolve(positional[1]), opts };
@@ -61,18 +59,45 @@ function collectJsonFiles(targetPath) {
 }
 
 function matchTuple(row) {
-    const os = row.device?.os ?? 'unknown-os';
-    const gpu = row.device?.name ?? 'unknown-gpu';
-    const renderer = row.renderer ?? row.device?.method ?? 'unknown-renderer';
-    const quality = row.profile ?? 'unknown-quality';
-    const resolution = row.output ?? 'unknown-res';
-    const weather = row.pass ?? (Number(row.rain) > 0 ? 'wet' : 'dry');
-    const route = `${row.venue ?? 'unknown'}/${row.camera ?? 'unknown'}/${weather}/car${row.car ?? '0'}`;
-    return { os, gpu, renderer, quality, resolution, route };
+    const { os, name: gpu, driver, api, vendor } = row.device;
+    const { renderer, profile: quality, output: resolution, internal, msaa, vsync, seconds, targetFps,
+        focus, shadows, flares, filter, warmWet, warmGlint, rain, car } = row;
+    const route = `${row.venue}/${row.camera}/${row.pass ?? (rain ? 'wet' : 'dry')}/car${car}`;
+    return { os, gpu, driver, api, vendor, renderer, quality, resolution, internal, msaa, vsync,
+        seconds, targetFps, focus, shadows, flares, filter, renderStats: row.drawSamples !== undefined,
+        recovery: row.returnedToGarage === true, warmWet, warmGlint, rain, route };
 }
 
-function tupleKey(tuple) {
-    return [tuple.os, tuple.gpu, tuple.renderer, tuple.quality, tuple.resolution, tuple.route].join(' | ');
+function matrix(rows) {
+    // The runner saves after every pass. Two interrupted runs with the same
+    // prefix must never count as a complete comparison.
+    const first = rows[0];
+    if (!first || rows.some(r => !r || r.valid !== true || !r.build || r.build !== first.build ||
+        !r.device || r.renderer !== r.device.method ||
+        ![r.device.os, r.device.name, r.device.driver, r.device.api, r.device.vendor,
+            r.renderer, r.profile, r.output, r.internal, r.msaa, r.vsync, r.filter].every(v => typeof v === 'string' && v.trim()) ||
+        ![r.focus, r.shadows, r.flares, r.warmWet, r.warmGlint, r.meanMet, r.p95Met].every(v => v === 'True' || v === 'False') ||
+        ![r.seconds, r.targetFps, r.avgFps, r.p95Ms].every(v => Number.isFinite(Number(v)) && Number(v) > 0) ||
+        !Number.isSafeInteger(r.over50) || r.over50 < 0 || !/^[0-4]$/.test(r.car))) return null;
+
+    const special = first.pass !== undefined;
+    const venues = special ? ['Zolder'] : rows.some(r => r.venue === 'Kyalami')
+        ? ['Zolder', 'Kyalami', 'Spa'] : ['Heathrow', 'Antwerp', 'Spa'];
+    const expected = new Set();
+    for (const venue of venues)
+        for (const camera of special ? ['tv'] : ['chase', 'tv'])
+            for (const pass of special ? ['wet', first.returnedToGarage ? 'repeat' : 'primed', 'dry'] : ['dry', 'wet'])
+                expected.add(`${venue}/${camera}/${pass}`);
+
+    const result = new Map();
+    for (const row of rows) {
+        const pass = row.pass ?? (row.rain ? 'wet' : 'dry');
+        if ((row.pass !== undefined) !== special || row.rain !== (pass === 'dry' ? 0 : 3) ||
+            row.returnedToGarage !== first.returnedToGarage ||
+            !expected.delete(`${row.venue}/${row.camera}/${pass}`)) return null;
+        result.set(JSON.stringify(matchTuple(row)), row);
+    }
+    return expected.size ? null : result;
 }
 
 function pctDelta(before, after) {
@@ -122,33 +147,27 @@ function comparePair(base, cand, opts) {
 }
 
 const { candidatePath, baselinePath, opts } = parseArgs(process.argv.slice(2));
-const candidateRows = extractRows(candidatePath).filter(r => r && r.valid === true);
-const baselineIndex = new Map();
-for (const file of collectJsonFiles(baselinePath)) {
-    for (const row of extractRows(file)) {
-        if (!row || row.valid !== true) continue;
-        // Later sorted files win so the latest baseline for each tuple is used.
-        baselineIndex.set(tupleKey(matchTuple(row)), row);
+const candidate = matrix(extractRows(candidatePath));
+let baseline;
+if (candidate) {
+    for (const file of collectJsonFiles(baselinePath).reverse()) {
+        if (file === candidatePath) continue;
+        const index = matrix(extractRows(file));
+        if (index && index.size === candidate.size && [...candidate.keys()].every(key => index.has(key))) {
+            baseline = index;
+            break;
+        }
     }
 }
-
-const comparisons = [];
-const unmatched = [];
-for (const row of candidateRows) {
-    const tuple = matchTuple(row);
-    const key = tupleKey(tuple);
-    const base = baselineIndex.get(key);
-    if (!base) {
-        unmatched.push(tuple);
-        continue;
-    }
-    comparisons.push(comparePair(base, row, opts));
-}
-
+const error = !candidate ? 'Invalid or incomplete candidate matrix. Check all rows and device settings.'
+    : !baseline ? 'No complete baseline matrix with matching routes, device and render settings.' : null;
+const comparisons = baseline ? [...candidate].map(([key, row]) => comparePair(baseline.get(key), row, opts)) : [];
+const unmatched = candidate && !baseline ? [...candidate.values()].map(matchTuple) : [];
 const regressions = comparisons.filter(c => c.regressed);
-const ok = regressions.length === 0 && (opts.allowUnmatched || comparisons.length > 0);
+const ok = !error && regressions.length === 0;
 const report = {
     ok,
+    error,
     matched: comparisons.length,
     unmatched: unmatched.length,
     regressions: regressions.length,
@@ -164,6 +183,7 @@ const report = {
 if (opts.asJson) {
     console.log(JSON.stringify(report, null, 2));
 } else {
+    if (error) console.error(error);
     console.log(
         `Matched ${comparisons.length} valid benchmark row(s), ` +
         `${unmatched.length} unmatched, ${regressions.length} regression(s).`
@@ -184,7 +204,7 @@ if (opts.asJson) {
     if (unmatched.length > 0) {
         console.log('Unmatched candidate rows:');
         for (const u of unmatched) {
-            console.log(`  - ${tupleKey(u)}`);
+            console.log(`  - ${u.route}`);
         }
     }
 }

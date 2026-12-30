@@ -104,12 +104,10 @@ public partial class Studio
                     break;
             }
         });
-        LogDesign($"Road edit · profile {setting} · point={selected+1} mode={modeTag} {value}");
-        if(Geometry.ProfileError(track,layout) is { } problem)
-        {
-            LogDesign($"Road edit rejected · profile {setting} · point={selected+1} · reason={problem}");
-            Notify(problem);
-        }
+        var problem=Geometry.ProfileError(track,layout);
+        LogDesign($"Road edit · profile {setting} · point={selected+1} mode={modeTag} {value}" +
+            (problem==null?"":$" · warning={problem}"));
+        if(problem!=null) Notify(problem);
     }
 
     void DrawRoadTools(float l,float y,float w)

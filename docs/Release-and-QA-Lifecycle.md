@@ -105,6 +105,12 @@ Whenever any agent or developer starts or finishes work on a ticket:
    ```bash
    python3 -B tools/qa_sync.py status HEAD --all-branches
    ```
+4. On Windows use `python -B` in place of `python3 -B`. Fetch all remote tips before work. Check `git status -sb`, the target branch and `git rev-parse HEAD`. Fast-forward clean branches only. Preserve uncommitted changes and coordinate any overlap with the author. Never merge a QA branch into game code.
+5. Read the issue and all its comments. Use `handovers/INDEX.md` to find `issue-<N>/LATEST.md`. The timestamped JSON records retain earlier decisions. If another PC has claimed overlapping work, agree on who owns each file and test first. Example for the Windows lead on the release branch
+   ```bash
+   python3 -B tools/qa_sync.py claim --area windows-ci --agent codex-windows --issue 313 --status active
+   ```
+   A claim announces intent. It does not lock the files. Use the same area and handle with `--status done` or `--status released` when you finish or hand over. Record the original `--sha` if you have switched revisions.
 
 ### Before Ending a Session, Switching Machines, or Handing Off a Ticket
 1. Verify and push code commits to `origin/release/<version>` and fast-forward `origin/main` (reading both remote tips back).
@@ -126,6 +132,10 @@ Whenever any agent or developer starts or finishes work on a ticket:
    ```
 5. Post matching evidence on the GitHub issue itself so GitHub and the QA branch stay aligned.
 
+Use the tested **commit SHA** even when two builds show the same version. Separate Windows, Mac, headless, display and listening results. Include a reproducible next step, blockers and the owner of any remaining hardware check. Keep personal paths, names, raw logs, previews and private circuits local. A promotion receipt describes which code reached main. It cannot certify a passing test. Check `linkedArtifacts` and the underlying evidence.
+
+Read back both remote tips and run `handover-show --all-branches` and `status HEAD --all-branches` again. If a simultaneous edit stops an update, fetch and read the new note before preparing a combined update. Use `--dry-run` for a rehearsal. `--no-push` creates real local commits. Review those commits before publishing. If the remote is an ancestor, a normal fast-forward push of the reviewed QA branch preserves them. If histories diverge, keep the local commits on a separate backup branch, reconcile the records with the other owner and reapply missing evidence through the helper against a fresh remote checkout. Never force-push or overwrite a newer index.
+
 ---
 
 ## 5. Cutting a Next Version (`0.7 → 0.8`, `0.7 → 0.7.1`, `1.2.0 → 1.2.0.1`)
@@ -134,11 +144,11 @@ Always start from the verified commit on `main` (or from the published tag when 
 
 1. **Preview the transition (dry-run):**
    ```bash
-   python3 -B tools/release_cut.py next 0.8 --channel Development --dry-run
+   python3 -B tools/release_cut.py next 0.8 --channel Development --create-branch --stamp --init-qa --dry-run
    # Or for a hotfix / 4-part version:
    python3 -B tools/release_cut.py next 1.2.0.1 --channel Release --dry-run
    ```
-2. **Apply the cut** (creates `release/<ver>`, updates `tools/release.json`, stamps files, and initializes `qa/main` + `qa/<ver>`):
+2. **Apply the cut** after fetching branches and tags and checking for a clean tree. Check the planned profile series and manual QA issue. The dry run previews the plan. The actual command creates the local release branch, updates metadata and stamps, and `--init-qa` can push both QA branches. Publishing the game is a separate step.
    ```bash
    python3 -B tools/release_cut.py next 0.8 \
      --channel Development \

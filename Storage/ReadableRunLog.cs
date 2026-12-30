@@ -119,7 +119,7 @@ internal sealed class ReadableRunLog : IDisposable
                     case "lap": laps++; break;
                     case "design":
                         designs++;
-                        if (e.Message.Contains("rejected", StringComparison.OrdinalIgnoreCase)) designRejects++;
+                        if (MarkerReport.IsDesignRejected(e.Message)) designRejects++;
                         break;
                     case "tyres": continue;
                     case "session": output.WriteLine(); break;

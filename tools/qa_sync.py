@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 from datetime import datetime, timezone
 import json
+import math
 from pathlib import Path
 import re
 import shutil
@@ -21,7 +22,7 @@ import sys
 import tempfile
 import uuid
 
-from privacy_gate import DEFAULT_MAX_BYTES, scan_paths, scan_payload
+from privacy_gate import DEFAULT_MAX_BYTES, check_path_metadata, scan_paths, scan_payload
 from release_cut import (
     QA_BRANCH_RE,
     current_git_branch,
@@ -61,13 +62,17 @@ def sanitize_token(value: str, fallback: str = "default") -> str:
 
 
 def git(*args: str, cwd: Path | None = None, check: bool = True) -> subprocess.CompletedProcess:
+    # Windows sandbox temp paths plus a commit ID and artifact name can exceed MAX_PATH.
+    options = ["-c", "core.longpaths=true"] if sys.platform == "win32" else []
     return subprocess.run(
-        ["git", *args],
+        ["git", *options, *args],
         cwd=ROOT if cwd is None else cwd,
         check=check,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
+        encoding="utf-8",
+        errors="replace",
     )
 
 
@@ -88,11 +93,21 @@ def ref_exists(ref: str) -> bool:
 def fetch_qa_branch(branch: str, *, allow_fetch: bool) -> str | None:
     if allow_fetch:
         git("fetch", "origin", branch, check=False)
-    if ref_exists(f"refs/remotes/origin/{branch}"):
-        return f"refs/remotes/origin/{branch}"
-    if ref_exists(f"refs/heads/{branch}"):
-        return f"refs/heads/{branch}"
+    remote, local = f"refs/remotes/origin/{branch}", f"refs/heads/{branch}"
+    if ref_exists(remote):
+        if not allow_fetch and ref_exists(local) and git(
+            "merge-base", "--is-ancestor", remote, local, check=False
+        ).returncode == 0:
+            return local
+        return remote
+    if ref_exists(local):
+        return local
     return None
+
+
+def write_base(branch: str, *, allow_fetch: bool) -> str | None:
+    ref = fetch_qa_branch(branch, allow_fetch=allow_fetch)
+    return resolve_sha(ref) if ref else None
 
 
 def list_qa_branches(*, allow_fetch: bool) -> list[dict]:
@@ -154,6 +169,7 @@ def commit_to_qa_branch(
     no_push: bool,
     max_bytes: int = DEFAULT_MAX_BYTES,
     allow_updates: set[str] | None = None,
+    prepared_at: str | None = None,
 ) -> dict:
     """Write files to an orphan QA branch via a temporary git worktree."""
     if not QA_BRANCH_RE.fullmatch(branch):
@@ -186,7 +202,18 @@ def commit_to_qa_branch(
             }
 
         for attempt in range(1, 4):
-            base_ref = fetch_qa_branch(branch, allow_fetch=not no_push)
+            local = f"refs/heads/{branch}"
+            local_sha = resolve_sha(local) if ref_exists(local) else ""
+            base_ref = write_base(branch, allow_fetch=not no_push)
+            if updatable and base_ref != prepared_at:
+                raise RuntimeError(f"{branch} changed while preparing updates. Rerun to refresh the records.")
+            if local_sha:
+                if not no_push and not ref_exists(f"refs/remotes/origin/{branch}"):
+                    raise RuntimeError(f"{branch} exists only locally. Review local commits before publishing.")
+                if not base_ref or git("merge-base", "--is-ancestor", local_sha, base_ref, check=False).returncode:
+                    raise RuntimeError(f"{branch} has unpublished commits. Reconcile them before syncing.")
+                if git("branch", "--list", "--format=%(worktreepath)", branch).stdout.strip():
+                    raise RuntimeError(f"{branch} is checked out. Switch that worktree away before syncing.")
             with tempfile.TemporaryDirectory(prefix="tracklab-qa-wt-") as wt_tmp:
                 wt = Path(wt_tmp) / "wt"
                 tmp_orphan: str | None = None
@@ -222,7 +249,6 @@ def commit_to_qa_branch(
 
                     if not changed and base_ref:
                         existing_sha = git("rev-parse", "HEAD", cwd=wt).stdout.strip()
-                        git("update-ref", f"refs/heads/{branch}", existing_sha)
                         return {
                             "dryRun": False,
                             "branch": branch,
@@ -235,9 +261,9 @@ def commit_to_qa_branch(
 
                     git("commit", "-m", message, cwd=wt)
                     new_sha = git("rev-parse", "HEAD", cwd=wt).stdout.strip()
-                    git("update-ref", f"refs/heads/{branch}", new_sha)
 
                     if no_push:
+                        git("update-ref", local, new_sha, local_sha)
                         return {
                             "dryRun": False,
                             "branch": branch,
@@ -249,6 +275,8 @@ def commit_to_qa_branch(
 
                     push = git("push", "origin", f"{new_sha}:refs/heads/{branch}", check=False)
                     if push.returncode == 0:
+                        if git("update-ref", local, new_sha, local_sha, check=False).returncode:
+                            print(f"Warning: pushed {branch}, but could not update its local ref.", file=sys.stderr)
                         return {
                             "dryRun": False,
                             "branch": branch,
@@ -260,36 +288,43 @@ def commit_to_qa_branch(
                     if attempt == 3:
                         raise RuntimeError(f"Failed to push {branch} after 3 attempts: {push.stderr.strip()}")
                 finally:
-                    git("worktree", "remove", "--force", str(wt), check=False)
-                    if tmp_orphan:
-                        git("branch", "-D", tmp_orphan, check=False)
+                    cleanup = git("worktree", "remove", "--force", str(wt), check=False)
+                    if cleanup.returncode:
+                        print(f"Warning: temporary worktree removal failed for {branch}.", file=sys.stderr)
+                    if tmp_orphan and ref_exists(f"refs/heads/{tmp_orphan}"):
+                        git("branch", "-D", tmp_orphan)
     raise RuntimeError("Unexpected sync exit")
 
 
 def parse_verify_input(path: Path) -> list[dict]:
+    if str(path) != "-":
+        for violation in check_path_metadata(path):
+            # verify.py writes JSONL, but only its validated check records may be shared.
+            if violation.rule == "forbidden_extension" and path.suffix.casefold() == ".jsonl":
+                continue
+            raise ValueError(f"Privacy gate blocked verification input: {violation.rule}")
     raw = sys.stdin.read() if str(path) == "-" else path.read_text(encoding="utf-8")
     stripped = raw.strip()
     if not stripped:
         raise ValueError("Empty verification input")
     try:
         parsed = json.loads(stripped)
-        if isinstance(parsed, list):
-            return parsed
-        if isinstance(parsed, dict) and isinstance(parsed.get("checks"), list):
-            return parsed["checks"]
-        if isinstance(parsed, dict):
-            return [parsed]
     except ValueError:
-        pass
-    rows = []
-    for line in stripped.splitlines():
-        line = line.strip()
-        if not line:
-            continue
-        item = json.loads(line)
-        if not isinstance(item, dict):
-            raise ValueError("Expected JSON objects in verification stream")
-        rows.append(item)
+        rows = [json.loads(line) for line in stripped.splitlines() if line.strip()]
+    else:
+        rows = parsed.get("checks", [parsed]) if isinstance(parsed, dict) else parsed
+    if not isinstance(rows, list) or not rows:
+        raise ValueError("Expected at least one verification check")
+    for index, row in enumerate(rows, 1):
+        if (not isinstance(row, dict) or row.keys() - {"check", "ok", "seconds", "summary", "bytes"}
+                or not isinstance(row.get("check"), str) or not row["check"].strip()
+                or not isinstance(row.get("ok"), bool)
+                or not isinstance(row.get("summary", ""), str)
+                or type(row.get("bytes", 0)) is not int or row.get("bytes", 0) < 0):
+            raise ValueError(f"Invalid verify.py record {index}")
+        seconds = row.get("seconds", 0)
+        if type(seconds) not in (int, float) or not 0 <= seconds < math.inf:
+            raise ValueError(f"Invalid verify.py duration in record {index}")
     return rows
 
 
@@ -336,7 +371,7 @@ def cmd_init(args: argparse.Namespace) -> dict:
     branch = args.branch
     cfg = load_release_config(ROOT)
     stamp = utc_stamp()
-    ref = fetch_qa_branch(branch, allow_fetch=not args.no_push and not args.dry_run)
+    ref = write_base(branch, allow_fetch=not args.no_push and not args.dry_run)
     meta = {
         "schema": "tracklab-qa-branch-v1",
         "branch": branch,
@@ -373,6 +408,7 @@ def cmd_init(args: argparse.Namespace) -> dict:
         dry_run=args.dry_run,
         no_push=args.no_push,
         allow_updates=updatable,
+        prepared_at=ref,
     )
 
 
@@ -406,6 +442,7 @@ def cmd_push_verify(args: argparse.Namespace) -> dict:
 
 def cmd_push_bench(args: argparse.Namespace) -> dict:
     sha = resolve_sha(args.sha)
+    enforce_privacy_files([args.file])
     rows = json.loads(args.file.read_text(encoding="utf-8"))
     if not isinstance(rows, list):
         raise ValueError("Benchmark summary.json must be a JSON array")
@@ -438,7 +475,7 @@ def cmd_push_media(args: argparse.Namespace) -> dict:
     staged: dict[str, bytes] = {}
     media_entries: list[str] = []
     for path in args.files:
-        src = path.resolve()
+        src = path
         enforce_privacy_files([src], max_bytes=args.max_bytes)
         safe_name = sanitize_token(src.stem, "media") + src.suffix.lower()
         rel = f"commits/{sha}/media/{args.platform}-{stamp}-{safe_name}"
@@ -469,7 +506,7 @@ def cmd_push_media(args: argparse.Namespace) -> dict:
 
 def cmd_push_diag(args: argparse.Namespace) -> dict:
     sha = resolve_sha(args.sha)
-    src = args.file.resolve()
+    src = args.file
     enforce_privacy_files([src], max_bytes=args.max_bytes)
     stamp = utc_stamp()
     tag = sanitize_token(args.tag or src.stem or "diag")
@@ -578,7 +615,7 @@ def render_handover_index(branch: str, records: dict[int, dict]) -> str:
         rec = records[issue_num]
         next_preview = (rec.get("nextSteps") or ["—"])[0].replace("|", "/")
         lines.append(
-            f"| [#{issue_num}](handovers/issue-{issue_num}/LATEST.md) | `{rec.get('status')}` | "
+            f"| [#{issue_num}](issue-{issue_num}/LATEST.md) | `{rec.get('status')}` | "
             f"`{rec.get('version')}` | `{str(rec.get('sha', ''))[:10]}` | `{rec.get('agent')}` | "
             f"`{rec.get('updatedAtUtc')}` | {next_preview} |"
         )
@@ -614,7 +651,7 @@ def cmd_handover(args: argparse.Namespace) -> dict:
     }
     enforce_privacy_payload(record, "handover.json")
 
-    ref = fetch_qa_branch(args.branch, allow_fetch=not args.no_push and not args.dry_run)
+    ref = write_base(args.branch, allow_fetch=not args.no_push and not args.dry_run)
     all_latest = collect_latest_handovers(ref)
     all_latest[args.issue] = record
 
@@ -634,6 +671,7 @@ def cmd_handover(args: argparse.Namespace) -> dict:
         dry_run=args.dry_run,
         no_push=args.no_push,
         allow_updates={latest_rel, index_rel},
+        prepared_at=ref,
     )
 
 
@@ -685,7 +723,7 @@ def cmd_promote(args: argparse.Namespace) -> dict:
     }
     enforce_privacy_payload(receipt, "promotion.json")
 
-    to_ref = fetch_qa_branch(to_branch, allow_fetch=not args.no_push and not args.dry_run)
+    to_ref = write_base(to_branch, allow_fetch=not args.no_push and not args.dry_run)
     existing_cat = read_blob_text(to_ref, "catalog/versions.json")
     entry = {
         "version": version,
@@ -713,6 +751,7 @@ def cmd_promote(args: argparse.Namespace) -> dict:
         dry_run=args.dry_run,
         no_push=args.no_push,
         allow_updates={"catalog/versions.json"},
+        prepared_at=to_ref,
     )
 
 
@@ -757,7 +796,7 @@ def inspect_single_branch(branch: str, sha_query: str, *, allow_fetch: bool) -> 
 
 
 def cmd_status(args: argparse.Namespace) -> dict:
-    sha_query = args.sha.lower()
+    sha_query = resolve_sha("HEAD") if args.sha.upper() == "HEAD" else args.sha.lower()
     if not args.all_branches:
         return inspect_single_branch(args.branch, sha_query, allow_fetch=not args.no_fetch)
 

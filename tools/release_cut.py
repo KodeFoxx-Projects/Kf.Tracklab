@@ -18,7 +18,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 RELEASE_FILE = ROOT / "tools" / "release.json"
 
-VERSION_PATTERN = r"\d+(?:\.\d+){1,3}"
+VERSION_PATTERN = r"[0-9]+(?:\.[0-9]+){1,3}"
 VERSION_RE = re.compile(rf"^{VERSION_PATTERN}$")
 BUILD_ID_PATTERN = rf"{VERSION_PATTERN}-\d{{8}}\.\d{{6}}"
 BUILD_ID_RE = re.compile(rf"^{BUILD_ID_PATTERN}$")
@@ -278,12 +278,15 @@ def cmd_next(args: argparse.Namespace) -> dict:
     parse_version(new_version)
     current = load_release_config(ROOT)
     old_version = current["version"]
-    new_profile_series = args.profile_series or default_profile_series(new_version)
+    same_version = new_version == old_version
+    new_profile_series = args.profile_series or (
+        current["profileSeries"] if same_version else default_profile_series(new_version)
+    )
     parse_version(new_profile_series)
 
     previous_pub_ver = current.get("previousPublishedVersion")
     previous_pub_id = current.get("previousPublishedBuildId")
-    if new_version != old_version and current.get("channel") == "Release":
+    if not same_version and current.get("channel") == "Release":
         previous_pub_ver = old_version
         previous_pub_id = str(project_build_info(ROOT)["buildId"])
 
@@ -296,12 +299,12 @@ def cmd_next(args: argparse.Namespace) -> dict:
         "qaBranch": f"qa/{new_version}",
         "mainQaBranch": "qa/main",
         "manualQaIssue": args.manual_qa_issue if args.manual_qa_issue is not None else (
-            current["manualQaIssue"] if new_version == old_version else None
+            current["manualQaIssue"] if same_version else None
         ),
         "modelReviewIssue": args.model_review_issue if args.model_review_issue is not None else current.get("modelReviewIssue"),
         "previousPublishedVersion": previous_pub_ver,
         "previousPublishedBuildId": previous_pub_id,
-        "notesPath": args.notes_path or f"docs/Release-{new_version}.md",
+        "notesPath": args.notes_path or (current["notesPath"] if same_version else f"docs/Release-{new_version}.md"),
         "timeZone": current.get("timeZone", "Europe/Brussels"),
     }
     validate_release_config(updated)
@@ -309,6 +312,11 @@ def cmd_next(args: argparse.Namespace) -> dict:
     actions: list[str] = []
     next_steps: list[str] = []
     if not args.dry_run:
+        node = shutil.which("node") if args.stamp else None
+        if args.stamp and not node:
+            raise RuntimeError("node is required for --stamp; run `node tools/version.mjs stamp` where Node is installed")
+        if subprocess.run(["git", "show-ref", "--verify", "--quiet", f"refs/tags/v{new_version}"], cwd=ROOT).returncode == 0:
+            raise ValueError(f"v{new_version} is already tagged; choose a new version")
         if args.create_branch:
             target_branch = updated["releaseBranch"]
             exists = subprocess.run(
@@ -316,6 +324,12 @@ def cmd_next(args: argparse.Namespace) -> dict:
                 cwd=ROOT,
             ).returncode == 0
             if exists:
+                # Metadata was read from HEAD. Never apply it to a different checkout.
+                head, target = subprocess.check_output(
+                    ["git", "rev-parse", "HEAD", f"refs/heads/{target_branch}"], cwd=ROOT, text=True
+                ).splitlines()
+                if head != target:
+                    raise ValueError(f"{target_branch} differs from HEAD; review and switch branches before cutting")
                 subprocess.run(["git", "checkout", target_branch], cwd=ROOT, check=True)
                 actions.append(f"Checked out existing branch {target_branch}")
             else:
@@ -325,10 +339,7 @@ def cmd_next(args: argparse.Namespace) -> dict:
         RELEASE_FILE.write_text(json.dumps(updated, indent=2) + "\n", encoding="utf-8")
         actions.append("Updated tools/release.json")
 
-        if args.stamp:
-            node = shutil.which("node")
-            if not node:
-                raise RuntimeError("node is required for --stamp; run `node tools/version.mjs stamp` where Node is installed")
+        if node:
             out = subprocess.check_output([node, str(ROOT / "tools" / "version.mjs"), "stamp"], cwd=ROOT, text=True).strip()
             actions.append(f"Stamped {out} across project.godot, export_presets.cfg, Editor/BuildInfo.cs")
         else:

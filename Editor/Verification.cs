@@ -931,8 +931,10 @@ public partial class Studio
                 CancelDialog();
                 System.IO.File.WriteAllText(file,"{}");
                 Open(Dialog.TestTracks);
+                var previousTrack=track;
                 LoadTestTrack(false);
-                Check(dialog==Dialog.TestTracks,"bad file does not replace the circuit");
+                Check(dialog==Dialog.TestTracks && ReferenceEquals(previousTrack,track) &&
+                    toast=="Could not read this test circuit.","bad file rejected without replacing the circuit");
                 GD.Print("Private panel passed");
                 BeginShutdown();
                 return;

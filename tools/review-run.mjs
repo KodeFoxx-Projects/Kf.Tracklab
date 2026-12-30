@@ -268,21 +268,28 @@ function designCategory(message) {
     if (message.startsWith('Editor view')) return 'View switch';
     if (message.startsWith('Dialog opened')) return 'Dialog opened';
     if (message.startsWith('Dialog cancelled')) return 'Dialog cancelled';
-    if (/rejected/i.test(message)) return 'Edit rejected';
     return 'Editor state';
 }
 
-function rejectionReason(message) {
+// A design event can include free-form names. Only known diagnostics can be
+// shared verbatim, even when a message contains a reason= or conflict= field.
+const publicReasons = new Set([
+    'fewer than 2 points', 'fewer than 3 points', 'insufficient offset', '256-point limit reached',
+    'less than 6 m from existing point', 'select a straight on a closed circuit', 'circuit not closed',
+    'stroke limit reached', 'point is on water', 'invalid terrain bounds', 'object limit reached',
+    'river limit reached', 'keep at least two points', 'points too close', 'scale out of range', 'save failed'
+]);
+const publicConflicts = new Set(['Overlap', 'FoldedCorner', 'PitLane', 'ShortPit', 'WaterSpan', 'PitBank']);
+function rejectionReason(message, category) {
     const reason = message.match(/\breason=([^·]+)/)?.[1]?.trim();
-    if (reason) return safe(reason, 100);
+    if (publicReasons.has(reason)) return reason;
     const conflict = message.match(/\bconflict=([^\s·]+)/)?.[1]?.trim();
-    if (conflict) return 'conflict=' + safe(conflict, 60);
-    return designCategory(message);
+    if (publicConflicts.has(conflict)) return 'conflict=' + conflict;
+    return category;
 }
 
 function isUndoChurnTarget(message) {
-    return !/^(?:Editor (?:undo|redo|mode|view)|Dialog (?:opened|cancelled)|Opened |Saved |Circuit saved)/.test(message)
-        && !/rejected/i.test(message);
+    return !/^(?:Editor (?:undo|redo|mode|view)|Dialog (?:opened|cancelled)|Opened |Saved |Circuit saved)/.test(message);
 }
 
 function observeDesign(editor, e) {
@@ -290,10 +297,11 @@ function observeDesign(editor, e) {
     const category = designCategory(e.message);
     editor.categories.set(category, (editor.categories.get(category) || 0) + 1);
     keep(editor.recent, e, 8);
-    if (/rejected/i.test(e.message)) {
+    if (category.endsWith(' rejected')) {
         editor.rejected++;
-        const reason = rejectionReason(e.message);
+        const reason = rejectionReason(e.message, category);
         editor.rejectionReasons.set(reason, (editor.rejectionReasons.get(reason) || 0) + 1);
+        return;
     }
     if (e.message.startsWith('Editor undo')) {
         editor.undos++;
@@ -491,10 +499,9 @@ function formatText(data) {
 }
 
 function formatJson(data) {
-    const { file, counts, tv, editor, rebuilds, first, startup, last, skipped, ended, samples, loads } = data;
+    const { counts, tv, editor, rebuilds, first, startup, last, skipped, ended, samples, loads } = data;
     const build = startup?.message.match(/\(([0-9]+(?:\.[0-9]+){1,3}-[0-9]{8}\.[0-9]{6})\)/)?.[1] ?? null;
     return {
-        file: safe(basename(file)),
         startedUtc: first ? new Date(first.utc).toISOString() : null,
         build,
         elapsedMs: last ? last.ms : 0,

@@ -82,7 +82,7 @@ def check_editor_ready():
     """Validate editor, build stamp and Debug assembly freshness once before running probes."""
     game, version = _resolve_editor()
     project = (ROOT / "project.godot").read_text(encoding="utf-8")
-    build = re.search(r'^config/build_id="(\d+\.\d+-\d{8}\.\d{6})"$', project, re.M)
+    build = re.search(r'^config/build_id="([0-9]+(?:\.[0-9]+){1,3}-[0-9]{8}\.[0-9]{6})"$', project, re.M)
     if not build:
         raise ValueError("Missing build stamp. Check tools/version.mjs.")
     dll = ROOT / ".godot/mono/temp/bin/Debug/Kf.TrackLab.dll"

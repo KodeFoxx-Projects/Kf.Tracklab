@@ -10,6 +10,7 @@ namespace TrackLab;
 internal static class MarkerReport
 {
     static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
+    const string BuildPattern = @"\(([0-9]{1,5}(?:\.[0-9]{1,5}){1,3}-[0-9]{8}\.[0-9]{6})\)";
     static readonly Regex Session = new(
         @" · (Formula|GT|Truck|Clio ?Cup|M2 ?CS) · model [0-9]+ · livery [0-9]+ · (Long run|Push lap|Qualifying) · (?:AI|manual) · ",
         RegexOptions.RightToLeft);
@@ -50,7 +51,7 @@ internal static class MarkerReport
         {
             if (entries[i].Kind == "exit") break;
             if (entries[i].Kind != "startup") continue;
-            build = Token(entries[i].Message,@"\(([0-9]{1,2}\.[0-9]{1,2}-[0-9]{8}\.[0-9]{6})\)");
+            build = Token(entries[i].Message,BuildPattern);
             break;
         }
 
@@ -146,7 +147,7 @@ internal static class MarkerReport
             {
                 case "startup":
                     startup=true;
-                    build=Token(e.Message,@"\(([0-9]{1,2}\.[0-9]{1,2}-[0-9]{8}\.[0-9]{6})\)");
+                    build=Token(e.Message,BuildPattern);
                     break;
                 case "session":
                     stints++;
@@ -206,8 +207,8 @@ internal static class MarkerReport
         return string.Join('\n',reportLines);
     }
 
-    static bool IsDesignRejected(string message) =>
-        message.Contains("rejected", StringComparison.OrdinalIgnoreCase);
+    internal static bool IsDesignRejected(string message) =>
+        DesignCategory(message).EndsWith(" rejected", StringComparison.Ordinal);
 
     static bool IsDesignUndo(string message) =>
         message.StartsWith("Editor undo", StringComparison.Ordinal);
@@ -255,7 +256,6 @@ internal static class MarkerReport
         _ when message.StartsWith("Editor view", StringComparison.Ordinal) => "View switch",
         _ when message.StartsWith("Dialog opened", StringComparison.Ordinal) => "Dialog opened",
         _ when message.StartsWith("Dialog cancelled", StringComparison.Ordinal) => "Dialog cancelled",
-        _ when IsDesignRejected(message) => "Edit rejected",
         _ => "Editor state"
     };
 

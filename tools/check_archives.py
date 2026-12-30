@@ -379,8 +379,11 @@ def run_probe(game, folder, marker, *probes, project=None, timeout=None):
             f"{context}, invalid run log")
     require(events and events[-1]["kind"] == "exit" and events[-1].get("message") == "Clean shutdown",
             f"{context}, no clean shutdown")
-    require(not any(e["kind"] in ("error", "warning", "exception", "fatal") for e in events),
-            f"{context}, runtime diagnostic")
+    diagnostics = [(e["kind"], e.get("message")) for e in events
+                   if e["kind"] in ("error", "warning", "exception", "fatal")]
+    # The private panel deliberately imports one malformed circuit at the end.
+    expected = [("error", "Could not read this test circuit.")] if "--private-panel-probe" in probes else []
+    require(diagnostics == expected, f"{context}, unexpected or missing runtime diagnostic")
     startup = next((e.get("message") for e in events if e["kind"] == "startup"), "")
     build = re.search(r"\b\d+(?:\.\d+){1,3}-\d{8}\.\d{6}\b", startup) if isinstance(startup, str) else None
     require(build, f"{context}, missing runtime build ID")

@@ -94,12 +94,13 @@ class Violation:
 
 
 def _safe_label(path: Path, base: Path | None = None) -> str:
+    label = path.name or "<input>"
     try:
         if base is not None:
-            return path.resolve().relative_to(base.resolve()).as_posix()
+            label = path.resolve().relative_to(base.resolve()).as_posix()
     except ValueError:
         pass
-    return path.name or "<input>"
+    return "<redacted-file>" if scan_text(label) else label
 
 
 def scan_text(text: str, label: str = "<text>", *, binary_mode: bool = False) -> list[Violation]:
@@ -130,12 +131,14 @@ def scan_payload(payload: object, label: str = "<json>") -> list[Violation]:
         elif isinstance(node, dict):
             for k, val in node.items():
                 key_str = str(k)
-                for v in scan_text(key_str, f"{pointer}.<key>"):
+                key_violations = scan_text(key_str, f"{pointer}.<key>")
+                for v in key_violations:
                     dedup = (v.path, v.rule)
                     if dedup not in seen:
                         seen.add(dedup)
                         violations.append(v)
-                walk(val, f"{pointer}.{key_str}" if pointer else key_str)
+                safe_key = "<key>" if key_violations else key_str
+                walk(val, f"{pointer}.{safe_key}" if pointer else safe_key)
         elif isinstance(node, (list, tuple)):
             for idx, item in enumerate(node):
                 walk(item, f"{pointer}[{idx}]")
@@ -144,26 +147,31 @@ def scan_payload(payload: object, label: str = "<json>") -> list[Violation]:
     return violations
 
 
+def check_source_path(path: Path) -> list[Violation]:
+    """Check the input before following links or shortening the display name."""
+    if path.is_symlink() or (hasattr(path, "is_junction") and path.is_junction()):
+        return [Violation("<redacted-link>", "symlink_disallowed", "Symbolic links are not allowed")]
+    parents = path.absolute().parent.parts + path.resolve().parent.parts
+    if any(part.casefold() in FORBIDDEN_DIR_PARTS for part in parents):
+        return [Violation("<redacted-dir>", "forbidden_directory", "Blocked private directory component")]
+    return []
+
+
 def check_path_metadata(path: Path, base: Path | None = None) -> list[Violation]:
     violations: list[Violation] = []
-    label = _safe_label(path, base)
-    rel_parts = Path(label).parts
     name_lower = path.name.casefold()
 
-    for part in rel_parts[:-1]:
-        if part.casefold() in FORBIDDEN_DIR_PARTS:
-            violations.append(Violation("<redacted-dir>", "forbidden_directory",
-                                        "Blocked private directory component"))
-            break
+    if blocked := check_source_path(path):
+        return blocked
     if "privatetracks" in name_lower:
         violations.append(Violation("<redacted-file>", "private_tracks",
                                     "Blocked PrivateTracks filename"))
     if name_lower in FORBIDDEN_FILENAMES:
-        violations.append(Violation(path.name, "forbidden_filename",
-                                    f"Blocked private configuration file '{path.name}'"))
+        violations.append(Violation("<redacted-file>", "forbidden_filename",
+                                    "Blocked private configuration file"))
     for ext in FORBIDDEN_EXTENSIONS:
         if name_lower.endswith(ext):
-            violations.append(Violation(path.name, "forbidden_extension",
+            violations.append(Violation("<redacted-file>", "forbidden_extension",
                                         f"Blocked raw/private file extension '{ext}'"))
             break
     return violations
@@ -171,13 +179,9 @@ def check_path_metadata(path: Path, base: Path | None = None) -> list[Violation]
 
 def scan_file(path: Path, *, max_bytes: int = DEFAULT_MAX_BYTES, base: Path | None = None) -> list[Violation]:
     violations = check_path_metadata(path, base=base)
-    label = _safe_label(path, base)
-    # Redact label if the filename itself tripped private_tracks.
-    safe_label = "<redacted-file>" if any(v.rule in {"private_tracks", "forbidden_directory"} for v in violations) else label
-
-    if path.is_symlink():
-        violations.append(Violation(safe_label, "symlink_disallowed", "Symbolic links are not allowed"))
+    if violations:
         return violations
+    safe_label = _safe_label(path, base)
     if not path.is_file():
         violations.append(Violation(safe_label, "not_a_file", "Target is not a regular file"))
         return violations
@@ -212,14 +216,17 @@ def scan_file(path: Path, *, max_bytes: int = DEFAULT_MAX_BYTES, base: Path | No
 
 def scan_paths(paths: list[Path], *, max_bytes: int = DEFAULT_MAX_BYTES) -> list[Violation]:
     violations: list[Violation] = []
-    for raw_path in paths:
-        target = raw_path.resolve()
+    for target in paths:
+        if blocked := check_source_path(target):
+            violations.extend(blocked)
+            continue
         if not target.exists():
-            violations.append(Violation(raw_path.name, "missing_path", "Path does not exist"))
+            violations.append(Violation("<redacted-file>", "missing_path", "Path does not exist"))
             continue
         if target.is_dir():
             for child in sorted(target.rglob("*")):
                 if child.is_dir():
+                    violations.extend(check_source_path(child))
                     continue
                 violations.extend(scan_file(child, max_bytes=max_bytes, base=target))
         else:

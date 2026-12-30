@@ -68,17 +68,21 @@ public partial class Studio
         muted=true;
         StartSession();
         SetProcess(false);
+        string? fixturePath=null;
         try
         {
             string context=DrivingContext();
             var root=Path.GetDirectoryName(configPath)!;
             using(var archive=new RunLog(root))
+            {
+                fixturePath=archive.FilePath;
                 for(int i=0;i<500;i++)
                 {
                     string message=$"Lap {i} · "+context;
                     archive.Write("driver",message);
                     playtest.Write(i%7==0?"marker":"driver",message);
                 }
+            }
             measureLogDraw=true;
             await Sample("closed");
             Desk(0);
@@ -140,6 +144,12 @@ public partial class Studio
                 runHistory.Length==0 && detail==null,"late request restored a dismissed run");
             Check(fittedLabels.Count<=FitCapacity && fittedOrder.Count==fittedLabels.Count,"bounded label cache");
         }
-        finally { measureLogDraw=false; SetProcess(true); }
+        finally
+        {
+            measureLogDraw=false;
+            SetProcess(true);
+            // Leave the actual launch log for the clean-shutdown check.
+            if(fixturePath!=null) File.Delete(fixturePath);
+        }
     }
 }

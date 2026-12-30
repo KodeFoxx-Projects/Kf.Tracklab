@@ -43,14 +43,19 @@ internal static class QoaDecoder
         if (data.Length < 32 || BinaryPrimitives.ReadUInt32BigEndian(data) != Magic) return false;
         uint samples = BinaryPrimitives.ReadUInt32BigEndian(data.Slice(4, 4));
         if (samples == 0 || samples > int.MaxValue / 2) return false;
-        byte channels = data[8];
-        int rate = (data[9] << 16) | (data[10] << 8) | data[11];
-        if (channels != 1 || rate != expectedRate) return false;
-        int fullFrames = (int)((samples - 1) / FullFrameSamples);
-        int lastSamples = (int)(samples - (uint)(fullFrames * FullFrameSamples));
-        int lastSlices = (lastSamples + SliceSamples - 1) / SliceSamples;
-        int expectedBytes = 8 + fullFrames * FullMonoFrameBytes + 8 + 16 + lastSlices * 8;
-        if (data.Length < expectedBytes) return false;
+        // Fixed-offset seeking requires full frames except at the end of the bank.
+        var frames = data[8..];
+        for (int remaining = (int)samples; remaining > 0; remaining -= FullFrameSamples)
+        {
+            int count = Math.Min(remaining, FullFrameSamples);
+            int size = 8 + 16 + ((count + SliceSamples - 1) / SliceSamples) * 8;
+            if (frames.Length < size || frames[0] != 1 ||
+                ((frames[1] << 16) | (frames[2] << 8) | frames[3]) != expectedRate ||
+                BinaryPrimitives.ReadUInt16BigEndian(frames[4..]) != count ||
+                BinaryPrimitives.ReadUInt16BigEndian(frames[6..]) != size) return false;
+            frames = frames[size..];
+        }
+        if (!frames.IsEmpty) return false;
         totalSamples = (int)samples;
         return true;
     }
@@ -70,7 +75,8 @@ internal static class QoaDecoder
         {
             int frameOffset = 8 + frameIndex * FullMonoFrameBytes;
             int frameBaseSample = frameIndex * FullFrameSamples;
-            int fsamples = BinaryPrimitives.ReadUInt16BigEndian(data.Slice(frameOffset + 4, 2));
+            // Reconstruct the predictor prefix but stop at the cue's last sample.
+            int fsamples = Math.Min(FullFrameSamples, endSample - frameBaseSample);
             int fsize = BinaryPrimitives.ReadUInt16BigEndian(data.Slice(frameOffset + 6, 2));
             var frame = data.Slice(frameOffset, fsize);
 
@@ -102,7 +108,7 @@ internal static class QoaDecoder
                     hist[3] = s;
 
                     int globalSample = frameBaseSample + si + j;
-                    if (globalSample >= startSample && globalSample < endSample)
+                    if (globalSample >= startSample)
                     {
                         destPcm16[outPos] = (byte)s;
                         destPcm16[outPos + 1] = (byte)(s >> 8);

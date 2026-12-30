@@ -33,20 +33,30 @@ const stopOnInvalid=options.includes('--stop-on-invalid');
 const recovery=options.includes('--zolder-recovery');
 const rear=options.includes('--zolder-rear');
 const zolder=recovery || rear;
+const woodland=options.includes('--woodland-matrix');
+const renderStats=options.includes('--render-stats');
 const targetFps=process.platform==='darwin'?30:60;
-if (!game || options.length!==Number(warmWet)+Number(stopOnInvalid)+Number(disableSync)+Number(zolder) ||
+if (!game || options.length!==[warmWet,stopOnInvalid,disableSync,zolder,woodland,renderStats].filter(Boolean).length ||
+    zolder && woodland ||
     zolder && (seconds!=='62' || car!=='1' || profile!=='native' || warmWet) ||
     !/^\d{3,5}x\d{3,5}$/.test(size) || !['balanced','low','native'].includes(profile)
     || !/^(?:[1-9]\d|1[0-9]{2})$/.test(seconds) || !/^[0-4]$/.test(car)) {
-    throw Error('Usage: node tools/track-benchmark.mjs GAME [1920x1080] [balanced|low|native] [10–199 seconds] [0|1|2|3|4] [--warm-wet] [--stop-on-invalid] [--disable-vsync]\nFor Zolder use GAME 1280x800 native 62 1 with --zolder-recovery or --zolder-rear instead of --warm-wet.');
+    throw Error('Usage: node tools/track-benchmark.mjs GAME [1920x1080] [balanced|low|native] [10–199 seconds] [0|1|2|3|4] [--warm-wet] [--stop-on-invalid] [--disable-vsync] [--render-stats] [--woodland-matrix]\nThe woodland matrix covers Circuit Zolder, Kyalami and Spa-Francorchamps. For the separate Zolder test use GAME 1280x800 native 62 1 with --zolder-recovery or --zolder-rear instead of --warm-wet.');
 }
 const dir=mkdtempSync(resolve('TrackLab-benchmark-'));
 console.log('Private local benchmark logs in',basename(dir));
 console.log('Keep raw logs local. Review summary.json before sharing.');
 const setting = profile==='low'?'--low-power':profile==='native'?'--quality=2':'--quality=1';
 const rows=[];
-const venues=zolder ? [['Zolder','--track=5']] : [['Heathrow','--venue=heathrow'],['Antwerp','--venue=antwerp'],['Spa','--track=4']];
-matrix: for (const [venue,route] of venues) {
+const venues=zolder ? ['Zolder'] : woodland ? ['Zolder','Kyalami','Spa'] : ['Heathrow','Antwerp','Spa'];
+const routes={
+    Zolder:['--track=5','Circuit Zolder'], Kyalami:['--venue=kyalami','Kyalami'],
+    Spa:['--track=4','Spa-Francorchamps'], Heathrow:['--venue=heathrow','Heathrow GP'],
+    Antwerp:['--venue=antwerp','Antwerp GP']
+};
+const carClass=['Formula','GT','Truck','ClioCup','M2CS'][car];
+matrix: for (const venue of venues) {
+    const [route,trackName]=routes[venue];
     const weather=zolder ? ['wet',rear?'primed':'repeat','dry'] : ['dry','wet'];
     for (const camera of zolder?['tv']:['chase','tv']) for (const pass of weather) {
         const rain=pass==='dry'?0:3;
@@ -57,6 +67,7 @@ matrix: for (const [venue,route] of venues) {
             '--',...(recovery ? ['--smoke','--intro-probe','--hold-size'] : ['--tv-test']),
             route,'--layout=0','--car='+car,setting,'--filter='+(zolder?1:0),'--rain='+rain,'--seconds='+seconds];
         if (zolder) args.push('--tow');
+        if (renderStats) args.push('--render-stats');
         if (disableSync) args.unshift('--disable-vsync');
         if (camera==='chase') args.push('--chase');
         if (prime) args.push('--warm-wet');
@@ -91,7 +102,8 @@ matrix: for (const [venue,route] of venues) {
         }
         const slowFrames=lines.filter(line=>line.startsWith('TV_SLOW ')).map(fields);
         const effects=lines.filter(line=>line.startsWith('TV_EFFECT ')).map(fields);
-        const build=lines.find(s=>s.startsWith('TV_START '))?.split(' ')[1];
+        const start=lines.find(s=>s.startsWith('TV_START '));
+        const build=start?.split(' ')[1];
         const rejected=entry('TV_REJECT');
         if ((rejected.reason==='noDraw' || stopOnInvalid && rejected.valid==='False' &&
             ['focusTimeout','focusLost','resized'].includes(rejected.reason)) &&
@@ -105,6 +117,10 @@ matrix: for (const [venue,route] of venues) {
         }
         if (disableSync && render.vsync!=='Disabled')
             throw Error('Player did not confirm VSync off in '+basename(log));
+        if (!start?.startsWith(`TV_START ${build} ${trackName} ${carClass} `))
+            throw Error('Unexpected circuit or car in '+basename(log));
+        if (renderStats && !['drawSamples','meanDrawCalls','maxDrawCalls','videoSamples','peakVideoBytes'].every(k=>k in end))
+            throw Error('Player did not report requested render statistics in '+basename(log));
         if ((end.warmWet==='True')!==prime)
             throw Error('Wet warm-up did not match the request in '+basename(log));
         const maxMs=Math.max(...samples.map(s=>Number(s.maxMs)));
@@ -116,7 +132,7 @@ matrix: for (const [venue,route] of venues) {
         // Earlier 0.4 packages only printed interval totals. Keep them
         // readable, without claiming their window state was verified.
         const tracked=end.valid!==undefined;
-        const duration=entry('TV_START').duration;
+        const {duration,focus,shadows,flares,filter}=entry('TV_START');
         const elapsed=Number(end.elapsed);
         if (duration!==undefined && duration!==seconds ||
             tracked && (!Number.isFinite(elapsed) || elapsed<Number(seconds)))
@@ -136,12 +152,11 @@ matrix: for (const [venue,route] of venues) {
         if (!validOpening(build,end))
             throw Error('Inconsistent first-second detail in '+basename(log));
         const row={build,venue,camera,rain,car,profile,seconds,output:render.output,internal:render.resolution,
-            renderer:render.renderer,msaa:render.msaa,...end,maxMs,over50,valid,slowFrames};
+            renderer:render.renderer,msaa:render.msaa,focus,shadows,flares,filter,...end,maxMs,over50,valid,slowFrames};
         if (zolder) {
             const frame=name=>fields(lines.find(s=>s.startsWith('TV_FRAME name='+name+' '))??'');
             const peak=frame('peak'), firstRear=frame('firstRear');
-            if (valid && (!lines.some(s=>s.startsWith('TV_START '+build+' Circuit Zolder GT ')) ||
-                !(Number(peak.frameMs)>0) || firstRear.shot!=='Rear' || !(Number(firstRear.frameMs)>0) ||
+            if (valid && (!(Number(peak.frameMs)>0) || firstRear.shot!=='Rear' || !(Number(firstRear.frameMs)>0) ||
                 recovery && !lines.includes('First recovery returned to garage=True')))
                 throw Error('Missing Zolder GT timing or recovery evidence in '+basename(log));
             Object.assign(row,{pass,peak,firstRear});

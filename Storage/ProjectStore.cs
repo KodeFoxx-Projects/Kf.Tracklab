@@ -232,7 +232,7 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
             // A second instance can claim the suggestion after the dialog opens.
             try { Write(path, copy, replace: false); }
             catch (IOException) when (File.Exists(path)) { return null; }
-            Log($"Copied {source.Name} to {copy.Name}", "design");
+            Log("Circuit copied", "design");
             return copy;
         }
         catch (Exception ex) when (IsFileError(ex))
@@ -249,7 +249,6 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
         {
             if (!ValidName(c.Name)) throw new InvalidDataException("Enter a name of 1–128 characters.");
             Write(Path.Combine(Circuits, FileName(c.Name)), c);
-            Log($"Saved {c.Name}", "design");
         }
         catch (Exception ex) when (IsFileError(ex))
         {

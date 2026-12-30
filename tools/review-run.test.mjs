@@ -372,13 +372,27 @@ test('summarizes multi-event editor sessions, rejections, undo churn and slow re
 
 test('--json with --last returns a redacted array of runs', t => {
     const { profile, save, run } = fixture(t);
-    save('first.jsonl', [event(0, 'startup', 'Dev (0.7-20261229.100000)'), event(10, 'design', 'Opened SecretOne'), event(20, 'exit', 'Clean')], 100);
-    save('second.jsonl', [event(0, 'startup', 'Dev (0.7-20261229.110000)'), event(10, 'design', 'Saved SecretTwo'), event(20, 'exit', 'Clean')], 200);
+    save('SecretFile.jsonl', [
+        event(0, 'startup', 'Dev (0.7-20261229.100000)'),
+        event(10, 'design', 'Opened Rejected reason=SecretOne'),
+        event(20, 'exit', 'Clean')
+    ], 100);
+    save('second.jsonl', [
+        event(0, 'startup', 'Dev (0.7-20261229.110000)'),
+        event(10, 'design', 'Saved SecretTwo'),
+        event(11, 'design', 'Road edit rejected · reason=SecretReason'),
+        event(12, 'design', 'Bridge rejected · conflict=SecretConflict'),
+        event(20, 'exit', 'Clean')
+    ], 200);
     const result = run('--json', '--last', '2', profile);
     assert.equal(result.status, 0, result.stderr);
-    assert.doesNotMatch(result.stdout, /SecretOne|SecretTwo/);
+    assert.doesNotMatch(result.stdout, /Secret|\.jsonl/);
     const runs = JSON.parse(result.stdout);
     assert.equal(runs.length, 2);
-    assert.equal(runs[0].file, 'second.jsonl');
-    assert.equal(runs[1].file, 'first.jsonl');
+    assert.equal(runs[0].build, '0.7-20261229.110000');
+    assert.equal(runs[1].build, '0.7-20261229.100000');
+    assert.equal(runs[1].editor.rejected, 0);
+    assert.deepEqual(runs[0].editor.topRejections, [
+        { reason: 'Bridge rejected', count: 1 }, { reason: 'Road rejected', count: 1 }
+    ]);
 });
