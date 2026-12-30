@@ -1,0 +1,21 @@
+{
+  "schema": "tracklab-qa-media-v1",
+  "sha": "c5e67ab1ee63d7f3ec6a08e07a6e0e74970b9489fb50d223c67938cbc4fe35a5",
+  "platform": "windows",
+  "recordedAtUtc": "20261230T085224Z",
+  "caption": "Windows 0.7 Debug, Circuit Zolder Formula. Six wheel damage states and outside and cockpit views at 50, 250 and 750 ms, 1280x800.",
+  "files": [
+    "commits/c5e67ab1ee63d7f3ec6a08e07a6e0e74970b9489fb50d223c67938cbc4fe35a5/media/windows-20261230T085224Z-Wheel-Cracked-1.png",
+    "commits/c5e67ab1ee63d7f3ec6a08e07a6e0e74970b9489fb50d223c67938cbc4fe35a5/media/windows-20261230T085224Z-Wheel-Detached-1.png",
+    "commits/c5e67ab1ee63d7f3ec6a08e07a6e0e74970b9489fb50d223c67938cbc4fe35a5/media/windows-20261230T085224Z-Wheel-External-0050ms.png",
+    "commits/c5e67ab1ee63d7f3ec6a08e07a6e0e74970b9489fb50d223c67938cbc4fe35a5/media/windows-20261230T085224Z-Wheel-External-0250ms.png",
+    "commits/c5e67ab1ee63d7f3ec6a08e07a6e0e74970b9489fb50d223c67938cbc4fe35a5/media/windows-20261230T085224Z-Wheel-External-0750ms.png",
+    "commits/c5e67ab1ee63d7f3ec6a08e07a6e0e74970b9489fb50d223c67938cbc4fe35a5/media/windows-20261230T085224Z-Wheel-Hanging-1.png",
+    "commits/c5e67ab1ee63d7f3ec6a08e07a6e0e74970b9489fb50d223c67938cbc4fe35a5/media/windows-20261230T085224Z-Wheel-Intact-1.png",
+    "commits/c5e67ab1ee63d7f3ec6a08e07a6e0e74970b9489fb50d223c67938cbc4fe35a5/media/windows-20261230T085224Z-Wheel-Onboard-0050ms.png",
+    "commits/c5e67ab1ee63d7f3ec6a08e07a6e0e74970b9489fb50d223c67938cbc4fe35a5/media/windows-20261230T085224Z-Wheel-Onboard-0250ms.png",
+    "commits/c5e67ab1ee63d7f3ec6a08e07a6e0e74970b9489fb50d223c67938cbc4fe35a5/media/windows-20261230T085224Z-Wheel-Onboard-0750ms.png",
+    "commits/c5e67ab1ee63d7f3ec6a08e07a6e0e74970b9489fb50d223c67938cbc4fe35a5/media/windows-20261230T085224Z-Wheel-Punctured-1.png",
+    "commits/c5e67ab1ee63d7f3ec6a08e07a6e0e74970b9489fb50d223c67938cbc4fe35a5/media/windows-20261230T085224Z-Wheel-Torn-1.png"
+  ]
+}
