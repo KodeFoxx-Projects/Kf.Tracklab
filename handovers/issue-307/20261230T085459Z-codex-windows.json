@@ -1,0 +1,22 @@
+{
+  "schema": "tracklab-qa-handover-v1",
+  "issue": 307,
+  "status": "active",
+  "version": "0.7",
+  "sourceBranch": "release/0.7",
+  "sha": "c5e67ab1ee63d7f3ec6a08e07a6e0e74970b9489fb50d223c67938cbc4fe35a5",
+  "agent": "codex-windows",
+  "platform": "windows",
+  "updatedAtUtc": "20261230T085459Z",
+  "summary": "Ten Monster trucks and Apex Runner, editable dirt and jump copies, long travel, class-specific replay pitch and dirt rolling audio.",
+  "nextSteps": [
+    "Finish deliberate barrier jumps and check safe approaches, simulation rates, replay and recovery. Keep engineering checks 3 and 4 open."
+  ],
+  "verified": [
+    "Truck garage passed at 960x600 and 1920x1080. See issue comments 8215188556 and 8215352761 for forty captures. Three valid pitch samples per class now round-trip. Dirt rolling is silent on asphalt and in flight."
+  ],
+  "blockers": [],
+  "references": [
+    "docs/Release-0.7.md"
+  ]
+}
