@@ -1,0 +1,11 @@
+{
+  "schema": "tracklab-qa-media-v1",
+  "sha": "55e53a894479641556ca2bc95ca481a957754b5e7a602ad8605c68a25a0a5133",
+  "platform": "windows",
+  "recordedAtUtc": "20261230T111130Z",
+  "caption": "Windows 130AL 1280x800 Compatibility. Heathrow Formula pickup and deck approach after both front wheels detached. Isolated player for 323.",
+  "files": [
+    "commits/55e53a894479641556ca2bc95ca481a957754b5e7a602ad8605c68a25a0a5133/media/windows-20261230T111130Z-Carrier-Heathrow-Demo-Formula-24.png",
+    "commits/55e53a894479641556ca2bc95ca481a957754b5e7a602ad8605c68a25a0a5133/media/windows-20261230T111130Z-Carrier-Heathrow-Demo-Formula-27.png"
+  ]
+}
