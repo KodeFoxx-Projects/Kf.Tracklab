@@ -1,0 +1,17 @@
+{
+  "schema": "tracklab-qa-media-v1",
+  "sha": "8cc16152ae84e29998450d046af7c20809f0b9d759a58b9b3c0510116c676a90",
+  "platform": "windows",
+  "recordedAtUtc": "20261230T123847Z",
+  "caption": "Windows x64, Build 131. Real opening at 1280x800, 30 fps. Brands Hatch and Donington Fun Cup, Porto Mare Monster and Stadium, Kyalami, service, wet kerb, recovery title.",
+  "files": [
+    "commits/8cc16152ae84e29998450d046af7c20809f0b9d759a58b9b3c0510116c676a90/media/windows-20261230T123847Z-frame00000341.png",
+    "commits/8cc16152ae84e29998450d046af7c20809f0b9d759a58b9b3c0510116c676a90/media/windows-20261230T123847Z-frame00000389.png",
+    "commits/8cc16152ae84e29998450d046af7c20809f0b9d759a58b9b3c0510116c676a90/media/windows-20261230T123847Z-frame00000429.png",
+    "commits/8cc16152ae84e29998450d046af7c20809f0b9d759a58b9b3c0510116c676a90/media/windows-20261230T123847Z-frame00000503.png",
+    "commits/8cc16152ae84e29998450d046af7c20809f0b9d759a58b9b3c0510116c676a90/media/windows-20261230T123847Z-frame00000549.png",
+    "commits/8cc16152ae84e29998450d046af7c20809f0b9d759a58b9b3c0510116c676a90/media/windows-20261230T123847Z-frame00000598.png",
+    "commits/8cc16152ae84e29998450d046af7c20809f0b9d759a58b9b3c0510116c676a90/media/windows-20261230T123847Z-frame00000821.png",
+    "commits/8cc16152ae84e29998450d046af7c20809f0b9d759a58b9b3c0510116c676a90/media/windows-20261230T123847Z-frame00000966.png"
+  ]
+}
