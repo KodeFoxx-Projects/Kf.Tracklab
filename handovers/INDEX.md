@@ -6,7 +6,7 @@ handover via `tools/qa_sync.py handover` before ending a session or switching ma
 | Issue | Status | Version | Commit | Agent | Updated (UTC) | Next Step |
 | --- | --- | --- | --- | --- | --- | --- |
 | [#115](issue-115/LATEST.md) | `handed-off` | `0.7` | `bf91f9147d` | `codex-windows` | `20261230T091114Z` | No open work. Keep engine error detection active and reopen on recurrence. |
-| [#195](issue-195/LATEST.md) | `ready-for-qa` | `0.7` | `89f777cf10` | `codex-windows` | `20261230T105550Z` | Finish Intel and Bluetooth P01 P37, LB P40, crash P48, controls P57 and audio P58. Keep final film 321 then README 322 and stable release after existing tasks. |
+| [#195](issue-195/LATEST.md) | `ready-for-qa` | `0.7` | `55e53a8944` | `codex-windows` | `20261230T111435Z` | Complete P01 P37 P40 P48 P57 P58 on the specified hardware. Keep Mac and Windows evidence distinct. |
 | [#294](issue-294/LATEST.md) | `blocked` | `0.7` | `55e53a8944` | `codex-windows` | `20261230T111339Z` | Read native Mac and Windows profile steps in release workflow 52737438782. Do not mark an unassigned runner as a pass. |
 | [#295](issue-295/LATEST.md) | `handed-off` | `0.7` | `bf91f9147d` | `codex-windows` | `20261230T091823Z` | Physical speaker and headphone QA remains in issue 195 P58. |
 | [#307](issue-307/LATEST.md) | `handed-off` | `0.7` | `89f777cf10` | `codex-windows` | `20261230T105209Z` | See issue 195 P57 and P58 for controller and listening checks. |
