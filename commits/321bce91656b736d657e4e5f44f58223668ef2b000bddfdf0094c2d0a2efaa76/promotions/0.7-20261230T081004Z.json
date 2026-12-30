@@ -1,0 +1,13 @@
+{
+  "schema": "tracklab-qa-promotion-v1",
+  "version": "0.7",
+  "sha": "321bce91656b736d657e4e5f44f58223668ef2b000bddfdf0094c2d0a2efaa76",
+  "fromBranch": "qa/0.7",
+  "toBranch": "qa/main",
+  "promotedAtUtc": "20261230T081004Z",
+  "platform": "windows",
+  "linkedArtifacts": [
+    "commits/321bce91656b736d657e4e5f44f58223668ef2b000bddfdf0094c2d0a2efaa76/verify/windows-win-headless-20261230T080956Z.json"
+  ],
+  "note": "Windows Debug and Release built. All 21 Windows editor checks passed. Native packages and GPU comparisons pending."
+}
