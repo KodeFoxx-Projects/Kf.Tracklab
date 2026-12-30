@@ -7,5 +7,5 @@ handover via `tools/qa_sync.py handover` before ending a session or switching ma
 | --- | --- | --- | --- | --- | --- | --- |
 | [#115](issue-115/LATEST.md) | `handed-off` | `0.7` | `bf91f9147d` | `codex-windows` | `20261230T091132Z` | No open work. Keep engine error detection active and reopen on recurrence. |
 | [#295](issue-295/LATEST.md) | `handed-off` | `0.7` | `bf91f9147d` | `codex-windows` | `20261230T091829Z` | Physical speaker and headphone QA remains in issue 195 P58. |
-| [#307](issue-307/LATEST.md) | `active` | `0.7` | `bf91f9147d` | `codex-windows` | `20261230T091126Z` | Finish deliberate barrier jumps. Verify overshoots, partial and damaged landings, recovery and sound. Keep 3 and 4 open. |
+| [#307](issue-307/LATEST.md) | `handed-off` | `0.7` | `89f777cf10` | `codex-windows` | `20261230T105215Z` | See issue 195 P57 and P58 for controller and listening checks. |
 | [#313](issue-313/LATEST.md) | `ready-for-qa` | `0.7` | `bf91f9147d` | `codex-windows` | `20261230T091138Z` | Check 52718109004 including Mac profile on both architectures. Match Zolder, Kyalami and Woodland on a real Mac and review sound with P58. |
