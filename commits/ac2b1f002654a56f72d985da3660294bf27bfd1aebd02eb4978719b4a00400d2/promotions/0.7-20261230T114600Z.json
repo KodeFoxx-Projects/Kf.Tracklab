@@ -1,0 +1,11 @@
+{
+  "schema": "tracklab-qa-promotion-v1",
+  "version": "0.7",
+  "sha": "ac2b1f002654a56f72d985da3660294bf27bfd1aebd02eb4978719b4a00400d2",
+  "fromBranch": "qa/0.7",
+  "toBranch": "qa/main",
+  "promotedAtUtc": "20261230T114600Z",
+  "platform": "windows",
+  "linkedArtifacts": [],
+  "note": "Matched packaged archive checker corrected to require 40 circuits. Same player as 130AL."
+}
