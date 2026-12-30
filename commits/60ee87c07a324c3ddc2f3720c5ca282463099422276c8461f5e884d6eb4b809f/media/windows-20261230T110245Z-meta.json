@@ -1,0 +1,13 @@
+{
+  "schema": "tracklab-qa-media-v1",
+  "sha": "60ee87c07a324c3ddc2f3720c5ca282463099422276c8461f5e884d6eb4b809f",
+  "platform": "windows",
+  "recordedAtUtc": "20261230T110245Z",
+  "caption": "Windows Zolder at service release on four classes, 1280x800 Compatibility, disposable profiles for 313",
+  "files": [
+    "commits/60ee87c07a324c3ddc2f3720c5ca282463099422276c8461f5e884d6eb4b809f/media/windows-20261230T110245Z-Stop313-Formula.png",
+    "commits/60ee87c07a324c3ddc2f3720c5ca282463099422276c8461f5e884d6eb4b809f/media/windows-20261230T110245Z-Stop313-FunCup.png",
+    "commits/60ee87c07a324c3ddc2f3720c5ca282463099422276c8461f5e884d6eb4b809f/media/windows-20261230T110245Z-Stop313-MonsterTruck.png",
+    "commits/60ee87c07a324c3ddc2f3720c5ca282463099422276c8461f5e884d6eb4b809f/media/windows-20261230T110245Z-Stop313-StadiumTruck.png"
+  ]
+}
