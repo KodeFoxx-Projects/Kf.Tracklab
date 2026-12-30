@@ -1,0 +1,11 @@
+{
+  "schema": "tracklab-qa-promotion-v1",
+  "version": "0.7",
+  "sha": "55e53a894479641556ca2bc95ca481a957754b5e7a602ad8605c68a25a0a5133",
+  "fromBranch": "qa/0.7",
+  "toBranch": "qa/main",
+  "promotedAtUtc": "20261230T110918Z",
+  "platform": "windows",
+  "linkedArtifacts": [],
+  "note": "Windows recovery slings and roof clearance verified on eight classes. Preview verification in progress."
+}
