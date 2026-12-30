@@ -100,7 +100,8 @@ public partial class Studio
         Press(Key.Tab);
         var resume=padArea;
         Press(Key.Right);
-        Check(racePaused && !race.AutoDrive && padArea==resume,"keep timing shortcuts");
+        await frame();
+        Check(racePaused && !race.AutoDrive && padArea==resume && pauseView==PauseView.Telemetry,"keep timing shortcuts");
         Press(Key.Down); Press(Key.Down); Press(Key.Enter); await frame();
         Check(pauseHelp && racePaused,"open driving controls");
         Press(Key.Escape); await frame();

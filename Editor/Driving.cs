@@ -249,7 +249,8 @@ public partial class Studio
                 sessionTimes.Pause();
                 sessionMap?.ResetCursor();
             }
-            pauseHelp=false;
+            pauseTools=pauseHelp=false;
+            pauseView=PauseView.Timing;
             weatherChoice=-1;
             forecastOpen=false;
             playtest?.Write("event", value ? "Paused" : "Resumed");
@@ -430,6 +431,12 @@ public partial class Studio
     void RaceInput(InputEventKey key,bool fromPad=false)
     {
         if(race.FreeDrive) { TestGroundInput(key.Keycode,fromPad); return; }
+        if(racePaused && pauseTools && key.Keycode==Key.Escape && !ConfirmingRecovery && weatherChoice<0 && !pitPanel)
+        {
+            pauseTools=false;
+            QueueRedraw();
+            return;
+        }
         if(practice!=null)
         {
             if(racePaused) { if(key.Keycode==Key.Escape) PauseRace(false); return; }
@@ -455,6 +462,7 @@ public partial class Studio
         }
         if(racePaused && !pitPanel && !pauseHelp && key.Keycode is Key.Left or Key.Right)
         {
+            RevealTrace();
             int direction=key.Keycode==Key.Left?-1:1;
             if(key.ShiftPressed) sessionMap?.Scrub(direction*(sessionMap.ShowLesson?1f/CornerPass.Steps:.001f));
             else sessionMap?.Step(direction,coach);

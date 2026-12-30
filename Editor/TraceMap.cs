@@ -257,6 +257,7 @@ public partial class Studio
         var course=dialog==Dialog.Telemetry && reviewTab==ReviewTab.Times && !loadingHistory ? historyMap :
             dialog==Dialog.None && view==View.Race && racePaused && !pauseHelp && !pitPanel && weatherChoice<0 && practice==null ? sessionMap : null;
         if(course==null) return;
+        if(course==sessionMap) RevealTrace();
         course.Scrub(MathF.CopySign(strength*strength*dt*(course.ShowLesson?.8f:.24f),axis));
         usingPad=true;
         QueueRedraw();
@@ -400,12 +401,12 @@ public partial class Studio
         string title=(turn is {} t?$"T{t.Number}   ·   ":"")+$"{cursor:0} m";
         Label(title,x+82,y+16,14,Text,bold);
         Label(here.Familiarity==0?"No AI pass here yet":$"{here.Familiarity:P0} familiar    ·    Target adjustment {PacePercent(here.Adjustment)}",
-            left,top+18,15,Text,bold);
+            left,top+26,17,Text,bold);
         Label(here.Slide?"Recent slide · check the approach":here.Overrun?"Recent overshoot · review braking":
             here.Familiarity==0?"A clean AI pass builds experience here.":
             here.Adjustment>=HotLap.PaceCeiling?"At the pace limit · try a different line":
             here.Adjustment<0?"Below baseline · review entry speed":"Adjustment is relative to the speed plan.",
-            left,top+39,13,Dim);
+            left,top+54,14,Dim);
         // Fixed display work even on an exceptionally long custom circuit.
         const int strips=160;
         Color slow=new("ffae52"),unseen=new("526176");
@@ -414,15 +415,15 @@ public partial class Studio
             var sample=race.LearningAt(course.Length*(i+.5f)/strips);
             Color tint=sample.Familiarity==0?unseen:sample.Adjustment<0?slow:AiPaint;
             float start=left+width*i/strips;
-            float height=4+sample.Familiarity*28;
-            Line(start,top+89,start,top+89-height,tint,width/strips+.3f);
+            float height=4+sample.Familiarity*62;
+            Line(start,top+144,start,top+144-height,tint,width/strips+.3f);
         }
         float mark=left+width*cursor/course.Length;
-        Line(mark,top+54,mark,top+94,White,2);
-        Label("Height = familiarity",left,top+107,12,Text);
-        Label("Below plan",left+137,top+107,12,slow);
-        Label("At or above",left+226,top+107,12,AiPaint);
-        Label("Unseen",left+318,top+107,12,Dim);
+        Line(mark,top+72,mark,top+147,White,2);
+        Label("Height = familiarity",left,top+164,12,Text);
+        Label("Below plan",left+144,top+164,12,slow);
+        Label("At or above",left+239,top+164,12,AiPaint);
+        Label("Unseen",left+340,top+164,12,Dim);
         if(road.Length>1) DrawPolyline(road,new Color("535f74"),4,true);
         foreach(var gate in course.Turns)
         {
@@ -437,8 +438,8 @@ public partial class Studio
 
     void LinkedTelemetry(SessionComparison data,TraceMap? course,float x,float y,float right,bool history,Color human,Color ai)
     {
-        float w=right-x,h=history?91:123;
-        float mapW=Math.Clamp(w*.26f,162,210);
+        float w=right-x,h=history?91:pauseView==PauseView.Memory && course is {ShowLesson:false}?184:166;
+        float mapW=history?Math.Clamp(w*.26f,162,210):214;
         var graph=new Rect2(x,y+39,w-mapW-8,h);
         var map=new Rect2(right-mapW,y+39,mapW,h);
         Color bg=new("0d1320");
@@ -450,17 +451,13 @@ public partial class Studio
             LessonTrace(course,selected,lesson,graph,map,human,ai);
             return;
         }
-        bool live=!history && course!=null;
-        if(live)
-            Choice(new(right-336,y,336,32),["Speed","Throttle","Brake","AI memory"],comparisonChannel,i=>comparisonChannel=i);
-        else
-            Choice(new(right-244,y,244,32),["Speed","Throttle","Brake"],comparisonChannel==3?0:comparisonChannel,i=>comparisonChannel=i);
-        if(live && comparisonChannel==3)
+        if(!history && pauseView==PauseView.Memory && course!=null)
         {
-            DrawMemory(course!,graph,map,y);
+            DrawMemory(course,graph,map,y);
             return;
         }
-        int channel=comparisonChannel==3?0:comparisonChannel;
+        Choice(new(right-244,y,244,32),["Speed","Throttle","Brake"],comparisonChannel,i=>comparisonChannel=i);
+        int channel=comparisonChannel;
         bool available=course!=null && data.LimitAt is >=0 && data.LimitAt<course.Length && data.Incident.Trace.Length>=2;
         if(course==null || !available && data.You.Trace.Length<2 && data.AI.Trace.Length<2)
         {
@@ -477,7 +474,7 @@ public partial class Studio
         if(available)
         {
             float at=data.LimitAt!.Value;
-            Button(new(right-(live?478:386),y,134,32),reviewing?"Back to best":$"Limits  ·  L{data.Incident.TraceLap}",
+            Button(new(right-386,y,134,32),reviewing?"Back to best":$"Limits  ·  L{data.Incident.TraceLap}",
                 ()=>course.ToggleIncident(at),hint:reviewing?"Return to the selected best traces":
                     $"Show the last lap lost to track limits at {at:0.0} m");
         }
@@ -492,7 +489,7 @@ public partial class Studio
         Button(new(x+38,y,32,32),"›",canStep?()=>course.Step(1):null,hint:"Next turn");
         string title=cursor<0?(usingPad?"Right stick · Scrub":available?"Explore graph or map":"Hover over the graph or map"):
             (turn is {} t?$"T{t.Number}   ·   ":"")+$"{cursor:0} m";
-        Label(title,x+82,y+16,13,Text,bold,0,w-(available?476:334)-(live?92:0));
+        Label(title,x+82,y+16,13,Text,bold,0,w-(available?476:334));
         if(reviewing) course.Summary=$"{(aiIncident?"AI":"You")}   ·   All tyres outside at {data.LimitAt:0.0} m   ·   L{data.Incident.TraceLap}";
         else if(turn is {} gate) course.Summary=TurnSummary(gate,you.Trace,robot.Trace);
         float scale=channel==0?Math.Max(50,MathF.Ceiling(Math.Max(you.TopSpeed,robot.TopSpeed)*3.6f/50)*50):100;

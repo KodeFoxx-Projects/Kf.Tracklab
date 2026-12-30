@@ -78,12 +78,18 @@ public partial class Studio
             if(angle==Chase.Chase) await capture("Nav-Confirm");
             await ClickAt(cx+115,cy+81);
             Check(!ConfirmingRecovery && racePaused,"cancel stunt "+angle);
+            var more=PauseToolsButton.GetCenter();
+            await ClickAt(more.X,more.Y);
+            Check(pauseTools && racePaused,"open replay and tools");
             var exit=PauseExitButton.GetCenter();
             await TestExit(exit.X,exit.Y);
+            Esc(); await frame();
+            Check(!pauseTools && racePaused,"tools back stays paused");
             Esc();
             Check(!racePaused && !race.StagingCrash,"no accidental stunt");
             await ClickAt(cx-130,82);
             Check(racePaused,"visible pause "+angle);
+            await ClickAt(more.X,more.Y);
             var crash=PauseCrashButton.GetCenter();
             await ClickAt(crash.X,crash.Y);
             Check(recoveryPrompt==RecoveryPrompt.Crash && racePaused && !race.StagingCrash,"pause menu opens confirmation "+angle);
@@ -99,6 +105,8 @@ public partial class Studio
             Check(returnToStart && confirmExit,"session confirmation");
             Esc();
             Check(view==View.Race && racePaused && !confirmExit,"return cancelled");
+            Esc(); await frame();
+            Check(!pauseTools && racePaused,"leave tools before resuming");
             Esc();
             _Input(new InputEventKey{Keycode=Key.H,Pressed=true});
             Check(hudHidden,"clean view "+angle);
