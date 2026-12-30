@@ -1,0 +1,137 @@
+{
+  "schema": "tracklab-qa-verify-v1",
+  "sha": "321bce91656b736d657e4e5f44f58223668ef2b000bddfdf0094c2d0a2efaa76",
+  "platform": "windows",
+  "tag": "win-headless",
+  "recordedAtUtc": "20261230T080956Z",
+  "passed": 21,
+  "failed": 0,
+  "checks": [
+    {
+      "check": "smoke",
+      "ok": true,
+      "summary": "TrackLab editor smoke test passed \u00b7 0.7-20261229.141855 \u00b7 clean shutdown, isolated profile removed.",
+      "seconds": 31.72
+    },
+    {
+      "check": "gamepad",
+      "ok": true,
+      "summary": "Gamepad probe passed \u00b7 0.7-20261229.141855 \u00b7 clean shutdown, isolated profile removed.",
+      "seconds": 5.04
+    },
+    {
+      "check": "keyboard",
+      "ok": true,
+      "summary": "Keyboard menus passed \u00b7 0.7-20261229.141855 \u00b7 clean shutdown, isolated profile removed.",
+      "seconds": 2.98
+    },
+    {
+      "check": "intro-controls",
+      "ok": true,
+      "summary": "Intro controls probe passed \u00b7 0.7-20261229.141855 \u00b7 clean shutdown, isolated profile removed.",
+      "seconds": 28.27
+    },
+    {
+      "check": "loading",
+      "ok": true,
+      "summary": "Loading screen probe passed \u00b7 0.7-20261229.141855 \u00b7 clean shutdown, isolated profile removed.",
+      "seconds": 2.78
+    },
+    {
+      "check": "flyover",
+      "ok": true,
+      "summary": "Circuit flyover probe passed \u00b7 0.7-20261229.141855 \u00b7 clean shutdown, isolated profile removed.",
+      "seconds": 3.34
+    },
+    {
+      "check": "engine",
+      "ok": true,
+      "summary": "Engine audio probe passed \u00b7 0.7-20261229.141855 \u00b7 clean shutdown, isolated profile removed.",
+      "seconds": 20.86
+    },
+    {
+      "check": "session",
+      "ok": true,
+      "summary": "Session checks passed \u00b7 0.7-20261229.141855 \u00b7 clean shutdown, isolated profile removed.",
+      "seconds": 17.04
+    },
+    {
+      "check": "layouts",
+      "ok": true,
+      "summary": "Venue layouts passed \u00b7 0.7-20261229.141855 \u00b7 clean shutdown, isolated profile removed.",
+      "seconds": 5.84
+    },
+    {
+      "check": "development",
+      "ok": true,
+      "summary": "Telemetry storage, service, AI records, navigation and pit wall passed \u00b7 0.7-20261229.141855 \u00b7 clean shutdown, isolated profile removed.",
+      "seconds": 10.1
+    },
+    {
+      "check": "engineer",
+      "ok": true,
+      "summary": "Engineer checks passed \u00b7 0.7-20261229.141855 \u00b7 clean shutdown, isolated profile removed.",
+      "seconds": 15.2
+    },
+    {
+      "check": "cards",
+      "ok": true,
+      "summary": "Circuit cards passed \u00b7 0.7-20261229.141855 \u00b7 clean shutdown, isolated profile removed.",
+      "seconds": 2.87
+    },
+    {
+      "check": "pit-crew",
+      "ok": true,
+      "summary": "Pit crew probe passed \u00b7 0.7-20261229.141855 \u00b7 clean shutdown, isolated profile removed.",
+      "seconds": 8.72
+    },
+    {
+      "check": "logbook",
+      "ok": true,
+      "summary": "Logbook probe passed \u00b7 0.7-20261229.141855 \u00b7 clean shutdown, isolated profile removed.",
+      "seconds": 4.35
+    },
+    {
+      "check": "hard-push",
+      "ok": true,
+      "summary": "Hard Push hotlap, cancellation, handover and rollback passed \u00b7 0.7-20261229.141855 \u00b7 clean shutdown, isolated profile removed.",
+      "seconds": 18.04
+    },
+    {
+      "check": "private-panel",
+      "ok": true,
+      "summary": "Private panel passed \u00b7 0.7-20261229.141855 \u00b7 clean shutdown, isolated profile removed.",
+      "seconds": 2.03
+    },
+    {
+      "check": "kerb-paint",
+      "ok": true,
+      "summary": "Circuit kerb paint passed \u00b7 0.7-20261229.141855 \u00b7 clean shutdown, isolated profile removed.",
+      "seconds": 2.58
+    },
+    {
+      "check": "workshop",
+      "ok": true,
+      "summary": "Workshop probe passed \u00b7 0.7-20261229.141855 \u00b7 clean shutdown, isolated profile removed.",
+      "seconds": 7.1
+    },
+    {
+      "check": "vehicle-stress",
+      "ok": true,
+      "summary": "Vehicle stress PASS \u00b7 0.7-20261229.141855 \u00b7 clean shutdown, isolated profile removed.",
+      "seconds": 2.03
+    },
+    {
+      "check": "club",
+      "ok": true,
+      "summary": "Club cars passed \u00b7 0.7-20261229.141855 \u00b7 clean shutdown, isolated profile removed.",
+      "seconds": 3.92
+    },
+    {
+      "check": "auto-benchmark",
+      "ok": true,
+      "summary": "Auto tune probe passed \u00b7 0.7-20261229.141855 \u00b7 clean shutdown, isolated profile removed.",
+      "seconds": 3.13
+    }
+  ]
+}
