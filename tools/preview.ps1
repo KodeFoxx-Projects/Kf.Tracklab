@@ -44,12 +44,13 @@ try {
         }
     }
     if ($needsImport) {
-        & $env:GODOT --headless --path $PWD.Path --import
+        # Piping makes PowerShell wait even when GODOT points to the GUI executable.
+        & $env:GODOT --headless --path $PWD.Path --import | ForEach-Object { $_ }
         if ($LASTEXITCODE) { exit $LASTEXITCODE }
         New-Item -ItemType Directory -Force -Path '.godot\imported' | Out-Null
         Set-Content -LiteralPath $stamp -Value '' -NoNewline
     }
-    & $env:GODOT --path $PWD.Path @passArgs
+    & $env:GODOT --path $PWD.Path @passArgs | ForEach-Object { $_ }
     exit $LASTEXITCODE
 } finally {
     $env:PATH = $previousPath

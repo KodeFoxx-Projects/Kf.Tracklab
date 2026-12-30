@@ -28,7 +28,7 @@ Want to learn a car away from the stopwatch? Choose **Ford Lommel → Free Drive
 ![Silver Basin in the circuit designer with Turn 5 selected and road width, banking, pit and jump tools open.](docs/media/07-editor.jpg)
 
 1. Choose **Open designer → New**. Generate as many landscapes as you like. For two lakes, paste `TL1-1200-00000029-21223` and choose **Use this terrain**.
-2. In plan view, press **Y** to shape the land. Use **[** and **]** to choose Raise, Lower, Smooth or Level. Move with the arrows and press **Enter** to stamp. **V** takes you back to the road.
+2. In plan view, press **Y** to shape the land. Use `[` and `]` to choose Raise, Lower, Smooth or Level. Move with the arrows and press **Enter** to stamp. **V** takes you back to the road.
 3. Pick a shore, draw across the lake and put the next point on dry land. Inspect the [bridge and approaches](docs/media/07-bridge-upper.png). Leave a straight for the pits. Press **Enter** to close the loop.
 4. Select a bend, widen the exit or adjust the banking. Check the [dry braking guide](docs/media/07-brake-dry.png) against a [drying track](docs/media/07-brake-drying.png). **F5** opens the garage.
 
@@ -74,7 +74,7 @@ Press **F** while the AI drives to cycle up to 20×. Taking control returns to r
 
 ## Run from source
 
-Install Git with SHA-256 support, [Godot 4.8 .NET](https://godotengine.org/download/archive/4.8-stable/) and the [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0) specified by [global.json](global.json). Put `dotnet` on your PATH and set `GODOT` to the editor executable if it isn’t available as `godot`. The first restore needs NuGet access. The Mac launcher also needs Python 3.
+Install Git with SHA-256 support, [Godot 4.8 .NET](https://godotengine.org/download/archive/4.8-stable/) and the [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0) specified by [global.json](global.json). Put `dotnet` on your PATH and set `GODOT` to the editor executable if it isn’t available as `godot`. The first restore needs NuGet access. On Windows, use the Godot console executable ending in `_console.exe` for terminal output. The Mac launcher also needs Python 3.
 
 ```sh
 git clone --branch v0.7 https://github.com/KodeFoxx-Projects/Kf.Tracklab.git
