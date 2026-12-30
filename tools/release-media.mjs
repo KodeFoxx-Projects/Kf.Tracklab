@@ -76,19 +76,29 @@ for(const file of expected)
 for(const file of downloads)
     if((tour || /-(Windows\.zip|macOS\.zip|SHA256SUMS\.txt)$/.test(file)) && !expected.includes(file))
         throw new Error('Unexpected README download '+file);
-const featured=olderFilms ? ['hero-03'] : ['04-hero','04-editor','04-livery','04-heathrow','04-antwerp','04-spray'];
-const current=series==='0.6';
-const loops=tour ? [current?'06-hero':'05-hero'] : [...featured,'intro-rain','garage-03','teaching-03','tracklab','design','racing','incident','workshop','garage','tow','marshals','ghost'];
-const stills=tour ? ['05-kyalami-crest',...Object.keys(shots)] : [...Object.keys(shots),'controller','benchmark','wet-zolder'];
-const banner=tour ? current ? ['06-film-269.jpg','06-monza-slab.jpg','06-ghost-picker.jpg'] : ['05-hero.png'] : [];
-const required=[...loops.map(name=>name+'.gif'),...stills.map(name=>name+'.png'),...banner];
+// Follow the published download series even during the next development cycle.
+// Patch releases share their major/minor gallery.
+const prefix=series.split('.').slice(0,2).join('');
+let required;
+if(!/^0\.[1-6](?:\.|$)/.test(series)){
+    if(downloads.length!==expected.length) throw new Error('Expected each release download exactly once');
+    required=['hero.gif','cup.gif','stunts.gif','service.gif','rain.gif','editor.jpg','driving.jpg']
+        .map(name=>prefix+'-'+name);
+}else{
+    const featured=olderFilms ? ['hero-03'] : ['04-hero','04-editor','04-livery','04-heathrow','04-antwerp','04-spray'];
+    const current=series==='0.6';
+    const loops=tour ? [current?'06-hero':'05-hero'] : [...featured,'intro-rain','garage-03','teaching-03','tracklab','design','racing','incident','workshop','garage','tow','marshals','ghost'];
+    const stills=tour ? ['05-kyalami-crest',...Object.keys(shots)] : [...Object.keys(shots),'controller','benchmark','wet-zolder'];
+    const banner=tour ? current ? ['06-film-269.jpg','06-monza-slab.jpg','06-ghost-picker.jpg'] : ['05-hero.png'] : [];
+    required=[...loops.map(name=>name+'.gif'),...stills.map(name=>name+'.png'),...banner];
+}
 for(const name of required)
     if((tour || name.endsWith('.gif')) && !images.has(name)) throw new Error('Missing README media '+name);
 const media=tour ? [...images] : required;
 for(const name of media){
     const path=resolve(root,'docs/media',name);
     const size=statSync(path).size;
-    if(size<10000 || size>(['04-hero.gif','05-hero.gif','06-hero.gif'].includes(name)?8:6)*1024*1024) throw new Error('Check size of '+name);
+    if(size<10000 || size>(name===prefix+'-hero.gif' || ['04-hero.gif','05-hero.gif','06-hero.gif'].includes(name)?8:6)*1024*1024) throw new Error('Check size of '+name);
     const data=readFileSync(path);
     if(name.endsWith('.jpg')){
         if(data.readUInt16BE(0)!==0xffd8 || data.readUInt16BE(size-2)!==0xffd9)

@@ -36,7 +36,7 @@ def verify_sound(path):
     if mode != "incident" and len(samples) < (duration - .08) * 96000:
         raise ValueError(f"Truncated audio in {path.name}")
     # Same ident, early score and late score checks as encode-intro.swift.
-    spans = [(0.1, 2.3), (3.4, 5.8), (25.6, 26.9)] if mode == "intro" else [(0, duration)]
+    spans = [(0.1, 2.3), (3.4, 5.8), (30.5, 31.8)] if mode == "intro" else [(0, duration)]
     for start, end in spans:
         if not any(abs(x) > .005 * 32768 for x in samples[int(start*96000):int(end*96000)]):
             raise ValueError(f"Silent audio in {path.name} between {start} and {end} seconds")

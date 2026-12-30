@@ -1,5 +1,7 @@
 # TrackLab 0.4 opening · Slipstream
 
+This page records the 0.4 film and its original rehearsal. For the current opening, use the [0.7 shot timings and capture instructions](Release.md#07-opening-capture) and [live playback check](Release.md#real-time-intro-check).
+
 Open a bend at Ardenne Park. Watch a Clio and an M2 converge under Heathrow's terminal, then dive past the cathedral at Antwerp. Back at Ardenne, one camera follows a pair of Formula cars from golden sunlight into rain. A GT rides the wet kerb. The next driver loses the rear.
 
 ![Twenty in-engine stills from the designer, M2 and Formula details, Heathrow, Antwerp, sunset, rain, impact and flatbed recovery](media/04-opening.jpg)
@@ -12,7 +14,7 @@ Godot stages this [0.4 opening](https://github.com/KodeFoxx-Projects/Kf.Tracklab
 
 ![A user-edited circuit with its radius, outline and length over a wet GT shot](media/04-loading.png)
 
-Startup goes straight to the KodeFoxx signature. The first logo pose stays on screen while the engine prepares the scene. The chime starts the animated signature and the score follows. No venue film, progress overlay or menu music precedes the signature. Both desktop packages include a [standalone copy of the film](media/TrackLab-Intro.mp4).
+Startup goes straight to the KodeFoxx signature. The first logo pose stays on screen while the engine prepares the scene. The chime starts the animated signature and the score follows. No venue film, progress overlay or menu music precedes the signature. Both desktop packages include a [standalone copy of the 0.4 film](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.4/TrackLab-Intro.mp4).
 
 Choosing a circuit can play one of eleven 1280 × 800 loading films. The library favours the selected venue. A matching still covers the first decoded frame. Each silent film lasts 4.5 seconds at 24 fps and loops over the player’s music. The overlay names the current operation. The music fades into the flyover and stays off during driving unless enabled.
 
@@ -60,6 +62,6 @@ One 1440 × 900 rehearsal on an Apple M5 with Godot 4.8 Compatibility and the du
 2. Keep the game visible and focused. With the local Builds folder present, run `./tools/preview.ps1 --windowed --resolution 1440x900 --log-file "$PWD/Builds/intro-probe.log" '--' '--smoke' '--intro-probe' '--hold-size'`. Repeat without `--hold-size` to exercise resizing. For the exported game use `-- --smoke --intro-probe --hold-size --package-display` without window overrides.
 3. Pair the printed `TRACKLAB_RUN_LOG` path with that session's probe log and run `node tools/check-opening.mjs "<run.jsonl>" "<intro-probe.log>"`. The 13 cues after the opening frame must land within 50 ms. A recorded frame of 150 ms or longer fails the check.
 4. Compare a cold start and a repeat on the same display. Check [rendering targets](Rendering-review.md) separately, with p95 frame time at or below 16.67 ms for Windows and 33.33 ms for Mac. Review the terminal edit, rain, lift and menu reveal in motion. Record missed sound events, stalls and settings in [the Windows test issue](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/189).
-5. Listen through the menu at normal music volume and muted. For an independent score audition, fetch the samples once with `node tools/orchestra.mjs --download`, then use `node tools/intro.mjs --preview` to create `.tools/orchestra/preview.wav`. Check the timing verifier with `node --test tools/check-opening.test.mjs` after any cue changes.
+5. Listen through the menu at normal music volume and muted. For this rehearsal, use the [0.4 checkout](https://github.com/KodeFoxx-Projects/Kf.Tracklab/tree/v0.4) and its matching score and timing tools. The [current opening](Release.md#07-opening-capture) uses a different score and shot list.
 
 For [#192](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/192), keep `fullscreen` startup, `fixed` window and `resize` results separate. In a resize run compare the maximize and fullscreen peaks individually against 150 ms. The timing checker exits with 0 for a pass, 1 for a failure or invalid evidence, and 3 for skipped playback. Repeat a skipped run without input. The first skip records only the input category and playback phase. It omits typed characters, button codes and device identifiers. Builds predating these diagnostics cannot identify why a run ended early.

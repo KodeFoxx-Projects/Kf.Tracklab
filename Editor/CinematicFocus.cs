@@ -18,9 +18,9 @@ public partial class Studio
         {
             FilmCamera.Livery=>.87f+.53f*FocusBeat(t,.45f,.77f),
             FilmCamera.Helmet=>1.15f+.28f*FocusBeat(t),
-            FilmCamera.Banking or FilmCamera.CityOrbit=>.12f+.17f*Mathf.SmoothStep(.35f,1,t),
+            FilmCamera.Banking or FilmCamera.Brands or FilmCamera.Donington=>.12f+.17f*Mathf.SmoothStep(.35f,1,t),
             FilmCamera.Underpass=>.16f+.28f*Mathf.SmoothStep(.47f,1,t),
-            FilmCamera.StreetPass=>.73f+.58f*FocusBeat(t,.31f,.70f),
+            FilmCamera.Monster or FilmCamera.Jump=>.73f+.58f*FocusBeat(t,.31f,.70f),
             FilmCamera.Kyalami=>.10f+.19f*Mathf.SmoothStep(.35f,1,t),
             FilmCamera.PitService=>.36f+.25f*FocusBeat(t),
             FilmCamera.Braking=>.92f+.44f*FocusBeat(t,.62f,.84f),

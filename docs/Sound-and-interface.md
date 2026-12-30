@@ -1,5 +1,11 @@
 # Sound and interface review
 
+## Opening film in 0.7
+
+The [opening score](../Assets/Intro-LICENSE.txt) is an original 31.50 s instrumental generated with OpenAI Sound. It plays once on **Music** after the separate 2.40 s KodeFoxx signature. [The mastering script](../tools/intro.mjs) raises both channels by 1.25 dB, fades the edges and briefly lowers the music for the Stadium Truck landing, both pit guns, the GT shift, the barrier impact and the pit wall reply. The game plays the effects and speech separately.
+
+The stereo PCM master measures −2.09 dBFS sample peak and −15.26 dBFS RMS before Godot import. Listen for the landing at 14.72 s, the wheel guns at 17.01 and 17.66 s, the shift at 24.10 s, impact at 27.42 s and the reply at 27.70 s. Count from the first blueprint frame. Check the [menu crossfade](Release.md#07-opening-capture) at normal and low music levels, then test mute, focus loss and skip.
+
 ## Circuit arrival in 0.7
 
 `Assets/CircuitArrival.wav` is an original nine-second instrumental generated with OpenAI Sound for TrackLab. The soft opening chord repeats under the arpeggio at three seconds. The hit lands near eight seconds as the camera settles into the pit lane. The edit uses a short crossfade, a gain adjustment and a final fade. It plays once on the Music channel during the skippable circuit introduction. The opening film retains its separate score.

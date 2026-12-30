@@ -7,7 +7,7 @@ namespace TrackLab;
 
 public partial class Studio
 {
-    const float FilmShiftAt=19.20f;
+    const float FilmShiftAt=24.10f;
     internal const int FilmShiftVariant=(int)GearAccent.Blade-(int)GearAccent.Jet;
     const float FilmReplyAt=Incident+FilmHit+.28f;
     float lastEffectTime;
@@ -25,7 +25,8 @@ public partial class Studio
         float t=opening,previous=lastEffectTime;
         lastEffectTime=t;
         var cue=OpeningShots[filmIndex];
-        if(previous<CityStart && t>=CityStart) sound.EndFilmRoad();
+        if(previous<CupStart && t>=CupStart) sound.EndFilmRoad();
+        if(previous>=CupStart && previous<KyalamiStart && (t<CupStart || t>=KyalamiStart)) sound.EndFilmRun();
         // The pit crew runs its own clock and takes over the Formula loop.
         if(muted || (!focused && captureLeft<=0) || confirmExit || t>=Reveal ||
             cue.Camera is FilmCamera.CornerEdit or FilmCamera.Livery or FilmCamera.PitService)
@@ -43,21 +44,37 @@ public partial class Studio
         if(t<FilmPitStart)
         {
             float age=t-cue.At;
-            bool monza=t>=BankStart && t<CityStart;
-            bool truck=t>=CityStart && t<KyalamiStart;
+            if(t>=CupStart && t<KyalamiStart)
+            {
+                // Hold the same compact engine through the cut between British circuits.
+                const float touch=JumpStart+FilmTouchdown;
+                bool cup=t<MonsterStart, jump=t>=JumpStart;
+                float start=cup?CupStart:jump?JumpStart:MonsterStart;
+                float end=cup?MonsterStart:jump?KyalamiStart:JumpStart;
+                float level=Fade(start,start+.09f)*(1-Fade(end-.11f,end));
+                float rev=cup ? .65f+.25f*Fade(CupStart,DoningtonStart)-.16f*Fade(DoningtonStart,DoningtonStart+.17f)
+                    +.21f*Fade(DoningtonStart+.17f,MonsterStart) :
+                    jump ? .78f+.16f*Fade(JumpStart,JumpStart+.78f)-.23f*Fade(touch-.09f,touch+.12f) :
+                    .39f+.18f*Fade(MonsterStart,MonsterStart+.61f)-.17f*Fade(MonsterStart+.97f,JumpStart);
+                float ground=jump ? 1-Fade(JumpStart+.76f,JumpStart+.89f)+Fade(touch,touch+.08f) : 1;
+                float scrub=cup ? 0 : jump ? Fade(touch,touch+.04f)*(1-Fade(touch+.04f,touch+.23f)) :
+                    Fade(MonsterStart,MonsterStart+.31f)*(1-Fade(JumpStart-.49f,JumpStart));
+                sound.FilmRun(cue.Cars[0].Class,level,rev,ground,scrub);
+                if(Crossed(touch)) sound.FilmLanding();
+                return;
+            }
+            bool monza=t>=BankStart && t<CupStart;
             float brake=cue.Camera==FilmCamera.Braking ? 1-Fade(cue.At+.58f,cue.At+.75f) : 0;
             float rpm=cue.Camera switch
             {
                 FilmCamera.Helmet=>.81f+.45f*Fade(cue.At,OpeningShots[filmIndex+1].At),
                 FilmCamera.Braking=>1.26f-.39f*Math.Min(1,age/.66f),
                 FilmCamera.Kyalami=>.92f+.32f*Fade(KyalamiStart,FilmPitStart),
-                _=>1.02f+.19f*Fade(BankStart,CityStart)
+                _=>1.02f+.19f*Fade(BankStart,CupStart)
             };
-            // The truck passes the fixed lens 58% of the way through its pan.
-            float near=CityCut+.58f*(KyalamiStart-CityCut);
-            float diesel=truck ? (.04f+.21f*Fade(CityStart,near))*(1-Fade(near,KyalamiStart)) : 0;
-            float formula=truck ? 0 : .17f*(1-.48f*brake)*(1-Fade(FilmPitStart-.14f,FilmPitStart));
-            sound.FilmPass(formula,rpm,diesel,.82f+.15f*Fade(CityStart,near)-.28f*Fade(near-.13f,near+.19f),brake);
+            float formula=.17f*(1-.48f*brake)*(1-Fade(FilmPitStart-.14f,FilmPitStart));
+            if(monza) formula*=1-Fade(CupStart-.08f,CupStart);
+            sound.FilmPass(formula,rpm,brake);
             if(monza)
             {
                 float station=shotOrigin+age*cue.Speed;
@@ -125,8 +142,13 @@ public partial class TrackAudio
             const string bank=RadioFolder+"EngineerGPMore";
             var cue=JsonSerializer.Deserialize<Dictionary<string,int[]>>(Godot.FileAccess.GetFileAsString(bank+".json"))!["recovery"];
             using var source=GD.Load<AudioStreamWav>(bank+".wav");
-            filmReply=new AudioStreamWav { MixRate=RadioRate, Format=AudioStreamWav.FormatEnum.Format16Bits,
-                Data=source.Data.AsSpan(cue[0]*2,cue[1]*2).ToArray() };
+            byte[] pcm=new byte[checked(cue[1]*2)];
+            if(source.Format==AudioStreamWav.FormatEnum.Qoa)
+                QoaDecoder.DecodeMonoRange(source.Data,cue[0],cue[1],pcm);
+            else if(source.Format==AudioStreamWav.FormatEnum.Format16Bits)
+                source.Data.AsSpan(cue[0]*2,pcm.Length).CopyTo(pcm);
+            else throw new InvalidOperationException("Film radio requires a PCM16 or QOA recording");
+            filmReply=SpeechWave(pcm);
         }
         foreach(var p in channels)
         {
@@ -135,7 +157,8 @@ public partial class TrackAudio
         }
         high.Stream=LoadClip("v12_supercar_loop");
         low.Stream=LoadClip("v8_rev_loop");
-        exhaust.Stream=LoadClip("diesel_truck_drive_loop");
+        exhaust.Stream=LoadClip("v6_sport_loop");
+        intake.Stream=LoadClip("v8_idle_loop");
         bark.Stream=filmShift;
     }
 
@@ -170,12 +193,44 @@ public partial class TrackAudio
         FilmLoop(low,gt,gtPitch);
     }
 
-    internal void FilmPass(float formula,float rpm,float truck,float dieselPitch,float brake)
+    internal void FilmPass(float formula,float rpm,float brake)
     {
         FilmLoop(high,formula,rpm);
-        FilmLoop(exhaust,truck,dieselPitch);
         FilmLoop(brakeAir,.18f*brake,1.05f);
         FilmLoop(brakeTone,.065f*brake,1.16f);
+    }
+
+    // The same idle/rev recordings and pitch curves as FollowMotor. Keep
+    // the race's selected engine and gearbox state intact through the film.
+    internal void FilmRun(CarClass type,float level,float rev,float ground,float scrub)
+    {
+        bool cup=type==CarClass.FunCup, monster=type==CarClass.MonsterTruck;
+        FilmLoop(high,0,1);
+        FilmLoop(brakeAir,0,1);
+        FilmLoop(brakeTone,0,1);
+        FilmLoop(exhaust,cup?.14f*level:0,.57f+.74f*rev);
+        FilmLoop(intake,cup?0:(monster?.21f:.13f)*level,monster?.57f+.74f*rev:.68f+.87f*rev);
+        FilmLoop(low,(cup?.055f:.095f)*level*rev,monster?.32f+.41f*rev:cup?.34f+.48f*rev:.36f+.53f*rev);
+        FilmLoop(texture,(monster?.04f:.08f)*level*ground,monster?.53f:1.10f);
+        FilmLoop(skid,(monster?.085f:.115f)*scrub*level,monster?.69f:.91f);
+    }
+
+    internal void EndFilmRun()
+    {
+        low.Stop();
+        exhaust.Stop();
+        intake.Stop();
+        skid.Stop();
+        texture.Stop();
+        joint.Stop();
+    }
+
+    internal void FilmLanding()
+    {
+        // The damped tyre compression used on slab joints, pitched down for both axles.
+        joint.VolumeLinear=.42f;
+        joint.PitchScale=.76f;
+        joint.Play();
     }
 
     internal void FilmRoad(RoadFinish finish,float station,float speed,float reach,bool covered,float dt)

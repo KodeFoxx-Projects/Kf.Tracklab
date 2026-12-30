@@ -6,9 +6,10 @@ import { basename } from 'node:path';
 // Keep this independent timing reference in sync with approved soundtrack edits.
 const cues = [
     ['Livery', 1940], ['Helmet', 3680], ['Braking', 4400],
-    ['Banking', 5180], ['Underpass', 7310], ['CityOrbit', 8210], ['StreetPass', 9600], ['Kyalami', 10480], ['PitService', 12020],
-    ['Approach', 14020], ['TracksidePass', 17040], ['Kerb', 18220],
-    ['Contact', 20620], ['TitleBoom', 23490], ['Menu reveal', 25600]
+    ['Banking', 5180], ['Underpass', 7310], ['Brands', 8210], ['Donington', 9870],
+    ['Monster', 11380], ['Jump', 12900], ['Kyalami', 15380], ['PitService', 16920],
+    ['Approach', 18920], ['TracksidePass', 21940], ['Kerb', 23120],
+    ['Contact', 25520], ['TitleBoom', 28390], ['Menu reveal', 30500]
 ];
 const seconds = ms => (ms / 1000).toFixed(3) + ' s';
 const millis = s => Math.round(Number(s) * 1000);

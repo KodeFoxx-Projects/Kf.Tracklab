@@ -8,7 +8,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $modeName = $Mode.ToLowerInvariant()
 $count, $title, $loop = switch ($modeName) {
-    'intro'     { 903, 'Intro',     'design' }
+    'intro'     { 1050, 'Intro',    'design' }
     'broadcast' { 960, 'Broadcast', 'racing' }
     'incident'  { 750, 'Incident',  'incident' }
 }

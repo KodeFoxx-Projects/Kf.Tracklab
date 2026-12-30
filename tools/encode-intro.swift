@@ -64,13 +64,12 @@ enum Recording: String {
             // Verify that both cues reached the captured Godot mix.
             if mode == .intro {
                 let cut = Double(Recording.studioTicks)/100
-                // Studio.wav rings through 2.95 s. The crowd runs from score
-                // time 4.60 to 21.60, then decays before the menu enters at
-                // 24.975. Check both ends of the score outside these overlaps.
-                guard duration >= cut + 26.6,
+                // Check the early score after the ident tail and the title
+                // before the menu music fades in.
+                guard duration >= cut + 31.5,
                       audible(sound, during: 0.1..<(cut - 0.1)),
                       audible(sound, during: (cut + 1.0)..<(cut + 3.4)),
-                      audible(sound, during: (cut + 23.2)..<(cut + 24.5)) else {
+                      audible(sound, during: (cut + 28.1)..<(cut + 29.4)) else {
                     throw CaptureError("The recorded studio ident or intro audio is missing or silent.")
                 }
             } else if !audible(sound, during: 0..<duration) {

@@ -1,35 +1,37 @@
-# TrackLab 0.7 · Before your first drive
+# TrackLab 0.7 · Build 131
 
-### Truck development builds after Preview 130AG
+**Windows x64 and universal macOS** · `0.7-20261230.133258`
 
-Pick **Monster** or **Stadium** in the garage. The racing semi remains under **Truck**. Try the same corner on the same tyres, then compare how quickly each truck settles after a crest.
+Take a Fun Cup car down the hill at Brands Hatch. Hand the wheel to the AI and see whether it can beat your exit. Or open the designer, draw a road across a lake and try it in a Stadium Truck.
 
-On a closed circuit, press **R** for Road & Pit, then **Up** to reach the last row. **Left** makes a copy with the other surface. **Right** adds an editable jump to a new copy. The editor looks for a flat, unobstructed straight at least 180 m long, starting near the selected point. Change the three new height points or use Undo. Save the copy under its own name. The original course stays available.
+## Three places to start
 
-**0.7 starts fresh.** Your driver, bindings, settings, circuits, times, saved lines, ghosts, telemetry and replays from 0.6 and earlier stay in their original folders. TrackLab 0.7 starts with a new driver and the built-in circuits. It does not import or delete your earlier profile.
+- **Learn a corner.** Start with **First drive · Teach the AI**. Drive through the turn and another 80 m, then hand back with **Tab** or **View**. In a recorded run, **J** shows your line in orange and the AI’s in cyan. Open **Pause → AI memory** to see where it has backed off after mistakes.
+- **Try the garage.** Pick from 23 models across eight classes. At Ford Lommel, use the untimed test pad to compare low-speed turns, body roll and rear steering. Take the Fun Cup 1.8 to Brands Hatch or Donington Park. The library has 40 circuit layouts at 21 venues.
+- **Build a jump.** Generate landscape seeds until you find the right hills and lakes. Close a circuit with a long flat straight. Press **R**, then **Up** to reach the last road tool. **Right** adds a jump to a copy. **Space** adds a jump and a bar. Drive the obstacle with a Monster Truck or Stadium Truck. Other classes keep the regular road.
 
-**[Preview 130AG](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.7-preview.130AG)** · Windows x64 · `0.7-20261229.141855`. Extract the full ZIP and launch `TrackLab/TrackLab.exe`. Check the [published checksum](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.7-preview.130AG/Windows.sha256) if you have another preview with the same build stamp.
+Use **Hotlap** for fixed fuel and tyre life or **Practice Day** for a stint with fuel burn and tyre wear. Damage applies in both. Press **P** to request service, or **T** and confirm to call recovery.
 
-The [current 0.6 downloads](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.6) use the earlier profile. Check the version and platform on the [releases page](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases) before downloading.
+The new **35-second opening** includes the circuit designer, Monza, both British venues, Porto Mare, Kyalami at sunset, a pit stop and a wet recovery. The standalone film is included in both downloads.
 
-For a packaged build, open `manifest.json` in the extracted Windows `TrackLab` folder or beside the Mac app. Check `version` and `buildId` against **About** in the game. Even an optimized export can be a development build. Look for **Release 0.7** to identify the stable profile.
+## Install
+
+Extract the entire ZIP into a new folder. The game runtime is included. Check **About** for **Release 0.7** and the build ID above.
+
+| Platform | First launch |
+| --- | --- |
+| Windows x64 | Run `TrackLab/TrackLab.exe`. Keep the data folder and pack together. The executable is unsigned. |
+| macOS 14 or newer, Apple silicon or Intel | Open `TrackLab.app`. The app is ad hoc signed and unnotarized. macOS may block it. |
+
+**0.7 starts fresh.** Your earlier drivers, bindings, circuits, ghosts, times and replays stay where they were. The stable game uses its own profile, separate from 0.7 previews.
 
 ## Where your work goes
 
-Development and beta builds share a Preview folder. The first stable 0.7 build starts separately in Release. Subsequent builds in the same channel reuse that channel’s settings and files. A clean library when changing channels is expected.
-
 | System | Preview | Release |
-|---|---|---|
+| --- | --- | --- |
 | Windows | `%APPDATA%\TrackLab-0.7\Preview` | `%APPDATA%\TrackLab-0.7\Release` |
 | macOS | `~/Library/Application Support/TrackLab-0.7/Preview` | `~/Library/Application Support/TrackLab-0.7/Release` |
 
-For a backup, close TrackLab and copy the entire folder for your channel. Keep each version’s backup separate. If the library looks empty after an update, check the channel and [local build report](../logging.md) before saving over anything.
+For a backup, close TrackLab and copy the entire folder for your channel. If your library looks empty, check the channel in About first.
 
-## Pick a session
-
-- **Hotlap** holds fuel and routine tyre wear fixed. A crash can still damage the car.
-- **Practice Day** consumes fuel and wears each tyre. Open Pit wall to see which corner needs service and what a stop will repair.
-
-TrackLab keeps lap times and ghosts separate by session mode and physics revision. If your best lap is missing, check the session mode, car, starting tyres, fuel and assists before trying another profile.
-
-For a quick comparison, run the same circuit in both modes with the same car and weather. Press **F** while the AI drives to cycle through 1×, 2×, 4×, 8×, 10×, 12× and 20×. Take over to return to real time. The higher settings request more simulation steps per frame, so the speed you reach depends on the computer and the scene.
+Hands-on [controller, display and sound checks](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/195) and [physical Mac graphics benchmarks](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/313) continue with 0.8 feedback. If something goes wrong, press **F8** to mark it and include your build, car, layout and steps in a [report](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/new). Keep personal maps and raw logs private.

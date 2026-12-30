@@ -167,7 +167,7 @@ public partial class Studio
                 float flare=pow(max(0.,1.-abs(uv.x+.31*uv.y-fract(clock*.37)*1.6)*2.1),4.);
                 float grain=fract(52.982*fract(dot(FRAGCOORD.xy,vec2(.06711,.005837))+clock*.56));
                 // Let the warm light drain as the cloud deck closes.
-                float sunset=smoothstep(13.97,14.12,clock)*(1.-smoothstep(14.03,18.22,clock));
+                float sunset=smoothstep(18.87,19.02,clock)*(1.-smoothstep(18.93,23.12,clock));
                 colour+=sunset*vec3(.18,.044,-.035)*smoothstep(.085,.9,luma);
                 colour+=vec3(.11,.055,.028)*impact;
                 // A gentle shoulder keeps sunlit bodywork and foreground
@@ -259,7 +259,7 @@ public partial class Studio
                 }
             }
             if(warmupFrames==10) ApplySceneProfile(GetWindow());
-            if(warmupFrames is 9 or 8) PrimeFilmVenue(warmupFrames==9?Monza.Id:Antwerp.Id,true);
+            if(warmupFrames is 9 or 8) PrimeFilmVenue(warmupFrames==9?Monza.Id:FilmTruckVenue,true);
             if(warmupFrames==7) PrimeFilmVenue(Kyalami.Id);
             if(warmupFrames==6)
             {
@@ -273,7 +273,7 @@ public partial class Studio
             if (warmupFrames>=3)
             {
                 PrimeGraphics();
-                if(warmupFrames is 4 or 3) PrimeFilmVenue(warmupFrames==4?Monza.Id:Antwerp.Id);
+                if(warmupFrames is 4 or 3) PrimeFilmVenue(warmupFrames==4?BrandsHatch.Indy:Donington.National);
             }
             else if (warmupFrames==2)
             {
@@ -506,6 +506,11 @@ public partial class Studio
             return;
         }
         lensEffect.SetShaderParameter("impact",hit);
+        if(cue.Camera is FilmCamera.Monster or FilmCamera.Jump)
+        {
+            FrameFilmTrucks(cue,age,next-cue.At,Math.Min(age,dt));
+            return;
+        }
         if(cue.Camera==FilmCamera.PitService)
         {
             FilmPit(age,dt);
@@ -538,9 +543,9 @@ public partial class Studio
             V forward=V.Normalize(OnTrack(shot,distance+1.6f)-OnTrack(shot,distance-1.6f));
             var position=OnTrack(shot,distance)+SurfaceMap.Right(forward)*spec.Lane;
             if(activeFilmVenue==null) PlaceCar(car,position,forward);
-            else if(activeFilmVenue==filmMonza)
+            else if(activeFilmVenue!=filmHighveld)
             {
-                PlaceMonzaCar(car,distance,spec.Lane);
+                PlaceFilmCar(car,distance,spec.Lane);
                 car.BrakeHeat(dt,0,cue.Speed);
             }
             else
@@ -654,7 +659,7 @@ public partial class Studio
         }
         else if(cue.Camera!=FilmCamera.TitleBoom)
         {
-            bool location=cue.Camera is FilmCamera.Banking or FilmCamera.CityOrbit or FilmCamera.Kyalami;
+            bool location=cue.Camera is FilmCamera.Banking or FilmCamera.Brands or FilmCamera.Donington or FilmCamera.Kyalami;
             float leave=location?Ease(cue.At+.86f,cue.At+1.23f):0;
             float slide=1-Ease(cue.At+.02f,cue.At+.33f)+leave*1.35f;
             float x=w*.072f-slide*(w*.072f+Math.Max(390,Measure(cue.Caption,68,display))+10),y=h*.782f;
@@ -710,8 +715,9 @@ public partial class Studio
         OpeningSweep(1.94f,.48f);
         OpeningSweep(3.68f,.29f,-1);
         OpeningSweep(BridgeCut,.33f);
-        OpeningSweep(CityStart,.44f,-1);
-        OpeningSweep(CityCut,.27f);
+        OpeningSweep(CupStart,.44f,-1);
+        OpeningSweep(MonsterStart,.27f);
+        OpeningSweep(JumpStart,.17f,-1);
         OpeningSweep(FilmPitStart,.23f,-1);
         OpeningSweep(Incident+CockpitDuration,.23f,-1);
         OpeningSweep(title,.48f);

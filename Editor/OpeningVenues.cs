@@ -10,11 +10,13 @@ public partial class Studio
     // needs a separate sunset sky. Work from private circuit copies and
     // keep the geometry builds off the playback clock.
     sealed record FilmLocation(Circuit Course,Layout Layout,CircuitWorld World);
-    FilmLocation? filmMonza,filmCity,filmHighveld,activeFilmVenue;
+    FilmLocation? filmMonza,filmBrands,filmDonington,filmHighveld,activeFilmVenue;
     Godot.Environment? beforeSunset;
 
     FilmLocation? FilmVenue(string name)=>
-        name==filmMonza?.Course.Name ? filmMonza : name==filmCity?.Course.Name ? filmCity :
+        name==filmMonza?.Course.Name ? filmMonza :
+        name==BrandsHatch.Indy ? filmBrands : name==Donington.National ? filmDonington :
+        name==FilmTruckVenue ? filmTrucks :
         name==Kyalami.Venue ? filmHighveld : null;
 
     void PrepareFilmVenues()
@@ -35,7 +37,10 @@ public partial class Studio
             return new(c,l,set);
         }
         filmMonza=Build(monza[1]);
-        filmCity=Build(city[0]);
+        filmBrands=Build(Array.Find(brandsHatch,c=>c.Name==BrandsHatch.Indy)!);
+        filmDonington=Build(Array.Find(donington,c=>c.Name==Donington.National)!);
+        filmTrucks=Build(TruckFilmCourse());
+        StageTruckFilm(filmTrucks);
         filmHighveld=Build(kyalami);
         filmHighveld.World.SetTimeOfDay(TrackTime.Sunset);
     }
@@ -68,7 +73,7 @@ public partial class Studio
 
     void PrimeFilmVenue(string id,bool trackside=false)
     {
-        var venue=id==Monza.Id?filmMonza:id==Kyalami.Id?filmHighveld:filmCity;
+        var venue=id==Monza.Id?filmMonza:id==Kyalami.Id?filmHighveld:FilmVenue(id);
         SelectFilmVenue(venue);
         if(venue!=null && venue==filmMonza)
         {
@@ -89,26 +94,26 @@ public partial class Studio
             HighveldPass(World(p,venue.World.HeightAt(p)),f,0);
             return;
         }
-        if(venue?.World.FlyoverSite is not {} site) return;
-        camera.SetPerspective(50,.25f,4500);
-        if(trackside)
-        {
-            camera.LookAtFromPosition(new(109,2,305),new(118,1,277));
-            return;
-        }
-        camera.LookAtFromPosition(site.Target+new Vector3(163,78,180),site.Target);
+        if(venue==null) return;
+        var sample=venue==filmTrucks
+            ? venue.Layout.Road[SurfaceMap.Interval(venue.Layout.Road,SurfaceMap.Project(venue.Layout.Road,venue.Layout.JumpBars[0].Center).Distance)]
+            : Array.Find(venue.Layout.Road,p=>p.Segment==(venue==filmBrands?4:8));
+        Shot(World(sample.Position-sample.Tangent*20,sample.Height+3),World(sample.Position,sample.Height+1),52);
     }
 
     void CloseFilmVenues()
     {
         SelectFilmVenue(null);
         filmMonza?.World.RetireFilmVenue();
-        filmCity?.World.RetireFilmVenue();
+        filmBrands?.World.RetireFilmVenue();
+        filmDonington?.World.RetireFilmVenue();
+        filmTrucks?.World.RetireFilmVenue();
+        filmJump=filmTurn=[];
         filmHighveld?.World.RetireFilmVenue();
-        filmMonza=filmCity=filmHighveld=null;
+        filmMonza=filmBrands=filmDonington=filmTrucks=filmHighveld=null;
     }
 
-    void PlaceMonzaCar(RaceCar car,float distance,float lane)
+    void PlaceFilmCar(RaceCar car,float distance,float lane)
     {
         // Follow the racing surface by station. The terrain at the crossing
         // can only represent one deck and the banking changes along the lane.
@@ -147,6 +152,11 @@ public partial class Studio
         var car=cars[0];
         float linear=Math.Clamp(age/duration,0,1);
         float u=Mathf.SmoothStep(0,1,linear);
+        if(cue.Camera is FilmCamera.Brands or FilmCamera.Donington)
+        {
+            CupPass(cue,cars,age,linear);
+            return;
+        }
         if(cue.Camera==FilmCamera.Kyalami)
         {
             HighveldPass(car.Position,f,linear,car.ToGlobal(car.ServiceWheel(1)));
@@ -181,33 +191,5 @@ public partial class Studio
             Shot(eye,target,61+6*u+18*span);
             return;
         }
-        if(cue.Camera==FilmCamera.CityOrbit)
-        {
-            // A lateral move across the west face of Antwerp cathedral. The
-            // approaching truck is a second subject as the camera drops.
-            Vector3 tower=activeFilmVenue!.World.FlyoverSite!.Value.Target+new Vector3(-51,-4,-16);
-            float a=linear*.64f+u*.36f;
-            var target=tower.Lerp(car.Position,.09f+.91f*a);
-            var eye=tower+new Vector3(-176+104*a,61-54*a,144-72*a);
-            eye=eye.Lerp(target+new Vector3(-2,73,4),Mathf.SmoothStep(.42f,1,a));
-            Shot(eye,target,52-6*a);
-            camera.RotateObjectLocal(Vector3.Back,.095f-.17f*u);
-            return;
-        }
-        if(cue.Camera==FilmCamera.StreetPass)
-        {
-            // Fixed head on the outside of the road. Pan through the pass,
-            // holding a little space ahead of the lead car as it accelerates.
-            float anchor=shotOrigin+cue.Speed*duration*.58f;
-            var at=OnTrack(shot,anchor);
-            var axis=V.Normalize(OnTrack(shot,anchor+2)-OnTrack(shot,anchor-2));
-            var eye=World(at+SurfaceMap.Right(axis)*8.2f,1.75f);
-            var aim=car.Position+World(f*(1.15f-.78f*u),1.41f);
-            float range=aim.DistanceTo(eye);
-            float span=5.9f+range*.092f;
-            Shot(eye,aim,Mathf.RadToDeg(2*MathF.Atan(span*.5f/range)));
-            return;
-        }
-
     }
 }

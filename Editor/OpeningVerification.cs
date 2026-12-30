@@ -115,11 +115,11 @@ public partial class Studio
     }
 
     // Only the explicit headless lifetime test forces collection. Rebuild
-    // all three film venues, preserving imports but no nodes across cuts.
+    // all five film venues, preserving imports but no nodes across cuts.
     async Task VerifyVenueImports(Func<Task> frame)
     {
-        WeakReference<Texture2D>? slabs=null;
-        WeakReference<PackedScene>? crane=null,convention=null,eucalyptus=null;
+        WeakReference<Texture2D>? slabs=null,surfaces=null;
+        WeakReference<PackedScene>? convention=null,eucalyptus=null;
         static void Remember<T>(T? scene,ref WeakReference<T>? first) where T:Resource
         {
             if(scene==null) throw new InvalidOperationException("Film asset missing");
@@ -131,31 +131,29 @@ public partial class Studio
         {
             introOperation="venue-build";
             PrepareFilmVenues();
-            var bank=filmMonza!.World;
-            var city=filmCity!.World;
-            var highveld=filmHighveld!.World;
+            var venues=new[]{filmMonza!,filmBrands!,filmDonington!,filmTrucks!,filmHighveld!};
             try
             {
-                if(bank==city || bank==world || city==world ||
-                    highveld==bank || highveld==city || highveld==world ||
-                    !filmMonza.Layout.HasBridge || bank.GetNodeOrNull<MeshInstance3D>("Track")==null ||
-                    city.GetNodeOrNull<MultiMeshInstance3D>("Rijnkaai")?.Multimesh is not { InstanceCount:>0 })
+                if(venues.Select(v=>v.World).Distinct().Count()!=venues.Length ||
+                    venues.Any(v=>v.World==world || v.World.GetNodeOrNull<MeshInstance3D>("Track")==null ||
+                        !ReferenceEquals(v.World.Imports,world.Imports)) ||
+                    !filmMonza!.Layout.HasBridge || filmTrucks!.Layout.JumpBars.Length!=1)
                     throw new InvalidOperationException("Expected separate populated film venues");
-                Remember(bank.Imports.Slabs,ref slabs);
-                Remember(city.Imports.Crane,ref crane);
-                Remember(highveld.Imports.Convention,ref convention);
-                Remember(highveld.Imports.Eucalyptus,ref eucalyptus);
+                Remember(world.Imports.Slabs,ref slabs);
+                Remember(world.Imports.Surfaces,ref surfaces);
+                Remember(world.Imports.Convention,ref convention);
+                Remember(world.Imports.Eucalyptus,ref eucalyptus);
             }
             finally { introOperation="venue-queue"; CloseFilmVenues(); }
             introOperation="venue-free";
             await frame();
-            if(IsInstanceValid(bank) || IsInstanceValid(city) || IsInstanceValid(highveld) || !IsInstanceValid(world))
+            if(venues.Any(v=>IsInstanceValid(v.World)) || !IsInstanceValid(world))
                 throw new InvalidOperationException("Film venue teardown did not isolate the main world");
             introOperation="venue-collect";
             GC.Collect();
             GC.WaitForPendingFinalizers();
         }
-        GD.Print("Film imports passed · four assets reused across six temporary worlds");
+        GD.Print("Film imports passed · four assets reused across ten temporary worlds");
     }
 
     // --smoke --intro-controls-probe runs in a temporary profile, including
@@ -415,23 +413,26 @@ public partial class Studio
         GD.Print("INTRO_STAGE slide");
         Restart();
         Handoff(true);
-        UpdateWelcome(22.15f);
+        UpdateWelcome(Incident+1.53f);
         Check(filmDust?.Visible==true && rainLevel>0 && drops?.Visible==true,"rain and gravel before impact");
         Press(Key.Space);
         await ExpectMenu("skip during slide");
 
         // The guest venue hides Briarfall in a separate world. Skipping while
         // that guest is also the saved circuit must restore its own scenery.
-        foreach(var (course,at) in new[]{(monza[1],BankStart),(city[0],CityStart),(kyalami,KyalamiStart)})
+        foreach(var cue in OpeningShots.Where(s=>s.Camera is FilmCamera.Banking or FilmCamera.Brands or
+            FilmCamera.Donington or FilmCamera.Monster or FilmCamera.Jump or FilmCamera.Kyalami))
         {
-            GD.Print(at==BankStart?"INTRO_STAGE monza":at==CityStart?"INTRO_STAGE city":"INTRO_STAGE kyalami");
+            string stage=cue.Camera==FilmCamera.Banking?"monza":cue.Camera.ToString().ToLowerInvariant();
+            GD.Print("INTRO_STAGE "+stage);
+            var course=StockCircuits.Single(c=>c.Name==cue.Circuit);
             Switch(course.Copy());
             var expected=world.FlyoverSite;
             Restart();
             Handoff(true);
             UpdateWelcome(3f); // complete the Briarfall bend before the cut
-            UpdateWelcome(at+.5f-opening);
-            Check(editTime==1 && activeFilmVenue?.Course.Name==course.Name && expected.HasValue &&
+            UpdateWelcome(cue.At+(cue.Camera==FilmCamera.Jump?1.4f:.5f)-opening);
+            Check(editTime==1 && OpeningShots[filmIndex]==cue && activeFilmVenue?.Course.Name==course.Name && expected.HasValue &&
                 world.FlyoverSite!=expected,"guest venue setup "+course.Name);
             Press(Key.Space);
             await ExpectMenu("skip during "+course.Name);
@@ -479,14 +480,14 @@ public partial class Studio
         Restart();
         Check(Silent(),"muted ident");
         Handoff(false);
-        // Check the final orchestral accents against the title and reveal,
+        // Check the final score cues against the title and reveal,
         // including the menu's last second while the music would ring out.
-        UpdateWelcome(23.49f);
-        Check(Silent() && OpeningShots[filmIndex].Camera==FilmCamera.TitleBoom,"title at 23.49 s");
-        UpdateWelcome(25.59f-opening);
+        UpdateWelcome(28.39f);
+        Check(Silent() && OpeningShots[filmIndex].Camera==FilmCamera.TitleBoom,"title at 28.39 s");
+        UpdateWelcome(30.49f-opening);
         Check(film!=null && Silent(),"early menu");
-        UpdateWelcome(25.60f-opening);
-        Check(film==null && opening<Sting && Silent(),"menu at 25.60 s");
+        UpdateWelcome(30.50f-opening);
+        Check(film==null && opening<Sting && Silent(),"menu at 30.50 s");
         Press(Key.Space);
         await ExpectMenu("space during muted reveal");
         Check(uiVoices.All(voice=>!voice.Playing) && !menuTrack.Playing && !fullSong.Playing &&
@@ -532,7 +533,7 @@ public partial class Studio
                 GD.Print("INTRO_REJECT reason=focusLost valid=False");
                 return false;
             }
-            if(now-start>40_000_000 || wall-start>90_000_000)
+            if(now-start>45_000_000 || wall-start>90_000_000)
             {
                 string phase=warmupFrames>0?"warmup":studioAge<StudioDuration?"ident":"film";
                 GD.Print($"INTRO_TIMEOUT phase={phase} shot={filmIndex} activeMs={(now-start)/1000} pauseMs={paused/1000}");
@@ -608,8 +609,9 @@ public partial class Studio
         var bend=film!.Points[editIndex];
         Check(bend!=originalBend && !ReferenceEquals(film.Points,track.Points),"private animated bend");
 
-        Check(Math.Abs(StudioDuration+Sting-29)<.001f && filmLook,"film duration and quality override");
+        Check(Math.Abs(StudioDuration+Sting-33.9f)<.001f && filmLook,"film duration and quality override");
         bool banked=false,underpass=false,lifted=false;
+        bool brandsPair=false,doningtonPair=false,monsterRoll=false,airborne=false,landed=false;
         int paintBeats=0;
         float previousRain=0;
         float rotorPeak=0;
@@ -650,6 +652,34 @@ public partial class Studio
                 }
 
                 var cars=filmCars[i];
+                if(cue.Camera is FilmCamera.Brands or FilmCamera.Donington)
+                {
+                    bool brands=cue.Camera==FilmCamera.Brands;
+                    Check(activeFilmVenue!=null && activeFilmVenue==(brands?filmBrands:filmDonington) &&
+                        cars.Length==2 && cars[0]!=cars[1] && cue.Cars.All(c=>c.Class==CarClass.FunCup),
+                        "wrong Fun Cup pair or venue");
+                    if(cars.All(c=>c.IsVisibleInTree() && camera.IsPositionInFrustum(c.GlobalPosition+Vector3.Up*.6f)))
+                    {
+                        if(brands) brandsPair=true;
+                        else doningtonPair=true;
+                    }
+                }
+                if(cue.Camera is FilmCamera.Monster or FilmCamera.Jump)
+                {
+                    bool jump=cue.Camera==FilmCamera.Jump;
+                    Check(activeFilmVenue!=null && activeFilmVenue==filmTrucks && shot.JumpBars.Length==1 &&
+                        cars.Length==1 && cue.Cars[0].Class==(jump?CarClass.StadiumTruck:CarClass.MonsterTruck),
+                        "wrong truck or jump venue");
+                    var truck=cars[0];
+                    bool visible=truck.IsVisibleInTree() && camera.IsPositionInFrustum(truck.GlobalPosition+Vector3.Up);
+                    if(!jump) monsterRoll|=visible && Math.Abs(truck.CabRoll)>.01f;
+                    else if(truck.Airborne)
+                    {
+                        var p=truck.Position;
+                        airborne|=visible && truck.Compression<0 && p.Y-filmTrucks!.World.HeightAt(new(p.X,p.Z))>.12f;
+                    }
+                    else landed|=airborne && visible && truck.Compression>.01f;
+                }
                 if(cue.Camera==FilmCamera.Banking)
                 {
                     Check(camera.IsPositionInFrustum(cars[0].ToGlobal(cars[0].ServiceWheel(1))),"lost front wheel on banking");
@@ -702,7 +732,7 @@ public partial class Studio
                     rotorPeak=Math.Max(rotorPeak,warmth);
                     Check(camera.IsPositionInFrustum(cars[0].ToGlobal(new(.94f,.36f,-1.59f))),"lost front brake");
                 }
-                if(cue.Camera==FilmCamera.TracksidePass && opening>=17.98f)
+                if(cue.Camera==FilmCamera.TracksidePass && opening>=RainPeak-.24f)
                 {
                     var bridge=TrackEquipment.Gantry(shot);
                     var lights=World(bridge.Position,bridge.Height+6.4f);
@@ -766,6 +796,9 @@ public partial class Studio
         }
         Check(lifted,"title did not lift the wreck");
         Check(banked && underpass,"missing Monza banking or lower deck");
+        Check(brandsPair && doningtonPair,"Fun Cup pair out of frame at Brands Hatch or Donington");
+        Check(monsterRoll,"missing Monster Truck body roll");
+        Check(airborne && landed,$"Stadium Truck suspension in flight {airborne}, touchdown {landed}");
         Check(paintBeats==15 && previousRain>.87f,"paint sequence or storm incomplete");
         Check(rotorPeak>.52f,$"missing brake heat ({rotorPeak:P0})");
         Check(edited,"second bend did not change radius");

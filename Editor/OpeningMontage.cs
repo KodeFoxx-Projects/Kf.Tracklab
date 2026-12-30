@@ -24,7 +24,7 @@ public partial class Studio
 
         int count=Math.Min(2,cars.Length);
         int pairs=SprayPairs/count;
-        float plume=rainLevel*Mathf.SmoothStep(15.70f,RainPeak,opening);
+        float plume=rainLevel*Mathf.SmoothStep(20.60f,RainPeak,opening);
         if(primingGraphics) plume=rainLevel;
         int n=0;
         for(int i=0;i<count;i++)
@@ -54,7 +54,7 @@ public partial class Studio
     }
 
     int stormPaintBeat=-1;
-    static int StormPaint(float clock)=>clock<14.56f?0:clock<15.11f?1:clock<15.65f?2:3;
+    static int StormPaint(float clock)=>clock<19.46f?0:clock<20.01f?1:clock<20.55f?2:3;
 
     void StormLivery()
     {
@@ -85,7 +85,7 @@ public partial class Studio
         // Preserve the lens beads, spray timeline and camera across the pass.
         float rain=.88f*Mathf.SmoothStep(RainIn,RainPeak,opening);
         float cloud=Mathf.SmoothStep(StormStart,RainPeak,opening);
-        float wetness=.88f*Mathf.SmoothStep(15.45f,RainPeak,opening);
+        float wetness=.88f*Mathf.SmoothStep(20.35f,RainPeak,opening);
         SetRainIntensity(rain);
         world.SetClockHour(17+2*Mathf.SmoothStep(StormStart,RainPeak,opening),false);
         world.FilmWeather(wetness,cloud);
@@ -96,7 +96,7 @@ public partial class Studio
         details.UpdateEquipment(0,0,true,"green");
         float t=opening-StormPass;
         float rear=Mathf.SmoothStep(0,.57f,t);
-        float arc=Mathf.SmoothStep(StormStart,16.64f,opening);
+        float arc=Mathf.SmoothStep(StormStart,21.54f,opening);
         float pull=Mathf.Lerp(6.6f,45,arc);
         float flyby=-31*t+(t<0 ? 23:11)*t*t;
         float offset=Mathf.Lerp(pull,flyby,Mathf.SmoothStep(-1.23f,-.58f,t));

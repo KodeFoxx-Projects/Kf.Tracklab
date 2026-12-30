@@ -136,7 +136,7 @@ Editor commits, rejections, cancellations, mode/view transitions and dialog open
 
 Real-time playback records the soundtrack start, each cut with its intended and actual timestamp, and the menu reveal. The opening gets a fresh frame sample when the music starts. During playback every frame of 150 ms or longer gets a stall entry. Preloading before the music can generate a separate startup entry.
 
-Use `node tools/check-opening.mjs <path-to-run.jsonl>` after a full real-time launch with the intro left running. It checks 14 cuts and the menu reveal against the film clock. For a live player comparison, use `-- --smoke --intro-probe --hold-size` and append `--low-power` or `--quality=2`. Pass the run file and the matching engine log to the checker. The fixed-clock movie capture and skipped intros omit timing events. The [release checklist](docs/Release.md) includes an isolated playback command.
+Use `node tools/check-opening.mjs <path-to-run.jsonl>` after a full real-time launch with the intro left running. It checks 16 cuts and the menu reveal against the film clock. For a live player comparison, use `-- --smoke --intro-probe --hold-size` and append `--low-power` or `--quality=2`. Pass the run file and the matching engine log to the checker. The fixed-clock movie capture and skipped intros omit timing events. The [release checklist](docs/Release.md) includes an isolated playback command.
 
 ## Verification
 
@@ -153,7 +153,7 @@ In 0.5 the JSONL file records each `tv-benchmark` interval during the pass. Cons
 
 For timing only, append `--stop-on-invalid` to the game arguments above or to `node tools/track-benchmark.mjs GAME 1280x800 balanced 10 0`. A focus timeout, loss of focus or resize stops the pass with `TV_REJECT`. The matrix runner keeps the partial summary and exits with a failure. Leave the option off to watch recovery through to the garage even if focus is lost. Exclude unfocused runs from performance comparisons.
 
-In builds after Preview 130AG, the live opening probe reports `INTRO_REJECT` if focus pauses playback. With `--stop-on-invalid` the probe stops there. Otherwise it can resume and verify the audio and menu handoff. The Zolder runner excludes either interrupted result. A real timeout reports the phase, shot, active time and pause time. The probe allows 40 seconds of active time and limits total wall time to 90 seconds. These limits apply only to verification.
+In builds after Preview 130AG, the live opening probe reports `INTRO_REJECT` if focus pauses playback. With `--stop-on-invalid` the probe stops there. Otherwise it can resume and verify the audio and menu handoff. The Zolder runner excludes either interrupted result. A real timeout reports the phase, shot, active time and pause time. The probe allows 45 seconds of active time and limits total wall time to 90 seconds. These limits apply only to verification.
 
 To check rendering headroom, repeat the matrix with `--disable-vsync`. The runner requires the player to report `vsync=Disabled` in `TV_RENDER`. Keep this comparison separate from the default run. The 120 FPS limit and the scoring thresholds stay in place. In game, use Settings → Graphics → GPU & FPS → VSync. Turning it off can cause tearing.
 

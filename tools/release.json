@@ -1,7 +1,7 @@
 {
   "schema": "tracklab-release-v1",
   "version": "0.7",
-  "channel": "Development",
+  "channel": "Release",
   "profileSeries": "0.7",
   "releaseBranch": "release/0.7",
   "qaBranch": "qa/0.7",

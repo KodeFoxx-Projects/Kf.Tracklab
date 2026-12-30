@@ -188,8 +188,8 @@ public partial class Studio
         }
         // The stands rise behind the main straight. Leave the hit and
         // final chord clear, and cut immediately when the film is skipped.
-        float audience=Mathf.SmoothStep(4.6f,6.6f,opening)*(1-Mathf.SmoothStep(20.3f,21.6f,opening));
-        float close=Mathf.SmoothStep(14.1f,16.9f,opening)*(1-Mathf.SmoothStep(17.2f,18.3f,opening));
+        float audience=Mathf.SmoothStep(4.6f,6.6f,opening)*(1-Mathf.SmoothStep(25.2f,26.5f,opening));
+        float close=Mathf.SmoothStep(19.0f,21.8f,opening)*(1-Mathf.SmoothStep(22.1f,23.2f,opening));
         Set(filmCrowd,audience*(.076f+.13f*close)*levels[2],!home || film==null || silence);
         Set(menuTrack,song==0?musicLevel:0,cut,radioGain);
         Set(fullSong,song==1?musicLevel*1.16f:0,cut,radioGain);

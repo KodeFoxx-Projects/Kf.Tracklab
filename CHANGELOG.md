@@ -1,6 +1,8 @@
 # TrackLab release notes
 
-## TrackLab 0.7 development
+## TrackLab 0.7 · Build 131
+
+- **Opening film (#321)** — The new 35-second cut follows the Fun Cup down Brands Hatch and Donington Park, then takes a Stadium Truck over a jump at Porto Mare. A new original score leaves room for the pit crew and the recovery call. The film now decodes compressed radio speech before playback.
 
 - **Recovery after wheel loss (#323)** — The crane grips the remaining body as it rotates onto the bed. The spreader rises above the taller Monster Truck roofs.
 - **Learning a corner (#315)** — Repeated exit slides can now teach the AI to ease acceleration on the way out. The pause menu separates timing, pedal traces and AI memory.

@@ -18,9 +18,10 @@ function fixture(t) {
     ];
     for (const [name, ms] of [
         ['Livery', 1940], ['Helmet', 3680], ['Braking', 4400],
-        ['Banking', 5180], ['Underpass', 7310], ['CityOrbit', 8210], ['StreetPass', 9600], ['Kyalami', 10480], ['PitService', 12020],
-        ['Approach', 14020], ['TracksidePass', 17040], ['Kerb', 18220],
-        ['Contact', 20620], ['TitleBoom', 23490], ['Menu reveal', 25600]
+        ['Banking', 5180], ['Underpass', 7310], ['Brands', 8210], ['Donington', 9870],
+        ['Monster', 11380], ['Jump', 12900], ['Kyalami', 15380], ['PitService', 16920],
+        ['Approach', 18920], ['TracksidePass', 21940], ['Kerb', 23120],
+        ['Contact', 25520], ['TitleBoom', 28390], ['Menu reveal', 30500]
     ]) {
         const time = (ms / 1000).toFixed(3);
         rows.push([4000 + ms, 'event', `${name === 'Menu reveal' ? '' : 'Intro '}${name} at ${time}s · cue ${time}s`]);
@@ -58,10 +59,10 @@ test('probe catches a full-screen hitch across a focus gap despite the engine pa
 
 test('a clean probe cannot override a JSONL stall during the film', t => {
     const { check, rows, summary } = fixture(t);
-    rows.push([26252, 'stall', 'Frame 157 ms · intro']);
+    rows.push([31152, 'stall', 'Frame 157 ms · intro']);
     const result = check(summary);
     assert.equal(result.status, 1);
-    assert.match(result.stderr, /Contact at 22\.252 s · 157 ms frame/);
+    assert.match(result.stderr, /Contact at 27\.152 s · 157 ms frame/);
 });
 
 test('rejects mismatched, truncated, ambiguous or malformed probe logs', t => {
@@ -73,7 +74,7 @@ test('rejects mismatched, truncated, ambiguous or malformed probe logs', t => {
 
 test('skips before the first frame and during the final fade remain unscored', t => {
     for (const [ms, source, phase] of [[50, 'Gamepad', 'boot'], [1200, 'Pointer', 'warmup'],
-        [2000, 'Keyboard', 'ident'], [5000, 'Mixer', 'film'], [30200, 'Keyboard', 'handoff']]) {
+        [2000, 'Keyboard', 'ident'], [5000, 'Mixer', 'film'], [35100, 'Keyboard', 'handoff']]) {
         const { check, rows, summary } = fixture(t);
         const log = summary.split('\r\n')[0] + `\nINTRO scenario=fullscreen initialMode=Fullscreen\nINTRO skipped source=${source} scenario=fullscreen`;
         rows.push([ms, 'intro-skip', `source=${source} phase=${phase}`]);
