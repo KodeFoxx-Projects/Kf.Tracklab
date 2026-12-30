@@ -174,3 +174,11 @@ Always start from the verified commit on `main` (or from the published tag when 
    - Push `origin/release/<version>` (and fast-forward `origin/main` when advancing the mainline series; keep hotfix branches separate if `main` has already moved ahead).
    - Confirm `qa/main` (`catalog/versions.json`) and `qa/<version>` are pushed (`python3 -B tools/qa_sync.py list-branches`).
    - Record an initial handover note on `qa/<version>` for the first ticket so the next agent or developer can pick up seamlessly.
+
+## 6. Cleanup after a handover
+
+Close only the players, editors and Blender processes you started. Check their PIDs and executable paths. Preserve other sessions, personal profiles, logs, benchmarks, unfinished edits, stashes and test previews.
+
+Run `python -B tools/clean.py` to preview recognized capture scratch at least 24 hours old. Review the list before repeating the same command with `--apply`. The optional `--builds` flag includes empty abandoned export staging directories. The optional `--tpz` flag checks the pinned template archive and extracted templates before offering to remove the redundant archive. These flags do not authorize a general purge of Builds or .tools.
+
+Treat orphan QA branches as shared history. Refresh the index and latest note through the helper, keep timestamped records and close your claim. Never delete evidence to tidy a list. For a failed temporary worktree cleanup, inspect `git worktree list` and that worktree's status. Remove only your own confirmed disposable worktree by exact path after preserving any edits.
