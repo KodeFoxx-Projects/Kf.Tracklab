@@ -76,7 +76,7 @@ public partial class Studio
         GroundShadow(filmContactShadow,car);
         // Release the slings on touchdown, then retract along the live crane's arc.
         var hook=carrier.ToLocal(origin+Vector3.Up*(RecoveryRig.SlingDrop+.31f));
-        carrier.Animate(dt,0,hook,.93f,1.58f,RecoveryRig.SlingDrop,carrier.Transform.AffineInverse()*load,extension);
+        carrier.Animate(dt,0,hook,.93f,1.58f,car,extension);
         // Move up and back on the roadway side. Leave the centre clear for
         // the title, while keeping the damaged car and cab in the last third.
         var f=filmLiftPath.Forward;

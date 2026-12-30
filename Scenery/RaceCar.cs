@@ -32,6 +32,67 @@ public partial class RaceCar : Node3D
     private CarClass _model;
     private int _variant = -1;
 
+    // Intersect the retained shell between the axles, never a detachable panel
+    // or wheel. Crush and repair replace this mesh; stance can change every frame.
+    private ulong _liftMesh;
+    private Vector3[]? _liftEyes;
+    internal void LiftEyes(Span<Vector3> eyes)
+    {
+        ulong id=_currentBody.GetInstanceId();
+        if(_liftEyes==null || id!=_liftMesh)
+        {
+            _liftMesh=id;
+            _liftEyes??=new Vector3[4];
+            var faces=_currentBody.GetFaces();
+            float height=_model switch {
+                // Aim 5 mm above the tubular rails' longitudinal mesh seam.
+                CarClass.MonsterTruck=>1.06f, CarClass.StadiumTruck=>.545f,
+                CarClass.Truck=>.49f, _=>.34f
+            };
+            float width=Vehicle.For(_model).HalfWidth;
+            for(int i=0;i<4;i++)
+            {
+                float side=i%2==0?-1:1;
+                var target=new Vector3(side*width,height,i<2?-.68f:.68f);
+                float edge=0;
+                for(int j=0;j<faces.Length;j+=3)
+                {
+                    var a=faces[j]; var b=faces[j+1]; var c=faces[j+2];
+                    var ab=b-a; var ac=c-a;
+                    var normal=ab.Cross(ac);
+                    if(Math.Abs(normal.X)<1e-8f) continue;
+                    var p=target-a;
+                    float u=(p.Y*ac.Z-p.Z*ac.Y)/normal.X, v=(ab.Y*p.Z-ab.Z*p.Y)/normal.X;
+                    if(u<0 || v<0 || u+v>1) continue;
+                    var hit=a+ab*u+ac*v;
+                    if(side*hit.X<=edge) continue;
+                    edge=side*hit.X;
+                    _liftEyes[i]=hit;
+                }
+                // A hole can leave just the rim of the torn mesh. Seat the
+                // clamp inside a surviving face rather than on a single tip.
+                if(edge>0) continue;
+                float nearest=float.MaxValue;
+                for(int j=0;j<faces.Length;j+=3)
+                {
+                    var a=faces[j]; var b=faces[j+1]; var c=faces[j+2];
+                    if(Math.Abs((b-a).Cross(c-a).X)<1e-8f) continue;
+                    var center=(a+b+c)/3;
+                    foreach(var vertex in faces.AsSpan(j,3))
+                    {
+                        var seat=vertex.Lerp(center,.1f);
+                        float distance=seat.DistanceSquaredTo(target);
+                        if(distance>=nearest) continue;
+                        nearest=distance;
+                        _liftEyes[i]=seat;
+                    }
+                }
+            }
+        }
+        var stance=_chassis.Transform;
+        for(int i=0;i<4;i++) eyes[i]=stance*_liftEyes[i];
+    }
+
     // Keep compiled programs alive between the film, garage and race, even
     // when no cars are present. The scene tree releases the resource refs
     // on shutdown. Each car keeps its own materials and uniform values.

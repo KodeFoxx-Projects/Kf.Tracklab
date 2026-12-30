@@ -612,7 +612,7 @@ public partial class Studio
                 raised|=loading;
                 lowered|=unloading;
                 var hook=carrier.ToGlobal(carrier.HookPosition);
-                float height=carClass==CarClass.Truck?3.89f:2.71f;
+                float height=carClass switch { CarClass.MonsterTruck=>4.20f, CarClass.Truck=>3.89f, _=>2.71f };
                 check(hook.DistanceTo(model.Position+Vector3.Up*height)<.01f,"sling follows load");
             }
             tilted|=loading && carrier.BedPose.Basis.Z.Y<-.02f;

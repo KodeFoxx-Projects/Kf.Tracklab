@@ -57,7 +57,7 @@ The runner validates all names before starting. It stops on the first failure un
 
 For an exported player, run `python -B tools/verify.py --player Builds/TrackLab.exe flyover timing-hud director-replay`. Supply the actual executable path. On macOS use the executable inside the app bundle. This mode reports the player's own build stamp and rejects source-only suites. It runs headlessly with dummy audio. Test display, focus and physical sound separately.
 
-For AI changes use `python -B tools/verify.py --player Builds/TrackLab.exe line-adoption`. The probe checks 28 combinations across two circuits, seven classes and dry or wet conditions. It saves line choices at 1×, reopens them at 8× and independently re-drives rejected plans. Allow up to 15 minutes for this slow probe, especially in Debug. Use the CLI if your MCP client has a shorter timeout. Other headless probes retain their 150-second limit.
+For AI changes use `python -B tools/verify.py --player Builds/TrackLab.exe line-adoption`. The probe checks 32 combinations across two circuits, eight classes and dry or wet conditions. It saves line choices at 1×, reopens them at 8× and independently re-drives rejected plans. Allow up to 15 minutes for this slow probe, especially in Debug. Use the CLI if your MCP client has a shorter timeout. Other headless probes retain their 150-second limit.
 
 Use `--jsonl` for one record per check. In PowerShell, filter results while retaining the process status.
 

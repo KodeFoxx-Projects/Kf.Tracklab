@@ -419,11 +419,10 @@ public partial class Studio
         transform.Basis=transform.Basis.Rotated(World(approach),sway);
         model.Transform=transform;
         GroundShadow(wreckShadow,model,VehicleRoadIndex);
-        float sling=truck?3.58f:2.4f;
         float extension=Mathf.SmoothStep(LiftCut-.46f,LiftCut+.47f,reel)*
             (1-Mathf.SmoothStep(DriveCut-.45f,DriveCut+.52f,reel));
-        var hook=extension>0 ? rig!.ToLocal(point+Vector3.Up*(sling+.31f)):Vector3.Zero;
-        rig.Animate(dt,0,hook,carHalfWidth*.93f,carHalfLength*.60f,sling,rig.Transform.AffineInverse()*transform,extension);
+        var hook=extension>0 ? rig!.ToLocal(point+Vector3.Up*RecoveryRig.HookHeight(carClass)):Vector3.Zero;
+        rig.Animate(dt,0,hook,carHalfWidth*.93f,carHalfLength*.60f,model,extension);
         model.BrakeHeat(dt,0,0);
         ulong audioAt=Time.GetTicksUsec();
         if(!muted) sound.TowEngine(velocity,true);
@@ -499,11 +498,10 @@ public partial class Studio
         }
         GroundShadow(wreckShadow,model);
         model.BrakeHeat(dt,0,0);
-        float sling=carClass==CarClass.Truck?3.58f:2.4f;
         float extension=Mathf.SmoothStep(UnloadCut-.66f,UnloadCut+.24f,reel)*
             (1-Mathf.SmoothStep(GarageCut-.86f,GarageCut,reel));
-        var hook=extension>0 ? rig.ToLocal(model.Position+Vector3.Up*(sling+.31f)):Vector3.Zero;
-        rig.Animate(dt,0,hook,carHalfWidth*.93f,carHalfLength*.60f,sling,rig.Transform.AffineInverse()*model.Transform,extension);
+        var hook=extension>0 ? rig.ToLocal(model.Position+Vector3.Up*RecoveryRig.HookHeight(carClass)):Vector3.Zero;
+        rig.Animate(dt,0,hook,carHalfWidth*.93f,carHalfLength*.60f,model,extension);
         sound.CraneMotion(lift,muted);
         if(!muted) sound.TowEngine(velocity,!backInPit);
         // Behind and above the truck, with a clear view of both the deck

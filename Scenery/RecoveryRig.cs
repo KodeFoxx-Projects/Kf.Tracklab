@@ -10,6 +10,10 @@ namespace TrackLab;
 public partial class RecoveryRig : Node3D
 {
     public const float Deck=1.22f, SlingDrop=2.4f;
+    // Keep the spreader below the hook clear of the tallest roof attachments.
+    internal static float HookHeight(CarClass car)=>car switch {
+        CarClass.MonsterTruck=>4.20f, CarClass.Truck=>3.89f, _=>SlingDrop+.31f
+    };
     private const float Radius=.527f;
     private const float Front=-4.012f, Rear1=2.351f, Rear2=3.862f, HalfTrack=1.153f;
     private const float Wheelbase=(Rear1+Rear2)*.5f-Front;
@@ -510,7 +514,7 @@ public partial class RecoveryRig : Node3D
         return velocity;
     }
 
-    public void Animate(float dt,float metres,Vector3 hookLocal,float halfWidth,float halfLength,float slingDrop=SlingDrop,Transform3D? load=null,float extension=1)
+    public void Animate(float dt,float metres,Vector3 hookLocal,float halfWidth,float halfLength,RaceCar? load=null,float extension=1)
     {
         if(jib==null) return;
         if(lastHeading==default)
@@ -527,7 +531,7 @@ public partial class RecoveryRig : Node3D
             beaconPower[i]=(.46f+flash*6.4f)/6.86f;
             flashes[i].SetShaderParameter("power",.17f+flash*.77f);
         }
-        bool active=hookLocal!=Vector3.Zero;
+        bool active=hookLocal!=Vector3.Zero && load!=null;
         var hook=active?hookLocal:new Vector3(1.05f,2.41f,-2.68f);
         var tip=active?hook+Vector3.Up*Math.Max(.79f,4.45f-hook.Y):new Vector3(1.054f,3.162f,-2.681f);
         var reach=tip-Mast;
@@ -560,6 +564,13 @@ public partial class RecoveryRig : Node3D
         Stretch(piston,pin.Lerp(rodEnd,.596f),rodEnd);
         Stretch(cable,tip,hook+Vector3.Up*.126f);
         pulley.Position=hook;
+        Span<Vector3> eyes=stackalloc Vector3[4];
+        var pose=Transform3D.Identity;
+        if(active)
+        {
+            load!.LiftEyes(eyes);
+            pose=Transform.AffineInverse()*load.Transform;
+        }
         for(int i=0;i<4;i++)
         {
             if(!active)
@@ -570,12 +581,12 @@ public partial class RecoveryRig : Node3D
             float side=(i%2==0?-1:1), end=(i<2?-1:1);
             // The damaged chassis can be almost perpendicular to the deck.
             // Keep each clamp fixed to its sill while the crane turns it.
-            var pose=load ?? new Transform3D(Basis.Identity,hook-Vector3.Up*(slingDrop+.31f));
-            var corner=pose*new Vector3(side*halfWidth,.31f,end*halfLength);
+            var eye=eyes[i];
+            var corner=pose*new Vector3(side*Math.Max(halfWidth,side*eye.X+.12f),eye.Y,eye.Z);
             var mount=hook+pose.Basis*new Vector3(side*halfWidth,-.219f,end*halfLength*.54f);
             Stretch(spreader[i],hook-Vector3.Up*.186f,mount);
             Stretch(slings[i],mount,corner);
-            Stretch(ends[i],corner,corner-pose.Basis.X*side*.293f);
+            Stretch(ends[i],corner,pose*(eye-Vector3.Right*side*.035f));
         }
     }
 }

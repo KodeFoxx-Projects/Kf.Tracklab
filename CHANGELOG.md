@@ -2,6 +2,11 @@
 
 ## TrackLab 0.7 development
 
+- **Recovery after wheel loss (#323)** — The crane grips the remaining body as it rotates onto the bed. The spreader rises above the taller Monster Truck roofs.
+- **Learning a corner (#315)** — Repeated exit slides can now teach the AI to ease acceleration on the way out. The pause menu separates timing, pedal traces and AI memory.
+- **Testing grounds and jumps (#307, #314, #316)** — Drive the untimed Lommel circle in any of eight classes. Jump obstacles on event layouts appear only for Monster Trucks and Stadium Trucks.
+- **Fun Cup and British circuits (#317–320)** — Take the Fun Cup 1.8 to Brands Hatch Indy or Grand Prix, or try Donington Park National and Grand Prix. Revised elevations include Spa, Zolder and all three Snetterton layouts.
+
 - **Damaged wheel parts (#115)** — Each car keeps its own damage meshes and materials across chassis changes. Live driving and replay can build replacement rims without repeatedly loading a shared scene.
 
 - **Truck replays (#307)** — Saved runs now accept the full nose movement of both new truck classes under braking. Replays restore rolling sound on packed dirt, including on clean lines that leave no skid marks.
