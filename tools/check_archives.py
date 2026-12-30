@@ -335,6 +335,12 @@ def run_probe(game, folder, marker, *probes, project=None, timeout=None):
     # Only report recognized symbols. Raw logs can contain local paths and player data.
     combined = output + "\n" + console
     if process.returncode or marker not in output or FAULT.search(combined):
+        if "--cards-probe" in probes and marker not in output:
+            counts = r"^Circuit cards passed · built-in=([0-9]{1,5}) "
+            expected = re.match(counts, marker)
+            observed = re.search(counts, output, re.M)
+            if expected and observed:
+                context += f", bundled cards expected {expected[1]}, got {observed[1]}"
         if "--session-probe" in probes:
             # DrivingContext can contain player data. Report only the location
             # of a matching fixed assertion label in this checkout.
@@ -514,7 +520,7 @@ def smoke_native(files, manifest):
         if is_05_or_later(manifest):
             if manifest.get("buildNumber", 0) >= 69:
                 build_number = manifest["buildNumber"]
-                cards = (36 if build_number >= 130 else
+                cards = (40 if build_number >= 130 else
                          28 if build_number >= 127 else
                          18 if build_number >= 103 else
                          17 if build_number >= 85 else 14)
