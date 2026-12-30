@@ -1,0 +1,11 @@
+{
+  "schema": "tracklab-qa-media-v1",
+  "sha": "c5e67ab1ee63d7f3ec6a08e07a6e0e74970b9489fb50d223c67938cbc4fe35a5",
+  "platform": "windows",
+  "recordedAtUtc": "20261230T090432Z",
+  "caption": "Windows Debug 1280x800 Silver Basin dry dirt jump, AI Push. Original landing pose with minimum nominal wheel clearance at ticks 5417 and 5262.",
+  "files": [
+    "commits/c5e67ab1ee63d7f3ec6a08e07a6e0e74970b9489fb50d223c67938cbc4fe35a5/media/windows-20261230T090432Z-Jump-MonsterTruck-BeforeLanding.png",
+    "commits/c5e67ab1ee63d7f3ec6a08e07a6e0e74970b9489fb50d223c67938cbc4fe35a5/media/windows-20261230T090432Z-Jump-StadiumTruck-BeforeLanding.png"
+  ]
+}
