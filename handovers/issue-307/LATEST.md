@@ -2,17 +2,17 @@
 
 - **Status:** `active`
 - **Version / Branch:** `0.7` (`release/0.7`)
-- **Commit:** `c5e67ab1ee63` (`c5e67ab1ee63d7f3ec6a08e07a6e0e74970b9489fb50d223c67938cbc4fe35a5`)
-- **Last updated by:** `codex-windows` on `windows` at `20261230T085443Z`
+- **Commit:** `bf91f9147dc7` (`bf91f9147dc75825e83cd6f82b8bf979b687fe8cf3edba3982f7d509737b3a6b`)
+- **Last updated by:** `codex-windows` on `windows` at `20261230T091107Z`
 
 ## What is done
-Ten Monster trucks and Apex Runner, editable dirt and jump copies, long travel, class-specific replay pitch and dirt rolling audio.
+Ten Monster trucks and Apex Runner. Jump and dirt copies, corrected landing support and recovery replay. Ghosts have no recorded lift.
 
 ## Next steps for the incoming model
-- [ ] Finish deliberate barrier jumps and check safe approaches, simulation rates, replay and recovery. Keep engineering checks 3 and 4 open.
+- [ ] Finish deliberate barrier jumps. Verify overshoots, partial and damaged landings, recovery and sound. Keep 3 and 4 open.
 
 ## Verified checks
-- Truck garage passed at 960x600 and 1920x1080. See issue comments 8215188556 and 8215352761 for forty captures. Three valid pitch samples per class now round-trip. Dirt rolling is silent on asphalt and in flight.
+- See GitHub 8215989314 for 16 more matched images. No clipping in 118 airborne samples. 14 AI rate trials and 14 keyboard simulations passed. Windows 130AJ garage rendered for 11 trucks.
 
 ## Key files & links
-- `docs/Release-0.7.md`
+- `Editor/Driving.cs`
