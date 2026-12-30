@@ -2,17 +2,17 @@
 
 - **Status:** `ready-for-qa`
 - **Version / Branch:** `0.7` (`release/0.7`)
-- **Commit:** `c5e67ab1ee63` (`c5e67ab1ee63d7f3ec6a08e07a6e0e74970b9489fb50d223c67938cbc4fe35a5`)
-- **Last updated by:** `codex-windows` on `windows` at `20261230T085454Z`
+- **Commit:** `bf91f9147dc7` (`bf91f9147dc75825e83cd6f82b8bf979b687fe8cf3edba3982f7d509737b3a6b`)
+- **Last updated by:** `codex-windows` on `windows` at `20261230T091121Z`
 
 ## What is done
-Windows CI fixture updates, QA handovers and Intel editor staging for universal package.
+Windows 130AJ compiled and profiled on the 0.7 development series. Windows comparison in 8214788407 and 8215446528.
 
 ## Next steps for the incoming model
-- [ ] Check run 52715567593 on both Mac architectures, verify the clean profile and repeat matched graphics measurements on Mac.
+- [ ] Check 52718109004 including Mac profile on both architectures. Match Zolder, Kyalami and Woodland on a real Mac and review sound with P58.
 
 ## Verified checks
-- Local Windows Debug and Release compiled. 22 editor and six exported player checks passed. Matched benchmark links on issue 313.
+- Windows editor 22/22, exported 6/6 and rendered garage. No native Mac GPU test here.
 
 ## Key files & links
 - `docs/Release-and-QA-Lifecycle.md`
