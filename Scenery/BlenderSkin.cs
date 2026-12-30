@@ -7,8 +7,8 @@ public partial class RaceCar
 {
     // Keep only small CPU buffers between showroom and race. Merging into
     // the existing chassis preserves its material, damage and draw count.
-    private sealed record SkinMesh(Vector3[] Positions,Vector3[] Normals,int[] Indices,bool[]? AboveBeltline);
-    private static SkinMesh? _hatchSkin,_coupeSkin,_mirageSkin;
+    private sealed record SkinMesh(Vector3[] Positions,Vector3[] Normals,int[] Indices,float[]? Panel);
+    private static SkinMesh? _hatchSkin,_coupeSkin,_mirageSkin,_funCupSkin;
     private static SkinMesh? _kesselSkin,_ironvaleSkin,_borealSkin;
 
     private static SkinMesh? ReadSkin(string path)
@@ -42,9 +42,9 @@ public partial class RaceCar
             }
             // The embossed pillars overlap the shader's dark cabin mask.
             // The authoring mesh flags them as plain painted panels.
-            var upper=uv.VariantType==Variant.Type.PackedVector2Array?
-                Array.ConvertAll(uv.AsVector2Array(),v=>v.X>.5f):null;
-            return new(p,n,ids,upper?.Length==p.Length?upper:null);
+            var panel=uv.VariantType==Variant.Type.PackedVector2Array?
+                Array.ConvertAll(uv.AsVector2Array(),v=>v.X):null;
+            return new(p,n,ids,panel?.Length==p.Length?panel:null);
         }
         finally { root.Free(); }
     }
@@ -87,7 +87,7 @@ public partial class RaceCar
                 _xyz.Add(skin.Positions[index]);
                 _normal.Add(skin.Normals[index]);
                 _color.Add(red);
-                _style.Add(skin.AboveBeltline?[index]==true?Vector2.Down:style);
+                _style.Add(skin.Panel?[index]>.5f?Vector2.Down:style);
             }
             return true;
         }

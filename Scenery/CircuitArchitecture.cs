@@ -13,7 +13,7 @@ public partial class CircuitWorld
     // Keep sibling layouts recognisably part of one venue. A custom circuit
     // uses its own paint on the buildings, including any user-placed stands.
     private static VenueStyle Architecture(Circuit c) =>
-        (c.VenueId is Heathrow.Id or Antwerp.Id or Snetterton.Id or Kyalami.Id or Suzuka.Id or Fiorano.Id or Monza.Id or Lommel.Id or Indianapolis.Id or Daytona.Id ? c.VenueId : c.VenueName??c.Name) switch
+        (c.VenueId is Heathrow.Id or Antwerp.Id or Snetterton.Id or Kyalami.Id or Suzuka.Id or Fiorano.Id or Monza.Id or Lommel.Id or BrandsHatch.Id or Donington.Id or Indianapolis.Id or Daytona.Id ? c.VenueId : c.VenueName??c.Name) switch
     {
         Indianapolis.Id => new(Canopy.Sloped,0x263e57,0xf2eee6,0xb6ab92,"INDIANAPOLIS"),
         Daytona.Id => new(Canopy.Open,0x214996,0xffcb38,0xc9bb90,"DAYTONA"),
@@ -22,6 +22,8 @@ public partial class CircuitWorld
         Snetterton.Id => new(Canopy.Open,0xc72830,0xf3eee1,0xb7a075,"SNETTERTON"),
         Kyalami.Id => new(Canopy.Open,0xb62b32,0xf4eee2,0xb79873,"KYALAMI"),
         Monza.Id => new(Canopy.Barrel,0x164537,0xf9eee1,0xaca18a,"MONZA"),
+        BrandsHatch.Id => new(Canopy.Sloped,0xb5232c,0xf6f6f2,0xb7a58d,"BRANDS HATCH"),
+        Donington.Id => new(Canopy.Open,0x184986,0xf0f0f2,0xb5ab96,"DONINGTON"),
         Lommel.Id => new(Canopy.Open,0x163765,0xeaeef7,0xb5a98b,"LOMMEL"),
         Fiorano.Id => new(Canopy.Open,0xd52332,0xfaeee3,0xba9974,"FIORANO"),
         Suzuka.Id => new(Canopy.Sloped,0xcb2639,0xf4f3ec,0xbbaa89,"SUZUKA"),

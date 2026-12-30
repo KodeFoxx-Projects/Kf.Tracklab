@@ -361,6 +361,8 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
                   c.VenueId == Fiorano.Id ? c.VenueName == Fiorano.Venue :
                   c.VenueId == Monza.Id ? c.VenueName == Monza.Venue :
                   c.VenueId == Lommel.Id ? c.VenueName == Lommel.Venue :
+                  c.VenueId == BrandsHatch.Id ? c.VenueName == BrandsHatch.Venue :
+                  c.VenueId == Donington.Id ? c.VenueName == Donington.Venue :
                   c.VenueId == Kestrel.Id ? c.VenueName == Kestrel.Venue :
                   c.VenueId == Snetterton.Id ? c.VenueName == Snetterton.Venue :
                   c.VenueId == Antwerp.Id ? c.VenueName == Antwerp.Venue :
@@ -410,7 +412,7 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
         }
         if (length > 300_000) throw new InvalidDataException("Track exceeds 300 km.");
         if (!session && (c.StartDistance.HasValue || c.PitEntryDistance.HasValue ||
-            c.PitExitDistance.HasValue || c.Points.Exists(p=>p.Width.HasValue || p.Banking!=0 || p.JumpBar)) &&
+            c.PitExitDistance.HasValue || c.Points.Exists(p=>p.Width.HasValue || p.Banking!=0 || p.JumpBar || p.JumpRamp)) &&
             Geometry.ProfileError(c,Geometry.Build(c)) is { } problem)
             throw new InvalidDataException(problem);
     }
@@ -450,7 +452,7 @@ public sealed class ProjectStore(string directory, RunLog? runs = null)
                 if (type.Type == typeof(TrackProp) && property.Name is "width" or "length" or "treeVariant" or "shape") continue;
                 if (type.Type == typeof(LandRecipe) && property.Name is "shape") continue;
                 if (type.Type == typeof(Knot) && property.Name is "elevation" or "banking" or "leftBarrier"
-                    or "rightBarrier" or "runoff" or "paving" or "venuePaving" or "strip" or "waterBridge" or "jumpBar" or "width") continue;
+                    or "rightBarrier" or "runoff" or "paving" or "venuePaving" or "strip" or "waterBridge" or "jumpBar" or "jumpRamp" or "width") continue;
                 if (property.Get is not null) property.IsRequired = true;
             }
         });

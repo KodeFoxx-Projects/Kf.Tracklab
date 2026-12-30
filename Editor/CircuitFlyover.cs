@@ -110,6 +110,12 @@ public partial class Studio
 
     void StartHotlap()
     {
+        if (HotLap.CanJump(carClass) && track.Points.Exists(p=>p.JumpBar) && Geometry.ProfileError(track,layout) is { } advice)
+        {
+            Notify(advice);
+            return;
+        }
+        PrepareDrivingRoad();
         if(CanFlyOver && ShowVenueLoad(track,true)) return;
         LaunchHotlap();
     }

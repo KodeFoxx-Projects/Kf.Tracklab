@@ -146,17 +146,20 @@ static class BarrierChecks
                 ? race.ImpactCount==1 && race.ImpactCorner>=2 && race.Speed>12 && Math.Abs(race.YawRate)<.02f
                 : race.ImpactCount==0),$"{type} jump bar at {speed} m/s");
         }
-        // The GT catches its rear tyres hard enough to almost stop. The
-        // same axle used to kick the car back up to 1.36 m and 57° pitch.
-        var gt=new HotLap(track,layout,line,CarClass.GT,RunPlan.Push);
-        gt.RollingStart(new(centre,line.Speeds),crest-14,28);
-        gt.AutoDrive=false;
-        for(int i=0;i<240;i++)
+        // A shared stunt design must stay drivable by every conventional class.
+        foreach(var type in Enum.GetValues<CarClass>())
         {
-            gt.Step(1f/120,0,0,0);
-            Check(gt.Lift<.5f && Math.Abs(gt.FlightPitch)<.26f,"GT rear snag relaunched the car");
+            if(type is CarClass.MonsterTruck or CarClass.StadiumTruck) continue;
+            var race=new HotLap(track,layout,line,type,RunPlan.Push);
+            race.RollingStart(new(centre,line.Speeds),crest-14,28);
+            race.AutoDrive=false;
+            for(int i=0;i<240;i++)
+            {
+                race.Step(1f/120,0,0,0);
+                Check(race.Lift==0 && race.ImpactCount==0,$"{type} encountered a truck jump");
+            }
+            Check(V.Dot(race.Position-bar.Center,bar.Forward)>4,$"{type} failed to cross the cleared road");
         }
-        Check(gt.ImpactCount==1 && gt.ImpactCorner>=2 && gt.Lift==0,"GT rear snag touchdown");
     }
 
     public static void Run(bool details=false)

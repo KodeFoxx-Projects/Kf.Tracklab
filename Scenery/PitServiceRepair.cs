@@ -150,7 +150,7 @@ public partial class RaceCar
         {
             readonly Panel panel;
             readonly int end;
-            readonly bool relay,formulaWing,monster,stadium;
+            readonly bool relay,formulaWing,funCupWing,monster,stadium;
             readonly float rearClearance;
             readonly MeshInstance3D oldPart,newPart;
             internal readonly Mechanic Remove,Install;
@@ -167,6 +167,7 @@ public partial class RaceCar
                 monster=team.car._model==CarClass.MonsterTruck;
                 stadium=team.car._model==CarClass.StadiumTruck;
                 formulaWing=panel.Rear && team.car._model==CarClass.Formula && team.car._variant==0;
+                funCupWing=panel.Rear && team.car._model==CarClass.FunCup;
                 // A short tail needs room for a bent knee behind the fitted tyre.
                 if(panel.Rear && relay) rearClearance=team.car._wheelStates[2].Seat.Z+team.car._radius+.48f;
                 string prefix=panel.Rear?"Tail":"Nose";
@@ -205,7 +206,10 @@ public partial class RaceCar
                 Vector3 Grip(int hand)
                 {
                     float x=side*Math.Min(.55f,box.Size.X*.28f)+hand*end*Math.Min(.17f,box.Size.X*.23f);
-                    var target=new Vector3(x,box.Position.Y+(monster?.04f:.14f),box.GetCenter().Z+end*box.Size.Z*.5f);
+                    // The Fun Cup wing overhangs its diffuser. Grip the trailing
+                    // edge so the fitter can reach it while keeping the visor clear.
+                    float y=funCupWing?box.End.Y-.04f:box.Position.Y+(monster?.04f:.14f);
+                    var target=new Vector3(x,y,box.GetCenter().Z+end*box.Size.Z*.5f);
                     float best=float.MaxValue;
                     var nearest=target;
                     for(int i=0;i<vertices.Length;i++)
@@ -313,7 +317,8 @@ public partial class RaceCar
                 // Lower the carry height only, keeping the installed pose.
                 float height=monster?1.36f:relay?1.60f:1.04f;
                 if(relay && !monster && end>0) height-=1.62f*Math.Max(0,1.89f-worker.Stature);
-                float raised=height-box.Position.Y;
+                // Carry the high wing at shoulder height, with the diffuser below.
+                float raised=funCupWing ? 1.46f-(grip.Left.Y+grip.Right.Y)*.5f : height-box.Position.Y;
                 float offset=relay?.23f:Math.Max(.35f,(stadium?3.27f:2.94f)-end*box.GetCenter().Z+box.Size.Z*.5f);
                 // Pass the relay wheels beyond their row before walking across.
                 if(relay) offset+=(monster?2.16f:1.55f)*Ramp(slide,0,.65f);

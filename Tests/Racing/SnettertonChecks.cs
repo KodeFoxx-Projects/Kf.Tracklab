@@ -112,7 +112,9 @@ static class SnettertonChecks
         int right=0,left=0;
         // Palmer, Firmans, Oggies, Hamilton and Agostini. Each tight
         // change of heading may use two control points in the editor.
-        foreach(var group in new int[][] { [1], [2,3], [4,5], [6], [7,0] })
+        // Knot 2 sets the straight's crest and must not add a turn.
+        Check(layout.TurnNumbers[2]==0,"Palmer to Firmans crest stays straight");
+        foreach(var group in new int[][] { [1], [3,4], [5,6], [7], [8,0] })
         {
             int sign=0;
             foreach(var i in group)

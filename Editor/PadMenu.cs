@@ -202,6 +202,11 @@ public partial class Studio
                 foreach(var target in targets) if(target.Click==BlankCircuit) padArea=target.Area;
                 keyboardFocus=!usingPad;
             }
+            if(page.Dialog==Dialog.Layouts && drawnPage.Paused)
+            {
+                foreach(var target in targets) if(target.Click==StartTestGround) padArea=target.Area;
+                keyboardFocus=!usingPad;
+            }
             if(page.Dialog==Dialog.Library && page.Subpage>=0 && drawnPage.Subpage==int.MinValue+1 && searchCancelled)
             {
                 padArea=searchArea;

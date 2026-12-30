@@ -184,6 +184,7 @@ public static class SponsorMarks
             (CarClass.GT,2)=>("Rear wing","Sills","Endplates"),
             (CarClass.ClioCup,_)=>("Doors","Bonnet","Tail"),
             (CarClass.M2CS,_)=>("Doors","Rear wing","Bonnet"),
+            (CarClass.FunCup,_)=>("Doors","Rear wing","Bonnet"),
             (CarClass.Truck,1)=>("Doors","Bumper","Arches"),
             (CarClass.MonsterTruck or CarClass.StadiumTruck,_)=>("Doors","Tailgate","Grille"),
             _=>("Sides","Rear wing","Bumper")

@@ -1129,7 +1129,7 @@ public partial class CircuitWorld : Node3D
         _daytona=c.VenueId==Daytona.Id;
         _finish.SetShaderParameter("airfield",airfield);
         SetVenueSky(c.VenueId,airfield || city || Geometry.IsZolder(c) ||
-            c.VenueId is Snetterton.Id or Kyalami.Id or Fiorano.Id or Monza.Id or Lommel.Id);
+            c.VenueId is Snetterton.Id or BrandsHatch.Id or Donington.Id or Kyalami.Id or Fiorano.Id or Monza.Id or Lommel.Id);
         SetTimeOfDay(TrackTime.Day);
         ResetFloodlights(postcard || testGround?null:layout,c.Width*.5f);
         SyncFloodlights();
@@ -1164,7 +1164,8 @@ public partial class CircuitWorld : Node3D
         FlyoverSite=null;
         DrawFacilities(c, layout);
         _closedLanes.Clear();
-        if(c.VenueId is Indianapolis.Id or Daytona.Id && layout.Road.Length>1) DrawSpeedwayLinks(c);
+        if(c.VenueId is Indianapolis.Id or Daytona.Id or BrandsHatch.Id or Donington.Id && layout.Road.Length>1)
+            DrawInactiveLinks(c);
         if(c.VenueId==Kyalami.Id) DrawHighveld(layout,fast && !postcard);
         DrawVenueBanners(c,layout);
         // The landmark fills the library shot. Keep its full detail even
@@ -1172,6 +1173,8 @@ public partial class CircuitWorld : Node3D
         bool lowDetail=!postcard && (fast || _economy);
         DrawSpaLandmarks(layout,lowDetail);
         if (c.VenueId==Snetterton.Id) DrawSnetterton(c,lowDetail);
+        if (c.VenueId is BrandsHatch.Id or Donington.Id && layout.Road.Length>2)
+            DrawBritishCircuit(c,lowDetail);
         DrawZolderLandmarks(c,layout,lowDetail);
         DrawFictionalLandmarks(lowDetail);
         DrawLakeTown(c);

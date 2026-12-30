@@ -95,7 +95,7 @@ public partial class RaceCar : Node3D
     {
         variant=car switch {
             CarClass.MonsterTruck=>Math.Clamp(variant,0,9),
-            CarClass.ClioCup or CarClass.M2CS or CarClass.StadiumTruck=>0,
+            CarClass.ClioCup or CarClass.M2CS or CarClass.StadiumTruck or CarClass.FunCup=>0,
             _=>Math.Clamp(variant,0,2)
         };
         if (_variant==variant && _model==car)
@@ -443,6 +443,7 @@ public partial class RaceCar : Node3D
             CarClass.StadiumTruck => new Vector3(1.1f,2.12f,2.35f),
             CarClass.ClioCup => new Vector3(.9f,1.435f,2.025f),
             CarClass.M2CS => new Vector3(.927f,1.36f,2.23f),
+            CarClass.FunCup => new Vector3(.87f,1.41f,1.925f),
             _ => new Vector3(.975f,1.28f,2.35f)
         });
         var body = new Coachwork();
@@ -488,6 +489,11 @@ public partial class RaceCar : Node3D
                 CupCoupe(body);
                 Wheels(tyreRadius,-1.385f,1.308f,.27f,.27f,1.83f);
                 Shadow(1.854f,4.461f);
+                break;
+            case CarClass.FunCup:
+                FunCup(body);
+                Wheels(tyreRadius,-1.205f,1.205f,.195f,.195f,1.655f);
+                Shadow(1.74f,3.72f);
                 break;
         }
         InstallMarkings(body);
@@ -727,7 +733,7 @@ public partial class RaceCar : Node3D
             OffRoadTread(m,r,edge,torn,model==CarClass.StadiumTruck);
             return m.Mesh(indexed:true);
         }
-        if(model is CarClass.ClioCup or CarClass.M2CS)
+        if(model is CarClass.ClioCup or CarClass.M2CS or CarClass.FunCup)
         {
             CupSpokes(m,r,edge,model==CarClass.ClioCup);
             return m.Mesh(indexed:true);

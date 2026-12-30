@@ -61,7 +61,9 @@ public partial class Studio
                 Indianapolis.Id=>("Oval  ·  GP  ·  3 more","Explore "+Indianapolis.Venue),
                 Monza.Id=>("GP  ·  1955  ·  Oval","Explore Monza GP, 1955 and Oval"),
                 Fiorano.Id=>("Veloce  ·  Lenta","Explore Fiorano Veloce and Lenta"),
-                Lommel.Id=>("Handling  ·  High Speed","Explore Ford Lommel Handling and High Speed"),
+                Lommel.Id=>("2 tracks  ·  Test ground","Explore Ford Lommel Handling, High Speed and Test Ground"),
+                BrandsHatch.Id=>("Indy  ·  GP","Explore Brands Hatch Indy and Grand Prix"),
+                Donington.Id=>("National  ·  GP","Explore Donington Park National and Grand Prix"),
                 Kestrel.Id=>("GP  ·  Club","Explore Kestrel Ridge GP and Club"),
                 _=>("","")
             };
@@ -116,6 +118,7 @@ public partial class Studio
             [new(night,.04f),new(night,.02f),new(night,.46f),new(night,.72f)]);
         Color tint=course.VenueId switch { Heathrow.Id=>new("4be6ee"),Antwerp.Id=>new("ffad54"), Snetterton.Id=>new("b4ed73"), Suzuka.Id=>new("ff7069"),
             Kestrel.Id=>new("51e8d4"), Monza.Id=>new("8af898"), Fiorano.Id=>new("ff8275"), Lommel.Id=>new("73cdff"),
+            BrandsHatch.Id=>new("ff8275"), Donington.Id=>new("73cdff"),
             _=>course.Forest?new("84ffc4"):new("ffdf67") };
         if(full)
         {

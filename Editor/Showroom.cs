@@ -13,7 +13,8 @@ public partial class Studio
         ["BMW M2 CS Racing"],
         ["Ridgeback","Nightjar","Breakwater","Firewatch","Copperhead",
          "Icebreaker","Sandcat","Thunderhead","Sawtooth","Wild Comet"],
-        ["Apex Runner"]
+        ["Apex Runner"],
+        ["Fun Cup 1.8"]
     };
     static readonly string[][] Bodies =
     {
@@ -24,16 +25,17 @@ public partial class Studio
         ["Rear-drive coupé"],
         ["Lifted pickup","Custom panel wagon","Marine fastback","Rescue truck","Twin-stack hot rod",
          "Armoured utility","Desert buggy","Aero coupé","Forestry cab","Jet-tail racer"],
-        ["Spec V8 racer"]
+        ["Spec V8 racer"],
+        ["Mid-engine endurance racer"]
     };
     static readonly string[] Patterns = ["Twin stripe","Chevron","Diagonal","Apex fade","Checker","Lightning","Offset","Sweep","Pulse","Comet"];
     static readonly string[] Channels = ["Primary","Secondary","Detail"];
     static readonly string[] Swatches = ["131627","f6f7fb","c0c6d6","ff302e","ff8714","ffdc13","adff31","00a876","03e3ec","187bff","3c35b9","9751ff","ff61ae"];
     int ClassId=>(int)carClass;
-    // Keep saved class IDs and the five existing shortcut positions stable.
-    static readonly string[] CarNames = { "Formula", "GT", "Truck", "Clio Cup", "M2 CS", "Monster Truck", "Stadium Truck" };
-    static readonly CarClass[] ClassOrder=[CarClass.ClioCup,CarClass.M2CS,CarClass.Truck,CarClass.GT,CarClass.Formula,
-        CarClass.MonsterTruck,CarClass.StadiumTruck];
+    // Keep saved class IDs stable and group the Cup cars together on screen.
+    static readonly string[] CarNames = { "Formula", "GT", "Truck", "Clio Cup", "M2 CS", "Monster Truck", "Stadium Truck", "Fun Cup" };
+    static readonly CarClass[] ClassOrder=[CarClass.ClioCup,CarClass.M2CS,CarClass.FunCup,CarClass.Truck,CarClass.GT,
+        CarClass.Formula,CarClass.MonsterTruck,CarClass.StadiumTruck];
     static readonly string[] ClassLabels=Array.ConvertAll(ClassOrder,car=>car switch {
         CarClass.MonsterTruck=>"Monster", CarClass.StadiumTruck=>"Stadium", _=>CarNames[(int)car]
     });
@@ -195,7 +197,7 @@ public partial class Studio
             CarClass.MonsterTruck=>5.9f+2.5f*Math.Abs(MathF.Sin(showroomPitch)),
             CarClass.StadiumTruck=>4.25f+2f*Math.Abs(MathF.Sin(showroomPitch)),
             CarClass.Truck=>5.85f+.85f*longitudinal,
-            CarClass.ClioCup or CarClass.M2CS=>3.42f+2.18f*longitudinal*longitudinal,
+            CarClass.ClioCup or CarClass.M2CS or CarClass.FunCup=>3.42f+2.18f*longitudinal*longitudinal,
             _=>3.85f+2.55f*longitudinal*longitudinal
         };
         if(workshopHelmet && previewCar!=null)
@@ -356,7 +358,7 @@ public partial class Studio
     void CreateTruckEvent()
     {
         if(dialog!=Dialog.Setup || layout.JumpBars.Length!=0 ||
-            carClass is not (CarClass.MonsterTruck or CarClass.StadiumTruck)) return;
+            !HotLap.CanJump(carClass)) return;
         var source=noStuntRoom==layout ? Array.Find(examples,c=>c.Name=="Silver Basin")! : track;
         var next=Geometry.JumpCopy(source,source==track?layout:Geometry.Build(source),0,true);
         if(next==null)
@@ -441,6 +443,7 @@ public partial class Studio
             Box(new(x,y+511,left,42),Ink,7);
             Label(carClass switch {
                 CarClass.ClioCup=>"200 bhp   /   5-speed   ·   Forgiving over kerbs",
+                CarClass.FunCup=>"130 bhp   /   5-speed sequential   ·   Rear-wheel drive",
                 CarClass.StadiumTruck=>"Spec V8   /   Long-travel suspension   ·   Built for jumps",
                 _=>"365 PS   /   7-speed DCT   ·   Power on corner exit"
             },x+16,y+532,15,Text,bold);
@@ -475,7 +478,9 @@ public partial class Studio
         float fuel=DefaultLoad(chosenMode);
         if(canLaunch && wetness>0 && SelectedCompound!=SuggestedCompound)
             Label($"Reduced grip   /   Consider {SuggestedCompound} tyres for {Conditions[conditions].ToLowerInvariant()}.",x,y+619,15,Warning,bold);
-        else if(canLaunch && !mixing && carClass is CarClass.MonsterTruck or CarClass.StadiumTruck)
+        else if(canLaunch && !HotLap.CanJump(carClass) && Geometry.HasStunts(track))
+            Label("Clear road   /   Jumps only for Monster and Stadium Trucks",x,y+619,15,Text,bold);
+        else if(canLaunch && !mixing && HotLap.CanJump(carClass))
         {
             if(layout.JumpBars.Length==0)
             {

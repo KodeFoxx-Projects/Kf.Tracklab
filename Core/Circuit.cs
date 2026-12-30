@@ -75,6 +75,9 @@ public record struct Knot(float X, float Y, float Radius, KerbMode Kerb = KerbMo
     // Explicit event opt-in on a crest. Rebuild the footprint from the edited road.
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)]
     public bool JumpBar { get; init; }
+    // Independent of the optional bar so removing it keeps a truck ramp.
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)]
+    public bool JumpRamp { get; init; }
 }
 
 public class Circuit
@@ -316,6 +319,7 @@ public readonly record struct JumpBar(Vector2 Center,Vector2 Forward,float HalfW
 public class Layout
 {
     public JumpBar[] JumpBars { get; internal set; } = [];
+    internal bool StuntsOmitted { get; set; }
     internal Knot[] Knots { get; init; } = [];
     internal TrackProp[] Objects { get; init; } = [];
     internal RiverPoint[][] Rivers { get; init; } = [];

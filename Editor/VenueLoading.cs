@@ -137,7 +137,11 @@ public partial class Studio
         loadingVenue=null;
         if(course==null || closing || !IsInsideTree()) return;
         if(loadingPit && !course.PrivatePreview) { route.Visible=loadingGuide; world.AerialHaze(0); }
-        if(confirmExit || voiceFailed) { StopLoadingVisual(); UpdateCamera(); QueueRedraw(); return; }
+        if(confirmExit || voiceFailed)
+        {
+            if(loadingPit) RestoreDesignRoad();
+            StopLoadingVisual(); UpdateCamera(); QueueRedraw(); return;
+        }
         if(loadingPit)
         {
             ulong launch=Time.GetTicksUsec();

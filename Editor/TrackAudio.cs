@@ -175,7 +175,7 @@ public partial class TrackAudio : Node
         }
         var (idle,drive)=car switch {
             CarClass.Formula=>("v6_sport_loop","v12_supercar_loop"),
-            CarClass.ClioCup or CarClass.M2CS=>("v6_sport_loop","v8_rev_loop"),
+            CarClass.ClioCup or CarClass.M2CS or CarClass.FunCup=>("v6_sport_loop","v8_rev_loop"),
             CarClass.GT or CarClass.StadiumTruck or CarClass.MonsterTruck=>("v8_idle_loop","v8_rev_loop"),
             _=>("diesel_truck_idle_loop","diesel_truck_drive_loop")
         };
@@ -327,6 +327,7 @@ public partial class TrackAudio : Node
         {
             CarClass.Formula=>(39f,26f,.081f,.083f),
             CarClass.GT=>(28f,19f,.126f,.113f),
+            CarClass.FunCup=>(27f,20f,.112f,.086f),
             CarClass.ClioCup=>(22f,16f,.144f,.095f),
             CarClass.M2CS=>(31f,21f,.097f,.104f),
             CarClass.MonsterTruck=>(21f,16f,.158f,.095f),
@@ -344,6 +345,7 @@ public partial class TrackAudio : Node
         {
             CarClass.Formula=>.49f+.72f*rev,
             CarClass.GT=>.7f+.83f*rev,
+            CarClass.FunCup=>.57f+.74f*rev,
             CarClass.ClioCup=>.62f+.67f*rev,
             CarClass.M2CS=>.56f+.77f*rev,
             CarClass.MonsterTruck=>.57f+.74f*rev,
@@ -358,7 +360,7 @@ public partial class TrackAudio : Node
         // through on rough ground without a sudden change in engine note.
         float contact=Math.Max(Math.Max(Gains.Kerb,Gains.Scrub),Math.Max(Gains.Grass,Gains.Gravel));
         float space=1-.16f*contact;
-        bool club=model is CarClass.ClioCup or CarClass.M2CS;
+        bool club=model is CarClass.ClioCup or CarClass.M2CS or CarClass.FunCup;
         low.VolumeLinear=(club?.24f:.395f)*(1-.49f*rpm)*drive*space;
         high.VolumeLinear=(.01f+(model==CarClass.Truck?.15f:club?.068f:.11f)*rpm)*drive*space;
 
@@ -366,6 +368,7 @@ public partial class TrackAudio : Node
         exhaust.PitchScale=model switch
         {
             CarClass.GT=>Math.Max(.3f,1.63f*rev),
+            CarClass.FunCup=>Math.Max(.31f,1.56f*rev),
             CarClass.ClioCup=>Math.Max(.34f,1.51f*rev),
             CarClass.M2CS=>Math.Max(.32f,1.57f*rev),
             CarClass.MonsterTruck=>Math.Max(.36f,1.69f*rev),
@@ -385,6 +388,7 @@ public partial class TrackAudio : Node
         // compression growl and irregular exhaust burbles replace the rev loop.
         float coast=(1-Mathf.SmoothStep(.04f,.4f,load))*Mathf.SmoothStep(5,20,speed);
         overrun.PitchScale=(model switch {CarClass.Formula=>.61f,CarClass.GT=>.46f,CarClass.ClioCup=>.55f,
+            CarClass.FunCup=>.53f,
             CarClass.M2CS=>.49f,CarClass.MonsterTruck=>.39f,CarClass.StadiumTruck=>.51f,_=>.36f})+rev*.56f;
         overrun.VolumeLinear=coast*(.17f+.29f*rpm+.08f*brake)*cut;
     }
@@ -622,11 +626,11 @@ internal static class MotorSynth
         // cross-plane V8 its offbeat burble. The two banks differ in path length.
         bool monster=model==CarClass.MonsterTruck, stadium=model==CarClass.StadiumTruck;
         bool v8=model==CarClass.GT || monster || stadium, formula=model==CarClass.Formula;
-        bool hatch=model==CarClass.ClioCup, coupe=model==CarClass.M2CS;
-        int cycles=monster?26:stadium?33:v8?30:formula?60:hatch?36:coupe?38:12;
-        float[] banks=hatch ? [1,-1,1,-1] : v8 ? [1,-1,-1,1,-1,1,1,-1] : [1,-1,1,-1,1,-1];
-        float ring=monster?97:stadium?142:v8?122:formula?186:hatch?154:coupe?133:82;
-        float damp=monster?115:stadium?151:v8?136:formula?205:hatch?184:coupe?152:93;
+        bool fun=model==CarClass.FunCup, hatch=model==CarClass.ClioCup, coupe=model==CarClass.M2CS;
+        int cycles=monster?26:stadium?33:v8?30:formula?60:fun?34:hatch?36:coupe?38:12;
+        float[] banks=hatch || fun ? [1,-1,1,-1] : v8 ? [1,-1,-1,1,-1,1,1,-1] : [1,-1,1,-1,1,-1];
+        float ring=monster?97:stadium?142:v8?122:formula?186:fun?167:hatch?154:coupe?133:82;
+        float damp=monster?115:stadium?151:v8?136:formula?205:fun?161:hatch?184:coupe?152:93;
         var wave=new float[Rate];
         var induction=new float[Rate];
         var random=new Random(314+(int)model);
@@ -649,7 +653,7 @@ internal static class MotorSynth
                 wave[(start+j)%Rate]+=strength*pulse[j];
             // Stagger the short intake pulses by the same bank timing. The
             // Formula inlet rings higher, while the diesel knocks more slowly.
-            int width=formula?190:monster?317:stadium?248:v8?270:470;
+            int width=formula?190:monster?317:stadium?248:v8?270:fun?395:470;
             for(int j=0;j<width;j++)
             {
                 float t=(float)j/width;
@@ -660,9 +664,9 @@ internal static class MotorSynth
         // Reinforce the exhaust in the 60–100 Hz range at speed. This takes
         // half a crank order for Formula, one for GT and two for the diesel.
         // Vary the pressure slightly over the loop to break up steady tones.
-        float halfOrder=hatch?.35f:coupe?.52f:v8?.58f:formula?.61f:.25f;
-        float crank=hatch?.47f:coupe?.65f:v8?.58f:formula?.49f:.385f;
-        float second=hatch?.37f:coupe?.22f:v8?.252f:formula?.195f:.49f;
+        float halfOrder=fun?.29f:hatch?.35f:coupe?.52f:v8?.58f:formula?.61f:.25f;
+        float crank=fun?.41f:hatch?.47f:coupe?.65f:v8?.58f:formula?.49f:.385f;
+        float second=fun?.48f:hatch?.37f:coupe?.22f:v8?.252f:formula?.195f:.49f;
         float mean=0, intakeMean=0;
         for(int i=0;i<Rate;i++)
         {
@@ -718,6 +722,7 @@ internal static class MotorSynth
             CarClass.Formula=>(219f,49f,.42f),
             CarClass.GT=>(126f,31f,.29f),
             CarClass.M2CS=>(156f,39f,.53f),
+            CarClass.FunCup=>(166f,41f,.39f),
             CarClass.ClioCup=>(178f,35f,.31f),
             CarClass.MonsterTruck=>(107f,27f,.39f),
             CarClass.StadiumTruck=>(147f,36f,.32f),

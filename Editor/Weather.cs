@@ -152,7 +152,7 @@ public partial class Studio
     int BuildSpray(Transform3D transform,Vector2 strength,float time,CarClass vehicle)
     {
         bool truck=vehicle==CarClass.Truck;
-        float axle=vehicle switch {CarClass.GT=>1.38f,CarClass.ClioCup=>1.29f,CarClass.M2CS=>1.35f,_=>1.8f};
+        float axle=vehicle switch {CarClass.GT=>1.38f,CarClass.ClioCup=>1.29f,CarClass.M2CS=>1.35f,CarClass.FunCup=>1.205f,_=>1.8f};
         sprayIndex=(sprayIndex+1)%SprayPairs;
         sprayTrail[sprayIndex]=(transform*new Vector3(0,.15f,axle+.28f),transform.Basis.X,strength,time);
         int n=0;

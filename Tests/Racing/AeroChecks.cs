@@ -23,6 +23,7 @@ static class AeroChecks
                 // New cup models use a mechanical-only baseline.
                 CarClass.ClioCup => (12.35f, 0f, 62f),
                 CarClass.M2CS => (13.35f, 0f, 69.5f),
+                CarClass.FunCup => (11.6f, 0f, 53f),
                 CarClass.MonsterTruck => (9f, 0f, 40f),
                 CarClass.StadiumTruck => (10.6f, 0f, 58f),
                 _ => (9.1f, 0f, 46f)

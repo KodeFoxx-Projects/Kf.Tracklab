@@ -14,6 +14,7 @@ public sealed partial class HotLap
         CarClass.GT=>new(3.4f,.72f,.065f),
         CarClass.M2CS=>new(2.8f,.68f,.080f),
         CarClass.ClioCup=>new(2.5f,.66f,.090f),
+        CarClass.FunCup=>new(2.65f,.67f,.085f),
         CarClass.Truck=>new(2.1f,.60f,.135f),
         // Effective wheel travel, not a measured damper motion ratio. The
         // stadium heave combines .457 m front and .610 m rear wheel travel.

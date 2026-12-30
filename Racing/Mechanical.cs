@@ -35,6 +35,7 @@ internal readonly record struct AeroDamage(bool Front, bool Rear, float FrontLos
             CarClass.GT => (13,15,37,.21f,.31f),
             CarClass.ClioCup => (17,21,41,.09f,.12f),
             CarClass.M2CS => (16,18,41,.12f,.23f),
+            CarClass.FunCup => (15,17,38,.11f,.24f),
             _ => (20,24,44,0f,0f)
         };
         bool front=Front || load>=(rear ? opposite : nose);

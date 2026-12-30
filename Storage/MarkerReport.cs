@@ -12,7 +12,7 @@ internal static class MarkerReport
     static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
     const string BuildPattern = @"\(([0-9]{1,5}(?:\.[0-9]{1,5}){1,3}-[0-9]{8}\.[0-9]{6})\)";
     static readonly Regex Session = new(
-        @" · (Formula|GT|Truck|Clio ?Cup|M2 ?CS|Monster ?Truck|Stadium ?Truck) · model [0-9]+ · livery [0-9]+ · (Long run|Push lap|Qualifying) · (?:AI|manual) · ",
+        @" · (Formula|GT|Truck|Clio ?Cup|M2 ?CS|Monster ?Truck|Stadium ?Truck|Fun ?Cup) · model [0-9]+ · livery [0-9]+ · (Long run|Push lap|Qualifying) · (?:AI|manual) · ",
         RegexOptions.RightToLeft);
     static string ClassName(Match session) => session.Groups[1].Value switch
     {
@@ -20,6 +20,7 @@ internal static class MarkerReport
         "M2CS" => "M2 CS",
         "MonsterTruck" => "Monster Truck",
         "StadiumTruck" => "Stadium Truck",
+        "FunCup" => "Fun Cup",
         var known => known
     };
     // Older samples omit the FPS range or the entire histogram. Keep the
@@ -139,7 +140,7 @@ internal static class MarkerReport
         var events=saved.Length>0 && (tail.Length==0 || saved[^1].Ms>=tail[^1].Ms)?saved:tail;
         string build="unknown";
         int stints=0,formula=0,gt=0,truck=0,clio=0,m2=0,takeovers=0,handbacks=0,pits=0,disconnects=0;
-        int monster=0,stadium=0;
+        int monster=0,stadium=0,funCup=0;
         int manual=0,ai=0,limits=0,markers=0,errors=0,warnings=0,stalls=0;
         int designEdits=0,designRejected=0,designUndos=0;
         int accepted=0,tried=0;
@@ -163,6 +164,7 @@ internal static class MarkerReport
                         case "M2 CS": m2++; break;
                         case "Monster Truck": monster++; break;
                         case "Stadium Truck": stadium++; break;
+                        case "Fun Cup": funCup++; break;
                     }
                     break;
                 case "driver":
@@ -207,8 +209,8 @@ internal static class MarkerReport
             $"Track limits {limits}   /   F8 markers {markers}",
             $"Errors {errors}   /   Warnings {warnings}   /   Stalls {stalls}"
         };
-        if (monster+stadium > 0)
-            reportLines.Insert(2,$"Monster Truck {monster}   /   Stadium Truck {stadium}");
+        if (monster+stadium+funCup > 0)
+            reportLines.Insert(2,$"Monster Truck {monster}   /   Stadium Truck {stadium}   /   Fun Cup {funCup}");
         if (designEdits > 0)
             reportLines.Add($"Editor actions {designEdits}   /   Rejected {designRejected}   /   Undos {designUndos}");
         return string.Join('\n',reportLines);

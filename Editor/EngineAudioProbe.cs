@@ -258,7 +258,7 @@ public partial class TrackAudio
             if(!ReferenceEquals(loops[CarClass.Truck].Idle.Target,LoadClip("diesel_truck_idle_loop")) ||
                 recordedLoops.Count!=7)
                 throw new InvalidOperationException("Recovery and engine audio must share seven recorded loops");
-            foreach(var cup in new[]{CarClass.ClioCup,CarClass.M2CS})
+            foreach(var cup in new[]{CarClass.ClioCup,CarClass.M2CS,CarClass.FunCup})
                 if(!ReferenceEquals(loops[cup].Idle.Target,loops[CarClass.Formula].Idle.Target) ||
                     !ReferenceEquals(loops[cup].Drive.Target,loops[CarClass.GT].Drive.Target))
                     throw new InvalidOperationException($"{cup} should reuse the existing sport and rev recordings");

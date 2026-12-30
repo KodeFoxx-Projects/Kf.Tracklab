@@ -77,7 +77,7 @@ public partial class Studio
         stockCardsLoaded=false;
     }
 
-    // Load bundled 36 stock circuit card PNGs lazily on first library open instead
+    // Load bundled stock circuit card PNGs lazily on first library open instead
     // of blocking cold startup and allocating 18 MiB VRAM before the player opens Library.
     void EnsureStockCards()
     {

@@ -11,7 +11,7 @@ public partial class Studio
     {
         if(!isolated) throw new InvalidOperationException("Requires an isolated profile");
         SetProcessInput(false);
-        foreach(var type in new[]{CarClass.ClioCup,CarClass.M2CS})
+        foreach(var type in new[]{CarClass.ClioCup,CarClass.M2CS,CarClass.FunCup})
         {
             bool clio=type==CarClass.ClioCup;
             Switch((clio?examples[7]:airfield[2]).Copy());

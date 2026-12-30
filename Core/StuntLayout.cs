@@ -6,6 +6,52 @@ namespace TrackLab;
 
 public static partial class Geometry
 {
+    static bool RampAt(Circuit track,int i)
+    {
+        var points=track.Points;
+        var crest=points[i];
+        if(crest.JumpRamp || crest.JumpBar) return true;
+        // Earlier barless copies have no flag. Recognise only the generated
+        // three-handle footprint, never a rise inferred from the road grade.
+        static bool Handle(Knot k)=>k.Radius==10 && k.Kerb==KerbMode.None;
+        if(!Handle(crest) || points.Count<6 || !track.Closed) return false;
+        var a=points[(i+points.Count-1)%points.Count];
+        var b=points[(i+1)%points.Count];
+        return Handle(a) && Handle(b) && Math.Abs(V.Distance(a.Position,b.Position)-30)<.02f &&
+            V.Distance(crest.Position,V.Lerp(a.Position,b.Position,14f/30))<.02f &&
+            Math.Abs(crest.Elevation-float.Lerp(a.Elevation,b.Elevation,14f/30)-1.1f)<.01f;
+    }
+
+    internal static bool HasStunts(Circuit track)
+    {
+        for(int i=0;i<track.Points.Count;i++) if(RampAt(track,i)) return true;
+        return false;
+    }
+
+    internal static Layout WithoutStunts(Circuit track,Layout layout)
+    {
+        if(layout.StuntsOmitted) return layout;
+        Circuit? plain=null;
+        var points=track.Points;
+        for(int i=0;i<points.Count;i++)
+        {
+            if(!RampAt(track,i)) continue;
+            plain??=track.Copy();
+            // Keep the segment indices for AI, timing and replay. Only replace
+            // the crest with the grade between the two edited ramp ends.
+            var a=points[(i+points.Count-1)%points.Count];
+            var b=points[(i+1)%points.Count];
+            float before=V.Distance(points[i].Position,a.Position);
+            float after=V.Distance(points[i].Position,b.Position);
+            plain.Points[i]=points[i] with { JumpBar=false,JumpRamp=false,
+                Elevation=float.Lerp(a.Elevation,b.Elevation,before/Math.Max(.001f,before+after)) };
+        }
+        if(plain==null) return layout;
+        var result=Build(plain);
+        result.StuntsOmitted=true;
+        return result;
+    }
+
     // One editable jump on a clear straight. Its ordinary elevation handles
     // are the actual road used by the mesh, contacts, AI, replay and undo.
     internal static Circuit? JumpCopy(Circuit source,Layout plan,int preferred,bool withBar=false)
@@ -17,7 +63,7 @@ public static partial class Geometry
             int i=(preferred+pass+n)%n;
             var a=source.Points[i];
             var b=source.Points[(i+1)%n];
-            if(i==plan.PitSegment || a.WaterBridge || a.JumpBar || b.JumpBar || a.Banking!=0 || b.Banking!=0 ||
+            if(i==plan.PitSegment || a.WaterBridge || RampAt(source,i) || RampAt(source,(i+1)%n) || a.Banking!=0 || b.Banking!=0 ||
                 a.Width!=b.Width || (a.Width??source.Width)<10 || Math.Abs(a.Elevation-b.Elevation)>.5f) continue;
             var delta=b.Position-a.Position;
             float length=delta.Length();
@@ -33,8 +79,9 @@ public static partial class Geometry
             }
             // Reserve 60 m approach, 60 m flight and 60 m of straight runout.
             if(end-start<180) continue;
-            float crest=(start+end)*.5f-20;
-            var centre=a.Position+(crest+20)*axis;
+            // Keep the preferred launch point when the full landing fits.
+            float crest=Math.Min((start+end)*.5f-20,end-120);
+            var centre=a.Position+(crest+30)*axis;
             bool Blocked(Sample s) => Math.Abs(V.Dot(s.Position-centre,axis))<90 &&
                 Math.Abs(V.Dot(s.Position-centre,new(-axis.Y,axis.X)))<(a.Width??source.Width)*.5f+6;
             if(Array.Exists(plan.Pit,Blocked) || Array.Exists(plan.Road,s=>Blocked(s) &&
@@ -49,7 +96,7 @@ public static partial class Geometry
                 return a with { X=point.X,Y=point.Y,Radius=10,Kerb=KerbMode.None,
                     Elevation=float.Lerp(a.Elevation,b.Elevation,d/length)+lift };
             }
-            copy.Points.InsertRange(i+1,[Handle(crest-14,0),Handle(crest,1.1f) with {JumpBar=withBar},Handle(crest+16,0)]);
+            copy.Points.InsertRange(i+1,[Handle(crest-14,0),Handle(crest,1.1f) with {JumpRamp=true,JumpBar=withBar},Handle(crest+16,0)]);
             if(copy.PitSegment>i) copy.PitSegment+=3;
             var result=Build(copy);
             if(result.Conflict==null && result.Pit.Length>1 && ProfileError(copy,result)==null &&

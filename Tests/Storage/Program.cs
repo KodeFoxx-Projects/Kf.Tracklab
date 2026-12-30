@@ -871,9 +871,9 @@ static void TestDriverAppearance(string directory)
 static void TestGarage(string directory)
 {
     var garage = new Garage(directory);
-    Check(Enumerable.Range(0,Garage.Cars).Select(Garage.ModelCount).SequenceEqual([3,3,3,1,1,10,1]),
+    Check(Enumerable.Range(0,Garage.Cars).Select(Garage.ModelCount).SequenceEqual([3,3,3,1,1,10,1,1]),
         "Stable model counts including ten monster trucks and one stadium truck");
-    Check(Enumerable.Range(0,Garage.Cars).Select(Garage.PatternCount).SequenceEqual([9,10,9,9,9,9,9]),
+    Check(Enumerable.Range(0,Garage.Cars).Select(Garage.PatternCount).SequenceEqual([9,10,9,9,9,9,9,9]),
         "Only GT models gain the tenth livery");
     var defaults = new string[Garage.Cars, Garage.PatternCount(1), 3];
     var palettes = new HashSet<string>();
@@ -912,12 +912,12 @@ static void TestGarage(string directory)
             }
         }
         garage.SelectVariant(car, car%Garage.ModelCount(car));
-        garage.SelectPattern(car, car + 2);
+        garage.SelectPattern(car, (car + 2) % Garage.PatternCount(car));
     }
     Check(garage.Save(), "Save into a new profile");
     garage = new Garage(directory);
     for (int car = 0; car < Garage.Cars; car++)
-        Check(garage.Variant(car) == car%Garage.ModelCount(car) && garage.Pattern(car) == car + 2, "Last choice per class");
+        Check(garage.Variant(car) == car%Garage.ModelCount(car) && garage.Pattern(car) == (car + 2) % Garage.PatternCount(car), "Last choice per class");
     garage.Reset(1);
     garage.Paint(2, 0, "#ffeedd");
     garage.Paint(2, 0, "hello!");

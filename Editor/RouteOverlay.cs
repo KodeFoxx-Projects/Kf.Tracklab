@@ -391,7 +391,7 @@ public partial class Studio
                 float width=carClass switch {
                     CarClass.Formula=>i>=2?.4f:Variant==1?.235f:.34f,
                     CarClass.GT=>i>=2?.305f:.285f, CarClass.Truck=>i>=2?.42f:.36f,
-                    CarClass.ClioCup=>.205f,_=>.27f };
+                    CarClass.ClioCup=>.205f, CarClass.FunCup=>.195f,_=>.27f };
                 V across=V.Normalize(SurfaceMap.Right(delta))*(width*(.72f+.24f*relative));
                 int road=VehicleRoadIndex;
                 float h1=DrivingHeight(a,road),h2=DrivingHeight(b,road);

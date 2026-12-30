@@ -388,10 +388,12 @@ public partial class Studio
             Monza.Id=>monza,
             Fiorano.Id=>fiorano,
             Lommel.Id=>lommel,
+            BrandsHatch.Id=>brandsHatch,
+            Donington.Id=>donington,
             "antwerp"=>city,
             "heathrow"=>airfield,
             null=>examples,
-            _=>throw new ArgumentException("Expected --venue=antwerp, heathrow, snetterton, kyalami, suzuka, kestrel-ridge, monza, fiorano or lommel")
+            _=>throw new ArgumentException("Expected --venue=antwerp, heathrow, snetterton, kyalami, suzuka, kestrel-ridge, monza, fiorano, lommel, brands-hatch or donington")
         };
         int route=venue==null?Opt("--track",5,routes.Length-1):Opt("--layout",0,routes.Length-1);
         tvConditions=Opt("--rain",0,Conditions.Length-1);

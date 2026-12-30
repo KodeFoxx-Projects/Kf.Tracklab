@@ -136,9 +136,16 @@ static class CornerExperimentChecks
                     "monster truck keeps the faster measured route");
             }
             else
+            {
                 Check(drill.LearnedLine==candidate && b.apex<a.apex && b.exit>a.exit && b.gate>a.gate &&
-                    b.time<a.time && (candidate==LineChoice.VLine?b.pickup<a.pickup:b.pickup>a.pickup),
+                    (candidate==LineChoice.VLine?b.pickup<a.pickup:b.pickup>a.pickup),
                     "exit priority and a linked compromise need different throttle strategies");
+                // Fun Cup carries more speed past the hairpin's 80 m gate
+                // but only earns back the time before the next braking zone.
+                if(car==CarClass.FunCup && candidate==LineChoice.VLine)
+                    Check(b.time>a.time && drill.Delta<-.02f,"Fun Cup wins the full section after the gate");
+                else Check(b.time<a.time,"faster at the 80 m gate");
+            }
             Console.WriteLine($"{track.Name} {car} Reference → {candidate} · pickup {a.pickup:F1} → {b.pickup:F1} m · "+
                 $"exit {a.exit:F1} → {b.exit:F1}, gate {a.gate:F1} → {b.gate:F1} m/s · "+
                 $"gate {b.time-a.time:+0.000;-0.000;0.000} s · retained {drill.LearnedLine}");

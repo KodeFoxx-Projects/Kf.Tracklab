@@ -339,10 +339,10 @@ public partial class Studio
 
     void EstimatePanel(RaceLine line)
     {
-        var panel=new Rect2(MapCentre.X-356,Header+15,712,46);
+        var panel=new Rect2(MapCentre.X-388,Header+15,776,46);
         FloatBox(panel);
         Register(panel);
-        Choice(new(panel.Position+new Vector2(6,5),new(448,36)),ClassLabels,ClassTab,
+        Choice(new(panel.Position+new Vector2(6,5),new(512,36)),ClassLabels,ClassTab,
             n=>SelectEstimateCar(ClassOrder[n]));
         string caption=usingPad?"D-pad ← → Car  ·  LB/RB Bend":"PgUp/PgDn Car  ·  ← → Bend";
         if (Selected && layout.Radii[selected]>0)
@@ -362,6 +362,6 @@ public partial class Studio
             }
             caption=$"Apex {Number(brakeSpeeds[target]*3.6f,"0")} km/h  ·  {zone}";
         }
-        Label(caption,panel.Position.X+464,panel.GetCenter().Y,13,Text,bold,0,240);
+        Label(caption,panel.Position.X+528,panel.GetCenter().Y,13,Text,bold,0,240);
     }
 }

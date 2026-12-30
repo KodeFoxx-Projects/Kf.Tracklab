@@ -9,7 +9,7 @@ public static class TyreOptions
     public static TyreCompound[] For(CarClass car) => car switch
     {
         CarClass.Formula => [TyreCompound.Soft, TyreCompound.Medium, TyreCompound.Hard, TyreCompound.Intermediate, TyreCompound.Wet],
-        CarClass.GT or CarClass.ClioCup or CarClass.M2CS => [TyreCompound.Soft, TyreCompound.Hard, TyreCompound.Wet],
+        CarClass.GT or CarClass.ClioCup or CarClass.M2CS or CarClass.FunCup => [TyreCompound.Soft, TyreCompound.Hard, TyreCompound.Wet],
         CarClass.Truck or CarClass.MonsterTruck or CarClass.StadiumTruck => [TyreCompound.Standard, TyreCompound.Wet],
         _ => throw new ArgumentOutOfRangeException(nameof(car))
     };
@@ -17,7 +17,7 @@ public static class TyreOptions
     public static TyreCompound Default(CarClass car) => car switch
     {
         CarClass.Formula => TyreCompound.Medium,
-        CarClass.GT or CarClass.ClioCup or CarClass.M2CS => TyreCompound.Hard,
+        CarClass.GT or CarClass.ClioCup or CarClass.M2CS or CarClass.FunCup => TyreCompound.Hard,
         CarClass.Truck or CarClass.MonsterTruck or CarClass.StadiumTruck => TyreCompound.Standard,
         _ => throw new ArgumentOutOfRangeException(nameof(car))
     };

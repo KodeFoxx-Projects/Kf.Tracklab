@@ -76,11 +76,11 @@ public partial class Studio
         Check(libraryOpened==0,"warm library timings");
         var cards=targets.Where(t=>t.Hint.StartsWith("Open circuit  ·  ",StringComparison.Ordinal) ||
             t.Hint.StartsWith("Explore ",StringComparison.Ordinal)).ToArray();
-        Check(cards.Length==19 && cards.All(t=>GetViewportRect().Encloses(t.Area) &&
+        Check(cards.Length==21 && cards.All(t=>GetViewportRect().Encloses(t.Area) &&
             t.Area.Size==cards[0].Area.Size) &&
-            cards.GroupBy(t=>t.Area.Position.Y).Select(row=>row.Count()).SequenceEqual(new[]{7,7,5}) &&
+            cards.GroupBy(t=>t.Area.Position.Y).Select(row=>row.Count()).SequenceEqual(new[]{7,7,7}) &&
             cards.All(t=>!cards.Any(other=>t.Area!=other.Area && t.Area.Intersects(other.Area))) &&
-            cards.Any(c=>c.Hint=="Open circuit  ·  Suzuka"),"nineteen equal-size venue cards in three rows");
+            cards.Any(c=>c.Hint=="Open circuit  ·  Suzuka"),"twenty-one equal-size venue cards in three rows");
         Check(targets.Count(t=>t.Hint.StartsWith("Copy track  ·  ",StringComparison.Ordinal))==examples.Length+2,
             "copy available for each single circuit");
         void KeyPress(Key key)
@@ -98,7 +98,7 @@ public partial class Studio
         KeyPress(Key.Escape);
         await frame();
         Check(dialog==Dialog.Library && keyboardFocus && padArea==norfolk.Area,"Back restores Snetterton");
-        foreach(var routes in new[]{monza,fiorano,lommel,indianapolis,daytona})
+        foreach(var routes in new[]{monza,fiorano,lommel,indianapolis,daytona,brandsHatch,donington})
         {
             string venue=routes[0].VenueName!;
             var tile=cards.Single(t=>t.Hint.StartsWith("Explore "+venue,StringComparison.Ordinal));
@@ -106,7 +106,9 @@ public partial class Studio
             Check(keyboardFocus && padArea==tile.Area,"keyboard reaches "+venue);
             KeyPress(Key.Enter);
             await Draw("Circuit-"+routes[0].VenueId);
-            Check(venueRoutes.Select(v=>v.Design).SequenceEqual(routes),venue+" route order");
+            Check(venueRoutes.Where(v=>!Lommel.IsTestGround(v.Design)).Select(v=>v.Design).SequenceEqual(routes),venue+" route order");
+            if(routes==lommel)
+                Check(venueRoutes.Length==3 && Lommel.IsTestGround(venueRoutes[2].Design),"test ground follows both timed layouts");
             if(routes.Length>RoutesPerPage)
             {
                 KeyPress(Key.Pagedown);
@@ -141,7 +143,7 @@ public partial class Studio
         usingPad=true;
         Check(cards[0].Area==antwerp.Area,"A–Z starts at Antwerp");
         PadMenuButton(JoyButton.DpadRight);
-        Check(padArea==cards[1].Area && FocusedTarget().Hint=="Open circuit  ·  Briarfall Park","D-pad reaches Briarfall Park");
+        Check(padArea==cards[1].Area && FocusedTarget().Hint.StartsWith("Explore Brands Hatch",StringComparison.Ordinal),"D-pad reaches Brands Hatch");
         int next=2;
         foreach(var card in cards.Skip(next).Concat(cards.Take(next)))
         {
@@ -168,6 +170,9 @@ public partial class Studio
         Check(dialog==Dialog.Library && padArea==norfolk.Area,"Back restores Snetterton pad focus");
         for(int i=0;i<cards.Length && padArea!=antwerp.Area;i++) PadMenuButton(JoyButton.RightShoulder);
         PadMenuButton(JoyButton.DpadDown);
+        Check(padArea==cards[7].Area,"D-pad moves to the next row");
+        PadMenuButton(JoyButton.DpadRight);
+        PadMenuButton(JoyButton.DpadRight);
         Check(FocusedTarget().Hint.StartsWith("Explore Heathrow",StringComparison.Ordinal),"D-pad reaches Heathrow");
         var heathrow=padArea;
         PadMenuButton(JoyButton.A);

@@ -12,9 +12,10 @@ public sealed class Garage(string directory)
     private const int GT = 1;
     private const int LegacyCars = 3, Models = 3, LegacyPatterns = 6, Channels = 3;
     private const int MonsterTruck = 5, MonsterModels = 10;
-    public const int Cars = 7;
+    public const int Cars = 8;
     private const int LegacyRows = LegacyCars * Models, CupRows = LegacyRows + 2;
-    private const int ModelRows = CupRows + MonsterModels + 1;
+    private const int TruckRows = CupRows + MonsterModels + 1;
+    private const int ModelRows = TruckRows + 1;
     private const int PaintSlots = ModelRows * Patterns * Channels;
     private static int CarId(int car) => (uint)car<Cars ? car : throw new ArgumentOutOfRangeException(nameof(car));
     public static int PatternCount(int car) => CarId(car) == GT ? Patterns + 1 : Patterns;
@@ -22,7 +23,7 @@ public sealed class Garage(string directory)
     {
         <LegacyCars => Models, MonsterTruck => MonsterModels, _ => 1
     };
-    // Keep all eleven existing rows in place and append the two new categories.
+    // Keep saved rows stable. The single-model classes follow the ten monsters.
     private static int ModelRow(int car,int model)
     {
         if ((uint)model>=ModelCount(car)) throw new ArgumentOutOfRangeException(nameof(model));
@@ -31,7 +32,7 @@ public sealed class Garage(string directory)
             <LegacyCars => car*Models+model,
             <MonsterTruck => LegacyRows+car-LegacyCars,
             MonsterTruck => CupRows+model,
-            _ => CupRows+MonsterModels
+            _ => CupRows+MonsterModels+(car-MonsterTruck-1)
         };
     }
     public const int SponsorSlots = 3;
@@ -113,6 +114,16 @@ public sealed class Garage(string directory)
         { "354130", "e1ca9b", "ff570c" },
         { "ff3270", "2c1f46", "4ed6df" },
         { "092b5a", "ef4132", "f7faff" },
+        // Fun Cup
+        { "00bca9", "122739", "fff19c" },
+        { "ee3427", "f9eddb", "22304c" },
+        { "546fff", "ffffff", "ff8435" },
+        { "ffae27", "5a205b", "fff9ec" },
+        { "ebe6d9", "226240", "ef4c34" },
+        { "16213e", "fa5295", "f9e153" },
+        { "c83274", "d7fbf1", "3c1b35" },
+        { "3b4763", "f2f4fb", "f64e3c" },
+        { "8acc2e", "1c3744", "fff3da" },
     };
 
     // The first livery identifies each show truck, even before a custom repaint.
@@ -141,10 +152,11 @@ public sealed class Garage(string directory)
         { "222830", "ffcf12", "fffdf5" },
         { "0963b7", "f8fbff", "ea2239" },
         { "154fa3", "fafff2", "f85723" },
-        { "111835", "ff5321", "f8ffc2" }
+        { "111835", "ff5321", "f8ffc2" },
+        { "122739", "00bca9", "fff19c" }
     };
 
-    // Version 4 appends ten monster trucks and one stadium truck to the v3 data.
+    // Version 4 appended the trucks. Version 5 appends Fun Cup.
     private sealed record Profile(int Version, int[] Variants, int[] Patterns, string?[] Paint)
     {
         public string?[] CometPaint { get; init; } = new string?[Models * Channels];
@@ -421,7 +433,7 @@ public sealed class Garage(string directory)
 
     private static Profile Load(string directory)
     {
-        var defaults = new Profile(4, new int[Cars], new int[Cars], new string?[PaintSlots])
+        var defaults = new Profile(5, new int[Cars], new int[Cars], new string?[PaintSlots])
             { DesignCount=RaceDesigns.Count };
         try
         {
@@ -431,9 +443,9 @@ public sealed class Garage(string directory)
             // Each fully painted entry is a quoted six-digit hex triplet and a comma.
             if (file.Length > 8192L + 9L*(PaintSlots+Models*Channels+DesignSlots+HelmetSlots)) return defaults;
             var saved = JsonSerializer.Deserialize<Profile>(file);
-            if (saved is not { Version: 1 or 2 or 3 or 4 }) return defaults;
-            int classes=saved.Version switch { <3=>LegacyCars, 3=>5, _=>Cars };
-            int rows=saved.Version switch { <3=>LegacyRows, 3=>CupRows, _=>ModelRows };
+            if (saved is not { Version: >=1 and <=5 }) return defaults;
+            int classes=saved.Version switch { <3=>LegacyCars, 3=>5, 4=>7, _=>Cars };
+            int rows=saved.Version switch { <3=>LegacyRows, 3=>CupRows, 4=>TruckRows, _=>ModelRows };
             int patterns=saved.Version==1 ? LegacyPatterns : Patterns;
             if (saved.Variants?.Length!=classes || saved.Patterns?.Length!=classes ||
                 saved.Paint?.Length!=rows*patterns*Channels) return defaults;

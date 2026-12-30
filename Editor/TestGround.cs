@@ -6,10 +6,51 @@ namespace TrackLab;
 public partial class Studio
 {
     bool groundRoute;
+    VenueRoute[]? groundRoutes;
+    bool groundHome,groundHotlap;
+    CarClass groundSelection;
+
+    void DrawTestGroundCard(Rect2 card)
+    {
+        float x=card.Position.X+15,y=card.Position.Y;
+        Vector2 centre=new(x+123,y+57);
+        Box(new(x-11,y+4,268,106),new Color("1d3043"),8);
+        Dot(centre,47,new Color("50616e"));
+        DrawArc(centre,43,0,Mathf.Tau,64,Text,2,true);
+        DrawArc(centre,27,0,Mathf.Tau,48,Dim,1,true);
+        DrawLine(centre,centre+new Vector2(0,43),High,2,true);
+        Label("FREE DRIVE",x,y+20,12,High,bold);
+        Label(Lommel.Pad,x,y+133,20,Text,bold);
+        Label("330 m  ·  Untimed  ·  Dry asphalt",x,y+158,14,Dim);
+        void Change(int step)
+        {
+            int n=ClassOrder.Length;
+            groundSelection=ClassOrder[(Array.IndexOf(ClassOrder,groundSelection)+step+n)%n];
+            QueueRedraw();
+        }
+        int id=(int)groundSelection;
+        IconButton(new(x,y+185,38,38),"back",()=>Change(-1),"Previous test car");
+        Center(CarNames[id],new(x+40,y+181,166,24),16,Text,bold);
+        Center(ModelNames[id][garage.Variant(id)],new(x+40,y+205,166,22),13,Dim);
+        IconButton(new(x+208,y+185,38,38),"next",()=>Change(1),"Next test car");
+        Rect2 drive=new(x,y+244,246,40);
+        circuitChoices.Add((card,drive));
+        Button(drive,"Drive",StartTestGround,primary:true,hint:"Drive Lommel test ground");
+    }
 
     void StartTestGround()
     {
-        if(dialog!=Dialog.Setup || track.VenueId!=Lommel.Id || view==View.Race) return;
+        if(view==View.Race) return;
+        if(dialog==Dialog.Layouts && Array.Exists(venueRoutes,r=>Lommel.IsTestGround(r.Design)))
+        {
+            groundRoutes=venueRoutes;
+            groundHome=home;
+            groundHotlap=choosingHotlap;
+            EnterStudio();
+            if(carClass!=groundSelection) SelectEstimateCar(groundSelection);
+            sound.Prepare(carClass);
+        }
+        else if(dialog!=Dialog.Setup || track.VenueId!=Lommel.Id) return;
         // Swap only the scene. The editor, undo stack and autosave keep the
         // original circuit and its prepared layout throughout the drive.
         var pad=Lommel.TestGround();
@@ -53,6 +94,16 @@ public partial class Studio
         world.Rebuild(track,layout);
         details.Build(track,layout,world);
         UpdateCamera();
+        if(groundRoutes!=null)
+        {
+            if(groundHome) Welcome();
+            choosingHotlap=groundHotlap;
+            venueRoutes=groundRoutes;
+            groundRoutes=null;
+            Open(Dialog.Layouts);
+            ShowRoutePage(venuePage);
+            return;
+        }
         Open(Dialog.Setup);
         ShowCar(carClass);
     }
@@ -129,7 +180,7 @@ public partial class Studio
             Button(new(x,y+64,328,44),"Resume",()=>PauseRace(false),primary:true,padDefault:true);
             Button(new(x,y+116,328,44),"Return to start line",ResetTestGround);
             Button(new(x,y+168,328,44),"Change camera",GroundCamera);
-            Button(new(x,y+220,328,44),"Back to garage",EndSession);
+            Button(new(x,y+220,328,44),groundRoutes==null?"Back to garage":"Back to layouts",EndSession);
             return;
         }
         if(hudHidden) return;

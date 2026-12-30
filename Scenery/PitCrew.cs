@@ -389,10 +389,15 @@ public partial class RaceCar
             float bend=ready*(1-withdraw);
             var gunPosition=new Vector3(hub.X+side*(state.Width*.5f+.9f+space*(1-reach)),0,hub.Z);
             if(monster) gunPosition.Z+=end*.44f*Ramp(1-inPlace*(1-gap),0,.22f);
-            if(frame>=0) technician.PlanStep(gunPosition,yaw,bend,variation,frame==0);
+            // A shorter gunner needs a closer stance at the low Fun Cup hub.
+            // Keep the socket on the hub and plan the feet at the same offset.
+            var stance=gunPosition;
+            if(car._model==CarClass.FunCup)
+                stance-=outwards*(.018f*reach*(1-Mathf.SmoothStep(1.63f,1.70f,technician.Stature)));
+            if(frame>=0) technician.PlanStep(stance,yaw,bend,variation,frame==0);
             else
             {
-                technician.Position=gunPosition;
+                technician.Position=stance;
                 technician.Rotation=new(0,yaw,0);
                 if(ready<1) technician.Pose("clear","reach",ready);
                 else technician.Pose("brace","reach",Mathf.Lerp(.18f,1,reach));

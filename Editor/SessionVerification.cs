@@ -122,8 +122,11 @@ public partial class Studio
         async Task CheckTelemetry(int headers)
         {
             var runs=await history.Runs();
-            Check(history.Available && expected.Count==headers && runs.Length==headers,
-                $"telemetry saved {runs.Length} of {headers} runs");
+            // The expanded garage produces more runs than the rolling history holds.
+            int retained=Math.Min(headers,TelemetryStore.Limit);
+            Check(history.Available && expected.Count==headers && runs.Length==retained &&
+                runs[^1].Id==expected[headers-retained].Id,
+                $"telemetry saved {runs.Length} of {retained} retained runs after {headers} sessions");
             for(;verified<headers;verified++)
             {
                 var want=expected[verified];

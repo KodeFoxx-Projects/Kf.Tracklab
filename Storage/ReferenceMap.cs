@@ -31,6 +31,7 @@ internal sealed class ReferenceMaps(string profile)
     {
         if(key!=Heathrow.Id && key!=Antwerp.Id && key!=Snetterton.Id && key!=Kyalami.Id && key!=Suzuka.Id && key!=Kestrel.Id &&
             key!=Indianapolis.Id && key!=Daytona.Id && key!=Fiorano.Id && key!=Monza.Id && key!=Lommel.Id &&
+            key!=BrandsHatch.Id && key!=Donington.Id &&
             !(key.Length==70 && key.StartsWith("local-",StringComparison.Ordinal)
             && key.AsSpan(6).IndexOfAnyExcept("0123456789ABCDEF".AsSpan()) < 0))
             throw new InvalidDataException("Invalid map key");

@@ -33,14 +33,14 @@ public partial class Studio
         LogDesign(surface ? "Road edit · changed course surface on copy" :
             bar ? "Road edit · jump with bar added on copy" : "Road edit · jump added on copy");
         Notify(surface ? (next.DirtCourse?"Packed dirt copy":"Paved copy") :
-            bar ? "Jump added · too slow and you’ll hit the 14 cm bar" : "Jump added · edit its three height points or Undo");
+            bar ? "Jump + bar added · Monster and Stadium Trucks only" : "Jump added · Monster and Stadium Trucks only");
     }
 
     void RemoveJumpBar()
     {
         if(!EditingRoad || !track.Points[selected].JumpBar) return;
         var crest=track.Points[selected];
-        Change("Road edit",()=>track.Points[selected]=crest with { JumpBar=false },$"removed jump bar · point={selected+1}");
+        Change("Road edit",()=>track.Points[selected]=crest with { JumpBar=false,JumpRamp=true },$"removed jump bar · point={selected+1}");
         Notify("Bar removed · jump kept");
     }
 

@@ -97,6 +97,13 @@ public partial class RaceCar
                 m.Front.Badge(2,new(0,y+.056f,-z-.085f),Vector3.Left,Vector3.Down,.61f,.189f);
                 Number(m,new(0,cab.Height+.014f,(cab.Front+cab.Rear)/2),Vector3.Right,Vector3.Back,.407f);
                 break;
+            case (CarClass.FunCup,_):
+                Sides(0,.666f,.594f,-.184f,.783f,.224f);
+                Top(m.Rear,1,1.284f,1.804f,.566f,.162f,.069f);
+                Top(m,2,.834f,-1.146f,.634f,.19f,.215f);
+                for(int s=-1;s<=1;s+=2)
+                    Number(m,new(.631f*s,1.035f,.461f),new(0,0,-s),new(s*.271f,-.97f,0),.191f,true);
+                break;
             case (CarClass.ClioCup,_):
                 Sides(0,.873f,.478f,-.187f,1.08f,.323f);
                 Top(m,1,.778f,-1.401f,.768f,.246f,.148f);

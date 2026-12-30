@@ -116,6 +116,7 @@ public partial class RaceCar
         {
             CarClass.ClioCup=>1.83f, CarClass.M2CS=>2.00f, CarClass.Truck=>2.48f,
             CarClass.MonsterTruck=>2.39f,CarClass.StadiumTruck=>1.97f,
+            CarClass.FunCup=>rear?1.52f:1.66f,
             CarClass.Formula=>rear?1.99f:2.08f, _=>2.04f
         };
         float level=_model switch {CarClass.MonsterTruck=>1.34f, CarClass.StadiumTruck=>.65f,

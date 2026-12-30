@@ -227,9 +227,9 @@ foreach (var circuit in examples.Concat(heathrow).Concat(antwerp))
     Console.WriteLine($"Elevation range {relief:F1} m, peak grade {steepest:P1}");
     Check(steepest < .21f, "Excessive gradient");
     if (circuit.Name == "Spa-Francorchamps")
-        Check(Math.Abs(layout.Length-7004) < 1 && relief == 97 && steepest > .12f, "Spa dimensions");
+        Check(Math.Abs(layout.Length-7004) < 1 && relief == 101.5f && steepest > .12f, "Spa dimensions");
     if (circuit.Name == "Circuit Zolder")
-        Check(Math.Abs(layout.Length-4011) < 1 && relief == 13.5f && steepest > .04f, "Zolder dimensions");
+        Check(Math.Abs(layout.Length-4011) < 1 && relief == 10.5f && steepest > .04f, "Zolder dimensions");
     Check(layout.Pit.Length > 0, "Missing pit");
     Check(layout.Pit.All(s => s.Segment == layout.PitSegment), "Pit detached from segment");
     Check(Vector2.Dot(layout.Pit[0].Tangent, layout.Pit[^1].Tangent) > .9999f, "Pit merge mismatch");

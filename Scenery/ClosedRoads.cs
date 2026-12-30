@@ -75,14 +75,32 @@ public partial class CircuitWorld
     });
     readonly System.Collections.Generic.List<V> _closedLanes=[];
 
-    void DrawSpeedwayLinks(Circuit c)
+    static readonly Lazy<Sample[][]> BrandsLinks=new(()=>Array.ConvertAll(BrandsHatch.Create(),c=>Geometry.Build(c).Road));
+    static readonly Lazy<Sample[][]> DoningtonLinks=new(()=>Array.ConvertAll(Donington.Create(),c=>Geometry.Build(c).Road));
+
+    void DrawInactiveLinks(Circuit c)
     {
         // All of a venue's routes share the same starting straight. A copy
         // moved away from it must not inherit a detached loop and two gates
         // at the old stripe.
-        var stripe=(_daytona?DaytonaLinks:IndyLinks).Value[0][0];
+        var roads=c.VenueId switch
+        {
+            BrandsHatch.Id=>BrandsLinks.Value,
+            Donington.Id=>DoningtonLinks.Value,
+            Daytona.Id=>DaytonaLinks.Value,
+            _=>IndyLinks.Value
+        };
+        var stripe=roads[0][0];
         if(_clearance.Fits(stripe.Position,stripe.Tangent,3,stripe.Width+6)) return;
-        if(_daytona)
+        if(c.VenueId is BrandsHatch.Id or Donington.Id)
+        {
+            // Pilgrims Drop and the Melbourne loop are unique to the longer
+            // layouts. Use their position so a renamed copy keeps its links.
+            bool gp=c.VenueId==BrandsHatch.Id ? c.Points.Exists(k=>k.X>400) :
+                c.Points.Exists(k=>k.X<0 && k.Y>100);
+            Inactive(roads[gp?0:1]);
+        }
+        else if(_daytona)
         {
             bool infield=c.Speedway!=SpeedwayRoute.DaytonaOval;
             Inactive(DaytonaLinks.Value[infield?0:1]);

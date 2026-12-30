@@ -17,7 +17,7 @@ function Test-GridLog([string] $File, [int] $Code) {
     $failures = 0
     $phase = ''
     $circuits = 'Briarfall Park','Porto Mare','Silver Basin','Eifel GP','Spa-Francorchamps','Circuit Zolder','Highbank Oval','Meadow Club'
-    $classes = 'Formula','GT','Truck','ClioCup','M2CS','MonsterTruck','StadiumTruck'
+    $classes = 'Formula','GT','Truck','ClioCup','M2CS','MonsterTruck','StadiumTruck','FunCup'
     for ($i = 0; $i -lt $lines.Count; $i++) {
         $line = $lines[$i]
         if ($line -match '^GRID_STAGE (switch|garage|launch|drive|capture|teardown|retired) ') {
@@ -35,13 +35,13 @@ function Test-GridLog([string] $File, [int] $Code) {
             $stints += $label
         }
         if ($line -match '^Captured Grid-') {
-            if ($line -cmatch '^Captured Grid-([0-9])-(Formula|GT|Truck|ClioCup|M2CS|MonsterTruck|StadiumTruck)$') {
+            if ($line -cmatch '^Captured Grid-([0-9])-(Formula|GT|Truck|ClioCup|M2CS|MonsterTruck|StadiumTruck|FunCup)$') {
                 $key = "$($Matches[1])-$($Matches[2])"
                 if ($declared -or $captures.ContainsKey($key)) { $inOrder = $false }
                 $captures[$key] = $true
             } else { $inOrder = $false }
         }
-        if ($line -match '^Grid probe passed\s+\u00b7\s+(24|40|56|58) stints$') {
+        if ($line -match '^Grid probe passed\s+\u00b7\s+(24|40|56|58|64|66) stints$') {
             if ($declared) { $inOrder = $false }
             $declared = [int]$Matches[1]
         }
@@ -49,11 +49,12 @@ function Test-GridLog([string] $File, [int] $Code) {
             if ($failures++ -eq 0) { $first = $i; $before = $stints.Count; $failedPhase = $phase }
         }
     }
-    # Keep historical profiles explicit. A measured seven-class grid adds two
+    # Keep historical profiles explicit. A measured grid adds two
     # monster truck stints to cover all ten bodies on the eight circuits.
     if ($PSCmdlet.ParameterSetName -eq 'Inspect' -and $declared -eq 24) { $classes = $classes[0..2] }
     if ($declared -eq 40) { $classes = $classes[0..4] }
-    $extra = if ($declared -eq 58) { 2 } else { 0 }
+    if ($declared -in 56,58) { $classes = $classes[0..6] }
+    $extra = if ($declared -in 58,66) { 2 } else { 0 }
     $expected = $circuits.Count * $classes.Count + $extra
     $summary = "$($stints.Count)/$expected stints, $($classes.Count) classes, $($captures.Count) captures, errors $failures"
     if ($failures) {
@@ -96,11 +97,10 @@ for ($run = 1; $run -le $Repeat; $run++) {
     $options = '--windowed --resolution 1280x800 --audio-driver Dummy --log-file "{0}" -- --smoke --grid-probe' -f $file
     $process = Start-Process -FilePath $exe.FullName -WorkingDirectory $exe.DirectoryName -PassThru -WindowStyle Hidden -ArgumentList $options
     try {
-        # The grid runs 56 stints plus 14 recoveries. Keep the previous
-        # per-stint allowance with a little headroom for shader compilation.
-        if (!$process.WaitForExit(780000)) {
+        # Allow for 64 stints plus 16 recoveries and shader compilation.
+        if (!$process.WaitForExit(900000)) {
             $process.Kill()
-            throw 'The packaged grid exceeded thirteen minutes.'
+            throw 'The packaged grid exceeded fifteen minutes.'
         }
         Test-GridLog $file $process.ExitCode
     } finally { $process.Dispose() }

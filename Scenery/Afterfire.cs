@@ -200,6 +200,8 @@ public partial class RaceCar
         }
         if(_model==CarClass.ClioCup)
             Mouth(new(-.465f,.158f,2.057f),Vector3.Back,.068f,.27f);
+        else if(_model==CarClass.FunCup)
+            Mouth(new(0,.204f,1.796f),Vector3.Back,.06f,.29f);
         else if(_model==CarClass.Formula && _variant!=1)
             Mouth(_variant==2?new(0,.47f,2.404f):new(0,.477f,2.339f),new(0,.09f,1),.093f,.43f);
         else for(int side=-1;side<=1;side+=2)

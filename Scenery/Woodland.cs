@@ -529,6 +529,19 @@ public partial class CircuitWorld
         foreach(var p in Watercourse.Sample(river,8))
             Reserve(_cleared,p.Position,p.Width*.5f+10);
         ReserveLandmark();
+        if(c.VenueId==BrandsHatch.Id)
+        {
+            Reserve(_cleared,new(296,185),54);
+            Reserve(_cleared,new(117,155),130);
+        }
+        if(c.VenueId==Donington.Id)
+        {
+            // From Wheatcroft Straight the sightline across the grass
+            // extends to Coppice, with woodland around the valley.
+            for(int i=0;i<8;i++) Reserve(_cleared,new(-260+i*149,-147+i*24),135);
+            Reserve(_cleared,new(385,-238),36);
+            Reserve(_cleared,new(-192,47),40);
+        }
         // Two narrow sightlines from the GP and Club descents to the same lake.
         if(c.VenueId==Kestrel.Id)
             for(int j=0;j<6;j++)
@@ -540,7 +553,7 @@ public partial class CircuitWorld
         if(c.VenueId==Monza.Id) ClearMonzaTrees();
         if(c.VenueId==Suzuka.Id)
             foreach(var p in MainStands) Reserve(_cleared,p,32);
-        if(c.VenueId is Indianapolis.Id or Daytona.Id)
+        if(c.VenueId is Indianapolis.Id or Daytona.Id or BrandsHatch.Id or Donington.Id)
         {
             foreach(var p in _closedLanes) Reserve(_cleared,p,18);
             foreach(var site in _clearance.Grandstands)

@@ -3,7 +3,7 @@ using V = System.Numerics.Vector2;
 
 namespace TrackLab;
 
-public enum CarClass { Formula=0, GT=1, Truck=2, ClioCup=3, M2CS=4, MonsterTruck=5, StadiumTruck=6 }
+public enum CarClass { Formula=0, GT=1, Truck=2, ClioCup=3, M2CS=4, MonsterTruck=5, StadiumTruck=6, FunCup=7 }
 public enum RunPlan { LongRun, Push, Qualifying }
 
 // SI units. Grip and downforce are expressed as available lateral acceleration
@@ -29,6 +29,10 @@ internal readonly record struct Vehicle(float Mass, float FuelMass, float Wheelb
             FrontDrive:true, KerbCompliance:.46f),
         CarClass.M2CS => new(1550, 59, 2.693f, .927f, 268000, 11000, 69.5f, 13.35f, 2.7f, 7, .955f, 1.12f,
             KerbCompliance:.16f),
+        // UK 1.8-litre taster car, 130 bhp and five sequential gears.
+        // Evo 3 dimensions approximate the shell. Grip and aero are game tuning.
+        CarClass.FunCup => new(740, 46, 2.41f, .87f, 97000, 4600, 53, 11.6f, .95f, 5, .845f, 1.04f,
+            KerbCompliance:.34f),
         _ => new(1320, 85, 2.8f, .98f, 455000, 11100, 80, 14.8f, 14.5f, 6, 1, 1.08f)
     };
 
@@ -41,6 +45,7 @@ internal readonly record struct Vehicle(float Mass, float FuelMass, float Wheelb
         CarClass.GT => 2.45f,
         CarClass.ClioCup => 2.03f,
         CarClass.M2CS => 2.23f,
+        CarClass.FunCup => 1.925f,
         _ => 2.63f
     };
 
@@ -48,7 +53,7 @@ internal readonly record struct Vehicle(float Mass, float FuelMass, float Wheelb
     internal static float TyreRadius(CarClass car) => car switch
     {
         CarClass.Formula=>.36f, CarClass.GT=>.335f, CarClass.Truck=>.5f,
-        CarClass.ClioCup=>.309f, CarClass.M2CS=>.325f,
+        CarClass.ClioCup=>.309f, CarClass.M2CS=>.325f, CarClass.FunCup=>.288f,
         CarClass.MonsterTruck=>.84f, CarClass.StadiumTruck=>.445f,
         _=>throw new ArgumentOutOfRangeException(nameof(car))
     };
@@ -124,6 +129,7 @@ internal readonly record struct Vehicle(float Mass, float FuelMass, float Wheelb
         CarClass.StadiumTruck => (.46f,.74f,.052f),
         CarClass.ClioCup => (.625f,.445f,.038f),
         CarClass.M2CS => (.516f,.495f,.039f),
+        CarClass.FunCup => (.44f,.415f,.034f),
         _ => (.51f,.51f,.035f)
     };
 
@@ -426,10 +432,11 @@ public sealed partial class HotLap
         // driveline on its own axle, even on lift-off and overlapping pedals.
         float tractionRamp=reverse ? 0 : Math.Clamp((Speed-5)/10,0,1);
         float baseline=front+.8f*height/_car.Wheelbase;
-        // The tall, rear-drive stadium truck unloads its rear tyres quickly.
+        // Rear-heavy vehicles unload their driven wheels under braking.
         // Add front bias as the chassis pitches, leaving initial bite intact.
         float margin=.025f;
-        if(_class==CarClass.StadiumTruck) margin+=Math.Clamp((FrontLoadShare-front)*.2f,0,.02f);
+        if(_class is CarClass.StadiumTruck or CarClass.FunCup)
+            margin+=Math.Clamp((FrontLoadShare-front)*.2f,0,.02f);
         float brakeBias=Math.Clamp(float.Lerp(baseline,FrontLoadShare,.85f)+margin,.35f,.83f);
         // Account for engine drag already braking the driven axle. Hydraulic
         // pressure stays non-negative and cannot exceed the pedal request.
@@ -478,13 +485,13 @@ public sealed partial class HotLap
                 CarClass.Truck=>.80f,
                 CarClass.MonsterTruck=>.98f,
                 CarClass.GT=>.91f,
-                CarClass.M2CS=>1f,
+                CarClass.M2CS or CarClass.FunCup=>1f,
                 _=>.875f
             };
-            // At full lock the M2's rearward load transfer could free torque
-            // even while the front wheels are sliding. Hold some reserve
-            // against the whole car's corner demand until the rack unwinds.
-            float corner=_class==CarClass.M2CS ? .96f*Math.Min(1,Math.Abs(turn)/grip) : 0;
+            // Rear-drive Cup cars can unload their fronts under power.
+            // Reserve grip for the whole turn until the rack unwinds.
+            float corner=(_class switch { CarClass.M2CS=>.96f,CarClass.FunCup=>.97f,_=>0f })
+                *Math.Min(1,Math.Abs(turn)/grip);
             float capacity=_car.FrontDrive ? PedalLimit(frontGrip,fy,reserve) : PedalLimit(rearGrip,ry,reserve,corner);
             if(_car.AllWheelDrive) capacity+=PedalLimit(frontGrip,fy,reserve);
             float traction=_car.AllWheelDrive?fx+rx:_car.FrontDrive?fx:rx;

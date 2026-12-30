@@ -126,12 +126,23 @@ public sealed partial class HotLap
         _ => "LONG RUN"
     };
 
+    public static bool CanJump(CarClass type)=>type is CarClass.MonsterTruck or CarClass.StadiumTruck;
+
+    public static Layout DrivingLayout(Circuit track,Layout layout,CarClass type)
+    {
+        if(!CanJump(type)) return Geometry.WithoutStunts(track,layout);
+        return layout.StuntsOmitted ? Geometry.Build(track) : layout;
+    }
+
     public HotLap(Circuit track, Layout layout, RaceLine line, CarClass car, RunPlan plan,
         SessionMode mode = SessionMode.PracticeDay, float? startingFuel = null)
     {
         if (!track.Closed || layout.Length <= 0 || layout.Road.Length < 3)
             throw new ArgumentException("Hot laps require a closed circuit.");
         if (!Enum.IsDefined(mode)) throw new ArgumentOutOfRangeException(nameof(mode));
+        var course=DrivingLayout(track,layout,car);
+        if(course!=layout) line=new RaceLine(track,course);
+        layout=course;
         Mode = mode;
         StartingFuel = startingFuel ?? FuelFor(layout, plan, mode);
         if (StartingFuel is not (> 0 and <= 1)) throw new ArgumentOutOfRangeException(nameof(startingFuel));

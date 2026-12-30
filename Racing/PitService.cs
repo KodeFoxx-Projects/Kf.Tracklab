@@ -10,7 +10,7 @@ public readonly record struct PitService(PitWork Reason, float Duration, int Dam
     public static float RoutineSeconds(CarClass car) => car switch
     {
         CarClass.Formula => 3.2f,
-        CarClass.GT or CarClass.ClioCup or CarClass.M2CS => 10,
+        CarClass.GT or CarClass.ClioCup or CarClass.M2CS or CarClass.FunCup => 10,
         CarClass.Truck => 13,
         CarClass.MonsterTruck => 18,
         CarClass.StadiumTruck => 11,

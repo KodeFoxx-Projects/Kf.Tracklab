@@ -23,6 +23,7 @@ public partial class RaceCar
         (CarClass.StadiumTruck,_)=>new(new(-.325f,1.834f,.041f),8,71,.08f),
         (CarClass.Truck,_)=>new(new(-.496f,2.175f,-.749f),9,68,.09f),
         (CarClass.ClioCup,_)=>new(new(-.341f,1.18f,.08f),6,68,.08f),
+        (CarClass.FunCup,_)=>new(new(0,1.145f,.068f),7,73,.08f),
         _=>new(new(-.362f,1.125f,.154f),6,68,.08f)
     };
     ShaderMaterial? _windowPaint;

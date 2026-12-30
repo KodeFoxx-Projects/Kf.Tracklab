@@ -4,7 +4,7 @@ using System.Numerics;
 namespace TrackLab;
 
 /// <summary>Norfolk airfield circuit. Common local coordinates for every
-/// layout. Corner radii and elevations are game approximations.</summary>
+/// layout. Approximate heights relative to 40 m ODN (docs/Snetterton-survey.md).</summary>
 public static class Snetterton
 {
     public const string Id="snetterton", Venue="Snetterton";
@@ -28,20 +28,38 @@ public static class Snetterton
 
     public static Circuit[] Create()
     {
+        // Keep the plan tangent while retaining the rise and fall between bends.
+        static Knot Between(Knot a,Knot b,float fraction,float height)
+        {
+            var p=Vector2.Lerp(a.Position,b.Position,fraction);
+            return new(p.X,p.Y,0,Elevation:height);
+        }
         // Senna, Riches and the two ends of the Wilson hairpin.
-        Knot[] entry=[K(548,641,410),K(130,682,114),K(107,418,34,1),K(148,416,34,1)];
+        var senna=K(548,641,410,.1f);
+        var riches=K(130,682,114,3.5f);
+        var wilson=K(107,418,34,3.6f);
+        Knot[] entry=[senna,Between(senna,riches,.55f,3.6f),riches,
+            Between(riches,wilson,.55f,4.8f),wilson,K(148,416,34,3.9f)];
         // Palmer, Agostini, Hamilton, Oggies. The short course traverses
         // these in reverse for four right turns and one left.
-        Knot[] inside=[K(168,651,116),K(486,527,33),K(488,496,31),
-            K(315,478,76,1),K(221,607,32,1),K(182,565,48,1)];
+        Knot[] inside=[K(168,651,116,4.1f),K(486,527,33,5.7f),K(488,496,31,5.8f),
+            K(315,478,76,5.5f),K(221,607,32,4.6f),K(182,565,48,5)];
         // Brundle and Nelson after the bridge, the Bomb Hole dip, long
         // loaded Coram right and the tighter Murrays left onto Senna.
-        Knot[] finish=[K(736,470,91,1),K(777,419,41,1),K(913,493,91,-2.2f),
-            K(885,687,145,1),K(737,692,116,1),K(711,604,31)];
-        var outer=Course(200,13,[..entry,K(151,446,37,1),..finish]);
-        var full=Course(300,13,[..entry,..inside,K(172,447,83,1),..finish]);
-        var shortLoop=Course(100,11.5f,[inside[1],inside[0],K(154,472,17,1),
-            K(174,471,17,1),inside[5],inside[4],inside[3],inside[2]]);
+        Knot[] finish=[K(736,470,91,4),K(777,419,41,5),K(913,493,91,3),
+            K(885,687,145,4.1f),K(737,692,116,3.3f),K(711,604,31,1.2f)];
+        var link=K(151,446,37,4.4f);
+        var williams=K(172,447,83,4.8f);
+        // The two approaches join Bentley at slightly different angles.
+        // Match eastings on the dip after Williams and the long crest.
+        Knot Bentley(Knot from,float x,float height)=>
+            Between(from,finish[0],(x-from.X)/(finish[0].X-from.X),height);
+        var outer=Course(200,13,[..entry,link,Bentley(link,-425,4.6f),Bentley(link,-51,5.8f),..finish]);
+        var full=Course(300,13,[..entry,Between(entry[^1],inside[0],.508f,5.3f),..inside,
+            williams,Bentley(williams,-425,4.6f),Bentley(williams,-51,5.8f),..finish]);
+        var firmans=K(154,472,17,4.8f);
+        var shortLoop=Course(100,11.5f,[inside[1],inside[0],Between(inside[0],firmans,.646f,5.3f),
+            firmans,K(174,471,17,5),inside[5],inside[4],inside[3],inside[2]]);
         return [full,outer,shortLoop];
     }
 
@@ -57,8 +75,8 @@ public static class Snetterton
     internal static bool SharedOrLink(int route,Sample s)=>route switch
     {
         0=>true,
-        1=>s.Segment is 3 or 4 && s.Position.X<Point(235,0).X,
-        2=>s.Segment is 1 or 2 or 3 && s.Position.Y<Point(0,535).Y,
+        1=>s.Segment is 5 or 6 && s.Position.X<Point(235,0).X,
+        2=>s.Segment is 2 or 3 or 4 && s.Position.Y<Point(0,535).Y,
         _=>false
     };
     public static bool NearRoad(Vector2 point,float radius)

@@ -22,6 +22,7 @@ public partial class RaceCar
             CarClass.StadiumTruck=>new Vector2(1.10f,2.31f),
             CarClass.ClioCup=>new Vector2(.9f,2.025f),
             CarClass.M2CS=>new Vector2(.927f,2.23f),
+            CarClass.FunCup=>new Vector2(.87f,1.925f),
             _=>new Vector2(.95f,2.27f)
         };
         bool rear=wheel is 2 or 3;

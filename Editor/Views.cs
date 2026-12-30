@@ -79,12 +79,14 @@ public partial class Studio
                 Notify("Close the circuit for a lap preview");
                 return;
             }
+            PrepareDrivingRoad();
             beforeLap = view;
             lapDistance = 0;
             paused = false;
         }
         bool resetOrbit = next == View.Orbit && view != View.Lap;
         view = next;
+        if(previous==View.Lap) RestoreDesignRoad();
         if (resetOrbit) Fit();
         else UpdateCamera();
         LogDesign($"Editor view · {previous}->{next}");

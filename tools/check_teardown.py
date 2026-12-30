@@ -24,7 +24,7 @@ def verify(game, project, folder, probe, require_garage_reload=False, mesh_lifet
         checks.append(MESH_WORKLOAD)
     log, build = run_probe(game, folder, marker, *args, project=project)
     if probe == "vehicle-stress":
-        # A legacy player and a seven-class player must each complete their own
+        # A legacy player and a current player must each complete their own
         # workload. Mixed or truncated signatures cannot pass as either one.
         lamps = re.findall(r"\b(\d+) vehicle lamp sets\b", log)
         stress = re.findall(r"\bsetups=(\d+) markings=(\d+) wheel repairs=(\d+)\b", log)
@@ -32,6 +32,8 @@ def verify(game, project, folder, probe, require_garage_reload=False, mesh_lifet
             print("Vehicle coverage: legacy 5 classes, 11 models")
         elif lamps == ["22"] and stress == [("56", "8792", "56")]:
             print("Vehicle coverage: 7 classes, 22 models")
+        elif lamps == ["23"] and stress == [("62", "9734", "62")]:
+            print("Vehicle coverage: 8 classes, 23 models")
         else:
             raise ValueError(f"{folder.name} incorrect vehicle workload")
     require(all(re.search(check, log) for check in checks), f"{folder.name} incorrect workload")

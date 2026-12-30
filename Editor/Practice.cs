@@ -16,6 +16,7 @@ public partial class Studio
     {
         if(!Selected || !track.Closed || !CornerPractice.CanStart(layout,selected))
         { Notify("Choose a rounded corner on a clear circuit."); return; }
+        PrepareDrivingRoad();
         if(guide==null) BuildLine();
         example=null;
         practice=new(track,layout,guide!,carClass,selected,driveAssist);

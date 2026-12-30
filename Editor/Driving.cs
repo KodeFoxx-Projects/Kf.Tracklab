@@ -64,16 +64,24 @@ public partial class Studio
         SyncPaint();
         QueueRedraw();
     }
+    // A session borrows a class-specific surface. Keep the saved design and
+    // undo stack intact, then return to the full editable road on exit.
+    void PrepareDrivingRoad()
+    {
+        var road=HotLap.DrivingLayout(track,layout,carClass);
+        if(road!=layout) Rebuild(prepared:road);
+    }
+
+    void RestoreDesignRoad()
+    {
+        if(layout.StuntsOmitted) Rebuild();
+    }
+
     void PrepareRace()
     {
         if (!track.Closed || layout.Length<10) { Notify("Close the circuit before starting a hotlap"); return; }
         if (layout.Conflict is { } problem) { Notify(ConflictAdvice(problem)); return; }
         if (layout.Pit.Length<2) { Notify("Give the pit lane a straight of at least 72 m"); return; }
-        if (track.Points.Exists(p=>p.JumpBar) && Geometry.ProfileError(track,layout) is { } advice)
-        {
-            Notify(advice);
-            return;
-        }
         autopilot=true;
         Open(Dialog.Setup);
         inspectDriver=false;
@@ -94,9 +102,11 @@ public partial class Studio
         var set=plan==null?SelectedCompound:plan.Manual??SuggestedAt(water);
         if(practice==null && !Vehicle.CanLaunch(layout,carClass,program,set,water,mode,fuel))
         {
+            RestoreDesignRoad();
             Notify("Pit lane too steep. Flatten the pit straight or choose another car.");
             return;
         }
+        PrepareDrivingRoad();
         ulong sessionStart=Time.GetTicksUsec();
         frameTimings.NewSession();
         liveTape?.Clear();
@@ -227,6 +237,7 @@ public partial class Studio
         livePlume.Clear();
         route.Visible=showGuide;
         view=returnView;
+        RestoreDesignRoad();
         UpdateCamera();
         LeaveFirstDrive(drill);
         QueueRedraw();
@@ -848,7 +859,7 @@ public partial class Studio
             CarClass.Truck=>(1.21f,.54f,.38f),
             CarClass.MonsterTruck=>(1.49f,1.18f,.31f),
             CarClass.StadiumTruck=>(1.13f,.39f,.08f),
-            CarClass.ClioCup=>(1.01f,.31f,-.37f),
+            CarClass.ClioCup or CarClass.FunCup=>(1.01f,.31f,-.37f),
             _=>(1.05f,.14f,-.16f)
         };
         var (reach,rise,along,focus)=take switch
@@ -974,7 +985,7 @@ public partial class Studio
                 CarClass.MonsterTruck=>(11.8f,5.76f,.48f),
                 CarClass.StadiumTruck=>(9.2f,4.19f,.11f),
                 CarClass.Truck=>(10.5f,4.48f,-.15f),
-                CarClass.ClioCup or CarClass.M2CS=>(7.8f,3.5f,-.29f),
+                CarClass.ClioCup or CarClass.M2CS or CarClass.FunCup=>(7.8f,3.5f,-.29f),
                 _=>(8.4f,3.26f,-.51f)
             };
             // Climb with a jump while keeping some landing area in sight.

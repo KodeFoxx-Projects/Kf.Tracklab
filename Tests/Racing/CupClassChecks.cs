@@ -12,11 +12,13 @@ internal static class CupClassChecks
     public static void Run()
     {
         Check((int)CarClass.Formula==0 && (int)CarClass.GT==1 && (int)CarClass.Truck==2 &&
-            (int)CarClass.ClioCup==3 && (int)CarClass.M2CS==4,"preserve saved class IDs");
+            (int)CarClass.ClioCup==3 && (int)CarClass.M2CS==4 && (int)CarClass.MonsterTruck==5 &&
+            (int)CarClass.StadiumTruck==6 && (int)CarClass.FunCup==7,"preserve saved class IDs");
         var clio=Vehicle.For(CarClass.ClioCup);
         var bmw=Vehicle.For(CarClass.M2CS);
         var gt=Vehicle.For(CarClass.GT);
-        Check(clio is {Power:149000,Gears:5,FrontDrive:true} && bmw is {Power:268000,Gears:7,FrontDrive:false},
+        Check(clio is {Power:149000,Gears:5,FrontDrive:true} && bmw is {Power:268000,Gears:7,FrontDrive:false} &&
+            Vehicle.For(CarClass.FunCup) is {Mass:740,Power:97000,Gears:5,FrontDrive:false,AllWheelDrive:false},
             "engine and gearbox choices");
         Check(clio.Patch(Surface.Kerb).grip>bmw.Patch(Surface.Kerb).grip &&
             bmw.Patch(Surface.Kerb).grip>gt.Patch(Surface.Kerb).grip &&
@@ -47,10 +49,12 @@ internal static class CupClassChecks
         }
         hatch=Accelerate(CarClass.ClioCup);
         coupe=Accelerate(CarClass.M2CS);
+        var fun=Accelerate(CarClass.FunCup);
         Check(hatch.FrontUtilisation>hatch.RearUtilisation && hatch.FrontTyreTemp>hatch.RearTyreTemp &&
+            fun.RearUtilisation>fun.FrontUtilisation && fun.RearTyreTemp>fun.FrontTyreTemp &&
             coupe.RearUtilisation>coupe.FrontUtilisation && coupe.RearTyreTemp>coupe.FrontTyreTemp,
             "power and heat follow the driven axle");
         Check(coupe.Speed>hatch.Speed+1,"relative two-second acceleration");
-        Console.WriteLine($"Cup class defaults, kerbs, power and temperature passed · 2 s exit {hatch.Speed*3.6:F1} / {coupe.Speed*3.6:F1} km/h.");
+        Console.WriteLine($"Cup class defaults, kerbs, power and temperature passed · 2 s exit Clio {hatch.Speed*3.6:F1}, M2 {coupe.Speed*3.6:F1}, Fun Cup {fun.Speed*3.6:F1} km/h.");
     }
 }

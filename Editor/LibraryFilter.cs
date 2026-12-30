@@ -28,11 +28,12 @@ public partial class Studio
     {
         // Sort only the library view. Race and benchmark indices and the
         // original layout order at each venue stay stable.
-        libraryCircuits??=[..examples,airfield[0],city[0],snetterton[0],kyalami,suzuka,kestrel[0],monza[0],fiorano[0],lommel[0],indianapolis[0],daytona[0]];
+        libraryCircuits??=[..examples,airfield[0],city[0],snetterton[0],kyalami,suzuka,kestrel[0],monza[0],fiorano[0],lommel[0],indianapolis[0],daytona[0],
+            brandsHatch[0],donington[0]];
         string query=libraryQuery.Trim();
         bool Match(Circuit c)=>c.Name.Contains(query,StringComparison.OrdinalIgnoreCase) ||
             c.VenueName?.Contains(query,StringComparison.OrdinalIgnoreCase)==true;
-        var venues=libraryCircuits.Where(c=>Match(c) || c.VenueId!=null &&
+        var venues=libraryCircuits.Where(c=>Match(c) || c.VenueId==Lommel.Id && Lommel.Pad.Contains(query,StringComparison.OrdinalIgnoreCase) || c.VenueId!=null &&
             StockCircuits.Any(route=>route.VenueId==c.VenueId && Match(route)));
         var files=libraryFiles.Where(Match);
         var names=StringComparer.OrdinalIgnoreCase;

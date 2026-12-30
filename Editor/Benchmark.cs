@@ -109,7 +109,7 @@ public partial class Studio
         var centre=displayCar!.Position;
         var aim=centre+Vector3.Up*(carClass switch {
             CarClass.MonsterTruck=>1.25f, CarClass.StadiumTruck=>.96f,
-            CarClass.Truck=>1.03f, CarClass.ClioCup=>.73f, CarClass.M2CS=>.69f,
+            CarClass.Truck=>1.03f, CarClass.ClioCup=>.73f, CarClass.M2CS or CarClass.FunCup=>.69f,
             CarClass.GT=>.59f, _=>.48f
         });
         float along, across, height, fov;

@@ -10,7 +10,8 @@ internal sealed record PostcardScene(Circuit Course,Layout Layout)
     // Older examples lack venue IDs. Preserve their original landmarks
     // through a rename without putting the user's title into the cache key.
     static readonly Circuit[] templates=[..Examples.All(),..Heathrow.Create(),..Antwerp.Create(),..Snetterton.Create(),
-        Kyalami.Create(),Suzuka.Create(),Kestrel.GrandPrix(),Kestrel.Club(),..Monza.Create(),..Fiorano.Create(),..Lommel.Create(),..Daytona.All(),..Indianapolis.All()];
+        Kyalami.Create(),Suzuka.Create(),Kestrel.GrandPrix(),Kestrel.Club(),..Monza.Create(),..Fiorano.Create(),..Lommel.Create(),
+        ..Daytona.All(),..Indianapolis.All(),..BrandsHatch.Create(),..Donington.Create()];
 
     internal static PostcardScene? Build(Circuit course)
     {
@@ -18,7 +19,7 @@ internal sealed record PostcardScene(Circuit Course,Layout Layout)
         if(layout.Road.Length<2 || layout.Length<1) return null;
         course.Name="";
         course.VenueName=null;
-        if(course.VenueId is not (Heathrow.Id or Antwerp.Id or Snetterton.Id or Kyalami.Id or Suzuka.Id or Kestrel.Id or Monza.Id or Fiorano.Id or Lommel.Id or Daytona.Id or Indianapolis.Id)) course.VenueId=null;
+        if(course.VenueId is not (Heathrow.Id or Antwerp.Id or Snetterton.Id or Kyalami.Id or Suzuka.Id or Kestrel.Id or Monza.Id or Fiorano.Id or Lommel.Id or BrandsHatch.Id or Donington.Id or Daytona.Id or Indianapolis.Id)) course.VenueId=null;
         foreach(var template in templates)
         {
             if(template.Points.Count!=course.Points.Count || !course.Closed || template.VenueId!=course.VenueId)
@@ -33,10 +34,14 @@ internal sealed record PostcardScene(Circuit Course,Layout Layout)
     internal void Frame(CircuitWorld world,Camera3D camera)
     {
         camera.SetPerspective(38,.35f,4500);
-        // Show the section that distinguishes each speedway route. Build
+        // Show the section that distinguishes each route. Build
         // restores these names only for a matching path. The oval at Indy
         // keeps the landmark view of the pagoda.
         (Vector3 eye,Vector3 target)? section=Course.Name switch {
+            BrandsHatch.Indy => (new(78,79,-76),new(245,13,-12)),
+            BrandsHatch.GrandPrix => (new(298,76,281),new(291,9,147)),
+            Donington.National => (new(-126,87,-396),new(-327,25,-262)),
+            Donington.GrandPrix => (new(-296,99,235),new(-151,26,118)),
             "Daytona Speedway" => (new(-119,32,356),new(14,3,436)),
             "Daytona Sports Car" => (new(-132,77,-244),new(-209,0,-365)),
             "Daytona NASCAR Road 2021" => (new(-487,61,321),new(-407,0,254)),

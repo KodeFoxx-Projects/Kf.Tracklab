@@ -125,37 +125,37 @@ public static class Examples
             PitSegment = 0,
             Points = new()
             {
-                // Approximate profile relative to Stavelot (373 m). The pit
+                // SPW LiDAR, relative to 367 m DNG. See docs/Belgian-elevations.md. The pit
                 // straight is levelled. Compound turns use separate editable arcs.
                 // Pit exit to La Source
                 new(-510, -239, 22, Elevation: 46),
                 new(-1143, -46, 24, Elevation: 46),
-                new(-899, -298, 236, Elevation: 37),
+                new(-899, -298, 236, Elevation: 40.5f),
                 // Eau Rouge, Raidillon and Kemmel
-                new(-554, -460, 131, Elevation: 18),
-                new(-461, -549, 100, Elevation: 30),
-                new(-342, -536, 134, Elevation: 45),
-                new(-48, -628, 212, Elevation: 72),
+                new(-554, -460, 131, Elevation: 22.5f),
+                new(-461, -549, 100, Elevation: 32.5f),
+                new(-342, -536, 134, Elevation: 45.5f),
+                new(-48, -628, 212, Elevation: 60),
                 // Les Combes and Malmedy
-                new(799, -667, 54, Elevation: 93),
-                new(830, -562, 54, Elevation: 96),
-                new(968, -584, 84, Elevation: 97),
+                new(799, -667, 54, Elevation: 97),
+                new(830, -562, 54, Elevation: 101.5f),
+                new(968, -584, 84, Elevation: 101.5f),
                 // Bruxelles, No Name and Pouhon
-                new(1143, -101, 36, Elevation: 79),
-                new(854, -373, 92, Elevation: 58),
-                new(365, -379, 143, Elevation: 25),
-                new(341, -164, 117, Elevation: 14),
+                new(1143, -101, 36, Elevation: 84.5f),
+                new(854, -373, 92, Elevation: 64),
+                new(365, -379, 143, Elevation: 28.5f),
+                new(341, -164, 117, Elevation: 15),
                 // Fagnes, Stavelot and Paul Frère
-                new(741, 138, 71, Elevation: 4),
-                new(607, 274, 65, Elevation: 3),
-                new(814, 522, 76, Elevation: 2),
+                new(741, 138, 71, Elevation: 10),
+                new(607, 274, 65, Elevation: 10.5f),
+                new(814, 522, 76, Elevation: 4),
                 new(601, 668, 136, Elevation: 0),
-                new(369, 427, 272, Elevation: 6),
+                new(369, 427, 272, Elevation: 11),
                 // Blanchimont and Bus Stop
                 new(244, -23, 226, Elevation: 18),
-                new(37, -161, 189, Elevation: 25),
-                new(-230, -110, 246, Elevation: 33),
-                new(-521, -139, 23, Elevation: 43)
+                new(37, -161, 189, Elevation: 26),
+                new(-230, -110, 246, Elevation: 32),
+                new(-521, -139, 23, Elevation: 42)
             }
         },
         new Circuit
@@ -168,31 +168,31 @@ public static class Examples
             PitSegment = 0,
             Points = new()
             {
-                // Two collinear handles model crests without adding extra turns.
+                // DHMV II DTM relative to 31 m TAW. Two collinear handles model crests.
                 // Main straight, Eerste Linkse and Sterrenwacht
-                new(144, 86, 26, Elevation: 3),
-                new(-507, 121, 65, Elevation: 3),
-                new(-510, 484, 84, Elevation: 1.5f),
+                new(144, 86, 26, Elevation: 6),
+                new(-507, 121, 65, Elevation: 6),
+                new(-510, 484, 84, Elevation: 0),
                 // Kanaalbocht and Lucien Bianchi
                 new(-734, 383, 108, Elevation: 0),
-                new(-713, 26, 88, Elevation: 0.6f),
+                new(-713, 26, 88, Elevation: 1),
                 // Kleine Chicane and the crest before Sacramentsheuvel
-                new(-103, -24, 35, Elevation: 6.6f),
-                new(-69, -99, 34, Elevation: 8.5f),
-                new(70, -177, 150, Elevation: 13.5f),
-                new(209, -255, 170, Elevation: 7.6f),
+                new(-103, -24, 35, Elevation: 5.75f),
+                new(-69, -99, 34, Elevation: 6),
+                new(70, -177, 150, Elevation: 10.5f),
+                new(209, -255, 170, Elevation: 2.75f),
                 // Villeneuve and Terlamen
-                new(270, -407, 28, Elevation: 2.4f),
-                new(348, -417, 21, Elevation: 1.6f),
-                new(361, -470, 24, Elevation: 1.4f),
-                new(516, -484, 90, Elevation: 3.1f),
+                new(270, -407, 28, Elevation: 1.5f),
+                new(348, -417, 21, Elevation: 1.75f),
+                new(361, -470, 24, Elevation: 1.25f),
+                new(516, -484, 90, Elevation: 1.25f),
                 // Crest and descent to Bolderberg
-                new(626, -248.5f, 130, Elevation: 9.5f),
-                new(736, -13, 36, Elevation: 0),
+                new(626, -248.5f, 130, Elevation: 5),
+                new(736, -13, 36, Elevation: 3),
                 // Jochen Rindt and the Jacky Ickx chicane
-                new(625, -22, 82, Elevation: 0.5f),
-                new(557, -1, 82, Elevation: 1.2f),
-                new(153, 4, 24, Elevation: 3)
+                new(625, -22, 82, Elevation: 3.25f),
+                new(557, -1, 82, Elevation: 3.5f),
+                new(153, 4, 24, Elevation: 5.5f)
             }
         },
         new Circuit

@@ -12,7 +12,7 @@ static class BotSurvey
         var circuits = Examples.All().Concat(Heathrow.Create()).Concat(Antwerp.Create()).Concat(Snetterton.Create())
             .Append(Kyalami.Create()).Append(Suzuka.Create()).Append(Kestrel.GrandPrix()).Append(Kestrel.Club())
             .Concat(Monza.Create()).Concat(Fiorano.Create()).Concat(Lommel.Create())
-            .Concat(Indianapolis.All()).Concat(Daytona.All());
+            .Concat(Indianapolis.All()).Concat(Daytona.All()).Concat(BrandsHatch.Create()).Concat(Donington.Create());
         var cars = Enum.GetValues<CarClass>().Where(c => filters.Length < 2 ||
             c.ToString().Equals(filters[1], StringComparison.OrdinalIgnoreCase)).ToArray();
         if (cars.Length == 0) throw new ArgumentException("Unknown car class");

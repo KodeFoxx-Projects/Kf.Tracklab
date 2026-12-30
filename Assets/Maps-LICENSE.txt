@@ -1,0 +1,32 @@
+TrackLab circuit maps and elevation data
+
+Spa-Francorchamps
+Source : Service public de Wallonie (SPW) - Relief de la Wallonie - Modèle Numérique de Terrain (MNT) 2021-2022 (2024-01-23)
+https://geodata.wallonie.be/id/a004e570-99d6-4fe5-b83d-49b774409278
+Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+
+Circuit Zolder
+Bron: Digitaal Vlaanderen
+Digitaal Hoogtemodel Vlaanderen II, DTM, raster, 1 m (2013–2015)
+https://metadata.vlaanderen.be/srv/api/records/f52b1a13-86bc-4b64-8256-88cc0d1a8735
+Modellicentie voor gratis hergebruik v1.0
+https://data.vlaanderen.be/id/licentie/modellicentie-gratis-hergebruik/v1.0
+
+TrackLab adapted terrain samples to the existing circuit layouts, shifted
+them to local height references, rounded them and levelled the pit straights.
+
+Brands Hatch and Donington Park
+Map data © OpenStreetMap contributors
+https://www.openstreetmap.org/copyright
+Open Database Licence 1.0
+https://opendatacommons.org/licenses/odbl/1-0/
+Derived coordinate data are supplied in Core/BrandsHatch.cs, Core/Donington.cs
+and Scenery/BritishCircuits.cs in the TrackLab source tree.
+
+Environment Agency LIDAR Composite DTM 2022, 1 m, tiles TQ5560 and SK4025
+© Environment Agency copyright and/or database right 2022. All rights reserved.
+https://environment.data.gov.uk/dataset/13787b9a-26a4-4775-8523-806d13af58fc
+Open Government Licence v3.0
+https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/
+TrackLab sampled the fitted centreline and rounded relative heights to 0.1 m.
