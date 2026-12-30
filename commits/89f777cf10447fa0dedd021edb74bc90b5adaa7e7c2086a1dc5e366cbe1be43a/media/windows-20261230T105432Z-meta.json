@@ -1,0 +1,15 @@
+{
+  "schema": "tracklab-qa-media-v1",
+  "sha": "89f777cf10447fa0dedd021edb74bc90b5adaa7e7c2086a1dc5e366cbe1be43a",
+  "platform": "windows",
+  "recordedAtUtc": "20261230T105432Z",
+  "caption": "Windows Preview 130AK, 1280x800. Isolated incident replay and pickup on three circuits. Heathrow Formula front lift shows the unsupported clamp before correction.",
+  "files": [
+    "commits/89f777cf10447fa0dedd021edb74bc90b5adaa7e7c2086a1dc5e366cbe1be43a/media/windows-20261230T105432Z-Carrier-Antwerp-Demo-GT-46.png",
+    "commits/89f777cf10447fa0dedd021edb74bc90b5adaa7e7c2086a1dc5e366cbe1be43a/media/windows-20261230T105432Z-Carrier-Heathrow-Demo-Formula-24.png",
+    "commits/89f777cf10447fa0dedd021edb74bc90b5adaa7e7c2086a1dc5e366cbe1be43a/media/windows-20261230T105432Z-Carrier-Heathrow-Demo-Formula-27.png",
+    "commits/89f777cf10447fa0dedd021edb74bc90b5adaa7e7c2086a1dc5e366cbe1be43a/media/windows-20261230T105432Z-Carrier-Heathrow-Demo-GT-24.png",
+    "commits/89f777cf10447fa0dedd021edb74bc90b5adaa7e7c2086a1dc5e366cbe1be43a/media/windows-20261230T105432Z-Incident-Antwerp-Demo-GT-14.png",
+    "commits/89f777cf10447fa0dedd021edb74bc90b5adaa7e7c2086a1dc5e366cbe1be43a/media/windows-20261230T105432Z-Incident-Zolder-Input-Formula-16.png"
+  ]
+}
