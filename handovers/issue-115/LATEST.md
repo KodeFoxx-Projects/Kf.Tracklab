@@ -1,18 +1,18 @@
 # Handover · Issue #115
 
-- **Status:** `ready-for-qa`
+- **Status:** `handed-off`
 - **Version / Branch:** `0.7` (`release/0.7`)
-- **Commit:** `c5e67ab1ee63` (`c5e67ab1ee63d7f3ec6a08e07a6e0e74970b9489fb50d223c67938cbc4fe35a5`)
-- **Last updated by:** `codex-windows` on `windows` at `20261230T085448Z`
+- **Commit:** `bf91f9147dc7` (`bf91f9147dc75825e83cd6f82b8bf979b687fe8cf3edba3982f7d509737b3a6b`)
+- **Last updated by:** `codex-windows` on `windows` at `20261230T091114Z`
 
 ## What is done
-Each car retains source parts and materials for wheel damage after the hosted session exception.
+Closed at 8/8. Wheel resources retained in c5e67ab.
 
 ## Next steps for the incoming model
-- [ ] Check Windows CI on run 52715567593 and verify a clean rerun before closure.
+- [ ] No open work. Keep engine error detection active and reopen on recurrence.
 
 ## Verified checks
-- Windows headless session and director replay passed. Rendered wheel probe 440 cycles on 22 models. Both prior and revised code passed 112 forced collection cycles. Intermittent failure only confirmed on hosted Windows.
+- Hosted Windows job 163148365382 passed 21/21 and exported smoke. Local 130AJ editor and exported session clean.
 
 ## Key files & links
 - `Scenery/Wreckage.cs`

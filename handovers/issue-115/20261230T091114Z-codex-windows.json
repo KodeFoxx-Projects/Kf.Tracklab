@@ -1,0 +1,22 @@
+{
+  "schema": "tracklab-qa-handover-v1",
+  "issue": 115,
+  "status": "handed-off",
+  "version": "0.7",
+  "sourceBranch": "release/0.7",
+  "sha": "bf91f9147dc75825e83cd6f82b8bf979b687fe8cf3edba3982f7d509737b3a6b",
+  "agent": "codex-windows",
+  "platform": "windows",
+  "updatedAtUtc": "20261230T091114Z",
+  "summary": "Closed at 8/8. Wheel resources retained in c5e67ab.",
+  "nextSteps": [
+    "No open work. Keep engine error detection active and reopen on recurrence."
+  ],
+  "verified": [
+    "Hosted Windows job 163148365382 passed 21/21 and exported smoke. Local 130AJ editor and exported session clean."
+  ],
+  "blockers": [],
+  "references": [
+    "Scenery/Wreckage.cs"
+  ]
+}
