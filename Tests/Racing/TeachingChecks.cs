@@ -79,10 +79,14 @@ static class TeachingChecks
                 if(track.Name=="Circuit Zolder" && car==CarClass.GT)
                     Check(test.Choices.GetValueOrDefault(0)==LineChoice.VLine,"V-line verified in a complete GT lap");
                 if(track.Name=="Circuit Zolder" && car==CarClass.Formula)
-                    Check(test.Choices.GetValueOrDefault(11)==LineChoice.LateApex &&
-                        test.Choices.GetValueOrDefault(6)==LineChoice.Kerb &&
-                        !test.Choices.ContainsKey(10) && test.Baseline-test.Trial>.5f,
-                        "T6 kerb and T10 late apex improve Zolder without stacking T9");
+                {
+                    // The updated elevation favours T9 over T10. The two
+                    // linked alternatives must never be stacked.
+                    bool t9=test.Choices.GetValueOrDefault(10)==LineChoice.LateApex && !test.Choices.ContainsKey(11);
+                    bool t10=test.Choices.GetValueOrDefault(11)==LineChoice.LateApex && !test.Choices.ContainsKey(10);
+                    Check((t9 || t10) && test.Choices.GetValueOrDefault(6)==LineChoice.Kerb &&
+                        test.Baseline-test.Trial>.5f,"Zolder T6 kerb and one late apex at T9 or T10");
+                }
                 // Time the reference even when no drill earned a full-lap
                 // trial. A skipped comparison should never print a zero lap.
                 (float third,float total) LearnedStint(bool trial)

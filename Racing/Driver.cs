@@ -131,7 +131,15 @@ public sealed partial class HotLap
         if(section.SlideLap==Lap || i==_observing && _scriptedMiss) return;
         bool wet=TrackWetness>=.18f;
         if(Lap>1 && section.SlideLap==Lap-1 && section.SlideOrder==Order && section.SlideWet==wet)
-            EaseApproach(ref _memory[(i+_memory.Length-1)%_memory.Length]);
+        {
+            // When a push lap repeatedly slips on a planned acceleration,
+            // trim the learned exit bonus instead of slowing the entry again.
+            int next=(i+1)%_memory.Length;
+            float target=SpeedAt(_road.Distance);
+            bool easeExit=Order==PaceOrder.Push && _memory[next].Adjustment>=.075f &&
+                Speed>=target-2 && SpeedAt(_road.Distance+24)>target+2;
+            EaseApproach(ref _memory[easeExit?next:(i+_memory.Length-1)%_memory.Length]);
+        }
         section.SlideLap=Lap;
         section.SlideOrder=Order;
         section.SlideWet=wet;
