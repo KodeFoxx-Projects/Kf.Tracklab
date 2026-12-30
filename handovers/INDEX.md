@@ -5,5 +5,6 @@ handover via `tools/qa_sync.py handover` before ending a session or switching ma
 
 | Issue | Status | Version | Commit | Agent | Updated (UTC) | Next Step |
 | --- | --- | --- | --- | --- | --- | --- |
+| [#115](issue-115/LATEST.md) | `ready-for-qa` | `0.7` | `c5e67ab1ee` | `codex-windows` | `20261230T085505Z` | Check Windows CI on run 52715567593 and verify a clean rerun before closure. |
 | [#307](issue-307/LATEST.md) | `active` | `0.7` | `c5e67ab1ee` | `codex-windows` | `20261230T085459Z` | Finish deliberate barrier jumps and check safe approaches, simulation rates, replay and recovery. Keep engineering checks 3 and 4 open. |
 | [#313](issue-313/LATEST.md) | `ready-for-qa` | `0.7` | `321bce9165` | `codex-windows` | `20261230T081017Z` | Check release CI including Apple Silicon ZIP, compare matched GPU sessions against 9606f42 and finish radio DSP review. |
