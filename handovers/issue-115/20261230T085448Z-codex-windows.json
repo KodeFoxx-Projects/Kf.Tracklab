@@ -1,0 +1,22 @@
+{
+  "schema": "tracklab-qa-handover-v1",
+  "issue": 115,
+  "status": "ready-for-qa",
+  "version": "0.7",
+  "sourceBranch": "release/0.7",
+  "sha": "c5e67ab1ee63d7f3ec6a08e07a6e0e74970b9489fb50d223c67938cbc4fe35a5",
+  "agent": "codex-windows",
+  "platform": "windows",
+  "updatedAtUtc": "20261230T085448Z",
+  "summary": "Each car retains source parts and materials for wheel damage after the hosted session exception.",
+  "nextSteps": [
+    "Check Windows CI on run 52715567593 and verify a clean rerun before closure."
+  ],
+  "verified": [
+    "Windows headless session and director replay passed. Rendered wheel probe 440 cycles on 22 models. Both prior and revised code passed 112 forced collection cycles. Intermittent failure only confirmed on hosted Windows."
+  ],
+  "blockers": [],
+  "references": [
+    "Scenery/Wreckage.cs"
+  ]
+}
