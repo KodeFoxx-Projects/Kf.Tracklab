@@ -1,0 +1,12 @@
+{
+  "schema": "tracklab-qa-media-v1",
+  "sha": "f0e57afee050ad53394ee2c79f4e12083734717f88cfd0409a21db7f9ccb8d93",
+  "platform": "windows",
+  "recordedAtUtc": "20261231T115421Z",
+  "caption": "Windows Unreal 5.9 development. Three frames of the head-up display free GT trial at 1440x900. Approach, release, separation. Synthetic test range.",
+  "files": [
+    "commits/f0e57afee050ad53394ee2c79f4e12083734717f88cfd0409a21db7f9ccb8d93/media/windows-20261231T115421Z-FlightClip-Range-GT-0072.png",
+    "commits/f0e57afee050ad53394ee2c79f4e12083734717f88cfd0409a21db7f9ccb8d93/media/windows-20261231T115421Z-FlightClip-Range-GT-0110.png",
+    "commits/f0e57afee050ad53394ee2c79f4e12083734717f88cfd0409a21db7f9ccb8d93/media/windows-20261231T115421Z-FlightClip-Range-GT-0151.png"
+  ]
+}
