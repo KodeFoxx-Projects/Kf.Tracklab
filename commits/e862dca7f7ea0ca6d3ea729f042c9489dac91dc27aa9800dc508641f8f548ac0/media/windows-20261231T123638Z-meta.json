@@ -1,0 +1,17 @@
+{
+  "schema": "tracklab-qa-media-v1",
+  "sha": "e862dca7f7ea0ca6d3ea729f042c9489dac91dc27aa9800dc508641f8f548ac0",
+  "platform": "windows",
+  "recordedAtUtc": "20261231T123638Z",
+  "caption": "Windows Unreal Development, 1440 by 900, isolated profiles. Matched workshop chase before and after, plan, 3D, alternate camera and GT session menu comparison.",
+  "files": [
+    "commits/e862dca7f7ea0ca6d3ea729f042c9489dac91dc27aa9800dc508641f8f548ac0/media/windows-20261231T123638Z-Draft-ScreenShot00002.png",
+    "commits/e862dca7f7ea0ca6d3ea729f042c9489dac91dc27aa9800dc508641f8f548ac0/media/windows-20261231T123638Z-Ground-ScreenShot00002.png",
+    "commits/e862dca7f7ea0ca6d3ea729f042c9489dac91dc27aa9800dc508641f8f548ac0/media/windows-20261231T123638Z-Ground-ScreenShot00003.png",
+    "commits/e862dca7f7ea0ca6d3ea729f042c9489dac91dc27aa9800dc508641f8f548ac0/media/windows-20261231T123638Z-Ground-ScreenShot00001.png",
+    "commits/e862dca7f7ea0ca6d3ea729f042c9489dac91dc27aa9800dc508641f8f548ac0/media/windows-20261231T123638Z-Ground-ScreenShot00000.png",
+    "commits/e862dca7f7ea0ca6d3ea729f042c9489dac91dc27aa9800dc508641f8f548ac0/media/windows-20261231T123638Z-Style-ScreenShot00000.png",
+    "commits/e862dca7f7ea0ca6d3ea729f042c9489dac91dc27aa9800dc508641f8f548ac0/media/windows-20261231T123638Z-Style-ScreenShot00001.png",
+    "commits/e862dca7f7ea0ca6d3ea729f042c9489dac91dc27aa9800dc508641f8f548ac0/media/windows-20261231T123638Z-SelectGt-ScreenShot00000.png"
+  ]
+}
