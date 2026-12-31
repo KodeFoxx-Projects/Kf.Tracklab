@@ -15,4 +15,4 @@ handover via `tools/qa_sync.py handover` before ending a session or switching ma
 | [#321](issue-321/LATEST.md) | `handed-off` | `0.7` | `95422873ba` | `codex-windows` | `20261230T173534Z` | Use stable 0.7 for listening feedback in 195. |
 | [#322](issue-322/LATEST.md) | `handed-off` | `0.7` | `95422873ba` | `codex-windows` | `20261230T173539Z` | Use v0.7 as the baseline for 0.8. |
 | [#323](issue-323/LATEST.md) | `handed-off` | `0.7` | `55e53a8944` | `codex-windows` | `20261230T111346Z` | Keep hands-on crash comparison open under 195 P48. |
-| [#324](issue-324/LATEST.md) | `handed-off` | `0.8` | `a31d9dffb0` | `codex-windows` | `20261231T093446Z` | Start 326 and 327 for the first packaged lap in 328. Match the 2025-2026 art standard across all assets. Include captioned screenshots and contact measurements for 335. |
+| [#324](issue-324/LATEST.md) | `handed-off` | `0.8` | `2487b99b1d` | `codex-windows` | `20261231T105024Z` | Connect the per-part state to Chaos contacts for the Fun Cup, fit per-vehicle bindings and compare actual intact, lamp failure and release in the player with measured work. Run the same case on a Mac. |
