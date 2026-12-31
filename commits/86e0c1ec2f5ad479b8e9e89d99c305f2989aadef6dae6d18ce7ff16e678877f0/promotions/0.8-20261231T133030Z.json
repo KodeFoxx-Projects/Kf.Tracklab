@@ -1,0 +1,11 @@
+{
+  "schema": "tracklab-qa-promotion-v1",
+  "version": "0.8",
+  "sha": "86e0c1ec2f5ad479b8e9e89d99c305f2989aadef6dae6d18ce7ff16e678877f0",
+  "fromBranch": "qa/0.8",
+  "toBranch": "qa/main",
+  "promotedAtUtc": "20261231T133030Z",
+  "platform": "windows",
+  "linkedArtifacts": [],
+  "note": "Unreal Windows development checkpoint. 12 UE checks and two guided rivals completed dry and wet Indy. Development Game receipt excludes editor tools. Shipping replacement under review."
+}
