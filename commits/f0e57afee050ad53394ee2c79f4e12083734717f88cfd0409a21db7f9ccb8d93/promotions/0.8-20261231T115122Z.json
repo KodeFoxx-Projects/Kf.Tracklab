@@ -1,0 +1,11 @@
+{
+  "schema": "tracklab-qa-promotion-v1",
+  "version": "0.8",
+  "sha": "f0e57afee050ad53394ee2c79f4e12083734717f88cfd0409a21db7f9ccb8d93",
+  "fromBranch": "qa/0.8",
+  "toBranch": "qa/main",
+  "promotedAtUtc": "20261231T115122Z",
+  "platform": "windows",
+  "linkedArtifacts": [],
+  "note": "Unreal Windows development checkpoint. Six automation cases, GT impact and guided Fun Cup Indy lap. GP performance and packaging remain open."
+}
