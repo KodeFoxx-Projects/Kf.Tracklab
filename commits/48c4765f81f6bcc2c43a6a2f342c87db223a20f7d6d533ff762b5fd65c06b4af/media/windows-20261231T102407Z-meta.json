@@ -1,0 +1,25 @@
+{
+  "schema": "tracklab-qa-media-v1",
+  "sha": "48c4765f81f6bcc2c43a6a2f342c87db223a20f7d6d533ff762b5fd65c06b4af",
+  "platform": "windows",
+  "recordedAtUtc": "20261231T102407Z",
+  "caption": "Windows. TrackLab GT concept 1586x992. GT files are Blender development renders. UE files are 1280x800 Unreal D3D12 offscreen development captures of a stationary inspection model, separate from benchmark samples.",
+  "files": [
+    "commits/48c4765f81f6bcc2c43a6a2f342c87db223a20f7d6d533ff762b5fd65c06b4af/media/windows-20261231T102407Z-Approved-GT.png",
+    "commits/48c4765f81f6bcc2c43a6a2f342c87db223a20f7d6d533ff762b5fd65c06b4af/media/windows-20261231T102407Z-GT-Front.png",
+    "commits/48c4765f81f6bcc2c43a6a2f342c87db223a20f7d6d533ff762b5fd65c06b4af/media/windows-20261231T102407Z-GT-Rear.png",
+    "commits/48c4765f81f6bcc2c43a6a2f342c87db223a20f7d6d533ff762b5fd65c06b4af/media/windows-20261231T102407Z-GT-Tyre-New.png",
+    "commits/48c4765f81f6bcc2c43a6a2f342c87db223a20f7d6d533ff762b5fd65c06b4af/media/windows-20261231T102407Z-GT-Tyre-Scrubbed.png",
+    "commits/48c4765f81f6bcc2c43a6a2f342c87db223a20f7d6d533ff762b5fd65c06b4af/media/windows-20261231T102407Z-GT-Tyre-Worn.png",
+    "commits/48c4765f81f6bcc2c43a6a2f342c87db223a20f7d6d533ff762b5fd65c06b4af/media/windows-20261231T102407Z-GT-Tyre-Grass.png",
+    "commits/48c4765f81f6bcc2c43a6a2f342c87db223a20f7d6d533ff762b5fd65c06b4af/media/windows-20261231T102407Z-GT-Tyre-Dirt.png",
+    "commits/48c4765f81f6bcc2c43a6a2f342c87db223a20f7d6d533ff762b5fd65c06b4af/media/windows-20261231T102407Z-UE-clean.png",
+    "commits/48c4765f81f6bcc2c43a6a2f342c87db223a20f7d6d533ff762b5fd65c06b4af/media/windows-20261231T102407Z-UE-mixed.png",
+    "commits/48c4765f81f6bcc2c43a6a2f342c87db223a20f7d6d533ff762b5fd65c06b4af/media/windows-20261231T102407Z-UE-shed.png",
+    "commits/48c4765f81f6bcc2c43a6a2f342c87db223a20f7d6d533ff762b5fd65c06b4af/media/windows-20261231T102407Z-UE-soil.png",
+    "commits/48c4765f81f6bcc2c43a6a2f342c87db223a20f7d6d533ff762b5fd65c06b4af/media/windows-20261231T102407Z-UE-live.png",
+    "commits/48c4765f81f6bcc2c43a6a2f342c87db223a20f7d6d533ff762b5fd65c06b4af/media/windows-20261231T102407Z-UE-options.png",
+    "commits/48c4765f81f6bcc2c43a6a2f342c87db223a20f7d6d533ff762b5fd65c06b4af/media/windows-20261231T102407Z-UE-counter.png",
+    "commits/48c4765f81f6bcc2c43a6a2f342c87db223a20f7d6d533ff762b5fd65c06b4af/media/windows-20261231T102407Z-UE-hidden.png"
+  ]
+}
