@@ -1,0 +1,11 @@
+{
+  "schema": "tracklab-qa-media-v1",
+  "sha": "dc0f839fd78acba3341dd3dfdcbd77ed22f9a57aba89b993a7d2ea2610bb4b45",
+  "platform": "windows",
+  "recordedAtUtc": "20261231T131431Z",
+  "caption": "Windows Blender Cycles development studies. GT corner at 150 and 300 mm of intrusion, identical camera, 24 samples, denoised at 1600x1000. Offline model studies only.",
+  "files": [
+    "commits/dc0f839fd78acba3341dd3dfdcbd77ed22f9a57aba89b993a7d2ea2610bb4b45/media/windows-20261231T131431Z-Preview-V5-150.png",
+    "commits/dc0f839fd78acba3341dd3dfdcbd77ed22f9a57aba89b993a7d2ea2610bb4b45/media/windows-20261231T131431Z-Preview-V5-300.png"
+  ]
+}
