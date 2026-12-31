@@ -1,0 +1,18 @@
+{
+  "schema": "tracklab-qa-media-v1",
+  "sha": "e7328b41d4c56feff402fb75951722abaf4ca818067a0927d479fb0922c9b190",
+  "platform": "windows",
+  "recordedAtUtc": "20261231T143247Z",
+  "caption": "Windows x64 UE 5.9 development 1440x900. Fixed 60 Hz. Dry GT left barrier comparison 9 17 43 m/s and separate door rub. Isolated synthetic range.",
+  "files": [
+    "commits/e7328b41d4c56feff402fb75951722abaf4ca818067a0927d479fb0922c9b190/media/windows-20261231T143247Z-Hinge-Range-GT-05.png",
+    "commits/e7328b41d4c56feff402fb75951722abaf4ca818067a0927d479fb0922c9b190/media/windows-20261231T143247Z-Buckle-Range-GT-05.png",
+    "commits/e7328b41d4c56feff402fb75951722abaf4ca818067a0927d479fb0922c9b190/media/windows-20261231T143247Z-Shear-Range-GT-05.png",
+    "commits/e7328b41d4c56feff402fb75951722abaf4ca818067a0927d479fb0922c9b190/media/windows-20261231T143247Z-Shear-Range-GT-04.png",
+    "commits/e7328b41d4c56feff402fb75951722abaf4ca818067a0927d479fb0922c9b190/media/windows-20261231T143247Z-Shear-Range-GT-07.png",
+    "commits/e7328b41d4c56feff402fb75951722abaf4ca818067a0927d479fb0922c9b190/media/windows-20261231T143247Z-Shear-Range-GT-08.png",
+    "commits/e7328b41d4c56feff402fb75951722abaf4ca818067a0927d479fb0922c9b190/media/windows-20261231T143247Z-Shear-Range-GT-00.png",
+    "commits/e7328b41d4c56feff402fb75951722abaf4ca818067a0927d479fb0922c9b190/media/windows-20261231T143247Z-Shear-Range-GT-02.png",
+    "commits/e7328b41d4c56feff402fb75951722abaf4ca818067a0927d479fb0922c9b190/media/windows-20261231T143247Z-Return-Range-GT-06.png"
+  ]
+}
