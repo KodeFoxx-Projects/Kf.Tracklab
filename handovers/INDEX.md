@@ -15,4 +15,4 @@ handover via `tools/qa_sync.py handover` before ending a session or switching ma
 | [#321](issue-321/LATEST.md) | `handed-off` | `0.7` | `95422873ba` | `codex-windows` | `20261230T173534Z` | Use stable 0.7 for listening feedback in 195. |
 | [#322](issue-322/LATEST.md) | `handed-off` | `0.7` | `95422873ba` | `codex-windows` | `20261230T173539Z` | Use v0.7 as the baseline for 0.8. |
 | [#323](issue-323/LATEST.md) | `handed-off` | `0.7` | `55e53a8944` | `codex-windows` | `20261230T111346Z` | Keep hands-on crash comparison open under 195 P48. |
-| [#324](issue-324/LATEST.md) | `handed-off` | `0.8` | `2487b99b1d` | `codex-windows` | `20261231T105024Z` | Connect the per-part state to Chaos contacts for the Fun Cup, fit per-vehicle bindings and compare actual intact, lamp failure and release in the player with measured work. Run the same case on a Mac. |
+| [#324](issue-324/LATEST.md) | `active` | `0.8` | `5642f6b62b` | `codex-windows` | `20261231T135327Z` | Keep #330 manual. WIP lost-wheel floor support, engine speed, brake indicator, directional scuffs, graphics menu and damage retesting. Production 9.5 not reached. Mac postponed. |
