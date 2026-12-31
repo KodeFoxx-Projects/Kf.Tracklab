@@ -1,0 +1,11 @@
+{
+  "schema": "tracklab-qa-media-v1",
+  "sha": "86e0c1ec2f5ad479b8e9e89d99c305f2989aadef6dae6d18ce7ff16e678877f0",
+  "platform": "windows",
+  "recordedAtUtc": "20261231T133312Z",
+  "caption": "Windows Blender Cycles development renders, 1600x1000, 24 samples, denoised. GT matching corner views with bonded skin and backed radiator at 150 and 300 mm.",
+  "files": [
+    "commits/86e0c1ec2f5ad479b8e9e89d99c305f2989aadef6dae6d18ce7ff16e678877f0/media/windows-20261231T133312Z-Preview-V6-150.png",
+    "commits/86e0c1ec2f5ad479b8e9e89d99c305f2989aadef6dae6d18ce7ff16e678877f0/media/windows-20261231T133312Z-Preview-V6-300.png"
+  ]
+}
