@@ -1,0 +1,11 @@
+{
+  "schema": "tracklab-qa-promotion-v1",
+  "version": "0.8",
+  "sha": "dc0f839fd78acba3341dd3dfdcbd77ed22f9a57aba89b993a7d2ea2610bb4b45",
+  "fromBranch": "qa/0.8",
+  "toBranch": "qa/main",
+  "promotedAtUtc": "20261231T131416Z",
+  "platform": "windows",
+  "linkedArtifacts": [],
+  "note": "Unreal Windows development checkpoint. Nine Unreal tests, ten desktop checks and 896 mesh pivots passed. Centred GT strike releases both failed housings. Physical pad and final packaging remain open."
+}
