@@ -1,0 +1,23 @@
+{
+  "schema": "tracklab-qa-media-v1",
+  "sha": "86e0c1ec2f5ad479b8e9e89d99c305f2989aadef6dae6d18ce7ff16e678877f0",
+  "platform": "windows",
+  "recordedAtUtc": "20261231T133052Z",
+  "caption": "Windows UE 5.9 development D3D12 at 1440x900 offscreen. Fixed simulation for unranked two-car laps in dry and rain, GT contacts, panel damage and wheel loss. Counter is not benchmark timing.",
+  "files": [
+    "commits/86e0c1ec2f5ad479b8e9e89d99c305f2989aadef6dae6d18ce7ff16e678877f0/media/windows-20261231T133052Z-Web-Range-GT-03.png",
+    "commits/86e0c1ec2f5ad479b8e9e89d99c305f2989aadef6dae6d18ce7ff16e678877f0/media/windows-20261231T133052Z-Web-Range-GT-06.png",
+    "commits/86e0c1ec2f5ad479b8e9e89d99c305f2989aadef6dae6d18ce7ff16e678877f0/media/windows-20261231T133052Z-Rake-Range-GT-06.png",
+    "commits/86e0c1ec2f5ad479b8e9e89d99c305f2989aadef6dae6d18ce7ff16e678877f0/media/windows-20261231T133052Z-Ribbon-Range-GT-05.png",
+    "commits/86e0c1ec2f5ad479b8e9e89d99c305f2989aadef6dae6d18ce7ff16e678877f0/media/windows-20261231T133052Z-Dual-ScreenShot00000.png",
+    "commits/86e0c1ec2f5ad479b8e9e89d99c305f2989aadef6dae6d18ce7ff16e678877f0/media/windows-20261231T133052Z-Dual-ScreenShot00002.png",
+    "commits/86e0c1ec2f5ad479b8e9e89d99c305f2989aadef6dae6d18ce7ff16e678877f0/media/windows-20261231T133052Z-Dual-ScreenShot00005.png",
+    "commits/86e0c1ec2f5ad479b8e9e89d99c305f2989aadef6dae6d18ce7ff16e678877f0/media/windows-20261231T133052Z-Axle-Range-GT-03.png",
+    "commits/86e0c1ec2f5ad479b8e9e89d99c305f2989aadef6dae6d18ce7ff16e678877f0/media/windows-20261231T133052Z-Axle-Range-GT-06.png",
+    "commits/86e0c1ec2f5ad479b8e9e89d99c305f2989aadef6dae6d18ce7ff16e678877f0/media/windows-20261231T133052Z-PaceIndy-Range-FunCup-00.png",
+    "commits/86e0c1ec2f5ad479b8e9e89d99c305f2989aadef6dae6d18ce7ff16e678877f0/media/windows-20261231T133052Z-PaceIndy-Range-FunCup-04.png",
+    "commits/86e0c1ec2f5ad479b8e9e89d99c305f2989aadef6dae6d18ce7ff16e678877f0/media/windows-20261231T133052Z-PaceIndy-Range-FunCup-08.png",
+    "commits/86e0c1ec2f5ad479b8e9e89d99c305f2989aadef6dae6d18ce7ff16e678877f0/media/windows-20261231T133052Z-PaceWet-Range-FunCup-04.png",
+    "commits/86e0c1ec2f5ad479b8e9e89d99c305f2989aadef6dae6d18ce7ff16e678877f0/media/windows-20261231T133052Z-PaceWet-Range-FunCup-08.png"
+  ]
+}
