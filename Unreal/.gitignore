@@ -1,0 +1,12 @@
+/Binaries/
+/DerivedDataCache/
+/Intermediate/
+/Saved/
+/Content/Inspection/
+/.vs/
+/*.sln
+/*.slnx
+/*.xcworkspace/
+/*.xcodeproj/
+/Plugins/**/Binaries/
+/Plugins/**/Intermediate/

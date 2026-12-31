@@ -4,7 +4,7 @@ Read [`tools/release.json`](tools/release.json) (or run `python3 -B tools/releas
 
 ## Unreal player and Godot authoring
 
-Develop the Unreal player for Windows x64 first and macOS alongside it. Keep Godot for detailed model, livery, design and track refinement. Use the visual fidelity of Forza Horizon as seen in 2025 as the quality reference for every original TrackLab asset, including people, scenery and equipment. Follow the active release plan for matched views, in-motion comparisons and platform measurements. Keep Unreal MCP optional and local to the editor.
+Develop the Unreal player for Windows x64 first and macOS alongside it. Use Blender for detailed models. Godot stays optional for historical comparisons. Use the visual fidelity of Forza Horizon as seen in 2025 as the quality reference for every original TrackLab asset, including people, scenery and equipment. An 8/10 review is provisional. Target at least 9.5/10 in real gameplay. Follow the active release plan for matched views, in-motion comparisons and platform measurements. Keep Unreal MCP optional and local to the editor. Share terrain and scenery across each venue’s layouts. Keep asset acquisitions at €0 and document sources and rights.
 
 ## Version lifecycle, QA branches and model handovers
 

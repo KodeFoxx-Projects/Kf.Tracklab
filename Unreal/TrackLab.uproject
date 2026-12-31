@@ -1,0 +1,17 @@
+{
+    "FileVersion": 3,
+    "EngineAssociation": "5.9",
+    "Category": "Games",
+    "Description": "TrackLab desktop racing and circuit design",
+    "TargetPlatforms": ["Windows", "Mac"],
+    "Modules": [
+        { "Name": "TrackLab", "Type": "Runtime", "LoadingPhase": "Default" }
+    ],
+    "Plugins": [
+        { "Name": "AndroidFileServer", "Enabled": false },
+        { "Name": "EnhancedInput", "Enabled": true },
+        { "Name": "Niagara", "Enabled": true },
+        { "Name": "Metasound", "Enabled": true },
+        { "Name": "Interchange", "Enabled": true }
+    ]
+}

@@ -2,6 +2,10 @@
 
 ## TrackLab 0.8 · Development
 
+- Added a 60 FPS default cap, separate top-right counter, F7 display options and a short adaptive comparison of Epic, High and Balanced in the Unreal tyre studio (#338, #345, #348).
+- Added the native Unreal project, F6 diagnostics and a [GT tyre inspection scene](docs/Unreal-Desktop.md) with separate grass and soil accumulation and clean-off (#326, #348, #349, #351). These are controlled contact samples. Live vehicle integration is pending.
+- Audited the 40 layouts at 21 venues for shared terrain (#350) and recorded free asset candidates, sound sources and physics trials (#329, #333, #346).
+
 - Confirmed Unreal as the sole player target and added [crash review evidence](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/335#issuecomment-8250193575). The diagnostic test now uses the stamped profile when the release changes (#340).
 
 - Opened the [Unreal port plan](docs/Release-0.8.md) for Windows x64 and macOS (#324). Godot remains the design workshop. The first planned drive pairs the Fun Cup 1.8 with Brands Hatch Indy (#328).

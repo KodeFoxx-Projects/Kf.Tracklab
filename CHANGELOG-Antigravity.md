@@ -4,6 +4,10 @@ Separate record of changes implemented, verified and published from Antigravity 
 
 ## TrackLab 0.8 · Development handover
 
+Codex added the 60 FPS target, independent display preference and adaptive studio benchmark for #338, #345 and #348. Keep these timing results separate from the pending packaged lap.
+
+Codex added the Unreal desktop project, diagnostics and the GT tyre studio (#326, #348, #349, #351). The [desktop guide](docs/Unreal-Desktop.md) and [wear plan](docs/Unreal-Tyre-Wear.md) distinguish Windows fixtures from the remaining driving and Mac checks. See #350 for shared venue planning and #346 for source rights. No Gemini work is attributed here.
+
 The Unreal player decision and crash review are recorded in #324 and #335. Codex updated the diagnostic fixture for profile changes in #340.
 
 Codex opened the [Unreal development plan](docs/Release-0.8.md) in #324. Start with the desktop toolchains (#326) and Godot interchange (#327). No Gemini implementation or gameplay verification is recorded for this checkpoint.

@@ -1,0 +1,449 @@
+#include "TrackLabGameMode.h"
+
+#include "Camera/PlayerCameraManager.h"
+#include "DynamicRHI.h"
+#include "Engine/Canvas.h"
+#include "Engine/Engine.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/PlayerController.h"
+#include "HAL/IConsoleManager.h"
+#include "InputCoreTypes.h"
+#include "Misc/CommandLine.h"
+#include "Misc/ConfigCacheIni.h"
+#include "Misc/CoreDelegates.h"
+#include "Misc/CoreMisc.h"
+#include "Misc/Parse.h"
+#include "RHIGlobals.h"
+#if PLATFORM_WINDOWS
+#include "Windows/WindowsHWrapper.h"
+#endif
+
+ATrackLabGameMode::ATrackLabGameMode()
+{
+    HUDClass = ATrackLabHUD::StaticClass();
+}
+
+void ATrackLabHUD::BeginPlay()
+{
+    Super::BeginPlay();
+    bDiagnosticsVisible = FParse::Param(FCommandLine::Get(), TEXT("TrackLabDiagnostics"));
+    GConfig->GetBool(TEXT("TrackLab.Display"), TEXT("ShowFPS"), bShowFPS, GGameUserSettingsIni);
+    if (FParse::Param(FCommandLine::Get(), TEXT("TrackLabHideFPS")))
+    {
+        bShowFPS = false;
+    }
+    SetOptionsVisible(FParse::Param(FCommandLine::Get(), TEXT("TrackLabOptions")));
+    bTyreStudio = UWorld::RemovePIEPrefix(GetWorld()->GetMapName()) == TEXT("TyreInspection");
+    if (bTyreStudio)
+    {
+        FString Steps;
+        FParse::Value(FCommandLine::Get(), TEXT("TyreSteps="), Steps);
+        TArray<FString> Commands;
+        Steps.ParseIntoArray(Commands, TEXT("+"), true);
+        ApplyInspectionStep(TEXT("Reset"));
+        for (const FString& Command : Commands)
+        {
+            ApplyInspectionStep(FName(*Command));
+        }
+    }
+
+    if (IsRunningGame() && !GIsEditor && GEngine && PlayerOwner && PlayerOwner->IsPrimaryPlayer() &&
+        FParse::Param(FCommandLine::Get(), TEXT("TrackLabBenchmark")))
+    {
+#if PLATFORM_WINDOWS && defined(PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION)
+        // Windows can ignore Unreal's existing 1 ms timer request for invisible windows.
+        // Keep this process's frame limiter precise for the duration of the offscreen test.
+        if (FParse::Param(FCommandLine::Get(), TEXT("RenderOffScreen")))
+        {
+            PROCESS_POWER_THROTTLING_STATE TimerPolicy{};
+            TimerPolicy.Version = PROCESS_POWER_THROTTLING_CURRENT_VERSION;
+            TimerPolicy.ControlMask = PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION;
+            if (!::SetProcessInformation(::GetCurrentProcess(), ProcessPowerThrottling, &TimerPolicy, sizeof(TimerPolicy)))
+            {
+                UE_LOG(LogTemp, Warning, TEXT("TrackLab could not request foreground timer precision"));
+            }
+        }
+#endif
+        bAutoBenchmark = FParse::Param(FCommandLine::Get(), TEXT("TrackLabAuto"));
+        FString Quality;
+        if (!FParse::Value(FCommandLine::Get(), TEXT("TrackLabQuality="), Quality))
+        {
+            Quality = bAutoBenchmark ? TEXT("epic") : TEXT("high");
+        }
+        if (Quality == TEXT("epic")) BenchmarkQuality = 3;
+        else if (Quality == TEXT("high")) BenchmarkQuality = 2;
+        else if (Quality == TEXT("balanced")) BenchmarkQuality = 1;
+        else
+        {
+            UE_LOG(LogTemp, Error, TEXT("TrackLabQualityMismatch unknown preset"));
+            RequestEngineExit(TEXT("Invalid TrackLab benchmark preset"));
+            return;
+        }
+        if (!ConfigureBenchmark(true))
+        {
+            return;
+        }
+        FrameTimesMs.Reserve(320);
+        GPUTimesMs.Reserve(320);
+        WarmupEnd = FPlatformTime::Seconds() + 2.0;
+        BenchmarkHandle = FCoreDelegates::OnBeginFrame.AddUObject(this, &ATrackLabHUD::SampleBenchmark);
+    }
+}
+
+void ATrackLabHUD::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+    SetOptionsVisible(false);
+    if (BenchmarkHandle.IsValid())
+    {
+        FCoreDelegates::OnBeginFrame.Remove(BenchmarkHandle);
+    }
+    Super::EndPlay(EndPlayReason);
+}
+
+// Match inspect_tyre.py. Console priority lets later trials replace earlier overrides.
+// Read the values again after settling so a rejected preset cannot produce a labelled result.
+bool ATrackLabHUD::ConfigureBenchmark(bool bApply)
+{
+    const int32 Level = BenchmarkQuality;
+    struct FSetting { const TCHAR* Name; int32 Value; };
+    const FSetting Settings[] = {
+        {TEXT("sg.ViewDistanceQuality"), Level},
+        {TEXT("sg.AntiAliasingQuality"), Level},
+        {TEXT("sg.ShadowQuality"), Level},
+        {TEXT("sg.GlobalIlluminationQuality"), Level},
+        {TEXT("sg.ReflectionQuality"), Level},
+        {TEXT("sg.PostProcessQuality"), Level},
+        {TEXT("sg.TextureQuality"), FMath::Max(Level, 2)},
+        {TEXT("sg.EffectsQuality"), Level},
+        {TEXT("sg.FoliageQuality"), Level},
+        {TEXT("sg.ShadingQuality"), Level},
+        {TEXT("sg.LandscapeQuality"), Level},
+        {TEXT("r.AntiAliasingMethod"), 4},
+        {TEXT("r.ScreenPercentage"), Level == 1 ? 85 : 100},
+        {TEXT("t.MaxFPS"), 60}
+    };
+    for (const FSetting& Setting : Settings)
+    {
+        IConsoleVariable* Variable = IConsoleManager::Get().FindConsoleVariable(Setting.Name);
+        if (bApply && Variable)
+        {
+            Variable->Set(Setting.Value, ECVF_SetByConsole);
+        }
+        if (!Variable || Variable->GetFloat() != static_cast<float>(Setting.Value))
+        {
+            UE_LOG(LogTemp, Error, TEXT("TrackLabQualityMismatch setting=%s expected=%d actual=%s"),
+                Setting.Name, Setting.Value, Variable ? *Variable->GetString() : TEXT("unavailable"));
+            RequestEngineExit(TEXT("Invalid TrackLab benchmark settings"));
+            return false;
+        }
+    }
+    return true;
+}
+
+// Use frame boundaries even when the HUD is hidden or the game clock is scaled.
+void ATrackLabHUD::SampleBenchmark()
+{
+    const double Now = FPlatformTime::Seconds();
+    if (Now < WarmupEnd)
+    {
+        return;
+    }
+    if (SampleStart == 0.0)
+    {
+        if (!ConfigureBenchmark(false))
+        {
+            return;
+        }
+        SampleStart = LastSample = Now;
+        UE_LOG(LogTemp, Display, TEXT("TrackLabSampling"));
+        return;
+    }
+
+    const double FrameMs = (Now - LastSample) * 1000.0;
+    LastSample = Now;
+    FrameTimesMs.Add(FrameMs);
+    FramesOver20 += FrameMs > 20.0 ? 1 : 0;
+    const uint32 GPUCycles = GDynamicRHI ? RHIGetGPUFrameCycles() : 0;
+    if (GPUCycles > 0)
+    {
+        GPUTimesMs.Add(FPlatformTime::ToMilliseconds(GPUCycles));
+    }
+
+    const double Elapsed = Now - SampleStart;
+    if (Elapsed < 5.0 || !ConfigureBenchmark(false))
+    {
+        return;
+    }
+
+    FrameTimesMs.Sort();
+    GPUTimesMs.Sort();
+    const auto Percentile = [](const TArray<double>& Sorted, int32 Percent)
+    {
+        // Nearest rank. Zero denotes an unavailable GPU timer.
+        return Sorted.IsEmpty() ? 0.0 : Sorted[(Sorted.Num() * Percent + 99) / 100 - 1];
+    };
+    const double FPS = FrameTimesMs.Num() / Elapsed;
+    const double P95 = Percentile(FrameTimesMs, 95);
+    const double GPUP95 = Percentile(GPUTimesMs, 95);
+    const bool bPassed = FPS >= 59.0 && P95 <= 18.0 && GPUP95 <= 13.3 && FramesOver20 * 50 < FrameTimesMs.Num();
+    const TCHAR* Quality = BenchmarkQuality == 3 ? TEXT("epic") : BenchmarkQuality == 2 ? TEXT("high") : TEXT("balanced");
+    UE_LOG(LogTemp, Display, TEXT("TrackLabBenchmark samples=%d seconds=%.3f fps=%.3f p50_ms=%.3f p95_ms=%.3f p99_ms=%.3f gpu_p95_ms=%.3f over20=%d quality=%s passed=%d"),
+        FrameTimesMs.Num(), Elapsed, FPS, Percentile(FrameTimesMs, 50), P95, Percentile(FrameTimesMs, 99),
+        GPUP95, FramesOver20, Quality, bPassed ? 1 : 0);
+
+    if (bAutoBenchmark && !bPassed && BenchmarkQuality > 1)
+    {
+        --BenchmarkQuality;
+        if (ConfigureBenchmark(true))
+        {
+            FrameTimesMs.Reset();
+            GPUTimesMs.Reset();
+            FramesOver20 = 0;
+            SampleStart = 0.0;
+            WarmupEnd = FPlatformTime::Seconds() + 1.0;
+        }
+        return;
+    }
+    FCoreDelegates::OnBeginFrame.Remove(BenchmarkHandle);
+    BenchmarkHandle.Reset();
+    RequestEngineExit(TEXT("TrackLab benchmark complete"));
+}
+
+// Controlled wheel inputs for the inspection map only. Driving will supply real contact patches.
+void ATrackLabHUD::ApplyInspectionStep(FName Step)
+{
+    using TrackLab::EPickupSurface;
+    if (Step == TEXT("Reset"))
+    {
+        Pickup = {};
+    }
+    else if (Step == TEXT("Grass"))
+    {
+        Pickup.Step(EPickupSurface::Grass, 10.f, 0.f, true);
+    }
+    else if (Step == TEXT("Dirt"))
+    {
+        Pickup.Step(EPickupSurface::Dirt, 10.f, 0.6f, true);
+    }
+    else if (Step == TEXT("Road") || Step == TEXT("Wet"))
+    {
+        Pickup.Step(EPickupSurface::Pavement, 25.f, Step == TEXT("Wet") ? 1.f : 0.f, true);
+    }
+    else
+    {
+        UE_LOG(LogTemp, Warning, TEXT("Unknown tyre inspection step"));
+        return;
+    }
+
+    int32 Shown = 0;
+    for (TActorIterator<AActor> It(GetWorld()); It; ++It)
+    {
+        const bool bGrass = It->ActorHasTag(TEXT("Grass"));
+        if (bGrass || It->ActorHasTag(TEXT("Dirt")))
+        {
+            // Studio meshes contain eight interleaved sets of complete clods or blades.
+            const int32 Count = FMath::RoundToInt(8.f * (bGrass ? Pickup.Grass : Pickup.Dirt));
+            const bool bShow = It->Tags.Num() == 2 && FCString::Atoi(*It->Tags[1].ToString()) <= Count;
+            It->SetActorHiddenInGame(!bShow);
+            Shown += bShow ? 1 : 0;
+        }
+    }
+    UE_LOG(LogTemp, Display, TEXT("Tyre fixture %s grass=%.3f dirt=%.3f visible=%d"),
+        *Step.ToString(), Pickup.Grass, Pickup.Dirt, Shown);
+}
+
+void ATrackLabHUD::SetOptionsVisible(bool bOpen)
+{
+    if (bOpen == bOptionsVisible || !PlayerOwner)
+    {
+        return;
+    }
+    if (bOpen)
+    {
+        bPreviousCursor = PlayerOwner->bShowMouseCursor;
+    }
+    PlayerOwner->bShowMouseCursor = bOpen || bPreviousCursor;
+    bOptionsVisible = bOpen;
+}
+
+void ATrackLabHUD::ToggleFPS()
+{
+    bShowFPS = !bShowFPS;
+    GConfig->SetBool(TEXT("TrackLab.Display"), TEXT("ShowFPS"), bShowFPS, GGameUserSettingsIni);
+    GConfig->Flush(false, GGameUserSettingsIni);
+}
+
+void ATrackLabHUD::NotifyHitBoxClick(FName BoxName)
+{
+    if (bOptionsVisible && BoxName == TEXT("DisplayFPS"))
+    {
+        ToggleFPS();
+    }
+    else if (bOptionsVisible && BoxName == TEXT("CloseDisplay"))
+    {
+        SetOptionsVisible(false);
+    }
+    Super::NotifyHitBoxClick(BoxName);
+}
+
+void ATrackLabHUD::DrawPerformanceOptions()
+{
+    const double Now = FPlatformTime::Seconds();
+    if (CounterStart == 0.0)
+    {
+        CounterStart = Now;
+    }
+    else
+    {
+        ++CounterFrames;
+    }
+    if (Now - CounterStart >= 0.5)
+    {
+        DisplayFPS = FMath::RoundToInt(CounterFrames / (Now - CounterStart));
+        CounterFrames = 0;
+        CounterStart = Now;
+    }
+    if (PlayerOwner->WasInputKeyJustPressed(EKeys::F7) ||
+        PlayerOwner->WasInputKeyJustPressed(EKeys::Gamepad_Special_Right))
+    {
+        SetOptionsVisible(!bOptionsVisible);
+    }
+    if (bOptionsVisible)
+    {
+        if (PlayerOwner->WasInputKeyJustPressed(EKeys::Enter) ||
+            PlayerOwner->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Bottom))
+        {
+            ToggleFPS();
+        }
+        if (PlayerOwner->WasInputKeyJustPressed(EKeys::Escape) ||
+            PlayerOwner->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Right))
+        {
+            SetOptionsVisible(false);
+        }
+    }
+    const float S = FMath::Clamp(FMath::Min(Canvas->SizeX / 1280.f, Canvas->SizeY / 800.f), 1.f, 3.f);
+    const float Right = Canvas->SizeX - 20.f * S;
+    const FLinearColor Ink(.006f, .012f, .023f, .94f);
+    const FLinearColor Mint(.14f, .95f, .76f);
+    UFont* Font = UEngine::GetMediumFont();
+    if (bShowFPS)
+    {
+        DrawRect(Ink, Right - 104*S, 20*S, 104*S, 38*S);
+        DrawRect(Mint, Right - 104*S, 20*S, 3*S, 38*S);
+        const FString Rate = DisplayFPS ? FString::FromInt(DisplayFPS) : FString(TEXT("--"));
+        float W, H;
+        GetTextSize(Rate, W, H, Font, 1.4f*S);
+        DrawText(Rate, FLinearColor::White, Right - 47*S - W, 39*S - H/2, Font, 1.4f*S);
+        DrawText(TEXT("FPS"), Mint, Right - 39*S, 31*S, Font, S);
+    }
+    if (bOptionsVisible)
+    {
+        const float X = Right - 308*S;
+        DrawRect(Ink, X, 70*S, 308*S, 148*S);
+        DrawRect(Mint, X, 70*S, 308*S, 3*S);
+        DrawText(TEXT("DISPLAY OPTIONS"), Mint, X + 16*S, 87*S, Font, S);
+        DrawRect(FLinearColor(.04f, .12f, .15f), X + 10*S, 116*S, 288*S, 44*S);
+        DrawText(TEXT("Frame rate counter"), FLinearColor::White, X + 20*S, 129*S, Font, S);
+        DrawText(bShowFPS ? TEXT("ON") : TEXT("OFF"), Mint, Right - 56*S, 129*S, Font, S);
+        DrawText(TEXT("Enter / A   Toggle"), FLinearColor::White, X + 16*S, 180*S, Font, S);
+        DrawText(TEXT("F7 / B   Back"), Mint, X + 188*S, 180*S, Font, S);
+        AddHitBox({X + 10*S, 116*S}, {288*S, 44*S}, TEXT("DisplayFPS"), true);
+        AddHitBox({X + 176*S, 166*S}, {128*S, 48*S}, TEXT("CloseDisplay"), true);
+    }
+}
+
+void ATrackLabHUD::DrawHUD()
+{
+    Super::DrawHUD();
+    if (!PlayerOwner || !Canvas || Canvas->SizeX <= 0 || Canvas->SizeY <= 0)
+    {
+        return;
+    }
+
+    // Poll without consuming gameplay input. Either thumbstick button can complete the chord.
+    DrawPerformanceOptions();
+    const FKey& Left = EKeys::Gamepad_LeftThumbstick;
+    const FKey& Right = EKeys::Gamepad_RightThumbstick;
+    if (PlayerOwner->WasInputKeyJustPressed(EKeys::F6) ||
+        (PlayerOwner->IsInputKeyDown(Left) && PlayerOwner->WasInputKeyJustPressed(Right)) ||
+        (PlayerOwner->IsInputKeyDown(Right) && PlayerOwner->WasInputKeyJustPressed(Left)))
+    {
+        bDiagnosticsVisible = !bDiagnosticsVisible;
+    }
+    if (bTyreStudio)
+    {
+        if (PlayerOwner->WasInputKeyJustPressed(EKeys::One)) ApplyInspectionStep(TEXT("Grass"));
+        if (PlayerOwner->WasInputKeyJustPressed(EKeys::Two)) ApplyInspectionStep(TEXT("Dirt"));
+        if (PlayerOwner->WasInputKeyJustPressed(EKeys::Three)) ApplyInspectionStep(TEXT("Road"));
+        if (PlayerOwner->WasInputKeyJustPressed(EKeys::Four)) ApplyInspectionStep(TEXT("Wet"));
+        if (PlayerOwner->WasInputKeyJustPressed(EKeys::Zero)) ApplyInspectionStep(TEXT("Reset"));
+    }
+    if (!bDiagnosticsVisible)
+    {
+        return;
+    }
+
+    // Measure real elapsed time between consecutive draws, independent of game time dilation.
+    const double Now = FPlatformTime::Seconds();
+    const double Seconds = PreviousFrame + 1 == GFrameCounter && PreviousTime > 0.0 ? Now - PreviousTime : 0.0;
+    PreviousFrame = GFrameCounter;
+    PreviousTime = Now;
+
+    const float Scale = FMath::Clamp(FMath::Min(Canvas->SizeX / 1280.f, Canvas->SizeY / 800.f), 1.f, 3.f);
+    const float Margin = 20.f * Scale;
+    const float Width = FMath::Min(500.f * Scale, Canvas->SizeX - 2.f * Margin);
+    const float RowHeight = 28.f * Scale;
+    const float Padding = 16.f * Scale;
+    const float ValueX = Margin + 126.f * Scale;
+    const FLinearColor Accent(0.14f, 0.95f, 0.76f);
+    const FLinearColor Label(0.55f, 0.72f, 0.83f);
+    UFont* Font = UEngine::GetMediumFont();
+    if (!Font || Width <= 160.f * Scale)
+    {
+        return;
+    }
+
+    DrawRect(FLinearColor(0.006f, 0.012f, 0.023f, 0.94f), Margin, Margin, Width, RowHeight * (bTyreStudio ? 12.f : 9.f) + Padding);
+    DrawRect(Accent, Margin, Margin, Width, 3.f * Scale);
+    float Y = Margin + Padding * 0.5f;
+    auto Line = [&](const TCHAR* Name, const FString& Value, bool bHeading = false)
+    {
+        const float LabelX = Margin + Padding;
+        const float Available = Margin + Width - Padding - ValueX;
+        float TextWidth = 0.f, TextHeight = 0.f;
+        GetTextSize(Value, TextWidth, TextHeight, Font, 1.f);
+        const float ValueScale = FMath::Min(Scale, Available / FMath::Max(1.f, TextWidth));
+        DrawText(Name, bHeading ? Accent : Label, LabelX, Y + (RowHeight - TextHeight * Scale) * 0.5f, Font, Scale);
+        DrawText(Value, bHeading ? Accent : FLinearColor::White, ValueX,
+            Y + (RowHeight - TextHeight * ValueScale) * 0.5f, Font, ValueScale);
+        Y += RowHeight;
+    };
+
+    Line(TEXT("TRACKLAB"), TEXT("Diagnostics    F6 / L3 + R3"), true);
+    Line(TEXT("Frame"), FString::Printf(TEXT("%llu"), static_cast<unsigned long long>(GFrameCounter)));
+    Line(TEXT("Interval"), Seconds > 0.0
+        ? FString::Printf(TEXT("%.2f ms"), Seconds * 1000.0)
+        : FString(TEXT("Sampling")));
+    Line(TEXT("World"), UWorld::RemovePIEPrefix(GetWorld()->GetMapName()));
+    Line(TEXT("Viewport"), FString::Printf(TEXT("%d x %d    %s"), Canvas->SizeX, Canvas->SizeY,
+        GDynamicRHI ? GDynamicRHI->GetName() : TEXT("RHI unavailable")));
+    Line(TEXT("Adapter"), GRHIAdapterName.IsEmpty() ? FString(TEXT("Unavailable")) : GRHIAdapterName);
+    const uint32 GPUCycles = GDynamicRHI ? RHIGetGPUFrameCycles() : 0;
+    Line(TEXT("GPU time"), GPUCycles ? FString::Printf(TEXT("%.2f ms"), FPlatformTime::ToMilliseconds(GPUCycles))
+        : FString(TEXT("Unavailable")));
+    if (const APlayerCameraManager* Camera = PlayerOwner->PlayerCameraManager)
+    {
+        const FVector Position = Camera->GetCameraLocation() * 0.01;
+        const FRotator Rotation = Camera->GetCameraRotation();
+        Line(TEXT("Camera m"), FString::Printf(TEXT("X %.1f   Y %.1f   Z %.1f"), Position.X, Position.Y, Position.Z));
+        Line(TEXT("View deg"), FString::Printf(TEXT("Yaw %.1f   Pitch %.1f   FOV %.1f"),
+            Rotation.Yaw, Rotation.Pitch, Camera->GetFOVAngle()));
+    }
+    if (bTyreStudio)
+    {
+        Line(TEXT("Tyre fixture"), FString::Printf(TEXT("Grass %.1f%%     Soil %.1f%%"), Pickup.Grass * 100.f, Pickup.Dirt * 100.f), true);
+        Line(TEXT("Add 10 m"), TEXT("1 Grass     2 Dirt     0 Reset"));
+        Line(TEXT("Clean 25 m"), TEXT("3 Dry road     4 Wet road"));
+    }
+}

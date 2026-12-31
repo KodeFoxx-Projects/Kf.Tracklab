@@ -2,7 +2,7 @@
 
 # TrackLab 0.7 · Draw a corner. Find the limit.
 
-Development has moved to the [0.8 Unreal port plan](docs/Release-0.8.md). The downloads below are the stable Godot release.
+Development has moved to [Unreal Engine](docs/Release-0.8.md). [Build the desktop project and inspect the GT tyre](docs/Unreal-Desktop.md). The downloads below are the stable Godot release.
 
 What if the last corner opened a little earlier? Move it, widen the exit and take a lap. Give the wheel to the AI and watch where it brakes. Then show it the line you had in mind.
 

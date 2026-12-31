@@ -1,0 +1,440 @@
+{
+  "license": "CC0-1.0",
+  "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "polyHavenLicense": "https://polyhaven.com/license",
+  "files": [
+    {
+      "path": "asset-intake/environment/muddy_tracks/muddy_tracks_diff_2k.jpg",
+      "creator": "Amal Kumar",
+      "source": "https://polyhaven.com/a/muddy_tracks",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/muddy_tracks/muddy_tracks_diff_2k.jpg",
+      "bytes": 2969433,
+      "sha256": "09d45e99ae5338b4cdb0aa1897519bc096bc38a4249c5042512e5ee74b21125c"
+    },
+    {
+      "path": "asset-intake/environment/muddy_tracks/muddy_tracks_nor_dx_2k.jpg",
+      "creator": "Amal Kumar",
+      "source": "https://polyhaven.com/a/muddy_tracks",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/muddy_tracks/muddy_tracks_nor_dx_2k.jpg",
+      "bytes": 5101065,
+      "sha256": "8dbc556c3a369dcf97bbe542444a851a4b9eb9675e0ddd5b79c622306b38b11d"
+    },
+    {
+      "path": "asset-intake/environment/muddy_tracks/muddy_tracks_arm_2k.jpg",
+      "creator": "Amal Kumar",
+      "source": "https://polyhaven.com/a/muddy_tracks",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/muddy_tracks/muddy_tracks_arm_2k.jpg",
+      "bytes": 3992038,
+      "sha256": "8781febd71da2d0b88b7c74f57b5d61b507d932c98387c0b36359690d66ee248"
+    },
+    {
+      "path": "asset-intake/environment/leafy_grass/leafy_grass_diff_2k.jpg",
+      "creator": "Charlotte Baglioni",
+      "source": "https://polyhaven.com/a/leafy_grass",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/leafy_grass/leafy_grass_diff_2k.jpg",
+      "bytes": 4766204,
+      "sha256": "8e1c6d21365d4b89bc5a35ab664da98a78dbc3ab9ba6100474881c8619a5b113"
+    },
+    {
+      "path": "asset-intake/environment/leafy_grass/leafy_grass_nor_dx_2k.jpg",
+      "creator": "Charlotte Baglioni",
+      "source": "https://polyhaven.com/a/leafy_grass",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/leafy_grass/leafy_grass_nor_dx_2k.jpg",
+      "bytes": 6049495,
+      "sha256": "6ad4b29842cb68dd4ccadeaa14f76cc52e7717eded3bac41e537a166be07356b"
+    },
+    {
+      "path": "asset-intake/environment/leafy_grass/leafy_grass_arm_2k.jpg",
+      "creator": "Charlotte Baglioni",
+      "source": "https://polyhaven.com/a/leafy_grass",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/leafy_grass/leafy_grass_arm_2k.jpg",
+      "bytes": 4116600,
+      "sha256": "70d61c669fe9d186a84f5bb50e8a337083014d7e46534306a89d47d48fd5eb0e"
+    },
+    {
+      "path": "asset-intake/environment/grass_medium_01/grass_medium_01_2k.gltf",
+      "creator": "Rob Tuytel, Rico Cilliers",
+      "source": "https://polyhaven.com/a/grass_medium_01",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/2k/grass_medium_01/grass_medium_01_2k.gltf",
+      "bytes": 27110,
+      "sha256": "aed63929a83fb694e6884e3a5c0fdb962ab8cf9153830247c8201a482ff02664"
+    },
+    {
+      "path": "asset-intake/environment/grass_medium_01/textures/grass_medium_01_nor_gl_2k.jpg",
+      "creator": "Rob Tuytel, Rico Cilliers",
+      "source": "https://polyhaven.com/a/grass_medium_01",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/grass_medium_01/grass_medium_01_nor_gl_2k.jpg",
+      "bytes": 3530394,
+      "sha256": "245349ce6d1910b3b7474da6013452a5be993f9058be78e17171a0866a6889e9"
+    },
+    {
+      "path": "asset-intake/environment/grass_medium_01/textures/grass_medium_01_diff_2k.jpg",
+      "creator": "Rob Tuytel, Rico Cilliers",
+      "source": "https://polyhaven.com/a/grass_medium_01",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/grass_medium_01/grass_medium_01_diff_2k.jpg",
+      "bytes": 1166527,
+      "sha256": "f768aa68daf14f37a92dd96621628a5252b169f4d94b4d1cc830d62cd3ac9e68"
+    },
+    {
+      "path": "asset-intake/environment/grass_medium_01/textures/grass_medium_01_arm_2k.jpg",
+      "creator": "Rob Tuytel, Rico Cilliers",
+      "source": "https://polyhaven.com/a/grass_medium_01",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/grass_medium_01/grass_medium_01_arm_2k.jpg",
+      "bytes": 2256355,
+      "sha256": "7b593b1c470c1817b937bb3ca00da7e4b27ca00120e98b06b43bb3a7d5810aa1"
+    },
+    {
+      "path": "asset-intake/environment/grass_medium_01/grass_medium_01.bin",
+      "creator": "Rob Tuytel, Rico Cilliers",
+      "source": "https://polyhaven.com/a/grass_medium_01",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/grass_medium_01/grass_medium_01.bin",
+      "bytes": 1006632,
+      "sha256": "f4587cabdb96a2e96d8be644923dc954a248edfaaa717a0ff224cacb898bee1f"
+    },
+    {
+      "path": "asset-intake/environment/zwartkops_pit/zwartkops_pit_2k.hdr",
+      "creator": "Dimitrios Savva, Jarod Guest",
+      "source": "https://polyhaven.com/a/zwartkops_pit",
+      "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/zwartkops_pit_2k.hdr",
+      "bytes": 6524222,
+      "sha256": "2e4be8e5b248bbbe289ed9d8f830a7dbcba5347a9c7128ec6cbc7b180f81796a"
+    },
+    {
+      "path": "asset-intake/environment/zwartkops_curve_afternoon/zwartkops_curve_afternoon_2k.hdr",
+      "creator": "Dimitrios Savva, Jarod Guest",
+      "source": "https://polyhaven.com/a/zwartkops_curve_afternoon",
+      "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/zwartkops_curve_afternoon_2k.hdr",
+      "bytes": 6385271,
+      "sha256": "2b4e4c2f17754f57dd93c01baaadc999fc2dc72bb59f21da9ee019bea329f27d"
+    },
+    {
+      "path": "asset-intake/vehicle/spectral_gt_rs_game_ready.glb",
+      "status": "rejected",
+      "creator": "JaronKBragg7337",
+      "source": "https://github.com/JaronKBragg7337/spectral-gt-rs/blob/34499c501908818a2b08e589a7aecf963343cee7/README.md#license",
+      "url": "https://raw.githubusercontent.com/JaronKBragg7337/spectral-gt-rs/34499c501908818a2b08e589a7aecf963343cee7/spectral_gt_rs_game_ready.glb",
+      "bytes": 4688844,
+      "sha256": "e7b7f0d9de0c3bc3897c8134b1ceae5631b1da2690d336df18c3ea82e7238c73"
+    },
+    {
+      "path": "asset-intake/water/river_small_rocks/river_small_rocks_diff_2k.jpg",
+      "creator": "Rob Tuytel, Rico Cilliers",
+      "source": "https://polyhaven.com/a/river_small_rocks",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/river_small_rocks/river_small_rocks_diff_2k.jpg",
+      "bytes": 3908784,
+      "sha256": "656a20860f5960cc0f442dd425bfe4607052ab1749efdde35d60c5df9639beac"
+    },
+    {
+      "path": "asset-intake/water/river_small_rocks/river_small_rocks_nor_dx_2k.jpg",
+      "creator": "Rob Tuytel, Rico Cilliers",
+      "source": "https://polyhaven.com/a/river_small_rocks",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/river_small_rocks/river_small_rocks_nor_dx_2k.jpg",
+      "bytes": 5005898,
+      "sha256": "2a7fc95d0fd27b7e3868385a465a5f47e0f6498feb7d7a6618e7019dcda6436c"
+    },
+    {
+      "path": "asset-intake/water/river_small_rocks/river_small_rocks_arm_2k.jpg",
+      "creator": "Rob Tuytel, Rico Cilliers",
+      "source": "https://polyhaven.com/a/river_small_rocks",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/river_small_rocks/river_small_rocks_arm_2k.jpg",
+      "bytes": 3371627,
+      "sha256": "073109b53a7b909c4eb705546c03b853c7bcaac92c8e6803ed0382f377e4184f"
+    },
+    {
+      "path": "asset-intake/water/rock_moss_set_01/rock_moss_set_01_2k.gltf",
+      "creator": "Kless Gyzen",
+      "source": "https://polyhaven.com/a/rock_moss_set_01",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/2k/rock_moss_set_01/rock_moss_set_01_2k.gltf",
+      "bytes": 9987,
+      "sha256": "794beaf2f4dc0ab155114f286049dc912a8f3287520965ca8bf6bb0d821ae3e2"
+    },
+    {
+      "path": "asset-intake/water/rock_moss_set_01/rock_moss_set_01.bin",
+      "creator": "Kless Gyzen",
+      "source": "https://polyhaven.com/a/rock_moss_set_01",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/rock_moss_set_01/rock_moss_set_01.bin",
+      "bytes": 1466380,
+      "sha256": "de8360e6175879aaf02c171911069cf5f1852547f9ca7f10e440085dbcc3315e"
+    },
+    {
+      "path": "asset-intake/water/rock_moss_set_01/textures/rock_moss_set_01_diff_2k.jpg",
+      "creator": "Kless Gyzen",
+      "source": "https://polyhaven.com/a/rock_moss_set_01",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/rock_moss_set_01/rock_moss_set_01_diff_2k.jpg",
+      "bytes": 649415,
+      "sha256": "bdee6da8baba67bd7e85e414e669cd46aab9afaf755114fb5163f0e68775c3d6"
+    },
+    {
+      "path": "asset-intake/water/rock_moss_set_01/textures/rock_moss_set_01_nor_gl_2k.jpg",
+      "creator": "Kless Gyzen",
+      "source": "https://polyhaven.com/a/rock_moss_set_01",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/rock_moss_set_01/rock_moss_set_01_nor_gl_2k.jpg",
+      "bytes": 840957,
+      "sha256": "f11c238a203eebd5e82da3a50468040a78d25fd2e46783c4ad79b1022b144c0d"
+    },
+    {
+      "path": "asset-intake/water/rock_moss_set_01/textures/rock_moss_set_01_rough_2k.jpg",
+      "creator": "Kless Gyzen",
+      "source": "https://polyhaven.com/a/rock_moss_set_01",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/rock_moss_set_01/rock_moss_set_01_rough_2k.jpg",
+      "bytes": 293827,
+      "sha256": "a05a8bd9f2563cf55b738484b894671df7b2391aa02d66451366c5ad38077cd2"
+    },
+    {
+      "path": "asset-intake/water/tree_small_02/tree_small_02_2k.gltf",
+      "creator": "Rico Cilliers",
+      "source": "https://polyhaven.com/a/tree_small_02",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/2k/tree_small_02/tree_small_02_2k.gltf",
+      "bytes": 9075,
+      "sha256": "a1a7c8a145c811392457c111bff8192146f655a75b5de163ec659cd32af17726"
+    },
+    {
+      "path": "asset-intake/water/tree_small_02/textures/tree_small_02_branch_nor_gl_2k.jpg",
+      "creator": "Rico Cilliers",
+      "source": "https://polyhaven.com/a/tree_small_02",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/tree_small_02/tree_small_02_branch_nor_gl_2k.jpg",
+      "bytes": 1781975,
+      "sha256": "368505992d867bb50eccc00d77940a7a3eaf32f42de9f536d105407b0d6df3fd"
+    },
+    {
+      "path": "asset-intake/water/tree_small_02/textures/tree_small_02_branch_diff_2k.jpg",
+      "creator": "Rico Cilliers",
+      "source": "https://polyhaven.com/a/tree_small_02",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/tree_small_02/tree_small_02_branch_diff_2k.jpg",
+      "bytes": 1425692,
+      "sha256": "9032de9e063ee7e3763a6b10d19d89302f5776e85a966b6dd1c3a5634b2a80e1"
+    },
+    {
+      "path": "asset-intake/water/tree_small_02/textures/tree_small_02_branch_arm_2k.jpg",
+      "creator": "Rico Cilliers",
+      "source": "https://polyhaven.com/a/tree_small_02",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/tree_small_02/tree_small_02_branch_arm_2k.jpg",
+      "bytes": 1147503,
+      "sha256": "82da928cc4e8a45c559f6abe8053227c7ae6cc14eb8d026a30c203aedd087042"
+    },
+    {
+      "path": "asset-intake/water/tree_small_02/textures/tree_small_02_leaves_nor_gl_2k.jpg",
+      "creator": "Rico Cilliers",
+      "source": "https://polyhaven.com/a/tree_small_02",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/tree_small_02/tree_small_02_leaves_nor_gl_2k.jpg",
+      "bytes": 2395771,
+      "sha256": "40c956e345430562cdb4d0470c7d499aa160f1fa3dd7555d88be2dedf0d7ff2e"
+    },
+    {
+      "path": "asset-intake/water/tree_small_02/textures/tree_small_02_leaves_diff_2k.jpg",
+      "creator": "Rico Cilliers",
+      "source": "https://polyhaven.com/a/tree_small_02",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/tree_small_02/tree_small_02_leaves_diff_2k.jpg",
+      "bytes": 961870,
+      "sha256": "6c984a46861562f2a20381c54106aa5e07ce0d3fce785907f8d263157e7561af"
+    },
+    {
+      "path": "asset-intake/water/tree_small_02/textures/tree_small_02_leaves_arm_2k.jpg",
+      "creator": "Rico Cilliers",
+      "source": "https://polyhaven.com/a/tree_small_02",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/tree_small_02/tree_small_02_leaves_arm_2k.jpg",
+      "bytes": 2191542,
+      "sha256": "a126c0d92b60c44c0664e4d3651831970e259b0d5a1fb39ebb67081cbecaca96"
+    },
+    {
+      "path": "asset-intake/water/tree_small_02/textures/tree_small_02_nor_gl_2k.jpg",
+      "creator": "Rico Cilliers",
+      "source": "https://polyhaven.com/a/tree_small_02",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/tree_small_02/tree_small_02_nor_gl_2k.jpg",
+      "bytes": 4555311,
+      "sha256": "cb7897fc0aea602964836116ecf631614ece2970f579647fe1070bccb428fe89"
+    },
+    {
+      "path": "asset-intake/water/tree_small_02/textures/tree_small_02_diff_2k.jpg",
+      "creator": "Rico Cilliers",
+      "source": "https://polyhaven.com/a/tree_small_02",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/tree_small_02/tree_small_02_diff_2k.jpg",
+      "bytes": 3170612,
+      "sha256": "4ab3210b6ec6bb1181145500bca71d1c1f81ead6baaa8600f5979c2cec50c6a4"
+    },
+    {
+      "path": "asset-intake/water/tree_small_02/textures/tree_small_02_arm_2k.jpg",
+      "creator": "Rico Cilliers",
+      "source": "https://polyhaven.com/a/tree_small_02",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/tree_small_02/tree_small_02_arm_2k.jpg",
+      "bytes": 2586815,
+      "sha256": "e96b4e84e9786b982d01562e0d249f6e58db1b656dd511db7c034d6ed60b1c92"
+    },
+    {
+      "path": "asset-intake/water/tree_small_02/tree_small_02.bin",
+      "creator": "Rico Cilliers",
+      "source": "https://polyhaven.com/a/tree_small_02",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/tree_small_02/tree_small_02.bin",
+      "bytes": 95102324,
+      "sha256": "8da6c3c389ad8748286d1b7488cd827f75ebdad9d8f59ef7dfb0916df5edc634"
+    },
+    {
+      "path": "asset-intake/water/tree_small_02/textures/tree_small_02_leaves_alpha_2k.jpg",
+      "creator": "Rico Cilliers",
+      "source": "https://polyhaven.com/a/tree_small_02",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/tree_small_02/tree_small_02_leaves_alpha_2k.jpg",
+      "bytes": 604124,
+      "sha256": "129fe4b106890f4113eb6cd090dabe4064a1c3a8fbe8c805e2f57639a5d69cdf"
+    },
+    {
+      "path": "asset-intake/audio/engine-start-stop-0534.ogg",
+      "creator": "Joseph Sardin",
+      "source": "https://bigsoundbank.com/ac-cobra-engine-s0534.html",
+      "url": "https://bigsoundbank.com/UPLOAD/ogg/0534.ogg?v=d",
+      "bytes": 787966,
+      "sha256": "e204ba762c5c8b30cf30f63c5798c497149768adc8089a3ed77617fd1e3e58bb"
+    },
+    {
+      "path": "asset-intake/audio/windscreen-rain-1295.ogg",
+      "creator": "Joseph Sardin",
+      "source": "https://bigsoundbank.com/rain-on-car-windshield-s1295.html",
+      "url": "https://bigsoundbank.com/UPLOAD/ogg/1295.ogg?v=d",
+      "bytes": 2586584,
+      "sha256": "d90276805a234fda10bb093da4debec940d8df26471571677f137e41e4c2f07b"
+    },
+    {
+      "path": "asset-intake/audio/impact-glass-0148.ogg",
+      "creator": "Joseph Sardin",
+      "source": "https://bigsoundbank.com/glass-burst-s0148.html",
+      "url": "https://bigsoundbank.com/UPLOAD/ogg/0148.ogg?v=d",
+      "bytes": 70982,
+      "sha256": "3e96096148e0d8c1706137ef98b9b4299f3230e3b06182efaade51d923f73f1d"
+    },
+    {
+      "path": "asset-intake/audio/pit-impact-wrench-0965.ogg",
+      "creator": "Joseph Sardin",
+      "source": "https://bigsoundbank.com/impact-wrench-2-s0965.html",
+      "url": "https://bigsoundbank.com/UPLOAD/ogg/0965.ogg?v=d",
+      "bytes": 159903,
+      "sha256": "7238c5a811c8d381888706ae8ec396640483e74526e021a021f7a9a3bb21d595"
+    },
+    {
+      "path": "asset-intake/audio/kenney-input-prompts.zip",
+      "creator": "Kenney",
+      "source": "https://kenney.nl/assets/input-prompts",
+      "url": "https://kenney.nl/download-link/6173736574732f696e7075742d70726f6d707473",
+      "bytes": 5070075,
+      "sha256": "ac2fcf599080b0f3ba2d174c9474db6df1a0e96ff0662580e2da79a122ab78a1"
+    },
+    {
+      "path": "asset-intake/audio/layered-car-crash-237375.mp3",
+      "creator": "squareal",
+      "source": "https://freesound.org/people/squareal/sounds/237375/",
+      "url": "https://cdn.freesound.org/previews/237/237375_1502374-hq.mp3",
+      "bytes": 96528,
+      "sha256": "6587ffc83281ecea17bf41a37e461c93d73424b478759e78dad35d71310823da"
+    },
+    {
+      "path": "asset-intake/audio/engine-contact-669618.mp3",
+      "creator": "TheLittleCrow",
+      "source": "https://freesound.org/people/TheLittleCrow/sounds/669618/",
+      "url": "https://cdn.freesound.org/previews/669/669618_5672786-hq.mp3",
+      "bytes": 2502624,
+      "sha256": "5f487dd82d5c4a75e44e651dcaa9c48617d36c0e475cb167987ebc57dba9f07d"
+    },
+    {
+      "path": "asset-intake/audio/gear-shift-contact-669623.mp3",
+      "creator": "TheLittleCrow",
+      "source": "https://freesound.org/people/TheLittleCrow/sounds/669623/",
+      "url": "https://cdn.freesound.org/previews/669/669623_5672786-hq.mp3",
+      "bytes": 1252032,
+      "sha256": "565a783fee236deafb4a480cc41ad3799517ba7688f8fec580120f26056626a4"
+    },
+    {
+      "path": "asset-intake/audio/wheel-tightening-33191.mp3",
+      "creator": "Heigh-hoo",
+      "source": "https://freesound.org/people/Heigh-hoo/sounds/33191/",
+      "url": "https://cdn.freesound.org/previews/33/33191_21830-hq.mp3",
+      "bytes": 141606,
+      "sha256": "f307a20b413c7f4fd080c257cb0e7547f82b5f09b4eb0a97dd9aa1b3721acfe6"
+    },
+    {
+      "path": "asset-intake/ambience/stream-flow-0823.ogg",
+      "creator": "Joseph Sardin",
+      "source": "https://bigsoundbank.com/small-stream-s0823.html",
+      "url": "https://bigsoundbank.com/UPLOAD/ogg/0823.ogg?v=d",
+      "bytes": 3966647,
+      "sha256": "56f240b3b2b2db32a97cbd944ca02dd89f02c1f613b1c2fe6c825c68c4a7f7af"
+    },
+    {
+      "path": "asset-intake/ambience/ripples-drops-0245.ogg",
+      "creator": "DenisChardonnet",
+      "source": "https://bigsoundbank.com/water-swirls-and-flow-s0245.html",
+      "url": "https://bigsoundbank.com/UPLOAD/ogg/0245.ogg?v=d",
+      "bytes": 175303,
+      "sha256": "a6d09627224d8b021470df115aff4921e8029aa12a6191d10f44812f7cd47e56"
+    },
+    {
+      "path": "asset-intake/ambience/tree-wind-creak-1051.ogg",
+      "creator": "Joseph Sardin",
+      "source": "https://bigsoundbank.com/wind-and-tree-squeaks-s1051.html",
+      "url": "https://bigsoundbank.com/UPLOAD/ogg/1051.ogg?v=d",
+      "bytes": 4143874,
+      "sha256": "64b7fc3a96337abebe8ee514369cfff5f78e355bd112cc89117355c3ac07f33c"
+    },
+    {
+      "path": "asset-intake/ambience/leaves-wind-0154.ogg",
+      "creator": "Joseph Sardin",
+      "source": "https://bigsoundbank.com/strong-wind-4-s0154.html",
+      "url": "https://bigsoundbank.com/UPLOAD/ogg/0154.ogg?v=d",
+      "bytes": 1422842,
+      "sha256": "5ab2ece1cbef4a05f8741a5fa146f0d6e54d6fc53d78aa2ca32664fd00e1b9ff"
+    },
+    {
+      "path": "asset-intake/ambience/morning-birdsong-0222.ogg",
+      "creator": "Joseph Sardin",
+      "source": "https://bigsoundbank.com/awakening-birds-s0222.html",
+      "url": "https://bigsoundbank.com/UPLOAD/ogg/0222.ogg?v=d",
+      "bytes": 5184470,
+      "sha256": "eabe0df24a0b50f0cabf12e61736b9adcad787b3a806cd7b42a252dfe37dd1c7"
+    },
+    {
+      "path": "polyhaven-review/asphalt_01_diff_2k.jpg",
+      "creator": "Dario Barresi, Charlotte Baglioni",
+      "source": "https://polyhaven.com/a/asphalt_01",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/asphalt_01/asphalt_01_diff_2k.jpg",
+      "bytes": 3118607,
+      "sha256": "10fe1dafe34fec51397dbe9011f798c68c4e3fc16abfd4d7aea0123122db8993"
+    },
+    {
+      "path": "polyhaven-review/asphalt_01_nor_dx_2k.jpg",
+      "creator": "Dario Barresi, Charlotte Baglioni",
+      "source": "https://polyhaven.com/a/asphalt_01",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/asphalt_01/asphalt_01_nor_dx_2k.jpg",
+      "bytes": 4848672,
+      "sha256": "1507655a981c5da937f181df7ac201a1512112724d42dbf597607680810756fa"
+    },
+    {
+      "path": "polyhaven-review/asphalt_01_arm_2k.jpg",
+      "creator": "Dario Barresi, Charlotte Baglioni",
+      "source": "https://polyhaven.com/a/asphalt_01",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/asphalt_01/asphalt_01_arm_2k.jpg",
+      "bytes": 4169097,
+      "sha256": "4db10d1e7a965951a418b96819e11f7eef810d99c7ba6bf5e3d9a89a8fd60aff"
+    },
+    {
+      "path": "polyhaven-review/grass_ground_diff_2k.jpg",
+      "creator": "Charlotte Baglioni",
+      "source": "https://polyhaven.com/a/grass_ground",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/grass_ground/grass_ground_diff_2k.jpg",
+      "bytes": 3787330,
+      "sha256": "4272bddc71a7fa659d1deeb13a9df8c42e68a5ac8cde7523187e4a081e028258"
+    },
+    {
+      "path": "polyhaven-review/grass_ground_nor_dx_2k.jpg",
+      "creator": "Charlotte Baglioni",
+      "source": "https://polyhaven.com/a/grass_ground",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/grass_ground/grass_ground_nor_dx_2k.jpg",
+      "bytes": 5976142,
+      "sha256": "53f05a571694d521031f36eddbb405771252a0eeffc772ad7b6f4086b9f9cf43"
+    },
+    {
+      "path": "polyhaven-review/grass_ground_arm_2k.jpg",
+      "creator": "Charlotte Baglioni",
+      "source": "https://polyhaven.com/a/grass_ground",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/grass_ground/grass_ground_arm_2k.jpg",
+      "bytes": 3850286,
+      "sha256": "79554d3cb2c1cbf4351960e16bc6bba004fa3112d256ff1b500ac994694b5673"
+    }
+  ]
+}
