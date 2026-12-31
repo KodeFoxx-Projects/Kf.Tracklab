@@ -1,0 +1,22 @@
+{
+  "schema": "tracklab-qa-handover-v1",
+  "issue": 324,
+  "status": "handed-off",
+  "version": "0.8",
+  "sourceBranch": "release/0.8",
+  "sha": "e95116be79d88afb480c01e7d6d4a7292ac4582ec52c3c0adea006f462e72a6f",
+  "agent": "codex-windows",
+  "platform": "windows",
+  "updatedAtUtc": "20261231T093250Z",
+  "summary": "Unreal 5.9 is the sole player target. Godot is the design lab. Branch and plan published, 17 issues open, 1 of 54 checklist items verified.",
+  "nextSteps": [
+    "Start 326 C++ desktop builds and 327 interchange for 328. Require 2025-2026 visual quality for every asset, captioned screenshots and measured crash comparisons per 335."
+  ],
+  "verified": [
+    "Release and version checks, 5 of 5 release tests, media, catalog, matched remote tips and issue readback. Archived Godot gallery on 335. No Unreal build yet."
+  ],
+  "blockers": [],
+  "references": [
+    "docs/Release-0.8.md"
+  ]
+}
