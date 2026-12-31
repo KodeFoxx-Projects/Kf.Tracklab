@@ -1,0 +1,11 @@
+{
+  "schema": "tracklab-qa-promotion-v1",
+  "version": "0.8",
+  "sha": "48c4765f81f6bcc2c43a6a2f342c87db223a20f7d6d533ff762b5fd65c06b4af",
+  "fromBranch": "qa/0.8",
+  "toBranch": "qa/main",
+  "promotedAtUtc": "20261231T102235Z",
+  "platform": "windows",
+  "linkedArtifacts": [],
+  "note": "Native Windows development builds, tyre fixture and short adaptive Unreal benchmark verified. Mac and packaged driving pending."
+}
