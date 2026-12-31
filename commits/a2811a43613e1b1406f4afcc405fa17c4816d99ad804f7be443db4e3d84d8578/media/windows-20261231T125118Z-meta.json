@@ -1,0 +1,16 @@
+{
+  "schema": "tracklab-qa-media-v1",
+  "sha": "a2811a43613e1b1406f4afcc405fa17c4816d99ad804f7be443db4e3d84d8578",
+  "platform": "windows",
+  "recordedAtUtc": "20261231T125118Z",
+  "caption": "First Windows x64 Shipping local build from controller checkpoint plus pending automation test files only. 1440 by 900, isolated fixed step, GT offset strike and Fun Cup Indy lap. Pre-quarter bodies.",
+  "files": [
+    "commits/a2811a43613e1b1406f4afcc405fa17c4816d99ad804f7be443db4e3d84d8578/media/windows-20261231T125118Z-ShipGT-Range-GT-00.png",
+    "commits/a2811a43613e1b1406f4afcc405fa17c4816d99ad804f7be443db4e3d84d8578/media/windows-20261231T125118Z-ShipGT-Range-GT-03.png",
+    "commits/a2811a43613e1b1406f4afcc405fa17c4816d99ad804f7be443db4e3d84d8578/media/windows-20261231T125118Z-ShipGT-Range-GT-06.png",
+    "commits/a2811a43613e1b1406f4afcc405fa17c4816d99ad804f7be443db4e3d84d8578/media/windows-20261231T125118Z-ShipGT-Range-GT-08.png",
+    "commits/a2811a43613e1b1406f4afcc405fa17c4816d99ad804f7be443db4e3d84d8578/media/windows-20261231T125118Z-ShipCup-Range-FunCup-00.png",
+    "commits/a2811a43613e1b1406f4afcc405fa17c4816d99ad804f7be443db4e3d84d8578/media/windows-20261231T125118Z-ShipCup-Range-FunCup-03.png",
+    "commits/a2811a43613e1b1406f4afcc405fa17c4816d99ad804f7be443db4e3d84d8578/media/windows-20261231T125118Z-ShipCup-Range-FunCup-05.png"
+  ]
+}
