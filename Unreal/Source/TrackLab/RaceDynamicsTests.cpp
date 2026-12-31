@@ -1,0 +1,185 @@
+#if WITH_DEV_AUTOMATION_TESTS
+
+#include "Misc/AutomationTest.h"
+#include "RaceDynamics.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTrackLabOffsetImpact, "TrackLab.Driving.OffsetImpact",
+    EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FTrackLabOffsetImpact::RunTest(const FString&)
+{
+    using namespace TrackLab;
+    const FRaceBarrier Stack{17, 0., -1.92, .4115, 1.5, -.75};
+    for (const auto Model : {ERaceModel::GT, ERaceModel::Ironvale, ERaceModel::FunCup})
+    {
+        double ReferenceX = 0., ReferenceY = 0.;
+        for (const int Hz : {120, 30, 60, 240})
+        {
+            FRaceDynamics Car;
+            Car.Reset(Model, -30.);
+            Car.SetSpeed(17.);
+            for (int I = 0; I < 3 * Hz && Car.Impacts.empty(); ++I)
+            {
+                Car.Advance(1. / Hz, {.10}, &Stack, 1);
+            }
+            if (!TestTrue(TEXT("One corner contacted the offset stack"), Car.Impacts.size() == 1)) return false;
+            const auto& Hit = Car.Impacts.front();
+            TestTrue(TEXT("Front left strike"), Hit.BarrierId == Stack.Id && Hit.Corner == 0);
+            TestTrue(TEXT("Plastic work comes from the impact"), Hit.AbsorbedJ > 0. && Hit.AbsorbedJ <= Hit.LostJ);
+            TestTrue(TEXT("Panel release leaves the wheel attached"),
+                     Hit.bPanelReleased && Hit.bLampReleased && Hit.bGrilleReleased && !Hit.bWheelReleased);
+            TestTrue(TEXT("Front left alignment only"), Car.Wheels[0].ToeRad < 0. && Car.Wheels[1].ToeRad == 0.);
+            FRaceDynamics Control = Car;
+            Control.Repair();
+            for (int I = 0; I < 3 * Hz; ++I)
+            {
+                Car.Advance(1. / Hz, {.55}, &Stack, 1);
+                Control.Advance(1. / Hz, {.55}, &Stack, 1);
+                if (!Car.Impacts.empty() || !Control.Impacts.empty())
+                {
+                    AddError(TEXT("Offset departure should clear the barrier after the first strike"));
+                    return false;
+                }
+            }
+            TestTrue(TEXT("Bent wheel pulls left of identical repaired launch"),
+                     Car.X > 10. && Car.SpeedMps > 5. && Car.Y < Control.Y - 1.);
+            if (Hz == 120)
+            {
+                ReferenceX = Car.X;
+                ReferenceY = Car.Y;
+            }
+            TestEqual(TEXT("Frame partition X"), Car.X, ReferenceX, 1.e-7);
+            TestEqual(TEXT("Frame partition Y"), Car.Y, ReferenceY, 1.e-7);
+        }
+    }
+    return !HasAnyErrors();
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTrackLabContactSweep, "TrackLab.Driving.ContactSweep",
+    EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FTrackLabContactSweep::RunTest(const FString&)
+{
+    using namespace TrackLab;
+    FRaceDynamics Car;
+    Car.Reset();
+    // A flat corner travels diagonally over a thin post. Both endpoint poses miss.
+    const FRaceBarrier Post{1, 2.56, .96, .01, .01, 0.};
+    Car.SetSpeed(29.);
+    Car.RightMps = -25.;
+    Car.Advance(Car.StepSeconds, {}, &Post, 1);
+    TestTrue(TEXT("Crossing inside one substep hits front right"),
+             !Car.Impacts.empty() && Car.Impacts.front().Corner == 1);
+    Car.Reset();
+    const FRaceBarrier Rail{2, 1.95, 1.20, .11, .10, 0.};
+    Car.YawRate = 2.2;
+    Car.Advance(Car.StepSeconds, {}, &Rail, 1);
+    TestTrue(TEXT("Yaw alone can sweep a nose into the rail"),
+             !Car.Impacts.empty() && Car.Impacts.front().NormalY < -.99);
+    return !HasAnyErrors();
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTrackLabTyreContacts, "TrackLab.Driving.TyreContacts",
+    EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FTrackLabTyreContacts::RunTest(const FString&)
+{
+    using namespace TrackLab;
+    FRaceDynamics Car;
+    Car.Reset();
+    Car.SetSpeed(20.);
+    auto& Left = Car.Wheels[0];
+    Left.Surface = ERaceSurface::Grass;
+    Car.Advance(.1, {});
+    TestTrue(TEXT("Only the loaded grass patch picks up debris"), Left.Pickup.Grass > 0.f && Car.Wheels[1].Pickup.Total() == 0.f);
+    TestTrue(TEXT("Grass reduces available force"), Left.GripN < Car.Wheels[1].GripN);
+    const double Dirty = Left.Pickup.Total();
+    Left.Surface = ERaceSurface::Asphalt;
+    Left.Wetness = 1.;
+    Car.Advance(.1, {});
+    TestTrue(TEXT("Wet asphalt clears grass"), Left.Pickup.Total() < Dirty);
+    TestTrue(TEXT("Wet slick has less grip"), Left.GripN < Car.Wheels[1].GripN);
+    Car.Reset();
+    Car.SetSpeed(25.);
+    Car.Advance(.25, {0., 0., 0., true});
+    TestTrue(TEXT("Rear lock heats and marks the rear tyre"),
+             Car.Wheels[2].LockDamage > 0. && Car.Wheels[2].TemperatureC > Car.Wheels[0].TemperatureC);
+    TestTrue(TEXT("Front tyre stays unlocked"), Car.Wheels[0].LockDamage == 0.);
+    const double Wear = Car.Wheels[2].Wear;
+    Car.Wheels[2].bWheelReleased = true;
+    Car.Advance(.1, {.8});
+    TestTrue(TEXT("Released tyre carries no force or new wear"),
+             Car.Wheels[2].GripN == 0. && Car.Wheels[2].Wear == Wear && Car.Wheels[2].LoadN == 0.);
+    Car.Reset(ERaceModel::Ironvale);
+    Car.SetSpeed(22.);
+    for (int I = 0; I < 360; ++I) Car.Advance(Car.StepSeconds, {.32, 0., .4});
+    TestTrue(TEXT("Truck responds to steering without spinning"),
+             Car.YawRad > .1 && Car.YawRad < 1. && Car.Wheels[0].LoadN > Car.Wheels[1].LoadN);
+    return !HasAnyErrors();
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTrackLabPairContact, "TrackLab.Driving.PairContact",
+    EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FTrackLabPairContact::RunTest(const FString&)
+{
+    using namespace TrackLab;
+    FRaceDynamics A, B;
+    const auto Momentum = [](const FRaceDynamics& C)
+    {
+        return C.Spec.MassKg * (std::cos(C.YawRad)*C.ForwardMps - std::sin(C.YawRad)*C.RightMps);
+    };
+    for (const bool bHeadOn : {true, false})
+    {
+        A.Reset();
+        B.Reset(bHeadOn ? ERaceModel::GT : ERaceModel::FunCup);
+        B.X = A.Spec.HalfLength + A.Spec.CentreOffsetM + B.Spec.HalfLength
+            + (bHeadOn ? B.Spec.CentreOffsetM : -B.Spec.CentreOffsetM) + .04;
+        B.YawRad = bHeadOn ? 3.141592653589793 : 0.;
+        A.SetSpeed(bHeadOn ? 17. : 24.);
+        B.SetSpeed(bHeadOn ? 17. : 5.);
+        // Same external tyre and drag forces, with contact disabled.
+        FRaceDynamics FreeA = A, FreeB = B;
+        FreeA.Advance(A.StepSeconds, {});
+        FreeB.Advance(B.StepSeconds, {});
+        FRaceDynamics::AdvancePair(A.StepSeconds, A, {}, B, {});
+        TestEqual(TEXT("Contact conserves pair momentum"), Momentum(A)+Momentum(B),
+                  Momentum(FreeA)+Momentum(FreeB), 1.e-7);
+        const auto Energy = [](const FRaceDynamics& C) { return .5*C.Spec.MassKg*C.SpeedMps*C.SpeedMps; };
+        double Lost = 0.;
+        for (const auto& Hit : A.Impacts) Lost += Hit.LostJ;
+        for (const auto& Hit : B.Impacts) Lost += Hit.LostJ;
+        TestEqual(TEXT("One loss budget across both cars"), Lost,
+                  Energy(FreeA)+Energy(FreeB)-Energy(A)-Energy(B), 1.e-6);
+        TestTrue(TEXT("Facing end on both cars takes load"), Lost > 0. && A.Impacts.size() == 2 &&
+                 B.Impacts.size() == 2 && A.Impacts.front().bVehicle && B.Impacts.front().Corner == (bHeadOn ? 0 : 2));
+    }
+
+    A.Reset();
+    B.Reset(ERaceModel::GT,-4.79,-2.20);
+    for (auto& W : B.Wheels) W.SurfaceGrip = 0.;
+    B.YawRate = 2.2;
+    FRaceDynamics::AdvancePair(A.StepSeconds,A,{},B,{});
+    TestTrue(TEXT("Pure rotation of second body strikes stationary first car"),
+             A.Impacts.size() == 1 && B.Impacts.size() == 1 && A.Impacts.front().Corner == 2 &&
+             B.Impacts.front().Corner == 1 && A.YawRate < -.5 && B.YawRate < 2.2);
+
+    double AX = 0., BY = 0.;
+    for (const int Hz : {120, 30, 60, 240})
+    {
+        A.Reset(ERaceModel::GT,-30.);
+        B.Reset(ERaceModel::GT,0.,1.24);
+        A.SetSpeed(25.);
+        B.SetSpeed(7.);
+        for (int I = 0; I < 3*Hz; ++I) FRaceDynamics::AdvancePair(1./Hz,A,{.10},B,{.15});
+        TestTrue(TEXT("Overlapping front right and rear left deform separately"),
+                 A.Wheels[1].Zone.CrushM > .1 && B.Wheels[2].Zone.CrushM > .1 &&
+                 A.Wheels[0].Zone.CrushM == 0. && B.Wheels[3].Zone.CrushM == 0.);
+        if (Hz == 120) { AX = A.X; BY = B.Y; }
+        TestEqual(TEXT("Following car at different frame rates"), A.X, AX, 1.e-7);
+        TestEqual(TEXT("Leading car at different frame rates"), B.Y, BY, 1.e-7);
+    }
+    return !HasAnyErrors();
+}
+
+#endif

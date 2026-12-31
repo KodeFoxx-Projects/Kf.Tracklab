@@ -89,9 +89,21 @@ def check(item, fetch):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--fetch", action="store_true", help="download missing candidates into .tools")
+    parser.add_argument("--range", action="store_true", help="check only the driving range materials")
+    parser.add_argument("--venue", action="store_true", help="check the driving range and Brands vegetation and rocks")
     args = parser.parse_args()
     files = json.loads(INVENTORY.read_text(encoding="utf-8"))["files"]
     files = [item for item in files if item.get("status") != "rejected"]
+    if args.range or args.venue:
+        names = {f"{material}_{layer}_2k.jpg" for material in ("grass_ground", "asphalt_01")
+                 for layer in ("diff", "arm", "nor_dx")}
+        names.add("zwartkops_curve_afternoon_2k.hdr")
+        scenery = ("asset-intake/water/tree_small_02/", "asset-intake/water/rock_moss_set_01/",
+                   "asset-intake/environment/grass_medium_01/")
+        files = [item for item in files if Path(item["path"]).name in names or
+                 (args.venue and item["path"].startswith(scenery))]
+        if not names.issubset({Path(item["path"]).name for item in files}):
+            parser.error("Incomplete driving range manifest")
     passed = 0
     for item in files:
         try:

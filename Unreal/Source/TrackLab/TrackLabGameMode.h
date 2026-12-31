@@ -13,6 +13,9 @@ class ATrackLabGameMode : public AGameModeBase
 
 public:
     ATrackLabGameMode();
+    virtual void StartPlay() override;
+
+    UPROPERTY() TObjectPtr<class ATrackLabDrive> Drive;
 };
 
 UCLASS()

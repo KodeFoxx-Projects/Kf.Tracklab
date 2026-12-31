@@ -1,0 +1,113 @@
+"""Clio Cup. Bowed glass and removable hardware around the TrackLab ClioCup cage."""
+from pathlib import Path
+from runpy import run_path
+
+
+_cup = run_path(str(Path(__file__).with_name('race_cup.py')))
+_parts = _cup['parts']
+Part, Finishes, Shell, steps, band, line = (_cup[k] for k in ('Part','Finishes','Shell','steps','band','line'))
+
+
+def _front(scene,m,car):
+    p = Part('Clio | Cooling inlets and badge')
+    for s in (-1,1):
+        def surface(y,z,h=.006):
+            return car.front(s*y,z,h)
+        band(p,surface,[(0,.456,.609),(.228,.466,.611),(.421,.521,.596),(.493,.55,.609)],
+             m.ink,.009,s<0)
+        band(p,surface,[(0,.165,.369),(.378,.167,.349),(.467,.186,.302),(.501,.212,.244)],
+             m.ink,.011,s<0)
+        for i in range(5):
+            h=.189+.034*i
+            line(p,surface,[(0,h),(.434-i*.016,h)],m.black,.018,.006)
+        for i in range(11):
+            y=.082+i*.032
+            line(p,surface,[(y,.489+i*.006),(y+.012,.591)],m.black,.014,.003)
+        line(p,surface,[(.076,.468),(.287,.489),(.416,.531),(.505,.539)],m.rim,.017,.007)
+        q = Part('Clio | Outboard duct '+str(s),'CornerL' if s<0 else 'CornerR')
+        band(q,surface,[(.531,.162,.211),(.594,.166,.354),(.733,.179,.415),(.784,.207,.403)],
+             m.ink,.013,s<0)
+        line(q,surface,[(.536,.186),(.71,.199),(.761,.266),(.774,.397)],m.black,.021,.011)
+        for i in range(3):
+            line(q,surface,[(.621,.221+i*.045),(.745,.241+i*.046)],m.black,.021,.006)
+        q.link(scene)
+        key='LampL' if s<0 else 'LampR'
+        q = Part(key+' swept cluster',key)
+        band(q,surface,[(.423,.528,.59),(.577,.503,.625),(.676,.485,.643),
+                         (.764,.471,.654),(.811,.51,.671)],m.ink,.017,s<0)
+        line(q,surface,[(.428,.587),(.574,.599),(.709,.628),(.809,.657)],m.led,.029,.009)
+        line(q,surface,[(.662,.461),(.744,.457),(.784,.476),(.798,.521),(.805,.649)],
+             m.led,.021,.0085)
+        for y,z,r in ((.592,.554,.044),(.689,.555,.041)):
+            pivot=surface(y,z,.023)
+            axis=(1,s*(.064 if y<.6 else .214),.072)
+            q.turn(pivot,axis,[(-.013,r),(.008,r),(.016,.86*r),(.009,.701*r)],m.rim,28,caps=False)
+            q.turn(pivot,axis,[(0,.822*r),(.013,.677*r),(.018,.39*r)],m.led,24)
+        q.link(scene)
+    for s in (-1,1):
+        p.hose([car.front(0,.614,.024),car.front(.058*s,.538,.024),
+                car.front(0,.467,.024)],.009,m.rim,8)
+    p.link(scene)
+
+
+def _rear(scene,m,car):
+    p = Part('Clio | Hatch, exhaust and diffuser')
+    p.box((car.tail+car.shift-.009,0,.395),(.036,.58,.181),m.ink,.013)
+    p.text('CLIO CUP',m.white,lambda u,v:(car.tail+car.shift-.03,-.491*u,.391+.094*v))
+    line(p,car.rear,[(-.548,.536),(0,.513),(.548,.536)],m.black,.013,.008)
+    for s in (-1,1):
+        def back(y,z,h=.006):
+            return car.rear(y*s,z,h)
+        band(p,back,[(.132,.808,.853),(.393,.772,.855),(.657,.729,.907),(.821,.83,.917)],
+             m.ink,.009,s>0)
+        band(p,back,[(.139,.82,.842),(.411,.788,.818),(.65,.756,.793),(.822,.849,.902)],
+             m.stop,.017,s>0)
+        line(p,back,[(.425,.843),(.673,.878),(.776,.904)],m.stop,.023,.012)
+        line(p,back,[(.522,.823),(.676,.837),(.751,.867)],m.white,.019,.008)
+        line(p,back,[(.613,.928),(.602,.635),(.49,.53)],m.ink,.008,.003)
+        band(p,back,[(0,.137,.261),(.416,.142,.286),(.601,.171,.23),(.741,.211,.242)],
+             m.black,.011,s>0)
+        for y in (.156,.319,.593):
+            p.box((car.tail+car.shift+.076,s*y,.167),(.226,.016,.114),m.ink,.006)
+    p.turn((car.tail+car.shift+.047,-.462,.191),(-1,0,0),[(0,.067),(.085,.069),
+                                        (.104,.066),(.104,.055),(.062,.053)],m.rim,36,caps=False)
+    p.rod((car.tail+car.shift-.043,-.462,.191),(car.tail+car.shift-.05,-.462,.191),.055,m.ink,36)
+    rows = []
+    for i in steps(26):
+        u = 2*i-1
+        x,z = -1.368+.054*u**4,1.403-.052*u*u
+        rows.append([(x+a,.618*u,z+b) for a,b in
+                     ((.013,-.012),(0,0),(-.114,-.01),(-.226,-.016),(-.239,-.023),
+                      (-.235,-.05),(-.162,-.061),(-.032,-.043))])
+    p.loft(rows,m.black,flip=True)
+    p.box((-1.599,0,1.339),(.035,.383,.024),m.stop,.008)
+    p.link(scene)
+
+
+def _bonnet(scene,m,car):
+    p = Part('Clio | Rally intake, safety latch and bonnet film')
+    rows=[]
+    for x,w,z in ((.117,.181,1.464),(.104,.194,1.47),(-.127,.202,1.467),
+                  (-.282,.156,1.449),(-.369,.098,1.42)):
+        rows.append([(x,w*u,z-(z-1.355)*u**6) for u in (t*2-1 for t in steps(16))])
+    p.loft(rows,m.paint,closed=False,caps=False)
+    p.box((.126,0,1.423),(.014,.308,.065),m.ink,.006,radius=.027,n=4)
+    for s in (-1,1):
+        p.loft([[car.bonnet(.89+.962*t,s*(.414+.049*u-.146*t)) for u in steps(3)]
+                for t in steps(27)],m.black,caps=False,closed=False,flip=s>0)
+        p.hose([car.bonnet(.858+.989*t,s*(.65-.128*t),.002) for t in steps(28)],.0035,m.ink)
+        p.turn(car.bonnet(1.471,s*.513,.001),(0,0,1),[(0,.021),(.009,.018)],m.rim,16)
+    p.link(scene)
+
+
+def build(scene):
+    m = Finishes((.929,.464,.003),(.01,.062,.157))
+    car = Shell(scene,m,True)
+    _front(scene,m,car)
+    _rear(scene,m,car)
+    _bonnet(scene,m,car)
+    # Rail and sill stations in TrackLab's original lateral, height, aft axes.
+    rails = [((.584,1.326,-.132),(.744,.83,-.781)),((.619,1.378,.13),(.749,.846,-.289)),
+             ((.637,1.399,.577),(.762,.882,.393)),((.612,1.383,1.051),(.756,.933,1.013)),
+             ((.571,1.34,1.316),(.744,1.025,1.462)),((.576,1.323,1.568),(.705,.99,1.925))]
+    return _cup['complete'](scene,m,car,rails,'CLIO CUP','37')

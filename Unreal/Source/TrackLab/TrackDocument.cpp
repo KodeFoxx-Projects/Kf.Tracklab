@@ -1,0 +1,589 @@
+#include "TrackDocument.h"
+
+#include "Dom/JsonObject.h"
+#include "HAL/FileManager.h"
+#include "Misc/Paths.h"
+#include "Policies/CondensedJsonPrintPolicy.h"
+#include "Serialization/Archive.h"
+#include "Serialization/JsonSerializer.h"
+#include <cmath>
+#include <cstdio>
+
+namespace TrackLab
+{
+namespace Portable
+{
+using FObject = TSharedPtr<FJsonObject>;
+using FValues = TArray<TSharedPtr<FJsonValue>>;
+constexpr int32 MaxBytes = 1024 * 1024;
+constexpr int32 MaxPoints = 1024;
+constexpr int32 MaxHistory = 128;
+
+bool ValidName(const FString& Name)
+{
+    if (Name.Len() > 128 || Name.TrimStartAndEnd().IsEmpty()) return false;
+    for (const TCHAR Ch : Name)
+        if (Ch < 32 || (Ch >= 127 && Ch < 160)) return false;
+    return true;
+}
+
+bool In(double N, double Min, double Max) { return N >= Min && N <= Max; }
+
+const TCHAR* Invalid(const FTrackDesign& D)
+{
+    if (!ValidName(D.Name)) return TEXT("Choose a name of 1–128 printable characters.");
+    if (!In(D.Width,1.,100.)) return TEXT("Road width must be 1–100 m.");
+    if (D.Points.Num() > MaxPoints) return TEXT("Use up to 1,024 points.");
+    if (D.bClosed && D.Points.Num() < 3) return TEXT("A loop needs at least three points.");
+    if (D.PitSegment < -1 || D.PitSegment >= D.Points.Num()) return TEXT("Invalid pit segment.");
+    double Length = 0.;
+    for (int32 I = 0; I < D.Points.Num(); ++I)
+    {
+        const auto& P = D.Points[I];
+        if (!In(P.X,-100000.,100000.) || !In(P.Y,-100000.,100000.)) return TEXT("Stay within 100 km of the origin.");
+        if (!In(P.Radius,0.,10000.)) return TEXT("Radius must be 0–10,000 m.");
+        if (!In(P.Elevation,-10000.,10000.)) return TEXT("Elevation must be within 10,000 m of the datum.");
+        if (!In(P.Banking,-31.,31.)) return TEXT("Use at most 31 degrees of banking.");
+        if (P.Width != 0. && !In(P.Width,1.,100.)) return TEXT("Choose 1–100 m or inherit the layout width.");
+        if (I || D.bClosed)
+        {
+            const auto& Other = I ? D.Points[I-1] : D.Points.Last();
+            Length += std::hypot(P.X - Other.X, P.Y - Other.Y);
+        }
+    }
+    return Length > 300000. ? TEXT("Keep the control polygon under 300 km.") : nullptr;
+}
+
+// Check the token stream before building a DOM. Duplicate members otherwise
+// overwrite earlier values. Version 1 has at most five nested containers.
+bool Unambiguous(const FString& Text)
+{
+    const auto Reader = TJsonReaderFactory<>::Create(Text);
+    EJsonNotation Kind;
+    TArray<TSet<FString>> Keys;
+    while (Reader->ReadNext(Kind))
+    {
+        if (Kind == EJsonNotation::Error) return false;
+        if (Kind == EJsonNotation::ObjectEnd || Kind == EJsonNotation::ArrayEnd)
+        {
+            if (Keys.IsEmpty()) return false;
+            Keys.Pop();
+            continue;
+        }
+        const FString& Key = Reader->GetIdentifier();
+        if (!Key.IsEmpty())
+        {
+            if (Key.Len() > 32 || Keys.IsEmpty() || Keys.Last().Contains(Key)) return false;
+            Keys.Last().Add(Key);
+        }
+        if (Kind == EJsonNotation::ObjectStart || Kind == EJsonNotation::ArrayStart)
+        {
+            if (Keys.Num() >= 5) return false;
+            Keys.Emplace();
+        }
+        if (Kind == EJsonNotation::Number && !std::isfinite(Reader->GetValueAsNumber())) return false;
+    }
+    return Keys.IsEmpty() && Reader->GetErrorMessage().IsEmpty();
+}
+
+bool Fields(const FJsonObject& Obj, std::initializer_list<const TCHAR*> Allowed)
+{
+    for (const auto& Pair : Obj.Values)
+    {
+        bool bKnown = false;
+        for (const TCHAR* Name : Allowed)
+            if (Pair.Key.ToView().Equals(Name, ESearchCase::CaseSensitive)) { bKnown = true; break; }
+        if (!bKnown) return false;
+    }
+    return true;
+}
+
+bool Number(const FJsonObject& Obj, const TCHAR* Name, double& N, bool bRequired = true)
+{
+    const auto Value = Obj.TryGetField(Name);
+    if (!Value) return !bRequired;
+    return Value->Type == EJson::Number && Value->TryGetNumber(N) && std::isfinite(N);
+}
+
+bool Boolean(const FJsonObject& Obj, const TCHAR* Name, bool& Flag)
+{
+    return Obj.HasTypedField<EJson::Boolean>(Name) && Obj.TryGetBoolField(Name, Flag);
+}
+
+bool Choice(const FJsonObject& Obj, const TCHAR* Name, std::initializer_list<const TCHAR*> Allowed)
+{
+    if (!Obj.HasField(Name)) return true;
+    if (!Obj.HasTypedField<EJson::String>(Name)) return false;
+    const FString Text = Obj.GetStringField(Name);
+    for (const TCHAR* Option : Allowed)
+        if (Text.Equals(Option, ESearchCase::IgnoreCase)) return true;
+    return false;
+}
+
+bool Paving(const FJsonObject& O)
+{
+    for (const TCHAR* Name : {TEXT("paving"),TEXT("venuePaving")})
+        if (!Choice(O,Name,{TEXT("auto"),TEXT("asphalt"),TEXT("fresh"),TEXT("worn"),TEXT("patched"),TEXT("concrete")}))
+            return false;
+    return true;
+}
+
+bool Knot(const FJsonObject& O, FTrackKnot& P)
+{
+    if (!Fields(O,{TEXT("x"),TEXT("y"),TEXT("radius"),TEXT("elevation"),TEXT("banking"),TEXT("width"),
+        TEXT("kerb"),TEXT("leftBarrier"),TEXT("rightBarrier"),TEXT("paving"),TEXT("venuePaving"),
+        TEXT("runoff"),TEXT("strip"),TEXT("waterBridge"),TEXT("jumpBar"),TEXT("jumpRamp")})) return false;
+    for (const TCHAR* Name : {TEXT("waterBridge"),TEXT("jumpBar"),TEXT("jumpRamp")})
+        if (O.HasField(Name) && !O.HasTypedField<EJson::Boolean>(Name)) return false;
+    for (const TCHAR* Name : {TEXT("leftBarrier"),TEXT("rightBarrier")})
+        if (!O.HasTypedField<EJson::Null>(Name) &&
+            !Choice(O,Name,{TEXT("open"),TEXT("concrete"),TEXT("steelRail"),TEXT("beltedTyres"),
+                            TEXT("modular"),TEXT("steelFoam"),TEXT("pitEnd")})) return false;
+    if (O.HasField(TEXT("width")) && !O.HasTypedField<EJson::Null>(TEXT("width")) &&
+        (!Number(O,TEXT("width"),P.Width) || !In(P.Width,1.,100.))) return false;
+    return Number(O,TEXT("x"),P.X) && Number(O,TEXT("y"),P.Y) && Number(O,TEXT("radius"),P.Radius) &&
+        Number(O,TEXT("elevation"),P.Elevation,false) && Number(O,TEXT("banking"),P.Banking,false) &&
+        O.HasField(TEXT("kerb")) && Choice(O,TEXT("kerb"),{TEXT("auto"),TEXT("none"),TEXT("left"),TEXT("right"),TEXT("both")}) &&
+        Choice(O,TEXT("runoff"),{TEXT("auto"),TEXT("paved"),TEXT("gravel")}) &&
+        Choice(O,TEXT("strip"),{TEXT("full"),TEXT("left"),TEXT("centre"),TEXT("right")}) && Paving(O);
+}
+
+bool Present(const FJsonObject& O, const TCHAR* Key)
+{
+    return O.HasField(Key) && !O.HasTypedField<EJson::Null>(Key);
+}
+
+bool Bounded(const FJsonObject& O, const TCHAR* Key, double Min, double Max, bool bInteger = false)
+{
+    double N;
+    return Number(O,Key,N) && In(N,Min,Max) && (!bInteger || N == std::trunc(N));
+}
+
+bool Position(const FJsonObject& O)
+{
+    return Bounded(O,TEXT("x"),-100000.,100000.) && Bounded(O,TEXT("y"),-100000.,100000.);
+}
+
+// Scenery is kept with the document but does not instantiate any objects or
+// resolve external paths when opening an import preview.
+bool Scenery(const FJsonObject& O)
+{
+    const FObject* Land = nullptr;
+    if (Present(O,TEXT("land")))
+    {
+        if (!O.TryGetObjectField(TEXT("land"),Land) || !Land || !*Land) return false;
+        const auto& L = **Land;
+        if (!Fields(L,{TEXT("version"),TEXT("preset"),TEXT("seed"),TEXT("hills"),TEXT("trees"),
+                       TEXT("lakes"),TEXT("size"),TEXT("shape")}) ||
+            !Bounded(L,TEXT("version"),1,1,true) || !Bounded(L,TEXT("seed"),MIN_int32,MAX_int32,true) ||
+            !Bounded(L,TEXT("hills"),0,3,true) || !Bounded(L,TEXT("trees"),0,3,true) ||
+            !Bounded(L,TEXT("lakes"),0,6,true) || !Bounded(L,TEXT("size"),0,4,true) ||
+            (L.HasField(TEXT("shape")) && !Bounded(L,TEXT("shape"),0,6,true)) || !L.HasField(TEXT("preset")) ||
+            !Choice(L,TEXT("preset"),{TEXT("flat"),TEXT("rolling"),TEXT("lakeside"),TEXT("ridge"),TEXT("forest")})) return false;
+    }
+    const FValues* Values = nullptr;
+    if (Present(O,TEXT("sculpt")))
+    {
+        if (!O.TryGetArrayField(TEXT("sculpt"),Values) || Values->Num() > 512) return false;
+        for (const auto& Value : *Values)
+        {
+            if (Value->Type != EJson::Object) return false;
+            const auto& S = *Value->AsObject();
+            if (!Fields(S,{TEXT("x"),TEXT("y"),TEXT("tool"),TEXT("radius"),TEXT("strength"),TEXT("target")}) ||
+                !Position(S) || !Bounded(S,TEXT("radius"),5,200) || !Bounded(S,TEXT("strength"),.1,10) ||
+                !Bounded(S,TEXT("target"),-50,150) || !S.HasField(TEXT("tool")) ||
+                !Choice(S,TEXT("tool"),{TEXT("raise"),TEXT("lower"),TEXT("smooth"),TEXT("level")})) return false;
+        }
+    }
+    if (Present(O,TEXT("props")))
+    {
+        if (!O.TryGetArrayField(TEXT("props"),Values) || Values->Num() > 64) return false;
+        for (const auto& Value : *Values)
+        {
+            if (Value->Type != EJson::Object) return false;
+            const auto& P = *Value->AsObject();
+            if (!Fields(P,{TEXT("x"),TEXT("y"),TEXT("angle"),TEXT("kind"),TEXT("width"),TEXT("length"),
+                           TEXT("treeVariant"),TEXT("shape")}) || !Position(P) || !Bounded(P,TEXT("angle"),-360,360) ||
+                !P.HasField(TEXT("kind")) || !Choice(P,TEXT("kind"),{TEXT("aircraft"),TEXT("hangar"),TEXT("tower"),
+                    TEXT("grandstand"),TEXT("tree"),TEXT("pond"),TEXT("lake")})) return false;
+            for (const TCHAR* Key : {TEXT("width"),TEXT("length")})
+                if (Present(P,Key) && !Bounded(P,Key,2,512)) return false;
+            if (Present(P,TEXT("treeVariant")) && (!Choice(P,TEXT("kind"),{TEXT("tree")}) ||
+                !Bounded(P,TEXT("treeVariant"),0,13,true))) return false;
+            if (!Choice(P,TEXT("shape"),{TEXT("classic")}) && (!Choice(P,TEXT("kind"),{TEXT("pond"),TEXT("lake")}) ||
+                !Choice(P,TEXT("shape"),{TEXT("round"),TEXT("crescent"),TEXT("bay"),TEXT("long"),TEXT("twin"),TEXT("elbow")})))
+                return false;
+        }
+    }
+    if (Present(O,TEXT("rivers")))
+    {
+        if (!O.TryGetArrayField(TEXT("rivers"),Values) || Values->Num() > 16) return false;
+        int32 Count = 0;
+        double Total = 0.;
+        for (const auto& Value : *Values)
+        {
+            if (Value->Type != EJson::Array || Value->AsArray().Num() < 2) return false;
+            TOptional<FVector2D> Previous;
+            for (const auto& Point : Value->AsArray())
+            {
+                if (++Count > MaxPoints || Point->Type != EJson::Object) return false;
+                const auto& P = *Point->AsObject();
+                if (!Fields(P,{TEXT("x"),TEXT("y"),TEXT("width")}) || !Position(P) || !Bounded(P,TEXT("width"),2,120))
+                    return false;
+                const FVector2D Here(P.GetNumberField(TEXT("x")),P.GetNumberField(TEXT("y")));
+                if (Previous.IsSet())
+                {
+                    const double Length = FVector2D::Distance(Here,Previous.GetValue());
+                    Total += Length;
+                    if (Length < 1. || Total > 24000.) return false;
+                }
+                Previous = Here;
+            }
+        }
+    }
+    return true;
+}
+
+bool Attributes(const FJsonObject& O, bool bClosed)
+{
+    for (const TCHAR* Key : {TEXT("forest"),TEXT("kerbEmblem"),TEXT("dirtCourse")})
+        if (O.HasField(Key) && !O.HasTypedField<EJson::Boolean>(Key)) return false;
+    for (const TCHAR* Key : {TEXT("kerbStripe"),TEXT("kerbBand"),TEXT("kerbAccent")})
+        if (Present(O,Key) && !Bounded(O,Key,0,0xffffff,true)) return false;
+    for (const TCHAR* Key : {TEXT("patchSeed"),TEXT("dressingSeed")})
+        if (O.HasField(Key) && !Bounded(O,Key,0,255,true)) return false;
+    if (O.HasField(TEXT("woodlandStyle")) && !Bounded(O,TEXT("woodlandStyle"),0,5,true)) return false;
+    if (Present(O,TEXT("pitEntryDistance")) != Present(O,TEXT("pitExitDistance"))) return false;
+    for (const TCHAR* Key : {TEXT("startDistance"),TEXT("pitEntryDistance"),TEXT("pitExitDistance")})
+        if (Present(O,Key) && (!bClosed || !Bounded(O,Key,0,300000))) return false;
+    if (Present(O,TEXT("venueId")) != Present(O,TEXT("venueName"))) return false;
+    FString Id, Venue;
+    if (Present(O,TEXT("venueId")) &&
+        (!O.HasTypedField<EJson::String>(TEXT("venueId")) || !O.HasTypedField<EJson::String>(TEXT("venueName")) ||
+         !O.TryGetStringField(TEXT("venueId"),Id) || !O.TryGetStringField(TEXT("venueName"),Venue) ||
+         !ValidName(Venue) || !ValidName(Id))) return false;
+    if (O.HasField(TEXT("speedway")) &&
+        !(Id == TEXT("indianapolis") && Choice(O,TEXT("speedway"),{TEXT("indyOval"),TEXT("indyGrandPrix"),
+             TEXT("indyUsGp"),TEXT("indySportsCar"),TEXT("indyRunoffs")})) &&
+        !(Id == TEXT("daytona") && Choice(O,TEXT("speedway"),{TEXT("daytonaOval"),TEXT("daytonaSportsCar"),
+             TEXT("daytonaNascar2021")}))) return false;
+    return Choice(O,TEXT("pattern"),{TEXT("classic"),TEXT("tricolour"),TEXT("grouped")}) &&
+        Choice(O,TEXT("kerbMark"),{TEXT("slashes"),TEXT("chevron"),TEXT("diamond"),TEXT("bolt"),TEXT("chequer"),TEXT("ring")}) &&
+        Choice(O,TEXT("flag"),{TEXT("none"),TEXT("vertical"),TEXT("horizontal"),TEXT("slashes"),TEXT("diamond"),
+            TEXT("chevron"),TEXT("cross"),TEXT("chequer"),TEXT("belgium"),TEXT("netherlands"),TEXT("france"),
+            TEXT("germany"),TEXT("italy"),TEXT("austria"),TEXT("ireland"),TEXT("japan"),TEXT("sweden"),TEXT("finland"),
+            TEXT("denmark"),TEXT("switzerland"),TEXT("uk"),TEXT("apex"),TEXT("wings"),TEXT("split"),TEXT("bullseye"),
+            TEXT("chicane"),TEXT("podium"),TEXT("launch"),TEXT("compass"),TEXT("spain"),TEXT("monaco"),TEXT("poland"),
+            TEXT("ukraine"),TEXT("norway"),TEXT("iceland"),TEXT("england"),TEXT("scotland"),TEXT("hungary"),TEXT("romania"),
+            TEXT("estonia"),TEXT("latvia"),TEXT("lithuania"),TEXT("bulgaria"),TEXT("luxembourg"),TEXT("czechia"),
+            TEXT("thailand"),TEXT("uae"),TEXT("peru"),TEXT("colombia"),TEXT("bahrain"),TEXT("qatar"),TEXT("nigeria"),
+            TEXT("bangladesh"),TEXT("argentina"),TEXT("bolivia"),TEXT("mali"),TEXT("southAfrica")}) && Scenery(O);
+}
+
+const TCHAR* ProfileConflict(const FJsonObject& Source, const FTrackDesign& D)
+{
+    if (Present(Source,TEXT("pitEntryDistance")))
+        return TEXT("Edit this custom pit lane and its road together in the authoring editor.");
+    for (const auto& Value : Source.GetArrayField(TEXT("points")))
+    {
+        const auto& P = *Value->AsObject();
+        bool bJump = false;
+        if ((P.TryGetBoolField(TEXT("jumpBar"),bJump) && bJump) || (P.TryGetBoolField(TEXT("jumpRamp"),bJump) && bJump))
+            return TEXT("Edit this jump and its crest together in the authoring editor.");
+    }
+    if (Present(Source,TEXT("startDistance")))
+    {
+        double Perimeter = 0.;
+        for (int32 I = 0; I < D.Points.Num(); ++I)
+        {
+            const auto& A = D.Points[I];
+            const auto& B = I ? D.Points[I-1] : D.Points.Last();
+            Perimeter += std::hypot(A.X-B.X,A.Y-B.Y);
+        }
+        if (!D.bClosed || Perimeter <= Source.GetNumberField(TEXT("startDistance")))
+            return TEXT("Keep the timing line on a closed loop.");
+    }
+    return nullptr;
+}
+
+bool Decode(const FString& Text, FObject& Source, FTrackDesign& D)
+{
+    FObject Root;
+    double Version, Side, Segment;
+    const FObject* Circuit = nullptr;
+    if (!Unambiguous(Text) ||
+        !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text),Root,FJsonSerializer::EFlags::StoreNumbersAsStrings) ||
+        !Root || !Fields(*Root,{TEXT("version"),TEXT("circuit")}) ||
+        !Number(*Root,TEXT("version"),Version) || Version != 1. ||
+        !Root->TryGetObjectField(TEXT("circuit"),Circuit) || !Circuit || !*Circuit) return false;
+    Source = *Circuit;
+    const FJsonObject& O = *Source;
+    if (!Fields(O,{TEXT("name"),TEXT("points"),TEXT("closed"),TEXT("width"),TEXT("pitSide"),TEXT("pitSegment"),
+        TEXT("pitEnabled"),TEXT("autoKerbs"),TEXT("forest"),TEXT("woodlandStyle"),TEXT("dirtCourse"),
+        TEXT("venueId"),TEXT("venueName"),TEXT("speedway"),TEXT("props"),TEXT("rivers"),TEXT("land"),TEXT("sculpt"),
+        TEXT("paving"),TEXT("venuePaving"),TEXT("patchSeed"),TEXT("dressingSeed"),TEXT("kerbStripe"),
+        TEXT("kerbBand"),TEXT("kerbAccent"),TEXT("pattern"),TEXT("kerbEmblem"),TEXT("kerbMark"),TEXT("flag"),
+        TEXT("startDistance"),TEXT("pitEntryDistance"),TEXT("pitExitDistance")})) return false;
+    const FValues* Points = nullptr;
+    bool Flag;
+    if (!O.HasTypedField<EJson::String>(TEXT("name")) || !O.TryGetStringField(TEXT("name"),D.Name) ||
+        !Number(O,TEXT("width"),D.Width) || !Boolean(O,TEXT("closed"),D.bClosed) ||
+        !Boolean(O,TEXT("pitEnabled"),Flag) || !Boolean(O,TEXT("autoKerbs"),Flag) ||
+        !Number(O,TEXT("pitSide"),Side) || std::abs(Side) != 1. ||
+        !Number(O,TEXT("pitSegment"),Segment) || !In(Segment,-1.,MaxPoints) || std::trunc(Segment) != Segment ||
+        !O.TryGetArrayField(TEXT("points"),Points) || Points->Num() > MaxPoints || !Paving(O)) return false;
+    D.PitSegment = int32(Segment);
+    for (const auto& V : *Points)
+    {
+        FTrackKnot P;
+        if (!V || V->Type != EJson::Object || !Knot(*V->AsObject(),P)) return false;
+        P.SourceIndex = D.Points.Num();
+        D.Points.Add(P);
+    }
+    return !Invalid(D) && Attributes(O,D.bClosed);
+}
+
+// Copy the imported maps and replace only editable fields. Source indices
+// keep per-knot kerbs, paving and barrier data attached through insertions.
+FString Encode(const FTrackDesign& D, const FObject& Source)
+{
+    FObject C = MakeShared<FJsonObject>();
+    const FValues* SourcePoints = nullptr;
+    if (Source)
+    {
+        C->Values = Source->Values;
+        Source->TryGetArrayField(TEXT("points"),SourcePoints);
+    }
+    else
+    {
+        C->SetBoolField(TEXT("autoKerbs"),true);
+        C->SetBoolField(TEXT("pitEnabled"),true);
+        C->SetNumberField(TEXT("pitSide"),1);
+    }
+    C->SetStringField(TEXT("name"),D.Name);
+    C->SetNumberField(TEXT("width"),D.Width);
+    C->SetBoolField(TEXT("closed"),D.bClosed);
+    C->SetNumberField(TEXT("pitSegment"),D.PitSegment);
+    FValues Points;
+    for (const auto& P : D.Points)
+    {
+        FObject V = MakeShared<FJsonObject>();
+        if (SourcePoints && SourcePoints->IsValidIndex(P.SourceIndex))
+            V->Values = (*SourcePoints)[P.SourceIndex]->AsObject()->Values;
+        else V->SetStringField(TEXT("kerb"),TEXT("auto"));
+        V->SetNumberField(TEXT("x"),P.X);
+        V->SetNumberField(TEXT("y"),P.Y);
+        V->SetNumberField(TEXT("radius"),P.Radius);
+        V->SetNumberField(TEXT("elevation"),P.Elevation);
+        if (P.Banking != 0.) V->SetNumberField(TEXT("banking"),P.Banking);
+        else V->RemoveField(TEXT("banking"));
+        if (P.Width != 0.) V->SetNumberField(TEXT("width"),P.Width);
+        else V->RemoveField(TEXT("width"));
+        Points.Add(MakeShared<FJsonValueObject>(V));
+    }
+    C->SetArrayField(TEXT("points"),MoveTemp(Points));
+    FObject Root = MakeShared<FJsonObject>();
+    Root->SetNumberField(TEXT("version"),1);
+    Root->SetObjectField(TEXT("circuit"),C);
+    FString Text;
+    const auto Writer = TJsonWriterFactory<TCHAR,TCondensedJsonPrintPolicy<TCHAR>>::Create(&Text);
+    return FJsonSerializer::Serialize(Root,Writer) ? Text : FString();
+}
+}
+
+bool FTrackDesign::operator==(const FTrackDesign& Other) const
+{
+    return Name.Equals(Other.Name, ESearchCase::CaseSensitive) && Width == Other.Width &&
+           bClosed == Other.bClosed && PitSegment == Other.PitSegment && Points == Other.Points;
+}
+
+void FTrackDocument::New()
+{
+    Source.Reset();
+    Baseline = {};
+    Baseline.Name = TEXT("Workshop loop");
+    Baseline.Points = {{-220.,-110.,65.},{120.,-110.,55.},{240.,-25.,60.},
+                       {170.,115.,55.},{-70.,65.,45.},{-220.,125.,55.}};
+    Cancel();
+}
+
+bool FTrackDocument::Fail(const TCHAR* Reason)
+{
+    LastError = Reason;
+    return false;
+}
+
+void FTrackDocument::Remember(FTrackDesign Previous)
+{
+    Future.Reset();
+    if (Past.Num() >= Portable::MaxHistory) Past.RemoveAt(0);
+    Past.Add(MoveTemp(Previous));
+}
+
+bool FTrackDocument::Change(FTrackDesign Next)
+{
+    if (const TCHAR* Reason = Portable::Invalid(Next)) return Fail(Reason);
+    LastError.Reset();
+    if (Current == Next) return true;
+    if (Source && (Current.Points != Next.Points || Current.bClosed != Next.bClosed || Current.Width != Next.Width))
+    {
+        if (const TCHAR* Reason = Portable::ProfileConflict(*Source,Next)) return Fail(Reason);
+    }
+    if (!BeforeEdit.IsSet()) Remember(MoveTemp(Current));
+    Current = MoveTemp(Next);
+    return true;
+}
+
+bool FTrackDocument::SetPoint(int32 I, FTrackKnot P)
+{
+    if (!Current.Points.IsValidIndex(I)) return Fail(TEXT("Select a point first."));
+    FTrackDesign Next = Current;
+    P.SourceIndex = Next.Points[I].SourceIndex;
+    Next.Points[I] = P;
+    return Change(MoveTemp(Next));
+}
+
+bool FTrackDocument::InsertPoint(int32 I, FTrackKnot P)
+{
+    if (I < 0 || I > Current.Points.Num()) return Fail(TEXT("Choose a valid insertion point."));
+    FTrackDesign Next = Current;
+    P.SourceIndex = INDEX_NONE;
+    Next.Points.Insert(P,I);
+    if (Next.PitSegment >= I) ++Next.PitSegment;
+    return Change(MoveTemp(Next));
+}
+
+bool FTrackDocument::RemovePoint(int32 I)
+{
+    if (!Current.Points.IsValidIndex(I)) return Fail(TEXT("Select a point first."));
+    if (I == Current.PitSegment) return Fail(TEXT("Keep the pinned pit point."));
+    FTrackDesign Next = Current;
+    Next.Points.RemoveAt(I);
+    if (Next.PitSegment > I) --Next.PitSegment;
+    return Change(MoveTemp(Next));
+}
+
+bool FTrackDocument::SetWidth(double Width)
+{
+    FTrackDesign Next = Current;
+    Next.Width = Width;
+    return Change(MoveTemp(Next));
+}
+
+bool FTrackDocument::SetClosed(bool bClosed)
+{
+    FTrackDesign Next = Current;
+    Next.bClosed = bClosed;
+    return Change(MoveTemp(Next));
+}
+
+bool FTrackDocument::Rename(const FString& Name)
+{
+    FTrackDesign Next = Current;
+    Next.Name = Name.TrimStartAndEnd();
+    return Change(MoveTemp(Next));
+}
+
+void FTrackDocument::BeginEdit()
+{
+    if (!BeforeEdit.IsSet()) BeforeEdit = Current;
+}
+
+void FTrackDocument::CommitEdit()
+{
+    if (BeforeEdit.IsSet() && !(Current == BeforeEdit.GetValue())) Remember(MoveTemp(BeforeEdit.GetValue()));
+    BeforeEdit.Reset();
+}
+
+void FTrackDocument::CancelEdit()
+{
+    if (BeforeEdit.IsSet()) Current = MoveTemp(BeforeEdit.GetValue());
+    BeforeEdit.Reset();
+    LastError.Reset();
+}
+
+bool FTrackDocument::Undo()
+{
+    if (!CanUndo()) return Fail(TEXT("No edit to undo."));
+    Future.Add(MoveTemp(Current));
+    Current = Past.Pop();
+    LastError.Reset();
+    return true;
+}
+
+bool FTrackDocument::Redo()
+{
+    if (!CanRedo()) return Fail(TEXT("No edit to redo."));
+    Past.Add(MoveTemp(Current));
+    Current = Future.Pop();
+    LastError.Reset();
+    return true;
+}
+
+void FTrackDocument::Cancel()
+{
+    Current = Baseline;
+    BeforeEdit.Reset();
+    Past.Reset();
+    Future.Reset();
+    LastError.Reset();
+}
+
+bool FTrackDocument::Import(const FString& Path)
+{
+    if (BeforeEdit.IsSet()) return Fail(TEXT("Finish the current edit first."));
+    if (!Path.EndsWith(TEXT(".tracklab"))) return Fail(TEXT("Choose a .tracklab file."));
+    TUniquePtr<FArchive> File(IFileManager::Get().CreateFileReader(*Path, FILEREAD_Silent));
+    if (!File) return Fail(TEXT("Could not open that circuit."));
+    const int64 Size = File->TotalSize();
+    if (Size <= 0 || Size > Portable::MaxBytes) return Fail(TEXT("Choose a nonempty circuit of at most 1 MiB."));
+    TArray<uint8> Bytes;
+    Bytes.SetNumUninitialized(int32(Size));
+    File->Serialize(Bytes.GetData(), Size);
+    if (!File->Close() || File->IsError()) return Fail(TEXT("Could not read the entire circuit."));
+    const int32 Skip = Size >= 3 && !FMemory::Memcmp(Bytes.GetData(),"\xef\xbb\xbf",3) ? 3 : 0;
+    const int32 Length = Bytes.Num()-Skip;
+    const auto* Start = reinterpret_cast<const ANSICHAR*>(Bytes.GetData()+Skip);
+    const FUTF8ToTCHAR Decoded(Start, Length);
+    const FString Text(Decoded.Length(),Decoded.Get());
+    const FTCHARToUTF8 Check(*Text);
+    if (Length <= 0 || Length != Check.Length() || FMemory::Memcmp(Start,Check.Get(),Length))
+        return Fail(TEXT("The circuit must contain valid UTF-8."));
+    Portable::FObject Candidate;
+    FTrackDesign Design;
+    if (!Portable::Decode(Text,Candidate,Design)) return Fail(TEXT("Choose a valid version 1 TrackLab circuit."));
+    Source = MoveTemp(Candidate);
+    Baseline = MoveTemp(Design);
+    Cancel();
+    return true;
+}
+
+bool FTrackDocument::ExportNew(const FString& Path)
+{
+    if (BeforeEdit.IsSet()) return Fail(TEXT("Finish the current edit first."));
+    if (!Path.EndsWith(TEXT(".tracklab"))) return Fail(TEXT("Choose a new .tracklab filename."));
+    if (const TCHAR* Reason = Portable::Invalid(Current)) return Fail(Reason);
+    const FString Text = Portable::Encode(Current,Source);
+    const FTCHARToUTF8 Bytes(*Text);
+    if (!Bytes.Length() || Bytes.Length() > Portable::MaxBytes) return Fail(TEXT("The design must fit within 1 MiB."));
+    // The UE generic file manager does not forward NoReplaceExisting to
+    // OpenWrite on all platforms. Request exclusive creation at the OS boundary.
+    const FString FullPath = FPaths::ConvertRelativePathToFull(Path);
+    std::FILE* File = nullptr;
+#if PLATFORM_WINDOWS
+    _wfopen_s(&File,*FullPath,L"wbx");
+#else
+    File = std::fopen(TCHAR_TO_UTF8(*FullPath),"wbx");
+#endif
+    if (!File) return Fail(TEXT("Choose a new filename in a writable folder."));
+    const bool bWritten = std::fwrite(Bytes.Get(),1,Bytes.Length(),File) == size_t(Bytes.Length());
+    if (std::fclose(File) != 0 || !bWritten)
+    {
+        IFileManager::Get().Delete(*FullPath);
+        return Fail(TEXT("Could not finish saving the circuit."));
+    }
+    Baseline = Current;
+    LastError.Reset();
+    return true;
+}
+}

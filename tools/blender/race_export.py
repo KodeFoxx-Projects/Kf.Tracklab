@@ -1,0 +1,598 @@
+"""Build the uncooked race assembly with Blender in a dedicated background process.
+
+blender --background --factory-startup --disable-autoexec --python-exit-code 1 \
+    --python tools/blender/race_export.py -- GT
+
+One glTF node per rigid part, metres and local pivots. A small glTF writer
+retains evaluated split normals, material groups and measured pivots without
+any scene hierarchy, photographic set or cross-pose Blender data dependencies.
+"""
+import argparse
+from collections import defaultdict
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+from runpy import run_path
+import struct
+import sys
+import tempfile
+
+import bpy
+import numpy as np
+
+
+HERE = Path(__file__).resolve().parent
+STAGE = HERE.parents[1] / '.tools' / 'racers'
+MODELS = ('GT','Ironvale','FunCup','Vela','Ridgeback','Clio','M2','Apex','Brands','Pits')
+BASE = ('Body','LampL','LampR','CornerL','CornerR','Lip','WheelFL','WheelFR','WheelRL','WheelRR')
+GLAZING = {'GT | Tinted polycarbonate','GT | Laminated windscreen','Solar glazing',
+           'GT | Frosted edge','GT | Edge reflection','GT | Chip shadow'}
+POSES = ((0,'',BASE),(.15,'Hurt',('Body','LampL','CornerL','Lip')),(.30,'Wreck',('Body',)))
+
+
+def script(name, **options):
+    return run_path(str(HERE/(name+'.py')),init_globals=options)
+
+
+def gt_setup(crush):
+    args = ['--impact',str(crush)] if crush else []
+    if crush == .30:
+        args += ['--separated','--screen','laminated']
+    study = script('gt_study',pose_options=args)
+    scene = study['scene']
+    groups = study.get('damage_groups') or script('vehicle_damage')['gt_groups'](scene)
+    for key,corner in [('LampL','FL'),('LampR','FR')]:
+        for name in groups[corner]['emitters']+groups[corner]['housings']:
+            scene.objects[name]['race_part'] = key
+    for key,corner in [('CornerL','FL'),('CornerR','FR')]:
+        for name in groups[corner]['panels']:
+            scene.objects[name]['race_part'] = key
+    scene.objects['Front splitter']['race_part'] = 'Lip'
+    # Pivot points match the existing released-part study. Keep the same
+    # origin in the attached and damaged states so a swap never jumps.
+    pivots = dict(Body=(0,0,0),Lip=(2.1,0,.08),CornerL=(2.24,-.78,.22),CornerR=(2.24,.78,.22),
+                  LampL=(2.145754,-.69155,.494504),LampR=(2.145754,.69155,.494504))
+    for corner in ('FL','FR','RL','RR'):
+        hub = scene.objects[corner+'_GT_WheelCarrier']
+        key = 'Wheel'+corner
+        pivots[key] = tuple(hub.matrix_world.translation)
+        # The study turns the whole wheel 180 degrees to expose its outer
+        # rim on the left. Keep both fixed calipers on the trailing edge.
+        if corner.endswith('R'):
+            brake = scene.objects[corner+'_BrakeFixed']
+            brake.rotation_mode = 'XYZ'
+            brake.rotation_euler.y = np.pi
+        for obj in hub.children_recursive:
+            obj['race_part'] = 'Brake'+corner if obj.name.startswith(corner+'_Caliper') else key
+            if obj.name==corner+'_SidewallInk':
+                obj.scale.x *= -1  # Readable from outside after handedness conversion.
+    for obj in scene.objects:
+        if obj.name.startswith('Chipped laminate'):
+            obj.hide_render = True  # ground debris must not travel with the car
+    return pivots
+
+
+def components(model,crush):
+    if model=='GT':
+        return gt_setup(crush)
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    scene = bpy.context.scene
+    scene['race_ue_text'] = True
+    result = script('race_'+model.lower())['build'](scene)
+    bpy.context.view_layer.update()
+    if crush and 'deform' in result:
+        result['deform'](scene,crush,crush==.30)
+    elif crush:
+        # Keep the lamp socket and adjacent fascia together while shortening
+        # only the forward left quarter. Wheels and detached parts stay rigid.
+        nose = result['pivots']['LampL'][0]
+        for obj in scene.objects:
+            if obj.type!='MESH' or obj.get('race_part','Body') not in ('Body','LampL','CornerL'):
+                continue
+            if obj.data.users>1:
+                obj.data = obj.data.copy()
+            world = obj.matrix_world
+            inv = world.inverted()
+            for v in obj.data.vertices:
+                p = world @ v.co
+                t = max(0,min(1,(p.x-nose+.72)/.83))*max(0,min(1,(.22-p.y)/.72))
+                p.x -= crush*t*t
+                p.y -= .23*crush*t
+                p.z += .14*crush*t
+                v.co = inv @ p
+            obj.data.update()
+    return {'Body':(0,0,0),**result['pivots']}
+
+
+def read(items,key,width,dtype):
+    values = np.empty(len(items)*width,dtype=dtype)
+    items.foreach_get(key,values)
+    return values.reshape(-1,width)
+
+
+def surface_frames(faces):
+    """Metric box UVs on each dominant face and matching orthogonal tangents.
+
+    Compute sign in the actual GLB basis after handedness conversion. Split
+    corners on projection seams without disturbing the imported shading.
+    """
+    a,b,c = faces[:,:,:3].transpose(1,0,2)
+    major = np.abs(np.cross(b-a,c-a)).argmax(axis=1)
+    basis = np.eye(3,dtype=np.float32)
+    u = basis[[2,0,0]][major,None,:]
+    v = basis[[1,2,1]][major,None,:]
+    p = faces[:,:,:3]
+    n = faces[:,:,3:]
+    tangent = u-n*(u*n).sum(axis=2,keepdims=True)
+    # A heavily smoothed normal can be parallel to U on a sharp bevel.
+    length = np.linalg.norm(tangent,axis=2,keepdims=True)
+    fallback = np.cross(v,n)
+    tangent = np.where(length<.001,fallback,tangent)
+    tangent /= np.linalg.norm(tangent,axis=2,keepdims=True)
+    sign = np.where((np.cross(n,tangent)*v).sum(axis=2,keepdims=True)<0,-1.,1.).astype(np.float32)
+    uv = np.stack(((p*u).sum(axis=2),(p*v).sum(axis=2)),axis=2)
+    return np.concatenate((faces,tangent,sign,uv),axis=2).reshape(-1,12)
+
+
+def finish(mat,failed):
+    """Sample constant PBR channels, including per-object lamp overrides."""
+    if not mat:
+        raise ValueError('Missing source material')
+    bs = next((node for node in mat.node_tree.nodes if node.type=='BSDF_PRINCIPLED'),None) if mat.node_tree else None
+    def prop(name,default):
+        return bs.inputs[name].default_value if bs else default
+    rgb = list(prop('Base Color',mat.diffuse_color))[:3]
+    alpha = prop('Alpha',mat.diffuse_color[3])
+    metal = prop('Metallic',mat.metallic)
+    rough = prop('Roughness',mat.roughness)
+    coat = prop('Coat Weight',0)
+    light = prop('Emission Strength',0)
+    name = re.sub('[^0-9A-Za-z]+','_',mat.name).strip('_')
+    # Calibrated against the driving range's diffuse daylight. The garage
+    # light cards in gt_study add stronger highlights than an outdoor sky.
+    if name=='TrackLab_Midnight_indigo_pearl':
+        rgb,metal,rough = [.018,.03,.085],.56,.166
+    elif name=='Black_chrome_mesh':
+        rgb,rough = [.063,.072,.089],.31
+    elif name in ('GT_Tinted_polycarbonate','GT_Laminated_windscreen','Solar_glazing'):
+        rgb,metal,rough,alpha,coat = [.025,.056,.075],.11,.064,.44,0
+    if failed and light:
+        name = 'Failed_'+name
+        rgb,rough,light = [.019,.021,.022],.51,0
+    pbr = dict(baseColorFactor=[*rgb,alpha],metallicFactor=metal,roughnessFactor=rough)
+    record = dict(name=name,pbrMetallicRoughness=pbr,doubleSided=True)
+    if alpha<1:
+        record['alphaMode'] = 'BLEND'
+    if light:
+        colour = prop('Emission Color',(0,0,0))
+        record['emissiveFactor'] = [float(c)*min(light,1) for c in colour[:3]]
+        if light>1:
+            record.setdefault('extensions',{})['KHR_materials_emissive_strength'] = dict(emissiveStrength=light)
+    if coat:
+        record.setdefault('extensions',{})['KHR_materials_clearcoat'] = dict(
+            clearcoatFactor=coat,clearcoatRoughnessFactor=.058 if name=='TrackLab_Midnight_indigo_pearl'
+            else prop('Coat Roughness',.15))
+    return record
+
+
+class Asset:
+    def __init__(self):
+        self.binary = bytearray()
+        self.parts = {}
+        self.material_ids = {}
+        self.doc = dict(asset=dict(version='2.0',generator='TrackLab'),bufferViews=[],accessors=[],
+                        nodes=[],meshes=[],materials=[],scene=0,scenes=[dict(nodes=[])])
+
+    def accessor(self,values,position=False):
+        vector = values.ndim==2
+        data = np.ascontiguousarray(values,dtype='<f4' if vector else '<u4')
+        if not np.isfinite(data).all():
+            raise ValueError('Non-finite mesh data')
+        index = len(self.doc['accessors'])
+        self.doc['bufferViews'].append(dict(buffer=0,byteOffset=len(self.binary),byteLength=data.nbytes,
+                                            target=34962 if vector else 34963))
+        self.binary.extend(data.tobytes())
+        spec = dict(bufferView=index,componentType=5126 if vector else 5125,
+                    type='VEC'+str(data.shape[1]) if vector else 'SCALAR',count=len(data))
+        if position:
+            spec.update(min=data.min(axis=0).tolist(),max=data.max(axis=0).tolist())
+        self.doc['accessors'].append(spec)
+        return index
+
+    def material(self,mat,failed):
+        record = finish(mat,failed)
+        name = record['name']
+        if name not in self.material_ids:
+            self.material_ids[name] = len(self.doc['materials'])
+            self.doc['materials'].append(record)
+        index = self.material_ids[name]
+        if self.doc['materials'][index] != record:
+            raise ValueError(f'Inconsistent PBR values for {name}')
+        return index
+
+    def add(self,name,objects,pivot,deps):
+        groups = defaultdict(list)
+        for obj in objects:
+            if obj.type not in ('MESH','CURVE','FONT') or obj.hide_render:
+                continue
+            if name.endswith('Glass') and not any(
+                    slot.material and slot.material.name in GLAZING for slot in obj.material_slots):
+                continue
+            evaluated = obj.evaluated_get(deps)
+            mesh = evaluated.to_mesh()
+            try:
+                tri = mesh.loop_triangles
+                if not len(tri):
+                    continue
+                # UE Interchange in 5.9 maps the three GLB components to X,Z,Y.
+                # Negating authoring Y before Blender's normal glTF transform
+                # produces (X,Z,Y). Reverse triangle winding for this reflection.
+                transform = np.array(evaluated.matrix_world)
+                linear = transform[:3,:3]
+                position = read(mesh.vertices,'co',3,np.float32) @ linear.T + transform[:3,3] - pivot
+                normal = read(mesh.corner_normals,'vector',3,np.float32) @ np.linalg.inv(linear)
+                if name=='Barrier':
+                    position = position[:,[1,0,2]]*[-1,1,1]
+                    normal = normal[:,[1,0,2]]*[-1,1,1]
+                position = position[:,[0,2,1]].astype(np.float32)
+                normal = normal[:,[0,2,1]]
+                indices = read(tri,'vertices',3,np.int32)
+                loops = read(tri,'loops',3,np.int32)
+                if np.linalg.det(linear)>0:
+                    indices,loops = indices[:,::-1],loops[:,::-1]
+                faces = position[indices]
+                a,b,c = faces.astype(np.float64).transpose(1,0,2)
+                cross = np.cross(b-a,c-a)
+                size = np.linalg.norm(cross,axis=1)
+                valid = size>1e-12
+                if not valid.any():
+                    continue
+                n = normal[loops]
+                lengths = np.linalg.norm(n,axis=2,keepdims=True)
+                n = np.where(lengths>1e-7,n/np.maximum(lengths,1e-7),
+                             (cross/np.maximum(size[:,None],1e-12))[:,None,:])
+                slots = read(tri,'material_index',1,np.int32).ravel()
+                for slot in np.unique(slots[valid]):
+                    mask = valid & (slots==slot)
+                    material = evaluated.material_slots[int(slot)].material
+                    # Interchange may choose Nanite on dense opaque bodywork.
+                    # The transparent glazing needs a separate render section.
+                    if name.endswith(('Body','Glass')):
+                        window = material.name in GLAZING
+                        if window != name.endswith('Glass'):
+                            continue
+                    key = self.material(material,name in ('HurtLampL','LooseLampL','LooseLampR'))
+                    groups[key].append(np.concatenate((faces[mask],n[mask]),axis=2).astype(np.float32))
+            finally:
+                evaluated.to_mesh_clear()
+        if not groups:
+            raise ValueError('Missing mesh '+name)
+
+        primitives = []
+        bounds = []
+        total = 0
+        for material,chunks in groups.items():
+            vertices = surface_frames(np.concatenate(chunks))
+            # Index by position AND split normal. Do not weld a machined edge
+            # to its adjacent face, or retain loose vertices from a torn panel.
+            packed = vertices.view(np.dtype((np.void,vertices.dtype.itemsize*12))).ravel()
+            _,keep,order = np.unique(packed,return_index=True,return_inverse=True)
+            points = vertices[keep,:3]
+            bounds.extend([points.min(axis=0),points.max(axis=0)])
+            attributes = dict(POSITION=self.accessor(points,True),NORMAL=self.accessor(vertices[keep,3:6]),
+                              TANGENT=self.accessor(vertices[keep,6:10]),TEXCOORD_0=self.accessor(vertices[keep,10:]))
+            primitives.append(dict(attributes=attributes,indices=self.accessor(order.ravel()),material=material))
+            total += len(order)//3
+        i = len(self.doc['meshes'])
+        self.doc['meshes'].append(dict(name=name,primitives=primitives))
+        self.doc['nodes'].append(dict(name=name,mesh=i))
+        self.doc['scenes'][0]['nodes'].append(i)
+        corners = np.array(bounds,dtype=float)[:,[0,2,1]]*100
+        self.parts[name] = dict(pivot=(np.array(pivot)*100).round(5).tolist() if name!='Barrier' else [0,0,0],
+                                min=corners.min(axis=0).tolist(),max=corners.max(axis=0).tolist(),
+                                triangles=total,slots=len(primitives))
+        print('RACE_PART',name,total,len(primitives),flush=True)
+
+    def save(self,model):
+        self.doc['buffers'] = [dict(byteLength=len(self.binary))]
+        extensions = sorted(set(self.doc.get('extensionsUsed',[])) |
+                            {key for m in self.doc['materials'] for key in m.get('extensions',{})})
+        if extensions:
+            self.doc['extensionsUsed'] = extensions
+        desc = json.dumps(self.doc,separators=(',',':'),allow_nan=False).encode()
+        desc += b' '*(-len(desc)%4)
+        STAGE.mkdir(exist_ok=True,parents=True)
+        path = STAGE/(model+'.glb')
+        with path.with_suffix('.tmp').open('wb') as out:
+            out.write(struct.pack('<4sIII4s',b'glTF',2,28+len(desc)+len(self.binary),len(desc),b'JSON'))
+            out.write(desc)
+            out.write(struct.pack('<I4s',len(self.binary),b'BIN\0'))
+            out.write(self.binary)
+        path.with_suffix('.tmp').replace(path)
+        path.with_suffix('.json').write_text(json.dumps(self.parts,indent=2),encoding='utf-8')
+        print('RACE_EXPORT',model,len(self.parts),path.stat().st_size,flush=True)
+
+
+def masked_albedo(albedo,alpha):
+    """Pack Poly Haven's separate coverage channel into the glTF colour texture."""
+    maps = []
+    for path in (albedo,alpha):
+        image = bpy.data.images.load(str(path),check_existing=False)
+        image.colorspace_settings.name = 'Non-Color'
+        width,height = image.size
+        pixels = np.empty(width*height*4,dtype=np.float32)
+        image.pixels.foreach_get(pixels)
+        maps.append(pixels.reshape(-1,4))
+        bpy.data.images.remove(image)
+    if maps[0].shape!=maps[1].shape:
+        raise ValueError(f'Coverage resolution mismatch for {albedo}')
+    maps[0][:,3] = maps[1][:,0]
+    packed = bpy.data.images.new('Foliage',width,height,alpha=True,is_data=True)
+    packed.alpha_mode = 'CHANNEL_PACKED'
+    packed.pixels.foreach_set(maps[0].ravel())
+    with tempfile.TemporaryDirectory(dir=STAGE) as temp:
+        path = Path(temp)/'rgba.png'
+        packed.file_format = 'PNG'
+        packed.save(filepath=str(path))
+        data = path.read_bytes()
+    bpy.data.images.remove(packed)
+    if data[25]!=6:
+        raise ValueError('Missing alpha in foliage texture')
+    return data
+
+
+def foliage_cards(points):
+    """Cluster leaf centres on the source canopy. Preserve gaps and local density."""
+    cells = np.floor((points+3)/.12).astype(np.int32)
+    keys = cells[:,0]+128*cells[:,1]+16384*cells[:,2]
+    ids,counts = np.unique(keys,return_inverse=True,return_counts=True)[1:]
+    centres = np.column_stack([np.bincount(ids.ravel(),weights=p)/counts for p in points.T])
+    rng = np.random.default_rng(180)
+    count = len(centres)
+    turn = rng.uniform(0,2*np.pi,count)
+    pitch = rng.uniform(-.24,1.35,count)
+    width = np.clip((counts/counts.mean())**.25,.68,1.35)*.119
+    axis = np.column_stack([np.cos(turn),np.zeros(count),np.sin(turn)])
+    across = axis*width[:,None]
+    up = np.column_stack([-np.sin(turn)*np.sin(pitch),np.cos(pitch),
+                          np.cos(turn)*np.sin(pitch)])*(width*1.39)[:,None]
+    corners = np.array([[-.5,-.5],[.5,-.5],[.5,.5],[-.5,.5]])
+    vertices = centres[:,None,:]+corners[:,0,None]*across[:,None,:]+corners[:,1,None]*up[:,None,:]
+    # Sample the seven-leaf sprig in the original 2048px diffuse/ARM/normal atlas.
+    # The soft crown normals avoid alternating dark and bright planes in sunlight.
+    uv = np.tile(np.array([[1110,1255],[1753,1255],[1753,282],[1110,282]])/2048,(count,1))
+    normals = centres-np.array([.04,2.44,.37])+.35*np.cross(axis,up/width[:,None])
+    normals[:,1] = np.maximum(.25,normals[:,1])
+    normals /= np.linalg.norm(normals,axis=1,keepdims=True)
+    indices = np.arange(count)[:,None]*4+np.array([0,1,2,0,2,3])
+    return vertices.reshape(-1,3),normals.repeat(4,axis=0),uv,indices.ravel()
+
+
+def simplify_bark(pos,uv,indices,target,prune):
+    """Weld the glTF seams for decimation, retaining the original UV per corner."""
+    import bmesh
+    mesh = bpy.data.meshes.new('Bark')
+    mesh.from_pydata(pos.tolist(),[],indices.reshape(-1,3).tolist())
+    mesh.uv_layers.new().data.foreach_set('uv',np.ascontiguousarray(uv[indices]).ravel())
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    bmesh.ops.remove_doubles(bm,verts=bm.verts[:],dist=.00007)
+    if prune:
+        # Remove whole terminal twigs already represented by the leaf cards.
+        # Decimating all 697 separate twigs leaves a high minimum face count.
+        cut = []
+        for root in bm.verts:
+            if root.tag:
+                continue
+            branch = [root]
+            root.tag = True
+            for v in branch:
+                for edge in v.link_edges:
+                    other = edge.other_vert(v)
+                    if not other.tag:
+                        other.tag = True
+                        branch.append(other)
+            if sum(f.calc_area() for f in {f for v in branch for f in v.link_faces})<.0065:
+                cut.extend(branch)
+        bmesh.ops.delete(bm,geom=cut,context='VERTS')
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new('Bark',mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    modifier = obj.modifiers.new('Distance','DECIMATE')
+    modifier.ratio = min(1.,target/len(mesh.polygons))
+    modifier.use_collapse_triangulate = True
+    bpy.context.view_layer.update()
+    reduced = obj.evaluated_get(bpy.context.evaluated_depsgraph_get()).data
+    loops = read(reduced.loop_triangles,'loops',3,np.int32)
+    vertices = read(reduced.loops,'vertex_index',1,np.int32).ravel()
+    pos = read(reduced.vertices,'co',3,np.float32)[vertices]
+    normals = read(reduced.vertices,'normal',3,np.float32)[vertices]
+    mapped = read(reduced.uv_layers.active.data,'uv',2,np.float32)
+    a,b,c = pos[loops].transpose(1,0,2)
+    valid = np.linalg.norm(np.cross(a-b,a-c),axis=1)>1.e-10
+    corners = loops[valid].ravel()
+    bpy.data.objects.remove(obj,do_unlink=True)
+    bpy.data.meshes.remove(mesh)
+    return pos[corners],normals[corners],mapped[corners],np.arange(len(corners))
+
+
+def reduced_tree(source,binary):
+    """Rebuild the verified Poly Haven mesh for mass instancing in the race scene."""
+    def array(index):
+        accessor = source['accessors'][index]
+        view = source['bufferViews'][accessor['bufferView']]
+        dim = {'SCALAR':1,'VEC2':2,'VEC3':3}[accessor['type']]
+        kind = {5123:'<u2',5125:'<u4',5126:'<f4'}[accessor['componentType']]
+        start = view.get('byteOffset',0)+accessor.get('byteOffset',0)
+        return np.frombuffer(binary,dtype=kind,count=accessor['count']*dim,offset=start).reshape(-1,dim)
+    packed = Asset()
+    for primitive in source['meshes'][0]['primitives']:
+        attr = primitive['attributes']
+        pos = array(attr['POSITION'])
+        material = source['materials'][primitive['material']]
+        if material['name'].endswith('_leaves'):
+            pos,normals,uv,indices = foliage_cards(pos)
+        else:
+            pbr = material['pbrMetallicRoughness']
+            uv = array(attr['TEXCOORD_'+str(pbr['baseColorTexture'].get('texCoord',0))])
+            for texture in (pbr['baseColorTexture'],pbr['metallicRoughnessTexture'],material['normalTexture']):
+                texture['texCoord'] = 0
+            branches = material['name'].endswith('_branches')
+            pos,normals,uv,indices = simplify_bark(pos,uv,array(primitive['indices']).ravel(),
+                                                    3050 if branches else 1100,branches)
+        primitive['attributes'] = dict(POSITION=packed.accessor(pos,True),NORMAL=packed.accessor(normals),
+                                       TEXCOORD_0=packed.accessor(uv))
+        primitive['indices'] = packed.accessor(indices)
+        print('RACE_CANOPY',material['name'],len(indices)//3,flush=True)
+    for key in ('bufferViews','accessors'):
+        source[key] = packed.doc[key]
+    return packed.binary
+
+
+def stage_scenery():
+    """Repack local CC0 glTF geometry without changing its authored root.
+
+    The separate CC0 mask is available from the Alpha entry on the official
+    https://api.polyhaven.com/files/grass_medium_01 manifest (2k PNG).
+    """
+    STAGE.mkdir(exist_ok=True,parents=True)
+    root = STAGE.parent/'asset-intake'
+    grass_mask = root/'environment/grass_medium_01/textures/grass_medium_01_alpha_2k.png'
+    manifest = json.loads((HERE.parent/'unreal/asset-intake.json').read_text(encoding='utf-8'))
+    if manifest['license']!='CC0-1.0':
+        raise ValueError('Unexpected scenery licence')
+    checksums = {STAGE.parent/item['path']:item['sha256'] for item in manifest['files']}
+    def verified(path):
+        data = path.read_bytes()
+        if not path.resolve().is_relative_to(root) or hashlib.sha256(data).hexdigest()!=checksums[path]:
+            raise ValueError(f'Unverified scenery dependency {path.name}')
+        return data
+    result = Asset()
+    doc = result.doc
+    doc.update(images=[],textures=[],samplers=[],extensionsUsed=['KHR_texture_transform'])
+    doc['asset']['copyright'] = 'Poly Haven CC0-1.0: tree_small_02, grass_medium_01, rock_moss_set_01'
+    for directory,key in [('water','tree_small_02'),('environment','grass_medium_01'),
+                          ('water','rock_moss_set_01')]:
+        directory = root/directory/key
+        source = json.loads(verified(directory/(key+'_2k.gltf')))
+        offsets = {k:len(doc[k]) for k in ('images','samplers','textures','materials','bufferViews','accessors')}
+        base = len(result.binary)
+        geometry = verified(directory/source['buffers'][0]['uri'])
+        if key=='tree_small_02':
+            geometry = reduced_tree(source,geometry)
+        result.binary.extend(geometry)
+        result.binary.extend(b'\0'*(-len(result.binary)%4))
+        for view in source['bufferViews']:
+            view['byteOffset'] = base + view.get('byteOffset',0)
+            doc['bufferViews'].append(view)
+        for accessor in source['accessors']:
+            accessor['bufferView'] += offsets['bufferViews']
+            doc['accessors'].append(accessor)
+        for image in source['images']:
+            path = directory/image.pop('uri')
+            data = verified(path)
+            if '_leaves_diff_' in path.name or path.name.startswith('grass_medium_01_diff'):
+                alpha = grass_mask if key.startswith('grass') else path.with_name('tree_small_02_leaves_alpha_2k.jpg')
+                verified(alpha)
+                data = masked_albedo(path,alpha)
+                image['mimeType'] = 'image/png'
+            image['bufferView'] = len(doc['bufferViews'])
+            doc['bufferViews'].append(dict(buffer=0,byteOffset=len(result.binary),byteLength=len(data)))
+            result.binary.extend(data)
+            result.binary.extend(b'\0'*(-len(result.binary)%4))
+            doc['images'].append(image)
+        doc['samplers'].extend(source['samplers'])
+        for texture in source['textures']:
+            texture['sampler'] += offsets['samplers']
+            texture['source'] += offsets['images']
+            doc['textures'].append(texture)
+        for material in source['materials']:
+            if material.get('alphaMode')=='BLEND':
+                material.update(alphaMode='MASK',alphaCutoff=.41,doubleSided=True)
+            pbr = material['pbrMetallicRoughness']
+            for texture in (pbr['baseColorTexture'],pbr['metallicRoughnessTexture'],material['normalTexture']):
+                texture['index'] += offsets['textures']
+            doc['materials'].append(material)
+        for node in source['nodes']:
+            mesh = source['meshes'][node['mesh']]
+            if key.startswith('tree'):
+                name = 'Tree'
+            elif key.startswith('grass'):
+                name = 'Grass'+node['name'].removeprefix(key+'_').removesuffix('_LOD0').title().replace('_','')
+            else:
+                name = 'Rock'+node['name'][-2:]
+            # Node translations only lay the individual assets out in the
+            # source catalogue. Preserve the plant roots, including buried stem.
+            bounds = []
+            total = 0
+            for p in mesh['primitives']:
+                p['attributes'] = {k:v+offsets['accessors'] for k,v in p['attributes'].items()}
+                p['indices'] += offsets['accessors']
+                p['material'] += offsets['materials']
+                a = doc['accessors'][p['attributes']['POSITION']]
+                bounds.extend([a['min'],a['max']])
+                total += doc['accessors'][p['indices']]['count']//3
+            corners = np.array(bounds)[:,[0,2,1]]*100
+            result.parts[name] = dict(pivot=[0,0,0],min=corners.min(axis=0).tolist(),
+                                      max=corners.max(axis=0).tolist(),triangles=total,slots=len(mesh['primitives']))
+            index = len(doc['meshes'])
+            doc['meshes'].append(dict(name=name,primitives=mesh['primitives']))
+            doc['nodes'].append(dict(name=name,mesh=index))
+            doc['scenes'][0]['nodes'].append(index)
+    result.save('Brands')
+
+
+def main():
+    if not bpy.app.background:
+        raise RuntimeError('Run in an isolated Blender background process')
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('model',choices=MODELS)
+    model = parser.parse_args(sys.argv[sys.argv.index('--')+1:]).model
+    print('RACE_EXPORT_PID',os.getpid(),flush=True)
+    if model=='Brands':
+        return stage_scenery()
+    asset = Asset()
+    if model=='Pits':
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        scene = bpy.context.scene
+        scene['race_ue_text'] = True
+        pieces = script('race_pits')['build'](scene)
+        bpy.context.view_layer.update()
+        deps = bpy.context.evaluated_depsgraph_get()
+        for obj in pieces:
+            asset.add(obj.name,[obj],(0,0,0),deps)
+        return asset.save(model)
+    for crush,prefix,parts in POSES:
+        pivots = components(model,crush)
+        bpy.context.view_layer.update()
+        deps = bpy.context.evaluated_depsgraph_get()
+        grouped = defaultdict(list)
+        for obj in bpy.context.scene.objects:
+            grouped[obj.get('race_part','Body')].append(obj)
+        for part in parts:
+            asset.add(prefix+part,grouped[part],pivots[part],deps)
+        if (not crush and model!='Vela') or (model=='GT' and crush==.30):
+            asset.add(prefix+'Glass',grouped['Body'],pivots['Body'],deps)
+        if not crush:
+            if model!='Vela':
+                # Detached lamps keep their rigid housings and pivots. A failed
+                # mounted lamp deforms with the body and cannot be reused here.
+                for lamp in ('LampL','LampR'):
+                    asset.add('Loose'+lamp,grouped[lamp],pivots[lamp],deps)
+            for corner in ('FL','FR','RL','RR'):
+                key = 'Brake'+corner
+                if key in grouped:
+                    asset.add(key,grouped[key],pivots['Wheel'+corner],deps)
+    if model=='GT':
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        wall = script('gt_barrier')['build_barrier']()
+        bpy.context.view_layer.update()
+        asset.add('Barrier',wall.objects,(0,2.491292,0),bpy.context.evaluated_depsgraph_get())
+    asset.save(model)
+
+
+if __name__=='__main__':
+    main()

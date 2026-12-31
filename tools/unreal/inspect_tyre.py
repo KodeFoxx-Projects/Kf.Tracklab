@@ -22,7 +22,7 @@ def quality_commands(quality):
             else "r.ScreenPercentage 100"]
 
 
-def report_benchmark(log):
+def report_benchmark(log, scene="Tyre studio"):
     text = log.read_text(encoding="utf-8-sig", errors="replace") if log.is_file() else ""
     trials = list(re.finditer(
         r"TrackLabBenchmark samples=\d+ seconds=[\d.]+ fps=[\d.]+ p50_ms=[\d.]+ p95_ms=[\d.]+ "
@@ -41,7 +41,7 @@ def report_benchmark(log):
         advice = f"Try {quality} in a full-grid test."
     if float(gpu) == 0:
         advice += " GPU timing unavailable. Verify headroom separately."
-    print(advice, "Tyre studio only. No player settings changed.")
+    print(advice, f"{scene} only. No player settings changed.")
 
 
 def main():

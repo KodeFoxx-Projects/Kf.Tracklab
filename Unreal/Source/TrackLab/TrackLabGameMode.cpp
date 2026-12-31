@@ -1,4 +1,5 @@
 #include "TrackLabGameMode.h"
+#include "TrackLabDrive.h"
 
 #include "Camera/PlayerCameraManager.h"
 #include "DynamicRHI.h"
@@ -22,6 +23,15 @@
 ATrackLabGameMode::ATrackLabGameMode()
 {
     HUDClass = ATrackLabHUD::StaticClass();
+}
+
+void ATrackLabGameMode::StartPlay()
+{
+    Super::StartPlay();
+    if (UWorld::RemovePIEPrefix(GetWorld()->GetMapName()) == TEXT("DrivingRange"))
+    {
+        Drive = GetWorld()->SpawnActor<ATrackLabDrive>();
+    }
 }
 
 void ATrackLabHUD::BeginPlay()
@@ -154,6 +164,10 @@ void ATrackLabHUD::SampleBenchmark()
         if (!ConfigureBenchmark(false))
         {
             return;
+        }
+        if (const auto* Mode = GetWorld()->GetAuthGameMode<ATrackLabGameMode>(); Mode && Mode->Drive)
+        {
+            Mode->Drive->RestartBenchmark();
         }
         SampleStart = LastSample = Now;
         UE_LOG(LogTemp, Display, TEXT("TrackLabSampling"));
@@ -363,6 +377,36 @@ void ATrackLabHUD::DrawHUD()
 
     // Poll without consuming gameplay input. Either thumbstick button can complete the chord.
     DrawPerformanceOptions();
+    ATrackLabGameMode* Mode = GetWorld()->GetAuthGameMode<ATrackLabGameMode>();
+    ATrackLabDrive* Run = Mode ? Mode->Drive.Get() : nullptr;
+    if (Run)
+    {
+        Run->bControlsBlocked = bOptionsVisible;
+        if (Run->bGuide || !Run->bReady)
+        {
+            UFont* Face = UEngine::GetMediumFont();
+            const float S = FMath::Clamp(FMath::Min(Canvas->SizeX/1280.f, Canvas->SizeY/800.f),1.f,2.f);
+            const FLinearColor Ink(.006f,.012f,.023f,.92f);
+            const FLinearColor Cyan(.14f,.95f,.76f);
+            const float Y = Canvas->SizeY-105*S;
+            DrawRect(Ink,20*S,Y,454*S,85*S);
+            DrawRect(Cyan,20*S,Y,4*S,85*S);
+            DrawText(FString::Printf(TEXT("%03d"),FMath::RoundToInt32(Run->Car.SpeedMps*3.6)),FLinearColor::White,38*S,Y+11*S,Face,2.4f*S);
+            DrawText(TEXT("KM/H"),Cyan,43*S,Y+57*S,Face,S);
+            DrawText(Run->CarId.ToUpper()+TEXT("   /   ")+Run->Status,Cyan,133*S,Y+13*S,Face,S);
+            const double Toe = FMath::RadiansToDegrees(Run->Car.Wheels[0].ToeRad);
+            const double Lap = Run->LapStart < 0. ? 0. : Run->Elapsed-Run->LapStart;
+            const FString Stats = Run->bCircuit ?
+                FString::Printf(TEXT("G%d    Lap %d    %02d:%06.3f    Last %.2f"),Run->Car.Gear,Run->CompletedLaps+1,
+                    int32(Lap/60.),FMath::Fmod(Lap,60.),Run->LastLap) :
+                FString::Printf(TEXT("Gear %d     FL toe %+.1f deg     Loose %d"),Run->Car.Gear,Toe,Run->PartsReleased);
+            DrawText(Stats,FLinearColor::White,133*S,Y+42*S,Face,S);
+            DrawRect(Ink,Canvas->SizeX-415*S,Y,395*S,85*S);
+            DrawText(TEXT("WASD   Drive     Space   Handbrake     C   Camera"),FLinearColor::White,Canvas->SizeX-402*S,Y+12*S,Face,S);
+            DrawText(Run->bCircuit ? TEXT("T   Auto lap    R   Reset    Tab   Car    L   Layout") :
+                TEXT("T   Impact    R   Reset    Tab   Car    B   Barrier"),Cyan,Canvas->SizeX-402*S,Y+43*S,Face,S);
+        }
+    }
     const FKey& Left = EKeys::Gamepad_LeftThumbstick;
     const FKey& Right = EKeys::Gamepad_RightThumbstick;
     if (PlayerOwner->WasInputKeyJustPressed(EKeys::F6) ||
@@ -404,7 +448,7 @@ void ATrackLabHUD::DrawHUD()
         return;
     }
 
-    DrawRect(FLinearColor(0.006f, 0.012f, 0.023f, 0.94f), Margin, Margin, Width, RowHeight * (bTyreStudio ? 12.f : 9.f) + Padding);
+    DrawRect(FLinearColor(0.006f, 0.012f, 0.023f, 0.94f), Margin, Margin, Width, RowHeight * (Run ? 15.f : bTyreStudio ? 12.f : 9.f) + Padding);
     DrawRect(Accent, Margin, Margin, Width, 3.f * Scale);
     float Y = Margin + Padding * 0.5f;
     auto Line = [&](const TCHAR* Name, const FString& Value, bool bHeading = false)
@@ -439,6 +483,20 @@ void ATrackLabHUD::DrawHUD()
         Line(TEXT("Camera m"), FString::Printf(TEXT("X %.1f   Y %.1f   Z %.1f"), Position.X, Position.Y, Position.Z));
         Line(TEXT("View deg"), FString::Printf(TEXT("Yaw %.1f   Pitch %.1f   FOV %.1f"),
             Rotation.Yaw, Rotation.Pitch, Camera->GetFOVAngle()));
+    }
+    if (Run)
+    {
+        Line(*Run->CarId, FString::Printf(TEXT("%.0f RPM    Steer %+.1f deg"),Run->Car.EngineRpm,FMath::RadiansToDegrees(Run->Car.SteeringRad)),true);
+        const TCHAR* Names[] = {TEXT("Front left"),TEXT("Front right"),TEXT("Rear left"),TEXT("Rear right")};
+        for (int32 I=0; I<4; ++I)
+        {
+            const auto& Wheel = Run->Car.Wheels[I];
+            Line(Names[I], Wheel.bWheelReleased ? FString(TEXT("Detached")) :
+                FString::Printf(TEXT("%.0f N   %+.1f deg   %.0f C   %.2f%% wear"),Wheel.LoadN,
+                FMath::RadiansToDegrees(Wheel.ToeRad),Wheel.TemperatureC,Wheel.Wear*100.));
+        }
+        Line(TEXT("Front left"), FString::Printf(TEXT("Grass %.1f%%    Dirt %.1f%%    Crush %.0f mm"),
+            Run->Car.Wheels[0].Pickup.Grass*100.,Run->Car.Wheels[0].Pickup.Dirt*100.,Run->Car.Wheels[0].Zone.CrushM*1000.));
     }
     if (bTyreStudio)
     {

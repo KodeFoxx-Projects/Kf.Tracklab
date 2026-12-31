@@ -4,6 +4,8 @@ Separate record of changes implemented, verified and published from Antigravity 
 
 ## TrackLab 0.8 · Development handover
 
+Codex added the [Unreal driving scene](docs/Unreal-Desktop.md#drive-a-car), eight class models, shared Brands Hatch mesh and [driving trials](docs/Unreal-Driving.md) for #325, #328, #329, #335, #341, #350 and #351. Windows development captures show the GT shedding three parts and the Fun Cup completing a guided Indy lap. Verify packaging, final art and Mac separately.
+
 Codex added the [GT and Ironvale review](docs/Unreal-Vehicle-Review.md), Blender livery, barrier and damage studies, and [progressive impact calculations](docs/Unreal-Crash-Zones.md) for #325, #331, #335, #341, #342, #343 and #349. Both Windows Development targets built. The Unreal automation test passed headlessly. Live impacts, player views and Mac verification remain open.
 
 Codex added the 60 FPS target, independent display preference and adaptive studio benchmark for #338, #345 and #348. Keep these timing results separate from the pending packaged lap.

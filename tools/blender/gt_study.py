@@ -24,7 +24,9 @@ parser.add_argument('--scuff', action='store_true', help='Separate glancing door
 parser.add_argument('--detail', action='store_true', help='Inspect the damage close up')
 parser.add_argument('--barrier', action='store_true', help='Inspect the tyre wall on the garage apron')
 parser.add_argument('--screen', choices=['laminated','polycarbonate'], help='Additional windscreen strike')
-args = parser.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
+# The race exporter supplies a pose explicitly and builds no photographic set.
+options = sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else []
+args = parser.parse_args(options if __name__ == '__main__' else globals().get('pose_options', []))
 if args.separated and args.impact is None:
     parser.error("Specify the measured crush before showing a released mount")
 if args.flight_ms is not None and (not args.separated or not 0 <= args.flight_ms <= 180):
@@ -220,7 +222,8 @@ if args.impact is not None:
     if amount:
         part('gt_scuffs')['impact_scuffs'](body, amount)
         damage = part('vehicle_damage')
-        print('Optics', damage['apply_damage'](scene,damage['gt_groups'](scene),'FL',
+        damage_groups = damage['gt_groups'](scene)
+        print('Optics', damage['apply_damage'](scene,damage_groups,'FL',
               fail=amount >= .20,detach=('emitters','housings') if amount >= .70 else ()),flush=True)
         part('gt_impact')['scar_nose'](body,amount)
     sample = None
@@ -243,130 +246,131 @@ print("Assembly", len(scene.objects), "objects", flush=True)
 if args.save:
     bpy.ops.wm.save_as_mainfile(filepath=str(repo/'.tools/TrackLabGT.blend'))
 
-world = scene.world = bpy.data.worlds.new("Zwartkops pit")
-world.use_nodes = True
-env = world.node_tree.nodes.new('ShaderNodeTexEnvironment')
-env.image = bpy.data.images.load(str(next((repo/'.tools/asset-intake').rglob('zwartkops_pit_2k.hdr'))))
-world.node_tree.links.new(env.outputs[0],world.node_tree.nodes['Background'].inputs[0])
-world.node_tree.nodes['Background'].inputs['Strength'].default_value = .58
-bpy.ops.mesh.primitive_plane_add(size=26, location=(1,3,-.0005))
-mat = finish('Garage pad',(.16,.16,.17),.16,.37)
-t = mat.node_tree
-bs = t.nodes.get('Principled BSDF')
-uv = t.nodes.new('ShaderNodeTexCoord')
-mapping = t.nodes.new('ShaderNodeMapping')
-mapping.inputs['Scale'].default_value = (11,11,1)
-t.links.new(uv.outputs['UV'],mapping.inputs['Vector'])
-for typ in ['diff','arm','nor_dx']:
-    im = t.nodes.new('ShaderNodeTexImage')
-    im.image = bpy.data.images.load(str(repo/('.tools/polyhaven-review/asphalt_01_'+typ+'_2k.jpg')))
-    t.links.new(mapping.outputs[0],im.inputs[0])
-    if typ == 'diff':
-        t.links.new(im.outputs[0],bs.inputs['Base Color'])
-    else:
-        im.image.colorspace_settings.name = 'Non-Color'
-        if typ == 'arm':
-            channels = t.nodes.new('ShaderNodeSeparateColor')
-            t.links.new(im.outputs[0],channels.inputs[0])
-            rough = t.nodes.new('ShaderNodeMapRange')
-            rough.inputs['To Min'].default_value = .23
-            rough.inputs['To Max'].default_value = .55
-            t.links.new(channels.outputs[1],rough.inputs[0])
-            t.links.new(rough.outputs[0],bs.inputs['Roughness'])
+if __name__ == '__main__':
+    world = scene.world = bpy.data.worlds.new("Zwartkops pit")
+    world.use_nodes = True
+    env = world.node_tree.nodes.new('ShaderNodeTexEnvironment')
+    env.image = bpy.data.images.load(str(next((repo/'.tools/asset-intake').rglob('zwartkops_pit_2k.hdr'))))
+    world.node_tree.links.new(env.outputs[0],world.node_tree.nodes['Background'].inputs[0])
+    world.node_tree.nodes['Background'].inputs['Strength'].default_value = .58
+    bpy.ops.mesh.primitive_plane_add(size=26, location=(1,3,-.0005))
+    mat = finish('Garage pad',(.16,.16,.17),.16,.37)
+    t = mat.node_tree
+    bs = t.nodes.get('Principled BSDF')
+    uv = t.nodes.new('ShaderNodeTexCoord')
+    mapping = t.nodes.new('ShaderNodeMapping')
+    mapping.inputs['Scale'].default_value = (11,11,1)
+    t.links.new(uv.outputs['UV'],mapping.inputs['Vector'])
+    for typ in ['diff','arm','nor_dx']:
+        im = t.nodes.new('ShaderNodeTexImage')
+        im.image = bpy.data.images.load(str(repo/('.tools/polyhaven-review/asphalt_01_'+typ+'_2k.jpg')))
+        t.links.new(mapping.outputs[0],im.inputs[0])
+        if typ == 'diff':
+            t.links.new(im.outputs[0],bs.inputs['Base Color'])
         else:
-            # Convert the DirectX tangent Y channel for Blender.
-            invert = t.nodes.new('ShaderNodeVectorMath')
-            invert.operation = 'MULTIPLY_ADD'
-            invert.inputs[1].default_value = (1,-1,1)
-            invert.inputs[2].default_value = (0,1,0)
-            t.links.new(im.outputs[0],invert.inputs[0])
-            normal = t.nodes.new('ShaderNodeNormalMap')
-            normal.inputs['Strength'].default_value = .32
-            t.links.new(invert.outputs[0],normal.inputs['Color'])
-            t.links.new(normal.outputs[0],bs.inputs['Normal'])
-bpy.context.object.data.materials.append(mat)
+            im.image.colorspace_settings.name = 'Non-Color'
+            if typ == 'arm':
+                channels = t.nodes.new('ShaderNodeSeparateColor')
+                t.links.new(im.outputs[0],channels.inputs[0])
+                rough = t.nodes.new('ShaderNodeMapRange')
+                rough.inputs['To Min'].default_value = .23
+                rough.inputs['To Max'].default_value = .55
+                t.links.new(channels.outputs[1],rough.inputs[0])
+                t.links.new(rough.outputs[0],bs.inputs['Roughness'])
+            else:
+                # Convert the DirectX tangent Y channel for Blender.
+                invert = t.nodes.new('ShaderNodeVectorMath')
+                invert.operation = 'MULTIPLY_ADD'
+                invert.inputs[1].default_value = (1,-1,1)
+                invert.inputs[2].default_value = (0,1,0)
+                t.links.new(im.outputs[0],invert.inputs[0])
+                normal = t.nodes.new('ShaderNodeNormalMap')
+                normal.inputs['Strength'].default_value = .32
+                t.links.new(invert.outputs[0],normal.inputs['Color'])
+                t.links.new(normal.outputs[0],bs.inputs['Normal'])
+    bpy.context.object.data.materials.append(mat)
 
-def slab(label, loc, half, material, edge):
-    bpy.ops.mesh.primitive_cube_add(size=2, location=loc)
-    obj = bpy.context.object
-    obj.name = label
-    obj.scale = half
-    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
-    obj.data.materials.append(material)
-    bevel = obj.modifiers.new('Chamfer','BEVEL')
-    bevel.width = edge
-    bevel.segments = 3
-    bevel.harden_normals = True
-    return obj
+    def slab(label, loc, half, material, edge):
+        bpy.ops.mesh.primitive_cube_add(size=2, location=loc)
+        obj = bpy.context.object
+        obj.name = label
+        obj.scale = half
+        bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+        obj.data.materials.append(material)
+        bevel = obj.modifiers.new('Chamfer','BEVEL')
+        bevel.width = edge
+        bevel.segments = 3
+        bevel.harden_normals = True
+        return obj
 
 
-cement = finish('Formed concrete', (.17,.16,.15), .08, .68)
-rail = finish('Drain grate', (.10,.091,.077), .77, .44)
-enamel = finish('Line marking', (.6,.6,.58), .04, .57)
-slab('Drain channel',(0,-1.64,.0001),(8,.066,.0005),duct,.0004)
-for y in (-1.703,-1.577):
-    slab('Drain lip',(0,y,.002),(8,.005,.002),rail,.0007)
-bars = slab('Grating',(-8,-1.64,.001),(.006,.057,.0015),rail,.001)
-array = bars.modifiers.new('Repeating bars','ARRAY')
-array.count = 640
-array.relative_offset_displace = (2.08333,0,0)
-slab('Pit lane line',(0,-2.16,.0001),(8,.055,.0005),enamel,.0003)
-for x in (-7.2,-2.6,2.4,7.4):
-    slab('Concrete column',(x,5,2.7),(.235,.28,2.7),cement,.017)
-    slab('Kick plate',(x,5,.235),(.25,.292,.235),carbon,.01)
-for y in (-6,-1,4,9):
-    slab('Concrete pier',(-5.4,y,2.7),(.30,.22,2.7),cement,.012)
-for x in [-4.3, -2.72, 2.95, 4.65]:
-    slab('Expansion joint',(x,1,.00005),(.003,9,.00045),duct,.0004)
+    cement = finish('Formed concrete', (.17,.16,.15), .08, .68)
+    rail = finish('Drain grate', (.10,.091,.077), .77, .44)
+    enamel = finish('Line marking', (.6,.6,.58), .04, .57)
+    slab('Drain channel',(0,-1.64,.0001),(8,.066,.0005),duct,.0004)
+    for y in (-1.703,-1.577):
+        slab('Drain lip',(0,y,.002),(8,.005,.002),rail,.0007)
+    bars = slab('Grating',(-8,-1.64,.001),(.006,.057,.0015),rail,.001)
+    array = bars.modifiers.new('Repeating bars','ARRAY')
+    array.count = 640
+    array.relative_offset_displace = (2.08333,0,0)
+    slab('Pit lane line',(0,-2.16,.0001),(8,.055,.0005),enamel,.0003)
+    for x in (-7.2,-2.6,2.4,7.4):
+        slab('Concrete column',(x,5,2.7),(.235,.28,2.7),cement,.017)
+        slab('Kick plate',(x,5,.235),(.25,.292,.235),carbon,.01)
+    for y in (-6,-1,4,9):
+        slab('Concrete pier',(-5.4,y,2.7),(.30,.22,2.7),cement,.012)
+    for x in [-4.3, -2.72, 2.95, 4.65]:
+        slab('Expansion joint',(x,1,.00005),(.003,9,.00045),duct,.0004)
 
-def light(pos, target, power, width, height):
-    bpy.ops.object.light_add(type='AREA', location=pos)
-    lamp = bpy.context.object
-    lamp.rotation_euler = (Vector(target)-lamp.location).to_track_quat('-Z','Y').to_euler()
-    lamp.data.shape = 'RECTANGLE'
-    lamp.data.size = width
-    lamp.data.size_y = height
-    lamp.data.energy = power
+    def light(pos, target, power, width, height):
+        bpy.ops.object.light_add(type='AREA', location=pos)
+        lamp = bpy.context.object
+        lamp.rotation_euler = (Vector(target)-lamp.location).to_track_quat('-Z','Y').to_euler()
+        lamp.data.shape = 'RECTANGLE'
+        lamp.data.size = width
+        lamp.data.size_y = height
+        lamp.data.energy = power
 
-light((0,-2.5,4.2),(0,0,.7),280,5.6,.13)
-light((1,2.4,3.8),(0,0,.5),300,5,.18)
-light((-3,-3,1.8),(-1,0,.7),170,2.2,1.4)
-bpy.ops.object.camera_add()
-cam = scene.camera = bpy.context.object
-cam.data.lens = 62
-scene.render.engine = 'CYCLES'
-scene.cycles.samples = 24 if args.final else 8
-scene.cycles.use_denoising = True
-scene.cycles.max_bounces = 5
-scene.render.resolution_x = 1600
-scene.render.resolution_y = 1000
-scene.render.resolution_percentage = 100 if args.final else 70
-scene.render.threads_mode = 'FIXED'
-scene.render.threads = 12
-scene.view_settings.exposure = -.35
-views = [('GT-Study',(5.81,-4.23,1.26),(.33,.04,.57))]
-if args.review:
-    views.extend([('GT-Profile',(0,-9.6,1.05),(0,0,.56)),('GT-Tail',(-6.52,-5.75,1.65),(-.14,0,.58))])
-if args.detail:
-    if args.impact is not None:
-        views.append(('GT-Corner',(4.01,-2.62,1.20),(1.72,-.57,.41)))
-        if args.screen:
-            views.append(('GT-Glass',(2.53,-1.28,1.49),(.52,-.30,.98)))
-    elif args.scuff:
-        views.append(('GT-Door',(1.31,-3.17,.82),(.10,-.87,.46)))
-    else:
-        views.append(('GT-Wheel',(3.22,-3.14,.72),(1.57,-.78,.41)))
-if args.barrier:
-    for obj in scene.objects:
-        if obj.type in ('MESH','CURVE') and obj.name not in ('Plane','Concrete column','Concrete column.001'):
-            obj.hide_render = True
-    part('gt_barrier')['build_barrier']()
-    views = [('GT-Barrier',(3.3,-2,1.3),(0,2.2,.43))]
-for name,eye,aim in views:
-    cam.data.lens = 51 if name in ('GT-Study','GT-Barrier') else 62
-    if args.impact is not None:
-        cam.data.lens *= .89
-    cam.location = eye
-    cam.rotation_euler = (Vector(aim)-cam.location).to_track_quat('-Z','Y').to_euler()
-    scene.render.filepath = str(repo/'.tools'/(name+suffix+'.png'))
-    bpy.ops.render.render(write_still=True)
+    light((0,-2.5,4.2),(0,0,.7),280,5.6,.13)
+    light((1,2.4,3.8),(0,0,.5),300,5,.18)
+    light((-3,-3,1.8),(-1,0,.7),170,2.2,1.4)
+    bpy.ops.object.camera_add()
+    cam = scene.camera = bpy.context.object
+    cam.data.lens = 62
+    scene.render.engine = 'CYCLES'
+    scene.cycles.samples = 24 if args.final else 8
+    scene.cycles.use_denoising = True
+    scene.cycles.max_bounces = 5
+    scene.render.resolution_x = 1600
+    scene.render.resolution_y = 1000
+    scene.render.resolution_percentage = 100 if args.final else 70
+    scene.render.threads_mode = 'FIXED'
+    scene.render.threads = 12
+    scene.view_settings.exposure = -.35
+    views = [('GT-Study',(5.81,-4.23,1.26),(.33,.04,.57))]
+    if args.review:
+        views.extend([('GT-Profile',(0,-9.6,1.05),(0,0,.56)),('GT-Tail',(-6.52,-5.75,1.65),(-.14,0,.58))])
+    if args.detail:
+        if args.impact is not None:
+            views.append(('GT-Corner',(4.01,-2.62,1.20),(1.72,-.57,.41)))
+            if args.screen:
+                views.append(('GT-Glass',(2.53,-1.28,1.49),(.52,-.30,.98)))
+        elif args.scuff:
+            views.append(('GT-Door',(1.31,-3.17,.82),(.10,-.87,.46)))
+        else:
+            views.append(('GT-Wheel',(3.22,-3.14,.72),(1.57,-.78,.41)))
+    if args.barrier:
+        for obj in scene.objects:
+            if obj.type in ('MESH','CURVE') and obj.name not in ('Plane','Concrete column','Concrete column.001'):
+                obj.hide_render = True
+        part('gt_barrier')['build_barrier']()
+        views = [('GT-Barrier',(3.3,-2,1.3),(0,2.2,.43))]
+    for name,eye,aim in views:
+        cam.data.lens = 51 if name in ('GT-Study','GT-Barrier') else 62
+        if args.impact is not None:
+            cam.data.lens *= .89
+        cam.location = eye
+        cam.rotation_euler = (Vector(aim)-cam.location).to_track_quat('-Z','Y').to_euler()
+        scene.render.filepath = str(repo/'.tools'/(name+suffix+'.png'))
+        bpy.ops.render.render(write_still=True)

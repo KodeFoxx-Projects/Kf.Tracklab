@@ -11,6 +11,7 @@
         { "Name": "AndroidFileServer", "Enabled": false },
         { "Name": "EnhancedInput", "Enabled": true },
         { "Name": "Niagara", "Enabled": true },
+        { "Name": "ProceduralMeshComponent", "Enabled": true },
         { "Name": "Metasound", "Enabled": true },
         { "Name": "Interchange", "Enabled": true }
     ]

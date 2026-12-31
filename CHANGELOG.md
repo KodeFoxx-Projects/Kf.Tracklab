@@ -2,6 +2,7 @@
 
 ## TrackLab 0.8 · Development
 
+- Added a [drivable Unreal scene](docs/Unreal-Desktop.md#drive-a-car) with eight vehicle classes, a shared Brands Hatch Indy and GP mesh, guided laps and an offset tyre barrier. The Windows driving trial shows detached parts, a failed lamp and a change of line from bent suspension. Review the [contact model and limits](docs/Unreal-Driving.md) before comparing footage (#325, #328, #329, #335, #341, #350, #351).
 - Built the original [GT and tyre barrier studies](docs/Unreal-Assets.md#reproduce-the-gt-and-barrier-studies), reused local lamp and panel damage on the Ironvale RT and [mapped inspection points for 23 cars](docs/Unreal-Vehicle-Review.md). Added an Unreal automation test for progressive crush and separate component failures. The Blender poses and material studies still need live vehicle integration (#325, #331, #335, #341, #342, #343, #349).
 - Added a 60 FPS default cap, separate top-right counter, F7 display options and a short adaptive comparison of Epic, High and Balanced in the Unreal tyre studio (#338, #345, #348).
 - Added the native Unreal project, F6 diagnostics and a [GT tyre inspection scene](docs/Unreal-Desktop.md) with separate grass and soil accumulation and clean-off (#326, #348, #349, #351). These are controlled contact samples. Live vehicle integration is pending.

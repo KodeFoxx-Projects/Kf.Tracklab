@@ -76,6 +76,14 @@
       "sha256": "f768aa68daf14f37a92dd96621628a5252b169f4d94b4d1cc830d62cd3ac9e68"
     },
     {
+      "path": "asset-intake/environment/grass_medium_01/textures/grass_medium_01_alpha_2k.png",
+      "creator": "Rob Tuytel, Rico Cilliers",
+      "source": "https://polyhaven.com/a/grass_medium_01",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/png/2k/grass_medium_01/grass_medium_01_alpha_2k.png",
+      "bytes": 1580653,
+      "sha256": "4af2c3d5ebf167764ad3746f8c925dc4fbe28f0df023656599123cb593b793dd"
+    },
+    {
       "path": "asset-intake/environment/grass_medium_01/textures/grass_medium_01_arm_2k.jpg",
       "creator": "Rob Tuytel, Rico Cilliers",
       "source": "https://polyhaven.com/a/grass_medium_01",

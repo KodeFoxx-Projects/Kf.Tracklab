@@ -4,6 +4,23 @@ Open [TrackLab.uproject](../Unreal/TrackLab.uproject) with UE 5.9. Run the comma
 
 The [Editor target](../Unreal/Source/TrackLabEditor.Target.cs) builds the module used by Unreal Editor and the [uncooked game](https://dev.epicgames.com/documentation/en-us/unreal-engine/running-unreal-engine) below. The [Game target](../Unreal/Source/TrackLab.Target.cs) builds native player code. A [standalone package](https://dev.epicgames.com/documentation/en-us/unreal-engine/build-configurations-reference-for-unreal-engine) also needs cooked content. The current [startup map](../Unreal/Config/DefaultEngine.ini) is the engine's empty Entry level. Expect a diagnostics overlay over an empty scene.
 
+## Drive a car
+
+Build TrackLabEditor first using the instructions below. Set `BLENDER_BIN` to Blender 5.3 and `UE_ROOT` to the engine directory. The [launcher](../tools/unreal/drive.py) uses a separate local profile each time. Close any sessions holding the generated assets before preparing them. The first command checks and fetches only the [CC0 material and scenery files](../tools/unreal/asset-intake.json) for the venue. It generates car parts in background Blender, validates meshes in Unreal and starts at Brands Hatch. Later runs use the local imports. Omit `--all-cars` and use `--prepare` to build just the GT, the selected car and the scene.
+
+```sh
+python -B tools/unreal/drive.py --all-cars --car FunCup --layout Indy
+python -B tools/unreal/drive.py --car Vela --layout GP --trial
+python -B tools/unreal/drive.py --car GT --trial --camera tv
+python -B tools/unreal/drive.py --car Ironvale --capture --camera front
+python -B tools/unreal/drive.py --car GT --trace --repair
+python -B tools/unreal/drive.py --car Ridgeback --benchmark
+```
+
+WASD or arrows drive and steer. S brakes before reversing. Space is the handbrake. On a controller use the left stick, triggers, B for reverse and A for handbrake. C or right shoulder switches between chase, front, TV and hood. Tab or left shoulder cycles available imports. R or Y resets. T or X starts a guided lap or a barrier strike. L or D-pad down switches layout on the [shared circuit](Unreal-Brands.md). B toggles the tyre barrier on the range. H hides the instruments. F6 shows wheel loads, alignment, temperature, wear and pickup. F7 controls the independent FPS counter.
+
+The [driving notes](Unreal-Driving.md) explain the tyre model and collision limits. The range trial uses an offset tyre stack and physical debris. The circuit currently has timing and kerbs, with open run-off. The benchmark restarts the same input sequence for each quality tier. Fixed-step captures and headless traces cannot measure real-time game performance. `--movie` writes a silent frame sequence for inspection.
+
 ## Windows x64
 
 Install [Game development with C++](https://dev.epicgames.com/documentation/en-us/unreal-engine/setting-up-visual-studio-development-environment-for-cplusplus-projects-in-unreal-engine) and the Windows SDK. For VS 2022 use 17.14 with MSVC 14.44.35211 or later in the 14.44 series. For VS 2026 use 14.50.35723 or later in the 14.50 series. Avoid MSVC 14.51. Prefer SDK 10.0.26100.0.

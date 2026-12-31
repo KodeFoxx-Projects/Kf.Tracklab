@@ -1,0 +1,295 @@
+"""Ironvale RT. Original cab sections and truck hardware, +X nose, Z up, metres."""
+from math import cos, sin, pi, tau
+from pathlib import Path
+from runpy import run_path
+
+
+_here = Path(__file__).parent
+_parts = run_path(str(_here/'race_parts.py'))
+Part, Finishes, wheel = (_parts[k] for k in ('Part','Finishes','wheel'))
+_kit = run_path(str(_here/'Trucks/cabs.py'))['KITS']['Ironvale']
+
+
+def _panels(scene, m):
+    """Split the cab kit into four editable shells. Align the arches with ±1.85 m."""
+    for (offset,stations),name in zip(_kit,('Cab crown','Bonnet','Wheel brow')):
+        for side in (-1,1) if offset else (0,):
+            part = Part(name + (' L' if side<0 else ' R' if side else ''),
+                        'CornerL' if side<0 else 'CornerR' if side>0 else 'Body')
+            rows = []
+            for d,w,b,h in stations:
+                # The original game kit had its front arch centred at 1.76 m.
+                x = -d + (.09 if side else 0)
+                half = [(0,1),(.48,.993),(.76,.963),(.914,.878),(.986,.693),
+                        (1,.417),(.995,.112),(.954,.015),(.772,0),(0,0)]
+                ring = half+[(-y,t) for y,t in reversed(half[1:-1])]
+                rows.append([(x,side*offset+y*w/2,b+t*(h-b)) for y,t in ring])
+            part.loft(rows,m.paint)
+            obj = part.link(scene)
+            mod = obj.modifiers.new('Continuous rolled shell','SUBSURF')
+            mod.levels = mod.render_levels = 2
+
+
+def _cab(scene, m):
+    cab = Part('Cab skin, screens and mirrors')
+    cab.box((.158,0,1.103),(1.85,1.984,1.167),m.paint,.046,axis=1,radius=.098,n=5)
+    cab.box((-.669,0,1.978),(.17,1.92,.76),m.paint,.042)
+    cab.box((-.763,0,2.025),(.032,1.264,.481),m.ink,.01,radius=.076,n=5)
+    cab.box((-.778,0,2.025),(.008,1.217,.439),m.glass,.002,radius=.06,n=5)
+    # Bowed windscreen and side glazing meet the compound radius of the header.
+    def screen(u,v):
+        return (1.09-.276*v+.048*(1-u*u),u*(.939-.067*v),1.659+.706*v+.021*(1-u*u))
+    cab.loft([[screen(i/16-1,j/12) for i in range(33)] for j in range(13)],
+             m.glass,closed=False,caps=False)
+    for h in (0,1):
+        cab.hose([screen(i/16-1,h) for i in range(33)],.022,m.ink)
+    cab.rod(screen(0,0),screen(0,1),.027,m.alloy)
+    for j in range(-2,3):
+        cab.box((.858,j*.352,2.478),(.123,.149,.066),m.ink,.014)
+        cab.box((.921,j*.352,2.478),(.023,.128,.045),m.amber,.009)
+    for s in (-1,1):
+        def flank(x,v):
+            return (x,s*(.949-.061*v),1.665+.70*v)
+        cab.loft([[flank(-.607,v),flank(1.073-.276*v,v)] for v in (0,1)],
+                 m.glass,closed=False,caps=False,flip=s>0)
+        for x in (-.579,-.359):
+            cab.rod(flank(x,0),flank(x,1),.042,m.paint)
+        cab.rod(screen(s,0),screen(s,1),.052,m.paint,16)
+        cab.rod(flank(-.6,.02),flank(1.062,.02),.019,m.ink)
+        cab.rod((.93,s*.943,1.82),(.98,s*1.22,1.855),.022,m.alloy)
+        cab.rod((.842,s*.902,2.249),(.98,s*1.22,2.157),.021,m.alloy)
+        cab.box((.98,s*1.22,2.005),(.126,.172,.434),m.black,.026,radius=.055,n=4)
+        cab.box((.914,s*1.22,2.005),(.012,.139,.393),m.rim,.004,radius=.048,n=4)
+        # Door shuts and vinyl remain on the cab when a wheel brow departs.
+        for x in (-.362,.896):
+            cab.rod((x,s*.994,.613),(x,s*.994,1.618),.0045,m.ink,6)
+        cab.box((-.251,s*.998,1.525),(.156,.021,.04),m.black,.008,axis=1)
+        cab.box((.315,s*.997,1.30),(.50,.009,.517),m.white,.003,axis=1,radius=.024)
+        cab.text('41',m.black,lambda u,v:(.315-s*.363*u,s*1.005,1.304+.406*v))
+        cab.text('TRACKLAB',m.white,lambda u,v:(.288-s*.803*u,s*.998,.944+.106*v))
+        cab.box((.112,s*.998,.799),(1.567,.009,.072),m.accent,.003,axis=1)
+        # Fine wiper arms keyed to the curved screen rather than the bonnet.
+        def blade(u,v):
+            x,y,z = screen(s*u,v)
+            return x+.023,y,z
+        cab.rod(blade(.804,.014),blade(.427,.101),.008,m.black)
+        cab.hose([blade(.095+i*.043,.081+.003*i) for i in range(18)],.009,m.ink)
+    cab.link(scene)
+
+    cockpit = Part('Harness, frame and instrument binnacle')
+    cockpit.box((.846,0,1.687),(.395,1.79,.154),m.black,.053)
+    for side in (-1,1):
+        cockpit.rod((-.443,side*.762,1.47),(-.443,side*.762,2.312),.032,m.alloy)
+        cockpit.rod((-.443,side*.762,1.59),(-.443,-side*.762,2.289),.026,m.alloy)
+        cockpit.rod((-.443,side*.762,2.312),(.663,side*.762,2.312),.026,m.alloy)
+        cockpit.rod((.663,side*.762,2.312),(.957,side*.798,1.667),.026,m.alloy)
+    cockpit.box((-.091,-.477,1.926),(.182,.508,.827),m.ink,.064,radius=.114,n=5)
+    for s in (-1,1):
+        cockpit.box((.034,-.477+s*.225,2.19),(.285,.084,.173),m.ink,.028)
+        cockpit.box((.011,-.477+s*.093,1.911),(.031,.063,.527),m.paint,.009)
+    cockpit.rod((.84,-.477,1.66),(.489,-.477,1.86),.045,m.black)
+    cockpit.hose([(.489+.075*sin(tau*i/40),-.477+.211*cos(tau*i/40),
+                    1.86+.194*sin(tau*i/40)) for i in range(41)],.017,m.ink,10)
+    cockpit.rod((.489,-.687,1.86),(.489,-.267,1.86),.012,m.alloy)
+    cockpit.link(scene)
+
+
+def _front(scene, m):
+    nose = Part('Plated grille and bumper')
+    nose.box((2.903,0,1.003),(.105,1.082,1.088),m.alloy,.04,radius=.102,n=6)
+    nose.box((2.955,0,1.012),(.021,.966,.97),m.ink,.007,radius=.072,n=6)
+    for i in range(-31,32):
+        nose.rod((2.967,-.457,1.012+i*.0149),(2.967,.457,1.012+i*.0149),.0025,m.black,5)
+    for i in range(-5,6):
+        nose.box((2.979,i*.081,1.011),(.032,.026,.909),m.rim,.008,n=2)
+    nose.box((3.004,0,1.337),(.033,.368,.12),m.paint,.012,radius=.025)
+    nose.text('IRONVALE',m.white,lambda u,v:(3.022,.291*u,1.337+.065*v))
+    nose.box((2.924,0,.343),(.242,2.398,.304),m.alloy,.047,axis=2,radius=.121,n=5)
+    nose.box((3.046,0,.344),(.036,1.102,.157),m.ink,.014,radius=.039)
+    for i in range(-2,3):
+        nose.box((3.065,0,.344+.026*i),(.015,1.072,.009),m.black,.002,n=1)
+    lip = Part('Lower bumper blade','Lip')
+    lip.box((2.985,0,.17),(.324,2.398,.109),m.black,.02,axis=2,radius=.116,n=6)
+    lip.box((3.14,0,.185),(.018,2.163,.031),m.accent,.006)
+    lip.link(scene)
+    for s,key in ((-1,'LampL'),(1,'LampR')):
+        lamp = Part(key+' twin reflectors',key)
+        lamp.box((2.836,s*.875,.729),(.108,.477,.294),m.ink,.025,radius=.066,n=6)
+        for j in (-1,1):
+            centre = (2.88,s*(.876+j*.114),.73)
+            lamp.turn(centre,(1,0,0),[(0,.106),(.029,.11),(.038,.106),(.04,.095),
+                                      (.035,.090),(.020,.087)],m.rim,48,caps=False)
+            lamp.turn(centre,(1,0,0),[(.017,.089),(.022,.086),(.024,.068),
+                                      (.029,.04),(.032,.018)],m.alloy,40)
+            lamp.turn(centre,(1,0,0),[(.023,.085),(.026,.085),(.026,.074)],m.led,48,caps=False)
+            lamp.turn(centre,(1,0,0),[(.026,.041),(.034,.04),(.041,.032),(.044,.014)],m.led,36)
+            for i in range(8):
+                a = tau*i/8
+                lamp.rod((2.905,centre[1]+.045*cos(a),.73+.045*sin(a)),
+                         (2.905,centre[1]+.068*cos(a),.73+.068*sin(a)),.002,m.rim,5)
+        lamp.box((2.891,s*.879,.604),(.014,.229,.017),m.amber,.005)
+        lamp.link(scene)
+        # Stay and terminal remain with the chassis after loss of the lamp pod.
+        nose.box((2.699,s*.849,.604),(.085,.503,.081),m.alloy,.009)
+        nose.rod((2.239,s*.616,.742),(2.685,s*.937,.601),.024,m.black)
+        nose.rod((2.572,s*.623,.939),(2.705,s*1.05,.637),.016,m.alloy)
+        nose.hose([(2.56,s*.617,.91),(2.61,s*.685,.754),(2.704,s*.870,.718),
+                   (2.714,s*.96,.67),(2.72,s*.974,.604)],.008,m.rubber)
+        for j in (-1,1):
+            nose.rod((2.733,s*(.846+.169*j),.604),(2.754,s*(.846+.169*j),.604),.019,m.black,6)
+            nose.rod((3.044,s*(.891+.157*j),.343),(3.063,s*(.891+.157*j),.343),.017,m.black,6)
+        nose.box((3.048,s*.899,.257),(.024,.358,.033),m.amber,.009)
+    nose.link(scene)
+
+
+def _running_gear(scene, m):
+    p = Part('Ladder frame and differential')
+    for s in (-1,1):
+        y = s*.534
+        p.box((.013,y,.66),(5.707,.093,.259),m.black,.014)
+        p.box((.013,y,.79),(5.714,.146,.039),m.alloy,.006)
+        p.box((-1.805,y,.886),(2.105,.157,.162),m.ink,.015)
+        for i in range(-9,10):
+            p.rod((i*.301,y,.707),(i*.301,y+s*.067,.707),.018,m.alloy,6)
+    for x in (-2.707,-2.131,-1.257,-.41,.63,1.336,2.218,2.721):
+        p.box((x,0,.643),(.136,1.061,.174),m.black,.012)
+    for x in (-1.85,1.85):
+        p.rod((x,-.934,.50),(x,.934,.50),.085,m.black,18)
+        for side in (-1,1):
+            p.rod((x,side*.764,.50),(x+.219,side*.539,.781),.039,m.alloy)
+    p.rod((1.28,0,.641),(-1.85,0,.5),.084,m.alloy,20)
+    p.turn((-1.85,0,.50),(0,1,0),[(-.245,.10),(-.116,.201),(0,.224),
+                                    (.116,.201),(.245,.10)],m.black,28)
+    p.box((.62,0,.919),(2.443,1.142,.428),m.black,.032)
+    # Fifth wheel on a separate pair of pedestals.
+    p.box((-1.94,0,.861),(1.028,.989,.109),m.alloy,.024)
+    p.turn((-1.94,0,.908),(0,0,1),[(0,.348),(.058,.383),(.098,.45),
+                                    (.155,.449),(.162,.427)],m.black,56)
+    p.turn((-1.94,0,1.067),(0,0,1),[(0,.14),(.012,.139)],m.ink,32)
+    p.box((-2.215,0,1.077),(.357,.097,.012),m.ink,.005)
+    # Trunk lines, brake reservoirs, and spring-wound connectors behind the cab.
+    for i, mat in enumerate((m.black,m.accent,m.paint)):
+        y = (i-1)*.233
+        p.rod((-.824,y,1.225),(-.755,y,1.225),.048,m.alloy,12)
+        p.hose([(-.803-.68*j/108,y+.057*cos(tau*j/9),
+                 1.225-.156*j/108+.057*sin(tau*j/9)-.117*sin(pi*j/108))
+                for j in range(109)],.009,mat,6)
+        p.rod((-1.501,y+.057,.805),(-1.501,y+.057,1.08),.018,m.black)
+    for s in (-1,1):
+        y=s*.312
+        p.turn((-1.013,y,.699),(1,0,0),[(-.479,.026),(-.446,.088),(-.409,.113),
+                                         (.093,.113),(.127,.083),(.143,.023)],m.alloy,24)
+        for u in (-.312,-.003):
+            p.turn((-1.013+u,y,.699),(1,0,0),[(-.017,.115),(.017,.115)],m.black,24,caps=False)
+        for x in (-2.67,-2.548,-2.417,-2.229,-2.101,-1.806,-1.49,-1.167,-.968):
+            p.rod((x,s*.534,.963),(x,s*.534,.988),.022,m.alloy,6)
+        for x in (-2.573,-1.28):
+            p.rod((x,s*.566,.641),(x,s*.924,.746),.024,m.alloy)
+    p.link(scene)
+    q = Part('Steps, tanks and stacks')
+    for s in (-1,1):
+        q.box((1.149,s*.902,.742),(.247,.534,.754),m.paint,.049,axis=1)
+        q.box((.635,s*.932,.50),(.742,.296,.566),m.black,.036)
+        for i in range(3):
+            y,z = s*(1.105-i*.037),.253+i*.18
+            q.box((.623,y,z),(.729,.177,.054),m.alloy,.009,axis=2)
+            for j in range(-7,8):
+                q.rod((.623+j*.044,y-.062,z+.026),(.623+j*.044,y+.062,z+.026),.004,m.black,5)
+        q.turn((0,s*.899,.525),(1,0,0),[(-1.12,.224),(-1.107,.249),(-1.084,.261),
+                                              (.144,.261),(.169,.251),(.18,.22)],m.alloy,42)
+        for x in (-.978,.061):
+            q.turn((x,s*.899,.525),(1,0,0),[(-.041,.261),(-.036,.27),
+                                             (.036,.27),(.041,.261)],m.black,36,caps=False)
+        q.turn((-.422,s*.965,.742),(0,.38,1),[(0,.061),(.04,.061),(.053,.056)],m.rim,18)
+        q.turn((1.269,s*.936,1.10),(0,0,1),[(0,.087),(.029,.11),(.658,.11),
+                                             (.724,.119),(.735,.105)],m.alloy,32)
+        q.turn((1.269,s*.936,1.82),(0,0,1),[(0,.126),(.058,.126),(.074,.112)],m.black,36)
+        q.rod((-.976,s*.901,.762),(-.976,s*.901,1.722),.129,m.black,28)
+        q.rod((-.976,s*.901,1.697),(-.976,s*.901,2.48),.098,m.alloy,36)
+        path = [(-.976-.179*(1-cos(.87*i/12)),s*.901,2.48+.179*sin(.87*i/12))
+                for i in range(13)]
+        q.hose(path,.098,m.alloy,36)
+        q.turn(path[-1],(-.7643,0,.6448),[(-.004,.098),(.094,.101),(.111,.105),
+                                          (.111,.089),(.066,.084)],m.rim,36,caps=False)
+        q.rod((-1.066,s*.901,2.639),(-1.083,s*.901,2.653),.089,m.ink,36)
+        for z in (.886,1.586,2.093):
+            q.rod((-.718,s*.889,z),(-.974,s*.889,z),.029,m.alloy)
+            q.turn((-.976,s*.901,z),(0,0,1),[(-.029,.138),(.029,.138)],m.rim,28,caps=False)
+    q.link(scene)
+    rear = Part('Rear guards, lamps and towing eyes')
+    for s in (-1,1):
+        # Half-shells have a rolled rim, a dark lining and clearance under bump travel.
+        rows = []
+        for i in range(45):
+            a = -.19+(pi+.38)*i/44
+            rows.append([(-1.85+r*cos(a),s*u,.5+r*sin(a)) for u,r in
+                         ((.747,.559),(.747,.592),(.77,.612),(1.15,.612),
+                          (1.183,.604),(1.195,.584),(1.195,.551),(1.18,.552),
+                          (1.164,.588),(.775,.588),(.762,.558))])
+        rear.loft(rows,m.paint,flip=s<0)
+        rear.box((-2.434,s*.977,.338),(.039,.44,.454),m.rubber,.01)
+        rear.box((-2.966,s*.817,.577),(.167,.578,.234),m.ink,.023)
+        for j in range(3):
+            y=s*(.646+j*.17)
+            rear.turn((-3.033,y,.577),(-1,0,0),[(0,.077),(.032,.077),(.041,.066)],m.rim,24)
+            rear.turn((-3.07,y,.577),(-1,0,0),[(0,.065),(.019,.065),(.027,.049)],
+                      (m.stop,m.stop,m.amber)[j],24)
+        rear.box((-3.079,s*.804,.355),(.014,.416,.046),m.white,.006)
+    rear.box((-2.929,0,.49),(.265,2.327,.446),m.paint,.042)
+    rear.box((-2.93,0,.265),(.305,2.366,.091),m.alloy,.022)
+    rear.box((-3.073,0,.501),(.036,.693,.20),m.black,.011)
+    rear.text('IRONVALE',m.white,lambda u,v:(-3.094,-.533*u,.50+.119*v))
+    rear.link(scene)
+
+
+def _deform(scene, crush, separated):
+    """Illustrative left-front buckle. Detached components move in the player."""
+    for obj in scene.objects:
+        group = obj.get('race_part')
+        if not group or group.startswith('Wheel') or group=='LampR':
+            continue
+        if group=='LampL':
+            for slot in obj.material_slots:
+                light = slot.material.node_tree.nodes['Principled BSDF'].inputs['Emission Strength']
+                if light.default_value > 0:
+                    failed = slot.material.copy()
+                    failed.node_tree.nodes['Principled BSDF'].inputs['Emission Strength'].default_value = 0
+                    failed.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (.02,.024,.03,1)
+                    slot.material = failed
+            # The carrier pivots on the lower bracket. Keep the two optics round.
+            for v in obj.data.vertices:
+                x,y,z = v.co
+                a = 1.42*crush
+                v.co.x = 2.84-.935*crush+(x-2.84)*cos(a)+(y+.875)*sin(a)
+                v.co.y = -.875-.203*crush+(y+.875)*cos(a)-(x-2.84)*sin(a)
+                v.co.z -= .34*crush
+            obj.data.update()
+            continue
+        for v in obj.data.vertices:
+            x,y,z = v.co
+            if x < 1.96 or y > .655:
+                continue
+            w = min(1,(x-1.96)/1.01)*min(1,(.655-y)/1.315)
+            ridge = max(0,1-abs(x-2.565+.199*y)/.118)
+            fold = max(0,1-abs(x-2.38-.086*y)/.144)
+            v.co.x -= crush*w*(.94+.04*sin(y*12+z*4))
+            v.co.y -= crush*w*(.14+.32*ridge-.125*fold)
+            v.co.z += crush*w*(.47*ridge-.29*fold+.086*sin(17*y)-.214)
+            if group=='Lip':
+                v.co.z = max(.017,v.co.z-.294*crush*w)
+        obj.data.update()
+
+
+def build(scene):
+    m = Finishes((.37,.012,.007),(.99,.33,.021))
+    _panels(scene,m)
+    _cab(scene,m)
+    _running_gear(scene,m)
+    _front(scene,m)
+    pivots = dict(CornerL=(1.926,-.897,.882), CornerR=(1.926,.897,.882), LampL=(2.84,-.875,.729),
+                  LampR=(2.84,.875,.729), Lip=(2.985,0,.17))
+    for key in ('FL','FR','RL','RR'):
+        pos = (1.85 if key[0]=='F' else -1.85, -1.008 if key[1]=='L' else 1.008,.5)
+        pivots['Wheel'+key] = pos
+        wheel(scene,m,'Wheel'+key,pos,.50,.367,truck=True)
+    return {'pivots':pivots,'deform':_deform}
