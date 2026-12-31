@@ -133,6 +133,7 @@ struct Contact
     double Time = 0., Depth = 0.;
     V2 Point{}, Normal{};
     int Id = 0;
+    double HalfSpan = 0.;
 };
 
 // Conservative advancement. On each separating axis the support point can close
@@ -187,6 +188,7 @@ static bool Sweep(const FRaceSpec& S, V2 Start, V2 Velocity, double Yaw, double 
             const double Along = .5 * ((std::max)(A0, B0) + (std::min)(A1, B1));
             const double Face = Body.Centre.Dot(N) - Body.Radius(N);
             Hit = {Time, (std::max)(-Separation, 0.), N * Face + T * Along, N, Wall.Id};
+            Hit.HalfSpan = .5*(std::max)(0.,(std::min)(A1,B1)-(std::max)(A0,B0));
             return true;
         }
         const double ClosingBound = std::abs(Spin)*Reach + std::abs(OtherSpin)*OtherReach - N.Dot(Relative);
@@ -274,6 +276,190 @@ static double YawInertia(const FRaceSpec& S)
     return S.MassKg * (.223 * S.Wheelbase * S.Wheelbase + .12 * S.TrackWidth * S.TrackWidth);
 }
 
+// Representative damaged underside points measured on the eight chassis.
+// Ignore flexible mud flaps and the M2's bent rear skin.
+static FRaceFloorContact FloorPoint(ERaceModel Model, int I, ETruckBody Body)
+{
+    struct Point { double X, Y, Z; };
+    static constexpr Point Floor[][2] = {
+        {{1.675,.714,.0723}, {-1.917,.897,.0357}}, // GT
+        {{2.6712,1.1138,.112}, {-3.0605,1.1533,.2195}}, // Ironvale
+        {{1.563,.488,.0695}, {-1.426,.579,.0677}}, // Fun Cup
+        {{2.519,.470,.0467}, {-1.866,.454,.0469}}, // Vela
+        {{1.960,.115,.615}, {-1.960,.115,.615}}, // Ridgeback
+        {{1.809,.664,.0845}, {-1.661,.768,.1154}}, // Clio
+        {{1.898,.599,.0613}, {-1.817,.672,.0531}}, // M2
+        {{1.506,.730,.295}, {-1.506,.730,.295}} // Apex
+    };
+    const unsigned Index = static_cast<unsigned>(Model);
+    static constexpr Point Kessel[] = {{2.6876,.629,.119}, {-3.012,1.1292,.201}};
+    static constexpr Point Boreal[] = {{2.62,.8014,.119}, {-2.6022,.7351,.0601}};
+    const Point* Points = Floor[Index < sizeof(Floor)/sizeof(Floor[0]) ? Index : 0];
+    if (Model==ERaceModel::Ironvale && Body==ETruckBody::Kessel) Points=Kessel;
+    if (Model==ERaceModel::Ironvale && Body==ETruckBody::Boreal) Points=Boreal;
+    const Point& P = Points[I/2];
+    return {P.X, I%2 ? P.Y : -P.Y, P.Z};
+}
+
+// Same linear heave/pitch/roll plane as the chassis pose at the end of the
+// step. This is the vertical influence of virtual suspension stroke J at G.
+static double Influence(const FRaceSpec& S, const FRaceFloorContact& G, int J)
+{
+    return .25 + (J<2 ? .5 : -.5)*G.LocalX/S.Wheelbase + (J%2 ? .5 : -.5)*G.LocalY/S.TrackWidth;
+}
+
+static void DragFloor(FRaceDynamics& Car, int Count, V2& Force, double& Torque, double Inertia)
+{
+    const FRaceSpec& S = Car.Spec;
+    auto Gap = [&](const FRaceWheel& W)
+    {
+        double Height = W.Ground.ClearanceM - W.KerbHeightM;
+        for (int J=0; J<4; ++J)
+            Height -= Influence(S,W.Ground,J) * (Car.Wheels[J].TravelM - Car.Wheels[J].KerbHeightM);
+        return Height;
+    };
+    // On a tilted cab the outer sill or the opposite end of the bent beam
+    // can touch first. Keep one support per lost wheel and use the lowest
+    // measured point. Rubber flaps and intact suspension carry no extra load.
+    if (Car.TruckBody!=ETruckBody::None)
+    {
+        for (int I=0; I<4; ++I)
+        {
+            auto& W=Car.Wheels[I];
+            if (!W.bWheelReleased) continue;
+            auto& G=W.Ground;
+            const auto Try = [&](double X, double Y, double Z)
+            {
+                Y = I%2 ? Y : -Y;
+                const double Delta = (X-G.LocalX)*Car.PitchRad-(Y-G.LocalY)*Car.RollRad;
+                if (Z-G.ClearanceM+Delta>=-.0001) return;
+                G.LocalX=X; G.LocalY=Y; G.ClearanceM=Z;
+            };
+            const auto Base=FloorPoint(ERaceModel::Ironvale,I,Car.TruckBody);
+            Try(Base.LocalX,std::abs(Base.LocalY),Base.ClearanceM);
+            if (Car.TruckBody==ETruckBody::Ironvale && I<2)
+            {
+                Try(2.782,.738,.112);
+                Try(2.507,.878,.112);
+                Try(2.595,1.125,.112);
+                Try(2.618,.738,.112);
+            }
+            if (Car.TruckBody==ETruckBody::Kessel)
+            {
+                if (I<2) Try(2.581,.629,.119);
+                else Try(-1.154,1.1621,.17);
+            }
+            if (Car.TruckBody==ETruckBody::Boreal && I<2) Try(2.74,.677,.119);
+        }
+    }
+    // Drop unsupported corners under gravity and project penetrations back
+    // to the road. Multiple lost corners share one rigid chassis plane.
+    double Drop[4]{};
+    for (int I=0; I<4; ++I)
+    {
+        auto& W = Car.Wheels[I];
+        if (!W.bWheelReleased) continue;
+        auto& G = W.Ground;
+        if (G.FallMps==0. && Gap(W)<=.0005) continue;
+        G.FallMps += H * Gravity;
+        Drop[I] = H * G.FallMps / Influence(S,G,I);
+    }
+    // Every support tests the same initial plane, including mirror pairs.
+    for (int I=0; I<4; ++I) Car.Wheels[I].TravelM += Drop[I];
+    if (Count==4)
+    {
+        // Opposite diagonal travel is invisible in a rigid plane. Remove
+        // this null mode before projecting the four unsupported corners.
+        auto& W = Car.Wheels;
+        const double Twist = .25*(W[0].TravelM-W[1].TravelM-W[2].TravelM+W[3].TravelM);
+        W[0].TravelM -= Twist;
+        W[1].TravelM += Twist;
+        W[2].TravelM += Twist;
+        W[3].TravelM -= Twist;
+    }
+    for (int Pass=0; Pass<(Count==1 ? 1 : 12); ++Pass)
+    {
+        double Correction[4]{};
+        bool Penetrating=false;
+        for (int I=0; I<4; ++I)
+        {
+            auto& W = Car.Wheels[I];
+            if (!W.bWheelReleased) continue;
+            const double GapM = Gap(W);
+            if (GapM>=-1.e-7) continue;
+            Penetrating=true;
+            // Project along the full contact normal in the space of free
+            // strokes. Correcting only I makes adjacent feet fight.
+            double Norm2=0.;
+            for (int J=0; J<4; ++J)
+            {
+                if (!Car.Wheels[J].bWheelReleased) continue;
+                const double C = Influence(S,W.Ground,J);
+                Norm2+=C*C;
+            }
+            for (int J=0; J<4; ++J)
+                if (Car.Wheels[J].bWheelReleased)
+                    Correction[J] += GapM*Influence(S,W.Ground,J)/Norm2;
+        }
+        if (!Penetrating) break;
+        // Simultaneous corrections preserve symmetry, even on axle loss.
+        for (int J=0; J<4; ++J)
+            Car.Wheels[J].TravelM += Correction[J]*(Count==1 ? 1. : .5);
+    }
+    const V2 Velocity = V2{Car.ForwardMps,Car.RightMps} + Force*(H/S.MassKg);
+    const double Spin = Car.YawRate + H*Torque/Inertia;
+    V2 Impulse{};
+    double Angular=0., RequestedJ=0.;
+    for (auto& W : Car.Wheels)
+    {
+        if (!W.bWheelReleased) continue;
+        auto& G = W.Ground;
+        G.DragN = G.SpeedMps = 0.;
+        if (Gap(W) > .0005)
+        {
+            G.LoadN = 0.;
+            continue;
+        }
+        G.FallMps = 0.;
+        // Use the same CG offset as the tyre arms. Sample all contacts
+        // before any ground impulse to avoid steering by iteration order.
+        const bool bPaved = W.Surface==ERaceSurface::Asphalt || W.Surface==ERaceSurface::Kerb;
+        // The lowest point touches pavement. In loose material the exposed
+        // suspension also ploughs, shifting pressure towards the lost wheel.
+        const double Loose = bPaved ? 0. : SurfaceFor(W.Surface).DragMps2/Gravity;
+        const double Edge = std::copysign(.5*S.TrackWidth,G.LocalY);
+        const V2 Arm{G.LocalX + (.5-S.FrontShare)*S.Wheelbase, G.LocalY+.5*Loose*(Edge-G.LocalY)};
+        const V2 V = Velocity + Arm.Right()*Spin;
+        G.SpeedMps = V.Length();
+        if (G.SpeedMps < 1.e-7) continue;
+        const V2 Unit = V*(1./G.SpeedMps);
+        const double Lever = Arm.Cross(Unit);
+        const double InvMass = 1./S.MassKg + Lever*Lever/Inertia;
+        const double Water = std::clamp(W.Wetness,0.,1.);
+        // A dragging edge ploughs deeper through loose gravel than packed
+        // dirt. Use the existing surface resistance as a proxy for depth.
+        const double Mu = bPaved ? .32-.14*Water : .30+.8*Loose;
+        G.DragN = (std::min)(Mu*G.LoadN, G.SpeedMps/(Count*H*InvMass));
+        Impulse = Impulse - Unit*(H*G.DragN);
+        Angular -= Lever*H*G.DragN;
+        RequestedJ += H*G.DragN*G.SpeedMps;
+    }
+    if (RequestedJ<=0.) return;
+    Force = Force + Impulse*(1./H);
+    Torque += Angular/H;
+    // Distribute the exact kinetic energy lost to the combined impulse.
+    const double Scale = 1.-.5*(Impulse.Dot(Impulse)/S.MassKg + Angular*Angular/Inertia)/RequestedJ;
+    for (auto& W : Car.Wheels)
+    {
+        auto& G = W.Ground;
+        if (!W.bWheelReleased || G.DragN<=0.) continue;
+        const double LostJ = H*G.DragN*G.SpeedMps*Scale;
+        G.WorkJ += LostJ;
+        if ((W.Surface==ERaceSurface::Asphalt || W.Surface==ERaceSurface::Kerb) && G.SpeedMps>3.)
+            G.SparkJ += LostJ*(1.-std::clamp(W.Wetness,0.,1.));
+    }
+}
+
 // A null second body represents an immovable barrier. Use the same impulse,
 // loss accounting and per-corner damage paths for static and moving contacts.
 struct BodyState
@@ -349,6 +535,37 @@ static void Report(const BodyState& Body, const Contact& Hit, V2 Before, double 
     }
 }
 
+static void RecordRub(BodyState& Body, const Contact& Hit, V2 Arm, V2 Out, V2 Direction,
+                      double Work, double Speed, double Closing, double Exit, bool Vehicle)
+{
+    auto& Car = *Body.Car;
+    const V2 F = Axis(Car.YawRad), R = F.Right();
+    const auto& S = Car.Spec;
+    FRaceRub Rub{
+        std::clamp(Arm.Dot(F),S.CentreOffsetM-S.HalfLength,S.CentreOffsetM+S.HalfLength),
+        std::clamp(Arm.Dot(R),-S.HalfWidth,S.HalfWidth),
+        Out.Dot(F),Out.Dot(R),Direction.Dot(F),Direction.Dot(R),
+        Work,Speed,Closing,Exit,Hit.HalfSpan,Hit.Id,Vehicle};
+    // Merge repeated pushes at the same patch. Overflow keeps the most
+    // energetic distinct strokes without allocating a render history here.
+    int Weakest = 0;
+    for (int I=0; I<Car.RubCount; ++I)
+    {
+        auto& Old = Car.Rubs[I];
+        const double X = Rub.LocalX-Old.LocalX, Y = Rub.LocalY-Old.LocalY;
+        if (Old.BarrierId==Rub.BarrierId && Old.bVehicle==Vehicle && X*X+Y*Y<.0144 &&
+            Old.OutX*Rub.OutX+Old.OutY*Rub.OutY>.98 && Old.DirX*Rub.DirX+Old.DirY*Rub.DirY>.98)
+        {
+            Rub.WorkJ+=Old.WorkJ;
+            Old=Rub;
+            return;
+        }
+        if (Old.WorkJ<Car.Rubs[Weakest].WorkJ) Weakest=I;
+    }
+    if (Car.RubCount<int(Car.Rubs.size())) Car.Rubs[Car.RubCount++]=Rub;
+    else if (Rub.WorkJ>Car.Rubs[Weakest].WorkJ) Car.Rubs[Weakest]=Rub;
+}
+
 static void Resolve(BodyState& A, BodyState& B, Contact Hit)
 {
     const V2 RA = Hit.Point - A.Position, RB = Hit.Point - B.Position;
@@ -376,11 +593,22 @@ static void Resolve(BodyState& A, BodyState& B, Contact Hit)
     const double SpinA = A.Car->YawRate, SpinB = B.Car ? B.Car->YawRate : 0.;
     A.Push(RA, Push);
     B.Push(RB, Push * -1.);
+    // Tangential impulse times mean relative slip is the work already lost
+    // to friction. Share it once between cars, before the crush threshold.
+    const V2 Relative = A.At(RA)-B.At(RB);
+    const double After = Relative.Dot(T);
+    const double RubJ = -.5*Jt*(Slip+After);
+    if (RubJ>1.e-6 && std::abs(Slip)>.1)
+    {
+        const V2 Across = T * std::copysign(1.,Slip+After);
+        const double Exit = (std::max)(0.,Relative.Dot(N));
+        RecordRub(A,Hit,RA,N*(-1.),Across*(-1.),RubJ*(A.InvMass/M),std::abs(Slip),Closing,Exit,B.Car!=nullptr);
+        if (B.Car) RecordRub(B,Hit,RB,N,Across,RubJ*(B.InvMass/M),std::abs(Slip),Closing,Exit,true);
+    }
     // Friction can do audible work below the damage threshold. Report the
     // strongest sliding contact per side without generating another impact.
     if (std::abs(Slip) > (std::max)(1., 1.6 * Closing))
     {
-        const double After = (A.At(RA)-B.At(RB)).Dot(T);
         const double Power = -.5 * Jt * (Slip + After) / H;
         auto Record = [&](BodyState& Body, V2 Arm)
         {
@@ -451,10 +679,11 @@ static void Move(FRaceDynamics& Car, FRaceWalls WallsA, FRaceDynamics* Other = n
 }
 }
 
-void FRaceDynamics::Reset(ERaceModel Model, double StartX, double StartY, double HeadingRad)
+void FRaceDynamics::Reset(ERaceModel Model, double StartX, double StartY, double HeadingRad, ETruckBody Body)
 {
     *this = {};
     Spec = FRaceSpec::For(Model);
+    TruckBody = Model==ERaceModel::Ironvale ? Body : ETruckBody::None;
     X = StartX;
     Y = StartY;
     YawRad = HeadingRad;
@@ -462,6 +691,7 @@ void FRaceDynamics::Reset(ERaceModel Model, double StartX, double StartY, double
     for (int I = 0; I < 4; ++I)
     {
         Wheels[I].LoadN = Spec.MassKg * RacePhysics::Gravity * .5 * (I < 2 ? Spec.FrontShare : 1. - Spec.FrontShare);
+        Wheels[I].Ground = RacePhysics::FloorPoint(Model,I,Body);
     }
 }
 
@@ -475,9 +705,11 @@ void FRaceDynamics::SetSpeed(double Mps)
 
 void FRaceDynamics::Repair()
 {
+    RubCount = 0;
     for (auto& Panel : FrontPanels) Panel.Reset();
-    for (auto& W : Wheels)
+    for (int I=0; I<4; ++I)
     {
+        auto& W=Wheels[I];
         W.Zone = {};
         W.PanelMount = {};
         W.Parts = {};
@@ -485,7 +717,14 @@ void FRaceDynamics::Repair()
         W.ToeRad = W.CamberRad = 0.;
         W.HubDragN = 0.;
         W.PeakSlip = {};
-        if (W.bWheelReleased) W.RimMps = ForwardMps;
+        if (W.bWheelReleased)
+        {
+            W.RimMps = ForwardMps;
+            W.TravelM = 0.;
+            W.Ground = TruckBody==ETruckBody::None ?
+                FRaceFloorContact{W.Ground.LocalX,W.Ground.LocalY,W.Ground.ClearanceM} :
+                RacePhysics::FloorPoint(ERaceModel::Ironvale,I,TruckBody);
+        }
         W.bWheelReleased = false;
         W.DriveScale = 1.;
     }
@@ -493,9 +732,14 @@ void FRaceDynamics::Repair()
 
 void FRaceDynamics::BeginFrame()
 {
+    RubCount = 0;
     Impacts.clear();
     ScrapeW = {};
-    for (auto& W : Wheels) W.PeakSlip = {};
+    for (auto& W : Wheels)
+    {
+        W.PeakSlip = {};
+        W.Ground.WorkJ = W.Ground.SparkJ = 0.;
+    }
 }
 
 void FRaceDynamics::Advance(double FrameSeconds, const FRaceInput& Input, const FRaceBarrier* Barriers, int Count)
@@ -571,6 +815,7 @@ void FRaceDynamics::IntegrateForces(const FRaceInput& Input)
     const double DragN = (S.PowerW / S.TopMps - .16 * Mass) / (S.TopMps * S.TopMps);
     V2 Force{-DragN * ForwardMps * Speed, 0.};
     double Torque = 0.;
+    int Missing = 0;
     for (int I = 0; I < 4; ++I)
     {
         FRaceWheel& W = Wheels[I];
@@ -582,16 +827,19 @@ void FRaceDynamics::IntegrateForces(const FRaceInput& Input)
         const V2 ContactSpeed{ForwardMps - Arm.Y * YawRate, RightMps + Arm.X * YawRate};
         const double Along = ContactSpeed.Dot(WheelAxis);
         const double Across = ContactSpeed.Dot(WheelAxis.Right());
-        W.LoadN = W.bWheelReleased ? 0. : (bFront ? FrontLoad : Total - FrontLoad) * (.5 - Side * Transfer);
+        const double CornerLoad = (bFront ? FrontLoad : Total - FrontLoad) * (.5 - Side * Transfer);
+        W.LoadN = W.bWheelReleased ? 0. : CornerLoad;
         const double StaticN = Weight * .5 * (bFront ? S.FrontShare : 1. - S.FrontShare);
         if (!W.bWheelReleased)
         {
             const double BumpN = .55 * Weight * .25 * (W.KerbHeightM - MeanKerb) / S.SagM;
             W.LoadN = (std::max)(0., W.LoadN + BumpN);
+            W.TravelM = std::clamp((W.LoadN / StaticN - 1.) * S.SagM, -S.SagM, 1.6 * S.SagM);
         }
-        W.TravelM = std::clamp((W.LoadN / StaticN - 1.) * S.SagM, -S.SagM, 1.6 * S.SagM);
-        if (W.bWheelReleased)
+        else
         {
+            ++Missing;
+            W.Ground.LoadN = CornerLoad;
             W.GripN = W.SlipRatio = W.SlipAngleRad = W.SlipWorkJ = W.LongitudinalN = W.LateralN = 0.;
             W.DriveN = W.BrakeN = W.HubDragN = 0.;
             continue;
@@ -649,6 +897,7 @@ void FRaceDynamics::IntegrateForces(const FRaceInput& Input)
         Force = Force + Local;
         Torque += Arm.Cross(Local);
     }
+    if (Missing) DragFloor(*this,Missing,Force,Torque,Inertia);
     LongAccel += (Force.X / Mass - LongAccel) * .12;
     LatAccel += (Force.Y / Mass - LatAccel) * .12;
     // Grade contributes gravity, not a second load transfer from engine torque.
@@ -658,14 +907,34 @@ void FRaceDynamics::IntegrateForces(const FRaceInput& Input)
     HeaveM = -.25 * (FL + FR + RL + RR);
     PitchRad = .5 * (RL + RR - FL - FR) / S.Wheelbase;
     RollRad = .5 * (FR + RR - FL - RL) / S.TrackWidth;
+    if (Missing)
+    {
+        // Convert the plane slopes to exact UE Euler angles. This preserves
+        // the same floor intercept even at the long-travel truck's tilt.
+        RollRad = std::atan(RollRad);
+        PitchRad = std::atan(PitchRad*std::cos(RollRad));
+        HeaveM *= std::cos(PitchRad)*std::cos(RollRad);
+    }
 
     ForwardMps += H * Force.X / Mass;
     RightMps += H * Force.Y / Mass;
     YawRate += H * Torque / Inertia;
 
-    const double FrontSpin = .5 * std::abs(Wheels[0].RimMps + Wheels[1].RimMps);
-    const double RearSpin = .5 * std::abs(Wheels[2].RimMps + Wheels[3].RimMps);
-    const double RoadSpeed = (std::max)(Speed, S.FrontDriveShare*FrontSpin + (1.-S.FrontDriveShare)*RearSpin);
+    // Keep a separated rim's last speed for its debris launch. Only connected
+    // wheels can turn a shaft, including when a retained tyre is unloaded.
+    double ShaftSpeed = 0., Connected = 0.;
+    for (int I : {0,2})
+    {
+        const auto& Left = Wheels[I];
+        const auto& Right = Wheels[I+1];
+        const int Count = int(!Left.bWheelReleased) + int(!Right.bWheelReleased);
+        if (!Count) continue;
+        const double Share = I==0 ? S.FrontDriveShare : 1.-S.FrontDriveShare;
+        const double Sum = (Left.bWheelReleased ? 0. : Left.RimMps) + (Right.bWheelReleased ? 0. : Right.RimMps);
+        ShaftSpeed += Share*std::abs(Sum)/Count;
+        Connected += Share;
+    }
+    const double RoadSpeed = Connected>0. ? (std::max)(Speed, ShaftSpeed/Connected) : 0.;
     const double TopFraction = RoadSpeed / S.TopMps;
     const double GearStep = std::pow(4., 1. / (S.GearCount - 1));
     if (Input.bReverse) Gear = -1;

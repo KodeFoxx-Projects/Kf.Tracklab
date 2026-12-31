@@ -10,12 +10,24 @@ namespace TrackLab
 {
 // SI units. World Z is up. At zero yaw X is forward and Y is right.
 enum class ERaceModel { GT, Ironvale, FunCup, Vela, Ridgeback, Clio, M2, Apex };
+enum class ETruckBody { None, Ironvale, Kessel, Boreal };
 enum class ERaceSurface { Asphalt, Kerb, Grass, Dirt, Gravel };
 
 struct FRaceInput
 {
     double Throttle = 0., Brake = 0., Steer = 0.; // pedals 0..1, steer -1..1
     bool bHandbrake = false, bReverse = false;
+
+    // Direction requests first brake the current gear. Coasting and braking
+    // keep the transmission, tachometer, HUD and audio in the same direction.
+    static constexpr FRaceInput Driver(double Speed, double Forward, bool Reverse, double Pedal,
+                                       double Steering, bool Handbrake)
+    {
+        const bool Opposed = (Reverse && (Speed>.4 || Forward>0.)) || (Forward>0. && Speed<-.4);
+        const double BrakeDemand = Opposed ? 1. : Pedal;
+        const double Drive = BrakeDemand>0. ? 0. : Reverse ? 1. : Forward;
+        return {Drive,BrakeDemand,Steering,Handbrake, Drive>0. ? Reverse : Speed<-.4};
+    }
 };
 
 struct FRaceBarrier
@@ -50,6 +62,15 @@ struct FRaceSlip
     bool bLocked = false;
 };
 
+// A floor contact is separate from the missing tyre. Coordinates are metres
+// relative to the axle midpoint. Energy sums cover only the latest Advance.
+struct FRaceFloorContact
+{
+    double LocalX = 0., LocalY = 0., ClearanceM = 0.;
+    double FallMps = 0., LoadN = 0., SpeedMps = 0., DragN = 0.;
+    double WorkJ = 0., SparkJ = 0.; // SparkJ is the eligible fraction of WorkJ
+};
+
 struct FRaceWheel
 {
     double SpinRad = 0., SteerRad = 0., TravelM = 0., LoadN = 0., SlipRatio = 0., SlipAngleRad = 0.;
@@ -60,6 +81,7 @@ struct FRaceWheel
     double Wetness = 0., TemperatureC = 89., Wear = 0., LockDamage = 0., FlatSpotRad = 0.;
     double GripN = 0., SlipWorkJ = 0., HubDragN = 0.;
     FRaceSlip PeakSlip;
+    FRaceFloorContact Ground;
     FTyrePickup Pickup;
     bool bWheelReleased = false;
     FCrashParts Parts;
@@ -81,10 +103,21 @@ struct FRaceImpact
     double HingeJ = 0.; // share of LostJ, excluding plastic work
 };
 
+// Cosmetic observation of solved friction. Local position uses the axle
+// midpoint in metres. Dir is the other surface's motion across this body.
+struct FRaceRub
+{
+    double LocalX=0., LocalY=0., OutX=0., OutY=0., DirX=0., DirY=0.;
+    double WorkJ=0., SlipMps=0., ClosingMps=0., ExitMps=0., HalfSpanM=0.;
+    int BarrierId=0;
+    bool bVehicle=false;
+};
+
 struct FRaceDynamics
 {
     static constexpr double StepSeconds = 1. / 120.;
     FRaceSpec Spec;
+    ETruckBody TruckBody = ETruckBody::None;
     double X = 0., Y = 0., YawRad = 0., ForwardMps = 0., RightMps = 0., YawRate = 0.;
     double SpeedMps = 0., DistanceM = 0., SteeringRad = 0., EngineRpm = 950.;
     double HeaveM = 0., PitchRad = 0., RollRad = 0.; // nose up, right down
@@ -94,8 +127,11 @@ struct FRaceDynamics
     std::array<FPanelHinge, 2> FrontPanels{};
     std::vector<FRaceImpact> Impacts; // events since start of latest Advance
     std::array<double,2> ScrapeW{}; // peak tangential contact power this frame, left/right
+    std::array<FRaceRub,8> Rubs{};
+    int RubCount=0; // valid prefix for this Advance only
 
-    void Reset(ERaceModel Model = ERaceModel::GT, double StartX = 0., double StartY = 0., double HeadingRad = 0.);
+    void Reset(ERaceModel Model = ERaceModel::GT, double StartX = 0., double StartY = 0., double HeadingRad = 0.,
+               ETruckBody Body = ETruckBody::Ironvale);
     void SetSpeed(double Mps);
     void Repair();
     double SteeringLimitRad() const;

@@ -168,8 +168,8 @@ FRacePoint FRaceRoute::ApplySurface(FRaceDynamics& Car) const
     for (int I = 0; I < 4; ++I)
     {
         auto& W = Car.Wheels[I];
-        const double X = Car.Spec.Wheelbase * (I < 2 ? .5 : -.5);
-        const double Y = Car.Spec.TrackWidth * (I % 2 ? .5 : -.5);
+        const double X = W.bWheelReleased ? W.Ground.LocalX : Car.Spec.Wheelbase * (I < 2 ? .5 : -.5);
+        const double Y = W.bWheelReleased ? W.Ground.LocalY : Car.Spec.TrackWidth * (I % 2 ? .5 : -.5);
         const FRacePoint P = Project(Car.X + C * X - S * Y, Car.Y + S * X + C * Y);
         const double Relative = Car.YawRad - P.YawRad;
         const double Roll = std::tan(P.BankRad);

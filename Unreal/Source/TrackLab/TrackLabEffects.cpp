@@ -107,6 +107,7 @@ void ATrackLabEffects::ResetEffects()
     Time = NextBurst = 0.;
     Wind = FVector::ZeroVector;
     for (double& Amount : Emission) Amount = 0.;
+    for (double& Carry : ScrapeJ) Carry = 0.;
 }
 
 void ATrackLabEffects::Advance(FBatch& Batch, double Dt, double Drag, double Gravity, double Bounce)
@@ -144,7 +145,30 @@ void ATrackLabEffects::Wheels(const TrackLab::FRaceDynamics& Car, double GroundM
     for (int32 I=0; I<4; ++I)
     {
         const auto& W = Car.Wheels[I];
-        if (W.bWheelReleased || W.LoadN < 20.) continue;
+        if (W.bWheelReleased)
+        {
+            const auto& G = W.Ground;
+            double& Carry = ScrapeJ[First+I];
+            if (G.SparkJ<=0. || G.LoadN<=0.) { Carry = 0.; continue; }
+            const double Height = GroundM+G.LocalX*W.Grade+G.LocalY*W.CrossGrade+W.KerbHeightM;
+            const FVector Patch = FVector(Car.X,Car.Y,Height+.016)+Forward*G.LocalX+Right*G.LocalY;
+            const FVector Slide = Travel + Car.YawRate*(Right*G.LocalX-Forward*G.LocalY);
+            // Integrate dissipated work, spreading each short fan along the
+            // path swept this frame. Cap bursts after hitches or heavy impacts.
+            Carry = FMath::Min(Carry+G.SparkJ,12.*220.);
+            while (Carry>=220.)
+            {
+                Carry -= 220.;
+                const FVector Start = Patch - Slide*(Dt*Random.FRand());
+                const FVector Velocity = Slide*Random.FRandRange(.04f,.47f)
+                    + Right*Random.FRandRange(-1.85f,1.85f)
+                    + FVector::UpVector*Random.FRandRange(.28f,2.1f);
+                Sparks.Add({Start,Velocity,FColor(255,151,64),Random.FRandRange(.002f,.005f),
+                            Random.FRandRange(.1f,.42f),Height+.006});
+            }
+            continue;
+        }
+        if (W.LoadN < 20.) continue;
         const bool bGrass = W.Surface==ERaceSurface::Grass;
         const bool bLoose = bGrass || W.Surface==ERaceSurface::Gravel || W.Surface==ERaceSurface::Dirt;
         const double Slip = FMath::Max(FMath::Abs(W.SlipRatio),FMath::Abs(W.SlipAngleRad));
@@ -153,7 +177,7 @@ void ATrackLabEffects::Wheels(const TrackLab::FRaceDynamics& Car, double GroundM
         const double Spray = Wet*Pace;
         const double Dust = bLoose ? Pace*(1.-Wet*.82) : 0.;
         const double Smoke = bLoose ? 0. : Scrub*(1.-Wet)*Pace;
-        const double Rate = 46.*Spray + 31.*Dust + 38.*Smoke;
+        const double Rate = 64.*Spray + 31.*Dust + 38.*Smoke;
         if (Rate<=0.) continue;
         const double Sign = I%2 ? 1. : -1.;
         const double X = (I<2 ? .5 : -.5)*Car.Spec.Wheelbase;
@@ -164,15 +188,16 @@ void ATrackLabEffects::Wheels(const TrackLab::FRaceDynamics& Car, double GroundM
         while (Emission[First+I] >= 1.)
         {
             Emission[First+I] -= 1.;
-            const bool bSpray = Random.FRand()*Rate < 46.*Spray;
+            const bool bSpray = Random.FRand()*Rate < 64.*Spray;
             const FVector Patch = Origin-Travel*(.11/Speed+Dt*Random.FRand())+
                 Right*Random.FRandRange(-.09f,.09f)+FVector(0,0,.068);
             const FVector Lift = FVector::UpVector*Random.FRandRange(.45f,bSpray ? 2.45f : 1.37f);
             const FVector Jet = Sign*Right*Random.FRandRange(.15f,1.31f)+Lift;
-            const FColor Color = bSpray ? FColor(177,208,238,76) :
-                (bLoose ? FColor(140,106,65,bGrass ? 37 : 72) : FColor(168,173,184,79));
-            Mist.Add({Patch,Jet+Travel*(bSpray ? -.08 : .12),Color,Random.FRandRange(.12f,.29f),
-                      bSpray ? .48 : (bLoose ? 1.31 : 1.75),Floor,0.,Random.FRand()*UE_TWO_PI});
+            const FColor Color = bSpray ? FColor(148,173,194,41) :
+                (bLoose ? FColor(110,84,53,bGrass ? 32 : 54) : FColor(140,148,160,63));
+            const double Size = bSpray ? Random.FRandRange(.16f,.31f) : Random.FRandRange(.19f,.36f);
+            Mist.Add({Patch,Jet+Travel*(bSpray ? .25 : .12),Color,Size,
+                      bSpray ? .55 : (bLoose ? 1.31 : 1.75),Floor,0.,Random.FRand()*UE_TWO_PI});
             if (bLoose && Random.FRand() < .47f)
             {
                 const FColor Grain = bGrass ? FColor(33,57,9) : FColor(51,34,21);

@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -22,6 +23,48 @@ STAGE = ROOT / '.tools' / ('racers-quarters' if QUARTERS else 'racers')
 MODELS = ('GT','Ironvale','FunCup','Vela','Ridgeback','Clio','M2','Apex','Kessel','Boreal',
           'Montier','Aster','Volante','Mirage','Nightjar','Breakwater','Firewatch','Copperhead',
           'Icebreaker','Sandcat','Thunderhead','Sawtooth','WildComet','Brands','Pits','Wildlife','Crew')
+
+
+def paint_skin(path):
+    """Check every TLPS grid before the commandlet replaces a working import."""
+    data = path.read_bytes()
+    if data[:8] != struct.pack('<4sHH',b'TLPS',1,24):
+        raise ValueError(f'Invalid race paint header in {path.name}')
+    offset = 8
+    for corner in range(4):
+        for pose in range(3):
+            for face in (corner//2,2+corner%2):
+                if offset+12 > len(data):
+                    raise ValueError('Truncated race paint grid')
+                c,p,f,pitch,u,z,width,height = struct.unpack_from('<BBBBhhHH',data,offset)
+                if ((c,p,f,pitch) != (corner,pose,face,15) or bool(width)!=bool(height)
+                        or width>1024 or height>1024 or u%pitch or z%pitch):
+                    raise ValueError('Invalid race paint grid')
+                offset += 12+width*height*4
+    if offset != len(data):
+        raise ValueError('Race paint length mismatch')
+    return data
+
+
+def verify_skins(racers):
+    """Validate the actual files staged as UFS, including stray profiles."""
+    expected = set()
+    for pivots in racers.rglob('pivots.csv'):
+        with pivots.open(encoding='utf-8-sig', newline='') as stream:
+            parts = {row[0] for row in csv.reader(stream) if row}
+        if 'BodyFL' not in parts:
+            continue
+        if pivots.parent.parent != racers or pivots.parent.name not in MODELS[:23]:
+            raise ValueError('Unexpected vehicle directory')
+        expected.add(pivots.with_name('paint.skin'))
+    actual = set(racers.rglob('*.skin'))
+    if expected != actual:
+        raise ValueError('Missing or stray vehicle paint profiles. Reimport the affected models.')
+    for path in expected:
+        if path.resolve() != path:
+            raise ValueError('Unexpected paint profile location')
+        paint_skin(path)
+    print(f'Checked {len(expected)} packaged paint profiles')
 
 
 def rename_generated(source,destination):
@@ -47,11 +90,12 @@ def fresh_import(model):
         raise ValueError('Unexpected import location')
     if not (STAGE/(model+'.glb')).is_file() or not (STAGE/(model+'.json')).is_file():
         raise FileNotFoundError('Run the Blender race exporter first')
+    skin = paint_skin(STAGE/(model+'.skin')) if QUARTERS else None
     if folder.exists():
         if not (folder/'pivots.csv').is_file():
             raise RuntimeError(f'Unrecognised or partial import at {folder}')
         for item in folder.rglob('*'):
-            if item.resolve()!=item or (item.is_file() and item.name!='pivots.csv' and
+            if item.resolve()!=item or (item.is_file() and item not in (folder/'pivots.csv',folder/'paint.skin') and
                    (item.parent.name not in ('Materials','StaticMeshes','Textures') or item.suffix!='.uasset')):
                 raise RuntimeError(f'Unexpected file in generated directory: {item}')
     staging = Path(tempfile.mkdtemp(prefix=model+'-stage-',dir=STAGE))
@@ -62,6 +106,8 @@ def fresh_import(model):
         yield
         if not (folder/'pivots.csv').is_file():
             raise RuntimeError('No verified pivot manifest')
+        if skin is not None and (folder/'paint.skin').read_bytes()!=skin:
+            raise RuntimeError('Unverified race paint import')
     except BaseException:
         # If a file is locked, preserve both copies for inspection.
         if folder.exists():
@@ -258,12 +304,17 @@ def load_vehicle(u, model):
         for name,spec in parts.items():
             writer.writerow([name,*spec['pivot']])
     out.with_suffix('.tmp').replace(out)
+    if QUARTERS:
+        (out.parent/'paint.skin').write_bytes(paint_skin(source.with_suffix('.skin')))
     print('RACE_READY', model, len(meshes),flush=True)
 
 
 def launch():
     global STAGE, QUARTERS
     parser = argparse.ArgumentParser(description=__doc__)
+    if sys.argv[1:] == ['--verify-skins']:
+        verify_skins(PROJECT.parent/'Content/Inspection/Racers')
+        return
     parser.add_argument('models',choices=MODELS,nargs='+')
     parser.add_argument('--quarters',action='store_true',help='Use the independent damage study GLBs')
     args = parser.parse_args()

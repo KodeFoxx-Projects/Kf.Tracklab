@@ -63,6 +63,12 @@ def apply_front(scene,result,crush):
     result['deform'](scene,crush,crush==.30)
     for obj,p in untouched.items():
         mesh = obj.data
+        if obj.name.startswith(('Plated grille','Horizontal grille','Blade grille')):
+            # These full-width cooler bars are folded after the centre seam
+            # is locked. Keeping the original stations avoids a double offset.
+            mesh.vertices.foreach_set('co',p.ravel())
+            mesh.update()
+            continue
         deformed = points(mesh)
         if np.array_equal(p,deformed):
             continue
@@ -147,12 +153,23 @@ def apply_rear(scene,model,pivots,crush):
             lamps = guard&(y<-.49)&(y>-1.11)&(x< -3.031)&(z>.454)
             world[lamps,0] -= .034*crush
             world[lamps,2] += (y[lamps]+.49)*crush*.43
+        if model in ('Ironvale','Kessel','Boreal'):
+            # Fold the rubber guard rearward from the upper fixing strap.
+            flap = (x< -2.37)&(x> -2.48)&(y<-.72)&(z<.38)
+            curl = np.clip((.38-z[flap])/.26,0.,1.)*(crush/.30)
+            world[flap,0] -= .195*curl
+            world[flap,2] += .119*curl
         # A crushed diffuser can drag at ground level. Do not bend it through the floor.
         world[:,2] = np.maximum(world[:,2],np.minimum(z,.008))
         # Keep the compressed valance out of the swept rear tyre section.
         close = (w>0)&(abs(y-hub[1])<.58*radius)&(abs(z-hub[2])<radius+.02)
         limit = hub[0]-np.sqrt(np.maximum(0.,(radius+.018)**2-(world[:,2]-hub[2])**2))
         world[close,0] = np.minimum(world[close,0],np.maximum(x[close],limit[close]))
+        if model in ('Kessel','Boreal'):
+            # Long vertical returns can bridge the tyre between their two
+            # clear endpoints. Keep the whole forward edge behind the tread.
+            edge = (x< -2.35)&(y<-.60)&(z>.15)&(z<1.10)
+            world[edge,0] = np.minimum(world[edge,0],-2.36+.19*(x[edge]+2.35))
         inverse = np.linalg.inv(matrix)
         local = world@inverse[:3,:3].T+inverse[:3,3]
         coords[w>0] = local[w>0]

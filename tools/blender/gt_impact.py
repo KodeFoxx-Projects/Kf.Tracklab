@@ -179,6 +179,177 @@ def _cooler(metal,steel,rubber,primer):
     _duct('GT | Torn cooling cassette',runs)
 
 
+# The intake blackout and tray are broad plates. Their original triangles
+# touch the centre plane and would otherwise lock the whole damaged side.
+_FOLDS = (.054,.139,.187,.213,.267,.336,.374,.405,.453,.517,.564,.637,.714)
+
+
+def _collapse(points,screen):
+    """Fold in car space without moving a single point on the cut plane."""
+    x,y,z = points.T.copy()
+    d = -y
+    if screen:
+        t = np.clip((d-.055)/.24,0.,1.)
+        kick = np.maximum(0.,1.-abs(d-.228+.34*(z-.21))/.069)
+        points[:,0] -= t*(.192+.041*kick+.126*(d-.24))
+        points[:,1] += t*(.088+.021*kick+.022*np.sin(56*z))
+        points[:,2] += t*(.113*(.2-z)+.046*kick)
+    else:
+        t = np.clip((d-.088)/.64,0.,1.)*np.clip((x-1.764)/.413,0.,1.)
+        def ridge(a,w):
+            return np.maximum(0.,1.-abs(d-a)/w)
+        points[:,0] -= t*(.205+.176*ridge(.405,.13)-.128*ridge(.564,.112)+.153*ridge(.714,.10))
+        points[:,1] += t*(.059+.09*ridge(.453,.074))
+        points[:,2] += t*(.027+.102*ridge(.405,.107)-.057*ridge(.564,.087)+.122*ridge(.714,.063))
+
+
+def fold_plates(faces,screen,right,halves):
+    """Add narrow fold stations after the assembly's exact seam has been restored.
+    Input contains interleaved positions and normals in the glTF frame."""
+    xyz = faces[:,:,:3]
+    active = (xyz[:,:,0].max(axis=1)>1.77)&(xyz[:,:,1].min(axis=1)<.34)
+    if not active.any():
+        return faces
+    outer = faces[active].copy()
+    sign = -1 if right else 1
+    outer[:,:,2] *= sign
+    strips = []
+    for distance in _FOLDS:
+        outer[:,:,2] += distance
+        outer,inner = halves(outer,2)
+        inner[:,:,2] -= distance
+        strips.append(inner)
+        if screen and distance>=.336:
+            break
+        outer[:,:,2] -= distance
+        if not len(outer):
+            break
+    if not screen:
+        strips.append(outer)
+    panel = np.concatenate(strips)
+    panel[:,:,2] *= sign
+    # Normals follow the metal through a fold. The centre edge keeps the
+    # smooth split normals of the intact mesh, including its original bevel.
+    pos = panel[:,:,:3]
+    p = pos.reshape(-1,3)[:,[0,2,1]]
+    p[:,1] *= sign
+    _collapse(p,screen)
+    p[:,1] *= sign
+    pos[:] = p[:,[0,2,1]].reshape(-1,3,3)
+    a,b,c = pos.astype(np.float64).transpose(1,0,2)
+    cross = np.cross(b-a,c-a)
+    lengths = np.linalg.norm(cross,axis=1)
+    n = cross / np.maximum(lengths[:,None],1.e-12)
+    panel[:,:,3:] = np.where((abs(pos[:,:,2])>.053)[:,:,None],n[:,None,:],panel[:,:,3:])
+    return np.concatenate([faces[~active],panel[lengths>1.e-12]])
+
+
+def _fold_review_plate(mesh,screen):
+    """The standalone Blender inspection uses the same stations in Z-up."""
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    for d in _FOLDS:
+        bmesh.ops.bisect_plane(bm,geom=[*bm.verts,*bm.edges,*bm.faces],
+            plane_co=(0.,-d,0.),plane_no=(0.,-1.,0.),dist=.000001)
+        if screen and d>=.336:
+            bmesh.ops.delete(bm,geom=[v for v in bm.verts if v.co.y<-.33601],context='VERTS')
+            break
+    pts = np.array([v.co for v in bm.verts])
+    _collapse(pts,screen)
+    for v,p in zip(bm.verts,pts):
+        v.co = p
+    bm.normal_update()
+    bm.to_mesh(mesh)
+    bm.free()
+    mesh.update()
+
+
+def _screen(mesh,world,amount,separated):
+    """Fold the real mesh cells in rows, stripping individual walls at the break."""
+    x,y,z = world.T.copy()
+    damage = np.clip((-y-.025)/.167,0.,1.)*amount
+    bend = np.maximum(0.,1.-abs(y+.142+.36*(z-.2))/.077)
+    twist = np.maximum(0.,1.-abs(y+.245-.18*(z-.2))/.081)
+    peel = np.clip((-y-.165)/.126,0.,1.)
+    # One low strip curls forward where the side clips release. The upper
+    # cells bunch inwards under the folded lip of the bonnet.
+    curl = np.clip((.275-z)/.093,0.,1.)*peel
+    world[:,0] -= damage*(.041+.089*bend+.068*twist+.137*(-y-.198)-.117*curl)
+    world[:,1] += damage*(.008+.039*bend-.027*twist)
+    world[:,2] += damage*(.034*bend-.011*twist+(.196-z)*(.48*bend+.28*twist)+.014*curl)
+    mesh.materials.append(bpy.data.materials['GT | Fractured primer'])
+    mesh.materials.append(bpy.data.materials['GT | Flush window seal'])
+    rng = Random(727)
+    removed = []
+    # Each hex carries six face webs and six throat walls. Damaged walls
+    # catch soot, rubber and occasional pale substrate on their torn faces.
+    for i,face in enumerate(mesh.polygons):
+        j = i//12*18
+        yz = y[j:j+6].mean()
+        if yz>-.025:
+            continue
+        h = z[j]
+        edge = .29+.04*np.sin(47*h)+.025*np.sin(82*h)+.075*np.exp(-((h-.164)/.074)**2)
+        if separated and (-yz>edge+.021 or (-yz>edge-.025 and rng.random()<.48)):
+            removed.append(i)
+        elif -yz>.057 and rng.random()<.38+min(.41,-yz*1.6):
+            face.material_index = 1 if (i%2==0 and rng.random()<.44) else 2
+    return removed
+
+
+def _screen_frame(primer):
+    """Lower return, sheared clips and detached stays on the loaded side."""
+    steel = bpy.data.materials['GT | Smoked graphite']
+    rubber = bpy.data.materials['GT | Flush window seal']
+    rubbed = bpy.data.materials['Impact scuff | Fractured primer']
+    runs = []
+    # Dark duct behind the remaining cell wall. Its opening follows the
+    # folded support rather than presenting a square end to the camera.
+    path = [(2.321,-.074,.095),(2.292,-.116,.104),(2.217,-.18,.128),
+            (2.208,-.201,.131),(2.206,-.249,.137),(2.166,-.292,.157),
+            (2.053,-.367,.138),(2.026,-.422,.144),(2.048,-.464,.111),
+            (2.088,-.525,.101),(2.074,-.57,.087),(2.025,-.586,.123)]
+    rows = []
+    for j,(x,y,z) in enumerate(path):
+        tip = max(0.,(j-8)/3)
+        rows.append([Vector((x+d-tip*h*.48,y+b,z+h+d*.46*tip)) for d,b,h in
+                     ((-.084,0,.017),(-.012,0,.009),(.012,0,.005),(.015,0,-.007),
+                      (.009,0,-.012),(-.049,0,-.01))])
+    runs.append((steel,rows))
+    runs.append((primer,[[r[2],r[3]] for r in rows[5:]]))
+    runs.append((rubber,[[r[0],r[1],r[1]+Vector((-.006,.015,.026+.019*np.sin(i*.62)))]
+                         for i,r in enumerate(rows[:8])]))
+    # One splinter of the lower sill stays with the grille, at a different
+    # angle from the tray below it. Back it with the original bonded ply.
+    jag = []
+    for i,r in enumerate(rows[2:10]):
+        a = r[2]
+        drop = .007*i+.017*np.sin(i*1.33)
+        jag.append([a+Vector((.002,.008,.003)),a+Vector((.035,.001,.005-drop)),
+                    a+Vector((.036,.000,-.002-drop)),a+Vector((.012,-.001,-.002-drop))])
+    runs.append((steel,jag))
+    runs.append((rubbed,[[r[1],r[2]] for r in jag[2:6]]))
+    # The torn ends occur at different points on the two layers.
+    for i in (0,1,2,4,5):
+        a,b = rows[-1][i],rows[-2][i]
+        pull = (a-b)*(.13+.094*i)
+        runs.append((rubbed,[[a+pull*t,a+pull*t+Vector((.003*(1.-t*.87),0,.0013))]
+                             for t in (0.,.39,1.)]))
+    # Tabs at surviving fixing points, with screw heads and torn upper ends.
+    for k in (3,6,9):
+        base = rows[k][2]
+        def tab(t,u):
+            return base+Vector((.004+.005*u-.016*t*t,.009*u-.009*t,.048*t-.009*t*t+.004*u*t))
+        runs.append((rubbed,[[tab(t,u) for u in (-1.,-.66,.71,1.)]
+                             for t in (-.17,.07,.68,.95,1.14)]))
+        origin = tab(.21,0.)+Vector((.005,0.,0.))
+        for mat,d0,r0,d1,r1 in ((steel,-.004,.008,.003,.008),(primer,.003,.008,.005,.004),
+                                (rubber,.005,.004,.005,.0001)):
+            runs.append((mat,[[origin+Vector((d,r*np.cos(a),r*np.sin(a))) for d,r in
+                          ((d0,r0),(d1,r1))] for a in np.linspace(0,2*np.pi,13)]))
+    _duct('GT | Sheared grille carrier',runs)
+
+
 def _wreckage(primer, sample):
     """Expose the bent frame, radiator fins, torn loom and broken fasteners."""
     rng = Random(177)
@@ -199,21 +370,22 @@ def _wreckage(primer, sample):
         bevel = obj.modifiers.new('Stamped return','BEVEL')
         bevel.width = min(.004,h*.18,w*.18)
         bevel.segments = 2
-    beam((1.56,-.52,.245),(1.846,-.60,.26),.125,.135,steel)
-    beam((1.84,-.60,.26),(1.945,-.53,.21),.118,.128,steel,.23)
+    beam((1.56,-.421,.245),(1.846,-.533,.26),.106,.12,steel)
+    beam((1.84,-.533,.26),(1.945,-.53,.21),.118,.128,steel,.23)
     beam((1.916,-.53,.215),(2.065,-.208,.165),.09,.12,steel,.24)
     for z in (.134,.195):
         beam((1.974,-.545,z+.056),(2.11,-.228,z),.009,.008,metal,.24)
     # Folded upper lamp cradle and an exposed triangulated frame behind it.
-    beam((1.48,-.62,.55),(1.78,-.59,.48),.053,.06,steel)
-    beam((1.78,-.59,.48),(1.89,-.77,.35),.044,.042,primer)
-    beam((1.78,-.59,.48),(1.9,-.32,.37),.037,.028,metal)
+    beam((1.48,-.493,.568),(1.78,-.56,.48),.053,.06,steel)
+    beam((1.78,-.56,.48),(1.89,-.77,.35),.044,.042,primer)
+    beam((1.78,-.56,.48),(1.9,-.32,.37),.037,.028,metal)
     beam((1.754,-.78,.52),(1.85,-.74,.47),.019,.028,steel)
     beam((1.85,-.74,.47),(1.91,-.595,.38),.019,.028,steel)
     beam((1.763,-.81,.49),(1.83,-.69,.374),.043,.031,metal)
     beam((1.811,-.69,.374),(1.837,-.532,.395),.039,.02,steel)
     beam((1.815,-.69,.31),(1.951,-.29,.257),.061,.16,rubber)
     _cooler(metal,steel,rubber,primer)
+    _screen_frame(primer)
     for i in range(3):
         wire = bpy.data.curves.new('Torn harness','CURVE')
         wire.dimensions = '3D'
@@ -269,6 +441,10 @@ def deform_front(scene, crush_m, separated, sample=None, quadrants=None):
         if obj.data.users > 1:
             obj.data = obj.data.copy()
         mesh = obj.data
+        if separated and obj.name in ('Radiator','GT | Venturi floor'):
+            if not quadrants:
+                _fold_review_plate(mesh,obj.name=='Radiator')
+            continue
         coords = np.empty((len(mesh.vertices), 3), dtype=np.float32)
         mesh.vertices.foreach_get("co", coords.reshape(-1))
         transform = np.array(obj.matrix_world)
@@ -324,10 +500,11 @@ def deform_front(scene, crush_m, separated, sample=None, quadrants=None):
             mount = np.array([2.145754,-.69155,.494504])
             turn = np.array(Euler((-.10*amount,.175*amount,.27*amount)).to_matrix())
             world = (np.column_stack((x,y,z))-mount)@turn.T+mount+amount*np.array([-.245,-.086,.041])
+        shed = []
         if obj.name.startswith('Hexagonal radiator screen'):
-            buckle = work * crease(y+.29-.26*z,.213)
-            world[:,0] -= buckle*(.10+.092*crease(z-.183,.11))
-            world[:,2] += buckle*(.166-z)*.88
+            cut = False
+            world[:] = np.column_stack((x,y,z))
+            shed = _screen(mesh,world,amount,separated)
         if near and obj.name.startswith(('Curved cheek','Bumper return','Mouth return','Brake duct','Carbon dive plane')):
             if sample:
                 # Common pivot preserves distances across the duct and its six meshes.
@@ -359,6 +536,13 @@ def deform_front(scene, crush_m, separated, sample=None, quadrants=None):
         inverse = np.linalg.inv(transform)
         local = world @ inverse[:3, :3].T + inverse[:3, 3]
         mesh.vertices.foreach_set("co", local.astype(np.float32).reshape(-1))
+        if shed:
+            bm = bmesh.new()
+            bm.from_mesh(mesh)
+            bm.faces.ensure_lookup_table()
+            bmesh.ops.delete(bm,geom=[bm.faces[i] for i in shed],context='FACES')
+            bm.to_mesh(mesh)
+            bm.free()
         mesh.update()
         if cut:
             skin = obj.name.startswith(('GT | Sculpted flank','GT | Rolled fenders','GT | Crown'))
@@ -421,7 +605,11 @@ def scar_nose(body, amount):
             q = rng.uniform(.328,.368) if face else 2.08+(y+.60)*.40+rng.uniform(-.092,.078)
             rake = rng.uniform(-.006,.002) if face else (stop-y)*rng.uniform(.24,.54)
             width = rng.uniform(.0015,.008) * (.44+amount)
-            mark((y,q),(stop,q+rake),width*1.95,black,.0018,face)
+            mark((y,q),(stop,q+rake),width*1.36,black,.0018,face)
+            if i%3==0:
+                a = y+.16*(stop-y)
+                b = y+.59*(stop-y)
+                mark((a,q+.16*rake+.002),(b,q+.59*rake+.001),width*.53,raw,.0022,face)
             if i%4==0:
                 mark((y,q+.001),(stop-.003,q+rake),width*.31,rng.choice((raw,white)),.0024,face)
 

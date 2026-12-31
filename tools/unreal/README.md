@@ -48,14 +48,16 @@ The Windows Blender 5.3.1 reference export for [#343](https://github.com/KodeFox
 
 | Export group | Assemblies | Meshes | Triangles |
 | --- | ---: | ---: | ---: |
-| Vehicles with four independent corners | 23 | 840 | 9,871,687 |
+| Vehicles with four independent corners | 23 | 862 | 10,053,387 |
 | Brands vegetation and rocks | 1 | 24 | 99,667 |
 | Pits | 1 | 4 | 23,752 |
 | Wildlife | 1 | 11 | 56,736 |
 | Crew | 1 | 17 | 51,320 |
-| Total | 27 | 896 | 10,103,162 |
+| Total | 27 | 918 | 10,284,862 |
 
-The 23 vehicle GLBs totalled 612,241,868 bytes. All 276 body sections matched their required side and pivot. The 184 damaged corner poses generated both split edges and rubber streaks. Across 273,849 material and position records on the two cuts, the damage stages matched the intact interfaces at 0.1 mm precision. The triangle check found no zero-area geometry or UVs. On the GT, both rear damage stages darken the struck ruby cover and LED assembly while keeping the central rain lamp powered. These offline checks leave in-game contact, material compilation, frame cost and platform coverage to the player review.
+The [vehicle inventory](../../docs/Unreal-Vehicle-Review.md#vehicle-export-inventory) records rig pivots and geometry per garage ID. The 23 exports have 276 body sections. The two projection grids per section use 15 mm spacing. Import validates the header, sequence, dimensions and length of each generated `paint.skin` before replacing a working asset. Run `python -B tools/unreal/import_racer.py --verify-skins` before staging to find missing, malformed or misplaced profiles.
+
+Run `python -B tools/unreal/drive.py --car GT --capture --camera front --rub --strike left --clean` for the dry 8 m/s side contact. Repeat with `right`. Expect one short transfer on the struck door and no parts released. For a structural comparison, remove `--rub` and use `--speed 17` then `--speed 43`. Check steering, the lamp pocket, panel and lip, plus the wheel and underbody at the higher speed. The default capture uses the fixed-step simulation. Measure frame rate separately.
 
 ## Regenerate a changed model
 
@@ -84,7 +86,7 @@ The `GT-Corner` stills in `.tools/` show the Blender source rig before the quart
 - [Wildlife](../blender/race_wildlife.py) creates eleven meshes. The perched jackdaw swaps its folded wings and feet for two articulated wings on takeoff. The beaver has separate limbs, head and tail. Keep both at unit scale. The [jackdaw](https://www.wildlifetrusts.org/wildlife-explorer/birds/crows-and-shrikes/jackdaw) measures 33.9 cm from bill to tail with a 70 cm wingspan. The [Eurasian beaver](https://www.wildlifetrusts.org/wildlife-explorer/mammals/beaver) measures 76.9 cm from nose to rump with a 32.7 cm tail from pivot to tip. These include outer feathers and fur. Inspect ground contact, wing clearance and movement from driver and trackside cameras.
 - [Crew](../blender/race_crew.py) produces fifteen articulated body parts and two independent tools. Keep the gun pivot on the wheel socket and the cloth pivot on its contact face. Use the generated joint positions in centimetres when checking the neutral stance.
 - [import_racer.py](import_racer.py) writes `Unreal/Content/Inspection/Racers/<ID>/StaticMeshes` and a headerless `pivots.csv` with part name and XYZ in centimetres. It validates the complete set of meshes, material slots and bounds before publishing the pivots. A failed import keeps the previous generated directory available for recovery.
-- [effect_materials.py](effect_materials.py) builds Rain, Spark, Mist, Chip, Tread and Skid in `/Game/Inspection/Effects`. [driving_range.py](driving_range.py) builds the scene and surface materials. Both run in isolated editor commandlets with `-RenderOffScreen -AllowCommandletRendering` to compile the shader graphs. Regenerate through the preview command whenever those sources change.
+- [effect_materials.py](effect_materials.py) builds Rain, Spark, Mist, Chip, Tread, Skid and Transfer in `/Game/Inspection/Effects`. [driving_range.py](driving_range.py) builds the scene and surface materials. Both run in isolated editor commandlets with `-RenderOffScreen -AllowCommandletRendering` to compile the shader graphs. Regenerate through the preview command whenever those sources change.
 
 ## Credits and distribution
 

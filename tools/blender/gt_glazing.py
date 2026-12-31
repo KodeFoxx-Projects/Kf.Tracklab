@@ -171,6 +171,12 @@ def damage_corner(scene, amount):
                     p.z += max(0,p.z-hub.z)*.075*load
                     bead = max(0.,1.-min(abs(t-.22),abs(t-.65))/.06)
                     p.x += .014*bead*load*max(0.,min(1.,(p.x-hub.x-.14)*9.))
+                    # Keep the inner leading rib outside the steering sweep.
+                    # The 340 mm casing and 152.5 mm half section reach
+                    # 373 mm radially under Ackermann lock, before deflection.
+                    if p.x>hub.x+.22:
+                        radius = max(0.,.383**2-(p.z-hub.z)**2)**.5
+                        p.x = max(p.x,hub.x+radius)
                 verts.append(p)
         n = len(stations)
         faces = [(i,i+n,i+n+1,i+1) for i in range(len(verts)-n) if i%n!=n-1]

@@ -20,14 +20,15 @@ public:
     virtual void BeginPlay() override;
     void ResetMarks();
     void Step(const TrackLab::FRaceDynamics& Car, const TrackLab::FRaceRoute* Route,
-              const AWorkshopTerrain* Workshop, double Dt, const ATrackLabCircuit* Venue = nullptr);
+              const AWorkshopTerrain* Workshop, double Dt, const ATrackLabCircuit* Venue = nullptr,
+              bool bRival = false);
 
 private:
     struct FTrail
     {
         FVector Centre = FVector::ZeroVector, L = FVector::ZeroVector, R = FVector::ZeroVector;
         double Alpha = 0., V = 0., PendingAlpha = 0., IdleSeconds = 0.;
-        bool bContact = false;
+        bool bContact = false, bGouge = false;
     };
     struct FPage
     {
@@ -37,7 +38,7 @@ private:
         bool bShown = false, bDirty = false;
     };
     static constexpr int32 PageSize = 192, PageCount = 8;
-    FTrail Trails[4];
+    FTrail Trails[8];
     FPage Pages[PageCount];
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Mesh;
     int32 Cursor = 0;

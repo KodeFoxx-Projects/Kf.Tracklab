@@ -799,8 +799,8 @@ TrackLab::FRacePoint AWorkshopTerrain::ApplySurface(TrackLab::FRaceDynamics& Car
     for (int32 I=0; I<4; ++I)
     {
         auto& Wheel = Car.Wheels[I];
-        const double Forward = (I<2 ? .5 : -.5)*Car.Spec.Wheelbase;
-        const double Right = (I%2 ? .5 : -.5)*Car.Spec.TrackWidth;
+        const double Forward = Wheel.bWheelReleased ? Wheel.Ground.LocalX : (I<2 ? .5 : -.5)*Car.Spec.Wheelbase;
+        const double Right = Wheel.bWheelReleased ? Wheel.Ground.LocalY : (I%2 ? .5 : -.5)*Car.Spec.TrackWidth;
         const auto P = Project(Car.X+C*Forward-S*Right,Car.Y+S*Forward+C*Right,&Wheel);
         const double Angle = Car.YawRad-P.YawRad, Roll = std::tan(P.BankRad);
         Wheel.Grade = P.Grade*std::cos(Angle)-Roll*std::sin(Angle);

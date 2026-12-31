@@ -4,6 +4,7 @@
 #include "TrackLabCircuit.h"
 #include "WorkshopTerrain.h"
 #include "TrackLabWildlife.h"
+#include "RubTrial.h"
 #include "TrackLabPitCrew.h"
 #include "TrackLabEffects.h"
 #include "TrackLabSkids.h"
@@ -44,6 +45,7 @@ namespace
 {
 using namespace TrackLab;
 const FName Wheels[] = { TEXT("WheelFL"), TEXT("WheelFR"), TEXT("WheelRL"), TEXT("WheelRR") };
+const FName Remnants[] = { TEXT("RemnantFL"), TEXT("RemnantFR"), TEXT("RemnantRL"), TEXT("RemnantRR") };
 const FName Brakes[] = { TEXT("BrakeFL"), TEXT("BrakeFR"), TEXT("BrakeRL"), TEXT("BrakeRR") };
 const FName BodySlots[][3] = {
     {TEXT("BodyFL"), TEXT("HurtBodyFL"), TEXT("WreckBodyFL")},
@@ -64,6 +66,13 @@ ERaceModel Chassis(int32 Index)
     if (Index <= 9) return ERaceModel::Ironvale;
     if (Index <= 11) return ERaceModel::Vela;
     return Index <= 13 ? ERaceModel::GT : ERaceModel::Ridgeback;
+}
+
+ETruckBody TruckBody(const FString& Id)
+{
+    if (Id==TEXT("Kessel")) return ETruckBody::Kessel;
+    if (Id==TEXT("Boreal")) return ETruckBody::Boreal;
+    return ETruckBody::Ironvale;
 }
 
 FString RacerPath(const FString& Model, const FString& Part)
@@ -160,14 +169,15 @@ void ATrackLabDrive::BeginPlay()
     Route.bGP = Layout == TEXT("GP");
     FParse::Value(Args, TEXT("TrackLabLaps="), RequestedLaps);
     RequestedLaps = FMath::Clamp(RequestedLaps,1,100);
-    bDemo = Scenario == TEXT("offset") || Scenario == TEXT("lap");
+    const bool bRub = !bCircuit && Scenario == TEXT("rub");
+    bDemo = Scenario == TEXT("offset") || Scenario == TEXT("lap") || bRub;
     if (!bCircuit && bDemo)
     {
         FString Strike;
         FParse::Value(Args,TEXT("TrackLabStrike="),Strike);
-        bRearTrial = Strike == TEXT("rear-left") || Strike == TEXT("rear-right");
+        bRearTrial = !bRub && (Strike == TEXT("rear-left") || Strike == TEXT("rear-right"));
         // Positive world Y hits the right front, or the left rear if reversing.
-        StrikeSide = Strike == TEXT("centre") ? 0 :
+        StrikeSide = !bRub && Strike == TEXT("centre") ? 0 :
             Strike == TEXT("right") || Strike == TEXT("rear-left") ? 1 : -1;
     }
     bControlTrial = FParse::Param(Args, TEXT("TrackLabRepairControl"));
@@ -432,6 +442,7 @@ bool ATrackLabDrive::LoadModel(int32 Index)
         Visuals.Add(Pair.Key, FVisual{MakeMesh(Pair.Value.Key),Pair.Value.Value});
     }
     CarId = Name;
+    Paint.Load(this,FPaths::GetPath(File));
     ModelIndex = Index;
     Model = Chassis(Index);
     bReady = true;
@@ -524,6 +535,7 @@ void ATrackLabDrive::ResetRival()
 
 void ATrackLabDrive::ResetRun()
 {
+    Paint.Reset();
     Brain = {};
     ServiceTime = -1.;
     if (Crew) Crew->Hide();
@@ -537,7 +549,7 @@ void ATrackLabDrive::ResetRun()
     if (bCircuit)
     {
         Road = Route.Sample(bIsRival ? -4. : -12.);
-        Car.Reset(Model,Road.X,Road.Y,Road.YawRad);
+        Car.Reset(Model,Road.X,Road.Y,Road.YawRad,TruckBody(CarId));
         Route.ApplySurface(Car);
         NextSector = CompletedLaps = 0;
         MaxOffset = LastLap = 0.;
@@ -547,7 +559,7 @@ void ATrackLabDrive::ResetRun()
         if (Scenario == TEXT("service"))
         {
             Road = Route.Sample(5.,11.);
-            Car.Reset(Model,Road.X,Road.Y,Road.YawRad);
+            Car.Reset(Model,Road.X,Road.Y,Road.YawRad,TruckBody(CarId));
             Route.ApplySurface(Car);
             for (auto& W : Car.Wheels)
             {
@@ -562,9 +574,11 @@ void ATrackLabDrive::ResetRun()
     }
     else
     {
-        Car.Reset(Model, bDemo ? -30. : -62.,0.,bDemo && bRearTrial ? UE_DOUBLE_PI : 0.);
-        if (bDemo) Car.SetSpeed((bRearTrial ? -1. : 1.)*(LaunchSpeed > 0. ? LaunchSpeed : 17.));
-        Status = bBarrier ? TEXT("Offset strike") : TEXT("Free run");
+        const bool bRub = bDemo && Scenario==TEXT("rub");
+        Car.Reset(Model, bRub ? RubTrial::StartX : bDemo ? -30. : -62.,0.,bDemo && bRearTrial ? UE_DOUBLE_PI : 0.,TruckBody(CarId));
+        const double Speed = LaunchSpeed>0. ? LaunchSpeed : bRub ? RubTrial::Speed : 17.;
+        if (bDemo) Car.SetSpeed((bRearTrial ? -1. : 1.)*Speed);
+        Status = bRub ? TEXT("Side scrape") : bBarrier ? TEXT("Offset strike") : TEXT("Free run");
     }
     // Measure both authored skins once. A mirrored legacy right quarter
     // keeps the left mesh, so reflect its centre across the car as well.
@@ -589,8 +603,10 @@ void ATrackLabDrive::ResetRun()
         {
             const double Y = StrikeSide*1.92;
             const double StackYaw = StrikeSide*(Model == ERaceModel::Ridgeback ? .85 : .75);
-            Barriers.Add({1, 0., Y, .4115, 1.5, StackYaw});
-            Wall->SetWorldLocationAndRotation(FVector(0,100.*Y,0), FRotator(0,Degrees(StackYaw),0));
+            const FRaceBarrier Stack = bDemo && Scenario==TEXT("rub") ? RubTrial::Stack(Car.Spec,StrikeSide) :
+                FRaceBarrier{1, 0., Y, .4115, 1.5, StackYaw};
+            Barriers.Add(Stack);
+            Wall->SetWorldLocationAndRotation(FVector(100.*Stack.X,100.*Stack.Y,0), FRotator(0,Degrees(Stack.YawRad),0));
         }
     }
     if (!bCircuit) for (int Sign : {-1,1})
@@ -634,6 +650,7 @@ FRaceInput ATrackLabDrive::Controls()
     if (bDemo && !Workshop)
     {
         if (bCircuit) return Route.Guide(Car);
+        if (Scenario==TEXT("rub")) return RubTrial::Controls(Car,StrikeSide,FirstHit<0. ? -1. : Elapsed-FirstHit);
         if (FirstHit < 0.) return {bRearTrial ? 0. : .10,0.,0.};
         const double Since = Elapsed - FirstHit;
         if (Since < 3.) return {.55,0.,0.};
@@ -654,11 +671,10 @@ FRaceInput ATrackLabDrive::Controls()
     if (bPad) bPadDriving = true;
     else if (Keyboard || bReverse || bForward || Driver->IsInputKeyDown(EKeys::SpaceBar)) bPadDriving = false;
     const double Steer = bPad ? FMath::Sign(Stick)*FMath::Max(0.,FMath::Abs(Stick)-.12)/.88 : 0.;
-    const double Gas = bReverse || bForward ? 1. : bPad ? FMath::Max(0.,Throttle-.04)/.96 : 0.;
-    const bool bBraking = (bReverse && Car.ForwardMps > .4) || (!bReverse && Gas>0. && Car.ForwardMps < -.4);
+    const double Forward = bForward ? 1. : bPad ? FMath::Max(0.,Throttle-.04)/.96 : 0.;
     const double Pedal = bPad ? FMath::Max(0.,Brake-.04)/.96 : 0.;
-    return {bBraking ? 0. : Gas, bBraking ? 1. : Pedal,
-            FMath::Clamp(Steer+Keyboard,-1.,1.), Driver->IsInputKeyDown(EKeys::SpaceBar) || (bPad && bHandbrake), bReverse};
+    return FRaceInput::Driver(Car.ForwardMps,Forward,bReverse,Pedal,FMath::Clamp(Steer+Keyboard,-1.,1.),
+                              Driver->IsInputKeyDown(EKeys::SpaceBar) || (bPad && bHandbrake));
 }
 
 void ATrackLabDrive::PositionVehicle()
@@ -678,6 +694,7 @@ void ATrackLabDrive::PositionVehicle()
     const FRotator Heading(RoadPitch,Degrees(Car.YawRad),RoadRoll);
     const FRotator Attitude(RoadPitch+Degrees(Car.PitchRad),Heading.Yaw,RoadRoll+Degrees(Car.RollRad));
     const FVector Chassis = Origin + FVector(0,0,100.*Car.HeaveM);
+    Paint.Position(FTransform(Attitude,Chassis),Workshop!=nullptr);
     const FQuat Down(FVector::RightVector,UE_DOUBLE_HALF_PI);
     if (AmbientShadows.Num()==5)
     {
@@ -749,6 +766,7 @@ void ATrackLabDrive::PositionVehicle()
     {
         const FRaceWheel& Wheel = Car.Wheels[I];
         const FVisual& V = Visuals.FindChecked(Wheels[I]);
+        Pose(Remnants[I],Wheel.bWheelReleased);
         V.Mesh->SetVisibility(!Wheel.bWheelReleased);
         const double Setback = FMath::Abs(Wheel.ToeRad)*25.;
         const FVector Centre = V.Centre + FVector((I < 2 ? -1 : 1)*Setback, (I%2 ? 1 : -1)*.5*Setback,0);
@@ -779,6 +797,37 @@ void ATrackLabDrive::PositionVehicle()
             Brake->Mesh->SetVisibility(!Wheel.bWheelReleased);
             Brake->Mesh->SetWorldLocationAndRotation(Point,Angle);
         }
+        if (I<2 || Model!=ERaceModel::Ironvale) continue;
+        const FVisual* Flap = Visuals.Find(I==2 ? TEXT("FlapL") : TEXT("FlapR"));
+        if (!Flap) continue; // Older exports include the rubber in the body.
+        const bool bClean = Damage.Body[I]==EBodySkin::Clean;
+        Flap->Mesh->SetVisibility(bClean);
+        if (!bClean) continue; // The damaged quarter includes its own curled flap.
+        const FVector Pin = Chassis+Attitude.RotateVector(Flap->Centre);
+        const FBox Bounds = Flap->Mesh->GetStaticMesh()->GetBoundingBox();
+        const FVector SurfacePoint = Point-FVector(0,0,Seat-100.*ContactM);
+        const FVector Normal = Heading.RotateVector(FVector::UpVector);
+        const double Height = FVector::DotProduct(Normal,Pin-SurfacePoint);
+        const FVector LocalUp = Attitude.UnrotateVector(Normal);
+        const auto Clearance = [&](double Turn)
+        {
+            const FVector N = FQuat(FVector::RightVector,Turn).UnrotateVector(LocalUp);
+            return Height+FVector::DotProduct(N,Bounds.GetCenter())-FVector::DotProduct(N.GetAbs(),Bounds.GetExtent());
+        };
+        // Rubber sweeps rearwards around its top pin. Never jack the cabin
+        // up or apply another force just to clear the opposite mud flap.
+        double Low=0., High=0.;
+        if (Clearance(0.)<.1)
+        {
+            High=UE_DOUBLE_HALF_PI;
+            for (int Pass=0; Pass<10; ++Pass)
+            {
+                const double Mid=.5*(Low+High);
+                if (Clearance(Mid)<.1) Low=Mid;
+                else High=Mid;
+            }
+        }
+        Flap->Mesh->SetWorldLocationAndRotation(Pin,Attitude.Quaternion()*FQuat(FVector::RightVector,High));
     }
 }
 
@@ -960,6 +1009,22 @@ void ATrackLabDrive::PositionCamera()
             Fov = 43.f;
         }
     }
+    if (bDemo && !bCircuit && !Workshop && !bSelecting && Scenario==TEXT("rub"))
+    {
+        if (CameraMode==1)
+        {
+            // Same close side framing on approach and after the stack clears.
+            Eye = Origin + Heading.RotateVector(FVector(115.*Ratio,StrikeSide*466.*Ratio,Height+52.));
+            Target = Origin + Heading.RotateVector(FVector(12.*Ratio,StrikeSide*89.*Ratio,Height*.74));
+            Fov = 43.f;
+        }
+        else if (CameraMode==2)
+        {
+            Eye = FVector(1030.,StrikeSide*690.,224.);
+            Target = Origin + FVector(0.,0.,Height*.90);
+            Fov = FMath::Clamp(float(FMath::RadiansToDegrees(2.*FMath::Atan(340.*Ratio/FVector::Dist(Eye,Target)))),14.f,75.f);
+        }
+    }
     if (bGroundCheck && !bSelecting && CameraMode==1)
     {
         Eye = Origin + Heading.RotateVector(FVector(-180*Ratio,-599*Ratio,31.));
@@ -1084,7 +1149,7 @@ void ATrackLabDrive::WorkshopDrive(AWorkshopTerrain* Site)
     Workshop = Site;
     CameraMode = 0;
     Road = Workshop->Sample(0.);
-    Car.Reset(Model,Road.X,Road.Y,Road.YawRad);
+    Car.Reset(Model,Road.X,Road.Y,Road.YawRad,TruckBody(CarId));
     Road = Workshop->ApplySurface(Car);
     PositionVehicle();
     PositionCamera();
@@ -1228,7 +1293,8 @@ void ATrackLabDrive::Tick(float DeltaSeconds)
         UE_LOG(LogTemp, Display, TEXT("TrackLabEnd t=%.4f impact=%.4f shots=%d parts=%d"),Elapsed,FirstHit,ShotIndex,PartsReleased);
         RequestEngineExit(TEXT("TrackLab trial complete"));
     }
-    if (bDemo && !bTelemetry && FirstHit >= 0. && Elapsed-FirstHit > 3.0)
+    const bool bMissedRub = Scenario==TEXT("rub") && FirstHit<0. && Car.X>5.;
+    if (bDemo && !bTelemetry && ((FirstHit >= 0. && Elapsed-FirstHit > 3.0) || bMissedRub))
     {
         bDemo = false;
         CameraMode = 0;
@@ -1270,7 +1336,18 @@ void ATrackLabDrive::AdvanceSession(double Dt, bool bInService)
 
 void ATrackLabDrive::FinishStep(double Dt)
 {
+    Paint.Accumulate(Car,Model,Dt);
     Elapsed += Dt;
+    if (bDemo && !bCircuit && Scenario==TEXT("rub") && Car.RubCount>0)
+    {
+        if (FirstHit<0.) FirstHit=Elapsed;
+        if (bTelemetry) for (int I=0; I<Car.RubCount; ++I)
+        {
+            const auto& R=Car.Rubs[I];
+            UE_LOG(LogTemp,Display,TEXT("TrackLabRubTrial t=%.4f x=%.4f y=%.4f work_j=%.2f closing_mps=%.4f slip_mps=%.4f"),
+                Elapsed,R.LocalX,R.LocalY,R.WorkJ,R.ClosingMps,R.SlipMps);
+        }
+    }
     if (bCircuit)
     {
         const double PreviousM = Road.DistanceM;
@@ -1299,4 +1376,5 @@ void ATrackLabDrive::FinishStep(double Dt)
         PositionVehicle();
     }
     if (Skids) Skids->Step(Car,bCircuit ? &Route : nullptr,nullptr,Dt,Venue);
+    if (Skids && Rival) Skids->Step(Rival->Car,&Route,nullptr,Dt,Venue,true);
 }

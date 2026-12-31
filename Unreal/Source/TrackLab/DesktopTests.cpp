@@ -12,6 +12,12 @@
 #include "UnrealClient.h"
 #include "TimerManager.h"
 
+// S and pad B request reverse, but neither should shift during forward braking.
+static_assert(!TrackLab::FRaceInput::Driver(2.894,0.,true,0.,0.,false).bReverse);
+static_assert(TrackLab::FRaceInput::Driver(-2.,1.,false,0.,0.,false).bReverse);
+static_assert(TrackLab::FRaceInput::Driver(0.,0.,true,0.,0.,false).bReverse);
+static_assert(TrackLab::FRaceInput::Driver(0.,1.,true,0.,0.,false).Throttle == 0.);
+
 static void ReplayAxis(APlayerController* PC, FKey Key, float Amount, int32 Frames)
 {
     PC->InputKey(FInputKeyEventArgs(nullptr,FInputDeviceId::CreateFromInternalId(0),Key,

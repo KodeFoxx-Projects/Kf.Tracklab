@@ -62,6 +62,10 @@ def _skin(scene, m):
             p.loft([[(x+.085*t,s*.666,.39+t*.279),(x+.085*t+.036,s*.666,.39+t*.279)]
                     for t in (0,1)],m.accent,closed=False,caps=False,flip=s>0)
     p.link(scene)
+    _film(scene,m,shell)
+
+
+def _film(scene,m,shell):
     # Project stripe films and latch plates against the evaluated bonnet.
     bpy.context.view_layer.update()
     hull = shell.evaluated_get(bpy.context.evaluated_depsgraph_get())
@@ -326,18 +330,11 @@ def _axles(scene,m):
 
 def _deform(scene,crush,separated):
     """Approximate breakaway of the left composite nose in the review poses."""
-    shell = scene.objects['Centre tub and engine cover']
-    film = scene.objects['Bonnet quick releases and twin pinstripes']
-    def heights():
-        bpy.context.view_layer.update()
-        hull = shell.evaluated_get(bpy.context.evaluated_depsgraph_get())
-        for vert in film.data.vertices:
-            hit,point,_,_ = hull.ray_cast((vert.co.x,vert.co.y,1.8),(0,0,-1))
-            yield point.z if hit else vert.co.z
-    offsets = [v.co.z-h for v,h in zip(film.data.vertices,heights())]
     for obj in scene.objects:
         group = obj.get('race_part')
         if group not in ('Body','LampL','Lip','CornerL') or obj.name=='Tubular suspension and uprights':
+            continue
+        if obj.name=='Bonnet quick releases and twin pinstripes':
             continue
         if group=='LampL':
             for slot in obj.material_slots:
@@ -352,18 +349,35 @@ def _deform(scene,crush,separated):
                 a = 1.99*crush
                 v.co.x = 1.719-.696*crush+(x-1.719)*cos(a)+(y+.603)*sin(a)
                 v.co.y = -.603-.38*crush+(y+.603)*cos(a)-(x-1.719)*sin(a)
-                v.co.z -= .37*crush
+                # Pinch the unloaded outboard bezel at its contact with
+                # the folded arch, leaving the projector on its carrier.
+                pinch = min(1.,max(0.,(-y-.679+.37*(z-.498))/.063))
+                v.co.x -= .16*crush*pinch**2
+                v.co.y += .074*crush*pinch
+                v.co.z -= (.37+.053*pinch)*crush
         else:
             for v in obj.data.vertices:
                 x,y,z = v.co
                 if x<1.173 or y>.286:
                     continue
                 w = min(1,(x-1.173)/.58)*min(1,(.286-y)/.83)
-                if obj.name=='Front impact structure' and y<-.305:
+                if obj.name=='Front impact structure':
+                    if y>-.305:
+                        # Keep the round bonnet intake on its undisturbed pad.
+                        continue
                     v.co.x -= .195*crush
                     v.co.y -= .147*crush
                     v.co.z += .06*crush
                     continue
+                if group=='Lip':
+                    # The centre grille and vertical fins remain seated.
+                    if .35 < -y < .47 and x>1.74 and .228<z<.35:
+                        # Keep the duct round on its folded mounting face.
+                        v.co.x -= .485*crush
+                        v.co.y -= .09*crush
+                        v.co.z -= .145*crush
+                        continue
+                    w *= min(1.,max(0.,(-y-.275)/.197))
                 ridge = max(0,1-abs(x-1.465+.125*y)/.078)
                 fold = max(0,1-abs(x-1.507-.124*y)/.061)
                 v.co.x -= crush*w*(.911+.048*sin(y*13+z*4))
@@ -378,10 +392,138 @@ def _deform(scene,crush,separated):
                         v.co.x = 1.205+dx*.318/radial
                         v.co.z = .288+dz*.318/radial
         obj.data.update()
-    # Project again after subdivision so the film follows the bent bonnet.
-    for v,lift,h in zip(film.data.vertices,offsets,heights()):
-        v.co.z = h+max(.001,lift)
-    film.data.update()
+
+
+def _remnant(scene,m,ply,tow,primer):
+    """The forward skin has left the car. Its bonded flange still follows
+    the rounded inner tub, with a folded return above the suspension."""
+    p = Part('Split wheelhouse return')
+    rows = []
+    for t in steps(72):
+        x = .886+.665*t
+        z = .772-.085*(t-.32)**2-.176*t**3
+        y = .544-.206*t
+        # The inboard edge of the remnant runs into the tub. The outer
+        # edge steps back where a piece of the wing peeled off the fastener.
+        edge = (.183+.071*sin(7.*t)-.071*max(0.,1.-abs(t-.36)*13.)+
+                .046*max(0.,1.-abs(t-.714)*17.)+.006*sin(135*t)+.0027*sin(263*t))
+        line = []
+        for u in (-.68,0.,.1,.22,.33,.36,.41,.56,.67,.71,.76,.83,.88,1.):
+            fold = max(0.,u-.5)*max(0.,1.-abs(t-.51)*5.5)
+            rise = .166*fold + .029*u*sin(17*t) - .038*u*u
+            last = max(0.,(t-.79)/.21)**2
+            fracture = last*(.041*u+.016*sin(11*u)+.007*cos(23*u))
+            line.append(Vector((x+.026*fold-fracture,-y-u*edge,z+rise+fracture*.8)))
+        rows.append(line)
+    bottom = [[v-Vector((.0007,.0004,.005)) for v in row] for row in rows]
+    p.loft(rows,m.paint,closed=False,caps=False)
+    p.loft(bottom,tow,closed=False,caps=False,flip=True)
+    for end in (0,-1):
+        p.loft([rows[end],bottom[end]],ply,closed=False,caps=False,flip=end==0)
+    # A bent backing strip and the remains of the wheel-liner lip hang
+    # beneath the laminate. Neither carries the released wheelhouse bolts.
+    lip = []
+    for i,row in enumerate(bottom):
+        d = .027+.011*sin(i*.36)+.004*sin(i*1.65)
+        a = row[-1]
+        lip.append([row[-2],a+Vector((0,.005,-d*.61)),a+Vector((0,.008,-d))])
+    p.loft(lip,m.ink,closed=False,caps=False,flip=True)
+    for i in range(len(rows)-1):
+        p.loft([[rows[j][-1],bottom[j][-1]] for j in (i,i+1)],
+               primer if sin(i*1.377)>.42 else ply,closed=False,caps=False)
+        if i%7 in (0,2):
+            a = bottom[i][-1]
+            b = a+Vector((.006,-.002,-.008))
+            c = b+Vector((.002+.016*sin(11.*i),.008*sin(3.*i),-.012))
+            p.loft([[v,v+Vector((.0016*w,0,0))] for v,w in ((a,1.),(b,.7),(c,.1))],
+                   ply,closed=False,caps=False)
+    trim = p.link(scene)
+    # The upper and lower sockets are still on the chassis. Tie them to
+    # their existing diagonal tubes with rolled edges and bent mounting ears.
+    p = Part('Buckled carrier and lamp loom')
+    # Damper top and mounting bridge follow the original spring axis.
+    p.hose([(1.225,-.416,.522),(1.239,-.459,.555),(1.276,-.494,.589),
+            (1.374,-.51,.602),(1.492,-.514,.554)],.015,m.black,12)
+    p.turn((1.242,-.451,.544),(.037,.147,.355),
+           [(-.039,.044),(-.035,.051),(-.029,.052),(-.026,.041),(.008,.026)],m.black,24)
+    p.rod((1.242,-.451,.544),(1.296,-.464,.642),.013,m.alloy)
+    p.rod((1.296,-.464,.642),(1.472,-.52,.602),.011,m.black)
+    p.box((1.302,-.452,.641),(.073,.057,.039),m.black,.007)
+    for x in (1.286,1.321):
+        p.rod((x,-.471,.643),(x,-.487,.643),.008,m.rim,6)
+    p.hose([(1.628,-.397,.227),(1.634,-.48,.232),(1.616,-.589,.272),
+            (1.589,-.649,.364),(1.558,-.665,.442)],.016,m.black,12)
+    p.hose([(1.528,-.667,.454),(1.541,-.622,.49),(1.553,-.57,.519),
+            (1.492,-.514,.554),(1.432,-.51,.607)],.012,m.alloy,10)
+    p.rod((1.542,-.294,.245),(1.612,-.424,.231),.022,m.black)
+    p.rod((1.504,-.392,.139),(1.598,-.419,.236),.014,m.black)
+    p.box((1.612,-.424,.231),(.071,.109,.092),m.black,.007)
+    for y in (-.397,-.447):
+        p.rod((1.647,y,.239),(1.655,y,.239),.009,m.rim,6)
+    for y in (-.576,-.698):
+        p.turn((1.568,y,.453),(1.,0.,.11),[(0,.022),(.008,.022),(.01,.014)],m.alloy,16)
+        p.rod((1.577,y,.454),(1.586,y,.454),.009,m.black,6)
+    # A pressed C-shaped bucket bracket ripped out of its blade mount.
+    arch = []
+    for t in steps(31):
+        a = -.38+3.69*t
+        x = 1.585+.032*sin(9*t)+.026*t
+        y = -.602+.126*cos(a)
+        z = .431-.118*sin(a)
+        arch.append([(x+d,y+r*cos(a),z-r*sin(a)) for d,r in
+                     ((-.024,0.),(-.024,.016),(-.018,.021),(.003,.021),(.003,.018),
+                      (-.016,.018),(-.021,.014),(-.021,0.))])
+    p.loft(arch,m.black)
+    p.hose([row[3] for row in arch[4:23]],.0018,m.alloy,6)
+    for i in (-1,1):
+        p.hose([(1.559,-.534,.444),(1.589,-.538+i*.003,.425),(1.637,-.563,.389),
+                (1.654,-.599+i*.006,.327),(1.653,-.623,.248),(1.652,-.604+i*.004,.219)],
+               .0032,m.ink if i<0 else m.accent,7)
+    p.box((1.652,-.601,.207),(.023,.026,.037),m.ink,.003,axis=2)
+    p.box((1.652,-.601,.19),(.026,.029,.008),m.black,.001,axis=2)
+    p.link(scene)
+    return trim
+
+
+def damage_skin(scene,amount,separated,split,rub,materials):
+    """Follow the moulded arch or the exposed tub after releasing the wing."""
+    from types import SimpleNamespace
+    m = SimpleNamespace(**{key:bpy.data.materials[name] for key,name in (
+        ('paint','Body paint'),('accent','Team accents'),('white','Porcelain white'),
+        ('black','Gunmetal'),('ink','Fibre and seals'),('rim','Machined lip'),('alloy','Brushed alloy'))})
+    shell = scene.objects['Centre tub and engine cover']
+    # The quadrant lock changes the bonnet after the original deformation.
+    # Seat both stripes and the two latch plates on the final evaluated shape.
+    bpy.data.objects.remove(scene.objects['Bonnet quick releases and twin pinstripes'],do_unlink=True)
+    _film(scene,m,shell)
+    cuts = streaks = 0
+    def mark(obj,p,n,d,length,width,seed):
+        slots = {i for i,f in enumerate(obj.data.materials) if f==m.paint}
+        return rub(scene,[(obj,slots)],Vector(p),Vector(n),Vector(d),
+                   length,width,obj['race_part'],seed,chips=True)
+    if separated:
+        trim = _remnant(scene,m,*materials[:3])
+        bpy.context.view_layer.update()
+        # Split the evaluated shell, never the widely spaced cage of the
+        # subdivision surface. Keep the centreline and stripe untouched.
+        evaluated = shell.evaluated_get(bpy.context.evaluated_depsgraph_get())
+        mesh = bpy.data.meshes.new_from_object(evaluated)
+        shell.modifiers.clear()
+        shell.data = mesh
+        cuts += split(shell,{0},Vector((1.492,-.398,.484)),Vector((.39,-1,.21)),
+                      Vector((.8,.11,-.23)),.174,.083,amount,411,lined=True)
+        streaks += mark(shell,(1.46,-.39,.505),(.57,-1,.38),(1,0,-.37),.254,.079,138)
+        streaks += mark(shell,(1.554,-.351,.371),(.66,-1,.13),(1,0,-.24),.423,.10,124)
+        streaks += mark(trim,(1.156,-.61,.723),(.27,-.14,1),(.98,.22,-.1),.327,.105,67)
+    else:
+        wing, = [o for o in scene.objects if o.get('race_part')=='CornerL']
+        slots = {i for i,f in enumerate(wing.data.materials) if f==m.paint}
+        cuts += split(wing,slots,Vector((1.533,-.81,.511)),Vector((.79,-.56,.31)),
+                      Vector((-.38,-1,.81)),.14,.085,amount,131,lined=True,group='CornerL')
+        streaks += mark(wing,(1.554,-.837,.411),(.57,-1,.24),(.89,.82,-.32),.318,.10,127)
+        streaks += mark(wing,(1.424,-.668,.675),(.61,-.1,1),(.39,1,-.15),.289,.075,257)
+        streaks += mark(wing,(1.668,-.585,.226),(.92,-.33,0),(.38,1,-.17),.433,.064,74)
+    return cuts,streaks
 
 
 def build(scene):

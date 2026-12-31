@@ -11,7 +11,7 @@
 namespace
 {
 constexpr int32 Main[] = {0,1,2,3,4,5,9,8};
-constexpr int32 Settings[] = {10,6,11,7,12};
+constexpr int32 Settings[] = {10,6,11,7,13,12};
 
 FString DisplayModel(const FString& Key)
 {
@@ -86,6 +86,7 @@ void ATrackLabHUD::SelectAction(ATrackLabDrive& Run,int32 Direction)
         break;
     case 11: if (Run.Audio) Run.Audio->ToggleMute(); break;
     case 12: bMenuSettings = false; MenuRow = 9; break;
+    case 13: if (Run.bReady && !Run.bTelemetry) StartGraphicsTest(); break;
     case 8: RequestEngineExit(TEXT("TrackLab desktop exit")); break;
     }
 }
@@ -168,7 +169,7 @@ void ATrackLabHUD::DrawSelection(ATrackLabDrive& Run)
         23,96,39,T.Text,324,0,true);
     const FString Captions[] = {bStarted ? TEXT("Resume drive") : TEXT("Start driving"), TEXT("Car"), TEXT("Track"), TEXT("Weather"),
         Run.bCircuit ? TEXT("Watch a lap") : TEXT("Watch a crash"), TEXT("Design a circuit"), TEXT("Volume"),
-        TEXT("Show FPS"),TEXT("Quit"),TEXT("Settings"),TEXT("Theme"),TEXT("Sound"),TEXT("Back")};
+        TEXT("Show FPS"),TEXT("Quit"),TEXT("Settings"),TEXT("Theme"),TEXT("Sound"),TEXT("Back"),TEXT("Test graphics")};
     const FString Values[] = {TEXT(""),DisplayModel(Run.CarId), Run.bCircuit ?
             (Run.Route.bGP ? TEXT("Brands Hatch GP") : TEXT("Brands Hatch Indy")) : TEXT("Crash range"),
         Run.bRaining ? TEXT("Rain") : TEXT("Sunshine"),TEXT(""),TEXT("F4"),
@@ -201,20 +202,22 @@ void ATrackLabHUD::DrawSelection(ATrackLabDrive& Run)
     };
     if (bMenuSettings)
     {
-        Row(10,21,141,334,57);
+        Row(10,21,133,334,51);
         for (int I=0; I<4; ++I)
         {
-            Box(38+77*I,219,65,21,10,TrackLab::Theme(I).Primary);
-            if (I==ThemeIndex) Box(50+77*I,246,41,3,1,T.Text);
+            Box(38+77*I,197,65,19,9,TrackLab::Theme(I).Primary);
+            if (I==ThemeIndex) Box(50+77*I,221,41,3,1,T.Text);
         }
-        Row(6,21,276,334,53);
-        Row(11,21,336,334,53);
+        Row(6,21,239,334,49);
+        Row(11,21,296,334,49);
         const TCHAR* AudioHelp = bZero ? TEXT("Raise the volume to hear the car.") :
             bMuted ? TEXT("Changing volume keeps sound muted.") :
             bUsingPad ? TEXT("Use left or right to adjust the volume.") : TEXT("M   Mute sound       [  ]   Adjust volume");
-        Label(AudioHelp,188,410,15,T.Muted,330,.5f);
-        Row(7,21,439,334,53);
-        Row(12,21,516,334,57,true);
+        Label(AudioHelp,188,365,15,T.Muted,330,.5f);
+        Row(7,21,388,334,49);
+        Row(13,21,445,334,49);
+        Label(TEXT("Stationary view    /    About 7 to 19 seconds"),188,514,15,T.Muted,330,.5f);
+        Row(12,21,539,334,51,true);
     }
     else
     {
@@ -236,4 +239,81 @@ void ATrackLabHUD::DrawSelection(ATrackLabDrive& Run)
     const TCHAR* LostHelp = bUsingPad ? TEXT("Paused after disconnect      B   Resume") :
                                         TEXT("Paused after disconnect      Esc   Resume");
     Label(bPausedForPad && !bMenuSettings && bStarted ? LostHelp : Help,188,619,16,T.Muted,335,.5f);
+}
+
+void ATrackLabHUD::DrawGraphicsTest()
+{
+    const bool bRunning = BenchmarkHandle.IsValid();
+    const auto Press = [&](const FKey& Key){ return PlayerOwner->WasInputKeyJustPressed(Key); };
+    if (Press(EKeys::Escape) || Press(EKeys::Gamepad_FaceButton_Right))
+    {
+        ChooseGraphicsResult(false);
+        return;
+    }
+    if (bCanApply)
+    {
+        if (Press(EKeys::Tab)) bApplyFocused = !bApplyFocused;
+        if (Press(EKeys::Left) || Press(EKeys::Gamepad_DPad_Left) || PadStep==3) bApplyFocused = false;
+        if (Press(EKeys::Right) || Press(EKeys::Gamepad_DPad_Right) || PadStep==4) bApplyFocused = true;
+    }
+    if (Press(EKeys::Enter) || Press(EKeys::Gamepad_FaceButton_Bottom))
+    {
+        ChooseGraphicsResult(bCanApply && bApplyFocused);
+        return;
+    }
+    const auto& T = TrackLab::Theme(ThemeIndex);
+    const float S = FMath::Min(Canvas->SizeY/720.f,Canvas->SizeX/1152.f);
+    const float H = bRunning ? 124.f : 420.f;
+    const float X = (Canvas->SizeX-536*S)*.5f, Y = bRunning ? Canvas->SizeY-158*S : (Canvas->SizeY-H*S)*.5f;
+    RoundPanel(X,Y,536*S,H*S,22*S,T.Base);
+    const auto Text = [&](const FString& Value,float U,float V,float Size,float Limit,
+                          bool bStrong=false,float Align=0.f)
+    {
+        Type(Value,X+U*S,Y+V*S,Size*S,bStrong ? T.Text : T.Muted,Limit*S,Align,bStrong);
+    };
+    float MX=-1.f, MY=-1.f;
+    PlayerOwner->GetMousePosition(MX,MY);
+    const auto Button = [&](const FString& Caption,float U,float V,float W,bool bApply=false)
+    {
+        const float BX=X+U*S, BY=Y+V*S;
+        const bool bFocus = bPointer ? MX>=BX && MX<BX+W*S && MY>=BY && MY<BY+52*S : bApply==bApplyFocused;
+        if (bFocus) RoundPanel(BX-3*S,BY-3*S,(W+6)*S,58*S,15*S,T.Highlight);
+        RoundPanel(BX,BY,W*S,52*S,12*S,bFocus ? T.Active : T.Surface);
+        Text(Caption,U+W*.5f,V+26,19,W-24,true,.5f);
+        AddHitBox({BX,BY},{W*S,52*S},bApply ? TEXT("GraphicsApply") : TEXT("GraphicsKeep"),true);
+    };
+    if (bRunning)
+    {
+        const TCHAR* Preset = BenchmarkQuality==3 ? TEXT("Epic") : BenchmarkQuality==2 ? TEXT("High") : TEXT("Balanced");
+        Text(FString::Printf(TEXT("Testing %s"),Preset),24,32,24,302,true);
+        Text(TEXT("Stationary view    /    Keep the game active"),24,65,16,317);
+        Text(SampleStart==0. ? FString(TEXT("Warming up")) :
+            FString::Printf(TEXT("Sampling    %.1f / 5 seconds"),FPlatformTime::Seconds()-SampleStart),24,93,17,300,true);
+        Button(bUsingPad ? TEXT("B   Cancel") : TEXT("Esc   Cancel"),360,36,152);
+        return;
+    }
+    Text(TEXT("Graphics test"),24,38,31,280,true);
+    Text(FString::Printf(TEXT("%d x %d"),TestSize.X,TestSize.Y),512,38,18,190,false,1.f);
+    Text(TEXT("Stationary view. Driving and rain can cost more."),24,79,18,488);
+    Text(TEXT("Preset"),24,124,16,132);
+    Text(TEXT("FPS"),224,124,16,78,false,1.f);
+    Text(TEXT("Frame p95"),364,124,16,126,false,1.f);
+    Text(TEXT("GPU p95"),512,124,16,122,false,1.f);
+    int32 Index=0;
+    for (const auto& Result : GraphicsResults)
+    {
+        const float V=158+33*Index++;
+        Text(Result.Quality,24,V,18,132,true);
+        Text(FString::Printf(TEXT("%.1f"),Result.FPS),224,V,18,78,true,1.f);
+        Text(FString::Printf(TEXT("%.1f ms"),Result.P95),364,V,18,126,true,1.f);
+        Text(Result.GPUP95>0 ? FString::Printf(TEXT("%.1f ms"),Result.GPUP95) : FString(TEXT("N/A")),
+            512,V,18,122,true,1.f);
+    }
+    Text(GraphicsMessage,24,265,19,488,true);
+    Text(bCanApply ? FString::Printf(TEXT("This session only    /    %d%% render scale    /    60 FPS cap"),
+        BenchmarkQuality==1 ? 85 : 100) : FString(TEXT("Your settings are unchanged.")),24,296,17,488);
+    Button(TEXT("Keep current"),24,322,bCanApply ? 236 : 488);
+    if (bCanApply) Button(TEXT("Apply ")+GraphicsResults.Last().Quality,276,322,236,true);
+    Text(bUsingPad ? TEXT("Stick   Choose      A   Select      B   Back") :
+        TEXT("Arrows   Choose      Enter   Select      Esc   Back"),268,397,15,480,false,.5f);
 }

@@ -22,7 +22,7 @@ struct FControls
 {
     double Rpm = 0., Rev = 0., Load = 0., Speed = 0., Gain = 0., Cabin = 0., Rain = 0.;
     double Skid[2]{}, Locked[2]{}, Water[2]{}, Grass[2]{}, Gravel[2]{}, Kerb[2]{};
-    double Scrape[2]{};
+    double Scrape[2]{}, Grind[2]{}, Sparks[2]{}, Plough[2]{};
     int32 Cylinders = 8, Gear = 1;
     static FControls Read(const FRaceDynamics& Car, int32 Cylinders, bool bCabin, double Gain);
 };
@@ -45,6 +45,7 @@ struct FGenerator
         double Hit = 0., Loose = 0., Graze = 0., Stone = 0.;
         double Roof = 0., RoofVelocity = 0., Knock = 0.;
         double Scrape = 0., Attack = 0., Metal = 0., Clink = 0.;
+        double Grind = 0., Plough = 0., Ring = 0., RingVelocity = 0.;
     };
     FChannel Side[2];
     uint32 Seed = 830119;

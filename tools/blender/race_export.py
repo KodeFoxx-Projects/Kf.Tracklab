@@ -30,6 +30,7 @@ MONSTERS = ('Nightjar','Breakwater','Firewatch','Copperhead','Icebreaker','Sandc
             'Thunderhead','Sawtooth','WildComet')
 MODELS = ('GT','Ironvale','FunCup','Vela','Ridgeback','Clio','M2','Apex','Kessel','Boreal',
           'Montier','Aster','Volante','Mirage',*MONSTERS,'Brands','Pits','Wildlife','Crew')
+TRUCKS = ('Ironvale','Kessel','Boreal')
 BASE = ('Body','LampL','LampR','CornerL','CornerR','Lip','WheelFL','WheelFR','WheelRL','WheelRR')
 GLAZING = {'GT | Tinted polycarbonate','GT | Laminated windscreen','Solar glazing',
            'GT | Frosted edge','GT | Edge reflection','GT | Chip shadow'}
@@ -237,6 +238,20 @@ def fracture(asset,name,groups):
     for chunks in groups.values():
         for j,chunk in enumerate(chunks):
             pos = chunk[:,:,:3]
+            if asset.model=='GT' and loose:
+                if name=='LooseLip':
+                    # The detached bib can land either side up. Turn two
+                    # off-centre creases into the original carbon skin.
+                    x,z,y = pos.transpose(2,0,1).copy()
+                    kink = np.maximum(0.,1.-abs(y+.477-.244*x)/.216)
+                    load = np.clip((x+.234)/.48,0.,1.)
+                    pos[:,:,1] += load*(.087*kink-.044*np.maximum(0.,1.-abs(y-.593)/.281))
+                    pos[:,:,0] -= load*.071*kink
+                elif 'Corner' in name:
+                    x,z,y = pos.transpose(2,0,1).copy()
+                    kink = np.maximum(0.,1.-abs(x-.18*side*y+.045)/.125)
+                    pos[:,:,0] -= .042*kink
+                    pos[:,:,2] -= side*z*.28*kink
             local = pos-origin
             u,v,h = local@axis,local@up,local@normal
             r = np.hypot(u,v)
@@ -297,6 +312,9 @@ def fracture(asset,name,groups):
              (.77,.83,.88) if lens else (.14,.13,.12),.52,.23)]:
         if not pieces:
             continue
+        if asset.model=='GT':
+            tint = .34 if not lens else (.43 if label=='Crazed lens' else .23)
+            color,metal,rough = ([component*tint for component in color],.09,.63 if lens else .79)
         mat = bpy.data.materials.get(label) or make(label,color,metal,rough)
         faces = np.array(pieces,dtype=np.float32)
         a,b,c = faces.transpose(1,0,2)
@@ -340,9 +358,20 @@ class Asset:
         self.doc['accessors'].append(spec)
         return index
 
-    def material(self,mat,failed):
+    def material(self,mat,failed,loose=False):
+        if failed and self.model in ('FunCup',*TRUCKS) and mat.name in ('Brushed alloy','Machined lip'):
+            # Lose the sky-bright reflector after the cup car's lamp is struck.
+            mat = bpy.data.materials['Gunmetal']
         record = finish(mat,failed)
         name = record['name']
+        if loose and self.model=='GT' and name in ('Autoclave_charcoal','TrackLab_Midnight_indigo_pearl',
+                                                    'GT_Smoked_headlamp_surround','GT_Flush_window_seal'):
+            name = record['name'] = 'Scuffed_'+name
+            record.pop('extensions',None)
+            pbr = record['pbrMetallicRoughness']
+            pbr.update(roughnessFactor=.73,metallicFactor=.135)
+            rgb = pbr['baseColorFactor'][:3]
+            pbr['baseColorFactor'] = [c*.69 for c in rgb]+[1.]
         if name not in self.material_ids:
             self.material_ids[name] = len(self.doc['materials'])
             self.doc['materials'].append(record)
@@ -402,13 +431,17 @@ class Asset:
                         window = material.name in GLAZING
                         if window != name.endswith('Glass'):
                             continue
-                    key = self.material(material,name in ('HurtLampL','LooseLampL','LooseLampR'))
+                    key = self.material(material,name in ('HurtLampL','LooseLampL','LooseLampR'),
+                                        loose=name.startswith('Loose'))
                     groups[key].append(np.concatenate((faces[mask],n[mask]),axis=2).astype(np.float32))
             finally:
                 evaluated.to_mesh_clear()
         if not groups:
             raise ValueError('Missing mesh '+name)
-        if name.startswith(('Loose','Hurt')) and name!='HurtBody':
+        # Formula wing skins have a through-section failure at the stays.
+        # Avoid cutting through the radiator bezel or the exposed cores a second time.
+        aero = self.model in ('Vela','Montier','Aster') and name in ('HurtLampL','HurtCornerL')
+        if not aero and name.startswith(('Loose','Hurt')) and name!='HurtBody':
             fracture(self,name,groups)
 
         if quadrants and name.endswith('Body'):
@@ -442,6 +475,31 @@ class Asset:
                 if right:
                     reflect(pieces)
                 quadrants['register_border'](self.borders,suffix,pieces,name!='Body')
+                if self.model=='GT' and name=='WreckBody' and suffix.startswith('F'):
+                    fold = script('gt_impact')['fold_plates']
+                    for slot,chunks in pieces.items():
+                        mat = self.doc['materials'][slot]['name']
+                        if mat in ('Intake_shadow','Aero_dry_carbon'):
+                            pieces[slot] = [fold(np.concatenate(chunks),mat=='Intake_shadow',
+                                                 right,quadrants['halves'])]
+                if self.model in TRUCKS and name!='Body' and suffix.startswith('F'):
+                    fold = script('race_truck_impact')['fold']
+                    for slot,chunks in pieces.items():
+                        mat = self.doc['materials'][slot]['name']
+                        pieces[slot] = [fold(np.concatenate(chunks),self.model,mat,
+                                             name=='WreckBody',right,quadrants['halves'])]
+                if self.model in TRUCKS and name=='Body' and suffix.startswith('R'):
+                    # Only the flexible splash guard uses tyre rubber in a
+                    # pristine rear quarter. Pose damaged guards in the panel.
+                    rubber = self.material_ids['Tyre']
+                    strip = pieces.pop(rubber)
+                    pos = np.concatenate(strip)[:,:,:3].reshape(-1,3)
+                    lo,hi = pos.min(axis=0),pos.max(axis=0)
+                    if hi[0]-lo[0]>.05 or hi[2]-lo[2]>.46 or hi[1]-lo[1]>.46:
+                        raise ValueError('Unexpected rear flap dimensions')
+                    centre = (lo+hi)*.5
+                    hinge = (centre[0],centre[2],hi[1])
+                    self.write_mesh('Flap'+suffix[1],{rubber:strip},hinge,localise=True)
                 self.write_mesh(name+suffix,pieces,pivot)
         else:
             label = name
@@ -449,7 +507,7 @@ class Asset:
                 label = 'HurtLipR' if name=='HurtLip' else name[:-1]+'R'
             self.write_mesh(label,groups,pivot,right)
 
-    def write_mesh(self,name,groups,pivot,right=False):
+    def write_mesh(self,name,groups,pivot,right=False,localise=False):
         if not groups or name in self.parts:
             raise ValueError(f'Empty or duplicate part {name}')
         if right:
@@ -460,6 +518,9 @@ class Asset:
         total = 0
         for material,chunks in groups.items():
             vertices = surface_frames(np.concatenate(chunks))
+            if localise:
+                # Translate after projecting UVs to preserve the assembled finish.
+                vertices[:,:3] -= np.asarray(pivot,dtype=np.float32)[[0,2,1]]
             # Index by position AND split normal. Do not weld a machined edge
             # to its adjacent face, or retain loose vertices from a torn panel.
             packed = vertices.view(np.dtype((np.void,vertices.dtype.itemsize*12))).ravel()
@@ -798,7 +859,19 @@ def main():
         wall = script('gt_barrier')['build_barrier']()
         bpy.context.view_layer.update()
         asset.add('Barrier',wall.objects,(0,2.491292,0),bpy.context.evaluated_depsgraph_get())
+    if quadrants and model in ('GT',*TRUCKS):
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        build = (script('gt_remnants')['build'] if model=='GT'
+                 else script('race_truck_impact')['remnants'])
+        remnants = build(bpy.context.scene)
+        bpy.context.view_layer.update()
+        deps = bpy.context.evaluated_depsgraph_get()
+        for corner,obj in remnants.items():
+            pivot = tuple(cm*.01 for cm in asset.parts['Wheel'+corner]['pivot'])
+            asset.add('Remnant'+corner,[obj],pivot,deps)
     asset.save(model)
+    if quadrants:
+        script('race_paint')['bake'](STAGE/(model+'.glb'))
 
 
 if __name__=='__main__':

@@ -119,3 +119,9 @@ url = "http://127.0.0.1:8000/mcp"
 ```
 
 If the port is occupied, start the editor with `-ModelContextProtocolStartServer -ModelContextProtocolPort=<free-port>` and match the client URL. Confirm the session points to TrackLab before making changes. Never expose the listener on the LAN. Keep MCP optional for builds and CI. The installed plugin declares runtime modules and `NoRedist`. Check the game receipt and staged files for MCP dependencies, then confirm the packaged player runs without the editor, MCP server or Godot.
+
+## Quick graphics check
+
+In the standalone game, open Settings and choose Test graphics. Keep the window active at the resolution you intend to use. The stationary view warms up for two seconds, then records five seconds of real frame times per measured setting. GPU pressure can trigger a cheaper setting. Review the result and keep or discard the temporary change. It expires on exit. This view cannot establish full-grid performance. Use the driving benchmark for moving traffic and rain.
+
+The editor-only MCP smoke check used the local loopback endpoint with protocol `2025-11-25`. Discovery returned `list_toolsets`, `describe_toolsets`, `describe_tools` and `call_tool`. Verify that the temporary editor process exits and its port closes. The packaged game has no MCP dependency.

@@ -25,7 +25,7 @@ def _materials():
                 ('Tyre grain',(.017,.015,.013),.01,.71)]]
 
 
-def _laminate(sheet, rim, rest, frame, out, along, seed):
+def _laminate(sheet, rim, rest, frame, out, along, seed, group):
     """Build the underside and recessed pressing from opposite sides of the split."""
     rng = Random(seed+137)
     points, faces, slots = [], [], []
@@ -93,11 +93,11 @@ def _laminate(sheet, rim, rest, frame, out, along, seed):
     mesh.polygons.foreach_set('material_index',slots)
     mesh.update()
     obj = bpy.data.objects.new(mesh.name,mesh)
-    obj['race_part'] = 'CornerL' if seed==119 else 'Body'
+    obj['race_part'] = group
     bpy.context.scene.collection.objects.link(obj)
 
 
-def _split(obj, slots, target, out, advance, length, width, severity, seed, lined=False):
+def _split(obj, slots, target, out, advance, length, width, severity, seed, lined=False, group='Body'):
     """Unzip three sides of an irregular tongue. Leave its root welded."""
     rng = Random(seed)
     if obj.data.users>1:
@@ -194,7 +194,7 @@ def _split(obj, slots, target, out, advance, length, width, severity, seed, line
             v.co += (out*rng.uniform(-.003,.003)+along*rng.uniform(-.002,.002))*turn*(.37 if lined else 1.)
     if lined:
         bm.normal_update()
-        _laminate(sorted(selected,key=lambda f:f.index),rim,rest,frame,out,along,seed)
+        _laminate(sorted(selected,key=lambda f:f.index),rim,rest,frame,out,along,seed,group)
         bm.transform(obj.matrix_world.inverted())
         bm.normal_update()
         bm.to_mesh(obj.data)
@@ -345,7 +345,7 @@ def tear(scene,model,amount,separated,pivots=None):
         if not separated:
             cheek, = part('Curved cheek')
             cuts += _split(*cheek,Vector((2.145,-.803,.228)),Vector((1,-.54,0)),
-                           Vector((0,-1,.37)),.248,.123,amount,119,lined=True)
+                           Vector((0,-1,.37)),.248,.123,amount,119,lined=True,group='CornerL')
         flank = part('GT | Sculpted flank') + part('GT | Rolled fenders')
         # A failed arch latch leaves a narrow strip clear of the wheel.
         if not separated:
@@ -358,6 +358,15 @@ def tear(scene,model,amount,separated,pivots=None):
         if not separated:
             streaks += _rub(scene,[cheek],Vector((2.17,-.804,.231)),Vector((1,-.63,0)),
                             Vector((1,1,.28)),.451,.114,'CornerL',7,chips=True)
+    elif model in ('Vela','Montier','Aster'):
+        formula = run_path(str(Path(__file__).with_name('race_formula.py')))
+        cuts,streaks = formula['damage'](scene,model,separated,_split,_rub,_materials())
+    elif model in ('Ironvale','Kessel','Boreal'):
+        trucks = run_path(str(Path(__file__).with_name('race_truck_impact.py')))
+        streaks = trucks['damage'](scene,model,separated,_rub,_materials())
+    elif model=='FunCup':
+        cup = run_path(str(Path(__file__).with_name('race_funcup.py')))
+        cuts,streaks = cup['damage_skin'](scene,amount,separated,_split,_rub,_materials())
     else:
         group = 'Body' if separated else 'CornerL'
         skins = []
@@ -395,7 +404,7 @@ def tear(scene,model,amount,separated,pivots=None):
         direction = Vector((.82,-.6,.15))
         if abs(direction.dot(normal))>.85:
             direction = Vector((.1,-.94,.37))
-        scale = .9 if model in ('Vela','Montier','Aster') else 1.18
+        scale = 1.18
         cuts = _split(obj,slots,centre,normal,direction,.20*scale,.12*scale,amount,83)
         streaks = _rub(scene,skins,centre,out,direction,.43*scale,.087*scale,group,38)
     print('RACE_TEAR',model,amount,'split_edges',cuts,'rubber_dabs',streaks,flush=True)

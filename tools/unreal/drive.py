@@ -55,7 +55,7 @@ def prepare(editor, cars, flags, profile):
     materials = (profile / "Effects.log").read_text(encoding="utf-8-sig", errors="replace")
     if "Failed to compile Material" in output + materials:
         raise SystemExit("Material compilation failed. Inspect Prepare.log and Effects.log.")
-    for effect in ("Rain", "Spark", "Mist", "Chip", "Tread", "Skid"):
+    for effect in ("Rain", "Spark", "Mist", "Chip", "Tread", "Skid", "Transfer"):
         if f"TrackLabEffects material /Game/Inspection/Effects/{effect}.{effect}" not in materials:
             raise SystemExit(f"Missing generated effect {effect}. See Effects.log.")
     if "TrackLabRange ready" not in output:
@@ -65,11 +65,14 @@ def prepare(editor, cars, flags, profile):
 def report(profile, log, args):
     text = log.read_text(encoding="utf-8-sig", errors="replace")
     impacts = re.findall(r"Display: (TrackLabImpact .+)", text)
+    rubs = re.findall(r"Display: (TrackLabRubTrial .+)", text) if args.rub else []
     end = re.search(r"Display: (TrackLabEnd .+)", text)
     laps = re.findall(r"Display: (TrackLabLap .+)", text)
-    if not end or (args.layout and len(laps) != args.laps) or (not args.layout and not impacts):
+    if args.rub and (not rubs or impacts):
+        raise SystemExit("Expected a sliding contact below the damage threshold. Check the isolated log.")
+    if not end or (args.layout and len(laps) != args.laps) or (not args.layout and not (impacts or rubs)):
         raise SystemExit("Missing lap, impact or incomplete run. Check the isolated log.")
-    print(*(laps or impacts), sep="\n")
+    print(*(laps or rubs or impacts), sep="\n")
     print(end[1])
     traces = re.findall(r"Display: (TrackLabRun .+)", text)
     if traces:
@@ -92,7 +95,8 @@ def main():
     parser.add_argument("--rain", action="store_true", help="start with wet tyres, spray and a wet surface")
     parser.add_argument("--layout", choices=("Indy","GP"), help="load the shared Brands Hatch venue")
     parser.add_argument("--laps", type=int, default=1, help="timed laps per automated circuit run")
-    parser.add_argument("--speed", type=float, default=17., help="trial launch speed in m/s")
+    parser.add_argument("--speed", type=float, help="trial launch speed in m/s (17 by default, 8 for --rub)")
+    parser.add_argument("--rub", action="store_true", help="guided tyre-stack side scrape, calibrated for a dry GT")
     parser.add_argument("--strike", choices=("left", "right", "centre", "rear-left", "rear-right"),
                         help="barrier contact in vehicle coordinates, reversing for rear strikes")
     parser.add_argument("--repair", action="store_true", help="restore wheel alignment and drive after impact, preserving body damage")
@@ -104,6 +108,10 @@ def main():
     mode.add_argument("--movie", action="store_true", help="save a PNG sequence at 60 simulation frames per second")
     mode.add_argument("--benchmark", action="store_true", help="time the driving scene without screenshot stalls")
     args = parser.parse_args()
+    if args.speed is None:
+        args.speed = 8. if args.rub else 17.
+    if args.rub and (args.layout or args.strike not in (None, "left", "right")):
+        parser.error("--rub uses the range and accepts --strike left or right.")
     if args.layout and args.repair:
         parser.error("Use --repair on the driving range.")
     if args.layout and args.movie:
@@ -111,7 +119,7 @@ def main():
     if not 1 <= args.laps <= 100:
         parser.error("Choose between one and 100 laps.")
     automatic = args.capture or args.movie or args.trace or args.benchmark
-    if args.strike and (args.layout or not (args.trial or automatic)):
+    if args.strike and (args.layout or not (args.trial or args.rub or automatic)):
         parser.error("--strike requires a driving range trial")
     if args.repair and not (args.trial or automatic):
         parser.error("--repair requires a trial")
@@ -156,8 +164,9 @@ def main():
         flags.append("-TrackLabRain")
     if args.strike:
         flags.append(f"-TrackLabStrike={args.strike}")
-    if args.trial or automatic:
-        flags.extend(["-TrackLabTrial=lap" if args.layout else "-TrackLabTrial=offset", f"-TrackLabSpeed={args.speed}"])
+    if args.trial or args.rub or automatic:
+        trial = "lap" if args.layout else "rub" if args.rub else "offset"
+        flags.extend([f"-TrackLabTrial={trial}", f"-TrackLabSpeed={args.speed}"])
     if args.repair:
         flags.append("-TrackLabRepairControl")
     if automatic:

@@ -20,6 +20,8 @@
 #include "Misc/CoreMisc.h"
 #include "Misc/Parse.h"
 #include "RHIGlobals.h"
+#include "SceneInterface.h"
+#include "Scalability.h"
 #include "RenderTimer.h"
 #include "Engine/GameViewportClient.h"
 #include "HAL/FileManager.h"
@@ -103,24 +105,112 @@ void ATrackLabHUD::BeginPlay()
             RequestEngineExit(TEXT("Invalid TrackLab benchmark preset"));
             return;
         }
-        if (!ConfigureBenchmark(true))
+        StartBenchmark();
+    }
+}
+
+void ATrackLabHUD::ResetBenchmarkSamples()
+{
+    FrameTimesMs.Reset(320);
+    GPUTimesMs.Reset(320);
+    GameMs.Reset();
+    RenderMs.Reset();
+    IdleTimesMs.Reset();
+    OvershootMs.Reset();
+    FramesOver20 = 0;
+    SampleStart = 0.;
+}
+
+void ATrackLabHUD::StartBenchmark()
+{
+    if (!ConfigureBenchmark(true)) return;
+    // Shipping has no normal log. Keep stationary and guided samples distinct.
+    const FString Directory = FPaths::ProjectSavedDir()/TEXT("Benchmarks");
+    BenchmarkFile.Reset();
+    BenchmarkRows.LeftInline(BenchmarkRows.Find(TEXT("\n"))+1);
+    if (IFileManager::Get().MakeDirectory(*Directory,true))
+        BenchmarkFile = Directory/(FDateTime::UtcNow().ToString(TEXT("%Y%m%d-%H%M%S"))+
+            (bGraphicsTest ? TEXT("-stationary.csv") : TEXT(".csv")));
+    ResetBenchmarkSamples();
+    WarmupEnd = 0.;
+    BenchmarkHandle = FCoreDelegates::OnBeginFrame.AddUObject(this, &ATrackLabHUD::SampleBenchmark);
+}
+
+namespace
+{
+const FName GraphicsTestTag(TEXT("TrackLabGraphicsTest"));
+const FName GraphicsSessionTag(TEXT("TrackLabGraphicsSession"));
+}
+
+void ATrackLabHUD::StartGraphicsTest()
+{
+    if (BenchmarkHandle.IsValid() || bGraphicsTest || GIsEditor) return;
+    bGraphicsTest = bAutoBenchmark = true;
+    bApplyFocused = bCanApply = false;
+    GraphicsResults.Reset();
+    BenchmarkQuality = 3;
+    auto* View = GetWorld()->GetGameViewport();
+    if (!View || !View->Viewport || !GetWorld()->Scene)
+    {
+        FinishGraphicsTest(TEXT("No active game view. Try again in the game window."));
+        return;
+    }
+    TestSize = View->Viewport->GetSizeXY();
+    StartBenchmark();
+}
+
+void ATrackLabHUD::ReleaseTestOverrides(bool bKeep)
+{
+    for (const auto& Entry : OriginalSettings)
+    {
+        if (auto* CVar = IConsoleManager::Get().FindConsoleVariable(*Entry.Key))
         {
+            // Unset alone skips scalability group callbacks. Restore the group
+            // first so its child settings also return to their previous values.
+            if (bKeep) CVar->Set(*CVar->GetString(),ECVF_SetByTemp,GraphicsSessionTag);
+            else CVar->Set(*Entry.Value,ECVF_SetByTemp,GraphicsTestTag);
+            CVar->Unset(ECVF_SetByTemp,GraphicsTestTag);
+            if (!bKeep && CVar->GetString()!=Entry.Value)
+                UE_LOG(LogTemp,Warning,TEXT("TrackLab graphics restore mismatch %s"),*Entry.Key);
+        }
+    }
+    // Keep an accepted preset temporary until this standalone process exits.
+    // A later test must not end that earlier session override on cancellation.
+    if (bOwnsTestQuality && !bKeep) Scalability::ToggleTemporaryQualityLevels(false);
+    bOwnsTestQuality = false;
+    OriginalSettings.Reset();
+}
+
+void ATrackLabHUD::FinishGraphicsTest(const FString& Message)
+{
+    if (BenchmarkHandle.IsValid()) FCoreDelegates::OnBeginFrame.Remove(BenchmarkHandle);
+    BenchmarkHandle.Reset();
+    ReleaseTestOverrides(false);
+    GraphicsMessage = Message;
+    bApplyFocused = bCanApply = false;
+}
+
+void ATrackLabHUD::ChooseGraphicsResult(bool bApply)
+{
+    if (BenchmarkHandle.IsValid()) FinishGraphicsTest(TEXT(""));
+    else if (bApply && bCanApply)
+    {
+        const auto* View = GetWorld()->GetGameViewport();
+        if (!View || !View->Viewport || View->Viewport->GetSizeXY()!=TestSize)
+        {
+            FinishGraphicsTest(TEXT("Window size changed. Test again at the new size."));
             return;
         }
-        // Shipping has no normal log. Save only aggregate timings on explicit benchmark runs.
-        const FString Directory = FPaths::ProjectSavedDir()/TEXT("Benchmarks");
-        if (IFileManager::Get().MakeDirectory(*Directory,true))
-            BenchmarkFile = Directory/(FDateTime::UtcNow().ToString(TEXT("%Y%m%d-%H%M%S"))+TEXT(".csv"));
-        FrameTimesMs.Reserve(320);
-        GPUTimesMs.Reserve(320);
-        // BeginPlay can run seconds before the first frame of a cold launch.
-        WarmupEnd = 0.;
-        BenchmarkHandle = FCoreDelegates::OnBeginFrame.AddUObject(this, &ATrackLabHUD::SampleBenchmark);
+        if (!ConfigureBenchmark(true)) return;
+        ReleaseTestOverrides(true);
     }
+    bGraphicsTest = false;
+    MenuRow = 13;
 }
 
 void ATrackLabHUD::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+    ReleaseTestOverrides(false);
     Workshop.Close();
     SetOptionsVisible(false);
     if (BenchmarkHandle.IsValid())
@@ -152,15 +242,31 @@ bool ATrackLabHUD::ConfigureBenchmark(bool bApply)
         {TEXT("r.ScreenPercentage"), Level == 1 ? 85 : 100},
         {TEXT("t.MaxFPS"), 60}
     };
+    if (bApply && bGraphicsTest && OriginalSettings.IsEmpty())
+    {
+        // Fullscreen changes can call SaveSettings before the next sample.
+        // The native temporary state keeps the trial out of ScalabilityGroups.
+        bOwnsTestQuality = !Scalability::IsTemporaryQualityLevelActive();
+        if (bOwnsTestQuality) Scalability::ToggleTemporaryQualityLevels(true);
+        for (const auto& Setting : BenchmarkSettings)
+            if (const auto* CVar = IConsoleManager::Get().FindConsoleVariable(Setting.Name))
+                OriginalSettings.Add(Setting.Name,CVar->GetString());
+    }
     for (const FSetting& Setting : BenchmarkSettings)
     {
         IConsoleVariable* Variable = IConsoleManager::Get().FindConsoleVariable(Setting.Name);
         if (bApply && Variable)
         {
-            Variable->Set(Setting.Value, ECVF_SetByConsole);
+            if (bGraphicsTest) Variable->Set(Setting.Value,ECVF_SetByTemp,GraphicsTestTag);
+            else Variable->Set(Setting.Value, ECVF_SetByConsole);
         }
         if (!Variable || Variable->GetFloat() != static_cast<float>(Setting.Value))
         {
+            if (bGraphicsTest)
+            {
+                FinishGraphicsTest(TEXT("A graphics setting is locked or unavailable."));
+                return false;
+            }
             UE_LOG(LogTemp, Error, TEXT("TrackLabQualityMismatch setting=%s expected=%d actual=%s"),
                 Setting.Name, Setting.Value, Variable ? *Variable->GetString() : TEXT("unavailable"));
             RequestEngineExit(TEXT("Invalid TrackLab benchmark settings"));
@@ -174,6 +280,23 @@ bool ATrackLabHUD::ConfigureBenchmark(bool bApply)
 void ATrackLabHUD::SampleBenchmark()
 {
     const double Now = FPlatformTime::Seconds();
+    if (bGraphicsTest)
+    {
+        const auto* View = GetWorld()->GetGameViewport();
+        const auto* Scene = GetWorld()->Scene;
+        // A rendered unattended capture has no foreground window. Still
+        // reject a stalled scene, disabled rendering or a resolution change.
+        static const bool bOffscreen = FApp::IsUnattended() &&
+            FParse::Param(FCommandLine::Get(),TEXT("RenderOffScreen"));
+        if ((!bOffscreen && !FApp::HasFocus()) || !View || !View->Viewport || View->bDisableWorldRendering ||
+            View->Viewport->GetSizeXY()!=TestSize || !Scene ||
+            (SampleStart>0. && TestSceneFrame==Scene->GetFrameNumber()))
+        {
+            FinishGraphicsTest(TEXT("Test stopped. Keep this window active and at one size."));
+            return;
+        }
+        TestSceneFrame = Scene->GetFrameNumber();
+    }
     if (WarmupEnd == 0.) WarmupEnd = Now+2.;
     if (Now < WarmupEnd)
     {
@@ -185,7 +308,7 @@ void ATrackLabHUD::SampleBenchmark()
         {
             return;
         }
-        if (const auto* Mode = GetWorld()->GetAuthGameMode<ATrackLabGameMode>(); Mode && Mode->Drive)
+        if (const auto* Mode = GetWorld()->GetAuthGameMode<ATrackLabGameMode>(); !bGraphicsTest && Mode && Mode->Drive)
         {
             Mode->Drive->RestartBenchmark();
         }
@@ -250,21 +373,27 @@ void ATrackLabHUD::SampleBenchmark()
         if (!FFileHelper::SaveStringToFile(BenchmarkRows,*BenchmarkFile,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
             UE_LOG(LogTemp,Warning,TEXT("TrackLab timing report unavailable"));
     }
+    if (bGraphicsTest)
+    {
+        const TCHAR* Label = BenchmarkQuality==3 ? TEXT("Epic") : BenchmarkQuality==2 ? TEXT("High") : TEXT("Balanced");
+        GraphicsResults.Add(FGraphicsResult{Label,FPS,P95,bMeasured ? GPUP95 : 0.});
+    }
     if (bAutoBenchmark && bMeasured && GPUP95 > 13.3 && BenchmarkQuality > 1)
     {
         --BenchmarkQuality;
         if (ConfigureBenchmark(true))
         {
-            FrameTimesMs.Reset();
-            GameMs.Reset();
-            RenderMs.Reset();
-            GPUTimesMs.Reset();
-            IdleTimesMs.Reset();
-            OvershootMs.Reset();
-            FramesOver20 = 0;
-            SampleStart = 0.0;
+            ResetBenchmarkSamples();
             WarmupEnd = FPlatformTime::Seconds() + 1.0;
         }
+        return;
+    }
+    if (bGraphicsTest)
+    {
+        FinishGraphicsTest(!bMeasured ? TEXT("GPU timing unavailable. No recommendation.") :
+            bPassed ? TEXT("Met the 60 FPS target in this view.") :
+                      TEXT("This view missed the 60 FPS target."));
+        bCanApply = bPassed;
         return;
     }
     FCoreDelegates::OnBeginFrame.Remove(BenchmarkHandle);
@@ -338,7 +467,12 @@ void ATrackLabHUD::ToggleFPS()
 
 void ATrackLabHUD::NotifyHitBoxClick(FName BoxName)
 {
-    if (bMenu && !Workshop.bOpen && !bOptionsVisible && BoxName.ToString().StartsWith(TEXT("Session_")))
+    if (bGraphicsTest)
+    {
+        if (BoxName==TEXT("GraphicsKeep")) ChooseGraphicsResult(false);
+        else if (BoxName==TEXT("GraphicsApply") && bCanApply) ChooseGraphicsResult(true);
+    }
+    else if (bMenu && !Workshop.bOpen && !bOptionsVisible && BoxName.ToString().StartsWith(TEXT("Session_")))
     {
         if (auto* Mode = GetWorld()->GetAuthGameMode<ATrackLabGameMode>(); Mode && Mode->Drive)
         {
@@ -482,6 +616,11 @@ void ATrackLabHUD::DrawHUD()
     }
     static const bool bPreviewCheck = FParse::Param(FCommandLine::Get(),TEXT("TrackLabPreviewCheck"));
     if (bPreviewCheck) TrackLab::TickPreviewCheck(*PlayerOwner,Run,bMenu,Workshop.bOpen && !Workshop.bTesting);
+    if (bGraphicsTest)
+    {
+        DrawGraphicsTest();
+        return;
+    }
     if (Run && Run->bPadLost && !Workshop.bOpen)
     {
         Run->bPadLost = false;

@@ -96,3 +96,15 @@ The preview fields `energy_j`, `crush_m` and `separated` store the cumulative st
 - Repeat with a fresh neighbouring zone, a reset, invalid inputs and a constant 100 N box with 0.10 m stroke and no tear allowance. The last case returns 1 J from 11 J.
 
 Next, compare a sustained scrape with two strikes 0.25 s apart in the Antwerp GT fixture. The [legacy 0.45 s cooldown](../Racing/RaceControl.cs) can mask a second strike. Use contact separation and fresh work to distinguish incidents. Record approach, contact, separation and recovery alongside the force and energy trace for [#335](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/335).
+
+## Contact evidence in the driving range
+
+A side rub accumulates tangential contact work. A separate structural model handles normal impact. [Paint transfer](../Unreal/Source/TrackLab/TrackLabPaint.cpp) keeps up to twelve local marks per car. It projects them onto the selected quarter and pose using [Blender surface samples](../tools/blender/race_paint.py). Missing cells leave gaps where a panel has broken away. The marks follow the contact direction and work. Contact height still uses a chassis-specific estimate. The monster trucks expose their tyres below the painted shell, so their cabs skip this tyre-wall effect.
+
+The GT left and right rub trials each measured 1,756.38 J followed by 338.69 J at the next 60 Hz frame. Each produced one mark with zero releases. The GT offset trial at 17 m/s released the panel, lamp and grille, with a retained wheel and −6.878° of toe change. At 43 m/s it also lost the wheel. The primary normal speed was 31.18 m/s. Only 21,768 J went into the modelled crush zone out of a much larger total energy loss. The 300 mm travel cap is a calibration limit. A second contact with an exhausted zone can still deflect the car.
+
+A lost wheel stops transmitting drive and braking forces. Its corner falls until a measured chassis point supports the load. Contact drag, sparks, a narrow scrape and sound use the resulting floor contact. The truck cabs select the lowest reachable sill or beam as the chassis tilts. The rear rubber flap folds independently of the supporting structure. Rigid meshes still switch between three poses. Loose rigid pieces, the panel hinge and the suspension continue moving after the switch. Tyre scuffing and scraping can leave different marks during the same slide.
+
+### Reference and limits
+
+The [Spa GT3 splitter report](https://newsroom.porsche.com/en/2021/motorsports/porsche-24-hour-race-spa-francorchamps-belgium-25256.html) supports treating local aero damage separately from a steering failure. [Endurance race photos](https://adayatdaraces.wordpress.com/2012/07/03/blancpain-endurance-series-race-marks/) show varying transfer streaks. [BeamNG's flexbody documentation](https://documentation.beamng.com/modding/vehicle/sections/flexbodies/) describes deforming a surface with moving nodes. TrackLab currently has no continuous node-driven shell. The ranges above describe the current simulation only. They are unsuitable for predicting vehicle safety.

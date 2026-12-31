@@ -33,10 +33,12 @@ foreach ($key in @('Range\DrivingRange.umap', 'Range\TrackSurface.uasset', 'Rang
 # The packaging settings stage this entire directory as UFS. Reject stray source material and logs.
 $files = Get-ChildItem -LiteralPath (Join-Path $content 'Racers') -Recurse -File -Force
 foreach ($file in $files) {
-    if ($file.Extension -notin '.uasset', '.ubulk', '.uexp' -and $file.Name -ne 'pivots.csv') {
+    if ($file.Extension -notin '.uasset', '.ubulk', '.uexp' -and $file.Name -notin 'pivots.csv','paint.skin') {
         throw "Unexpected file in Racers ($($file.Name)). Check the staging inputs before packaging."
     }
 }
+& python -B (Join-Path $PSScriptRoot 'import_racer.py') --verify-skins
+if ($LASTEXITCODE -ne 0) { throw 'Vehicle paint validation failed.' }
 
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $output = Join-Path $root ('.tools\pkg-' + $stamp + '-' + [Guid]::NewGuid().ToString('N').Substring(0, 6))

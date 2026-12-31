@@ -1,6 +1,6 @@
 # Unreal vehicle review
 
-The garage has **23 named models across eight classes**. This is a work list for [#325](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/325). Every Unreal model still needs evidence. The approved part of [#349](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/349) is the **indigo GT concept, image 2**, which sets the visual direction. The Spectral GT RS import was rejected. The concept does not add a 24th garage slot.
+The garage has **23 named models across eight classes**. This is a work list for [#325](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/325). Every Unreal model still needs final approval. The approved part of [#349](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/349) is the **indigo GT concept, image 2**, which sets the visual direction. The Spectral GT RS import was rejected. The concept does not add a 24th garage slot.
 
 Use the GT to establish the finish of the wheel assembly, reflections and trim. Prove the complete [Fun Cup lap at Brands Hatch](Release-0.8.md#what-a-successful-lap-looks-like) before extending production to the grid. Aim for the 2025 Forza Horizon level of detail across original TrackLab designs, including older vehicles with simpler construction.
 
@@ -33,6 +33,68 @@ Each ID combines the numeric [CarClass](../Racing/Vehicle.cs) and zero-based [sh
 | 5/9 | 20 | Monster Truck · Wild Comet | Give the jet-tail shell distinct sculpted outlets, inner surfaces and bracing. Check the tail during rear steering and landing. |
 | 6/0 | 21 | Stadium Truck · Apex Runner | Build the short race deck, long-travel suspension and left-seat cage. Follow a one-wheel landing from full droop through compression and rebound. |
 | 7/0 | 22 | Fun Cup · Fun Cup 1.8 | Sweep a highlight across the domed roof, compound-curved glass and rounded wings. Check the mid-engine bay, cage, hatch fasteners and tyre compression down Paddock Hill Bend. |
+
+## Vehicle export inventory
+
+These are TrackLab's own Blender builds. The [exporter](../tools/blender/race_export.py) selects the source script below. No marketplace vehicle geometry or game rips are included. Clio and M2 are working references to real models. Their names and likenesses still need review for distribution. Every row is a preview replacement for the earlier renderer and remains subject to visual approval.
+
+The GLB source uses metres. The pivot manifest uses centimetres in the vehicle frame with X forward, Y right and Z up. Front and rear columns give X, half track and wheel centre height. Negate Y for the left wheel. The rig uses rigid parts, four spinning wheels and separate caliper mounts where listed. Three poses per quarter cover clean, dented and torn surfaces. Each has end and side paint projections. The optional extras column counts separate exposed remnants and hinged flaps. Slots are summed over the assembly including inactive poses. These single-detail exports have no authored lower LODs. Counts include alternatives, loose pieces and the GT trial barrier, so they do not represent onscreen draw counts.
+
+| ID | Model key | Source | Front cm | Rear cm | Meshes | Slots | Triangles | Remnants / flaps / calipers |
+|---|---|---|---|---|---:|---:|---:|---:|
+| 0/0 | Vela | [race_vela](../tools/blender/race_vela.py) | 172.5, 84, 36 | -172.5, 84, 36 | 36 | 258 | 331,824 | 0 / 0 / 4 |
+| 0/1 | Montier | [race_montier](../tools/blender/race_montier.py) | 172.5, 84, 36 | -172.5, 84, 36 | 37 | 245 | 242,864 | 0 / 0 / 4 |
+| 0/2 | Aster | [race_aster](../tools/blender/race_aster.py) | 172.5, 84, 36 | -172.5, 84, 36 | 37 | 259 | 332,794 | 0 / 0 / 4 |
+| 1/0 | GT | [gt_study](../tools/blender/gt_study.py) | 138, 84, 34 | -138, 84, 34 | 43 | 516 | 3,165,511 | 4 / 0 / 4 |
+| 1/1 | Volante | [race_volante](../tools/blender/race_volante.py) | 138, 84, 34 | -138, 84, 34 | 37 | 241 | 237,566 | 0 / 0 / 4 |
+| 1/2 | Mirage | [race_mirage](../tools/blender/race_mirage.py) | 138, 84, 34 | -138, 84, 34 | 37 | 261 | 310,474 | 0 / 0 / 4 |
+| 2/0 | Kessel | [race_kessel](../tools/blender/race_kessel.py) | 185, 100.8, 50 | -185, 100.8, 50 | 39 | 281 | 333,715 | 4 / 2 / 0 |
+| 2/1 | Ironvale | [race_ironvale](../tools/blender/race_ironvale.py) | 185, 100.8, 50 | -185, 100.8, 50 | 39 | 247 | 395,986 | 4 / 2 / 0 |
+| 2/2 | Boreal | [race_boreal](../tools/blender/race_boreal.py) | 185, 100.8, 50 | -185, 100.8, 50 | 39 | 261 | 298,977 | 4 / 2 / 0 |
+| 3/0 | Clio | [race_clio](../tools/blender/race_clio.py) | 128.95, 75.6, 30.9 | -128.95, 75.6, 30.9 | 37 | 230 | 366,971 | 0 / 0 / 4 |
+| 4/0 | M2 | [race_m2](../tools/blender/race_m2.py) | 134.65, 77.868, 32.5 | -134.65, 77.868, 32.5 | 37 | 241 | 402,521 | 0 / 0 / 4 |
+| 5/0 | Ridgeback | [race_ridgeback](../tools/blender/race_ridgeback.py) | 190, 135.5, 84 | -190, 135.5, 84 | 37 | 259 | 282,868 | 0 / 0 / 4 |
+| 5/1 | Nightjar | [race_monster](../tools/blender/race_monster.py) | 190, 135.5, 84 | -190, 135.5, 84 | 37 | 267 | 291,350 | 0 / 0 / 4 |
+| 5/2 | Breakwater | [race_monster](../tools/blender/race_monster.py) | 190, 135.5, 84 | -190, 135.5, 84 | 37 | 263 | 305,672 | 0 / 0 / 4 |
+| 5/3 | Firewatch | [race_monster](../tools/blender/race_monster.py) | 190, 135.5, 84 | -190, 135.5, 84 | 37 | 275 | 300,322 | 0 / 0 / 4 |
+| 5/4 | Copperhead | [race_monster](../tools/blender/race_monster.py) | 190, 135.5, 84 | -190, 135.5, 84 | 37 | 263 | 311,209 | 0 / 0 / 4 |
+| 5/5 | Icebreaker | [race_monster](../tools/blender/race_monster.py) | 190, 135.5, 84 | -190, 135.5, 84 | 37 | 263 | 295,187 | 0 / 0 / 4 |
+| 5/6 | Sandcat | [race_monster](../tools/blender/race_monster.py) | 190, 135.5, 84 | -190, 135.5, 84 | 37 | 269 | 292,686 | 0 / 0 / 4 |
+| 5/7 | Thunderhead | [race_monster](../tools/blender/race_monster.py) | 190, 135.5, 84 | -190, 135.5, 84 | 37 | 263 | 310,604 | 0 / 0 / 4 |
+| 5/8 | Sawtooth | [race_monster](../tools/blender/race_monster.py) | 190, 135.5, 84 | -190, 135.5, 84 | 37 | 263 | 305,347 | 0 / 0 / 4 |
+| 5/9 | WildComet | [race_monster](../tools/blender/race_monster.py) | 190, 135.5, 84 | -190, 135.5, 84 | 37 | 263 | 312,310 | 0 / 0 / 4 |
+| 6/0 | Apex | [race_apex](../tools/blender/race_apex.py) | 147, 96.6, 44.5 | -147, 96.6, 44.5 | 37 | 265 | 288,662 | 0 / 0 / 4 |
+| 7/0 | FunCup | [race_funcup](../tools/blender/race_funcup.py) | 120.5, 73.08, 28.8 | -120.5, 73.08, 28.8 | 37 | 255 | 337,967 | 0 / 0 / 4 |
+
+### Windows preview lap evidence
+
+[Preview 1](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.8-preview.1) at `5642f6b` predates the new damage meshes above. An isolated offscreen run for every model and layout entered lap two at Brands Hatch with a prior lap displayed. These are guided simulation seconds from the HUD at a fixed 60 Hz. Eight sets of identical results reflect shared chassis. The 414 sampled frames leave intervals unobserved. Hardware control and real-time performance require separate checks.
+
+| Model | Indy dry (s) | GP rain (s) |
+|---|---:|---:|
+| Vela | 93.00 | 208.30 |
+| Montier | 93.00 | 208.30 |
+| Aster | 93.00 | 208.30 |
+| GT | 94.17 | 221.80 |
+| Volante | 94.17 | 221.80 |
+| Mirage | 94.17 | 221.80 |
+| Kessel | 102.30 | 284.07 |
+| Ironvale | 102.30 | 284.07 |
+| Boreal | 102.30 | 284.07 |
+| Clio | 95.73 | 229.07 |
+| M2 | 94.67 | 226.90 |
+| Ridgeback | 103.70 | 261.00 |
+| Nightjar | 103.70 | 261.00 |
+| Breakwater | 103.70 | 261.00 |
+| Firewatch | 103.70 | 261.00 |
+| Copperhead | 103.70 | 261.00 |
+| Icebreaker | 103.70 | 261.00 |
+| Sandcat | 103.70 | 261.00 |
+| Thunderhead | 103.70 | 261.00 |
+| Sawtooth | 103.70 | 261.00 |
+| WildComet | 103.70 | 261.00 |
+| Apex | 98.93 | 253.37 |
+| FunCup | 96.97 | 240.30 |
 
 ## What to share
 

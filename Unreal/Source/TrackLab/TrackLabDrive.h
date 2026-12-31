@@ -4,6 +4,7 @@
 #include "GameFramework/Actor.h"
 #include "RaceOpponent.h"
 #include "TrackLabTread.h"
+#include "TrackLabPaint.h"
 #include "TrackLabDrive.generated.h"
 
 class ACameraActor;
@@ -75,6 +76,7 @@ private:
     };
     TMap<FName,FVisual> Visuals;
     TrackLab::FRaceTyreVisuals Tread;
+    TrackLab::FPaintTransfer Paint;
     UPROPERTY() TObjectPtr<AWorkshopTerrain> Workshop;
     TrackLab::FRaceDynamics Parked;
     TrackLab::FRacePoint ParkedRoad;

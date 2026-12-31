@@ -139,9 +139,11 @@ void ATrackLabSkids::Stamp(const FTrail& Start, const FTrail& End)
         Page.P[I] = 100.*Point.L;
         Page.P[I+1] = 100.*Point.R;
         Page.N[I] = Page.N[I+1] = Normal;
-        Page.UV[I] = FVector2D(0.,Point.V-Origin);
-        Page.UV[I+1] = FVector2D(1.,Point.V-Origin);
-        Page.Colors[I] = Page.Colors[I+1] = FColor(255,255,255,uint8(255.*Point.Alpha));
+        const double U = Point.bGouge ? 2. : 0.;
+        Page.UV[I] = FVector2D(U,Point.V-Origin);
+        Page.UV[I+1] = FVector2D(U+1.,Point.V-Origin);
+        const uint8 A = uint8(255.*Point.Alpha);
+        Page.Colors[I] = Page.Colors[I+1] = Point.bGouge ? FColor(164,152,134,A) : FColor(32,29,27,A);
     };
     Row(Start,V);
     Row(End,V+2);
@@ -149,7 +151,7 @@ void ATrackLabSkids::Stamp(const FTrail& Start, const FTrail& End)
 }
 
 void ATrackLabSkids::Step(const TrackLab::FRaceDynamics& Car, const TrackLab::FRaceRoute* Route,
-                         const AWorkshopTerrain* Workshop, double Dt, const ATrackLabCircuit* Venue)
+                         const AWorkshopTerrain* Workshop, double Dt, const ATrackLabCircuit* Venue, bool bRival)
 {
     using namespace TrackLab::Skids;
     if (!bReady || Dt<=0.) return;
@@ -163,26 +165,30 @@ void ATrackLabSkids::Step(const TrackLab::FRaceDynamics& Car, const TrackLab::FR
     const FVector Right(-Forward.Y,Forward.X,0.);
     for (int32 I=0; I<4; ++I)
     {
-        auto& Last = Trails[I];
+        auto& Last = Trails[I+(bRival ? 4 : 0)];
         const auto& Wheel = Car.Wheels[I];
+        const auto& G = Wheel.Ground;
+        const bool bFloor = Wheel.bWheelReleased;
         const double StaticN = 4.903325*Car.Spec.MassKg*(I<2 ? Car.Spec.FrontShare : 1.-Car.Spec.FrontShare);
-        const double Current = Deposit(Wheel,StaticN);
+        const double Current = bFloor ? .86*FMath::SmoothStep(.04,.40,G.DragN/StaticN)*
+            FMath::SmoothStep(.5,6.,G.SpeedMps) : Deposit(Wheel,StaticN);
         // A rotating corner may scrub hard before crossing the 10 cm stamp
         // interval. Keep the peak until stamped, but never across a long stop.
         Last.IdleSeconds = Current>0. ? 0. : Last.IdleSeconds+Dt;
         const double Alpha = FMath::Max(Current,Last.PendingAlpha);
         const double Setback = .25*FMath::Abs(Wheel.ToeRad);
-        const FVector Centre = FVector(Car.X,Car.Y,0.) +
-            Forward*((I<2 ? 1. : -1.)*(.5*Car.Spec.Wheelbase-Setback)) +
-            Right*((I%2 ? 1. : -1.)*(.5*Car.Spec.TrackWidth+.5*Setback));
+        const double X = bFloor ? G.LocalX : (I<2 ? 1. : -1.)*(.5*Car.Spec.Wheelbase-Setback);
+        const double Y = bFloor ? G.LocalY : (I%2 ? 1. : -1.)*(.5*Car.Spec.TrackWidth+.5*Setback);
+        const FVector Centre = FVector(Car.X,Car.Y,0.) + Forward*X + Right*Y;
         const FVector Delta = Centre-Last.Centre;
         const double Length = Delta.Size();
         const double Speed = FMath::Max(Car.SpeedMps,Wheel.PeakSlip.SpeedMps);
         const bool bJump = Length>FMath::Min(6.,1.5+2.*Speed*Dt);
-        if (Wheel.bWheelReleased || Wheel.LoadN<20. || bJump || Last.IdleSeconds>.2 ||
+        if (Last.bGouge!=bFloor || (bFloor ? G.LoadN : Wheel.LoadN)<20. || bJump || Last.IdleSeconds>.2 ||
             (Alpha<=0. && Last.Alpha<=0.))
         {
             Last = {};
+            Last.bGouge = bFloor;
             Last.Centre = Centre;
             continue;
         }
@@ -193,7 +199,7 @@ void ATrackLabSkids::Step(const TrackLab::FRaceDynamics& Car, const TrackLab::FR
         }
         // Follow the swept footprint even if the car is sliding broadside.
         const FVector Axis(-Delta.Y/Length,Delta.X/Length,0.);
-        const double Width = HalfWidth(Car.Spec.WheelRadius,I<2);
+        const double Width = bFloor ? .034 : HalfWidth(Car.Spec.WheelRadius,I<2);
         if (Last.bContact && FVector::DotProduct(Axis,Last.R-Last.L)<=0.) Last.bContact = false;
         auto SeatStrip = [&](FTrail& Point)
         {
@@ -213,6 +219,7 @@ void ATrackLabSkids::Step(const TrackLab::FRaceDynamics& Car, const TrackLab::FR
         for (int32 J=1; J<=Steps; ++J)
         {
             FTrail Next;
+            Next.bGouge = bFloor;
             const double T = double(J)/Steps;
             Next.Centre = Start+Delta*T;
             Next.V = Last.V+Length/Steps;

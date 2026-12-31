@@ -36,13 +36,30 @@ FControls FControls::Read(const FRaceDynamics& Car, int32 Count, bool bCabin, do
         // All four wetness values track the visible rain, even when parked.
         // The dry Workshop overrides these independently of the main circuit.
         C.Rain += .25 * Unit(W.Wetness);
-        if (W.bWheelReleased || W.LoadN <= 0.) continue;
-        Effort += std::abs(W.DriveN);
         const int32 S = I % 2;
+        const bool bPaved = W.Surface == ERaceSurface::Asphalt || W.Surface == ERaceSurface::Kerb;
+        if (W.bWheelReleased)
+        {
+            const auto& G = W.Ground;
+            if (G.LoadN <= 0. || G.SpeedMps <= 0. || G.DragN <= 0.) continue;
+            // Friction power on the exposed chassis, independent of display rate.
+            // Combine corners by power. Wheel separation already has a strike.
+            const double Power = G.DragN * G.SpeedMps;
+            const double DragLevel = std::sqrt(Unit(Power / 48000.));
+            if (bPaved)
+            {
+                const double Dry = 1. - Unit(W.Wetness);
+                C.Grind[S] = Unit(std::hypot(C.Grind[S], DragLevel * (.65 + .35 * Dry)));
+                if (G.SpeedMps > 3.) C.Sparks[S] = Unit(std::hypot(C.Sparks[S], DragLevel * std::sqrt(Dry)));
+            }
+            else C.Plough[S] = Unit(std::hypot(C.Plough[S], DragLevel));
+            continue;
+        }
+        if (W.LoadN <= 0.) continue;
+        Effort += std::abs(W.DriveN);
         const double Weight = Unit(4. * W.LoadN / (Car.Spec.MassKg * 9.81));
         const double Slip = std::hypot(W.SlipAngleRad, W.SlipRatio);
         const double Sliding = Unit((Slip - .065) * 5.) * Unit(std::max(Car.SpeedMps, std::abs(W.RimMps)) / 6.);
-        const bool bPaved = W.Surface == ERaceSurface::Asphalt || W.Surface == ERaceSurface::Kerb;
         const double Scrub = Weight * Sliding * (bPaved ? 1. : .14) * (1. - .6 * W.Wetness);
         // Check the brake and rim too, so wheelspin cannot trigger a lock.
         // Slip changes sign when reversing.
@@ -189,6 +206,16 @@ void FGenerator::Render(const FControls& T, const FStrikes& Events, int16* Out, 
                 (.27 * C.Roof + .036 * (C.Mid - C.Low) + .009 * (Noise - C.Mid));
             C.Scrape += (T.Scrape[S] > C.Scrape ? .002 : .00035) * (T.Scrape[S] - C.Scrape);
             const double Rasp = std::max(C.Graze, C.Scrape);
+            C.Grind += .002 * (T.Grind[S] - C.Grind);
+            C.Plough += .002 * (T.Plough[S] - C.Plough);
+            // Dry pavement throws short, bright ticks over a continuous rasp.
+            // Soft ground displaces grit without exciting the metal resonance.
+            const double Spark = std::abs(Noise) > .99975 ? T.Sparks[S] * Noise : 0.;
+            const double Pitch = .49 + .045 * S;
+            C.RingVelocity += Pitch * (Spark - C.Ring - .035 * C.RingVelocity);
+            C.Ring += Pitch * C.RingVelocity;
+            const double Floor = C.Grind * (.46 * C.Low + .16 * C.Mid + .08 * (Noise - C.Mid) + .09 * C.Band)
+                               + .42 * C.Ring + C.Plough * (.77 * C.Low + .13 * C.Mid + .32 * C.Stone);
             const double Contact = C.Hit * (4.1 * C.Low + .48 * C.Mid) + .23 * C.Loose * (Noise - C.Mid)
                                  + Rasp * (.18 * (Noise - C.Mid) + .27 * (C.Mid - C.Low) + .13 * C.Squeal)
                                  + C.Attack * (.38 * Noise + .32 * C.Mid)
@@ -202,7 +229,7 @@ void FGenerator::Render(const FControls& T, const FStrikes& Events, int16* Out, 
             C.Graze *= .99991;
             C.Loose *= .999875;
             C.Knock *= .99945;
-            const double Mix = Engine + (.21 * Load + .05 * Speed) * C.Mid + .97 * Shift * C.Low + Road + Patter + Contact;
+            const double Mix = Engine + (.21 * Load + .05 * Speed) * C.Mid + .97 * Shift * C.Low + Road + Patter + Contact + Floor;
             C.Cabin += .16 * (Mix - C.Cabin);
             const double Sample = Gain * (Mix + Cabin * (.81 * C.Cabin - Mix));
             *Out++ = static_cast<int16>(29600. * std::tanh(Sample));

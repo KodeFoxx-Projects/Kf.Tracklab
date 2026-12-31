@@ -55,6 +55,7 @@ private:
     bool bHasEye = false;
     double Time = 0., NextBurst = 0.;
     double Emission[8]{};
+    double ScrapeJ[8]{};
     void Wheels(const TrackLab::FRaceDynamics& Car, double GroundM, double Dt, double Wet, int32 First);
     void Strike(const TrackLab::FRaceImpact& Hit, double GroundM, double Wet);
     void Shower(const FTransform& CameraPose, double GroundM, double Dt, double Wet);

@@ -428,7 +428,9 @@ def _deform(scene,crush,separated):
                 vert.co.z = max(.026,.177+(z-.177)*cos(angle)-(x-2.329)*sin(angle)+crush*w*w)
                 vert.co.y += crush*w*(.163+.32*max(0,1-abs(y+.686)/.108))
                 if group in ('CornerL','LampL') and y<-.531:
-                    vert.co.x = max(vert.co.x,2.104+.075*(x-2.329))
+                    # Preserve the steering envelope of the 360 mm slick
+                    # after the outer span has folded around the stay.
+                    vert.co.x = max(vert.co.x,2.134+.061*(x-2.329))
         obj.data.update()
 
 

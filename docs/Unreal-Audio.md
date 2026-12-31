@@ -40,6 +40,24 @@ A GT at 18 m/s with 0.8 m/s lateral motion and 24% steering into a straight rail
 
 The stress run combined a six-cylinder engine in fourth gear, four wet surfaces, skid, lock, scrape, both sides struck and bouncing parts. At 0%, 25%, 65% and 100% volume the peaks were silence, −5.38, −1.37 and −0.95 dBFS. Splitting the render into 128, 257, 512, 1,024, 2,048 or 4,096 frame blocks produced identical PCM. Mute reached digital silence within 65 ms. Muted impacts and bounces did not replay on unmute.
 
+## Chassis contact after wheel loss
+
+When a wheel separates, the tyre channel goes quiet. The exposed corner starts scraping only when the floor solver reports positive load, speed and drag. Its level follows the square root of friction power (`Ground.DragN × Ground.SpeedMps`), reaching full level at 48 kW. A dry road adds brief metallic ticks above 3 m/s, following the same speed and wetness criteria as the spark effect. Wet pavement softens the grind. Grass, dirt and gravel share a dull ploughing sound. The mixer combines front and rear power on each side. It never schedules a second strike for the chassis.
+
+The Windows x64 offline check started the GT at 34 m/s with its front left wheel removed and no barriers. Over 120 physics steps the floor was clear for 13 steps and loaded for 107, with zero impact events. Repair cleared the contact signal.
+
+For the stereo comparison, use the dry controls above with the front left wheel released and tyre load zero. Inject 3,200 N floor load, 1,024 N drag and 34 m/s contact speed. Subtract a render with no floor contact and the same wetness. Measure the full second after warm-up.
+
+| Left corner | Left RMS difference | Right RMS difference |
+|---|---:|---:|
+| Dry asphalt, 34.816 kW | −23.88 dBFS | Silence |
+| Dry asphalt, 800 N load and 256 N drag | −29.86 dBFS | Silence |
+| Fully wet asphalt at the same 34.816 kW | −27.94 dBFS | Silence |
+| Dirt at 34.816 kW | −27.10 dBFS | Silence |
+| Unloaded, stationary or zero drag | Silence | Silence |
+
+With dirt on the left and metal on the right added to the earlier crash stress run, the four volume settings peaked at silence, −4.89, −1.25 and −0.93 dBFS. The same six callback sizes produced identical PCM. Mute reached digital silence within 65 ms. The metallic layer decayed after losing contact, with the last differing sample at 161 ms.
+
 ## Remaining checks
 
 The circuit and Workshop currently supply asphalt, grass and kerbs. Dirt and gravel were injected in the offline check. Verify live Chaos callbacks and compare the timing of front and rear debris against the first bounce. Vehicle-specific recordings, pit and radio cues remain separate work. Verify packaged Windows and macOS playback on speakers and headphones, including rapid mute, pause, focus loss and recovery. The offline checks measure the generator before Unreal mixing and device buffering.
