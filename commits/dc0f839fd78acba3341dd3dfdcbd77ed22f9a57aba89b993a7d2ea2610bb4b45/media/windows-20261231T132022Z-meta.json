@@ -1,0 +1,13 @@
+{
+  "schema": "tracklab-qa-media-v1",
+  "sha": "dc0f839fd78acba3341dd3dfdcbd77ed22f9a57aba89b993a7d2ea2610bb4b45",
+  "platform": "windows",
+  "recordedAtUtc": "20261231T132022Z",
+  "caption": "Windows x64 Unreal Shipping ZIP. Extracted launcher, DX12 1440x900 offscreen, controller API with scripted keyboard events, fixed 60 Hz. Quick drive, throttle, brake, circuit workshop.",
+  "files": [
+    "commits/dc0f839fd78acba3341dd3dfdcbd77ed22f9a57aba89b993a7d2ea2610bb4b45/media/windows-20261231T132022Z-Final-01-Menu.png",
+    "commits/dc0f839fd78acba3341dd3dfdcbd77ed22f9a57aba89b993a7d2ea2610bb4b45/media/windows-20261231T132022Z-Final-02-Drive.png",
+    "commits/dc0f839fd78acba3341dd3dfdcbd77ed22f9a57aba89b993a7d2ea2610bb4b45/media/windows-20261231T132022Z-Final-03-Brake.png",
+    "commits/dc0f839fd78acba3341dd3dfdcbd77ed22f9a57aba89b993a7d2ea2610bb4b45/media/windows-20261231T132022Z-Final-04-Workshop.png"
+  ]
+}
