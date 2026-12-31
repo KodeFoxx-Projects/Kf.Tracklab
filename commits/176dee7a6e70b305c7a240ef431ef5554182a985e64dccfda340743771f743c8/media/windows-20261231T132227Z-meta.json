@@ -1,0 +1,18 @@
+{
+  "schema": "tracklab-qa-media-v1",
+  "sha": "176dee7a6e70b305c7a240ef431ef5554182a985e64dccfda340743771f743c8",
+  "platform": "windows",
+  "recordedAtUtc": "20261231T132227Z",
+  "caption": "Windows x64 UE Shipping Preview 1 built from dc0f839 with packaging at 176dee7. Extracted game, 1440x900 D3D12 offscreen with fixed 60 Hz simulation. Fun Cup dry Indy, GT wet GP and front and rear GT impacts.",
+  "files": [
+    "commits/176dee7a6e70b305c7a240ef431ef5554182a985e64dccfda340743771f743c8/media/windows-20261231T132227Z-ShipCup2-Range-FunCup-00.png",
+    "commits/176dee7a6e70b305c7a240ef431ef5554182a985e64dccfda340743771f743c8/media/windows-20261231T132227Z-ShipCup2-Range-FunCup-04.png",
+    "commits/176dee7a6e70b305c7a240ef431ef5554182a985e64dccfda340743771f743c8/media/windows-20261231T132227Z-ShipCup2-Range-FunCup-08.png",
+    "commits/176dee7a6e70b305c7a240ef431ef5554182a985e64dccfda340743771f743c8/media/windows-20261231T132227Z-ShipRear-Range-GT-05.png",
+    "commits/176dee7a6e70b305c7a240ef431ef5554182a985e64dccfda340743771f743c8/media/windows-20261231T132227Z-ShipImpact-Range-GT-03.png",
+    "commits/176dee7a6e70b305c7a240ef431ef5554182a985e64dccfda340743771f743c8/media/windows-20261231T132227Z-ShipImpact-Range-GT-06.png",
+    "commits/176dee7a6e70b305c7a240ef431ef5554182a985e64dccfda340743771f743c8/media/windows-20261231T132227Z-ShipRainGP-Range-GT-00.png",
+    "commits/176dee7a6e70b305c7a240ef431ef5554182a985e64dccfda340743771f743c8/media/windows-20261231T132227Z-ShipRainGP-Range-GT-04.png",
+    "commits/176dee7a6e70b305c7a240ef431ef5554182a985e64dccfda340743771f743c8/media/windows-20261231T132227Z-ShipRainGP-Range-GT-08.png"
+  ]
+}
