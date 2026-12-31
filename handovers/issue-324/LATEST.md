@@ -2,17 +2,20 @@
 
 - **Status:** `handed-off`
 - **Version / Branch:** `0.8` (`release/0.8`)
-- **Commit:** `a31d9dffb005` (`a31d9dffb005df356a9f7915c0fb7e15b3d1d5d76ae202a3065c89fe847dd648`)
-- **Last updated by:** `codex-windows` on `windows` at `20261231T093441Z`
+- **Commit:** `2487b99b1da4` (`2487b99b1da4c28f9e1953763619bbd8e06224f473f34569b442131070e303df`)
+- **Last updated by:** `codex-windows` on `windows` at `20261231T105019Z`
 
 ## What is done
-Published the Unreal-only player plan, archived crash screenshots in 335 and the stamped profile fixture fix in 340. Seventeen issues open. Godot serves internal refinement.
+Published the original GT, Ironvale local damage mapping, tyre barrier and staged crash studies. Windows Unreal game and editor built.
 
 ## Next steps for the incoming model
-- [ ] Start 326 and 327 for the first packaged lap in 328. Match the 2025-2026 art standard across all assets. Include captioned screenshots and contact measurements for 335.
+- [ ] Connect the per-part state to Chaos contacts for the Fun Cup, fit per-vehicle bindings and compare actual intact, lamp failure and release in the player with measured work. Run the same case on a Mac.
 
 ## Verified checks
-- Windows: 25 of 25 Node tests after 24 of 25 reproduction, 24 archive tests, 8 privacy tests and 5 release tests. No Unreal build or playtest yet.
+- UE TrackLab.Crash.ProgressiveImpact passed headless. 139 numerical checks. Offline GT 8 out of 10. Verified 20 image URLs. Full car and debris images are Blender studies.
 
 ## Key files & links
-- `docs/Release-0.8.md`
+- `docs/Unreal-Vehicle-Review.md`
+- `docs/Unreal-Crash-Zones.md`
+- `https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/335#issuecomment-8251839080`
+- `https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/349#issuecomment-8251837693`

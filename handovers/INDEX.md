@@ -5,4 +5,4 @@ handover via `tools/qa_sync.py handover` before ending a session or switching ma
 
 | Issue | Status | Version | Commit | Agent | Updated (UTC) | Next Step |
 | --- | --- | --- | --- | --- | --- | --- |
-| [#324](issue-324/LATEST.md) | `handed-off` | `0.8` | `a31d9dffb0` | `codex-windows` | `20261231T093441Z` | Start 326 and 327 for the first packaged lap in 328. Match the 2025-2026 art standard across all assets. Include captioned screenshots and contact measurements for 335. |
+| [#324](issue-324/LATEST.md) | `handed-off` | `0.8` | `2487b99b1d` | `codex-windows` | `20261231T105019Z` | Connect the per-part state to Chaos contacts for the Fun Cup, fit per-vehicle bindings and compare actual intact, lamp failure and release in the player with measured work. Run the same case on a Mac. |
