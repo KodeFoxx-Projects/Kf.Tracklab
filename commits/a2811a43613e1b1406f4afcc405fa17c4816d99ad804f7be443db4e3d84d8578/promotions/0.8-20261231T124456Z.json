@@ -1,0 +1,11 @@
+{
+  "schema": "tracklab-qa-promotion-v1",
+  "version": "0.8",
+  "sha": "a2811a43613e1b1406f4afcc405fa17c4816d99ad804f7be443db4e3d84d8578",
+  "fromBranch": "qa/0.8",
+  "toBranch": "qa/main",
+  "promotedAtUtc": "20261231T124456Z",
+  "platform": "windows",
+  "linkedArtifacts": [],
+  "note": "Unreal Windows development checkpoint. Seven Unreal tests and both simulated gamepad sizes passed. Dry skid captures. Physical pad and packaging remain open."
+}
