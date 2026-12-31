@@ -1,0 +1,15 @@
+{
+  "schema": "tracklab-qa-media-v1",
+  "sha": "e7328b41d4c56feff402fb75951722abaf4ca818067a0927d479fb0922c9b190",
+  "platform": "windows",
+  "recordedAtUtc": "20261231T143617Z",
+  "caption": "Windows Unreal development 1440x900 fixed 60 Hz. Six isolated 43 m/s front-left impacts with exposed suspension. Range before grass and kerb recalibration.",
+  "files": [
+    "commits/e7328b41d4c56feff402fb75951722abaf4ca818067a0927d479fb0922c9b190/media/windows-20261231T143617Z-Assembly-Range-Ridgeback-04.png",
+    "commits/e7328b41d4c56feff402fb75951722abaf4ca818067a0927d479fb0922c9b190/media/windows-20261231T143617Z-Assembly-Range-Firewatch-04.png",
+    "commits/e7328b41d4c56feff402fb75951722abaf4ca818067a0927d479fb0922c9b190/media/windows-20261231T143617Z-Assembly-Range-Apex-04.png",
+    "commits/e7328b41d4c56feff402fb75951722abaf4ca818067a0927d479fb0922c9b190/media/windows-20261231T143617Z-Assembly-Range-Clio-04.png",
+    "commits/e7328b41d4c56feff402fb75951722abaf4ca818067a0927d479fb0922c9b190/media/windows-20261231T143617Z-Assembly-Range-Vela-04.png",
+    "commits/e7328b41d4c56feff402fb75951722abaf4ca818067a0927d479fb0922c9b190/media/windows-20261231T143617Z-Assembly-Range-Boreal-04.png"
+  ]
+}
