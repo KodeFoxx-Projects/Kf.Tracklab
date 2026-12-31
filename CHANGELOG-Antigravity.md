@@ -4,6 +4,8 @@ Separate record of changes implemented, verified and published from Antigravity 
 
 ## TrackLab 0.8 · Development handover
 
+Codex excluded nine editor manifest assets from Shipping and added plugin content ownership checks to the Windows ZIP builder. The builder rejected both previous archives and accepted all 184 plugin owners in the new cook (#340, #345).
+
 Codex removed editor and agent plugins from the Game target and blocked packages with restricted plugin descriptors. Added a two-car driving trial, per-wheel scrub sampling, hub drag, impact-driven sound, a damped panel mount and reinforced GT inner skins. Twelve Unreal cases passed on Windows. Shipping requires a fresh cook and inspection (#328, #333, #335, #336, #340, #341, #343, #345, #351).
 
 Codex verified the Windows preview launcher from a fresh ZIP. Scripted keyboard events opened Quick drive, accelerated, braked and entered the workshop. Added runtime notices and setup guidance. Three short 1080p probes on the RTX 4080 averaged 59.94–60.00 FPS. Wet playback had two frames over 20 ms. Full-grid and manual checks remain open (#328, #330, #340, #345).

@@ -126,14 +126,26 @@ def check_plugins(archive: Path, engine: Path) -> None:
     check_file(manifest)
     entries = [line.partition("\t")[0].replace("\\", "/")
                for line in manifest.read_text(encoding="utf-8-sig").splitlines()]
-    descriptors = [entry for entry in entries if entry.lower().endswith(".uplugin")]
+    descriptors = {entry for entry in entries if entry.lower().endswith(".uplugin")}
     if not descriptors:
         raise ValueError("No plugin descriptors in the staged manifest")
     forbidden = {"modelcontextprotocol", "mcpclienttoolset", "pythonscriptplugin", "aiassistant",
                  "alltoolsets", "toolsetregistry", "agentcapability", "unrealcanvasbridge"}
     rejected = set()
     root = (engine / "Engine/Plugins").resolve(strict=True)
-    for entry in descriptors:
+    # Editor cook hooks can inject plugin content even when the Game receipt
+    # omits its descriptor. Resolve those owners from the installed engine too.
+    owners = {entry.rpartition("/")[0] for entry in descriptors}
+    for folder in {e.partition("/Content/")[0] for e in entries
+                   if e.startswith("Engine/Plugins/") and "/Content/" in e} - owners:
+        source_dir = (engine / folder).resolve(strict=True)
+        if not source_dir.is_relative_to(root):
+            raise ValueError("Plugin content outside the installed engine")
+        matches = list(source_dir.glob("*.uplugin"))
+        if len(matches) != 1:
+            raise ValueError(f"Review plugin content owner for {folder}")
+        descriptors.add(f"{folder}/{matches[0].name}")
+    for entry in sorted(descriptors):
         if not entry.startswith("Engine/Plugins/") or ".." in Path(entry).parts:
             raise ValueError("Review new plugin source before distribution")
         path = (engine / entry).resolve(strict=True)
@@ -145,7 +157,7 @@ def check_plugins(archive: Path, engine: Path) -> None:
             rejected.add(path.stem)
     if rejected:
         raise ValueError("Remove development or restricted plugins before packaging: " + ", ".join(sorted(rejected)))
-    print(f"Checked {len(descriptors)} staged plugin descriptors")
+    print(f"Checked {len(descriptors)} plugin descriptors including content owners")
 
 
 def collect(archive: Path, project: Path, engine: Path, revision: str) -> dict[str, Path | bytes]:
