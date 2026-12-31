@@ -30,8 +30,9 @@ function fixture(t) {
     t.after(() => rmSync(root, { recursive: true, force: true }));
     const base = process.platform === 'darwin' ? join('Library', 'Application Support') : '';
     const info = readFileSync(new URL('../Editor/BuildInfo.cs', import.meta.url), 'utf8');
-    const channel = info.includes('Version = "Release ') ? 'Release' : 'Preview';
-    const profile = join(root, base, 'TrackLab-0.7', channel);
+    const stampedProfile = info.match(/const string Profile = "([^"]+)";/)?.[1];
+    assert.ok(stampedProfile, 'Missing profile in Editor/BuildInfo.cs');
+    const profile = join(root, base, stampedProfile);
     const runs = join(profile, 'runs');
     mkdirSync(runs, { recursive: true });
     const run = (...args) => spawnSync(process.execPath, [script, ...args], {

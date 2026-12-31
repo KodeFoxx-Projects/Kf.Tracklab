@@ -4,6 +4,8 @@ Separate record of changes implemented, verified and published from Antigravity 
 
 ## TrackLab 0.8 · Development handover
 
+The Unreal player decision and crash review are recorded in #324 and #335. Codex updated the diagnostic fixture for profile changes in #340.
+
 Codex opened the [Unreal development plan](docs/Release-0.8.md) in #324. Start with the desktop toolchains (#326) and Godot interchange (#327). No Gemini implementation or gameplay verification is recorded for this checkpoint.
 
 ## 2026-12-30 · TrackLab 0.7 (`release/0.7` & `main`)

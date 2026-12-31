@@ -2,6 +2,8 @@
 
 [Port tracker](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/324) · [Vehicle review](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/325) · [Manual player tests](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/330) · [Published 0.7 baseline](Release-0.7.md)
 
+**Unreal Engine 5.9 is the sole shipping player target for Windows x64 and macOS.** It will run the simulation, graphics, sound, replay and in-game designer. Godot remains an internal tool for refining and comparing designs. Its builds cannot qualify an Unreal milestone.
+
 This branch opens development. Build 132 stamps the existing Godot project and isolates its preview profile. The downloadable game remains 0.7 build 131. The first Unreal project, packaged lap and hardware reviews are pending.
 
 ## What a successful lap looks like
@@ -12,7 +14,9 @@ Use this lap to decide whether to scale up production. Preserve the existing edi
 
 ## Art direction for every asset
 
-**The quality reference is Forza Horizon as seen in 2025.** Aim for that level of realism and consistency across the entire game, including assets seen briefly or at a distance. Build original TrackLab designs with documented rights to each source. Review in motion at the actual driving resolution. A cinematic render alone cannot pass the review.
+**Aim for a polished 2025–2026 racing game, using Forza Horizon as seen in 2025 as the fidelity reference for every asset.** Reject visibly faceted curves, placeholder surfaces and distracting detail changes at gameplay distances. Build original TrackLab designs with documented rights to each source. Review in motion at the actual driving resolution. A cinematic render alone cannot pass the review.
+
+For every visual change, attach captioned screenshots to the issue. For crashes, compare the approach, impact, separation and recovery. Use the [archived Antwerp GT gallery](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/335#issuecomment-8250193575) as a starting point. Compare a shallow scrape with an offset strike and a second hit. Verify that deformation, detached parts, altered handling and sound follow the contact. Include impulse, yaw, energy and frame timings with the images.
 
 | Review | What to inspect |
 | --- | --- |

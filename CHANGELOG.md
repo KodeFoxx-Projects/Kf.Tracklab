@@ -2,6 +2,8 @@
 
 ## TrackLab 0.8 · Development
 
+- Confirmed Unreal as the sole player target and added [crash review evidence](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/335#issuecomment-8250193575). The diagnostic test now uses the stamped profile when the release changes (#340).
+
 - Opened the [Unreal port plan](docs/Release-0.8.md) for Windows x64 and macOS (#324). Godot remains the design workshop. The first planned drive pairs the Fun Cup 1.8 with Brands Hatch Indy (#328).
 - Isolated the Godot development profile from 0.7 saves. Vehicle review moves to #325 and new Unreal player checks to #330. Public downloads remain on 0.7.
 
