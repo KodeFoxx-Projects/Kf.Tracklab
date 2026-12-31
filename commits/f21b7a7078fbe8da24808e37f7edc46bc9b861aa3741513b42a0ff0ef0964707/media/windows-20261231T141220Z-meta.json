@@ -1,0 +1,11 @@
+{
+  "schema": "tracklab-qa-media-v1",
+  "sha": "f21b7a7078fbe8da24808e37f7edc46bc9b861aa3741513b42a0ff0ef0964707",
+  "platform": "windows",
+  "recordedAtUtc": "20261231T141220Z",
+  "caption": "Windows Blender authoring comparison GT nose and radiator breakup at 1600x1000. Same camera per pair. Offline studio review.",
+  "files": [
+    "commits/f21b7a7078fbe8da24808e37f7edc46bc9b861aa3741513b42a0ff0ef0964707/media/windows-20261231T141220Z-GT7-before.png",
+    "commits/f21b7a7078fbe8da24808e37f7edc46bc9b861aa3741513b42a0ff0ef0964707/media/windows-20261231T141220Z-GT7-after.png"
+  ]
+}
