@@ -55,7 +55,13 @@ The quartered body format supplies `Body`, `HurtBody` and `WreckBody` with each 
 
 The solver splits a centred strike across both rails before evaluating each lamp. The larger of lateral contact offset and normalised rail intrusion determines how much end load reaches the mount. This approximation keeps a small central bump from disabling the lights and allows full-width collapse to break both housings. The thresholds are game tuning. Run the same 17 m/s centre strike after changing the load path and inspect both sides, the failed-lamp material and the contact shadow.
 
-Released wheels can come from any corner. The GT screen is a shared severe-front damage pose. Independent window loading, continuous skin deformation and a physically swinging panel still require separate simulation and assets.
+Released wheels can come from any corner. Each retained wheel samples local scrub at the contact patch. A broken upright adds hub drag while the wheel still carries load. The GT screen is a shared severe-front damage pose. Independent window loading and continuous skin deformation still need separate simulation and assets.
+
+### A surviving front mount
+
+The [front mount](../Unreal/Source/TrackLab/PanelHinge.h) follows the distinction between angular limits and drive behaviour in Epic's [constraint reference](https://dev.epicgames.com/documentation/en-us/unreal-engine/physics-constraint-reference-in-unreal-engine). A single failed attachment allows the hurt quarter to swing about an estimated vertical pin. A 120 Hz torsion spring damps the motion inside the stops. The initial swing energy is capped by the impact work left after plastic crush. A second failure transfers the pose to Chaos once, with bounded extra spin. Vertical sag, self-contact and accurately surveyed pin positions remain open.
+
+Run `TrackLab.Crash.HangingPanel` for both sides, a repeated strike, zero-work input, release, sleep, repair and reset. The 7 m/s GT left offset study produced 208.65 mm of crush, 2.85 J of hinge motion and no free panel. The separate 43 m/s study released the wheel, lamp, corner and lip. Inspect both on a moving camera. The illustrative tuning cannot predict a real vehicle's crash response.
 
 Run `TrackLab.Crash.DamagePose` for the centred impact, a subsequent rear lamp failure, repair and unequal front damage. For a solver comparison, launch the GT from (−30, 0) at 17 m/s, yaw zero, throttle 0.10. Use the [offset test](Unreal-Driving.md#offset-barrier-trial) with the following tyre stack placements. Rear trials use yaw π, speed −17 m/s and neutral pedals.
 

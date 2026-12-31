@@ -7,6 +7,7 @@
 
 class ATrackLabDrive;
 class UAudioComponent;
+class UPrimitiveComponent;
 
 namespace TrackLab
 {
@@ -21,6 +22,7 @@ struct FControls
 {
     double Rpm = 0., Rev = 0., Load = 0., Speed = 0., Gain = 0., Cabin = 0., Rain = 0.;
     double Skid[2]{}, Locked[2]{}, Water[2]{}, Grass[2]{}, Gravel[2]{}, Kerb[2]{};
+    double Scrape[2]{};
     int32 Cylinders = 8, Gear = 1;
     static FControls Read(const FRaceDynamics& Car, int32 Cylinders, bool bCabin, double Gain);
 };
@@ -28,7 +30,9 @@ struct FControls
 struct FStrikes
 {
     double Hit[2]{}, Loose[2]{}, Graze[2]{};
+    double Attack[2]{}, Metal[2]{}, Knock[2]{}, Clink[2]{};
     void Add(const FRaceImpact& Impact);
+    void Bounce(bool bRight, double ImpulseNs, double MassKg, double DistanceM);
 };
 
 // Only the audio render thread advances the mechanical cycle, filters and envelopes.
@@ -40,7 +44,7 @@ struct FGenerator
         double Skid = 0., Locked = 0., Water = 0., Grass = 0., Gravel = 0., Kerb = 0.;
         double Hit = 0., Loose = 0., Graze = 0., Stone = 0.;
         double Roof = 0., RoofVelocity = 0., Knock = 0.;
-        int32 KnockDelay = 0;
+        double Scrape = 0., Attack = 0., Metal = 0., Clink = 0.;
     };
     FChannel Side[2];
     uint32 Seed = 830119;
@@ -61,6 +65,7 @@ public:
     virtual int32 OnGeneratePCMAudio(TArray<uint8>& OutAudio, int32 NumSamples) override;
     void Update(const TrackLab::MotorAudio::FControls& Input);
     void Strike(const TrackLab::FRaceImpact& Impact);
+    void Bounce(bool bRight, double ImpulseNs, double MassKg, double DistanceM);
 
 private:
     FCriticalSection Guard;
@@ -78,6 +83,7 @@ public:
     ATrackLabAudio();
     void Follow(ATrackLabDrive* Source);
     void Contact(const TrackLab::FRaceImpact& Hit);
+    void WatchDebris(AActor* Piece);
     virtual void Tick(float DeltaSeconds) override;
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
     bool IsMuted() const { return bMuted; }
@@ -92,4 +98,7 @@ private:
     int32 Volume = 65;
     bool bMuted = false;
     void SaveLevels() const;
+    UFUNCTION()
+    void OnDebrisHit(UPrimitiveComponent* Piece, AActor* Other, UPrimitiveComponent* OtherComponent,
+                     FVector NormalImpulse, const FHitResult& Hit);
 };

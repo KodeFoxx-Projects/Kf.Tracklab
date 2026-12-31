@@ -120,6 +120,34 @@ def runtime_notices(third_party: Path) -> bytes:
     return data
 
 
+def check_plugins(archive: Path, engine: Path) -> None:
+    """Audit cooked plugins before discarding the UAT manifest from the public ZIP."""
+    manifest = archive / "Manifest_UFSFiles_Win64.txt"
+    check_file(manifest)
+    entries = [line.partition("\t")[0].replace("\\", "/")
+               for line in manifest.read_text(encoding="utf-8-sig").splitlines()]
+    descriptors = [entry for entry in entries if entry.lower().endswith(".uplugin")]
+    if not descriptors:
+        raise ValueError("No plugin descriptors in the staged manifest")
+    forbidden = {"modelcontextprotocol", "mcpclienttoolset", "pythonscriptplugin", "aiassistant",
+                 "alltoolsets", "toolsetregistry", "agentcapability", "unrealcanvasbridge"}
+    rejected = set()
+    root = (engine / "Engine/Plugins").resolve(strict=True)
+    for entry in descriptors:
+        if not entry.startswith("Engine/Plugins/") or ".." in Path(entry).parts:
+            raise ValueError("Review new plugin source before distribution")
+        path = (engine / entry).resolve(strict=True)
+        if not path.is_relative_to(root):
+            raise ValueError("Plugin descriptor outside the installed engine")
+        check_file(path)
+        source = path.read_text(encoding="utf-8-sig")
+        if path.stem.lower() in forbidden or re.search(r'"NoRedist"\s*:\s*true\b', source, re.I):
+            rejected.add(path.stem)
+    if rejected:
+        raise ValueError("Remove development or restricted plugins before packaging: " + ", ".join(sorted(rejected)))
+    print(f"Checked {len(descriptors)} staged plugin descriptors")
+
+
 def collect(archive: Path, project: Path, engine: Path, revision: str) -> dict[str, Path | bytes]:
     if not re.fullmatch(r"(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})", revision):
         raise ValueError("Supply the full packaging commit hash")
@@ -149,6 +177,7 @@ def collect(archive: Path, project: Path, engine: Path, revision: str) -> dict[s
     missing = PAYLOAD.difference(files)
     if missing:
         raise ValueError("Incomplete UAT archive, missing " + ", ".join(sorted(missing)))
+    check_plugins(archive, engine)
 
     files.update({
         "README.md": project / "docs/Unreal-Preview-Windows.md",

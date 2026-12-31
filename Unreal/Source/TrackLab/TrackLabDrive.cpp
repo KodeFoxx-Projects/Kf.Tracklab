@@ -99,6 +99,13 @@ UStaticMeshComponent* ATrackLabDrive::MakeMesh(UStaticMesh* Asset)
 void ATrackLabDrive::BeginPlay()
 {
     Super::BeginPlay();
+    if (bIsRival)
+    {
+        // Only the primary actor owns input, cameras, audio, scenery and time.
+        SetActorTickEnabled(false);
+        CreateFootprints();
+        return;
+    }
     Driver = GetWorld()->GetFirstPlayerController();
     IPlatformInputDeviceMapper::Get().GetOnInputDeviceConnectionChange().AddWeakLambda(this,
         [this](EInputDeviceConnectionState State, FPlatformUserId, FInputDeviceId)
@@ -149,6 +156,7 @@ void ATrackLabDrive::BeginPlay()
         UGameplayStatics::HasOption(Options,TEXT("Wet"));
     Wetness = bRaining ? 1.f : 0.f;
     bCircuit = Layout == TEXT("Indy") || Layout == TEXT("GP");
+    bRivalEnabled = bCircuit && FParse::Param(Args,TEXT("TrackLabRival"));
     Route.bGP = Layout == TEXT("GP");
     FParse::Value(Args, TEXT("TrackLabLaps="), RequestedLaps);
     RequestedLaps = FMath::Clamp(RequestedLaps,1,100);
@@ -214,6 +222,23 @@ void ATrackLabDrive::BeginPlay()
         }
     }
     Effects = GetWorld()->SpawnActor<ATrackLabEffects>();
+    CreateFootprints();
+    Audio = GetWorld()->SpawnActor<ATrackLabAudio>();
+    if (Audio) Audio->Follow(this);
+    if (Id.IsEmpty()) Id = Models[0];
+    int32 Index = 0;
+    while (Index < UE_ARRAY_COUNT(Models) && Id != Models[Index]) ++Index;
+    if (Index == UE_ARRAY_COUNT(Models) || !LoadModel(Index) || (bCircuit ? !Venue : !Wall))
+    {
+        UE_LOG(LogTemp, Error, TEXT("TrackLabDrive missing racer assets. Run the vehicle import first."));
+        Status = TEXT("Import the vehicle and barrier first");
+        bReady = false;
+        if (bTelemetry) RequestEngineExit(TEXT("Missing vehicle assets"));
+    }
+}
+
+void ATrackLabDrive::CreateFootprints()
+{
     Skids = GetWorld()->SpawnActor<ATrackLabSkids>();
     if (auto* Ink = LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Inspection/Range/Underside.Underside")))
     {
@@ -226,18 +251,6 @@ void ATrackLabDrive::BeginPlay()
             Patch->RegisterComponent();
             AmbientShadows.Add(Patch);
         }
-    }
-    Audio = GetWorld()->SpawnActor<ATrackLabAudio>();
-    if (Audio) Audio->Follow(this);
-    if (Id.IsEmpty()) Id = Models[0];
-    int32 Index = 0;
-    while (Index < UE_ARRAY_COUNT(Models) && Id != Models[Index]) ++Index;
-    if (Index == UE_ARRAY_COUNT(Models) || !LoadModel(Index) || (bCircuit ? !Venue : !Wall))
-    {
-        UE_LOG(LogTemp, Error, TEXT("TrackLabDrive missing racer assets. Run the vehicle import first."));
-        Status = TEXT("Import the vehicle and barrier first");
-        bReady = false;
-        if (bTelemetry) RequestEngineExit(TEXT("Missing vehicle assets"));
     }
 }
 
@@ -372,6 +385,7 @@ void ATrackLabDrive::StartTrial(bool bGuided)
 void ATrackLabDrive::ShowSelection(bool bVisible)
 {
     bSelecting = bVisible;
+    if (Rival) Rival->SetActorHiddenInGame(bVisible);
     if (bReady) PositionCamera();
 }
 
@@ -438,12 +452,16 @@ void ATrackLabDrive::ClearDebris()
 
 void ATrackLabDrive::EndPlay(const EEndPlayReason::Type Reason)
 {
+    if (IsValid(Rival)) Rival->Destroy();
     ClearDebris();
     if (IsValid(Camera)) Camera->Destroy();
     if (IsValid(Wildlife)) Wildlife->Destroy();
     if (IsValid(Crew)) Crew->Destroy();
-    if (IsValid(Venue)) Venue->Destroy();
-    IPlatformInputDeviceMapper::Get().GetOnInputDeviceConnectionChange().RemoveAll(this);
+    if (!bIsRival)
+    {
+        if (IsValid(Venue)) Venue->Destroy();
+        IPlatformInputDeviceMapper::Get().GetOnInputDeviceConnectionChange().RemoveAll(this);
+    }
     if (IsValid(Skids)) Skids->Destroy();
     if (IsValid(Effects)) Effects->Destroy();
     if (IsValid(Audio)) Audio->Destroy();
@@ -458,8 +476,55 @@ void ATrackLabDrive::RestartBenchmark()
     ResetRun();
 }
 
+void ATrackLabDrive::ResetRival()
+{
+    if (!bRivalEnabled || !bCircuit || !Venue)
+    {
+        if (IsValid(Rival)) Rival->Destroy();
+        Rival = nullptr;
+        return;
+    }
+    if (!IsValid(Rival))
+    {
+        Rival = GetWorld()->SpawnActorDeferred<ATrackLabDrive>(ATrackLabDrive::StaticClass(),
+            FTransform::Identity,this,nullptr,ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+        if (Rival)
+        {
+            Rival->bIsRival = true;
+            Rival->bCircuit = true;
+            Rival->Venue = Venue;
+            Rival->FinishSpawning(FTransform::Identity);
+        }
+    }
+    if (IsValid(Rival))
+    {
+        Rival->Route = Route;
+        Rival->bRaining = bRaining;
+        Rival->Wetness = Wetness;
+        Rival->SetActorHiddenInGame(bSelecting);
+        // Reuse loaded geometry on ordinary restarts. LoadModel includes a reset.
+        if (Rival->bReady && Rival->ModelIndex==ModelIndex) Rival->ResetRun();
+        else if (!Rival->LoadModel(ModelIndex))
+        {
+            Rival->Destroy();
+            Rival = nullptr;
+        }
+    }
+    if (!IsValid(Rival))
+    {
+        Rival = nullptr;
+        Status = TEXT("Rival unavailable");
+        UE_LOG(LogTemp,Error,TEXT("TrackLabRival failed to initialise car=%s"),*CarId);
+        if (bTelemetry) RequestEngineExit(TEXT("Missing rival"));
+        return;
+    }
+    UE_LOG(LogTemp,Display,TEXT("TrackLabRivalGrid car=%s gp=%d gap_m=%.3f player_s=%.4f rival_s=%.4f"),
+        *CarId,int32(Route.bGP),std::remainder(Rival->Road.DistanceM-Road.DistanceM,Route.LengthM()),Elapsed,Rival->Elapsed);
+}
+
 void ATrackLabDrive::ResetRun()
 {
+    Brain = {};
     ServiceTime = -1.;
     if (Crew) Crew->Hide();
     WildlifeEye = FVector::ZeroVector;
@@ -471,7 +536,7 @@ void ATrackLabDrive::ResetRun()
     ShotIndex = 0;
     if (bCircuit)
     {
-        Road = Route.Sample(-12.);
+        Road = Route.Sample(bIsRival ? -4. : -12.);
         Car.Reset(Model,Road.X,Road.Y,Road.YawRad);
         Route.ApplySurface(Car);
         NextSector = CompletedLaps = 0;
@@ -501,6 +566,21 @@ void ATrackLabDrive::ResetRun()
         if (bDemo) Car.SetSpeed((bRearTrial ? -1. : 1.)*(LaunchSpeed > 0. ? LaunchSpeed : 17.));
         Status = bBarrier ? TEXT("Offset strike") : TEXT("Free run");
     }
+    // Measure both authored skins once. A mirrored legacy right quarter
+    // keeps the left mesh, so reflect its centre across the car as well.
+    for (int32 I=0; I<2; ++I)
+    {
+        const FVisual* Quarter = Visuals.Find(I ? TEXT("HurtCornerR") : TEXT("HurtCornerL"));
+        const bool bMirror = I && !Quarter;
+        if (bMirror) Quarter = Visuals.Find(TEXT("MirrorCornerR"));
+        if (!Quarter) continue;
+        const FBox Bounds = Quarter->Mesh->GetStaticMesh()->GetBoundingBox();
+        auto& Hinge = Car.FrontPanels[I];
+        Hinge.HalfX = .01*Bounds.GetExtent().X;
+        Hinge.HalfY = .01*Bounds.GetExtent().Y;
+        Hinge.CentreX = .01*Bounds.GetCenter().X;
+        Hinge.CentreY = (bMirror ? -.01 : .01)*Bounds.GetCenter().Y;
+    }
     Barriers.Reset();
     if (Wall)
     {
@@ -519,6 +599,8 @@ void ATrackLabDrive::ResetRun()
         Barriers.Add({3,Sign*180.,0.,.20,30.,0.});
     }
     PositionVehicle();
+    if (bIsRival) return;
+    ResetRival();
     PositionCamera();
     if (bTelemetry && !bCircuit)
     {
@@ -607,7 +689,7 @@ void ATrackLabDrive::PositionVehicle()
     const bool bRight = Damage.PrimaryFront==1;
     const EBodySkin Front = Damage.Body[Damage.PrimaryFront];
     const bool bSplit = Visuals.Contains(BodySlots[0][0]);
-    auto Pose = [&](FName Part, bool bShow, bool bFlip = false, bool bMount = false)
+    auto Pose = [&](FName Part, bool bShow, bool bFlip = false, bool bMount = false, int32 Panel = INDEX_NONE)
     {
         if (const FVisual* V = Visuals.Find(Part))
         {
@@ -616,6 +698,16 @@ void ATrackLabDrive::PositionVehicle()
             // when the damaged replacement is the mesh currently on screen.
             if (!bShow && !bMount) return;
             const FVector Mirror(1,bFlip ? -1 : 1,1);
+            if (Panel!=INDEX_NONE && Car.FrontPanels[Panel].Angle!=0.)
+            {
+                const auto& Hinge = Car.FrontPanels[Panel];
+                const FVector Pin = 100.*FVector(Hinge.CentreX+Hinge.PivotX,Hinge.CentreY+Hinge.PivotY,0.);
+                const FQuat Swing(FVector::UpVector,Hinge.Angle);
+                const FVector Mount = V->Centre*Mirror+Pin-Swing.RotateVector(Pin);
+                V->Mesh->SetWorldTransform(FTransform(Attitude.Quaternion()*Swing,
+                    Chassis+Attitude.RotateVector(Mount),Mirror));
+                return;
+            }
             V->Mesh->SetWorldTransform(FTransform(Attitude,Chassis + Attitude.RotateVector(V->Centre * Mirror), Mirror));
         }
     };
@@ -637,11 +729,11 @@ void ATrackLabDrive::PositionVehicle()
     Pose(TEXT("HurtLampL"),LampL==ELampStage::Failed);
     Pose(TEXT("HurtLampR"),LampR==ELampStage::Failed);
     Pose(TEXT("MirrorLampR"),LampR==ELampStage::Failed,true);
-    Pose(TEXT("CornerL"),Damage.Body[0]==EBodySkin::Clean,false,true);
-    Pose(TEXT("CornerR"),Damage.Body[1]==EBodySkin::Clean,false,true);
-    Pose(TEXT("HurtCornerL"),Damage.Body[0]==EBodySkin::Dented);
-    Pose(TEXT("HurtCornerR"),Damage.Body[1]==EBodySkin::Dented);
-    Pose(TEXT("MirrorCornerR"),Damage.Body[1]==EBodySkin::Dented,true);
+    Pose(TEXT("CornerL"),Damage.Body[0]==EBodySkin::Clean,false,true,0);
+    Pose(TEXT("CornerR"),Damage.Body[1]==EBodySkin::Clean,false,true,1);
+    Pose(TEXT("HurtCornerL"),Damage.Body[0]==EBodySkin::Dented,false,false,0);
+    Pose(TEXT("HurtCornerR"),Damage.Body[1]==EBodySkin::Dented,false,false,1);
+    Pose(TEXT("MirrorCornerR"),Damage.Body[1]==EBodySkin::Dented,true,false,1);
     Pose(TEXT("LooseLampL"), false);
     Pose(TEXT("LooseLampR"), false);
     Pose(TEXT("LooseCornerL"), false);
@@ -727,6 +819,15 @@ void ATrackLabDrive::ReleasePart(FName Name, const FRaceImpact& Hit, float MassK
     {
         Rotation += Pose.GetUnitAxis(EAxis::Y) * (Car.Wheels[Hit.Corner].RimMps / Car.Spec.WheelRadius);
     }
+    else if (Hit.Corner<2 && Name==(Hit.Corner ? TEXT("CornerR") : TEXT("CornerL")))
+    {
+        const auto& Hinge = Car.FrontPanels[Hit.Corner];
+        const FVector Axis = Pose.GetUnitAxis(EAxis::Z);
+        const FVector SizeM = .01*Solid->GetUnscaledBoxExtent();
+        const double LooseI = MassKg*(SizeM.X*SizeM.X+SizeM.Y*SizeM.Y)/3.;
+        const double Spin = FVector::DotProduct(Rotation,Axis);
+        Rotation += Axis*(Hinge.ReleaseRate(Spin,LooseI)-Spin);
+    }
     Solid->SetPhysicsAngularVelocityInRadians(Rotation);
     Debris.Add(Loose);
     ++PartsReleased;
@@ -739,13 +840,19 @@ void ATrackLabDrive::Contact(const FRaceImpact& Hit)
 {
     if (Audio) Audio->Contact(Hit);
     const FRaceWheel& Wheel = Car.Wheels[Hit.Corner];
-    UE_LOG(LogTemp, Display, TEXT("TrackLabImpact t=%.4f barrier=%d corner=%d speed_mps=%.4f impulse_ns=%.2f work_j=%.2f crush_mm=%.2f toe_deg=%.3f panel=%d lamp=%d grille=%d wheel=%d"),
+    UE_LOG(LogTemp, Display, TEXT("TrackLabImpact t=%.4f barrier=%d corner=%d speed_mps=%.4f impulse_ns=%.2f work_j=%.2f crush_mm=%.2f toe_deg=%.3f panel=%d lamp=%d grille=%d wheel=%d role=%s vehicle=%d loss_j=%.2f"),
         Elapsed,Hit.BarrierId,Hit.Corner,Hit.ClosingMps,Hit.ImpulseNs,Hit.AbsorbedJ,Hit.CrushM*1000.,Degrees(Wheel.ToeRad),
-        int32(Hit.bPanelReleased),int32(Hit.bLampReleased),int32(Hit.bGrilleReleased),int32(Hit.bWheelReleased));
+        int32(Hit.bPanelReleased),int32(Hit.bLampReleased),int32(Hit.bGrilleReleased),int32(Hit.bWheelReleased),
+        bIsRival ? TEXT("rival") : TEXT("player"),int32(Hit.bVehicle),Hit.LostJ);
     if (FirstHit < 0.) FirstHit = Elapsed;
+    const int32 FirstPiece = Debris.Num();
     if (Hit.Corner < 2)
     {
-        if (Hit.bPanelReleased) ReleasePart(Hit.Corner ? TEXT("CornerR") : TEXT("CornerL"),Hit,5.6f);
+        const auto& Hinge = Car.FrontPanels[Hit.Corner];
+        if (Hinge.Limit!=0.)
+            UE_LOG(LogTemp,Display,TEXT("TrackLabHinge corner=%d angle_deg=%.3f rate_rad_s=%.4f hinge_j=%.4f released=%d"),
+                Hit.Corner,Degrees(Hinge.Angle),Hinge.Rate,Hit.HingeJ,int32(Hit.bPanelReleased));
+        if (Hit.bPanelReleased) ReleasePart(Hit.Corner ? TEXT("CornerR") : TEXT("CornerL"),Hit,float(FPanelHinge::MassKg));
         if (Hit.bLampReleased) ReleasePart(Hit.Corner ? TEXT("LampR") : TEXT("LampL"),Hit,1.4f);
         if (Hit.bGrilleReleased) ReleasePart(TEXT("Lip"),Hit,3.8f);
     }
@@ -755,6 +862,8 @@ void ATrackLabDrive::Contact(const FRaceImpact& Hit)
         if (Rear) PartsReleased += TrackLab::ReleaseRearFragments(*Rear->Mesh, Model, Hit, Debris, Released);
     }
     if (Hit.bWheelReleased) ReleasePart(Wheels[Hit.Corner],Hit,24.f);
+    if (Audio)
+        for (int32 I=FirstPiece; I<Debris.Num(); ++I) Audio->WatchDebris(Debris[I]);
     // A centred impact can generate two events in the same step. Summarise
     // the persistent damage instead of reporting only the last event.
     const FDamagePose Damage(Car);
@@ -881,8 +990,9 @@ void ATrackLabDrive::UpdateLap(double PreviousM)
         {
             ++CompletedLaps;
             LastLap = Elapsed - LapStart;
-            UE_LOG(LogTemp, Display, TEXT("TrackLabLap car=%s layout=%s lap=%d length_m=%.3f seconds=%.4f max_offset_m=%.3f"),
-                *CarId,Route.bGP ? TEXT("GP") : TEXT("Indy"),CompletedLaps,Length,LastLap,MaxOffset);
+            UE_LOG(LogTemp, Display, TEXT("%s car=%s layout=%s lap=%d length_m=%.3f seconds=%.4f max_offset_m=%.3f"),
+                bIsRival ? TEXT("TrackLabRivalLap") : TEXT("TrackLabLap"),*CarId,
+                Route.bGP ? TEXT("GP") : TEXT("Indy"),CompletedLaps,Length,LastLap,MaxOffset);
         }
         NextSector = 1;
         LapStart = Elapsed;
@@ -899,12 +1009,19 @@ void ATrackLabDrive::Evidence()
 {
     if (!bTelemetry) return;
     const double Age = FirstHit < 0. ? -1. : Elapsed-FirstHit;
-    if (Elapsed-LastTrace >= .099 || !Car.Impacts.empty())
+    if (Elapsed-LastTrace >= .099 || !Car.Impacts.empty() || (Rival && !Rival->Car.Impacts.empty()))
     {
         LastTrace = Elapsed;
         const FRaceWheel& W = Car.Wheels[0];
         UE_LOG(LogTemp, Display, TEXT("TrackLabRun car=%s t=%.4f age=%.4f x=%.4f y=%.4f yaw=%.4f speed=%.4f toe=%.4f steer=%.4f load=%.2f wear=%.6f parts=%d"),
             *CarId,Elapsed,Age,Car.X,Car.Y,Degrees(Car.YawRad),Car.SpeedMps,Degrees(W.ToeRad),Degrees(Car.SteeringRad),W.LoadN,W.Wear,Debris.Num());
+        if (Rival)
+        {
+            const double Gap = std::remainder(Rival->Road.DistanceM-Road.DistanceM,Route.LengthM());
+            UE_LOG(LogTemp,Display,TEXT("TrackLabRival t=%.4f gap_m=%.3f offset_m=%.3f speed_mps=%.3f pass_side=%d following=%d laps=%d parts=%d"),
+                Rival->Elapsed,Gap,Rival->Road.OffsetM,Rival->Car.SpeedMps,Rival->Brain.PassSide,
+                int32(Rival->Brain.bFollowing),Rival->CompletedLaps,Rival->PartsReleased);
+        }
         for (int32 I=0; I<Debris.Num(); ++I)
         {
             if (!IsValid(Debris[I])) continue;
@@ -1049,6 +1166,7 @@ void ATrackLabDrive::Tick(float DeltaSeconds)
         Driver->WasInputKeyJustPressed(EKeys::Gamepad_DPad_Right))) StartService();
     if (ServiceTime>=0.)
     {
+        if (Rival) AdvanceSession(FMath::Min(double(DeltaSeconds),.1),true);
         Service(DeltaSeconds);
         return;
     }
@@ -1097,14 +1215,61 @@ void ATrackLabDrive::Tick(float DeltaSeconds)
         return;
     }
     const double Dt = FMath::Min(double(DeltaSeconds),.1);
+    AdvanceSession(Dt,false);
+    if (Wildlife) Wildlife->Advance(Car,Dt);
+    FinishStep(Dt);
+    PositionCamera();
+    if (Effects) Effects->Step(Car,Camera->GetActorTransform(),Road.Z,Dt,Wetness,
+        Rival ? &Rival->Car : nullptr,Rival ? Rival->Road.Z : 0.);
+    Evidence();
+    if (bTelemetry && (Elapsed >= EndTime || (FirstHit >= 0. && Elapsed-FirstHit >= 3.3) ||
+        (bCircuit && CompletedLaps >= RequestedLaps && Elapsed - LapStart > .2)))
+    {
+        UE_LOG(LogTemp, Display, TEXT("TrackLabEnd t=%.4f impact=%.4f shots=%d parts=%d"),Elapsed,FirstHit,ShotIndex,PartsReleased);
+        RequestEngineExit(TEXT("TrackLab trial complete"));
+    }
+    if (bDemo && !bTelemetry && FirstHit >= 0. && Elapsed-FirstHit > 3.0)
+    {
+        bDemo = false;
+        CameraMode = 0;
+    }
+}
+
+void ATrackLabDrive::AdvanceSession(double Dt, bool bInService)
+{
     if (bCircuit) Route.ApplySurface(Car);
     Wetness = FMath::FInterpConstantTo(Wetness,bRaining ? 1.f : 0.f,float(Dt),.28f);
     for (auto& W : Car.Wheels) W.Wetness = Wetness;
     if (Surface) Surface->SetScalarParameterValue(TEXT("Wetness"),Wetness);
-    const FRaceInput Input = Controls();
     if (bCircuit && Venue) Venue->NearbyBarriers(Car,Barriers);
-    Car.Advance(Dt,Input,Barriers.GetData(),Barriers.Num());
-    if (Wildlife) Wildlife->Advance(Car,Dt);
+    if (!Rival)
+    {
+        Car.Advance(Dt,Controls(),Barriers.GetData(),Barriers.Num());
+        return;
+    }
+    Route.ApplySurface(Rival->Car);
+    Rival->Wetness = Wetness;
+    Rival->bRaining = bRaining;
+    for (auto& W : Rival->Car.Wheels) W.Wetness = Wetness;
+    Venue->NearbyBarriers(Rival->Car,Rival->Barriers);
+    const FRaceInput Other = Rival->Brain.Controls(Route,Rival->Car,Rival->Road,Car,Road,Dt);
+    if (bInService)
+    {
+        // The player is stationary inside the protected service box. The
+        // rival's lap continues while the crew owns the parked vehicle.
+        Rival->Car.Advance(Dt,Other,Rival->Barriers.GetData(),Rival->Barriers.Num());
+    }
+    else
+    {
+        const FRaceInput Input = bDemo ? Brain.Controls(Route,Car,Road,Rival->Car,Rival->Road,Dt,false) : Controls();
+        FRaceDynamics::AdvancePair(Dt,Car,Input,Rival->Car,Other,{Barriers.GetData(),Barriers.Num()},
+            {Rival->Barriers.GetData(),Rival->Barriers.Num()});
+    }
+    Rival->FinishStep(Dt);
+}
+
+void ATrackLabDrive::FinishStep(double Dt)
+{
     Elapsed += Dt;
     if (bCircuit)
     {
@@ -1133,19 +1298,5 @@ void ATrackLabDrive::Tick(float DeltaSeconds)
         }
         PositionVehicle();
     }
-    PositionCamera();
     if (Skids) Skids->Step(Car,bCircuit ? &Route : nullptr,nullptr,Dt,Venue);
-    if (Effects) Effects->Step(Car,Camera->GetActorTransform(),Road.Z,Dt,Wetness);
-    Evidence();
-    if (bTelemetry && (Elapsed >= EndTime || (FirstHit >= 0. && Elapsed-FirstHit >= 3.3) ||
-        (bCircuit && CompletedLaps >= RequestedLaps && Elapsed - LapStart > .2)))
-    {
-        UE_LOG(LogTemp, Display, TEXT("TrackLabEnd t=%.4f impact=%.4f shots=%d parts=%d"),Elapsed,FirstHit,ShotIndex,PartsReleased);
-        RequestEngineExit(TEXT("TrackLab trial complete"));
-    }
-    if (bDemo && !bTelemetry && FirstHit >= 0. && Elapsed-FirstHit > 3.0)
-    {
-        bDemo = false;
-        CameraMode = 0;
-    }
 }

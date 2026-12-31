@@ -23,18 +23,18 @@ double HalfWidth(double Radius, bool bFront)
     }
 }
 
-double Deposit(const FRaceWheel& W, double StaticN, double Speed)
+double Deposit(const FRaceWheel& W, double StaticN)
 {
-    if (W.bWheelReleased || W.LoadN<20. || W.SlipWorkJ<=0. || Speed<.6 ||
+    const auto& Slip = W.PeakSlip;
+    if (W.bWheelReleased || Slip.LoadN<20. || Slip.WorkJ<=0. ||
         (W.Surface!=ERaceSurface::Asphalt && W.Surface!=ERaceSurface::Kerb)) return 0.;
     // Work is per 120 Hz physics step. Dividing by normal load and step time
     // gives a sliding speed equivalent, independent of render frame rate.
-    const double Scrub = W.SlipWorkJ / (W.LoadN*FRaceDynamics::StepSeconds);
-    const double Side = FMath::SmoothStep(.075,.245,FMath::Abs(W.SlipAngleRad));
-    const bool bLocked = W.BrakeN>0. && Speed>2. && FMath::Abs(W.RimMps)<.08*Speed;
-    const double Along = bLocked ? 1. : FMath::SmoothStep(.11,.42,FMath::Abs(W.SlipRatio));
+    const double Scrub = Slip.WorkJ / (Slip.LoadN*FRaceDynamics::StepSeconds);
+    const double Side = FMath::SmoothStep(.075,.245,FMath::Abs(Slip.AngleRad));
+    const double Along = Slip.bLocked ? 1. : FMath::SmoothStep(.11,.42,FMath::Abs(Slip.Ratio));
     const double Water = 1.-FMath::SmoothStep(0.,.20,W.Wetness);
-    const double Pressure = FMath::Sqrt(FMath::Clamp(W.LoadN/StaticN,0.,1.4));
+    const double Pressure = FMath::Sqrt(FMath::Clamp(Slip.LoadN/StaticN,0.,1.4));
     return FMath::Min(.87,.86*FMath::Max(Side,Along)*FMath::SmoothStep(.18,2.1,Scrub)*Pressure*Water);
 }
 
@@ -166,21 +166,31 @@ void ATrackLabSkids::Step(const TrackLab::FRaceDynamics& Car, const TrackLab::FR
         auto& Last = Trails[I];
         const auto& Wheel = Car.Wheels[I];
         const double StaticN = 4.903325*Car.Spec.MassKg*(I<2 ? Car.Spec.FrontShare : 1.-Car.Spec.FrontShare);
-        const double Alpha = Deposit(Wheel,StaticN,Car.SpeedMps);
+        const double Current = Deposit(Wheel,StaticN);
+        // A rotating corner may scrub hard before crossing the 10 cm stamp
+        // interval. Keep the peak until stamped, but never across a long stop.
+        Last.IdleSeconds = Current>0. ? 0. : Last.IdleSeconds+Dt;
+        const double Alpha = FMath::Max(Current,Last.PendingAlpha);
         const double Setback = .25*FMath::Abs(Wheel.ToeRad);
         const FVector Centre = FVector(Car.X,Car.Y,0.) +
             Forward*((I<2 ? 1. : -1.)*(.5*Car.Spec.Wheelbase-Setback)) +
             Right*((I%2 ? 1. : -1.)*(.5*Car.Spec.TrackWidth+.5*Setback));
         const FVector Delta = Centre-Last.Centre;
         const double Length = Delta.Size();
-        const bool bJump = Length>FMath::Min(6.,1.5+2.*Car.SpeedMps*Dt);
-        if (Wheel.bWheelReleased || Wheel.LoadN<20. || bJump || (Alpha<=0. && Last.Alpha<=0.))
+        const double Speed = FMath::Max(Car.SpeedMps,Wheel.PeakSlip.SpeedMps);
+        const bool bJump = Length>FMath::Min(6.,1.5+2.*Speed*Dt);
+        if (Wheel.bWheelReleased || Wheel.LoadN<20. || bJump || Last.IdleSeconds>.2 ||
+            (Alpha<=0. && Last.Alpha<=0.))
         {
             Last = {};
             Last.Centre = Centre;
             continue;
         }
-        if (Length<.10) continue;
+        if (Length<.10)
+        {
+            Last.PendingAlpha = Alpha;
+            continue;
+        }
         // Follow the swept footprint even if the car is sliding broadside.
         const FVector Axis(-Delta.Y/Length,Delta.X/Length,0.);
         const double Width = HalfWidth(Car.Spec.WheelRadius,I<2);

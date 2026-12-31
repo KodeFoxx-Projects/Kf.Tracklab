@@ -1,7 +1,9 @@
 #include "TrackLabAudio.h"
 
 #include "TrackLabDrive.h"
+#include "RaceSafety.h"
 #include "Components/AudioComponent.h"
+#include "Components/PrimitiveComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
@@ -25,6 +27,7 @@ FControls FControls::Read(const FRaceDynamics& Car, int32 Count, bool bCabin, do
     C.Cabin = bCabin ? 1. : 0.;
     C.Gain = Unit(Level);
     C.Speed = Unit(Car.SpeedMps / 65.);
+    for (int32 S = 0; S < 2; ++S) C.Scrape[S] = std::sqrt(Unit(Car.ScrapeW[S] / 70000.));
     const double Rolling = Unit(Car.SpeedMps / 12.);
     double Effort = 0.;
     for (int32 I = 0; I < 4; ++I)
@@ -77,12 +80,32 @@ void FStrikes::Add(const FRaceImpact& Impact)
     const double Along = std::abs(Impact.VelocityX * Impact.NormalY - Impact.VelocityY * Impact.NormalX);
     const double Glancing = !Impact.bVehicle && Impact.ClosingMps > 0. ?
         Unit((Along / Impact.ClosingMps - 1.6) / 1.8) : 0.;
-    const double Thud = Strength * (1. - .66 * Glancing);
+    // The range's offset stack is rubber, the circuit's outer rails are
+    // rolled steel. Pit wall and range perimeter use the hard wall response.
+    const bool bTyres = !Impact.bVehicle && Impact.BarrierId == 1;
+    const bool bRail = !Impact.bVehicle && Impact.BarrierId >= 1000 && Impact.BarrierId < FRaceSafety::PitWall;
+    const double Body = bTyres ? .70 : bRail ? .82 : Impact.bVehicle ? .90 : 1.;
+    const double Thud = Strength * Body * (1. - .66 * Glancing);
+    const double Edge = std::sqrt(Unit(Impact.PeakLoadN / 180000.)) * Strength;
+    Attack[S] = Unit(Attack[S] + Edge * (bTyres ? .14 : Impact.bVehicle ? .60 : 1.));
+    Metal[S] = Unit(Metal[S] + Strength * (bRail ? 1. : Impact.bVehicle ? .42 : 0.));
     Hit[S] = Unit(Hit[S] + Thud);
     Hit[1-S] = Unit(Hit[1-S] + .42 * Thud);
     Graze[S] = Unit(Graze[S] + Strength * Glancing);
     if (Impact.bPanelReleased || Impact.bWheelReleased || Impact.bLampReleased || Impact.bGrilleReleased)
         Loose[S] = Unit(Loose[S] + Strength);
+}
+
+void FStrikes::Bounce(bool bRight, double ImpulseNs, double MassKg, double DistanceM)
+{
+    // Ignore support impulses and coalesce multiple contact points from
+    // one bounce. Light lenses clink, heavier panels and wheels knock.
+    if (!(MassKg > 0.) || !(ImpulseNs > .65 * MassKg)) return;
+    const double Strength = Unit(ImpulseNs / std::sqrt(120. * MassKg)) / (1. + DistanceM*DistanceM / 196.);
+    const double Bright = Unit((7. - MassKg) / 7.);
+    const int32 S = bRight ? 1 : 0;
+    Clink[S] = std::max(Clink[S], Strength * Bright);
+    Knock[S] = std::max(Knock[S], Strength * (1. - .65 * Bright));
 }
 
 void FGenerator::Render(const FControls& T, const FStrikes& Events, int16* Out, int32 Frames)
@@ -99,17 +122,14 @@ void FGenerator::Render(const FControls& T, const FStrikes& Events, int16* Out, 
     for (int32 S = 0; S < 2; ++S)
     {
         auto& C = Side[S];
-        if (T.Gain <= 0.)
-        {
-            C.KnockDelay = 0;
-            continue;
-        }
+        if (T.Gain <= 0.) continue;
         C.Hit = Unit(C.Hit + Events.Hit[S]);
         C.Loose = Unit(C.Loose + Events.Loose[S]);
         C.Graze = Unit(C.Graze + Events.Graze[S]);
-        // A torn panel or wheel lands after the primary strike. Keep the
-        // delay in audio frames so it is independent of the display rate.
-        if (Events.Loose[S] > 0. && !C.KnockDelay) C.KnockDelay = Rate / 8;
+        C.Attack = Unit(C.Attack + Events.Attack[S]);
+        C.Metal = Unit(C.Metal + Events.Metal[S]);
+        C.Knock = std::max(C.Knock, Events.Knock[S]);
+        C.Clink = std::max(C.Clink, Events.Clink[S]);
     }
     constexpr double Cycle = 6.283185307179586;
     for (int32 I = 0; I < Frames; ++I)
@@ -167,10 +187,17 @@ void FGenerator::Render(const FControls& T, const FStrikes& Events, int16* Out, 
             C.Roof += Tone * C.RoofVelocity;
             const double Patter = Rain * (1. - .68 * Unit(1.6 * Speed)) *
                 (.27 * C.Roof + .036 * (C.Mid - C.Low) + .009 * (Noise - C.Mid));
-            if (C.KnockDelay > 0 && --C.KnockDelay == 0) C.Knock = C.Loose;
+            C.Scrape += (T.Scrape[S] > C.Scrape ? .002 : .00035) * (T.Scrape[S] - C.Scrape);
+            const double Rasp = std::max(C.Graze, C.Scrape);
             const double Contact = C.Hit * (4.1 * C.Low + .48 * C.Mid) + .23 * C.Loose * (Noise - C.Mid)
-                                 + C.Graze * (.18 * (Noise - C.Mid) + .27 * (C.Mid - C.Low) + .13 * C.Squeal)
+                                 + Rasp * (.18 * (Noise - C.Mid) + .27 * (C.Mid - C.Low) + .13 * C.Squeal)
+                                 + C.Attack * (.38 * Noise + .32 * C.Mid)
+                                 + C.Metal * (.21 * C.Band + .31 * (C.Mid - C.Low))
+                                 + C.Clink * (.29 * (Noise - C.Mid) + .17 * C.Squeal)
                                  + C.Knock * (1.8 * C.Low + .65 * C.Mid);
+            C.Attack *= .9987;
+            C.Metal *= .99986;
+            C.Clink *= .9993;
             C.Hit *= .99979;
             C.Graze *= .99991;
             C.Loose *= .999875;
@@ -201,6 +228,12 @@ void UTrackLabMotorWave::Strike(const TrackLab::FRaceImpact& Impact)
 {
     FScopeLock Lock(&Guard);
     if (Target.Gain > 0.) Pending.Add(Impact);
+}
+
+void UTrackLabMotorWave::Bounce(bool bRight, double ImpulseNs, double MassKg, double DistanceM)
+{
+    FScopeLock Lock(&Guard);
+    if (Target.Gain > 0.) Pending.Bounce(bRight, ImpulseNs, MassKg, DistanceM);
 }
 
 int32 UTrackLabMotorWave::OnGeneratePCMAudio(TArray<uint8>& OutAudio, int32 NumSamples)
@@ -250,7 +283,7 @@ void ATrackLabAudio::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
     const ATrackLabDrive* Source = Vehicle.Get();
-    const bool bActive = Source && Source->bReady && !Source->bControlsBlocked && FApp::HasFocus();
+    const bool bActive = Source && Source->bReady && !Source->bControlsBlocked && !Source->bPadLost && FApp::HasFocus();
     APlayerController* PC = GetWorld()->GetFirstPlayerController();
     if (bActive && PC)
     {
@@ -276,6 +309,29 @@ void ATrackLabAudio::Tick(float DeltaSeconds)
 void ATrackLabAudio::Contact(const TrackLab::FRaceImpact& Hit)
 {
     if (Wave && !bMuted && Volume > 0 && FApp::HasFocus()) Wave->Strike(Hit);
+}
+
+void ATrackLabAudio::WatchDebris(AActor* Piece)
+{
+    if (!Wave || !IsValid(Piece)) return;
+    if (auto* Body = Cast<UPrimitiveComponent>(Piece->GetRootComponent()))
+    {
+        Body->SetNotifyRigidBodyCollision(true);
+        Body->OnComponentHit.AddDynamic(this, &ATrackLabAudio::OnDebrisHit);
+    }
+}
+
+void ATrackLabAudio::OnDebrisHit(UPrimitiveComponent* Piece, AActor*, UPrimitiveComponent*,
+                                 FVector NormalImpulse, const FHitResult&)
+{
+    const auto* Source = Vehicle.Get();
+    if (!Wave || !Source || Source->bControlsBlocked || Source->bPadLost ||
+        bMuted || !Volume || !FApp::HasFocus() || !IsValid(Piece)) return;
+    const auto& Car = Source->Car;
+    const FVector Position = Piece->GetComponentLocation() * .01;
+    const double X = Position.X - Car.X, Y = Position.Y - Car.Y;
+    const bool bRight = Y * std::cos(Car.YawRad) - X * std::sin(Car.YawRad) > 0.;
+    Wave->Bounce(bRight, NormalImpulse.Size() * .01, Piece->GetMass(), std::hypot(X,Y));
 }
 
 void ATrackLabAudio::AdjustVolume(int32 DeltaPercent)

@@ -24,6 +24,6 @@ struct FRaceRoute
     FRacePoint Sample(double DistanceM, double OffsetM = 0.) const;
     FRacePoint Project(double X, double Y) const;
     FRacePoint ApplySurface(FRaceDynamics& Car) const;
-    FRaceInput Guide(const FRaceDynamics& Car, double TargetMps = 22.) const;
+    FRaceInput Guide(const FRaceDynamics& Car, double TargetMps = 22., double OffsetM = 0.) const;
 };
 }

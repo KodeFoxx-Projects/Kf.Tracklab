@@ -25,7 +25,79 @@ def _materials():
                 ('Tyre grain',(.017,.015,.013),.01,.71)]]
 
 
-def _split(obj, slots, target, out, advance, length, width, severity, seed):
+def _laminate(sheet, rim, rest, frame, out, along, seed):
+    """Build the underside and recessed pressing from opposite sides of the split."""
+    rng = Random(seed+137)
+    points, faces, slots = [], [], []
+    def vertex(p):
+        points.append(p)
+        return len(points)-1
+    def face(indices,slot):
+        faces.append(indices)
+        slots.append(slot)
+    # Keep a nearly continuous liner beneath the paint. The bonded ribs turn
+    # diagonally across it. Each fold uses the actual pre-tear vertex positions.
+    def rib_distance(u,t):
+        return abs((u+.32*t+.025*sin(9*t)+.06)%.245-.1225)
+    deck, under, edge, seal = {}, {}, {}, {}
+    for v,p in rest.items():
+        u,t,_ = frame(p)
+        rib = rib_distance(u,t)
+        height = .009*max(0.,1.-rib/.062)
+        deck[v] = vertex(p-out*(.026+.009*u-height+.004*sin(u*13.+t*9.)))
+        edge[v] = vertex(p-out*.0005)
+        seal[v] = vertex(p-out*(.0045+.001*sin(53*u+16*t)))
+        # A second ply bends with the released sheet instead of hovering
+        # inside the opening. Peel its last few millimetres at isolated spots.
+        n = v.normal if v.normal.dot(out)>0 else -v.normal
+        depth = .0038+.004*max(0.,sin(15*u+6*t))*max(0.,u)
+        under[v] = vertex(v.co-n*depth)
+    for f in sheet:
+        u,t,_ = frame(sum((rest[v] for v in f.verts),Vector())/len(f.verts))
+        rib = rib_distance(u,t)
+        face([deck[v] for v in f.verts],0 if rib<.035 else 1)
+        face([under[v] for v in reversed(list(f.verts))],1)
+    top = {}
+    for e in rim:
+        a,b = e.verts
+        for v in e.verts:
+            if v not in top:
+                top[v] = vertex(v.co)
+        face([edge[a],edge[b],seal[b],seal[a]],2 if rng.random()<.21 else 0)
+        face([seal[a],seal[b],deck[b],deck[a]],0)
+        face([top[a],top[b],under[b],under[a]],0 if rng.random()<.83 else 2)
+        # Short broken bundles have two bends and taper to a strand. A few
+        # remain under tension between the peeled laminate and the inner skin.
+        if rng.random()>.15 or e.calc_length()<.004:
+            continue
+        tangent = (a.co-b.co).normalized()
+        for j in range(rng.randint(1,3)):
+            k = rng.uniform(.14,.86)
+            root = a.co.lerp(b.co,k)
+            mate = rest[a].lerp(rest[b],k)
+            reach = (mate-root).length
+            tip = (mate if .009<reach<.051 and j==0 else
+                   root+along*rng.uniform(.005,.021)-out*rng.uniform(.006,.026))
+            w = tangent*rng.uniform(.00025,.00072)
+            strip = []
+            for t in (0.,.38,.75,1.):
+                p = root.lerp(tip,t)-out*(.004*sin(t*3.1416))
+                half = w*(1.-t*.82)
+                strip.extend((vertex(p-half),vertex(p+half)))
+                if len(strip)>2:
+                    face([strip[-4],strip[-3],strip[-1],strip[-2]],2 if j==0 else 0)
+    mesh = bpy.data.meshes.new('Bonded shell and inner pressing')
+    mesh.from_pydata(points,[],faces)
+    for mat in _materials()[:3]:
+        mesh.materials.append(mat)
+    mesh.polygons.foreach_set('material_index',slots)
+    mesh.update()
+    obj = bpy.data.objects.new(mesh.name,mesh)
+    obj['race_part'] = 'CornerL' if seed==119 else 'Body'
+    bpy.context.scene.collection.objects.link(obj)
+
+
+def _split(obj, slots, target, out, advance, length, width, severity, seed, lined=False):
     """Unzip three sides of an irregular tongue. Leave its root welded."""
     rng = Random(seed)
     if obj.data.users>1:
@@ -73,6 +145,18 @@ def _split(obj, slots, target, out, advance, length, width, severity, seed):
     if not boundary:
         bm.free()
         return 0
+    if lined:
+        # Round staircase corners before either side moves. Both edges now
+        # follow the same break without the regular teeth of the source grid.
+        neighbors = {}
+        for e in boundary:
+            for v in e.verts:
+                neighbors.setdefault(v,[]).append(e.other_vert(v))
+        for _ in range(2):
+            moved = {v:v.co.lerp((ns[0].co+ns[1].co)*.5,.51)
+                     for v,ns in neighbors.items() if len(ns)==2}
+            for v,p in moved.items():
+                v.co = p
     # Preserve the last strip as a hinge, even where an edge has already gone.
     def pos(e):
         return frame((e.verts[0].co+e.verts[1].co)*.5)[0]
@@ -94,6 +178,10 @@ def _split(obj, slots, target, out, advance, length, width, severity, seed):
     anchor = (hinge.verts[0].co+hinge.verts[1].co)*.5
     axis = (across+along*.097).normalized()
     angle = -(.26+.74*severity)
+    if lined:
+        bm.faces.index_update()
+        rest = {v:v.co.copy() for v in sorted(verts,key=lambda v:v.index)}
+        angle *= .78
     for v in sorted(verts,key=lambda v:v.index):
         if any(f not in selected for f in v.link_faces):
             continue
@@ -103,7 +191,16 @@ def _split(obj, slots, target, out, advance, length, width, severity, seed):
         rot = Quaternion(axis,turn*angle)
         v.co = anchor + rot @ (v.co-anchor)
         if v in broken:
-            v.co += (out*rng.uniform(-.003,.003)+along*rng.uniform(-.002,.002))*turn
+            v.co += (out*rng.uniform(-.003,.003)+along*rng.uniform(-.002,.002))*turn*(.37 if lined else 1.)
+    if lined:
+        bm.normal_update()
+        _laminate(sorted(selected,key=lambda f:f.index),rim,rest,frame,out,along,seed)
+        bm.transform(obj.matrix_world.inverted())
+        bm.normal_update()
+        bm.to_mesh(obj.data)
+        bm.free()
+        obj.data.update()
+        return len(sever)
     mesh = obj.data
     offset = len(mesh.materials)
     for mat in _materials()[:3]:
@@ -165,7 +262,7 @@ def _split(obj, slots, target, out, advance, length, width, severity, seed):
     return count
 
 
-def _rub(scene,objects,target,out,axis,length,width,group,seed):
+def _rub(scene,objects,target,out,axis,length,width,group,seed,chips=False):
     """Dab sheared contact streaks only on actual, exposed painted surfaces."""
     points,polys = [],[]
     for obj,slots in objects:
@@ -180,7 +277,7 @@ def _rub(scene,objects,target,out,axis,length,width,group,seed):
     out.normalize()
     axis = (axis-out*axis.dot(out)).normalized()
     across = out.cross(axis)
-    for lane in range(40):
+    for lane in range(31 if chips else 40):
         base = rng.uniform(-.51,.51)*width
         size = width*rng.uniform(.015,.092) * (.36 if lane>=15 else 1.)
         x0 = rng.uniform(-.55,-.16)
@@ -202,14 +299,26 @@ def _rub(scene,objects,target,out,axis,length,width,group,seed):
             if prev is not None and (hit-prev).length<length*.05:
                 k = len(verts)
                 verts.extend((prev-edge,prev+edge,hit+d,hit-d))
-                faces.append((k,k+1,k+2,k+3))
+                faces.append((k,k+3,k+2,k+1) if chips else (k,k+1,k+2,k+3))
                 indices.append(index)
+                # Primer catches the high side of a few tyre tracks. Reuse
+                # their ray hits so a chip cannot bridge a missing panel.
+                if chips and lane<11 and (i+lane*7)%27 in range(5,12):
+                    k = len(verts)
+                    a = prev+out*.00155+edge*.81
+                    b = hit+out*.00155+d*.81
+                    thin = across*(.00068+.00055*sin(11*lane+5*i))
+                    verts.extend((a-thin,b-thin,b+thin,a+thin))
+                    faces.append((k,k+1,k+2,k+3))
+                    indices.append(2)
             prev,edge = hit,d
     if faces:
         mesh = bpy.data.meshes.new('Scrubbed tyre rubber')
         mesh.from_pydata(verts,[],faces)
         for mat in _materials()[3:]:
             mesh.materials.append(mat)
+        if chips:
+            mesh.materials.append(_materials()[2])
         mesh.polygons.foreach_set('material_index',indices)
         mesh.update()
         ob = bpy.data.objects.new(mesh.name,mesh)
@@ -232,23 +341,23 @@ def tear(scene,model,amount,separated,pivots=None):
         x,y = (1.84,-.275) if separated else (1.881,-.397)
         target = Vector((x,y,.547))
         skin = min(crown[0].data.vertices,key=lambda v:(v.co-target).length_squared).co.copy()
-        cuts += _split(*crown,skin,Vector((.21,0,1)),Vector((1,-.38,0)),.277,.202,min(1.,amount+.21),92)
+        cuts += _split(*crown,skin,Vector((.21,0,1)),Vector((1,-.38,0)),.256,.183,amount,92,lined=True)
         if not separated:
             cheek, = part('Curved cheek')
             cuts += _split(*cheek,Vector((2.145,-.803,.228)),Vector((1,-.54,0)),
-                           Vector((0,-1,.37)),.271,.139,min(1.,amount+.17),119)
+                           Vector((0,-1,.37)),.248,.123,amount,119,lined=True)
         flank = part('GT | Sculpted flank') + part('GT | Rolled fenders')
         # A failed arch latch leaves a narrow strip clear of the wheel.
         if not separated:
             cuts += _split(*flank[0],Vector((1.916,-1.018,.407)),Vector((.12,-1,.05)),
-                           Vector((1,0,.33)),.251,.143,amount,61)
+                           Vector((1,0,.33)),.238,.124,amount,61,lined=True)
         streaks += _rub(scene,flank,Vector((1.824,-1.,.452)),Vector((.13,-1,.09)),
-                        Vector((1,0,-.23)),.47,.157,'Body',81)
+                        Vector((1,0,-.23)),.47,.157,'Body',81,chips=True)
         streaks += _rub(scene,part('GT | Rolled fenders'),Vector((1.57,-.926,.728)),
-                        Vector((0,-.51,1)),Vector((1,.1,-.1)),.45,.084,'Body',47)
+                        Vector((0,-.51,1)),Vector((1,.1,-.1)),.45,.084,'Body',47,chips=True)
         if not separated:
             streaks += _rub(scene,[cheek],Vector((2.17,-.804,.231)),Vector((1,-.63,0)),
-                            Vector((1,1,.28)),.451,.114,'CornerL',7)
+                            Vector((1,1,.28)),.451,.114,'CornerL',7,chips=True)
     else:
         group = 'Body' if separated else 'CornerL'
         skins = []

@@ -19,7 +19,8 @@ public:
     virtual void BeginPlay() override;
     void ResetEffects();
     void Step(const TrackLab::FRaceDynamics& Car, const FTransform& CameraPose,
-              double GroundM, double Dt, float Wetness);
+              double GroundM, double Dt, float Wetness,
+              const TrackLab::FRaceDynamics* Rival = nullptr, double RivalGroundM = 0.);
     FVector WindMps() const { return Wind; }
 
 private:
@@ -53,8 +54,8 @@ private:
     FVector LastEye = FVector::ZeroVector;
     bool bHasEye = false;
     double Time = 0., NextBurst = 0.;
-    double Emission[4]{};
-    void Wheels(const TrackLab::FRaceDynamics& Car, double GroundM, double Dt, double Wet);
+    double Emission[8]{};
+    void Wheels(const TrackLab::FRaceDynamics& Car, double GroundM, double Dt, double Wet, int32 First);
     void Strike(const TrackLab::FRaceImpact& Hit, double GroundM, double Wet);
     void Shower(const FTransform& CameraPose, double GroundM, double Dt, double Wet);
     void Advance(FBatch& Batch, double Dt, double Drag, double Gravity, double Bounce);

@@ -133,7 +133,7 @@ void ATrackLabEffects::Advance(FBatch& Batch, double Dt, double Drag, double Gra
     }
 }
 
-void ATrackLabEffects::Wheels(const TrackLab::FRaceDynamics& Car, double GroundM, double Dt, double Wet)
+void ATrackLabEffects::Wheels(const TrackLab::FRaceDynamics& Car, double GroundM, double Dt, double Wet, int32 First)
 {
     using TrackLab::ERaceSurface;
     const FVector Forward(FMath::Cos(Car.YawRad),FMath::Sin(Car.YawRad),0.);
@@ -160,10 +160,10 @@ void ATrackLabEffects::Wheels(const TrackLab::FRaceDynamics& Car, double GroundM
         const double Y = .5*Sign*Car.Spec.TrackWidth;
         const double Floor = GroundM+X*W.Grade+Y*W.CrossGrade+W.KerbHeightM;
         const FVector Origin = FVector(Car.X,Car.Y,Floor)+Forward*X+Right*Y;
-        Emission[I] += Rate*Dt;
-        while (Emission[I] >= 1.)
+        Emission[First+I] += Rate*Dt;
+        while (Emission[First+I] >= 1.)
         {
-            Emission[I] -= 1.;
+            Emission[First+I] -= 1.;
             const bool bSpray = Random.FRand()*Rate < 46.*Spray;
             const FVector Patch = Origin-Travel*(.11/Speed+Dt*Random.FRand())+
                 Right*Random.FRandRange(-.09f,.09f)+FVector(0,0,.068);
@@ -259,7 +259,8 @@ void ATrackLabEffects::Shower(const FTransform& CameraPose, double GroundM, doub
 }
 
 void ATrackLabEffects::Step(const TrackLab::FRaceDynamics& Car, const FTransform& CameraPose,
-                            double GroundM, double Dt, float Wetness)
+                            double GroundM, double Dt, float Wetness,
+                            const TrackLab::FRaceDynamics* Rival, double RivalGroundM)
 {
     if (Dt<=0. || !FMath::IsFinite(Dt) || !FMath::IsFinite(Wetness) || CameraPose.ContainsNaN()) return;
     Dt = FMath::Min(Dt,.1);
@@ -270,7 +271,14 @@ void ATrackLabEffects::Step(const TrackLab::FRaceDynamics& Car, const FTransform
     Advance(Sparks,Dt,1.13,9.81,.61);
     Advance(Chips,Dt,.38,9.81,.49);
     for (const TrackLab::FRaceImpact& Hit : Car.Impacts) Strike(Hit,GroundM,Wet);
-    Wheels(Car,GroundM,Dt,Wet);
+    Wheels(Car,GroundM,Dt,Wet,0);
+    // Both sets of tyres share one bounded batch. Debris for a vehicle pair
+    // uses the primary strike only, irrespective of how many corners failed.
+    if (Rival && FVector::DistSquared(CameraPose.GetLocation()*.01,FVector(Rival->X,Rival->Y,RivalGroundM))<14400.)
+    {
+        for (const auto& Hit : Rival->Impacts) if (!Hit.bVehicle) Strike(Hit,RivalGroundM,Wet);
+        Wheels(*Rival,RivalGroundM,Dt,Wet,4);
+    }
     Shower(CameraPose,GroundM,Dt,Wet);
     const FVector Right = CameraPose.GetUnitAxis(EAxis::Y);
     const FVector Up = CameraPose.GetUnitAxis(EAxis::Z);

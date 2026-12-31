@@ -12,6 +12,8 @@ For an automated smoke test, add `-TrackLabPreviewCheck -unattended -RenderOffSc
 
 ## Drive a car
 
+For a two-car trial add `-TrackLabRival` to a Brands Hatch run in the player. For example, launch `TrackLab.exe -TrackLabLayout=Indy -TrackLabCar=FunCup -TrackLabTrial=lap -TrackLabRival`. The two cars start eight metres apart. The guided player follows the other car. Reset to take control. The rival shares the route, terrain, weather and physics clock. A pause stops both. This trial uses matching vehicles, a single player engine mix and no race classification.
+
 Build TrackLabEditor first using the instructions below. Set `BLENDER_BIN` to Blender 5.3 and `UE_ROOT` to the engine directory. The [launcher](../tools/unreal/drive.py) uses a separate local profile each time. Close any sessions holding the generated assets before preparing them. The first command checks and fetches only the [CC0 material and scenery files](../tools/unreal/asset-intake.json) for the venue. It generates car parts in background Blender, validates meshes in Unreal and starts at Brands Hatch. Later runs use the local imports. Omit `--all-cars` and use `--prepare` to build just the GT, the selected car and the scene.
 
 ```sh

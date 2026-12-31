@@ -40,6 +40,12 @@ static FAutoConsoleCommandWithWorldAndArgs CheckTrackUI(TEXT("TrackTest"),TEXT("
                 R->bControlsBlocked,R->Car.SpeedMps,R->Car.X,R->Car.Y,bLit,HUD ? HUD->ThemeIndex : -1,HUD && HUD->UsingPad(),R->Car.ForwardMps,
                 PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftX),R->Car.SteeringRad,R->Car.SteeringLimitRad(),R->Car.YawRad,
                 R->Audio && R->Audio->IsMuted(), R->Audio ? R->Audio->VolumePercent() : -1);
+            if (const auto* Other = R->RivalDriver())
+            {
+                UE_LOG(LogTemp,Display,TEXT("RivalProbe paused=%d player_s=%.6f rival_s=%.6f player_m=%.6f rival_m=%.6f player_laps=%d rival_laps=%d parts=%d ticking=%d"),
+                    int32(R->bControlsBlocked),R->Elapsed,Other->Elapsed,R->Car.DistanceM,Other->Car.DistanceM,
+                    R->CompletedLaps,Other->CompletedLaps,R->PartsReleased+Other->PartsReleased,int32(Other->IsActorTickEnabled()));
+            }
             FScreenshotRequest::RequestScreenshot(true);
         }
         else if (Args[0]==TEXT("disconnect")) R->PadConnectionChanged(false);

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CrashZone.h"
+#include "PanelHinge.h"
 #include "TyrePickup.h"
 #include <array>
 #include <vector>
@@ -24,6 +25,12 @@ struct FRaceBarrier
     bool bJoined = false; // continuous guardrail, both end faces covered
 };
 
+struct FRaceWalls
+{
+    const FRaceBarrier* Data = nullptr;
+    int Count = 0;
+};
+
 struct FRaceSpec
 {
     double MassKg = 1320., HalfLength = 2.419532, HalfWidth = 1.088664, CentreOffsetM = .070532;
@@ -35,6 +42,14 @@ struct FRaceSpec
     static FRaceSpec For(ERaceModel Model);
 };
 
+// One coherent 120 Hz sample. Preserve the strongest loaded slip within each
+// Advance without feeding that work back through temperature or wear.
+struct FRaceSlip
+{
+    double WorkJ = 0., LoadN = 0., SpeedMps = 0., Ratio = 0., AngleRad = 0.;
+    bool bLocked = false;
+};
+
 struct FRaceWheel
 {
     double SpinRad = 0., SteerRad = 0., TravelM = 0., LoadN = 0., SlipRatio = 0., SlipAngleRad = 0.;
@@ -43,7 +58,8 @@ struct FRaceWheel
     ERaceSurface Surface = ERaceSurface::Asphalt;
     double Grade = 0., CrossGrade = 0., KerbHeightM = 0.; // uphill forward, uphill right, local bump
     double Wetness = 0., TemperatureC = 89., Wear = 0., LockDamage = 0., FlatSpotRad = 0.;
-    double GripN = 0., SlipWorkJ = 0.;
+    double GripN = 0., SlipWorkJ = 0., HubDragN = 0.;
+    FRaceSlip PeakSlip;
     FTyrePickup Pickup;
     bool bWheelReleased = false;
     FCrashParts Parts;
@@ -62,6 +78,7 @@ struct FRaceImpact
     bool bPanelReleased = false, bLampReleased = false, bGrilleReleased = false, bWheelReleased = false;
     double VelocityX = 0., VelocityY = 0., VelocityZ = 0., AngularX = 0., AngularY = 0., AngularZ = 0.;
     double AttachmentYawRate = 0.;
+    double HingeJ = 0.; // share of LostJ, excluding plastic work
 };
 
 struct FRaceDynamics
@@ -74,7 +91,9 @@ struct FRaceDynamics
     int Gear = 1;
     bool bFixedConsumables = false;
     std::array<FRaceWheel, 4> Wheels{}; // FL, FR, RL, RR
+    std::array<FPanelHinge, 2> FrontPanels{};
     std::vector<FRaceImpact> Impacts; // events since start of latest Advance
+    std::array<double,2> ScrapeW{}; // peak tangential contact power this frame, left/right
 
     void Reset(ERaceModel Model = ERaceModel::GT, double StartX = 0., double StartY = 0., double HeadingRad = 0.);
     void SetSpeed(double Mps);
@@ -83,10 +102,12 @@ struct FRaceDynamics
     void Advance(double FrameSeconds, const FRaceInput& Input, const FRaceBarrier* Barriers = nullptr, int Count = 0);
     // Alternate two-body mode. Step both cars together, once per frame.
     static void AdvancePair(double FrameSeconds, FRaceDynamics& A, const FRaceInput& InputA,
-                            FRaceDynamics& B, const FRaceInput& InputB);
+                            FRaceDynamics& B, const FRaceInput& InputB,
+                            FRaceWalls WallsA = {}, FRaceWalls WallsB = {});
 
 private:
     double PendingSeconds = 0., LongAccel = 0., LatAccel = 0.;
+    void BeginFrame();
     void IntegrateForces(const FRaceInput& Input);
 };
 }

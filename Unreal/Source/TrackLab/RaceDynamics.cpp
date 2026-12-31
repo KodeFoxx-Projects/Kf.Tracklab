@@ -230,6 +230,13 @@ static void Damage(FRaceDynamics& Car, FRaceImpact Hit, double Side, double Fron
         0., A.bSeparatedNow, B.bSeparatedNow});
     Hit.bLampReleased = bHadLamp && W.Parts.Lamp == ELampStage::Detached;
     Hit.bGrilleReleased = bHadGrille && W.Parts.Grille == EGrilleStage::Detached;
+    if (Hit.Corner<2 && W.Parts.Panel==EPanelStage::Hanging)
+    {
+        const V2 F = Axis(Car.YawRad);
+        const V2 DeltaV = V2{Hit.NormalX,Hit.NormalY}*(Hit.ImpulseNs/S.MassKg);
+        Hit.HingeJ = Car.FrontPanels[Hit.Corner].Strike(W.Parts,Hit.Corner==1,
+            DeltaV.Dot(F),DeltaV.Dot(F.Right()),Hit.LostJ-Hit.AbsorbedJ);
+    }
     if (W.Parts.Suspension != ESuspensionStage::Intact)
     {
         const double Severity = std::clamp((SuspensionN - 18000.) / 34000., 0., 1.);
@@ -244,7 +251,8 @@ static void Damage(FRaceDynamics& Car, FRaceImpact Hit, double Side, double Fron
     {
         W.bWheelReleased = Hit.bWheelReleased = true;
         W.DriveScale = W.LoadN = W.GripN = W.LongitudinalN = W.LateralN = 0.;
-        W.DriveN = W.BrakeN = 0.;
+        W.DriveN = W.BrakeN = W.HubDragN = 0.;
+        W.PeakSlip = {};
     }
 
     // Give loose parts the velocity of their attachment with a small outward kick.
@@ -368,6 +376,20 @@ static void Resolve(BodyState& A, BodyState& B, Contact Hit)
     const double SpinA = A.Car->YawRate, SpinB = B.Car ? B.Car->YawRate : 0.;
     A.Push(RA, Push);
     B.Push(RB, Push * -1.);
+    // Friction can do audible work below the damage threshold. Report the
+    // strongest sliding contact per side without generating another impact.
+    if (std::abs(Slip) > (std::max)(1., 1.6 * Closing))
+    {
+        const double After = (A.At(RA)-B.At(RB)).Dot(T);
+        const double Power = -.5 * Jt * (Slip + After) / H;
+        auto Record = [&](BodyState& Body, V2 Arm)
+        {
+            double& Peak = Body.Car->ScrapeW[Arm.Dot(Axis(Body.Car->YawRad).Right()) > 0. ? 1 : 0];
+            Peak = (std::max)(Peak, Power);
+        };
+        Record(A, RA);
+        if (B.Car) Record(B, RB);
+    }
     if (Closing < 1.6) return;
 
     // One energy budget from relative velocity at the contact, including spin.
@@ -382,33 +404,46 @@ static void Resolve(BodyState& A, BodyState& B, Contact Hit)
     }
 }
 
-static void Move(FRaceDynamics& Car, const FRaceBarrier* Walls, int Count, FRaceDynamics* Other = nullptr)
+static void Move(FRaceDynamics& Car, FRaceWalls WallsA, FRaceDynamics* Other = nullptr, FRaceWalls WallsB = {})
 {
-    BodyState A(&Car), B(Other);
+    BodyState A(&Car), B(Other), Fixed(nullptr);
     double Remaining = H;
     for (int Pass = 0; Pass < 6 && Remaining > 0.; ++Pass)
     {
         Contact Hit;
         Hit.Time = Remaining;
-        bool bHit = false;
+        // Every sweep narrows the same time interval. Both bodies advance by
+        // that interval exactly once, including a shove into a rail.
+        BodyState* Striker = nullptr;
+        BodyState* Target = &B;
         if (Other)
         {
             const FRaceSpec& S = Other->Spec;
-            const FRaceBarrier Target{-1, B.Position.X, B.Position.Y, S.HalfLength, S.HalfWidth, Other->YawRad};
-            bHit = Sweep(Car.Spec, A.Position, A.Velocity, Car.YawRad, Car.YawRate, Target, Hit,
-                         B.Velocity, Other->YawRate, S.CentreOffsetM);
+            const FRaceBarrier BoxB{-1, B.Position.X, B.Position.Y, S.HalfLength, S.HalfWidth, Other->YawRad};
+            if (Sweep(Car.Spec, A.Position, A.Velocity, Car.YawRad, Car.YawRate, BoxB, Hit,
+                      B.Velocity, Other->YawRate, S.CentreOffsetM)) Striker = &A;
         }
-        else for (int Index = 0; Index < Count; ++Index)
+        auto CheckWalls = [&](BodyState& Body, FRaceWalls Walls)
         {
-            if (Sweep(Car.Spec, A.Position, A.Velocity, Car.YawRad, Car.YawRate, Walls[Index], Hit)) bHit = true;
-        }
+            if (!Walls.Data) return;
+            const auto& Vehicle = *Body.Car;
+            for (int Index = 0; Index < Walls.Count; ++Index)
+            {
+                if (!Sweep(Vehicle.Spec,Body.Position,Body.Velocity,Vehicle.YawRad,Vehicle.YawRate,Walls.Data[Index],Hit))
+                    continue;
+                Striker = &Body;
+                Target = &Fixed;
+            }
+        };
+        CheckWalls(A,WallsA);
+        if (Other) CheckWalls(B,WallsB);
         A.Advance(Hit.Time);
         B.Advance(Hit.Time);
-        if (!bHit) break;
-        Resolve(A, B, Hit);
-        const V2 Correction = Hit.Normal * ((Hit.Depth + .0001) / (A.InvMass + B.InvMass));
-        A.Position = A.Position + Correction * A.InvMass;
-        B.Position = B.Position - Correction * B.InvMass;
+        if (!Striker) break;
+        Resolve(*Striker, *Target, Hit);
+        const V2 Correction = Hit.Normal * ((Hit.Depth + .0001) / (Striker->InvMass + Target->InvMass));
+        Striker->Position = Striker->Position + Correction * Striker->InvMass;
+        Target->Position = Target->Position - Correction * Target->InvMass;
         Remaining -= Hit.Time;
     }
     A.Commit();
@@ -440,6 +475,7 @@ void FRaceDynamics::SetSpeed(double Mps)
 
 void FRaceDynamics::Repair()
 {
+    for (auto& Panel : FrontPanels) Panel.Reset();
     for (auto& W : Wheels)
     {
         W.Zone = {};
@@ -447,37 +483,46 @@ void FRaceDynamics::Repair()
         W.Parts = {};
         W.SteerRad -= W.ToeRad;
         W.ToeRad = W.CamberRad = 0.;
+        W.HubDragN = 0.;
+        W.PeakSlip = {};
         if (W.bWheelReleased) W.RimMps = ForwardMps;
         W.bWheelReleased = false;
         W.DriveScale = 1.;
     }
 }
 
-void FRaceDynamics::Advance(double FrameSeconds, const FRaceInput& Input, const FRaceBarrier* Barriers, int Count)
+void FRaceDynamics::BeginFrame()
 {
     Impacts.clear();
+    ScrapeW = {};
+    for (auto& W : Wheels) W.PeakSlip = {};
+}
+
+void FRaceDynamics::Advance(double FrameSeconds, const FRaceInput& Input, const FRaceBarrier* Barriers, int Count)
+{
+    BeginFrame();
     if (!std::isfinite(FrameSeconds) || FrameSeconds <= 0.) return;
     PendingSeconds += (std::min)(.25, FrameSeconds);
     while (PendingSeconds + 1.e-12 >= StepSeconds)
     {
         IntegrateForces(Input);
-        RacePhysics::Move(*this, Barriers, Barriers ? Count : 0);
+        RacePhysics::Move(*this, {Barriers, Count});
         PendingSeconds -= StepSeconds;
     }
 }
 
 void FRaceDynamics::AdvancePair(double FrameSeconds, FRaceDynamics& A, const FRaceInput& InputA,
-                                FRaceDynamics& B, const FRaceInput& InputB)
+                                FRaceDynamics& B, const FRaceInput& InputB, FRaceWalls WallsA, FRaceWalls WallsB)
 {
-    A.Impacts.clear();
-    B.Impacts.clear();
+    A.BeginFrame();
+    B.BeginFrame();
     if (&A == &B || !std::isfinite(FrameSeconds) || FrameSeconds <= 0.) return;
     A.PendingSeconds += (std::min)(.25, FrameSeconds);
     while (A.PendingSeconds + 1.e-12 >= StepSeconds)
     {
         A.IntegrateForces(InputA);
         B.IntegrateForces(InputB);
-        RacePhysics::Move(A, nullptr, 0, &B);
+        RacePhysics::Move(A, WallsA, &B, WallsB);
         A.PendingSeconds -= StepSeconds;
     }
     B.PendingSeconds = A.PendingSeconds;
@@ -494,6 +539,8 @@ double FRaceDynamics::SteeringLimitRad() const
 void FRaceDynamics::IntegrateForces(const FRaceInput& Input)
 {
     using namespace RacePhysics;
+    for (int I=0; I<2; ++I)
+        if (Wheels[I].Parts.Panel==EPanelStage::Hanging) FrontPanels[I].Step(H);
     const auto& S = Spec;
     const double Mass = S.MassKg;
     const double Inertia = YawInertia(S);
@@ -546,7 +593,7 @@ void FRaceDynamics::IntegrateForces(const FRaceInput& Input)
         if (W.bWheelReleased)
         {
             W.GripN = W.SlipRatio = W.SlipAngleRad = W.SlipWorkJ = W.LongitudinalN = W.LateralN = 0.;
-            W.DriveN = W.BrakeN = 0.;
+            W.DriveN = W.BrakeN = W.HubDragN = 0.;
             continue;
         }
 
@@ -564,9 +611,14 @@ void FRaceDynamics::IntegrateForces(const FRaceInput& Input)
         const double DriveShare = bFront ? S.FrontDriveShare : 1. - S.FrontDriveShare;
         const double WheelDrive = std::clamp(.5 * Drive * DriveShare * W.DriveScale, -.93 * GripN, .93 * GripN);
         const bool bLock = Input.bHandbrake && !bFront;
-        const double Braking = bLock ? 3. * GripN : Brake * .95 * GripN;
         W.DriveN = WheelDrive;
-        W.BrakeN = Braking;
+        W.BrakeN = bLock ? 3. * GripN : Brake * .95 * GripN;
+        // A retained, collapsed corner can bind the rotor. Approximate axial
+        // load from camber, friction coefficient .4 and rub radius .5R. Divide
+        // torque by R for the rim solver. Only actual tread slip heats rubber.
+        W.HubDragN = W.Parts.Suspension == ESuspensionStage::Broken ?
+            .4 * .5 * W.LoadN * std::abs(std::sin(W.CamberRad)) : 0.;
+        const double Braking = W.BrakeN + W.HubDragN;
         // Solve the wheel's longitudinal slip spring implicitly, then use delivered
         // tyre force to integrate rim speed. This remains stable on slow launches.
         const double WheelMass = .016 * Mass; // equivalent rotational inertia / radius²
@@ -583,11 +635,14 @@ void FRaceDynamics::IntegrateForces(const FRaceInput& Input)
         W.SpinRad += H * W.RimMps / S.WheelRadius;
         W.SlipRatio = (W.RimMps - Along) / Reference;
         W.SlipWorkJ = H * (std::abs(W.LongitudinalN * (W.RimMps - Along)) + std::abs(W.LateralN * Across));
+        const double PatchSpeed = ContactSpeed.Length();
+        const bool bLocked = (Brake > 0. || bLock || W.HubDragN > 0.) &&
+                             std::abs(Along) > 2. && std::abs(W.RimMps) < .08 * std::abs(Along);
+        if (W.SlipWorkJ > W.PeakSlip.WorkJ && W.LoadN >= 20. && PatchSpeed >= .6)
+            W.PeakSlip = {W.SlipWorkJ,W.LoadN,PatchSpeed,W.SlipRatio,W.SlipAngleRad,bLocked};
         if (!bFixedConsumables)
         {
-            const bool bLocked = (Brake > 0. || bLock) && std::abs(Along) > 2. &&
-                                 std::abs(W.RimMps) < .08 * std::abs(Along);
-            WorkTyre(W, Surface.Pickup, ContactSpeed.Length() * H, Water, StaticN, bLocked);
+            WorkTyre(W, Surface.Pickup, PatchSpeed * H, Water, StaticN, bLocked);
         }
         const double Rolling = W.LoadN * (Surface.DragMps2 / Gravity + .50 * std::abs(W.ToeRad)) * std::tanh(Along * 3.);
         const V2 Local = WheelAxis * (W.LongitudinalN - Rolling) + WheelAxis.Right() * W.LateralN;

@@ -2,7 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
-#include "RaceRoute.h"
+#include "RaceOpponent.h"
 #include "TrackLabTread.h"
 #include "TrackLabDrive.generated.h"
 
@@ -56,6 +56,8 @@ public:
     TrackLab::FRaceRoute Route;
     TrackLab::FRacePoint Road;
     bool bCircuit = false;
+    bool bRivalEnabled = false;
+    const ATrackLabDrive* RivalDriver() const { return Rival.Get(); }
     int32 CompletedLaps = 0;
     double LapStart = -1.;
     double LastLap = 0.;
@@ -83,6 +85,13 @@ private:
     UPROPERTY() TArray<TObjectPtr<AActor>> Debris;
     UPROPERTY() TObjectPtr<UStaticMeshComponent> Wall;
     UPROPERTY() TObjectPtr<ATrackLabCircuit> Venue;
+    UPROPERTY() TObjectPtr<ATrackLabDrive> Rival;
+    TrackLab::FRaceOpponent Brain;
+    bool bIsRival = false;
+    void CreateFootprints();
+    void ResetRival();
+    void AdvanceSession(double Dt, bool bInService);
+    void FinishStep(double Dt);
     UPROPERTY() TObjectPtr<ATrackLabWildlife> Wildlife;
     UPROPERTY() TObjectPtr<ATrackLabPitCrew> Crew;
     UPROPERTY() TArray<TObjectPtr<UDecalComponent>> AmbientShadows;

@@ -7,7 +7,9 @@
 - Engine pitch follows the four-stroke firing rate for four, six or eight cylinders. Load changes the exhaust harmonics. Shifts briefly cut the engine level. The close camera softens high frequencies.
 - Each tyre contributes to its side. Grass rustles, gravel adds intermittent stone hits and dirt blends both at reduced level. Kerb height affects a synthetic rumble at two pulses per metre up to 65 m/s. A braked, nearly stationary rim at high slip produces a rubber rasp in place of slide squeal. Unloaded and detached wheels contribute neither.
 - Rain patter follows the same wetness used for visible rain, even at rest. It recedes with speed as tyre spray rises. The open Vela cockpit receives less patter. The Workshop keeps the wheels dry.
-- Energy loss and corner determine impact strength and stereo balance. A wall scrape replaces some of the thump with a longer rasp when the attachment moves mostly along the wall. The attachment velocity approximates sliding speed. Moving opponent contacts retain the ordinary impact because the event lacks relative tangential speed. Part loss adds a secondary knock after 125 ms. Its timing is synthetic.
+- Energy loss sets the thump, peak load sharpens its attack and the struck corner sets the stereo balance. The range tyre stack is damped. Circuit steel rails ring, the pit wall hits harder and another vehicle has a shorter, softer edge. These are sound profiles for the known obstacle IDs.
+- The [contact solver](../Unreal/Source/TrackLab/RaceDynamics.cpp) reports peak sliding friction power on each side per frame, even below the damage threshold. The scrape fades when sliding stops. Tyre skid and lock remain independent.
+- Loose parts use Chaos hit notifications. Normal impulse, part mass, side and distance shape each bounce. Low support impulses are ignored. The earlier fixed 125 ms knock has been removed.
 - Mute, focus loss and blocked controls fade the current mix and discard pending strikes. Keeping the last engine state during the fade avoids a false shift into first gear.
 
 ## Repeatable offline comparison
@@ -30,8 +32,14 @@ Subtract the matching dry asphalt render sample by sample before calculating RMS
 
 Before the change, gravel and grass, lock and slide, glancing and normal strikes, and wet and dry idle each produced identical pairs. Afterward the opposite tyre channel stayed unchanged. Surface differences disappeared at rest. Reversing the lock direction preserved the rasp.
 
-The stress run used six cylinders in fourth gear at full load, four wet surfaces, sliding and locked tyres, both sides struck, loose panels and a glancing strike. At 0%, 25%, 65% and 100% volume the peaks were silence, −7.85, −2.30 and −1.25 dBFS. Splitting the render into 128, 257, 512, 1,024, 2,048 or 4,096 frame blocks produced identical PCM. Mute reached digital silence within 65 ms. A strike received while muted did not replay on unmute.
+## Crash and debris checks
+
+At 85 kJ energy loss, 180 kN peak load and 15 m/s closing speed, first 100 ms left-channel differences were −19.93 dBFS for the tyre stack, −15.57 for a pit wall, −14.74 for steel and −16.21 for vehicle contact. Lowering just the pit-wall load to 12 kN changed the first 25 ms by −21.21 dBFS RMS. The wall entries in the table above use the original zero-load fixture.
+
+A GT at 18 m/s with 0.8 m/s lateral motion and 24% steering into a straight rail produced contact friction in 120/120 frames at 60 Hz without generating a damage event. Removing the rail cleared the signal. At 35 kW steady scrape on the right, the last 100 ms measured −22.15 dBFS. A simultaneous left skid measured −23.94 dBFS. At 2 m, an injected 6 N·s bounce on a 1.4 kg lamp and a 64 N·s bounce on a 24 kg wheel measured −31.55 and −23.15 dBFS respectively. Moving the wheel to 28 m reduced its level to −36.78 dBFS.
+
+The stress run combined a six-cylinder engine in fourth gear, four wet surfaces, skid, lock, scrape, both sides struck and bouncing parts. At 0%, 25%, 65% and 100% volume the peaks were silence, −5.38, −1.37 and −0.95 dBFS. Splitting the render into 128, 257, 512, 1,024, 2,048 or 4,096 frame blocks produced identical PCM. Mute reached digital silence within 65 ms. Muted impacts and bounces did not replay on unmute.
 
 ## Remaining checks
 
-The circuit and Workshop currently supply asphalt, grass and kerbs. Dirt and gravel were injected in the offline check. The mixer has no barrier material or secondary debris collision signal. Vehicle-specific recordings, pit and radio cues remain separate work. Verify packaged Windows and macOS playback on speakers and headphones, including rapid mute, pause, focus loss and recovery. The offline checks measure the generator before Unreal mixing and device buffering.
+The circuit and Workshop currently supply asphalt, grass and kerbs. Dirt and gravel were injected in the offline check. Verify live Chaos callbacks and compare the timing of front and rear debris against the first bounce. Vehicle-specific recordings, pit and radio cues remain separate work. Verify packaged Windows and macOS playback on speakers and headphones, including rapid mute, pause, focus loss and recovery. The offline checks measure the generator before Unreal mixing and device buffering.

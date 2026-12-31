@@ -39,6 +39,14 @@ def _tear(mesh, original, primer, film, skin):
         for e in rim:
             if e.is_valid and e.is_boundary:
                 edge_verts.update(e.verts)
+        if skin:
+            connected = {v:[e.other_vert(v) for e in v.link_edges
+                            if e in rim and e.is_boundary] for v in edge_verts}
+            for _ in range(2):
+                adjust = {v:v.co.lerp((a[0].co+a[1].co)*.5,.57)
+                          for v,a in connected.items() if len(a)==2}
+                for v,p in adjust.items():
+                    v.co = p
         for v in sorted(edge_verts,key=lambda p:p.index):
             v.co.z += rng.uniform(-.002,.002)
         # A laminated return stays attached to the loaded edge in short
@@ -69,17 +77,106 @@ def _tear(mesh, original, primer, film, skin):
                 thickness = Vector((-.003,.001,-.003))
                 f = bm.faces.new([a,b,bm.verts.new(b.co+thickness),bm.verts.new(a.co+thickness)])
                 f.material_index = len(mesh.materials)-1
-            if rng.random()<.79:
+            if rng.random()<.86:
                 continue
             # Sparse bundles pulled along the tear rather than a row of teeth.
             p = a.co.lerp(b.co,rng.uniform(.17,.95))
             axis = (a.co-b.co).normalized()*rng.uniform(.0006,.0019)
-            tip = p+Vector((-.018,rng.uniform(-.015,.009),-rng.uniform(.006,.038)))
-            f = bm.faces.new([bm.verts.new(p+axis),bm.verts.new(p-axis),bm.verts.new(tip)])
-            f.material_index = len(mesh.materials)-1
+            pull = Vector((-.012,rng.uniform(-.011,.008),-rng.uniform(.006,.032)))
+            last = (bm.verts.new(p+axis),bm.verts.new(p-axis))
+            for t in (.53,1.):
+                q = p+pull*t+Vector((.004,0.,.002))*(t-t*t)*4.
+                w = axis*(1.-.91*t)
+                pair = bm.verts.new(q+w),bm.verts.new(q-w)
+                f = bm.faces.new([*last,pair[1],pair[0]])
+                f.material_index = len(mesh.materials)-1
+                last = pair
     bm.to_mesh(mesh)
     bm.free()
     mesh.update()
+
+
+def _duct(name, runs):
+    """Loft connected folded strips in metres, with a slot for each finish."""
+    points,polys,indices = [],[],[]
+    mesh = bpy.data.meshes.new(name)
+    for mat,rows in runs:
+        if mat.name not in mesh.materials:
+            mesh.materials.append(mat)
+        slot = mesh.materials.find(mat.name)
+        n = len(rows[0])
+        first = len(points)
+        for i,row in enumerate(rows):
+            points.extend(row)
+            if not i:
+                continue
+            for j in range(n-1):
+                k = first+(i-1)*n+j
+                polys.append((k,k+1,k+n+1,k+n))
+                indices.append(slot)
+    mesh.from_pydata(points,[],polys)
+    mesh.polygons.foreach_set('material_index',indices)
+    mesh.update()
+    obj = bpy.data.objects.new(name,mesh)
+    bpy.context.scene.collection.objects.link(obj)
+
+
+def _retainer(seat, free, primer):
+    """The bumper drops off its upper clips. Expose the return and retainers."""
+    steel = bpy.data.materials['GT | Smoked graphite']
+    metal = bpy.data.materials['GT | Satin machined edge']
+    def profile(ids,section):
+        return [[seat[i]+(free[i]-seat[i])*t-Vector((d,0.,0.))
+                 for t,d in section] for i in ids]
+    span = range(len(seat))
+    runs = [(steel,profile(span,[(0.,.002),(.09,.022),(.28,.023),(.83,.053),(1.,.026)])),
+            (primer,profile(span,[(.20,.021),(.23,.015),(.29,.016),(.34,.025)]))]
+    for i in (3,13,31,37):
+        runs.append((metal,profile((i-1,i,i+1),[(.05,.017),(.24,.010),(.39,.012),(.57,.027)])))
+    _duct('GT | Broken retainer',runs)
+
+
+def _cooler(metal,steel,rubber,primer):
+    """A raked cooling cassette, bent fin pack and torn shutter-side flange."""
+    def core(u,v,d=0.):
+        buckle = max(0.,1.-abs(u-.18*v-.19)*6.5)
+        return (1.951+.129*u-.063*v-.041*buckle+d,
+                -.736+.454*u+.015*v, .262+.165*v-.041*u+.016*buckle)
+    def band(profile):
+        return [[core(i/34.,v,d) for v,d in profile] for i in range(35)]
+    def rail(profile):
+        return [[core(u,j/9.,d) for u,d in profile] for j in range(10)]
+    # Follow the same buckle on both sides of the fine cooling tubes.
+    # A coarse rear plate would bridge the fold and poke through the core.
+    runs = [(rubber,band([(j/17.,-.021) for j in range(18)])),
+            (steel,band([(1.,-.024),(1.05,-.093),(1.27,-.112),(1.29,-.142)]))]
+    for i in range(62):
+        u = (i+.5)/62
+        runs.append((steel,rail([(u-.003,-.012),(u,.003),(u+.004,-.003)])))
+    for i in range(17):
+        v = (i+.5)/17
+        runs.append((metal,band([(v-.009,-.007),(v-.007,.003),(v+.005,.004),(v+.012,-.005)])))
+    for v,sign in ((0.,-1.),(1.,1.)):
+        runs.append((steel,band([(v,-.066),(v,.009),(v+sign*.058,.012),(v+sign*.073,-.055)])))
+        runs.append((metal,band([(v,.006),(v,.011),(v+sign*.013,.012)])))
+    for u,sign in ((0.,-1.),(1.,1.)):
+        runs.append((steel,rail([(u,-.055),(u,.013),(u+.034*sign,.012),(u+.049*sign,-.053)])))
+    # Folded upper retainers follow the header instead of piercing the fins.
+    for u in (.13,.7,.87):
+        runs.append((primer,[[core(u+b,v,d) for v,d in
+                  ((1.046,-.034),(1.084,-.016),(1.084,.012),(1.04,.017),(.94,.014))]
+                  for b in (-.023,0.,.023)]))
+    # Fold the edge of the remaining duct back over the header tank.
+    shield = []
+    for i in range(18):
+        t = i/17
+        kink = max(0.,1.-abs(t-.27)*6.)
+        edge = Vector(core(0.,t,-.029))
+        shield.append([edge+Vector((d+.017*kink,b,z+.019*kink))
+                       for d,b,z in ((0.,0.,0.),(.043,-.043,.005),(.029,-.076,.009),
+                                     (.008,-.089,.012),(.006,-.086,.014))])
+    runs.append((primer,shield))
+    _duct('GT | Torn cooling cassette',runs)
 
 
 def _wreckage(primer, sample):
@@ -108,30 +205,15 @@ def _wreckage(primer, sample):
     for z in (.134,.195):
         beam((1.974,-.545,z+.056),(2.11,-.228,z),.009,.008,metal,.24)
     # Folded upper lamp cradle and an exposed triangulated frame behind it.
-    beam((1.48,-.69,.55),(1.78,-.59,.48),.053,.06,steel)
+    beam((1.48,-.62,.55),(1.78,-.59,.48),.053,.06,steel)
     beam((1.78,-.59,.48),(1.89,-.77,.35),.044,.042,primer)
-    beam((1.78,-.59,.48),(1.94,-.32,.37),.037,.028,metal)
-    beam((1.68,-.78,.52),(1.85,-.74,.47),.019,.028,steel)
+    beam((1.78,-.59,.48),(1.9,-.32,.37),.037,.028,metal)
+    beam((1.754,-.78,.52),(1.85,-.74,.47),.019,.028,steel)
     beam((1.85,-.74,.47),(1.91,-.595,.38),.019,.028,steel)
-    for j in range(6):
-        a = (1.816+j*.025,-.773+.048*j,.433-.012*j)
-        b = (a[0]+.039,a[1]+.012,a[2]-.044)
-        beam(a,b,.024,.016,steel if j%2 else metal,.61)
-    beam((1.60,-.81,.49),(1.83,-.69,.374),.043,.031,metal)
-    beam((1.83,-.69,.374),(1.95,-.532,.395),.039,.02,steel)
-    beam((1.86,-.69,.31),(1.99,-.29,.257),.086,.20,rubber)
-    for j in range(38):
-        u = j/38
-        q = rng.uniform(-.009,.009)
-        x,y = 1.903+.13*u+q,-.70+.40*u
-        beam((x,y,.286-.049*u),(x+.009+q,y+.022,.397-.048*u+q),.005,.006,steel if j%5 else primer)
-    # Aluminium cross-tubes, a torn end tank seam and the lower bleed return.
-    for j in range(12):
-        z = .287+.009*j
-        beam((1.907,-.701,z),(2.035,-.299,z-.046),.004,.003,metal if j%4 else steel)
-    for i in range(2):
-        a,b = (1.907,-.702,.284+.114*i),(2.036,-.298,.235+.114*i)
-        beam(a,b,.012,.008,steel,.14)
+    beam((1.763,-.81,.49),(1.83,-.69,.374),.043,.031,metal)
+    beam((1.811,-.69,.374),(1.837,-.532,.395),.039,.02,steel)
+    beam((1.815,-.69,.31),(1.951,-.29,.257),.061,.16,rubber)
+    _cooler(metal,steel,rubber,primer)
     for i in range(3):
         wire = bpy.data.curves.new('Torn harness','CURVE')
         wire.dimensions = '3D'
@@ -139,7 +221,7 @@ def _wreckage(primer, sample):
         wire.bevel_resolution = 2
         spline = wire.splines.new('BEZIER')
         spline.bezier_points.add(3)
-        for pt,p in zip(spline.bezier_points,[(1.66,-.83,.47),(1.87,-.845,.28+i*.032),
+        for pt,p in zip(spline.bezier_points,[(1.756,-.807,.47),(1.87,-.845,.28+i*.032),
                   (1.922,-.789,.13+i*.027),(1.88+i*.012,-.64,.302-i*.066)]):
             pt.co = p
             pt.handle_left_type = pt.handle_right_type = 'AUTO'
@@ -258,8 +340,14 @@ def deform_front(scene, crush_m, separated, sample=None, quadrants=None):
                 world[:,2] = np.maximum(.009,world[:,2])
             else:
                 sag = amount*np.clip((x-1.77)/.40,0,1)
+                cheek = obj.name.startswith('Curved cheek')
+                if cheek:
+                    # gt_study.cheek ends each station at its 45th point.
+                    seat = [Vector(p) for p in world[44::45]]
                 world[:,2] -= .126*sag
                 world[:,1] -= .142*sag
+                if cheek:
+                    _retainer(seat,[Vector(p) for p in world[44::45]],primer)
         if sample and obj.name == "Front splitter":
             world = sample(np.column_stack((x,y,z)),(2.1,0,.08),(3.1,-.77,1.52),(-.58,.51,.69))
         elif separated and obj.name == "Front splitter":

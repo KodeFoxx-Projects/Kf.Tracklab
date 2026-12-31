@@ -183,13 +183,13 @@ FRacePoint FRaceRoute::ApplySurface(FRaceDynamics& Car) const
     return Project(Car.X, Car.Y);
 }
 
-FRaceInput FRaceRoute::Guide(const FRaceDynamics& Car, double TargetMps) const
+FRaceInput FRaceRoute::Guide(const FRaceDynamics& Car, double TargetMps, double OffsetM) const
 {
     // Trial driver uses the same pedals and rack as the player. No pose corrections.
     const FRacePoint Road = Project(Car.X, Car.Y);
     const double Speed = (std::max)(0., Car.ForwardMps);
     const double Look = 4. + .36 * Speed;
-    const FRacePoint Aim = Sample(Road.DistanceM + Look);
+    const FRacePoint Aim = Sample(Road.DistanceM + Look,OffsetM);
     const double DX = Aim.X - Car.X, DY = Aim.Y - Car.Y;
     const double Right = DY * std::cos(Car.YawRad) - DX * std::sin(Car.YawRad);
     const double Curve = 2. * Right / (std::max)(1., DX * DX + DY * DY);

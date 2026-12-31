@@ -94,6 +94,8 @@ Keep generated editor assets and logs local. Uncooked packages can contain absol
 
 After cooking, set `$archive` to the fresh UAT `Archive/Windows` folder, `$revision` to the full commit hash used for packaging and `$env:UE_ROOT` to the matching engine installation. From the project root, run the [ZIP helper](bundle_preview.py) with Python 3.11 or newer.
 
+The Game target disables the editor toolsets and MCP. Keep the Editor target separate. Check the Shipping receipt, the UFS manifest and the Pak listing for authoring plugins before distribution. The ZIP helper reads the staged descriptors from the matching engine installation and rejects development bridges and `NoRedist` entries. The outer ZIP filenames alone cannot establish what is inside a Pak.
+
 ```powershell
 python -B tools/unreal/bundle_preview.py --archive $archive --project-root . --engine-root $env:UE_ROOT --revision $revision --output ".tools/TrackLab-$revision.zip"
 ```

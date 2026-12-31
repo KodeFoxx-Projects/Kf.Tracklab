@@ -26,7 +26,7 @@ private:
     struct FTrail
     {
         FVector Centre = FVector::ZeroVector, L = FVector::ZeroVector, R = FVector::ZeroVector;
-        double Alpha = 0., V = 0.;
+        double Alpha = 0., V = 0., PendingAlpha = 0., IdleSeconds = 0.;
         bool bContact = false;
     };
     struct FPage
