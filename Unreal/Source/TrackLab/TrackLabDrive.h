@@ -3,10 +3,18 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "RaceRoute.h"
+#include "TrackLabTread.h"
 #include "TrackLabDrive.generated.h"
 
 class ACameraActor;
 class ATrackLabCircuit;
+class AWorkshopTerrain;
+class ATrackLabWildlife;
+class ATrackLabPitCrew;
+class UDecalComponent;
+class ATrackLabEffects;
+class ATrackLabAudio;
+class UMaterialInstanceDynamic;
 class UStaticMeshComponent;
 class APlayerController;
 
@@ -22,6 +30,12 @@ public:
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
     virtual void Tick(float DeltaSeconds) override;
     void RestartBenchmark();
+    void WorkshopDrive(AWorkshopTerrain* Site);
+    void CycleModel(int32 Direction);
+    void SelectLayout(int32 Direction);
+    void StartTrial(bool bGuided);
+    void ShowSelection(bool bVisible);
+    UPROPERTY() TObjectPtr<ATrackLabAudio> Audio;
 
     TrackLab::FRaceDynamics Car;
     FString CarId;
@@ -41,6 +55,11 @@ public:
     int32 CompletedLaps = 0;
     double LapStart = -1.;
     double LastLap = 0.;
+    float Wetness = 0.f;
+    bool bRaining = false;
+    bool bSelecting = false;
+    double ServiceTime = -1.;
+    bool CanService() const;
 
 private:
     struct FVisual
@@ -49,11 +68,27 @@ private:
         FVector Centre = FVector::ZeroVector;
     };
     TMap<FName,FVisual> Visuals;
+    TrackLab::FRaceTyreVisuals Tread;
+    UPROPERTY() TObjectPtr<AWorkshopTerrain> Workshop;
+    TrackLab::FRaceDynamics Parked;
+    TrackLab::FRacePoint ParkedRoad;
+    int32 ParkedView = 0;
+    void DrivePrototype(float DeltaSeconds);
     UPROPERTY() TObjectPtr<ACameraActor> Camera;
     UPROPERTY() TObjectPtr<APlayerController> Driver;
     UPROPERTY() TArray<TObjectPtr<AActor>> Debris;
     UPROPERTY() TObjectPtr<UStaticMeshComponent> Wall;
     UPROPERTY() TObjectPtr<ATrackLabCircuit> Venue;
+    UPROPERTY() TObjectPtr<ATrackLabWildlife> Wildlife;
+    UPROPERTY() TObjectPtr<ATrackLabPitCrew> Crew;
+    UPROPERTY() TArray<TObjectPtr<UDecalComponent>> AmbientShadows;
+    FVector WildlifeEye = FVector::ZeroVector;
+    bool bWatchWildlife = false;
+    bool bGroundCheck = false;
+    void StartService();
+    void Service(float DeltaSeconds);
+    UPROPERTY() TObjectPtr<ATrackLabEffects> Effects;
+    UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Surface;
     TrackLab::ERaceModel Model = TrackLab::ERaceModel::GT;
     TArray<TrackLab::FRaceBarrier> Barriers;
     TSet<FName> Released;
@@ -73,7 +108,8 @@ private:
     FString Scenario;
 
     UStaticMeshComponent* MakeMesh(UStaticMesh* Asset);
-    bool LoadModel(TrackLab::ERaceModel NewModel);
+    int32 ModelIndex = 0;
+    bool LoadModel(int32 Index);
     void ResetRun();
     void UpdateLap(double PreviousM);
     void PlaceScenery();

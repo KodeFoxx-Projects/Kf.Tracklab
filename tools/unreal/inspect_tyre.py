@@ -34,7 +34,9 @@ def report_benchmark(log, scene="Tyre studio"):
     if not trials:
         raise SystemExit("Missing Unreal benchmark result. Check the isolated log.")
     gpu, quality, passed = trials[-1].groups()
-    if passed == "0":
+    if passed == "0" and float(gpu) <= 13.3:
+        advice = "Check frame pacing and CPU stalls before lowering graphics."
+    elif passed == "0":
         advice = {"epic": "Try high.", "high": "Try balanced.",
                   "balanced": "Check frame stalls and test a lower output resolution."}[quality]
     else:

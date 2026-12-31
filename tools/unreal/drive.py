@@ -13,7 +13,8 @@ from inspect_tyre import quality_commands, report_benchmark
 
 HERE = Path(__file__).resolve().parent
 RANGE = "/Game/Inspection/Range/DrivingRange"
-CARS = tuple(name for name in MODELS if name not in ("Brands", "Pits"))
+SCENERY = tuple(name for name in ("Brands", "Pits", "Wildlife", "Crew") if name in MODELS)
+CARS = tuple(name for name in MODELS if name not in SCENERY)
 
 
 def run(command, timeout=600, log=None):
@@ -41,9 +42,15 @@ def prepare(editor, cars, flags, profile):
              "--python-exit-code", "1", "--python", ROOT / "tools/blender/race_export.py", "--", model])
     run([sys.executable, "-B", HERE / "import_racer.py", *cars], timeout=len(cars)*480)
     log = profile / "Prepare.log"
-    run([editor, PROJECT, *flags, f"-abslog={log}", "-unattended", "-nullrhi", "-nosound",
+    run([editor, PROJECT, *flags, f"-abslog={profile/'Effects.log'}", "-unattended", "-RenderOffScreen", "-AllowCommandletRendering", "-nosound",
+         "-EnablePlugins=PythonScriptPlugin", "-run=pythonscript", f"-script={HERE/'effect_materials.py'}"])
+    run([editor, PROJECT, *flags, f"-abslog={log}", "-unattended", "-RenderOffScreen", "-AllowCommandletRendering", "-nosound",
          "-EnablePlugins=PythonScriptPlugin", "-run=pythonscript", f"-script={HERE/'driving_range.py'}"], log=log)
-    if "TrackLabRange ready" not in log.read_text(encoding="utf-8-sig", errors="replace"):
+    output = log.read_text(encoding="utf-8-sig", errors="replace")
+    materials = (profile / "Effects.log").read_text(encoding="utf-8-sig", errors="replace")
+    if "Failed to compile Material" in output + materials:
+        raise SystemExit("Material compilation failed. Inspect Prepare.log and Effects.log.")
+    if "TrackLabRange ready" not in output:
         raise SystemExit("Range generation failed. See the isolated log.")
 
 
@@ -74,6 +81,7 @@ def main():
     parser.add_argument("--camera", choices=("chase", "front", "tv", "hood"), default="chase")
     parser.add_argument("--clean", action="store_true", help="hide instruments and FPS for photography")
     parser.add_argument("--diagnostics", action="store_true")
+    parser.add_argument("--rain", action="store_true", help="start with wet tyres, spray and a wet surface")
     parser.add_argument("--layout", choices=("Indy","GP"), help="load the shared Brands Hatch venue")
     parser.add_argument("--laps", type=int, default=1, help="timed laps per automated circuit run")
     parser.add_argument("--speed", type=float, default=17., help="trial launch speed in m/s")
@@ -114,7 +122,7 @@ def main():
     flags = [f"-UserDir={profile}", "-NoAnalytics", "-NoLiveCoding", "-nop4", "-nosplash"]
     if args.prepare or args.all_cars:
         models = CARS if args.all_cars else tuple(dict.fromkeys(("GT",args.car)))
-        prepare(commandlet, models + (("Brands",) if args.layout else ()), flags, profile)
+        prepare(commandlet, models + (SCENERY if args.layout or args.all_cars else ()), flags, profile)
     content = PROJECT.parent / "Content/Inspection"
     if not (content / "Range/DrivingRange.umap").is_file() or not all(
             (content / "Racers" / name / "pivots.csv").is_file() for name in ("GT",args.car)):
@@ -130,6 +138,10 @@ def main():
         flags.append("-TrackLabDiagnostics")
     if args.layout:
         flags.extend([f"-TrackLabLayout={args.layout}", f"-TrackLabLaps={args.laps}"])
+    else:
+        flags.append("-TrackLabRange")
+    if args.rain:
+        flags.append("-TrackLabRain")
     if args.trial or automatic:
         flags.extend(["-TrackLabTrial=lap" if args.layout else "-TrackLabTrial=offset", f"-TrackLabSpeed={args.speed}"])
     if args.repair:

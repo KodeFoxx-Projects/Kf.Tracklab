@@ -18,7 +18,9 @@ import time
 ROOT = Path(__file__).resolve().parents[2]
 PROJECT = ROOT / 'Unreal' / 'TrackLab.uproject'
 STAGE = ROOT / '.tools' / 'racers'
-MODELS = ('GT','Ironvale','FunCup','Vela','Ridgeback','Clio','M2','Apex','Brands','Pits')
+MODELS = ('GT','Ironvale','FunCup','Vela','Ridgeback','Clio','M2','Apex','Kessel','Boreal',
+          'Montier','Aster','Volante','Mirage','Nightjar','Breakwater','Firewatch','Copperhead',
+          'Icebreaker','Sandcat','Thunderhead','Sawtooth','WildComet','Brands','Pits','Wildlife','Crew')
 
 
 def rename_generated(source,destination):
@@ -112,6 +114,98 @@ def instance_materials(u,model,meshes):
         print('RACE_USAGE',material.get_name(),len(required),flush=True)
 
 
+def canopy_material(u,meshes):
+    """Keep the original CC0 Poly Haven Tree Small 02 atlas and the sprig card UVs."""
+    root = '/Game/Inspection/Racers/Brands'
+    assets = u.EditorAssetLibrary
+    edit = u.MaterialEditingLibrary
+    props = u.MaterialProperty
+    tree = next(m for m in meshes if m.get_name()=='Tree')
+    slot, = [i for i in range(len(tree.get_editor_property('static_materials')))
+             if tree.get_material(i).get_name()=='tree_small_02_leaves']
+    tex = assets.load_asset(root+'/Textures/tree_small_02_leaves_diff-tree_small_02_leaves_alpha')
+    clip = .41
+    tex.set_editor_property('srgb',True)
+    tex.set_editor_property('mip_gen_settings',u.TextureMipGenSettings.TMGS_SIMPLE_AVERAGE)
+    tex.set_editor_property('alpha_coverage_thresholds',u.Vector4(0.,0.,0.,clip))
+    tex.set_editor_property('do_scale_mips_for_alpha_coverage',True)
+    if not assets.save_loaded_asset(tex,False):
+        raise RuntimeError('Cannot save canopy coverage settings')
+    material = u.AssetToolsHelpers.get_asset_tools().create_asset(
+        'Canopy',root+'/Materials',u.Material,u.MaterialFactoryNew())
+    material.set_editor_property('two_sided',True)
+    material.set_editor_property('blend_mode',u.BlendMode.BLEND_MASKED)
+    material.set_editor_property('opacity_mask_clip_value',clip)
+    material.set_editor_property('shading_model',u.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
+    material.set_editor_property('max_world_position_offset_displacement',3.)
+
+    def node(kind,x,y,**parameters):
+        expr = edit.create_material_expression(material,kind,x,y)
+        for field,value in parameters.items():
+            expr.set_editor_property(field,value)
+        return expr
+
+    def output(expr,prop,port=''):
+        if not edit.connect_material_property(expr,port,prop):
+            raise RuntimeError(f'Cannot connect canopy {prop}')
+
+    def custom(code,y,**sources):
+        pins = []
+        for key in sources:
+            pin = u.CustomInput()
+            pin.set_editor_property('input_name',key)
+            pins.append(pin)
+        result = node(u.MaterialExpressionCustom,-530,y,code=code,inputs=pins,
+                      output_type=u.CustomMaterialOutputType.CMOT_FLOAT3)
+        for key,source in sources.items():
+            if not edit.connect_material_expressions(source,'',result,key):
+                raise RuntimeError(f'Cannot connect canopy input {key}')
+        return result
+
+    atlas = node(u.MaterialExpressionTextureSample,-940,-510,texture=tex)
+    output(atlas,props.MP_OPACITY_MASK,'A')
+    # Keep veins visible. Restrict achromatic highlights and the flash of
+    # flat cards seen from above when the sun is behind the chase camera.
+    tint = custom("""
+float3 src = Sprig.rgb;
+float lum = dot(src,float3(.21,.72,.07));
+float3 green = lerp(float3(.55,.74,.5),float3(.97,1.04,.82),Seed);
+return clamp(lerp(src,lum*float3(.60,1.08,.29),.56)*green,
+             float3(.006,.017,.003),float3(.113,.218,.065));
+""",-480,Sprig=atlas,Seed=node(u.MaterialExpressionPerInstanceRandom,-940,-180))
+    output(tint,props.MP_BASE_COLOR)
+    transmission = node(u.MaterialExpressionMultiply,-290,-300,const_b=.32)
+    if not edit.connect_material_expressions(tint,'',transmission,'A'):
+        raise RuntimeError('Cannot connect leaf transmission')
+    output(transmission,props.MP_SUBSURFACE_COLOR)
+    output(node(u.MaterialExpressionConstant,-320,-100,r=.86),props.MP_ROUGHNESS)
+    output(node(u.MaterialExpressionConstant,-320,20,r=.09),props.MP_SPECULAR)
+    # Use the dry gust frequencies and direction from TrackLabEffects. Spatial
+    # phase keeps adjacent sprig vertices together. Units returned are cm.
+    wind = custom("""
+float3 delta = BranchXYZ - EyeXYZ;
+float d2 = dot(delta,delta);
+[branch] if (d2 >= 9500.*9500.) return float3(0,0,0);
+float3 p = .01*BranchXYZ;
+float2 gust = float2(1.31+.64*sin(.73*ClockS),2.12+.78*sin(1.14*ClockS));
+float wave = .60*sin(1.55*ClockS-dot(p.xy,float2(.46,.61)))
+           + .18*sin(4.4*ClockS-dot(p,float3(1.6,2.,-.8)));
+return (1.-smoothstep(4200.,9500.,sqrt(d2)))*float3(gust,.31)*wave;
+""",250,BranchXYZ=node(u.MaterialExpressionWorldPosition,-940,130),
+                  EyeXYZ=node(u.MaterialExpressionCameraPositionWS,-940,300),
+                  ClockS=node(u.MaterialExpressionTime,-940,470))
+    output(wind,props.MP_WORLD_POSITION_OFFSET)
+    usage = u.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES
+    edit.set_base_material_usage(material,usage,True)
+    edit.recompile_material(material)
+    if not edit.has_material_usage(material,usage) or not assets.save_loaded_asset(material,False):
+        raise RuntimeError('Cannot save instanced canopy')
+    tree.set_material(slot,material)
+    if tree.get_material(slot)!=material or not assets.save_loaded_asset(tree,False):
+        raise RuntimeError('Cannot attach canopy')
+    print('RACE_CANOPY',slot,material.get_path_name(),tex.get_editor_property('alpha_coverage_thresholds'),flush=True)
+
+
 def load_vehicle(u, model):
     if model not in MODELS:
         raise ValueError(model)
@@ -147,6 +241,8 @@ def load_vehicle(u, model):
             raise RuntimeError(f'Missing materials on {mesh.get_path_name()}')
         print('RACE_MESH',mesh.get_name(),len(slots),'materials',flush=True)
     instance_materials(u,model,meshes)
+    if model=='Brands':
+        canopy_material(u,meshes)
     out = PROJECT.parent/'Content/Inspection/Racers'/model/'pivots.csv'
     with out.with_suffix('.tmp').open('w',encoding='utf-8',newline='') as stream:
         writer = csv.writer(stream,lineterminator='\n')
@@ -178,8 +274,9 @@ def run_commandlet(editor,model):
     profile = Path(tempfile.mkdtemp(prefix='Tracklab-Racer-'))
     log = profile / 'Import.log'
     print('Isolated import', model, profile, flush=True)
+    render = ['-RenderOffScreen','-AllowCommandletRendering'] if model=='Brands' else ['-nullrhi']
     command = [editor,PROJECT,f'-UserDir={profile}',f'-abslog={log}','-NoAnalytics',
-               '-NoLiveCoding','-nop4','-nosplash','-unattended','-nullrhi','-nosound',
+               '-NoLiveCoding','-nop4','-nosplash','-unattended',*render,'-nosound',
                '-Multiprocess','-ModelContextProtocolPort=8194',
                '-EnablePlugins=PythonScriptPlugin','-run=pythonscript',f'-script={Path(__file__).resolve()}']
     flags = subprocess.CREATE_NO_WINDOW if sys.platform=='win32' else 0
@@ -198,6 +295,9 @@ def run_commandlet(editor,model):
     for line in lines:
         if 'RACE_' in line or 'LogPython: Error:' in line:
             print(line)
+    if model=='Brands' and (not any('RACE_CANOPY' in line for line in lines) or
+                            any('Failed to compile Material' in line and 'Canopy' in line for line in lines)):
+        raise SystemExit('Canopy generation failed. See isolated log.')
     if code or not any('RACE_READY' in line for line in lines):
         raise SystemExit('Import failed. See isolated log.')
 

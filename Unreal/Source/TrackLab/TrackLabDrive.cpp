@@ -1,9 +1,19 @@
 #include "TrackLabDrive.h"
 #include "TrackLabCircuit.h"
+#include "WorkshopTerrain.h"
+#include "TrackLabWildlife.h"
+#include "TrackLabPitCrew.h"
+#include "TrackLabEffects.h"
+#include "TrackLabAudio.h"
+#include "Kismet/GameplayStatics.h"
+#include "GameFramework/GameModeBase.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "ProceduralMeshComponent.h"
 
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Components/BoxComponent.h"
+#include "Components/DecalComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -24,6 +34,7 @@
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
+#include <cmath>
 
 namespace
 {
@@ -33,9 +44,17 @@ const FName Brakes[] = { TEXT("BrakeFL"), TEXT("BrakeFR"), TEXT("BrakeRL"), TEXT
 
 constexpr const TCHAR* Models[] = {
     TEXT("GT"), TEXT("Ironvale"), TEXT("FunCup"), TEXT("Vela"), TEXT("Ridgeback"),
-    TEXT("Clio"), TEXT("M2"), TEXT("Apex")
+    TEXT("Clio"), TEXT("M2"), TEXT("Apex"), TEXT("Kessel"), TEXT("Boreal"), TEXT("Montier"), TEXT("Aster"),
+    TEXT("Volante"), TEXT("Mirage"), TEXT("Nightjar"), TEXT("Breakwater"), TEXT("Firewatch"), TEXT("Copperhead"),
+    TEXT("Icebreaker"), TEXT("Sandcat"), TEXT("Thunderhead"), TEXT("Sawtooth"), TEXT("WildComet")
 };
-static_assert(UE_ARRAY_COUNT(Models) == int32(ERaceModel::Apex)+1);
+ERaceModel Chassis(int32 Index)
+{
+    if (Index <= int32(ERaceModel::Apex)) return ERaceModel(Index);
+    if (Index <= 9) return ERaceModel::Ironvale;
+    if (Index <= 11) return ERaceModel::Vela;
+    return Index <= 13 ? ERaceModel::GT : ERaceModel::Ridgeback;
+}
 
 FString RacerPath(const FString& Model, const FString& Part)
 {
@@ -61,6 +80,7 @@ UStaticMeshComponent* ATrackLabDrive::MakeMesh(UStaticMesh* Asset)
     Component->SetStaticMesh(Asset);
     Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     Component->SetCanEverAffectNavigation(false);
+    Component->SetReceivesDecals(false);
     Component->SetupAttachment(RootComponent);
     Component->RegisterComponent();
     return Component;
@@ -87,12 +107,32 @@ void ATrackLabDrive::BeginPlay()
     Lens->PostProcessSettings.bOverride_AutoExposureBias = true;
     Lens->PostProcessSettings.AutoExposureBias = .15f;
     const TCHAR* Args = FCommandLine::Get();
+#if !UE_BUILD_SHIPPING
+    bWatchWildlife = FParse::Param(Args,TEXT("TrackLabWildlifeView"));
+    bGroundCheck = FParse::Param(Args,TEXT("TrackLabGroundCheck"));
+#endif
     FString Id;
     FParse::Value(Args, TEXT("TrackLabCar="), Id);
     FParse::Value(Args, TEXT("TrackLabTrial="), Scenario);
     FParse::Value(Args, TEXT("TrackLabCamera="), CameraMode);
     FString Layout;
     FParse::Value(Args, TEXT("TrackLabLayout="), Layout);
+    const FString Options = GetWorld()->GetAuthGameMode()->OptionsString;
+    const FString Destination = UGameplayStatics::ParseOption(Options,TEXT("Venue"));
+    if (!Destination.IsEmpty())
+    {
+        Layout = Destination;
+        Id = UGameplayStatics::ParseOption(Options,TEXT("Car"));
+        Scenario.Reset();
+    }
+    if (Layout.IsEmpty() && Scenario.IsEmpty() && !FParse::Param(Args,TEXT("TrackLabRange")))
+    {
+        Layout = TEXT("Indy");
+        if (Id.IsEmpty()) Id = TEXT("FunCup");
+    }
+    bRaining = Destination.IsEmpty() ? FParse::Param(Args,TEXT("TrackLabRain")) :
+        UGameplayStatics::HasOption(Options,TEXT("Wet"));
+    Wetness = bRaining ? 1.f : 0.f;
     bCircuit = Layout == TEXT("Indy") || Layout == TEXT("GP");
     Route.bGP = Layout == TEXT("GP");
     FParse::Value(Args, TEXT("TrackLabLaps="), RequestedLaps);
@@ -126,16 +166,48 @@ void ATrackLabDrive::BeginPlay()
         Fog->GetComponent()->SetFogDensity(.008f);
         Fog->GetComponent()->SetStartDistance(4500.f);
         Venue = GetWorld()->SpawnActor<ATrackLabCircuit>();
+        if (Venue)
+        {
+            if (auto* Mesh = Venue->FindComponentByClass<UProceduralMeshComponent>())
+                Surface = Mesh->CreateDynamicMaterialInstance(4);
+        }
         PlaceScenery();
+        Wildlife = GetWorld()->SpawnActor<ATrackLabWildlife>();
+        if (Wildlife) Wildlife->Start(Route,Venue);
+        Crew = GetWorld()->SpawnActor<ATrackLabPitCrew>();
     }
     else if (UStaticMesh* Asset = LoadObject<UStaticMesh>(nullptr, *RacerPath(TEXT("GT"), TEXT("Barrier"))))
     {
         Wall = MakeMesh(Asset);
+        for (TActorIterator<AStaticMeshActor> It(GetWorld()); It; ++It)
+        {
+            auto* Tile = It->GetStaticMeshComponent();
+            if (Tile->GetMaterial(0) && Tile->GetMaterial(0)->GetName() == TEXT("TrackSurface"))
+            {
+                Surface = Tile->CreateDynamicMaterialInstance(0);
+                break;
+            }
+        }
     }
+    Effects = GetWorld()->SpawnActor<ATrackLabEffects>();
+    if (auto* Ink = LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Inspection/Range/Underside.Underside")))
+    {
+        for (int32 I=0; I<5; ++I)
+        {
+            auto* Patch = NewObject<UDecalComponent>(this);
+            Patch->SetMobility(EComponentMobility::Movable);
+            Patch->SetDecalMaterial(Ink);
+            Patch->SetFadeScreenSize(.001f);
+            Patch->RegisterComponent();
+            AmbientShadows.Add(Patch);
+        }
+    }
+    Audio = GetWorld()->SpawnActor<ATrackLabAudio>();
+    if (Audio) Audio->Follow(this);
     if (Id.IsEmpty()) Id = Models[0];
     int32 Index = 0;
     while (Index < UE_ARRAY_COUNT(Models) && Id != Models[Index]) ++Index;
-    if (Index == UE_ARRAY_COUNT(Models) || !LoadModel(ERaceModel(Index)) || (bCircuit ? !Venue : !Wall))
+    if (Index == UE_ARRAY_COUNT(Models) || !LoadModel(Index) || (bCircuit ? !Venue : !Wall))
     {
         UE_LOG(LogTemp, Error, TEXT("TrackLabDrive missing racer assets. Run the vehicle import first."));
         Status = TEXT("Import the vehicle and barrier first");
@@ -148,9 +220,9 @@ void ATrackLabDrive::PlaceScenery()
 {
     if (!Venue || !Venue->HasActorBegunPlay()) return;
     FRandomStream Random(914563);
-    auto Plant = [this](const TCHAR* Name)
+    auto Plant = [this](const TCHAR* Name, const TCHAR* Collection = TEXT("Brands"))
     {
-        UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr,*RacerPath(TEXT("Brands"),Name),nullptr,LOAD_Quiet|LOAD_NoWarn);
+        UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr,*RacerPath(Collection,Name),nullptr,LOAD_Quiet|LOAD_NoWarn);
         if (!Mesh) return static_cast<UInstancedStaticMeshComponent*>(nullptr);
         auto* Foliage = NewObject<UInstancedStaticMeshComponent>(Venue);
         Foliage->SetMobility(EComponentMobility::Static);
@@ -160,9 +232,29 @@ void ATrackLabDrive::PlaceScenery()
         Foliage->RegisterComponent();
         return Foliage;
     };
+    const FRaceRoute Indy{false}, GP{true};
+    auto* Open = Plant(TEXT("GarageOpen"),TEXT("Pits"));
+    auto* Closed = Plant(TEXT("GarageClosed"),TEXT("Pits"));
+    auto* WallSection = Plant(TEXT("PitWall"),TEXT("Pits"));
+    auto* Stand = Plant(TEXT("PitStand"),TEXT("Pits"));
+    auto Place = [&](UInstancedStaticMeshComponent* Piece,double S,double Offset,double Lift)
+    {
+        if (!Piece) return;
+        const auto P = Indy.Sample(S,Offset);
+        const FRotator Angle(Degrees(FMath::Atan(P.Grade)),Degrees(P.YawRad),Degrees(P.BankRad));
+        Piece->AddInstance(FTransform(Angle,FVector(P.X,P.Y,P.Z+Lift)*100.));
+    };
+    for (int32 Bay=0; Bay<19; ++Bay)
+    {
+        const double S = -91.+Bay*8.;
+        Place(Bay%4==0 || Bay%4==1 ? Open : Closed,S,15.95,-.06);
+        Place(Bay%3==0 ? Stand : WallSection,S-2.,6.62,-.04);
+        Place(WallSection,S+2.,6.62,-.04);
+    }
     auto* Trees = Plant(TEXT("Tree"));
     if (!Trees) return;
     Trees->SetCullDistances(36000,51000);
+    Trees->SetWorldPositionOffsetDisableDistance(11000);
     TArray<UInstancedStaticMeshComponent*> Grass;
     for (const TCHAR* Name : {TEXT("GrassLargeA"),TEXT("GrassTallB"),TEXT("GrassMidC"),TEXT("GrassSmallA")})
     {
@@ -173,7 +265,6 @@ void ATrackLabDrive::PlaceScenery()
             Grass.Add(Patch);
         }
     }
-    const FRaceRoute Indy{false}, GP{true};
     int32 Blades = 0;
     for (const FRaceRoute Line : {Indy,GP})
     {
@@ -218,9 +309,49 @@ void ATrackLabDrive::PlaceScenery()
     UE_LOG(LogTemp, Display, TEXT("TrackLabCircuit trees=%d grass_clumps=%d"),Trees->GetInstanceCount(),Blades);
 }
 
-bool ATrackLabDrive::LoadModel(ERaceModel NewModel)
+void ATrackLabDrive::CycleModel(int32 Direction)
 {
-    const FString Name = Models[int32(NewModel)];
+    for (int32 I=1; I<UE_ARRAY_COUNT(Models); ++I)
+    {
+        const int32 Count = UE_ARRAY_COUNT(Models);
+        if (LoadModel((ModelIndex+Count+I*Direction)%Count)) return;
+    }
+    Status = TEXT("No other vehicles imported");
+}
+
+void ATrackLabDrive::SelectLayout(int32 Direction)
+{
+    const int32 Current = !bCircuit ? 2 : Route.bGP ? 1 : 0;
+    const int32 Next = (Current+3+Direction)%3;
+    if (bCircuit && Next != 2)
+    {
+        Route.bGP = Next == 1;
+        if (Wildlife) Wildlife->Start(Route,Venue);
+        ResetRun();
+        return;
+    }
+    const TCHAR* Keys[] = {TEXT("Indy"),TEXT("GP"),TEXT("Range")};
+    const FString Options = FString::Printf(TEXT("Venue=%s?Car=%s%s?Menu"),Keys[Next],*CarId,bRaining ? TEXT("?Wet") : TEXT(""));
+    UGameplayStatics::OpenLevel(this,TEXT("/Game/Inspection/Range/DrivingRange"),true,Options);
+}
+
+void ATrackLabDrive::StartTrial(bool bGuided)
+{
+    bDemo = bGuided;
+    if (bGuided && !bCircuit) bBarrier = true;
+    CameraMode = bGuided && !bCircuit ? 2 : 0;
+    ResetRun();
+}
+
+void ATrackLabDrive::ShowSelection(bool bVisible)
+{
+    bSelecting = bVisible;
+    if (bReady) PositionCamera();
+}
+
+bool ATrackLabDrive::LoadModel(int32 Index)
+{
+    const FString Name = Models[Index];
     const FString File = FPaths::ProjectContentDir() / TEXT("Inspection/Racers") / Name / TEXT("pivots.csv");
     TArray<FString> Rows;
     if (!FFileHelper::LoadFileToStringArray(Rows, *File)) return false;
@@ -240,6 +371,7 @@ bool ATrackLabDrive::LoadModel(ERaceModel NewModel)
     {
         if (!Assets.Contains(Required)) return false;
     }
+    Tread.Reset();
     for (auto& Pair : Visuals) Pair.Value.Mesh->DestroyComponent();
     Visuals.Reset();
     for (const auto& Pair : Assets)
@@ -247,7 +379,8 @@ bool ATrackLabDrive::LoadModel(ERaceModel NewModel)
         Visuals.Add(Pair.Key, FVisual{MakeMesh(Pair.Value.Key),Pair.Value.Value});
     }
     CarId = Name;
-    Model = NewModel;
+    ModelIndex = Index;
+    Model = Chassis(Index);
     bReady = true;
     ResetRun();
     return true;
@@ -268,7 +401,11 @@ void ATrackLabDrive::EndPlay(const EEndPlayReason::Type Reason)
 {
     ClearDebris();
     if (IsValid(Camera)) Camera->Destroy();
+    if (IsValid(Wildlife)) Wildlife->Destroy();
+    if (IsValid(Crew)) Crew->Destroy();
     if (IsValid(Venue)) Venue->Destroy();
+    if (IsValid(Effects)) Effects->Destroy();
+    if (IsValid(Audio)) Audio->Destroy();
     Super::EndPlay(Reason);
 }
 
@@ -282,7 +419,11 @@ void ATrackLabDrive::RestartBenchmark()
 
 void ATrackLabDrive::ResetRun()
 {
+    ServiceTime = -1.;
+    if (Crew) Crew->Hide();
+    WildlifeEye = FVector::ZeroVector;
     ClearDebris();
+    if (Effects) Effects->ResetEffects();
     FirstHit = -1.;
     Elapsed = LastTrace = 0.;
     ShotIndex = 0;
@@ -295,6 +436,22 @@ void ATrackLabDrive::ResetRun()
         MaxOffset = LastLap = 0.;
         LapStart = -1.;
         Status = Route.bGP ? TEXT("Brands Hatch GP") : TEXT("Brands Hatch Indy");
+#if !UE_BUILD_SHIPPING
+        if (Scenario == TEXT("service"))
+        {
+            Road = Route.Sample(5.,11.);
+            Car.Reset(Model,Road.X,Road.Y,Road.YawRad);
+            Route.ApplySurface(Car);
+            for (auto& W : Car.Wheels)
+            {
+                W.Pickup.Step(EPickupSurface::Grass,5.f,0.f,true);
+                W.Pickup.Step(EPickupSurface::Gravel,4.f,0.f,true);
+                W.Wear = .68;
+                W.LockDamage = .54;
+            }
+            StartService();
+        }
+#endif
     }
     else
     {
@@ -337,7 +494,7 @@ void ATrackLabDrive::ResetRun()
 
 FRaceInput ATrackLabDrive::Controls()
 {
-    if (bDemo)
+    if (bDemo && !Workshop)
     {
         if (bCircuit) return Route.Guide(Car);
         if (FirstHit < 0.) return {.10,0.,0.};
@@ -359,7 +516,7 @@ FRaceInput ATrackLabDrive::Controls()
 
 void ATrackLabDrive::PositionVehicle()
 {
-    if (bCircuit)
+    if (bCircuit || Workshop)
     {
         double Grade = 0., Cross = 0.;
         for (const auto& W : Car.Wheels)
@@ -370,10 +527,17 @@ void ATrackLabDrive::PositionVehicle()
         RoadPitch = Degrees(FMath::Atan(.25*Grade));
         RoadRoll = -Degrees(FMath::Atan(.25*Cross));
     }
-    const FVector Origin(100.*Car.X,100.*Car.Y,100.*Road.Z);
+    const FVector Origin = FVector(100.*Car.X,100.*Car.Y,100.*Road.Z) + (Workshop ? Workshop->GetActorLocation() : FVector::ZeroVector);
     const FRotator Heading(RoadPitch,Degrees(Car.YawRad),RoadRoll);
     const FRotator Attitude(RoadPitch+Degrees(Car.PitchRad),Heading.Yaw,RoadRoll+Degrees(Car.RollRad));
     const FVector Chassis = Origin + FVector(0,0,100.*Car.HeaveM);
+    const FQuat Down(FVector::RightVector,UE_DOUBLE_HALF_PI);
+    if (AmbientShadows.Num()==5)
+    {
+        UDecalComponent* Foot = AmbientShadows[4];
+        Foot->DecalSize = FVector(32.,Car.Spec.HalfWidth*119.,Car.Spec.HalfLength*115.);
+        Foot->SetWorldLocationAndRotation(Origin,Heading.Quaternion()*Down);
+    }
     const FRaceWheel& L = Car.Wheels[0];
     const FRaceWheel& R = Car.Wheels[1];
     const bool bRight = R.Zone.CrushM > L.Zone.CrushM || (R.Parts.Panel == EPanelStage::Detached && L.Parts.Panel != EPanelStage::Detached);
@@ -398,11 +562,14 @@ void ATrackLabDrive::PositionVehicle()
     Pose(TEXT("LampR"), R.Parts.Lamp == ELampStage::Lit);
     Pose(TEXT("LooseLampL"), false);
     Pose(TEXT("LooseLampR"), false);
+    Pose(TEXT("LooseCornerL"), false);
+    Pose(TEXT("LooseCornerR"), false);
+    Pose(TEXT("LooseLip"), false);
     Pose(TEXT("HurtLampL"), Hit.Parts.Lamp == ELampStage::Failed && !bLost,bRight);
     Pose(TEXT("CornerL"), L.Parts.Panel != EPanelStage::Detached && (bRight || !bDented));
     Pose(TEXT("CornerR"), R.Parts.Panel != EPanelStage::Detached && (!bRight || !bDented));
     Pose(TEXT("HurtCornerL"), bDented && !bLost, bRight);
-    const bool bLipLost = Released.Contains(TEXT("Lip"));
+    const bool bLipLost = !Workshop && Released.Contains(TEXT("Lip"));
     const bool bBentLip = bDented && Visuals.Contains(TEXT("HurtLip"));
     Pose(TEXT("Lip"), !bLipLost && !bBentLip);
     Pose(TEXT("HurtLip"), !bLipLost && bBentLip, bRight);
@@ -415,8 +582,33 @@ void ATrackLabDrive::PositionVehicle()
         const FVector Centre = V.Centre + FVector((I < 2 ? -1 : 1)*Setback, (I%2 ? 1 : -1)*.5*Setback,0);
         const FQuat Angle = Heading.Quaternion()*FRotator(0,Degrees(Wheel.SteerRad),Degrees(Wheel.CamberRad)).Quaternion();
         const FQuat Spin(FVector::RightVector,Wheel.SpinRad);
-        const FVector Point = Origin + Heading.RotateVector(Centre) + FVector(0.,0.,100.*Wheel.KerbHeightM);
+        FVector Point = Origin + Heading.RotateVector(Centre);
+        const FVector Hub = Point - (Workshop ? Workshop->GetActorLocation() : FVector::ZeroVector);
+        double ContactM = 0.;
+        if (Workshop || bCircuit)
+        {
+            const auto Ground = Workshop ? Workshop->Project(Hub.X*.01,Hub.Y*.01) : Route.Project(Hub.X*.01,Hub.Y*.01);
+            ContactM = Ground.Z;
+            if (!Workshop && Venue && FMath::Abs(Ground.OffsetM) > Ground.HalfWidth+2.25+
+                (Ground.OffsetM>0. ? Route.PitExtensionM(Ground.DistanceM) : 0.))
+                ContactM = Venue->GroundZMetres(Hub.X*.01,Hub.Y*.01);
+        }
+        const double Radius = -V.Mesh->GetStaticMesh()->GetBoundingBox().Min.Z;
+        const double Seat = (ContactM+(Workshop ? 0. : Wheel.KerbHeightM))*100.+
+            Radius*FMath::Sqrt(1.+Wheel.Grade*Wheel.Grade+Wheel.CrossGrade*Wheel.CrossGrade);
+        if (bGroundCheck && !Wheel.bWheelReleased && I==2)
+            UE_LOG(LogTemp,Display,TEXT("TrackLabGround rear_cm=%.3f wanted_cm=%.3f correction_cm=%.3f radius_cm=%.3f"),
+                Hub.Z,Seat,Seat-Hub.Z,Radius);
+        Point.Z += Seat-Hub.Z;
+        if (AmbientShadows.Num()==5)
+        {
+            UDecalComponent* Patch = AmbientShadows[I];
+            Patch->SetVisibility(!Wheel.bWheelReleased);
+            Patch->DecalSize = FVector(17.,V.Mesh->GetStaticMesh()->GetBoundingBox().GetExtent().Y*1.7,Radius*1.04);
+            Patch->SetWorldLocationAndRotation(Point-FVector(0,0,Radius),Angle*Down);
+        }
         V.Mesh->SetWorldLocationAndRotation(Point,Angle*Spin);
+        Tread.Update(I,V.Mesh,Wheel);
         if (const FVisual* Brake = Visuals.Find(Brakes[I]))
         {
             Brake->Mesh->SetVisibility(!Wheel.bWheelReleased);
@@ -432,7 +624,8 @@ void ATrackLabDrive::ReleasePart(FName Name, const FRaceImpact& Hit, float MassK
     Released.Add(Name);
     // Launch from the actual attachment. The local bounds centre may differ from its pivot.
     const FTransform Pose = V->Mesh->GetComponentTransform();
-    UStaticMesh* Asset = V->Mesh->GetStaticMesh();
+    const FVisual* Broken = Visuals.Find(FName(*(TEXT("Loose")+Name.ToString())));
+    UStaticMesh* Asset = (Broken ? Broken : V)->Mesh->GetStaticMesh();
     const FBox Bounds = Asset->GetBoundingBox();
     AActor* Loose = GetWorld()->SpawnActor<AActor>();
     UBoxComponent* Solid = NewObject<UBoxComponent>(Loose);
@@ -471,6 +664,7 @@ void ATrackLabDrive::ReleasePart(FName Name, const FRaceImpact& Hit, float MassK
 
 void ATrackLabDrive::Contact(const FRaceImpact& Hit)
 {
+    if (Audio) Audio->Contact(Hit);
     const FRaceWheel& Wheel = Car.Wheels[Hit.Corner];
     UE_LOG(LogTemp, Display, TEXT("TrackLabImpact t=%.4f barrier=%d corner=%d speed_mps=%.4f impulse_ns=%.2f work_j=%.2f crush_mm=%.2f toe_deg=%.3f panel=%d lamp=%d grille=%d wheel=%d"),
         Elapsed,Hit.BarrierId,Hit.Corner,Hit.ClosingMps,Hit.ImpulseNs,Hit.AbsorbedJ,Hit.CrushM*1000.,Degrees(Wheel.ToeRad),
@@ -479,12 +673,7 @@ void ATrackLabDrive::Contact(const FRaceImpact& Hit)
     if (Hit.Corner < 2)
     {
         if (Hit.bPanelReleased) ReleasePart(Hit.Corner ? TEXT("CornerR") : TEXT("CornerL"),Hit,5.6f);
-        const FName LooseLamp(Hit.Corner ? TEXT("LooseLampR") : TEXT("LooseLampL"));
-        if (Hit.bLampReleased)
-        {
-            ReleasePart(Visuals.Contains(LooseLamp) ? LooseLamp :
-                        FName(Hit.Corner ? TEXT("LampR") : TEXT("LampL")),Hit,1.4f);
-        }
+        if (Hit.bLampReleased) ReleasePart(Hit.Corner ? TEXT("LampR") : TEXT("LampL"),Hit,1.4f);
         if (Hit.bGrilleReleased) ReleasePart(TEXT("Lip"),Hit,3.8f);
     }
     if (Hit.bWheelReleased) ReleasePart(Wheels[Hit.Corner],Hit,24.f);
@@ -494,7 +683,7 @@ void ATrackLabDrive::Contact(const FRaceImpact& Hit)
 
 void ATrackLabDrive::PositionCamera()
 {
-    const FVector Origin(Car.X*100.,Car.Y*100.,Road.Z*100.);
+    const FVector Origin = FVector(Car.X*100.,Car.Y*100.,Road.Z*100.) + (Workshop ? Workshop->GetActorLocation() : FVector::ZeroVector);
     const FRotator Heading(RoadPitch,Degrees(Car.YawRad),RoadRoll);
     const double Ratio = Car.Spec.HalfLength/2.42;
     const double Height = Model == ERaceModel::Ironvale || Model == ERaceModel::Ridgeback ? 153. :
@@ -502,7 +691,14 @@ void ATrackLabDrive::PositionCamera()
                           Model == ERaceModel::FunCup ? 79. : Model == ERaceModel::Vela ? 47. : 59.;
     FVector Eye, Target;
     float Fov = 58.f;
-    if (CameraMode == 1)
+    if (bSelecting && !Workshop)
+    {
+        const double Rig = FMath::Max(.98,Ratio);
+        Eye = Origin+Heading.RotateVector(FVector(758*Rig,-622*Rig,Height+112*Rig));
+        Target = Origin+Heading.RotateVector(FVector(110*Rig,126*Rig,Height*.85));
+        Fov = 53.f;
+    }
+    else if (CameraMode == 1)
     {
         Eye = Origin + Heading.RotateVector(FVector(565*Ratio,-440*Ratio,Height + 89*Ratio));
         Target = Origin + Heading.RotateVector(FVector(34*Ratio,0,Height));
@@ -533,6 +729,29 @@ void ATrackLabDrive::PositionCamera()
         Eye = Origin + Heading.RotateVector(FVector(-780*Rig,0,Height+200*Rig));
         Target = Origin + Heading.RotateVector(FVector(138*Rig,0,Height*.9));
         Fov = 66.f;
+    }
+    if (!Workshop && !bSelecting && ServiceTime>=0.)
+    {
+        Eye = Origin + Heading.RotateVector(FVector(635*Ratio,-440*Ratio,Height+199));
+        Target = Origin + Heading.RotateVector(FVector(25,0,Height));
+        Fov = 54.f;
+    }
+    if (bWatchWildlife && Wildlife && !Workshop && !bSelecting && !Wildlife->ViewTarget().IsZero())
+    {
+        Target = Wildlife->ViewTarget();
+        if (WildlifeEye.IsZero())
+        {
+            const auto Place = Route.Project(Target.X*.01,Target.Y*.01);
+            WildlifeEye = Target+FRotator(0,Degrees(Place.YawRad),0).RotateVector(FVector(280,-275,77));
+        }
+        Eye = WildlifeEye;
+        Fov = 41.f;
+    }
+    if (bGroundCheck && !bSelecting && CameraMode==1)
+    {
+        Eye = Origin + Heading.RotateVector(FVector(-180*Ratio,-599*Ratio,31.));
+        Target = Origin + Heading.RotateVector(FVector(-41*Ratio,0,45.));
+        Fov = 52.f;
     }
     Camera->SetActorLocationAndRotation(Eye,(Target-Eye).Rotation());
     Camera->GetCameraComponent()->SetFieldOfView(Fov);
@@ -618,10 +837,115 @@ void ATrackLabDrive::Evidence()
     }
 }
 
+// Park the session in place until the player returns from testing a working copy.
+void ATrackLabDrive::WorkshopDrive(AWorkshopTerrain* Site)
+{
+    if (!bReady) return;
+    if (!Site)
+    {
+        if (!Workshop) return;
+        Workshop = nullptr;
+        Car = MoveTemp(Parked);
+        Road = ParkedRoad;
+        CameraMode = ParkedView;
+        if (!bCircuit) RoadPitch = RoadRoll = 0.;
+        PositionVehicle();
+        PositionCamera();
+        return;
+    }
+    if (!Workshop)
+    {
+        Parked = MoveTemp(Car);
+        ParkedRoad = Road;
+        ParkedView = CameraMode;
+    }
+    Workshop = Site;
+    CameraMode = 0;
+    Road = Workshop->Sample(0.);
+    Car.Reset(Model,Road.X,Road.Y,Road.YawRad);
+    Road = Workshop->ApplySurface(Car);
+    PositionVehicle();
+    PositionCamera();
+}
+
+void ATrackLabDrive::DrivePrototype(float DeltaSeconds)
+{
+    if (Driver->WasInputKeyJustPressed(EKeys::R) || Driver->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Top))
+        WorkshopDrive(Workshop);
+    if (Driver->WasInputKeyJustPressed(EKeys::C) || Driver->WasInputKeyJustPressed(EKeys::Gamepad_RightShoulder))
+        CameraMode = CameraMode == 0 ? 1 : CameraMode == 1 ? 3 : 0;
+    Workshop->ApplySurface(Car);
+    for (auto& W : Car.Wheels) W.Wetness = 0.;
+    Car.Advance(FMath::Min(double(DeltaSeconds),.1),Controls(),nullptr,0);
+    Road = Workshop->Project(Car.X,Car.Y);
+    if (FMath::Abs(Road.OffsetM) > 85.) WorkshopDrive(Workshop);
+    PositionVehicle();
+    PositionCamera();
+}
+
+bool ATrackLabDrive::CanService() const
+{
+    if (!bCircuit || Car.SpeedMps>.3 || Road.OffsetM<10. || Road.OffsetM>12.) return false;
+    const double At = std::remainder(Road.DistanceM,Route.LengthM());
+    if (At < -88. || At > 48. || FMath::Abs(FMath::UnwindRadians(Car.YawRad-Road.YawRad))>.18) return false;
+    for (const auto& W : Car.Wheels) if (W.bWheelReleased) return false;
+    return true;
+}
+
+void ATrackLabDrive::StartService()
+{
+    if (!Crew || !CanService() || !Crew->Start()) return;
+    ServiceTime = 0.;
+    Car.SetSpeed(0.);
+    bDemo = false;
+    Status = TEXT("Pit stop");
+}
+
+void ATrackLabDrive::Service(float DeltaSeconds)
+{
+    constexpr double Duration = 7.;
+    const double Previous = ServiceTime;
+    ServiceTime += FMath::Min(double(DeltaSeconds),.1);
+    Elapsed += ServiceTime-Previous;
+    const FRotator Rotation(RoadPitch,Degrees(Car.YawRad),RoadRoll);
+    const FTransform Pose(Rotation,FVector(Car.X,Car.Y,Road.Z)*100.);
+    Crew->Sample(Pose,Car,FMath::Min(1.,ServiceTime/Duration),CarId);
+    if (Previous < .65*Duration && ServiceTime >= .65*Duration)
+    {
+        for (auto& W : Car.Wheels)
+        {
+            W.Pickup = {};
+            W.Wear = W.LockDamage = W.FlatSpotRad = W.SlipWorkJ = 0.;
+            W.TemperatureC = 80.;
+        }
+        UE_LOG(LogTemp,Display,TEXT("TrackLabService fitted=4 wear=%.3f pickup=%.3f"),Car.Wheels[0].Wear,Car.Wheels[0].Pickup.Total());
+        PositionVehicle();
+    }
+    if (ServiceTime>=Duration)
+    {
+        ServiceTime = -1.;
+        Status = TEXT("Pit exit");
+        Crew->Hide();
+    }
+    PositionCamera();
+}
+
 void ATrackLabDrive::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
     if (!bReady || !Driver || bControlsBlocked) return;
+    if (Workshop)
+    {
+        DrivePrototype(DeltaSeconds);
+        return;
+    }
+    if (ServiceTime<0. && (Driver->WasInputKeyJustPressed(EKeys::P) ||
+        Driver->WasInputKeyJustPressed(EKeys::Gamepad_DPad_Right))) StartService();
+    if (ServiceTime>=0.)
+    {
+        Service(DeltaSeconds);
+        return;
+    }
     if (Driver->WasInputKeyJustPressed(EKeys::C) || Driver->WasInputKeyJustPressed(EKeys::Gamepad_RightShoulder))
     {
         CameraMode = (CameraMode+1)%4;
@@ -630,13 +954,11 @@ void ATrackLabDrive::Tick(float DeltaSeconds)
     if (Driver->WasInputKeyJustPressed(EKeys::H)) bGuide = !bGuide;
     if (!bTelemetry)
     {
+        if (Driver->WasInputKeyJustPressed(EKeys::V) || Driver->WasInputKeyJustPressed(EKeys::Gamepad_DPad_Up))
+            bRaining = !bRaining;
         if (Driver->WasInputKeyJustPressed(EKeys::Tab) || Driver->WasInputKeyJustPressed(EKeys::Gamepad_LeftShoulder))
         {
-            for (int32 I=1; I<UE_ARRAY_COUNT(Models); ++I)
-            {
-                if (LoadModel(ERaceModel((int32(Model)+I)%UE_ARRAY_COUNT(Models)))) break;
-                Status = TEXT("No other vehicles imported");
-            }
+            CycleModel(1);
         }
         if (Driver->WasInputKeyJustPressed(EKeys::R) || Driver->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Top))
         {
@@ -646,6 +968,7 @@ void ATrackLabDrive::Tick(float DeltaSeconds)
         if (bCircuit && (Driver->WasInputKeyJustPressed(EKeys::L) || Driver->WasInputKeyJustPressed(EKeys::Gamepad_DPad_Down)))
         {
             Route.bGP = !Route.bGP;
+            if (Wildlife) Wildlife->Start(Route,Venue);
             ResetRun();
         }
         if (!bCircuit && Driver->WasInputKeyJustPressed(EKeys::B))
@@ -669,8 +992,13 @@ void ATrackLabDrive::Tick(float DeltaSeconds)
     }
     const double Dt = FMath::Min(double(DeltaSeconds),.1);
     if (bCircuit) Route.ApplySurface(Car);
+    Wetness = FMath::FInterpConstantTo(Wetness,bRaining ? 1.f : 0.f,float(Dt),.28f);
+    for (auto& W : Car.Wheels) W.Wetness = Wetness;
+    if (Surface) Surface->SetScalarParameterValue(TEXT("Wetness"),Wetness);
     const FRaceInput Input = Controls();
+    if (bCircuit && Venue) Venue->NearbyBarriers(Car,Barriers);
     Car.Advance(Dt,Input,Barriers.GetData(),Barriers.Num());
+    if (Wildlife) Wildlife->Advance(Car,Dt);
     Elapsed += Dt;
     if (bCircuit)
     {
@@ -699,6 +1027,7 @@ void ATrackLabDrive::Tick(float DeltaSeconds)
         PositionVehicle();
     }
     PositionCamera();
+    if (Effects) Effects->Step(Car,Camera->GetActorTransform(),Road.Z,Dt,Wetness);
     Evidence();
     if (bTelemetry && (Elapsed >= EndTime || (FirstHit >= 0. && Elapsed-FirstHit >= 3.3) ||
         (bCircuit && CompletedLaps >= RequestedLaps && Elapsed - LapStart > .2)))

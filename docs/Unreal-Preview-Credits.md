@@ -1,0 +1,49 @@
+# TrackLab driving preview credits
+
+Copyright (c) 2026 KodeFoxx Projects
+
+TrackLab's own software is distributed under the MIT License. See the accompanying `LICENSE` for the permission notice and warranty disclaimer. The engine, geographic data, fonts and other third-party content retain their respective terms.
+
+The TrackLab team created the racing meshes, damage studies, pit crew and tools, pit buildings, barriers, wildlife, track shaders and particle effects. The driving preview synthesizes engine, shift, tyre, road, spray and collision sounds in real time. Vehicle and circuit names identify the subjects represented. Their respective owners retain rights to their names and marks. This independent simulation has no official affiliation or endorsement.
+
+## Engine
+
+TrackLab uses Unreal® Engine. Unreal® is a trademark or registered trademark of Epic Games, Inc. in the United States of America and elsewhere.
+
+Unreal® Engine, Copyright 1998 – 2026, Epic Games, Inc. All rights reserved.
+
+The [Unreal Engine End User License Agreement](https://www.unrealengine.com/eula/unreal) governs Epic's technology. See also [Epic's release guidance](https://www.unrealengine.com/release).
+
+## Brands Hatch Indy and Grand Prix
+
+Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). The fitted and resampled circuit coordinates are available under the [Open Database Licence 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The accompanying `brands-hatch.json` contains both layouts, including the shared sections, in machine-readable form.
+
+Elevation samples come from the Environment Agency's 2022 LIDAR Composite Digital Terrain Model, 1 m, tile TQ5560, available from the [Defra survey portal](https://environment.data.gov.uk/survey). TrackLab converted heights to a local datum and interpolated them along the fitted road.
+
+© Environment Agency copyright and/or database right 2022. All rights reserved. Licensed under the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/).
+
+## Environment
+
+The following six assets are available from [Poly Haven](https://polyhaven.com/license) under [CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/).
+
+| Asset | Artists | Use in the preview |
+| --- | --- | --- |
+| [Asphalt 01](https://polyhaven.com/a/asphalt_01) | Dario Barresi and Charlotte Baglioni | Road material with procedural rubber, seams and wetness |
+| [Grass Ground](https://polyhaven.com/a/grass_ground) | Charlotte Baglioni | Verge material with colour variation and mowing bands |
+| [Zwartkops Curve Afternoon](https://polyhaven.com/a/zwartkops_curve_afternoon) | Dimitrios Savva and Jarod Guest | Sky and environment lighting |
+| [Tree Small 02](https://polyhaven.com/a/tree_small_02) | Rico Cilliers | Reduced trunk and branches with foliage cards sampled from the leaf atlas |
+| [Grass Medium 01](https://polyhaven.com/a/grass_medium_01) | Rob Tuytel and Rico Cilliers | Grass clumps with packed opacity masks |
+| [Rock Moss Set 01](https://polyhaven.com/a/rock_moss_set_01) | Kless Gyzen | Moss-covered rock meshes and materials |
+
+## Lettering
+
+TrackLab converted [Barlow Condensed SemiBold Italic](https://github.com/jpt/barlow) outlines into mesh lettering on vehicles, uniforms and pit signs. Copyright 2017 The Barlow Project Authors. [SIL Open Font License 1.1](https://openfontlicense.org/open-font-license-official-text/).
+
+The in-game interface uses Unreal's default Slate typeface. Slate includes additional weights and fallback fonts.
+
+| Typeface | Copyright and licence |
+| --- | --- |
+| Roboto, including Regular and Bold | Font data copyright Google 2011. The engine's Roboto notice also credits Google 2012. [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) |
+| Droid Sans Fallback and [Droid Sans Mono](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/data/fonts/Android.bp) | Digitized data copyright © 2006, Google Corporation. Copyright (c) 2005–2008, The Android Open Source Project. [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) |
+| Noto Naskh Arabic UI | Copyright 2013 Google Inc. All Rights Reserved. [SIL Open Font License 1.1](https://openfontlicense.org/open-font-license-official-text/) |
+| Noto Sans Thai | Copyright 2016 Google Inc. All Rights Reserved. [SIL Open Font License 1.1](https://openfontlicense.org/open-font-license-official-text/) |

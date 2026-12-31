@@ -21,11 +21,15 @@ import tempfile
 
 import bpy
 import numpy as np
+from mathutils.bvhtree import BVHTree
 
 
 HERE = Path(__file__).resolve().parent
 STAGE = HERE.parents[1] / '.tools' / 'racers'
-MODELS = ('GT','Ironvale','FunCup','Vela','Ridgeback','Clio','M2','Apex','Brands','Pits')
+MONSTERS = ('Nightjar','Breakwater','Firewatch','Copperhead','Icebreaker','Sandcat',
+            'Thunderhead','Sawtooth','WildComet')
+MODELS = ('GT','Ironvale','FunCup','Vela','Ridgeback','Clio','M2','Apex','Kessel','Boreal',
+          'Montier','Aster','Volante','Mirage',*MONSTERS,'Brands','Pits','Wildlife','Crew')
 BASE = ('Body','LampL','LampR','CornerL','CornerR','Lip','WheelFL','WheelFR','WheelRL','WheelRR')
 GLAZING = {'GT | Tinted polycarbonate','GT | Laminated windscreen','Solar glazing',
            'GT | Frosted edge','GT | Edge reflection','GT | Chip shadow'}
@@ -80,7 +84,10 @@ def components(model,crush):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     scene['race_ue_text'] = True
-    result = script('race_'+model.lower())['build'](scene)
+    if model in MONSTERS:
+        result = script('race_monster')['build'](scene,model)
+    else:
+        result = script('race_'+model.lower())['build'](scene)
     bpy.context.view_layer.update()
     if crush and 'deform' in result:
         result['deform'](scene,crush,crush==.30)
@@ -177,8 +184,118 @@ def finish(mat,failed):
     return record
 
 
+def fracture(asset,name,groups):
+    """Press, split and score a damaged piece in local GLB coordinates (X, Z, Y).
+
+    The baseline is untouched. Fracture lines are projected onto the evaluated
+    geometry, including the already bent pose. Pivots remain at their mounts.
+    """
+    loose = name.startswith('Loose')
+    formula = asset.model in ('Vela','Montier','Aster')
+    lens = 'Lamp' in name and not formula
+    side = -1 if name.endswith('L') or name.endswith('Lip') else 1
+    rng = np.random.default_rng(907+int(loose)+len(name))
+    if formula and 'Lamp' in name and asset.model!='Montier':
+        view = (0.,.07,side)
+    elif 'Lip' in name:
+        view = (.38,1.,0.)
+    elif lens:
+        view = (.56,.85,.21*side) if asset.model=='GT' else (1.,.24,.15*side)
+    else:
+        view = (.36,.38,side)
+    def unit(v):
+        return v/np.linalg.norm(v)
+    normal = unit(np.array(view))
+    axis = unit(np.cross(normal,[0.,1.,0.]))
+    up = np.cross(axis,normal)
+    points = np.concatenate([a[:,:,:3].reshape(-1,3) for chunks in groups.values() for a in chunks])
+    plane = np.column_stack((points@axis,points@up))
+    low,high = plane.min(0),plane.max(0)
+    span = high-low
+    target = low+span*np.array([.78 if 'Lip' in name else .61,.52])
+    # Select a real point on the visible skin even for an open radiator bezel.
+    distance = np.linalg.norm((plane-target)/span,axis=1)
+    outer = np.argmax(points@normal-distance*.85)
+    origin = points[outer].astype(float)
+    size = min(.109 if lens else .185,np.max(span)*.29)
+    radius = size*(.36 if loose else .22)
+    cloud = []
+    for chunks in groups.values():
+        for j,chunk in enumerate(chunks):
+            pos = chunk[:,:,:3]
+            local = pos-origin
+            u,v,h = local@axis,local@up,local@normal
+            r = np.hypot(u,v)
+            stress = np.exp(-(r/size)**2)*np.clip(1.-np.abs(h)/(.12+size),0,1)
+            depth = (.020 if lens else .037)*(1. if loose else .42)
+            pos -= (stress*(1.+.27*np.cos(u*164.+v*80.))*depth)[:,:,None]*normal
+            # Remove individual facets inside the torn aperture. Large faces are
+            # kept so a low-density stamped panel cannot disappear entirely.
+            edge = radius*(1.+.19*np.sin(np.arctan2(v,u)*7.))
+            lost = ((r<edge)&(abs(h)<.055)).all(axis=1)
+            if lost.any() and not lost.all():
+                chunks[j] = chunk[~lost]
+            cloud.append(chunks[j][:,:,:3].reshape(-1,3))
+    cloud = np.concatenate(cloud)
+    bvh = BVHTree.FromPolygons(cloud.tolist(),np.arange(len(cloud)).reshape(-1,3).tolist(),
+                               all_triangles=True)
+    def skin(uv,lift):
+        start = origin+axis*uv[0]+up*uv[1]+normal*.16
+        point = bvh.ray_cast(start,-normal,.31)[0]
+        return None if point is None else np.array(point)+normal*lift
+    scars, glints = [],[]
+    # Staggered branching fractures in the optical cover. Metal and carbon get
+    # parallel scuff tracks with a ragged exposed fibre/primer edge instead.
+    for i in range(10 if lens else 17):
+        angle = rng.uniform(-np.pi,np.pi) if lens else rng.uniform(-.47,-.15)
+        p = np.zeros(2) if lens else np.array([-size*.69,rng.uniform(-.45,.45)*size])
+        length = size*rng.uniform(.52,1.66)
+        width = rng.uniform(.00068,.00158) if lens else rng.uniform(.00084,.00366)
+        prior = None
+        for k in range(17):
+            angle += rng.uniform(-.34,.34) if lens else rng.uniform(-.067,.067)
+            direction = np.array([np.cos(angle),np.sin(angle)])
+            p += direction*(length/17.)
+            q = skin(p,.0023)
+            edge = np.cross(normal,axis*direction[0]+up*direction[1])*width*(1.-.94*k/17.)
+            if q is not None and prior is not None and np.linalg.norm(q-prior)<.029:
+                scars.extend([(prior-last,prior+last,q-edge),(q-edge,prior+last,q+edge)])
+                if lens and k==7 and i%2==0:
+                    fork = skin(p+direction*.021+np.array([-direction[1],direction[0]])*.022,.0026)
+                    if fork is not None and np.linalg.norm(q-fork)<.046:
+                        scars.append((q-edge,q+edge,fork))
+            prior,last = q,edge
+    for angle in rng.uniform(-np.pi,np.pi,24 if loose else 13):
+        uv = np.array([np.cos(angle),np.sin(angle)])*radius*rng.uniform(.74,1.33)
+        p = skin(uv,.0018)
+        if p is None:
+            continue
+        along = unit(axis*uv[0]+up*uv[1])
+        width = rng.uniform(.0018,.008) if lens else rng.uniform(.001,.0035)
+        edge = np.cross(normal,along)*width
+        tip = p-along*rng.uniform(.006,.026)+normal*rng.uniform(.003,.016)
+        glints.extend([(p-edge,p+edge,tip),(p+edge,tip,p+normal*.002)])
+    make = script('race_parts')['finish']
+    for pieces,label,color,metal,rough in [
+            (scars,'Crazed lens' if lens else 'Exposed primer',
+             (.48,.61,.68) if lens else (.32,.292,.235),.16,.41),
+            (glints,'Chipped optic' if lens else 'Ruptured seam',
+             (.77,.83,.88) if lens else (.14,.13,.12),.52,.23)]:
+        if not pieces:
+            continue
+        mat = bpy.data.materials.get(label) or make(label,color,metal,rough)
+        faces = np.array(pieces,dtype=np.float32)
+        a,b,c = faces.transpose(1,0,2)
+        n = np.cross(b-a,c-a)
+        lengths = np.linalg.norm(n,axis=1)
+        valid = lengths>1.e-10
+        n = n[valid]/lengths[valid,None]
+        groups[asset.material(mat,False)].append(np.concatenate((faces[valid],n[:,None,:].repeat(3,1)),axis=2))
+
+
 class Asset:
-    def __init__(self):
+    def __init__(self,model=None):
+        self.model = model
         self.binary = bytearray()
         self.parts = {}
         self.material_ids = {}
@@ -269,6 +386,8 @@ class Asset:
                 evaluated.to_mesh_clear()
         if not groups:
             raise ValueError('Missing mesh '+name)
+        if name.startswith(('Loose','Hurt')) and name!='HurtBody':
+            fracture(self,name,groups)
 
         primitives = []
         bounds = []
@@ -554,16 +673,26 @@ def main():
     print('RACE_EXPORT_PID',os.getpid(),flush=True)
     if model=='Brands':
         return stage_scenery()
-    asset = Asset()
-    if model=='Pits':
+    asset = Asset(model)
+    if model in ('Pits','Wildlife','Crew'):
         bpy.ops.wm.read_factory_settings(use_empty=True)
         scene = bpy.context.scene
         scene['race_ue_text'] = True
-        pieces = script('race_pits')['build'](scene)
+        pieces = script('race_'+model.lower())['build'](scene)
         bpy.context.view_layer.update()
         deps = bpy.context.evaluated_depsgraph_get()
-        for obj in pieces:
-            asset.add(obj.name,[obj],(0,0,0),deps)
+        if model=='Crew':
+            grouped = defaultdict(list)
+            for obj in scene.objects:
+                if obj.type=='MESH':
+                    grouped[obj['race_part']].append(obj)
+            if set(grouped)!=set(pieces['pivots']):
+                raise ValueError('Crew groups and pivots disagree')
+            for name,pivot in pieces['pivots'].items():
+                asset.add(name,grouped[name],pivot,deps)
+        else:
+            for obj in pieces:
+                asset.add(obj.name,[obj],obj.get('race_pivot',(0,0,0)),deps)
         return asset.save(model)
     for crush,prefix,parts in POSES:
         pivots = components(model,crush)
@@ -577,11 +706,8 @@ def main():
         if (not crush and model!='Vela') or (model=='GT' and crush==.30):
             asset.add(prefix+'Glass',grouped['Body'],pivots['Body'],deps)
         if not crush:
-            if model!='Vela':
-                # Detached lamps keep their rigid housings and pivots. A failed
-                # mounted lamp deforms with the body and cannot be reused here.
-                for lamp in ('LampL','LampR'):
-                    asset.add('Loose'+lamp,grouped[lamp],pivots[lamp],deps)
+            for mount in ('LampL','LampR','CornerL','CornerR','Lip'):
+                asset.add('Loose'+mount,grouped[mount],pivots[mount],deps)
             for corner in ('FL','FR','RL','RR'):
                 key = 'Brake'+corner
                 if key in grouped:

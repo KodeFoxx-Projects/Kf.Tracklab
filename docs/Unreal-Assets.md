@@ -34,7 +34,7 @@ The separate 3 m barrier includes five four-tyre stacks, a scuffed bolted belt a
 
 | Collection | Verified scope | Next review |
 | --- | --- | --- |
-| [Local CC0 inventory](../tools/unreal/asset-intake.json) | 54 files totalling 237,371,249 bytes. These include 39 Poly Haven files, the Spectral GT reference, 13 audio files and one Kenney input archive. | Run the [offline verifier](../tools/unreal/README.md) before comparing sources or importing them. |
+| [Local CC0 inventory](../tools/unreal/asset-intake.json) | 55 records. The 54 active files total 234,263,058 bytes across 40 Poly Haven files, 13 audio files and one Kenney input archive. The rejected Spectral GT RS reference remains listed for provenance. | Run the [offline verifier](../tools/unreal/README.md) before comparing sources or importing them. See [preview credits](Unreal-Preview-Credits.md) for what the driving scene actually uses. |
 | [Fab library](Unreal-Fab.md) | 32 saved entries, zero packages installed. | Check each entitlement, package version, licence and platform support before installation. |
 | [AustralWaves field recordings](https://yorgenmusic.itch.io/australwaves-cc0-field-recordings) · yörgen | Separate 66,253,972-byte CC0 starter ZIP from itch.io. Its ten recording entries and credits are outside the 54-file inventory. | The archive remains unextracted. Review the included credits and audition the recordings before use. |
 

@@ -38,6 +38,12 @@ double FRaceWheel::TreadFactor() const
     return Rubber * (1. - .13 * Pickup.Total() - .08 * LockDamage);
 }
 
+double FRaceWheel::WaterFactor() const
+{
+    const double Water = std::clamp(Wetness,0.,1.);
+    return 1. - Water * (.62 - .10 * Water);
+}
+
 namespace RacePhysics
 {
 constexpr double Gravity = 9.80665;
@@ -166,6 +172,14 @@ static bool Sweep(const FRaceSpec& S, V2 Start, V2 Velocity, double Yaw, double 
         }
         if (Separation <= 1.e-6)
         {
+            // End caps at a continuous rail joint are internal. Use the exposed
+            // side plane to avoid treating a grazing slide as a head-on impact.
+            if (Wall.bJoined && std::abs(N.Dot(G)) > .70710678118)
+            {
+                const double Across = Delta.Dot(G.Right());
+                N = G.Right() * (Across < 0. ? -1. : 1.);
+                Separation = std::abs(Across) - Body.Radius(N) - Wall.HalfWidth;
+            }
             const V2 T = N.Right();
             double A0, A1, B0, B1;
             Body.Feature(N * -1., T, A0, A1);
@@ -536,7 +550,7 @@ void FRaceDynamics::IntegrateForces(const FRaceInput& Input)
         const double Alignment = std::clamp(1. - 1.5 * std::abs(W.CamberRad), .25, 1.);
         const auto Surface = SurfaceFor(W.Surface);
         const double Water = std::clamp(W.Wetness, 0., 1.);
-        const double Slick = 1. - Water * (.62 - .10 * Water);
+        const double Slick = W.WaterFactor();
         const double GripN = W.LoadN * S.Grip * std::clamp(W.SurfaceGrip, 0., 2.) *
                              Surface.Grip * Slick * W.TreadFactor() * Alignment;
         W.GripN = GripN;

@@ -10,7 +10,7 @@ _parts = run_path(str(Path(__file__).with_name('race_parts.py')))
 Part, Finishes, steps = (_parts[k] for k in ('Part','Finishes','steps'))
 
 
-def _wheel(scene,m,key,pos):
+def _wheel(scene,m,key,pos,tyre='RIDGEBACK'):
     p = Part('Wheel'+key,'Wheel'+key)
     x,y,z = pos
     sign = -1 if y<0 else 1
@@ -38,7 +38,7 @@ def _wheel(scene,m,key,pos):
                 rows.append([point(a+da,row*u,r) for da,r in ring])
             p.loft(rows,m.rubber,flip=sign*row>0)
     p.turn(pos,axis,[(.527,.641),(.534,.64),(.537,.634),(.531,.63)],m.ink,80,caps=False)
-    for angle,label in ((pi/2,'RIDGEBACK'),(3*pi/2,'TRACKLAB')):
+    for angle,label in ((pi/2,tyre),(3*pi/2,'TRACKLAB')):
         def raised(u,v):
             r = .572+.082*v
             return point(angle+sign*1.41*u,.543-.007*max(0,2*v),r)
@@ -122,20 +122,23 @@ def _underframe(scene,m):
     axle = Part('Ridgeback | Steered axles, four links and reservoirs')
     for end in (-1,1):
         x = end*1.9
-        axle.rod((x,-.914,.84),(x,.914,.84),.094,m.black,18)
+        # Route the long-travel hardpoints inboard of the swept 1.68 m
+        # tyres. The outboard reduction hub pivots with the brake carrier.
+        axle.turn((x,0,.84),(0,1,0),[(-.681,.043),(-.577,.093),(-.506,.094),
+                  (.506,.094),(.577,.093),(.681,.043)],m.black,18)
         axle.turn((x,0,.84),(0,1,0),[(-.372,.095),(-.27,.146),(-.115,.233),
                                     (0,.245),(.115,.233),(.27,.146),(.372,.095)],m.alloy,24)
         axle.turn((x,0,.84),(end,0,0),[(.167,.167),(.205,.153),(.223,.118)],m.black,24)
         axle.rod((end*.277,0,1.117),(x,0,.84),.056,m.alloy,20)
-        axle.rod((x-.21*end,-.728,.793),(x-.21*end,.728,.793),.026,m.alloy)
-        axle.rod((x-.205*end,-.437,.79),(x-.205*end,.291,.79),.046,m.black)
+        axle.rod((x-.117*end,-.512,.793),(x-.117*end,.512,.793),.026,m.alloy)
+        axle.rod((x-.117*end,-.437,.79),(x-.117*end,.291,.79),.046,m.black)
         for i in range(10):
             y,z = .147*cos(tau*i/10),.84+.147*sin(tau*i/10)
             axle.rod((x+.192*end,y,z),(x+.219*end,y,z),.014,m.rim,6)
         for s in (-1,1):
-            axle.rod((x-.21*end,s*.695,.793),(x,s*.729,.827),.034,m.black)
-            axle.box((x,s*.574,.913),(.37,.121,.22),m.black,.019,axis=1)
-            axle.rod((x,s*.532,.758),(end*.594,s*.448,.998),.044,m.accent,14)
+            axle.rod((x-.117*end,s*.503,.793),(x,s*.584,.827),.034,m.black)
+            axle.box((x,s*.448,.913),(.289,.121,.22),m.black,.019,axis=1)
+            axle.rod((x,s*.412,.758),(end*.594,s*.448,.998),.044,m.accent,14)
             # Capture the lower rod end between the chassis clevis ears.
             for offset in (-.051,.051):
                 axle.box((end*.594,s*(.448+offset),1.037),(.166,.024,.195),m.black,
@@ -144,10 +147,10 @@ def _underframe(scene,m):
             axle.rod((end*.594,s*.528,.998),(end*.594,s*.544,.998),.017,m.ink,6)
             axle.rod((x,s*.236,.996),(end*.674,s*.394,1.343),.039,m.black,14)
             for j in (-1,1):
-                a=(x+.112*j,s*.611,.988)
-                b=(x*.872+.139*j,s*.514,2.27)
+                a=(x+.112*j,s*.438,.988)
+                b=(x*.872+.139*j,s*.476,2.27)
                 _dampers(axle,m,a,b)
-                axle.rod((b[0],s*.514,2.245),(b[0],s*.411,2.038),.048,m.black)
+                axle.rod((b[0],s*.476,2.245),(b[0],s*.411,2.038),.048,m.black)
             axle.rod((x*.762,s*.545,1.695),(x*.762,s*.545,2.115),.052,m.alloy)
             axle.hose([(x*.762,s*.545,1.708),(x*.781,s*.599,1.637),
                        (x*.815,s*.622,1.62),(x*.89,s*.581,1.746)],.011,m.ink,6)

@@ -227,16 +227,18 @@ def _structure(scene,m,car):
         # The inner wheelhouse, strut tower and cable stay with the chassis
         # when the painted outer moulding comes away.
         x = car.half
-        p.box((x,s*.501,.462),(.972,.067,.507),m.black,.031,axis=1,radius=.088,n=3)
+        # The inside shoulder reaches y=0.49 m under full Ackermann lock.
+        # Keep the rail inboard and open the wheelhouse up to the strut cap.
+        p.box((x,s*.433,.462),(.972,.067,.507),m.black,.031,axis=1,radius=.088,n=3)
         p.box((x,s*.55,.688),(.707,.075,.062),m.alloy,.013)
-        p.hose([(x-.416,s*.518,.446),(x-.293,s*.554,.623),
+        p.hose([(x-.416,s*.449,.446),(x-.293,s*.554,.623),
                 (x-.148,s*.552,.681),(x+.255,s*.552,.68),
                 (x+.516,s*.618,.525)],.022,m.alloy)
         for i in range(-2,3):
             p.rod((x+i*.124,s*.556,.683),(x+i*.124,s*.594,.683),.012,m.ink,6)
         p.hose([(x+.061*cos(10*pi*t),s*(.55+.042*sin(10*pi*t)),.452+.18*t)
                 for t in steps(48)],.006,m.accent,7)
-        p.box((car.half+.247,s*.504,.319),(.805,.09,.121),m.alloy,.013)
+        p.box((car.half+.247,s*.424,.319),(.805,.09,.121),m.alloy,.013)
         p.rod((car.half+.241,s*.412,.586),
               (car.half+.476,s*(.68 if car.hatch else .585),.31),.019,m.black)
         p.hose([(car.half+.302,s*.431,.523),(car.half+.481,s*.57,.411),

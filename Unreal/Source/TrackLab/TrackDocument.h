@@ -29,7 +29,7 @@ class FTrackDocument
 {
 public:
     FTrackDocument() { New(); }
-    void New();
+    void New(bool bStarterLoop = true);
     const FTrackDesign& Get() const { return Current; }
     const FString& Error() const { return LastError; }
     bool Dirty() const { return !(Current == Baseline); }

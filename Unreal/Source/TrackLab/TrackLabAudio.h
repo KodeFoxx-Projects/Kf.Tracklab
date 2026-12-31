@@ -1,0 +1,91 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "Sound/SoundWaveProcedural.h"
+#include "TrackLabAudio.generated.h"
+
+class ATrackLabDrive;
+class UAudioComponent;
+
+namespace TrackLab
+{
+struct FRaceDynamics;
+struct FRaceImpact;
+
+namespace MotorAudio
+{
+constexpr int32 Rate = 48000;
+
+struct FControls
+{
+    double Rpm = 0., Rev = 0., Load = 0., Speed = 0., Gain = 0., Cabin = 0.;
+    double Skid[2]{}, Rough[2]{}, Water[2]{};
+    int32 Cylinders = 8, Gear = 1;
+    static FControls Read(const FRaceDynamics& Car, int32 Cylinders, bool bCabin, double Gain);
+};
+
+struct FStrikes
+{
+    double Hit[2]{}, Loose[2]{};
+    void Add(const FRaceImpact& Impact);
+};
+
+// Only the audio render thread advances the mechanical cycle, filters and envelopes.
+struct FGenerator
+{
+    struct FChannel
+    {
+        double Low = 0., Mid = 0., Squeal = 0., Band = 0., Cabin = 0.;
+        double Skid = 0., Rough = 0., Water = 0., Hit = 0., Loose = 0.;
+    };
+    FChannel Side[2];
+    uint32 Seed = 830119;
+    double Phase = 0., Rpm = 0., Load = 0., Speed = 0., Gain = 0., Cabin = 0., Shift = 0.;
+    int32 Gear = 0;
+    void Render(const FControls& Target, const FStrikes& Events, int16* Out, int32 Frames);
+};
+}
+}
+
+UCLASS()
+class UTrackLabMotorWave : public USoundWaveProcedural
+{
+    GENERATED_BODY()
+
+public:
+    virtual int32 OnGeneratePCMAudio(TArray<uint8>& OutAudio, int32 NumSamples) override;
+    void Update(const TrackLab::MotorAudio::FControls& Input);
+    void Strike(const TrackLab::FRaceImpact& Impact);
+
+private:
+    FCriticalSection Guard;
+    TrackLab::MotorAudio::FControls Target;
+    TrackLab::MotorAudio::FStrikes Pending;
+    TrackLab::MotorAudio::FGenerator Generator;
+};
+
+UCLASS()
+class ATrackLabAudio : public AActor
+{
+    GENERATED_BODY()
+
+public:
+    ATrackLabAudio();
+    void Follow(ATrackLabDrive* Source);
+    void Contact(const TrackLab::FRaceImpact& Hit);
+    virtual void Tick(float DeltaSeconds) override;
+    virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+    bool IsMuted() const { return bMuted; }
+    int32 VolumePercent() const { return Volume; }
+    void AdjustVolume(int32 DeltaPercent);
+    void ToggleMute();
+
+private:
+    UPROPERTY() TObjectPtr<UAudioComponent> Speaker;
+    UPROPERTY() TObjectPtr<UTrackLabMotorWave> Wave;
+    TWeakObjectPtr<ATrackLabDrive> Vehicle;
+    int32 Volume = 65;
+    bool bMuted = false;
+    void SaveLevels() const;
+};

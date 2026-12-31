@@ -193,18 +193,18 @@ def _suspension(scene,m):
             x = 1.47*f
             def at(u,y,z):
                 return Vector((x+u*f,y*side,z))
-            p.rod(at(0,0,.491),at(0,.866,.444),.035,m.alloy,12)
+            p.rod(at(0,0,.491),at(0,.792,.444),.035,m.alloy,12)
             p.rod(at(-.447,.495,1.312),at(.566,.483,1.113),.034,m.black)
             p.rod(at(.09,.49,1.219),at(.391,.399,.56),.031,m.black)
             p.rod(at(-.575,.403,.499),at(-.218,.487,1.236),.035,m.black)
-            p.rod(at(.117,.766,.421),at(.12,.254,.556),.017,m.rim)
+            p.rod(at(.074,.704,.421),at(.12,.254,.556),.017,m.rim)
             for h in (.331,.578):
-                pivot = at(0,.748,h)
+                pivot = at(0,.694,h)
                 p.turn(pivot,(0,0,1),[(-.036,.051),(.028,.051),(.052,.031)],m.alloy,12)
                 for j in (-1,1):
                     p.rod(at(.307*j,.286,h+.087),pivot,.03,m.black,12)
                     p.rod(at(.191*j,.461,h+.054),at(0,.467,h+.054),.019,m.alloy)
-            p.rod(at(0,.745,.312),at(0,.745,.609),.039,m.black,12)
+            p.rod(at(0,.694,.312),at(0,.694,.609),.039,m.black,12)
             for j in (-1,1):
                 foot,top = at(.059*j,.679,.38),at(-.143+.138*j,.48,1.248)
                 axis = top-foot

@@ -1,0 +1,61 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "RaceDynamics.h"
+#include "TrackLabEffects.generated.h"
+
+class UProceduralMeshComponent;
+
+// Visual particles only. Released panels and wheels remain separate Chaos bodies.
+// The drive actor supplies the post-simulation camera, contacts and road height.
+UCLASS()
+class ATrackLabEffects : public AActor
+{
+    GENERATED_BODY()
+
+public:
+    ATrackLabEffects();
+    virtual void BeginPlay() override;
+    void ResetEffects();
+    void Step(const TrackLab::FRaceDynamics& Car, const FTransform& CameraPose,
+              double GroundM, double Dt, float Wetness);
+    FVector WindMps() const { return Wind; }
+
+private:
+    // Positions and velocities are in SI units until copied to the render buffer.
+    struct FParticle
+    {
+        FVector P, V;
+        FColor Tint;
+        double Size, Lifetime, Floor, Age = 0., Angle = 0.;
+    };
+
+    struct FBatch
+    {
+        TArray<FVector> Points;
+        TArray<FColor> Colors;
+        TArray<FParticle> Particles;
+        int32 Index = 0;
+        bool bShown = false;
+        bool bFallback = false;
+        void Init(UProceduralMeshComponent* Mesh, int32 Section, int32 Count, const TCHAR* Name,
+                  FLinearColor FallbackTint);
+        void Add(const FParticle& Particle);
+        void Quad(int32 I, FVector P, FVector X, FVector Y, FColor Color);
+        void Submit(UProceduralMeshComponent* Mesh);
+    };
+
+    UPROPERTY() TObjectPtr<UProceduralMeshComponent> Mesh;
+    FBatch Rain, Mist, Sparks, Chips;
+    FRandomStream Random;
+    FVector Wind = FVector::ZeroVector;
+    FVector LastEye = FVector::ZeroVector;
+    bool bHasEye = false;
+    double Time = 0., NextBurst = 0.;
+    double Emission[4]{};
+    void Wheels(const TrackLab::FRaceDynamics& Car, double GroundM, double Dt, double Wet);
+    void Strike(const TrackLab::FRaceImpact& Hit, double GroundM, double Wet);
+    void Shower(const FTransform& CameraPose, double GroundM, double Dt, double Wet);
+    void Advance(FBatch& Batch, double Dt, double Drag, double Gravity, double Bounce);
+};

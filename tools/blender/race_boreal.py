@@ -1,0 +1,144 @@
+"""Boreal HX streamliner, +X nose, driver left −Y, Z up, metres."""
+from math import sin, cos, pi, tau
+from pathlib import Path
+from runpy import run_path
+
+
+_truck=run_path(str(Path(__file__).with_name('race_truck.py')))
+_parts=_truck['parts']
+Part, Finishes, steps=(_parts[k] for k in ('Part','Finishes','steps'))
+
+
+def _cab(scene,m):
+    _truck['glass'](scene,m,2.528,1.357,.047,1.256,2.532,'BOREAL HX')
+    p=Part('Boreal flowing shoulder and cooling ducts')
+    profile=[(-2.836,1.081,1.14),(-2.776,1.147,1.176),(-2.441,1.175,1.228),
+             (-1.882,1.176,1.327),(-.756,1.173,1.488),(-.08,1.17,1.497),
+             (.712,1.165,1.461),(1.54,1.172,1.382),(2.268,1.172,1.309),
+             (2.564,1.153,1.258),(2.784,1.115,1.111),(2.899,1.057,.981)]
+    rows=[]
+    for x,w,h in profile:
+        bottom = max(.93,min(1.069,h-.108))
+        if abs(abs(x)-1.85)<.592:
+            bottom=1.049
+        if x>2.65:
+            bottom=h-.131
+        # Return the shoulder below the instrument binnacle between the
+        # A pillars. Leave the driver's wheel and harness clear of the skin.
+        pocket=1.147 if -.08<=x<=2.268 else h
+        rows.append([(x,y*w,pocket if v==0 else h+(bottom-h)*v) for y,v in
+                     ((0,0),(.761,0),(.86,.011),(.916,.038),(.975,.145),
+                      (.998,.292),(1,.805),(.987,.935),(.943,.99),
+                      (0,1),(-.943,.99),(-.987,.935),(-1,.805),
+                      (-.998,.292),(-.975,.145),(-.916,.038),(-.86,.011),(-.761,0))])
+    p.loft(rows,m.paint,flip=True)
+    for s in (-1,1):
+        p.hose([(x,s*w,h-.066) for x,w,h in profile],.012,m.accent)
+        p.box((0,s*1.043,.653),(2.49,.239,.995),m.paint,.039,axis=1,radius=.105,n=4)
+        p.box((0,s*1.131,.184),(2.554,.144,.111),m.black,.021)
+        p.box((0,s*1.199,.204),(2.431,.011,.036),m.accent,.003)
+        def panel(x,z,d=.006):
+            return x,s*(1.164+d),z
+        p.loft([[panel(-1.134+.026*t,.26+.71*t),panel(.767-.962*t,.26+.71*t)]
+                for t in (0,1)],m.black,closed=False,caps=False,flip=s>0)
+        for j in range(4):
+            x=-1.071+.176*j
+            p.rod(panel(x,.309,.021),panel(x+.107,.892,.021),.026,m.alloy)
+        p.hose([panel(-.188,.964,.014),panel(.019,.81,.014),
+                panel(.713,.311,.014),panel(1.201,.311,.014)],.023,m.accent)
+        p.text('BOREAL HX',m.white,lambda u,v:panel(-.053-.624*s*u,.444+.113*v,.021))
+        p.box((.758,s*1.173,.814),(.70,.02,.537),m.accent,.008,axis=1,radius=.072)
+        p.text('92',m.white,lambda u,v:panel(.758-.456*s*u,.769+.302*v,.025))
+        p.text('TRACKLAB',m.white,lambda u,v:panel(.758-.472*s*u,1.006+.057*v,.025))
+        p.box((.462,s*1.169,1.298),(.236,.027,.049),m.black,.012)
+        p.rod((.249,s*1.17,1.123),(.249,s*1.17,1.395),.005,m.ink,6)
+        p.rod((-2.277,s*1.016,1.146),(-.716,s*.832,2.394),.055,m.accent,14)
+    # The inlet extends over the leading edge and tapers into the spine.
+    p.loft([[(x,y*w,z+t*h) for y,t in
+             ((0,0),(.81,0),(1,.14),(1,.775),(.94,.925),(.728,.99),
+              (0,1),(-.728,.99),(-.94,.925),(-1,.775),(-1,.14),(-.81,0))]
+            for x,w,z,h in ((-.956,.324,2.177,.221),(-.431,.388,2.574,.203),
+                            (-.085,.414,2.727,.188),(.425,.437,2.726,.225),
+                            (.822,.451,2.692,.248),(.907,.446,2.68,.243))],m.accent)
+    p.box((.911,0,2.828),(.026,.789,.15),m.ink,.009,radius=.07,n=4)
+    for j in range(-4,5):
+        p.rod((.928,.078*j,2.764),(.928,.078*j,2.894),.007,m.alloy,6)
+    p.link(scene)
+
+
+def _nose(scene,m):
+    p=Part('Blade grille and nose beam')
+    p.box((2.834,0,.563),(.241,1.546,.826),m.paint,.052,radius=.102,n=4)
+    p.box((2.953,0,.547),(.084,1.479,.59),m.ink,.034,radius=.119,n=5)
+    for i in range(-7,8):
+        y=i*.094
+        p.rod((2.993,y,.319),(3.001,y,.752),.021,m.alloy,8)
+    p.box((2.963,0,.883),(.045,1.378,.067),m.accent,.02)
+    p.box((3.018,0,.557),(.042,.681,.191),m.black,.017,radius=.045)
+    p.text('BOREAL',m.white,lambda u,v:(3.043,.527*u,.556+.104*v))
+    p.link(scene)
+    for s in (-1,1):
+        key='LampL' if s<0 else 'LampR'
+        a=Part(key+' swept DRL',key)
+        a.box((2.914,.947*s,.572),(.148,.357,.511),m.black,.036,radius=.103,n=5)
+        for j in (0,1):
+            pos=(2.981,.901*s,.476+.122*j)
+            a.turn(pos,(1,0,0),[(0,.063),(.023,.059),(.032,.049),(.034,.04)],m.rim,28,caps=False)
+            a.turn(pos,(1,0,0),[(.023,.041),(.039,.036),(.044,.018)],m.led,24)
+        a.hose([(2.993,.818*s,.745),(2.993,.986*s,.709),(2.993,1.044*s,.665),
+                (2.993,1.048*s,.412),(2.993,1.018*s,.382)],.019,m.led,10)
+        a.rod((2.989,.866*s,.389),(2.989,.964*s,.389),.011,m.amber)
+        a.link(scene)
+    q=Part('HX carbon chin','Lip')
+    rows=[]
+    for t in steps(48):
+        u=2*t-1
+        x=3.106-.231*u**6
+        rows.append([(x+dx,u*1.199,.128+dz+.028*u**4) for dx,dz in
+                     ((0,0),(-.015,.064),(-.196,.109),(-.464,.093),(-.42,-.036),(-.038,-.022))])
+    q.loft(rows,m.black,flip=True)
+    q.hose([r[0] for r in rows],.013,m.accent)
+    for s in (-1,1):
+        for i in range(2):
+            q.box((2.867,1.112*s,.239+.071*i),(.21,.105,.017),m.alloy,.006)
+    q.link(scene)
+
+
+def _tail(scene,m):
+    p=Part('Tail louvres, wing pylons and diffuser')
+    for j in range(6):
+        x=-.901-.157*j
+        p.box((x,0,2.449-.135*j),(.214,1.217-.078*j,.064),m.black,.017,axis=2)
+    for s in (-1,1):
+        p.rod((-2.251,s*.694,1.123),(-2.585,s*.712,1.743),.063,m.black,14)
+        p.rod((-2.694,s*.698,1.104),(-2.561,s*.712,1.737),.033,m.alloy,12)
+        p.box((-2.521,s*1.101,1.716),(.602,.052,.418),m.accent,.016,axis=1,radius=.114,n=5)
+        p.text('92',m.white,lambda u,v:(-2.521-.369*s*u,1.131*s,1.71+.228*v))
+        p.box((-2.854,s*.873,.766),(.139,.501,.319),m.ink,.042,radius=.088,n=3)
+        for h in (.696,.819):
+            p.box((-2.929,s*.876,h),(.039,.398,.053),m.stop,.014)
+        pos=(-2.766,s*.773,.404)
+        p.turn(pos,(-1,0,0),[(-.21,.13),(.197,.129),(.217,.116),(.217,.104),(.135,.103)],
+               m.rim,42,caps=False)
+        p.rod((-2.891,s*.773,.404),(-2.912,s*.773,.404),.109,m.ink,28)
+    p.box((-2.723,0,.644),(.316,2.24,.864),m.paint,.063,radius=.115,n=4)
+    p.box((-2.884,0,.601),(.04,1.136,.349),m.black,.017,radius=.058)
+    p.text('BOREAL HX',m.white,lambda u,v:(-2.91,-.928*u,.61+.143*v))
+    p.rod((-2.897,-.987,.971),(-2.897,.987,.971),.023,m.stop,10)
+    p.box((-2.601,0,.224),(.621,2.242,.125),m.black,.037)
+    for i in range(-4,5):
+        p.box((-2.627,.239*i,.189),(.581,.03,.203),m.ink,.009,axis=1,radius=.059)
+    p.loft([[(x,y*1.11,z+.052*y**2) for x,z in
+             ((-2.296,1.76),(-2.352,1.785),(-2.641,1.792),(-2.788,1.817),(-2.763,1.762),
+              (-2.658,1.718),(-2.464,1.702),(-2.334,1.722))] for y in (t*2-1 for t in steps(22))],
+           m.paint)
+    p.hose([(-2.773,y*1.11,1.836+.052*y**2) for y in (t*2-1 for t in steps(22))],.027,m.accent)
+    p.link(scene)
+
+
+def build(scene):
+    m=Finishes((.606,.75,.859),(.003,.166,.375))
+    _cab(scene,m)
+    _nose(scene,m)
+    _tail(scene,m)
+    return _truck['assemble'](scene,m,True)

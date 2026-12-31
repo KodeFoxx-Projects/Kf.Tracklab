@@ -67,6 +67,7 @@ def output(n, prop, port=''):
 
 
 def save(m):
+    edit.recompile_material(m)
     if not assets.save_loaded_asset(m, False):
         raise RuntimeError(m.get_name())
     return m
@@ -80,6 +81,70 @@ def finish(name, rgb, rough, metallic=0):
     if metallic:
         output(node(m, u.MaterialExpressionConstant, -320, 160, r=metallic), MP.MP_METALLIC)
     return save(m)
+
+
+def surface_layer(m, colour, rough, xy, road):
+    # World metres give continuous aggregate at junctions. UV0 gives signed
+    # distance across the pavement and a four-metre longitudinal repeat.
+    code = """
+float2 p = GroundXY.xy * 0.01;
+float grain = dot(Albedo.rgb, float3(0.23,0.64,0.13));
+float2 drift = float2(sin(p.y*0.117)+sin(p.x*0.34),cos(p.x*0.19)+sin(p.y*0.47));
+float broad = 0.5+0.25*sin(p.x*0.73+p.y*0.56+drift.x)+0.25*sin(p.y*0.32-p.x*0.29+drift.y);
+"""
+    if road:
+        code += """
+float offset = TrackUV.x;
+float bend = 1.65*sin(p.x*0.053+p.y*0.041)+0.85*sin(p.x*0.023-p.y*0.081);
+float lane = abs(offset-bend);
+float contactDistance = abs(lane-0.84+0.025*drift.x);
+float rubber = 0.21*(1-smoothstep(0.02,0.49,contactDistance))+0.19*(1-smoothstep(0.95,2.1,lane));
+float join = abs(abs(offset)-3.05+0.015*drift.y);
+float groove = (1-smoothstep(0.0,0.025+fwidth(join),join))*saturate(0.09/max(fwidth(join),0.001));
+float edge = smoothstep(4.0,6.0,abs(offset));
+float scatter = smoothstep(0.35,0.66,broad+0.8*grain);
+float puddle = saturate(Water*(0.5+0.45*scatter+0.2*edge-0.26*rubber));
+float3 dry = Albedo.rgb*float3(0.61,0.66,0.71)*(0.55+0.19*broad-0.33*rubber-0.23*groove);
+dry += float3(0.018,0.013,0.007)*edge*scatter;
+float3 tint = dry*(1-0.54*puddle);
+float gloss = lerp(clamp(Rough.g-0.14*rubber,0.52,0.96),0.115,puddle);
+return float4(tint,gloss);
+"""
+    else:
+        code += """
+float2 bend = float2(sin(p.x*.008+p.y*.016),sin(p.y*.039-p.x*.012));
+float field = 0.5 + .21*sin(p.x*.034+2.7*bend.y) + .17*cos(p.y*.055+1.3*bend.x)
+                  + .12*sin(p.x*.08-p.y*.09+1.9*bend.x+.68*drift.x);
+float mottling = lerp(broad,field,smoothstep(.04,.44,length(fwidth(p))));
+float strip = 0.5 + 0.5 * tanh(3.0*sin(p.x*.31+p.y*.057+.38*bend.x));
+float3 tint = lerp(float3(.105,.32,.147),float3(.40,.81,.39),field);
+return float4(Albedo.rgb*tint*(.62+.13*mottling+.048*strip),clamp(Rough.g,0.65,0.98));
+"""
+    pairs = [('Albedo',colour),('Rough',rough),('GroundXY',xy)]
+    if road:
+        pairs += [('TrackUV',node(m,u.MaterialExpressionTextureCoordinate,-490,620)),
+                  ('Water',node(m,u.MaterialExpressionScalarParameter,-490,820,
+                                parameter_name='Wetness',default_value=0.))]
+    inputs = []
+    for key,_ in pairs:
+        pin = u.CustomInput()
+        pin.set_editor_property('input_name',key)
+        inputs.append(pin)
+    layer = node(m,u.MaterialExpressionCustom,-190,-200,code=code,inputs=inputs,
+                 output_type=u.CustomMaterialOutputType.CMOT_FLOAT4)
+    for key,value in pairs:
+        wire(value,layer,key)
+    for rgb,prop in ((True,MP.MP_BASE_COLOR),(False,MP.MP_ROUGHNESS)):
+        mask = node(m,u.MaterialExpressionComponentMask,45,-240 if rgb else -60,
+                    r=rgb,g=rgb,b=rgb,a=not rgb)
+        wire(layer,mask,'')
+        if rgb and not road:
+            shaded = node(m,u.MaterialExpressionMultiply,315,-210)
+            wire(mask,shaded,'A')
+            wire(node(m,u.MaterialExpressionVertexColor,30,-460),shaded,'B')
+            output(shaded,prop)
+        else:
+            output(mask,prop)
 
 
 def ground(name, source, width_cm):
@@ -99,13 +164,34 @@ def ground(name, source, width_cm):
         sample = node(m, u.MaterialExpressionTextureSample, -480, idx*300-300,
                       texture=tex, sampler_type=getattr(u.MaterialSamplerType, sampler))
         wire(uv, sample, 'UVs')
-        if kind == 'color' and source == 'asphalt_01':
-            # Keep the weathered aggregate visible in direct afternoon sun.
-            value = node(m, u.MaterialExpressionMultiply, -180, -300, const_b=.46)
-            wire(sample, value, 'A')
-            output(value, dest)
+        if kind == 'color':
+            albedo = sample
+        elif kind == 'masks':
+            surface_layer(m,albedo,sample,mask,source=='asphalt_01')
         else:
             output(sample, dest, channel)
+    return save(m)
+
+
+def contact_material():
+    # A local, soft reduction of ambient bounce underneath the chassis and
+    # loaded contact patches. Directional shadows still come from the sun.
+    m = material('Underside')
+    m.set_editor_property('material_domain',u.MaterialDomain.MD_DEFERRED_DECAL)
+    m.set_editor_property('blend_mode',u.BlendMode.BLEND_TRANSLUCENT)
+    output(node(m,u.MaterialExpressionConstant3Vector,-300,-160,
+                constant=u.LinearColor(.001,.001,.002,1.)),MP.MP_BASE_COLOR)
+    pin = u.CustomInput()
+    pin.set_editor_property('input_name','Coordinates')
+    shape = node(m,u.MaterialExpressionCustom,-300,70,inputs=[pin],
+                 output_type=u.CustomMaterialOutputType.CMOT_FLOAT1,
+                 code="""
+float2 q = abs(Coordinates.xy*2.-1.);
+float2 sq = q*q;
+return .83*(1.-smoothstep(.06,.97,sqrt(dot(sq,sq))));
+""")
+    wire(node(m,u.MaterialExpressionTextureCoordinate,-590,70),shape,'Coordinates')
+    output(shape,MP.MP_OPACITY)
     return save(m)
 
 
@@ -157,6 +243,7 @@ def build():
     elif not levels.new_level(path):
         raise RuntimeError('Could not create the range')
     road = ground('TrackSurface', 'asphalt_01', 210)
+    contact_material()
     turf = ground('TrackVerge', 'grass_ground', 320)
     chalk = finish('WarmWhite', (.78,.755,.7), .68)
     dark = finish('Graphite', (.028,.034,.045), .62)
@@ -174,7 +261,7 @@ def build():
     lc.set_editor_property('cubemap', hdr)
     lc.set_editor_property('intensity', .72)
     lc.set_editor_property('lower_hemisphere_is_black', False)
-    sun = spawn(u.DirectionalLight, (0,0,950), u.Rotator(pitch=-40, yaw=-42))
+    sun = spawn(u.DirectionalLight, (0,0,950), u.Rotator(pitch=-32, yaw=-117))
     sc = sun.get_component_by_class(u.DirectionalLightComponent)
     sc.set_mobility(u.ComponentMobility.MOVABLE)
     sc.set_editor_property('intensity', 10.0)

@@ -4,6 +4,7 @@
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/HUD.h"
 #include "TyrePickup.h"
+#include "TrackWorkshop.h"
 #include "TrackLabGameMode.generated.h"
 
 UCLASS()
@@ -28,8 +29,21 @@ public:
     virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
     virtual void DrawHUD() override;
     virtual void NotifyHitBoxClick(FName BoxName) override;
+    void RoundPanel(float X,float Y,float W,float H,float Radius,FLinearColor Color);
+    int32 ThemeIndex = 0;
+    void Type(const FString& Text,float X,float Mid,float Height,FLinearColor Color,
+              float Limit,float Align = 0.f,bool bBold = false);
 
 private:
+    TrackLab::FTrackWorkshop Workshop;
+    void DrawSelection(ATrackLabDrive& Run);
+    void SelectAction(ATrackLabDrive& Run, int32 Direction);
+    void OpenSelection(ATrackLabDrive& Run, bool bOpen);
+    bool bMenu = false;
+    bool bFirstFrame = true;
+    bool bStarted = false;
+    int32 MenuRow = 0;
+    bool bMenuSettings = false;
     void SampleBenchmark();
     bool ConfigureBenchmark(bool bApply);
     int32 BenchmarkQuality = 2;
@@ -40,6 +54,7 @@ private:
     double LastSample = 0.0;
     TArray<double> FrameTimesMs;
     TArray<double> GPUTimesMs;
+    TArray<double> IdleTimesMs, OvershootMs;
     int32 FramesOver20 = 0;
 
     void ApplyInspectionStep(FName Step);

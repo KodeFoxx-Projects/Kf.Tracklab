@@ -113,6 +113,37 @@ def timing(p,m):
 
 def workshop(p,m):
     # Service cabinets, mobile trolley, wheel rack and extinguisher.
+    for side in (-1,1):
+        x = side*3.505
+        # Impact-resistant kick panel and a cable channel below the sign rail.
+        p.slab(x-side*.026,6.12,.62,.053,11.44,1.24,m.steel)
+        p.slab(x-side*.039,6.12,1.19,.084,11.44,.106,m.aqua)
+        p.slab(x-side*.037,6.12,2.77,.077,11.44,.59,m.dark)
+        p.slab(x-side*.058,6.12,3.126,.13,11.44,.075,m.ash)
+        p.text('SERVICE' if side<0 else 'WHEEL BAY',m.white,
+               lambda u,v:(x-side*.081,1.86-side*u*2.15,2.77+v*.328))
+        for i in range(7):
+            y = .72+i*1.745
+            p.slab(x-side*.019,y,1.84,.041,.018,1.21,m.stain)
+            p.slab(x-side*.061,y,.61,.022,.038,1.11,m.dark)
+        # Power sockets and coiled airline at each entrance.
+        p.slab(x-side*.077,.938,1.625,.134,.39,.45,m.ash)
+        for j in range(2):
+            y = .854+.161*j
+            p.rod((x-side*.13,y,1.64),(x-side*.186,y,1.64),.069,m.red if j else m.black)
+        for i in range(3):
+            p.hose([(x-side*(.097+.031*i),1.92+.288*cos(tau*j/24),1.81+.38*sin(tau*j/24))
+                    for j in range(25)],.016,m.black,6)
+        p.slab(x-side*.09,1.92,2.18,.2,.29,.076,m.red)
+        p.hose([(x-side*.156,2.19,1.98),(x-side*.14,2.28,1.45),(x-side*.18,2.22,1.08)],.017,m.black,6)
+        for i in range(4):
+            y = 4.65+i*1.07
+            p.slab(x-side*.278,y,1.18,.55,1.053,2.36,m.steel)
+            p.slab(x-side*.564,y,1.24,.058,1.028,2.17,m.white)
+            p.slab(x-side*.604,y,1.90,.023,1.028,.116,m.aqua)
+            p.slab(x-side*.609,y+.413,1.11,.037,.042,.31,m.dark)
+            for j in range(4):
+                p.slab(x-side*.597,y,.316+.052*j,.015,.645,.019,m.steel)
     for i in range(6):
         x = i*1.04-2.6
         p.slab(x,11.38,.54,1.026,.85,1.08,m.steel)

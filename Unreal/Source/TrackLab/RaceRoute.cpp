@@ -186,7 +186,15 @@ FRaceInput FRaceRoute::Guide(const FRaceDynamics& Car, double TargetMps) const
     const double Curve = 2. * Right / (std::max)(1., DX * DX + DY * DY);
     const double Steer = std::atan(Car.Spec.Wheelbase * Curve) / Car.SteeringLimitRad();
     double Desired = std::clamp(TargetMps, 0., Car.Spec.TopMps);
-    const double Grip = Car.Spec.Grip * 9.80665;
+    // Budget wet braking and corner entry for the weakest contact patch.
+    // Dry laps retain the established target speeds and control inputs.
+    double Traction = 1.;
+    for (const auto& W : Car.Wheels)
+    {
+        const double Water = std::clamp(W.Wetness,0.,1.);
+        Traction = (std::min)(Traction,W.WaterFactor()*(1.+Water*(W.TreadFactor()-1.)));
+    }
+    const double Grip = Car.Spec.Grip * 9.80665 * Traction;
     const double Stop = .38 * Grip;
     for (double Ahead = 0.; Ahead < 12. + Desired * Desired / (2. * Stop); Ahead += 4.)
     {
@@ -195,7 +203,15 @@ FRaceInput FRaceRoute::Guide(const FRaceDynamics& Car, double TargetMps) const
         const double Limit = std::sqrt(.53 * Grip / K + 2. * Stop * (std::max)(0., Ahead - Look));
         Desired = (std::min)(Desired, Limit);
     }
-    const double Request = 1.45 * (Desired - Speed) + .16 + 9.80665 * Road.Grade;
+    double Request = 1.45 * (Desired - Speed) + .16 + 9.80665 * Road.Grade;
+    if (Traction < 1.)
+    {
+        // Reserve lateral force on the driven axle when accelerating out of a bend.
+        const double Front = Car.Spec.FrontDriveShare;
+        const double Driven = Front>0. && Front<1. ? 1. :
+            (Front>0. ? Car.Spec.FrontShare : 1.-Car.Spec.FrontShare);
+        Request = (std::min)(Request,.72*Grip*Driven);
+    }
     return {std::clamp(Request * Car.Spec.MassKg / Car.Spec.DriveN, 0., 1.),
             std::clamp(-Request / Grip, 0., 1.), std::clamp(Steer, -1., 1.)};
 }

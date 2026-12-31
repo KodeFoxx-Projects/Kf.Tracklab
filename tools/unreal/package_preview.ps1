@@ -1,0 +1,65 @@
+# Build the local Windows preview. Use -WhatIf to check inputs without running UAT.
+[CmdletBinding(SupportsShouldProcess)]
+param(
+    [ValidateRange(1, 64)] [int] $Jobs = 4,
+    [string] $EngineRoot = $env:UE_ROOT
+)
+
+$ErrorActionPreference = 'Stop'
+if ($env:OS -ne 'Windows_NT') { throw 'Run this helper from Windows x64.' }
+$root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
+$project = Join-Path $root 'Unreal\TrackLab.uproject'
+$association = (Get-Content -LiteralPath $project -Raw | ConvertFrom-Json).EngineAssociation
+if (-not $EngineRoot) {
+    $EngineRoot = @("E:\EpicLibrary\UE_$association", "$env:ProgramFiles\Epic Games\UE_$association") |
+        Where-Object { Test-Path -LiteralPath (Join-Path $_ 'Engine\Build\BatchFiles\RunUAT.bat') } |
+        Select-Object -First 1
+}
+if (-not $EngineRoot) { throw "Set UE_ROOT to the Unreal $association installation containing Engine." }
+$uat = Join-Path $EngineRoot 'Engine\Build\BatchFiles\RunUAT.bat'
+if (-not (Test-Path -LiteralPath $uat -PathType Leaf)) { throw 'UE_ROOT does not contain RunUAT.bat.' }
+$engine = Get-Content -LiteralPath (Join-Path $EngineRoot 'Engine\Build\Build.version') -Raw | ConvertFrom-Json
+if ("$($engine.MajorVersion).$($engine.MinorVersion)" -ne $association) {
+    throw "Select Unreal $association to match TrackLab.uproject."
+}
+
+$content = Join-Path $root 'Unreal\Content\Inspection'
+foreach ($key in @('Range\DrivingRange.umap', 'Range\TrackSurface.uasset', 'Range\TrackVerge.uasset',
+                   'Racers\GT\pivots.csv', 'Racers\FunCup\pivots.csv', 'Racers\Brands\StaticMeshes\Tree.uasset')) {
+    if (-not (Test-Path -LiteralPath (Join-Path $content $key) -PathType Leaf)) {
+        throw "Missing $key. Prepare the preview content with drive.py --prepare --all-cars first."
+    }
+}
+# The packaging settings stage this entire directory as UFS. Reject stray source material and logs.
+$files = Get-ChildItem -LiteralPath (Join-Path $content 'Racers') -Recurse -File -Force
+foreach ($file in $files) {
+    if ($file.Extension -notin '.uasset', '.ubulk', '.uexp' -and $file.Name -ne 'pivots.csv') {
+        throw "Unexpected file in Racers ($($file.Name)). Check the staging inputs before packaging."
+    }
+}
+
+$stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+$output = Join-Path $root ('.tools\pkg-' + $stamp + '-' + [Guid]::NewGuid().ToString('N').Substring(0, 6))
+$archive = Join-Path $output 'Archive'
+$uatArgs = @(
+    '-NoCompileUAT', 'BuildCookRun', '-installed', '-unattended', '-NoP4', '-utf8output',
+    "-project=$project", '-target=TrackLab', '-platform=Win64', '-clientconfig=Shipping',
+    '-build', "-ubtargs=-MaxParallelActions=$Jobs", '-cook', '-map=/Game/Inspection/Range/DrivingRange',
+    "-AdditionalCookerOptions=-corelimit=$Jobs -CookProcessCount=1", "-CookOutputDir=$output\Cooked\Windows",
+    '-stage', "-stagingdirectory=$output\Stage", '-pak', '-iostore', '-compressed', '-prereqs',
+    '-nodebuginfo', '-package', '-archive', "-archivedirectory=$archive"
+)
+if (-not $PSCmdlet.ShouldProcess($output, "Build, cook and archive TrackLab Win64 Shipping with $Jobs jobs")) { return }
+New-Item -ItemType Directory -Path $output | Out-Null
+Write-Host "Local workspace $output"
+& $uat @uatArgs
+if ($LASTEXITCODE -ne 0) { throw "BuildCookRun exited with code $LASTEXITCODE." }
+$player = Join-Path $archive 'Windows\TrackLab.exe'
+if (-not (Test-Path -LiteralPath $player -PathType Leaf)) { throw 'Archived TrackLab launcher missing.' }
+$paks = Join-Path $archive 'Windows\TrackLab\Content\Paks'
+foreach ($suffix in 'pak','ucas','utoc') {
+    if (-not (Get-ChildItem -LiteralPath $paks -Filter "*.$suffix" -File | Where-Object Length -GT 0)) {
+        throw "Missing archived .$suffix payload."
+    }
+}
+Write-Output $player

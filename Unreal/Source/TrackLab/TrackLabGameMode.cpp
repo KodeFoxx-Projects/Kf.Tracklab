@@ -1,5 +1,6 @@
 #include "TrackLabGameMode.h"
 #include "TrackLabDrive.h"
+#include "TrackLabAudio.h"
 
 #include "Camera/PlayerCameraManager.h"
 #include "DynamicRHI.h"
@@ -10,6 +11,7 @@
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
 #include "InputCoreTypes.h"
+#include "Misc/App.h"
 #include "Misc/CommandLine.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/CoreDelegates.h"
@@ -38,6 +40,9 @@ void ATrackLabHUD::BeginPlay()
 {
     Super::BeginPlay();
     bDiagnosticsVisible = FParse::Param(FCommandLine::Get(), TEXT("TrackLabDiagnostics"));
+    Workshop.bOpen = FParse::Param(FCommandLine::Get(), TEXT("TrackLabWorkshop"));
+    GConfig->GetInt(TEXT("TrackLab.Display"),TEXT("Theme"),ThemeIndex,GGameUserSettingsIni);
+    ThemeIndex = FMath::Clamp(ThemeIndex,0,3);
     GConfig->GetBool(TEXT("TrackLab.Display"), TEXT("ShowFPS"), bShowFPS, GGameUserSettingsIni);
     if (FParse::Param(FCommandLine::Get(), TEXT("TrackLabHideFPS")))
     {
@@ -96,13 +101,15 @@ void ATrackLabHUD::BeginPlay()
         }
         FrameTimesMs.Reserve(320);
         GPUTimesMs.Reserve(320);
-        WarmupEnd = FPlatformTime::Seconds() + 2.0;
+        // BeginPlay can run seconds before the first frame of a cold launch.
+        WarmupEnd = 0.;
         BenchmarkHandle = FCoreDelegates::OnBeginFrame.AddUObject(this, &ATrackLabHUD::SampleBenchmark);
     }
 }
 
 void ATrackLabHUD::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+    Workshop.Close();
     SetOptionsVisible(false);
     if (BenchmarkHandle.IsValid())
     {
@@ -155,6 +162,7 @@ bool ATrackLabHUD::ConfigureBenchmark(bool bApply)
 void ATrackLabHUD::SampleBenchmark()
 {
     const double Now = FPlatformTime::Seconds();
+    if (WarmupEnd == 0.) WarmupEnd = Now+2.;
     if (Now < WarmupEnd)
     {
         return;
@@ -177,6 +185,8 @@ void ATrackLabHUD::SampleBenchmark()
     const double FrameMs = (Now - LastSample) * 1000.0;
     LastSample = Now;
     FrameTimesMs.Add(FrameMs);
+    IdleTimesMs.Add(FApp::GetIdleTime()*1000.);
+    OvershootMs.Add(FApp::GetIdleTimeOvershoot()*1000.);
     FramesOver20 += FrameMs > 20.0 ? 1 : 0;
     const uint32 GPUCycles = GDynamicRHI ? RHIGetGPUFrameCycles() : 0;
     if (GPUCycles > 0)
@@ -192,6 +202,8 @@ void ATrackLabHUD::SampleBenchmark()
 
     FrameTimesMs.Sort();
     GPUTimesMs.Sort();
+    IdleTimesMs.Sort();
+    OvershootMs.Sort();
     const auto Percentile = [](const TArray<double>& Sorted, int32 Percent)
     {
         // Nearest rank. Zero denotes an unavailable GPU timer.
@@ -200,19 +212,24 @@ void ATrackLabHUD::SampleBenchmark()
     const double FPS = FrameTimesMs.Num() / Elapsed;
     const double P95 = Percentile(FrameTimesMs, 95);
     const double GPUP95 = Percentile(GPUTimesMs, 95);
-    const bool bPassed = FPS >= 59.0 && P95 <= 18.0 && GPUP95 <= 13.3 && FramesOver20 * 50 < FrameTimesMs.Num();
+    const bool bMeasured = GPUTimesMs.Num()*10 >= FrameTimesMs.Num()*9;
+    const bool bPassed = bMeasured && FPS >= 59.0 && P95 <= 18.0 && GPUP95 <= 13.3 && FramesOver20 * 50 < FrameTimesMs.Num();
     const TCHAR* Quality = BenchmarkQuality == 3 ? TEXT("epic") : BenchmarkQuality == 2 ? TEXT("high") : TEXT("balanced");
     UE_LOG(LogTemp, Display, TEXT("TrackLabBenchmark samples=%d seconds=%.3f fps=%.3f p50_ms=%.3f p95_ms=%.3f p99_ms=%.3f gpu_p95_ms=%.3f over20=%d quality=%s passed=%d"),
         FrameTimesMs.Num(), Elapsed, FPS, Percentile(FrameTimesMs, 50), P95, Percentile(FrameTimesMs, 99),
         GPUP95, FramesOver20, Quality, bPassed ? 1 : 0);
 
-    if (bAutoBenchmark && !bPassed && BenchmarkQuality > 1)
+    UE_LOG(LogTemp,Display,TEXT("TrackLabPacing gpu_samples=%d idle_p95_ms=%.3f overshoot_p95_ms=%.3f max_ms=%.3f"),
+        GPUTimesMs.Num(),Percentile(IdleTimesMs,95),Percentile(OvershootMs,95),FrameTimesMs.Last());
+    if (bAutoBenchmark && bMeasured && GPUP95 > 13.3 && BenchmarkQuality > 1)
     {
         --BenchmarkQuality;
         if (ConfigureBenchmark(true))
         {
             FrameTimesMs.Reset();
             GPUTimesMs.Reset();
+            IdleTimesMs.Reset();
+            OvershootMs.Reset();
             FramesOver20 = 0;
             SampleStart = 0.0;
             WarmupEnd = FPlatformTime::Seconds() + 1.0;
@@ -290,6 +307,15 @@ void ATrackLabHUD::ToggleFPS()
 
 void ATrackLabHUD::NotifyHitBoxClick(FName BoxName)
 {
+    if (bMenu && !Workshop.bOpen && !bOptionsVisible && BoxName.ToString().StartsWith(TEXT("Session_")))
+    {
+        if (auto* Mode = GetWorld()->GetAuthGameMode<ATrackLabGameMode>(); Mode && Mode->Drive)
+        {
+            const int32 Slot = FCString::Atoi(*BoxName.ToString().RightChop(8));
+            MenuRow = Slot/2;
+            SelectAction(*Mode->Drive,Slot%2 == 0 ? -1 : 1);
+        }
+    }
     if (bOptionsVisible && BoxName == TEXT("DisplayFPS"))
     {
         ToggleFPS();
@@ -375,10 +401,42 @@ void ATrackLabHUD::DrawHUD()
         return;
     }
 
-    // Poll without consuming gameplay input. Either thumbstick button can complete the chord.
-    DrawPerformanceOptions();
     ATrackLabGameMode* Mode = GetWorld()->GetAuthGameMode<ATrackLabGameMode>();
     ATrackLabDrive* Run = Mode ? Mode->Drive.Get() : nullptr;
+    if (Run && bFirstFrame)
+    {
+        bFirstFrame = false;
+        const bool bDefault = FPlatformProperties::RequiresCookedData() && !Run->bDemo && !Run->bTelemetry;
+        if (!Workshop.bOpen && (bDefault || FParse::Param(FCommandLine::Get(),TEXT("TrackLabMenu")) ||
+            Mode->OptionsString.Contains(TEXT("?Menu")))) OpenSelection(*Run,true);
+    }
+    if (Run && !bOptionsVisible && (PlayerOwner->WasInputKeyJustPressed(EKeys::F4) ||
+        PlayerOwner->WasInputKeyJustPressed(EKeys::Gamepad_Special_Left)))
+    {
+        if (Workshop.bOpen) Workshop.Close();
+        else Workshop.bOpen = true;
+    }
+    if (Run && Workshop.bOpen)
+    {
+        Workshop.Draw(*this,*PlayerOwner,*Run,Canvas->SizeX,Canvas->SizeY);
+        Run->bControlsBlocked = Workshop.bOpen ? !Workshop.bTesting : bMenu;
+        return;
+    }
+    if (Run && !bMenu && !bOptionsVisible && !Run->bTelemetry &&
+        (PlayerOwner->WasInputKeyJustPressed(EKeys::Escape) || PlayerOwner->WasInputKeyJustPressed(EKeys::F1) ||
+         PlayerOwner->WasInputKeyJustPressed(EKeys::Gamepad_DPad_Left)))
+    {
+        bStarted = true;
+        OpenSelection(*Run,true);
+        return;
+    }
+    if (Run && bMenu)
+    {
+        DrawSelection(*Run);
+        DrawPerformanceOptions();
+        return;
+    }
+    DrawPerformanceOptions();
     if (Run)
     {
         Run->bControlsBlocked = bOptionsVisible;
@@ -389,6 +447,10 @@ void ATrackLabHUD::DrawHUD()
             const FLinearColor Ink(.006f,.012f,.023f,.92f);
             const FLinearColor Cyan(.14f,.95f,.76f);
             const float Y = Canvas->SizeY-105*S;
+            DrawRect(Ink,20*S,20*S,430*S,38*S);
+            DrawText(Run->bRaining ? TEXT("RAIN    V    /    F4   Workshop    F6   Data    F7   Options") :
+                TEXT("DRY    V   Rain    /    F4   Workshop    F6   Data    F7   Options"),
+                Cyan,33*S,30*S,Face,S);
             DrawRect(Ink,20*S,Y,454*S,85*S);
             DrawRect(Cyan,20*S,Y,4*S,85*S);
             DrawText(FString::Printf(TEXT("%03d"),FMath::RoundToInt32(Run->Car.SpeedMps*3.6)),FLinearColor::White,38*S,Y+11*S,Face,2.4f*S);

@@ -1,0 +1,310 @@
+#include "TrackLabEffects.h"
+
+#include "Materials/Material.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "ProceduralMeshComponent.h"
+
+ATrackLabEffects::ATrackLabEffects()
+{
+    PrimaryActorTick.bCanEverTick = false;
+    Mesh = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("AirborneEffects"));
+    SetRootComponent(Mesh);
+    Mesh->SetCanEverAffectNavigation(false);
+    Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Mesh->SetGenerateOverlapEvents(false);
+    Mesh->SetCastShadow(false);
+}
+
+void ATrackLabEffects::FBatch::Init(UProceduralMeshComponent* Component, int32 Section, int32 Count,
+                                    const TCHAR* Name, FLinearColor FallbackTint)
+{
+    Index = Section;
+    Particles.Reserve(Count);
+    Points.Init(FVector::ZeroVector, Count*4);
+    Colors.Init(FColor::Transparent, Count*4);
+    TArray<int32> Indices;
+    TArray<FVector2D> UV;
+    Indices.Reserve(Count*6);
+    UV.Reserve(Count*4);
+    for (int32 I=0; I<Count*4; I+=4)
+    {
+        Indices.Append({I,I+1,I+2, I+2,I+1,I+3});
+        UV.Append({FVector2D(0.,0.),FVector2D(1.,0.),FVector2D(0.,1.),FVector2D(1.,1.)});
+    }
+    Component->CreateMeshSection(Index,Points,Indices,{},UV,Colors,{},false);
+    Component->SetMeshSectionVisible(Index,false);
+    const FString Path = FString::Printf(TEXT("/Game/Inspection/Effects/%s.%s"),Name,Name);
+    constexpr uint32 Quiet = LOAD_Quiet | LOAD_NoWarn;
+    UMaterialInterface* Material = LoadObject<UMaterialInterface>(nullptr,*Path,nullptr,Quiet);
+    bFallback = !Material;
+    if (!Material)
+    {
+        // Standalone builds can run before the optional material graph pass.
+        auto* Base = LoadObject<UMaterialInterface>(nullptr,
+            TEXT("/Engine/EngineDebugMaterials/M_SimpleUnlitTranslucent.M_SimpleUnlitTranslucent"),nullptr,Quiet);
+        if (Base)
+        {
+            auto* Tint = UMaterialInstanceDynamic::Create(Base,Component);
+            Tint->SetVectorParameterValue(TEXT("Color"),FallbackTint);
+            Material = Tint;
+        }
+    }
+    if (Material) Component->SetMaterial(Index,Material);
+    else Points.Reset();  // Never draw the engine's checkerboard on missing optional content.
+}
+
+void ATrackLabEffects::FBatch::Add(const FParticle& Particle)
+{
+    if (Particles.Num() < Points.Num()/4) Particles.Add(Particle);
+}
+
+void ATrackLabEffects::FBatch::Quad(int32 I, FVector P, FVector X, FVector Y, FColor Color)
+{
+    const int32 V = 4*I;
+    Points[V] = (P-X-Y)*100.;
+    Points[V+1] = (P+X-Y)*100.;
+    Points[V+2] = (P-X+Y)*100.;
+    Points[V+3] = (P+X+Y)*100.;
+    for (int32 J=0; J<4; ++J) Colors[V+J] = Color;
+}
+
+void ATrackLabEffects::FBatch::Submit(UProceduralMeshComponent* Component)
+{
+    const bool bActive = !Particles.IsEmpty();
+    if (bActive != bShown)
+    {
+        Component->SetMeshSectionVisible(Index,bActive);
+        bShown = bActive;
+    }
+    if (!bActive) return;
+    // Keep the index buffer and UVs immutable. Unused triangles collapse at the
+    // first live point so the section bounds never stretch to the map origin.
+    for (int32 I=4*Particles.Num(); I<Points.Num(); ++I) Points[I] = Points[0];
+    Component->UpdateMeshSection(Index,Points,{},{},Colors,{});
+}
+
+void ATrackLabEffects::BeginPlay()
+{
+    Super::BeginPlay();
+    Mist.Init(Mesh,0,170,TEXT("Mist"),FLinearColor(.59f,.61f,.63f,.085f));
+    Rain.Init(Mesh,1,260,TEXT("Rain"),FLinearColor(.61f,.71f,.82f,.24f));
+    Sparks.Init(Mesh,2,90,TEXT("Spark"),FLinearColor(12.f,3.8f,.3f,.93f));
+    Chips.Init(Mesh,3,64,TEXT("Chip"),FLinearColor(.042f,.037f,.031f,1.f));
+    ResetEffects();
+    UE_LOG(LogTemp,Display,TEXT("TrackLabEffects materials=%d/4 capacity=584"),
+        4-int(Mist.bFallback)-int(Rain.bFallback)-int(Sparks.bFallback)-int(Chips.bFallback));
+}
+
+void ATrackLabEffects::ResetEffects()
+{
+    for (FBatch* Batch : {&Mist,&Rain,&Sparks,&Chips})
+    {
+        Batch->Particles.Reset();
+        Batch->Submit(Mesh);
+    }
+    Random.Initialize(87531);
+    bHasEye = false;
+    Time = NextBurst = 0.;
+    Wind = FVector::ZeroVector;
+    for (double& Amount : Emission) Amount = 0.;
+}
+
+void ATrackLabEffects::Advance(FBatch& Batch, double Dt, double Drag, double Gravity, double Bounce)
+{
+    const double Mix = 1.-FMath::Exp(-Drag*Dt);
+    for (int32 I=Batch.Particles.Num()-1; I>=0; --I)
+    {
+        FParticle& P = Batch.Particles[I];
+        P.Age += Dt;
+        if (P.Age >= P.Lifetime)
+        {
+            Batch.Particles.RemoveAtSwap(I,1,EAllowShrinking::No);
+            continue;
+        }
+        P.V += (Wind-P.V)*Mix;
+        P.V.Z -= Gravity*Dt;
+        P.P += P.V*Dt;
+        if (P.P.Z < P.Floor)
+        {
+            P.P.Z = P.Floor;
+            P.V *= .63;
+            P.V.Z = FMath::Abs(P.V.Z)*Bounce;
+        }
+    }
+}
+
+void ATrackLabEffects::Wheels(const TrackLab::FRaceDynamics& Car, double GroundM, double Dt, double Wet)
+{
+    using TrackLab::ERaceSurface;
+    const FVector Forward(FMath::Cos(Car.YawRad),FMath::Sin(Car.YawRad),0.);
+    const FVector Right(-Forward.Y,Forward.X,0.);
+    const FVector Travel = Car.ForwardMps*Forward + Car.RightMps*Right;
+    const double Speed = Travel.Size();
+    if (Speed < 1.) return;
+    for (int32 I=0; I<4; ++I)
+    {
+        const auto& W = Car.Wheels[I];
+        if (W.bWheelReleased || W.LoadN < 20.) continue;
+        const bool bGrass = W.Surface==ERaceSurface::Grass;
+        const bool bLoose = bGrass || W.Surface==ERaceSurface::Gravel || W.Surface==ERaceSurface::Dirt;
+        const double Slip = FMath::Max(FMath::Abs(W.SlipRatio),FMath::Abs(W.SlipAngleRad));
+        const double Scrub = FMath::Clamp((Slip-.16)*3.4,0.,1.)*FMath::Clamp(W.SlipWorkJ/170.,0.,1.);
+        const double Pace = FMath::Clamp((Speed-1.)/18.,0.,1.);
+        const double Spray = Wet*Pace;
+        const double Dust = bLoose ? Pace*(1.-Wet*.82) : 0.;
+        const double Smoke = bLoose ? 0. : Scrub*(1.-Wet)*Pace;
+        const double Rate = 46.*Spray + 31.*Dust + 38.*Smoke;
+        if (Rate<=0.) continue;
+        const double Sign = I%2 ? 1. : -1.;
+        const double X = (I<2 ? .5 : -.5)*Car.Spec.Wheelbase;
+        const double Y = .5*Sign*Car.Spec.TrackWidth;
+        const double Floor = GroundM+X*W.Grade+Y*W.CrossGrade+W.KerbHeightM;
+        const FVector Origin = FVector(Car.X,Car.Y,Floor)+Forward*X+Right*Y;
+        Emission[I] += Rate*Dt;
+        while (Emission[I] >= 1.)
+        {
+            Emission[I] -= 1.;
+            const bool bSpray = Random.FRand()*Rate < 46.*Spray;
+            const FVector Patch = Origin-Travel*(.11/Speed+Dt*Random.FRand())+
+                Right*Random.FRandRange(-.09f,.09f)+FVector(0,0,.068);
+            const FVector Lift = FVector::UpVector*Random.FRandRange(.45f,bSpray ? 2.45f : 1.37f);
+            const FVector Jet = Sign*Right*Random.FRandRange(.15f,1.31f)+Lift;
+            const FColor Color = bSpray ? FColor(177,208,238,76) :
+                (bLoose ? FColor(140,106,65,bGrass ? 37 : 72) : FColor(168,173,184,79));
+            Mist.Add({Patch,Jet+Travel*(bSpray ? -.08 : .12),Color,Random.FRandRange(.12f,.29f),
+                      bSpray ? .48 : (bLoose ? 1.31 : 1.75),Floor,0.,Random.FRand()*UE_TWO_PI});
+            if (bLoose && Random.FRand() < .47f)
+            {
+                const FColor Grain = bGrass ? FColor(33,57,9) : FColor(51,34,21);
+                Chips.Add({Patch,Jet*1.7-Travel*.17,Grain,Random.FRandRange(.007f,.028f),
+                           .66,Floor+.006,0.,Random.FRand()*UE_TWO_PI});
+            }
+        }
+    }
+}
+
+void ATrackLabEffects::Strike(const TrackLab::FRaceImpact& Hit, double GroundM, double Wet)
+{
+    if (Time < NextBurst || Hit.ClosingMps < 2. || Hit.ImpulseNs < 400.) return;
+    NextBurst = Time+.115;
+    const double Strength = FMath::Clamp(Hit.AbsorbedJ/18500.+Hit.ClosingMps/48.,.08,1.);
+    const FVector Point(Hit.X,Hit.Y,GroundM+.30);
+    const FVector Normal(Hit.NormalX,Hit.NormalY,0.);
+    const FVector Tangent(-Normal.Y,Normal.X,0.);
+    const FVector Carry(Hit.VelocityX*.38,Hit.VelocityY*.38,0.);
+    const int32 Streaks = FMath::RoundToInt(72.*Strength*(1.-.64*Wet));
+    const int32 Fragments = FMath::RoundToInt((Hit.bPanelReleased || Hit.bLampReleased ? 34. : 17.)*Strength);
+    for (int32 I=0; I<Streaks+Fragments; ++I)
+    {
+        const bool bHot = I<Streaks;
+        const FVector Drift = Normal*Random.FRandRange(.8f,6.f)+Tangent*Random.FRandRange(-7.f,7.f);
+        const FVector V = Carry + Drift*(bHot ? 1. : .63) + FVector::UpVector*Random.FRandRange(.2f,4.3f);
+        const FVector Pos = Point+Drift*.018+FVector::UpVector*Random.FRandRange(-.14f,.12f);
+        if (bHot)
+        {
+            Sparks.Add({Pos,V,FColor(255,137,37),Random.FRandRange(.002f,.006f),
+                        Random.FRandRange(.16f,.66f),GroundM+.012});
+        }
+        else
+        {
+            const FColor Color = Hit.bLampReleased && I%3==0 ? FColor(168,189,207) : FColor(15,18,24);
+            Chips.Add({Pos,V,Color,Random.FRandRange(.014f,.073f),Random.FRandRange(1.1f,2.4f),
+                       GroundM+.013,0.,Random.FRand()*UE_TWO_PI});
+        }
+    }
+    for (int32 I=0; I<FMath::RoundToInt(14.*Strength); ++I)
+    {
+        const FVector V = Carry*.32 + Tangent*Random.FRandRange(-2.f,2.f)+FVector::UpVector*Random.FRandRange(.31f,2.f);
+        Mist.Add({Point,V,FColor(112,109,108,56),Random.FRandRange(.12f,.39f),
+                  Random.FRandRange(.47f,1.26f),GroundM,0.,Random.FRand()*UE_TWO_PI});
+    }
+    UE_LOG(LogTemp,Display,TEXT("TrackLabEffects impact t=%.3f work_j=%.1f active_sparks=%d active_chips=%d wet=%.2f"),
+        Time,Hit.AbsorbedJ,Sparks.Particles.Num(),Chips.Particles.Num(),Wet);
+}
+
+void ATrackLabEffects::Shower(const FTransform& CameraPose, double GroundM, double Dt, double Wet)
+{
+    const FVector Eye = CameraPose.GetLocation()*.01;
+    const FVector Forward = CameraPose.GetUnitAxis(EAxis::X);
+    const FVector Right = CameraPose.GetUnitAxis(EAxis::Y);
+    const FVector Up = CameraPose.GetUnitAxis(EAxis::Z);
+    const bool bCut = !bHasEye || FVector::Dist(Eye,LastEye) > 125.*Dt;
+    const FVector Motion = bCut ? FVector::ZeroVector : (Eye-LastEye)/Dt;
+    LastEye = Eye;
+    bHasEye = true;
+    const int32 Count = FMath::RoundToInt(Wet*(Rain.Points.Num()/4));
+    if (bCut) Rain.Particles.Reset();
+    if (Count<Rain.Particles.Num()) Rain.Particles.SetNum(Count,EAllowShrinking::No);
+    while (Rain.Particles.Num()<Count)
+        Rain.Add({Eye,FVector::ZeroVector,FColor::Transparent,0.,0.,GroundM});
+    for (int32 I=0; I<Count; ++I)
+    {
+        FParticle& Drop = Rain.Particles[I];
+        Drop.P += Drop.V*Dt;
+        const FVector Delta = Drop.P-Eye;
+        double Depth = Delta.Dot(Forward);
+        if (Depth<1.6 || Depth>16. || Drop.P.Z<=GroundM ||
+            FMath::Abs(Delta.Dot(Right))>.77*Depth || FMath::Abs(Delta.Dot(Up))>.47*Depth)
+        {
+            Depth = Random.FRandRange(1.75f,15.95f);
+            Drop.P = Eye + Depth*(Forward+Right*Random.FRandRange(-.75f,.75f)+Up*Random.FRandRange(-.39f,.46f));
+            Drop.P.Z = FMath::Max(Drop.P.Z,GroundM+Random.FRandRange(.05f,1.3f));
+            Drop.V = Wind*.72-FVector::UpVector*Random.FRandRange(6.7f,9.7f);
+            Drop.Tint = FColor(154,194,228,Random.RandRange(35,91));
+        }
+        const FVector Streak = ((Drop.V-Motion)*.006).GetClampedToMaxSize(.18);
+        const FVector Across = FVector::CrossProduct(Streak,Forward).GetSafeNormal();
+        Rain.Quad(I,Drop.P,Across*(.0011+Depth*.00051),Streak,Drop.Tint);
+    }
+}
+
+void ATrackLabEffects::Step(const TrackLab::FRaceDynamics& Car, const FTransform& CameraPose,
+                            double GroundM, double Dt, float Wetness)
+{
+    if (Dt<=0. || !FMath::IsFinite(Dt) || !FMath::IsFinite(Wetness) || CameraPose.ContainsNaN()) return;
+    Dt = FMath::Min(Dt,.1);
+    Time += Dt;
+    const double Wet = FMath::Clamp(double(Wetness),0.,1.);
+    Wind = FVector(1.31+.64*FMath::Sin(.73*Time),2.12+.78*FMath::Sin(1.14*Time),0.)*(1.+.64*Wet);
+    Advance(Mist,Dt,1.36,-.45,0.);
+    Advance(Sparks,Dt,1.13,9.81,.61);
+    Advance(Chips,Dt,.38,9.81,.49);
+    for (const TrackLab::FRaceImpact& Hit : Car.Impacts) Strike(Hit,GroundM,Wet);
+    Wheels(Car,GroundM,Dt,Wet);
+    Shower(CameraPose,GroundM,Dt,Wet);
+    const FVector Right = CameraPose.GetUnitAxis(EAxis::Y);
+    const FVector Up = CameraPose.GetUnitAxis(EAxis::Z);
+    const FVector Forward = CameraPose.GetUnitAxis(EAxis::X);
+    for (int32 I=0; I<Mist.Particles.Num(); ++I)
+    {
+        const FParticle& P = Mist.Particles[I];
+        const double Phase = P.Age/P.Lifetime;
+        const double Fade = (1.-Phase)*(1.-Phase);
+        const double Angle = P.Angle+.65*P.Age;
+        const double Size = P.Size*(1.+Phase*3.1)*(Mist.bFallback ? .46*Fade : 1.);
+        const FVector X = Right*FMath::Cos(Angle)+Up*FMath::Sin(Angle);
+        const FVector Y = Up*FMath::Cos(Angle)-Right*FMath::Sin(Angle);
+        FColor Color = P.Tint;
+        Color.A = uint8(Color.A*Fade);
+        Mist.Quad(I,P.P,X*Size,Y*(.88*Size),Color);
+    }
+    for (int32 I=0; I<Sparks.Particles.Num(); ++I)
+    {
+        const FParticle& P = Sparks.Particles[I];
+        const double Glow = 1.-P.Age/P.Lifetime;
+        const FVector X = FVector::CrossProduct(P.V,Forward).GetSafeNormal()*P.Size*(.4+.6*Glow);
+        const FVector Y = P.V*.008*Glow;
+        Sparks.Quad(I,P.P-Y,X,Y,FColor(255,uint8(47+118*Glow),uint8(62*Glow*Glow),uint8(255*Glow)));
+    }
+    for (int32 I=0; I<Chips.Particles.Num(); ++I)
+    {
+        const FParticle& P = Chips.Particles[I];
+        const double Turn = P.Angle+FMath::Min(P.Age,.94)*(13.+P.Angle);
+        const double Size = P.Size*FMath::Min(1.,(P.Lifetime-P.Age)*7.);
+        const FVector X = FVector(FMath::Cos(Turn),FMath::Sin(Turn),0.)*Size;
+        const FVector Y = FVector(-FMath::Sin(Turn),FMath::Cos(Turn),FMath::Cos(Turn*1.7))*Size*.60;
+        Chips.Quad(I,P.P,X,Y,P.Tint);
+        Chips.Points[I*4+3] -= X*129.; // Irregular taper on the broken edge.
+    }
+    for (FBatch* Batch : {&Mist,&Rain,&Sparks,&Chips}) Batch->Submit(Mesh);
+}

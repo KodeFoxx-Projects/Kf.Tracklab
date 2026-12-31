@@ -21,6 +21,7 @@ struct FRaceBarrier
 {
     int Id = 0;
     double X = 0., Y = 0., HalfLength = .45, HalfWidth = 1.5, YawRad = 0.;
+    bool bJoined = false; // continuous guardrail, both end faces covered
 };
 
 struct FRaceSpec
@@ -49,6 +50,7 @@ struct FRaceWheel
     FCrashZone Zone, PanelMount;
 
     double TreadFactor() const;
+    double WaterFactor() const;
 };
 
 struct FRaceImpact

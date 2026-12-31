@@ -23,7 +23,13 @@ def _panels(scene, m):
                 half = [(0,1),(.48,.993),(.76,.963),(.914,.878),(.986,.693),
                         (1,.417),(.995,.112),(.954,.015),(.772,0),(0,0)]
                 ring = half+[(-y,t) for y,t in reversed(half[1:-1])]
-                rows.append([(x,side*offset+y*w/2,b+t*(h-b)) for y,t in ring])
+                # The inside shoulder sweeps below the shoulder crease at
+                # full steering lock. Tuck just the lower bonnet return in.
+                def section(y,t):
+                    z=b+t*(h-b)
+                    clearance=min(1,max(0,(1.32-z)/.41)) if name=='Bonnet' else 0
+                    return x,side*offset+y*min(w/2,w/2*(1-clearance)+.52*clearance),z
+                rows.append([section(y,t) for y,t in ring])
             part.loft(rows,m.paint)
             obj = part.link(scene)
             mod = obj.modifiers.new('Continuous rolled shell','SUBSURF')
@@ -154,7 +160,7 @@ def _running_gear(scene, m):
     for x in (-2.707,-2.131,-1.257,-.41,.63,1.336,2.218,2.721):
         p.box((x,0,.643),(.136,1.061,.174),m.black,.012)
     for x in (-1.85,1.85):
-        p.rod((x,-.934,.50),(x,.934,.50),.085,m.black,18)
+        p.rod((x,-.835,.50),(x,.835,.50),.085,m.black,18)
         for side in (-1,1):
             p.rod((x,side*.764,.50),(x+.219,side*.539,.781),.039,m.alloy)
     p.rod((1.28,0,.641),(-1.85,0,.5),.084,m.alloy,20)

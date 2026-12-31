@@ -6,7 +6,7 @@ public class TrackLab : ModuleRules
     {
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
         PrivateDependencyModuleNames.AddRange(new[] {
-            "Core", "CoreUObject", "Engine", "InputCore", "RHI", "Json", "ProceduralMeshComponent"
+            "Core", "CoreUObject", "Engine", "InputCore", "RHI", "Json", "ProceduralMeshComponent", "AudioExtensions", "SlateCore"
         });
     }
 }

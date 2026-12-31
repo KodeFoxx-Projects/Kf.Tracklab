@@ -192,6 +192,12 @@ void Landscape(FSheet& Grass, TArray<float>& Terrain)
 }
 }
 
+void ATrackLabCircuit::NearbyBarriers(const TrackLab::FRaceDynamics& Car, TArray<TrackLab::FRaceBarrier>& Out) const
+{
+    Out.Reset();
+    Safety.Nearby(Car,[&](const TrackLab::FRaceBarrier& Box) { Out.Add(Box); });
+}
+
 ATrackLabCircuit::ATrackLabCircuit()
 {
     auto* Surface = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("BrandsHatch"));
@@ -326,12 +332,54 @@ void ATrackLabCircuit::BeginPlay()
         Paint(White, S+.12, S+1.4, 12.,12.12,.01);
     }
     auto* Surface = CastChecked<UProceduralMeshComponent>(GetRootComponent());
+    Safety.Build();
+    FSheet Metal;
+    for (const auto& W : Safety.Walls)
+    {
+        // Existing pit modules supply the geometry for their own footprints.
+        if (W.Id>=FRaceSafety::PitWall) continue;
+        const FVector Along(std::cos(W.YawRad),std::sin(W.YawRad),0.);
+        const FVector Across(-Along.Y,Along.X,0.);
+        const FVector Mid(W.X,W.Y,0.);
+        const auto A = Mid-W.HalfLength*Along, B = Mid+W.HalfLength*Along;
+        const double ZA = GroundZMetres(A.X,A.Y), ZB = GroundZMetres(B.X,B.Y);
+        auto At = [&](double X, double Y, double Z)
+        {
+            const double Height = FMath::Lerp(ZA,ZB,.5+.5*X/W.HalfLength);
+            return Mid+X*Along+Y*Across+FVector(0.,0.,Height+Z);
+        };
+        auto Face = [](FSheet& Sheet, FVector P, FVector Q, FVector R, FVector S)
+        {
+            Sheet.Quad(P,Q,R,S,{0.,0.},{1.,0.},{0.,1.},{1.,1.});
+        };
+        // Rolled W-beam, top flange, steel uprights and alternating reflectors.
+        const double L = W.HalfLength, D = W.HalfWidth;
+        const FVector2D Flutes[] = {{.092,.37},{D,.47},{.103,.61},{D,.75},{.092,.85}};
+        for (const double Side : {-1.,1.})
+        {
+            const double X = Side*L;
+            for (int32 K=1; K<UE_ARRAY_COUNT(Flutes); ++K)
+            {
+                const FVector2D U = Flutes[K-1], V = Flutes[K];
+                Face(Metal,At(-X,Side*U.X,U.Y),At(X,Side*U.X,U.Y),
+                           At(-X,Side*V.X,V.Y),At(X,Side*V.X,V.Y));
+            }
+            const double H = Side*.074, Y = Side*.084;
+            Face(Black,At(-H,Y,-.18),At(H,Y,-.18),At(-H,Y,.83),At(H,Y,.83));
+            Face(Black,At(H,Y,-.18),At(H,-Y,-.18),At(H,Y,.83),At(H,-Y,.83));
+            if (W.Id%3==0)
+                Face(W.Id%2 ? White : Red,At(-H*2.,Side*.165,.68),At(H*2.,Side*.165,.68),
+                     At(-H*2.,Side*.165,.82),At(H*2.,Side*.165,.82));
+        }
+        Face(Metal,At(-L,-.092,.85),At(-L,.092,.85),At(L,-.092,.85),At(L,.092,.85));
+    }
     White.Submit(Surface,TEXT("WarmWhite"),FLinearColor(.78f,.755f,.7f),false);
     Red.Submit(Surface,TEXT("SignalRed"),FLinearColor(.68f,.033f,.011f),false);
     Black.Submit(Surface,TEXT("Graphite"),FLinearColor(.028f,.034f,.045f),false);
     Pit.Submit(Surface,TEXT("Concrete"),FLinearColor(.37f,.35f,.31f),true);
     Road.Submit(Surface,TEXT("TrackSurface"),FLinearColor(.09f,.09f,.09f),true);
     Grass.Submit(Surface,TEXT("TrackVerge"),FLinearColor(.12f,.18f,.05f),true);
-    UE_LOG(LogTemp, Display, TEXT("TrackLabCircuit road_triangles=%d verge_triangles=%d sections=%d"),
-        Road.Indices.Num()/3, Grass.Indices.Num()/3, Surface->GetNumSections());
+    Metal.Submit(Surface,TEXT("Steel"),FLinearColor(.42f,.415f,.391f),false);
+    UE_LOG(LogTemp, Display, TEXT("TrackLabCircuit road_triangles=%d verge_triangles=%d sections=%d barriers=%d"),
+        Road.Indices.Num()/3, Grass.Indices.Num()/3, Surface->GetNumSections(),int32(Safety.Walls.size()));
 }

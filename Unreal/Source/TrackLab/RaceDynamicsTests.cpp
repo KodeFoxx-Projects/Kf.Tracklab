@@ -2,6 +2,7 @@
 
 #include "Misc/AutomationTest.h"
 #include "RaceDynamics.h"
+#include "RaceSafety.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTrackLabOffsetImpact, "TrackLab.Driving.OffsetImpact",
     EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
@@ -76,6 +77,23 @@ bool FTrackLabContactSweep::RunTest(const FString&)
     Car.Advance(Car.StepSeconds, {}, &Rail, 1);
     TestTrue(TEXT("Yaw alone can sweep a nose into the rail"),
              !Car.Impacts.empty() && Car.Impacts.front().NormalY < -.99);
+
+    // At this bend a grazing slide previously snagged a hidden rail end.
+    FRaceSafety Safety;
+    Safety.Build();
+    const auto Start = FRaceRoute{false}.Sample(760.,-13.05);
+    Car.Reset(ERaceModel::GT,Start.X,Start.Y,Start.YawRad-.105);
+    Car.SetSpeed(42.);
+    std::vector<FRaceBarrier> Nearby;
+    double Peak = 0.;
+    for (int I=0; I<36; ++I)
+    {
+        Nearby.clear();
+        Safety.Nearby(Car,[&](const FRaceBarrier& B) { Nearby.push_back(B); });
+        Car.Advance(1./60.,{},Nearby.data(),int(Nearby.size()));
+        for (const auto& Hit : Car.Impacts) Peak = FMath::Max(Peak,Hit.ClosingMps);
+    }
+    TestTrue(TEXT("Grazing contact keeps speed across the joint"),Peak>1.6 && Peak<8. && Car.SpeedMps>35.);
     return !HasAnyErrors();
 }
 
@@ -178,6 +196,67 @@ bool FTrackLabPairContact::RunTest(const FString&)
         if (Hz == 120) { AX = A.X; BY = B.Y; }
         TestEqual(TEXT("Following car at different frame rates"), A.X, AX, 1.e-7);
         TestEqual(TEXT("Leading car at different frame rates"), B.Y, BY, 1.e-7);
+    }
+    return !HasAnyErrors();
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTrackLabGuidedLaps, "TrackLab.Driving.GuidedLaps",
+    EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FTrackLabGuidedLaps::RunTest(const FString&)
+{
+    using namespace TrackLab;
+    const TCHAR* Names[] = {TEXT("GT"), TEXT("Ironvale"), TEXT("FunCup"), TEXT("Vela"),
+                            TEXT("Ridgeback"), TEXT("Clio"), TEXT("M2"), TEXT("Apex")};
+    constexpr int Count = int(UE_ARRAY_COUNT(Names));
+    static_assert(Count == int(ERaceModel::Apex) + 1);
+    // Sample driver inputs at 15 Hz. Advance still runs eight 120 Hz physics steps.
+    constexpr int Hz = 15;
+    FRaceSafety Safety;
+    Safety.Build();
+    std::vector<FRaceBarrier> Nearby;
+    for (const bool bGP : {false, true})
+    for (const bool bWet : {false, true})
+    for (int I = 0; I < Count; ++I)
+    {
+        const FRaceRoute Route{bGP};
+        const double Length = Route.LengthM();
+        const auto Grid = Route.Sample(-12.);
+        FRaceDynamics Car;
+        Car.Reset(ERaceModel(I), Grid.X, Grid.Y, Grid.YawRad);
+        for (auto& Wheel : Car.Wheels) Wheel.Wetness = bWet ? 1. : 0.;
+        auto Road = Route.ApplySurface(Car);
+        int Start = 0, Gate = 0;
+        double LapSeconds = 0.;
+        const int Limit = bGP ? 320 : 170;
+        for (int Frame = 1; Frame <= Hz * (Limit + 10); ++Frame)
+        {
+            const double Previous = Road.DistanceM;
+            Nearby.clear();
+            Safety.Nearby(Car, [&](const FRaceBarrier& Wall) { Nearby.push_back(Wall); });
+            Car.Advance(1. / Hz, Route.Guide(Car), Nearby.data(), int(Nearby.size()));
+            Road = Route.ApplySurface(Car);
+            if (!Car.Impacts.empty() || !std::isfinite(Road.DistanceM) || !std::isfinite(Road.OffsetM)
+                || std::abs(Road.OffsetM) + Car.Spec.HalfWidth > Road.HalfWidth) break;
+
+            // Count a finish only after the start line and three ordered quarter-lap gates.
+            if (Previous > .9 * Length && Road.DistanceM < .1 * Length)
+            {
+                if (Start)
+                {
+                    if (Gate == 4) LapSeconds = double(Frame - Start) / Hz;
+                    break;
+                }
+                Start = Frame;
+                Gate = 1;
+            }
+            else if (Gate > 0 && Gate < 4 && Previous < Gate * Length * .25
+                     && Road.DistanceM >= Gate * Length * .25) ++Gate;
+        }
+        TestTrue(FString::Printf(TEXT("%s %s %s clean lap, %.2fs, gate %d, station %.2fm, offset %.2fm, hits %d"),
+                 Names[I], bGP ? TEXT("GP") : TEXT("Indy"), bWet ? TEXT("wet") : TEXT("dry"),
+                 LapSeconds, Gate, Road.DistanceM, Road.OffsetM, int(Car.Impacts.size())),
+                 LapSeconds >= Length / 30. && LapSeconds <= Limit);
     }
     return !HasAnyErrors();
 }

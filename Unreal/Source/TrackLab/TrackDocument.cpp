@@ -397,13 +397,15 @@ bool FTrackDesign::operator==(const FTrackDesign& Other) const
            bClosed == Other.bClosed && PitSegment == Other.PitSegment && Points == Other.Points;
 }
 
-void FTrackDocument::New()
+void FTrackDocument::New(bool bStarterLoop)
 {
     Source.Reset();
     Baseline = {};
-    Baseline.Name = TEXT("Workshop loop");
-    Baseline.Points = {{-220.,-110.,65.},{120.,-110.,55.},{240.,-25.,60.},
-                       {170.,115.,55.},{-70.,65.,45.},{-220.,125.,55.}};
+    Baseline.Name = bStarterLoop ? TEXT("Workshop loop") : TEXT("New circuit");
+    Baseline.bClosed = bStarterLoop;
+    if (bStarterLoop)
+        Baseline.Points = {{-220.,-110.,65.},{120.,-110.,55.},{240.,-25.,60.},
+                           {170.,115.,55.},{-70.,65.,45.},{-220.,125.,55.}};
     Cancel();
 }
 
