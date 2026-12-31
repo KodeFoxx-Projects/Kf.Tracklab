@@ -3,6 +3,7 @@
 #include "TrackLabDrive.h"
 #include "TrackLabAudio.h"
 #include "TrackLabTheme.h"
+#include "CarPaint.h"
 
 #include "Camera/PlayerCameraManager.h"
 #include "DynamicRHI.h"
@@ -607,6 +608,8 @@ void ATrackLabHUD::DrawHUD()
     ATrackLabGameMode* Mode = GetWorld()->GetAuthGameMode<ATrackLabGameMode>();
     ATrackLabDrive* Run = Mode ? Mode->Drive.Get() : nullptr;
     ReadNavigation();
+    if (bMenu || Workshop.bOpen || bOptionsVisible || bGraphicsTest || (Run && Run->bPadLost) ||
+        (!FApp::HasFocus() && !FApp::IsUnattended())) bPageOnRelease=false;
     if (Run && bFirstFrame)
     {
         bFirstFrame = false;
@@ -635,6 +638,11 @@ void ATrackLabHUD::DrawHUD()
     if (Run && !Workshop.bOpen && !bOptionsVisible && (PlayerOwner->WasInputKeyJustPressed(EKeys::F4) ||
         PlayerOwner->WasInputKeyJustPressed(EKeys::Gamepad_Special_Left)))
     {
+        if (bMenu && MenuRow>=TrackLab::FirstPaint)
+        {
+            Run->FinishPaint(false);
+            MenuRow=TrackLab::PaintMenu;
+        }
         Workshop.bOpen = true;
     }
     if (Run && Workshop.bOpen)
@@ -698,25 +706,34 @@ void ATrackLabHUD::DrawHUD()
                 FString::Printf(TEXT("FL toe %+.1f deg     Loose %d"),Toe,Run->PartsReleased);
             Type(Stats,180*S,Y+57*S,17*S,T.Muted,278*S);
             RoundPanel(Canvas->SizeX-415*S,Y,395*S,85*S,13*S,T.Base);
+            const bool bWatching = Run->bCircuit && Run->bDemo;
             const TCHAR* DriveKeys = bUsingPad ? TEXT("RT / LT   Drive / brake    B   Reverse    A   Handbrake") :
                 TEXT("WASD   Drive    S   Reverse    Space   Handbrake    C   Camera");
-            const TCHAR* SessionKeys = bUsingPad ?
-                (Run->bCircuit ? TEXT("RB   Camera    LB   Car    Y   Reset    D-pad right   Pit") :
-                                 TEXT("RB   Camera    LB   Car    Y   Reset    X   Impact")) :
-                (Run->bCircuit ? TEXT("T   Auto    R   Reset    Tab   Car    L   Layout    P   Pit") :
-                                 TEXT("T   Impact    R   Reset    Tab   Car    B   Barrier"));
+            const TCHAR* SessionKeys = bUsingPad ? TEXT("RB   Camera    LB   Car    Y   Reset    X   Impact") :
+                TEXT("T   Impact    R   Reset    Tab   Car    B   Barrier");
+            if (Run->bCircuit && Run->bTelemetry)
+            {
+                DriveKeys = bWatching ? TEXT("Guided lap") : TEXT("Circuit drive");
+                SessionKeys = bUsingPad ? TEXT("RB   Camera") : TEXT("C   Camera");
+            }
+            else if (bWatching)
+            {
+                DriveKeys = bUsingPad ? TEXT("Guided lap     X   Take control     Y   Reset") :
+                    TEXT("Guided lap     T   Take control     R   Reset");
+                SessionKeys = bUsingPad ? TEXT("RB   Camera     LB   Car     D-pad down   Layout") :
+                    TEXT("C   Camera     Tab   Car     L   Layout");
+            }
+            else if (Run->bCircuit)
+            {
+                if (bUsingPad) DriveKeys = TEXT("RT / LT  Gas / brake    B  Reverse    A  Handbrake    RB  Cam");
+                SessionKeys = bUsingPad ? TEXT("X  Restart guided    Y  Reset    LB  Car    D-pad right  Pit") :
+                    TEXT("T  Restart guided   R  Reset   Tab  Car   L  Layout   P  Pit");
+            }
             Type(DriveKeys,Canvas->SizeX-402*S,Y+27*S,16*S,T.Text,369*S);
             Type(SessionKeys,Canvas->SizeX-402*S,Y+58*S,16*S,T.Muted,369*S);
         }
     }
-    const FKey& Left = EKeys::Gamepad_LeftThumbstick;
-    const FKey& Right = EKeys::Gamepad_RightThumbstick;
-    if (PlayerOwner->WasInputKeyJustPressed(EKeys::F6) ||
-        (PlayerOwner->IsInputKeyDown(Left) && PlayerOwner->WasInputKeyJustPressed(Right)) ||
-        (PlayerOwner->IsInputKeyDown(Right) && PlayerOwner->WasInputKeyJustPressed(Left)))
-    {
-        bDiagnosticsVisible = !bDiagnosticsVisible;
-    }
+    ReadDiagnosticInput(Run!=nullptr);
     if (bTyreStudio)
     {
         if (PlayerOwner->WasInputKeyJustPressed(EKeys::One)) ApplyInspectionStep(TEXT("Grass"));
@@ -725,8 +742,13 @@ void ATrackLabHUD::DrawHUD()
         if (PlayerOwner->WasInputKeyJustPressed(EKeys::Four)) ApplyInspectionStep(TEXT("Wet"));
         if (PlayerOwner->WasInputKeyJustPressed(EKeys::Zero)) ApplyInspectionStep(TEXT("Reset"));
     }
-    if (!bDiagnosticsVisible)
+    if (!bDiagnosticsVisible || bOptionsVisible)
     {
+        return;
+    }
+    if (Run && bImpactView)
+    {
+        DrawImpactDiagnostics(*Run);
         return;
     }
 
@@ -766,7 +788,9 @@ void ATrackLabHUD::DrawHUD()
         Y += RowHeight;
     };
 
-    Line(TEXT("TRACKLAB"), TEXT("Diagnostics    F6 / L3 + R3"), true);
+    Line(TEXT("TRACKLAB"), !Run ? TEXT("Diagnostics    F6 / L3 + R3") :
+        bUsingPad ? TEXT("Diagnostics    R3  Impact    L3 + R3  Close") :
+                    TEXT("Diagnostics    I  Impact    F6  Close"), true);
     Line(TEXT("Frame"), FString::Printf(TEXT("%llu"), static_cast<unsigned long long>(GFrameCounter)));
     Line(TEXT("Interval"), Seconds > 0.0
         ? FString::Printf(TEXT("%.2f ms"), Seconds * 1000.0)

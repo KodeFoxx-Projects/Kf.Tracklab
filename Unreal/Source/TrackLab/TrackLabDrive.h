@@ -36,6 +36,11 @@ public:
     void RestartBenchmark();
     void WorkshopDrive(AWorkshopTerrain* Site);
     void CycleModel(int32 Direction);
+    int32 SavedPaint() const { return AppliedPaint; }
+    int32 CurrentPaint() const { return DraftPaint; }
+    bool CanPaint() const { return bPaintAvailable; }
+    void PreviewPaint(int32 Choice);
+    void FinishPaint(bool bApply);
     void SelectLayout(int32 Direction);
     void StartTrial(bool bGuided);
     void ShowSelection(bool bVisible);
@@ -48,6 +53,10 @@ public:
     int32 PartsReleased = 0;
     double Elapsed = 0.0;
     double FirstHit = -1.0;
+    struct FImpactFrame
+    {
+        double Time = -1., NormalNs = 0., FrictionNs = 0., NormalJ = 0., FrictionJ = 0.;
+    } LastImpact;
     bool bReady = false;
     bool bControlsBlocked = false;
     bool bPadLost = false;
@@ -140,9 +149,14 @@ private:
     bool bRearTrial = false;
     bool bBarrier = true;
     FString Scenario;
+    bool bCrestTrial = false;
 
     UStaticMeshComponent* MakeMesh(UStaticMesh* Asset);
     int32 ModelIndex = 0;
+    int32 AppliedPaint = 0, DraftPaint = 0;
+    bool bPaintAvailable = false;
+    void LoadPaint();
+    bool SetPaint(int32 Choice);
     bool LoadModel(int32 Index);
     void ResetRun();
     void UpdateLap(double PreviousM);

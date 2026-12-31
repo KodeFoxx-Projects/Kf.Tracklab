@@ -6,7 +6,7 @@ The tested graphics target is DirectX 12 with Shader Model 6. If Windows reports
 
 ## Take your first lap
 
-Choose **Fun Cup 1.8**, **Brands Hatch Indy** and **Sunshine**. Select **Watch a lap** to learn the downhill turns, or **Start driving** to go straight to the grid. If you start with a guided lap, reset to take control. The GP layout uses the same venue. Changing car or layout starts a new run.
+Choose **Fun Cup 1.8**, **Brands Hatch Indy** and **Sunshine**. Select **Watch a lap** to learn the downhill turns, or **Start driving** to go straight to the grid. During a guided lap, press **X** or **T** to take control in place. Centre the stick and release held pedals and buttons before driving with a controller. In manual mode the same shortcut restarts the circuit in guided mode. The GP layout uses the same venue. Changing car or layout starts a new run.
 
 | Action | Xbox layout | Keyboard |
 | --- | --- | --- |
@@ -16,6 +16,7 @@ Choose **Fun Cup 1.8**, **Brands Hatch Indy** and **Sunshine**. Select **Watch a
 | Brake | LT | S |
 | Reverse | Hold B | Hold S |
 | Handbrake | A | Space |
+| Take control during a guided lap or restart a manual lap in guided mode | X | T |
 | Reset and drive | Y | R |
 | Change view | RB | C |
 | Switch car | LB | Tab |
@@ -25,6 +26,9 @@ Choose **Fun Cup 1.8**, **Brands Hatch Indy** and **Sunshine**. Select **Watch a
 | Circuit workshop | View | F4 |
 | Start or end a workshop test | Menu | F5 |
 | Diagnostics | Press both sticks | F6 |
+| Switch diagnostics between overview and impact data | Press and release R3 alone | I |
+
+Open **Paint** beside **Design track**. Move through the swatches to preview the six team colours on your car. Select a swatch, then **Apply** to save that car's choice. **Back** discards the preview. Select **Original** and apply it to restore the factory finish.
 
 Select **Settings** to adjust the theme, volume, mute or FPS counter. Choose **Controller** to set **Rumble** (off by default), then choose **Axis** to tune steering, LT or RT. **Dead zone** ignores movement near rest. **Full at** sets the travel needed for maximum input. A **Curve** above 1 softens small inputs. Use **Measure drift** with the control released for two seconds, then review and apply the suggestion or press Back. **Reset this axis** leaves the other two controls alone. This local profile applies across pads.
 
@@ -36,7 +40,13 @@ In the workshop, move a corner, change its radius, switch to **3D view** and tes
 
 From the extracted folder in PowerShell, run `.\TrackLab.exe -TrackLabCar=GT -TrackLabTrial=offset -TrackLabCamera=2`. Watch the front corner and the car's path after the strike. Use **R** to drive again. **X** or **T** repeats the trial.
 
-To see the same hit at different severities, add `-TrackLabSpeed=9`, `-TrackLabSpeed=17` or `-TrackLabSpeed=43` (metres per second at launch). Use `-TrackLabCamera=1` for a closer view. For a glancing contact try `.\TrackLab.exe -TrackLabCar=GT -TrackLabTrial=rub -TrackLabSpeed=8 -TrackLabCamera=1 -TrackLabStrike=left`.
+For a cracked lamp that stays attached, add `-TrackLabSpeed=6 -TrackLabStrike=left` and use the close view. For harder hits try `-TrackLabSpeed=9`, `-TrackLabSpeed=17` or `-TrackLabSpeed=43` (metres per second at launch). Use `-TrackLabCamera=1` for a closer view. For a glancing contact try `.\TrackLab.exe -TrackLabCar=GT -TrackLabTrial=rub -TrackLabSpeed=8 -TrackLabCamera=1 -TrackLabStrike=left`.
+
+While driving, open diagnostics and switch to **Impact and suspension**. The four columns show the state at each corner. On a missing wheel, load and drag describe the exposed structure sliding on the ground. The bottom row separates energy lost normal to the barrier from energy lost sliding along it.
+
+## Try the Brands Hatch crest
+
+Run `.\TrackLab.exe -TrackLabCar=GT -TrackLabTrial=crest -TrackLabSpeed=46 -TrackLabCamera=1` for a low side view of the suspension over the GP crest. Repeat with `-TrackLabSpeed=36` for the grounded comparison. These speeds are in metres per second.
 
 ## Check performance
 

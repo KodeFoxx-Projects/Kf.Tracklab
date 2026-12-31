@@ -85,19 +85,62 @@ static SurfaceResponse SurfaceFor(ERaceSurface Surface, double Compliance = 0.)
     }
 }
 
+// Wheel travel at a hard landing is limited by the nearest skirt or
+// undertray, including pre-compression from downforce and corner load.
+// These are geometric limits on the original bodies, in metres.
+static double LandingStop(const FRaceDynamics& Car)
+{
+    switch (Car.Chassis)
+    {
+    case ERaceModel::GT: return Car.BodyVariant==ERaceBody::Mirage ? .037 :
+                                Car.BodyVariant==ERaceBody::Volante ? .045 : .055;
+    case ERaceModel::Ironvale: return Car.BodyVariant==ERaceBody::Boreal ? .078 : .095;
+    case ERaceModel::FunCup: return .055;
+    case ERaceModel::Clio: return .076;
+    case ERaceModel::M2: return .050;
+    default: return Car.Spec.BumpTravelM;
+    }
+}
+
 // The tyre follows the crown immediately. Only the sprung mass responds
 // through the damper. At rest on a raised strip the dynamic load vanishes.
-static void RideKerb(FRaceWheel& W, const FRaceSpec& S, double StaticN)
+static void RideKerb(FRaceWheel& W, const FRaceSpec& S, double StaticN, double Droop)
 {
     const double Height = W.KerbHeightM;
+    // A tyre cannot follow a sudden ledge beyond full rebound. Continue
+    // under gravity until it contacts the surface, then let the damper settle.
+    W.GapM = 0.;
+    const double Reach = Height+W.TravelM+Droop;
+    if (W.RideM>Reach)
+    {
+        const double Next = W.RideM+H*(W.RideMps-.5*Gravity*H);
+        if (Next>Reach)
+        {
+            W.RideM = Next;
+            W.RideMps -= H*Gravity;
+            W.GapM = Next-Reach;
+            W.TravelM = -Droop;
+            W.LoadN = 0.;
+            return;
+        }
+    }
     if (Height==0. && W.RideM==0. && W.RideMps==0.) return;
     const double Omega = 6.283185307179586 * S.RideHz;
     const double Stroke = std::clamp(Height-W.RideM, -S.BumpTravelM, S.BumpTravelM);
     const double Accel = Omega * (Omega * Stroke - 2. * S.Damping * W.RideMps);
     W.RideMps += H * Accel;
     W.RideM += H * W.RideMps;
+    // The compressed bump stop absorbs velocity beyond the available stroke.
+    const double Available = W.LandingStopM>0. ?
+        (std::max)(0.,W.LandingStopM-W.TravelM) : S.BumpTravelM;
+    if (W.RideM<Height-Available && W.RideMps<0.)
+    {
+        W.RideM = Height-Available;
+        W.RideMps = 0.;
+    }
     if (std::abs(Height-W.RideM)<.00005 && std::abs(W.RideMps)<.001)
     {
+        W.LandingStopM = 0.;
         W.RideM = Height;
         W.RideMps = 0.;
     }
@@ -287,7 +330,7 @@ static void Damage(FRaceDynamics& Car, FRaceImpact Hit, double Side, double Fron
     const V2 Throw = Launch + Out * Kick;
     Hit.VelocityX = Throw.X;
     Hit.VelocityY = Throw.Y;
-    Hit.VelocityZ = .82 * Kick;
+    Hit.VelocityZ = .82 * Kick + Car.VerticalMps;
     Hit.AngularX = Out.Y * Kick;
     Hit.AngularY = -Out.X * Kick;
     Hit.AngularZ = Spin + (Hit.Corner % 2 ? 1. : -1.) * Kick;
@@ -554,7 +597,7 @@ struct BodyState
 };
 
 static void Report(const BodyState& Body, const Contact& Hit, V2 Before, double OldSpin,
-                   double Closing, double Impulse, double Lost, double Normal, bool bVehicle)
+                   double Closing, double Impulse, double Jt, double Lost, double Normal, bool bVehicle)
 {
     FRaceDynamics& Car = *Body.Car;
     const V2 Arm = Hit.Point - Body.Position;
@@ -577,6 +620,7 @@ static void Report(const BodyState& Body, const Contact& Hit, V2 Before, double 
         Event.NormalY = Hit.Normal.Y;
         Event.ClosingMps = Closing;
         Event.ImpulseNs = Impulse * Share;
+        Event.FrictionNs = std::abs(Jt) * Share;
         Event.LostJ = Lost * Share;
         Event.NormalJ = Normal * Share;
         Damage(Car, Event, Side, Front, Launch, OldSpin);
@@ -675,11 +719,11 @@ static void Resolve(BodyState& A, BodyState& B, Contact Hit)
     // Normal impulse times mean closing speed. Bound it by the actual
     // kinetic loss even if friction exchanges work between the axes.
     const double Normal = std::clamp(-Impulse*Mean.Dot(N),0.,Lost);
-    Report(A, Hit, VA, SpinA, Closing, Impulse, Lost * (A.InvMass / M), Normal * (A.InvMass / M), B.Car != nullptr);
+    Report(A, Hit, VA, SpinA, Closing, Impulse, Jt, Lost * (A.InvMass / M), Normal * (A.InvMass / M), B.Car != nullptr);
     if (B.Car)
     {
         Hit.Normal = N * -1.;
-        Report(B, Hit, VB, SpinB, Closing, Impulse, Lost * (B.InvMass / M), Normal * (B.InvMass / M), true);
+        Report(B, Hit, VB, SpinB, Closing, Impulse, Jt, Lost * (B.InvMass / M), Normal * (B.InvMass / M), true);
     }
 }
 
@@ -784,6 +828,7 @@ void FRaceDynamics::BeginFrame()
 {
     RubCount = 0;
     Impacts.clear();
+    LandingMps = 0.;
     ScrapeW = {};
     for (auto& W : Wheels)
     {
@@ -801,7 +846,7 @@ void FRaceDynamics::Advance(double FrameSeconds, const FRaceInput& Input, const 
     while (PendingSeconds + 1.e-12 >= StepSeconds)
     {
         Contacts(*this);
-        IntegrateForces(Input);
+        IntegrateForces(Input,Contacts);
         RacePhysics::Move(*this, {Barriers, Count});
         PendingSeconds -= StepSeconds;
     }
@@ -819,8 +864,8 @@ void FRaceDynamics::AdvancePair(double FrameSeconds, FRaceDynamics& A, const FRa
     {
         Contacts(A);
         Contacts(B);
-        A.IntegrateForces(InputA);
-        B.IntegrateForces(InputB);
+        A.IntegrateForces(InputA,Contacts);
+        B.IntegrateForces(InputB,Contacts);
         RacePhysics::Move(A, WallsA, &B, WallsB);
         A.PendingSeconds -= StepSeconds;
     }
@@ -835,7 +880,73 @@ double FRaceDynamics::SteeringLimitRad() const
     return .51 / (1. + .45 * Speed2 / Budget);
 }
 
-void FRaceDynamics::IntegrateForces(const FRaceInput& Input)
+void FRaceDynamics::Fly(FRaceContacts Contacts, double Accel, double Droop)
+{
+    using namespace RacePhysics;
+    const bool bLaunched = LiftM>0.;
+    if (!bLaunched && !Contacts.RoadZ) return;
+    if (!bLaunched)
+    {
+        // Cheap candidate check from axle gradients. Confirm over 8 m on
+        // either side, as in Racing/Suspension.cs, to reject mesh seams.
+        const double Bend = .5*(Wheels[2].Grade+Wheels[3].Grade-Wheels[0].Grade-Wheels[1].Grade)/Spec.Wheelbase;
+        if (SpeedMps<4. || ForwardMps*ForwardMps*Bend<.5*Accel)
+        {
+            bAwaitSupport = false;
+            return;
+        }
+        // A fresh tangent launch requires a supported approach. A touch on
+        // the same falling crest must not reissue the uphill launch speed.
+        if (bAwaitSupport) return;
+        for (const auto& W : Wheels) if (W.bWheelReleased) return;
+    }
+    const V2 F = Axis(YawRad);
+    const V2 Velocity = F*ForwardMps + F.Right()*RightMps;
+    const double LastZ = FlightZ-LiftM;
+    auto Floor = [&](double Dt)
+    {
+        return Contacts.RoadZ ? Contacts.RoadZ(Contacts.Source,X+Velocity.X*Dt,Y+Velocity.Y*Dt) : LastZ;
+    };
+    if (!bLaunched)
+    {
+        const double Span = 8./SpeedMps;
+        FlightZ = Floor(0.);
+        if (2.*FlightZ-Floor(-Span)-Floor(Span)<=Accel*Span*Span) return;
+        // The last two metres measure actual takeoff slope, including a lip.
+        VerticalMps = (FlightZ-Floor(-.25*Span))/(.25*Span);
+    }
+    const double Next = Floor(StepSeconds);
+    FlightZ += StepSeconds*(VerticalMps-.5*Accel*StepSeconds);
+    VerticalMps -= StepSeconds*Accel;
+    const double PriorLift = LiftM;
+    LiftM = (std::max)(0.,FlightZ-Next);
+    // A hanging wheel reaches the surface before the sprung mass returns
+    // to its rest height. Carry that extension into the landing damper.
+    ExtensionM = (std::min)(Droop,ExtensionM+Gravity*(FlightSeconds+.5*StepSeconds)*StepSeconds);
+    if (LiftM>ExtensionM || (bLaunched && LiftM>PriorLift))
+    {
+        // A wheel extending onto a receding road may skim it without
+        // arresting the chassis or resetting its vertical momentum.
+        ExtensionM = (std::min)(ExtensionM,LiftM);
+        FlightSeconds += StepSeconds;
+        return;
+    }
+    if (bLaunched)
+    {
+        const double Speed = (std::max)(0.,(Next-Floor(0.))/StepSeconds-VerticalMps);
+        LandingMps = (std::max)(LandingMps,Speed);
+        bAwaitSupport = true;
+        for (auto& W : Wheels)
+        {
+            W.LandingStopM = LandingStop(*this);
+            W.RideM = W.KerbHeightM + LiftM;
+            W.RideMps = -Speed;
+        }
+    }
+    FlightSeconds = VerticalMps = ExtensionM = LiftM = 0.;
+}
+
+void FRaceDynamics::IntegrateForces(const FRaceInput& Input, FRaceContacts Contacts)
 {
     using namespace RacePhysics;
     for (int I=0; I<2; ++I)
@@ -853,6 +964,9 @@ void FRaceDynamics::IntegrateForces(const FRaceInput& Input)
     const double Weight = Mass * Gravity / std::sqrt(1. + Grade * Grade + CrossGrade * CrossGrade);
     const double Aero = S.AeroAtTopN * (Speed / S.TopMps) * (Speed / S.TopMps);
     const double Total = Weight + Aero;
+    const double Droop = Chassis==ERaceModel::Ridgeback ? .30 :
+        Chassis==ERaceModel::Apex ? .2185 : S.BumpTravelM;
+    Fly(Contacts,Gravity+Aero/Mass,Droop);
     const double FrontLoad = std::clamp(Total * S.FrontShare - Mass * LongAccel * S.CGHeightM / S.Wheelbase,
                                        .08 * Total, .92 * Total);
     const double Transfer = std::clamp(Mass * LatAccel * S.CGHeightM / (S.TrackWidth * Total), -.46, .46);
@@ -887,18 +1001,31 @@ void FRaceDynamics::IntegrateForces(const FRaceInput& Input)
         if (!W.bWheelReleased)
         {
             W.TravelM = std::clamp((W.LoadN / StaticN - 1.) * S.SagM, -S.SagM, 1.6 * S.SagM);
-            RideKerb(W,S,StaticN);
+            if (LiftM>0.)
+            {
+                W.TravelM = -ExtensionM;
+                W.GapM = LiftM+W.TravelM;
+                W.LoadN = 0.;
+            }
+            else RideKerb(W,S,StaticN,Droop);
         }
         else
         {
             ++Missing;
-            W.RideM = W.RideMps = 0.;
-            W.Ground.LoadN = CornerLoad;
+            W.LandingStopM = W.GapM = W.RideM = W.RideMps = 0.;
+            W.Ground.LoadN = LiftM>0. ? 0. : CornerLoad;
             W.GripN = W.SlipRatio = W.SlipAngleRad = W.SlipWorkJ = W.LongitudinalN = W.LateralN = 0.;
             W.DriveN = W.BrakeN = W.HubDragN = 0.;
             continue;
         }
 
+        if (LiftM>0. || W.GapM>0.)
+        {
+            W.GripN = W.SlipRatio = W.SlipAngleRad = W.SlipWorkJ = W.LongitudinalN = W.LateralN = 0.;
+            W.DriveN = W.BrakeN = W.HubDragN = 0.;
+            W.SpinRad += H*W.RimMps/S.WheelRadius;
+            continue;
+        }
         // Regularise near zero. Limit combined traction and cornering at each patch.
         const double Reference = (std::max)(2., std::abs(Along));
         W.SlipAngleRad = std::atan2(Across, Reference);
@@ -951,17 +1078,25 @@ void FRaceDynamics::IntegrateForces(const FRaceInput& Input)
         Force = Force + Local;
         Torque += Arm.Cross(Local);
     }
-    if (Missing) DragFloor(*this,Missing,Force,Torque,Inertia);
+    if (Missing && LiftM==0.) DragFloor(*this,Missing,Force,Torque,Inertia);
     LongAccel += (Force.X / Mass - LongAccel) * .12;
     LatAccel += (Force.Y / Mass - LatAccel) * .12;
     // Grade contributes gravity, not a second load transfer from engine torque.
-    Force = Force - V2{Grade, CrossGrade} * Weight;
-    const double FL = Wheels[0].TravelM - Wheels[0].KerbHeightM, FR = Wheels[1].TravelM - Wheels[1].KerbHeightM;
-    const double RL = Wheels[2].TravelM - Wheels[2].KerbHeightM, RR = Wheels[3].TravelM - Wheels[3].KerbHeightM;
+    if (LiftM==0.) Force = Force - V2{Grade, CrossGrade} * Weight;
+    auto Compression = [](const FRaceWheel& W){ return W.TravelM-W.KerbHeightM-W.GapM; };
+    const double FL = Compression(Wheels[0]), FR = Compression(Wheels[1]);
+    const double RL = Compression(Wheels[2]), RR = Compression(Wheels[3]);
     HeaveM = -.25 * (FL + FR + RL + RR);
     PitchRad = .5 * (RL + RR - FL - FR) / S.Wheelbase;
     RollRad = .5 * (FR + RR - FL - RL) / S.TrackWidth;
-    if (Missing)
+    if (LiftM>0.)
+    {
+        HeaveM = LiftM;
+        const double Blend = std::clamp(LiftM/(.15*S.Wheelbase),0.,1.);
+        PitchRad = Blend*(std::atan2(VerticalMps*ForwardMps,(std::max)(64.,SpeedMps*SpeedMps))-std::atan(Grade));
+        RollRad = 0.;
+    }
+    else if (Missing)
     {
         // Convert the plane slopes to exact UE Euler angles. This preserves
         // the same floor intercept even at the long-travel truck's tilt.

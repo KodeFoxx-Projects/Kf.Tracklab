@@ -4,6 +4,8 @@ Separate record of changes implemented, verified and published from Antigravity 
 
 ## TrackLab 0.8 · Development handover
 
+Codex modelled split polycarbonate, torn GT edges and exposed wheel bays. Corrected suspension clearance, tyre contact over crests, rub marks and shard direction. Added six team colour pairs, impact diagnostics and guided lap takeover. Windows passed 21 Unreal tests, 112 native crash runs across four render rates and a grounded versus airborne comparison on Brands GP. Physical controller, listening and Mac checks remain open (#325, #329, #335, #338, #341–343, #351).
+
 Codex separated sliding and crush work, added suspension remnants to all 23 cars, updated the GT liner and raised the crash camera near walls. Matched Brands kerb contact to the rendered triangles. Added steering and pedal calibration, optional rumble, part-specific impact sounds, flat spots and pit service cues. Windows passed 19 Unreal tests. Automated menu checks covered 960 × 600 and 1440 × 900. Live controller, listening and Mac checks remain open (#325, #329, #333–335, #338, #341, #343, #351).
 
 Codex added contact-driven paint transfer, skid and scrape effects, GT suspension remnants, revised Formula and Fun Cup damage, truck underbody contact and hinged mudflaps. Wheel loss now affects ground drag and engine speed. Fixed the reverse indicator while braking and added a short graphics test in Settings. Verified 17 Unreal tests on Windows and inventoried 23 vehicle exports. The previous Preview 1 ZIP completed 46 guided laps. Physical controller and Mac checks remain open (#325, #329, #333, #335, #338, #341–343, #345).

@@ -123,6 +123,12 @@ def build(scene):
         for i in (-1,0,1):
             p.rod(end,end+.013*tangent+Vector((.004*i,.008*side,.003*i)),.0009,raw,4)
         if front > 0:
+            # Lower wishbone mounting boss exposed below the broken strut.
+            # The car bears on this pad when the hub has left the wheel well.
+            pad = at(.295,.714,.0883)
+            p.rod(at(.164,.526,.195),at(.264,.595,.132),.026,steel,10)
+            p.rod(at(.264,.595,.132),pad,.015,steel,10)
+            p.turn(pad,(0,0,1),[(-.016,.014),(-.012,.024),(.011,.023),(.016,.017)],raw,10)
             # Bent steering toe link and sheared track rod end.
             p.hose([at(-.192,.499,.319),at(-.183,.671,.306),
                     at(-.159,.744,.287),at(-.156,.871,.236)],.01,steel)

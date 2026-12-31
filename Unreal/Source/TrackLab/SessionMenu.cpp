@@ -1,6 +1,7 @@
 #include "TrackLabGameMode.h"
 #include "TrackLabAudio.h"
 #include "TrackLabTheme.h"
+#include "CarPaint.h"
 #include "TrackLabDrive.h"
 #include "Application/SlateApplicationBase.h"
 #include "GenericPlatform/GenericApplication.h"
@@ -13,7 +14,7 @@
 
 namespace
 {
-constexpr int32 Main[] = {0,1,2,3,4,5,9,8};
+constexpr int32 Main[] = {0,1,2,3,4,5,TrackLab::PaintMenu,9,8};
 constexpr int32 Settings[] = {10,6,11,7,13,14,12};
 constexpr int32 ControllerRows[] = {15,16,17,18,19,20,21,22};
 using EDrift = TrackLab::FRacePad::EDrift;
@@ -51,6 +52,7 @@ FString DisplayModel(const FString& Key)
 
 void ATrackLabHUD::OpenSelection(ATrackLabDrive& Run, bool bOpen)
 {
+    Run.FinishPaint(false);
     Run.bControlsBlocked = bMenu = bOpen;
     Run.ShowSelection(bOpen);
     MenuRow = 0;
@@ -73,6 +75,20 @@ void ATrackLabHUD::OpenSelection(ATrackLabDrive& Run, bool bOpen)
 
 void ATrackLabHUD::SelectAction(ATrackLabDrive& Run,int32 Direction)
 {
+    if (MenuRow>=TrackLab::FirstPaint)
+    {
+        if (MenuRow<TrackLab::ApplyPaint)
+        {
+            Run.PreviewPaint(MenuRow-TrackLab::FirstPaint);
+            if (!bPointer) MenuRow=TrackLab::ApplyPaint;
+        }
+        else
+        {
+            Run.FinishPaint(MenuRow==TrackLab::ApplyPaint);
+            MenuRow=TrackLab::PaintMenu;
+        }
+        return;
+    }
     auto& Pad = Run.Pad;
     auto& Axis = Pad.Axes[Pad.Axis];
     if (MenuRow!=20) Pad.Drift=EDrift::Idle;
@@ -140,6 +156,9 @@ void ATrackLabHUD::SelectAction(ATrackLabDrive& Run,int32 Direction)
         Run.SavePadAxis();
         break;
     case 22: MenuRow=14; break;
+    case TrackLab::PaintMenu:
+        if (Run.CanPaint()) MenuRow=TrackLab::FirstPaint+Run.CurrentPaint();
+        break;
     case 8: RequestEngineExit(TEXT("TrackLab desktop exit")); break;
     }
 }
@@ -157,14 +176,42 @@ void ATrackLabHUD::DrawSelection(ATrackLabDrive& Run)
     auto Back = [&]()
     {
         if (Pad.Drift==EDrift::Measuring || Pad.Drift==EDrift::Review) Pad.Drift=EDrift::Cancelled;
-        else if (MenuRow>=15) MenuRow=14;
+        else if (bMenuSettings && MenuRow>=15) MenuRow=14;
         else if (bMenuSettings) { bMenuSettings=false; MenuRow=9; }
         else if (bStarted) OpenSelection(Run,false);
     };
-    if (!bOptionsVisible)
+    if (!bOptionsVisible && MenuRow>=TrackLab::FirstPaint)
     {
-        const auto* Rows = MenuRow>=15 ? ControllerRows : bMenuSettings ? Settings : Main;
-        const int32 Count = MenuRow>=15 ? UE_ARRAY_COUNT(ControllerRows) : bMenuSettings ? UE_ARRAY_COUNT(Settings) : UE_ARRAY_COUNT(Main);
+        const bool bTab=PlayerOwner->WasInputKeyJustPressed(EKeys::Tab);
+        const bool bShift=PlayerOwner->IsInputKeyDown(EKeys::LeftShift) || PlayerOwner->IsInputKeyDown(EKeys::RightShift);
+        const bool bUp=Press(EKeys::Up,EKeys::Gamepad_DPad_Up) || PadStep==1 || (bTab && bShift);
+        const bool bDown=Press(EKeys::Down,EKeys::Gamepad_DPad_Down) || PadStep==2 || (bTab && !bShift);
+        const bool bLess=Press(EKeys::Left,EKeys::Gamepad_DPad_Left) || PadStep==3;
+        const bool bMore=Press(EKeys::Right,EKeys::Gamepad_DPad_Right) || PadStep==4;
+        if (Press(EKeys::Escape,EKeys::Gamepad_FaceButton_Right) || PlayerOwner->WasInputKeyJustPressed(EKeys::Gamepad_Special_Right))
+        {
+            Run.FinishPaint(false);
+            MenuRow=TrackLab::PaintMenu;
+        }
+        else if (Press(EKeys::Enter,EKeys::Gamepad_FaceButton_Bottom)) SelectAction(Run,1);
+        else if (bUp || bDown || bLess || bMore)
+        {
+            if ((bLess || bMore) && MenuRow>=TrackLab::ApplyPaint)
+                MenuRow=bLess ? TrackLab::ApplyPaint : TrackLab::CancelPaint;
+            else
+            {
+                MenuRow+=bUp || bLess ? -1 : 1;
+                if (MenuRow<TrackLab::FirstPaint) MenuRow=TrackLab::CancelPaint;
+                if (MenuRow>TrackLab::CancelPaint) MenuRow=TrackLab::FirstPaint;
+            }
+            if (MenuRow<TrackLab::ApplyPaint) Run.PreviewPaint(MenuRow-TrackLab::FirstPaint);
+        }
+    }
+    else if (!bOptionsVisible)
+    {
+        const bool bControllerPage=bMenuSettings && MenuRow>=15;
+        const auto* Rows = bControllerPage ? ControllerRows : bMenuSettings ? Settings : Main;
+        const int32 Count = bControllerPage ? UE_ARRAY_COUNT(ControllerRows) : bMenuSettings ? UE_ARRAY_COUNT(Settings) : UE_ARRAY_COUNT(Main);
         int32 Index = 0;
         while (Index<Count-1 && Rows[Index]!=MenuRow) ++Index;
         const bool bTab = PlayerOwner->WasInputKeyJustPressed(EKeys::Tab);
@@ -189,6 +236,7 @@ void ATrackLabHUD::DrawSelection(ATrackLabDrive& Run)
         }
         else if (Adjustable(MenuRow) && (bLess || bMore)) SelectAction(Run,bLess ? -1 : 1);
         else if ((MenuRow==8 || MenuRow==9) && (bLess || bMore)) MenuRow = bLess ? 9 : 8;
+        else if ((MenuRow==5 || MenuRow==TrackLab::PaintMenu) && (bLess || bMore)) MenuRow=bLess ? 5 : TrackLab::PaintMenu;
         else if (Press(EKeys::Enter,EKeys::Gamepad_FaceButton_Bottom)) SelectAction(Run,1);
         else if (Press(EKeys::Escape,EKeys::Gamepad_FaceButton_Right)) Back();
     }
@@ -224,7 +272,42 @@ void ATrackLabHUD::DrawSelection(ATrackLabDrive& Run)
     const bool bMuted = !Run.Audio || Run.Audio->IsMuted();
     const bool bZero = Run.Audio && Run.Audio->VolumePercent()==0;
     Label(bMuted ? TEXT("MUTED") : bZero ? TEXT("SILENT") : TEXT("PREVIEW"),308,36,14,T.Text,79,.5f,true);
-    const bool bController = MenuRow>=15;
+    if (MenuRow>=TrackLab::FirstPaint)
+    {
+        Label(TEXT("Car paint"),23,96,39,T.Text,324,0,true);
+        Label(DisplayModel(Run.CarId),24,139,17,T.Muted,326);
+        const auto Tile=[&](int32 I,float U,float V,float W,float H,bool bMain)
+        {
+            const bool bFocus=!bPointer && MenuRow==I;
+            const bool bHover=bPointer && MX>=U && MX<U+W && MY>=V && MY<V+H;
+            if (bFocus) Box(U-3,V-3,W+6,H+6,15,T.Highlight);
+            Box(U,V,W,H,12,bMain ? T.Primary : bFocus ? T.Active : bHover ? T.Hover : T.Surface);
+            Hit(I,U,V,W,H);
+        };
+        for (int32 I=0; I<UE_ARRAY_COUNT(TrackLab::Paints); ++I)
+        {
+            const auto& Scheme=TrackLab::Paints[I];
+            const float V=162.f+51.f*I;
+            Tile(TrackLab::FirstPaint+I,21,V,334,43,false);
+            if (I)
+            {
+                Box(34,V+9,57,25,6,TrackLab::PaintColour(Scheme.Body));
+                Box(69,V+9,10,25,0,TrackLab::PaintColour(Scheme.Trim));
+            }
+            else Label(TEXT("Stock"),62,V+21.5f,15,T.Muted,60,.5f);
+            Label(Scheme.Name,105,V+21.5f,19,T.Text,149,0,true);
+            if (I==Run.CurrentPaint() || I==Run.SavedPaint())
+                Label(I==Run.SavedPaint() ? TEXT("Saved") : TEXT("Preview"),340,V+21.5f,15,T.Text,78,1);
+        }
+        Tile(TrackLab::ApplyPaint,21,535,181,54,true);
+        Tile(TrackLab::CancelPaint,213,535,142,54,false);
+        Label(TEXT("Apply"),111,562,21,T.OnPrimary,158,.5f,true);
+        Label(TEXT("Cancel"),284,562,19,T.Text,128,.5f,true);
+        Label(bUsingPad ? TEXT("D-pad  Preview     A  Select     B  Cancel") :
+                          TEXT("Arrows  Preview    Enter  Select    Esc  Cancel"),188,619,16,T.Muted,335,.5f);
+        return;
+    }
+    const bool bController = bMenuSettings && MenuRow>=15;
     Label(bController ? TEXT("Controller") : bMenuSettings ? TEXT("Settings") : bStarted ? TEXT("Paused") : TEXT("Quick drive"),
         23,96,39,T.Text,324,0,true);
     const auto& Axis=Pad.Axes[Pad.Axis];
@@ -232,10 +315,10 @@ void ATrackLabHUD::DrawSelection(ATrackLabDrive& Run)
     const FString Measure = Pad.Drift==EDrift::Measuring ? TEXT("Cancel measurement") :
         Pad.Drift==EDrift::Review ? FString::Printf(TEXT("Apply %d%% dead zone"),Pad.Suggestion()) : TEXT("Measure drift");
     const FString Captions[] = {bStarted ? TEXT("Resume drive") : TEXT("Start driving"), TEXT("Car"), TEXT("Track"), TEXT("Weather"),
-        Run.bCircuit ? TEXT("Watch a lap") : TEXT("Watch a crash"), TEXT("Design a circuit"), TEXT("Volume"),
+        Run.bCircuit ? TEXT("Watch a lap") : TEXT("Watch a crash"), TEXT("Design track"), TEXT("Volume"),
         TEXT("Show FPS"),TEXT("Quit"),TEXT("Settings"),TEXT("Theme"),TEXT("Sound"),TEXT("Back"),TEXT("Test graphics"),
         TEXT("Controller"),TEXT("Rumble"),TEXT("Axis"),TEXT("Dead zone"),TEXT("Full at"),TEXT("Curve"),Measure,
-        TEXT("Reset this axis"),TEXT("Back")};
+        TEXT("Reset this axis"),TEXT("Back"),Run.CanPaint() ? TEXT("Paint") : TEXT("Paint off")};
     const FString Values[] = {TEXT(""),DisplayModel(Run.CarId), Run.bCircuit ?
             (Run.Route.bGP ? TEXT("Brands Hatch GP") : TEXT("Brands Hatch Indy")) : TEXT("Crash range"),
         Run.bRaining ? TEXT("Rain") : TEXT("Sunshine"),TEXT(""),TEXT("F4"),
@@ -254,7 +337,7 @@ void ATrackLabHUD::DrawSelection(ATrackLabDrive& Run)
         if (bSel) Box(U-3,V-3,W+6,H+6,16,T.Highlight);
         Box(U,V,W,H,13,bMain ? T.Primary : bSel ? T.Active : bOver ? T.Hover : T.Surface);
         Label(Captions[I],U+16,V+H*.5f,bMain ? 24 : bStep ? 17 : 19,bStep ? T.Muted : Face,
-            bStep ? 69 : W-54,0,!bStep);
+            bStep ? 69 : I==5 ? W-80 : W-54,0,!bStep);
         auto Arrow = [&](float A, int32 Sign)
         {
             const float Start=X+(U+A-3*Sign)*S, End=X+(U+A+3*Sign)*S, Mid=Y+(V+H*.5f)*S;
@@ -318,7 +401,8 @@ void ATrackLabHUD::DrawSelection(ATrackLabDrive& Run)
         Row(2,21,289,334,53);
         Row(3,21,353,334,53);
         Row(4,21,432,334,47);
-        Row(5,21,489,334,47);
+        Row(5,21,489,193,47);
+        Row(TrackLab::PaintMenu,225,489,130,47);
         Row(9,21,546,193,44);
         Row(8,225,546,130,44);
     }

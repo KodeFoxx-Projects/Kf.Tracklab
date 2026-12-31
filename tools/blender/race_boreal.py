@@ -20,7 +20,7 @@ def _cab(scene,m):
     for x,w,h in profile:
         bottom = max(.93,min(1.069,h-.108))
         if abs(abs(x)-1.85)<.592:
-            bottom=1.049
+            bottom=1.098
         if x>2.65:
             bottom=h-.131
         # Return the shoulder below the instrument binnacle between the
@@ -125,9 +125,9 @@ def _tail(scene,m):
     p.box((-2.884,0,.601),(.04,1.136,.349),m.black,.017,radius=.058)
     p.text('BOREAL HX',m.white,lambda u,v:(-2.91,-.928*u,.61+.143*v))
     p.rod((-2.897,-.987,.971),(-2.897,.987,.971),.023,m.stop,10)
-    p.box((-2.601,0,.224),(.621,2.242,.125),m.black,.037)
+    p.box((-2.661,0,.224),(.501,2.242,.125),m.black,.037)
     for i in range(-4,5):
-        p.box((-2.627,.239*i,.189),(.581,.03,.203),m.ink,.009,axis=1,radius=.059)
+        p.box((-2.673,.239*i,.189),(.489,.03,.203),m.ink,.009,axis=1,radius=.059)
     p.loft([[(x,y*1.11,z+.052*y**2) for x,z in
              ((-2.296,1.76),(-2.352,1.785),(-2.641,1.792),(-2.788,1.817),(-2.763,1.762),
               (-2.658,1.718),(-2.464,1.702),(-2.334,1.722))] for y in (t*2-1 for t in steps(22))],

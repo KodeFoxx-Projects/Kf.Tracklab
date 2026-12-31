@@ -34,6 +34,16 @@ Start with the existing [wheel contact](../Tests/Racing/WheelPatchChecks.cs) and
 
 For a passive, level impact, account for translation, rotation, stored elastic energy and dissipated work across every body, including debris. Investigate unexplained energy gains, tunnelling or missing contacts before tuning visuals. Set per-class acceptance ranges from measured references before choosing a solver. A stable comparison across frame rates alone cannot validate handling.
 
+### Crest, ground contact and landing
+
+Use `python -B tools/unreal/drive.py --crest --camera front --capture --clean` in a prepared Windows checkout. Add `--speed 36` for the grounded GT comparison. The trial starts 1,305 m into the GP lap, three metres left of the centreline. The 46 m/s and 36 m/s launches share the road mesh, camera and guidance. Align frames by station when comparing the same point on the road. Compare time since launch when reviewing suspension timing.
+
+The 120 Hz solver checks the front and rear axle grades before sampling the road eight metres ahead and behind. This follows the broad crest treatment in [Suspension.cs](../Racing/Suspension.cs). The final two metres provide the vertical takeoff velocity. Gravity and downforce pull the chassis down. Droop limits wheel reach. An unloaded tyre coasts without adding traction, slip work, pickup or a skid strip. A wheel skimming the falling surface cannot relaunch the chassis on the next step. Compression on touchdown includes the static load and stops before the measured floor limit.
+
+The trace reports chassis lift above the seated pose, front-left tyre clearance in metres, combined tyre load in newtons and road-relative landing speed in metres per second. The first dry Windows GT fixture at 46 m/s reached 0.406 m lift with 0.341 m front-left clearance, zero load, and 2.804 m/s touchdown. The 36 m/s control stayed seated. These are simulation results. Real vehicle measurements are still needed.
+
+A full launch currently requires four attached wheels. The long sampling span smooths very short humps. Local kerb steps use per-wheel extension. Barrier contacts still use horizontal separation and impulse. The crash energy split excludes spring and vertical work. Rollovers, height-based barrier clearance and calibration against measured jumps remain open.
+
 ## Evidence for each decision
 
 Run the same **45-second** seeded drive on Windows x64 and macOS, one car then a full grid. Separate cold and warm runs. Record hardware, build, fixed step, render resolution, quality tier, median and p95/p99 frame times, physics time, active bodies, contacts, solver overruns and GPU effects cost. Measure with debug drawing off. Repeat diagnostics separately using [wheel force overlays](https://dev.epicgames.com/documentation/en-us/unreal-engine/vehicle-debug-commands-in-unreal-engine), [Chaos Visual Debugger with JointConstraints enabled](https://dev.epicgames.com/documentation/en-us/unreal-engine/data-visualization-flags-in-chaos-visual-debugger) and the [Niagara Debugger](https://dev.epicgames.com/documentation/en-us/unreal-engine/niagara-debugger-for-unreal-engine).

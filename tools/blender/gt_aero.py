@@ -166,7 +166,7 @@ def gt_aero():
     tray = Part("GT | Venturi floor")
     # The upper tray at z=.101 must clear the swept inner shoulder of the
     # front tyre at the maximum Ackermann angle, not just at straight ahead.
-    floor = [(2.19,.74,.082), (1.76,.66,.077), (1.61,.562,.077), (1.15,.562,.077),
+    floor = [(2.19,.74,.085), (1.76,.66,.077), (1.61,.562,.077), (1.15,.562,.077),
              (1.02,.656,.077), (.935,.828,.077),
              (-.935,.828,.077), (-1.02,.656,.077), (-1.74,.656,.077)]
     for i in range(1, 26):

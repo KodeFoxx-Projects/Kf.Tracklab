@@ -193,7 +193,7 @@ def _suspension(scene,m):
             x = 1.47*f
             def at(u,y,z):
                 return Vector((x+u*f,y*side,z))
-            p.rod(at(0,0,.491),at(0,.792,.444),.035,m.alloy,12)
+            p.rod(at(0,0,.491),at(0,.747,.444),.035,m.alloy,12)
             p.rod(at(-.447,.495,1.312),at(.566,.483,1.113),.034,m.black)
             p.rod(at(.09,.49,1.219),at(.391,.399,.56),.031,m.black)
             p.rod(at(-.575,.403,.499),at(-.218,.487,1.236),.035,m.black)
@@ -206,7 +206,11 @@ def _suspension(scene,m):
                     p.rod(at(.191*j,.461,h+.054),at(0,.467,h+.054),.019,m.alloy)
             p.rod(at(0,.694,.312),at(0,.694,.609),.039,m.black,12)
             for j in (-1,1):
-                foot,top = at(.059*j,.679,.38),at(-.143+.138*j,.48,1.248)
+                # Keep the trailing damper inside the steered tyre's
+                # inboard shoulder at full articulation.
+                foot,top = at(.059*j,.604 if j<0 else .679,.38),at(-.082+.077*j,.435,1.248)
+                if j<0:
+                    p.rod(at(0,.694,.373),foot,.022,m.alloy)
                 axis = top-foot
                 def point(t):
                     return foot+t*axis
@@ -221,8 +225,8 @@ def _suspension(scene,m):
                     p.hose([point(.109+.756*t)+.06*(u*cos(16*pi*t)+v*sin(16*pi*t))
                             for t in steps(83)],.009,m.accent,7)
                 else:
-                    p.rod(at(-.234,.593,1.201),at(-.198,.643,.919),.033,m.accent,14)
-                    p.hose([point(.88),at(-.291,.555,1.238),at(-.234,.593,1.201)],.009,m.ink)
+                    p.rod(at(-.197,.528,1.201),at(-.146,.537,.919),.033,m.accent,14)
+                    p.hose([point(.88),at(-.198,.51,1.238),at(-.197,.528,1.201)],.009,m.ink)
     for f in (-1,1):
         for x,z in ((.86,.467),(1.47,.485),(2.137,.838)):
             p.rod((x*f,-.482,z),(x*f,.482,z),.045,m.black)
@@ -291,7 +295,7 @@ def _nose(scene,m):
 
 def _tail(scene,m):
     p = Part('Tube bed, rear lamps, spare and fuel tank')
-    p.box((-1.524,0,1.049),(1.379,1.385,.261),m.black,.034)
+    p.box((-1.524,0,1.049),(1.379,1.208,.261),m.black,.034)
     p.box((-2.192,0,1.191),(.166,2.024,.449),m.paint,.046,radius=.058)
     p.box((-2.272,0,1.203),(.042,1.489,.278),m.black,.018,radius=.044)
     p.text('APEX RUNNER',m.white,lambda u,v:(-2.297,-1.207*u,1.208+.141*v))

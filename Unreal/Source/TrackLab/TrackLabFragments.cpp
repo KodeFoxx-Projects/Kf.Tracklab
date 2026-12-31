@@ -97,18 +97,21 @@ static FVector MakeStrip(UProceduralMeshComponent& Skin, UStaticMeshComponent& R
     for (int32 J=0; J<High; ++J) { Rim(Across,J,Across,J+1); Rim(0,J+1,0,J); }
 
     // Reuse loaded material instances. No synchronous asset loads during impact.
-    UMaterialInterface* Outer = nullptr, *Inner = nullptr, *Edge = nullptr;
+    UMaterialInterface* Outer = nullptr, *Inner = nullptr, *Edge = nullptr, *Optic = nullptr;
     for (int32 I=0; I<Rear.GetNumMaterials(); ++I)
     {
         UMaterialInterface* M = Rear.GetMaterial(I);
         if (!M) continue;
-        const FName Name = M->GetFName();
+        // The component may have a player-specific dynamic colour override.
+        // Identify the original slot, then carry its current finish onto the shard.
+        const auto* Base = Rear.GetStaticMesh()->GetMaterial(I);
+        const FName Name = Base ? Base->GetFName() : M->GetFName();
         if (Name==TEXT("Body_paint") || Name==TEXT("TrackLab_Midnight_indigo_pearl")) Outer = M;
         if (Name==TEXT("Fibre_and_seals") || Name==TEXT("Aero_dry_carbon")) Inner = M;
         if (Name==TEXT("Split_coating") || Name==TEXT("Ply_fracture")) Edge = M;
-        if (bLens && !bWing && Name==TEXT("Broken_rear_optic")) Outer = M;
+        if (Name==TEXT("Broken_rear_optic")) Optic = M;
     }
-    UMaterialInterface* Materials[] = {bLens && bWing ? Inner : Outer,Inner,Edge};
+    UMaterialInterface* Materials[] = {bLens ? (bWing ? Inner : Optic) : Outer,Inner,Edge};
     for (int32 K=0; K<3; ++K)
     {
         auto& L = Layers[K];

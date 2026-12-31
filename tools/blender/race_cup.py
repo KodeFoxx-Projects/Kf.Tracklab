@@ -46,6 +46,26 @@ class Shell:
         evaluated = obj.evaluated_get(graph)
         mesh = evaluated.to_mesh()
         try:
+            # The imported strut arches match the unladen wheel. Sweep
+            # the rolled return upward into the fender with full bump,
+            # continuing the same section across the front panel cut.
+            for vert in mesh.vertices:
+                v = vert.co
+                x = v.y+self.shift
+                dx = abs(x)-self.half
+                radius = sqrt(dx**2+max(0.,v.z-self.radius)**2)
+                weight = max(0.,min(1.,(.511-radius)/.151,(abs(v.x)-.556)/.13))
+                weight = weight*weight*(3.-2.*weight)
+                if not weight:
+                    continue
+                rise = max(0.,min(1.,(v.z-self.radius+.023)/.252))
+                rise = rise*rise*(3.-2.*rise)
+                v.z += weight*rise*(.058 if hatch else .049)
+                # The leading end of the sill needs room for a displaced
+                # front tyre in addition to the static steering section.
+                if hatch and x>0 and dx<0:
+                    v.y -= .044*weight*min(1.,-dx/.312)*(1.-.6*rise)
+            mesh.update()
             verts = [(v.co.y+self.shift,v.co.x,v.co.z) for v in mesh.vertices]
             normals = [(v.normal.y,v.normal.x,v.normal.z) for v in mesh.vertices]
             faces = [tuple(reversed(f.vertices[:])) for f in mesh.polygons]
@@ -196,10 +216,11 @@ def _doors(scene,m,car,number):
         for x in (rear+.117,*((-.742,) if car.hatch else ())):
             p.box(flank(x,.711),(.154,.025,.038),m.black,.009,axis=1)
             p.box(flank(x,.714,.016),(.119,.019,.023),m.paint,.007,axis=1)
-        p.box((car.shift,s*(.866 if car.hatch else .892),car.floor+.009),
-              (1.836,.094,.069),m.black,.013,axis=1)
-        p.box((car.shift,s*(.906 if car.hatch else .937),car.floor+.021),
-              (1.806,.014,.021),m.accent,.005)
+        trim = .079 if car.hatch else 0.
+        p.box((car.shift-.5*trim,s*(.866 if car.hatch else .892),car.floor+.009),
+              (1.836-trim,.094,.069),m.black,.013,axis=1)
+        p.box((car.shift-.5*trim,s*(.906 if car.hatch else .937),car.floor+.021),
+              (1.806-trim,.014,.021),m.accent,.005)
         band(p,flank,[(-.112,.293,.736),(.389,.293,.736)],m.white,.007,s>0,14)
         band(p,flank,[(-.112,.66,.736),(.389,.66,.736)],m.ink,.011,s>0,14)
         p.text(number,m.ink,lambda u,v:flank(.138-s*.344*u,.481+.294*v,.018))
@@ -217,7 +238,7 @@ def _doors(scene,m,car,number):
 
 def _structure(scene,m,car):
     p = Part('Undertray, anti-intrusion beam and suspension pickups')
-    p.box((car.shift,0,car.floor),((car.nose-car.tail)*.922,1.044,.051),m.ink,.017)
+    p.box((car.shift,0,car.floor),((car.nose-car.tail)*.922,1.011 if car.hatch else 1.044,.051),m.ink,.017)
     for s in (-1,1):
         for end in (-1,1):
             x = end*car.half
@@ -295,6 +316,10 @@ def _deform(scene,crush,separated):
             v.z = max(.019,z+crush*w*(.59*ridge-.329*fold-.168))
             if v.y<-.514 and x>centre:
                 v.x = max(v.x,centre+sqrt(max(0,(radius+.013)**2-(v.z-radius)**2)))
+                if group in ('Lip','CornerL') and v.z<radius and centre<1.3:
+                    # Roll the lower flange forward under the latch. A
+                    # hanging wheel still needs room to turn in the arch.
+                    v.x = max(v.x,centre+.354+.06*(v.x-centre-.354))
         obj.data.update()
 
 

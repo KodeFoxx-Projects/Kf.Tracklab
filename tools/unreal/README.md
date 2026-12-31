@@ -48,12 +48,12 @@ The Windows Blender 5.3.1 reference export for [#343](https://github.com/KodeFox
 
 | Export group | Assemblies | Meshes | Triangles |
 | --- | ---: | ---: | ---: |
-| Vehicles with four independent corners | 23 | 938 | 10,794,308 |
+| Vehicles with four independent corners | 23 | 938 | 10,838,263 |
 | Brands vegetation and rocks | 1 | 24 | 99,667 |
 | Pits | 1 | 4 | 23,752 |
 | Wildlife | 1 | 11 | 56,736 |
 | Crew | 1 | 17 | 51,320 |
-| Total | 27 | 994 | 11,025,783 |
+| Total | 27 | 994 | 11,069,738 |
 
 The [vehicle inventory](../../docs/Unreal-Vehicle-Review.md#vehicle-export-inventory) records rig pivots and geometry per garage ID. The 23 exports have 276 body sections. The two projection grids per section use 15 mm spacing. Import validates the header, sequence, dimensions and length of each generated `paint.skin` before replacing a working asset. Run `python -B tools/unreal/import_racer.py --verify-skins` before staging to find missing, malformed or misplaced profiles.
 

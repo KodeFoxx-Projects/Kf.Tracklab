@@ -181,7 +181,7 @@ def lip(u,t):
 
 
 loft('Front splitter',carbon,lip,132,22,.022,.005)
-loft('Intake sill',carbon,lambda u,t:(2.211+.16*t,(2*u-1)*.574,.095+.004*t),60,4,.023,.003)
+loft('Intake sill',carbon,lambda u,t:(2.211+.16*t,(2*u-1)*.574,.096+.004*t),60,4,.021,.003)
 loft('Inlet ceiling',carbon,lambda u,t:(2.19+.209*t,(2*u-1)*.48,.318),40,4,.008,.002)
 loft('Radiator',duct,lambda u,t:(2.173,(2*u-1)*.575,.086+.24*t),4,2,.006,0)
 

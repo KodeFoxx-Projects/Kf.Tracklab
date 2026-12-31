@@ -4,6 +4,12 @@ Open [TrackLab.uproject](../Unreal/TrackLab.uproject) with UE 5.9. Run the comma
 
 The [Editor target](../Unreal/Source/TrackLabEditor.Target.cs) builds the module used by Unreal Editor and the [uncooked game](https://dev.epicgames.com/documentation/en-us/unreal-engine/running-unreal-engine) below. The [Game target](../Unreal/Source/TrackLab.Target.cs) builds native player code. A [standalone package](https://dev.epicgames.com/documentation/en-us/unreal-engine/build-configurations-reference-for-unreal-engine) also needs cooked content. The [startup map](../Unreal/Config/DefaultEngine.ini) for the game is DrivingRange. The editor itself opens Entry. Prepare the content below before launching a clean checkout.
 
+## Choose car paint
+
+Open **Paint** beside **Design track** in Quick drive or while paused. Use the arrows, stick, D-pad or Tab to preview a finish on the current car. Enter or A on a swatch moves focus to **Apply**. Confirm there to save. With a mouse, click a swatch and then **Apply**. Esc, B, **Cancel** or entering the Workshop restores the saved finish.
+
+Each car keeps its own choice in this local profile. **Original** restores the authored materials. Suncrest, Vermilion, Fern, Papaya, Gilt and Nightwave use the body and secondary colours from the [TrackLab design catalogue](../Storage/RaceDesigns.cs). The existing graphics and number panels stay in place. The paint follows damaged and separated parts, with glass, tyre lettering and exposed primer left intact. The rival keeps its original finish. If the required paint parameters are unavailable, the menu shows **Paint off** and leaves the car unchanged.
+
 ## Tune a controller
 
 Open **Settings → Controller**. Move with Tab, Shift+Tab, the arrows, D-pad or stick. Left and right change the value. You can also click either half of a row. Enter or A selects an action. Esc or B cancels a measurement or goes back. Changes are saved for this local player profile and apply to any connected pad.
@@ -19,6 +25,14 @@ Choose **Steering**, **LT Brake** or **RT Throttle** under **Axis**. Each has in
 For unwanted steering or pedal input, release the selected control and choose **Measure drift**. Hold still for two seconds. Review the suggested dead zone, rounded up from the peak plus one percentage point. Choose **Apply** within 15 seconds to save. Movement above 15%, focus loss, a disconnect or leaving the row cancels the reading. **Reset this axis** restores just the selected control. Release the stick and triggers before resuming.
 
 **Rumble** starts off. Increase it in 25% steps to feel kerbs, brake lock and crashes during manual driving on a supported pad. Adjusting the setting never sends a test pulse.
+
+## Inspect a crash
+
+While driving, press **F6** or both stick buttons together for diagnostics. With the panel open, **I** or a single press and release of the right stick button switches between the overview and **Impact and suspension**. The original shortcut closes either page. The tyre studio keeps its original readout.
+
+The four columns follow the car, front left through rear right. Check suspension travel, rim speed, wheel load, hub drag, rail crush and attached parts. A lost wheel has no displayed suspension travel or rim speed. Its load and drag come from chassis contact with the ground. The three open-wheel models show wing status in the lamp row.
+
+The last impact frame stays visible until another impact or a reset. Its age uses driving time. Impulses are summed magnitudes in newton-seconds, split into normal and tangential contact. Energy loss is the vehicle's share in kilojoules. Centred contacts split across two corners contribute once in total. Rubbing below the impact threshold does not replace the last collision.
 
 ## Check a Windows preview
 

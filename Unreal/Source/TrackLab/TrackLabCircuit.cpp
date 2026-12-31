@@ -327,6 +327,9 @@ TrackLab::FRaceContacts ATrackLabCircuit::Contacts() const
             const double Y = W.bWheelReleased ? W.Ground.LocalY : CR*(Side-Cross*Car.Spec.WheelRadius);
             Circuit->SurfaceZMetres(Car.X+C*X-S*Y,Car.Y+S*X+C*Y,nullptr,&W);
         }
+    }, [](const void* Source, double X, double Y)
+    {
+        return static_cast<const ATrackLabCircuit*>(Source)->SurfaceZMetres(X,Y);
     }};
 }
 

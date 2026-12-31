@@ -5,6 +5,7 @@
 #include "WorkshopTerrain.h"
 #include "TrackLabWildlife.h"
 #include "RubTrial.h"
+#include "RangeSurface.h"
 #include "TrackLabPitCrew.h"
 #include "TrackLabEffects.h"
 #include "TrackLabSkids.h"
@@ -175,6 +176,13 @@ void ATrackLabDrive::BeginPlay()
         Id = UGameplayStatics::ParseOption(Options,TEXT("Car"));
         Scenario.Reset();
     }
+    bCrestTrial = Scenario == TEXT("crest");
+    if (bCrestTrial)
+    {
+        Layout = TEXT("GP");
+        if (Id.IsEmpty()) Id = TEXT("GT");
+        LaunchSpeed = 46.;
+    }
     if (Layout.IsEmpty() && Scenario.IsEmpty() && !FParse::Param(Args,TEXT("TrackLabRange")))
     {
         Layout = TEXT("Indy");
@@ -184,12 +192,12 @@ void ATrackLabDrive::BeginPlay()
         UGameplayStatics::HasOption(Options,TEXT("Wet"));
     Wetness = bRaining ? 1.f : 0.f;
     bCircuit = Layout == TEXT("Indy") || Layout == TEXT("GP");
-    bRivalEnabled = bCircuit && FParse::Param(Args,TEXT("TrackLabRival"));
+    bRivalEnabled = bCircuit && !bCrestTrial && FParse::Param(Args,TEXT("TrackLabRival"));
     Route.bGP = Layout == TEXT("GP");
     FParse::Value(Args, TEXT("TrackLabLaps="), RequestedLaps);
     RequestedLaps = FMath::Clamp(RequestedLaps,1,100);
     const bool bRub = !bCircuit && Scenario == TEXT("rub");
-    bDemo = Scenario == TEXT("offset") || Scenario == TEXT("lap") || bRub;
+    bDemo = Scenario == TEXT("offset") || Scenario == TEXT("lap") || bRub || bCrestTrial;
     if (!bCircuit && bDemo)
     {
         FString Strike;
@@ -206,7 +214,7 @@ void ATrackLabDrive::BeginPlay()
     bGuide = !FParse::Param(Args, TEXT("TrackLabClean"));
     bBarrier = !bCircuit && Scenario != TEXT("free");
     if (bDemo) StartDelay = 2.;
-    if (bTelemetry) EndTime = bCircuit ? 330.*RequestedLaps : 15.;
+    if (bTelemetry) EndTime = bCrestTrial ? 1.1 : bCircuit ? 330.*RequestedLaps : 15.;
     FParse::Value(Args, TEXT("TrackLabDuration="), EndTime);
     FParse::Value(Args, TEXT("TrackLabSpeed="), LaunchSpeed);
     if (bCircuit)
@@ -467,6 +475,7 @@ bool ATrackLabDrive::LoadModel(int32 Index)
     Model = Chassis(Index);
     bReady = true;
     ResetRun();
+    LoadPaint();
     return true;
 }
 
@@ -566,12 +575,17 @@ void ATrackLabDrive::ResetRun()
     if (Skids) Skids->ResetMarks();
     if (Effects) Effects->ResetEffects();
     FirstHit = -1.;
+    LastImpact = {};
     Elapsed = LastTrace = 0.;
     ShotIndex = 0;
     if (bCircuit)
     {
-        Road = Route.Sample(bIsRival ? -4. : -12.);
-        Car.Reset(Model,Road.X,Road.Y,Road.YawRad,BodyVariant(CarId));
+        // Turn in before the 1,320 m GP crest. Guide runs through the same
+        // controls as a normal demo. No lift or landing forces are scripted.
+        const bool bCrest = bCrestTrial && bDemo && Route.bGP;
+        Road = bCrest ? Route.Sample(1305.,-3.) : Route.Sample(bIsRival ? -4. : -12.);
+        Car.Reset(Model,Road.X,Road.Y,Road.YawRad-(bCrest ? .12 : 0.),BodyVariant(CarId));
+        if (bCrest) Car.SetSpeed(LaunchSpeed);
         Route.ApplySurface(Car);
         NextSector = CompletedLaps = 0;
         MaxOffset = LastLap = 0.;
@@ -598,6 +612,7 @@ void ATrackLabDrive::ResetRun()
     {
         const bool bRub = bDemo && Scenario==TEXT("rub");
         Car.Reset(Model, bRub ? RubTrial::StartX : bDemo ? -30. : -62.,0.,bDemo && bRearTrial ? UE_DOUBLE_PI : 0.,BodyVariant(CarId));
+        RangeSurface::Contacts()(Car);
         const double Speed = LaunchSpeed>0. ? LaunchSpeed : bRub ? RubTrial::Speed : 17.;
         if (bDemo) Car.SetSpeed((bRearTrial ? -1. : 1.)*Speed);
         Status = bRub ? TEXT("Side scrape") : bBarrier ? TEXT("Offset strike") : TEXT("Free run");
@@ -724,6 +739,7 @@ FRaceInput ATrackLabDrive::Controls()
 {
     if (bDemo && !Workshop)
     {
+        if (bCrestTrial && Route.bGP && Elapsed<1.1) return Route.Guide(Car,LaunchSpeed);
         if (bCircuit) return Route.Guide(Car);
         if (Scenario==TEXT("rub")) return RubTrial::Controls(Car,StrikeSide,FirstHit<0. ? -1. : Elapsed-FirstHit);
         if (FirstHit < 0.) return {bRearTrial ? 0. : .10,0.,0.};
@@ -783,6 +799,7 @@ void ATrackLabDrive::PositionVehicle()
     if (AmbientShadows.Num()==5)
     {
         UDecalComponent* Foot = AmbientShadows[4];
+        Foot->SetVisibility(Car.LiftM<.35);
         Foot->DecalSize = FVector(32.,Car.Spec.HalfWidth*119.,Car.Spec.HalfLength*115.);
         Foot->SetWorldLocationAndRotation(Origin,Heading.Quaternion()*Down);
     }
@@ -854,23 +871,30 @@ void ATrackLabDrive::PositionVehicle()
         V.Mesh->SetVisibility(!Wheel.bWheelReleased);
         const double Setback = FMath::Abs(Wheel.ToeRad)*25.;
         const FVector Centre = V.Centre + FVector((I < 2 ? -1 : 1)*Setback, (I%2 ? 1 : -1)*.5*Setback,0);
-        const FQuat Angle = Heading.Quaternion()*FRotator(0,Degrees(Wheel.SteerRad),Degrees(Wheel.CamberRad)).Quaternion();
+        const FQuat Angle = (Car.LiftM>0. ? Attitude : Heading).Quaternion()*
+            FRotator(0,Degrees(Wheel.SteerRad),Degrees(Wheel.CamberRad)).Quaternion();
         const FQuat Spin(FVector::RightVector,Wheel.SpinRad);
         FVector Point = Origin + Heading.RotateVector(Centre);
         const FVector Hub = Point - (Workshop ? Workshop->GetActorLocation() : FVector::ZeroVector);
         const double ContactM = Workshop ? Workshop->Project(Hub.X*.01,Hub.Y*.01).Z :
-            bCircuit && Venue ? Venue->SurfaceZMetres(Hub.X*.01,Hub.Y*.01) : 0.;
+            bCircuit ? (Venue ? Venue->SurfaceZMetres(Hub.X*.01,Hub.Y*.01) : 0.) :
+                       RangeSurface::SeatM(Hub.X*.01,Hub.Y*.01);
         const double Radius = FRaceTyreVisuals::SupportRadiusCm(*V.Mesh->GetStaticMesh(),I,Wheel.CamberRad);
-        const double Seat = ContactM*100.+
+        const double Seat = (ContactM+Wheel.GapM)*100.+
             Radius*FMath::Sqrt(1.+Wheel.Grade*Wheel.Grade+Wheel.CrossGrade*Wheel.CrossGrade);
         if (bGroundCheck && !Wheel.bWheelReleased)
             UE_LOG(LogTemp,Display,TEXT("TrackLabGround wheel=%d hub_cm=%.3f wanted_cm=%.3f correction_cm=%.3f radius_cm=%.3f"),
                 I,Hub.Z,Seat,Seat-Hub.Z,Radius);
-        Point.Z += Seat-Hub.Z;
+        if (Car.LiftM>0.)
+        {
+            Point = Chassis+Attitude.RotateVector(Centre+FVector(0,0,100.*Wheel.TravelM));
+            Point.Z = FMath::Max(Point.Z,Origin.Z+(ContactM-Road.Z)*100.+Radius);
+        }
+        else Point.Z += Seat-Hub.Z;
         if (AmbientShadows.Num()==5)
         {
             UDecalComponent* Patch = AmbientShadows[I];
-            Patch->SetVisibility(!Wheel.bWheelReleased);
+            Patch->SetVisibility(!Wheel.bWheelReleased && Wheel.GapM<.05);
             Patch->DecalSize = FVector(17.,V.Mesh->GetStaticMesh()->GetBoundingBox().GetExtent().Y*1.7,Radius*1.04);
             Patch->SetWorldLocationAndRotation(Point-Heading.RotateVector(FVector(0,0,Radius)),Angle*Down);
         }
@@ -940,6 +964,9 @@ void ATrackLabDrive::ReleasePart(FName Name, const FRaceImpact& Hit, float MassK
     UStaticMeshComponent* Skin = NewObject<UStaticMeshComponent>(Loose);
     Skin->SetMobility(EComponentMobility::Movable);
     Skin->SetStaticMesh(Asset);
+    const auto* Painted = (Broken ? Broken : V)->Mesh;
+    for (int32 I=0; I<Painted->GetNumMaterials(); ++I)
+        if (auto* M=Painted->GetMaterial(I); M && M!=Asset->GetMaterial(I)) Skin->SetMaterial(I,M);
     Skin->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     Skin->SetupAttachment(Solid);
     Skin->SetRelativeLocation(-Bounds.GetCenter());
@@ -1097,6 +1124,13 @@ void ATrackLabDrive::PositionCamera()
             Fov = 43.f;
         }
     }
+    if (bCrestTrial && bDemo && Route.bGP && !Workshop && !bSelecting && CameraMode==1)
+    {
+        // Keep the horizon and tyre clearance visible in one low tracking shot.
+        Eye = Origin + Heading.RotateVector(FVector(110.*Ratio,620.*Ratio,Height+14.));
+        Target = Origin + FVector(0.,0.,Height+40.*Car.LiftM);
+        Fov = 54.f;
+    }
     if (bDemo && !bCircuit && !Workshop && !bSelecting && Scenario==TEXT("rub"))
     {
         if (CameraMode==1)
@@ -1121,11 +1155,11 @@ void ATrackLabDrive::PositionCamera()
     }
     if (!bCircuit && !Workshop && !bSelecting && CameraMode!=3 && !bGroundCheck)
     {
-        if (CameraMode==1 && Model==ERaceModel::Ironvale)
+        if (CameraMode==1 && (Model==ERaceModel::Ironvale || Model==ERaceModel::Ridgeback))
         {
             // The high cab and low bumper need room in the same frame.
             Target.Z -= 30.;
-            Fov = FMath::Max(Fov,54.f);
+            Fov = FMath::Max(Fov,Model==ERaceModel::Ridgeback ? 58.f : 54.f);
         }
         // The range has a fixed perimeter. Ease the boom up on the inside
         // of the fence, keeping the distance to the subject as it slides.
@@ -1191,6 +1225,13 @@ void ATrackLabDrive::Evidence()
 {
     if (!bTelemetry) return;
     const double Age = FirstHit < 0. ? -1. : Elapsed-FirstHit;
+    if (bCrestTrial)
+    {
+        double Load = 0.;
+        for (const auto& W : Car.Wheels) Load += W.LoadN;
+        UE_LOG(LogTemp,Display,TEXT("TrackLabCrest t=%.4f station_m=%.3f offset_m=%.3f lift_m=%.5f gap_fl_m=%.5f vz_mps=%.4f load_n=%.2f landing_mps=%.4f"),
+            Elapsed,Road.DistanceM,Road.OffsetM,Car.LiftM,Car.Wheels[0].GapM,Car.VerticalMps,Load,Car.LandingMps);
+    }
     if (Elapsed-LastTrace >= .099 || !Car.Impacts.empty() || (Rival && !Rival->Car.Impacts.empty()))
     {
         LastTrace = Elapsed;
@@ -1216,6 +1257,17 @@ void ATrackLabDrive::Evidence()
     {
         const FString Frame = FString::Printf(TEXT("Range-%s-%04d.png"),*CarId,ShotIndex++);
         FScreenshotRequest::RequestScreenshot(Frame,true,false);
+        return;
+    }
+    if (bCrestTrial)
+    {
+        // Matched dry 46 and 36 m/s shots, including a no-lift control.
+        constexpr int Frames[] = {1,12,18,27,36,45,51,52,63};
+        if (ShotIndex<UE_ARRAY_COUNT(Frames) && Elapsed*60.+.001>=Frames[ShotIndex])
+        {
+            const FString Frame = FString::Printf(TEXT("Range-%s-%02d.png"),*CarId,ShotIndex++);
+            FScreenshotRequest::RequestScreenshot(Frame,true,false);
+        }
         return;
     }
     if (bCircuit)
@@ -1281,7 +1333,11 @@ void ATrackLabDrive::DrivePrototype(float DeltaSeconds)
         CameraMode = CameraMode == 0 ? 1 : CameraMode == 1 ? 3 : 0;
     Workshop->ApplySurface(Car);
     for (auto& W : Car.Wheels) W.Wetness = 0.;
-    Car.Advance(FMath::Min(double(DeltaSeconds),.1),Controls(),nullptr,0);
+    const FRaceContacts Contacts{Workshop.Get(),nullptr,[](const void* Site, double X, double Y)
+    {
+        return static_cast<const AWorkshopTerrain*>(Site)->Project(X,Y).Z;
+    }};
+    Car.Advance(FMath::Min(double(DeltaSeconds),.1),Controls(),nullptr,0,Contacts);
     UpdateRumble(FMath::Min(double(DeltaSeconds),.1));
     Road = Workshop->Project(Car.X,Car.Y);
     if (Skids) Skids->Step(Car,nullptr,Workshop,FMath::Min(double(DeltaSeconds),.1));
@@ -1390,12 +1446,22 @@ void ATrackLabDrive::Tick(float DeltaSeconds)
             bBarrier = !bBarrier;
             ResetRun();
         }
-        if (Driver->WasInputKeyJustPressed(EKeys::T) || Driver->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Left))
+        const bool bPadTrial = Driver->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Left);
+        if (Driver->WasInputKeyJustPressed(EKeys::T) || bPadTrial)
         {
-            bDemo = true;
-            bBarrier = !bCircuit;
-            CameraMode = bCircuit ? 0 : 2;
-            ResetRun();
+            if (bCircuit && bDemo)
+            {
+                // Hand over the moving car. Keep the session, camera and damage intact.
+                bDemo = false;
+                StartDelay = 0.;
+                bPadDriving = bPadTrial;
+                ArmControls();
+            }
+            else
+            {
+                bBarrier = !bCircuit;
+                StartTrial(true);
+            }
         }
     }
     if (StartDelay > 0.)
@@ -1428,7 +1494,8 @@ void ATrackLabDrive::Tick(float DeltaSeconds)
 
 void ATrackLabDrive::AdvanceSession(double Dt, bool bInService)
 {
-    const FRaceContacts Contacts = bCircuit && Venue ? Venue->Contacts() : FRaceContacts{};
+    const FRaceContacts Contacts = !bCircuit ? RangeSurface::Contacts() :
+        Venue ? Venue->Contacts() : FRaceContacts{};
     if (bCircuit) Route.ApplySurface(Car);
     Wetness = FMath::FInterpConstantTo(Wetness,bRaining ? 1.f : 0.f,float(Dt),.28f);
     for (auto& W : Car.Wheels) W.Wetness = Wetness;
@@ -1484,7 +1551,18 @@ void ATrackLabDrive::FinishStep(double Dt)
     PositionVehicle();
     if (!Car.Impacts.empty())
     {
-        for (const FRaceImpact& Hit : Car.Impacts) Contact(Hit);
+        // A centred hit is split across corners. Keep the sum for this
+        // simulation frame so the panel can be opened after the collision.
+        LastImpact = {};
+        LastImpact.Time = Elapsed;
+        for (const FRaceImpact& Hit : Car.Impacts)
+        {
+            LastImpact.NormalNs += Hit.ImpulseNs;
+            LastImpact.FrictionNs += Hit.FrictionNs;
+            LastImpact.NormalJ += Hit.NormalJ;
+            LastImpact.FrictionJ += Hit.LostJ - Hit.NormalJ;
+            Contact(Hit);
+        }
         if (bControlTrial)
         {
             // Cancel alignment, camber and drive loss alone. Keep the impact

@@ -58,7 +58,7 @@ def _tear(mesh, original, primer, film, skin):
             if v not in lip:
                 x,y,z = v.co
                 lift = max(0.,1.-abs(y+.725)/.096,.85-abs(y+.39)/.094)
-                length = .004+.043*lift**2*(1.+.13*np.sin(87*y+33*z))
+                length = .005+.056*lift**2*(1.+.13*np.sin(87*y+33*z))
                 root = v.co+Vector((.44,-.095,-.31))*length
                 end = root+Vector((-.093,.12,-.64))*length
                 lip[v] = bm.verts.new(root),bm.verts.new(end)
@@ -73,6 +73,24 @@ def _tear(mesh, original, primer, film, skin):
                 shoulder.material_index = len(mesh.materials)-(1 if rng.random()<.54 else 2)
                 strip = bm.faces.new([c,g,h,d])
                 strip.material_index = len(mesh.materials)-2
+                # Several plies unzip just behind the loaded shoulder.
+                # Only continue the pale resin lip near the two stress
+                # peaks. The dark backing still shows through elsewhere.
+                def loose(v):
+                    y = v.co.y
+                    lift = max(0.,1.-abs(y+.735)/.057,.81-abs(y+.406)/.076)
+                    return (.012+.021*lift)*lift
+                if max(loose(a),loose(b))>.002:
+                    def tongue(v):
+                        lift = loose(v)
+                        q = v.co+Vector((.003,.002,-.002))
+                        u = q+Vector((.71,-.25,-.53))*(.005+lift)
+                        t = u+Vector((.54,-.27,-1.34+.3*np.sin(187*v.co.y)))*(.001+lift)
+                        return tuple(bm.verts.new(p) for p in (q,u,t))
+                    e0,e1,e2 = tongue(a)
+                    f0,f1,f2 = tongue(b)
+                    bm.faces.new([e0,f0,f1,e1]).material_index = len(mesh.materials)-1
+                    bm.faces.new([e1,f1,f2,e2]).material_index = len(mesh.materials)-2
             else:
                 thickness = Vector((-.003,.001,-.003))
                 f = bm.faces.new([a,b,bm.verts.new(b.co+thickness),bm.verts.new(a.co+thickness)])
@@ -200,7 +218,7 @@ def _collapse(points,screen):
             return np.maximum(0.,1.-abs(d-a)/w)
         points[:,0] -= t*(.205+.176*ridge(.405,.13)-.128*ridge(.564,.112)+.153*ridge(.714,.10))
         points[:,1] += t*(.059+.09*ridge(.453,.074))
-        points[:,2] += t*(.027+.102*ridge(.405,.107)-.057*ridge(.564,.087)+.122*ridge(.714,.063))
+        points[:,2] += t*(.027+.102*ridge(.405,.107)-.004*ridge(.564,.087)+.122*ridge(.714,.063))
 
 
 def fold_plates(faces,screen,right,halves):
@@ -305,10 +323,10 @@ def _screen_frame(primer):
     runs = []
     # Dark duct behind the remaining cell wall. Its opening follows the
     # folded support rather than presenting a square end to the camera.
-    path = [(2.321,-.074,.095),(2.292,-.116,.104),(2.217,-.18,.128),
+    path = [(2.321,-.074,.103),(2.292,-.116,.104),(2.217,-.18,.128),
             (2.208,-.201,.131),(2.206,-.249,.137),(2.166,-.292,.157),
             (2.053,-.367,.138),(2.026,-.422,.144),(2.048,-.464,.111),
-            (2.088,-.525,.101),(2.074,-.57,.087),(2.025,-.586,.123)]
+            (2.088,-.525,.112),(2.074,-.57,.112),(2.025,-.586,.123)]
     rows = []
     for j,(x,y,z) in enumerate(path):
         tip = max(0.,(j-8)/3)
@@ -324,7 +342,7 @@ def _screen_frame(primer):
     jag = []
     for i,r in enumerate(rows[2:10]):
         a = r[2]
-        drop = .007*i+.017*np.sin(i*1.33)
+        drop = .0028*i+.006*np.sin(i*1.33)
         jag.append([a+Vector((.002,.008,.003)),a+Vector((.035,.001,.005-drop)),
                     a+Vector((.036,.000,-.002-drop)),a+Vector((.012,-.001,-.002-drop))])
     runs.append((steel,jag))
@@ -492,6 +510,14 @@ def deform_front(scene, crush_m, separated, sample=None, quadrants=None):
         world[:, 1] -= work * (.078*fold - .055*length*dent + .03*jam*length)
         world[:, 2] += work * (upper*fold*(.029+.083*ridge-.047*trough+.036*ridge2) +
                                length*(.031-.054*dent+.034*jam) + .032*ridge2)
+        if obj.name=='GT | Venturi floor':
+            # Leave the bolted tunnel edge on its mounting instead of
+            # sweeping it sideways into the tyre at full droop.
+            blend = np.clip((1.76-x)/.145,0.,1.)
+            world[:,1] += (y-world[:,1])*blend
+        if separated and obj.name=='Intake sill':
+            # Curl the underside up where the screen has pulled free.
+            world[:,2] += .017*work*np.clip((.14-z)/.042,0.,1.)
         if cut and (film or obj.name.startswith(('GT | Sculpted flank','GT | Rolled fenders',
                                                   'GT | Crown','GT | Front sweep'))):
             # Two concentrated bends roll the last 13 cm of the exposed lip
@@ -580,6 +606,54 @@ def dent_door(scene):
         obj.data.update()
 
 
+def _split_lens(body):
+    """The lower flange still traps a curved strip of the optical cover."""
+    from math import pi, sin
+    from pathlib import Path
+    from runpy import run_path
+    Part = run_path(str(Path(__file__).with_name('race_parts.py')))['Part']
+    p = Part('GT | Fractured optic strip','LampL')
+    frost = body['_gt_material']('GT | Stressed polycarbonate',(.21,.247,.257),.035,.565)
+    lens = bpy.data.materials['GT | Smoked graphite']
+    gasket = bpy.data.materials['GT | Flush window seal']
+    def skin(t,v,h):
+        y = -.482-.419*t
+        spread = (.013+.111*sin(pi*t)**.56+.092*t)*(1-.91*t**24)
+        x = 2.291-.263*t**1.03+(v-.50)*spread
+        return Vector((x,y,body['gt_z'](x,y)+h))
+    # Hard-coated face and recessed backing. The whitest edge is only
+    # a couple of millimetres wide. Break the flange near the impact.
+    for path in (((.19,.947,0.),(.278,.835,.001),(.36,.728,.005),
+                  (.394,.641,.009),(.419,.81,.005),(.465,.738,.015),
+                  (.482,.726,.018),(.548,.902,.027),(.579,.96,.04)),
+                 ((.614,.899,.018),(.621,.744,.027),(.643,.758,.024),
+                  (.673,.589,.036),(.681,.625,.031),(.717,.732,.017),
+                  (.754,.694,.012),(.803,.777,.006),(.871,.961,0.))):
+        rows = []
+        for t,v,h in path:
+            a = skin(t,.991,.006)
+            b = skin(t,v,.018+h)
+            edge = (a-b).normalized()
+            rows.append([a,a.lerp(b,.35)+Vector((0,0,.005)),
+                         b+.003*edge,b,b-Vector((0,0,.0036)),a-Vector((0,0,.002))])
+        p.loft(rows,lens,smooth=False)
+        p.hose([r[3] for r in rows],.00195,frost,6)
+        for j in (2,4,5):
+            a = rows[j][3]
+            b = rows[j+1][3]
+            c = rows[j][0]
+            seam = [a,a.lerp(c,.27)+Vector((.003,.002,.003)),
+                    b.lerp(c,.53)+Vector((0,.004,.004)),c.lerp(a,.15)]
+            p.hose(seam,.00095,frost,5)
+    # A thin sprung clip remains on the black seal, with a snapped
+    # locating ear visible between the two pieces of the lens.
+    seat = skin(.59,.975,.004)
+    p.hose([skin(.544,.987,.005),seat,skin(.643,.988,.005)],.006,gasket)
+    p.turn(seat,(.6,-.4,.69),[(-.009,.008),(.015,.009),(.018,.006)],gasket,9)
+    p.hose([skin(.58,.988,.012),skin(.594,.948,.018),skin(.608,.945,.014)],.002,frost,5)
+    p.link(bpy.context.scene)
+
+
 def scar_nose(body, amount):
     """Project broken coating across the struck nose and chip an attached lens."""
     if amount < .10:
@@ -608,7 +682,7 @@ def scar_nose(body, amount):
                 faces.append((n-2,n,n+1,n-1))
 
     for face in (True,False):
-        for i in range(24):
+        for i in range(17):
             y = rng.uniform(-.91,-.39) if not face else rng.uniform(-.84,-.29)
             if amount >= .70:
                 y = rng.uniform(-.48,-.17)
@@ -620,15 +694,16 @@ def scar_nose(body, amount):
             if i%3==0:
                 a = y+.16*(stop-y)
                 b = y+.59*(stop-y)
-                mark((a,q+.16*rake+.002),(b,q+.59*rake+.001),width*.53,raw,.0022,face)
-            if i%4==0:
-                mark((y,q+.001),(stop-.003,q+rake),width*.31,rng.choice((raw,white)),.0024,face)
+                mark((a,q+.16*rake+.002),(b,q+.59*rake+.001),width*.29,raw,.0022,face)
+            if i%6==0:
+                mark((y,q+.001),(stop-.003,q+rake),width*.24,rng.choice((raw,white)),.0024,face)
 
     if .2 <= amount < .7:
         # Fracture the retained bezel, leaving a dark pocket behind the broken optics.
         from math import cos,sin
         paint_marks = marks
         marks = {}
+        _split_lens(body)
         center = Vector((2.134,-.731))
         for i in range(9):
             angle = i*.698+rng.uniform(-.26,.26)

@@ -1,4 +1,5 @@
 #include "TrackLabSkids.h"
+#include "RangeSurface.h"
 
 #include "Materials/MaterialInterface.h"
 #include "ProceduralMeshComponent.h"
@@ -33,7 +34,8 @@ double Deposit(const FRaceWheel& W, double StaticN)
     const double Scrub = Slip.WorkJ / (Slip.LoadN*FRaceDynamics::StepSeconds);
     const double Side = FMath::SmoothStep(.075,.245,FMath::Abs(Slip.AngleRad));
     const double Along = Slip.bLocked ? 1. : FMath::SmoothStep(.11,.42,FMath::Abs(Slip.Ratio));
-    const double Water = 1.-FMath::SmoothStep(0.,.20,W.Wetness);
+    // RouteOverlay retains a faint trace even on fully wet pavement.
+    const double Water = 1.-.91*FMath::Clamp(W.Wetness,0.,1.);
     const double Pressure = FMath::Sqrt(FMath::Clamp(Slip.LoadN/StaticN,0.,1.4));
     return FMath::Min(.87,.86*FMath::Max(Side,Along)*FMath::SmoothStep(.18,2.1,Scrub)*Pressure*Water);
 }
@@ -64,8 +66,8 @@ bool Seat(FVector& P, const FRaceRoute* Route, const AWorkshopTerrain* Site, con
         P.Z += FRaceRoute::KerbHeightM(Outside);
         return true;
     }
-    P.Z = .003;
-    return FMath::Abs(P.X)<180. && FMath::Abs(P.Y)<9.;
+    P.Z = RangeSurface::SeatM(P.X,P.Y)+.003;
+    return RangeSurface::At(P.X,P.Y)!=ERaceSurface::Grass;
 }
 }
 
@@ -163,6 +165,7 @@ void ATrackLabSkids::Step(const TrackLab::FRaceDynamics& Car, const TrackLab::FR
     }
     const FVector Forward(FMath::Cos(Car.YawRad),FMath::Sin(Car.YawRad),0.);
     const FVector Right(-Forward.Y,Forward.X,0.);
+    const bool bRange = !Route && !Workshop;
     for (int32 I=0; I<4; ++I)
     {
         auto& Last = Trails[I+(bRival ? 4 : 0)];
@@ -206,7 +209,8 @@ void ATrackLabSkids::Step(const TrackLab::FRaceDynamics& Car, const TrackLab::FR
             Point.L = Point.Centre-Axis*Width;
             Point.R = Point.Centre+Axis*Width;
             return TrackLab::Skids::Seat(Point.L,Route,Workshop,Venue) &&
-                   TrackLab::Skids::Seat(Point.R,Route,Workshop,Venue);
+                   TrackLab::Skids::Seat(Point.R,Route,Workshop,Venue) &&
+                   (!bRange || FMath::Abs(Point.L.Z-Point.R.Z)<.01);
         };
         if (!Last.bContact)
         {
@@ -225,7 +229,9 @@ void ATrackLabSkids::Step(const TrackLab::FRaceDynamics& Car, const TrackLab::FR
             Next.V = Last.V+Length/Steps;
             Next.bContact = SeatStrip(Next);
             Next.Alpha = Next.bContact ? FMath::Lerp(From,Alpha,T) : 0.;
-            if (Next.bContact && Last.bContact && (Last.Alpha>0. || Next.Alpha>0.)) Stamp(Last,Next);
+            // Stamp stores alpha in bytes. Ignore strips with two transparent ends.
+            if (Next.bContact && Last.bContact && 255.*FMath::Max(Last.Alpha,Next.Alpha)>=1. &&
+                (!bRange || FMath::Abs(Next.L.Z-Last.L.Z)<.01)) Stamp(Last,Next);
             Last = Next;
         }
     }

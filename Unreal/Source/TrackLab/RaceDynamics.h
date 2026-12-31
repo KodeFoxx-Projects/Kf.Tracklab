@@ -49,6 +49,8 @@ struct FRaceContacts
 {
     const void* Source = nullptr;
     void (*Sample)(const void*, FRaceDynamics&) = nullptr;
+    // Optional smooth world height for crest flight. Kerb contact is local.
+    double (*RoadZ)(const void*, double, double) = nullptr;
     void operator()(FRaceDynamics& Car) const { if (Sample) Sample(Source,Car); }
 };
 
@@ -90,6 +92,8 @@ struct FRaceWheel
     ERaceSurface Surface = ERaceSurface::Asphalt;
     double Grade = 0., CrossGrade = 0., KerbHeightM = 0.; // uphill forward, uphill right, local bump
     double RideM = 0., RideMps = 0.; // sprung displacement over a kerb, independent of tyre contact height
+    double LandingStopM = 0.; // total loaded compression while settling a jump
+    double GapM = 0.; // clear air under the tyre, beyond the droop stop
     double Wetness = 0., TemperatureC = 89., Wear = 0., LockDamage = 0., FlatSpotRad = 0.;
     double GripN = 0., SlipWorkJ = 0., HubDragN = 0.;
     FRaceSlip PeakSlip;
@@ -114,6 +118,7 @@ struct FRaceImpact
     double AttachmentYawRate = 0.;
     double HingeJ = 0.; // share of LostJ, excluding plastic work
     double NormalJ = 0.; // share of LostJ available to the crush paths after sliding loss
+    double FrictionNs = 0.; // absolute tangential impulse, with the same corner share as ImpulseNs
 };
 
 // Cosmetic observation of solved friction. Local position uses the axle
@@ -135,6 +140,7 @@ struct FRaceDynamics
     double X = 0., Y = 0., YawRad = 0., ForwardMps = 0., RightMps = 0., YawRate = 0.;
     double SpeedMps = 0., DistanceM = 0., SteeringRad = 0., EngineRpm = 950.;
     double HeaveM = 0., PitchRad = 0., RollRad = 0.; // nose up, right down
+    double LiftM = 0., VerticalMps = 0., LandingMps = 0.; // peak touchdown speed this Advance
     int Gear = 1;
     bool bFixedConsumables = false;
     std::array<FRaceWheel, 4> Wheels{}; // FL, FR, RL, RR
@@ -159,6 +165,9 @@ struct FRaceDynamics
 private:
     double PendingSeconds = 0., LongAccel = 0., LatAccel = 0.;
     void BeginFrame();
-    void IntegrateForces(const FRaceInput& Input);
+    bool bAwaitSupport = false;
+    double FlightZ = 0., FlightSeconds = 0., ExtensionM = 0.;
+    void Fly(FRaceContacts Contacts, double Accel, double Droop);
+    void IntegrateForces(const FRaceInput& Input, FRaceContacts Contacts);
 };
 }

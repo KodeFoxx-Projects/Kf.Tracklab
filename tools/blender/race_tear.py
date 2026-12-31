@@ -97,7 +97,66 @@ def _laminate(sheet, rim, rest, frame, out, along, seed, group):
     bpy.context.scene.collection.objects.link(obj)
 
 
-def _split(obj, slots, target, out, advance, length, width, severity, seed, lined=False, group='Body'):
+def _returned_edge(rim,frame,out,along,group,clip):
+    """Loose outer fibre bundles and the folded return below a loaded split."""
+    Part = run_path(str(Path(__file__).with_name('race_parts.py')))['Part']
+    p = Part('GT | Pulled laminate',group)
+    resin,carbon,chip = _materials()[:3]
+    seal = bpy.data.materials['GT | Flush window seal']
+    across = out.cross(along)
+    # Take a continuous part of the actual cut, following both its bends
+    # and its varying surface normal. Do not scatter teeth along every edge.
+    edges = [e for e in rim if e.calc_length()>.0001]
+    if not edges:
+        return
+    seed = max(edges,key=lambda e:frame(sum((v.co for v in e.verts),Vector())*.5)[0])
+    band = list(seed.verts)
+    edges.remove(seed)
+    for _ in range(2):
+        band.reverse()
+        reach = 0.
+        while reach<.054:
+            e = next((e for e in edges if band[-1] in e.verts),None)
+            if not e:
+                break
+            edges.remove(e)
+            band.append(e.other_vert(band[-1]))
+            reach += e.calc_length()
+    if len(band)<4:
+        return
+    rows = []
+    for i,v in enumerate(band):
+        u = i/(len(band)-1)
+        w = sin(u*3.14159)
+        h = (.006+.008*w)*(.65+.4*sin(11*u))
+        root = v.co-out*.001
+        curve = root+along*(.006+.008*w)-out*h
+        end = curve+along*(.004+.013*w+.004*sin(17*u))-out*(.006+.006*w)
+        rows.append([root,curve,end,end-out*.0025,curve-out*.003,root-out*.003])
+    p.loft(rows,carbon,smooth=False)
+    p.hose([r[1] for r in rows],.0016,resin,5)
+    a = len(rows)//3
+    b = min(len(rows),a+max(2,len(rows)//3))
+    p.hose([r[2] for r in rows[a:b]],.00145,chip,5)
+    for i in (a,b-1):
+        for j in range(3 if i==a else 2):
+            start = rows[i][2]
+            bend = start+along*(.007+.005*j)-out*.009+across*(.003*j)
+            tip = bend+along*(.013-.002*j)-out*(.007+.004*j)+across*(.006-.008*j)
+            p.hose([start,bend,tip],.00086 if j else .0012,resin if j else chip,4)
+    if clip:
+        # The washer and the oblong slot stay with the folded flange,
+        # while the severed stud stands at an angle on the free end.
+        root = rows[len(rows)//2][0]-along*.009
+        normal = (out+.36*along).normalized()
+        pin = root+normal*.006
+        p.turn(root,normal,[(-.006,.013),(.003,.014),(.006,.011)],resin,14)
+        p.turn(pin,normal,[(0,.009),(.0018,.009),(.002,.006)],chip,14)
+        p.turn(pin,normal,[(.001,.005),(.009,.005),(.012,.003)],seal,7)
+    p.link(bpy.context.scene)
+
+
+def _split(obj, slots, target, out, advance, length, width, severity, seed, lined=False, group='Body', return_lip=None):
     """Unzip three sides of an irregular tongue. Leave its root welded."""
     rng = Random(seed)
     if obj.data.users>1:
@@ -195,6 +254,8 @@ def _split(obj, slots, target, out, advance, length, width, severity, seed, line
     if lined:
         bm.normal_update()
         _laminate(sorted(selected,key=lambda f:f.index),rim,rest,frame,out,along,seed,group)
+        if return_lip:
+            _returned_edge(rim,frame,out,along,group,return_lip=='clip')
         bm.transform(obj.matrix_world.inverted())
         bm.normal_update()
         bm.to_mesh(obj.data)
@@ -341,11 +402,11 @@ def tear(scene,model,amount,separated,pivots=None,offroad=False):
         x,y = (1.84,-.275) if separated else (1.881,-.397)
         target = Vector((x,y,.547))
         skin = min(crown[0].data.vertices,key=lambda v:(v.co-target).length_squared).co.copy()
-        cuts += _split(*crown,skin,Vector((.21,0,1)),Vector((1,-.38,0)),.256,.183,amount,92,lined=True)
+        cuts += _split(*crown,skin,Vector((.21,0,1)),Vector((1,-.38,0)),.256,.183,amount,92,lined=True,return_lip='ply')
         if not separated:
             cheek, = part('Curved cheek')
             cuts += _split(*cheek,Vector((2.145,-.803,.228)),Vector((1,-.54,0)),
-                           Vector((0,-1,.37)),.248,.123,amount,119,lined=True,group='CornerL')
+                           Vector((0,-1,.37)),.248,.123,amount,119,lined=True,group='CornerL',return_lip='clip')
         flank = part('GT | Sculpted flank') + part('GT | Rolled fenders')
         if separated:
             # Lift a small tongue of the surviving return into the air
@@ -434,4 +495,7 @@ def tear(scene,model,amount,separated,pivots=None,offroad=False):
                         limit = x+max(0.,(r+.061)**2-(v.z-r)**2)**.5
                         v.x = max(v.x,limit+.063*(v.x-limit))
                 patch.data.update()
+    if separated and model in ('Clio','M2','Apex','Firewatch'):
+        bay = run_path(str(Path(__file__).with_name('race_bay.py')))
+        bay['build'](scene,model,pivots)
     print('RACE_TEAR',model,amount,'split_edges',cuts,'rubber_dabs',streaks,flush=True)

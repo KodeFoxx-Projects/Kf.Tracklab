@@ -62,7 +62,10 @@ def chassis(scene,m,streamlined):
             a = Part('Wheel brow '+str(x)+' '+str(s),group)
             def point(t,r,u):
                 phase=-.234+(pi+.468)*t
-                return x+r*cos(phase),u*s,.5+r*sin(phase)
+                # Lift the rolled lip, trim and rivets together. Keep
+                # both ends at the original mudguard mounting points.
+                rise = (.046 if streamlined else .062)*max(0.,sin(phase))**2
+                return x+r*cos(phase),u*s,.5+r*sin(phase)+rise
             a.loft([[point(t,r,u) for u,r in
                      ((.741,.555),(.747,.592),(.77,.612),(1.15,.612),
                       (1.183,.604),(1.195,.584),(1.195,.551),(1.18,.552),

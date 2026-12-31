@@ -150,6 +150,8 @@ def apply_rear(scene,model,pivots,crush):
                 world = np.column_stack((x+(z-.305)*crush*.31,y-.104*crush+0.*x,z-.047*crush))
             else:
                 world = world*(1.-blend[:,None])+turn*blend[:,None]
+            # The loaded valance rolls down against the rear stop.
+            world[:,2] -= .00236*np.clip((.074-world[:,2])/.031,0.,1.)*(crush/.30)
         if obj.name.endswith(('Tub and open bed','Tub, rocker rails and tailgate')):
             # Keep the nameplate with the rigid tailgate. The raised light
             # bucket kinks out on the inner stud as the bedside folds.
@@ -180,6 +182,14 @@ def apply_rear(scene,model,pivots,crush):
         close = (w>0)&(abs(y-hub[1])<.58*radius)&(abs(z-hub[2])<radius+.02)
         limit = hub[0]-np.sqrt(np.maximum(0.,(radius+.018)**2-(world[:,2]-hub[2])**2))
         world[close,0] = np.minimum(world[close,0],np.maximum(x[close],limit[close]))
+        if model in ('Clio','M2','FunCup'):
+            # A wheel can hang below ride height after clearing a crest.
+            # Keep the compressed rear lip clear along its full lower edge.
+            edge = (x<hub[0]-.218)&(y<-.49)&(z<hub[2]+.051)
+            if model=='FunCup' and obj.name=='Aerofoil, wing stays and engine bay':
+                edge &= z>.18  # preserve the load-bearing diffuser vanes
+            lower = hub[0]-radius-.019
+            world[edge,0] = np.minimum(world[edge,0],lower+.092*(x[edge]-lower))
         if model in ('Kessel','Boreal'):
             # Long vertical returns can bridge the tyre between their two
             # clear endpoints. Keep the whole forward edge behind the tread.

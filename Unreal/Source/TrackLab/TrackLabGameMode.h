@@ -86,6 +86,9 @@ private:
     TrackLab::FTyrePickup Pickup;
     bool bTyreStudio = false;
     bool bDiagnosticsVisible = false;
+    bool bImpactView = false, bPageOnRelease = false;
+    void ReadDiagnosticInput(bool bHasCar);
+    void DrawImpactDiagnostics(const ATrackLabDrive& Run);
     void SetOptionsVisible(bool bOpen);
     void ToggleFPS();
     void DrawPerformanceOptions();

@@ -70,7 +70,22 @@ def report(profile, log, args):
     laps = re.findall(r"Display: (TrackLabLap .+)", text)
     if args.rub and (not rubs or impacts):
         raise SystemExit("Expected a sliding contact below the damage threshold. Check the isolated log.")
-    if not end or (args.layout and len(laps) != args.laps) or (not args.layout and not (impacts or rubs)):
+    if args.crest:
+        crest = re.findall(r"Display: (TrackLabCrest .+)", text)
+        if not crest:
+            raise SystemExit("Missing crest telemetry.")
+        def value(line, key):
+            return float(re.search(fr"{key}=([-0-9.]+)", line)[1])
+        peak = max(crest, key=lambda row: value(row, "lift_m"))
+        landing = max(crest, key=lambda row: value(row, "landing_mps"))
+        print(peak, landing, sep="\n")
+        if args.car == "GT" and not args.rain and args.speed in (36., 46.):
+            airborne = [row for row in crest if value(row, "lift_m") > 0.]
+            if (bool(airborne) != (args.speed == 46.) or impacts or
+                    any(value(row, "load_n") for row in airborne) or
+                    (airborne and value(landing, "landing_mps") <= 0.)):
+                raise SystemExit("Unexpected dry GT crest response.")
+    if not end or (args.layout and len(laps) != args.laps) or (not args.layout and not args.crest and not (impacts or rubs)):
         raise SystemExit("Missing lap, impact or incomplete run. Check the isolated log.")
     print(*(laps or rubs or impacts), sep="\n")
     print(end[1])
@@ -96,6 +111,7 @@ def main():
     parser.add_argument("--layout", choices=("Indy","GP"), help="load the shared Brands Hatch venue")
     parser.add_argument("--laps", type=int, default=1, help="timed laps per automated circuit run")
     parser.add_argument("--speed", type=float, help="trial launch speed in m/s (17 by default, 8 for --rub)")
+    parser.add_argument("--crest", action="store_true", help="GP crest at 46 m/s, or --speed 36 for a grounded GT control")
     parser.add_argument("--rub", action="store_true", help="guided tyre-stack side scrape, calibrated for a dry GT")
     parser.add_argument("--strike", choices=("left", "right", "centre", "rear-left", "rear-right"),
                         help="barrier contact in vehicle coordinates, reversing for rear strikes")
@@ -109,7 +125,9 @@ def main():
     mode.add_argument("--benchmark", action="store_true", help="time the driving scene without screenshot stalls")
     args = parser.parse_args()
     if args.speed is None:
-        args.speed = 8. if args.rub else 17.
+        args.speed = 46. if args.crest else 8. if args.rub else 17.
+    if args.crest and (args.rub or args.layout or args.repair or args.strike or args.benchmark):
+        parser.error("--crest selects its own GP launch and cannot be combined with range or benchmark modes.")
     if args.rub and (args.layout or args.strike not in (None, "left", "right")):
         parser.error("--rub uses the range and accepts --strike left or right.")
     if args.layout and args.repair:
@@ -158,14 +176,14 @@ def main():
         flags.append("-TrackLabDiagnostics")
     if args.layout:
         flags.extend([f"-TrackLabLayout={args.layout}", f"-TrackLabLaps={args.laps}"])
-    else:
+    elif not args.crest:
         flags.append("-TrackLabRange")
     if args.rain:
         flags.append("-TrackLabRain")
     if args.strike:
         flags.append(f"-TrackLabStrike={args.strike}")
-    if args.trial or args.rub or automatic:
-        trial = "lap" if args.layout else "rub" if args.rub else "offset"
+    if args.trial or args.rub or args.crest or automatic:
+        trial = "crest" if args.crest else "lap" if args.layout else "rub" if args.rub else "offset"
         flags.extend([f"-TrackLabTrial={trial}", f"-TrackLabSpeed={args.speed}"])
     if args.repair:
         flags.append("-TrackLabRepairControl")

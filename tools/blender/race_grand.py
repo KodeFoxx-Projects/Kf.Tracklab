@@ -45,7 +45,7 @@ def _arches(scene,m):
             rows=[]
             for t in steps(52):
                 a=-.21+t*(pi+.42)
-                rows.append([(x+r*cos(a),s*y,.34+r*sin(a)) for y,r in
+                rows.append([(x+r*cos(a),s*y,.34+r*sin(a)+.044*max(0.,sin(a))) for y,r in
                              ((.569,.388),(.943,.388),(.972,.39),(.983,.4),
                               (.983,.408),(.974,.412),(.948,.411),(.564,.411))])
             p.loft(rows,m.ink,flip=s>0)
@@ -65,7 +65,7 @@ def pod(scene,m,s,stations,front,low):
         d=abs(abs(x)-1.38)
         # Carry the throat into the vertical side of the opening before
         # returning to the sill so the folded lip still clears the tread.
-        b=.34+sqrt(max(0,.393**2-d*d)) if d<.424 else floor
+        b=.34+.437*sqrt(max(0.,1.-(d/.393)**2)) if d<.424 else floor
         h=max(h,b+.048)
         q=min(.112,.52*(h-b))
         row=[(inside,floor),(inside,h-min(.077,.71*(h-floor))),

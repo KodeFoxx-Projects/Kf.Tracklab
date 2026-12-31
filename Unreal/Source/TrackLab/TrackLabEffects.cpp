@@ -131,6 +131,12 @@ void ATrackLabEffects::Advance(FBatch& Batch, double Dt, double Drag, double Gra
             P.V *= .63;
             P.V.Z = FMath::Abs(P.V.Z)*Bounce;
         }
+        else if (&Batch==&Chips)
+        {
+            // Light flakes tumble faster. Stop turning at rest, including after a bounce.
+            const double Spin = FMath::Min(33.,.66/P.Size);
+            P.Angle += Dt*(FMath::Sin(370.*P.Size+P.Lifetime)>0. ? Spin : -Spin);
+        }
     }
 }
 
@@ -217,13 +223,16 @@ void ATrackLabEffects::Strike(const TrackLab::FRaceImpact& Hit, double GroundM, 
     const FVector Normal(Hit.NormalX,Hit.NormalY,0.);
     const FVector Tangent(-Normal.Y,Normal.X,0.);
     const FVector Carry(Hit.VelocityX*.38,Hit.VelocityY*.38,0.);
+    // Keep the slide along a fixed wall, but don't launch fragments through it.
+    // The other car in a moving pair isn't a stationary contact plane.
+    const FVector Throw = Hit.bVehicle ? Carry : Carry - Normal*FMath::Min(0.,FVector::DotProduct(Carry,Normal));
     const int32 Streaks = FMath::RoundToInt(72.*Strength*(1.-.64*Wet));
     const int32 Fragments = FMath::RoundToInt((Hit.bPanelReleased || Hit.bLampReleased ? 34. : 17.)*Strength);
     for (int32 I=0; I<Streaks+Fragments; ++I)
     {
         const bool bHot = I<Streaks;
         const FVector Drift = Normal*Random.FRandRange(.8f,6.f)+Tangent*Random.FRandRange(-7.f,7.f);
-        const FVector V = Carry + Drift*(bHot ? 1. : .63) + FVector::UpVector*Random.FRandRange(.2f,4.3f);
+        const FVector V = Throw + Drift*(bHot ? 1. : .63) + FVector::UpVector*Random.FRandRange(.2f,4.3f);
         const FVector Pos = Point+Drift*.018+FVector::UpVector*Random.FRandRange(-.14f,.12f);
         if (bHot)
         {
@@ -332,12 +341,19 @@ void ATrackLabEffects::Step(const TrackLab::FRaceDynamics& Car, const FTransform
     for (int32 I=0; I<Chips.Particles.Num(); ++I)
     {
         const FParticle& P = Chips.Particles[I];
-        const double Turn = P.Angle+FMath::Min(P.Age,.94)*(13.+P.Angle);
+        // Derive a stable outline from existing random samples. No additional
+        // draws from the weather stream or extra vertices per fragment.
+        const double Shape = 179.*P.Size+11.*P.Lifetime;
         const double Size = P.Size*FMath::Min(1.,(P.Lifetime-P.Age)*7.);
-        const FVector X = FVector(FMath::Cos(Turn),FMath::Sin(Turn),0.)*Size;
-        const FVector Y = FVector(-FMath::Sin(Turn),FMath::Cos(Turn),FMath::Cos(Turn*1.7))*Size*.60;
+        const double Width = Size*(.52+.25*FMath::Cos(Shape));
+        const double Rise = .97*FMath::Sin(1.41*P.Angle)*FMath::Min(Width,FMath::Max(0.,P.P.Z-P.Floor));
+        const FVector Axis(FMath::Cos(P.Angle),FMath::Sin(P.Angle),0.);
+        const FVector X = Axis*Size;
+        const FVector Y = FVector(-Axis.Y,Axis.X,0.)*FMath::Sqrt(Width*Width-Rise*Rise) + FVector::UpVector*Rise;
         Chips.Quad(I,P.P,X,Y,P.Tint);
-        Chips.Points[I*4+3] -= X*129.; // Irregular taper on the broken edge.
+        // Trim opposite corners in centimetres, retaining both triangle windings.
+        Chips.Points[I*4+3] -= X*(99.+53.*FMath::Sin(1.7*Shape));
+        Chips.Points[I*4] += Y*(23.+17.*FMath::Sin(2.3*Shape));
     }
     for (FBatch* Batch : {&Mist,&Rain,&Sparks,&Chips}) Batch->Submit(Mesh);
 }

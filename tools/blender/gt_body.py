@@ -141,13 +141,13 @@ def _gt_build_body():
         return out if cycle else out+[pts[-1]]
 
     # Stations follow each arch around its crown, then turn down towards the sill.
-    radius = .363
+    radius = .378
     def stations():
         x0 = -2.30
         for axle in (-1.38,1.38):
             yield from ((x0+t*(axle-radius-.011-x0),.14) for t in seq(104 if axle>0 else 41)[:-1])
             yield from ((axle-radius-.011*(1-t)**2,.14+t*.20) for t in seq(12)[:-1])
-            yield from ((axle-radius*cos(t*pi),.34+radius*sin(t*pi)) for t in seq(92)[:-1])
+            yield from ((axle-radius*cos(t*pi),.34+.397*sin(t*pi)) for t in seq(92)[:-1])
             yield from ((axle+radius+.011*t*t,.34-t*.20) for t in seq(12)[:-1])
             x0 = axle+radius+.011
         yield from ((x0+(2.18-x0)*t,.14) for t in seq(42))
@@ -180,7 +180,19 @@ def _gt_build_body():
             arch = [(x,y,z) for x,y,z in edges if abs(x-axle)<=radius+.01101]
             line('GT | Rolled arch edge', arch,.0045,paint)
             grid('GT | Arch return', [[(x,y,z),(x,y-side*.018,z)] for x,y,z in arch],paint,side<0)
-            grid('GT | Inner wheelhouse', [[(x,y-side*.018,z),(x,side*.635,z)] for x,y,z in arch],shadow,side<0)
+            # Recess the well behind the rolled lip. Follow the tyre at
+            # full bump without driving the tunnel through the bonnet.
+            lining = []
+            for x,y,z in arch:
+                row = []
+                for t in (0.,.04,.10,.16,.29,.71,.90,1.):
+                    relief = step(t/(.104 if axle<0 else .15))
+                    width = (abs(y)-.018)*(1.-t)+.648*t
+                    X = x+.059*(x-axle)*relief
+                    Z = z+(.105 if axle<0 else .078)*max(0.,z-.34)*relief
+                    row.append((X,side*width,min(Z,gt_z(X,width)-.007)))
+                lining.append(row)
+            grid('GT | Inner wheelhouse',lining,shadow,side<0)
         grid('GT | Front sweep', [[top(2.18+t*.22*(1-(y/.96)**3),y)
                                   for y in [.96*i/115 for i in range(116)]] for t in seq(43)],paint,side<0)
         edge = gt_z(-2.30,_gt_width(-2.30))

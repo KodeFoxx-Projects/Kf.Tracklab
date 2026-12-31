@@ -112,7 +112,7 @@ def _liner_damage(mesh,verts,n):
     p = parts['Part']('GT | Torn arch liner and cassette wiring')
     finish = parts['finish']
     resin = finish('GT | Exposed liner',(.049,.054,.058),.07,.75)
-    foil = finish('GT | Oxidised heat shield',(.345,.339,.312),.49,.62)
+    foil = finish('GT | Oxidised heat shield',(.233,.228,.207),.37,.68)
     brass = finish('GT | Exposed braid',(.406,.235,.085),.49,.52)
     alloy = bpy.data.materials['GT | Satin machined edge']
     black = bpy.data.materials['GT | Flush window seal']
@@ -139,13 +139,30 @@ def _liner_damage(mesh,verts,n):
         p.rod(a,b,.0033,primer,6)
         for pin in (a,b):
             p.turn(pin,(1,0,0),[(-.009,.008),(.004,.008),(.006,.005)],alloy,8)
+    # The front lining came away from its screw. Pinch the exposed
+    # edge at the mounting hole, then roll the free end back forward,
+    # away from the rising shoulder of the steered tyre.
+    hem = []
+    for i in range(24,0,-1):
+        a,b = verts[-i*n],verts[-i*n+1]
+        t = 1.-i/24
+        fold = max(0.,1.-abs(t-.39)/.17)
+        kick = max(0.,(t-.68)/.32)
+        d = .027*fold+.055*kick+.005*math.sin(26*t)
+        a += Vector((.013*fold+.036*kick,d,.002*math.cos(15*t)))
+        b += Vector((.011*fold+.023*kick,d*.59,.001*math.sin(11*t)))
+        v = Vector((.017+.016*fold+.012*kick,-.007,.003*math.sin(17*t)))
+        hem.append([a,a+.47*v,a+v,a+v+Vector((.003,.005,0)),a+Vector((.001,.005,0))])
+    p.loft(hem,resin,smooth=False)
+    p.hose([r[2] for r in hem[7:15]],.0022,primer,6)
+    p.hose([r[2] for r in hem[18:]],.0018,foil,6)
     # The leading half has a belt folded out across the remains of the
     # lamp cradle. Its split hem is visible edge-on from the front.
     anchor = verts[-n*13+2]
     ribbon = []
     for dx,dy,dz,tilt in [(0,0,0,.03),(.029,-.015,.031,.18),
-                           (.097,-.039,.016,.33),(.139,-.043,.005,.55),
-                           (.16,-.022,-.026,1.08),(.153,.013,-.092,1.31)]:
+                           (.097,-.039,.016,.33),(.125,-.052,.017,.61),
+                           (.141,-.078,-.027,1.28),(.165,-.061,-.076,1.53)]:
         row = []
         for d,h in [(-.006,-.032),(.001,-.034),(.003,.035),(-.009,.031),
                     (-.009,.029),(0,.032),(-.002,-.031),(-.006,-.03)]:
@@ -157,6 +174,16 @@ def _liner_damage(mesh,verts,n):
         q = ribbon[i][1].lerp(ribbon[i][2],.54)
         p.turn(q,(0,-1,0),[(-.009,.012),(.011,.013),(.015,.006)],black,10)
         p.rod(q,q+Vector((0,-.018,0)),.005,alloy,6)
+    # A short layer of pressed foil peels away from the top flange.
+    # It retains one end of the screw seat while the other turns down.
+    rip = []
+    for k,j in enumerate((2,3,4,5)):
+        a = ribbon[j][2]
+        step = Vector((.013*k,-.007*k,.006-.012*k*k))
+        rip.append([a,a+Vector((.006,.002,.003)),a+step+Vector((.009,0.,.002)),
+                    a+step+Vector((.008,0.,-.001))])
+    p.loft(rip,foil,smooth=False)
+    p.hose([r[2] for r in rip],.0025,primer,6)
     # Lamp harness stays clipped to the captive rail. A torn branch
     # hangs beyond it with a two-piece strain relief and exposed copper.
     root = ribbon[3][1]
@@ -233,8 +260,7 @@ def damage_corner(scene, amount):
                 v.co = local @ p
         part.data.update()
 
-    # The original wheelhouse has two vertices per arch station. Leave each
-    # outer return fixed and fold the flexible inner liner clear of the wheel.
+    # Keep the outer return fixed. Fold the inner ribs away from the tyre.
     for liner in list(scene.objects):
         if not liner.name.startswith("GT | Inner wheelhouse"):
             continue
@@ -245,13 +271,13 @@ def damage_corner(scene, amount):
         # The exposed wheelhouse is a moulded liner. Press two shallow ribs
         # along its inner arc, leaving the painted return and both ends fixed.
         stations = (0.,.05,.16,.19,.22,.25,.28,.59,.62,.65,.68,.71,1.)
-        for i in range(0,len(mesh.vertices),2):
-            outer, inner = (mesh.vertices[j].co for j in (i,i+1))
+        for i in range(0,len(mesh.vertices),8):
+            outer, inner = (mesh.vertices[j].co for j in (i,i+7))
             for t in stations:
                 p = outer.lerp(inner,t)
                 if t:
                     p.x += (p.x-hub.x)*.22*load
-                    p.z += max(0,p.z-hub.z)*.075*load
+                    p.z += max(0,p.z-hub.z)*.062*load
                     bead = max(0.,1.-min(abs(t-.22),abs(t-.65))/.06)
                     p.x += .014*bead*load*max(0.,min(1.,(p.x-hub.x-.14)*9.))
                     # Keep the inner leading rib outside the steering sweep.
@@ -269,6 +295,23 @@ def damage_corner(scene, amount):
         mesh.from_pydata(verts,[],faces)
         mesh.polygons.foreach_set('use_smooth',[True]*len(faces))
         mesh.update()
+
+    # As a displaced front wheel digs into the sill, fold the inner
+    # return and the torn tongue back with it. Move all surface films
+    # through the same smooth displacement, preserving the bonded edge.
+    if amount>=.99:
+        for obj in list(scene.objects):
+            if obj.type!='MESH' or not obj.name.startswith((
+                    'GT | Sculpted flank','GT | Inner wheelhouse','GT | Arch return',
+                    'GT | Rolled arch edge','GT | Torn arch liner','GT | Rocker blade',
+                    'Bonded shell','Scrubbed tyre rubber','GT | Impact scuff')):
+                continue
+            for v in obj.data.vertices:
+                x,y,z = v.co
+                if .751<x<1.231 and y<-.63 and z<.62:
+                    w = min(1.,(x-.751)/.166,(1.231-x)/.137,(.62-z)/.211)
+                    v.co.x -= .069*w*w*(3.-2.*w)
+            obj.data.update()
 
     # A glancing impact folds the housing back about its mount. Keep the two
     # stanchion roots anchored by blending the bend over their lower 70 mm.

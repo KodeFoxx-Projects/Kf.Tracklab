@@ -87,8 +87,8 @@ def impact_scuffs(body, amount):
     finish = body["_gt_material"]
     rubber = finish("Impact scuff | Rubber drag", (.006,.006,.005), .01,.89)
     primer = finish("Impact scuff | Fractured primer", (.071,.061,.049), .03,.84)
-    paint = finish("Impact scuff | Barrier transfer", (.158,.133,.094), .03,.81)
-    metal = finish("Impact scuff | Bright scores", (.123,.112,.097), .24,.71)
+    paint = finish("Impact scuff | Barrier transfer", (.103,.087,.063), .025,.86)
+    metal = finish("Impact scuff | Bright scores", (.098,.088,.077), .13,.78)
     geometry = {}
     filmed = any(o.name.startswith("Left door | GT | Decal") for o in bpy.context.scene.objects)
     width, top, side = body["_gt_width"], body["gt_z"], body["gt_side"]

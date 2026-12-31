@@ -20,6 +20,10 @@ def _panels(scene, m):
             for d,w,b,h in stations:
                 # The original game kit had its front arch centred at 1.76 m.
                 x = -d + (.09 if side else 0)
+                if name=='Wheel brow' and b>1.:
+                    # Recess the underside of the pressed brow for the
+                    # full bump stop stroke, keeping the outer crown.
+                    b += .042
                 half = [(0,1),(.48,.993),(.76,.963),(.914,.878),(.986,.693),
                         (1,.417),(.995,.112),(.954,.015),(.772,0),(0,0)]
                 ring = half+[(-y,t) for y,t in reversed(half[1:-1])]
@@ -228,7 +232,7 @@ def _running_gear(scene, m):
         rows = []
         for i in range(45):
             a = -.19+(pi+.38)*i/44
-            rows.append([(-1.85+r*cos(a),s*u,.5+r*sin(a)) for u,r in
+            rows.append([(-1.85+r*cos(a),s*u,.5+r*sin(a)+.056*max(0.,sin(a))**2) for u,r in
                          ((.747,.559),(.747,.592),(.77,.612),(1.15,.612),
                           (1.183,.604),(1.195,.584),(1.195,.551),(1.18,.552),
                           (1.164,.588),(.775,.588),(.762,.558))])

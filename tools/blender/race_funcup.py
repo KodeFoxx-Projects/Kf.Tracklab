@@ -103,8 +103,8 @@ def _wings(scene, m):
                 inner = .49-k*(.293 if front else .194)
                 def point(y,r,h):
                     return (1.205*end+u*r,side*y,.107 if low else .288+h*v)
-                return [point(.462,.343,.337),point(.826,.343,.337),point(.850,.349,.344),
-                        point(.862,.363,.356),point(.869,.401,.396),point(.862,.451,.432),
+                return [point(.462,.343,.363),point(.826,.343,.363),point(.850,.349,.370),
+                        point(.862,.363,.382),point(.869,.401,.414),point(.862,.451,.438),
                         point(.837,.489,.458),point(.782,.527,.475),point(.685,.96*reach,.488),
                         point(.556,.995*reach,.474),point(inner,reach,.374),
                         point(inner*.89,reach-.049,.241)]
@@ -317,10 +317,13 @@ def _axles(scene,m):
     for x in (-1.205,1.205):
         p.rod((x,-.708,.288),(x,.708,.288),.034,m.black)
         for s in (-1,1):
+            # Incline the steering axis so the upper ball joint clears
+            # the inside shoulder at full droop and steering lock.
+            top = .534 if x>0 else .592
             for h in (.18,.365):
                 for d in (-.142,.142):
-                    p.rod((x+d,s*.406,h),(x,s*.599,h+.014),.018,m.black)
-            p.rod((x,s*.592,.191),(x,s*.592,.39),.035,m.alloy)
+                    p.rod((x+d,s*.406,h),(x,s*(top if h>.2 else .599),h+.014),.018,m.black)
+            p.rod((x,s*.592,.191),(x,s*top,.39),.035,m.alloy)
             p.rod((x,s*.598,.189),(x+.037,s*.451,.544),.018,m.rim)
             p.hose([(x+.037*t+.047*cos(tau*7*t),
                      s*(.598-.147*t+.032*sin(tau*7*t)),.212+.301*t+.019*sin(tau*7*t))
@@ -391,6 +394,8 @@ def _deform(scene,crush,separated):
                     if radial < .318:
                         v.co.x = 1.205+dx*.318/radial
                         v.co.z = .288+dz*.318/radial
+                    if dx>.125 and v.co.z<.309:
+                        v.co.x = max(v.co.x,1.53+.071*(v.co.x-1.53))
         obj.data.update()
 
 

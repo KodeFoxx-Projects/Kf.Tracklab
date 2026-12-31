@@ -50,7 +50,7 @@ def build(scene,model,hubs):
         v = axis.cross(u)
         eye = at(end,-.017*size,z-(.007 if apex else .026)*size)
         root = at(low[0],0,low[1]+(.037 if apex else 0))
-        top = at(high[0],0,high[1])
+        top = at(.537 if model=='FunCup' and f>0 else high[0],0,high[1])
         for sign in (-1,1):
             base = root+Vector((.02*sign,0,.015 if apex else 0))
             p.hose([base,base.lerp(eye,.56)+sign*.025*size*v,
@@ -116,7 +116,10 @@ def build(scene,model,hubs):
                 off = .021*size*(u*cos(a)+v*sin(a))
                 p.rod(tip+off-.036*axis,tip+off,.0028,raw,4)
         else:
-            p.turn(at(stub),(0,s,0),[(-.019,.033),(.004,.034),(.011,.021)],steel,14)
+            # On the long-travel chassis the separated spindle uncovers
+            # the full inner sleeve, formerly hidden inside the rim.
+            inner = -.061 if apex else -.019
+            p.turn(at(stub),(0,s,0),[(inner,.033),(.004,.034),(.011,.021)],steel,14)
         # Flexible line retained by the inboard hardpoint. Formula
         # carriers have a severed tether, road cars have a torn brake hose.
         cap = at(end+.079,.097,max(.357 if apex else .145,z-.135))
