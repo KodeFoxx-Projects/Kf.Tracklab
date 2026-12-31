@@ -3,6 +3,8 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "RaceOpponent.h"
+#include "RaceRumble.h"
+#include "RacePad.h"
 #include "TrackLabTread.h"
 #include "TrackLabPaint.h"
 #include "TrackLabDrive.generated.h"
@@ -50,7 +52,11 @@ public:
     bool bControlsBlocked = false;
     bool bPadLost = false;
     void PadConnectionChanged(bool bConnected);
-    void ArmControls() { bAwaitPadNeutral = true; }
+    void ArmControls() { bAwaitPadNeutral = true; StopRumble(); }
+    int32 RumblePercent() const { return RumbleLevel; }
+    void AdjustRumble(int32 Direction);
+    TrackLab::FRacePad Pad;
+    void SavePadAxis();
     bool bDemo = false;
     bool bGuide = true;
     bool bTelemetry = false;
@@ -66,6 +72,7 @@ public:
     bool bRaining = false;
     bool bSelecting = false;
     double ServiceTime = -1.;
+    const ATrackLabPitCrew* ActiveCrew() const { return ServiceTime>=0. && !Workshop ? Crew.Get() : nullptr; }
     bool CanService() const;
 
 private:
@@ -106,6 +113,13 @@ private:
     UPROPERTY() TObjectPtr<ATrackLabSkids> Skids;
     bool bAwaitPadNeutral = true;
     bool bPadDriving = false;
+    bool bPadFeedback = false;
+    bool bCanRumble = false;
+    int32 RumbleLevel = 0;
+    uint64 LargeMotor = 0, SmallMotor = 0;
+    TrackLab::FRaceRumble Rumble;
+    void UpdateRumble(double Dt);
+    void StopRumble();
     UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Surface;
     TrackLab::ERaceModel Model = TrackLab::ERaceModel::GT;
     TArray<TrackLab::FRaceBarrier> Barriers;

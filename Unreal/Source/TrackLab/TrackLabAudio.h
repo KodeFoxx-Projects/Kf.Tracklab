@@ -20,6 +20,10 @@ constexpr int32 Rate = 48000;
 
 struct FControls
 {
+    struct FFlatSpot { double Turns = 0., Step = 0., Level = 0.; };
+    FFlatSpot Flats[4];
+    double Leaves[2]{}, Mud[2]{}, Grit[2]{};
+    double Wrench[2]{}, Cloth[2]{};
     double Rpm = 0., Rev = 0., Load = 0., Speed = 0., Gain = 0., Cabin = 0., Rain = 0.;
     double Skid[2]{}, Locked[2]{}, Water[2]{}, Grass[2]{}, Gravel[2]{}, Kerb[2]{};
     double Scrape[2]{}, Grind[2]{}, Sparks[2]{}, Plough[2]{};
@@ -27,25 +31,60 @@ struct FControls
     static FControls Read(const FRaceDynamics& Car, int32 Cylinders, bool bCabin, double Gain);
 };
 
+enum class EDebris { Panel, Lens, Composite, Wheel };
+
 struct FStrikes
 {
-    double Hit[2]{}, Loose[2]{}, Graze[2]{};
+    double Hit[2]{}, Tear[2]{}, Graze[2]{};
     double Attack[2]{}, Metal[2]{}, Knock[2]{}, Clink[2]{};
+    double Flap[2]{}, Sheet[2]{}, Shards[2]{};
     void Add(const FRaceImpact& Impact);
-    void Bounce(bool bRight, double ImpulseNs, double MassKg, double DistanceM);
+    void Separate(EDebris Part, const FRaceImpact& Impact);
+    void Bounce(EDebris Part, bool bRight, double ImpulseNs, double MassKg, double DistanceM);
 };
 
 // Only the audio render thread advances the mechanical cycle, filters and envelopes.
 struct FGenerator
 {
+    struct FResonance
+    {
+        double Displacement = 0., Velocity = 0.;
+        double Step(double Excitation, double Pitch, double Damping);
+    };
+    struct FDebrisSound
+    {
+        FResonance TinMode, Lens, Splinter, ShellMode, RubberMode;
+        double Tear = 0., Rip = 0., Sheet = 0., Shards = 0., Clink = 0., Flap = 0., Knock = 0.;
+        int32 FramesLeft = 0;
+        void Trigger(const FStrikes& Events, int32 S);
+        double Step(double Noise, double Low, double Mid, int32 S);
+    };
+    struct FRotation
+    {
+        double Phase = 0., LastTurns = 0., Error = 0.;
+        bool bActive = false;
+        void Align(const FControls::FFlatSpot& Patch);
+        double Cross(const FControls::FFlatSpot& Patch);
+    };
+    FRotation Rotation[4];
+    struct FPitTools
+    {
+        double Wrench = 0., Cloth = 0., Hammer = 0.;
+        FResonance Air;
+        double Step(const FControls& Target, int32 S, double Noise, double Low, double Mid);
+    };
     struct FChannel
     {
         double Low = 0., Mid = 0., Squeal = 0., Band = 0., Cabin = 0.;
         double Skid = 0., Locked = 0., Water = 0., Grass = 0., Gravel = 0., Kerb = 0.;
-        double Hit = 0., Loose = 0., Graze = 0., Stone = 0.;
-        double Roof = 0., RoofVelocity = 0., Knock = 0.;
-        double Scrape = 0., Attack = 0., Metal = 0., Clink = 0.;
+        double Hit = 0., Graze = 0., Stone = 0.;
+        double Roof = 0., RoofVelocity = 0.;
+        double Scrape = 0., Attack = 0., Metal = 0.;
         double Grind = 0., Plough = 0., Ring = 0., RingVelocity = 0.;
+        FDebrisSound Pieces;
+        FPitTools Tools;
+        FResonance Tread;
+        double Leaves = 0., Mud = 0., Grit = 0.;
     };
     FChannel Side[2];
     uint32 Seed = 830119;
@@ -66,7 +105,8 @@ public:
     virtual int32 OnGeneratePCMAudio(TArray<uint8>& OutAudio, int32 NumSamples) override;
     void Update(const TrackLab::MotorAudio::FControls& Input);
     void Strike(const TrackLab::FRaceImpact& Impact);
-    void Bounce(bool bRight, double ImpulseNs, double MassKg, double DistanceM);
+    void Separate(TrackLab::MotorAudio::EDebris Part, const TrackLab::FRaceImpact& Impact);
+    void Bounce(TrackLab::MotorAudio::EDebris Part, bool bRight, double ImpulseNs, double MassKg, double DistanceM);
 
 private:
     FCriticalSection Guard;
@@ -84,7 +124,7 @@ public:
     ATrackLabAudio();
     void Follow(ATrackLabDrive* Source);
     void Contact(const TrackLab::FRaceImpact& Hit);
-    void WatchDebris(AActor* Piece);
+    void WatchDebris(AActor* Piece, const TrackLab::FRaceImpact& Hit);
     virtual void Tick(float DeltaSeconds) override;
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
     bool IsMuted() const { return bMuted; }

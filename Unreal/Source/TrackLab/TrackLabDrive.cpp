@@ -33,7 +33,9 @@
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
+#include "Misc/App.h"
 #include "Misc/CommandLine.h"
+#include "Misc/ConfigCacheIni.h"
 #include "Misc/CoreMisc.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
@@ -45,6 +47,7 @@ namespace
 {
 using namespace TrackLab;
 const FName Wheels[] = { TEXT("WheelFL"), TEXT("WheelFR"), TEXT("WheelRL"), TEXT("WheelRR") };
+constexpr const TCHAR* PadSections[] = {TEXT("TrackLab.Steering"),TEXT("TrackLab.Brake"),TEXT("TrackLab.Throttle")};
 const FName Remnants[] = { TEXT("RemnantFL"), TEXT("RemnantFR"), TEXT("RemnantRL"), TEXT("RemnantRR") };
 const FName Brakes[] = { TEXT("BrakeFL"), TEXT("BrakeFR"), TEXT("BrakeRL"), TEXT("BrakeRR") };
 const FName BodySlots[][3] = {
@@ -68,11 +71,15 @@ ERaceModel Chassis(int32 Index)
     return Index <= 13 ? ERaceModel::GT : ERaceModel::Ridgeback;
 }
 
-ETruckBody TruckBody(const FString& Id)
+ERaceBody BodyVariant(const FString& Id)
 {
-    if (Id==TEXT("Kessel")) return ETruckBody::Kessel;
-    if (Id==TEXT("Boreal")) return ETruckBody::Boreal;
-    return ETruckBody::Ironvale;
+    if (Id==TEXT("Kessel")) return ERaceBody::Kessel;
+    if (Id==TEXT("Boreal")) return ERaceBody::Boreal;
+    if (Id==TEXT("Montier")) return ERaceBody::Montier;
+    if (Id==TEXT("Aster")) return ERaceBody::Aster;
+    if (Id==TEXT("Volante")) return ERaceBody::Volante;
+    if (Id==TEXT("Mirage")) return ERaceBody::Mirage;
+    return ERaceBody::Default;
 }
 
 FString RacerPath(const FString& Model, const FString& Part)
@@ -138,6 +145,18 @@ void ATrackLabDrive::BeginPlay()
     Lens->PostProcessSettings.bOverride_AutoExposureBias = true;
     Lens->PostProcessSettings.AutoExposureBias = .15f;
     const TCHAR* Args = FCommandLine::Get();
+    bCanRumble = !FApp::IsUnattended() && !FParse::Param(Args,TEXT("RenderOffScreen")) &&
+                 !FParse::Param(Args,TEXT("TrackLabUITest"));
+    GConfig->GetInt(TEXT("TrackLab.Input"),TEXT("Rumble"),RumbleLevel,GGameUserSettingsIni);
+    RumbleLevel = FMath::Clamp(RumbleLevel,0,100);
+    for (int32 I=0; I<3; ++I)
+    {
+        auto& Axis = Pad.Axes[I];
+        GConfig->GetInt(PadSections[I],TEXT("Dead"),Axis.Dead,GGameUserSettingsIni);
+        GConfig->GetInt(PadSections[I],TEXT("Full"),Axis.Full,GGameUserSettingsIni);
+        GConfig->GetInt(PadSections[I],TEXT("Curve"),Axis.Curve,GGameUserSettingsIni);
+        Axis.Clamp();
+    }
 #if !UE_BUILD_SHIPPING
     bWatchWildlife = FParse::Param(Args,TEXT("TrackLabWildlifeView"));
     bGroundCheck = FParse::Param(Args,TEXT("TrackLabGroundCheck"));
@@ -394,6 +413,7 @@ void ATrackLabDrive::StartTrial(bool bGuided)
 
 void ATrackLabDrive::ShowSelection(bool bVisible)
 {
+    if (bVisible) StopRumble();
     bSelecting = bVisible;
     if (Rival) Rival->SetActorHiddenInGame(bVisible);
     if (bReady) PositionCamera();
@@ -463,6 +483,7 @@ void ATrackLabDrive::ClearDebris()
 
 void ATrackLabDrive::EndPlay(const EEndPlayReason::Type Reason)
 {
+    StopRumble();
     if (IsValid(Rival)) Rival->Destroy();
     ClearDebris();
     if (IsValid(Camera)) Camera->Destroy();
@@ -535,6 +556,7 @@ void ATrackLabDrive::ResetRival()
 
 void ATrackLabDrive::ResetRun()
 {
+    StopRumble();
     Paint.Reset();
     Brain = {};
     ServiceTime = -1.;
@@ -549,7 +571,7 @@ void ATrackLabDrive::ResetRun()
     if (bCircuit)
     {
         Road = Route.Sample(bIsRival ? -4. : -12.);
-        Car.Reset(Model,Road.X,Road.Y,Road.YawRad,TruckBody(CarId));
+        Car.Reset(Model,Road.X,Road.Y,Road.YawRad,BodyVariant(CarId));
         Route.ApplySurface(Car);
         NextSector = CompletedLaps = 0;
         MaxOffset = LastLap = 0.;
@@ -559,7 +581,7 @@ void ATrackLabDrive::ResetRun()
         if (Scenario == TEXT("service"))
         {
             Road = Route.Sample(5.,11.);
-            Car.Reset(Model,Road.X,Road.Y,Road.YawRad,TruckBody(CarId));
+            Car.Reset(Model,Road.X,Road.Y,Road.YawRad,BodyVariant(CarId));
             Route.ApplySurface(Car);
             for (auto& W : Car.Wheels)
             {
@@ -575,7 +597,7 @@ void ATrackLabDrive::ResetRun()
     else
     {
         const bool bRub = bDemo && Scenario==TEXT("rub");
-        Car.Reset(Model, bRub ? RubTrial::StartX : bDemo ? -30. : -62.,0.,bDemo && bRearTrial ? UE_DOUBLE_PI : 0.,TruckBody(CarId));
+        Car.Reset(Model, bRub ? RubTrial::StartX : bDemo ? -30. : -62.,0.,bDemo && bRearTrial ? UE_DOUBLE_PI : 0.,BodyVariant(CarId));
         const double Speed = LaunchSpeed>0. ? LaunchSpeed : bRub ? RubTrial::Speed : 17.;
         if (bDemo) Car.SetSpeed((bRearTrial ? -1. : 1.)*Speed);
         Status = bRub ? TEXT("Side scrape") : bBarrier ? TEXT("Offset strike") : TEXT("Free run");
@@ -632,8 +654,61 @@ void ATrackLabDrive::ResetRun()
     UE_LOG(LogTemp, Display, TEXT("TrackLabDrive reset car=%s parts=%d barriers=%d speed_mps=%.3f"), *CarId, Visuals.Num(), Barriers.Num(), Car.SpeedMps);
 }
 
+void ATrackLabDrive::SavePadAxis()
+{
+    auto& Axis = Pad.Axes[Pad.Axis];
+    Axis.Clamp();
+    const TCHAR* Section = PadSections[Pad.Axis];
+    GConfig->SetInt(Section,TEXT("Dead"),Axis.Dead,GGameUserSettingsIni);
+    GConfig->SetInt(Section,TEXT("Full"),Axis.Full,GGameUserSettingsIni);
+    GConfig->SetInt(Section,TEXT("Curve"),Axis.Curve,GGameUserSettingsIni);
+    GConfig->Flush(false,GGameUserSettingsIni);
+    ArmControls();
+}
+
+void ATrackLabDrive::AdjustRumble(int32 Direction)
+{
+    RumbleLevel = FMath::Clamp(RumbleLevel + 25 * Direction,0,100);
+    GConfig->SetInt(TEXT("TrackLab.Input"),TEXT("Rumble"),RumbleLevel,GGameUserSettingsIni);
+    GConfig->Flush(false,GGameUserSettingsIni);
+    StopRumble();
+}
+
+void ATrackLabDrive::StopRumble()
+{
+    bPadFeedback = false;
+    Rumble = {};
+    for (uint64* Handle : {&LargeMotor, &SmallMotor})
+    {
+        if (*Handle && IsValid(Driver))
+            Driver->PlayDynamicForceFeedback(0.f,0.f,false,false,false,false,EDynamicForceFeedbackAction::Stop,*Handle);
+        *Handle = 0;
+    }
+}
+
+void ATrackLabDrive::UpdateRumble(double Dt)
+{
+    if (!bCanRumble || !RumbleLevel || !bPadFeedback || bAwaitPadNeutral ||
+        !FApp::HasFocus() || bControlsBlocked || bPadLost || bTelemetry || (bDemo && !Workshop))
+    {
+        StopRumble();
+        return;
+    }
+    const auto Output = Rumble.Step(Car,Dt,RumbleLevel);
+    // Refresh our own finite handles, never the controller's global state.
+    auto Send = [this](uint64& Handle, float Level, bool bLarge)
+    {
+        if (Level <= 0.f && !Handle) return;
+        const auto Action = Level > 0.f ? EDynamicForceFeedbackAction::Start : EDynamicForceFeedbackAction::Stop;
+        Handle = Driver->PlayDynamicForceFeedback(Level,.12f,bLarge,!bLarge,bLarge,!bLarge,Action,Handle);
+    };
+    Send(LargeMotor,Output.Large,true);
+    Send(SmallMotor,Output.Small,false);
+}
+
 void ATrackLabDrive::PadConnectionChanged(bool bConnected)
 {
+    Pad.Drift = FRacePad::EDrift::Idle;
     // The desktop preview has a single local driver. Pause only if
     // the pad was used to drive. Keyboard users can always take over.
     if (!bConnected && bPadDriving)
@@ -657,24 +732,33 @@ FRaceInput ATrackLabDrive::Controls()
         return {0.,.7,0.};
     }
     auto Held = [this](const FKey& A, const FKey& B) { return Driver->IsInputKeyDown(A) || Driver->IsInputKeyDown(B); };
-    const double Stick = FMath::Clamp(double(Driver->GetInputAnalogKeyState(EKeys::Gamepad_LeftX)),-1.,1.);
-    const double Throttle = FMath::Clamp(double(Driver->GetInputAnalogKeyState(EKeys::Gamepad_RightTriggerAxis)),0.,1.);
-    const double Brake = FMath::Clamp(double(Driver->GetInputAnalogKeyState(EKeys::Gamepad_LeftTriggerAxis)),0.,1.);
+    const double Stick = Pad.Axes[0].Shape(Driver->GetInputAnalogKeyState(EKeys::Gamepad_LeftX));
+    const double Brake = Pad.Axes[1].Shape(FMath::Max(0.,double(Driver->GetInputAnalogKeyState(EKeys::Gamepad_LeftTriggerAxis))));
+    const double Throttle = Pad.Axes[2].Shape(FMath::Max(0.,double(Driver->GetInputAnalogKeyState(EKeys::Gamepad_RightTriggerAxis))));
     const bool bBack = Driver->IsInputKeyDown(EKeys::Gamepad_FaceButton_Right);
     const bool bHandbrake = Driver->IsInputKeyDown(EKeys::Gamepad_FaceButton_Bottom);
-    const bool bActive = bBack || bHandbrake || FMath::Abs(Stick)>.12 || Throttle>.04 || Brake>.04;
+    // Shape is zero only inside the physical dead zone, independent of
+    // response or full travel. A held soft pedal still blocks rearming.
+    const bool bActive = bBack || bHandbrake || Stick!=0. || Throttle>0. || Brake>0.;
     if (!bActive) bAwaitPadNeutral = false;
     const bool bPad = bActive && !bAwaitPadNeutral;
-    const bool bReverse = Held(EKeys::S,EKeys::Down) || (bPad && bBack);
+    const bool bKeyBack = Held(EKeys::S,EKeys::Down);
+    const bool bReverse = bKeyBack || (bPad && bBack);
     const bool bForward = Held(EKeys::W,EKeys::Up);
-    const int Keyboard = int(Held(EKeys::D,EKeys::Right))-int(Held(EKeys::A,EKeys::Left));
+    const bool bKeyRight = Held(EKeys::D,EKeys::Right), bKeyLeft = Held(EKeys::A,EKeys::Left);
+    const bool bSpace = Driver->IsInputKeyDown(EKeys::SpaceBar);
+    const int Keyboard = int(bKeyRight)-int(bKeyLeft);
+    // Keep the disconnect guard independent. Mixed input stops vibration
+    // until the player drives on the pad again.
+    if (bKeyLeft || bKeyRight || bKeyBack || bForward || bSpace) bPadFeedback = false;
+    else if (bPad) bPadFeedback = true;
     if (bPad) bPadDriving = true;
-    else if (Keyboard || bReverse || bForward || Driver->IsInputKeyDown(EKeys::SpaceBar)) bPadDriving = false;
-    const double Steer = bPad ? FMath::Sign(Stick)*FMath::Max(0.,FMath::Abs(Stick)-.12)/.88 : 0.;
-    const double Forward = bForward ? 1. : bPad ? FMath::Max(0.,Throttle-.04)/.96 : 0.;
-    const double Pedal = bPad ? FMath::Max(0.,Brake-.04)/.96 : 0.;
+    else if (Keyboard || bReverse || bForward || bSpace) bPadDriving = false;
+    const double Steer = bPad ? Stick : 0.;
+    const double Forward = bForward ? 1. : bPad ? Throttle : 0.;
+    const double Pedal = bPad ? Brake : 0.;
     return FRaceInput::Driver(Car.ForwardMps,Forward,bReverse,Pedal,FMath::Clamp(Steer+Keyboard,-1.,1.),
-                              Driver->IsInputKeyDown(EKeys::SpaceBar) || (bPad && bHandbrake));
+                              bSpace || (bPad && bHandbrake));
 }
 
 void ATrackLabDrive::PositionVehicle()
@@ -776,7 +860,7 @@ void ATrackLabDrive::PositionVehicle()
         const FVector Hub = Point - (Workshop ? Workshop->GetActorLocation() : FVector::ZeroVector);
         const double ContactM = Workshop ? Workshop->Project(Hub.X*.01,Hub.Y*.01).Z :
             bCircuit && Venue ? Venue->SurfaceZMetres(Hub.X*.01,Hub.Y*.01) : 0.;
-        const double Radius = -V.Mesh->GetStaticMesh()->GetBoundingBox().Min.Z;
+        const double Radius = FRaceTyreVisuals::SupportRadiusCm(*V.Mesh->GetStaticMesh(),I,Wheel.CamberRad);
         const double Seat = ContactM*100.+
             Radius*FMath::Sqrt(1.+Wheel.Grade*Wheel.Grade+Wheel.CrossGrade*Wheel.CrossGrade);
         if (bGroundCheck && !Wheel.bWheelReleased)
@@ -844,6 +928,9 @@ void ATrackLabDrive::ReleasePart(FName Name, const FRaceImpact& Hit, float MassK
     AActor* Loose = GetWorld()->SpawnActor<AActor>();
     UBoxComponent* Solid = NewObject<UBoxComponent>(Loose);
     Loose->SetRootComponent(Solid);
+    if (Name == Wheels[Hit.Corner]) Solid->ComponentTags.Add(TEXT("Wheel"));
+    else if (Model == ERaceModel::Vela || Name == TEXT("Lip")) Solid->ComponentTags.Add(TEXT("Composite"));
+    else if (Name == TEXT("LampL") || Name == TEXT("LampR")) Solid->ComponentTags.Add(TEXT("Lens"));
     Solid->SetMobility(EComponentMobility::Movable);
     Solid->SetBoxExtent((Bounds.GetExtent()*.86).ComponentMax(FVector(1.5)));
     Solid->SetCollisionProfileName(TEXT("PhysicsActor"));
@@ -889,10 +976,11 @@ void ATrackLabDrive::Contact(const FRaceImpact& Hit)
 {
     if (Audio) Audio->Contact(Hit);
     const FRaceWheel& Wheel = Car.Wheels[Hit.Corner];
-    UE_LOG(LogTemp, Display, TEXT("TrackLabImpact t=%.4f barrier=%d corner=%d speed_mps=%.4f impulse_ns=%.2f work_j=%.2f crush_mm=%.2f toe_deg=%.3f panel=%d lamp=%d grille=%d wheel=%d role=%s vehicle=%d loss_j=%.2f"),
+    UE_LOG(LogTemp, Display, TEXT("TrackLabImpact t=%.4f barrier=%d corner=%d speed_mps=%.4f impulse_ns=%.2f work_j=%.2f crush_mm=%.2f toe_deg=%.3f panel=%d lamp=%d grille=%d wheel=%d role=%s vehicle=%d loss_j=%.2f normal_j=%.2f slide_j=%.2f hinge_j=%.2f residual_j=%.2f"),
         Elapsed,Hit.BarrierId,Hit.Corner,Hit.ClosingMps,Hit.ImpulseNs,Hit.AbsorbedJ,Hit.CrushM*1000.,Degrees(Wheel.ToeRad),
         int32(Hit.bPanelReleased),int32(Hit.bLampReleased),int32(Hit.bGrilleReleased),int32(Hit.bWheelReleased),
-        bIsRival ? TEXT("rival") : TEXT("player"),int32(Hit.bVehicle),Hit.LostJ);
+        bIsRival ? TEXT("rival") : TEXT("player"),int32(Hit.bVehicle),Hit.LostJ,Hit.NormalJ,
+        Hit.LostJ-Hit.NormalJ,Hit.HingeJ,Hit.NormalJ-Hit.AbsorbedJ-Hit.HingeJ);
     if (FirstHit < 0.) FirstHit = Elapsed;
     const int32 FirstPiece = Debris.Num();
     if (Hit.Corner < 2)
@@ -912,7 +1000,7 @@ void ATrackLabDrive::Contact(const FRaceImpact& Hit)
     }
     if (Hit.bWheelReleased) ReleasePart(Wheels[Hit.Corner],Hit,24.f);
     if (Audio)
-        for (int32 I=FirstPiece; I<Debris.Num(); ++I) Audio->WatchDebris(Debris[I]);
+        for (int32 I=FirstPiece; I<Debris.Num(); ++I) Audio->WatchDebris(Debris[I],Hit);
     // A centred impact can generate two events in the same step. Summarise
     // the persistent damage instead of reporting only the last event.
     const FDamagePose Damage(Car);
@@ -1031,6 +1119,35 @@ void ATrackLabDrive::PositionCamera()
         Target = Origin + Heading.RotateVector(FVector(-41*Ratio,0,45.));
         Fov = 52.f;
     }
+    if (!bCircuit && !Workshop && !bSelecting && CameraMode!=3 && !bGroundCheck)
+    {
+        if (CameraMode==1 && Model==ERaceModel::Ironvale)
+        {
+            // The high cab and low bumper need room in the same frame.
+            Target.Z -= 30.;
+            Fov = FMath::Max(Fov,54.f);
+        }
+        // The range has a fixed perimeter. Ease the boom up on the inside
+        // of the fence, keeping the distance to the subject as it slides.
+        const auto Inside = [](double P, double Limit)
+        {
+            const double Gap = FMath::Abs(P)-Limit;
+            if (Gap<=-120.) return P;
+            const double T = FMath::Clamp((120.-Gap)/240.,0.,1.);
+            return FMath::Sign(P)*(Limit-120.*T*T);
+        };
+        const double RadiusSq = FVector::DistSquared(Eye,Target);
+        Eye.X = Inside(Eye.X,17935.);
+        Eye.Y = Inside(Eye.Y,2935.);
+        const double RiseSq = RadiusSq-FVector::DistSquared2D(Eye,Target);
+        const double Lift = FMath::Max(0.,Target.Z+FMath::Sqrt(FMath::Max(0.,RiseSq))-Eye.Z);
+        Eye.Z += Lift;
+        // In the near-vertical view the long axis can fill the short
+        // dimension of a widescreen image. Open the lens and centre the car.
+        const double Above = FMath::SmoothStep(0.,420.*Ratio,Lift);
+        Fov = FMath::Lerp(Fov,FMath::Max(69.f,Fov),float(Above));
+        Target = FMath::Lerp(Target,Origin+FVector(0,0,Height),Above);
+    }
     Camera->SetActorLocationAndRotation(Eye,(Target-Eye).Rotation());
     Camera->GetCameraComponent()->SetFieldOfView(Fov);
 }
@@ -1126,6 +1243,7 @@ void ATrackLabDrive::Evidence()
 // Park the session in place until the player returns from testing a working copy.
 void ATrackLabDrive::WorkshopDrive(AWorkshopTerrain* Site)
 {
+    StopRumble();
     if (Skids) Skids->ResetMarks();
     if (!bReady) return;
     if (!Site)
@@ -1149,7 +1267,7 @@ void ATrackLabDrive::WorkshopDrive(AWorkshopTerrain* Site)
     Workshop = Site;
     CameraMode = 0;
     Road = Workshop->Sample(0.);
-    Car.Reset(Model,Road.X,Road.Y,Road.YawRad,TruckBody(CarId));
+    Car.Reset(Model,Road.X,Road.Y,Road.YawRad,BodyVariant(CarId));
     Road = Workshop->ApplySurface(Car);
     PositionVehicle();
     PositionCamera();
@@ -1164,6 +1282,7 @@ void ATrackLabDrive::DrivePrototype(float DeltaSeconds)
     Workshop->ApplySurface(Car);
     for (auto& W : Car.Wheels) W.Wetness = 0.;
     Car.Advance(FMath::Min(double(DeltaSeconds),.1),Controls(),nullptr,0);
+    UpdateRumble(FMath::Min(double(DeltaSeconds),.1));
     Road = Workshop->Project(Car.X,Car.Y);
     if (Skids) Skids->Step(Car,nullptr,Workshop,FMath::Min(double(DeltaSeconds),.1));
     if (FMath::Abs(Road.OffsetM) > 85.) WorkshopDrive(Workshop);
@@ -1221,7 +1340,11 @@ void ATrackLabDrive::Service(float DeltaSeconds)
 void ATrackLabDrive::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
-    if (!bReady || !Driver || bControlsBlocked || bPadLost) return;
+    if (!bReady || !Driver || bControlsBlocked || bPadLost)
+    {
+        StopRumble();
+        return;
+    }
     if (Workshop)
     {
         DrivePrototype(DeltaSeconds);
@@ -1231,6 +1354,7 @@ void ATrackLabDrive::Tick(float DeltaSeconds)
         Driver->WasInputKeyJustPressed(EKeys::Gamepad_DPad_Right))) StartService();
     if (ServiceTime>=0.)
     {
+        StopRumble();
         if (Rival) AdvanceSession(FMath::Min(double(DeltaSeconds),.1),true);
         Service(DeltaSeconds);
         return;
@@ -1281,6 +1405,7 @@ void ATrackLabDrive::Tick(float DeltaSeconds)
     }
     const double Dt = FMath::Min(double(DeltaSeconds),.1);
     AdvanceSession(Dt,false);
+    UpdateRumble(Dt);
     if (Wildlife) Wildlife->Advance(Car,Dt);
     FinishStep(Dt);
     PositionCamera();
@@ -1303,6 +1428,7 @@ void ATrackLabDrive::Tick(float DeltaSeconds)
 
 void ATrackLabDrive::AdvanceSession(double Dt, bool bInService)
 {
+    const FRaceContacts Contacts = bCircuit && Venue ? Venue->Contacts() : FRaceContacts{};
     if (bCircuit) Route.ApplySurface(Car);
     Wetness = FMath::FInterpConstantTo(Wetness,bRaining ? 1.f : 0.f,float(Dt),.28f);
     for (auto& W : Car.Wheels) W.Wetness = Wetness;
@@ -1310,7 +1436,7 @@ void ATrackLabDrive::AdvanceSession(double Dt, bool bInService)
     if (bCircuit && Venue) Venue->NearbyBarriers(Car,Barriers);
     if (!Rival)
     {
-        Car.Advance(Dt,Controls(),Barriers.GetData(),Barriers.Num());
+        Car.Advance(Dt,Controls(),Barriers.GetData(),Barriers.Num(),Contacts);
         return;
     }
     Route.ApplySurface(Rival->Car);
@@ -1323,13 +1449,13 @@ void ATrackLabDrive::AdvanceSession(double Dt, bool bInService)
     {
         // The player is stationary inside the protected service box. The
         // rival's lap continues while the crew owns the parked vehicle.
-        Rival->Car.Advance(Dt,Other,Rival->Barriers.GetData(),Rival->Barriers.Num());
+        Rival->Car.Advance(Dt,Other,Rival->Barriers.GetData(),Rival->Barriers.Num(),Contacts);
     }
     else
     {
         const FRaceInput Input = bDemo ? Brain.Controls(Route,Car,Road,Rival->Car,Rival->Road,Dt,false) : Controls();
         FRaceDynamics::AdvancePair(Dt,Car,Input,Rival->Car,Other,{Barriers.GetData(),Barriers.Num()},
-            {Rival->Barriers.GetData(),Rival->Barriers.Num()});
+            {Rival->Barriers.GetData(),Rival->Barriers.Num()},Contacts);
     }
     Rival->FinishStep(Dt);
 }

@@ -300,7 +300,7 @@ def _wing_root(scene,m,vela):
     for t in steps(26):
         fold=max(0.,(t-.43)/.57)
         y=-.069-(end-.069)*t
-        z=.098+.026*t+(.093 if vela else .035)*fold-.073*fold**4
+        z=.098+.026*t+(.093 if vela else .065)*fold-.073*fold**4
         line=[]
         for i in range(34):
             a=pi*min(i,33-i)/16

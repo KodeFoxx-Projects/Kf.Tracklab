@@ -8,7 +8,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTrackLabTruckFloor, "TrackLab.Driving.TruckUnd
 bool FTrackLabTruckFloor::RunTest(const FString&)
 {
     using namespace TrackLab;
-    for (auto Body : {ETruckBody::Ironvale,ETruckBody::Kessel,ETruckBody::Boreal})
+    for (auto Body : {ERaceBody::Default,ERaceBody::Kessel,ERaceBody::Boreal})
     for (int Side=0; Side<2; ++Side)
     {
         FRaceDynamics A;
@@ -18,10 +18,10 @@ bool FTrackLabTruckFloor::RunTest(const FString&)
         A.Advance(.1,{});
         TestTrue(TEXT("Support geometry cannot raise an intact truck"),FMath::Abs(A.HeaveM)<1.e-7 && !Rear.Ground.LoadN);
         Rear.bWheelReleased=true;
-        if (Body==ETruckBody::Kessel) A.Wheels[Side].bWheelReleased=true;
+        if (Body==ERaceBody::Kessel) A.Wheels[Side].bWheelReleased=true;
         for (int I=0; I<10; ++I) A.Advance(.2,{});
         const auto& G=Rear.Ground;
-        const double X=Body==ETruckBody::Ironvale ? -3.0605 : Body==ETruckBody::Kessel ? -1.154 : -2.6022;
+        const double X=Body==ERaceBody::Default ? -3.0605 : Body==ERaceBody::Kessel ? -1.154 : -2.6022;
         const double CP=std::cos(A.PitchRad);
         const double Height=A.HeaveM+G.LocalX*std::sin(A.PitchRad)-G.LocalY*std::sin(A.RollRad)*CP
                            +G.ClearanceM*std::cos(A.RollRad)*CP;

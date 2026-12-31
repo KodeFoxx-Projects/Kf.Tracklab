@@ -4,6 +4,22 @@ Open [TrackLab.uproject](../Unreal/TrackLab.uproject) with UE 5.9. Run the comma
 
 The [Editor target](../Unreal/Source/TrackLabEditor.Target.cs) builds the module used by Unreal Editor and the [uncooked game](https://dev.epicgames.com/documentation/en-us/unreal-engine/running-unreal-engine) below. The [Game target](../Unreal/Source/TrackLab.Target.cs) builds native player code. A [standalone package](https://dev.epicgames.com/documentation/en-us/unreal-engine/build-configurations-reference-for-unreal-engine) also needs cooked content. The [startup map](../Unreal/Config/DefaultEngine.ini) for the game is DrivingRange. The editor itself opens Entry. Prepare the content below before launching a clean checkout.
 
+## Tune a controller
+
+Open **Settings → Controller**. Move with Tab, Shift+Tab, the arrows, D-pad or stick. Left and right change the value. You can also click either half of a row. Enter or A selects an action. Esc or B cancels a measurement or goes back. Changes are saved for this local player profile and apply to any connected pad.
+
+Choose **Steering**, **LT Brake** or **RT Throttle** under **Axis**. Each has independent settings.
+
+| Setting | Range | Default |
+|---|---|---|
+| Dead zone | Ignore the first 0–45% of travel | 12% steering, 4% for each trigger |
+| Full at | Reach full input at 55–100% of travel | 100% |
+| Curve | 0.50–2.00. Quick responds earlier. Gentle gives finer control near rest. | 1.00 linear |
+
+For unwanted steering or pedal input, release the selected control and choose **Measure drift**. Hold still for two seconds. Review the suggested dead zone, rounded up from the peak plus one percentage point. Choose **Apply** within 15 seconds to save. Movement above 15%, focus loss, a disconnect or leaving the row cancels the reading. **Reset this axis** restores just the selected control. Release the stick and triggers before resuming.
+
+**Rumble** starts off. Increase it in 25% steps to feel kerbs, brake lock and crashes during manual driving on a supported pad. Adjusting the setting never sends a test pulse.
+
 ## Check a Windows preview
 
 Use the [Windows preview controls and benchmark](Unreal-Preview-Windows.md). A benchmark writes one UTC-named CSV in `Saved/Benchmarks` with one row per quality attempt. Run timings separately from captures and leave fixed timestep off. A 60 FPS average alone does not establish a 16.67 ms p95.

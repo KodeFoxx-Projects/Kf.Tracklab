@@ -128,6 +128,21 @@ static UProceduralMeshComponent* Attach(UStaticMeshComponent* Hub)
 }
 }
 
+double TrackLab::FRaceTyreVisuals::SupportRadiusCm(const UStaticMesh& Mesh, int32 Corner, double CamberRad)
+{
+    const double R = -Mesh.GetBoundingBox().Min.Z;
+    if (CamberRad==0.) return R;
+    // Project the crown and shoulder onto the road normal. The outer lugs
+    // on off-road tyres sit above the underlying carcass used for the marks.
+    const Tread::FProfile Profile(Mesh,Corner);
+    const double C = FMath::Cos(CamberRad), S = FMath::Abs(FMath::Sin(CamberRad));
+    if (Profile.Mm==445) return R*C + 6.5*S;
+    if (Profile.Mm==840) return R*C + FMath::Max(2.4*S,31.7*S-.1*C);
+    const double W = Profile.HalfWidth;
+    if (Profile.Mm==360) return R*C + FMath::Max(.52*W*S,.74*W*S-.2*C);
+    return R*C + FMath::Max(.518*W*S,.8*W*S-.006*R*C);
+}
+
 void TrackLab::FRaceTyreVisuals::Update(int32 Corner, UStaticMeshComponent* Hub, const FRaceWheel& Wheel)
 {
     if (Corner < 0 || Corner >= 4 || !Hub || !Hub->GetStaticMesh()) return;

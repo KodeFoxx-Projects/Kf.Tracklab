@@ -38,7 +38,7 @@ def paint_skin(path):
                     raise ValueError('Truncated race paint grid')
                 c,p,f,pitch,u,z,width,height = struct.unpack_from('<BBBBhhHH',data,offset)
                 if ((c,p,f,pitch) != (corner,pose,face,15) or bool(width)!=bool(height)
-                        or width>1024 or height>1024 or u%pitch or z%pitch):
+                        or width>512 or height>512 or u%pitch or z%pitch):
                     raise ValueError('Invalid race paint grid')
                 offset += 12+width*height*4
     if offset != len(data):

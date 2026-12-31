@@ -84,7 +84,8 @@ struct FWorker
         Place(First+2,End,EndRotation ? *EndRotation : Lower);
     }
 
-    void Pose(int32 Index, const FRaceSpec& Spec, const FTargets& Target, double Progress) const
+    void Pose(int32 Index, const FRaceSpec& Spec, const FTargets& Target, double Progress,
+              ATrackLabPitCrew::FToolActivity& Tools) const
     {
         const bool bWipe = Index >= 4;
         const double Height = bWipe ? Target.Height : Spec.WheelRadius;
@@ -121,6 +122,16 @@ struct FWorker
         const double Trigger = Ease(T,.214,.24)*(1.-Ease(T,.415,.445));
         const double PullBack = .17*Scrub;
         const double Shake = Trigger*FMath::Sin(T*316.+Beat);
+        // Two wheel technicians and one body cleaner on each side.
+        // Wait until the cloth reaches the surface. Stroke speed drops
+        // at each end of the actual wiping arc.
+        const int32 Channel = Index%2;
+        if (bWipe) Tools.Cloth[Channel] += .66*Ease(Reach,.90,.99)*FMath::Abs(FMath::Cos(Wave));
+        else
+        {
+            Tools.Wrench[Channel] += .38*Trigger+.12*FMath::Abs(Shake);
+            Tools.Cloth[Channel] += .17*Ease(Scrub,.90,.99)*FMath::Abs(FMath::Cos(1.43*Wave));
+        }
         const FVector WorkSocket(-PullBack-.004*FMath::Abs(Shake),.102*Scrub,
                                  Height+.003*Shake-.07*Scrub);
         const FVector Socket = FMath::Lerp(Hip+FVector(.48,.012,.09),WorkSocket,Reach);
@@ -230,6 +241,7 @@ void ATrackLabPitCrew::Sample(const FTransform& CarToWorld, const TrackLab::FRac
                               double Progress, const FString& CarId)
 {
     using namespace TrackLab::Service;
+    Tools = {};
     if (Pieces.IsEmpty()) return;
     SetActorHiddenInGame(false);
     for (int32 I=0; I<Workers; ++I)
@@ -242,11 +254,12 @@ void ATrackLabPitCrew::Sample(const FTransform& CarToWorld, const TrackLab::FRac
         const double Y = I>=4 ? Target.Panel : Car.Spec.TrackWidth*.5+Target.Nut;
         Worker.Origin = CarToWorld.TransformPosition(FVector(100.*X,100.*Sign*Y,0.));
         Worker.Facing = CarToWorld.GetRotation()*FQuat(FVector::UpVector,-Sign*PI*.5);
-        Worker.Pose(I,Car.Spec,Target,Progress);
+        Worker.Pose(I,Car.Spec,Target,Progress,Tools);
     }
 }
 
 void ATrackLabPitCrew::Hide()
 {
+    Tools = {};
     SetActorHiddenInGame(true);
 }

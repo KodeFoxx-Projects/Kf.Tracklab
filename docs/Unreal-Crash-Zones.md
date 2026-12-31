@@ -105,6 +105,18 @@ The GT left and right rub trials each measured 1,756.38 J followed by 338.69 J a
 
 A lost wheel stops transmitting drive and braking forces. Its corner falls until a measured chassis point supports the load. Contact drag, sparks, a narrow scrape and sound use the resulting floor contact. The truck cabs select the lowest reachable sill or beam as the chassis tilts. The rear rubber flap folds independently of the supporting structure. Rigid meshes still switch between three poses. Loose rigid pieces, the panel hinge and the suspension continue moving after the switch. Tyre scuffing and scraping can leave different marks during the same slide.
 
+### Offset calibration
+
+Repeat the same dry left strike using the three speeds in the [Windows preview guide](Unreal-Preview-Windows.md#try-a-controlled-collision). Speed here is at launch, before the scripted throttle input. The GT previously reached 300 mm at every setting. The revised solver computes normal work from impulse and mean closing speed, bounds it by kinetic loss, then gives the rail 15% and the outboard bracket 10% of that normal work. The bracket and rail can absorb only the work available within their remaining travel. At 200 mm shortening the inboard carrier also tears free. These shares and thresholds are tuning choices. The residual is unmodelled loss, including the obstacle.
+
+| Launch m/s | Normal m/s | Rail shortening mm | Panel | Lamp | Grille | Wheel |
+|---:|---:|---:|---|---|---|---|
+| 9 | 7.7766 | 113.02 | Retained | Lost | Retained | Retained |
+| 17 | 12.9560 | 263.07 | Lost | Lost | Lost | Retained |
+| 43 | 31.1800 | 300.00 | Lost | Lost | Lost | Lost |
+
+For the first run, the trace gives 55,286.30 J total loss, 35,246.46 J normal work and 20,039.84 J sliding work. The normal share splits into 7,654.97 J permanent damage, 2.85 J hinge motion and 27,588.64 J residual. Compare additional impacts with the remaining travel. Real crash test programmes use specified speeds and overlaps. The [RCAR low-speed procedure](https://www.rcar.org/Papers/Procedures/rcar_LowSpeedCrashTest2_2.pdf) and [IIHS small overlap programme](https://www.iihs.org/news/detail/small-overlap-front-crash-rating-program-delivers-real-world-benefits) provide context only.
+
 ### Reference and limits
 
 The [Spa GT3 splitter report](https://newsroom.porsche.com/en/2021/motorsports/porsche-24-hour-race-spa-francorchamps-belgium-25256.html) supports treating local aero damage separately from a steering failure. [Endurance race photos](https://adayatdaraces.wordpress.com/2012/07/03/blancpain-endurance-series-race-marks/) show varying transfer streaks. [BeamNG's flexbody documentation](https://documentation.beamng.com/modding/vehicle/sections/flexbodies/) describes deforming a surface with moving nodes. TrackLab currently has no continuous node-driven shell. The ranges above describe the current simulation only. They are unsuitable for predicting vehicle safety.

@@ -70,6 +70,10 @@ def apply_front(scene,result,crush):
             mesh.update()
             continue
         deformed = points(mesh)
+        if obj.name.endswith(('Bonnet and cooling stack','Shaped bonnet and intake')):
+            # Move the full-width lattice as one piece after partition.
+            front = (p[:,0]>2.53)&(abs(p[:,1])<.808)&(p[:,2]>1.851)&(p[:,2]<2.462)
+            deformed[front] = p[front]
         if np.array_equal(p,deformed):
             continue
         v = p+(deformed-p)*seam(mesh,p)[:,None]
@@ -98,7 +102,8 @@ def apply_rear(scene,model,pivots,crush):
         # The GT's wing and diffuser are independently supported. A rear tap
         # can shear the fascia away without turning the wing into a rubber strip.
         if model=='GT' and obj.name.startswith(('GT | Wing','GT | Rear aerofoil',
-                'GT | Rear cooling exit','GT | Venturi floor','GT | Rain lamp','GT | Diffuser vane')):
+                'GT | Rear cooling exit','GT | Venturi floor','GT | Rain lamp','GT | Diffuser vane',
+                'GT | Inner wheelhouse')):
             continue
         matrix = np.array(obj.matrix_world)
         mesh = obj.data
@@ -145,6 +150,15 @@ def apply_rear(scene,model,pivots,crush):
                 world = np.column_stack((x+(z-.305)*crush*.31,y-.104*crush+0.*x,z-.047*crush))
             else:
                 world = world*(1.-blend[:,None])+turn*blend[:,None]
+        if obj.name.endswith(('Tub and open bed','Tub, rocker rails and tailgate')):
+            # Keep the nameplate with the rigid tailgate. The raised light
+            # bucket kinks out on the inner stud as the bedside folds.
+            rear = (x< -2.596)&(z>1.91)
+            world[rear] = np.column_stack((x,y,z))[rear]
+            lamp = rear&(x< -2.72)&(y<-.74)&(y> -1.019)&(z>1.958)
+            world[lamp,0] -= .063*crush
+            world[lamp,1] -= .12*crush
+            world[lamp,2] += (y[lamp]+.704)*crush*1.03
         if model=='Ironvale' and obj.name.startswith('Rear guards'):
             # On the truck the lamp buckets sit in an independent bolted
             # transverse bar. Retain the centre plate and kink the outer stay.
@@ -160,7 +174,8 @@ def apply_rear(scene,model,pivots,crush):
             world[flap,0] -= .195*curl
             world[flap,2] += .119*curl
         # A crushed diffuser can drag at ground level. Do not bend it through the floor.
-        world[:,2] = np.maximum(world[:,2],np.minimum(z,.008))
+        floor = .058 if model in ('M2','Mirage') else .008
+        world[:,2] = np.maximum(world[:,2],np.minimum(z,floor))
         # Keep the compressed valance out of the swept rear tyre section.
         close = (w>0)&(abs(y-hub[1])<.58*radius)&(abs(z-hub[2])<radius+.02)
         limit = hub[0]-np.sqrt(np.maximum(0.,(radius+.018)**2-(world[:,2]-hub[2])**2))
@@ -170,6 +185,11 @@ def apply_rear(scene,model,pivots,crush):
             # clear endpoints. Keep the whole forward edge behind the tread.
             edge = (x< -2.35)&(y<-.60)&(z>.15)&(z<1.10)
             world[edge,0] = np.minimum(world[edge,0],-2.36+.19*(x[edge]+2.35))
+        if model in ('Volante','Mirage'):
+            # Keep the long return of each rear wheel house outside the
+            # tyre, including the edge spanning both sides of axle height.
+            edge = (x< -1.72)&(y<-.51)&(z>.145)&(z<.59)
+            world[edge,0] = np.minimum(world[edge,0],-1.742+.15*(x[edge]+1.72))
         inverse = np.linalg.inv(matrix)
         local = world@inverse[:3,:3].T+inverse[:3,3]
         coords[w>0] = local[w>0]

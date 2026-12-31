@@ -328,7 +328,7 @@ def _rub(scene,objects,target,out,axis,length,width,group,seed,chips=False):
     return len(faces)
 
 
-def tear(scene,model,amount,separated,pivots=None):
+def tear(scene,model,amount,separated,pivots=None,offroad=False):
     if amount<.16:
         return
     bpy.context.view_layer.update()
@@ -347,6 +347,13 @@ def tear(scene,model,amount,separated,pivots=None):
             cuts += _split(*cheek,Vector((2.145,-.803,.228)),Vector((1,-.54,0)),
                            Vector((0,-1,.37)),.248,.123,amount,119,lined=True,group='CornerL')
         flank = part('GT | Sculpted flank') + part('GT | Rolled fenders')
+        if separated:
+            # Lift a small tongue of the surviving return into the air
+            # at the sill, following the sheared rear arch fixing.
+            cuts += _split(*flank[0],Vector((.923,-.978,.257)),Vector((.07,-1,.16)),
+                           Vector((.791,-.1,.344)),.173,.094,amount,73,lined=True)
+            streaks += _rub(scene,flank,Vector((.908,-.975,.255)),Vector((.08,-1,.13)),
+                            Vector((1,-.15,.42)),.33,.102,'Body',142,chips=True)
         # A failed arch latch leaves a narrow strip clear of the wheel.
         if not separated:
             cuts += _split(*flank[0],Vector((1.916,-1.018,.407)),Vector((.12,-1,.05)),
@@ -361,6 +368,9 @@ def tear(scene,model,amount,separated,pivots=None):
     elif model in ('Vela','Montier','Aster'):
         formula = run_path(str(Path(__file__).with_name('race_formula.py')))
         cuts,streaks = formula['damage'](scene,model,separated,_split,_rub,_materials())
+    elif offroad:
+        monsters = run_path(str(Path(__file__).with_name('race_monster_impact.py')))
+        cuts,streaks = monsters['damage'](scene,model,amount,separated,_split,_rub,_materials())
     elif model in ('Ironvale','Kessel','Boreal'):
         trucks = run_path(str(Path(__file__).with_name('race_truck_impact.py')))
         streaks = trucks['damage'](scene,model,separated,_rub,_materials())
@@ -405,6 +415,23 @@ def tear(scene,model,amount,separated,pivots=None):
         if abs(direction.dot(normal))>.85:
             direction = Vector((.1,-.94,.37))
         scale = 1.18
-        cuts = _split(obj,slots,centre,normal,direction,.20*scale,.12*scale,amount,83)
-        streaks = _rub(scene,skins,centre,out,direction,.43*scale,.087*scale,group,38)
+        cuts = _split(obj,slots,centre,normal,direction,.20*scale,.12*scale,amount,83,
+                      lined=True,group=group)
+        streaks = _rub(scene,skins,centre,out,direction,.43*scale,.087*scale,group,38,chips=True)
+        if separated:
+            rig = run_path(str(Path(__file__).with_name('race_upright.py')))
+            rig['broken_mount'](scene,model,pivots['LampL'])
+        elif model in ('M2','Volante','Mirage'):
+            # Relax the damaged return around the swept shoulder, including
+            # the laminate underneath. The healthy arch is never touched.
+            x,_,r = pivots['WheelFL']
+            for patch in scene.objects:
+                if patch.get('race_part')!='CornerL':
+                    continue
+                for vert in patch.data.vertices:
+                    v = vert.co
+                    if v.x>x+.105 and v.y<-.47:
+                        limit = x+max(0.,(r+.061)**2-(v.z-r)**2)**.5
+                        v.x = max(v.x,limit+.063*(v.x-limit))
+                patch.data.update()
     print('RACE_TEAR',model,amount,'split_edges',cuts,'rubber_dabs',streaks,flush=True)

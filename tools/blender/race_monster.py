@@ -157,6 +157,14 @@ def _nose(scene,m,name,drop):
             a.hose([(2.812,s*.787,2.191),(2.812,s*1.094,2.237),
                     (2.812,s*1.132,2.192),(2.812,s*1.132,2.069)],.016,m.led,8)
             a.rod((2.809,s*.823,2.019),(2.809,s*.997,2.051),.015,m.amber)
+        if name=='Sawtooth':
+            # The rock guard is bolted to the lamp pod and leaves with it.
+            for j in range(4):
+                y=s*(.807+.101*j)
+                a.rod((2.855,y,2.002),(2.855,y,2.268),.014,m.black,8)
+            for z in (2.016,2.263):
+                a.hose([(2.716,s*.74,z),(2.853,s*.787,z),(2.853,s*1.127,z),
+                        (2.735,s*1.176,z)],.024,m.black,10)
         a.link(scene)
     p.link(scene)
     q=Part(name+' | Lower guard','Lip')
@@ -169,12 +177,14 @@ def _nose(scene,m,name,drop):
             q.rod((2.819,s*u,1.863),(2.846,s*u,1.863),.015,m.rim,6)
     if name=='Icebreaker':
         for s in (-1,1):
-            q.loft([[(2.932-.203*t+dx,s*1.153*t,1.864-.146*t+dz)
+            # Roll the plough's lower return forward of the leading shoulder
+            # as the 1.68 m tyre reaches full bump with steering applied.
+            q.loft([[(2.932-.111*t+dx,s*1.153*t,1.864-.07*t+dz)
                      for dx,dz in ((-.113,.134),(0,.109),(.027,.047),(.017,-.136),(-.098,-.103))]
                     for t in steps(12)],m.accent,flip=s<0)
             for k in range(1,6):
-                q.rod((2.886-.035*k,s*.18*k,1.821-.021*k),
-                      (2.973-.035*k,s*.18*k,1.821-.021*k),.019,m.rim,6)
+                q.rod((2.886-.018*k,s*.18*k,1.821-.011*k),
+                      (2.973-.018*k,s*.18*k,1.821-.011*k),.019,m.rim,6)
     q.link(scene)
 
 
@@ -432,12 +442,6 @@ def _sawtooth(p,m,h):
             y=(.118+.219*i)*s
             p.rod((-.817,y,2.339),(-.817,y,h),.043,m.black,10)
         p.box((-.823,s*.489,h+.021),(.209,.98,.088),m.accent,.026)
-        for j in range(4):
-            a=s*(.807+.101*j)
-            p.rod((2.855,a,2.002),(2.855,a,2.268),.014,m.black,8)
-        for z in (2.016,2.263):
-            p.hose([(2.716,s*.74,z),(2.853,s*.787,z),(2.853,s*1.127,z),
-                    (2.735,s*1.176,z)],.024,m.black,10)
     p.box((-1.803,0,2.358),(1.691,1.548,.085),m.alloy,.021)
     for j in range(-4,5):
         p.box((-1.807,.175*j,2.406),(1.623,.061,.033),m.ink,.009)

@@ -15,6 +15,11 @@ class ATrackLabPitCrew : public AActor
     GENERATED_BODY()
 
 public:
+    struct FToolActivity
+    {
+        double Wrench[2]{}, Cloth[2]{};
+    };
+    const FToolActivity& ToolActivity() const { return Tools; }
     ATrackLabPitCrew();
     bool Start();
     // Bay or vehicle ground transform in cm. Negative progress stages the team.
@@ -23,5 +28,6 @@ public:
     void Hide();
 
 private:
+    FToolActivity Tools;
     UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Pieces;
 };

@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 
 class UProceduralMeshComponent;
+class UStaticMesh;
 class UStaticMeshComponent;
 
 namespace TrackLab
@@ -14,6 +15,7 @@ struct FRaceWheel;
 class FRaceTyreVisuals
 {
 public:
+    static double SupportRadiusCm(const UStaticMesh& Mesh, int32 Corner, double CamberRad);
     void Update(int32 Corner, UStaticMeshComponent* Hub, const FRaceWheel& Wheel);
     void Reset();
 

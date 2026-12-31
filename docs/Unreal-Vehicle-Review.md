@@ -42,29 +42,29 @@ The GLB source uses metres. The pivot manifest uses centimetres in the vehicle f
 
 | ID | Model key | Source | Front cm | Rear cm | Meshes | Slots | Triangles | Remnants / flaps / calipers |
 |---|---|---|---|---|---:|---:|---:|---:|
-| 0/0 | Vela | [race_vela](../tools/blender/race_vela.py) | 172.5, 84, 36 | -172.5, 84, 36 | 36 | 258 | 331,824 | 0 / 0 / 4 |
-| 0/1 | Montier | [race_montier](../tools/blender/race_montier.py) | 172.5, 84, 36 | -172.5, 84, 36 | 37 | 245 | 242,864 | 0 / 0 / 4 |
-| 0/2 | Aster | [race_aster](../tools/blender/race_aster.py) | 172.5, 84, 36 | -172.5, 84, 36 | 37 | 259 | 332,794 | 0 / 0 / 4 |
-| 1/0 | GT | [gt_study](../tools/blender/gt_study.py) | 138, 84, 34 | -138, 84, 34 | 43 | 516 | 3,165,511 | 4 / 0 / 4 |
-| 1/1 | Volante | [race_volante](../tools/blender/race_volante.py) | 138, 84, 34 | -138, 84, 34 | 37 | 241 | 237,566 | 0 / 0 / 4 |
-| 1/2 | Mirage | [race_mirage](../tools/blender/race_mirage.py) | 138, 84, 34 | -138, 84, 34 | 37 | 261 | 310,474 | 0 / 0 / 4 |
+| 0/0 | Vela | [race_vela](../tools/blender/race_vela.py) | 172.5, 84, 36 | -172.5, 84, 36 | 40 | 274 | 338,844 | 4 / 0 / 4 |
+| 0/1 | Montier | [race_montier](../tools/blender/race_montier.py) | 172.5, 84, 36 | -172.5, 84, 36 | 41 | 261 | 250,938 | 4 / 0 / 4 |
+| 0/2 | Aster | [race_aster](../tools/blender/race_aster.py) | 172.5, 84, 36 | -172.5, 84, 36 | 41 | 275 | 339,790 | 4 / 0 / 4 |
+| 1/0 | GT | [gt_study](../tools/blender/gt_study.py) | 138, 84, 34 | -138, 84, 34 | 43 | 522 | 3,182,525 | 4 / 0 / 4 |
+| 1/1 | Volante | [race_volante](../tools/blender/race_volante.py) | 138, 84, 34 | -138, 84, 34 | 41 | 255 | 249,145 | 4 / 0 / 4 |
+| 1/2 | Mirage | [race_mirage](../tools/blender/race_mirage.py) | 138, 84, 34 | -138, 84, 34 | 41 | 277 | 311,099 | 4 / 0 / 4 |
 | 2/0 | Kessel | [race_kessel](../tools/blender/race_kessel.py) | 185, 100.8, 50 | -185, 100.8, 50 | 39 | 281 | 333,715 | 4 / 2 / 0 |
-| 2/1 | Ironvale | [race_ironvale](../tools/blender/race_ironvale.py) | 185, 100.8, 50 | -185, 100.8, 50 | 39 | 247 | 395,986 | 4 / 2 / 0 |
+| 2/1 | Ironvale | [race_ironvale](../tools/blender/race_ironvale.py) | 185, 100.8, 50 | -185, 100.8, 50 | 39 | 251 | 395,986 | 4 / 2 / 0 |
 | 2/2 | Boreal | [race_boreal](../tools/blender/race_boreal.py) | 185, 100.8, 50 | -185, 100.8, 50 | 39 | 261 | 298,977 | 4 / 2 / 0 |
-| 3/0 | Clio | [race_clio](../tools/blender/race_clio.py) | 128.95, 75.6, 30.9 | -128.95, 75.6, 30.9 | 37 | 230 | 366,971 | 0 / 0 / 4 |
-| 4/0 | M2 | [race_m2](../tools/blender/race_m2.py) | 134.65, 77.868, 32.5 | -134.65, 77.868, 32.5 | 37 | 241 | 402,521 | 0 / 0 / 4 |
-| 5/0 | Ridgeback | [race_ridgeback](../tools/blender/race_ridgeback.py) | 190, 135.5, 84 | -190, 135.5, 84 | 37 | 259 | 282,868 | 0 / 0 / 4 |
-| 5/1 | Nightjar | [race_monster](../tools/blender/race_monster.py) | 190, 135.5, 84 | -190, 135.5, 84 | 37 | 267 | 291,350 | 0 / 0 / 4 |
-| 5/2 | Breakwater | [race_monster](../tools/blender/race_monster.py) | 190, 135.5, 84 | -190, 135.5, 84 | 37 | 263 | 305,672 | 0 / 0 / 4 |
-| 5/3 | Firewatch | [race_monster](../tools/blender/race_monster.py) | 190, 135.5, 84 | -190, 135.5, 84 | 37 | 275 | 300,322 | 0 / 0 / 4 |
-| 5/4 | Copperhead | [race_monster](../tools/blender/race_monster.py) | 190, 135.5, 84 | -190, 135.5, 84 | 37 | 263 | 311,209 | 0 / 0 / 4 |
-| 5/5 | Icebreaker | [race_monster](../tools/blender/race_monster.py) | 190, 135.5, 84 | -190, 135.5, 84 | 37 | 263 | 295,187 | 0 / 0 / 4 |
-| 5/6 | Sandcat | [race_monster](../tools/blender/race_monster.py) | 190, 135.5, 84 | -190, 135.5, 84 | 37 | 269 | 292,686 | 0 / 0 / 4 |
-| 5/7 | Thunderhead | [race_monster](../tools/blender/race_monster.py) | 190, 135.5, 84 | -190, 135.5, 84 | 37 | 263 | 310,604 | 0 / 0 / 4 |
-| 5/8 | Sawtooth | [race_monster](../tools/blender/race_monster.py) | 190, 135.5, 84 | -190, 135.5, 84 | 37 | 263 | 305,347 | 0 / 0 / 4 |
-| 5/9 | WildComet | [race_monster](../tools/blender/race_monster.py) | 190, 135.5, 84 | -190, 135.5, 84 | 37 | 263 | 312,310 | 0 / 0 / 4 |
-| 6/0 | Apex | [race_apex](../tools/blender/race_apex.py) | 147, 96.6, 44.5 | -147, 96.6, 44.5 | 37 | 265 | 288,662 | 0 / 0 / 4 |
-| 7/0 | FunCup | [race_funcup](../tools/blender/race_funcup.py) | 120.5, 73.08, 28.8 | -120.5, 73.08, 28.8 | 37 | 255 | 337,967 | 0 / 0 / 4 |
+| 3/0 | Clio | [race_clio](../tools/blender/race_clio.py) | 128.95, 75.6, 30.9 | -128.95, 75.6, 30.9 | 41 | 246 | 379,691 | 4 / 0 / 4 |
+| 4/0 | M2 | [race_m2](../tools/blender/race_m2.py) | 134.65, 77.868, 32.5 | -134.65, 77.868, 32.5 | 41 | 253 | 413,814 | 4 / 0 / 4 |
+| 5/0 | Ridgeback | [race_ridgeback](../tools/blender/race_ridgeback.py) | 190, 135.5, 84 | -190, 135.5, 84 | 41 | 281 | 329,124 | 4 / 0 / 4 |
+| 5/1 | Nightjar | [race_monster](../tools/blender/race_monster.py) | 190, 135.5, 84 | -190, 135.5, 84 | 41 | 289 | 355,337 | 4 / 0 / 4 |
+| 5/2 | Breakwater | [race_monster](../tools/blender/race_monster.py) | 190, 135.5, 84 | -190, 135.5, 84 | 41 | 285 | 373,539 | 4 / 0 / 4 |
+| 5/3 | Firewatch | [race_monster](../tools/blender/race_monster.py) | 190, 135.5, 84 | -190, 135.5, 84 | 41 | 297 | 372,042 | 4 / 0 / 4 |
+| 5/4 | Copperhead | [race_monster](../tools/blender/race_monster.py) | 190, 135.5, 84 | -190, 135.5, 84 | 41 | 285 | 378,007 | 4 / 0 / 4 |
+| 5/5 | Icebreaker | [race_monster](../tools/blender/race_monster.py) | 190, 135.5, 84 | -190, 135.5, 84 | 41 | 285 | 369,385 | 4 / 0 / 4 |
+| 5/6 | Sandcat | [race_monster](../tools/blender/race_monster.py) | 190, 135.5, 84 | -190, 135.5, 84 | 41 | 291 | 357,936 | 4 / 0 / 4 |
+| 5/7 | Thunderhead | [race_monster](../tools/blender/race_monster.py) | 190, 135.5, 84 | -190, 135.5, 84 | 41 | 285 | 373,440 | 4 / 0 / 4 |
+| 5/8 | Sawtooth | [race_monster](../tools/blender/race_monster.py) | 190, 135.5, 84 | -190, 135.5, 84 | 41 | 285 | 370,446 | 4 / 0 / 4 |
+| 5/9 | WildComet | [race_monster](../tools/blender/race_monster.py) | 190, 135.5, 84 | -190, 135.5, 84 | 41 | 285 | 375,152 | 4 / 0 / 4 |
+| 6/0 | Apex | [race_apex](../tools/blender/race_apex.py) | 147, 96.6, 44.5 | -147, 96.6, 44.5 | 41 | 277 | 298,681 | 4 / 0 / 4 |
+| 7/0 | FunCup | [race_funcup](../tools/blender/race_funcup.py) | 120.5, 73.08, 28.8 | -120.5, 73.08, 28.8 | 41 | 271 | 346,695 | 4 / 0 / 4 |
 
 ### Windows preview lap evidence
 

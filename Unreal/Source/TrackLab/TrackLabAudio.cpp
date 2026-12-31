@@ -1,6 +1,7 @@
 #include "TrackLabAudio.h"
 
 #include "TrackLabDrive.h"
+#include "TrackLabPitCrew.h"
 #include "RaceSafety.h"
 #include "Components/AudioComponent.h"
 #include "Components/PrimitiveComponent.h"
@@ -63,10 +64,36 @@ FControls FControls::Read(const FRaceDynamics& Car, int32 Count, bool bCabin, do
         const double Scrub = Weight * Sliding * (bPaved ? 1. : .14) * (1. - .6 * W.Wetness);
         // Check the brake and rim too, so wheelspin cannot trigger a lock.
         // Slip changes sign when reversing.
-        const bool bLocked = W.BrakeN > 0. && Car.SpeedMps > 2. && std::abs(W.SlipRatio) > .92 &&
-                             std::abs(W.RimMps) < .08 * Car.SpeedMps;
-        if (bLocked) C.Locked[S] = std::max(C.Locked[S], Scrub);
+        const auto& Peak = W.PeakSlip;
+        const bool bPeakLock = Peak.bLocked && Peak.LoadN > 0. && Peak.SpeedMps > 2.;
+        const bool bLocked = W.BrakeN > 0. && Car.SpeedMps > 2. && (bPeakLock ||
+            (std::abs(W.SlipRatio) > .92 && std::abs(W.RimMps) < .08 * Car.SpeedMps));
+        if (bLocked)
+        {
+            // A 120 Hz lock may end before the last substep in this frame.
+            const double Rasp = bPeakLock ? Weight * Unit(Peak.SpeedMps / 6.) *
+                (bPaved ? 1. : .14) * (1. - .6 * W.Wetness) : Scrub;
+            C.Locked[S] = std::max(C.Locked[S], Rasp);
+        }
         else C.Skid[S] = std::max(C.Skid[S], Scrub);
+        const double Roll = bLocked ? 0. : Weight * Rolling * Unit(std::abs(W.RimMps) / 5.);
+        if (Roll > 0. && W.LockDamage > 0.)
+        {
+            // Signed spin relative to the worn patch, in the direction of travel.
+            constexpr double Cycle = 6.283185307179586;
+            const double Turns = (W.SpinRad - W.FlatSpotRad) * std::copysign(1.,W.RimMps) / Cycle;
+            C.Flats[I] = {Turns, std::abs(W.RimMps)/(Cycle * Car.Spec.WheelRadius * Rate),
+                          Roll * std::sqrt(Unit(W.LockDamage)) * (bPaved ? 1. : .35)};
+        }
+        // Off-road contact already has a surface sound. On hard ground,
+        // use the actual retained coverage as wet and dry tread clean up.
+        if (bPaved && Roll > 0. && W.Pickup.Total() > 0.f)
+        {
+            const double Soil = Roll * W.Pickup.Dirt;
+            C.Leaves[S] = Unit(std::hypot(C.Leaves[S],Roll * W.Pickup.Grass));
+            C.Mud[S] = Unit(std::hypot(C.Mud[S],Soil * W.Wetness));
+            C.Grit[S] = Unit(std::hypot(C.Grit[S],Soil * (1. - W.Wetness)));
+        }
         const double Contact = .5 * Weight * Rolling;
         C.Water[S] += Contact * W.Wetness;
         switch (W.Surface)
@@ -109,20 +136,134 @@ void FStrikes::Add(const FRaceImpact& Impact)
     Hit[S] = Unit(Hit[S] + Thud);
     Hit[1-S] = Unit(Hit[1-S] + .42 * Thud);
     Graze[S] = Unit(Graze[S] + Strength * Glancing);
-    if (Impact.bPanelReleased || Impact.bWheelReleased || Impact.bLampReleased || Impact.bGrilleReleased)
-        Loose[S] = Unit(Loose[S] + Strength);
+    // A surviving hinge creases the seam. Only a spawned part can tear free.
+    Tear[S] = std::max(Tear[S], .43 * std::sqrt(Unit(Impact.HingeJ / 5.)));
 }
 
-void FStrikes::Bounce(bool bRight, double ImpulseNs, double MassKg, double DistanceM)
+void FStrikes::Separate(EDebris Part, const FRaceImpact& Impact)
 {
-    // Ignore support impulses and coalesce multiple contact points from
-    // one bounce. Light lenses clink, heavier panels and wheels knock.
+    const int32 S = Impact.Corner & 1;
+    const double Strength = std::sqrt(Unit(Impact.LostJ / 48000.));
+    switch (Part)
+    {
+    case EDebris::Panel: Tear[S] = std::max(Tear[S], Strength); break;
+    case EDebris::Lens: Shards[S] = std::max(Shards[S], Strength); break;
+    case EDebris::Composite: Flap[S] = std::max(Flap[S], Strength); break;
+    case EDebris::Wheel:
+        Knock[S] = std::max(Knock[S], Strength);
+        Sheet[S] = std::max(Sheet[S], .45 * Strength);
+        break;
+    }
+}
+
+void FStrikes::Bounce(EDebris Part, bool bRight, double ImpulseNs, double MassKg, double DistanceM)
+{
+    // Coalesce contact points per voice and side. A bounce never replays
+    // the tearing or glass break, even if the body hits another barrier.
     if (!(MassKg > 0.) || !(ImpulseNs > .65 * MassKg)) return;
     const double Strength = Unit(ImpulseNs / std::sqrt(120. * MassKg)) / (1. + DistanceM*DistanceM / 196.);
-    const double Bright = Unit((7. - MassKg) / 7.);
     const int32 S = bRight ? 1 : 0;
-    Clink[S] = std::max(Clink[S], Strength * Bright);
-    Knock[S] = std::max(Knock[S], Strength * (1. - .65 * Bright));
+    switch (Part)
+    {
+    case EDebris::Panel: Sheet[S] = std::max(Sheet[S], Strength); break;
+    case EDebris::Lens: Clink[S] = std::max(Clink[S], Strength); break;
+    case EDebris::Composite: Flap[S] = std::max(Flap[S], Strength); break;
+    case EDebris::Wheel: Knock[S] = std::max(Knock[S], Strength); break;
+    }
+}
+
+double FGenerator::FResonance::Step(double Excitation, double Pitch, double Damping)
+{
+    Velocity += Pitch * (Excitation - Displacement - Damping * Velocity);
+    Displacement += Pitch * Velocity;
+    return Displacement;
+}
+
+void FGenerator::FDebrisSound::Trigger(const FStrikes& Events, int32 S)
+{
+    if (Events.Tear[S] + Events.Sheet[S] + Events.Shards[S] + Events.Clink[S] +
+        Events.Flap[S] + Events.Knock[S] <= 0.) return;
+    FramesLeft = Rate * 2;
+    Tear = std::max(Tear, Events.Tear[S]);
+    Rip = std::max(Rip, Events.Tear[S]);
+    Flap = std::max(Flap, Events.Flap[S]);
+    Sheet = std::max(Sheet, Events.Sheet[S]);
+    Shards = std::max(Shards, Events.Shards[S]);
+    Knock = std::max(Knock, Events.Knock[S]);
+    Clink = std::max(Clink, Events.Clink[S]);
+}
+
+double FGenerator::FDebrisSound::Step(double Noise, double Low, double Mid, int32 S)
+{
+    if (!FramesLeft) return 0.;
+    // Rivets give way in uneven bursts as the sheet relaxes. The
+    // resulting low ring is also excited by a panel striking the road.
+    if (std::abs(Noise) > .9991) Rip = Tear;
+    const double Tin = TinMode.Step((Rip + Sheet) * Noise, .047 + .026 * Tear, .038);
+    // Two inharmonic glass modes catch sparse, fading splinters.
+    const double Tick = std::abs(Noise) > .9984 ? Shards * Noise : 0.;
+    const double Glass = Lens.Step(Tick + .12 * Clink * Noise, .408 + .03 * S, .006)
+                       + Splinter.Step(.74 * Tick + .09 * Clink * Noise, .739 + .02 * S, .008);
+    const double Shell = ShellMode.Step(Flap * Noise, .104, .098);
+    const double Rubber = RubberMode.Step(Knock * Noise, .013, .106);
+    const double Sample = .31 * Tin + Rip * (.30 * Noise + .32 * Mid)
+                         + Sheet * (.27 * Mid + .09 * Noise)
+                         + .32 * Glass + (.20 * Clink + .14 * Shards) * (Noise - Mid)
+                         + .46 * Shell + Flap * (.38 * Mid + .12 * Noise)
+                         + .93 * Rubber + Knock * (1.8 * Low + .37 * Mid);
+    Clink *= .9993;
+    Tear *= .99986;
+    Rip *= .9968;
+    Sheet *= .99942;
+    Flap *= .99949;
+    Shards *= .99984;
+    Knock *= .99945;
+    // All envelopes are below the PCM16 noise floor by two seconds.
+    if (--FramesLeft == 0) *this = {};
+    return Sample;
+}
+
+void FGenerator::FRotation::Align(const FControls::FFlatSpot& Patch)
+{
+    if (Patch.Level <= 0.) { *this = {}; return; }
+    if (!bActive) Phase = Patch.Turns - std::floor(Patch.Turns);
+    else if (LastTurns != Patch.Turns) Error = std::remainder(Patch.Turns - Phase,1.);
+    LastTurns = Patch.Turns;
+    bActive = true;
+}
+
+double FGenerator::FRotation::Cross(const FControls::FFlatSpot& Patch)
+{
+    if (!bActive) return 0.;
+    // Steer gently toward each new physics snapshot. Jumping straight to
+    // its angle could count the same crossing twice at a buffer boundary.
+    const double Limit = Patch.Step * .2;
+    const double Correction = std::clamp(Error * .0005,-Limit,Limit);
+    Error -= Correction;
+    Phase += Patch.Step + Correction;
+    if (Phase < 1.) return 0.;
+    Phase -= 1.;
+    return Patch.Level;
+}
+
+double FGenerator::FPitTools::Step(const FControls& T, int32 S, double Noise, double Low, double Mid)
+{
+    // Continuous controls follow the current pose. No queued gun burst
+    // can fire after a cancelled stop or on return from the Workshop.
+    Cloth += (T.Cloth[S] > 0. ? .0016 : .005) * (T.Cloth[S] - Cloth);
+    Wrench += (T.Wrench[S] > 0. ? .003 : .005) * (T.Wrench[S] - Wrench);
+    double Sample = Cloth * (.38 * Low + .16 * Mid + .057 * (Noise - Mid));
+    if (Wrench > .00001)
+    {
+        Hammer += (19. + 16. * Wrench + 2. * S) / Rate;
+        if (Hammer >= 1.) Hammer -= 1.;
+        const double Pulse = std::max(0.,1. - 6. * Hammer);
+        const double Whirr = Air.Step(Noise,.154 + .104 * Wrench + .013 * S,.052);
+        Sample += Wrench * (.092 * Whirr + .064 * (Noise - Mid) + Pulse * (.72 * Mid + .24 * Noise));
+    }
+    else if (Wrench > 0.) { Wrench = Hammer = 0.; Air = {}; }
+    if (Cloth < .00001) Cloth = 0.;
+    return Sample;
 }
 
 void FGenerator::Render(const FControls& T, const FStrikes& Events, int16* Out, int32 Frames)
@@ -136,17 +277,16 @@ void FGenerator::Render(const FControls& T, const FStrikes& Events, int16* Out, 
     if (Rpm == 0.) Rpm = T.Rpm;
     if (Gear != 0 && Gear != T.Gear) Shift = 1.;
     Gear = T.Gear;
+    for (int32 I=0; I<4; ++I) Rotation[I].Align(T.Flats[I]);
     for (int32 S = 0; S < 2; ++S)
     {
         auto& C = Side[S];
         if (T.Gain <= 0.) continue;
         C.Hit = Unit(C.Hit + Events.Hit[S]);
-        C.Loose = Unit(C.Loose + Events.Loose[S]);
+        C.Pieces.Trigger(Events, S);
         C.Graze = Unit(C.Graze + Events.Graze[S]);
         C.Attack = Unit(C.Attack + Events.Attack[S]);
         C.Metal = Unit(C.Metal + Events.Metal[S]);
-        C.Knock = std::max(C.Knock, Events.Knock[S]);
-        C.Clink = std::max(C.Clink, Events.Clink[S]);
     }
     constexpr double Cycle = 6.283185307179586;
     for (int32 I = 0; I < Frames; ++I)
@@ -191,6 +331,14 @@ void FGenerator::Render(const FControls& T, const FStrikes& Events, int16* Out, 
             // lower rubber rasp under braking than the resonant slide above.
             const double Grit = std::abs(Noise) > .994 - .009 * Speed ? Noise : 0.;
             C.Stone += .41 * (Grit - C.Stone);
+            C.Leaves += .002 * (T.Leaves[S] - C.Leaves);
+            C.Mud += .002 * (T.Mud[S] - C.Mud);
+            C.Grit += .002 * (T.Grit[S] - C.Grit);
+            const double Pulse = std::max(Rotation[S].Cross(T.Flats[S]), Rotation[S+2].Cross(T.Flats[S+2]));
+            const double Tread = C.Tread.Step(24. * Pulse,.016,.155)
+                               + C.Leaves * (.30 * C.Low + .083 * C.Mid)
+                               + C.Mud * (.38 * C.Low + .06 * C.Mid + .26 * C.Stone)
+                               + C.Grit * (.08 * C.Mid + .96 * C.Stone);
             const double Road = .165 * C.Skid * C.Band + C.Locked * (.73 * C.Low + .32 * C.Mid + .036 * C.Band)
                               + C.Grass * (.75 * C.Low + .21 * C.Mid + .028 * Noise)
                               + C.Gravel * (.68 * C.Low + .19 * C.Mid + 1.3 * C.Stone)
@@ -216,20 +364,17 @@ void FGenerator::Render(const FControls& T, const FStrikes& Events, int16* Out, 
             C.Ring += Pitch * C.RingVelocity;
             const double Floor = C.Grind * (.46 * C.Low + .16 * C.Mid + .08 * (Noise - C.Mid) + .09 * C.Band)
                                + .42 * C.Ring + C.Plough * (.77 * C.Low + .13 * C.Mid + .32 * C.Stone);
-            const double Contact = C.Hit * (4.1 * C.Low + .48 * C.Mid) + .23 * C.Loose * (Noise - C.Mid)
+            const double Contact = C.Hit * (4.1 * C.Low + .48 * C.Mid)
                                  + Rasp * (.18 * (Noise - C.Mid) + .27 * (C.Mid - C.Low) + .13 * C.Squeal)
                                  + C.Attack * (.38 * Noise + .32 * C.Mid)
                                  + C.Metal * (.21 * C.Band + .31 * (C.Mid - C.Low))
-                                 + C.Clink * (.29 * (Noise - C.Mid) + .17 * C.Squeal)
-                                 + C.Knock * (1.8 * C.Low + .65 * C.Mid);
+                                 + C.Pieces.Step(Noise, C.Low, C.Mid, S);
             C.Attack *= .9987;
             C.Metal *= .99986;
-            C.Clink *= .9993;
             C.Hit *= .99979;
             C.Graze *= .99991;
-            C.Loose *= .999875;
-            C.Knock *= .99945;
-            const double Mix = Engine + (.21 * Load + .05 * Speed) * C.Mid + .97 * Shift * C.Low + Road + Patter + Contact + Floor;
+            const double Mix = Engine + (.21 * Load + .05 * Speed) * C.Mid + .97 * Shift * C.Low + Road + Tread
+                             + Patter + Contact + Floor + C.Tools.Step(T,S,Noise,C.Low,C.Mid);
             C.Cabin += .16 * (Mix - C.Cabin);
             const double Sample = Gain * (Mix + Cabin * (.81 * C.Cabin - Mix));
             *Out++ = static_cast<int16>(29600. * std::tanh(Sample));
@@ -257,10 +402,16 @@ void UTrackLabMotorWave::Strike(const TrackLab::FRaceImpact& Impact)
     if (Target.Gain > 0.) Pending.Add(Impact);
 }
 
-void UTrackLabMotorWave::Bounce(bool bRight, double ImpulseNs, double MassKg, double DistanceM)
+void UTrackLabMotorWave::Separate(TrackLab::MotorAudio::EDebris Part, const TrackLab::FRaceImpact& Impact)
 {
     FScopeLock Lock(&Guard);
-    if (Target.Gain > 0.) Pending.Bounce(bRight, ImpulseNs, MassKg, DistanceM);
+    if (Target.Gain > 0.) Pending.Separate(Part, Impact);
+}
+
+void UTrackLabMotorWave::Bounce(TrackLab::MotorAudio::EDebris Part, bool bRight, double ImpulseNs, double MassKg, double DistanceM)
+{
+    FScopeLock Lock(&Guard);
+    if (Target.Gain > 0.) Pending.Bounce(Part, bRight, ImpulseNs, MassKg, DistanceM);
 }
 
 int32 UTrackLabMotorWave::OnGeneratePCMAudio(TArray<uint8>& OutAudio, int32 NumSamples)
@@ -330,6 +481,14 @@ void ATrackLabAudio::Tick(float DeltaSeconds)
     const int32 Cylinders = (Id == TEXT("FunCup") || Id == TEXT("Clio")) ? 4 : bSix ? 6 : 8;
     auto Mix = TrackLab::MotorAudio::FControls::Read(Source->Car, Cylinders, Source->CameraMode == 3, Volume * .01);
     if (Id == TEXT("Vela")) Mix.Rain *= .45; // Open cockpit, no roof panel.
+    if (const auto* Crew = Source->ActiveCrew(); IsValid(Crew))
+    {
+        for (int32 S=0; S<2; ++S)
+        {
+            Mix.Wrench[S] = Crew->ToolActivity().Wrench[S];
+            Mix.Cloth[S] = Crew->ToolActivity().Cloth[S];
+        }
+    }
     Wave->Update(Mix);
 }
 
@@ -338,11 +497,21 @@ void ATrackLabAudio::Contact(const TrackLab::FRaceImpact& Hit)
     if (Wave && !bMuted && Volume > 0 && FApp::HasFocus()) Wave->Strike(Hit);
 }
 
-void ATrackLabAudio::WatchDebris(AActor* Piece)
+static TrackLab::MotorAudio::EDebris DebrisMaterial(const UPrimitiveComponent& Piece)
+{
+    using TrackLab::MotorAudio::EDebris;
+    if (Piece.ComponentHasTag(TEXT("Lens"))) return EDebris::Lens;
+    if (Piece.ComponentHasTag(TEXT("Composite"))) return EDebris::Composite;
+    if (Piece.ComponentHasTag(TEXT("Wheel"))) return EDebris::Wheel;
+    return EDebris::Panel;
+}
+
+void ATrackLabAudio::WatchDebris(AActor* Piece, const TrackLab::FRaceImpact& Hit)
 {
     if (!Wave || !IsValid(Piece)) return;
     if (auto* Body = Cast<UPrimitiveComponent>(Piece->GetRootComponent()))
     {
+        if (!bMuted && Volume > 0 && FApp::HasFocus()) Wave->Separate(DebrisMaterial(*Body), Hit);
         Body->SetNotifyRigidBodyCollision(true);
         Body->OnComponentHit.AddDynamic(this, &ATrackLabAudio::OnDebrisHit);
     }
@@ -358,7 +527,7 @@ void ATrackLabAudio::OnDebrisHit(UPrimitiveComponent* Piece, AActor*, UPrimitive
     const FVector Position = Piece->GetComponentLocation() * .01;
     const double X = Position.X - Car.X, Y = Position.Y - Car.Y;
     const bool bRight = Y * std::cos(Car.YawRad) - X * std::sin(Car.YawRad) > 0.;
-    Wave->Bounce(bRight, NormalImpulse.Size() * .01, Piece->GetMass(), std::hypot(X,Y));
+    Wave->Bounce(DebrisMaterial(*Piece), bRight, NormalImpulse.Size() * .01, Piece->GetMass(), std::hypot(X,Y));
 }
 
 void ATrackLabAudio::AdjustVolume(int32 DeltaPercent)

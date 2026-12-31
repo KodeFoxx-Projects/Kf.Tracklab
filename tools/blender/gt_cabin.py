@@ -79,8 +79,15 @@ def build_gt_cabin():
 
     group = "GT floor and bulkheads"
     pad(shell, -.18, 0, .159, 1.095, .739, .046)
-    loft(shell, [(.17,-1,0,.16,.71),(.40,-1.035,0,.151,.724),
-                 (.69,-1.09,0,.121,.70),(.735,-1.12,0,.088,.657)])
+    # Round the closed rear bulkhead inboard of the 305 mm tyre. Preserve
+    # its front return against the door liners and its full central spine.
+    levels = [(.17,-1,.16,.71),(.40,-1.035,.151,.724),
+              (.69,-1.09,.121,.70),(.735,-1.12,.088,.657)]
+    def bulkhead(x,y,z):
+        taper = max(0.,min(1.,(-x-.94)/.078))
+        return x,copysign(abs(y)-taper*max(0.,abs(y)-.658),y),z
+    shape = [oval(i*tau/32,.54) for i in range(32)]
+    sweep(shell,[[bulkhead(x+a*dx,b*dy,z) for a,b in shape] for z,x,dx,dy in levels])
     pad(suede, -1.212, 0, .713, .265, .655, .032)
     for side in (-1,1):
         loft(shell, [(.175,-.18,.71*side,.834,.03),(.38,-.16,.692*side,.81,.052),

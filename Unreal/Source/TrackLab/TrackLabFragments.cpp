@@ -149,6 +149,7 @@ int32 TrackLab::ReleaseRearFragments(UStaticMeshComponent& Rear, ERaceModel Mode
         Skin->SetCanEverAffectNavigation(false);
         Skin->SetupAttachment(Solid);
         const bool bWing = Model==ERaceModel::Vela;
+        Solid->ComponentTags.Add(bLens && !bWing ? TEXT("Lens") : TEXT("Composite"));
         Solid->SetBoxExtent(Fragments::MakeStrip(*Skin,Rear,Mount.Scale,Side,bLens,bWing));
         FVector Local = bLens ? Mount.Lens : Mount.Strip;
         Local.Y *= -Side;

@@ -103,6 +103,89 @@ def damage_glass(body, amount):
     return obj
 
 
+
+def _liner_damage(mesh,verts,n):
+    """The loaded tyre tears the moulded arch liner away from its clips."""
+    from pathlib import Path
+    from runpy import run_path
+    parts = run_path(str(Path(__file__).with_name('race_parts.py')))
+    p = parts['Part']('GT | Torn arch liner and cassette wiring')
+    finish = parts['finish']
+    resin = finish('GT | Exposed liner',(.049,.054,.058),.07,.75)
+    foil = finish('GT | Oxidised heat shield',(.345,.339,.312),.49,.62)
+    brass = finish('GT | Exposed braid',(.406,.235,.085),.49,.52)
+    alloy = bpy.data.materials['GT | Satin machined edge']
+    black = bpy.data.materials['GT | Flush window seal']
+    primer = bpy.data.materials['Impact scuff | Fractured primer']
+    mesh.materials[0] = resin
+    # Pressed foil attached to the aft return. Follow the actual liner
+    # stations, leaving room for the tyre with either steering direction.
+    rows = []
+    for i in range(2,31):
+        row = []
+        for j in range(3,12):
+            q = verts[n*i+j]
+            t = (i-2)/28
+            crease = max(0.,1.-abs(t-.36+.012*j)*7.)
+            foil_depth = .002+.003*(j in (4,8))+.009*crease
+            row.append(q+Vector((foil_depth,.0015,.002*math.cos(j))))
+        rows.append(row)
+    p.loft(rows,foil,closed=False,caps=False)
+    # A thin adhesive strip remains along the folded heat shield.
+    for i in (1,5,8):
+        p.hose([r[i] for r in rows],.0023,primer,6)
+    for i in (0,10,26):
+        a,b = rows[i][1],rows[i][-2]
+        p.rod(a,b,.0033,primer,6)
+        for pin in (a,b):
+            p.turn(pin,(1,0,0),[(-.009,.008),(.004,.008),(.006,.005)],alloy,8)
+    # The leading half has a belt folded out across the remains of the
+    # lamp cradle. Its split hem is visible edge-on from the front.
+    anchor = verts[-n*13+2]
+    ribbon = []
+    for dx,dy,dz,tilt in [(0,0,0,.03),(.029,-.015,.031,.18),
+                           (.097,-.039,.016,.33),(.139,-.043,.005,.55),
+                           (.16,-.022,-.026,1.08),(.153,.013,-.092,1.31)]:
+        row = []
+        for d,h in [(-.006,-.032),(.001,-.034),(.003,.035),(-.009,.031),
+                    (-.009,.029),(0,.032),(-.002,-.031),(-.006,-.03)]:
+            row.append(anchor+Vector((dx+h*math.sin(tilt),dy+d,dz+h*math.cos(tilt))))
+        ribbon.append(row)
+    p.loft(ribbon,foil,smooth=False)
+    p.hose([r[2] for r in ribbon[1:]],.0024,alloy,5)
+    for i in (1,3):
+        q = ribbon[i][1].lerp(ribbon[i][2],.54)
+        p.turn(q,(0,-1,0),[(-.009,.012),(.011,.013),(.015,.006)],black,10)
+        p.rod(q,q+Vector((0,-.018,0)),.005,alloy,6)
+    # Lamp harness stays clipped to the captive rail. A torn branch
+    # hangs beyond it with a two-piece strain relief and exposed copper.
+    root = ribbon[3][1]
+    wire = [root, root+Vector((.012,-.015,-.03)),Vector((1.924,-1.088,.224)),
+            Vector((1.939,-1.054,.167)),Vector((1.974,-1.018,.149)),
+            Vector((2.02,-.943,.155)),Vector((2.021,-.846,.19)),
+            Vector((1.981,-.812,.246)),Vector((1.938,-.763,.273))]
+    # Leave the torn branch straight near the plug. The two retained
+    # loops turn smoothly around the fasteners and across the cassette.
+    guide = [wire[0],*wire,wire[-1]]
+    curve = []
+    for a,b,c,d in zip(guide,guide[1:],guide[2:],guide[3:]):
+        for j in range(5):
+            t = j/5
+            curve.append(b+.5*t*(c-a+t*(2*a-5*b+4*c-d+t*(3*(b-c)+d-a))))
+    curve.append(wire[-1])
+    p.hose(curve,.007,black,8)
+    p.hose([q+Vector((.004,0,.006)) for q in curve[5:]],.0024,brass,6)
+    for i in (2,4,6):
+        p.turn(wire[i],wire[i+1]-wire[i-1],[(-.005,.009),(.006,.009)],primer,8)
+    end = wire[4]+Vector((.058,.01,-.029))
+    p.hose([wire[4],wire[4]+Vector((.019,0,-.017)),end],.005,black)
+    p.box(end,(.029,.025,.018),resin,.003)
+    p.box(end+Vector((.011,0,.007)),(.011,.018,.009),brass,.001)
+    for dz in (-.003,.003):
+        p.rod(end,end+Vector((.029,.009,dz)),.0016,brass,5)
+    p.link(bpy.context.scene)
+
+
 def damage_corner(scene, amount):
     """Pose a stationary damaged left corner after deform_front, once per copy.
 
@@ -152,7 +235,7 @@ def damage_corner(scene, amount):
 
     # The original wheelhouse has two vertices per arch station. Leave each
     # outer return fixed and fold the flexible inner liner clear of the wheel.
-    for liner in scene.objects:
+    for liner in list(scene.objects):
         if not liner.name.startswith("GT | Inner wheelhouse"):
             continue
         mesh = liner.data
@@ -180,6 +263,8 @@ def damage_corner(scene, amount):
                 verts.append(p)
         n = len(stations)
         faces = [(i,i+n,i+n+1,i+1) for i in range(len(verts)-n) if i%n!=n-1]
+        if amount>=.99:
+            _liner_damage(mesh,verts,n)
         mesh.clear_geometry()
         mesh.from_pydata(verts,[],faces)
         mesh.polygons.foreach_set('use_smooth',[True]*len(faces))

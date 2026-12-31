@@ -30,6 +30,7 @@ MONSTERS = ('Nightjar','Breakwater','Firewatch','Copperhead','Icebreaker','Sandc
             'Thunderhead','Sawtooth','WildComet')
 MODELS = ('GT','Ironvale','FunCup','Vela','Ridgeback','Clio','M2','Apex','Kessel','Boreal',
           'Montier','Aster','Volante','Mirage',*MONSTERS,'Brands','Pits','Wildlife','Crew')
+OFFROAD = ('Ridgeback',*MONSTERS)
 TRUCKS = ('Ironvale','Kessel','Boreal')
 BASE = ('Body','LampL','LampR','CornerL','CornerR','Lip','WheelFL','WheelFR','WheelRL','WheelRR')
 GLAZING = {'GT | Tinted polycarbonate','GT | Laminated windscreen','Solar glazing',
@@ -116,7 +117,7 @@ def components(model,crush,quadrants=None,right=False):
                 v.co = inv @ p
             obj.data.update()
     if crush:
-        script('race_tear')['tear'](scene,model,crush/.30,crush==.30,result['pivots'])
+        script('race_tear')['tear'](scene,model,crush/.30,crush==.30,result['pivots'],model in OFFROAD)
     return {'Body':(0,0,0),**result['pivots']}
 
 
@@ -359,8 +360,9 @@ class Asset:
         return index
 
     def material(self,mat,failed,loose=False):
-        if failed and self.model in ('FunCup',*TRUCKS) and mat.name in ('Brushed alloy','Machined lip'):
-            # Lose the sky-bright reflector after the cup car's lamp is struck.
+        if (failed and self.model in ('FunCup','Clio','M2','Volante','Mirage','Apex',*TRUCKS,*OFFROAD)
+                and mat.name in ('Brushed alloy','Machined lip')):
+            # Lose the sky-bright reflector after a lamp is struck.
             mat = bpy.data.materials['Gunmetal']
         record = finish(mat,failed)
         name = record['name']
@@ -447,28 +449,33 @@ class Asset:
         if quadrants and name.endswith('Body'):
             cut = quadrants['divide'](groups,'LR' if name=='Body' else 'L')
             for corner,pieces in cut.items():
-                if corner.startswith('R') and name!='Body':
+                if name!='Body' and (corner.startswith('R') or self.model=='Ironvale'):
                     # The optical material also serves the centre rain light.
                     # Keep its central triangles powered after a local impact.
                     for slot,chunks in list(pieces.items()):
                         record = self.doc['materials'][slot]
                         # The GT's clearcoated ruby cover reads as powered in
                         # daylight even when the underlying LED dies.
-                        if record['name'] not in ('Aero_running_light','Aero_ruby_lens','Tail_lens'):
+                        marker = record['name']=='Marker_lamp' and self.model in ('FunCup',*TRUCKS,*OFFROAD)
+                        if not marker and record['name'] not in ('Aero_running_light','Aero_ruby_lens','Tail_lens'):
                             continue
                         faces = np.concatenate(chunks)
                         outer = np.abs(faces[:,:,2].mean(axis=1))>.11
+                        if marker:
+                            # Keep roof beacons alive after the rear cluster fails.
+                            outer &= abs(faces[:,:,0].mean(axis=1))>(1.37 if self.model=='FunCup' else 2.45)
                         if not outer.any():
                             continue
                         if outer.all():
                             del pieces[slot]
                         else:
                             pieces[slot] = [faces[~outer]]
-                        dark = 'Broken_rear_optic'
+                        dark = 'Broken_marker' if marker else 'Broken_rear_optic'
                         if dark not in self.material_ids:
                             self.material_ids[dark] = len(self.doc['materials'])
+                            colour = [.056,.021,.003,1.] if marker else [.043,.003,.004,1.]
                             self.doc['materials'].append(dict(name=dark,doubleSided=True,
-                                pbrMetallicRoughness=dict(baseColorFactor=[.043,.003,.004,1.],
+                                pbrMetallicRoughness=dict(baseColorFactor=colour,
                                 metallicFactor=.21,roughnessFactor=.48)))
                         pieces[self.material_ids[dark]].append(faces[outer])
                 suffix = corner[0]+'R' if right else corner
@@ -482,8 +489,8 @@ class Asset:
                         if mat in ('Intake_shadow','Aero_dry_carbon'):
                             pieces[slot] = [fold(np.concatenate(chunks),mat=='Intake_shadow',
                                                  right,quadrants['halves'])]
-                if self.model in TRUCKS and name!='Body' and suffix.startswith('F'):
-                    fold = script('race_truck_impact')['fold']
+                if self.model in (*TRUCKS,*OFFROAD) and name!='Body' and suffix.startswith('F'):
+                    fold = script('race_truck_impact' if self.model in TRUCKS else 'race_monster_impact')['fold']
                     for slot,chunks in pieces.items():
                         mat = self.doc['materials'][slot]['name']
                         pieces[slot] = [fold(np.concatenate(chunks),self.model,mat,
@@ -859,11 +866,17 @@ def main():
         wall = script('gt_barrier')['build_barrier']()
         bpy.context.view_layer.update()
         asset.add('Barrier',wall.objects,(0,2.491292,0),bpy.context.evaluated_depsgraph_get())
-    if quadrants and model in ('GT',*TRUCKS):
+    if quadrants:
         bpy.ops.wm.read_factory_settings(use_empty=True)
-        build = (script('gt_remnants')['build'] if model=='GT'
-                 else script('race_truck_impact')['remnants'])
-        remnants = build(bpy.context.scene)
+        if model=='GT':
+            remnants = script('gt_remnants')['build'](bpy.context.scene)
+        elif model in (*TRUCKS,*OFFROAD):
+            build = script('race_truck_impact' if model in TRUCKS else 'race_monster_impact')['remnants']
+            remnants = build(bpy.context.scene)
+        else:
+            hubs = {k:tuple(cm*.01 for cm in asset.parts['Wheel'+k]['pivot'])
+                    for k in ('FL','FR','RL','RR')}
+            remnants = script('race_upright')['build'](bpy.context.scene,model,hubs)
         bpy.context.view_layer.update()
         deps = bpy.context.evaluated_depsgraph_get()
         for corner,obj in remnants.items():

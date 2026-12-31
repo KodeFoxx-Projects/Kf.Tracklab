@@ -26,7 +26,9 @@ Choose **Fun Cup 1.8**, **Brands Hatch Indy** and **Sunshine**. Select **Watch a
 | Start or end a workshop test | Menu | F5 |
 | Diagnostics | Press both sticks | F6 |
 
-Select **Settings** to adjust the theme, volume, mute or FPS counter. If the controller disconnects while driving, reconnect it, centre the stick and release the triggers and buttons before resuming. The keyboard can take over.
+Select **Settings** to adjust the theme, volume, mute or FPS counter. Choose **Controller** to set **Rumble** (off by default), then choose **Axis** to tune steering, LT or RT. **Dead zone** ignores movement near rest. **Full at** sets the travel needed for maximum input. A **Curve** above 1 softens small inputs. Use **Measure drift** with the control released for two seconds, then review and apply the suggestion or press Back. **Reset this axis** leaves the other two controls alone. This local profile applies across pads.
+
+If the controller disconnects while driving, reconnect it, centre the stick and release the triggers and buttons before resuming. The keyboard can take over.
 
 In the workshop, move a corner, change its radius, switch to **3D view** and test the result. **Save copy** writes a separate design. This preview uses its own profile. It does not import older saves.
 
@@ -34,13 +36,17 @@ In the workshop, move a corner, change its radius, switch to **3D view** and tes
 
 From the extracted folder in PowerShell, run `.\TrackLab.exe -TrackLabCar=GT -TrackLabTrial=offset -TrackLabCamera=2`. Watch the front corner and the car's path after the strike. Use **R** to drive again. **X** or **T** repeats the trial.
 
+To see the same hit at different severities, add `-TrackLabSpeed=9`, `-TrackLabSpeed=17` or `-TrackLabSpeed=43` (metres per second at launch). Use `-TrackLabCamera=1` for a closer view. For a glancing contact try `.\TrackLab.exe -TrackLabCar=GT -TrackLabTrial=rub -TrackLabSpeed=8 -TrackLabCamera=1 -TrackLabStrike=left`.
+
 ## Check performance
+
+**Settings → Test graphics** measures the stationary view for five seconds after warmup and can retry a lower preset. Keep current or apply the suggestion for this session. Driving in rain or traffic can cost more.
 
 From the extracted folder, run `.\TrackLab.exe -TrackLabCar=FunCup -TrackLabLayout=Indy -TrackLabTrial=lap -TrackLabBenchmark -TrackLabAuto -windowed -ResX=1920 -ResY=1080`. Keep the game in focus. After warm-up it measures five seconds at a time and retries at lower quality if necessary. Read the timestamped CSV in the game's `Saved/Benchmarks` folder. This short solo sample leaves your settings unchanged. Traffic, rain and impacts need separate checks.
 
 ## Scope and known limits
 
-This is a work in progress. The two Brands layouts, workshop loop, guided driving, weather and damage studies cover part of the planned game. Cars share components and some shapes. Crash visuals use authored stages and physical loose parts. Rear body damage has fewer detachable pieces. The full venue list, complete competition and replay modes, finished art, controller calibration and Mac build remain in development. The frame-rate target is 60 FPS and performance varies by hardware.
+This is a work in progress. The two Brands layouts, workshop loop, guided driving, weather and damage studies cover part of the planned game. Cars share components and some shapes. Crash visuals use authored stages and physical loose parts. Rear body damage has fewer detachable pieces. The full venue list, complete competition and replay modes, finished art, controller remapping and Mac build remain in development. The frame-rate target is 60 FPS and performance varies by hardware.
 
 For a reproducible report, include the revision from BUILD.txt, car, layout, weather, input device and the last action. Use a game-only screenshot without private information.
 

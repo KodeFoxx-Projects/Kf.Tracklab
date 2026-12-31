@@ -20,6 +20,7 @@ struct FSheet
     TArray<FVector2D> UV0;
     TArray<FLinearColor> Colors;
     TArray<int32> Indices;
+    TArray<uint8> Kerbs; // temporary per-triangle kerb facets for paint sections
 
     // Vertices arrive in metres, ordered from left to right then down the track.
     void Quad(FVector A, FVector B, FVector C, FVector D, FVector2D TA, FVector2D TB, FVector2D TC, FVector2D TD,
@@ -227,7 +228,7 @@ double ATrackLabCircuit::GroundZMetres(double X, double Y) const
 
 // Reuse the terrain's four-metre grid. Each link addresses the original
 // procedural mesh indices, without copying its vertex buffers or cooking traces.
-void ATrackLabCircuit::IndexSurface(int32 Section, int32 Start, int32 End)
+void ATrackLabCircuit::IndexSurface(int32 Section, int32 Start, int32 End, const TArray<uint8>* Kerbs)
 {
     using namespace TrackLab::Circuit;
     const auto* Sheet = CastChecked<UProceduralMeshComponent>(GetRootComponent())->GetProcMeshSection(Section);
@@ -243,26 +244,35 @@ void ATrackLabCircuit::IndexSurface(int32 Section, int32 Start, int32 End)
         const int32 MinY = FMath::Max(0,FMath::FloorToInt((Low.Y-Y0)/Cell));
         const int32 MaxX = FMath::Min(NX-1,FMath::FloorToInt((High.X-X0)/Cell));
         const int32 MaxY = FMath::Min(NY-1,FMath::FloorToInt((High.Y-Y0)/Cell));
+        // Pack four facet bits above the three section bits. No extra storage
+        // per road link. Zero means plain pavement, paint or grass.
+        const int32 Facet = Kerbs && Kerbs->IsValidIndex(I/3) ? (*Kerbs)[I/3] : 0;
+        const int32 Face = I*128+Facet*8+Section;
         for (int32 Row=MinY; Row<=MaxY; ++Row)
         for (int32 Col=MinX; Col<=MaxX; ++Col)
         {
             int32& Head = First[Row*NX+Col];
-            Head = Links.Add({I*8+Section,Head});
+            Head = Links.Add({Face,Head});
         }
     }
 }
 
-double ATrackLabCircuit::SurfaceZMetres(double X, double Y, bool* bPaved) const
+double ATrackLabCircuit::SurfaceZMetres(double X, double Y, bool* bPaved, TrackLab::FRaceWheel* Wheel) const
 {
     using namespace TrackLab::Circuit;
     if (bPaved) *bPaved = false;
+    if (Wheel)
+    {
+        Wheel->Surface = TrackLab::ERaceSurface::Grass;
+        Wheel->KerbHeightM = 0.;
+    }
     double Z = GroundZMetres(X,Y);
     const int32 I = FMath::FloorToInt((X-X0)/Cell), J = FMath::FloorToInt((Y-Y0)/Cell);
     if (First.IsEmpty() || I<0 || I>=NX || J<0 || J>=NY) return Z;
     auto* Mesh = CastChecked<UProceduralMeshComponent>(GetRootComponent());
     for (int32 K=First[J*NX+I]; K!=INDEX_NONE; K=Links[K].Next)
     {
-        const int32 Section = Links[K].Face%8, Index = Links[K].Face/8;
+        const int32 Section = Links[K].Face%8, Index = Links[K].Face/128;
         const auto* Sheet = Mesh->GetProcMeshSection(Section);
         const FVector& A = Sheet->ProcVertexBuffer[Sheet->ProcIndexBuffer[Index]].Position;
         const FVector& B = Sheet->ProcVertexBuffer[Sheet->ProcIndexBuffer[Index+1]].Position;
@@ -277,8 +287,47 @@ double ATrackLabCircuit::SurfaceZMetres(double X, double Y, bool* bPaved) const
         if (Height<Z) continue;
         Z = Height;
         if (bPaved) *bPaved = Section!=VergeSection;
+        if (Wheel)
+        {
+            const int32 Tri = Links[K].Face/8%16-1;
+            Wheel->Surface = Tri>=0 ? TrackLab::ERaceSurface::Kerb :
+                Section==VergeSection ? TrackLab::ERaceSurface::Grass : TrackLab::ERaceSurface::Asphalt;
+            // Quad indices are L,R,L then L,R,R. Interpolate only the
+            // raised crown, leaving bank and grade to the road profile.
+            const double BandT = U + (Tri%2 ? V : 0.);
+            Wheel->KerbHeightM = Tri<0 ? 0. : TrackLab::FRaceRoute::KerbHeightM((Tri/2+BandT)*.5625);
+        }
     }
     return Z;
+}
+
+TrackLab::FRaceContacts ATrackLabCircuit::Contacts() const
+{
+    return {this, [](const void* Source, TrackLab::FRaceDynamics& Car)
+    {
+        const auto* Circuit = static_cast<const ATrackLabCircuit*>(Source);
+        const double C = std::cos(Car.YawRad), S = std::sin(Car.YawRad);
+        // Project the same hub centres as PositionVehicle, including its
+        // road pitch and roll. A high axle on a steep grade can shift cm.
+        double Grade = 0., Cross = 0.;
+        for (const auto& W : Car.Wheels)
+        {
+            Grade += .25*W.Grade;
+            Cross += .25*W.CrossGrade;
+        }
+        const double CP = 1./std::sqrt(1.+Grade*Grade), CR = 1./std::sqrt(1.+Cross*Cross);
+        for (int32 I=0; I<4; ++I)
+        {
+            auto& W = Car.Wheels[I];
+            const double Setback = std::abs(W.ToeRad)*.25;
+            const double Axle = (I<2 ? 1. : -1.)*(.5*Car.Spec.Wheelbase-Setback);
+            const double Side = (I%2 ? .5 : -.5)*(Car.Spec.TrackWidth+Setback);
+            const double X = W.bWheelReleased ? W.Ground.LocalX :
+                CP*(Axle-Grade*CR*(Car.Spec.WheelRadius+Cross*Side));
+            const double Y = W.bWheelReleased ? W.Ground.LocalY : CR*(Side-Cross*Car.Spec.WheelRadius);
+            Circuit->SurfaceZMetres(Car.X+C*X-S*Y,Car.Y+S*X+C*Y,nullptr,&W);
+        }
+    }};
 }
 
 void ATrackLabCircuit::AddWoodland(UInstancedStaticMeshComponent* Trees) const
@@ -391,8 +440,13 @@ void ATrackLabCircuit::BeginPlay()
                             const double L = Left + K*.5625, R = L+.5625;
                             const double H0 = FRaceRoute::KerbHeightM(K*.5625);
                             const double H1 = FRaceRoute::KerbHeightM((K+1)*.5625);
-                            (N%2 ? White : Red).Quad(Edge(A.P,L,H0), Edge(A.P,R,H1), Edge(B.P,L,H0), Edge(B.P,R,H1),
-                                                     A.UV(L),A.UV(R),B.UV(L),B.UV(R));
+                            auto& PaintSheet = N%2 ? White : Red;
+                            PaintSheet.Quad(Edge(A.P,L,H0), Edge(A.P,R,H1), Edge(B.P,L,H0), Edge(B.P,R,H1),
+                                            A.UV(L),A.UV(R),B.UV(L),B.UV(R));
+                            const int32 EndTri = PaintSheet.Indices.Num()/3;
+                            PaintSheet.Kerbs.SetNumZeroed(EndTri);
+                            PaintSheet.Kerbs[EndTri-2] = uint8(1+2*K);
+                            PaintSheet.Kerbs[EndTri-1] = uint8(2+2*K);
                         }
                     }
                     // The outer skirt intersects the common terrain without any open seams.
@@ -474,8 +528,8 @@ void ATrackLabCircuit::BeginPlay()
     First.Init(INDEX_NONE,NX*NY);
     Links.Reset();
     Links.Reserve(2*Road.Indices.Num());
-    IndexSurface(White.Submit(Surface,TEXT("WarmWhite"),FLinearColor(.78f,.755f,.7f),false),0,WhiteEnd);
-    IndexSurface(Red.Submit(Surface,TEXT("SignalRed"),FLinearColor(.68f,.033f,.011f),false),0,RedEnd);
+    IndexSurface(White.Submit(Surface,TEXT("WarmWhite"),FLinearColor(.78f,.755f,.7f),false),0,WhiteEnd,&White.Kerbs);
+    IndexSurface(Red.Submit(Surface,TEXT("SignalRed"),FLinearColor(.68f,.033f,.011f),false),0,RedEnd,&Red.Kerbs);
     IndexSurface(Black.Submit(Surface,TEXT("Graphite"),FLinearColor(.028f,.034f,.045f),false),0,BlackEnd);
     IndexSurface(Pit.Submit(Surface,TEXT("PitApron"),FLinearColor(.16f,.155f,.14f),true),0,Pit.Indices.Num());
     IndexSurface(Road.Submit(Surface,TEXT("TrackSurface"),FLinearColor(.09f,.09f,.09f),true),0,Road.Indices.Num());

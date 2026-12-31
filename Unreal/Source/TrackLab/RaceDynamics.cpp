@@ -8,25 +8,25 @@ FRaceSpec FRaceSpec::For(ERaceModel Model)
     {
     case ERaceModel::Ironvale:
         return {5300., 3.16, 1.20, 0., 3.70, 2.016, .50, .585, .94, .94, .082,
-                810000., 24000., 46., 0., 650., 2600., 0., 10};
+                810000., 24000., 46., 0., 650., 2600., 0., 10, 2.1, .60, .135, 0.};
     case ERaceModel::FunCup:
         return {740., 1.925, .87, 0., 2.41, 1.4616, .288, .46, .43, 1.17, .058,
-                97000., 4600., 53., 703., 1000., 6800., 0., 5};
+                97000., 4600., 53., 703., 1000., 6800., 0., 5, 2.65, .67, .085, .34};
     case ERaceModel::Vela:
         return {798., 2.63, 1., 0., 3.45, 1.68, .36, .455, .30, 1.81, .024,
-                745000., 13500., 96., 49476., 3500., 15000., 0., 8};
+                745000., 13500., 96., 49476., 3500., 15000., 0., 8, 5., .78, .035, 0.};
     case ERaceModel::Ridgeback:
         return {5440., 2.85, 1.90, 0., 3.80, 2.71, .84, .50, 1.18, .92, .26,
-                1118500., 56500., 40., 0., 1100., 7800., .5, 2};
+                1118500., 56500., 40., 0., 1100., 7800., .5, 2, 1.65, .73, .45, .85};
     case ERaceModel::Clio:
         return {1120., 2.03, .90, .0945, 2.579, 1.512, .309, .625, .445, 1.26, .055,
-                149000., 7500., 62., 728., 950., 6800., 1., 5};
+                149000., 7500., 62., 728., 950., 6800., 1., 5, 2.5, .66, .090, .46};
     case ERaceModel::M2:
         return {1550., 2.23, .927, -.0385, 2.693, 1.55736, .325, .516, .495, 1.36, .05,
-                268000., 11000., 69.5, 4185., 950., 7100., 0., 7};
+                268000., 11000., 69.5, 4185., 950., 7100., 0., 7, 2.8, .68, .080, .16};
     case ERaceModel::Apex:
         return {1360., 2.35, 1.125, 0., 2.94, 1.932, .445, .46, .74, 1.08, .19,
-                447400., 10300., 58., 0., 1100., 7500., 0., 3};
+                447400., 10300., 58., 0., 1100., 7500., 0., 3, 1.9, .69, .315, .72};
     default:
         return {};
     }
@@ -73,16 +73,36 @@ struct SurfaceResponse
     EPickupSurface Pickup;
 };
 
-static SurfaceResponse SurfaceFor(ERaceSurface Surface)
+static SurfaceResponse SurfaceFor(ERaceSurface Surface, double Compliance = 0.)
 {
     switch (Surface)
     {
-    case ERaceSurface::Kerb:   return {.74, .80, EPickupSurface::Pavement};
+    case ERaceSurface::Kerb:   return {.74 + .26*Compliance, .80 - .64*Compliance, EPickupSurface::Pavement};
     case ERaceSurface::Grass:  return {.38, 2.4, EPickupSurface::Grass};
     case ERaceSurface::Dirt:   return {.57, .78, EPickupSurface::Dirt};
     case ERaceSurface::Gravel: return {.44, 4.7, EPickupSurface::Gravel};
     default:                   return {1., .16, EPickupSurface::Pavement};
     }
+}
+
+// The tyre follows the crown immediately. Only the sprung mass responds
+// through the damper. At rest on a raised strip the dynamic load vanishes.
+static void RideKerb(FRaceWheel& W, const FRaceSpec& S, double StaticN)
+{
+    const double Height = W.KerbHeightM;
+    if (Height==0. && W.RideM==0. && W.RideMps==0.) return;
+    const double Omega = 6.283185307179586 * S.RideHz;
+    const double Stroke = std::clamp(Height-W.RideM, -S.BumpTravelM, S.BumpTravelM);
+    const double Accel = Omega * (Omega * Stroke - 2. * S.Damping * W.RideMps);
+    W.RideMps += H * Accel;
+    W.RideM += H * W.RideMps;
+    if (std::abs(Height-W.RideM)<.00005 && std::abs(W.RideMps)<.001)
+    {
+        W.RideM = Height;
+        W.RideMps = 0.;
+    }
+    W.TravelM += Height - W.RideM;
+    W.LoadN = (std::max)(0., W.LoadN + StaticN * std::clamp(Accel / Gravity, -.25, 1.));
 }
 
 static void WorkTyre(FRaceWheel& W, EPickupSurface Surface, double Distance, double Water,
@@ -208,10 +228,11 @@ static void Damage(FRaceDynamics& Car, FRaceImpact Hit, double Side, double Fron
     Hit.PeakLoadN = Force;
     const FCrashZoneSpec Rail{40000. * Scale, 120000. * Scale, .30, 2000. * Scale};
     const FCrashZoneSpec Bracket{14000. * Scale, 40000. * Scale, .12, 400. * Scale};
-    // Two parallel attachments get distinct shares of the lost work. The rest
-    // remains with the barrier, friction and unmodelled internal deformation.
-    const auto A = W.Zone.Apply(Rail, .55 * Hit.LostJ, .76 * Force);
-    const auto B = W.PanelMount.Apply(Bracket, .10 * Hit.LostJ, .24 * Force);
+    // Game tuning. Reserve three quarters of normal work for the obstacle
+    // and other structure. The rail and outboard bracket cannot reuse any
+    // sliding loss, or spend more than their own remaining strokes.
+    const auto A = W.Zone.Apply(Rail, .15 * Hit.NormalJ, .76 * Force);
+    const auto B = W.PanelMount.Apply(Bracket, .10 * Hit.NormalJ, .24 * Force);
     Hit.AbsorbedJ = A.AbsorbedJ + B.AbsorbedJ;
     Hit.CrushM = W.Zone.CrushM;
     const double Local = Force / Scale;
@@ -226,10 +247,13 @@ static void Damage(FRaceDynamics& Car, FRaceImpact Hit, double Side, double Fron
     // the same impulse twice. The transfer saturates at full intrusion.
     const double Intrusion = std::clamp(W.Zone.CrushM / Rail.StrokeM, 0., 1.);
     const double LampN = Local * .066 * End * (std::max)(Lateral, Intrusion);
+    // The carrier tears its inboard attachment at 200 mm shortening.
+    // The underlying rail can keep folding after the skin is gone.
+    const bool bCarrierTorn = W.Zone.CrushM >= .20;
     Hit.bPanelReleased = W.Parts.Apply({
         LampN, SuspensionN,
         Front > 0. ? Local * End * (.24 - .10 * Lateral) : 0.,
-        0., A.bSeparatedNow, B.bSeparatedNow});
+        0., bCarrierTorn, B.bSeparatedNow});
     Hit.bLampReleased = bHadLamp && W.Parts.Lamp == ELampStage::Detached;
     Hit.bGrilleReleased = bHadGrille && W.Parts.Grille == EGrilleStage::Detached;
     if (Hit.Corner<2 && W.Parts.Panel==EPanelStage::Hanging)
@@ -237,7 +261,7 @@ static void Damage(FRaceDynamics& Car, FRaceImpact Hit, double Side, double Fron
         const V2 F = Axis(Car.YawRad);
         const V2 DeltaV = V2{Hit.NormalX,Hit.NormalY}*(Hit.ImpulseNs/S.MassKg);
         Hit.HingeJ = Car.FrontPanels[Hit.Corner].Strike(W.Parts,Hit.Corner==1,
-            DeltaV.Dot(F),DeltaV.Dot(F.Right()),Hit.LostJ-Hit.AbsorbedJ);
+            DeltaV.Dot(F),DeltaV.Dot(F.Right()),Hit.NormalJ-Hit.AbsorbedJ);
     }
     if (W.Parts.Suspension != ESuspensionStage::Intact)
     {
@@ -276,28 +300,66 @@ static double YawInertia(const FRaceSpec& S)
     return S.MassKg * (.223 * S.Wheelbase * S.Wheelbase + .12 * S.TrackWidth * S.TrackWidth);
 }
 
-// Representative damaged underside points measured on the eight chassis.
-// Ignore flexible mud flaps and the M2's bent rear skin.
-static FRaceFloorContact FloorPoint(ERaceModel Model, int I, ETruckBody Body)
+// Measured supports on damaged shells, sills, axles and retained hubs.
+// Each end has one primary point and up to four edges on a tilted chassis.
+// Coordinates in metres, mirrored at the centreline. Zero clearance ends a row.
+struct FSupport { double X, Y, Z; };
+struct FUnderbody { FSupport Front[5], Rear[5]; };
+
+static const FUnderbody& Underbody(ERaceModel Model, ERaceBody Body)
 {
-    struct Point { double X, Y, Z; };
-    static constexpr Point Floor[][2] = {
-        {{1.675,.714,.0723}, {-1.917,.897,.0357}}, // GT
-        {{2.6712,1.1138,.112}, {-3.0605,1.1533,.2195}}, // Ironvale
-        {{1.563,.488,.0695}, {-1.426,.579,.0677}}, // Fun Cup
-        {{2.519,.470,.0467}, {-1.866,.454,.0469}}, // Vela
-        {{1.960,.115,.615}, {-1.960,.115,.615}}, // Ridgeback
-        {{1.809,.664,.0845}, {-1.661,.768,.1154}}, // Clio
-        {{1.898,.599,.0613}, {-1.817,.672,.0531}}, // M2
-        {{1.506,.730,.295}, {-1.506,.730,.295}} // Apex
-    };
-    const unsigned Index = static_cast<unsigned>(Model);
-    static constexpr Point Kessel[] = {{2.6876,.629,.119}, {-3.012,1.1292,.201}};
-    static constexpr Point Boreal[] = {{2.62,.8014,.119}, {-2.6022,.7351,.0601}};
-    const Point* Points = Floor[Index < sizeof(Floor)/sizeof(Floor[0]) ? Index : 0];
-    if (Model==ERaceModel::Ironvale && Body==ETruckBody::Kessel) Points=Kessel;
-    if (Model==ERaceModel::Ironvale && Body==ETruckBody::Boreal) Points=Boreal;
-    const Point& P = Points[I/2];
+    static constexpr FUnderbody GT{
+        {{1.675,.714,.0723}}, {{-1.917,.897,.0357}}};
+    static constexpr FUnderbody Volante{
+        {{1.6755,.463,.05}}, {{-1.9005,.7822,.0399}}};
+    static constexpr FUnderbody Mirage{
+        {{.942,.9619,.0615},{1.9149,.5194,.0657}}, {{-1.8799,.7164,.058},{-1.9395,.5168,.058},{-.942,.9619,.0615}}};
+    static constexpr FUnderbody Ironvale{
+        {{2.6712,1.1138,.112},{2.782,.738,.112},{2.507,.878,.112},{2.595,1.125,.112},{2.618,.738,.112}},
+        {{-3.0605,1.1533,.2195}}};
+    static constexpr FUnderbody Kessel{
+        {{2.6876,.629,.119},{2.581,.629,.119}}, {{-3.012,1.1292,.201},{-1.154,1.1621,.17}}};
+    static constexpr FUnderbody Boreal{
+        {{2.62,.8014,.119},{2.74,.677,.119}}, {{-2.6022,.7351,.0601}}};
+    static constexpr FUnderbody FunCup{
+        {{1.563,.488,.0695},{.8398,.8225,.081},{1.5628,-.4878,.0695}},
+        {{-1.426,.579,.0677},{-1.4514,.2111,.0652},{-1.4585,-.5773,.0645}}};
+    static constexpr FUnderbody Vela{
+        {{2.519,.470,.0467},{.441,.8177,.052}},
+        {{-1.866,.454,.0469},{-2.361,0.,.046}}};
+    static constexpr FUnderbody Montier{
+        {{1.725,.702,.075},{.517,0.,.074}}, {{-1.725,.702,.075}}};
+    static constexpr FUnderbody Aster{
+        {{2.4738,.396,.049}}, {{-.957,.8289,.0744},{-.182,.8264,.0686},{-.182,.7441,.0668},{-2.1035,.1795,.0885},{-.7184,.5879,.0688}}};
+    static constexpr FUnderbody Ridgeback{
+        {{1.90,0.,.595},{1.963,0.,.603},{1.90,.83,.685},{1.93,.83,.688},{1.90,1.061,.79}},
+        {{-1.90,0.,.595},{-1.963,0.,.603},{-1.90,.83,.685},{-1.93,.83,.688},{-1.90,1.061,.79}}};
+    static constexpr FUnderbody Clio{
+        {{1.809,.664,.0845},{1.8284,.5779,.0841}},
+        {{-1.661,.768,.1154},{-1.932,.156,.1064},{-.806,.9,.1095}}};
+    static constexpr FUnderbody M2{
+        {{1.898,.599,.0613}}, {{-1.8503,.8447,.058},{-1.9277,.7538,.058}}};
+    static constexpr FUnderbody Apex{
+        {{1.506,.730,.295},{1.519,.707,.295},{1.483,.743,.295}},
+        {{-1.506,.730,.295},{-1.519,.707,.295},{-1.483,.743,.295}}};
+    switch (Model)
+    {
+    case ERaceModel::GT: return Body==ERaceBody::Volante ? Volante : Body==ERaceBody::Mirage ? Mirage : GT;
+    case ERaceModel::Ironvale: return Body==ERaceBody::Kessel ? Kessel : Body==ERaceBody::Boreal ? Boreal : Ironvale;
+    case ERaceModel::Vela: return Body==ERaceBody::Montier ? Montier : Body==ERaceBody::Aster ? Aster : Vela;
+    case ERaceModel::FunCup: return FunCup;
+    case ERaceModel::Ridgeback: return Ridgeback;
+    case ERaceModel::Clio: return Clio;
+    case ERaceModel::M2: return M2;
+    case ERaceModel::Apex: return Apex;
+    default: return GT;
+    }
+}
+
+static FRaceFloorContact FloorPoint(ERaceModel Model, int I, ERaceBody Body)
+{
+    const auto& Floor = Underbody(Model,Body);
+    const auto& P = I<2 ? Floor.Front[0] : Floor.Rear[0];
     return {P.X, I%2 ? P.Y : -P.Y, P.Z};
 }
 
@@ -318,38 +380,23 @@ static void DragFloor(FRaceDynamics& Car, int Count, V2& Force, double& Torque, 
             Height -= Influence(S,W.Ground,J) * (Car.Wheels[J].TravelM - Car.Wheels[J].KerbHeightM);
         return Height;
     };
-    // On a tilted cab the outer sill or the opposite end of the bent beam
-    // can touch first. Keep one support per lost wheel and use the lowest
-    // measured point. Rubber flaps and intact suspension carry no extra load.
-    if (Car.TruckBody!=ETruckBody::None)
+    // Each lost wheel still carries only one support. A 0.1 mm margin
+    // keeps equal-height edges from switching back and forth at rest.
+    const auto& Floor = Underbody(Car.Chassis,Car.BodyVariant);
+    for (int I=0; I<4; ++I)
     {
-        for (int I=0; I<4; ++I)
+        auto& W=Car.Wheels[I];
+        if (!W.bWheelReleased) continue;
+        auto& G=W.Ground;
+        for (const auto& P : I<2 ? Floor.Front : Floor.Rear)
         {
-            auto& W=Car.Wheels[I];
-            if (!W.bWheelReleased) continue;
-            auto& G=W.Ground;
-            const auto Try = [&](double X, double Y, double Z)
-            {
-                Y = I%2 ? Y : -Y;
-                const double Delta = (X-G.LocalX)*Car.PitchRad-(Y-G.LocalY)*Car.RollRad;
-                if (Z-G.ClearanceM+Delta>=-.0001) return;
-                G.LocalX=X; G.LocalY=Y; G.ClearanceM=Z;
-            };
-            const auto Base=FloorPoint(ERaceModel::Ironvale,I,Car.TruckBody);
-            Try(Base.LocalX,std::abs(Base.LocalY),Base.ClearanceM);
-            if (Car.TruckBody==ETruckBody::Ironvale && I<2)
-            {
-                Try(2.782,.738,.112);
-                Try(2.507,.878,.112);
-                Try(2.595,1.125,.112);
-                Try(2.618,.738,.112);
-            }
-            if (Car.TruckBody==ETruckBody::Kessel)
-            {
-                if (I<2) Try(2.581,.629,.119);
-                else Try(-1.154,1.1621,.17);
-            }
-            if (Car.TruckBody==ETruckBody::Boreal && I<2) Try(2.74,.677,.119);
+            if (P.Z==0.) break;
+            // A crossmember can ground at its intact end on diagonal loss.
+            if (P.Y<0. && Car.Wheels[I^1].bWheelReleased) continue;
+            const double Y = I%2 ? P.Y : -P.Y;
+            const double Delta = (P.X-G.LocalX)*Car.PitchRad-(Y-G.LocalY)*Car.RollRad;
+            if (P.Z-G.ClearanceM+Delta>=-.0001) continue;
+            G.LocalX=P.X; G.LocalY=Y; G.ClearanceM=P.Z;
         }
     }
     // Drop unsupported corners under gravity and project penetrations back
@@ -507,7 +554,7 @@ struct BodyState
 };
 
 static void Report(const BodyState& Body, const Contact& Hit, V2 Before, double OldSpin,
-                   double Closing, double Impulse, double Lost, bool bVehicle)
+                   double Closing, double Impulse, double Lost, double Normal, bool bVehicle)
 {
     FRaceDynamics& Car = *Body.Car;
     const V2 Arm = Hit.Point - Body.Position;
@@ -531,6 +578,7 @@ static void Report(const BodyState& Body, const Contact& Hit, V2 Before, double 
         Event.ClosingMps = Closing;
         Event.ImpulseNs = Impulse * Share;
         Event.LostJ = Lost * Share;
+        Event.NormalJ = Normal * Share;
         Damage(Car, Event, Side, Front, Launch, OldSpin);
     }
 }
@@ -624,11 +672,14 @@ static void Resolve(BodyState& A, BodyState& B, Contact Hit)
     // Approximate crush compliance as inverse mass and divide that budget once.
     const V2 Mean = (VA-VB + A.At(RA)-B.At(RB)) * .5;
     const double Lost = (std::max)(0., -Push.Dot(Mean));
-    Report(A, Hit, VA, SpinA, Closing, Impulse, Lost * (A.InvMass / M), B.Car != nullptr);
+    // Normal impulse times mean closing speed. Bound it by the actual
+    // kinetic loss even if friction exchanges work between the axes.
+    const double Normal = std::clamp(-Impulse*Mean.Dot(N),0.,Lost);
+    Report(A, Hit, VA, SpinA, Closing, Impulse, Lost * (A.InvMass / M), Normal * (A.InvMass / M), B.Car != nullptr);
     if (B.Car)
     {
         Hit.Normal = N * -1.;
-        Report(B, Hit, VB, SpinB, Closing, Impulse, Lost * (B.InvMass / M), true);
+        Report(B, Hit, VB, SpinB, Closing, Impulse, Lost * (B.InvMass / M), Normal * (B.InvMass / M), true);
     }
 }
 
@@ -679,11 +730,12 @@ static void Move(FRaceDynamics& Car, FRaceWalls WallsA, FRaceDynamics* Other = n
 }
 }
 
-void FRaceDynamics::Reset(ERaceModel Model, double StartX, double StartY, double HeadingRad, ETruckBody Body)
+void FRaceDynamics::Reset(ERaceModel Model, double StartX, double StartY, double HeadingRad, ERaceBody Body)
 {
     *this = {};
+    Chassis = Model;
     Spec = FRaceSpec::For(Model);
-    TruckBody = Model==ERaceModel::Ironvale ? Body : ETruckBody::None;
+    BodyVariant = Body;
     X = StartX;
     Y = StartY;
     YawRad = HeadingRad;
@@ -721,9 +773,7 @@ void FRaceDynamics::Repair()
         {
             W.RimMps = ForwardMps;
             W.TravelM = 0.;
-            W.Ground = TruckBody==ETruckBody::None ?
-                FRaceFloorContact{W.Ground.LocalX,W.Ground.LocalY,W.Ground.ClearanceM} :
-                RacePhysics::FloorPoint(ERaceModel::Ironvale,I,TruckBody);
+            W.Ground = RacePhysics::FloorPoint(Chassis,I,BodyVariant);
         }
         W.bWheelReleased = false;
         W.DriveScale = 1.;
@@ -742,13 +792,15 @@ void FRaceDynamics::BeginFrame()
     }
 }
 
-void FRaceDynamics::Advance(double FrameSeconds, const FRaceInput& Input, const FRaceBarrier* Barriers, int Count)
+void FRaceDynamics::Advance(double FrameSeconds, const FRaceInput& Input, const FRaceBarrier* Barriers, int Count,
+                            FRaceContacts Contacts)
 {
     BeginFrame();
     if (!std::isfinite(FrameSeconds) || FrameSeconds <= 0.) return;
     PendingSeconds += (std::min)(.25, FrameSeconds);
     while (PendingSeconds + 1.e-12 >= StepSeconds)
     {
+        Contacts(*this);
         IntegrateForces(Input);
         RacePhysics::Move(*this, {Barriers, Count});
         PendingSeconds -= StepSeconds;
@@ -756,7 +808,8 @@ void FRaceDynamics::Advance(double FrameSeconds, const FRaceInput& Input, const 
 }
 
 void FRaceDynamics::AdvancePair(double FrameSeconds, FRaceDynamics& A, const FRaceInput& InputA,
-                                FRaceDynamics& B, const FRaceInput& InputB, FRaceWalls WallsA, FRaceWalls WallsB)
+                                FRaceDynamics& B, const FRaceInput& InputB, FRaceWalls WallsA, FRaceWalls WallsB,
+                                FRaceContacts Contacts)
 {
     A.BeginFrame();
     B.BeginFrame();
@@ -764,6 +817,8 @@ void FRaceDynamics::AdvancePair(double FrameSeconds, FRaceDynamics& A, const FRa
     A.PendingSeconds += (std::min)(.25, FrameSeconds);
     while (A.PendingSeconds + 1.e-12 >= StepSeconds)
     {
+        Contacts(A);
+        Contacts(B);
         A.IntegrateForces(InputA);
         B.IntegrateForces(InputB);
         RacePhysics::Move(A, WallsA, &B, WallsB);
@@ -789,12 +844,11 @@ void FRaceDynamics::IntegrateForces(const FRaceInput& Input)
     const double Mass = S.MassKg;
     const double Inertia = YawInertia(S);
     const double Speed = std::abs(ForwardMps);
-    double Grade = 0., CrossGrade = 0., MeanKerb = 0.;
+    double Grade = 0., CrossGrade = 0.;
     for (const auto& W : Wheels)
     {
         Grade += .25 * W.Grade;
         CrossGrade += .25 * W.CrossGrade;
-        MeanKerb += .25 * W.KerbHeightM;
     }
     const double Weight = Mass * Gravity / std::sqrt(1. + Grade * Grade + CrossGrade * CrossGrade);
     const double Aero = S.AeroAtTopN * (Speed / S.TopMps) * (Speed / S.TopMps);
@@ -832,13 +886,13 @@ void FRaceDynamics::IntegrateForces(const FRaceInput& Input)
         const double StaticN = Weight * .5 * (bFront ? S.FrontShare : 1. - S.FrontShare);
         if (!W.bWheelReleased)
         {
-            const double BumpN = .55 * Weight * .25 * (W.KerbHeightM - MeanKerb) / S.SagM;
-            W.LoadN = (std::max)(0., W.LoadN + BumpN);
             W.TravelM = std::clamp((W.LoadN / StaticN - 1.) * S.SagM, -S.SagM, 1.6 * S.SagM);
+            RideKerb(W,S,StaticN);
         }
         else
         {
             ++Missing;
+            W.RideM = W.RideMps = 0.;
             W.Ground.LoadN = CornerLoad;
             W.GripN = W.SlipRatio = W.SlipAngleRad = W.SlipWorkJ = W.LongitudinalN = W.LateralN = 0.;
             W.DriveN = W.BrakeN = W.HubDragN = 0.;
@@ -849,7 +903,7 @@ void FRaceDynamics::IntegrateForces(const FRaceInput& Input)
         const double Reference = (std::max)(2., std::abs(Along));
         W.SlipAngleRad = std::atan2(Across, Reference);
         const double Alignment = std::clamp(1. - 1.5 * std::abs(W.CamberRad), .25, 1.);
-        const auto Surface = SurfaceFor(W.Surface);
+        const auto Surface = SurfaceFor(W.Surface,S.KerbCompliance);
         const double Water = std::clamp(W.Wetness, 0., 1.);
         const double Slick = W.WaterFactor();
         const double GripN = W.LoadN * S.Grip * std::clamp(W.SurfaceGrip, 0., 2.) *

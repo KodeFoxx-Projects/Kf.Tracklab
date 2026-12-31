@@ -77,6 +77,32 @@ bool FTrackLabProgressiveImpact::RunTest(const FString&)
     return !HasAnyErrors();
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTrackLabImpactWork, "TrackLab.Crash.OffsetWork",
+    EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FTrackLabImpactWork::RunTest(const FString&)
+{
+    using namespace TrackLab;
+    const FRaceBarrier Stack{1,0.,-1.92,.4115,1.5,-.75};
+    FRaceDynamics Car;
+    double PreviousM = 0.;
+    for (double Speed : {9.,17.,43.})
+    {
+        Car.Reset(ERaceModel::GT,-30.);
+        Car.SetSpeed(Speed);
+        for (int I=0; I<480 && Car.Impacts.empty(); ++I) Car.Advance(Car.StepSeconds,{.10},&Stack,1);
+        if (!TestTrue(TEXT("One offset strike"), Car.Impacts.size()==1)) return false;
+        const auto& Hit = Car.Impacts.front();
+        TestTrue(TEXT("Rail shortening progresses across the three launch speeds"), Hit.CrushM>PreviousM+.01);
+        PreviousM = Hit.CrushM;
+        TestTrue(TEXT("Plastic and hinge work exclude sliding loss"),
+                 Hit.NormalJ<Hit.LostJ && Hit.AbsorbedJ+Hit.HingeJ<=Hit.NormalJ);
+        TestTrue(TEXT("Skin can tear before the underlying rail bottoms"),
+                 Hit.bPanelReleased==(Speed>=17.) && Hit.bWheelReleased==(Speed>=43.));
+    }
+    return !HasAnyErrors();
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTrackLabDamagePose, "TrackLab.Crash.DamagePose",
     EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
 

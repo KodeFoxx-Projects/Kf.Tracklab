@@ -436,6 +436,17 @@ def deform_front(scene, crush_m, separated, sample=None, quadrants=None):
     for obj in list(scene.objects):
         if obj.type != 'MESH' or not obj.data.vertices or obj.name[:3] in {'FL_', 'FR_', 'RL_', 'RR_'}:
             continue
+        if separated and obj.name.startswith('GT | Rocker blade'):
+            # Fold the small kick-up ahead of the door where the tyre
+            # has caught it. The sill mounts and the low support stay put.
+            for v in obj.data.vertices:
+                x,y,z = v.co
+                if x>.746 and y<-.88 and z>.086:
+                    f = ((x-.746)/.25)**2 * min(1.,(z-.086)/.021)
+                    v.co.x -= .047*f
+                    v.co.y -= .044*f
+                    v.co.z += .036*f
+            obj.data.update()
         if max((obj.matrix_world @ Vector(v)).x for v in obj.bound_box) <= 1.48:
             continue
         if obj.data.users > 1:

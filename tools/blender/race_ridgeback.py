@@ -66,6 +66,7 @@ def _wheel(scene,m,key,pos,tyre='RIDGEBACK'):
     p.turn(pos,axis,[(.336,.068),(.36,.065)],m.rim,24)
     p.link(scene)
     hub = Part('Brake'+key,'Brake'+key)
+    hub.turn((x,.614*sign,.84),axis,[(0,.048),(.06,.064)],m.black,18)
     hub.turn((x,.674*sign,.84),axis,[(0,.141),(.091,.172),(.14,.211),(.341,.194),
                                             (.418,.119),(.541,.081)],m.black,36)
     hub.turn((x,.77*sign,.84),axis,[(0,.209),(.046,.21),(.059,.19)],m.alloy,32)
@@ -124,8 +125,8 @@ def _underframe(scene,m):
         x = end*1.9
         # Route the long-travel hardpoints inboard of the swept 1.68 m
         # tyres. The outboard reduction hub pivots with the brake carrier.
-        axle.turn((x,0,.84),(0,1,0),[(-.681,.043),(-.577,.093),(-.506,.094),
-                  (.506,.094),(.577,.093),(.681,.043)],m.black,18)
+        axle.turn((x,0,.84),(0,1,0),[(-.622,.043),(-.577,.093),(-.506,.094),
+                  (.506,.094),(.577,.093),(.622,.043)],m.black,18)
         axle.turn((x,0,.84),(0,1,0),[(-.372,.095),(-.27,.146),(-.115,.233),
                                     (0,.245),(.115,.233),(.27,.146),(.372,.095)],m.alloy,24)
         axle.turn((x,0,.84),(end,0,0),[(.167,.167),(.205,.153),(.223,.118)],m.black,24)
@@ -152,8 +153,8 @@ def _underframe(scene,m):
                 _dampers(axle,m,a,b)
                 axle.rod((b[0],s*.476,2.245),(b[0],s*.411,2.038),.048,m.black)
             axle.rod((x*.762,s*.545,1.695),(x*.762,s*.545,2.115),.052,m.alloy)
-            axle.hose([(x*.762,s*.545,1.708),(x*.781,s*.599,1.637),
-                       (x*.815,s*.622,1.62),(x*.89,s*.581,1.746)],.011,m.ink,6)
+            axle.hose([(x*.762,s*.545,1.708),(x*.781,s*.552,1.637),
+                       (x*.815,s*.534,1.62),(x*.89,s*.509,1.746)],.011,m.ink,6)
     axle.link(scene)
 
 
@@ -374,7 +375,11 @@ def _deform(scene,crush,separated):
                 v.co.y -= crush*w*(.09+.394*ridge-.217*fold)
                 v.co.z += crush*w*(.813*ridge-.426*fold-.217)
                 if group=='Lip':
-                    v.co.z-=.479*crush*w
+                    v.co.z+=.089*crush*w
+                    if obj.name.startswith('Icebreaker'):
+                        # The blade rotates up on its hitch when the left
+                        # mount folds. The stamped lower edge clears the tyre.
+                        v.co.z+=1.02*crush*w
         obj.data.update()
 
 

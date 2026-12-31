@@ -20,7 +20,8 @@ public:
     // Sample the grass triangles for scenery placement in venue metres.
     double GroundZMetres(double X, double Y) const;
     // Visible top surface, including markings, pits, kerbs, verge and both layouts.
-    double SurfaceZMetres(double X, double Y, bool* bPaved = nullptr) const;
+    double SurfaceZMetres(double X, double Y, bool* bPaved = nullptr, TrackLab::FRaceWheel* Wheel = nullptr) const;
+    TrackLab::FRaceContacts Contacts() const;
     void AddWoodland(UInstancedStaticMeshComponent* Trees) const;
     void NearbyBarriers(const TrackLab::FRaceDynamics& Car, TArray<TrackLab::FRaceBarrier>& Out) const;
 
@@ -31,5 +32,5 @@ private:
     TArray<int32> First;
     TArray<FFaceLink> Links;
     int32 VergeSection = INDEX_NONE;
-    void IndexSurface(int32 Section, int32 Start, int32 End);
+    void IndexSurface(int32 Section, int32 Start, int32 End, const TArray<uint8>* Kerbs = nullptr);
 };

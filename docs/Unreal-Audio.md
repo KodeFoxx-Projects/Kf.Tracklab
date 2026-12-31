@@ -9,7 +9,7 @@
 - Rain patter follows the same wetness used for visible rain, even at rest. It recedes with speed as tyre spray rises. The open Vela cockpit receives less patter. The Workshop keeps the wheels dry.
 - Energy loss sets the thump, peak load sharpens its attack and the struck corner sets the stereo balance. The range tyre stack is damped. Circuit steel rails ring, the pit wall hits harder and another vehicle has a shorter, softer edge. These are sound profiles for the known obstacle IDs.
 - The [contact solver](../Unreal/Source/TrackLab/RaceDynamics.cpp) reports peak sliding friction power on each side per frame, even below the damage threshold. The scrape fades when sliding stops. Tyre skid and lock remain independent.
-- Loose parts use Chaos hit notifications. Normal impulse, part mass, side and distance shape each bounce. Low support impulses are ignored. The earlier fixed 125 ms knock has been removed.
+- Loose parts use Chaos hit notifications. Normal impulse, part mass, side and distance shape each bounce. Low support impulses are ignored. A bounce never repeats the original tear or shatter.
 - Mute, focus loss and blocked controls fade the current mix and discard pending strikes. Keeping the last engine state during the fade avoids a false shift into first gear.
 
 ## Repeatable offline comparison
@@ -32,13 +32,48 @@ Subtract the matching dry asphalt render sample by sample before calculating RMS
 
 Before the change, gravel and grass, lock and slide, glancing and normal strikes, and wet and dry idle each produced identical pairs. Afterward the opposite tyre channel stayed unchanged. Surface differences disappeared at rest. Reversing the lock direction preserved the rasp.
 
+## Braking and returning to pavement
+
+A locked wheel at the frame's peak slip work triggers the brake rasp even if the rim recovers by the final physics step. It replaces that tyre's slide voice. Once the wheel rolls again, each pass of the worn patch excites a low thump. Its level follows load, rolling speed and the square root of lock damage. The mixer estimates the next contact from rim speed and radius, then corrects the phase from wheel rotation relative to the flat spot.
+
+On asphalt and kerbs, retained grass rustles while retained soil produces dry grit or a softer wet slap. The [pickup model](../Unreal/Source/TrackLab/TyrePickup.h) stores soil and gravel together. Wetness determines the blend. The existing surface voices cover direct off-road contact. Stopped, locked, unloaded and detached wheels add no rolling patch or retained debris sound.
+
+The Windows offline GT check started at 30 m/s with two seconds of handbrake, followed by two seconds at half throttle. The mixer received lock signals in 117 of the first 120 frames and rolling flat spots in all 120 recovery frames. At constant 8 and 19 turns per second in either direction, two seconds of 60 Hz wheel updates produced exactly 16 and 38 patch contacts respectively. Timing differed from the ideal crossing by at most one 48 kHz sample.
+
+For level checks, use the dry comparison above at 34 m/s. Set only the left front patch and compare a full second against clean tread with matching wetness. Each right channel was unchanged.
+
+| Left front tread | Left RMS difference |
+|---|---:|
+| 1.5% lock damage | −39.51 dBFS |
+| 25% lock damage | −27.32 dBFS |
+| Full grass coverage | −32.64 dBFS |
+| Full dry grit, then 75 m of pavement | −26.30 then −32.52 dBFS |
+| Full wet soil, then 30 m of wet pavement | −31.24 then −37.41 dBFS |
+
+After 150 m dry or 60 m wet the retained material cleared and the comparison reached digital silence. These distances refer to initially full tyres. A simultaneous tread, rain, scrape and crash render peaked at −0.96 dBFS and matched across all six callback sizes.
+
 ## Crash and debris checks
 
 At 85 kJ energy loss, 180 kN peak load and 15 m/s closing speed, first 100 ms left-channel differences were −19.93 dBFS for the tyre stack, −15.57 for a pit wall, −14.74 for steel and −16.21 for vehicle contact. Lowering just the pit-wall load to 12 kN changed the first 25 ms by −21.21 dBFS RMS. The wall entries in the table above use the original zero-load fixture.
 
-A GT at 18 m/s with 0.8 m/s lateral motion and 24% steering into a straight rail produced contact friction in 120/120 frames at 60 Hz without generating a damage event. Removing the rail cleared the signal. At 35 kW steady scrape on the right, the last 100 ms measured −22.15 dBFS. A simultaneous left skid measured −23.94 dBFS. At 2 m, an injected 6 N·s bounce on a 1.4 kg lamp and a 64 N·s bounce on a 24 kg wheel measured −31.55 and −23.15 dBFS respectively. Moving the wheel to 28 m reduced its level to −36.78 dBFS.
+A GT at 18 m/s with 0.8 m/s lateral motion and 24% steering into a straight rail produced contact friction in 120/120 frames at 60 Hz without generating a damage event. Removing the rail cleared the signal. At 35 kW steady scrape on the right, the last 100 ms measured −22.15 dBFS. A simultaneous left skid measured −23.94 dBFS. At 2 m, an injected 6 N·s bounce on a 1.4 kg lamp and a 64 N·s bounce on a 24 kg wheel measured −30.74 and −20.93 dBFS respectively. Moving the wheel to 28 m reduced its level to −34.55 dBFS.
 
-The stress run combined a six-cylinder engine in fourth gear, four wet surfaces, skid, lock, scrape, both sides struck and bouncing parts. At 0%, 25%, 65% and 100% volume the peaks were silence, −5.38, −1.37 and −0.95 dBFS. Splitting the render into 128, 257, 512, 1,024, 2,048 or 4,096 frame blocks produced identical PCM. Mute reached digital silence within 65 ms. Muted impacts and bounces did not replay on unmute.
+The stress run combined a six-cylinder engine in fourth gear, four wet surfaces, skid, lock, scrape, both sides struck and bouncing parts. Inject panel and lens separation on the left, wheel and composite separation on the right, plus the 2 m bounces above. At 0%, 25%, 65% and 100% volume the peaks were silence, −4.56, −1.18 and −0.92 dBFS. Splitting the render into 128, 257, 512, 1,024, 2,048 or 4,096 frame blocks produced identical PCM. Mute reached digital silence within 65 ms. Muted impacts and bounces did not replay on unmute.
+
+## Tear, break and rebound
+
+A front panel hanging on a single pin produces a short crease driven by hinge work. Full separation sounds start when a loose body spawns. A panel gives a series of sharp bursts over a falling metallic resonance. An optic produces scattered high ticks, then a short clink on landing. A lip, torn rear strip or wing piece makes a hollow slap. Vela, Montier and Aster use the wing sound in both lamp positions. A wheel tears out with a metallic accent, then bounces with a low thump. These are synthesized sound profiles. No windshield fracture event is assumed.
+
+For the comparison below, inject each separation individually at 85 kJ. In a separate pass inject each rebound at the same 1.4 kg, 6 N·s and 2 m so only the material changes. Measure the first 100 ms against the dry baseline. All four left-side releases and rebounds left the right channel unchanged.
+
+| Voice | Separation RMS | Rebound RMS |
+|---|---:|---:|
+| Front panel | −22.73 dBFS | −32.58 dBFS |
+| Lens | −22.33 dBFS | −30.74 dBFS |
+| Composite | −21.35 dBFS | −28.09 dBFS |
+| Wheel | −21.91 dBFS | −30.20 dBFS |
+
+At 4 J of hinge work the crease measured −31.68 dBFS relative to an otherwise identical fixed panel strike. At 2 m a 95 g rear lens at 0.9 N·s measured −35.52 dBFS and a 360 g strip at 3 N·s measured −28.21 dBFS. The mixer retains the strongest excitation per voice and side in each callback. Two seconds after the last event it clears those resonators. Continuous wall and floor friction use separate signals.
 
 ## Chassis contact after wheel loss
 
@@ -56,8 +91,16 @@ For the stereo comparison, use the dry controls above with the front left wheel 
 | Dirt at 34.816 kW | −27.10 dBFS | Silence |
 | Unloaded, stationary or zero drag | Silence | Silence |
 
-With dirt on the left and metal on the right added to the earlier crash stress run, the four volume settings peaked at silence, −4.89, −1.25 and −0.93 dBFS. The same six callback sizes produced identical PCM. Mute reached digital silence within 65 ms. The metallic layer decayed after losing contact, with the last differing sample at 161 ms.
+With dirt on the left and metal on the right added to the earlier crash stress run, the four volume settings peaked at silence, −4.16, −1.10 and −0.90 dBFS. The same six callback sizes produced identical PCM. Mute reached digital silence within 65 ms. The metallic layer decayed after losing contact, with the last differing sample at 161 ms.
+
+## Pit service
+
+The [six animated workers](../Unreal/Source/TrackLab/TrackLabPitCrew.cpp) supply tool levels on each side during a stop. The four wheel technicians drive the pneumatic whirr and impact pulses from the wrench trigger and socket movement. The two body cleaners contribute only cloth. Wipes build as the pad contacts the panel or sidewall and soften at either end of each stroke. A hidden crew, inactive stop or Workshop drive supplies no tool input. Pausing or muting fades the mix. Resuming samples the current pose.
+
+For the seven-second offline comparison, sample the animation at 60 Hz with a stationary eight-cylinder GT at 950 rpm and full gain. Compare against identical idle with the corresponding tool disabled. The guns were active from 1.50 to 3.15 seconds. From seconds 2 to 3 the gun layer measured −20.89 dBFS left and −21.07 right. From 3.5 to 4.5 seconds the cloth measured −29.51 and −29.46 dBFS. The first and last seconds matched dry idle exactly.
+
+Across 30, 60 and 120 Hz animation samples, the last active gun frame varied by one 60 Hz frame. Cancelling during a burst at 32% progress cleared the last PCM difference in 46 ms. Six mixer callback sizes produced identical PCM for the same 60 Hz pose sequence. A simultaneous tool, impact, slide, scrape and rain mix peaked at −1.02 dBFS. A pause followed by resuming at 58% matched a fresh render of that wiping pose.
 
 ## Remaining checks
 
-The circuit and Workshop currently supply asphalt, grass and kerbs. Dirt and gravel were injected in the offline check. Verify live Chaos callbacks and compare the timing of front and rear debris against the first bounce. Vehicle-specific recordings, pit and radio cues remain separate work. Verify packaged Windows and macOS playback on speakers and headphones, including rapid mute, pause, focus loss and recovery. The offline checks measure the generator before Unreal mixing and device buffering.
+The circuit and Workshop currently supply asphalt, grass and kerbs. Dirt and gravel were injected in the offline check. Verify live Chaos callbacks and compare the timing of front and rear debris against the first bounce. Listen for tool timing against the visible wrench and cloth in a real stop. Vehicle-specific recordings and radio cues remain separate work. Verify packaged Windows and macOS playback on speakers and headphones, including rapid mute, pause, focus loss and recovery. The offline checks measure the generator before Unreal mixing and device buffering.
