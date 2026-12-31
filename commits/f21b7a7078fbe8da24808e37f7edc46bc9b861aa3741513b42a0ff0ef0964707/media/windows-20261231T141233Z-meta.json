@@ -1,0 +1,11 @@
+{
+  "schema": "tracklab-qa-media-v1",
+  "sha": "f21b7a7078fbe8da24808e37f7edc46bc9b861aa3741513b42a0ff0ef0964707",
+  "platform": "windows",
+  "recordedAtUtc": "20261231T141233Z",
+  "caption": "Windows Blender authoring comparison GT exposed steering and spring after wheel loss at 1440x900. Same camera per pair. Offline studio review.",
+  "files": [
+    "commits/f21b7a7078fbe8da24808e37f7edc46bc9b861aa3741513b42a0ff0ef0964707/media/windows-20261231T141233Z-GT8-before.png",
+    "commits/f21b7a7078fbe8da24808e37f7edc46bc9b861aa3741513b42a0ff0ef0964707/media/windows-20261231T141233Z-GT8-after.png"
+  ]
+}
