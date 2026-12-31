@@ -1,0 +1,11 @@
+{
+  "schema": "tracklab-qa-promotion-v1",
+  "version": "0.8",
+  "sha": "e7328b41d4c56feff402fb75951722abaf4ca818067a0927d479fb0922c9b190",
+  "fromBranch": "qa/0.8",
+  "toBranch": "qa/main",
+  "promotedAtUtc": "20261231T143216Z",
+  "platform": "windows",
+  "linkedArtifacts": [],
+  "note": "Unreal Windows development checkpoint. 19 UE cases passed. 23 imports, 938 pivots and 92 remnant anchors checked. GT offset now 113, 263 and 300 mm. Scripted keyboard and gamepad menu checks. Hardware and Mac remain open."
+}
