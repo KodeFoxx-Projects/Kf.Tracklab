@@ -1,0 +1,25 @@
+{
+  "schema": "tracklab-qa-media-v1",
+  "sha": "f21b7a7078fbe8da24808e37f7edc46bc9b861aa3741513b42a0ff0ef0964707",
+  "platform": "windows",
+  "recordedAtUtc": "20261231T141148Z",
+  "caption": "Windows Unreal 5.9 development 1440x900 fixed 60 Hz. Isolated dry offset and door trials. DoorL records earlier shader, Coal and Dust revised shader. Earlier Formula and Cup builds use the same poses. No manual tests.",
+  "files": [
+    "commits/f21b7a7078fbe8da24808e37f7edc46bc9b861aa3741513b42a0ff0ef0964707/media/windows-20261231T141148Z-Rack-Range-GT-02.png",
+    "commits/f21b7a7078fbe8da24808e37f7edc46bc9b861aa3741513b42a0ff0ef0964707/media/windows-20261231T141148Z-Rack-Range-GT-04.png",
+    "commits/f21b7a7078fbe8da24808e37f7edc46bc9b861aa3741513b42a0ff0ef0964707/media/windows-20261231T141148Z-Gouge-Range-GT-04.png",
+    "commits/f21b7a7078fbe8da24808e37f7edc46bc9b861aa3741513b42a0ff0ef0964707/media/windows-20261231T141148Z-Grip-Range-GT-06.png",
+    "commits/f21b7a7078fbe8da24808e37f7edc46bc9b861aa3741513b42a0ff0ef0964707/media/windows-20261231T141148Z-DoorL-Range-GT-06.png",
+    "commits/f21b7a7078fbe8da24808e37f7edc46bc9b861aa3741513b42a0ff0ef0964707/media/windows-20261231T141148Z-Coal-Range-GT-06.png",
+    "commits/f21b7a7078fbe8da24808e37f7edc46bc9b861aa3741513b42a0ff0ef0964707/media/windows-20261231T141148Z-Dust-Range-GT-06.png",
+    "commits/f21b7a7078fbe8da24808e37f7edc46bc9b861aa3741513b42a0ff0ef0964707/media/windows-20261231T141148Z-Mild-Range-GT-06.png",
+    "commits/f21b7a7078fbe8da24808e37f7edc46bc9b861aa3741513b42a0ff0ef0964707/media/windows-20261231T141148Z-Cab-Range-Ironvale-04.png",
+    "commits/f21b7a7078fbe8da24808e37f7edc46bc9b861aa3741513b42a0ff0ef0964707/media/windows-20261231T141148Z-Cab-Range-Kessel-04.png",
+    "commits/f21b7a7078fbe8da24808e37f7edc46bc9b861aa3741513b42a0ff0ef0964707/media/windows-20261231T141148Z-Blade-Range-Vela-06.png",
+    "commits/f21b7a7078fbe8da24808e37f7edc46bc9b861aa3741513b42a0ff0ef0964707/media/windows-20261231T141148Z-BladeA-Range-Aster-06.png",
+    "commits/f21b7a7078fbe8da24808e37f7edc46bc9b861aa3741513b42a0ff0ef0964707/media/windows-20261231T141148Z-BladeM-Range-Montier-06.png",
+    "commits/f21b7a7078fbe8da24808e37f7edc46bc9b861aa3741513b42a0ff0ef0964707/media/windows-20261231T141148Z-Rack-Range-GT-01.png",
+    "commits/f21b7a7078fbe8da24808e37f7edc46bc9b861aa3741513b42a0ff0ef0964707/media/windows-20261231T141148Z-DropCup-Range-FunCup-05.png",
+    "commits/f21b7a7078fbe8da24808e37f7edc46bc9b861aa3741513b42a0ff0ef0964707/media/windows-20261231T141148Z-Cab-Range-Boreal-03.png"
+  ]
+}
