@@ -1,0 +1,11 @@
+{
+  "schema": "tracklab-qa-promotion-v1",
+  "version": "0.8",
+  "sha": "e95116be79d88afb480c01e7d6d4a7292ac4582ec52c3c0adea006f462e72a6f",
+  "fromBranch": "qa/0.8",
+  "toBranch": "qa/main",
+  "promotedAtUtc": "20261231T093016Z",
+  "platform": "windows",
+  "linkedArtifacts": [],
+  "note": "Unreal desktop roadmap and isolated development stamp. Godot remains the authoring baseline. No Unreal player yet."
+}
