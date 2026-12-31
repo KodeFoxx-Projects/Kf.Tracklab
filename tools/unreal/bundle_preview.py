@@ -43,6 +43,24 @@ Engine/Binaries/ThirdParty/MsQuic/v220/win64/msquic.dll
 """.split())
 OMIT = {"Manifest_NonUFSFiles_Win64.txt", "Manifest_UFSFiles_Win64.txt"}
 FONTS = ("ROBOTO_License.txt", "AndroidOpenSourceProject_License.txt", "Noto_License.txt")
+# Reviewed against the Win64 Shipping link response and staged DLLs. Include only
+# notice text, never the build metadata in Epic's .tps files or a directory dump.
+RUNTIME_NOTICES = """
+AgilitySDK_v1.619.3.license Blake3_License.txt DirectML_v1.15.4.license
+Freetype2.14.1_License.TXT HarfBuzz_2-4-0_License.txt HarfBuzz_UCDN_License.txt
+ICU_v78.1.license Imath_LICENSE.txt ITTAPI_License.txt JPEG_License.txt
+libcurl_v8.16.0.license libexpat_License.txt libjpeg-turbo_License.txt
+libPNG_v1.6.44_License.txt LibTiff_License.txt libwebsockets_notice.txt
+MikkTSpace_License.txt MsQuic_License.txt nghttp2_v1.64.0.license NVAPI_v615.license
+OggVorbis1.2.0_License.txt oneTBB_LICENSE.txt ONNXRuntime_v1.20.license
+Onnxruntime_v1.24.1.license OpenAPV_vv0.2.0.1.license OpenColorIOCoreLib_License.txt
+OpenColorIO_library_v2.4.1.license
+OpenEXR_License.txt OpenSSL_License.txt Opus_License.txt
+VorbisQualityImprovements_License.txt Zlib_License.txt
+""".split()
+# Pin the complete notice set, including the 70 ONNX Runtime component notices.
+# Recheck the DLLs, link response and notice texts when updating the engine.
+RUNTIME_SHA256 = "6fb5e1f6c3a6dc894fa6ff12713818da491f64bdb3b64f2420ee16595dfd31d7"
 # Only distribute the reviewed public export from export_brands.cs.
 CIRCUIT_SHA256 = "3f082d8c09a627af12544d7ed8197d7c08cbb278ffa7bd0e9cf46cfd559c6a22"
 PRIVATE_TEXT = re.compile(rb"(?i)(?:\b[a-z]:[\\/]|\\\\[\w.-]+\\|/(?:users|home)/|privatetracks|^Log\w+: )", re.M)
@@ -56,6 +74,50 @@ def check_file(path: Path) -> None:
 
 def is_link(info: os.stat_result) -> bool:
     return stat.S_ISLNK(info.st_mode) or bool(getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+
+
+def runtime_notices(third_party: Path) -> bytes:
+    directory = third_party / "Licenses"
+    sources = {name: directory / name for name in RUNTIME_NOTICES}
+    sources.update({
+        "HarfBuzz-ms-use": third_party / "HarfBuzz/harfbuzz-12.2.0/src/ms-use/COPYING",
+        "AMD AGS": third_party / "AMD/AMD_AGS/inc/amd_ags.h",
+        "libpas": third_party / "libpas/src/libpas/ue_include/verse_heap_config_ue.h",
+        "Speex resampler": third_party / "libOpus/opus-1.3.1-12/include/speex_resampler.h",
+        "WebM": directory / "CEF3_Chromium_License.txt",
+    })
+    sources.update((p.name, p) for p in directory.glob("*_vort.1.24.1.license"))
+    # The 1.24.1 file covers ONNX. The runtime also uses Microsoft's MIT text.
+    # Keep licence bodies without older package version headers.
+    bodies = {
+        "ONNXRuntime_v1.20.license": ("ONNX Runtime", "MIT License"),
+        "OpenColorIO_library_v2.4.1.license": ("OpenColorIO", "Copyright Contributors"),
+        "libcurl_v8.16.0.license": ("libcurl", "COPYRIGHT AND PERMISSION NOTICE"),
+    }
+    sections = []
+    for name, path in sorted(sources.items()):
+        check_file(path)
+        encoding = "utf-8-sig"
+        if name == "OggVorbis1.2.0_License.txt":
+            encoding = "utf-16"
+        elif name in ("HarfBuzz_2-4-0_License.txt", "libjpeg-turbo_License.txt"):
+            encoding = "cp1252"
+        text = path.read_text(encoding=encoding)
+        # Select only the copyright and permission block from each header.
+        if path.suffix == ".h":
+            text = text[:text.index("\n\n")] if name == "AMD AGS" else text[:text.index("*/") + 2]
+        elif name == "WebM":
+            # Epic bundles the libvpx and libwebm licences together here.
+            text = text.replace("\n\n", "\n")
+            text = text[text.index("\nlibvpx\n"):text.index("\nWebP image encoder/decoder\n")]
+        elif name in bodies:
+            name, marker = bodies[name]
+            text = text[text.index(marker):]
+        sections.append(f"===== {name} =====\n\n{text.rstrip()}\n")
+    data = "\n".join(sections).encode("utf-8")
+    if PRIVATE_TEXT.search(data) or b"\0" in data or hashlib.sha256(data).hexdigest() != RUNTIME_SHA256:
+        raise ValueError("Unexpected runtime notices, review installed engine licence files")
+    return data
 
 
 def collect(archive: Path, project: Path, engine: Path, revision: str) -> dict[str, Path | bytes]:
@@ -95,11 +157,13 @@ def collect(archive: Path, project: Path, engine: Path, revision: str) -> dict[s
         "brands-hatch.json": project / ".tools/brands-hatch.json",
         "BUILD.txt": f"TrackLab {version}\nWindows x64 Shipping\nRevision {revision.lower()}\n".encode(),
     })
+    third_party = engine / "Engine/Source/ThirdParty"
     for name in FONTS:
-        files["Licenses/" + name] = engine / "Engine/Source/ThirdParty/Licenses" / name
-    barlow = project / "Assets/Barlow-LICENSE.txt"
-    if barlow.exists():
-        files["Licenses/" + barlow.name] = barlow
+        files["Licenses/" + name] = third_party / "Licenses" / name
+    files["Licenses/Barlow-LICENSE.txt"] = project / "Assets/Barlow-LICENSE.txt"
+    files["Licenses/Runtime.txt"] = runtime_notices(third_party)
+    for name in ("Draco-LICENSE.txt", "OpenJPH-LICENSE.txt", "minizip-ng-LICENSE.txt"):
+        files["Licenses/" + name] = project / "tools/unreal/licenses" / name
     for name, path in files.items():
         if isinstance(path, bytes):
             continue

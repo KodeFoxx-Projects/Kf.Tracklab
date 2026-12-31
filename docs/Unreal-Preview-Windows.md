@@ -2,6 +2,8 @@
 
 Extract the entire ZIP into a new folder. Keep the Engine and TrackLab folders next to **TrackLab.exe** and start that launcher. This is an unsigned Unreal Engine development preview for a DirectX 12 system. The game runs locally. No Epic, Fab or editor login is needed to play.
 
+The tested graphics target is DirectX 12 with Shader Model 6. If Windows reports that the Visual C++ runtime is missing, the x64 installer is included at `Engine/Extras/Redist/en-us/vc_redist.x64.exe`. Check the Microsoft publisher signature before installation.
+
 ## Take your first lap
 
 Choose **Fun Cup 1.8**, **Brands Hatch Indy** and **Sunshine**. Select **Watch a lap** to learn the downhill turns, or **Start driving** to go straight to the grid. If you start with a guided lap, reset to take control. The GP layout uses the same venue. Changing car or layout starts a new run.

@@ -2,6 +2,7 @@
 
 ## TrackLab 0.8 · Development
 
+- Verified the Windows preview launcher from a fresh ZIP. Scripted keyboard events opened Quick drive, accelerated, braked and entered the workshop. Added runtime notices and setup guidance. Three short 1080p probes on the RTX 4080 averaged 59.94–60.00 FPS. Wet playback had two frames over 20 ms. Full-grid and manual checks remain open (#328, #330, #340, #345).
 - Fixed zero headlamp load during a centred strike. Added independent vehicle quarters, torn GT edges, rear fragments, a garage surface pass, steering and mute checks, benchmark CSVs and a Windows preview smoke test. The damage uses authored shapes and simulated loose pieces. Full skin deformation and physical controller testing remain open (#328, #335, #340–343, #345).
 - Added stick and D-pad navigation, separate reverse and workshop exit, a neutral input check on reconnect and visible rubber from dry wheel slip. Windows replayed controller events at 960 × 600 and 1440 × 900. Physical controller testing remains open (#329, #330, #337, #338, #351).
 - Added the Unreal circuit workshop with terrain, banked curves and test driving, four session themes, 23 vehicle entries using shared parts, wet guidance, wheel wear, pit service and wildlife trials. Windows Development passed seven headless Unreal cases. Physical input, final damage, packaged performance and Mac remain open (#325, #329, #334–338, #343, #351, #352).

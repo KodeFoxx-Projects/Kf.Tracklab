@@ -12,7 +12,17 @@ TrackLab uses Unreal® Engine. Unreal® is a trademark or registered trademark o
 
 Unreal® Engine, Copyright 1998 – 2026, Epic Games, Inc. All rights reserved.
 
-The [Unreal Engine End User License Agreement](https://www.unrealengine.com/eula/unreal) governs Epic's technology. See also [Epic's release guidance](https://www.unrealengine.com/release).
+The [Unreal Engine End User License Agreement](https://www.unrealengine.com/eula/unrealengine) governs Epic's technology. See also [Epic's release guidance](https://www.unrealengine.com/release).
+
+## Windows runtime
+
+The Licenses folder includes the upstream notices for [Draco 1.5.6](https://github.com/google/draco/blob/1.5.6/LICENSE), [OpenJPH 0.24.5](https://github.com/aous72/OpenJPH/blob/0.24.5/LICENSE) and [minizip-ng](https://github.com/zlib-ng/minizip-ng/blob/4.0.10/LICENSE). The installed minizip-ng patch version is unknown. Its 4.0.0 and 4.0.10 licence files are identical.
+
+See `NOTICES.txt` and `Licenses/Runtime.txt` for component notices. They cover the engine's bundled libraries and dependencies, including Xiph.Org Ogg and Vorbis, oneTBB, MsQuic, ONNX Runtime, DirectML and the DirectX 12 Agility SDK. The archive also includes Microsoft Visual C++ redistributables, XAudio2, DbgHelp and [NVIDIA Nsight Aftermath](https://developer.nvidia.com/nsight-aftermath). These components retain their own licences. Their presence does not imply a particular feature is active.
+
+This software is based in part on the work of the Independent JPEG Group.
+
+This product includes software developed by the OpenSSL Project for use in the OpenSSL Toolkit (http://www.openssl.org/). This product includes cryptographic software written by Eric Young (eay@cryptsoft.com). This product includes software written by Tim Hudson (tjh@cryptsoft.com).
 
 ## Brands Hatch Indy and Grand Prix
 
