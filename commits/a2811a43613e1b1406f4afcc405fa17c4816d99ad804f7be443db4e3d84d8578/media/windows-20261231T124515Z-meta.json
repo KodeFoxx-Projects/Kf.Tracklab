@@ -1,0 +1,17 @@
+{
+  "schema": "tracklab-qa-media-v1",
+  "sha": "a2811a43613e1b1406f4afcc405fa17c4816d99ad804f7be443db4e3d84d8578",
+  "platform": "windows",
+  "recordedAtUtc": "20261231T124515Z",
+  "caption": "Windows Unreal 5.9 development, synthetic controller events in the GT and workshop at 1440 by 900, tyre lock on the test straight, side contact and loose bodywork.",
+  "files": [
+    "commits/a2811a43613e1b1406f4afcc405fa17c4816d99ad804f7be443db4e3d84d8578/media/windows-20261231T124515Z-AnalogPadEdit-ScreenShot00000.png",
+    "commits/a2811a43613e1b1406f4afcc405fa17c4816d99ad804f7be443db4e3d84d8578/media/windows-20261231T124515Z-AnalogPadEdit-ScreenShot00001.png",
+    "commits/a2811a43613e1b1406f4afcc405fa17c4816d99ad804f7be443db4e3d84d8578/media/windows-20261231T124515Z-AnalogPadEdit-ScreenShot00002.png",
+    "commits/a2811a43613e1b1406f4afcc405fa17c4816d99ad804f7be443db4e3d84d8578/media/windows-20261231T124515Z-AnalogPadDrive-ScreenShot00003.png",
+    "commits/a2811a43613e1b1406f4afcc405fa17c4816d99ad804f7be443db4e3d84d8578/media/windows-20261231T124515Z-AnalogPadDrive-ScreenShot00006.png",
+    "commits/a2811a43613e1b1406f4afcc405fa17c4816d99ad804f7be443db4e3d84d8578/media/windows-20261231T124515Z-Rubber-ScreenShot00002.png",
+    "commits/a2811a43613e1b1406f4afcc405fa17c4816d99ad804f7be443db4e3d84d8578/media/windows-20261231T124515Z-Lockup-ScreenShot00000.png",
+    "commits/a2811a43613e1b1406f4afcc405fa17c4816d99ad804f7be443db4e3d84d8578/media/windows-20261231T124515Z-SkidLeft-Range-GT-04.png"
+  ]
+}
