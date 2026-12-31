@@ -1,0 +1,18 @@
+{
+  "schema": "tracklab-qa-media-v1",
+  "sha": "5642f6b62b0e0513f4de6e15ed0c00a97214b3de68b6cdd4e4580cbb8894ec71",
+  "platform": "windows",
+  "recordedAtUtc": "20261231T134053Z",
+  "caption": "Windows x64 extracted preview, Epic 1440x900 offscreen fixed 60 Hz. Brands Hatch Indy Fun Cup solo and pair, wet GT GP and offset GT barrier tests. Isolated profiles.",
+  "files": [
+    "commits/5642f6b62b0e0513f4de6e15ed0c00a97214b3de68b6cdd4e4580cbb8894ec71/media/windows-20261231T134053Z-CheckCup-Range-FunCup-00.png",
+    "commits/5642f6b62b0e0513f4de6e15ed0c00a97214b3de68b6cdd4e4580cbb8894ec71/media/windows-20261231T134053Z-CheckRainGP-Range-GT-04.png",
+    "commits/5642f6b62b0e0513f4de6e15ed0c00a97214b3de68b6cdd4e4580cbb8894ec71/media/windows-20261231T134053Z-CheckRainGP-Range-GT-08.png",
+    "commits/5642f6b62b0e0513f4de6e15ed0c00a97214b3de68b6cdd4e4580cbb8894ec71/media/windows-20261231T134053Z-CheckPair-Range-FunCup-04.png",
+    "commits/5642f6b62b0e0513f4de6e15ed0c00a97214b3de68b6cdd4e4580cbb8894ec71/media/windows-20261231T134053Z-CheckPair-Range-FunCup-08.png",
+    "commits/5642f6b62b0e0513f4de6e15ed0c00a97214b3de68b6cdd4e4580cbb8894ec71/media/windows-20261231T134053Z-CheckRear-Range-GT-05.png",
+    "commits/5642f6b62b0e0513f4de6e15ed0c00a97214b3de68b6cdd4e4580cbb8894ec71/media/windows-20261231T134053Z-CheckImpact-Range-GT-02.png",
+    "commits/5642f6b62b0e0513f4de6e15ed0c00a97214b3de68b6cdd4e4580cbb8894ec71/media/windows-20261231T134053Z-CheckImpact-Range-GT-03.png",
+    "commits/5642f6b62b0e0513f4de6e15ed0c00a97214b3de68b6cdd4e4580cbb8894ec71/media/windows-20261231T134053Z-CheckImpact-Range-GT-06.png"
+  ]
+}
