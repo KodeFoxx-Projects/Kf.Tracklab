@@ -1,21 +1,18 @@
 # Handover · Issue #324
 
-- **Status:** `handed-off`
+- **Status:** `active`
 - **Version / Branch:** `0.8` (`release/0.8`)
-- **Commit:** `2487b99b1da4` (`2487b99b1da4c28f9e1953763619bbd8e06224f473f34569b442131070e303df`)
-- **Last updated by:** `codex-windows` on `windows` at `20261231T105019Z`
+- **Commit:** `5642f6b62b0e` (`5642f6b62b0e0513f4de6e15ed0c00a97214b3de68b6cdd4e4580cbb8894ec71`)
+- **Last updated by:** `codex-windows` on `windows` at `20261231T135319Z`
 
 ## What is done
-Published the original GT, Ironvale local damage mapping, tyre barrier and staged crash studies. Windows Unreal game and editor built.
+Windows Preview 1 v0.8-preview.1 is published at 5642f6b. Keep v0.7 stable. Both code branches verified and promoted.
 
 ## Next steps for the incoming model
-- [ ] Connect the per-part state to Chaos contacts for the Fun Cup, fit per-vehicle bindings and compare actual intact, lamp failure and release in the player with measured work. Run the same case on a Mac.
+- [ ] Keep #330 manual. WIP lost-wheel floor support, engine speed, brake indicator, directional scuffs, graphics menu and damage retesting. Production 9.5 not reached. Mac postponed.
 
 ## Verified checks
-- UE TrackLab.Crash.ProgressiveImpact passed headless. 139 numerical checks. Offline GT 8 out of 10. Verified 20 image URLs. Full car and debris images are Blender studies.
+- Windows Shipping clean cook, 184 plugin owners and 39 ZIP files. Scripted keyboard, workshop, Brands Indy lap solo and paired dry, wet GT GP and GT impacts. Four 1080p Epic short samples 59.895 to 59.998 FPS. Rain max 41.317 ms. See #340, #345 and #335.
 
 ## Key files & links
-- `docs/Unreal-Vehicle-Review.md`
-- `docs/Unreal-Crash-Zones.md`
-- `https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/335#issuecomment-8251839080`
-- `https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/349#issuecomment-8251837693`
+- `docs/Release-0.8.md`
