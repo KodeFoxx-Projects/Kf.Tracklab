@@ -1,0 +1,16 @@
+{
+  "schema": "tracklab-qa-media-v1",
+  "sha": "f21b7a7078fbe8da24808e37f7edc46bc9b861aa3741513b42a0ff0ef0964707",
+  "platform": "windows",
+  "recordedAtUtc": "20261231T141340Z",
+  "caption": "UE 5.9 Windows x64 development fixed 60 Hz 1440x900. Truck range at 43 m/s, wet GP, scripted brake. Isolated local profiles.",
+  "files": [
+    "commits/f21b7a7078fbe8da24808e37f7edc46bc9b861aa3741513b42a0ff0ef0964707/media/windows-20261231T141340Z-Wide-Range-Boreal-03.png",
+    "commits/f21b7a7078fbe8da24808e37f7edc46bc9b861aa3741513b42a0ff0ef0964707/media/windows-20261231T141340Z-Wide-Range-Ironvale-04.png",
+    "commits/f21b7a7078fbe8da24808e37f7edc46bc9b861aa3741513b42a0ff0ef0964707/media/windows-20261231T141340Z-Wide-Range-Kessel-03.png",
+    "commits/f21b7a7078fbe8da24808e37f7edc46bc9b861aa3741513b42a0ff0ef0964707/media/windows-20261231T141340Z-DryToRain-Range-GT-08.png",
+    "commits/f21b7a7078fbe8da24808e37f7edc46bc9b861aa3741513b42a0ff0ef0964707/media/windows-20261231T141340Z-DryToRain-Range-GT-03.png",
+    "commits/f21b7a7078fbe8da24808e37f7edc46bc9b861aa3741513b42a0ff0ef0964707/media/windows-20261231T141340Z-BrakeShort-ScreenShot00000.png",
+    "commits/f21b7a7078fbe8da24808e37f7edc46bc9b861aa3741513b42a0ff0ef0964707/media/windows-20261231T141340Z-BrakeShort-ScreenShot00002.png"
+  ]
+}
