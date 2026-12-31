@@ -20,6 +20,7 @@ struct FRaceRoute
     double SplitM() const;
     double MergeM() const;
     double PitExtensionM(double DistanceM) const;
+    static double KerbHeightM(double BeyondEdgeM);
     FRacePoint Sample(double DistanceM, double OffsetM = 0.) const;
     FRacePoint Project(double X, double Y) const;
     FRacePoint ApplySurface(FRaceDynamics& Car) const;

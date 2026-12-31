@@ -2,7 +2,7 @@
 
 Open [TrackLab.uproject](../Unreal/TrackLab.uproject) with UE 5.9. Run the commands below from the repository root in an interactive desktop session. Windows x64 is primary. Build macOS locally on a Mac. Godot remains a separate authoring tool.
 
-The [Editor target](../Unreal/Source/TrackLabEditor.Target.cs) builds the module used by Unreal Editor and the [uncooked game](https://dev.epicgames.com/documentation/en-us/unreal-engine/running-unreal-engine) below. The [Game target](../Unreal/Source/TrackLab.Target.cs) builds native player code. A [standalone package](https://dev.epicgames.com/documentation/en-us/unreal-engine/build-configurations-reference-for-unreal-engine) also needs cooked content. The current [startup map](../Unreal/Config/DefaultEngine.ini) is the engine's empty Entry level. Expect a diagnostics overlay over an empty scene.
+The [Editor target](../Unreal/Source/TrackLabEditor.Target.cs) builds the module used by Unreal Editor and the [uncooked game](https://dev.epicgames.com/documentation/en-us/unreal-engine/running-unreal-engine) below. The [Game target](../Unreal/Source/TrackLab.Target.cs) builds native player code. A [standalone package](https://dev.epicgames.com/documentation/en-us/unreal-engine/build-configurations-reference-for-unreal-engine) also needs cooked content. The [startup map](../Unreal/Config/DefaultEngine.ini) for the game is DrivingRange. The editor itself opens Entry. Prepare the content below before launching a clean checkout.
 
 ## Drive a car
 
@@ -19,7 +19,15 @@ python -B tools/unreal/drive.py --car Ridgeback --benchmark
 
 WASD or arrows drive and steer. S brakes before reversing. Space is the handbrake. On a controller use the left stick, triggers, B for reverse and A for handbrake. C or right shoulder switches between chase, front, TV and hood. Tab or left shoulder cycles available imports. R or Y resets. T or X starts a guided lap or a barrier strike. L or D-pad down switches layout on the [shared circuit](Unreal-Brands.md). B toggles the tyre barrier on the range. H hides the instruments. F6 shows wheel loads, alignment, temperature, wear and pickup. F7 controls the independent FPS counter.
 
-The [driving notes](Unreal-Driving.md) explain the tyre model and collision limits. The range trial uses an offset tyre stack and physical debris. The circuit currently has timing and kerbs, with open run-off. The benchmark restarts the same input sequence for each quality tier. Fixed-step captures and headless traces cannot measure real-time game performance. `--movie` writes a silent frame sequence for inspection.
+The [driving notes](Unreal-Driving.md) explain the tyre model and collision limits. The range trial uses an offset tyre stack and physical debris. The circuit includes timing, kerbs, run-off and indexed track barriers. The benchmark restarts the same input sequence for each quality tier. Fixed-step captures and headless traces cannot measure real-time game performance. `--movie` writes a silent frame sequence for inspection.
+
+## Controller and workshop
+
+On the start screen press **A** to drive. Use the left stick or D-pad to select and change options. **Menu** opens settings on the start screen and pauses or resumes a drive. **View** opens the circuit workshop. In the workshop use **Menu** to start a test drive and press it again to return to the design. **B** backs out of menus and reverses while driving.
+
+Steer with the left stick, accelerate with **RT**, brake with **LT** and use **A** for the handbrake. Centre the stick and release both triggers and the face buttons before resuming after a disconnect. **D-pad up** switches weather. **D-pad right** starts service when stationary in the pits.
+
+Run python -B tools/unreal/check_desktop.py --input gamepad --size 1440x900 to replay the menu, workshop, trigger and reconnect checks in isolated Development profiles. Also run at 960x600. These are simulated Unreal inputs. Use the release testing issue for the physical controller and real unplug tests.
 
 ## Windows x64
 
@@ -71,7 +79,7 @@ In the studio, press **1** for 10 m of grass, **2** for 10 m of damp soil, **3**
 
 ## Frame counter and quick benchmark
 
-The top-right counter averages frames over half-second windows. Fresh development profiles start with it on, Shipping profiles with it off. Press **F7** or the gamepad menu button to open Display options. Select the frame counter with **Enter**, the bottom face button or a click. Press **F7** or the right face button to go back. The preference is stored in the active profile. The inspection launcher deliberately starts a new profile every time. For a persistence check, reuse the same disposable `-UserDir` in the direct game command above. The full **F6** panel is independent.
+The top-right counter averages frames over half-second windows. Fresh development profiles start with it on, Shipping profiles with it off. Press **F7** for Display options. With a controller open Settings from the session menu. Select the frame counter with **Enter**, the bottom face button or a click. Press **F7** or the right face button to go back. The preference is stored in the active profile. The inspection launcher deliberately starts a new profile every time. For a persistence check, reuse the same disposable `-UserDir` in the direct game command above. The full **F6** panel is independent.
 
 ```sh
 python -B tools/unreal/inspect_tyre.py grass grass dirt --benchmark

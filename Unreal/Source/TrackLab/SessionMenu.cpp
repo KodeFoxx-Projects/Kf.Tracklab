@@ -41,7 +41,12 @@ void ATrackLabHUD::OpenSelection(ATrackLabDrive& Run, bool bOpen)
         PlayerOwner->SetInputMode(FInputModeGameAndUI().SetHideCursorDuringCapture(false)
             .SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock));
     }
-    else PlayerOwner->SetInputMode(FInputModeGameOnly());
+    else
+    {
+        bPausedForPad = false;
+        PlayerOwner->SetInputMode(FInputModeGameOnly());
+        Run.ArmControls();
+    }
 }
 
 void ATrackLabHUD::SelectAction(ATrackLabDrive& Run,int32 Direction)
@@ -103,13 +108,22 @@ void ATrackLabHUD::DrawSelection(ATrackLabDrive& Run)
         while (Index<Count-1 && Rows[Index]!=MenuRow) ++Index;
         const bool bTab = PlayerOwner->WasInputKeyJustPressed(EKeys::Tab);
         const bool bShift = PlayerOwner->IsInputKeyDown(EKeys::LeftShift) || PlayerOwner->IsInputKeyDown(EKeys::RightShift);
-        if (Press(EKeys::Up,EKeys::Gamepad_DPad_Up) || (bTab && bShift)) MenuRow = Rows[(Index+Count-1)%Count];
-        if (Press(EKeys::Down,EKeys::Gamepad_DPad_Down) || (bTab && !bShift)) MenuRow = Rows[(Index+1)%Count];
-        const bool bLess = Press(EKeys::Left,EKeys::Gamepad_DPad_Left);
-        const bool bMore = Press(EKeys::Right,EKeys::Gamepad_DPad_Right);
+        if (Press(EKeys::Up,EKeys::Gamepad_DPad_Up) || PadStep==1 || (bTab && bShift))
+            MenuRow = Rows[(Index+Count-1)%Count];
+        else if (Press(EKeys::Down,EKeys::Gamepad_DPad_Down) || PadStep==2 || (bTab && !bShift))
+            MenuRow = Rows[(Index+1)%Count];
+        const bool bLess = Press(EKeys::Left,EKeys::Gamepad_DPad_Left) || PadStep==3;
+        const bool bMore = Press(EKeys::Right,EKeys::Gamepad_DPad_Right) || PadStep==4;
         if (PlayerOwner->WasInputKeyJustPressed(EKeys::M) && Run.Audio) Run.Audio->ToggleMute();
         if (PlayerOwner->WasInputKeyJustPressed(EKeys::T)) { const int32 Row = MenuRow; MenuRow = 10; SelectAction(Run,1); MenuRow = Row; }
-        if (Adjustable(MenuRow) && (bLess || bMore)) SelectAction(Run,bLess ? -1 : 1);
+        if (PlayerOwner->WasInputKeyJustPressed(EKeys::Gamepad_Special_Right))
+        {
+            if (bMenuSettings) { bMenuSettings = false; MenuRow = 9; }
+            else if (bStarted) OpenSelection(Run,false);
+            else { bMenuSettings = true; MenuRow = 10; }
+        }
+        else if (Adjustable(MenuRow) && (bLess || bMore)) SelectAction(Run,bLess ? -1 : 1);
+        else if ((MenuRow==8 || MenuRow==9) && (bLess || bMore)) MenuRow = bLess ? 9 : 8;
         else if (Press(EKeys::Enter,EKeys::Gamepad_FaceButton_Bottom)) SelectAction(Run,1);
         else if (Press(EKeys::Escape,EKeys::Gamepad_FaceButton_Right))
         {
@@ -159,7 +173,7 @@ void ATrackLabHUD::DrawSelection(ATrackLabDrive& Run)
         Run.Audio && !Run.Audio->IsMuted() ? TEXT("On") : TEXT("Muted"),TEXT("")};
     auto Row = [&](int32 I,float U,float V,float W,float H,bool bMain=false)
     {
-        const bool bSel=I==MenuRow, bOver=MX>=U && MX<U+W && MY>=V && MY<V+H;
+        const bool bSel=!bPointer && I==MenuRow, bOver=bPointer && MX>=U && MX<U+W && MY>=V && MY<V+H;
         const bool bStep=Adjustable(I);
         const auto Face = bMain ? T.OnPrimary : T.Text;
         if (bSel) Box(U-3,V-3,W+6,H+6,16,T.Highlight);
@@ -177,7 +191,7 @@ void ATrackLabHUD::DrawSelection(ATrackLabDrive& Run)
             Arrow(W-21,1);
             Label(Values[I],U+W*.5f+40,V+H*.5f,19,T.Text,W-146,.5f,true);
         }
-        else if (I==5) Label(TEXT("F4"),U+W-16,V+H*.5f,16,T.Muted,28,1);
+        else if (I==5) Label(bUsingPad ? TEXT("View") : TEXT("F4"),U+W-16,V+H*.5f,16,T.Muted,52,1);
         else if (I!=8) Arrow(W-22,1);
         Hit(I,U,V,W,H);
     };
@@ -205,5 +219,12 @@ void ATrackLabHUD::DrawSelection(ATrackLabDrive& Run)
         Row(9,21,546,193,44);
         Row(8,225,546,130,44);
     }
-    Label(TEXT("Arrows / D-pad   Choose      Enter / A   Select"),188,619,16,T.Muted,335,.5f);
+    const TCHAR* Help = bUsingPad ?
+        (bMenuSettings ? TEXT("Stick or D-pad    Adjust      A   Select      B   Back") :
+         bStarted ? TEXT("Stick or D-pad    Choose      A   Select      B   Resume") :
+                    TEXT("Stick or D-pad    Choose      A   Select      Menu   Settings")) :
+        (bMenuSettings || bStarted ? TEXT("Arrows   Choose      Enter   Select      Esc   Back") :
+                                     TEXT("Arrows   Choose      Enter   Select      T   Theme"));
+    Label(bPausedForPad && !bMenuSettings ? TEXT("Controller disconnected. Reconnect or use the keyboard.") : Help,
+          188,619,16,T.Muted,335,.5f);
 }

@@ -44,7 +44,7 @@ struct FSheet
         Quad(A,B,C,D,{A.X,A.Y},{B.X,B.Y},{C.X,C.Y},{D.X,D.Y},true);
     }
 
-    void Submit(UProceduralMeshComponent* Mesh, const TCHAR* Name, FLinearColor Color, bool bSolid) const
+    int32 Submit(UProceduralMeshComponent* Mesh, const TCHAR* Name, FLinearColor Color, bool bSolid) const
     {
         const FString Path = FString::Printf(TEXT("/Game/Inspection/Range/%s.%s"), Name, Name);
         auto* Material = LoadObject<UMaterialInterface>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
@@ -63,6 +63,7 @@ struct FSheet
         const int32 Index = Mesh->GetNumSections();
         Mesh->CreateMeshSection_LinearColor(Index, Vertices, Indices, Normals, UV0, {}, {}, bSolid);
         Mesh->SetMaterial(Index, Material);
+        return Index;
     }
 };
 
@@ -221,6 +222,62 @@ double ATrackLabCircuit::GroundZMetres(double X, double Y) const
     return (A+B-1.)*Terrain[K+NX+1]+(1.-A)*Terrain[K+NX]+(1.-B)*Terrain[K+1];
 }
 
+// Reuse the terrain's four-metre grid. Each link addresses the original
+// procedural mesh indices, without copying its vertex buffers or cooking traces.
+void ATrackLabCircuit::IndexSurface(int32 Section, int32 Start, int32 End)
+{
+    using namespace TrackLab::Circuit;
+    const auto* Sheet = CastChecked<UProceduralMeshComponent>(GetRootComponent())->GetProcMeshSection(Section);
+    check(Section>=0 && Section<8 && End<=Sheet->ProcIndexBuffer.Num());
+    for (int32 I=Start; I<End; I+=3)
+    {
+        const FVector& A = Sheet->ProcVertexBuffer[Sheet->ProcIndexBuffer[I]].Position;
+        const FVector& B = Sheet->ProcVertexBuffer[Sheet->ProcIndexBuffer[I+1]].Position;
+        const FVector& C = Sheet->ProcVertexBuffer[Sheet->ProcIndexBuffer[I+2]].Position;
+        const FVector Low = A.ComponentMin(B).ComponentMin(C)*.01;
+        const FVector High = A.ComponentMax(B).ComponentMax(C)*.01;
+        const int32 MinX = FMath::Max(0,FMath::FloorToInt((Low.X-X0)/Cell));
+        const int32 MinY = FMath::Max(0,FMath::FloorToInt((Low.Y-Y0)/Cell));
+        const int32 MaxX = FMath::Min(NX-1,FMath::FloorToInt((High.X-X0)/Cell));
+        const int32 MaxY = FMath::Min(NY-1,FMath::FloorToInt((High.Y-Y0)/Cell));
+        for (int32 Row=MinY; Row<=MaxY; ++Row)
+        for (int32 Col=MinX; Col<=MaxX; ++Col)
+        {
+            int32& Head = First[Row*NX+Col];
+            Head = Links.Add({I*8+Section,Head});
+        }
+    }
+}
+
+double ATrackLabCircuit::SurfaceZMetres(double X, double Y, bool* bPaved) const
+{
+    using namespace TrackLab::Circuit;
+    if (bPaved) *bPaved = false;
+    double Z = GroundZMetres(X,Y);
+    const int32 I = FMath::FloorToInt((X-X0)/Cell), J = FMath::FloorToInt((Y-Y0)/Cell);
+    if (First.IsEmpty() || I<0 || I>=NX || J<0 || J>=NY) return Z;
+    auto* Mesh = CastChecked<UProceduralMeshComponent>(GetRootComponent());
+    for (int32 K=First[J*NX+I]; K!=INDEX_NONE; K=Links[K].Next)
+    {
+        const int32 Section = Links[K].Face%8, Index = Links[K].Face/8;
+        const auto* Sheet = Mesh->GetProcMeshSection(Section);
+        const FVector& A = Sheet->ProcVertexBuffer[Sheet->ProcIndexBuffer[Index]].Position;
+        const FVector& B = Sheet->ProcVertexBuffer[Sheet->ProcIndexBuffer[Index+1]].Position;
+        const FVector& C = Sheet->ProcVertexBuffer[Sheet->ProcIndexBuffer[Index+2]].Position;
+        const double DX = X*100.-A.X, DY = Y*100.-A.Y;
+        const double BX = B.X-A.X, BY = B.Y-A.Y, CX = C.X-A.X, CY = C.Y-A.Y;
+        const double Det = BX*CY-BY*CX;
+        if (std::abs(Det)<1.e-10) continue;
+        const double U = (DX*CY-DY*CX)/Det, V = (BX*DY-BY*DX)/Det;
+        if (U< -1.e-7 || V< -1.e-7 || U+V>1.0000001) continue;
+        const double Height = .01*(A.Z+U*(B.Z-A.Z)+V*(C.Z-A.Z));
+        if (Height<Z) continue;
+        Z = Height;
+        if (bPaved) *bPaved = Section!=VergeSection;
+    }
+    return Z;
+}
+
 void ATrackLabCircuit::BeginPlay()
 {
     using namespace TrackLab;
@@ -228,6 +285,7 @@ void ATrackLabCircuit::BeginPlay()
     Super::BeginPlay();
     FSheet Road, Grass, White, Red, Black, Pit;
     Landscape(Grass, Terrain);
+    const int32 VergeStart = Grass.Indices.Num();
     for (const FRaceRoute Route : {Indy, GrandPrix})
     {
         const double Start = Route.bGP ? Route.SplitM() : 0.;
@@ -287,8 +345,8 @@ void ATrackLabCircuit::BeginPlay()
                         for (int32 K = 0; K < 4; ++K)
                         {
                             const double L = Left + K*.5625, R = L+.5625;
-                            const double H0 = .035*std::sin(K*UE_DOUBLE_PI*.25);
-                            const double H1 = .035*std::sin((K+1)*UE_DOUBLE_PI*.25);
+                            const double H0 = FRaceRoute::KerbHeightM(K*.5625);
+                            const double H1 = FRaceRoute::KerbHeightM((K+1)*.5625);
                             (N%2 ? White : Red).Quad(Edge(A.P,L,H0), Edge(A.P,R,H1), Edge(B.P,L,H0), Edge(B.P,R,H1),
                                                      A.UV(L),A.UV(R),B.UV(L),B.UV(R));
                         }
@@ -332,6 +390,8 @@ void ATrackLabCircuit::BeginPlay()
         Paint(White, S+.12, S+1.4, 12.,12.12,.01);
     }
     auto* Surface = CastChecked<UProceduralMeshComponent>(GetRootComponent());
+    // Reflectors and rail posts share paint materials but are not driveable.
+    const int32 WhiteEnd = White.Indices.Num(), RedEnd = Red.Indices.Num(), BlackEnd = Black.Indices.Num();
     Safety.Build();
     FSheet Metal;
     for (const auto& W : Safety.Walls)
@@ -373,12 +433,16 @@ void ATrackLabCircuit::BeginPlay()
         }
         Face(Metal,At(-L,-.092,.85),At(-L,.092,.85),At(L,-.092,.85),At(L,.092,.85));
     }
-    White.Submit(Surface,TEXT("WarmWhite"),FLinearColor(.78f,.755f,.7f),false);
-    Red.Submit(Surface,TEXT("SignalRed"),FLinearColor(.68f,.033f,.011f),false);
-    Black.Submit(Surface,TEXT("Graphite"),FLinearColor(.028f,.034f,.045f),false);
-    Pit.Submit(Surface,TEXT("Concrete"),FLinearColor(.37f,.35f,.31f),true);
-    Road.Submit(Surface,TEXT("TrackSurface"),FLinearColor(.09f,.09f,.09f),true);
-    Grass.Submit(Surface,TEXT("TrackVerge"),FLinearColor(.12f,.18f,.05f),true);
+    First.Init(INDEX_NONE,NX*NY);
+    Links.Reset();
+    Links.Reserve(2*Road.Indices.Num());
+    IndexSurface(White.Submit(Surface,TEXT("WarmWhite"),FLinearColor(.78f,.755f,.7f),false),0,WhiteEnd);
+    IndexSurface(Red.Submit(Surface,TEXT("SignalRed"),FLinearColor(.68f,.033f,.011f),false),0,RedEnd);
+    IndexSurface(Black.Submit(Surface,TEXT("Graphite"),FLinearColor(.028f,.034f,.045f),false),0,BlackEnd);
+    IndexSurface(Pit.Submit(Surface,TEXT("Concrete"),FLinearColor(.37f,.35f,.31f),true),0,Pit.Indices.Num());
+    IndexSurface(Road.Submit(Surface,TEXT("TrackSurface"),FLinearColor(.09f,.09f,.09f),true),0,Road.Indices.Num());
+    VergeSection = Grass.Submit(Surface,TEXT("TrackVerge"),FLinearColor(.12f,.18f,.05f),true);
+    IndexSurface(VergeSection,VergeStart,Grass.Indices.Num());
     Metal.Submit(Surface,TEXT("Steel"),FLinearColor(.42f,.415f,.391f),false);
     UE_LOG(LogTemp, Display, TEXT("TrackLabCircuit road_triangles=%d verge_triangles=%d sections=%d barriers=%d"),
         Road.Indices.Num()/3, Grass.Indices.Num()/3, Surface->GetNumSections(),int32(Safety.Walls.size()));

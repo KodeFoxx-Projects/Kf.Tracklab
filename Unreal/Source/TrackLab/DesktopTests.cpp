@@ -9,6 +9,18 @@
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
 #include "UnrealClient.h"
+#include "TimerManager.h"
+
+static void ReplayAxis(APlayerController* PC, FKey Key, float Amount, int32 Frames)
+{
+    PC->InputKey(FInputKeyEventArgs(nullptr,FInputDeviceId::CreateFromInternalId(0),Key,
+        Frames ? Amount : 0.f,PC->GetWorld()->GetDeltaSeconds(),1,FPlatformTime::Cycles64()));
+    if (Frames>0)
+        PC->GetWorldTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(PC,[=]()
+        {
+            ReplayAxis(PC,Key,Amount,Frames-1);
+        }));
+}
 
 static FAutoConsoleCommandWithWorldAndArgs CheckTrackUI(TEXT("TrackTest"),TEXT("Replay a desktop regression step in an isolated Unreal game process."),
     FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args,UWorld* W){
@@ -23,9 +35,17 @@ static FAutoConsoleCommandWithWorldAndArgs CheckTrackUI(TEXT("TrackTest"),TEXT("
         {
             const auto* HUD = Cast<ATrackLabHUD>(PC->GetHUD());
             const bool bLit = W->GetGameViewport() && W->GetGameViewport()->ViewModeIndex == VMI_Lit;
-            UE_LOG(LogTemp,Display,TEXT("InputProbe key=shot blocked=%d speed=%.3f x=%.3f y=%.3f lit=%d theme=%d"),
-                R->bControlsBlocked,R->Car.SpeedMps,R->Car.X,R->Car.Y,bLit,HUD ? HUD->ThemeIndex : -1);
+            UE_LOG(LogTemp,Display,TEXT("InputProbe key=shot blocked=%d speed=%.3f x=%.3f y=%.3f lit=%d theme=%d pad=%d forward=%.3f"),
+                R->bControlsBlocked,R->Car.SpeedMps,R->Car.X,R->Car.Y,bLit,HUD ? HUD->ThemeIndex : -1,HUD && HUD->UsingPad(),R->Car.ForwardMps);
             FScreenshotRequest::RequestScreenshot(true);
+        }
+        else if (Args[0]==TEXT("disconnect")) R->PadConnectionChanged(false);
+        else if (Args[0]==TEXT("reconnect")) R->PadConnectionChanged(true);
+        else if (Args.Num()==4 && Args[1]==TEXT("axis"))
+        {
+            const FKey Key{FName(*Args[0])};
+            if (Key.IsGamepadKey() && Key.IsAxis1D())
+                ReplayAxis(PC,Key,FMath::Clamp(FCString::Atof(*Args[2]),-1.f,1.f), FMath::Clamp(FCString::Atoi(*Args[3]),1,600));
         }
         else PC->InputKey(FInputKeyEventArgs(nullptr,FInputDeviceId::CreateFromInternalId(0),FKey(FName(*Args[0])),
                 Args.Num()==1?IE_Pressed:IE_Released,FPlatformTime::Cycles64()));

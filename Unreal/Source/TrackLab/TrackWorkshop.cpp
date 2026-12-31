@@ -108,7 +108,11 @@ void FTrackWorkshop::TestDrive(bool bStart)
     bTesting = bStart;
     Active->SetViewTarget(bStart ? Previous.Get() : Camera.Get());
     Active->bShowMouseCursor = !bStart;
-    if (bStart) Active->SetInputMode(FInputModeGameOnly());
+    if (bStart)
+    {
+        Active->SetInputMode(FInputModeGameOnly());
+        Vehicle->ArmControls();
+    }
     else Active->SetInputMode(FInputModeGameAndUI().SetHideCursorDuringCapture(false)
                               .SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock));
 }
@@ -269,7 +273,8 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
 {
     using namespace Workshop;
     if (!bOpen || Width <= 0.f || Height <= 0.f) { Close(); return; }
-    if (Active.Get() != &Controller)
+    const bool bOpening = Active.Get() != &Controller;
+    if (bOpening)
     {
         Active = &Controller;
         Vehicle = &Run;
@@ -294,6 +299,9 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
     MX = bMouse ? MX/S : -1.f;
     MY = bMouse ? MY/S : -1.f;
     auto& Shell = *CastChecked<ATrackLabHUD>(&HUD);
+    const bool bPad = Shell.UsingPad();
+    const bool bLost = Run.bPadLost;
+    Run.bPadLost = false;
     const auto& T = Theme(Shell.ThemeIndex);
     const FPaint Paint{Shell,S,MX,MY,T};
     const FBox2 Map{0,62,Side,H-113};
@@ -336,26 +344,23 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
     const bool bShift = Down(EKeys::LeftShift) || Down(EKeys::RightShift);
     const bool bFine = bShift || Controller.GetInputAnalogKeyState(EKeys::Gamepad_LeftTriggerAxis)>.5f;
     const bool bEnter = Press(EKeys::Enter) || Press(EKeys::Gamepad_FaceButton_Bottom);
-    const bool bBack = Press(EKeys::Escape) || Press(EKeys::Gamepad_FaceButton_Right);
+    const bool bToggle = !bOpening && (Press(EKeys::F4) || Press(EKeys::Gamepad_Special_Left));
+    const bool bBack = bToggle || Press(EKeys::Escape) || Press(EKeys::Gamepad_FaceButton_Right);
     const int32 Wheel = Press(EKeys::MouseScrollDown) ? 1 : Press(EKeys::MouseScrollUp) ? -1 : 0;
     const bool bModal = Dialog != EDialog::None;
     int32 Direction = 0;
-    const FKey Directions[][3] = {
-        {EKeys::Up,EKeys::Gamepad_DPad_Up,EKeys::Gamepad_LeftStick_Up},
-        {EKeys::Down,EKeys::Gamepad_DPad_Down,EKeys::Gamepad_LeftStick_Down},
-        {EKeys::Left,EKeys::Gamepad_DPad_Left,EKeys::Gamepad_LeftStick_Left},
-        {EKeys::Right,EKeys::Gamepad_DPad_Right,EKeys::Gamepad_LeftStick_Right}
+    const FKey Directions[][2] = {
+        {EKeys::Up,EKeys::Gamepad_DPad_Up}, {EKeys::Down,EKeys::Gamepad_DPad_Down},
+        {EKeys::Left,EKeys::Gamepad_DPad_Left}, {EKeys::Right,EKeys::Gamepad_DPad_Right}
     };
     bool bPressed = false;
     for (int32 I=0; I<4; ++I)
-    for (int32 J=0; J<3; ++J)
+    for (int32 J=0; J<2; ++J)
     {
         const FKey& Key = Directions[I][J];
-        if (Down(Key) || Press(Key)) { Direction = I+1; bPressed = Press(Key); bPad = J != 0; }
+        if (Down(Key) || Press(Key)) { Direction = I+1; bPressed = Press(Key); }
     }
-    if (bClick || Press(EKeys::Tab) || Press(EKeys::Enter) || Wheel) bPad = false;
-    if (Press(EKeys::Gamepad_FaceButton_Bottom) || Press(EKeys::Gamepad_LeftShoulder) ||
-        Press(EKeys::Gamepad_RightShoulder)) bPad = true;
+    if (Shell.StickStep()) { Direction = Shell.StickStep(); bPressed = true; }
     const double Now = FPlatformTime::Seconds();
     if (Direction != RepeatKey || bPressed) { RepeatKey = Direction; RepeatAt = Now+.34; }
     else if (Now >= RepeatAt) RepeatAt = Now+.082;
@@ -365,11 +370,17 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
 
     if (bTesting)
     {
-        if (bBack || Press(EKeys::F5)) { TestDrive(false); return; }
+        // B is reverse for the entire test drive, including its first frame.
+        if (bLost || bToggle || Press(EKeys::Escape) || Press(EKeys::F5) || Press(EKeys::Gamepad_Special_Right))
+        {
+            TestDrive(false);
+            if (bLost) Report(true,TEXT("Controller disconnected. Returned to design."));
+            return;
+        }
         Paint.Rect({0,H-59,W,59},Panel);
         Paint.Label(TEXT("TEST DRIVE"),24,H-29,23,Ice,159);
         Paint.Label(FString::Printf(TEXT("%.0f km/h"),Run.Car.SpeedMps*3.6),195,H-29,22,Amber,140);
-        Paint.Label(bPad ? TEXT("Triggers   Throttle / brake      Y   Restart      RB   Camera      B   Return to design") :
+        Paint.Label(bPad ? TEXT("RT / LT   Drive / brake     B   Reverse     Y   Restart     RB   Camera     Menu   Design") :
             TEXT("WASD    Drive        R    Restart        C    Camera        Esc    Return to design"),W-22,H-29,18,Ice,W-366,1.f);
         return;
     }
@@ -510,7 +521,7 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
         else if (Press(EKeys::E) || Press(EKeys::Gamepad_RightShoulder)) Apply(Point,1,bFine);
         else if (Press(EKeys::Insert) || Press(EKeys::Gamepad_FaceButton_Top)) Apply(Insert,0,bFine);
         else if (Press(EKeys::Delete) || Press(EKeys::Gamepad_FaceButton_Left)) Apply(Remove,0,bFine);
-        else if (Press(EKeys::F5)) Apply(Test,1,false);
+        else if (Press(EKeys::F5) || Press(EKeys::Gamepad_Special_Right)) Apply(Test,1,false);
         else if (Press(EKeys::Home)) Apply(Fit,1,false);
         else if (Press(EKeys::V)) Apply(bTilt ? PlanView : Tilt,1,false);
         else if (Press(EKeys::P)) Apply(bDraw ? Select : DrawRoad,1,false);
@@ -625,7 +636,8 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
     Paint.Label(FString::Printf(TEXT("%.0f%%"),100.*Zoom),97,H-90,16,Ice,60,.5f);
     const TCHAR* const Actions[] = {TEXT("+ Corner"),TEXT("Remove"),TEXT("Revert edits"),TEXT("Undo"),TEXT("Redo"),
         TEXT("New"),TEXT("Open"),TEXT("Save copy"),TEXT("Back"),TEXT("Move"),TEXT("Draw"),TEXT("Design"),TEXT("3D view"),
-        TEXT("Fit"),TEXT("-"),TEXT("+"),bMore ? TEXT("Hide coordinates") : TEXT("Exact position"),TEXT("Test drive    F5")};
+        TEXT("Fit"),TEXT("-"),TEXT("+"),bMore ? TEXT("Hide coordinates") : TEXT("Exact position"),
+        bPad ? TEXT("Test drive    Menu") : TEXT("Test drive    F5")};
     static_assert(UE_ARRAY_COUNT(Actions)==Count-Insert);
     for (int32 I=Insert; I<Count; ++I)
     {
@@ -637,6 +649,8 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
     }
     Paint.Rect({0,H-51,W,51},Ink);
     const TCHAR* Help = bDragging ? TEXT("Release to move    /    Esc to cancel") :
+        bPad ? (Focus == LocalWidth ? TEXT("Press A to use the width of the whole road.") :
+            TEXT("Stick   Choose     A   Select     LT   Fine steps")) :
         bDraw && !D.bClosed ? D.Points.Num()<3 ? TEXT("Click on the grass to place a corner. Add at least three.") :
             TEXT("Keep drawing or select the first point to finish your loop.") :
         bDraw ? TEXT("Click beside a straight to add a bend.") :
@@ -665,7 +679,9 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
         const FBox2 Prev{X+24,Y+354,112,40}, Next{X+144,Y+354,112,40}, Cancel{X+372,Y+354,112,40};
         if (bModal)
         {
-            const int32 Page = bClick && Prev.Has(MX,MY) ? -1 : bClick && Next.Has(MX,MY) ? 1 : Horizontal;
+            const bool bPreviousPage = (bClick && Prev.Has(MX,MY)) || Press(EKeys::PageUp) || Press(EKeys::Gamepad_LeftShoulder);
+            const bool bNextPage = (bClick && Next.Has(MX,MY)) || Press(EKeys::PageDown) || Press(EKeys::Gamepad_RightShoulder);
+            const int32 Page = bPreviousPage ? -1 : bNextPage ? 1 : Horizontal;
             FileIndex = FMath::Clamp(FileIndex+Vertical+Wheel+Page*PageSize,0,Files.Num()-1);
         }
         const int32 Start = FileIndex/PageSize*PageSize;
@@ -676,9 +692,9 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
             if (bModal && bClick && R.Has(MX,MY)) { FileIndex = I; bPick = true; }
             Paint.Button(R,FPaths::GetBaseFilename(Files[I]),I==FileIndex);
         }
-        Paint.Button(Prev,TEXT("Previous"),false,false,Start>0);
-        Paint.Button(Next,TEXT("Next"),false,false,Start+PageSize<Files.Num());
-        Paint.Button(Cancel,TEXT("Cancel"),false);
+        Paint.Button(Prev,bPad ? TEXT("LB  Previous") : TEXT("Previous"),false,false,Start>0);
+        Paint.Button(Next,bPad ? TEXT("RB  Next") : TEXT("Next"),false,false,Start+PageSize<Files.Num());
+        Paint.Button(Cancel,bPad ? TEXT("B  Cancel") : TEXT("Cancel"),false);
         Paint.Label(FString::Printf(TEXT("%d / %d"),FileIndex+1,Files.Num()),X+314,Y+374,15,Muted,98,.5f);
         if (bModal && bClick && Cancel.Has(MX,MY)) Dialog = EDialog::None;
         if (bPick)

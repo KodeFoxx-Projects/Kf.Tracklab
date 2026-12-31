@@ -19,10 +19,11 @@ def build(name, intensity, mode):
         raise RuntimeError(f'Unexpected effects material {key}')
     edit.delete_all_material_expressions(material)
     tread = name=='Tread'
+    skid = name=='Skid'
     material.set_editor_property('two_sided',not tread)
     material.set_editor_property('blend_mode',mode)
     material.set_editor_property('shading_model',u.MaterialShadingModel.MSM_DEFAULT_LIT
-                                 if tread else u.MaterialShadingModel.MSM_UNLIT)
+                                 if tread or skid else u.MaterialShadingModel.MSM_UNLIT)
 
     def node(kind,x,y,**parameters):
         result = edit.create_material_expression(material,kind,x,y)
@@ -39,14 +40,36 @@ def build(name, intensity, mode):
             raise RuntimeError(f'{name} cannot connect {prop}')
 
     vertex = node(u.MaterialExpressionVertexColor,-910,-330)
-    if tread:
+    if skid:
+        material.set_editor_property('translucency_lighting_mode', u.TranslucencyLightingMode.TLM_SURFACE)
+        output(node(u.MaterialExpressionConstant3Vector,-300,-200,
+                    constant=u.LinearColor(.014,.012,.011,1.)),props.MP_BASE_COLOR)
+        output(node(u.MaterialExpressionConstant,-320,-95,r=.78),props.MP_ROUGHNESS)
+        pin = u.CustomInput()
+        pin.set_editor_property('input_name','Coordinates')
+        # Integer longitudinal frequencies keep the 4 m repeat continuous.
+        profile = node(u.MaterialExpressionCustom,-630,120,inputs=[pin],
+                       output_type=u.CustomMaterialOutputType.CMOT_FLOAT1,code="""
+float x = Coordinates.x, t = Coordinates.y * 6.2831853;
+float residue = .82 + .09*sin(102.*x + sin(3.*t)) + .065*sin(264.*x + 2.*t);
+float shoulder = smoothstep(0., .057, min(x,1.-x));
+float channels = smoothstep(.005, .029, abs(abs(x-.5)-.22));
+float scrub = .86 + .07*sin(t*13.+x*8.) + .07*sin(t*37.+x*3.);
+return saturate(residue * shoulder * lerp(.67,1.,channels) * scrub);
+""")
+        link(node(u.MaterialExpressionTextureCoordinate,-890,140),profile,'Coordinates')
+        alpha = node(u.MaterialExpressionMultiply,-285,125)
+        link(vertex,alpha,'A','A')
+        link(profile,alpha,'B')
+        output(alpha,props.MP_OPACITY)
+    elif tread:
         output(vertex,props.MP_BASE_COLOR)
         output(node(u.MaterialExpressionConstant,-320,40,r=.82),props.MP_ROUGHNESS)
     else:
         tint = node(u.MaterialExpressionMultiply,-290,-330,const_b=intensity)
         link(vertex,tint,'A')
         output(tint,props.MP_EMISSIVE_COLOR)
-    if mode!=u.BlendMode.BLEND_OPAQUE:
+    if not skid and mode!=u.BlendMode.BLEND_OPAQUE:
         # Procedural soft particles. Radius and opacity are controlled separately
         # so a hot short spark can share the same quad topology as a rain streak.
         uv = node(u.MaterialExpressionTextureCoordinate,-1630,70)
@@ -85,3 +108,4 @@ build('Spark',28.,u.BlendMode.BLEND_ADDITIVE)
 build('Mist',1.28,u.BlendMode.BLEND_TRANSLUCENT)
 build('Chip',.66,u.BlendMode.BLEND_OPAQUE)
 build('Tread',1.,u.BlendMode.BLEND_OPAQUE)
+build('Skid',1.,u.BlendMode.BLEND_TRANSLUCENT)

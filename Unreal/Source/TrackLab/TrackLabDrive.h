@@ -13,6 +13,7 @@ class ATrackLabWildlife;
 class ATrackLabPitCrew;
 class UDecalComponent;
 class ATrackLabEffects;
+class ATrackLabSkids;
 class ATrackLabAudio;
 class UMaterialInstanceDynamic;
 class UStaticMeshComponent;
@@ -46,6 +47,9 @@ public:
     double FirstHit = -1.0;
     bool bReady = false;
     bool bControlsBlocked = false;
+    bool bPadLost = false;
+    void PadConnectionChanged(bool bConnected);
+    void ArmControls() { bAwaitPadNeutral = true; }
     bool bDemo = false;
     bool bGuide = true;
     bool bTelemetry = false;
@@ -88,6 +92,9 @@ private:
     void StartService();
     void Service(float DeltaSeconds);
     UPROPERTY() TObjectPtr<ATrackLabEffects> Effects;
+    UPROPERTY() TObjectPtr<ATrackLabSkids> Skids;
+    bool bAwaitPadNeutral = true;
+    bool bPadDriving = false;
     UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Surface;
     TrackLab::ERaceModel Model = TrackLab::ERaceModel::GT;
     TArray<TrackLab::FRaceBarrier> Barriers;

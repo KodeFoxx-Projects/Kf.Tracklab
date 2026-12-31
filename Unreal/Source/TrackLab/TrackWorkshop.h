@@ -27,7 +27,7 @@ private:
     FString Message;
     int32 Selected = 0, Focus = 0, FileIndex = 0, RepeatKey = 0;
     double RepeatAt = 0.;
-    bool bCursor = false, bDragging = false, bAccept = false, bError = false, bPad = false;
+    bool bCursor = false, bDragging = false, bAccept = false, bError = false;
     TWeakObjectPtr<AActor> Previous;
     TWeakObjectPtr<ACameraActor> Camera;
     TWeakObjectPtr<AWorkshopTerrain> Venue;

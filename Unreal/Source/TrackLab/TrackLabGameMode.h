@@ -31,15 +31,23 @@ public:
     virtual void NotifyHitBoxClick(FName BoxName) override;
     void RoundPanel(float X,float Y,float W,float H,float Radius,FLinearColor Color);
     int32 ThemeIndex = 0;
+    bool UsingPad() const { return bUsingPad; }
+    // One digital direction per stick excursion. Zero until recentered.
+    int32 StickStep() const { return PadStep; }
     void Type(const FString& Text,float X,float Mid,float Height,FLinearColor Color,
               float Limit,float Align = 0.f,bool bBold = false);
 
 private:
     TrackLab::FTrackWorkshop Workshop;
+    void ReadNavigation();
+    int32 PadStep = 0;
+    bool bUsingPad = false, bStickHeld = false, bTriggerHeld = false;
+    bool bPointer = false, bHadPointer = false;
+    FVector2D LastPointer = FVector2D::ZeroVector;
     void DrawSelection(ATrackLabDrive& Run);
     void SelectAction(ATrackLabDrive& Run, int32 Direction);
     void OpenSelection(ATrackLabDrive& Run, bool bOpen);
-    bool bMenu = false;
+    bool bMenu = false, bPausedForPad = false;
     bool bFirstFrame = true;
     bool bStarted = false;
     int32 MenuRow = 0;

@@ -4,6 +4,8 @@ Separate record of changes implemented, verified and published from Antigravity 
 
 ## TrackLab 0.8 · Development handover
 
+Codex added stick and D-pad navigation, separate reverse and workshop exit, a neutral input check on reconnect and visible rubber from dry wheel slip. Windows replayed controller events at 960 × 600 and 1440 × 900. Physical controller testing remains open (#329, #330, #337, #338, #351).
+
 Codex added the Unreal circuit workshop with terrain, banked curves and test driving, four session themes, 23 vehicle entries using shared parts, wet guidance, wheel wear, pit service and wildlife trials. Windows Development passed seven headless Unreal cases. Physical input, final damage, packaged performance and Mac remain open (#325, #329, #334–338, #343, #351, #352).
 
 Codex added the [Unreal driving scene](docs/Unreal-Desktop.md#drive-a-car), eight class models, shared Brands Hatch mesh and [driving trials](docs/Unreal-Driving.md) for #325, #328, #329, #335, #341, #350 and #351. Windows development captures show the GT shedding three parts and the Fun Cup completing a guided Indy lap. Verify packaging, final art and Mac separately.

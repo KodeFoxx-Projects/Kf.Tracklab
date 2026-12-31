@@ -153,6 +153,15 @@ FRacePoint FRaceRoute::Project(double X, double Y) const
     return P;
 }
 
+double FRaceRoute::KerbHeightM(double BeyondEdgeM)
+{
+    // The visible 2.25 m kerb is a half sine sampled into four flat facets.
+    const double X = (std::min)(BeyondEdgeM,2.25-BeyondEdgeM);
+    if (X<=0.) return 0.;
+    constexpr double Shoulder = .035*.7071067811865475;
+    return X<.5625 ? Shoulder*X/.5625 : Shoulder+(.035-Shoulder)*(X/.5625-1.);
+}
+
 FRacePoint FRaceRoute::ApplySurface(FRaceDynamics& Car) const
 {
     const double C = std::cos(Car.YawRad), S = std::sin(Car.YawRad);
@@ -169,7 +178,7 @@ FRacePoint FRaceRoute::ApplySurface(FRaceDynamics& Car) const
         const double Beyond = std::abs(P.OffsetM) - P.HalfWidth - (P.OffsetM > 0. ? PitExtensionM(P.DistanceM) : 0.);
         const bool bKerb = Beyond > 0. && Beyond <= 2.25 && (P.OffsetM < 0. ? P.bLeftKerb : P.bRightKerb);
         W.Surface = bKerb ? ERaceSurface::Kerb : Beyond > 0. ? ERaceSurface::Grass : ERaceSurface::Asphalt;
-        W.KerbHeightM = bKerb ? .035 * std::sin(.5 * Brands::Tau * Beyond / 2.25) : 0.;
+        W.KerbHeightM = bKerb ? KerbHeightM(Beyond) : 0.;
     }
     return Project(Car.X, Car.Y);
 }

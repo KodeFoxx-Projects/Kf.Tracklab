@@ -4,6 +4,8 @@
 #include "TrackLabWildlife.h"
 #include "TrackLabPitCrew.h"
 #include "TrackLabEffects.h"
+#include "TrackLabSkids.h"
+#include "GenericPlatform/GenericPlatformInputDeviceMapper.h"
 #include "TrackLabAudio.h"
 #include "Kismet/GameplayStatics.h"
 #include "GameFramework/GameModeBase.h"
@@ -90,6 +92,11 @@ void ATrackLabDrive::BeginPlay()
 {
     Super::BeginPlay();
     Driver = GetWorld()->GetFirstPlayerController();
+    IPlatformInputDeviceMapper::Get().GetOnInputDeviceConnectionChange().AddWeakLambda(this,
+        [this](EInputDeviceConnectionState State, FPlatformUserId, FInputDeviceId)
+        {
+            PadConnectionChanged(State == EInputDeviceConnectionState::Connected);
+        });
     if (!Driver) return;
     if (APawn* Pawn = Driver->GetPawn())
     {
@@ -190,6 +197,7 @@ void ATrackLabDrive::BeginPlay()
         }
     }
     Effects = GetWorld()->SpawnActor<ATrackLabEffects>();
+    Skids = GetWorld()->SpawnActor<ATrackLabSkids>();
     if (auto* Ink = LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Inspection/Range/Underside.Underside")))
     {
         for (int32 I=0; I<5; ++I)
@@ -404,6 +412,8 @@ void ATrackLabDrive::EndPlay(const EEndPlayReason::Type Reason)
     if (IsValid(Wildlife)) Wildlife->Destroy();
     if (IsValid(Crew)) Crew->Destroy();
     if (IsValid(Venue)) Venue->Destroy();
+    IPlatformInputDeviceMapper::Get().GetOnInputDeviceConnectionChange().RemoveAll(this);
+    if (IsValid(Skids)) Skids->Destroy();
     if (IsValid(Effects)) Effects->Destroy();
     if (IsValid(Audio)) Audio->Destroy();
     Super::EndPlay(Reason);
@@ -423,6 +433,7 @@ void ATrackLabDrive::ResetRun()
     if (Crew) Crew->Hide();
     WildlifeEye = FVector::ZeroVector;
     ClearDebris();
+    if (Skids) Skids->ResetMarks();
     if (Effects) Effects->ResetEffects();
     FirstHit = -1.;
     Elapsed = LastTrace = 0.;
@@ -492,6 +503,19 @@ void ATrackLabDrive::ResetRun()
     UE_LOG(LogTemp, Display, TEXT("TrackLabDrive reset car=%s parts=%d barriers=%d speed_mps=%.3f"), *CarId, Visuals.Num(), Barriers.Num(), Car.SpeedMps);
 }
 
+void ATrackLabDrive::PadConnectionChanged(bool bConnected)
+{
+    // The desktop preview has a single local driver. Pause only if
+    // the pad was used to drive. Keyboard users can always take over.
+    if (!bConnected && bPadDriving)
+    {
+        bPadLost = !bControlsBlocked && (!bDemo || Workshop);
+        bPadDriving = false;
+        if (Driver) Driver->FlushPressedKeys();
+    }
+    ArmControls();
+}
+
 FRaceInput ATrackLabDrive::Controls()
 {
     if (bDemo && !Workshop)
@@ -503,15 +527,25 @@ FRaceInput ATrackLabDrive::Controls()
         return {0.,.7,0.};
     }
     auto Held = [this](const FKey& A, const FKey& B) { return Driver->IsInputKeyDown(A) || Driver->IsInputKeyDown(B); };
-    const bool bReverse = Held(EKeys::S,EKeys::Down) || Driver->IsInputKeyDown(EKeys::Gamepad_FaceButton_Right);
+    const double Stick = FMath::Clamp(double(Driver->GetInputAnalogKeyState(EKeys::Gamepad_LeftX)),-1.,1.);
+    const double Throttle = FMath::Clamp(double(Driver->GetInputAnalogKeyState(EKeys::Gamepad_RightTriggerAxis)),0.,1.);
+    const double Brake = FMath::Clamp(double(Driver->GetInputAnalogKeyState(EKeys::Gamepad_LeftTriggerAxis)),0.,1.);
+    const bool bBack = Driver->IsInputKeyDown(EKeys::Gamepad_FaceButton_Right);
+    const bool bHandbrake = Driver->IsInputKeyDown(EKeys::Gamepad_FaceButton_Bottom);
+    const bool bActive = bBack || bHandbrake || FMath::Abs(Stick)>.12 || Throttle>.04 || Brake>.04;
+    if (!bActive) bAwaitPadNeutral = false;
+    const bool bPad = bActive && !bAwaitPadNeutral;
+    const bool bReverse = Held(EKeys::S,EKeys::Down) || (bPad && bBack);
     const bool bForward = Held(EKeys::W,EKeys::Up);
-    const bool bBraking = (bReverse && Car.ForwardMps > .4) || (bForward && Car.ForwardMps < -.4);
-    double Steer = Driver->GetInputAnalogKeyState(EKeys::Gamepad_LeftX);
-    Steer = FMath::Abs(Steer) < .12 ? 0. : FMath::Sign(Steer)*(FMath::Abs(Steer)-.12)/.88;
-    Steer += int(Held(EKeys::D,EKeys::Right))-int(Held(EKeys::A,EKeys::Left));
-    const double Gas = bReverse || bForward ? 1. : Driver->GetInputAnalogKeyState(EKeys::Gamepad_RightTriggerAxis);
-    return {bBraking ? 0. : Gas, bBraking ? 1. : Driver->GetInputAnalogKeyState(EKeys::Gamepad_LeftTriggerAxis),
-            FMath::Clamp(Steer,-1.,1.), Held(EKeys::SpaceBar,EKeys::Gamepad_FaceButton_Bottom), bReverse};
+    const int Keyboard = int(Held(EKeys::D,EKeys::Right))-int(Held(EKeys::A,EKeys::Left));
+    if (bPad) bPadDriving = true;
+    else if (Keyboard || bReverse || bForward || Driver->IsInputKeyDown(EKeys::SpaceBar)) bPadDriving = false;
+    const double Steer = bPad ? FMath::Sign(Stick)*FMath::Max(0.,FMath::Abs(Stick)-.12)/.88 : 0.;
+    const double Gas = bReverse || bForward ? 1. : bPad ? FMath::Max(0.,Throttle-.04)/.96 : 0.;
+    const bool bBraking = (bReverse && Car.ForwardMps > .4) || (!bReverse && Gas>0. && Car.ForwardMps < -.4);
+    const double Pedal = bPad ? FMath::Max(0.,Brake-.04)/.96 : 0.;
+    return {bBraking ? 0. : Gas, bBraking ? 1. : Pedal,
+            FMath::Clamp(Steer+Keyboard,-1.,1.), Driver->IsInputKeyDown(EKeys::SpaceBar) || (bPad && bHandbrake), bReverse};
 }
 
 void ATrackLabDrive::PositionVehicle()
@@ -584,28 +618,21 @@ void ATrackLabDrive::PositionVehicle()
         const FQuat Spin(FVector::RightVector,Wheel.SpinRad);
         FVector Point = Origin + Heading.RotateVector(Centre);
         const FVector Hub = Point - (Workshop ? Workshop->GetActorLocation() : FVector::ZeroVector);
-        double ContactM = 0.;
-        if (Workshop || bCircuit)
-        {
-            const auto Ground = Workshop ? Workshop->Project(Hub.X*.01,Hub.Y*.01) : Route.Project(Hub.X*.01,Hub.Y*.01);
-            ContactM = Ground.Z;
-            if (!Workshop && Venue && FMath::Abs(Ground.OffsetM) > Ground.HalfWidth+2.25+
-                (Ground.OffsetM>0. ? Route.PitExtensionM(Ground.DistanceM) : 0.))
-                ContactM = Venue->GroundZMetres(Hub.X*.01,Hub.Y*.01);
-        }
+        const double ContactM = Workshop ? Workshop->Project(Hub.X*.01,Hub.Y*.01).Z :
+            bCircuit && Venue ? Venue->SurfaceZMetres(Hub.X*.01,Hub.Y*.01) : 0.;
         const double Radius = -V.Mesh->GetStaticMesh()->GetBoundingBox().Min.Z;
-        const double Seat = (ContactM+(Workshop ? 0. : Wheel.KerbHeightM))*100.+
+        const double Seat = ContactM*100.+
             Radius*FMath::Sqrt(1.+Wheel.Grade*Wheel.Grade+Wheel.CrossGrade*Wheel.CrossGrade);
-        if (bGroundCheck && !Wheel.bWheelReleased && I==2)
-            UE_LOG(LogTemp,Display,TEXT("TrackLabGround rear_cm=%.3f wanted_cm=%.3f correction_cm=%.3f radius_cm=%.3f"),
-                Hub.Z,Seat,Seat-Hub.Z,Radius);
+        if (bGroundCheck && !Wheel.bWheelReleased)
+            UE_LOG(LogTemp,Display,TEXT("TrackLabGround wheel=%d hub_cm=%.3f wanted_cm=%.3f correction_cm=%.3f radius_cm=%.3f"),
+                I,Hub.Z,Seat,Seat-Hub.Z,Radius);
         Point.Z += Seat-Hub.Z;
         if (AmbientShadows.Num()==5)
         {
             UDecalComponent* Patch = AmbientShadows[I];
             Patch->SetVisibility(!Wheel.bWheelReleased);
             Patch->DecalSize = FVector(17.,V.Mesh->GetStaticMesh()->GetBoundingBox().GetExtent().Y*1.7,Radius*1.04);
-            Patch->SetWorldLocationAndRotation(Point-FVector(0,0,Radius),Angle*Down);
+            Patch->SetWorldLocationAndRotation(Point-Heading.RotateVector(FVector(0,0,Radius)),Angle*Down);
         }
         V.Mesh->SetWorldLocationAndRotation(Point,Angle*Spin);
         Tread.Update(I,V.Mesh,Wheel);
@@ -840,6 +867,7 @@ void ATrackLabDrive::Evidence()
 // Park the session in place until the player returns from testing a working copy.
 void ATrackLabDrive::WorkshopDrive(AWorkshopTerrain* Site)
 {
+    if (Skids) Skids->ResetMarks();
     if (!bReady) return;
     if (!Site)
     {
@@ -878,6 +906,7 @@ void ATrackLabDrive::DrivePrototype(float DeltaSeconds)
     for (auto& W : Car.Wheels) W.Wetness = 0.;
     Car.Advance(FMath::Min(double(DeltaSeconds),.1),Controls(),nullptr,0);
     Road = Workshop->Project(Car.X,Car.Y);
+    if (Skids) Skids->Step(Car,nullptr,Workshop,FMath::Min(double(DeltaSeconds),.1));
     if (FMath::Abs(Road.OffsetM) > 85.) WorkshopDrive(Workshop);
     PositionVehicle();
     PositionCamera();
@@ -933,7 +962,7 @@ void ATrackLabDrive::Service(float DeltaSeconds)
 void ATrackLabDrive::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
-    if (!bReady || !Driver || bControlsBlocked) return;
+    if (!bReady || !Driver || bControlsBlocked || bPadLost) return;
     if (Workshop)
     {
         DrivePrototype(DeltaSeconds);
@@ -1004,6 +1033,7 @@ void ATrackLabDrive::Tick(float DeltaSeconds)
     {
         const double PreviousM = Road.DistanceM;
         Road = Route.Project(Car.X,Car.Y);
+        if (Venue && FMath::Abs(Road.OffsetM)>Road.HalfWidth+2.25) Road.Z = Venue->SurfaceZMetres(Car.X,Car.Y);
         UpdateLap(PreviousM);
     }
     PositionVehicle();
@@ -1027,6 +1057,7 @@ void ATrackLabDrive::Tick(float DeltaSeconds)
         PositionVehicle();
     }
     PositionCamera();
+    if (Skids) Skids->Step(Car,bCircuit ? &Route : nullptr,nullptr,Dt,Venue);
     if (Effects) Effects->Step(Car,Camera->GetActorTransform(),Road.Z,Dt,Wetness);
     Evidence();
     if (bTelemetry && (Elapsed >= EndTime || (FirstHit >= 0. && Elapsed-FirstHit >= 3.3) ||

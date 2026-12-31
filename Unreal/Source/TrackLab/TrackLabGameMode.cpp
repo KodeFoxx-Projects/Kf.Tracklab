@@ -344,8 +344,7 @@ void ATrackLabHUD::DrawPerformanceOptions()
         CounterFrames = 0;
         CounterStart = Now;
     }
-    if (PlayerOwner->WasInputKeyJustPressed(EKeys::F7) ||
-        PlayerOwner->WasInputKeyJustPressed(EKeys::Gamepad_Special_Right))
+    if (PlayerOwner->WasInputKeyJustPressed(EKeys::F7))
     {
         SetOptionsVisible(!bOptionsVisible);
     }
@@ -393,6 +392,51 @@ void ATrackLabHUD::DrawPerformanceOptions()
     }
 }
 
+void ATrackLabHUD::ReadNavigation()
+{
+    const auto Press = [&](const FKey& Key) { return PlayerOwner->WasInputKeyJustPressed(Key); };
+    float X = 0.f, Y = 0.f;
+    const bool bHasPointer = PlayerOwner->bShowMouseCursor && PlayerOwner->GetMousePosition(X,Y);
+    const bool bMoved = bHasPointer && bHadPointer &&
+        FVector2D::DistSquared(LastPointer,FVector2D(X,Y))>2.;
+    LastPointer = FVector2D(X,Y);
+    bHadPointer = bHasPointer;
+    if (bMoved) { bPointer = true; bUsingPad = false; }
+
+    // Sample all registered digital pad buttons only on edges. A keyboard
+    // press always restores keyboard hints even with a pad still connected.
+    if (Press(EKeys::AnyKey))
+    {
+        static const TArray<FKey> Buttons = [] {
+            TArray<FKey> Keys;
+            EKeys::GetAllKeys(Keys);
+            Keys.RemoveAll([](const FKey& Key) { return !Key.IsGamepadKey() || Key.IsAnalog(); });
+            return Keys;
+        }();
+        bUsingPad = Buttons.ContainsByPredicate(Press);
+        bPointer = Press(EKeys::LeftMouseButton) || Press(EKeys::RightMouseButton) ||
+                   Press(EKeys::MouseScrollUp) || Press(EKeys::MouseScrollDown);
+    }
+
+    const auto Axis = [&](const FKey& Key) { return PlayerOwner->GetInputAnalogKeyState(Key); };
+    const float StickX = Axis(EKeys::Gamepad_LeftX), StickY = Axis(EKeys::Gamepad_LeftY);
+    const float Magnitude = FMath::Max(FMath::Abs(StickX),FMath::Abs(StickY));
+    const bool bTrigger = FMath::Max(Axis(EKeys::Gamepad_LeftTriggerAxis),Axis(EKeys::Gamepad_RightTriggerAxis))>.15f;
+    PadStep = 0;
+    if (!bStickHeld)
+    {
+        if (Magnitude>.55f)
+            PadStep = FMath::Abs(StickX)>FMath::Abs(StickY) ? (StickX>0 ? 4 : 3) : (StickY>0 ? 1 : 2);
+        else if (Press(EKeys::Gamepad_LeftStick_Up)) PadStep=1;
+        else if (Press(EKeys::Gamepad_LeftStick_Down)) PadStep=2;
+        else if (Press(EKeys::Gamepad_LeftStick_Left)) PadStep=3;
+        else if (Press(EKeys::Gamepad_LeftStick_Right)) PadStep=4;
+    }
+    if (PadStep || (bTrigger && !bTriggerHeld)) { bUsingPad = true; bPointer = false; }
+    bTriggerHeld = bTrigger;
+    bStickHeld = PadStep!=0 || (bStickHeld && Magnitude>.32f);
+}
+
 void ATrackLabHUD::DrawHUD()
 {
     Super::DrawHUD();
@@ -403,6 +447,7 @@ void ATrackLabHUD::DrawHUD()
 
     ATrackLabGameMode* Mode = GetWorld()->GetAuthGameMode<ATrackLabGameMode>();
     ATrackLabDrive* Run = Mode ? Mode->Drive.Get() : nullptr;
+    ReadNavigation();
     if (Run && bFirstFrame)
     {
         bFirstFrame = false;
@@ -410,21 +455,33 @@ void ATrackLabHUD::DrawHUD()
         if (!Workshop.bOpen && (bDefault || FParse::Param(FCommandLine::Get(),TEXT("TrackLabMenu")) ||
             Mode->OptionsString.Contains(TEXT("?Menu")))) OpenSelection(*Run,true);
     }
-    if (Run && !bOptionsVisible && (PlayerOwner->WasInputKeyJustPressed(EKeys::F4) ||
+    if (Run && Run->bPadLost && !Workshop.bOpen)
+    {
+        Run->bPadLost = false;
+        if (!bMenu && !Run->bTelemetry)
+        {
+            SetOptionsVisible(false);
+            bStarted = bPausedForPad = true;
+            OpenSelection(*Run,true);
+            return;
+        }
+    }
+    if (Run && !Workshop.bOpen && !bOptionsVisible && (PlayerOwner->WasInputKeyJustPressed(EKeys::F4) ||
         PlayerOwner->WasInputKeyJustPressed(EKeys::Gamepad_Special_Left)))
     {
-        if (Workshop.bOpen) Workshop.Close();
-        else Workshop.bOpen = true;
+        Workshop.bOpen = true;
     }
     if (Run && Workshop.bOpen)
     {
         Workshop.Draw(*this,*PlayerOwner,*Run,Canvas->SizeX,Canvas->SizeY);
+        if (!Workshop.bOpen && !bMenu) Run->ArmControls();
         Run->bControlsBlocked = Workshop.bOpen ? !Workshop.bTesting : bMenu;
         return;
     }
     if (Run && !bMenu && !bOptionsVisible && !Run->bTelemetry &&
         (PlayerOwner->WasInputKeyJustPressed(EKeys::Escape) || PlayerOwner->WasInputKeyJustPressed(EKeys::F1) ||
-         PlayerOwner->WasInputKeyJustPressed(EKeys::Gamepad_DPad_Left)))
+         PlayerOwner->WasInputKeyJustPressed(EKeys::Gamepad_DPad_Left) ||
+         PlayerOwner->WasInputKeyJustPressed(EKeys::Gamepad_Special_Right)))
     {
         bStarted = true;
         OpenSelection(*Run,true);
@@ -439,6 +496,7 @@ void ATrackLabHUD::DrawHUD()
     DrawPerformanceOptions();
     if (Run)
     {
+        if (Run->bControlsBlocked && !bOptionsVisible) Run->ArmControls();
         Run->bControlsBlocked = bOptionsVisible;
         if (Run->bGuide || !Run->bReady)
         {
@@ -448,9 +506,12 @@ void ATrackLabHUD::DrawHUD()
             const FLinearColor Cyan(.14f,.95f,.76f);
             const float Y = Canvas->SizeY-105*S;
             DrawRect(Ink,20*S,20*S,430*S,38*S);
-            DrawText(Run->bRaining ? TEXT("RAIN    V    /    F4   Workshop    F6   Data    F7   Options") :
-                TEXT("DRY    V   Rain    /    F4   Workshop    F6   Data    F7   Options"),
-                Cyan,33*S,30*S,Face,S);
+            const TCHAR* Shortcuts = bUsingPad ?
+                (Run->bRaining ? TEXT("RAIN    D-pad up   Dry     View   Workshop     Menu   Pause") :
+                                 TEXT("DRY    D-pad up   Rain     View   Workshop     Menu   Pause")) :
+                (Run->bRaining ? TEXT("RAIN    V   Dry     F4   Workshop     F6   Data     F7   Options") :
+                                 TEXT("DRY    V   Rain     F4   Workshop     F6   Data     F7   Options"));
+            Type(Shortcuts,33*S,39*S,16*S,Cyan,404*S);
             DrawRect(Ink,20*S,Y,454*S,85*S);
             DrawRect(Cyan,20*S,Y,4*S,85*S);
             DrawText(FString::Printf(TEXT("%03d"),FMath::RoundToInt32(Run->Car.SpeedMps*3.6)),FLinearColor::White,38*S,Y+11*S,Face,2.4f*S);
@@ -464,9 +525,15 @@ void ATrackLabHUD::DrawHUD()
                 FString::Printf(TEXT("Gear %d     FL toe %+.1f deg     Loose %d"),Run->Car.Gear,Toe,Run->PartsReleased);
             DrawText(Stats,FLinearColor::White,133*S,Y+42*S,Face,S);
             DrawRect(Ink,Canvas->SizeX-415*S,Y,395*S,85*S);
-            DrawText(TEXT("WASD   Drive     Space   Handbrake     C   Camera"),FLinearColor::White,Canvas->SizeX-402*S,Y+12*S,Face,S);
-            DrawText(Run->bCircuit ? TEXT("T   Auto lap    R   Reset    Tab   Car    L   Layout") :
-                TEXT("T   Impact    R   Reset    Tab   Car    B   Barrier"),Cyan,Canvas->SizeX-402*S,Y+43*S,Face,S);
+            const TCHAR* DriveKeys = bUsingPad ? TEXT("RT / LT   Drive / brake    B   Reverse    A   Handbrake") :
+                TEXT("WASD   Drive     Space   Handbrake     C   Camera");
+            const TCHAR* SessionKeys = bUsingPad ?
+                (Run->bCircuit ? TEXT("RB   View    LB   Car    Y   Reset    D-pad right   Pit") :
+                                 TEXT("RB   View    LB   Car    Y   Reset    X   Impact")) :
+                (Run->bCircuit ? TEXT("T   Auto    R   Reset    Tab   Car    L   Layout    P   Pit") :
+                                 TEXT("T   Impact    R   Reset    Tab   Car    B   Barrier"));
+            Type(DriveKeys,Canvas->SizeX-402*S,Y+24*S,16*S,FLinearColor::White,369*S);
+            Type(SessionKeys,Canvas->SizeX-402*S,Y+55*S,16*S,Cyan,369*S);
         }
     }
     const FKey& Left = EKeys::Gamepad_LeftThumbstick;
