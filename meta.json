@@ -1,0 +1,7 @@
+{
+  "schema": "tracklab-qa-branch-v1",
+  "branch": "qa/0.8",
+  "scope": "0.8",
+  "releaseBranch": "release/0.8",
+  "updatedAtUtc": "20261231T092718Z"
+}
