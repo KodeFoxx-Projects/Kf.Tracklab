@@ -4,6 +4,8 @@ Separate record of changes implemented, verified and published from Antigravity 
 
 ## TrackLab 0.8 · Development handover
 
+Codex added the [GT and Ironvale review](docs/Unreal-Vehicle-Review.md), Blender livery, barrier and damage studies, and [progressive impact calculations](docs/Unreal-Crash-Zones.md) for #325, #331, #335, #341, #342, #343 and #349. Both Windows Development targets built. The Unreal automation test passed headlessly. Live impacts, player views and Mac verification remain open.
+
 Codex added the 60 FPS target, independent display preference and adaptive studio benchmark for #338, #345 and #348. Keep these timing results separate from the pending packaged lap.
 
 Codex added the Unreal desktop project, diagnostics and the GT tyre studio (#326, #348, #349, #351). The [desktop guide](docs/Unreal-Desktop.md) and [wear plan](docs/Unreal-Tyre-Wear.md) distinguish Windows fixtures from the remaining driving and Mac checks. See #350 for shared venue planning and #346 for source rights. No Gemini work is attributed here.

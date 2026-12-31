@@ -1,0 +1,327 @@
+"""TrackLab endurance coupe. Metres, +X nose, Z up. Run inside Blender."""
+import math
+import bpy
+from mathutils import Vector
+
+
+def _gt_material(name, colour, metal=0, rough=.35, coat=0, emit=0, transparency=0):
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    p = m.node_tree.nodes.get('Principled BSDF')
+    m.diffuse_color = (*colour, 1-transparency)
+    p.inputs['Base Color'].default_value = (*colour, 1)
+    p.inputs['Metallic'].default_value = metal
+    p.inputs['Roughness'].default_value = rough
+    p.inputs['Coat Weight'].default_value = coat
+    p.inputs['Coat Roughness'].default_value = .105
+    if emit:
+        p.inputs['Emission Color'].default_value = (*colour, 1)
+        p.inputs['Emission Strength'].default_value = emit
+    if transparency:
+        p.inputs['Alpha'].default_value = 1-transparency
+        m.surface_render_method = 'DITHERED'
+    return m
+
+
+gt_paint = _gt_material('TrackLab | Midnight indigo pearl', (.009,.013,.039), .72, .22, 1)
+
+
+def _gt_step(t):
+    t = max(0, min(1, t))
+    return t*t*(3-2*t)
+
+
+def _gt_spline(x, table):
+    """Cubic Hermite interpolation with a shared derivative across stations."""
+    i = 0
+    while i < len(table)-2 and x > table[i+1][0]:
+        i += 1
+    a, b = table[i], table[i+1]
+    prev, nxt = table[max(0,i-1)], table[min(i+2,len(table)-1)]
+    d = b[0]-a[0]
+    t = min(1,max(0,(x-a[0])/d))
+    return (a[1] + (b[1]-a[1])*t*t*(3-2*t)
+            + d*t*(1-t)*((1-t)*(b[1]-prev[1])/(b[0]-prev[0])
+                         - t*(nxt[1]-a[1])/(nxt[0]-a[0])))
+
+
+def _gt_width(x):
+    return _gt_spline(x, ((-2.3,.915),(-2.04,.982),(-1.55,1.022),(-1.13,1.016),
+                          (-.87,.98),(-.39,.902),(.13,.888),(.62,.918),
+                          (1.1,1.011),(1.54,1.02),(1.86,1.009),(2.18,.96),(2.4,.903)))
+
+
+def gt_z(x, y):
+    """Painted upper skin height for placing hood fixtures, in metres."""
+    y = abs(y)
+    center = _gt_spline(x, ((-2.3,.65),(-2,.74),(-1.65,.79),(-1,.789),(0,.776),
+                            (.85,.76),(1.38,.67),(1.90,.56),(2.18,.48),(2.40,.38)))
+    ridge = _gt_spline(x, ((-2.3,.636),(-2,.758),(-1.50,.847),(-1,.815),(-.5,.74),
+                           (.15,.727),(.69,.768),(1.26,.831),(1.53,.81),(1.84,.706),
+                           (2.03,.55),(2.18,.484),(2.4,.38)))
+    w = _gt_width(x)
+    u = min(1,y/w)
+    # Centre crown blends into the raised haunch. A rolled shoulder returns to vertical.
+    m = _gt_step((u-.425)/.415)
+    h = (1-m)*(center-.024*u*u)+m*ridge
+    depth = .078 + .108*_gt_step((-x-1.82)/.45)
+    a = max(0,(u-.836)/.164)
+    h -= depth*(1-math.sqrt(max(0,1-a*a)))
+    # Nose leading line is level with the front bumper surround.
+    front_x = 2.40-.22*(y/.96)**3
+    return h + (.38+.01*(y/.96)**4-h)*_gt_step((x-front_x+.145)/.145)
+
+
+def gt_side(x, z):
+    """Outside half-width for mounting flush details to the doors and sills."""
+    top = gt_z(x,_gt_width(x))
+    q = max(0,(top-z)/max(.1,top-.14))
+    door = _gt_step((1.09-abs(x))/.48)
+    return (_gt_width(x) - (.035-.012*door)*q*q
+            - door*(.039*math.exp(-((z-.31)/.089)**2)
+                    - .014*math.exp(-((z-.552+.053*x)/.044)**2))
+            * _gt_step((top-z)/.105))
+
+
+def _gt_build_body():
+    pi, sin, cos, step, spline = math.pi, math.sin, math.cos, _gt_step, _gt_spline
+    paint = gt_paint
+    shadow = _gt_material('GT | Recess and panel gap', (.002,.0023,.003), .08, .51)
+    rubber = _gt_material('GT | Flush window seal', (.005,.005,.006), .05, .32)
+    carbon = _gt_material('GT | Smoked graphite', (.011,.014,.018), .64, .29, .32)
+    alloy = _gt_material('GT | Satin machined edge', (.29,.31,.33), .89, .22)
+    ice = _gt_material('GT | Glacier blue lacquer', (.32,.689,.84), .42, .19, 1)
+    glass = _gt_material('GT | Tinted polycarbonate', (.013,.019,.023), .23, .075, .78, transparency=.67)
+    lens = _gt_material('GT | Smoked headlamp surround', (.004,.007,.012), .64, .14, .8)
+    lamp = _gt_material('GT | Matrix LED', (.82,.95,1), .2, .14, .6, 4)
+    reflector = _gt_material('GT | Reflector', (.117,.164,.206), .86, .125, .75)
+
+    def mesh(name, verts, faces, mat, flip=False):
+        data = bpy.data.meshes.new(name)
+        data.from_pydata(verts, [], [f[::-1] for f in faces] if flip else faces)
+        data.update()
+        data.materials.append(mat)
+        data.polygons.foreach_set('use_smooth', [True]*len(faces))
+        obj = bpy.data.objects.new(name, data)
+        bpy.context.collection.objects.link(obj)
+        return obj
+
+    def grid(name, rows, mat, flip=False):
+        n = len(rows[0])
+        return mesh(name, [p for row in rows for p in row],
+                    [(i,i+n,i+n+1,i+1) for i in range(len(rows)*n-n) if i%n<n-1], mat, flip)
+
+    def line(name, pts, width, mat, close=False):
+        # Mesh tubes keep the seams and optical details visible in GLB exports.
+        ps = [Vector(p) for p in pts]
+        frames = []
+        last = Vector((0,0,1))
+        for i,p in enumerate(ps):
+            t = (ps[(i+1)%len(ps) if close else min(i+1,len(ps)-1)]
+                 - ps[i-1 if close or i else 0]).normalized()
+            if abs(t.dot(last))>.998:
+                last = t.orthogonal()
+            b = t.cross(last).normalized()
+            last = b.cross(t).normalized()
+            frames.append([p+width*(cos(k*pi/4)*last+sin(k*pi/4)*b) for k in range(9)])
+        grid(name, frames+[frames[0]] if close else frames, mat, True)
+
+    def seq(n):
+        return [i/n for i in range(n+1)]
+
+    def route(knots, steps=9, cycle=False):
+        pts = [Vector(p) for p in knots]
+        p = ([pts[-1]]+pts+pts[:2] if cycle else [pts[0]]+pts+[pts[-1]])
+        out = []
+        for i in range(len(p)-3):
+            a,b,c,d = p[i:i+4]
+            for j in range(steps):
+                t = j/steps
+                out.append(b+.5*t*(c-a+t*(2*a-5*b+4*c-d+t*(3*(b-c)+d-a))))
+        return out if cycle else out+[pts[-1]]
+
+    # Stations follow each arch around its crown, then turn down towards the sill.
+    radius = .363
+    def stations():
+        x0 = -2.30
+        for axle in (-1.38,1.38):
+            yield from ((x0+t*(axle-radius-.011-x0),.14) for t in seq(104 if axle>0 else 41)[:-1])
+            yield from ((axle-radius-.011*(1-t)**2,.14+t*.20) for t in seq(12)[:-1])
+            yield from ((axle-radius*cos(t*pi),.34+radius*sin(t*pi)) for t in seq(92)[:-1])
+            yield from ((axle+radius+.011*t*t,.34-t*.20) for t in seq(12)[:-1])
+            x0 = axle+radius+.011
+        yield from ((x0+(2.18-x0)*t,.14) for t in seq(42))
+
+    # Side and top are separate tangent strips. The open centre receives the tub.
+    xs = sorted(set([x for x,z in stations()] + [-1.25,.677]))
+    for side in (-1,1):
+        def top(x,y,d=0):
+            return (x,side*y,gt_z(x,y)+d)
+
+        def flank(x,z,d=0):
+            return (x,side*(gt_side(x,z)+d),z)
+
+        upper, lower, edges = [], [], []
+        for x in xs:
+            w = _gt_width(x)
+            ys = [.672+t*(w*.836-.672) for t in seq(19)[:-1]]
+            ys.extend(w*(.836+.164*sin(t*pi/2)) for t in seq(26))
+            upper.append([top(x,y) for y in ys])
+        grid('GT | Rolled fenders and beltline',upper,paint,side<0)
+        for x0,x1 in ((-2.30,-1.25),(.677,2.18)):
+            grid('GT | Crown', [[top(x,.672*t) for t in seq(58)] for x in xs if x0<=x<=x1],paint,side<0)
+        for x,bot in stations():
+            z = gt_z(x,_gt_width(x))
+            # At the outer arch ends, interpolate vertically only below the belt.
+            lower.append([flank(x,z-(z-bot)*t) for t in seq(58)])
+            edges.append(lower[-1][-1])
+        grid('GT | Sculpted flank',lower,paint,side<0)
+        for axle in (-1.38,1.38):
+            arch = [(x,y,z) for x,y,z in edges if abs(x-axle)<=radius+.01101]
+            line('GT | Rolled arch edge', arch,.0045,paint)
+            grid('GT | Arch return', [[(x,y,z),(x,y-side*.018,z)] for x,y,z in arch],paint,side<0)
+            grid('GT | Inner wheelhouse', [[(x,y-side*.018,z),(x,side*.635,z)] for x,y,z in arch],shadow,side<0)
+        grid('GT | Front sweep', [[top(2.18+t*.22*(1-(y/.96)**3),y)
+                                  for y in [.96*i/115 for i in range(116)]] for t in seq(43)],paint,side<0)
+        edge = gt_z(-2.30,_gt_width(-2.30))
+        grid('GT | Rear fascia', [[(-2.30,side*gt_side(-2.30,z)*u,z)
+                                    for u in seq(72)] for z in [.14+(edge-.14)*v for v in seq(18)]],
+             paint,side<0)
+        grid('GT | Tail panel', [[(-2.30,side*y,edge+(gt_z(-2.30,y)-edge)*v)
+                                   for y in [.915*sin(u*pi/2) for u in seq(112)]] for v in seq(14)],
+             paint,side<0)
+        # Flush door, parting line above the sculpted sill and recessed air inlet.
+        door = route([(-.515,.64),(-.459,.555),(-.471,.309),(-.39,.208),(.004,.19),
+                      (.59,.194),(.718,.236),(.767,.351),(.764,.526),(.746,.644)],12)
+        line('GT | Door shut', [flank(x,z,.001) for x,z in door], .0024, shadow)
+        for x in (-.515,.746):
+            w = _gt_width(x)
+            pts = [flank(x,.64+(gt_z(x,w)-.64)*t,.001) for t in seq(12)]
+            pts.extend(top(x,w*(1-.164*(1-cos(t*pi/2))),.001) for t in seq(30))
+            pts.extend(top(x,w*.836-(w*.836-.726)*t,.001) for t in seq(15))
+            line('GT | Upper door shut',pts,.0022,shadow)
+        def aperture(name, knots, center, offset, mat, trim):
+            border = route(knots,10,True)
+            border.append(border[0])
+            grid(name, [[flank(*(Vector(center).lerp(p,t)),offset) for p in border] for t in seq(14)], mat)
+            line(name+' | Rolled edge',[flank(x,z,offset) for x,z in border[:-1]],trim,carbon,True)
+        aperture('GT | Intake throat',[(-.89,.529),(-.834,.587),(-.668,.596),(-.508,.562),
+                  (-.515,.478),(-.556,.326),(-.64,.315),(-.798,.38)],(-.68,.46),.004,shadow,.007)
+        for j in range(12):
+            x = -.836+j*.019
+            z0 = .33+max(0,-x-.671)*.40
+            line('GT | Intake fin', [flank(x+.027*t,z0+(.565-z0)*t,.007) for t in seq(22)],.003,carbon)
+        aperture('GT | Recessed latch',[(-.407,.606),(-.38,.635),(-.27,.63),(-.258,.607),
+                  (-.29,.594),(-.387,.594)],(-.336,.613),.004,carbon,.002)
+        line('GT | Latch blade',[flank(-.39+.114*t,.616,.009) for t in seq(10)],.004,alloy)
+
+        # One set of rails defines all edges shared by glass, headers and pillars.
+        def rail(front, v, t):
+            # v runs from the scuttle to the roof, t from the centre to each pillar.
+            if front:
+                xb,xt,wb = .936-.243*t*t,.19-.098*t*t,.741
+            else:
+                xb,xt,wb = -1.589+.294*t*t,-.615+.067*t*t,.741
+            x = xb*(1-v)+xt*v
+            y = t*(wb*(1-v)+.565*v+.026*sin(pi*v))
+            z = (gt_z(xb,t*wb)-.008)*(1-v)+(1.197-.041*t*t)*v
+            z += (.041 if front else .054)*sin(pi*v)
+            return Vector((x,side*y,z))
+
+        def roof(u,t):
+            p = rail(False,1,t).lerp(rail(True,1,t),u)
+            p.z += .024*sin(pi*u)
+            p.y += side*.012*sin(pi*u)*t
+            return p
+
+        def side_glass(u,v):
+            p = rail(False,v,1).lerp(rail(True,v,1),u)
+            p.z += (.024*v-.007*(1-v))*sin(pi*u)
+            p.y += side*(.012*v+.049*(1-v))*sin(pi*u)
+            if v<.29:
+                p.z += (1-step(v/.29))*(gt_z(p.x,abs(p.y))-.032-side_bottom(u))
+            return p
+
+        def side_bottom(u):
+            return rail(False,0,1).lerp(rail(True,0,1),u).z-.007*sin(pi*u)
+
+        def glazing(name, fn, um, vm, flip):
+            us, vs = seq(88), seq(56)
+            o = grid(name, [[fn(u,v) for v in vs] for u in us], glass, flip)
+            for m in (paint,rubber):
+                o.data.materials.append(m)
+            indices = []
+            for i in range(len(us)-1):
+                for j in range(len(vs)-1):
+                    u,v = (us[i]+us[i+1])/2,(vs[j]+vs[j+1])/2
+                    gap = min((u-um[0])/(um[1]-um[0]),(um[1]-u)/(um[1]-um[0]))
+                    cross = min((v-vm[0])/(vm[1]-vm[0]),(vm[1]-v)/(vm[1]-vm[0]))
+                    d = min(gap,cross)
+                    if gap<.065 and cross<.065:
+                        d = .065-math.hypot(.065-gap,.065-cross)
+                    indices.append(1 if d<-.024 else 2 if d<.013 else 0)
+            o.data.polygons.foreach_set('material_index',indices)
+
+        grid('GT | Double crown roof', [[roof(u,t) for t in seq(56)] for u in seq(48)],paint,side<0)
+        for front in (False,True):
+            glazing('GT | Front screen' if front else 'GT | Rear screen',
+                    lambda v,t:rail(front,v,t),(.059,.92),(-1,.933 if front else .851),
+                    side>0 if front else side<0)
+        glazing('GT | Quarterlight and door glass',side_glass,(.149,.93),(.098,.886),side>0)
+        for u,w in ((.332,.011),(.845,.006)):
+            line('GT | Window division',[side_glass(u,v) for v in seq(47)],w,rubber)
+        line('GT | Lower window reveal',[side_glass(u,.092) for u in seq(88)],.007,rubber)
+        line('GT | Drip rail',[roof(u,.99) for u in seq(48)],.0035,carbon)
+        grid('GT | Ice blue roof accent',[[roof(u,t*.0225)+Vector((0,0,.0013))
+                                          for t in seq(3)] for u in seq(49)],ice,side<0)
+        for a,b in ((-2.30,-1.56),(.91,2.4)):
+            grid('GT | Ice blue spine',[[top(a+(b-a)*t,.013*u,.0014) for u in seq(3)]
+                                         for t in seq(139)],ice,side<0)
+        if side<0:
+            def pane(v):
+                p = rail(True,v,abs(.15-.436*v))
+                p.y = (.15-.436*v)*(.741-.176*v+.026*sin(pi*v))
+                return p
+            line('GT | Wiper edge',[pane(.078+.834*v)+Vector((.003,0,.006)) for v in seq(42)],.006,rubber)
+            line('GT | Wiper bow',[pane(.078+.834*v)+Vector((.006,0,.009+.019*sin(pi*v)))
+                                     for v in seq(37)],.005,carbon)
+            line('GT | Wiper arm',[pane(v*.497)+Vector((.012,.013*(1-v),.038)) for v in seq(38)],.008,carbon)
+
+        # The dark optical pocket follows the curvature of the nose below the LED blades.
+        def optic(t,v,h=.004):
+            y = .482+.419*t
+            x = 2.291-.263*t**1.03
+            spread = (.013+.111*sin(pi*t)**.56+.092*t)*(1-.91*t**24)
+            return top(x+(v-.50)*spread,y,h)
+        grid('GT | Headlamp bezel',[[optic(t,v) for v in seq(26)] for t in seq(88)],lens,side>0)
+        for v in (0,1):
+            line('GT | Headlight gasket',[optic(t,v,.005) for t in seq(88)],.003,rubber)
+        for a,b,v in ((.135,.505,.262),(.54,.91,.26),(.218,.865,.79)):
+            lamps = [a+(b-a)*t for t in seq(38)]
+            line('GT | Reflector channel',[optic(t,v,.007) for t in lamps],.009,reflector)
+            line('GT | LED blade',[optic(t,v,.012) for t in lamps],.0053,lamp)
+        for j in range(7):
+            t = .328+j*.076
+            line('GT | Projector ring',[optic(t+.027*cos(2*pi*q),.519+.111*sin(2*pi*q),.012)
+                                        for q in seq(22)[:-1]],.0033,alloy,True)
+            line('GT | Projector element',[optic(t+q,.512,.013) for q in (-.009,.009)],.005,lamp)
+        # Tapered wing mirrors and inset reflecting faces.
+        for x,y,z in ((.491,.781,.718),(.515,.786,.72)):
+            line('GT | Mirror stanchion',route([(x,side*y,z),(x-.013,side*.85,.775),
+                  (x-.035,side*.944,.854)]),.018,carbon)
+        def mirror_ring(x,y,z,sy,sz):
+            return [(x,side*(y+sy*cos(q*2*pi)),z+sz*sin(q*2*pi)+.005*cos(q*2*pi)) for q in seq(49)]
+        rings = route([(.404,.986,.88,.084,.043),(.411,.986,.88,.096,.051),
+                       (.449,.986,.88,.102,.056),(.51,.98,.882,.086,.044),
+                       (.55,.965,.879,.048,.025),(.563,.961,.878,.001,.001)],9)
+        grid('GT | Aerodynamic mirror pod',[mirror_ring(*r) for r in rings],paint,side>0)
+        grid('GT | Convex mirror',[mirror_ring(.402+.002*t,.986,.88,.084*t,.043*t)
+                                    for t in seq(11)],alloy,side>0)
+        line('GT | Mirror trim',mirror_ring(.405,.986,.88,.084,.043)[:-1],.004,rubber,True)
+        line('GT | Mirror ribbon',[(.418+.116*t,side*(1.083-.062*t*t),.88)
+                                    for t in seq(28)],.0024,ice)
+        line('GT | Front parting seam',[top(2.242-.245*t**2,.913*t,.0015)
+                                         for t in seq(64)],.0019,shadow)
+
+
+_gt_build_body()

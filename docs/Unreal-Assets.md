@@ -8,6 +8,28 @@ Use the **second image**, the original deep indigo GT photographed from a low fr
 
 Match the camera, floor contact and long overhead reflections before scoring the silhouette. Follow with side, rear, cockpit, chase and TV checks, then a moving highlight test in Unreal. Score body, wheels, materials, glass/interior and lighting separately. Treat 8/10 as provisional and require at least 9.5/10 for the finished game. The original TrackLab wheel is a separate study. A complete GT body has yet to pass.
 
+## Reproduce the GT and barrier studies
+
+The [GT assembly](../tools/blender/gt_study.py) is an original offline reference. The [clean GLB](../tools/blender/preview/TrackLabGTStudy.glb) has 285 nodes, 249 mesh definitions, 45 materials and 1,291,518 triangles including instances. It measures 4.839 × 2.177 × 1.222 m including mirrors. The axles sit at X ±1.38 m, with wheel centres Y ±0.84 m and Z 0.340 m. The exporter removed 1,213 zero-area faces and 139 tiny slivers including repeats. Recheck the calipers and rear cooling exit after import. A comparison found 33 changed corner normals across 34.41 mm². The mesh has no UVs, baked livery, damage rig, lower detail tiers or performance approval.
+
+Use Blender 5.3 from the repository root. Create the local `.tools` directory and place the 2K Zwartkops Pit HDRI under `.tools/asset-intake/` and Asphalt 01 JPEG maps in `.tools/polyhaven-review/`. Use the source names `zwartkops_pit_2k.hdr`, `asphalt_01_diff_2k.jpg`, `asphalt_01_arm_2k.jpg` and `asphalt_01_nor_dx_2k.jpg`. Source links and credits are below. The shader uses the green roughness channel and inverts the DirectX normal's green channel for Blender. The background command loads a fresh scene. Omit `--export` to leave the checked-in model unchanged.
+
+```sh
+blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P tools/blender/gt_study.py -- --review --detail --final --export
+blender -b --factory-startup -P tools/blender/gt_study.py -- --livery 18 --scuff --detail
+blender -b --factory-startup -P tools/blender/gt_study.py -- --impact 0 --detail --final
+blender -b --factory-startup -P tools/blender/gt_study.py -- --impact .15 --detail --final
+blender -b --factory-startup -P tools/blender/gt_study.py -- --impact .30 --separated --screen laminated --detail
+blender -b --factory-startup -P tools/blender/gt_study.py -- --impact .30 --separated --flight-ms 135 --screen laminated
+blender -b --factory-startup -P tools/blender/gt_study.py -- --barrier
+```
+
+The 226 paint choices comprise 216 race designs and 10 GT patterns. The selector and original sponsor decals run in Blender. Inspect the printed name, bonnet, door and windscreen strip when changing index. Check each new [vehicle map](Unreal-Vehicle-Review.md) for duplicate or missing parts before testing an impact.
+
+The first strike darkens the near lamp, chips its lens and chips paint above the buckled grille. The severe pose removes 23 optical pieces, shows the radiator and harness, deforms the tyre and folds the mirror. The added screen strike is optional. Compare laminated cracks against polycarbonate scuffs. The six loose bumper pieces share one pivot. Airborne samples use prescribed velocities, rotation and gravity. The resting position is staged separately. Contact, handling, break timing and bounces require [Unreal trials](Unreal-Crash-Zones.md).
+
+The separate 3 m barrier includes five four-tyre stacks, a scuffed bolted belt and a galvanized rail. Test strikes at a seam, post, tyre and end cap before assigning collision and energy absorption. Use the same venue world to inspect a dry pass, standing water and a wet recovery. Match debris and tyre pickup to asphalt, grass or gravel at each contact.
+
 ## What is available
 
 | Collection | Verified scope | Next review |

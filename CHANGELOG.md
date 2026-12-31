@@ -2,6 +2,7 @@
 
 ## TrackLab 0.8 · Development
 
+- Built the original [GT and tyre barrier studies](docs/Unreal-Assets.md#reproduce-the-gt-and-barrier-studies), reused local lamp and panel damage on the Ironvale RT and [mapped inspection points for 23 cars](docs/Unreal-Vehicle-Review.md). Added an Unreal automation test for progressive crush and separate component failures. The Blender poses and material studies still need live vehicle integration (#325, #331, #335, #341, #342, #343, #349).
 - Added a 60 FPS default cap, separate top-right counter, F7 display options and a short adaptive comparison of Epic, High and Balanced in the Unreal tyre studio (#338, #345, #348).
 - Added the native Unreal project, F6 diagnostics and a [GT tyre inspection scene](docs/Unreal-Desktop.md) with separate grass and soil accumulation and clean-off (#326, #348, #349, #351). These are controlled contact samples. Live vehicle integration is pending.
 - Audited the 40 layouts at 21 venues for shared terrain (#350) and recorded free asset candidates, sound sources and physics trials (#329, #333, #346).

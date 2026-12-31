@@ -16,6 +16,8 @@ Use this lap to decide whether to scale up production. Preserve the existing edi
 
 ## Art direction for every asset
 
+Review the [23 garage models and their individual damage points](Unreal-Vehicle-Review.md) alongside the [crush and component failure trials](Unreal-Crash-Zones.md). Reuse the contact and material rules. Fit the actual parts and load paths for each vehicle.
+
 **Aim for a polished 2025–2026 racing game, using Forza Horizon as seen in 2025 as the fidelity reference for every asset.** Reject visibly faceted curves, placeholder surfaces and distracting detail changes at gameplay distances. Build original TrackLab designs with documented rights to each source. Review in motion at the actual driving resolution. A cinematic render alone cannot pass the review.
 
 For every visual change, attach captioned screenshots to the issue. For crashes, compare the approach, impact, separation and recovery. Use the [archived Antwerp GT gallery](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/335#issuecomment-8250193575) as a starting point. Compare a shallow scrape with an offset strike and a second hit. Verify that deformation, detached parts, altered handling and sound follow the contact. Include impulse, yaw, energy and frame timings with the images.

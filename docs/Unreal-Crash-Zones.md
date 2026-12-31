@@ -1,0 +1,71 @@
+# Progressive crush and mount separation
+
+The [native zone model](../Unreal/Source/TrackLab/CrashZone.h) measures permanent axial shortening and separation for one load path. A front-left crash box and a front-right one each keep independent state. This is a gameplay prototype. Its parameters are illustrative and carry no real vehicle safety meaning.
+
+## Sources and design choices
+
+The public [BMGLab GitHub organisation](https://github.com/BMGLab) lists biomedical and data science projects. I found no vehicle physics implementation there. [BeamNG's own BeamNGpy](https://github.com/BeamNG/BeamNGpy) exposes scenarios, vehicle control and sensor data for BeamNG.tech. The useful idea for TrackLab is to replay one input sequence and compare the resulting motion and damage.
+
+| Public mechanism | TrackLab comparison and proposed test |
+|---|---|
+| BeamNG [braced structures](https://documentation.beamng.com/modding/vehicle/intro_jbeam/) and [break groups](https://documentation.beamng.com/modding/vehicle/sections/beams/) distinguish elastic travel, permanent deformation and member failure. | [Legacy damage](Damage.md) uses class and corner load thresholds. Retain the distinct wheel, aero, cooling, stop and repair outcomes. Compare the same offset strike with separate rails, mounts and crossmembers. Each attachment should fail once. |
+| [Flexbodies](https://documentation.beamng.com/modding/vehicle/sections/flexbodies/) follow selected structural points. | Drive local panel folds from nearby shortening. Leave the opposite corner intact unless work reaches it. Move collision shapes, suspension pickups and visual mounts together. |
+| [Pressure wheels](https://documentation.beamng.com/modding/vehicle/sections/wheels/) connect tyre deflection and traction to contact load and sliding speed. [Bounded beams](https://documentation.beamng.com/modding/vehicle/sections/beams/bounded/) allow distinct bump and rebound damping. | The existing [wheel patches](../Racing/WheelPatch.cs) track load, slip, water and contact. Repeat braking and a kerb crossing before and after bending one mount. Compare travel, wheel alignment, braking distance and yaw at matched inputs. |
+
+The header contains original TrackLab code. A full node-and-beam solver, contact detection, elastic rebound, vehicle motion, visible folds and physical debris remain separate integration work.
+
+## What to compare with Wreckfest
+
+[Wreckfest](https://wreckfest.thqnordic.com/) connects the protection of reinforcement to the handling cost of added mass. Its [PC fall update](https://thqnordic.com/news/the-fall-update-for-wreckfest-has-arrived-on-pc) records a panel detachment fix. [Wreckfest 2's handling and damage patch](https://steamcommunity.com/games/1203190/announcements/detail/687520329382236825) addresses grip recovery, directional crush, partial bumper attachment, separate tyre and wheel loss, and windows failing under light contact. These are behavioural references. The following TrackLab trials remain open.
+
+- **Steering after impact.** At Ford Lommel, repeat a brake, turn and throttle exit with identical inputs. Compare a clean GT, extra reinforcement with its mass included, a cosmetic scrape and one displaced suspension pickup. Plot yaw, wheel alignment, slip and steering correction through grip recovery. Check that superficial paint damage leaves handling unchanged.
+- **Hanging versus detached.** Strike one bumper corner, run over a kerb, then hit the remaining mount. The loose end should pivot around the surviving attachment and strike nearby surfaces. Release once on final failure, carrying the attachment's velocity into the debris. Repeat with a stripped tyre and then a lost wheel. Compare rim contact, drag and replay.
+- **Glass and sightlines.** Compare a light nudge, a local pane strike and a bent window frame. Match the fitted material in each vehicle. Test retained cracks on laminated glass independently from fragment loss on a breakable side pane. Check the bonnet, driver and view through the damaged screen from the cockpit.
+
+Pair each comparison with a credited real crash photograph at a similar angle. Mark the contact point, fold direction and surviving fasteners. Keep reference photos separate from TrackLab captures. A still cannot establish impact energy or part release timing.
+
+## Work and force contract
+
+Give each zone a stable member ID and one fixed `FCrashZoneSpec`. For shortening x metres, the resisting force is `YieldN + HardeningNPerM × x` newtons. Its integral gives permanent work in joules. After full stroke, further work tears the mount. On release the zone stops carrying load. A zero hardening coefficient gives constant resistance.
+
+Call `Zone.Apply(Spec, EnergyJ, PeakLoadN)` with the **incremental** normal work assigned to the zone and its peak compressive force. The force limit prevents a light contact from reaching a stiffer section. The two-argument overload assumes the solver already qualified the plastic work. Exclude sliding friction, elastic return and energy dissipated by the barrier. Allocate work across parallel paths once. Only `RemainingJ` can continue to another member in series.
+
+Log `AbsorbedJ`, `RemainingJ`, `CrushM`, `ResistanceN(Spec)` and the one-shot `bSeparatedNow` event. A fully crushed attached part can still carry load. Release the part only when its required attachments have failed. Transfer its mass and motion once. Feed surviving geometry into the [driving and damage trials](Unreal-Physics.md). Reset each repaired zone with `Zone = {};`.
+
+## Local part response
+
+Keep one `FCrashParts` per local assembly. Pass separate peak loads through `FCrashPartLoads` to `Parts.Apply(Loads, Spec)`. Leave untouched parts at zero. Never broadcast the rail force to every component. These stages consume no extra energy. Persist them through replay and reset them on repair.
+
+| Component | First threshold | Second threshold |
+|---|---|---|
+| Lamp | 1,500 N switches the light off | 6,500 N releases the housing |
+| Suspension pickup | 22,000 N bends the mount | 52,000 N breaks it |
+| Grille | 4,000 N buckles the grille | 18,000 N detaches it |
+| Glazing | 2,500 N cracks the pane | 8,500 N fragments a breakable pane. Laminated glazing retains cracks. |
+
+These are adjustable game values in `FCrashPartSpec`. A strong strike can cross both thresholds at once. Light the lamp only in the `Lit` stage. A panel has two independent zone inputs, `bMountAReleased` and `bMountBReleased`. After either fails it hangs from the surviving mount. The second distinct failure makes `Apply` return true once, signalling release. Unreal still needs to drive constraints, steering, lights and visible glass from these states.
+
+A separate Windows MSVC C++17 probe passed **56 part checks** alongside the 83 zone checks below. A light nudge changed nothing. An offset hit with local lamp, suspension and grille loads of 2.1, 24 and 5.8 kN left a failed lamp, bent suspension, buckled grille and one surviving panel mount. The second strike at 6.9, 32 and 19 kN released the panel, lamp and grille while the suspension stayed bent. The screen and opposite corner were untouched. Independent pane tests checked both materials. Repeated mount events, reversed failure order, invalid loads and repair were also exercised.
+
+## Repeatable numerical fixture
+
+Run the [development automation test](../Unreal/Source/TrackLab/CrashTests.cpp) from the Unreal Session Frontend or use the console command `Automation RunTests TrackLab.Crash.ProgressiveImpact`. On Windows x64, both Unreal 5.9 Development targets built and the isolated uncooked game with `-NullRHI` passed the test with exit code 0. The test exercises two mounts and independent part loads, including the 120-step boundary where cumulative rounding previously prevented release. The single-path table below describes the separate numerical fixture.
+
+The [GT Blender poses](Unreal-Assets.md#reproduce-the-gt-and-barrier-studies) use selected crush distances to illustrate an offset strike. The C++ model is independent. A collision still needs to supply measured work and contact loads. Reuse those events for the correct model's local part IDs, panel constraints, audio, particles and replay.
+
+Use `FCrashZoneSpec{40000., 120000., 0.30, 2000.}`. A Windows MSVC C++17 probe with /W4 /WX passed **83 numerical checks** at absolute tolerance 1e-8. These are isolated calculations. No Unreal driving or collision results are implied.
+
+| Preview state | Increment supplied | Cumulative work | Crush | Separated | Resistance |
+|---|---:|---:|---:|---|---:|
+| Reset | 0 J | 0 J | 0 m | false | 40,000 N |
+| First strike | 7,350 J | 7,350 J | 0.15 m | false | 58,000 N |
+| Second strike | 12,050 J | 19,400 J | 0.30 m | true | 0 N |
+
+The preview fields `energy_j`, `crush_m` and `separated` store the cumulative states above. Label any Blender sequence an offline illustration.
+
+- From reset, 10,000 J at 39,999 N leaves the box intact. At 58,000 N the same input absorbs 7,350 J, leaving 2,650 J. A repeat at that force adds no crush.
+- At 17,400 J total, the box reaches full stroke and still resists 76,000 N. A further 2,000 J separates it. Subsequent work passes through without another event.
+- Split 19,400 J and 21,000 J independently into 1, 30, 60, 120 and 240 equal increments. Expect one separation, 0.30 m crush and respectively 0 J or 1,600 J unspent. The release comparison allows relative rounding error of 1e-12.
+- Repeat with a fresh neighbouring zone, a reset, invalid inputs and a constant 100 N box with 0.10 m stroke and no tear allowance. The last case returns 1 J from 11 J.
+
+Next, compare a sustained scrape with two strikes 0.25 s apart in the Antwerp GT fixture. The [legacy 0.45 s cooldown](../Racing/RaceControl.cs) can mask a second strike. Use contact separation and fresh work to distinguish incidents. Record approach, contact, separation and recovery alongside the force and energy trace for [#335](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/335).
