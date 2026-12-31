@@ -1,0 +1,17 @@
+{
+  "schema": "tracklab-qa-media-v1",
+  "sha": "dc0f839fd78acba3341dd3dfdcbd77ed22f9a57aba89b993a7d2ea2610bb4b45",
+  "platform": "windows",
+  "recordedAtUtc": "20261231T131610Z",
+  "caption": "Windows UE 5.9 development, D3D12 offscreen at 1440x900, fixed 60 Hz. Split is the pre-fix centre strike. Crossbeam and the other GT trials are post-fix synthetic range runs.",
+  "files": [
+    "commits/dc0f839fd78acba3341dd3dfdcbd77ed22f9a57aba89b993a7d2ea2610bb4b45/media/windows-20261231T131610Z-Split-Range-GT-05.png",
+    "commits/dc0f839fd78acba3341dd3dfdcbd77ed22f9a57aba89b993a7d2ea2610bb4b45/media/windows-20261231T131610Z-Crossbeam-Range-GT-05.png",
+    "commits/dc0f839fd78acba3341dd3dfdcbd77ed22f9a57aba89b993a7d2ea2610bb4b45/media/windows-20261231T131610Z-Moderate-Range-GT-06.png",
+    "commits/dc0f839fd78acba3341dd3dfdcbd77ed22f9a57aba89b993a7d2ea2610bb4b45/media/windows-20261231T131610Z-Ripped-Range-GT-00.png",
+    "commits/dc0f839fd78acba3341dd3dfdcbd77ed22f9a57aba89b993a7d2ea2610bb4b45/media/windows-20261231T131610Z-Ripped-Range-GT-03.png",
+    "commits/dc0f839fd78acba3341dd3dfdcbd77ed22f9a57aba89b993a7d2ea2610bb4b45/media/windows-20261231T131610Z-Ripped-Range-GT-06.png",
+    "commits/dc0f839fd78acba3341dd3dfdcbd77ed22f9a57aba89b993a7d2ea2610bb4b45/media/windows-20261231T131610Z-TailSkin-Range-GT-03.png",
+    "commits/dc0f839fd78acba3341dd3dfdcbd77ed22f9a57aba89b993a7d2ea2610bb4b45/media/windows-20261231T131610Z-TailSkin-Range-GT-06.png"
+  ]
+}
