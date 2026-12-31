@@ -1,0 +1,11 @@
+{
+  "schema": "tracklab-qa-promotion-v1",
+  "version": "0.8",
+  "sha": "5642f6b62b0e0513f4de6e15ed0c00a97214b3de68b6cdd4e4580cbb8894ec71",
+  "fromBranch": "qa/0.8",
+  "toBranch": "qa/main",
+  "promotedAtUtc": "20261231T133719Z",
+  "platform": "windows",
+  "linkedArtifacts": [],
+  "note": "Unreal Windows development checkpoint. Windows Shipping recook excluded 9 restricted editor data files. Tested both earlier manifests failed closed and all 184 content owners passed on replacement."
+}
