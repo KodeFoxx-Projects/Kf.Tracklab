@@ -1,0 +1,11 @@
+{
+  "schema": "tracklab-qa-promotion-v1",
+  "version": "0.8",
+  "sha": "f21b7a7078fbe8da24808e37f7edc46bc9b861aa3741513b42a0ff0ef0964707",
+  "fromBranch": "qa/0.8",
+  "toBranch": "qa/main",
+  "promotedAtUtc": "20261231T141117Z",
+  "platform": "windows",
+  "linkedArtifacts": [],
+  "note": "Unreal Windows development checkpoint. 17 Unreal tests passed, including truck supports and wheel loss. Imported 23 paint profiles. Guided dry and wet laps completed for all 23 Preview 1 models."
+}
