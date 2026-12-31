@@ -1,0 +1,11 @@
+{
+  "schema": "tracklab-qa-promotion-v1",
+  "version": "0.8",
+  "sha": "2487b99b1da4c28f9e1953763619bbd8e06224f473f34569b442131070e303df",
+  "fromBranch": "qa/0.8",
+  "toBranch": "qa/main",
+  "promotedAtUtc": "20261231T104729Z",
+  "platform": "windows",
+  "linkedArtifacts": [],
+  "note": "Original GT and tyre barrier studies, Ironvale part mapping, Windows Development targets and Unreal crash automation verified. Live impact and Mac remain open."
+}
