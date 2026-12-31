@@ -2,6 +2,8 @@
 
 # TrackLab 0.7 · Draw a corner. Find the limit.
 
+Development has moved to the [0.8 Unreal port plan](docs/Release-0.8.md). The downloads below are the stable Godot release.
+
 What if the last corner opened a little earlier? Move it, widen the exit and take a lap. Give the wheel to the AI and watch where it brakes. Then show it the line you had in mind.
 
 **[Download for Windows x64](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.7/TrackLab-0.7-20261230.133258-Windows.zip)**　  **[Download for Mac · Apple silicon and Intel](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.7/TrackLab-0.7-20261230.133258-macOS.zip)**　  **[Watch the 35-second opening](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.7/TrackLab-Intro.mp4)**

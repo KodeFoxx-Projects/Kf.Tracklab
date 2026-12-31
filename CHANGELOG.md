@@ -1,5 +1,10 @@
 # TrackLab release notes
 
+## TrackLab 0.8 · Development
+
+- Opened the [Unreal port plan](docs/Release-0.8.md) for Windows x64 and macOS (#324). Godot remains the design workshop. The first planned drive pairs the Fun Cup 1.8 with Brands Hatch Indy (#328).
+- Isolated the Godot development profile from 0.7 saves. Vehicle review moves to #325 and new Unreal player checks to #330. Public downloads remain on 0.7.
+
 ## TrackLab 0.7 · Build 131
 
 - **Opening film (#321)** — The new 35-second cut follows the Fun Cup down Brands Hatch and Donington Park, then takes a Stadium Truck over a jump at Porto Mare. A new original score leaves room for the pit crew and the recovery call. The film now decodes compressed radio speech before playback.

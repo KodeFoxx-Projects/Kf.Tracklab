@@ -5,10 +5,10 @@ config_version=5
 
 config/name="Kf.TrackLab"
 config/use_custom_user_dir=true
-config/custom_user_dir_name="TrackLab-0.7/Release"
-config/version="0.7.0"
-config/build_id="0.7-20261230.133258"
-config/build_number=131
+config/custom_user_dir_name="TrackLab-0.8/Preview"
+config/version="0.8.0"
+config/build_id="0.8-20261231.102711"
+config/build_number=132
 run/main_scene="res://Main.tscn"
 config/features=PackedStringArray("4.8", "C#", "GL Compatibility")
 config/icon="res://Assets/TrackLab.svg"

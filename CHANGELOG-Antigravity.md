@@ -2,6 +2,10 @@
 
 Separate record of changes implemented, verified and published from Antigravity with Gemini. Kept in sync with [CHANGELOG.md](CHANGELOG.md) per [AGENTS.md](AGENTS.md).
 
+## TrackLab 0.8 · Development handover
+
+Codex opened the [Unreal development plan](docs/Release-0.8.md) in #324. Start with the desktop toolchains (#326) and Godot interchange (#327). No Gemini implementation or gameplay verification is recorded for this checkpoint.
+
 ## 2026-12-30 · TrackLab 0.7 (`release/0.7` & `main`)
 
 ### Issues addressed

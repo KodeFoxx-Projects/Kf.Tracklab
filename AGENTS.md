@@ -1,6 +1,10 @@
 # TrackLab development
 
-Read [`tools/release.json`](tools/release.json) (or run `python3 -B tools/release_cut.py info`) at the start of every session to confirm the active version, release branch (`release/<version>`), QA branches (`qa/<version>` and `qa/main`), and manual testing issue. Currently active: `release/0.7` (`#195`) for Windows x64 and universal macOS. Keep `main` in sync with verified changes. Leave published branches, tags and archived QA branches intact. Use an isolated test profile for probes and keep personal circuit files, telemetry, local map references, logs and credentials out of commits. Use `logging.md` for local run diagnostics. Confirm Windows behaviour on Windows before claiming a Windows playtest.
+Read [`tools/release.json`](tools/release.json) (or run `python3 -B tools/release_cut.py info`) at the start of every session to confirm the active version, release branch (`release/<version>`), QA branches (`qa/<version>` and `qa/main`), and manual testing issue. Use `manualQaIssue`, `modelReviewIssue` and `notesPath` from that file for the active checklists and plan. Keep `main` in sync with verified changes. Leave published branches, tags and archived QA branches intact. Use an isolated test profile for probes and keep personal circuit files, telemetry, local map references, logs and credentials out of commits. Use `logging.md` for local run diagnostics. Confirm Windows behaviour on Windows before claiming a Windows playtest.
+
+## Unreal player and Godot authoring
+
+Develop the Unreal player for Windows x64 first and macOS alongside it. Keep Godot for detailed model, livery, design and track refinement. Use the visual fidelity of Forza Horizon as seen in 2025 as the quality reference for every original TrackLab asset, including people, scenery and equipment. Follow the active release plan for matched views, in-motion comparisons and platform measurements. Keep Unreal MCP optional and local to the editor.
 
 ## Version lifecycle, QA branches and model handovers
 
@@ -43,7 +47,7 @@ On Windows and macOS, note which Blender sessions are already open before launch
 
 Keep Blender, MCP, Python authoring sources and .blend files outside the game. Commit the GLB and Godot import metadata under Assets, along with reproducible sources in tools/blender. Player launches, ordinary builds and CI must remain independent of this optional setup.
 
-Use Blender for assets that need a smooth silhouette or detailed form. Review curved bodywork, roofs, arches, glass and wheel openings from the garage, chase and TV cameras. Improve existing models when the comparison reveals blocky forms. Keep paint channels, sponsor surfaces, damage, lighting and animations intact. Check triangle counts, draw calls and frame times at full and reduced detail before adopting a replacement. Track this work in the release model review, currently #171.
+Use Blender for assets that need a smooth silhouette or detailed form. Review curved bodywork, roofs, arches, glass and wheel openings from the garage, chase and TV cameras. Improve existing models when the comparison reveals blocky forms. Keep paint channels, sponsor surfaces, damage, lighting and animations intact. Check triangle counts, draw calls and frame times at full and reduced detail before adopting a replacement. Track this work in the active model review.
 
 ## Team updates on every development machine
 
@@ -51,7 +55,7 @@ When Yves asks to swarm, split the release into independent areas, name the owne
 
 In every TrackLab session on Windows and Mac, use the following nested bullet format for progress updates and the final status. During active work update roughly every minute and at milestones. Give the actual agent or team name, including the lead. Only list people or agents doing the work.
 
-- Overall 0.7 progress 8/60 (13%) — current work and blockers
+- Overall <version> progress 8/60 (13%) — current work and blockers
   - `windows_qa`: Verified 120/120 images. Describe the finding and next step.
   - `runtime`: Verified 5/5 workflow tests. Describe the finding and next step.
   - `suites`: Verified 41/41 records. Describe the finding and next step.
@@ -63,13 +67,13 @@ The numbers and names above are examples. Use live counts from all scoped GitHub
 
 - Show the release number and percentage with its denominator, such as closed issues out of total scoped issues. Explain changes to scope.
 - Give each agent or team its own bullet with its name, task, percentage or verified check count, findings and next action. Label estimates as estimates. Identify completed work and how the lead integrated it.
-- Include the lead’s work, tests run, branch pushes and remaining blockers. Keep engineering evidence in the relevant 0.7 issue and hands-on results in #195.
+- Include the lead’s work, tests run, branch pushes and remaining blockers. Keep engineering evidence in the relevant release issue and hands-on results in the active manual QA issue.
 
 ## GitHub progress
 
-When a new bug surfaces, check existing issues first. Update the matching issue or file a new 0.7 bug with the affected build, observed and expected behaviour, reproduction steps and redacted evidence. Record the priority, link related tests and distinguish confirmed facts from suspected causes. Include the issue in the release totals.
+When a new bug surfaces, check existing issues first. Update the matching issue or file a new bug for the active release with the affected build, observed and expected behaviour, reproduction steps and redacted evidence. Record the priority, link related tests and distinguish confirmed facts from suspected causes. Include the issue in the release totals.
 
-Push each verified checkpoint to `origin/release/<version>` (from `tools/release.json`, currently `origin/release/0.7`), then fast-forward `origin/main` to that same tested commit and record the promotion on `qa/main` via `tools/qa_sync.py promote`. Read both tips back. If either has advanced independently, integrate the new work and verify again before syncing. Respect branch protection and use a pull request where required. Do this throughout the session so work can continue on another machine. Fetch and integrate concurrent changes without force-pushing. Report any unpublished work and the reason it is pending.
+Push each verified checkpoint to `origin/release/<version>` (from `tools/release.json`), then fast-forward `origin/main` to that same tested commit and record the promotion on `qa/main` via `tools/qa_sync.py promote`. Read both tips back. If either has advanced independently, integrate the new work and verify again before syncing. Respect branch protection and use a pull request where required. Do this throughout the session so work can continue on another machine. Fetch and integrate concurrent changes without force-pushing. Report any unpublished work and the reason it is pending.
 
 Before closing an issue, read its live description and every comment. Check for additional task lists in both. Update each original checklist, including follow-up lists in comments, and read back the changed entries. Check each verified item in the body, preserving the author's wording and unrelated edits. Leave partial or untested work unchecked. For a hardware check, link the outstanding item to the current release testing issue and specify the device, setup and expected result.
 
@@ -81,15 +85,15 @@ Use a disposable profile and review each image for private content. Exclude priv
 
 ### Changelogs
 
-Keep [CHANGELOG.md](CHANGELOG.md) as the general release and development changelog for TrackLab. Maintain a separate [CHANGELOG-Antigravity.md](CHANGELOG-Antigravity.md) for work carried out with Gemini in Antigravity, recording the issues addressed, design decisions, verification checks and evidence. Keep both changelogs in sync and push them alongside every verified checkpoint on `release/0.7` and `main`.
+Keep [CHANGELOG.md](CHANGELOG.md) as the general release and development changelog for TrackLab. Maintain a separate [CHANGELOG-Antigravity.md](CHANGELOG-Antigravity.md) for work carried out with Gemini in Antigravity, recording the issues addressed, design decisions, verification checks and evidence. Keep both changelogs in sync and push them alongside every verified checkpoint on `release/<version>` and `main`.
 
 ### Windows handoff on every development machine
 
-For 0.7, keep engineering evidence on the relevant issue. #189 is the closed 0.5 engineering record. [#195](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/195) is the single manual player-testing checklist for Windows and Mac. Move hands-on items into #195 with source links and stable test IDs. Link back from the original issue, preserve the requested test and report its status. Keep unresolved defects, automated tests and profiling work with engineering. Use this split for the handoff instructions below.
+Keep engineering evidence on the relevant issue. Use the active manual QA issue as the single player-testing checklist for Windows and Mac. Move hands-on items into it with source links and stable test IDs. Link back from the original issue, preserve the requested test and report its status. Keep unresolved defects, automated tests and profiling work with engineering. Use this split for the handoff instructions below.
 
 Before implementation, sort new feedback into the relevant release issues, preserve the original requests and reread the updated tasks and comments. Keep one hands-on QA checklist per release. Give the tester the exact build, commit, setup, linked source issues, hardware, repeatable steps, expected result and a place to record a failure.
 
-When implementation and local verification are complete and only Windows gameplay or hardware checks remain, move those pending checks to #195. Keep them unchecked there and link back to each original. Replace each transferred source checkbox with a labelled link describing what was moved. Record the transfer, checked work, proof and outstanding tests in the source issue, then close the completed implementation issue. Read both sides back. Do not mark an unperformed test as passed. Leave unresolved defects or incomplete changes open, and reopen the relevant issue on regression.
+When implementation and local verification are complete and only Windows gameplay or hardware checks remain, move those pending checks to the active manual QA issue. Keep them unchecked there and link back to each original. Replace each transferred source checkbox with a labelled link describing what was moved. Record the transfer, checked work, proof and outstanding tests in the source issue, then close the completed implementation issue. Read both sides back. Do not mark an unperformed test as passed. Leave unresolved defects or incomplete changes open, and reopen the relevant issue on regression.
 
 Include an in-engine screenshot or a short redacted measurement when it helps review a visual or performance change. Use fixed commit links and isolated profiles. Never attach a private screenshot underlay, raw log, player trace or machine path. Include the build and platform in written results. Keep Mac, GitHub Actions and hands-on Windows evidence separate.
 

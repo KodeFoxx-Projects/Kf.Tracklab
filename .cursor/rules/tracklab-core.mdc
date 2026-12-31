@@ -24,4 +24,4 @@ Always follow [`AGENTS.md`](../../AGENTS.md) and [`docs/Release-and-QA-Lifecycle
 - Push verified checkpoints to `origin/release/<version>`, fast-forward `origin/main` to the same tested commit, and read both remote tips back.
 - Record verified promotions on `qa/main` (`python3 -B tools/qa_sync.py promote --sha HEAD`).
 - Before ending a session or switching machines/models, update the ticket's handover note (`python3 -B tools/qa_sync.py handover --issue <N> ...`) and post evidence on the GitHub issue.
-- Move pending hands-on Windows/Mac hardware checks to the active `manualQaIssue` from `tools/release.json` (currently `#195`) with source links before closing implementation issues.
+- Move pending hands-on Windows/Mac hardware checks to the active `manualQaIssue` from `tools/release.json` with source links before closing implementation issues.
