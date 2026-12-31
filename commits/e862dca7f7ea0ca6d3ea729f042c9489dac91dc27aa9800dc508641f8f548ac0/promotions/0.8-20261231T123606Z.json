@@ -1,0 +1,11 @@
+{
+  "schema": "tracklab-qa-promotion-v1",
+  "version": "0.8",
+  "sha": "e862dca7f7ea0ca6d3ea729f042c9489dac91dc27aa9800dc508641f8f548ac0",
+  "fromBranch": "qa/0.8",
+  "toBranch": "qa/main",
+  "promotedAtUtc": "20261231T123606Z",
+  "platform": "windows",
+  "linkedArtifacts": [],
+  "note": "Unreal Windows development checkpoint. Seven Unreal tests and both desktop sizes passed. Preview packaging, pad testing and material review remain open."
+}
