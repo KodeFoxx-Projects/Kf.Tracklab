@@ -1,0 +1,29 @@
+{
+  "schema": "tracklab-qa-media-v1",
+  "sha": "2487b99b1da4c28f9e1953763619bbd8e06224f473f34569b442131070e303df",
+  "platform": "windows",
+  "recordedAtUtc": "20261231T104738Z",
+  "caption": "Windows Blender 5.3.1 Cycles. GT and barrier at 1120x700 or 1600x1000. Ironvale static inspection at 1440x900. Previous is rejected. Poses and ballistic samples are offline studies. No player screenshots.",
+  "files": [
+    "commits/2487b99b1da4c28f9e1953763619bbd8e06224f473f34569b442131070e303df/media/windows-20261231T104738Z-GT-Study.png",
+    "commits/2487b99b1da4c28f9e1953763619bbd8e06224f473f34569b442131070e303df/media/windows-20261231T104738Z-GT-Profile.png",
+    "commits/2487b99b1da4c28f9e1953763619bbd8e06224f473f34569b442131070e303df/media/windows-20261231T104738Z-GT-Tail.png",
+    "commits/2487b99b1da4c28f9e1953763619bbd8e06224f473f34569b442131070e303df/media/windows-20261231T104738Z-GT-Corner-crush-0.png",
+    "commits/2487b99b1da4c28f9e1953763619bbd8e06224f473f34569b442131070e303df/media/windows-20261231T104738Z-GT-Study-L004.png",
+    "commits/2487b99b1da4c28f9e1953763619bbd8e06224f473f34569b442131070e303df/media/windows-20261231T104738Z-GT-Study-L018.png",
+    "commits/2487b99b1da4c28f9e1953763619bbd8e06224f473f34569b442131070e303df/media/windows-20261231T104738Z-GT-Door-L018-scuff.png",
+    "commits/2487b99b1da4c28f9e1953763619bbd8e06224f473f34569b442131070e303df/media/windows-20261231T104738Z-GT-Barrier.png",
+    "commits/2487b99b1da4c28f9e1953763619bbd8e06224f473f34569b442131070e303df/media/windows-20261231T104738Z-GT-Previous.png",
+    "commits/2487b99b1da4c28f9e1953763619bbd8e06224f473f34569b442131070e303df/media/windows-20261231T104738Z-GT-Study-crush-0.png",
+    "commits/2487b99b1da4c28f9e1953763619bbd8e06224f473f34569b442131070e303df/media/windows-20261231T104738Z-GT-Study-crush-150.png",
+    "commits/2487b99b1da4c28f9e1953763619bbd8e06224f473f34569b442131070e303df/media/windows-20261231T104738Z-GT-Corner-crush-150.png",
+    "commits/2487b99b1da4c28f9e1953763619bbd8e06224f473f34569b442131070e303df/media/windows-20261231T104738Z-GT-Study-crush-300-released-45ms-laminated.png",
+    "commits/2487b99b1da4c28f9e1953763619bbd8e06224f473f34569b442131070e303df/media/windows-20261231T104738Z-GT-Study-crush-300-released-135ms-laminated.png",
+    "commits/2487b99b1da4c28f9e1953763619bbd8e06224f473f34569b442131070e303df/media/windows-20261231T104738Z-GT-Study-crush-300-released-laminated.png",
+    "commits/2487b99b1da4c28f9e1953763619bbd8e06224f473f34569b442131070e303df/media/windows-20261231T104738Z-GT-Corner-crush-300-released-laminated.png",
+    "commits/2487b99b1da4c28f9e1953763619bbd8e06224f473f34569b442131070e303df/media/windows-20261231T104738Z-GT-Glass-crush-300-released-laminated.png",
+    "commits/2487b99b1da4c28f9e1953763619bbd8e06224f473f34569b442131070e303df/media/windows-20261231T104738Z-GT-Study-L018-crush-300-released-110ms-polycarbo.png",
+    "commits/2487b99b1da4c28f9e1953763619bbd8e06224f473f34569b442131070e303df/media/windows-20261231T104738Z-Truck-Intact.png",
+    "commits/2487b99b1da4c28f9e1953763619bbd8e06224f473f34569b442131070e303df/media/windows-20261231T104738Z-Truck-Impact.png"
+  ]
+}
