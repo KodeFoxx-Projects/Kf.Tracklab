@@ -1,0 +1,11 @@
+{
+  "schema": "tracklab-qa-promotion-v1",
+  "version": "0.8",
+  "sha": "176dee7a6e70b305c7a240ef431ef5554182a985e64dccfda340743771f743c8",
+  "fromBranch": "qa/0.8",
+  "toBranch": "qa/main",
+  "promotedAtUtc": "20261231T132123Z",
+  "platform": "windows",
+  "linkedArtifacts": [],
+  "note": "Unreal Windows development checkpoint. Reviewed notices and Windows launcher smoke. Extracted game accelerates, brakes, enters workshop. Three 1080p samples complete, wet timing and physical QA remain open."
+}
