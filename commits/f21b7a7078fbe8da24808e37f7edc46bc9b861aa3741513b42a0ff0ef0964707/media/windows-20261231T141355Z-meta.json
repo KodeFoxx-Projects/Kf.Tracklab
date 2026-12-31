@@ -1,0 +1,12 @@
+{
+  "schema": "tracklab-qa-media-v1",
+  "sha": "f21b7a7078fbe8da24808e37f7edc46bc9b861aa3741513b42a0ff0ef0964707",
+  "platform": "windows",
+  "recordedAtUtc": "20261231T141355Z",
+  "caption": "UE 5.9 Windows x64 standalone development 960x600. Scripted controller. Stationary test on real clock, isolated profile.",
+  "files": [
+    "commits/f21b7a7078fbe8da24808e37f7edc46bc9b861aa3741513b42a0ff0ef0964707/media/windows-20261231T141355Z-MenuMeter-ScreenShot00000.png",
+    "commits/f21b7a7078fbe8da24808e37f7edc46bc9b861aa3741513b42a0ff0ef0964707/media/windows-20261231T141355Z-MenuMeter-ScreenShot00001.png",
+    "commits/f21b7a7078fbe8da24808e37f7edc46bc9b861aa3741513b42a0ff0ef0964707/media/windows-20261231T141355Z-MenuMeter-ScreenShot00002.png"
+  ]
+}
