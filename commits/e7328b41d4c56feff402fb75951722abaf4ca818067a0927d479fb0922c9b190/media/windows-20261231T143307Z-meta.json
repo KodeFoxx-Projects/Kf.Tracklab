@@ -1,0 +1,12 @@
+{
+  "schema": "tracklab-qa-media-v1",
+  "sha": "e7328b41d4c56feff402fb75951722abaf4ca818067a0927d479fb0922c9b190",
+  "platform": "windows",
+  "recordedAtUtc": "20261231T143307Z",
+  "caption": "UE 5.9 Windows x64 development 960x600 scripted pad navigation. Settings, independent brake dead zone adjustment and Back. Rumble output suppressed.",
+  "files": [
+    "commits/e7328b41d4c56feff402fb75951722abaf4ca818067a0927d479fb0922c9b190/media/windows-20261231T143307Z-PadPage-ScreenShot00001.png",
+    "commits/e7328b41d4c56feff402fb75951722abaf4ca818067a0927d479fb0922c9b190/media/windows-20261231T143307Z-PadPage-ScreenShot00002.png",
+    "commits/e7328b41d4c56feff402fb75951722abaf4ca818067a0927d479fb0922c9b190/media/windows-20261231T143307Z-PadPage-ScreenShot00003.png"
+  ]
+}
