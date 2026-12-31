@@ -1,0 +1,11 @@
+{
+  "schema": "tracklab-qa-promotion-v1",
+  "version": "0.8",
+  "sha": "a31d9dffb005df356a9f7915c0fb7e15b3d1d5d76ae202a3065c89fe847dd648",
+  "fromBranch": "qa/0.8",
+  "toBranch": "qa/main",
+  "promotedAtUtc": "20261231T093412Z",
+  "platform": "windows",
+  "linkedArtifacts": [],
+  "note": "Stamped diagnostic profile verified on Windows. Unreal only for player distribution. Crash evidence requirements recorded."
+}
