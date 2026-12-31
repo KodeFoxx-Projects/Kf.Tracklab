@@ -217,6 +217,8 @@ if args.scuff:
     part('gt_impact')['dent_door'](scene)
     suffix += '-scuff'
 if args.impact is not None:
+    if globals().get('right_impact'):
+        quadrants['reverse_jig'](scene)
     amount = args.impact/.30
     glazing = part('gt_glazing')
     if amount:
@@ -231,7 +233,8 @@ if args.impact is not None:
         flight = part('vehicle_debris')['flight']
         def sample(points,pivot,velocity,spin):
             return flight(points,pivot,velocity,spin,args.flight_ms/1000)
-    part('gt_impact')['deform_front'](scene, args.impact, args.separated, sample)
+    part('gt_impact')['deform_front'](scene, args.impact, args.separated, sample,globals().get('quadrants'))
+    part('race_tear')['tear'](scene,'GT',amount,args.separated)
     glazing['damage_corner'](scene, amount)
     suffix += f'-crush-{round(args.impact*1000)}' + ('-released' if args.separated else '')
     if args.flight_ms is not None:

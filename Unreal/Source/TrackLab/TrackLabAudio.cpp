@@ -30,6 +30,9 @@ FControls FControls::Read(const FRaceDynamics& Car, int32 Count, bool bCabin, do
     for (int32 I = 0; I < 4; ++I)
     {
         const auto& W = Car.Wheels[I];
+        // All four wetness values track the visible rain, even when parked.
+        // The dry Workshop overrides these independently of the main circuit.
+        C.Rain += .25 * Unit(W.Wetness);
         if (W.bWheelReleased || W.LoadN <= 0.) continue;
         Effort += std::abs(W.DriveN);
         const int32 S = I % 2;
@@ -37,10 +40,28 @@ FControls FControls::Read(const FRaceDynamics& Car, int32 Count, bool bCabin, do
         const double Slip = std::hypot(W.SlipAngleRad, W.SlipRatio);
         const double Sliding = Unit((Slip - .065) * 5.) * Unit(std::max(Car.SpeedMps, std::abs(W.RimMps)) / 6.);
         const bool bPaved = W.Surface == ERaceSurface::Asphalt || W.Surface == ERaceSurface::Kerb;
-        const double Texture = W.Surface == ERaceSurface::Kerb ? .7 : (bPaved ? 0. : 1.);
-        C.Skid[S] = std::max(C.Skid[S], Weight * Sliding * (bPaved ? 1. : .14) * (1. - .6 * W.Wetness));
-        C.Rough[S] += .5 * Weight * Texture * Rolling;
-        C.Water[S] += .5 * Weight * W.Wetness * Rolling;
+        const double Scrub = Weight * Sliding * (bPaved ? 1. : .14) * (1. - .6 * W.Wetness);
+        // Check the brake and rim too, so wheelspin cannot trigger a lock.
+        // Slip changes sign when reversing.
+        const bool bLocked = W.BrakeN > 0. && Car.SpeedMps > 2. && std::abs(W.SlipRatio) > .92 &&
+                             std::abs(W.RimMps) < .08 * Car.SpeedMps;
+        if (bLocked) C.Locked[S] = std::max(C.Locked[S], Scrub);
+        else C.Skid[S] = std::max(C.Skid[S], Scrub);
+        const double Contact = .5 * Weight * Rolling;
+        C.Water[S] += Contact * W.Wetness;
+        switch (W.Surface)
+        {
+        case ERaceSurface::Grass: C.Grass[S] += Contact; break;
+        case ERaceSurface::Gravel: C.Gravel[S] += Contact; break;
+        case ERaceSurface::Dirt:
+            C.Grass[S] += .48 * Contact;
+            C.Gravel[S] += .28 * Contact;
+            break;
+        case ERaceSurface::Kerb:
+            C.Kerb[S] += Contact * (.6 + .4 * Unit(W.KerbHeightM / .035));
+            break;
+        case ERaceSurface::Asphalt: break;
+        }
     }
     C.Load = Unit(Effort / std::min(Car.Spec.DriveN, Car.Spec.PowerW / std::max(Car.SpeedMps, 1.)));
     return C;
@@ -51,8 +72,15 @@ void FStrikes::Add(const FRaceImpact& Impact)
     if (Impact.LostJ <= 0.) return;
     const int32 S = Impact.Corner & 1;
     const double Strength = Unit(std::sqrt(Impact.LostJ / 85000.));
-    Hit[S] = Unit(Hit[S] + Strength);
-    Hit[1-S] = Unit(Hit[1-S] + .42 * Strength);
+    // At a fixed wall the attachment's tangential speed approximates the
+    // sliding speed. Moving opponents have no relative tangent in this event.
+    const double Along = std::abs(Impact.VelocityX * Impact.NormalY - Impact.VelocityY * Impact.NormalX);
+    const double Glancing = !Impact.bVehicle && Impact.ClosingMps > 0. ?
+        Unit((Along / Impact.ClosingMps - 1.6) / 1.8) : 0.;
+    const double Thud = Strength * (1. - .66 * Glancing);
+    Hit[S] = Unit(Hit[S] + Thud);
+    Hit[1-S] = Unit(Hit[1-S] + .42 * Thud);
+    Graze[S] = Unit(Graze[S] + Strength * Glancing);
     if (Impact.bPanelReleased || Impact.bWheelReleased || Impact.bLampReleased || Impact.bGrilleReleased)
         Loose[S] = Unit(Loose[S] + Strength);
 }
@@ -70,9 +98,18 @@ void FGenerator::Render(const FControls& T, const FStrikes& Events, int16* Out, 
     Gear = T.Gear;
     for (int32 S = 0; S < 2; ++S)
     {
-        Side[S].Hit = Unit(Side[S].Hit + Events.Hit[S]);
-        Side[S].Loose = Unit(Side[S].Loose + Events.Loose[S]);
-        if (T.Gain <= 0.) Side[S].Hit = Side[S].Loose = 0.;
+        auto& C = Side[S];
+        if (T.Gain <= 0.)
+        {
+            C.KnockDelay = 0;
+            continue;
+        }
+        C.Hit = Unit(C.Hit + Events.Hit[S]);
+        C.Loose = Unit(C.Loose + Events.Loose[S]);
+        C.Graze = Unit(C.Graze + Events.Graze[S]);
+        // A torn panel or wheel lands after the primary strike. Keep the
+        // delay in audio frames so it is independent of the display rate.
+        if (Events.Loose[S] > 0. && !C.KnockDelay) C.KnockDelay = Rate / 8;
     }
     constexpr double Cycle = 6.283185307179586;
     for (int32 I = 0; I < Frames; ++I)
@@ -82,7 +119,12 @@ void FGenerator::Render(const FControls& T, const FStrikes& Events, int16* Out, 
         Load += .001 * (T.Load - Load);
         Speed += .001 * (T.Speed - Speed);
         Cabin += .001 * (T.Cabin - Cabin);
+        Rain += .0002 * (T.Rain - Rain);
         Shift *= .9994;
+        // Synthetic kerb ribs pass twice per metre up to the speed cap.
+        KerbPhase += 130. * Speed / Rate;
+        if (KerbPhase >= 1.) KerbPhase -= 1.;
+        const double Rib = std::max(0., 1. - 6. * std::abs(KerbPhase - .5));
         // A four-stroke cycle takes two crank revolutions. Keep phase continuous across shifts.
         Phase += Cycle * Rpm / (120. * Rate);
         if (Phase >= Cycle) Phase -= Cycle;
@@ -95,7 +137,10 @@ void FGenerator::Render(const FControls& T, const FStrikes& Events, int16* Out, 
         {
             auto& C = Side[S];
             C.Skid += .002 * (T.Skid[S] - C.Skid);
-            C.Rough += .002 * (T.Rough[S] - C.Rough);
+            C.Locked += .002 * (T.Locked[S] - C.Locked);
+            C.Grass += .002 * (T.Grass[S] - C.Grass);
+            C.Gravel += .002 * (T.Gravel[S] - C.Gravel);
+            C.Kerb += .002 * (T.Kerb[S] - C.Kerb);
             C.Water += .002 * (T.Water[S] - C.Water);
             Seed = 1664525u * Seed + 1013904223u;
             const double Noise = Seed / 2147483648. - 1.;
@@ -105,12 +150,32 @@ void FGenerator::Render(const FControls& T, const FStrikes& Events, int16* Out, 
             const double Freq = .104 + .039 * C.Skid + .011 * C.Low + .004 * S;
             C.Band += Freq * (Noise - C.Squeal - .115 * C.Band);
             C.Squeal += Freq * C.Band;
-            const double Road = .165 * C.Skid * C.Band + C.Rough * (.83 * C.Low + .15 * C.Mid)
+            // Sparse grit against the wheel well, broad grass rustle, and a
+            // lower rubber rasp under braking than the resonant slide above.
+            const double Grit = std::abs(Noise) > .994 - .009 * Speed ? Noise : 0.;
+            C.Stone += .41 * (Grit - C.Stone);
+            const double Road = .165 * C.Skid * C.Band + C.Locked * (.73 * C.Low + .32 * C.Mid + .036 * C.Band)
+                              + C.Grass * (.75 * C.Low + .21 * C.Mid + .028 * Noise)
+                              + C.Gravel * (.68 * C.Low + .19 * C.Mid + 1.3 * C.Stone)
+                              + C.Kerb * (.78 * C.Low + .32 * (Rib - 1./6.) + .16 * Rib * C.Mid)
                               + .085 * C.Water * (Noise - C.Mid) + .25 * Speed * C.Low;
-            const double Contact = C.Hit * (4.1 * C.Low + .48 * C.Mid) + .23 * C.Loose * (Noise - C.Mid);
+            // Sparse drops excite two slightly different damped body resonances.
+            // Airflow masks the patter at speed while tyre spray rises.
+            const double Drop = std::copysign(std::max(0., std::abs(Noise)-.997)*333., Noise);
+            const double Tone = .175 + .038 * S;
+            C.RoofVelocity += Tone * (Drop - C.Roof - .064 * C.RoofVelocity);
+            C.Roof += Tone * C.RoofVelocity;
+            const double Patter = Rain * (1. - .68 * Unit(1.6 * Speed)) *
+                (.27 * C.Roof + .036 * (C.Mid - C.Low) + .009 * (Noise - C.Mid));
+            if (C.KnockDelay > 0 && --C.KnockDelay == 0) C.Knock = C.Loose;
+            const double Contact = C.Hit * (4.1 * C.Low + .48 * C.Mid) + .23 * C.Loose * (Noise - C.Mid)
+                                 + C.Graze * (.18 * (Noise - C.Mid) + .27 * (C.Mid - C.Low) + .13 * C.Squeal)
+                                 + C.Knock * (1.8 * C.Low + .65 * C.Mid);
             C.Hit *= .99979;
+            C.Graze *= .99991;
             C.Loose *= .999875;
-            const double Mix = Engine + (.21 * Load + .05 * Speed) * C.Mid + .97 * Shift * C.Low + Road + Contact;
+            C.Knock *= .99945;
+            const double Mix = Engine + (.21 * Load + .05 * Speed) * C.Mid + .97 * Shift * C.Low + Road + Patter + Contact;
             C.Cabin += .16 * (Mix - C.Cabin);
             const double Sample = Gain * (Mix + Cabin * (.81 * C.Cabin - Mix));
             *Out++ = static_cast<int16>(29600. * std::tanh(Sample));
@@ -122,8 +187,14 @@ void FGenerator::Render(const FControls& T, const FStrikes& Events, int16* Out, 
 void UTrackLabMotorWave::Update(const TrackLab::MotorAudio::FControls& Input)
 {
     FScopeLock Lock(&Guard);
-    Target = Input;
-    if (Input.Gain <= 0.) Pending = {};
+    if (Input.Gain > 0.) Target = Input;
+    else
+    {
+        // Fade the current engine and contact tails. A default control frame
+        // would switch to eight cylinders and first gear during the fade.
+        Target.Gain = 0.;
+        Pending = {};
+    }
 }
 
 void UTrackLabMotorWave::Strike(const TrackLab::FRaceImpact& Impact)
@@ -197,7 +268,9 @@ void ATrackLabAudio::Tick(float DeltaSeconds)
     const bool bSix = Id == TEXT("Vela") || Id == TEXT("Ironvale") || Id == TEXT("M2") ||
                       Id == TEXT("Kessel") || Id == TEXT("Boreal") || Id == TEXT("Montier") || Id == TEXT("Aster");
     const int32 Cylinders = (Id == TEXT("FunCup") || Id == TEXT("Clio")) ? 4 : bSix ? 6 : 8;
-    Wave->Update(TrackLab::MotorAudio::FControls::Read(Source->Car, Cylinders, Source->CameraMode == 3, Volume * .01));
+    auto Mix = TrackLab::MotorAudio::FControls::Read(Source->Car, Cylinders, Source->CameraMode == 3, Volume * .01);
+    if (Id == TEXT("Vela")) Mix.Rain *= .45; // Open cockpit, no roof panel.
+    Wave->Update(Mix);
 }
 
 void ATrackLabAudio::Contact(const TrackLab::FRaceImpact& Hit)

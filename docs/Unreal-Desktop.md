@@ -4,6 +4,12 @@ Open [TrackLab.uproject](../Unreal/TrackLab.uproject) with UE 5.9. Run the comma
 
 The [Editor target](../Unreal/Source/TrackLabEditor.Target.cs) builds the module used by Unreal Editor and the [uncooked game](https://dev.epicgames.com/documentation/en-us/unreal-engine/running-unreal-engine) below. The [Game target](../Unreal/Source/TrackLab.Target.cs) builds native player code. A [standalone package](https://dev.epicgames.com/documentation/en-us/unreal-engine/build-configurations-reference-for-unreal-engine) also needs cooked content. The [startup map](../Unreal/Config/DefaultEngine.ini) for the game is DrivingRange. The editor itself opens Entry. Prepare the content below before launching a clean checkout.
 
+## Check a Windows preview
+
+Use the [Windows preview controls and benchmark](Unreal-Preview-Windows.md). A benchmark writes one UTC-named CSV in `Saved/Benchmarks` with one row per quality attempt. Run timings separately from captures and leave fixed timestep off. A 60 FPS average alone does not establish a 16.67 ms p95.
+
+For an automated smoke test, add `-TrackLabPreviewCheck -unattended -RenderOffScreen -NoSound` and `-UserDir=` followed by a fresh absolute profile path to the packaged launcher. The check uses the player controller to start driving, accelerate, brake and enter the workshop. Check for four PNGs and a successful `result.txt` under `Saved/PreviewCheck`. It only runs on cooked content with the explicit flags and isolated save directory. A physical controller and visible desktop still need a separate run.
+
 ## Drive a car
 
 Build TrackLabEditor first using the instructions below. Set `BLENDER_BIN` to Blender 5.3 and `UE_ROOT` to the engine directory. The [launcher](../tools/unreal/drive.py) uses a separate local profile each time. Close any sessions holding the generated assets before preparing them. The first command checks and fetches only the [CC0 material and scenery files](../tools/unreal/asset-intake.json) for the venue. It generates car parts in background Blender, validates meshes in Unreal and starts at Brands Hatch. Later runs use the local imports. Omit `--all-cars` and use `--prepare` to build just the GT, the selected car and the scene.

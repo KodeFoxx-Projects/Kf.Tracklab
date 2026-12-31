@@ -4,6 +4,7 @@
 #include "Misc/Parse.h"
 #include "TrackLabGameMode.h"
 #include "TrackLabDrive.h"
+#include "TrackLabAudio.h"
 #include "InputKeyEventArgs.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
@@ -35,8 +36,10 @@ static FAutoConsoleCommandWithWorldAndArgs CheckTrackUI(TEXT("TrackTest"),TEXT("
         {
             const auto* HUD = Cast<ATrackLabHUD>(PC->GetHUD());
             const bool bLit = W->GetGameViewport() && W->GetGameViewport()->ViewModeIndex == VMI_Lit;
-            UE_LOG(LogTemp,Display,TEXT("InputProbe key=shot blocked=%d speed=%.3f x=%.3f y=%.3f lit=%d theme=%d pad=%d forward=%.3f"),
-                R->bControlsBlocked,R->Car.SpeedMps,R->Car.X,R->Car.Y,bLit,HUD ? HUD->ThemeIndex : -1,HUD && HUD->UsingPad(),R->Car.ForwardMps);
+            UE_LOG(LogTemp,Display,TEXT("InputProbe key=shot blocked=%d speed=%.3f x=%.3f y=%.3f lit=%d theme=%d pad=%d forward=%.3f stick=%.4f rack=%.6f limit=%.6f yaw=%.6f muted=%d volume=%d"),
+                R->bControlsBlocked,R->Car.SpeedMps,R->Car.X,R->Car.Y,bLit,HUD ? HUD->ThemeIndex : -1,HUD && HUD->UsingPad(),R->Car.ForwardMps,
+                PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftX),R->Car.SteeringRad,R->Car.SteeringLimitRad(),R->Car.YawRad,
+                R->Audio && R->Audio->IsMuted(), R->Audio ? R->Audio->VolumePercent() : -1);
             FScreenshotRequest::RequestScreenshot(true);
         }
         else if (Args[0]==TEXT("disconnect")) R->PadConnectionChanged(false);

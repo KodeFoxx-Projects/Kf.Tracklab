@@ -95,19 +95,27 @@ bool ATrackLabWildlife::Start(const TrackLab::FRaceRoute& Route, ATrackLabCircui
 #endif
     if (bForced) Random.Initialize(Seed);
     else Random.GenerateNewSeed();
+    // Negative seeds replay the natural encounter rate. Non-negative seeds
+    // force a known inspection station for comparing flight and stride.
+    const bool bInspection = bForced && Seed>=0;
     const double Roll = Random.FRand();
-    if (!bForced && Roll>=.205) return false;
-    bBeaver = bForced && (Seed&1)!=0;
+    if (!bInspection && Roll>=.205)
+    {
+        if (bForced) UE_LOG(LogTemp,Display,TEXT("TrackLabWildlife seed=%d count=0 quiet=1"),Seed);
+        return false;
+    }
+    bBeaver = bInspection && (Seed&1)!=0;
     const int32 Count = bBeaver ? 1 : Random.RandRange(2,5);
     for (int32 Attempt=0; Attempt<8; ++Attempt)
     {
         Group.Reset();
-        const double Station = bForced && !Attempt ? 96. : 120.+Random.FRand()*(Route.LengthM()-310.);
-        const double Side = (bForced && !Attempt) || Random.FRand()<.5f ? -1. : 1.;
+        const double Station = bInspection && !Attempt ? 96. : 120.+Random.FRand()*(Route.LengthM()-310.);
+        const double Side = (bInspection && !Attempt) || Random.FRand()<.5f ? -1. : 1.;
         const auto P = Route.Sample(Station);
         const FVector Along(FMath::Cos(P.YawRad),FMath::Sin(P.YawRad),0.);
         const FVector Away = Side*FVector(-Along.Y,Along.X,0.);
-        const FVector Centre = FVector(P.X,P.Y,0.)+Away*(P.HalfWidth+Random.FRandRange(5.8f,8.f));
+        // Position the whole group outside both the lane and the 14.5 m safety rail.
+        const FVector Centre = FVector(P.X,P.Y,0.)+Away*(FMath::Max(14.5,P.HalfWidth)+Random.FRandRange(2.2f,4.2f));
         for (int32 I=0; I<Count; ++I)
         {
             FAnimal A;

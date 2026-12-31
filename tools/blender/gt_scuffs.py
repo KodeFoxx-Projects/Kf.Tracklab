@@ -85,10 +85,10 @@ def impact_scuffs(body, amount):
         return []
     amount = min(amount, 1.0)
     finish = body["_gt_material"]
-    rubber = finish("Impact scuff | Rubber drag", (.014,.013,.012), .03,.84)
-    primer = finish("Impact scuff | Fractured primer", (.22,.23,.235), .09,.74)
-    paint = finish("Impact scuff | Barrier transfer", (.68,.65,.56), .04,.72)
-    metal = finish("Impact scuff | Bright scores", (.66,.69,.72), .78,.32)
+    rubber = finish("Impact scuff | Rubber drag", (.006,.006,.005), .01,.89)
+    primer = finish("Impact scuff | Fractured primer", (.119,.112,.105), .06,.78)
+    paint = finish("Impact scuff | Barrier transfer", (.37,.354,.31), .04,.77)
+    metal = finish("Impact scuff | Bright scores", (.23,.24,.25), .51,.49)
     geometry = {}
     filmed = any(o.name.startswith("Left door | GT | Decal") for o in bpy.context.scene.objects)
     width, top, side = body["_gt_width"], body["gt_z"], body["gt_side"]
@@ -124,15 +124,15 @@ def impact_scuffs(body, amount):
 
         # A soft dark smear, torn strips of transferred paint and metallic hairlines.
         for lane in (-.023,.008,.021):
-            drag(rubber,rand(0,.35),rand(.85,1),lane,rand(.009,.021),1)
+            drag(rubber,rand(0,.35),rand(.85,1),lane,rand(.015,.028),1)
             for _ in range(3):
                 a = rand(.17,.79)
                 drag(rng.choice((paint,primer)),a,min(1,a+rand(.08,.38)),
-                     lane+rand(-.006,.006),rand(.002,.009),rand(2,4))
-        for _ in range(16):
+                     lane+rand(-.006,.006),rand(.0015,.005),rand(2,4))
+        for _ in range(11):
             drag(rng.choice((rubber,metal,paint)),rand(0,.52),rand(.58,1),
                  rand(-.052,.052),rand(.00048,.00155),rand(5,7))
-        for _ in range(56):
+        for _ in range(32):
             a = rng.triangular(.12,.95,.79)
             drag(rng.choice((rubber,primer,paint)),a,a+rand(.006,.045),
                  rand(-.046,.044),rand(.001,.004),rand(8,10))

@@ -44,7 +44,6 @@ private:
     struct FRow { int32 First[5]; };
     TArray<FRow> Rows;
     bool bPlayable = false;
-    void BuildHorizon();
     void BuildHills();
     void BuildRibbon();
 };

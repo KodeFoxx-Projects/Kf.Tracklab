@@ -2,6 +2,7 @@
 
 #include "Misc/AutomationTest.h"
 #include "CrashZone.h"
+#include "TrackLabDamage.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTrackLabProgressiveImpact, "TrackLab.Crash.ProgressiveImpact",
     EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
@@ -73,6 +74,49 @@ bool FTrackLabProgressiveImpact::RunTest(const FString&)
     }
     TestEqual(TEXT("Partitioned work releases once"), Releases, 1);
     TestEqual(TEXT("Partitioned work conserves joules"), Substepped.DissipatedJ, 19400., Tolerance);
+    return !HasAnyErrors();
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTrackLabDamagePose, "TrackLab.Crash.DamagePose",
+    EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FTrackLabDamagePose::RunTest(const FString&)
+{
+    using namespace TrackLab;
+    FRaceDynamics Car;
+    Car.Reset(ERaceModel::GT,-30.);
+    Car.SetSpeed(17.);
+    const FRaceBarrier Stack{17,0.,0.,.4115,1.5,0.};
+    for (int I=0; I<240 && Car.Impacts.empty(); ++I) Car.Advance(Car.StepSeconds,{.10},&Stack,1);
+    const FDamagePose HeadOn(Car);
+    TestTrue(TEXT("Centred impact retains both failed corners"),
+             HeadOn.Body[0]==EBodySkin::Torn && HeadOn.Body[1]==EBodySkin::Torn &&
+             !HeadOn.Affected[2] && !HeadOn.Affected[3]);
+    TestTrue(TEXT("Full-width crush releases both lamps with the collapsed carrier"),
+             Car.Wheels[0].Parts.Lamp==ELampStage::Detached &&
+             Car.Wheels[1].Parts.Lamp==ELampStage::Detached &&
+             Car.Impacts.size()==2 && Car.Impacts[0].bLampReleased && Car.Impacts[1].bLampReleased);
+    Car.Wheels[3].Parts.Apply({2000.});
+    const FDamagePose Tail(Car);
+    TestTrue(TEXT("Rear lamp failure changes only its own quarter"),
+             Tail.Body[3]==EBodySkin::Dented && Tail.Body[2]==EBodySkin::Clean &&
+             Tail.Body[0]==EBodySkin::Torn && Tail.Body[1]==EBodySkin::Torn);
+    Car.Repair();
+    const FDamagePose Clean(Car);
+    TestTrue(TEXT("Repair restores all corners"), Clean.Affected==std::array<bool,4>{});
+    FRaceDynamics Nudge;
+    Nudge.Reset(ERaceModel::GT,-4.);
+    Nudge.SetSpeed(2.);
+    for (int I=0; I<240 && Nudge.Impacts.empty(); ++I) Nudge.Advance(Nudge.StepSeconds,{},&Stack,1);
+    TestTrue(TEXT("Small centred bump leaves both lamps lit"), !Nudge.Impacts.empty() &&
+             Nudge.Wheels[0].Parts.Lamp==ELampStage::Lit && Nudge.Wheels[1].Parts.Lamp==ELampStage::Lit);
+    Car.Wheels[0].Parts.Apply({0.,0.,0.,0.,true,true});
+    Car.Wheels[1].Zone.CrushM = .15;
+    Car.Wheels[1].Parts.Apply({0.,0.,19000.});
+    const FDamagePose Mixed(Car);
+    TestTrue(TEXT("Shared splitter and legacy body resolve independently"),
+             Mixed.PrimaryFront==0 && Mixed.LipSide==1 && Mixed.Lip==EGrilleStage::Detached &&
+             Mixed.Body[1]==EBodySkin::Dented && Mixed.Body[0]==EBodySkin::Torn);
     return !HasAnyErrors();
 }
 

@@ -40,11 +40,11 @@ def script(name, **options):
     return run_path(str(HERE/(name+'.py')),init_globals=options)
 
 
-def gt_setup(crush):
+def gt_setup(crush,quadrants=None,right=False):
     args = ['--impact',str(crush)] if crush else []
     if crush == .30:
         args += ['--separated','--screen','laminated']
-    study = script('gt_study',pose_options=args)
+    study = script('gt_study',pose_options=args,quadrants=quadrants,right_impact=right)
     scene = study['scene']
     groups = study.get('damage_groups') or script('vehicle_damage')['gt_groups'](scene)
     for key,corner in [('LampL','FL'),('LampR','FR')]:
@@ -78,9 +78,9 @@ def gt_setup(crush):
     return pivots
 
 
-def components(model,crush):
+def components(model,crush,quadrants=None,right=False):
     if model=='GT':
-        return gt_setup(crush)
+        return gt_setup(crush,quadrants,right)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     scene['race_ue_text'] = True
@@ -89,7 +89,11 @@ def components(model,crush):
     else:
         result = script('race_'+model.lower())['build'](scene)
     bpy.context.view_layer.update()
-    if crush and 'deform' in result:
+    if right:
+        quadrants['reverse_jig'](scene)
+    if crush and quadrants:
+        quadrants['apply_front'](scene,result,crush)
+    elif crush and 'deform' in result:
         result['deform'](scene,crush,crush==.30)
     elif crush:
         # Keep the lamp socket and adjacent fascia together while shortening
@@ -110,6 +114,8 @@ def components(model,crush):
                 p.z += .14*crush*t
                 v.co = inv @ p
             obj.data.update()
+    if crush:
+        script('race_tear')['tear'](scene,model,crush/.30,crush==.30,result['pivots'])
     return {'Body':(0,0,0),**result['pivots']}
 
 
@@ -165,7 +171,15 @@ def finish(mat,failed):
         rgb,rough = [.063,.072,.089],.31
     elif name in ('GT_Tinted_polycarbonate','GT_Laminated_windscreen','Solar_glazing'):
         rgb,metal,rough,alpha,coat = [.025,.056,.075],.11,.064,.44,0
-    if failed and light:
+    # A powered-off diode can still look white if its polished collector
+    # and chrome ring continue to catch the sky. Dull only the failed unit.
+    if failed and name.endswith('GT_Matrix_LED'):
+        name = 'Failed_GT_Matrix_LED'
+        rgb,metal,rough,coat,light = [.005,.006,.007],.02,.76,0,0
+    elif failed and name in ('GT_Reflector','GT_Satin_machined_edge'):
+        name = 'Failed_'+name
+        rgb,metal,rough,coat = [.031,.034,.036],.18,.69,0
+    elif failed and light:
         name = 'Failed_'+name
         rgb,rough,light = [.019,.021,.022],.51,0
     pbr = dict(baseColorFactor=[*rgb,alpha],metallicFactor=metal,roughnessFactor=rough)
@@ -293,12 +307,20 @@ def fracture(asset,name,groups):
         groups[asset.material(mat,False)].append(np.concatenate((faces[valid],n[:,None,:].repeat(3,1)),axis=2))
 
 
+def reflect(groups):
+    for chunks in groups.values():
+        for j,chunk in enumerate(chunks):
+            chunk[:,:,[2,5]] *= -1
+            chunks[j] = chunk[:,::-1]
+
+
 class Asset:
     def __init__(self,model=None):
         self.model = model
         self.binary = bytearray()
         self.parts = {}
         self.material_ids = {}
+        self.borders = {}
         self.doc = dict(asset=dict(version='2.0',generator='TrackLab'),bufferViews=[],accessors=[],
                         nodes=[],meshes=[],materials=[],scene=0,scenes=[dict(nodes=[])])
 
@@ -329,7 +351,7 @@ class Asset:
             raise ValueError(f'Inconsistent PBR values for {name}')
         return index
 
-    def add(self,name,objects,pivot,deps):
+    def add(self,name,objects,pivot,deps,quadrants=None,right=False):
         groups = defaultdict(list)
         for obj in objects:
             if obj.type not in ('MESH','CURVE','FONT') or obj.hide_render:
@@ -389,6 +411,50 @@ class Asset:
         if name.startswith(('Loose','Hurt')) and name!='HurtBody':
             fracture(self,name,groups)
 
+        if quadrants and name.endswith('Body'):
+            cut = quadrants['divide'](groups,'LR' if name=='Body' else 'L')
+            for corner,pieces in cut.items():
+                if corner.startswith('R') and name!='Body':
+                    # The optical material also serves the centre rain light.
+                    # Keep its central triangles powered after a local impact.
+                    for slot,chunks in list(pieces.items()):
+                        record = self.doc['materials'][slot]
+                        # The GT's clearcoated ruby cover reads as powered in
+                        # daylight even when the underlying LED dies.
+                        if record['name'] not in ('Aero_running_light','Aero_ruby_lens','Tail_lens'):
+                            continue
+                        faces = np.concatenate(chunks)
+                        outer = np.abs(faces[:,:,2].mean(axis=1))>.11
+                        if not outer.any():
+                            continue
+                        if outer.all():
+                            del pieces[slot]
+                        else:
+                            pieces[slot] = [faces[~outer]]
+                        dark = 'Broken_rear_optic'
+                        if dark not in self.material_ids:
+                            self.material_ids[dark] = len(self.doc['materials'])
+                            self.doc['materials'].append(dict(name=dark,doubleSided=True,
+                                pbrMetallicRoughness=dict(baseColorFactor=[.043,.003,.004,1.],
+                                metallicFactor=.21,roughnessFactor=.48)))
+                        pieces[self.material_ids[dark]].append(faces[outer])
+                suffix = corner[0]+'R' if right else corner
+                if right:
+                    reflect(pieces)
+                quadrants['register_border'](self.borders,suffix,pieces,name!='Body')
+                self.write_mesh(name+suffix,pieces,pivot)
+        else:
+            label = name
+            if right:
+                label = 'HurtLipR' if name=='HurtLip' else name[:-1]+'R'
+            self.write_mesh(label,groups,pivot,right)
+
+    def write_mesh(self,name,groups,pivot,right=False):
+        if not groups or name in self.parts:
+            raise ValueError(f'Empty or duplicate part {name}')
+        if right:
+            pivot = np.array(pivot)*[1,-1,1]
+            reflect(groups)
         primitives = []
         bounds = []
         total = 0
@@ -665,11 +731,20 @@ def stage_scenery():
 
 
 def main():
+    global STAGE
     if not bpy.app.background:
         raise RuntimeError('Run in an isolated Blender background process')
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('model',choices=MODELS)
-    model = parser.parse_args(sys.argv[sys.argv.index('--')+1:]).model
+    parser.add_argument('--quarters',action='store_true',help='Stage twelve independent body quarters')
+    args = parser.parse_args(sys.argv[sys.argv.index('--')+1:])
+    model = args.model
+    quadrants = None
+    if args.quarters:
+        if model in ('Brands','Pits','Wildlife','Crew'):
+            parser.error('Only race vehicles have body quarters')
+        quadrants = script('race_quarters')
+        STAGE = STAGE.with_name('racers-quarters')
     print('RACE_EXPORT_PID',os.getpid(),flush=True)
     if model=='Brands':
         return stage_scenery()
@@ -694,15 +769,21 @@ def main():
             for obj in pieces:
                 asset.add(obj.name,[obj],obj.get('race_pivot',(0,0,0)),deps)
         return asset.save(model)
-    for crush,prefix,parts in POSES:
-        pivots = components(model,crush)
+    jobs = [(crush,prefix,parts,side) for crush,prefix,parts in POSES
+            for side in ((False,True) if crush and quadrants else (False,))]
+    for crush,prefix,parts,right in jobs:
+        pivots = components(model,crush,quadrants,right)
+        if quadrants and crush:
+            quadrants['apply_rear'](bpy.context.scene,model,pivots,crush)
         bpy.context.view_layer.update()
         deps = bpy.context.evaluated_depsgraph_get()
         grouped = defaultdict(list)
         for obj in bpy.context.scene.objects:
             grouped[obj.get('race_part','Body')].append(obj)
         for part in parts:
-            asset.add(prefix+part,grouped[part],pivots[part],deps)
+            asset.add(prefix+part,grouped[part],pivots[part],deps,quadrants,right)
+        if right:
+            continue
         if (not crush and model!='Vela') or (model=='GT' and crush==.30):
             asset.add(prefix+'Glass',grouped['Body'],pivots['Body'],deps)
         if not crush:

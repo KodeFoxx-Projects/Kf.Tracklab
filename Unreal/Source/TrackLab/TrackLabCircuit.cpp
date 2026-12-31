@@ -1,5 +1,7 @@
 #include "TrackLabCircuit.h"
+#include "TrackLabRidges.h"
 
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"
@@ -16,6 +18,7 @@ struct FSheet
 {
     TArray<FVector> Vertices, Normals;
     TArray<FVector2D> UV0;
+    TArray<FLinearColor> Colors;
     TArray<int32> Indices;
 
     // Vertices arrive in metres, ordered from left to right then down the track.
@@ -61,7 +64,7 @@ struct FSheet
             else Material = UMaterial::GetDefaultMaterial(MD_Surface);
         }
         const int32 Index = Mesh->GetNumSections();
-        Mesh->CreateMeshSection_LinearColor(Index, Vertices, Indices, Normals, UV0, {}, {}, bSolid);
+        Mesh->CreateMeshSection_LinearColor(Index, Vertices, Indices, Normals, UV0, Colors, {}, bSolid);
         Mesh->SetMaterial(Index, Material);
         return Index;
     }
@@ -278,6 +281,37 @@ double ATrackLabCircuit::SurfaceZMetres(double X, double Y, bool* bPaved) const
     return Z;
 }
 
+void ATrackLabCircuit::AddWoodland(UInstancedStaticMeshComponent* Trees) const
+{
+    using namespace TrackLab::Circuit;
+    if (!Trees) return;
+    // Break the empty skyline near Brabham Straight with stands beyond the
+    // safety fence. Only the cluster centres need nearest-road searches.
+    FRandomStream Random(31851);
+    TArray<FTransform> Plants;
+    Plants.Reserve(220);
+    for (int32 I=0; I<22; ++I)
+    {
+        const double S = (I<8 ? -125.+I*44. : Indy.LengthM()*(I-8)/14.);
+        const double Offset = Random.FRandRange(72.f,160.f)*(I<8 || I%2 ? -1. : 1.);
+        const auto Centre = Indy.Sample(S,Offset);
+        if (std::abs(Indy.Project(Centre.X,Centre.Y).OffsetM)<57. ||
+            std::abs(GrandPrix.Project(Centre.X,Centre.Y).OffsetM)<57.) continue;
+        const double Twist = Random.FRand()*UE_DOUBLE_TWO_PI;
+        for (int32 K=0; K<10; ++K)
+        {
+            const double Angle = Twist+2.39996323*K;
+            const double D = std::sqrt(double(K))*Random.FRandRange(6.f,10.f);
+            const double X = Centre.X+D*std::cos(Angle), Y = Centre.Y+.78*D*std::sin(Angle);
+            const double Scale = Random.FRandRange(2.85f,4.35f);
+            const double Height = Scale*Random.FRandRange(.82f,1.31f);
+            Plants.Emplace(FRotator(0.,Random.FRand()*360.,0.),FVector(X,Y,GroundZMetres(X,Y)-.25)*100.,
+                           FVector(Scale,Scale,Height));
+        }
+    }
+    if (!Plants.IsEmpty()) Trees->AddInstances(Plants,false,false,false);
+}
+
 void ATrackLabCircuit::BeginPlay()
 {
     using namespace TrackLab;
@@ -313,8 +347,18 @@ void ATrackLabCircuit::BeginPlay()
                 const double ApronB = Route.PitExtensionM(B.P.DistanceM);
                 if (ApronA > 0. || ApronB > 0.)
                 {
+                    // Offset from the service centre and distance along an 8 m
+                    // garage. Keep both ends on the same local tile, including
+                    // the segment that crosses the timing line.
+                    const double S = std::remainder(A.P.DistanceM,Route.LengthM());
+                    const double T = S+std::remainder(B.P.DistanceM-A.P.DistanceM,Route.LengthM());
+                    const double Bay = 5.+8.*std::round(((S+T)*.5-5.)/8.);
+                    const double L = Width-11.;
                     Pit.Quad(A.Right, Edge(A.P, Width+ApronA), B.Right, Edge(B.P, Width+ApronB),
-                             A.UV(Width),A.UV(Width+ApronA),B.UV(Width),B.UV(Width+ApronB));
+                             {L,S-Bay},{L+ApronA,S-Bay},{L,T-Bay},{L+ApronB,T-Bay},true);
+                    // The 19 garages run from bay -91 to bay +53.
+                    for (const double At : {S,S,T,T})
+                        Pit.Colors.Add(At>=-95. && At<=57. ? FLinearColor::White : FLinearColor::Black);
                     if (ApronA >= 1. && ApronB >= 1.)
                     {
                         White.Quad(Edge(A.P,Width+ApronA-.25,.005), Edge(A.P,Width+ApronA-.1,.005),
@@ -366,7 +410,7 @@ void ATrackLabCircuit::BeginPlay()
         }
     }
 
-    // Timing stripe, staggered grid and pit boxes. Lay paint on the local grade.
+    // Timing stripe and staggered grid. Pit-box paint is part of the slab finish.
     for (int32 Row = 0; Row < 2; ++Row)
     for (int32 I = 0; I < 30; ++I)
     {
@@ -382,12 +426,6 @@ void ATrackLabCircuit::BeginPlay()
             const double Mark = Offset + Side*1.35;
             Paint(White, S-1.35, S-.13, Mark-.07, Mark+.07, .012);
         }
-    }
-    for (int32 Bay = 0; Bay < 19; ++Bay)
-    {
-        const double S = -94.+8.5*Bay;
-        Paint(White, S, S+.12, 12.,15.6,.01);
-        Paint(White, S+.12, S+1.4, 12.,12.12,.01);
     }
     auto* Surface = CastChecked<UProceduralMeshComponent>(GetRootComponent());
     // Reflectors and rail posts share paint materials but are not driveable.
@@ -439,11 +477,14 @@ void ATrackLabCircuit::BeginPlay()
     IndexSurface(White.Submit(Surface,TEXT("WarmWhite"),FLinearColor(.78f,.755f,.7f),false),0,WhiteEnd);
     IndexSurface(Red.Submit(Surface,TEXT("SignalRed"),FLinearColor(.68f,.033f,.011f),false),0,RedEnd);
     IndexSurface(Black.Submit(Surface,TEXT("Graphite"),FLinearColor(.028f,.034f,.045f),false),0,BlackEnd);
-    IndexSurface(Pit.Submit(Surface,TEXT("Concrete"),FLinearColor(.37f,.35f,.31f),true),0,Pit.Indices.Num());
+    IndexSurface(Pit.Submit(Surface,TEXT("PitApron"),FLinearColor(.16f,.155f,.14f),true),0,Pit.Indices.Num());
     IndexSurface(Road.Submit(Surface,TEXT("TrackSurface"),FLinearColor(.09f,.09f,.09f),true),0,Road.Indices.Num());
     VergeSection = Grass.Submit(Surface,TEXT("TrackVerge"),FLinearColor(.12f,.18f,.05f),true);
     IndexSurface(VergeSection,VergeStart,Grass.Indices.Num());
     Metal.Submit(Surface,TEXT("Steel"),FLinearColor(.42f,.415f,.391f),false);
+    const int32 Skyline = Surface->GetNumSections();
+    Surface->SetMaterial(Skyline,Surface->GetMaterial(VergeSection));
+    BuildRidges(Surface,Skyline,Terrain,NX,NY,Cell,X0,Y0);
     UE_LOG(LogTemp, Display, TEXT("TrackLabCircuit road_triangles=%d verge_triangles=%d sections=%d barriers=%d"),
         Road.Indices.Num()/3, Grass.Indices.Num()/3, Surface->GetNumSections(),int32(Safety.Walls.size()));
 }

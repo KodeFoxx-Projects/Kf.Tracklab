@@ -47,6 +47,27 @@ These are adjustable game values in `FCrashPartSpec`. A strong strike can cross 
 
 A separate Windows MSVC C++17 probe passed **56 part checks** alongside the 83 zone checks below. A light nudge changed nothing. An offset hit with local lamp, suspension and grille loads of 2.1, 24 and 5.8 kN left a failed lamp, bent suspension, buckled grille and one surviving panel mount. The second strike at 6.9, 32 and 19 kN released the panel, lamp and grille while the suspension stayed bent. The screen and opposite corner were untouched. Independent pane tests checked both materials. Repeated mount events, reversed failure order, invalid loads and repair were also exercised.
 
+## Checking simultaneous impacts
+
+The [damage pose resolver](../Unreal/Source/TrackLab/TrackLabDamage.h) reads all four corners after each step. A corner uses its dented section after 25 mm of crush or the first torn mount, and its torn section when both mounts fail. A failed rear lamp also selects the damaged rear section. The front lamp housings follow their own loads. The splitter is shared and can detach only once. The HUD counts spawned debris separately from simulated failures.
+
+The quartered body format supplies `Body`, `HurtBody` and `WreckBody` with each of the suffixes `FL`, `FR`, `RL`, `RR`. Legacy whole-body imports show only the most severe front deformation. A torn rear section sheds a curled strip and a smaller lens or wing fragment when their mounts fail. The housing remains on the body. Chaos simulates each piece with a box proxy and continuous collision detection. Adjacent rear fragments ignore one another to prevent an artificial kick on release. The barrier contact plane adjusts the launch velocity once. A second strike against that barrier still needs collision geometry for loose pieces.
+
+The solver splits a centred strike across both rails before evaluating each lamp. The larger of lateral contact offset and normalised rail intrusion determines how much end load reaches the mount. This approximation keeps a small central bump from disabling the lights and allows full-width collapse to break both housings. The thresholds are game tuning. Run the same 17 m/s centre strike after changing the load path and inspect both sides, the failed-lamp material and the contact shadow.
+
+Released wheels can come from any corner. The GT screen is a shared severe-front damage pose. Independent window loading, continuous skin deformation and a physically swinging panel still require separate simulation and assets.
+
+Run `TrackLab.Crash.DamagePose` for the centred impact, a subsequent rear lamp failure, repair and unequal front damage. For a solver comparison, launch the GT from (−30, 0) at 17 m/s, yaw zero, throttle 0.10. Use the [offset test](Unreal-Driving.md#offset-barrier-trial) with the following tyre stack placements. Rear trials use yaw π, speed −17 m/s and neutral pedals.
+
+| Stack centre Y in metres | Stack yaw in radians | Expected loaded corner |
+|---:|---:|---|
+| −1.92 | −0.75 | Front left |
+| +1.92 | +0.75 | Front right |
+| 0 | 0 | Both front corners |
+| −1.92 | −0.75 | Rear right on the rear trial |
+
+These are solver fixtures. Compare the rendered silhouettes and panel boundaries separately at approach, first touch, 0.35 seconds and 2.4 seconds after impact. Verify the untouched corners and the repair state from both sides.
+
 ## Repeatable numerical fixture
 
 Run the [development automation test](../Unreal/Source/TrackLab/CrashTests.cpp) from the Unreal Session Frontend or use the console command `Automation RunTests TrackLab.Crash.ProgressiveImpact`. On Windows x64, both Unreal 5.9 Development targets built and the isolated uncooked game with `-NullRHI` passed the test with exit code 0. The test exercises two mounts and independent part loads, including the 120-step boundary where cumulative rounding previously prevented release. The single-path table below describes the separate numerical fixture.

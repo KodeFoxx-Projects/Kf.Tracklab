@@ -1,0 +1,292 @@
+"""Split a loaded skin into a retained flap and a torn opening on a posed car.
+
+Offline art direction. The simulation chooses the damage stage. The split,
+remaining attachment and tyre transfer are modelled on the Blender mesh.
+"""
+from math import cos, sin, tau
+from pathlib import Path
+from random import Random
+from runpy import run_path
+
+import bmesh
+import bpy
+from mathutils import Vector, Quaternion
+from mathutils.bvhtree import BVHTree
+
+
+def _materials():
+    finish = run_path(str(Path(__file__).with_name('race_parts.py')))['finish']
+    return [bpy.data.materials.get(name) or finish(name, rgb, metal, rough)
+            for name,rgb,metal,rough in [
+                ('Ply fracture',(.084,.079,.065),.09,.79),
+                ('Broken tow',(.024,.024,.027),.21,.47),
+                ('Split coating',(.32,.294,.237),.24,.52),
+                ('Tyre transfer',(.004,.0038,.0036),0,.87),
+                ('Tyre grain',(.017,.015,.013),.01,.71)]]
+
+
+def _split(obj, slots, target, out, advance, length, width, severity, seed):
+    """Unzip three sides of an irregular tongue. Leave its root welded."""
+    rng = Random(seed)
+    if obj.data.users>1:
+        obj.data = obj.data.copy()
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    bm.transform(obj.matrix_world)
+    out.normalize()
+    along = (advance-out*advance.dot(out)).normalized()
+    across = out.cross(along)
+    def eligible(f):
+        return f.material_index in slots and (f.calc_center_median()-target).length < length*1.35
+    local = [f for f in bm.faces if eligible(f)]
+    # Sparse stamped panels need additional edges only around the loaded patch.
+    edges = [e for e in {e for f in local for e in f.edges} if e.calc_length()>width*.25]
+    if edges:
+        ordered = sorted(edges,key=lambda e:e.index)
+        cuts = min(7,max(1,int(max(e.calc_length() for e in edges)/(width*.18))))
+        bmesh.ops.subdivide_edges(bm,edges=ordered,cuts=cuts,use_grid_fill=True)
+        local = [f for f in bm.faces if eligible(f)]
+    def frame(p):
+        d = p-target
+        return d.dot(along)/length+.5,d.dot(across)/width,d.dot(out)
+    def inside(f):
+        u,v,w = frame(f.calc_center_median())
+        edge = .48-.24*u+.041*sin(u*16.)+.024*sin(u*49.)
+        return (-.015 < u < .97+.34*v+.058*sin(21*v)
+                and abs(v-.12*u-.037*sin(u*8.))<edge and abs(w)<.098)
+    wanted = {f for f in local if inside(f)}
+    if not wanted:
+        bm.free()
+        return 0
+    # One connected painted sheet only. Keep the cooler, braces and lamps intact.
+    root = min(wanted,key=lambda f:(target-f.calc_center_median()).length_squared)
+    selected,stack = {root},[root]
+    while stack:
+        for edge in stack.pop().edges:
+            for face in edge.link_faces:
+                if face in wanted and face not in selected:
+                    selected.add(face)
+                    stack.append(face)
+    bm.edges.index_update()
+    boundary = sorted({e for f in selected for e in f.edges if
+                       any(adj not in selected for adj in e.link_faces)},key=lambda e:e.index)
+    if not boundary:
+        bm.free()
+        return 0
+    # Preserve the last strip as a hinge, even where an edge has already gone.
+    def pos(e):
+        return frame((e.verts[0].co+e.verts[1].co)*.5)[0]
+    hinge = min(boundary,key=pos)
+    start = max(.01,pos(hinge))
+    sever = [e for e in boundary if pos(e)>start+.045]
+    if not sever:
+        bm.free()
+        return 0
+    mount = max(sever,key=pos)
+    tang = (mount.verts[0].co+mount.verts[1].co)*.5
+    bmesh.ops.split_edges(bm,edges=sever)
+    bm.verts.index_update()
+    bm.edges.index_update()
+    verts = {v for f in selected for v in f.verts}
+    rim = sorted({e for f in selected for e in f.edges if e.is_boundary and pos(e)>start+.055},
+                 key=lambda e:e.index)
+    broken = {v for e in rim for v in e.verts}
+    anchor = (hinge.verts[0].co+hinge.verts[1].co)*.5
+    axis = (across+along*.097).normalized()
+    angle = -(.26+.74*severity)
+    for v in sorted(verts,key=lambda v:v.index):
+        if any(f not in selected for f in v.link_faces):
+            continue
+        u,_,_ = frame(v.co)
+        turn = max(0.,min(1.,(u-start)*6.))
+        # A near-rigid lever with its bend confined to the first few rows.
+        rot = Quaternion(axis,turn*angle)
+        v.co = anchor + rot @ (v.co-anchor)
+        if v in broken:
+            v.co += (out*rng.uniform(-.003,.003)+along*rng.uniform(-.002,.002))*turn
+    mesh = obj.data
+    offset = len(mesh.materials)
+    for mat in _materials()[:3]:
+        mesh.materials.append(mat)
+    def patch(points,index):
+        face = bm.faces.new(points)
+        face.material_index = offset+index
+    # Fracture cross section with a second skin broken into little bundles.
+    lip = {v:bm.verts.new(v.co-out*.0042) for v in sorted(broken,key=lambda v:v.index)}
+    for e in rim:
+        a,b = e.verts
+        patch([a,b,lip[b],lip[a]],2 if rng.random()<.30 else 0)
+        if (b.co-a.co).length<.001:
+            continue
+        for j in range(rng.randint(1,3)):
+            mid = a.co.lerp(b.co,rng.uniform(.11,.89))
+            tangent = (b.co-a.co).normalized()
+            thick = rng.uniform(.0004,.0025)
+            blade = (along+across*rng.uniform(-.68,.54)+out*rng.uniform(-1.1,.18)).normalized()
+            tip = mid+blade*rng.uniform(.005,.032)
+            patch([bm.verts.new(mid-tangent*thick),bm.verts.new(mid+tangent*thick),
+                   bm.verts.new(tip)],1 if j else 0)
+    # Torn fastener tab left on the stationary skin. Its centre hole really
+    # passes through both faces. One leg kinks up and clears the torn rim.
+    if (tang-anchor).length>.074 and seed!=119:
+        bend = (out*.49-along*.87).normalized()
+        centre = tang+bend*.037-out*.003
+        rings = []
+        for r,lift in ((.005,-.003),(.016,-.003),(.016,0.),(.005,0.)):
+            ring = []
+            for i in range(16):
+                angle = tau*i/16
+                v,w = cos(angle),sin(angle)
+                edge = r/max(abs(v),abs(w))**.45 if r>.01 else r
+                ring.append(bm.verts.new(centre+out*lift+(bend*v+across*w)*edge))
+            rings.append(ring)
+        for row in range(4):
+            r,s = rings[row],rings[(row+1)%4]
+            for i in range(16):
+                j = (i+1)%16
+                patch([r[i],r[j],s[j],s[i]],2 if row==3 else 0)
+        for i in (6,7,8,9):
+            a,b = rings[2][i:i+2]
+            patch([a,b,bm.verts.new(b.co-bend*.031-out*.005),
+                   bm.verts.new(a.co-bend*.031-out*.005)],0)
+        # A few de-bonded strands bridge short gaps next to the retained root.
+        for e in rim[::max(1,len(rim)//14)]:
+            p = (e.verts[0].co+e.verts[1].co)*.5
+            q = anchor+Quaternion(axis,-angle) @ (p-anchor)
+            if .016<(p-q).length<.078:
+                w = across*rng.uniform(.00046,.0017)
+                patch([bm.verts.new(p-w),bm.verts.new(p+w),bm.verts.new(q+w*.3),bm.verts.new(q-w*.3)],0)
+    count = len(sever)
+    bm.transform(obj.matrix_world.inverted())
+    bm.normal_update()
+    bm.to_mesh(mesh)
+    bm.free()
+    mesh.update()
+    return count
+
+
+def _rub(scene,objects,target,out,axis,length,width,group,seed):
+    """Dab sheared contact streaks only on actual, exposed painted surfaces."""
+    points,polys = [],[]
+    for obj,slots in objects:
+        offset = len(points)
+        points.extend(obj.matrix_world @ v.co for v in obj.data.vertices)
+        polys.extend([offset+i for i in p.vertices] for p in obj.data.polygons if p.material_index in slots)
+    if not polys:
+        return 0
+    tree = BVHTree.FromPolygons(points,polys)
+    verts,faces,indices = [],[],[]
+    rng = Random(seed)
+    out.normalize()
+    axis = (axis-out*axis.dot(out)).normalized()
+    across = out.cross(axis)
+    for lane in range(40):
+        base = rng.uniform(-.51,.51)*width
+        size = width*rng.uniform(.015,.092) * (.36 if lane>=15 else 1.)
+        x0 = rng.uniform(-.55,-.16)
+        span = rng.uniform(.35,.99)
+        slope = rng.uniform(-.08,.06)
+        prev = None
+        index = 0 if lane<12 or rng.random()>.39 else 1
+        for i in range(48):
+            t = i/47
+            x = x0+span*t
+            y = base+length*(slope*x+.2*x*x)+rng.uniform(-.32,.32)*size
+            p = target+axis*(x*length)+across*y
+            hit = tree.ray_cast(p+out*.30,-out,.60)[0]
+            if hit is None or rng.random() < (.032 if lane<18 else .17):
+                prev = None
+                continue
+            hit += out*(.0017+.000037*lane)
+            d = across*(size*rng.uniform(.39,1.)*sin(t*3.14)**.54+.00005)
+            if prev is not None and (hit-prev).length<length*.05:
+                k = len(verts)
+                verts.extend((prev-edge,prev+edge,hit+d,hit-d))
+                faces.append((k,k+1,k+2,k+3))
+                indices.append(index)
+            prev,edge = hit,d
+    if faces:
+        mesh = bpy.data.meshes.new('Scrubbed tyre rubber')
+        mesh.from_pydata(verts,[],faces)
+        for mat in _materials()[3:]:
+            mesh.materials.append(mat)
+        mesh.polygons.foreach_set('material_index',indices)
+        mesh.update()
+        ob = bpy.data.objects.new(mesh.name,mesh)
+        ob['race_part'] = group
+        ob.visible_shadow = False
+        scene.collection.objects.link(ob)
+    return len(faces)
+
+
+def tear(scene,model,amount,separated,pivots=None):
+    if amount<.16:
+        return
+    bpy.context.view_layer.update()
+    cuts = streaks = 0
+    if model=='GT':
+        def part(prefix):
+            return [(o,{0}) for o in scene.objects if o.type=='MESH' and o.name.startswith(prefix)
+                    and o.location.y<=0 and min(c[1] for c in o.bound_box)<-.1 and max(c[0] for c in o.bound_box)>1.65]
+        crown, = part('GT | Crown')
+        x,y = (1.84,-.275) if separated else (1.881,-.397)
+        target = Vector((x,y,.547))
+        skin = min(crown[0].data.vertices,key=lambda v:(v.co-target).length_squared).co.copy()
+        cuts += _split(*crown,skin,Vector((.21,0,1)),Vector((1,-.38,0)),.277,.202,min(1.,amount+.21),92)
+        if not separated:
+            cheek, = part('Curved cheek')
+            cuts += _split(*cheek,Vector((2.145,-.803,.228)),Vector((1,-.54,0)),
+                           Vector((0,-1,.37)),.271,.139,min(1.,amount+.17),119)
+        flank = part('GT | Sculpted flank') + part('GT | Rolled fenders')
+        # A failed arch latch leaves a narrow strip clear of the wheel.
+        if not separated:
+            cuts += _split(*flank[0],Vector((1.916,-1.018,.407)),Vector((.12,-1,.05)),
+                           Vector((1,0,.33)),.251,.143,amount,61)
+        streaks += _rub(scene,flank,Vector((1.824,-1.,.452)),Vector((.13,-1,.09)),
+                        Vector((1,0,-.23)),.47,.157,'Body',81)
+        streaks += _rub(scene,part('GT | Rolled fenders'),Vector((1.57,-.926,.728)),
+                        Vector((0,-.51,1)),Vector((1,.1,-.1)),.45,.084,'Body',47)
+        if not separated:
+            streaks += _rub(scene,[cheek],Vector((2.17,-.804,.231)),Vector((1,-.63,0)),
+                            Vector((1,1,.28)),.451,.114,'CornerL',7)
+    else:
+        group = 'Body' if separated else 'CornerL'
+        skins = []
+        for obj in scene.objects:
+            if obj.type!='MESH' or obj.get('race_part')!=group:
+                continue
+            slots = {i for i,mat in enumerate(obj.data.materials)
+                     if mat and mat.name in ('Body paint','Team accents','Porcelain white','Gunmetal')}
+            if slots:
+                skins.append((obj,slots))
+        if not skins:
+            return
+        guess = Vector(pivots['LampL'])
+        if separated:
+            guess.y *= .55
+            guess.x -= .24
+            guess.z += .14
+        else:
+            guess = guess.lerp(Vector(pivots[group]),.42)
+        out = Vector((.74,-.55,.61)).normalized()
+        best = None
+        for obj,slots in skins:
+            for poly in obj.data.polygons:
+                if poly.material_index not in slots or poly.area<.000015:
+                    continue
+                centre = obj.matrix_world @ poly.center
+                normal = obj.matrix_world.to_3x3() @ poly.normal
+                strength = abs(normal.dot(out))
+                score = (centre-guess).length-.11*strength
+                if best is None or score<best[0]:
+                    best = score,obj,slots,centre,normal if normal.dot(out)>0 else -normal
+        if best is None:
+            return
+        _,obj,slots,centre,normal = best
+        direction = Vector((.82,-.6,.15))
+        if abs(direction.dot(normal))>.85:
+            direction = Vector((.1,-.94,.37))
+        scale = .9 if model in ('Vela','Montier','Aster') else 1.18
+        cuts = _split(obj,slots,centre,normal,direction,.20*scale,.12*scale,amount,83)
+        streaks = _rub(scene,skins,centre,out,direction,.43*scale,.087*scale,group,38)
+    print('RACE_TEAR',model,amount,'split_edges',cuts,'rubber_dabs',streaks,flush=True)

@@ -1,5 +1,6 @@
 #include "TrackWorkshop.h"
 #include "TrackLabGameMode.h"
+#include "TrackLabAudio.h"
 #include "TrackLabTheme.h"
 #include "TrackLabDrive.h"
 #include "WorkshopTerrain.h"
@@ -25,9 +26,6 @@ enum EAction : int32
     Insert, Remove, Revert, Undo, Redo, NewTrack, Open, Save, Back, Select, DrawRoad, PlanView, Tilt, Fit, ZoomOut, ZoomIn, More, Test, Count
 };
 constexpr int32 PageSize = 6;
-const FLinearColor Ink(.006f,.006f,.013f), Panel(.008f,.009f,.019f,.96f), Field(.024f,.025f,.043f);
-const FLinearColor Grid(.052f,.055f,.079f), Border(.100f,.11f,.141f), Focused(.16f,.027f,.044f);
-const FLinearColor Mint(1.f,.012f,.04f), Ice(.96f,.96f,.99f), Muted(.59f,.61f,.72f), Amber(1.f,.68f,.18f);
 const TCHAR* const Rows[] = {TEXT("Corner"),TEXT("East"),TEXT("South"),TEXT("Bend radius"),TEXT("Raise road"),
                               TEXT("Bank angle"),TEXT("Width here"),TEXT("Road width"),TEXT("Loop")};
 FString Directory() { return FPaths::ProjectSavedDir() / TEXT("Workshop"); }
@@ -59,7 +57,7 @@ struct FPaint
     {
         const bool bHot = R.Has(MX,MY);
         Rect(R,bPrimary ? T.Primary : bFocus ? T.Active : bHot ? T.Hover : T.Surface);
-        if (bFocus) Rect({R.X,R.Y+R.H-3,R.W,3},bPrimary ? Ice : Mint);
+        if (bFocus) Rect({R.X+6,R.Y+R.H-5,R.W-12,3},bPrimary ? T.OnPrimary : T.Highlight);
         Label(Text,R.X+.5f*R.W,R.Mid(),17,!bEnabled ? T.Muted : bPrimary ? T.OnPrimary : T.Text,R.W-12,.5f);
     }
 };
@@ -294,12 +292,12 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
     }
     const float S = FMath::Min(Width/1160.f,Height/720.f);
     const float W = Width/S, H = Height/S, Side = W-260.f;
-    float MX = -1.f, MY = -1.f;
-    const bool bMouse = Controller.GetMousePosition(MX,MY);
-    MX = bMouse ? MX/S : -1.f;
-    MY = bMouse ? MY/S : -1.f;
     auto& Shell = *CastChecked<ATrackLabHUD>(&HUD);
     const bool bPad = Shell.UsingPad();
+    float MX = -1.f, MY = -1.f;
+    const bool bMouse = !bPad && Controller.GetMousePosition(MX,MY);
+    MX = bMouse ? MX/S : -1.f;
+    MY = bMouse ? MY/S : -1.f;
     const bool bLost = Run.bPadLost;
     Run.bPadLost = false;
     const auto& T = Theme(Shell.ThemeIndex);
@@ -377,11 +375,18 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
             if (bLost) Report(true,TEXT("Controller disconnected. Returned to design."));
             return;
         }
-        Paint.Rect({0,H-59,W,59},Panel);
-        Paint.Label(TEXT("TEST DRIVE"),24,H-29,23,Ice,159);
-        Paint.Label(FString::Printf(TEXT("%.0f km/h"),Run.Car.SpeedMps*3.6),195,H-29,22,Amber,140);
+        Paint.Rect({0,H-59,W,59},T.Base);
+        Paint.Label(TEXT("TEST DRIVE"),20,H-29,21,T.Text,122);
+        Paint.Rect({154,H-48,36,37},T.Primary);
+        Paint.Label(Run.Car.Gear<0 ? FString(TEXT("R")) : FString::FromInt(Run.Car.Gear),
+                    172,H-29,23,T.OnPrimary,30,.5f);
+        Paint.Label(FString::Printf(TEXT("%.0f km/h"),Run.Car.SpeedMps*3.6),203,H-29,22,T.Text,112);
+        const FString Level = !Run.Audio || Run.Audio->IsMuted() ? FString(TEXT("Muted")) :
+            Run.Audio->VolumePercent()==0 ? FString(TEXT("Silent")) :
+            FString::Printf(TEXT("Sound %d%%"),Run.Audio->VolumePercent());
+        Paint.Label(bPad ? Level : TEXT("M   ")+Level,325,H-29,16,T.Muted,119);
         Paint.Label(bPad ? TEXT("RT / LT   Drive / brake     B   Reverse     Y   Restart     RB   Camera     Menu   Design") :
-            TEXT("WASD    Drive        R    Restart        C    Camera        Esc    Return to design"),W-22,H-29,18,Ice,W-366,1.f);
+            TEXT("WASD   Drive     S   Reverse     R   Restart     C   Camera     Esc   Return to design"),W-22,H-29,18,T.Text,W-480,1.f);
         return;
     }
     const FVector Origin = Venue->GetActorLocation();
@@ -578,62 +583,63 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
                 const int32 J = I+Sign, N = D.Points.Num();
                 if (!D.bClosed && !D.Points.IsValidIndex(J)) continue;
                 const FVector2D Delta = Mark(D.Points[(J+N)%N])-PinXY;
-                Paint.Line(PinXY,PinXY+Delta.GetSafeNormal()*FMath::Min(Delta.Size()*.46,68.),Ice,1.3f);
+                Paint.Line(PinXY,PinXY+Delta.GetSafeNormal()*FMath::Min(Delta.Size()*.46,68.),T.Text,1.3f);
             }
         }
         const float Size = bHere || bHot ? 16.f : D.Points.Num()>60 ? 4.f : 11.f;
-        Pin(Paint,PinXY,Size+2,Ink);
-        Pin(Paint,PinXY,Size,bHere ? Mint : bHot ? Ice : Field);
+        Pin(Paint,PinXY,Size+2,T.Base);
+        Pin(Paint,PinXY,Size,bHere ? T.Primary : bHot ? T.Text : T.Surface);
         if (Size>5.f)
-            Paint.Label(FString::FromInt(I+1),float(PinXY.X),float(PinXY.Y),bHere ? 17 : 14,bHot&&!bHere ? Ink : Ice,2*Size-3,.5f);
+            Paint.Label(FString::FromInt(I+1),float(PinXY.X),float(PinXY.Y),bHere ? 17 : 14,
+                        bHere ? T.OnPrimary : bHot ? T.Base : T.Text,2*Size-3,.5f);
     }
 
-    Paint.Rect({0,0,W,62},Ink);
-    Paint.Rect({0,0,W,3},Mint);
-    for (int32 I=0; I<3; ++I) Paint.Line({21.+9.*I,44.},{35.+9.*I,18.},I==2 ? Ice : Mint,6);
-    Paint.Label(D.Name,68,24,21,Ice,222);
+    Paint.Rect({0,0,W,62},T.Base);
+    Paint.Rect({0,0,W,3},T.Primary);
+    for (int32 I=0; I<3; ++I) Paint.Line({21.+9.*I,44.},{35.+9.*I,18.},I==2 ? T.Text : T.Primary,6);
+    Paint.Label(D.Name,68,24,21,T.Text,222);
     Paint.Label(FString::Printf(TEXT("%.2f km    /    %d corners%s"),Venue->LengthM()*.001,D.Points.Num(),
-        Document.Dirty() ? TEXT("    /    Edited") : TEXT("")),68,45,14,Document.Dirty() ? Amber : Muted,222);
-    Paint.Rect({Side,62,W-Side,H-113},Panel);
-    Paint.Label(TEXT("Shape the road"),Side+15,89,23,Ice,228);
-    Paint.Label(bFine ? TEXT("Fine adjustments") : TEXT("Select a bend to tune it"),Side+15,111,15,Muted,228);
+        Document.Dirty() ? TEXT("    /    Edited") : TEXT("")),68,45,14,Document.Dirty() ? T.Highlight : T.Muted,222);
+    Paint.Rect({Side,62,W-Side,H-113},T.Base);
+    Paint.Label(TEXT("Shape the road"),Side+15,89,23,T.Text,228);
+    Paint.Label(bFine ? TEXT("Fine adjustments") : TEXT("Select a bend to tune it"),Side+15,111,15,T.Muted,228);
     for (int32 J=0; J<Visible; ++J)
     {
         const int32 I = Fields[J];
         const FBox2 R = Boxes[I];
         const bool bHere = Focus == I;
-        Paint.Rect(R,bHere ? Focused : R.Has(MX,MY) ? Border : Field);
-        if (bHere) Paint.Rect({R.X,R.Y,3,R.H},Mint);
-        Paint.Label(Rows[I],R.X+9,R.Mid(),16,bHere ? Ice : Muted,85);
-        Paint.Label(Value(D,Selected,I),R.X+150,R.Mid(),16,Ice,68,1.f);
+        Paint.Rect(R,bHere ? T.Active : R.Has(MX,MY) ? T.Divider : T.Surface);
+        if (bHere) Paint.Rect({R.X,R.Y,3,R.H},T.Primary);
+        Paint.Label(Rows[I],R.X+9,R.Mid(),16,bHere ? T.Text : T.Muted,85);
+        Paint.Label(Value(D,Selected,I),R.X+150,R.Mid(),16,T.Text,68,1.f);
         for (int32 K=0; K<2; ++K)
         {
             const FBox2 Hit{R.X+154+42.f*K,R.Y,40,39};
-            Paint.Rect(Hit,Hit.Has(MX,MY) ? Mint : bHere ? Border : Grid);
-            Paint.Label(K ? TEXT("+") : TEXT("-"),Hit.X+20,R.Mid(),21,Ice,25,.5f);
+            Paint.Rect(Hit,Hit.Has(MX,MY) ? T.Primary : bHere ? T.Divider : T.Hover);
+            Paint.Label(K ? TEXT("+") : TEXT("-"),Hit.X+20,R.Mid(),21,Hit.Has(MX,MY) ? T.OnPrimary : T.Text,25,.5f);
         }
     }
     if (!bMore)
     {
-        Paint.Label(TEXT("ELEVATION"),Side+14,H-118,14,Muted,115);
+        Paint.Label(TEXT("ELEVATION"),Side+14,H-118,14,T.Muted,115);
         double Low = 1.e8, High = -1.e8;
         for (const auto& P : Venue->Path) { Low = FMath::Min(Low,P.Z); High = FMath::Max(High,P.Z); }
         if (Venue->Path.Num()>1)
         {
-            Paint.Label(FString::Printf(TEXT("%.1f m rise"),High-Low),W-15,H-118,15,Ice,114,1.f);
+            Paint.Label(FString::Printf(TEXT("%.1f m rise"),High-Low),W-15,H-118,15,T.Text,114,1.f);
             FVector2D Last(0.,0.);
             const int32 Steps = FMath::Min(220,Venue->Path.Num()-1);
             for (int32 J=0; J<=Steps; ++J)
             {
                 const double Z = Venue->Path[J*(Venue->Path.Num()-1)/Steps].Z;
                 const FVector2D End(Side+15.+230.*J/Steps,H-67.-34.*(Z-Low)/FMath::Max(1.,High-Low));
-                if (J) Paint.Line(Last,End,Mint,2.f);
+                if (J) Paint.Line(Last,End,T.Primary,2.f);
                 Last = End;
             }
         }
     }
-    Paint.Rect({64,H-111,66,41},Panel);
-    Paint.Label(FString::Printf(TEXT("%.0f%%"),100.*Zoom),97,H-90,16,Ice,60,.5f);
+    Paint.Rect({64,H-111,66,41},T.Base);
+    Paint.Label(FString::Printf(TEXT("%.0f%%"),100.*Zoom),97,H-90,16,T.Text,60,.5f);
     const TCHAR* const Actions[] = {TEXT("+ Corner"),TEXT("Remove"),TEXT("Revert edits"),TEXT("Undo"),TEXT("Redo"),
         TEXT("New"),TEXT("Open"),TEXT("Save copy"),TEXT("Back"),TEXT("Move"),TEXT("Draw"),TEXT("Design"),TEXT("3D view"),
         TEXT("Fit"),TEXT("-"),TEXT("+"),bMore ? TEXT("Hide coordinates") : TEXT("Exact position"),
@@ -647,7 +653,7 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
             (I==(bTilt ? Tilt : PlanView));
         Paint.Button(Boxes[I],Actions[I-Insert],Focus==I,bChosen,bEnabled);
     }
-    Paint.Rect({0,H-51,W,51},Ink);
+    Paint.Rect({0,H-51,W,51},T.Base);
     const TCHAR* Help = bDragging ? TEXT("Release to move    /    Esc to cancel") :
         bPad ? (Focus == LocalWidth ? TEXT("Press A to use the width of the whole road.") :
             TEXT("Stick   Choose     A   Select     LT   Fine steps")) :
@@ -658,17 +664,17 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
         Focus == Banking ? TEXT("Tilt the road through this turn.") :
         Focus == LocalWidth ? TEXT("Click the value to use the width of the whole road.") :
         TEXT("Drag a corner to move it. Double-click to add a bend.");
-    Paint.Label(Message.IsEmpty() || bDragging ? Help : Message,19,H-26,17,bError ? Amber : Ice,W-565);
+    Paint.Label(Message.IsEmpty() || bDragging ? Help : Message,19,H-26,17,bError ? T.Highlight : T.Text,W-565);
     Paint.Label(bPad ? TEXT("D-pad    Adjust      LB / RB    Corner      Y    Add      X    Remove      B    Back") :
         TEXT("Right-drag    Pan      Scroll    Zoom      Q / E    Corner      Tab    Tools      Esc    Back"),
-        W-18,H-26,15,Muted,516,1.f);
+        W-18,H-26,15,T.Muted,516,1.f);
     if (Dialog == EDialog::None) return;
     Paint.Rect({0,0,W,H},FLinearColor(.001f,.003f,.006f,.86f));
     const float X = W*.5f-254, Y = H*.5f-(Dialog==EDialog::Files ? 208.f : 102.f);
     const bool bLibrary = Dialog == EDialog::Files;
-    Paint.Rect({X,Y,508,bLibrary ? 416.f : 204.f},Panel);
-    Paint.Rect({X,Y,508,3},Mint);
-    Paint.Label(bLibrary ? TEXT("Open a saved circuit") : TEXT("Discard unsaved changes?"),X+24,Y+35,24,Ice,460);
+    Paint.Rect({X,Y,508,bLibrary ? 416.f : 204.f},T.Base);
+    Paint.Rect({X,Y,508,3},T.Primary);
+    Paint.Label(bLibrary ? TEXT("Open a saved circuit") : TEXT("Discard unsaved changes?"),X+24,Y+35,24,T.Text,460);
     if (bModal && bBack)
     {
         Dialog = Dialog == EDialog::Open ? EDialog::Files : EDialog::None;
@@ -695,7 +701,7 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
         Paint.Button(Prev,bPad ? TEXT("LB  Previous") : TEXT("Previous"),false,false,Start>0);
         Paint.Button(Next,bPad ? TEXT("RB  Next") : TEXT("Next"),false,false,Start+PageSize<Files.Num());
         Paint.Button(Cancel,bPad ? TEXT("B  Cancel") : TEXT("Cancel"),false);
-        Paint.Label(FString::Printf(TEXT("%d / %d"),FileIndex+1,Files.Num()),X+314,Y+374,15,Muted,98,.5f);
+        Paint.Label(FString::Printf(TEXT("%d / %d"),FileIndex+1,Files.Num()),X+314,Y+374,15,T.Muted,98,.5f);
         if (bModal && bClick && Cancel.Has(MX,MY)) Dialog = EDialog::None;
         if (bPick)
         {
@@ -706,7 +712,7 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
     }
     else
     {
-        Paint.Label(TEXT("Saved copies stay unchanged."),X+24,Y+83,18,Muted,460);
+        Paint.Label(TEXT("Saved copies stay unchanged."),X+24,Y+83,18,T.Muted,460);
         const FBox2 Keep{X+24,Y+133,217,46}, Discard{X+254,Y+133,230,46};
         if (bModal && (Vertical || Horizontal)) bAccept = !bAccept;
         Paint.Button(Keep,TEXT("Keep editing"),!bAccept);

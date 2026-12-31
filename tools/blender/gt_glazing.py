@@ -159,15 +159,21 @@ def damage_corner(scene, amount):
         if mesh.vertices[0].co.x < 0 or mesh.vertices[0].co.y >= 0:
             continue
         verts = []
+        # The exposed wheelhouse is a moulded liner. Press two shallow ribs
+        # along its inner arc, leaving the painted return and both ends fixed.
+        stations = (0.,.05,.16,.19,.22,.25,.28,.59,.62,.65,.68,.71,1.)
         for i in range(0,len(mesh.vertices),2):
             outer, inner = (mesh.vertices[j].co for j in (i,i+1))
-            for t in (0,.05,.22,.71,1):
+            for t in stations:
                 p = outer.lerp(inner,t)
                 if t:
                     p.x += (p.x-hub.x)*.22*load
                     p.z += max(0,p.z-hub.z)*.075*load
+                    bead = max(0.,1.-min(abs(t-.22),abs(t-.65))/.06)
+                    p.x += .014*bead*load*max(0.,min(1.,(p.x-hub.x-.14)*9.))
                 verts.append(p)
-        faces = [(i,i+5,i+6,i+1) for i in range(len(verts)-5) if i%5!=4]
+        n = len(stations)
+        faces = [(i,i+n,i+n+1,i+1) for i in range(len(verts)-n) if i%n!=n-1]
         mesh.clear_geometry()
         mesh.from_pydata(verts,[],faces)
         mesh.polygons.foreach_set('use_smooth',[True]*len(faces))
@@ -196,6 +202,9 @@ def damage_corner(scene, amount):
             scuff = bpy.data.materials.new('GT | Mirror abrasion')
             scuff.diffuse_color = (.205,.212,.201,1)
             scuff.roughness = .71
+            shader = scuff.node_tree.nodes.get('Principled BSDF')
+            shader.inputs['Base Color'].default_value = scuff.diffuse_color
+            shader.inputs['Roughness'].default_value = scuff.roughness
             mirror.data.materials.append(scuff)
             for face in mirror.data.polygons:
                 x,y,z = world @ face.center

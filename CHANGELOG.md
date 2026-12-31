@@ -2,6 +2,7 @@
 
 ## TrackLab 0.8 · Development
 
+- Fixed zero headlamp load during a centred strike. Added independent vehicle quarters, torn GT edges, rear fragments, a garage surface pass, steering and mute checks, benchmark CSVs and a Windows preview smoke test. The damage uses authored shapes and simulated loose pieces. Full skin deformation and physical controller testing remain open (#328, #335, #340–343, #345).
 - Added stick and D-pad navigation, separate reverse and workshop exit, a neutral input check on reconnect and visible rubber from dry wheel slip. Windows replayed controller events at 960 × 600 and 1440 × 900. Physical controller testing remains open (#329, #330, #337, #338, #351).
 - Added the Unreal circuit workshop with terrain, banked curves and test driving, four session themes, 23 vehicle entries using shared parts, wet guidance, wheel wear, pit service and wildlife trials. Windows Development passed seven headless Unreal cases. Physical input, final damage, packaged performance and Mac remain open (#325, #329, #334–338, #343, #351, #352).
 - Added a [drivable Unreal scene](docs/Unreal-Desktop.md#drive-a-car) with eight vehicle classes, a shared Brands Hatch Indy and GP mesh, guided laps and an offset tyre barrier. The Windows driving trial shows detached parts, a failed lamp and a change of line from bent suspension. Review the [contact model and limits](docs/Unreal-Driving.md) before comparing footage (#325, #328, #329, #335, #341, #350, #351).

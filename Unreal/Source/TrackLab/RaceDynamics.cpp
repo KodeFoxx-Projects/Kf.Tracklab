@@ -218,8 +218,14 @@ static void Damage(FRaceDynamics& Car, FRaceImpact Hit, double Side, double Fron
     const bool bHadLamp = W.Parts.Lamp != ELampStage::Detached;
     const bool bHadGrille = W.Parts.Grille != EGrilleStage::Detached;
     const double SuspensionN = Local * (.04 + .21 * Lateral);
+    // Report already splits a centred strike across the two rails. The
+    // transverse carrier still loads each lamp as its rail collapses. Keep
+    // the direct corner load and the crush path separate to avoid counting
+    // the same impulse twice. The transfer saturates at full intrusion.
+    const double Intrusion = std::clamp(W.Zone.CrushM / Rail.StrokeM, 0., 1.);
+    const double LampN = Local * .066 * End * (std::max)(Lateral, Intrusion);
     Hit.bPanelReleased = W.Parts.Apply({
-        Local * .066 * End * Lateral, SuspensionN,
+        LampN, SuspensionN,
         Front > 0. ? Local * End * (.24 - .10 * Lateral) : 0.,
         0., A.bSeparatedNow, B.bSeparatedNow});
     Hit.bLampReleased = bHadLamp && W.Parts.Lamp == ELampStage::Detached;

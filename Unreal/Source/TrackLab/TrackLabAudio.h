@@ -19,15 +19,15 @@ constexpr int32 Rate = 48000;
 
 struct FControls
 {
-    double Rpm = 0., Rev = 0., Load = 0., Speed = 0., Gain = 0., Cabin = 0.;
-    double Skid[2]{}, Rough[2]{}, Water[2]{};
+    double Rpm = 0., Rev = 0., Load = 0., Speed = 0., Gain = 0., Cabin = 0., Rain = 0.;
+    double Skid[2]{}, Locked[2]{}, Water[2]{}, Grass[2]{}, Gravel[2]{}, Kerb[2]{};
     int32 Cylinders = 8, Gear = 1;
     static FControls Read(const FRaceDynamics& Car, int32 Cylinders, bool bCabin, double Gain);
 };
 
 struct FStrikes
 {
-    double Hit[2]{}, Loose[2]{};
+    double Hit[2]{}, Loose[2]{}, Graze[2]{};
     void Add(const FRaceImpact& Impact);
 };
 
@@ -37,11 +37,15 @@ struct FGenerator
     struct FChannel
     {
         double Low = 0., Mid = 0., Squeal = 0., Band = 0., Cabin = 0.;
-        double Skid = 0., Rough = 0., Water = 0., Hit = 0., Loose = 0.;
+        double Skid = 0., Locked = 0., Water = 0., Grass = 0., Gravel = 0., Kerb = 0.;
+        double Hit = 0., Loose = 0., Graze = 0., Stone = 0.;
+        double Roof = 0., RoofVelocity = 0., Knock = 0.;
+        int32 KnockDelay = 0;
     };
     FChannel Side[2];
     uint32 Seed = 830119;
-    double Phase = 0., Rpm = 0., Load = 0., Speed = 0., Gain = 0., Cabin = 0., Shift = 0.;
+    double Phase = 0., Rpm = 0., Load = 0., Speed = 0., Gain = 0., Cabin = 0., Shift = 0., Rain = 0.;
+    double KerbPhase = 0.;
     int32 Gear = 0;
     void Render(const FControls& Target, const FStrikes& Events, int16* Out, int32 Frames);
 };

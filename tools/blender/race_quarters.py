@@ -1,0 +1,266 @@
+"""Localise damage in an impact-side frame, then partition triangles in GLB space.
+
+The right-hand study starts with the actual right panels facing the damage rig.
+Returning to car coordinates restores the original lettering, driver, fasteners
+and asymmetric silhouette. Both studies use the same local origin in metres.
+"""
+from collections import defaultdict
+from pathlib import Path
+from runpy import run_path
+
+import bpy
+import numpy as np
+from mathutils import Matrix, Vector
+
+
+def points(mesh):
+    p = np.empty((len(mesh.vertices),3),dtype=np.float32)
+    mesh.vertices.foreach_get('co',p.ravel())
+    return p
+
+
+def reverse_jig(scene):
+    flip = Matrix.Diagonal((1.,-1.,1.,1.))
+    for obj in list(scene.objects):
+        if obj.type!='MESH' or obj.name[:3] in {'FL_', 'FR_', 'RL_', 'RR_'}:
+            continue
+        group = obj.get('race_part','Body')
+        if group.startswith(('Wheel','Brake')):
+            continue
+        if group in ('LampL','LampR','CornerL','CornerR'):
+            obj['race_part'] = group[:-1]+('R' if group.endswith('L') else 'L')
+        if obj.data.users>1:
+            obj.data = obj.data.copy()
+        matrix = obj.matrix_world
+        obj.data.transform(matrix.inverted() @ flip @ matrix)
+        obj.data.flip_normals()
+        obj.data.update()
+    bpy.context.view_layer.update()
+
+
+def seam(mesh,xyz):
+    """Keep the original polygons crossing either shared plane, including normals."""
+    weight = np.clip((-xyz[:,1]-.042)/.28,0.,1.)
+    weight = weight*weight*(3.-2.*weight)
+    if weight.min()==1. and (xyz[:,0].min()>0. or xyz[:,0].max()<0.):
+        return weight
+    corners = np.empty((len(mesh.loop_triangles),3),np.int32)
+    mesh.loop_triangles.foreach_get('vertices',corners.ravel())
+    for axis in (0,1):
+        coord = xyz[corners,axis]
+        crossing = (coord.min(axis=1)<=1e-5)&(coord.max(axis=1)>=-1e-5)
+        # Freeze the adjacent bevel loop too so its triangulation cannot
+        # drift when the opposite panel is swapped separately.
+        frozen = np.zeros(len(xyz),dtype=bool)
+        frozen[corners[crossing].ravel()] = True
+        weight[corners[frozen[corners].any(axis=1)].ravel()] = 0.
+    return weight
+
+
+def apply_front(scene,result,crush):
+    untouched = {obj:points(obj.data) for obj in scene.objects
+                 if obj.get('race_part')=='Body' and obj.type=='MESH' and len(obj.data.vertices)}
+    result['deform'](scene,crush,crush==.30)
+    for obj,p in untouched.items():
+        mesh = obj.data
+        deformed = points(mesh)
+        if np.array_equal(p,deformed):
+            continue
+        v = p+(deformed-p)*seam(mesh,p)[:,None]
+        mesh.vertices.foreach_set('co',np.ascontiguousarray(v,np.float32).ravel())
+        mesh.update()
+
+
+def apply_rear(scene,model,pivots,crush):
+    """Fold the rear impact beam and bumper around the axle. Leave the tub fixed."""
+    hub = np.array(pivots['WheelRL'])
+    radius = hub[2]
+    reach = max(.41,radius*.92)
+    aft = hub[0]-reach
+    # Body height varies between the open-wheel prototypes and monster trucks.
+    target = np.array([aft-.22,.79*hub[1],1.3*radius+.065])
+    if model=='GT':
+        target = np.array([-2.29,-.703,.456])
+    elif model in ('Vela','Montier','Aster'):
+        target = np.array([aft-.18,-.34,.73])
+    elif radius>.72:
+        target = np.array([-2.78,-.933,2.184])
+    patches = []
+    for obj in list(scene.objects):
+        if obj.type!='MESH' or obj.get('race_part','Body')!='Body' or obj.hide_render:
+            continue
+        # The GT's wing and diffuser are independently supported. A rear tap
+        # can shear the fascia away without turning the wing into a rubber strip.
+        if model=='GT' and obj.name.startswith(('GT | Wing','GT | Rear aerofoil',
+                'GT | Rear cooling exit','GT | Venturi floor','GT | Rain lamp','GT | Diffuser vane')):
+            continue
+        matrix = np.array(obj.matrix_world)
+        mesh = obj.data
+        if not len(mesh.vertices):
+            continue
+        corners = np.array(obj.bound_box)@matrix[:3,:3].T+matrix[:3,3]
+        if corners[:,0].min()>hub[0] or corners[:,1].min()>-.035:
+            continue
+        if mesh.users>1:
+            mesh = obj.data = mesh.copy()
+        coords = points(mesh)
+        world = coords@matrix[:3,:3].T+matrix[:3,3]
+        x,y,z = world.T.copy()
+        t = np.clip((hub[0]-x-.08)/(reach+.41),0.,1.)
+        w = t*t*(3.-2.*t)*seam(mesh,world)
+        w *= np.clip((-y-.025)/max(.26,-.77*hub[1]),0.,1.)
+        if radius>.72:
+            w *= np.clip((z-1.42)/.49,0.,1.)
+        if not w.any():
+            continue
+        ridge = np.maximum(0.,1.-abs(x-aft+.12*y-.23*(z-target[2]))/.124)
+        valley = np.maximum(0.,1.-abs(x-aft+.205-.15*y-.18*(z-target[2]))/.095)
+        shift = crush*w
+        world[:,0] += shift*(.95-.17*ridge)
+        world[:,1] -= shift*(.045+.233*ridge-.096*valley)
+        world[:,2] += shift*(.074+.493*ridge-.343*valley-.20*np.cos(8.*y))
+        if model=='GT':
+            # The lamp housing turns as a unit about its remaining inboard
+            # mount. Follow that mounting plane through the end of the deck.
+            angle = crush*.87
+            lever = np.maximum(0.,-y-.086)
+            blend = np.clip((-x-1.742)/.52,0.,1.)
+            blend *= np.clip((.84-z)/.16,0.,1.)
+            blend *= np.clip((z-.27)/.151,0.,1.)
+            blend *= np.clip((-y-.06)/.065,0.,1.)
+            blend *= np.clip((.95+y)/.101,0.,1.)
+            turn = np.column_stack((x+lever*np.sin(angle),y+lever*(1.-np.cos(angle)),
+                                    z+lever*np.sin(angle*.23)))
+            if obj.name.startswith('GT | Tail lamp'):
+                world = turn
+                w = np.ones_like(w)
+            elif obj.name.startswith('GT | Exhaust'):
+                # The exhaust stays on the rail. Offset its tip from the lip.
+                world = np.column_stack((x+(z-.305)*crush*.31,y-.104*crush+0.*x,z-.047*crush))
+            else:
+                world = world*(1.-blend[:,None])+turn*blend[:,None]
+        if model=='Ironvale' and obj.name.startswith('Rear guards'):
+            # On the truck the lamp buckets sit in an independent bolted
+            # transverse bar. Retain the centre plate and kink the outer stay.
+            guard = x< -2.72
+            world[guard] = np.column_stack((x,y,z))[guard]
+            lamps = guard&(y<-.49)&(y>-1.11)&(x< -3.031)&(z>.454)
+            world[lamps,0] -= .034*crush
+            world[lamps,2] += (y[lamps]+.49)*crush*.43
+        # A crushed diffuser can drag at ground level. Do not bend it through the floor.
+        world[:,2] = np.maximum(world[:,2],np.minimum(z,.008))
+        # Keep the compressed valance out of the swept rear tyre section.
+        close = (w>0)&(abs(y-hub[1])<.58*radius)&(abs(z-hub[2])<radius+.02)
+        limit = hub[0]-np.sqrt(np.maximum(0.,(radius+.018)**2-(world[:,2]-hub[2])**2))
+        world[close,0] = np.minimum(world[close,0],np.maximum(x[close],limit[close]))
+        inverse = np.linalg.inv(matrix)
+        local = world@inverse[:3,:3].T+inverse[:3,3]
+        coords[w>0] = local[w>0]
+        mesh.vertices.foreach_set('co',coords.ravel())
+        mesh.update()
+        slots = {i for i,mat in enumerate(mesh.materials) if mat and mat.name in
+                 ('Body paint','Team accents','Gunmetal','Fibre and seals','TrackLab | Midnight indigo pearl')}
+        if slots:
+            patches.append((obj,slots))
+    if not patches:
+        raise ValueError(f'No rear surface on {model}')
+    tear = run_path(str(Path(__file__).with_name('race_tear.py')))
+    out = Vector((-1.,-.37,.21)).normalized()
+    best = None
+    focus = Vector(target)+(Vector((crush*.71,0.,0.)))
+    for obj,slots in patches:
+        for face in obj.data.polygons:
+            if face.material_index not in slots or face.area<.000012:
+                continue
+            p = obj.matrix_world @ face.center
+            if p.y>-.14 or p.x>hub[0]:
+                continue
+            n = (obj.matrix_world.to_3x3()@face.normal).normalized()
+            score = (p-focus).length-.13*abs(n.dot(out))
+            if best is None or score<best[0]:
+                best = (score,obj,slots,p,n if n.dot(out)>0 else -n)
+    if not best:
+        raise ValueError(f'Missing rear impact location on {model}')
+    _,obj,slots,p,n = best
+    direction = Vector((.1,-.95,.31)) if abs(n.y)<.8 else Vector((-1.,0.,.28))
+    size = crush/.30
+    edges = tear['_split'](obj,slots,p,n,direction,.14+.14*size,.09+.053*size,size,92)
+    count = tear['_rub'](scene,patches,p,out,direction,.34+.21*size,.061+.068*size,'Body',128)
+    print('RACE_REAR',model,crush,obj.name,'split',edges,'rubber',count,flush=True)
+
+
+def halves(faces,axis):
+    """Clip each crossing triangle once, sharing interpolated positions and normals."""
+    d = faces[:,:,axis]
+    lo,hi = d.min(axis=1),d.max(axis=1)
+    # Coplanar faces belong to the positive half just once.
+    cuts = faces[(lo<0)&(hi>0)]
+    negative,positive = [faces[(hi<=0)&(lo<0)]],[faces[lo>=0]]
+    for sign,one,two in ((1,positive,negative),(-1,negative,positive)):
+        if not len(cuts):
+            break
+        inside = cuts[:,:,axis]*sign>0
+        # Assign vertices lying on the cut to the second half in the 1+1 case.
+        single = inside.sum(axis=1)==1
+        if sign==-1:
+            single &= ~(cuts[:,:,axis]==0).any(axis=1)
+        region = cuts[single]
+        if not len(region):
+            continue
+        first = inside[single].argmax(axis=1)
+        a,b,c = [region[np.arange(len(first)),(first+k)%3].astype(float) for k in range(3)]
+        def cross(v):
+            t = a[:,axis]/(a[:,axis]-v[:,axis])
+            q = a+t[:,None]*(v-a)
+            q[:,axis] = 0.
+            n = np.linalg.norm(q[:,3:],axis=1,keepdims=True)
+            q[:,3:] = np.where(n>1.e-6,q[:,3:]/np.maximum(n,1.e-6),a[:,3:])
+            return q
+        u,v = cross(b),cross(c)
+        one.append(np.stack((a,u,v),axis=1).astype(np.float32))
+        two.append(np.stack((u,b,c),axis=1).astype(np.float32))
+        two.append(np.stack((u,c,v),axis=1).astype(np.float32))
+    def combine(chunks):
+        if len(chunks)==1:
+            return chunks[0]
+        clipped = np.concatenate(chunks[1:])
+        a,b,c = clipped[:,:,:3].astype(float).transpose(1,0,2)
+        good = np.linalg.norm(np.cross(b-a,c-a),axis=1)>1.e-12
+        return np.concatenate([chunks[0],clipped[good]])
+    return combine(negative),combine(positive)
+
+
+def divide(groups,sides):
+    parts = {axle+side:defaultdict(list) for axle in 'FR' for side in sides}
+    for material,chunks in groups.items():
+        for axle,section in zip('RF',halves(np.concatenate(chunks),0)):
+            if not len(section):
+                continue
+            for side,piece in zip('LR',halves(section,2)):
+                if side in sides and len(piece):
+                    parts[axle+side][material].append(piece)
+    return parts
+
+
+def register_border(store,part,pieces,damaged):
+    """Reuse the actual cut strip at every interface, with its split normals.
+
+    The artist may have used subdivision or a bevel. Its final triangulation
+    can depend on the neighbouring pose or winding even on a locked boundary.
+    Cache only triangles that touch a cut and leave the rest of the skin local.
+    """
+    base = store.setdefault(part,{})
+    for key,chunks in list(pieces.items()):
+        faces = np.concatenate(chunks)
+        edge = ((abs(faces[:,:,0])<1e-6)|(abs(faces[:,:,2])<1e-6)).any(axis=1)
+        if not damaged:
+            if edge.any():
+                base[key] = faces[edge].copy()
+        elif edge.any():
+            if edge.all():
+                del pieces[key]
+            else:
+                pieces[key] = [faces[~edge]]
+    if damaged:
+        for key,border in base.items():
+            pieces[key].append(border)

@@ -61,7 +61,9 @@ private:
     double SampleStart = 0.0;
     double LastSample = 0.0;
     TArray<double> FrameTimesMs;
-    TArray<double> GPUTimesMs;
+    TArray<double> GPUTimesMs, GameMs, RenderMs;
+    FString BenchmarkFile;
+    FString BenchmarkRows = TEXT("quality,width,height,scale_percent,frames,seconds,fps,p50_ms,p95_ms,p99_ms,max_ms,over20,gpu_samples,gpu_p95_ms,game_p95_ms,render_p95_ms,idle_p95_ms,overshoot_p95_ms,passed\n");
     TArray<double> IdleTimesMs, OvershootMs;
     int32 FramesOver20 = 0;
 

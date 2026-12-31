@@ -37,10 +37,15 @@ def prepare(editor, cars, flags, profile):
     if not blender or not Path(blender).is_file():
         raise SystemExit("Set BLENDER_BIN to the Blender executable.")
     run([sys.executable, "-B", HERE / "asset-intake.py", "--venue" if "Brands" in cars else "--range", "--fetch"])
-    for model in cars:
-        run([blender, "--background", "--factory-startup", "--disable-autoexec",
-             "--python-exit-code", "1", "--python", ROOT / "tools/blender/race_export.py", "--", model])
-    run([sys.executable, "-B", HERE / "import_racer.py", *cars], timeout=len(cars)*480)
+    for pool, switches in ((CARS, ("--quarters",)), (SCENERY, ())):
+        batch = [model for model in cars if model in pool]
+        if not batch:
+            continue
+        for model in batch:
+            run([blender, "--background", "--factory-startup", "--disable-autoexec",
+                 "--python-exit-code", "1", "--python", ROOT / "tools/blender/race_export.py",
+                 "--", *switches, model])
+        run([sys.executable, "-B", HERE / "import_racer.py", *switches, *batch], timeout=len(batch)*480)
     log = profile / "Prepare.log"
     run([editor, PROJECT, *flags, f"-abslog={profile/'Effects.log'}", "-unattended", "-RenderOffScreen", "-AllowCommandletRendering", "-nosound",
          "-EnablePlugins=PythonScriptPlugin", "-run=pythonscript", f"-script={HERE/'effect_materials.py'}"])
@@ -50,6 +55,9 @@ def prepare(editor, cars, flags, profile):
     materials = (profile / "Effects.log").read_text(encoding="utf-8-sig", errors="replace")
     if "Failed to compile Material" in output + materials:
         raise SystemExit("Material compilation failed. Inspect Prepare.log and Effects.log.")
+    for effect in ("Rain", "Spark", "Mist", "Chip", "Tread", "Skid"):
+        if f"TrackLabEffects material /Game/Inspection/Effects/{effect}.{effect}" not in materials:
+            raise SystemExit(f"Missing generated effect {effect}. See Effects.log.")
     if "TrackLabRange ready" not in output:
         raise SystemExit("Range generation failed. See the isolated log.")
 
@@ -85,6 +93,8 @@ def main():
     parser.add_argument("--layout", choices=("Indy","GP"), help="load the shared Brands Hatch venue")
     parser.add_argument("--laps", type=int, default=1, help="timed laps per automated circuit run")
     parser.add_argument("--speed", type=float, default=17., help="trial launch speed in m/s")
+    parser.add_argument("--strike", choices=("left", "right", "centre", "rear-left", "rear-right"),
+                        help="barrier contact in vehicle coordinates, reversing for rear strikes")
     parser.add_argument("--repair", action="store_true", help="restore wheel alignment and drive after impact, preserving body damage")
     parser.add_argument("--quality", choices=("epic","high","balanced"))
     mode = parser.add_mutually_exclusive_group()
@@ -101,6 +111,8 @@ def main():
     if not 1 <= args.laps <= 100:
         parser.error("Choose between one and 100 laps.")
     automatic = args.capture or args.movie or args.trace or args.benchmark
+    if args.strike and (args.layout or not (args.trial or automatic)):
+        parser.error("--strike requires a driving range trial")
     if args.repair and not (args.trial or automatic):
         parser.error("--repair requires a trial")
     if not 4 <= args.speed <= 65:
@@ -142,6 +154,8 @@ def main():
         flags.append("-TrackLabRange")
     if args.rain:
         flags.append("-TrackLabRain")
+    if args.strike:
+        flags.append(f"-TrackLabStrike={args.strike}")
     if args.trial or automatic:
         flags.extend(["-TrackLabTrial=lap" if args.layout else "-TrackLabTrial=offset", f"-TrackLabSpeed={args.speed}"])
     if args.repair:

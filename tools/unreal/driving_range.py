@@ -17,6 +17,12 @@ actors = u.get_editor_subsystem(u.EditorActorSubsystem)
 MP = u.MaterialProperty
 cube = assets.load_asset('/Engine/BasicShapes/Cube')
 
+# Pitch and yaw in degrees. The earlier sun put the whole apron in the shadow
+# of the two-storey garages. Keep its angles for matched lighting comparisons.
+GARAGE_SHADE_SUN = (-32., -117.)
+PIT_STRAIGHT_SUN = (-36., -38.)
+SUN = PIT_STRAIGHT_SUN
+
 
 def load_texture(source, kind):
     path = TARGET + '/' + source.stem
@@ -83,7 +89,66 @@ def finish(name, rgb, rough, metallic=0):
     return save(m)
 
 
-def surface_layer(m, colour, rough, xy, road):
+APRON = """
+// Local metres around each garage centre. Keep the aggregate, stains and
+// slab variation anchored in world space so consecutive bays differ.
+float x = TrackUV.x;
+float y = frac(TrackUV.y * .125 + .5)*8.-4.;
+float2 footprint = max(fwidth(TrackUV.xy),float2(.001,.001));
+float aa = max(footprint.x,footprint.y);
+float closeUp = 1.-smoothstep(.015,.09,aa);
+float bay = Garages.r;
+float grit = clamp((grain-.081)*15.,-1.,1.);
+float mottled = saturate(.47+.25*grit+.18*drift.x+.16*drift.y);
+float jointX = abs(frac((x+1.6)/3.2)-.5)*3.2;
+float jointY = abs(frac((y+2.)*.25)-.5)*4.;
+float d = min(jointX,jointY);
+float seam = (1.-smoothstep(.003,.009+.6*aa,d))*saturate(.009/aa);
+float grime = (1.-smoothstep(.01,.17,d))*(.13+.28*mottled);
+float3 base = float3(.15,.146,.132)*(.63+.27*broad+.14*grit+.25*Rough.r);
+base *= 1.-.65*seam-grime;
+
+// Two wheel paths sweeping into the service box, with irregular edge pickup.
+float entry = .44*(1.-smoothstep(.7,3.8,abs(y)));
+float path = abs(x+.44-entry+.043*drift.y)-.805;
+float distanceToTyre = abs(path)+.03*grit;
+float rubbed = (1.-smoothstep(.05,.23,distanceToTyre))*(.33+.36*mottled);
+float tread = (1.-smoothstep(.002,.009+aa,abs(frac(path*20.)-.5)*.05))*closeUp;
+float lane = abs(abs(x+2.55+.05*drift.x)-.82);
+float rubber = saturate(rubbed*(1.-.22*tread)+.28*(1.-smoothstep(.06,.32,lane)));
+float2 stain = float2(x+.19*drift.x, y-1.08+.14*drift.y);
+float oil = (1.-smoothstep(.11,.38,length(stain*float2(1.,.72))+.085*grit))*mottled*bay;
+float drip = length(float2(x-.44+.06*drift.x,y-.55+.08*drift.y));
+oil = saturate(oil+.8*bay*(1.-smoothstep(.025,.056+aa,drip+.012*grit))*closeUp);
+base = lerp(base,float3(.019,.018,.016),rubber);
+base = lerp(base,float3(.031,.022,.013),oil);
+float gloss = clamp(Rough.g+.055*grit-.23*rubber-.45*oil,.17,.94);
+
+// Scuffed corner brackets and a broken amber alignment stripe.
+float2 mark = abs(float2(x,y));
+float edge = min(max(abs(mark.x-1.62)-.052,abs(mark.y-2.27)-.51),
+                 max(abs(mark.y-2.73)-.052,abs(mark.x-1.14)-.53));
+float guide = max(abs(x+1.92)-.046,abs(frac(y*.5)-.5)*2.-.63);
+float worn = bay*saturate(.78+.46*grit-.22*seam);
+float paint = worn*(1.-smoothstep(-.5*aa,.5*aa,min(edge,guide)))*saturate(.14/aa);
+base = lerp(base,guide<edge ? float3(.71,.34,.026) : float3(.61,.60,.52),paint);
+gloss = lerp(gloss,.59,paint);
+
+// Cast channel beside the shutters. Fade narrow grate slots into their
+// average coverage before they become subpixel in a driving camera.
+float drain = abs(x-4.25);
+float iron = bay*(1.-smoothstep(.114,.122+aa,drain));
+float socket = 1.-smoothstep(.083,.088+aa,drain);
+float grate = abs(frac(y*16.)-.5)*.0625;
+float slot = lerp(.46,1.-smoothstep(.012,.017+.35*aa,grate),closeUp)*socket;
+float frame = 1.-smoothstep(.002,.005+aa,abs(drain-.104));
+base *= 1.-.35*bay*(1.-smoothstep(.09,.31,drain))*(.5+mottled);
+base = lerp(base,float3(.061,.067,.068)*(.72+.38*mottled+.8*frame-.69*slot),iron);
+return float4(base,lerp(gloss,.47+.35*slot,iron));
+"""
+
+
+def surface_layer(m, colour, rough, xy, road, apron):
     # World metres give continuous aggregate at junctions. UV0 gives signed
     # distance across the pavement and a four-metre longitudinal repeat.
     code = """
@@ -92,7 +157,9 @@ float grain = dot(Albedo.rgb, float3(0.23,0.64,0.13));
 float2 drift = float2(sin(p.y*0.117)+sin(p.x*0.34),cos(p.x*0.19)+sin(p.y*0.47));
 float broad = 0.5+0.25*sin(p.x*0.73+p.y*0.56+drift.x)+0.25*sin(p.y*0.32-p.x*0.29+drift.y);
 """
-    if road:
+    if apron:
+        code += APRON
+    elif road:
         code += """
 float offset = TrackUV.x;
 float bend = 1.65*sin(p.x*0.053+p.y*0.041)+0.85*sin(p.x*0.023-p.y*0.081);
@@ -121,10 +188,13 @@ float3 tint = lerp(float3(.105,.32,.147),float3(.40,.81,.39),field);
 return float4(Albedo.rgb*tint*(.62+.13*mottling+.048*strip),clamp(Rough.g,0.65,0.98));
 """
     pairs = [('Albedo',colour),('Rough',rough),('GroundXY',xy)]
-    if road:
-        pairs += [('TrackUV',node(m,u.MaterialExpressionTextureCoordinate,-490,620)),
-                  ('Water',node(m,u.MaterialExpressionScalarParameter,-490,820,
-                                parameter_name='Wetness',default_value=0.))]
+    if road or apron:
+        pairs.append(('TrackUV',node(m,u.MaterialExpressionTextureCoordinate,-490,620)))
+    if apron:
+        pairs.append(('Garages',node(m,u.MaterialExpressionVertexColor,-490,820)))
+    elif road:
+        pairs.append(('Water',node(m,u.MaterialExpressionScalarParameter,-490,820,
+                                   parameter_name='Wetness',default_value=0.)))
     inputs = []
     for key,_ in pairs:
         pin = u.CustomInput()
@@ -138,7 +208,7 @@ return float4(Albedo.rgb*tint*(.62+.13*mottling+.048*strip),clamp(Rough.g,0.65,0
         mask = node(m,u.MaterialExpressionComponentMask,45,-240 if rgb else -60,
                     r=rgb,g=rgb,b=rgb,a=not rgb)
         wire(layer,mask,'')
-        if rgb and not road:
+        if rgb and not (road or apron):
             shaded = node(m,u.MaterialExpressionMultiply,315,-210)
             wire(mask,shaded,'A')
             wire(node(m,u.MaterialExpressionVertexColor,30,-460),shaded,'B')
@@ -150,6 +220,7 @@ return float4(Albedo.rgb*tint*(.62+.13*mottling+.048*strip),clamp(Rough.g,0.65,0
 def ground(name, source, width_cm):
     # World coordinates keep adjoining sections and differently scaled pieces aligned.
     m = material(name)
+    apron = name == 'PitApron'
     pos = node(m, u.MaterialExpressionWorldPosition, -1280, -180)
     mask = node(m, u.MaterialExpressionComponentMask, -1030, -180, r=True, g=True, b=False, a=False)
     wire(pos, mask, '')
@@ -167,7 +238,17 @@ def ground(name, source, width_cm):
         if kind == 'color':
             albedo = sample
         elif kind == 'masks':
-            surface_layer(m,albedo,sample,mask,source=='asphalt_01')
+            surface_layer(m,albedo,sample,mask,name=='TrackSurface',apron)
+        elif apron:
+            # Compressed DX normals are already signed. Soften their relief
+            # for a broom-finished slab without changing texture import flags.
+            softened = node(m,u.MaterialExpressionMultiply,-195,340)
+            wire(sample,softened,'A')
+            wire(node(m,u.MaterialExpressionConstant3Vector,-470,460,
+                      constant=u.LinearColor(.34,.34,1.,1.)),softened,'B')
+            unit = node(m,u.MaterialExpressionNormalize,80,330)
+            wire(softened,unit,'')
+            output(unit,MP.MP_NORMAL)
         else:
             output(sample, dest, channel)
     return save(m)
@@ -243,6 +324,7 @@ def build():
     elif not levels.new_level(path):
         raise RuntimeError('Could not create the range')
     road = ground('TrackSurface', 'asphalt_01', 210)
+    ground('PitApron', 'asphalt_01', 137)
     contact_material()
     turf = ground('TrackVerge', 'grass_ground', 320)
     chalk = finish('WarmWhite', (.78,.755,.7), .68)
@@ -261,7 +343,7 @@ def build():
     lc.set_editor_property('cubemap', hdr)
     lc.set_editor_property('intensity', .72)
     lc.set_editor_property('lower_hemisphere_is_black', False)
-    sun = spawn(u.DirectionalLight, (0,0,950), u.Rotator(pitch=-32, yaw=-117))
+    sun = spawn(u.DirectionalLight, (0,0,950), u.Rotator(pitch=SUN[0], yaw=SUN[1]))
     sc = sun.get_component_by_class(u.DirectionalLightComponent)
     sc.set_mobility(u.ComponentMobility.MOVABLE)
     sc.set_editor_property('intensity', 10.0)

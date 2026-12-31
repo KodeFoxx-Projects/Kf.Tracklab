@@ -1,6 +1,8 @@
 #include "TrackLabGameMode.h"
+#include "PreviewCheck.h"
 #include "TrackLabDrive.h"
 #include "TrackLabAudio.h"
+#include "TrackLabTheme.h"
 
 #include "Camera/PlayerCameraManager.h"
 #include "DynamicRHI.h"
@@ -18,6 +20,12 @@
 #include "Misc/CoreMisc.h"
 #include "Misc/Parse.h"
 #include "RHIGlobals.h"
+#include "RenderTimer.h"
+#include "Engine/GameViewportClient.h"
+#include "HAL/FileManager.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "UnrealClient.h"
 #if PLATFORM_WINDOWS
 #include "Windows/WindowsHWrapper.h"
 #endif
@@ -99,6 +107,10 @@ void ATrackLabHUD::BeginPlay()
         {
             return;
         }
+        // Shipping has no normal log. Save only aggregate timings on explicit benchmark runs.
+        const FString Directory = FPaths::ProjectSavedDir()/TEXT("Benchmarks");
+        if (IFileManager::Get().MakeDirectory(*Directory,true))
+            BenchmarkFile = Directory/(FDateTime::UtcNow().ToString(TEXT("%Y%m%d-%H%M%S"))+TEXT(".csv"));
         FrameTimesMs.Reserve(320);
         GPUTimesMs.Reserve(320);
         // BeginPlay can run seconds before the first frame of a cold launch.
@@ -124,7 +136,7 @@ bool ATrackLabHUD::ConfigureBenchmark(bool bApply)
 {
     const int32 Level = BenchmarkQuality;
     struct FSetting { const TCHAR* Name; int32 Value; };
-    const FSetting Settings[] = {
+    const FSetting BenchmarkSettings[] = {
         {TEXT("sg.ViewDistanceQuality"), Level},
         {TEXT("sg.AntiAliasingQuality"), Level},
         {TEXT("sg.ShadowQuality"), Level},
@@ -140,7 +152,7 @@ bool ATrackLabHUD::ConfigureBenchmark(bool bApply)
         {TEXT("r.ScreenPercentage"), Level == 1 ? 85 : 100},
         {TEXT("t.MaxFPS"), 60}
     };
-    for (const FSetting& Setting : Settings)
+    for (const FSetting& Setting : BenchmarkSettings)
     {
         IConsoleVariable* Variable = IConsoleManager::Get().FindConsoleVariable(Setting.Name);
         if (bApply && Variable)
@@ -185,6 +197,8 @@ void ATrackLabHUD::SampleBenchmark()
     const double FrameMs = (Now - LastSample) * 1000.0;
     LastSample = Now;
     FrameTimesMs.Add(FrameMs);
+    if (GGameThreadTime) GameMs.Add(FPlatformTime::ToMilliseconds(GGameThreadTime));
+    if (GRenderThreadTime) RenderMs.Add(FPlatformTime::ToMilliseconds(GRenderThreadTime));
     IdleTimesMs.Add(FApp::GetIdleTime()*1000.);
     OvershootMs.Add(FApp::GetIdleTimeOvershoot()*1000.);
     FramesOver20 += FrameMs > 20.0 ? 1 : 0;
@@ -201,6 +215,8 @@ void ATrackLabHUD::SampleBenchmark()
     }
 
     FrameTimesMs.Sort();
+    GameMs.Sort();
+    RenderMs.Sort();
     GPUTimesMs.Sort();
     IdleTimesMs.Sort();
     OvershootMs.Sort();
@@ -221,12 +237,27 @@ void ATrackLabHUD::SampleBenchmark()
 
     UE_LOG(LogTemp,Display,TEXT("TrackLabPacing gpu_samples=%d idle_p95_ms=%.3f overshoot_p95_ms=%.3f max_ms=%.3f"),
         GPUTimesMs.Num(),Percentile(IdleTimesMs,95),Percentile(OvershootMs,95),FrameTimesMs.Last());
+    if (!BenchmarkFile.IsEmpty())
+    {
+        const auto* View = GetWorld()->GetGameViewport();
+        const FIntPoint Size = View && View->Viewport ? View->Viewport->GetSizeXY() : FIntPoint(0,0);
+        BenchmarkRows += FString::Printf(
+            TEXT("%s,%d,%d,%d,%d,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%d,%d,%.3f,%.3f,%.3f,%.3f,%.3f,%d\n"),
+            Quality,Size.X,Size.Y,BenchmarkQuality==1 ? 85 : 100,FrameTimesMs.Num(),Elapsed,FPS,
+            Percentile(FrameTimesMs,50),P95,Percentile(FrameTimesMs,99),FrameTimesMs.Last(),FramesOver20,
+            GPUTimesMs.Num(),GPUP95,Percentile(GameMs,95),Percentile(RenderMs,95),Percentile(IdleTimesMs,95),
+            Percentile(OvershootMs,95),bPassed ? 1 : 0);
+        if (!FFileHelper::SaveStringToFile(BenchmarkRows,*BenchmarkFile,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
+            UE_LOG(LogTemp,Warning,TEXT("TrackLab timing report unavailable"));
+    }
     if (bAutoBenchmark && bMeasured && GPUP95 > 13.3 && BenchmarkQuality > 1)
     {
         --BenchmarkQuality;
         if (ConfigureBenchmark(true))
         {
             FrameTimesMs.Reset();
+            GameMs.Reset();
+            RenderMs.Reset();
             GPUTimesMs.Reset();
             IdleTimesMs.Reset();
             OvershootMs.Reset();
@@ -363,30 +394,24 @@ void ATrackLabHUD::DrawPerformanceOptions()
     }
     const float S = FMath::Clamp(FMath::Min(Canvas->SizeX / 1280.f, Canvas->SizeY / 800.f), 1.f, 3.f);
     const float Right = Canvas->SizeX - 20.f * S;
-    const FLinearColor Ink(.006f, .012f, .023f, .94f);
-    const FLinearColor Mint(.14f, .95f, .76f);
-    UFont* Font = UEngine::GetMediumFont();
+    const auto& T = TrackLab::Theme(ThemeIndex);
     if (bShowFPS)
     {
-        DrawRect(Ink, Right - 104*S, 20*S, 104*S, 38*S);
-        DrawRect(Mint, Right - 104*S, 20*S, 3*S, 38*S);
+        RoundPanel(Right-104*S,20*S,104*S,40*S,10*S,T.Base);
         const FString Rate = DisplayFPS ? FString::FromInt(DisplayFPS) : FString(TEXT("--"));
-        float W, H;
-        GetTextSize(Rate, W, H, Font, 1.4f*S);
-        DrawText(Rate, FLinearColor::White, Right - 47*S - W, 39*S - H/2, Font, 1.4f*S);
-        DrawText(TEXT("FPS"), Mint, Right - 39*S, 31*S, Font, S);
+        Type(Rate,Right-48*S,40*S,23*S,T.Text,49*S,1,true);
+        Type(TEXT("FPS"),Right-41*S,40*S,15*S,T.Muted,35*S);
     }
     if (bOptionsVisible)
     {
         const float X = Right - 308*S;
-        DrawRect(Ink, X, 70*S, 308*S, 148*S);
-        DrawRect(Mint, X, 70*S, 308*S, 3*S);
-        DrawText(TEXT("DISPLAY OPTIONS"), Mint, X + 16*S, 87*S, Font, S);
-        DrawRect(FLinearColor(.04f, .12f, .15f), X + 10*S, 116*S, 288*S, 44*S);
-        DrawText(TEXT("Frame rate counter"), FLinearColor::White, X + 20*S, 129*S, Font, S);
-        DrawText(bShowFPS ? TEXT("ON") : TEXT("OFF"), Mint, Right - 56*S, 129*S, Font, S);
-        DrawText(TEXT("Enter / A   Toggle"), FLinearColor::White, X + 16*S, 180*S, Font, S);
-        DrawText(TEXT("F7 / B   Back"), Mint, X + 188*S, 180*S, Font, S);
+        RoundPanel(X,70*S,308*S,148*S,14*S,T.Base);
+        Type(TEXT("Display options"),X+16*S,93*S,20*S,T.Text,275*S,0,true);
+        RoundPanel(X+10*S,116*S,288*S,44*S,9*S,T.Active);
+        Type(TEXT("Frame rate counter"),X+20*S,138*S,17*S,T.Text,204*S);
+        Type(bShowFPS ? TEXT("On") : TEXT("Off"),Right-22*S,138*S,17*S,T.Text,50*S,1,true);
+        Type(bUsingPad ? TEXT("A   Toggle") : TEXT("Enter   Toggle"),X+16*S,190*S,16*S,T.Muted,150*S);
+        Type(bUsingPad ? TEXT("B   Back") : TEXT("Esc   Back"),Right-20*S,190*S,16*S,T.Text,110*S,1);
         AddHitBox({X + 10*S, 116*S}, {288*S, 44*S}, TEXT("DisplayFPS"), true);
         AddHitBox({X + 176*S, 166*S}, {128*S, 48*S}, TEXT("CloseDisplay"), true);
     }
@@ -455,6 +480,8 @@ void ATrackLabHUD::DrawHUD()
         if (!Workshop.bOpen && (bDefault || FParse::Param(FCommandLine::Get(),TEXT("TrackLabMenu")) ||
             Mode->OptionsString.Contains(TEXT("?Menu")))) OpenSelection(*Run,true);
     }
+    static const bool bPreviewCheck = FParse::Param(FCommandLine::Get(),TEXT("TrackLabPreviewCheck"));
+    if (bPreviewCheck) TrackLab::TickPreviewCheck(*PlayerOwner,Run,bMenu,Workshop.bOpen && !Workshop.bTesting);
     if (Run && Run->bPadLost && !Workshop.bOpen)
     {
         Run->bPadLost = false;
@@ -500,40 +527,47 @@ void ATrackLabHUD::DrawHUD()
         Run->bControlsBlocked = bOptionsVisible;
         if (Run->bGuide || !Run->bReady)
         {
-            UFont* Face = UEngine::GetMediumFont();
+            const auto& T = TrackLab::Theme(ThemeIndex);
             const float S = FMath::Clamp(FMath::Min(Canvas->SizeX/1280.f, Canvas->SizeY/800.f),1.f,2.f);
-            const FLinearColor Ink(.006f,.012f,.023f,.92f);
-            const FLinearColor Cyan(.14f,.95f,.76f);
             const float Y = Canvas->SizeY-105*S;
-            DrawRect(Ink,20*S,20*S,430*S,38*S);
+            RoundPanel(20*S,20*S,610*S,40*S,10*S,T.Base);
+            RoundPanel(27*S,27*S,55*S,26*S,6*S,T.Primary);
+            Type(Run->bRaining ? TEXT("RAIN") : TEXT("DRY"),54*S,40*S,15*S,T.OnPrimary,48*S,.5f,true);
             const TCHAR* Shortcuts = bUsingPad ?
-                (Run->bRaining ? TEXT("RAIN    D-pad up   Dry     View   Workshop     Menu   Pause") :
-                                 TEXT("DRY    D-pad up   Rain     View   Workshop     Menu   Pause")) :
-                (Run->bRaining ? TEXT("RAIN    V   Dry     F4   Workshop     F6   Data     F7   Options") :
-                                 TEXT("DRY    V   Rain     F4   Workshop     F6   Data     F7   Options"));
-            Type(Shortcuts,33*S,39*S,16*S,Cyan,404*S);
-            DrawRect(Ink,20*S,Y,454*S,85*S);
-            DrawRect(Cyan,20*S,Y,4*S,85*S);
-            DrawText(FString::Printf(TEXT("%03d"),FMath::RoundToInt32(Run->Car.SpeedMps*3.6)),FLinearColor::White,38*S,Y+11*S,Face,2.4f*S);
-            DrawText(TEXT("KM/H"),Cyan,43*S,Y+57*S,Face,S);
-            DrawText(Run->CarId.ToUpper()+TEXT("   /   ")+Run->Status,Cyan,133*S,Y+13*S,Face,S);
+                TEXT("D-pad up   Weather     View   Workshop     Menu   Pause") :
+                TEXT("V   Weather     Esc   Pause     F4   Workshop     F6   Data     F7   FPS");
+            Type(Shortcuts,94*S,40*S,16*S,T.Text,399*S);
+            DrawRect(T.Divider,503*S,29*S,S,22*S);
+            const FString Level = !Run->Audio || Run->Audio->IsMuted() ? FString(TEXT("Muted")) :
+                Run->Audio->VolumePercent()==0 ? FString(TEXT("Silent")) :
+                FString::Printf(TEXT("Sound %d%%"),Run->Audio->VolumePercent());
+            Type(bUsingPad ? Level : TEXT("M   ")+Level,566*S,40*S,15*S,T.Text,108*S,.5f,true);
+
+            RoundPanel(20*S,Y,454*S,85*S,13*S,T.Base);
+            Type(FString::FromInt(FMath::RoundToInt32(Run->Car.SpeedMps*3.6)),71*S,Y+31*S,45*S,T.Text,86*S,.5f,true);
+            Type(TEXT("KM/H"),71*S,Y+65*S,15*S,T.Muted,75*S,.5f,true);
+            RoundPanel(123*S,Y+18*S,41*S,49*S,9*S,T.Primary);
+            const FString Gear = Run->Car.Gear<0 ? FString(TEXT("R")) : FString::FromInt(Run->Car.Gear);
+            Type(Gear,143.5f*S,Y+42*S,29*S,T.OnPrimary,35*S,.5f,true);
+            Type(Run->CarId+TEXT("   /   ")+Run->Status,180*S,Y+26*S,19*S,T.Text,278*S,0,true);
             const double Toe = FMath::RadiansToDegrees(Run->Car.Wheels[0].ToeRad);
             const double Lap = Run->LapStart < 0. ? 0. : Run->Elapsed-Run->LapStart;
+            const FString Last = Run->LastLap>0. ? FString::Printf(TEXT("%.2f"),Run->LastLap) : FString(TEXT("--"));
             const FString Stats = Run->bCircuit ?
-                FString::Printf(TEXT("G%d    Lap %d    %02d:%06.3f    Last %.2f"),Run->Car.Gear,Run->CompletedLaps+1,
-                    int32(Lap/60.),FMath::Fmod(Lap,60.),Run->LastLap) :
-                FString::Printf(TEXT("Gear %d     FL toe %+.1f deg     Loose %d"),Run->Car.Gear,Toe,Run->PartsReleased);
-            DrawText(Stats,FLinearColor::White,133*S,Y+42*S,Face,S);
-            DrawRect(Ink,Canvas->SizeX-415*S,Y,395*S,85*S);
+                FString::Printf(TEXT("Lap %d    %02d:%06.3f    Last %s"),Run->CompletedLaps+1,
+                    int32(Lap/60.),FMath::Fmod(Lap,60.),*Last) :
+                FString::Printf(TEXT("FL toe %+.1f deg     Loose %d"),Toe,Run->PartsReleased);
+            Type(Stats,180*S,Y+57*S,17*S,T.Muted,278*S);
+            RoundPanel(Canvas->SizeX-415*S,Y,395*S,85*S,13*S,T.Base);
             const TCHAR* DriveKeys = bUsingPad ? TEXT("RT / LT   Drive / brake    B   Reverse    A   Handbrake") :
-                TEXT("WASD   Drive     Space   Handbrake     C   Camera");
+                TEXT("WASD   Drive    S   Reverse    Space   Handbrake    C   Camera");
             const TCHAR* SessionKeys = bUsingPad ?
-                (Run->bCircuit ? TEXT("RB   View    LB   Car    Y   Reset    D-pad right   Pit") :
-                                 TEXT("RB   View    LB   Car    Y   Reset    X   Impact")) :
+                (Run->bCircuit ? TEXT("RB   Camera    LB   Car    Y   Reset    D-pad right   Pit") :
+                                 TEXT("RB   Camera    LB   Car    Y   Reset    X   Impact")) :
                 (Run->bCircuit ? TEXT("T   Auto    R   Reset    Tab   Car    L   Layout    P   Pit") :
                                  TEXT("T   Impact    R   Reset    Tab   Car    B   Barrier"));
-            Type(DriveKeys,Canvas->SizeX-402*S,Y+24*S,16*S,FLinearColor::White,369*S);
-            Type(SessionKeys,Canvas->SizeX-402*S,Y+55*S,16*S,Cyan,369*S);
+            Type(DriveKeys,Canvas->SizeX-402*S,Y+27*S,16*S,T.Text,369*S);
+            Type(SessionKeys,Canvas->SizeX-402*S,Y+58*S,16*S,T.Muted,369*S);
         }
     }
     const FKey& Left = EKeys::Gamepad_LeftThumbstick;

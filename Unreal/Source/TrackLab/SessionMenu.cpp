@@ -11,7 +11,7 @@
 namespace
 {
 constexpr int32 Main[] = {0,1,2,3,4,5,9,8};
-constexpr int32 Settings[] = {10,6,7,11,12};
+constexpr int32 Settings[] = {10,6,11,7,12};
 
 FString DisplayModel(const FString& Key)
 {
@@ -38,6 +38,7 @@ void ATrackLabHUD::OpenSelection(ATrackLabDrive& Run, bool bOpen)
     PlayerOwner->bShowMouseCursor = bOpen;
     if (bOpen)
     {
+        bPointer = false;
         PlayerOwner->SetInputMode(FInputModeGameAndUI().SetHideCursorDuringCapture(false)
             .SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock));
     }
@@ -74,11 +75,7 @@ void ATrackLabHUD::SelectAction(ATrackLabDrive& Run,int32 Direction)
         break;
     case 5: Workshop.bOpen = true; break;
     case 6:
-        if (Run.Audio)
-        {
-            if (Run.Audio->IsMuted()) Run.Audio->ToggleMute();
-            Run.Audio->AdjustVolume(5*Direction);
-        }
+        if (Run.Audio) Run.Audio->AdjustVolume(5*Direction);
         break;
     case 7: ToggleFPS(); break;
     case 9: bMenuSettings = true; MenuRow = 10; break;
@@ -114,7 +111,12 @@ void ATrackLabHUD::DrawSelection(ATrackLabDrive& Run)
             MenuRow = Rows[(Index+1)%Count];
         const bool bLess = Press(EKeys::Left,EKeys::Gamepad_DPad_Left) || PadStep==3;
         const bool bMore = Press(EKeys::Right,EKeys::Gamepad_DPad_Right) || PadStep==4;
-        if (PlayerOwner->WasInputKeyJustPressed(EKeys::M) && Run.Audio) Run.Audio->ToggleMute();
+        if (Run.Audio)
+        {
+            if (PlayerOwner->WasInputKeyJustPressed(EKeys::M)) Run.Audio->ToggleMute();
+            if (PlayerOwner->WasInputKeyJustPressed(EKeys::LeftBracket)) Run.Audio->AdjustVolume(-5);
+            if (PlayerOwner->WasInputKeyJustPressed(EKeys::RightBracket)) Run.Audio->AdjustVolume(5);
+        }
         if (PlayerOwner->WasInputKeyJustPressed(EKeys::T)) { const int32 Row = MenuRow; MenuRow = 10; SelectAction(Run,1); MenuRow = Row; }
         if (PlayerOwner->WasInputKeyJustPressed(EKeys::Gamepad_Special_Right))
         {
@@ -159,8 +161,10 @@ void ATrackLabHUD::DrawSelection(ATrackLabDrive& Run)
         DrawLine(X+(25+10*I)*S,Y+51*S,X+(37+10*I)*S,Y+24*S,I==2 ? T.Text : T.Primary,6*S);
     Label(TEXT("TRACKLAB"),72,37,26,T.Text,165,0,true);
     Box(262,22,92,29,14,T.Hover);
-    Label(TEXT("PREVIEW"),308,36,14,T.Muted,79,.5f,true);
-    Label(bMenuSettings ? TEXT("Make it yours") : bStarted ? TEXT("On track") : TEXT("Quick drive"),
+    const bool bMuted = !Run.Audio || Run.Audio->IsMuted();
+    const bool bZero = Run.Audio && Run.Audio->VolumePercent()==0;
+    Label(bMuted ? TEXT("MUTED") : bZero ? TEXT("SILENT") : TEXT("PREVIEW"),308,36,14,T.Text,79,.5f,true);
+    Label(bMenuSettings ? TEXT("Settings") : bStarted ? TEXT("Paused") : TEXT("Quick drive"),
         23,96,39,T.Text,324,0,true);
     const FString Captions[] = {bStarted ? TEXT("Resume drive") : TEXT("Start driving"), TEXT("Car"), TEXT("Track"), TEXT("Weather"),
         Run.bCircuit ? TEXT("Watch a lap") : TEXT("Watch a crash"), TEXT("Design a circuit"), TEXT("Volume"),
@@ -170,7 +174,7 @@ void ATrackLabHUD::DrawSelection(ATrackLabDrive& Run)
         Run.bRaining ? TEXT("Rain") : TEXT("Sunshine"),TEXT(""),TEXT("F4"),
         Run.Audio ? FString::Printf(TEXT("%d%%"),Run.Audio->VolumePercent()) : TEXT("Off"),
         bShowFPS ? TEXT("On") : TEXT("Off"),TEXT(""),TEXT(""),T.Name,
-        Run.Audio && !Run.Audio->IsMuted() ? TEXT("On") : TEXT("Muted"),TEXT("")};
+        bMuted ? TEXT("Muted") : bZero ? TEXT("Silent (0%)") : TEXT("On"),TEXT("")};
     auto Row = [&](int32 I,float U,float V,float W,float H,bool bMain=false)
     {
         const bool bSel=!bPointer && I==MenuRow, bOver=bPointer && MX>=U && MX<U+W && MY>=V && MY<V+H;
@@ -204,8 +208,12 @@ void ATrackLabHUD::DrawSelection(ATrackLabDrive& Run)
             if (I==ThemeIndex) Box(50+77*I,246,41,3,1,T.Text);
         }
         Row(6,21,276,334,53);
-        Row(7,21,342,334,53);
-        Row(11,21,408,334,53);
+        Row(11,21,336,334,53);
+        const TCHAR* AudioHelp = bZero ? TEXT("Raise the volume to hear the car.") :
+            bMuted ? TEXT("Changing volume keeps sound muted.") :
+            bUsingPad ? TEXT("Use left or right to adjust the volume.") : TEXT("M   Mute sound       [  ]   Adjust volume");
+        Label(AudioHelp,188,410,15,T.Muted,330,.5f);
+        Row(7,21,439,334,53);
         Row(12,21,516,334,57,true);
     }
     else
@@ -225,6 +233,7 @@ void ATrackLabHUD::DrawSelection(ATrackLabDrive& Run)
                     TEXT("Stick or D-pad    Choose      A   Select      Menu   Settings")) :
         (bMenuSettings || bStarted ? TEXT("Arrows   Choose      Enter   Select      Esc   Back") :
                                      TEXT("Arrows   Choose      Enter   Select      T   Theme"));
-    Label(bPausedForPad && !bMenuSettings ? TEXT("Controller disconnected. Reconnect or use the keyboard.") : Help,
-          188,619,16,T.Muted,335,.5f);
+    const TCHAR* LostHelp = bUsingPad ? TEXT("Paused after disconnect      B   Resume") :
+                                        TEXT("Paused after disconnect      Esc   Resume");
+    Label(bPausedForPad && !bMenuSettings && bStarted ? LostHelp : Help,188,619,16,T.Muted,335,.5f);
 }

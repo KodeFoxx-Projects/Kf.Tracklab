@@ -10,7 +10,13 @@ from mathutils import Vector, Euler
 from random import Random
 
 
-def _tear(mesh, original, primer):
+def _break_line(y,z):
+    # Low-frequency fracture follows the fibre direction around the return.
+    return (np.maximum(1.885+.56*(y+1),2.26+1.6*(y+.22))
+            + .013*np.sin(26*y+31*z)+.005*np.sin(48*y-51*z))
+
+
+def _tear(mesh, original, primer, film, skin):
     """Split the loaded corner along panel edges and the bent grille cells."""
     bm = bmesh.new()
     bm.from_mesh(mesh)
@@ -22,26 +28,55 @@ def _tear(mesh, original, primer):
         if p[0] < 1.75 or p[1] > -.06:
             continue
         x,y,z = sum((original[v.index] for v in face.verts))/len(face.verts)
-        edge = max(1.885+.56*(y+1), 2.26+1.6*(y+.22)) + rng.uniform(-.011,.011)
+        edge = _break_line(y,z) + rng.uniform(-.002,.002)
         if x > edge and y < -.138 + .23*(.21-z):
             removed.append(face)
     rim = {e for f in removed for e in f.edges if not e.is_boundary}
     bmesh.ops.delete(bm,geom=removed,context='FACES')
-    if removed:
+    if removed and not film:
         mesh.materials.append(primer)
         edge_verts = set()
         for e in rim:
             if e.is_valid and e.is_boundary:
                 edge_verts.update(e.verts)
         for v in sorted(edge_verts,key=lambda p:p.index):
-            v.co.z += rng.uniform(-.006,.004)
+            v.co.z += rng.uniform(-.002,.002)
+        # A laminated return stays attached to the loaded edge in short
+        # sections. Join adjacent torn faces across two bending folds.
+        if skin:
+            mesh.materials.append(bpy.data.materials['Impact scuff | Fractured primer'])
+        lip = {}
+        def ply(v):
+            if v not in lip:
+                x,y,z = v.co
+                lift = max(0.,1.-abs(y+.725)/.096,.85-abs(y+.39)/.094)
+                length = .004+.043*lift**2*(1.+.13*np.sin(87*y+33*z))
+                root = v.co+Vector((.44,-.095,-.31))*length
+                end = root+Vector((-.093,.12,-.64))*length
+                lip[v] = bm.verts.new(root),bm.verts.new(end)
+            return lip[v]
         # A thin dark backing with flecks of primer at the fractured edge.
         for e in sorted((e for e in rim if e.is_valid and e.is_boundary),key=lambda p:p.index):
             a,b = e.verts
-            tip = bm.verts.new((a.co+b.co)/2 + Vector((-.003,.001,-rng.uniform(.003,.018))))
-            f = bm.faces.new([a,b,tip])
-            if rng.random() < .53:
+            if skin:
+                c,d = ply(a)
+                g,h = ply(b)
+                shoulder = bm.faces.new([a,b,g,c])
+                shoulder.material_index = len(mesh.materials)-(1 if rng.random()<.54 else 2)
+                strip = bm.faces.new([c,g,h,d])
+                strip.material_index = len(mesh.materials)-2
+            else:
+                thickness = Vector((-.003,.001,-.003))
+                f = bm.faces.new([a,b,bm.verts.new(b.co+thickness),bm.verts.new(a.co+thickness)])
                 f.material_index = len(mesh.materials)-1
+            if rng.random()<.79:
+                continue
+            # Sparse bundles pulled along the tear rather than a row of teeth.
+            p = a.co.lerp(b.co,rng.uniform(.17,.95))
+            axis = (a.co-b.co).normalized()*rng.uniform(.0006,.0019)
+            tip = p+Vector((-.018,rng.uniform(-.015,.009),-rng.uniform(.006,.038)))
+            f = bm.faces.new([bm.verts.new(p+axis),bm.verts.new(p-axis),bm.verts.new(tip)])
+            f.material_index = len(mesh.materials)-1
     bm.to_mesh(mesh)
     bm.free()
     mesh.update()
@@ -90,6 +125,13 @@ def _wreckage(primer, sample):
         q = rng.uniform(-.009,.009)
         x,y = 1.903+.13*u+q,-.70+.40*u
         beam((x,y,.286-.049*u),(x+.009+q,y+.022,.397-.048*u+q),.005,.006,steel if j%5 else primer)
+    # Aluminium cross-tubes, a torn end tank seam and the lower bleed return.
+    for j in range(12):
+        z = .287+.009*j
+        beam((1.907,-.701,z),(2.035,-.299,z-.046),.004,.003,metal if j%4 else steel)
+    for i in range(2):
+        a,b = (1.907,-.702,.284+.114*i),(2.036,-.298,.235+.114*i)
+        beam(a,b,.012,.008,steel,.14)
     for i in range(3):
         wire = bpy.data.curves.new('Torn harness','CURVE')
         wire.dimensions = '3D'
@@ -121,7 +163,7 @@ def _wreckage(primer, sample):
         bpy.context.collection.objects.link(bpy.data.objects.new(m.name,m))
 
 
-def deform_front(scene, crush_m, separated, sample=None):
+def deform_front(scene, crush_m, separated, sample=None, quadrants=None):
     if not 0 <= crush_m <= .30 or (separated and crush_m < .30):
         raise ValueError("Expected the front impact review specification")
     if crush_m == 0:
@@ -130,7 +172,10 @@ def deform_front(scene, crush_m, separated, sample=None):
     primer = bpy.data.materials.new('GT | Fractured primer')
     primer.diffuse_color = (.079,.073,.065,1)
     primer.roughness = .72
-    lamps = ('GT | Headlamp bezel','GT | Headlight gasket','GT | Reflector channel',
+    shader = primer.node_tree.nodes.get('Principled BSDF')
+    shader.inputs['Base Color'].default_value = primer.diffuse_color
+    shader.inputs['Roughness'].default_value = primer.roughness
+    lamps = ('GT | Fractured optic','GT | Headlamp bezel','GT | Headlight gasket','GT | Reflector channel',
              'GT | LED blade','GT | Projector ring','GT | Projector element')
     torn = ('GT | Rolled fenders','GT | Sculpted flank','GT | Front sweep','GT | Crown',
             'GT | Nose abrasion','GT | Front parting seam','Nose bridge','Hexagonal radiator screen','Inlet ceiling','Intake sill','Radiator')
@@ -154,7 +199,8 @@ def deform_front(scene, crush_m, separated, sample=None):
             if amount >= .20 and obj.name.startswith(('GT | Reflector channel','GT | Projector ring')):
                 obj.material_slots[0].link = 'OBJECT'
                 obj.material_slots[0].material = bpy.data.materials['GT | Smoked graphite']
-        cut = separated and obj.name.startswith(torn)
+        film = obj.name.startswith(('GT | Nose abrasion','GT | Impact scuff'))
+        cut = separated and (film or obj.name.startswith(torn))
         original = world.copy() if cut else None
         # Front-left impact. Keep the rear of the arch and cabin fixed.
         length = np.clip((x - 1.48) / .77, 0, 1)
@@ -164,17 +210,38 @@ def deform_front(scene, crush_m, separated, sample=None):
         fold = 4*length*(1-length)
         def crease(axis, width):
             return np.maximum(0, 1-np.abs(axis)/width)
-        ridge = crease(x-1.785+.245*y, .145)
-        trough = crease(x-1.943+.203*y, .116)
-        ridge2 = crease(x-2.117-.08*y, .083)
+        ridge = crease(x-1.785+.245*y, .087)
+        trough = crease(x-1.943+.203*y, .094)
+        ridge2 = crease(x-2.117-.08*y, .048)
         dent = crease(y+.675+.28*(z-.25), .292)
         jam = crease(y+.268-.46*(x-2), .084)
         upper = np.clip((z - .27)/.22, 0, 1)
         work = amount * influence
+        if quadrants and not obj.name.startswith(lamps):
+            work *= quadrants['seam'](mesh,world)
         world[:, 0] -= work * (.30*length**1.55 + .07*length*dent - .033*fold*ridge)
         world[:, 1] -= work * (.078*fold - .055*length*dent + .03*jam*length)
-        world[:, 2] += work * (upper*fold*(.044+.21*ridge-.092*trough+.075*ridge2) +
+        world[:, 2] += work * (upper*fold*(.029+.083*ridge-.047*trough+.036*ridge2) +
                                length*(.031-.054*dent+.034*jam) + .032*ridge2)
+        if cut and (film or obj.name.startswith(('GT | Sculpted flank','GT | Rolled fenders',
+                                                  'GT | Crown','GT | Front sweep'))):
+            # Two concentrated bends roll the last 13 cm of the exposed lip
+            # outwards. Move the surface films through the same folds.
+            depth = _break_line(y,z)-x
+            run = np.clip(.133-depth,0.,.133)
+            upper = np.clip((z-.395)*5.5,0.,1.)
+            roll = work*np.clip((-y-.195)*8.,0.,1.)*(.44+.27*np.sin(23*y+14*z)+.24*upper)
+            tip = np.clip(run-.070,0.,.063)
+            root = run-tip
+            arc = root*np.sin(.39*roll)+tip*np.sin(1.44*roll)
+            world[:,0] -= root*(1.-np.cos(.39*roll))+tip*(1.-np.cos(1.44*roll))
+            world[:,1] -= arc*np.cos(1.36*upper)
+            world[:,2] += arc*np.sin(1.36*upper)
+        if obj.name.startswith(lamps):
+            # The broken rear bracket tips and buries the retained rigid lamp.
+            mount = np.array([2.145754,-.69155,.494504])
+            turn = np.array(Euler((-.10*amount,.175*amount,.27*amount)).to_matrix())
+            world = (np.column_stack((x,y,z))-mount)@turn.T+mount+amount*np.array([-.245,-.086,.041])
         if obj.name.startswith('Hexagonal radiator screen'):
             buckle = work * crease(y+.29-.26*z,.213)
             world[:,0] -= buckle*(.10+.092*crease(z-.183,.11))
@@ -206,7 +273,8 @@ def deform_front(scene, crush_m, separated, sample=None):
         mesh.vertices.foreach_set("co", local.astype(np.float32).reshape(-1))
         mesh.update()
         if cut:
-            _tear(mesh,original,primer)
+            skin = obj.name.startswith(('GT | Sculpted flank','GT | Rolled fenders','GT | Crown'))
+            _tear(mesh,original,primer,film,skin)
     if separated:
         _wreckage(primer,sample)
     print("Front left", crush_m, "m, mount separated", separated, flush=True)
@@ -257,7 +325,7 @@ def scar_nose(body, amount):
                 faces.append((n-2,n,n+1,n-1))
 
     for face in (True,False):
-        for i in range(40):
+        for i in range(24):
             y = rng.uniform(-.91,-.39) if not face else rng.uniform(-.84,-.29)
             if amount >= .70:
                 y = rng.uniform(-.48,-.17)
@@ -265,20 +333,23 @@ def scar_nose(body, amount):
             q = rng.uniform(.328,.368) if face else 2.08+(y+.60)*.40+rng.uniform(-.092,.078)
             rake = rng.uniform(-.006,.002) if face else (stop-y)*rng.uniform(.24,.54)
             width = rng.uniform(.0015,.008) * (.44+amount)
-            mark((y,q),(stop,q+rake),width*1.6,black,.003,face)
-            mark((y,q+.001),(stop-.003,q+rake),width,rng.choice((raw,white)),.004,face)
+            mark((y,q),(stop,q+rake),width*1.95,black,.0018,face)
+            if i%4==0:
+                mark((y,q+.001),(stop-.003,q+rake),width*.31,rng.choice((raw,white)),.0024,face)
 
     if .2 <= amount < .7:
         # Fracture the retained bezel, leaving a dark pocket behind the broken optics.
         from math import cos,sin
+        paint_marks = marks
+        marks = {}
         center = Vector((2.134,-.731))
-        for i in range(13):
-            angle = i*.483+rng.uniform(-.16,.16)
+        for i in range(9):
+            angle = i*.698+rng.uniform(-.26,.26)
             p = center.copy()
             for j in range(rng.randint(2,5)):
                 t = angle+rng.uniform(-.46,.46)
                 end = p+Vector((cos(t),sin(t)))*rng.uniform(.012,.026)
-                mark((p.y,p.x),(end.y,end.x),.0025/(1+j*.52),white,.017)
+                mark((p.y,p.x),(end.y,end.x),.0014/(1+j*.52),raw if i%2 else white,.017)
                 p = end
         for obj in bpy.context.scene.objects:
             if not obj.name.startswith(('GT | LED blade','GT | Projector','GT | Reflector','GT | Headlamp bezel')):
@@ -295,6 +366,15 @@ def scar_nose(body, amount):
         for i in range(11):
             x = center.x+rng.uniform(-.042,.042)
             mark((-.77,x),(-.692,x-.008),.006,black,.007)
+        for material,(pts,faces) in marks.items():
+            mesh = bpy.data.meshes.new("Optic break")
+            mesh.from_pydata(pts,[],faces)
+            mesh.materials.append(material)
+            obj = bpy.data.objects.new('GT | Fractured optic',mesh)
+            obj['race_part'] = 'LampL'
+            obj.visible_shadow = False
+            bpy.context.collection.objects.link(obj)
+        marks = paint_marks
     for material,(pts,faces) in marks.items():
         mesh = bpy.data.meshes.new("Abrasions")
         mesh.from_pydata(pts,[],faces)

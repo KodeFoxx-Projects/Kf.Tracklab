@@ -5,6 +5,8 @@
 #include "RaceSafety.h"
 #include "TrackLabCircuit.generated.h"
 
+class UInstancedStaticMeshComponent;
+
 // Both Brands layouts use the same physical track. The selected route owns timing.
 UCLASS()
 class ATrackLabCircuit : public AActor
@@ -19,6 +21,7 @@ public:
     double GroundZMetres(double X, double Y) const;
     // Visible top surface, including markings, pits, kerbs, verge and both layouts.
     double SurfaceZMetres(double X, double Y, bool* bPaved = nullptr) const;
+    void AddWoodland(UInstancedStaticMeshComponent* Trees) const;
     void NearbyBarriers(const TrackLab::FRaceDynamics& Car, TArray<TrackLab::FRaceBarrier>& Out) const;
 
 private:

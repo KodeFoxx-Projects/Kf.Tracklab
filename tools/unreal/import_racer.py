@@ -17,7 +17,8 @@ import time
 
 ROOT = Path(__file__).resolve().parents[2]
 PROJECT = ROOT / 'Unreal' / 'TrackLab.uproject'
-STAGE = ROOT / '.tools' / 'racers'
+QUARTERS = os.environ.get('TRACKLAB_IMPORT_QUARTERS')=='1'
+STAGE = ROOT / '.tools' / ('racers-quarters' if QUARTERS else 'racers')
 MODELS = ('GT','Ironvale','FunCup','Vela','Ridgeback','Clio','M2','Apex','Kessel','Boreal',
           'Montier','Aster','Volante','Mirage','Nightjar','Breakwater','Firewatch','Copperhead',
           'Icebreaker','Sandcat','Thunderhead','Sawtooth','WildComet','Brands','Pits','Wildlife','Crew')
@@ -214,6 +215,14 @@ def load_vehicle(u, model):
     if not source.is_file():
         raise FileNotFoundError(source)
     parts = json.loads(source.with_suffix('.json').read_text(encoding='utf-8'))
+    if QUARTERS:
+        panels = {prefix+'Body'+corner for prefix in ('','Hurt','Wreck')
+                  for corner in ('FL','FR','RL','RR')}
+        extra = {'HurtCornerR','HurtLampR','HurtLipR'}
+        if not (panels|extra).issubset(parts) or {'Body','HurtBody','WreckBody'}.intersection(parts):
+            raise RuntimeError(f'Incomplete quarter export for {model}')
+        if any(parts[n]['pivot'] != [0,0,0] for n in panels):
+            raise RuntimeError(f'Nonzero quarter pivot in {model}')
     task = u.AssetImportTask()
     task.filename = str(source)
     task.destination_path = directory
@@ -227,7 +236,7 @@ def load_vehicle(u, model):
     if actual != expected:
         raise RuntimeError(f'Part mismatch {expected-actual} unexpected {actual-expected}')
     for mesh in meshes:
-        if not mesh.get_name().startswith(('Rock','Barrier')):
+        if not mesh.get_name().startswith('Rock'):
             mesh_detail(u,mesh)
         box = mesh.get_bounding_box()
         spec = parts[mesh.get_name()]
@@ -253,9 +262,16 @@ def load_vehicle(u, model):
 
 
 def launch():
+    global STAGE, QUARTERS
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('models',choices=MODELS,nargs='+')
-    models = parser.parse_args().models
+    parser.add_argument('--quarters',action='store_true',help='Use the independent damage study GLBs')
+    args = parser.parse_args()
+    models = args.models
+    QUARTERS = args.quarters
+    if QUARTERS and set(models).intersection(('Brands','Pits','Wildlife','Crew')):
+        parser.error('Only race vehicles have body quarters')
+    STAGE = ROOT/'.tools'/('racers-quarters' if QUARTERS else 'racers')
     if not os.environ.get('UE_ROOT'):
         parser.error('Set UE_ROOT to the installation containing Engine')
     binaries = Path(os.environ['UE_ROOT']) / 'Engine/Binaries'
@@ -282,7 +298,7 @@ def run_commandlet(editor,model):
     flags = subprocess.CREATE_NO_WINDOW if sys.platform=='win32' else 0
     with (profile/'console.log').open('wb') as stream, subprocess.Popen(
             command,stdout=stream,stderr=subprocess.STDOUT,creationflags=flags,
-            env={**os.environ,'TRACKLAB_IMPORT_RACER':model}) as proc:
+            env={**os.environ,'TRACKLAB_IMPORT_RACER':model,'TRACKLAB_IMPORT_QUARTERS':str(int(QUARTERS))}) as proc:
         print('PID',proc.pid,editor,flush=True)
         try:
             code = proc.wait(timeout=420)

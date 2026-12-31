@@ -1,9 +1,13 @@
 #include "WorkshopTerrain.h"
+#include "TrackLabRidges.h"
 
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
 #include "ProceduralMeshComponent.h"
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+#endif
 #include <cmath>
 
 namespace TrackLab
@@ -217,6 +221,44 @@ double AWorkshopTerrain::MakePath(const TrackLab::FTrackDesign& Design, TArray<T
 
 namespace TrackLab::WorkshopRoad
 {
+// Measure curvature separately on each side of a tangent join. Averaging at
+// the apex overestimates the free space on the first and last arc segments.
+struct FEdgeLimit { double L, R; };
+
+TArray<FEdgeLimit> EdgeLimits(const TArray<FRacePoint>& Path, bool bClosed)
+{
+    const int32 Last = Path.Num()-1;
+    TArray<FEdgeLimit> Bounds;
+    Bounds.Init({1.e9,1.e9},Path.Num());
+    if (Last<1) return Bounds;
+    for (int32 I=0; I<Last; ++I)
+    {
+        const double Turn = std::remainder(Path[I+1].YawRad-Path[I].YawRad,UE_DOUBLE_TWO_PI);
+        if (std::abs(Turn)<1.e-9) continue;
+        const double Radius = .99*(Path[I+1].DistanceM-Path[I].DistanceM)/std::abs(Turn);
+        for (int32 K : {I,I+1})
+        {
+            auto& Inside = Turn>0. ? Bounds[K].R : Bounds[K].L;
+            Inside = FMath::Min(Inside,Radius);
+        }
+    }
+    // Taper gradually on both approaches. A second sweep carries the limit
+    // through the duplicated finish vertex without a quadratic radius search.
+    auto Fit = [&](int32 I, int32 J, double Grow)
+    {
+        Bounds[J].L = FMath::Min(Bounds[J].L,Bounds[I].L+Grow);
+        Bounds[J].R = FMath::Min(Bounds[J].R,Bounds[I].R+Grow);
+    };
+    for (int32 Pass=0; Pass<(bClosed ? 2 : 1); ++Pass)
+    {
+        for (int32 I=1; I<=Last; ++I) Fit(I-1,I,.65*(Path[I].DistanceM-Path[I-1].DistanceM));
+        if (bClosed) Fit(0,Last,0.);
+        for (int32 I=Last; I>0; --I) Fit(I,I-1,.65*(Path[I].DistanceM-Path[I-1].DistanceM));
+        if (bClosed) Fit(Last,0,0.);
+    }
+    return Bounds;
+}
+
 struct FSheet
 {
     TArray<FVector> P, N;
@@ -323,47 +365,6 @@ bool AWorkshopTerrain::Build(const TrackLab::FTrackDesign& Design)
     return bPlayable;
 }
 
-void AWorkshopTerrain::BuildHorizon()
-{
-    using namespace TrackLab;
-    using namespace TrackLab::WorkshopRoad;
-    // The inner ring shares every perimeter vertex with the editable grid.
-    // Rebuild these distant ridges only when the grid itself moves.
-    constexpr double Ranges[] = {0., 25., 70., 145., 260., 450., 670., 880., 1200., 1620., 2100.};
-    constexpr int32 Side = Grid-1, Count = 4*Side;
-    FSheet Hills;
-    const double Half = .5*Cell*Side;
-    for (double Range : Ranges)
-    for (int32 I=0; I<Count; ++I)
-    {
-        const double T = 2.*(I%Side)/Side-1.;
-        const double U = I<Side ? T : I<2*Side ? 1. : I<3*Side ? -T : -1.;
-        const double V = I<Side ? -1. : I<2*Side ? T : I<3*Side ? 1. : -T;
-        const double X = X0+Half+U*(Half+Range), Y = Y0+Half+V*(Half+Range);
-        const double Fade = FMath::SmoothStep(0.,900.,Range);
-        const double Relief = 36.*std::sin(X*.009+Y*.006)+22.*std::sin(Y*.019-X*.005)
-                            + 45.*std::cos(.004*X-.006*Y);
-        const double Z = WorkshopHeight(X,Y)+Range*.067+Relief*Fade;
-        const int32 K = Hills.P.Add(FVector(X,Y,Z)*100.);
-        Hills.N.Add(FVector::UpVector);
-        Hills.UV.Add(FVector2D(X,Y));
-        Hills.Colors.Add(FColor(uint8(255.-92.*Fade),uint8(255.-70.*Fade),255));
-        if (K>=Count)
-        {
-            const int32 Next = I+1<Count ? K+1 : K+1-Count;
-            Hills.Indices.Append({K-Count,Next-Count,K, K,Next-Count,Next});
-        }
-    }
-    for (int32 K=0; K<Hills.P.Num(); ++K)
-    {
-        const FVector Along = Hills.P[K%Count==Count-1 ? K+1-Count : K+1] - Hills.P[K];
-        const FVector Out = Hills.P[K+Count<Hills.P.Num() ? K+Count : K]
-                          - Hills.P[K<Count ? K : K-Count];
-        Hills.N[K] = FVector::CrossProduct(Out,Along).GetSafeNormal();
-    }
-    Hills.Submit(Surface,6);
-}
-
 void AWorkshopTerrain::BuildHills()
 {
     using namespace TrackLab;
@@ -390,7 +391,7 @@ void AWorkshopTerrain::BuildHills()
         for (int32 J=0; J<Grid; ++J)
         for (int32 I=0; I<Grid; ++I)
             Base[J*Grid+I] = WorkshopHeight(X0+I*Cell,Y0+J*Cell);
-        BuildHorizon();
+        BuildRidges(Surface.Get(),6,Base,Grid,Grid,Cell,X0,Y0);
     }
     TArray<FSeat> Seats;
     Seats.SetNum(Grid*Grid);
@@ -464,22 +465,30 @@ void AWorkshopTerrain::BuildHills()
     FRandomStream Random(54213);
     TArray<FTransform> Forest, Stones;
     TArray<int32> Keep;
-    Forest.Reserve(900);
-    Keep.Reserve(1800);
+    Forest.Reserve(1100);
+    Keep.Reserve(2300);
     // Irregular groves with the tallest trees in the middle. Stable candidates
     // let the road carve a clearing without reshuffling the whole landscape.
-    for (int32 Stand=0; Stand<68; ++Stand)
+    for (int32 Stand=0; Stand<88; ++Stand)
     {
-        const double X = 14.+100.*std::fmod(Stand*.618033989+.071,1.);
-        const double Y = 21.+86.*std::fmod(Stand*.41421356+.127,1.);
+        const bool bDistant = Stand>=68;
+        double X = 14.+100.*std::fmod(Stand*.618033989+.071,1.);
+        double Y = 21.+86.*std::fmod(Stand*.41421356+.127,1.);
+        if (bDistant)
+        {
+            const double Along = 18.+22.*((Stand-68)/4)+Random.FRandRange(-6.f,6.f);
+            const double Across = Random.FRandRange(10.f,18.f);
+            X = Stand%2 ? Along : Stand%4 ? 128.-Across : Across;
+            Y = Stand%2 ? (Stand%4==1 ? Across : 128.-Across) : Along;
+        }
         const double Twist = Random.FRand()*UE_DOUBLE_TWO_PI;
-        const int32 Count = Random.RandRange(8,19);
+        const int32 Count = bDistant ? Random.RandRange(5,10) : Random.RandRange(8,19);
         for (int32 I=0; I<Count; ++I)
         {
             const double Angle = Twist+I*2.39996323;
             const double D = std::sqrt(double(I))*Random.FRandRange(.88f,1.26f);
             const double U = X+D*std::cos(Angle)*1.34, V = Y+D*std::sin(Angle);
-            const double Size = Random.FRandRange(3.1f,5.1f)-D*.32;
+            const double Size = Random.FRandRange(3.1f,5.1f)-D*.32+(bDistant ? .65 : 0.);
             const double Tall = Size*Random.FRandRange(.78f,1.24f);
             const double Yaw = Random.FRand()*360.;
             const int32 Col = FMath::RoundToInt(U), Row = FMath::RoundToInt(V);
@@ -489,7 +498,7 @@ void AWorkshopTerrain::BuildHills()
             Keep.Add(Stand*20+I);
             Keep.Add(FMath::RoundToInt(Height*20.));
             Forest.Emplace(FRotator(0.,Yaw,0.),100.*FVector(East,South,Height-.22),FVector(Size,Size,Tall));
-            if (!I && Stand%2==0)
+            if (!bDistant && !I && Stand%2==0)
             {
                 for (int32 K=1; K<=3; ++K)
                 {
@@ -542,6 +551,7 @@ void AWorkshopTerrain::BuildRibbon()
     FSheet Road, White, Kerbs, Grass, Apron;
     const int32 Count = Path.Num();
     Rows.SetNum(Count);
+    const auto Limits = EdgeLimits(Path,Cached.bClosed);
     Road.Reserve(4*Count);
     White.Reserve(2*Count);
     Kerbs.Reserve(3*Count);
@@ -564,8 +574,7 @@ void AWorkshopTerrain::BuildRibbon()
         const auto& Previous = Path[I ? I-1 : Cached.bClosed ? Count-2 : 0];
         const bool bIn = Side<0. ? Previous.bLeftKerb : Previous.bRightKerb;
         const bool bOut = Side<0. ? P.bLeftKerb : P.bRightKerb;
-        // Taper an inside shoulder before its offset folds back on a hairpin.
-        const double Space = Side*P.Curvature>0. ? FMath::Max(.01,.99/std::abs(P.Curvature)-P.HalfWidth) : 1.e9;
+        const double Space = FMath::Max(.01,(Side<0. ? Limits[I].L : Limits[I].R)-P.HalfWidth);
         const double Width = bIn || bOut ? Runoff : Shoulder;
         const double Scale = FMath::Min(1.,Space/(Width+Verge));
         return FProfile{P.HalfWidth, Width*Scale, (Width+Verge)*Scale, Width*Scale*(KerbWidth/Runoff),
@@ -799,3 +808,32 @@ TrackLab::FRacePoint AWorkshopTerrain::ApplySurface(TrackLab::FRaceDynamics& Car
     }
     return Project(Car.X,Car.Y);
 }
+
+#if WITH_DEV_AUTOMATION_TESTS
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTrackLabHairpinVerge, "TrackLab.Workshop.HairpinVerge",
+    EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FTrackLabHairpinVerge::RunTest(const FString&)
+{
+    using namespace TrackLab;
+    using namespace TrackLab::WorkshopRoad;
+    FTrackDesign Design;
+    Design.bClosed = false;
+    Design.Width = 12.;
+    Design.Points = {{-60.,0.,7.},{0.,0.,7.},{0.,60.,7.}};
+    TArray<FRacePoint> Path;
+    AWorkshopTerrain::MakePath(Design,Path);
+    const auto Bounds = EdgeLimits(Path,false);
+    bool bForward = Path.Num()>2;
+    for (int32 I=1; I<Path.Num(); ++I)
+    {
+        const auto& A = Path[I-1];
+        const auto& B = Path[I];
+        const FVector Delta = Edge(B,0.)-Edge(A,0.);
+        const FVector Strip = Edge(B,FMath::Min(14.4,Bounds[I].R))-Edge(A,FMath::Min(14.4,Bounds[I-1].R));
+        bForward &= (Strip.X*Delta.X+Strip.Y*Delta.Y>0.);
+    }
+    TestTrue(TEXT("Inside verge keeps forward winding at both tangent joins"),bForward);
+    return !HasAnyErrors();
+}
+#endif

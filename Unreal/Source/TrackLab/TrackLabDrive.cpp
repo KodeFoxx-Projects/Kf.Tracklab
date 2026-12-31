@@ -1,4 +1,6 @@
 #include "TrackLabDrive.h"
+#include "TrackLabDamage.h"
+#include "TrackLabFragments.h"
 #include "TrackLabCircuit.h"
 #include "WorkshopTerrain.h"
 #include "TrackLabWildlife.h"
@@ -43,6 +45,12 @@ namespace
 using namespace TrackLab;
 const FName Wheels[] = { TEXT("WheelFL"), TEXT("WheelFR"), TEXT("WheelRL"), TEXT("WheelRR") };
 const FName Brakes[] = { TEXT("BrakeFL"), TEXT("BrakeFR"), TEXT("BrakeRL"), TEXT("BrakeRR") };
+const FName BodySlots[][3] = {
+    {TEXT("BodyFL"), TEXT("HurtBodyFL"), TEXT("WreckBodyFL")},
+    {TEXT("BodyFR"), TEXT("HurtBodyFR"), TEXT("WreckBodyFR")},
+    {TEXT("BodyRL"), TEXT("HurtBodyRL"), TEXT("WreckBodyRL")},
+    {TEXT("BodyRR"), TEXT("HurtBodyRR"), TEXT("WreckBodyRR")}
+};
 
 constexpr const TCHAR* Models[] = {
     TEXT("GT"), TEXT("Ironvale"), TEXT("FunCup"), TEXT("Vela"), TEXT("Ridgeback"),
@@ -145,6 +153,15 @@ void ATrackLabDrive::BeginPlay()
     FParse::Value(Args, TEXT("TrackLabLaps="), RequestedLaps);
     RequestedLaps = FMath::Clamp(RequestedLaps,1,100);
     bDemo = Scenario == TEXT("offset") || Scenario == TEXT("lap");
+    if (!bCircuit && bDemo)
+    {
+        FString Strike;
+        FParse::Value(Args,TEXT("TrackLabStrike="),Strike);
+        bRearTrial = Strike == TEXT("rear-left") || Strike == TEXT("rear-right");
+        // Positive world Y hits the right front, or the left rear if reversing.
+        StrikeSide = Strike == TEXT("centre") ? 0 :
+            Strike == TEXT("right") || Strike == TEXT("rear-left") ? 1 : -1;
+    }
     bControlTrial = FParse::Param(Args, TEXT("TrackLabRepairControl"));
     bMovie = FParse::Param(Args, TEXT("TrackLabMovie"));
     bCapture = bMovie || FParse::Param(Args, TEXT("TrackLabShots"));
@@ -152,7 +169,7 @@ void ATrackLabDrive::BeginPlay()
     bGuide = !FParse::Param(Args, TEXT("TrackLabClean"));
     bBarrier = !bCircuit && Scenario != TEXT("free");
     if (bDemo) StartDelay = 2.;
-    if (bTelemetry) EndTime = bCircuit ? 330.*RequestedLaps : 9.;
+    if (bTelemetry) EndTime = bCircuit ? 330.*RequestedLaps : 15.;
     FParse::Value(Args, TEXT("TrackLabDuration="), EndTime);
     FParse::Value(Args, TEXT("TrackLabSpeed="), LaunchSpeed);
     if (bCircuit)
@@ -263,6 +280,7 @@ void ATrackLabDrive::PlaceScenery()
     if (!Trees) return;
     Trees->SetCullDistances(36000,51000);
     Trees->SetWorldPositionOffsetDisableDistance(11000);
+    if (Venue) Venue->AddWoodland(Trees);
     TArray<UInstancedStaticMeshComponent*> Grass;
     for (const TCHAR* Name : {TEXT("GrassLargeA"),TEXT("GrassTallB"),TEXT("GrassMidC"),TEXT("GrassSmallA")})
     {
@@ -375,10 +393,23 @@ bool ATrackLabDrive::LoadModel(int32 Index)
         const FVector Centre(FCString::Atod(*Columns[1]), FCString::Atod(*Columns[2]), FCString::Atod(*Columns[3]));
         Assets.Emplace(FName(*Part), TPair<UStaticMesh*,FVector>(Mesh,Centre));
     }
-    for (FName Required : { FName("Body"), FName("HurtBody"), FName("WreckBody"), Wheels[0], Wheels[1], Wheels[2], Wheels[3] })
+    for (FName Wheel : Wheels) if (!Assets.Contains(Wheel)) return false;
+    int32 Sections = 0;
+    for (const auto& Row : BodySlots)
+        for (const auto& Part : Row) Sections += int32(Assets.Contains(Part));
+    if (Sections && Sections!=12) return false;
+    if (!Sections && (!Assets.Contains(TEXT("Body")) || !Assets.Contains(TEXT("HurtBody")) ||
+                      !Assets.Contains(TEXT("WreckBody")))) return false;
+    // Older GLBs supply only one damaged front mount of each kind. Give
+    // the opposite side its own component so two strikes can coexist.
+    auto MirrorMount = [&](FName Left, FName Right, FName Alias)
     {
-        if (!Assets.Contains(Required)) return false;
-    }
+        if (Assets.Contains(Right) || !Assets.Contains(Left)) return;
+        const auto Copy = Assets.FindChecked(Left);
+        Assets.Add(Alias,Copy);
+    };
+    MirrorMount(TEXT("HurtLampL"),TEXT("HurtLampR"),TEXT("MirrorLampR"));
+    MirrorMount(TEXT("HurtCornerL"),TEXT("HurtCornerR"),TEXT("MirrorCornerR"));
     Tread.Reset();
     for (auto& Pair : Visuals) Pair.Value.Mesh->DestroyComponent();
     Visuals.Reset();
@@ -466,8 +497,8 @@ void ATrackLabDrive::ResetRun()
     }
     else
     {
-        Car.Reset(Model, bDemo ? -30. : -62.);
-        if (bDemo) Car.SetSpeed(LaunchSpeed > 0. ? LaunchSpeed : 17.);
+        Car.Reset(Model, bDemo ? -30. : -62.,0.,bDemo && bRearTrial ? UE_DOUBLE_PI : 0.);
+        if (bDemo) Car.SetSpeed((bRearTrial ? -1. : 1.)*(LaunchSpeed > 0. ? LaunchSpeed : 17.));
         Status = bBarrier ? TEXT("Offset strike") : TEXT("Free run");
     }
     Barriers.Reset();
@@ -476,8 +507,8 @@ void ATrackLabDrive::ResetRun()
         Wall->SetVisibility(bBarrier);
         if (bBarrier)
         {
-            const double Y = -1.92;
-            const double StackYaw = Model == ERaceModel::Ridgeback ? -.85 : -.75;
+            const double Y = StrikeSide*1.92;
+            const double StackYaw = StrikeSide*(Model == ERaceModel::Ridgeback ? .85 : .75);
             Barriers.Add({1, 0., Y, .4115, 1.5, StackYaw});
             Wall->SetWorldLocationAndRotation(FVector(0,100.*Y,0), FRotator(0,Degrees(StackYaw),0));
         }
@@ -521,7 +552,7 @@ FRaceInput ATrackLabDrive::Controls()
     if (bDemo && !Workshop)
     {
         if (bCircuit) return Route.Guide(Car);
-        if (FirstHit < 0.) return {.10,0.,0.};
+        if (FirstHit < 0.) return {bRearTrial ? 0. : .10,0.,0.};
         const double Since = Elapsed - FirstHit;
         if (Since < 3.) return {.55,0.,0.};
         return {0.,.7,0.};
@@ -572,41 +603,56 @@ void ATrackLabDrive::PositionVehicle()
         Foot->DecalSize = FVector(32.,Car.Spec.HalfWidth*119.,Car.Spec.HalfLength*115.);
         Foot->SetWorldLocationAndRotation(Origin,Heading.Quaternion()*Down);
     }
-    const FRaceWheel& L = Car.Wheels[0];
-    const FRaceWheel& R = Car.Wheels[1];
-    const bool bRight = R.Zone.CrushM > L.Zone.CrushM || (R.Parts.Panel == EPanelStage::Detached && L.Parts.Panel != EPanelStage::Detached);
-    const FRaceWheel& Hit = bRight ? R : L;
-    const bool bLost = Hit.Parts.Panel == EPanelStage::Detached;
-    const bool bDented = Hit.Zone.CrushM > .025 || Hit.Parts.Panel == EPanelStage::Hanging;
-    auto Pose = [&](FName Part, bool bShow, bool bFlip = false)
+    const FDamagePose Damage(Car);
+    const bool bRight = Damage.PrimaryFront==1;
+    const EBodySkin Front = Damage.Body[Damage.PrimaryFront];
+    const bool bSplit = Visuals.Contains(BodySlots[0][0]);
+    auto Pose = [&](FName Part, bool bShow, bool bFlip = false, bool bMount = false)
     {
         if (const FVisual* V = Visuals.Find(Part))
         {
             V->Mesh->SetVisibility(bShow);
+            // ReleasePart takes its launch pose from the original mount even
+            // when the damaged replacement is the mesh currently on screen.
+            if (!bShow && !bMount) return;
             const FVector Mirror(1,bFlip ? -1 : 1,1);
             V->Mesh->SetWorldTransform(FTransform(Attitude,Chassis + Attitude.RotateVector(V->Centre * Mirror), Mirror));
         }
     };
-    Pose(TEXT("Body"), !bDented && !bLost);
-    Pose(TEXT("HurtBody"), bDented && !bLost,bRight);
-    Pose(TEXT("WreckBody"), bLost,bRight);
-    Pose(TEXT("Glass"), !bLost || !Visuals.Contains(TEXT("WreckGlass")));
-    Pose(TEXT("WreckGlass"), bLost,bRight);
-    Pose(TEXT("LampL"), L.Parts.Lamp == ELampStage::Lit);
-    Pose(TEXT("LampR"), R.Parts.Lamp == ELampStage::Lit);
+    if (bSplit)
+    {
+        for (int32 I=0; I<4; ++I)
+            for (int32 Skin=0; Skin<3; ++Skin)
+                Pose(BodySlots[I][Skin],int32(Damage.Body[I])==Skin);
+    }
+    Pose(TEXT("Body"),!bSplit && Front==EBodySkin::Clean);
+    Pose(TEXT("HurtBody"),!bSplit && Front==EBodySkin::Dented,bRight);
+    Pose(TEXT("WreckBody"),!bSplit && Front==EBodySkin::Torn,bRight);
+    const bool bScreen = Front==EBodySkin::Torn && Visuals.Contains(TEXT("WreckGlass"));
+    Pose(TEXT("Glass"),!bScreen);
+    Pose(TEXT("WreckGlass"),bScreen,bRight);
+    const auto LampL = Car.Wheels[0].Parts.Lamp, LampR = Car.Wheels[1].Parts.Lamp;
+    Pose(TEXT("LampL"),LampL==ELampStage::Lit,false,true);
+    Pose(TEXT("LampR"),LampR==ELampStage::Lit,false,true);
+    Pose(TEXT("HurtLampL"),LampL==ELampStage::Failed);
+    Pose(TEXT("HurtLampR"),LampR==ELampStage::Failed);
+    Pose(TEXT("MirrorLampR"),LampR==ELampStage::Failed,true);
+    Pose(TEXT("CornerL"),Damage.Body[0]==EBodySkin::Clean,false,true);
+    Pose(TEXT("CornerR"),Damage.Body[1]==EBodySkin::Clean,false,true);
+    Pose(TEXT("HurtCornerL"),Damage.Body[0]==EBodySkin::Dented);
+    Pose(TEXT("HurtCornerR"),Damage.Body[1]==EBodySkin::Dented);
+    Pose(TEXT("MirrorCornerR"),Damage.Body[1]==EBodySkin::Dented,true);
     Pose(TEXT("LooseLampL"), false);
     Pose(TEXT("LooseLampR"), false);
     Pose(TEXT("LooseCornerL"), false);
     Pose(TEXT("LooseCornerR"), false);
     Pose(TEXT("LooseLip"), false);
-    Pose(TEXT("HurtLampL"), Hit.Parts.Lamp == ELampStage::Failed && !bLost,bRight);
-    Pose(TEXT("CornerL"), L.Parts.Panel != EPanelStage::Detached && (bRight || !bDented));
-    Pose(TEXT("CornerR"), R.Parts.Panel != EPanelStage::Detached && (!bRight || !bDented));
-    Pose(TEXT("HurtCornerL"), bDented && !bLost, bRight);
-    const bool bLipLost = !Workshop && Released.Contains(TEXT("Lip"));
-    const bool bBentLip = bDented && Visuals.Contains(TEXT("HurtLip"));
-    Pose(TEXT("Lip"), !bLipLost && !bBentLip);
-    Pose(TEXT("HurtLip"), !bLipLost && bBentLip, bRight);
+    const bool bLipLost = Damage.Lip==EGrilleStage::Detached || (!Workshop && Released.Contains(TEXT("Lip")));
+    const bool bBentLip = Damage.Lip==EGrilleStage::Buckled && Visuals.Contains(TEXT("HurtLip"));
+    const bool bUseRight = Damage.LipSide==1 && Visuals.Contains(TEXT("HurtLipR"));
+    Pose(TEXT("Lip"),!bLipLost && !bBentLip,false,true);
+    Pose(TEXT("HurtLip"),!bLipLost && bBentLip && !bUseRight,Damage.LipSide==1);
+    Pose(TEXT("HurtLipR"),!bLipLost && bBentLip && bUseRight);
     for (int32 I=0; I<4; ++I)
     {
         const FRaceWheel& Wheel = Car.Wheels[I];
@@ -703,9 +749,25 @@ void ATrackLabDrive::Contact(const FRaceImpact& Hit)
         if (Hit.bLampReleased) ReleasePart(Hit.Corner ? TEXT("LampR") : TEXT("LampL"),Hit,1.4f);
         if (Hit.bGrilleReleased) ReleasePart(TEXT("Lip"),Hit,3.8f);
     }
+    else if (Hit.bPanelReleased || Hit.bLampReleased)
+    {
+        const auto* Rear = Visuals.Find(BodySlots[Hit.Corner][Wheel.Parts.Panel==EPanelStage::Detached ? 2 : 1]);
+        if (Rear) PartsReleased += TrackLab::ReleaseRearFragments(*Rear->Mesh, Model, Hit, Debris, Released);
+    }
     if (Hit.bWheelReleased) ReleasePart(Wheels[Hit.Corner],Hit,24.f);
-    Status = Hit.bWheelReleased ? TEXT("Wheel lost") : Hit.bPanelReleased ? TEXT("Panel released") :
-             Hit.CrushM > .001 ? TEXT("Body damage") : TEXT("Contact");
+    // A centred impact can generate two events in the same step. Summarise
+    // the persistent damage instead of reporting only the last event.
+    const FDamagePose Damage(Car);
+    const TCHAR* Corners[] = {TEXT("FL"),TEXT("FR"),TEXT("RL"),TEXT("RR")};
+    FString Affected;
+    FString LostWheels;
+    for (int32 I=0; I<4; ++I)
+    {
+        if (Damage.Affected[I]) { Affected += TEXT(" "); Affected += Corners[I]; }
+        if (Car.Wheels[I].bWheelReleased) { LostWheels += TEXT(" "); LostWheels += Corners[I]; }
+    }
+    if (!LostWheels.IsEmpty()) Status = TEXT("Wheel loss")+LostWheels;
+    else Status = Affected.IsEmpty() ? FString(TEXT("Contact")) : TEXT("Damage")+Affected;
 }
 
 void ATrackLabDrive::PositionCamera()
@@ -769,10 +831,25 @@ void ATrackLabDrive::PositionCamera()
         if (WildlifeEye.IsZero())
         {
             const auto Place = Route.Project(Target.X*.01,Target.Y*.01);
-            WildlifeEye = Target+FRotator(0,Degrees(Place.YawRad),0).RotateVector(FVector(280,-275,77));
+            // The test camera sits beyond the safety rail and follows the take-off.
+            const double Side = Place.OffsetM < 0. ? -1. : 1.;
+            WildlifeEye = Target+FRotator(0,Degrees(Place.YawRad),0).RotateVector(FVector(405,Side*115,142));
         }
         Eye = WildlifeEye;
         Fov = 41.f;
+    }
+    if (bDemo && !bCircuit && !bSelecting && CameraMode==1)
+    {
+        const double Side = StrikeSide == 0 ? -.8 : StrikeSide*(bRearTrial ? -1. : 1.);
+        const double Direction = bRearTrial ? -1. : 1.;
+        Eye = Origin + Heading.RotateVector(FVector(Direction*565*Ratio,Side*440*Ratio,Height+89*Ratio));
+        Target = Origin + Heading.RotateVector(FVector(Direction*34*Ratio,0,Height));
+        if (StrikeSide==0)
+        {
+            Eye = Origin + Heading.RotateVector(FVector(365*Ratio,-375*Ratio,Height+365*Ratio));
+            Target = Origin + Heading.RotateVector(FVector(166*Ratio,0,Height*.9));
+            Fov = 43.f;
+        }
     }
     if (bGroundCheck && !bSelecting && CameraMode==1)
     {

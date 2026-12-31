@@ -49,6 +49,16 @@ PAD_DRIVE = (
     (102, "Gamepad_Special_Right"), (111, "shot"), (129, "shot"),
     (139, "Gamepad_RightTriggerAxis axis 0.95 22"), (157, "shot"), (167, "Quit"),
 )
+# Hold the same throttle and use Y to reset the GT to the same starting
+# state before each full-lock pass. The range has a level, straight launch.
+STEERING = (
+    (8, "Gamepad_FaceButton_Bottom"), (14, "Gamepad_RightTriggerAxis axis 0.65 220"), (24, "shot"),
+    (27, "Gamepad_LeftX axis 0.10 16"), (39, "shot"),
+    (45, "Gamepad_LeftX axis 0.20 20"), (60, "shot"),
+    (68, "Gamepad_FaceButton_Top"), (84, "Gamepad_LeftX axis -1 32"), (111, "shot"), (144, "shot"),
+    (150, "Gamepad_FaceButton_Top"), (166, "Gamepad_LeftX axis 1 32"), (193, "shot"), (226, "shot"),
+    (236, "Quit"),
+)
 
 
 def commands(sequence):
@@ -82,6 +92,29 @@ def difference(a, b):
     return sum(ImageStat.Stat(ImageChops.difference(a, b)).mean)/3.
 
 
+def verify_steering(output, rows):
+    results = re.findall(r"InputProbe key=shot [^\r\n]*?stick=([-\d.]+) rack=([-\d.]+) "
+                         r"limit=([-\d.]+) yaw=([-\d.]+)", output)
+    check(len(results) == len(rows), "Missing steering measurements. Rebuild the development editor.")
+    stick, rack, limit, yaw = zip(*(map(float, result) for result in results))
+    y = [float(row[3]) for row in rows]
+    for i, expected in enumerate((0., .1, .2, -1., 0., 1., 0.)):
+        check(abs(stick[i]-expected) < .005, f"Stick {expected} reached the controller as {stick[i]} at frame {i}")
+        check(0. < limit[i] < 1., f"Invalid steering limit at frame {i}")
+    response = [value / maximum for value, maximum in zip(rack, limit)]
+    check(all(abs(rack[i]) < .0001 and abs(yaw[i]) < .0001 and abs(y[i]) < .001 for i in (0, 1)),
+          "The GT steered at neutral or inside the 12% stick dead zone")
+    check(.075 < response[2] < .11 and yaw[2] > .002, "20% stick did not give a small proportional response")
+    for i, sign in ((3, -1), (5, 1)):
+        # The steering rack has a finite slew rate while the speed-dependent limit falls.
+        check(.94 < sign*response[i] < 1.08 and sign*yaw[i] > .07 and sign*y[i] > .1,
+              f"Full stick did not steer the GT toward the requested side at frame {i}")
+        check(abs(response[i+1]) < .01, f"Rack failed to recenter after frame {i}")
+    check(abs(y[4]+y[6]) < .08 and abs(yaw[4]+yaw[6]) < .025, "Left and right turns did not mirror")
+    print("Range stick / rack (rad) / yaw (rad) / offset (m)",
+          *(f"{s:+.2f}/{r:+.5f}/{a:+.5f}/{d:+.3f}" for s, r, a, d in zip(stick, rack, yaw, y)))
+
+
 def verify(profile, log, sequence, size):
     output = log.read_text(encoding="utf-8-sig", errors="replace")
     check(not re.search(r": (?:Fatal|Error):|Fatal error:|Ensure condition failed|Assertion failed|"
@@ -93,12 +126,15 @@ def verify(profile, log, sequence, size):
     check(len(rows) == count, f"Expected {count} gated shot records, found {len(rows)}")
     frames = read_frames(profile, count, size)
     copies = list(profile.rglob("*.tracklab"))
-    gamepad = sequence in (PAD_EDIT, PAD_DRIVE)
+    gamepad = sequence in (PAD_EDIT, PAD_DRIVE, STEERING)
     for i, (blocked, speed, x, y, lit, theme, pad, forward) in enumerate(rows):
         check(lit == "1", f"Frame {i} left lit rendering")
         check(pad == ("1" if gamepad else "0"), f"Wrong input prompts at frame {i}")
         expected = 1 if sequence == PAD_EDIT else i % 4 if sequence == THEMES and i < 5 else 0
         check(int(theme) == expected, f"Incorrect theme at frame {i}")
+        if sequence == STEERING:
+            check(blocked == "0" and float(forward) > .3, f"Expected active range drive at frame {i}")
+            continue
         if sequence == PAD_DRIVE:
             check(blocked == ("1" if i == 3 else "0"), f"Unexpected drive pause state at frame {i}")
             continue
@@ -113,7 +149,9 @@ def verify(profile, log, sequence, size):
 
     if sequence != EDIT:
         check(not copies, "An unsaved session created a circuit")
-    if sequence == PAD_DRIVE:
+    if sequence == STEERING:
+        verify_steering(output, rows)
+    elif sequence == PAD_DRIVE:
         gas, brake, speed, paused, resume, held, armed = [float(row[7]) for row in rows]
         check(gas > .5 and brake < gas-.3 and speed > brake+.5, "Expected acceleration, braking and acceleration")
         check(abs(paused-speed) < .9 and paused > .3, "Lost vehicle speed on disconnect")
@@ -150,7 +188,7 @@ def verify(profile, log, sequence, size):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--size", choices=("960x600", "1440x900"), default="960x600")
-    parser.add_argument("--input", choices=("all", "keyboard", "gamepad"), default="all")
+    parser.add_argument("--input", choices=("all", "keyboard", "gamepad", "steering"), default="all")
     args = parser.parse_args()
     size = tuple(map(int, args.size.split("x")))
     check(os.getenv("UE_ROOT"), "Set UE_ROOT to the installation containing Engine.")
@@ -160,16 +198,19 @@ def main():
     editor = Path(os.environ["UE_ROOT"]) / "Engine/Binaries" / binary
     check(editor.is_file(), "Cannot find the Unreal editor. Check UE_ROOT.")
     sessions = []
-    if args.input != "gamepad":
+    if args.input in ("all", "keyboard"):
         sessions.extend((("Themes", THEMES), ("Edit", EDIT)))
-    if args.input != "keyboard":
+    if args.input in ("all", "gamepad"):
         sessions.extend((("PadEdit", PAD_EDIT), ("PadDrive", PAD_DRIVE)))
+    if args.input in ("all", "steering"):
+        sessions.append(("Steering", STEERING))
     for label, sequence in sessions:
         profile = Path(tempfile.mkdtemp(prefix=f"TrackLab-Desktop-{label}-"))
         print("Isolated profile", profile, flush=True)
         log = profile / "Desktop.log"
         command = [editor, PROJECT, RANGE, "-game", "-TrackLabUITest", "-TrackLabMenu",
-                   "-TrackLabLayout=Indy", "-TrackLabCar=GT", "-unattended", "-RenderOffScreen",
+                   "-TrackLabRange" if sequence == STEERING else "-TrackLabLayout=Indy",
+                   "-TrackLabCar=GT", "-unattended", "-RenderOffScreen",
                    "-ForceRes", "-windowed", f"-ResX={size[0]}", f"-ResY={size[1]}",
                    "-NoScreenMessages", "-NoSound", "-NoSplash", "-NoP4", "-Multiprocess",
                    "-NoLiveCoding", "-NoAnalytics", f"-UserDir={profile}", f"-Abslog={log}",

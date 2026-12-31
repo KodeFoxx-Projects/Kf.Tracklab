@@ -36,22 +36,55 @@ The range uses seven verified CC0 files. A circuit adds 23 dependencies for vege
 
 Check for `RACE_READY` for each requested assembly, a zero exit code and nine frames for `--capture`. Review the printed profile's `Effects.log`, `Prepare.log` and `Drive.log` locally if a generation or preview step fails. Each mesh import uses a separate profile with its own `Import.log`. A `--trace` run cannot validate materials. Verify tyre contact, reflections, rain and tree coverage in the rendered capture.
 
+## Body damage and reference counts
+
+[Race quarters](../blender/race_quarters.py) cuts the evaluated shell at the longitudinal and transverse centre planes. Each of the four sections retains the vehicle origin. The intact cut edges are reused across poses, including the split normals. Damage on the right is formed on the actual right panels. Each side keeps its lettering and driver position.
+
+[Panel damage](../blender/race_tear.py) splits connected faces, retains a short hinge, models a broken edge and projects streaks of tyre rubber onto the damaged skin. The [GT study](../blender/gt_impact.py) also exposes a broken lamp mount, a damaged cooler, supports and wiring. The [FIA impact structure study](https://www.fia.com/sites/default/files/basicpage/file/FROM%20AUTO%233%20NEW%20F1%20SIDE%20IMPACT%20SYSTEM.pdf) informed the distinction between local fracture and progressive structural crush. [Endurance race photographs](https://adayatdaraces.wordpress.com/2012/07/03/blancpain-endurance-series-race-marks/) informed the tyre transfer. The meshes and marks are original. No reference photos are supplied with the game.
+
+Each body position (FL, FR, RL, RR) has three states. For example, the left rear can use `BodyRL`, `HurtBodyRL` or `WreckBodyRL`. The two front corners also have separate lamps and bumper components. A right-only impact can substitute `HurtLipR` on the shared splitter. The rear lamp damage belongs to the affected quarter. Rear lights do not launch as independent pieces. The game selects these authored poses from simulated damage. The exact tear path, tyre marks and fibre lengths are fixed within a pose.
+
+The Windows Blender 5.3.1 reference export for [#343](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/343) counted all stored poses, including detached pieces and the GT barrier. These counts describe the source GLBs before cooking. Only the active pieces are visible during a drive. Tessellation can vary slightly across builds.
+
+| Export group | Assemblies | Meshes | Triangles |
+| --- | ---: | ---: | ---: |
+| Vehicles with four independent corners | 23 | 840 | 9,871,687 |
+| Brands vegetation and rocks | 1 | 24 | 99,667 |
+| Pits | 1 | 4 | 23,752 |
+| Wildlife | 1 | 11 | 56,736 |
+| Crew | 1 | 17 | 51,320 |
+| Total | 27 | 896 | 10,103,162 |
+
+The 23 vehicle GLBs totalled 612,241,868 bytes. All 276 body sections matched their required side and pivot. The 184 damaged corner poses generated both split edges and rubber streaks. Across 273,849 material and position records on the two cuts, the damage stages matched the intact interfaces at 0.1 mm precision. The triangle check found no zero-area geometry or UVs. On the GT, both rear damage stages darken the struck ruby cover and LED assembly while keeping the central rain lamp powered. These offline checks leave in-game contact, material compilation, frame cost and platform coverage to the player review.
+
 ## Regenerate a changed model
 
 For a single authoring iteration, export the relevant ID using [race_export.py](../blender/race_export.py) and import it into Unreal. The example uses a Blender executable on PATH.
 
 ```sh
-blender --background --factory-startup --disable-autoexec --python-exit-code 1 --python tools/blender/race_export.py -- GT
-python3 -B tools/unreal/import_racer.py GT
+blender --background --factory-startup --disable-autoexec --python-exit-code 1 --python tools/blender/race_export.py -- --quarters GT
+python3 -B tools/unreal/import_racer.py --quarters GT
 ```
+
+Use `--quarters` on both commands for a vehicle. This writes and reads `.tools/racers-quarters/`. The standalone commands without the switch keep the earlier whole-body workflow under `.tools/racers/`. Both workflows import to the same Unreal asset paths, replacing the prior generated copy of the selected model. Keep `Brands`, `Pits`, `Wildlife` and `Crew` in the separate batch without the switch. The preview launcher makes that selection automatically.
+
+For a matched development review of the GT bonnet and headlamp on the source assembly, use the same camera and light rig in three isolated jobs.
+
+```sh
+blender --background --factory-startup --disable-autoexec --python-exit-code 1 --python tools/blender/gt_study.py -- --impact 0 --detail --final
+blender --background --factory-startup --disable-autoexec --python-exit-code 1 --python tools/blender/gt_study.py -- --impact 0.15 --detail --final
+blender --background --factory-startup --disable-autoexec --python-exit-code 1 --python tools/blender/gt_study.py -- --impact 0.30 --separated --screen laminated --detail --final
+```
+
+The `GT-Corner` stills in `.tools/` show the Blender source rig before the quarter cuts. Compare both front corners, the rear shoulders and the centre seam again in Unreal. Check the barrier for its actual worn tread and post finishes. Its mesh uses the conventional static mesh renderer so its materials do not require Nanite permutations.
 
 - Vehicle sources use metres with +X forward, −Y left and +Z up. The exporter compensates for Interchange handedness. Each part uses its mount as the local origin. Wheel and stationary brake pivots coincide. Damaged parts retain the same pivot as their intact counterpart. The three body studies correspond to intact, 15 cm and 30 cm crush. Detached lamp geometry includes chipped optics. Formula attachment slots use the actual metal or composite structure.
 - [Brands](../blender/race_export.py) verifies the Poly Haven source bytes before repacking. Tree geometry uses a reduced bark mesh and 3,830 two-sided foliage cards from the original atlas. The resulting 11,810 triangles replace the 2,062,487-triangle source for both desktop renderers. Grass and leaves use the source coverage maps. [Pits](../blender/race_pits.py) creates original open and closed garage bays at 8 m intervals, plus wall and timing modules at 4 m intervals. Local −Y faces the circuit.
 - The Brands import uses offscreen rendering to compile the generated `Canopy` material. Verify `RACE_CANOPY` and an alpha coverage threshold of 0.41 before comparing crowns from the workshop and chase cameras. The material varies the leaf tint per tree. Local movement follows the dry gust frequencies and fades between 42 and 95 m. The wetness multiplier currently applies only to the driving effects.
 - [Wildlife](../blender/race_wildlife.py) creates eleven meshes. The perched jackdaw swaps its folded wings and feet for two articulated wings on takeoff. The beaver has separate limbs, head and tail. Keep both at unit scale. The [jackdaw](https://www.wildlifetrusts.org/wildlife-explorer/birds/crows-and-shrikes/jackdaw) measures 33.9 cm from bill to tail with a 70 cm wingspan. The [Eurasian beaver](https://www.wildlifetrusts.org/wildlife-explorer/mammals/beaver) measures 76.9 cm from nose to rump with a 32.7 cm tail from pivot to tip. These include outer feathers and fur. Inspect ground contact, wing clearance and movement from driver and trackside cameras.
 - [Crew](../blender/race_crew.py) produces fifteen articulated body parts and two independent tools. Keep the gun pivot on the wheel socket and the cloth pivot on its contact face. Use the generated joint positions in centimetres when checking the neutral stance.
-- The GLBs and geometry manifests live under `.tools/racers/`. [import_racer.py](import_racer.py) writes `Unreal/Content/Inspection/Racers/<ID>/StaticMeshes` and a headerless `pivots.csv` with part name and XYZ in centimetres. It validates the complete set of meshes, material slots and bounds before publishing the pivots. A failed import keeps the previous generated directory available for recovery.
-- [effect_materials.py](effect_materials.py) builds Rain, Spark, Mist, Chip and Tread in `/Game/Inspection/Effects`. [driving_range.py](driving_range.py) builds the scene and surface materials. Both run in isolated editor commandlets with `-RenderOffScreen -AllowCommandletRendering` to compile the shader graphs. Regenerate through the preview command whenever those sources change.
+- [import_racer.py](import_racer.py) writes `Unreal/Content/Inspection/Racers/<ID>/StaticMeshes` and a headerless `pivots.csv` with part name and XYZ in centimetres. It validates the complete set of meshes, material slots and bounds before publishing the pivots. A failed import keeps the previous generated directory available for recovery.
+- [effect_materials.py](effect_materials.py) builds Rain, Spark, Mist, Chip, Tread and Skid in `/Game/Inspection/Effects`. [driving_range.py](driving_range.py) builds the scene and surface materials. Both run in isolated editor commandlets with `-RenderOffScreen -AllowCommandletRendering` to compile the shader graphs. Regenerate through the preview command whenever those sources change.
 
 ## Credits and distribution
 
@@ -59,7 +92,13 @@ The circuit lighting uses [Zwartkops Curve Afternoon](https://polyhaven.com/a/zw
 
 Keep generated editor assets and logs local. Uncooked packages can contain absolute source paths. Distribute only the verified cooked player with its credits. The Windows [packaging helper](package_preview.ps1) checks the expected input types under `Inspection/Racers`. Use `-WhatIf` to inspect its plan before cooking. For cross-PC reviews share the authoring sources and approved, privacy-checked captures. An offline Blender comparison establishes geometry and alignment only.
 
-Before sharing a build outside the team, compare the cooked manifest with the [preview credits](../../docs/Unreal-Preview-Credits.md).
+After cooking, set `$archive` to the fresh UAT `Archive/Windows` folder, `$revision` to the full commit hash used for packaging and `$env:UE_ROOT` to the matching engine installation. From the project root, run the [ZIP helper](bundle_preview.py) with Python 3.11 or newer.
+
+```powershell
+python -B tools/unreal/bundle_preview.py --archive $archive --project-root . --engine-root $env:UE_ROOT --revision $revision --output ".tools/TrackLab-$revision.zip"
+```
+
+The helper validates the Shipping file list and public circuit export, omits the two staging manifests, includes the notices and reads back the ZIP before reporting its SHA-256. It rejects an existing destination. No upload occurs. Test a fresh extraction separately. Native binaries can include SDK installation paths. Review those and compare the cooked manifest with the [preview credits](../../docs/Unreal-Preview-Credits.md) before sharing outside the team.
 
 1. Include the credits, [MIT notice](../../LICENSE) and matching `brands-hatch.json` in the archive. Make the [map attribution](https://osmfoundation.org/wiki/Licence/Attribution_Guidelines#Computer_games_and_simulations) easy to find in the game and keep the [ODbL data offer](https://opendatacommons.org/licenses/odbl/1-0/) accessible. [Rebuild the public circuit data](../../docs/Unreal-Brands.md#rebuild-the-public-data) with the repository .NET SDK and compare the regenerated include before using the data.
 2. Check the current year, product name and [Epic notices](https://www.unrealengine.com/eula/unreal) against the release. Match the archive's actual third-party libraries and Slate fonts to their notices in `Engine/Source/ThirdParty/Licenses`. For the installed engine the Slate font notices are `ROBOTO_License.txt`, `AndroidOpenSourceProject_License.txt` and `Noto_License.txt`. Check the platform-specific dependencies separately. The Barlow lettering is geometry. Include its licence if bundling the font file itself.

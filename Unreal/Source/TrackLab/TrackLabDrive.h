@@ -111,6 +111,8 @@ private:
     bool bCapture = false;
     bool bMovie = false;
     bool bControlTrial = false;
+    int32 StrikeSide = -1;
+    bool bRearTrial = false;
     bool bBarrier = true;
     FString Scenario;
 
