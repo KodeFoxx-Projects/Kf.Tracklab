@@ -1,0 +1,17 @@
+{
+  "schema": "tracklab-qa-media-v1",
+  "sha": "79f44005d24a24087f599a52f84d9005c722590e324cb67c1f4470da7d1d9452",
+  "platform": "windows",
+  "recordedAtUtc": "20261231T150205Z",
+  "caption": "Windows Blender 5.3.1 Cycles, CPU 9 samples, 1440x900. Matched GT partial and detached corners plus Apex and Clio bay studies. Authoring views in synthetic lighting. Before images from the prior staged geometry.",
+  "files": [
+    "commits/79f44005d24a24087f599a52f84d9005c722590e324cb67c1f4470da7d1d9452/media/windows-20261231T150205Z-FRP-GT-1000-front-before.png",
+    "commits/79f44005d24a24087f599a52f84d9005c722590e324cb67c1f4470da7d1d9452/media/windows-20261231T150205Z-FRP-GT-1000-front-after.png",
+    "commits/79f44005d24a24087f599a52f84d9005c722590e324cb67c1f4470da7d1d9452/media/windows-20261231T150205Z-FRP-GT-2000-front-after.png",
+    "commits/79f44005d24a24087f599a52f84d9005c722590e324cb67c1f4470da7d1d9452/media/windows-20261231T150205Z-FRP-GT-1000-rack-after.png",
+    "commits/79f44005d24a24087f599a52f84d9005c722590e324cb67c1f4470da7d1d9452/media/windows-20261231T150205Z-FRP-GT-2000-rack-after.png",
+    "commits/79f44005d24a24087f599a52f84d9005c722590e324cb67c1f4470da7d1d9452/media/windows-20261231T150205Z-Bay-Apex-2000-front-before.png",
+    "commits/79f44005d24a24087f599a52f84d9005c722590e324cb67c1f4470da7d1d9452/media/windows-20261231T150205Z-Bay-Apex-2000-front-after.png",
+    "commits/79f44005d24a24087f599a52f84d9005c722590e324cb67c1f4470da7d1d9452/media/windows-20261231T150205Z-Bay-Clio-2000-front-after.png"
+  ]
+}
