@@ -1,0 +1,25 @@
+{
+  "schema": "tracklab-qa-media-v1",
+  "sha": "dc0f839fd78acba3341dd3dfdcbd77ed22f9a57aba89b993a7d2ea2610bb4b45",
+  "platform": "windows",
+  "recordedAtUtc": "20261231T131502Z",
+  "caption": "UE 5.9 Windows development, 1440x900 D3D12 offscreen with fixed 60 Hz simulation. Synthetic Brands Hatch pit, workshop and wildlife trials, plus Ironvale and Ridgeback impacts. No external photos.",
+  "files": [
+    "commits/dc0f839fd78acba3341dd3dfdcbd77ed22f9a57aba89b993a7d2ea2610bb4b45/media/windows-20261231T131502Z-Hauler-Range-Ironvale-03.png",
+    "commits/dc0f839fd78acba3341dd3dfdcbd77ed22f9a57aba89b993a7d2ea2610bb4b45/media/windows-20261231T131502Z-Hauler-Range-Ironvale-06.png",
+    "commits/dc0f839fd78acba3341dd3dfdcbd77ed22f9a57aba89b993a7d2ea2610bb4b45/media/windows-20261231T131502Z-Monster-Range-Ridgeback-03.png",
+    "commits/dc0f839fd78acba3341dd3dfdcbd77ed22f9a57aba89b993a7d2ea2610bb4b45/media/windows-20261231T131502Z-Monster-Range-Ridgeback-06.png",
+    "commits/dc0f839fd78acba3341dd3dfdcbd77ed22f9a57aba89b993a7d2ea2610bb4b45/media/windows-20261231T131502Z-PitLight-ScreenShot00000.png",
+    "commits/dc0f839fd78acba3341dd3dfdcbd77ed22f9a57aba89b993a7d2ea2610bb4b45/media/windows-20261231T131502Z-PitLight-ScreenShot00002.png",
+    "commits/dc0f839fd78acba3341dd3dfdcbd77ed22f9a57aba89b993a7d2ea2610bb4b45/media/windows-20261231T131502Z-PitLight-ScreenShot00004.png",
+    "commits/dc0f839fd78acba3341dd3dfdcbd77ed22f9a57aba89b993a7d2ea2610bb4b45/media/windows-20261231T131502Z-Shaded-ScreenShot00002.png",
+    "commits/dc0f839fd78acba3341dd3dfdcbd77ed22f9a57aba89b993a7d2ea2610bb4b45/media/windows-20261231T131502Z-Shaded-ScreenShot00001.png",
+    "commits/dc0f839fd78acba3341dd3dfdcbd77ed22f9a57aba89b993a7d2ea2610bb4b45/media/windows-20261231T131502Z-Ambient42-ScreenShot00000.png",
+    "commits/dc0f839fd78acba3341dd3dfdcbd77ed22f9a57aba89b993a7d2ea2610bb4b45/media/windows-20261231T131502Z-Ambient42-ScreenShot00001.png",
+    "commits/dc0f839fd78acba3341dd3dfdcbd77ed22f9a57aba89b993a7d2ea2610bb4b45/media/windows-20261231T131502Z-Ambient42-ScreenShot00002.png",
+    "commits/dc0f839fd78acba3341dd3dfdcbd77ed22f9a57aba89b993a7d2ea2610bb4b45/media/windows-20261231T131502Z-Still-ScreenShot00001.png",
+    "commits/dc0f839fd78acba3341dd3dfdcbd77ed22f9a57aba89b993a7d2ea2610bb4b45/media/windows-20261231T131502Z-Flock-ScreenShot00000.png",
+    "commits/dc0f839fd78acba3341dd3dfdcbd77ed22f9a57aba89b993a7d2ea2610bb4b45/media/windows-20261231T131502Z-Flock-ScreenShot00001.png",
+    "commits/dc0f839fd78acba3341dd3dfdcbd77ed22f9a57aba89b993a7d2ea2610bb4b45/media/windows-20261231T131502Z-Flock-ScreenShot00002.png"
+  ]
+}
