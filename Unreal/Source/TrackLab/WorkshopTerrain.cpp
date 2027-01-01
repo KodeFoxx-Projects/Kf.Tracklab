@@ -6,6 +6,7 @@
 #include "Engine/DirectionalLight.h"
 #include "EngineUtils.h"
 #include "Materials/MaterialInterface.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
@@ -52,17 +53,20 @@ FVector Edge(const FRacePoint& P, double Across, double Lift = 0.)
 }
 
 static double MakeRoad(const TrackLab::FTrackDesign& Design, TArray<TrackLab::FRacePoint>& Out,
-                       TArray<TrackLab::WorkshopRoad::FRun>* Runs)
+                       TArray<TrackLab::WorkshopRoad::FRun>* Runs,TArray<int32>* Sections=nullptr)
 {
     using namespace TrackLab;
     using namespace TrackLab::WorkshopRoad;
     Out.Reset();
     if (Runs) Runs->Reset();
+    if (Sections) Sections->Reset();
+    TArray<int32> Original;
     TArray<FTrackKnot> Knots;
     double Width = Design.Width, Length = 0.;
     for (const FTrackKnot& K : Design.Points)
     {
         if (!Knots.IsEmpty() && (XY(K)-XY(Knots.Last())).Size() < .01) continue;
+        if (Sections) Original.Add(int32(&K-Design.Points.GetData()));
         Knots.Add(K);
         Width = FMath::Max(Width,K.Width);
     }
@@ -172,6 +176,7 @@ static double MakeRoad(const TrackLab::FTrackDesign& Design, TArray<TrackLab::FR
             P.bRightKerb = Kerb==ETrackKerb::Right || Kerb==ETrackKerb::Both;
             P.DistanceM = Station+D;
             Out.Add(P);
+            if (Sections) Sections->Add(Original[I]);
         };
         auto Side = [](double Turn){ return Turn<0. ? ETrackKerb::Left : ETrackKerb::Right; };
         auto Arc = [&](const FBend& K, bool bExit)
@@ -225,6 +230,7 @@ static double MakeRoad(const TrackLab::FTrackDesign& Design, TArray<TrackLab::FR
         FRacePoint End = Out[0];
         End.DistanceM = Station;
         Out.Add(End);
+        if (Sections) Sections->Add(Original[0]);
     }
     const int32 Last = Out.Num()-1;
     for (int32 I=0; I<=Last; ++I)
@@ -281,6 +287,31 @@ double Closest(const FRacePoint& A, const FRacePoint& B, double X, double Y, dou
     T = FMath::Clamp((DX*U + DY*V)/FMath::Max(1.e-12,DX*DX+DY*DY),0.,1.);
     return (U-DX*T)*(U-DX*T)+(V-DY*T)*(V-DY*T);
 }
+// Sections starts at each fitted apex. Its final sample closes the loop
+// or ends an open road. Runs[I].Turn describes the *next* bend.
+void FitHandles(TArray<FHandle>& Handles,int32 Count,const TArray<FRacePoint>& Path,
+                const TArray<int32>& Sections,const TArray<FRun>& Runs,double Start)
+{
+    Handles.Init(FHandle{},Count);
+    int32 Span = 0, Bends = 0, Before = 0;
+    for (int32 I=0; I+1<Sections.Num(); ++I)
+    {
+        if (I && Sections[I]==Sections[I-1]) continue;
+        auto& H = Handles[Sections[I]];
+        H.Sample = I;
+        if (!Runs.IsEmpty() && std::abs(Runs[Span ? Span-1 : Runs.Num()-1].Turn)>=UE_DOUBLE_PI/24.)
+        {
+            H.Turn = ++Bends;
+            if (Path[I].DistanceM<Start) ++Before;
+        }
+        ++Span;
+    }
+    // Turn 1 is the first qualifying apex on or after the timing line.
+    if (Before)
+        for (auto& H : Handles)
+            if (H.Turn) H.Turn = (H.Turn-1+Bends-Before)%Bends+1;
+}
+
 struct FEquipment
 {
     double Start = 0., Bridge = 0.;
@@ -290,7 +321,7 @@ struct FEquipment
 
 // Core/TrackEquipment.cs. Measure from fitted turn-in, not from the knot or
 // the apex. A shallow kink is legal, but S-bends accumulate heading change.
-FEquipment Plan(const TArray<FRacePoint>& Path, const TArray<FRun>& Spans, int32 Pinned)
+FEquipment Plan(const TArray<FRacePoint>& Path, const TArray<FRun>& Spans, int32 Pinned, TOptional<double> Start = {})
 {
     FEquipment E;
     if (Spans.Num()<3 || Path.Num()<3 || Path.Last().DistanceM<=100.) return E;
@@ -318,7 +349,9 @@ FEquipment Plan(const TArray<FRacePoint>& Path, const TArray<FRun>& Spans, int32
     }
     if (Runs.IsEmpty() || Runs[Choice].Length<6.) return E;
     const auto& GridRun = Runs[Choice];
-    E.Start = At(GridRun.Start+.6*GridRun.Length).DistanceM;
+    // Geometry.Build measures the stripe from point one, never the pit entry.
+    if (Start.IsSet() && !(*Start>=0. && *Start<Length)) return E;
+    E.Start = Start.IsSet() ? *Start : At(GridRun.Start+.6*GridRun.Length).DistanceM;
     // A generated pit lane in Geometry.BuildPit spans 90 percent of the straight.
     const double Offset = GridRun.Length>=72. ? FMath::Min(24.,.08*.9*GridRun.Length) : 0.;
     const auto Bridge = At(E.Start+Offset);
@@ -434,6 +467,7 @@ struct FSheet
     TArray<FVector2D> UV;
     TArray<int32> Indices;
     TArray<FColor> Colors;
+    TArray<FVector2D> SectionUV, RepairUV;
 
     void Reserve(int32 Quads)
     {
@@ -464,8 +498,8 @@ struct FSheet
         // Grid and quad topology are immutable at a fixed vertex count.
         const auto* Previous = Mesh->GetProcMeshSection(Section);
         if (Previous && Previous->ProcVertexBuffer.Num()==P.Num())
-            Mesh->UpdateMeshSection(Section,P,N,UV,Colors,{});
-        else Mesh->CreateMeshSection(Section,P,Indices,N,UV,Colors,{},false);
+            Mesh->UpdateMeshSection(Section,P,N,UV,SectionUV,RepairUV,{},Colors,{});
+        else Mesh->CreateMeshSection(Section,P,Indices,N,UV,SectionUV,RepairUV,{},Colors,{},false);
         Mesh->SetMeshSectionVisible(Section,true);
     }
 };
@@ -639,7 +673,11 @@ AWorkshopTerrain::AWorkshopTerrain()
 
 bool AWorkshopTerrain::Build(const TrackLab::FTrackDesign& Design)
 {
-    if (!Land.IsEmpty() && Cached==Design) return bPlayable;
+    // Only the equipment and turn numbers move when nudging the stripe.
+    const bool bLineChanged = Cached.StartDistance!=Design.StartDistance;
+    Cached.StartDistance = Design.StartDistance;
+    const bool bSameRoad = !Land.IsEmpty() && Cached==Design;
+    if (bSameRoad && !bLineChanged) return bPlayable;
     if (Land.IsEmpty())
     {
         const TCHAR* Names[] = {TEXT("TrackVerge"), TEXT("TrackSurface"), TEXT("WarmWhite"),
@@ -649,6 +687,10 @@ bool AWorkshopTerrain::Build(const TrackLab::FTrackDesign& Design)
             const FString Key = FString::Printf(TEXT("/Game/Inspection/Range/%s.%s"),Names[I],Names[I]);
             if (auto* Material = LoadObject<UMaterialInterface>(nullptr,*Key)) Surface->SetMaterial(I,Material);
         }
+        if (auto* Material=LoadObject<UMaterialInterface>(nullptr,
+            TEXT("/Game/Inspection/Range/WorkshopRoad.WorkshopRoad"),nullptr,LOAD_Quiet|LOAD_NoWarn))
+            Surface->SetMaterial(1,Material);
+        Surface->CreateDynamicMaterialInstance(1);
         if (auto* Paint = LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Inspection/Effects/Tread.Tread"),
                                                        nullptr,LOAD_Quiet|LOAD_NoWarn))
             for (int32 I : {2,3,5,7}) Surface->SetMaterial(I,Paint);
@@ -660,13 +702,18 @@ bool AWorkshopTerrain::Build(const TrackLab::FTrackDesign& Design)
     Cached = Design;
     using namespace TrackLab::WorkshopRoad;
     TArray<FRun> Runs;
-    bPlayable = MakeRoad(Design,Path,&Runs) > 8.;
+    bPlayable = MakeRoad(Design,Path,&Runs,&Sections) > 8.;
     for (const auto& P : Path)
         if (std::abs(P.Curvature)*(P.HalfWidth+.1) >= 1.) bPlayable = false;
-    auto Equipment = bPlayable ? Plan(Path,Runs,Cached.PitSegment) : FEquipment{};
+    auto Equipment = bPlayable ? Plan(Path,Runs,Cached.PitSegment,Cached.StartDistance) : FEquipment{};
+    if (Cached.StartDistance.IsSet() && !Equipment.bGrid) bPlayable=false;
     StartDistanceM = Equipment.Start;
-    BuildHills();
-    BuildRibbon();
+    FitHandles(Handles,Design.Points.Num(),Path,Sections,Runs,StartDistanceM);
+    if (!bSameRoad)
+    {
+        BuildHills();
+        BuildRibbon();
+    }
     DrawEquipment(*this,Equipment,Surface);
     bGridPlaced = Equipment.bGrid;
     BrakeBoards = MoveTemp(Equipment.Boards);
@@ -930,7 +977,26 @@ void AWorkshopTerrain::BuildRibbon()
             {
                 if (Side<0.) { Swap(L,R); Swap(L1,R1); Swap(Start,End); }
                 Sheet.Quad(L,R,L1,R1,Side*Start,Side*End,A.DistanceM,B.DistanceM,&Sheet==&Grass);
-                if (&Sheet!=&Road && &Sheet!=&Grass) Sheet.Colors.Append({Color,Color,Color,Color});
+                if (&Sheet==&Road)
+                {
+                    const int32 J = Sections[I];
+                    const auto& Knot = Cached.Points[J];
+                    const auto Base = Cached.Base(J,A.Y,FMath::RadiansToDegrees(A.BankRad));
+                    // Linear bytes, constant on each quad. Local station keeps
+                    // half-precision UVs accurate far from the document seam.
+                    const FColor Code(uint8(Base)+8*uint8(Knot.Paving),uint8(Knot.Strip)+4*Cached.Venue,Cached.PatchSeed);
+                    Road.Colors.Append({Code,Code,Code,Code});
+                    const int32 Cell = int32(A.DistanceM/36.);
+                    const double D0 = A.DistanceM-36.*Cell, D1 = B.DistanceM-36.*Cell;
+                    auto U = [](const FRacePoint& P,FVector V)
+                    {
+                        return ((V.Y-P.Y)*std::cos(P.YawRad)-(V.X-P.X)*std::sin(P.YawRad))/P.HalfWidth;
+                    };
+                    Road.SectionUV.Append({{D0,U(A,L)},{D0,U(A,R)},{D1,U(B,L1)},{D1,U(B,R1)}});
+                    const FVector2D Repair(Cell%251,Cached.Dressing());
+                    Road.RepairUV.Append({Repair,Repair,Repair,Repair});
+                }
+                else if (&Sheet!=&Grass) Sheet.Colors.Append({Color,Color,Color,Color});
             };
             // The painted line is part of the road, flush with the asphalt.
             const double LineA = FMath::Max(U.Edge-.71,.1*U.Edge);
@@ -1104,9 +1170,31 @@ TrackLab::FRacePoint AWorkshopTerrain::Project(double X, double Y, TrackLab::FRa
     return P;
 }
 
-TrackLab::FRacePoint AWorkshopTerrain::ApplySurface(TrackLab::FRaceDynamics& Car) const
+int32 AWorkshopTerrain::SectionAt(double Station) const
+{
+    if (Sections.Num()<2) return INDEX_NONE;
+    int32 Lo=0, Hi=Sections.Num()-1;
+    while (Hi-Lo>1)
+    {
+        const int32 Mid=(Lo+Hi)/2;
+        if (Path[Mid].DistanceM<=Station) Lo=Mid;
+        else Hi=Mid;
+    }
+    return Sections[Lo];
+}
+
+void AWorkshopTerrain::SetTestWater(bool bWet)
+{
+    TestWater = bWet ? .75f : 0.f;
+    if (auto* Material=Cast<UMaterialInstanceDynamic>(Surface->GetMaterial(1)))
+        Material->SetScalarParameterValue(TEXT("Wetness"),TestWater);
+    TestClock.Begin(bGridPlaced,LengthM(),StartDistanceM);
+}
+
+TrackLab::FRacePoint AWorkshopTerrain::ApplySurface(TrackLab::FRaceDynamics& Car,double Dt)
 {
     using namespace TrackLab;
+    double Joints = 0.;
     const double C = std::cos(Car.YawRad), S = std::sin(Car.YawRad);
     for (int32 I=0; I<4; ++I)
     {
@@ -1114,10 +1202,25 @@ TrackLab::FRacePoint AWorkshopTerrain::ApplySurface(TrackLab::FRaceDynamics& Car
         const double Forward = Wheel.bWheelReleased ? Wheel.Ground.LocalX : (I<2 ? .5 : -.5)*Car.Spec.Wheelbase;
         const double Right = Wheel.bWheelReleased ? Wheel.Ground.LocalY : (I%2 ? .5 : -.5)*Car.Spec.TrackWidth;
         const auto P = Project(Car.X+C*Forward-S*Right,Car.Y+S*Forward+C*Right,&Wheel);
+        // Workshop contact stays separate from the parked circuit's water film.
+        const int32 Section = SectionAt(P.DistanceM);
+        const bool bPaved = Section!=INDEX_NONE && Wheel.Surface==ERaceSurface::Asphalt &&
+            std::abs(P.OffsetM)<=P.HalfWidth && !Wheel.bWheelReleased;
+        const double South = P.Y-P.OffsetM*std::cos(P.YawRad);
+        const auto Finish = bPaved ? Cached.Finish(Section,South,FMath::RadiansToDegrees(P.BankRad),
+            P.DistanceM,P.OffsetM/P.HalfWidth) : ERoadFinish::Auto;
+        Finishes[I] = Finish;
+        Wheel.Wetness = TestWater*Paving::Retention(Finish);
+        if (Wheel.GapM<=0.) Joints += (I<2 ? .5 : -.5)*Paving::Joint(Finish,P.DistanceM,Car.SpeedMps);
         const double Angle = Car.YawRad-P.YawRad, Roll = std::tan(P.BankRad);
         Wheel.Grade = P.Grade*std::cos(Angle)-Roll*std::sin(Angle);
         Wheel.CrossGrade = -P.Grade*std::sin(Angle)-Roll*std::cos(Angle);
     }
+    // v0.7 Racing/Vehicle.UpdateJoints and Scenery/Wreckage.SuspensionPitchFor.
+    // Slab joints move the suspended shell, never boost tyre force.
+    const double Travel = Car.Chassis==ERaceModel::Ironvale ? .11 : Car.Chassis==ERaceModel::Vela ? .025 :
+        Car.Chassis==ERaceModel::Ridgeback ? .32 : Car.Chassis==ERaceModel::Apex ? .29 : .065;
+    JointPitchRad = Dt>0. ? FMath::Lerp(JointPitchRad,Joints*.03*Travel,FMath::Min(1.,Dt*34.)) : 0.;
     return Project(Car.X,Car.Y);
 }
 
@@ -1156,6 +1259,12 @@ bool FTrackLabEquipment::RunTest(const FString&)
     const auto Pinned=Plan(Path,Runs,2);
     TestTrue(TEXT("Shorter pinned straight moves the start"),
         std::abs(SampleRoad(Path,true,Pinned.Start,0.).Y-172.)<.001);
+    const auto Moved=Plan(Path,Runs,2,E.Start+11.);
+    TestTrue(TEXT("A manual timing beam moves independently from a pinned pit straight"),
+        Moved.bGrid && std::abs(SampleRoad(Path,true,Moved.Start,0.).X-303.)<.001);
+    const auto Zero=Plan(Path,Runs,1,0.);
+    TestTrue(TEXT("Point one at zero is explicit, never auto"),Zero.bGrid && Zero.Start==0.);
+    TestFalse(TEXT("Do not time a station beyond a shortened loop"),Plan(Path,Runs,1,Path.Last().DistanceM).bGrid);
     // Shift one non-adjacent segment across the support footprint.
     Path[0].X=316.;
     Path[0].Y=9.;
@@ -1163,6 +1272,42 @@ bool FTrackLabEquipment::RunTest(const FString&)
     D.bClosed=false;
     MakeRoad(D,Path,&Runs);
     TestFalse(TEXT("Open drafts clear all equipment"),Plan(Path,Runs,2).bGrid);
+    return !HasAnyErrors();
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTrackLabWorkshopClock, "TrackLab.Workshop.FlyingLap",
+    EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FTrackLabWorkshopClock::RunTest(const FString&)
+{
+    TrackLab::FWorkshopClock Clock;
+    // The path seam lies 37 m after the actual stripe. Both splits lie between frames.
+    auto Drive = [&](int From,int To)
+    {
+        for (int I=From; I<=To; ++I) Clock.Step(std::fmod(264.+I*2.,301.),20.,.1,true);
+    };
+    Clock.Begin(false,301.,264.);
+    Drive(1,302);
+    TestFalse(TEXT("Open or unmarked roads are untimed"),Clock.Enabled());
+    Clock.Begin(true,301.,264.);
+    Drive(1,151);
+    TestTrue(TEXT("Warm-up ends at stripe with frame remainder"),
+        Clock.bFlying && !Clock.Laps && std::abs(Clock.Live-.05)<1.e-8);
+    Drive(152,302);
+    TestTrue(TEXT("One flying lap and three interpolated sectors"),
+        Clock.Laps==1 && std::abs(Clock.Last-15.05)<1.e-8 && Clock.Best==Clock.Last &&
+        std::all_of(Clock.LastSplits.begin(),Clock.LastSplits.end(),[](double S){return std::abs(S-15.05/3.)<1.e-8;}));
+    Clock.Step(263.,20.,.1,true);
+    Clock.Step(265.,20.,.1,true);
+    TestTrue(TEXT("Reversing over the stripe cannot arm or score"),Clock.Laps==1 && !Clock.bFlying);
+    Drive(303,453);
+    Clock.Step(100.,20.,.1,true);
+    TestTrue(TEXT("Projection shortcut invalidates the run"),Clock.bInvalid && Clock.Laps==1);
+    Clock.Begin(true,301.,264.);
+    Drive(1,300);
+    Clock.Step(263.,20.,.1,false);
+    Clock.Step(265.,20.,.1,true);
+    TestTrue(TEXT("Restart clears history and a cut cannot score"),!Clock.Laps && !Clock.Best && !Clock.bFlying);
     return !HasAnyErrors();
 }
 

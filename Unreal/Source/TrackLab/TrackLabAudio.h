@@ -15,8 +15,28 @@ namespace TrackLab
 struct FRaceDynamics;
 struct FRaceImpact;
 
+enum class EMenuCue : uint8 { Silent, Focus, Click, Back, Confirm, Count };
+inline constexpr int32 MenuClipCount = int32(EMenuCue::Count)-1;
+
 namespace MotorAudio
 {
+struct FMenuEvents
+{
+    EMenuCue Pending = EMenuCue::Silent;
+    double Level = 0., NextFocus = 0., NextAction = 0.;
+    uint32 Epoch = 0;
+    void Offer(EMenuCue Cue, double Volume, double Now);
+};
+
+struct FMenuVoice
+{
+    EMenuCue Active = EMenuCue::Silent;
+    uint32 Epoch = 0;
+    int32 Frame = 0;
+    double Tail = 0., Last = 0.;
+    void Mix(const FMenuEvents& Events, const TArray<int16>* Clips, int16* Samples, int32 Frames);
+};
+
 constexpr int32 Rate = 48000;
 
 struct FControls
@@ -108,6 +128,8 @@ public:
     virtual int32 OnGeneratePCMAudio(TArray<uint8>& OutAudio, int32 NumSamples) override;
     void Update(const TrackLab::MotorAudio::FControls& Input);
     void LoadRadio();
+    void LoadMenuCues();
+    void SetMenu(TrackLab::EMenuCue Cue, double Level);
     void Announce(TrackLab::ERecoveryCue Cue);
     void Strike(const TrackLab::FRaceImpact& Impact);
     void Separate(TrackLab::MotorAudio::EDebris Part, const TrackLab::FRaceImpact& Impact);
@@ -115,6 +137,9 @@ public:
 
 private:
     TArray<uint8> Speech;
+    TArray<int16> MenuClips[TrackLab::MenuClipCount];
+    TrackLab::MotorAudio::FMenuEvents MenuEvents;
+    TrackLab::MotorAudio::FMenuVoice MenuVoices[TrackLab::MenuClipCount];
     FCriticalSection Guard;
     TrackLab::MotorAudio::FControls Target;
     TrackLab::MotorAudio::FStrikes Pending;
@@ -139,13 +164,15 @@ public:
     void LoadPreferences();
     void AdjustVolume(int32 DeltaPercent);
     void ToggleMute();
+    void MenuCue(TrackLab::EMenuCue Cue);
 
 private:
     UPROPERTY() TObjectPtr<UAudioComponent> Speaker;
     UPROPERTY() TObjectPtr<UTrackLabMotorWave> Wave;
     TWeakObjectPtr<ATrackLabDrive> Vehicle;
     int32 Volume = 65;
-    bool bMuted = false;
+    bool bMuted = false, bMenuEnabled = false;
+    double MenuLevel = -1.;
     void SaveLevels() const;
     UFUNCTION()
     void OnDebrisHit(UPrimitiveComponent* Piece, AActor* Other, UPrimitiveComponent* OtherComponent,

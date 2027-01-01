@@ -1,4 +1,5 @@
 #include "TrackDocument.h"
+#include "StockRoutes.inl"
 
 #include "Async/Async.h"
 #include "Dom/JsonObject.h"
@@ -34,6 +35,7 @@ const TCHAR* Invalid(const FTrackDesign& D)
 {
     if (!ValidName(D.Name)) return TEXT("Choose a name of 1–128 printable characters.");
     if (!In(D.Width,1.,100.)) return TEXT("Road width must be 1–100 m.");
+    if (D.Paving>ERoadFinish::Concrete) return TEXT("Choose a road finish.");
     if (D.Points.Num() > MaxPoints) return TEXT("Use up to 1,024 points.");
     if (D.bClosed && D.Points.Num() < 3) return TEXT("A loop needs at least three points.");
     if (D.PitSegment < -1 || D.PitSegment >= D.Points.Num()) return TEXT("Invalid pit segment.");
@@ -41,6 +43,7 @@ const TCHAR* Invalid(const FTrackDesign& D)
     for (int32 I = 0; I < D.Points.Num(); ++I)
     {
         const auto& P = D.Points[I];
+        if (P.Paving>ERoadFinish::Concrete || P.VenuePaving>ERoadFinish::Concrete || P.Strip>ERoadStrip::Right) return TEXT("Choose a finish and strip.");
         if (P.Kerb>ETrackKerb::Both) return TEXT("Choose a valid kerb side.");
         if (!In(P.X,-100000.,100000.) || !In(P.Y,-100000.,100000.)) return TEXT("Stay within 100 km of the origin.");
         if (!In(P.Radius,0.,10000.)) return TEXT("Radius must be 0–10,000 m.");
@@ -53,6 +56,8 @@ const TCHAR* Invalid(const FTrackDesign& D)
             Length += std::hypot(P.X - Other.X, P.Y - Other.Y);
         }
     }
+    if (D.StartDistance.IsSet() && (!D.bClosed || !In(*D.StartDistance,0.,300000.) || *D.StartDistance>=Length))
+        return TEXT("Reset the timing line before opening or shortening the loop.");
     return Length > 300000. ? TEXT("Keep the control polygon under 300 km.") : nullptr;
 }
 
@@ -124,12 +129,18 @@ bool Choice(const FJsonObject& Obj, const TCHAR* Name, std::initializer_list<con
     return false;
 }
 
-bool Paving(const FJsonObject& O)
+constexpr const TCHAR* Finishes[] = {TEXT("auto"),TEXT("asphalt"),TEXT("fresh"),TEXT("worn"),TEXT("patched"),TEXT("concrete")};
+constexpr const TCHAR* Strips[] = {TEXT("full"),TEXT("left"),TEXT("centre"),TEXT("right")};
+
+template<class T, size_t N>
+bool ReadEnum(const FJsonObject& O, const TCHAR* Key, T& Value, const TCHAR* const (&Names)[N])
 {
-    for (const TCHAR* Name : {TEXT("paving"),TEXT("venuePaving")})
-        if (!Choice(O,Name,{TEXT("auto"),TEXT("asphalt"),TEXT("fresh"),TEXT("worn"),TEXT("patched"),TEXT("concrete")}))
-            return false;
-    return true;
+    if (!O.HasField(Key)) return true;
+    if (!O.HasTypedField<EJson::String>(Key)) return false;
+    const auto Text = O.GetStringField(Key);
+    for (size_t I=0; I<N; ++I)
+        if (Text.Equals(Names[I],ESearchCase::IgnoreCase)) { Value=T(I); return true; }
+    return false;
 }
 
 bool Knot(const FJsonObject& O, FTrackKnot& P)
@@ -154,7 +165,8 @@ bool Knot(const FJsonObject& O, FTrackKnot& P)
     return Number(O,TEXT("x"),P.X) && Number(O,TEXT("y"),P.Y) && Number(O,TEXT("radius"),P.Radius) &&
         Number(O,TEXT("elevation"),P.Elevation,false) && Number(O,TEXT("banking"),P.Banking,false) &&
         Choice(O,TEXT("runoff"),{TEXT("auto"),TEXT("paved"),TEXT("gravel")}) &&
-        Choice(O,TEXT("strip"),{TEXT("full"),TEXT("left"),TEXT("centre"),TEXT("right")}) && Paving(O);
+        ReadEnum(O,TEXT("strip"),P.Strip,Strips) && ReadEnum(O,TEXT("paving"),P.Paving,Finishes) &&
+        ReadEnum(O,TEXT("venuePaving"),P.VenuePaving,Finishes);
 }
 
 bool Present(const FJsonObject& O, const TCHAR* Key)
@@ -289,7 +301,7 @@ bool Attributes(const FJsonObject& O, bool bClosed)
             TEXT("bangladesh"),TEXT("argentina"),TEXT("bolivia"),TEXT("mali"),TEXT("southAfrica")}) && Scenery(O);
 }
 
-const TCHAR* ProfileConflict(const FJsonObject& Source, const FTrackDesign& D)
+const TCHAR* ProfileConflict(const FJsonObject& Source)
 {
     if (Present(Source,TEXT("pitEntryDistance")))
         return TEXT("Edit this custom pit lane and its road together in the authoring editor.");
@@ -299,18 +311,6 @@ const TCHAR* ProfileConflict(const FJsonObject& Source, const FTrackDesign& D)
         bool bJump = false;
         if ((P.TryGetBoolField(TEXT("jumpBar"),bJump) && bJump) || (P.TryGetBoolField(TEXT("jumpRamp"),bJump) && bJump))
             return TEXT("Edit this jump and its crest together in the authoring editor.");
-    }
-    if (Present(Source,TEXT("startDistance")))
-    {
-        double Perimeter = 0.;
-        for (int32 I = 0; I < D.Points.Num(); ++I)
-        {
-            const auto& A = D.Points[I];
-            const auto& B = I ? D.Points[I-1] : D.Points.Last();
-            Perimeter += std::hypot(A.X-B.X,A.Y-B.Y);
-        }
-        if (!D.bClosed || Perimeter <= Source.GetNumberField(TEXT("startDistance")))
-            return TEXT("Keep the timing line on a closed loop.");
     }
     return nullptr;
 }
@@ -340,8 +340,22 @@ bool Decode(const FString& Text, FObject& Source, FTrackDesign& D)
         !Boolean(O,TEXT("pitEnabled"),Flag) || !Boolean(O,TEXT("autoKerbs"),D.bAutoKerbs) ||
         !Number(O,TEXT("pitSide"),Side) || std::abs(Side) != 1. ||
         !Number(O,TEXT("pitSegment"),Segment) || !In(Segment,-1.,MaxPoints) || std::trunc(Segment) != Segment ||
-        !O.TryGetArrayField(TEXT("points"),Points) || Points->Num() > MaxPoints || !Paving(O)) return false;
+        !O.TryGetArrayField(TEXT("points"),Points) || Points->Num() > MaxPoints ||
+        !ReadEnum(O,TEXT("paving"),D.Paving,Finishes) || !ReadEnum(O,TEXT("venuePaving"),D.VenuePaving,Finishes) ||
+        !Attributes(O,D.bClosed)) return false;
+    if (O.HasField(TEXT("patchSeed"))) D.PatchSeed = uint8(O.GetNumberField(TEXT("patchSeed")));
+    if (O.HasField(TEXT("dressingSeed"))) D.DressingSeed = uint8(O.GetNumberField(TEXT("dressingSeed")));
+    if (Present(O,TEXT("land")))
+        D.LandSeed = uint8(int64(O.GetObjectField(TEXT("land"))->GetNumberField(TEXT("seed"))));
+    if (Present(O,TEXT("venueId")))
+    {
+        const auto Id = O.GetStringField(TEXT("venueId"));
+        const TCHAR* Names[] = {TEXT("heathrow"),TEXT("antwerp"),TEXT("snetterton"),TEXT("kyalami"),TEXT("monza"),
+                                TEXT("kestrel-ridge"),TEXT("lommel"),TEXT("suzuka"),TEXT("fiorano")};
+        for (int32 I=0; I<UE_ARRAY_COUNT(Names); ++I) if (Id==Names[I]) D.Venue=uint8(I+1);
+    }
     D.PitSegment = int32(Segment);
+    if (Present(O,TEXT("startDistance"))) D.StartDistance=O.GetNumberField(TEXT("startDistance"));
     D.Points.Reserve(Points->Num());
     for (const auto& V : *Points)
     {
@@ -350,7 +364,7 @@ bool Decode(const FString& Text, FObject& Source, FTrackDesign& D)
         P.SourceIndex = D.Points.Num();
         D.Points.Add(P);
     }
-    return !Invalid(D) && Attributes(O,D.bClosed);
+    return !Invalid(D);
 }
 
 // Copy the imported maps and replace only editable fields. Source indices
@@ -374,6 +388,12 @@ FString Encode(const FTrackDesign& D, const FObject& Source)
     C->SetNumberField(TEXT("width"),D.Width);
     C->SetBoolField(TEXT("closed"),D.bClosed);
     C->SetNumberField(TEXT("pitSegment"),D.PitSegment);
+    if (D.StartDistance.IsSet()) C->SetNumberField(TEXT("startDistance"),*D.StartDistance);
+    else C->RemoveField(TEXT("startDistance"));
+    if (D.Paving!=ERoadFinish::Auto || C->HasField(TEXT("paving")))
+        C->SetStringField(TEXT("paving"),Finishes[int(D.Paving)]);
+    if (D.PatchSeed || C->HasField(TEXT("patchSeed"))) C->SetNumberField(TEXT("patchSeed"),D.PatchSeed);
+    if (D.DressingSeed || C->HasField(TEXT("dressingSeed"))) C->SetNumberField(TEXT("dressingSeed"),D.DressingSeed);
     FValues Points;
     Points.Reserve(D.Points.Num());
     for (const auto& P : D.Points)
@@ -381,13 +401,12 @@ FString Encode(const FTrackDesign& D, const FObject& Source)
         FObject V = MakeShared<FJsonObject>();
         if (SourcePoints && SourcePoints->IsValidIndex(P.SourceIndex))
             V->Values = (*SourcePoints)[P.SourceIndex]->AsObject()->Values;
-        else if (SourcePoints && SourcePoints->IsValidIndex(P.PavingSourceIndex))
-        {
-            // Core/Circuit.cs RoadPaving.Split carries only the surface fields.
-            const auto& Span = *(*SourcePoints)[P.PavingSourceIndex]->AsObject();
-            for (const TCHAR* Key : {TEXT("paving"),TEXT("venuePaving"),TEXT("strip")})
-                if (const auto Field = Span.TryGetField(Key)) V->SetField(Key,Field);
-        }
+        if (P.Paving!=ERoadFinish::Auto || V->HasField(TEXT("paving")))
+            V->SetStringField(TEXT("paving"),Finishes[int(P.Paving)]);
+        if (P.VenuePaving!=ERoadFinish::Auto || V->HasField(TEXT("venuePaving")))
+            V->SetStringField(TEXT("venuePaving"),Finishes[int(P.VenuePaving)]);
+        if (P.Strip!=ERoadStrip::Full || V->HasField(TEXT("strip")))
+            V->SetStringField(TEXT("strip"),Strips[int(P.Strip)]);
         V->SetStringField(TEXT("kerb"),KerbNames[int32(P.Kerb)]);
         V->SetNumberField(TEXT("x"),P.X);
         V->SetNumberField(TEXT("y"),P.Y);
@@ -413,7 +432,9 @@ bool FTrackDesign::operator==(const FTrackDesign& Other) const
 {
     return Name.Equals(Other.Name, ESearchCase::CaseSensitive) && Width == Other.Width &&
            bClosed == Other.bClosed && bAutoKerbs == Other.bAutoKerbs &&
-           PitSegment == Other.PitSegment && Points == Other.Points;
+           Paving==Other.Paving && VenuePaving==Other.VenuePaving && Venue==Other.Venue &&
+           PatchSeed==Other.PatchSeed && DressingSeed==Other.DressingSeed && LandSeed==Other.LandSeed &&
+           StartDistance == Other.StartDistance && PitSegment == Other.PitSegment && Points == Other.Points;
 }
 
 void FTrackDocument::New(bool bStarterLoop)
@@ -448,7 +469,7 @@ bool FTrackDocument::Change(FTrackDesign Next)
     if (Current == Next) return true;
     if (Source && (Current.Points != Next.Points || Current.bClosed != Next.bClosed || Current.Width != Next.Width))
     {
-        if (const TCHAR* Reason = Portable::ProfileConflict(*Source,Next)) return Fail(Reason);
+        if (const TCHAR* Reason = Portable::ProfileConflict(*Source)) return Fail(Reason);
     }
     if (!BeforeEdit.IsSet()) Remember(MoveTemp(Current));
     Current = MoveTemp(Next);
@@ -460,7 +481,6 @@ bool FTrackDocument::SetPoint(int32 I, FTrackKnot P)
     if (!Current.Points.IsValidIndex(I)) return Fail(TEXT("Select a point first."));
     FTrackDesign Next = Current;
     P.SourceIndex = Next.Points[I].SourceIndex;
-    P.PavingSourceIndex = Next.Points[I].PavingSourceIndex;
     Next.Points[I] = P;
     return Change(MoveTemp(Next));
 }
@@ -469,12 +489,18 @@ bool FTrackDocument::InsertPoint(int32 I, FTrackKnot P)
 {
     if (I < 0 || I > Current.Points.Num()) return Fail(TEXT("Choose a valid insertion point."));
     FTrackDesign Next = Current;
-    P.SourceIndex = P.PavingSourceIndex = INDEX_NONE;
+    P.SourceIndex = INDEX_NONE;
     const int32 Count = Current.Points.Num();
-    if (Source && Count && (Current.bClosed || (I>0 && I<Count)))
+    if (Count && (Current.bClosed || (I>0 && I<Count)))
     {
-        const auto& Span = Current.Points[I ? I-1 : Count-1];
-        P.PavingSourceIndex = Span.SourceIndex!=INDEX_NONE ? Span.SourceIndex : Span.PavingSourceIndex;
+        if (Current.Venue==3)
+            for (int32 J=0; J<Count; ++J)
+                if (Next.Points[J].VenuePaving==ERoadFinish::Auto)
+                    Next.Points[J].VenuePaving=J%5==1 ? ERoadFinish::Worn : ERoadFinish::Asphalt;
+        const auto& Span = Next.Points[I ? I-1 : Count-1];
+        P.Paving=Span.Paving;
+        P.Strip=Span.Strip;
+        P.VenuePaving=Span.VenuePaving;
     }
     Next.Points.Insert(P,I);
     if (Next.PitSegment >= I) ++Next.PitSegment;
@@ -491,10 +517,34 @@ bool FTrackDocument::RemovePoint(int32 I)
     return Change(MoveTemp(Next));
 }
 
+bool FTrackDocument::SetPaving(const FTrackDesign& Draft)
+{
+    if (Current.Points.Num()!=Draft.Points.Num()) return Fail(TEXT("Reopen the surface editor."));
+    auto Next = Current;
+    Next.Paving = Draft.Paving;
+    Next.PatchSeed = Draft.PatchSeed;
+    Next.DressingSeed = Draft.DressingSeed;
+    for (int32 I=0; I<Next.Points.Num(); ++I)
+    {
+        Next.Points[I].Paving = Draft.Points[I].Paving;
+        Next.Points[I].Strip = Draft.Points[I].Strip;
+    }
+    return Change(MoveTemp(Next));
+}
+
 bool FTrackDocument::SetWidth(double Width)
 {
     FTrackDesign Next = Current;
     Next.Width = Width;
+    return Change(MoveTemp(Next));
+}
+
+bool FTrackDocument::SetTimingLine(TOptional<double> Station,double LengthM)
+{
+    if (Station.IsSet() && (!Current.bClosed || !(*Station>=0. && *Station<LengthM)))
+        return Fail(TEXT("Choose a point on a closed road."));
+    FTrackDesign Next = Current;
+    Next.StartDistance = Station;
     return Change(MoveTemp(Next));
 }
 
@@ -609,6 +659,35 @@ bool FTrackDocument::Import(const FString& Path)
         if (Length <= 0 || Length != Check.Length() || FMemory::Memcmp(Start,Check.Get(),Length))
             return Fail(TEXT("The circuit must contain valid UTF-8."));
     }
+    return Adopt(Text);
+}
+
+static const Stock::FLayout* StockLayout(const TCHAR* RouteId)
+{
+    if (RouteId)
+        for (const auto& Layout : Stock::Layouts)
+            if (FCString::Strcmp(Layout.Id,RouteId)==0) return &Layout;
+    return nullptr;
+}
+
+FTrackDocument::EStock FTrackDocument::StockMode(const TCHAR* RouteId)
+{
+    const auto* Layout=StockLayout(RouteId);
+    if (!Layout) return EStock::None;
+    return Layout->bPitProfile ? EStock::Inspect : EStock::Edit;
+}
+
+bool FTrackDocument::OpenStock(const TCHAR* RouteId)
+{
+    if (BeforeEdit.IsSet() || Dirty()) return Fail(TEXT("Save or revert your current draft first."));
+    const auto* Layout=StockLayout(RouteId);
+    if (!Layout) return Fail(TEXT("This layout has no editable road."));
+    return Adopt(Layout->Document);
+}
+
+// File imports and public factory designs share validation and source-field preservation.
+bool FTrackDocument::Adopt(const FString& Text)
+{
     Portable::FObject Candidate;
     FTrackDesign Design;
     if (!Portable::Decode(Text,Candidate,Design)) return Fail(TEXT("Choose a valid version 1 TrackLab circuit."));

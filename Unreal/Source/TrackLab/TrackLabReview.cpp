@@ -188,7 +188,7 @@ void ATrackLabDrive::RecordReview(double Dt)
     Frame.Speed = float(Car.SpeedMps);
     Frame.Film = Wetness;
     Frame.bRaining = bRaining;
-    D.bWet |= Wetness>0.f;
+    D.bWet |= bRaining || Wetness>0.f;
     const FVector Wind = Effects ? Effects->WindMps() : FVector::ZeroVector;
     Frame.WindX = int8(FMath::Clamp(Wind.X*16.,-127.,127.));
     Frame.WindY = int8(FMath::Clamp(Wind.Y*16.,-127.,127.));
@@ -431,6 +431,6 @@ void ATrackLabDrive::DrawReview(bool bSeek)
         }
         D.GatherSpray(Car.Spec.WheelRadius,IsValid(Rival) ? Rival->Car.Spec.WheelRadius : 0.);
         Weather->DrawReviewWeather(View,Motion,FVector(A.WindX,A.WindY,0.)/16.,A.Origin.Z*.01,
-                                   Review.Seconds,A.bRaining ? A.Film : 0.f,Backlight,D.Spray);
+                                   Review.Seconds,A.bRaining ? 1.f : 0.f,Backlight,D.Spray);
     }
 }

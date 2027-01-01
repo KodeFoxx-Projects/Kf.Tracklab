@@ -3,6 +3,9 @@
 Run this file with the same isolated -run=pythonscript profile as driving_range.py.
 Every graph is local to /Game/Inspection/Effects and uses no imported textures.
 """
+from pathlib import Path
+import runpy
+
 import unreal as u
 
 TARGET = '/Game/Inspection/Effects'
@@ -303,3 +306,4 @@ build('Skid',1.,u.BlendMode.BLEND_TRANSLUCENT)
 build('Transfer',1.,u.BlendMode.BLEND_TRANSLUCENT)
 build('Livery',1.,u.BlendMode.BLEND_OPAQUE)
 build('RacePlate',1.,u.BlendMode.BLEND_TRANSLUCENT)
+runpy.run_path(str(Path(__file__).with_name('lens_material.py')))

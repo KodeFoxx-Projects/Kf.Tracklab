@@ -63,7 +63,7 @@ VorbisQualityImprovements_License.txt Zlib_License.txt
 RUNTIME_SHA256 = "6fb5e1f6c3a6dc894fa6ff12713818da491f64bdb3b64f2420ee16595dfd31d7"
 # Only distribute the reviewed public export from export_brands.cs.
 CIRCUIT_SHA256 = "3f082d8c09a627af12544d7ed8197d7c08cbb278ffa7bd0e9cf46cfd559c6a22"
-PICKER_SHA256 = "5c50f564bc86faadcc8adb54eef7fd9ee64deaf1b55406da5061a8c3b74896f3"
+PICKER_SHA256 = "4c715bb9a4c98caa568b4a79d13b9b01fdb82a32ec26ba577175e13c47a7c2ca"
 PRIVATE_TEXT = re.compile(rb"(?i)(?:\b[a-z]:[\\/]|\\\\[\w.-]+\\|/(?:users|home)/|privatetracks|^Log\w+: )", re.M)
 
 
@@ -121,7 +121,7 @@ def runtime_notices(third_party: Path) -> bytes:
     return data
 
 
-def picker_data(catalogue: str) -> bytes:
+def picker_data(catalogue: str, stock: str) -> bytes:
     """Supply the four ODbL plan views as used in the picker, in east/south metres."""
     points = re.findall(r"\{(-?\d+),(-?\d+)\}", catalogue.partition("FPoint Points[] = {")[2])
     routes = {}
@@ -130,38 +130,62 @@ def picker_data(catalogue: str) -> bytes:
         if match:
             start, count = map(int, match.groups()[:2])
             routes[match[3]] = [[int(x), int(y)] for x, y in points[start:start+count]]
+    controls = {}
+    for key, quoted in re.findall(r'^    \{TEXT\("([A-Za-z0-9]+)"\), TEXT\((".+")\), (?:true|false)\},$', stock, re.M):
+        if key in routes:
+            road = json.loads(json.loads(quoted))["circuit"]
+            controls[key] = [{k: p[k] for k in ("x", "y", "radius", "elevation")} for p in road["points"]]
     data = json.dumps({
         "source": "© OpenStreetMap contributors https://www.openstreetmap.org/copyright",
         "licence": "ODbL 1.0 https://opendatacommons.org/licenses/odbl/1-0/",
         "eastSouthMetres": routes,
+        "workshopKnotsMetres": controls,
+        "elevation": "© Environment Agency 2022, OGL v3.0 https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
     }, ensure_ascii=False, separators=(",", ":"), sort_keys=True).encode("utf-8")
     if hashlib.sha256(data).hexdigest() != PICKER_SHA256:
         raise ValueError("Public circuit previews differ from the reviewed outlines")
     return data
 
 
-def check_gallery(catalogue: str, entries: list[str]) -> None:
+def check_interface(entries: list[str]) -> set[str]:
+    prefix = "TrackLab/Content/Inspection/Interface/"
+    expected = {prefix + cue + ".ogg" for cue in ("focus", "click", "back", "confirm")}
+    if {entry for entry in entries if entry.startswith(prefix)} != expected:
+        raise ValueError("Missing or unexpected interface audio in the UFS manifest")
+    return expected
+
+
+def check_gallery(catalogue: str, entries: list[str]) -> set[str]:
     prefix = "TrackLab/Content/CircuitCards/"
     required = {prefix + name for name in re.findall(r'TEXT\("(circuit-[0-9a-f]{16}\.png)"\)', catalogue)}
     if not required or {e for e in entries if e.startswith(prefix)} != required:
         raise ValueError("Circuit cards in the UFS manifest differ from the preview catalogue")
-    if "TrackLab/Content/Fonts/BarlowCondensed-SemiBoldItalic.ttf" not in entries:
+    font = "TrackLab/Content/Fonts/BarlowCondensed-SemiBoldItalic.ttf"
+    if font not in entries:
         raise ValueError("Missing Barlow Condensed in the UFS manifest")
+    return required | {font}
 
 
-def check_plugins(archive: Path, engine: Path, catalogue: str) -> None:
-    """Audit cooked plugins before discarding the UAT manifest from the public ZIP."""
-    manifest = archive / "Manifest_UFSFiles_Win64.txt"
+def manifest_entries(manifest: Path) -> list[str]:
     check_file(manifest)
-    entries = [line.partition("\t")[0].replace("\\", "/")
-               for line in manifest.read_text(encoding="utf-8-sig").splitlines()]
-    check_gallery(catalogue, entries)
+    return [line.partition("\t")[0].replace("\\", "/")
+            for line in manifest.read_text(encoding="utf-8-sig").splitlines()]
+
+
+def check_plugins(archive: Path, engine: Path, catalogue: str) -> set[str]:
+    """Audit cooked plugins and identify reviewed public files staged both ways."""
+    entries = manifest_entries(archive / "Manifest_UFSFiles_Win64.txt")
+    public = check_gallery(catalogue, entries) | check_interface(entries)
     # The wet cubemap is loaded by name and can be absent even when the map cooks.
     for sky in ("zwartkops_curve_afternoon_2k", "farmland_overcast_2k"):
         if f"TrackLab/Content/Inspection/Range/{sky}.uasset" not in entries:
             raise ValueError(f"Missing sky cubemap in the UFS manifest: {sky}")
     if "TrackLab/Content/Inspection/Radio/Recovery.pcm" not in entries:
         raise ValueError("Missing recovery radio in the UFS manifest")
+    if "TrackLab/Content/Inspection/Range/WorkshopRoad.uasset" not in entries:
+        raise ValueError("Missing surface picker material in the UFS manifest")
+    if "TrackLab/Content/Inspection/Effects/LensRain.uasset" not in entries:
+        raise ValueError("Missing rain lens material in the UFS manifest")
     rig = ("Chassis Bed WheelFL WheelFR WheelML WheelMR WheelRL WheelRR BeaconL BeaconR "
            "Boom BoomSleeve Extension Cylinder Piston Hoist Hinge Tip Hook Spreader Sling Clamp RatchetStrap")
     missing = {f"TrackLab/Content/Inspection/Racers/Flatbed/StaticMeshes/{part}.uasset"
@@ -200,6 +224,7 @@ def check_plugins(archive: Path, engine: Path, catalogue: str) -> None:
     if rejected:
         raise ValueError("Remove development or restricted plugins before packaging: " + ", ".join(sorted(rejected)))
     print(f"Checked {len(descriptors)} plugin descriptors including content owners")
+    return public.intersection(manifest_entries(archive / "Manifest_NonUFSFiles_Win64.txt"))
 
 
 def collect(archive: Path, project: Path, engine: Path, revision: str) -> dict[str, Path | bytes]:
@@ -209,6 +234,11 @@ def collect(archive: Path, project: Path, engine: Path, revision: str) -> dict[s
     if not re.fullmatch(r"\d+(?:\.\d+){1,3}", version):
         raise ValueError("Invalid version in release metadata")
 
+    if is_link(archive.lstat()):
+        raise ValueError("Linked archive directories are forbidden")
+    catalogue = (project / "Unreal/Source/TrackLab/VenueCatalogue.inl").read_text(encoding="utf-8-sig")
+    copies = check_plugins(archive, engine, catalogue)
+    allowed = PAYLOAD | copies
     files: dict[str, Path | bytes] = {}
     pending = [archive]
     while pending:
@@ -218,12 +248,21 @@ def collect(archive: Path, project: Path, engine: Path, revision: str) -> dict[s
         for path in folder.iterdir():
             name = path.relative_to(archive).as_posix()
             if stat.S_ISDIR(path.lstat().st_mode):
-                if not any(entry.startswith(name + "/") for entry in PAYLOAD):
+                if not any(entry.startswith(name + "/") for entry in allowed):
                     raise ValueError("Unexpected archive directory, use a fresh UAT archive")
                 pending.append(path)
                 continue
             check_file(path)
             if name in OMIT:
+                continue
+            # UAT can also stage a loose copy of a packed RuntimeDependency.
+            # Only discard dual-listed files identical to the exact public source.
+            if name in copies:
+                source_dir = path.parent.name
+                source = project / "Assets" / ("" if source_dir == "Fonts" else source_dir) / path.name
+                check_file(source)
+                if path.stat().st_size != source.stat().st_size or path.read_bytes() != source.read_bytes():
+                    raise ValueError("Loose runtime copy differs from its public source")
                 continue
             if name not in PAYLOAD:
                 raise ValueError("Unexpected archive file, use a fresh UAT archive")
@@ -231,15 +270,14 @@ def collect(archive: Path, project: Path, engine: Path, revision: str) -> dict[s
     missing = PAYLOAD.difference(files)
     if missing:
         raise ValueError("Incomplete UAT archive, missing " + ", ".join(sorted(missing)))
-    catalogue = (project / "Unreal/Source/TrackLab/VenueCatalogue.inl").read_text(encoding="utf-8-sig")
-    check_plugins(archive, engine, catalogue)
+    stock = (project / "Unreal/Source/TrackLab/StockRoutes.inl").read_text(encoding="utf-8-sig")
 
     files.update({
         "README.md": project / "docs/Unreal-Preview-Windows.md",
         "LICENSE": project / "LICENSE",
         "Unreal-Preview-Credits.md": project / "docs/Unreal-Preview-Credits.md",
         "brands-hatch.json": project / ".tools/brands-hatch.json",
-        "british-outlines.json": picker_data(catalogue),
+        "british-outlines.json": picker_data(catalogue, stock),
         "BUILD.txt": f"TrackLab {version}\nWindows x64 Shipping\nRevision {revision.lower()}\n".encode(),
     })
     third_party = engine / "Engine/Source/ThirdParty"

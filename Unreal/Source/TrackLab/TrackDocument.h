@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Async/Future.h"
+#include "WorkshopPaving.h"
 
 class FJsonObject;
 
@@ -17,7 +18,8 @@ struct FTrackKnot
     int32 SourceIndex = INDEX_NONE;
     ETrackKerb Kerb = ETrackKerb::Auto;
     // A split inherits the old span's finish, never the corner's hardware.
-    int32 PavingSourceIndex = INDEX_NONE;
+    ERoadFinish Paving = ERoadFinish::Auto, VenuePaving = ERoadFinish::Auto;
+    ERoadStrip Strip = ERoadStrip::Full;
     bool operator==(const FTrackKnot&) const = default;
 };
 
@@ -28,7 +30,21 @@ struct FTrackDesign
     bool bClosed = true;
     TArray<FTrackKnot> Points;
     int32 PitSegment = INDEX_NONE;
+    TOptional<double> StartDistance; // metres from the first fitted apex, independent of pit placement
     bool bAutoKerbs = true;
+    ERoadFinish Paving = ERoadFinish::Auto, VenuePaving = ERoadFinish::Auto;
+    uint8 PatchSeed = 0, DressingSeed = 0, Venue = 10, LandSeed = 0;
+    int32 Dressing() const { return LandSeed+17*Venue+DressingSeed; }
+    ERoadFinish Base(int32 I,double South,double BankDegrees) const
+    {
+        return Paving!=ERoadFinish::Auto ? Paving :
+            TrackLab::Paving::Base(Venue,VenuePaving,Points[I].VenuePaving,I,South,BankDegrees);
+    }
+    ERoadFinish Finish(int32 I,double South,double BankDegrees,double Station,double U) const
+    {
+        return TrackLab::Paving::At(Base(I,South,BankDegrees),Points[I].Paving,Points[I].Strip,
+                                    Station,U,PatchSeed+256*Venue);
+    }
     bool operator==(const FTrackDesign& Other) const;
 };
 
@@ -47,8 +63,10 @@ public:
     bool InsertPoint(int32 I, FTrackKnot P);
     bool RemovePoint(int32 I);
     bool SetWidth(double Width);
+    bool SetPaving(const FTrackDesign& Draft);
     bool SetAutoKerbs(bool bEnabled);
     bool SetClosed(bool bClosed);
+    bool SetTimingLine(TOptional<double> Station,double LengthM);
     bool Rename(const FString& Name);
     void BeginEdit();
     void CommitEdit();
@@ -58,6 +76,9 @@ public:
     void Cancel();
     bool ListFiles(const FString& Directory, TArray<FString>& Files);
     bool Import(const FString& Path);
+    enum class EStock { None, Inspect, Edit };
+    static EStock StockMode(const TCHAR* RouteId);
+    bool OpenStock(const TCHAR* RouteId);
     bool ExportNew(const FString& Path);
 
 private:
@@ -67,6 +88,7 @@ private:
     TSharedPtr<FJsonObject> Source;
     FString LastError;
     bool Fail(const TCHAR* Reason);
+    bool Adopt(const FString& Text);
     bool Change(FTrackDesign Next);
     void Remember(FTrackDesign Previous);
 };

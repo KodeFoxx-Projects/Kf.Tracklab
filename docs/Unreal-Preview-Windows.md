@@ -73,11 +73,21 @@ While driving Indy or GP yourself, press **G** or pause and choose **Call flatbe
 
 While driving, **M** toggles mute and `[` and `]` change the volume in five-point steps. **Settings** keeps **Volume** and **Sound** separate. Raising the volume leaves mute engaged. The active driver keeps these settings across cars.
 
+Select **Settings → Cameras → Drops** to enable or disable rain beads on the lens for the current driver. Low effects hides them. This choice leaves road water and spray unchanged.
+
 Select **Settings** to change the theme or FPS counter. Choose **Controller** to set **Rumble** (off by default), then choose **Axis** to tune steering, LT or RT. **Dead zone** ignores movement near rest. **Full at** sets the travel needed for maximum input. A **Curve** above 1 softens small inputs. Use **Measure drift** with the control released for two seconds, then review and apply the suggestion or press Back. **Reset this axis** leaves the other two controls alone. This local profile applies across pads.
 
 If the controller disconnects while driving, reconnect it, centre the stick and release the triggers and buttons before resuming. The keyboard can take over.
 
 ## Workshop
+
+Choose **Track**, enlarge a layout, then press **E** or gamepad **X** to open a copy. Editing a factory circuit leaves the original intact. Custom pit layouts offer **Inspect copy**. If the editor has unfinished changes, **Resume draft** takes you back to them. Save or revert before opening another road.
+
+**Surface** or **S** opens a draft. Pick a section on the diagram or step with PgUp/PgDn or LB/RB. Choose a circuit finish, then leave each section on Inherit or choose a separate finish. Change the full width or just the left, centre or right strip in the direction of travel. Shuffle repairs to change repair positions. Shuffle look to vary the dressing. **Apply** makes one undoable change. Esc or B cancels the draft.
+
+Open **Road** and focus **Timing line** on a closed layout with a grid. Click the road or use Left/Right for 10 m steps. Hold Shift or LT for 1 m. Space or X sets the line at the selected point. Delete or Y returns to automatic placement. Turn numbers start after the line. Straight control points remain selectable.
+
+In a test drive, **V** or D-pad Up switches between dry and a fixed water film and restarts timing. Complete a warm-up before the first timed crossing. A reverse or shortcut invalidates the run. Test times stay in the current drive.
 
 The corner markers select the control points of the current design. Use **Draw** to place new points. Click the first point to close a loop. Right-drag to pan and use the wheel to zoom. **Fit** or **Home** brings the whole circuit back. **Position** edits the coordinates, **Road** edits the shared width and **Move** offers radius, elevation, banking and local width. Hold **Shift** or **LT** for fine adjustment.
 

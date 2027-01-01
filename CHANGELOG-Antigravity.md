@@ -4,6 +4,8 @@ Separate record of changes implemented, verified and published from Antigravity 
 
 ## TrackLab 0.8 · Development handover
 
+Codex handover. Published [Windows Preview 4](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/340#issuecomment-8291743868) at 2791931. New source opens 40 factory roads, restores surface drafts, fitted turn selection, timing-line placement and flying laps. Added per-driver camera rain, independent shower and road film, four interface cues and strict checks for staged duplicate files. Compared the tagged Godot editor and weather with Windows Unreal, 31 automation checks and isolated profile runs. Physical controls, listening, frame budgets, scenery parity and Mac remain open. #327 #331 #332 #333 #337 #338 #340 #356.
+
 Codex handover. Restored the translucent driving HUD, manual and guided splits, tyre and pedal readings, and the original italic Barlow face. Browse 21 venues with 40 route cards and one test pad, edit over terrain, follow new braking boards and preview a lap. Added volumetric lighting and rain and tyre spray during instant review. Windows Development passed 30 checks, nine picker captures, 14 editor captures and a 28-frame review comparison. Only Brands Hatch Indy and GP are playable from the gallery. (#327, #331, #332, #336, #337, #338, #339, #356)
 
 Codex handover. Quick drive offers Solo or Rival before a Brands start. Sector flags warn of slow cars, blocked track and wrong-way driving. The GT cabin has a fixed driver. Windows Development passed 29 Unreal checks, four grid cases, two flag scenarios and the review probe. The return probe measures arrival separately from neutral roll. Driver steering and manual pad checks remain open. (#325, #328, #334, #336, #339)

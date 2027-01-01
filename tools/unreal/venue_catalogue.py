@@ -1,7 +1,9 @@
 """Generate the native stock preview table using only public stock circuits.
 
 Run from the repository root with a matching .NET SDK. The temporary console
-application links the simulation core, not the Godot editor or its storage APIs.
+application links the simulation core and the versioned document serializer.
+It uses only the editor's static list of factory designs. No profiles, user
+files, caches or saved layouts are enumerated or imported.
 """
 import argparse
 import json
@@ -26,6 +28,12 @@ def between(source,start,end):
 def program():
     # Keep the canonical order, labels, closures, turn semantics and image keys.
     layouts=(EDITOR/'VenueLayouts.cs').read_text('utf-8-sig')
+    # Match the public portable circuit serializer without constructing a
+    # profile, touching a user directory or emitting intermediate save files.
+    store=(ROOT/'Storage/ProjectStore.cs').read_text('utf-8-sig')
+    serializer=between(store,'private sealed class SpeedwayJson','private static bool IsFileError')
+    project=between(store,'private sealed record Project(',');')+');'
+    version=between(store,'private const int Version =',';')+';'
     cards=(EDITOR/'CircuitCards.cs').read_text('utf-8-sig')
     cache=(EDITOR/'PostcardCache.cs').read_text('utf-8-sig')
     stock=between(layouts,'readonly Circuit[] airfield','readonly record struct VenueRoute')
@@ -39,18 +47,22 @@ def program():
     return '''using System.Numerics;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 using System.Security.Cryptography;
 namespace TrackLab;
 sealed class Stock
 {
     readonly Circuit[] examples=Examples.All();
-    '''+stock+key+'''
+    '''+stock+key+project+version+serializer+'''
     public static void Main()=>new Stock().Export();
     void Export()
     {
         string VenueKey(Circuit c)=>c.VenueId??"local-"+Convert.ToHexString(
             SHA256.HashData(Encoding.UTF8.GetBytes(c.Name.Trim().Normalize().ToUpperInvariant())));
         var venues=new List<object>();
+        var options=CreateOptions();
+        options.WriteIndented=false;
         foreach(var group in StockCircuits.GroupBy(VenueKey).OrderBy(g=>g.First().VenueName??g.First().Name,StringComparer.OrdinalIgnoreCase))
         {
             var source=group.First();
@@ -71,7 +83,8 @@ sealed class Stock
                     if(Vector2.Distance(road[0],road[^1])>.01f) throw new InvalidDataException(c.Name);
                     road=road.Skip(origin).Concat(road.Skip(1).Take(origin)).ToArray();
                 }
-                routes.Add(new { c.Name,caption,turns,c.Width,c.Closed,km=l.Length/1000f,
+                var document=JsonSerializer.Serialize(new Project(Version,c),options);
+                routes.Add(new { document,c.Name,caption,turns,c.Width,c.Closed,km=l.Length/1000f,
                     tint,card=$"circuit-{Key(c):x16}.png",points=road.Select(p=>new[]{p.X,p.Y}) });
                 ++i;
             }
@@ -142,6 +155,7 @@ def simplify(road):
 def generate(data):
     q=lambda value: 'TEXT('+json.dumps(value,ensure_ascii=False)+')'
     sites,routes,points,files=[],[],[],set()
+    designs=[]
     # Keep existing runtime IDs stable. Other canonical course names become
     # tokens independent of gallery positions, translations and image keys.
     legacy={'Brands Hatch Indy':'Indy','Brands Hatch GP':'GP'}
@@ -169,6 +183,16 @@ def generate(data):
             if not route_id or route_id.casefold() in ids:
                 raise ValueError(f'Invalid or repeated layout ID {name}')
             ids.add(route_id.casefold())
+            if card:
+                # Keep the original display names in the same readable UTF-8 as
+                # the gallery. The JSON is data inside a C++ string literal.
+                payload=json.loads(layout['document'])
+                document=json.dumps(payload,ensure_ascii=False,separators=(',',':'),allow_nan=False)
+                original=payload['circuit']
+                if original['name']!=name or len(document)>15000 or not re.fullmatch('[A-Za-z0-9]+',route_id):
+                    raise ValueError(f'Check native stock document {name}')
+                protected='true' if 'pitEntryDistance' in original else 'false'
+                designs.append('    {'+q(route_id)+', '+q(document)+', '+protected+'},')
             caption=layout['caption']
             fields=[q(name),q(caption),q(card),str(round(layout['km']*1000)),str(turns),
                     str(float(layout['Width']))+'f',closed,free,str(len(points)),str(len(shape)),'0x'+layout['tint'],q(route_id)]
@@ -176,7 +200,14 @@ def generate(data):
             points.extend(shape)
     path=['    '+','.join('{'+f'{x},{y}'+'}' for x,y in points[i:i+10])+',' for i in range(0,len(points),10)]
     print(f'{len(sites)} venues, {len(routes)} routes, {len(files)} stock PNGs, {len(points)} vertices')
-    return '\n'.join(['// Generated by venue_catalogue.py from the stock circuits. Preview points in metres, Y south.',
+    workshop='\n'.join([
+        '// Generated by venue_catalogue.py from public factory circuits. No profile or save file inputs.',
+        '// Brands Hatch and Donington Park map data © OpenStreetMap contributors, ODbL 1.0.',
+        '// Elevations © Environment Agency 2022, OGL v3.0. See docs/British-Circuits.md.',
+        '#pragma once','namespace TrackLab::Stock','{',
+        'struct FLayout { const TCHAR *Id, *Document; bool bPitProfile; };',
+        'inline constexpr FLayout Layouts[] = {',*designs,'};','}',''])
+    return workshop,'\n'.join(['// Generated by venue_catalogue.py from the stock circuits. Preview points in metres, Y south.',
         '// Brands Hatch and Donington Park map data © OpenStreetMap contributors, ODbL 1.0.',
         '// See https://www.openstreetmap.org/copyright and docs/British-Circuits.md.',
         '#pragma once','namespace TrackLab::Venues','{',
@@ -206,9 +237,10 @@ if __name__=='__main__':
     if args.output.resolve().is_relative_to(cache):
         cache=args.output.resolve().parent
     cache.mkdir(parents=True,exist_ok=True)
-    table=generate(collect(cache))
-    if args.check:
-        if args.output.read_text('utf-8-sig')!=table:
-            raise SystemExit('Regenerate the venue catalogue')
-    else:
-        args.output.write_bytes(table.encode('utf-8'))
+    workshop,table=generate(collect(cache))
+    for target,data in ((args.output,table),(args.output.with_name('StockRoutes.inl'),workshop)):
+        if args.check:
+            if target.read_text('utf-8-sig')!=data:
+                raise SystemExit('Regenerate '+target.name)
+        else:
+            target.write_bytes(data.encode('utf-8'))

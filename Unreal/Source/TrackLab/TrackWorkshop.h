@@ -2,6 +2,9 @@
 
 #include "CoreMinimal.h"
 #include "TrackDocument.h"
+#include "UObject/StrongObjectPtr.h"
+
+class UTexture2D;
 
 class AHUD;
 class ACameraActor;
@@ -18,9 +21,14 @@ public:
     bool HasUnsavedChanges() const { return Document.Dirty(); }
     void Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDrive& Run, float Width, float Height);
     void Close();
+    void OpenStock(const TCHAR* RouteId);
 
 private:
-    enum class EDialog { None, Files, Open, Loading, New, Revert };
+    enum class EDialog { None, Files, Open, Loading, New, Revert, Paving };
+    FTrackDesign Draft;
+    TArray<int32> Starts;
+    TStrongObjectPtr<UTexture2D> SurfaceImage;
+    int32 Section = 0, SurfaceRow = 0, SurfaceAction = 3;
     FTrackDocument Document;
     FTrackLoad Load;
     TWeakObjectPtr<APlayerController> Active;
@@ -38,7 +46,8 @@ private:
     bool bPan = false, bTilt = false, bFit = true, bGrid = false, bPins = true;
     bool bPreview = false, bPaused = false;
     double PreviewM = 0.;
-    FVector2D DragOffset{}, Centre{}, PanAnchor{}, LastClick{-100.,-100.};
+    bool bDragMoved = false;
+    FVector2D DragGrab{}, DragOffset{}, Centre{}, PanAnchor{}, LastClick{-100.,-100.};
     double Zoom = 1., ViewWidth = 720., ClickTime = -1., NextRebuild = 0.;
     bool bPlayable = false;
     void TestDrive(bool bStart);

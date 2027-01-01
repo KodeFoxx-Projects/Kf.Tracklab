@@ -6,6 +6,8 @@ TrackLab's own software is distributed under the MIT License. See the accompanyi
 
 The TrackLab team created the startup illustration, racing meshes, damage studies, pit crew and tools, pit buildings, barriers, wildlife, track shaders and particle effects. The driving preview synthesizes engine, shift, tyre, road, spray, collision and pit service sounds in real time.
 
+The Workshop and selectors use four effects from Kenney’s [Interface Sounds 1.0](https://kenney.nl/assets/interface-sounds), released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). TrackLab trimmed, pitched down, levelled and faded click_005 for focus, switch_004 for selection, switch_006 for Back and confirmation_001 for successful actions. The game decodes these 32 kHz mono Vorbis clips locally.
+
 TrackLab wrote the three flatbed radio calls and rendered them locally with Piper using [John](https://huggingface.co/rhasspy/piper-voices/blob/58a8b9408e89ae616f72cdef2df05ebce43aa58d/en/en_US/john/medium/MODEL_CARD), a [public-domain voice by Bryce Beattie](https://brycebeattie.com/files/tts/). The team trimmed, levelled and resampled the recordings to 16 kHz mono. The player includes the stop advice from the Pit bank and the dispatch and loading confirmations from the Impact bank. No voice model or speech synthesis software ships with the game.
 
 Optional sponsor labels use typeset text on the vehicle. Vehicle, circuit and selectable sponsor names identify the subjects represented. Their respective owners retain rights to their names and marks. This independent simulation has no official affiliation or endorsement.
@@ -30,9 +32,9 @@ This product includes software developed by the OpenSSL Project for use in the O
 
 ## Circuit gallery, Brands Hatch and Donington Park
 
-TrackLab rendered the gallery images in its original circuit editor. The outlines show the fitted routes. Brands Hatch Indy and GP can be driven in this preview. Donington National and GP appear in the gallery.
+TrackLab rendered the gallery images in its original circuit editor. The outlines show the fitted routes. Brands Hatch Indy and GP can be driven in this preview. The Workshop can open copies of Donington National and GP.
 
-Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). The fitted and resampled circuit coordinates are available under the [Open Database Licence 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The accompanying `brands-hatch.json` contains both Brands Hatch driving layouts. `british-outlines.json` contains the exact gallery outlines for those two routes and both Donington Park routes. Coordinates are local metres east and south from 51.36032° N, 0.26032° E at Brands Hatch and 52.82971° N, 1.37867° W at Donington Park.
+Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). The fitted and resampled circuit coordinates are available under the [Open Database Licence 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The accompanying `brands-hatch.json` contains both Brands Hatch driving layouts. `british-outlines.json` contains the exact gallery outlines and original control points (x, y, bend radius, local elevation) for those two routes and both Donington Park routes. Coordinates are local metres east and south from 51.36032° N, 0.26032° E at Brands Hatch and 52.82971° N, 1.37867° W at Donington Park.
 
 Elevation samples come from the Environment Agency's 2022 LIDAR Composite Digital Terrain Model, 1 m, tiles TQ5560 (Brands Hatch) and SK4025 (Donington Park), available from the [Defra survey portal](https://environment.data.gov.uk/survey). TrackLab converted heights to a local datum and interpolated them along the fitted road.
 

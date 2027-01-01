@@ -257,7 +257,7 @@ void ATrackLabEffects::Strike(const TrackLab::FRaceImpact& Hit, double GroundM, 
         Time,Hit.AbsorbedJ,Sparks.Particles.Num(),Chips.Particles.Num(),Wet);
 }
 
-void ATrackLabEffects::Shower(const FTransform& CameraPose, double GroundM, double Dt, double Wet)
+void ATrackLabEffects::Shower(const FTransform& CameraPose, double GroundM, double Dt, bool bShowRain)
 {
     const FVector Eye = CameraPose.GetLocation()*.01;
     const FVector Forward = CameraPose.GetUnitAxis(EAxis::X);
@@ -267,7 +267,7 @@ void ATrackLabEffects::Shower(const FTransform& CameraPose, double GroundM, doub
     const FVector Motion = bCut ? FVector::ZeroVector : (Eye-LastEye)/Dt;
     LastEye = Eye;
     bHasEye = true;
-    const int32 Count = FMath::RoundToInt(Wet*(Rain.Points.Num()/4));
+    const int32 Count = bShowRain ? Rain.Points.Num()/4 : 0;
     if (bCut) Rain.Particles.Reset();
     if (Count<Rain.Particles.Num()) Rain.Particles.SetNum(Count,EAllowShrinking::No);
     while (Rain.Particles.Num()<Count)
@@ -294,7 +294,7 @@ void ATrackLabEffects::Shower(const FTransform& CameraPose, double GroundM, doub
 }
 
 void ATrackLabEffects::Step(const TrackLab::FRaceDynamics& Car, const FTransform& CameraPose,
-                            double GroundM, double Dt, float Wetness,
+                            double GroundM, double Dt, float Wetness, bool bShowRain,
                             const TrackLab::FRaceDynamics* Rival, double RivalGroundM)
 {
     if (Dt<=0. || !FMath::IsFinite(Dt) || !FMath::IsFinite(Wetness) || CameraPose.ContainsNaN()) return;
@@ -314,7 +314,8 @@ void ATrackLabEffects::Step(const TrackLab::FRaceDynamics& Car, const FTransform
         for (const auto& Hit : Rival->Impacts) if (!Hit.bVehicle) Strike(Hit,RivalGroundM,Wet);
         Wheels(*Rival,RivalGroundM,Dt,Wet,4);
     }
-    Shower(CameraPose,GroundM,Dt,Wet);
+    // Air clears immediately. The wet contact patches still throw spray.
+    Shower(CameraPose,GroundM,Dt,bShowRain);
     const FVector Right = CameraPose.GetUnitAxis(EAxis::Y);
     const FVector Up = CameraPose.GetUnitAxis(EAxis::Z);
     const FVector Forward = CameraPose.GetUnitAxis(EAxis::X);

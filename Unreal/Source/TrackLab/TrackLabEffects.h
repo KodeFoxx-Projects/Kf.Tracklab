@@ -19,7 +19,7 @@ public:
     virtual void BeginPlay() override;
     void ResetEffects();
     void Step(const TrackLab::FRaceDynamics& Car, const FTransform& CameraPose,
-              double GroundM, double Dt, float Wetness,
+              double GroundM, double Dt, float Wetness, bool bShowRain,
               const TrackLab::FRaceDynamics* Rival = nullptr, double RivalGroundM = 0.);
     FVector WindMps() const { return Wind; }
 
@@ -69,6 +69,6 @@ private:
     double ScrapeJ[8]{};
     void Wheels(const TrackLab::FRaceDynamics& Car, double GroundM, double Dt, double Wet, int32 First);
     void Strike(const TrackLab::FRaceImpact& Hit, double GroundM, double Wet);
-    void Shower(const FTransform& CameraPose, double GroundM, double Dt, double Wet);
+    void Shower(const FTransform& CameraPose, double GroundM, double Dt, bool bShowRain);
     void Advance(FBatch& Batch, double Dt, double Drag, double Gravity, double Bounce);
 };

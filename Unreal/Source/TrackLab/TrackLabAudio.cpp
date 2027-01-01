@@ -1,5 +1,9 @@
 #include "TrackLabAudio.h"
 #include "LocalProfile.h"
+#include "Decoders/VorbisAudioInfo.h"
+#include "Interfaces/IAudioFormat.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 
 #include "TrackLabDrive.h"
 #include "TrackLabPitCrew.h"
@@ -19,6 +23,73 @@
 
 namespace TrackLab::MotorAudio
 {
+// Menu input is edge-triggered on the game thread. Coalesce simultaneous
+// events and let a confirmation or a back action supersede a focus change.
+void FMenuEvents::Offer(EMenuCue Cue, double Volume, double Now)
+{
+    if (Volume<=0.)
+    {
+        if (Level>0.) ++Epoch;
+        Level = NextFocus = NextAction = 0.;
+        Pending = EMenuCue::Silent;
+        return;
+    }
+    Level = Volume;
+    if (Cue<=Pending || Cue>=EMenuCue::Count) return;
+    if (Cue==EMenuCue::Focus)
+    {
+        if (Now<NextFocus) return;
+        NextFocus = Now+.145;
+    }
+    else
+    {
+        if (Now<NextAction && Cue==EMenuCue::Click) return;
+        NextAction = Now+.063;
+        NextFocus = Now+.228;
+    }
+    Pending = Cue;
+}
+
+void FMenuVoice::Mix(const FMenuEvents& Events, const TArray<int16>* Clips, int16* Samples, int32 Frames)
+{
+    // Never resume an interrupted cue after mute or focus loss, even if the
+    // player returned between audio callbacks. The motor can stay paused.
+    if (Epoch!=Events.Epoch || Events.Level<=0.)
+    {
+        *this = {};
+        Epoch = Events.Epoch;
+    }
+    if (Events.Level<=0.) return;
+    if (Events.Pending!=EMenuCue::Silent)
+    {
+        Active = Events.Pending;
+        Tail = Last;
+        Frame = 0;
+    }
+    if (Active==EMenuCue::Silent) return;
+    const int32 Slot = int32(Active)-1;
+    const auto& Clip = Clips[Slot];
+    constexpr double Levels[] = {.14,.30,.29,.17};
+    static_assert(UE_ARRAY_COUNT(Levels)==MenuClipCount);
+    const double Scale = Events.Level*.8*Levels[Slot];
+    static_assert(Rate==48000);
+    for (int32 I=0; I<Frames; ++I,++Frame)
+    {
+        // Original mono clips are 32 kHz. Blend the previous tail out over
+        // 2 ms and fit the cue into the remaining headroom of each channel.
+        const int32 K = Frame*2/3;
+        if (K+1>=Clip.Num()) { Active=EMenuCue::Silent; Last=0.; return; }
+        const double Sample = Clip[K]+(Clip[K+1]-Clip[K])*((Frame*2)%3/3.);
+        const double Fade = (std::min)(1.,(Frame+1)/96.);
+        Last = Tail*(1.-Fade)+Sample*Scale*Fade;
+        for (int32 S=0; S<2; ++S)
+        {
+            int16& Current = Samples[2*I+S];
+            Current = int16(Current+Last*(1.-std::abs(int(Current))/32768.));
+        }
+    }
+}
+
 static double Unit(double X) { return std::clamp(X, 0., 1.); }
 
 FControls FControls::Read(const FRaceDynamics& Car, int32 Count, bool bCabin, double Level)
@@ -401,6 +472,41 @@ void UTrackLabMotorWave::LoadRadio()
     }
 }
 
+void UTrackLabMotorWave::LoadMenuCues()
+{
+    // Only the four reviewed CC0 effects are staged. Missing optional clips
+    // leave the corresponding action silent, independently of car and radio.
+    LoadVorbisLibraries();
+    const FString Root = FPlatformProperties::RequiresCookedData() ?
+        FPaths::ProjectContentDir()/TEXT("Inspection/Interface") : FPaths::ProjectDir()/TEXT("../Assets/Interface");
+    const TCHAR* Names[] = {TEXT("focus.ogg"),TEXT("click.ogg"),TEXT("back.ogg"),TEXT("confirm.ogg")};
+    static_assert(UE_ARRAY_COUNT(Names)==UE_ARRAY_COUNT(MenuClips));
+    for (int32 I=0; I<UE_ARRAY_COUNT(Names); ++I)
+    {
+        TArray<uint8> Data;
+        const FString File = Root/Names[I];
+        if (!FFileHelper::LoadFileToArray(Data,*File) || Data.IsEmpty() || Data.Num()>8192) continue;
+        FVorbisAudioInfo Decoder;
+        FSoundQualityInfo Info{};
+        if (!Decoder.ReadCompressedInfo(Data.GetData(),Data.Num(),&Info) ||
+            Info.SampleRate!=32000 || Info.NumChannels!=1 || Info.SampleDataSize<4 ||
+            Info.SampleDataSize>32000 || Info.SampleDataSize%2) continue;
+        MenuClips[I].SetNumZeroed(Info.SampleDataSize/2);
+        Decoder.ReadCompressedData(reinterpret_cast<uint8*>(MenuClips[I].GetData()),false,Info.SampleDataSize);
+    }
+#if !UE_BUILD_SHIPPING
+    for (int32 I=0; I<UE_ARRAY_COUNT(Names); ++I)
+        if (!MenuClips[I].ContainsByPredicate([](int16 Value){ return Value!=0; }))
+            UE_LOG(LogTemp, Warning, TEXT("Missing or silent interface cue: %s"),Names[I]);
+#endif
+}
+
+void UTrackLabMotorWave::SetMenu(TrackLab::EMenuCue Cue,double Level)
+{
+    FScopeLock Lock(&Guard);
+    MenuEvents.Offer(Cue,Level,FPlatformTime::Seconds());
+}
+
 void UTrackLabMotorWave::Announce(TrackLab::ERecoveryCue Cue)
 {
     FScopeLock Lock(&Guard);
@@ -443,15 +549,26 @@ int32 UTrackLabMotorWave::OnGeneratePCMAudio(TArray<uint8>& OutAudio, int32 NumS
     // Nothing below reads live actor or physics state on the audio thread.
     TrackLab::MotorAudio::FControls Snapshot;
     TrackLab::MotorAudio::FStrikes Events;
+    TrackLab::MotorAudio::FMenuEvents Menu;
     {
         FScopeLock Lock(&Guard);
         Snapshot = Target;
         Events = Pending;
         Pending = {};
+        Menu = MenuEvents;
+        MenuEvents.Pending = TrackLab::EMenuCue::Silent;
     }
     OutAudio.SetNumUninitialized(NumSamples * int32(sizeof(int16)));
     int16* Samples = reinterpret_cast<int16*>(OutAudio.GetData());
     Generator.Render(Snapshot, Events, Samples, NumSamples / 2, Speech.Num() ? Speech.GetData() : nullptr);
+    // One slot per clip. A focus tick must not cut off a confirmation or
+    // the second impulse of a switch. Retriggering the same clip replaces it.
+    for (int32 I=0; I<TrackLab::MenuClipCount; ++I)
+    {
+        auto Event = Menu;
+        if (int32(Menu.Pending)!=I+1) Event.Pending=TrackLab::EMenuCue::Silent;
+        MenuVoices[I].Mix(Event,MenuClips,Samples,NumSamples/2);
+    }
     if (NumSamples % 2) Samples[NumSamples - 1] = 0;
     return NumSamples;
 }
@@ -472,6 +589,7 @@ void ATrackLabAudio::LoadPreferences()
     GConfig->GetBool(TEXT("TrackLab.Audio"), TEXT("Muted"), bMuted, TrackLab::ProfileSettings());
     GConfig->GetInt(TEXT("TrackLab.Audio"), TEXT("Volume"), Volume, TrackLab::ProfileSettings());
     Volume = FMath::Clamp(Volume, 0, 100);
+    MenuCue(TrackLab::EMenuCue::Silent);
 }
 
 void ATrackLabAudio::Follow(ATrackLabDrive* Source)
@@ -482,11 +600,25 @@ void ATrackLabAudio::Follow(ATrackLabDrive* Source)
     if (!GetWorld()->AllowAudioPlayback()) return;
     Wave = NewObject<UTrackLabMotorWave>(this);
     Wave->LoadRadio();
+    const TCHAR* Args = FCommandLine::Get();
+    bMenuEnabled = !FApp::IsUnattended() && !Source->bTelemetry && !FParse::Param(Args,TEXT("NoSound")) &&
+        !FParse::Param(Args,TEXT("TrackLabUITest")) && !FParse::Param(Args,TEXT("RenderOffScreen")) &&
+        !FParse::Param(Args,TEXT("TrackLabBenchmark")) && !FParse::Param(Args,TEXT("TrackLabPreviewCheck"));
+    if (bMenuEnabled) Wave->LoadMenuCues();
     Wave->NumChannels = 2;
     Wave->SetSampleRate(TrackLab::MotorAudio::Rate);
     Wave->Duration = INDEFINITELY_LOOPING_DURATION;
     Speaker->SetSound(Wave);
     Speaker->Play();
+}
+
+void ATrackLabAudio::MenuCue(TrackLab::EMenuCue Cue)
+{
+    if (!Wave || !bMenuEnabled) return;
+    const double Level = !bMuted && FApp::HasFocus() && Vehicle.IsValid() && !Vehicle->bPadLost ? Volume*.01 : 0.;
+    if (MenuLevel==Level && Cue==TrackLab::EMenuCue::Silent) return;
+    MenuLevel = Level;
+    Wave->SetMenu(Cue,Level);
 }
 
 void ATrackLabAudio::Tick(float DeltaSeconds)
@@ -502,6 +634,7 @@ void ATrackLabAudio::Tick(float DeltaSeconds)
         if (PC->WasInputKeyJustPressed(EKeys::RightBracket)) AdjustVolume(5);
     }
     if (!Wave) return;
+    MenuCue(TrackLab::EMenuCue::Silent);
     if (!bActive || bMuted || Volume == 0)
     {
         Wave->Update({});
@@ -580,12 +713,14 @@ void ATrackLabAudio::AdjustVolume(int32 DeltaPercent)
 {
     Volume = FMath::Clamp(Volume + DeltaPercent, 0, 100);
     SaveLevels();
+    MenuCue(TrackLab::EMenuCue::Silent);
 }
 
 void ATrackLabAudio::ToggleMute()
 {
     bMuted = !bMuted;
     SaveLevels();
+    MenuCue(TrackLab::EMenuCue::Silent);
 }
 
 void ATrackLabAudio::SaveLevels() const

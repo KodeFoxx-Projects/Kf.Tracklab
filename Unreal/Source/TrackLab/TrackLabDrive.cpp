@@ -135,6 +135,8 @@ void ATrackLabDrive::LoadControls()
 {
     int32 Era = 0, Tape = 1;
     bReduceMotion = false;
+    bLensDrops = true;
+    GConfig->GetBool(TEXT("TrackLab.Display"),TEXT("LensDrops"),bLensDrops,TrackLab::ProfileSettings());
     GConfig->GetInt(TEXT("TrackLab.Display"),TEXT("Broadcast"),Era,TrackLab::ProfileSettings());
     GConfig->GetInt(TEXT("TrackLab.Display"),TEXT("TapeStrength"),Tape,TrackLab::ProfileSettings());
     GConfig->GetBool(TEXT("TrackLab.Display"),TEXT("ReduceMotion"),bReduceMotion,TrackLab::ProfileSettings());
@@ -497,6 +499,7 @@ void ATrackLabDrive::StartTrial(bool bGuided)
 
 void ATrackLabDrive::ShowSelection(bool bVisible)
 {
+    if (bVisible) HideLensDrops();
     EndReview();
     if (bVisible)
     {
@@ -673,6 +676,7 @@ void ATrackLabDrive::BindDriverBests()
 
 void ATrackLabDrive::ResetRun()
 {
+    HideLensDrops(true);
     ResetReview();
     BindDriverBests();
     ClearRecovery();
@@ -923,7 +927,8 @@ void ATrackLabDrive::PositionVehicle()
     }
     const FVector Origin = FVector(100.*Car.X,100.*Car.Y,100.*Road.Z) + (Workshop ? Workshop->GetActorLocation() : FVector::ZeroVector);
     const FRotator Heading(RoadPitch,Degrees(Car.YawRad),RoadRoll);
-    const FRotator Attitude(RoadPitch+Degrees(Car.PitchRad),Heading.Yaw,RoadRoll+Degrees(Car.RollRad));
+    const double Pitch = Car.PitchRad+(Workshop ? Workshop->JointPitchRad : 0.);
+    const FRotator Attitude(RoadPitch+Degrees(Pitch),Heading.Yaw,RoadRoll+Degrees(Car.RollRad));
     const FVector Chassis = Origin + FVector(0,0,100.*Car.HeaveM);
     Paint.Position(FTransform(Attitude,Chassis),Workshop!=nullptr);
     PositionGraphics(FTransform(Attitude,Chassis));
@@ -1558,6 +1563,8 @@ void ATrackLabDrive::WorkshopDrive(AWorkshopTerrain* Site)
     if (!Site)
     {
         if (!Workshop) return;
+        Workshop->SetTestWater(false);
+        Workshop->TestClock = {};
         Workshop = nullptr;
         RefreshWeather();
         Car = MoveTemp(Parked);
@@ -1580,6 +1587,7 @@ void ATrackLabDrive::WorkshopDrive(AWorkshopTerrain* Site)
     RefreshWeather();
     CameraMode = 0;
     Road = Workshop->Sample(Workshop->StartDistanceM);
+    Workshop->TestClock.Begin(Workshop->bGridPlaced,Workshop->LengthM(),Workshop->StartDistanceM);
     LastInput = {};
     Car.Reset(Model,Road.X,Road.Y,Road.YawRad,BodyVariant(CarId));
     Road = Workshop->ApplySurface(Car);
@@ -1593,16 +1601,20 @@ void ATrackLabDrive::DrivePrototype(float DeltaSeconds)
         WorkshopDrive(Workshop);
     if (Driver->WasInputKeyJustPressed(EKeys::C) || Driver->WasInputKeyJustPressed(EKeys::Gamepad_RightShoulder))
         CameraMode = CameraMode == 0 ? 1 : CameraMode == 1 ? 3 : 0;
-    Workshop->ApplySurface(Car);
-    for (auto& W : Car.Wheels) W.Wetness = 0.;
+    if (Driver->WasInputKeyJustPressed(EKeys::V) || Driver->WasInputKeyJustPressed(EKeys::Gamepad_DPad_Up))
+        Workshop->SetTestWater(Workshop->TestWater==0.f);
+    Workshop->ApplySurface(Car,FMath::Min(double(DeltaSeconds),.1));
     const FRaceContacts Contacts{Workshop.Get(),nullptr,[](const void* Site, double X, double Y)
     {
         return static_cast<const AWorkshopTerrain*>(Site)->Project(X,Y).Z;
     }};
-    Car.Advance(FMath::Min(double(DeltaSeconds),.1),Controls(),nullptr,0,Contacts);
-    UpdateRumble(FMath::Min(double(DeltaSeconds),.1));
+    const double Dt = FMath::Min(double(DeltaSeconds),.1);
+    Car.Advance(Dt,Controls(),nullptr,0,Contacts);
+    UpdateRumble(Dt);
     Road = Workshop->Project(Car.X,Car.Y);
-    if (Skids) Skids->Step(Car,nullptr,Workshop,FMath::Min(double(DeltaSeconds),.1));
+    Workshop->TestClock.Step(Road.DistanceM,Car.SpeedMps,Dt,
+        std::abs(Road.OffsetM)<=Road.HalfWidth-.05 && Car.ForwardMps>=-.1);
+    if (Skids) Skids->Step(Car,nullptr,Workshop,Dt);
     if (FMath::Abs(Road.OffsetM) > 85.) WorkshopDrive(Workshop);
     PositionVehicle();
     PositionCamera();
@@ -1788,6 +1800,9 @@ void ATrackLabDrive::Service(float DeltaSeconds)
 void ATrackLabDrive::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
+    if (LensState && (bControlsBlocked || !bReady || !Driver || bPadLost || Workshop ||
+        Review.bActive || Recovery.Committed() || ServiceTime>=0.))
+        HideLensDrops();
     if (Review.bActive) return AdvanceReview(DeltaSeconds);
     if (!bReady || !Driver || bControlsBlocked || bPadLost)
     {
@@ -1871,6 +1886,7 @@ void ATrackLabDrive::Tick(float DeltaSeconds)
     if (StartDelay > 0.)
     {
         StartDelay -= DeltaSeconds;
+        UpdateLensDrops(DeltaSeconds);
         return;
     }
     const double Dt = FMath::Min(double(DeltaSeconds),.1);
@@ -1879,8 +1895,10 @@ void ATrackLabDrive::Tick(float DeltaSeconds)
     if (Wildlife) Wildlife->Advance(Car,Dt);
     FinishStep(Dt);
     PositionCamera();
+    UpdateLensDrops(float(Dt));
     RecordReview(Dt);
     if (Effects) Effects->Step(Car,Camera->GetActorTransform(),Road.Z,Dt,Wetness,
+        bRaining && Camera->GetCameraComponent()->ProjectionMode==ECameraProjectionMode::Perspective,
         Rival ? &Rival->Car : nullptr,Rival ? Rival->Road.Z : 0.);
     if (bCircuit && !bScriptedBenchmark && !bTelemetry) StepRecovery(Dt);
     Evidence();
@@ -1906,7 +1924,7 @@ void ATrackLabDrive::ToggleMenuWeather()
 
 float ATrackLabDrive::DisplayWetness() const
 {
-    // Workshop tyres run dry. The garage previews the target without
+    // Workshop film is local to the test road. The garage previews the target without
     // advancing the rain transition, water displacement or vehicle physics.
     if (Workshop) return 0.f;
     if (bSelecting) return bRaining ? 1.f : 0.f;

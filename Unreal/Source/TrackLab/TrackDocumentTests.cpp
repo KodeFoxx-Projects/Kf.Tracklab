@@ -1,6 +1,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "TrackDocument.h"
+#include "VenueCatalogue.inl"
 #include "HAL/FileManager.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/FileHelper.h"
@@ -13,6 +14,27 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTrackLabDocumentTest, "TrackLab.Editor.Documen
 bool FTrackLabDocumentTest::RunTest(const FString&)
 {
     using namespace TrackLab;
+    for (const auto& Route : Venues::Routes)
+    {
+        FTrackDocument Scratch;
+        using EStock = FTrackDocument::EStock;
+        const auto Mode = FTrackDocument::StockMode(Route.Id);
+        if (Route.bFreeDrive)
+        {
+            TestTrue(Route.Name,Mode==EStock::None && !Scratch.OpenStock(Route.Id));
+            continue;
+        }
+        if (!TestTrue(Route.Name,Mode!=EStock::None && Scratch.OpenStock(Route.Id) &&
+            Scratch.Get().Name==Route.Name && !Scratch.Dirty() && !Scratch.CanUndo() && Scratch.Get().Points.Num()>=3)) continue;
+        const auto Original = Scratch.Get();
+        if (Mode==EStock::Inspect)
+        {
+            TestTrue(Route.Name,!Scratch.SetWidth(Original.Width+.1) && Scratch.Get()==Original);
+            continue;
+        }
+        TestTrue(Route.Name,Scratch.SetWidth(Original.Width+.1) && Scratch.Dirty() && !Scratch.OpenStock(Route.Id) &&
+                            Scratch.Undo() && !Scratch.Dirty() && Scratch.Get()==Original);
+    }
     FTrackDocument Doc;
     const FTrackDesign Initial = Doc.Get();
     FTrackKnot P = Initial.Points[0];
@@ -57,6 +79,14 @@ bool FTrackLabDocumentTest::RunTest(const FString&)
         return FFileHelper::SaveStringToFile(Text,*Input,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
     };
     if (!TestTrue(TEXT("Read synthetic v1 fixture"),Write(Fixture) && Doc.Import(Input))) return false;
+    auto Surface = Doc.Get();
+    Surface.Paving=ERoadFinish::Fresh;
+    Surface.PatchSeed=255;
+    Surface.DressingSeed=23;
+    Surface.Points[2].Paving=ERoadFinish::Concrete;
+    Surface.Points[2].Strip=ERoadStrip::Right;
+    TestTrue(TEXT("One paving edit, one undo and no change to imported geometry"),
+             Doc.SetPaving(Surface) && Doc.Dirty() && Doc.Undo() && !Doc.Dirty() && Doc.Redo() && Doc.Get()==Surface);
     if (!TestTrue(TEXT("Insert before pit keeps original point identity"),
         Doc.InsertPoint(1,{0.,-120.,0.}) && Doc.Get().PitSegment == 3 && Doc.Get().Points.Num() == 5)) return false;
     P = Doc.Get().Points[2];
@@ -70,6 +100,10 @@ bool FTrackLabDocumentTest::RunTest(const FString&)
     TestTrue(TEXT("Auto placement toggles independently of the manual side"),
              Doc.SetAutoKerbs(false) && Doc.Undo() && Doc.Get().bAutoKerbs &&
              Doc.Redo() && !Doc.Get().bAutoKerbs && Doc.Get().Points[2].Kerb==ETrackKerb::Left);
+    TestTrue(TEXT("Moving the stripe never moves the pinned pit or loses the Auto setting"),
+             Doc.SetTimingLine(0.,900.) && Doc.Get().StartDistance.IsSet() && !Doc.SetClosed(false) &&
+             Doc.Undo() && !Doc.Get().StartDistance.IsSet() && !Doc.SetTimingLine(900.,900.) &&
+             Doc.SetTimingLine(152.25,900.) && Doc.Get().PitSegment==3);
     TestTrue(TEXT("Refuse to replace source"),!Doc.ExportNew(Input) && Doc.Dirty());
     FString Text;
     TestTrue(TEXT("Source bytes preserved"),FFileHelper::LoadFileToString(Text,*Input) && Text.Equals(Fixture,ESearchCase::CaseSensitive));
@@ -90,10 +124,20 @@ bool FTrackLabDocumentTest::RunTest(const FString&)
     TestEqual(TEXT("A split must not duplicate track furniture"),Matches.Num()-1,2);
     FTrackDocument Reopened;
     TestTrue(TEXT("Reopen path and banked corner"),Reopened.Import(Output) && Reopened.Get().Points.Num() == 5 &&
+             Reopened.Get().StartDistance.Get(-1.)==152.25 && Reopened.Get().PitSegment==3 &&
              !Reopened.Get().bAutoKerbs && Reopened.Get().Points[2].Kerb==ETrackKerb::Left &&
              Reopened.Get().Points[3].Kerb==ETrackKerb::None &&
              Reopened.Get().Points[2].Width == 14. && Reopened.Get().Points[2].Banking == 3. &&
              Reopened.Get().Points[2].Elevation == 6. && Reopened.Get().Name == TEXT("Circuit Å"));
+    const auto& R = Reopened.Get();
+    if (!TestTrue(TEXT("Seeds and both strip overrides survive save, split and reopen"),
+        R.Points.Num()==5 && R.PatchSeed==255 && R.DressingSeed==23 &&
+        R.Finish(1,0.,0.,6.,-.7)==ERoadFinish::Worn && R.Finish(1,0.,0.,6.,.7)==ERoadFinish::Fresh &&
+        R.Finish(3,0.,0.,6.,.7)==ERoadFinish::Concrete && R.Finish(3,0.,0.,6.,0.)==ERoadFinish::Fresh)) return false;
+    TestTrue(TEXT("Only concrete joints pulse and the repair and look seeds are independent"),
+        Paving::Joint(ERoadFinish::Concrete,6.,20.)==1. && !Paving::Joint(ERoadFinish::Fresh,6.,20.) &&
+        !Paving::Joint(ERoadFinish::Concrete,9.,20.) && Paving::Retention(ERoadFinish::Fresh)<1. &&
+        Paving::Retention(ERoadFinish::Worn)>1.);
     const FTrackDesign Saved = Doc.Get();
     for (const TCHAR* Replacement : {TEXT("\"version\":2"),TEXT("\"version\":1,\"version\":1"),
                                      TEXT("\"version\":1,\"profile\":{}")})

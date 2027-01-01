@@ -6,7 +6,7 @@ public class TrackLab : ModuleRules
     {
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
         PrivateDependencyModuleNames.AddRange(new[] {
-            "Core", "CoreUObject", "Engine", "InputCore", "RHI", "RenderCore", "Json", "ProceduralMeshComponent", "AudioExtensions", "SlateCore", "ApplicationCore"
+            "Core", "CoreUObject", "Engine", "InputCore", "RHI", "RenderCore", "Json", "ProceduralMeshComponent", "AudioExtensions", "VorbisAudioDecoder", "SlateCore", "ApplicationCore"
         });
         if (target.Type == TargetType.Game)
         {
@@ -14,6 +14,9 @@ public class TrackLab : ModuleRules
                 "$(ProjectDir)/../Assets/CircuitCards/*.png", StagedFileType.UFS);
             RuntimeDependencies.Add("$(ProjectDir)/Content/Fonts/BarlowCondensed-SemiBoldItalic.ttf",
                 "$(ProjectDir)/../Assets/BarlowCondensed-SemiBoldItalic.ttf", StagedFileType.UFS);
+            foreach (string cue in new[] { "focus", "click", "back", "confirm" })
+                RuntimeDependencies.Add($"$(ProjectDir)/Content/Inspection/Interface/{cue}.ogg",
+                    $"$(ProjectDir)/../Assets/Interface/{cue}.ogg", StagedFileType.UFS);
             RuntimeDependencies.Add("$(ProjectDir)/Content/Inspection/Radio/Recovery.pcm", StagedFileType.UFS);
         }
         if (target.Platform == UnrealTargetPlatform.Win64 && target.Type != TargetType.Server)

@@ -150,7 +150,62 @@ return float4(base,lerp(gloss,.47+.35*slot,iron));
 """
 
 
-def surface_layer(m, colour, rough, xy, road, apron):
+# The auxiliary mesh channels exist only on the editable road, not the shared
+# venue road. Keep strip boundaries and repair silhouettes with WorkshopPaving.h.
+WORKSHOP_LAYER = """
+int3 packedRoad = (int3)round(255.*FinishCodes.rgb);
+int whole = packedRoad.r%8, overrideCode = packedRoad.r/8;
+int stripCode = packedRoad.g%4, venueCode = packedRoad.g/4;
+float u = SectionUV.y;
+int band = u< -1./3. ? 1 : u>1./3. ? 3 : 2;
+bool painted = overrideCode!=0 && (stripCode==0 || stripCode==band);
+int finish = painted ? overrideCode : whole;
+float station = SectionUV.x;
+int cellIndex = ((int)round(RepairUV.x)+(int)floor(station/36.))%251;
+float phase = frac(station/36.)*36.;
+float dressing = RepairUV.y;
+float mineral = .5+.5*sin(p.x*1.52+p.y*1.91+dressing+drift.x*.54);
+float shade = 1.+.055*(mineral-.5)+.07*sin(dressing*.63);
+float3 asphalt = tint*shade*AsphaltScale;
+tint = asphalt;
+float edgeDist = 0.;
+[branch] if (finish==4)
+{
+    int key = cellIndex*37+(packedRoad.b+venueCode*256)*17;
+    float across = painted && stripCode!=0 ? 3.*u-2.*(band-2) : u;
+    float along = (phase-(12+(key%197)*(key%113)%251%12))/(3+key%5);
+    float side = (across-(key%11-5)*.11)/(.18+.04*(key%6))-along*(key%7-3)*.10;
+    float x=abs(along), y=abs(side);
+    switch (key/11%7)
+    {
+        case 0: edgeDist=max(x*.63,y*2.7); break;
+        case 1: edgeDist=max(x,abs(side+(along<.14 ? .51 : -.36))*.87); break;
+        case 2: edgeDist=along*along*2.4+side*side*1.6; break;
+        case 3: edgeDist=min(max(x*1.24,y),max(abs(along-.68)*2.,abs(side-.55)*1.75)); break;
+        case 4: edgeDist=max(x*.74,abs(across-(key%3-1)*.52)*1.67); break;
+        case 5: edgeDist=max(x*.9,abs(y-.86)*2.65); break;
+        default: edgeDist=max(abs(along+.13*side),y+x*x*(.25+.09*(key%6))); break;
+    }
+    finish = edgeDist<1. ? 4 : 3;
+}
+if (finish==2) { tint*=float3(.51,.56,.63); gloss-=.075*(1.-puddle); }
+if (finish==3) { tint=tint*float3(1.47,1.39,1.33)+.026*(1.-.6*puddle); gloss+=.045*(1.-puddle); }
+if (finish==4) { tint*=float3(.44,.45,.48); gloss-=.09*(1.-puddle); }
+float seal = 1.-smoothstep(.012,.065+footprint,abs(edgeDist-1.));
+tint*=1.-.42*seal*saturate(.07/max(.001,footprint));
+if (finish==5)
+{
+    float joint = min(abs(TrackUV.x),abs(station-6.*round(station/6.)));
+    float seam = (1.-smoothstep(.012,.032+footprint,joint))*saturate(.064/max(.001,footprint));
+    float aggregate = .164+.115*broad+.065*min(grain,1.)-.18*rubber;
+    tint = float3(1.02,1.,.945)*aggregate*shade*(1.-.64*seam)*(1.-.51*puddle)+dry*.35;
+    gloss = lerp(.77-.08*rubber,.14,puddle);
+}
+return float4(tint,saturate(gloss));
+"""
+
+
+def surface_layer(m, colour, rough, xy, road, apron, workshop=False):
     # World metres give continuous aggregate at junctions. UV0 gives signed
     # distance across the pavement and a four-metre longitudinal repeat.
     code = """
@@ -227,6 +282,15 @@ return float4(Albedo.rgb*tint*(.62+.13*mottling+.048*strip),clamp(Rough.g,0.65,0
     elif road:
         pairs.append(('Water',node(m,u.MaterialExpressionScalarParameter,-490,820,
                                    parameter_name='Wetness',default_value=0.)))
+    if workshop:
+        code = code.replace('return float4(tint,gloss);', WORKSHOP_LAYER)
+        pairs.extend([
+            ('SectionUV',node(m,u.MaterialExpressionTextureCoordinate,-490,1000,coordinate_index=1)),
+            ('RepairUV',node(m,u.MaterialExpressionTextureCoordinate,-490,1180,coordinate_index=2)),
+            ('FinishCodes',node(m,u.MaterialExpressionVertexColor,-490,1360)),
+            ('AsphaltScale',node(m,u.MaterialExpressionScalarParameter,-490,1540,
+                                 parameter_name='AsphaltScale',default_value=.225)),
+        ])
     inputs = []
     for key,_ in pairs:
         pin = u.CustomInput()
@@ -252,6 +316,7 @@ return float4(Albedo.rgb*tint*(.62+.13*mottling+.048*strip),clamp(Rough.g,0.65,0
 def ground(name, source, width_cm):
     # World coordinates keep adjoining sections and differently scaled pieces aligned.
     m = material(name)
+    workshop = name=='WorkshopRoad'
     apron = name == 'PitApron'
     pos = node(m, u.MaterialExpressionWorldPosition, -1280, -180)
     mask = node(m, u.MaterialExpressionComponentMask, -1030, -180, r=True, g=True, b=False, a=False)
@@ -263,14 +328,19 @@ def ground(name, source, width_cm):
         ('arm', 'masks', 'SAMPLERTYPE_MASKS', 'G', MP.MP_ROUGHNESS),
         ('nor_dx', 'normal', 'SAMPLERTYPE_NORMAL', '', MP.MP_NORMAL),
     )):
-        tex = load_texture(ROOT/'.tools/polyhaven-review'/f'{source}_{suffix}_2k.jpg', kind)
+        if workshop:
+            tex = assets.load_asset(f'{TARGET}/{source}_{suffix}_2k')
+            if not tex:
+                raise RuntimeError('Prepare the shared range textures before the workshop material.')
+        else:
+            tex = load_texture(ROOT/'.tools/polyhaven-review'/f'{source}_{suffix}_2k.jpg', kind)
         sample = node(m, u.MaterialExpressionTextureSample, -480, idx*300-300,
                       texture=tex, sampler_type=getattr(u.MaterialSamplerType, sampler))
         wire(uv, sample, 'UVs')
         if kind == 'color':
             albedo = sample
         elif kind == 'masks':
-            surface_layer(m,albedo,sample,mask,name=='TrackSurface',apron)
+            surface_layer(m,albedo,sample,mask,name=='TrackSurface' or workshop,apron,workshop)
         elif apron:
             # Compressed DX normals are already signed. Soften their relief
             # for a broom-finished slab without changing texture import flags.
@@ -360,6 +430,7 @@ def build():
     elif not levels.new_level(path):
         raise RuntimeError('Could not create the range')
     road = ground('TrackSurface', 'asphalt_01', 210)
+    ground('WorkshopRoad', 'asphalt_01', 210)
     ground('PitApron', 'asphalt_01', 137)
     contact_material()
     turf = ground('TrackVerge', 'grass_ground', 320)
@@ -423,4 +494,8 @@ def build():
     print('TrackLabRange ready')
 
 
-build()
+if '-tracklabworkshoproadonly' in u.SystemLibrary.get_command_line().lower().split():
+    ground('WorkshopRoad', 'asphalt_01', 210)
+    print('TrackLabWorkshopRoad ready')
+else:
+    build()

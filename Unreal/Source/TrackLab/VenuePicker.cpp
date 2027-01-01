@@ -1,5 +1,6 @@
 #include "TrackLabGameMode.h"
 #include "TrackLabDrive.h"
+#include "TrackLabAudio.h"
 #include "TrackLabTheme.h"
 #include "CanvasStroke.h"
 #include "VenueCatalogue.inl"
@@ -19,6 +20,7 @@ constexpr int32 VenueColumns=7;
 constexpr int32 LayoutColumns=3;
 constexpr int32 SiteCount=UE_ARRAY_COUNT(Sites);
 constexpr int32 CardAction=4;
+constexpr int32 WorkshopAction=CardAction+SiteCount;
 
 int32 Playable(const FRoute& Route)
 {
@@ -46,9 +48,11 @@ FString ShortName(const FVenue& Site)
 void ATrackLabHUD::VenueAction(ATrackLabDrive& Run,int32 Slot)
 {
     using namespace TrackLab::Venues;
+    const auto Cue=[&](TrackLab::EMenuCue Signal) { if (Run.Audio) Run.Audio->MenuCue(Signal); };
     MenuRow=2;
     if (Slot==0)
     {
+        Cue(TrackLab::EMenuCue::Click);
         VenueIndex=0;
         VenueLayout=INDEX_NONE;
         bVenueDetail=false;
@@ -60,6 +64,7 @@ void ATrackLabHUD::VenueAction(ATrackLabDrive& Run,int32 Slot)
     if (VenueIndex==INDEX_NONE) return;
     if (Slot==1)
     {
+        Cue(TrackLab::EMenuCue::Back);
         if (bVenueDetail) bVenueDetail=false;
         else if (VenueLayout!=INDEX_NONE) VenueLayout=INDEX_NONE;
         else VenueIndex=INDEX_NONE;
@@ -68,13 +73,25 @@ void ATrackLabHUD::VenueAction(ATrackLabDrive& Run,int32 Slot)
     if (VenueLayout==INDEX_NONE)
     {
         if (Slot<CardAction || Slot-CardAction>=SiteCount) return;
+        Cue(TrackLab::EMenuCue::Click);
         VenueIndex=Slot-CardAction;
         VenueLayout=Run.bCircuit && Run.Route.bGP && Playable(Routes[Sites[VenueIndex].First])==0 ? 1 : 0;
         return;
     }
     const auto& Site=Sites[VenueIndex];
+    if (Slot==WorkshopAction)
+    {
+        if (!bVenueDetail) return;
+        const auto& Route=Routes[Site.First+VenueLayout];
+        if (TrackLab::FTrackDocument::StockMode(Route.Id)==TrackLab::FTrackDocument::EStock::None) return;
+        Cue(TrackLab::EMenuCue::Click);
+        if (Workshop.HasUnsavedChanges()) Workshop.bOpen=true;
+        else Workshop.OpenStock(Route.Id);
+        return;
+    }
     if (Slot<CardAction)
     {
+        Cue(TrackLab::EMenuCue::Focus);
         // Keep the new route visibly focused while the pointer rests on Next or Previous.
         bPointer=false;
         const int32 Step=Slot==2 ? -1 : 1;
@@ -89,6 +106,7 @@ void ATrackLabHUD::VenueAction(ATrackLabDrive& Run,int32 Slot)
     if (Slot-CardAction>=Site.Count) return;
     VenueLayout=Slot-CardAction;
     const int32 Wanted=Playable(Routes[Site.First+VenueLayout]);
+    Cue(Wanted==INDEX_NONE ? TrackLab::EMenuCue::Click : TrackLab::EMenuCue::Confirm);
     if (Wanted==INDEX_NONE)
     {
         bVenueDetail=!bVenueDetail;
@@ -116,6 +134,8 @@ void ATrackLabHUD::DrawVenues(ATrackLabDrive& Run,int32 SlotBase)
             VenueAction(Run,1);
             if (VenueIndex==INDEX_NONE) return;
         }
+        else if (bVenueDetail && (Press(EKeys::E) || Press(EKeys::Gamepad_FaceButton_Left)))
+            VenueAction(Run,WorkshopAction);
         else if (Press(EKeys::Enter) || Press(EKeys::Gamepad_FaceButton_Bottom))
         {
             VenueAction(Run,CardAction+(VenueLayout==INDEX_NONE ? VenueIndex : VenueLayout));
@@ -129,6 +149,7 @@ void ATrackLabHUD::DrawVenues(ATrackLabDrive& Run,int32 SlotBase)
             const bool bGrid=VenueLayout==INDEX_NONE;
             const int32 Count=bGrid ? SiteCount : Sites[VenueIndex].Count;
             int32& Focus=bGrid ? VenueIndex : VenueLayout;
+            const int32 Previous=Focus;
             int32 Step=0;
             if (Press(EKeys::Left) || Press(EKeys::Gamepad_DPad_Left) || PadStep==3) Step=-1;
             else if (Press(EKeys::Right) || Press(EKeys::Gamepad_DPad_Right) || PadStep==4) Step=1;
@@ -148,6 +169,7 @@ void ATrackLabHUD::DrawVenues(ATrackLabDrive& Run,int32 SlotBase)
                 Focus=(Focus+Step+Count)%Count;
                 if (!bGrid && Playable(Routes[Sites[VenueIndex].First+Focus])!=INDEX_NONE) bVenueDetail=false;
             }
+            if (Focus!=Previous && Run.Audio) Run.Audio->MenuCue(TrackLab::EMenuCue::Focus);
         }
     }
 
@@ -335,7 +357,21 @@ void ATrackLabHUD::DrawVenues(ATrackLabDrive& Run,int32 SlotBase)
             Label(FString::Printf(TEXT("%d / %d"),Step,Total),953,528,17,T.Text,95,.5f,true);
             Button(3,1009,508,111,TEXT("Next"));
         }
-        if (bVenueDetail && Site.Count>1) Label(Routes[Site.First+VenueLayout].Caption,25,528,17,T.Text,740);
+        using EStock=TrackLab::FTrackDocument::EStock;
+        const auto Mode=bVenueDetail ? TrackLab::FTrackDocument::StockMode(Routes[Site.First+VenueLayout].Id) : EStock::None;
+        if (Mode!=EStock::None)
+        {
+            const bool bDirty=Workshop.HasUnsavedChanges();
+            const bool bLocked=Mode==EStock::Inspect;
+            const TCHAR* Action=bDirty ? TEXT("Resume draft") : bLocked ? TEXT("Inspect copy") : TEXT("Edit copy");
+            const FString Title=FString(bUsingPad ? TEXT("X    ") : TEXT("E    "))+Action;
+            Button(WorkshopAction,24,508,190,*Title);
+            Label(bDirty ? TEXT("Save or revert your Workshop draft before opening this road.") :
+                bLocked ? TEXT("Custom pit lane protects this road from geometry edits.") :
+                TEXT("Workshop copy with original road data. Scenery is simplified."),
+                230,528,17,T.Muted,536);
+        }
+        else if (bVenueDetail && Site.Count>1) Label(Routes[Site.First+VenueLayout].Caption,25,528,17,T.Text,740);
         else if (Playable(Routes[Site.First])==INDEX_NONE)
             Label(TEXT("Preview only    /    Driving is available at Brands Hatch."),25,528,17,T.Muted,740);
         else Label(TEXT("Choose a layout, then start from the main menu."),25,528,17,T.Muted,740);

@@ -1,9 +1,9 @@
 #pragma once
-
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "RaceRoute.h"
 #include "TrackDocument.h"
+#include "WorkshopClock.h"
 #include "WorkshopTerrain.generated.h"
 
 class UInstancedStaticMeshComponent;
@@ -14,6 +14,11 @@ namespace TrackLab
 double WorkshopHeight(double East, double South);
 namespace WorkshopRoad
 {
+struct FHandle
+{
+    int32 Sample = INDEX_NONE, Turn = 0;
+};
+
 struct FMarker
 {
     FRacePoint Road;
@@ -33,14 +38,28 @@ public:
     bool Build(const TrackLab::FTrackDesign& Design);
     static double MakePath(const TrackLab::FTrackDesign& Design, TArray<TrackLab::FRacePoint>& Out);
     TArray<TrackLab::FRacePoint> Path;
+    // Outgoing document knot for each sampled interval, including turn halves.
+    TArray<int32> Sections;
+    TArray<TrackLab::WorkshopRoad::FHandle> Handles;
+    const TrackLab::FRacePoint* Apex(int32 Knot) const
+    {
+        const int32 At = Handles.IsValidIndex(Knot) ? Handles[Knot].Sample : INDEX_NONE;
+        return Path.IsValidIndex(At) ? &Path[At] : nullptr;
+    }
+    int32 SectionAt(double Station) const;
+    float TestWater = 0.f;
+    double JointPitchRad = 0.;
+    std::array<TrackLab::ERoadFinish,4> Finishes{};
+    void SetTestWater(bool bWet);
     TArray<TrackLab::WorkshopRoad::FMarker> BrakeBoards;
+    TrackLab::FWorkshopClock TestClock;
     bool bGridPlaced = false;
     double StartDistanceM = 0.;
     double LengthM() const { return Path.IsEmpty() ? 0. : Path.Last().DistanceM; }
     TrackLab::FRacePoint Sample(double DistanceM, double OffsetM = 0.) const;
     // Local metres. Z includes the raised kerb at this exact contact patch.
     TrackLab::FRacePoint Project(double X, double Y, TrackLab::FRaceWheel* Wheel = nullptr) const;
-    TrackLab::FRacePoint ApplySurface(TrackLab::FRaceDynamics& Car) const;
+    TrackLab::FRacePoint ApplySurface(TrackLab::FRaceDynamics& Car,double Dt=0.);
     double GroundZMetres(double X, double Y) const;
 
 private:

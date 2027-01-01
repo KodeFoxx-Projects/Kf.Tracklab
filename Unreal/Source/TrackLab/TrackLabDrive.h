@@ -84,6 +84,7 @@ public:
     int32 BroadcastEra = 0; // Clean, 80s, 90s, 2000s
     int32 TapeStrength = 1; // Subtle, Classic, Worn
     bool bReduceMotion = false;
+    bool bLensDrops = true;
     void SetBroadcast(int32 Era, int32 Tape);
     int32 PartsReleased = 0;
     double Elapsed = 0.0;
@@ -265,6 +266,10 @@ private:
     FVector AerialFacing = FVector::ZeroVector;
     double AerialTime = -1., AerialSpeed = 0.;
     void PositionCamera();
+    struct FLensState;
+    TSharedPtr<FLensState> LensState;
+    void UpdateLensDrops(float Seconds);
+    void HideLensDrops(bool bClear=false);
     void Contact(const TrackLab::FRaceImpact& Hit);
     void ReleasePart(FName Name, const TrackLab::FRaceImpact& Hit, float MassKg);
     void ClearDebris();

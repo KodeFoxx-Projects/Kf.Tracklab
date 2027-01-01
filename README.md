@@ -1,10 +1,17 @@
 # TrackLab · Unreal Engine development
 
-**[Try the Windows x64 preview](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.8-preview.3)** · [Build from source](docs/Unreal-Desktop.md) · [Current work](docs/Release-0.8.md) · [Changelog](CHANGELOG.md)
+**[Try the Windows x64 preview](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.8-preview.4)** · [Build from source](docs/Unreal-Desktop.md) · [Current work](docs/Release-0.8.md) · [Changelog](CHANGELOG.md)
 
 Start a guided lap at Brands Hatch Indy, take the wheel with **T** or the gamepad **X** button, or open **Design track** to shape your own circuit. Indy and GP share one venue.
 
-## Source changes after Preview 3
+## Source changes after Preview 4
+
+- **Build on a familiar circuit.** Enlarge a layout and press **E** or **X**. The Workshop loads the original road data with simplified scenery. Of the 40 roads, 37 support editing and three with custom pits are inspection copies. The handling pad stays in the catalogue.
+- **Set the racing surface.** Press **S** to try a fresh section, worn strip or concrete. Apply the draft, use **Road** to place the timing line, then drive a warm-up and a flying lap. Use **V** during the test to compare a dry road with a fixed water film. [Workshop controls](docs/Unreal-Preview-Windows.md#workshop)
+- **Catch a rain shower.** In a race, small drops form around the edge of the camera lens. Use **Settings → Cameras → Drops** to switch them off for your driver. Low effects already skips them. The sky can clear while tyre spray continues.
+- [Original Silver Basin and picker](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/337#issuecomment-8291581767) · [Original camera rain](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/332#issuecomment-8291775209) · [Windows Preview 4 checks](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/340#issuecomment-8291743868)
+
+## In Windows Preview 4
 
 - **Find a circuit** · Open **Track** with Enter or A. Compare 41 entries at 21 venues, enlarge the original postcards and follow each route map. Indy and GP are drivable. The other 39 entries are previews. [#327](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/327)
 - **Design a circuit** · Draw over terrain, edit kerbs and banking, follow the braking boards and start marker, then fly along the route or drive it. [Workshop controls](docs/Unreal-Preview-Windows.md#workshop)

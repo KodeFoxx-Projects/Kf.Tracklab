@@ -10,6 +10,7 @@
 #include "Engine/World.h"
 
 #include "Engine/Engine.h"
+#include "Engine/Texture2D.h"
 #include "GameFramework/HUD.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/FileManager.h"
@@ -23,15 +24,16 @@ namespace Workshop
 {
 enum EAction : int32
 {
-    Point, East, South, Radius, Elevation, Banking, LocalWidth, RoadWidth, Kerbs, AutoKerbs, Closure,
+    Point, East, South, Radius, Elevation, Banking, LocalWidth, RoadWidth, Kerbs, AutoKerbs, TimingLine, Closure,
     Insert, Remove, Revert, Undo, Redo, NewTrack, Open, Save, Back,
     Select, DrawRoad, PanView, KerbTool, PositionTool, RoadTool, Grid, Pins,
-    PlanView, Tilt, Test, Preview, Fit, ZoomOut, ZoomIn, Count
+    PlanView, Tilt, Test, Preview, Fit, ZoomOut, ZoomIn, FinishTool, Count
 };
 constexpr int32 PageSize = 6;
+constexpr const TCHAR* FinishLabels[]={TEXT("Auto"),TEXT("Asphalt"),TEXT("Fresh"),TEXT("Worn"),TEXT("Patched"),TEXT("Concrete")};
 const TCHAR* const Rows[] = {TEXT("Corner"),TEXT("East"),TEXT("South"),TEXT("Bend radius"),TEXT("Elevation"),
                               TEXT("Banking"),TEXT("Width at corner"),TEXT("Road width"),TEXT("Kerb side"),
-                              TEXT("Auto kerbs"),TEXT("Loop")};
+                              TEXT("Auto kerbs"),TEXT("Timing line"),TEXT("Loop")};
 
 struct FBox2
 {
@@ -53,12 +55,13 @@ struct FTools
     {
         if (Tool==PositionTool) { Fields[1]=East; Fields[2]=South; Fields[3]=Elevation; Fields[4]=Radius; }
         if (Tool==KerbTool) { Fields[1]=Kerbs; Fields[2]=AutoKerbs; Fields[3]=LocalWidth; Fields[4]=RoadWidth; }
-        if (Tool==RoadTool) { Fields[1]=RoadWidth; Fields[2]=Closure; Fields[3]=AutoKerbs; Fields[4]=Banking; }
+        if (Tool==RoadTool) { Fields[1]=RoadWidth; Fields[2]=Closure; Fields[3]=TimingLine; Fields[4]=Banking; }
         Boxes[Point] = {Side+18,131,254,42};
         for (int32 I=1; I<=4; ++I) Boxes[Fields[I]] = {Side+18,206.f+(I-1)*71,254,40};
         Boxes[Insert] = {Side+18,477,123,40};
         Boxes[Remove] = {Side+149,477,123,40};
-        Boxes[Revert] = {Side+18,525,254,38};
+        Boxes[Revert] = {Side+18,525,123,38};
+        Boxes[FinishTool] = {Side+149,525,123,38};
         Boxes[Back] = {W-145,H-34,126,30};
         Boxes[Open] = {179,10,250,48};
         const float Mid = W*.5f;
@@ -182,7 +185,7 @@ struct FPaint
             Rect(R,bPrimary ? T.Primary : bFocus ? T.Active : bHot ? T.Divider :
                  bChosen || Id==Insert || Id==Remove || Id==Revert ? T.Hover : T.Surface);
         if (bFocus) Flat({R.X+7,R.Y+R.H-4,R.W-14,2},bPrimary ? T.OnPrimary : T.Highlight);
-        const bool bTextOnly = Id==Revert;
+        const bool bTextOnly = Id==Revert || Id==FinishTool;
         if (!bTextOnly) Icon(Id,*Caption ? R.X+18 : R.Centre(),R.Mid(),bChosen && !bPrimary ? T.Highlight : Ink);
         if (*Caption) Hud.Type(Caption,(bTextOnly ? R.Centre() : R.X+33)*S,R.Mid()*S,16*S,Ink,
                                (R.W-(bTextOnly ? 12 : 39))*S,bTextOnly ? .5f : 0.f,true);
@@ -251,6 +254,7 @@ void FTrackWorkshop::TestDrive(bool bStart)
         Message = TEXT("Give the road a little more room before testing. Check short straights and tight turns.");
         return;
     }
+    if (bStart && Vehicle->Audio) Vehicle->Audio->MenuCue(EMenuCue::Confirm);
     Vehicle->WorkshopDrive(bStart ? Venue.Get() : nullptr);
     bTesting = bStart;
     Active->SetViewTarget(bStart ? Previous.Get() : Camera.Get());
@@ -267,6 +271,9 @@ void FTrackWorkshop::TestDrive(bool bStart)
 void FTrackWorkshop::Close()
 {
     Load.Cancel();
+    SurfaceImage.Reset();
+    Draft = {};
+    Starts.Reset();
     if (bTesting) TestDrive(false);
     if (Active.IsValid() && Previous.IsValid()) Active->SetViewTarget(Previous.Get());
     if (Camera.IsValid()) Camera->Destroy();
@@ -330,7 +337,19 @@ void FTrackWorkshop::Confirm()
         Document.Cancel();
         Report(true,TEXT("Working copy restored"));
     }
+    if (Vehicle.IsValid() && Vehicle->Audio) Vehicle->Audio->MenuCue(EMenuCue::Confirm);
     ResetView();
+}
+
+void FTrackWorkshop::OpenStock(const TCHAR* RouteId)
+{
+    if (bOpen || Active.IsValid() || Dialog!=EDialog::None) return;
+    bOpen = true;
+    if (!Document.OpenStock(RouteId)) { Report(false); return; }
+    ResetView();
+    Report(true, FTrackDocument::StockMode(RouteId)==FTrackDocument::EStock::Inspect ?
+        TEXT("Custom pit lane locks road edits. Save makes a copy.") :
+        TEXT("Road copy. Save keeps the original scenery data."));
 }
 
 void FTrackWorkshop::ResetView()
@@ -346,7 +365,33 @@ void FTrackWorkshop::Apply(int32 Action, int32 Direction, bool bFine)
     using namespace Workshop;
     const FTrackDesign& D = Document.Get();
     const int32 N = D.Points.Num();
+    const auto Cue=[&](EMenuCue Signal) { if (Vehicle.IsValid() && Vehicle->Audio) Vehicle->Audio->MenuCue(Signal); };
     if (Action == Test) { TestDrive(true); return; }
+    if (Action!=Preview && Action!=Save && Action!=NewTrack && Action!=Revert)
+        Cue(Action==Back ? EMenuCue::Back : EMenuCue::Click);
+    if (Action == FinishTool)
+    {
+        if (!Venue.IsValid() || Venue->Sections.Num()<2)
+        {
+            Report(true,TEXT("Place two points to choose a road surface."));
+            return;
+        }
+        Draft = D;
+        Starts.Reset();
+        Section = SurfaceRow = 0;
+        SurfaceAction = 3;
+        const auto& Spans = Venue->Sections;
+        for (int32 I=0; I<Spans.Num()-1; ++I)
+            if (!I || Spans[I]!=Spans[I-1])
+            {
+                if (Spans[I]==Selected) Section=Starts.Num();
+                Starts.Add(I);
+            }
+        Starts.Add(Spans.Num()-1);
+        SurfaceImage.Reset();
+        Dialog = EDialog::Paving;
+        return;
+    }
     if (Action == Preview)
     {
         if (!Venue.IsValid() || !Venue->Build(D))
@@ -358,6 +403,7 @@ void FTrackWorkshop::Apply(int32 Action, int32 Direction, bool bFine)
         PreviewM = 0.;
         bPreview = true;
         bPaused = false;
+        Cue(EMenuCue::Confirm);
         Focus = Preview;
         Report(true);
         return;
@@ -398,11 +444,18 @@ void FTrackWorkshop::Apply(int32 Action, int32 Direction, bool bFine)
     }
     if (Action == Save)
     {
+        if (D.StartDistance.IsSet() && (!Venue.IsValid() || !Venue->Build(D) || !Venue->bGridPlaced))
+        {
+            Report(true,TEXT("Reset the timing line or choose a valid station before saving."));
+            return;
+        }
         FString Dir;
         if (!TrackDirectory(Dir)) return;
         const FString File = FString::Printf(TEXT("Circuit-%s-%s.tracklab"),
             *FDateTime::Now().ToString(TEXT("%Y%m%d-%H%M%S-%s")), *FGuid::NewGuid().ToString().Left(4));
-        Report(Document.ExportNew(Dir/File),TEXT("Saved ")+File);
+        const bool bSaved = Document.ExportNew(Dir/File);
+        Report(bSaved,TEXT("Saved ")+File);
+        if (bSaved) Cue(EMenuCue::Confirm);
         return;
     }
     if (Action == Open)
@@ -421,6 +474,19 @@ void FTrackWorkshop::Apply(int32 Action, int32 Direction, bool bFine)
         Dialog = Action == NewTrack ? EDialog::New : EDialog::Revert;
         bAccept = false;
         if (!Document.Dirty()) Confirm();
+        else Cue(EMenuCue::Click);
+        return;
+    }
+    if (Action == TimingLine)
+    {
+        if (!Venue.IsValid() || !Venue->bGridPlaced)
+        {
+            Report(true,TEXT("Use a closed road with a start grid, or reset the line."));
+            return;
+        }
+        const double Length=Venue->LengthM();
+        const double M=Venue->StartDistanceM+Direction*(bFine ? 1. : 10.);
+        Report(Document.SetTimingLine(std::fmod(M+Length,Length),Length));
         return;
     }
     if (Action == Closure)
@@ -471,7 +537,11 @@ void FTrackWorkshop::Apply(int32 Action, int32 Direction, bool bFine)
         case Point:
             Selected = (Selected+N+Direction)%N;
             bPins = true;
-            if (Zoom>1.) Centre=XY(D.Points[Selected]);
+            if (Zoom>1.)
+            {
+                const auto* Apex=Venue.IsValid() ? Venue->Apex(Selected) : nullptr;
+                Centre=Apex ? FVector2D(Apex->X,Apex->Y) : XY(D.Points[Selected]);
+            }
             Report(true);
             return;
         case East: P.X += Step; break;
@@ -591,10 +661,18 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
         {
             TestDrive(false);
             if (bLost) Report(true,TEXT("Controller disconnected. Returned to design."));
+            else if (Run.Audio) Run.Audio->MenuCue(EMenuCue::Back);
             return;
         }
         Paint.Rect({12,H-59,438,49},T.Base.CopyWithNewOpacity(.74f));
-        Paint.Label(TEXT("TEST DRIVE"),24,H-34,21,T.Text,122);
+        Paint.Label(FString::Printf(TEXT("%s   %s"),bPad ? TEXT("D-up") : TEXT("V"),
+            Venue->TestWater>0.f ? TEXT("WET") : TEXT("DRY")),24,H-45,17,T.Text,122);
+        auto Contact=[&](int32 I)
+        {
+            const auto F=Venue->Finishes[I];
+            return F==ERoadFinish::Auto ? TEXT("Edge") : FinishLabels[int(F)];
+        };
+        Paint.Label(FString::Printf(TEXT("%s / %s"),Contact(0),Contact(1)),24,H-24,15,T.Text,122);
         Paint.Rect({154,H-53,36,37},T.Primary);
         Paint.Label(Run.Car.Gear<0 ? FString(TEXT("R")) : FString::FromInt(Run.Car.Gear),
                     172,H-34,23,T.OnPrimary,30,.5f);
@@ -603,6 +681,20 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
             Run.Audio->VolumePercent()==0 ? FString(TEXT("Silent")) :
             FString::Printf(TEXT("Sound %d%%"),Run.Audio->VolumePercent());
         Paint.Label(bPad ? Level : TEXT("M   ")+Level,325,H-34,16,T.Text,112);
+        const auto& Clock = Venue->TestClock;
+        if (Clock.Enabled())
+        {
+            const float X = W*.5f;
+            Paint.Rect({X-180,H-59,360,49},T.Base.CopyWithNewOpacity(.74f));
+            const FString Phase = Clock.bFlying ?
+                FString::Printf(TEXT("LAP %d    S%d    %.3f s"),Clock.Laps+1,Clock.Sector+1,Clock.Live) :
+                Clock.bInvalid ? TEXT("LAP INVALID") : TEXT("WARM-UP");
+            Paint.Label(Phase,X,H-45,18,T.Text,338,.5f);
+            const FString History = Clock.Laps ?
+                FString::Printf(TEXT("Last  %.3f s      Best  %.3f s"),Clock.Last,Clock.Best) :
+                Clock.bFlying ? TEXT("Stay on the road to set a time") : TEXT("Cross the stripe on a clean approach");
+            Paint.Label(History,X,H-24,16,T.Text,338,.5f);
+        }
         Paint.Rect({W-450,H-59,438,49},T.Base.CopyWithNewOpacity(.66f));
         Paint.Label(bPad ? TEXT("RT / LT   Drive / brake     B   Reverse     A   Handbrake") :
             TEXT("WASD   Drive     S   Reverse     Space   Handbrake"),W-26,H-45,17,T.Text,410,1.f);
@@ -627,6 +719,7 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
         {
             bPreview = false;
             if (bLost) Report(true,TEXT("Controller disconnected. Returned to design."));
+            else if (Run.Audio) Run.Audio->MenuCue(EMenuCue::Back);
         }
         else
         {
@@ -662,13 +755,26 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
         return;
     }
 
-    const auto Mark = [&](const FTrackKnot& P)
+    const auto Mark = [&](const FVector& P)
     {
-        const double Z = WorkshopHeight(P.X,P.Y)+P.Elevation;
         FVector2D Pixel;
-        if (!Controller.ProjectWorldLocationToScreen(Origin+FVector(P.X,P.Y,Z)*100.,Pixel,true))
+        if (!Controller.ProjectWorldLocationToScreen(Origin+P*100.,Pixel,true))
             return FVector2D(-1.e6,-1.e6);
         return Pixel/double(S);
+    };
+    // Display and hit-test the same fitted point, retaining the document knot
+    // for edits. An unbuilt road and the final open endpoint use the knot.
+    const auto Handle = [&](int32 I)
+    {
+        if (Venue->Handles.Num()==D.Points.Num())
+            if (const auto* P=Venue->Apex(I)) return FVector(P->X,P->Y,P->Z);
+        const auto& K=D.Points[I];
+        return FVector(K.X,K.Y,WorkshopHeight(K.X,K.Y)+K.Elevation);
+    };
+    const auto TurnAt = [&](int32 I)
+    {
+        return bValid && D.bClosed && Venue->Handles.Num()==D.Points.Num() &&
+            Venue->Handles.IsValidIndex(I) ? Venue->Handles[I].Turn : 0;
     };
     const auto Ground = [&](double Rise)
     {
@@ -711,11 +817,17 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
             Document.CommitEdit();
             bDragging = false;
         }
-        else
+        else if (bDragMoved || FVector2D::DistSquared(DragGrab,{MX,MY})>=4.)
         {
+            bDragMoved = true;
             FTrackKnot P = D.Points[Selected];
-            const FVector2D Target = Ground(P.Elevation)+DragOffset;
-            if (FVector2D::DistSquared(Target,XY(P)) > 1.e-10)
+            FVector2D Target = Ground(P.Elevation)+DragOffset;
+            if (bShift || (bGrid && !bTilt))
+                Target = {std::nearbyint(Target.X*.1)*10.,std::nearbyint(Target.Y*.1)*10.};
+            const bool bCrowded=D.Points.ContainsByPredicate([&](const FTrackKnot& Other) {
+                return &Other!=&D.Points[Selected] && FVector2D::DistSquared(XY(Other),Target)<36.;
+            });
+            if (!bCrowded && FVector2D::DistSquared(Target,XY(P)) > 1.e-10)
             {
                 P.X = Target.X;
                 P.Y = Target.Y;
@@ -725,21 +837,78 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
     }
     else if (!bModal)
     {
-        if (bBack) { Close(); return; }
+        if (bBack) { Apply(Back,0,false); return; }
+        const bool bLine = Tool==RoadTool && Focus==TimingLine;
+        const auto LineChoice = [&](bool bReset)
+        {
+            const auto* Apex=Venue->Apex(Selected);
+            if (!bReset && (!Apex || !Venue->bGridPlaced))
+            {
+                Report(true,TEXT("Use a point on a closed road with a start grid."));
+                return;
+            }
+            TOptional<double> Target;
+            if (!bReset) Target=Apex->DistanceM;
+            Report(Document.SetTimingLine(Target,Venue->LengthM()));
+            if (Run.Audio) Run.Audio->MenuCue(EMenuCue::Click);
+        };
         if (bClick && DriveBox.Has(MX,MY)) { Focus=Test; Apply(Test,1,false); }
         else if (bClick && bOnMap)
         {
             double Best = 18.*18.;
-            for (int32 I=0; bPins && I<D.Points.Num(); ++I)
+            for (int32 I=0; !bLine && bPins && I<D.Points.Num(); ++I)
             {
-                const double Delta = FVector2D::DistSquared(Mark(D.Points[I]),{MX,MY});
+                const double Delta = FVector2D::DistSquared(Mark(Handle(I)),{MX,MY});
                 if (Delta < Best) { Best = Delta; Selected = I; bDragging = true; }
             }
-            if (!bPins) Report(true,TEXT("Press I or choose Pins to show the corner markers."));
+            // v0.7 Interaction.PickRoad uses the sampled centreline, including
+            // both halves of a bend. Reproject for the tilted editor camera.
+            const int32 N = D.Points.Num();
+            FVector2D Spot = Ground(0.);
+            FRacePoint Hit;
+            int32 Pick = INDEX_NONE;
+            if (Venue->Sections.Num()>1)
+            {
+                for (int Pass=0; Pass<3; ++Pass)
+                {
+                    Hit = Venue->Project(Spot.X,Spot.Y);
+                    if (Pass<2) Spot=Ground(Hit.Z-WorkshopHeight(Spot.X,Spot.Y));
+                }
+                // Distance to the fitted road, never its tangent extended past a bend.
+                const auto Mid=Venue->Sample(Hit.DistanceM);
+                const double Reach=bLine ? Mid.HalfWidth : FMath::Max(15.*ViewWidth/(W*Zoom),Mid.HalfWidth+3.);
+                if (FVector2D::DistSquared(Spot,{Mid.X,Mid.Y})<=Reach*Reach)
+                    Pick = Venue->SectionAt(Hit.DistanceM);
+            }
+            if (!bLine && !bDragging && Pick!=INDEX_NONE && !bDraw)
+            {
+                const int32 Next=(Pick+1)%N;
+                Selected=FVector2D::DistSquared(Spot,FVector2D(Handle(Pick)))<=
+                         FVector2D::DistSquared(Spot,FVector2D(Handle(Next))) ? Pick : Next;
+                bPins=true;
+                Focus=Point;
+            }
+            if (bLine)
+            {
+                if (Pick==INDEX_NONE || !Venue->bGridPlaced)
+                    Report(true,TEXT("Pick the timing line on the closed road."));
+                else Report(Document.SetTimingLine(Hit.DistanceM,Venue->LengthM()));
+                ClickTime=-1.;
+            }
+            else if (!bPins) Report(true,TEXT("Press I or choose Pins to show the corner markers."));
             else if (Tool==KerbTool)
             {
-                if (bDragging) { bDragging=false; Focus=Kerbs; Apply(Kerbs,bShift ? -1 : 1,false); }
-                else Report(true,TEXT("Click a corner marker to cycle its kerbs."));
+                if (Pick!=INDEX_NONE || (bShift && bDragging))
+                {
+                    auto P=D.Points[Selected];
+                    const auto SideMode=Hit.OffsetM>0. ? ETrackKerb::Right : ETrackKerb::Left;
+                    P.Kerb=bShift ? ETrackKerb::Auto : P.Kerb==SideMode ? ETrackKerb::None : SideMode;
+                    Focus=Kerbs;
+                    Report(Document.SetPoint(Selected,P));
+                }
+                else if (bDragging) { Focus=Kerbs; Apply(Kerbs,1,false); }
+                else Report(true,TEXT("Click a road edge near a corner."));
+                bDragging=false;
             }
             else if (bDragging && bDraw && Selected == 0 && !D.bClosed && D.Points.Num()>=3)
             {
@@ -750,40 +919,43 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
             {
                 Focus = Point;
                 Document.BeginEdit();
+                // Preserve the grab offset even when the knot is well outside its arc.
+                DragGrab = {MX,MY};
+                bDragMoved = false;
                 DragOffset = XY(D.Points[Selected])-Ground(D.Points[Selected].Elevation);
             }
             else if (bDraw || (Now-ClickTime<.37 && FVector2D::DistSquared(LastClick,{MX,MY})<100.))
             {
-                const int32 N = D.Points.Num();
-                int32 After = N;
-                FTrackKnot Added;
-                Added.Radius = 35.;
                 const bool bSplit = D.bClosed || !bDraw;
-                if (!bSplit && N) Added.Elevation = D.Points.Last().Elevation;
-                // Reproject at the road's elevation, especially in the tilted view.
-                for (int32 Pass=0; Pass<(bSplit ? 3 : 1); ++Pass)
+                if (bSplit && Pick==INDEX_NONE)
                 {
-                    const FVector2D AtRoad = Ground(Added.Elevation);
-                    Added.X = AtRoad.X;
-                    Added.Y = AtRoad.Y;
-                    if (bSplit) InheritRoad(*Venue.Get(),D.Width,Added);
+                    Report(true,TEXT("Click on the road to insert a corner."));
+                    ClickTime=-1.;
                 }
-                if (bSplit)
+                else
                 {
-                    const FVector2D Spot = XY(Added);
-                    double Nearest = 1.e30;
-                    for (int32 I=0; I<(D.bClosed ? N : N-1); ++I)
+                    const int32 After=bSplit ? Pick+1 : N;
+                    FTrackKnot Added;
+                    Added.Radius=35.;
+                    if (bSplit)
                     {
-                        const FVector2D A = XY(D.Points[I]), Delta = XY(D.Points[(I+1)%N])-A;
-                        const double Along = FMath::Clamp(FVector2D::DotProduct(Spot-A,Delta)/FMath::Max(.001,Delta.SizeSquared()),0.,1.);
-                        const double Distance = FVector2D::DistSquared(Spot,A+Along*Delta);
-                        if (Distance<Nearest) { After = I+1; Nearest = Distance; }
+                        const auto Mid=Venue->Sample(Hit.DistanceM);
+                        Added.X=Mid.X;
+                        Added.Y=Mid.Y;
+                        InheritRoad(*Venue.Get(),D.Width,Added);
                     }
+                    else
+                    {
+                        if (N) Added.Elevation=D.Points.Last().Elevation;
+                        const auto Place=Ground(Added.Elevation);
+                        Added.X=Place.X;
+                        Added.Y=Place.Y;
+                    }
+                    const bool bAdded = Document.InsertPoint(After,Added);
+                    if (bAdded) Selected = After;
+                    Report(bAdded);
+                    ClickTime = -1.;
                 }
-                const bool bAdded = Document.InsertPoint(After,Added);
-                if (bAdded) Selected = After;
-                Report(bAdded);
-                ClickTime = -1.;
             }
             else { LastClick = {MX,MY}; ClickTime = Now; }
         }
@@ -799,6 +971,11 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
             {
                 const FBox2 R = Boxes[I];
                 if (!R.Has(MX,MY)) continue;
+                if (bLine && bClick && (I==Insert || I==Remove))
+                {
+                    LineChoice(I==Remove);
+                    break;
+                }
                 Focus = I;
                 if (Wheel && I<=Closure) Apply(I,-Wheel,bFine);
                 else if (bClick && I>Closure) Apply(I,1,bFine);
@@ -811,8 +988,13 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
         else if (bCtrl && Press(EKeys::Z)) Apply(bShift ? Redo : Undo,0,bFine);
         else if (bCtrl && Press(EKeys::Y)) Apply(Redo,0,bFine);
         else if (bCtrl && Press(EKeys::S)) Apply(Save,0,bFine);
+        else if (Press(EKeys::S)) Apply(FinishTool,1,false);
         else if (bCtrl && Press(EKeys::O)) Apply(Open,0,bFine);
         else if (bCtrl && Press(EKeys::N)) Apply(NewTrack,0,bFine);
+        else if (bLine && (Press(EKeys::SpaceBar) || Press(EKeys::Gamepad_FaceButton_Left))) LineChoice(false);
+        else if (bLine && (Press(EKeys::Delete) || Press(EKeys::Gamepad_FaceButton_Top))) LineChoice(true);
+        else if (Tool==RoadTool && Press(EKeys::PageUp)) Apply(Point,-1,false);
+        else if (Tool==RoadTool && Press(EKeys::PageDown)) Apply(Point,1,false);
         else if (Press(EKeys::Q) || Press(EKeys::Gamepad_LeftShoulder)) Apply(Point,-1,bFine);
         else if (Press(EKeys::E) || Press(EKeys::Gamepad_RightShoulder)) Apply(Point,1,bFine);
         else if (Press(EKeys::Insert) || Press(EKeys::Gamepad_FaceButton_Top)) Apply(Insert,0,bFine);
@@ -823,7 +1005,8 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
         else if (Press(EKeys::P) || Press(EKeys::D)) Apply(bDraw ? Select : DrawRoad,1,false);
         else if (Press(EKeys::H)) Apply(Tool==PanView ? Select : PanView,1,false);
         else if (Press(EKeys::K)) Apply(Tool==KerbTool ? Select : KerbTool,1,false);
-        else if (Press(EKeys::R)) Apply(Tool==RoadTool ? Select : RoadTool,1,false);
+        else if (Press(EKeys::R) || Press(EKeys::Gamepad_RightThumbstick))
+            Apply(Tool==RoadTool ? Select : RoadTool,1,false);
         else if (Press(EKeys::G)) Apply(Grid,1,false);
         else if (Press(EKeys::I)) Apply(Pins,1,false);
         else if (Press(EKeys::L)) Apply(Preview,1,false);
@@ -831,12 +1014,13 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
         else if (Vertical || (Horizontal && Focus>Closure))
         {
             const int32 Order[] = {Point,Tools.Fields[1],Tools.Fields[2],Tools.Fields[3],Tools.Fields[4],
-                Insert,Remove,Revert,ZoomOut,ZoomIn,Fit,Preview,Undo,Redo,NewTrack,Open,Save,Back,Test,Tilt,PlanView,
+                Insert,Remove,Revert,FinishTool,ZoomOut,ZoomIn,Fit,Preview,Undo,Redo,NewTrack,Open,Save,Back,Test,Tilt,PlanView,
                 Pins,Grid,RoadTool,PositionTool,KerbTool,PanView,DrawRoad,Select};
             constexpr int32 Total = UE_ARRAY_COUNT(Order);
             int32 Current = 0;
             while (Current<Total-1 && Order[Current]!=Focus) ++Current;
             Focus = Order[(Current+Total+(Vertical ? Vertical : Horizontal))%Total];
+            if (Run.Audio) Run.Audio->MenuCue(EMenuCue::Focus);
             Report(true);
         }
         else if (Horizontal && Focus<=Closure && ((Focus!=Closure && Focus!=AutoKerbs && Focus!=Kerbs) || bPressed))
@@ -899,7 +1083,7 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
         FTrackKnot Anchor;
         Anchor.X=std::round(Centre.X/Pitch)*Pitch;
         Anchor.Y=std::round(Centre.Y/Pitch)*Pitch;
-        const FVector2D Zero = Mark(Anchor);
+        const FVector2D Zero = Mark({Anchor.X,Anchor.Y,WorkshopHeight(Anchor.X,Anchor.Y)});
         const double Spacing = Pitch*W/Span;
         // The canvas line primitive ignores opacity. Translucent strips keep
         // road markings visible through the grid at every viewport scale.
@@ -918,7 +1102,7 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
     if (bValid && bPins && !bTilt && !bDragging && Venue->bGridPlaced)
     {
         TArray<FVector2D,TInlineAllocator<48>> Occupied;
-        for (const auto& K : D.Points) Occupied.Add(Mark(K));
+        for (int32 I=0; I<D.Points.Num(); ++I) Occupied.Add(Mark(Handle(I)));
         const auto Tag = [&](const FRacePoint& P,int32 Edge,int32 Metres)
         {
             FVector2D Pixel;
@@ -956,8 +1140,7 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
     // Keep the landscape visible under the same pins in plan and perspective.
     for (int32 I=0; bPins && I<D.Points.Num(); ++I)
     {
-        const auto& K = D.Points[I];
-        const FVector2D PinXY = Mark(K);
+        const FVector2D PinXY = Mark(Handle(I));
         if (!Map.Has(float(PinXY.X),float(PinXY.Y)) || Tools.OverMap(float(PinXY.X),float(PinXY.Y),H) || DriveBox.Has(float(PinXY.X),float(PinXY.Y))) continue;
         const bool bHere = I==Selected;
         const bool bHot = FVector2D::DistSquared(PinXY,{MX,MY})<256.;
@@ -967,7 +1150,7 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
             {
                 const int32 J = I+Sign, N = D.Points.Num();
                 if (!D.bClosed && !D.Points.IsValidIndex(J)) continue;
-                const FVector2D Delta = Mark(D.Points[(J+N)%N])-PinXY;
+                const FVector2D Delta = Mark(Handle((J+N)%N))-PinXY;
                 Paint.Line(PinXY,PinXY+Delta.GetSafeNormal()*FMath::Min(Delta.Size()*.46,68.),T.Text,1.3f);
             }
         }
@@ -975,8 +1158,13 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
         Pin(Paint,PinXY,Size+2,bHere ? T.OnPrimary : T.Text);
         Pin(Paint,PinXY,Size,bHere ? T.Primary : bHot ? T.Text : T.Surface);
         if (Size>5.f)
-            Paint.Label(FString::Printf(TEXT("T%d"),I+1),float(PinXY.X),float(PinXY.Y),bHere ? 17 : 14,
+        {
+            const int32 Turn = TurnAt(I);
+            const FString Marker = Turn ? FString::Printf(TEXT("T%d"),Turn) :
+                bValid && D.bClosed && !bHere && !bHot ? FString(TEXT("·")) : FString::FromInt(I+1);
+            Paint.Label(Marker,float(PinXY.X),float(PinXY.Y),bHere ? 17 : 14,
                         bHere ? T.OnPrimary : bHot ? T.Base : T.Text,2*Size-3,.5f);
+        }
     }
 
     // Track, camera and file controls share the header. Keep the centre
@@ -1027,12 +1215,18 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
         if (I!=Point)
         {
             Shell.Type(Rows[I],(R.X+1)*S,(R.Y-14)*S,16*S,bHere ? T.Highlight : T.Text,178*S,0.f,true);
+            if (I==TimingLine)
+                Paint.Label(D.StartDistance.IsSet() ? TEXT("Custom") : TEXT("Auto"),R.X+R.W-2,R.Y-14,15,T.Muted,63,1.f);
             if (I==LocalWidth && D.Points.IsValidIndex(Selected))
                 Paint.Label(D.Points[Selected].Width>0. ? TEXT("Custom") : TEXT("Auto"),R.X+R.W-2,R.Y-14,15,T.Muted,63,1.f);
         }
         const FBox2 Well{R.X+45,R.Y,R.W-90,R.H};
         Paint.Rect(Well,bHere ? T.Active : bHot ? T.Hover : T.Base);
-        const FString Item = I==Point && D.Points.Num()>0 ? FString::Printf(TEXT("Corner   %02d / %02d"),Selected+1,D.Points.Num()) :
+        const FString Item = I==TimingLine ? (Venue->bGridPlaced ?
+            FString::Printf(TEXT("%.1f m"),Venue->StartDistanceM) : FString(TEXT("No grid"))) :
+            I==Point && D.Points.IsValidIndex(Selected) ?
+            (TurnAt(Selected) ? FString::Printf(TEXT("T%d   /   Point %d"),TurnAt(Selected),Selected+1) :
+             FString::Printf(TEXT("Point   %02d / %02d"),Selected+1,D.Points.Num())) :
             I==LocalWidth && D.Points.IsValidIndex(Selected) && D.Points[Selected].Width==0. ?
                 FString::Printf(TEXT("%.2f m"),D.Width) : Value(D,Selected,I);
         Paint.Label(Item,R.Centre(),R.Mid(),17,T.Text,Well.W-10,.5f);
@@ -1048,11 +1242,16 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
     const TCHAR* const Actions[] = {TEXT("Add point"),TEXT("Remove"),TEXT("Revert edits"),TEXT("Undo"),TEXT("Redo"),
         TEXT("New"),TEXT("Open"),TEXT("Save copy"),bPad ? TEXT("B   Back") : TEXT("Esc   Back"),
         TEXT("Move"),TEXT("Draw"),TEXT("Pan"),TEXT("Kerbs"),TEXT("Position"),TEXT("Road"),TEXT("Grid"),TEXT("Pins"),
-        TEXT("Design"),TEXT("3D view"),TEXT("Drive"),TEXT("Preview lap"),TEXT("Fit"),TEXT(""),TEXT("")};
+        TEXT("Design"),TEXT("3D view"),TEXT("Drive"),TEXT("Preview lap"),TEXT("Fit"),TEXT(""),TEXT(""),bPad ? TEXT("Surface") : TEXT("Surface   S")};
     static_assert(UE_ARRAY_COUNT(Actions)==Count-Insert);
     for (int32 I=Insert; I<Count; ++I)
     {
         if (I==Open) continue;
+        if (Focus==TimingLine && (I==Insert || I==Remove))
+        {
+            Paint.Button(Boxes[I],I==Insert ? TEXT("Use point") : TEXT("Reset"),false);
+            continue;
+        }
         const bool bEnabled = I==Undo ? Document.CanUndo() : I==Redo ? Document.CanRedo() :
             I==Revert ? Document.Dirty() : I==Test || I==Preview ? bValid : I!=Remove || !D.Points.IsEmpty();
         const bool bChosen = I==Tool || I==(bTilt ? Tilt : PlanView) || (I==Grid && bGrid && !bTilt) || (I==Pins && bPins);
@@ -1084,9 +1283,11 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
     }
     Paint.Label(bValid ? D.bClosed ? TEXT("Closed loop") : TEXT("Open road") : TEXT("Check length and tight turns"),
                 Side+18,H-70,16,bValid ? T.Text : T.Highlight,254);
-    const TCHAR* Help = bDragging ? TEXT("Release to move    /    Esc to cancel") :
+    const TCHAR* Help = bDragging ? TEXT("Release to move    /    Shift  10 m snap    /    Esc  Cancel") :
+        Focus==TimingLine ? (bPad ? TEXT("LB / RB   Choose point     X   Use     Y   Reset") :
+            TEXT("Click road   /   Space   Use point   /   Delete   Reset")) :
         !bPins && !bPad ? TEXT("Press I to show corner pins.") :
-        Tool==KerbTool && !bPad ? TEXT("Click a corner to cycle its kerbs. Shift reverses.") :
+        Tool==KerbTool && !bPad ? TEXT("Click a road edge to toggle its kerb. Shift resets.") :
         Focus==Kerbs ? TEXT("Kerb side follows the driving direction.") :
         Focus==AutoKerbs ? TEXT("Only corners set to auto follow this switch.") :
         Focus==LocalWidth ? (bPad ? TEXT("A   Use the road width") : TEXT("Click the value to use the road width.")) :
@@ -1094,16 +1295,208 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
         Tool==PanView ? TEXT("Drag the map to pan. H returns to Move.") :
         Tool==DrawRoad && !D.bClosed ? D.Points.Num()<3 ? TEXT("Click to place a point. Add at least three.") :
             TEXT("Click the first point to finish the loop.") :
-        Tool==DrawRoad ? TEXT("Click beside a straight to add a bend.") :
+        Tool==DrawRoad ? TEXT("Click the road to insert a bend.") :
         Focus==Radius ? TEXT("A larger radius makes a gentler turn.") :
         Focus==Banking ? TEXT("Tilt the road through this turn.") :
         TEXT("Drag    Move corner      Double-click    Add point");
     Paint.Label(Message.IsEmpty() || bDragging ? Help : Message,20,H-19,16,bError ? T.Highlight : T.Text,W-763);
-    Paint.Label(bPad ? TEXT("D-pad    Adjust      LB / RB    Point      Y / X    Add / remove      Right stick    Pan") :
+    Paint.Label(Focus==TimingLine ? (bPad ? TEXT("D-pad    10 m      LT    1 m      RS    Close road tools") :
+        TEXT("Arrows    10 m      Shift    1 m      PgUp / PgDn    Point      R    Close road tools")) :
+        bPad ? TEXT("D-pad    Adjust      LB / RB    Point      Y / X    Add / remove      Right stick    Pan") :
         TEXT("Right-drag    Pan      Scroll    Zoom      Q / E    Corner      Tab    Tools      V    View"),
         W-166,H-19,15,T.Muted,575,1.f);
 
     if (Dialog == EDialog::None) return;
+    if (Dialog==EDialog::Paving)
+    {
+        const float X = W*.5f-440, Y = H*.5f-307;
+        const FBox2 Prev{X+515,Y+15,84,38}, Next{X+768,Y+15,84,38};
+        const FBox2 Course{X+28,Y+68,436,201}, Sample{X+480,Y+68,372,201};
+        const auto& Path = Venue->Path;
+        const int32 Count = Starts.Num()-1;
+        auto ClosePaving = [&]()
+        {
+            Dialog = EDialog::None;
+            Focus = FinishTool;
+            SurfaceImage.Reset();
+            Draft = {};
+            Starts.Reset();
+        };
+        const auto Play = [&](EMenuCue Cue) { if (!bLost && Run.Audio) Run.Audio->MenuCue(Cue); };
+        if (bModal && (bLost || bBack)) { Play(EMenuCue::Back); ClosePaving(); return; }
+        const int32 OldSection=Section, OldRow=SurfaceRow, OldAction=SurfaceAction;
+        const bool Click = bModal && bClick;
+        bool Refresh = !SurfaceImage.IsValid();
+        if (bModal && (Press(EKeys::PageUp) || Press(EKeys::Gamepad_LeftShoulder) || (Click && Prev.Has(MX,MY))))
+        {
+            Section=(Section+Count-1)%Count;
+            Refresh=true;
+        }
+        if (bModal && (Press(EKeys::PageDown) || Press(EKeys::Gamepad_RightShoulder) || (Click && Next.Has(MX,MY))))
+        {
+            Section=(Section+1)%Count;
+            Refresh=true;
+        }
+        Paint.Flat({0,0,W,H},FLinearColor(0,0,0,.62f));
+        Paint.Rect({X,Y,880,614},T.Base);
+        Paint.Label(TEXT("Road surface"),X+28,Y+34,26,T.Text,420);
+        Paint.Button(Prev,TEXT("Prev"),false);
+        Paint.Button(Next,TEXT("Next"),false);
+        Paint.Rect(Course,T.Well);
+        FBox2D Bounds(ForceInit);
+        for (const auto& P : Path) Bounds+=FVector2D(P.X,P.Y);
+        const auto Extent=Bounds.GetSize();
+        const double Scale=FMath::Min((Course.W-34.)/FMath::Max(1.,Extent.X),(Course.H-34.)/FMath::Max(1.,Extent.Y));
+        auto AtPoint=[&](int32 I)
+        {
+            return FVector2D(Course.Centre(),Course.Mid())+
+                (FVector2D(Path[I].X,Path[I].Y)-Bounds.GetCenter())*Scale;
+        };
+        const int32 End=Path.Num()-1, Skip=FMath::Max(1,End/350);
+        for (int32 I=0; I<End; I+=Skip) Paint.Line(AtPoint(I),AtPoint(FMath::Min(End,I+Skip)),T.Muted,2.f);
+        if (Click && Course.Has(MX,MY))
+        {
+            double Best=1.e30;
+            for (int32 I=0,J=0; I<End; ++I)
+            {
+                if (I==Starts[J+1]) ++J;
+                const double Delta=FVector2D::DistSquared(AtPoint(I),{MX,MY});
+                if (Delta<Best) { Best=Delta; Section=J; }
+            }
+            Refresh=true;
+        }
+        const int32 First=Starts[Section], Stop=Starts[Section+1], Index=Venue->Sections[First];
+        auto& Knot=Draft.Points[Index];
+        const int32 Step=FMath::Max(1,(Stop-First)/250);
+        for (int32 I=First; I<Stop; I+=Step) Paint.Line(AtPoint(I),AtPoint(FMath::Min(Stop,I+Step)),T.Primary,5.f);
+        Pin(Paint,AtPoint(First),5.f,T.Highlight);
+        Paint.Label(FString::Printf(TEXT("Point %d / %d"),Index+1,Draft.Points.Num()),X+684,Y+34,17,T.Text,160,.5f);
+        const double Length=Path[Stop].DistanceM-Path[First].DistanceM;
+        Paint.Label(FString::Printf(TEXT("%.0f m    /    %s    Change section"),Length,bPad ? TEXT("LB / RB") : TEXT("PgUp / PgDn")),
+                    Course.Centre(),Y+289,16,T.Muted,Course.W,.5f);
+        Paint.Label(TEXT("Travel up    /    Left     Centre     Right"),Sample.Centre(),Y+289,16,T.Muted,Sample.W,.5f);
+
+        const bool Override = Knot.Paving!=ERoadFinish::Auto;
+        if (bModal && Vertical)
+        {
+            SurfaceRow=(SurfaceRow+Vertical+4)%4;
+            if (!Override && SurfaceRow==2) SurfaceRow=Vertical>0 ? 3 : 1;
+        }
+        const int32 Nav=bModal ? Horizontal : 0;
+        const bool Choose=bModal && bEnter;
+        if (Click && Sample.Has(MX,MY) && Override)
+        {
+            const auto Strip=ERoadStrip(1+FMath::Clamp(int32(3*(MX-Sample.X)/Sample.W),0,2));
+            if (Knot.Strip!=Strip) Play(EMenuCue::Click);
+            Knot.Strip=Strip;
+            SurfaceRow=2;
+            Refresh=true;
+        }
+        for (int32 Row=0; Row<3; ++Row)
+        {
+            const float Top=Y+315+Row*62;
+            Paint.Label(Row==0 ? TEXT("Whole circuit") : Row==1 ? TEXT("This section") : TEXT("Strip"),
+                        X+28,Top+21,18,SurfaceRow==Row ? T.Highlight : T.Text,143);
+            if (Row==2 && Knot.Paving==ERoadFinish::Auto)
+            {
+                Paint.Label(TEXT("Choose a section finish to apply a strip."),X+180,Top+21,17,T.Muted,640);
+                continue;
+            }
+            const int32 N=Row==2 ? 4 : 6;
+            int32 Current=Row==0 ? int32(Draft.Paving) : Row==1 ? int32(Knot.Paving) : int32(Knot.Strip);
+            const float Cell=678.f/N;
+            int32 New=Current;
+            if (SurfaceRow==Row && Nav) New=(Current+Nav+N)%N;
+            for (int32 I=0; I<N; ++I)
+            {
+                const FBox2 R{X+180+I*Cell,Top,Cell-6,42};
+                if (Click && R.Has(MX,MY)) { SurfaceRow=Row; New=I; }
+                const TCHAR* Strips[]={TEXT("Full width"),TEXT("Left"),TEXT("Centre"),TEXT("Right")};
+                const TCHAR* Title=Row==2 ? Strips[I] : Row==1 && !I ? TEXT("Inherit") : FinishLabels[I];
+                Paint.Button(R,Title,SurfaceRow==Row && New==I,New==I);
+            }
+            if (Current!=New)
+            {
+                Play(EMenuCue::Click);
+                if (Row==0) Draft.Paving=ERoadFinish(New);
+                else if (Row==2) Knot.Strip=ERoadStrip(New);
+                else
+                {
+                    Knot.Paving=ERoadFinish(New);
+                    if (!New) Knot.Strip=ERoadStrip::Full;
+                }
+                Refresh=true;
+            }
+        }
+        if (SurfaceRow==3) SurfaceAction=(SurfaceAction+Nav+4)%4;
+        const TCHAR* Buttons[]={TEXT("Shuffle repairs"),TEXT("Shuffle look"),TEXT("Cancel"),TEXT("Apply")};
+        Paint.Flat({X+28,Y+502,824,1},T.Divider);
+        Paint.Label(TEXT("Repairs move wet-grip patches. Look only changes the finish."),X+28,Y+527,16,T.Muted,820);
+        for (int32 I=0; I<4; ++I)
+        {
+            const FBox2 R{X+28+I*210,Y+549,194,44};
+            const bool Focused=SurfaceRow==3 && SurfaceAction==I;
+            Paint.Button(R,Buttons[I],Focused,I==3);
+            if (!(Click && R.Has(MX,MY)) && !(Choose && Focused)) continue;
+            SurfaceRow=3;
+            SurfaceAction=I;
+            if (I==0) ++Draft.PatchSeed;
+            if (I==1) ++Draft.DressingSeed;
+            if (I>=2)
+            {
+                if (I==3)
+                {
+                    const bool Changed=Document.SetPaving(Draft);
+                    if (Changed) { Selected=Index; Play(EMenuCue::Confirm); }
+                    Report(Changed,TEXT("Surface applied."));
+                }
+                else Play(EMenuCue::Back);
+                ClosePaving();
+                return;
+            }
+            Play(EMenuCue::Click);
+            Refresh=true;
+        }
+        if (Choose && SurfaceRow!=3)
+        {
+            ++SurfaceRow;
+            if (SurfaceRow==2 && Knot.Paving==ERoadFinish::Auto) ++SurfaceRow;
+        }
+        if (Section!=OldSection || SurfaceRow!=OldRow || SurfaceAction!=OldAction) Play(EMenuCue::Focus);
+        if (Refresh)
+        {
+            // Match the tagged swatch dimensions and bottom-to-top orientation.
+            constexpr int32 Across=120, Along=160;
+            TArray<FColor> Pixels;
+            Pixels.SetNumUninitialized(Across*Along);
+            for (int32 J=0; J<Along; ++J)
+            {
+                const auto P=Venue->Sample(Path[First].DistanceM+(J+.5)*Length/Along);
+                for (int32 I=0; I<Across; ++I)
+                {
+                    const auto Finish=Draft.Finish(Index,P.Y,FMath::RadiansToDegrees(P.BankRad),P.DistanceM,2.*(I+.5)/Across-1.);
+                    const double Tone[]={.34,.34,.21,.48,.17,.70};
+                    double Grey=Tone[int32(Finish)];
+                    if (Finish==ERoadFinish::Concrete && (I==Across/2 ||
+                        std::abs(std::remainder(P.DistanceM,6.))<FMath::Min(.5,.5*Length/Along))) Grey-=.24;
+                    Grey+=((I*73+J*47+I*J*31+Draft.Dressing())%17-8)*.003;
+                    const uint8 V=uint8(255.*Grey);
+                    Pixels[(Along-J-1)*Across+I]=FColor(V,V,V+4);
+                }
+            }
+            SurfaceImage.Reset(UTexture2D::CreateTransient(Across,Along,PF_B8G8R8A8,NAME_None,
+                TConstArrayView64<uint8>(reinterpret_cast<const uint8*>(Pixels.GetData()),Pixels.Num()*4)));
+            if (SurfaceImage.IsValid()) SurfaceImage->UpdateResource();
+        }
+        if (SurfaceImage.IsValid()) HUD.DrawTexture(SurfaceImage.Get(),Sample.X*S,Sample.Y*S,Sample.W*S,Sample.H*S,0,0,1,1);
+        for (int32 I=1; I<=2; ++I)
+            Paint.Flat({Sample.X+I*Sample.W/3,Sample.Y,1,Sample.H},FLinearColor(1.f,1.f,1.f,.4f));
+        const int32 Strip=Knot.Paving==ERoadFinish::Auto ? 0 : int32(Knot.Strip);
+        const float Left=Sample.X+(Strip ? (Strip-1)*Sample.W/3 : 0), WidthPx=Strip ? Sample.W/3 : Sample.W;
+        for (float L : {Left,Left+WidthPx-3}) Paint.Flat({L,Sample.Y,3,Sample.H},T.Primary);
+        for (float Top : {Sample.Y,Sample.Y+Sample.H-3}) Paint.Flat({Left,Top,WidthPx,3},T.Primary);
+        return;
+    }
     Paint.Rect({0,0,W,H},FLinearColor(.001f,.003f,.006f,.86f));
     const float X = W*.5f-254, Y = H*.5f-(Dialog==EDialog::Files ? 208.f : 102.f);
     const bool bLibrary = Dialog == EDialog::Files;
@@ -1125,6 +1518,7 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
         else if (Result == FTrackLoad::EResult::Failed) bError = true;
         else
         {
+            if (Run.Audio) Run.Audio->MenuCue(EMenuCue::Confirm);
             Report(true,TEXT("Opened ")+Files[FileIndex]);
             ResetView();
         }
@@ -1133,6 +1527,7 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
     Paint.Label(bLibrary ? TEXT("Open a saved circuit") : TEXT("Discard unsaved changes?"),X+24,Y+35,24,T.Text,460);
     if (bModal && bBack)
     {
+        if (Run.Audio) Run.Audio->MenuCue(EMenuCue::Back);
         Dialog = Dialog == EDialog::Open ? EDialog::Files : EDialog::None;
         return;
     }
@@ -1144,7 +1539,9 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
             const bool bPreviousPage = (bClick && Prev.Has(MX,MY)) || Press(EKeys::PageUp) || Press(EKeys::Gamepad_LeftShoulder);
             const bool bNextPage = (bClick && Next.Has(MX,MY)) || Press(EKeys::PageDown) || Press(EKeys::Gamepad_RightShoulder);
             const int32 Page = bPreviousPage ? -1 : bNextPage ? 1 : Horizontal;
-            FileIndex = FMath::Clamp(FileIndex+Vertical+Wheel+Page*PageSize,0,Files.Num()-1);
+            const int32 NextFile = FMath::Clamp(FileIndex+Vertical+Wheel+Page*PageSize,0,Files.Num()-1);
+            if (NextFile!=FileIndex && Run.Audio) Run.Audio->MenuCue(EMenuCue::Focus);
+            FileIndex = NextFile;
         }
         const int32 Start = FileIndex/PageSize*PageSize;
         bool bPick = bModal && bEnter;
@@ -1158,25 +1555,38 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
         Paint.Button(Next,bPad ? TEXT("RB  Next") : TEXT("Next"),false,false,Start+PageSize<Files.Num());
         Paint.Button(Cancel,bPad ? TEXT("B  Cancel") : TEXT("Cancel"),false);
         Paint.Label(FString::Printf(TEXT("%d / %d"),FileIndex+1,Files.Num()),X+314,Y+374,15,T.Muted,98,.5f);
-        if (bModal && bClick && Cancel.Has(MX,MY)) Dialog = EDialog::None;
+        if (bModal && bClick && Cancel.Has(MX,MY))
+        {
+            if (Run.Audio) Run.Audio->MenuCue(EMenuCue::Back);
+            Dialog = EDialog::None;
+        }
         if (bPick)
         {
             Dialog = EDialog::Open;
             bAccept = false;
             if (!Document.Dirty()) Confirm();
+            else if (Run.Audio) Run.Audio->MenuCue(EMenuCue::Click);
         }
     }
     else
     {
         Paint.Label(TEXT("Saved copies stay unchanged."),X+24,Y+83,18,T.Muted,460);
         const FBox2 Keep{X+24,Y+133,217,46}, Discard{X+254,Y+133,230,46};
-        if (bModal && (Vertical || Horizontal)) bAccept = !bAccept;
+        if (bModal && (Vertical || Horizontal))
+        {
+            bAccept = !bAccept;
+            if (Run.Audio) Run.Audio->MenuCue(EMenuCue::Focus);
+        }
         Paint.Button(Keep,TEXT("Keep editing"),!bAccept);
         Paint.Button(Discard,TEXT("Discard changes"),bAccept);
         if (bModal && (bEnter || (bClick && (Keep.Has(MX,MY) || Discard.Has(MX,MY)))))
         {
             if (bEnter ? bAccept : Discard.Has(MX,MY)) Confirm();
-            else Dialog = EDialog::None;
+            else
+            {
+                if (Run.Audio) Run.Audio->MenuCue(EMenuCue::Back);
+                Dialog = EDialog::None;
+            }
         }
     }
 }

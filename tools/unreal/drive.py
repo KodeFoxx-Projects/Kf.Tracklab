@@ -55,7 +55,7 @@ def prepare(editor, cars, flags, profile):
     materials = (profile / "Effects.log").read_text(encoding="utf-8-sig", errors="replace")
     if "Failed to compile Material" in output + materials:
         raise SystemExit("Material compilation failed. Inspect Prepare.log and Effects.log.")
-    for effect in ("Rain", "Spark", "Mist", "Chip", "Tread", "Skid", "Transfer", "Livery", "RacePlate"):
+    for effect in ("Rain", "Spark", "Mist", "Chip", "Tread", "Skid", "Transfer", "Livery", "RacePlate", "LensRain"):
         if f"TrackLabEffects material /Game/Inspection/Effects/{effect}.{effect}" not in materials:
             raise SystemExit(f"Missing generated effect {effect}. See Effects.log.")
     if "TrackLabRange ready" not in output:
